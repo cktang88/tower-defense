@@ -8,9 +8,9 @@ import type { World } from '../sim/world';
 export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
 
 /** Drawn size of a slot (the renderer scales small kinds up so they read at gameplay zoom). */
-export function visualSize(w: Pick<World, 'eType' | 'eScale'>, i: number): { r: number; h: number; lift: number } {
-  const d = ENEMY_TYPES[w.eType[i]];
-  const k = w.eScale[i] * (RENDER_SCALE[w.eType[i]] ?? 1);
+export function visualSize(w: Pick<World, 'eType' | 'eScale'>, i: number, type = w.eType[i]): { r: number; h: number; lift: number } {
+  const d = ENEMY_TYPES[type];
+  const k = (i >= 0 ? w.eScale[i] : 1) * (RENDER_SCALE[type] ?? 1);
   return { r: d.radius * k, h: d.height * k, lift: d.alt ?? 0 };
 }
 
