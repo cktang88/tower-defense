@@ -641,11 +641,11 @@ export class FxRenderer {
   private meteorImpact(x: number, y: number, z: number, R: number, el: ElementId) {
     const L = LOOK[el];
     this.explode(x, y, z, el, R);
-    this.wall(x, y, z, R * 0.3, R * 0.5, R * 3.5, L.body, 1.6, 0.7, WALL.PILLAR);
+    this.wall(x, y, z, R * 0.3, R * 0.45, R * 3.5, L.body, 0.8, 0.6, WALL.PILLAR);
     this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, C9, 1, ALPHA.CHUNK, 0, y);
     this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
     this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
-    this.flash(x, y + 2, z, R * 2, R * 6, L.core, 2, 0.4, SPR.STAR, 8);
+    this.flash(x, y + 2, z, R * 1.5, R * 4.5, L.body, 1.3, 0.35, SPR.STAR, 8);
     this.light(x, y + 3, z, L.body, 900 * R, R * 8, 3);
     this.shake += 0.35 + R * 0.06;
   }

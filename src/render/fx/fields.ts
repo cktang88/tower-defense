@@ -32,7 +32,7 @@ export class FieldRenderer {
   private holes: THREE.Vector4[] = [];
   private holeB: THREE.Vector4[] = [];
   private uHoles; private uHoleB;
-  private coreGeo: THREE.InstancedBufferGeometry; private discGeo: THREE.InstancedBufferGeometry;
+  private coreGeo: THREE.InstancedBufferGeometry; private shadowGeo: THREE.InstancedBufferGeometry; private discGeo: THREE.InstancedBufferGeometry;
   private streakGeo: THREE.InstancedBufferGeometry; private rockGeo: THREE.InstancedBufferGeometry;
   private crystalGeo: THREE.InstancedBufferGeometry;
   private crA: Float32Array; private crB: Float32Array; private crAttrs: THREE.InstancedBufferAttribute[];
@@ -68,6 +68,19 @@ export class FieldRenderer {
       })();
       const m = new THREE.Mesh(this.coreGeo, mat); m.frustumCulled = false; m.renderOrder = 8;
       this.group.add(m);
+      // shadow shell: soft black halo ~1.9x the horizon, so the void reads black against its own glow + bloom
+      this.shadowGeo = this.wrap(s);
+      const sm = new THREE.NodeMaterial();
+      sm.transparent = true; sm.depthWrite = false; sm.blending = THREE.NormalBlending;
+      sm.positionNode = H.xyz.add(positionLocal.mul(H.w).mul(B.x).mul(1.9));
+      sm.fragmentNode = Fn(() => {
+        const n = normalize(positionWorld.sub(H.xyz));
+        const v = normalize(cameraPosition.sub(positionWorld));
+        const ndv = clamp(dot(n, v), 0, 1);
+        return vec4(0.0, 0.0, 0.0, pow(ndv, 1.4).mul(0.92).mul(B.z));
+      })();
+      const smesh = new THREE.Mesh(this.shadowGeo, sm); smesh.frustumCulled = false; smesh.renderOrder = 28;
+      this.group.add(smesh);
     }
 
     // ---- accretion disc (two tilted layers) ----
@@ -333,7 +346,7 @@ export class FieldRenderer {
           while (st.acc >= 1) {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R;
-            alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, 0.2, 0.25, 0.1, 2.4, R * 0.35, R * 0.7, 0, 0.5, 0.16, 0.3, 0.45, 0.16, ALPHA.MIST);
+            alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, 0.2, 0.25, 0.1, 2.4, R * 0.35, R * 0.7, 0, 0.5, 0.1, 0.2, 0.32, 0.09, ALPHA.MIST);
             if (Math.random() < 0.5) add.emit(f.x + Math.cos(a) * rr, gy + 0.4 + Math.random(), f.z + Math.sin(a) * rr, 0, 0.3, 0, 0.6, 0.35, 0.05, 0, 1, 0.9, 0.97, 1, 1.4, ADD.STAR);
           }
           break;
@@ -396,6 +409,7 @@ export class FieldRenderer {
     }
     for (let i = nh; i < MAX_HOLES; i++) this.holeB[i].x = 0;
     this.coreGeo.instanceCount = nh;
+    this.shadowGeo.instanceCount = nh;
     this.discGeo.instanceCount = nh * 2;
     this.streakGeo.instanceCount = nh * Math.round(STREAKS);
     this.rockGeo.instanceCount = nh * ROCKS;
