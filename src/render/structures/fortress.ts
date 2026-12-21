@@ -18,8 +18,8 @@ import { SpritePool } from './particles';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
 // weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
-const WA = 0x6c675f, WB = 0x5b5750, WC = 0x4a4641;
-const KA = 0x7a6c5c, KB = 0x66594b;
+const WA = 0x7a756b, WB = 0x67635b, WC = 0x524e48;
+const KA = 0x877a69, KB = 0x726555;
 const BRICK = 0x5c3a2d, BRICK2 = 0x4a2f25;
 const ROOF = 0x272b34, ROOF2 = 0x1e2129;
 const CLOTH = 0x6e1212;

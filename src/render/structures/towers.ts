@@ -36,6 +36,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
   const material = mat ?? structureMaterial();
   const st = newState();
   const root = new THREE.Group();
+  root.scale.setScalar(design.scale);
   const meshes: THREE.Mesh[] = [];
   const mk = (g: THREE.BufferGeometry, cast = true) => {
     const m = new THREE.Mesh(g, material);
@@ -224,8 +225,14 @@ export class TowerRenderer {
       inst.crown.getWorldPosition(_v);
       const st = inst.st;
       const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
-      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k);
-      this.halos.set(hi++, _v.x, _v.y, _v.z, 2.4 + st.fire * 0.8 + (t.level >= 9 ? 0.8 : 0), _c, 1);
+      const evo = inst.design.evolution ? 1 : 0;
+      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (1 + evo * 0.3));
+      this.halos.set(hi++, _v.x, _v.y, _v.z, 2.2 + t.level * 0.14 + st.fire * 0.8 + evo * 1.4, _c, 1);
+      if (evo && hi < this.halos.n) {
+        // evolutions get a wide gold corona behind the element glow
+        _c.setRGB(1, 0.78, 0.35).multiplyScalar(0.2 + 0.06 * Math.sin(time * 1.7 + st.phase));
+        this.halos.set(hi++, _v.x, _v.y, _v.z, 5.2, _c, 1);
+      }
     }
     this.halos.commit(hi);
     this.sparks.update(dt);
@@ -315,9 +322,9 @@ export class TowerRenderer {
       r.mesh.visible = !!t;
       if (t) { r.mesh.position.set(t.x, t.y + 0.1, t.z); r.set(radius); }
     };
-    ring(this.selRing, sel, sel ? this.insts.get(sel.id)!.design.footprint + 0.8 : 1);
+    ring(this.selRing, sel, sel ? this.insts.get(sel.id)!.design.footprint * this.insts.get(sel.id)!.design.scale + 0.8 : 1);
     const hov = this.hover !== this.selected ? find(this.hover) : undefined;
-    ring(this.hovRing, hov, hov ? this.insts.get(hov.id)!.design.footprint + 0.6 : 1);
+    ring(this.hovRing, hov, hov ? this.insts.get(hov.id)!.design.footprint * this.insts.get(hov.id)!.design.scale + 0.6 : 1);
     const rt = find(this.rangeId);
     ring(this.rangeRing, rt, rt ? rt.stats.range : 1);
     if (rt) {

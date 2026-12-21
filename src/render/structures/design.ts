@@ -9,6 +9,7 @@ import {
   stoneRing, stoneWall, shingleRoof, pyramidRoof, crenelRing, corbelRing, glyph, runeBand, banner, chain,
   cog, hashStr, rng, v3, type Paint,
 } from './geo';
+import { evolutionOf, type Evolution } from '../../game/run';
 import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type ElementStyle } from './style';
 
 export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
@@ -45,6 +46,10 @@ export interface TowerDesign {
   vents: THREE.Vector3[]; // root-space points where heat sparks/smoke come out
   height: number;
   footprint: number;
+  /** uniform root scale (towers grow with level) */
+  scale: number;
+  /** named evolution id, if the recipe is one */
+  evolution: string | null;
 }
 
 interface Ctx {
@@ -94,6 +99,7 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
     key, base: null as unknown as THREE.BufferGeometry, head: null, headPos: v3(0, 3, 0), headScale: 1,
     pitch: null, pitchPos: v3(0, 0.5, 0), recoil: null, recoilDist: 0.2, pitchBias: 0, pitchMin: -0.4, pitchMax: 0.8,
     aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', crown: null, crownParent: 'root', parts: [], emitters: [], vents: [], height: 5, footprint: 1.6,
+    scale: 1 + 0.03 * (lv - 1), evolution: null,
   };
   const mk = (s: number, ao = true) => { const b = new GeoBuilder(s); if (!ao) { b.aoBase = -100; } return b; };
   const ctx: Ctx = {
@@ -108,6 +114,9 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
   if (ctx.el2) graft(ctx);
   modDress(ctx);
   triggerPlate(ctx);
+  auraDress(ctx);
+  const evo = evolutionOf(r);
+  if (evo) evolutionCrown(ctx, evo);
   if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
   d.base = ctx.base.build();
   d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
@@ -119,7 +128,8 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
 
 // ============================================================ shared pieces
 
-function lift(c: Ctx) { return (c.level >= 5 ? 0.35 : 0) + (c.level >= 8 ? 0.35 : 0); }
+/** Extra body height per level tier: towers visibly grow taller as they level (L3, L5, L7, L9). */
+function lift(c: Ctx) { return (c.level >= 3 ? 0.4 : 0) + (c.level >= 5 ? 0.45 : 0) + (c.level >= 7 ? 0.45 : 0) + (c.level >= 9 ? 0.45 : 0); }
 
 /** Stepped plinth: octagonal (or square) masonry with a cap slab. Returns its top y. */
 function foundation(c: Ctx, r: number, sides: 4 | 8 | 0 = 8): number {
@@ -172,7 +182,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.55);
     const h = 1.9 + lift(c);
-    stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: 6, blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: Math.round(h * 3.1), blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     for (let i = 0; i < 4; i++) slit(b, 1.27, y0 + h * 0.55, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.12, { c: 0x120c08, r: 1, e: 0.6, ec: s.glow }, s.stone2);
     const top = y0 + h;
     corbelRing(b, { r: 1.3, y: top + 0.05, count: 16, size: 0.22, stone: s.stone2 });
@@ -298,7 +308,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.4);
     const h = 4.2 + lift(c);
-    stoneRing(b, { r: 1.02, rTop: 0.78, y0, h, courses: 13, blocks: 8, sides: 8, depth: 0.3, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    stoneRing(b, { r: 1.02, rTop: 0.78, y0, h, courses: Math.round(h * 3.1), blocks: 8, sides: 8, depth: 0.3, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     // gothic buttresses
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 8;
@@ -378,7 +388,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.5, 0);
     const h = 1.15 + lift(c);
-    stoneRing(b, { r: 1.25, rTop: 1.15, y0, h, courses: 4, blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    stoneRing(b, { r: 1.25, rTop: 1.15, y0, h, courses: Math.max(4, Math.round(h * 3.4)), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     const top = y0 + h;
     b.add(cyl(1.3, 1.2, 0.16, 20), T(0, top + 0.08, 0), stoneP(s));
     const copper: Paint = { c: 0xc0703a, r: 0.3, m: 1, h: 0.5 };
@@ -632,7 +642,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.6);
     const h = 3.0 + lift(c) * 1.2;
-    stoneRing(b, { r: 1.38, rTop: 1.25, y0, h, courses: 8, blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    stoneRing(b, { r: 1.38, rTop: 1.25, y0, h, courses: Math.round(h * 2.7), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     for (let i = 0; i < 3; i++) slit(b, 1.3, y0 + h * 0.6, i * 2.094 + 0.5, 0.55, 0.14, { c: 0x120c08, r: 1, e: 0.8, ec: s.glow }, s.stone2);
     const top = y0 + h;
     corbelRing(b, { r: 1.3, y: top + 0.05, count: 18, size: 0.2, stone: s.stone2 });
@@ -1112,6 +1122,83 @@ function modDress(c: Ctx) {
       }
     }
   }
+}
+
+// Level aura: floating rune rings (L3 / L6 / L9) and orbiting runestones (L8+), merged into one
+// slowly spinning part so a maxed tower costs one extra draw call. Reads as "power" from far away.
+function auraDress(c: Ctx) {
+  const L = c.level;
+  if (L < 3) return;
+  const s = c.el;
+  const g = new GeoBuilder(c.seed + 90); g.aoBase = -100;
+  const ringP: Paint = { c: s.crystal, r: 0.3, e: 1.5, ec: s.glow };
+  const ring = (y: number, rr: number, stones: number, tilt: number) => {
+    g.push(T(0, y, 0, tilt, 0, tilt * 0.6));
+    g.add(torus(rr, 0.028, 3, 40), T(0, 0, 0, Math.PI / 2), ringP);
+    for (let i = 0; i < stones; i++) {
+      const a = (i / stones) * Math.PI * 2;
+      g.add(chamferBox(0.2, 0.28, 0.12, 0.04), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));
+      glyph(g, T(Math.sin(a) * (rr + 0.07), 0, Math.cos(a) * (rr + 0.07), 0, a), 0.17, c.seed + i * 5, runeP(s, 1.2));
+    }
+    g.pop();
+  };
+  ring(c.footTop + 0.3, c.footR + 0.3, 4, 0);
+  if (L >= 6) ring((c.footTop + c.bodyTop) / 2 + 0.2, Math.max(c.bodyR, 0.9) + 0.45, 5, 0.12);
+  if (L >= 9) ring(c.bodyTop + 0.25, Math.max(c.bodyR, 0.9) + 0.7, 6, -0.1);
+  if (L >= 8) {
+    // floating runestones with crystal shards, hovering around the upper body
+    const n = L >= 10 ? 6 : 4;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.4;
+      const rr = Math.max(c.bodyR, 0.9) + 1.35;
+      const y = c.bodyTop + 0.6 + (i % 2) * 0.5;
+      const sz = 0.32 + c.rnd() * 0.12;
+      g.add(chamferBox(sz, sz * 1.5, sz * 0.9, 0.06), T(Math.sin(a) * rr, y, Math.cos(a) * rr, c.rnd() * 0.4, a, c.rnd() * 0.4), stoneP(s, i % 2 === 0));
+      g.add(crystal(0.07, 0.4, 5), T(Math.sin(a) * rr, y + sz * 0.7, Math.cos(a) * rr), cryP(s, 1.3));
+      g.add(crystal(0.05, 0.3, 5), T(Math.sin(a) * rr, y - sz * 0.7, Math.cos(a) * rr, Math.PI), cryP(s, 1.0));
+      glyph(g, T(Math.sin(a) * (rr + sz * 0.46), y, Math.cos(a) * (rr + sz * 0.46), 0, a), 0.2, c.seed + 40 + i, runeP(s, 1.6));
+    }
+  }
+  c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, 0, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.35, fire: 1.2 } });
+}
+
+// Evolution crown: a unique floating gold-and-crystal crown construct per named evolution. Shape
+// (spike count, sun vs crown vs twin rings) comes from the evolution id so every evolution differs.
+function evolutionCrown(c: Ctx, evo: Evolution) {
+  const s = c.el, s2 = c.el2 ?? c.el;
+  const h = hashStr(evo.id);
+  const style = h % 3;
+  const nSp = 5 + ((h >> 3) % 4);
+  const k = 0.9 + c.level * 0.03;
+  const g = new GeoBuilder(c.seed + 95); g.aoBase = -100;
+  const gold: Paint = { c: GOLD, r: 0.22, m: 1, e: 0.35, ec: 0xffd27a };
+  const R0 = 0.75 * k;
+  g.add(torus(R0, 0.08 * k, 6, 40), T(0, 0, 0, Math.PI / 2), gold);
+  g.add(torus(R0, 0.03, 3, 40), T(0, 0.1, 0, Math.PI / 2), { c: s.crystal, e: 3, ec: s.glow });
+  for (let i = 0; i < nSp; i++) {
+    const a = (i / nSp) * Math.PI * 2;
+    const tall = (i % 2 === 0 ? 0.75 : 0.5) * k;
+    if (style === 1) {
+      // radiant sun: spikes point outward
+      g.add(cone(0.07 * k, tall, 4), T(Math.sin(a) * (R0 + tall / 2), 0, Math.cos(a) * (R0 + tall / 2), Math.PI / 2, a), gold);
+      g.add(octa(0.07 * k), T(Math.sin(a) * (R0 + tall + 0.06), 0, Math.cos(a) * (R0 + tall + 0.06), 0, a), cryP(i % 2 ? s2 : s, 1.6));
+    } else {
+      g.add(cone(0.08 * k, tall, 4), T(Math.sin(a) * R0, tall / 2 + 0.05, Math.cos(a) * R0, Math.cos(a) * 0.18, 0, -Math.sin(a) * 0.18), gold);
+      g.add(octa(0.08 * k), T(Math.sin(a) * R0 * 1.06, tall + 0.12, Math.cos(a) * R0 * 1.06, 0, 0, 0, 1, 1.5, 1), cryP(i % 2 ? s2 : s, 1.6));
+    }
+  }
+  if (style === 2) {
+    g.add(torus(R0 * 1.45, 0.035, 4, 48), T(0, 0.1, 0, Math.PI / 2 + 0.5, 0, 0.3), gold);
+    g.add(torus(R0 * 1.3, 0.025, 3, 48), T(0, 0.1, 0, Math.PI / 2 - 0.5, 0, -0.3), { c: s2.crystal, e: 2.6, ec: s2.glow });
+  }
+  // the heart of the crown: a large floating element crystal (two-tone if grafted)
+  g.add(crystal(0.22 * k, 1.1 * k, 6, 0.35), T(0, 0.05, 0), cryP(s, 1.5));
+  g.add(crystal(0.18 * k, 0.6 * k, 6, 0.35), T(0, 0.05, 0, Math.PI), cryP(s2, 1.3));
+  const y = c.d.height + 0.9;
+  c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, y, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: style === 1 ? -0.7 : 0.6, fire: 2 } });
+  c.d.crown = v3(0, y + 0.45 * k, 0); c.d.crownParent = 'root';
+  c.d.height = y + 1.2 * k;
+  c.d.evolution = evo.id;
 }
 
 const TRIG_COLORS: Record<Recipe['when'], number> = { none: 0, hit: 0xfff1c0, kill: 0xff3a2a, crit: 0xffb020, timer: 0x5fe1ff, shatter: 0xbfefff };

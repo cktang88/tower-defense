@@ -31,6 +31,28 @@ const GALLERY: { r: Recipe; level: number; heat?: number; over?: boolean; disabl
   { r: R('arc', 'arcane', ['rapid', 'overcharge'], 'none', 'nova'), level: 9, heat: 70, over: true },
 ];
 
+// game-distance readability sheet: row 1 = the 8 deliveries (one element each), row 2 = level ladder,
+// row 3 = evolutions at max level
+const FAR: typeof GALLERY = [
+  { r: R('bolt', 'fire', ['rapid']), level: 3 },
+  { r: R('cannon', 'frost', ['explosive']), level: 3 },
+  { r: R('beam', 'arcane', ['pierce']), level: 3 },
+  { r: R('arc', 'lightning', ['chain']), level: 3 },
+  { r: R('nova', 'poison', ['lingering']), level: 3 },
+  { r: R('mine', 'gold', ['explosive']), level: 3 },
+  { r: R('summon', 'fire', ['giant']), level: 3 },
+  { r: R('meteor', 'gravity', ['giant']), level: 3 },
+  ...[1, 2, 4, 5, 7, 8, 9, 10].map((level) => ({ r: R('bolt', 'frost', ['multishot']), level })),
+  { r: R('bolt', 'lightning', ['chain', 'rapid', 'bounce'], 'kill', 'chain'), level: 10 },
+  { r: R('cannon', 'fire', ['split', 'split', 'multishot'], 'hit', 'recast'), level: 10 },
+  { r: R('beam', 'arcane', ['orbit', 'multishot'], 'crit', 'shards'), level: 10 },
+  { r: R('bolt', 'gravity', ['vortex', 'explosive'], 'kill', 'singularity'), level: 10 },
+  { r: R('nova', 'frost', ['shatter', 'explosive'], 'shatter', 'nova'), level: 10 },
+  { r: R('meteor', 'fire', ['split', 'lingering'], 'kill', 'meteor'), level: 10 },
+  { r: R('summon', 'poison', ['duplicate', 'multishot'], 'kill', 'nova'), level: 10 },
+  { r: R('arc', 'lightning', ['multishot', 'chain'], 'kill', 'chain'), level: 10 },
+];
+
 function makeTower(id: number, g: typeof GALLERY[number], x: number, z: number): Tower {
   return {
     id, recipe: g.r, stats: compileRecipe(g.r, g.level), x, y: 0, z, muzzleY: 4, level: g.level, xp: 0, kills: 0,
@@ -72,6 +94,11 @@ async function main() {
   let fortress: ReturnType<typeof buildFortress> | null = null;
 
   const sheet = view === 'sheet';
+  const far = view === 'far' || view === 'ladder';
+  const LIST = far ? FAR : GALLERY;
+  if (far) {
+    FAR.forEach((g, i) => towers.push(makeTower(i + 1, g, ((i % 8) - 3.5) * 8, (Math.floor(i / 8) - 1) * 10)));
+  }
   if (view === 'towers' || view === 'game' || sheet) {
     const sp = sheet ? 30 : 7.5;
     GALLERY.forEach((g, i) => {
@@ -124,6 +151,8 @@ async function main() {
     camera.position.set(x, y, z); camera.lookAt(tx, ty, tz);
   } else if (view === 'towers') { camera.position.set(14, 26, 34); camera.lookAt(0, 1.5, 0); }
   else if (view === 'fortress') { camera.position.set(30, 34, 52); camera.lookAt(0, 6, 0); }
+  else if (view === 'far') { camera.position.set(0, 70, 48); camera.lookAt(0, 0, 0); }
+  else if (view === 'ladder') { camera.position.set(0, 22, 34); camera.lookAt(0, 3, 0); }
   else if (view === 'smoke') { camera.position.set(0, 9, 16); camera.lookAt(0, 4, 0); }
   else if (view === 'preview') { camera.position.set(7, 7, 9); camera.lookAt(0, 2.8, 0); }
   else { camera.position.set(0, 80, 45); camera.lookAt(0, 0, -15); }
@@ -153,7 +182,7 @@ async function main() {
       const period = 1 / Math.min(4, tw.stats.rate);
       const ph = ((t + tw.id * 0.37) % period) / period;
       tw.firing = tw.disabled ? 0 : Math.max(0, 1 - ph * 3);
-      tw.heat = GALLERY[tw.id - 1].heat ?? 15 + 10 * Math.sin(t + tw.id);
+      tw.heat = LIST[tw.id - 1].heat ?? 15 + 10 * Math.sin(t + tw.id);
     }
     towersR.sync(towers, dt, t);
     if (fx) { uTime.value = t; fx(dt); }

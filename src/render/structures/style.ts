@@ -21,13 +21,13 @@ export const STYLE: Record<ElementId, ElementStyle> = {
     roof: 0x5c2a1f, roof2: 0x47201a, cloth: 0x8e1b1b,
   },
   frost: {
-    id: 'frost', crystal: 0x7fd8ff, glow: 0x7fd8ff, glowI: 2.8,
-    stone: 0xa4afb8, stone2: 0x8996a2, stoneRough: 0.8,
+    id: 'frost', crystal: 0x5fd0ff, glow: 0x45c2ff, glowI: 2.6,
+    stone: 0x939fab, stone2: 0x7a8794, stoneRough: 0.8,
     trim: 0xb6c2cf, trimRough: 0.3, trimMetal: 1,
     roof: 0x3d5a78, roof2: 0x31496a, cloth: 0x1e3a66,
   },
   lightning: {
-    id: 'lightning', crystal: 0xa8bfff, glow: 0xb8c8ff, glowI: 3.0,
+    id: 'lightning', crystal: 0x9fb0ff, glow: 0x8c9cff, glowI: 3.0,
     stone: 0x7c776d, stone2: 0x66625a, stoneRough: 0.88,
     trim: 0xc0703a, trimRough: 0.32, trimMetal: 1,
     roof: 0x3b414d, roof2: 0x30353f, cloth: 0x26306e,
