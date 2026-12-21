@@ -87,7 +87,6 @@ export class HordeRenderer {
   private puffs = new Float32Array(256 * 6);
   private puffN = 0;
   private shakeAcc = 0;
-  private heavyY = new Map<number, number>();
 
   constructor(private engine: Engine, opts: { assets?: boolean } = {}) {
     this.group.name = 'horde';
@@ -193,7 +192,7 @@ export class HordeRenderer {
     }
     const an = skinned ? this.animator : null;
     const ta = performance.now();
-    if (an) an.update(v, dt, (i) => this.atkW[i]);
+    if (an) an.update(v, dt, this.atkW);
     this.animMs = performance.now() - ta;
     const cam = this.engine.camera.position;
     const cx = cam.x, cy = cam.y, cz = cam.z;
@@ -213,7 +212,6 @@ export class HordeRenderer {
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
       const jr = m.radius;
-      if (this.isHeavy[t] && alive) this.heavyY.set(v.eX[i] * 4096 + v.eZ[i], v.eY[i]);
       const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
       const yaw = (an ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
       const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
@@ -238,6 +236,7 @@ export class HordeRenderer {
         const lod = m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
         body = this.skin[t][lod];
         this.lodCount[lod]++;
+        if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
       } else body = this.bodies[t];
       const k = body.count;
       if (!body.ensure(k)) continue;
@@ -309,7 +308,6 @@ export class HordeRenderer {
       }
     }
     if (an) this.footfalls(an, time);
-    this.heavyY.clear();
     this.drawDust(time);
     for (const p of this.bodies) p.commit();
     for (const l of this.skin) for (const p of l) p.commit();
@@ -322,8 +320,7 @@ export class HordeRenderer {
     for (let e = 0; e < an.eventCount; e++) {
       const x = an.events[e * 4], z = an.events[e * 4 + 1], str = an.events[e * 4 + 2], t = an.events[e * 4 + 3];
       if (str < 0.2) continue; // heavies only (ogre, warlord, juggernaut); orc steps are too many and too light
-      const y = this.heavyY.get(x * 4096 + z);
-      if (y === undefined) continue;
+      const y = an.eventY[e];
       const k = (this.puffN++ % 256) * 6;
       const P = this.puffs;
       P[k] = x; P[k + 1] = y + 0.05; P[k + 2] = z; P[k + 3] = time; P[k + 4] = Math.min(1.5, str); P[k + 5] = Math.abs(x * 0.37 + z * 0.11 + t) % 1;
