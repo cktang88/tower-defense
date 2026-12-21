@@ -10,7 +10,7 @@ import {
 } from '../sim/components';
 import { recipeCost, describeRecipe } from '../sim/recipe';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
-import { ASCENSIONS, MAX_ASCENSION, dailySeed } from '../game/run';
+import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS } from '../game/run';
 import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES } from '../sim/waves';
@@ -344,6 +344,7 @@ export class UI {
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; icon = p.icon; name = p.name; blurb = p.blurb; kind = 'RELIC'; rar = p.rarity; color = 'var(--gold-hi)'; }
       if (c.kind === 'gold') { icon = '<i class="coin big"></i>'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
       if (c.kind === 'integrity') { icon = '♥'; name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
+      if (c.kind === 'event') { const e = EVENTS[c.id]; icon = e.icon; name = e.name; blurb = e.blurb; kind = 'CROSSROADS'; rar = 2; color = e.color; }
       if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
       let hint = '';
       if (c.kind === 'part') {
@@ -354,7 +355,7 @@ export class UI {
         if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
       }
       const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
-      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
+      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : c.kind === 'event' ? 'Bargain' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
     }).join('');
     return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>

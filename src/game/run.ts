@@ -157,7 +157,16 @@ export type DraftCard =
   | { kind: 'relic'; id: string }
   | { kind: 'gold'; amount: number }
   | { kind: 'integrity'; amount: number }
-  | { kind: 'ability'; amount: number };
+  | { kind: 'ability'; amount: number }
+  | { kind: 'event'; id: string };
+
+/** Crossroads events: risk/reward bargains that sometimes appear among the spoils */
+export const EVENTS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
+  altar: { name: 'Blood Altar', icon: '🩸', blurb: 'Bleed 20 integrity into the altar. Receive a random Epic or Legendary relic.', color: '#ff3a4a' },
+  bounty: { name: 'Elite Bounty', icon: '☠', blurb: 'Next wave brings 6 extra champions with rare affixes. Each drops a harvestable Core.', color: '#ffcf5a' },
+  tithe: { name: 'Forge Tithe', icon: '⚒', blurb: 'Pay half your gold. Every tower gains +1 level.', color: '#ff9a4a' },
+  pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more foes, +150% gold). Gain 100 Cataclysm charge.', color: '#c46bff' },
+};
 
 export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0): DraftCard[] {
   const rnd = mulberry32(seed * 7 + wave * 131 + rerolls * 17);
@@ -184,6 +193,11 @@ export function rollDraft(seed: number, wave: number, unlocked: Set<string>, rel
     } else if (r < 0.92 && !used.has('gold')) { used.add('gold'); cards.push({ kind: 'gold', amount: 120 + wave * 45 }); }
     else if (r < 0.96 && !used.has('int')) { used.add('int'); cards.push({ kind: 'integrity', amount: 25 }); }
     else if (!used.has('ab')) { used.add('ab'); cards.push({ kind: 'ability', amount: 100 }); }
+    if (cards.length < n && wave >= 2 && !used.has('event') && rnd() < 0.18) {
+      const ids = Object.keys(EVENTS);
+      const id = ids[Math.floor(rnd() * ids.length)];
+      used.add('event'); cards.push({ kind: 'event', id });
+    }
   }
   return shuffle(rnd, cards);
 }

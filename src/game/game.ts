@@ -6,11 +6,11 @@ import { generateMap, heightAt, canBuild, type MapData, type BiomeId } from '../
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ALL_MODS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
-import { ENEMY_TYPES } from '../sim/enemies';
+import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import {
-  RELIC_BY_ID, rollDraft, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
+  RELIC_BY_ID, RELICS, rollDraft, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
   ascensionDiff, ASCENSIONS, MAX_ASCENSION,
 } from './run';
@@ -39,6 +39,7 @@ export interface RunState {
   ascension: number;
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
+  bounty: number; // extra champions promised for the next wave (Elite Bounty)
 }
 
 const MUTATIONS = [
@@ -92,7 +93,7 @@ export class Game {
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
-      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {},
+      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0,
     };
     const ad = ascensionDiff(this.run.ascension);
     this.world.diff = { hp: ad.hp, speed: ad.speed, leak: ad.leak, adapt: ad.adapt };
@@ -113,6 +114,17 @@ export class Game {
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
     const plan = planWave(n, seed, greed);
+    const bounty = this.run?.bounty ?? 0;
+    if (bounty > 0) {
+      const rnd = mulberry32(seed + n * 911);
+      const specials = [AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten, AFFIX.shielded];
+      for (let k = 0; k < bounty; k++) {
+        const affix = AFFIX.champion | specials[Math.floor(rnd() * specials.length)] | specials[Math.floor(rnd() * specials.length)];
+        plan.groups.push({ kind: n > 10 ? 'ogre' : 'orc', count: 1, affix, path: k % 3, start: 8 + k * 6, interval: 1 });
+      }
+      plan.elites += bounty;
+      plan.total += bounty;
+    }
     const c = ascensionDiff(this.run?.ascension ?? 0).count;
     if (c !== 1) {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
@@ -139,6 +151,7 @@ export class Game {
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
     launchWave(this.world, plan);
+    r.bounty = 0;
     r.plan = plan;
     r.phase = 'wave';
     r.waveTime = 0;
@@ -213,11 +226,34 @@ export class Game {
       case 'gold': this.world.gold += c.amount; break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
       case 'ability': r.mana = Math.min(300, r.mana + c.amount); break;
+      case 'event': this.resolveEvent(c.id); break;
     }
     r.draft = null;
     r.phase = 'build';
     this.autosave();
     this.emit();
+  }
+
+  private resolveEvent(id: string) {
+    const r = this.run, w = this.world;
+    switch (id) {
+      case 'altar': {
+        w.lives = Math.max(1, w.lives - 20);
+        const pool = RELICS.filter((x) => x.rarity >= 2 && !r.relics.includes(x.id));
+        const rel = pool[Math.floor(mulberry32(r.seed + r.wave * 77)() * pool.length)];
+        if (rel) { r.relics.push(rel.id); rel.apply(w); w.recompileAll(); this.toast(`The altar drinks deep. Relic: ${rel.name}`, 'epic'); }
+        break;
+      }
+      case 'bounty': r.bounty += 6; this.toast('A bounty is posted: 6 champions march next wave', 'bad'); break;
+      case 'tithe': {
+        w.gold = Math.floor(w.gold / 2);
+        for (const t of w.towers) if (t.level < 10) { t.level++; w.recompile(t); this.discover(t); w.events.push({ t: 'levelup', towerId: t.id }); }
+        this.toast('The Forge accepts the tithe: every tower +1 level', 'epic');
+        break;
+      }
+      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: the horde swells', 'bad'); break;
+    }
+    r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
   rerollCost() { return 25 * Math.pow(2, this.run.rerolls); }
