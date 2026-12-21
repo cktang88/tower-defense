@@ -1,0 +1,139 @@
+// Lightning arcs: jagged branching polylines (recursive midpoint displacement + forked side branches),
+// re-rolled every ~50 ms with a random flicker gain, drawn as camera-facing ribbons with a razor core.
+// Branching approach inspired by VFXPlayground2Gen2ThreeJS "Tempest Crown" Lichtenberg growth (MIT,
+// (c) 2026 mohamedachrefelouafi).
+import type { RibbonPool } from './ribbons';
+import { RIB } from './ribbons';
+import type { SpritePool } from './sprites';
+import { SPR } from './sprites';
+import type { ParticlePool } from './particles';
+import { ADD } from './particles';
+import type { RGB } from './palette';
+
+const MAXP = 33; // main path points (2^5 + 1)
+const MAXB = 4; // branches per arc
+const BP = 9; // branch points
+
+interface Arc {
+  active: boolean;
+  x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
+  col: RGB; edge: RGB; width: number;
+  age: number; life: number; regen: number; gain: number;
+  main: Float32Array; nMain: number;
+  br: Float32Array[]; nBr: number[]; brCount: number;
+  wMain: Float32Array; wBr: Float32Array;
+}
+
+export class LightningSystem {
+  private arcs: Arc[] = [];
+  private cursor = 0;
+  private off = new Float32Array(MAXP * 2);
+  budget = 1;
+
+  constructor(private ribbons: RibbonPool, private sprites: SpritePool, private add: ParticlePool, capacity = 160) {
+    for (let i = 0; i < capacity; i++) {
+      const br: Float32Array[] = []; const nBr: number[] = [];
+      for (let b = 0; b < MAXB; b++) { br.push(new Float32Array(BP * 3)); nBr.push(0); }
+      const wBr = new Float32Array(BP);
+      for (let k = 0; k < BP; k++) wBr[k] = 1 - k / (BP - 1) * 0.85;
+      this.arcs.push({
+        active: false, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, col: [1, 1, 1], edge: [1, 1, 1], width: 1,
+        age: 0, life: 0, regen: 0, gain: 1, main: new Float32Array(MAXP * 3), nMain: 0, br, nBr, brCount: 0,
+        wMain: new Float32Array(MAXP), wBr,
+      });
+    }
+  }
+
+  /** start an arc; life in seconds */
+  spawn(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: RGB, edge: RGB, width = 1, life = 0.22) {
+    const a = this.arcs[this.cursor];
+    this.cursor = (this.cursor + 1) % this.arcs.length;
+    a.active = true;
+    a.x0 = x0; a.y0 = y0; a.z0 = z0; a.x1 = x1; a.y1 = y1; a.z1 = z1;
+    a.col = col; a.edge = edge; a.width = width; a.age = 0; a.life = life; a.regen = 0;
+    this.build(a);
+    // impact spark burst at the far end
+    const n = Math.ceil(5 * this.budget);
+    for (let i = 0; i < n; i++) {
+      this.add.emit(x1, y1, z1, (Math.random() - 0.5) * 10, Math.random() * 7, (Math.random() - 0.5) * 10, 0.25 + Math.random() * 0.2,
+        0.12, 0.04, 14, 2.5, col[0], col[1], col[2], 1.8, ADD.STREAK, 0.035);
+    }
+  }
+
+  private build(a: Arc) {
+    const dx = a.x1 - a.x0, dy = a.y1 - a.y0, dz = a.z1 - a.z0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const segs = len > 10 ? 32 : len > 4 ? 16 : 8;
+    const n = segs + 1;
+    const P = a.main;
+    // perpendicular basis
+    let px = -dz, py = 0, pz = dx; let pl = Math.hypot(px, py, pz);
+    if (pl < 1e-3) { px = 1; py = 0; pz = 0; pl = 1; }
+    px /= pl; pz /= pl;
+    const qx = (dy * pz - dz * py) / len, qy = (dz * px - dx * pz) / len, qz = (dx * py - dy * px) / len;
+    for (let i = 0; i < n; i++) { const f = i / segs; P[i * 3] = a.x0 + dx * f; P[i * 3 + 1] = a.y0 + dy * f; P[i * 3 + 2] = a.z0 + dz * f; }
+    // midpoint displacement
+    const off = this.off; off.fill(0);
+    let step = segs, amp = len * 0.16;
+    while (step > 1) {
+      const h = step >> 1;
+      for (let i = h; i < n; i += step) {
+        const l = i - h, r = i + h;
+        off[i * 2] = (off[l * 2] + off[r * 2]) * 0.5 + (Math.random() - 0.5) * amp;
+        off[i * 2 + 1] = (off[l * 2 + 1] + off[r * 2 + 1]) * 0.5 + (Math.random() - 0.5) * amp;
+      }
+      step = h; amp *= 0.55;
+    }
+    for (let i = 0; i < n; i++) {
+      P[i * 3] += px * off[i * 2] + qx * off[i * 2 + 1];
+      P[i * 3 + 1] += py * off[i * 2] + qy * off[i * 2 + 1];
+      P[i * 3 + 2] += pz * off[i * 2] + qz * off[i * 2 + 1];
+      a.wMain[i] = 0.75 + 0.25 * Math.sin(i * 1.7) * Math.random();
+    }
+    a.nMain = n;
+    // branches
+    a.brCount = len > 2 ? Math.min(MAXB, 1 + Math.floor(Math.random() * (len > 8 ? 4 : 2.5))) : 0;
+    for (let b = 0; b < a.brCount; b++) {
+      const at = 1 + Math.floor(Math.random() * (n - 3));
+      const B = a.br[b];
+      let bx = P[at * 3], by = P[at * 3 + 1], bz = P[at * 3 + 2];
+      const bl = len * (0.18 + Math.random() * 0.25);
+      // direction: forward + sideways kick
+      const s1 = (Math.random() - 0.5) * 1.6, s2 = (Math.random() - 0.5) * 1.6;
+      let ux = dx / len + px * s1 + qx * s2, uy = dy / len + py * s1 + qy * s2 - 0.2, uz = dz / len + pz * s1 + qz * s2;
+      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const sl = bl / (BP - 1);
+      for (let k = 0; k < BP; k++) {
+        B[k * 3] = bx; B[k * 3 + 1] = by; B[k * 3 + 2] = bz;
+        bx += ux * sl + (Math.random() - 0.5) * sl * 0.9;
+        by += uy * sl + (Math.random() - 0.5) * sl * 0.9;
+        bz += uz * sl + (Math.random() - 0.5) * sl * 0.9;
+      }
+      a.nBr[b] = BP;
+    }
+    a.gain = 0.6 + Math.random() * 0.7;
+  }
+
+  frame(dt: number) {
+    for (const a of this.arcs) {
+      if (!a.active) continue;
+      a.age += dt;
+      if (a.age >= a.life) { a.active = false; continue; }
+      a.regen -= dt;
+      if (a.regen <= 0) { this.build(a); a.regen = 0.045 + Math.random() * 0.03; }
+      const f = a.age / a.life;
+      const fade = f < 0.15 ? 1 : 1 - (f - 0.15) / 0.85;
+      const I = a.gain * fade * 1.3;
+      const c = a.col, e = a.edge;
+      // glow halo in edge colour, then body
+      this.ribbons.strip(a.main, a.nMain, a.width * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT, a.wMain);
+      this.ribbons.strip(a.main, a.nMain, a.width * 0.9, c[0], c[1], c[2], I, RIB.BOLT, a.wMain);
+      for (let b = 0; b < a.brCount; b++) {
+        this.ribbons.strip(a.br[b], a.nBr[b], a.width * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
+        this.ribbons.strip(a.br[b], a.nBr[b], a.width * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
+      }
+      this.sprites.add(a.x1, a.y1, a.z1, a.width * 4.5, c[0], c[1], c[2], I * 1.2, SPR.STAR, 6, 1, a.gain);
+      this.sprites.add(a.x0, a.y0, a.z0, a.width * 2.5, c[0], c[1], c[2], I * 0.7, SPR.GLOW);
+    }
+  }
+}

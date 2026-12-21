@@ -1,0 +1,737 @@
+// Spell VFX renderer for Cataclysm Foundry. Reads the sim's projectiles / fields / beams / FX events each frame
+// and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
+// horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
+import * as THREE from 'three/webgpu';
+import { effect, type EffectDef, type ElementName } from 'rollshade';
+import type { Engine } from '../engine';
+import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber } from '../../sim/types';
+import type { ElementId, DeliveryId } from '../../sim/components';
+import { ENEMY_TYPES } from '../../sim/enemies';
+import { LOOK, ROLLSHADE_ELEMENT, type RGB } from './palette';
+import { ParticlePool, ADD, ALPHA } from './particles';
+import { SpritePool, SPR } from './sprites';
+import { DecalPool, DGLOW, DDARK } from './decals';
+import { RibbonPool, RIB } from './ribbons';
+import { WallPool, WALL } from './walls';
+import { LightningSystem } from './lightning';
+import { ProjectileRenderer } from './projectiles';
+import { FieldRenderer } from './fields';
+import { DamageNumbers } from './numbers';
+
+export interface FxFrameInput {
+  projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
+  events: FxEvent[]; numbers: DamageNumber[];
+  dt: number; time: number;
+}
+
+type CastSpell = Extract<FxEvent, { t: 'cast' }>['spell'];
+
+interface TFlash { active: boolean; x: number; y: number; z: number; s0: number; s1: number; col: RGB; int: number; life: number; age: number; shape: number; param: number }
+interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean }
+interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
+interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean }
+interface TLight { light: THREE.PointLight; int: number; decay: number }
+
+const WHITE: RGB = [1, 1, 1];
+const BLOOD: RGB = [0.32, 0.02, 0.02];
+const BONE: RGB = [0.86, 0.8, 0.66];
+const DIRT: RGB = [0.24, 0.19, 0.14];
+const ICE: RGB = [0.72, 0.9, 1.05];
+const rnd = Math.random;
+
+export class FxRenderer {
+  /** current camera shake amount (0..~2); the camera controller reads it, it decays by itself */
+  shake = 0;
+  private group = new THREE.Group();
+  private add: ParticlePool; private alpha: ParticlePool; private sprites: SpritePool;
+  private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
+  private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
+  private numbers: DamageNumbers;
+  private flashes: TFlash[] = []; private fCur = 0;
+  private decals: TDecal[] = []; private dCur = 0;
+  private wallsT: TWall[] = []; private wCur = 0;
+  private meteors: TMeteor[] = [];
+  private lights: TLight[] = [];
+  private beamAcc = new Float32Array(256);
+  private beamPts = new Float32Array(3 * 2);
+  private projScratch: Projectile[] = [];
+  private m = 1; // particle count multiplier from budget
+  private level: 0 | 1 | 2 = 0;
+  private muzzleThisFrame = 0;
+  private rsActive = 0;
+  private rsDefs = new Map<string, EffectDef>();
+  private rsVecs: THREE.Vector3[] = [];
+  private rsCur = 0;
+  private time = 0;
+
+  constructor(private engine: Engine) {
+    const low = engine.quality === 'low';
+    this.add = new ParticlePool(low ? 8000 : 16000, 'add');
+    this.alpha = new ParticlePool(low ? 3000 : 6000, 'alpha');
+    this.sprites = new SpritePool(4000);
+    this.glowDecals = new DecalPool(700, 'glow');
+    this.darkDecals = new DecalPool(500, 'dark');
+    this.ribbons = new RibbonPool(30000);
+    this.walls = new WallPool(96);
+    this.lightning = new LightningSystem(this.ribbons, this.sprites, this.add, 200);
+    const pools = { add: this.add, alpha: this.alpha, sprites: this.sprites, glowDecals: this.glowDecals, ribbons: this.ribbons };
+    this.proj = new ProjectileRenderer(pools, 5000);
+    this.fields = new FieldRenderer(pools, this.darkDecals, this.lightning);
+    this.group.name = 'FxRenderer';
+    this.add.mesh.name = 'fx-add'; this.alpha.mesh.name = 'fx-alpha'; this.sprites.mesh.name = 'fx-sprites';
+    this.glowDecals.mesh.name = 'fx-glowdecals'; this.darkDecals.mesh.name = 'fx-darkdecals'; this.ribbons.mesh.name = 'fx-ribbons';
+    this.walls.mesh.name = 'fx-walls'; this.proj.group.name = 'fx-proj'; this.fields.group.name = 'fx-fields';
+    this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
+      this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
+    engine.scene.add(this.group);
+    const container = engine.renderer.domElement.parentElement ?? document.body;
+    this.numbers = new DamageNumbers(container);
+
+    for (let i = 0; i < 600; i++) this.flashes.push({ active: false, x: 0, y: 0, z: 0, s0: 0, s1: 0, col: WHITE, int: 0, life: 1, age: 0, shape: 0, param: 0 });
+    for (let i = 0; i < 400; i++) this.decals.push({ active: false, dark: false, x: 0, y: 0, z: 0, r: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, rot: 0, seed: 0, progress: false });
+    for (let i = 0; i < 80; i++) this.wallsT.push({ active: false, x: 0, y: 0, z: 0, r0: 0, r1: 1, h: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, seed: 0 });
+    for (let i = 0; i < 64; i++) {
+      this.meteors.push({
+        active: false, x: 0, y: 0, z: 0, radius: 1, element: 'fire', age: 0, delay: 1, seed: 0, fell: false,
+        proj: { active: true, element: 'fire', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 1, life: 1, age: 0, kind: 'orb', gen: 0, towerId: -1, px: 0, py: 0, pz: 0 },
+      });
+    }
+    for (let i = 0; i < 16; i++) this.rsVecs.push(new THREE.Vector3());
+    if (!low) {
+      for (let i = 0; i < 3; i++) {
+        const l = new THREE.PointLight(0xffffff, 0, 30, 2);
+        l.position.set(0, -50, 0);
+        this.group.add(l);
+        this.lights.push({ light: l, int: 0, decay: 4 });
+      }
+    }
+  }
+
+  /** test hook run each frame before the pools upload (preview tools) */
+  debugHook: (() => void) | null = null;
+
+  /** levelup events only carry a tower id: give the renderer a way to find the tower */
+  towerLookup: ((id: number) => { x: number; y: number; z: number; muzzleY: number } | undefined) | null = null;
+
+  setBudget(level: 0 | 1 | 2) {
+    this.level = level;
+    this.m = [1, 0.5, 0.25][level];
+    this.proj.budgetLevel = level;
+    this.fields.budget = this.m;
+    this.lightning.budget = this.m;
+    this.numbers.cap = [220, 140, 80][level];
+  }
+
+  // ------------------------------------------------------------------ frame
+  frame(input: FxFrameInput) {
+    const { dt, time } = input;
+    this.time = time;
+    const cam = this.engine.camera;
+    this.add.begin(time); this.alpha.begin(time); this.sprites.begin(time);
+    this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
+    this.muzzleThisFrame = 0;
+
+    for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
+    for (let i = 0; i < input.numbers.length; i++) {
+      const n = input.numbers[i];
+      this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element);
+    }
+
+    this.updateMeteors(dt);
+    // meteors in flight ride along with the projectile list
+    let projs = input.projectiles;
+    if (this.projScratch.length) {
+      this.projScratch.length = 0;
+    }
+    for (const m of this.meteors) if (m.active && m.fell) this.projScratch.push(m.proj);
+    if (this.projScratch.length) { for (const p of input.projectiles) this.projScratch.push(p); projs = this.projScratch; }
+    this.proj.frame(projs, time, dt);
+    this.fields.frame(input.fields, time, dt, (x, y, z, s, c, int, life) => this.flash(x, y, z, s * 0.3, s, c as RGB, int, life, SPR.STAR, 8));
+    this.beams(input.beams, dt);
+    this.lightning.frame(dt);
+    this.updateTimed(dt);
+
+    this.debugHook?.();
+    this.add.end(); this.alpha.end(); this.sprites.end();
+    this.glowDecals.end(); this.darkDecals.end(); this.ribbons.end(); this.walls.end();
+    this.numbers.frame(dt, cam);
+    for (const l of this.lights) {
+      l.int *= Math.exp(-l.decay * dt);
+      l.light.intensity = l.int < 1 ? 0 : l.int;
+    }
+    this.shake = Math.max(0, Math.min(2, this.shake) * Math.exp(-dt * 5.5) - dt * 0.02);
+    if (this.engine.fx) this.engine.fx.update(Math.min(dt, 0.05));
+  }
+
+  /** optional: compile the rollshade moves we use (slow on WebGL2; call during loading) */
+  async prewarm(spells: CastSpell[] = ['meteor', 'nova', 'explosion'], elements: ElementId[] = ['fire', 'frost', 'lightning']) {
+    const fx = this.engine.fx;
+    if (!fx) return;
+    for (const s of spells) for (const e of elements) fx.add(this.rsDef(s, e));
+    await fx.prewarm();
+  }
+
+  dispose() {
+    this.engine.scene.remove(this.group);
+    this.add.dispose(); this.alpha.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
+    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.numbers.dispose();
+    for (const l of this.lights) l.light.dispose();
+  }
+
+  // ------------------------------------------------------------------ timed primitives
+  private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0) {
+    const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
+    f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int; f.life = life; f.age = 0; f.shape = shape; f.param = param;
+  }
+
+  private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28) {
+    const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
+    d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = int; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.seed = rnd();
+  }
+
+  private wall(x: number, y: number, z: number, r0: number, r1: number, h: number, col: RGB, int: number, life: number, kind: number) {
+    const w = this.wallsT[this.wCur]; this.wCur = (this.wCur + 1) % this.wallsT.length;
+    w.active = true; w.x = x; w.y = y; w.z = z; w.r0 = r0; w.r1 = r1; w.h = h; w.col = col; w.int = int; w.life = life; w.age = 0; w.kind = kind; w.seed = rnd() * 10;
+  }
+
+  private light(x: number, y: number, z: number, col: RGB, int: number, dist: number, decay = 5) {
+    if (!this.lights.length) return;
+    let best = this.lights[0];
+    for (const l of this.lights) if (l.int < best.int) best = l;
+    if (best.int > int) return;
+    best.light.position.set(x, y, z);
+    best.light.color.setRGB(col[0], col[1], col[2]);
+    best.light.distance = dist;
+    best.int = int; best.decay = decay;
+  }
+
+  private updateTimed(dt: number) {
+    for (const f of this.flashes) {
+      if (!f.active) continue;
+      f.age += dt;
+      if (f.age >= f.life) { f.active = false; continue; }
+      const k = f.age / f.life;
+      const e = 1 - Math.pow(1 - k, 3);
+      const s = f.s0 + (f.s1 - f.s0) * e;
+      const it = f.int * Math.pow(1 - k, 2);
+      this.sprites.add(f.x, f.y, f.z, s, f.col[0], f.col[1], f.col[2], it, f.shape, f.param, 1, f.param);
+    }
+    for (const d of this.decals) {
+      if (!d.active) continue;
+      d.age += dt;
+      if (d.age >= d.life) { d.active = false; continue; }
+      const k = d.age / d.life;
+      const pool = d.dark ? this.darkDecals : this.glowDecals;
+      if (d.progress) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.int, d.kind, k, d.rot, d.seed);
+      else {
+        const fade = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+        const grow = Math.min(1, d.age / 0.12);
+        pool.add(d.x, d.y, d.z, d.r * (0.6 + 0.4 * grow), d.col[0], d.col[1], d.col[2], d.int * fade, d.kind, 0, d.rot + d.age * 0.4, d.seed);
+      }
+    }
+    for (const w of this.wallsT) {
+      if (!w.active) continue;
+      w.age += dt;
+      if (w.age >= w.life) { w.active = false; continue; }
+      const k = w.age / w.life;
+      const e = 1 - Math.pow(1 - k, 2.5);
+      this.walls.add(w.x, w.y, w.z, w.r0 + (w.r1 - w.r0) * e, w.h * (w.kind === WALL.SHOCK ? (1 - k * 0.6) : 1), w.col[0], w.col[1], w.col[2], w.int, w.kind, k, w.seed);
+    }
+  }
+
+  // ------------------------------------------------------------------ particle helpers
+  /** n particles from a point, random sphere directions biased by `up` */
+  private burst(pool: ParticlePool, x: number, y: number, z: number, n: number, sLo: number, sHi: number, up: number,
+    lifeLo: number, lifeHi: number, s0: number, s1: number, grav: number, drag: number, col: RGB, a: number, mode: number,
+    stretch = 0, floorY = -1e4, flat = 1) {
+    const cnt = Math.max(1, Math.round(n * this.m));
+    for (let i = 0; i < cnt; i++) {
+      let dx = rnd() * 2 - 1, dy = rnd() * 2 - 1, dz = rnd() * 2 - 1;
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy = dy / l * flat + up; dz /= l;
+      const l2 = Math.hypot(dx, dy, dz) || 1;
+      const sp = sLo + (sHi - sLo) * Math.pow(rnd(), 1.5);
+      const k = sp / l2;
+      pool.emit(x, y, z, dx * k, dy * k, dz * k, lifeLo + (lifeHi - lifeLo) * rnd(), s0 * (0.6 + 0.8 * rnd()), s1, grav, drag,
+        col[0], col[1], col[2], a, mode, stretch, floorY);
+    }
+  }
+
+  private smoke(x: number, y: number, z: number, n: number, size: number, col: RGB, a = 0.6, rise = 1.5, life = 2.2) {
+    const cnt = Math.max(1, Math.round(n * this.m));
+    for (let i = 0; i < cnt; i++) {
+      const ang = rnd() * 6.283, r = rnd() * size * 0.6;
+      this.alpha.emit(x + Math.cos(ang) * r, y + rnd() * size * 0.4, z + Math.sin(ang) * r, Math.cos(ang) * size * 0.8, rise * (0.6 + rnd()), Math.sin(ang) * size * 0.8,
+        life * (0.7 + rnd() * 0.6), size * (0.5 + rnd() * 0.4), size * (1.4 + rnd()), -0.3, 1.4, col[0], col[1], col[2], a, ALPHA.SMOKE);
+    }
+  }
+
+  // ------------------------------------------------------------------ events
+  private event(e: FxEvent) {
+    switch (e.t) {
+      case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
+      case 'explode': return this.explode(e.x, e.y, e.z, e.element, e.radius);
+      case 'arc': {
+        const L = LOOK[e.element];
+        const w = e.element === 'lightning' ? 0.55 : 0.4;
+        this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, e.element === 'lightning' ? L.body : L.core, e.element === 'lightning' ? L.edge : L.body, w, 0.24);
+        this.flash(e.x1, e.y1, e.z1, 1, 2.6, L.body, 2, 0.15, SPR.STAR, 4);
+        return;
+      }
+      case 'death': return this.death(e.x, e.y, e.z, e.type, e.element, e.scale, !!e.fell);
+      case 'shatter': return this.shatter(e.x, e.y, e.z, e.scale);
+      case 'muzzle': return this.muzzle(e.x, e.y, e.z, e.element, e.delivery);
+      case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element);
+      case 'nova': return this.nova(e.x, e.y, e.z, e.radius, e.element);
+      case 'land': {
+        const s = e.heavy ? 1.6 : 0.8;
+        this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
+        this.burst(this.alpha, e.x, e.y + 0.2, e.z, e.heavy ? 8 : 3, 2, 5, 0.8, 0.5, 0.9, 0.12, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, e.y);
+        if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, [0.6, 0.5, 0.4], 0.7, 0.5, DGLOW.SHOCK, true); this.shake += 0.08; }
+        return;
+      }
+      case 'overheat': return this.overheat(e.x, e.y, e.z);
+      case 'cast': return this.cast(e);
+      case 'leak': {
+        const red: RGB = [1, 0.12, 0.08];
+        this.flash(e.x, e.y + 3, e.z, 4, 16, red, 3, 0.6, SPR.STAR, 6);
+        this.decal(false, e.x, e.y + 0.08, e.z, 12, red, 1.6, 0.8, DGLOW.SHOCK, true);
+        this.wall(e.x, e.y, e.z, 2, 10, 6, red, 1.2, 0.7, WALL.SHOCK);
+        this.burst(this.add, e.x, e.y + 1, e.z, 40, 6, 16, 0.6, 0.4, 0.8, 0.25, 0.05, 10, 2, red, 1.5, ADD.STREAK, 0.04);
+        this.light(e.x, e.y + 4, e.z, red, 3000, 40, 3);
+        this.shake += 0.35 + Math.min(0.5, e.lives * 0.05);
+        return;
+      }
+      case 'gold': return this.gold(e.x, e.y, e.z, e.amount);
+      case 'levelup': {
+        const t = this.towerLookup?.(e.towerId);
+        if (t) this.levelupAt(t.x, t.y, t.z, t.muzzleY);
+        return;
+      }
+    }
+  }
+
+  /** Level-up burst at a tower base (the levelup event has no position: the game calls this with the tower's). */
+  levelupAt(x: number, y: number, z: number, muzzleY = 6) {
+    const G = LOOK.gold;
+    this.wall(x, y, z, 1.2, 1.6, muzzleY + 10, G.body, 1.6, 1.4, WALL.PILLAR);
+    this.decal(false, x, y + 0.08, z, 5, G.body, 1.4, 1.2, DGLOW.RUNE, false);
+    this.decal(false, x, y + 0.08, z, 7, G.core, 1.2, 0.7, DGLOW.SHOCK, true);
+    this.flash(x, y + muzzleY, z, 2, 9, G.body, 3, 0.7, SPR.STAR, 8);
+    for (let i = 0; i < Math.round(40 * this.m); i++) {
+      const a = rnd() * 6.283, r = 0.8 + rnd() * 1.6;
+      this.add.emit(x + Math.cos(a) * r, y + rnd() * 2, z + Math.sin(a) * r, -Math.sin(a) * 2, 4 + rnd() * 6, Math.cos(a) * 2, 1.2 + rnd() * 0.6, 0.35, 0.05, -1, 1, G.accent[0], G.accent[1], G.accent[2], 1.6, ADD.STAR);
+    }
+  }
+
+  private onHit(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
+    const L = LOOK[el];
+    const s = Math.max(0.4, size);
+    this.flash(x, y, z, s * 1.5, s * (crit ? 7 : 3.5), L.body, crit ? 3 : 1.6, crit ? 0.22 : 0.12, crit ? SPR.STAR : SPR.GLOW, crit ? 6 : 0);
+    const n = crit ? 10 : 3;
+    switch (el) {
+      case 'fire': this.burst(this.add, x, y, z, n + 2, 2, 7, 0.6, 0.3, 0.6, 0.14, 0.04, 6, 2, L.accent, 1.6, ADD.EMBER); break;
+      case 'frost': this.burst(this.alpha, x, y, z, n, 3, 7, 0.5, 0.4, 0.7, 0.16, 0.1, 16, 1, ICE, 1, ALPHA.CHUNK, 0, y - 1.5); break;
+      case 'lightning': this.burst(this.add, x, y, z, n + 3, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.core, 2, ADD.STREAK, 0.03); break;
+      case 'poison': this.burst(this.alpha, x, y, z, n + 1, 1.5, 4, 0.6, 0.5, 0.8, 0.22, 0.15, 12, 1, [0.4, 0.7, 0.12], 0.95, ALPHA.DROP, 0.05, y - 1.5); break;
+      case 'arcane': this.burst(this.add, x, y, z, n + 2, 3, 8, 0.4, 0.3, 0.6, 0.3, 0.05, 2, 3, rnd() < 0.5 ? L.body : L.accent, 1.6, ADD.STAR); break;
+      case 'gravity': this.burst(this.add, x, y, z, n, 3, 6, 0.2, 0.3, 0.5, 0.15, 0.04, -2, 4, L.edge, 1.6, ADD.STREAK, 0.05); break;
+      case 'gold': this.burst(this.add, x, y, z, n + 1, 2, 6, 0.6, 0.4, 0.7, 0.3, 0.05, 6, 2, L.accent, 1.8, ADD.STAR); break;
+    }
+    if (crit) this.shake += 0.015;
+  }
+
+  explode(x: number, y: number, z: number, el: ElementId, radius: number) {
+    const L = LOOK[el];
+    const R = Math.max(0.8, radius);
+    const big = Math.min(3, R / 3);
+    const gy = y + 0.06;
+    // universal: hot flash, shockwave ring, sparks
+    this.flash(x, y + R * 0.3, z, R * 0.8, R * 3.2, L.body, 3.2, 0.28, SPR.STAR, 8);
+    this.flash(x, y + R * 0.3, z, R * 1.2, R * 2.0, L.core, 2.5, 0.12, SPR.GLOW);
+    this.decal(false, x, gy + 0.02, z, R * 1.5, L.body, 1.4, 0.5 + big * 0.1, DGLOW.SHOCK, true);
+    if (R > 2.5) this.wall(x, y, z, R * 0.3, R * 1.25, R * 0.55, L.body, 0.9, 0.42, WALL.SHOCK);
+    this.light(x, y + R * 0.6 + 1, z, L.body, 260 * R * R, R * 5, 6);
+    this.shake += 0.06 * R;
+    const nS = 10 + R * 7;
+    switch (el) {
+      case 'fire': {
+        // fireball: rolling flame licks + glow balls, then dark smoke column, embers, scorch
+        for (let i = 0; i < Math.round((8 + R * 4) * this.m); i++) {
+          const a = rnd() * 6.283, el2 = rnd() * 1.2, sp = R * (1.2 + rnd() * 1.6);
+          const vx = Math.cos(a) * Math.cos(el2) * sp, vy = Math.sin(el2) * sp + R * 0.6, vz = Math.sin(a) * Math.cos(el2) * sp;
+          const C = rnd() < 0.4 ? L.core : rnd() < 0.7 ? L.accent : L.body;
+          this.add.emit(x, y + R * 0.2, z, vx, vy, vz, 0.45 + rnd() * 0.35, R * 0.9, R * 0.5, -3, 3.5, C[0], C[1], C[2], 1.3, rnd() < 0.6 ? ADD.FLAME : ADD.GLOW);
+        }
+        this.burst(this.add, x, y + 0.3, z, nS, R * 2, R * 6, 0.7, 0.5, 1.4, 0.16, 0.04, 9, 1.2, L.accent, 2, ADD.EMBER, 0, y);
+        this.burst(this.add, x, y + 0.3, z, nS * 0.6, R * 4, R * 9, 0.5, 0.2, 0.45, 0.14, 0.04, 12, 2.5, L.core, 2.2, ADD.STREAK, 0.04);
+        this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.7, R * 0.6, 2.2 + big);
+        this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
+        this.decal(true, x, gy, z, R * 1.2, [0.04, 0.03, 0.03], 1, 6, DDARK.SCORCH);
+        this.decal(false, x, gy + 0.01, z, R * 0.9, L.body, 1.2, 2.2, DGLOW.LAVA);
+        break;
+      }
+      case 'frost': {
+        this.burst(this.alpha, x, y + 0.3, z, nS, R * 2, R * 6, 0.8, 0.6, 1.2, 0.3, 0.2, 20, 0.8, ICE, 1.15, ALPHA.CHUNK, 0, y);
+        this.burst(this.add, x, y + 0.3, z, nS, R * 3, R * 7, 0.4, 0.3, 0.6, 0.3, 0.03, 4, 3, L.core, 1.8, ADD.STAR);
+        for (let i = 0; i < Math.round(6 * this.m); i++) {
+          const a = rnd() * 6.283, r = R * (0.3 + rnd() * 0.6);
+          this.alpha.emit(x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r, Math.cos(a) * R * 0.5, 0.3, Math.sin(a) * R * 0.5, 2.0, R * 0.6, R * 1.2, 0, 1, 0.8, 0.93, 1.0, 0.3, ALPHA.MIST);
+        }
+        this.decal(false, x, gy, z, R * 1.1, L.body, 1.1, 3.5, DGLOW.FROST);
+        this.decal(true, x, gy - 0.01, z, R * 1.2, [0.8, 0.92, 1], 1, 4, DDARK.RIME);
+        break;
+      }
+      case 'lightning': {
+        const arcs = Math.round((3 + R * 1.2) * this.m);
+        for (let i = 0; i < arcs; i++) {
+          const a = rnd() * 6.283, r = R * (0.7 + rnd() * 0.5);
+          this.lightning.spawn(x, y + R * 0.4, z, x + Math.cos(a) * r, y + rnd() * 0.5, z + Math.sin(a) * r, L.body, L.edge, 0.45, 0.2 + rnd() * 0.1);
+        }
+        this.burst(this.add, x, y + 0.5, z, nS * 1.2, R * 4, R * 10, 0.4, 0.15, 0.35, 0.14, 0.03, 10, 3, L.core, 2.4, ADD.STREAK, 0.035);
+        this.flash(x, y + R * 0.4, z, R * 3, R * 5, L.edge, 1.4, 0.08, SPR.GLOW);
+        this.decal(false, x, gy, z, R * 1.1, L.edge, 1.2, 0.9, DGLOW.STATIC);
+        this.decal(true, x, gy - 0.01, z, R * 0.8, [0.05, 0.05, 0.08], 0.8, 3, DDARK.SCORCH);
+        break;
+      }
+      case 'gravity': {
+        // implosion: debris and streaks pulled IN, then violet ring
+        for (let i = 0; i < Math.round(nS * this.m); i++) {
+          const a = rnd() * 6.283, r = R * (1.0 + rnd() * 0.6), life = 0.35 + rnd() * 0.15;
+          const k = 3, d = r * k / (1 - Math.exp(-k * life));
+          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+          this.add.emit(px, y + 0.3 + rnd() * R * 0.5, pz, -Math.cos(a) * d, 0.5, -Math.sin(a) * d, life, 0.18, 0.05, 0, k, L.edge[0], L.edge[1], L.edge[2], 2, ADD.STREAK, 0.05);
+        }
+        this.flash(x, y + R * 0.4, z, R * 2.5, R * 0.6, L.edge, 2.5, 0.35, SPR.LENS);
+        this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 1.5, R * 4, 1.4, 0.8, 1.4, 0.2, 0.12, 18, 0.6, [0.12, 0.09, 0.12], 1, ALPHA.CHUNK, 0, y);
+        this.decal(true, x, gy, z, R * 1.1, [0.02, 0, 0.04], 0.9, 3, DDARK.VOID);
+        this.decal(false, x, gy, z, R * 1.0, L.body, 1.2, 1.4, DGLOW.VORTEX);
+        break;
+      }
+      case 'poison': {
+        this.burst(this.alpha, x, y + 0.5, z, nS, R * 1.5, R * 4, 1.0, 0.6, 1.0, 0.3, 0.2, 14, 0.8, [0.42, 0.75, 0.12], 0.95, ALPHA.DROP, 0.05, y);
+        for (let i = 0; i < Math.round((4 + R) * this.m); i++) {
+          const a = rnd() * 6.283, r = R * rnd() * 0.7;
+          this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.3, 0.48, 0.1, 0.45, ALPHA.MIST);
+        }
+        this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 1.2, ADD.GLOW);
+        this.decal(false, x, gy, z, R * 1.1, L.body, 1.0, 3.5, DGLOW.VENOM);
+        this.decal(true, x, gy - 0.01, z, R * 1.0, [0.12, 0.2, 0.04], 0.8, 4, DDARK.SPLAT);
+        break;
+      }
+      case 'arcane': {
+        this.burst(this.add, x, y + 0.5, z, nS, R * 2, R * 6, 0.6, 0.4, 0.9, 0.35, 0.05, 3, 2.5, L.body, 2, ADD.STAR);
+        this.burst(this.add, x, y + 0.5, z, nS * 0.7, R * 3, R * 7, 0.4, 0.3, 0.7, 0.14, 0.03, 4, 2.5, L.accent, 2, ADD.STREAK, 0.04);
+        this.burst(this.add, x, y + 0.5, z, nS * 0.4, R * 2, R * 5, 0.6, 0.3, 0.7, 0.3, 0.05, 3, 2.5, [0.4, 0.9, 1], 1.8, ADD.STAR);
+        this.decal(false, x, gy, z, R * 1.1, L.body, 1.6, 1.4, DGLOW.RUNE);
+        break;
+      }
+      case 'gold': {
+        this.gold(x, y, z, 6 + R * 3, true);
+        this.burst(this.add, x, y + 0.5, z, nS, R * 2, R * 6, 0.8, 0.4, 0.9, 0.3, 0.05, 6, 2, L.accent, 2, ADD.STAR);
+        this.decal(false, x, gy, z, R * 1.1, L.body, 1.2, 1.6, DGLOW.SPARKLE);
+        break;
+      }
+    }
+  }
+
+  private death(x: number, y: number, z: number, type: number, el: ElementId, scale: number, fell: boolean) {
+    const def = ENEMY_TYPES[type] ?? ENEMY_TYPES[0];
+    const h = def.height * Math.max(0.5, scale);
+    const s = Math.sqrt(h);
+    if (fell) { this.smoke(x, y + 0.2, z, 2, 0.6 * s, DIRT, 0.45, 0.6, 1.0); return; }
+    const cy = y + h * 0.5;
+    const L = LOOK[el];
+    // element-coloured dissolve sparks
+    this.burst(this.add, x, cy, z, 4 + 4 * s, 1, 3.5, 1.2, 0.5, 0.9, 0.18, 0.04, -2, 1.5, L.body, 1.5, ADD.EMBER);
+    switch (def.kind) {
+      case 'skeleton':
+        this.burst(this.alpha, x, cy, z, 8 * s, 2, 6, 1, 0.9, 1.4, 0.22 * s, 0.18 * s, 20, 0.5, BONE, 1, ALPHA.CHUNK, 0, y);
+        this.smoke(x, y + 0.4, z, 2, 0.7 * s, [0.42, 0.38, 0.32], 0.4, 0.8, 1.2);
+        break;
+      case 'wraith':
+        for (let i = 0; i < Math.round(6 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 2, 1 + rnd() * 2, (rnd() - 0.5) * 2, 1.4, 0.6 * s, 1.6 * s, -0.5, 1, 0.6, 0.85, 1.0, 0.35, ALPHA.MIST);
+        this.burst(this.add, x, cy, z, 10, 1, 4, 1.5, 0.6, 1.2, 0.3, 0.05, -2, 1, LOOK.frost.core, 1.4, ADD.STAR);
+        break;
+      case 'imp':
+        this.burst(this.add, x, cy, z, 12, 2, 6, 0.8, 0.4, 0.9, 0.16, 0.04, 6, 1.5, LOOK.fire.accent, 2, ADD.EMBER);
+        this.burst(this.alpha, x, cy, z, 6, 2, 5, 1, 0.5, 0.8, 0.14, 0.1, 16, 1, [0.55, 0.12, 0.02], 0.95, ALPHA.DROP, 0.05, y);
+        this.smoke(x, cy, z, 3, 0.6, [0.1, 0.08, 0.08], 0.55, 1, 1.2);
+        break;
+      case 'juggernaut':
+        this.burst(this.add, x, cy, z, 30, 5, 12, 0.8, 0.3, 0.6, 0.12, 0.03, 14, 1.5, [1, 0.75, 0.4], 2.2, ADD.STREAK, 0.04, y);
+        this.burst(this.alpha, x, cy, z, 14, 3, 7, 1, 1, 1.5, 0.45, 0.4, 20, 0.5, [0.28, 0.26, 0.26], 1, ALPHA.CHUNK, 0, y);
+        this.smoke(x, cy, z, 6, 1.8, [0.08, 0.07, 0.07], 0.65, 1.4, 2.4);
+        this.shake += 0.15;
+        break;
+      case 'burrower':
+        this.burst(this.alpha, x, cy, z, 10, 2, 5, 1, 0.6, 1, 0.24, 0.18, 16, 0.8, [0.55, 0.5, 0.1], 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, y + 0.3, z, 8, 2, 5, 1, 0.8, 1.2, 0.25, 0.2, 20, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
+        this.decal(true, x, y + 0.05, z, 1.2 * s, [0.25, 0.22, 0.04], 0.85, 5, DDARK.SPLAT);
+        break;
+      default: {
+        // flesh: goblins, orcs, ogres, shamans, boss
+        const nd = (6 + 6 * s) * (def.kind === 'boss' ? 4 : 1);
+        this.burst(this.alpha, x, cy, z, nd, 2, 5.5 * s, 0.9, 0.5, 0.9, 0.16 * s, 0.12 * s, 16, 0.8, BLOOD, 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, cy, z, 3 * s, 2, 5, 1, 0.8, 1.2, 0.18 * s, 0.14 * s, 20, 0.6, [0.25, 0.05, 0.04], 1, ALPHA.CHUNK, 0, y);
+        this.decal(true, x, y + 0.05, z, 0.9 * s * (def.kind === 'boss' ? 2 : 1), [0.2, 0.01, 0.01], 0.85, 6, DDARK.SPLAT);
+        if (def.kind === 'boss' || def.kind === 'ogre') {
+          this.smoke(x, y + 0.5, z, 8, 2.2, DIRT, 0.6, 1, 2.5);
+          this.decal(false, x, y + 0.08, z, h * 1.4, [0.7, 0.5, 0.35], 0.7, 0.6, DGLOW.SHOCK, true);
+          this.shake += def.kind === 'boss' ? 1 : 0.2;
+        }
+      }
+    }
+    if (el === 'fire') this.smoke(x, cy, z, 2, 0.5 * s, LOOK.fire.smoke, 0.5, 1.2, 1.4);
+    if (el === 'gold') this.gold(x, y, z, 3, true);
+  }
+
+  private shatter(x: number, y: number, z: number, scale: number) {
+    const s = Math.sqrt(Math.max(0.5, scale));
+    const cy = y + 0.9 * s;
+    const F = LOOK.frost;
+    this.flash(x, cy, z, 1, 4.5 * s, F.core, 2.6, 0.18, SPR.STAR, 6);
+    this.burst(this.alpha, x, cy, z, 14 * s, 3, 9, 0.7, 0.6, 1.2, 0.3 * s, 0.22 * s, 22, 0.6, ICE, 1.2, ALPHA.CHUNK, 0, y);
+    this.burst(this.add, x, cy, z, 16 * s, 4, 11, 0.4, 0.3, 0.6, 0.12, 0.03, 12, 2, F.core, 2.2, ADD.STREAK, 0.04, y);
+    this.burst(this.add, x, cy, z, 10, 1, 4, 0.6, 0.5, 1.0, 0.35, 0.05, 1, 1.5, F.accent, 1.6, ADD.STAR);
+    for (let i = 0; i < Math.round(3 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 3, 0.5, (rnd() - 0.5) * 3, 1.4, 0.8 * s, 2 * s, 0, 1.5, 0.85, 0.95, 1, 0.3, ALPHA.MIST);
+    this.decal(false, x, y + 0.07, z, 2.2 * s, F.body, 1.2, 0.4, DGLOW.SHOCK, true);
+    this.decal(true, x, y + 0.05, z, 1.4 * s, [0.85, 0.95, 1], 1, 3, DDARK.RIME);
+    this.shake += 0.03;
+  }
+
+  private muzzle(x: number, y: number, z: number, el: ElementId, d: DeliveryId) {
+    const cap = [90, 50, 25][this.level];
+    if (++this.muzzleThisFrame > cap) return;
+    const L = LOOK[el];
+    switch (d) {
+      case 'bolt':
+        this.flash(x, y, z, 0.6, 1.6, L.body, 2.2, 0.06, SPR.STAR, 4);
+        if (rnd() < 0.5 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.core, 2, ADD.STREAK, 0.03);
+        break;
+      case 'cannon':
+        this.flash(x, y, z, 1.2, 4, L.body, 2.4, 0.14, SPR.STAR, 6);
+        this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : [0.2, 0.18, 0.18], 0.5, 1.2, 1.2);
+        this.burst(this.add, x, y, z, 8, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.8, ADD.EMBER);
+        this.shake += 0.01;
+        break;
+      case 'beam':
+        this.flash(x, y, z, 1.5, 2.5, L.body, 1.5, 0.12, SPR.GLOW);
+        break;
+      case 'arc':
+        this.flash(x, y, z, 1, 3, L.body, 2.4, 0.12, SPR.STAR, 6);
+        for (let i = 0; i < 2; i++) this.lightning.spawn(x, y, z, x + (rnd() - 0.5) * 3, y + rnd() * 1.5, z + (rnd() - 0.5) * 3, L.core, L.body, 0.25, 0.1);
+        break;
+      case 'nova':
+        this.flash(x, y, z, 1.5, 4, L.body, 2, 0.2, SPR.GLOW);
+        break;
+      case 'mine':
+        this.flash(x, y, z, 0.8, 2, L.body, 1.6, 0.15, SPR.STAR, 4);
+        break;
+      case 'summon':
+        this.flash(x, y, z, 1, 3.5, L.body, 2, 0.3, SPR.SPIRIT);
+        this.burst(this.add, x, y, z, 10, 1, 3, 0.5, 0.4, 0.8, 0.25, 0.04, -1, 2, L.accent, 1.5, ADD.STAR);
+        break;
+      case 'meteor':
+        this.wall(x, y - 2, z, 0.5, 0.6, 30, L.body, 1.2, 0.5, WALL.PILLAR);
+        this.flash(x, y, z, 2, 5, L.body, 2.4, 0.3, SPR.STAR, 8);
+        break;
+    }
+  }
+
+  private nova(x: number, y: number, z: number, radius: number, el: ElementId) {
+    const L = LOOK[el];
+    const R = Math.max(1, radius);
+    this.decal(false, x, y + 0.08, z, R * 1.08, L.body, 1.8, 0.45, DGLOW.SHOCK, true);
+    this.decal(false, x, y + 0.07, z, R * 0.7, L.core, 0.8, 0.3, DGLOW.GLOW, false);
+    this.wall(x, y, z, 0.6, R, Math.min(3.5, 0.8 + R * 0.25), L.body, 1.2, 0.45, WALL.SHOCK);
+    this.flash(x, y + 1, z, R * 0.4, R * 1.2, L.core, 2, 0.18, SPR.GLOW);
+    // ground-hugging radial streaks riding the ring
+    const n = Math.round((24 + R * 3) * this.m);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + rnd() * 0.2, life = 0.35 + rnd() * 0.1;
+      const k = 3, sp = R * k / (1 - Math.exp(-k * life));
+      const C = rnd() < 0.5 ? L.body : L.core;
+      this.add.emit(x + Math.cos(a) * 0.5, y + 0.3 + rnd() * 0.5, z + Math.sin(a) * 0.5, Math.cos(a) * sp, 0.5 + rnd(), Math.sin(a) * sp, life, 0.2, 0.08, 2, k, C[0], C[1], C[2], 1.8, el === 'lightning' ? ADD.STREAK : ADD.EMBER, 0.04);
+    }
+    if (el === 'lightning') {
+      for (let i = 0; i < Math.round(5 * this.m); i++) {
+        const a = rnd() * 6.283;
+        this.lightning.spawn(x, y + 1, z, x + Math.cos(a) * R, y + 0.2, z + Math.sin(a) * R, L.body, L.edge, 0.4, 0.2);
+      }
+    }
+    if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
+    if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
+    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 0.8, 2, DGLOW.VENOM);
+    if (el === 'arcane') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 1.2, 0.9, DGLOW.RUNE);
+    this.shake += 0.03 * R;
+  }
+
+  private meteorWarn(x: number, y: number, z: number, radius: number, delay: number, el: ElementId) {
+    let m = this.meteors.find((q) => !q.active);
+    if (!m) { m = this.meteors[0]; for (const q of this.meteors) if (q.age / q.delay > m.age / m.delay) m = q; }
+    m.active = true; m.x = x; m.y = y; m.z = z; m.radius = Math.max(1, radius); m.element = el; m.age = 0; m.delay = Math.max(0.15, delay); m.seed = rnd(); m.fell = false;
+    m.proj.element = el; m.proj.size = Math.max(0.8, radius * 0.32); m.proj.kind = 'orb';
+  }
+
+  private updateMeteors(dt: number) {
+    for (const m of this.meteors) {
+      if (!m.active) continue;
+      m.age += dt;
+      const L = LOOK[m.element];
+      const k = Math.min(1, m.age / m.delay);
+      this.glowDecals.add(m.x, m.y + 0.09, m.z, m.radius, L.body[0], L.body[1], L.body[2], 1.3, DGLOW.WARN, k, m.seed * 6, m.seed);
+      // fall during the last part of the delay
+      const fallT = Math.min(0.55, m.delay * 0.8);
+      const tf = (m.age - (m.delay - fallT)) / fallT;
+      if (tf >= 0 && tf < 1) {
+        m.fell = true;
+        const H = 38 + m.radius * 3;
+        const sx = m.x - H * 0.35, sy = m.y + H, sz = m.z - H * 0.25;
+        const e = tf * tf;
+        const p = m.proj;
+        p.px = p.x; p.py = p.y; p.pz = p.z;
+        p.x = sx + (m.x - sx) * e; p.y = sy + (m.y + m.proj.size - sy) * e; p.z = sz + (m.z - sz) * e;
+        p.vx = (m.x - sx) * 2 * tf / fallT; p.vy = (m.y - sy) * 2 * tf / fallT; p.vz = (m.z - sz) * 2 * tf / fallT;
+        // fiery trail ribbon from a point behind the head
+        const back = Math.min(1, 0.35 + tf * 0.5);
+        const bt = Math.max(0, tf - back), eb = bt * bt;
+        this.beamPts[0] = sx + (m.x - sx) * eb; this.beamPts[1] = sy + (m.y - sy) * eb; this.beamPts[2] = sz + (m.z - sz) * eb;
+        this.beamPts[3] = p.x; this.beamPts[4] = p.y; this.beamPts[5] = p.z;
+        this.ribbons.strip(this.beamPts, 2, m.proj.size * 3.2, L.body[0], L.body[1], L.body[2], 1.4, RIB.TRAIL);
+        this.sprites.add(p.x, p.y, p.z, m.proj.size * 9, L.body[0], L.body[1], L.body[2], 0.8, SPR.GLOW);
+        if (rnd() < 0.8) this.alpha.emit(p.x, p.y, p.z, 0, 0, 0, 1.6, m.proj.size * 1.5, m.proj.size * 4, -0.3, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.6, ALPHA.SMOKE);
+      }
+      if (m.age >= m.delay) {
+        m.active = false; m.fell = false;
+        this.meteorImpact(m.x, m.y, m.z, m.radius, m.element);
+      }
+    }
+  }
+
+  private meteorImpact(x: number, y: number, z: number, R: number, el: ElementId) {
+    const L = LOOK[el];
+    this.explode(x, y, z, el, R);
+    this.wall(x, y, z, R * 0.3, R * 0.5, R * 3.5, L.body, 1.6, 0.7, WALL.PILLAR);
+    this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, [0.2, 0.16, 0.13], 1, ALPHA.CHUNK, 0, y);
+    this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
+    this.decal(true, x, y + 0.05, z, R * 1.5, [0.03, 0.025, 0.02], 1, 9, DDARK.SCORCH);
+    this.flash(x, y + 2, z, R * 2, R * 6, L.core, 2, 0.4, SPR.STAR, 8);
+    this.light(x, y + 3, z, L.body, 900 * R, R * 8, 3);
+    this.shake += 0.35 + R * 0.06;
+  }
+
+  private overheat(x: number, y: number, z: number) {
+    const F = LOOK.fire;
+    this.explode(x, y + 4, z, 'fire', 4);
+    this.burst(this.add, x, y + 5, z, 60, 8, 20, 0.8, 0.5, 1.2, 0.14, 0.04, 12, 1.2, [1, 0.85, 0.5], 2.2, ADD.STREAK, 0.04, y);
+    this.burst(this.alpha, x, y + 5, z, 16, 5, 12, 1, 1, 1.6, 0.4, 0.35, 20, 0.4, [0.24, 0.22, 0.24], 1, ALPHA.CHUNK, 0, y);
+    this.smoke(x, y + 6, z, 14, 2.2, [0.06, 0.05, 0.05], 0.75, 3, 3.5);
+    this.flash(x, y + 5, z, 3, 12, F.core, 3, 0.4, SPR.STAR, 6);
+    this.shake += 0.5;
+  }
+
+  private gold(x: number, y: number, z: number, amount: number, silent = false) {
+    const n = Math.min(18, 2 + Math.round(Math.sqrt(amount) * 2));
+    const G = LOOK.gold;
+    for (let i = 0; i < Math.round(n * Math.max(0.5, this.m)); i++) {
+      const a = rnd() * 6.283, sp = 1.5 + rnd() * 2.5;
+      this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.36, 0.36, 22, 0.4, 1.0, 0.76, 0.22, 1, ALPHA.COIN, 0, y + 0.1);
+    }
+    this.burst(this.add, x, y + 1.2, z, 6, 1, 3, 1, 0.4, 0.8, 0.5, 0.05, 1, 2, G.accent, 1.8, ADD.STAR);
+    this.flash(x, y + 1.2, z, 0.5, 2.2, G.body, 1.6, 0.2, SPR.STAR, 4);
+    if (!silent) this.numbers.spawn(x, y + 1, z, amount, false, 'gold', true);
+  }
+
+  private beams(list: BeamDraw[], dt: number) {
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const L = LOOK[b.element];
+      const I = Math.max(0.2, b.intensity);
+      const w = Math.max(0.5, b.width * 2.4) * (0.8 + 0.3 * I);
+      const P = this.beamPts;
+      P[0] = b.x0; P[1] = b.y0; P[2] = b.z0; P[3] = b.x1; P[4] = b.y1; P[5] = b.z1;
+      this.ribbons.strip(P, 2, w * 2.6, L.edge[0], L.edge[1], L.edge[2], 0.45 * I, RIB.BEAM);
+      this.ribbons.strip(P, 2, w, L.body[0], L.body[1], L.body[2], 1.1 * I, RIB.BEAM);
+      const flick = 0.85 + 0.3 * rnd();
+      this.sprites.add(b.x1, b.y1, b.z1, w * 5 * flick, L.body[0], L.body[1], L.body[2], 1.6 * I, SPR.STAR, 6, 1, rnd());
+      this.sprites.add(b.x1, b.y1, b.z1, w * 9, L.body[0], L.body[1], L.body[2], 0.4 * I, SPR.GLOW);
+      this.sprites.add(b.x0, b.y0, b.z0, w * 3.5, L.body[0], L.body[1], L.body[2], 1.2 * I, SPR.GLOW);
+      // impact spray
+      const k = i & 255;
+      this.beamAcc[k] += dt * 50 * I * this.m;
+      let dx = b.x0 - b.x1, dy = b.y0 - b.y1, dz = b.z0 - b.z1; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      while (this.beamAcc[k] >= 1) {
+        this.beamAcc[k] -= 1;
+        const sp = 4 + rnd() * 8;
+        this.add.emit(b.x1, b.y1, b.z1, (dx + (rnd() - 0.5) * 1.6) * sp, (dy + rnd() * 1.2) * sp, (dz + (rnd() - 0.5) * 1.6) * sp, 0.25 + rnd() * 0.2, 0.12, 0.03, 12, 2, L.core[0], L.core[1], L.core[2], 2, ADD.STREAK, 0.035, b.y1 - 2);
+        if (b.element === 'fire' && rnd() < 0.3) this.alpha.emit(b.x1, b.y1, b.z1, 0, 1, 0, 1.2, 0.5, 1.6, -0.5, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.5, ALPHA.SMOKE);
+      }
+      if (b.element === 'lightning' && rnd() < 0.3) this.lightning.spawn(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, L.core, L.edge, w * 0.4, 0.08);
+      this.glowDecals.add(b.x1, b.y1 - 0.9, b.z1, w * 2.5, L.body[0], L.body[1], L.body[2], 0.6 * I, DGLOW.GLOW, 0, 0, 0.3);
+    }
+  }
+
+  // ------------------------------------------------------------------ rollshade casts
+  private rsDef(spell: CastSpell, el: ElementId) {
+    const key = spell + ':' + el;
+    let d = this.rsDefs.get(key);
+    if (!d) { d = effect(spell, ROLLSHADE_ELEMENT[el] as ElementName, { id: 'cf-' + key }); this.rsDefs.set(key, d); }
+    return d;
+  }
+
+  private cast(e: Extract<FxEvent, { t: 'cast' }>) {
+    const fx = this.engine.fx;
+    if (fx && this.rsActive < 6) {
+      const from = this.rsVecs[this.rsCur], to = this.rsVecs[this.rsCur + 1];
+      this.rsCur = (this.rsCur + 2) % this.rsVecs.length;
+      from.set(e.x0, e.y0, e.z0); to.set(e.x1, e.y1 + 1, e.z1);
+      const scale = Math.min(4, 1.4 + Math.max(0, e.power) * 0.6);
+      try {
+        const h = fx.play(this.rsDef(e.spell, e.element), { from, to, scale, power: e.power, floorY: e.y1 });
+        this.rsActive++;
+        let done = false;
+        h.on('hit', (hit) => { this.shake += Math.min(0.4, hit.shake ?? 0.1); });
+        h.on('end', () => { if (!done) { done = true; this.rsActive--; } });
+        return;
+      } catch (err) {
+        console.warn('[fx] rollshade cast failed, falling back', err);
+      }
+    }
+    // fallback: our own approximations
+    const R = 3 + Math.max(0, e.power) * 1.5;
+    switch (e.spell) {
+      case 'meteor': this.meteorWarn(e.x1, e.y1, e.z1, R, 0.9, e.element); break;
+      case 'nova': this.nova(e.x1, e.y1, e.z1, R * 1.5, e.element); break;
+      case 'explosion': this.explode(e.x1, e.y1, e.z1, e.element, R); break;
+      case 'pillar': {
+        const L = LOOK[e.element];
+        this.wall(e.x1, e.y1, e.z1, R * 0.4, R * 0.55, R * 5, L.body, 1.8, 1.0, WALL.PILLAR);
+        this.explode(e.x1, e.y1, e.z1, e.element, R * 0.8);
+        break;
+      }
+      case 'tornado': {
+        const L = LOOK[e.element];
+        this.wall(e.x1, e.y1, e.z1, R * 0.8, R * 0.9, R * 3.5, L.body, 1.4, 2.5, WALL.VORTEX);
+        this.decal(false, e.x1, e.y1 + 0.06, e.z1, R * 1.4, L.body, 1, 2.5, DGLOW.VORTEX);
+        break;
+      }
+      case 'storm': {
+        for (let i = 0; i < 6; i++) {
+          const a = rnd() * 6.283, r = rnd() * R * 1.5;
+          const x = e.x1 + Math.cos(a) * r, z = e.z1 + Math.sin(a) * r;
+          if (e.element === 'lightning') this.lightning.spawn(x + 2, e.y1 + 25, z, x, e.y1, z, LOOK.lightning.body, LOOK.lightning.edge, 0.9, 0.3);
+          else this.meteorWarn(x, e.y1, z, R * 0.5, 0.4 + rnd() * 0.8, e.element);
+        }
+        break;
+      }
+      case 'beam': {
+        const L = LOOK[e.element];
+        this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1 + 1, e.z1, L.core, L.body, 1.2, 0.5);
+        this.explode(e.x1, e.y1, e.z1, e.element, R * 0.6);
+        break;
+      }
+    }
+  }
+}
+
+export { LOOK } from './palette';
