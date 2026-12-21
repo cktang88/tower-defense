@@ -23,6 +23,8 @@ export interface FxFrameInput {
   projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
   events: FxEvent[]; numbers: DamageNumber[];
   dt: number; time: number;
+  /** optional: living boss-class enemies (max 2 used) — fields/bursts over them fade so the boss stays readable */
+  bosses?: { x: number; y: number; z: number; r: number }[];
   /** optional: live enemy count (drives damage-number filtering); estimated from hit rate when absent */
   alive?: number;
 }
@@ -123,6 +125,18 @@ export class FxRenderer {
   /** beams/lightning get thinner as the screen fills */
   private thin = 1;
   private lastLeak = -1e9;
+  private bossN = 0;
+  private bossD = new Float32Array(8); // x, z, r, y per boss
+  /** 1 = clear, 0.35 = overlaps a boss footprint (r + 2 m), smooth in between */
+  private bossDim = (x: number, z: number, r: number) => {
+    let k = 1;
+    for (let i = 0; i < this.bossN; i++) {
+      const d = Math.hypot(x - this.bossD[i * 4], z - this.bossD[i * 4 + 1]);
+      const lim = this.bossD[i * 4 + 2] + 2 + r;
+      if (d < lim + 3) k = Math.min(k, d <= lim ? 0.35 : 0.35 + 0.65 * (d - lim) / 3);
+    }
+    return k;
+  };
   /** additive sprites allowed per frame (projectile orbs are drawn first, so flashes are what gets dropped) */
   static readonly SPRITE_CAP = 600;
 
@@ -197,6 +211,14 @@ export class FxRenderer {
     this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
     this.muzzleThisFrame = 0;
 
+    this.bossN = 0;
+    if (input.bosses) for (const b of input.bosses) {
+      if (this.bossN >= 2) break;
+      const k = this.bossN * 4;
+      this.bossD[k] = b.x; this.bossD[k + 1] = b.z; this.bossD[k + 2] = b.r; this.bossD[k + 3] = b.y;
+      this.bossN++;
+    }
+    this.fields.bossDim = this.bossN ? this.bossDim : null;
     this.updateLoad(dt);
     // global additive budget: every additive FX material scales by addGain
     this.addCov = this.addCovNext; this.addCovNext = 0;
@@ -470,7 +492,7 @@ export class FxRenderer {
   }
 
   private onHit(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
-    const i0 = this.iMul; this.iMul = this.loadMul();
+    const i0 = this.iMul; this.iMul = this.loadMul() * (this.bossN ? this.bossDim(x, z, 0) : 1);
     try { this.hitBody(x, y, z, el, size, crit); } finally { this.iMul = i0; }
   }
 
@@ -510,19 +532,22 @@ export class FxRenderer {
       if (rnd() < 0.5) this.smoke(x, y + 0.4, z, 1, R0 * 0.5, SOOT, 0.35, 0.8, 1.0);
       return;
     }
+    const bk = this.bossN ? this.bossDim(x, z, R0) : 1;
     const m0 = this.m, i0 = this.iMul;
-    this.m = m0 * g; this.iMul = g;
-    try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g), g); } finally { this.m = m0; this.iMul = i0; }
+    this.m = m0 * g; this.iMul = g * bk;
+    try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g), g, bk < 0.99); } finally { this.m = m0; this.iMul = i0; }
   }
 
-  private explodeBody(x: number, y: number, z: number, el: ElementId, R: number, g: number) {
+  private explodeBody(x: number, y: number, z: number, el: ElementId, R: number, g: number, onBoss = false) {
     const L = LOOK[el];
     const big = Math.min(3, R / 3);
     const gy = y + 0.06;
     // universal: hot flash, shockwave ring, sparks
     // bright core is brief (<0.15 s); smoke + dark debris carry the rest so the ground stays readable
-    this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
-    this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.core, 0.9, 0.07, SPR.GLOW);
+    if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
+      this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
+      this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.core, 0.9, 0.07, SPR.GLOW);
+    }
     this.decal(false, x, gy + 0.02, z, R * 1.4, L.body, 0.75, 0.32 + big * 0.05, DGLOW.SHOCK, true);
     if (R > 2.5 && g > 0.6) this.wall(x, y, z, R * 0.3, R * 1.2, R * 0.5, L.body, 0.45, 0.3, WALL.SHOCK);
     if (el !== 'gravity' && g > 0.7 && this.screenLoad < LOAD_SOFT) this.light(x, y + R * 0.6 + 1, z, L.body, 70 * R * R, R * 3.5, 9);
@@ -749,6 +774,7 @@ export class FxRenderer {
     if (g <= 0.15) return;
     const m0 = this.m, i0 = this.iMul;
     this.m = m0 * g; this.iMul = g;
+    if (this.bossN) this.iMul *= this.bossDim(x, z, R * 0.3);
     try { this.novaBody(x, y, z, R, el); } finally { this.m = m0; this.iMul = i0; }
   }
 

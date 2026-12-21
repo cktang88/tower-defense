@@ -434,7 +434,9 @@ function simStep(dt: number) {
   stepHorde(dt);
   for (const f of fields) if (f.active) { f.life -= dt; if (f.life <= 0) f.active = false; }
   const t0 = performance.now();
-  fx.frame({ projectiles, fields, beams, events, numbers, dt, time: simTime });
+  // ?boss=1: pretend a boss stands at the scene origin (boss clearance test)
+  const bosses = q.get('boss') ? [{ x: active[0].cam[3], y: 0, z: active[0].cam[5], r: 2.5 }] : undefined;
+  fx.frame({ projectiles, fields, beams, events, numbers, dt, time: simTime, bosses });
   frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
   (window as unknown as { __fxms: number }).__fxms = frameMs;
 }

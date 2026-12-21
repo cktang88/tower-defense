@@ -40,6 +40,8 @@ export class FieldRenderer {
   private state = new WeakMap<Field, FieldState>();
   private frameNo = 0;
   budget = 1;
+  /** boss clearance: returns 1 (no boss) .. ~0.35 (field overlaps a boss footprint); set by FxRenderer */
+  bossDim: ((x: number, z: number, r: number) => number) | null = null;
 
   constructor(private pools: FxPools, private dark: DecalPool, private lightning: LightningSystem) {
     for (let i = 0; i < MAX_HOLES; i++) { this.holes.push(new THREE.Vector4(0, -999, 0, 0)); this.holeB.push(new THREE.Vector4()); }
@@ -55,7 +57,9 @@ export class FieldRenderer {
       this.coreGeo = this.wrap(s);
       const H = el(this.uHoles, instanceIndex), B = el(this.uHoleB, instanceIndex);
       const mat = new THREE.NodeMaterial();
-      mat.positionNode = H.xyz.add(positionLocal.mul(H.w).mul(B.x));
+      // B.w < 0: a boss is under this hole -> shrink the opaque core so it cannot hide the boss
+      const bossK = float(1).sub(clamp(B.w.mul(-4), 0, 1).mul(0.6));
+      mat.positionNode = H.xyz.add(positionLocal.mul(H.w).mul(B.x).mul(bossK));
       mat.fragmentNode = Fn(() => {
         const n = normalize(positionWorld.sub(H.xyz));
         const v = normalize(cameraPosition.sub(positionWorld));
@@ -72,7 +76,7 @@ export class FieldRenderer {
       this.shadowGeo = this.wrap(s);
       const sm = new THREE.NodeMaterial();
       sm.transparent = true; sm.depthWrite = false; sm.blending = THREE.NormalBlending;
-      sm.positionNode = H.xyz.add(positionLocal.mul(H.w).mul(B.x).mul(1.9));
+      sm.positionNode = H.xyz.add(positionLocal.mul(H.w).mul(B.x).mul(1.9).mul(bossK));
       sm.fragmentNode = Fn(() => {
         const n = normalize(positionWorld.sub(H.xyz));
         const v = normalize(cameraPosition.sub(positionWorld));
@@ -94,13 +98,15 @@ export class FieldRenderer {
       const mat = new THREE.NodeMaterial();
       // alpha-over (not additive): the disc must stay violet/black over lava, snow or grass alike
       mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide;
-      const tilt = float(0.32).add(layer.mul(0.22)).add(B.y.mul(0.3));
+      // B.w < 0 (boss under the hole): disc lies flat on the ground, B.w = y offset down to it
+      const flat = clamp(B.w.mul(-4), 0, 1);
+      const tilt = float(0.32).add(layer.mul(0.22)).add(B.y.mul(0.3)).mul(float(1).sub(flat));
       const yaw = B.y.mul(6.28).add(layer.mul(1.3));
       const lp = positionLocal.mul(float(1).add(layer.mul(0.2)));
       // tilt about x, then yaw
       const y1 = lp.y.mul(cos(tilt)).sub(lp.z.mul(sin(tilt))), z1 = lp.y.mul(sin(tilt)).add(lp.z.mul(cos(tilt)));
       const x2 = lp.x.mul(cos(yaw)).sub(z1.mul(sin(yaw))), z2 = lp.x.mul(sin(yaw)).add(z1.mul(cos(yaw)));
-      mat.positionNode = H.xyz.add(vec3(x2, y1, z2).mul(H.w).mul(B.x));
+      mat.positionNode = H.xyz.add(vec3(0, B.w, 0)).add(vec3(x2, y1, z2).mul(H.w).mul(B.x));
       mat.fragmentNode = Fn(() => {
         const rN = clamp(length(positionLocal.xz).sub(1.15).div(2.25), 0, 1);
         const ang = atan(positionLocal.z, positionLocal.x);
@@ -278,8 +284,9 @@ export class FieldRenderer {
       const age = f.maxLife - f.life;
       const grow = Math.min(1, age / 0.35);
       const fade = Math.min(1, f.life / 0.5);
-      const env = grow * fade;
       const R = f.radius;
+      const bd = this.bossDim ? this.bossDim(f.x, f.z, f.kind === 'singularity' ? Math.max(0.5, R * 0.2) * 2 : R) : 1;
+      const env = grow * fade * bd;
       const seed = st.seed;
       const gy = f.y + 0.05;
       switch (f.kind) {
@@ -290,8 +297,8 @@ export class FieldRenderer {
           const ease = grow < 1 ? 1 - Math.pow(1 - grow, 3) : 1;
           const collapse = f.life < 0.25 ? f.life / 0.25 : 1;
           this.holes[nh].set(f.x, f.y + Math.max(1.6, hr * 2.2), f.z, hr);
-          this.holeB[nh].set(ease * (0.4 + 0.6 * collapse), seed, env, 0);
           const cy = f.y + Math.max(1.6, hr * 2.2);
+          this.holeB[nh].set(ease * (0.4 + 0.6 * collapse), seed, env, bd < 0.99 ? -(cy - gy - 0.15) : 0);
           sprites.add(f.x, cy, f.z, hr * 4.2 * ease, L.edge[0], L.edge[1], L.edge[2], 1.0 * env, SPR.LENS, 0, 1, seed);
           glowDecals.add(f.x, gy + 0.02, f.z, R * 1.05, L.body[0], L.body[1], L.body[2], 0.75 * env, DGLOW.VORTEX, 0, time * 0.3, seed);
           this.dark.add(f.x, gy, f.z, R * 0.9, 0.02, 0.0, 0.04, 0.9 * env, DDARK.VOID);
