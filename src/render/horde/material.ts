@@ -195,7 +195,8 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   col = mix(col, vec3(0.25, 0.5, 0.85).mul(lum.mul(1.8).add(0.1)), chill.mul(0.65));
   col = mix(col, vec3(0.55, 0.78, 0.95), frozen.mul(0.55));
   col = mix(col, vec3(1, 1, 1), flash.mul(0.25));
-  if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(float(1).sub(step(0.5, vmat.z)))); // ash-black hide
+  const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
+  if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
   mat.roughnessNode = mix(vmat.x, float(0.15), frozen);
   mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(frozen));
 
@@ -209,7 +210,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const thr = dissolve.mul(1.15);
   const edge = smoothstep(thr.add(0.09), thr, nd).mul(step(0.001, dissolve));
   // glowing cracks: molten affix on anything, alt look on the act-3 warlord
-  const crackOn = S.cracks ? max(molten, alt) : molten;
+  const crackOn = (S.cracks ? max(molten, alt) : molten).mul(skinMask);
   const cn = abs(mx_noise_float(lp.mul(3.2 / Math.max(0.5, H * 0.32)).add(seed.mul(5))));
   const crack = smoothstep(0.04, 0.008, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3))).mul(float(1).sub(frozen));
 
@@ -225,7 +226,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
   emis = emis.add(color(S.rim).mul(rim.mul(S.rimK)));
   emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));
-  emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack));
+  emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack).mul(mix(float(1), float(0.45), far)));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
   emis = emis.add(vec3(0.3, 0.8, 0.05).mul(poison.mul(fres.mul(0.9).add(0.04))));
   emis = emis.add(vec3(0.1, 0.3, 0.6).mul(chill.mul(fres.mul(0.8).add(0.02))));

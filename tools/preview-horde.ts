@@ -112,9 +112,9 @@ async function main() {
     const gate = view === 'assault';
     const cx = gate ? FORTRESS.x : 0, cz = gate ? FORTRESS.z + 21 : 0;
     const types = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 6, 8, 5];
-    for (let k = 0; k < (gate ? 220 : 500); k++) {
+    for (let k = 0; k < (gate ? 220 : 320); k++) {
       const t = k === 0 ? 7 : k === 1 ? 4 : k === 2 ? 9 : types[Math.floor(rnd() * types.length)];
-      const i = add(t, cx + (rnd() - 0.5) * (gate ? 26 : 16), cz + (rnd() - 0.5) * (gate ? 10 : 60), gate ? Math.PI : 0);
+      const i = add(t, cx + (rnd() - 0.5) * (gate ? 26 : 22), cz + (rnd() - 0.5) * (gate ? 10 : 60), gate ? Math.PI : 0);
       if (k < 3) { v.eX[i] = cx + (k - 1) * 9; v.eZ[i] = cz + (gate ? 3 : 10); }
       if (rnd() < 0.05) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.shielded][Math.floor(rnd() * 3)]; v.eScale[i] = v.eAffix[i] & AFFIX.champion ? 1.35 : 1; }
       kind[i] = gate ? 0 : 1; speed[i] = ENEMY_TYPES[t].speed * 0.5;
@@ -122,6 +122,16 @@ async function main() {
     const d = Number(q.get('dist') || 85), pitch = 0.95;
     camera.position.set(cx, Math.sin(pitch) * d, cz + Math.cos(pitch) * d);
     camera.lookAt(cx, 0, cz);
+  } else if (view === 'attack') {
+    // side view of a gate assault line (renderer blends the attack cycle in near FORTRESS)
+    const row = [0, 0, 0, 1, 2, 6, 4, 0, 0, 3, 8];
+    row.forEach((t, k) => {
+      const i = add(t, -11 + k * 2.2 + (t === 4 ? 0.6 : 0), FORTRESS.z + 16, Math.PI);
+      if (k === 2) v.eFlash[i] = 1;
+      const el = document.createElement('div'); el.innerHTML = ENEMY_TYPES[t].kind; labelBox.appendChild(el); labels.push({ i, el });
+    });
+    camera.position.set(-6, 6, FORTRESS.z + 34);
+    camera.lookAt(0, 1.5, FORTRESS.z + 16);
   } else if (view === 'status') {
     const st: [string, (i: number) => void][] = [
       ['normal', () => {}], ['hit flash', (i) => { v.eFlash[i] = 0.8; }], ['chilled', (i) => { v.eChill[i] = 5; }], ['frozen', (i) => { v.eFrozen[i] = 99; }],

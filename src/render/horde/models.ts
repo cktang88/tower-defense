@@ -16,7 +16,7 @@ const M = {
   iron: { c: 0x34343a, r: 0.5, m: 0.85 }, steel: { c: 0x8a8c94, r: 0.38, m: 0.9 }, rust: { c: 0x7a4a2a, r: 0.7, m: 0.4 },
   gold: { c: 0xc9962e, r: 0.32, m: 1 }, bronze: { c: 0xa0702e, r: 0.42, m: 0.9 },
   wood: { c: 0x4a3424, r: 0.85 }, woodLt: { c: 0x6e5034, r: 0.8 },
-  rag: { c: 0xb0321c, r: 0.85 }, ragDk: { c: 0x7a1e12, r: 0.9 },
+  rag: { c: 0x9c2e1c, r: 0.85 }, ragDk: { c: 0x7a1e12, r: 0.9 },
   red: { c: 0x8e1b1b, r: 0.85 }, redDk: { c: 0x4a0c0c, r: 0.9 }, purple: { c: 0x3e2c52, r: 0.85 },
   demon: { c: 0x6a1a14, r: 0.5 }, demonDk: { c: 0x3a0c0a, r: 0.6 }, horn: { c: 0x1e1a18, r: 0.45, m: 0.1 },
   black: { c: 0x0b0a0d, r: 0.9 }, mouth: { c: 0x3a0a0a, r: 0.9 },
@@ -90,7 +90,7 @@ function goblin(): ModelDef {
   b.pair(xf(cloth(0.05, 0.2, 0.02, 1, 2, 0.4, 9), [0.03, 0.93, -0.0], [0.5, P + 0.3, 0]), M.rag, H);
   b.add(xf(horn([[0, 0.99, 0.12], [0, 1.06, 0.06], [0, 1.08, -0.04]], 0.03, 0.005, 5, 5), [0, 0, 0]), M.leatherDk, H); // topknot
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.6, boost: 1.45, atkHz: 1.3, rimK: 0.75 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, boost: 1.6, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)
@@ -280,7 +280,7 @@ function imp(): ModelDef {
   const TL = { bone: BONE.tail, pivot: tp };
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, headK: 1.25, weaponK: 1.4, boost: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.85 }) };
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, headK: 1.3, weaponK: 1.4, boost: 1.5, atkHz: 1.4, atk: 1.6, rimK: 0.85 }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)
@@ -612,7 +612,7 @@ function boss(): ModelDef {
     b.pair(F(xf(extrude([[-0.2, 0.1], [0.2, 0.1], [0.26, 1.5], [0, 2.7], [-0.26, 1.5]], 0.02), [0, 0.2, 0])), { c: 0xff4a10, r: 0.5, e: 2.4 }, LA);
   });
 
-  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, headK: 1.12, weaponK: 1.15, boost: 1.15, atkHz: 0.45, atk: 2.2, rimK: 0.9, cracks: true }) };
+  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, headK: 1.12, weaponK: 1.15, boost: 1.15, atkHz: 0.45, atk: 2.2, rimK: 0.6, cracks: true }) };
 }
 
 // ================================================================== RIME WRAITH (1.8 m flyer, translucent)
