@@ -128,23 +128,20 @@ crowd too, each in a way a blast can't:
 A clean shot is one that doesn't explode. An exploding shot still pierces or bounces 3 times, as before, so taking
 Detonator is now a choice between one big blast and a long clean run.
 
-`node --import tsx tools/balance/lanes.mts` plays twenty kits on six themed lanes with equal gold. One seed per row,
-share of the lane leaked. Harder rows raise the crowd and health until the kits separate:
+`HP=2 node --import tsx tools/balance/lanes.mts 2,5 1.5` plays twenty kits on six themed lanes with equal gold.
+Share of the lane leaked, mean of two seeds, with half again the crowd and twice the health of the default:
 
-| Lane | gun+blast | lancer | ricochet | seeker | sniper | rail | mg | doom | hounds | artillery |
-|---|---|---|---|---|---|---|---|---|---|---|
-| tide, hard | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| bone, hard | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 100% | 28% | 0% |
-| wings, hard | 97% | 99% | 0% | 0% | 3% | 21% | 23% | 0% | 95% | 99% |
-| iron, hard | 0% | 45% | 13% | 15% | 0% | 19% | 1% | 7% | 72% | 1% |
-| delve, hard | 0% | 99% | 0% | 9% | 4% | 94% | 48% | 94% | 84% | 0% |
-| boss, hard | 0% | 43% | 43% | 43% | 0% | 77% | 65% | 68% | 43% | 0% |
-| tide, brutal | 0% | 0% | 83% | 54% | 0% | 0% | 83% | 0% | 0% | 0% |
-| bone, brutal | 0% | 81% | 58% | 67% | 1% | 0% | 87% | 100% | 0% | 0% |
-| wings, brutal | 99% | 100% | 92% | 62% | 99% | 99% | 92% | 0% | 75% | 100% |
-| iron, brutal | 1% | 68% | 43% | 76% | 16% | 17% | 86% | 9% | 5% | 7% |
-| delve, brutal | 0% | 100% | 74% | 81% | 70% | 92% | 96% | 99% | 77% | 6% |
-| boss, brutal | 10% | 32% | 32% | 32% | 0% | 39% | 56% | 45% | 32% | 0% |
+| Lane | gun+blast | lancer | ricochet | seeker | sniper | rail | mg | bleed | doom | hounds | beam | artillery |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tide | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 2% | 0% | 0% | 0% | 0% |
+| bone | 0% | 0% | 0% | 0% | 0% | 0% | 10% | 23% | 100% | 0% | 0% | 0% |
+| wings | 99% | 99% | 2% | 0% | 50% | 79% | 68% | 98% | 0% | 4% | 97% | 99% |
+| iron | 3% | 36% | 11% | 29% | 0% | 14% | 27% | 49% | 0% | 0% | 31% | 4% |
+| delve | 2% | 97% | 0% | 25% | 2% | 90% | 72% | 95% | 0% | 11% | 89% | 1% |
+| boss | 7% | 43% | 43% | 56% | 0% | 49% | 60% | 59% | 67% | 43% | 72% | 7% |
+
+Counting kits within 2 points of the best as sharing a lane, Detonator is in 32% of best kits and Overcharge in
+48%. Kits that are never best here: tesla.
 
 ### Reading a build on the map
 - **Longshot:** long barrel, brass scope, shoulder stock, hard kick, tracer.

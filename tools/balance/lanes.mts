@@ -81,8 +81,9 @@ const wins: Record<string, number> = {}, best: Record<string, string[]> = {};
 for (const lane of lanes) {
   const res = kits.map((k) => [k, seeds.reduce((s, q) => s + leak(q, lane, KITS[k], crowd), 0) / seeds.length] as const).sort((a, b) => a[1] - b[1]);
   console.log(`${lane.padEnd(6)} leaked %: ${res.map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' | ')}`);
-  for (const m of new Set(KITS[res[0][0]].mods)) wins[m] = (wins[m] ?? 0) + 1;
-  (best[res[0][0]] ??= []).push(lane);
+  // kits within 2 points of the best are ties: each shares the lane
+  const top = res.filter((r) => r[1] <= res[0][1] + 2);
+  for (const [k] of top) { (best[k] ??= []).push(lane); for (const m of new Set(KITS[k].mods)) wins[m] = (wins[m] ?? 0) + 1 / top.length; }
 }
 console.log('best kits:', JSON.stringify(best));
 console.log('modifiers in best kits:', Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${Math.round((100 * n) / lanes.length)}%`).join(', '));
