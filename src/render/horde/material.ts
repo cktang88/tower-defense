@@ -212,7 +212,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   // glowing cracks: molten affix on anything, alt look on the act-3 warlord
   const crackOn = (S.cracks ? max(molten, alt) : molten).mul(skinMask);
   const cn = abs(mx_noise_float(lp.mul(3.2 / Math.max(0.5, H * 0.32)).add(seed.mul(5))));
-  const crack = smoothstep(0.04, 0.008, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3))).mul(float(1).sub(frozen));
+  const crack = smoothstep(S.cracks ? 0.04 : 0.075, 0.01, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3))).mul(float(1).sub(frozen));
 
   // value separation: a darker silhouette band just inside a bright faction rim (reads on any ground)
   const band = smoothstep(0.35, 0.75, float(1).sub(ndv)).mul(float(1).sub(step(0.5, vmat.z))).mul(mix(float(0.3), float(1.0), smoothstep(14, 60, (positionView as N).z.negate())));

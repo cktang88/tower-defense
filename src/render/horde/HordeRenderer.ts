@@ -159,7 +159,7 @@ export class HordeRenderer {
         this.shield.ensure(s);
         const S = this.shield.arrays, q = s * 4;
         S[0][q] = x; S[0][q + 1] = y + hov + Hh * 0.5; S[0][q + 2] = z; S[0][q + 3] = 0;
-        S[1][q] = Math.max(R * 1.35, Hh * 0.42); S[1][q + 1] = Hh * 0.62; S[1][q + 2] = 0; S[1][q + 3] = Math.min(1, 0.5 + v.eShield[i] / 60);
+        S[1][q] = Math.max(R * 1.2, Hh * 0.4); S[1][q + 1] = Hh * 0.58; S[1][q + 2] = 0; S[1][q + 3] = (aff & AFFIX.shielded) ? 1 : 0.5; // affix ward bright, shaman ward faint
       }
       // health bar: damaged elites / big types
       const showBar = hpFrac < 0.999 && (v.eAffix[i] !== 0 || this.isBig[t]);

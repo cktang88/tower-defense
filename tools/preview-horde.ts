@@ -116,7 +116,7 @@ async function main() {
       const t = k === 0 ? 7 : k === 1 ? 4 : k === 2 ? 9 : types[Math.floor(rnd() * types.length)];
       const i = add(t, cx + (rnd() - 0.5) * (gate ? 26 : 22), cz + (rnd() - 0.5) * (gate ? 10 : 60), gate ? Math.PI : 0);
       if (k < 3) { v.eX[i] = cx + (k - 1) * 9; v.eZ[i] = cz + (gate ? 3 : 10); }
-      if (rnd() < 0.05) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.shielded][Math.floor(rnd() * 3)]; v.eScale[i] = v.eAffix[i] & AFFIX.champion ? 1.35 : 1; }
+      if (k >= 3 && rnd() < 0.05) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.shielded][Math.floor(rnd() * 3)]; v.eScale[i] = v.eAffix[i] & AFFIX.champion ? 1.35 : 1; }
       kind[i] = gate ? 0 : 1; speed[i] = ENEMY_TYPES[t].speed * 0.5;
     }
     const d = Number(q.get('dist') || 85), pitch = 0.95;

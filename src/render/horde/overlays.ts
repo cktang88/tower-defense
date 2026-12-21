@@ -65,8 +65,9 @@ export function shieldMaterial(): THREE.MeshBasicNodeMaterial {
   const T = hordeTime as N;
   const hex = mx_noise_float((positionGeometry as N).mul(5).add(vec3(0, T.mul(0.8), 0)));
   const bands = smoothstep(0.85, 1.0, fract((positionGeometry as N).y.mul(6).sub(T.mul(0.7))));
-  const a = fres.mul(0.6).add(0.015).add(smoothstep(0.35, 0.6, hex).mul(0.05)).add(bands.mul(0.04)).mul(iSz.w);
-  m.colorNode = vec4(vec3(0.62, 0.5, 1.0).mul(a.mul(1.8)), 1);
+  // rim-only ward (no milky interior that would wash out the unit inside, esp. on snow)
+  const a = fres.mul(float(0.7).add(smoothstep(0.35, 0.6, hex).mul(0.3))).add(bands.mul(fres).mul(0.25)).mul(iSz.w);
+  m.colorNode = vec4(vec3(0.55, 0.38, 1.0).mul(a.mul(1.6)), 1);
   return m;
 }
 
@@ -145,7 +146,9 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   const rd = d.sub(0.86).div(0.045);
   const ringA = step(0.5, kind).mul(float(1).div(rd.mul(rd).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse);
   const ringC = mix(vec3(2.2, 1.5, 0.35), vec3(2.6, 0.25, 0.12), step(1.5, kind));
-  const a = max(shadow, ringA);
+  const hd = d.sub(0.86).div(0.11);
+  const halo = step(0.5, kind).mul(float(1).div(hd.mul(hd).add(1))).mul(smoothstep(1.0, 0.9, d)).mul(0.5); // dark backing: ring reads on snow too
+  const a = max(max(shadow, halo), ringA);
   const c = mix(vec3(0.02, 0.015, 0.02), ringC, saturate(ringA.div(a.add(1e-4))));
   m.colorNode = vec4(c as N, a);
   return m;
