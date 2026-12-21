@@ -38,7 +38,7 @@ export async function createEngine(container: HTMLElement): Promise<Engine> {
   if (!flags.fast && !flags.nofx) {
     fx = new FXSystem({
       scene, camera, renderer,
-      post: { bloom: 'scene', strength: 0.55, radius: 0.35, threshold: 0.62 },
+      post: { bloom: 'scene', strength: 0.55, radius: 0.35, threshold: 0.85 },
       feel: true,
     });
   }

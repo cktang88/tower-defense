@@ -50,7 +50,7 @@ export class UI {
     const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${c.icon} ${esc(c.name)}</span>`).join('')}</div>` : '';
     if (tier < 0) {
       const next = SPEC_LEVELS[chosen.length];
-      return have + (next ? `<div style="font-size:13px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
+      return have + (next ? `<div style="font-size:14px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
     }
     return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier).map((sp) =>
       `<button class="spec-card" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
@@ -166,9 +166,9 @@ export class UI {
             <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
             <span>Target</span><span>${t.targetMode}</span>
           </div>
-          <div style="font-size:12.5px;color:var(--txt2)">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
+          <div style="font-size:14px;color:var(--txt2)">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
-          <div style="font-size:12.5px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
+          <div style="font-size:14px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
           ${this.specHTML(t)}
           ${this.coreHTML(t)}
@@ -195,12 +195,12 @@ export class UI {
     this.set('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:13px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
+      <div style="font-size:14px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
       <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">⏩ Call next wave early (+gold)</button></div>`
       : `
       <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:13px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
+      <div style="font-size:14px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
       <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">⚔ Begin Wave (Enter)</button></div>`);
 
@@ -311,7 +311,7 @@ export class UI {
       <div class="btnrow">Damage numbers: <button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div>
       <div class="btnrow">Volume: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
       <div class="btnrow">Music: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
-      <p style="color:var(--txt2);font-size:13px">Graphics changes apply on reload.</p>
+      <p style="color:var(--txt2);font-size:14px">Graphics changes apply on reload.</p>
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
@@ -446,12 +446,12 @@ export class UI {
         <div class="forge-col"><h3>II · Element</h3><div class="runes">${ALL_ELEMENTS.map((e) => chip('element', e, r.element === e)).join('')}</div>
           ${r.element2 ? `<div class="recipe-line">Grafted: <b style="color:${ELC[r.element2]}">${esc(ELEMENTS[r.element2].name)}</b></div>` : ''}</div>
         <div class="forge-col"><h3>III · Modifiers (${r.mods.length}/${slots})</h3>
-          <div class="slots">${Array.from({ length: slots }, (_, i) => {
+          <div class="slots">${Array.from({ length: Math.max(slots, r.mods.length) }, (_, i) => {
             const m = r.mods[i];
             if (!m) return '<div class="slot"></div>';
             const pay = payIdx.includes(i);
             const div = i > 0 && r.mods[i - 1] === 'split' && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" title="Modifiers after the first Split ride in the payload: they only empower the fragments, at +25% strength">⇣</div>' : '';
-            return `${div}<div class="slot full ${pay ? 'payload' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${MODS[m].icon}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
+            return `${div}<div class="slot full ${pay ? 'payload' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${MODS[m].icon}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
           }).join('')}</div>
           ${r.mods.includes('split') ? `<div class="payload-note">Order matters: modifiers after <b>Fracture</b> form the <b style="color:#ffb36a">payload</b> carried by the fragments (+25%). ${payIdx.length ? `Payload: ${payIdx.map((k) => MODS[r.mods[k]].name).join(', ')}.` : 'Move a modifier after Fracture to arm the fragments.'}</div>` : ''}
           <div class="runes">${ALL_MODS.map((m) => chip('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">x${modCount(m)}</span>` : '')).join('')}</div></div>

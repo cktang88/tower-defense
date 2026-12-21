@@ -143,7 +143,7 @@ export class Game {
   }
 
   get nextWaveNumber() { return this.run.wave + 1; }
-  get act() { return Math.min(4, Math.ceil(this.nextWaveNumber / WAVES_PER_ACT)); }
+  get act() { return Math.min(4, Math.ceil((this.run?.phase === 'wave' ? Math.max(1, this.run.wave) : this.nextWaveNumber) / WAVES_PER_ACT)); }
 
   // ------------------------------------------------------------------ waves
   startWave() {

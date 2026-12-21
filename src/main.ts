@@ -127,7 +127,7 @@ class App {
     this.buildWorld();
     this.rig.target.set(0, 0, -10);
     this.rig.wantDist = 62;
-    this.rig.target.set(0, 0, -25);
+    this.rig.target.set(0, 0, -2);
     if (flags.demo) {
       this.demo(flags.demo);
       const ts = this.game.world.towers;
