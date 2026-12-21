@@ -10,6 +10,7 @@ import { buildSky } from './sky';
 import { buildChasm } from './chasm';
 import { buildBridgesGeometry } from './bridges';
 import { propMaterial } from './propMat';
+import { layElementsOnDeck } from '../elements/ground';
 import { applyBridgeDamage } from './bridgeDamage';
 import { buildProps } from './props';
 import { buildPortals } from './portals';
@@ -77,6 +78,7 @@ function build(engine: Engine, map: MapData): Built {
   const bridges = buildBridgesGeometry(L, S, map.seed);
   const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8, scan: stoneScan });
   const damage = applyBridgeDamage(bridgeMat, S);
+  layElementsOnDeck(bridgeMat);
   const bridgeMesh = new THREE.Mesh(bridges.geo, bridgeMat);
   bridgeMesh.name = 'bridges';
   bridgeMesh.castShadow = bridgeMesh.receiveShadow = true;

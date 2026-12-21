@@ -53,10 +53,11 @@ export default async (THREE: typeof T) => {
     camera = gameplayCamera(new THREE.Vector3(tg[0], 0, tg[1]), Number(process.env.LR_DIST || 60)) as T.PerspectiveCamera;
   }
   camera.updateMatrixWorld();
-  const engine = { scene, camera, renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
-  const env = buildEnvironment(engine, generateMap(seed, biome, process.env.LR_LAYOUT !== undefined ? Number(process.env.LR_LAYOUT) : undefined));
+  const engine = { scene, camera, quality: 'low', renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
+  const map = generateMap(seed, biome, process.env.LR_LAYOUT !== undefined ? Number(process.env.LR_LAYOUT) : undefined);
+  const env = buildEnvironment(engine, map);
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);
-  return { scene, camera };
+  return { scene, camera, engine, env, map };
 };
