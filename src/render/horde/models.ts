@@ -111,6 +111,15 @@ function goblin(): ModelDef {
     b.add(xf(box(0.025, 0.09, 0.02, 0.005), [0, 0.88, 0.28], [0.15, 0, 0]), M.iron, H);
   });
   b.add(xf(horn([[0, 0.99, 0.12], [0, 1.06, 0.06], [0, 1.08, -0.04]], 0.03, 0.005, 5, 5), [0, 0, 0]), M.leatherDk, { ...H, variant: 10 + 11 }); // topknot (not under the helm)
+  // banner-bearer (variant 30, ~1 in 25 by hash): tall tattered war banner strapped to the back
+  b.withVariant(30, () => {
+    const BP: V3 = [0.05, 0.62, -0.16];
+    b.add(xf(cyl(0.018, 0.015, 1.75, 5), [BP[0], BP[1] - 0.15, BP[2]], [-0.08, 0, 0]), M.woodLt);
+    b.add(xf(box(0.5, 0.03, 0.03, 0.008), [BP[0], 2.1, BP[2] - 0.13]), M.woodLt);
+    b.add(xf(cloth(0.46, 0.72, 0.05, 3, 4, 0.45, 23), [BP[0], 2.09, BP[2] - 0.14], [0, P, 0]), M.rag, { bone: BONE.tail, pivot: [BP[0], 2.09, BP[2] - 0.14] });
+    b.add(xf(ellip(0.07, 0.08, 0.06, 6, 4), [BP[0], 2.2, BP[2] - 0.14]), M.bone); // skull finial
+    b.add(xf(cone(0.03, 0.12, 4), [BP[0], 2.26, BP[2] - 0.14]), M.iron);
+  });
   void hp;
   return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }
@@ -183,45 +192,47 @@ function orc(): ModelDef {
 // ================================================================== SKELETON LEGIONARY (1.75 m)
 function skeleton(): ModelDef {
   const b = new ModelBuilder();
+  // warm aged bone + dark rust tabard: separates from snow and from grey stone
+  const SB = { c: 0xdcc49a, r: 0.62 }, SBD = { c: 0x9c8462, r: 0.72 }, TAB = { c: 0x5c2214, r: 0.88 };
   const hip: V3 = [0.11, 0.92, 0], knee: V3 = [0.12, 0.5, 0.04], ankle: V3 = [0.12, 0.08, -0.01];
-  b.pair(limb(hip, knee, 0.038, 0.032, 6), M.bone, { bone: BONE.legL, pivot: hip });
-  b.pair(xf(ellip(0.05, 0.05, 0.05, 6, 4), knee), M.bone, { bone: BONE.shinL, pivot: knee });
-  b.pair(limb(knee, ankle, 0.03, 0.026, 6), M.bone, { bone: BONE.shinL, pivot: knee });
+  b.pair(limb(hip, knee, 0.038, 0.032, 6), SB, { bone: BONE.legL, pivot: hip });
+  b.pair(xf(ellip(0.05, 0.05, 0.05, 6, 4), knee), SB, { bone: BONE.shinL, pivot: knee });
+  b.pair(limb(knee, ankle, 0.03, 0.026, 6), SB, { bone: BONE.shinL, pivot: knee });
   b.pair(xf(lathe([[0.065, 0], [0.072, 0.12], [0.06, 0.26], [0.045, 0.3]], 7, -0.9, P + 1.8), [0.12, 0.17, 0.02]), M.bronze, { bone: BONE.shinL, pivot: knee }); // greave
   b.pair(xf(box(0.09, 0.04, 0.17, 0.012), [0.12, 0.03, 0.04]), M.leatherDk, { bone: BONE.shinL, pivot: knee });
   // pelvis + pteruges + tattered tunic
-  b.add(xf(ellip(0.15, 0.07, 0.1, 8, 4), [0, 0.95, 0]), M.boneDk);
+  b.add(xf(ellip(0.15, 0.07, 0.1, 8, 4), [0, 0.95, 0]), SBD);
   b.add(xf(cyl(0.18, 0.17, 0.09, 12), [0, 1.0, 0], [0, 0, 0], [1, 1, 0.75]), M.leatherDk);
-  b.add(xf(cloth(0.42, 0.4, 0.13, 5, 2, 0.35, 7), [0, 1.0, 0.05], [0, 0, 0]), M.red, { bone: BONE.tail, pivot: [0, 1.0, 0.05] });
-  b.add(xf(cloth(0.4, 0.38, 0.12, 5, 2, 0.35, 9), [0, 1.0, -0.06], [0, P, 0]), M.red, { bone: BONE.tail, pivot: [0, 1.0, -0.06] });
+  b.add(xf(cloth(0.42, 0.4, 0.13, 5, 2, 0.35, 7), [0, 1.0, 0.05], [0, 0, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.0, 0.05] });
+  b.add(xf(cloth(0.4, 0.38, 0.12, 5, 2, 0.35, 9), [0, 1.0, -0.06], [0, P, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.0, -0.06] });
   for (let i = 0; i < 9; i++) {
     const a = -1.3 + (i / 8) * 2.6;
     b.add(xf(box(0.05, 0.22, 0.012, 0.004), [Math.sin(a) * 0.19, 0.88, Math.cos(a) * 0.15], [0, a, 0]), M.leather, { bone: BONE.tail, pivot: [Math.sin(a) * 0.19, 0.98, Math.cos(a) * 0.15] });
     b.add(xf(ellip(0.012, 0.012, 0.008, 4, 3), [Math.sin(a) * 0.195, 0.79, Math.cos(a) * 0.155]), M.bronze, { bone: BONE.tail, pivot: [Math.sin(a) * 0.19, 0.98, Math.cos(a) * 0.15] });
   }
   // spine + ribcage (negative space)
-  b.add(horn([[0, 0.98, -0.04], [0, 1.2, -0.07], [0, 1.45, -0.04], [0, 1.53, 0.0]], 0.028, 0.022, 6, 5), M.bone);
+  b.add(horn([[0, 0.98, -0.04], [0, 1.2, -0.07], [0, 1.45, -0.04], [0, 1.53, 0.0]], 0.028, 0.022, 6, 5), SB);
   for (let i = 0; i < 5; i++) {
     const y = 1.17 + i * 0.065, R = 0.12 + Math.sin((i / 4) * P * 0.8) * 0.04;
-    b.add(xf(torus(R, 0.014, 3, 10, P * 1.25), [0, y, -0.03], [P / 2, 0, P / 2 - P * 0.62 + P], [1, 0.9, 1]), M.bone);
+    b.add(xf(torus(R, 0.014, 3, 10, P * 1.25), [0, y, -0.03], [P / 2, 0, P / 2 - P * 0.62 + P], [1, 0.9, 1]), SB);
   }
-  b.add(xf(box(0.04, 0.24, 0.025, 0.01), [0, 1.3, 0.11], [-0.1, 0, 0]), M.bone);
-  b.add(xf(box(0.36, 0.04, 0.06, 0.015), [0, 1.48, -0.01]), M.bone); // clavicles
+  b.add(xf(box(0.04, 0.24, 0.025, 0.01), [0, 1.3, 0.11], [-0.1, 0, 0]), SB);
+  b.add(xf(box(0.36, 0.04, 0.06, 0.015), [0, 1.48, -0.01]), SB); // clavicles
   // segmentata shoulder guards (layered curved strips)
   const sh: V3 = [0.19, 1.46, -0.01];
   const A = { bone: BONE.armL, pivot: sh };
   for (let i = 0; i < 3; i++) b.pair(xf(torus(0.11 - i * 0.012, 0.022, 3, 8, P * 0.9), [0.2 + i * 0.018, 1.5 - i * 0.055, 0], [0, P / 2, P * 0.95 - 0.35], [1, 1, 1.25]), M.rust, A);
   // arms
   const el: V3 = [0.26, 1.18, 0.02], ha: V3 = [0.24, 0.94, 0.16];
-  b.pair(limb(sh, el, 0.03, 0.026, 6), M.bone, A);
-  b.pair(limb(el, ha, 0.025, 0.022, 6), M.bone, A);
-  b.pair(xf(ellip(0.04, 0.05, 0.03, 5, 4), ha), M.boneDk, A);
+  b.pair(limb(sh, el, 0.03, 0.026, 6), SB, A);
+  b.pair(limb(el, ha, 0.025, 0.022, 6), SB, A);
+  b.pair(xf(ellip(0.04, 0.05, 0.03, 5, 4), ha), SBD, A);
   // scutum on left forearm: three bent panels, boss, bronze trim
   {
     const sc = new THREE.Matrix4().compose(new THREE.Vector3(0.38, 1.02, 0.17), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.95, 0)), new THREE.Vector3(0.8, 0.8, 0.8));
     const put = (g: THREE.BufferGeometry, m: Mat) => b.add(g.applyMatrix4(sc), m, A);
     for (const k of [-1, 0, 1]) {
-      put(xf(box(0.2, 0.86, 0.04, 0.01), [k * 0.19, 0, -Math.abs(k) * 0.035], [0, -k * 0.35, 0]), M.red);
+      put(xf(box(0.2, 0.86, 0.04, 0.01), [k * 0.19, 0, -Math.abs(k) * 0.035], [0, -k * 0.35, 0]), TAB);
       put(xf(box(0.205, 0.04, 0.05, 0.01), [k * 0.19, 0.43, -Math.abs(k) * 0.035], [0, -k * 0.35, 0]), M.bronze);
       put(xf(box(0.205, 0.04, 0.05, 0.01), [k * 0.19, -0.43, -Math.abs(k) * 0.035], [0, -k * 0.35, 0]), M.bronze);
     }
@@ -239,8 +250,8 @@ function skeleton(): ModelDef {
   b.add(xf(ellip(0.03, 0.05, 0.03, 5, 4), [g[0], g[1] + 0.93, g[2] + 0.02]), M.iron, W);
   // skull + galea with transverse crest
   const H = { bone: BONE.head, pivot: [0, 1.5, 0.0] as V3 };
-  b.add(xf(ellip(0.1, 0.11, 0.115, 9, 7), [0, 1.62, 0.03]), M.bone, H);
-  b.add(xf(box(0.13, 0.06, 0.1, 0.02), [0, 1.53, 0.08]), M.bone, H);
+  b.add(xf(ellip(0.1, 0.11, 0.115, 9, 7), [0, 1.62, 0.03]), SB, H);
+  b.add(xf(box(0.13, 0.06, 0.1, 0.02), [0, 1.53, 0.08]), SB, H);
   b.add(xf(box(0.1, 0.012, 0.02, 0.004), [0, 1.555, 0.13]), M.black, H);
   b.pair(xf(ellip(0.03, 0.028, 0.02, 6, 4), [0.042, 1.625, 0.125]), M.black, H);
   b.pair(xf(ellip(0.013, 0.013, 0.01, 4, 3), [0.042, 1.625, 0.138]), M.eyeCyan, H);
@@ -251,7 +262,10 @@ function skeleton(): ModelDef {
   b.add(xf(lathe([[0.1, 0], [0.15, -0.06]], 8, P * 0.6, P * 0.8), [0, 1.6, 0.02]), M.bronze, H); // neck flare
   b.add(xf(box(0.03, 0.06, 0.03, 0.006), [0, 1.765, 0.02]), M.iron, H);
   b.add(xf(extrude([[-0.17, 0], [0.17, 0], [0.15, 0.08], [0.08, 0.14], [-0.08, 0.14], [-0.15, 0.08]], 0.05, 0.01), [0, 1.78, 0.02], [0, P / 2, 0]), { c: 0xa01e18, r: 0.95 }, H);
-  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0x9fe7ff, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8 }) };
+  b.add(xf(cloth(0.34, 0.6, 0.06, 3, 3, 0.3, 17), [0, 1.42, 0.16], [-0.08, 0, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, 0.16] });
+  b.add(xf(cloth(0.36, 0.62, 0.06, 3, 3, 0.3, 19), [0, 1.42, -0.14], [0.08, P, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, -0.14] });
+  b.add(xf(ellip(0.07, 0.08, 0.02, 6, 4), [0, 1.3, 0.2]), M.gold);
+  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0xffcf8a, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8 }) };
 }
 
 // ================================================================== CINDER IMP (1.0 m, flyer)

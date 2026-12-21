@@ -34,7 +34,7 @@ export interface TypeMaterialOpts {
  *  iSt   = hit flash, frozen (0/1), burning (0..1), dissolve (0..1)
  *  iTint = chill (0..1), poison (0..1), seed (0..1), elite strength
  *  iElite= elite rgb, unused
- *  iX    = attack weight (0..1, near the gate), alt-variant (0/1), affix bits, unused
+ *  iX    = attack weight (0..1, near the gate), alt-variant (0/1), affix bits, low-ground lift (0..1)
  */
 export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMaterial {
   const S = o.spec;
@@ -172,11 +172,14 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     p = vec3(p.x, p.y.add(bob.mul(float(1).sub(w12))), p.z.add(lunge.mul(H * 0.1)).sub(flinch.mul(H * 0.05)));
     // alternate-look parts: collapse the ones not shown (variant 1 = base only, 2 = alt only)
     // kit parts (variant >= 10): shown when this instance's kit bit (0..3, from its hash) is in (variant - 10)
-    const isKit = step(9.5, vflag);
+    // banner parts (variant 30): carried by ~1 in 25 instances
+    const isBanner = step(29.5, vflag);
+    const bannerOn = step(fract(seed.mul(23.13)), 0.04);
+    const isKit = step(9.5, vflag).mul(float(1).sub(isBanner));
     const kitOn = floor(vflag.sub(10).div(exp2(kitId))).mod(2);
     const isBase = step(0.5, vflag).mul(float(1).sub(step(1.5, vflag)));
     const isAlt = step(1.5, vflag).mul(float(1).sub(isKit));
-    const vis = float(1).sub(isBase.mul(alt)).sub(isAlt.mul(float(1).sub(alt))).sub(isKit.mul(float(1).sub(kitOn)));
+    const vis = float(1).sub(isBase.mul(alt)).sub(isAlt.mul(float(1).sub(alt))).sub(isKit.mul(float(1).sub(kitOn))).sub(isBanner.mul(float(1).sub(bannerOn)));
     p = p.mul(vis);
     // proportion jitter (taller/stockier) so a crowd is not clones
     const pj = fract(seed.mul(13.7)).sub(0.5).mul(0.14);
@@ -245,7 +248,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const rimCol = mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
   emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
-  emis = emis.add(col.mul((hordeFill as N).mul(far)));
+  emis = emis.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))));
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.8).add(0.25));

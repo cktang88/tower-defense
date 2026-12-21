@@ -88,7 +88,7 @@ export class HordeRenderer {
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
     hordeRimCool.value = biome === 'inferno' ? 0.45 : biome === 'frost' ? 0.0 : 0.1;
-    hordeFill.value = biome === 'inferno' ? 0.35 : biome === 'frost' ? 0.03 : 0.1;
+    hordeFill.value = biome === 'inferno' ? 0.42 : biome === 'frost' ? 0.03 : 0.1;
   }
 
   update(v: HordeView, dt: number, time: number): void {
@@ -138,7 +138,7 @@ export class HordeRenderer {
       // gate assault: blend into the attack cycle when close to the fortress
       const gd = Math.hypot(x - FORTRESS.x, z - FORTRESS.z);
       const atk = alive && !frozen ? Math.max(0, Math.min(1, (FORTRESS.r + 11 - gd) / 6)) : 0;
-      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = 0;
+      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = Math.max(0, Math.min(1, (0.5 - y) / 6)); // low-ground (gorge) lift
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
@@ -149,7 +149,8 @@ export class HordeRenderer {
         const B = this.blobs.arrays, q = b * 4;
         B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
-        const ring = !alive ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) && hov <= 0 ? 1 : 0;
+        const ring = !alive ? 0 : t === 7 ? 2 : hov > 0 ? 0 : (aff & AFFIX.champion) ? 1 : (aff & AFFIX.molten) ? 4 : (aff & AFFIX.vampiric) ? 6
+          : (aff & AFFIX.frozenSoul) ? 5 : (aff & AFFIX.hasted) ? 7 : 0;
         const bs = R * (hov > 0 ? 1.7 : 2.6);
         B[1][q] = ring ? bs * 1.45 : bs; B[1][q + 1] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[1][q + 2] = ring; B[1][q + 3] = ring ? 1 / 1.45 : 1;
       }

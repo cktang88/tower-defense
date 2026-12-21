@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, positionGeometry, normalGeometry, normalLocal, Fn, vec2, vec3, vec4, float, sin, mix, smoothstep, clamp, max, length, uv,
-  pow, dot, normalize, saturate, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, step, abs, fract,
+  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, step, abs, fract,
 } from 'three/tsl';
 import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
 import { hordeTime, rotY } from './material';
@@ -132,22 +132,35 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
 
 // ---------------------------------------------------------------- contact blob shadows
 export function blobMaterial(): THREE.MeshBasicNodeMaterial {
-  /** iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind (0 none, 1 gold champion, 2 red warlord, 3 violet ward), shadow radius fraction */
+  /**
+   * iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind, shadow radius fraction.
+   * Ring kinds: 0 none, 1 gold champion, 2 red warlord, 3 violet shaman ward (thin, faint), 4 molten orange,
+   * 5 frozen-soul cyan, 6 vampiric crimson, 7 hasted pale-green (rotating dashes = speed streaks).
+   */
   const iPos = attribute('iPos', 'vec4') as N;
   const iSz = attribute('iSz', 'vec4') as N;
   const T = hordeTime as N;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x), 0.05, (positionGeometry as N).y.mul(iSz.x)).add(iPos.xyz);
-  const d = length((uv() as N).mul(2).sub(1));
+  const q = (uv() as N).mul(2).sub(1);
+  const d = length(q);
   const br = iSz.w;
   const shadow = float(1).sub(smoothstep(br.mul(0.2), br, d)).mul(iSz.y);
   const kind = iSz.z;
-  const pulse = mix(sin(T.mul(3.0).add(iPos.x)).mul(0.25).add(0.75), float(1), step(2.5, iSz.z));
-  const rd = d.sub(0.86).div(mix(float(0.045), float(0.012), step(2.5, kind))); // ward aura ring is a thin line
-  const ringA = step(0.5, kind).mul(float(1).sub(step(2.5, kind).mul(0.85))).mul(float(1).div(rd.mul(rd).mul(rd.mul(rd)).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse);
-  const ringC = mix(mix(vec3(2.2, 1.5, 0.35), vec3(2.6, 0.25, 0.12), step(1.5, kind)), vec3(0.32, 0.2, 0.5), step(2.5, kind)); // ward aura: dim, non-emissive violet
+  const is = (k: number): N => float(1).sub(step(0.5, abs(kind.sub(k))));
+  const ward = is(3), haste = is(7);
+  const pulse = mix(sin(T.mul(3.0).add(iPos.x)).mul(0.25).add(0.75), float(1), ward);
+  const rd = d.sub(0.86).div(mix(float(0.045), float(0.012), ward)); // ward aura ring is a thin line
+  // hasted: 8 dashes sweeping round the ring
+  const ang = atan(q.y, q.x);
+  const dash = mix(float(1), smoothstep(0.35, 0.6, fract(ang.mul(8 / (Math.PI * 2)).sub(T.mul(2.2)))), haste);
+  const ringA = step(0.5, kind).mul(float(1).sub(ward.mul(0.85))).mul(float(1).div(rd.mul(rd).mul(rd.mul(rd)).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse).mul(dash);
+  let ringC: N = vec3(2.2, 1.5, 0.35).mul(is(1));
+  ringC = ringC.add(vec3(2.6, 0.25, 0.12).mul(is(2))).add(vec3(0.32, 0.2, 0.5).mul(ward));
+  ringC = ringC.add(vec3(2.8, 0.9, 0.1).mul(is(4))).add(vec3(0.35, 1.6, 2.4).mul(is(5)));
+  ringC = ringC.add(vec3(2.0, 0.05, 0.12).mul(is(6))).add(vec3(1.2, 2.2, 0.8).mul(haste));
   const hd = d.sub(0.86).div(0.11);
-  const halo = step(0.5, kind).mul(float(1).sub(step(2.5, kind))).mul(float(1).div(hd.mul(hd).add(1))).mul(smoothstep(1.0, 0.9, d)).mul(0.5); // dark backing: ring reads on snow too
+  const halo = step(0.5, kind).mul(float(1).sub(ward)).mul(float(1).div(hd.mul(hd).add(1))).mul(smoothstep(1.0, 0.9, d)).mul(0.5); // dark backing: ring reads on snow too
   const a = max(max(shadow, halo), ringA);
   const c = mix(vec3(0.02, 0.015, 0.02), ringC, saturate(ringA.div(a.add(1e-4))));
   m.colorNode = vec4(c as N, a);

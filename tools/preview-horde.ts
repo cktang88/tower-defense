@@ -98,7 +98,7 @@ async function main() {
     // act-1 warlord, act-3 warlord (champion = alt look), juggernaut, readable elites
     const row: [number, number, number, number, string][] = [
       [7, -6.5, -2, 0, 'Warlord (act 1)'], [7, 6.5, -2, AFFIX.champion, 'Warlord (act 3)'], [9, 0, 4.5, 0, 'Juggernaut'],
-      [0, -8, 7, AFFIX.champion, 'champion'], [1, -5.6, 7.5, AFFIX.molten, 'molten'], [2, 5.4, 7.5, AFFIX.shielded, 'shielded'], [0, 8, 7, AFFIX.vampiric | AFFIX.hasted, 'vampiric'],
+      [0, -8, 7, AFFIX.champion, 'champion'], [1, -5.6, 7.5, AFFIX.molten, 'molten'], [2, 5.4, 7.5, AFFIX.shielded, 'shielded'], [0, 8, 7, AFFIX.vampiric | AFFIX.hasted, 'vampiric'], [2, 10.5, 6, AFFIX.frozenSoul, 'frozen soul'], [0, -10.5, 6, AFFIX.hasted, 'hasted'],
     ];
     for (const [t, x, z, af, name] of row) {
       const i = add(t, x, z, 0.35 * Math.sign(-x || 1) * 0.6);
