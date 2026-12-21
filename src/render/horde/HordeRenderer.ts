@@ -12,7 +12,7 @@ import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel } 
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
 import {
-  iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
+  iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
 } from './overlays';
 
 const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX'];
@@ -82,6 +82,12 @@ export class HordeRenderer {
   private prevFlash = new Float32Array(MAX_ENEMIES);
   private pulseAt = new Float32Array(MAX_ENEMIES).fill(-99);
   private shadows: boolean;
+  private dust: InstPool;
+  // footfall dust puffs (ring buffer): x, y, z, birth time, strength, seed
+  private puffs = new Float32Array(256 * 6);
+  private puffN = 0;
+  private shakeAcc = 0;
+  private heavyY = new Map<number, number>();
 
   constructor(private engine: Engine, opts: { assets?: boolean } = {}) {
     this.group.name = 'horde';
@@ -116,7 +122,10 @@ export class HordeRenderer {
     this.shield.mesh.renderOrder = 4;
     this.bars = new InstPool(new THREE.PlaneGeometry(1, 1), OV_ATTRS, hpBarMaterial(), 64);
     this.bars.mesh.renderOrder = 10;
-    for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars]) this.group.add(p.mesh);
+    this.dust = new InstPool(new THREE.PlaneGeometry(1, 1), OV_ATTRS, dustMaterial(), 64);
+    (this.dust.mesh.material as THREE.Material).side = THREE.DoubleSide;
+    this.dust.mesh.renderOrder = 1;
+    for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars, this.dust]) this.group.add(p.mesh);
     engine.scene.add(this.group);
     if (opts.assets !== false && typeof fetch === 'function') {
       const kinds = ENEMY_TYPES.map((d) => d.kind);
@@ -155,6 +164,12 @@ export class HordeRenderer {
     this.skinned = true;
   }
 
+  /**
+   * Camera shake owed to heavy footfalls since the last call (0..~0.5); the game adds it to its shake
+   * (e.g. `fx.shake += horde.takeShake()`), scaled down with distance from the camera target.
+   */
+  takeShake(): number { const s = Math.min(0.5, this.shakeAcc); this.shakeAcc = 0; return s; }
+
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
     hordeRimCool.value = biome === 'inferno' ? 0.45 : biome === 'frost' ? 0.0 : 0.1;
@@ -166,7 +181,7 @@ export class HordeRenderer {
     const skinned = this.skinned;
     for (const p of this.bodies) p.count = 0;
     for (const l of this.skin) for (const p of l) p.count = 0;
-    this.ice.count = this.shield.count = this.mound.count = this.bars.count = this.blobs.count = 0;
+    this.ice.count = this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
     this.lodCount[0] = this.lodCount[1] = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
@@ -198,6 +213,7 @@ export class HordeRenderer {
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
       const jr = m.radius;
+      if (this.isHeavy[t] && alive) this.heavyY.set(v.eX[i] * 4096 + v.eZ[i], v.eY[i]);
       const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
       const yaw = (an ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
       const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
@@ -292,14 +308,47 @@ export class HordeRenderer {
         Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = 0;
       }
     }
+    if (an) this.footfalls(an, time);
+    this.heavyY.clear();
+    this.drawDust(time);
     for (const p of this.bodies) p.commit();
     for (const l of this.skin) for (const p of l) p.commit();
     this.ice.commit(); this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
   }
 
+  /** Heavy footfalls (animator events): a dust puff at the foot and camera shake for the near ones. */
+  private footfalls(an: HordeAnimator, time: number): void {
+    const cam = this.engine.camera.position;
+    for (let e = 0; e < an.eventCount; e++) {
+      const x = an.events[e * 4], z = an.events[e * 4 + 1], str = an.events[e * 4 + 2], t = an.events[e * 4 + 3];
+      if (str < 0.2) continue; // heavies only (ogre, warlord, juggernaut); orc steps are too many and too light
+      const y = this.heavyY.get(x * 4096 + z);
+      if (y === undefined) continue;
+      const k = (this.puffN++ % 256) * 6;
+      const P = this.puffs;
+      P[k] = x; P[k + 1] = y + 0.05; P[k + 2] = z; P[k + 3] = time; P[k + 4] = Math.min(1.5, str); P[k + 5] = Math.abs(x * 0.37 + z * 0.11 + t) % 1;
+      const dx = x - cam.x, dz = z - cam.z;
+      const d2 = dx * dx + dz * dz;
+      if (str >= 0.3) this.shakeAcc += str * 0.05 * Math.max(0, 1 - d2 / (90 * 90));
+    }
+  }
+
+  private drawDust(time: number): void {
+    const n = Math.min(this.puffN, 256);
+    for (let j = 0; j < n; j++) {
+      const k = j * 6, P = this.puffs, age = (time - P[k + 3]) / 0.9;
+      if (!(age >= 0 && age < 1)) continue;
+      if (!this.dust.ensure(this.dust.count)) break;
+      const D = this.dust.data, q = this.dust.count++ * 8;
+      D[q] = P[k]; D[q + 1] = P[k + 1]; D[q + 2] = P[k + 2]; D[q + 3] = 0;
+      D[q + 4] = 1.6 + P[k + 4] * 2.4; D[q + 5] = Math.min(1, 0.4 + P[k + 4]); D[q + 6] = age; D[q + 7] = P[k + 5];
+    }
+    this.dust.commit();
+  }
+
   dispose(): void {
     this.engine.scene.remove(this.group);
-    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs]) {
+    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs, this.dust]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();
     }

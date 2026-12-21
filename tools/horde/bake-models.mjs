@@ -177,7 +177,8 @@ function extract(file, opts, jointWorldBind) {
       const base = (pbr.baseColorFactor ?? [1, 1, 1, 1]).slice(0, 3);
       const ef = mat.emissiveFactor ?? [0, 0, 0];
       const emis = /glow/i.test(mat.name ?? '') || Math.max(...ef) > 0.5 ? 1 : 0;
-      const rough = pbr.roughnessFactor ?? 1, metal = pbr.metallicFactor ?? 0;
+      // KayKit ships roughness 0.5: too glossy from the top-down camera (sky reflections wash dark armour pale)
+      const rough = Math.max(0.85, pbr.roughnessFactor ?? 1), metal = pbr.metallicFactor ?? 0;
       const v0 = out.pos.length / 3;
       const nv = P.length / 3;
       for (let i = 0; i < nv; i++) {

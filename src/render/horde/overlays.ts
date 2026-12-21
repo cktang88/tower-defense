@@ -166,3 +166,25 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   m.colorNode = vec4(c as N, a);
   return m;
 }
+
+/**
+ * Footfall dust: a flat, soft, noisy ring of dust that expands and fades (heavy units' steps).
+ * iPos = x, y, z ; iSz = final diameter, strength, age 0..1, seed.
+ */
+export function dustMaterial(): THREE.MeshBasicNodeMaterial {
+  const iPos = attribute('iPos', 'vec4') as N;
+  const iSz = attribute('iSz', 'vec4') as N;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const age = iSz.z;
+  const grow = float(0.35).add(float(1).sub(float(1).sub(age).mul(float(1).sub(age))).mul(0.65));
+  m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x).mul(grow), float(0.08).add(age.mul(0.25)), (positionGeometry as N).y.mul(iSz.x).mul(grow)).add(iPos.xyz);
+  const q = (uv() as N).mul(2).sub(1);
+  const d = length(q);
+  const ang = atan(q.y, q.x);
+  // lumpy ring: puffs bunch up around the foot rather than a perfect circle
+  const lump = sin(ang.mul(5).add(iSz.w.mul(40))).mul(0.5).add(0.5).mul(sin(ang.mul(3).sub(iSz.w.mul(17))).mul(0.5).add(0.5));
+  const ring = smoothstep(1.0, 0.55, d).mul(smoothstep(0.1, 0.5, d)).mul(lump.mul(0.6).add(0.4));
+  const a = ring.mul(iSz.y).mul(float(1).sub(age)).mul(float(1).sub(age)).mul(0.55);
+  m.colorNode = vec4(vec3(0.42, 0.36, 0.28) as N, a);
+  return m;
+}
