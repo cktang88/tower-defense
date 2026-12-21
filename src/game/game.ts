@@ -132,6 +132,7 @@ export class Game {
       this.world.gold += 250 * opts.startWave;
       this.run.plan = this.planFor(opts.startWave, seed);
       this.biome = (['barrows', 'frost', 'inferno'] as BiomeId[])[Math.min(2, Math.floor((opts.startWave - 1) / WAVES_PER_ACT))];
+      this.world.surface.setBiome(this.map, this.biome);
     }
     this.meta.runs++;
     saveMeta(this.meta);
@@ -253,6 +254,7 @@ export class Game {
     if (r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES) {
       const biomes: BiomeId[] = ['barrows', 'frost', 'inferno'];
       this.biome = biomes[Math.min(2, r.wave / WAVES_PER_ACT)];
+      this.world.surface.setBiome(this.map, this.biome);
       this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic', 2);
     }
     if (!silent) {
@@ -731,6 +733,7 @@ export class Game {
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
       this.biome = s.biome;
+      w.surface.setBiome(this.map, this.biome);
       Object.assign(w.stats, s.stats);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);

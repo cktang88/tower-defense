@@ -1,0 +1,236 @@
+// The ground the elements write on (docs/design/elements.md): a coarse 2 m grid with separate layers for the
+// surface (fire, ice, water), static fuel baked from the biome, plague, fog, and per-tick counts of bodies and
+// statues. Pure and deterministic: the only randomness is the World's rnd, passed in.
+import { MAP_HALF, type MapData, type BiomeId, heightAt, roadAt, CHASM_FLOOR } from './map';
+import type { ElementId } from './components';
+
+export const SURF_CELL = 2;
+export const SURF_N = Math.ceil((MAP_HALF * 2) / SURF_CELL); // 100
+const CELLS = SURF_N * SURF_N;
+
+export const SURF = { NONE: 0, FIRE: 1, ICE: 2, WATER: 3 } as const;
+export type SurfKind = (typeof SURF)[keyof typeof SURF];
+
+/** element verb tuning, shared by the World, the forge explainer, the Codex and the tests */
+export const VERB = {
+  // fire: Ignite
+  fireLife: 5, fireSpentLife: 2, fireEvery: 0.15, fireSpreadP: 0.18, fireKeep: 0.85, fireGens: 6,
+  roadFuel: 0.25, corpseFuel: 0.12, nerve: 2.5, press: 0.15, panicTime: 0.8, panicCd: 5,
+  // frost: Entomb
+  iceLife: 6, iceSteer: 0.2, iceKnock: 3, statueTime: 3, statuesPerLane: 12, statuesPerCrowd: 0.1, shatterShare: 0.3, shatterR: 3,
+  waterLife: 4, wetTime: 3,
+  // steam
+  fogTime: 4, fogSight: 8, fogSpeed: 0.6,
+  // lightning: Conduct
+  hop: 5, wireHop: 10, bodiesPerJump: 2, maxCrowdJumps: 6, joltR: 7, joltCd: 1, joltBank: 0.8,
+  // venom: Infect
+  shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.1, incubateMax: 4,
+  // gravity: Throw
+  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35,
+  // arcane: Rewind
+  rewindEvery: 5, rewindSec: 4, wardShred: 3,
+  // gold: Tempt
+  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 6, lureMax: 12, lootTime: 1.2, lureTime: 4, spill: 0.5, piles: 48,
+  /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
+  spectacle: 1,
+  // adaptation: carriers of a counter-trait
+  traitResist: 0.85, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
+  // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
+  delayMax: 8, delayWindow: 20, furyTime: 4,
+} as const;
+
+/** what the horde wears against each element once it has adapted (World.eTrait = ELEMENT_INDEX + 1) */
+export const TRAITS: Record<ElementId, { name: string; text: string }> = {
+  fire: { name: 'Wet-hide', text: 'fears no fire and puts out the flames it walks on' },
+  frost: { name: 'Grit-boots', text: 'cannot be entombed and leaves grit that melts your ice' },
+  lightning: { name: 'Insulated', text: 'ends any chain that reaches it' },
+  gravity: { name: 'Chained', text: `cannot be shoved, but thrown off a ledge it drags everyone within ${VERB.dragR}m down with it` },
+  poison: { name: 'Plague doctor', text: `cures foes within ${VERB.cureR}m every ${VERB.cureEvery}s` },
+  arcane: { name: 'Anchored', text: `it and every foe within ${VERB.guardR}m cannot be rewound` },
+  gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
+};
+
+/** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
+const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };
+/** corpse mass is stored in half units of EnemyDef.mass (goblin 2, ogre 16) and saturates at 255 */
+export const CORPSE_UNIT = 0.5;
+
+export class Surface {
+  kind = new Uint8Array(CELLS);
+  life = new Float32Array(CELLS);
+  /** fire: burn damage per second */
+  power = new Float32Array(CELLS);
+  /** tower that last wrote the cell (damage credit) */
+  owner = new Int32Array(CELLS);
+  /** fire: how many cells it has crept from the hit, and seconds it still counts as freshly lit (panics foes) */
+  private gen = new Uint8Array(CELLS);
+  fresh = new Float32Array(CELLS);
+  /** flammable fuel 0..1; burning spends it for the rest of the wave */
+  fuel = new Float32Array(CELLS);
+  private fuel0 = new Float32Array(CELLS);
+  /**
+   * Corpse mass lying in the cell (Corpse Strata reads it): units of CORPSE_UNIT enemy mass, 0..255.
+   * Written by bury() for every foe that dies on the ground; cleared by reset() at the start of a wave.
+   */
+  corpse = new Uint8Array(CELLS);
+  private buried: number[] = [];
+  /** 1 where there is no floor to write on (the chasm) */
+  pit = new Uint8Array(CELLS);
+  /** venom per second a clean foe catches here, and seconds left */
+  plague = new Float32Array(CELLS);
+  plagueT = new Float32Array(CELLS);
+  plagueOwner = new Int32Array(CELLS);
+  /** steam: seconds of fog left */
+  fog = new Float32Array(CELLS);
+  fogCells = 0;
+  /** ground bodies and statues standing in each cell (World.countCrowd, every tick) */
+  crowd = new Uint16Array(CELLS);
+  statues = new Uint8Array(CELLS);
+  private on = new Uint8Array(CELLS);
+  active: number[] = [];
+  /** bumps whenever a cell changes (the overlay re-uploads its texture) */
+  version = 0;
+  private clock = 0;
+  private spent = false;
+
+  constructor(map: MapData, biome: BiomeId = map.biome) { this.setBiome(map, biome); }
+
+  /** bake the pits and the fuel; the game calls it again when an act changes the land */
+  setBiome(map: MapData, biome: BiomeId) {
+    for (let cz = 0; cz < SURF_N; cz++) for (let cx = 0; cx < SURF_N; cx++) {
+      const x = cellX(cx), z = cellX(cz), k = cz * SURF_N + cx;
+      this.pit[k] = heightAt(map, x, z) < CHASM_FLOOR + 8 ? 1 : 0;
+      this.fuel0[k] = this.pit[k] ? 0 : roadAt(map, x, z) > 0.3 ? VERB.roadFuel : FUEL[biome];
+    }
+    for (const b of map.bridges) { // decks have a floor but nothing that burns
+      const sn = Math.sin(b.angle), cs = Math.cos(b.angle);
+      for (let a = -b.halfLength; a <= b.halfLength; a += 1) for (let u = -b.halfWidth; u <= b.halfWidth; u += 1) {
+        const k = this.cell(b.x + sn * a + cs * u, b.z + cs * a - sn * u);
+        if (k >= 0) this.fuel0[k] = 0;
+      }
+    }
+    this.fuel.set(this.fuel0);
+  }
+
+  cell(x: number, z: number): number {
+    const cx = Math.floor((x + MAP_HALF) / SURF_CELL), cz = Math.floor((z + MAP_HALF) / SURF_CELL);
+    return cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N ? -1 : cz * SURF_N + cx;
+  }
+
+  private touch(k: number) { if (!this.on[k]) { this.on[k] = 1; this.active.push(k); } }
+  private set(k: number, kind: SurfKind, life: number, power: number, owner: number) {
+    if (this.kind[k] !== kind) this.version++;
+    this.kind[k] = kind; this.life[k] = life; this.power[k] = power; this.owner[k] = owner;
+    this.touch(k);
+  }
+
+  /** Fire lands on a cell. 'steam': it met ice or water; 'flash': it lit plague; '' otherwise. */
+  ignite(k: number, dps: number, owner: number, gen = 0): 'steam' | 'flash' | '' {
+    if (k < 0 || this.pit[k]) return '';
+    const kd = this.kind[k];
+    if (kd === SURF.ICE || kd === SURF.WATER) {
+      if (kd === SURF.ICE) this.set(k, SURF.WATER, VERB.waterLife, 0, owner);
+      this.steam(k);
+      return 'steam';
+    }
+    const sick = this.plagueT[k] > 0;
+    if (sick) { dps = Math.max(dps, this.plague[k]); this.plague[k] = 0; this.plagueT[k] = 0; gen = 0; }
+    const fuelled = sick || this.fuel[k] > 0.05;
+    const life = fuelled ? VERB.fireLife : VERB.fireSpentLife;
+    if (kd === SURF.FIRE) { this.life[k] = Math.max(this.life[k], life); if (dps > this.power[k]) { this.power[k] = dps; this.owner[k] = owner; } }
+    else { this.set(k, SURF.FIRE, life, dps, owner); if (fuelled) this.fresh[k] = 0.3; this.gen[k] = gen; }
+    this.fuel[k] = 0; this.spent = true;
+    return sick ? 'flash' : '';
+  }
+
+  /** Frost lands on a cell. 'steam' when it put out a fire. */
+  glaze(k: number, owner: number): 'steam' | '' {
+    if (k < 0 || this.pit[k]) return '';
+    if (this.kind[k] === SURF.FIRE) { this.set(k, SURF.WATER, VERB.waterLife, 0, owner); this.steam(k); return 'steam'; }
+    this.set(k, SURF.ICE, VERB.iceLife, 0, owner);
+    return '';
+  }
+
+  /** a wet-hide walks through: the fire goes out */
+  douse(k: number) { if (this.kind[k] === SURF.FIRE) this.set(k, SURF.WATER, 1, 0, this.owner[k]); }
+
+  private steam(k: number) {
+    const cx = k % SURF_N, cz = (k / SURF_N) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (cx + dx < 0 || cz + dz < 0 || cx + dx >= SURF_N || cz + dz >= SURF_N) continue;
+      const j = k + dz * SURF_N + dx;
+      if (this.fog[j] <= 0) { this.fogCells++; this.version++; }
+      this.fog[j] = VERB.fogTime;
+      this.touch(j);
+    }
+  }
+
+  shed(k: number, dps: number, life: number, owner: number) {
+    if (k < 0 || dps <= 0 || this.pit[k] || this.kind[k] === SURF.FIRE) return;
+    if (this.plagueT[k] <= 0) { this.plague[k] = 0; this.version++; }
+    if (dps > this.plague[k]) { this.plague[k] = dps; this.plagueOwner[k] = owner; }
+    if (life > this.plagueT[k]) this.plagueT[k] = life;
+    this.touch(k);
+  }
+
+  /** a foe of this mass died on the ground here: its body lies in the cell and feeds the next fire */
+  bury(k: number, mass: number) {
+    if (k < 0 || this.pit[k]) return;
+    if (this.corpse[k] === 0) this.buried.push(k);
+    this.corpse[k] = Math.min(255, this.corpse[k] + Math.max(1, Math.round(mass / CORPSE_UNIT)));
+    this.fuel[k] = Math.min(1, this.fuel[k] + VERB.corpseFuel);
+    this.spent = true;
+  }
+
+  /** start of a wave: every surface and corpse clears and the grass has grown back */
+  reset() {
+    for (const k of this.active) { this.kind[k] = 0; this.life[k] = 0; this.power[k] = 0; this.fresh[k] = 0; this.plague[k] = 0; this.plagueT[k] = 0; this.fog[k] = 0; this.on[k] = 0; }
+    for (const k of this.buried) this.corpse[k] = 0;
+    this.active.length = 0; this.buried.length = 0;
+    this.fogCells = 0; this.clock = 0;
+    if (this.spent) this.fuel.set(this.fuel0);
+    this.spent = false;
+    this.version++;
+  }
+
+  /** a span fell: whatever lay on it is gone */
+  clearCell(k: number) { if (k < 0) return; this.corpse[k] = 0; if (this.on[k]) { this.kind[k] = 0; this.plagueT[k] = 0; this.plague[k] = 0; if (this.fog[k] > 0) { this.fog[k] = 0; this.fogCells--; } this.version++; } }
+
+  /** Age every surface and let fire creep: over fuel by chance and at most fireGens cells, over plague always. */
+  update(dt: number, rnd: () => number) {
+    const A = this.active;
+    if (!A.length) return;
+    this.clock += dt;
+    if (this.clock >= VERB.fireEvery) {
+      this.clock -= VERB.fireEvery;
+      for (let a = 0, n = A.length; a < n; a++) {
+        const k = A[a];
+        if (this.kind[k] !== SURF.FIRE || this.life[k] <= 0) continue;
+        const cx = k % SURF_N, cz = (k / SURF_N) | 0, g = this.gen[k];
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = cz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+          if (nx < 0 || nz < 0 || nx >= SURF_N || nz >= SURF_N) continue;
+          const j = nz * SURF_N + nx;
+          if (this.kind[j] !== SURF.NONE) continue;
+          if (this.plagueT[j] > 0) { if (this.fresh[k] <= 0.15) this.ignite(j, this.power[k], this.owner[k]); }
+          else if (g < VERB.fireGens && this.fuel[j] > 0.05 && rnd() < this.fuel[j] * VERB.fireSpreadP) this.ignite(j, this.power[k] * VERB.fireKeep, this.owner[k], g + 1);
+        }
+      }
+    }
+    let w = 0;
+    for (let a = 0; a < A.length; a++) {
+      const k = A[a];
+      if (this.fresh[k] > 0) this.fresh[k] -= dt;
+      if (this.kind[k] !== SURF.NONE && (this.life[k] -= dt) <= 0) { this.kind[k] = SURF.NONE; this.power[k] = 0; this.version++; }
+      if (this.plagueT[k] > 0 && (this.plagueT[k] -= dt) <= 0) { this.plagueT[k] = 0; this.plague[k] = 0; this.version++; }
+      if (this.fog[k] > 0 && (this.fog[k] -= dt) <= 0) { this.fog[k] = 0; this.fogCells--; this.version++; }
+      if (this.kind[k] !== SURF.NONE || this.plagueT[k] > 0 || this.fog[k] > 0) A[w++] = k;
+      else { this.on[k] = 0; this.fresh[k] = 0; }
+    }
+    A.length = w;
+  }
+
+  count(kind: SurfKind): number { let c = 0; for (const k of this.active) if (this.kind[k] === kind) c++; return c; }
+}
+
+export const cellX = (c: number) => -MAP_HALF + (c + 0.5) * SURF_CELL;

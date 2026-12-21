@@ -13,6 +13,7 @@ import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
+import { Surface, VERB } from './surface';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -184,6 +185,8 @@ export class World implements HordeView {
   eNextHold = new Float64Array(MAX_ENEMIES);
   private eHoldTick = new Float64Array(MAX_ENEMIES);
   eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
+  /** the shared delay limit (World.delay): seconds of delay banked lately, and seconds of fury left */
+  eDelay = new Float32Array(MAX_ENEMIES); eFury = new Float32Array(MAX_ENEMIES);
   // ---- inspector tallies (read-only for gameplay; one or two writes per hurt) ----
   /** hp damage taken since spawn, its biggest single hit, and the per-element split (index i * 7 + ELEMENT_INDEX) */
   eDmgTaken = new Float32Array(MAX_ENEMIES); eBigHit = new Float32Array(MAX_ENEMIES);
@@ -244,6 +247,8 @@ export class World implements HordeView {
   private projDead = 0;
   private retireAt = 0;
   fields: Field[] = [];
+  /** the ground grid: surfaces, fuel, plague, fog, corpse mass (docs/design/elements.md) */
+  surface: Surface;
   private pending: PendingMeteor[] = [];
   private familiarCount = 0;
   private triggerBudget = 0;
@@ -285,6 +290,7 @@ export class World implements HordeView {
   constructor(map: MapData, seed = 1) {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
+    this.surface = new Surface(map);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
     for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
     // road sample points for mine layers
@@ -341,6 +347,7 @@ export class World implements HordeView {
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
+    this.eDelay[i] = 0; this.eFury[i] = 0;
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = path % this.map.paths.length;
     if (i >= this.eCount) this.eCount = i + 1;
     this.aliveCount++;
@@ -370,6 +377,9 @@ export class World implements HordeView {
       }
       const def = ENEMY_TYPES[this.eType[i]];
       this.eFlash[i] = Math.max(0, this.eFlash[i] - dt * 5);
+
+      if (this.eFury[i] > 0) this.eFury[i] -= dt;
+      else if (this.eDelay[i] > 0) this.eDelay[i] = Math.max(0, this.eDelay[i] - (VERB.delayMax / VERB.delayWindow) * dt);
 
       // ---- damage over time ----
       if (this.eBurn[i] > 0) {
@@ -1169,6 +1179,19 @@ export class World implements HordeView {
     this.watch = newWatch(i >= 0 ? this.eSerial[i] : 0);
   }
 
+  /**
+   * The shared delay limit. Anything that costs a foe time (a verb, a pile, a wall) calls this with the seconds it
+   * takes, per tick or in one lump, BEFORE applying it, and skips the effect when it returns false. After 8 s of
+   * delay within 20 s the foe turns Furious for 4 s and nothing may delay it.
+   */
+  delay(i: number, seconds: number): boolean {
+    if (this.eFury[i] > 0) return false;
+    // the balance drains all the time, so add the drain back: 8 s of unbroken delay is the limit
+    if ((this.eDelay[i] += seconds * (1 + VERB.delayMax / VERB.delayWindow)) < VERB.delayMax) return true;
+    this.eDelay[i] = 0; this.eFury[i] = VERB.furyTime;
+    return false;
+  }
+
   /** the most venom (damage per second) one foe can carry: death spread doubles stacks, so without a cap they overflow */
   venomCap(i: number) { return VENOM_CAP_FLAT + VENOM_CAP_SHARE * this.eMaxHp[i]; }
   /** every venom source goes through here: adds dps up to the foe's cap and refreshes the timer */
@@ -1320,6 +1343,7 @@ export class World implements HordeView {
         this.envenom(j, venom * (this.relics.plague ? 1 : 0.5));
       }
     }
+    if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass);
     if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) { this.spawnGroupCur = this.eGroup[i]; for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]); this.spawnGroupCur = 0; }
     if (this.eAffix[i] & AFFIX.molten) this.events.push({ t: 'explode', x, y: y + 1, z, element: 'fire', radius: 3 });
     if (this.eAffix[i] & AFFIX.vampiric) {
@@ -2836,6 +2860,7 @@ export class World implements HordeView {
     this.updateProjectiles(dt);
     this.updateFields(dt);
     this.updatePending(dt);
+    this.surface.update(dt, this.rnd);
     // damage numbers: flush accumulated damage every ~0.3s per enemy
     for (let i = 0; i < this.eCount; i++) {
       if (!this.eAlive[i] || this.eDmgAcc[i] <= 0) continue;
@@ -2867,6 +2892,7 @@ export class World implements HordeView {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
     this.keystonesThisWave = 0;
     if (this.aliveCount === 0) {
+      this.surface.reset(); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
       this.eDying.fill(0, 0, this.eCount);
