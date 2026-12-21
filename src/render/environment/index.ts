@@ -53,7 +53,7 @@ function build(engine: Engine, map: MapData): Built {
   // terrain
   const tGeo = buildTerrainGeometry(L);
   fillRoadMask(tGeo, map);
-  const tMat = buildTerrainMaterial(S, map.seed);
+  const tMat = buildTerrainMaterial(S, map.seed, L.hubs);
   const terrain = new THREE.Mesh(tGeo, tMat);
   terrain.name = 'terrain';
   terrain.receiveShadow = true;

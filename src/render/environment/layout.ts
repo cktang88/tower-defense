@@ -1,5 +1,6 @@
 // CPU-side analysis of the map shared by terrain, bridges and prop scattering.
-import { GRID, CELL, MAP_HALF, CHASM_FLOOR, FORTRESS, heightAt, type MapData } from '../../sim/map';
+import { GRID, CELL, MAP_HALF, CHASM_FLOOR, FORTRESS, LAYOUTS, heightAt, type MapData } from '../../sim/map';
+const LAYOUT_NAME = (m: MapData) => LAYOUTS[m.layout]?.name;
 import { fbm, smoothstep, lerp, clamp } from '../../sim/rng';
 
 export interface BridgeSpan {
@@ -9,6 +10,8 @@ export interface BridgeSpan {
   halfWidth: number;
   deckY: (t: number) => number; // deck top height at parameter t
 }
+
+export interface Hub { x: number; z: number; r: number }
 
 export interface Layout {
   N: number;
@@ -22,6 +25,8 @@ export interface Layout {
   chasmDepth: (x: number, z: number) => number;
   chasmHalfWidth: (x: number) => number;
   hAt: (x: number, z: number) => number; // bilinear on render heights
+  /** paved junction plazas: same-level crossings, merges and splits of the roads (and loop self-crossings) */
+  hubs: Hub[];
   roadDistAt: (x: number, z: number) => number;
   slopeAt: (x: number, z: number) => number; // |grad h|
 }
@@ -29,7 +34,7 @@ export interface Layout {
 export function computeLayout(map: MapData): Layout {
   const N = GRID + 1;
   const seed = map.seed;
-  const chasmHalfWidth = (x: number) => 6.5 + fbm(x * 0.08, 3, seed + 11) * 4;
+  const chasmHalfWidth = map.chasmHalfWidth;
   const chasmDepth = (x: number, z: number) => {
     const cz = map.chasmZ(x);
     const cw = chasmHalfWidth(x);
@@ -156,7 +161,78 @@ export function computeLayout(map: MapData): Layout {
     wet[gz * N + gx] = 1 - smoothstep(-1, 9 + fbm(x * 0.1, z * 0.1, seed + 4) * 6, d);
   }
 
-  return { N, heights, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt };
+  const hubs = findHubs(map);
+  // The Ring: the walled hill top is paved (centre mirrors the 'The Ring' lift in sim/map.ts)
+  if (map.layout >= 0 && map.paths.length && LAYOUT_NAME(map) === 'The Ring') hubs.push({ x: 14, z: -30, r: 5.6 });
+  const hubsOk = hubs.filter((h) => chasmDepth(h.x, h.z) < 0.01 && Math.abs(h.z - map.chasmZ(h.x)) > chasmHalfWidth(h.x) + h.r);
+  return { N, heights, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt, hubs: hubsOk };
+}
+
+/**
+ * Junctions worth a paved plaza: where two roads cross at an angle, where roads merge into or split from a
+ * shared trunk, and where a looping road crosses itself. Deterministic, pure maths on the path samples.
+ */
+export function findHubs(map: MapData): Hub[] {
+  const raw: Hub[] = [];
+  const add = (x: number, z: number, r: number) => {
+    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 6) return;
+    if (Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 8) return;
+    raw.push({ x, z, r });
+  };
+  const P = map.paths;
+  const NEAR = 1.6; // centrelines this close count as one road
+  // spatial hash of every path's samples (2 m cells)
+  const grid = new Map<number, number[]>();
+  const key = (x: number, z: number) => (Math.floor(x / 2) + 200) * 1000 + Math.floor(z / 2) + 200;
+  P.forEach((p, pi) => { for (let j = 0; j < p.pts.length / 2; j++) { const k = key(p.pts[j * 2], p.pts[j * 2 + 1]); let c = grid.get(k); if (!c) grid.set(k, (c = [])); c.push(pi, j); } });
+  for (let a = 0; a < P.length; a++) for (let b = 0; b < P.length; b++) {
+    const pa = P[a].pts, pb = P[b].pts, na = pa.length / 2;
+    // run-length of "a is on b" along a: run ends are merges/splits, short runs are crossings
+    let runStart = -1;
+    for (let i = 0; i <= na; i++) {
+      let on = false;
+      if (i < na) {
+        const x = pa[i * 2], z = pa[i * 2 + 1];
+        const cx = Math.floor(x / 2), cz = Math.floor(z / 2);
+        for (let gx = cx - 1; gx <= cx + 1 && !on; gx++) for (let gz = cz - 1; gz <= cz + 1 && !on; gz++) {
+          const c = grid.get((gx + 200) * 1000 + gz + 200);
+          if (!c) continue;
+          for (let q = 0; q < c.length; q += 2) {
+            if (c[q] !== b) continue;
+            const j = c[q + 1];
+            if (a === b && Math.abs(i - j) < 30) continue; // a loop must have travelled away before it crosses itself
+            const dx = pb[j * 2] - x, dz = pb[j * 2 + 1] - z;
+            if (dx * dx + dz * dz < NEAR * NEAR) { on = true; break; }
+          }
+        }
+      }
+      if (on && runStart < 0) runStart = i;
+      if (!on && runStart >= 0) {
+        const len = i - runStart; // ~1 m per sample
+        if (len < 12) {
+          const m = Math.floor((runStart + i - 1) / 2);
+          add(pa[m * 2], pa[m * 2 + 1], 6); // crossing
+        } else if (a !== b) {
+          // merge (unless the shared run starts at the spawn) and split (unless it runs into the gate)
+          if (runStart > 2) add(pa[runStart * 2], pa[runStart * 2 + 1], 5.5);
+          if (i < na - 2) add(pa[(i - 1) * 2], pa[(i - 1) * 2 + 1], 5.5);
+        }
+        runStart = -1;
+      }
+    }
+  }
+  // nearby junctions share one plaza: greedy clusters (12 m), centred on their points, wide enough to cover them
+  const out: Hub[] = [];
+  const used = new Set<number>();
+  raw.forEach((h, i) => {
+    if (used.has(i)) return;
+    const grp = raw.filter((q, j) => !used.has(j) && Math.hypot(q.x - h.x, q.z - h.z) < 12);
+    raw.forEach((q, j) => { if (grp.includes(q)) used.add(j); });
+    const x = grp.reduce((s2, q) => s2 + q.x, 0) / grp.length, z = grp.reduce((s2, q) => s2 + q.z, 0) / grp.length;
+    const spread = Math.max(...grp.map((q) => Math.hypot(q.x - x, q.z - z)));
+    out.push({ x, z, r: Math.min(8, Math.max(...grp.map((q) => q.r)) + spread * 0.6) });
+  });
+  return out;
 }
 
 export const fortressDist = (x: number, z: number) => Math.hypot(x - FORTRESS.x, z - FORTRESS.z);

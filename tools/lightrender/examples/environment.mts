@@ -54,7 +54,7 @@ export default async (THREE: typeof T) => {
   }
   camera.updateMatrixWorld();
   const engine = { scene, camera, renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
-  const env = buildEnvironment(engine, generateMap(seed, biome));
+  const env = buildEnvironment(engine, generateMap(seed, biome, process.env.LR_LAYOUT !== undefined ? Number(process.env.LR_LAYOUT) : undefined));
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);

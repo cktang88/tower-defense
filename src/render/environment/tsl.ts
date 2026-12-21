@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { smoothstep as _ss, Fn, float, vec2, vec3, texture, positionView, normalView, faceDirection, uniform, mat2, color } from 'three/tsl';
 import { getNoiseTexture } from './noiseTex';
 import type { BiomeStyle } from './biomes';
+import type { ChasmShape } from '../../sim/map';
 
 type N = any; // TSL node (the shipped typings are too loose to be worth fighting here)
 
@@ -48,9 +49,9 @@ export const bumpNormal = Fn(([h, strength]: [N, N]) => {
   return det.abs().mul(n).sub(grad).normalize();
 });
 
-/** world-space chasm centreline, mirrored from sim/map.ts chasmZ */
-export function chasmZNode(x: N, seed: number): N {
-  return float(14).add(x.mul(0.045).add(seed).sin().mul(7)).add(x.mul(0.11).sin().mul(2.5));
+/** world-space chasm centreline, mirrored from MapData.chasm (sim/map.ts chasmZ) */
+export function chasmZNode(x: N, c: ChasmShape): N {
+  return float(c.z0).add(x.mul(c.f1).add(c.phase).sin().mul(c.a1)).add(x.mul(c.f2).sin().mul(c.a2));
 }
 
 export { vec2, vec3, float };

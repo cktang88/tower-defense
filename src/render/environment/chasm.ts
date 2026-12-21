@@ -138,7 +138,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const i: N = instanceIndex.toFloat();
     const h1: N = hash(i), h2: N = hash(i.add(77.1)), h3: N = hash(i.add(191.7)), h4: N = hash(i.add(311.3));
     const x: N = fract(h1.add(envTime.mul(h4.mul(0.004).add(0.002)))).mul(196).sub(98);
-    const cz: N = chasmZNode(x, map.seed);
+    const cz: N = chasmZNode(x, map.chasm);
     const y: N = h3.mul(h3).mul(11).sub(15).add(sin(envTime.mul(0.15).add(h2.mul(20))).mul(0.8));
     m.positionNode = vec3(x, y, cz.add(h2.sub(0.5).mul(8)));
     const size: N = h4.mul(12).add(12);
@@ -168,7 +168,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const i: N = instanceIndex.toFloat();
     const h1: N = hash(i), h2: N = hash(i.add(77.1)), h3: N = hash(i.add(191.7)), h4: N = hash(i.add(311.3));
     const x: N = h1.mul(188).sub(94);
-    const cz: N = chasmZNode(x, map.seed);
+    const cz: N = chasmZNode(x, map.chasm);
     const life: N = fract(envTime.mul(h4.mul(2.5).add(1.5)).div(26).add(h3));
     const y: N = float(CHASM_FLOOR + 1).add(life.mul(30));
     const wob: N = sin(envTime.mul(h2.mul(2).add(0.5)).add(h1.mul(40))).mul(0.8);

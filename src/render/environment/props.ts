@@ -5,7 +5,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, positionWorld, instanceColor, cameraViewMatrix,
 } from 'three/tsl';
-import { FORTRESS, MAP_HALF, roadAt, type MapData } from '../../sim/map';
+import { FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
@@ -62,7 +62,10 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   // at the gameplay pitch (0.98 rad) from any yaw; verge dressing (braziers, edge stones, tufts) is exempt
   const COT = 1 / Math.tan(0.98);
   const VERGE = /^(braziers|edge-stones|tufts|grass)/;
+  // The Ring: the walled island (hill centre mirrors LAYOUTS 'The Ring' lift in sim/map.ts) stays clear of scatter
+  const ISLAND = LAYOUTS[map.layout]?.name === 'The Ring' ? { x: 14, z: -30, R: 6.3 } : null;
   const clearOfRoad = (name: string, geo: THREE.BufferGeometry, list: Inst[]) => {
+    if (ISLAND && !/^(grass|tufts)/.test(name)) list = list.filter((p) => Math.hypot(p.x - ISLAND.x, p.z - ISLAND.z) > ISLAND.R + 4);
     if (VERGE.test(name)) return list;
     geo.computeBoundingBox();
     const b = geo.boundingBox!;
@@ -452,6 +455,19 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       lights.push(l);
       objects.push(l);
     }
+  }
+
+  if (ISLAND) {
+    const gate = Math.atan2(FORTRESS.z - ISLAND.z, FORTRESS.x - ISLAND.x);
+    const g = G.ringWallGeo(S, seed + 90, ISLAND.x, ISLAND.z, ISLAND.R, L.hAt, gate);
+    const mWall = propMaterial(S, { grain: 1, coverage: 0.8 });
+    const wall = new THREE.Mesh(g, mWall);
+    wall.name = 'island-wall';
+    wall.castShadow = shadows;
+    wall.receiveShadow = true;
+    objects.push(wall);
+    geos.push(g);
+    mats.push(mWall);
   }
 
   const drawCalls = objects.filter((o) => !(o instanceof THREE.PointLight)).length;

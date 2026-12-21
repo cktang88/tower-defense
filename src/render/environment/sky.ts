@@ -130,7 +130,10 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   // height fog anchored at terrain level: thick below the board (valleys, gorge), thinning upward,
   // ramped in with distance so the near play area stays clear while far ground gains aerial depth
   const hgt: N = clamp(exp(py.add(0.5).mul(-0.16)), 0, 1);
-  const ground: N = hgt.mul(ss(40, 170, dist)).mul(0.6);
+  // readability: no low mist over the playfield itself (post adds aerial perspective from 85 m); valley mist
+  // only pools beyond the board edge, in the skirt valleys
+  const edgeOut: N = max(abs(positionWorld.x), abs(positionWorld.z)).sub(MAP_HALF);
+  const ground: N = hgt.mul(ss(40, 170, dist)).mul(0.6).mul(ss(-8, 18, edgeOut));
   // the gorge fills with mist that takes the abyss colour deeper down (any distance)
   const gorge: N = ss(-2, -18, py).mul(S.lava ? 0.78 : 0.62);
   const fm: N = ground.max(gorge);
@@ -147,7 +150,6 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     fcol = mix(fcol, bandCol, bandAmt.div(total.add(bandAmt).add(1e-4)));
     total = float(1).sub(float(1).sub(total).mul(float(1).sub(bandAmt)));
   }
-  const edgeOut: N = max(abs(positionWorld.x), abs(positionWorld.z)).sub(MAP_HALF);
   const fcol2: N = mix(fcol, col(S.farShadow), ss(-5, 70, edgeOut).mul(0.75).mul(float(1).sub(ss(-2, -10, py))));
   (scene as any).fogNode = fog(fcol2, total);
   engine.renderer.toneMappingExposure = S.exposure;

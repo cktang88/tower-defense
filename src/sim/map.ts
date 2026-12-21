@@ -28,6 +28,10 @@ export interface MapData {
   paths: Path[];
   roadMask: Float32Array; // (GRID+1)^2, 1 on the road
   chasmZ: (x: number) => number;
+  /** gorge half-width at x (metres); with `chasm` the renderer mirrors the gorge exactly */
+  chasmHalfWidth: (x: number) => number;
+  /** chasm shape: z = z0 + sin(x*f1 + phase)*a1 + sin(x*f2)*a2, half-width = w0 + fbm(x*0.08, 3, seed+11)*wVar */
+  chasm: ChasmShape;
   bridges: { x: number; z: number; halfWidth: number; halfLength: number; angle: number }[];
 }
 
@@ -97,6 +101,8 @@ function loops(x0: number, z0: number, deg: number, adv: number, d: number, turn
 // every road ends on the fortress gate, approached head-on from the north
 const GATE: Pt[] = [[0, -50], [0, -58], [0, -66]];
 
+export interface ChasmShape { z0: number; a1: number; f1: number; phase: number; a2: number; f2: number; w0: number; wVar: number }
+
 export interface LayoutDef {
   name: string;
   /** one-line tactical identity for menus */
@@ -109,6 +115,8 @@ export interface LayoutDef {
   lift?: (x: number, z: number) => number;
   /** enemy health multiplier that evens out path length and coverage between layouts */
   hpMul: number;
+  /** gorge overrides (centre z, wave amplitudes, width); defaults are the classic gorge */
+  chasm?: Partial<Omit<ChasmShape, 'phase'>>;
 }
 
 // one switchback road down the western mountainside: three legs, two hairpins, then a straight run at the bridge
@@ -222,7 +230,9 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     return { id, ...s, spawn: { x: warped[0][0], z: warped[0][1] } };
   });
 
-  const chasmZ = (x: number) => 14 + Math.sin(x * 0.045 + seed) * 7 + Math.sin(x * 0.11) * 2.5;
+  const chasm: ChasmShape = { z0: 14, a1: 7, f1: 0.045, a2: 2.5, f2: 0.11, w0: 6.5, wVar: 4, ...def.chasm, phase: seed };
+  const chasmZ = (x: number) => chasm.z0 + Math.sin(x * chasm.f1 + chasm.phase) * chasm.a1 + Math.sin(x * chasm.f2) * chasm.a2;
+  const chasmHalfWidth = (x: number) => chasm.w0 + fbm(x * 0.08, 3, seed + 11) * chasm.wVar;
   const N = GRID + 1;
   const heights = new Float32Array(N * N);
   const roadMask = new Float32Array(N * N);
@@ -284,7 +294,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     roadMask[k] = 1 - smoothstep(2.6, 4.2, d);
     // the chasm: a jagged gorge across the board; roads cross on bridges
     const cz = chasmZ(x);
-    const cw = 6.5 + fbm(x * 0.08, 3, seed + 11) * 4;
+    const cw = chasmHalfWidth(x);
     const cd = Math.abs(z - cz);
     if (cd < cw + 4 && Math.abs(x) < 96) {
       const depth = 1 - smoothstep(cw - 1.5, cw + 3, cd);
@@ -294,7 +304,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     }
     heights[k] = h;
   }
-  return { seed, biome, layout, heights, paths, roadMask, chasmZ, bridges };
+  return { seed, biome, layout, heights, paths, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
 }
 
 export function heightAt(map: MapData, x: number, z: number): number {

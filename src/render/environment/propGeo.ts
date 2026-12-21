@@ -503,3 +503,62 @@ export function tuftGeo(seed: number): THREE.BufferGeometry {
   }
   return gb.identity().build();
 }
+
+/**
+ * Curtain wall around a raised island (The Ring): world-space geometry following the ground, dressed-stone
+ * courses with crenellations, round bastions, a gate gap facing `gateAng` and a few breaches.
+ */
+export function ringWallGeo(S: BiomeStyle, seed: number, cx: number, cz: number, R: number, hAt: (x: number, z: number) => number, gateAng: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x50443f : S.id === 'frost' ? 0x8c909a : 0x9a917e);
+  const SEG = 30, H = 1.7;
+  const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  const breach = [rnd() * 6.28, rnd() * 6.28];
+  for (let i = 0; i < SEG; i++) {
+    const a = (i + 0.5) / SEG * Math.PI * 2;
+    if (angDiff(a, gateAng) < 0.16) continue; // gate gap
+    const broken = breach.some((b) => angDiff(a, b) < 0.1);
+    const x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R;
+    const len = (2 * Math.PI * R) / SEG;
+    const y = Math.min(hAt(x - Math.sin(a) * len * 0.5, z + Math.cos(a) * len * 0.5), hAt(x + Math.sin(a) * len * 0.5, z - Math.cos(a) * len * 0.5), hAt(x, z));
+    const ry = -a + Math.PI / 2;
+    const h = broken ? H * (0.35 + rnd() * 0.3) : H;
+    gb.color = scaleRGB(stone, 0.78 + rnd() * 0.2);
+    gb.setMatrix(trs(x, y + h / 2 - 0.4, z, 0, ry, 0));
+    gb.box(len * 0.52, h / 2 + 0.4, 0.45, 0.07, 0.03, rnd);
+    // darker plinth course
+    gb.color = scaleRGB(stone, 0.6);
+    gb.setMatrix(trs(x, y - 0.1, z, 0, ry, 0));
+    gb.box(len * 0.53, 0.35, 0.58, 0.06, 0.02, rnd);
+    if (!broken) {
+      // walkway cap + two merlons on the outer face
+      gb.color = scaleRGB(stone, 0.9);
+      gb.setMatrix(trs(x, y + h + 0.05, z, 0, ry, 0));
+      gb.box(len * 0.53, 0.08, 0.5, 0.03, 0, rnd);
+      for (const off of [-0.25, 0.25]) {
+        gb.color = scaleRGB(stone, 0.8 + rnd() * 0.2);
+        const ox = Math.sin(a) * len * off, oz = -Math.cos(a) * len * off;
+        gb.setMatrix(trs(x + ox + Math.cos(a) * 0.25, y + h + 0.4, z + oz + Math.sin(a) * 0.25, 0, ry, 0));
+        gb.box(len * 0.14, 0.32, 0.17, 0.04, 0.02, rnd);
+      }
+    } else {
+      // rubble spill
+      for (let k = 0; k < 4; k++) {
+        gb.color = scaleRGB(stone, 0.65 + rnd() * 0.25);
+        gb.setMatrix(trs(x + (rnd() - 0.5) * 2, hAt(x, z) + 0.1, z + (rnd() - 0.5) * 2, rnd(), rnd() * 6, rnd()));
+        gb.box(0.25 + rnd() * 0.2, 0.18, 0.2 + rnd() * 0.15, 0.05, 0.05, rnd);
+      }
+    }
+  }
+  // round bastions at the quarters (skip any that would sit in the gate)
+  for (let q = 0; q < 4; q++) {
+    const a = gateAng + Math.PI / 4 + q * Math.PI / 2;
+    const x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R;
+    const y = hAt(x, z);
+    gb.color = scaleRGB(stone, 0.85);
+    gb.setMatrix(trs(x, y - 0.5, z, 0, rnd() * 6, 0));
+    gb.lathe([[1.25, 0], [1.1, 0.8], [1.0, H + 1.0], [1.15, H + 1.1], [1.15, H + 1.5]], 12, (ai, ri, r) => (ri >= 3 && ai % 3 === 0 ? r * 0.8 : r), true);
+  }
+  return gb.identity().build();
+}

@@ -6,7 +6,7 @@ import {
 } from 'three/tsl';
 import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
-import type { Layout } from './layout';
+import type { Layout, Hub } from './layout';
 import type { BiomeStyle } from './biomes';
 import { nz, col, bumpNormal, envTime, ss, type N } from './tsl';
 import { surf, planar, planar1, triplanar, hblend, MEAN, type SetId, type Surf } from './surfaces';
@@ -142,7 +142,7 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
 }
 
 /** The ground material. Everything is world-space so there are no UV seams anywhere. */
-export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.MeshStandardNodeMaterial {
+export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = []): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   const S = style;
   const P: N = positionWorld;
@@ -225,7 +225,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   ground = mix(ground, mix(col(0xe8d890), col(0xb8a0d8), ss(0.95, 0.97, fl.z)), flowers.mul(0.8));
   // dirt patches and worn banks
   const dirtMask: N = ss(0.62, 0.78, macro2.mul(0.55).add(det.mul(0.45)).add(slope.mul(0.9)))
-    .max(ss(5.5, 3.6, roadD).mul(0.65));
+    .max(ss(4.4, 3.4, roadD).mul(0.4));
   const dirtCol: N = mix(col(S.dirt), col(S.dirtDark), det2.mul(0.5)).mul(DD);
   ground = mix(ground, dirtCol, hblend(dirtMask.clamp(0, 1), tG.h, tD.h, 0.18));
 
@@ -263,7 +263,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   // ---- road: cobbles, packed dirt, ruts, edges
   // road coverage from the continuous road-distance field (smooth, no per-cell stair-steps), ragged edge
   const edgeNoise: N = det.sub(0.5).mul(1.1).add(grain.sub(0.5).mul(0.45)).add(nz(xz, 1.9, 0.7).x.sub(0.5).mul(0.35));
-  const rEdge: N = ss(3.75, 2.75, roadD.add(edgeNoise)).max(roadMask.mul(ss(2.0, 4.0, roadD).oneMinus()));
+  // crisp edge (~0.5 m ramp, small wobble) that lines up with post's kerb line at roadMask 0.5 (3.4 m)
+  const rEdge: N = ss(3.4, 2.9, roadD.add(edgeNoise.mul(0.3))).max(roadMask.mul(ss(2.0, 3.2, roadD).oneMinus()));
   const cob: N = nz(xz, 9.5, 0.25);
   const sm01 = (t: N): N => { const c = clamp(t, 0, 1); return c.mul(c).mul(float(3).sub(c.mul(2))); };
   // anti-aliasing: widen the gap/dome transitions by the screen-space footprint of the worley edge
@@ -288,8 +289,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   roadCol = mix(roadCol, col(S.roadDark).mul(0.55).mul(DR), border.mul(0.8));
   const roadW: N = hblend(rEdge, tG.h, tR.h.max(tD.h), 0.08).mul(float(1).sub(rockAmt.mul(0.85)));
   albedo = mix(albedo, roadCol, roadW);
-  const shoulder: N = ss(3.2, 3.7, roadD).mul(ss(5.2, 4.0, roadD.add(edgeNoise))).mul(float(1).sub(rockAmt));
-  albedo = mix(albedo, col(S.road).mul(0.95).mul(DD), shoulder.mul(0.45));
+  // verge (spec §4.3): a narrow band of darker, more saturated ground right outside the edge, no pale
+  // shoulder (post darkens the shoulder and draws the kerb; a pale band here made roads read wide and blurry)
+  const verge: N = ss(3.1, 3.5, roadD).mul(ss(4.6, 3.8, roadD.add(edgeNoise.mul(0.5)))).mul(float(1).sub(rockAmt));
+  albedo = mix(albedo, albedo.mul(vec3(0.8, 0.82, 0.74)), verge.mul(0.6));
 
   // ---- fortress courtyard flagstones
   const fd: N = length(xz.sub(vec2(FORTRESS.x, FORTRESS.z)));
@@ -329,6 +332,18 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     albedo = mix(albedo, col(S.ashColor).mul(grain.mul(0.3).add(0.75)), ashAmt.mul(float(1).sub(rEdge.mul(0.6))));
   }
 
+  // ---- junction plazas (crossroads, merges, loop crossings, the Ring's island top): flagstones + kerb ring
+  let plaza: N = float(0);
+  if (hubs.length) {
+    let hubD: N = float(1e3);
+    for (const hb of hubs) hubD = hubD.min(length(xz.sub(vec2(hb.x, hb.z))).sub(hb.r));
+    plaza = ss(0.45, -0.45, hubD.add(edgeNoise.mul(0.4))).mul(ss(0.6, 0.8, nrm.y)).mul(float(1).sub(court));
+    const hubKerb: N = ss(-1.5, -1.0, hubD).mul(ss(0.0, -0.4, hubD));
+    let pc: N = mix(flagCol, col(S.cobble).mul(0.6).mul(DR), hubKerb.mul(0.85));
+    if (S.snow > 0) pc = mix(pc, snowCol, ss(0.55, 0.8, det2).mul(0.35));
+    albedo = mix(albedo, pc, plaza);
+  }
+
   // ---- wetness near the gorge + baked cavity AO
   const wetAmt: N = wet.mul(float(1).sub(snowAmt.mul(0.8)));
   albedo = albedo.mul(mix(float(1), float(0.55), wetAmt));
@@ -346,7 +361,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);
   h = mix(h, hRoad, rEdge);
-  h = mix(h, hFlag, court);
+  h = mix(h, hFlag, court.max(plaza));
   h = mix(h, grain.mul(0.015), snowAmt);
   const camDist: N = length(cameraPosition.sub(P));
   // scan normals (world space, UDN): planar layers on the ground, triplanar on rock; strength fades with
