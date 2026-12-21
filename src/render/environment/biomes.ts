@@ -107,7 +107,7 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     rock: 0x6f7682, rockDark: 0x3c4250, rockWarm: 0x6a6670,
     road: 0x6a625a, roadDark: 0x3c3a3e, cobble: 0x6c7078,
     snow: 0.85, snowColor: 0xd6dee9, peakSnow: 1, ash: 0, ashColor: 0x3a3634, lavaCracks: 0,
-    abyssA: 0x0a1a30, abyssB: 0x4fc8f0, abyssIntensity: 1.5, lava: false, wallGlow: 0x3a90d0,
+    abyssA: 0x0a1a30, abyssB: 0x4fc8f0, abyssIntensity: 0.75, lava: false, wallGlow: 0x3a90d0,
     particle: 0xd8f4ff,
     torch: 0xff9a3c, rune: 0x6fe8ff, portalA: 0x6fe8ff, portalB: 0x0a1a40,
     tuftA: 0x8a8a6a, tuftB: 0xb4ae86, tuftDensity: 0.2,

@@ -102,13 +102,14 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   // distance fog thinned with altitude (fog *= exp(-y*0.08)) so peaks and spires rise out of the haze
   const hfall: N = exp(max(py, 0).mul(-0.08));
   const fd: N = float(1).sub(exp(dist.mul(S.fogDensity * 1.25).pow(2).negate())).mul(mix(float(0.3), float(1), hfall));
-  // low-lying valley mist (strong near y<=2, gone by ~14 m)
-  const low: N = clamp(exp(py.add(1.0).mul(-0.35)), 0, 1);
-  const ground: N = low.mul(float(1).sub(exp(dist.mul(S.mistDensity * 0.045).negate())));
-  // the gorge fills with mist that takes the abyss colour deeper down
-  const gorge: N = ss(-3, -20, py).mul(0.7);
-  const fm: N = ground.mul(0.3).max(gorge);
-  const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA).mul(1.5), col(S.abyssB).mul(S.lava ? 0.8 : 0.4), ss(-9, -21, py)), ss(-1, -6, py));
+  // height fog anchored at terrain level: thick below the board (valleys, gorge), thinning upward,
+  // ramped in with distance so the near play area stays clear while far ground gains aerial depth
+  const hgt: N = clamp(exp(py.add(0.5).mul(-0.16)), 0, 1);
+  const ground: N = hgt.mul(ss(40, 170, dist)).mul(0.6);
+  // the gorge fills with mist that takes the abyss colour deeper down (any distance)
+  const gorge: N = ss(-2, -18, py).mul(S.lava ? 0.78 : 0.62);
+  const fm: N = ground.max(gorge);
+  const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA).mul(1.5), col(S.abyssB).mul(S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2), ss(-9, -21, py)), ss(-1, -6, py));
   const total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
   const fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
   (scene as any).fogNode = fog(fcol, total);

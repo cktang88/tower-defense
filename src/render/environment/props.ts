@@ -102,8 +102,8 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       if (nearChasm(x, z, 5) || fortressDist(x, z) < FORTRESS.r + 3 || !inBoard(x, z, 6)) continue;
       // edge stones every ~1.4m both sides, with gaps
       if (i % 2 === 0) for (const sd of [-1, 1]) {
-        if (rnd() < 0.3) continue;
-        const d = 3.3 + rnd() * 0.5;
+        if (rnd() < (S.snow > 0 ? 0.12 : 0.3)) continue;
+        const d = (S.snow > 0 ? 3.15 : 3.3) + rnd() * 0.5;
         const ex = x + nx * d * sd, ez = z + nz2 * d * sd;
         if (L.roadDistAt(ex, ez) < 2.9) continue;
         edges.push(at(ex, ez, 0.7 + rnd() * 0.6, { ry: Math.atan2(tx, tz) + (rnd() - 0.5) * 0.5, tilt: (rnd() - 0.5) * 0.2 }));
@@ -134,7 +134,10 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const bx = FORTRESS.x + Math.sin(a) * (FORTRESS.r + 2), bz = FORTRESS.z + Math.cos(a) * (FORTRESS.r + 2);
     if (L.roadDistAt(bx, bz) > 3.8) braziers.push(at(bx, bz, 1.1, { ry: 0 }));
   }
-  addFamily('edge-stones', G.edgeStoneGeo(S, seed), matStone, edges, false);
+  // on snow the kerb stones keep only a dusting so they line the packed road crisply
+  const matEdge = S.snow > 0 ? propMaterial(S, { grain: 1, instanced: true, coverage: 0.25 }) : matStone;
+  if (matEdge !== matStone) mats.push(matEdge);
+  addFamily('edge-stones', G.edgeStoneGeo(S, seed), matEdge, edges, false);
   addFamily('fences', G.fenceGeo(S, seed + 1), matWood, fences);
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 

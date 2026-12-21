@@ -124,7 +124,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const n: N = nz(q.mul(0.9).add(vec2(h1.mul(7), envTime.mul(0.01))), 1).x;
     const a2: N = ss(1.0, 0.15, d).mul(ss(0.25, 0.75, n)).mul(0.32);
     const top: N = ss(-6, -2, y); // upper cards blend into the valley mist colour, deep ones glow
-    const c: N = mix(mix(col(S.abyssA).mul(1.6), col(S.abyssB).mul(S.lava ? 0.5 : 0.35), ss(-6, -13, y)), mix(col(S.abyssA).mul(2.2), col(S.lava ? 0x2a1410 : S.mistColor), 0.35).mul(0.8), top.mul(0.6));
+    const c: N = mix(mix(col(S.abyssA).mul(1.6), col(S.abyssB).mul(S.lava ? 0.5 : 0.35 * Math.min(1, S.abyssIntensity) ** 2), ss(-6, -13, y)), mix(col(S.abyssA).mul(2.2), col(S.lava ? 0x2a1410 : S.mistColor), 0.35).mul(0.8), top.mul(0.6));
     m.colorNode = vec4(c, a2);
     const sprite = new THREE.Sprite(m);
     (sprite as any).count = COUNT;

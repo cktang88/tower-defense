@@ -210,12 +210,19 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const edgeNoise: N = det.sub(0.5).mul(1.1).add(grain.sub(0.5).mul(0.45)).add(nz(xz, 1.9, 0.7).x.sub(0.5).mul(0.35));
   const rEdge: N = ss(3.75, 2.75, roadD.add(edgeNoise)).max(roadMask.mul(ss(2.0, 4.0, roadD).oneMinus()));
   const cob: N = nz(xz, 9.5, 0.25);
-  const cobGap: N = ss(0.04, 0.3, cob.y);
+  const sm01 = (t: N): N => { const c = clamp(t, 0, 1); return c.mul(c).mul(float(3).sub(c.mul(2))); };
+  // anti-aliasing: widen the gap/dome transitions by the screen-space footprint of the worley edge
+  // field and fade cobble relief/contrast out as a pixel approaches the size of a stone
+  const fwc: N = fwidth(cob.y).max(1e-4);
+  const pix: N = length(fwidth(xz)); // metres per pixel
+  const cobSharp: N = ss(0.11, 0.035, pix).mul(ss(0.22, 0.06, fwc));
+  const gw: N = fwc.mul(1.5).max(0.13);
+  const cobGap: N = mix(float(0.7), sm01(cob.y.sub(float(0.17).sub(gw)).div(gw.mul(2))), cobSharp);
   const cobId: N = cob.z;
   const missing: N = ss(0.5, 0.62, nz(xz, 27, 0.9).x.add(det2.mul(0.25))); // broken / dug-out patches
   const rut: N = exp(abs(roadD.sub(1.15)).div(0.32).pow(2).negate());
   const centre: N = ss(2.7, 2.1, roadD);
-  const dome: N = ss(0.0, 0.55, cob.y);
+  const dome: N = mix(float(0.55), sm01(cob.y.div(fwc.add(0.55))), cobSharp);
   const stoneCol: N = col(S.cobble).mul(cobId.mul(0.35).add(0.72)).mul(det2.mul(0.3).add(0.8)).mul(dome.mul(0.3).add(0.78));
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.6).add(grain.mul(0.2))).mul(det.mul(0.25).add(0.85));
   const cobbleHere: N = centre.mul(float(1).sub(missing)).mul(float(1).sub(rut.mul(0.85)));
@@ -243,9 +250,20 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const snowAmt: N = flatness.mul(float(S.snow).mul(float(1).sub(rEdge.mul(0.8)))).max(peakFlat.mul(snowLine).mul(S.peakSnow))
     .mul(ss(-6, 0, P.y)).mul(float(1).sub(court.mul(0.5))).clamp(0, 1);
   const snowCol: N = col(S.snowColor).mul(grain.mul(0.08).add(0.92)).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
-  // trampled slush on roads
-  const slush: N = mix(snowCol, col(S.roadDark), rEdge.mul(0.7).mul(det2.mul(0.6).add(0.5)).clamp(0, 1));
-  albedo = mix(albedo, slush, snowAmt);
+  albedo = mix(albedo, snowCol, snowAmt);
+  if (S.snow > 0) {
+    // packed-snow road: crisp edge (small noise, tight ramp), mid grey-blue base (~#6A6A72),
+    // brighter polished ruts, a ridge of ploughed snow along each edge
+    const fEdge: N = ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35)));
+    const packedSnow: N = col(0x6a6a72).mul(det2.mul(0.18).add(grain.mul(0.1)).add(0.86));
+    let fr: N = mix(packedSnow, col(0x8c92a0).mul(grain.mul(0.08).add(0.92)), rut.mul(0.75));
+    fr = mix(fr, packedSnow.mul(0.72), ss(0.2, 0.0, rut).mul(ss(1.6, 0.4, roadD)).mul(0.25)); // darker crown
+    // a few cobbles show through where the snow is worn away
+    fr = mix(fr, stoneCol.mul(0.85), cobbleHere.mul(ss(0.62, 0.74, det2)).mul(cobGap).mul(0.6));
+    const bank: N = ss(2.7, 3.1, roadD).mul(ss(3.75, 3.2, roadD));
+    fr = mix(fr, snowCol.mul(1.02), bank.mul(0.85));
+    albedo = mix(albedo, fr, fEdge.mul(float(1).sub(rockAmt.mul(0.85))));
+  }
   if (S.ash > 0) {
     const ashAmt: N = ss(0.35, 0.7, macro2.add(det.mul(0.4)).sub(0.2)).mul(S.ash).mul(float(1).sub(rockAmt.mul(0.5)));
     albedo = mix(albedo, col(S.ashColor).mul(grain.mul(0.3).add(0.75)), ashAmt.mul(float(1).sub(rEdge.mul(0.6))));
@@ -263,7 +281,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
 
   // ---- height for bump
   const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
-  const hRoad: N = dome.mul(0.07).add(cobGap.mul(0.03)).mul(cobbleHere).sub(rut.mul(0.08));
+  const hRoad: N = dome.mul(0.07).add(cobGap.mul(0.03)).mul(cobbleHere).mul(cobSharp).sub(rut.mul(0.08));
   const hGround: N = det.mul(0.05).add(grain.mul(0.02));
   const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);
