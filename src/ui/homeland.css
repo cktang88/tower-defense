@@ -1,5 +1,5 @@
 /* Homeland visit (src/ui/homeland.ts): painted parallax layers under ornate plates. */
-#homeland { position: fixed; inset: 0; z-index: 30; display: none; overflow: hidden; background: #000a; container-type: size; }
+#homeland { position: fixed; inset: 0; z-index: 80; display: none; overflow: hidden; background: #000a; container-type: size; }
 #homeland.open { display: block; animation: hlFade 0.25s ease-out; }
 @keyframes hlFade { from { background: #0000; } }
 .hl-portal { position: absolute; inset: 0; overflow: hidden; background: #050406; clip-path: circle(80% at 50% 50%); }

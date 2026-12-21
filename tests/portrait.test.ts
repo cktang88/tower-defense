@@ -80,6 +80,27 @@ test('walking: every face stays in the middle half of the window while the camer
   });
 });
 
+test('switching to another monster frames it at once, not from where the last one stood', () => {
+  const { horde, v } = rig(), view = new InspectView({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() } as never);
+  view.portraitCam.aspect = 2.25;
+  v.eCount = 2;
+  [0, 2].forEach((t, i) => { v.eAlive[i] = 1; v.eType[i] = t; v.eScale[i] = 1; v.eHp[i] = v.eMaxHp[i] = 100; v.eX[i] = i * 80 - 40; });
+  let serial = -1;
+  // the game's order (App.frame): draw the horde, then pick the close-up, then aim
+  const frame = (i: number, n: number) => {
+    horde.update(v, DT, n * DT);
+    horde.setCloseUp(i, v.eType[i]);
+    const s = visualSize(v, i);
+    view.aim({ x: v.eX[i], y: 0, z: 0, yaw: 0, h: s.h, r: s.r, lift: s.lift, type: v.eType[i] }, DT, serial !== i, horde.closeUpHead);
+    serial = i;
+    const h = horde.closeUpHead;
+    return h && new THREE.Vector3(h.x, h.y, h.z).project(view.portraitCam);
+  };
+  for (let n = 0; n < 10; n++) frame(0, n);
+  frame(1, 10);
+  for (let n = 11; n < 20; n++) { const q = frame(1, n); assert.ok(q && Math.abs(q.x) < 0.5 && Math.abs(q.y) < 0.5, `frame ${n}: ${q?.x.toFixed(2)}, ${q?.y.toFixed(2)}`); }
+});
+
 test('spawning, burrowing, tumbling, shoved, dying, gone: the camera never snaps and never enters the body', () => {
   const { v, spawn, step } = rig();
   ENEMY_TYPES.forEach((d, t) => {

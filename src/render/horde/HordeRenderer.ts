@@ -214,6 +214,7 @@ export class HordeRenderer {
    * the unit keeps its crowd mesh until then, so the rest of the horde never pays for it.
    */
   setCloseUp(slot: number, type = -1): void {
+    if (slot !== this.closeUpSlot) this.closeUpHead = null; // the last monster's head must not aim this one's portrait
     this.closeUpSlot = slot;
     if (slot < 0 || !this.skin[type]?.length || this.closeUps.has(type) || typeof createImageBitmap !== 'function') return;
     this.closeUps.set(type, null);

@@ -47,6 +47,7 @@ export class InspectView {
   private quad: THREE.QuadMesh | null = null;
   private fade = uniform(0);
   private frame = 0;
+  private fresh = 0;
   /** eased yaw and head offset from the unit's feet */
   private smooth: { yaw: number; x: number; y: number; z: number } | null = null;
   private pose = portraitPose({ x: 0, y: 0, z: 0, yaw: 0, h: 1, r: 1, lift: 0 });
@@ -107,7 +108,8 @@ export class InspectView {
    */
   aim(f: Focus, dt: number, snap = false, head: { x: number; y: number; z: number; yaw: number } | null = null) {
     if (head) f = { ...f, yaw: head.yaw };
-    if (snap) this.smooth = null;
+    // a newly chosen monster has no drawn head until the next frame: settle on it then, without a glide
+    if (snap) { this.smooth = null; this.fresh = head ? 0 : 2; } else if (this.fresh > 0) { if (head) { this.smooth = null; this.fresh = 0; } else this.fresh--; }
     const from = this.smooth?.yaw ?? f.yaw, turn = Math.atan2(Math.sin(f.yaw - from), Math.cos(f.yaw - from));
     const yaw = from + turn * Math.min(1, dt * 2.5);
     const p = portraitPose({ ...f, yaw }, this.pose);

@@ -749,7 +749,7 @@ class App {
     const dt = Math.min(0.05, this.clock.getDelta());
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
-    this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
+    this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
     if (running) g.update(dt);
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
