@@ -384,7 +384,7 @@ export class World implements HordeView {
             const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
             const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
             if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
-            if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.time * 0.002) * dt; // only ~10 can swing at once
+            if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
             if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
             b.hitT = 0.15;
             blocked = true;
@@ -399,8 +399,9 @@ export class World implements HordeView {
             if (t.wrecked) continue;
             const dt2 = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
             if (dt2 > 5.5 * 5.5) continue;
-            t.maxHp ??= this.towerMaxHp(t); t.hp ??= t.maxHp;
-            t.hp -= Math.min(20, def.mass) * (5 + this.time * 0.005) * dt;
+            const mx = this.towerMaxHp(t);
+            if (t.maxHp !== mx) { t.hp = (t.hp ?? mx) + mx - (t.maxHp ?? mx); t.maxHp = mx; } // levelled up mid-wave
+            t.hp = (t.hp ?? mx) - Math.min(20, def.mass) * (5 + this.waveNo * 1.0) * dt;
             t.hitT = 0.15;
             this.eYaw[i] = Math.atan2(t.x - this.eX[i], t.z - this.eZ[i]);
             if (t.hp <= 0) this.wreckTower(t);
@@ -415,7 +416,7 @@ export class World implements HordeView {
             if (so.respawn > 0) continue;
             const ds = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
             if (ds > 1.7 * 1.7) continue;
-            if (so.atk++ < 4) so.hp -= Math.min(6, def.mass) * (5 + this.time * 0.005) * dt;
+            if (so.atk++ < 4) so.hp -= Math.min(6, def.mass) * (5 + this.waveNo * 0.8) * dt;
             so.hitT = 0.15;
             engaged = true;
             break;
@@ -1881,6 +1882,8 @@ export class World implements HordeView {
   // Main tick
   // =====================================================================
   waveGoldMul = 1;
+  /** current wave number (siege and melee pressure scale with it, not with run time) */
+  waveNo = 1;
 
   get anyBridgeDown() { return this.bridgeDownCount > 0; }
   private bridgeDownCount = 0;

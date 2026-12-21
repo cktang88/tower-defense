@@ -99,6 +99,7 @@ export function launchWave(world: World, plan: WavePlan) {
   for (const o of orders) world.spawnQueue.push(o);
   world.spawnQueue.sort((a, b) => b.at - a.at);
   world.waveGoldMul = plan.goldMul;
+  world.waveNo = plan.number;
 }
 
 /**

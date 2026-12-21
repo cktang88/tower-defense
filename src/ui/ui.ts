@@ -181,7 +181,7 @@ export class UI {
             <button class="btn small" data-act="reforge">⚒ Reforge</button>
             <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">⧉ Graft</button>
             <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">☢ Mutate</button>
-            <button class="btn small danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (r.phase === 'wave' ? 0.6 : 0.8))}</button>
+            <button class="btn small danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8))}</button>
           </div>
           ${this.state.grafting === t.id ? '<div class="recipe-line" style="color:var(--gold-hi)">Click another tower to fuse it into this one…</div>' : ''}`);
       }
@@ -229,7 +229,14 @@ export class UI {
 
     // ---------------- boss bar
     let boss = -1;
-    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && (ENEMY_TYPES[w.eType[i]].kind === 'boss' || ENEMY_TYPES[w.eType[i]].kind === 'juggernaut')) { boss = i; break; }
+    let bossRank = -1;
+    for (let i = 0; i < w.eCount; i++) {
+      if (!w.eAlive[i]) continue;
+      const k = ENEMY_TYPES[w.eType[i]].kind;
+      if (k !== 'boss' && k !== 'juggernaut') continue;
+      const rank = (k === 'boss' ? 1e9 : 0) + w.eMaxHp[i]; // the warlord outranks juggernauts, then the toughest
+      if (rank > bossRank) { bossRank = rank; boss = i; }
+    }
     this.show('bossbar', boss >= 0);
     this.els.adapt.classList.toggle('below-boss', boss >= 0);
     if (boss >= 0) this.set('bossbar', `<div class="nm">${esc(ENEMY_TYPES[w.eType[boss]].name)}${w.eShield[boss] > 0 ? ' 🛡' : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[boss]]}</small></div><div class="bar"><div style="width:${(w.eHp[boss] / w.eMaxHp[boss]) * 100}%"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`);
