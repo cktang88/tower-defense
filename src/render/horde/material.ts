@@ -333,7 +333,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   // snow: darken the crowd, but let top-facing surfaces keep part of the type's colour (shoulders, heads, backs)
   const keepTop = S.ghost ? float(0) : saturate((normalWorld as N).y).mul(hordeTopLift as N); // the pale ghost keeps the dark read everywhere
   col = col.mul(mix(float(1), mix(hordeValue as N, float(1), keepTop), far.mul(float(1).sub(step(0.5, vmat.z)))));
-  if (S.ghost) col = col.mul(mix(float(1), float(0.55), saturate(float(1).sub(hordeValue as N)).mul(far))); // icy-pale on white: go darker still
+  if (S.ghost) col = col.mul(mix(float(1), float(0.3), saturate(float(1).sub(hordeValue as N)).mul(far))); // icy-pale on white: go darker still
   mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45).mul(hordeBand as N))).mul(float(1).sub(crack.mul(0.6))), 1);
   const rim = pow(float(1).sub(ndv), float(3).add((hordeRimSharp as N).mul(far))).mul(mix(float(0.35), float(1.0), far));
 
@@ -355,6 +355,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   light = light.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))).mul(off(8)));
+  if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.9).add(0.02)); // only faces turned down: a constant term browned the dark plate
@@ -379,7 +380,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
     mat.transparent = true;
     mat.depthWrite = false;
     // on snow the see-through hem shows white ground: thicken the shroud there so the dark read holds
-    const lo = mix(float(0.25), float(0.9), saturate(float(1).sub(hordeValue as N)).mul(far));
-    mat.opacityNode = mix(lo, float(0.92), smoothstep(0.0, H * 0.55, lp.y)).mul(float(1).sub(dissolve));
+    const lo = mix(float(0.25), float(0.97), saturate(float(1).sub(hordeValue as N)).mul(far));
+    mat.opacityNode = mix(lo, mix(float(0.92), float(1), saturate(float(1).sub(hordeValue as N)).mul(far)), smoothstep(0.0, H * 0.55, lp.y)).mul(float(1).sub(dissolve));
   }
 }
