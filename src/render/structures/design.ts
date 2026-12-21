@@ -89,9 +89,14 @@ export function recipeKey(r: Recipe) {
   return `${r.delivery}|${r.element}|${r.element2 ?? ''}|${[...r.mods].sort().join(',')}|${r.when}|${r.what}`;
 }
 
-export function designTower(r: Recipe, level = 1): TowerDesign {
+/** Cache key of a tower model: recipe + level + chosen specialisations. */
+export function designKey(r: Recipe, level: number, specs: readonly string[] = []) {
+  return `${recipeKey(r)}#${Math.max(1, Math.min(10, Math.round(level)))}#${specs.join(',')}`;
+}
+
+export function designTower(r: Recipe, level = 1, specs: readonly string[] = []): TowerDesign {
   const lv = Math.max(1, Math.min(10, Math.round(level)));
-  const key = `${recipeKey(r)}#${lv}`;
+  const key = designKey(r, lv, specs);
   const hit = cache.get(key);
   if (hit) return hit;
   const seed = hashStr(recipeKey(r));
@@ -115,6 +120,7 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
   modDress(ctx);
   triggerPlate(ctx);
   auraDress(ctx);
+  for (const sp of specs) specDress(ctx, sp);
   const evo = evolutionOf(r);
   if (evo) evolutionCrown(ctx, evo);
   if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
@@ -739,7 +745,28 @@ function levelDress(c: Ctx) {
     }
   }
   if (L >= 7) {
-    bands(b, c.footR + 0.05, c.footTop - 0.02, { c: GOLD, r: 0.25, m: 1 }, 16);
+    const gold: Paint = { c: GOLD, r: 0.25, m: 1, e: 0.12, ec: 0xffd27a };
+    bands(b, c.footR + 0.05, c.footTop - 0.02, gold, 16);
+    // gilded crown at the body top: a gold coronet band with fleur points and element-crystal jewels,
+    // plus gold filigree ribs running down the body (L7 one set, L9+ doubled)
+    const rr = c.bodyR + 0.08, y = c.bodyTop - 0.12;
+    b.add(torus(rr, 0.07, 4, 32), T(0, y, 0, Math.PI / 2), gold);
+    b.add(torus(rr + 0.02, 0.035, 4, 32), T(0, y - 0.22, 0, Math.PI / 2), gold);
+    const np = 12;
+    for (let i = 0; i < np; i++) {
+      const a = (i / np) * Math.PI * 2;
+      const big = i % 2 === 0;
+      b.add(cone(big ? 0.09 : 0.06, big ? 0.42 : 0.26, 4), T(Math.sin(a) * rr, y + (big ? 0.24 : 0.16), Math.cos(a) * rr), gold);
+      if (big) b.add(octa(0.075), T(Math.sin(a) * (rr + 0.06), y - 0.11, Math.cos(a) * (rr + 0.06), 0, a, 0, 1, 1.4, 0.7), cryP(s, 1.6));
+    }
+    const ribs = L >= 9 ? 8 : 4;
+    const h0 = c.footTop + 0.15, h1 = y - 0.25;
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2 + Math.PI / ribs;
+      const rx = c.bodyR + 0.04;
+      b.add(box(0.05, h1 - h0, 0.04), T(Math.sin(a) * rx, (h0 + h1) / 2, Math.cos(a) * rx, 0, a), gold);
+      for (let k = 1; k < 4; k++) b.add(octa(0.05), T(Math.sin(a) * (rx + 0.02), h0 + (h1 - h0) * (k / 4), Math.cos(a) * (rx + 0.02), 0, a), gold);
+    }
   }
   if (L >= 9) {
     // floating crown halo
@@ -1227,6 +1254,159 @@ function evolutionCrown(c: Ctx, evo: Evolution) {
   c.d.crown = v3(0, y + 0.45 * k, 0); c.d.crownParent = 'root';
   c.d.height = y + 1.2 * k;
   c.d.evolution = evo.id;
+}
+
+// Specialisations (src/sim/specs.ts): each chosen spec adds a small visible signature, merged into the
+// existing static/head/recoil geometry (no extra draw calls), except the orbiting stones of starfall /
+// extinction which ride one spinning part.
+const SPEC_BANNER: Record<string, number> = { sharpshooter: 0x2a5a8e, barrage: 0x8e5a1a, ruin: 0x6e1212, tempest: 0x1e6a6a, apotheosis: 0xb08a2a, cataclysm: 0x4a1a6e };
+function specDress(c: Ctx, id: string) {
+  const s = c.el, hs = headSpot(c), H = hs.b, B = c.base;
+  const gold: Paint = { c: GOLD, r: 0.25, m: 1 };
+  const copper: Paint = { c: 0xc0703a, r: 0.3, m: 1, h: 0.5 };
+  const R = c.recoil;
+  const around = (n: number, f: (a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) f((i / n) * Math.PI * 2 + off, i); };
+  const footPt = (a: number, inset = 0.15) => [Math.sin(a) * (c.footR - inset), c.footTop, Math.cos(a) * (c.footR - inset)] as const;
+  switch (id) {
+    // ---- generic: coloured war banner with the spec's rune, hung at the tier height
+    case 'sharpshooter': case 'barrage': case 'ruin': case 'tempest': case 'apotheosis': case 'cataclysm': {
+      const tier = id === 'sharpshooter' || id === 'barrage' ? 0 : id === 'ruin' || id === 'tempest' ? 1 : 2;
+      const a = Math.PI * 0.75 + tier * 0.9;
+      const y = Math.min(c.bodyTop - 0.05, c.footTop + 1.3 + tier * 0.5);
+      banner(B, T(Math.sin(a) * (c.bodyR + 0.14), y, Math.cos(a) * (c.bodyR + 0.14), 0, a), { w: 0.5, h: 1.25, cloth: SPEC_BANNER[id], trim: GOLD, pole: IRON, emblem: { c: 0x1a1414, e: 2.6, ec: s.glow, r: 0.4 } });
+      if (id === 'sharpshooter') { H.add(cyl(0.07, 0.07, 0.7, 8), T(0.32, hs.top + 0.12, 0.1, Math.PI / 2), ironHiP); H.add(cyl(0.05, 0.05, 0.02, 8), T(0.32, hs.top + 0.12, 0.46, Math.PI / 2), cryP(s, 1.5)); }
+      if (id === 'barrage') for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) H.add(cyl(0.05, 0.05, 0.45, 6), T(sx * (hs.r + 0.12), hs.top * 0.7 + k * 0.11, 0.1, Math.PI / 2 - 0.2), copper);
+      break;
+    }
+    // ---- bolt
+    case 'beltfed': {
+      // ammo drum on the flank with a belt of brass cartridges feeding the gun
+      H.add(cyl(0.32, 0.32, 0.36, 12), T(hs.r + 0.2, hs.top * 0.55, -0.15, 0, 0, Math.PI / 2), ironHiP);
+      H.add(torus(0.33, 0.03, 4, 14), T(hs.r + 0.2, hs.top * 0.55, -0.15, 0, Math.PI / 2), gold);
+      for (let k = 0; k < 7; k++) H.add(box(0.07, 0.16, 0.05), T(hs.r + 0.05 - k * 0.07, hs.top * 0.55 + 0.25 + Math.sin(k / 6 * Math.PI) * 0.08, -0.05 + k * 0.05, 0, 0, 0.2), { c: 0xd8a43a, r: 0.3, m: 1 });
+      break;
+    }
+    case 'ricochet':
+      for (const sx of [-1, 1]) H.add(chamferBox(0.08, 0.5, 0.6, 0.03), T(sx * (hs.r + 0.15), hs.top * 0.6, 0.25, 0, sx * 0.5, sx * 0.25), trimP(s));
+      break;
+    case 'steelstorm': {
+      const t = R ?? H;
+      for (const sx of [-1, 1]) {
+        t.add(cyl(0.13, 0.13, 0.9, 10), T(sx * 0.48, R ? -0.12 : hs.top * 0.5, 0.45, Math.PI / 2), ironHiP);
+        t.add(cyl(0.15, 0.15, 0.08, 10), T(sx * 0.48, R ? -0.12 : hs.top * 0.5, 0.9, Math.PI / 2), trimP(s));
+        t.add(cyl(0.06, 0.06, 0.02, 8), T(sx * 0.48, R ? -0.12 : hs.top * 0.5, 0.95, Math.PI / 2), cryP(s, 1.4));
+      }
+      break;
+    }
+    // ---- cannon
+    case 'heavyshot': {
+      const t = R ?? H;
+      for (const z of [-0.35, 0.05, 0.45]) t.add(torus(0.54, 0.07, 5, 18), T(0, 0, z), ironHiP);
+      break;
+    }
+    case 'clustershell':
+      around(3, (a) => { const [x, y, z] = footPt(a + 0.7); B.add(chamferBox(0.55, 0.22, 0.4, 0.03), T(x, y + 0.11, z, 0, a), woodP); for (let k = 0; k < 4; k++) B.add(sphere(0.09, 1), T(x + Math.cos(a) * (k - 1.5) * 0.12, y + 0.3, z - Math.sin(a) * (k - 1.5) * 0.12), { ...cryP(s, 0.7), smooth: true }); });
+      break;
+    case 'siegebreaker': {
+      // reinforced: heavy riveted iron bands and a spiked collar
+      for (let k = 0; k < 3; k++) bands(B, c.bodyR + 0.06, c.footTop + 0.3 + k * (c.bodyTop - c.footTop - 0.4) / 2, ironHiP, 14);
+      around(10, (a) => B.add(cone(0.07, 0.4, 4), T(Math.sin(a) * (c.bodyR + 0.2), c.bodyTop - 0.1, Math.cos(a) * (c.bodyR + 0.2), Math.cos(a) * 1.2, 0, -Math.sin(a) * 1.2), ironP));
+      break;
+    }
+    // ---- beam
+    case 'lens': {
+      const t = R ?? H;
+      t.add(cyl(0.5, 0.5, 0.05, 20), T(0, 0, 0.55, Math.PI / 2), { c: s.crystal, r: 0.1, e: s.glowI * 0.6, ec: s.glow });
+      t.add(torus(0.52, 0.04, 4, 24), T(0, 0, 0.55), trimP(s));
+      break;
+    }
+    case 'prism':
+      H.add(crystal(0.16, 0.7, 3, 0.2), T(0, hs.top + 0.45, -0.2, 0.3, 0.5, 0), cryP(s, 1.4));
+      H.add(crystal(0.12, 0.5, 3, 0.2), T(0.25, hs.top + 0.35, -0.2, -0.4, 1.2, 0.3), cryP(s, 1.2));
+      break;
+    case 'solarlance':
+      // sun disc with rays behind the head
+      H.push(T(0, hs.top * 0.6, -hs.r - 0.1));
+      H.add(torus(0.6, 0.06, 5, 28), T(), gold);
+      H.add(cyl(0.5, 0.5, 0.04, 20), T(0, 0, -0.02, Math.PI / 2), cryP(s, 0.9));
+      around(12, (a, i) => H.add(cone(0.06, i % 2 ? 0.3 : 0.5, 4), T(Math.sin(a) * (0.7 + (i % 2 ? 0.15 : 0.25)), Math.cos(a) * (0.7 + (i % 2 ? 0.15 : 0.25)), 0, 0, 0, -a), gold));
+      H.pop();
+      break;
+    // ---- arc
+    case 'overvolt':
+      // taller coil: a lightning rod mast with copper windings above the head
+      B.add(cyl(0.05, 0.07, 1.6, 6), T(0, c.d.height + 0.6, 0), ironP);
+      for (let k = 0; k < 6; k++) B.add(torus(0.16 - k * 0.015, 0.03, 4, 12), T(0, c.d.height + 0.1 + k * 0.2, 0, Math.PI / 2), copper);
+      B.add(sphere(0.13, 1), T(0, c.d.height + 1.45, 0), { ...cryP(s, 1.6), smooth: true });
+      c.d.height += 1.4;
+      break;
+    case 'conductor':
+      around(3, (a) => { const [x, y, z] = footPt(a + 0.3, 0.2); B.add(cyl(0.035, 0.05, 1.3, 6), T(x, y + 0.65, z), copper); B.add(sphere(0.09, 1), T(x, y + 1.35, z), { ...cryP(s, 1.3), smooth: true }); });
+      break;
+    case 'thunderhead':
+      // a brooding storm crown: dark cloud puffs with charged glints, high above the coil
+      for (let k = 0; k < 7; k++) { const a = k * 0.9; B.add(sphere(0.32 + (k % 3) * 0.08, 1), T(Math.sin(a) * 0.45, c.d.height + 1.0 + (k % 2) * 0.15, Math.cos(a) * 0.45), { c: 0x4a4e58, r: 0.95, smooth: true }); }
+      around(4, (a) => B.add(octa(0.08), T(Math.sin(a) * 0.6, c.d.height + 0.75, Math.cos(a) * 0.6, 0, 0, 0, 1, 2.2, 1), cryP(s, 1.8)));
+      c.d.height += 1.5;
+      break;
+    // ---- nova
+    case 'widepulse':
+      B.add(lathe([[c.footR + 0.05, 0], [c.footR + 0.55, 0.02], [c.footR + 0.5, 0.1], [c.footR + 0.05, 0.12]], 24), T(0, 0.02, 0), trimP(s));
+      B.add(torus(c.footR + 0.45, 0.025, 3, 40), T(0, 0.14, 0, Math.PI / 2), { c: s.crystal, e: 2, ec: s.glow });
+      break;
+    case 'resonantpulse':
+      for (const sx of [-1, 1]) B.add(chamferBox(0.1, 1.1, 0.1, 0.02), T(sx * 0.25, c.d.height + 0.4, 0, 0, 0, sx * 0.12), gold);
+      B.add(chamferBox(0.6, 0.1, 0.1, 0.02), T(0, c.d.height - 0.15, 0), gold);
+      c.d.height += 0.9;
+      break;
+    case 'heartquake':
+      around(5, (a, i) => crystalCluster(B, T(Math.sin(a) * (c.footR + 0.3), 0, Math.cos(a) * (c.footR + 0.3), Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5), 0.6, 2, cryP(s, 1.2), c.seed + 200 + i), 0.4);
+      break;
+    // ---- mine
+    case 'shapedcharge':
+      H.add(cone(0.3, 0.6, 8), T(0, hs.top + 0.2, hs.front * 0.6, -Math.PI / 2), { c: IRON_HI, r: 0.45, m: 0.9 });
+      H.add(cyl(0.18, 0.18, 0.03, 10), T(0, hs.top + 0.2, hs.front * 0.6 + 0.31, Math.PI / 2), cryP(s, 1.4));
+      break;
+    case 'clustermine':
+      around(5, (a) => { const [x, y, z] = footPt(a, 0.1); B.add(sphere(0.14, 1), T(x, y + 0.1, z, 0, 0, 0, 1, 0.6, 1), { c: IRON, r: 0.5, m: 0.8, smooth: true }); B.add(cyl(0.03, 0.03, 0.04, 6), T(x, y + 0.2, z), cryP(s, 1.6)); }, 0.2);
+      break;
+    case 'minefield':
+      around(6, (a, i) => { const x = Math.sin(a) * (c.footR + 0.55), z = Math.cos(a) * (c.footR + 0.55); B.add(box(0.06, 0.8, 0.06), T(x, 0.4, z, (i % 2 - 0.5) * 0.2), woodDkP); glyph(B, T(x, 0.6, z + 0.04, 0, a), 0.16, c.seed + i, { c: 0x200000, e: 2.4, ec: 0xff3010 }); });
+      break;
+    // ---- summon
+    case 'pack':
+      around(3, (a) => { const [x, y, z] = footPt(a + 1.3, 0.2); B.add(cyl(0.05, 0.06, 0.9, 5), T(x, y + 0.45, z), { c: 0xd9cba8, r: 0.7 }); B.add(sphere(0.12, 1), T(x, y + 0.95, z), { c: 0xd9cba8, r: 0.7 }); B.add(octa(0.03), T(x, y + 0.97, z + 0.1), cryP(s, 2)); });
+      break;
+    case 'brood':
+      for (let k = 0; k < 5; k++) { const a = 2.2 + k * 0.35; const [x, y, z] = footPt(a, 0.15); B.add(sphere(0.16, 1), T(x, y + 0.15, z, 0, 0, 0, 1, 1.35, 1), { c: s.crystal, r: 0.25, e: s.glowI * 0.4, ec: s.glow, smooth: true }); }
+      break;
+    case 'alpha':
+      // horned trophy skull over the furnace mouth
+      B.push(T(0, c.bodyTop - 0.2, c.bodyR + 0.15));
+      B.add(sphere(0.2, 1), T(), { c: 0xd9cba8, r: 0.7 });
+      for (const sx of [-1, 1]) B.add(cone(0.07, 0.6, 5), T(sx * 0.25, 0.25, 0, 0, 0, -sx * 0.9), { c: 0xd9cba8, r: 0.6 });
+      for (const sx of [-1, 1]) B.add(octa(0.04), T(sx * 0.07, 0.02, 0.17), cryP(s, 2.2));
+      B.pop();
+      break;
+    // ---- meteor
+    case 'starfall': case 'extinction': {
+      const big = id === 'extinction';
+      const g = new GeoBuilder(c.seed + (big ? 211 : 210)); g.aoBase = -100;
+      const n = big ? 3 : 5, rr = Math.max(c.bodyR, 1) + (big ? 2.0 : 1.6);
+      around(n, (a, i) => {
+        const sz = big ? 0.55 : 0.28;
+        g.add(sphere(sz, 1), T(Math.sin(a) * rr, (i % 2) * 0.4, Math.cos(a) * rr, i, i * 2, 0, 1, 0.85, 1.1), { c: 0x3a3230, r: 0.9 });
+        g.add(sphere(sz * 0.75, 0), T(Math.sin(a) * rr, (i % 2) * 0.4, Math.cos(a) * rr, i * 3, i, 0), { c: 0x200800, e: big ? 2.2 : 1.6, ec: s.glow });
+      });
+      if (big) g.add(torus(rr, 0.03, 3, 48), T(0, 0.2, 0, Math.PI / 2), { c: s.crystal, e: 1.6, ec: s.glow });
+      c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, c.d.height + (big ? 0.6 : 0.2), 0), anim: { kind: 'spin', axis: v3(0.1, 1, 0).normalize(), speed: big ? 0.25 : 0.45, fire: 1 } });
+      break;
+    }
+    case 'crater':
+      B.add(lathe([[c.footR + 0.1, 0.02], [c.footR + 0.9, 0.0], [c.footR + 1.0, 0.12], [c.footR + 0.85, 0.16]], 20), T(0, 0, 0), { c: 0x2a2420, r: 1, j: 0.25 });
+      around(8, (a) => B.add(box(0.05, 0.03, 0.6), T(Math.sin(a) * (c.footR + 0.5), 0.05, Math.cos(a) * (c.footR + 0.5), 0, a), { c: 0x200800, e: 2, ec: 0xff5a14 }));
+      break;
+  }
 }
 
 const TRIG_COLORS: Record<Recipe['when'], number> = { none: 0, hit: 0xfff1c0, kill: 0xff3a2a, crit: 0xffb020, timer: 0x5fe1ff, shatter: 0xbfefff };

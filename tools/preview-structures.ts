@@ -53,8 +53,14 @@ const FAR: typeof GALLERY = [
   { r: R('arc', 'lightning', ['multishot', 'chain'], 'kill', 'chain'), level: 10 },
 ];
 
-function makeTower(id: number, g: typeof GALLERY[number], x: number, z: number): Tower {
+const SIGS: Record<string, string[]> = {
+  bolt: ['beltfed', 'ricochet', 'steelstorm'], cannon: ['heavyshot', 'clustershell', 'siegebreaker'], beam: ['lens', 'prism', 'solarlance'],
+  arc: ['overvolt', 'conductor', 'thunderhead'], nova: ['widepulse', 'resonantpulse', 'heartquake'], mine: ['shapedcharge', 'clustermine', 'minefield'],
+  summon: ['pack', 'brood', 'alpha'], meteor: ['starfall', 'crater', 'extinction'],
+};
+function makeTower(id: number, g: typeof GALLERY[number], x: number, z: number, specs?: string[]): Tower {
   return {
+    specs,
     id, recipe: g.r, stats: compileRecipe(g.r, g.level), x, y: 0, z, muzzleY: 4, level: g.level, xp: 0, kills: 0,
     damageDealt: 0, cooldown: 0, heat: g.heat ?? 10, overclock: !!g.over, disabled: g.disabled ? 999 : 0,
     aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0, targetMode: 'first',
@@ -97,7 +103,9 @@ async function main() {
   const far = view === 'far' || view === 'ladder';
   const LIST = far ? FAR : GALLERY;
   if (far) {
-    FAR.forEach((g, i) => towers.push(makeTower(i + 1, g, ((i % 8) - 3.5) * 8, (Math.floor(i / 8) - 1) * 10)));
+    const withSpecs = q.get('specs') === '1';
+    FAR.forEach((g, i) => towers.push(makeTower(i + 1, g, ((i % 8) - 3.5) * 8, (Math.floor(i / 8) - 1) * 10,
+      withSpecs && i < 8 ? SIGS[g.r.delivery] : withSpecs && i >= 16 ? [['sharpshooter', 'barrage'][i % 2], ['ruin', 'tempest'][i % 2], ['apotheosis', 'cataclysm'][i % 2]] : undefined)));
   }
   if (view === 'towers' || view === 'game' || sheet) {
     const sp = sheet ? 30 : 7.5;

@@ -63,8 +63,31 @@ function merlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h 
   }
 }
 
+/** Irregular stone chunk (squashed icosahedron or skewed block), base resting at y=0 of `m`. */
+function chunk(b: GeoBuilder, x: number, y: number, z: number, s: number, p: Paint) {
+  const k = b.r();
+  if (k < 0.55) b.add(sphere(s * 0.6, 0), T(x, y + s * 0.3, z, b.r() * 3, b.r() * 3, b.r() * 3, 1 + b.r() * 0.5, 0.55 + b.r() * 0.3, 0.8 + b.r() * 0.4), p);
+  else b.add(octa(s * 0.65), T(x, y + s * 0.25, z, b.r() * 0.6, b.r() * 3, b.r() * 0.6, 1.2 + b.r() * 0.4, 0.45 + b.r() * 0.25, 0.9 + b.r() * 0.4), p);
+}
+
+/**
+ * A settled rubble heap: a low irregular mound with chunks lying on its surface (never floating).
+ * Footprint is an ellipse (rx, rz) around (cx, cz) at ground y0; `keep` rejects positions (e.g. over a cliff).
+ */
+function rubbleHeap(b: GeoBuilder, cx: number, y0: number, cz: number, rx: number, rz: number, hMax: number, n: number, keep: (x: number, z: number) => boolean = () => true) {
+  const surf = (u: number) => hMax * Math.pow(Math.max(0, 1 - u), 1.6);
+  for (let i = 0; i < n; i++) {
+    const a = b.r() * Math.PI * 2, u = Math.sqrt(b.r());
+    const x = cx + Math.sin(a) * rx * u, z = cz + Math.cos(a) * rz * u;
+    if (!keep(x, z)) continue;
+    const s = 0.25 + b.r() * 0.5 * (1.2 - u * 0.6);
+    // dense packing: chunks fill the heap volume up to its surface, so each one rests on others
+    chunk(b, x, y0 + Math.max(0, surf(u) * Math.sqrt(b.r()) - s * 0.35), z, s, rubP(b.r()));
+  }
+}
+
 /** Crumbled merlons: stubs of random height, a few fallen blocks on the wall walk, scorch. */
-function brokenMerlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h = 0.9) {
+function brokenMerlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h = 0.9, fallY = y) {
   const len = x1 - x0;
   const n = Math.max(1, Math.round(len / 1.15));
   for (let i = 0; i < n; i++) {
@@ -76,7 +99,7 @@ function brokenMerlons(b: GeoBuilder, x0: number, x1: number, y: number, z: numb
   }
   for (let i = 0; i < n; i++) {
     const s = 0.25 + b.r() * 0.3;
-    b.add(chamferBox(s * 1.4, s, s, 0.05), T(x0 + b.r() * len, y + s * 0.4, z - 0.6 - b.r() * 0.6, b.r(), b.r() * 3, b.r()), rubP(b.r()));
+    chunk(b, x0 + b.r() * len, fallY - s * 0.1, z - 0.6 - b.r() * 0.6, s, rubP(b.r()));
   }
 }
 
@@ -93,7 +116,7 @@ function wallRun(b: GeoBuilder, x0: number, x1: number, mb: GeoBuilder | null, b
   b.add(chamferBox(L, 0.6, 0.55, 0.05), T(cx, WALL_H + 0.5, WALL_T / 2 + 0.05), sP(0));
   b.add(chamferBox(L, 0.45, 0.3, 0.05), T(cx, WALL_H + 0.45, -WALL_T / 2 + 0.1), sP(1));
   if (mb) merlons(mb, x0, x1, WALL_H + 0.8, WALL_T / 2 + 0.05, 0.95);
-  if (brokenMb) brokenMerlons(brokenMb, x0, x1, WALL_H + 0.8, WALL_T / 2 + 0.05, 0.95);
+  if (brokenMb) brokenMerlons(brokenMb, x0, x1, WALL_H + 0.8, WALL_T / 2 + 0.05, 0.95, WALL_H + 0.25);
   // cross-shaped arrow slits between buttresses
   for (let x = x0 + 2.1; x < x1 - 1.3; x += 3.0) {
     b.add(box(0.14, 1.1, 0.12), T(x, WALL_H * 0.6, WALL_T / 2 + 0.05), slitP);
@@ -318,14 +341,11 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
           stoneWall(bb, T(xx, 1.1, 0), { len: L / cols + 0.02, h: Math.max(0.4, hh - 1.1), thick: WALL_T, courses: Math.max(1, Math.round((hh - 1.1) / 0.68)), stone: WA, stone2: WB });
           if (hh > 2) bb.add(chamferBox(L / cols * 0.9, 0.3, WALL_T * 0.9, 0.08), T(xx, hh + 0.05, 0, (bb.r() - 0.5) * 0.4, 0, (bb.r() - 0.5) * 0.5), t < 0.6 ? charP : sP(2));
         }
-        // rubble fans both sides
-        for (let k = 0; k < 70; k++) {
-          const s = 0.22 + bb.r() * 0.5;
-          const side = bb.r() < 0.6 ? 1 : -1;
-          const dist = bb.r() * 3.6;
-          bb.add(chamferBox(s * 1.4, s, s * 1.1, 0.06), T(cx + (bb.r() - 0.5) * L * (1.1 - dist / 5), s * 0.35 + Math.max(0, 1.3 - dist * 0.45) * bb.r(), side * (WALL_T / 2 + dist), bb.r() * 3, bb.r() * 3, bb.r()), rubP(bb.r()));
-        }
-        for (let k = 0; k < 5; k++) bb.add(box(0.16, 0.16, 2.2), T(cx + (bb.r() - 0.5) * L * 0.6, 0.7 + bb.r(), (bb.r() - 0.5) * 2, bb.r() * 0.8, bb.r() * 3, 0), k % 2 ? charP : { ...charP, e: 0.9, ec: 0xff4a10 });
+        // settled rubble heaps spilling out of the breach on both sides
+        rubbleHeap(bb, cx, 0, WALL_T / 2 + 1.6, L * 0.55, 2.2, 1.4, 90);
+        rubbleHeap(bb, cx, 0, -WALL_T / 2 - 1.2, L * 0.45, 1.6, 1.0, 50);
+        // charred beams leaning on the heap
+        for (let k = 0; k < 4; k++) bb.add(box(0.16, 0.16, 2.4), T(cx + (k - 1.5) * L * 0.18, 0.75, WALL_T / 2 + 1.0, 0.45 + bb.r() * 0.2, (bb.r() - 0.5) * 0.8, 0), k % 2 ? charP : { ...charP, e: 0.9, ec: 0xff4a10 });
         // the wall walk is cut too: nothing above
         continue;
       }
@@ -443,12 +463,22 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         if (bb.r() < 0.5) bb.add(chamferBox(ws * 0.8, 0.3, 0.5, 0.06), T(Math.sin(ang) * (a - 0.3), split + hh + 0.1, Math.cos(ang) * (a - 0.3), bb.r() - 0.5, ang, bb.r() - 0.5), charP);
       }
       bb.add(cyl(a - 0.4, a - 0.4, 0.2, 8), T(0, split + 0.4, 0, 0.12, 0, 0.08), emberP);
-      for (let k = 0; k < 7; k++) bb.add(box(0.2, 0.2, 3.4), T((bb.r() - 0.5) * 2.5, split + 1 + bb.r() * 1.5, (bb.r() - 0.5) * 2.5, (bb.r() - 0.5) * 1.6, bb.r() * 3, 0), k % 2 ? charP : woodDkP);
-      for (let k = 0; k < 80; k++) {
-        const an = bb.r() * Math.PI * 2, rr = a + 0.5 + bb.r() * 3.2;
-        const s = 0.25 + bb.r() * 0.55;
-        bb.add(chamferBox(s * 1.3, s, s * 1.1, 0.06), T(Math.sin(an) * rr, s * 0.35 + Math.max(0, 2.2 - (rr - a) * 0.6) * bb.r(), Math.cos(an) * rr, bb.r() * 3, bb.r() * 3, bb.r() * 3), rubP(bb.r()));
+      // charred floor beams: resting across the stump rim, a few tipped in
+      for (let k = 0; k < 6; k++) {
+        const ang = bb.r() * Math.PI;
+        const tip = k < 3 ? 0 : 0.5 + bb.r() * 0.3;
+        bb.add(box(0.22, 0.22, a * 2.1), T((bb.r() - 0.5) * 1.2, split + 0.35 + (k < 3 ? 0.2 : 0), (bb.r() - 0.5) * 1.2, tip, ang, 0), k % 2 ? charP : woodDkP);
       }
+      // debris heaped against the tower foot (inside the plateau, never over the cliff)
+      const inside = (lx: number, lz: number) => {
+        const wx = cx + lx * Math.cos(yaw) + lz * Math.sin(yaw), wz = cz - lx * Math.sin(yaw) + lz * Math.cos(yaw);
+        return wz < 11.5 / SCALE - 2.0 && Math.hypot(wx, wz) < 15 / SCALE;
+      };
+      rubbleHeap(bb, 0, 0, a + 1.4, 2.6, 1.8, 1.6, 90, inside);
+      rubbleHeap(bb, -a - 0.8, 0, 0, 1.6, 2.4, 1.2, 50, inside);
+      rubbleHeap(bb, a + 0.8, 0, -0.5, 1.6, 2.0, 1.1, 45, inside);
+      // fallen masonry also lies on the stump floor
+      rubbleHeap(bb, 0, split + 0.3, 0, a * 0.7, a * 0.7, 0.8, 18);
       bb.pop();
       fires.push({ p: v3(cx, split + 1.0, cz), stage: 2, size: 6 });
     }
@@ -887,10 +917,10 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       while (acc[i] >= 1) {
         acc[i] -= 1;
         const sp = 0.35 * Math.sqrt(size);
-        cFlame.setRGB(1, 0.3 + r() * 0.3, 0.06).multiplyScalar(2.6 + r());
+        cFlame.setRGB(1, 0.3 + r() * 0.3, 0.06).multiplyScalar(1.25 + r() * 0.25);
         flames.emit(p.x + (r() - 0.5) * sp * 2, p.y + 0.3 * Math.sqrt(size), p.z + (r() - 0.5) * sp * 2, (r() - 0.5) * 0.3, 1.2 + r() * 0.9, (r() - 0.5) * 0.3, 0.45 + r() * 0.35, (0.7 + r() * 0.5) * Math.sqrt(size), cFlame, -0.45);
         if (r() < 0.35) {
-          cFlame.setRGB(1, 0.5 + r() * 0.3, 0.15).multiplyScalar(5);
+          cFlame.setRGB(1, 0.5 + r() * 0.3, 0.15).multiplyScalar(1.5);
           embers.emit(p.x + (r() - 0.5) * sp, p.y + 0.4, p.z + (r() - 0.5) * sp, (r() - 0.5) * 1.6, 2 + r() * 2.5, (r() - 0.5) * 1.6, 1.2 + r(), 0.08 + r() * 0.05, cFlame, -0.3);
         }
       }
@@ -918,7 +948,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       acc[i] += 6 * dt;
       while (acc[i] >= 1) {
         acc[i] -= 1;
-        cFlame.setRGB(1, 0.45 + r() * 0.3, 0.1).multiplyScalar(5);
+        cFlame.setRGB(1, 0.45 + r() * 0.3, 0.1).multiplyScalar(1.5);
         embers.emit(p.x + (r() - 0.5) * 0.6, p.y, p.z + (r() - 0.5) * 0.6, (r() - 0.5) * 1.2, 3 + r() * 2, (r() - 0.5) * 1.2, 1.5 + r(), 0.1, cFlame, -0.3);
       }
       i++;

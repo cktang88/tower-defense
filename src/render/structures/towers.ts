@@ -4,7 +4,7 @@ import type { Engine } from '../engine';
 import type { Tower } from '../../sim/types';
 import type { Recipe } from '../../sim/components';
 import { ELEMENTS } from '../../sim/components';
-import { designTower, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
+import { designTower, designKey, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
 import { hashStr } from './geo';
@@ -142,9 +142,9 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
 export interface Preview extends THREE.Group { userData: { update(dt: number, time: number): void; design: TowerDesign } }
 
 /** Standalone animated model for the Arcane Forge UI. Call `group.userData.update(dt, time)` each frame. */
-export function buildTowerPreview(recipe: Recipe, level = 1): Preview {
-  const inst = instantiate(designTower(recipe, level), undefined, false);
-  inst.st.lv = (Math.max(1, Math.min(10, Math.round(level))) - 5) * 0.09;
+export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly string[] = []): Preview {
+  const inst = instantiate(designTower(recipe, level, specs), undefined, false);
+  { const l = Math.max(1, Math.min(10, Math.round(level))); inst.st.lv = (l - 5) * 0.09 + (l >= 7 ? 0.25 : 0); }
   const g = inst.root as Preview;
   g.userData.design = inst.design;
   g.userData.update = (dt: number, time: number) => {
@@ -197,7 +197,7 @@ export class TowerRenderer {
       this.seen.add(t.id);
       let inst = this.insts.get(t.id);
       const lv = Math.max(1, Math.min(10, Math.round(t.level)));
-      const key = `${recipeKey(t.recipe)}#${lv}`;
+      const key = designKey(t.recipe, lv, t.specs);
       if (inst && inst.design.key !== key) {
         const keep = { yaw: inst.yaw, pitchA: inst.pitchA };
         this.remove(t.id);
@@ -212,7 +212,7 @@ export class TowerRenderer {
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));
-      st.lv = (lv - 5) * 0.09;
+      st.lv = (lv - 5) * 0.09 + (lv >= 7 ? 0.25 : 0);
       st.sel = t.id === this.selected ? 1 : t.id === this.hover ? 0.5 : 0;
       animateInst(inst, dt, time, t.aimYaw, t.aimPitch, st.fire, !st.disabled);
       inst.root.updateMatrixWorld(true);
@@ -243,7 +243,7 @@ export class TowerRenderer {
   }
 
   private add(t: Tower): TowerInst {
-    const inst = instantiate(designTower(t.recipe, t.level), undefined, this.shadows);
+    const inst = instantiate(designTower(t.recipe, t.level, t.specs), undefined, this.shadows);
     // vary the masonry orientation per tower so neighbours don't look stamped (keep the front sigil visible)
     if (!inst.design.aims) inst.root.rotation.y = ((hashStr(String(t.id)) % 5) - 2) * 0.25;
     else inst.root.rotation.y = (hashStr(String(t.id)) % 8) * (Math.PI / 4) * 0.25;
