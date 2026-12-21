@@ -189,6 +189,7 @@ export class UI {
     for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
     const inWave = r.phase === 'wave';
+    this.show('wavepanel', this.state.selected === null);
     this.set('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
@@ -346,8 +347,8 @@ export class UI {
       if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
       let hint = '';
       if (c.kind === 'part') {
-        const pid = `'${c.id.split(':')[1]}'`;
-        const evos = EVOLUTIONS.filter((e) => e.match.toString().includes(pid)).slice(0, 2);
+        const pid = c.id.split(':')[1];
+        const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return src.includes(`'${pid}'`) || src.includes(`"${pid}"`); }).slice(0, 2);
         if (evos.length) hint = `<div class="evo-hint">✦ Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>`;
         const cost = partInfo(c.id)?.cost;
         if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
