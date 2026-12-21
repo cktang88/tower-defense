@@ -270,7 +270,6 @@ class App {
     addEventListener('blur', () => this.rig.keys.clear());
   }
 
-  /** test hook: fast-forward the simulation by `sec` seconds without rendering (keeps the last 0.5s of events for the FX) */
   /** aim the camera at the densest knot of living enemies (optionally only a given enemy kind index) */
   focusHorde(dist = 46, type = -1) {
     const w = this.game.world;
@@ -289,6 +288,7 @@ class App {
     return best.n;
   }
 
+  /** test hook: fast-forward the simulation by `sec` seconds without rendering (keeps the last 0.5s of events for the FX) */
   advance(sec: number) {
     const w = this.game.world;
     const steps = Math.round(sec * 30);
