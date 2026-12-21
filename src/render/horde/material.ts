@@ -17,6 +17,8 @@ export const rotZ = (v: N, a: N): N => { const c = cos(a), s = sin(a); return ve
 export const hordeTime = uniform(0);
 /** 0..1: blend of the faction rim toward a cool cyan-white edge (set per biome by HordeRenderer.setBiome) */
 export const hordeRimCool = uniform(0.15);
+/** distance value-lift (albedo-tinted, no fresnel so no shimmer): strongest on dark biomes */
+export const hordeFill = uniform(0.08);
 
 export interface TypeMaterialOpts {
   spec: AnimSpec;
@@ -242,6 +244,14 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
   const rimCol = mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
   emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
+  // flat value lift at game zoom: separates units from dark ground without edge sparkle
+  emis = emis.add(col.mul((hordeFill as N).mul(far)));
+  if (S.cracks) {
+    // warlord: warm under-light (hellfire from below) + warm rim in every biome
+    const under = saturate((normalGeometry as N).y.negate().mul(0.8).add(0.25));
+    emis = emis.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.6));
+    emis = emis.add(vec3(1.0, 0.5, 0.18).mul(pow(float(1).sub(ndv), 2.5).mul(0.45)));
+  }
   // hairline cool edge everywhere: keeps red units off red ground
   emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)));
   emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));

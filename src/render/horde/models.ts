@@ -497,25 +497,26 @@ function shaman(): ModelDef {
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
 function boss(): ModelDef {
   const b = new ModelBuilder();
-  const D = M.demon, DD = M.demonDk;
+  const D = { c: 0x9a3020, r: 0.5 }, DD = { c: 0x5e1c14, r: 0.6 }; // lifted hide: reads on dark inferno ground
+  const BI = { c: 0x6a6a74, r: 0.42, m: 0.85 }; // brighter gunmetal armour
   // digitigrade legs
   const hip: V3 = [0.62, 3.35, 0], knee: V3 = [0.72, 2.15, 0.55], ankle: V3 = [0.74, 0.8, -0.3], toe: V3 = [0.74, 0.12, 0.15];
   b.pair(limb(hip, knee, 0.46, 0.36, 10), D, { bone: BONE.legL, pivot: hip });
   b.pair(limb(knee, ankle, 0.32, 0.24, 9), DD, { bone: BONE.shinL, pivot: knee });
   b.pair(limb(ankle, toe, 0.22, 0.2, 8), DD, { bone: BONE.shinL, pivot: knee });
   b.pair(xf(box(0.48, 0.3, 0.55, 0.08), [0.74, 0.15, 0.25]), M.horn, { bone: BONE.shinL, pivot: knee });
-  b.pair(xf(lathe([[0.34, 0], [0.38, 0.5], [0.3, 1.1]], 9, -1.2, 2.4), [0.73, 1.0, -0.15], [-0.55, 0, 0]), M.iron, { bone: BONE.shinL, pivot: knee }); // greave
+  b.pair(xf(lathe([[0.34, 0], [0.38, 0.5], [0.3, 1.1]], 9, -1.2, 2.4), [0.73, 1.0, -0.15], [-0.55, 0, 0]), BI, { bone: BONE.shinL, pivot: knee }); // greave
   b.pair(xf(cone(0.09, 0.45, 5), [0.73, 2.15, 0.85], [1.3, 0, 0]), M.steel, { bone: BONE.shinL, pivot: knee }); // knee spike
-  b.pair(xf(ellip(0.33, 0.27, 0.3, 8, 5), [0.72, 2.16, 0.6]), M.iron, { bone: BONE.shinL, pivot: knee });
+  b.pair(xf(ellip(0.33, 0.27, 0.3, 8, 5), [0.72, 2.16, 0.6]), BI, { bone: BONE.shinL, pivot: knee });
   // armoured belt, skull buckle, tassets
-  b.add(xf(cyl(0.95, 0.9, 0.5, 14), [0, 3.25, 0], [0, 0, 0], [1, 1, 0.72]), M.iron);
+  b.add(xf(cyl(0.95, 0.9, 0.5, 14), [0, 3.25, 0], [0, 0, 0], [1, 1, 0.72]), BI);
   b.add(xf(torus(0.93, 0.05, 4, 16), [0, 3.5, 0], [P / 2, 0, 0], [1, 0.72, 1]), M.gold);
   b.add(xf(ellip(0.26, 0.3, 0.2, 9, 7), [0, 3.3, 0.7]), M.bone);
   b.pair(xf(ellip(0.07, 0.07, 0.04, 6, 4), [0.09, 3.36, 0.86]), M.fire);
   b.add(xf(box(0.22, 0.08, 0.1, 0.03), [0, 3.1, 0.8]), M.bone);
   for (let i = 0; i < 4; i++) {
     const a = -0.9 + i * 0.6;
-    b.add(xf(box(0.45, 1.1, 0.07, 0.03), [Math.sin(a) * 0.9, 2.65, Math.cos(a) * 0.66], [-0.08, a, 0]), M.iron, { bone: BONE.tail, pivot: [Math.sin(a) * 0.9, 3.2, Math.cos(a) * 0.66] });
+    b.add(xf(box(0.45, 1.1, 0.07, 0.03), [Math.sin(a) * 0.9, 2.65, Math.cos(a) * 0.66], [-0.08, a, 0]), BI, { bone: BONE.tail, pivot: [Math.sin(a) * 0.9, 3.2, Math.cos(a) * 0.66] });
     b.add(xf(box(0.47, 0.06, 0.09, 0.02), [Math.sin(a) * 0.9, 2.12, Math.cos(a) * 0.69], [-0.08, a, 0]), M.gold, { bone: BONE.tail, pivot: [Math.sin(a) * 0.9, 3.2, Math.cos(a) * 0.66] });
   }
   b.add(xf(cloth(1.0, 1.9, 0.2, 4, 4, 0.3, 31), [0, 3.3, 0.72], [-0.08, 0, 0]), M.redDk, { bone: BONE.tail, pivot: [0, 3.3, 0.72] });
@@ -529,7 +530,7 @@ function boss(): ModelDef {
   // pauldrons: stacked plates with skulls and spikes
   const sh: V3 = [1.2, 5.25, 0];
   const A = { bone: BONE.armL, pivot: sh };
-  for (let i = 0; i < 3; i++) b.pair(xf(ellip(0.72 - i * 0.12, 0.42 - i * 0.05, 0.7 - i * 0.1, 11, 5, 0, P / 2), [1.32 + i * 0.08, 5.5 - i * 0.28, 0], [0, 0, -0.5 - i * 0.15]), i === 0 ? M.iron : M.horn, A);
+  for (let i = 0; i < 3; i++) b.pair(xf(ellip(0.72 - i * 0.12, 0.42 - i * 0.05, 0.7 - i * 0.1, 11, 5, 0, P / 2), [1.32 + i * 0.08, 5.5 - i * 0.28, 0], [0, 0, -0.5 - i * 0.15]), i === 0 ? BI : M.horn, A);
   b.pair(xf(torus(0.7, 0.05, 4, 16), [1.32, 5.5, 0], [P / 2, 0, -0.5]), M.gold, A);
   b.pair(xf(ellip(0.2, 0.22, 0.2, 7, 5), [1.6, 5.4, 0.42]), M.bone, A);
   for (let i = 0; i < 3; i++) b.pair(xf(cone(0.17, 1.55 - i * 0.3, 5), [1.3 + i * 0.12, 5.85 - i * 0.12, -0.35 + i * 0.3], [-0.15, 0, -0.32 - i * 0.12]), M.horn, A); // tall shoulder spikes break the top-down outline
@@ -537,7 +538,7 @@ function boss(): ModelDef {
   const el: V3 = [1.55, 4.0, 0.15], ha: V3 = [1.5, 3.0, 0.65];
   b.pair(limb(sh, el, 0.42, 0.36, 10), D, A);
   b.pair(limb(el, ha, 0.36, 0.3, 10), D, A);
-  b.pair(xf(cyl(0.38, 0.34, 0.65, 10), [1.53, 3.2, 0.5], [0.5, 0, 0]), M.iron, A);
+  b.pair(xf(cyl(0.38, 0.34, 0.65, 10), [1.53, 3.2, 0.5], [0.5, 0, 0]), BI, A);
   for (let i = 0; i < 3; i++) b.pair(xf(cone(0.06, 0.3, 4), [1.88, 3.35 + i * 0.18, 0.35 - i * 0.12], [0, 0, -1.5]), M.steel, A);
   b.pair(xf(ellip(0.32, 0.3, 0.34, 9, 7), ha), DD, A);
   for (let i = -1; i <= 1; i++) b.pair(xf(cone(0.05, 0.3, 4), [ha[0] + i * 0.12, ha[1] - 0.12, ha[2] + 0.28], [1.9, 0, 0]), M.horn, A);
@@ -563,12 +564,12 @@ function boss(): ModelDef {
   });
   // act 3: burning iron crown of tall blades + a third, forward-sweeping horn pair
   b.withVariant(2, () => {
-    b.add(xf(torus(0.46, 0.08, 4, 16), [0, 6.74, 0.3], [P / 2 - 0.15, 0, 0]), M.iron, H);
+    b.add(xf(torus(0.46, 0.08, 4, 16), [0, 6.74, 0.3], [P / 2 - 0.15, 0, 0]), BI, H);
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * P * 2;
       const x = Math.sin(a) * 0.46, z = 0.3 + Math.cos(a) * 0.46;
       const tall = 0.6 + (i % 2) * 0.35 + (i === 0 ? 0.35 : 0);
-      b.add(xf(shard(0.09, tall, 4, 0.2), [x, 6.72, z], [Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25]), M.iron, H);
+      b.add(xf(shard(0.09, tall, 4, 0.2), [x, 6.72, z], [Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25]), BI, H);
       b.add(xf(shard(0.13, tall * 1.25, 5, 0.3), [x * 1.05, 6.8, z], [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3]), M.fire, H);
     }
     b.pair(horn([[0.35, 6.3, 0.55], [0.8, 6.2, 0.9], [1.0, 6.45, 1.35], [0.85, 6.8, 1.6]], 0.14, 0.02, 10, 6), M.horn, H);
@@ -610,13 +611,13 @@ function boss(): ModelDef {
     const a = -1.3 + i * 0.85 + (i > 1 ? 0.35 : 0);
     const x = Math.sin(a) * 0.98, z = Math.cos(a) * 0.72;
     const T = { bone: BONE.tail, pivot: [x, 3.2, z] as V3 };
-    b.add(horn([[x, 3.2, z], [x * 1.02, 2.95, z * 1.04], [x * 1.03, 2.7, z * 1.05]], 0.025, 0.025, 3, 4), M.iron, T);
+    b.add(horn([[x, 3.2, z], [x * 1.02, 2.95, z * 1.04], [x * 1.03, 2.7, z * 1.05]], 0.025, 0.025, 3, 4), BI, T);
     b.add(xf(ellip(0.15, 0.17, 0.16, 7, 5), [x * 1.04, 2.52, z * 1.07]), M.bone, T);
     for (const e of [-0.055, 0.055]) b.add(xf(ellip(0.04, 0.04, 0.03, 5, 3), [x * 1.04 + e * Math.cos(a), 2.55, z * 1.07 + 0.13 - e * Math.sin(a)]), M.black, T);
   }
-  b.add(horn([[1.0, 3.1, 0.5], [0.6, 2.75, 0.85], [0, 2.6, 0.92], [-0.6, 2.75, 0.85], [-1.0, 3.1, 0.5]], 0.04, 0.04, 12, 4), M.iron);
+  b.add(horn([[1.0, 3.1, 0.5], [0.6, 2.75, 0.85], [0, 2.6, 0.92], [-0.6, 2.75, 0.85], [-1.0, 3.1, 0.5]], 0.04, 0.04, 12, 4), BI);
   // spiked iron gorget over the hump: dark value break between the red shoulders, seen from above
-  b.add(xf(ellip(1.0, 0.4, 0.7, 12, 5, 0, P / 2), [0, 5.75, -0.15]), M.iron);
+  b.add(xf(ellip(1.0, 0.4, 0.7, 12, 5, 0, P / 2), [0, 5.75, -0.15]), BI);
   for (let i = 0; i < 5; i++) b.add(xf(cone(0.1, 0.55, 4), [-0.6 + i * 0.3, 6.0, -0.35], [-0.5, 0, (i - 2) * -0.25]), M.steel);
   b.pair(xf(ellip(0.28, 0.2, 0.2, 7, 5), [1.0, 5.8, -0.6]), M.gold);
 
@@ -630,7 +631,7 @@ function boss(): ModelDef {
     b.pair(xf(cyl(0.27, 0.24, 0.45, 9), [1.56, 3.67, 1.0], [1.3, 0, 0]), M.rune, LA);
     b.pair(xf(ellip(0.23, 0.22, 0.25, 8, 6), lh), DD, LA);
     const F = (g: THREE.BufferGeometry) => xf(g, lh, [1.05, 0, 0]);
-    b.pair(F(xf(box(0.42, 0.1, 0.16, 0.03), [0, 0.15, 0])), M.iron, LA);
+    b.pair(F(xf(box(0.42, 0.1, 0.16, 0.03), [0, 0.15, 0])), BI, LA);
     b.pair(F(cyl(0.06, 0.06, 0.5, 6).translate(0, -0.3, 0)), M.leatherDk, LA);
     b.pair(F(xf(extrude([[-0.12, 0], [0.12, 0], [0.16, 1.6], [0.05, 2.3], [0, 2.4], [-0.16, 1.6]], 0.08, 0.02), [0, 0.2, 0])), { c: 0xffb040, r: 0.3, m: 0.4, e: 3.2 }, LA);
     b.pair(F(xf(extrude([[-0.2, 0.1], [0.2, 0.1], [0.26, 1.5], [0, 2.7], [-0.26, 1.5]], 0.02), [0, 0.2, 0])), { c: 0xff4a10, r: 0.5, e: 2.4 }, LA);

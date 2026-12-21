@@ -6,7 +6,7 @@ import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
-import { makeTypeMaterial, hordeTime, hordeRimCool } from './material';
+import { makeTypeMaterial, hordeTime, hordeRimCool, hordeFill } from './material';
 import { InstPool } from './pool';
 import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
@@ -88,6 +88,7 @@ export class HordeRenderer {
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
     hordeRimCool.value = biome === 'inferno' ? 0.45 : biome === 'frost' ? 0.0 : 0.1;
+    hordeFill.value = biome === 'inferno' ? 0.35 : biome === 'frost' ? 0.03 : 0.1;
   }
 
   update(v: HordeView, dt: number, time: number): void {
