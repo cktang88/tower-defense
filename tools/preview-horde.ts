@@ -47,6 +47,7 @@ async function main() {
   scene.add(sun);
 
   const horde = new HordeRenderer(engine);
+  (window as unknown as { __tris: number[] }).__tris = ENEMY_TYPES.map((_, t) => getModel(t).geom.attributes.position.count / 3);
   const v = makeView(MAX_ENEMIES);
   const labels: { i: number; el: HTMLDivElement }[] = [];
   const labelBox = document.getElementById('labels')!;
