@@ -22,6 +22,9 @@ import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
+import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
+import { InspectView } from './render/inspect-view';
+import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint } from './sim/map';
 import { recipeCost } from './sim/recipe';
@@ -44,6 +47,10 @@ class CameraRig {
   private lift = 0;
   /** animated yaw target for the rotate buttons (null = free) */
   yawGoal: number | null = null;
+  /** where the camera is gliding to (inspector jumps and follow); any manual pan cancels it */
+  glide: { x: number; z: number } | null = null;
+  /** a pan by key or drag this frame: the inspector drops its follow */
+  panned = false;
   /** look-at height above the ground (title screen raises it to frame the spires) */
   yOff = 0;
   constructor(public cam: THREE.PerspectiveCamera) {}
@@ -70,6 +77,12 @@ class CameraRig {
     if (this.keys.has('s') || this.keys.has('arrowdown')) { mx += fx; mz += fz; }
     if (this.keys.has('a') || this.keys.has('arrowleft')) { mx -= fz; mz += fx; }
     if (this.keys.has('d') || this.keys.has('arrowright')) { mx += fz; mz -= fx; }
+    if (mx || mz) { this.glide = null; this.panned = true; }
+    if (this.glide) {
+      const k = 1 - Math.exp(-dt * 5), g = this.glide;
+      this.target.x += (g.x - this.target.x) * k; this.target.z += (g.z - this.target.z) * k;
+      if (Math.hypot(g.x - this.target.x, g.z - this.target.z) < 0.05) this.glide = null;
+    }
     if (this.keys.has('q')) { this.yaw += dt * 1.6; this.yawGoal = null; }
     if (this.keys.has('e')) { this.yaw -= dt * 1.6; this.yawGoal = null; }
     if (this.yawGoal !== null) {
@@ -117,6 +130,8 @@ class App {
   engine!: Engine;
   game = new Game();
   ui!: UI;
+  inspector!: Inspector;
+  inspectView!: InspectView;
   env: EnvironmentHandle | null = null;
   horde!: HordeRenderer;
   towers!: TowerRenderer;
@@ -169,6 +184,15 @@ class App {
     try { this.fx.prewarm(); } catch { /* optional */ }
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
+    this.inspector = new Inspector(this.game, document.getElementById('ui')!);
+    this.inspectView = new InspectView(this.engine);
+    this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
+    this.inspector.onRift = (path) => {
+      const paths = this.game.map.paths, p = pathPoint(paths[path] ?? paths[0], 4, { x: 0, z: 0, tx: 0, tz: 0 });
+      this.inspector.follow = false;
+      this.rig.glide = { x: p.x, z: p.z };
+      this.rig.wantDist = Math.min(this.rig.wantDist, 60);
+    };
     this.ui.onStart = (o) => this.beginRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
@@ -189,6 +213,7 @@ class App {
 
   beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
     const g = this.game;
+    this.inspector.close(false);
     if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
     g.paused = flags.paused;
     g.speed = flags.speed;
@@ -296,6 +321,7 @@ class App {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
     dom.addEventListener('pointerdown', (e) => {
+      this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); // a tap has no move before it
       this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
       this.sfx.unlock();
     });
@@ -315,6 +341,7 @@ class App {
       // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
       if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.55, 1.4); }
       if (d.moved && (d.button === 1 || d.button === 0)) {
+        this.rig.glide = null; this.rig.panned = true;
         const s = this.rig.dist * 1.25 / innerHeight;
         const fx = Math.sin(this.rig.yaw), fz = Math.cos(this.rig.yaw);
         this.rig.target.x = d.tx - (dx * fz + dy * fx) * s;
@@ -333,6 +360,7 @@ class App {
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
+      if (homelandOpen()) { if (k === 'escape') hideHomeland(this.game); if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       this.rig.keys.add(k);
       const g = this.game, st = this.ui.state;
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
@@ -343,9 +371,10 @@ class App {
       if (st.forge && k !== 'f' && k !== 'escape') return;
       if (k.length === 1 && k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
       else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? 0 }); }
+      else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
-      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null) this.cancel(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } }
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
@@ -397,10 +426,56 @@ class App {
     this.ui.render();
   }
 
+  /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
+  pickFoe(): number {
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(this.mouse, this.engine.camera);
+    const o = rc.ray.origin, d = rc.ray.direction;
+    const ray: Ray = { ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z };
+    return pickEnemy(this.game.world, ray, this.groundValid ? o.distanceTo(this.ground) : Infinity);
+  }
+
+  inspectFoe(i: number, jump = false) {
+    const st = this.ui.state, w = this.game.world;
+    st.selected = null; st.grafting = null;
+    this.inspector.inspect(i);
+    if (jump) { this.rig.glide = { x: w.eX[i], z: w.eZ[i] }; this.rig.wantDist = Math.min(this.rig.wantDist, 58); }
+    this.ui.render();
+  }
+
+  /** Tab: walk the elites, heavies and bosses from the front of the horde backwards */
+  cycleElites(dir: number) {
+    const list = notableEnemies(this.game.world);
+    if (!list.length) return;
+    const at = list.indexOf(this.inspector.idx);
+    this.inspectFoe(list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length], true);
+  }
+
+  /** per frame: live panel, marker, follow camera and portrait aim */
+  private inspectSerial = 0;
+  updateInspector(dt: number) {
+    const I = this.inspector, st = this.ui.state, ph = this.game.run?.phase;
+    if (I.open && (st.screen !== 'game' || st.selected !== null || st.forge || ph === 'draft' || ph === 'victory' || ph === 'defeat')) I.close(st.screen === 'game');
+    this.ui.root.classList.toggle('inspecting', I.open);
+    I.update(dt);
+    const f = I.focus();
+    if (this.rig.panned) { this.rig.panned = false; I.follow = false; }
+    if (!f) { this.inspectView.mark(null); this.inspectSerial = 0; return; }
+    if (I.follow && f.alive) this.rig.glide = { x: f.x, z: f.z };
+    this.inspectView.mark(f, f.tone, heightAt(this.game.map, f.x, f.z));
+    this.inspectView.aim(f, dt, this.inspectSerial !== I.serial);
+    this.inspectSerial = I.serial;
+  }
+
   click() {
     const g = this.game, st = this.ui.state;
-    if (st.screen !== 'game' || !this.groundValid) return;
+    if (st.screen !== 'game') return;
+    this.pick();
+    // a free hand on a foe inspects it; placing, arming and grafting always come first
+    const foe = st.placing === null && !st.arming && st.grafting === null ? this.pickFoe() : -1;
+    if (!this.groundValid) { if (foe >= 0) this.inspectFoe(foe); return; }
     const { x, z } = this.ground;
+    if (foe >= 0 && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) > 1.6 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
     if (st.arming === 'smelter') {
       if (g.placeSmelter(x, z)) { this.sfx.play('build'); this.env?.clearArea?.(x, z, 4.5); st.arming = null; }
       this.ui.render();
@@ -453,11 +528,12 @@ class App {
     }
     st.selected = hit;
     st.grafting = null;
+    this.inspector.close();
     this.ui.render();
   }
 
-  towerAt(x: number, z: number): number | null {
-    let best: number | null = null, bd = 3.2 * 3.2;
+  towerAt(x: number, z: number, reach = 3.2): number | null {
+    let best: number | null = null, bd = reach * reach;
     for (const t of this.game.world.towers) {
       const d = (t.x - x) ** 2 + (t.z - z) ** 2;
       if (d < bd) { bd = d; best = t.id; }
@@ -648,9 +724,11 @@ class App {
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
     this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
+    this.updateInspector(dt);
     this.rig.update(dt);
     this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     this.engine.render();
+    this.inspector.setLive(this.inspectView.render(this.inspector.portraitRect()));
     if (++this.frames === 3) { window.__ready = true; this.loading.remove(); }
   }
 }

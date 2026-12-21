@@ -2,7 +2,7 @@
 // render target and blitted into a scissored rectangle of the canvas under the inspector's portrait frame) and
 // the selection marker (a turning ground ring and a chevron over the head).
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec4, float, time, sin, length, vec2, smoothstep, uniform } from 'three/tsl';
+import { texture, uv, vec4, float, time, sin, length, smoothstep, uniform, renderOutput } from 'three/tsl';
 import type { Engine } from './engine';
 
 export interface Focus { x: number; y: number; z: number; yaw: number; h: number; r: number; lift: number; type?: number }
@@ -107,18 +107,20 @@ export class InspectView {
    * After the main frame: re-render the portrait (every other frame, low resolution) and blit it under `rect`
    * (CSS px, top-left origin). `rect` null skips all work.
    */
-  render(rect: Rect | null, opacity = 1) {
-    if (!rect || rect.w < 8 || rect.h < 8) { this.smooth = null; return; }
+  render(rect: Rect | null, opacity = 1): boolean {
+    if (!rect || rect.w < 8 || rect.h < 8) return false;
     const r = this.engine.renderer;
     const dpr = Math.min(1.5, r.getPixelRatio());
     const W = Math.min(320, Math.round(rect.w * dpr)), H = Math.min(320, Math.round(rect.h * dpr));
     if (!this.rt) {
-      this.rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true });
+      this.rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 });
       const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
       const q = uv();
       // soft vignette so the image melts into the frame
-      const v = smoothstep(0.75, 0.32, length(q.sub(0.5).mul(vec2(1, 1))));
-      m.colorNode = vec4(texture(this.rt.texture, vec2(q.x, q.y.oneMinus())).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade), 1);
+      const v = smoothstep(0.75, 0.32, length(q.sub(0.5)));
+      const lit = texture(this.rt.texture, q).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
+      // tone mapping and sRGB happen here: the renderer's own output pass would squash its full-screen buffer into the rect
+      m.fragmentNode = renderOutput(vec4(lit, 1), r.toneMapping, r.outputColorSpace);
       this.quad = new THREE.QuadMesh(m);
     } else if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H);
     this.fade.value = opacity;
@@ -142,8 +144,10 @@ export class InspectView {
       this.marker.visible = markerVis;
       this.lights.forEach((l, k) => { l.shadow.autoUpdate = auto[k]; });
     }
-    const ac = r.autoClear;
+    const ac = r.autoClear, tm = r.toneMapping, cs = r.outputColorSpace;
     r.autoClear = false;
+    r.toneMapping = THREE.NoToneMapping;
+    r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.setViewport(rect.x, rect.y, rect.w, rect.h);
     r.setScissor(rect.x, rect.y, rect.w, rect.h);
     r.setScissorTest(true);
@@ -151,7 +155,8 @@ export class InspectView {
     r.setScissorTest(false);
     const size = r.getSize(new THREE.Vector2());
     r.setViewport(0, 0, size.x, size.y);
-    r.autoClear = ac;
+    r.autoClear = ac; r.toneMapping = tm; r.outputColorSpace = cs;
+    return true;
   }
 
   dispose() {

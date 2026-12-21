@@ -1,0 +1,179 @@
+/* Monster inspector (src/ui/inspector.ts): a portrait medallion over an iron name plate, and an iron body with
+   tabs. The portrait window is left transparent: the live close-up is drawn into the canvas underneath it. */
+#ui {
+  --el-fire: #ff7a1e; --el-frost: #7fd8ff; --el-lightning: #a8b8ff; --el-gravity: #8a5cff; --el-poison: #8ce03c; --el-arcane: #c46bff; --el-gold: #ffc93c;
+}
+.insp-wrap { position: absolute; right: 10px; top: 108px; width: 372px; display: flex; flex-direction: column; gap: 0; z-index: 4;
+  opacity: 0; transform: translateX(28px); transition: opacity 0.22s ease-out, transform 0.26s cubic-bezier(.2,.9,.3,1.2); pointer-events: none; }
+.insp-wrap.open { opacity: 1; transform: none; pointer-events: auto; }
+
+/* ---- head: medallion + name plate ---- */
+.insp-head { display: flex; align-items: stretch; position: relative; z-index: 1; }
+.insp-portrait { position: relative; flex: none; width: 128px; height: 128px; margin-right: -14px; z-index: 2; }
+/* the bronze ring is a border-image with no fill: the middle stays a window onto the canvas */
+.insp-portrait::after { content: ''; position: absolute; inset: 0; border: 12px solid transparent; pointer-events: none;
+  border-image: var(--frame-tip) var(--frame-tip-slice) / 12px stretch; filter: drop-shadow(0 3px 6px #000c); }
+.insp-portrait.elite::after { filter: drop-shadow(0 0 6px #f2c14e) drop-shadow(0 3px 6px #000c) sepia(0.4) saturate(1.6); }
+.insp-portrait.boss::after { filter: drop-shadow(0 0 8px #ff4a2a) drop-shadow(0 3px 6px #000c) hue-rotate(-20deg) saturate(1.8); }
+/* fallback (no live view: UI harness, fast mode before the first frame): the kind's glyph on dark stone */
+.insp-fallback { position: absolute; inset: 6px; display: grid; place-items: center; background: var(--tex-stone) center / 128px; filter: brightness(0.5); }
+.insp-fallback .gi { width: 64px; height: 64px; filter: drop-shadow(0 2px 4px #000); }
+.insp-portrait.live .insp-fallback { display: none; }
+.insp-portrait.fallen.live .insp-fallback { display: grid; background: none; filter: none; }
+.insp-portrait.fallen.live .insp-fallback .gi { display: none; }
+.insp-slain { position: absolute; left: 10px; right: 10px; bottom: 16px; text-align: center; font: 700 15px 'Cinzel', serif; letter-spacing: 0.2em; color: #ff8a6a;
+  text-shadow: 0 1px 2px #000, 0 0 8px #000; background: linear-gradient(90deg, transparent, #000a 20%, #000a 80%, transparent); padding: 3px 0; text-transform: uppercase; }
+
+.insp-title { flex: 1; min-width: 0; padding: 0 4px 0 14px; border-width: 16px; border-image-width: 16px; }
+.insp-title h2 { font-size: 18px; color: var(--gold-hi); text-shadow: 0 1px 2px #000; line-height: 1.15; padding-right: 26px; }
+.insp-title.elite h2 { color: #ffd76a; text-shadow: 0 0 10px #f2a01e88, 0 1px 2px #000; }
+.insp-title.boss h2 { color: #ffb09a; text-shadow: 0 0 12px #ff3a1a88, 0 1px 2px #000; }
+.insp-epithet { font-family: 'IM Fell English', serif; font-style: italic; font-size: 15px; color: #c9b896; margin: 1px 0 4px; line-height: 1.15; }
+.insp-epithet .aff { font-family: 'Cinzel'; font-style: normal; font-size: 13px; letter-spacing: 0.06em; color: #f2c14e; }
+.insp-x { position: absolute; top: -6px; right: -6px; width: 30px; height: 30px; padding: 0; background: none; border: none; z-index: 3; }
+.insp-x .gi { width: 22px; height: 22px; }
+.insp-x:hover { filter: brightness(1.4); }
+.insp-hp { position: relative; height: 16px; margin: 2px 0 3px; }
+.insp-hp > div { background-image: var(--bar-blood); }
+.insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 12px/12px 'Cinzel'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
+.insp-hp .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #000a; border-left: 1px solid #ffd9a088; }
+.insp-ward { position: relative; height: 12px; margin: 0 0 3px; }
+.insp-ward > div { background-image: var(--bar-mana); }
+.insp-ward span { font-size: 11px; line-height: 7px; }
+.insp-ward.none { display: none; }
+.insp-phase { font-size: 13px; color: #ffb36a; letter-spacing: 0.04em; line-height: 1.2; }
+.insp-phase b { color: #ffd0a0; }
+
+/* ---- body ---- */
+.insp-body { margin-top: -8px; padding: 6px 4px 2px; border-width: 18px; border-image-width: 18px; max-height: calc(100cqh - 360px); min-height: 220px; display: flex; flex-direction: column; }
+.insp-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; font-family: 'Cinzel'; font-size: 14px; }
+.insp-vitals span { display: flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--bone); }
+.insp-vitals .gi { width: 20px; height: 20px; flex: none; }
+.insp-vitals b { font-weight: 700; color: #f6e3b4; text-shadow: 0 1px 1px #000; }
+.insp-vitals b.slow { color: #9fe3ff; }
+.insp-status { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 2px; min-height: 26px; }
+.ist { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px 0 3px; font-size: 13px; line-height: 1;
+  border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; }
+.ist .gi { width: 16px; height: 16px; }
+.ist b { font-family: 'Cinzel'; font-weight: 700; color: #f2e6c8; }
+.ist em { font-style: normal; color: #ffd76a; font-variant-numeric: tabular-nums; }
+.ist small { color: var(--txt2); }
+.ist.bad b { color: #9fd8ff; }
+.ist.none { color: var(--dis); font-style: italic; border: none; }
+.insp-tabs { display: flex; gap: 2px; margin: 4px 0 4px; }
+.insp-tabs .tog { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 13px; height: 32px; }
+.insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; padding: 2px 4px 4px; min-height: 120px; font-size: 14px; line-height: 1.3; }
+.insp-foot { display: flex; gap: 2px; padding-top: 4px; background: var(--divider) center top / 100% 6px no-repeat; }
+.insp-foot .tog { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; height: 32px; padding: 0 4px; flex: 1 1 auto; justify-content: center; }
+.insp-foot .tog[disabled] { filter: grayscale(1) brightness(0.6); pointer-events: none; }
+
+/* wounds */
+.insp-total { display: flex; align-items: baseline; gap: 8px; }
+.insp-total b { font: 900 26px 'Cinzel', serif; color: #ffd9a0; text-shadow: 0 2px 0 #1a0402, 0 0 10px #000; }
+.insp-total small { color: var(--txt2); font-size: 13px; }
+.insp-els { margin: 4px 0; }
+.iel { display: grid; grid-template-columns: 18px 58px 1fr 52px 34px; align-items: center; gap: 4px; height: 20px; font-size: 13px; }
+.iel .gi { width: 18px; height: 18px; }
+.iel .bar { height: 10px; margin: 0; }
+.iel .bar > div { transition: width 0.3s; box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 2px #0006; }
+.iel b { text-align: right; font-family: 'Cinzel'; color: #f2e6c8; font-variant-numeric: tabular-nums; }
+.iel small { color: var(--txt2); text-align: right; }
+.insp-rows > div { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; padding: 2px 0; border-bottom: 1px solid #ffffff10; }
+.insp-rows span { color: var(--txt2); white-space: nowrap; }
+.insp-rows b { color: #f2e6c8; text-align: right; font-weight: 700; }
+.insp-rows small { color: var(--txt2); font-weight: 400; }
+.insp-epitaph { margin: 2px 0 6px; font-family: 'IM Fell English', serif; font-style: italic; font-size: 15px; color: #f0c8b0; }
+.insp-epitaph .gi { width: 16px; height: 16px; vertical-align: -3px; }
+.insp-note { color: var(--txt2); font-style: italic; margin: 6px 0; }
+
+/* defences */
+.insp-res { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 2px 0 6px; }
+.ires { display: flex; flex-direction: column; align-items: center; padding: 3px 0 2px; border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; position: relative; }
+.ires .gi { width: 24px; height: 24px; }
+.ires b { font: 700 13px 'Cinzel'; color: #d8ccb0; }
+.ires.hi b { color: #ff8a6a; } .ires.mid b { color: #ffd07a; } .ires.none b { color: #9be36a; } .ires.pierce b { color: #c46bff; }
+.ires.none, .ires.pierce { filter: brightness(0.92); }
+.ires em { position: absolute; top: -8px; right: -6px; font: 700 10px 'Cinzel'; font-style: normal; color: #1a0a04; background: #ffb04a; padding: 0 2px; border-radius: 2px; box-shadow: 0 1px 2px #000; }
+.insp-notes > div { font-size: 13px; padding: 2px 0; color: var(--txt2); }
+.insp-notes b { color: #f2e6c8; }
+.insp-notes .gi { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* kin */
+.insp-kinhead { font-family: 'Cinzel'; font-size: 14px; color: var(--bone); }
+.insp-kinhead b { font-size: 20px; color: var(--gold-hi); }
+.insp-sub { margin: 6px 0 2px; font-family: 'Cinzel'; font-size: 13px; color: #e0b464; display: flex; gap: 4px; align-items: center; }
+.insp-sub .gi { width: 16px; height: 16px; }
+.ikin { display: flex; align-items: center; gap: 5px; width: 100%; height: 28px; margin: 1px 0; padding: 0 6px; font: 400 14px 'Alegreya Sans SC', sans-serif; color: var(--bone); text-align: left; background: none;
+  border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; }
+.ikin:hover { border-image-source: var(--btn-hover); color: #fff3da; }
+.ikin.elite span { color: #ffd76a; }
+.ikin .gi { width: 18px; height: 18px; }
+.ikin span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ikin small { color: var(--txt2); }
+.hpdot { width: 36px; height: 6px; background: linear-gradient(90deg, #c8382a var(--hp), #2a1410 var(--hp)); border: 1px solid #000; box-shadow: 0 0 0 1px #6a4a2a; }
+
+/* lore */
+.insp-line { margin: 2px 0 6px; font-size: 16px; color: #e6d6b2; line-height: 1.25; }
+.insp-entry { margin: 0 0 6px; color: #cdbf9f; }
+.insp-counsel { margin: 0 0 6px; color: #d8e8c0; font-size: 13px; }
+.insp-counsel .gi { width: 16px; height: 16px; vertical-align: -3px; }
+.insp-counsel.sealed { color: var(--dis); font-style: italic; }
+.insp-kills { font-size: 13px; color: var(--txt2); margin-bottom: 6px; }
+.insp-kills b { color: var(--gold-hi); }
+.insp-kills .gi { width: 16px; height: 16px; vertical-align: -3px; }
+.insp-home { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; text-align: left; background: none; color: var(--bone);
+  border: 10px solid transparent; border-image: var(--btn-primary) var(--btn-slice) fill / 10px stretch; }
+.insp-home:hover { border-image-source: var(--btn-primary-hover); }
+.insp-home > .gi:first-child { width: 34px; height: 34px; filter: drop-shadow(0 0 6px var(--hc)); }
+.insp-home span { flex: 1; display: flex; flex-direction: column; line-height: 1.1; }
+.insp-home small { font-size: 12px; color: var(--txt2); letter-spacing: 0.12em; }
+.insp-home b { font-family: 'Cinzel'; font-size: 15px; color: #fff1d6; }
+
+@container ui (max-height: 760px) {
+  .insp-wrap { top: 104px; }
+  .insp-body { max-height: calc(100cqh - 370px); }
+}
+
+/* ---- homeland page ---- */
+#homeland { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: radial-gradient(ellipse at center, #0008, #000d 80%); }
+#homeland.open { display: grid; animation: hlIn 0.35s ease-out; }
+@keyframes hlIn { from { opacity: 0; } to { opacity: 1; } }
+.hl-page { width: min(920px, 92vw); max-height: 92vh; display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: auto auto 1fr; gap: 0 18px; padding: 0; overflow: hidden;
+  animation: hlRise 0.45s cubic-bezier(.2,.9,.3,1.1); }
+@keyframes hlRise { from { transform: translateY(24px) scale(0.98); } to { transform: none; } }
+.hl-art { grid-row: 1 / 4; min-height: 440px; background: #0c0a08 center / cover no-repeat; position: relative; box-shadow: inset 0 0 60px #000, inset 0 0 0 1px #0008; }
+.hl-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, #0a0806e6); pointer-events: none; }
+.hl-name { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 1; }
+.hl-name small { font-family: 'Cinzel'; font-size: 13px; letter-spacing: 0.18em; color: #d8c7a0; text-transform: uppercase; }
+.hl-name h1 { font-family: 'Pirata One', 'Cinzel', serif; font-weight: 400; font-size: 38px; line-height: 1.05; color: var(--hc); text-shadow: 0 2px 0 #000, 0 0 18px #000, 0 0 30px color-mix(in srgb, var(--hc) 40%, transparent); }
+.hl-text { padding: 12px 8px 0 0; font-size: 15px; line-height: 1.4; color: #d9cbab; overflow-y: auto; max-height: 52vh; }
+.hl-text p { margin: 0 0 8px; }
+.hl-text p.first::first-letter { float: left; font: 400 46px/0.9 'Pirata One', serif; color: var(--hc); padding: 4px 6px 0 0; text-shadow: 0 2px 0 #000; }
+.hl-motto { font-size: 16px; color: #e8d6a8; }
+.hl-kinds { padding: 4px 8px 0 0; display: flex; flex-direction: column; gap: 3px; }
+.hl-kind { display: grid; grid-template-columns: 24px 1fr auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 2px 6px;
+  border: 10px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 10px stretch; }
+.hl-kind .gi { width: 24px; height: 24px; grid-row: 1 / 3; }
+.hl-kind b { font-family: 'Cinzel'; color: var(--gold-hi); font-size: 15px; }
+.hl-kind small { grid-column: 2; color: var(--txt2); font-style: italic; font-size: 13px; }
+.hl-kind em { grid-row: 1 / 3; grid-column: 3; font-style: normal; font-family: 'Cinzel'; font-size: 13px; color: #e8dcc0; }
+.hl-nav { position: absolute; left: 12px; top: 12px; display: flex; gap: 2px; z-index: 2; }
+.hl-nav .tog { min-width: 40px; height: 38px; }
+.hl-nav .tog .gi { width: 22px; height: 22px; }
+.hl-page .insp-x { top: 6px; right: 6px; }
+@container ui (max-height: 760px) { .hl-art { min-height: 380px; } .hl-text { max-height: 44vh; font-size: 14px; } }
+
+/* ---- codex bestiary ---- */
+.best-home { margin: 0 0 10px; }
+.best-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 10px; background: none; color: var(--bone); text-align: left;
+  border: 10px solid transparent; border-image: var(--btn-primary) var(--btn-slice) fill / 10px stretch; }
+.best-head:hover { border-image-source: var(--btn-primary-hover); }
+.best-head > .gi { width: 30px; height: 30px; filter: drop-shadow(0 0 6px var(--hc)); }
+.best-head b { flex: 1; font-family: 'Cinzel'; font-size: 17px; color: #fff1d6; }
+.best-head small { font-family: 'Cinzel'; font-size: 13px; color: var(--txt2); display: inline-flex; align-items: center; gap: 2px; }
+.best-head small .gi { width: 14px; height: 14px; }
+.codex-item.best .lore { font-size: 15px; margin: 2px 0; }
+.best-counsel { color: #d8e8c0; font-size: 14px; }
+.best-counsel .gi, .best-kills .gi, .codex-item.best small .gi { width: 15px; height: 15px; vertical-align: -3px; }
+/* the wave plate yields its corner while a foe is under the glass */
+#ui.inspecting #wavepanel { display: none; }
