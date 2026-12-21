@@ -229,7 +229,7 @@ export class Game {
       const actEnd = r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES;
       r.rerolls = 0;
       if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave); }
-      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; this.toast(`The Hollow Road offers no spoils: +${gg} gold`, 'info'); }
+      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road offers no spoils: +${gg} gold`, 'info'); }
       else { r.phase = 'draft'; r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0, ascensionDiff(r.ascension).draftCards); }
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed);

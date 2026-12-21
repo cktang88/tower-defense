@@ -18,6 +18,8 @@ const GRAVITY = 28;
 const MAX_PROJECTILES = 6000;
 const MAX_FIELDS = 400;
 const MAX_FAMILIARS = 500;
+/** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
+const BRIDGE_GRACE = 5;
 
 export interface Proj extends Projectile {
   element2?: ElementId;
@@ -151,6 +153,8 @@ export class World implements HordeView {
   bridgeHp: number[] = [];
   bridgeMax: number[] = [];
   bridgeDown: number[] = [];
+  /** seconds a freshly rebuilt span ignores blasts, so the waiting horde can actually cross */
+  bridgeGrace: number[] = [];
   stats2 = { bridgesBroken: 0 };
   hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
@@ -216,7 +220,7 @@ export class World implements HordeView {
   constructor(map: MapData, seed = 1) {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
-    for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); }
+    for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
     for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
     // road sample points for mine layers
     for (const p of map.paths) for (let s = 4; s < p.length - 8; s += 3) {
@@ -540,7 +544,7 @@ export class World implements HordeView {
     if (radius < 2.5) return;
     const bs = this.map.bridges;
     for (let b = 0; b < bs.length; b++) {
-      if (this.bridgeDown[b] > 0) continue;
+      if (this.bridgeDown[b] > 0 || this.bridgeGrace[b] > 0) continue;
       const br = bs[b];
       if (hypot2(x - br.x, z - br.z) > br.halfLength + radius) continue;
       this.bridgeHp[b] -= radius * (gen <= 1 ? 1 : 0.5);
@@ -1970,9 +1974,10 @@ export class World implements HordeView {
     }
     this.bridgeDownCount = 0;
     for (let b = 0; b < this.bridgeDown.length; b++) {
+      if (this.bridgeGrace[b] > 0) this.bridgeGrace[b] = Math.max(0, this.bridgeGrace[b] - dt);
       if (this.bridgeDown[b] <= 0) continue;
       this.bridgeDown[b] -= dt;
-      if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.announcements.push('The Foundry golems have rebuilt a bridge'); }
+      if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.bridgeGrace[b] = BRIDGE_GRACE; this.announcements.push('The Foundry golems have rebuilt a bridge'); }
       else this.bridgeDownCount++;
     }
     this.triggerBudget = 260;

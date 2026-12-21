@@ -85,3 +85,18 @@ test('continuing into endless plans wave 22, not the Twin Warlords again', () =>
   assert.equal(g.run.plan.number, TOTAL_WAVES + 1);
   assert.equal(g.run.plan.boss, false);
 });
+
+test('on the Hollow Road a cleared wave returns to the build phase (once)', () => {
+  const g = fresh();
+  g.run.road = 'hollow';
+  g.run.wave = 8;
+  g.startWave();
+  g.world.spawnQueue.length = 0;
+  for (let i = 0; i < g.world.eCount; i++) if (g.world.eAlive[i]) g.world.hurt(i, 1e12, 'arcane', 0, false, 9);
+  g.update(0.05);
+  const gold = g.world.gold, lives = g.world.lives;
+  assert.equal(g.run.phase, 'build');
+  for (let k = 0; k < 20; k++) g.update(0.05);
+  assert.equal(g.world.gold, gold, 'the wave is not re-finished every frame');
+  assert.equal(g.world.lives, lives);
+});

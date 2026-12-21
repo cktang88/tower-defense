@@ -1,7 +1,7 @@
 // Simulation regressions found by tools/fuzz/fuzz.mts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap } from '../src/sim/map';
+import { generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX, AFFIX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import type { Recipe } from '../src/sim/components';
@@ -74,4 +74,18 @@ test('a silenced or wrecked tower casts no bonus spells from kills its shots lan
   w.wreckTower(t);
   kill();
   assert.equal(w.stats.triggers, 1, 'silenced / wrecked towers stay silent');
+});
+
+test('a rebuilt bridge holds long enough to cross: constant blasts cannot stall a wave forever', () => {
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  w.heroEnabled = false;
+  const br = map.bridges[0], p = map.paths[0];
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  let sOn = 0;
+  for (let s = 0; s < p.length; s += 0.5) { pathPoint(p, s, P); if (w.bridgeAt(P.x, P.z) === 0) { sOn = s; break; } }
+  const orc = w.spawn(ENEMY_INDEX.orc, 0, 0, 100, Math.max(0, sOn - 10));
+  // the towers keep shelling the crossing, as they do when a warlord waits at the edge
+  for (let k = 0; k < 90 * 30; k++) { for (let b = 0; b < 30; b++) w.explode(br.x, 0, br.z, 5, 0, 'fire', 0, 1, 0, false); w.tick(1 / 30); }
+  assert.ok(!w.eAlive[orc] || w.eS[orc] > sOn + 24, `the orc crossed (or fell) instead of waiting forever at s=${w.eS[orc].toFixed(1)} (bridge at ${sOn})`);
 });
