@@ -9,6 +9,7 @@ import {
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
+import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
@@ -24,6 +25,20 @@ export const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? 
 /** Icon for a rune key such as 'delivery:bolt'. */
 const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(`${PART_PREFIX[c]}-${id}`); };
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
+/** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
+const ROAD_SPLIT: Record<string, [string, string]> = {
+  ember: ['Every kill pays 40% more gold', 'Foes march 20% faster all act'],
+  bones: ['Harvest their Cores: more Keystone finds', '3 champions join every wave all act'],
+  forge: ['Tower level-ups cost 35% less all act', 'Lose 15 integrity now'],
+  hollow: ['Take 2 relics now', 'No spoils after waves all act (a little gold instead)'],
+  blood: ['Cataclysms charge twice as fast all act', 'Foes have 25% more HP all act'],
+};
+const EVENT_SPLIT: Record<string, [string, string]> = {
+  altar: ['Receive a random Epic or Legendary relic', 'Bleed 20 integrity into the altar'],
+  bounty: ['Each champion drops a harvestable Core', 'Next wave brings 6 extra champions with rare affixes'],
+  tithe: ['Every tower gains +1 level', 'Pay half your gold'],
+  pact: ['Gain 100 Cataclysm charge; next wave pays +150% gold', 'Next wave: Greed +3 for free (more foes)'],
+};
 /** Toast text from the game carries Unicode glyphs; the skin shows a baked icon instead. */
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
 const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic: 'evolution' };
@@ -62,6 +77,9 @@ export class UI {
       `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><b>${icon('s-' + sp.id)} ${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
+  /** reward-screen juice: reveals, hover tilt, the pick, particles (ui/reward.ts) */
+  fx: RewardFX;
+  private evoSeen = -1;
   private els: Record<string, HTMLElement> = {};
   private champions: { key: string; towers: Tower[] } = { key: '', towers: [] };
   private last: Record<string, string> = {};
@@ -95,6 +113,8 @@ export class UI {
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('mousemove', (e) => this.onHover(e));
     root.addEventListener('mouseleave', () => this.els.tip.classList.add('hidden'));
+    this.fx = new RewardFX(root);
+    this.fx.settings = () => game.meta.settings;
     game.on(() => this.render());
   }
 
@@ -344,6 +364,11 @@ export class UI {
     else if (g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = this.forgeHTML();
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
+    // an evolution found for the first time gets its own moment over the battlefield
+    const evos = g.meta.evolutions;
+    if (this.evoSeen >= 0 && evos.length > this.evoSeen && st.screen === 'game') { const v = EVOLUTIONS.find((e) => e.id === evos[evos.length - 1]); if (v) this.fx.evolution(v.name, v.blurb); }
+    this.evoSeen = evos.length;
+    this.fx.scan();
   }
 
   private menuHTML() {
@@ -440,42 +465,44 @@ export class UI {
 
   private draftHTML() {
     const g = this.game, r = g.run;
-    const cards = r.draft!.map((c, i) => {
-      let ico = icon('star'), name = '', blurb = '', kind = '', rar = 0, color = 'var(--bone)';
-      if (c.kind === 'part') { const p = partInfo(c.id)!; ico = partIcon(c.id); name = p.name; blurb = p.blurb; kind = `NEW RUNE · ${CAT_LABEL[partCategory(c.id)]}`; rar = p.rarity; if (partCategory(c.id) === 'element') color = ELC[c.id.split(':')[1] as ElementId]; }
-      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; ico = icon('r-' + c.id); name = p.name; blurb = p.blurb; kind = 'RELIC'; rar = p.rarity; color = 'var(--gold-hi)'; }
-      if (c.kind === 'gold') { ico = icon('treasure'); name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
-      if (c.kind === 'integrity') { ico = icon('repair'); name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
-      if (c.kind === 'event') { const e = EVENTS[c.id]; ico = icon('ev-' + c.id); name = e.name; blurb = e.blurb; kind = 'CROSSROADS'; rar = 2; color = e.color; }
-      if (c.kind === 'road') { const e = ROADS[c.id]; ico = icon('road-' + c.id); name = e.name; blurb = e.blurb; kind = 'THE ROAD AHEAD'; rar = 3; color = e.color; }
-      if (c.kind === 'ability') { ico = icon('power'); name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
-      let hint = '';
+    const cards: RewardCard[] = r.draft!.map((c, i) => {
+      const base = { act: 'draft', arg: i };
       if (c.kind === 'part') {
+        const p = partInfo(c.id)!, [cat, id] = c.id.split(':');
+        const pl = partLine(cat, id, r.blueprints[0]?.delivery);
         const pid = c.id.split(':')[1];
         const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return src.includes(`'${pid}'`) || src.includes(`"${pid}"`); }).slice(0, 2);
-        if (evos.length) hint = `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>`;
-        const cost = partInfo(c.id)?.cost;
-        if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
+        const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>` : '';
+        return { ...base, tier: p.rarity as Tier, type: `New rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: partIcon(c.id), fly: '#blueprints',
+          accent: cat === 'element' ? ELC[id as ElementId] : undefined, gain: pl.line, price: p.cost ? `Costs ${p.cost} gold every time a tower uses it` : undefined,
+          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra };
       }
-      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big">${ico}</div><h3 style="color:${color}">${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR_NAME[rar] : c.kind === 'event' ? 'Bargain' : c.kind === 'road' ? 'Oath' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
-    }).join('');
-    if (r.draft?.[0]?.kind === 'road') return `<div class="panel" data-screen style="width:820px"><h1>The Road to Act ${r.wave / 7 + 1}</h1>
+      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic · lasts the whole run', name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
+      if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#topbar .plaque.gold' };
+      if (c.kind === 'integrity') return { ...base, tier: 0, type: 'Repair', name: 'Heart Mortar', ico: icon('repair'), accent: '#ff6a5a', gain: `+${c.amount} integrity now and +10 max`, rarity: 'Boon', fly: '.orb.heart' };
+      if (c.kind === 'ability') return { ...base, tier: 0, type: 'Power', name: 'Cataclysm Charge', ico: icon('power'), accent: '#5fe1ff', gain: `+${c.amount} charge for your Cataclysm spells`, rarity: 'Boon', fly: '.orb.mana' };
+      if (c.kind === 'event') { const e = EVENTS[c.id], sp = EVENT_SPLIT[c.id]; return { ...base, tier: 2, type: 'Crossroads · a bargain', name: e.name, ico: icon('ev-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Bargain' }; }
+      const e = ROADS[c.id], sp = ROAD_SPLIT[c.id];
+      return { ...base, tier: 2, type: 'The road ahead · all act', name: e.name, ico: icon('road-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Oath', fly: '#wavebox' };
+    });
+    const html = rewardCardsHTML(cards, `d${r.wave}:${r.draft!.map((c) => JSON.stringify(c)).join(',')}`);
+    if (r.draft?.[0]?.kind === 'road') return `<div class="panel rw-panel" data-screen style="width:840px"><h1>The Road to Act ${r.wave / 7 + 1}</h1>
       <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act.</p>
-      <div class="cards">${cards}</div></div>`;
-    return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
+      ${html}</div>`;
+    return `<div class="panel rw-panel" data-screen style="width:840px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>
-      <div class="cards">${cards}</div>
+      ${html}
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll (<i class="coin"></i>${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
   }
 
   private endHTML() {
     const g = this.game, r = g.run, s = g.world.stats;
     const win = r.phase === 'victory';
-    return `<div class="panel parch mt-end" data-screen style="width:960px"><h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
+    return `<div class="panel parch mt-end" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}" style="width:960px"><h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
       <p class="lore" style="text-align:center">${win ? 'The Warlords are ash. The Foundry endures… for now.' : `The horde broke through on wave ${r.wave}.`}</p>
       <div class="endstats">
         <span>Waves survived</span><span>${r.wave}</span>
-        <span>Enemies slain</span><span>${s.kills.toLocaleString()}</span>
+        <span>Enemies slain</span><span data-count="${s.kills}">${s.kills.toLocaleString()}</span>
         <span>Most alive at once</span><span>${s.maxOnScreen.toLocaleString()}</span>
         <span>Damage dealt</span><span>${fmt(s.damage)}</span>
         <span>Biggest hit</span><span>${fmt(s.biggestHit)}</span>
@@ -485,7 +512,7 @@ export class UI {
         <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
         <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
         <span>Relics</span><span>${r.relics.length}</span>
-        <span>Essence earned</span><span>${icon('essence')} ${r.essence}</span>
+        <span>Essence earned</span><span>${icon('essence')} <b data-count="${r.essence}">${r.essence}</b></span>
       </div>
       ${recapHTML(g)}
       ${this.analyticsHTML()}

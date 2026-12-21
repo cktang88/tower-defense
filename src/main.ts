@@ -168,6 +168,7 @@ class App {
     this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground
     try { this.fx.prewarm(); } catch { /* optional */ }
     this.ui = new UI(this.game, document.getElementById('ui')!);
+    this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.ui.onStart = (o) => this.beginRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();

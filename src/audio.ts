@@ -14,6 +14,8 @@ type Kind =
   | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'horn' | 'build' | 'leak' | 'levelup'
   | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder';
 
+export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
+
 export type MusicState = 'menu' | 'build' | 'wave' | 'boss' | 'victory' | 'defeat';
 
 const GAP: Record<Kind, number> = {
@@ -691,6 +693,47 @@ export class Sfx {
       case 'nova': this.swell(0.18, 0.12, 600, 3000, 1); this.burst(0.4, 0.14, 2500, 0.8, 'lowpass', 0.17); break;
       case 'death': this.burst(0.08, 0.05, 1800, 1, 'bandpass'); break;
       case 'land': this.burst(0.15, 0.15, 500); break;
+    }
+  }
+
+  /** reward-screen stingers (src/ui/reward.ts): deal, rarity build-up, a flip per rarity, pick, burn, land */
+  uiSting(k: UiSting) {
+    if (!this.ctx || !this.master || this.volume <= 0) return;
+    const c = this.ctx, t = c.currentTime + 0.01, m = this.master;
+    switch (k) {
+      case 'deal': this.burst(0.09, 0.05, 5200, 0.9, 'highpass', 0, 2600); break; // card slide
+      case 'charge2': this.swell(0.45, 0.06, 900, 4200, 3); break;
+      case 'charge3': // rising shimmer and a held low drone under it
+        this.swell(0.9, 0.1, 500, 6000, 4); this.tone('sine', 98, 98, 1.1, 0.12);
+        for (let i = 0; i < 6; i++) this.tone('sine', 2000 + i * 350, 2000 + i * 350, 0.12, 0.012, 0.15 * i);
+        break;
+      case 'flip0': this.burst(0.05, 0.08, 2400, 2, 'bandpass'); this.tone('triangle', 660, 640, 0.12, 0.05); break;
+      case 'flip1': // two-note chime
+        this.burst(0.05, 0.08, 3000, 2, 'bandpass');
+        this.tone('triangle', 880, 880, 0.35, 0.06); this.tone('triangle', 1318, 1318, 0.45, 0.05, 0.08);
+        break;
+      case 'flip2': // three-note arpeggio with a glassy shimmer
+        this.burst(0.06, 0.1, 3600, 2, 'bandpass');
+        [784, 988, 1319].forEach((f, i) => this.tone('triangle', f, f, 0.5, 0.06, i * 0.06));
+        this.burst(0.7, 0.05, 9000, 1, 'highpass', 0.1, 6000);
+        break;
+      case 'flip3': { // legendary: bell, choir swell, sub hit, sparkle tinkles
+        this.bell(t, 74, 1, m); this.bell(t + 0.02, 62, 0.7, m);
+        this.sub(t, 1.4, 0.45, m);
+        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+        g.connect(m);
+        for (const n of [62, 66, 69, 74, 78]) for (const det of [-7, 7]) {
+          const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = det;
+          const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+          o.connect(lp).connect(g); o.start(t); o.stop(t + 2.7);
+        }
+        for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 3200; this.tone('sine', f, f, 0.3, 0.02, 0.12 + i * 0.07 + Math.random() * 0.04); }
+        this.duckMusic(0.45, 1.2);
+        break;
+      }
+      case 'pick': this.tone('sine', 150, 50, 0.25, 0.22); this.burst(0.12, 0.12, 1400); this.tone('triangle', 1760, 1760, 0.15, 0.05, 0.08); break;
+      case 'burn': this.burst(0.5, 0.06, 1800, 0.7, 'lowpass', 0, 300); for (let i = 0; i < 4; i++) this.burst(0.03, 0.04, 2500 + Math.random() * 2500, 4, 'bandpass', Math.random() * 0.4); break;
+      case 'land': this.tone('triangle', 1320, 1320, 0.08, 0.05); this.tone('triangle', 1980, 1980, 0.14, 0.04, 0.05); break;
     }
   }
 
