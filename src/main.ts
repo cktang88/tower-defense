@@ -158,7 +158,7 @@ class App {
     if (this.env) { this.engine.scene.remove(this.env.group); }
     if (this.fortress) this.engine.scene.remove(this.fortress.group);
     this.env = buildEnvironment(this.engine, g.map);
-    this.env.setBiome(g.biome);
+    this.env.setBiome(g.biome); this.horde.setBiome(g.biome);
     this.lastBiome = g.biome;
     this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
     this.engine.scene.add(this.fortress.group);
@@ -409,7 +409,7 @@ class App {
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     if (st.screen === 'menu') { this.rig.yaw += dt * 0.03; }
     // biome change between acts
-    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.lastBiome = g.biome; }
+    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.lastBiome = g.biome; }
     if (g.run && g.run.phase !== this.lastPhase) {
       if (g.run.phase === 'wave') this.sfx.play('horn');
       if (g.run.phase === 'victory') this.ui.banner('Victory', 'The Foundry endures');
