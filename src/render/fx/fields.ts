@@ -364,19 +364,22 @@ export class FieldRenderer {
           break;
         }
         case 'venom': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.55 * env, DGLOW.VENOM, 0, seed * 6, seed);
-          const nc = Math.min(8, Math.max(2, Math.round(R * 0.9)));
+          // ground-hugging and translucent (<= ~0.35): units, bosses especially, must read through it
+          const onBoss = bd < 0.99;
+          const Rv = onBoss ? R * 0.55 : R;
+          glowDecals.add(f.x, gy, f.z, Rv, L.body[0], L.body[1], L.body[2], 0.35 * env, DGLOW.VENOM, 0, seed * 6, seed);
+          const nc = onBoss ? 0 : Math.min(5, Math.max(2, Math.round(R * 0.6)));
           for (let i = 0; i < nc; i++) {
             const h = fract1(seed * 9.1 + i * 0.6180339), h2 = fract1(seed * 5.3 + i * 0.7548776);
             const a = h * 6.283 + time * 0.15 * (h2 - 0.5), rr = Math.sqrt(h2) * R * 0.6;
-            sprites.add(f.x + Math.cos(a) * rr, gy + 0.9 + h * 0.6, f.z + Math.sin(a) * rr, R * (0.9 + h2 * 0.6), L.edge[0] * 2, L.body[1], L.body[2], 0.16 * env, SPR.CLOUD, 0, 1, h * 10);
+            sprites.add(f.x + Math.cos(a) * rr, gy + 0.35, f.z + Math.sin(a) * rr, R * (0.5 + h2 * 0.3), L.edge[0] * 2, L.body[1], L.body[2], 0.07 * env, SPR.CLOUD, 0, 0.5, h * 10);
           }
-          st.acc += dt * R * 4 * B * env;
+          st.acc += dt * Rv * 3 * B * env;
           while (st.acc >= 1) {
             st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.85;
+            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * Rv * 0.85;
             const x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
-            alpha.emit(x, gy + 0.5, z, (Math.random() - 0.5) * 0.6, 0.5, (Math.random() - 0.5) * 0.6, 2.6, R * 0.4, R * 0.9, -0.1, 0.6, 0.09, 0.22, 0.02, 0.32, ALPHA.MIST);
+            alpha.emit(x, gy + 0.2, z, (Math.random() - 0.5) * 0.6, 0.15, (Math.random() - 0.5) * 0.6, 2.2, Math.min(1.4, R * 0.25), Math.min(2.6, R * 0.5), 0, 0.6, 0.09, 0.22, 0.02, 0.14, ALPHA.MIST);
             if (Math.random() < 0.6) add.emit(x, gy + 0.1, z, 0, 0.8 + Math.random(), 0, 0.7, 0.22, 0.32, 0, 1, L.core[0], L.core[1], L.core[2], 1.1, ADD.GLOW);
           }
           break;

@@ -99,6 +99,16 @@ export class FxRenderer {
   private beamMain = new Float32Array(3 * BEAM_PTS);
   private beamH1 = new Float32Array(3 * BEAM_PTS);
   private beamH2 = new Float32Array(3 * BEAM_PTS);
+  /** per-point width taper for beams: full at both ends, thin through the middle */
+  private beamTaper = (() => {
+    const w = new Float32Array(BEAM_PTS);
+    for (let k = 0; k < BEAM_PTS; k++) {
+      const f = k / (BEAM_PTS - 1);
+      const e = Math.max(Math.max(0, 1 - f / 0.28), Math.max(0, (f - 0.62) / 0.38));
+      w[k] = 0.4 + 0.6 * e * e * (3 - 2 * e);
+    }
+    return w;
+  })();
   private projScratch: Projectile[] = [];
   private m = 1; // particle count multiplier from budget
   private level: 0 | 1 | 2 = 0;
@@ -612,11 +622,12 @@ export class FxRenderer {
         this.burst(this.alpha, x, y + 0.5, z, nS, R * 1.5, R * 4, 1.0, 0.6, 1.0, 0.3, 0.2, 14, 0.8, C17, 0.95, ALPHA.DROP, 0.05, y);
         for (let i = 0; i < Math.round((4 + R) * this.m); i++) {
           const a = rnd() * 6.283, r = R * rnd() * 0.7;
-          this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.08, 0.2, 0.02, 0.4, ALPHA.MIST);
+          this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.08, 0.2, 0.02, 0.16, ALPHA.MIST);
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 0.7, ADD.GLOW);
-        this.decal(false, x, gy, z, R * 1.1, L.body, 0.6, 3.5, DGLOW.VENOM);
-        this.decal(true, x, gy - 0.01, z, R * 1.0, C7, 0.8, 4, DDARK.SPLAT);
+        const rb = this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1;
+        this.decal(false, x, gy, z, R * 1.0 * rb, L.body, 0.35, 3.5, DGLOW.VENOM);
+        this.decal(true, x, gy - 0.01, z, R * 0.9 * rb, C7, 0.35, 4, DDARK.SPLAT);
         break;
       }
       case 'arcane': {
@@ -810,7 +821,7 @@ export class FxRenderer {
     }
     if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
     if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
-    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 0.5, 2, DGLOW.VENOM);
+    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9 * (this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1), L.body, 0.3, 2, DGLOW.VENOM);
     this.shake += 0.03 * R;
   }
 
@@ -895,7 +906,7 @@ export class FxRenderer {
       const b = list[i];
       const L = LOOK[b.element];
       const I = Math.max(0.2, b.intensity);
-      const w = Math.max(0.5, b.width * 2.4) * (0.8 + 0.3 * I) * this.thin;
+      const w = Math.max(0.4, b.width * 1.8) * (0.8 + 0.3 * I) * this.thin;
       // sinuous core + two helix strands twisting round it
       let ax = b.x1 - b.x0, ay = b.y1 - b.y0, az = b.z1 - b.z0;
       const len = Math.hypot(ax, ay, az) || 1; ax /= len; ay /= len; az /= len;
@@ -919,10 +930,12 @@ export class FxRenderer {
         H1[k * 3] = bx + px * c1 + qx * s1; H1[k * 3 + 1] = by + py * c1 + qy * s1; H1[k * 3 + 2] = bz + pz * c1 + qz * s1;
         H2[k * 3] = bx - px * c1 - qx * s1; H2[k * 3 + 1] = by - py * c1 - qy * s1; H2[k * 3 + 2] = bz - pz * c1 - qz * s1;
       }
-      this.ribbons.strip(M, N, w * 2.2, L.edge[0], L.edge[1], L.edge[2], 0.22 * I, RIB.BEAM);
-      this.ribbons.strip(M, N, w * 0.8, L.body[0], L.body[1], L.body[2], 0.9 * I, RIB.BEAM);
-      this.ribbons.strip(H1, N, w * 0.3, L.accent[0], L.accent[1], L.accent[2], 0.5 * I, RIB.BOLT);
-      this.ribbons.strip(H2, N, w * 0.3, L.accent[0], L.accent[1], L.accent[2], 0.5 * I, RIB.BOLT);
+      const T = this.beamTaper;
+      this.ribbons.strip(M, N, w * 1.8, L.edge[0], L.edge[1], L.edge[2], 0.18 * I, RIB.BEAM, T);
+      this.ribbons.strip(M, N, w * 0.7, L.body[0], L.body[1], L.body[2], 0.85 * I, RIB.BEAM, T);
+      // helix strands only show near the ends (BOLT style has no length fade, so the taper does it)
+      this.ribbons.strip(H1, N, w * 0.22, L.accent[0], L.accent[1], L.accent[2], 0.4 * I, RIB.BOLT, T);
+      this.ribbons.strip(H2, N, w * 0.22, L.accent[0], L.accent[1], L.accent[2], 0.4 * I, RIB.BOLT, T);
       const flick = 0.85 + 0.3 * rnd();
       this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick, L.body[0], L.body[1], L.body[2], 0.9 * I, SPR.STAR, 6, 1, rnd());
       this.sprites.add(b.x1, b.y1, b.z1, w * 5, L.body[0], L.body[1], L.body[2], 0.2 * I, SPR.GLOW);

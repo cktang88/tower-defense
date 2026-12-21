@@ -68,7 +68,8 @@ export class RibbonPool {
         const pulse = pow(sin(along.mul(0.9).sub(t.mul(28))).mul(0.5).add(0.5), 6).mul(0.5);
         const fil = pow(float(1).sub(abs(mx_noise_float(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.7);
         const start = ss(0.0, 0.03, frac);
-        const farFade = mix(float(1), float(0.3), ss(0.35, 1.0, frac));
+        // brightest at the source and the target, faint across the middle (long beams must not paint the screen)
+        const farFade = mix(float(0.2), float(1), max(ss(0.28, 0.0, frac), ss(0.62, 1.0, frac)));
         const sat = col.mul(core.mul(float(1).add(pulse)).add(body.mul(0.7)).add(fil.mul(body)));
         out.assign(white.mul(hair).add(sat).mul(start).mul(farFade));
       });
