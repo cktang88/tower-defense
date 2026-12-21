@@ -89,14 +89,15 @@ export class UI {
   }
   private show(id: string, on: boolean) { this.els[id].classList.toggle('hidden', !on); }
 
-  banner(text: string, sub = '') {
+  banner(text: string, sub = '', kind = '') {
     const b = this.els.banner;
+    b.classList.toggle('boss', kind === 'boss');
     b.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
     clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => b.classList.remove('show'), 2600);
+    this.bannerTimer = window.setTimeout(() => b.classList.remove('show'), kind === 'boss' ? 3600 : 2600);
   }
 
   // =================================================================== render

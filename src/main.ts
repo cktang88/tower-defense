@@ -75,6 +75,7 @@ class App {
   hero!: HeroRenderer;
   palisades!: BarricadeRenderer;
   militia!: MilitiaRenderer;
+  private bossSeen = new Set<number>();
   economy!: EconomyRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
@@ -487,8 +488,12 @@ class App {
     if (g.run.phase === 'wave') for (let i = 0; i < w.eCount && bosses.length < 2; i++) {
       if (!w.eAlive[i]) continue;
       const d = ENEMY_TYPES[w.eType[i]];
-      if (d.kind === 'boss' || d.kind === 'juggernaut') bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
+      if (d.kind === 'boss' || d.kind === 'juggernaut') {
+        bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
+        if (!this.bossSeen.has(i)) { this.bossSeen.add(i); this.ui.banner(d.name, d.kind === 'boss' ? `☠ ${d.blurb}` : d.blurb, 'boss'); this.rig.shake = Math.max(this.rig.shake, 0.6); }
+      }
     }
+    if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
