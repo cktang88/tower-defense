@@ -44,7 +44,8 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
   - **Overclock** (O) doubles fire rate until the tower overheats.
   - **Graft** fuses two towers into a dual-element hybrid.
   - **Mutate** adds a random modifier.
-- **Foundry Golem** (G, then click): a hero that slams and knocks foes flying, levels up, and reforms if it falls.
+- **Foundry Golem** (G, then click): a hero that slams and knocks foes flying, levels up, and reforms if it falls. R = Earthshatter, H = Hold the Line.
+- **Palisades** (B, then click a road): spiked timber walls that hold the horde in your kill zones. They mend between waves.
 - **Enemy harvesting**: elite champions drop affix **Cores** (Molten, Hasted, Splitter…). Socket two into any tower.
 - **Physics and destruction**:
   - Gravity lifts and flings the horde; knockback throws enemies off cliffs.

@@ -247,7 +247,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>Space</kbd> pause`);
+    this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>Space</kbd> pause`);
     this.renderModal();
   }
 
