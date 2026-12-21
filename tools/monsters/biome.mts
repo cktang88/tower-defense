@@ -1,6 +1,6 @@
 // Lightrender scene: a horde crowd at the gameplay camera on a biome's ground, lit with that biome's sun/hemi and
 // with the horde material's biome uniforms (fill, cool rim) set as HordeRenderer.setBiome does.
-//   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=4] [DIST=85] [FOV=38] [EXPO=1.0]  (defaults = the agreed review command: game light intensities, exposure 1.0)
+//   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=4 (N=1: contrast.py's h is then one unit's height)] [DIST=85] [FOV=38] [EXPO=1.0]  (defaults = the agreed review command: game light intensities, exposure 1.0)
 //   node --import tsx tools/lightrender/shot.mts tools/monsters/biome.mts out.png 1280 720
 // Frames: t=0 renders the empty ground (units sunk below it), t=1 the crowd, so contrast can be measured by diffing.
 import type * as T from 'three/webgpu';
@@ -66,7 +66,7 @@ export default async (THREE: typeof T, TSL: any) => {
     x += R * 0.5; // clear gap between kinds (contrast.py splits kinds at x gaps)
     for (let i = 0; i < N; i++) {
       const px = x + (i % cols) * step + ((i * 0.37) % 1) * 0.3, pz = Math.floor(i / cols) * step;
-      data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0], i * 28);
+      data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), R / H, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0], i * 28);
       inst.push({ ib: null, data, c: ta.clips[clip] ?? ta.clips.walk, u: (i * 0.37) % 1, y: i * 28 + 1 });
     }
     const ib = new THREE.InstancedInterleavedBuffer(data, 28, 1);
