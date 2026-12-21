@@ -232,6 +232,7 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
   if (eye) { c = eye.c; em = eye.em; rough = eye.rough; metal = 0; } else if (bc.emis > 0) {
     // crystals, flame, embers: hot core, darker facets toward the edges
     const f = 0.6 + 0.5 * fbm(X * 3, Y * 3, Z * 3, 2) + ridge * 0.6 - cav * 0.3; c = scale(bc.col, clamp(f, 0.3, 1.25)); em = clamp(0.62 + 0.5 * (f - 0.6), 0.55, 1);
+    c = mix(c, [1, 0.6, 0.16], smooth(0.35, 1, cav + (1 - ao) * 0.4) * 0.55); c = scale(c, 1 - 0.5 * smooth(0.2, 0.6, ridge)); // molten in the depth of a slit, cooler at its lips
   } else {
     const sk = W('skin'), bo = W('bone'), me = W('metal'), le = W('leather'), cl = W('cloth'), ha = W('hair'), wo = W('wood'), ch = W('chitin'), we = W('wet');
     const org = me > 0.5 ? 0 : 1;
