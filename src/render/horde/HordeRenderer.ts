@@ -52,6 +52,9 @@ export class HordeRenderer {
   private prevAlive = new Uint8Array(MAX_ENEMIES);
   private seed = new Float32Array(MAX_ENEMIES);
   private isBig: boolean[] = [];
+  private isHeavy: boolean[] = [];
+  private prevFlash = new Float32Array(MAX_ENEMIES);
+  private pulseAt = new Float32Array(MAX_ENEMIES).fill(-99);
 
   constructor(private engine: Engine) {
     this.group.name = 'horde';
@@ -67,6 +70,7 @@ export class HordeRenderer {
       this.bodies.push(pool);
       this.group.add(pool.mesh);
       this.isBig.push(BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
+      this.isHeavy.push((ENEMY_TYPES[t]?.mass ?? 0) >= 8 || BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
     }
     for (let i = 0; i < MAX_ENEMIES; i++) this.seed[i] = hash(i);
     const blobGeo = new THREE.PlaneGeometry(1, 1);
@@ -104,7 +108,7 @@ export class HordeRenderer {
         if (!(dying > 0)) { this.dyMax[i] = 0; continue; }
         if (dying > this.dyMax[i]) this.dyMax[i] = dying;
       } else {
-        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; }
+        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; }
       }
       const t = v.eType[i];
       const body = this.bodies[t];
@@ -135,7 +139,12 @@ export class HordeRenderer {
       const A = body.arrays, o = k * 4;
       A[0][o] = x; A[0][o + 1] = y; A[0][o + 2] = z; A[0][o + 3] = yaw;
       A[1][o] = sc; A[1][o + 1] = v.eAir[i] ? v.eSpin[i] : 0; A[1][o + 2] = v.eAnim[i]; A[1][o + 3] = this.clock[i];
-      A[2][o] = v.eFlash[i]; A[2][o + 1] = frozen ? 1 : 0; A[2][o + 2] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) : 0; A[2][o + 3] = dissolve;
+      // hit flash as a short pulse with a cooldown, so sustained fire can't keep a unit white; heavies capped
+      const fl = v.eFlash[i];
+      if (fl > this.prevFlash[i] + 0.05 && time - this.pulseAt[i] > 0.35) this.pulseAt[i] = time;
+      this.prevFlash[i] = fl;
+      const pulse = Math.max(0, 1 - (time - this.pulseAt[i]) / 0.14);
+      A[2][o] = pulse * (this.isHeavy[t] ? 0.35 : 1); A[2][o + 1] = frozen ? 1 : 0; A[2][o + 2] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (this.isHeavy[t] ? 0.4 : 1) : 0; // big bodies: fire licks, not a full-body wash A[2][o + 3] = dissolve;
       const aff = v.eAffix[i] & 255;
       A[3][o] = Math.min(1, v.eChill[i] / 5); A[3][o + 1] = Math.min(1, v.ePoison[i] / 5); A[3][o + 2] = this.seed[i]; A[3][o + 3] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
       A[4][o] = ELITE_RGB[aff * 3]; A[4][o + 1] = ELITE_RGB[aff * 3 + 1]; A[4][o + 2] = ELITE_RGB[aff * 3 + 2]; A[4][o + 3] = 0;

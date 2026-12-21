@@ -218,7 +218,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   col = mix(col, vec3(0.16, 0.42, 0.05).mul(lum.mul(2.2).add(0.12)), poison.mul(0.7));
   col = mix(col, vec3(0.25, 0.5, 0.85).mul(lum.mul(1.8).add(0.1)), chill.mul(0.65));
   col = mix(col, vec3(0.55, 0.78, 0.95), frozen.mul(0.55));
-  col = mix(col, vec3(1, 1, 1), flash.mul(0.25));
+  col = mix(col, vec3(1, 0.9, 0.76), flash.mul(0.22)); // warm off-white, never pure white
   const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
   if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
   mat.roughnessNode = mix(vmat.x, float(0.15), frozen);
@@ -246,7 +246,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const rim = pow(float(1).sub(ndv), 3).mul(mix(float(0.35), float(1.0), far));
 
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
-  emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.7)));
+  emis = emis.add(vec3(0.75, 0.62, 0.45).mul(flash)); // peak < bloom threshold
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
   const rimCol = S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
   emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
@@ -255,8 +255,8 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.8).add(0.25));
-    emis = emis.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.6));
-    emis = emis.add(vec3(1.0, 0.5, 0.18).mul(pow(float(1).sub(ndv), 2.5).mul(0.45)));
+    emis = emis.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.35));
+    emis = emis.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.3)));
   }
   // hairline cool edge everywhere: keeps red units off red ground
   emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)));
