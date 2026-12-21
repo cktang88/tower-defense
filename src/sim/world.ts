@@ -1293,6 +1293,7 @@ export class World implements HordeView {
     // the balance drains all the time, so add the drain back: 8 s of unbroken delay is the limit
     if ((this.eDelay[i] += seconds * (1 + VERB.delayMax / VERB.delayWindow)) < VERB.delayMax) return true;
     this.eDelay[i] = 0; this.eFury[i] = VERB.furyTime;
+    this.events.push({ t: 'fury', x: this.eX[i], y: this.hitY(i), z: this.eZ[i] });
     return false;
   }
 
@@ -1637,7 +1638,7 @@ export class World implements HordeView {
       for (const i of this.query) {
         const def = ENEMY_TYPES[this.eType[i]];
         if (this.eTrait[i] === TRAIT_TITHE) { // no stopping: scoops the lot on its way past
-          if ((this.eX[i] - q.x) ** 2 + (this.eZ[i] - q.z) ** 2 < 9) { this.eCarry[i] += q.value; q.value = 0; break; }
+          if ((this.eX[i] - q.x) ** 2 + (this.eZ[i] - q.z) ** 2 < 9) { this.events.push({ t: 'loot', x: this.eX[i], y: this.eY[i], z: this.eZ[i], amount: q.value }); this.eCarry[i] += q.value; q.value = 0; break; }
           continue;
         }
         if (q.chasers >= VERB.lureMax || this.eLured[i] || def.mass >= 6 || this.ePath[i] < 0 || this.eAir[i] || this.eFrozen[i] > 0 || this.eBuried[i] || this.eFury[i] > 0 || def.undead) continue;
@@ -1658,6 +1659,7 @@ export class World implements HordeView {
       const take = Math.min(q.value, Math.max(1, q.value / 4));
       q.value = q.value - take < 0.5 ? 0 : q.value - take;
       this.eCarry[i] += take;
+      this.events.push({ t: 'loot', x: this.eX[i], y: this.eY[i], z: this.eZ[i], amount: take });
     }
     this.eLure[i] = -1; this.eStuck[i] = 0;
     this.resyncPath(i); this.eBestS[i] = this.eS[i];

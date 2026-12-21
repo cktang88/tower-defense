@@ -149,6 +149,9 @@ export type FxEvent =
   | { t: 'rewind'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
   /** coins banked in the vault (amount > 0) or carried off through the gate (amount < 0) */
   | { t: 'coins'; x: number; y: number; z: number; amount: number }
+  /** a foe pocketed coins from a pile; a foe held up too long turned Furious */
+  | { t: 'loot'; x: number; y: number; z: number; amount: number }
+  | { t: 'fury'; x: number; y: number; z: number }
   /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with, i* / o* the way in and out (any length) */
   | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId; ix: number; iy: number; iz: number; ox: number; oy: number; oz: number }
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */

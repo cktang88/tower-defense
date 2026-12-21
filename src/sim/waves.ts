@@ -50,10 +50,10 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // the first kind listed is the theme's signature (the preview's headline)
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Hordes of weak bodies: chain and splash.' },
   bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead laugh at venom and frost: burn, shock or crush them.' },
-  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock, frost or arcane.' },
-  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or burn the plates off.' },
-  delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: fields, mines and slows that wait for them.' },
-  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Phasing frost fliers dodge shots: poison, fire and beams that never miss.' },
+  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock them, or drag them down with gravity.' },
+  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
+  delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
+  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead fliers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
 /** elements the bulk of a themed road shrugs off (>= 40% resistance), for the preview's "wrong tool here" icons */
@@ -63,6 +63,7 @@ export function laneResists(l: LanePlan): ElementId[] {
   for (const [kind, w] of Object.entries(LANE_THEMES[l.theme].kinds) as [EnemyKind, number][]) {
     if (w < 0.5 && kind !== l.kind) continue;
     for (const [e, r] of Object.entries(ENEMY_TYPES[ENEMY_INDEX[kind]].resist) as [ElementId, number][]) if (r >= 0.4) out.add(e);
+    if (ENEMY_TYPES[ENEMY_INDEX[kind]].undead) out.add('poison');
   }
   return [...out];
 }

@@ -11,13 +11,13 @@ import {
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
 import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
-import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
+import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, ELEMENT_GUIDE, REACTIONS, type NetStats } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
-import { TRAITS } from '../sim/surface';
+import { TRAITS, VERB } from '../sim/surface';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
@@ -63,11 +63,11 @@ export interface UIState {
   routing: number | null; // tower a route is being drawn from (Refraction Circuits)
   forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number }; tab?: ForgeTab; preview?: string | null } | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
-  codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
+  codexTab: 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
 export class UI {
-  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
+  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
   private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
@@ -436,7 +436,8 @@ export class UI {
         <li>Certain combinations are <b>Evolutions</b> (e.g. Stormgun, Cluster Sun, Event Horizon, Lighthouse of Ruin) that gain +25% damage and a codex entry.</li>
         <li><b>Prism Lens</b>: it never fires. Guns routed into it shoot at the crystal, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
-        <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
+        <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: rely on one element and part of one road arrives geared against it. The wave preview names the gear; set a tower to target <b>Carriers</b>, or use another element there.</li>
+        <li><b>Elements</b> change the battlefield, not just the damage: ${ALL_ELEMENTS.map((e) => `<b>${esc(ELEMENTS[e].name)}</b> ${esc(ELEMENT_GUIDE[e].does.charAt(0).toLowerCase() + ELEMENT_GUIDE[e].does.slice(1))}`).join('; ')}. See the Codex for where to build each.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
         <li><b>Last Stand</b>: once per run, when the Heart first falls to 35%, it erupts — blasting and stunning every foe near the gate and frenzying all towers (+60% fire rate) for 15s.</li>
         <li><b>Smelters (K)</b>: build on open ground; each pours gold after every wave (more each wave). Max 4.</li>
@@ -444,7 +445,7 @@ export class UI {
         <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
         <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
-        <li>Gravity throws enemies; throw them into the <b>chasm</b> for double gold. Frozen enemies <b>shatter</b>. Venom <b>spreads</b>. Fire <b>catches</b>.</li>
+        <li>Throw foes into the <b>chasm</b> for double gold. A foe held up for too long turns <b>Furious</b> and cannot be stopped for ${VERB.furyTime}s.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
       </ul></div>`;
   }
@@ -467,6 +468,7 @@ export class UI {
   private codexHTML() {
     const g = this.game, m = g.meta, tab = this.state.codexTab;
     let body = '';
+    if (tab === 'elements') body = elementsCodexHTML();
     if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${icon(k ? 'evolution' : 'lock')} ${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? esc(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
     if (tab === 'enemies') body = bestiaryHTML(g)
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
@@ -479,7 +481,7 @@ export class UI {
     if ((META_CODEX_TABS as readonly string[]).includes(tab)) body = codexBodyHTML(g, tab);
     return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Codex</h1>
-      <div class="tabs">${(['evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
+      <div class="tabs">${(['elements', 'evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
       <div class="codex-grid" style="max-height:62vh;overflow:auto">${body}</div></div>`;
   }
 
@@ -871,4 +873,14 @@ export class UI {
     tip.style.left = Math.max(4, x) / z + 'px';
     tip.style.top = y / z + 'px';
   }
+}
+
+/** Codex: what each element does and where to build it, the reactions, the horde's counter-gear */
+function elementsCodexHTML(): string {
+  const sentence = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  const item = (ico: string, name: string, small: string, body: string) => `<div class="codex-item"><b>${ico} ${esc(name)}</b> <small>${esc(small)}</small><br>${body}</div>`;
+  return ALL_ELEMENTS.map((e) => { const x = ELEMENT_GUIDE[e]; return item(icon('e-' + e), ELEMENTS[e].name, x.verb, `${esc(x.does)}.<br><b>Where:</b> ${esc(x.spot)}<br><b>Weak spot:</b> ${esc(x.weak)}`); }).join('')
+    + REACTIONS.map((q) => item(icon('e-' + q.els[0]) + icon('e-' + q.els[1]), KEYWORDS[q.kw].name, q.how, esc(KEYWORDS[q.kw].text))).join('')
+    + ALL_ELEMENTS.map((e) => item(icon('e-' + e), TRAITS[e].name, `Counters ${ELEMENTS[e].name}`, `${e === 'arcane' ? '' : `Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. `}${esc(sentence(TRAITS[e].text))}.`)).join('')
+    + item(icon('warning'), KEYWORDS.furious.name, 'Every foe', esc(KEYWORDS.furious.text));
 }
