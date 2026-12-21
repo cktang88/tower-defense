@@ -109,7 +109,7 @@ export class ProjectileRenderer {
       const speed = length(vdir);
       const back = vdir.div(max(speed, 0.001)).negate();
       const disp = mx_fractal_noise_float(n0.mul(2.2).add(vec3(seed.mul(9), t.mul(-3.5), seed)), 2, 2.0, 0.5);
-      const swell = float(1).add(disp.mul(0.35));
+      const swell = float(1).add(disp.mul(0.2));
       const behind = max(dot(n0, back), 0);
       const sweep = back.mul(pow(behind, 2).mul(clamp(speed.mul(0.06), 0, 1.6)));
       mat.positionNode = A.xyz.add(n0.mul(swell).add(sweep).mul(A.w));
@@ -123,8 +123,12 @@ export class ProjectileRenderer {
         const col = Cc.xyz;
         const white = mix(col, vec3(1), 0.7);
         // inner face hot, silhouette licks in body colour
+        // wispy: thin in the middle (the head sprite carries the core), licking flames at the silhouette
         const heat = flame.mul(ndv);
-        const c = mix(col.mul(0.6), white, ss(0.35, 0.9, heat)).mul(flame.mul(0.9).add(fres.mul(0.9)));
+        const edgeCol = vec3(Cc.x.mul(0.9), Cc.y.mul(0.35), Cc.z.mul(0.25));
+        // soft silhouette (no polygon outline): bright flame band just inside the limb, calmer centre
+        const band = ss(0.0, 0.35, ndv).mul(float(1).sub(ss(0.55, 1.0, ndv).mul(0.5)));
+        const c = mix(mix(edgeCol, col, ss(0.1, 0.5, heat)), white, ss(0.6, 1.0, heat)).mul(flame.mul(band).mul(1.5));
         return vec4(c.mul(Cc.w), 1);
       })();
       const m = new THREE.Mesh(this.orb.geo, mat); m.frustumCulled = false; m.renderOrder = 34;
@@ -237,7 +241,7 @@ export class ProjectileRenderer {
           add.emit(p.x + jx, p.y + jy, p.z + jz, -p.vx * 0.15 + jx * 2, -p.vy * 0.15 + jy * 2 + 1, -p.vz * 0.15 + jz * 2, 0.35 + Math.random() * 0.25,
             R * 1.4, R * 0.3, -2, 2.5, C[0], C[1], C[2], 0.9, ADD.FLAME);
           if (Math.random() < 0.5) add.emit(p.x + jx, p.y + jy, p.z + jz, jx * 5, jy * 5 + 1.5, jz * 5, 0.5 + Math.random() * 0.6, 0.18, 0.04, 2, 1.5, L2.accent[0], L2.accent[1], L2.accent[2], 1.6, ADD.EMBER);
-          if (p.element === 'fire' && Math.random() < 0.35) alpha.emit(p.x, p.y, p.z, 0, 1.2, 0, 1.2 + Math.random() * 0.8, R * 1.2, R * 3.2, -0.6, 1, 0.09, 0.075, 0.07, 0.55, ALPHA.SMOKE);
+          if (p.element === 'fire' && Math.random() < 0.35) alpha.emit(p.x, p.y, p.z, 0, 1.2, 0, 1.2 + Math.random() * 0.8, R * 1.2, R * 3.2, -0.6, 1, 0.012, 0.009, 0.008, 0.6, ALPHA.SMOKE);
           if (p.element === 'poison' && Math.random() < 0.4) add.emit(p.x + jx, p.y + jy, p.z + jz, 0, -0.5, 0, 0.5, R * 0.5, R * 0.15, 9, 0.5, L.body[0], L.body[1], L.body[2], 1.0, ADD.GLOW);
         }
       } else if (p.kind === 'shard') {

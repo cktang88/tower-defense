@@ -73,12 +73,14 @@ export class SpritePool {
         // flame tongue: scrolling fbm eroding a teardrop, white-yellow root -> body -> dark-red tips
         const y = c.y.add(0.5);
         const n = mx_fractal_noise_float(vec3(c.x.mul(3.0), y.mul(2.2).sub(t.mul(2.8)), seed.mul(9)), 3, 2.0, 0.5);
-        const width = mix(float(0.42), float(0.04), pow(y, 0.8));
-        const dx = abs(c.x.add(n.mul(0.16).mul(y)));
-        const body = ss(width, width.mul(0.25), dx).mul(ss(1.0, 0.55, y.add(n.mul(0.25)))).mul(ss(0.0, 0.08, y));
-        const heat = body.mul(float(1).sub(y.mul(0.8)));
-        const fc = mix(mix(sB.xyz.mul(0.25), col, ss(0.1, 0.45, heat)), whiteCore, ss(0.55, 0.95, heat));
-        out.assign(fc.mul(body).mul(1.6));
+        // teardrop silhouette: round belly near the base, licking tongue toward the top
+        const width = mix(float(0.46), float(0.02), pow(y, 0.65)).mul(ss(0.0, 0.18, y).mul(0.4).add(0.6));
+        const dx = abs(c.x.add(n.mul(0.22).mul(y)));
+        const body = ss(width, width.mul(0.15), dx).mul(ss(1.0, 0.45, y.add(n.mul(0.3)))).mul(ss(0.0, 0.1, y));
+        const heat = body.mul(float(1).sub(y.mul(0.9)));
+        const deep = vec3(col.x.mul(0.9), col.y.mul(0.25), col.z.mul(0.1));
+        const fc = mix(mix(deep, col, ss(0.15, 0.5, heat)), whiteCore, ss(0.7, 1.0, heat).mul(0.7));
+        out.assign(fc.mul(body).mul(1.4));
       });
       If(shape.greaterThanEqual(2.5).and(shape.lessThan(3.5)), () => {
         // lensing halo: thin incandescent photon ring + softer warped outer glow + Einstein arcs

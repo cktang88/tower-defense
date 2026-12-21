@@ -64,7 +64,7 @@ export class DecalPool {
           const band = exp(pow(r.sub(R).div(w), 2).negate()).mul(torn);
           const fill = ss(R, R.mul(0.3), r).mul(ss(0.0, R, r)).mul(0.12);
           const fade = pow(float(1).sub(p), 1.6);
-          out.assign(vec4(white.mul(band.mul(2.2)).add(col.mul(fill)).mul(fade), 1));
+          out.assign(vec4(mix(col, white, 0.45).mul(band.mul(1.8)).add(col.mul(fill)).mul(fade), 1));
         });
         If(k.greaterThanEqual(0.5).and(k.lessThan(1.5)), () => {
           // meteor warning: pulsing rim, filling disc, rotating rune ticks, crosshair
@@ -108,7 +108,7 @@ export class DecalPool {
           const cell = fract(vec2(cellP.x.add(cellP.y.mul(0.5)), cellP.y.mul(0.866)));
           const glint = pow(max(sin(t.mul(3).add(floor(cellP.x).mul(7.1)).add(floor(cellP.y).mul(3.7))), 0), 24).mul(ss(0.15, 0.0, length(cell.sub(0.5))));
           const mask = ss(1.0, 0.55, r.add(n.mul(0.25)));
-          const tint = mix(col, white, ridge);
+          const tint = mix(col, white, ridge.mul(0.45));
           out.assign(vec4(tint.mul(ridge.mul(0.9).add(spokes).add(0.12)).add(white.mul(glint.mul(1.5))).mul(mask), 1));
         });
         If(k.greaterThanEqual(4.5).and(k.lessThan(5.5)), () => {
@@ -125,10 +125,10 @@ export class DecalPool {
         If(k.greaterThanEqual(5.5).and(k.lessThan(6.5)), () => {
           // lava cracks: glowing fissures in charred ground, breathing
           const n = mx_fractal_noise_float(vec3(c.mul(2.8), seed.mul(3)), 3, 2.0, 0.5);
-          const crack = pow(float(1).sub(abs(n)), 14);
+          const crack = pow(float(1).sub(abs(n)), 22);
           const breathe = sin(t.mul(2.2).add(r.mul(6)).add(seed.mul(9))).mul(0.25).add(0.85);
           const mask = ss(1.0, 0.45, r.add(n.mul(0.2)));
-          const hot = mix(col, white, crack.mul(0.6));
+          const hot = mix(col, white, crack.mul(0.25));
           const under = exp(r.mul(r).mul(-2.2)).mul(0.22);
           out.assign(vec4(hot.mul(crack.mul(2.0).add(under)).mul(mask).mul(breathe), 1));
         });
@@ -190,7 +190,7 @@ export class DecalPool {
           const n = mx_fractal_noise_float(vec3(c.mul(4.0), seed.mul(5)), 3, 2.0, 0.5);
           const d = ss(1.0, 0.6, r.add(n.mul(0.3)));
           const vein = pow(float(1).sub(abs(n)), 6);
-          out.assign(vec4(mix(col, vec3(1), vein.mul(0.5)), d.mul(float(0.35).add(vein.mul(0.4)))));
+          out.assign(vec4(mix(col, vec3(0.9, 0.97, 1), vein.mul(0.6)), d.mul(float(0.08).add(vein.mul(0.35)))));
         });
         out.assign(vec4(out.xyz, out.w.mul(min(dB.w, 1))));
       }

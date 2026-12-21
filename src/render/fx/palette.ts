@@ -4,7 +4,9 @@ import type { ElementId } from '../../sim/components';
 
 export type RGB = [number, number, number];
 
-const hex = (h: number): RGB => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
+const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+/** sRGB hex -> linear RGB (shaders work in linear space; the renderer encodes to sRGB at output) */
+export const hex = (h: number): RGB => [lin(((h >> 16) & 255) / 255), lin(((h >> 8) & 255) / 255), lin((h & 255) / 255)];
 
 export interface ElementLook {
   core: RGB;
@@ -17,6 +19,9 @@ export interface ElementLook {
   /** UI / damage-number colour (CSS) */
   css: string;
 }
+
+/** sRGB 0..1 triplet -> linear */
+export const srgb = (r: number, g: number, b: number): RGB => [lin(r), lin(g), lin(b)];
 
 export const LOOK: Record<ElementId, ElementLook> = {
   fire: { core: hex(0xfff4c0), body: hex(0xff7a1e), edge: hex(0x8e1b1b), accent: hex(0xffc04a), smoke: hex(0x1a1214), css: '#FF7A1E' },

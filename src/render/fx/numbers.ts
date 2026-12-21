@@ -42,7 +42,7 @@ export class DamageNumbers {
   spawn(x: number, y: number, z: number, amount: number, crit: boolean, element: ElementId | null, gold = false) {
     const css = gold ? '#FFC93C' : element ? LOOK[element].css : '#E8E0D0';
     // merge into a young nearby number of the same flavour
-    let best: Num | null = null, bestD = crit ? 2.2 * 2.2 : 1.6 * 1.6;
+    let best: Num | null = null, bestD = crit ? 3.5 * 3.5 : 1.8 * 1.8;
     let free: Num | null = null, oldest: Num | null = null, activeN = 0;
     for (const n of this.pool) {
       if (!n.active) { if (!free) free = n; continue; }
@@ -95,7 +95,7 @@ export class DamageNumbers {
         if (n.lastAmount !== n.amount) { n.text = (n.gold ? '+' : '') + fmt(n.amount); n.lastAmount = n.amount; }
         const mag = Math.min(1.7, 0.85 + Math.log10(1 + n.amount) * 0.17);
         const punch = n.crit ? 1 + n.pop * 0.7 : 1 + n.pop * 0.25;
-        const size = (n.crit ? 22 : n.gold ? 17 : 14) * mag * punch * zoomK;
+        const size = (n.crit ? 19 : n.gold ? 15 : 13) * mag * punch * zoomK;
         const alpha = f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3;
         ctx.globalAlpha = alpha;
         ctx.font = `${n.crit ? 900 : 800} ${size.toFixed(1)}px ${FONT}`;

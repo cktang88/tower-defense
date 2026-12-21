@@ -240,7 +240,7 @@ function beam(ox: number, oz: number): Scene {
       const sweeps: [ElementId, number, number, number][] = [['fire', -14, 5, 0], ['arcane', -12, -6, 2.1]];
       for (const [el, sx, sz, ph] of sweeps) {
         const a = Math.sin(t * 0.7 + ph) * 0.55;
-        const tx = ox + 8 + Math.cos(a) * 2, tz = oz + Math.sin(a) * 12;
+        const tx = ox + 4 + sx * -0.3 + Math.cos(a) * 2, tz = oz + Math.sin(a) * 12 + sz * 0.6;
         const ramp = 0.6 + 0.4 * Math.sin(t * 2 + ph);
         beams.push({ x0: ox + sx, y0: 7, z0: oz + sz, x1: tx, y1: 0.9, z1: tz, width: 0.3 + ramp * 0.25, element: el, intensity: 0.7 + ramp * 0.6 });
         every('bdmg' + el, 0.12, 1 / 60, () => dmg(tx, 1, tz, 12 + ramp * 20, el));

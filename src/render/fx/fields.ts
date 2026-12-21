@@ -103,7 +103,7 @@ export class FieldRenderer {
         const dens = innerFade.mul(outer).mul(float(0.1).add(fil.mul(stream))).add(exp(rN.mul(-6)).mul(0.6).mul(innerFade));
         const hot = mix(vec3(1, 0.92, 1), body, ss(0.0, 0.45, rN));
         const c = mix(hot, edge, ss(0.4, 1.0, rN));
-        return vec4(c.mul(dens).mul(mix(float(1.9), float(1.0), layer)).mul(B.z), 1);
+        return vec4(c.mul(dens).mul(mix(float(3.2), float(1.6), layer)).mul(B.z), 1);
       })();
       const m = new THREE.Mesh(this.discGeo, mat); m.frustumCulled = false; m.renderOrder = 31;
       this.group.add(m);
@@ -183,8 +183,8 @@ export class FieldRenderer {
         const n = normalize(vec3(nx, ny.mul(cos(spin.mul(0.7))).sub(nl.z.mul(sin(spin.mul(0.7)))), ny.mul(sin(spin.mul(0.7))).add(nl.z.mul(cos(spin.mul(0.7))))));
         const key = max(dot(n, normalize(vec3(0.3, 1, 0.4))), 0);
         const toHole = normalize(H.xyz.sub(centre));
-        const rim = pow(max(dot(n, toHole), 0), 2).mul(pow(ph, 1.5)).mul(2.2);
-        const rockCol = vec3(0.16, 0.13, 0.13);
+        const rim = pow(max(dot(n, toHole), 0), 1.5).mul(ph.mul(0.7).add(0.3)).mul(3.0);
+        const rockCol = vec3(0.035, 0.028, 0.03);
         return vec4(rockCol.mul(key.mul(0.8).add(0.15)).add(body.mul(rim)), 1);
       })();
       const m = new THREE.Mesh(this.rockGeo, mat); m.frustumCulled = false; m.renderOrder = 9;
@@ -223,7 +223,7 @@ export class FieldRenderer {
         const key = max(dot(n, normalize(vec3(0.3, 1, 0.5))), 0);
         const base = mix(vec3(...fr.edge), vec3(...fr.body), key);
         const gl = sin(t.mul(2).add(cB.w.mul(20))).mul(0.5).add(0.5);
-        return vec4(base.mul(0.7).add(vec3(...fr.core).mul(fres.mul(1.6).add(gl.mul(0.15)))).mul(cB.z), 1);
+        return vec4(base.mul(0.55).add(vec3(...fr.body).mul(fres.mul(0.9))).add(vec3(...fr.core).mul(pow(fres, 3).mul(0.6).add(gl.mul(0.08)))).mul(cB.z), 1);
       })();
       const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7;
       this.group.add(m);
@@ -288,7 +288,7 @@ export class FieldRenderer {
             // aim: velocity so that drag carries it to the centre (k = 1.5)
             const k = 1.5, d = rr * 0.9 * k / (1 - Math.exp(-k * life));
             alpha.emit(x, gy + 0.2, z, (f.x - x) / rr * d + Math.sin(a) * 3, 2 + Math.random() * 2, (f.z - z) / rr * d - Math.cos(a) * 3, life,
-              0.6 + R * 0.08, 0.2, -1.5, k, 0.14, 0.1, 0.16, 0.45, ALPHA.SMOKE, 0, f.y);
+              0.6 + R * 0.08, 0.2, -1.5, k, 0.02, 0.012, 0.03, 0.45, ALPHA.SMOKE, 0, f.y);
             add.emit(x, gy + 0.5, z, (f.x - x) / rr * d, 4 + Math.random() * 3, (f.z - z) / rr * d, life * 0.8, 0.14, 0.05, -2, k, L.edge[0], L.edge[1], L.edge[2], 1.6, ADD.STREAK, 0.05);
           }
           if (f.life < dt * 1.5) flash(f.x, cy, f.z, hr * 10, L.edge, 3, 0.35);
@@ -305,7 +305,7 @@ export class FieldRenderer {
             const a = h * 6.283, rr = Math.sqrt(h2) * R * 0.78;
             const flick = 0.75 + 0.25 * Math.sin(time * (7 + h * 6) + i * 3.1);
             const hgt = (0.9 + h2 * 1.4) * Math.min(1.6, 0.5 + R * 0.25) * flick * env;
-            sprites.add(f.x + Math.cos(a) * rr, gy, f.z + Math.sin(a) * rr, hgt * 0.75, L.body[0], L.body[1], L.body[2], 1.15 * env, SPR.FLAME, 0, 1.6, h + i);
+            sprites.add(f.x + Math.cos(a) * rr, gy - 0.1, f.z + Math.sin(a) * rr, hgt * 1.0, L.body[0], L.body[1], L.body[2], 1.0 * env, SPR.FLAME, 0, 1.5, h + i);
           }
           st.acc += dt * R * 9 * B * env;
           while (st.acc >= 1) {
@@ -313,13 +313,13 @@ export class FieldRenderer {
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.8;
             add.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 1.5, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.8,
               0.14, 0.04, -1, 1.2, L.accent[0], L.accent[1], L.accent[2], 1.8, ADD.EMBER);
-            if (Math.random() < 0.3) alpha.emit(f.x + Math.cos(a) * rr, gy + 1.2, f.z + Math.sin(a) * rr, 0.3, 1.4, 0.2, 2.2, 0.8, 2.6, -0.4, 0.8, 0.08, 0.065, 0.06, 0.5, ALPHA.SMOKE);
+            if (Math.random() < 0.3) alpha.emit(f.x + Math.cos(a) * rr, gy + 1.2, f.z + Math.sin(a) * rr, 0.3, 1.4, 0.2, 2.2, 0.8, 2.6, -0.4, 0.8, 0.01, 0.008, 0.007, 0.5, ALPHA.SMOKE);
           }
           break;
         }
         case 'ice': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.9 * env, DGLOW.FROST, 0, seed * 6, seed);
-          this.dark.add(f.x, gy - 0.01, f.z, R * 1.05, 0.75, 0.88, 0.95, env, DDARK.RIME, 0, 0, seed);
+          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.6 * env, DGLOW.FROST, 0, seed * 6, seed);
+          this.dark.add(f.x, gy - 0.01, f.z, R * 1.05, 0.45, 0.62, 0.75, 0.8 * env, DDARK.RIME, 0, 0, seed);
           const nc = Math.min(18, Math.max(4, Math.round(R * 2.4)));
           for (let i = 0; i < nc && this.crN < 400; i++) {
             const h = fract1(seed * 13.1 + i * 0.6180339), h2 = fract1(seed * 7.7 + i * 0.7548776), h3 = fract1(seed * 3.3 + i * 0.5698403);
@@ -334,7 +334,7 @@ export class FieldRenderer {
           while (st.acc >= 1) {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R;
-            alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, 0.2, 0.25, 0.1, 2.4, R * 0.35, R * 0.7, 0, 0.5, 0.75, 0.9, 1.0, 0.22, ALPHA.MIST);
+            alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, 0.2, 0.25, 0.1, 2.4, R * 0.35, R * 0.7, 0, 0.5, 0.16, 0.3, 0.45, 0.16, ALPHA.MIST);
             if (Math.random() < 0.5) add.emit(f.x + Math.cos(a) * rr, gy + 0.4 + Math.random(), f.z + Math.sin(a) * rr, 0, 0.3, 0, 0.6, 0.35, 0.05, 0, 1, 0.9, 0.97, 1, 1.4, ADD.STAR);
           }
           break;
@@ -352,7 +352,7 @@ export class FieldRenderer {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.85;
             const x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
-            alpha.emit(x, gy + 0.5, z, (Math.random() - 0.5) * 0.6, 0.5, (Math.random() - 0.5) * 0.6, 2.6, R * 0.4, R * 0.9, -0.1, 0.6, 0.32, 0.5, 0.12, 0.38, ALPHA.MIST);
+            alpha.emit(x, gy + 0.5, z, (Math.random() - 0.5) * 0.6, 0.5, (Math.random() - 0.5) * 0.6, 2.6, R * 0.4, R * 0.9, -0.1, 0.6, 0.09, 0.22, 0.02, 0.32, ALPHA.MIST);
             if (Math.random() < 0.6) add.emit(x, gy + 0.1, z, 0, 0.8 + Math.random(), 0, 0.7, 0.22, 0.32, 0, 1, L.core[0], L.core[1], L.core[2], 1.1, ADD.GLOW);
           }
           break;
@@ -388,7 +388,7 @@ export class FieldRenderer {
           while (st.acc >= 1) {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.8;
-            if (Math.random() < 0.4) alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 2, 5 + Math.random() * 3, (Math.random() - 0.5) * 2, 1.4, 0.35, 0.35, 16, 0.3, 1.0, 0.78, 0.25, 1, ALPHA.COIN, 0, f.y + 0.1);
+            if (Math.random() < 0.4) alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 2, 5 + Math.random() * 3, (Math.random() - 0.5) * 2, 1.4, 0.35, 0.35, 16, 0.3, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, f.y + 0.1);
             add.emit(f.x + Math.cos(a) * rr, gy + 0.5 + Math.random(), f.z + Math.sin(a) * rr, 0, 0.6, 0, 0.6, 0.5, 0.05, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.6, ADD.STAR);
           }
           break;

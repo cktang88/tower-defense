@@ -7,7 +7,7 @@ import type { Engine } from '../engine';
 import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber } from '../../sim/types';
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
-import { LOOK, ROLLSHADE_ELEMENT, type RGB } from './palette';
+import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
 import { SpritePool, SPR } from './sprites';
 import { DecalPool, DGLOW, DDARK } from './decals';
@@ -33,11 +33,38 @@ interface TMeteor { active: boolean; x: number; y: number; z: number; radius: nu
 interface TLight { light: THREE.PointLight; int: number; decay: number }
 
 const WHITE: RGB = [1, 1, 1];
-const BLOOD: RGB = [0.32, 0.02, 0.02];
-const BONE: RGB = [0.86, 0.8, 0.66];
-const DIRT: RGB = [0.24, 0.19, 0.14];
-const ICE: RGB = [0.72, 0.9, 1.05];
+const BLOOD = hex(0x6a0c0c);
+const BONE = hex(0xd8ccb0);
+const DIRT = hex(0x4a3e32);
+const ICE: RGB = [0.3, 0.55, 0.8];
+const SOOT = hex(0x2a2524);
+const RIME = hex(0xa8c8dc);
+const METAL = hex(0x6a6664);
 const rnd = Math.random;
+const BEAM_PTS = 48;
+// fixed colours (sRGB intent, converted once)
+const C0 = srgb(0.03, 0.025, 0.02);
+const C1 = srgb(0.04, 0.03, 0.03);
+const C2 = srgb(0.05, 0.05, 0.08);
+const C3 = srgb(0.06, 0.05, 0.05);
+const C4 = srgb(0.08, 0.07, 0.07);
+const C5 = srgb(0.1, 0.08, 0.08);
+const C6 = srgb(0.12, 0.09, 0.12);
+const C7 = srgb(0.12, 0.2, 0.04);
+const C8 = srgb(0.2, 0.01, 0.01);
+const C9 = srgb(0.2, 0.16, 0.13);
+const C10 = srgb(0.2, 0.18, 0.18);
+const C11 = srgb(0.24, 0.22, 0.24);
+const C12 = srgb(0.25, 0.05, 0.04);
+const C13 = srgb(0.25, 0.22, 0.04);
+const C14 = srgb(0.28, 0.26, 0.26);
+const C15 = srgb(0.4, 0.7, 0.12);
+const C16 = srgb(0.42, 0.38, 0.32);
+const C17 = srgb(0.42, 0.75, 0.12);
+const C18 = srgb(0.55, 0.12, 0.02);
+const C19 = srgb(0.55, 0.5, 0.1);
+const C20 = srgb(0.6, 0.5, 0.4);
+const C21 = srgb(0.7, 0.5, 0.35);
 
 export class FxRenderer {
   /** current camera shake amount (0..~2); the camera controller reads it, it decays by itself */
@@ -54,6 +81,9 @@ export class FxRenderer {
   private lights: TLight[] = [];
   private beamAcc = new Float32Array(256);
   private beamPts = new Float32Array(3 * 2);
+  private beamMain = new Float32Array(3 * BEAM_PTS);
+  private beamH1 = new Float32Array(3 * BEAM_PTS);
+  private beamH2 = new Float32Array(3 * BEAM_PTS);
   private projScratch: Projectile[] = [];
   private m = 1; // particle count multiplier from budget
   private level: 0 | 1 | 2 = 0;
@@ -286,7 +316,7 @@ export class FxRenderer {
         const s = e.heavy ? 1.6 : 0.8;
         this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
         this.burst(this.alpha, e.x, e.y + 0.2, e.z, e.heavy ? 8 : 3, 2, 5, 0.8, 0.5, 0.9, 0.12, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, e.y);
-        if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, [0.6, 0.5, 0.4], 0.7, 0.5, DGLOW.SHOCK, true); this.shake += 0.08; }
+        if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, C20, 0.7, 0.5, DGLOW.SHOCK, true); this.shake += 0.08; }
         return;
       }
       case 'overheat': return this.overheat(e.x, e.y, e.z);
@@ -332,7 +362,7 @@ export class FxRenderer {
       case 'fire': this.burst(this.add, x, y, z, n + 2, 2, 7, 0.6, 0.3, 0.6, 0.14, 0.04, 6, 2, L.accent, 1.6, ADD.EMBER); break;
       case 'frost': this.burst(this.alpha, x, y, z, n, 3, 7, 0.5, 0.4, 0.7, 0.16, 0.1, 16, 1, ICE, 1, ALPHA.CHUNK, 0, y - 1.5); break;
       case 'lightning': this.burst(this.add, x, y, z, n + 3, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.core, 2, ADD.STREAK, 0.03); break;
-      case 'poison': this.burst(this.alpha, x, y, z, n + 1, 1.5, 4, 0.6, 0.5, 0.8, 0.22, 0.15, 12, 1, [0.4, 0.7, 0.12], 0.95, ALPHA.DROP, 0.05, y - 1.5); break;
+      case 'poison': this.burst(this.alpha, x, y, z, n + 1, 1.5, 4, 0.6, 0.5, 0.8, 0.22, 0.15, 12, 1, C15, 0.95, ALPHA.DROP, 0.05, y - 1.5); break;
       case 'arcane': this.burst(this.add, x, y, z, n + 2, 3, 8, 0.4, 0.3, 0.6, 0.3, 0.05, 2, 3, rnd() < 0.5 ? L.body : L.accent, 1.6, ADD.STAR); break;
       case 'gravity': this.burst(this.add, x, y, z, n, 3, 6, 0.2, 0.3, 0.5, 0.15, 0.04, -2, 4, L.edge, 1.6, ADD.STREAK, 0.05); break;
       case 'gold': this.burst(this.add, x, y, z, n + 1, 2, 6, 0.6, 0.4, 0.7, 0.3, 0.05, 6, 2, L.accent, 1.8, ADD.STAR); break;
@@ -346,8 +376,8 @@ export class FxRenderer {
     const big = Math.min(3, R / 3);
     const gy = y + 0.06;
     // universal: hot flash, shockwave ring, sparks
-    this.flash(x, y + R * 0.3, z, R * 0.8, R * 3.2, L.body, 3.2, 0.28, SPR.STAR, 8);
-    this.flash(x, y + R * 0.3, z, R * 1.2, R * 2.0, L.core, 2.5, 0.12, SPR.GLOW);
+    this.flash(x, y + R * 0.3, z, R * 0.8, R * 2.6, L.body, 1.6, 0.24, SPR.STAR, 8);
+    this.flash(x, y + R * 0.3, z, R * 1.0, R * 1.6, L.core, 1.1, 0.1, SPR.GLOW);
     this.decal(false, x, gy + 0.02, z, R * 1.5, L.body, 1.4, 0.5 + big * 0.1, DGLOW.SHOCK, true);
     if (R > 2.5) this.wall(x, y, z, R * 0.3, R * 1.25, R * 0.55, L.body, 0.9, 0.42, WALL.SHOCK);
     this.light(x, y + R * 0.6 + 1, z, L.body, 260 * R * R, R * 5, 6);
@@ -359,14 +389,14 @@ export class FxRenderer {
         for (let i = 0; i < Math.round((8 + R * 4) * this.m); i++) {
           const a = rnd() * 6.283, el2 = rnd() * 1.2, sp = R * (1.2 + rnd() * 1.6);
           const vx = Math.cos(a) * Math.cos(el2) * sp, vy = Math.sin(el2) * sp + R * 0.6, vz = Math.sin(a) * Math.cos(el2) * sp;
-          const C = rnd() < 0.4 ? L.core : rnd() < 0.7 ? L.accent : L.body;
-          this.add.emit(x, y + R * 0.2, z, vx, vy, vz, 0.45 + rnd() * 0.35, R * 0.9, R * 0.5, -3, 3.5, C[0], C[1], C[2], 1.3, rnd() < 0.6 ? ADD.FLAME : ADD.GLOW);
+          const C = rnd() < 0.15 ? L.accent : rnd() < 0.75 ? L.body : L.edge;
+          this.add.emit(x, y + R * 0.2, z, vx, vy, vz, 0.45 + rnd() * 0.35, R * 0.9, R * 0.5, -3, 3.5, C[0], C[1], C[2], 0.75, rnd() < 0.7 ? ADD.FLAME : ADD.GLOW);
         }
         this.burst(this.add, x, y + 0.3, z, nS, R * 2, R * 6, 0.7, 0.5, 1.4, 0.16, 0.04, 9, 1.2, L.accent, 2, ADD.EMBER, 0, y);
-        this.burst(this.add, x, y + 0.3, z, nS * 0.6, R * 4, R * 9, 0.5, 0.2, 0.45, 0.14, 0.04, 12, 2.5, L.core, 2.2, ADD.STREAK, 0.04);
-        this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.7, R * 0.6, 2.2 + big);
+        this.burst(this.add, x, y + 0.3, z, nS * 0.5, R * 4, R * 9, 0.5, 0.2, 0.45, 0.12, 0.04, 12, 2.5, L.accent, 1.6, ADD.STREAK, 0.04);
+        this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, gy, z, R * 1.2, [0.04, 0.03, 0.03], 1, 6, DDARK.SCORCH);
+        this.decal(true, x, gy, z, R * 1.2, C1, 1, 6, DDARK.SCORCH);
         this.decal(false, x, gy + 0.01, z, R * 0.9, L.body, 1.2, 2.2, DGLOW.LAVA);
         break;
       }
@@ -375,10 +405,10 @@ export class FxRenderer {
         this.burst(this.add, x, y + 0.3, z, nS, R * 3, R * 7, 0.4, 0.3, 0.6, 0.3, 0.03, 4, 3, L.core, 1.8, ADD.STAR);
         for (let i = 0; i < Math.round(6 * this.m); i++) {
           const a = rnd() * 6.283, r = R * (0.3 + rnd() * 0.6);
-          this.alpha.emit(x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r, Math.cos(a) * R * 0.5, 0.3, Math.sin(a) * R * 0.5, 2.0, R * 0.6, R * 1.2, 0, 1, 0.8, 0.93, 1.0, 0.3, ALPHA.MIST);
+          this.alpha.emit(x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r, Math.cos(a) * R * 0.5, 0.3, Math.sin(a) * R * 0.5, 2.0, R * 0.6, R * 1.2, 0, 1, 0.18, 0.32, 0.48, 0.25, ALPHA.MIST);
         }
         this.decal(false, x, gy, z, R * 1.1, L.body, 1.1, 3.5, DGLOW.FROST);
-        this.decal(true, x, gy - 0.01, z, R * 1.2, [0.8, 0.92, 1], 1, 4, DDARK.RIME);
+        this.decal(true, x, gy - 0.01, z, R * 1.2, RIME, 0.8, 4, DDARK.RIME);
         break;
       }
       case 'lightning': {
@@ -390,7 +420,7 @@ export class FxRenderer {
         this.burst(this.add, x, y + 0.5, z, nS * 1.2, R * 4, R * 10, 0.4, 0.15, 0.35, 0.14, 0.03, 10, 3, L.core, 2.4, ADD.STREAK, 0.035);
         this.flash(x, y + R * 0.4, z, R * 3, R * 5, L.edge, 1.4, 0.08, SPR.GLOW);
         this.decal(false, x, gy, z, R * 1.1, L.edge, 1.2, 0.9, DGLOW.STATIC);
-        this.decal(true, x, gy - 0.01, z, R * 0.8, [0.05, 0.05, 0.08], 0.8, 3, DDARK.SCORCH);
+        this.decal(true, x, gy - 0.01, z, R * 0.8, C2, 0.8, 3, DDARK.SCORCH);
         break;
       }
       case 'gravity': {
@@ -402,20 +432,20 @@ export class FxRenderer {
           this.add.emit(px, y + 0.3 + rnd() * R * 0.5, pz, -Math.cos(a) * d, 0.5, -Math.sin(a) * d, life, 0.18, 0.05, 0, k, L.edge[0], L.edge[1], L.edge[2], 2, ADD.STREAK, 0.05);
         }
         this.flash(x, y + R * 0.4, z, R * 2.5, R * 0.6, L.edge, 2.5, 0.35, SPR.LENS);
-        this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 1.5, R * 4, 1.4, 0.8, 1.4, 0.2, 0.12, 18, 0.6, [0.12, 0.09, 0.12], 1, ALPHA.CHUNK, 0, y);
+        this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 1.5, R * 4, 1.4, 0.8, 1.4, 0.2, 0.12, 18, 0.6, C6, 1, ALPHA.CHUNK, 0, y);
         this.decal(true, x, gy, z, R * 1.1, [0.02, 0, 0.04], 0.9, 3, DDARK.VOID);
         this.decal(false, x, gy, z, R * 1.0, L.body, 1.2, 1.4, DGLOW.VORTEX);
         break;
       }
       case 'poison': {
-        this.burst(this.alpha, x, y + 0.5, z, nS, R * 1.5, R * 4, 1.0, 0.6, 1.0, 0.3, 0.2, 14, 0.8, [0.42, 0.75, 0.12], 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, y + 0.5, z, nS, R * 1.5, R * 4, 1.0, 0.6, 1.0, 0.3, 0.2, 14, 0.8, C17, 0.95, ALPHA.DROP, 0.05, y);
         for (let i = 0; i < Math.round((4 + R) * this.m); i++) {
           const a = rnd() * 6.283, r = R * rnd() * 0.7;
-          this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.3, 0.48, 0.1, 0.45, ALPHA.MIST);
+          this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.08, 0.2, 0.02, 0.4, ALPHA.MIST);
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 1.2, ADD.GLOW);
         this.decal(false, x, gy, z, R * 1.1, L.body, 1.0, 3.5, DGLOW.VENOM);
-        this.decal(true, x, gy - 0.01, z, R * 1.0, [0.12, 0.2, 0.04], 0.8, 4, DDARK.SPLAT);
+        this.decal(true, x, gy - 0.01, z, R * 1.0, C7, 0.8, 4, DDARK.SPLAT);
         break;
       }
       case 'arcane': {
@@ -446,7 +476,7 @@ export class FxRenderer {
     switch (def.kind) {
       case 'skeleton':
         this.burst(this.alpha, x, cy, z, 8 * s, 2, 6, 1, 0.9, 1.4, 0.22 * s, 0.18 * s, 20, 0.5, BONE, 1, ALPHA.CHUNK, 0, y);
-        this.smoke(x, y + 0.4, z, 2, 0.7 * s, [0.42, 0.38, 0.32], 0.4, 0.8, 1.2);
+        this.smoke(x, y + 0.4, z, 2, 0.7 * s, C16, 0.4, 0.8, 1.2);
         break;
       case 'wraith':
         for (let i = 0; i < Math.round(6 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 2, 1 + rnd() * 2, (rnd() - 0.5) * 2, 1.4, 0.6 * s, 1.6 * s, -0.5, 1, 0.6, 0.85, 1.0, 0.35, ALPHA.MIST);
@@ -454,29 +484,29 @@ export class FxRenderer {
         break;
       case 'imp':
         this.burst(this.add, x, cy, z, 12, 2, 6, 0.8, 0.4, 0.9, 0.16, 0.04, 6, 1.5, LOOK.fire.accent, 2, ADD.EMBER);
-        this.burst(this.alpha, x, cy, z, 6, 2, 5, 1, 0.5, 0.8, 0.14, 0.1, 16, 1, [0.55, 0.12, 0.02], 0.95, ALPHA.DROP, 0.05, y);
-        this.smoke(x, cy, z, 3, 0.6, [0.1, 0.08, 0.08], 0.55, 1, 1.2);
+        this.burst(this.alpha, x, cy, z, 6, 2, 5, 1, 0.5, 0.8, 0.14, 0.1, 16, 1, C18, 0.95, ALPHA.DROP, 0.05, y);
+        this.smoke(x, cy, z, 3, 0.6, C5, 0.55, 1, 1.2);
         break;
       case 'juggernaut':
         this.burst(this.add, x, cy, z, 30, 5, 12, 0.8, 0.3, 0.6, 0.12, 0.03, 14, 1.5, [1, 0.75, 0.4], 2.2, ADD.STREAK, 0.04, y);
-        this.burst(this.alpha, x, cy, z, 14, 3, 7, 1, 1, 1.5, 0.45, 0.4, 20, 0.5, [0.28, 0.26, 0.26], 1, ALPHA.CHUNK, 0, y);
-        this.smoke(x, cy, z, 6, 1.8, [0.08, 0.07, 0.07], 0.65, 1.4, 2.4);
+        this.burst(this.alpha, x, cy, z, 14, 3, 7, 1, 1, 1.5, 0.45, 0.4, 20, 0.5, C14, 1, ALPHA.CHUNK, 0, y);
+        this.smoke(x, cy, z, 6, 1.8, C4, 0.65, 1.4, 2.4);
         this.shake += 0.15;
         break;
       case 'burrower':
-        this.burst(this.alpha, x, cy, z, 10, 2, 5, 1, 0.6, 1, 0.24, 0.18, 16, 0.8, [0.55, 0.5, 0.1], 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, cy, z, 10, 2, 5, 1, 0.6, 1, 0.24, 0.18, 16, 0.8, C19, 0.95, ALPHA.DROP, 0.05, y);
         this.burst(this.alpha, x, y + 0.3, z, 8, 2, 5, 1, 0.8, 1.2, 0.25, 0.2, 20, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, y + 0.05, z, 1.2 * s, [0.25, 0.22, 0.04], 0.85, 5, DDARK.SPLAT);
+        this.decal(true, x, y + 0.05, z, 1.2 * s, C13, 0.85, 5, DDARK.SPLAT);
         break;
       default: {
         // flesh: goblins, orcs, ogres, shamans, boss
         const nd = (6 + 6 * s) * (def.kind === 'boss' ? 4 : 1);
         this.burst(this.alpha, x, cy, z, nd, 2, 5.5 * s, 0.9, 0.5, 0.9, 0.16 * s, 0.12 * s, 16, 0.8, BLOOD, 0.95, ALPHA.DROP, 0.05, y);
-        this.burst(this.alpha, x, cy, z, 3 * s, 2, 5, 1, 0.8, 1.2, 0.18 * s, 0.14 * s, 20, 0.6, [0.25, 0.05, 0.04], 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, y + 0.05, z, 0.9 * s * (def.kind === 'boss' ? 2 : 1), [0.2, 0.01, 0.01], 0.85, 6, DDARK.SPLAT);
+        this.burst(this.alpha, x, cy, z, 3 * s, 2, 5, 1, 0.8, 1.2, 0.18 * s, 0.14 * s, 20, 0.6, C12, 1, ALPHA.CHUNK, 0, y);
+        this.decal(true, x, y + 0.05, z, 0.9 * s * (def.kind === 'boss' ? 2 : 1), C8, 0.85, 6, DDARK.SPLAT);
         if (def.kind === 'boss' || def.kind === 'ogre') {
           this.smoke(x, y + 0.5, z, 8, 2.2, DIRT, 0.6, 1, 2.5);
-          this.decal(false, x, y + 0.08, z, h * 1.4, [0.7, 0.5, 0.35], 0.7, 0.6, DGLOW.SHOCK, true);
+          this.decal(false, x, y + 0.08, z, h * 1.4, C21, 0.7, 0.6, DGLOW.SHOCK, true);
           this.shake += def.kind === 'boss' ? 1 : 0.2;
         }
       }
@@ -493,9 +523,9 @@ export class FxRenderer {
     this.burst(this.alpha, x, cy, z, 14 * s, 3, 9, 0.7, 0.6, 1.2, 0.3 * s, 0.22 * s, 22, 0.6, ICE, 1.2, ALPHA.CHUNK, 0, y);
     this.burst(this.add, x, cy, z, 16 * s, 4, 11, 0.4, 0.3, 0.6, 0.12, 0.03, 12, 2, F.core, 2.2, ADD.STREAK, 0.04, y);
     this.burst(this.add, x, cy, z, 10, 1, 4, 0.6, 0.5, 1.0, 0.35, 0.05, 1, 1.5, F.accent, 1.6, ADD.STAR);
-    for (let i = 0; i < Math.round(3 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 3, 0.5, (rnd() - 0.5) * 3, 1.4, 0.8 * s, 2 * s, 0, 1.5, 0.85, 0.95, 1, 0.3, ALPHA.MIST);
+    for (let i = 0; i < Math.round(3 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 3, 0.5, (rnd() - 0.5) * 3, 1.4, 0.8 * s, 2 * s, 0, 1.5, 0.2, 0.35, 0.5, 0.25, ALPHA.MIST);
     this.decal(false, x, y + 0.07, z, 2.2 * s, F.body, 1.2, 0.4, DGLOW.SHOCK, true);
-    this.decal(true, x, y + 0.05, z, 1.4 * s, [0.85, 0.95, 1], 1, 3, DDARK.RIME);
+    this.decal(true, x, y + 0.05, z, 1.4 * s, RIME, 0.8, 3, DDARK.RIME);
     this.shake += 0.03;
   }
 
@@ -510,7 +540,7 @@ export class FxRenderer {
         break;
       case 'cannon':
         this.flash(x, y, z, 1.2, 4, L.body, 2.4, 0.14, SPR.STAR, 6);
-        this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : [0.2, 0.18, 0.18], 0.5, 1.2, 1.2);
+        this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
         this.burst(this.add, x, y, z, 8, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.8, ADD.EMBER);
         this.shake += 0.01;
         break;
@@ -612,9 +642,9 @@ export class FxRenderer {
     const L = LOOK[el];
     this.explode(x, y, z, el, R);
     this.wall(x, y, z, R * 0.3, R * 0.5, R * 3.5, L.body, 1.6, 0.7, WALL.PILLAR);
-    this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, [0.2, 0.16, 0.13], 1, ALPHA.CHUNK, 0, y);
+    this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, C9, 1, ALPHA.CHUNK, 0, y);
     this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
-    this.decal(true, x, y + 0.05, z, R * 1.5, [0.03, 0.025, 0.02], 1, 9, DDARK.SCORCH);
+    this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
     this.flash(x, y + 2, z, R * 2, R * 6, L.core, 2, 0.4, SPR.STAR, 8);
     this.light(x, y + 3, z, L.body, 900 * R, R * 8, 3);
     this.shake += 0.35 + R * 0.06;
@@ -624,8 +654,8 @@ export class FxRenderer {
     const F = LOOK.fire;
     this.explode(x, y + 4, z, 'fire', 4);
     this.burst(this.add, x, y + 5, z, 60, 8, 20, 0.8, 0.5, 1.2, 0.14, 0.04, 12, 1.2, [1, 0.85, 0.5], 2.2, ADD.STREAK, 0.04, y);
-    this.burst(this.alpha, x, y + 5, z, 16, 5, 12, 1, 1, 1.6, 0.4, 0.35, 20, 0.4, [0.24, 0.22, 0.24], 1, ALPHA.CHUNK, 0, y);
-    this.smoke(x, y + 6, z, 14, 2.2, [0.06, 0.05, 0.05], 0.75, 3, 3.5);
+    this.burst(this.alpha, x, y + 5, z, 16, 5, 12, 1, 1, 1.6, 0.4, 0.35, 20, 0.4, C11, 1, ALPHA.CHUNK, 0, y);
+    this.smoke(x, y + 6, z, 14, 2.2, C3, 0.75, 3, 3.5);
     this.flash(x, y + 5, z, 3, 12, F.core, 3, 0.4, SPR.STAR, 6);
     this.shake += 0.5;
   }
@@ -635,7 +665,7 @@ export class FxRenderer {
     const G = LOOK.gold;
     for (let i = 0; i < Math.round(n * Math.max(0.5, this.m)); i++) {
       const a = rnd() * 6.283, sp = 1.5 + rnd() * 2.5;
-      this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.36, 0.36, 22, 0.4, 1.0, 0.76, 0.22, 1, ALPHA.COIN, 0, y + 0.1);
+      this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.36, 0.36, 22, 0.4, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, y + 0.1);
     }
     this.burst(this.add, x, y + 1.2, z, 6, 1, 3, 1, 0.4, 0.8, 0.5, 0.05, 1, 2, G.accent, 1.8, ADD.STAR);
     this.flash(x, y + 1.2, z, 0.5, 2.2, G.body, 1.6, 0.2, SPR.STAR, 4);
@@ -648,10 +678,28 @@ export class FxRenderer {
       const L = LOOK[b.element];
       const I = Math.max(0.2, b.intensity);
       const w = Math.max(0.5, b.width * 2.4) * (0.8 + 0.3 * I);
-      const P = this.beamPts;
-      P[0] = b.x0; P[1] = b.y0; P[2] = b.z0; P[3] = b.x1; P[4] = b.y1; P[5] = b.z1;
-      this.ribbons.strip(P, 2, w * 2.6, L.edge[0], L.edge[1], L.edge[2], 0.45 * I, RIB.BEAM);
-      this.ribbons.strip(P, 2, w, L.body[0], L.body[1], L.body[2], 1.1 * I, RIB.BEAM);
+      // sinuous core + two helix strands twisting round it
+      let ax = b.x1 - b.x0, ay = b.y1 - b.y0, az = b.z1 - b.z0;
+      const len = Math.hypot(ax, ay, az) || 1; ax /= len; ay /= len; az /= len;
+      let px = -az, py = 0, pz = ax; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+      const qx = ay * pz - az * py, qy = az * px - ax * pz, qz = ax * py - ay * px;
+      const N = BEAM_PTS, M = this.beamMain, H1 = this.beamH1, H2 = this.beamH2;
+      const t = this.time;
+      for (let k = 0; k < N; k++) {
+        const f = k / (N - 1), d = f * len;
+        const env = Math.sin(f * Math.PI);
+        const wob = Math.sin(d * 0.9 - t * 9 + i) * w * 0.12 * env;
+        const bx = b.x0 + ax * d, by = b.y0 + ay * d, bz = b.z0 + az * d;
+        M[k * 3] = bx + qx * wob; M[k * 3 + 1] = by + qy * wob; M[k * 3 + 2] = bz + qz * wob;
+        const ang = d * 0.7 - t * 12 + i * 2, hr = w * 0.55 * (0.4 + 0.6 * env);
+        const c1 = Math.cos(ang) * hr, s1 = Math.sin(ang) * hr;
+        H1[k * 3] = bx + px * c1 + qx * s1; H1[k * 3 + 1] = by + py * c1 + qy * s1; H1[k * 3 + 2] = bz + pz * c1 + qz * s1;
+        H2[k * 3] = bx - px * c1 - qx * s1; H2[k * 3 + 1] = by - py * c1 - qy * s1; H2[k * 3 + 2] = bz - pz * c1 - qz * s1;
+      }
+      this.ribbons.strip(M, N, w * 3.0, L.edge[0], L.edge[1], L.edge[2], 0.35 * I, RIB.BEAM);
+      this.ribbons.strip(M, N, w, L.body[0], L.body[1], L.body[2], 1.0 * I, RIB.BEAM);
+      this.ribbons.strip(H1, N, w * 0.35, L.accent[0], L.accent[1], L.accent[2], 0.8 * I, RIB.BOLT);
+      this.ribbons.strip(H2, N, w * 0.35, L.accent[0], L.accent[1], L.accent[2], 0.8 * I, RIB.BOLT);
       const flick = 0.85 + 0.3 * rnd();
       this.sprites.add(b.x1, b.y1, b.z1, w * 5 * flick, L.body[0], L.body[1], L.body[2], 1.6 * I, SPR.STAR, 6, 1, rnd());
       this.sprites.add(b.x1, b.y1, b.z1, w * 9, L.body[0], L.body[1], L.body[2], 0.4 * I, SPR.GLOW);

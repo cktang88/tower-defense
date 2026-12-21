@@ -62,11 +62,11 @@ export class RibbonPool {
         const n = mx_fractal_noise_float(vec3(along.mul(0.35).sub(t.mul(6)), x.mul(1.5), t.mul(0.7)), 3, 2.0, 0.5);
         const edge = abs(x).add(n.mul(0.35));
         const body = ss(0.95, 0.15, edge);
-        const core = exp(x.mul(x).mul(-40)).mul(2.6);
+        const core = exp(x.mul(x).mul(-60)).mul(1.7);
         const pulse = pow(sin(along.mul(0.9).sub(t.mul(28))).mul(0.5).add(0.5), 6).mul(0.8);
         const fil = pow(float(1).sub(abs(mx_noise_float(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.9);
         const start = ss(0.0, 0.03, frac);
-        out.assign(white.mul(core.mul(float(1).add(pulse))).add(col.mul(body.mul(0.9).add(fil.mul(body)))).mul(start));
+        out.assign(white.mul(core.mul(float(1).add(pulse))).add(col.mul(body.mul(1.1).add(fil.mul(body).mul(1.2)))).mul(start));
       });
       If(style.greaterThanEqual(1.5), () => {
         // trail: fades toward the tail, noisy flame edge
