@@ -1,6 +1,7 @@
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
+import { CORES, CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import type { Game } from '../game/game';
 import {
@@ -32,6 +33,17 @@ export interface UIState {
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
   root: HTMLElement;
+  private coreHTML(t: Tower) {
+    const r = this.game.run;
+    const have = (t.cores ?? []).map((id) => CORE_BY_ID[id]).filter(Boolean);
+    const slots = Array.from({ length: CORE_SLOTS }, (_, k) => have[k]
+      ? `<span class="core-slot full" style="color:${have[k].color};border-color:${have[k].color}" title="${esc(have[k].name + ': ' + have[k].blurb)}">${have[k].icon}</span>`
+      : '<span class="core-slot" title="Empty core socket">·</span>').join('');
+    const inv = have.length < CORE_SLOTS ? CORES.filter((c) => (r.cores[c.id] ?? 0) > 0).map((c) =>
+      `<button class="core-btn" data-act="core" data-arg="${c.id}" style="color:${c.color};border-color:${c.color}" title="Socket ${esc(c.name)}: ${esc(c.blurb)}">${c.icon}<small>×${r.cores[c.id]}</small></button>`).join('') : '';
+    return `<div class="cores"><span class="lbl">Cores</span>${slots}${inv ? `<span class="lbl">socket:</span>${inv}` : ''}</div>`;
+  }
+
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = pendingSpecTier(t.level, t.specs);
@@ -112,7 +124,9 @@ export class UI {
 
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="border-color:${ELC[e]};color:${ELC[e]}">${ELEMENTS[e].icon} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
     const rel = r.relics.map((id) => `<span class="chip" style="color:var(--gold-hi);border-color:#8a6a2a" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
-    this.set('adapt', adapt + rel);
+    const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
+    const coreChip = coreN ? `<span class="chip" style="border-color:#ffcf5a;color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
+    this.set('adapt', coreChip + adapt + rel);
 
     // ---------------- blueprints
     const bps = r.blueprints.map((b, i) => {
@@ -155,6 +169,7 @@ export class UI {
           <div style="font-size:11px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
           ${this.specHTML(t)}
+          ${this.coreHTML(t)}
           <div class="btnrow">
             <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level <i class="coin"></i>${g.levelCost(t)}</button>
             <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">⚡ Overclock</button>
@@ -460,6 +475,7 @@ export class UI {
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
+      case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;

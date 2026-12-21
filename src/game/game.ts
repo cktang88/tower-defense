@@ -1,5 +1,6 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
+import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
@@ -37,6 +38,7 @@ export interface RunState {
   log: { t: number; text: string; kind: 'info' | 'good' | 'bad' | 'epic' }[];
   ascension: number;
   daily: string | null; // daily rite date key
+  cores: Record<string, number>; // harvested elite cores in the satchel
 }
 
 const MUTATIONS = [
@@ -90,7 +92,7 @@ export class Game {
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
-      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null,
+      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {},
     };
     const ad = ascensionDiff(this.run.ascension);
     this.world.diff = { hp: ad.hp, speed: ad.speed, leak: ad.leak, adapt: ad.adapt };
@@ -351,6 +353,19 @@ export class Game {
     this.emit();
   }
 
+  /** socket a harvested elite core into a tower (max CORE_SLOTS per tower, permanent) */
+  socketCore(id: number, coreId: string) {
+    const t = this.world.towerById(id);
+    const r = this.run;
+    if (!t || !CORE_BY_ID[coreId] || !(r.cores[coreId] > 0) || (t.cores?.length ?? 0) >= CORE_SLOTS) return;
+    r.cores[coreId]--;
+    t.cores = [...(t.cores ?? []), coreId];
+    this.world.recompile(t);
+    this.world.events.push({ t: 'levelup', towerId: t.id });
+    this.toast(`${CORE_BY_ID[coreId].icon} ${CORE_BY_ID[coreId].name} grafted: ${CORE_BY_ID[coreId].blurb}`, 'epic');
+    this.emit();
+  }
+
   /** pick a specialisation for the tier the tower has reached (levels 3 / 6 / 9) */
   chooseSpec(id: number, specId: string) {
     const t = this.world.towerById(id);
@@ -438,6 +453,12 @@ export class Game {
     for (let s = 0; s < steps; s++) this.world.tick(dt / steps);
     const kills = this.world.stats.kills - killsBefore;
     while (this.world.announcements.length) this.toast(this.world.announcements.shift()!, 'epic');
+    while (this.world.coreDrops.length) {
+      const c = this.world.coreDrops.shift()!;
+      r.cores[c.id] = (r.cores[c.id] ?? 0) + 1;
+      const info = CORE_BY_ID[c.id];
+      if (info) this.toast(`${info.icon} Harvested ${info.name} — socket it into a tower`, 'good');
+    }
     r.mana = Math.min(300, r.mana + kills * 0.12 + dt * 0.4);
     if (r.phase === 'wave') {
       r.waveTime += dt;
@@ -496,8 +517,8 @@ export class Game {
         v: 1, seed: r.seed, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives,
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
-        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul })),
-        stats: w.stats, ascension: r.ascension, daily: r.daily,
+        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores })),
+        stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores,
       }));
     } catch { /* ignore */ }
   }
@@ -512,7 +533,7 @@ export class Game {
       this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
-      r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
+      r.cores = s.cores ?? {}; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
@@ -520,7 +541,7 @@ export class Game {
       Object.assign(w.stats, s.stats);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
-        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul;
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
         (t as Tower & { invested?: number }).invested = tt.invested;
         w.recompile(t);
         this.discover(t);

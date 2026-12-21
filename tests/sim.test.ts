@@ -164,3 +164,18 @@ test('bosses change phase at 66% and 33% health', () => {
   assert.ok(w.aliveCount > 8);
   assert.equal(w.announcements.length, 2);
 });
+
+test('elites drop harvestable cores that graft onto towers', async () => {
+  const { coreForAffix, CORE_BY_ID } = await import('../src/sim/cores');
+  const { AFFIX } = await import('../src/sim/enemies');
+  assert.equal(coreForAffix(AFFIX.champion, 0.5), 'champion');
+  assert.equal(coreForAffix(AFFIX.champion | AFFIX.molten, 0.9), 'molten');
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  const i = w.spawn(ENEMY_INDEX.orc, 0, AFFIX.champion | AFFIX.hasted, 1, 30);
+  w.hurt(i, 1e9, 'arcane', 0, false, 1);
+  w.tick(1 / 30);
+  assert.equal(w.coreDrops.length, 1);
+  assert.equal(w.coreDrops[0].id, 'hasted');
+  assert.ok(CORE_BY_ID.hasted);
+});

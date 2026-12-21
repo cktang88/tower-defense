@@ -54,6 +54,7 @@ export interface Tower {
   evolution?: string;
   dmgMul?: number; // permanent multiplier (mutation)
   specs?: string[]; // specialisation ids, one per tier
+  cores?: string[]; // socketed harvested cores
   targetMode: 'first' | 'strong' | 'cluster' | 'last';
 }
 

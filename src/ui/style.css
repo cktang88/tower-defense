@@ -215,3 +215,11 @@ i.coin.big { width: 1em; height: 1em; }
 #bossbar .bar { position: relative; }
 #bossbar .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ffd9a0; box-shadow: 0 0 6px #ff6a1a; }
 #bossbar .phase { color: #ffb36a; font-size: 13px; letter-spacing: 1px; }
+/* harvested cores */
+.cores { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0; font-size: 12px; }
+.cores .lbl { color: var(--txt2); margin-right: 2px; }
+.core-slot { width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px dashed #5a4428; border-radius: 50%; color: #5a4428; font-size: 14px; }
+.core-slot.full { border-style: solid; background: radial-gradient(#2a1d12, #0e0906); box-shadow: 0 0 8px currentColor; }
+.core-btn { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; background: #160e09; border: 1px solid; border-radius: 10px; cursor: pointer; font-size: 14px; }
+.core-btn small { font-size: 11px; color: var(--txt2); }
+.core-btn:hover { background: #2a1d12; }

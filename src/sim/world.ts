@@ -2,6 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
+import { CORE_BY_ID, coreForAffix } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
@@ -170,6 +171,7 @@ export class World implements HordeView {
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   spawnClock = 0;
   essenceDrops = 0; // elite cores harvested this wave
+  coreDrops: { id: string; x: number; z: number }[] = []; // harvested cores for the game layer
 
   private tmpP = { x: 0, z: 0, tx: 0, tz: 0 };
 
@@ -645,7 +647,11 @@ export class World implements HordeView {
     if (g >= 5 || champion) this.events.push({ t: 'gold', x, y: y + def.height, z, amount: Math.round(g) });
     this.stats.kills++;
     if (fell) this.stats.fellToDeath++;
-    if (champion) this.essenceDrops++;
+    if (champion) {
+      this.essenceDrops++;
+      const core = coreForAffix(this.eAffix[i], this.rnd());
+      if (core) { this.coreDrops.push({ id: core, x, z }); this.events.push({ t: 'gold', x, y, z, amount: 0 }); }
+    }
     // flush damage number
     if (this.eDmgAcc[i] > 0 && this.numbers.length < 300) {
       this.numbers.push({ x, y: y + def.height * this.eScale[i], z, amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element });
@@ -726,6 +732,7 @@ export class World implements HordeView {
     t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
     t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
     for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
+    for (const id of t.cores ?? []) CORE_BY_ID[id]?.apply(t.stats);
   }
 
   recompileAll() { for (const t of this.towers) this.recompile(t); }
