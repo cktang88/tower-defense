@@ -47,3 +47,24 @@ gitignored `tools/anim/.cache` by `tools/anim/fetch.sh`; no raw BVH, FBX or Mixa
 | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) (BVH conversion by B. Hahne, mirrored at [meshula/cmu-mocap](https://github.com/meshula/cmu-mocap)) | Carnegie Mellon University | Free for any use; may be included in commercial products, not resold as data. Only retargeted, baked clips are shipped | 35_01 walk, 35_17 jog, 08_11 slow long-stride walk, 08_05 walk/stride, 77_19 limp |
 | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) | Kay Lousberg | CC0 1.0 | Rig_Medium bake target; skeleton walk/run, attacks, hits, deaths, jump poses |
 | Universal Animation Library 1 and 2 (Standard) | Quaternius | CC0 1.0 (`License.txt` in the zips) | Crouch walk/idle, zombie idle and scratch (optional UAL mannequin bake target) |
+
+## UI skin and icons
+
+`RESVG_DIR=<dir with @resvg/resvg-js> python3 tools/ui/bake.py` bakes everything under `public/assets/ui/` (1x and
+2x WebP) and generates `src/ui/skin.css` (bitmap variables and 9-slice insets) and `src/ui/icons.css`. The skin is lit
+offline in numpy: height maps for bevels, rivets, hammer dimples and filigree become normals, and a top-left key light
+gives diffuse, specular and a fake environment reflection over albedo and normal maps from the scans below. Kenney's UI
+Pack RPG Expansion was the first choice but kenney.nl was unreachable from the build machine, so every frame is baked here.
+
+| Source | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| [Metal 053 C](https://ambientcg.com/a/Metal053C), [Metal 038](https://ambientcg.com/a/Metal038) | ambientCG | CC0 1.0 | hammered iron plate, frames, buttons, rails |
+| [Metal 055 A](https://ambientcg.com/a/Metal055A) | ambientCG | CC0 1.0 | bronze streaks and grime |
+| [Leather 037](https://ambientcg.com/a/Leather037) | ambientCG | CC0 1.0 | card backing |
+| [Rock 030](https://ambientcg.com/a/Rock030) | ambientCG | CC0 1.0 | hotbar console, socket wells |
+| [Paper 005](https://ambientcg.com/a/Paper005) | ambientCG | CC0 1.0 | burnt parchment |
+| [Fabric 026](https://ambientcg.com/a/Fabric026) | ambientCG | CC0 1.0 | wave banner cloth |
+| [game-icons.net](https://game-icons.net) ([SVGs](https://github.com/game-icons/icons)) | Lorc, Delapouite, Skoll, Guard13007, Willdabeast, Sbed, Carl Olsen, Caro Asercion | CC BY 3.0 | 147 icons (map in `tools/ui/icons.json`) |
+| game-icons.net | Zeromancer | CC0 | heart-plus (repair) |
+| [Pirata One](https://fonts.google.com/specimen/Pirata+One) | Rodrigo Fuenzalida, Nicolas Massi | SIL OFL 1.1 | banners, logo |
+| [IM Fell English italic](https://fonts.google.com/specimen/IM+Fell+English) | Igino Marini | SIL OFL 1.1 | flavour and lore text |
