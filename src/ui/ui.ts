@@ -16,7 +16,7 @@ import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCo
 import { TOTAL_WAVES } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
 
-const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#f4f06a', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
+const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
 
