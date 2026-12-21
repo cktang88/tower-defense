@@ -151,7 +151,11 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
   const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
   const allRoads = laneTheme.map((_, p) => p);
-  if (pattern === 'all' || (pattern && (byWave || roads === 1))) laneTheme.fill(pick());
+  if (pattern === 'all' || (pattern && (byWave || roads === 1))) {
+    let t = pick();
+    while (t === 'wings' && n < 5) t = pick(); // no all-flier wave before there is a defence to answer it
+    laneTheme.fill(t);
+  }
   else if (pattern === 3) {
     // the showcase: undead, flyers and heavies at once, one per road (two of them on a two-road map)
     const classes: LaneClass[] = ['undead', 'flyers', 'heavies'];
@@ -178,8 +182,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const theme = laneTheme[p] ? LANE_THEMES[laneTheme[p]!] : null;
     const tSum = theme ? Object.values(theme.kinds).reduce((a, b) => a + b, 0) : 0;
     const themeHeft = theme ? (Object.entries(theme.kinds) as [EnemyKind, number][]).reduce((s, [k, w]) => s + heft(w, k), 0) / tSum : 1;
-    // act 1's themed roads run half again as full, or a column of brutes would be a handful of bodies
-    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && laneTheme[p] !== 'wings' ? 1.5 : 1);
+    // act 1's sturdier themes run half again as full, or a column of brutes would be a handful of bodies
+    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && themeHeft > mixedHeft ? 1.5 : 1);
     const kinds = new Set<EnemyKind>([...roster.map((r) => r[0]), ...(theme ? (Object.keys(theme.kinds) as EnemyKind[]) : [])]);
     for (const kind of kinds) {
       const rw = (roster.find((r) => r[0] === kind)?.[1] ?? 0) / weightSum;

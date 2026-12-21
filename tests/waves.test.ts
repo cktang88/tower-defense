@@ -101,6 +101,13 @@ test('a road carrying gear against an element says so', () => {
   assert.equal(p.lanes[0].equipped, undefined);
 });
 
+test('no early wave is mostly fliers', () => {
+  for (const seed of SEEDS) for (const [roads, byWave] of [[2, false], [3, false], [3, true]] as const) for (let n = 1; n <= 4; n++) {
+    const p = planWave(n, seed, 0, roads, byWave), f = p.lanes.reduce((s, l) => s + l.fliers, 0);
+    assert.ok(f <= p.total * 0.5, `wave ${n} seed ${seed}: ${f} of ${p.total} fly`);
+  }
+});
+
 test('no siege units before their act', () => {
   for (const seed of SEEDS) for (let n = 1; n <= 14; n++) for (const g of planWave(n, seed).groups) {
     assert.ok(g.kind !== 'ogre' || n === 14, `wave ${n} seed ${seed}: an ogre in act ${n <= 7 ? 1 : 2}`); // the act 2 boss's guard

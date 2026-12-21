@@ -83,6 +83,9 @@ export function defaultBlueprints(): Recipe[] {
   ];
 }
 
+/** Ascension pressure is absent on wave 1 and full from wave 9: it should test the build, not the first two towers */
+const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
+
 export class Game {
   map!: MapData;
   world!: World;
@@ -156,8 +159,7 @@ export class Game {
       plan.elites += bounty;
       plan.total += bounty;
     }
-    // Ascension pressure ramps in over the first six waves so the opening is still playable
-    const ramp = Math.min(1, n / 6);
+    const ramp = ascensionRamp(n);
     const c = 1 + (ascensionDiff(this.run?.ascension ?? 0).count - 1) * ramp;
     if (c !== 1) {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
@@ -196,7 +198,7 @@ export class Game {
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
     {
-      const ad = ascensionDiff(r.ascension), ramp = Math.min(1, n / 6);
+      const ad = ascensionDiff(r.ascension), ramp = ascensionRamp(n);
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
       const pe = pactEffects(r.pacts);
       this.world.diff = { hp: lerp1(ad.hp) * LAYOUTS[this.map.layout].hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
