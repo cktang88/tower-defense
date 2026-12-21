@@ -291,7 +291,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   roadCol = mix(roadCol, col(S.roadDark).mul(0.8).mul(DD), rut.mul(0.35).mul(float(1).sub(cobbleHere)));
   // readability: a darker border band of set kerb/grit right at the edge, then a worn pale shoulder outside
   const border: N = ss(2.55, 2.85, roadD).mul(ss(3.45, 3.15, roadD));
-  roadCol = mix(roadCol, col(S.roadDark).mul(0.55).mul(DR), border.mul(0.8));
+  roadCol = S.roadEdge !== undefined
+    ? mix(roadCol, col(S.roadEdge).mul(DR).mul(nz(xz, 9.5, 0.25).z.mul(0.7).add(0.5)), // set stones, some sunk or gone, so it is a worn edge and not a painted line
+      ss(2.6, 2.95, roadD.add(edgeNoise.mul(0.6))).mul(ss(3.6, 3.2, roadD)).mul(ss(0.34, 0.52, nz(xz, 17, 1.9).x)).mul(0.8))
+    : mix(roadCol, col(S.roadDark).mul(0.55).mul(DR), border.mul(0.8));
   const roadW: N = hblend(rEdge, tG.h, tR.h.max(tD.h), 0.08).mul(float(1).sub(rockAmt.mul(0.85)));
   albedo = mix(albedo, roadCol, roadW);
   // verge (spec §4.3): a narrow band of darker, more saturated ground right outside the edge, no pale
@@ -319,11 +322,11 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const snowCol: N = col(S.snowColor).mul(DS).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
   albedo = mix(albedo, snowCol, snowAmt);
   if (S.snow > 0) {
-    // packed-snow road: crisp edge (small noise, tight ramp), mid grey-blue base (~#6A6A72),
-    // brighter polished ruts, a ridge of ploughed snow along each edge
+    // a road swept to wet slate between snowbanks: crisp edge (small noise, tight ramp), dark blue-grey base so foes
+    // clear 3:1 on it in their own colours (tools/lightrender/road-tone.mts), slightly lighter ice in the ruts, a ridge of ploughed snow along each edge
     const fEdge: N = ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35)));
-    const packedSnow: N = col(0x6a6a72).mul(det2.mul(0.18).add(grain.mul(0.1)).add(0.86));
-    let fr: N = mix(packedSnow, col(0x8c92a0).mul(grain.mul(0.08).add(0.92)), rut.mul(0.75));
+    const packedSnow: N = col(0x3a3f48).mul(det2.mul(0.18).add(grain.mul(0.1)).add(0.86));
+    let fr: N = mix(packedSnow, col(0x4f5764).mul(grain.mul(0.08).add(0.92)), rut.mul(0.75));
     fr = mix(fr, packedSnow.mul(0.72), ss(0.2, 0.0, rut).mul(ss(1.6, 0.4, roadD)).mul(0.25)); // darker crown
     // a few cobbles show through where the snow is worn away
     fr = fr.mul(ratio(sRoad, tR.c, 0.35));

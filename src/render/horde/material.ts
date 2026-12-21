@@ -35,10 +35,11 @@ export const hordeBand = uniform(1);
 export const hordeTopLift = uniform(0);
 /** per-biome readability settings, applied by HordeRenderer.setBiome (and the lightrender biome scenes) */
 export const HORDE_BIOME_VIEW: Record<string, { rimCool: number; fill: number; value: number; rimK: number; rimSharp?: number; rimWarm?: number; band?: number; topLift?: number }> = {
-  barrows: { rimCool: 0.1, fill: 0.55, value: 1.3, rimK: 0.55, band: 0.3 },
-  // snow: dark mid-values, and a thin warm rim to cut each silhouette off the white ground
-  frost: { rimCool: 0.0, fill: 0.0, value: 0.2, rimK: 0.12, rimSharp: 7, rimWarm: 0.0, topLift: 0.5 },
-  inferno: { rimCool: 0.45, fill: 0.42, value: 1, rimK: 1 },
+  // every road is dark (L about 0.05, tools/lightrender/road-tone.mts), so foes keep their own colours: a small lift
+  // and a thin rim. A bigger lift passes 3:1 more easily and turns iron and hide to chalk: darken a road instead
+  barrows: { rimCool: 0.1, fill: 0.42, value: 1.12, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
+  frost: { rimCool: 0.3, fill: 0.42, value: 1.15, rimK: 1.3, rimSharp: 0.4, band: 0.12 },
+  inferno: { rimCool: 0.45, fill: 0.42, value: 1.12, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
 };
 export function applyHordeBiome(biome: string): void {
   const v = HORDE_BIOME_VIEW[biome] ?? HORDE_BIOME_VIEW.barrows;
@@ -261,7 +262,9 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   mat.metalnessNode = vmat.y.mul(0.65);
 
   const V = normalize(positionView.negate());
-  const ndv = saturate(dot(c.closeUp ? normalViewGeometry : normalView, V)); // bumps must not each catch their own rim
+  // abs, not a clamp at 0: on the crowd meshes many facing triangles carry normals that point away, and clamped they were
+  // all "edge", so whole plates of the warlord and juggernaut wore the full rim light and looked like plaster
+  const ndv = saturate(abs(dot(c.closeUp ? normalViewGeometry : normalView, V))); // bumps must not each catch their own rim
   const fres = pow(float(1).sub(ndv), 4);
   const eliteK = iSt.z.mul(float(0.8).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.2)));
   const nd = mx_noise_float(lp.mul(6.0 / Math.max(1, H * 0.5)).add(seed.mul(17))).mul(0.5).add(0.5);
@@ -276,9 +279,11 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   const band = smoothstep(0.35, 0.75, float(1).sub(ndv)).mul(float(1).sub(step(0.5, vmat.z))).mul(mix(float(0.3), float(1.0), smoothstep(14, 60, (positionView as N).z.negate())));
   // readability aids ramp up with camera distance: subtle in close-ups, strong at game zoom
   const far = smoothstep(14, 60, (positionView as N).z.negate());
+  // the lift is for dark hides and iron; pale things (bone, cloth, light skin) are bright enough and would go chalky
+  const dark = float(1).sub(ss(0.2, 0.6, dot(col, vec3(0.2126, 0.7152, 0.0722)))).mul(0.85).add(0.15).toVar();
   // snow: darken the crowd, but let top-facing surfaces keep part of the type's colour (shoulders, heads, backs)
   const keepTop = S.ghost ? float(0) : saturate((normalWorld as N).y).mul(hordeTopLift as N); // the pale ghost keeps the dark read everywhere
-  col = col.mul(mix(float(1), mix(hordeValue as N, float(1), keepTop), far.mul(float(1).sub(step(0.5, vmat.z)))));
+  col = col.mul(mix(float(1), mix(mix(float(1), hordeValue as N, dark), float(1), keepTop), far.mul(float(1).sub(step(0.5, vmat.z)))));
   if (S.ghost) col = col.mul(mix(float(1), float(0.3), saturate(float(1).sub(hordeValue as N)).mul(far))); // icy-pale on white: go darker still
   mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45).mul(hordeBand as N))).mul(float(1).sub(crack.mul(0.6))), 1);
   const rim = pow(float(1).sub(ndv), float(3).add((hordeRimSharp as N).mul(far))).mul(mix(float(0.35), float(1.0), far));
@@ -297,13 +302,13 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
-  light = light.add(col.mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
+  light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.9).add(0.02)); // only faces turned down: a constant term browned the dark plate
     light = light.add(vec3(0.55, 0.2, 0.05).mul(under).mul(c.closeUp ? 0.08 : 0.35).mul(off(2)));
-    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(c.closeUp ? 0.1 : 0.55)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
+    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), float(3.5).add((hordeRimSharp as N).mul(far))).mul(c.closeUp ? 0.1 : 0.25)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
   }
   // hairline cool edge: keeps red units off red ground (scaled down with the rim on snow)
   light = light.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)).mul(mix(float(1), hordeRimK as N, far)).mul(off(4)));

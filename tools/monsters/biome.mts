@@ -9,8 +9,9 @@ import type * as T from 'three/webgpu';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Approximate rendered ground albedo per biome (dominant terrain layer under the lane). */
-export const BIOME_GROUND: Record<string, number> = { barrows: 0x6b5338, frost: 0xc0c8d2, inferno: 0x433f3c };
+/** The road foes walk on, as an albedo that renders in this scene to the colour measured on the real one
+ *  (tools/lightrender/road-tone.mts: Barrows L 0.055, Frost 0.055, Inferno 0.049). Update it when a road changes. */
+export const BIOME_GROUND: Record<string, number> = { barrows: 0x5b4e40, frost: 0x565c64, inferno: 0x785248 };
 
 export default async (THREE: typeof T, TSL: any) => {
   const ROOT = path.resolve(import.meta.dirname, '../..');

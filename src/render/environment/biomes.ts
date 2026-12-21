@@ -39,6 +39,8 @@ export interface BiomeStyle {
   rockWarm: number;
   road: number;
   roadDark: number;
+  /** worn, paler stones along the road's edge: marks the path where the road itself is dark (default: a dark kerb) */
+  roadEdge?: number;
   cobble: number;
   snow: number; // ground snow cover 0..1
   snowColor: number;
@@ -85,7 +87,8 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     grassA: 0x4f6a2c, grassB: 0x6f7a36, grassDry: 0x8f8448, moss: 0x3c5a26,
     dirt: 0x6b5338, dirtDark: 0x3e3022,
     rock: 0x7d776c, rockDark: 0x4a4640, rockWarm: 0x8a7558,
-    road: 0x8a7858, roadDark: 0x5c4b36, cobble: 0x847a6c,
+    // dark, damp slate: foes clear 3:1 on it in their own colours (tools/lightrender/road-tone.mts)
+    road: 0x4a3f34, roadDark: 0x2a2622, cobble: 0x4b5358, roadEdge: 0x857b69,
     snow: 0, snowColor: 0xc8d0da, peakSnow: 0.9, ash: 0, ashColor: 0x3a3634, lavaCracks: 0,
     abyssA: 0x140c2c, abyssB: 0x4a3a80, abyssIntensity: 0.6, farShadow: 0x2c2e38, lava: false, wallGlow: 0x3a3070,
     particle: 0xb49cff,
