@@ -293,7 +293,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   // hit: a brief warm kick on the silhouette edge only (the impact spark is an FX burst), never an albedo wash
   let light: N = vec3(1.0, 0.86, 0.68).mul(pow(float(1).sub(ndv), 2).mul(1.3)).mul(flash).mul(off(32));
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
-  if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).add(col.mul(0.05)).mul(off(1)));
+  if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
@@ -302,8 +302,8 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.9).add(0.02)); // only faces turned down: a constant term browned the dark plate
-    light = light.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.35).mul(off(2)));
-    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.55)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
+    light = light.add(vec3(0.55, 0.2, 0.05).mul(under).mul(c.closeUp ? 0.08 : 0.35).mul(off(2)));
+    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(c.closeUp ? 0.1 : 0.55)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
   }
   // hairline cool edge: keeps red units off red ground (scaled down with the rim on snow)
   light = light.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)).mul(mix(float(1), hordeRimK as N, far)).mul(off(4)));
