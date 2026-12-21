@@ -19,11 +19,11 @@ const {
 const TAU = Math.PI * 2;
 
 export const MARK = {
-  GLINT: 0, TIMER: 1, GLYPH: 2, FURY: 3, FURYRING: 4, WAVE: 5, COLLAR: 6, DIAL: 7, LINK: 8, CHEVRON: 9, SPORE: 10, GUARD: 11, SLAM: 12, WIRE: 13, FLARE: 14, PUFF: 15,
+  GLINT: 0, TIMER: 1, GLYPH: 2, FURY: 3, FURYRING: 4, WAVE: 5, COLLAR: 6, DIAL: 7, LINK: 8, CHEVRON: 9, SPORE: 10, GUARD: 11, SLAM: 12, WIRE: 13, FLARE: 14, PUFF: 15, BROW: 16, VEIL: 17, HUSH: 18, UNSEEN: 19,
 } as const;
 /** most marks in one frame; the signs added last lose out */
 export const MARK_CAP = 1200;
-const FLAT: number[] = [MARK.TIMER, MARK.FURYRING, MARK.WAVE, MARK.COLLAR, MARK.DIAL, MARK.SLAM, MARK.WIRE, MARK.FLARE];
+const FLAT: number[] = [MARK.TIMER, MARK.FURYRING, MARK.WAVE, MARK.COLLAR, MARK.DIAL, MARK.SLAM, MARK.WIRE, MARK.FLARE, MARK.HUSH];
 
 function markMaterial(): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSz: N = attribute('iSz', 'vec4'), iDir: N = attribute('iDir', 'vec4'), T: N = elementTime;
@@ -176,6 +176,30 @@ function markMaterial(): THREE.NodeMaterial {
       const gr = float(1).sub(outFade.mul(outFade));
       const n = nz(c.mul(0.35).add(vec2(seed.mul(3), seed))).x, d = ss(1, 0.2, r.add(n.sub(0.5).mul(1.4)).div(gr.mul(0.7).add(0.3))).mul(outFade);
       a.assign(d.mul(0.7)); rgb.assign(mix(D, vec3(1), saturate(c.y.add(0.2)).mul(0.4)).mul(a)); // D is the colour
+    });
+    If(is(MARK.VEIL), () => {
+      // one roll of censer smoke: grey violet, thin enough to count heads through. prm turns it
+      const s1 = sin(age), c1 = cos(age), q = vec2(c.x.mul(c1).sub(c.y.mul(s1)), c.x.mul(s1).add(c.y.mul(c1)));
+      const n = nz(q.mul(0.3).add(vec2(seed.mul(3.3), seed.mul(1.7).add(T.mul(0.02))))).x, d = ss(1, 0.25, r.add(n.sub(0.5).mul(1.5))).mul(ss(1, 0.7, r));
+      a.assign(d.mul(0.4)); rgb.assign(mix(vec3(0.1, 0.08, 0.17), vec3(0.52, 0.45, 0.72), saturate(n.mul(1.6).sub(0.3).add(c.y.mul(0.6)))).mul(a));
+    });
+    If(is(MARK.HUSH), () => {
+      // the hem of the smoke snapping shut
+      const R0 = outFade.mul(outFade).mul(0.92), ring = band(r.sub(R0), 0.05).mul(ss(1, 0.8, age));
+      a.assign(ring.mul(0.8)); rgb.assign(vec3(0.62, 0.5, 0.95).mul(ring));
+    });
+    If(is(MARK.UNSEEN), () => {
+      // an eye struck through: towers far away cannot see in here
+      const lid = float(0.2).sub(c.x.mul(c.x).mul(1.15)), eye = ss(0.035, 0.012, abs(abs(c.y).sub(lid))).mul(ss(0.42, 0.4, abs(c.x)));
+      const pupil = ss(0.1, 0.075, length(c)), sl = abs(c.x.sub(c.y)).mul(0.7071), slash = ss(0.045, 0.025, sl).mul(ss(0.46, 0.43, r.mul(0.5))), gapS = ss(0.085, 0.07, sl);
+      const ink = max(max(eye, pupil).mul(float(1).sub(gapS)), slash), back = ss(0.5, 0.4, length(c.mul(vec2(1, 1.35)))).mul(0.55);
+      a.assign(max(ink, back)); rgb.assign(vec3(0.05, 0.04, 0.09).mul(back).mul(float(1).sub(ink)).add(vec3(0.8, 0.72, 1.05).mul(ink)));
+    });
+    If(is(MARK.BROW), () => {
+      // two small horns of flame: Furious, in a pack
+      const y = c.y.add(0.5), x = abs(c.x), bend = y.mul(y).mul(0.3).add(0.08);
+      const horn = ss(1, 0.7, abs(x.sub(bend)).div(float(1).sub(y).mul(0.2).add(0.015))).mul(ss(0, 0.08, y)).mul(ss(1, 0.9, y));
+      a.assign(horn.mul(0.95)); rgb.assign(mix(vec3(1.5, 0.05, 0.08), vec3(1.9, 0.5, 0.2), y).mul(horn));
     });
     void min;
     return vec4(rgb, a).mul(k);
