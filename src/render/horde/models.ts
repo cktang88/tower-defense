@@ -464,7 +464,7 @@ function shaman(): ModelDef {
     b.add(horn([[t[0] + 0.04 - i * 0.04, t[1] - 0.04, t[2]], [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]], 0.004, 0.004, 2, 3), M.leatherDk, W);
     b.add(xf(extrude([[0, 0], [0.02, -0.03], [0.015, -0.12], [0, -0.14], [-0.015, -0.12], [-0.02, -0.03]], 0.008), [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]), i === 1 ? M.featherW : M.feather, W);
   }
-  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, rimK: 0.4 }) };
+  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, rimK: 0.22 }) };
 }
 
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
@@ -540,19 +540,21 @@ function boss(): ModelDef {
   // tattered cape
   b.add(xf(cloth(2.4, 4.6, 0.55, 6, 5, 0.35, 41), [0, 5.55, -0.62], [0.12, P, 0]), M.redDk, { bone: BONE.tail, pivot: [0, 5.55, -0.62] });
   b.add(xf(box(2.3, 0.18, 0.2, 0.05), [0, 5.6, -0.6]), M.gold);
-  // huge cleaver (right hand)
+  // huge cleaver (right hand), local frame: grip at origin, blade up +Y
   const g: V3 = [-1.5, 3.0, 0.65];
   const W = { bone: BONE.weapon, pivot: g };
-  const wr: V3 = [0.55, 0, 0];
-  b.add(xf(cyl(0.09, 0.09, 1.6, 7), [g[0], g[1] - 0.5, g[2] - 0.3], wr), M.leatherDk, W);
-  b.add(xf(ellip(0.15, 0.15, 0.15, 6, 4), [g[0], g[1] - 0.5, g[2] - 0.3]), M.gold, W);
-  const bl: V3 = [g[0], g[1] + 0.9, g[2] + 0.55];
-  b.add(xf(box(0.7, 0.14, 0.24, 0.04), [g[0], g[1] + 0.55, g[2] + 0.33], wr), M.gold, W);
-  const blade = extrude([[-0.12, 0], [0.38, 0], [0.62, 0.6], [0.7, 2.4], [0.4, 3.2], [0.15, 3.3], [0.25, 2.8], [-0.05, 2.6], [-0.15, 1.5], [-0.1, 0.6]], 0.16, 0.05);
-  b.add(xf(blade, bl, [wr[0], P / 2, 0]), { c: 0x4a4a52, r: 0.45, m: 0.9 }, W);
-  const edge = extrude([[0.6, 0.62], [0.7, 0.62], [0.78, 2.4], [0.45, 3.28], [0.4, 3.2], [0.7, 2.4]], 0.18, 0.02);
-  b.add(xf(edge, bl, [wr[0], P / 2, 0]), { c: 0xff7a2a, r: 0.3, m: 0.6, e: 1.6 }, W);
-  for (let i = 0; i < 4; i++) b.add(xf(box(0.08, 0.22, 0.2, 0.02), [bl[0], bl[1] + 0.0 + i * 0.38 * Math.cos(0.55) + 0.25, bl[2] + i * 0.38 * Math.sin(0.55) + 0.32], wr), M.rune, W);
+  b.withFrame(g, [0.35, 0, 0.5], () => {
+    b.add(cyl(0.09, 0.09, 1.5, 7).translate(0, -0.85, 0), M.leatherDk, W);
+    b.add(xf(ellip(0.16, 0.16, 0.16, 6, 4), [0, -0.9, 0]), M.gold, W);
+    b.add(xf(box(0.75, 0.16, 0.26, 0.04), [0, 0.6, 0]), M.gold, W);
+    b.add(xf(cone(0.06, 0.3, 4), [0.38, 0.6, 0], [0, 0, -P / 2]), M.gold, W);
+    b.add(xf(cone(0.06, 0.3, 4), [-0.38, 0.6, 0], [0, 0, P / 2]), M.gold, W);
+    const blade = extrude([[-0.12, 0], [0.38, 0], [0.62, 0.6], [0.7, 2.4], [0.4, 3.2], [0.15, 3.3], [0.25, 2.8], [-0.05, 2.6], [-0.15, 1.5], [-0.1, 0.6]], 0.16, 0.05);
+    b.add(xf(blade, [0, 0.65, 0], [0, P / 2, 0]), { c: 0x4a4a52, r: 0.45, m: 0.9 }, W);
+    const edge = extrude([[0.6, 0.62], [0.7, 0.62], [0.78, 2.4], [0.45, 3.28], [0.4, 3.2], [0.7, 2.4]], 0.18, 0.02);
+    b.add(xf(edge, [0, 0.65, 0], [0, P / 2, 0]), { c: 0xff7a2a, r: 0.3, m: 0.6, e: 1.6 }, W);
+    for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) b.add(xf(box(0.03, 0.22, 0.2, 0.01), [sd * 0.085, 1.0 + k * 0.45, -0.25]), M.rune, W);
+  });
   return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, rimK: 0.55 }) };
 }
 

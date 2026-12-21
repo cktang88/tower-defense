@@ -63,12 +63,11 @@ async function main() {
 
   if (view === 'lineup' || view === 'type') {
     const types = view === 'type' ? [one] : ENEMY_TYPES.map((_, i) => i);
-    let x = 0;
-    const xs: number[] = [];
-    for (const t of types) { const r = ENEMY_TYPES[t].radius * (t === 5 ? 1.4 : 1.15) + 0.35; x += r; xs.push(x); x += r; }
-    const mid = x / 2;
-    types.forEach((t, k) => {
-      const i = add(t, xs[k] - mid, 0, view === 'type' ? Number(q.get('yaw') || 0.5) : 0.35);
+    // lineup: small creatures in front, big ones behind
+    const LINE: Record<number, [number, number]> = { 0: [-7.4, 3.2], 1: [-5.0, 3], 2: [-2.6, 3], 3: [-0.3, 3.6], 6: [2.0, 3], 8: [4.3, 3], 5: [7.2, 3.2], 4: [-8, -2.5], 7: [0, -3.8], 9: [8.6, -3.2] };
+    types.forEach((t) => {
+      const [px, pz] = view === 'type' ? [0, 0] : LINE[t];
+      const i = add(t, px, pz, view === 'type' ? Number(q.get('yaw') || 0.5) : (t === 9 ? -0.5 : t === 5 ? -0.3 : 0.25));
       speed[i] = 0;
       const el = document.createElement('div');
       el.innerHTML = `${ENEMY_TYPES[t].name}<small>${t} · ${ENEMY_TYPES[t].kind}</small>`;
@@ -83,8 +82,8 @@ async function main() {
       camera.position.set(0, cy + d * 0.35, d);
       camera.lookAt(0, cy, 0);
     } else {
-      camera.position.set(0, 9, 30);
-      camera.lookAt(0, 2.6, 0);
+      camera.position.set(0, 9.5, 24);
+      camera.lookAt(0, 2.2, 0);
     }
   } else if (view === 'status') {
     const st: [string, (i: number) => void][] = [
@@ -105,9 +104,10 @@ async function main() {
     camera.lookAt(0, 0.9, 0);
   } else {
     // marching crowd along -z toward the camera side, mixed statuses
-    const mix = [0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 6, 8];
+    const mix = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2];
     for (let k = 0; k < 2000; k++) {
-      const t = k < 6 ? [4, 9, 7, 5, 5, 4][k] : mix[Math.floor(rnd() * mix.length)];
+      const rt = rnd();
+      const t = k < 6 ? [4, 9, 7, 5, 5, 4][k] : rt < 0.02 ? 8 : rt < 0.05 ? 3 : rt < 0.07 ? 6 : mix[Math.floor(rnd() * mix.length)];
       const i = add(t, (rnd() - 0.5) * 34, -70 + rnd() * 110, 0);
       if (k === 2) { v.eX[i] = 0; v.eZ[i] = -20; }
       kind[i] = 1;
@@ -146,7 +146,7 @@ async function main() {
         if (v.eZ[i] > 40) v.eZ[i] -= 110;
         v.eAnim[i] += sp * dt * (6.28 / (0.9 * ENEMY_TYPES[t].height));
         if (v.eAir[i]) { v.eSpin[i] += dt * 4; v.eY[i] = 2 + Math.abs(Math.sin(time * 0.8 + i)) * 6; }
-        v.eFlash[i] = Math.max(0, Math.sin(time * 2 + i * 1.7) * 10 - 9.4);
+        v.eFlash[i] = Math.max(0, Math.sin(time * 2 + i * 1.7) * 30 - 29.4);
       } else {
         if (!v.eAlive[i] && v.eType[i] === v.eType[0]) { v.eDying[i] -= dt * 0.5; if (v.eDying[i] <= 0) { v.eDying[i] = 1; } }
         v.eAnim[i] += dt * 4.0 * (1.9 / ENEMY_TYPES[t].height + 0.3);
