@@ -154,7 +154,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const order = [main, ...allRoads.filter((p) => p !== main)];
     const taken = new Set<LaneClass>();
     for (const p of order.slice(0, pattern as number)) {
-      const left = pool.filter((id) => !taken.has(LANE_THEMES[id].cls));
+      // fliers ignore the road, so before wave 5 they come as the side show, never the main thrust
+      const left = pool.filter((id) => !taken.has(LANE_THEMES[id].cls) && !(id === 'wings' && p === main && n < 5));
       const t = left[Math.floor(rnd() * left.length)];
       laneTheme[p] = t; taken.add(LANE_THEMES[t].cls);
     }
@@ -170,7 +171,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const tSum = theme ? Object.values(theme.kinds).reduce((a, b) => a + b, 0) : 0;
     const themeHeft = theme ? (Object.entries(theme.kinds) as [EnemyKind, number][]).reduce((s, [k, w]) => s + heft(w, k), 0) / tSum : 1;
     // act 1's themed roads run half again as full, or a column of brutes would be a handful of bodies
-    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 ? 1.5 : 1);
+    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && laneTheme[p] !== 'wings' ? 1.5 : 1);
     const kinds = new Set<EnemyKind>([...roster.map((r) => r[0]), ...(theme ? (Object.keys(theme.kinds) as EnemyKind[]) : [])]);
     for (const kind of kinds) {
       const rw = (roster.find((r) => r[0] === kind)?.[1] ?? 0) / weightSum;
