@@ -135,7 +135,7 @@ export default function goblin(opt = {}) {
   gear.add(P.ell([0.135, 0.875, 0.085], [0.065, 0.035, 0.06], eul(0, 0, -0.45), { bone: 'clavicle_l', mat: bone, disp: DISP.stone(0.002, 60), dispAmp: 0.002 }));
   gear.add(chain([[0.13, 0.9, 0.07], [0.15, 0.95, 0.05]], 0.009, 0.002, { bone: 'clavicle_l', mat: bone, k: 0.004 }));
   gear.add(chain([[0.16, 0.89, 0.1], [0.2, 0.93, 0.1]], 0.008, 0.002, { bone: 'clavicle_l', mat: bone, k: 0.004 }));
-  gear.add(P.torus([0.33, 0.845, 0.085], 1, 0.008, eul(0, 0, Math.PI / 2), { bone: 'lowerarm_l', mat: leatherDk }, [0.03, 0.03])); // arm wrap
+  gear.add(P.torus([0.39, 0.845, 0.085], 1, 0.008, eul(0, 0, Math.PI / 2), { bone: 'lowerarm_l', mat: leatherDk }, [0.03, 0.03])); // arm wrap
   gear.pair((s, sd) => P.torus([s * 0.095, 0.17, 0.0], 1, 0.008, null, { bone: `calf_${sd}`, mat: leatherDk }, [0.03, 0.03])); // shin wraps
 
   // ---- weapons in the right fist (grip axis along Z through the fist): kit bits pick one per instance

@@ -2,7 +2,7 @@
 // read at gameplay zoom; hit logic is untouched. Dependency-free so the sim can import it to align hitY.
 export const RENDER_SCALE: readonly number[] = [
   2.48, // goblin
-  1.42, // orc
+  1.56, // orc
   1.4, // skeleton
   2.7, // imp
   1.1, // ogre

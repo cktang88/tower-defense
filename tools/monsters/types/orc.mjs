@@ -2,7 +2,7 @@
 // massive forearms and fists, heavy brow, underbite with tusks. Asymmetric armour: one big spiked pauldron
 // with a fur collar, leather harness, iron bracers, red war-kilt (team cloth); two-handed axe or cleaver + shield.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, shag } from './_kit.mjs';
 
 export default function orc(opt = {}) {
   const L = {
@@ -97,7 +97,7 @@ export default function orc(opt = {}) {
   // ---- armour and gear
   const gear = new Part('gear', { smooth: 15, share: 1.5 });
   // big spiked pauldron on the left shoulder over a fur collar
-  const gear2 = new Part('pauldron', { smooth: 10, share: 0.6 });
+  const gear2 = new Part('pauldron', { smooth: 10, share: 0.6, ...(opt.hero ? { tris: 3400, dens: 0.8 } : {}) });
   gear2.add(P.ell([0.35, 1.56, 0.02], [0.21, 0.11, 0.21], eul(0, 0, -0.35), { bone: 'clavicle_l', mat: iron, disp: DISP.flesh(0.004, 7), dispAmp: 0.004 })); // hammered
   gear2.add(P.torus([0.37, 1.5, 0.02], 1, 0.02, eul(0, 0, -0.35), { bone: 'clavicle_l', mat: ironDk }, [0.19, 0.19]));
   gear2.add(P.ell([0.45, 1.43, 0.02], [0.15, 0.07, 0.17], eul(0, 0, -0.75), { bone: 'clavicle_l', mat: iron }));
@@ -105,14 +105,22 @@ export default function orc(opt = {}) {
   for (const [dx, dz] of [[0.0, 0.0], [0.08, 0.08], [0.08, -0.08]]) gear2.add(chain([[0.33 + dx, 1.62, dz], [0.36 + dx * 1.3, 1.8, dz * 1.2]], 0.035, 0.004, { bone: 'clavicle_l', mat: iron, k: 0.012 }));
   for (let i = 0; i < 6; i++) { const a = -1.2 + i * 0.5; gear2.add(P.sphere([0.37 + Math.cos(a) * 0.17 * 0.94, 1.5 + Math.cos(a) * 0.17 * 0.34 + 0.02, Math.sin(a) * 0.17], 0.014, { bone: 'clavicle_l', mat: iron })); }
   gear.add(P.torus([0.04, 1.52, 0.03], 1, 0.085, eul(0.2, 0, -0.15), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.01, 45), dispAmp: 0.01 }, [0.22, 0.17])); // fur collar
-  const collar = new Part('collar', { smooth: 10, tris: 8500, dens: 0.9 });
+  if (opt.hero) { // the shoulder plate up close: rolled rim, a raised spine band and a row of rivets
+    const pc = [0.35, 1.56, 0.02], pr = [0.21, 0.11, 0.21], Rp = eul(0, 0, -0.35), on = (u, v, lift) => { const r = Math.sqrt(1 - v * v), q = [Math.cos(u) * r * (pr[0] + lift), v * (pr[1] + lift), Math.sin(u) * r * (pr[2] + lift)]; return add(pc, [Rp[0] * q[0] + Rp[1] * q[1] + Rp[2] * q[2], Rp[3] * q[0] + Rp[4] * q[1] + Rp[5] * q[2], Rp[6] * q[0] + Rp[7] * q[1] + Rp[8] * q[2]]); };
+    const o = { bone: 'clavicle_l', mat: iron }, ringP = (v, r, lift) => Array.from({ length: 33 }, (_, k) => on((k / 32) * Math.PI * 2, v, lift));
+    gear2.add(chain(ringP(-0.06, 0, 0.004), 0.0125, 0.0125, { ...o, k: 0.003 }), chain(ringP(0.34, 0, 0.001), 0.0055, 0.0055, { ...o, mat: ironDk, k: 0.002 }));
+    for (let k = 0; k < 18; k++) gear2.add(P.sphere(on(((k + 0.5) / 18) * Math.PI * 2, 0.15, 0.003), 0.0105, { ...o, mat: steel }));
+  }
+  let locks = [];
   if (opt.hero) { // the collar as overlapping tufts with a ragged edge
-    const c0 = [0.04, 1.52, 0.03], Rc = eul(0.2, 0, -0.15), N = 58;
-    for (const [row, phi, len0] of [[0, 1.15, 0.035], [1, 0.6, 0.045], [2, 0.05, 0.055], [3, -0.55, 0.065]]) for (let i = 0; i < N; i++) {
-      const j1 = noise3(i * 3.7, row * 5.1, 0.5), j2 = noise3(i * 2.3 + 9, row * 4.3, 7.5), a = ((i + row * 0.5 + j1 * 0.5) / N) * Math.PI * 2, L = len0 * (1 + 0.7 * j2);
-      const at = (tr, dy, da) => { const q = [Math.cos(a + da) * (0.22 + tr * Math.cos(phi)), tr * Math.sin(phi) + dy, Math.sin(a + da) * (0.17 + tr * Math.cos(phi))]; return add(c0, [Rc[0] * q[0] + Rc[1] * q[1] + Rc[2] * q[2], Rc[3] * q[0] + Rc[4] * q[1] + Rc[5] * q[2], Rc[6] * q[0] + Rc[7] * q[1] + Rc[8] * q[2]]); };
-      collar.add(chain(bez(at(0.07, 0, 0), at(0.09 + L * 0.5, 0, j1 * 0.12), at(0.085 + L * 0.7, -L * 0.8, j1 * 0.3), 3), 0.0135, 0.0025, { bone: 'spine_03', mat: fur, k: 0.008 }));
-    }
+    const c0 = [0.04, 1.52, 0.03], Rc = eul(0.2, 0, -0.15), roots = [], rot = (q) => [Rc[0] * q[0] + Rc[1] * q[1] + Rc[2] * q[2], Rc[3] * q[0] + Rc[4] * q[1] + Rc[5] * q[2], Rc[6] * q[0] + Rc[7] * q[1] + Rc[8] * q[2]];
+    [[1.35, 0.055], [0.85, 0.062], [0.35, 0.07], [-0.15, 0.078], [-0.65, 0.085]].forEach(([phi, L], row) => {
+      for (let i = 0, N = 54; i < N; i++) {
+        const a = ((i + (row % 2) * 0.5 + 0.3 * noise3(i * 2.3, row * 3.1, 0.7)) / N) * Math.PI * 2, n = [Math.cos(a) * Math.cos(phi), Math.sin(phi), Math.sin(a) * Math.cos(phi)];
+        roots.push({ p: add(c0, rot([Math.cos(a) * 0.22 + n[0] * 0.082, n[1] * 0.082, Math.sin(a) * 0.17 + n[2] * 0.082])), n: rot(n), L });
+      }
+    });
+    locks = shag(roots, 0.0145, { bone: 'spine_03', mat: fur });
   }
   // harness: two straps crossing the chest, iron ring at the sternum
   // straps and belt follow the skin: each point is pushed out from inside the body along its direction until it
@@ -134,9 +142,9 @@ export default function orc(opt = {}) {
   ]);
   // separation grooves cut after the muscle bellies: deltoid / biceps, biceps / triceps, and between the quads
   body.pair((s, sd) => [
-    P.cap(onSkin(mx([0.39, 1.47, 0], s), [0, 0.35, 1], -0.004), onSkin(mx([0.45, 1.39, 0], s), [0, -0.2, 1], -0.004), 0.013, 0.011, { op: 'sub', bone: `upperarm_${sd}`, mat: lips, k: 0.012 }),
-    P.cap(onSkin(mx([0.42, 1.44, 0], s), mx([0, 0, 1], s).map((v, i) => (i === 0 ? 0 : v)).map((v, i) => (i === 1 ? -1 : 0)), -0.004), onSkin(mx([0.58, 1.44, 0], s), [0, -1, 0], -0.004), 0.011, 0.01, { op: 'sub', bone: `upperarm_${sd}`, mat: lips, k: 0.01 }),
-    P.cap(onSkin(mx([0.165, 0.83, 0], s), [0, 0, 1], -0.004), onSkin(mx([0.15, 0.6, 0], s), [0, 0, 1], -0.004), 0.012, 0.01, { op: 'sub', bone: `thigh_${sd}`, mat: lips, k: 0.012 }),
+    P.cap(onSkin(mx([0.39, 1.47, 0], s), [0, 0.35, 1], -0.004), onSkin(mx([0.45, 1.39, 0], s), [0, -0.2, 1], 0.003), 0.009, 0.008, { op: 'sub', bone: `upperarm_${sd}`, mat: skin, k: 0.014 }),
+    P.cap(onSkin(mx([0.42, 1.44, 0], s), mx([0, 0, 1], s).map((v, i) => (i === 0 ? 0 : v)).map((v, i) => (i === 1 ? -1 : 0)), -0.004), onSkin(mx([0.58, 1.44, 0], s), [0, -1, 0], 0.003), 0.008, 0.007, { op: 'sub', bone: `upperarm_${sd}`, mat: skin, k: 0.013 }),
+    P.cap(onSkin(mx([0.165, 0.83, 0], s), [0, 0, 1], -0.004), onSkin(mx([0.15, 0.6, 0], s), [0, 0, 1], 0.002), 0.01, 0.009, { op: 'sub', bone: `thigh_${sd}`, mat: skin, k: 0.014 }),
   ]);
   const strap = (pts, r, o) => chain(pts, r, r, o);
   // own part: in the gear part the fur collar took nearly the whole decimation budget and the straps vanished
@@ -171,11 +179,12 @@ export default function orc(opt = {}) {
   // harness part so they get their own triangle budget
   harness.pair((s, sd) => {
     const rAt = (x, y, z) => { let q = 0; while (q < 0.3 && body.dist(x, y + q, z) < 0) q += 0.002; let w = 0; while (w < 0.3 && body.dist(x, y, z + w) < 0) w += 0.002; return Math.max(q, w); };
-    const a = mx([0.66, 1.43, 0.0], s), b = mx([0.84, 1.43, 0.02], s);
+    const a = mx([0.74, 1.43, 0.01], s), b = mx([0.85, 1.43, 0.02], s);
     const ra = rAt(...a) + 0.011, rb = rAt(...b) + 0.01;
     const o = { bone: `lowerarm_${sd}`, mat: s > 0 ? iron : leather };
+    const cuff = P.cap(a, b, ra, rb); // starts a cuff's radius below the elbow: any higher and its rim swings into the biceps when the arm bends
     return [
-      P.cap(a, b, ra, rb, { ...o, disp: DISP.stone(0.002, 30), dispAmp: 0.002 }),
+      P.fn((x, y, z) => Math.max(cuff.dist(x, y, z), 0.725 - Math.abs(x)), cuff.bounds, { ...o, disp: DISP.flesh(0.002, 9), dispAmp: 0.002 }),
       P.torus(a, 1, 0.012, eul(0, 0, Math.PI / 2), { ...o, mat: s > 0 ? ironDk : leatherDk }, [ra + 0.004, ra + 0.004]),
       P.torus(b, 1, 0.011, eul(0, 0, Math.PI / 2), { ...o, mat: s > 0 ? ironDk : leatherDk }, [rb + 0.004, rb + 0.004]),
     ];
@@ -215,7 +224,7 @@ export default function orc(opt = {}) {
   shield.add(P.sphere([0.68, 1.55, 0.0], 0.07, { bone: 'lowerarm_l', mat: steel, kit: 0b1000 }));
   return {
     kind: 'orc', height: 1.9, rig, voxel: 0.0055,
-    parts: opt.hero ? [body, gear, harness, gear2, kilt, axe, cleaver, shield, collar] : [body, gear, harness, gear2, kilt, axe, cleaver, shield],
+    parts: [body, gear, harness, gear2, kilt, axe, cleaver, shield], locks,
     hero: { pupil: 'round', flush: 0x7a3a28, size: 1280 }, // close-up maps (hero-paint.mjs)
     lod0: 7200, lod1: 650, gradLo: 0.55, gradTop: 0.9,
   };
