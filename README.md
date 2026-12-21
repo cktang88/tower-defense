@@ -46,6 +46,8 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
   - **Mutate** adds a random modifier.
 - **Foundry Golem** (G, then click): a hero that slams and knocks foes flying, levels up, and reforms if it falls. R = Earthshatter, H = Hold the Line.
 - **Palisades** (B, then click a road): spiked timber walls that hold the horde in your kill zones. They mend between waves.
+- **Militia posts** (M, then click a road): three spearmen hold a rally point, fight, and return after falling (Kingdom Rush barracks).
+- **Resonance Crystal**: an amplifier modifier that buffs every tower within 14 m (GemCraft amplifiers).
 - **Branching roads**: after each act you choose one of three roads (Embers, Ossuary, Forgefire, Hollow, Blood), an oath that bends the whole next act.
 - **Enemy harvesting**: elite champions drop affix **Cores** (Molten, Hasted, Splitter…). Socket two into any tower.
 - **Physics and destruction**:
