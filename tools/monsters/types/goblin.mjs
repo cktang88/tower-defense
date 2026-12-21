@@ -157,6 +157,6 @@ export default function goblin(opt = {}) {
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
     hero: { pupil: 'slit', flush: 0x9a3a24, eyePitch: -0.15 },
     lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
-    anim: { walk: { strideK: 0.72 }, run: { strideK: 0.72 } }, // short skittering steps
+    anim: { walk: { strideK: 0.66 }, run: { strideK: 0.66 } }, // short skittering steps
   };
 }
