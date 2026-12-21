@@ -85,6 +85,8 @@ class App {
     this.horde = new HordeRenderer(this.engine);
     this.towers = new TowerRenderer(this.engine);
     this.fx = new FxRenderer(this.engine);
+    this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
+    try { this.fx.prewarm(); } catch { /* optional */ }
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.onStart = (o) => this.beginRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
@@ -364,7 +366,7 @@ class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
-    this.fx.setBudget(w.aliveCount > 6000 ? 2 : w.aliveCount > 2500 ? 1 : 0);
+    this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.rig.shake = g.meta.settings.shake ? this.fx.shake : 0;
