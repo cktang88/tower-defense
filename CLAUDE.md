@@ -7,6 +7,8 @@ Never import plain `three`. The sim (`src/sim`) is pure, deterministic TS. Rende
 - `npx tsc --noEmit` is clean and `npm test` passes.
 - `node --import tsx tools/balance/bot.mts 2 smart` still wins when you touched gameplay.
 - Commit small and often. Stage only your own files, because other agents keep uncommitted work in the tree.
+- The git index is shared, so another agent's staged files can land in your commit. Commit through a private index instead:
+  `export GIT_INDEX_FILE=$(mktemp -u); git read-tree HEAD; git add <your files>` (or `git apply --cached your.patch`), then `git commit`, and run `unset GIT_INDEX_FILE` before you pull or push. Afterwards, run `git reset -q -- <your files>` in the normal index so those files no longer show as changed.
 
 ## Verify visuals cheaply: the ladder (machine has 4 CPUs and ~15 GB RAM shared by many agents)
 Climb only as far as you need. **Never start with a full-game Chromium screenshot.**
