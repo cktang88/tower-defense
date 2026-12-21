@@ -92,6 +92,7 @@ export class Game {
       this.run.wave = opts.startWave - 1;
       this.world.gold += 250 * opts.startWave;
       this.run.plan = planWave(opts.startWave, seed);
+      this.biome = (['barrows', 'frost', 'inferno'] as BiomeId[])[Math.min(2, Math.floor((opts.startWave - 1) / WAVES_PER_ACT))];
     }
     this.meta.runs++;
     saveMeta(this.meta);

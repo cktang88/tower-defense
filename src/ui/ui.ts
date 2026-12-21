@@ -84,7 +84,7 @@ export class UI {
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
     this.set('topbar', `
       <div class="stat lives" title="Foundry Heart integrity"><span class="ico">♥</span>${Math.max(0, Math.ceil(w.lives))}<div class="heartbar"><div style="width:${lifeFrac * 100}%"></div></div></div>
-      <div class="stat gold" title="Gold"><span class="ico">¤</span>${fmt(w.gold)}</div>
+      <div class="stat gold" title="Gold"><span class="ico"><i class="coin"></i></span>${fmt(w.gold)}</div>
       <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}</div></div>
       <div class="stat foes" title="Enemies on the field"><span class="ico">☠</span>${fmt(w.aliveCount + w.spawnQueue.length)}<small> foes</small></div>
       <div class="stat mana" title="Cataclysm charge (from kills)"><span class="ico">✦</span>${Math.floor(r.mana)}</div>
@@ -107,7 +107,7 @@ export class UI {
         <div class="sig" style="color:${ELC[b.element]};border-color:${ELC[b.element]}">${DELIVERIES[b.delivery].icon}</div>
         <div><div class="nm">${esc(evo ? evo.name : `${ELEMENTS[b.element].name.split(' ')[0]} ${DELIVERIES[b.delivery].name}`)}</div>
         <div class="mods">${b.mods.map((m) => MODS[m].icon).join(' ')}${b.when !== 'none' ? ` · ${TRIGGER_WHEN[b.when].icon}${TRIGGER_WHAT[b.what].icon}` : ''}</div>
-        <div class="cs">¤ ${cost}</div></div><span class="key">${i + 1}</span></div>`;
+        <div class="cs"><i class="coin"></i> ${cost}</div></div><span class="key">${i + 1}</span></div>`;
     }).join('');
     this.set('blueprints', `<h3>Blueprints</h3>${bps}<button class="btn" data-act="forge-bp" data-arg="${this.state.placing ?? 0}">⚒ Arcane Forge (F)</button>`);
 
@@ -139,13 +139,13 @@ export class UI {
           <div style="font-size:11px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
           <div class="btnrow">
-            <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level ¤${g.levelCost(t)}</button>
+            <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level <i class="coin"></i>${g.levelCost(t)}</button>
             <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">⚡ Overclock</button>
             <button class="btn small" data-act="target">◎ ${t.targetMode}</button>
             <button class="btn small" data-act="reforge">⚒ Reforge</button>
-            <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (¤${g.graftCost()})">⧉ Graft</button>
-            <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (¤${g.mutateCost()})">☢ Mutate</button>
-            <button class="btn small danger" data-act="sell">Sell ¤${Math.round(g.invested(t) * (r.phase === 'wave' ? 0.6 : 0.8))}</button>
+            <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">⧉ Graft</button>
+            <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">☢ Mutate</button>
+            <button class="btn small danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (r.phase === 'wave' ? 0.6 : 0.8))}</button>
           </div>
           ${this.state.grafting === t.id ? '<div class="recipe-line" style="color:var(--gold-hi)">Click another tower to fuse it into this one…</div>' : ''}`);
       }
@@ -285,7 +285,7 @@ export class UI {
     if (tab === 'enemies') body = ENEMY_TYPES.map((e) => `<div class="codex-item"><b>${esc(e.name)}</b> <small>${e.hp} hp · ${e.speed} m/s · armour ${e.armor}${e.flying ? ' · flying' : ''}${e.burrows ? ' · burrows' : ''}</small><br>${esc(e.blurb)}<br><small style="color:var(--txt2)">${Object.entries(e.resist).map(([k, v]) => `${k} ${Math.round((v ?? 0) * 100)}%`).join(', ') || 'no resistances'}</small></div>`).join('')
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
     if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${r.icon} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
-    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${p.icon} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · ¤${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
+    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${p.icon} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
     if (tab === 'achievements') {
       const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
       body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${m.achievements.includes(a) ? '★' : '☆'} ${a}</b></div>`).join('');
@@ -302,7 +302,7 @@ export class UI {
       let icon = '?', name = '', blurb = '', kind = '', rar = 0, color = 'var(--bone)';
       if (c.kind === 'part') { const p = partInfo(c.id)!; icon = p.icon; name = p.name; blurb = p.blurb; kind = `NEW RUNE · ${CAT_LABEL[partCategory(c.id)]}`; rar = p.rarity; if (partCategory(c.id) === 'element') color = ELC[c.id.split(':')[1] as ElementId]; }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; icon = p.icon; name = p.name; blurb = p.blurb; kind = 'RELIC'; rar = p.rarity; color = 'var(--gold-hi)'; }
-      if (c.kind === 'gold') { icon = '¤'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
+      if (c.kind === 'gold') { icon = '<i class="coin big"></i>'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
       if (c.kind === 'integrity') { icon = '♥'; name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
       if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
       return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p></div>`;
@@ -310,7 +310,7 @@ export class UI {
     return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>
       <div class="cards">${cards}</div>
-      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">↻ Reroll (¤${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
+      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">↻ Reroll (<i class="coin"></i>${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
   }
 
   private endHTML() {
@@ -351,7 +351,7 @@ export class UI {
       const locked = !un.has(partKey(cat, id));
       const col = cat === 'element' ? ELC[id as ElementId] : 'var(--bone)';
       return `<div class="rune r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}">
-        <span class="g" style="color:${col}">${p.icon}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '¤' + p.cost : ''}</span>${extra}</div>`;
+        <span class="g" style="color:${col}">${p.icon}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
     };
     const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
     const stats = g.compile(r);
@@ -390,7 +390,7 @@ export class UI {
           <div class="btnrow">
             <button class="btn" data-act="forge-random">🎲 Randomize</button>
             <button class="btn" data-act="forge-clear">Clear mods</button>
-            <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (¤${reforgeCost})` : `Save blueprint (build ¤${cost})`}</button>
+            <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
           </div>
         </div>
       </div></div>`;

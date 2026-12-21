@@ -594,13 +594,15 @@ export class World implements HordeView {
     const venom = this.ePoison[i];
     const champion = this.eAffix[i] !== 0;
     // gold
-    let g = def.gold * this.waveGoldMul * this.eGoldMul[i];
+    const base = def.gold * this.waveGoldMul;
+    let g = base * this.eGoldMul[i];
     if (fell) g *= 2;
-    if (this.relics.midas) g += 1;
-    if (element === 'gold' || (tower && tower.stats.elements.includes('gold'))) g += 2;
+    // bonuses scale with the wave's per-kill value so 10k-enemy waves don't flood the treasury
+    if (this.relics.midas) g += base * 0.6;
+    if (element === 'gold' || (tower && tower.stats.elements.includes('gold'))) g += base * 1.2;
     let bits = this.eFx[i], fxCount = 0;
     while (bits) { fxCount += bits & 1; bits >>= 1; }
-    if (fxCount >= 3) { g += 2; this.stats.combos++; }
+    if (fxCount >= 3) { g += base; this.stats.combos++; }
     if (this.relics.greed > 0) g *= 1 + 0.5 * this.relics.greed;
     this.gold += g;
     this.stats.goldEarned += g;

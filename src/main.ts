@@ -8,7 +8,7 @@ import { FxRenderer } from './render/fx';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { flags } from './flags';
-import { heightAt, FORTRESS, MAP_HALF } from './sim/map';
+import { heightAt, FORTRESS, MAP_HALF, pathPoint } from './sim/map';
 import { recipeCost } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import { Sfx } from './audio';
@@ -36,6 +36,7 @@ class CameraRig {
     if (this.keys.has('e')) this.yaw -= dt * 1.6;
     this.target.x = THREE.MathUtils.clamp(this.target.x + mx * sp, -MAP_HALF + 10, MAP_HALF - 10);
     this.target.z = THREE.MathUtils.clamp(this.target.z + mz * sp, -MAP_HALF + 10, MAP_HALF - 10);
+    if (!Number.isFinite(this.target.x + this.target.z + this.dist + this.yaw + this.pitch)) { this.target.set(0, 0, -10); this.dist = this.wantDist = 85; this.yaw = 0; this.pitch = 0.98; }
     this.dist += (this.wantDist - this.dist) * Math.min(1, dt * 8);
     const p = this.pitch;
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
@@ -114,11 +115,12 @@ class App {
     this.ui.state.placing = null; this.ui.state.selected = null;
     this.buildWorld();
     this.rig.target.set(0, 0, -10);
-    this.rig.wantDist = 125;
+    this.rig.wantDist = 85;
+    this.rig.target.set(0, 0, -25);
     if (flags.demo) {
       this.demo(flags.demo);
       const ts = this.game.world.towers;
-      if (ts.length) {
+      if (ts.length && ts.every((t) => Number.isFinite(t.x + t.z))) {
         let x = 0, z = 0;
         for (const t of ts) { x += t.x; z += t.z; }
         this.rig.target.set(x / ts.length, 0, z / ts.length);
@@ -180,9 +182,10 @@ class App {
     // place along the middle road, both sides
     const p = g.map.paths[2];
     let placed = 0;
+    const pp = { x: 0, z: 0, tx: 0, tz: 0 };
     for (let s = 40; s < p.length - 20 && placed < list.length * 2; s += 7) {
-      const i = Math.floor(s) * 2;
-      const x = p.pts[i], z = p.pts[i + 1];
+      pathPoint(p, s, pp);
+      const x = pp.x, z = pp.z;
       for (const off of [7, -7, 9, -9, 11]) {
         const tx = x + off, tz = z;
         if (g.canPlace(tx, tz)) { const t = g.placeTower(list[placed % list.length], tx, tz); if (t) { t.level = 5; w.recompile(t); } placed++; break; }

@@ -67,10 +67,30 @@ const LAYOUTS: [number, number][][][] = [
     [[94, 88], [74, 66], [50, 58], [36, 34], [30, 8], [36, -18], [22, -44], [6, -60], [0, -66]],
     [[4, 98], [8, 76], [-6, 56], [-2, 34], [0, 10], [2, -16], [-4, -40], [0, -66]],
   ],
+  // the Serpent: a long switchback centre road, flanks hug the mountains
+  [
+    [[-94, 60], [-80, 36], [-74, 8], [-66, -20], [-50, -40], [-28, -56], [-10, -62], [0, -66]],
+    [[94, 60], [80, 36], [74, 8], [66, -20], [50, -40], [28, -56], [10, -62], [0, -66]],
+    [[0, 98], [-30, 84], [-36, 64], [10, 56], [36, 42], [20, 24], [-14, 16], [-20, -6], [10, -22], [14, -42], [0, -66]],
+  ],
+  // the Funnel: all three hosts converge into one trunk road (horde compression)
+  [
+    [[-90, 94], [-64, 72], [-40, 56], [-14, 40], [-4, 24], [0, 4], [-2, -20], [2, -44], [0, -66]],
+    [[90, 94], [64, 72], [40, 56], [14, 40], [4, 24], [0, 4], [2, -20], [-2, -44], [0, -66]],
+    [[0, 98], [-6, 80], [6, 62], [0, 44], [0, 24], [0, 4], [0, -20], [0, -44], [0, -66]],
+  ],
+  // the Crossing: roads braid past each other over the chasm
+  [
+    [[-92, 92], [-60, 80], [-20, 64], [20, 40], [34, 16], [24, -10], [-6, -30], [-14, -50], [0, -66]],
+    [[92, 92], [60, 80], [20, 64], [-20, 40], [-34, 16], [-24, -10], [6, -30], [14, -50], [0, -66]],
+    [[0, 98], [2, 80], [-4, 60], [0, 40], [2, 18], [-2, -4], [0, -30], [0, -66]],
+  ],
 ];
+export const LAYOUT_NAMES = ['The Three Roads', 'The Serpent', 'The Funnel', 'The Crossing'];
+export const layoutIndex = (seed: number) => (seed === 7 || seed <= 1 ? 0 : ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 7919) % LAYOUTS.length);
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
-  const layout = LAYOUTS[0];
+  const layout = LAYOUTS[layoutIndex(seed)];
   const paths: Path[] = layout.map((ctrl, id) => {
     const jittered = ctrl.map(([x, z], i) =>
       i === 0 || i === ctrl.length - 1 ? [x, z] as [number, number]
@@ -198,8 +218,9 @@ export function pathPoint(p: Path, s: number, out: { x: number; z: number; tx: n
 
 /** Can a tower stand here? Not on the road, not in the chasm, not on steep ground, inside the board. */
 export function canBuild(map: MapData, x: number, z: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (Math.abs(x) > 88 || Math.abs(z) > 88) return false;
-  if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r - 2) return false;
+  if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
   const h = heightAt(map, x, z);
   if (h < CHASM_FLOOR + 10) return false;
   for (let a = 0; a < 6; a++) {

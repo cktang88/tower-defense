@@ -183,3 +183,9 @@ h1, h2, h3, .title { font-family: 'Cinzel', serif; letter-spacing: 0.06em; margi
 #tutorial { position: absolute; top: 96px; left: 250px; pointer-events: none; }
 #tutorial kbd { background: #2a221e; border: 1px solid #5a4a32; border-radius: 3px; padding: 0 4px; }
 #tutorial b { color: var(--gold-hi); }
+
+/* gold coin glyph (fonts lack a good currency sign) */
+i.coin { display: inline-block; width: .78em; height: .78em; border-radius: 50%; vertical-align: -0.08em; margin-right: .18em;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, #f2c14e 40%, #a8701c 75%, #5a3a10); box-shadow: 0 0 4px #f2c14e88, inset 0 0 0 1px #6b4512; }
+i.coin.big { width: 1em; height: 1em; }
+.modal { z-index: 50; }

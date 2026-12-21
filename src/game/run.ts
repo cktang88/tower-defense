@@ -12,7 +12,7 @@ import { mulberry32, shuffle } from '../sim/rng';
 export interface RelicDef { id: string; name: string; icon: string; rarity: 0 | 1 | 2 | 3; blurb: string; apply(w: World): void }
 
 export const RELICS: RelicDef[] = [
-  { id: 'capitalism', name: 'Ledger of Ruin', icon: '¤', rarity: 2, blurb: 'Capitalism becomes a weapon: +1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
+  { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: 'Capitalism becomes a weapon: +1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
   { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Bonus casts may recurse 2 generations deeper. Trigger chance x1.5.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
   { id: 'shatterglass', name: 'Shatterglass Heart', icon: '❆', rarity: 1, blurb: 'Every frozen enemy that dies bursts into 4 frost shards.', apply: (w) => { w.relics.shatterglass = true; } },
   { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'Venom jumps to neighbours at full strength on death.', apply: (w) => { w.relics.plague = true; } },
@@ -21,7 +21,7 @@ export const RELICS: RelicDef[] = [
   { id: 'kinetic', name: 'Kinetic Battery', icon: '⇶', rarity: 1, blurb: 'Accelerating shots gain twice the damage from speed.', apply: (w) => { w.relics.kineticBattery = true; } },
   { id: 'horizon', name: 'Event Horizon Lens', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
   { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, blurb: 'Burning enemies ignite everything within 5m when they die.', apply: (w) => { w.relics.pyre = true; } },
-  { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+1 gold from every kill.', apply: (w) => { w.relics.midas = true; } },
+  { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+60% gold from every kill.', apply: (w) => { w.relics.midas = true; } },
   { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: 'All towers +20% range.', apply: (w) => { w.bonuses.rangeMul *= 1.2; } },
   { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: 'All towers +25% damage.', apply: (w) => { w.bonuses.damageMul *= 1.25; } },
   { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: 'All towers +20% fire rate.', apply: (w) => { w.bonuses.rateMul *= 1.2; } },
