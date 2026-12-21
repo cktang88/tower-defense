@@ -38,8 +38,11 @@ export default function imp() {
       o = tint(o, 0x2a0a08, smooth(0.3, 0.08, y) * 0.6);
       o = tint(o, 0x6a1a10, smooth(0.25, 0.65, fbm(x * 30, y * 30, z * 30, 2)) * 0.5);
       // dark tiger-striping across the back, shoulders and thighs; pale belly scales (read at 25-40 px)
-      const stripe = smooth(0.55, 0.85, Math.sin(y * 70 + Math.abs(x) * 25 + 3 * fbm(x * 6, y * 6, z * 6, 2)));
-      o = tint(o, 0x2a0806, stripe * smooth(0.02, -0.06, z - 0.3 * (y - 0.6)) * 0.75);
+      // 3-4 broad near-black bands over the back, shoulders and thighs (fine stripes vanished at strip scale)
+      const stripe = smooth(0.1, 0.45, Math.sin(y * 56 + Math.abs(x) * 14 + 1.2 * fbm(x * 4, y * 4, z * 4, 2)));
+      const band = smooth(0.86, 0.8, y) * smooth(0.34, 0.26, Math.abs(x)) * smooth(0.12, 0.04, z - 0.3 * (y - 0.6)); // trunk and thighs, belly front spared
+      o = tint(o, 0xd8683a, (1 - stripe) * band * 0.7); // bright hide between the bands (the base was already near-black)
+      o = tint(o, 0x120302, stripe * band * 0.95);
       return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
     },
   });
