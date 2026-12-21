@@ -252,7 +252,7 @@ if (isMainThread && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const T = await loadHero(kind);
     let M;
     if (shadeOnly && fs.existsSync(cache)) M = JSON.parse(fs.readFileSync(cache, 'utf8'));
-    else { M = await heroMesh(kind, tris, T.hero?.size ?? size); fs.writeFileSync(cache, JSON.stringify(M)); }
+    else { M = await heroMesh(kind, T.hero?.tris ?? tris, T.hero?.size ?? size); fs.writeFileSync(cache, JSON.stringify(M)); }
     const t1 = performance.now();
     await shadeAll(kind, M, jobs);
     writeHero(kind, T, M); // last, so a glb never exists without its maps

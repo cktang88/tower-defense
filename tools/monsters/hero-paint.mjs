@@ -233,6 +233,10 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
     // crystals, flame, embers: hot core, darker facets toward the edges
     const f = 0.6 + 0.5 * fbm(X * 3, Y * 3, Z * 3, 2) + ridge * 0.6 - cav * 0.3; c = scale(bc.col, clamp(f, 0.3, 1.25)); em = clamp(0.62 + 0.5 * (f - 0.6), 0.55, 1);
     c = mix(c, [1, 0.6, 0.16], smooth(0.35, 1, cav + (1 - ao) * 0.4) * 0.55); c = scale(c, 1 - 0.5 * smooth(0.2, 0.6, ridge)); // molten in the depth of a slit, cooler at its lips
+    if (main.id === 'flame' && S.look.flame) { // tongues of fire: white-gold at the root, orange, then dying red at the tips
+      const t = clamp((y - S.look.flame[0]) / (S.look.flame[1] - S.look.flame[0]) + 0.12 * noise3(X * 5, Y * 3, Z * 5), 0, 1);
+      c = mix(mix([1, 0.5, 0.1], [0.95, 0.19, 0.02], smooth(0.05, 0.45, t)), [0.38, 0.03, 0.01], smooth(0.45, 1, t)); em = 0.8 - 0.55 * smooth(0.25, 1, t);
+    }
   } else {
     const sk = W('skin'), bo = W('bone'), me = W('metal'), le = W('leather'), cl = W('cloth'), ha = W('hair'), wo = W('wood'), ch = W('chitin'), we = W('wet');
     const org = me > 0.5 ? 0 : 1;
@@ -271,7 +275,7 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
       const sc = scratch(X, Y, Z), pt = pits(X, Y, Z), ru = smooth(0.16, 0.5, 0.75 * fbm(X * 2.4 + 6, Y * 2.4, Z * 2.4, 3) + cav * 1.1 + (1 - ao) * 0.35 - ridge * 0.5); // rust gathers in seams and round rivets
       let s = scale(c, 0.95 + 0.4 * fbm(X * 1.6, Y * 1.6, Z * 1.6, 2) + 0.14 * noise3(X * 9, Y * 1.6, Z * 9));
       s = mix(s, mix(lin(0x5e2f16), lin(0x2c170d), 0.5 + 0.5 * noise3(X * 7, Y * 7, Z * 7)), ru * 0.62 + pt * 0.3);
-      s = mix(s, scale([0.62, 0.63, 0.66], 0.9), clamp(sc * 0.6 * (1 - ru) + smooth(0.12, 0.42, ridge + 0.12 * noise3(X * 7, Y * 7, Z * 7)) * 0.85, 0, 0.9)); // bright bare edges
+      s = mix(s, scale([0.62, 0.63, 0.66], 0.9), clamp(sc * 0.6 * (1 - ru) + smooth(0.12, 0.42, ridge + 0.12 * noise3(X * 7, Y * 7, Z * 7)) * (main.id === 'plate' ? 0.42 : 0.85), 0, 0.9)); // bright bare edges (blackened plate only greys)
       if (/^(trim|brass)$/.test(main.id)) s = mulc(s, mix([1, 1, 1], [0.3, 0.2, 0.12], engrave(X, Y, Z) * keep(0.11 * hr, ts) * 0.75)); // dark in the engraving
       c = mix(c, s, me); rough = rough * (1 - me) + me * clamp(rough + ru * 0.4 - sc * 0.1 - ridge * 0.15 + 0.12 * noise3(X * 5, Y * 5, Z * 5), 0.22, 0.82); metal *= 1 - 0.75 * ru * me;
     }

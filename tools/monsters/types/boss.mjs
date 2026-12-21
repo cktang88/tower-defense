@@ -3,7 +3,7 @@
 // chest, pauldrons rising above the helm line, horned great-helm with burning eye slits and a crown of flame,
 // red war cape, a cleaver longer than his torso with a molten edge. Glow lives only in cracks, eyes and the edge.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, hand, foot, chain, bez, add, sub, mul, dot, norm, len, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+import { P, Part, mat, hand, foot, chain, bez, add, sub, mul, dot, norm, len, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, roll, shag, ellRoots, bez3 } from './_kit.mjs';
 
 /** Faceted plate tube: octagonal cross-section tapering from radius ra at a to rb at b (flat-faced, sharp edges). */
 export function oct(a, b, ra, rb, o) {
@@ -22,7 +22,7 @@ export function oct(a, b, ra, rb, o) {
   }, [...lo, ...hi], o);
 }
 
-export default function boss() {
+export default function boss(opt = {}) {
   const L = {
     pelvis: [0, 1.2, -0.02], spine01: [0, 1.32, -0.01], spine02: [0, 1.52, 0.01], spine03: [0, 1.74, 0.03],
     neck: [0, 1.96, 0.07], head: [0, 2.04, 0.09],
@@ -43,11 +43,15 @@ export default function boss() {
   const leather = mat(0x3a2618, { id: 'leather', r: 0.8 });
   const chainM = mat(0x55555c, { id: 'chainM', r: 0.5, m: 0.8, paint: (x, y, z, c) => tint(c, 0x1c1c1e, Math.abs(Math.sin(x * 160) * Math.sin(y * 160)) * 0.6) });
   const cape = mat(0xc8221a, { id: 'cape', r: 0.8, mottle: 0.06, dirt: 0.3, paint: (x, y, z, c) => tint(tint(c, 0x3a0a06, smooth(1.2, 0.3, y) * 0.3), 0x4a0806, smooth(0.3, 0.7, fbm(x * 6, y * 10, z * 6, 2)) * 0.35) });
+  const voidM = mat(0x0a0505, { id: 'dark', r: 0.9 });
+  const eyeM = mat(0xff6a14, { id: 'eyeM', e: 3, r: 0.4 });
+  const mane = mat(0x2c2320, { id: 'fur', r: 0.8, paint: (x, y, z, c) => tint(c, 0x5a4636, smooth(0.1, 0.6, noise3(x * 14, y * 14, z * 14)) * 0.5) });
   const steel = mat(0x9a9ca2, { id: 'steel', r: 0.35, m: 0.9 });
   const blademat = mat(0x5a5e66, { id: 'blademat', r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
 
   const body = new Part('body', { smooth: 40 });
   const P_ = { mat: plate };
+  const flames = new Part('flames', { smooth: 0, tris: 3400 });
   // ---- core: mail at the waist and hips; the cuirass is its own part (its ridge cuts must not touch the body)
   body.add(P.ell([0, 1.22, -0.01], [0.19, 0.12, 0.14], null, { bone: 'pelvis', mat: chainM }));
   body.add(P.cap([0, 1.24, 0.0], [0, 1.5, 0.01], 0.14, 0.16, { bone: 'spine_01', mat: chainM, k: 0.05 }));
@@ -59,17 +63,51 @@ export default function boss() {
   const hb = { bone: 'Head' };
   const hc = [0, 2.17, 0.1];
   const h = (p) => add(hc, p);
-  body.add(P.ell(h([0, 0.02, 0]), [0.125, 0.155, 0.14], null, { ...hb, ...P_, k: 0.03 }));
-  body.add(P.ell(h([0, -0.06, 0.07]), [0.11, 0.09, 0.09], eul(0.2, 0, 0), { ...hb, ...P_, k: 0.03 })); // jaw guard
-  body.add(P.box(h([0, 0.0, 0.135]), [0.012, 0.13, 0.03], null, 0.008, { ...hb, mat: trim, k: 0.01 })); // nasal ridge
-  body.add(P.box(h([0, 0.015, 0.14]), [0.09, 0.011, 0.06], eul(0, 0, 0), 0.004, { op: 'sub', ...hb, mat: ember, k: 0.006 })); // eye slit
-  body.pair((s) => P.box(h([s * 0.035, -0.07, 0.13]), [0.006, 0.04, 0.05], null, 0.003, { op: 'sub', ...hb, mat: ember, k: 0.003 })); // breath slots
+  if (!opt.hero) {
+    body.add(P.ell(h([0, 0.02, 0]), [0.125, 0.155, 0.14], null, { ...hb, ...P_, k: 0.03 }));
+    body.add(P.ell(h([0, -0.06, 0.07]), [0.11, 0.09, 0.09], eul(0.2, 0, 0), { ...hb, ...P_, k: 0.03 })); // jaw guard
+    body.add(P.box(h([0, 0.0, 0.135]), [0.012, 0.13, 0.03], null, 0.008, { ...hb, mat: trim, k: 0.01 })); // nasal ridge
+    body.add(P.box(h([0, 0.015, 0.14]), [0.09, 0.011, 0.06], eul(0, 0, 0), 0.004, { op: 'sub', ...hb, mat: ember, k: 0.006 })); // eye slit
+    body.pair((s) => P.box(h([s * 0.035, -0.07, 0.13]), [0.006, 0.04, 0.05], null, 0.003, { op: 'sub', ...hb, mat: ember, k: 0.003 })); // breath slots
+  } else {
+    // the helm up close: a snarling iron face. Angled brow over two deep slits with burning eyes set far back, cheek
+    // plates drawn to points, a fanged grille with fire behind it, and a jaw guard that juts past the nose
+    const pl = { ...hb, ...P_ };
+    body.add(P.ell(h([0, 0.035, -0.005]), [0.12, 0.142, 0.14], null, { ...pl, k: 0.03 }));
+    body.add(P.ell(h([0, -0.055, 0.085]), [0.082, 0.085, 0.085], eul(0.15, 0, 0), { ...pl, k: 0.02 })); // muzzle
+    body.pair((s) => P.ell(h([s * 0.05, 0.006, 0.15]), [0.046, 0.0155, 0.085], eul(0, 0, s * 0.3), { op: 'sub', ...hb, mat: voidM, k: 0.006 })); // eye slits
+    body.pair((s) => P.ell(h([s * 0.046, 0.004, 0.083]), [0.019, 0.0135, 0.016], eul(0, 0, s * 0.3), { ...hb, mat: eyeM })); // eyes, deep inside
+    body.pair((s) => roll([h([s * 0.002, 0.012, 0.172]), h([s * 0.062, 0.034, 0.166]), h([s * 0.122, 0.088, 0.06])], 0.024, 0.015, { ...P_, k: 0.022 })); // brow: a V over the eyes
+    body.pair((s) => P.ell(h([s * 0.088, -0.04, 0.075]), [0.036, 0.07, 0.072], eul(0.1, s * 0.45, s * 0.12), { ...pl, k: 0.005 })); // cheek plates
+    body.pair((s) => P.cap(h([s * 0.088, -0.085, 0.11]), h([s * 0.052, -0.175, 0.168]), 0.024, 0.006, { ...pl, k: 0.01 })); // drawn to points beside the jaw
+    body.pair((s) => roll([h([s * 0.104, 0.015, 0.105]), h([s * 0.112, -0.05, 0.125]), h([s * 0.055, -0.172, 0.172])], 0.0055, 0.004, { mat: trim, k: 0.002 })); // gold edge
+    for (let i = -2; i <= 2; i++) body.add(P.box(h([i * 0.0205, -0.078 + Math.abs(i) * 0.006, 0.165]), [0.0055, 0.026, 0.055], null, 0.003, { op: 'sub', ...hb, mat: voidM, k: 0.003 })); // grille
+    body.add(P.ell(h([0, -0.08, 0.098]), [0.05, 0.03, 0.022], null, { ...hb, mat: ember })); // fire behind it
+    for (let i = -2; i <= 3; i++) body.add(P.cap(h([(i - 0.5) * 0.0205, -0.05, 0.166 - Math.abs(i - 0.5) * 0.006]), h([(i - 0.5) * 0.0205, -0.079, 0.185 - Math.abs(i - 0.5) * 0.008]), 0.0082, 0.0015, { ...hb, mat: steel, k: 0.002 })); // upper fangs
+    body.add(roll([h([-0.078, -0.118, 0.085]), h([0, -0.142, 0.235]), h([0.078, -0.118, 0.085])], 0.02, 0.02, { ...P_, k: 0.01 })); // jaw guard
+    body.add(P.ell(h([0, -0.15, 0.12]), [0.05, 0.03, 0.05], null, { ...pl, k: 0.015 }));
+    body.pair((s) => chain(bez(h([s * 0.043, -0.125, 0.148]), h([s * 0.052, -0.095, 0.182]), h([s * 0.056, -0.052, 0.172]), 4), 0.0125, 0.002, { ...hb, mat: horn, k: 0.003 })); // tusks
+    body.add(chain(bez(h([0, -0.035, 0.172]), h([0, 0.1, 0.2]), h([0, 0.165, 0.02]), 10), 0.0105, 0.0085, { ...hb, mat: trim, k: 0.003 })); // crest from the nose over the skull
+    body.pair((s) => [0.25, 0.5, 0.75, 0.95].map((t) => P.sphere(h([s * (0.016 + 0.108 * t), 0.036 + 0.062 * t * t, 0.171 - 0.075 * t * t]), 0.0055, { ...hb, mat: steel }))); // rivets on the brow
+  }
   body.pair((s) => chain(bez(h([s * 0.1, 0.06, -0.01]), h([s * 0.42, 0.1, -0.06]), h([s * 0.46, 0.58, 0.08]), 9), 0.08, 0.01, { ...hb, mat: horn, k: 0.02, disp: (x, y, z) => 0.002 * Math.sin(y * 140), dispAmp: 0.002 })); // great horns
-  for (let i = 0; i < 7; i++) {
+  if (!opt.hero) for (let i = 0; i < 7; i++) {
     const a = ((i - 3) / 3) * 1.25, bx = Math.sin(a) * 0.1, bz = Math.cos(a) * 0.1 - 0.02;
     const t = 0.1 + (i === 3 ? 0.06 : i % 2 ? 0.0 : 0.03);
     body.add(chain([h([bx, 0.14, bz]), h([bx * 1.15, 0.2 + t, bz * 1.1])], 0.022, 0.003, { ...hb, mat: trim, k: 0.008 })); // crown spikes
     body.add(chain(bez(h([bx * 1.1, 0.2 + t * 0.5, bz]), h([bx * 1.3, 0.26 + t, bz * 1.2 - 0.03]), h([bx * 1.1, 0.34 + t * 1.3, bz - 0.06]), 3), 0.02, 0.002, { ...hb, mat: flame, k: 0.01 })); // flame licks
+  }
+  else { // a crown of iron tines, with fire licking up between them in thin curling tongues
+    const cr = (a, r, y) => h([Math.sin(a) * r, y, Math.cos(a) * r - 0.012]);
+    body.add(chain(Array.from({ length: 15 }, (_, i) => cr(((i - 7) / 7) * 1.75, 0.119, 0.092)), 0.0125, 0.0125, { ...hb, mat: trim, k: 0.004 }));
+    for (let i = 0; i < 9; i++) {
+      const a = ((i - 4) / 4) * 1.6, t = i === 4 ? 0.13 : i % 2 ? 0.075 : 0.1;
+      body.add(chain(bez(cr(a, 0.118, 0.095), cr(a, 0.138, 0.13 + t * 0.4), cr(a, 0.126, 0.12 + t), 4), 0.0135, 0.0022, { ...hb, mat: steel, k: 0.004 }));
+    }
+    for (let i = 0; i < 15; i++) {
+      const j1 = noise3(i * 1.9, 0.4, 2.2), j2 = noise3(i * 2.7, 5.1, 0.3), a = ((i - 7) / 7) * 1.6 + 0.12 * j1, L = 0.12 + 0.16 * Math.max(-0.4, j1 + j2) + 0.08 * Math.cos(a);
+      flames.add(chain(bez3(cr(a, 0.103, 0.1), cr(a + 0.14 * j2, 0.115, 0.12 + L * 0.35), cr(a - 0.2 * j2, 0.085 + 0.03 * j1, 0.12 + L * 0.7), cr(a + 0.16 * j1, 0.085, 0.12 + L * 1.05), 6), 0.0125, 0.0014, { ...hb, mat: flame, k: 0 }));
+    }
   }
   // ---- limbs in plate
   // slim under-layers (mail and padding): the plate shells below give the limbs their shape
@@ -97,7 +135,7 @@ export default function boss() {
         return Math.max(Math.abs(r - R) - t, Math.abs(u) - Ln / 2, -(a + R * 0.3));
       }, [C[0] - R - 0.1, C[1] - R - 0.1, C[2] - R - 0.05, C[0] + R + 0.1, C[1] + R + 0.1, C[2] + R + 0.05], { bone: `clavicle_${sd}`, ...P_ });
     }),
-    ...[0, 1, 2, 3].map((i) => { // brass edge on each lame's lower rim
+    ...(opt.hero ? [] : [0, 1, 2, 3]).map((i) => { // brass edge on each lame's lower rim
       const th = 0.36 + i * 0.2, dir = [s * Math.cos(th), -Math.sin(th), 0], up = [s * Math.sin(th), Math.cos(th), 0];
       const C = [s * (0.38 + i * 0.075), 1.99 - i * 0.065, -0.01], R = 0.25 - i * 0.025, Ln = 0.17 - i * 0.015;
       return P.fn((x, y, z) => {
@@ -108,6 +146,16 @@ export default function boss() {
     }),
     ...[[-0.1, 0], [0.0, 0.0], [0.1, 0]].map(([dz], i) => chain([mx([0.36 + i * 0.05, 2.16, dz], s), mx([0.3 + i * 0.06, 2.5 - i * 0.06, dz * 1.4], s)], 0.04, 0.005, { bone: `clavicle_${sd}`, mat: steel, k: 0.012 })),
   ]);
+  const rims = new Part('rims', { smooth: 10, tris: 4200, dens: 0.9 });
+  if (opt.hero) rims.pair((s, sd) => [0, 1, 2, 3].map((i) => { // rolled gold band standing proud of each lame's lower rim
+    const th = 0.36 + i * 0.2, dir = [s * Math.cos(th), -Math.sin(th), 0], up = [s * Math.sin(th), Math.cos(th), 0];
+    const C = [s * (0.38 + i * 0.075), 1.99 - i * 0.065, -0.01], R = 0.25 - i * 0.025, Ln = 0.17 - i * 0.015;
+    return P.fn((x, y, z) => {
+      const q = [x - C[0], y - C[1], z - C[2]], u = q[0] * dir[0] + q[1] * dir[1], a = q[0] * up[0] + q[1] * up[1];
+      const dr = Math.abs(Math.hypot(a, q[2]) - R) - 0.022, du = Math.abs(u - Ln / 2 + 0.008) - 0.009;
+      return Math.max(Math.hypot(Math.max(dr, 0), Math.max(du, 0)) + Math.min(Math.max(dr, du), 0) - 0.009, -(a + R * 0.28));
+    }, [C[0] - R - 0.1, C[1] - R - 0.1, C[2] - R - 0.05, C[0] + R + 0.1, C[1] + R + 0.1, C[2] + R + 0.05], { bone: `clavicle_${sd}`, mat: trim });
+  }));
   // faceted plate: rerebrace, couter with a spike, vambrace flaring into the gauntlet cuff, cuisse, knee cop, greave
   armour.pair((s, sd) => {
     const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s), Hh = mx(L.hip, s), K = mx(L.knee, s), A = mx(L.ankle, s);
@@ -185,7 +233,13 @@ export default function boss() {
     const hem = 0.42 + 0.07 * noise3(x * 12, 0, 1.3) + 0.04 * Math.abs(Math.sin(x * 22)) - y;
     return Math.max(slab, side, top, hem);
   }, [-0.7, 0.3, -0.5, 0.7, 2.0, -0.12], { bone: 'spine_03', mat: cape }));
-  capeP.add(P.fn((x, y, z) => Math.max(Math.hypot(x, (z + 0.13) * 1.6) - 0.3, Math.abs(y - 1.97) - 0.03), [-0.33, 1.93, -0.35, 0.33, 2.01, 0.05], { bone: 'spine_03', mat: cape, k: 0.02 })); // collar over the shoulders
+  let locks = [];
+  if (opt.hero) { // the cape hangs from a mantle of dark fur, pinned with two bosses
+    const mc = [0, 1.955, -0.085], mr = [0.3, 0.085, 0.17];
+    capeP.add(P.ell(mc, mr, null, { bone: 'spine_03', mat: mane, k: 0.02 }));
+    locks = shag(ellRoots(mc, mr, null, 5, 52, 0.12, { lo: -0.35, keep: (p) => p[2] < 0.03 }), 0.021, { bone: 'spine_03', mat: mane });
+    capeP.pair((s) => P.ell([s * 0.19, 1.95, 0.05], [0.034, 0.034, 0.018], null, { bone: 'spine_03', mat: trim }));
+  } else capeP.add(P.fn((x, y, z) => Math.max(Math.hypot(x, (z + 0.13) * 1.6) - 0.3, Math.abs(y - 1.97) - 0.03), [-0.33, 1.93, -0.35, 0.33, 2.01, 0.05], { bone: 'spine_03', mat: cape, k: 0.02 })); // collar over the shoulders
   // ---- cleaver longer than the torso: heavy chopper with a molten edge and a hooked back spike
   const G = [-(L.wrist[0] + 0.11), L.wrist[1] - 0.025, L.wrist[2]];
   const blade = new Part('cleaver', { smooth: 0, share: 0.6, pose: { pivot: G, rot: [0, -0.3, 0] } });
@@ -211,8 +265,8 @@ export default function boss() {
   blade.add(chain([add(G, [-0.12, 0, 0.9]), add(G, [-0.26, 0, 1.02])], 0.035, 0.004, { bone: 'hand_r', mat: steel, k: 0.01 }));
   return {
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
-    parts: [body, cuirass, embers, armour, fauld, capeP, blade],
-    hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
+    parts: opt.hero ? [body, cuirass, embers, armour, fauld, capeP, blade, flames, rims] : [body, cuirass, embers, armour, fauld, capeP, blade], locks,
+    hero: { pupil: 'none', wrinkle: 0, size: 1280, tris: 20000, flame: [2.27, 2.62] }, // close-up maps (hero-paint.mjs)
     lod0: 14000, lod1: 2600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.02, lean: 0.06, wide: 0.08, bobMin: 1.5, strideK: 0.95 } }, // tall straight-legged stride (no sitting crouch)
   };
