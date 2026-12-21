@@ -42,10 +42,15 @@ const ROSTER: Record<number, [EnemyKind, number][]> = {
 
 const AFFIX_POOL = [AFFIX.shielded, AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten];
 
-/** per-enemy hp growth before the crowd discount: 1.11x/wave to wave 6, then 1.14x/wave */
 const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
+/**
+ * Per-enemy hp growth before the crowd discount: 1.11x/wave through act 1's opening, a steep
+ * 1.24x/wave across waves 7-12 (act 2 is where a build has to come together), then 1.13x/wave in
+ * act 3, where broken combos are meant to catch up and break the horde back.
+ */
 function hpGrowth(n: number) {
-  return n <= 6 ? Math.pow(1.11, n - 1) : Math.pow(1.11, 5) * Math.pow(1.14, n - 6);
+  const a = Math.min(n, 6) - 1, b = Math.max(0, Math.min(n, 12) - 6), c = Math.max(0, n - 12);
+  return Math.pow(1.11, a) * Math.pow(1.24, b) * Math.pow(1.13, c);
 }
 
 export function planWave(n: number, seed: number, greed = 0): WavePlan {
@@ -124,11 +129,13 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
   if (boss) {
     const bp = Math.floor(rnd() * 3);
     const at = duration * 0.5;
-    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: act === 3 ? AFFIX.champion : 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP });
+    // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
+    // 40 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * (act === 3 ? 3 : 1) });
     // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
     // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
     groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });
-    for (let k = 0; k < 2 + act * 2; k++) {
+    for (let k = 0; k < 2 + act + (act === 2 ? 1 : 0); k++) {
       groups.push({ kind: act === 1 ? 'orc' : 'ogre', count: 1, affix: AFFIX.champion | AFFIX_POOL[Math.floor(rnd() * AFFIX_POOL.length)], path: bp, start: at - 3 + k * 1.5, interval: 1 });
       elites++;
     }
