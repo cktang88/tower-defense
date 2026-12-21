@@ -15,9 +15,9 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
 import { denseParts, baseColour, KINDS } from './build.mjs';
-import { clamp, smooth, eul, mv } from './sdf.mjs';
+import { eul, mv, norm, cross } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
-import { HEAD, loadHero, shadeTexel, makeShader } from './hero-paint.mjs';
+import { HEAD, loadHero, shadeTexel, shadeLock, makeShader } from './hero-paint.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -83,10 +83,35 @@ async function heroMesh(kind, tris, size) {
       idx.push(v);
     }
   });
+  // fur locks: curved double-sided strips, 5 stations of left / ridge / right
+  const lock = new Array(owner.length * 3).fill(0), LOCKS = parts.length;
+  for (const k of T.locks ?? []) {
+    const [a, b, c] = k.pts, st = [];
+    for (let s = 0; s <= 4; s++) {
+      const t = s / 4, u = 1 - t, q = [0, 1, 2], P = q.map((i) => u * u * a[i] + 2 * u * t * b[i] + t * t * c[i]), D = norm(q.map((i) => 2 * u * (b[i] - a[i]) + 2 * t * (c[i] - b[i])));
+      const n0 = norm(q.map((i) => k.n[i] - D[i] * (k.n[0] * D[0] + k.n[1] * D[1] + k.n[2] * D[2]))), S = cross(D, n0), w = k.w * [0.85, 1.05, 0.95, 0.62, 0.07][s];
+      st.push([-1, 0, 1].map((e) => ({ p: q.map((i) => P[i] + S[i] * w * e + n0[i] * w * (e ? 0 : 0.42)), n: norm(q.map((i) => n0[i] + S[i] * e * 0.75)), l: [e, t] })));
+    }
+    for (const side of [1, -1]) {
+      const base = owner.length;
+      for (const row of st) for (const v of row) {
+        pos.push(...v.p); nrm.push(...v.n.map((x) => x * side)); owner.push(LOCKS); variant.push(0); joints.push(jointIndex.get(k.bone), 0, 0, 0); weights.push(1, 0, 0, 0);
+        lock.push(v.l[0], v.l[1], k.seed + 1);
+      }
+      for (let s = 0; s < 4; s++) for (let e = 0; e < 2; e++) {
+        const A = base + s * 3 + e, B = A + 1, C = A + 3, E = A + 4;
+        for (const t of [[A, C, B], [B, C, E]]) {
+          // wind each face to its normal
+          const v = t.map((i) => [0, 1, 2].map((c) => pos[i * 3 + c])), f = cross([0, 1, 2].map((c) => v[1][c] - v[0][c]), [0, 1, 2].map((c) => v[2][c] - v[0][c]));
+          idx.push(...(f[0] * nrm[A * 3] + f[1] * nrm[A * 3 + 1] + f[2] * nrm[A * 3 + 2] >= 0 ? t : [t[0], t[2], t[1]]));
+        }
+      }
+    }
+  }
   // give the head just under half of the atlas: search the warp strength that does it
   const { c: hc, r: hr } = HEAD[kind];
   // parts that never touch the head (weapons, belts, collars) are separate islands: they take texels at 60 % density
-  const dens = parts.map((p) => p.part.o.dens ?? (p.part.prims.some((q) => q.bone === 'Head') || p === parts[0] ? 1 : 0.6));
+  const dens = [...parts, null].map((p) => !p ? 0.8 : p.part.o.dens ?? (p.part.prims.some((q) => q.bone === 'Head') || p === parts[0] ? 1 : 0.6));
   const share = (w) => { let a = 0, b = 0; for (let t = 0; t < idx.length; t += 3) { const v = [0, 1, 2].map((q) => idx[t + q]), P = v.map((i) => w(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])), s = area(P.flat(), [0, 1, 2]) * dens[owner[v[0]]] ** 2; b += s; if (Math.hypot(...[0, 1, 2].map((c) => pos[v[0] * 3 + c] - hc[c])) < hr * 1.35) a += s; } return a / b; };
   let lo = 0.5, hi = 60; for (let i = 0; i < 9; i++) { const m = Math.sqrt(lo * hi); if (share(warper(kind, m)) < 0.48) lo = m; else hi = m; }
   const warpUv = warper(kind, lo);
@@ -98,7 +123,7 @@ async function heroMesh(kind, tris, size) {
   fs.rmSync(path.join(TMP, `${kind}.uvin.json`)); fs.rmSync(path.join(TMP, `${kind}.uvout.json`));
   const pick = (a, c) => U.map.flatMap((v) => a.slice(v * c, v * c + c));
   let maxY = 0; for (let k = 1; k < pos.length; k += 3) maxY = Math.max(maxY, pos[k]);
-  return { size, height: maxY, pos: pick(pos, 3), nrm: pick(nrm, 3), uv: U.uv, joints: pick(joints, 4), weights: pick(weights, 4), variant: pick(variant, 1), owner: pick(owner, 1), idx: U.idx };
+  return { size, height: maxY, pos: pick(pos, 3), nrm: pick(nrm, 3), uv: U.uv, joints: pick(joints, 4), weights: pick(weights, 4), variant: pick(variant, 1), owner: pick(owner, 1), lock: pick(lock, 3), locks: LOCKS, idx: U.idx };
 }
 
 function writeHero(kind, T, M) {
@@ -106,7 +131,7 @@ function writeHero(kind, T, M) {
   const pos = Float32Array.from(M.pos), nrm = Float32Array.from(M.nrm);
   // posed parts (weapons angled in the fist) are painted in place and rotated about the grip, as in build.mjs
   for (let k = 0; k < n; k++) {
-    const pose = T.parts[M.owner[k]].o.pose; if (!pose) continue;
+    const pose = T.parts[M.owner[k]]?.o.pose; if (!pose) continue;
     const R = pose.R ?? (pose.R = eul(...pose.rot));
     const q = mv(R, [0, 1, 2].map((c) => M.pos[k * 3 + c] - pose.pivot[c]));
     pos.set([0, 1, 2].map((c) => q[c] + pose.pivot[c]), k * 3);
@@ -175,10 +200,16 @@ if (!isMainThread) {
   const sh = makeShader(kind, T), S = M.size;
   parentPort.on('message', ([a, b]) => {
     const out = [];
-    for (let t = a; t < b; t++) rasterise(M, S, t, (o, p, n, g, part, ts) => { const r = shadeTexel(sh, part, p, n, g, ts); out.push(o, ...r); });
+    for (let t = a; t < b; t++) rasterise(M, S, t, (o, p, n, g, part, ts) => { const r = part === M.locks ? shadeLock(sh, p, n, g) : shadeTexel(sh, part, p, n, g, ts); out.push(o, ...r); });
     parentPort.postMessage(Int32Array.from(out));
   });
   parentPort.postMessage('ready');
+}
+
+/** Unit direction in the triangle along which a per-corner value rises fastest. */
+function slope(P, v) {
+  const s = (a, b) => [0, 1, 2].map((c) => a[c] - b[c]), e1 = s(P[1], P[0]), e2 = s(P[2], P[0]), n = cross(e1, e2), a = cross(e2, n), b = cross(n, e1), d1 = v[1] - v[0], d2 = v[2] - v[0];
+  return norm([0, 1, 2].map((c) => a[c] * d1 + b[c] * d2));
 }
 
 /** Visit every texel whose centre lies in (or within half a texel of) a UV triangle; g = [T, B, N] as the shader rebuilds it. */
@@ -205,7 +236,8 @@ function rasterise(M, S, t, visit) {
     const q1p = cr(q2, n), q0p = cr(n, q1), sg = Math.sign(cr(q1, q2).reduce((a, v, c) => a + v * n[c], 0)) || 1;
     let Tn = [0, 1, 2].map((c) => (q1p[c] * e1[0] + q0p[c] * e2[0]) * sg), Bn = [0, 1, 2].map((c) => (q1p[c] * e1[1] + q0p[c] * e2[1]) * sg);
     const m = 1 / Math.sqrt(Math.max(Tn.reduce((a, v) => a + v * v, 0), Bn.reduce((a, v) => a + v * v, 0)) || 1);
-    visit(y * S + x, p, n, { T: Tn.map((v) => v * m), B: Bn.map((v) => v * m) }, M.owner[I[0]], ts);
+    const lk = M.owner[I[0]] === M.locks ? [0, 1, 2].map((c) => M.lock[I[0] * 3 + c] * b0 + M.lock[I[1] * 3 + c] * b1 + M.lock[I[2] * 3 + c] * b2) : null;
+    visit(y * S + x, p, n, { T: Tn.map((v) => v * m), B: Bn.map((v) => v * m), lk, side: lk && slope(P, I.map((i) => M.lock[i * 3])) }, M.owner[I[0]], ts);
   }
 }
 
