@@ -76,6 +76,7 @@ class App {
   palisades!: BarricadeRenderer;
   militia!: MilitiaRenderer;
   private bossSeen = new Set<number>();
+  private extraShake = 0;
   economy!: EconomyRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
@@ -490,10 +491,10 @@ class App {
       const d = ENEMY_TYPES[w.eType[i]];
       if (d.kind === 'boss' || d.kind === 'juggernaut') {
         bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
-        if (!this.bossSeen.has(i)) { this.bossSeen.add(i); this.ui.banner(d.name, d.kind === 'boss' ? `☠ ${d.blurb}` : d.blurb, 'boss'); this.rig.shake = Math.max(this.rig.shake, 0.6); }
+        if (!this.bossSeen.has(i)) { this.bossSeen.add(i); this.ui.banner(d.name, d.kind === 'boss' ? `☠ ${d.blurb}` : d.blurb, 'boss'); this.extraShake = Math.max(this.extraShake, 0.6); }
       }
     }
-    for (const i of this.bossSeen) if (!w.eAlive[i]) { this.bossSeen.delete(i); g.hitStop = 0.45; this.rig.shake = Math.max(this.rig.shake, 1); }
+    for (const i of this.bossSeen) if (!w.eAlive[i]) { this.bossSeen.delete(i); g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
@@ -501,7 +502,8 @@ class App {
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;
     if (setBridge) for (let b = 0; b < w.bridgeDown.length; b++) setBridge.call(this.env, b, w.bridgeDown[b], 1 - w.bridgeHp[b] / w.bridgeMax[b]);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
-    this.rig.shake = g.meta.settings.shake ? this.fx.shake : 0;
+    this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
+    this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
     this.rig.update(dt);
     this.engine.render();
     if (++this.frames === 3) { window.__ready = true; this.loading.remove(); }
