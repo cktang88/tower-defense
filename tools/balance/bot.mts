@@ -6,7 +6,10 @@
 //           naive itself is the fire/frost/lightning mix to compare with
 // Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage burns the piles on roads the undead
 // march next, and any that have crept within 65 m of the gate
-// Env: HP=1.3 multiplies the horde's hp (how close to the edge was that run?).
+// Env: HP=1.3 multiplies the horde's hp, SPEED its pace, COUNT its bodies, HEAVIES its ogres, juggernauts and champions (how close to the edge was that run?).
+//      SANDBAG=3 throws every third wave (a fifth of the lives) to keep Menace down; it should never do better.
+//      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
+//      PLACE=bridge builds batteries at the bridges instead of on the best-covered ground.
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
@@ -20,6 +23,7 @@ const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefin
 const g = new Game(); g.newRun(seed, { ascension: asc, layout });
 g.toast = () => {};
 if (process.env.STRATA) g.world.strata.on = true;
+for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);
 for (const part of (process.env.BAN || '').split(',').filter(Boolean)) { g.run.unlocked.delete(part); g.run.banned.push(part); }
 if (mode.startsWith('mono-')) {
   const el = mode.slice(5) as any;
@@ -43,7 +47,24 @@ if (mode === 'novice') {
   for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(dice() * (i + 1)); [near[i], near[j]] = [near[j], near[i]]; }
   spots.splice(0, spots.length, ...near);
 }
-const HP = Number(process.env.HP || 1);
+if (process.env.PLACE === 'bridge' && g.map.bridges.length) {
+  // batteries at the bridges, where a blast throws foes into the gorge: closest spots first, bridge by bridge
+  const d = (p: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(p.x - b.x, p.z - b.z);
+  const near = g.map.bridges.map((b) => spots.filter((p) => d(p, b) < 20).sort((p, q) => d(p, b) - d(q, b)));
+  const mixed: typeof spots = [];
+  for (let k = 0; k < Math.max(...near.map((a) => a.length)); k++) for (const a of near) if (a[k] && !mixed.includes(a[k])) mixed.push(a[k]);
+  spots.splice(0, spots.length, ...mixed, ...spots.filter((p) => !mixed.includes(p)));
+}
+const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1);
+if (COUNT !== 1 || HEAVIES !== 1) {
+  const planFor = g.planFor.bind(g);
+  g.planFor = (...a: Parameters<typeof planFor>) => {
+    const p = planFor(...a);
+    for (const q of p.groups) if (q.kind !== 'boss') { const big = q.kind === 'ogre' || q.kind === 'juggernaut' || (q.affix & 1) !== 0, k = big ? HEAVIES : COUNT, n = Math.round(q.count * k); q.interval *= q.count / Math.max(1, n); q.count = n; }
+    p.total = p.groups.reduce((x, q) => x + q.count, 0);
+    return p;
+  };
+}
 const log: string[] = [];
 // lives lost per enemy kind, this wave and over the run
 const { ENEMY_TYPES } = await import('../../src/sim/enemies');
@@ -69,6 +90,7 @@ while (steps++ < 5e6) {
   if (r.phase === 'build' && mode === 'smart') {
     // upgrade blueprints to the best unlocked evolution recipes
     const evo = [
+      { delivery: 'bolt', element: 'fire', mods: ['longshot', 'pierce'], when: 'none', what: 'nova' },
       { delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'explosive'], when: 'hit', what: 'recast' },
       { delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'bounce'], when: 'kill', what: 'chain' },
       { delivery: 'bolt', element: 'gravity', mods: ['vortex', 'rapid'], when: 'kill', what: 'singularity' },
@@ -106,12 +128,16 @@ while (steps++ < 5e6) {
     const livesBefore = g.world.lives; lost = {};
     if (process.env.PILES === 'manage') for (const l of g.run.plan.lanes) g.world.strata.burnAll(l.path, l.theme === 'bone' || l.theme === 'hex' ? Infinity : 65);
     g.startWave();
-    if (HP !== 1) { g.world.diff.hp *= HP; }
+    g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;
     let t = 0;
+    let sulk = !!process.env.SANDBAG && g.run.wave > 7 && g.run.wave % Number(process.env.SANDBAG) === 0 && !g.run.plan.boss;
     // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
     let reach = 0, tick = 0;
     while (g.run.phase === 'wave' && t < 900) {
+      // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
+      if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
       g.update(0.05); t += 0.05;
+      g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
       if (++tick % 10 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
     const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
