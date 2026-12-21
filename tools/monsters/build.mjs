@@ -194,6 +194,7 @@ export async function buildType(kind, opt = {}) {
   }
   const i0 = Uint32Array.from(lod0, (i) => remap[i]), i1 = Uint32Array.from(lod1, (i) => remap[i]);
   let maxY = 0; for (let k = 1; k < out.pos.length; k += 3) maxY = Math.max(maxY, out.pos[k]);
+  if (T.refHeight) maxY = T.refHeight;
   const stats = { dense: parts.reduce((s2, p) => s2 + p.m.idx.length / 3, 0), lod0: i0.length / 3, lod1: i1.length / 3, verts: n, height: maxY, ms: performance.now() - t0 };
   return { T, rig, out, i0, i1, height: maxY, stats };
 }
