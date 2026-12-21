@@ -179,3 +179,7 @@ h1, h2, h3, .title { font-family: 'Cinzel', serif; letter-spacing: 0.06em; margi
 #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #050405; font-family: 'Cinzel'; color: var(--gold-hi); font-size: 22px; letter-spacing: 0.2em; }
 #loading .lbar { width: 320px; height: 4px; background: #1a1418; margin-top: 14px; }
 #loading .lbar div { height: 100%; background: linear-gradient(90deg, #8a3a14, #ffb04a); width: 0; transition: width 0.3s; }
+
+#tutorial { position: absolute; top: 96px; left: 250px; pointer-events: none; }
+#tutorial kbd { background: #2a221e; border: 1px solid #5a4a32; border-radius: 3px; padding: 0 4px; }
+#tutorial b { color: var(--gold-hi); }

@@ -38,7 +38,7 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
@@ -185,6 +185,18 @@ export class UI {
     const now = performance.now();
     g.toasts = g.toasts.filter((t) => now - t.t < 4500);
     this.set('toasts', g.toasts.map((t) => `<div class="toast ${t.kind}">${esc(t.text)}</div>`).join(''));
+
+    // ---------------- contextual tutorial (first runs only)
+    let tut = '';
+    if (g.meta.runs <= 2 && r.wave <= 3) {
+      if (!w.towers.length) tut = '① Pick a <b>blueprint</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
+      else if (r.phase === 'build' && r.wave === 0) tut = '② Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
+      else if (r.phase === 'wave' && r.wave === 1) tut = '③ Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
+      else if (r.phase === 'build' && r.wave >= 1) tut = '④ Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
+      else if (r.phase === 'wave' && r.wave >= 2) tut = '⑤ Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
+    }
+    this.show('tutorial', !!tut);
+    this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
     this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>Space</kbd> pause`);
     this.renderModal();
