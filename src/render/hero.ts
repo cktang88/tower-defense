@@ -15,9 +15,9 @@ function rock(r: number, seed: number, squash = [1, 1, 1]): THREE.BufferGeometry
     const k = 0.82 + n * 0.32;
     pos.setXYZ(i, x * k * squash[0], y * k * squash[1], z * k * squash[2]);
   }
-  const ng = g.toNonIndexed();
+  const ng = g.index ? g.toNonIndexed() : g;
   ng.computeVertexNormals();
-  g.dispose();
+  if (ng !== g) g.dispose();
   return ng;
 }
 
