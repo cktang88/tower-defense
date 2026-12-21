@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .cache && cd .cache
-TRIALS="035/35_01 035/35_17 008/08_05 008/08_11 077/77_19"
+TRIALS="035/35_01 035/35_17 008/08_05 008/08_11"
 if [ ! -d cmu ]; then git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/meshula/cmu-mocap.git cmu; fi
 (cd cmu && for t in $TRIALS; do git checkout HEAD -- "data/$t.bvh"; done)
 if [ ! -d kaykit-skeletons ]; then git clone -q --depth 1 https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0.git kaykit-skeletons; fi

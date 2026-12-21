@@ -164,7 +164,7 @@ function bakeLoco(kind, role, cfg, T) {
   const stride = strideM0 * kStride; // model units per cycle (distance matching uses this)
   const bobWant = g.bob * T.hipH;
   const bobK = yMax - yMin > 1e-4 ? Math.max(cfg.bobMin ?? 1, Math.min(2.6, bobWant / (yMax - yMin))) : 1;
-  const lean = new Quaternion().setFromAxisAngle(X, g.lean);
+  const lean = new Quaternion().setFromAxisAngle(X, g.lean + (cfg.lean ?? 0));
   // pre-IK ankle goals in root space (stride-warped)
   const goals = { L: [], R: [] };
   for (let i = 0; i <= N; i++) for (const [sd, fi] of [['L', iFL], ['R', iFR]]) { const v = W[i].p[fi].clone(); v.y += lift; v.z *= kStride; goals[sd].push(v); }
@@ -212,6 +212,7 @@ function bakeLoco(kind, role, cfg, T) {
     const w = W[i];
     const hp = w.p[iH].clone();
     hp.y = hy[i] - (yMax - hy[i]) * (bobK - 1); // keep the peaks (straight stance leg), deepen the "down" position
+    hp.y -= (cfg.crouch ?? 0) * T.hipH; // heavy: bent-knee, low-slung carriage (IK keeps the feet)
     hp.z *= kStride;
     T.setWorldPos(L, T.fk(L), iH, hp);
     if (T.idx.spine !== undefined) addWorldRot(T, L, T.idx.spine, lean);
@@ -282,7 +283,7 @@ function bakeFlight(kind, cfg, T, mode) {
       for (const sd of ['L', 'R']) {
         const sgn = sd === 'L' ? 1 : -1;
         addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, -sgn * st * cfg.wing).multiply(new Quaternion().setFromAxisAngle(Y, sgn * 0.35)));
-        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, -cfg.legs + 0.12 * Math.sin(2 * Math.PI * (u + 0.25))));
+        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.12 * Math.sin(2 * Math.PI * (u + 0.25))) /* + = trail behind */);
         addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, 0.4));
       }
       addWorldRot(T, L, T.idx.hips, new Quaternion().setFromAxisAngle(X, cfg.pitch + 0.06 * st));
@@ -290,7 +291,7 @@ function bakeFlight(kind, cfg, T, mode) {
       const sw = Math.sin(2 * Math.PI * u);
       for (const sd of ['L', 'R']) {
         const sgn = sd === 'L' ? 1 : -1;
-        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, -cfg.legs + 0.08 * sw * sgn));
+        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.08 * sw * sgn));
         addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, 0.5));
         addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -cfg.reach + 0.12 * Math.sin(2 * Math.PI * (u + 0.2 * sgn))).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 1.1)));
       }

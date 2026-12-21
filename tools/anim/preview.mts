@@ -113,12 +113,13 @@ export default async (THREE: typeof TW, TSL: typeof import('three/tsl')) => {
     }
     void states;
   });
-  const view = process.env.ANIM_VIEW ?? 'three';
+  const view = process.env.ANIM_VIEW ?? (insts.length === 1 ? 'side' : 'three');
   const depth = -zLane, maxH = Math.max(...insts.map((I) => man.types[I.kind].renderHeight));
-  const half = Math.max(depth * 0.5, maxH) * 0.62 + 1;
+  // side view (one type): frame ~2.4 strides wide around the body; three-quarter view (many types): whole lineup
+  const half = view === 'side' ? maxH * 0.75 : Math.max(depth * 0.5, maxH) * 0.62 + 1;
   const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 800);
-  const zc = zLane * 0.5, ty = view === 'side' ? maxH * 0.45 : maxH * 0.3;
-  const aim = (x: number) => { if (view === 'side') camera.position.set(x, ty, 100); else camera.position.set(x - 25, ty + 60, zc + 90); camera.lookAt(x, ty, zc); };
+  const zc = zLane * 0.5, ty = (view === 'side' ? maxH * 0.55 : maxH * 0.3) + (insts.length === 1 ? insts[0].y : 0);
+  const aim = (x: number) => { if (view === 'side') camera.position.set(x + maxH * 0.25, ty + maxH * 0.35, zc + 100); else camera.position.set(x - 25, ty + 60, zc + 90); camera.lookAt(x, ty, zc); };
   aim(0);
   const frames = times.map((tm, f) => ({
     t: tm,
