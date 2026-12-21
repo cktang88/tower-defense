@@ -1705,7 +1705,10 @@ export class World implements HordeView {
         if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && def.kind !== 'boss' && this.time >= this.eNextFreeze[i]) this.freeze(i, def);
         break;
       case 'lightning':
-        if (def.mass < 20) this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 0.02 : 0.1); // bosses and juggernauts shrug off the jolt (rapid arcs stun-locked them)
+        if (def.mass < 20) { // the time each zap adds counts as delay: volleys used to stun-lock whole ranks
+          const t = def.mass >= 8 ? 0.02 : 0.1;
+          if (this.eStun[i] < t && this.delay(i, t - Math.max(0, this.eStun[i]))) this.eStun[i] = t;
+        } // bosses and juggernauts shrug off the jolt (rapid arcs stun-locked them)
         this.eFx[i] |= 4;
         this.eShock[i] = 0.45;
         break;
@@ -3019,7 +3022,7 @@ export class World implements HordeView {
       if (element === 'gravity') {
         // implosion: drag inward and up
         const def = ENEMY_TYPES[this.eType[i]];
-        if (def.mass < 6 && this.eTrait[i] !== TRAIT_CHAINED && (this.eAir[i] || this.delay(i, 0.8))) {
+        if (def.mass < 6 && this.eTrait[i] !== TRAIT_CHAINED && !(this.eAir[i] && this.eVy[i] > 0) && this.delay(i, 0.8)) { // never kick a body that is still rising: volleys used to juggle foes 50 m up
           this.touched(i, 3);
           const dx = x - this.eX[i], dz = z - this.eZ[i];
           this.eAir[i] = 1; this.eVx[i] = dx * 1.6 / def.mass; this.eVz[i] = dz * 1.6 / def.mass; this.eVy[i] = 6 + 4 / def.mass;

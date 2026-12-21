@@ -24,7 +24,7 @@ const near = (cx: number, cz: number) => { // the five buildable spots closest t
 let bridge = path.length / 2, bd = 1e9;
 for (let s = 0; s < path.length; s += 2) for (const b of map.bridges) { pathPoint(path, s, P); const d = Math.hypot(P.x - b.x, P.z - b.z); if (d < bd) { bd = d; bridge = s; } }
 /** the themed lanes, plus the column that ends an act */
-const LANES: Record<string, { name: string; cls?: string; kinds: Partial<Record<EnemyKind, number>> }> = { ...LANE_THEMES, siege: { name: 'Siege', kinds: { juggernaut: 1, ogre: 2 } } };
+const LANES: Record<string, { name: string; cls?: string; kinds: Partial<Record<EnemyKind, number>> }> = { ...Object.fromEntries(Object.entries(LANE_THEMES).filter(([k]) => k !== 'wall')), siege: { name: 'Siege', kinds: { juggernaut: 1, ogre: 2 } } };
 const places: [string, number][] = [['rift', path.length * 0.15], ['chasm', Math.max(0, bridge - 13)], ['gate', path.length * 0.82]];
 const R = (delivery: Recipe['delivery'], element: ElementId, mods: Recipe['mods']): Recipe => ({ delivery, element, mods, when: 'none', what: 'nova' });
 
