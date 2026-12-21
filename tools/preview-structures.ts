@@ -6,6 +6,8 @@ import { TowerRenderer, buildFortress, buildTowerPreview } from '../src/render/s
 import type { Recipe } from '../src/sim/components';
 import { compileRecipe } from '../src/sim/recipe';
 import type { Tower } from '../src/sim/types';
+import { SpritePool } from '../src/render/structures/particles';
+import { uTime } from '../src/render/structures/materials';
 import { mx_noise_float, positionWorld, vec3, mix, float } from 'three/tsl';
 
 const q = new URLSearchParams(location.search);
@@ -91,6 +93,27 @@ async function main() {
     scene.add(p);
     (window as unknown as { __prev: THREE.Group }).__prev = p;
   }
+  let fx: ((dt: number) => void) | null = null;
+  if (view === 'smoke') {
+    const sm = new SpritePool(300, false, 0.95, 'smoke');
+    sm.gravity = -0.25; sm.drag = 0.95; sm.windX = 0.9;
+    const fl = new SpritePool(300, true, 0.7, 'flame');
+    fl.gravity = -1.5; fl.drag = 0.8;
+    scene.add(sm.sprite, fl.sprite);
+    const c = new THREE.Color();
+    let acc = 0;
+    fx = (dt) => {
+      acc += dt * 60;
+      const r = Math.random;
+      while (acc >= 1) {
+        acc -= 1;
+        c.setRGB(1, 0.3 + r() * 0.3, 0.06).multiplyScalar(3);
+        fl.emit((r() - 0.5) * 1.5, 0.5, (r() - 0.5) * 1.5, 0, 1.4 + r(), 0, 0.5 + r() * 0.3, 1.4, c, -0.45);
+        if (r() < 0.12) { const k = Number(q.get('sk') || 0.08); c.setRGB(k, k, k); sm.emit((r() - 0.5), 2, (r() - 0.5), (r() - 0.5) * 0.4, 1.4, (r() - 0.5) * 0.4, 5, 1.6, c, 3.5); }
+      }
+      fl.update(dt); sm.update(dt);
+    };
+  }
   if (view === 'towers') {
     towersR.showGhost(R('meteor', 'arcane', ['orbit']), 0, 0, 16, true, 8);
   }
@@ -101,10 +124,19 @@ async function main() {
     camera.position.set(x, y, z); camera.lookAt(tx, ty, tz);
   } else if (view === 'towers') { camera.position.set(14, 26, 34); camera.lookAt(0, 1.5, 0); }
   else if (view === 'fortress') { camera.position.set(30, 34, 52); camera.lookAt(0, 6, 0); }
+  else if (view === 'smoke') { camera.position.set(0, 9, 16); camera.lookAt(0, 4, 0); }
   else if (view === 'preview') { camera.position.set(7, 7, 9); camera.lookAt(0, 2.8, 0); }
   else { camera.position.set(0, 80, 45); camera.lookAt(0, 0, -15); }
 
   let t = Number(q.get('t') || 2);
+  // warm-up: pre-simulate particles (software GL runs at a few fps; smoke lives for seconds)
+  const warm = Number(q.get('warm') || 8);
+  for (let k = 0; k < warm * 20; k++) {
+    t += 0.05;
+    if (fortress) fortress.update(0.05, t, Number(q.get('lives') || 1));
+    if (fx) { uTime.value = t; fx(0.05); }
+    if (k % 4 === 0) towersR.sync(towers, 0.2, t);
+  }
   let frames = 0;
   let last = performance.now();
   const loop = () => {
@@ -124,6 +156,7 @@ async function main() {
       tw.heat = GALLERY[tw.id - 1].heat ?? 15 + 10 * Math.sin(t + tw.id);
     }
     towersR.sync(towers, dt, t);
+    if (fx) { uTime.value = t; fx(dt); }
     if (fortress) fortress.update(dt, t, Number(q.get('lives') || 1));
     const prev = (window as unknown as { __prev?: THREE.Group & { userData: { update(dt: number, t: number): void } } }).__prev;
     if (prev) prev.userData.update(dt, t);

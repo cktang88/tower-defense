@@ -53,7 +53,14 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const n2 = mx_noise_float(p.mul(7.3));
   const grime = float(0.9).add(n1.mul(0.16)).add(n2.mul(0.07));
   const soot = mix(float(1), float(0.45), sDis);
-  m.colorNode = vertexColor().mul(grime).mul(soot);
+  // weathering on non-metals: large warm/cool stone patches, vertical rain/soot streaks, damp moss at the foot
+  const stoneK = float(1).sub(aMat.y).mul(float(1).sub(aMat.z.min(1)));
+  const big = mx_noise_float(p.mul(0.21)).mul(0.5).add(0.5);
+  const tint = mix(vec3(0.9, 0.95, 1.04), vec3(1.07, 1.0, 0.88), big);
+  const streak = smoothstep(0.2, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.y.mul(0.22), p.z.mul(3.1)))).mul(0.24);
+  const moss = smoothstep(1.6, 0.2, p.y).mul(smoothstep(0.0, 0.5, n1)).mul(0.55);
+  const weathered = mix(vertexColor().mul(tint).mul(float(1).sub(streak)), vec3(0.16, 0.2, 0.1), moss.mul(aMat.x.greaterThan(0.8).select(1, 0)));
+  m.colorNode = mix(vertexColor(), weathered, stoneK).mul(grime).mul(soot);
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
   m.metalnessNode = aMat.y;
   // emissive: runes/crystals pulse softly; firing flashes; disabled sputters

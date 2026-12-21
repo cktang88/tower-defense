@@ -158,7 +158,7 @@ export class TowerRenderer {
   private insts = new Map<number, TowerInst>();
   private seen = new Set<number>();
   private sparks = new SpritePool(700, true, 0.6);
-  private smoke = new SpritePool(360, false, 0.9);
+  private smoke = new SpritePool(360, false, 0.9, 'smoke');
   private halos = new SpritePool(256, true, 1.0);
   private selRing = makeRing(new THREE.Color(1.0, 0.75, 0.32).multiplyScalar(1.6), { fill: 0.35, edge: 0.12 });
   private hovRing = makeRing(new THREE.Color(0.9, 0.85, 0.7), { fill: 0.15, edge: 0.08 });
@@ -179,8 +179,10 @@ export class TowerRenderer {
     engine.scene.add(this.group);
     this.sparks.gravity = 6;
     this.sparks.drag = 0.92;
-    this.smoke.gravity = -0.6;
-    this.smoke.drag = 0.85;
+    this.smoke.gravity = -0.5;
+    this.smoke.drag = 0.97;
+    this.smoke.windX = 0.7;
+    this.smoke.alpha = 0.7;
     this.group.add(this.halos.sprite, this.sparks.sprite, this.smoke.sprite, this.selRing.mesh, this.hovRing.mesh, this.rangeRing.mesh, this.ghostRing.mesh);
     this.selRing.mesh.visible = this.hovRing.mesh.visible = this.rangeRing.mesh.visible = this.ghostRing.mesh.visible = false;
   }
@@ -285,7 +287,7 @@ export class TowerRenderer {
         _v.copy(vp).applyMatrix4(root.matrixWorld);
         const r = Math.random;
         if (st.disabled || r() < 0.35) {
-          _c.setRGB(0.12, 0.11, 0.1);
+          _c.setRGB(0.15, 0.14, 0.13);
           this.smoke.emit(_v.x + (r() - 0.5) * 0.5, _v.y, _v.z + (r() - 0.5) * 0.5, (r() - 0.5) * 0.5, 1.2 + r(), (r() - 0.5) * 0.5, 2.5, 0.7, _c, 3);
         }
         if (!st.disabled || r() < 0.2) {

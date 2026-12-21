@@ -1,6 +1,13 @@
-// Tiny CPU particle pool drawn as one instanced Sprite (one draw call): sparks, embers, smoke.
+// Tiny CPU particle pool drawn as one instanced Sprite (one draw call): sparks, embers, smoke, flames.
+// Modes: 'soft' = round glow dot; 'smoke' = noise-textured, rotating, soft-edged billboard puff that
+// lights up at its base; 'flame' = noise-licked teardrop flame tongue (additive, hot core).
 import * as THREE from 'three/webgpu';
-import { instancedDynamicBufferAttribute, uv, float, smoothstep, vec4 } from 'three/tsl';
+import {
+  instancedDynamicBufferAttribute, uv, float, smoothstep, vec2, vec3, vec4, instanceIndex, mx_noise_float, mix, sin, cos,
+} from 'three/tsl';
+import { uTime } from './materials';
+
+export type SpriteMode = 'soft' | 'smoke' | 'flame';
 
 export class SpritePool {
   readonly sprite: THREE.Sprite;
@@ -16,9 +23,16 @@ export class SpritePool {
   readonly n: number;
   drag = 0.9;
   gravity = 0;
+  /** peak opacity multiplier (smoke mode) */
+  alpha = 0.85;
+  /** horizontal wind drift (m/s) applied to everything */
+  windX = 0;
+  windZ = 0;
+  private mode: SpriteMode;
 
-  constructor(n: number, additive: boolean, softness = 0.5) {
+  constructor(n: number, additive: boolean, softness = 0.5, mode: SpriteMode = 'soft') {
     this.n = n;
+    this.mode = mode;
     this.pos = new Float32Array(n * 4);
     this.col = new Float32Array(n * 4);
     this.vel = new Float32Array(n * 4);
@@ -34,11 +48,39 @@ export class SpritePool {
     const ca = instancedDynamicBufferAttribute(this.colAttr, 'vec4') as any;
     m.positionNode = pa.xyz;
     m.scaleNode = pa.w;
-    const d = uv().sub(0.5).length().mul(2);
-    const soft = float(1).sub(smoothstep(float(1 - softness), float(1), d));
-    const core = float(1).sub(smoothstep(0, 0.35, d)).mul(additive ? 0.8 : 0);
-    m.colorNode = vec4(ca.xyz.mul(soft.add(core)), 1);
-    m.opacityNode = ca.w.mul(soft);
+    const seed = float(instanceIndex).mul(0.6180339).fract();
+    if (mode === 'smoke') {
+      // slowly rotating, noise-eroded puff; denser and darker at the core, wispy edge
+      const rot = seed.mul(6.283).add(uTime.mul(seed.sub(0.5).mul(0.6)));
+      const c0 = uv().sub(0.5);
+      const ruv = vec2(c0.x.mul(cos(rot)).sub(c0.y.mul(sin(rot))), c0.x.mul(sin(rot)).add(c0.y.mul(cos(rot))));
+      const q = vec3(ruv.mul(2.6), seed.mul(17).add(uTime.mul(0.12)));
+      const n = mx_noise_float(q).mul(0.65).add(mx_noise_float(q.mul(2.3)).mul(0.35));
+      const d = ruv.length().mul(2).add(n.mul(0.45));
+      const dens = float(1).sub(smoothstep(0.25, 1.0, d)).mul(float(0.65).add(n.mul(0.7))).clamp(0, 1);
+      const shade = float(0.75).add(n.mul(0.45)).add(c0.y.mul(-0.5)); // lighter top, darker underside
+      m.colorNode = vec4(ca.xyz.mul(shade), 1);
+      m.opacityNode = ca.w.mul(dens);
+    } else if (mode === 'flame') {
+      // teardrop tongue: wide base, tapered licking tip; noise scrolls upward
+      const p = uv();
+      const n = mx_noise_float(vec3(p.x.mul(3.2), p.y.mul(2.4).sub(uTime.mul(2.8)), seed.mul(13)));
+      const y = p.y; // 0 bottom .. 1 top
+      const w = float(0.42).mul(float(1).sub(y.mul(0.85))).add(0.02);
+      const x = p.x.sub(0.5).add(n.mul(0.12).mul(y));
+      const edge = x.abs().div(w);
+      const body = float(1).sub(smoothstep(0.55, 1.0, edge.add(n.mul(0.25)))).mul(smoothstep(0.0, 0.18, y)).mul(float(1).sub(smoothstep(0.55, 0.98, y.add(n.mul(0.2)))));
+      const core = float(1).sub(smoothstep(0.0, 0.55, edge)).mul(float(1).sub(smoothstep(0.1, 0.6, y)));
+      const col = mix(ca.xyz, vec3(1.0, 0.95, 0.75).mul(ca.xyz.length()), core.mul(0.6));
+      m.colorNode = vec4(col.mul(body), 1);
+      m.opacityNode = ca.w.mul(body);
+    } else {
+      const d = uv().sub(0.5).length().mul(2);
+      const soft = float(1).sub(smoothstep(float(1 - softness), float(1), d));
+      const core = float(1).sub(smoothstep(0, 0.35, d)).mul(additive ? 0.8 : 0);
+      m.colorNode = vec4(ca.xyz.mul(soft.add(core)), 1);
+      m.opacityNode = ca.w.mul(soft);
+    }
     this.sprite = new THREE.Sprite(m);
     this.sprite.count = n;
     this.sprite.frustumCulled = false;
@@ -83,14 +125,14 @@ export class SpritePool {
         continue;
       }
       this.life[i * 2] = age;
+      const t = age / ml;
       this.vel[i4] *= drag; this.vel[i4 + 2] *= drag;
       this.vel[i4 + 1] = this.vel[i4 + 1] * drag - this.gravity * dt;
-      this.pos[i4] += this.vel[i4] * dt;
+      this.pos[i4] += (this.vel[i4] + this.windX * t) * dt;
       this.pos[i4 + 1] += this.vel[i4 + 1] * dt;
-      this.pos[i4 + 2] += this.vel[i4 + 2] * dt;
-      const t = age / ml;
+      this.pos[i4 + 2] += (this.vel[i4 + 2] + this.windZ * t) * dt;
       this.pos[i4 + 3] = this.base[i4 + 3] * (1 + this.vel[i4 + 3] * t);
-      const a = Math.min(1, t * 8) * (1 - t) * (1 - t);
+      const a = this.mode === 'smoke' ? Math.min(1, t * 6) * Math.pow(1 - t, 0.8) * this.alpha : Math.min(1, t * 8) * (1 - t) * (1 - t);
       this.col[i4] = this.base[i4]; this.col[i4 + 1] = this.base[i4 + 1]; this.col[i4 + 2] = this.base[i4 + 2];
       this.col[i4 + 3] = a;
     }

@@ -1,7 +1,9 @@
-// The Foundry citadel: curtain walls, four round corner towers with slate cones, a twin-towered
-// gatehouse facing +z, and a gothic keep crowned by the Foundry Heart crystal reactor.
-// Static masonry is merged into a single mesh (shared structure material, banners sway in the
-// vertex shader); the Heart, its containment rings and the brazier fires are the only extra draws.
+// The Foundry citadel: a grim gothic foundry-fortress. Octagonal flanking towers with needle spires and
+// iron fire-beacons, buttressed curtain walls, a pointed-arch gatehouse with iron-banded doors, two
+// brick forge chimneys belching smoke, and a buttressed gothic keep crowned by the Foundry Heart.
+// Static masonry is merged into one mesh (shared structure material; banners sway in the vertex shader).
+// Damage is shown with geometry swaps (intact ↔ broken variants per stage: crumbled merlons, a wall
+// breach, a collapsed tower top, a snapped spire), licking fire billboards and noise-textured smoke.
 import * as THREE from 'three/webgpu';
 import {
   uniform, float, vec3, mix, sin, positionLocal, mx_noise_float, abs, smoothstep, normalView, positionViewDirection,
@@ -9,124 +11,243 @@ import {
 import type { Engine } from '../engine';
 import {
   GeoBuilder, T, chamferBox, box, cyl, cone, sphere, torus, octa, lathe, crystal, stoneRing, stoneWall,
-  shingleRoof, corbelRing, crenelRing, banner, glyph, chain, v3, type Paint,
+  shingleRoof, corbelRing, banner, glyph, chain, v3, darken, type Paint,
 } from './geo';
 import { structureMaterial, uTime, newState } from './materials';
 import { SpritePool } from './particles';
-import { IRON, IRON_HI, WOOD, WOOD_DK, GOLD } from './style';
+import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
-const STONE = 0x8f877a, STONE2 = 0x7a7368, STONE3 = 0x6a645b;
-const ROOF = 0x2f3a48, ROOF2 = 0x262f3b;
-const CLOTH = 0x8e1b1b;
+// weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
+const WA = 0x6c675f, WB = 0x5b5750, WC = 0x4a4641;
+const KA = 0x7a6c5c, KB = 0x66594b;
+const BRICK = 0x5c3a2d, BRICK2 = 0x4a2f25;
+const ROOF = 0x272b34, ROOF2 = 0x1e2129;
+const CLOTH = 0x6e1212;
+const OLDGOLD = 0x9a7434;
 const HEART = 0xffa53a;
-const sP = (alt = 0): Paint => ({ c: alt === 0 ? STONE : alt === 1 ? STONE2 : STONE3, r: 0.88, j: 0.1 });
+const sP = (alt = 0, keep = false): Paint => ({ c: keep ? (alt === 0 ? KA : alt === 1 ? KB : WC) : alt === 0 ? WA : alt === 1 ? WB : WC, r: 0.9, j: 0.14 });
 const ironP: Paint = { c: IRON, r: 0.55, m: 0.85 };
-const goldP: Paint = { c: GOLD, r: 0.28, m: 1 };
+const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.85 };
+const goldP: Paint = { c: OLDGOLD, r: 0.35, m: 1 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
-const winP: Paint = { c: 0x2a1406, r: 0.5, e: 1.9, ec: 0xffa040, j: 0.05 };
+const charP: Paint = { c: 0x1c1714, r: 1, j: 0.2 };
+const emberP: Paint = { c: 0x1a0800, r: 1, e: 1.6, ec: 0xff4a10 };
+const winP: Paint = { c: 0x2a1406, r: 0.5, e: 2.0, ec: 0xff9a3a, j: 0.05 };
+const slitP: Paint = { c: 0x0b0806, r: 1 };
+const bannerOpts = { cloth: CLOTH, trim: OLDGOLD, pole: IRON, emblem: { c: 0x2a1406, e: 2.6, ec: HEART, r: 0.4 } };
 
 const HALF = 9.6; // curtain wall half-size
 const WALL_H = 6.5;
 const WALL_T = 1.7;
 
-function merlons(b: GeoBuilder, len: number, y: number, z: number, h = 0.9) {
-  const n = Math.round(len / 1.1);
+/** Builders for damage stages: static, then [intact, broken] for stage 1 (≤66% lives) and stage 2 (≤33%). */
+interface Bs { s: GeoBuilder; i1: GeoBuilder; b1: GeoBuilder; i2: GeoBuilder; b2: GeoBuilder }
+type FireSpot = { p: THREE.Vector3; stage: 0 | 1 | 2; size: number };
+
+// ------------------------------------------------------------------ helpers
+
+function merlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h = 0.9, spikes = true) {
+  const len = x1 - x0;
+  const n = Math.max(1, Math.round(len / 1.15));
   for (let i = 0; i < n; i++) {
-    const x = -len / 2 + (i + 0.5) * (len / n);
-    b.add(chamferBox(len / n * 0.58, h, 0.5, 0.06), T(x, y + h / 2, z), sP(b.r() < 0.5 ? 0 : 1));
+    const x = x0 + (i + 0.5) * (len / n);
+    b.add(chamferBox(len / n * 0.56, h, 0.55, 0.07), T(x, y + h / 2, z), sP(b.r() < 0.5 ? 0 : 1));
+    b.add(chamferBox(len / n * 0.62, 0.12, 0.62, 0.03), T(x, y + h + 0.04, z), sP(2));
+    if (spikes && i % 2 === 0) b.add(cone(0.07, 0.55, 4), T(x, y + h + 0.36, z), ironP);
   }
 }
 
-/** Curtain wall segment along local x (outer face +z), from y=0. */
-function curtain(b: GeoBuilder, m: THREE.Matrix4, len: number, opts: { gateGap?: number } = {}) {
+/** Crumbled merlons: stubs of random height, a few fallen blocks on the wall walk, scorch. */
+function brokenMerlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h = 0.9) {
+  const len = x1 - x0;
+  const n = Math.max(1, Math.round(len / 1.15));
+  for (let i = 0; i < n; i++) {
+    const x = x0 + (i + 0.5) * (len / n);
+    const k = b.r();
+    if (k < 0.3) continue;
+    const hh = h * (0.25 + b.r() * 0.6);
+    b.add(chamferBox(len / n * 0.56, hh, 0.55, 0.07), T(x, y + hh / 2, z, (b.r() - 0.5) * 0.2, 0, (b.r() - 0.5) * 0.3), k < 0.6 ? charP : sP(2));
+  }
+  for (let i = 0; i < n; i++) {
+    const s = 0.25 + b.r() * 0.3;
+    b.add(chamferBox(s * 1.4, s, s, 0.05), T(x0 + b.r() * len, y + s * 0.4, z - 0.6 - b.r() * 0.6, b.r(), b.r() * 3, b.r()), b.r() < 0.5 ? charP : sP(2));
+  }
+}
+
+/** One straight run of curtain wall in local x ∈ [x0,x1] (outer face +z). Merlons go to `mb` (may be a stage builder). */
+function wallRun(b: GeoBuilder, x0: number, x1: number, mb: GeoBuilder | null, brokenMb: GeoBuilder | null) {
+  const L = x1 - x0, cx = (x0 + x1) / 2;
+  b.add(chamferBox(L, 1.2, WALL_T + 0.8, 0.12), T(cx, 0.6, 0.05), sP(2));
+  b.add(chamferBox(L, 0.3, 0.5, 0.06), T(cx, 1.3, WALL_T / 2 + 0.25, -0.6), sP(2));
+  stoneWall(b, T(cx, 1.1, 0), { len: L, h: WALL_H - 1.1, thick: WALL_T, courses: 8, stone: WA, stone2: WB });
+  // machicolation corbels + parapet face
+  const nc = Math.floor(L / 0.85);
+  for (let i = 0; i < nc; i++) b.add(chamferBox(0.32, 0.6, 0.5, 0.05), T(x0 + (i + 0.5) * (L / nc), WALL_H - 0.2, WALL_T / 2 + 0.12, -0.35), sP(2));
+  b.add(chamferBox(L, 0.25, WALL_T + 0.35, 0.05), T(cx, WALL_H + 0.12, 0.05), sP(1));
+  b.add(chamferBox(L, 0.6, 0.55, 0.05), T(cx, WALL_H + 0.5, WALL_T / 2 + 0.05), sP(0));
+  b.add(chamferBox(L, 0.45, 0.3, 0.05), T(cx, WALL_H + 0.45, -WALL_T / 2 + 0.1), sP(1));
+  if (mb) merlons(mb, x0, x1, WALL_H + 0.8, WALL_T / 2 + 0.05, 0.95);
+  if (brokenMb) brokenMerlons(brokenMb, x0, x1, WALL_H + 0.8, WALL_T / 2 + 0.05, 0.95);
+  // cross-shaped arrow slits between buttresses
+  for (let x = x0 + 2.1; x < x1 - 1.3; x += 3.0) {
+    b.add(box(0.14, 1.1, 0.12), T(x, WALL_H * 0.6, WALL_T / 2 + 0.05), slitP);
+    b.add(box(0.5, 0.12, 0.12), T(x, WALL_H * 0.6 + 0.15, WALL_T / 2 + 0.05), slitP);
+  }
+}
+
+/** Stepped gothic buttress against an outer face (local frame: face at z=0, grows +z). */
+function buttress(b: GeoBuilder, m: THREE.Matrix4, h: number, depth: number, w = 0.75, keep = false) {
   b.push(m);
-  const gap = opts.gateGap ?? 0;
-  const segs: [number, number][] = gap ? [[-len / 2, -gap / 2], [gap / 2, len / 2]] : [[-len / 2, len / 2]];
-  for (const [x0, x1] of segs) {
-    const L = x1 - x0, cx = (x0 + x1) / 2;
-    // battered plinth
-    b.add(chamferBox(L, 1.1, WALL_T + 0.6, 0.1), T(cx, 0.55, 0), sP(2));
-    stoneWall(b, T(cx, 1.0, 0), { len: L, h: WALL_H - 1.0, thick: WALL_T, courses: 9, stone: STONE, stone2: STONE2 });
-    // wall walk slab + parapet with merlons on the outside, low rail inside
-    b.add(chamferBox(L, 0.25, WALL_T + 0.35, 0.05), T(cx, WALL_H + 0.12, 0.05), sP(1));
-    for (let i = 0; i < Math.floor(L / 0.9); i++) b.add(chamferBox(0.32, 0.5, 0.45, 0.05), T(x0 + (i + 0.5) * (L / Math.floor(L / 0.9)), WALL_H - 0.2, WALL_T / 2 + 0.1, -0.35), sP(2));
-    b.add(chamferBox(L, 0.55, 0.45, 0.05), T(cx, WALL_H + 0.5, WALL_T / 2), sP(0));
-    b.push(T(cx, 0, 0));
-    merlons(b, L, WALL_H + 0.77, WALL_T / 2, 0.85);
+  const steps = 3;
+  for (let k = 0; k < steps; k++) {
+    const hh = h / steps;
+    const out = depth * (1 - k / steps) + 0.2;
+    b.add(chamferBox(w, hh, out, 0.06), T(0, hh * (k + 0.5), out / 2), sP(k % 2, keep));
+    b.add(chamferBox(w + 0.08, 0.35, out + 0.1, 0.05), T(0, hh * (k + 1) - 0.08, out / 2 + 0.03, -0.55), sP(2, keep));
+  }
+  b.pop();
+}
+
+/** Polygonal masonry tower body (apothem a), faces built from coursed blocks with corner quoins. */
+function polyTower(b: GeoBuilder, o: { sides: number; a: number; aTop?: number; y0: number; h: number; courses: number; A: number; B: number }) {
+  const { sides, a } = o;
+  const aTop = o.aTop ?? a;
+  const am = (a + aTop) / 2;
+  const face = 2 * am * Math.tan(Math.PI / sides);
+  const circ = am / Math.cos(Math.PI / sides);
+  b.add(cyl(circ * 0.93 * aTop / am, circ * 0.93 * a / am, o.h, sides), T(0, o.y0 + o.h / 2, 0, 0, Math.PI / sides), { c: darken(o.B, 0.5), r: 0.95, j: 0.03 });
+  const lean = Math.atan2(a - aTop, o.h);
+  for (let i = 0; i < sides; i++) {
+    const ang = (i / sides) * Math.PI * 2;
+    b.push(T(Math.sin(ang) * (am - 0.3), o.y0, Math.cos(ang) * (am - 0.3), 0, ang));
+    stoneWall(b, T(0, 0, 0, -lean), { len: face * 0.96, h: o.h, thick: 0.6, courses: o.courses, stone: o.A, stone2: o.B, faces: 1 });
     b.pop();
-    b.add(chamferBox(L, 0.45, 0.3, 0.05), T(cx, WALL_H + 0.45, -WALL_T / 2 + 0.1), sP(1));
-    // inner timber hoarding posts every few metres
-    for (let x = x0 + 1.5; x < x1 - 1; x += 3.2) {
-      b.add(box(0.16, 1.2, 0.16), T(x, WALL_H + 0.85, -WALL_T / 2 + 0.1), woodDkP);
-    }
-    // arrow slits on the outer face
-    for (let x = x0 + 1.8; x < x1 - 1.2; x += 3.2) {
-      b.add(box(0.14, 1.0, 0.1), T(x, WALL_H * 0.55, WALL_T / 2 + 0.06), { c: 0x0b0806, r: 1 });
+    // quoins at the corners
+    const ca = ang + Math.PI / sides;
+    const ch = o.h / o.courses;
+    for (let k = 0; k < o.courses; k += 1) {
+      const t = (k + 0.5) / o.courses;
+      const rr = (a + (aTop - a) * t) / Math.cos(Math.PI / sides) - 0.12;
+      const big = k % 2 === 0;
+      b.add(chamferBox(big ? 0.55 : 0.4, ch * 0.92, 0.42, 0.06), T(Math.sin(ca) * rr, o.y0 + ch * (k + 0.5), Math.cos(ca) * rr, 0, ca + (big ? 0.35 : -0.35)), { c: b.r() < 0.5 ? o.A : o.B, r: 0.9, j: 0.12 });
     }
   }
-  b.pop();
 }
 
-/** Round tower with conical slate roof. */
-function roundTower(b: GeoBuilder, x: number, z: number, r: number, h: number, roofH: number, seed: number) {
-  b.push(T(x, 0, z));
-  b.add(cyl(r + 0.25, r + 0.55, 1.2, 18), T(0, 0.6, 0), sP(2));
-  stoneRing(b, { r, rTop: r * 0.94, y0: 1.0, h: h - 1.0, courses: Math.round(h * 1.4), blocks: Math.round(r * 7), depth: 0.4, stone: STONE, stone2: STONE2 });
+/** Gothic needle spire: steep octagonal slate cone with crockets up the arrises, lucarnes and a finial. */
+function needleSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
+  b.push(m);
+  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h, rows: 12, seg: 8, color: ROOF, color2: ROOF2, overhang: 0.15 });
+  // crockets on the 8 arrises
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    for (let k = 1; k < 6; k++) {
+      const t = k / 6.5;
+      const rr = r * (1 - t) * (1 - 0.18 * Math.sin(t * Math.PI)) + 0.05;
+      b.add(cone(0.07, 0.3, 4), T(Math.sin(a) * rr, h * t, Math.cos(a) * rr, Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9), sP(1));
+    }
+  }
+  // lucarnes (little gabled windows) on 4 faces
   for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    for (const yy of [h * 0.45, h * 0.75]) {
-      b.push(T(Math.sin(a) * (r * 0.97), yy, Math.cos(a) * (r * 0.97), 0, a));
-      b.add(box(0.2, 1.0, 0.1), T(0, 0, 0), yy > h * 0.6 && i % 2 ? winP : { c: 0x0b0806, r: 1 });
-      b.add(chamferBox(0.42, 0.14, 0.2, 0.03), T(0, 0.56, 0.02), sP(1));
-      b.pop();
-    }
+    const a = (i / 4) * Math.PI * 2;
+    b.push(T(Math.sin(a) * r * 0.62, h * 0.2, Math.cos(a) * r * 0.62, 0, a));
+    b.add(chamferBox(0.55, 0.8, 0.5, 0.04), T(0, 0.25, 0), sP(1));
+    b.add(box(0.22, 0.45, 0.08), T(0, 0.25, 0.27), winP);
+    b.add(cone(0.42, 0.8, 4), T(0, 0.95, 0, 0, Math.PI / 4, 0, 1, 1, 0.8), { c: ROOF2, r: 0.7 });
+    b.pop();
   }
-  corbelRing(b, { r: r * 0.98, y: h + 0.1, count: Math.round(r * 8), size: 0.34, stone: STONE2 });
-  b.add(cyl(r + 0.35, r * 0.95, 0.4, 24), T(0, h + 0.4, 0), sP(1));
-  crenelRing(b, { r: r + 0.35, y: h + 0.6, count: Math.round(r * 4.5), mh: 0.8, thick: 0.4, stone: STONE, stone2: STONE2, wallH: 0.5 });
-  // roof sits inside the crenels on a short drum
-  b.add(cyl(r * 0.92, r * 0.92, 1.0, 20), T(0, h + 1.1, 0), sP(1));
-  shingleRoof(b, T(0, h + 1.6, 0), { r: r + 0.15, h: roofH, rows: 9, seg: 16, color: ROOF, color2: ROOF2, overhang: 0.25 });
-  b.add(cyl(0.06, 0.08, 1.6, 6), T(0, h + 1.6 + roofH + 0.4, 0), goldP);
-  b.add(sphere(0.16, 1), T(0, h + 1.6 + roofH + 0.1, 0), goldP);
-  b.add(cone(0.1, 0.5, 6), T(0, h + 1.6 + roofH + 1.35, 0), goldP);
-  // dormer
-  const da = seed * 1.7;
-  b.push(T(Math.sin(da) * (r * 0.75), h + 1.6 + roofH * 0.18, Math.cos(da) * (r * 0.75), 0, da));
-  b.add(chamferBox(0.7, 0.9, 0.7, 0.04), T(0, 0.3, 0), sP(1));
-  b.add(box(0.3, 0.5, 0.1), T(0, 0.3, 0.36), winP);
-  b.add(cone(0.6, 0.7, 4), T(0, 1.1, 0, 0, Math.PI / 4), { c: ROOF2, r: 0.7 });
-  b.pop();
+  b.add(sphere(0.16, 1), T(0, h + 0.05, 0), goldP);
+  b.add(cyl(0.04, 0.06, 1.4, 6), T(0, h + 0.7, 0), ironP);
+  for (const s of [-1, 1]) b.add(box(0.5, 0.06, 0.06), T(0, h + 0.9, 0, 0, s > 0 ? 0 : Math.PI / 2), ironP);
+  b.add(octa(0.14), T(0, h + 1.5, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.6, ec: HEART });
   b.pop();
 }
 
-function brazier(b: GeoBuilder, x: number, y: number, z: number, s = 1) {
+/** Broken stump of a spire with a jagged top. */
+function snappedSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
+  b.push(m);
+  const hh = h * 0.3;
+  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h: hh, rows: 4, seg: 8, color: ROOF, color2: ROOF2, overhang: 0.15 });
+  const rt = r * 0.68;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const l = 0.3 + b.r() * 1.1;
+    b.add(box(0.14, l, 0.1), T(Math.sin(a) * rt, hh - 0.2 + l / 2, Math.cos(a) * rt, (b.r() - 0.5) * 0.6, a, (b.r() - 0.5) * 0.6), i % 3 ? charP : woodDkP);
+  }
+  b.add(cyl(rt, rt, 0.1, 8), T(0, hh - 0.25, 0), emberP);
+  b.pop();
+}
+
+/** Iron fire beacon on a short pedestal (flames are particles). Returns the flame point. */
+function beacon(b: GeoBuilder, x: number, y: number, z: number, s = 1): THREE.Vector3 {
+  b.push(T(x, y, z, 0, 0, 0, s));
+  b.add(chamferBox(1.1, 0.5, 1.1, 0.06), T(0, 0.25, 0), sP(1));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    b.add(chamferBox(0.1, 1.2, 0.1, 0.02), T(Math.sin(a) * 0.45, 1.05, Math.cos(a) * 0.45, Math.cos(a) * -0.25, 0, Math.sin(a) * 0.25), ironP);
+  }
+  b.add(lathe([[0.05, 0], [0.55, 0.12], [0.72, 0.45], [0.66, 0.5]], 8), T(0, 1.5, 0), { ...ironP, h: 0.6 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    b.add(cone(0.05, 0.45, 4), T(Math.sin(a) * 0.7, 2.1, Math.cos(a) * 0.7, Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.2), ironP);
+  }
+  for (let i = 0; i < 10; i++) b.add(octa(0.14 + b.r() * 0.08), T((b.r() - 0.5) * 0.8, 1.88, (b.r() - 0.5) * 0.8, b.r(), b.r()), { c: 0x200800, e: 3.5, ec: 0xff6a10 });
+  b.pop();
+  return v3(x, y + 1.95 * s, z);
+}
+
+function brazier(b: GeoBuilder, x: number, y: number, z: number, s = 1): THREE.Vector3 {
   b.push(T(x, y, z, 0, 0, 0, s));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
     b.add(cyl(0.04, 0.05, 1.1, 5), T(Math.sin(a) * 0.22, 0.5, Math.cos(a) * 0.22, Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25), ironP);
   }
-  b.add(lathe([[0.05, 0], [0.4, 0.08], [0.5, 0.3], [0.44, 0.32]], 12), T(0, 1.0, 0), { ...ironP, h: 0.6 });
-  for (let i = 0; i < 9; i++) b.add(octa(0.1 + b.r() * 0.05), T((b.r() - 0.5) * 0.5, 1.28, (b.r() - 0.5) * 0.5, b.r(), b.r()), { c: 0x200800, e: 3.5, ec: 0xff6a10 });
+  b.add(lathe([[0.05, 0], [0.4, 0.08], [0.5, 0.3], [0.44, 0.32]], 10), T(0, 1.0, 0), { ...ironP, h: 0.6 });
+  for (let i = 0; i < 7; i++) b.add(octa(0.1 + b.r() * 0.05), T((b.r() - 0.5) * 0.5, 1.28, (b.r() - 0.5) * 0.5, b.r(), b.r()), { c: 0x200800, e: 3.5, ec: 0xff6a10 });
+  b.pop();
+  return v3(x, y + 1.3 * s, z);
+}
+
+/** Lancet window with pointed head and tracery mullion, facing +z. */
+function gothicWindow(b: GeoBuilder, m: THREE.Matrix4, w: number, h: number, keep = true) {
+  b.push(m);
+  b.add(box(w, h, 0.12), T(0, 0, 0), winP);
+  b.add(cone(w * 0.72, w * 1.1, 4), T(0, h / 2 + w * 0.4, 0, 0, Math.PI / 4, 0, 1, 1, 0.2), winP);
+  b.add(box(0.07, h + w * 0.5, 0.16), T(0, w * 0.2, 0.04), sP(1, keep));
+  b.add(box(w, 0.07, 0.16), T(0, h * 0.15, 0.04), sP(1, keep));
+  for (const sx of [-1, 1]) b.add(chamferBox(0.2, h + 0.1, 0.32, 0.04), T(sx * (w / 2 + 0.1), 0, 0.06), sP(1, keep));
+  // pointed hood mould
+  for (const sx of [-1, 1]) b.add(chamferBox(0.2, w * 1.05, 0.32, 0.04), T(sx * w * 0.28, h / 2 + w * 0.42, 0.06, 0, 0, sx * 0.62), sP(0, keep));
+  b.add(chamferBox(w + 0.5, 0.16, 0.42, 0.04), T(0, -h / 2 - 0.08, 0.1), sP(0, keep));
   b.pop();
 }
 
-function gothicWindow(b: GeoBuilder, m: THREE.Matrix4, w: number, h: number) {
-  b.push(m);
-  b.add(box(w, h, 0.12), T(0, 0, 0), winP);
-  b.add(cone(w * 0.72, w * 0.9, 4), T(0, h / 2 + w * 0.3, 0, 0, Math.PI / 4, 0, 1, 1, 0.2), winP);
-  // tracery mullion + frame
-  b.add(box(0.07, h + w * 0.4, 0.16), T(0, w * 0.2, 0.04), sP(1));
-  b.add(box(w, 0.07, 0.16), T(0, h * 0.15, 0.04), sP(1));
-  for (const sx of [-1, 1]) b.add(chamferBox(0.18, h + 0.1, 0.3, 0.04), T(sx * (w / 2 + 0.09), 0, 0.06), sP(1));
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 6) * Math.PI;
-    b.add(chamferBox(0.22, 0.18, 0.3, 0.03), T(Math.cos(a) * (w / 2 + 0.09), h / 2 + Math.sin(a) * (w * 0.75), 0.06, 0, 0, a - Math.PI / 2), sP(1));
-  }
-  b.add(chamferBox(w + 0.5, 0.16, 0.4, 0.04), T(0, -h / 2 - 0.08, 0.1), sP(0));
-  b.pop();
+/** Shape of a pointed (equilateral) arch opening, springing at ys, span s. */
+function archShape(s: number, ys: number) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-s / 2, 0);
+  sh.lineTo(-s / 2, ys);
+  sh.absarc(s / 2, ys, s, Math.PI, Math.PI * 2 / 3, true);
+  sh.absarc(-s / 2, ys, s, Math.PI / 3, 0, true);
+  sh.lineTo(s / 2, 0);
+  sh.closePath();
+  return sh;
 }
+
+function archVoussoirs(b: GeoBuilder, s: number, ys: number, z: number, keep: boolean) {
+  for (const side of [-1, 1]) {
+    const cx = -side * s / 2;
+    const n = 6;
+    for (let k = 0; k <= n; k++) {
+      const a = side < 0 ? Math.PI - (k / n) * (Math.PI / 3) : (k / n) * (Math.PI / 3);
+      const rr = s + 0.25;
+      b.add(chamferBox(0.42, 0.62, 0.55, 0.05), T(cx + Math.cos(a) * rr, ys + Math.sin(a) * rr, z, 0, 0, a - Math.PI / 2), sP(k === n ? 0 : 1, keep));
+    }
+  }
+}
+
+// ------------------------------------------------------------------ the fortress
 
 export interface Fortress {
   group: THREE.Group;
@@ -138,237 +259,496 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const group = new THREE.Group();
   group.name = 'fortress';
   group.position.set(x, y, z);
-  const b = new GeoBuilder(7);
-  b.aoHeight = 2.5;
+  const mkB = (seed: number) => { const g = new GeoBuilder(seed); g.aoHeight = 2.5; return g; };
+  const B: Bs = { s: mkB(7), i1: mkB(31), b1: mkB(32), i2: mkB(33), b2: mkB(34) };
+  const b = B.s;
   const shadows = engine.renderer.shadowMap.enabled;
+  const fires: FireSpot[] = [];
+  const beacons: THREE.Vector3[] = []; // always-on flames
+  const stage2Beacons: THREE.Vector3[] = []; // beacons that die with the stage-2 collapse
+  const chimneys: THREE.Vector3[] = [];
 
-  // ---------------- ground works: courtyard paving and rubble apron
+  // ---------------- ground works: courtyard paving, molten channels, rubble apron, road
   for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
-    if (Math.abs(i) < 4 && Math.abs(j) < 4) continue; // under the keep
+    if (Math.abs(i) < 5 && Math.abs(j) < 5) continue; // under the keep
     const w = 0.95 + b.r() * 0.1;
-    b.add(chamferBox(w * 1.05, 0.14, w, 0.04), T(i * 1.05 + (b.r() - 0.5) * 0.05, 0.05 + b.r() * 0.03, j * 1.05, 0, (b.r() - 0.5) * 0.04), { c: b.r() < 0.5 ? 0x6d675e : 0x5e5951, r: 0.92, j: 0.12 });
+    const shade = b.r();
+    b.add(chamferBox(w * 1.05, 0.14, w, 0.05), T(i * 1.05 + (b.r() - 0.5) * 0.05, 0.05 + b.r() * 0.04, j * 1.05, (b.r() - 0.5) * 0.03, (b.r() - 0.5) * 0.06), { c: shade < 0.4 ? 0x5f5a52 : shade < 0.8 ? 0x524e48 : 0x48443e, r: 0.92, j: 0.14 });
   }
-  // road through the gate and outer rubble
-  for (let k = 0; k < 7; k++) b.add(chamferBox(3.4, 0.14, 0.95, 0.04), T((b.r() - 0.5) * 0.1, 0.05, HALF + 1.3 + k * 1.0), { c: 0x625c53, r: 0.92, j: 0.15 });
-  for (let i = 0; i < 70; i++) {
-    const a = b.r() * Math.PI * 2, rr = HALF * 1.45 + b.r() * 2.5;
-    if (Math.cos(a) > 0.93) continue;
-    const s = 0.2 + b.r() * 0.45;
-    b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), { c: b.r() < 0.5 ? STONE3 : 0x55504a, r: 0.95, j: 0.2 });
-  }
-
-  // ---------------- curtain walls (gate gap on +z)
-  curtain(b, T(0, 0, HALF), HALF * 2 - 3, { gateGap: 6.4 });
-  curtain(b, T(0, 0, -HALF, 0, Math.PI), HALF * 2 - 3);
-  curtain(b, T(HALF, 0, 0, 0, Math.PI / 2), HALF * 2 - 3);
-  curtain(b, T(-HALF, 0, 0, 0, -Math.PI / 2), HALF * 2 - 3);
-  // corner towers
-  roundTower(b, HALF, HALF, 2.3, 9.0, 5.2, 1);
-  roundTower(b, -HALF, HALF, 2.3, 9.0, 5.2, 2);
-  roundTower(b, HALF, -HALF, 2.5, 10.0, 6.0, 3);
-  roundTower(b, -HALF, -HALF, 2.5, 10.0, 6.0, 4);
-
-  // ---------------- gatehouse: twin D-towers, arch, portcullis, drawbridge
-  const GZ = HALF;
+  // molten channels from the forges to the keep
   for (const sx of [-1, 1]) {
-    b.push(T(sx * 3.6, 0, GZ + 0.4));
-    b.add(cyl(1.95, 2.25, 1.1, 18), T(0, 0.55, 0), sP(2));
-    stoneRing(b, { r: 1.75, rTop: 1.65, y0: 1.0, h: 7.0, courses: 10, blocks: 13, depth: 0.38, stone: STONE, stone2: STONE2 });
-    corbelRing(b, { r: 1.66, y: 8.1, count: 14, size: 0.3, stone: STONE2 });
-    b.add(cyl(2.0, 1.66, 0.35, 18), T(0, 8.3, 0), sP(1));
-    crenelRing(b, { r: 2.0, y: 8.45, count: 9, mh: 0.75, thick: 0.38, stone: STONE, stone2: STONE2, wallH: 0.45 });
-    b.add(cyl(1.5, 1.5, 0.8, 16), T(0, 8.9, 0), sP(1));
-    shingleRoof(b, T(0, 9.3, 0), { r: 1.85, h: 3.6, rows: 7, seg: 14, color: ROOF, color2: ROOF2, overhang: 0.2 });
-    b.add(cyl(0.05, 0.06, 1.2, 6), T(0, 13.3, 0), goldP);
-    b.add(box(0.2, 0.9, 0.1), T(sx * -0.5, 5.4, 1.62, 0, sx * -0.3), winP);
-    b.pop();
+    for (let k = 0; k < 6; k++) b.add(box(0.28, 0.06, 0.9), T(sx * 5.3, 0.14, -5.0 + k * 0.95), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
+    b.add(box(0.6, 0.06, 0.28), T(sx * 5.0, 0.14, 0.6), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
   }
-  // gate block over the arch
-  b.push(T(0, 0, GZ + 0.2));
-  stoneWall(b, T(0, 4.6, 0), { len: 4.4, h: 3.8, thick: 2.4, courses: 6, stone: STONE, stone2: STONE2 });
-  for (const sx of [-1, 1]) stoneWall(b, T(sx * 1.95, 0, 0, 0, 0), { len: 0.9, h: 4.6, thick: 2.4, courses: 7, stone: STONE, stone2: STONE2 });
-  // arch voussoirs
-  for (let k = 0; k <= 10; k++) {
-    const a = (k / 10) * Math.PI;
-    b.add(chamferBox(0.55, 0.36, 0.5, 0.05), T(Math.cos(a) * 1.65, 3.2 + Math.sin(a) * 1.4, 1.25, 0, 0, a - Math.PI / 2), sP(k === 5 ? 0 : 1));
+  for (let k = 0; k < 7; k++) b.add(chamferBox(3.6, 0.14, 0.95, 0.04), T((b.r() - 0.5) * 0.1, 0.05, HALF + 1.4 + k * 1.0, 0, (b.r() - 0.5) * 0.05), { c: 0x58534b, r: 0.92, j: 0.15 });
+  for (let i = 0; i < 90; i++) {
+    const a = b.r() * Math.PI * 2, rr = HALF * 1.42 + b.r() * 3;
+    if (Math.cos(a) > 0.93) continue;
+    const s = 0.2 + b.r() * 0.5;
+    b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), { c: b.r() < 0.5 ? WC : 0x4c4842, r: 0.95, j: 0.2 });
   }
-  b.add(chamferBox(0.6, 0.6, 0.55, 0.05), T(0, 4.75, 1.3), goldP);
-  // glowing passage + portcullis
-  b.add(box(3.0, 4.2, 0.2), T(0, 2.1, -0.6), { c: 0x2a1406, e: 1.2, ec: 0xff9a40 });
-  for (let k = -3; k <= 3; k++) b.add(box(0.09, 3.0, 0.09), T(k * 0.42, 3.0, 0.9), ironP);
-  for (let k = 0; k < 4; k++) b.add(box(3.0, 0.08, 0.09), T(0, 1.8 + k * 0.7, 0.9), ironP);
-  for (let k = -3; k <= 3; k++) b.add(cone(0.06, 0.25, 4), T(k * 0.42, 1.4, 0.9, Math.PI), ironP);
-  // crenellated top + machicolation
-  b.add(chamferBox(4.8, 0.3, 2.8, 0.05), T(0, 8.5, 0), sP(1));
-  merlons(b, 4.6, 8.65, 1.2, 0.8);
-  for (let k = 0; k < 6; k++) b.add(chamferBox(0.35, 0.6, 0.5, 0.05), T(-2 + k * 0.8, 8.1, 1.3, -0.4), sP(2));
-  // heraldic shield above the arch
-  b.add(chamferBox(1.0, 1.2, 0.15, 0.05), T(0, 6.5, 1.25), { c: CLOTH, r: 0.6 });
-  b.add(box(0.12, 1.0, 0.05), T(0, 6.5, 1.34), goldP);
-  b.add(box(0.8, 0.12, 0.05), T(0, 6.7, 1.34), goldP);
-  b.pop();
-  // drawbridge
-  b.push(T(0, 0.2, GZ + 2.6, 0.06));
-  for (let k = -4; k <= 4; k++) b.add(chamferBox(0.36, 0.14, 3.6, 0.03), T(k * 0.37, 0, 0), b.r() < 0.5 ? woodP : woodDkP);
-  for (const zz of [-1.2, 0, 1.2]) b.add(box(3.4, 0.05, 0.12), T(0, 0.09, zz), ironP);
-  b.pop();
-  for (const sx of [-1, 1]) chain(b, v3(sx * 1.6, 0.4, GZ + 4.2), v3(sx * 1.6, 6.2, GZ + 1.4), 0.6, 0.22, { c: IRON_HI, r: 0.45, m: 0.9 });
-  // braziers flanking the gate
-  brazier(b, -2.8, 0.1, GZ + 4.6, 1.2);
-  brazier(b, 2.8, 0.1, GZ + 4.6, 1.2);
+  // impaled stakes on the glacis (grim)
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + 0.1;
+    if (Math.cos(a) > 0.9) continue;
+    const rr = HALF + 3.2 + (i % 2) * 0.5;
+    b.add(cone(0.09, 1.3, 4), T(Math.sin(a) * rr, 0.5, Math.cos(a) * rr, Math.cos(a) * 0.55, 0, -Math.sin(a) * 0.55), woodDkP);
+  }
 
-  // ---------------- the keep
-  const K = 4.0, KH = 14.5;
-  b.add(chamferBox(K * 2 + 1.2, 1.2, K * 2 + 1.2, 0.12), T(0, 0.6, 0), sP(2));
+  // ---------------- curtain walls (gate gap on +z); runs are split where damage happens
+  const curtain = (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' }[]) => {
+    b.push(m); B.i1.push(m); B.b1.push(m);
+    for (const r of runs) {
+      if (r.dmg === 'breach1') {
+        // intact run lives in stage-1 "intact"; broken variant is a jagged V-shaped gap with rubble
+        wallRun(B.i1, r.x0, r.x1, B.i1, null);
+        const bb = B.b1;
+        const L = r.x1 - r.x0, cx = (r.x0 + r.x1) / 2;
+        bb.add(chamferBox(L, 1.2, WALL_T + 0.8, 0.12), T(cx, 0.6, 0.05), sP(2));
+        const cols = Math.round(L / 0.7);
+        for (let k = 0; k < cols; k++) {
+          const xx = r.x0 + (k + 0.5) * (L / cols);
+          const t = Math.abs((xx - cx) / (L / 2));
+          const hh = 1.2 + Math.pow(t, 1.6) * (WALL_H - 1.2) * (0.75 + bb.r() * 0.35);
+          stoneWall(bb, T(xx, 1.1, 0), { len: L / cols + 0.02, h: Math.max(0.4, hh - 1.1), thick: WALL_T, courses: Math.max(1, Math.round((hh - 1.1) / 0.68)), stone: WA, stone2: WB });
+          if (hh > 2) bb.add(chamferBox(L / cols * 0.9, 0.3, WALL_T * 0.9, 0.08), T(xx, hh + 0.05, 0, (bb.r() - 0.5) * 0.4, 0, (bb.r() - 0.5) * 0.5), t < 0.6 ? charP : sP(2));
+        }
+        // rubble fans both sides
+        for (let k = 0; k < 70; k++) {
+          const s = 0.22 + bb.r() * 0.5;
+          const side = bb.r() < 0.6 ? 1 : -1;
+          const dist = bb.r() * 3.6;
+          bb.add(chamferBox(s * 1.4, s, s * 1.1, 0.06), T(cx + (bb.r() - 0.5) * L * (1.1 - dist / 5), s * 0.35 + Math.max(0, 1.3 - dist * 0.45) * bb.r(), side * (WALL_T / 2 + dist), bb.r() * 3, bb.r() * 3, bb.r()), bb.r() < 0.4 ? charP : sP(bb.r() < 0.5 ? 0 : 2));
+        }
+        for (let k = 0; k < 5; k++) bb.add(box(0.16, 0.16, 2.2), T(cx + (bb.r() - 0.5) * L * 0.6, 0.7 + bb.r(), (bb.r() - 0.5) * 2, bb.r() * 0.8, bb.r() * 3, 0), k % 2 ? charP : { ...charP, e: 0.9, ec: 0xff4a10 });
+        // the wall walk is cut too: nothing above
+        continue;
+      }
+      wallRun(b, r.x0, r.x1, r.dmg === 'merlons1' ? B.i1 : b, r.dmg === 'merlons1' ? B.b1 : null);
+    }
+    b.pop(); B.i1.pop(); B.b1.pop();
+  };
+  const L = HALF - 1.5;
+  curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6 }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
+  curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: L }]);
+  curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: L }]);
+  curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
+  fires.push({ p: v3(-HALF, 1.6, 2.6), stage: 1, size: 5 }, { p: v3(5.8, WALL_H + 1.0, HALF), stage: 1, size: 3 });
+  // buttresses on the outer faces of the curtain
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
-    stoneWall(b, T(Math.sin(a) * K, 1.0, Math.cos(a) * K, 0, a), { len: K * 2, h: KH - 1, thick: 1.0, courses: 19, stone: STONE, stone2: STONE2, faces: 1 });
-    b.push(T(Math.sin(a) * (K + 0.45), 0, Math.cos(a) * (K + 0.45), 0, a));
-    // gothic windows: two tall lancets per face, rose window on the front
-    if (i === 0) {
-      gothicWindow(b, T(-2.2, 4.2, 0.05), 0.9, 2.6);
-      gothicWindow(b, T(2.2, 4.2, 0.05), 0.9, 2.6);
-      // rose window
-      b.push(T(0, 9.2, 0.12));
-      b.add(cyl(1.35, 1.35, 0.1, 24), T(0, 0, -0.05, Math.PI / 2), winP);
-      b.add(torus(1.4, 0.16, 6, 28), T(), sP(1));
-      b.add(torus(0.55, 0.09, 5, 20), T(0, 0, 0.05), sP(1));
-      for (let k = 0; k < 8; k++) b.add(box(0.08, 1.4, 0.12), T(0, 0, 0.05, 0, 0, (k / 8) * Math.PI), sP(1));
-      b.add(sphere(0.3, 1), T(0, 0, 0.1), { c: 0x2a1406, e: 2.4, ec: HEART, smooth: true });
+    for (const off of [-5.6, -1.0, 4.0]) {
+      if (i === 0) continue;
+      if (i === 3 && off > 0 && off < 5) continue; // breach side
+      const px = Math.sin(a) * (HALF + WALL_T / 2) + Math.cos(a) * off, pz = Math.cos(a) * (HALF + WALL_T / 2) - Math.sin(a) * off;
+      buttress(b, T(px, 0, pz, 0, a), WALL_H - 0.6, 1.4, 0.8);
+    }
+  }
+  // long war banners hanging from the curtain parapet
+  for (let i = 1; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    for (const off of [-3.3, 1.5]) {
+      if (i === 3 && off > 0) continue;
+      const px = Math.sin(a) * (HALF + WALL_T / 2 + 0.4) + Math.cos(a) * off, pz = Math.cos(a) * (HALF + WALL_T / 2 + 0.4) - Math.sin(a) * off;
+      banner(b, T(px, WALL_H + 0.3, pz, 0, a), { w: 1.0, h: 3.6, ...bannerOpts });
+    }
+  }
+  banner(b, T(-6.2, WALL_H + 0.3, HALF + WALL_T / 2 + 0.4), { w: 1.0, h: 3.6, ...bannerOpts });
+
+  // ---------------- octagonal flanking towers
+  const flankTower = (sx: number, sz: number, mode: 'spire' | 'beacon', dmg: 'collapse2' | 'snap2' | null) => {
+    const cx = sx * HALF, cz = sz * HALF;
+    const a = 2.6, h = 11.5;
+    const yaw = Math.atan2(sx, sz);
+    b.push(T(cx, 0, cz, 0, yaw));
+    // battered spur base
+    b.add(cyl(a * 1.12, a * 1.32, 1.6, 8), T(0, 0.8, 0, 0, Math.PI / 8), sP(2));
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      b.add(chamferBox(0.6, 2.4, 1.2, 0.06), T(Math.sin(ang) * a * 1.2, 1.1, Math.cos(ang) * a * 1.2, 0.35, ang), sP(1));
+    }
+    const split = dmg === 'collapse2' ? WALL_H : h;
+    polyTower(b, { sides: 8, a, aTop: a - 0.12 * (split / h), y0: 1.6, h: split - 1.6, courses: Math.round((split - 1.6) * 1.35), A: WA, B: WB });
+    const T2 = dmg === 'collapse2' ? B.i2 : b;
+    if (dmg === 'collapse2') {
+      T2.push(T(cx, 0, cz, 0, yaw));
+      polyTower(T2, { sides: 8, a: a - 0.07, aTop: a - 0.12, y0: split, h: h - split, courses: Math.round((h - split) * 1.35), A: WA, B: WB });
+    }
+    // windows: slits low, glowing lancets high
+    for (let i = 0; i < 8; i += 2) {
+      const ang = (i / 8) * Math.PI * 2 + (sz > 0 ? 0 : Math.PI / 4);
+      b.push(T(Math.sin(ang) * (a + 0.02), 4.0, Math.cos(ang) * (a + 0.02), 0, ang));
+      b.add(box(0.14, 1.0, 0.1), T(), slitP);
       b.pop();
-    } else {
-      gothicWindow(b, T(-1.8, 5.0, 0.05), 0.8, 2.4);
-      gothicWindow(b, T(1.8, 5.0, 0.05), 0.8, 2.4);
-      gothicWindow(b, T(0, 9.6, 0.05), 0.7, 1.6);
+      T2.push(T(Math.sin(ang) * (a - 0.05), 8.6, Math.cos(ang) * (a - 0.05), 0, ang));
+      gothicWindow(T2, T(0, 0, 0.05), 0.42, 1.2, false);
+      T2.pop();
     }
-    // stepped buttresses between windows
-    for (const bx of [-K + 0.2, 0, K - 0.2]) {
-      if (i === 0 && bx === 0) continue;
-      for (let k = 0; k < 3; k++) {
-        const hh = 3.0;
-        const out = 0.9 - k * 0.25;
-        b.add(chamferBox(0.6, hh, out, 0.06), T(bx, 1.0 + hh * (k + 0.5), out / 2), sP(k % 2 ? 1 : 0));
-        b.add(chamferBox(0.66, 0.3, out + 0.1, 0.05), T(bx, 1.0 + hh * (k + 1) - 0.05, out / 2 + 0.05, -0.5), sP(2));
+    // machicolated parapet with merlons
+    const top = h;
+    const ca = a + 0.4;
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      T2.add(chamferBox(0.36, 0.7, 0.6, 0.05), T(Math.sin(ang) * (a - 0.05), top - 0.25, Math.cos(ang) * (a - 0.05), -0.35, ang), sP(2));
+    }
+    T2.add(cyl(ca / Math.cos(Math.PI / 8), (a - 0.1) / Math.cos(Math.PI / 8), 0.45, 8), T(0, top + 0.25, 0, 0, Math.PI / 8), sP(1));
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const fw = 2 * ca * Math.tan(Math.PI / 8);
+      T2.push(T(Math.sin(ang) * (ca - 0.25), top + 0.45, Math.cos(ang) * (ca - 0.25), 0, ang));
+      T2.add(chamferBox(fw, 0.55, 0.5, 0.05), T(0, 0.27, 0), sP(0));
+      T2.add(chamferBox(fw * 0.42, 0.9, 0.5, 0.06), T(0, 1.0, 0), sP(T2.r() < 0.5 ? 0 : 1));
+      T2.add(cone(0.07, 0.55, 4), T(0, 1.7, 0), ironP);
+      T2.pop();
+    }
+    if (mode === 'spire') {
+      const SP = dmg === 'snap2' ? B.i2 : T2;
+      if (dmg === 'snap2') SP.push(T(cx, 0, cz, 0, yaw));
+      // drum + pinnacles + needle spire
+      SP.add(cyl(a * 0.92, a * 0.95, 1.4, 8), T(0, top + 1.0, 0, 0, Math.PI / 8), sP(1));
+      needleSpire(SP, T(0, top + 1.7, 0), a * 1.02, 9.5);
+      if (dmg === 'snap2') {
+        SP.pop();
+        B.b2.push(T(cx, 0, cz, 0, yaw));
+        B.b2.add(cyl(a * 0.92, a * 0.95, 1.4, 8), T(0, top + 1.0, 0, 0, Math.PI / 8), sP(1));
+        snappedSpire(B.b2, T(0, top + 1.7, 0), a * 1.02, 9.5);
+        B.b2.pop();
+        // the fallen spire tip lying along the back wall walk
+        B.b2.push(T(cx + 3.0, WALL_H + 1.1, cz, 0.2, 0, -(Math.PI / 2 - 0.18)));
+        shingleRoof(B.b2, T(0, 0, 0, 0, Math.PI / 8), { r: a * 0.55, h: 4.6, rows: 6, seg: 8, color: ROOF, color2: ROOF2 });
+        B.b2.pop();
+        fires.push({ p: v3(cx, top + 3.4, cz), stage: 2, size: 4.5 });
       }
+    } else {
+      const bp = beacon(T2, 0, top + 0.45, 0, 1.25);
+      const wp = bp.clone().applyAxisAngle(v3(0, 1, 0), yaw).add(v3(cx, 0, cz));
+      (dmg === 'collapse2' ? stage2Beacons : beacons).push(wp);
     }
-    // keep banners
-    if (i !== 0) banner(b, T(0, 12.0, 0.25), { w: 1.3, h: 3.6, cloth: CLOTH, trim: GOLD, pole: IRON, emblem: { c: GOLD, r: 0.3, m: 1 } });
+    if (dmg === 'collapse2') {
+      T2.pop();
+      // collapsed top: jagged ring of broken courses, charred beams, rubble cone below
+      const bb = B.b2;
+      bb.push(T(cx, 0, cz, 0, yaw));
+      const n = 22;
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2;
+        const hh = 0.3 + Math.pow(bb.r(), 1.5) * 3.2 * (0.5 + 0.5 * Math.cos(ang * 2 + 1));
+        const ws = 2 * a * Math.tan(Math.PI / n) * 1.05;
+        stoneWall(bb, T(Math.sin(ang) * (a - 0.3), split, Math.cos(ang) * (a - 0.3), 0, ang), { len: ws, h: hh, thick: 0.6, courses: Math.max(1, Math.round(hh * 1.35)), stone: WA, stone2: WB, faces: 1 });
+        if (bb.r() < 0.5) bb.add(chamferBox(ws * 0.8, 0.3, 0.5, 0.06), T(Math.sin(ang) * (a - 0.3), split + hh + 0.1, Math.cos(ang) * (a - 0.3), bb.r() - 0.5, ang, bb.r() - 0.5), charP);
+      }
+      bb.add(cyl(a - 0.4, a - 0.4, 0.2, 8), T(0, split + 0.4, 0, 0.12, 0, 0.08), emberP);
+      for (let k = 0; k < 7; k++) bb.add(box(0.2, 0.2, 3.4), T((bb.r() - 0.5) * 2.5, split + 1 + bb.r() * 1.5, (bb.r() - 0.5) * 2.5, (bb.r() - 0.5) * 1.6, bb.r() * 3, 0), k % 2 ? charP : woodDkP);
+      for (let k = 0; k < 80; k++) {
+        const an = bb.r() * Math.PI * 2, rr = a + 0.5 + bb.r() * 3.2;
+        const s = 0.25 + bb.r() * 0.55;
+        bb.add(chamferBox(s * 1.3, s, s * 1.1, 0.06), T(Math.sin(an) * rr, s * 0.35 + Math.max(0, 2.2 - (rr - a) * 0.6) * bb.r(), Math.cos(an) * rr, bb.r() * 3, bb.r() * 3, bb.r() * 3), bb.r() < 0.4 ? charP : sP(bb.r() < 0.5 ? 0 : 2));
+      }
+      bb.pop();
+      fires.push({ p: v3(cx, split + 1.0, cz), stage: 2, size: 6 });
+    }
+    b.pop();
+  };
+  flankTower(1, 1, 'beacon', 'collapse2');
+  flankTower(-1, 1, 'beacon', null);
+  flankTower(1, -1, 'spire', null);
+  flankTower(-1, -1, 'spire', 'snap2');
+
+  // ---------------- gatehouse: twin square towers with pyramid spires, pointed arch, iron-banded doors
+  const GZ = HALF;
+  const GS = 3.6, GYS = 3.2; // arch span / springing height
+  for (const sx of [-1, 1]) {
+    const tx = sx * 3.9, tz = GZ + 0.6, tw = 1.75;
+    b.push(T(tx, 0, tz));
+    b.add(cyl(tw * 1.55, tw * 1.75, 1.4, 4), T(0, 0.7, 0, 0, Math.PI / 4), sP(2));
+    polyTower(b, { sides: 4, a: tw, aTop: tw - 0.1, y0: 1.4, h: 9.2, courses: 13, A: WA, B: WB });
+    // corner buttresses climbing to pinnacles
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      if (i === 0 || i === 3) continue; // not into the passage
+      b.push(T(Math.sin(a) * tw * 1.25, 1.4, Math.cos(a) * tw * 1.25, 0, a));
+      for (let k = 0; k < 3; k++) b.add(chamferBox(0.6, 2.6, 0.9 - k * 0.22, 0.06), T(0, 1.3 + k * 2.6, 0.2 - k * 0.11), sP(k % 2));
+      b.add(chamferBox(0.42, 1.4, 0.42, 0.05), T(0, 8.6, 0.05), sP(1));
+      b.add(cone(0.32, 1.6, 4), T(0, 10.1, 0.05, 0, Math.PI / 4), sP(0));
+      b.pop();
+    }
+    // machicolation, parapet, pyramid spire
+    const top = 10.6;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      b.push(T(Math.sin(a) * (tw - 0.05), top, Math.cos(a) * (tw - 0.05), 0, a));
+      for (let k = 0; k < 5; k++) b.add(chamferBox(0.32, 0.65, 0.6, 0.05), T(-tw + 0.4 + k * (tw * 2 - 0.8) / 4, -0.3, 0.05, -0.35), sP(2));
+      b.pop();
+    }
+    b.add(chamferBox(tw * 2 + 0.8, 0.5, tw * 2 + 0.8, 0.06), T(0, top + 0.2, 0), sP(1));
+    const ring = (MB: GeoBuilder, broken: boolean) => {
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        MB.push(T(Math.sin(a) * (tw + 0.2), 0, Math.cos(a) * (tw + 0.2), 0, a));
+        (broken ? brokenMerlons : merlons)(MB, -tw - 0.3, tw + 0.3, top + 0.45, 0, 0.85);
+        MB.pop();
+      }
+    };
+    if (sx > 0) ring(b, false);
+    else for (const [MB, br] of [[B.i1, false], [B.b1, true]] as const) { MB.push(T(tx, 0, tz)); ring(MB, br); MB.pop(); }
+    b.add(cyl(tw * 1.1, tw * 1.2, 0.6, 4), T(0, top + 0.75, 0, 0, Math.PI / 4), sP(1));
+    shingleRoof(b, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: 5.4, rows: 9, seg: 4, color: ROOF, color2: ROOF2, overhang: 0.2 });
+    b.add(cyl(0.04, 0.06, 1.3, 6), T(0, top + 6.9, 0), ironP);
+    b.add(octa(0.12), T(0, top + 7.5, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.4, ec: HEART });
+    // glowing lancets facing out
+    gothicWindow(b, T(0, 7.2, tw + 0.02), 0.5, 1.4, false);
+    gothicWindow(b, T(sx * (tw + 0.02), 7.2, 0, 0, sx * Math.PI / 2), 0.5, 1.4, false);
+    banner(b, T(0, 5.6, tw + 0.3), { w: 1.25, h: 4.2, ...bannerOpts });
+    b.pop();
+    if (sx < 0) fires.push({ p: v3(tx, top + 1.2, tz + 1), stage: 1, size: 2.5 });
+  }
+  // gate block with a pointed arch opening (extruded wall with an arch-shaped hole)
+  {
+    const W = 6.2, H = 9.6, D = 2.6;
+    const outer = new THREE.Shape();
+    outer.moveTo(-W / 2, 0); outer.lineTo(W / 2, 0); outer.lineTo(W / 2, H); outer.lineTo(-W / 2, H); outer.closePath();
+    const hole = archShape(GS, GYS);
+    outer.holes.push(new THREE.Path(hole.getPoints(24)));
+    const g = new THREE.ExtrudeGeometry(outer, { depth: D, bevelEnabled: false, curveSegments: 12 });
+    b.add(g, T(0, 0, GZ - D / 2 + 0.6), { c: WB, r: 0.92, j: 0.05 });
+    // coursed facing above the arch
+    stoneWall(b, T(0, GYS + GS * 0.87 + 0.6, GZ + 0.62 + 0.75), { len: W - 0.4, h: H - (GYS + GS * 0.87 + 0.6), thick: 1.5, courses: 6, stone: WA, stone2: WB, faces: 1 });
+    for (const sx of [-1, 1]) stoneWall(b, T(sx * (GS / 2 + 0.6), 0, GZ + 0.62 + 0.75), { len: 1.0, h: GYS, thick: 1.5, courses: 5, stone: WA, stone2: WB, faces: 1 });
+    archVoussoirs(b, GS, GYS, GZ + 1.75, false);
+    b.add(chamferBox(0.6, 0.75, 0.6, 0.05), T(0, GYS + GS * 0.87 + 0.35, GZ + 1.8), goldP);
+    // glowing forge-light passage behind (furnace glow from the courtyard)
+    const pg = new THREE.ShapeGeometry(archShape(GS, GYS), 12);
+    b.add(pg, T(0, 0, GZ - 0.5), { c: 0x2a1406, e: 1.3, ec: 0xff8a30 });
+    // portcullis, raised: teeth showing under the arch
+    for (let k = -3; k <= 3; k++) b.add(box(0.1, 2.2, 0.1), T(k * 0.48, GYS + 1.8, GZ + 1.15), ironP);
+    for (let k = 0; k < 3; k++) b.add(box(GS, 0.09, 0.1), T(0, GYS + 1.0 + k * 0.7, GZ + 1.15), ironP);
+    for (let k = -3; k <= 3; k++) b.add(cone(0.07, 0.35, 4), T(k * 0.48, GYS + 0.55, GZ + 1.15, Math.PI), ironP);
+    // iron-banded oak doors swung open
+    for (const sx of [-1, 1]) {
+      b.push(T(sx * GS / 2, 0.1, GZ + 1.5, 0, sx * 1.25));
+      const dw = GS / 2 - 0.05, dh = GYS + 0.9;
+      b.add(chamferBox(dw, dh, 0.18, 0.03), T(-sx * dw / 2, dh / 2, 0), woodDkP);
+      for (let k = 0; k < 5; k++) b.add(box(0.06, dh, 0.2), T(-sx * (0.18 + k * dw / 5), dh / 2, 0), woodP);
+      for (const yy of [0.5, dh * 0.45, dh - 0.5]) {
+        b.add(box(dw, 0.14, 0.24), T(-sx * dw / 2, yy, 0), ironP);
+        for (let k = 0; k < 6; k++) b.add(sphere(0.04, 0), T(-sx * (0.12 + k * dw / 6), yy, 0.13), ironHiP);
+      }
+      b.add(torus(0.14, 0.03, 4, 10), T(-sx * (dw - 0.3), dh * 0.45, 0.2), ironHiP);
+      b.pop();
+    }
+    // machicolation, parapet and merlons over the gate
+    for (let k = 0; k < 8; k++) b.add(chamferBox(0.35, 0.6, 0.6, 0.05), T(-2.8 + k * 0.8, H - 0.3, GZ + 1.95, -0.4), sP(2));
+    b.add(chamferBox(W + 0.4, 0.5, D + 0.8, 0.06), T(0, H + 0.2, GZ + 0.6), sP(1));
+    merlons(b, -W / 2, W / 2, H + 0.45, GZ + 1.75, 0.85);
+    // heraldic iron shield with the glowing Heart
+    b.add(chamferBox(1.1, 1.3, 0.15, 0.05), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.0), ironP);
+    b.add(octa(0.32), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.1, 0, 0, 0, 1, 1.4, 0.3), { c: 0x2a1406, e: 3, ec: HEART });
+  }
+  // drawbridge with chains
+  b.push(T(0, 0.2, GZ + 3.6, 0.06));
+  for (let k = -4; k <= 4; k++) b.add(chamferBox(0.38, 0.16, 3.6, 0.03), T(k * 0.39, 0, 0), b.r() < 0.5 ? woodP : woodDkP);
+  for (const zz of [-1.2, 0, 1.2]) b.add(box(3.6, 0.06, 0.14), T(0, 0.1, zz), ironP);
+  b.pop();
+  for (const sx of [-1, 1]) chain(b, v3(sx * 1.7, 0.4, GZ + 5.2), v3(sx * 1.7, 6.6, GZ + 2.0), 0.6, 0.24, { c: IRON_HI, r: 0.45, m: 0.9 });
+  beacons.push(brazier(b, -3.0, 0.1, GZ + 5.8, 1.3), brazier(b, 3.0, 0.1, GZ + 5.8, 1.3));
+
+  // ---------------- the keep
+  const K = 4.2, KH = 15;
+  b.add(chamferBox(K * 2 + 1.4, 1.2, K * 2 + 1.4, 0.12), T(0, 0.6, 0), sP(2, true));
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    stoneWall(b, T(Math.sin(a) * K, 1.0, Math.cos(a) * K, 0, a), { len: K * 2, h: KH - 1, thick: 1.0, courses: 20, stone: KA, stone2: KB, faces: 1 });
+    b.push(T(Math.sin(a) * (K + 0.45), 0, Math.cos(a) * (K + 0.45), 0, a));
+    if (i === 0) {
+      // front: great door, lancets and the rose window
+      const dg = new THREE.ShapeGeometry(archShape(1.8, 1.6), 10);
+      b.add(dg, T(0, 1.2, 0.02), { c: 0x2a1406, e: 1.5, ec: 0xff8a30 });
+      archVoussoirs(b, 1.8, 2.8, 0.12, true);
+      gothicWindow(b, T(-2.3, 5.4, 0.05), 0.85, 3.2);
+      gothicWindow(b, T(2.3, 5.4, 0.05), 0.85, 3.2);
+      b.push(T(0, 10.0, 0.12));
+      b.add(cyl(1.45, 1.45, 0.1, 24), T(0, 0, -0.05, Math.PI / 2), winP);
+      b.add(torus(1.5, 0.18, 6, 28), T(), sP(1, true));
+      b.add(torus(0.6, 0.1, 5, 20), T(0, 0, 0.05), sP(1, true));
+      for (let k = 0; k < 8; k++) b.add(box(0.09, 1.5, 0.12), T(0, 0, 0.05, 0, 0, (k / 8) * Math.PI), sP(1, true));
+      for (let k = 0; k < 8; k++) { const ak = (k / 8) * Math.PI * 2; b.add(torus(0.36, 0.05, 4, 10), T(Math.cos(ak) * 1.0, Math.sin(ak) * 1.0, 0.05), sP(1, true)); }
+      b.add(sphere(0.32, 1), T(0, 0, 0.1), { c: 0x2a1406, e: 2.6, ec: HEART, smooth: true });
+      b.pop();
+      // pointed gable over the rose window
+      for (const sx of [-1, 1]) b.add(chamferBox(0.4, 3.4, 0.5, 0.05), T(sx * 1.1, 12.6, 0.15, 0, 0, sx * 0.85), sP(0, true));
+      for (let k = 0; k < 4; k++) b.add(cone(0.08, 0.3, 4), T(-1.9 + k * 0.6, 11.3 + Math.min(k, 3 - k) * 0.85 + 0.6, 0.3, 0.6), sP(1, true));
+    } else {
+      gothicWindow(b, T(-2.0, 5.2, 0.05), 0.8, 2.8);
+      gothicWindow(b, T(2.0, 5.2, 0.05), 0.8, 2.8);
+      banner(b, T(0, 13.6, 0.3), { w: 1.5, h: 5.2, ...bannerOpts });
+    }
+    // stepped buttresses at the corners and between the windows
+    for (const bx of [-K + 0.25, K - 0.25]) buttress(b, T(bx, 1.0, 0), 10.5, 1.3, 0.65, true);
     b.pop();
   }
-  // floors / roof of the keep
-  b.add(chamferBox(K * 2 + 0.6, 0.4, K * 2 + 0.6, 0.05), T(0, KH + 0.2, 0), sP(1));
-  // keep top: straight corbels, parapet, merlons
+  // flying buttresses on the flanks: free-standing piers with pinnacles, arched flyers to the keep wall
+  for (const sx of [-1, 1]) for (const fz of [-2.4, 2.4]) {
+    const px = sx * (K + 3.1);
+    b.push(T(px, 0, fz));
+    b.add(chamferBox(1.2, 1.0, 1.4, 0.08), T(0, 0.5, 0), sP(2, true));
+    for (let k = 0; k < 3; k++) b.add(chamferBox(0.85 - k * 0.1, 3.0, 1.0 - k * 0.1, 0.06), T(0, 1.0 + k * 3.0 + 1.5, 0), sP(k % 2, true));
+    b.add(chamferBox(0.5, 1.6, 0.5, 0.05), T(0, 11.0, 0), sP(1, true));
+    b.add(cone(0.38, 2.0, 4), T(0, 12.8, 0, 0, Math.PI / 4), sP(0, true));
+    for (let k = 0; k < 3; k++) for (const q of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) b.add(cone(0.05, 0.2, 4), T(Math.sin(q) * 0.2, 12.1 + k * 0.5, Math.cos(q) * 0.2, 0.9, q), sP(0, true));
+    b.pop();
+    // flyer: sloped coping + arched underside of voussoirs
+    const x0 = px - sx * 0.45, y0 = 9.6, x1 = sx * (K + 0.3), y1 = 12.0;
+    const len = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+    b.add(chamferBox(len, 0.55, 0.55, 0.06), T((x0 + x1) / 2, (y0 + y1) / 2 + 0.2, fz, 0, 0, ang), sP(0, true));
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      const xx = x0 + (x1 - x0) * t, yy = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 1.3 - 0.4;
+      b.add(chamferBox(0.42, 0.6, 0.5, 0.04), T(xx, yy, fz, 0, 0, ang + (t - 0.5) * 1.6 * sx), sP(1, true));
+    }
+  }
+  b.add(chamferBox(K * 2 + 0.6, 0.4, K * 2 + 0.6, 0.05), T(0, KH + 0.2, 0), sP(1, true));
+  // keep top: corbels, parapet, merlons
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
     b.push(T(Math.sin(a) * (K + 0.45), KH, Math.cos(a) * (K + 0.45), 0, a));
-    for (let k = 0; k < 10; k++) b.add(chamferBox(0.38, 0.7, 0.55, 0.05), T(-K + 0.4 + k * 0.82, -0.3, 0.05, -0.35), sP(2));
-    b.add(chamferBox(K * 2 + 1.4, 0.55, 0.55, 0.05), T(0, 0.5, 0.15), sP(0));
-    b.push(T(0, 0, 0)); merlons(b, K * 2 + 1.2, 0.77, 0.15, 0.9); b.pop();
+    for (let k = 0; k < 10; k++) b.add(chamferBox(0.4, 0.75, 0.6, 0.05), T(-K + 0.4 + k * 0.85, -0.3, 0.1, -0.35), sP(2, true));
+    b.add(chamferBox(K * 2 + 1.4, 0.6, 0.6, 0.05), T(0, 0.5, 0.2), sP(0, true));
+    merlons(b, -K - 0.7, K + 0.7, 0.8, 0.2, 1.0);
     b.pop();
   }
-  // gothic pinnacles along the keep parapet
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2;
-    for (const off of [-1.6, 1.6]) {
-      const px = Math.sin(a) * (K + 0.5) + Math.cos(a) * off, pz = Math.cos(a) * (K + 0.5) - Math.sin(a) * off;
-      b.add(chamferBox(0.42, 1.6, 0.42, 0.05), T(px, KH + 1.3, pz, 0, a), sP(1));
-      b.add(cone(0.3, 1.5, 4), T(px, KH + 2.85, pz, 0, a + Math.PI / 4), sP(0));
-      for (let k = 0; k < 3; k++) b.add(cone(0.07, 0.25, 4), T(px + Math.sin(a) * 0.18, KH + 2.3 + k * 0.38, pz + Math.cos(a) * 0.18, 0.9, a), sP(0));
-      b.add(octa(0.09), T(px, KH + 3.7, pz, 0, 0, 0, 1, 1.5, 1), { c: 0x2a1406, e: 2.2, ec: HEART });
-    }
-  }
-  // iron spikes on the curtain merlons (gothic menace)
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2;
-    for (let k = -3; k <= 3; k++) {
-      if (i === 0 && Math.abs(k) <= 1) continue;
-      const px = Math.sin(a) * (HALF + WALL_T / 2) + Math.cos(a) * k * 2.3, pz = Math.cos(a) * (HALF + WALL_T / 2) - Math.sin(a) * k * 2.3;
-      b.add(cone(0.08, 0.6, 4), T(px, WALL_H + 1.85, pz), ironP);
-    }
-  }
-  // corner spires of the keep (corbelled turrets with tall cones)
+  // corner turrets of the keep: corbelled octagonal bartizans with needle spires
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 4;
     const cx = Math.sin(a) * (K * 1.414 + 0.1), cz = Math.cos(a) * (K * 1.414 + 0.1);
     const front = cz > 0;
-    const th = front ? 3.6 : 4.6, rh = front ? 5.0 : 6.5;
-    b.push(T(cx, KH - 2.4, cz));
-    for (let k = 0; k < 4; k++) b.add(cyl(1.15 - k * 0.12 + 0.12, 1.15 - k * 0.12, 0.45, 14), T(0, -k * 0.45, 0), sP(k % 2 ? 1 : 2));
-    stoneRing(b, { r: 1.15, y0: 0.2, h: th, courses: 6, blocks: 9, depth: 0.3, stone: STONE, stone2: STONE2 });
-    b.add(box(0.18, 0.8, 0.1), T(Math.sin(a) * 1.13, th * 0.55, Math.cos(a) * 1.13, 0, a), winP);
-    b.add(cyl(1.35, 1.15, 0.3, 16), T(0, th + 0.35, 0), sP(1));
-    shingleRoof(b, T(0, th + 0.5, 0), { r: 1.35, h: rh, rows: 9, seg: 12, color: ROOF, color2: ROOF2, overhang: 0.18 });
-    b.add(cyl(0.05, 0.05, 1.4, 6), T(0, th + 0.5 + rh + 0.5, 0), goldP);
-    b.add(octa(0.16), T(0, th + 0.5 + rh + 0.2, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.5, ec: HEART });
+    const th = front ? 3.4 : 4.6, rh = front ? 6.0 : 8.0;
+    const snap = front && cx < 0;
+    b.push(T(cx, KH - 2.6, cz));
+    for (let k = 0; k < 4; k++) b.add(cyl(1.2 - k * 0.14 + 0.14, 1.2 - k * 0.14, 0.5, 8), T(0, -k * 0.5, 0, 0, Math.PI / 8), sP(k % 2 ? 1 : 2, true));
+    stoneRing(b, { r: 1.2, y0: 0.25, h: th, courses: 6, blocks: 8, sides: 8, depth: 0.3, stone: KA, stone2: KB });
+    b.add(box(0.2, 0.9, 0.1), T(Math.sin(a) * 1.12, th * 0.55, Math.cos(a) * 1.12, 0, a), winP);
+    b.add(cyl(1.42, 1.2, 0.35, 8), T(0, th + 0.4, 0, 0, Math.PI / 8), sP(1, true));
     b.pop();
+    if (snap) {
+      B.i2.push(T(cx, KH - 2.6, cz)); needleSpire(B.i2, T(0, th + 0.55, 0), 1.4, rh); B.i2.pop();
+      B.b2.push(T(cx, KH - 2.6, cz)); snappedSpire(B.b2, T(0, th + 0.55, 0), 1.4, rh); B.b2.pop();
+      fires.push({ p: v3(cx, KH - 2.6 + th + 1.6, cz), stage: 2, size: 3.5 });
+    } else {
+      b.push(T(cx, KH - 2.6, cz)); needleSpire(b, T(0, th + 0.55, 0), 1.4, rh); b.pop();
+    }
   }
-  // reactor pedestal on the keep roof
+  fires.push({ p: v3(2.6, KH + 0.9, 2.6), stage: 2, size: 3 });
+
+  // ---------------- reactor pedestal on the keep roof
   const PY = KH + 0.4;
-  b.add(lathe([[2.4, 0], [2.4, 0.4], [2.0, 0.6], [1.7, 1.2], [1.4, 1.4], [1.6, 1.6], [1.2, 1.7], [0.2, 1.7]], 16), T(0, PY, 0), sP(1));
-  b.add(torus(2.0, 0.09, 4, 32), T(0, PY + 0.62, 0, Math.PI / 2), goldP);
-  b.add(torus(1.58, 0.07, 4, 28), T(0, PY + 1.62, 0, Math.PI / 2), goldP);
+  b.add(lathe([[2.5, 0], [2.5, 0.4], [2.1, 0.6], [1.8, 1.2], [1.45, 1.4], [1.65, 1.6], [1.25, 1.7], [0.2, 1.7]], 8), T(0, PY, 0, 0, Math.PI / 8), sP(1, true));
+  b.add(torus(2.1, 0.1, 4, 32), T(0, PY + 0.62, 0, Math.PI / 2), goldP);
+  b.add(torus(1.62, 0.08, 4, 28), T(0, PY + 1.62, 0, Math.PI / 2), goldP);
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2;
-    glyph(b, T(Math.sin(a) * 1.92, PY + 0.85, Math.cos(a) * 1.92, -0.45, a), 0.4, 300 + k, { c: 0x1a0a04, e: 2.2, ec: HEART });
+    glyph(b, T(Math.sin(a) * 2.0, PY + 0.85, Math.cos(a) * 2.0, -0.45, a), 0.42, 300 + k, { c: 0x1a0a04, e: 2.4, ec: HEART });
   }
-  // four brass claws holding the crystal
+  // four iron claws gripping the crystal
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
     b.push(T(0, PY + 1.6, 0, 0, a));
-    b.add(chamferBox(0.3, 0.3, 1.3, 0.05), T(0, 0.2, 1.1, 0.5), { c: 0x8a5a2a, r: 0.35, m: 1, h: 0.5 });
-    b.add(chamferBox(0.26, 2.6, 0.26, 0.05), T(0, 1.6, 1.6, -0.1), { c: 0x8a5a2a, r: 0.35, m: 1, h: 0.5 });
-    b.add(cone(0.16, 1.1, 4), T(0, 3.2, 1.35, -0.55), goldP);
-    b.add(sphere(0.18, 1), T(0, 0.3, 1.6), goldP);
+    b.add(chamferBox(0.34, 0.34, 1.3, 0.05), T(0, 0.2, 1.1, 0.5), { c: 0x3a3438, r: 0.45, m: 0.9, h: 0.5 });
+    b.add(chamferBox(0.28, 2.8, 0.28, 0.05), T(0, 1.7, 1.65, -0.1), { c: 0x3a3438, r: 0.45, m: 0.9, h: 0.5 });
+    b.add(cone(0.18, 1.3, 4), T(0, 3.5, 1.35, -0.6), ironHiP);
+    b.add(sphere(0.2, 1), T(0, 0.3, 1.6), goldP);
     b.pop();
   }
 
-  // ---------------- courtyard dressing: forge sheds, barrels, crates, well
-  const shed = (sx: number, sz: number, yaw: number, w: number, d: number) => {
-    b.push(T(sx, 0.1, sz, 0, yaw));
-    b.add(chamferBox(w, 1.8, d, 0.05), T(0, 0.9, 0), { c: 0xbfae8e, r: 0.95, j: 0.06 });
-    for (const xx of [-w / 2, 0, w / 2]) b.add(box(0.18, 1.9, 0.18), T(xx, 0.95, d / 2), woodDkP);
-    b.add(box(w + 0.2, 0.16, 0.18), T(0, 1.8, d / 2), woodDkP);
-    b.add(box(0.12, 1.9, 0.1), T(-w / 4, 0.95, d / 2 + 0.03, 0, 0, 0.75), woodDkP);
-    b.add(chamferBox(w + 0.5, 0.12, d + 0.8, 0.03), T(0, 2.25, 0.1, -0.35), { c: 0x5a3a2a, r: 0.8, j: 0.2 });
-    b.add(box(0.5, 0.7, 0.08), T(w / 4, 0.6, d / 2 + 0.02), { c: 0x2a1406, e: 1.4, ec: 0xff8a30 });
+  // ---------------- the forges: furnace houses with towering brick chimneys (back of the courtyard)
+  for (const sx of [-1, 1]) {
+    const fx = sx * 5.4, fz = -6.6;
+    b.push(T(fx, 0.1, fz));
+    stoneWall(b, T(0, 0, 0.9), { len: 3.6, h: 3.2, thick: 0.8, courses: 5, stone: KA, stone2: KB, faces: 1 });
+    stoneWall(b, T(1.6, 0, -0.2, 0, Math.PI / 2), { len: 2.4, h: 3.2, thick: 0.8, courses: 5, stone: KA, stone2: KB, faces: 1 });
+    stoneWall(b, T(-1.6, 0, -0.2, 0, -Math.PI / 2), { len: 2.4, h: 3.2, thick: 0.8, courses: 5, stone: KA, stone2: KB, faces: 1 });
+    b.add(box(3.6, 3.2, 2.0), T(0, 1.6, -0.3), { c: 0x2a2420, r: 1 });
+    // furnace mouth: pointed arch glowing white-orange
+    b.add(new THREE.ShapeGeometry(archShape(1.1, 0.8), 8), T(0, 0.3, 1.32), { c: 0x401000, e: 3.6, ec: 0xff7a20 });
+    archVoussoirs(b, 1.1, 1.1, 1.3, true);
+    // sloped slate roof
+    b.add(chamferBox(4.2, 0.18, 3.2, 0.04), T(0, 3.5, 0.1, -0.32), { c: ROOF, r: 0.7, j: 0.15 });
+    // anvil + quench trough
+    b.add(chamferBox(0.7, 0.5, 0.35, 0.04), T(1.0, 0.45, 2.1), ironHiP);
+    b.add(chamferBox(0.35, 0.4, 0.3, 0.03), T(1.0, 0.2, 2.1), woodDkP);
+    b.add(chamferBox(1.2, 0.5, 0.6, 0.04), T(-1.0, 0.25, 2.2), woodDkP);
+    b.add(box(1.0, 0.04, 0.45), T(-1.0, 0.48, 2.2), { c: 0x10161a, r: 0.15 });
+    // chimney
+    const CH = 18.5;
+    b.push(T(0, 0, -0.9));
+    b.add(chamferBox(2.0, 1.4, 2.0, 0.08), T(0, 3.8, 0), sP(1, true));
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      const yb = 4.5, hb = CH - yb;
+      b.push(T(Math.sin(a) * 0.78, yb, Math.cos(a) * 0.78, 0, a));
+      stoneWall(b, T(0, 0, 0, -0.012), { len: 1.6, h: hb, thick: 0.4, courses: Math.round(hb * 2.4), blockLen: 0.42, stone: BRICK, stone2: BRICK2, faces: 1 });
+      b.pop();
+    }
+    b.add(box(1.4, CH - 4.5, 1.4), T(0, (CH + 4.5) / 2, 0), { c: 0x2a1c16, r: 1 });
+    for (let k = 0; k < 5; k++) {
+      const yy = 6.5 + k * 2.6;
+      b.add(chamferBox(1.82, 0.16, 1.82, 0.03), T(0, yy, 0), ironP);
+      for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; b.add(sphere(0.05, 0), T(Math.sin(a) * 1.25, yy, Math.cos(a) * 1.25), ironHiP); }
+    }
+    // flared crown with an ember-lit throat
+    b.add(chamferBox(2.0, 0.35, 2.0, 0.05), T(0, CH + 0.1, 0), sP(2, true));
+    for (let q = 0; q < 4; q++) {
+      const a = q * Math.PI / 2;
+      b.add(chamferBox(1.9, 0.5, 0.25, 0.04), T(Math.sin(a) * 0.85, CH + 0.5, Math.cos(a) * 0.85, 0, a), sP(1, true));
+      b.add(cone(0.08, 0.6, 4), T(Math.sin(a + Math.PI / 4) * 1.15, CH + 0.8, Math.cos(a + Math.PI / 4) * 1.15), ironP);
+    }
+    b.add(box(1.3, 0.1, 1.3), T(0, CH + 0.35, 0), { c: 0x300a00, e: 3.2, ec: 0xff5a14 });
     b.pop();
-  };
-  shed(-6.4, -7.3, 0, 4.2, 1.8);
-  shed(6.6, -7.3, 0, 3.2, 1.8);
-  shed(-7.4, 2.5, Math.PI / 2, 4.5, 1.6);
-  shed(7.4, 1.0, -Math.PI / 2, 3.8, 1.6);
+    b.pop();
+    chimneys.push(v3(fx, 0.1 + CH + 0.6, fz - 0.9));
+    beacons.push(v3(fx, 0.5, fz + 1.4));
+  }
+
+  // ---------------- courtyard dressing: well, barrels, crates, ore carts, braziers
   for (let i = 0; i < 14; i++) {
-    const px = (b.r() < 0.5 ? -1 : 1) * (5.0 + b.r() * 2.8), pz = -3 + b.r() * 9;
+    const px = (b.r() < 0.5 ? -1 : 1) * (5.4 + b.r() * 2.4), pz = -2.5 + b.r() * 9;
     if (b.r() < 0.5) {
-      b.add(lathe([[0.3, 0], [0.38, 0.4], [0.3, 0.8]], 10), T(px, 0.1, pz), woodP);
-      b.add(torus(0.36, 0.03, 3, 12), T(px, 0.3, pz, Math.PI / 2), ironP);
-      b.add(torus(0.36, 0.03, 3, 12), T(px, 0.6, pz, Math.PI / 2), ironP);
+      b.add(lathe([[0.3, 0], [0.38, 0.4], [0.3, 0.8]], 8), T(px, 0.1, pz), woodP);
+      b.add(torus(0.36, 0.03, 3, 10), T(px, 0.3, pz, Math.PI / 2), ironP);
+      b.add(torus(0.36, 0.03, 3, 10), T(px, 0.6, pz, Math.PI / 2), ironP);
     } else b.add(chamferBox(0.7, 0.7, 0.7, 0.05), T(px, 0.45, pz, 0, b.r()), woodP);
   }
-  // well
-  b.push(T(-5.4, 0.1, 6.2));
-  stoneRing(b, { r: 0.8, y0: 0, h: 0.8, courses: 2, blocks: 9, depth: 0.25, stone: STONE, stone2: STONE2 });
+  for (const sx of [-1, 1]) {
+    b.push(T(sx * 6.6, 0.1, -3.2, 0, sx * 0.3));
+    b.add(chamferBox(1.0, 0.55, 1.5, 0.05), T(0, 0.6, 0), woodDkP);
+    for (const zz of [-0.5, 0.5]) for (const xs of [-1, 1]) b.add(cyl(0.22, 0.22, 0.08, 8), T(xs * 0.55, 0.25, zz, 0, 0, Math.PI / 2), ironP);
+    for (let k = 0; k < 6; k++) b.add(octa(0.18), T((b.r() - 0.5) * 0.6, 0.95, (b.r() - 0.5) * 1.0, b.r(), b.r()), { c: 0x2a2228, r: 0.4, m: 0.6, e: k % 3 === 0 ? 1.8 : 0, ec: 0xff7a22 });
+    b.pop();
+  }
+  b.push(T(-5.4, 0.1, 6.0));
+  stoneRing(b, { r: 0.8, y0: 0, h: 0.8, courses: 2, blocks: 9, depth: 0.25, stone: WA, stone2: WB });
   b.add(cyl(0.6, 0.6, 0.05, 12), T(0, 0.6, 0), { c: 0x0a1418, r: 0.1 });
   for (const sx of [-1, 1]) b.add(box(0.14, 1.6, 0.14), T(sx * 0.75, 1.3, 0), woodDkP);
   b.add(cone(1.1, 0.8, 4), T(0, 2.4, 0, 0, Math.PI / 4), { c: ROOF2, r: 0.7 });
   b.pop();
-  // braziers on the wall corners (inside)
-  const braz: THREE.Vector3[] = [v3(-2.8, 0.1 + 1.2 * 1.25, GZ + 4.6), v3(2.8, 0.1 + 1.2 * 1.25, GZ + 4.6)];
-  for (const [bx, bz] of [[-5.5, 5.2], [5.5, 5.2]] as const) { brazier(b, bx, 0.1, bz, 1); braz.push(v3(bx, 0.1 + 1.25, bz)); }
-  // banners on the gatehouse
-  for (const sx of [-1, 1]) banner(b, T(sx * 3.6, 7.4, GZ + 2.2), { w: 1.0, h: 3.0, cloth: CLOTH, trim: GOLD, pole: IRON, emblem: { c: GOLD, r: 0.3, m: 1 } });
+  for (const [bx, bz] of [[-5.5, 5.2], [5.5, 5.2]] as const) beacons.push(brazier(b, bx, 0.1, bz, 1));
 
-  const geo = b.build();
+  // ---------------- meshes
   const mat = structureMaterial();
   const st = newState();
   st.phase = 0;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.userData.st = st;
-  mesh.castShadow = shadows;
-  mesh.receiveShadow = shadows;
-  group.add(mesh);
+  const mk = (g: GeoBuilder, visible = true) => {
+    const m = new THREE.Mesh(g.build(), mat);
+    m.userData.st = st;
+    m.castShadow = shadows;
+    m.receiveShadow = shadows;
+    m.visible = visible;
+    group.add(m);
+    return m;
+  };
+  mk(B.s);
+  const intact1 = mk(B.i1), broken1 = mk(B.b1, false), intact2 = mk(B.i2), broken2 = mk(B.b2, false);
 
-  // ---------------- Foundry Heart (own material: pulse, cracks, damage flicker)
+  // ---------------- Foundry Heart (own material: pulse, veins, cracks, damage flicker)
   const uLives = uniform(1);
   const uDmg = uniform(0);
   const heartMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0.1 });
@@ -382,12 +762,12 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     const cracks = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(p.mul(2.7)).add(0.15)))).mul(smoothstep(0.1, 0.9, uDmg));
     const fres = float(1).sub(abs(normalView.dot(positionViewDirection))).pow(2);
     heartMat.colorNode = col.mul(0.6);
-    const glow = col.mul(float(0.8).add(veins.mul(2.2)).add(fres.mul(1.2))).mul(pulse).mul(float(1).sub(flick).max(0.15));
+    const glow = col.mul(float(0.9).add(veins.mul(2.4)).add(fres.mul(1.4))).mul(pulse).mul(float(1).sub(flick).max(0.15));
     heartMat.emissiveNode = mix(glow, vec3(0.02, 0.005, 0.0), cracks.mul(0.92));
   }
   const heart = new THREE.Group();
-  heart.position.set(0, PY + 4.6, 0);
-  heart.scale.setScalar(1.3);
+  heart.position.set(0, PY + 4.8, 0);
+  heart.scale.setScalar(1.35);
   group.add(heart);
   const hb = new GeoBuilder(11); hb.aoBase = -100;
   hb.add(crystal(1.05, 4.6, 6, 0.32), T(0, -2.0, 0), { c: 0xffffff, r: 0.15, smooth: false });
@@ -397,16 +777,16 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   }
   const heartMesh = new THREE.Mesh(hb.build(), heartMat);
   heart.add(heartMesh);
-  // containment rings (spin), rune shards orbit
+  // containment rings (spin)
   const rings: THREE.Mesh[] = [];
   for (let k = 0; k < 3; k++) {
     const rb = new GeoBuilder(20 + k); rb.aoBase = -100;
     const rr = 2.3 - k * 0.35;
-    rb.add(torus(rr, 0.09, 6, 48), T(0, 0, 0, Math.PI / 2), { c: k === 1 ? 0x8a5a2a : GOLD, r: 0.3, m: 1 });
+    rb.add(torus(rr, 0.09, 6, 48), T(0, 0, 0, Math.PI / 2), { c: k === 1 ? 0x3a3438 : OLDGOLD, r: 0.35, m: 1 });
     rb.add(torus(rr, 0.03, 3, 48), T(0, 0.12, 0, Math.PI / 2), { c: 0x2a1406, e: 2.6, ec: HEART });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      rb.add(chamferBox(0.26, 0.4, 0.26, 0.05), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), { c: 0x8a5a2a, r: 0.35, m: 1 });
+      rb.add(chamferBox(0.26, 0.4, 0.26, 0.05), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), { c: 0x3a3438, r: 0.4, m: 1 });
       rb.add(octa(0.1), T(Math.sin(a) * (rr + 0.18), 0, Math.cos(a) * (rr + 0.18), 0, a), { c: 0x2a1406, e: 3, ec: HEART });
     }
     const m = new THREE.Mesh(rb.build(), mat);
@@ -416,78 +796,100 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     heart.add(m);
     rings.push(m);
   }
-  const light = new THREE.PointLight(HEART, 120, 45, 1.6);
+  const light = new THREE.PointLight(HEART, 120, 48, 1.6);
   light.position.set(0, PY + 4, 0);
   group.add(light);
 
-  // ---------------- fires: braziers always, damage fires as lives drop
-  const flames = new SpritePool(500, true, 0.7);
-  flames.gravity = -2.5; flames.drag = 0.8;
-  const smoke = new SpritePool(220, false, 0.95);
-  smoke.gravity = -0.8; smoke.drag = 0.9;
-  group.add(flames.sprite, smoke.sprite);
-  const dmgFires = [v3(5.6, WALL_H + 0.3, HALF), v3(-2.6, KH + 0.6, -2.6), v3(6.6, 2.3, -7.3), v3(-HALF, WALL_H + 0.3, 1.5), v3(HALF - 0.6, 12.3, -HALF + 0.6), v3(-HALF + 0.5, 11.4, HALF - 0.5)];
-  const cFlame = new THREE.Color(), cSmoke = new THREE.Color(0.08, 0.07, 0.065);
-  const acc = new Float32Array(braz.length + dmgFires.length + 1);
+  // ---------------- particles: flame tongues, embers, smoke, heart glow
+  const flames = new SpritePool(420, true, 0.7, 'flame');
+  flames.gravity = -1.5; flames.drag = 0.8;
+  const embers = new SpritePool(300, true, 0.6);
+  embers.gravity = -0.6; embers.drag = 0.93;
+  const smoke = new SpritePool(400, false, 0.95, 'smoke');
+  smoke.gravity = -0.5; smoke.drag = 0.985; smoke.alpha = 0.75; smoke.windX = 1.1; smoke.windZ = -0.5;
+  const glow = new SpritePool(4, true, 1.0);
+  group.add(flames.sprite, embers.sprite, smoke.sprite, glow.sprite);
+  group.userData.pools = { flames, embers, smoke };
+  const cFlame = new THREE.Color(), cSmoke = new THREE.Color(), cGlow = new THREE.Color();
+  const nAcc = beacons.length + stage2Beacons.length + fires.length + chimneys.length + 2;
+  const acc = new Float32Array(nAcc);
+  const sAcc = new Float32Array(nAcc);
   const wp = new THREE.Vector3();
 
-  // damage-state rubble: scorched, broken masonry heaped around the burning spots
-  const rubble = [0, 1].map((stage) => {
-    const rb = new GeoBuilder(90 + stage);
-    const spots = stage === 0 ? dmgFires.slice(0, 3) : dmgFires.slice(3);
-    for (const p of spots) {
-      for (let i = 0; i < 26; i++) {
-        const a = rb.r() * Math.PI * 2, rr = rb.r() * 1.4;
-        const sz = 0.25 + rb.r() * 0.4;
-        rb.add(chamferBox(sz * 1.3, sz, sz, 0.05), T(p.x + Math.sin(a) * rr, p.y - 0.4 + sz * 0.3 + rb.r() * 0.3, p.z + Math.cos(a) * rr, rb.r() * 2, rb.r() * 3, rb.r()), { c: rb.r() < 0.6 ? 0x3a3532 : STONE3, r: 0.95, j: 0.25 });
-      }
-      for (let i = 0; i < 4; i++) rb.add(box(0.12, 0.12, 1.6), T(p.x + (rb.r() - 0.5) * 2, p.y, p.z + (rb.r() - 0.5) * 2, rb.r(), rb.r() * 3, 0), { c: 0x1a1210, r: 1, e: 0.8, ec: 0xff4a10 });
-    }
-    const m = new THREE.Mesh(rb.build(), mat);
-    m.userData.st = st;
-    m.visible = false;
-    m.castShadow = shadows;
-    group.add(m);
-    return m;
-  });
-
-  const gate = new THREE.Vector3(x, y, z + GZ + 4.8);
+  const gate = new THREE.Vector3(x, y, z + GZ + 5.8);
 
   const update = (dt: number, time: number, livesFrac: number) => {
     uTime.value = time;
     const lf = Math.max(0, Math.min(1, livesFrac));
     uLives.value = lf;
-    uDmg.value = 1 - lf;
-    heart.position.y = PY + 4.6 + Math.sin(time * 1.1) * 0.15;
+    const dmg = 1 - lf;
+    uDmg.value = dmg;
+    const stage = dmg > 0.67 ? 2 : dmg > 0.34 ? 1 : 0;
+    intact1.visible = stage < 1; broken1.visible = stage >= 1;
+    intact2.visible = stage < 2; broken2.visible = stage >= 2;
+    heart.position.y = PY + 4.8 + Math.sin(time * 1.1) * 0.15;
     heartMesh.rotation.y = time * 0.15;
-    const wob = (1 - lf) * 0.25;
+    const wob = dmg * 0.25;
     rings.forEach((r, k) => {
       r.rotation.y = time * (0.5 + k * 0.3) * (k % 2 ? -1 : 1);
       r.rotation.x = 0.35 * (k - 1) + Math.sin(time * 3.1 + k) * wob;
     });
     const fl = 0.85 + 0.15 * Math.sin(time * 9.0) * Math.sin(time * 5.3);
-    const dmg = 1 - lf;
-    light.intensity = (80 + 50 * Math.sin(time * 1.8)) * fl * (dmg > 0.5 ? (Math.random() < dmg * 0.25 ? 0.3 : 1) : 1);
+    light.intensity = (90 + 50 * Math.sin(time * 1.8)) * fl * (dmg > 0.5 ? (Math.random() < dmg * 0.25 ? 0.3 : 1) : 1);
     light.color.setRGB(1, 0.62 - dmg * 0.45, 0.25 - dmg * 0.2);
+    // heart glow billboard (reads from far away, pulses, reddens with damage)
+    cGlow.setRGB(1, 0.5 - dmg * 0.35, 0.12 - dmg * 0.08).multiplyScalar(0.28 + 0.08 * Math.sin(time * 1.8));
+    glow.set(0, 0, heart.position.y + 0.4, 0, 11, cGlow, 1);
+    cGlow.multiplyScalar(0.6);
+    glow.set(1, 0, heart.position.y + 0.4, 0, 22, cGlow, 0.5);
+    glow.commit(2);
     const r = Math.random;
-    const emitFire = (p: THREE.Vector3, i: number, rate: number, size: number) => {
+    // fire: flame tongues + embers + a little smoke; size scales everything
+    const emitFire = (p: THREE.Vector3, i: number, rate: number, size: number, smokeRate: number) => {
       acc[i] += rate * dt;
       while (acc[i] >= 1) {
         acc[i] -= 1;
-        wp.copy(p);
-        cFlame.setRGB(1, 0.35 + r() * 0.35, 0.08).multiplyScalar(3.5);
-        flames.emit(wp.x + (r() - 0.5) * 0.4 * size, wp.y, wp.z + (r() - 0.5) * 0.4 * size, (r() - 0.5) * 0.3, 1.0 + r() * 0.8, (r() - 0.5) * 0.3, 0.5 + r() * 0.35, 0.45 * size, cFlame, -0.7);
-        if (r() < 0.12 * size) smoke.emit(wp.x, wp.y + 0.6 * size, wp.z, (r() - 0.5) * 0.4, 1.4 + 0.3 * size, (r() - 0.5) * 0.4, 2.5 + size * 0.6, 0.5 * size, cSmoke, 3.5);
+        const sp = 0.35 * Math.sqrt(size);
+        cFlame.setRGB(1, 0.3 + r() * 0.3, 0.06).multiplyScalar(2.6 + r());
+        flames.emit(p.x + (r() - 0.5) * sp * 2, p.y + 0.3 * Math.sqrt(size), p.z + (r() - 0.5) * sp * 2, (r() - 0.5) * 0.3, 1.2 + r() * 0.9, (r() - 0.5) * 0.3, 0.45 + r() * 0.35, (0.7 + r() * 0.5) * Math.sqrt(size), cFlame, -0.45);
+        if (r() < 0.35) {
+          cFlame.setRGB(1, 0.5 + r() * 0.3, 0.15).multiplyScalar(5);
+          embers.emit(p.x + (r() - 0.5) * sp, p.y + 0.4, p.z + (r() - 0.5) * sp, (r() - 0.5) * 1.6, 2 + r() * 2.5, (r() - 0.5) * 1.6, 1.2 + r(), 0.08 + r() * 0.05, cFlame, -0.3);
+        }
+      }
+      sAcc[i] += smokeRate * dt;
+      while (sAcc[i] >= 1) {
+        sAcc[i] -= 1;
+        const k = 0.07 + r() * 0.06;
+        cSmoke.setRGB(k * 1.15, k, k * 0.9);
+        smoke.emit(p.x + (r() - 0.5) * 0.8, p.y + 0.9 * Math.sqrt(size), p.z + (r() - 0.5) * 0.8, (r() - 0.5) * 0.6, 1.3 + r() * 0.8, (r() - 0.5) * 0.6, 5 + r() * 2.5, 1.0 * Math.sqrt(size), cSmoke, 4);
       }
     };
-    braz.forEach((p, i) => emitFire(p, i, 26, 1));
-    // damage states: 66% → first fires, 33% → more fires, heavier smoke
-    rubble[0].visible = dmg > 0.34;
-    rubble[1].visible = dmg > 0.67;
-    const nf = dmg > 0.66 ? dmgFires.length : dmg > 0.33 ? 3 : 0;
-    for (let i = 0; i < nf; i++) emitFire(dmgFires[i], braz.length + i, 55, 5);
-    if (dmg > 0.5) emitFire(wp.set(0, PY + 1.8, 0), acc.length - 1, 12 * dmg, 1.3);
+    let i = 0;
+    for (const p of beacons) emitFire(p, i++, 22, 1, 0.4);
+    for (const p of stage2Beacons) { if (stage < 2) emitFire(p, i, 22, 1, 0.4); i++; }
+    for (const f of fires) { if (stage >= f.stage && f.stage > 0) emitFire(f.p, i, 16 * f.size, f.size, 3 * Math.sqrt(f.size)); i++; }
+    // forge chimneys: steady smoke plume + sparks; heavier as the fortress burns
+    for (const p of chimneys) {
+      sAcc[i] += (3.5 + dmg * 3) * dt;
+      while (sAcc[i] >= 1) {
+        sAcc[i] -= 1;
+        const k = 0.13 + r() * 0.07;
+        cSmoke.setRGB(k, k * 0.97, k * 0.95);
+        smoke.emit(p.x + (r() - 0.5) * 0.5, p.y, p.z + (r() - 0.5) * 0.5, (r() - 0.5) * 0.3, 1.6 + r() * 0.6, (r() - 0.5) * 0.3, 6 + r() * 2, 1.3, cSmoke, 5);
+      }
+      acc[i] += 6 * dt;
+      while (acc[i] >= 1) {
+        acc[i] -= 1;
+        cFlame.setRGB(1, 0.45 + r() * 0.3, 0.1).multiplyScalar(5);
+        embers.emit(p.x + (r() - 0.5) * 0.6, p.y, p.z + (r() - 0.5) * 0.6, (r() - 0.5) * 1.2, 3 + r() * 2, (r() - 0.5) * 1.2, 1.5 + r(), 0.1, cFlame, -0.3);
+      }
+      i++;
+    }
+    // stage 2: the Heart itself spits fire
+    if (dmg > 0.5) emitFire(wp.set(0, PY + 1.9, 0), i, 14 * dmg, 1.4, 0.8 * dmg);
     flames.update(dt);
+    embers.update(dt);
     smoke.update(dt);
   };
   update(0, 0, 1);
