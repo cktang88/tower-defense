@@ -271,6 +271,24 @@ class App {
   }
 
   /** test hook: fast-forward the simulation by `sec` seconds without rendering (keeps the last 0.5s of events for the FX) */
+  /** aim the camera at the densest knot of living enemies (optionally only a given enemy kind index) */
+  focusHorde(dist = 46, type = -1) {
+    const w = this.game.world;
+    const C = 12, cells = new Map<number, { n: number; x: number; z: number }>();
+    for (let i = 0; i < w.eX.length; i++) {
+      if (!w.eAlive[i] || (type >= 0 && w.eType[i] !== type)) continue;
+      const k = Math.floor(w.eX[i] / C) * 1000 + Math.floor(w.eZ[i] / C);
+      const c = cells.get(k) ?? { n: 0, x: 0, z: 0 };
+      c.n++; c.x += w.eX[i]; c.z += w.eZ[i]; cells.set(k, c);
+    }
+    let best: { n: number; x: number; z: number } | null = null;
+    for (const c of cells.values()) if (!best || c.n > best.n) best = c;
+    if (!best) return 0;
+    this.rig.target.set(best.x / best.n, 0, best.z / best.n);
+    this.rig.dist = this.rig.wantDist = dist;
+    return best.n;
+  }
+
   advance(sec: number) {
     const w = this.game.world;
     const steps = Math.round(sec * 30);
