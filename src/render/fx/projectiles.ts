@@ -138,7 +138,7 @@ export class ProjectileRenderer {
     // ---- crystal shards ----
     const crystal = new THREE.OctahedronGeometry(1, 0);
     crystal.scale(0.32, 1.0, 0.32);
-    const crystalNI = crystal.toNonIndexed(); crystalNI.computeVertexNormals();
+    const crystalNI = (crystal.index ? crystal.toNonIndexed() : crystal); crystalNI.computeVertexNormals();
     this.sh = instGeo(crystalNI, this.shCap, ['sA', 'sV', 'sC']);
     {
       const A = attribute('sA', 'vec4'), V = attribute('sV', 'vec4'), Cc = attribute('sC', 'vec4');

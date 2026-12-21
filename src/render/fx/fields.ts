@@ -169,7 +169,7 @@ export class FieldRenderer {
     // ---- tumbling debris rocks pulled in ----
     {
       const rock = new THREE.DodecahedronGeometry(1, 0);
-      const rni = rock.toNonIndexed(); rni.computeVertexNormals();
+      const rni = (rock.index ? rock.toNonIndexed() : rock); rni.computeVertexNormals();
       this.rockGeo = this.wrap(rni);
       const hi = instanceIndex.div(ROCKS);
       const H = el(this.uHoles, hi), B = el(this.uHoleB, hi);
@@ -208,7 +208,7 @@ export class FieldRenderer {
     {
       const cr = new THREE.ConeGeometry(0.35, 1, 5, 1);
       cr.translate(0, 0.5, 0);
-      const cni = cr.toNonIndexed(); cni.computeVertexNormals();
+      const cni = (cr.index ? cr.toNonIndexed() : cr); cni.computeVertexNormals();
       const cap = 400;
       const geo = new THREE.InstancedBufferGeometry();
       geo.setAttribute('position', cni.attributes.position); geo.setAttribute('normal', cni.attributes.normal);
