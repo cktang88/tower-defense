@@ -16,7 +16,7 @@ import { SpritePool } from './particles';
 import { IRON, IRON_HI, WOOD, WOOD_DK, GOLD } from './style';
 
 const STONE = 0x8f877a, STONE2 = 0x7a7368, STONE3 = 0x6a645b;
-const ROOF = 0x36475a, ROOF2 = 0x2c3a4b;
+const ROOF = 0x2f3a48, ROOF2 = 0x262f3b;
 const CLOTH = 0x8e1b1b;
 const HEART = 0xffa53a;
 const sP = (alt = 0): Paint => ({ c: alt === 0 ? STONE : alt === 1 ? STONE2 : STONE3, r: 0.88, j: 0.1 });
@@ -266,6 +266,26 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     b.push(T(0, 0, 0)); merlons(b, K * 2 + 1.2, 0.77, 0.15, 0.9); b.pop();
     b.pop();
   }
+  // gothic pinnacles along the keep parapet
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    for (const off of [-1.6, 1.6]) {
+      const px = Math.sin(a) * (K + 0.5) + Math.cos(a) * off, pz = Math.cos(a) * (K + 0.5) - Math.sin(a) * off;
+      b.add(chamferBox(0.42, 1.6, 0.42, 0.05), T(px, KH + 1.3, pz, 0, a), sP(1));
+      b.add(cone(0.3, 1.5, 4), T(px, KH + 2.85, pz, 0, a + Math.PI / 4), sP(0));
+      for (let k = 0; k < 3; k++) b.add(cone(0.07, 0.25, 4), T(px + Math.sin(a) * 0.18, KH + 2.3 + k * 0.38, pz + Math.cos(a) * 0.18, 0.9, a), sP(0));
+      b.add(octa(0.09), T(px, KH + 3.7, pz, 0, 0, 0, 1, 1.5, 1), { c: 0x2a1406, e: 2.2, ec: HEART });
+    }
+  }
+  // iron spikes on the curtain merlons (gothic menace)
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    for (let k = -3; k <= 3; k++) {
+      if (i === 0 && Math.abs(k) <= 1) continue;
+      const px = Math.sin(a) * (HALF + WALL_T / 2) + Math.cos(a) * k * 2.3, pz = Math.cos(a) * (HALF + WALL_T / 2) - Math.sin(a) * k * 2.3;
+      b.add(cone(0.08, 0.6, 4), T(px, WALL_H + 1.85, pz), ironP);
+    }
+  }
   // corner spires of the keep (corbelled turrets with tall cones)
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 4;
@@ -354,7 +374,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const heartMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0.1 });
   {
     const p = positionLocal;
-    const healthy = vec3(1.0, 0.62, 0.2), hurt = vec3(1.0, 0.12, 0.04);
+    const healthy = vec3(1.0, 0.48, 0.1), hurt = vec3(1.0, 0.1, 0.03);
     const col = mix(hurt, healthy, uLives);
     const pulse = float(0.75).add(sin(uTime.mul(mix(float(6.0), float(1.8), uLives))).mul(0.25));
     const flick = mx_noise_float(vec3(uTime.mul(9), 0, 0)).mul(uDmg).mul(1.2);
@@ -362,7 +382,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     const cracks = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(p.mul(2.7)).add(0.15)))).mul(smoothstep(0.1, 0.9, uDmg));
     const fres = float(1).sub(abs(normalView.dot(positionViewDirection))).pow(2);
     heartMat.colorNode = col.mul(0.6);
-    const glow = col.mul(float(1.1).add(veins.mul(2.4)).add(fres.mul(1.4))).mul(pulse).mul(float(1).sub(flick).max(0.15));
+    const glow = col.mul(float(0.8).add(veins.mul(2.2)).add(fres.mul(1.2))).mul(pulse).mul(float(1).sub(flick).max(0.15));
     heartMat.emissiveNode = mix(glow, vec3(0.02, 0.005, 0.0), cracks.mul(0.92));
   }
   const heart = new THREE.Group();
@@ -465,7 +485,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     rubble[0].visible = dmg > 0.34;
     rubble[1].visible = dmg > 0.67;
     const nf = dmg > 0.66 ? dmgFires.length : dmg > 0.33 ? 3 : 0;
-    for (let i = 0; i < nf; i++) emitFire(dmgFires[i], braz.length + i, 42, 3.2);
+    for (let i = 0; i < nf; i++) emitFire(dmgFires[i], braz.length + i, 55, 5);
     if (dmg > 0.5) emitFire(wp.set(0, PY + 1.8, 0), acc.length - 1, 12 * dmg, 1.3);
     flames.update(dt);
     smoke.update(dt);

@@ -108,7 +108,7 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
   if (ctx.el2) graft(ctx);
   modDress(ctx);
   triggerPlate(ctx);
-  if (ctx.count('giant')) d.headScale = 1 + 0.25 * Math.min(2, ctx.count('giant'));
+  if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
   d.base = ctx.base.build();
   d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
   d.pitch = ctx.pitch && ctx.pitch.vertexCount ? ctx.pitch.build() : null;
@@ -230,7 +230,8 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     d.crown = v3(0, 1.4, -0.15); d.crownParent = 'head';
     d.recoilDist = 0.12;
     d.vents.push(v3(0.9, c.bodyTop + 0.8, 0), v3(-0.9, c.bodyTop + 0.8, 0));
-    d.height = c.bodyTop + 1.9;
+    d.headScale = 1.2;
+    d.height = c.bodyTop + 2.2;
   },
 
   cannon(c) {
@@ -296,7 +297,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
   beam(c) {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.4);
-    const h = 4.6 + lift(c) * 1.5;
+    const h = 4.2 + lift(c);
     stoneRing(b, { r: 1.02, rTop: 0.78, y0, h, courses: 13, blocks: 8, sides: 8, depth: 0.3, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     // gothic buttresses
     for (let i = 0; i < 4; i++) {
@@ -441,7 +442,15 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     let yy = y;
     for (let i = 0; i < segs.length; i++) {
       const [rb, rt, sh] = segs[i];
-      b.add(cyl(rt * 1.414, rb * 1.414, sh, 4), T(0, yy + sh / 2, 0, 0, Math.PI / 4), { c: i % 2 ? s.stone2 : s.stone, r: s.stoneRough * 0.9, j: 0.05 });
+      // dressed ashlar courses, tapering
+      const nc = Math.max(3, Math.round(sh / 0.42));
+      b.add(cyl(rt * 1.414 - 0.06, rb * 1.414 - 0.06, sh, 4), T(0, yy + sh / 2, 0, 0, Math.PI / 4), { c: s.stone2, r: 0.95, j: 0.02 });
+      for (let k = 0; k < nc; k++) {
+        const t0 = (k + 0.5) / nc;
+        const w = (rb + (rt - rb) * t0) * 2;
+        const chh = sh / nc;
+        b.add(chamferBox(w * (0.99 + c.rnd() * 0.02), chh * 0.92, w * (0.99 + c.rnd() * 0.02), 0.05), T(0, yy + chh * (k + 0.5), 0, 0, (c.rnd() - 0.5) * 0.02), { c: (k + i) % 2 ? s.stone : s.stone2, r: s.stoneRough * 0.9, j: 0.06 });
+      }
       // inset panel + rune column on each face
       for (let f = 0; f < 4; f++) {
         const a = f * Math.PI / 2;

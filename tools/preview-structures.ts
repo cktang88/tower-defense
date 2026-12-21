@@ -144,6 +144,7 @@ async function main() {
     } else engine.render();
     frames++;
     if (frames === 3) (window as unknown as { __ready: boolean }).__ready = true;
+    if (frames === 3) (window as unknown as { __stats: unknown }).__stats = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, verts: towersR.group.children.reduce((n, c) => { let k = 0; c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) k += m.geometry.attributes.position.count; }); return n + k; }, 0) };
     requestAnimationFrame(loop);
   };
   void renderer;
