@@ -55,6 +55,8 @@ export default function wraith() {
   body.add(P.ell(h([0, -0.03, 0.12]), [0.085, 0.11, 0.09], eul(-0.15, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.02 })); // the void
   body.add(P.ell(h([0, -0.04, 0.04]), [0.07, 0.09, 0.05], null, { ...hb, mat: dark, k: 0.01 })); // dark face plane at the back of the void
   body.pair((s) => P.ell(h([s * 0.032, -0.02, 0.09]), [0.016, 0.009, 0.006], eul(0, 0, s * -0.25), { ...hb, mat: eyeM })); // cold eyes
+  body.add(P.ell(h([0, -0.1, -0.075]), [0.115, 0.13, 0.085], eul(0.2, 0, 0), { ...hb, mat: robe, k: 0.035 })); // nape of the hood, closed down to the cowl
+  body.add(P.ell([0, 1.24, -0.085], [0.105, 0.16, 0.035], eul(0.08, 0, 0), { bone: 'spine_02', mat: robe, k: 0.03, disp: DISP.folds(0.005, 30), dispAmp: 0.005 })); // cloth over the lower back: bare vertebrae showed there as specks
   // ice-shard crown around the hood
   for (let i = 0; i < 9; i++) {
     const a = (i / 8 - 0.5) * 2.6, r = 0.14;
@@ -94,7 +96,7 @@ export default function wraith() {
   strips.push({ a: Math.PI, top: 1.0, end: 0.2, w: 0.045, spine: true }); // the spine's own trailing rag
   const segsB = [[1.35, 0.78, 'pelvis'], [0.84, 0.44, 'thigh_l'], [0.5, 0.0, 'calf_l']];
   for (const st of strips) {
-    const rr = (y) => (st.spine ? 0.07 : 0.12) * (0.75 + 0.95 * smooth(1.1, 0.3, y)); // narrow under the ribs, flaring into a full hem
+    const rr = (y) => (st.spine ? 0.07 : 0.12) * (0.8 + 1.5 * smooth(1.15, 0.35, y)); // narrow under the ribs, flaring into a full hem
     const fn = (x, y, z) => {
       const lo = smooth(1.15, 0.4, y); // motion grows toward the hem
       const aa = st.a + 0.7 * Math.sin(y * 6 + st.a * 3) * lo; // sideways wave round the body
