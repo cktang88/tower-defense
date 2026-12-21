@@ -10,6 +10,7 @@ import { buildSky } from './sky';
 import { buildChasm } from './chasm';
 import { buildBridgesGeometry } from './bridges';
 import { propMaterial } from './propMat';
+import { applyBridgeDamage } from './bridgeDamage';
 import { buildProps } from './props';
 import { buildPortals } from './portals';
 import { envTime } from './tsl';
@@ -22,6 +23,8 @@ export interface EnvironmentHandle {
   spawnPortals: THREE.Vector3[]; // one per map path spawn, for the game to attach effects
   /** extra: hide decorative props (trees, rocks, ruins, grass...) within r metres, e.g. under a new tower */
   clearArea(x: number, z: number, r: number): void;
+  /** bridge damage, indexed like map.bridges: broken > 0 = collapsed centre span, crack 0..1 = 1 - hp/max */
+  setBridgeState(index: number, broken: number, crack: number): void;
 }
 
 interface Built {
@@ -30,6 +33,7 @@ interface Built {
   spawnPortals: THREE.Vector3[];
   update: (dt: number, time: number) => void;
   clearArea: (x: number, z: number, r: number) => void;
+  setBridgeState: (i: number, broken: number, crack: number) => void;
   dispose: () => void;
 }
 
@@ -40,6 +44,7 @@ function build(engine: Engine, map: MapData): Built {
   const disposers: (() => void)[] = [];
   const updaters: ((dt: number, t: number) => void)[] = [];
   const clearers: ((x: number, z: number, r: number) => void)[] = [];
+  const simState: [number, number][] = [];
 
   // terrain
   const tGeo = buildTerrainGeometry(L);
@@ -64,11 +69,13 @@ function build(engine: Engine, map: MapData): Built {
   // bridges
   const stoneMat = propMaterial(S, { grain: 1, coverage: 0.8 });
   const bridges = buildBridgesGeometry(L, S, map.seed);
-  const bridgeMesh = new THREE.Mesh(bridges.geo, stoneMat);
+  const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8 });
+  const damage = applyBridgeDamage(bridgeMat, S);
+  const bridgeMesh = new THREE.Mesh(bridges.geo, bridgeMat);
   bridgeMesh.name = 'bridges';
   bridgeMesh.castShadow = bridgeMesh.receiveShadow = true;
   objects.push(bridgeMesh);
-  disposers.push(() => { bridges.geo.dispose(); stoneMat.dispose(); });
+  disposers.push(() => { bridges.geo.dispose(); stoneMat.dispose(); bridgeMat.dispose(); });
 
   // spawn gates (3 real lights) + props (remaining light budget)
   const portals = buildPortals(L, map, S);
@@ -96,6 +103,15 @@ function build(engine: Engine, map: MapData): Built {
     objects, terrain, spawnPortals,
     update(dt, t) { for (const u of updaters) u(dt, t); },
     clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },
+    setBridgeState: (i, b, c) => {
+      // several sim bridges can share one rendered span: show the worst state among them
+      simState[i] = [b, c];
+      const o = L.bridgeOwner[i];
+      if (o === undefined) return;
+      let bb = 0, cc = 0;
+      L.bridgeOwner.forEach((oo, k) => { if (oo === o && simState[k]) { bb = Math.max(bb, simState[k][0]); cc = Math.max(cc, simState[k][1]); } });
+      damage.setState(o, bb, cc);
+    },
     dispose() { for (const d of disposers) d(); },
   };
 }
@@ -106,6 +122,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
   engine.scene.add(group);
   let cur = build(engine, map);
   const cleared: [number, number, number][] = [];
+  const bridgeState: [number, number][] = [];
   group.add(...cur.objects);
   const handle: EnvironmentHandle = {
     group,
@@ -119,6 +136,10 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
       cleared.push([x, z, r]);
       cur.clearArea(x, z, r);
     },
+    setBridgeState(i, broken, crack) {
+      bridgeState[i] = [broken, crack];
+      cur.setBridgeState(i, broken, crack);
+    },
     setBiome(b) {
       group.remove(...cur.objects);
       cur.dispose();
@@ -127,6 +148,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
       handle.terrain = cur.terrain;
       handle.spawnPortals = cur.spawnPortals;
       for (const [x, z, r] of cleared) cur.clearArea(x, z, r);
+      bridgeState.forEach((v, i) => v && cur.setBridgeState(i, v[0], v[1]));
     },
   };
   return handle;

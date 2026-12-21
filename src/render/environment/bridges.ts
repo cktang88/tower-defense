@@ -20,7 +20,9 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
   const glow = scaleRGB(hex(S.torch), 7);
   const sc = (base: RGB, v = 0.22) => scaleRGB(base, 1 - v / 2 + rnd() * v);
 
+  const ranges: [number, number][] = [];
   for (const br of L.bridges) {
+    const vStart = gb.vertexCount;
     const ux = br.dz, uz = -br.dx; // across
     const W = br.halfWidth;
     const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(ux, 0, uz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(br.dx, 0, br.dz));
@@ -210,9 +212,23 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
         }
       }
     }
+    ranges.push([vStart, gb.vertexCount]);
   }
   gb.identity();
-  return { geo: gb.build(), lanterns };
+  const geo = gb.build();
+  // per-vertex (bridge index, normalised position along the span) for damage / collapse in the shader
+  const pos = geo.getAttribute('position');
+  const ab = new Float32Array(pos.count * 2);
+  ranges.forEach(([a, b], bi) => {
+    const br = L.bridges[bi];
+    for (let v = a; v < b; v++) {
+      const t = (pos.getX(v) - br.x) * br.dx + (pos.getZ(v) - br.z) * br.dz;
+      ab[v * 2] = bi;
+      ab[v * 2 + 1] = (t - br.t0) / (br.t1 - br.t0);
+    }
+  });
+  geo.setAttribute('aBridge', new THREE.BufferAttribute(ab, 2));
+  return { geo, lanterns };
 }
 
 export type { BridgeSpan };

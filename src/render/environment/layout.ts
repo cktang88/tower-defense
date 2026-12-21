@@ -17,7 +17,8 @@ export interface Layout {
   roadDist: Float32Array; // metres to the nearest path centreline (clamped 30)
   cavity: Float32Array; // blurred height minus height (>0 in hollows)
   wet: Float32Array; // 1 at the chasm rim
-  bridges: BridgeSpan[];
+  bridges: BridgeSpan[]; // rendered spans (near-duplicate sim bridges merged)
+  bridgeOwner: number[]; // map.bridges index -> rendered span index
   chasmDepth: (x: number, z: number) => number;
   chasmHalfWidth: (x: number) => number;
   hAt: (x: number, z: number) => number; // bilinear on render heights
@@ -63,7 +64,15 @@ export function computeLayout(map: MapData): Layout {
   const roadDistAt = (x: number, z: number) => sampleGrid(roadDist, x, z);
 
   // --- bridges: find where the gorge really is along each bridge axis
-  const bridges: BridgeSpan[] = map.bridges.map((b) => {
+  const bridgeOwner: number[] = [];
+  const uniq: MapData['bridges'] = [];
+  for (const b of map.bridges) {
+    const j = uniq.findIndex((u) => Math.hypot(u.x - b.x, u.z - b.z) < 7);
+    if (j >= 0) { bridgeOwner.push(j); continue; }
+    bridgeOwner.push(uniq.length);
+    uniq.push(b);
+  }
+  const bridges: BridgeSpan[] = uniq.map((b) => {
     const dx = Math.sin(b.angle), dz = Math.cos(b.angle);
     const walk = (dir: number) => {
       let t = 0;
@@ -147,7 +156,7 @@ export function computeLayout(map: MapData): Layout {
     wet[gz * N + gx] = 1 - smoothstep(-1, 9 + fbm(x * 0.1, z * 0.1, seed + 4) * 6, d);
   }
 
-  return { N, heights, roadDist, cavity, wet, bridges, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt };
+  return { N, heights, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt };
 }
 
 export const fortressDist = (x: number, z: number) => Math.hypot(x - FORTRESS.x, z - FORTRESS.z);

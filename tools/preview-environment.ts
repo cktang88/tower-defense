@@ -15,6 +15,11 @@ const t0 = performance.now();
 const env = buildEnvironment(engine, map);
 const buildMs = performance.now() - t0;
 w.__env = env;
+// ?bridges=0:1:1,1:0:0.6  -> index:broken:crack
+for (const spec of (new URLSearchParams(location.search).get('bridges') || '').split(',').filter(Boolean)) {
+  const [i, b, c] = spec.split(':').map(Number);
+  env.setBridgeState(i, b || 0, c || 0);
+}
 
 const cam = engine.camera;
 const target = new THREE.Vector3(0, 0, -8);
