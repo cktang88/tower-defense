@@ -2063,7 +2063,8 @@ export class World implements HordeView {
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
-      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map( // keeps the save well inside localStorage quota(p) => ({ ...p, hit: Array.from(p.hit) })),
+      // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
+      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map((p) => ({ ...p, hit: Array.from(p.hit) })),
       fields: this.fields.filter((f) => f.active).map((f) => ({ ...f })),
       pending: this.pending.map((m) => ({ ...m })),
     };
