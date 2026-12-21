@@ -24,7 +24,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   freeze:    { name: 'Freeze',    text: 'Frozen solid: cannot move and takes +50% damage. Bosses cannot be frozen.' },
   shatter:   { name: 'Shatter',   text: 'A frozen foe that dies explodes into ice. Some parts add shards or a bonus cast.' },
   stun:      { name: 'Stun',      text: 'Stops the foe for an instant (0.1s). Heavy foes barely notice.' },
-  venom:     { name: 'Venom',     text: 'Poison that stacks with no cap. On death half the stacks jump to neighbours.' },
+  venom:     { name: 'Venom',     text: 'Poison that stacks, up to 15% of max HP per second. On death half the stacks jump to neighbours.' },
   pull:      { name: 'Pull',      text: 'Drags foes toward the hit and tosses light ones into the air. They take fall damage.' },
   crit:      { name: 'Crit',      text: 'A critical hit deals extra damage (×2, or ×3 with Arcane). Base chance 8%.' },
   gold:      { name: 'Bounty',    text: 'Kills pay extra gold.' },
@@ -103,7 +103,7 @@ const ELEMENT_LINE: Record<ElementId, PartLine> = {
   frost:     { line: 'Chills foes; 5 chills freeze them solid', kws: ['chill', 'freeze', 'shatter'] },
   lightning: { line: '+1 chain jump and a brief stun on every hit', kws: ['chain', 'stun'] },
   gravity:   { line: 'Pulls foes in and lifts light ones up', kws: ['pull', 'knockback'] },
-  poison:    { line: 'Stacks venom without limit; spreads on death', kws: ['venom'] },
+  poison:    { line: 'Stacks venom, spreads on death', kws: ['venom'] },
   arcane:    { line: '+25% crit chance and crits hit ×3', kws: ['crit'] },
   gold:      { line: 'Kills pay double gold; damage grows with your hoard', kws: ['gold'] },
 };

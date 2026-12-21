@@ -172,10 +172,11 @@ export function launchWave(world: World, plan: WavePlan) {
  * +10% resistant to it (cap 50%); unused elements decay 5% per wave. Returns the adapted element.
  */
 export function adaptResistances(world: World): ElementId | null {
-  const total = ALL_ELEMENTS.reduce((s, e) => s + world.waveDamage[e], 0);
+  const dealt = (e: ElementId) => { const d = world.waveDamage[e]; return d === Infinity ? 1e30 : d > 0 ? d : 0; }; // a NaN share would never adapt
+  const total = ALL_ELEMENTS.reduce((s, e) => s + dealt(e), 0);
   let adapted: ElementId | null = null;
   for (const e of ALL_ELEMENTS) {
-    const share = total > 0 ? world.waveDamage[e] / total : 0;
+    const share = total > 0 ? dealt(e) / total : 0;
     const k = ELEMENT_INDEX[e];
     if (share > 0.4 && e !== 'arcane') { world.adaptive[k] = Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt); adapted = e; }
     else world.adaptive[k] = Math.max(0, world.adaptive[k] - 0.05);
