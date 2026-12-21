@@ -5,7 +5,24 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
   positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
+  texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy,
 } from 'three/tsl';
+import { assetUrl } from './kit';
+
+// CC0 Poly Haven detail atlas (stone | wood | metal; R = luminance detail, GB = normal xy), packed by
+// tools/structures-textures.py. Sampled triplanar in object space on every structure surface.
+let detailTex: THREE.Texture | null = null;
+function detailTexture(): THREE.Texture {
+  if (detailTex) return detailTex;
+  detailTex = new THREE.TextureLoader().load(assetUrl('assets/textures/structures/detail.webp'));
+  detailTex.colorSpace = THREE.NoColorSpace;
+  detailTex.anisotropy = 4;
+  detailTex.generateMipmaps = true;
+  detailTex.minFilter = THREE.LinearMipmapLinearFilter;
+  return detailTex;
+}
+/** Strength of the PBR detail layer (0 = off). */
+export const uDetail = uniform(1);
 
 /** Strength of the shadow fill term (1 = default). */
 export const uFill = uniform(1);
@@ -83,9 +100,28 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const crack = smoothstep(0.93, 0.98, ridge).mul(dmgK.mul(0.8)).mul(stoneK.max(0.3));
   // scorch: soot streaks running up the masonry (stretched vertically)
   const scorch = smoothstep(0.05, 0.55, mx_noise_float(vec3(p.x.mul(1.1), p.y.mul(0.16), p.z.mul(1.1)).add(sPhase))).mul(dmgK).mul(0.65);
-  const albedo = desat.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch));
+  // ---- PBR detail (triplanar, object space, ~1.4 m tiles): stone | wood | metal cell picked per vertex
+  const vc = vertexColor();
+  const woodK = smoothstep(0.45, 0.6, vc.x.sub(vc.z).div(vc.x.add(0.01)));
+  const cell = aMat.y.greaterThan(0.5).select(2, woodK.greaterThan(0.5).select(1, 0));
+  const dq = p.mul(0.72);
+  const nl = normalLocal;
+  const wN = pow(abs(nl), vec3(4));
+  const wT = wN.div(wN.x.add(wN.y).add(wN.z).add(0.0001));
+  const dTex = detailTexture();
+  const samp = (uvp: ReturnType<typeof vec2>) => {
+    const u = fract(uvp.x).add(cell).div(3);
+    return texture(dTex, vec2(u, fract(uvp.y))).grad(dFdx(uvp).mul(vec2(1 / 3, 1)), dFdy(uvp).mul(vec2(1 / 3, 1)));
+  };
+  const sX = samp(vec2(dq.z, dq.y)), sY = samp(vec2(dq.x, dq.z)), sZ = samp(vec2(dq.x, dq.y));
+  const dK = uDetail.mul(float(1).sub(aMat.z.min(1)));
+  const dLum = sX.x.mul(wT.x).add(sY.x.mul(wT.y)).add(sZ.x.mul(wT.z)).sub(0.5).mul(2.2).mul(dK);
+  const tX = sX.yz.mul(2).sub(1), tY = sY.yz.mul(2).sub(1), tZ = sZ.yz.mul(2).sub(1);
+  const pert = vec3(0, tX.y, tX.x).mul(wT.x).add(vec3(tY.x, 0, tY.y).mul(wT.y)).add(vec3(tZ.x, tZ.y, 0).mul(wT.z));
+  m.normalNode = transformNormalToView(nl.add(pert.mul(dK.mul(0.85))).normalize());
+  const albedo = desat.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
   m.colorNode = albedo;
-  m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
+  m.roughnessNode = aMat.x.add(n2.mul(0.06)).sub(dLum.mul(0.25)).clamp(0.2, 1);
   m.metalnessNode = aMat.y;
   // emissive: runes/crystals pulse softly; firing flashes; disabled sputters
   const pulse = float(0.82).add(sin(uTime.mul(2.4).add(p.y.mul(1.6)).add(sPhase)).mul(0.18));

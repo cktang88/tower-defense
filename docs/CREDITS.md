@@ -26,3 +26,5 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 - **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0** — CC0 1.0, Kay Lousberg
   (www.kaylousberg.com). Fetched/optimised by `tools/structures-kit.mjs`; piece list in `docs/research/assets.md`.
+- **Poly Haven** Rock Wall 08, Worn Planks, Rusty Metal 02 — CC0 1.0 PBR scans, packed into the structure detail
+  atlas by `tools/structures-textures.py`.

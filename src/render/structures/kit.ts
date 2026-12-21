@@ -108,12 +108,17 @@ function flatten(root: THREE.Object3D): THREE.BufferGeometry {
   return out;
 }
 
+/** Resolve a public asset path against the site base (or the override set by setKitBase). */
+export function assetUrl(path: string) {
+  const base = baseOverride ?? (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+  return base + path;
+}
+
 /** Start loading every kit piece (idempotent). Resolves when all are in (failures are skipped). */
 export function loadKit(): Promise<void> {
   if (loading) return loading;
   const loader = new GLTFLoader();
-  const base = baseOverride ?? (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-  loading = Promise.all(KIT_IDS.map((id) => loader.loadAsync(`${base}assets/models/structures/${id}.glb`).then((gltf) => {
+  loading = Promise.all(KIT_IDS.map((id) => loader.loadAsync(assetUrl(`assets/models/structures/${id}.glb`)).then((gltf) => {
     const geo = flatten(gltf.scene);
     const box = geo.boundingBox!.clone();
     pieces.set(id, { geo, box, size: box.getSize(new THREE.Vector3()) });

@@ -70,6 +70,7 @@ function makeTower(id: number, g: typeof GALLERY[number], x: number, z: number, 
 }
 
 async function main() {
+  setKitBase('../');
   const engine = await createEngine(document.body);
   const { scene, camera, renderer } = engine;
   scene.background = new THREE.Color(0x1d2026);
@@ -143,7 +144,6 @@ async function main() {
     (window as unknown as { __fortress: unknown }).__fortress = fortress;
   }
   // ?kit=1 (any view): wait for the CC0 kit pieces before building
-  setKitBase('../');
   if (q.get('kit') === '1' || view === 'kit') await loadKit();
   if (view === 'kit') {
     // contact sheet of every kit piece, 8 per row, each scaled to ~4 m
