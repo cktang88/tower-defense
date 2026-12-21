@@ -294,7 +294,7 @@ export class HordeRenderer {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
         const close = i === this.closeUpSlot ? this.closeUps.get(t) : null;
-        const lod = close || m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
+        const lod = i === this.closeUpSlot || m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
