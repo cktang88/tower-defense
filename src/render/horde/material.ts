@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, positionGeometry, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
-  clamp, floor, mx_noise_float, normalView, positionView, pow, dot, normalize, saturate, sign, color, uniform,
+  clamp, floor, mx_noise_float, normalView, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output,
 } from 'three/tsl';
 import type { AnimSpec } from './spec';
 
@@ -19,6 +19,10 @@ export const hordeTime = uniform(0);
 export const hordeRimCool = uniform(0.15);
 /** distance value-lift (albedo-tinted, no fresnel so no shimmer): strongest on dark biomes */
 export const hordeFill = uniform(0.08);
+/** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */
+export const hordeEmisK = uniform(1);
+/** debug: bitmask of emissive terms to switch off (see makeTypeMaterial) */
+export const hordeDbg = uniform(0);
 
 export interface TypeMaterialOpts {
   spec: AnimSpec;
@@ -245,28 +249,36 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const far = smoothstep(14, 60, (positionView as N).z.negate());
   const rim = pow(float(1).sub(ndv), 3).mul(mix(float(0.35), float(1.0), far));
 
-  let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
-  emis = emis.add(vec3(0.75, 0.62, 0.45).mul(flash)); // peak < bloom threshold
-  emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
+  const off = (bit: number): N => float(1).sub(floor((hordeDbg as N).div(bit)).mod(2));
+  // Two emissive budgets. `light` is fake lighting (faction rim, fill lift, hit flash, warm under-light): it
+  // brightens the lit colour but must NOT feed the bloom/glow MRT. A huge body (the warlord) covers so many
+  // pixels that bloom on its fill/rim washed it pale and ghostly. `glow` is real self-illumination
+  // (gems, fire, cracks, elite aura, status glints, dissolve edge) and is the only part written to the
+  // post stack's emissive target.
+  let glow: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6))).mul(off(64));
+  let light: N = col.mul(1.4).add(vec3(0.75, 0.62, 0.45).mul(fres.mul(0.7).add(0.06))).mul(flash).mul(off(32));
+  glow = glow.add(vec3(2.4, 0.75, 0.12).mul(fire).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres))).mul(off(16)));
   const rimCol = S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
-  emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
+  light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
-  emis = emis.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))));
+  light = light.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))).mul(off(8)));
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.8).add(0.25));
-    emis = emis.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.35));
-    emis = emis.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.3)));
+    light = light.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.35).mul(off(2)));
+    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.3)).mul(off(2)));
   }
   // hairline cool edge everywhere: keeps red units off red ground
-  emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)));
-  emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));
-  emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack).mul(mix(float(1), float(0.45), far)));
-  emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
-  emis = emis.add(vec3(0.3, 0.8, 0.05).mul(poison.mul(fres.mul(0.9).add(0.04))));
-  emis = emis.add(vec3(0.1, 0.3, 0.6).mul(chill.mul(fres.mul(0.8).add(0.02))));
-  emis = emis.add(vec3(3.0, 1.0, 0.25).mul(edge));
-  mat.emissiveNode = emis;
+  light = light.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)).mul(off(4)));
+  glow = glow.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK).mul(off(128)));
+  glow = glow.add(vec3(2.2, 0.5, 0.06).mul(crack).mul(mix(float(1), float(0.45), far)).mul(off(256)));
+  glow = glow.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))).mul(off(512)));
+  glow = glow.add(vec3(0.3, 0.8, 0.05).mul(poison.mul(fres.mul(0.9).add(0.04))).mul(off(512)));
+  glow = glow.add(vec3(0.1, 0.3, 0.6).mul(chill.mul(fres.mul(0.8).add(0.02))).mul(off(512)));
+  glow = glow.add(vec3(3.0, 1.0, 0.25).mul(edge).mul(off(1024)));
+  glow = glow.mul(hordeEmisK as N);
+  mat.emissiveNode = light.mul(hordeEmisK as N).add(glow);
+  mat.mrtNode = mrt({ output, emissive: glow }); // `output` kept so render targets without a pass MRT still get colour
   mat.maskNode = nd.greaterThan(thr);
 
   if (S.ghost) {

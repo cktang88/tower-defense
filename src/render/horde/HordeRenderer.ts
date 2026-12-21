@@ -6,7 +6,7 @@ import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
-import { makeTypeMaterial, hordeTime, hordeRimCool, hordeFill } from './material';
+import { makeTypeMaterial, hordeTime, hordeRimCool, hordeFill, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
 import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
@@ -39,6 +39,10 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 
 export class HordeRenderer {
   readonly group = new THREE.Group();
+  /** debug handle: scales all horde emissive (1 = normal) */
+  readonly debugEmissive = hordeEmisK;
+  /** debug handle: bitmask of emissive terms to disable (1 rim, 2 boss warm, 4 hairline, 8 fill, 16 burn, 32 flash, 64 part glow, 128 elite) */
+  readonly debugTerms = hordeDbg;
   private bodies: InstPool[] = [];
   private models: ModelDef[] = [];
   private ice: InstPool;
@@ -144,7 +148,7 @@ export class HordeRenderer {
       if (fl > this.prevFlash[i] + 0.05 && time - this.pulseAt[i] > 0.35) this.pulseAt[i] = time;
       this.prevFlash[i] = fl;
       const pulse = Math.max(0, 1 - (time - this.pulseAt[i]) / 0.14);
-      A[2][o] = pulse * (this.isHeavy[t] ? 0.35 : 1); A[2][o + 1] = frozen ? 1 : 0; A[2][o + 2] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (this.isHeavy[t] ? 0.4 : 1) : 0; // big bodies: fire licks, not a full-body wash A[2][o + 3] = dissolve;
+      A[2][o] = pulse * (this.isHeavy[t] ? 0.25 : 1); A[2][o + 1] = frozen ? 1 : 0; A[2][o + 2] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (this.isHeavy[t] ? 0.4 : 1) : 0; // big bodies: fire licks, not a full-body wash A[2][o + 3] = dissolve;
       const aff = v.eAffix[i] & 255;
       A[3][o] = Math.min(1, v.eChill[i] / 5); A[3][o + 1] = Math.min(1, v.ePoison[i] / 5); A[3][o + 2] = this.seed[i]; A[3][o + 3] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
       A[4][o] = ELITE_RGB[aff * 3]; A[4][o + 1] = ELITE_RGB[aff * 3 + 1]; A[4][o + 2] = ELITE_RGB[aff * 3 + 2]; A[4][o + 3] = 0;

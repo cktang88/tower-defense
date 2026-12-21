@@ -513,7 +513,7 @@ function shaman(): ModelDef {
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
 function boss(): ModelDef {
   const b = new ModelBuilder();
-  const D = { c: 0x9a3020, r: 0.5 }, DD = { c: 0x5e1c14, r: 0.6 }; // lifted hide: reads on dark inferno ground
+  const D = { c: 0x7a2016, r: 0.5 }, DD = { c: 0x3e100c, r: 0.6 }; // lifted hide: reads on dark inferno ground
   const BI = { c: 0x6a6a74, r: 0.42, m: 0.85 }; // brighter gunmetal armour
   // digitigrade legs
   const hip: V3 = [0.62, 3.35, 0], knee: V3 = [0.72, 2.15, 0.55], ankle: V3 = [0.74, 0.8, -0.3], toe: V3 = [0.74, 0.12, 0.15];
