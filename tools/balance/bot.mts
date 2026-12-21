@@ -1,8 +1,8 @@
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
 (globalThis as any).performance ??= { now: () => Date.now() };
-const { Game } = await import('/home/user/tower-defense/src/game/game');
-const { recipeCost } = await import('/home/user/tower-defense/src/sim/recipe');
+const { Game } = await import('../../src/game/game');
+const { recipeCost } = await import('../../src/sim/recipe');
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
 // optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
@@ -23,6 +23,7 @@ let steps = 0;
 while (steps++ < 5e6) {
   const r = g.run;
   if (r.phase === 'victory' || r.phase === 'defeat') break;
+  if (r.phase === 'build' && (r as any).keystoneOffer) { (g as any).chooseKeystone(0); continue; }
   if (r.phase === 'draft' && mode === 'smart') {
     const d = r.draft!;
     const score = (c: any) => c.kind === 'relic' ? 3 : c.kind === 'part' ? 2.5 : c.kind === 'event' ? (c.id === 'tithe' || c.id === 'bounty' ? 2.8 : 0) : c.kind === 'gold' ? 1 : 0.5;
@@ -45,7 +46,7 @@ while (steps++ < 5e6) {
     let k = 0;
     for (const e of evo) if (g.recipeUnlocked(e) && k < 4) { if (e.mods.length <= 3) r.blueprints[k++] = e; }
     for (const t of g.world.towers) {
-      const tier = (await import('/home/user/tower-defense/src/sim/specs')).pendingSpecTier(t.level, t.specs);
+      const tier = (await import('../../src/sim/specs')).pendingSpecTier(t.level, t.specs);
       if (tier >= 0) g.chooseSpec(t.id, ['barrage', 'tempest', 'cataclysm'][tier]);
     }
     const top = [...g.world.towers].sort((a, b) => b.level - a.level);
@@ -69,8 +70,13 @@ while (steps++ < 5e6) {
     const livesBefore = g.world.lives;
     g.startWave();
     let t = 0;
-    while (g.run.phase === 'wave' && t < 900) { g.update(0.05); t += 0.05; }
-    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} t=${t.toFixed(0)}s kills=${g.world.stats.kills}`);
+    // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
+    let reach = 0, tick = 0;
+    while (g.run.phase === 'wave' && t < 900) {
+      g.update(0.05); t += 0.05;
+      if (++tick % 10 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
+    }
+    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}`);
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
       for (let i=0;i<w.eCount;i++) if (w.eAlive[i]) log.push(`  #${i} type=${w.eType[i]} x=${w.eX[i].toFixed(1)} y=${w.eY[i].toFixed(1)} z=${w.eZ[i].toFixed(1)} hp=${w.eHp[i].toFixed(0)}/${w.eMaxHp[i].toFixed(0)} air=${w.eAir[i]} buried=${w.eBuried[i]} path=${w.ePath[i]} s=${w.eS[i].toFixed(1)} stun=${w.eStun[i].toFixed(1)} held=${w.eHeld[i].toFixed(1)} dying=${w.eDying[i]} speed=${w.eSpeed[i].toFixed(2)} vy=${w.eVy[i].toFixed(2)}`);
       break; }
