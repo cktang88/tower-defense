@@ -12,7 +12,7 @@ export default function skeleton() {
     hip: [0.09, 0.94, 0.0], knee: [0.1, 0.51, 0.02], ankle: [0.1, 0.09, -0.02], ball: [0.11, 0.02, 0.1],
   };
   const rig = humanoid(L);
-  const boneM = mat(0xc2b38c, {
+  const boneM = mat(0xdcd0ae, {
     r: 0.6, wear: 0.5, dirt: 0.9, name: 'bone',
     paint: (x, y, z, c) => tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.6), 0x3e3424, smooth(0.6, 0.1, y) * 0.5),
   });

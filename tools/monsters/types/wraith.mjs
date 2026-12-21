@@ -12,7 +12,7 @@ export default function wraith() {
     hip: [0.08, 0.96, 0.0], knee: [0.09, 0.58, 0.02], ankle: [0.09, 0.22, 0.0], ball: [0.09, 0.16, 0.08],
   };
   const rig = humanoid(L);
-  const robe = mat(0x2c3a4a, {
+  const robe = mat(0x4e6278, {
     r: 0.9, name: 'robe', paint: (x, y, z, c) => tint(tint(c, 0x6e8aa4, smooth(1.0, 1.55, y) * 0.55), 0x101820, smooth(0.25, 0.7, fbm(x * 8, y * 14, z * 8, 2)) * 0.5),
   });
   const dark = mat(0x05080c, { r: 1 });

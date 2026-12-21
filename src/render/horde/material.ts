@@ -25,8 +25,8 @@ export const hordeValue = uniform(1);
 export const hordeRimK = uniform(1);
 /** per-biome readability settings, applied by HordeRenderer.setBiome (and the lightrender biome scenes) */
 export const HORDE_BIOME_VIEW: Record<string, { rimCool: number; fill: number; value: number; rimK: number }> = {
-  barrows: { rimCool: 0.1, fill: 0.35, value: 1, rimK: 1 },
-  frost: { rimCool: 0.0, fill: 0.0, value: 0.35, rimK: 0.35 },
+  barrows: { rimCool: 0.1, fill: 0.7, value: 1, rimK: 1 },
+  frost: { rimCool: 0.0, fill: 0.0, value: 0.3, rimK: 0.1 },
   inferno: { rimCool: 0.45, fill: 0.42, value: 1, rimK: 1 },
 };
 export function applyHordeBiome(biome: string): void {
