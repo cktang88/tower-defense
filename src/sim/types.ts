@@ -84,6 +84,8 @@ export interface Projectile {
   towerId: number;
   // render-only trail helpers
   px: number; py: number; pz: number;
+  /** render-only: where a mine / familiar left its tower (launcher lip, kennel door); see src/sim/muzzles-area.ts */
+  sx?: number; sy?: number; sz?: number;
 }
 
 /** A persistent area: black hole, burning ground, frost patch, venom cloud, static field, mine. */
@@ -107,8 +109,10 @@ export type FxEvent =
   | { t: 'shatter'; x: number; y: number; z: number; scale: number }
   /** x/y/z: the barrel tip; dx/dy/dz: unit barrel direction when the delivery has a rig (src/sim/muzzles.ts) */
   | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId; dx?: number; dy?: number; dz?: number; size?: number }
-  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
-  | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId }
+  /** sx/sy/sz: where the meteor falls from (sky point back along the tower's aim, or a parent crater for split fragments) */
+  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number }
+  /** towerId: a tower's own pulse (drawn from its crystal, ring from its foot at ground y `gy`) */
+  | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId; towerId?: number; gy?: number }
   /** earth-shaking ground slam (golem): radial cracks, dust wall, chunks; no runes */
   | { t: 'quake'; x: number; y: number; z: number; radius: number }
   | { t: 'land'; x: number; y: number; z: number; heavy: boolean }
