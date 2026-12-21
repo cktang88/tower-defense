@@ -19,4 +19,6 @@ export const flags = {
   cam: q.get('cam') || '',
   skipMenu: b('play') || !!q.get('demo') || b('fast'),
   speed: Number(q.get('speed') || 1) || 1,
+  /** ?kaykit=1: use the KayKit chibi horde models (off by default: wrong proportions for this game) */
+  kaykit: b('kaykit'),
 };
