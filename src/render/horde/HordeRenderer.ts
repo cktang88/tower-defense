@@ -49,7 +49,7 @@ const LOD0_SIZE_PER_100M = 5.5;
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
  * ?sculpt=all or ?sculpt=goblin,orc,... overrides it (see main.ts).
  */
-export const SCULPT_DEFAULT: readonly string[] = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'juggernaut'];
+export const SCULPT_DEFAULT: readonly string[] = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'juggernaut', 'wraith'];
 
 export class HordeRenderer {
   readonly group = new THREE.Group();
