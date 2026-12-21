@@ -1,0 +1,26 @@
+{
+  "name": "cataclysm-foundry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/",
+    "shot": "node scripts/shot.mjs"
+  },
+  "dependencies": {
+    "lygia": "^1.4.1",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0",
+    "three.quarks": "^0.18.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4"
+  }
+}
