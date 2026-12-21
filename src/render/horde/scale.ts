@@ -9,6 +9,6 @@ export const RENDER_SCALE: readonly number[] = [
   1.2, // burrower
   1.52, // shaman
   1.15, // boss
-  1.25, // wraith
+  1.4, // wraith
   1.1, // juggernaut
 ];
