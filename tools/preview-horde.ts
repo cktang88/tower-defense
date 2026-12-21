@@ -1,0 +1,148 @@
+// Preview: horde renderer. ?view=lineup|crowd|type  ?type=N (with view=type)  ?fast=1  ?cam=x,y,z,tx,ty,tz  ?t=seconds (time offset)
+import * as THREE from 'three/webgpu';
+import { mx_noise_float, positionWorld, vec3, mix, float } from 'three/tsl';
+import { createEngine } from '../src/render/engine';
+import { flags } from '../src/flags';
+import { HordeRenderer } from '../src/render/horde';
+import { MAX_ENEMIES, type HordeView } from '../src/sim/types';
+import { ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
+
+const q = new URLSearchParams(location.search);
+const view = q.get('view') || 'lineup';
+const one = Number(q.get('type') || 0);
+const t0 = Number(q.get('t') || 0);
+
+function makeView(n: number): HordeView {
+  return {
+    eCount: 0, eAlive: new Uint8Array(n), eType: new Uint8Array(n), eX: new Float32Array(n), eY: new Float32Array(n), eZ: new Float32Array(n),
+    eYaw: new Float32Array(n), eHp: new Float32Array(n), eMaxHp: new Float32Array(n), eScale: new Float32Array(n), eAnim: new Float32Array(n),
+    eAir: new Uint8Array(n), eSpin: new Float32Array(n), eFlash: new Float32Array(n), eFrozen: new Float32Array(n), eChill: new Float32Array(n),
+    eBurn: new Float32Array(n), ePoison: new Float32Array(n), eShield: new Float32Array(n), eAffix: new Uint16Array(n), eBuried: new Uint8Array(n),
+    eDying: new Float32Array(n),
+  };
+}
+
+let s = 12345;
+const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+
+async function main() {
+  const engine = await createEngine(document.body);
+  const { scene, camera } = engine;
+  scene.background = new THREE.Color(0x1d2026);
+  scene.fog = new THREE.Fog(0x1d2026, 80, 260);
+  const gmat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
+  const n = mx_noise_float(positionWorld.mul(0.15)).mul(0.5).add(mx_noise_float(positionWorld.mul(0.9)).mul(0.25));
+  gmat.colorNode = mix(vec3(0.075, 0.07, 0.05), vec3(0.15, 0.135, 0.095), n.add(0.5).clamp(0, 1)).mul(float(1));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), gmat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  scene.add(new THREE.HemisphereLight(0x9fb0c8, 0x2a2016, 1.2));
+  const sun = new THREE.DirectionalLight(0xffd9a8, 3.2);
+  sun.position.set(-30, 50, 35);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const sc = sun.shadow.camera as THREE.OrthographicCamera;
+  sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.far = 200;
+  scene.add(sun);
+
+  const horde = new HordeRenderer(engine);
+  const v = makeView(MAX_ENEMIES);
+  const labels: { i: number; el: HTMLDivElement }[] = [];
+  const labelBox = document.getElementById('labels')!;
+  const speed = new Float32Array(MAX_ENEMIES);
+  const kind: number[] = []; // 0 static, 1 marcher
+
+  const add = (type: number, x: number, z: number, yaw = 0): number => {
+    const i = v.eCount++;
+    v.eAlive[i] = 1; v.eType[i] = type; v.eX[i] = x; v.eZ[i] = z; v.eYaw[i] = yaw; v.eScale[i] = 1;
+    v.eMaxHp[i] = ENEMY_TYPES[type].hp; v.eHp[i] = v.eMaxHp[i]; v.eAnim[i] = rnd() * 6.28;
+    kind[i] = 0;
+    return i;
+  };
+
+  if (view === 'lineup' || view === 'type') {
+    const types = view === 'type' ? [one] : ENEMY_TYPES.map((_, i) => i);
+    let x = 0;
+    const xs: number[] = [];
+    for (const t of types) { const r = ENEMY_TYPES[t].radius * (t === 5 ? 1.4 : 1.15) + 0.35; x += r; xs.push(x); x += r; }
+    const mid = x / 2;
+    types.forEach((t, k) => {
+      const i = add(t, xs[k] - mid, 0, view === 'type' ? Number(q.get('yaw') || 0.5) : 0.35);
+      speed[i] = 0;
+      const el = document.createElement('div');
+      el.innerHTML = `${ENEMY_TYPES[t].name}<small>${t} · ${ENEMY_TYPES[t].kind}</small>`;
+      labelBox.appendChild(el);
+      labels.push({ i, el });
+    });
+    if (view === 'type') {
+      const h = ENEMY_TYPES[one].height;
+      const d = Math.max(3.2, h * 2.1);
+      camera.position.set(0, h * 0.75 + d * 0.35, d);
+      camera.lookAt(0, h * 0.5 + (ENEMY_TYPES[one].flying ? 1 : 0), 0);
+    } else {
+      camera.position.set(0, 9, 30);
+      camera.lookAt(0, 2.6, 0);
+    }
+  } else {
+    // marching crowd along -z toward the camera side, mixed statuses
+    const mix = [0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 6, 8];
+    for (let k = 0; k < 2000; k++) {
+      const t = k < 6 ? [4, 9, 7, 5, 5, 4][k] : mix[Math.floor(rnd() * mix.length)];
+      const i = add(t, (rnd() - 0.5) * 34, -70 + rnd() * 110, 0);
+      if (k === 2) { v.eX[i] = 0; v.eZ[i] = -20; }
+      kind[i] = 1;
+      speed[i] = ENEMY_TYPES[t].speed * (0.8 + rnd() * 0.3);
+      const r = rnd();
+      if (r < 0.05) v.eFrozen[i] = 3;
+      else if (r < 0.1) v.eBurn[i] = 3;
+      else if (r < 0.13) v.ePoison[i] = 4;
+      else if (r < 0.17) v.eChill[i] = 4;
+      if (rnd() < 0.04) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.vampiric | AFFIX.hasted, AFFIX.frozenSoul, AFFIX.shielded][Math.floor(rnd() * 5)]; v.eScale[i] = 1.2; }
+      if (rnd() < 0.03) v.eShield[i] = 40;
+      if (rnd() < 0.3) v.eHp[i] = v.eMaxHp[i] * (0.2 + rnd() * 0.7);
+      if (t === 5 && rnd() < 0.5) v.eBuried[i] = 1;
+      if (rnd() < 0.025) { v.eAir[i] = 1; v.eY[i] = 2 + rnd() * 6; }
+      if (k < 6) { v.eHp[i] = v.eMaxHp[i] * 0.6; }
+    }
+    camera.position.set(0, 42, 42);
+    camera.lookAt(0, 0, -6);
+  }
+  if (flags.cam) { const c = flags.cam.split(',').map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
+
+  const tmp = new THREE.Vector3();
+  let last = performance.now();
+  let time = t0;
+  let frames = 0;
+  const loop = () => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    time += dt;
+    for (let i = 0; i < v.eCount; i++) {
+      const t = v.eType[i];
+      if (kind[i] === 1) {
+        if (v.eFrozen[i] > 0) continue;
+        const sp = speed[i] * (v.eChill[i] > 0 ? 0.6 : 1);
+        v.eZ[i] += sp * dt;
+        if (v.eZ[i] > 40) v.eZ[i] -= 110;
+        v.eAnim[i] += sp * dt * (6.28 / (0.9 * ENEMY_TYPES[t].height));
+        if (v.eAir[i]) { v.eSpin[i] += dt * 4; v.eY[i] = 2 + Math.abs(Math.sin(time * 0.8 + i)) * 6; }
+        v.eFlash[i] = Math.max(0, Math.sin(time * 3 + i * 1.7) * 3 - 2.4);
+      } else {
+        v.eAnim[i] += dt * 4.0 * (1.9 / ENEMY_TYPES[t].height + 0.3);
+      }
+    }
+    horde.update(v, dt, time);
+    engine.render();
+    for (const l of labels) {
+      const i = l.i;
+      tmp.set(v.eX[i], v.eY[i] - 0.15, v.eZ[i] + ENEMY_TYPES[v.eType[i]].radius).project(camera);
+      l.el.style.left = `${(tmp.x * 0.5 + 0.5) * innerWidth}px`;
+      l.el.style.top = `${(-tmp.y * 0.5 + 0.5) * innerHeight}px`;
+    }
+    if (++frames === 3) (window as unknown as { __ready: boolean }).__ready = true;
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+main();

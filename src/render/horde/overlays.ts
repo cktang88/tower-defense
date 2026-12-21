@@ -1,0 +1,141 @@
+// Shared instanced overlays drawn around enemies: ice shells (frozen), ward bubbles (shield),
+// dirt mounds (buried burrowers), crisp billboard health bars and ground contact blobs.
+import * as THREE from 'three/webgpu';
+import {
+  attribute, positionGeometry, normalGeometry, normalLocal, Fn, vec2, vec3, vec4, float, sin, mix, smoothstep, clamp, max, length, uv,
+  pow, dot, normalize, saturate, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, step, abs, fract,
+} from 'three/tsl';
+import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
+import { hordeTime, rotY } from './material';
+
+type N = any;
+const P = Math.PI;
+
+function instXform(scaleXZ: N, scaleY: N): N {
+  const iPos = attribute('iPos', 'vec4') as N;
+  return Fn(() => {
+    const p = (positionGeometry as N).mul(vec3(scaleXZ, scaleY, scaleXZ));
+    normalLocal.assign(rotY(normalGeometry, iPos.w));
+    return rotY(p, iPos.w).add(iPos.xyz);
+  })();
+}
+
+// ---------------------------------------------------------------- ice shell
+export function iceShellGeometry(): THREE.BufferGeometry {
+  const b = new ModelBuilder();
+  const ice = { c: 0xcfefff, r: 0.12, e: 0.0 };
+  b.add(lathe([[0.75, 0], [0.92, 0.25], [0.88, 0.7], [0.6, 1.0], [0.2, 1.12], [0, 1.14]], 9), { c: 0xa8dcff, r: 0.1 });
+  let s = 3;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 16; i++) {
+    const a = r() * P * 2, y = 0.05 + r() * 0.9, rr = 0.75 + r() * 0.2;
+    const h = 0.35 + r() * 0.45;
+    const tilt = 0.5 + r() * 0.6;
+    b.add(xf(shard(0.1 + r() * 0.08, h, 5, 0.3), [Math.sin(a) * rr, y, Math.cos(a) * rr], [Math.cos(a) * tilt, 0, -Math.sin(a) * tilt]), ice);
+  }
+  for (let i = 0; i < 3; i++) b.add(xf(shard(0.12, 0.6, 5, 0.3), [(i - 1) * 0.25, 1.0, 0], [0, 0, (i - 1) * 0.5]), ice);
+  return b.build();
+}
+
+export function iceShellMaterial(): THREE.MeshStandardNodeMaterial {
+  const iSz = attribute('iSz', 'vec4') as N;
+  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
+  m.positionNode = instXform(iSz.x.mul(iSz.w), iSz.y.mul(iSz.w));
+  const V = normalize((positionView as N).negate());
+  const fres = pow(float(1).sub(saturate(dot(normalView, V))), 2);
+  m.colorNode = vec4(attribute('color', 'vec3'), 1);
+  m.roughnessNode = float(0.12);
+  m.metalnessNode = float(0.0);
+  m.emissiveNode = vec3(0.35, 0.75, 1.1).mul(fres.mul(1.4).add(0.12));
+  m.opacityNode = fres.mul(0.45).add(0.38);
+  return m;
+}
+
+// ---------------------------------------------------------------- shield bubble
+export function shieldGeometry(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  return g;
+}
+export function shieldMaterial(): THREE.MeshBasicNodeMaterial {
+  const iSz = attribute('iSz', 'vec4') as N;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  m.positionNode = instXform(iSz.x, iSz.y);
+  const V = normalize((positionView as N).negate());
+  const fres = pow(float(1).sub(abs(dot(normalView, V))), 2.5);
+  const T = hordeTime as N;
+  const hex = mx_noise_float((positionGeometry as N).mul(5).add(vec3(0, T.mul(0.8), 0)));
+  const bands = smoothstep(0.85, 1.0, fract((positionGeometry as N).y.mul(6).sub(T.mul(0.7))));
+  const a = fres.mul(0.9).add(0.05).add(smoothstep(0.35, 0.6, hex).mul(0.12)).add(bands.mul(0.08)).mul(iSz.w);
+  m.colorNode = vec4(vec3(0.62, 0.5, 1.0).mul(a.mul(1.8)), 1);
+  return m;
+}
+
+// ---------------------------------------------------------------- burrow mound
+export function moundGeometry(): THREE.BufferGeometry {
+  const b = new ModelBuilder();
+  b.add(lathe([[1.0, 0], [0.85, 0.12], [0.55, 0.3], [0.25, 0.4], [0, 0.42]], 12), { c: 0x4a3a2a, r: 0.95 }, { grad: 0.4, jit: 0.15 });
+  b.add(lathe([[1.25, 0.0], [1.0, 0.07], [0.8, 0.0]], 14), { c: 0x3a2c1e, r: 1 }, { jit: 0.2 });
+  let s = 11;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 14; i++) {
+    const a = r() * P * 2, d = 0.3 + r() * 0.95, sz = 0.07 + r() * 0.12;
+    b.add(xf(box(sz * 1.3, sz, sz, sz * 0.25), [Math.sin(a) * d, 0.42 * (1 - d * d * 0.7) + sz * 0.2, Math.cos(a) * d], [r() * 3, r() * 3, r() * 3]), { c: r() > 0.5 ? 0x6b5d4c : 0x544838, r: 0.9 });
+  }
+  for (let i = 0; i < 3; i++) b.add(xf(shard(0.05, 0.3, 4), [Math.sin(i * 2.1) * 0.3, 0.3, Math.cos(i * 2.1) * 0.3 + 0.2], [0.5, i * 2.1, 0]), { c: 0x3e3024, r: 0.45, m: 0.2 }); // carapace spikes poking out
+  return b.build();
+}
+export function moundMaterial(): THREE.MeshStandardNodeMaterial {
+  const iPos = attribute('iPos', 'vec4') as N;
+  const iSz = attribute('iSz', 'vec4') as N;
+  const T = hordeTime as N;
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.positionNode = Fn(() => {
+    const p0 = positionGeometry as N;
+    const heave = sin(T.mul(9).add(iSz.z).add(p0.x.mul(3)).add(p0.z.mul(2))).mul(0.06).mul(smoothstep(0.0, 0.4, p0.y));
+    const p = vec3(p0.x, p0.y.mul(float(1).add(heave)), p0.z).mul(vec3(iSz.x, iSz.x, iSz.x));
+    normalLocal.assign(rotY(normalGeometry, iPos.w));
+    return rotY(p, iPos.w).add(iPos.xyz);
+  })();
+  m.colorNode = vec4(attribute('color', 'vec3'), 1);
+  m.roughnessNode = attribute('mat', 'vec3').x;
+  return m;
+}
+
+// ---------------------------------------------------------------- health bars (billboards)
+/** iPos = x, top y, z, fill 0..1 ; iSz = world width, kind (0 normal, 1 elite, 2 boss), chip fill, unused */
+export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
+  const iPos = attribute('iPos', 'vec4') as N;
+  const iSz = attribute('iSz', 'vec4') as N;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false });
+  const mv = cameraViewMatrix.mul(vec4(iPos.xyz, 1)) as N;
+  const depth = mv.z.negate();
+  const w = max(iSz.x, depth.mul(0.03));
+  const h = max(w.mul(0.12), depth.mul(0.0055));
+  const off = (positionGeometry as N).xy.mul(vec2(w, h));
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(mv.xy.add(off), mv.z, 1));
+  const u = uv() as N;
+  // border in pixels-ish: fraction of height
+  const bx = h.mul(0.16).div(w), by = float(0.16);
+  const inner = step(bx, u.x).mul(step(u.x, float(1).sub(bx))).mul(step(by, u.y)).mul(step(u.y, float(1).sub(by)));
+  const ix = clamp(u.x.sub(bx).div(float(1).sub(bx.mul(2))), 0, 1);
+  const fill = step(ix, iPos.w);
+  const chip = step(ix, iSz.z).mul(float(1).sub(fill));
+  const kind = iSz.y;
+  const red = mix(vec3(0.75, 0.08, 0.06), vec3(0.95, 0.22, 0.08), smoothstep(0.3, 1.0, u.y));
+  const frame = mix(vec3(0.05, 0.04, 0.04), mix(vec3(0.85, 0.62, 0.18), vec3(1.0, 0.3, 0.15), step(1.5, kind)), step(0.5, kind));
+  const bg = vec3(0.12, 0.03, 0.03);
+  const c = mix(frame, mix(mix(bg, vec3(0.95, 0.85, 0.7), chip), red, fill), inner);
+  m.colorNode = vec4(c as N, 0.95);
+  return m;
+}
+
+// ---------------------------------------------------------------- contact blob shadows
+export function blobMaterial(): THREE.MeshBasicNodeMaterial {
+  const iPos = attribute('iPos', 'vec4') as N;
+  const iSz = attribute('iSz', 'vec4') as N;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x), 0.04, (positionGeometry as N).y.mul(iSz.x)).add(iPos.xyz);
+  const d = length((uv() as N).mul(2).sub(1));
+  m.colorNode = vec4(vec3(0.02, 0.015, 0.02) as N, float(1).sub(smoothstep(0.25, 1.0, d)).mul(iSz.y));
+  return m;
+}
