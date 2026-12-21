@@ -21,7 +21,7 @@ body { cursor: var(--cursor); }
 [data-act], button, .tog { cursor: var(--cursor-act); }
 #app { position: fixed; inset: 0; }
 #app canvas { display: block; }
-#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; container: ui / size; } /* zoomed by the UI-scale setting: layout queries use @container ui */
 #ui > * { pointer-events: auto; }
 .hidden { display: none !important; }
 h1, h2, h3 { font-family: 'Cinzel', serif; letter-spacing: 0.08em; margin: 0; font-weight: 700; }
@@ -110,9 +110,10 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .tog .gi { width: 18px; height: 18px; }
 
 /* ---------------------------------------------------------------- top-centre column under the banner */
-#stack { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 4; }
+#stack { position: absolute; top: 142px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 4; }
 #stack > * { pointer-events: auto; }
 #stack > #toasts, #stack > #tutorial { pointer-events: none; }
+#tutorial { order: 0; } #bossbar { order: 1; } #adapt { order: 2; } #toasts { order: 3; }
 /* notices under the banner */
 #adapt { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 780px; }
 #adapt.below-boss .remind { display: none; }
@@ -246,7 +247,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .parch .btn { color: #eadcbc; }
 
 /* ---------------------------------------------------------------- boss bar on a horned iron rail */
-#bossbar { width: 46vw; min-width: 460px; text-align: center; padding: 0 4px;
+#bossbar { width: 46cqw; min-width: 420px; text-align: center; padding: 0 4px;
   border-style: solid; border-width: 17px 48px; border-image: var(--rail) var(--rail-slice) fill / 17px 48px stretch; }
 #bossbar .nm { font-family: 'Cinzel'; font-weight: 700; color: #ffc0a8; text-shadow: 0 1px 2px #000, 0 0 8px #000; font-size: 16px; line-height: 1.2; letter-spacing: 0.12em; display: flex; align-items: center; justify-content: center; gap: 6px; margin: -8px 0 2px; }
 #bossbar .nm .gi { width: 20px; height: 20px; }
@@ -261,7 +262,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #toasts { display: flex; flex-direction: column; gap: 0; align-items: center; pointer-events: none; z-index: 4; }
 .toast { padding: 9px 70px; font-family: 'Cinzel'; font-size: 16px; text-shadow: 0 1px 0 #000, 0 0 8px #000; color: var(--bone); max-width: 600px; text-align: center; justify-content: center;
   background: var(--smoke) center / 100% 100% no-repeat; animation: tin 0.3s ease-out; display: flex; align-items: center; gap: 8px; }
-.toast .gi { width: 22px; height: 22px; }
+.toast { display: block; }
+.toast .gi { width: 22px; height: 22px; margin-right: 6px; }
 .toast.good { color: #b8ff9a; } .toast.bad { color: #ff9a8a; } .toast.epic { color: var(--gold-hi); text-shadow: 0 0 10px #ff6a1a, 0 1px 0 #000; }
 @keyframes tin { from { opacity: 0; transform: translateY(-10px); } }
 #banner { position: absolute; top: 26%; left: 0; right: 0; text-align: center; pointer-events: none; font-family: 'Pirata One', 'Cinzel', serif; font-size: 72px; line-height: 1.05;
@@ -284,7 +286,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .tt-foot { font-family: 'IM Fell English', serif; font-style: italic; color: #a89c84; font-size: 14px; margin-top: 4px; }
 
 /* ---------------------------------------------------------------- key help + tutorial */
-#help { position: absolute; left: 150px; bottom: 6px; font-size: 14px; color: var(--txt2); padding: 0 4px; line-height: 1.7; max-width: 600px; background: none; filter: none;
+#help { position: absolute; left: 10px; top: 10px; font-size: 14px; color: var(--txt2); padding: 0 4px; line-height: 1.7; max-width: 600px; background: none; filter: none;
   border-width: 12px; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; }
 #help .keys { display: none; }
 #help:hover .keys { display: inline; }
@@ -324,17 +326,20 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 
 /* the Arcane Forge */
 #forge .panel { width: 1180px; }
+#forge h1 { font-size: 26px; padding-bottom: 8px; }
+#forge .forge-summary { margin-top: 4px; }
 .forge-intro { text-align: center; color: var(--txt2); font-size: 15px; }
 .forge-grid { display: grid; grid-template-columns: 1fr 1fr 1.55fr 1fr; gap: 12px; margin-top: 6px; }
 .forge-col h3 { font-size: 15px; color: var(--gold-hi); padding-bottom: 8px; margin-bottom: 6px; background: var(--divider) center bottom / 100% 8px no-repeat; }
-.runes { display: flex; flex-wrap: wrap; gap: 3px; }
+.runes { display: flex; flex-wrap: wrap; gap: 6px 3px; padding-bottom: 6px; }
 .rune { position: relative; display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 14px; min-width: 0; flex: 1 1 112px; color: var(--bone); min-height: 34px; line-height: 1.05;
   border-style: solid; border-width: 9px; border-image: var(--btn) var(--btn-slice) fill / 9px stretch; }
 .rune:hover { border-image-source: var(--btn-hover); }
 .rune .g { display: grid; place-items: center; }
 .rune .g .gi { width: 24px; height: 24px; }
-.rune > span:nth-child(2) { flex: 1; min-width: 0; }
-.rune .c { margin-left: auto; color: var(--goldel); font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.rune > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* the price hangs under the chip like a stamped tag */
+.rune .c { position: absolute; right: 4px; bottom: -10px; color: var(--goldel); font-family: 'Cinzel'; font-weight: 700; font-size: 14px; line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; gap: 1px; text-shadow: 0 1px 1px #000, 0 0 3px #000, 0 0 3px #000; }
 .rune .c .gi { width: 16px; height: 16px; }
 .rune::after { content: ''; position: absolute; top: -8px; right: -8px; width: 13px; height: 13px; background: var(--gem-0) center / contain no-repeat; }
 .rune.r1::after { background-image: var(--gem-1); } .rune.r2::after { background-image: var(--gem-2); } .rune.r3::after { background-image: var(--gem-3); }
@@ -416,7 +421,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 
 /* ---------------------------------------------------------------- small screens */
-@media (max-height: 760px), (max-width: 1100px) {
+@container ui (max-height: 760px) or (max-width: 1100px) {
   .rack { grid-template-columns: repeat(2, 56px); }
   #blueprints .sock { width: 56px; height: 56px; }
   #blueprints .sock .ico .gi { width: 30px; height: 30px; }
@@ -433,4 +438,17 @@ i.coin.big { width: 1.3em; height: 1.3em; }
   .card .big .gi { width: 50px; height: 50px; }
 }
 /* the console spans most of a narrow screen: the war council sits above the mana orb */
-@media (max-width: 1640px) { #wavepanel { bottom: 150px; } #towerpanel { max-height: calc(100 * var(--vh, 1vh) - 250px); } }
+@container ui (max-width: 1640px) { #wavepanel { bottom: 150px; } #towerpanel { max-height: calc(100cqh - 250px); } }
+/* very short layouts (720p at 130%): rack in four columns, compact golem plate, narrower toasts */
+@container ui (max-height: 620px) {
+  #blueprints { top: 96px; }
+  .rack { grid-template-columns: repeat(3, 52px); }
+  .rack.tools { grid-template-columns: repeat(2, 52px); }
+  #blueprints .sock { width: 52px; height: 52px; }
+  #blueprints .sock .ico .gi { width: 28px; height: 28px; }
+  #heropanel { bottom: 128px; width: 220px; }
+  .hero-sub { display: none; }
+  .toast { max-width: 440px; }
+  #wavepanel { width: 290px; }
+  #towerpanel { max-height: calc(100cqh - 240px); width: 300px; }
+}

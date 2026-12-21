@@ -315,7 +315,7 @@ export class UI {
     // ---------------- toasts
     const now = performance.now();
     g.toasts = g.toasts.filter((t) => now - t.t < 4500);
-    this.set('toasts', g.toasts.map((t) => `<div class="toast ${t.kind}">${TOAST_ICON[t.kind] ? icon(TOAST_ICON[t.kind]) : ''}${esc(stripGlyph(t.text))}</div>`).join(''));
+    this.set('toasts', g.toasts.filter((t, i, all) => !all.slice(i + 1).some((u) => u.text === t.text)).map((t) => `<div class="toast ${t.kind}">${TOAST_ICON[t.kind] ? icon(TOAST_ICON[t.kind]) : ''}${esc(stripGlyph(t.text))}</div>`).join(''));
 
     // ---------------- contextual tutorial (first runs only)
     let tut = '';
@@ -395,7 +395,7 @@ export class UI {
 
   private settingsHTML() {
     const s = this.game.meta.settings;
-    return `<div class="panel" data-screen style="width:480px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
+    return `<div class="panel" data-screen style="width:600px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Settings</h1>
       <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${['low', 'high', 'ultra'].map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}">${q}</button>`).join('')}</div></div>
       <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>

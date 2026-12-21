@@ -707,7 +707,7 @@ STYLE = {  # prefix/name -> tint (None = bronze emboss)
     'ev-altar': '#ff3a4a', 'ev-bounty': '#ffcf5a', 'ev-tithe': '#ff9a4a', 'ev-pact': '#c46bff',
     'gold': '#ffd23f', 'heart': '#ff4a3a', 'mana': '#5fe1ff', 'skull': '#e8dcc0', 'essence': '#8fe8ff', 'repair': '#ff6a5a',
     'mutate': '#9be36a', 'mutation': '#ff9a4a', 'overclock': '#ffb04a', 'evolution': '#ffb36a', 'spec': '#f2c14e',
-    'treasure': '#ffd23f', 'power': '#5fe1ff', 'warning': '#ff5a3a', 'lock': '#a89c84', 'achievement': '#f2d27a', 'crown': '#ffd23f',
+    'treasure': '#ffd23f', 'close': '#e8dcc0', 'power': '#5fe1ff', 'warning': '#ff5a3a', 'lock': '#a89c84', 'achievement': '#f2d27a', 'crown': '#ffd23f',
 }
 
 def bake_icons(names=None):
