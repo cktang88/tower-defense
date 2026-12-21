@@ -26,7 +26,6 @@ export class DamageNumbers {
   private v = new THREE.Vector3();
   cap = 220;
   private dpr = 1;
-  private avg = 10;
 
   constructor(container: HTMLElement, capacity = 320) {
     this.canvas = document.createElement('canvas');
@@ -40,30 +39,42 @@ export class DamageNumbers {
     }
   }
 
+  /** many enemies alive: only crits, gold and the top ~10% of hits get a number */
+  crowded = false;
+  /** hard cap on numbers visible at once */
+  static readonly MAX_VISIBLE = 24;
+  private q90 = 10; // running 90th-percentile estimate of hit size
+
   spawn(x: number, y: number, z: number, amount: number, crit: boolean, element: ElementId | null, gold = false) {
     const css = gold ? '#FFC93C' : element ? LOOK[element].css : '#E8E0D0';
-    // merge into a young nearby number of the same flavour
-    let best: Num | null = null, bestD = crit ? 3.5 * 3.5 : 1.8 * 1.8;
-    let free: Num | null = null, oldest: Num | null = null, activeN = 0;
+    // running p90 of hit sizes (stochastic quantile estimate, multiplicative so it tracks any scale)
+    if (!gold) this.q90 *= amount > this.q90 ? 1 + 0.9 * 0.04 : 1 - 0.1 * 0.04;
+    // merge per enemy: any young number (<0.3 s) at the same spot absorbs the hit, crit upgrades it
+    let best: Num | null = null, bestD = (crit ? 2.2 : 1.6) ** 2;
+    let free: Num | null = null, weakest: Num | null = null, activeN = 0;
     for (const n of this.pool) {
       if (!n.active) { if (!free) free = n; continue; }
       activeN++;
-      if (!oldest || n.age > oldest.age) oldest = n;
-      if (n.crit !== crit || n.gold !== gold || n.css !== css || n.age > 0.45) continue;
+      if (!n.crit && !n.gold && (!weakest || n.amount < weakest.amount || (n.amount === weakest.amount && n.age > weakest.age))) weakest = n;
+      if (n.gold !== gold || n.age > 0.3) continue;
       const d = (n.x - x) ** 2 + (n.z - z) ** 2 + (n.y - y) ** 2 * 0.3;
       if (d < bestD) { bestD = d; best = n; }
     }
-    // under heavy load: drop small non-crit numbers so the screen keeps only the meaningful ones
-    if (!best && !crit && !gold && activeN > this.cap * 0.6) {
-      this.avg = this.avg * 0.98 + amount * 0.02;
-      if (amount < this.avg * 1.5) return;
-    } else this.avg = this.avg * 0.98 + amount * 0.02;
     if (best) {
       best.amount += amount; best.pop = 1; best.age = Math.min(best.age, 0.12);
+      if (crit && !best.crit) { best.crit = true; best.life = 1.15; }
+      if (!best.gold && !best.crit) best.css = css;
       return;
     }
+    const cap = Math.min(DamageNumbers.MAX_VISIBLE, this.cap);
+    if (this.crowded && !crit && !gold && amount < this.q90) return;
+    if (!crit && !gold && activeN >= cap * 0.75 && amount < this.q90) return;
     let n = free;
-    if (!n || activeN >= this.cap) n = oldest;
+    if (activeN >= cap) {
+      // full: replace the smallest plain number, only if this one matters more
+      if (!weakest || (!crit && !gold && amount <= weakest.amount)) return;
+      n = weakest;
+    }
     if (!n) return;
     n.active = true; n.x = x; n.y = y; n.z = z; n.amount = amount; n.crit = crit; n.css = css; n.gold = gold;
     n.age = 0; n.life = crit ? 1.15 : gold ? 1.1 : 0.85; n.pop = 1; n.dx = (Math.random() - 0.5) * 2; n.lastAmount = -1;
