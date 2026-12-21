@@ -1,0 +1,6 @@
+/* Camera control widget: rotate / zoom / reset, plus a one-line hint so orbiting is discoverable. */
+#camctl { position: fixed; top: 64px; right: 12px; display: flex; gap: 2px; align-items: center; z-index: 5; pointer-events: auto; }
+#camctl.hidden { display: none; }
+#camctl .tog { min-width: 36px; font-size: 18px; line-height: 1; }
+#camctl .hint { margin-right: 8px; font: 13px 'Alegreya Sans SC', serif; color: #e8d9b5; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; opacity: 0.85; transition: opacity 1s; }
+#camctl .hint.fade { opacity: 0; }

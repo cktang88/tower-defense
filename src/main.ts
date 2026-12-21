@@ -5,6 +5,7 @@ import "@fontsource/cinzel/900.css";
 import "@fontsource/alegreya-sans-sc/400.css";
 import "@fontsource/alegreya-sans-sc/700.css";
 import "@fontsource/im-fell-english-sc/400.css";
+import "./ui/camera.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
 import { createEngine, type Engine } from './render/engine';
@@ -41,6 +42,8 @@ class CameraRig {
   /** terrain height sampler: keeps the look-at point on the ground and the camera above ridges */
   ground: ((x: number, z: number) => number) | null = null;
   private lift = 0;
+  /** animated yaw target for the rotate buttons (null = free) */
+  yawGoal: number | null = null;
   /** look-at height above the ground (title screen raises it to frame the spires) */
   yOff = 0;
   constructor(public cam: THREE.PerspectiveCamera) {}
@@ -48,10 +51,14 @@ class CameraRig {
   private clearance(p: number): boolean {
     if (!this.ground) return true;
     const cy = Math.sin(p) * this.dist, ch = Math.cos(p) * this.dist;
-    for (let k = 1; k <= 10; k++) {
-      const f = k / 10;
+    for (let k = 1; k <= 16; k++) {
+      const f = k / 16;
       const x = this.target.x + Math.sin(this.yaw) * ch * f, z = this.target.z + Math.cos(this.yaw) * ch * f;
-      if (this.ground(x, z) + 2.5 > this.target.y + cy * f) return false;
+      const y = this.target.y + cy * f;
+      if (this.ground(x, z) + 4 > y) return false;
+      // the fortress keep and spires rise ~30 m: never look through them
+      const fd = (x - FORTRESS.x) ** 2 + (z - FORTRESS.z) ** 2;
+      if (fd < (FORTRESS.r + 6) ** 2 && y < FORTRESS.h + 32) return false;
     }
     return true;
   }
@@ -63,8 +70,13 @@ class CameraRig {
     if (this.keys.has('s') || this.keys.has('arrowdown')) { mx += fx; mz += fz; }
     if (this.keys.has('a') || this.keys.has('arrowleft')) { mx -= fz; mz += fx; }
     if (this.keys.has('d') || this.keys.has('arrowright')) { mx += fz; mz -= fx; }
-    if (this.keys.has('q')) this.yaw += dt * 1.6;
-    if (this.keys.has('e')) this.yaw -= dt * 1.6;
+    if (this.keys.has('q')) { this.yaw += dt * 1.6; this.yawGoal = null; }
+    if (this.keys.has('e')) { this.yaw -= dt * 1.6; this.yawGoal = null; }
+    if (this.yawGoal !== null) {
+      const d = this.yawGoal - this.yaw;
+      this.yaw += d * Math.min(1, dt * 7);
+      if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; }
+    }
     this.target.x = THREE.MathUtils.clamp(this.target.x + mx * sp, -MAP_HALF + 10, MAP_HALF - 10);
     this.target.z = THREE.MathUtils.clamp(this.target.z + mz * sp, -MAP_HALF + 10, MAP_HALF - 10);
     if (!Number.isFinite(this.target.x + this.target.z + this.dist + this.yaw + this.pitch)) { this.target.set(0, 0, -10); this.dist = this.wantDist = 85; this.yaw = 0; this.pitch = 0.98; }
@@ -73,14 +85,24 @@ class CameraRig {
       const gy = Math.max(-4, this.ground(this.target.x, this.target.z)) + this.yOff;
       this.target.y += (gy - this.target.y) * Math.min(1, dt * 4);
       let need = 0;
-      while (need < 0.6 && !this.clearance(Math.min(1.45, this.pitch + need))) need += 0.05;
+      while (need < 0.9 && !this.clearance(Math.min(1.45, this.pitch + need))) need += 0.05;
       this.lift += (need - this.lift) * Math.min(1, dt * (need > this.lift ? 6 : 1.5));
     }
     const p = Math.min(1.45, this.pitch + this.lift);
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
     this.cam.position.copy(this.target).add(off);
     // hard floor: never let the near plane slice into a ridge (map-edge mountains behind spawns)
-    if (this.ground) { const gy = this.ground(this.cam.position.x, this.cam.position.z) + 6; if (this.cam.position.y < gy) this.cam.position.y = gy; }
+    if (this.ground) {
+      // hard floor under the camera and a little around it (the near plane is wide at low pitch)
+      const cx = this.cam.position.x, cz = this.cam.position.z;
+      let gy = this.ground(cx, cz);
+      for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) gy = Math.max(gy, this.ground(cx + ox, cz + oz));
+      gy += 7;
+      if (this.cam.position.y < gy) this.cam.position.y = gy;
+      // ...and never inside the fortress silhouette
+      const fd = Math.hypot(cx - FORTRESS.x, cz - FORTRESS.z);
+      if (fd < FORTRESS.r + 8) this.cam.position.y = Math.max(this.cam.position.y, FORTRESS.h + 36);
+    }
     this.cam.lookAt(this.target);
     if (this.shake > 0.001) {
       const s = this.shake * 0.6;
@@ -148,6 +170,7 @@ class App {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.onStart = (o) => this.beginRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
+    this.buildCamControls();
     window.game = this.game;
     window.app = this;
     // a background world for the main menu
@@ -289,7 +312,7 @@ class App {
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (Math.abs(dx) + Math.abs(dy) > 5) d.moved = true;
       // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
-      if (d.button === 2) { this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.42, 1.4); }
+      if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.55, 1.4); }
       if (d.moved && (d.button === 1 || d.button === 0)) {
         const s = this.rig.dist * 1.25 / innerHeight;
         const fx = Math.sin(this.rig.yaw), fz = Math.cos(this.rig.yaw);
@@ -299,7 +322,7 @@ class App {
     });
     dom.addEventListener('wheel', (e) => {
       const before = this.rig.wantDist;
-      this.rig.wantDist = THREE.MathUtils.clamp(before * (1 + Math.sign(e.deltaY) * 0.12), 18, 200);
+      this.rig.wantDist = THREE.MathUtils.clamp(before * (1 + Math.sign(e.deltaY) * 0.12), 24, 200);
       // zoom toward the cursor: slide the target a share of the way to the ground point under it
       if (e.deltaY < 0 && this.rig.wantDist < before) {
         this.pick(); const hit = this.groundValid ? this.ground : null;
@@ -497,11 +520,47 @@ class App {
   }
 
   // ------------------------------------------------------------------ frame
+  private camCtl: HTMLElement | null = null;
+  /** On-screen camera buttons (rotate 45°, zoom, reset) with a hint that fades after the first use. */
+  buildCamControls() {
+    const el = document.createElement('div');
+    el.id = 'camctl';
+    el.innerHTML = `<span class="hint">Right-drag or Q/E: rotate · Wheel: zoom · Drag: pan</span>`
+      + `<button class="tog" data-cam="left" title="Rotate left (Q)">⟲</button>`
+      + `<button class="tog" data-cam="right" title="Rotate right (E)">⟳</button>`
+      + `<button class="tog" data-cam="in" title="Zoom in (wheel)">+</button>`
+      + `<button class="tog" data-cam="out" title="Zoom out (wheel)">−</button>`
+      + `<button class="tog" data-cam="reset" title="Reset view">⌂</button>`;
+    const hint = el.querySelector('.hint')!;
+    let used = 0;
+    const fadeHint = () => { if (++used >= 3) hint.classList.add('fade'); };
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('[data-cam]') as HTMLElement | null;
+      if (!b) return;
+      e.stopPropagation();
+      const r = this.rig, step = Math.PI / 4;
+      const base = r.yawGoal ?? r.yaw;
+      switch (b.dataset.cam) {
+        case 'left': r.yawGoal = base + step; break;
+        case 'right': r.yawGoal = base - step; break;
+        case 'in': r.wantDist = THREE.MathUtils.clamp(r.wantDist * 0.8, 24, 200); break;
+        case 'out': r.wantDist = THREE.MathUtils.clamp(r.wantDist * 1.25, 24, 200); break;
+        case 'reset': r.yawGoal = Math.round(r.yaw / (2 * Math.PI)) * 2 * Math.PI; r.pitch = 0.98; r.wantDist = 85; break;
+      }
+      fadeHint();
+    });
+    document.body.appendChild(el);
+    this.camCtl = el;
+    setTimeout(() => hint.classList.add('fade'), 45000);
+  }
+
   frame(ms: number) {
     this.clock.update(ms);
     const dt = Math.min(0.05, this.clock.getDelta());
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
+    this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
     if (running) g.update(dt);
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
