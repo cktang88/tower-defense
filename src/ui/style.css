@@ -517,6 +517,9 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .fg-card.dead .g, .fg-card.dead b { opacity: 0.55; }
 .fg-card .g .gi { width: 28px; height: 28px; }
 .fg-cards.c2 .g .gi { width: 38px; height: 38px; }
+/* targeting stage: unicode sigils in place of baked icons */
+.fg-card .g.tm, .fg-ico.tm { display: inline-flex; align-items: center; justify-content: center; width: 38px; font-size: 22px; color: var(--gold-hi, #ffd879); text-shadow: 0 1px 2px #000; }
+.fg-ico.tm { width: 26px; font-size: 18px; }
 .fg-card .t { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.08; }
 .fg-card .t b { font-family: 'Alegreya Sans SC'; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fg-card .t small { font-size: 15px; color: #cfc3a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -160,3 +160,9 @@
 .gi-h-barrow { background-image: image-set(url("/assets/ui/icons/h-barrow.webp") 1x, url("/assets/ui/icons/h-barrow@2x.webp") 2x); }
 .gi-h-hellgate { background-image: image-set(url("/assets/ui/icons/h-hellgate.webp") 1x, url("/assets/ui/icons/h-hellgate@2x.webp") 2x); }
 .gi-h-anvilwrack { background-image: image-set(url("/assets/ui/icons/h-anvilwrack.webp") 1x, url("/assets/ui/icons/h-anvilwrack@2x.webp") 2x); }
+.gi-m-longshot { background-image: image-set(url("/assets/ui/icons/m-longshot.webp") 1x, url("/assets/ui/icons/m-longshot@2x.webp") 2x); }
+.gi-m-rail { background-image: image-set(url("/assets/ui/icons/m-rail.webp") 1x, url("/assets/ui/icons/m-rail@2x.webp") 2x); }
+.gi-m-spinup { background-image: image-set(url("/assets/ui/icons/m-spinup.webp") 1x, url("/assets/ui/icons/m-spinup@2x.webp") 2x); }
+.gi-m-serrated { background-image: image-set(url("/assets/ui/icons/m-serrated.webp") 1x, url("/assets/ui/icons/m-serrated@2x.webp") 2x); }
+.gi-m-hex { background-image: image-set(url("/assets/ui/icons/m-hex.webp") 1x, url("/assets/ui/icons/m-hex@2x.webp") 2x); }
+.gi-m-catalyst { background-image: image-set(url("/assets/ui/icons/m-catalyst.webp") 1x, url("/assets/ui/icons/m-catalyst@2x.webp") 2x); }
