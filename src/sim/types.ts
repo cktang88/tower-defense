@@ -31,6 +31,8 @@ export interface HordeView {
   ePhase?: Uint8Array; // boss phase 0..2 (1+ enraged: ground aura)
   eShock?: Float32Array; // seconds of shock crackle left (lightning hits)
   eGrav?: Float32Array; // seconds of gravity swirl left (gravity hits / vortex pull)
+  eBleedN?: Uint8Array; // Bleed stacks 0..10 (blood drips)
+  eCurse?: Float32Array; // Curse stacks 0..10 (hex mark over the head)
 }
 
 export interface Tower {
