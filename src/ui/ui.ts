@@ -106,7 +106,8 @@ export class UI {
   render() {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
-    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'heropanel', 'help']) this.show(id, inGame);
+    const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
+    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'heropanel', 'help']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
@@ -128,9 +129,9 @@ export class UI {
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="border-color:${ELC[e]};color:${ELC[e]}">${ELEMENTS[e].icon} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
     const rel = r.relics.map((id) => `<span class="chip" style="color:var(--gold-hi);border-color:#8a6a2a" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
     const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-    const coreChip = coreN ? `<span class="chip" style="border-color:#ffcf5a;color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
+    const coreChip = coreN ? `<span class="chip remind" style="border-color:#ffcf5a;color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
-    const specChip = specN ? `<span class="chip pulse" style="border-color:#f2c14e;color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
+    const specChip = specN ? `<span class="chip pulse remind" style="border-color:#f2c14e;color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
@@ -196,7 +197,7 @@ export class UI {
     for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
     const inWave = r.phase === 'wave';
-    this.show('wavepanel', this.state.selected === null);
+    this.show('wavepanel', this.state.selected === null && !over);
     this.set('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
@@ -231,18 +232,22 @@ export class UI {
     }).join('')}`);
 
     // ---------------- boss bar
-    let boss = -1;
-    let bossRank = -1;
+    // the warlord(s) outrank juggernauts, then the toughest; twin warlords get a bar each
+    const bosses: { i: number; rank: number }[] = [];
     for (let i = 0; i < w.eCount; i++) {
       if (!w.eAlive[i]) continue;
       const k = ENEMY_TYPES[w.eType[i]].kind;
       if (k !== 'boss' && k !== 'juggernaut') continue;
-      const rank = (k === 'boss' ? 1e9 : 0) + w.eMaxHp[i]; // the warlord outranks juggernauts, then the toughest
-      if (rank > bossRank) { bossRank = rank; boss = i; }
+      bosses.push({ i, rank: (k === 'boss' ? 1e9 : 0) + w.eMaxHp[i] });
     }
-    this.show('bossbar', boss >= 0);
-    this.els.adapt.classList.toggle('below-boss', boss >= 0);
-    if (boss >= 0) this.set('bossbar', `<div class="nm">${esc(ENEMY_TYPES[w.eType[boss]].name)}${w.eShield[boss] > 0 ? ' 🛡' : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[boss]]}</small></div><div class="bar"><div style="width:${(w.eHp[boss] / w.eMaxHp[boss]) * 100}%"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`);
+    bosses.sort((a, b) => b.rank - a.rank);
+    const shown = bosses.slice(0, bosses.length > 1 && bosses[1].rank >= 1e9 ? 2 : 1);
+    this.show('bossbar', shown.length > 0);
+    this.els.adapt.classList.toggle('below-boss', shown.length > 0);
+    this.els.bossbar.classList.toggle('twin', shown.length > 1);
+    this.els.adapt.classList.toggle('below-twin', shown.length > 1);
+    if (shown.length) this.set('bossbar', shown.map(({ i }) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? ' 🛡' : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[i]]}</small></div><div class="bar"><div style="width:${(w.eHp[i] / w.eMaxHp[i]) * 100}%"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
+      + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''));
 
     // ---------------- toasts
     const now = performance.now();
@@ -412,12 +417,12 @@ export class UI {
       <div class="endstats">
         <span>Waves survived</span><span>${r.wave}</span>
         <span>Enemies slain</span><span>${s.kills.toLocaleString()}</span>
-        <span>Most on screen</span><span>${s.maxOnScreen.toLocaleString()}</span>
+        <span>Most alive at once</span><span>${s.maxOnScreen.toLocaleString()}</span>
         <span>Damage dealt</span><span>${fmt(s.damage)}</span>
         <span>Biggest hit</span><span>${fmt(s.biggestHit)}</span>
         <span>Flung into the abyss</span><span>${s.fellToDeath.toLocaleString()}</span>
         <span>Shatters</span><span>${s.shatters.toLocaleString()}</span>
-        <span>Bonus casts</span><span>${s.triggers.toLocaleString()}</span>
+        <span>Trigger casts</span><span>${s.triggers.toLocaleString()}</span>
         <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
         <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
         <span>Relics</span><span>${r.relics.length}</span>

@@ -36,7 +36,23 @@ class CameraRig {
   wantDist = 120;
   keys = new Set<string>();
   shake = 0;
+  /** terrain height sampler: keeps the look-at point on the ground and the camera above ridges */
+  ground: ((x: number, z: number) => number) | null = null;
+  private lift = 0;
+  /** look-at height above the ground (title screen raises it to frame the spires) */
+  yOff = 0;
   constructor(public cam: THREE.PerspectiveCamera) {}
+  /** extra pitch needed so no ridge between target and camera blocks the view */
+  private clearance(p: number): boolean {
+    if (!this.ground) return true;
+    const cy = Math.sin(p) * this.dist, ch = Math.cos(p) * this.dist;
+    for (let k = 1; k <= 8; k++) {
+      const f = k / 9;
+      const x = this.target.x + Math.sin(this.yaw) * ch * f, z = this.target.z + Math.cos(this.yaw) * ch * f;
+      if (this.ground(x, z) + 2.5 > this.target.y + cy * f) return false;
+    }
+    return true;
+  }
   update(dt: number) {
     const sp = (this.dist * 0.9 + 20) * dt;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
@@ -51,7 +67,14 @@ class CameraRig {
     this.target.z = THREE.MathUtils.clamp(this.target.z + mz * sp, -MAP_HALF + 10, MAP_HALF - 10);
     if (!Number.isFinite(this.target.x + this.target.z + this.dist + this.yaw + this.pitch)) { this.target.set(0, 0, -10); this.dist = this.wantDist = 85; this.yaw = 0; this.pitch = 0.98; }
     this.dist += (this.wantDist - this.dist) * Math.min(1, dt * 8);
-    const p = this.pitch;
+    if (this.ground) {
+      const gy = Math.max(-4, this.ground(this.target.x, this.target.z)) + this.yOff;
+      this.target.y += (gy - this.target.y) * Math.min(1, dt * 4);
+      let need = 0;
+      while (need < 0.6 && !this.clearance(Math.min(1.45, this.pitch + need))) need += 0.05;
+      this.lift += (need - this.lift) * Math.min(1, dt * (need > this.lift ? 6 : 1.5));
+    }
+    const p = Math.min(1.45, this.pitch + this.lift);
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
     this.cam.position.copy(this.target).add(off);
     this.cam.lookAt(this.target);
@@ -170,6 +193,7 @@ class App {
     if (this.env) { this.engine.scene.remove(this.env.group); }
     if (this.fortress) this.engine.scene.remove(this.fortress.group);
     this.env = buildEnvironment(this.engine, g.map);
+    { const map = g.map; this.rig.ground = (x, z) => heightAt(map, x, z); }
     this.env.setBiome(g.biome); this.horde.setBiome(g.biome);
     this.lastBiome = g.biome;
     this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
@@ -449,13 +473,14 @@ class App {
     const running = st.screen === 'game' || st.screen === 'menu';
     if (running) g.update(dt);
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
+    this.rig.yOff = st.screen === 'menu' ? 9 : 0;
     if (st.screen === 'menu') {
       // title backdrop: a slow orbit around the fortress, framed to the right of the menu column
       this.rig.yaw += dt * 0.03;
       const right = this.tmpV.setFromMatrixColumn(this.engine.camera.matrixWorld, 0);
       right.y = 0; right.normalize();
       this.rig.target.lerp(right.multiplyScalar(-20).add({ x: FORTRESS.x, y: 4, z: FORTRESS.z + 10 } as THREE.Vector3), Math.min(1, dt * 2));
-      this.rig.wantDist = 92; this.rig.pitch += (0.5 - this.rig.pitch) * Math.min(1, dt * 2);
+      this.rig.wantDist = 104; this.rig.pitch += (0.4 - this.rig.pitch) * Math.min(1, dt * 2);
     }
     // biome change between acts
     if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.lastBiome = g.biome; }
