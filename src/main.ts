@@ -71,6 +71,7 @@ class App {
   clock = new THREE.Timer();
   frames = 0;
   loading = document.createElement('div');
+  tmpV = new THREE.Vector3();
 
   async start() {
     this.loading.id = 'loading';
@@ -345,6 +346,11 @@ class App {
     const simDt = g.paused ? 0 : dt * g.speed;
     this.horde.update(w, simDt, time);
     this.towers.sync(w.towers, simDt, time);
+    // projectiles leave from the modelled barrel, not a fixed height
+    for (const t of w.towers) {
+      const m = this.towers.muzzleWorld(t.id, this.tmpV);
+      if (m) t.muzzleY = Math.max(1.5, m.y - t.y);
+    }
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
