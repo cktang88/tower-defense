@@ -216,7 +216,7 @@ export class UI {
         <div class="hero-skills">
           <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Shatter<small>${h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '<kbd>R</kbd>'}</small></button>
           <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold<small>${h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '<kbd>H</kbd>'}</small></button>
-          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Wall<small><kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()}</small></button>
+          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Wall<small>${w.barricades.length >= 6 ? 'max 6' : `<kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()}`}</small></button>
         </div>`);
     }
     this.set('abilities', `${g.abilities.map((a) => {
@@ -247,7 +247,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>Space</kbd> pause`);
+    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 

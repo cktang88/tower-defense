@@ -420,7 +420,7 @@ export class Game {
   }
 
   barricadeCost() { return 50 + 25 * this.world.barricades.length; }
-  barricadeHp() { return Math.round(500 * (1 + this.nextWaveNumber * 0.35)); }
+  barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
   placeBarricade(x: number, z: number): boolean {
     const w = this.world;
     if (!w.canBarricade(x, z)) { this.toast(w.barricades.length >= 6 ? 'At most 6 barricades' : 'Barricades go on a road, away from bridges, the gate and each other', 'bad'); return false; }

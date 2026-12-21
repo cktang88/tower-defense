@@ -16,7 +16,7 @@ const logGeo = (() => {
   return shaft;
 })();
 const tipGeo = (() => { const g = new THREE.ConeGeometry(0.2, 0.6, 7); g.translate(0, 2.9, 0); return g; })();
-const beamGeo = new THREE.BoxGeometry(6.4, 0.22, 0.22);
+const beamGeo = new THREE.BoxGeometry(10.2, 0.22, 0.22);
 const spikeGeo = (() => { const g = new THREE.ConeGeometry(0.07, 0.9, 5); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.45); return g; })();
 
 export class BarricadeRenderer {
@@ -28,7 +28,7 @@ export class BarricadeRenderer {
     const group = new THREE.Group();
     const logs: THREE.Object3D[] = [];
     const base: Pal['base'] = [];
-    const n = 11;
+    const n = 18;
     for (let k = 0; k < n; k++) {
       const log = new THREE.Group();
       const shaft = new THREE.Mesh(logGeo, rnd() < 0.3 ? woodDark : wood);
@@ -52,9 +52,9 @@ export class BarricadeRenderer {
       group.add(beam);
     }
     // iron spikes facing the horde (+z of the palisade is "toward the enemy")
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 9; k++) {
       const sp = new THREE.Mesh(spikeGeo, iron);
-      sp.position.set((k - 2.5) * 1.05, 1.2 + (k % 2) * 0.5, -0.2);
+      sp.position.set((k - 4) * 1.1, 1.2 + (k % 2) * 0.5, -0.2);
       sp.rotation.y = Math.PI;
       sp.rotation.x = -0.25;
       group.add(sp);

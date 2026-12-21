@@ -271,8 +271,13 @@ test('palisades block the march, take damage, and break', () => {
   assert.ok(!w.canBarricade(p.x + 1, p.z + 1), 'spacing enforced');
   for (let k = 0; k < 20; k++) w.spawn(ENEMY_INDEX.orc, 0, 0, 100, 20 + k * 0.5);
   let minHp = 300;
-  for (let t = 0; t < 120 * 30 && w.barricades.length; t++) { w.tick(1 / 30); if (w.barricades.length) minHp = Math.min(minHp, w.barricades[0].hp); }
+  let maxLeakS = 0;
+  for (let t = 0; t < 120 * 30 && w.barricades.length; t++) {
+    w.tick(1 / 30);
+    if (w.barricades.length) { minHp = Math.min(minHp, w.barricades[0].hp); for (let i = 0; i < w.eS.length; i++) if (w.eAlive[i] && w.ePath[i] === 0) maxLeakS = Math.max(maxLeakS, w.eS[i]); }
+  }
   assert.ok(minHp < 300, 'barricade took damage');
+  assert.ok(maxLeakS <= 41.5, `nobody slipped past the standing wall (furthest s ${maxLeakS.toFixed(1)})`);
   assert.equal(w.barricades.length, 0, 'barricade eventually broke');
 });
 

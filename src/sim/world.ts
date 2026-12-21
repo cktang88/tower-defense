@@ -370,12 +370,13 @@ export class World implements HordeView {
         if (this.barricades.length && !this.eBuried[i]) {
           let blocked = false;
           for (const b of this.barricades) {
-            const db = (this.eX[i] - b.x) ** 2 + (this.eZ[i] - b.z) ** 2;
-            if (db > 3.2 * 3.2) continue;
-            // only block if the barricade is ahead (target point is past it)
-            const ahead = (tx - this.eX[i]) * (b.x - this.eX[i]) + (tz - this.eZ[i]) * (b.z - this.eZ[i]);
-            if (ahead <= 0 && db > 1.2) continue;
-            b.hp -= Math.min(4, def.mass) * (4 + this.time * 0.004) * dt;
+            // the wall spans the full road: test in its local frame (v along the road, u across it)
+            const dx = this.eX[i] - b.x, dz = this.eZ[i] - b.z;
+            const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+            const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
+            if (Math.abs(u) > 5.2 || v < -2.2 || v > 0.4) continue;
+            b.hp -= Math.min(5, def.mass) * (6 + this.time * 0.006) * dt;
+            if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
             b.hitT = 0.15;
             blocked = true;
             break;
