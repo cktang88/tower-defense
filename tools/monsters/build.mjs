@@ -23,19 +23,14 @@ const OUT = process.env.MONSTER_OUT ?? path.join(ROOT, 'public/assets/models/hor
 const RIGS = path.join(HERE, 'rigs');
 export const KINDS = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'wraith', 'juggernaut'];
 
-export async function loadType(kind) {
+/** opt.hero: the close-up sculpt (extra lids, lips and folds on the face; see hero.mjs) */
+export async function loadType(kind, opt = {}) {
   const mod = await import(pathToFileURL(path.join(HERE, 'types', `${kind}.mjs`)).href);
-  return mod.default();
+  return mod.default(opt);
 }
 
-/** Build one type: returns { lod0: {pos,nrm,col,mat,joints,weights,variant,idx}, lod1idx, rig, height, stats } */
-export async function buildType(kind, opt = {}) {
-  const t0 = performance.now();
-  const T = await loadType(kind);
-  const rig = T.rig;
-  const jointIndex = new Map(rig.map((j, i) => [j.name, i]));
-  const voxel = opt.voxel ?? T.voxel;
-  // ---------------- polygonise every part, attributes on the dense mesh
+/** Polygonise every part of a type and smooth its skin weights over the dense surface. */
+export function denseParts(T, kind, voxel) {
   const parts = [];
   for (const part of T.parts) {
     const vx = part.o.voxel ?? voxel;
@@ -55,6 +50,18 @@ export async function buildType(kind, opt = {}) {
     if (nb > 1 && (part.o.smooth ?? 20) > 0) smoothWeights(W, nv, nb, adjacency(nv, m.idx), part.o.smooth ?? 20);
     parts.push({ part, m, A, W, boneNames: [...boneSet.keys()], nb, voxel: vx });
   }
+  return parts;
+}
+
+/** Build one type: returns { lod0: {pos,nrm,col,mat,joints,weights,variant,idx}, lod1idx, rig, height, stats } */
+export async function buildType(kind, opt = {}) {
+  const t0 = performance.now();
+  const T = await loadType(kind);
+  const rig = T.rig;
+  const jointIndex = new Map(rig.map((j, i) => [j.name, i]));
+  const voxel = opt.voxel ?? T.voxel;
+  // ---------------- polygonise every part, attributes on the dense mesh
+  const parts = denseParts(T, kind, voxel);
   // ---------------- decimate each part on its own (merged decimation of overlapping parts trips meshopt),
   // with LOD budgets shared by dense surface size (weighted by the part's `share`, default 1)
   await MeshoptSimplifier.ready;
@@ -191,7 +198,7 @@ export async function buildType(kind, opt = {}) {
 }
 
 /** Material blend at a point: colour (with paint), roughness, metalness, emissive, wear/dirt amounts. */
-function baseColour(a, x, y, z) {
+export function baseColour(a, x, y, z) {
   let r = 0, g = 0, b = 0, rough = 0, metal = 0, emis = 0, wear = 0, dirt = 0, mottle = 0, ws = 0;
   for (const [m, w] of a.mats) {
     if (w <= 1e-4) continue;

@@ -18,7 +18,7 @@ export default function juggernaut() {
   };
   const rig = humanoid(L);
   // hide: cool slate grey like rhino or elephant hide, darker bands down the back, lighter belly, warm dust low down
-  const hide = mat(0xb0a694, { // dirty grey-tan hide (lighter than the dark iron, not yeti-white)
+  const hide = mat(0xb0a694, { id: 'hide', // dirty grey-tan hide (lighter than the dark iron, not yeti-white)
     r: 0.72, name: 'skin', paint: (x, y, z, c) => {
       const back = smooth(0.1, -0.35, z - 0.35 * (y - 2.04)); // dorsal side
       const bands = smooth(0.55, 0.85, 0.5 + 0.5 * Math.sin(y * 9 + Math.abs(x) * 5 + 2 * fbm(x * 2, y * 2, z * 2, 2)));
@@ -28,17 +28,17 @@ export default function juggernaut() {
       return tint(o, 0x4a3a2c, smooth(0.7, 0.0, y) * 0.55); // dusty lower legs
     },
   });
-  const bone = mat(0xd8ccb0, { r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.6) });
-  const horn = mat(0x3a3028, { r: 0.5, wear: 1.2, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a60, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
-  const iron = mat(0x3c3f46, { r: 0.45, m: 0.7, wear: 1.2, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
-  const ironDk = mat(0x3a3c42, { r: 0.45, m: 0.75, wear: 1.2 });
-  const brass = mat(0xc0903a, { r: 0.35, m: 0.9, wear: 0.6 });
-  const eyeM = mat(0xff5a18, { e: 2.8, r: 0.3 });
-  const dark = mat(0x160c0a, { r: 0.85 });
-  const mouth = mat(0x4a1a16, { r: 0.6 });
-  const leather = mat(0x5a3a22, { r: 0.8, wear: 0.6 });
-  const rag = mat(0xa02818, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.2, 0.7, fbm(x * 5, y * 8, z * 5, 2))) });
-  const chainM = mat(0x6a6e76, { r: 0.45, m: 0.8, wear: 1 });
+  const bone = mat(0xd8ccb0, { id: 'bone', r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.6) });
+  const horn = mat(0x3a3028, { id: 'horn', r: 0.5, wear: 1.2, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a60, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
+  const iron = mat(0x3c3f46, { id: 'iron', r: 0.45, m: 0.7, wear: 1.2, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
+  const ironDk = mat(0x3a3c42, { id: 'ironDk', r: 0.45, m: 0.75, wear: 1.2 });
+  const brass = mat(0xc0903a, { id: 'brass', r: 0.35, m: 0.9, wear: 0.6 });
+  const eyeM = mat(0xff5a18, { id: 'eyeM', e: 2.8, r: 0.3 });
+  const dark = mat(0x160c0a, { id: 'dark', r: 0.85 });
+  const mouth = mat(0x4a1a16, { id: 'mouth', r: 0.6 });
+  const leather = mat(0x5a3a22, { id: 'leather', r: 0.8, wear: 0.6 });
+  const rag = mat(0xa02818, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.2, 0.7, fbm(x * 5, y * 8, z * 5, 2))) });
+  const chainM = mat(0x6a6e76, { id: 'chainM', r: 0.45, m: 0.8, wear: 1 });
 
   // ---------------- body: pelvis low and back, hump high, chest and shoulders thrust forward
   const body = new Part('body', { smooth: 40 });
@@ -192,6 +192,7 @@ export default function juggernaut() {
   return {
     kind: 'juggernaut', height: 4.2, rig, voxel: 0.011,
     parts: [body, plates, bolted, loin],
+    hero: { pupil: 'slit', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     lod0: 9500, lod1: 1300, gradLo: 0.6, gradTop: 0.85,
     anim: { walk: { crouch: 0.04, lean: 0.3 } },
   };

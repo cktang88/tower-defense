@@ -2,9 +2,9 @@
 // shoulder height, ropey long arms (fingertips at the knee), oversized clawed hands, long sideways ears,
 // knobbly spine and ribs, long splayed feet. Red rag loincloth (team cloth), rusty cleaver or spear.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, mx, eul, frameY, DISP, fbm, noise3, smooth, clamp, tint, tatter, lerpC, hexLin } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, mx, eul, frameY, DISP, fbm, noise3, smooth, clamp, tint, tatter, lerpC, hexLin, lids, roll, teeth } from './_kit.mjs';
 
-export default function goblin() {
+export default function goblin(opt = {}) {
   const H = 1.1;
   const L = {
     pelvis: [0, 0.56, -0.02], spine01: [0, 0.63, -0.005], spine02: [0, 0.71, 0.03], spine03: [0, 0.79, 0.085],
@@ -15,7 +15,7 @@ export default function goblin() {
   const rig = humanoid(L);
   // ---- materials
   const skinC = hexLin(0xa6aa52);
-  const skin = mat(0xa6aa52, {
+  const skin = mat(0xa6aa52, { id: 'skin',
     r: 0.62, name: 'skin', paint: (x, y, z, c) => {
       // paler ochre belly and inner limbs, darker olive back, dark mottled blotches
       let o = c;
@@ -43,18 +43,18 @@ export default function goblin() {
       return o;
     },
   });
-  const skinDk = mat(0x55602c, { r: 0.65 });
-  const nail = mat(0x2a231c, { r: 0.45, wear: 0.6 });
-  const mouth = mat(0x3a0e0c, { r: 0.8, dirt: 0 });
-  const tooth = mat(0xd8c9a0, { r: 0.5 });
-  const eyeM = mat(0xffc21a, { e: 1.8, r: 0.3 });
-  const earIn = mat(0x9a5a48, { r: 0.6 });
-  const rag = mat(0x8e2416, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.2, 0.7, fbm(x * 14, y * 30, z * 14, 2))) });
-  const leather = mat(0x5a3b24, { r: 0.8 });
-  const leatherDk = mat(0x352214, { r: 0.85 });
-  const bone = mat(0xd9cba8, { r: 0.6, wear: 0.4 });
-  const rust = mat(0x6d4a30, { r: 0.7, m: 0.55, paint: (x, y, z, c) => tint(c, 0x8a8c94, smooth(0.1, 0.5, fbm(x * 40, y * 40, z * 40, 2)) * 0.6) });
-  const wood = mat(0x4a3424, { r: 0.85 });
+  const skinDk = mat(0x55602c, { id: 'skinDk', r: 0.65 });
+  const nail = mat(0x2a231c, { id: 'nail', r: 0.45, wear: 0.6 });
+  const mouth = mat(0x3a0e0c, { id: 'mouth', r: 0.8, dirt: 0 });
+  const tooth = mat(0xd8c9a0, { id: 'tooth', r: 0.5 });
+  const eyeM = mat(0xffc21a, { id: 'eyeM', e: 1.8, r: 0.3 });
+  const earIn = mat(0x9a5a48, { id: 'earIn', r: 0.6 });
+  const rag = mat(0x8e2416, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.2, 0.7, fbm(x * 14, y * 30, z * 14, 2))) });
+  const leather = mat(0x5a3b24, { id: 'leather', r: 0.8 });
+  const leatherDk = mat(0x352214, { id: 'leatherDk', r: 0.85 });
+  const bone = mat(0xd9cba8, { id: 'bone', r: 0.6, wear: 0.4 });
+  const rust = mat(0x6d4a30, { id: 'rust', r: 0.7, m: 0.55, paint: (x, y, z, c) => tint(c, 0x8a8c94, smooth(0.1, 0.5, fbm(x * 40, y * 40, z * 40, 2)) * 0.6) });
+  const wood = mat(0x4a3424, { id: 'wood', r: 0.85 });
 
   const k = 0.022;
   const body = new Part('body', { smooth: 40 });
@@ -90,6 +90,18 @@ export default function goblin() {
   body.pair((s) => chain([[s * 0.026, 0.845, 0.32], [s * 0.03, 0.872, 0.33]], 0.006, 0.0015, { ...hb, mat: tooth })); // tusks
   body.add(P.box([0, 0.854, 0.322], [0.02, 0.004, 0.004], null, 0.002, { ...hb, mat: tooth }));
   body.pair((s) => eye([s * 0.028, 0.902, 0.28], 0.0125, { bone: 'Head', socket: mouth, eye: eyeM }));
+  if (opt.hero) { // close-up face: lids, brow, nostrils, lips, a row of bad teeth, warts
+    body.pair((s) => lids([s * 0.028, 0.902, 0.28], 0.0125, s, { mat: skin }));
+    body.pair((s) => roll([[s * 0.004, 0.917, 0.31], [s * 0.032, 0.928, 0.302], [s * 0.062, 0.935, 0.262]], 0.0085, 0.006, { mat: skin, k: 0.007 }));
+    body.pair((s) => P.ell([s * 0.0135, 0.876, 0.35], [0.0085, 0.0095, 0.013], eul(0.4, 0, 0), { ...hb, mat: skin, k: 0.005 })); // nose wings
+    body.pair((s) => P.sphere([s * 0.012, 0.867, 0.36], 0.0055, { op: 'sub', ...hb, mat: mouth, k: 0.003 }));
+    body.pair((s) => roll([[s * 0.017, 0.886, 0.338], [s * 0.04, 0.876, 0.326], [s * 0.046, 0.85, 0.3]], 0.0055, 0.004, { mat: skin, k: 0.005 })); // snarl folds
+    body.add(roll([[-0.04, 0.861, 0.305], [0, 0.871, 0.372], [0.04, 0.861, 0.305]], 0.0055, 0.0055, { mat: skinDk, k: 0.004 }));
+    body.add(roll([[-0.041, 0.853, 0.302], [0, 0.835, 0.368], [0.041, 0.853, 0.302]], 0.0065, 0.0065, { mat: skinDk, k: 0.005 }));
+    body.add(teeth([0, 0.846, 0.337], 7, 0.028, 0.02, 0.014, 0.0036, { mat: tooth }));
+    body.pair((s) => P.ell([s * 0.05, 0.878, 0.262], [0.012, 0.02, 0.026], eul(0, 0, s * 0.3), { op: 'sub', ...hb, k: 0.012 })); // hollow cheeks
+    for (const [x, y, z, r] of [[0.012, 0.905, 0.345, 0.0045], [-0.044, 0.872, 0.292, 0.0055], [0.03, 0.955, 0.275, 0.005], [-0.02, 0.832, 0.33, 0.004]]) body.add(P.sphere([x, y, z], r, { ...hb, mat: skin, k: 0.003 }));
+  }
   // ears: long leaves swept out and back, notched
   body.pair((s) => ear([s * 0.055, 0.92, 0.205], [s * 1, 0.3, -0.45], 0.2, 0.04, 0.009, { bone: 'Head', mat: skin, inner: earIn, up: [0, 0.5, 1], k: 0.012 }));
   body.pair((s) => P.sphere([s * 0.15, 0.965, 0.12], 0.011, { op: 'sub', bone: 'Head', k: 0.003 })); // notch
@@ -143,6 +155,7 @@ export default function goblin() {
   return {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
+    hero: { pupil: 'slit', flush: 0x9a3a24, eyePitch: -0.15 },
     lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
     anim: { walk: { strideK: 0.72 }, run: { strideK: 0.72 } }, // short skittering steps
   };

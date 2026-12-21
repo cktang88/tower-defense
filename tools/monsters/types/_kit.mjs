@@ -174,3 +174,24 @@ export function cleaver(g, L, W, T, o) {
   for (let i = 0; i < 3; i++) out.push(P.sphere(add(bc, [0, W * 0.55, -L * 0.25 + i * L * 0.22]), W * 0.12, { op: 'sub', bone: o.bone }));
   return out;
 }
+
+// ------------------------------------------------------------------ close-up faces (hero models only, see ../hero.mjs)
+/** Angry eyelids over an eye ball: a heavy upper lid slanting down to the nose, a softer lower lid. s = side. */
+export function lids(c, r, s, o) {
+  const t = (o.tilt ?? 0.32) * s, op = o.open ?? 0.55, b = { bone: 'Head', mat: o.mat, k: r * 0.28 };
+  return [
+    P.ell(add(c, [s * r * 0.05, r * (0.62 + op * 0.5), r * 0.1]), [r * 1.6, r * 0.62, r * 1.18], eul(0.25, 0, t), b),
+    P.ell(add(c, [0, -r * (0.62 + op * 0.45), r * 0.02]), [r * 1.5, r * 0.5, r * 1.1], eul(-0.2, 0, t * 0.5), b),
+    P.cap(add(c, [-s * r * 1.2, r * (1.0 - 1.1 * Math.abs(t)), r * 1.0]), add(c, [s * r * 1.9, r * (1.5 + 1.6 * Math.abs(t)), r * 0.25]), r * 0.55, r * 0.4, { ...b, k: r * 0.5 }), // brow fold
+  ];
+}
+/** Roll of flesh along points (lips, nasolabial folds, eye bags). */
+export const roll = (pts, r0, r1, o) => chain(bez(pts[0], pts[1], pts[2], 6), r0, r1, { bone: 'Head', ...o });
+/** Uneven teeth along an arc: n pegs, half width w, centre c, depth falloff dz at the corners, length l (sign = direction). */
+export function teeth(c, n, w, dz, l, r, o) {
+  return Array.from({ length: n }, (_, i) => {
+    const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * 2, j = noise3(i * 1.7, 3.1, w * 90), L = l * (1 + 0.55 * j);
+    const b = add(c, [t * w, 0, -dz * t * t]);
+    return P.cap(b, add(b, [j * r * 0.8, L, r * 0.4]), r * (1 + 0.2 * j), r * 0.35, { bone: 'Head', ...o });
+  });
+}

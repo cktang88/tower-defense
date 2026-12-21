@@ -151,7 +151,7 @@ export const DISP = {
  * wear (convex edge highlight), dirt (cavity darkening), sss (warm translucency tint in thin areas).
  */
 export function mat(hex, o = {}) {
-  return { c: hexLin(hex), r: o.r ?? 0.7, m: o.m ?? 0, e: o.e ?? 0, paint: o.paint ?? null, wear: o.wear ?? (o.m ? 0.7 : 0.25), dirt: o.dirt ?? 0.7, name: o.name ?? '', rag: !!o.rag };
+  return { c: hexLin(hex), r: o.r ?? 0.7, m: o.m ?? 0, e: o.e ?? 0, paint: o.paint ?? null, wear: o.wear ?? (o.m ? 0.7 : 0.25), dirt: o.dirt ?? 0.7, name: o.name ?? '', id: o.id ?? '', rag: !!o.rag };
 }
 export function hexLin(h) {
   const s = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };

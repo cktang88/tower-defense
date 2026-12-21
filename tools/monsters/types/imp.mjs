@@ -2,7 +2,7 @@
 // arms cupping fire in both hands, digitigrade legs, a whip tail ending in a spade, and finger-boned bat membrane
 // wings spanning ~1.4 H on their own bones (flapped by the flight bake).
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, chain, bez, add, sub, mul, dot, cross, eul, DISP, fbm, noise3, smooth, tint, mx } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, chain, bez, add, sub, mul, dot, cross, eul, DISP, fbm, noise3, smooth, tint, mx, lids, roll, teeth } from './_kit.mjs';
 
 /** unsigned distance to triangle abc (Inigo Quilez) */
 function udTri(p, a, b, c) {
@@ -18,7 +18,7 @@ function udTri(p, a, b, c) {
   return Math.sqrt(r);
 }
 
-export default function imp() {
+export default function imp(opt = {}) {
   const L = {
     pelvis: [0, 0.5, -0.02], spine01: [0, 0.57, -0.01], spine02: [0, 0.645, 0.02], spine03: [0, 0.715, 0.05],
     neck: [0, 0.775, 0.1], head: [0, 0.8, 0.13],
@@ -31,7 +31,7 @@ export default function imp() {
     ],
   };
   const rig = humanoid(L);
-  const skin = mat(0xc0482c, {
+  const skin = mat(0xc0482c, { id: 'skin',
     r: 0.55, name: 'skin', paint: (x, y, z, c) => {
       let o = tint(c, 0x5a160e, smooth(0.0, -0.08, z - 0.3 * (y - 0.6)) * 0.6);
       o = tint(o, 0xe8a070, smooth(0.04, 0.1, z) * smooth(0.6, 0.75, y) * 0.35);
@@ -46,15 +46,15 @@ export default function imp() {
       return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
     },
   });
-  const dark = mat(0x1a0806, { r: 0.8 });
-  const horn = mat(0x2a201c, { r: 0.5, paint: (x, y, z, c) => tint(c, 0xd8c8a8, smooth(0.86, 1.0, y) * 0.8) });
-  const eyeM = mat(0xffe040, { e: 2.6, r: 0.3 });
-  const claw = mat(0x1c1410, { r: 0.4 });
-  const wingBone = mat(0xcfae86, { r: 0.55, wear: 0.5, paint: (x, y, z, c) => tint(c, 0x6a4a34, smooth(0.25, 0.05, Math.abs(x) - 0.3) * 0.5) });
-  const membrane = mat(0x40121a, { r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x8a2a24, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
-  const fire = mat(0xffa030, { e: 3, r: 0.3 });
-  const fireCore = mat(0xfff0a0, { e: 3, r: 0.3 });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true });
+  const dark = mat(0x1a0806, { id: 'dark', r: 0.8 });
+  const horn = mat(0x2a201c, { id: 'horn', r: 0.5, paint: (x, y, z, c) => tint(c, 0xd8c8a8, smooth(0.86, 1.0, y) * 0.8) });
+  const eyeM = mat(0xffe040, { id: 'eyeM', e: 2.6, r: 0.3 });
+  const claw = mat(0x1c1410, { id: 'claw', r: 0.4 });
+  const wingBone = mat(0xcfae86, { id: 'wingBone', r: 0.55, wear: 0.5, paint: (x, y, z, c) => tint(c, 0x6a4a34, smooth(0.25, 0.05, Math.abs(x) - 0.3) * 0.5) });
+  const membrane = mat(0x40121a, { id: 'membrane', r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x8a2a24, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
+  const fire = mat(0xffa030, { id: 'fire', e: 3, r: 0.3 });
+  const fireCore = mat(0xfff0a0, { id: 'fireCore', e: 3, r: 0.3 });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true });
 
   const body = new Part('body', { smooth: 30 });
   // gaunt torso: starved ribcage, pot belly gone, spine knobs, sharp shoulder blades
@@ -78,6 +78,18 @@ export default function imp() {
   for (let i = -2; i <= 2; i++) body.add(chain([h([i * 0.014, -0.022, 0.092 - Math.abs(i) * 0.004]), h([i * 0.014, -0.034, 0.094 - Math.abs(i) * 0.004])], 0.0035, 0.001, { ...hb, mat: horn })); // fangs
   body.add(chain([h([0, 0.0, 0.075]), h([0, -0.012, 0.1])], 0.009, 0.004, { ...hb, mat: skin, k: 0.006 })); // nose ridge
   body.pair((s) => P.ell(h([s * 0.024, 0.016, 0.068]), [0.014, 0.006, 0.006], eul(0, 0, s * -0.35), { ...hb, mat: eyeM })); // slit eyes
+  if (opt.hero) {
+    body.pair((s) => roll([h([s * 0.004, 0.018, 0.086]), h([s * 0.028, 0.036, 0.088]), h([s * 0.056, 0.05, 0.05])], 0.0075, 0.005, { mat: skin, k: 0.005 })); // scowl
+    body.pair((s) => P.ell(h([s * 0.024, 0.005, 0.064]), [0.018, 0.0045, 0.01], eul(-0.2, 0, s * -0.25), { ...hb, mat: skin, k: 0.003 })); // lower lids
+    body.pair((s) => P.ell(h([s * 0.0075, -0.008, 0.097]), [0.0055, 0.0055, 0.009], null, { ...hb, mat: skin, k: 0.004 }));
+    body.pair((s) => P.sphere(h([s * 0.0065, -0.013, 0.104]), 0.0032, { op: 'sub', ...hb, mat: dark, k: 0.002 }));
+    body.pair((s) => roll([h([s * 0.013, -0.004, 0.088]), h([s * 0.034, -0.008, 0.082]), h([s * 0.044, -0.035, 0.062])], 0.0042, 0.003, { mat: skin, k: 0.004 }));
+    body.add(roll([h([-0.043, -0.016, 0.066]), h([0, -0.026, 0.115]), h([0.043, -0.016, 0.066])], 0.0038, 0.0038, { mat: skin, k: 0.003 }));
+    body.add(roll([h([-0.043, -0.026, 0.066]), h([0, -0.052, 0.112]), h([0.043, -0.026, 0.066])], 0.0048, 0.0048, { mat: skin, k: 0.004 }));
+    body.add(teeth(h([0, -0.041, 0.088]), 8, 0.03, 0.014, 0.011, 0.0026, { mat: wingBone }));
+    for (let i = 0; i < 5; i++) body.add(P.cap(h([0, 0.05 + i * 0.012, 0.072 - i * 0.014]), h([0, 0.062 + i * 0.013, 0.074 - i * 0.017]), 0.0055 - i * 0.0004, 0.0015, { ...hb, mat: horn, k: 0.003 })); // brow spines
+    body.add(chain([h([0, -0.06, 0.08]), h([0, -0.082, 0.092])], 0.009, 0.002, { ...hb, mat: skin, k: 0.008 })); // barbed chin
+  }
   body.pair((s) => chain(bez(h([s * 0.04, 0.07, 0.0]), h([s * 0.1, 0.14, -0.04]), h([s * 0.08, 0.22, -0.14]), 6), 0.016, 0.002, { ...hb, mat: horn, k: 0.006, disp: (x, y, z) => 0.0012 * Math.sin(y * 300), dispAmp: 0.0012 }));
   body.pair((s) => chain(bez(h([s * 0.06, 0.0, -0.01]), h([s * 0.11, 0.01, -0.03]), h([s * 0.14, 0.03, -0.05]), 3), 0.012, 0.002, { ...hb, mat: skin, k: 0.006 })); // pointed ears
   // ---- limbs: wiry arms, clawed hands; digitigrade legs (long raised hock)
@@ -152,6 +164,7 @@ export default function imp() {
   return {
     kind: 'imp', height: 1.0, rig, voxel: 0.0026,
     parts: [body, tail, flames, wing],
+    hero: { pupil: 'none', wrinkle: 0.7, flush: 0x6a1410 },
     lod0: 4800, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { fly: { wing: 0.85, wingUp: 0.3, wingBias: 0.4 } }, // full downstroke, short upstroke: the wings never rise above the head as edge-on boards // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
   };

@@ -30,21 +30,21 @@ export default function boss() {
     hip: [0.15, 1.16, 0.0], knee: [0.17, 0.64, 0.05], ankle: [0.18, 0.12, -0.03], ball: [0.19, 0.03, 0.15],
   };
   const rig = humanoid(L);
-  const skin = mat(0x6e2418, { r: 0.6, name: 'skin', paint: (x, y, z, c) => tint(c, 0x3a2420, smooth(0.2, 0.6, fbm(x * 15, y * 15, z * 15, 2)) * 0.5) });
+  const skin = mat(0x6e2418, { id: 'skin', r: 0.6, name: 'skin', paint: (x, y, z, c) => tint(c, 0x3a2420, smooth(0.2, 0.6, fbm(x * 15, y * 15, z * 15, 2)) * 0.5) });
   // blackened plate with a cold steel sheen on the top planes and rust/soot in the low ones
-  const plate = mat(0x363a44, {
+  const plate = mat(0x363a44, { id: 'plate',
     r: 0.38, m: 0.4, wear: 1.8, dirt: 0.7, mottle: 0.25, name: 'plate',
     paint: (x, y, z, c) => tint(tint(c, 0x464a54, smooth(0.0, 0.5, noise3(x * 9, y * 9, z * 9)) * 0.6), 0x3a2418, smooth(0.3, 0.7, fbm(x * 20, y * 20, z * 20, 2)) * 0.22),
   });
-  const trim = mat(0x8a6a2a, { r: 0.4, m: 0.9, wear: 0.8 }); // tarnished brass trim
-  const ember = mat(0xff5a10, { e: 2.4, r: 0.4 });
-  const flame = mat(0xffa020, { e: 3, r: 0.4 });
-  const horn = mat(0x2a2420, { r: 0.55, paint: (x, y, z, c) => tint(c, 0xc8b898, smooth(2.35, 2.75, y) * 0.85) });
-  const leather = mat(0x3a2618, { r: 0.8 });
-  const chainM = mat(0x55555c, { r: 0.5, m: 0.8, paint: (x, y, z, c) => tint(c, 0x1c1c1e, Math.abs(Math.sin(x * 160) * Math.sin(y * 160)) * 0.6) });
-  const cape = mat(0xc8221a, { r: 0.8, mottle: 0.06, dirt: 0.3, paint: (x, y, z, c) => tint(tint(c, 0x3a0a06, smooth(1.2, 0.3, y) * 0.3), 0x4a0806, smooth(0.3, 0.7, fbm(x * 6, y * 10, z * 6, 2)) * 0.35) });
-  const steel = mat(0x9a9ca2, { r: 0.35, m: 0.9 });
-  const blademat = mat(0x5a5e66, { r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
+  const trim = mat(0x8a6a2a, { id: 'trim', r: 0.4, m: 0.9, wear: 0.8 }); // tarnished brass trim
+  const ember = mat(0xff5a10, { id: 'ember', e: 2.4, r: 0.4 });
+  const flame = mat(0xffa020, { id: 'flame', e: 3, r: 0.4 });
+  const horn = mat(0x2a2420, { id: 'horn', r: 0.55, paint: (x, y, z, c) => tint(c, 0xc8b898, smooth(2.35, 2.75, y) * 0.85) });
+  const leather = mat(0x3a2618, { id: 'leather', r: 0.8 });
+  const chainM = mat(0x55555c, { id: 'chainM', r: 0.5, m: 0.8, paint: (x, y, z, c) => tint(c, 0x1c1c1e, Math.abs(Math.sin(x * 160) * Math.sin(y * 160)) * 0.6) });
+  const cape = mat(0xc8221a, { id: 'cape', r: 0.8, mottle: 0.06, dirt: 0.3, paint: (x, y, z, c) => tint(tint(c, 0x3a0a06, smooth(1.2, 0.3, y) * 0.3), 0x4a0806, smooth(0.3, 0.7, fbm(x * 6, y * 10, z * 6, 2)) * 0.35) });
+  const steel = mat(0x9a9ca2, { id: 'steel', r: 0.35, m: 0.9 });
+  const blademat = mat(0x5a5e66, { id: 'blademat', r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
 
   const body = new Part('body', { smooth: 40 });
   const P_ = { mat: plate };
@@ -212,6 +212,7 @@ export default function boss() {
   return {
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
     parts: [body, cuirass, embers, armour, fauld, capeP, blade],
+    hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     lod0: 14000, lod1: 2600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.02, lean: 0.06, wide: 0.08, bobMin: 1.5, strideK: 0.95 } }, // tall straight-legged stride (no sitting crouch)
   };

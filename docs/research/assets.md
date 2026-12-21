@@ -58,6 +58,12 @@ LOD0/LOD1 with meshoptimizer and writes the glb plus the rig json (`tools/monste
 names, T-pose). The anim bake (`tools/anim/bake.mjs`) retargets the mocap onto that rig. Style references
 (not shipped): Warcraft III Reforged / WoW, Diablo IV, Total War: Warhammer.
 
+Close-up models (`public/assets/models/horde/hero/`, same sculpts, CC0): `node tools/monsters/hero.mjs [kind]`
+(needs `pip install xatlas numpy Pillow`) adds face detail, decimates to ~16k triangles with extra budget on the head,
+unwraps, and paints colour, tangent normal + occlusion, and roughness / metal / emissive maps from the distance field
+(`tools/monsters/hero-paint.mjs`). The game loads one only when a monster of that kind is inspected and draws only that
+unit with it; `tools/monsters/portrait.mts` renders them and `tools/monsters/face-frame.mts` measures the portrait framing.
+
 | Type | Read |
 | --- | --- |
 | goblin | wiry hunched goblin, long clawed arms, cleaver / spear / club kits |

@@ -16,15 +16,15 @@ export default function burrower() {
   };
   const rig = humanoid(L);
   // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
-  const chitin = mat(0x8fa4bc, {
+  const chitin = mat(0x8fa4bc, { id: 'chitin',
     r: 0.3, m: 0.15, wear: 2.4, dirt: 1.8, mottle: 0.2, name: 'chitin', // bright edge sheen on the plate rims, dark seams between
     paint: (x, y, z, c) => tint(tint(tint(c, 0x263246, smooth(0.6, 0.35, y) * 0.7), 0xdce6f0, smooth(0.72, 0.85, y) * 0.4), 0x223044, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
   });
-  const belly = mat(0xb06038, { r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
-  const bladeM = mat(0xd8d0c0, { r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });
-  const eyeM = mat(0x6affd8, { e: 2.6, r: 0.2 });
-  const dark = mat(0x140c14, { r: 0.7 });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true });
+  const belly = mat(0xb06038, { id: 'belly', r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
+  const bladeM = mat(0xd8d0c0, { id: 'bladeM', r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });
+  const eyeM = mat(0x6affd8, { id: 'eyeM', e: 2.6, r: 0.2 });
+  const dark = mat(0x140c14, { id: 'dark', r: 0.7 });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true });
 
   const body = new Part('body', { smooth: 25 });
   // cephalothorax and head
@@ -106,6 +106,7 @@ export default function burrower() {
   return {
     kind: 'burrower', height: 1.4, rig, voxel: 0.0045,
     parts: [body, legs, scythes],
+    hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     lod0: 5000, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0, skitter: 0.55 } },
   };

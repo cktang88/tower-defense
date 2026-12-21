@@ -2,9 +2,9 @@
 // tusked underbite and hooked nose, swept-back blade ears; a wolf-skull headdress with a pelt down the back, bead
 // and bone necklaces, ragged red robe skirt, and a gnarled staff (~1.25 H) crowned with a skull and a green flame.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
 
-export default function shaman() {
+export default function shaman(opt = {}) {
   const L = {
     pelvis: [0, 1.0, -0.03], spine01: [0, 1.1, -0.02], spine02: [0, 1.25, 0.01], spine03: [0, 1.39, 0.06],
     neck: [0, 1.5, 0.15], head: [0, 1.55, 0.21],
@@ -12,7 +12,7 @@ export default function shaman() {
     hip: [0.1, 0.96, 0.0], knee: [0.12, 0.54, 0.07], ankle: [0.12, 0.1, -0.03], ball: [0.13, 0.03, 0.13],
   };
   const rig = humanoid(L);
-  const skin = mat(0x3f8a8a, {
+  const skin = mat(0x3f8a8a, { id: 'skin',
     r: 0.6, name: 'skin', paint: (x, y, z, c) => {
       let o = tint(c, 0x24555e, smooth(0.0, -0.12, z - 0.3 * (y - 1.2)) * 0.6);
       o = tint(o, 0x76b4a6, smooth(0.06, 0.14, z) * smooth(1.15, 1.35, y) * 0.35);
@@ -32,17 +32,17 @@ export default function shaman() {
       return o;
     },
   });
-  const lips = mat(0x1a2224, { r: 0.7 });
-  const tusk = mat(0xeadcb6, { r: 0.45, wear: 0.4 });
-  const eyeM = mat(0x7dff6a, { e: 2.2, r: 0.3 });
-  const hair = mat(0xc8461c, { r: 0.85 });
-  const boneM = mat(0xd8c9a2, { r: 0.6, dirt: 0.8, wear: 0.4 });
-  const fur = mat(0x5a4a3a, { r: 0.95, paint: (x, y, z, c) => tint(c, 0x9a8668, smooth(0.0, 0.6, noise3(x * 45, y * 12, z * 45)) * 0.55) });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.2, 0.7, fbm(x * 9, y * 18, z * 9, 2))) });
-  const leather = mat(0x4a3020, { r: 0.85 });
-  const wood = mat(0x4e3a28, { r: 0.9, paint: (x, y, z, c) => tint(c, 0x2a1c12, smooth(-0.2, 0.5, noise3(x * 60, y * 6, z * 60)) * 0.7) });
-  const bead = mat(0x2f7fb0, { r: 0.4 });
-  const glow = mat(0x8aff4a, { e: 3, r: 0.3 });
+  const lips = mat(0x1a2224, { id: 'lips', r: 0.7 });
+  const tusk = mat(0xeadcb6, { id: 'tusk', r: 0.45, wear: 0.4 });
+  const eyeM = mat(0x7dff6a, { id: 'eyeM', e: 2.2, r: 0.3 });
+  const hair = mat(0xc8461c, { id: 'hair', r: 0.85 });
+  const boneM = mat(0xd8c9a2, { id: 'boneM', r: 0.6, dirt: 0.8, wear: 0.4 });
+  const fur = mat(0x5a4a3a, { id: 'fur', r: 0.95, paint: (x, y, z, c) => tint(c, 0x9a8668, smooth(0.0, 0.6, noise3(x * 45, y * 12, z * 45)) * 0.55) });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.2, 0.7, fbm(x * 9, y * 18, z * 9, 2))) });
+  const leather = mat(0x4a3020, { id: 'leather', r: 0.85 });
+  const wood = mat(0x4e3a28, { id: 'wood', r: 0.9, paint: (x, y, z, c) => tint(c, 0x2a1c12, smooth(-0.2, 0.5, noise3(x * 60, y * 6, z * 60)) * 0.7) });
+  const bead = mat(0x2f7fb0, { id: 'bead', r: 0.4 });
+  const glow = mat(0x8aff4a, { id: 'glow', e: 3, r: 0.3 });
 
   const body = new Part('body', { smooth: 40 });
   // lean, stooped torso: narrow waist, ribs showing, bony shoulders
@@ -66,6 +66,16 @@ export default function shaman() {
   body.add(P.ell(h([0, -0.075, 0.12]), [0.045, 0.007, 0.02], null, { op: 'sub', ...hb, mat: lips, k: 0.006 }));
   body.pair((s) => chain(bez(h([s * 0.035, -0.095, 0.115]), h([s * 0.045, -0.04, 0.14]), h([s * 0.07, 0.02, 0.12]), 4), 0.012, 0.003, { ...hb, mat: tusk, k: 0.003 })); // upturned tusks
   body.pair((s) => eye(h([s * 0.03, 0.005, 0.085]), 0.011, { bone: 'Head', socket: lips, eye: eyeM }));
+  if (opt.hero) {
+    body.pair((s) => lids(h([s * 0.03, 0.005, 0.085]), 0.011, s, { mat: skin }));
+    body.pair((s) => roll([h([s * 0.006, 0.022, 0.1]), h([s * 0.035, 0.033, 0.1]), h([s * 0.072, 0.036, 0.062])], 0.0085, 0.006, { mat: skin, k: 0.007 }));
+    body.pair((s) => P.ell(h([s * 0.015, -0.047, 0.127]), [0.0095, 0.0095, 0.013], null, { ...hb, mat: skin, k: 0.006 }));
+    body.pair((s) => P.sphere(h([s * 0.0125, -0.057, 0.136]), 0.0055, { op: 'sub', ...hb, mat: lips, k: 0.003 }));
+    body.pair((s) => roll([h([s * 0.022, -0.035, 0.112]), h([s * 0.05, -0.045, 0.1]), h([s * 0.058, -0.09, 0.08])], 0.0055, 0.004, { mat: skin, k: 0.006 }));
+    body.add(roll([h([-0.048, -0.072, 0.082]), h([0, -0.064, 0.148]), h([0.048, -0.072, 0.082])], 0.0052, 0.0052, { mat: skin, k: 0.004 }));
+    body.add(roll([h([-0.05, -0.081, 0.08]), h([0, -0.096, 0.152]), h([0.05, -0.081, 0.08])], 0.007, 0.007, { mat: skin, k: 0.005 }));
+    body.add(teeth(h([0, -0.085, 0.117]), 6, 0.026, 0.012, 0.012, 0.0036, { mat: tusk }));
+  }
   body.pair((s) => ear(h([s * 0.065, 0.0, -0.01]), [s, 0.12, -0.55], 0.17, 0.035, 0.008, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0.3], k: 0.012 }));
   body.add(chain(bez(h([0, 0.1, 0.06]), h([0, 0.14, -0.06]), h([0, 0.0, -0.18]), 5), 0.02, 0.012, { ...hb, mat: hair, k: 0.012, disp: DISP.fur(0.004, 120), dispAmp: 0.004 })); // red mohawk
   // ---- long, sinewy limbs; knobbly joints; big two-toed feet
@@ -133,6 +143,7 @@ export default function shaman() {
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,
     parts: [body, regalia, runes, charms, robe, staff],
+    hero: { pupil: 'slit', flush: 0x5a3450 }, // close-up maps (hero-paint.mjs)
     lod0: 5200, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
   };

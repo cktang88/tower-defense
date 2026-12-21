@@ -14,19 +14,19 @@ export default function wraith() {
   };
   const rig = humanoid(L);
   // pale ice shroud: cold blue shadow in the folds and at the core, frost-white toward the tips and the hood
-  const robe = mat(0xc4d6e4, {
+  const robe = mat(0xc4d6e4, { id: 'robe',
     r: 0.85, name: 'robe', paint: (x, y, z, c) => {
       const core = smooth(0.3, 0.05, Math.hypot(x, z * 1.3)) * smooth(0.6, 1.2, y) * smooth(1.55, 1.3, y);
       let o = tint(c, 0x5a7894, core * 0.6 + smooth(0.25, 0.7, fbm(x * 8, y * 14, z * 8, 2)) * 0.35);
       return tint(o, 0xa8c4da, smooth(0.7, 0.2, y) * 0.4); // frosted tips, kept mid-value so the fuller hem holds on snow
     },
   });
-  const dark = mat(0x05080c, { r: 1 });
-  const eyeM = mat(0x8af0ff, { e: 3, r: 0.3 });
-  const ice = mat(0xbfefff, { e: 1.4, r: 0.2 });
-  const boneM = mat(0x9aa8b2, { r: 0.5, wear: 0.6, dirt: 1.2 });
-  const claw = mat(0x1a2a3a, { r: 0.3, paint: (x, y, z, c) => tint(c, 0x9fe8ff, 0.25) });
-  const chainM = mat(0x5a6470, { r: 0.45, m: 0.7, wear: 0.8 });
+  const dark = mat(0x05080c, { id: 'dark', r: 1 });
+  const eyeM = mat(0x8af0ff, { id: 'eyeM', e: 3, r: 0.3 });
+  const ice = mat(0xbfefff, { id: 'ice', e: 1.4, r: 0.2 });
+  const boneM = mat(0x9aa8b2, { id: 'boneM', r: 0.5, wear: 0.6, dirt: 1.2 });
+  const claw = mat(0x1a2a3a, { id: 'claw', r: 0.3, paint: (x, y, z, c) => tint(c, 0x9fe8ff, 0.25) });
+  const chainM = mat(0x5a6470, { id: 'chainM', r: 0.45, m: 0.7, wear: 0.8 });
 
   const body = new Part('body', { smooth: 30 });
   // cowl and torn mantle over the shoulders and upper chest only; below it the body is bare bone: a slim ribcage
@@ -113,6 +113,7 @@ export default function wraith() {
   return {
     kind: 'wraith', height: 1.8, rig, voxel: 0.0045,
     parts: [body, shroud],
+    hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     lod0: 7200, lod1: 1100, gradLo: 0.5, gradTop: 0.9,
     anim: { float: { legs: 0.4, knee: 0.22, reach: 1.3, spread: -0.15, trail: 0.2, sway: 0.09 } },
   };

@@ -3,9 +3,9 @@
 // that the knuckles hang at knee height. Iron plate strapped to one shoulder, chain + skull trophies, red loin rag,
 // tree-trunk club with iron bands (or a stone maul).
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
 
-export default function ogre() {
+export default function ogre(opt = {}) {
   const L = {
     pelvis: [0, 1.56, -0.05], spine01: [0, 1.78, -0.04], spine02: [0, 2.12, 0.0], spine03: [0, 2.48, 0.1],
     neck: [0, 2.78, 0.34], head: [0, 2.88, 0.46],
@@ -19,7 +19,7 @@ export default function ogre() {
   const Pw = { ...P, sphere: (c, ...r) => P.sphere(W(c), ...r), cap: (a, b, ...r) => P.cap(W(a), W(b), ...r), ell: (c, ...r) => P.ell(W(c), ...r), box: (c, ...r) => P.box(W(c), ...r), torus: (c, ...r) => P.torus(W(c), ...r), plane: (c, ...r) => P.plane(W(c), ...r) };
   const chainW = (pts, ...r) => chain(pts.map(W), ...r);
   const rig = humanoid(L);
-  const skin = mat(0xa88e6c, {
+  const skin = mat(0xa88e6c, { id: 'skin',
     r: 0.62, name: 'skin', paint: (x, y, z, c) => {
       let o = c;
       o = tint(o, 0x6a5a52, smooth(0.0, -0.25, z - 0.25 * (y - 2.3)) * 0.55); // darker back and flanks
@@ -30,21 +30,21 @@ export default function ogre() {
       return o;
     },
   });
-  const lips = mat(0x2a1c18, { r: 0.75 });
-  const tusk = mat(0xe8dcb8, { r: 0.45, wear: 0.4 });
-  const eyeM = mat(0xffb020, { e: 2.2, r: 0.3 });
-  const nail = mat(0x2c2620, { r: 0.6 });
-  const iron = mat(0x80848c, { r: 0.4, m: 0.8, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
-  const steel = mat(0x8a8c90, { r: 0.45, m: 0.85 });
+  const lips = mat(0x2a1c18, { id: 'lips', r: 0.75 });
+  const tusk = mat(0xe8dcb8, { id: 'tusk', r: 0.45, wear: 0.4 });
+  const eyeM = mat(0xffb020, { id: 'eyeM', e: 2.2, r: 0.3 });
+  const nail = mat(0x2c2620, { id: 'nail', r: 0.6 });
+  const iron = mat(0x80848c, { id: 'iron', r: 0.4, m: 0.8, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
+  const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.85 });
   // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
-  const forged = mat(0x5a5c60, { r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
-  const leather = mat(0x5a3b24, { r: 0.8 });
-  const leatherDk = mat(0x2e1c10, { r: 0.85 });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
-  const wood = mat(0x5a3d26, { r: 0.9, paint: (x, y, z, c) => tint(c, 0x2e1d12, smooth(-0.2, 0.5, noise3(x * 30, y * 2, z * 30)) * 0.7) });
-  const bone = mat(0xd9cba8, { r: 0.6 });
-  const stone = mat(0x8c867a, { r: 0.85, paint: (x, y, z, c) => tint(c, 0x55504a, smooth(0.0, 0.6, fbm(x * 8, y * 8, z * 8, 3))) });
-  const hair = mat(0x1a1410, { r: 0.9 });
+  const forged = mat(0x5a5c60, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
+  const leather = mat(0x5a3b24, { id: 'leather', r: 0.8 });
+  const leatherDk = mat(0x2e1c10, { id: 'leatherDk', r: 0.85 });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
+  const wood = mat(0x5a3d26, { id: 'wood', r: 0.9, paint: (x, y, z, c) => tint(c, 0x2e1d12, smooth(-0.2, 0.5, noise3(x * 30, y * 2, z * 30)) * 0.7) });
+  const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
+  const stone = mat(0x8c867a, { id: 'stone', r: 0.85, paint: (x, y, z, c) => tint(c, 0x55504a, smooth(0.0, 0.6, fbm(x * 8, y * 8, z * 8, 3))) });
+  const hair = mat(0x1a1410, { id: 'hair', r: 0.9 });
 
   const body = new Part('body', { smooth: 40 });
   const warts = { disp: DISP.warts(0.006, 9), dispAmp: 0.008 };
@@ -77,6 +77,18 @@ export default function ogre() {
   body.add(Pw.ell(h([0, -0.11, 0.25]), [0.12, 0.012, 0.04], null, { op: 'sub', ...hb, mat: lips, k: 0.012 })); // mouth
   body.pair((s) => chainW(bez(h([s * 0.09, -0.14, 0.22]), h([s * 0.1, -0.06, 0.26]), h([s * 0.13, 0.0, 0.22]), 3), 0.025, 0.007, { ...hb, mat: tusk, k: 0.006 })); // tusks
   body.pair((s) => eye(h([s * 0.075, 0.025, 0.17]), 0.019, { bone: 'Head', socket: lips, eye: eyeM }));
+  if (opt.hero) {
+    body.pair((s) => lids(W(h([s * 0.075, 0.025, 0.17])), 0.019, s, { mat: skin, tilt: 0.2 }));
+    body.pair((s) => roll([W(h([s * 0.012, 0.062, 0.215])), W(h([s * 0.08, 0.085, 0.235])), W(h([s * 0.17, 0.08, 0.14]))], 0.024, 0.015, { mat: skin, k: 0.018 }));
+    body.pair((s) => P.ell(W(h([s * 0.05, -0.035, 0.235])), [0.026, 0.024, 0.03], null, { ...hb, mat: skin, k: 0.014 }));
+    body.pair((s) => P.ell(W(h([s * 0.03, -0.052, 0.262])), [0.014, 0.011, 0.016], null, { op: 'sub', ...hb, mat: lips, k: 0.006 }));
+    body.pair((s) => roll([W(h([s * 0.065, -0.02, 0.215])), W(h([s * 0.13, -0.05, 0.2])), W(h([s * 0.15, -0.14, 0.17]))], 0.016, 0.011, { mat: skin, k: 0.016 }));
+    body.pair((s) => roll([W(h([s * 0.035, -0.012, 0.18])), W(h([s * 0.085, -0.032, 0.2])), W(h([s * 0.13, 0.0, 0.15]))], 0.01, 0.006, { mat: skin, k: 0.01 })); // eye bags
+    body.add(roll([W(h([-0.13, -0.095, 0.17])), W(h([0, -0.075, 0.3])), W(h([0.13, -0.095, 0.17]))], 0.014, 0.014, { mat: skin, k: 0.01 }));
+    body.add(roll([W(h([-0.135, -0.118, 0.17])), W(h([0, -0.15, 0.31])), W(h([0.135, -0.118, 0.17]))], 0.021, 0.021, { mat: skin, k: 0.012 }));
+    body.add(teeth(W(h([0, -0.125, 0.235])), 7, 0.07, 0.03, 0.03, 0.0095, { mat: tusk }));
+    body.add(roll([W(h([-0.12, -0.235, 0.14])), W(h([0, -0.275, 0.23])), W(h([0.12, -0.235, 0.14]))], 0.028, 0.028, { mat: skin, k: 0.03 })); // double chin
+  }
   body.pair((s) => ear(h([s * 0.17, 0.02, -0.02]), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0], k: 0.02 }));
   body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
@@ -155,6 +167,7 @@ export default function ogre() {
   return {
     kind: 'ogre', height: 3.8, rig, voxel: 0.011,
     parts: [body, gear, loin, club, maul],
+    hero: { pupil: 'round', warts: 0.22, flush: 0x9a4a34 }, // close-up maps (hero-paint.mjs)
     lod0: 8500, lod1: 1000, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.06, lean: 0.2 } },
   };

@@ -13,7 +13,7 @@ export default function skeleton() {
   };
   const rig = humanoid(L);
   const JOINTS = ['elbow', 'knee', 'wrist', 'ankle', 'shoulder', 'hip'].map((n) => L[n]);
-  const boneM = mat(0xe4d9bc, {
+  const boneM = mat(0xe4d9bc, { id: 'boneM',
     r: 0.6, wear: 0.7, dirt: 1.8, name: 'bone',
     paint: (x, y, z, c) => {
       let o = tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.75), 0x3e3424, smooth(0.5, 0.05, y) * 0.5);
@@ -26,14 +26,14 @@ export default function skeleton() {
       return tint(o, 0x2a2014, smooth(0.075, 0.025, jd) * 0.6);
     },
   });
-  const dark = mat(0x140f0c, { r: 0.9, dirt: 0 });
-  const eyeM = mat(0x5affc0, { e: 2.4, r: 0.3 });
-  const iron = mat(0x4a4a50, { r: 0.6, m: 0.5, wear: 1.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * 0.9), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
-  const brass = mat(0x9a7a34, { r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
-  const leather = mat(0x4a3020, { r: 0.85 });
-  const wood = mat(0x5a3d26, { r: 0.85 });
-  const steel = mat(0x8a8c90, { r: 0.45, m: 0.8, wear: 0.6 });
+  const dark = mat(0x140f0c, { id: 'dark', r: 0.9, dirt: 0 });
+  const eyeM = mat(0x5affc0, { id: 'eyeM', e: 2.4, r: 0.3 });
+  const iron = mat(0x4a4a50, { id: 'iron', r: 0.6, m: 0.5, wear: 1.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * 0.9), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
+  const brass = mat(0x9a7a34, { id: 'brass', r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
+  const leather = mat(0x4a3020, { id: 'leather', r: 0.85 });
+  const wood = mat(0x5a3d26, { id: 'wood', r: 0.85 });
+  const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.8, wear: 0.6 });
   const b = (bone) => ({ bone, mat: boneM });
 
   const body = new Part('body', { smooth: 25 });
@@ -120,7 +120,7 @@ export default function skeleton() {
   cloth.add(tatter(0.7, 0.07, 30, { bone: 'pelvis' }));
   // ---- weapons: scutum on the left forearm (face toward +Y in the T-pose = outward when the arm hangs), spear, gladius
   // scutum: a curved board wrapped around the forearm, painted legion red with a brass rim, spine and domed boss
-  const scutum = mat(0xb4402a, { r: 0.7, wear: 0.9, dirt: 1.1, paint: (x, y, z, c) => {
+  const scutum = mat(0xb4402a, { id: 'scutum', r: 0.7, wear: 0.9, dirt: 1.1, paint: (x, y, z, c) => {
     const ln = Math.abs(Math.abs(z) - 0.12) < 0.012 || Math.abs(Math.abs(x - 0.6) - 0.2) < 0.012; // painted wing lines
     return tint(tint(c, 0xd8a040, ln ? 0.8 : 0), 0x4a140a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5);
   } });
@@ -152,6 +152,7 @@ export default function skeleton() {
   return {
     kind: 'skeleton', height: 1.75, rig, voxel: 0.0032,
     parts: [body, ribs, helm, crest, cloth, shield, spear, gladius],
+    hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     lod0: 5500, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: {
       walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', strideK: 0.9, crouch: 0.05 }, // marching legionary; jerk quantises it

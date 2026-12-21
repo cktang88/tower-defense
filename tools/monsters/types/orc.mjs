@@ -2,9 +2,9 @@
 // massive forearms and fists, heavy brow, underbite with tusks. Asymmetric armour: one big spiked pauldron
 // with a fur collar, leather harness, iron bracers, red war-kilt (team cloth); two-handed axe or cleaver + shield.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
 
-export default function orc() {
+export default function orc(opt = {}) {
   const L = {
     pelvis: [0, 0.93, -0.02], spine01: [0, 1.03, -0.005], spine02: [0, 1.17, 0.02], spine03: [0, 1.32, 0.05],
     neck: [0, 1.45, 0.14], head: [0, 1.5, 0.2],
@@ -12,7 +12,7 @@ export default function orc() {
     hip: [0.12, 0.89, 0.0], knee: [0.135, 0.49, 0.05], ankle: [0.14, 0.11, -0.03], ball: [0.15, 0.03, 0.14],
   };
   const rig = humanoid(L);
-  const skin = mat(0x7ba548, {
+  const skin = mat(0x7ba548, { id: 'skin',
     r: 0.6, name: 'skin', mottle: 0.3, paint: (x, y, z, c) => {
       let o = c;
       o = tint(o, 0x3c5222, smooth(0.0, -0.1, z - 0.3 * (y - 1.2)) * 0.5); // darker back
@@ -27,19 +27,19 @@ export default function orc() {
       return o;
     },
   });
-  const lips = mat(0x2a1a12, { r: 0.7, dirt: 0 });
-  const tusk = mat(0xe6d8b4, { r: 0.45, wear: 0.4 });
-  const eyeM = mat(0xff3a10, { e: 2, r: 0.3 });
-  const hair = mat(0x15110e, { r: 0.9, wear: 0.1 });
-  const iron = mat(0x9ca6b4, { r: 0.36, m: 0.8, wear: 1, dirt: 0.8, name: 'iron', paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.5) });
-  const ironDk = mat(0x34363c, { r: 0.45, m: 0.7, wear: 1 });
-  const fur = mat(0xa08a6a, { r: 0.95, wear: 0.3, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x5e4a36, smooth(0.1, 0.6, noise3(x * 30, y * 30, z * 30)) * 0.6) });
-  const leather = mat(0x8e5a2e, { r: 0.75, wear: 0.6, dirt: 0.6 });
-  const leatherDk = mat(0x2e1c10, { r: 0.85 });
-  const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 9, y * 20, z * 9, 2))) });
-  const wood = mat(0x4a3020, { r: 0.85 });
-  const bone = mat(0xd9cba8, { r: 0.6 });
-  const steel = mat(0x8a8c90, { r: 0.45, m: 0.85, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.25, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.6) });
+  const lips = mat(0x2a1a12, { id: 'lips', r: 0.7, dirt: 0 });
+  const tusk = mat(0xe6d8b4, { id: 'tusk', r: 0.45, wear: 0.4 });
+  const eyeM = mat(0xff3a10, { id: 'eyeM', e: 2, r: 0.3 });
+  const hair = mat(0x15110e, { id: 'hair', r: 0.9, wear: 0.1 });
+  const iron = mat(0x9ca6b4, { id: 'iron', r: 0.36, m: 0.8, wear: 1, dirt: 0.8, name: 'iron', paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.5) });
+  const ironDk = mat(0x34363c, { id: 'ironDk', r: 0.45, m: 0.7, wear: 1 });
+  const fur = mat(0xa08a6a, { id: 'fur', r: 0.95, wear: 0.3, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x5e4a36, smooth(0.1, 0.6, noise3(x * 30, y * 30, z * 30)) * 0.6) });
+  const leather = mat(0x8e5a2e, { id: 'leather', r: 0.75, wear: 0.6, dirt: 0.6 });
+  const leatherDk = mat(0x2e1c10, { id: 'leatherDk', r: 0.85 });
+  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 9, y * 20, z * 9, 2))) });
+  const wood = mat(0x4a3020, { id: 'wood', r: 0.85 });
+  const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
+  const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.85, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.25, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.6) });
 
   const body = new Part('body', { smooth: 40 });
   const k = 0.04;
@@ -69,6 +69,18 @@ export default function orc() {
   body.add(P.ell(hs([0, 1.515, 0.345]), [0.051, 0.0068, 0.017], null, { op: 'sub', ...hb, mat: lips, k: 0.008 })); // mouth line
   body.pair((s) => chain(bez(hs([s * 0.045, 1.500, 0.330]), hs([s * 0.05, 1.540, 0.350]), hs([s * 0.07, 1.580, 0.330]), 3), 0.014, 0.004, { ...hb, mat: tusk, k: 0.004 })); // tusks
   body.pair((s) => eye(hs([s * 0.04, 1.590, 0.305]), 0.014, { bone: 'Head', socket: lips, eye: eyeM }));
+  if (opt.hero) {
+    body.pair((s) => lids(hs([s * 0.04, 1.590, 0.305]), 0.014, s, { mat: skin }));
+    body.pair((s) => roll([hs([s * 0.008, 1.606, 0.338]), hs([s * 0.045, 1.622, 0.338]), hs([s * 0.09, 1.632, 0.285])], 0.0125, 0.008, { mat: skin, k: 0.008 })); // knotted brow
+    body.pair((s) => P.ell(hs([s * 0.027, 1.553, 0.345]), [0.012, 0.011, 0.014], null, { ...hb, mat: skin, k: 0.006 }));
+    body.pair((s) => P.ell(hs([s * 0.015, 1.543, 0.361]), [0.0065, 0.005, 0.008], null, { op: 'sub', ...hb, mat: lips, k: 0.003 }));
+    body.pair((s) => roll([hs([s * 0.035, 1.562, 0.338]), hs([s * 0.066, 1.55, 0.322]), hs([s * 0.075, 1.505, 0.31])], 0.007, 0.005, { mat: skin, k: 0.007 }));
+    body.add(roll([hs([-0.062, 1.522, 0.31]), hs([0, 1.534, 0.375]), hs([0.062, 1.522, 0.31])], 0.0068, 0.0068, { mat: skin, k: 0.004 }));
+    body.add(roll([hs([-0.064, 1.511, 0.31]), hs([0, 1.492, 0.378]), hs([0.064, 1.511, 0.31])], 0.0095, 0.0095, { mat: skin, k: 0.006 }));
+    body.add(teeth(hs([0, 1.505, 0.345]), 6, 0.03, 0.012, 0.013, 0.0042, { mat: tusk }));
+    body.pair((s) => P.ell(hs([s * 0.022, 1.45, 0.335]), [0.02, 0.016, 0.014], null, { ...hb, mat: skin, k: 0.01 })); // cleft chin
+    for (const [x, y0, z0, y1, z1] of [[0.07, 1.6, 0.31, 1.54, 0.315]]) body.add(P.cap(hs([x, y0, z0]), hs([x - 0.02, y1, z1]), 0.0035, 0.002, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // scar across the cheek
+  }
   body.pair((s) => ear(hs([s * 0.09, 1.600, 0.210]), [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: lips, up: [0, 0.425, 0.85], k: 0.015 }));
   // topknot: shaved skull with a black braided crest running back
   body.add(chain(bez(hs([0, 1.730, 0.220]), hs([0, 1.770, 0.100]), hs([0, 1.640, -0.020]), 5), 0.035, 0.018, { ...hb, mat: hair, k: 0.02, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
@@ -191,6 +203,7 @@ export default function orc() {
   return {
     kind: 'orc', height: 1.9, rig, voxel: 0.0055,
     parts: [body, gear, harness, gear2, kilt, axe, cleaver, shield],
+    hero: { pupil: 'round', flush: 0x7a3a28 }, // close-up maps (hero-paint.mjs)
     lod0: 7200, lod1: 650, gradLo: 0.55, gradTop: 0.9,
   };
 }
