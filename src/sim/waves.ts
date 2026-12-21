@@ -15,9 +15,11 @@ export interface WavePlan {
   act: number; // 1..3 (4+ = endless)
   boss: boolean;
   /** hpMul: optional per-group override of the wave's hpMul (bosses keep their own curve) */
-  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number; /** counter-trait worn by the whole group: ELEMENT_INDEX + 1 */ equip?: number }[];
+  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number; /** the siege column, which Menace reinforces */ siege?: boolean; /** counter-trait worn by the whole group: ELEMENT_INDEX + 1 */ equip?: number }[];
   total: number;
   hpMul: number;
+  /** extra hp for ogres and champions: part of the crowd discount handed back */
+  heavyMul: number;
   goldMul: number;
   label: string;
   elites: number;
@@ -106,6 +108,7 @@ const ROSTER: Record<number, [EnemyKind, number][]> = {
 
 const AFFIX_POOL = [AFFIX.shielded, AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten];
 
+const HEAVY_KEEP = 0.5; // share of the crowd discount (as an exponent) that ogres and champions do not take
 const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
 /**
  * Per-enemy hp growth before the crowd discount: 1.11x/wave through act 1's opening, a steep
@@ -250,6 +253,12 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
       }
     }
   }
+  // the siege column: ogres from act 2, juggernauts from act 3, strung out behind the main thrust. Splash and throws
+  // are measured against crowds; these are too heavy to throw and too few to splash, so somebody has to shoot them
+  if (n >= 8 && !boss) {
+    const column: [EnemyKind, number][] = [['ogre', Math.round(1 + (n - 8) * 0.9)], ['juggernaut', n >= 13 ? Math.round((n - 10) * 0.35) : 0]];
+    for (const [kind, c] of column) if (c > 0) groups.push({ kind, count: c, affix: 0, path: main, start: duration * 0.3, interval: (duration * 0.5) / c, siege: true });
+  }
   // elites: Diablo-style champion packs
   const eliteCount = n < 2 ? 0 : Math.min(48, Math.floor(1 + n * 0.85 + greed * 2));
   for (let e = 0; e < eliteCount; e++) {
@@ -290,7 +299,10 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
-  const hpMul = hpGrowth(n) / Math.pow(waveCount(n) / waveCount(1), 0.42);
+  const crowd = Math.pow(waveCount(n) / waveCount(1), 0.42);
+  const hpMul = hpGrowth(n) / crowd;
+  // a champion is no crowd: with the full discount (÷8.8 by wave 21) splash meant for goblins killed it too
+  const heavyMul = Math.pow(crowd, HEAVY_KEEP);
   // income per wave grows roughly linearly; per-kill gold shrinks as hordes swell
   const baseGold = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
   const goldMul = (110 + n * 34) / Math.max(1, baseGold);
@@ -302,7 +314,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
-  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), goldMul, label, elites, lanes };
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, goldMul, label, elites, lanes };
   refreshLanes(plan);
   return plan;
 }
@@ -315,7 +327,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
  * hp barely touch a strong build (they feed splash and shatter), and builds differ in power a thousandfold, so no
  * fixed curve can press all of them. Broken combos stay broken; they meet the Warlord's best.
  */
-export const MENACE = { on: false, from: 5, caps: [2, 5, 8, 12], step: 1.2, fallAt: 0.2, card: 3, reroll: 6 };
+export const MENACE = { on: true, from: 5, caps: [2, 5, 8, 12], step: 1.2, fallAt: 0.2, card: 3, reroll: 6 };
 export const menaceMul = (menace: number) => Math.pow(MENACE.step, menace);
 /** what the menace of the wave just won adds to its draft: one more card, then a free reroll */
 export const menaceCards = (menace: number) => (menace >= MENACE.card ? 1 : 0);
@@ -328,7 +340,8 @@ export function nextMenace(menace: number, wave: number, leaked: number, livesLo
   return Math.max(0, Math.min(cap, menace + by));
 }
 /**
- * Multiply the plan's ogres and champions by the menace; the wave's total bounty stays what it was. The extra ones wear `gear`
+ * Multiply the siege column's ogres and the champions by the menace; the wave's total bounty stays what it was. Half the
+ * extra ones wear `gear`
  * (World.eTrait) against the element the horde has learnt to fear most, so one runaway element is not enough: a
  * shatter chain took 800 plain ogres without a leak.
  */
@@ -338,12 +351,14 @@ export function provoke(plan: WavePlan, menace: number, gear = 0) {
   const extra: WavePlan['groups'] = [];
   for (const g of plan.groups) {
     const champion = (g.affix & AFFIX.champion) !== 0;
-    if (g.hpMul !== undefined || !(champion || g.kind === 'ogre')) continue; // the act bosses are what they are
+    if (g.hpMul !== undefined || !(champion || (g.siege && g.kind === 'ogre'))) continue; // the act bosses are what they are
     const c = Math.round(g.count * k) - g.count;
     if (c < 1) continue;
     if (champion) plan.elites += c;
     // they arrive inside the time the few had, not one after another for minutes
-    extra.push({ ...g, count: c, interval: Math.max(12, g.interval * g.count) / c, equip: g.equip || gear || undefined });
+    const span = Math.max(12, g.interval * g.count), geared = gear && !g.equip ? Math.ceil(c / 2) : 0;
+    if (geared) extra.push({ ...g, count: geared, interval: span / geared, equip: gear });
+    if (c > geared) extra.push({ ...g, count: c - geared, interval: span / (c - geared) });
   }
   plan.groups.push(...extra);
   plan.goldMul *= before / Math.max(1, purse());
@@ -355,7 +370,9 @@ export function launchWave(world: World, plan: WavePlan) {
   const orders: World['spawnQueue'] = [];
   for (const g of plan.groups) {
     const type = ENEMY_INDEX[g.kind];
-    const hp = (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
+    // juggernauts and warlords have their own per-act multiplier instead
+    const heavy = g.hpMul === undefined && g.kind !== 'juggernaut' && (g.kind === 'ogre' || (g.affix & AFFIX.champion) !== 0);
+    const hp = (g.hpMul ?? plan.hpMul) * (heavy ? plan.heavyMul : 1) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
     for (let k = 0; k < g.count; k++) {
       orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: hp });
     }

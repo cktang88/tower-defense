@@ -159,7 +159,7 @@ test('Menace: flawless waves call up more heavies in gear, up to a cap per act, 
   assert.equal(nextMenace(4, 9, 9, 30, 100), 3, 'and a disaster lowers it by one');
   for (const [act, last] of [[0, 6], [1, 13], [2, 20], [3, 40]]) assert.equal(nextMenace(12, last - 1, 0, 0, 100), MENACE.caps[act], `act ${act + 1} cap`);
   const gold = (p: ReturnType<typeof planWave>) => p.goldMul * p.groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
-  const heavies = (p: ReturnType<typeof planWave>) => p.groups.filter((g) => g.hpMul === undefined && (g.kind === 'ogre' || g.affix & AFFIX.champion));
+  const heavies = (p: ReturnType<typeof planWave>) => p.groups.filter((g) => g.hpMul === undefined && ((g.siege && g.kind === 'ogre') || g.affix & AFFIX.champion));
   for (const n of [5, 12, 21]) {
     const a = planWave(n, 5), b = planWave(n, 5);
     provoke(b, 6, 2);
@@ -167,6 +167,7 @@ test('Menace: flawless waves call up more heavies in gear, up to a cap per act, 
     assert.ok(Math.abs(count(b) / count(a) - menaceMul(6)) < 0.4, `wave ${n}: ${count(a)} -> ${count(b)}`);
     assert.ok(Math.abs(gold(b) / gold(a) - 1) < 1e-6);
     assert.equal(b.groups.filter((g) => g.kind === 'boss').length, a.groups.filter((g) => g.kind === 'boss').length);
-    assert.equal(heavies(b).filter((g) => g.equip === 2).reduce((s, g) => s + g.count, 0), count(b) - count(a));
+    const geared = heavies(b).filter((g) => g.equip === 2).reduce((s, g) => s + g.count, 0), extra = count(b) - count(a);
+    assert.ok(geared >= extra / 2 && geared <= extra / 2 + heavies(a).length, `half the ${extra} extras in gear: ${geared}`);
   }
 });
