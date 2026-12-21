@@ -4,25 +4,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { designTower } from '../src/render/structures/design';
-import { instantiate, animateInst } from '../src/render/structures/towers';
-import { MUZZLE, barrelLength, muzzlePose, newPose } from '../src/sim/muzzles';
+import { instantiate } from '../src/render/structures/towers';
+import { MUZZLE, muzzlePose, newPose } from '../src/sim/muzzles';
 import type { DeliveryId, ModId, Recipe } from '../src/sim/components';
-import { aimError, gameplayCamera } from '../tools/lightrender/metrics.mts';
+import { aimError } from '../tools/lightrender/metrics.mts';
 import { World } from '../src/sim/world';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 
 const MINE: DeliveryId[] = ['bolt', 'cannon', 'beam', 'arc'];
-// the archetype parts rebuild the weapon (barrelLength): the contract must follow every mix of them
-const MOD_SETS: ModId[][] = [[], ['giant'], ['giant', 'giant', 'multishot'], ['longshot'], ['rail'], ['spinup'], ['longshot', 'longshot', 'giant'],
-  ['longshot', 'rail'], ['spinup', 'rail', 'longshot'], ['pierce', 'spinup', 'serrated']];
 const mat = new THREE.MeshBasicMaterial();
 const pose = newPose;
 
 test('muzzle contract matches the modelled barrel tip at every level (kit loaded, as in the game)', async () => {
   const { useNodeAssets } = await import('../tools/structures-scenes/node-assets.mts');
   await useNodeAssets(THREE);
-  for (const d of MINE) for (const lv of [1, 3, 5, 8, 10]) for (const mods of MOD_SETS) {
+  for (const d of MINE) for (const lv of [1, 3, 5, 8, 10]) for (const mods of [[], ['giant'], ['giant', 'giant', 'multishot']] as ModId[][]) {
     const r: Recipe = { delivery: d, element: 'fire', mods, when: 'none', what: 'recast' };
     const inst = instantiate(designTower(r, lv), mat, false);
     inst.root.position.set(10, 2, -5); inst.root.rotation.y = 0.4;
@@ -102,60 +99,4 @@ test('shots, beams and arcs leave the barrel tip along the barrel (aimError ~ 0)
     }
     assert.ok(done, `${d} fired`);
   }
-});
-
-test('archetype guns: longer barrels, and every instant round leaves the tip straight along the barrel', () => {
-  const len = (mods: ModId[]) => barrelLength(MUZZLE.bolt!, mods);
-  assert.ok(len(['longshot']) > 2.3 * len([]), 'a sniper barrel is over twice as long');
-  assert.ok(len(['longshot']) > len(['rail']) && len(['rail']) > len(['spinup']) && len(['spinup']) > len([]));
-  for (const mods of [['longshot'], ['rail'], ['longshot', 'rail'], ['longshot', 'spinup'], ['spinup', 'rail']] as ModId[][]) {
-    const { w, t } = setup('bolt', mods);
-    let shots = 0, last = { x1: NaN, z1: NaN };
-    for (let k = 0; k < 900 && shots < 5; k++) {
-      w.tick(1 / 60);
-      for (const ev of w.drain().events) {
-        if (ev.t !== 'tracer') continue;
-        const tip = muzzlePose(MUZZLE.bolt!, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, newPose());
-        if (shots > 0 && ev.x0 === last.x1 && ev.z0 === last.z1) continue; // a rail's second leg, along the ground behind the target
-        shots++; last = ev;
-        assert.ok(Math.hypot(ev.x0 - tip.x, ev.y0 - tip.y, ev.z0 - tip.z) < 5e-3, `[${mods}] tracer starts at the tip`);
-        const err = aimError(new THREE.Vector3(tip.x, tip.y, tip.z), new THREE.Vector3(tip.dx, tip.dy, tip.dz), new THREE.Vector3(ev.x1, ev.y1, ev.z1));
-        assert.ok(err < 0.02, `[${mods}] tracer runs along the barrel (aimError ${err.toFixed(4)} rad)`);
-      }
-    }
-    assert.equal(shots, 5, `[${mods}] fired`);
-  }
-});
-
-test('a foe standing inside a long barrel is still shot forwards', () => {
-  const { w, t, e } = setup('bolt', ['longshot', 'rail']);
-  w.eSpeed[e] = 0;
-  w.eX[e] = t.x + 2.4; w.eZ[e] = t.z;
-  let hit = false;
-  for (let k = 0; k < 300 && !hit; k++) {
-    w.eX[e] = t.x + 2.4; w.eZ[e] = t.z;
-    w.tick(1 / 60);
-    for (const ev of w.drain().events) if (ev.t === 'tracer') { hit = true; assert.ok(ev.x1 > ev.x0, 'the round flies outwards'); }
-  }
-  assert.ok(hit && w.eHp[e] < w.eMaxHp[e], 'and it connects');
-});
-
-test('the archetype silhouettes read at the gameplay camera, and Spin-Up turns, coasts and vents', () => {
-  const build = (mods: ModId[]) => instantiate(designTower({ delivery: 'bolt', element: 'fire', mods, when: 'none', what: 'recast' }, 1), mat, false);
-  const cam = gameplayCamera();
-  const reach = (mods: ModId[]) => {
-    const i = build(mods);
-    i.head!.rotation.y = Math.PI / 2; // barrel across the screen
-    i.root.updateMatrixWorld(true);
-    const a = i.pitch!.getWorldPosition(new THREE.Vector3()).project(cam), b = i.muzzle.getWorldPosition(new THREE.Vector3()).project(cam);
-    return Math.hypot((a.x - b.x) * 640, (a.y - b.y) * 360);
-  };
-  assert.ok(reach(['longshot']) > 25, `sniper barrel ${reach(['longshot']).toFixed(1)} px`);
-  assert.ok(reach(['longshot']) > reach([]) + 14, 'and it is plainly longer than the ballista');
-  const gun = build(['spinup']);
-  const p = gun.parts.find((q) => (q.anim.wind ?? 0) > 0)!;
-  assert.ok(p && gun.design.steam.length >= 2, 'a wound-up barrel part and steam jackets');
-  const turn = (wind: number) => { gun.wind = wind; const a0 = p.angle; animateInst(gun, 1 / 60, 0, 0, 0, 0, true); return p.angle - a0; };
-  assert.ok(turn(1) > 20 * turn(0), 'full spin is a blur next to idle');
-  assert.ok(turn(1) < Math.PI / 6 * 2, 'but under half a brass-steel repeat per frame, so it never appears to run backwards');
 });

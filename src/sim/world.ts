@@ -12,7 +12,7 @@ import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHA
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
-import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens } from './refraction';
+import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -1381,6 +1381,7 @@ export class World implements HordeView {
 
   removeTower(id: number) {
     this.towers = this.towers.filter((t) => t.id !== id);
+    this.pruneRoutes();
     this.recompileAll();
   }
 
@@ -1533,8 +1534,6 @@ export class World implements HordeView {
         if (target < 0) continue;
         const dx = this.eX[target] - t.x, dz = this.eZ[target] - t.z;
         // the kennel never turns: its door keeps facing the road (faceRoad at placement)
-        // Spin-Up spray: pick the round's own foe first, so the barrels swing to where it goes
-        if (s.spray > 0 && (t.recipe.delivery === 'bolt' || t.recipe.delivery === 'cannon')) target = this.sprayTarget(target, s.spray);
         if (rig) this.aimFire(t, rig, target, 0); // snaps to the firing solution, barrel tip in this.mzp
         else if (t.recipe.delivery !== 'summon') {
           t.aimYaw = Math.atan2(dx, dz);
@@ -1554,12 +1553,11 @@ export class World implements HordeView {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
           // shots leave the barrel tip; a Mitosis twin leaves the twin barrel beside it
-          this.insideBarrel(target);
+          if (s.spray > 0) target = this.sprayTarget(target, s.spray);
           if (s.rail > 0 || s.hitscan) this.railShot(t, target);
           else this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, target, 0, 1);
           if (s.duplicate && this.rnd() < 0.25 * s.duplicate) {
             const tw = muzzlePose(rig!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, this.mzp, rig!.twinX * (t.shotCounter & 1 ? 1 : -1));
-            this.insideBarrel(target);
             if (s.rail > 0 || s.hitscan) this.railShot(t, target); else this.volley(t, tw.x, tw.y, tw.z, target, 0, 1);
           }
           break;
@@ -1673,21 +1671,30 @@ export class World implements HordeView {
     return R;
   }
 
-  /** May `src` be routed into the Prism `lens`? Lens within src's range, no cycle, at most MAX_LENSES deep. */
-  canRoute(src: Tower, lens: Tower): boolean {
-    if (src === lens || lens.recipe.delivery !== 'prism' || !isRoutable(src.recipe.delivery)) return false;
-    if ((lens.x - src.x) ** 2 + (lens.z - src.z) ** 2 > this.effectiveRange(src) ** 2) return false;
-    // walking downstream from the lens must never come back to src (routes form a forest)
-    let L: Tower | undefined = lens, depth = 1;
-    while (L && L.link !== undefined && L.link >= 0) {
-      if (L.link === src.id) return false;
-      L = this.towerById(L.link);
-      if (++depth > MAX_LENSES + 1) return false;
-    }
-    // a Prism feeding a chain adds its upstream depth
-    if (src.recipe.delivery === 'prism') { let up = 0; for (const o of this.towers) if (o.link === src.id && o.recipe.delivery === 'prism') up = 1; if (depth + up > MAX_LENSES) return false; }
-    return true;
+  /** lenses on the longest chain that ends in `t` (counting `t` itself when it is a Prism) */
+  private lensesInto(t: Tower, guard = 0): number {
+    let up = 0;
+    if (guard <= MAX_LENSES) for (const o of this.towers) if (o.link === t.id && o.recipe.delivery === 'prism') up = Math.max(up, this.lensesInto(o, guard + 1));
+    return up + (t.recipe.delivery === 'prism' ? 1 : 0);
   }
+
+  /** Why `src` cannot be routed into `lens` (null: it can). Pure rule check: the UI turns the reason into words. */
+  routeBlock(src: Tower, lens: Tower): RouteBlock | null {
+    if (!isRoutable(src.recipe.delivery)) return 'source';
+    if (src === lens) return 'self';
+    if (lens.recipe.delivery !== 'prism') return 'target';
+    // walking downstream from the lens must never come back to src (routes form a forest)
+    let depth = 1;
+    for (let L: Tower | undefined = lens; L && L.link !== undefined && L.link >= 0 && depth <= MAX_LENSES + 1; depth++) {
+      if (L.link === src.id) return 'loop';
+      L = this.towerById(L.link);
+      if (!L || L.recipe.delivery !== 'prism') break;
+    }
+    if (depth + this.lensesInto(src) > MAX_LENSES) return 'depth';
+    if ((lens.x - src.x) ** 2 + (lens.z - src.z) ** 2 > this.effectiveRange(src) ** 2) return 'range';
+    return null;
+  }
+  canRoute(src: Tower, lens: Tower): boolean { return this.routeBlock(src, lens) === null; }
 
   /** Route a tower into a Prism (lensId), or back to direct fire (-1). Returns false if the route is not allowed. */
   route(srcId: number, lensId: number): boolean {
@@ -1701,21 +1708,31 @@ export class World implements HordeView {
     return true;
   }
 
-  /** Placement defaults: a new gun routes into the nearest Prism in range; a new Prism adopts the unrouted guns in range. */
-  private autoRoute(t: Tower) {
-    if (t.recipe.delivery === 'prism') {
-      for (const o of this.towers) if (o !== t && o.recipe.delivery !== 'prism' && isRoutable(o.recipe.delivery) && !(o.link !== undefined && o.link >= 0) && this.canRoute(o, t)) o.link = t.id;
-      return;
+  /** Drop routes a sale, graft or reforge made impossible (the lens is gone, or an end changed its delivery). */
+  pruneRoutes() {
+    for (const t of this.towers) {
+      if (t.link === undefined || t.link < 0) continue;
+      const L = this.towerById(t.link);
+      if (!L || L.recipe.delivery !== 'prism' || !isRoutable(t.recipe.delivery)) t.link = -1;
     }
-    if (!isRoutable(t.recipe.delivery)) return;
+  }
+
+  /**
+   * Placement defaults: a new gun routes into the nearest Prism in range; a new Prism adopts the unrouted guns in
+   * range. Returns the pairs [source, lens] it would make, so the build ghost can show them before the click.
+   */
+  autoRoutes(t: Tower): [Tower, Tower][] {
+    if (t.recipe.delivery === 'prism') return this.towers.filter((o) => o !== t && o.recipe.delivery !== 'prism' && !(o.link !== undefined && o.link >= 0) && this.canRoute(o, t)).map((o) => [o, t]);
+    if (!isRoutable(t.recipe.delivery)) return [];
     let best: Tower | null = null, bd = Infinity;
     for (const o of this.towers) {
-      if (o.recipe.delivery !== 'prism' || !this.canRoute(t, o)) continue;
+      if (o === t || o.recipe.delivery !== 'prism' || !this.canRoute(t, o)) continue;
       const d = (o.x - t.x) ** 2 + (o.z - t.z) ** 2;
       if (d < bd) { bd = d; best = o; }
     }
-    if (best) t.link = best.id;
+    return best ? [[t, best]] : [];
   }
+  autoRoute(t: Tower) { for (const [a, b] of this.autoRoutes(t)) a.link = b.id; }
 
   /** a Prism picks the target its routed shots leave for (its own targeting mode, its own range) */
   private updateLens(t: Tower, dt: number, range: number) {
@@ -1816,8 +1833,9 @@ export class World implements HordeView {
     applyLens(p, lens);
     p.lensN++; p.hitN = 0;
     p.style = (p.style ?? 0) | (p.pierce > 0 ? PSTYLE.PIERCE : 0) | (p.homing > 0 ? PSTYLE.HOMING : 0) | (p.bounce > 0 ? PSTYLE.BOUNCE : 0) | (lens.explosive ? PSTYLE.EXPLOSIVE : 0) | (lens.giant ? PSTYLE.GIANT : 0);
-    this.events.push({ t: 'refract', towerId: L.id, x: lp.x, y: lp.y, z: lp.z, element: p.element, from });
-    L.refracts = (L.refracts ?? 0) + 1;
+    const ev: Extract<FxEvent, { t: 'refract' }> = { t: 'refract', towerId: L.id, x: lp.x, y: lp.y, z: lp.z, element: p.element, from, ix: p.vx, iy: p.vy, iz: p.vz, ox: 0, oy: 0, oz: 0 };
+    this.events.push(ev);
+    L.refracts = (L.refracts ?? 0) + 1; L.firing = 1;
     this.stats.refractions++;
     L.xp += LENS_XP;
     this.checkLevel(L);
@@ -1850,22 +1868,26 @@ export class World implements HordeView {
       q.life = q.age + (q.lobbed ? tof + 2 : (this.effectiveRange(L) * 1.6) / speed + 0.4);
       q.target = tg; q.ox = L.x; q.oz = L.z;
     }
+    ev.ox = p.vx; ev.oy = p.vy; ev.oz = p.vz;
   }
   private fanBuf: Proj[] = [];
 
   /** run a carrier through every lens of a route (zaps and beams: no flight), counting refractions on each lens */
-  private throughLenses(R: NonNullable<ReturnType<World['routeOf']>>, el: ElementId, el2: ElementId | undefined, count: boolean) {
+  private throughLenses(R: NonNullable<ReturnType<World['routeOf']>>, el: ElementId, el2: ElementId | undefined, count: boolean, px: number, py: number, pz: number) {
     const c = carrier(el, 1, el2);
-    let fan = 1;
+    let fan = 1, k = 0;
     for (const L of R.lenses) {
+      const N = R.lenses[++k];
       const lens = this.lensFor(L);
       const from = c.element;
       applyLens(c, lens);
       if (lens.fan > 1) { fan *= lens.fan; c.damage *= FAN_SHARE; }
       if (count) {
         const lp = this.lensPoint(L);
-        this.events.push({ t: 'refract', towerId: L.id, x: lp.x, y: lp.y, z: lp.z, element: c.element, from });
-        L.refracts = (L.refracts ?? 0) + 1; this.stats.refractions++; L.xp += LENS_XP; this.checkLevel(L);
+        const out = N ? this.lensPoint(N) : { x: this.eX[R.target], y: this.hitY(R.target), z: this.eZ[R.target] };
+        this.events.push({ t: 'refract', towerId: L.id, x: lp.x, y: lp.y, z: lp.z, element: c.element, from, ix: lp.x - px, iy: lp.y - py, iz: lp.z - pz, ox: out.x - lp.x, oy: out.y - lp.y, oz: out.z - lp.z });
+        L.refracts = (L.refracts ?? 0) + 1; L.firing = 1; this.stats.refractions++; L.xp += LENS_XP; this.checkLevel(L);
+        px = lp.x; py = lp.y; pz = lp.z;
       }
     }
     return { c, fan: Math.min(fan, 12) };
@@ -1877,7 +1899,7 @@ export class World implements HordeView {
     let px = ox, py = oy, pz = oz;
     for (const L of R.lenses) { const lp = this.lensPoint(L); this.events.push({ t: 'arc', x0: px, y0: py, z0: pz, x1: lp.x, y1: lp.y, z1: lp.z, element: t.recipe.element, hop: 0 }); px = lp.x; py = lp.y; pz = lp.z; }
     const last = R.last, tg0 = R.target;
-    const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, true);
+    const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, true, ox, oy, oz);
     const n = Math.min(16, fan * s.projectiles);
     this.near(last.x, last.z, this.effectiveRange(last));
     const pool = this.query.slice(0, 48);
@@ -1917,7 +1939,7 @@ export class World implements HordeView {
     t.firing = 0.5;
     const w = s.size * (0.6 + t.beamRamp * 0.35);
     let px = lp.x, py = lp.y, pz = lp.z;
-    const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, tick);
+    const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, tick, px, py, pz);
     let el = t.recipe.element;
     for (const L of R.lenses) {
       const q = this.lensPoint(L);
@@ -1980,8 +2002,7 @@ export class World implements HordeView {
     const s = t.stats;
     const tx = this.eX[target], tz = this.eZ[target];
     const dist = hypot2(tx - x, tz - z);
-    // instant rounds (Rail Slug, Longshot Gatling) strike where the foe is now: aim there, not ahead of it
-    const tof = s.lobbed ? this.lobTime(dist, s.speed, this.hitY(target) - y) : s.speed > 0 && s.rail <= 0 && !s.hitscan ? dist / s.speed : 0;
+    const tof = s.lobbed ? this.lobTime(dist, s.speed, this.hitY(target) - y) : s.speed > 0 ? dist / s.speed : 0;
     const k = s.lobbed ? 1 : 0.8;
     this.leadX = tx + this.eVx[target] * tof * k; this.leadZ = tz + this.eVz[target] * tof * k;
     return tof;
@@ -2060,12 +2081,6 @@ export class World implements HordeView {
     }
   }
 
-  /** A foe standing closer than the barrel tip is shot from the trunnion: from the tip the round would fly backwards. */
-  private insideBarrel(target: number) {
-    const m = this.mzp;
-    if ((this.eX[target] - m.x) * m.dx + (this.eZ[target] - m.z) * m.dz < 0.3) { m.x = m.px; m.y = m.py; m.z = m.pz; }
-  }
-
   /** Spin-Up spray: a share of the stream lands on a random foe beside the target (a lone foe takes it all) */
   private sprayTarget(target: number, share: number) {
     if (this.rnd() >= share) return target;
@@ -2109,10 +2124,7 @@ export class World implements HordeView {
         mul *= keep; end = along[q];
       }
       const far = s.rail > 0 ? Math.max(end, Math.min(L, d0 * 1.6)) : order.length ? end : Math.min(L, d0 * 1.3);
-      // straight down the barrel to the target, then on along the ground through whatever stood behind it
-      const n0 = Math.min(far, d0), xm = x0 + dx * n0, ym = y0 + dropY * n0, zm = z0 + dz * n0, heavy = s.armorPierce > 0;
-      this.events.push({ t: 'tracer', x0, y0, z0, x1: xm, y1: ym, z1: zm, element: t.recipe.element, heavy });
-      if (far > n0 + 0.5) this.events.push({ t: 'tracer', x0: xm, y0: ym, z0: zm, x1: x0 + dx * far, y1: ym, z1: z0 + dz * far, element: t.recipe.element, heavy });
+      this.events.push({ t: 'tracer', x0, y0, z0, x1: x0 + dx * far, y1: y0 + dropY * Math.min(far, d0), z1: z0 + dz * far, element: t.recipe.element, heavy: s.armorPierce > 0 });
       this.killProj(p);
     }
   }

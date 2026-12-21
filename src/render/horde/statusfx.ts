@@ -1,6 +1,6 @@
 // Status VFX attached to horde units: flame tongues, embers and smoke (burn), frost breath and glints (chill),
 // lightning arcs and sparks (shock), drips, bubbles and vapour (poison), orbiting debris and a swirl (gravity),
-// ground sigils (vulnerable, enraged), blood drips (bleed), a hex mark over the head (curse). One instanced draw; every sprite's motion is a closed-form function of
+// ground sigils (vulnerable, enraged). One instanced draw; every sprite's motion is a closed-form function of
 // the horde clock, so the CPU only re-writes anchors each frame.
 //
 // Level of detail: the FULL_UNITS units that are biggest on screen get the full set, with the sprite count
@@ -21,7 +21,7 @@ const {
   length, atan, normalize, cross, mx_noise_float, mix, step,
 } = TSL as N;
 
-export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, BUBBLE: 7, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15 } as const;
+export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, BUBBLE: 7, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12 } as const;
 
 /** units that get the full effect set (biggest on screen first) */
 export const FULL_UNITS = 40;
@@ -80,8 +80,8 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const ph = phase(0.5, 1.3);
       out.assign(bb(P.add(D.mul(ph.mul(h))).add(vec3(0, ph.mul(h).mul(0.25), 0)), w.mul(ph.mul(1.3).add(0.35))));
     });
-    If(isK(SFX.GLINT, SFX.BUBBLE, SFX.HEX), () => { out.assign(bb(P.add(toCam.mul(w.mul(0.3))), w)); });
-    If(isK(SFX.DRIP, SFX.BLOOD), () => {
+    If(isK(SFX.GLINT, SFX.BUBBLE), () => { out.assign(bb(P.add(toCam.mul(w.mul(0.3))), w)); });
+    If(isK(SFX.DRIP), () => {
       const ph = phase(0.7, 2.9);
       const fall = max(ph.sub(0.3), 0).div(0.7);
       const ctr = P.sub(vec3(0, fall.mul(fall).mul(h), 0));
@@ -101,7 +101,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const ctr = P.add(vec3(cos(a).mul(D.x), sin(T.mul(1.7).add(seed.mul(11))).mul(D.y), sin(a).mul(D.x)));
       out.assign(bb(ctr, w));
     });
-    If(isK(SFX.SWIRL, SFX.SIGIL, SFX.SPLAT), () => { out.assign(P.add(vec3(c.x.mul(w), 0, c.y.negate().mul(w)))); });
+    If(isK(SFX.SWIRL, SFX.SIGIL), () => { out.assign(P.add(vec3(c.x.mul(w), 0, c.y.negate().mul(w)))); });
     return out;
   })();
 
@@ -144,14 +144,13 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const rays = pow(abs(cos(ang.mul(2))), 30).mul(max(float(1).sub(r), 0)).mul(1.4).add(exp(r.mul(r).mul(-40)).mul(1.3));
       rgb.assign(vec3(0.75, 0.95, 1.4).mul(rays).mul(tw.mul(0.85).add(0.15)).mul(k).mul(addGain));
     });
-    If(isK(SFX.DRIP, SFX.BLOOD), () => {
+    If(isK(SFX.DRIP), () => {
       const ph = phase(0.7, 2.9);
-      const blood = isKf(SFX.BLOOD);
       const d = length(vec2(c.x.mul(2), c.y.mul(2).add(c.y.lessThan(0).select(float(0), c.y.mul(1.4)))));
       const inside = ss(1, 0.8, d);
       const hl = exp(length(c.sub(vec2(-0.1, 0.05))).mul(length(c.sub(vec2(-0.1, 0.05)))).mul(-120));
       a.assign(inside.mul(0.92).mul(ss(1, 0.9, ph)).mul(k));
-      rgb.assign(mix(vec3(0.2, 0.5, 0.04), vec3(0.85, 0.015, 0.02), blood).add(hl.mul(0.8)).mul(a).add(mix(vec3(0.05, 0.16, 0), vec3(0.14, 0, 0), blood).mul(inside)));
+      rgb.assign(vec3(0.2, 0.5, 0.04).add(hl.mul(0.8)).mul(a).add(vec3(0.05, 0.16, 0).mul(inside)));
     });
     If(isK(SFX.BUBBLE), () => {
       const ph = phase(0.9, 4.3);
@@ -189,26 +188,6 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const band = ss(1, 0.6, r).mul(ss(0.1, 0.35, r));
       a.assign(pow(spiral, 3).mul(band).mul(0.3).mul(k));
       rgb.assign(vec3(0.3, 0.1, 0.55).mul(a).add(vec3(0.45, 0.18, 1.0).mul(pow(spiral, 6)).mul(band).mul(0.3).mul(k).mul(addGain)));
-    });
-    If(isK(SFX.SPLAT), () => {
-      // blood on the ground under a bleeding foe: a small ragged patch, steady
-      const n = mx_noise_float(vec3(c.x.mul(7), c.y.mul(7), seed.mul(29)));
-      a.assign(ss(0.8, 0.62, r.add(n.mul(0.55))).mul(0.85).mul(k));
-      rgb.assign(vec3(0.24, 0.005, 0.008).mul(a));
-    });
-    If(isK(SFX.HEX), () => {
-      // curse mark: a bright violet ring round an inverted triangle on a dark disc (reads on snow and on ash);
-      // prm = share of the full stack, drawn as the arc of the ring that is lit. Steady: no flicker.
-      const tri = max(c.y.negate().mul(0.5).add(abs(c.x).mul(0.866)), c.y).mul(2); // inverted equilateral distance
-      const line = (d: N, w0: number): N => ss(w0, w0 * 0.55, abs(d));
-      const triL = line(tri.sub(0.27), 0.12);
-      const lit = step(abs(atan(c.x, c.y)).div(Math.PI), prm);
-      const ring = line(r.sub(0.82), 0.15).mul(lit.mul(0.75).add(0.25));
-      const eye = ss(0.17, 0.1, r);
-      const ink = max(max(triL, ring), eye);
-      const disc = ss(1, 0.94, r);
-      a.assign(disc.mul(0.8).mul(k));
-      rgb.assign(vec3(0.05, 0.005, 0.09).mul(a).add(vec3(1.15, 0.2, 1.9).mul(ink).mul(disc).mul(k)));
     });
     If(isK(SFX.SIGIL), () => {
       // 0 vulnerable: cracked amber rune ring with inward fangs; 1 enraged: red flame-tooth ring
@@ -266,8 +245,7 @@ export class StatusFx {
 
   active(v: HordeView, i: number): boolean {
     return v.eBurn[i] > 0 || v.eChill[i] > 0.4 || v.eFrozen[i] > 0 || v.ePoison[i] > 0 || this.char[i] > 0.02
-      || (v.eShock?.[i] ?? 0) > 0 || (v.eGrav?.[i] ?? 0) > 0 || (v.eVuln?.[i] ?? 0) > 0 || (v.ePhase?.[i] ?? 0) > 0
-      || (v.eBleedN?.[i] ?? 0) > 0 || (v.eCurse?.[i] ?? 0) > 0;
+      || (v.eShock?.[i] ?? 0) > 0 || (v.eGrav?.[i] ?? 0) > 0 || (v.eVuln?.[i] ?? 0) > 0 || (v.ePhase?.[i] ?? 0) > 0;
   }
 
   begin(camX: number, camZ: number): void {
@@ -404,24 +382,6 @@ export class StatusFx {
         if (full) { at(430 + d, 0.15 + 0.6 * hash2(i, 440 + d), 1.12); this.put(SFX.BUBBLE, pt[0], pt[1], pt[2], sd(430 + d), 0.2 + Hh * 0.02, 0, k); }
       }
       if (full) { at(460, 0.55, 0.5); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460), 0.7 + Hh * 0.1, Hh * 0.5, k); }
-    }
-
-    // ---- bleed: dark drops running off the wounds, one more for every two stacks
-    const bleed = v.eBleedN?.[i] ?? 0;
-    if (bleed > 0) {
-      const n = full ? Math.min(7, Math.round(1 + bleed * 0.5 + big * 0.12)) : 1;
-      for (let d = 0; d < n; d++) {
-        at(600 + d, 0.35 + 0.4 * hash2(i, 610 + d), 1.6);
-        this.put(SFX.BLOOD, pt[0], pt[1], pt[2], sd(600 + d), 0.24 + Hh * 0.02, pt[1] - v.eY[i], 1);
-      }
-      this.put(SFX.SPLAT, x + Math.sin(camA) * R * 0.6, v.eY[i] + 0.06, z + Math.cos(camA) * R * 0.6, sd(630), Math.min(2.6, R * (1.1 + 0.09 * bleed)), 0, 1);
-    }
-
-    // ---- curse: one small hex mark over the head, its ring filling as the stacks rise
-    const curse = v.eCurse?.[i] ?? 0;
-    if (curse > 0) {
-      const w = 0.62 + Hh * 0.07;
-      this.put(SFX.HEX, x, y + Hh * 1.04 + 0.7 + w * 0.5, z, sd(620), w, 0, 1, 0, 0, 0, Math.min(1, curse / 10));
     }
 
     // ---- gravity: debris orbiting the waist, a dark swirl under it

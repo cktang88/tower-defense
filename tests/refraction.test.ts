@@ -171,3 +171,59 @@ test('performance: 10k foes, 24 routed guns and 8 prisms stay cheap', () => {
   assert.ok(w.stats.refractions > 100, `refracting (${w.stats.refractions})`);
   assert.ok(ms < 120, `tick ${ms.toFixed(1)} ms`);
 });
+
+test('the modelled gem sits exactly where the sim bends shots, at every level', async () => {
+  const { designTower } = await import('../src/render/structures/design');
+  for (let lv = 1; lv <= 10; lv++) {
+    const d = designTower(P('frost', ['split']), lv);
+    assert.ok(Math.abs(d.muzzle.y * d.scale - PRISM_LENS_Y) < 1e-6, `L${lv} lens at ${d.muzzle.y * d.scale}`);
+    const gem = d.parts.find((p) => p.anim.kind === 'spin' && Math.abs(p.pos.y - d.muzzle.y) < 1e-6);
+    assert.ok(gem && gem.pos.x === 0 && gem.pos.z === 0, 'the gem spins on the lens point');
+    gem.geo.computeBoundingBox();
+    const b = gem.geo.boundingBox!;
+    assert.ok(b.max.y > 0.9 && b.min.y < -0.7, 'the gem surrounds the lens point');
+  }
+});
+
+test('route rules say why a route is refused, and routes die with their lens', () => {
+  const { w, gun, prism } = rig('bolt');
+  assert.equal(w.routeBlock(gun, prism), null);
+  assert.equal(w.routeBlock(gun, gun), 'self');
+  assert.equal(w.routeBlock(prism, gun), 'target', 'only a Prism bends shots');
+  // stack towers on one spot: only the rule under test can refuse
+  const at = (r: Recipe) => w.placeTower(r, prism.x + 0.5, prism.z);
+  assert.equal(w.routeBlock(at(R({ delivery: 'nova' })), prism), 'source');
+  const far = w.placeTower(R({}), prism.x + 40, prism.z);
+  assert.equal(w.routeBlock(far, prism), 'range');
+  const chain = [prism]; // prism -> p1 -> p2 -> p3: four lenses, the limit
+  for (let i = 0; i < 3; i++) { const p = at(P('fire')); assert.ok(w.route(chain[i].id, p.id)); chain.push(p); }
+  assert.equal(w.routeBlock(chain[3], prism), 'loop');
+  assert.equal(w.routeBlock(chain[3], at(P('gold'))), 'depth', 'a fifth lens downstream');
+  assert.equal(w.routeBlock(at(P('gold')), prism), 'depth', 'a fifth lens upstream');
+  assert.equal(w.routeBlock(gun, prism), null, 'a gun may still enter a full chain');
+  // selling the lens frees the gun; the ghost preview matches what placing does
+  gun.link = prism.id;
+  w.removeTower(prism.id);
+  assert.equal(gun.link, -1);
+  const b = rig('bolt');
+  b.gun.link = -1;
+  assert.deepEqual(b.w.autoRoutes(b.prism).map(([a, c]) => [a.id, c.id]), [[b.gun.id, b.prism.id]]);
+  assert.deepEqual(b.w.autoRoutes(b.gun).map(([a, c]) => [a.id, c.id]), [[b.gun.id, b.prism.id]]);
+});
+
+test('refract events carry the way in and the way out', () => {
+  for (const d of ['bolt', 'arc', 'beam'] as DeliveryId[]) {
+    const { w, gun, prism } = rig(d);
+    let seen = 0;
+    for (let k = 0; k < 240; k++) {
+      w.tick(1 / 30);
+      for (const e of w.drain().events) {
+        if (e.t !== 'refract') continue;
+        seen++;
+        assert.ok(e.ix * (prism.x - gun.x) + e.iz * (prism.z - gun.z) > 0, `${d}: comes in from the gun`);
+        assert.ok(Math.hypot(e.ox, e.oz) > 0.1 && e.oy < 0, `${d}: leaves down toward the road`);
+      }
+    }
+    assert.ok(seen > 0, `${d} refracts`);
+  }
+});

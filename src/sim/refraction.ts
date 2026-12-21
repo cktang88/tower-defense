@@ -28,6 +28,10 @@ export const FAN_SHARE = 0.6;
 /** lens XP per refraction (the source keeps the kill credit) */
 export const LENS_XP = 0.04;
 
+/** Why a route is refused (World.routeBlock): the source fires no directed shots, the target is no Prism, it would
+ *  loop, it would pass too many lenses, or the lens is out of the source's range. */
+export type RouteBlock = 'source' | 'self' | 'target' | 'loop' | 'depth' | 'range';
+
 /** modifiers that do nothing inside a lens, and why (the forge shows these as warnings) */
 export const LENS_INERT: Partial<Record<ModId, string>> = {
   orbit: 'a refracted shot leaves at once; it cannot circle the lens',

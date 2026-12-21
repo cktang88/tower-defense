@@ -5,7 +5,7 @@ import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind 
 import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
 import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
+import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
@@ -115,7 +115,7 @@ export class Game {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
-      plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
+      plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null,
@@ -140,15 +140,14 @@ export class Game {
 
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
-    const roads = this.map.paths.length;
-    const plan = planWave(n, seed, greed, roads, LAYOUTS[this.map.layout].sharedRoad);
+    const plan = planWave(n, seed, greed);
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
     if (bounty > 0) {
       const rnd = mulberry32(seed + n * 911);
       const specials = [AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten, AFFIX.shielded];
       for (let k = 0; k < bounty; k++) {
         const affix = AFFIX.champion | specials[Math.floor(rnd() * specials.length)] | specials[Math.floor(rnd() * specials.length)];
-        plan.groups.push({ kind: n > 10 ? 'ogre' : 'orc', count: 1, affix, path: k % roads, start: 8 + k * 6, interval: 1 });
+        plan.groups.push({ kind: n > 10 ? 'ogre' : 'orc', count: 1, affix, path: k % 3, start: 8 + k * 6, interval: 1 });
       }
       plan.elites += bounty;
       plan.total += bounty;
@@ -160,7 +159,6 @@ export class Game {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
       plan.total = plan.groups.reduce((s2, gr) => s2 + gr.count, 0);
     }
-    if (bounty > 0 || c !== 1) refreshLanes(plan);
     return plan;
   }
 

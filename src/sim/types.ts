@@ -31,8 +31,6 @@ export interface HordeView {
   ePhase?: Uint8Array; // boss phase 0..2 (1+ enraged: ground aura)
   eShock?: Float32Array; // seconds of shock crackle left (lightning hits)
   eGrav?: Float32Array; // seconds of gravity swirl left (gravity hits / vortex pull)
-  eBleedN?: Uint8Array; // Bleed stacks 0..10 (blood drips)
-  eCurse?: Float32Array; // Curse stacks 0..10 (hex mark over the head)
 }
 
 export interface Tower {
@@ -138,8 +136,8 @@ export type FxEvent =
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
   | { t: 'levelup'; towerId: number }
-  /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with */
-  | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId }
+  /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with, i* / o* the way in and out (any length) */
+  | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId; ix: number; iy: number; iz: number; ox: number; oy: number; oz: number }
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 

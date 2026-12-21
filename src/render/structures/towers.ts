@@ -31,9 +31,6 @@ export interface TowerInst {
   hitPrev: number;
   wrecked: boolean;
   wispAcc: number;
-  /** Spin-Up: smoothed barrel wind-up (0..1) that drives `wind` spins, and the steam accumulator */
-  wind: number;
-  steamAcc: number;
   /** muzzle contract (src/sim/muzzles.ts): the sim already turns the turret at its rig rate and spawns at
    * the tip of this exact pose, so the model follows t.aimYaw / t.aimPitch 1:1 (no extra smoothing or bias) */
   rig?: MuzzleSpec;
@@ -41,7 +38,6 @@ export interface TowerInst {
 
 const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
-const _d = new THREE.Vector3();
 const _c = new THREE.Color();
 const _hsl = { h: 0, s: 0, l: 0 };
 /** Push a colour to full saturation at mid lightness (pale element colours would bloom to white). */
@@ -102,7 +98,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
   }
   return {
     design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0,
-    emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0, wind: 0, steamAcc: 0,
+    emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0,
   };
 }
 
@@ -137,7 +133,7 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
     const a = p.anim;
     switch (a.kind) {
       case 'spin':
-        p.angle += ((a.speed ?? 1) + (a.fire ?? 0) * firing + (a.wind ?? 0) * inst.wind) * dt * spd;
+        p.angle += ((a.speed ?? 1) + (a.fire ?? 0) * firing) * dt * spd;
         _q.setFromAxisAngle(a.axis ?? THREE.Object3D.DEFAULT_UP, p.angle);
         p.obj.quaternion.copy(p.q0).multiply(_q);
         break;
@@ -167,11 +163,10 @@ export interface Preview extends THREE.Group { userData: { update(dt: number, ti
 export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly string[] = []): Preview {
   const inst = instantiate(designTower(recipe, level, specs), undefined, false);
   { const l = Math.max(1, Math.min(10, Math.round(level))); inst.st.lv = (l - 5) * 0.09 + (l >= 7 ? 0.25 : 0); }
-  const g = inst.root as Preview, d0 = inst.design;
+  const g = inst.root as Preview;
   g.userData.design = inst.design;
   g.userData.update = (dt: number, time: number) => {
     uTime.value = time;
-    { const c = time % 7; inst.wind = c < 2 ? c / 2 : c < 6 ? 1 : 7 - c; inst.st.heat = d0.steam.length ? 0.7 * Math.max(0, c < 6 ? (c - 2) / 4 : 7 - c) : 0; } // Spin-Up: wind up, hold, vent
     animateInst(inst, dt, time, Math.sin(time * 0.6) * 0.9, 0.15 + Math.sin(time * 0.9) * 0.15, Math.max(0, Math.sin(time * 3)) ** 8, true);
   };
   return g;
@@ -257,10 +252,7 @@ export class TowerRenderer {
       inst.root.position.set(t.x, t.y, t.z);
       const st = inst.st;
       this.siege(inst, t, dt, time);
-      const venting = (t.vent ?? 0) > 0;
-      // Spin-Up: the barrels glow with spin heat, stay red while they vent, and coast to a crawl
-      st.heat = Math.min(1, Math.max(0, t.heat / 100, (t.spinHeat ?? 0) / 145, venting ? 0.7 * Math.min(1, t.vent!) : 0));
-      if (t.stats.spinup) inst.wind += ((venting ? 0 : t.spin ?? 0) - inst.wind) * Math.min(1, dt * (venting ? 5 : 8));
+      st.heat = Math.min(1, Math.max(0, t.heat / 100));
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));
@@ -271,7 +263,6 @@ export class TowerRenderer {
       for (const p of inst.parts) if (p.selOnly) p.obj.visible = focus;
       inst.root.updateMatrixWorld(true);
       this.effects(inst, dt);
-      if (venting && !inst.wrecked) this.steam(inst, dt);
     }
     for (const id of [...this.insts.keys()]) if (!this.seen.has(id)) this.remove(id);
     // crown halos: one soft additive glow per tower in its element colour (reads at max zoom-out)
@@ -395,24 +386,6 @@ export class TowerRenderer {
     for (let i = 0; i < (n >> 2) + 2; i++) {
       const a = r() * 6.283;
       this.sparks.emit(x, y, z, Math.cos(a) * speed * 1.6, 1 + r() * 2.5, Math.sin(a) * speed * 1.6, 0.35, 0.06, _c, -2);
-    }
-  }
-
-  /** Spin-Up overheat: white steam jets off the barrel jackets for the whole vent. */
-  private steam(inst: TowerInst, dt: number) {
-    const V = inst.design.steam, r = Math.random;
-    if (!V.length) return;
-    const pitched = inst.design.muzzleParent === 'recoil' && !!inst.pitch;
-    const M = (pitched ? inst.pitch! : inst.design.muzzleParent === 'head' && inst.head ? inst.head : inst.root).matrixWorld;
-    inst.steamAcc += dt * 46;
-    while (inst.steamAcc >= 1) {
-      inst.steamAcc -= 1;
-      const v = V[(r() * V.length) | 0];
-      _d.set(Math.sign(v.x) || r() - 0.5, 0.35, 0).transformDirection(M);
-      _v.copy(v).applyMatrix4(M);
-      const g = 0.72 + r() * 0.2, sp = 1.6 + r() * 1.6;
-      _c.setRGB(g, g, g * 1.03);
-      this.smoke.emit(_v.x, _v.y, _v.z, _d.x * sp + (r() - 0.5) * 0.5, 1.1 + r() * 1.3, _d.z * sp + (r() - 0.5) * 0.5, 0.9 + r() * 0.6, 0.34 + r() * 0.2, _c, 2.6);
     }
   }
 

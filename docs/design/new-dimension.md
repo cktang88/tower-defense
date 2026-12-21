@@ -3,8 +3,10 @@
 **The challenge:** stop borrowing (Diablo affixes, Kingdom Rush barracks, BTD farms, GemCraft amplifiers) and add a
 pillar the genre does not have. It should make the game richer in a new direction, not add another number to tune.
 
-**The decision:** build **A. Refraction Circuits** now. It makes the forge spatial: the whole battlefield becomes the
-wand. **B. Corpse Strata** is the second pillar, and the plan for it is at the end of this document.
+**The decision (revised 2026-12-21):** **A. Refraction Circuits** is built and stays, as a deep crafting layer: it
+makes the forge spatial. It is *not* a new idea in tower defense (see "Correction" below), so it cannot be the answer to
+this challenge by itself. **B. Corpse Strata** becomes the headline pillar, and Refraction becomes the tool that lets
+the player choose *where* the horde dies.
 
 Confidence tags: **[src]** means checked against a source this session (links at the end). **[mem]** means well-known
 game knowledge that was not re-verified.
@@ -25,8 +27,30 @@ game knowledge that was not re-verified.
 | Opus Magnum | Spatial programming of machines on a hex board [mem] | A puzzle, not combat |
 | Kingdom Rush, Defense Grid, Orcs Must Die, Rogue Tower, Thronefall, They Are Billions, Sir We Have an Orc Problem | Mazing, traps, barracks, height bonuses, physics hordes and sweep arcs (docs/research/spellcraft-games.md) [src/mem] | No tower ever *changes another tower's shot* |
 
-So "shots that pass through another structure and come out as a different spell, routed by the player" is open.
-Red Alert 2 is the only ancestor, and it is a damage multiplier between identical towers.
+### Correction: shot routing already exists in tower defense
+
+The first version of this document said that no tower defense lets one tower change another tower's shot. That was
+wrong. A second search found three games that do:
+
+| Game | What it already does | Source |
+|---|---|---|
+| Lethal Laser (2017) | One directional laser; reflection towers steer it, split towers fork it, colour towers convert it to a laser with a special effect, and colours combine | [src] Steam page |
+| Anx Defense (2023) | *Projectiles*, not only beams: mirrors turn them 90 degrees, and gates on their way add damage, speed, piercing or mana | [src] RAWG listing |
+| Lumenkeep (demo out, release planned March 2027) | A roguelite tower defense about routing coloured beams through mirrors, splitters, combiners, prisms and filters; crossing colours blend into new effects | [src] Steam page |
+
+So routing a shot, splitting it, recolouring it and stacking modifiers on it all have precedents. We make no "first"
+claim for it anywhere in the game or the README. We also take nothing from those games: no names, looks, optics list or
+levels. Ours came from our own forge and keeps its own rules.
+
+**What is still ours in Refraction** (as far as the search shows; absence of evidence, not proof):
+- The thing being routed is a full crafted recipe. A lobbed shell, a bolt stream, a chain zap and a ramping beam all
+  bend, and each keeps its trigger, bonus cast, crits, reactions and kill credit.
+- A lens is itself a forged tower with an element, modifiers, a targeting mode, levels and sockets. It aims.
+- There is no optics board: guns and lenses stand in open 3D terrain, lenses re-aim at a moving horde, and a circuit
+  with no target falls back to direct fire.
+- It runs through a horde of 10,000 units.
+
+That is a good crafting layer. It is a variation on a known idea, not a new dimension.
 
 ---
 
@@ -50,7 +74,7 @@ Ours *composes the spell across space*:
 - It works on four different deliveries (bolts, orbs, zaps, beams).
 - The player authors the route.
 
-No TD in the table transforms a shot in flight.
+Lethal Laser, Anx Defense and Lumenkeep also transform a shot in flight; see "Correction" above for what differs.
 
 **Fantasy.** "I am an engineer of light. My gatling is just a power source; the real weapon is the crooked path I
 built for it."
@@ -91,7 +115,12 @@ of the sim:
 - The 7 Days to Die community has asked for "dead zeds become terrain", but the game does not do it [src].
 - They Are Billions and Sir We Have an Orc Problem draw corpses as decals [mem].
 
-No TD makes corpses into *terrain that changes pathing and line of sight*.
+- Ultimate Epic Battle Simulator 2 is said to have piles of dead that the living climb; we found only a weak source for
+  it, and it is a sandbox, not a tower defense.
+- They Pile Up (a jam game) has corpses that block the player's path [src].
+
+We found no tower defense where the dead become *terrain that changes how the horde moves and what a wall is worth*.
+That is a search result, not a proof, so it is also not advertised as a first.
 
 **Fantasy.** "By wave 15 the killing field is a hill of my own making, and I am building towers on it."
 
@@ -165,17 +194,22 @@ orb; a captured imp bursts into fire.
 
 | | Novelty | Depth with our forge | Fits 10k–50k horde | Cost to build | Readability |
 |---|---|---|---|---|---|
-| **A. Refraction** | high (only RA2 is near) | **very high**: reuses every element, modifier and reaction | O(1) per routed shot | medium | needs route lines |
+| **A. Refraction** | **low to medium** (three TD precedents) | **very high**: reuses every element, modifier and reaction | O(1) per routed shot | medium | needs route lines |
 | **B. Strata** | **very high** | high (fire, frost, gravity and gold all act on mass) | **made for it** | high (terrain, pathing, render) | naturally visible |
 | C. Echoes | medium | low | fine | medium | weak |
 | D. Nemesis | medium in TD | low (story) | fine | medium | strong |
 | E. Ammo | low | medium | fine | low | strong |
 
-**A first** because it multiplies the system players already love (the forge) and reuses every part we have. It also
+**A was built first** because it multiplies the system players already love (the forge) and reuses every part we have. It also
 answers "make stuff that seeks out different monsters" and "make a wide range of stuff":
 - One plain gun plus three lenses is a sniper, a shotgun, or a chain storm, depending on the *route*.
 
-**B second** because it is the most original idea, but it touches pathing, terrain and rendering all at once.
+**B is the headline** because it is the most original idea here, it only makes sense with a horde this large, and it
+builds on the crowd behaviour that is already the most distinctive part of the game. It touches pathing, terrain and
+rendering all at once, which is why it was not built first.
+
+**Why they belong together.** Once the dead reshape the ground, *where* you kill matters as much as how fast. Refraction
+moves a gun's killing zone without moving the gun. One decides the place; the other makes the place matter.
 
 ---
 
@@ -253,7 +287,7 @@ answers "make stuff that seeks out different monsters" and "make a wide range of
 
 ---
 
-## Next: B, Corpse Strata (second pillar plan)
+## Next: B, Corpse Strata (the headline pillar)
 
 1. **Sim**:
    - Do not build a parallel grid. Extend the shared 2 m ground-state grid in `src/sim/surface.ts` (100×100; it already holds fire, ice, water, plague, gold and a per-tick crowd count) with a `mass` channel.
@@ -275,6 +309,7 @@ answers "make stuff that seeks out different monsters" and "make a wide range of
 5. **Tests:** mass conservation, determinism, palisade bypass, and a perf budget of 50k kills under 2 ms per tick.
 
 ## Sources
+- Lethal Laser: https://store.steampowered.com/app/669390 · Lumenkeep: https://store.steampowered.com/app/5320360 · Anx Defense: https://rawg.io/games/anx-defense
 - Command & Conquer wiki, Prism Tower: https://cnc.fandom.com/wiki/Prism_tower_(Red_Alert_2) · Ares Prism Forwarding docs: https://ares-docs.readthedocs.io/zh-cn/latest/new/buildings/prismforwarding.html
 - GemCraft amplifiers: https://armorgames.com/guide/gemcraft-labyrinth-strategy-guide · https://tvtropes.org/pmwiki/pmwiki.php/VideoGame/GemCraft
 - Bloons TD 6 Alchemist and Projectile-Go-Round: https://www.bloonswiki.com/Alchemist_(BTD6) · https://www.bloonswiki.com/Projectile-Go-Round

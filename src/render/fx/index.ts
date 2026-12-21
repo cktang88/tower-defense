@@ -3,6 +3,7 @@
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
 import * as THREE from 'three/webgpu';
 import { effect, type EffectDef, type ElementName } from 'rollshade';
+import { RouteFx } from './routes';
 import type { Engine } from '../engine';
 import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber, Tower } from '../../sim/types';
 import type { ElementId, DeliveryId } from '../../sim/components';
@@ -95,6 +96,8 @@ export class FxRenderer {
   private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
+  /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
+  readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
   private decals: TDecal[] = []; private dCur = 0;
   private wallsT: TWall[] = []; private wCur = 0;
@@ -199,7 +202,7 @@ export class FxRenderer {
     this.walls.mesh.name = 'fx-walls'; this.proj.group.name = 'fx-proj'; this.fields.group.name = 'fx-fields';
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
-    this.group.add(this.area.group);
+    this.group.add(this.area.group, this.routes.mesh);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -310,6 +313,8 @@ export class FxRenderer {
     this.fields.frame(input.fields, time, dt, (x, y, z, s, c, int, life) => this.flash(x, y, z, s * 0.3, s, c as RGB, int, life, SPR.STAR, 8));
     this.beams(input.beams, dt);
     this.lightning.frame(dt);
+    this.routes.budget = this.m;
+    this.routes.frame(input.towers, time, dt);
     this.updateTimed(dt);
 
     this.debugHook?.();
@@ -552,6 +557,17 @@ export class FxRenderer {
         this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
         this.burst(this.alpha, e.x, e.y + 0.2, e.z, e.heavy ? 8 : 3, 2, 5, 0.8, 0.5, 0.9, 0.12, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, e.y);
         if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, C20, 0.7, 0.5, DGLOW.SHOCK, true); this.shake += 0.08; }
+        return;
+      }
+      case 'refract': {
+        // the gem flares in the new element, throws the spectrum along the way out, and rings outward
+        if (!this.routes.flash(e.towerId, this.time, e.x, e.y, e.z, e.from, e.ix, e.iy, e.iz, e.ox, e.oy, e.oz)) return;
+        const L = LOOK[e.element];
+        this.flash(e.x, e.y, e.z, 1.4, 3.6, L.body, 1.7, 0.2, SPR.STAR, 6);
+        if (e.element !== e.from) this.flash(e.x, e.y, e.z, 0.8, 3.2, L.accent, 1.1, 0.26, SPR.RING);
+        const l = Math.hypot(e.ox, e.oy, e.oz) || 1;
+        if (this.level < 2) this.cone(this.add, e.x, e.y, e.z, e.ox / l, e.oy / l, e.oz / l, 4, 0.5, 5, 12, 0.28, 0.16, 0.03, 2, 3, L.body, 1.3, ADD.STREAK, 0.04);
+        this.light(e.x, e.y, e.z, L.body, 45, 9, 9);
         return;
       }
       case 'overheat': return this.overheat(e.x, e.y, e.z);
