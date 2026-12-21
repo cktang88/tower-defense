@@ -61,6 +61,7 @@ export class HordeRenderer {
   skinned = false;
   /** per-type LOD pools of the skinned path: skin[t][0] near, skin[t][1] far */
   private skin: InstPool[][] = [];
+  private closeUpSlot = -1;
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
   readonly lodCount = [0, 0];
@@ -178,6 +179,9 @@ export class HordeRenderer {
     this.skinned = true;
   }
 
+  /** The inspected unit (-1: none): its portrait is a close-up, so it keeps full detail however far the main camera is. */
+  setCloseUp(slot: number, _type = -1): void { this.closeUpSlot = slot; }
+
   /**
    * Camera shake owed to heavy footfalls since the last call (0..~0.5); the game adds it to its shake
    * (e.g. `fx.shake += horde.takeShake()`), scaled down with distance from the camera target.
@@ -251,7 +255,7 @@ export class HordeRenderer {
       if (sk) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-        const lod = m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
+        const lod = i === this.closeUpSlot || m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
         body = this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
