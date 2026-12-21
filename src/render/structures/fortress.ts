@@ -31,7 +31,7 @@ const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.85 };
 const goldP: Paint = { c: OLDGOLD, r: 0.35, m: 1 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
-const charP: Paint = { c: 0x5a544e, r: 1, j: 0.2 };
+const charP: Paint = { c: 0x6a645c, r: 1, j: 0.2 };
 const RUB = [0x9a958c, 0x8a857c, 0x7e7a72, 0x9e978b, 0x86827b]; // ≥ 0.25 value after the ground AO bake
 const rubP = (r: number): Paint => (r < 0.18 ? charP : { c: RUB[Math.floor(r * 97) % RUB.length], r: 0.95, j: 0.22 });
 const emberP: Paint = { c: 0x1a0800, r: 1, e: 1.6, ec: 0xff4a10 };
@@ -66,8 +66,26 @@ function merlons(b: GeoBuilder, x0: number, x1: number, y: number, z: number, h 
 /** Irregular stone chunk (squashed icosahedron or skewed block), base resting at y=0 of `m`. */
 function chunk(b: GeoBuilder, x: number, y: number, z: number, s: number, p: Paint) {
   const k = b.r();
-  if (k < 0.55) b.add(sphere(s * 0.6, 0), T(x, y + s * 0.3, z, b.r() * 3, b.r() * 3, b.r() * 3, 1 + b.r() * 0.5, 0.55 + b.r() * 0.3, 0.8 + b.r() * 0.4), p);
-  else b.add(octa(s * 0.65), T(x, y + s * 0.25, z, b.r() * 0.6, b.r() * 3, b.r() * 0.6, 1.2 + b.r() * 0.4, 0.45 + b.r() * 0.25, 0.9 + b.r() * 0.4), p);
+  // mostly broken ashlar blocks (bevelled, odd proportions, tumbled) so debris reads as masonry, plus a few shards
+  if (k < 0.65) b.add(chamferBox(s * (0.8 + b.r() * 0.6), s * (0.45 + b.r() * 0.3), s * (0.6 + b.r() * 0.4), s * 0.12), T(x, y + s * 0.22, z, (b.r() - 0.5) * 0.7, b.r() * 3, (b.r() - 0.5) * 0.7), p);
+  else if (k < 0.85) b.add(sphere(s * 0.55, 0), T(x, y + s * 0.25, z, b.r() * 3, b.r() * 3, b.r() * 3, 1 + b.r() * 0.5, 0.55 + b.r() * 0.3, 0.8 + b.r() * 0.4), p);
+  else b.add(octa(s * 0.6), T(x, y + s * 0.22, z, b.r() * 0.6, b.r() * 3, b.r() * 0.6, 1.2 + b.r() * 0.4, 0.45 + b.r() * 0.25, 0.9 + b.r() * 0.4), p);
+}
+
+/** Smouldering rubble filling a broken top: stone chunks with a few glowing embers between them. */
+function emberRubble(b: GeoBuilder, m: THREE.Matrix4, r: number) {
+  b.push(m);
+  const n = Math.round(10 + r * 8);
+  for (let i = 0; i < n; i++) {
+    const a = b.r() * Math.PI * 2, u = Math.sqrt(b.r()) * r;
+    const sz = 0.3 + b.r() * 0.35;
+    chunk(b, Math.sin(a) * u, (1 - u / r) * 0.35, Math.cos(a) * u, sz, b.r() < 0.3 ? charP : rubP(0.2 + b.r() * 0.8));
+  }
+  for (let i = 0; i < Math.round(4 + r * 3); i++) {
+    const a = b.r() * Math.PI * 2, u = Math.sqrt(b.r()) * r * 0.8;
+    b.add(octa(0.12 + b.r() * 0.1), T(Math.sin(a) * u, 0.12, Math.cos(a) * u, b.r(), b.r(), 0, 1.4, 0.6, 1), emberP);
+  }
+  b.pop();
 }
 
 /**
@@ -203,7 +221,7 @@ function snappedSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
     const l = 0.3 + b.r() * 1.1;
     b.add(box(0.14, l, 0.1), T(Math.sin(a) * rt, hh - 0.2 + l / 2, Math.cos(a) * rt, (b.r() - 0.5) * 0.6, a, (b.r() - 0.5) * 0.6), i % 3 ? charP : woodDkP);
   }
-  b.add(cyl(rt, rt, 0.1, 8), T(0, hh - 0.25, 0), emberP);
+  emberRubble(b, T(0, hh - 0.3, 0), rt);
   b.pop();
 }
 
@@ -443,7 +461,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         B.b2.pop();
         // the fallen spire tip lying along the back wall walk
         B.b2.push(T(cx + 3.0, WALL_H + 1.1, cz, 0.2, 0, -(Math.PI / 2 - 0.18)));
-        shingleRoof(B.b2, T(0, 0, 0, 0, Math.PI / 8), { r: a * 0.55, h: 4.6, rows: 6, seg: 8, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH });
+        shingleRoof(B.b2, T(0, 0, 0, 0, Math.PI / 8), { r: a * 0.55, h: 4.6, rows: 6, seg: 8, color: 0x7a756d, color2: 0x68635c, rough: 0.9, flashing: FLASH });
         B.b2.pop();
         fires.push({ p: v3(cx, top + 3.4, cz), stage: 2, size: 4.5 });
       }
@@ -465,7 +483,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         stoneWall(bb, T(Math.sin(ang) * (a - 0.3), split, Math.cos(ang) * (a - 0.3), 0, ang), { len: ws, h: hh, thick: 0.6, courses: Math.max(1, Math.round(hh * 1.35)), stone: WA, stone2: WB, faces: 1 });
         if (bb.r() < 0.5) bb.add(chamferBox(ws * 0.8, 0.3, 0.5, 0.06), T(Math.sin(ang) * (a - 0.3), split + hh + 0.1, Math.cos(ang) * (a - 0.3), bb.r() - 0.5, ang, bb.r() - 0.5), charP);
       }
-      bb.add(cyl(a - 0.4, a - 0.4, 0.2, 8), T(0, split + 0.4, 0, 0.12, 0, 0.08), emberP);
+      emberRubble(bb, T(0, split + 0.3, 0), a - 0.5);
       // charred floor beams: resting across the stump rim, a few tipped in
       for (let k = 0; k < 6; k++) {
         const ang = bb.r() * Math.PI;
@@ -542,18 +560,18 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         const bb = B.b2;
         bb.push(T(tx, 0, tz));
         const hh = 1.5;
-        shingleRoof(bb, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: hh * 1.9, rows: 3, seg: 4, color: 0x3a3632, color2: 0x2e2a27, rough: 0.9, flashing: FLASH, overhang: 0.2 });
+        shingleRoof(bb, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: hh * 1.9, rows: 3, seg: 4, color: 0x5e5952, color2: 0x524d47, rough: 0.9, flashing: FLASH, overhang: 0.2 });
         // splintered rafters sticking out of the jagged break, glowing embers inside
         for (let i = 0; i < 9; i++) {
           const a = (i / 9) * Math.PI * 2, rr = tw * 0.62;
           const l = 0.5 + bb.r() * 1.3;
           bb.add(box(0.16, l, 0.12), T(Math.sin(a) * rr, top + 1.0 + hh - 0.1 + l / 2, Math.cos(a) * rr, (bb.r() - 0.5) * 0.7, a, (bb.r() - 0.5) * 0.7), i % 3 ? charP : woodDkP);
         }
-        bb.add(cyl(tw * 0.62, tw * 0.62, 0.1, 8), T(0, top + 1.0 + hh - 0.15, 0), emberP);
+        emberRubble(bb, T(0, top + 1.0 + hh - 0.25, 0), tw * 0.62);
         bb.pop();
         // toppled spire tip lying on the breach rubble in front of the gate
         bb.push(T(tx - 1.3, 1.25, tz + 1.7, 0.1, 0.25, Math.PI / 2 + 0.22));
-        shingleRoof(bb, T(0, 0, 0, 0, Math.PI / 4), { r: tw * 0.85, h: 3.4, rows: 6, seg: 4, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH });
+        shingleRoof(bb, T(0, 0, 0, 0, Math.PI / 4), { r: tw * 0.85, h: 3.4, rows: 6, seg: 4, color: 0x7a756d, color2: 0x68635c, rough: 0.9, flashing: FLASH });
         bb.pop();
         fires.push({ p: v3(tx, top + 2.3, tz), stage: 2, size: 3 });
       }
@@ -906,6 +924,15 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   group.add(flames.sprite, embers.sprite, smoke.sprite, glow.sprite);
   group.userData.pools = { flames, embers, smoke };
   const cFlame = new THREE.Color(), cSmoke = new THREE.Color(), cGlow = new THREE.Color();
+  for (const f of fires.slice()) {
+    if (f.stage < 2) continue;
+    const sz = f.size;
+    f.size = sz * 0.45;
+    for (let k = 0; k < 2; k++) {
+      const a = k * 2.4 + f.p.x;
+      fires.push({ p: v3(f.p.x + Math.sin(a) * 0.25 * Math.sqrt(sz), f.p.y - 0.15, f.p.z + Math.cos(a) * 0.25 * Math.sqrt(sz)), stage: 2, size: sz * 0.35 });
+    }
+  }
   const nAcc = beacons.length + stage2Beacons.length + fires.length + chimneys.length + 2;
   const acc = new Float32Array(nAcc);
   const sAcc = new Float32Array(nAcc);

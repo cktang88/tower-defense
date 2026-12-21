@@ -137,7 +137,8 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
 // ============================================================ shared pieces
 
 /** Extra body height per level tier: towers visibly grow taller as they level (L3, L5, L7, L9). */
-function lift(c: Ctx) { return (c.level >= 3 ? 0.5 : 0) + (c.level >= 5 ? 0.6 : 0) + (c.level >= 7 ? 0.6 : 0) + (c.level >= 9 ? 0.6 : 0); }
+// L7+ grow in regalia (coronet, crystals, runestones) rather than height, so high towers stay compact
+function lift(c: Ctx) { return (c.level >= 3 ? 0.5 : 0) + (c.level >= 5 ? 0.6 : 0) + (c.level >= 7 ? 0.15 : 0) + (c.level >= 9 ? 0.15 : 0); }
 
 /** Stepped plinth: octagonal (or square) masonry with a cap slab. Returns its top y. */
 function foundation(c: Ctx, r: number, sides: 4 | 8 | 0 = 8): number {
@@ -454,7 +455,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
       b.add(chamferBox(w * 1.414, 0.3, w * 1.414, 0.05), T(0, y + 0.15, 0, 0, Math.PI / 4), stoneP(s, i % 2 === 0));
       y += 0.3;
     }
-    const L = lift(c) * 1.5;
+    const L = lift(c) * 1.1;
     // obelisk: three monolith segments with bronze collars
     const segs = [[0.62, 0.55, 1.8 + L * 0.4], [0.53, 0.45, 1.7 + L * 0.3], [0.44, 0.36, 1.6 + L * 0.3]];
     let yy = y;
@@ -510,7 +511,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
     d.muzzle.set(0, yy + 0.8, 0); d.muzzleParent = 'root';
     // floating rune rings
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 1; k++) {
       const rb2 = new GeoBuilder(c.seed + 20 + k); rb2.aoBase = -100;
       const rr = 1.05 - k * 0.22;
       rb2.add(torus(rr, 0.035, 4, 40), T(0, 0, 0, Math.PI / 2), trimP(s));
@@ -1222,9 +1223,9 @@ function wreckRubble(c: Ctx) {
 function tierMarkers(c: Ctx, n: number, evo: boolean) {
   if (n <= 0) return;
   const s = c.el;
-  const k = 1.5;
+  const k = 1.1;
   const gold: Paint = { c: GOLD, r: 0.25, m: 1, e: 0.25, ec: 0xffd27a };
-  const y0 = c.d.height + (evo ? 2.4 : 0.5);
+  const y0 = c.d.height + (evo ? 2.0 : 0.35);
   // tier 1: floating crystal spire with a gold rim collar
   const g = new GeoBuilder(c.seed + 140); g.aoBase = -100;
   g.add(torus(0.3 * k, 0.04 * k, 4, 20), T(0, 0, 0, Math.PI / 2), gold);
@@ -1240,17 +1241,16 @@ function tierMarkers(c: Ctx, n: number, evo: boolean) {
     const o = new GeoBuilder(c.seed + 141); o.aoBase = -100;
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      const rr = 0.85 * k;
+      const rr = 0.7 * k;
       o.add(chamferBox(0.2 * k, 0.32 * k, 0.16 * k, 0.04), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));
       o.add(crystal(0.06 * k, 0.32 * k, 5), T(Math.sin(a) * rr, 0.25 * k, Math.cos(a) * rr), cryP(s, 1.5));
-      o.add(torus(0.13 * k, 0.025 * k, 3, 12), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), gold);
     }
     c.d.parts.push({ geo: o.build(), parent: 'root', pos: v3(0, y0 + 0.5, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.6, fire: 1.5 } });
   }
   if (n >= 3) {
     // tier 3: a tall gilded pole with an element-coloured war banner, planted beside the crown
     const b = c.base;
-    const px = -(Math.max(c.bodyR, 0.8) + 0.05), top = c.d.height + 1.9 * k;
+    const px = -(Math.max(c.bodyR, 0.8) + 0.05), top = c.d.height + 1.2 * k;
     const y1 = Math.max(c.bodyTop - 0.4, c.d.height - 1.6);
     b.add(cyl(0.04 * k, 0.05 * k, top - y1, 6), T(px, (top + y1) / 2, 0), gold);
     b.add(sphere(0.09 * k, 1), T(px, top + 0.08, 0), gold);
@@ -1275,9 +1275,8 @@ function auraDress(c: Ctx) {
     }
     g.pop();
   };
-  ring(c.footTop + 0.3, c.footR + 0.3, 4, 0);
-  if (L >= 6) ring((c.footTop + c.bodyTop) / 2 + 0.2, Math.max(c.bodyR, 0.9) + 0.45, 5, 0.12);
-  if (L >= 9) ring(c.bodyTop + 0.25, Math.max(c.bodyR, 0.9) + 0.7, 6, -0.1);
+  // one orbit ring per tower at most: the nova already carries its own floating rune ring
+  if (c.r.delivery !== 'nova' && !c.count('orbit') && !c.count('resonator')) ring(c.footTop + 0.3, c.footR + 0.3, L >= 6 ? 6 : 4, 0);
   if (L >= 8) {
     // floating runestones with crystal shards, hovering around the upper body
     const n = L >= 10 ? 6 : 4;

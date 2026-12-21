@@ -106,7 +106,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   // at game distance; kept well below the bloom threshold
   const ny = normalWorld.y;
   const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
-  m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(albedo.mul(fill).mul(uFill));
+  // faint rim light on masonry so silhouettes (and rubble) separate from the ground in dim light
+  const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill);
+  m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(eRim).add(albedo.mul(fill).mul(uFill));
   if (wrecked) {
     m.side = THREE.DoubleSide;
     m.alphaTest = 0.5;
