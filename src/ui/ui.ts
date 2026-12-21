@@ -17,7 +17,7 @@ import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
-import { TRAITS, VERB } from '../sim/surface';
+import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, VERB } from '../sim/surface';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
@@ -270,7 +270,8 @@ export class UI {
       const resists = laneResists(l), road = g.map.paths[l.path];
       const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
       return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped
-        ? `<small title="${esc(`${TRAITS[l.equipped.element].name}: ${TRAITS[l.equipped.element].text}`)}">${icon(`e-${l.equipped.element}`)} ${l.equipped.count.toLocaleString()} ${esc(TRAITS[l.equipped.element].name)}: ${esc(TRAITS[l.equipped.element].text)}</small>` : ''}</div>`;
+        ? `<small title="${esc(`${TRAITS[l.equipped.element].name}: ${TRAITS[l.equipped.element].text}`)}">${icon(`e-${l.equipped.element}`)} ${l.equipped.count.toLocaleString()} ${esc(TRAITS[l.equipped.element].name)}: ${esc(TRAITS[l.equipped.element].text)}</small>` : ''}${l.bulwarks
+        ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}</div>`;
     }).join('')}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);

@@ -64,7 +64,7 @@ test('the opening is a swarm on every seed', () => {
 });
 
 test('the preview knows which elements a road shrugs off', () => {
-  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, main: false, headline: '' }).sort();
+  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, bulwarks: 0, main: false, headline: '' }).sort();
   assert.deepEqual(lane('bone'), ['frost', 'poison']);
   assert.deepEqual(lane('wings'), ['fire']);
   assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
@@ -105,6 +105,19 @@ test('no early wave is mostly fliers', () => {
   for (const seed of SEEDS) for (const [roads, byWave] of [[2, false], [3, false], [3, true]] as const) for (let n = 1; n <= 4; n++) {
     const p = planWave(n, seed, 0, roads, byWave), f = p.lanes.reduce((s, l) => s + l.fliers, 0);
     assert.ok(f <= p.total * 0.5, `wave ${n} seed ${seed}: ${f} of ${p.total} fly`);
+  }
+});
+
+test('shield-walls are on one road at most, not every wave, and named in the preview', () => {
+  for (const seed of SEEDS) {
+    let waves = 0;
+    for (let n = 1; n <= TOTAL_WAVES; n++) {
+      const p = planWave(n, seed), walled = p.lanes.filter((l) => l.bulwarks > 0);
+      assert.ok(walled.length <= 1, `wave ${n} seed ${seed}: ${walled.length} walled roads`);
+      assert.ok(n >= 5 || !walled.length);
+      if (walled.length) { waves++; assert.ok(walled[0].bulwarks / walled[0].bodies > 0.03 && walled[0].bulwarks / walled[0].bodies < 0.3, `${n}/${seed}: ${walled[0].bulwarks} of ${walled[0].bodies}`); }
+    }
+    assert.ok(waves >= 2 && waves <= 8, `seed ${seed}: ${waves} walled waves`);
   }
 });
 

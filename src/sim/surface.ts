@@ -34,7 +34,7 @@ export const VERB = {
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
-  traitResist: 0.85, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
+  traitResist: 0.85, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
   // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
   delayMax: 8, delayWindow: 20, furyTime: 4,
 } as const;
@@ -50,8 +50,11 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
 };
 
-/** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS) */
-export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e])];
+/** the one trait that answers a delivery, not an element: a tower shield against blasts */
+export const TRAIT_BULWARK = 8;
+/** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK) */
+export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
+  { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }];
 
 /** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
 const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };

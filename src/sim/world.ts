@@ -13,7 +13,7 @@ import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
-import { Surface, SURF, VERB } from './surface';
+import { TRAIT_BULWARK, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
@@ -1353,11 +1353,12 @@ export class World implements HordeView {
   private countCrowd(dt: number) {
     const S = this.surface, n = this.eCount;
     S.crowd.fill(0); S.statues.fill(0); this.laneStatues.fill(0); this.laneCrowd.fill(0);
-    let infected = 0, statues = 0;
+    let infected = 0, statues = 0, bulwarks = 0;
     for (let i = 0; i < n; i++) {
       if (!this.eAlive[i]) continue;
       const p = this.ePath[i], sick = this.ePoison[i] > 0;
       if (p >= 0) this.laneCrowd[p]++;
+      if (this.eTrait[i] === TRAIT_BULWARK) bulwarks++;
       if (sick) infected++;
       if (this.eAir[i] || this.eBuried[i] || this.aloft(i)) { this.eCell[i] = -1; continue; }
       const k = this.eCell[i] = S.cell(this.eX[i], this.eZ[i]);
@@ -1367,6 +1368,7 @@ export class World implements HordeView {
       if (sick && ENEMY_TYPES[this.eType[i]].mass < 8 && !this.off(4)) S.shed(k, this.eDose[i] * VERB.shed, VERB.plagueLife, this.eLastTower[i]);
     }
     this.infected = infected;
+    this.bulwarks = bulwarks; this.guardFx = 0;
     this.groundLive = statues > 0 || S.active.length > 0;
     this.histClock += dt;
     if (this.histClock >= VERB.rewindSec / (HIST - 1)) {
@@ -3005,9 +3007,11 @@ export class World implements HordeView {
     const t = this.towerById(towerId);
     this.near(x, z, radius);
     const hits = keepHits ? this.query.slice() : this.takeQuery();
+    const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z);
     for (const i of hits) {
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
-      const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
+      const cover = wall ? this.behindWall(i) : 1; // under 1: a shield is in the way, and braced feet do not leave the ground
+      const fall = (1 - 0.45 * clamp(d / radius, 0, 1)) * cover;
       this.applyStatus(i, element, dmg * fall);
       this.hurt(i, dmg * fall, element, towerId, crit, gen);
       if (!this.eAlive[i]) continue;
@@ -3019,7 +3023,7 @@ export class World implements HordeView {
           const dx = x - this.eX[i], dz = z - this.eZ[i];
           this.eAir[i] = 1; this.eVx[i] = dx * 1.6 / def.mass; this.eVz[i] = dz * 1.6 / def.mass; this.eVy[i] = 6 + 4 / def.mass;
         }
-      } else if (knock > 0) this.knock(i, this.eX[i] - x, this.eZ[i] - z, knock * fall);
+      } else if (knock > 0 && cover === 1) this.knock(i, this.eX[i] - x, this.eZ[i] - z, knock * fall);
     }
     if (t && t.stats.trigger.when === 'hit' && hits.length && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, gen, -1);
     if (this.relics.chainReaction && gen < 5 && this.rnd() < 0.25) {
@@ -3029,6 +3033,51 @@ export class World implements HordeView {
     if (!keepHits) { this.dropQuery(); return NO_HITS; }
     return hits;
   }
+
+  // ---- shield-wall (TRAIT_BULWARK) ----
+  /** living bearers this tick, and `guard` events pushed this tick */
+  private bulwarks = 0;
+  private guardFx = 0;
+  /** bearers facing the blast being resolved: index, x, z, facing x, facing z, blast's distance in front, blast's offset across */
+  private wallB: number[] = [];
+  /**
+   * Which shields face this blast. Whatever stands between a blast and a foe is itself inside the blast, so only
+   * the foes it hit need looking at. Positions are kept, so a wall stops the blast that kills its bearer.
+   */
+  private raiseWall(hits: ArrayLike<number>, x: number, z: number): boolean {
+    const W = this.wallB; W.length = 0;
+    for (let h = 0; h < hits.length && W.length < 16 * 7; h++) {
+      const b = hits[h];
+      if (this.eTrait[b] !== TRAIT_BULWARK || !this.eAlive[b] || this.eAir[b] || this.eBuried[b]) continue;
+      const fx = Math.sin(this.eYaw[b]), fz = Math.cos(this.eYaw[b]);
+      const dx = x - this.eX[b], dz = z - this.eZ[b], front = dx * fx + dz * fz;
+      if (front >= -0.35) W.push(b, this.eX[b], this.eZ[b], fx, fz, Math.max(0, front), dx * fz - dz * fx);
+    }
+    return W.length > 0;
+  }
+  /** share of the blast that reaches foe i: wallSelf for a bearer facing it, wallSoak if the line crosses a shield, else all */
+  private behindWall(i: number): number {
+    if (this.eAir[i] || this.aloft(i)) return 1;
+    const W = this.wallB;
+    if (this.eTrait[i] === TRAIT_BULWARK) { for (let w = 0; w < W.length; w += 7) if (W[w] === i) return VERB.wallSelf; return 1; }
+    for (let w = 0; w < W.length; w += 7) {
+      const dx = this.eX[i] - W[w + 1], dz = this.eZ[i] - W[w + 2], fx = W[w + 3], fz = W[w + 4];
+      const back = -(dx * fx + dz * fz);
+      if (back < 0.2 || back > VERB.wallDepth) continue;
+      const front = W[w + 5], across = dx * fz - dz * fx;
+      if (Math.abs(W[w + 6] + (across - W[w + 6]) * (front / (front + back))) > VERB.wallHalf || Math.abs(across) > VERB.wallHalf + back) continue;
+      if (this.guardFx < 8) {
+        this.guardFx++;
+        const b = W[w], h = ENEMY_TYPES[this.eType[b]].height * 0.6;
+        this.events.push({ t: 'guard', x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * 0.6, z: this.eZ[i], x1: W[w + 1], y1: this.eY[b] + h, z1: W[w + 2] });
+      }
+      if (!this.wallSeen) { this.wallSeen = true; this.announcements.push('⛨ Shield-wall! It soaks blasts for the foes behind it. Snipe, pierce or beam the bearers, or land the blast behind them'); }
+      return VERB.wallSoak;
+    }
+    return 1;
+  }
+  /** the first soaked blast of a run explains itself */
+  wallSeen = false;
 
   private knock(i: number, dx: number, dz: number, power: number) {
     const def = ENEMY_TYPES[this.eType[i]];

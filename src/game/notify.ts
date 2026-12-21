@@ -91,6 +91,7 @@ const rank = (t: Tier) => (t === 'feedback' ? 2.5 : t);
 /** Tiers for the free-text announcements the simulation pushes (world.announcements). */
 const WORLD_RULES: { re: RegExp; tier: Tier; key: string; kind: ToastKind }[] = [
   { re: /LAST STAND — the Foundry erupts/i, tier: 3, key: 'heart-stand', kind: 'epic' },
+  { re: /Shield-wall!/, tier: 2, key: 'shield-wall', kind: 'info' },
   { re: /War Cry/i, tier: 2, key: 'warcry', kind: 'bad' },
   { re: /makes a Last Stand/i, tier: 2, key: 'boss-stand', kind: 'bad' },
   { re: /bridge collapses/i, tier: 1, key: 'bridge', kind: 'bad' },
