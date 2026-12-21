@@ -37,6 +37,8 @@ if (flags.cam) {
 cam.far = 1200;
 cam.updateProjectionMatrix();
 cam.lookAt(target);
+// shadow map focused on the look-at target like the game rig does (?focus=0 to keep the whole-map fit)
+if (new URLSearchParams(location.search).get("focus") !== "0") env.setShadowFocus(target.x, target.z, 90);
 
 const q = new URLSearchParams(location.search);
 let time = Number(q.get('t') || 0);

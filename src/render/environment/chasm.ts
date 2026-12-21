@@ -109,6 +109,27 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     geos.push(g); mats.push(m);
   }
 
+  // ---------- non-lava: two slow drifting mist sheets at mid depth (alpha blended, layered parallax)
+  if (!S.lava) {
+    const g = ribbon(L, map, [{ y: CHASM_FLOOR + 9, widen: 3.2, layer: 0 }, { y: CHASM_FLOOR + 14.5, widen: 4.4, layer: 1 }]);
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.fog = false;
+    const auv: N = attribute('aUV', 'vec2');
+    const layer: N = attribute('aLayer', 'float');
+    const across: N = sin(auv.x.mul(Math.PI));
+    const drift: N = vec2(envTime.mul(layer.mul(0.5).add(0.8)), envTime.mul(0.3));
+    const n1: N = nz(P.xz.add(drift).add(vec2(layer.mul(53), 0)), 28, 0.4).x;
+    const n2: N = nz(P.xz.sub(drift.mul(1.4)), 11, 1.3).x;
+    const a: N = ss(0.42, 0.85, n1.mul(0.75).add(n2.mul(0.35))).mul(across.pow(1.5)).mul(ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y)));
+    const c: N = mix(col(S.mistColor).mul(0.5), col(S.abyssA).mul(2.2), layer.mul(-0.5).add(0.6));
+    m.colorNode = vec4(c, a.mul(layer.mul(-0.12).add(0.5)));
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'mist-sheets';
+    mesh.renderOrder = 6;
+    objects.push(mesh);
+    geos.push(g); mats.push(m);
+  }
+
   // ---------- drifting mist cards over the gorge (soft, alpha-blended, large)
   {
     const COUNT = 150;

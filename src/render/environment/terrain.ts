@@ -204,7 +204,9 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   // strata: discrete layers (each with its own tint), dark crevices between, warped by broad noise
   // fade strata detail out where it would alias (far mountains)
   const strataAA: N = float(1).sub(ss(0.12, 0.45, fwidth(P.y.div(1.7))));
-  const cliff: N = ss(0.4, 0.7, slope).mul(strataAA);
+  // strata contrast also fades with camera distance: far gorge walls read as soft rock, not stair-steps
+  const strataNear: N = ss(150, 55, length(cameraPosition.sub(P))).mul(0.65).add(0.35);
+  const cliff: N = ss(0.4, 0.7, slope).mul(strataAA).mul(strataNear);
   const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(6)).add(rt2.x.mul(0.6)).div(1.7);
   const layerId: N = strataPhase.floor();
   const lf: N = strataPhase.fract();
@@ -224,6 +226,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   rock = rock.mul(mix(float(1), float(S.lava ? 0.62 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
 
   let albedo: N = mix(ground, rock, rockAmt);
+  // non-lava gorges: everything darkens with depth so the walls recede into the abyss
+  if (!S.lava) albedo = albedo.mul(mix(float(1), float(0.45), ss(-3, CHASM_FLOOR + 4, P.y)));
 
   // ---- road: cobbles, packed dirt, ruts, edges
   // road coverage from the continuous road-distance field (smooth, no per-cell stair-steps), ragged edge
@@ -320,8 +324,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     const fine: N = nz(xz.add(warp), 7.5, 1.9);
     const patch: N = ss(0.62, 0.72, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
     // main fissures (wide, readable from the RTS camera) + fine secondary cracks + soft glow halo
-    const crack: N = ss(0.09, 0.015, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch);
-    const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.08);
+    // veins live on slopes/cliffs and along road shoulders; flat build ground keeps only ~25%
+    const veinZone: N = ss(0.12, 0.35, slope).max(ss(9, 5, roadD)).mul(0.75).add(0.25);
+    const crack: N = ss(0.09, 0.015, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch).mul(veinZone);
+    const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.08).mul(veinZone);
     const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
     const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.07, 0.0, cr.y));
@@ -333,7 +339,9 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     // lift the black floor: a faint warm ambient so shadowed basalt reads ~#1a1412, never pure black
     emi = emi.add(col(0x1a1412).mul(0.9));
     // the cracks themselves are black-hot crust around the glow
-    m.colorNode = albedo.mul(float(1).sub(ss(0.3, 0.05, cr.y).mul(patch).mul(away).mul(0.6)));
+    m.colorNode = albedo.mul(float(1).sub(ss(0.3, 0.05, cr.y).mul(patch).mul(away).mul(veinZone).mul(0.6)));
+    // warm fill deep in the gorge so the floor and the units on it never crush to black
+    emi = emi.add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
   }
   m.emissiveNode = emi;
   void seed; void select; void min; void max; void Fn; void smoothstep;

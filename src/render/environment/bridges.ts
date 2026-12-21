@@ -59,23 +59,33 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
 
     // ---- deck slab + flagstones
     const BW = W + 0.75;
-    for (let t = t0; t < t1; t += 1.2) {
-      const tc = t + 0.6, y = br.deckY(tc);
+    // rows of varying length, each split into flagstones of varying width (ragged, never a grid);
+    // every stone gets its own tone (hash-like jitter between stone / trim / dark, occasional odd stone)
+    for (let t = t0, row = 0; t < t1; row++) {
+      const rl = Math.min(t1 - t, 0.85 + rnd() * 0.75);
+      const tc = t + rl / 2, y = br.deckY(tc);
       gb.color = sc(stoneDark);
       place(tc, 0, y - 0.45);
-      gb.box(BW, 0.4, 0.62, 0.05, 0.02, rnd);
-      // flagstones: 4 across, staggered
-      const off = (Math.round((t - t0) / 1.2) % 2) * 0.4;
-      let s = -W + off * 0.5;
+      gb.box(BW, 0.4, rl / 2 + 0.02, 0.05, 0.02, rnd);
+      let s = -W + rnd() * 0.5 - (row % 2) * 0.35;
       while (s < W - 0.2) {
-        const wdt = Math.min(W - s, 1.2 + rnd() * 0.7);
+        const s0 = Math.max(-W, s);
+        const wdt = Math.min(W - s0, 0.65 + rnd() * 1.3);
         if (rnd() > 0.04) { // a few missing / broken flagstones
-          gb.color = sc(mixRGB(stone, trim, rnd() * 0.5), 0.3);
-          place(tc + (rnd() - 0.5) * 0.06, s + wdt / 2, y - 0.03 + (rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.03);
-          gb.box(wdt / 2 - 0.04, 0.07, 0.56, 0.04, 0.015, rnd);
+          const odd = rnd();
+          const tone = odd < 0.08 ? mixRGB(stoneDark, stone, 0.3) : odd > 0.93 ? mixRGB(trim, stone, 0.3) : mixRGB(stone, trim, rnd() * 0.6);
+          gb.color = sc(tone, 0.42);
+          const sub = rnd() < 0.3 ? 2 : 1; // some rows split lengthwise into two shorter stones
+          for (let k = 0; k < sub; k++) {
+            const sl = rl / sub, sc0 = t + sl * (k + 0.5);
+            if (k) gb.color = sc(tone, 0.42);
+            place(sc0 + (rnd() - 0.5) * 0.05, s0 + wdt / 2, br.deckY(sc0) - 0.03 + (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.07, (rnd() - 0.5) * 0.04);
+            gb.box(wdt / 2 - 0.04, 0.07, sl / 2 - 0.04, 0.04, 0.015, rnd);
+          }
         }
-        s += wdt;
+        s = s0 + wdt;
       }
+      t += rl;
     }
 
     // ---- spandrel masonry + voussoirs
@@ -87,10 +97,11 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
       let course = 0;
       while (y < top) {
         const hgt = Math.min(top - y, 0.55 + rnd() * 0.25);
-        gb.color = sc(mixRGB(stone, stoneDark, 0.25 + rnd() * 0.35));
-        const stag = (course % 2) * 0.25;
+        gb.color = sc(mixRGB(stone, stoneDark, 0.15 + rnd() * 0.55), 0.32);
+        // irregular stagger and block length per course so the masonry never forms a grid
+        const stag = (course % 2) * 0.25 + (rnd() - 0.5) * 0.3;
         place(t + stag - 0.12, 0, y + hgt / 2);
-        gb.box(BW - 0.1, hgt / 2 - 0.02, 0.5, 0.06, 0.03, rnd);
+        gb.box(BW - 0.1, hgt / 2 - 0.02, 0.5 + rnd() * 0.12, 0.06, 0.03, rnd);
         y += hgt;
         course++;
       }

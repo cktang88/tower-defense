@@ -15,6 +15,7 @@ export interface SkyRig {
   sun: THREE.DirectionalLight;
   sunDir: THREE.Vector3;
   update(camera: THREE.Camera): void;
+  setShadowFocus(x: number, z: number, radius: number): void;
   dispose(): void;
 }
 
@@ -68,25 +69,48 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   // ---------- lights
   const sun = new THREE.DirectionalLight(S.sunColor, S.sunIntensity);
   sun.name = 'sun';
-  const target = new THREE.Vector3(0, 0, -5);
-  sun.position.copy(target).addScaledVector(sunDir, 260);
-  sun.target.position.copy(target);
   sun.castShadow = engine.renderer.shadowMap.enabled;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera as THREE.OrthographicCamera;
-  // fit the board (+ a margin for tall mountain edges) in light space
-  const lightView = new THREE.Matrix4().lookAt(sun.position, target, new THREE.Vector3(0, 1, 0));
-  const inv = lightView.clone().invert();
-  const box = new THREE.Box3();
-  for (const cx of [-102, 102]) for (const cy of [-22, 42]) for (const cz of [-102, 102]) {
-    box.expandByPoint(new THREE.Vector3(cx, cy, cz).sub(sun.position).applyMatrix4(inv));
-  }
-  sc.left = box.min.x; sc.right = box.max.x; sc.bottom = box.min.y; sc.top = box.max.y;
-  sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
-  sc.updateProjectionMatrix();
+  // light-space axes (constant: the sun direction never changes within a biome)
+  const lv = new THREE.Matrix4().lookAt(sunDir, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0));
+  const axR = new THREE.Vector3().setFromMatrixColumn(lv, 0);
+  const axU = new THREE.Vector3().setFromMatrixColumn(lv, 1);
+  const focus = new THREE.Vector3(Infinity, 0, 0);
+  let focusR = -1;
+  /** fit the ortho shadow camera to a box around (x, z) of half-size r (snapped to shadow texels) */
+  const fitShadow = (x: number, z: number, r: number) => {
+    const f = new THREE.Vector3(x, 0, z);
+    const target = f.clone();
+    sun.position.copy(target).addScaledVector(sunDir, 260);
+    sun.target.position.copy(target);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+    const lightView = new THREE.Matrix4().lookAt(sun.position, target, new THREE.Vector3(0, 1, 0));
+    const inv = lightView.clone().invert();
+    const box = new THREE.Box3();
+    for (const cx of [x - r, x + r]) for (const cy of [-22, 42]) for (const cz of [z - r, z + r]) {
+      box.expandByPoint(new THREE.Vector3(cx, cy, cz).sub(sun.position).applyMatrix4(inv));
+    }
+    // snap the window to whole texels so moving the focus doesn't make shadow edges crawl
+    const tx = (box.max.x - box.min.x) / sun.shadow.mapSize.x, ty = (box.max.y - box.min.y) / sun.shadow.mapSize.y;
+    const md = (v: number, m: number) => ((v % m) + m) % m;
+    const ox = md(f.dot(axR) + box.min.x, tx), oy = md(f.dot(axU) + box.min.y, ty);
+    sc.left = box.min.x - ox; sc.right = box.max.x - ox; sc.bottom = box.min.y - oy; sc.top = box.max.y - oy;
+    sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
+    sc.updateProjectionMatrix();
+  };
+  const setShadowFocus = (x: number, z: number, r: number) => {
+    r = Math.max(30, Math.min(110, r));
+    if (Math.abs(x - focus.x) < 0.5 && Math.abs(z - focus.z) < 0.5 && Math.abs(r - focusR) < 0.5) return;
+    focus.set(x, 0, z); focusR = r;
+    fitShadow(x, z, r);
+  };
+  // default: the whole board (+ margin for tall edges) until the game supplies a focus
+  fitShadow(0, -5, 102);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.18;
-  sun.shadow.radius = 2.5;
+  sun.shadow.radius = 4;
   group.add(sun, sun.target);
 
   const hemi = new THREE.HemisphereLight(S.hemiSky, S.hemiGround, S.hemiIntensity);
@@ -111,10 +135,18 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const gorge: N = ss(-2, -18, py).mul(S.lava ? 0.78 : 0.62);
   const fm: N = ground.max(gorge);
   const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA).mul(1.5), col(S.abyssB).mul(S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2), ss(-9, -21, py)), ss(-1, -6, py));
-  const total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
-  const fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
+  let total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
+  let fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
   // beyond the board edge the fog leans to a darker shadow haze so the skirt mountains read as
   // receding rock rather than a flat pale wedge
+  // a pale mist band hanging at about half the gorge depth (non-lava biomes): gives the chasm a
+  // readable middle layer instead of a flat void
+  if (!S.lava) {
+    const bandAmt: N = exp(py.add(11).div(3.2).pow(2).negate()).mul(0.42);
+    const bandCol: N = mix(col(S.mistColor).mul(0.55), col(S.abyssA).mul(2.5), 0.35);
+    fcol = mix(fcol, bandCol, bandAmt.div(total.add(bandAmt).add(1e-4)));
+    total = float(1).sub(float(1).sub(total).mul(float(1).sub(bandAmt)));
+  }
   const edgeOut: N = max(abs(positionWorld.x), abs(positionWorld.z)).sub(MAP_HALF);
   const fcol2: N = mix(fcol, col(S.farShadow), ss(-5, 70, edgeOut).mul(0.75).mul(float(1).sub(ss(-2, -10, py))));
   (scene as any).fogNode = fog(fcol2, total);
@@ -122,6 +154,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
 
   return {
     group, sky: skyMesh, sun, sunDir,
+    setShadowFocus,
     update(camera) {
       skyMesh.position.copy(camera.position);
     },

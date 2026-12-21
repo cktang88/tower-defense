@@ -33,7 +33,9 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   } else if (S.ash > 0) {
     c = mix(c, col(S.ashColor).mul(0.8), up.mul(S.ash * 0.6 * cov));
   } else {
-    c = mix(c, col(S.moss).mul(1.1), up.mul(ss(0.45, 0.7, g1)).mul(0.7 * cov));
+    // moss from two unrelated world-space scales (no short-period repeat across a bridge deck)
+    const mossN: N = g1.mul(0.45).add(nz(P.xz, 23, 2.1).x.mul(0.65)).add(nz(P.xz.add(P.y), 7.3, 0.9).w.mul(0.2)).sub(0.12);
+    c = mix(c, col(S.moss).mul(1.1), up.mul(ss(0.45, 0.72, mossN)).mul(0.7 * cov));
   }
   m.colorNode = c;
   m.roughnessNode = float(o.rough ?? 0.86);

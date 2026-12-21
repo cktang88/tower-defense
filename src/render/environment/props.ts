@@ -211,9 +211,10 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
     addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : treeAccept(6.5)(x, z)), 1.0));
   } else if (S.id === 'frost') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(10), 1.8));
-    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(9), 1.8));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(8), 2.0));
+    // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(420, 30000, treeAccept(10), 1.8));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(70, 5000, treeAccept(8), 2.0));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
     addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(8), 2.2));

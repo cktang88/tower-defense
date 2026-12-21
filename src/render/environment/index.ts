@@ -25,6 +25,9 @@ export interface EnvironmentHandle {
   clearArea(x: number, z: number, r: number): void;
   /** bridge damage, indexed like map.bridges: broken > 0 = collapsed centre span, crack 0..1 = 1 - hp/max */
   setBridgeState(index: number, broken: number, crack: number): void;
+  /** fit the sun's shadow map to a square of half-size `radius` m around (x, z); call each frame with the
+   *  camera rig target (~90 m). Cheap when unchanged; snapped to shadow texels so edges don't crawl. */
+  setShadowFocus(x: number, z: number, radius: number): void;
 }
 
 interface Built {
@@ -34,6 +37,7 @@ interface Built {
   update: (dt: number, time: number) => void;
   clearArea: (x: number, z: number, r: number) => void;
   setBridgeState: (i: number, broken: number, crack: number) => void;
+  setShadowFocus: (x: number, z: number, r: number) => void;
   dispose: () => void;
 }
 
@@ -101,6 +105,7 @@ function build(engine: Engine, map: MapData): Built {
 
   return {
     objects, terrain, spawnPortals,
+    setShadowFocus: sky.setShadowFocus,
     update(dt, t) { for (const u of updaters) u(dt, t); },
     clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },
     setBridgeState: (i, b, c) => {
@@ -124,6 +129,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
   let curBiome: BiomeId = map.biome;
   const cleared: [number, number, number][] = [];
   const bridgeState: [number, number][] = [];
+  let shadowFocus: [number, number, number] | null = null;
   group.add(...cur.objects);
   const handle: EnvironmentHandle = {
     group,
@@ -141,6 +147,10 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
       bridgeState[i] = [broken, crack];
       cur.setBridgeState(i, broken, crack);
     },
+    setShadowFocus(x, z, r) {
+      shadowFocus = [x, z, r];
+      cur.setShadowFocus(x, z, r);
+    },
     setBiome(b) {
       if (b === curBiome) return; // main.ts calls this right after building with the same biome
       curBiome = b;
@@ -154,6 +164,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
       handle.spawnPortals = cur.spawnPortals;
       for (const [x, z, r] of cleared) cur.clearArea(x, z, r);
       bridgeState.forEach((v, i) => v && cur.setBridgeState(i, v[0], v[1]));
+      if (shadowFocus) cur.setShadowFocus(...shadowFocus);
     },
   };
   return handle;
