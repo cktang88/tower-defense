@@ -174,19 +174,19 @@ export class Surface {
   }
 
   /** a foe of this mass died on the ground here: its body lies in the cell and feeds the next fire */
-  bury(k: number, mass: number) {
+  bury(k: number, mass: number, units = Math.max(1, Math.round(mass / CORPSE_UNIT))) {
     if (k < 0 || this.pit[k]) return;
     if (this.corpse[k] === 0) this.buried.push(k);
-    this.corpse[k] = Math.min(255, this.corpse[k] + Math.max(1, Math.round(mass / CORPSE_UNIT)));
+    this.corpse[k] = Math.min(255, this.corpse[k] + units);
     this.fuel[k] = Math.min(1, this.fuel[k] + VERB.corpseFuel);
     this.spent = true;
   }
 
   /** start of a wave: every surface and corpse clears and the grass has grown back */
-  reset() {
+  reset(keepCorpses = false) {
     for (const k of this.active) { this.kind[k] = 0; this.life[k] = 0; this.power[k] = 0; this.fresh[k] = 0; this.plague[k] = 0; this.plagueT[k] = 0; this.fog[k] = 0; this.on[k] = 0; }
-    for (const k of this.buried) this.corpse[k] = 0;
-    this.active.length = 0; this.buried.length = 0;
+    if (!keepCorpses) { for (const k of this.buried) this.corpse[k] = 0; this.buried.length = 0; }
+    this.active.length = 0;
     this.fogCells = 0; this.clock = 0;
     if (this.spent) this.fuel.set(this.fuel0);
     this.spent = false;

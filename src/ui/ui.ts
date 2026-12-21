@@ -358,7 +358,8 @@ export class UI {
       else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
       else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = 'V. Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
     }
-    if (!g.taughtRoutes()) tut = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null, this.state.routing !== null) || tut;
+    if (this.state.routing !== null) tut = ''; // the label at the cursor does the talking
+    else if (!g.taughtRoutes()) tut = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null) || tut;
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="parch">${tut}</div>` : '');
 

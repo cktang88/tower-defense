@@ -23,7 +23,7 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
 | `?fast=1` | Lower quality, no bloom or shadows |
 | `?seed=N` | Fixed seed (the seed also picks the road layout) |
 | `?wave=N` | Start at wave N |
-| `?demo=showcase` / `blackhole` / `gatling` / `cluster` / `frost` / `lighthouse` | Pre-built showcase towers |
+| `?demo=showcase` / `blackhole` / `gatling` / `cluster` / `frost` / `lighthouse` / `circuit` | Pre-built showcase towers |
 | `?speed=3` | Start at 3× speed |
 | `?skipMenu=1` | Skip the main menu |
 
@@ -31,13 +31,14 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
 
 - **Blueprints** (keys 1–6) are tower recipes. Click open ground to build. High ground adds +3% range per metre.
 - **Arcane Forge** (F) builds a tower from four kinds of part:
-  - **Delivery**: gatling rune, siege orb, beam, tesla arc, pulse nova, mines, familiars, meteor.
+  - **Delivery**: gatling rune, siege orb, beam, tesla arc, pulse nova, mines, familiars, meteor, prism lens.
   - **Element**: fire, frost, lightning, gravity, venom, arcane, gold.
   - **Modifiers** (up to 18): split, chain, orbit, return, vortex, shatter, duplicate…
   - **Trigger**: an event plus a bonus cast, for example "on kill → singularity".
 
   **Order matters**: modifiers placed after a Split form the fragments' *payload* (+25% strength, fragments only), so [Explosive, Split, Homing] and [Split, Explosive, Homing] are different weapons. Mixing elements causes reactions: Steam, Gauss, Combustion, Midas Rot.
-- **Evolutions** are 17 secret combos, such as Stormgun, Cluster Sun, Event Horizon and Lighthouse of Ruin. Each gives +25% damage and a codex entry.
+- **Refraction Circuits** let one tower's shots pass through others: see [below](#refraction-circuits).
+- **Evolutions** are 18 secret combos, such as Stormgun, Cluster Sun, Event Horizon and Lighthouse of Ruin. Each gives +25% damage and a codex entry.
 - **Living towers**:
   - Towers gain XP and level up from kills.
   - At levels 3, 6 and 9 a tower picks a **specialisation**: Sharpshooter or Barrage, Ruin or Tempest, Apotheosis or Cataclysm Engine.
@@ -71,6 +72,27 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
 - **Structure**: three acts of 7 waves each (Barrows, Frostbitten Wastes, Infernal Rift), followed by endless mode. There are four road layouts: Three Roads, Serpent, Funnel and Crossing.
 
 Controls: LMB to place or select, LMB-drag or WASD to pan, RMB-drag to orbit and tilt, Q/E to rotate, the wheel to zoom toward the cursor, Space to pause, Esc for the menu.
+
+## Refraction Circuits
+
+![A fire Gatling routed through a frost Prism and a venom Prism](docs/screenshots/novel-circuit.png)
+
+The **Prism Lens** never fires. Guns routed into it shoot at its crystal, and every shot leaves changed:
+
+- It takes the Prism's **element** and keeps its old one as a second, so a fire gun through a frost Prism makes Steam.
+- It gains the Prism's **modifiers**. Fracture splits each shot into three, Detonator makes it explode, Seeker makes it home.
+- It deals **20% more damage**, or 50% more if it already had the Prism's element.
+- It is aimed by the Prism, from the Prism, so a gun can hit foes it could never reach.
+
+**To route a gun**, drag from it to a Prism on the battlefield, or select it and press **Route** (L), then click the Prism.
+A refused route says why. A gun built near a Prism routes into it by itself, and the build preview shows which lines
+you will get. Prisms can feed other Prisms, up to four in a row. A circuit with nothing to shoot at falls back to
+direct fire, so a routed gun is never idle.
+
+Gatlings, Siege Orbs, Tesla Coils and Focus Lenses can be routed. Each keeps its own trigger, crits and kill credit.
+Bending 2,000 shots in one run unlocks **The Lenswright** and the **Law of Refraction**.
+
+![A shot bending at the crystal](docs/screenshots/novel-prism.png)
 
 ## Code map
 

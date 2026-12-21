@@ -124,9 +124,8 @@ export function lensStatsHTML(g: Game, t: Tower): string {
 }
 
 /** First-use hint: shown until the player has seen a circuit work or drawn a route by hand. */
-export function circuitHint(g: Game, placing: Recipe | null, routing: boolean): string {
+export function circuitHint(g: Game, placing: Recipe | null): string {
   const w = g.world, prisms = w.towers.filter(isPrism);
-  if (routing) return '';
   if (placing?.delivery === 'prism' && !prisms.length) return 'A <b>Prism</b> never fires: it <b>bends</b> the shots of nearby guns, gives them its element and hits harder. Place it so the light-lines reach your guns.';
   if (!prisms.length) return '';
   if (!w.towers.some((t) => t.link !== undefined && t.link >= 0)) return 'Your Prism is idle. <b>Drag from a gun to the Prism</b>, or build a gun within reach of it.';

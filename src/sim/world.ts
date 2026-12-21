@@ -14,6 +14,7 @@ import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { Surface, VERB } from './surface';
+import { Strata } from './strata';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -249,6 +250,8 @@ export class World implements HordeView {
   fields: Field[] = [];
   /** the ground grid: surfaces, fuel, plague, fog, corpse mass (docs/design/elements.md) */
   surface: Surface;
+  /** Corpse Strata prototype (src/sim/strata.ts): off unless switched on */
+  strata!: Strata;
   private pending: PendingMeteor[] = [];
   private familiarCount = 0;
   private triggerBudget = 0;
@@ -291,6 +294,7 @@ export class World implements HordeView {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
     this.surface = new Surface(map);
+    this.strata = new Strata(this, MAX_ENEMIES);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
     for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
     // road sample points for mine layers
@@ -347,7 +351,7 @@ export class World implements HordeView {
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
-    this.eDelay[i] = 0; this.eFury[i] = 0;
+    this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i);
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = path % this.map.paths.length;
     if (i >= this.eCount) this.eCount = i + 1;
     this.aliveCount++;
@@ -434,6 +438,7 @@ export class World implements HordeView {
         const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
         if (ahead < 3) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
+        if (this.strata.on && this.strata.hold(i, def, dt)) continue;
         const hh = this.hero;
         if (hh.hold > 0 && hh.respawn <= 0) {
           const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
@@ -569,6 +574,7 @@ export class World implements HordeView {
         const fx = b.fx, fz = b.fz;
         const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
         if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
+        if (this.strata.on && this.strata.overtopped(this.ePath[i], this.eS[i])) continue; // up the pile and over
         if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
         if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
         b.hitT = 0.15;
@@ -1343,7 +1349,7 @@ export class World implements HordeView {
         this.envenom(j, venom * (this.relics.plague ? 1 : 0.5));
       }
     }
-    if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass);
+    if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass, this.strata.on ? (def.flying ? 0 : this.strata.units(i, def.mass)) : undefined);
     if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) { this.spawnGroupCur = this.eGroup[i]; for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]); this.spawnGroupCur = 0; }
     if (this.eAffix[i] & AFFIX.molten) this.events.push({ t: 'explode', x, y: y + 1, z, element: 'fire', radius: 3 });
     if (this.eAffix[i] & AFFIX.vampiric) {
@@ -2861,6 +2867,7 @@ export class World implements HordeView {
     this.updateFields(dt);
     this.updatePending(dt);
     this.surface.update(dt, this.rnd);
+    this.strata.update(dt);
     // damage numbers: flush accumulated damage every ~0.3s per enemy
     for (let i = 0; i < this.eCount; i++) {
       if (!this.eAlive[i] || this.eDmgAcc[i] <= 0) continue;
@@ -2892,7 +2899,7 @@ export class World implements HordeView {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
     this.keystonesThisWave = 0;
     if (this.aliveCount === 0) {
-      this.surface.reset(); // not saved: a loaded run starts the wave on the same clean ground
+      this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
       this.eDying.fill(0, 0, this.eCount);
