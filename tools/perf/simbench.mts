@@ -36,6 +36,13 @@ function build() {
     }
   }
   for (let i = 0; i < Math.min(25, spots.length); i++) w.placeTower(RECIPES[i % RECIPES.length], spots[i].x, spots[i].z);
+  // a couple of barricades and militia posts so their per-enemy checks are exercised
+  let nb = 0, np = 0;
+  for (const p of map.paths) for (let k = 40; k < p.pts.length / 2 - 40 && (nb < 3 || np < 2); k += 25) {
+    const x = p.pts[k * 2], z = p.pts[k * 2 + 1];
+    if (nb < 3 && w.canBarricade(x, z)) { w.placeBarricade(x, z, 4000); nb++; }
+    else if (np < 2 && w.canPost(x, z)) { w.placePost(x, z, 400, 30); np++; }
+  }
   // towers deal little damage vs. the inflated hp below, so the horde accumulates
   w.diff.hp = 40; w.diff.speed = 0.6; w.lives = 1e9; w.maxLives = 1e9; w.lastStandUsed = true;
   return w;
@@ -72,7 +79,7 @@ while (ticks < MAX_TICKS) {
   if (targets.every((tg) => (buckets.get(tg)?.length ?? 0) >= 300)) break;
 }
 const total = performance.now() - t0;
-console.log(`seed=${seed} ticks=${ticks} wall=${(total / 1000).toFixed(1)}s alive=${w.aliveCount} events/tick=${(events / ticks).toFixed(0)} proj=${w.projectiles.length}`);
+console.log(`seed=${seed} ticks=${ticks} wall=${(total / 1000).toFixed(1)}s alive=${w.aliveCount} events/tick=${(events / ticks).toFixed(0)} proj=${w.projectiles.length} towers=${w.towers.length} barricades=${w.barricades.length}`);
 for (const tg of targets) {
   const b = buckets.get(tg) ?? [];
   if (!b.length) { console.log(`  ~${tg}: no samples`); continue; }

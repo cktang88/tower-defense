@@ -163,7 +163,7 @@ export class World implements HordeView {
   stats2 = { bridgesBroken: 0 };
   hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
-  barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number }[] = [];
+  barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number; /** sin/cos(yaw), refreshed each tick */ fx: number; fz: number }[] = [];
   private barricadeId = 1;
   /** Kingdom Rush-style militia posts: 3 soldiers hold a rally point on the road, fight, and respawn */
   posts: Post[] = [];
@@ -323,72 +323,14 @@ export class World implements HordeView {
       if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
       if (this.eVuln[i] > 0) this.eVuln[i] -= dt;
 
-      // ---- affixes ----
+      // rare per-kind behaviour lives in small helpers so this hot loop keeps stable type
+      // feedback (one huge body kept deoptimising, and unoptimised code boxes every float)
       const aff = this.eAffix[i];
-      if (aff) {
-        this.eAffixT[i] -= dt;
-        if (this.eAffixT[i] <= 0) {
-          this.eAffixT[i] = 4 + this.rnd() * 2;
-          if (aff & AFFIX.shielded) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
-          if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
-            this.eS[i] += 9;
-            const p = map.paths[this.ePath[i]];
-            pathPoint(p, this.eS[i], P);
-            this.eX[i] = P.x - P.tz * this.eLane[i];
-            this.eZ[i] = P.z + P.tx * this.eLane[i];
-            this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 1, z: this.eZ[i], radius: 1.5, element: 'arcane' });
-          }
-        }
-      }
-      // shamans ward their neighbours
-      if (def.kind === 'shaman') {
-        this.eTimer[i] -= dt;
-        if (this.eTimer[i] <= 0) {
-          this.eTimer[i] = 4;
-          this.near(this.eX[i], this.eZ[i], 6);
-          for (const j of this.query) if (j !== i) this.eShield[j] = Math.max(this.eShield[j], this.eMaxHp[j] * 0.3);
-          this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 0.5, z: this.eZ[i], radius: 6, element: 'arcane' });
-        }
-      }
-      if ((def.kind === 'boss' || def.kind === 'juggernaut') && this.ePhase[i] < 2) {
-        const f = this.eHp[i] / this.eMaxHp[i];
-        if (f < (this.ePhase[i] === 0 ? 0.66 : 0.33)) this.bossPhase(i, ++this.ePhase[i]);
-      }
-      if (def.kind === 'boss') {
-        this.eTimer[i] -= dt;
-        if (this.eTimer[i] <= 0 && this.ePath[i] >= 0) {
-          this.eTimer[i] = 3;
-          for (let k = 0; k < 6; k++) this.spawn(0, this.ePath[i], 0, 1 + this.time / 600, Math.max(0, this.eS[i] - 2));
-        }
-      }
-      if (def.burrows) {
-        this.eTimer[i] -= dt;
-        if (this.eTimer[i] <= 0) { this.eBuried[i] ^= 1; this.eTimer[i] = this.eBuried[i] ? 3.2 : 2.2; }
-      }
+      if (aff) this.enemyAffixes(i, aff, dt);
+      if (def.kind === 'shaman' || def.kind === 'boss' || def.kind === 'juggernaut' || def.burrows) this.enemySpecial(i, def, dt);
 
       // ---- airborne physics (thrown by gravity, knockback, explosions) ----
-      if (this.eAir[i]) {
-        this.eVy[i] -= GRAVITY * dt;
-        this.eX[i] += this.eVx[i] * dt;
-        this.eY[i] += this.eVy[i] * dt;
-        this.eZ[i] += this.eVz[i] * dt;
-        this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
-        this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
-        this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
-        const g = this.groundH(this.eX[i], this.eZ[i]);
-        if (this.eY[i] <= CHASM_FLOOR + 1.5) { this.kill(i, 'gravity', this.eLastTower[i], 0, true); continue; }
-        if (this.eY[i] <= g && this.eVy[i] < 0) {
-          const impact = -this.eVy[i];
-          this.eY[i] = g;
-          this.eAir[i] = 0;
-          this.eSpin[i] = 0;
-          this.eVx[i] *= 0.2; this.eVz[i] *= 0.2; this.eVy[i] = 0;
-          this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: impact > 14 });
-          if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true);
-          if (this.eAlive[i]) this.resyncPath(i);
-        }
-        continue;
-      }
+      if (this.eAir[i]) { this.enemyAirborne(i, dt); continue; }
 
       if (this.eFrozen[i] > 0) { this.eFrozen[i] -= dt; continue; }
       if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
@@ -404,53 +346,7 @@ export class World implements HordeView {
         this.eSegA[i] = pathPointHint(p, this.eS[i] + 3.5, P, this.eSegA[i]);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
-        if (this.barricades.length && !this.eBuried[i]) {
-          let blocked = false;
-          for (const b of this.barricades) {
-            // the wall spans the full road: test in its local frame (v along the road, u across it)
-            const dx = this.eX[i] - b.x, dz = this.eZ[i] - b.z;
-            const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
-            const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
-            if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
-            if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
-            if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
-            b.hitT = 0.15;
-            blocked = true;
-            break;
-          }
-          if (blocked) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
-        }
-        if (def.mass >= 8 && !this.eBuried[i] && !this.eAir[i] && this.towers.length) {
-          // siege: ogres, juggernauts and warlords stop to smash towers built hard against the road
-          let sieged = false;
-          for (const t of this.towers) {
-            if (t.wrecked) continue;
-            const dt2 = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
-            if (dt2 > 5.5 * 5.5) continue;
-            const mx = this.towerMaxHp(t);
-            if (t.maxHp !== mx) { t.hp = (t.hp ?? mx) + mx - (t.maxHp ?? mx); t.maxHp = mx; } // levelled up mid-wave
-            t.hp = (t.hp ?? mx) - Math.min(20, def.mass) * (5 + this.waveNo * 1.0) * dt;
-            t.hitT = 0.15;
-            this.eYaw[i] = Math.atan2(t.x - this.eX[i], t.z - this.eZ[i]);
-            if (t.hp <= 0) this.wreckTower(t);
-            sieged = true;
-            break;
-          }
-          if (sieged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
-        }
-        if (this.posts.length && !this.eBuried[i] && !this.eAir[i]) {
-          let engaged = false;
-          for (const p of this.posts) for (const so of p.soldiers) {
-            if (so.respawn > 0) continue;
-            const ds = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
-            if (ds > 1.7 * 1.7) continue;
-            if (so.atk++ < 4) so.hp -= Math.min(6, def.mass) * (5 + this.waveNo * 0.8) * dt;
-            so.hitT = 0.15;
-            engaged = true;
-            break;
-          }
-          if (engaged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
-        }
+        if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         const hh = this.hero;
         if (hh.hold > 0 && hh.respawn <= 0) {
           const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
@@ -501,19 +397,142 @@ export class World implements HordeView {
         if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
         // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
         if (this.eS[i] > this.eBestS[i] + 0.5) { this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
-        else if ((this.eStuck[i] += dt) > 6) {
-          this.eStuck[i] = 0;
-          this.resyncPath(i);
-          pathPoint(p, this.eS[i] + 1, P);
-          if (hypot2(P.x - this.eX[i], P.z - this.eZ[i]) > 4 || this.eS[i] <= this.eBestS[i] + 0.5) {
-            this.eS[i] = Math.max(this.eS[i], this.eBestS[i]) + 1;
-            pathPoint(p, this.eS[i], P);
-            this.eX[i] = P.x; this.eZ[i] = P.z;
-          }
-          this.eBestS[i] = this.eS[i];
-        }
+        else if ((this.eStuck[i] += dt) > 6) this.enemyUnstick(i, p);
       }
     }
+  }
+
+  private enemyAffixes(i: number, aff: number, dt: number) {
+    this.eAffixT[i] -= dt;
+    if (this.eAffixT[i] <= 0) {
+      this.eAffixT[i] = 4 + this.rnd() * 2;
+      if (aff & AFFIX.shielded) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
+      if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
+        const P = this.tmpP;
+        this.eS[i] += 9;
+        const p = this.map.paths[this.ePath[i]];
+        pathPoint(p, this.eS[i], P);
+        this.eX[i] = P.x - P.tz * this.eLane[i];
+        this.eZ[i] = P.z + P.tx * this.eLane[i];
+        this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 1, z: this.eZ[i], radius: 1.5, element: 'arcane' });
+      }
+    }
+  }
+
+  private enemySpecial(i: number, def: (typeof ENEMY_TYPES)[number], dt: number) {
+    // shamans ward their neighbours
+    if (def.kind === 'shaman') {
+      this.eTimer[i] -= dt;
+      if (this.eTimer[i] <= 0) {
+        this.eTimer[i] = 4;
+        this.near(this.eX[i], this.eZ[i], 6);
+        for (const j of this.query) if (j !== i) this.eShield[j] = Math.max(this.eShield[j], this.eMaxHp[j] * 0.3);
+        this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 0.5, z: this.eZ[i], radius: 6, element: 'arcane' });
+      }
+    }
+    if ((def.kind === 'boss' || def.kind === 'juggernaut') && this.ePhase[i] < 2) {
+      const f = this.eHp[i] / this.eMaxHp[i];
+      if (f < (this.ePhase[i] === 0 ? 0.66 : 0.33)) this.bossPhase(i, ++this.ePhase[i]);
+    }
+    if (def.kind === 'boss') {
+      this.eTimer[i] -= dt;
+      if (this.eTimer[i] <= 0 && this.ePath[i] >= 0) {
+        this.eTimer[i] = 3;
+        for (let k = 0; k < 6; k++) this.spawn(0, this.ePath[i], 0, 1 + this.time / 600, Math.max(0, this.eS[i] - 2));
+      }
+    }
+    if (def.burrows) {
+      this.eTimer[i] -= dt;
+      if (this.eTimer[i] <= 0) { this.eBuried[i] ^= 1; this.eTimer[i] = this.eBuried[i] ? 3.2 : 2.2; }
+    }
+  }
+
+  private enemyAirborne(i: number, dt: number) {
+    this.eVy[i] -= GRAVITY * dt;
+    this.eX[i] += this.eVx[i] * dt;
+    this.eY[i] += this.eVy[i] * dt;
+    this.eZ[i] += this.eVz[i] * dt;
+    this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
+    this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
+    this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
+    const g = this.groundH(this.eX[i], this.eZ[i]);
+    if (this.eY[i] <= CHASM_FLOOR + 1.5) { this.kill(i, 'gravity', this.eLastTower[i], 0, true); return; }
+    if (this.eY[i] <= g && this.eVy[i] < 0) {
+      const impact = -this.eVy[i];
+      this.eY[i] = g;
+      this.eAir[i] = 0;
+      this.eSpin[i] = 0;
+      this.eVx[i] *= 0.2; this.eVz[i] *= 0.2; this.eVy[i] = 0;
+      this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: impact > 14 });
+      if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true);
+      if (this.eAlive[i]) this.resyncPath(i);
+    }
+  }
+
+  /** barricades, siege targets and militia stop an enemy's march; true when it was held this tick */
+  private enemyBlocked(i: number, def: (typeof ENEMY_TYPES)[number], dt: number): boolean {
+    if (this.barricades.length) {
+      let blocked = false;
+      for (const b of this.barricades) {
+        // the wall spans the full road: test in its local frame (v along the road, u across it)
+        const dx = this.eX[i] - b.x, dz = this.eZ[i] - b.z;
+        const fx = b.fx, fz = b.fz;
+        const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
+        if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
+        if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
+        if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
+        b.hitT = 0.15;
+        blocked = true;
+        break;
+      }
+      if (blocked) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
+    }
+    if (def.mass >= 8 && !this.eAir[i] && this.towers.length) {
+      // siege: ogres, juggernauts and warlords stop to smash towers built hard against the road
+      let sieged = false;
+      for (const t of this.towers) {
+        if (t.wrecked) continue;
+        const dt2 = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
+        if (dt2 > 5.5 * 5.5) continue;
+        const mx = this.towerMaxHp(t);
+        if (t.maxHp !== mx) { t.hp = (t.hp ?? mx) + mx - (t.maxHp ?? mx); t.maxHp = mx; } // levelled up mid-wave
+        t.hp = (t.hp ?? mx) - Math.min(20, def.mass) * (5 + this.waveNo * 1.0) * dt;
+        t.hitT = 0.15;
+        this.eYaw[i] = Math.atan2(t.x - this.eX[i], t.z - this.eZ[i]);
+        if (t.hp <= 0) this.wreckTower(t);
+        sieged = true;
+        break;
+      }
+      if (sieged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
+    }
+    if (this.posts.length && !this.eAir[i]) {
+      let engaged = false;
+      for (const p of this.posts) for (const so of p.soldiers) {
+        if (so.respawn > 0) continue;
+        const ds = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
+        if (ds > 1.7 * 1.7) continue;
+        if (so.atk++ < 4) so.hp -= Math.min(6, def.mass) * (5 + this.waveNo * 0.8) * dt;
+        so.hitT = 0.15;
+        engaged = true;
+        break;
+      }
+      if (engaged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
+    }
+    return false;
+  }
+
+  /** watchdog: snap an enemy that made no progress for 6 s back onto its road */
+  private enemyUnstick(i: number, p: MapData['paths'][number]) {
+    const P = this.tmpP;
+    this.eStuck[i] = 0;
+    this.resyncPath(i);
+    pathPoint(p, this.eS[i] + 1, P);
+    if (hypot2(P.x - this.eX[i], P.z - this.eZ[i]) > 4 || this.eS[i] <= this.eBestS[i] + 0.5) {
+      this.eS[i] = Math.max(this.eS[i], this.eBestS[i]) + 1;
+      pathPoint(p, this.eS[i], P);
+      this.eX[i] = P.x; this.eZ[i] = P.z;
+    }
+    this.eBestS[i] = this.eS[i];
   }
 
   /** index of the bridge deck under (x, z), or -1 */
@@ -606,7 +625,7 @@ export class World implements HordeView {
 
   placeBarricade(x: number, z: number, hp: number) {
     const yaw = this.roadYaw(x, z) ?? 0;
-    const b = { id: this.barricadeId++, x, z, yaw, hp, maxHp: hp, hitT: 0, atk: 0 };
+    const b = { id: this.barricadeId++, x, z, yaw, hp, maxHp: hp, hitT: 0, atk: 0, fx: Math.sin(yaw), fz: Math.cos(yaw) };
     this.barricades.push(b);
     this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
     return b;
@@ -697,7 +716,8 @@ export class World implements HordeView {
     this.events.push({ t: 'quake', x: fx, y: fy, z: fz, radius: R });
     this.events.push({ t: 'nova', x: fx, y: fy + 2, z: fz, radius: R, element: 'gold' });
     this.near(fx, fz, R);
-    for (const i of this.query.slice()) {
+    const hitsLS = this.takeQuery();
+    for (const i of hitsLS) {
       if (this.ePath[i] < 0) continue;
       this.hurt(i, this.eMaxHp[i] * 0.25 + 60 * this.waveNo, 'arcane', 0, false, 1);
       if (!this.eAlive[i]) continue;
@@ -705,6 +725,7 @@ export class World implements HordeView {
       this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 2 : 4);
       if (!this.eAir[i] && def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 9 + this.rnd() * 5; this.eVx[i] = (this.eX[i] - fx) * 0.5; this.eVz[i] = (this.eZ[i] - fz) * 0.5; }
     }
+    this.dropQuery();
     this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers frenzied for 15s');
   }
 
@@ -717,7 +738,8 @@ export class World implements HordeView {
     this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
     this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
     this.near(h.x, h.z, R);
-    for (const i of this.query.slice()) {
+    const hitsHS = this.takeQuery();
+    for (const i of hitsHS) {
       if (this.eAir[i] || this.ePath[i] < 0) continue;
       const before = this.eAlive[i];
       this.hurt(i, dmg, 'arcane', 0, false, 1);
@@ -726,6 +748,7 @@ export class World implements HordeView {
       if (def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 11 + this.rnd() * 5; this.eVx[i] = (this.eX[i] - h.x) * 0.4; this.eVz[i] = (this.eZ[i] - h.z) * 0.4; }
       else this.eStun[i] = Math.max(this.eStun[i], 2.5);
     }
+    this.dropQuery();
     return true;
   }
 
@@ -891,8 +914,10 @@ export class World implements HordeView {
 
   /** fills this.query with alive, targetable enemies within r of (x,z) (2D) */
   near(x: number, z: number, r: number, includeBuried = false): number[] {
+    // overwrite in place and truncate once: `q.length = 0` frees the backing store, so every
+    // query used to regrow it from scratch
     const q = this.query;
-    q.length = 0;
+    let n = 0;
     const N = GRID_N;
     const x0 = clamp(((x - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), x1 = clamp(((x + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
     const z0 = clamp(((z - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), z1 = clamp(((z + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
@@ -904,11 +929,30 @@ export class World implements HordeView {
         if (!this.eAlive[i] || (!includeBuried && this.eBuried[i])) continue;
         const dx = this.eX[i] - x, dz = this.eZ[i] - z;
         const rr = r + ENEMY_TYPES[this.eType[i]].radius;
-        if (dx * dx + dz * dz <= Math.max(r2, rr * rr)) q.push(i);
+        if (dx * dx + dz * dz <= Math.max(r2, rr * rr)) q[n++] = i;
       }
     }
+    q.length = n;
     return q;
   }
+
+  /**
+   * Stable copy of this.query for callers that hurt() while iterating (kill() reuses this.query).
+   * Pooled per nesting depth instead of query.slice() so big crowds don't churn the GC.
+   * Every takeQuery() must be paired with a dropQuery() once the copy is no longer read.
+   */
+  private takeQuery(): number[] {
+    let a = this.qPool[this.qDepth];
+    if (!a) this.qPool[this.qDepth] = a = [];
+    this.qDepth++;
+    const q = this.query, n = q.length;
+    a.length = n;
+    for (let k = 0; k < n; k++) a[k] = q[k];
+    return a;
+  }
+  private dropQuery() { this.qDepth--; }
+  private qPool: number[][] = [];
+  private qDepth = 0;
 
   private nearestExcept(x: number, z: number, r: number, skip: Int32Array | null, skipN: number, also = -1): number {
     this.near(x, z, r);
@@ -1033,8 +1077,10 @@ export class World implements HordeView {
       const burst = this.ePoison[i] * 2;
       this.ePoison[i] *= 0.5;
       this.events.push({ t: 'explode', x: this.eX[i], y: this.hitY(i), z: this.eZ[i], element: 'poison', radius: 3 });
-      const hits = this.near(this.eX[i], this.eZ[i], 3).slice();
+      this.near(this.eX[i], this.eZ[i], 3);
+      const hits = this.takeQuery();
       for (const j of hits) this.hurt(j, burst, 'fire', this.eLastTower[i], false, 6, true);
+      this.dropQuery();
     } else if (element === 'gold' && this.ePoison[i] > 0) this.eGoldMul[i] += 0.25;
   }
 
@@ -1143,6 +1189,10 @@ export class World implements HordeView {
       x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
       disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0,
       targetMode: recipe.delivery === 'meteor' ? 'cluster' : 'first',
+      // optional fields declared up front (as undefined) so every tower shares one hidden class: the
+      // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
+      mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
+      resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
     };
     this.towers.push(t);
     this.recompileAll(); // resonance auras depend on neighbours
@@ -1197,13 +1247,13 @@ export class World implements HordeView {
     return t.stats.range * (1 + elev * 0.03);
   }
 
-  private pickTarget(t: Tower, range: number): number {
+  private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
     let best = -1, bestScore = -1e18;
     for (const i of this.query) {
       let score: number;
-      switch (t.targetMode) {
+      switch (mode) {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
         case 'close': score = -((this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2); break;
@@ -1244,7 +1294,7 @@ export class World implements HordeView {
         t.timer += dt;
         if (t.timer >= s.trigger.cd) {
           t.timer = 0;
-          const target = this.pickTarget({ ...t, targetMode: 'cluster' } as Tower, range);
+          const target = this.pickTarget(t, range, 'cluster');
           if (target >= 0) this.fireTrigger(t, this.eX[target], this.hitY(target), this.eZ[target], 0, -1);
         }
       }
@@ -1329,7 +1379,7 @@ export class World implements HordeView {
         case 'meteor': {
           const radius = s.aoe;
           for (let k = 0; k < s.projectiles; k++) {
-            const tgt = k === 0 ? target : this.pickTarget({ ...t, targetMode: 'strong' } as Tower, range);
+            const tgt = k === 0 ? target : this.pickTarget(t, range, 'strong');
             if (tgt < 0) continue;
             const x = this.eX[tgt] + (k ? (this.rnd() - 0.5) * 8 : 0), z = this.eZ[tgt] + (k ? (this.rnd() - 0.5) * 8 : 0);
             this.meteor(t, x, z, radius, s.damage, 0, vortex);
@@ -1547,8 +1597,10 @@ export class World implements HordeView {
     const d = crit ? dmg * p.critMult : dmg;
     const el = p.element2 && this.rnd() < 0.5 ? p.element2 : p.element;
     if (p.aoe > 0) {
-      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit);
-      if (p.element2 && el !== p.element2) for (const j of hits) this.applyStatus(j, p.element2, d * 0.5);
+      const e2 = p.element2;
+      const both = e2 !== undefined && el !== e2;
+      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit, both);
+      if (both) for (const j of hits) this.applyStatus(j, e2, d * 0.5);
     } else if (idx >= 0) {
       this.directHit(t, idx, d, p.gen, p.x, p.y, p.z, crit, el, p.chain);
       if (p.element2) this.applyStatus(idx, p.element2, d * 0.5);
@@ -1627,12 +1679,12 @@ export class World implements HordeView {
   }
 
   /** returns the enemies caught in the blast */
-  explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean): number[] {
+  explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
     this.events.push({ t: 'explode', x, y, z, element, radius });
     this.damageBridges(x, z, radius, gen);
     const t = this.towerById(towerId);
     this.near(x, z, radius);
-    const hits = this.query.slice();
+    const hits = keepHits ? this.query.slice() : this.takeQuery();
     for (const i of hits) {
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
       const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
@@ -1653,6 +1705,7 @@ export class World implements HordeView {
       const a = this.rnd() * Math.PI * 2;
       this.pending.push({ x: x + Math.cos(a) * radius * 0.8, z: z + Math.sin(a) * radius * 0.8, t: 0.25, damage: dmg * 0.6, radius: radius * 0.8, element, towerId, gen: gen + 1 });
     }
+    if (!keepHits) { this.dropQuery(); return NO_HITS; }
     return hits;
   }
 
@@ -1668,7 +1721,7 @@ export class World implements HordeView {
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
     this.events.push({ t: 'nova', x, y, z, radius, element: t.recipe.element });
     this.near(x, z, radius);
-    const hits = this.query.slice();
+    const hits = this.takeQuery();
     const crit = this.rnd() < t.stats.crit;
     for (const i of hits) {
       const d = crit ? dmg * t.stats.critMult : dmg;
@@ -1687,6 +1740,7 @@ export class World implements HordeView {
       if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, gen, -1);
     }
     if (t.stats.split > 0 && gen < 3) this.ringShards(x, y, z, t.stats.split * 2 * t.stats.splitDepth, dmg * 0.5, t.recipe.element, t.id, gen + 1);
+    this.dropQuery();
   }
 
   private ringShards(x: number, y: number, z: number, n: number, dmg: number, element: ElementId, towerId: number, gen: number) {
@@ -1721,13 +1775,15 @@ export class World implements HordeView {
   }
 
   private addField(kind: Field['kind'], element: ElementId, x: number, y: number, z: number, radius: number, life: number, towerId: number): Field | null {
-    let f = this.fields.find((q) => !q.active);
+    let f: Field | undefined;
+    for (const q of this.fields) if (!q.active) { f = q; break; }
     if (!f) {
       if (this.fields.length >= MAX_FIELDS) return null;
       f = { active: false } as Field;
       this.fields.push(f);
     }
-    Object.assign(f, { active: true, kind, element, x, y, z, radius, life, maxLife: life, towerId });
+    f.active = true; f.kind = kind; f.element = element; f.x = x; f.y = y; f.z = z;
+    f.radius = radius; f.life = life; f.maxLife = life; f.towerId = towerId;
     (f as Field & { tick?: number }).tick = 0;
     return f;
   }
@@ -1742,7 +1798,8 @@ export class World implements HordeView {
       if (f.kind === 'singularity') {
         const ending = f.life <= 0;
         this.near(f.x, f.z, f.radius * 1.3);
-        for (const i of this.query.slice()) { // hurt() -> kill() reuses this.query
+        const hits = this.takeQuery(); // hurt() -> kill() reuses this.query
+        for (const i of hits) {
           const def = ENEMY_TYPES[this.eType[i]];
           const dx = f.x - this.eX[i], dz = f.z - this.eZ[i];
           const d = hypot2(dx, dz) || 0.01;
@@ -1784,13 +1841,14 @@ export class World implements HordeView {
             this.eVx[i] += (dx / d) * pull * 12; this.eVz[i] += (dz / d) * pull * 12;
           }
         }
+        this.dropQuery();
         if (ending) this.events.push({ t: 'explode', x: f.x, y: f.y, z: f.z, element: 'gravity', radius: f.radius * 1.2 });
       } else {
         ff.tick = (ff.tick ?? 0) - dt;
         if (ff.tick <= 0) {
           ff.tick = 0.33;
           this.near(f.x, f.z, f.radius);
-          const hits = this.query.slice();
+          const hits = this.takeQuery();
           for (const i of hits) {
             if (this.ePath[i] < 0 && f.kind !== 'static') continue; // ground fields miss flyers
             switch (f.kind) {
@@ -1802,6 +1860,7 @@ export class World implements HordeView {
               case 'gold': this.eGoldMul[i] += 0.1; this.hurt(i, base * 0.15, 'gold', f.towerId, false, 3, true); break;
             }
           }
+          this.dropQuery();
         }
       }
       if (f.life <= 0) f.active = false;
@@ -1891,7 +1950,8 @@ export class World implements HordeView {
     if (forks > 0) {
       this.near(tx, tz, 8);
       let n = 0;
-      for (const j of this.query.slice()) { // hurt() -> kill() reuses this.query
+      const hits = this.takeQuery(); // hurt() -> kill() reuses this.query
+      for (const j of hits) {
         if (j === target) continue;
         if (n++ >= forks) break;
         const fx = this.eX[j], fy = this.hitY(j), fz = this.eZ[j];
@@ -1899,6 +1959,7 @@ export class World implements HordeView {
         this.hurt(j, dps * dt * ramp * 0.5, t.recipe.element, t.id, false, 1, true);
         if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.12);
       }
+      this.dropQuery();
     }
   }
 
@@ -1908,7 +1969,7 @@ export class World implements HordeView {
     for (let s = 0; s < len; s += 3.5) {
       const cx = x0 + dx * s, cz = z0 + dz * s;
       this.near(cx, cz, 2.2 + width);
-      const hits = this.query.slice();
+      const hits = this.takeQuery();
       for (const i of hits) {
         const ex = this.eX[i] - x0, ez = this.eZ[i] - z0;
         const along = ex * dx + ez * dz;
@@ -1921,6 +1982,7 @@ export class World implements HordeView {
           if (t.stats.knockback > 0) this.knock(i, dz, -dx, t.stats.knockback * 0.4);
         }
       }
+      this.dropQuery();
     }
   }
 
@@ -2005,7 +2067,7 @@ export class World implements HordeView {
       if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { o.at += 0.25; q.push(o); break; }
     }
     this.rebuildGrid();
-    for (const b of this.barricades) b.atk = 0;
+    for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
     this.updateEnemies(dt);
     this.rebuildGrid();
@@ -2090,6 +2152,7 @@ export class World implements HordeView {
   }
 }
 
+const NO_HITS: number[] = [];
 const ELEMENT_IDS = Object.keys(ELEMENTS) as ElementId[];
 
 export function fieldKindFor(el: ElementId): Field['kind'] {
