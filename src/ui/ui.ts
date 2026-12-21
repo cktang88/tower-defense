@@ -10,7 +10,7 @@ import {
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
-import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS } from '../game/run';
+import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES } from '../sim/waves';
@@ -113,7 +113,7 @@ export class UI {
     this.set('topbar', `
       <div class="stat lives" title="Foundry Heart integrity"><span class="ico">♥</span>${Math.max(0, Math.ceil(w.lives))}<div class="heartbar"><div style="width:${lifeFrac * 100}%"></div></div></div>
       <div class="stat gold" title="Gold"><span class="ico"><i class="coin"></i></span>${fmt(w.gold)}</div>
-      <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}</div></div>
+      <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${ROADS[r.road].icon}</span>` : ''}</div></div>
       <div class="stat foes" title="Enemies on the field"><span class="ico">☠</span>${fmt(w.aliveCount + w.spawnQueue.length)}<small> foes</small></div>
       <div class="stat mana" title="Cataclysm charge (from kills)"><span class="ico">✦</span>${Math.floor(r.mana)}</div>
       <div id="speed">
@@ -364,6 +364,7 @@ export class UI {
       if (c.kind === 'gold') { icon = '<i class="coin big"></i>'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
       if (c.kind === 'integrity') { icon = '♥'; name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
       if (c.kind === 'event') { const e = EVENTS[c.id]; icon = e.icon; name = e.name; blurb = e.blurb; kind = 'CROSSROADS'; rar = 2; color = e.color; }
+      if (c.kind === 'road') { const e = ROADS[c.id]; icon = e.icon; name = e.name; blurb = e.blurb; kind = 'THE ROAD AHEAD'; rar = 3; color = e.color; }
       if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
       let hint = '';
       if (c.kind === 'part') {
@@ -374,8 +375,11 @@ export class UI {
         if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
       }
       const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
-      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : c.kind === 'event' ? 'Bargain' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
+      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : c.kind === 'event' ? 'Bargain' : c.kind === 'road' ? 'Oath' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
     }).join('');
+    if (r.draft?.[0]?.kind === 'road') return `<div class="panel" data-screen style="width:820px"><h1>The Road to Act ${r.wave / 7 + 1}</h1>
+      <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act.</p>
+      <div class="cards">${cards}</div></div>`;
     return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>
       <div class="cards">${cards}</div>

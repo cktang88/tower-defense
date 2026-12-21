@@ -158,7 +158,24 @@ export type DraftCard =
   | { kind: 'gold'; amount: number }
   | { kind: 'integrity'; amount: number }
   | { kind: 'ability'; amount: number }
-  | { kind: 'event'; id: string };
+  | { kind: 'event'; id: string }
+  | { kind: 'road'; id: string };
+
+/** Branching roads chosen at each act boundary: a standing risk/reward oath for the whole next act */
+export const ROADS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
+  ember: { name: 'Road of Embers', icon: '🔥', blurb: 'All act: foes march 20% faster, but every kill pays 40% more gold.', color: '#ff7a3a' },
+  bones: { name: 'The Ossuary Road', icon: '☠', blurb: 'All act: 3 champions join every wave. Harvest their Cores.', color: '#e8dcc0' },
+  forge: { name: 'The Forgefire Road', icon: '⚒', blurb: 'Lose 15 integrity now. All act: tower level-ups cost 35% less.', color: '#ffb04a' },
+  hollow: { name: 'The Hollow Road', icon: '✧', blurb: 'Take 2 relics now. All act: no spoils after waves (a little gold instead).', color: '#9fb8ff' },
+  blood: { name: 'The Blood Road', icon: '🩸', blurb: 'All act: foes have 25% more HP, but Cataclysms charge twice as fast.', color: '#ff3a4a' },
+};
+
+export function rollRoads(seed: number, wave: number): DraftCard[] {
+  const rnd = mulberry32(seed * 13 + wave * 977);
+  const ids = Object.keys(ROADS);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return ids.slice(0, 3).map((id) => ({ kind: 'road' as const, id }));
+}
 
 /** Crossroads events: risk/reward bargains that sometimes appear among the spoils */
 export const EVENTS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {

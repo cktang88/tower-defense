@@ -275,3 +275,22 @@ test('palisades block the march, take damage, and break', () => {
   assert.ok(minHp < 300, 'barricade took damage');
   assert.equal(w.barricades.length, 0, 'barricade eventually broke');
 });
+
+test('act boundary offers a branching road whose oath applies', async () => {
+  const store: Record<string, string> = {};
+  (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  const { Game } = await import('../src/game/game');
+  const g = new Game();
+  g.newRun(11);
+  g.run.wave = 6; (g as any).finishWave();
+  assert.notEqual(g.run.draft?.[0]?.kind, 'road', 'mid-act spoils are normal');
+  g.skipDraft();
+  g.run.wave = 7; (g as any).finishWave();
+  assert.equal(g.run.phase, 'draft');
+  assert.equal(g.run.draft?.[0]?.kind, 'road');
+  const idx = g.run.draft!.findIndex((c) => c.kind === 'road');
+  const id = (g.run.draft![idx] as { id: string }).id;
+  g.chooseDraft(idx);
+  assert.equal(g.run.road, id);
+  if (id === 'bones') assert.ok(g.run.plan.elites >= 3);
+});

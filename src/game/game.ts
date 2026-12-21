@@ -10,7 +10,7 @@ import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import {
-  RELIC_BY_ID, RELICS, rollDraft, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
+  RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
   ascensionDiff, ASCENSIONS, MAX_ASCENSION,
 } from './run';
@@ -39,6 +39,7 @@ export interface RunState {
   ascension: number;
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
+  road: string | null; // branching road chosen for the current act
   bounty: number; // extra champions promised for the next wave (Elite Bounty)
 }
 
@@ -93,7 +94,7 @@ export class Game {
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
-      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0,
+      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
     };
     const ad = ascensionDiff(this.run.ascension);
     this.world.diff = { hp: ad.hp, speed: ad.speed, leak: ad.leak, adapt: ad.adapt };
@@ -114,7 +115,7 @@ export class Game {
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
     const plan = planWave(n, seed, greed);
-    const bounty = this.run?.bounty ?? 0;
+    const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0);
     if (bounty > 0) {
       const rnd = mulberry32(seed + n * 911);
       const specials = [AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten, AFFIX.shielded];
@@ -155,9 +156,10 @@ export class Game {
     {
       const ad = ascensionDiff(r.ascension), ramp = Math.min(1, n / 6);
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
-      this.world.diff = { hp: lerp1(ad.hp), speed: lerp1(ad.speed), leak: lerp1(ad.leak), adapt: ad.adapt };
+      this.world.diff = { hp: lerp1(ad.hp) * (r.road === 'blood' ? 1.25 : 1), speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1), leak: lerp1(ad.leak), adapt: ad.adapt };
     }
     launchWave(this.world, plan);
+    if (r.road === 'ember') this.world.waveGoldMul *= 1.4;
     r.bounty = 0;
     r.plan = plan;
     r.phase = 'wave';
@@ -209,9 +211,11 @@ export class Game {
       this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic');
     }
     if (!silent) {
-      r.phase = 'draft';
+      const actEnd = r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES;
       r.rerolls = 0;
-      r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0, ascensionDiff(r.ascension).draftCards);
+      if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave); }
+      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; this.toast(`The Hollow Road offers no spoils: +${gg} gold`, 'info'); }
+      else { r.phase = 'draft'; r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0, ascensionDiff(r.ascension).draftCards); }
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed);
     this.autosave();
@@ -235,11 +239,29 @@ export class Game {
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
       case 'ability': r.mana = Math.min(300, r.mana + c.amount); break;
       case 'event': this.resolveEvent(c.id); break;
+      case 'road': this.takeRoad(c.id); break;
     }
     r.draft = null;
     r.phase = 'build';
     this.autosave();
     this.emit();
+  }
+
+  private takeRoad(id: string) {
+    const r = this.run, w = this.world;
+    r.road = id;
+    if (id === 'forge') w.lives = Math.max(1, w.lives - 15);
+    if (id === 'hollow') {
+      const rnd = mulberry32(r.seed + r.wave * 313);
+      for (let k = 0; k < 2; k++) {
+        const pool = RELICS.filter((x) => !r.relics.includes(x.id));
+        const rel = pool[Math.floor(rnd() * pool.length)];
+        if (rel) { r.relics.push(rel.id); rel.apply(w); this.toast(`Relic: ${rel.name}`, 'epic'); }
+      }
+      w.recompileAll();
+    }
+    this.toast(`You take ${ROADS[id].name}`, 'epic');
+    r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
   private resolveEvent(id: string) {
@@ -328,7 +350,7 @@ export class Game {
     this.emit();
   }
 
-  levelCost(t: Tower) { return Math.round(40 * Math.pow(t.level, 1.45)); }
+  levelCost(t: Tower) { return Math.round(40 * Math.pow(t.level, 1.45) * (this.run.road === 'forge' ? 0.65 : 1)); }
   buyLevel(id: number) {
     const t = this.world.towerById(id);
     if (!t || t.level >= 10) return;
@@ -516,7 +538,7 @@ export class Game {
       const info = CORE_BY_ID[c.id];
       if (info) this.toast(`${info.icon} Harvested ${info.name} — socket it into a tower`, 'good');
     }
-    r.mana = Math.min(300, r.mana + kills * 0.12 + dt * 0.4);
+    r.mana = Math.min(300, r.mana + (kills * 0.12 + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
       if (this.world.lives <= 0) { r.phase = 'defeat'; this.endRun(false); this.emit(); return; }
@@ -576,7 +598,7 @@ export class Game {
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
-        stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores,
+        stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
       }));
     } catch { /* ignore */ }
   }
@@ -591,7 +613,7 @@ export class Game {
       this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
-      r.cores = s.cores ?? {}; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
+      r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
