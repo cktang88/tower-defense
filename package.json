@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/",
+    "test": "node --import tsx --test tests/*.test.ts",
     "shot": "node scripts/shot.mjs"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.186.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^8.4.4"
   }

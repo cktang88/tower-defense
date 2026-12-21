@@ -1,0 +1,1454 @@
+// The horde simulation. Pure TypeScript, deterministic per seed, no three.js.
+// Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
+// arcs, fields and bonus casts that can recurse into each other.
+import { ENEMY_TYPES, AFFIX } from './enemies';
+import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
+import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
+import { MAX_ENEMIES, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
+import { type MapData, heightAt, pathPoint, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
+import { mulberry32, clamp } from './rng';
+
+const GRID_CELL = 4;
+const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
+const GRAVITY = 28;
+const MAX_PROJECTILES = 6000;
+const MAX_FIELDS = 400;
+const MAX_FAMILIARS = 500;
+
+export interface Proj extends Projectile {
+  element2?: ElementId;
+  damage: number;
+  aoe: number;
+  pierce: number;
+  bounce: number;
+  chain: number;
+  split: number;
+  splitDepth: number;
+  accel: number;
+  homing: number;
+  growing: number;
+  lingering: number;
+  returns: boolean;
+  returning: boolean;
+  orbit: boolean;
+  orbitR: number;
+  orbitA: number;
+  lobbed: boolean;
+  crit: number;
+  critMult: number;
+  knock: number;
+  speed0: number;
+  ox: number; oz: number; // origin (tower) for return / orbit
+  hit: Int32Array; // recently hit enemy ids (ring)
+  hitN: number;
+  target: number;
+  retarget: number;
+  dupe: number;
+}
+
+interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number }
+interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number }
+
+export interface RelicFlags {
+  capitalism: boolean; // +1% damage per 10 gold
+  shatterglass: boolean; // frozen deaths always shatter into 2x shards
+  plague: boolean; // poison spreads full stacks
+  chainReaction: boolean; // explosions 25% chance to echo
+  twinSouls: boolean; // familiars duplicate on kill
+  kineticBattery: boolean; // accelerate bonus doubled
+  eventHorizon: boolean; // singularities +50% radius/duration
+  pyre: boolean; // burning deaths ignite neighbours twice as far
+  midas: boolean; // +3 gold per kill
+  recursion: number; // extra trigger generations
+  bloodmoon: boolean;
+  greed: number; // greed stacks this wave
+}
+
+export const DEFAULT_RELICS: RelicFlags = {
+  capitalism: false, shatterglass: false, plague: false, chainReaction: false, twinSouls: false,
+  kineticBattery: false, eventHorizon: false, pyre: false, midas: false, recursion: 0, bloodmoon: false, greed: 0,
+};
+
+export interface RunStats {
+  kills: number;
+  leaked: number;
+  damage: number;
+  damageByElement: Record<ElementId, number>;
+  biggestHit: number;
+  maxOnScreen: number;
+  fellToDeath: number;
+  shatters: number;
+  triggers: number;
+  combos: number;
+  goldEarned: number;
+}
+
+const newDmgRecord = (): Record<ElementId, number> => ({ fire: 0, frost: 0, lightning: 0, gravity: 0, poison: 0, arcane: 0, gold: 0 });
+
+export class World implements HordeView {
+  map: MapData;
+  rnd: () => number;
+  time = 0;
+
+  // ---- horde SoA ----
+  eCount = 0;
+  eAlive = new Uint8Array(MAX_ENEMIES);
+  eType = new Uint8Array(MAX_ENEMIES);
+  eX = new Float32Array(MAX_ENEMIES); eY = new Float32Array(MAX_ENEMIES); eZ = new Float32Array(MAX_ENEMIES);
+  eVx = new Float32Array(MAX_ENEMIES); eVy = new Float32Array(MAX_ENEMIES); eVz = new Float32Array(MAX_ENEMIES);
+  eYaw = new Float32Array(MAX_ENEMIES);
+  eHp = new Float32Array(MAX_ENEMIES); eMaxHp = new Float32Array(MAX_ENEMIES);
+  eScale = new Float32Array(MAX_ENEMIES);
+  eAnim = new Float32Array(MAX_ENEMIES);
+  eAir = new Uint8Array(MAX_ENEMIES);
+  eSpin = new Float32Array(MAX_ENEMIES);
+  eFlash = new Float32Array(MAX_ENEMIES);
+  eFrozen = new Float32Array(MAX_ENEMIES);
+  eChill = new Float32Array(MAX_ENEMIES);
+  eBurn = new Float32Array(MAX_ENEMIES); eBurnDps = new Float32Array(MAX_ENEMIES);
+  ePoison = new Float32Array(MAX_ENEMIES); ePoisonT = new Float32Array(MAX_ENEMIES);
+  eShield = new Float32Array(MAX_ENEMIES);
+  eAffix = new Uint16Array(MAX_ENEMIES);
+  eBuried = new Uint8Array(MAX_ENEMIES);
+  eDying = new Float32Array(MAX_ENEMIES);
+  eS = new Float32Array(MAX_ENEMIES); // progress along path
+  ePath = new Int8Array(MAX_ENEMIES); // -1 = flyer heading straight for the gate
+  eLane = new Float32Array(MAX_ENEMIES);
+  eStun = new Float32Array(MAX_ENEMIES);
+  eTimer = new Float32Array(MAX_ENEMIES); // affix / burrow timer
+  eSpeed = new Float32Array(MAX_ENEMIES);
+  eArmor = new Float32Array(MAX_ENEMIES);
+  eHeld = new Float32Array(MAX_ENEMIES); // seconds held in a singularity
+  eFx = new Uint8Array(MAX_ENEMIES); // status bitmask for combo kills
+  eLastEl = new Uint8Array(MAX_ENEMIES);
+  eLastTower = new Int32Array(MAX_ENEMIES);
+  eDmgAcc = new Float32Array(MAX_ENEMIES); eDmgT = new Float32Array(MAX_ENEMIES); eDmgCrit = new Uint8Array(MAX_ENEMIES);
+  eGoldMul = new Float32Array(MAX_ENEMIES);
+  private free: number[] = [];
+  aliveCount = 0;
+
+  // ---- spatial grid ----
+  private cellStart = new Int32Array(GRID_N * GRID_N + 1);
+  private cellItems = new Int32Array(MAX_ENEMIES);
+  private cellCount = new Int32Array(GRID_N * GRID_N);
+  private query: number[] = [];
+
+  // ---- towers & spells ----
+  towers: Tower[] = [];
+  private nextTowerId = 1;
+  projectiles: Proj[] = [];
+  private projFree: Proj[] = [];
+  fields: Field[] = [];
+  private pending: PendingMeteor[] = [];
+  private familiarCount = 0;
+  private triggerBudget = 0;
+  private roadSamples: { x: number; z: number }[] = [];
+
+  // ---- outputs for the renderer ----
+  events: FxEvent[] = [];
+  beams: BeamDraw[] = [];
+  numbers: DamageNumber[] = [];
+
+  // ---- economy / run ----
+  gold = 300;
+  lives = 100;
+  maxLives = 100;
+  bonuses: GlobalBonuses = { ...NO_BONUS };
+  relics: RelicFlags = { ...DEFAULT_RELICS };
+  adaptive = new Float32Array(7); // extra resistance per element from adaptive waves
+  stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, goldEarned: 0 };
+  waveDamage = newDmgRecord();
+  spawnQueue: SpawnOrder[] = [];
+  spawnClock = 0;
+  essenceDrops = 0; // elite cores harvested this wave
+
+  private tmpP = { x: 0, z: 0, tx: 0, tz: 0 };
+
+  constructor(map: MapData, seed = 1) {
+    this.map = map;
+    this.rnd = mulberry32(seed * 7919 + 13);
+    for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
+    // road sample points for mine layers
+    for (const p of map.paths) for (let s = 4; s < p.length - 8; s += 3) {
+      pathPoint(p, s, this.tmpP);
+      this.roadSamples.push({ x: this.tmpP.x, z: this.tmpP.z });
+    }
+  }
+
+  // =====================================================================
+  // Enemies
+  // =====================================================================
+  spawn(type: number, path: number, affix = 0, hpMul = 1, s = 0): number {
+    const i = this.free.pop();
+    if (i === undefined) return -1;
+    const def = ENEMY_TYPES[type];
+    const p = this.map.paths[path % this.map.paths.length];
+    pathPoint(p, s, this.tmpP);
+    const lane = (this.rnd() * 2 - 1) * (def.radius > 1.2 ? 0.8 : 2.3);
+    let hp = def.hp * hpMul;
+    if (affix & AFFIX.champion) hp *= 3;
+    if (this.relics.bloodmoon) hp *= 1.25;
+    this.eAlive[i] = 1;
+    this.eType[i] = type;
+    this.eX[i] = this.tmpP.x - this.tmpP.tz * lane + (this.rnd() - 0.5) * 2;
+    this.eZ[i] = this.tmpP.z + this.tmpP.tx * lane + (this.rnd() - 0.5) * 2;
+    this.eY[i] = heightAt(this.map, this.eX[i], this.eZ[i]) + (def.flying ? 5 : 0);
+    this.eVx[i] = this.eVy[i] = this.eVz[i] = 0;
+    this.eYaw[i] = Math.atan2(this.tmpP.tx, this.tmpP.tz);
+    this.eHp[i] = this.eMaxHp[i] = hp;
+    this.eScale[i] = (affix & AFFIX.champion ? 1.35 : 1) * (0.92 + this.rnd() * 0.16);
+    this.eAnim[i] = this.rnd() * 6.28;
+    this.eAir[i] = 0; this.eSpin[i] = 0; this.eFlash[i] = 0; this.eFrozen[i] = 0; this.eChill[i] = 0;
+    this.eBurn[i] = 0; this.eBurnDps[i] = 0; this.ePoison[i] = 0; this.ePoisonT[i] = 0;
+    this.eShield[i] = affix & AFFIX.shielded ? hp * 0.4 : 0;
+    this.eAffix[i] = affix;
+    this.eBuried[i] = def.burrows ? 1 : 0;
+    this.eDying[i] = 0;
+    this.eS[i] = s;
+    this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
+    this.eLane[i] = lane;
+    this.eStun[i] = 0;
+    this.eTimer[i] = this.rnd() * 3;
+    this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2);
+    this.eArmor[i] = def.armor * (affix & AFFIX.champion ? 1.5 : 1);
+    this.eHeld[i] = 0;
+    this.eFx[i] = 0;
+    this.eLastTower[i] = -1;
+    this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
+    this.eGoldMul[i] = 1;
+    if (i >= this.eCount) this.eCount = i + 1;
+    this.aliveCount++;
+    return i;
+  }
+
+  private release(i: number) {
+    this.eAlive[i] = 0;
+    this.aliveCount--;
+    this.free.push(i);
+    if (i === this.eCount - 1) {
+      while (this.eCount > 0 && !this.eAlive[this.eCount - 1] && this.eDying[this.eCount - 1] <= 0) this.eCount--;
+    }
+  }
+
+  private updateEnemies(dt: number) {
+    const map = this.map;
+    const P = this.tmpP;
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i]) {
+        if (this.eDying[i] > 0) {
+          this.eDying[i] -= dt;
+          this.eY[i] -= dt * 0.6;
+          if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
+        }
+        continue;
+      }
+      const def = ENEMY_TYPES[this.eType[i]];
+      this.eFlash[i] = Math.max(0, this.eFlash[i] - dt * 5);
+
+      // ---- damage over time ----
+      if (this.eBurn[i] > 0) {
+        this.eBurn[i] -= dt;
+        this.hurt(i, this.eBurnDps[i] * dt, 'fire', this.eLastTower[i], false, 9, true);
+        if (!this.eAlive[i]) continue;
+      }
+      if (this.ePoisonT[i] > 0) {
+        this.ePoisonT[i] -= dt;
+        this.hurt(i, this.ePoison[i] * dt, 'poison', this.eLastTower[i], false, 9, true);
+        if (!this.eAlive[i]) continue;
+        if (this.ePoisonT[i] <= 0) this.ePoison[i] = 0;
+      }
+      if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
+
+      // ---- affixes ----
+      const aff = this.eAffix[i];
+      if (aff) {
+        this.eTimer[i] -= dt;
+        if (this.eTimer[i] <= 0) {
+          this.eTimer[i] = 4 + this.rnd() * 2;
+          if (aff & AFFIX.shielded) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
+          if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
+            this.eS[i] += 9;
+            const p = map.paths[this.ePath[i]];
+            pathPoint(p, this.eS[i], P);
+            this.eX[i] = P.x - P.tz * this.eLane[i];
+            this.eZ[i] = P.z + P.tx * this.eLane[i];
+            this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 1, z: this.eZ[i], radius: 1.5, element: 'arcane' });
+          }
+        }
+      }
+      // shamans ward their neighbours
+      if (def.kind === 'shaman') {
+        this.eTimer[i] -= dt;
+        if (this.eTimer[i] <= 0) {
+          this.eTimer[i] = 4;
+          this.near(this.eX[i], this.eZ[i], 6);
+          for (const j of this.query) if (j !== i) this.eShield[j] = Math.max(this.eShield[j], this.eMaxHp[j] * 0.3);
+          this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 0.5, z: this.eZ[i], radius: 6, element: 'arcane' });
+        }
+      }
+      if (def.kind === 'boss') {
+        this.eTimer[i] -= dt;
+        if (this.eTimer[i] <= 0 && this.ePath[i] >= 0) {
+          this.eTimer[i] = 3;
+          for (let k = 0; k < 6; k++) this.spawn(0, this.ePath[i], 0, 1 + this.time / 600, Math.max(0, this.eS[i] - 2));
+        }
+      }
+      if (def.burrows) {
+        this.eTimer[i] -= dt;
+        if (this.eTimer[i] <= 0) { this.eBuried[i] ^= 1; this.eTimer[i] = this.eBuried[i] ? 3.2 : 2.2; }
+      }
+
+      // ---- airborne physics (thrown by gravity, knockback, explosions) ----
+      if (this.eAir[i]) {
+        this.eVy[i] -= GRAVITY * dt;
+        this.eX[i] += this.eVx[i] * dt;
+        this.eY[i] += this.eVy[i] * dt;
+        this.eZ[i] += this.eVz[i] * dt;
+        this.eSpin[i] += dt * (6 + Math.hypot(this.eVx[i], this.eVz[i]) * 0.4);
+        this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
+        this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
+        const g = heightAt(map, this.eX[i], this.eZ[i]);
+        if (this.eY[i] <= CHASM_FLOOR + 1.5) { this.kill(i, 'gravity', this.eLastTower[i], 0, true); continue; }
+        if (this.eY[i] <= g && this.eVy[i] < 0) {
+          const impact = -this.eVy[i];
+          this.eY[i] = g;
+          this.eAir[i] = 0;
+          this.eSpin[i] = 0;
+          this.eVx[i] *= 0.2; this.eVz[i] *= 0.2; this.eVy[i] = 0;
+          this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: impact > 14 });
+          if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true);
+          if (this.eAlive[i]) this.resyncPath(i);
+        }
+        continue;
+      }
+
+      if (this.eFrozen[i] > 0) { this.eFrozen[i] -= dt; continue; }
+      if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
+
+      // ---- marching ----
+      const slow = Math.min(0.65, this.eChill[i] * 0.13) * (aff & AFFIX.frozenSoul ? 0 : 1);
+      const spd = this.eSpeed[i] * (1 - slow);
+      let tx: number, tz: number;
+      if (this.ePath[i] < 0) {
+        tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
+      } else {
+        const p = map.paths[this.ePath[i]];
+        pathPoint(p, this.eS[i] + 3.5, P);
+        tx = P.x - P.tz * this.eLane[i];
+        tz = P.z + P.tx * this.eLane[i];
+      }
+      let dx = tx - this.eX[i], dz = tz - this.eZ[i];
+      const dl = Math.hypot(dx, dz) || 1;
+      dx /= dl; dz /= dl;
+      const k = Math.min(1, dt * 5);
+      this.eVx[i] += (dx * spd - this.eVx[i]) * k;
+      this.eVz[i] += (dz * spd - this.eVz[i]) * k;
+      const mx = this.eVx[i] * dt, mz = this.eVz[i] * dt;
+      this.eX[i] += mx; this.eZ[i] += mz;
+      const moved = Math.hypot(mx, mz);
+      this.eAnim[i] += moved * (3.2 / Math.max(0.6, def.height * 0.6));
+      if (moved > 1e-4) {
+        const want = Math.atan2(mx, mz);
+        let d = want - this.eYaw[i];
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.eYaw[i] += d * Math.min(1, dt * 8);
+      }
+      if (this.ePath[i] < 0) {
+        const g = heightAt(map, this.eX[i], this.eZ[i]);
+        const cruise = Math.max(g, 2) + 5 + Math.sin(this.time * 2 + i) * 0.6;
+        this.eY[i] += (cruise - this.eY[i]) * Math.min(1, dt * 2);
+        this.eS[i] = 400 - Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z);
+        if (Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); continue; }
+      } else {
+        const p = map.paths[this.ePath[i]];
+        pathPoint(p, this.eS[i], P);
+        this.eS[i] += Math.max(-0.5 * moved, mx * P.tx + mz * P.tz);
+        const g = heightAt(map, this.eX[i], this.eZ[i]);
+        if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge
+        this.eY[i] = g;
+        if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
+      }
+    }
+  }
+
+  /** after a throw, find the closest point on the enemy's road again */
+  private resyncPath(i: number) {
+    if (this.ePath[i] < 0) return;
+    const p = this.map.paths[this.ePath[i]];
+    let best = this.eS[i], bd = 1e9;
+    for (let s = Math.max(0, this.eS[i] - 30); s < Math.min(p.length, this.eS[i] + 30); s += 1.5) {
+      pathPoint(p, s, this.tmpP);
+      const d = (this.tmpP.x - this.eX[i]) ** 2 + (this.tmpP.z - this.eZ[i]) ** 2;
+      if (d < bd) { bd = d; best = s; }
+    }
+    this.eS[i] = best;
+  }
+
+  private leak(i: number) {
+    const def = ENEMY_TYPES[this.eType[i]];
+    const lives = def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1);
+    this.lives -= lives;
+    this.stats.leaked++;
+    this.events.push({ t: 'leak', x: this.eX[i], y: this.eY[i], z: this.eZ[i], lives });
+    this.eDying[i] = 0;
+    this.release(i);
+  }
+
+  // =====================================================================
+  // Spatial queries
+  // =====================================================================
+  private rebuildGrid() {
+    const cc = this.cellCount;
+    cc.fill(0);
+    const N = GRID_N;
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i]) continue;
+      const cx = clamp(((this.eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+      const cz = clamp(((this.eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+      cc[cz * N + cx]++;
+    }
+    let acc = 0;
+    for (let c = 0; c < N * N; c++) { this.cellStart[c] = acc; acc += cc[c]; cc[c] = 0; }
+    this.cellStart[N * N] = acc;
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i]) continue;
+      const cx = clamp(((this.eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+      const cz = clamp(((this.eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+      const c = cz * N + cx;
+      this.cellItems[this.cellStart[c] + cc[c]++] = i;
+    }
+  }
+
+  /** fills this.query with alive, targetable enemies within r of (x,z) (2D) */
+  near(x: number, z: number, r: number, includeBuried = false): number[] {
+    const q = this.query;
+    q.length = 0;
+    const N = GRID_N;
+    const x0 = clamp(((x - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), x1 = clamp(((x + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    const z0 = clamp(((z - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), z1 = clamp(((z + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    const r2 = r * r;
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const c = cz * N + cx;
+      for (let k = this.cellStart[c]; k < this.cellStart[c + 1]; k++) {
+        const i = this.cellItems[k];
+        if (!this.eAlive[i] || (!includeBuried && this.eBuried[i])) continue;
+        const dx = this.eX[i] - x, dz = this.eZ[i] - z;
+        const rr = r + ENEMY_TYPES[this.eType[i]].radius;
+        if (dx * dx + dz * dz <= Math.max(r2, rr * rr)) q.push(i);
+      }
+    }
+    return q;
+  }
+
+  private nearestExcept(x: number, z: number, r: number, skip: Int32Array | null, skipN: number, also = -1): number {
+    this.near(x, z, r);
+    let best = -1, bd = 1e9;
+    outer: for (const i of this.query) {
+      if (i === also) continue;
+      if (skip) for (let k = 0; k < Math.min(skipN, skip.length); k++) if (skip[k] === i) continue outer;
+      const d = (this.eX[i] - x) ** 2 + (this.eZ[i] - z) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  hitY(i: number) { return this.eY[i] + ENEMY_TYPES[this.eType[i]].height * 0.55 * this.eScale[i]; }
+
+  // =====================================================================
+  // Damage pipeline
+  // =====================================================================
+  private elementDamageMul(): number {
+    let m = 1;
+    if (this.relics.capitalism) m *= 1 + this.gold / 1000;
+    return m;
+  }
+
+  /** core damage function. Returns damage dealt. */
+  hurt(i: number, amount: number, element: ElementId, towerId: number, crit: boolean, gen: number, dot = false): number {
+    if (!this.eAlive[i] || amount <= 0) return 0;
+    const def = ENEMY_TYPES[this.eType[i]];
+    const tower = towerId > 0 ? this.towerById(towerId) : undefined;
+    let dmg = amount;
+    if (element !== 'arcane') {
+      const res = Math.min(0.85, (def.resist[element] ?? 0) + this.adaptive[ELEMENT_INDEX[element]]);
+      dmg *= 1 - res;
+      if (!dot) dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i]);
+    }
+    if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
+    if (this.eAir[i]) dmg *= 1.25;
+    if (element === 'gold') dmg *= 1 + this.gold / 2500;
+    if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) return 0; // phased
+    if (this.eShield[i] > 0) {
+      const ab = Math.min(this.eShield[i], dmg);
+      this.eShield[i] -= ab;
+      dmg -= ab;
+      if (dmg <= 0) return 0;
+    }
+    this.eHp[i] -= dmg;
+    if (!dot) this.eFlash[i] = 1;
+    this.eLastTower[i] = towerId;
+    this.eLastEl[i] = ELEMENT_INDEX[element];
+    this.stats.damage += dmg;
+    this.stats.damageByElement[element] += dmg;
+    this.waveDamage[element] += dmg;
+    if (dmg > this.stats.biggestHit) this.stats.biggestHit = dmg;
+    if (tower) tower.damageDealt += dmg;
+    this.eDmgAcc[i] += dmg;
+    if (crit) this.eDmgCrit[i] = 1;
+    if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false);
+    return dmg;
+  }
+
+  /** applies element statuses for a direct hit */
+  private applyStatus(i: number, element: ElementId, dmg: number, power = 1) {
+    if (!this.eAlive[i]) return;
+    const def = ENEMY_TYPES[this.eType[i]];
+    switch (element) {
+      case 'fire':
+        this.eBurnDps[i] = Math.max(this.eBurnDps[i] * (this.eBurn[i] > 0 ? 1 : 0), dmg * 0.35 * power);
+        this.eBurn[i] = 3;
+        this.eFx[i] |= 1;
+        break;
+      case 'frost':
+        if (this.eAffix[i] & AFFIX.frozenSoul) break;
+        this.eChill[i] += 1 * power;
+        this.eFx[i] |= 2;
+        if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && def.kind !== 'boss') {
+          this.eFrozen[i] = def.mass >= 8 ? 0.8 : 1.8;
+          this.eChill[i] = 0;
+        }
+        break;
+      case 'lightning':
+        this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 0.02 : 0.1);
+        this.eFx[i] |= 4;
+        break;
+      case 'poison':
+        this.ePoison[i] += dmg * 0.22 * power;
+        this.ePoisonT[i] = 5;
+        this.eFx[i] |= 8;
+        break;
+      case 'gravity':
+        this.eFx[i] |= 16;
+        if (def.mass < 2 && this.rnd() < 0.12 * power && !this.eAir[i] && this.ePath[i] >= 0) {
+          this.eAir[i] = 1;
+          this.eVy[i] = 7 + this.rnd() * 4;
+          this.eVx[i] += (this.rnd() - 0.5) * 4; this.eVz[i] += (this.rnd() - 0.5) * 4;
+        }
+        break;
+      case 'arcane': this.eFx[i] |= 32; break;
+      case 'gold': this.eGoldMul[i] += 0.5; this.eFx[i] |= 64; break;
+    }
+  }
+
+  private kill(i: number, element: ElementId, towerId: number, gen: number, fell: boolean) {
+    const def = ENEMY_TYPES[this.eType[i]];
+    const x = this.eX[i], y = this.eY[i], z = this.eZ[i];
+    const tower = towerId > 0 ? this.towerById(towerId) : undefined;
+    const frozen = this.eFrozen[i] > 0;
+    const burning = this.eBurn[i] > 0;
+    const venom = this.ePoison[i];
+    const champion = this.eAffix[i] !== 0;
+    // gold
+    let g = def.gold * this.waveGoldMul * this.eGoldMul[i];
+    if (fell) g *= 2;
+    if (this.relics.midas) g += 1;
+    if (element === 'gold' || (tower && tower.stats.elements.includes('gold'))) g += 2;
+    let bits = this.eFx[i], fxCount = 0;
+    while (bits) { fxCount += bits & 1; bits >>= 1; }
+    if (fxCount >= 3) { g += 2; this.stats.combos++; }
+    if (this.relics.greed > 0) g *= 1 + 0.5 * this.relics.greed;
+    this.gold += g;
+    this.stats.goldEarned += g;
+    if (g >= 5 || champion) this.events.push({ t: 'gold', x, y: y + def.height, z, amount: Math.round(g) });
+    this.stats.kills++;
+    if (fell) this.stats.fellToDeath++;
+    if (champion) this.essenceDrops++;
+    // flush damage number
+    if (this.eDmgAcc[i] > 0 && this.numbers.length < 300) {
+      this.numbers.push({ x, y: y + def.height * this.eScale[i], z, amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element });
+    }
+    this.eDmgAcc[i] = 0;
+    this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
+    this.eAlive[i] = 0;
+    this.aliveCount--;
+    this.eDying[i] = fell ? 0 : 0.9;
+    this.free.push(i);
+
+    if (tower) {
+      tower.kills++;
+      tower.xp += champion ? 6 : def.mass >= 8 ? 4 : 1;
+      this.checkLevel(tower);
+    }
+
+    // ---- on-death chain reactions ----
+    if (frozen) {
+      this.stats.shatters++;
+      this.events.push({ t: 'shatter', x, y, z, scale: this.eScale[i] * def.height });
+      const shards = (tower?.stats.shatter ? 6 : 0) + (this.relics.shatterglass ? 4 : 0);
+      if (shards > 0 && gen < 6) this.ringShards(x, y + 0.8, z, shards, Math.max(15, this.eMaxHp[i] * 0.3), 'frost', towerId, gen + 1);
+      if (tower && tower.stats.trigger.when === 'shatter') this.fireTrigger(tower, x, y, z, gen, i);
+    } else if (tower?.stats.shatter && gen < 6) {
+      this.ringShards(x, y + 0.8, z, 6, Math.max(10, this.eMaxHp[i] * 0.3), tower.recipe.element, towerId, gen + 1);
+    }
+    if (burning) {
+      const r = this.relics.pyre ? 5 : 2.5;
+      this.near(x, z, r);
+      for (const j of this.query) { this.eBurn[j] = Math.max(this.eBurn[j], 2); this.eBurnDps[j] = Math.max(this.eBurnDps[j], this.eBurnDps[i] * 0.8 + 2); this.eFx[j] |= 1; }
+    }
+    if (venom > 0) {
+      this.near(x, z, 3.5);
+      let n = 0;
+      for (const j of this.query) {
+        if (n++ >= 4) break;
+        this.ePoison[j] += venom * (this.relics.plague ? 1 : 0.5);
+        this.ePoisonT[j] = 5;
+        this.eFx[j] |= 8;
+      }
+    }
+    if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]);
+    if (this.eAffix[i] & AFFIX.molten) this.events.push({ t: 'explode', x, y: y + 1, z, element: 'fire', radius: 3 });
+    if (this.eAffix[i] & AFFIX.vampiric) {
+      this.near(x, z, 6);
+      for (const j of this.query) this.eHp[j] = Math.min(this.eMaxHp[j], this.eHp[j] + this.eMaxHp[i] * 0.1);
+    }
+    if (tower && tower.stats.trigger.when === 'kill') this.fireTrigger(tower, x, y + 1, z, gen, i);
+  }
+
+  // =====================================================================
+  // Towers
+  // =====================================================================
+  towerById(id: number): Tower | undefined {
+    // towers are few; linear scan is fine
+    for (const t of this.towers) if (t.id === id) return t;
+    return undefined;
+  }
+
+  placeTower(recipe: Recipe, x: number, z: number): Tower {
+    const y = heightAt(this.map, x, z);
+    const t: Tower = {
+      id: this.nextTowerId++, recipe: structuredCloneRecipe(recipe), stats: compileRecipe(recipe, 1, this.bonuses),
+      x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
+      disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0,
+      targetMode: recipe.delivery === 'meteor' ? 'cluster' : 'first',
+    };
+    this.towers.push(t);
+    return t;
+  }
+
+  removeTower(id: number) {
+    this.towers = this.towers.filter((t) => t.id !== id);
+  }
+
+  recompile(t: Tower) {
+    t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
+  }
+
+  recompileAll() { for (const t of this.towers) this.recompile(t); }
+
+  xpNeeded(level: number) { return Math.round(10 * Math.pow(1.75, level - 1)); }
+
+  private checkLevel(t: Tower) {
+    while (t.level < 10 && t.xp >= this.xpNeeded(t.level)) {
+      t.xp -= this.xpNeeded(t.level);
+      t.level++;
+      this.recompile(t);
+      this.events.push({ t: 'levelup', towerId: t.id });
+    }
+  }
+
+  /** range bonus from height above the local road level: +3% per metre, up to +45% */
+  effectiveRange(t: Tower) {
+    const elev = clamp(t.y - 0.8, 0, 15);
+    return t.stats.range * (1 + elev * 0.03);
+  }
+
+  private pickTarget(t: Tower, range: number): number {
+    const tx = t.x, tz = t.z;
+    this.near(tx, tz, range);
+    let best = -1, bestScore = -1e18;
+    for (const i of this.query) {
+      let score: number;
+      switch (t.targetMode) {
+        case 'strong': score = this.eHp[i]; break;
+        case 'last': score = -this.eS[i]; break;
+        case 'cluster': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
+        default: score = this.eS[i] + (this.ePath[i] < 0 ? 100 : 0);
+      }
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+
+  private countNear(i: number, r: number) {
+    // cheap density estimate from the grid cell occupancy
+    const N = GRID_N;
+    const cx = clamp(((this.eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    const cz = clamp(((this.eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    let n = 0;
+    const rr = Math.ceil(r / GRID_CELL);
+    for (let z = Math.max(0, cz - rr); z <= Math.min(N - 1, cz + rr); z++)
+      for (let x = Math.max(0, cx - rr); x <= Math.min(N - 1, cx + rr); x++) n += this.cellStart[z * N + x + 1] - this.cellStart[z * N + x];
+    return n;
+  }
+
+  private updateTowers(dt: number) {
+    for (const t of this.towers) {
+      t.firing = Math.max(0, t.firing - dt * 4);
+      if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; continue; }
+      if (!t.overclock) t.heat = Math.max(0, t.heat - dt * 20);
+      const s = t.stats;
+      const range = this.effectiveRange(t);
+      const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
+
+      // timer trigger
+      if (s.trigger.when === 'timer') {
+        t.timer += dt;
+        if (t.timer >= s.trigger.cd) {
+          t.timer = 0;
+          const target = this.pickTarget({ ...t, targetMode: 'cluster' } as Tower, range);
+          if (target >= 0) this.fireTrigger(t, this.eX[target], this.hitY(target), this.eZ[target], 0, -1);
+        }
+      }
+
+      const rate = s.rate * (t.overclock ? 2 : 1);
+      if (t.recipe.delivery === 'beam') { this.updateBeam(t, dt, range, rate); continue; }
+      if (t.recipe.delivery === 'nova') {
+        t.cooldown -= dt;
+        if (t.cooldown <= 0) {
+          this.near(t.x, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1));
+          if (this.query.length) { t.cooldown = 1 / rate; this.shotFired(t, 0); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
+        }
+        continue;
+      }
+      t.cooldown -= dt;
+      if (t.cooldown > 0) continue;
+      let target = -1;
+      if (t.recipe.delivery === 'mine') {
+        // mines go on the road regardless of targets, but only while enemies are around
+        if (this.pickTarget(t, range) < 0) continue;
+      } else {
+        target = this.pickTarget(t, range);
+        if (target < 0) continue;
+        const dx = this.eX[target] - t.x, dz = this.eZ[target] - t.z;
+        t.aimYaw = Math.atan2(dx, dz);
+        t.aimPitch = Math.atan2(this.hitY(target) - my, Math.hypot(dx, dz));
+      }
+      t.cooldown = 1 / rate;
+      this.shotFired(t, 0);
+      t.shotCounter++;
+      const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
+      switch (t.recipe.delivery) {
+        case 'bolt': case 'cannon':
+          if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
+          this.volley(t, mx, my, mz, target, 0, 1);
+          if (s.duplicate && this.rnd() < 0.25 * s.duplicate) this.volley(t, mx, my, mz, target, 0, 1);
+          break;
+        case 'arc': {
+          const firsts = s.projectiles;
+          this.near(t.x, t.z, range);
+          const pool = this.query.slice(0, 40);
+          for (let k = 0; k < firsts; k++) {
+            const tgt = k === 0 ? target : pool[(this.rnd() * pool.length) | 0];
+            if (tgt === undefined || tgt < 0) continue;
+            this.events.push({ t: 'arc', x0: mx, y0: my, z0: mz, x1: this.eX[tgt], y1: this.hitY(tgt), z1: this.eZ[tgt], element: t.recipe.element });
+            this.directHit(t, tgt, s.damage, 0, mx, my, mz);
+            if (vortex) this.singularity(this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 5.5, 3, s.damage * 0.8, t.id);
+          }
+          break;
+        }
+        case 'mine': {
+          // drop glyph-mines in the path of the lead enemies (falls back to a random road spot)
+          const lead = this.pickTarget(t, range);
+          let bx: number, bz: number;
+          if (lead >= 0) { bx = this.eX[lead] + this.eVx[lead] * 1.2; bz = this.eZ[lead] + this.eVz[lead] * 1.2; }
+          else {
+            const sp = this.roadSamples[(this.rnd() * this.roadSamples.length) | 0];
+            if ((sp.x - t.x) ** 2 + (sp.z - t.z) ** 2 > range * range) break;
+            bx = sp.x; bz = sp.z;
+          }
+          for (let m = 0; m < s.projectiles; m++) {
+            const x = bx + (m ? (this.rnd() - 0.5) * 5 : 0), z = bz + (m ? (this.rnd() - 0.5) * 5 : 0);
+            const q = this.newProj(t, x, heightAt(this.map, x, z) + 0.15, z, 0, 0, 0, 0);
+            q.kind = 'mine'; q.life = 30; q.speed0 = 0;
+          }
+          break;
+        }
+        case 'summon': {
+          for (let k = 0; k < s.projectiles; k++) {
+            if (this.familiarCount >= MAX_FAMILIARS) break;
+            const a = this.rnd() * Math.PI * 2;
+            const p = this.newProj(t, t.x + Math.cos(a) * 2, t.y + 1.2, t.z + Math.sin(a) * 2, Math.cos(a) * s.speed, 0, Math.sin(a) * s.speed, 0);
+            p.kind = 'familiar'; p.life = 14; p.pierce = 6 + s.pierce; p.homing = 8; p.target = target;
+            this.familiarCount++;
+          }
+          break;
+        }
+        case 'meteor': {
+          const radius = s.aoe;
+          for (let k = 0; k < s.projectiles; k++) {
+            const tgt = k === 0 ? target : this.pickTarget({ ...t, targetMode: 'strong' } as Tower, range);
+            if (tgt < 0) continue;
+            const x = this.eX[tgt] + (k ? (this.rnd() - 0.5) * 8 : 0), z = this.eZ[tgt] + (k ? (this.rnd() - 0.5) * 8 : 0);
+            this.meteor(t, x, z, radius, s.damage, 0, vortex);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  private shotFired(t: Tower, gen: number) {
+    t.firing = 1;
+    if (gen === 0) this.events.push({ t: 'muzzle', towerId: t.id, x: t.x, y: t.y + t.muzzleY, z: t.z, element: t.recipe.element, delivery: t.recipe.delivery });
+    if (t.overclock) {
+      t.heat += (100 / 9) / Math.max(0.5, t.stats.rate * 2);
+      if (t.heat >= 100) {
+        t.heat = 0;
+        t.disabled = 8;
+        t.overclock = false;
+        this.events.push({ t: 'overheat', towerId: t.id, x: t.x, y: t.y + t.muzzleY, z: t.z });
+        this.explode(t.x, t.y + 2, t.z, 7, t.stats.damage * 8 + 200, t.recipe.element, t.id, 3, 6, false);
+      }
+    }
+  }
+
+  private volley(t: Tower, x: number, y: number, z: number, target: number, gen: number, dmgMul: number) {
+    const s = t.stats;
+    const tx = this.eX[target], tz = this.eZ[target];
+    const ty = this.hitY(target);
+    // lead the target
+    const dist = Math.hypot(tx - x, tz - z);
+    const tof = s.speed > 0 ? dist / s.speed : 0;
+    const px = tx + this.eVx[target] * tof * 0.8, pz = tz + this.eVz[target] * tof * 0.8;
+    const baseYaw = Math.atan2(px - x, pz - z);
+    const n = s.projectiles;
+    for (let k = 0; k < n; k++) {
+      const yaw = baseYaw + (n > 1 ? (k / (n - 1) - 0.5) * s.spread : 0);
+      let vx: number, vy: number, vz: number;
+      if (s.lobbed) {
+        const T = Math.max(0.6, tof);
+        const dd = Math.hypot(px - x, pz - z);
+        const hs = dd / T;
+        vx = Math.sin(yaw) * hs; vz = Math.cos(yaw) * hs;
+        vy = (ty - y + 0.5 * GRAVITY * T * T) / T;
+      } else {
+        const sp = s.speed;
+        const pitch = Math.atan2(ty - y, dist);
+        vx = Math.sin(yaw) * Math.cos(pitch) * sp; vz = Math.cos(yaw) * Math.cos(pitch) * sp; vy = Math.sin(pitch) * sp;
+      }
+      const p = this.newProj(t, x, y, z, vx, vy, vz, gen);
+      p.damage *= dmgMul;
+      p.target = target;
+      if (s.orbit) { p.orbit = true; p.orbitA = Math.atan2(x - t.x, z - t.z) + k * (Math.PI * 2 / n) + this.rnd(); p.orbitR = 1.5; p.life = 6; p.lobbed = false; p.ox = t.x; p.oz = t.z; }
+    }
+  }
+
+  private newProj(t: Tower, x: number, y: number, z: number, vx: number, vy: number, vz: number, gen: number): Proj {
+    const s = t.stats;
+    let p = this.projFree.pop();
+    if (!p) {
+      if (this.projectiles.length >= MAX_PROJECTILES) {
+        // recycle the oldest projectile rather than drop the new one
+        p = this.projectiles[0];
+        this.projectiles.shift();
+      } else p = { hit: new Int32Array(12) } as Proj;
+    }
+    p.active = true; p.element = t.recipe.element; p.element2 = t.recipe.element2;
+    p.x = p.px = x; p.y = p.py = y; p.z = p.pz = z; p.vx = vx; p.vy = vy; p.vz = vz;
+    p.size = s.size; p.age = 0;
+    p.life = s.lobbed ? 6 : (s.range * 1.6) / Math.max(4, s.speed) + 0.4;
+    p.kind = t.recipe.delivery === 'cannon' ? 'orb' : 'bolt';
+    p.gen = gen; p.towerId = t.id;
+    p.damage = s.damage * Math.pow(0.75, gen);
+    p.aoe = s.aoe; p.pierce = s.pierce; p.bounce = s.bounce; p.chain = s.chain;
+    p.split = s.split; p.splitDepth = s.splitDepth; p.accel = s.accel; p.homing = s.homing;
+    p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false;
+    p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
+    p.knock = s.knockback; p.speed0 = Math.hypot(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
+    p.dupe = s.duplicate;
+    this.projectiles.push(p);
+    return p;
+  }
+
+  private killProj(p: Proj) {
+    p.active = false;
+    if (p.kind === 'familiar') this.familiarCount--;
+  }
+
+  private updateProjectiles(dt: number) {
+    const arr = this.projectiles;
+    for (let pi = 0; pi < arr.length; pi++) {
+      const p = arr[pi];
+      if (!p.active) continue;
+      p.px = p.x; p.py = p.y; p.pz = p.z;
+      p.age += dt;
+      const t = this.towerById(p.towerId);
+      if (!t) { this.killProj(p); continue; }
+      if (p.age > p.life) {
+        if (p.returns && !p.returning && p.kind !== 'mine') { p.returning = true; p.life += p.life; p.hitN = 0; }
+        else {
+          if (p.lobbed || p.kind === 'orb') this.impact(p, t, -1);
+          this.killProj(p); continue;
+        }
+      }
+      // ---- mines sit and wait ----
+      if (p.kind === 'mine') {
+        if (((p.age * 10) | 0) % 2 === 0) {
+          this.near(p.x, p.z, 1.3);
+          if (this.query.length) { this.impact(p, t, this.query[0]); this.killProj(p); }
+        }
+        continue;
+      }
+      // ---- motion ----
+      const grow = p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1;
+      if (p.orbit) {
+        p.orbitR = Math.min(this.effectiveRange(t) * 0.6, p.orbitR + dt * 8);
+        p.orbitA += dt * (14 / Math.max(2, p.orbitR)) * (1 + p.accel * p.age * 0.3);
+        p.x = p.ox + Math.sin(p.orbitA) * p.orbitR;
+        p.z = p.oz + Math.cos(p.orbitA) * p.orbitR;
+        p.y = t.y + 1.5 + Math.sin(p.age * 3) * 0.4;
+      } else if (p.returning) {
+        const dx = t.x - p.x, dy = t.y + t.muzzleY - p.y, dz = t.z - p.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < 1.2) { this.killProj(p); continue; }
+        const sp = Math.max(p.speed0, 20);
+        p.vx = (dx / d) * sp; p.vy = (dy / d) * sp; p.vz = (dz / d) * sp;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      } else {
+        if (p.lobbed) p.vy -= GRAVITY * dt;
+        if (p.accel > 0) {
+          const m = 1 + p.accel * dt;
+          p.vx *= m; p.vy *= m; p.vz *= m;
+        }
+        if (p.homing > 0 || p.kind === 'familiar') {
+          p.retarget -= dt;
+          if (p.target < 0 || !this.eAlive[p.target] || p.retarget <= 0) {
+            p.target = this.nearestExcept(p.x, p.z, p.kind === 'familiar' ? 30 : 12, p.hit, p.hitN);
+            p.retarget = 0.4;
+          }
+          if (p.target >= 0) {
+            const dx = this.eX[p.target] - p.x, dy = this.hitY(p.target) - p.y, dz = this.eZ[p.target] - p.z;
+            const d = Math.hypot(dx, dy, dz) || 1;
+            const sp = Math.max(Math.hypot(p.vx, p.vy, p.vz), p.kind === 'familiar' ? 9 : 10);
+            const k = Math.min(1, (p.homing || 8) * dt * 0.6);
+            p.vx += ((dx / d) * sp - p.vx) * k; p.vy += ((dy / d) * sp - p.vy) * k; p.vz += ((dz / d) * sp - p.vz) * k;
+          }
+        }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      }
+      if (Math.abs(p.x) > MAP_HALF || Math.abs(p.z) > MAP_HALF) { this.killProj(p); continue; }
+      const g = heightAt(this.map, p.x, p.z);
+      if (p.y <= g) {
+        if (p.lobbed || p.kind === 'orb' || p.aoe > 0) { p.y = g; this.impact(p, t, -1); this.killProj(p); continue; }
+        if (p.kind === 'familiar') p.y = g + 0.6;
+        else { this.killProj(p); continue; }
+      }
+      if (p.lobbed && !p.orbit) continue; // lobbed shots only burst on landing
+      // ---- collision ----
+      const rad = 0.35 + p.size * 0.6 * grow;
+      this.near(p.x, p.z, rad);
+      let hitIdx = -1;
+      for (const i of this.query) {
+        if (Math.abs(this.hitY(i) - p.y) > ENEMY_TYPES[this.eType[i]].height * this.eScale[i] * 0.7 + rad) continue;
+        let seen = false;
+        for (let k = 0; k < Math.min(p.hitN, p.hit.length); k++) if (p.hit[k] === i) { seen = true; break; }
+        if (!seen) { hitIdx = i; break; }
+      }
+      if (hitIdx < 0) continue;
+      p.hit[p.hitN % p.hit.length] = hitIdx;
+      p.hitN++;
+      const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, Math.hypot(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
+      const dmg = p.damage * grow * Math.max(1, speedMul);
+      this.impact(p, t, hitIdx, dmg);
+      if (!p.active) continue;
+      if (p.orbit || p.returning) continue; // orbiters and boomerangs keep going
+      if (p.kind === 'familiar') {
+        if (--p.pierce < 0) this.killProj(p);
+        continue;
+      }
+      if (p.pierce > 0) { p.pierce--; continue; }
+      if (p.bounce > 0) {
+        p.bounce--;
+        const nxt = this.nearestExcept(p.x, p.z, 9, p.hit, p.hitN);
+        if (nxt >= 0) {
+          const dx = this.eX[nxt] - p.x, dy = this.hitY(nxt) - p.y, dz = this.eZ[nxt] - p.z;
+          const d = Math.hypot(dx, dy, dz) || 1;
+          const sp = Math.max(18, Math.hypot(p.vx, p.vy, p.vz));
+          p.vx = (dx / d) * sp; p.vy = (dy / d) * sp; p.vz = (dz / d) * sp;
+          p.age = Math.min(p.age, p.life * 0.5);
+          continue;
+        }
+      }
+      if (p.returns && !p.returning) { p.returning = true; p.hitN = 0; continue; }
+      this.killProj(p);
+    }
+    // compact
+    let w = 0;
+    for (let r = 0; r < arr.length; r++) {
+      const p = arr[r];
+      if (p.active) arr[w++] = p; else this.projFree.push(p);
+    }
+    arr.length = w;
+  }
+
+  /** what happens when a projectile meets an enemy (idx >= 0) or the ground (idx = -1) */
+  private impact(p: Proj, t: Tower, idx: number, dmg = p.damage) {
+    const x = idx >= 0 ? this.eX[idx] : p.x, z = idx >= 0 ? this.eZ[idx] : p.z;
+    const y = idx >= 0 ? this.hitY(idx) : p.y;
+    const crit = this.rnd() < p.crit;
+    const d = crit ? dmg * p.critMult : dmg;
+    const el = p.element2 && this.rnd() < 0.5 ? p.element2 : p.element;
+    if (p.aoe > 0) {
+      this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit);
+      if (p.element2 && el !== p.element2) for (const j of this.query) this.applyStatus(j, p.element2, d * 0.5);
+    } else if (idx >= 0) {
+      this.directHit(t, idx, d, p.gen, p.x, p.y, p.z, crit, el, p.chain);
+      if (p.element2) this.applyStatus(idx, p.element2, d * 0.5);
+      if (p.knock > 0 && this.eAlive[idx]) this.knock(idx, p.vx, p.vz, p.knock);
+    }
+    if (p.lingering > 0) this.addField(fieldKindFor(el), el, x, Math.max(heightAt(this.map, x, z), y - 1), z, 2.8 + p.aoe * 0.3, p.lingering, t.id);
+    // FRACTURE: split into smaller copies of itself (recursive)
+    if (p.split > 0 && p.splitDepth > 0 && p.gen < 7) {
+      const n = p.split;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + this.rnd() * 0.8;
+        const sp = Math.max(10, p.speed0 * 0.6);
+        const c = this.newProj(t, x, y + 0.4, z, Math.sin(a) * sp, p.lobbed ? 7 + this.rnd() * 5 : (this.rnd() - 0.3) * 4, Math.cos(a) * sp, p.gen + 1);
+        c.size = p.size * 0.6;
+        c.damage = p.damage * 0.5;
+        c.aoe = p.aoe * 0.7;
+        c.splitDepth = p.splitDepth - 1;
+        c.split = c.splitDepth > 0 ? n : 0;
+        c.kind = p.kind === 'orb' ? 'orb' : 'shard';
+        c.lobbed = p.lobbed;
+        c.life = p.lobbed ? 4 : 0.7;
+        c.orbit = false;
+        c.returns = false;
+        if (idx >= 0) { c.hit[0] = idx; c.hitN = 1; }
+      }
+    }
+    if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, p.gen, idx);
+    if (t.stats.trigger.when === 'hit' && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, p.gen, idx);
+    if (p.dupe && p.kind === 'familiar' && idx >= 0 && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS) {
+      const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, p.gen);
+      c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
+      this.familiarCount++;
+    }
+    if (this.relics.twinSouls && p.kind === 'familiar' && idx >= 0 && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS && this.rnd() < 0.5) {
+      const c = this.newProj(t, x, y, z, p.vz, 3, -p.vx, p.gen);
+      c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
+      this.familiarCount++;
+    }
+  }
+
+  private directHit(t: Tower, idx: number, dmg: number, gen: number, fx: number, fy: number, fz: number, crit = this.rnd() < t.stats.crit, element: ElementId = t.recipe.element, chain = t.stats.chain) {
+    if (!this.eAlive[idx]) return;
+    const d = crit && dmg === t.stats.damage ? dmg * t.stats.critMult : dmg;
+    const x = this.eX[idx], y = this.hitY(idx), z = this.eZ[idx];
+    this.events.push({ t: 'hit', x, y, z, element, size: t.stats.size, crit });
+    this.applyStatus(idx, element, d);
+    if (t.recipe.element2) this.applyStatus(idx, t.recipe.element2, d * 0.5);
+    this.hurt(idx, d, element, t.id, crit, gen);
+    if (chain > 0) this.chainFrom(t, x, y, z, idx, chain, d * t.stats.chainFalloff, element, gen);
+  }
+
+  chainFrom(t: Tower, x: number, y: number, z: number, from: number, jumps: number, dmg: number, element: ElementId, gen: number) {
+    const visited = new Int32Array(Math.min(jumps + 1, 64));
+    let vn = 0;
+    if (from >= 0) visited[vn++] = from;
+    let cx = x, cy = y, cz = z;
+    for (let j = 0; j < jumps && vn < visited.length; j++) {
+      const nxt = this.nearestExcept(cx, cz, 7.5, visited, vn);
+      if (nxt < 0) break;
+      visited[vn++] = nxt;
+      const nx = this.eX[nxt], ny = this.hitY(nxt), nz = this.eZ[nxt];
+      this.events.push({ t: 'arc', x0: cx, y0: cy, z0: cz, x1: nx, y1: ny, z1: nz, element: element === 'lightning' || element === 'arcane' || element === 'gravity' ? element : element });
+      this.applyStatus(nxt, element, dmg);
+      this.hurt(nxt, dmg, element, t.id, false, gen + 1);
+      if (!this.eAlive[nxt] && t.stats.trigger.when === 'kill') { /* kill trigger handled in kill() */ }
+      cx = nx; cy = ny; cz = nz;
+      dmg *= 0.92;
+    }
+  }
+
+  explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean) {
+    this.events.push({ t: 'explode', x, y, z, element, radius });
+    const t = this.towerById(towerId);
+    this.near(x, z, radius);
+    const hits = this.query.slice();
+    for (const i of hits) {
+      const d = Math.hypot(this.eX[i] - x, this.eZ[i] - z);
+      const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
+      this.applyStatus(i, element, dmg * fall);
+      this.hurt(i, dmg * fall, element, towerId, crit, gen);
+      if (!this.eAlive[i]) continue;
+      if (element === 'gravity') {
+        // implosion: drag inward and up
+        const def = ENEMY_TYPES[this.eType[i]];
+        if (def.mass < 6) {
+          const dx = x - this.eX[i], dz = z - this.eZ[i];
+          this.eAir[i] = 1; this.eVx[i] = dx * 1.6 / def.mass; this.eVz[i] = dz * 1.6 / def.mass; this.eVy[i] = 6 + 4 / def.mass;
+        }
+      } else if (knock > 0) this.knock(i, this.eX[i] - x, this.eZ[i] - z, knock * fall);
+    }
+    if (t && t.stats.trigger.when === 'hit' && hits.length && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, gen, -1);
+    if (this.relics.chainReaction && gen < 5 && this.rnd() < 0.25) {
+      const a = this.rnd() * Math.PI * 2;
+      this.pending.push({ x: x + Math.cos(a) * radius * 0.8, z: z + Math.sin(a) * radius * 0.8, t: 0.25, damage: dmg * 0.6, radius: radius * 0.8, element, towerId, gen: gen + 1 });
+    }
+  }
+
+  private knock(i: number, dx: number, dz: number, power: number) {
+    const def = ENEMY_TYPES[this.eType[i]];
+    if (def.mass >= 6 || this.ePath[i] < 0) return;
+    const d = Math.hypot(dx, dz) || 1;
+    const imp = (power * 3) / def.mass;
+    this.eVx[i] += (dx / d) * imp; this.eVz[i] += (dz / d) * imp;
+    if (imp > 3.5) { this.eAir[i] = 1; this.eVy[i] = imp * 0.9; }
+  }
+
+  private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
+    this.events.push({ t: 'nova', x, y, z, radius, element: t.recipe.element });
+    this.near(x, z, radius);
+    const hits = this.query.slice();
+    const crit = this.rnd() < t.stats.crit;
+    for (const i of hits) {
+      const d = crit ? dmg * t.stats.critMult : dmg;
+      this.applyStatus(i, t.recipe.element, d);
+      if (t.recipe.element2) this.applyStatus(i, t.recipe.element2, d * 0.5);
+      this.hurt(i, d, t.recipe.element, t.id, crit, gen);
+      if (t.stats.chain > 0 && this.rnd() < 0.15) this.chainFrom(t, this.eX[i], this.hitY(i), this.eZ[i], i, t.stats.chain, d * 0.5, t.recipe.element, gen);
+      if (t.stats.knockback > 0 && this.eAlive[i]) this.knock(i, this.eX[i] - x, this.eZ[i] - z, t.stats.knockback);
+    }
+    if (t.stats.lingering > 0) this.addField(fieldKindFor(t.recipe.element), t.recipe.element, x, y - 1, z, radius * 0.8, t.stats.lingering * 0.5, t.id);
+    if (hits.length) {
+      if (t.stats.trigger.when === 'hit' && this.rnd() < t.stats.trigger.chance * 2) {
+        const j = hits[(this.rnd() * hits.length) | 0];
+        if (this.eAlive[j]) this.fireTrigger(t, this.eX[j], this.hitY(j), this.eZ[j], gen, j);
+      }
+      if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, gen, -1);
+    }
+    if (t.stats.split > 0 && gen < 3) this.ringShards(x, y, z, t.stats.split * 2 * t.stats.splitDepth, dmg * 0.5, t.recipe.element, t.id, gen + 1);
+  }
+
+  private ringShards(x: number, y: number, z: number, n: number, dmg: number, element: ElementId, towerId: number, gen: number) {
+    const t = this.towerById(towerId);
+    if (!t) return;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const p = this.newProj(t, x, y, z, Math.sin(a) * 22, 1.5, Math.cos(a) * 22, gen);
+      p.kind = 'shard'; p.size = 0.22; p.damage = dmg; p.aoe = 0; p.life = 0.5; p.pierce = 1; p.bounce = 0;
+      p.split = 0; p.splitDepth = 0; p.lobbed = false; p.orbit = false; p.returns = false; p.element = element; p.lingering = 0;
+    }
+  }
+
+  private meteor(t: Tower, x: number, z: number, radius: number, dmg: number, gen: number, vortex = false) {
+    const y = heightAt(this.map, x, z);
+    this.events.push({ t: 'meteorWarn', x, y, z, radius, delay: 0.9, element: t.recipe.element });
+    if (gen === 0) this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: t.x, y0: t.y + t.muzzleY, z0: t.z, x1: x, y1: y + 1, z1: z, power: 1 });
+    this.pending.push({ x, z, t: 0.9, damage: dmg, radius, element: t.recipe.element, towerId: t.id, gen });
+    if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.3, t.id);
+  }
+
+  singularity(x: number, y: number, z: number, radius: number, life: number, dmg: number, towerId: number) {
+    const r = this.relics.eventHorizon ? radius * 1.5 : radius;
+    const l = this.relics.eventHorizon ? life * 1.5 : life;
+    const f = this.addField('singularity', 'gravity', x, Math.max(y, heightAt(this.map, x, z) + 2.2), z, r, l, towerId);
+    if (f) (f as Field & { dmg?: number }).dmg = dmg;
+  }
+
+  private addField(kind: Field['kind'], element: ElementId, x: number, y: number, z: number, radius: number, life: number, towerId: number): Field | null {
+    let f = this.fields.find((q) => !q.active);
+    if (!f) {
+      if (this.fields.length >= MAX_FIELDS) return null;
+      f = { active: false } as Field;
+      this.fields.push(f);
+    }
+    Object.assign(f, { active: true, kind, element, x, y, z, radius, life, maxLife: life, towerId });
+    (f as Field & { tick?: number }).tick = 0;
+    return f;
+  }
+
+  private updateFields(dt: number) {
+    for (const f of this.fields) {
+      if (!f.active) continue;
+      f.life -= dt;
+      const t = this.towerById(f.towerId);
+      const ff = f as Field & { tick?: number; dmg?: number };
+      const base = ff.dmg ?? (t ? t.stats.damage * 0.5 : 20);
+      if (f.kind === 'singularity') {
+        const ending = f.life <= 0;
+        this.near(f.x, f.z, f.radius * 1.3);
+        for (const i of this.query) {
+          const def = ENEMY_TYPES[this.eType[i]];
+          const dx = f.x - this.eX[i], dz = f.z - this.eZ[i];
+          const d = Math.hypot(dx, dz) || 0.01;
+          if (ending) {
+            // FLING: hurl everything outward and upward
+            if (def.mass < 6) {
+              const sp = (14 + this.rnd() * 8) / Math.sqrt(def.mass);
+              this.eAir[i] = 1;
+              this.eVx[i] = (-dx / d) * sp; this.eVz[i] = (-dz / d) * sp; this.eVy[i] = 9 + this.rnd() * 8;
+            }
+            this.hurt(i, base * 2, 'gravity', f.towerId, false, 2);
+            continue;
+          }
+          this.hurt(i, base * 1.2 * dt, 'gravity', f.towerId, false, 2, true);
+          this.eFx[i] |= 16;
+          if (def.mass >= 6) { this.eStun[i] = Math.max(this.eStun[i], 0.05); continue; }
+          const pull = (16 / def.mass) * dt;
+          if (d < f.radius * 0.45) {
+            // caught: lifted into orbit around the core, stunned
+            this.eAir[i] = 1;
+            const tang = 7;
+            this.eVx[i] = (dx / d) * 4 + (-dz / d) * tang;
+            this.eVz[i] = (dz / d) * 4 + (dx / d) * tang;
+            this.eVy[i] = (f.y + 0.6 * Math.sin(this.time * 4 + i) - this.eY[i]) * 4 + GRAVITY * dt;
+            this.eHeld[i] += dt;
+          } else if (!this.eAir[i]) {
+            this.eX[i] += (dx / d) * pull * 3; this.eZ[i] += (dz / d) * pull * 3;
+            this.eChill[i] = Math.max(this.eChill[i], 2.5); // drag slows them
+          } else {
+            this.eVx[i] += (dx / d) * pull * 12; this.eVz[i] += (dz / d) * pull * 12;
+          }
+        }
+        if (ending) this.events.push({ t: 'explode', x: f.x, y: f.y, z: f.z, element: 'gravity', radius: f.radius * 1.2 });
+      } else {
+        ff.tick = (ff.tick ?? 0) - dt;
+        if (ff.tick <= 0) {
+          ff.tick = 0.33;
+          this.near(f.x, f.z, f.radius);
+          const hits = this.query.slice();
+          for (const i of hits) {
+            if (this.ePath[i] < 0 && f.kind !== 'static') continue; // ground fields miss flyers
+            switch (f.kind) {
+              case 'burn': this.eBurn[i] = Math.max(this.eBurn[i], 1.5); this.eBurnDps[i] = Math.max(this.eBurnDps[i], base * 0.6); this.eFx[i] |= 1; break;
+              case 'ice': this.applyStatus(i, 'frost', base, 0.8); break;
+              case 'venom': this.applyStatus(i, 'poison', base * 0.6); break;
+              case 'static': if (t && this.rnd() < 0.3) this.chainFrom(t, f.x, f.y + 0.5, f.z, -1, 2, base * 0.5, 'lightning', 3); break;
+              case 'arcane': this.hurt(i, base * 0.25, 'arcane', f.towerId, false, 3, true); break;
+              case 'gold': this.eGoldMul[i] += 0.1; this.hurt(i, base * 0.15, 'gold', f.towerId, false, 3, true); break;
+            }
+          }
+        }
+      }
+      if (f.life <= 0) f.active = false;
+    }
+  }
+
+  private updatePending(dt: number) {
+    for (let k = this.pending.length - 1; k >= 0; k--) {
+      const m = this.pending[k];
+      m.t -= dt;
+      if (m.t > 0) continue;
+      this.pending.splice(k, 1);
+      const t = this.towerById(m.towerId);
+      const y = heightAt(this.map, m.x, m.z) + 0.5;
+      this.explode(m.x, y, m.z, m.radius, m.damage, m.element, m.towerId, m.gen, 4, false);
+      if (t && t.stats.lingering > 0) this.addField(fieldKindFor(m.element), m.element, m.x, y, m.z, m.radius * 0.8, t.stats.lingering, t.id);
+      if (t && t.stats.split > 0 && m.gen < 4) {
+        // meteor fragments: scatter smaller meteors around the crater
+        for (let s = 0; s < t.stats.split; s++) {
+          const a = this.rnd() * Math.PI * 2, r = m.radius * (1.2 + this.rnd());
+          this.pending.push({ x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, t: 0.35 + this.rnd() * 0.3, damage: m.damage * 0.5, radius: m.radius * 0.6, element: m.element, towerId: m.towerId, gen: m.gen + 1 + (t.stats.splitDepth > m.gen + 1 ? 0 : 5) });
+        }
+      }
+    }
+  }
+
+  // =====================================================================
+  // Beams
+  // =====================================================================
+  private updateBeam(t: Tower, dt: number, range: number, rate: number) {
+    const s = t.stats;
+    const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
+    const dps = s.damage * (rate / 10) * (1 + (s.crit * (s.critMult - 1)));
+    t.cooldown -= dt;
+    const tick = t.cooldown <= 0;
+    if (tick) t.cooldown = 0.25;
+    if (s.orbit) {
+      // lighthouse of death: a sweeping beam that hits everything along its line
+      t.orbitAngle += dt * (1.6 + s.accel * 0.5);
+      const beams = s.projectiles;
+      for (let b = 0; b < beams; b++) {
+        const a = t.orbitAngle + (b * Math.PI * 2) / beams;
+        const ex = mx + Math.sin(a) * range, ez = mz + Math.cos(a) * range;
+        const ey = heightAt(this.map, ex, ez) + 1;
+        this.beams.push({ x0: mx, y0: my, z0: mz, x1: ex, y1: ey, z1: ez, width: s.size * (s.growing > 1 ? 2 : 1), element: t.recipe.element, intensity: 1 });
+        this.lineDamage(t, mx, mz, ex, ez, 1.2 * (s.growing > 1 ? 1.8 : 1), dps * dt * 1.4, tick);
+      }
+      t.aimYaw = t.orbitAngle;
+      t.firing = 0.6;
+      return;
+    }
+    let target = t.beamTarget;
+    if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range) {
+      target = this.pickTarget(t, range);
+      if (target !== t.beamTarget) t.beamRamp = 0;
+      t.beamTarget = target;
+    }
+    if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); return; }
+    t.beamRamp = Math.min(3, t.beamRamp + dt * (0.6 + s.accel * 1.8));
+    const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
+    const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
+    t.aimYaw = Math.atan2(tx - t.x, tz - t.z);
+    t.aimPitch = Math.atan2(ty - my, Math.hypot(tx - t.x, tz - t.z));
+    t.firing = 0.5;
+    if (t.overclock && tick) this.shotFired(t, 1);
+    const w = s.size * (0.6 + t.beamRamp * 0.35);
+    let ex = tx, ey = ty, ez = tz;
+    if (s.pierce > 0) {
+      // beam continues to full range, hitting everything on the line
+      const d = Math.hypot(tx - mx, tz - mz) || 1;
+      ex = mx + ((tx - mx) / d) * range; ez = mz + ((tz - mz) / d) * range; ey = ty;
+      this.lineDamage(t, mx, mz, ex, ez, 1, dps * dt * ramp * 0.6, tick);
+    }
+    this.beams.push({ x0: mx, y0: my, z0: mz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: 0.6 + t.beamRamp * 0.3 });
+    this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
+    if (tick) {
+      if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp);
+      if (s.aoe > 0) this.explode(tx, ty, tz, s.aoe * 0.6, dps * 0.25 * ramp, t.recipe.element, t.id, 1, s.knockback * 0.3, false);
+      if (s.chain > 0) this.chainFrom(t, tx, ty, tz, target, s.chain, dps * 0.25 * ramp * 0.6, t.recipe.element, 0);
+      if (t.stats.trigger.when === 'hit' && this.rnd() < s.trigger.chance) this.fireTrigger(t, tx, ty, tz, 0, target);
+      if (t.stats.trigger.when === 'crit' && this.rnd() < s.crit) this.fireTrigger(t, tx, ty, tz, 0, target);
+      if (s.lingering > 0 && this.rnd() < 0.3) this.addField(fieldKindFor(t.recipe.element), t.recipe.element, tx, ty - 1, tz, 2.5, s.lingering, t.id);
+      if (s.vortexEvery && ++t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(tx, ty, tz, 5, 3, s.damage, t.id);
+    }
+    // FRACTURE / VOLLEY on beams: the beam forks from the target to neighbours
+    const forks = (s.split > 0 ? s.split * s.splitDepth : 0) + (s.projectiles - 1);
+    if (forks > 0) {
+      this.near(tx, tz, 8);
+      let n = 0;
+      for (const j of this.query) {
+        if (j === target) continue;
+        if (n++ >= forks) break;
+        const fx = this.eX[j], fy = this.hitY(j), fz = this.eZ[j];
+        this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 });
+        this.hurt(j, dps * dt * ramp * 0.5, t.recipe.element, t.id, false, 1, true);
+        if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.12);
+      }
+    }
+  }
+
+  private lineDamage(t: Tower, x0: number, z0: number, x1: number, z1: number, width: number, dmg: number, tick: boolean) {
+    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+    for (let s = 0; s < len; s += 3.5) {
+      const cx = x0 + dx * s, cz = z0 + dz * s;
+      this.near(cx, cz, 2.2 + width);
+      const hits = this.query.slice();
+      for (const i of hits) {
+        const ex = this.eX[i] - x0, ez = this.eZ[i] - z0;
+        const along = ex * dx + ez * dz;
+        if (along < s - 1.75 || along >= s + 1.75) continue;
+        const perp = Math.abs(ex * dz - ez * dx);
+        if (perp > width + ENEMY_TYPES[this.eType[i]].radius) continue;
+        this.hurt(i, dmg, t.recipe.element, t.id, false, 0, true);
+        if (tick && this.eAlive[i]) {
+          this.applyStatus(i, t.recipe.element, dmg * 4);
+          if (t.stats.knockback > 0) this.knock(i, dz, -dx, t.stats.knockback * 0.4);
+        }
+      }
+    }
+  }
+
+  // =====================================================================
+  // Triggers (bonus casts) — recursion allowed, bounded by generation + budget
+  // =====================================================================
+  fireTrigger(t: Tower, x: number, y: number, z: number, gen: number, exclude: number) {
+    if (gen >= 3 + this.relics.recursion) return;
+    if (this.triggerBudget <= 0) return;
+    this.triggerBudget--;
+    this.stats.triggers++;
+    const s = t.stats;
+    const dmg = s.damage * Math.pow(0.8, gen) * (t.recipe.delivery === 'beam' ? 2.5 : 1);
+    const ng = gen + 1;
+    switch (s.trigger.what) {
+      case 'recast': {
+        const d = t.recipe.delivery;
+        if (d === 'bolt' || d === 'cannon' || d === 'summon') {
+          const tgt = this.nearestExcept(x, z, 14, null, 0, exclude);
+          if (tgt < 0) return;
+          this.volley(t, x, y + 0.5, z, tgt, ng, 0.8);
+        } else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
+        else if (d === 'nova') this.nova(t, x, y, z, s.aoe * 0.6, dmg * 0.6, ng);
+        else if (d === 'mine') {
+          const p = this.newProj(t, x, heightAt(this.map, x, z) + 0.15, z, 0, 0, 0, ng); p.kind = 'mine'; p.life = 20;
+        } else this.chainFrom(t, x, y, z, exclude, 3 + s.chain, dmg, t.recipe.element, ng);
+        break;
+      }
+      case 'nova': this.explode(x, y, z, 4, dmg * 1.2, t.recipe.element, t.id, ng, s.knockback, false); break;
+      case 'singularity': this.singularity(x, y, z, 5, 2.5, dmg * 0.6, t.id); break;
+      case 'meteor': {
+        const gy = heightAt(this.map, x, z);
+        this.events.push({ t: 'meteorWarn', x, y: gy, z, radius: 4.5, delay: 0.6, element: t.recipe.element });
+        this.pending.push({ x, z, t: 0.6, damage: dmg * 3, radius: 4.5, element: t.recipe.element, towerId: t.id, gen: ng });
+        break;
+      }
+      case 'chain': this.chainFrom(t, x, y, z, exclude, 5 + s.chain, dmg, t.recipe.element === 'fire' || t.recipe.element === 'frost' ? t.recipe.element : 'lightning', ng); break;
+      case 'shards': this.ringShards(x, y, z, 8 + s.projectiles, dmg * 0.6, t.recipe.element, t.id, ng); break;
+    }
+  }
+
+  // =====================================================================
+  // Main tick
+  // =====================================================================
+  waveGoldMul = 1;
+
+  tick(dt: number) {
+    this.time += dt;
+    this.triggerBudget = 260;
+    this.beams.length = 0;
+    // spawner
+    this.spawnClock += dt;
+    while (this.spawnQueue.length && this.spawnQueue[0].at <= this.spawnClock) {
+      const o = this.spawnQueue.shift()!;
+      if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { this.spawnQueue.unshift(o); o.at += 0.25; break; }
+    }
+    this.rebuildGrid();
+    this.updateEnemies(dt);
+    this.rebuildGrid();
+    this.updateTowers(dt);
+    this.updateProjectiles(dt);
+    this.updateFields(dt);
+    this.updatePending(dt);
+    // damage numbers: flush accumulated damage every ~0.3s per enemy
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i] || this.eDmgAcc[i] <= 0) continue;
+      this.eDmgT[i] += dt;
+      if (this.eDmgT[i] >= 0.3) {
+        if (this.numbers.length < 300) this.numbers.push({ x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * this.eScale[i], z: this.eZ[i], amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element: (Object.keys(ELEMENTS) as ElementId[])[this.eLastEl[i]] });
+        this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
+      }
+    }
+    if (this.aliveCount > this.stats.maxOnScreen) this.stats.maxOnScreen = this.aliveCount;
+  }
+
+  /** for the renderer: consume per-frame outputs */
+  drain() {
+    const out = { events: this.events, numbers: this.numbers };
+    this.events = [];
+    this.numbers = [];
+    return out;
+  }
+
+  waveActive() { return this.spawnQueue.length > 0 || this.aliveCount > 0; }
+}
+
+export function fieldKindFor(el: ElementId): Field['kind'] {
+  switch (el) {
+    case 'fire': return 'burn';
+    case 'frost': return 'ice';
+    case 'poison': return 'venom';
+    case 'lightning': return 'static';
+    case 'gravity': return 'singularity';
+    case 'gold': return 'gold';
+    default: return 'arcane';
+  }
+}
+
+function structuredCloneRecipe(r: Recipe): Recipe {
+  return { ...r, mods: [...r.mods] };
+}
+
+export { DELIVERIES };

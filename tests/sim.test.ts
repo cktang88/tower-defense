@@ -1,0 +1,122 @@
+// Headless simulation checks: run with `npm test`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateMap, canBuild, heightAt, FORTRESS } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { planWave, launchWave, adaptResistances, waveCount } from '../src/sim/waves';
+import type { Recipe } from '../src/sim/components';
+
+function findSpots(world: World, n: number) {
+  const spots: { x: number; z: number }[] = [];
+  const map = world.map;
+  // spots near the roads, spread out
+  for (const p of map.paths) for (let k = 0; k < p.pts.length / 2; k += 14) {
+    const x = p.pts[k * 2], z = p.pts[k * 2 + 1];
+    for (const off of [6, -6, 8, -8]) {
+      const tx = x + off, tz = z + off * 0.5;
+      if (canBuild(map, tx, tz) && spots.every((s) => Math.hypot(s.x - tx, s.z - tz) > 5)) { spots.push({ x: tx, z: tz }); break; }
+    }
+  }
+  return spots.slice(0, n);
+}
+
+function runWaves(recipes: Recipe[], waves: number, seed = 3) {
+  const map = generateMap(seed);
+  const w = new World(map, seed);
+  const spots = findSpots(w, 40);
+  let si = 0;
+  const log: string[] = [];
+  for (let n = 1; n <= waves; n++) {
+    // spend gold
+    while (si < spots.length) {
+      const r = recipes[si % recipes.length];
+      const cost = 150;
+      if (w.gold < cost) break;
+      w.gold -= cost;
+      w.placeTower(r, spots[si].x, spots[si].z);
+      si++;
+    }
+    const plan = planWave(n, seed);
+    launchWave(w, plan);
+    let t = 0;
+    while (w.waveActive() && t < 400) { w.tick(1 / 30); w.drain(); t += 1 / 30; }
+    adaptResistances(w);
+    log.push(`w${n} total=${plan.total} lives=${w.lives} gold=${Math.round(w.gold)} towers=${w.towers.length} kills=${w.stats.kills} t=${t.toFixed(0)}s`);
+    if (w.lives <= 0) break;
+  }
+  return { w, log };
+}
+
+test('map generates sane terrain', () => {
+  const map = generateMap(1);
+  assert.equal(map.paths.length, 3);
+  assert.ok(map.bridges.length >= 2, 'roads bridge the chasm');
+  assert.ok(Math.abs(heightAt(map, FORTRESS.x, FORTRESS.z) - FORTRESS.h) < 0.5);
+  for (const p of map.paths) assert.ok(p.length > 120);
+});
+
+test('wave curve escalates to thousands', () => {
+  assert.ok(waveCount(1) < 60);
+  assert.ok(waveCount(10) > 300);
+  assert.ok(waveCount(21) > 8000);
+});
+
+test('towers kill goblins and enemies march to the fortress', () => {
+  const recipes: Recipe[] = [
+    { delivery: 'bolt', element: 'lightning', mods: ['chain'], when: 'none', what: 'nova' },
+    { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'none', what: 'nova' },
+  ];
+  const { w, log } = runWaves(recipes, 4);
+  console.log(log.join('\n'));
+  assert.ok(w.stats.kills > 100, 'killed stuff');
+});
+
+test('every delivery x element fires and deals damage without NaN', () => {
+  const dels = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor'] as const;
+  const els = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as const;
+  const map = generateMap(2);
+  for (const d of dels) for (const e of els) {
+    const w = new World(map, 5);
+    const spot = findSpots(w, 1)[0];
+    w.placeTower({ delivery: d, element: e, mods: ['split', 'explosive', 'lingering', 'vortex', 'multishot'], when: 'kill', what: 'recast' }, spot.x, spot.z);
+    // spawn a crowd right next to the tower on the nearest path
+    for (let k = 0; k < 60; k++) {
+      const i = w.spawn(k % 7 === 0 ? 1 : 0, 0, 0, 1, 0);
+      w.eX[i] = spot.x + (Math.random() - 0.5) * 10; w.eZ[i] = spot.z + (Math.random() - 0.5) * 10;
+    }
+    for (let s = 0; s < 240; s++) { w.tick(1 / 30); w.drain(); }
+    assert.ok(w.stats.damage > 0, `${d}/${e} dealt damage`);
+    assert.ok(Number.isFinite(w.stats.damage), `${d}/${e} finite`);
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) assert.ok(Number.isFinite(w.eX[i]) && Number.isFinite(w.eY[i]), `${d}/${e} positions finite`);
+  }
+});
+
+test('black hole lifts and flings light enemies', () => {
+  const map = generateMap(2);
+  const w = new World(map, 5);
+  const spot = findSpots(w, 1)[0];
+  const t = w.placeTower({ delivery: 'arc', element: 'gravity', mods: [], when: 'none', what: 'nova' }, spot.x, spot.z);
+  t.disabled = 999;
+  const p = map.paths[0];
+  const ids: number[] = [];
+  for (let k = 0; k < 40; k++) ids.push(w.spawn(0, 0, 0, 50, 60));
+  for (let s = 0; s < 5; s++) w.tick(1 / 30);
+  const cx = w.eX[ids[0]], cz = w.eZ[ids[0]];
+  w.singularity(cx, heightAt(map, cx, cz) + 2, cz, 6, 2, 5, t.id);
+  let maxAir = 0;
+  for (let s = 0; s < 120; s++) { w.tick(1 / 30); let a = 0; for (const i of ids) a += w.eAir[i]; maxAir = Math.max(maxAir, a); }
+  assert.ok(maxAir > 10, `lifted ${maxAir}`);
+  void p;
+});
+
+test('recursive splitting cannon stays bounded', () => {
+  const map = generateMap(2);
+  const w = new World(map, 5);
+  const spot = findSpots(w, 1)[0];
+  w.placeTower({ delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'split', 'multishot', 'rapid'], when: 'hit', what: 'recast' }, spot.x, spot.z);
+  for (let k = 0; k < 400; k++) { const i = w.spawn(0, k % 3, 0, 20, 0); w.eX[i] = spot.x + (Math.random() - 0.5) * 16; w.eZ[i] = spot.z + (Math.random() - 0.5) * 16; }
+  let peak = 0;
+  for (let s = 0; s < 300; s++) { w.tick(1 / 30); w.drain(); peak = Math.max(peak, w.projectiles.length); }
+  assert.ok(peak <= 6000, `peak projectiles ${peak}`);
+  assert.ok(w.stats.kills > 50, `kills ${w.stats.kills}`);
+});
