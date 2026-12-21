@@ -13,7 +13,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
  *  crowns, legs). The first four are measured from the baked walk clips by tools/monsters/face-frame.mts. */
 const FACE: readonly [number, number, number, number, number][] = [
   [0.724, 0.365, 0.101, -0.32, 7.2], // goblin
-  [0.782, 0.215, 0.068, -0.15, 8], // orc
+  [0.782, 0.215, 0.068, -0.15, 8.8], // orc
   [0.807, 0.049, 0.062, -0.04, 9], // skeleton
   [0.859, 0.258, 0.079, -0.26, 9.5], // imp
   [0.751, 0.382, 0.099, -0.3, 8.6], // ogre
