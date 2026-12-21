@@ -3,7 +3,7 @@
 // dropped (`gap`), so a mass shove draws a handful of big waves and not two hundred small ones.
 import { MARK, type Marks } from './marks';
 
-interface Moment { kind: number; x: number; y: number; z: number; seed: number; w: number; h: number; k: number; dx: number; dy: number; dz: number; life: number; t: number; grow: number }
+interface Moment { kind: number; x: number; y: number; z: number; seed: number; w: number; h: number; k: number; dx: number; dy: number; dz: number; life: number; t: number; grow: number; vx: number; vy: number; vz: number }
 const MAX = 220;
 const rnd = Math.random;
 
@@ -12,8 +12,8 @@ export class Moments {
   constructor(private marks: Marks) {}
 
   /** grow: size change over its life (metres); delay: seconds before it starts */
-  add(kind: number, x: number, y: number, z: number, w: number, h: number, life: number, o: { k?: number; dx?: number; dy?: number; dz?: number; grow?: number; delay?: number } = {}) {
-    if (this.live.length < MAX) this.live.push({ kind, x, y, z, seed: rnd(), w, h, k: o.k ?? 1, dx: o.dx ?? 0, dy: o.dy ?? 0, dz: o.dz ?? 1, life, t: -(o.delay ?? 0), grow: o.grow ?? 0 });
+  add(kind: number, x: number, y: number, z: number, w: number, h: number, life: number, o: { k?: number; dx?: number; dy?: number; dz?: number; grow?: number; delay?: number; /** metres it drifts over its life, easing out */ vx?: number; vy?: number; vz?: number } = {}) {
+    if (this.live.length < MAX) this.live.push({ kind, x, y, z, seed: rnd(), w, h, k: o.k ?? 1, dx: o.dx ?? 0, dy: o.dy ?? 0, dz: o.dz ?? 1, life, t: -(o.delay ?? 0), grow: o.grow ?? 0, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0 });
   }
   /** is there no moment of this kind within r metres that began less than `sec` ago? */
   gap(kind: number, x: number, z: number, r: number, sec: number): boolean {
@@ -44,6 +44,15 @@ export class Moments {
     const w = Math.min(5.5, 2 + H * 0.55);
     this.add(MARK.SPORE, x, y + H * 0.6, z, w, w, 0.75);
   }
+  /** the bearer is down: its smoke is sucked back into the falling censer and is gone */
+  smokeFalls(x: number, y: number, z: number) {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.698 + rnd() * 0.3, r = 2.4 + rnd() * 1.4, sx = Math.sin(a) * r, sz = Math.cos(a) * r;
+      this.add(MARK.VEIL, x + sx, y + 0.9, z + sz, 3, 2.6, 0.55, { vx: -sx, vy: -0.6, vz: -sz, grow: -2.3, k: 0.9, delay: rnd() * 0.08 });
+    }
+    this.add(MARK.HUSH, x, y + 0.14, z, 8.6, 0, 0.75);
+    this.add(MARK.GLINT, x, y + 0.8, z, 2.6, 2.6, 0.6, { delay: 0.35 });
+  }
   guard(x: number, y: number, z: number) {
     if (!this.gap(MARK.GUARD, x, z, 1.5, 0.2)) return;
     this.add(MARK.GUARD, x, y + 0.6, z, 2.2, 2.2, 0.4);
@@ -58,7 +67,7 @@ export class Moments {
       if (m.t < 0) continue;
       const u = m.t / m.life, e = 1 - (1 - u) * (1 - u);
       const fade = m.kind === MARK.LINK || m.kind === MARK.DIAL || m.kind === MARK.COLLAR ? Math.min(1, u * 8, (1 - u) * 3.5) : 1;
-      this.marks.add(m.kind, m.x, m.y, m.z, m.seed, m.w + m.grow * e, m.h, m.k * fade, m.dx, m.dy, m.dz, u);
+      this.marks.add(m.kind, m.x + m.vx * e, m.y + m.vy * e, m.z + m.vz * e, m.seed, m.w + m.grow * e, m.h, m.k * fade, m.dx, m.dy, m.dz, u);
     }
     L.length = w;
   }

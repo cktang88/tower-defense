@@ -2,11 +2,12 @@
 // exact place, height and yaw it drew it at, so nothing here can drift off a body.
 import type * as THREE from 'three/webgpu';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
+import { TRAIT_CENSER } from '../../sim/surface';
 import type { Statues } from './statues';
 import { MARK, type Marks } from './marks';
 import type { GoldFx } from './gold';
-import type { Moments } from './moments';
 import { crowd } from '../horde/crowd';
+import type { Moments } from './moments';
 import type { TraitProps } from './props';
 
 /** sim arrays that World has and the plain HordeView (test fakes, previews) may lack */
@@ -34,8 +35,28 @@ export class ElementUnits implements UnitSink {
   constructor(private statues: Statues, private marks: Marks, private gold: GoldFx, private moments: Moments, private props: TraitProps) {}
 
   /** before the horde renderer runs */
-  setClock(dt: number) { this.dt = dt; }
-  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); this.props.begin(); this.nFury = this.nGlyph = 0; }
+  setClock(dt: number) { this.dt = dt; this.clock += dt; }
+  beginUnits() { this.frame++; this.statues.begin(); this.marks.begin(); this.gold.begin(); this.props.begin(); this.nFury = this.nGlyph = 0; }
+
+  /** censer-bearers drawn this frame and last: slot -> place and frame, to see one fall */
+  private censers = new Map<number, { x: number; y: number; z: number; f: number }>();
+  private frame = 0; private clock = 0;
+  private censer(i: number, x: number, y: number, z: number, H: number, mn: number) {
+    const c = this.censers.get(i);
+    if (c) { c.x = x; c.y = y; c.z = z; c.f = this.frame; } else this.censers.set(i, { x, y, z, f: this.frame });
+    if (this.censers.size > 60 && i % 3) return;
+    // low rolls of smoke turning about the bearer and walking with it; the ground shader draws the hem
+    for (let n = 0; n < 9; n++) {
+      const a = n * 0.9 + this.clock * 0.22 * (n & 1 ? 1 : -1) + i, r = 0.6 + Math.sqrt((n * 0.618) % 1) * 2.7;
+      this.marks.add(MARK.VEIL, x + Math.sin(a) * r, y + 0.75 + (n % 3) * 0.22, z + Math.cos(a) * r, (i * 0.37 + n * 0.21) % 1, 3.8, 2.8, 1, 0, 0, 1, this.clock * 0.16 * (n & 1 ? 1 : -1) + n);
+    }
+    const g = Math.max(mn * 1.5, 1.1);
+    this.marks.add(MARK.UNSEEN, x, y + H + 0.7 + g * 0.4, z, 0, g, g, 1);
+  }
+  /** after the horde: smoke whose bearer is gone falls in on itself */
+  endUnits(v: ElementView) {
+    for (const [i, c] of this.censers) if (c.f !== this.frame) { this.censers.delete(i); if (!v.eAlive[i]) this.moments.smokeFalls(c.x, c.y, c.z); }
+  }
 
   gone(i: number) { return this.inIce[i] === 1; }
 
@@ -59,6 +80,7 @@ export class ElementUnits implements UnitSink {
       if (thrown && sp > 2 && dist < 130) this.moments.shove(x, y, z, vx / sp, vz / sp, R);
     }
     const mn = dist * 0.0145; // about 13 px at 720p
+    if (trait === TRAIT_CENSER) this.censer(i, x, y, z, H, mn);
     if ((v.eFury?.[i] ?? 0) > 0) {
       // Furious: nothing can delay it. Alone or nearly so: a crimson blaze behind the body. In a pack that would build a
       // red wall, so it sinks to a hand-sized pair of horns of flame over the head, and a dim ring under one foe in four

@@ -5,7 +5,7 @@
 // filter at a noise-warped position, so nothing on the ground shows a 2 m square.
 //
 //   A: r fire   g ice   b water  a plague
-//   B: r burnt  g fog   b corpse a free
+//   B: r burnt  g fog   b corpse a smoke (Censer-bearers)
 //
 // Adding a layer (Corpse Strata): call `ground.setLayer(CORPSE, k, 0..1)` for each cell that changed, then draw it at
 // LAYER HOOK below, where `B.z` is the smooth 0..1 value. Easing and upload happen by themselves.
@@ -40,7 +40,7 @@ const mkTex = (): THREE.DataTexture => {
 };
 const texA = mkTex(), texB = mkTex();
 
-export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6;
+export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6, SMOKE = 7;
 const LAYERS = 8;
 /** seconds to appear and to fade, per layer */
 const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.3], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 0.45];
@@ -73,6 +73,9 @@ export class GroundLayers {
     const G = this.goal, V = this.v, L = this.live;
     if (wave !== this.wave) { this.wave = wave; G[BURNT].fill(0); } // the grass has grown back
     for (const k of S.active) this.wake(k);
+    // smoke is a state: a cell is smoked while its stamp is this tick's
+    const sm = S.smoke, tick = S.smokeTick;
+    if (S.smokeCells > 0) for (let k = 0; k < CELLS; k++) if (sm[k] === tick) this.wake(k);
     if (!L.length) { groundLive.value = 0; this.ms = 0; return; }
     const A = texA.image.data as Uint8Array, B = texB.image.data as Uint8Array;
     let w = 0, changed = false;
@@ -84,6 +87,7 @@ export class GroundLayers {
       G[WATER][k] = kind === SURF.WATER ? f : 0;
       G[PLAGUE][k] = S.plagueT[k] > 0 ? 1 : 0;
       G[FOG][k] = S.fog[k] > 0 ? Math.min(1, S.fog[k]) : 0;
+      G[SMOKE][k] = sm[k] === tick ? 1 : 0;
       if (kind === SURF.FIRE) G[BURNT][k] = 1;
       let any = 0;
       for (let l = 0; l < LAYERS; l++) {
@@ -219,6 +223,15 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
       // the road's edge shows through whatever lies on it (post draws its kerb on top)
       const kerb = rd.mul(float(1).sub(rd)).mul(4), cover = max(max(A.x, A.y), max(A.z, A.w));
       col.mulAssign(float(1).sub(kerb.mul(ss(0.1, 0.3, cover)).mul(0.45)));
+
+      // ---- censer smoke: a cold violet shade with slow whorls and a dashed hem, so the hidden ground has an edge
+      If(B.w.greaterThan(0.01), () => {
+        const v = B.w.add(fray.mul(0.35)), m = ss(0.2, 0.45, v).mul(up).toVar();
+        const wh = nz(xz.add(vec2(T.mul(0.5), T.mul(0.28))), 9.5, 0.8).x.add(nz(xz.sub(vec2(T.mul(0.3), T.mul(-0.4))), 6.1, 2.3).x).mul(0.5);
+        col.assign(mix(col, mix(c3(0x2b2536), c3(0x6f6688), ss(0.35, 0.65, wh)), m.mul(0.5)));
+        const hem = ss(0.16, 0.24, v).mul(ss(0.38, 0.28, v)).mul(up), dash = ss(0.42, 0.5, fract(xz.x.add(xz.y).mul(0.42).add(T.mul(0.25))));
+        col.assign(mix(col, c3(0xb9a8e0), hem.mul(dash).mul(0.6)));
+      });
 
       // ---- LAYER HOOK: B.z is the corpse layer (see the top of this file)
     });

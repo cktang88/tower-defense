@@ -98,7 +98,17 @@ function towerShield(b: ModelBuilder) {
   b.add(xf(cone(0.045, 0.09, 6), [0, 0, 0.14], [Math.PI / 2, 0, 0]), BRASS);
 }
 
-type Anchor = 'back' | 'head' | 'feet' | 'ground' | 'front';
+/** a thurible on a chain, swinging from a staff; the bowl hangs clear of the body so it reads from above */
+function censer(b: ModelBuilder) {
+  const silver = { c: 0xb9b4c8, r: 0.3, m: 0.5 };
+  b.add(xf(cyl(0.022, 0.022, 0.62, 6), [0, 0.5, -0.05], [1.15, 0, 0]), WOOD); // the arm of the staff, out in front
+  for (let i = 0; i < 5; i++) b.add(xf(torus(0.028, 0.01, 4, 6), [0, 0.68 - i * 0.062, 0.52], [0, i % 2 ? Math.PI / 2 : 0, 0], [1, 1.3, 1]), silver);
+  b.add(xf(lathe([[0, 0], [0.09, 0.02], [0.15, 0.1], [0.14, 0.17], [0.11, 0.18]], 9), [0, 0.16, 0.52]), silver, { grad: 0.3 });
+  b.add(xf(lathe([[0.13, 0], [0.1, 0.08], [0.05, 0.13], [0.02, 0.2], [0, 0.2]], 9), [0, 0.35, 0.52]), silver);
+  b.add(xf(cyl(0.115, 0.115, 0.03, 9), [0, 0.325, 0.52]), { c: 0xb48cff, r: 0.3, e: 1.2 }); // the coals, seen through the gap
+}
+
+type Anchor = 'back' | 'head' | 'feet' | 'ground' | 'front' | 'swing';
 interface PropDef { build: (b: ModelBuilder) => void; at: Anchor; size: number }
 /** eTrait -> its props (a new trait: append an entry) */
 export const TRAIT_PROPS: PropDef[][] = [
@@ -108,9 +118,10 @@ export const TRAIT_PROPS: PropDef[][] = [
   [{ build: insulator, at: 'back', size: 0.95 }],
   [{ build: ballAndChain, at: 'ground', size: 1.0 }],
   [{ build: plagueMask, at: 'head', size: 0.95 }],
-  [{ build: anchor, at: 'back', size: 0.95 }],
-  [{ build: coffer, at: 'back', size: 1.05 }],
-  [{ build: towerShield, at: 'front', size: 1.0 }],
+  [{ build: anchor, at: 'back', size: 0.8 }],
+  [{ build: coffer, at: 'back', size: 0.9 }],
+  [{ build: towerShield, at: 'front', size: 0.9 }],
+  [{ build: censer, at: 'swing', size: 1.15 }],
 ];
 
 /** iPos = x, y, z, scale; iQ = rotation */
@@ -127,7 +138,7 @@ function propMaterial(): THREE.MeshStandardNodeMaterial {
 }
 
 /** where a kind's body holds things, in its bind pose (model units), and the joint each follows */
-interface Rig { J: Record<Exclude<Anchor, 'ground'> | 'foot2', { joint: number; p: V3 }>; k: number; H: number; tex: { data: Uint16Array; w: number }; rest: Map<string, { p: THREE.Vector3; q: THREE.Quaternion }> }
+interface Rig { J: Record<Exclude<Anchor, 'ground' | 'swing'> | 'foot2', { joint: number; p: V3 }>; k: number; H: number; tex: { data: Uint16Array; w: number }; rest: Map<string, { p: THREE.Vector3; q: THREE.Quaternion }> }
 const half = THREE.DataUtils.fromHalfFloat;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _y = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _t = new THREE.Vector3();
 
@@ -168,6 +179,8 @@ export function poseAnchor(r: Rig, a: { joint: number; p: V3 }, row: number, out
 
 /** props that follow their joint every frame; the rest use their kind's resting place */
 const RIDE = 160;
+/** in a pack, this share of the carriers keeps the full prop; the others wear it at PACK_SIZE, so the crowd still shows */
+const PACK_FULL = 0.34, PACK_SIZE: Record<Anchor, number> = { back: 0.55, head: 0.8, feet: 1, ground: 0.6, front: 1, swing: 1 };
 
 export class TraitProps {
   readonly pools: { def: PropDef; pool: InstPool }[][];
@@ -175,6 +188,8 @@ export class TraitProps {
   poseRow: ((slot: number) => number) | null = null;
   private rigs: (Rig | null)[] = [];
   private ridden = 0;
+  /** eased 0..1 per slot: 0 full size, 1 pack size */
+  private slim = new Float32Array(MAX_ENEMIES);
 
   constructor(private scene: THREE.Object3D) {
     const mat = propMaterial();
@@ -188,8 +203,6 @@ export class TraitProps {
   }
   begin() { this.ridden = 0; for (const l of this.pools) for (const p of l) p.pool.count = 0; }
   commit() { for (const l of this.pools) for (const p of l) p.pool.commit(); }
-  /** eased 0..1 per slot: 0 full size, 1 pack size */
-  private slim = new Float32Array(MAX_ENEMIES);
 
   private put(pool: InstPool, x: number, y: number, z: number, s: number, q: THREE.Quaternion) {
     const n = pool.count;
@@ -206,11 +219,16 @@ export class TraitProps {
     let rig = this.rigs[type];
     if (!rig) { const src = this.source?.(type); if (src) rig = this.rigs[type] = buildRig(src); }
     const near = dist < 75 && this.ridden < RIDE ? (this.ridden++, true) : false;
+    const goal = (slot * 0.618034) % 1 < PACK_FULL ? 0 : crowd.packed(x, z), slim = (this.slim[slot] += (goal - this.slim[slot]) * 0.08);
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     _y.setFromAxisAngle(UP, yaw);
     for (const { def, pool } of L) {
       const s = H * def.size * (1 - slim * (1 - PACK_SIZE[def.at]));
       if (def.at === 'ground') { this.put(pool, x, y, z, s, _y); continue; }
+      if (def.at === 'swing') { // sways across the body with the step
+        _q.setFromAxisAngle(_t.set(0, 0, 1), Math.sin(phase * 0.5) * 0.28).premultiply(_y);
+        this.put(pool, x + cs * R * 0.35, y, z - sn * R * 0.35, s, _q); continue;
+      }
       const two = def.at === 'feet' ? 2 : 1;
       for (let f = 0; f < two; f++) {
         if (rig) {
@@ -219,7 +237,6 @@ export class TraitProps {
           else {
             let r = rig.rest.get(key);
             if (!r) { poseAnchor(rig, a, this.poseRow?.(slot) ?? 0, _p, _q); rig.rest.set(key, r = { p: _p.clone(), q: _q.clone() }); }
-    const goal = (slot * 0.618034) % 1 < PACK_FULL ? 0 : crowd.packed(x, z), slim = (this.slim[slot] += (goal - this.slim[slot]) * 0.08);
             _p.copy(r.p); _q.copy(r.q);
           }
           _p.multiplyScalar(rig.k * H);

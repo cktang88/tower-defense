@@ -36,4 +36,12 @@ export const shows: Record<string, (s: Stage) => void> = {
     at(1, () => { for (const n of [first, ...names.filter((q) => q !== first)]) { const k = names.indexOf(n); ev.push({ t: 'reaction', name: n, x: (k - 2) * 7, y: k === 4 ? 6 : 1.5, z: 0 }); } });
     at(1, () => { w.eAlive[2] = 0; ev.push({ t: 'shatter', x: 0, y: 0, z: 0, scale: 2.6 }); }); void fx;
   },
+  /** a Censer-bearer among goblins; it dies at 1.4 s */
+  smoke({ foe, w, at, every, ev }) {
+    const S: any = w.surface; 
+    const b = foe('goblin', 0, 0, { eTrait: 9 });
+    for (let k = 0; k < 16; k++) foe(k % 3 ? 'goblin' : 'orc', Math.sin(k * 2.4) * (1.2 + k * 0.32), Math.cos(k * 2.4) * (1.2 + k * 0.32));
+    every(() => { S.airOut(); if (w.eAlive[b]) for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) if (x * x + z * z <= 16) { S.smoke[S.cell(x, z)] = S.smokeTick; S.smokeCells++; } for (let k = 0; k < 17; k++) w.eAnim[k] += 0.1; });
+    at(1.4, () => { w.eAlive[b] = 0; w.eDying[b] = 0.9; ev.push({ t: 'death', x: 0, y: 0, z: 0, type: 0, element: 'fire', scale: 1 }); });
+  },
 };

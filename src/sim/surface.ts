@@ -58,11 +58,11 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
 export const TRAIT_BULWARK = 8;
 /** and one that answers range: a smoking censer */
 export const TRAIT_CENSER = 9;
-/** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK) */
-export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
-  { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }];
-/** TRAIT_CENSER's entry: append it to TRAIT_BY_ID (index 9) together with its prop in render/elements, and release the theme (HELD_THEMES) */
+/** TRAIT_CENSER's entry (drawn by render/elements; the balance agent releases its theme, HELD_THEMES) */
 export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away, until it dies` };
+/** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK, 9 = TRAIT_CENSER) */
+export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
+  { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }, CENSER_TRAIT];
 
 /** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
 const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };
