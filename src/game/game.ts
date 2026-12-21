@@ -193,7 +193,7 @@ export class Game {
       const ad = ascensionDiff(r.ascension), ramp = Math.min(1, n / 6);
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
       const pe = pactEffects(r.pacts);
-      this.world.diff = { hp: lerp1(ad.hp) * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
+      this.world.diff = { hp: lerp1(ad.hp) * LAYOUTS[this.map.layout].hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
     }
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);

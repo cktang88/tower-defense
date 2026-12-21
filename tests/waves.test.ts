@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planWave, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
+import { LAYOUTS } from '../src/sim/map';
 import { MAX_ASCENSION } from '../src/game/run';
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 2);
@@ -74,4 +75,13 @@ test('Ascension counts reach the lane preview', () => {
   const plan = g.planFor(10, 5);
   assert.equal(plan.lanes.length, g.map.paths.length);
   assert.equal(plan.lanes.reduce((s, l) => s + l.bodies, 0), plan.total);
+});
+
+test("the layout's hp multiplier survives into the wave", () => {
+  for (const layout of LAYOUTS.keys()) {
+    const g = new Game();
+    g.newRun(5, { layout });
+    g.startWave();
+    assert.ok(Math.abs(g.world.diff.hp - LAYOUTS[layout].hpMul) < 1e-9, `${LAYOUTS[layout].name}: ${g.world.diff.hp}`);
+  }
 });

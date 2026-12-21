@@ -113,7 +113,11 @@ export interface LayoutDef {
   jitter: number;
   /** extra ground height (a mountainside, a hill) added to terrain and road bed alike */
   lift?: (x: number, z: number) => number;
-  /** enemy health multiplier that evens out path length and coverage between layouts */
+  /**
+   * Enemy health multiplier that evens out coverage between layouts. Set from the metres of the worst-covered
+   * road inside 16 m of a tower, for the dozen best spots: The Ring ~60, The Funnel ~35, most maps 16-25, The
+   * Coil and The Serpent 9-14.
+   */
   hpMul: number;
   /** the hosts share most of one road, so waves are themed whole rather than per road */
   sharedRoad?: boolean;
@@ -139,7 +143,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Serpent',
     blurb: 'One long road snakes in deep S-bends from rim to gate; short mountain flanks punish an all-in centre.',
-    jitter: 0.6, hpMul: 1,
+    jitter: 0.6, hpMul: 0.95,
     roads: [
       [[-94, 56], [-82, 40], [-74, 40], [-70, 16], [-72, -6], [-64, -26], [-50, -42], [-24, -48], ...GATE],
       [[94, 56], [82, 40], [74, 40], [70, 16], [72, -6], [64, -26], [50, -42], [24, -48], ...GATE],
@@ -150,7 +154,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Funnel',
     blurb: 'Three bridges, then the hosts pour into one twisting trunk: splash damage paradise, but nothing else stops them.',
-    jitter: 0.8, hpMul: 0.95,
+    jitter: 0.8, hpMul: 1.1,
     roads: [
       [[-90, 92], [-66, 74], [-52, 56], [-46, 40], [-44, 16], [-42, -8], [-26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
       [[90, 92], [66, 74], [52, 56], [46, 40], [44, 16], [42, -8], [26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
@@ -160,7 +164,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Crossing',
     blurb: 'Two roads braid over each other at two crossroads; a tower on a crossing hits both hosts twice.',
-    jitter: 0.6, hpMul: 0.9,
+    jitter: 0.6, hpMul: 1,
     roads: [
       [[-92, 92], [-64, 84], [-30, 72], [0, 62], [26, 52], [38, 40], [36, 16], [36, -6], [20, -18], [0, -26], [-20, -34], [-26, -44], [-10, -46], ...GATE],
       [[92, 92], [64, 84], [30, 72], [0, 62], [-26, 52], [-38, 40], [-36, 16], [-36, -6], [-20, -18], [0, -26], [20, -34], [26, -44], [10, -46], ...GATE],
@@ -170,7 +174,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Coil',
     blurb: 'The main road loops over itself three times; towers inside a loop shoot the same host on every lap.',
-    jitter: 0.3, hpMul: 1.1,
+    jitter: 0.3, hpMul: 0.95,
     roads: [
       [[-97, 58], [-90, 50], ...loops(-82, 46, 0, 7.5, 17, 2), [26, 46], [36, 42], [40, 36], [38, 16], [36, -6],
         ...loops(30, -12, 180, 5, 12, 1, 1), [-12, -14], [-24, -24], [-22, -40], [-8, -46], ...GATE],
@@ -180,7 +184,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Ring',
     blurb: 'Every host must circle a walled hill before the gate: the hill sees the whole ring, the ring sees every tower.',
-    jitter: 0.3, hpMul: 1.2, sharedRoad: true,
+    jitter: 0.3, hpMul: 1.3, sharedRoad: true,
     lift: (x, z) => 5 * (1 - smoothstep(4, 11, hypot2(x - 14, z + 30))),
     roads: [
       [[-92, 88], [-70, 70], [-56, 56], [-44, 40], [-40, 16], [-36, -6], [-20, -14], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
@@ -191,7 +195,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Descent',
     blurb: 'Two roads zig-zag down a terraced mountainside: the high terraces outrange everything, the hairpins are killing floors.',
-    jitter: 0.4, hpMul: 0.95,
+    jitter: 0.4, hpMul: 1,
     lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
     roads: [
       DESCENT,
@@ -201,7 +205,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Braid',
     blurb: 'All three hosts knot at a single bridge, then unravel around two islands: break the bridge or garrison the isles.',
-    jitter: 0.5, hpMul: 0.95,
+    jitter: 0.5, hpMul: 1.05,
     roads: [
       [[-92, 90], [-70, 78], [-40, 74], [-22, 60], [-6, 50], [0, 40], [0, 16], [0, -8], [-14, -16], [-30, -26], [-30, -40], [-12, -46], ...GATE],
       [[0, 98], [10, 84], [-4, 68], [2, 54], [0, 40], [0, 16], [0, -8], [2, -22], [-2, -36], ...GATE],
