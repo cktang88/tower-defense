@@ -129,7 +129,8 @@ export class World implements HordeView {
   eStuck = new Float32Array(MAX_ENEMIES); // seconds without forward progress (watchdog)
   eBestS = new Float32Array(MAX_ENEMIES);
   eVuln = new Float32Array(MAX_ENEMIES);
-  ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2 // 'Steam' reaction: +30% damage taken while > 0
+  ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2
+  eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
   /** destructible bridges: hp, max hp, seconds until rebuilt (0 = standing) */
@@ -222,7 +223,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -639,8 +640,10 @@ export class World implements HordeView {
         if (this.eAffix[i] & AFFIX.frozenSoul) break;
         this.eChill[i] += 1 * power;
         this.eFx[i] |= 2;
-        if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && def.kind !== 'boss') {
+        if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && def.kind !== 'boss' && this.time >= this.eNextFreeze[i]) {
           this.eFrozen[i] = def.mass >= 8 ? 0.8 : 1.8;
+          // diminishing returns: a thaw window so heavy units can't be frozen forever
+          this.eNextFreeze[i] = this.time + this.eFrozen[i] + (def.mass >= 8 ? 2.5 : 1.0);
           this.eChill[i] = 0;
         }
         break;
