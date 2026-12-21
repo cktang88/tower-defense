@@ -283,6 +283,8 @@ export class UI {
         <li>Certain combinations are <b>Evolutions</b> (e.g. Stormgun, Cluster Sun, Event Horizon, Lighthouse of Ruin) that gain +25% damage and a codex entry.</li>
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
         <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
+        <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
+        <li><b>Harvest</b> elite champions for <b>Cores</b> and socket two into any tower. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
         <li>Gravity throws enemies; throw them into the <b>chasm</b> for double gold. Frozen enemies <b>shatter</b>. Venom <b>spreads</b>. Fire <b>catches</b>.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
@@ -378,6 +380,7 @@ export class UI {
         <span>Shatters</span><span>${s.shatters.toLocaleString()}</span>
         <span>Bonus casts</span><span>${s.triggers.toLocaleString()}</span>
         <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
+        <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
         <span>Relics</span><span>${r.relics.length}</span>
         <span>Essence earned</span><span>✧ ${r.essence}</span>
       </div>

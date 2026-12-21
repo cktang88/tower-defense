@@ -132,6 +132,11 @@ export class World implements HordeView {
   ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2 // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
+  /** destructible bridges: hp, max hp, seconds until rebuilt (0 = standing) */
+  bridgeHp: number[] = [];
+  bridgeMax: number[] = [];
+  bridgeDown: number[] = [];
+  stats2 = { bridgesBroken: 0 };
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
   /** Ascension difficulty multipliers (set by the game layer) */
@@ -178,6 +183,7 @@ export class World implements HordeView {
   constructor(map: MapData, seed = 1) {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
+    for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); }
     for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
     // road sample points for mine layers
     for (const p of map.paths) for (let s = 4; s < p.length - 8; s += 3) {
@@ -325,7 +331,7 @@ export class World implements HordeView {
         this.eSpin[i] += dt * (6 + Math.hypot(this.eVx[i], this.eVz[i]) * 0.4);
         this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
         this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
-        const g = heightAt(map, this.eX[i], this.eZ[i]);
+        const g = this.groundH(this.eX[i], this.eZ[i]);
         if (this.eY[i] <= CHASM_FLOOR + 1.5) { this.kill(i, 'gravity', this.eLastTower[i], 0, true); continue; }
         if (this.eY[i] <= g && this.eVy[i] < 0) {
           const impact = -this.eVy[i];
@@ -354,6 +360,14 @@ export class World implements HordeView {
         pathPoint(p, this.eS[i] + 3.5, P);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
+        if (this.anyBridgeDown) {
+          const bt = this.bridgeAt(tx, tz);
+          if (bt >= 0 && this.bridgeDown[bt] > 0 && this.bridgeAt(this.eX[i], this.eZ[i]) < 0) {
+            // the span ahead is gone: mill about at the edge (horde compression)
+            this.eVx[i] *= 0.8; this.eVz[i] *= 0.8; this.eStuck[i] = 0;
+            continue;
+          }
+        }
       }
       let dx = tx - this.eX[i], dz = tz - this.eZ[i];
       const dl = Math.hypot(dx, dz) || 1;
@@ -381,8 +395,8 @@ export class World implements HordeView {
         const p = map.paths[this.ePath[i]];
         pathPoint(p, this.eS[i], P);
         this.eS[i] += Math.max(-0.5 * moved, mx * P.tx + mz * P.tz);
-        const g = heightAt(map, this.eX[i], this.eZ[i]);
-        if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge
+        const g = this.anyBridgeDown ? this.groundH(this.eX[i], this.eZ[i]) : heightAt(map, this.eX[i], this.eZ[i]);
+        if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge (or it fell)
         this.eY[i] = g;
         if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
         // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
@@ -400,6 +414,58 @@ export class World implements HordeView {
         }
       }
     }
+  }
+
+  /** index of the bridge deck under (x, z), or -1 */
+  bridgeAt(x: number, z: number): number {
+    const bs = this.map.bridges;
+    for (let b = 0; b < bs.length; b++) {
+      const br = bs[b];
+      const dx = x - br.x, dz = z - br.z;
+      const along = dx * Math.sin(br.angle) + dz * Math.cos(br.angle);
+      const across = dx * Math.cos(br.angle) - dz * Math.sin(br.angle);
+      if (Math.abs(along) < br.halfLength && Math.abs(across) < br.halfWidth + 0.6) return b;
+    }
+    return -1;
+  }
+
+  /** terrain height, except a collapsed bridge drops into the abyss */
+  groundH(x: number, z: number): number {
+    if (this.bridgeDown.length) { const b = this.bridgeAt(x, z); if (b >= 0 && this.bridgeDown[b] > 0) return CHASM_FLOOR - 6; }
+    return heightAt(this.map, x, z);
+  }
+
+  /** heavy blasts crack bridges; at 0 hp the span collapses and everything on it falls */
+  private damageBridges(x: number, z: number, radius: number, gen: number) {
+    if (radius < 2.5) return;
+    const bs = this.map.bridges;
+    for (let b = 0; b < bs.length; b++) {
+      if (this.bridgeDown[b] > 0) continue;
+      const br = bs[b];
+      if (Math.hypot(x - br.x, z - br.z) > br.halfLength + radius) continue;
+      this.bridgeHp[b] -= radius * (gen <= 1 ? 1 : 0.5);
+      if (this.bridgeHp[b] <= 0) this.collapseBridge(b);
+    }
+  }
+
+  collapseBridge(b: number) {
+    const br = this.map.bridges[b];
+    this.bridgeDown[b] = 18;
+    this.bridgeMax[b] += 35;
+    this.stats2.bridgesBroken++;
+    let n = 0;
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i] || this.eAir[i] || this.ePath[i] < 0) continue;
+      if (this.bridgeAt(this.eX[i], this.eZ[i]) !== b) continue;
+      this.eAir[i] = 1; this.eVy[i] = 2 + this.rnd() * 3; this.eVx[i] *= 0.3; this.eVz[i] *= 0.3; n++;
+    }
+    const y = heightAt(this.map, br.x, br.z);
+    for (let k = -2; k <= 2; k++) {
+      const ex = br.x + Math.sin(br.angle) * k * br.halfLength * 0.45, ez = br.z + Math.cos(br.angle) * k * br.halfLength * 0.45;
+      this.events.push({ t: 'explode', x: ex, y, z: ez, element: k % 2 ? 'fire' : 'gravity', radius: 5 });
+      this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
+    }
+    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} foes plunge into the abyss` : ''} — the horde must wait for repairs`);
   }
 
   /** Boss phase transitions at 66% and 33% health: war cry, reinforcements, last stand. */
@@ -1169,6 +1235,7 @@ export class World implements HordeView {
 
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean) {
     this.events.push({ t: 'explode', x, y, z, element, radius });
+    this.damageBridges(x, z, radius, gen);
     const t = this.towerById(towerId);
     this.near(x, z, radius);
     const hits = this.query.slice();
@@ -1496,8 +1563,18 @@ export class World implements HordeView {
   // =====================================================================
   waveGoldMul = 1;
 
+  get anyBridgeDown() { return this.bridgeDownCount > 0; }
+  private bridgeDownCount = 0;
+
   tick(dt: number) {
     this.time += dt;
+    this.bridgeDownCount = 0;
+    for (let b = 0; b < this.bridgeDown.length; b++) {
+      if (this.bridgeDown[b] <= 0) continue;
+      this.bridgeDown[b] -= dt;
+      if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.announcements.push('The Foundry golems have rebuilt a bridge'); }
+      else this.bridgeDownCount++;
+    }
     this.triggerBudget = 260;
     this.beams.length = 0;
     // spawner

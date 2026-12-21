@@ -1,7 +1,7 @@
 // Headless simulation checks: run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap, canBuild, heightAt, FORTRESS } from '../src/sim/map';
+import { generateMap, canBuild, heightAt, FORTRESS, pathPoint as require_pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { planWave, launchWave, adaptResistances, waveCount } from '../src/sim/waves';
@@ -178,4 +178,27 @@ test('elites drop harvestable cores that graft onto towers', async () => {
   assert.equal(w.coreDrops.length, 1);
   assert.equal(w.coreDrops[0].id, 'hasted');
   assert.ok(CORE_BY_ID.hasted);
+});
+
+test('blasts collapse bridges: enemies on the span fall, others wait, then it is rebuilt', () => {
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  const br = map.bridges[0];
+  assert.ok(br, 'map has bridges');
+  // put goblins on the bridge deck by walking the path to it
+  const pathIdx = 0;
+  const p = map.paths[pathIdx];
+  let sOn = 0;
+  for (let s = 0; s < p.length; s += 0.5) { const P = { x: 0, z: 0, tx: 0, tz: 0 }; (require_pathPoint as any)(p, s, P); if (w.bridgeAt(P.x, P.z) === 0) { sOn = s; break; } }
+  assert.ok(sOn > 0);
+  const onBridge = w.spawn(ENEMY_INDEX.orc, pathIdx, 0, 100, sOn + 2);
+  const before = w.spawn(ENEMY_INDEX.orc, pathIdx, 0, 100, Math.max(0, sOn - 12));
+  for (let k = 0; k < 40; k++) w.explode(br.x, 0, br.z, 5, 0, 'fire', 0, 1, 0, false);
+  assert.ok(w.bridgeDown[0] > 0, 'collapsed');
+  for (let k = 0; k < 30 * 4; k++) w.tick(1 / 30);
+  assert.equal(w.eAlive[onBridge], 0, 'enemy on the span fell to its death');
+  assert.equal(w.eAlive[before], 1, 'enemy before the gap waits');
+  assert.ok(w.bridgeAt(w.eX[before], w.eZ[before]) < 0, 'and did not step onto the missing span');
+  for (let k = 0; k < 30 * 16; k++) w.tick(1 / 30);
+  assert.equal(w.bridgeDown[0], 0, 'rebuilt');
 });
