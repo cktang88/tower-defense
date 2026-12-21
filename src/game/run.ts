@@ -1,0 +1,195 @@
+// Roguelike run layer: unlocks, drafts, relics, named evolutions, Cataclysm abilities, meta progression.
+import {
+  ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT,
+  type Recipe, type ModId, type ElementId,
+} from '../sim/components';
+import type { World } from '../sim/world';
+import { mulberry32, shuffle } from '../sim/rng';
+
+// ---------------------------------------------------------------------------------------------
+// Relics: run-wide rule changes. Not balanced, on purpose.
+// ---------------------------------------------------------------------------------------------
+export interface RelicDef { id: string; name: string; icon: string; rarity: 0 | 1 | 2 | 3; blurb: string; apply(w: World): void }
+
+export const RELICS: RelicDef[] = [
+  { id: 'capitalism', name: 'Ledger of Ruin', icon: '¤', rarity: 2, blurb: 'Capitalism becomes a weapon: +1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
+  { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Bonus casts may recurse 2 generations deeper. Trigger chance x1.5.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
+  { id: 'shatterglass', name: 'Shatterglass Heart', icon: '❆', rarity: 1, blurb: 'Every frozen enemy that dies bursts into 4 frost shards.', apply: (w) => { w.relics.shatterglass = true; } },
+  { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'Venom jumps to neighbours at full strength on death.', apply: (w) => { w.relics.plague = true; } },
+  { id: 'chainreaction', name: 'Volatile Reagents', icon: '✹', rarity: 2, blurb: 'Explosions have a 25% chance to echo into another explosion.', apply: (w) => { w.relics.chainReaction = true; } },
+  { id: 'twinsouls', name: 'Twin Souls', icon: '♊', rarity: 2, blurb: 'Familiars that kill have a 50% chance to split in two.', apply: (w) => { w.relics.twinSouls = true; } },
+  { id: 'kinetic', name: 'Kinetic Battery', icon: '⇶', rarity: 1, blurb: 'Accelerating shots gain twice the damage from speed.', apply: (w) => { w.relics.kineticBattery = true; } },
+  { id: 'horizon', name: 'Event Horizon Lens', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
+  { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, blurb: 'Burning enemies ignite everything within 5m when they die.', apply: (w) => { w.relics.pyre = true; } },
+  { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+1 gold from every kill.', apply: (w) => { w.relics.midas = true; } },
+  { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: 'All towers +20% range.', apply: (w) => { w.bonuses.rangeMul *= 1.2; } },
+  { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: 'All towers +25% damage.', apply: (w) => { w.bonuses.damageMul *= 1.25; } },
+  { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: 'All towers +20% fire rate.', apply: (w) => { w.bonuses.rateMul *= 1.2; } },
+  { id: 'conductor', name: 'Storm Conductor', icon: 'ϟ', rarity: 1, blurb: 'Every chain jumps to 2 more enemies.', apply: (w) => { w.bonuses.extraChain += 2; } },
+  { id: 'sunder', name: 'Sundering Rounds', icon: '➶', rarity: 1, blurb: 'Everything pierces 2 more enemies.', apply: (w) => { w.bonuses.extraPierce += 2; } },
+  { id: 'hydra', name: 'Hydra Core', icon: '✣', rarity: 3, blurb: 'Fractured shots split one more time.', apply: (w) => { w.bonuses.extraSplitDepth += 1; } },
+  { id: 'overgrowth', name: 'Overgrowth Rune', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
+  { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
+  { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: 'Enemies have +25% HP. Towers +40% damage. Essence x1.5.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.4; } },
+  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+70% damage, but the Foundry Heart loses 30 max integrity.', apply: (w) => { w.bonuses.damageMul *= 1.7; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
+  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: 'Restore 30 integrity and +20 max integrity.', apply: (w) => { w.maxLives += 20; w.lives = Math.min(w.maxLives, w.lives + 30); } },
+];
+export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
+
+// ---------------------------------------------------------------------------------------------
+// Named evolutions: discovered combinations that get a title, a codex entry and +25% damage.
+// ---------------------------------------------------------------------------------------------
+export interface Evolution { id: string; name: string; blurb: string; match(r: Recipe): boolean }
+const has = (r: Recipe, m: ModId) => r.mods.includes(m);
+const el = (r: Recipe, e: ElementId) => r.element === e || r.element2 === e;
+
+export const EVOLUTIONS: Evolution[] = [
+  { id: 'stormgun', name: 'Stormgun', blurb: 'A gatling that fires lightning: the army becomes one circuit.', match: (r) => r.delivery === 'bolt' && el(r, 'lightning') && (has(r, 'chain') || has(r, 'bounce')) },
+  { id: 'clustersun', name: 'Cluster Sun', blurb: 'Flaming orbs that burst into smaller flaming orbs that burst again.', match: (r) => r.delivery === 'cannon' && el(r, 'fire') && r.mods.filter((m) => m === 'split').length >= 2 },
+  { id: 'eventhorizon', name: 'Event Horizon', blurb: 'Black holes that stun, lift and fling the horde.', match: (r) => el(r, 'gravity') && (has(r, 'vortex') || (r.when !== 'none' && r.what === 'singularity')) },
+  { id: 'shatterstorm', name: 'Shatterstorm', blurb: 'Frozen enemies become cascading fragmentation bombs.', match: (r) => el(r, 'frost') && has(r, 'shatter') && (has(r, 'explosive') || r.delivery === 'cannon' || r.delivery === 'nova') },
+  { id: 'plagueengine', name: 'Plague Engine', blurb: 'A self-spreading venom economy.', match: (r) => el(r, 'poison') && has(r, 'lingering') && (r.delivery === 'nova' || r.delivery === 'mine' || has(r, 'split')) },
+  { id: 'lighthouse', name: 'Lighthouse of Ruin', blurb: 'A rotating death laser sweeping the battlefield.', match: (r) => r.delivery === 'beam' && has(r, 'orbit') },
+  { id: 'hydrakiln', name: 'Hydra Kiln', blurb: 'An exponentially growing army of familiars.', match: (r) => r.delivery === 'summon' && has(r, 'duplicate') },
+  { id: 'capitalcannon', name: 'Market Crash', blurb: 'Capitalism, delivered ballistically.', match: (r) => el(r, 'gold') && (r.delivery === 'cannon' || r.delivery === 'meteor') },
+  { id: 'armageddon', name: 'Armageddon Engine', blurb: 'Meteors that call more meteors.', match: (r) => r.delivery === 'meteor' && (has(r, 'split') || r.what === 'meteor') && r.when !== 'none' },
+  { id: 'railgun', name: 'Railgun', blurb: 'A piercing beam that ramps to absurdity.', match: (r) => r.delivery === 'beam' && has(r, 'pierce') && has(r, 'accelerate') },
+  { id: 'boomerang', name: 'Boomerang Bastion', blurb: 'Shots that never stop coming back.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'return') && has(r, 'pierce') },
+  { id: 'prismlance', name: 'Prism Lance', blurb: 'Arcane crits that cast more crits.', match: (r) => el(r, 'arcane') && r.when === 'crit' },
+  { id: 'halo', name: 'Halo of Blades', blurb: 'Orbiting shots that grind the horde to paste.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'orbit') && (has(r, 'multishot') || has(r, 'growing')) },
+  { id: 'tesla', name: 'Tesla Cathedral', blurb: 'Arcs that chain into arcs that chain into arcs.', match: (r) => r.delivery === 'arc' && r.when === 'kill' && (r.what === 'chain' || r.what === 'recast') },
+  { id: 'firestorm', name: 'Firestorm Obelisk', blurb: 'Pulses of fire that leave burning ground and explode on kill.', match: (r) => r.delivery === 'nova' && el(r, 'fire') && (has(r, 'lingering') || r.what === 'nova') },
+  { id: 'steam', name: 'Steamworks', blurb: 'Grafted fire and frost: scalding steam.', match: (r) => el(r, 'fire') && el(r, 'frost') },
+  { id: 'railstorm', name: 'Gauss Tempest', blurb: 'Grafted gravity and lightning: enemies are railgunned into the sky.', match: (r) => el(r, 'gravity') && el(r, 'lightning') },
+];
+
+export function evolutionOf(r: Recipe): Evolution | null {
+  for (const e of EVOLUTIONS) if (e.match(r)) return e;
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cataclysm abilities: player-cast spells charged by kills
+// ---------------------------------------------------------------------------------------------
+export interface Ability { id: 'meteorstorm' | 'singularity' | 'tempest' | 'zero'; name: string; icon: string; cost: number; radius: number; blurb: string; key: string }
+export const ABILITIES: Ability[] = [
+  { id: 'meteorstorm', name: 'Meteor Storm', icon: '☄', cost: 100, radius: 12, key: 'Z', blurb: 'Rain 12 meteors on the target area.' },
+  { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'Tear open a colossal black hole for 5s, then fling everything.' },
+  { id: 'tempest', name: 'Tempest', icon: 'ϟ', cost: 80, radius: 18, key: 'C', blurb: 'Lightning chains through up to 120 enemies.' },
+  { id: 'zero', name: 'Absolute Zero', icon: '❄', cost: 90, radius: 16, key: 'V', blurb: 'Freeze everything in the area solid.' },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Meta progression (localStorage): unlock new components with Essence between runs
+// ---------------------------------------------------------------------------------------------
+export interface Meta {
+  essence: number;
+  unlocked: string[]; // part ids available at run start
+  evolutions: string[];
+  enemiesSeen: number[];
+  bestWave: number;
+  runs: number;
+  wins: number;
+  totalKills: number;
+  achievements: string[];
+  settings: { volume: number; shake: boolean; numbers: boolean; quality: string };
+}
+
+export type PartCat = 'delivery' | 'element' | 'mod' | 'when' | 'what';
+export const partKey = (cat: PartCat, id: string) => `${cat}:${id}`;
+export const STARTER_PARTS = [
+  'delivery:bolt', 'delivery:cannon', 'delivery:arc',
+  'element:fire', 'element:frost', 'element:lightning',
+  'mod:split', 'mod:multishot', 'mod:pierce', 'mod:rapid', 'mod:chain', 'mod:explosive',
+  'when:none', 'when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain',
+];
+
+const META_KEY = 'cataclysm-foundry-meta-v1';
+
+export function loadMeta(): Meta {
+  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, shake: true, numbers: true, quality: 'high' } };
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
+    if (!raw) return base;
+    const m = JSON.parse(raw);
+    return { ...base, ...m, settings: { ...base.settings, ...(m.settings || {}) } };
+  } catch { return base; }
+}
+
+export function saveMeta(m: Meta) {
+  try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* private mode */ }
+}
+
+/** cost in essence to unlock a part permanently */
+export function metaCost(id: string): number {
+  const p = partInfo(id);
+  return p ? [20, 45, 90, 160][p.rarity] : 999;
+}
+
+type PartLike = { name: string; icon: string; rarity: number; blurb: string; cost: number };
+const TABLES: Record<PartCat, Record<string, PartLike>> = {
+  delivery: DELIVERIES, element: ELEMENTS, mod: MODS, when: TRIGGER_WHEN, what: TRIGGER_WHAT,
+};
+export const CAT_LABEL: Record<PartCat, string> = { delivery: 'Delivery', element: 'Element', mod: 'Modifier', when: 'Trigger', what: 'Bonus Cast' };
+
+export function partInfo(key: string): PartLike | undefined {
+  const [cat, id] = key.split(':') as [PartCat, string];
+  return TABLES[cat]?.[id];
+}
+
+export function partCategory(key: string): PartCat {
+  return key.split(':')[0] as PartCat;
+}
+
+export const ALL_PART_IDS: string[] = [
+  ...ALL_DELIVERIES.map((x) => partKey('delivery', x)), ...ALL_ELEMENTS.map((x) => partKey('element', x)),
+  ...ALL_MODS.map((x) => partKey('mod', x)), ...ALL_WHEN.map((x) => partKey('when', x)), ...ALL_WHAT.map((x) => partKey('what', x)),
+];
+
+// ---------------------------------------------------------------------------------------------
+// Drafts
+// ---------------------------------------------------------------------------------------------
+export type DraftCard =
+  | { kind: 'part'; id: string }
+  | { kind: 'relic'; id: string }
+  | { kind: 'gold'; amount: number }
+  | { kind: 'integrity'; amount: number }
+  | { kind: 'ability'; amount: number };
+
+export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0): DraftCard[] {
+  const rnd = mulberry32(seed * 7 + wave * 131 + rerolls * 17);
+  const lockedParts = ALL_PART_IDS.filter((id) => !unlocked.has(id));
+  const relicPool = RELICS.filter((r) => !relics.includes(r.id) || r.id === 'heartstone' || r.id === 'whetstone' || r.id === 'leyline' || r.id === 'clockwork');
+  const cards: DraftCard[] = [];
+  const n = 3 + extra;
+  const weightRarity = (r: number) => [10, 6, 3, 1][r] * (1 + wave * 0.04 * r);
+  const pickWeighted = <T,>(items: T[], w: (t: T) => number): T | undefined => {
+    const total = items.reduce((s, x) => s + w(x), 0);
+    let roll = rnd() * total;
+    for (const x of items) { roll -= w(x); if (roll <= 0) return x; }
+    return items[items.length - 1];
+  };
+  const used = new Set<string>();
+  for (let k = 0; k < n * 4 && cards.length < n; k++) {
+    const r = rnd();
+    if (r < 0.5 && lockedParts.length) {
+      const id = pickWeighted(lockedParts.filter((p) => !used.has(p)), (p) => weightRarity(partInfo(p)?.rarity ?? 0));
+      if (id) { used.add(id); cards.push({ kind: 'part', id }); }
+    } else if (r < 0.85 && relicPool.length) {
+      const rel = pickWeighted(relicPool.filter((x) => !used.has(x.id)), (x) => weightRarity(x.rarity));
+      if (rel) { used.add(rel.id); cards.push({ kind: 'relic', id: rel.id }); }
+    } else if (r < 0.92 && !used.has('gold')) { used.add('gold'); cards.push({ kind: 'gold', amount: 120 + wave * 45 }); }
+    else if (r < 0.96 && !used.has('int')) { used.add('int'); cards.push({ kind: 'integrity', amount: 25 }); }
+    else if (!used.has('ab')) { used.add('ab'); cards.push({ kind: 'ability', amount: 100 }); }
+  }
+  return shuffle(rnd, cards);
+}
+
+export function randomRecipe(rnd: () => number, unlocked: Set<string>, slots: number): Recipe {
+  const pick = <T extends string>(cat: PartCat, arr: readonly T[]) => { const a = arr.filter((x) => unlocked.has(partKey(cat, x))); return a[Math.floor(rnd() * a.length)] ?? arr[0]; };
+  const mods: ModId[] = [];
+  const n = 1 + Math.floor(rnd() * slots);
+  for (let i = 0; i < n; i++) mods.push(pick('mod', ALL_MODS));
+  const when = pick('when', ALL_WHEN);
+  return { delivery: pick('delivery', ALL_DELIVERIES), element: pick('element', ALL_ELEMENTS), mods, when, what: pick('what', ALL_WHAT) };
+}

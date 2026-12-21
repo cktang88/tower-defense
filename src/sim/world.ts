@@ -1150,6 +1150,11 @@ export class World implements HordeView {
     if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.3, t.id);
   }
 
+  /** delayed explosion (meteors, player abilities) — respects pause and game speed */
+  schedule(x: number, z: number, delay: number, damage: number, radius: number, element: ElementId, towerId = 0, gen = 1) {
+    this.pending.push({ x, z, t: delay, damage, radius, element, towerId, gen });
+  }
+
   singularity(x: number, y: number, z: number, radius: number, life: number, dmg: number, towerId: number) {
     const r = this.relics.eventHorizon ? radius * 1.5 : radius;
     const l = this.relics.eventHorizon ? life * 1.5 : life;

@@ -1,0 +1,510 @@
+// Game controller: owns the World and the run, exposes actions for the UI and input.
+import { World } from '../sim/world';
+import { generateMap, heightAt, canBuild, type MapData, type BiomeId } from '../sim/map';
+import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
+import { recipeCost, compileRecipe } from '../sim/recipe';
+import { ALL_MODS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
+import { ENEMY_TYPES } from '../sim/enemies';
+import type { Tower } from '../sim/types';
+import { mulberry32 } from '../sim/rng';
+import {
+  RELIC_BY_ID, rollDraft, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
+  type DraftCard, type Meta, type Ability,
+} from './run';
+
+export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
+
+export interface RunState {
+  seed: number;
+  wave: number; // waves completed
+  phase: Phase;
+  unlocked: Set<string>;
+  relics: string[];
+  blueprints: Recipe[];
+  mana: number; // Cataclysm charge
+  draft: DraftCard[] | null;
+  rerolls: number;
+  greed: number;
+  adapted: ElementId | null;
+  essence: number;
+  elitesKilled: number;
+  endless: boolean;
+  plan: WavePlan;
+  waveTime: number;
+  callEarlyBonus: number;
+  log: { t: number; text: string; kind: 'info' | 'good' | 'bad' | 'epic' }[];
+}
+
+const MUTATIONS = [
+  'Wild Magic: element shifts every shot',
+  'Feral Aim: fires at random enemies, +50% damage',
+  'Unstable Core: +60% damage, 5% chance per shot to self-overheat',
+  'Echoing: every hit has 10% to repeat',
+  'Hungry: gains +1% damage per kill (permanent)',
+];
+
+const SAVE_KEY = 'cataclysm-foundry-run-v1';
+
+export function defaultBlueprints(): Recipe[] {
+  return [
+    { delivery: 'bolt', element: 'lightning', mods: ['chain'], when: 'none', what: 'nova' },
+    { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'none', what: 'nova' },
+    { delivery: 'arc', element: 'frost', mods: [], when: 'kill', what: 'nova' },
+    { delivery: 'bolt', element: 'fire', mods: ['rapid', 'pierce'], when: 'none', what: 'nova' },
+    { delivery: 'cannon', element: 'frost', mods: ['explosive'], when: 'none', what: 'nova' },
+    { delivery: 'arc', element: 'lightning', mods: ['multishot'], when: 'hit', what: 'chain' },
+  ];
+}
+
+export class Game {
+  map!: MapData;
+  world!: World;
+  run!: RunState;
+  meta: Meta = loadMeta();
+  speed = 1;
+  paused = false;
+  listeners = new Set<() => void>();
+  toasts: { text: string; kind: string; t: number }[] = [];
+  biome: BiomeId = 'barrows';
+  private uiClock = 0;
+
+  on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const f of this.listeners) f(); }
+  toast(text: string, kind: 'info' | 'good' | 'bad' | 'epic' = 'info') {
+    this.toasts.push({ text, kind, t: performance.now() });
+    if (this.run) this.run.log.push({ t: this.run.wave, text, kind });
+    if (this.toasts.length > 6) this.toasts.shift();
+    this.emit();
+  }
+
+  newRun(seed = (Math.random() * 1e6) | 0, opts: { startWave?: number } = {}) {
+    this.biome = 'barrows';
+    this.map = generateMap(seed, this.biome);
+    this.world = new World(this.map, seed);
+    this.run = {
+      seed, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
+      blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
+      mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
+      plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
+    };
+    while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
+    if (opts.startWave && opts.startWave > 1) {
+      this.run.wave = opts.startWave - 1;
+      this.world.gold += 250 * opts.startWave;
+      this.run.plan = planWave(opts.startWave, seed);
+    }
+    this.meta.runs++;
+    saveMeta(this.meta);
+    this.emit();
+  }
+
+  recipeUnlocked(r: Recipe, set = this.run.unlocked) {
+    if (!set.has(partKey('delivery', r.delivery)) || !set.has(partKey('element', r.element))) return false;
+    for (const m of r.mods) if (!set.has(partKey('mod', m))) return false;
+    if (r.when !== 'none' && (!set.has(partKey('when', r.when)) || !set.has(partKey('what', r.what)))) return false;
+    return true;
+  }
+
+  get nextWaveNumber() { return this.run.wave + 1; }
+  get act() { return Math.min(4, Math.ceil(this.nextWaveNumber / WAVES_PER_ACT)); }
+
+  // ------------------------------------------------------------------ waves
+  startWave() {
+    const r = this.run;
+    if (r.phase !== 'build' && r.phase !== 'wave') return;
+    const n = this.nextWaveNumber;
+    const plan = planWave(n, r.seed, r.greed);
+    this.world.relics.greed = r.greed;
+    launchWave(this.world, plan);
+    r.plan = plan;
+    r.phase = 'wave';
+    r.waveTime = 0;
+    r.wave = n;
+    this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info');
+    this.emit();
+  }
+
+  /** call the next wave while this one is still marching: bonus gold, mana */
+  callEarly() {
+    if (this.run.phase !== 'wave' || this.world.spawnQueue.length > 0) return;
+    const bonus = Math.round(30 + this.run.wave * 8);
+    this.world.gold += bonus;
+    this.run.mana = Math.min(300, this.run.mana + 15);
+    this.toast(`Called early: +${bonus} gold`, 'good');
+    this.finishWave(true);
+    this.startWave();
+  }
+
+  setGreed(n: number) {
+    this.run.greed = Math.max(0, Math.min(5, n));
+    this.run.plan = planWave(this.nextWaveNumber, this.run.seed, this.run.greed);
+    this.emit();
+  }
+
+  private finishWave(silent = false) {
+    const r = this.run;
+    const adapted = adaptResistances(this.world);
+    r.adapted = adapted;
+    if (adapted && !silent) this.toast(`The horde adapts: +10% ${adapted} resistance`, 'bad');
+    r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
+    r.elitesKilled += this.world.essenceDrops;
+    this.world.essenceDrops = 0;
+    r.greed = 0;
+    this.world.relics.greed = 0;
+    this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
+    const interest = Math.min(60, Math.floor(this.world.gold * 0.05));
+    if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
+    if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
+      r.phase = 'victory';
+      this.endRun(true);
+      return;
+    }
+    if (r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES) {
+      const biomes: BiomeId[] = ['barrows', 'frost', 'inferno'];
+      this.biome = biomes[Math.min(2, r.wave / WAVES_PER_ACT)];
+      this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic');
+    }
+    if (!silent) {
+      r.phase = 'draft';
+      r.rerolls = 0;
+      r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0);
+    }
+    r.plan = planWave(this.nextWaveNumber, r.seed);
+    this.autosave();
+  }
+
+  continueEndless() {
+    this.run.endless = true;
+    this.run.phase = 'build';
+    this.emit();
+  }
+
+  // ------------------------------------------------------------------ drafts
+  chooseDraft(i: number) {
+    const r = this.run;
+    const c = r.draft?.[i];
+    if (!c) return;
+    switch (c.kind) {
+      case 'part': r.unlocked.add(c.id); this.toast(`New rune: ${c.id.split(':')[1]}`, 'good'); break;
+      case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic'); break;
+      case 'gold': this.world.gold += c.amount; break;
+      case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
+      case 'ability': r.mana = Math.min(300, r.mana + c.amount); break;
+    }
+    r.draft = null;
+    r.phase = 'build';
+    this.autosave();
+    this.emit();
+  }
+
+  rerollCost() { return 25 * Math.pow(2, this.run.rerolls); }
+  reroll() {
+    const r = this.run;
+    const cost = this.rerollCost();
+    if (this.world.gold < cost || !r.draft) return;
+    this.world.gold -= cost;
+    r.rerolls++;
+    r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, r.rerolls);
+    this.emit();
+  }
+  skipDraft() {
+    const g = 60 + this.run.wave * 15;
+    this.world.gold += g;
+    this.run.draft = null;
+    this.run.phase = 'build';
+    this.toast(`Scrapped the offer for ${g} gold`, 'info');
+    this.emit();
+  }
+
+  // ------------------------------------------------------------------ towers
+  canPlace(x: number, z: number): boolean {
+    if (!canBuild(this.map, x, z)) return false;
+    for (const t of this.world.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
+    return true;
+  }
+
+  placeTower(recipe: Recipe, x: number, z: number): Tower | null {
+    const cost = recipeCost(recipe);
+    if (this.world.gold < cost) { this.toast('Not enough gold', 'bad'); return null; }
+    if (!this.canPlace(x, z)) { this.toast('Cannot build there', 'bad'); return null; }
+    this.world.gold -= cost;
+    const t = this.world.placeTower(recipe, x, z);
+    (t as Tower & { invested?: number }).invested = cost;
+    this.discover(t);
+    this.emit();
+    return t;
+  }
+
+  private discover(t: Tower) {
+    const evo = evolutionOf(t.recipe);
+    (t as Tower & { evolution?: string }).evolution = evo?.name;
+    if (evo) {
+      t.stats.damage *= 1.25;
+      if (!this.meta.evolutions.includes(evo.id)) {
+        this.meta.evolutions.push(evo.id);
+        saveMeta(this.meta);
+        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic');
+      }
+    }
+  }
+
+  invested(t: Tower) { return (t as Tower & { invested?: number }).invested ?? recipeCost(t.recipe); }
+
+  sellTower(id: number) {
+    const t = this.world.towerById(id);
+    if (!t) return;
+    const refund = Math.round(this.invested(t) * (this.run.phase === 'wave' ? 0.6 : 0.8));
+    this.world.gold += refund;
+    this.world.removeTower(id);
+    this.toast(`Sold for ${refund} gold`);
+    this.emit();
+  }
+
+  levelCost(t: Tower) { return Math.round(40 * Math.pow(t.level, 1.45)); }
+  buyLevel(id: number) {
+    const t = this.world.towerById(id);
+    if (!t || t.level >= 10) return;
+    const c = this.levelCost(t);
+    if (this.world.gold < c) return;
+    this.world.gold -= c;
+    (t as Tower & { invested?: number }).invested = this.invested(t) + c;
+    t.level++;
+    this.world.recompile(t);
+    this.discover(t);
+    this.world.events.push({ t: 'levelup', towerId: t.id });
+    this.emit();
+  }
+
+  reforge(id: number, recipe: Recipe): boolean {
+    const t = this.world.towerById(id);
+    if (!t) return false;
+    const diff = recipeCost(recipe) - recipeCost(t.recipe);
+    const cost = Math.max(0, diff) + 15;
+    if (this.world.gold < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
+    this.world.gold -= cost;
+    if (diff < 0) this.world.gold += Math.round(-diff * 0.5);
+    const keep2 = t.recipe.element2;
+    t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
+    (t as Tower & { invested?: number }).invested = this.invested(t) + Math.max(0, diff);
+    this.world.recompile(t);
+    this.discover(t);
+    this.emit();
+    return true;
+  }
+
+  graftCost() { return 120; }
+  /** fuse tower b into tower a: a gains b's element as a second element and its modifiers (up to slots+2). */
+  graft(aId: number, bId: number): boolean {
+    const a = this.world.towerById(aId), b = this.world.towerById(bId);
+    if (!a || !b || a === b) return false;
+    if (this.world.gold < this.graftCost()) { this.toast('Grafting needs 120 gold', 'bad'); return false; }
+    this.world.gold -= this.graftCost();
+    const mods = [...a.recipe.mods, ...b.recipe.mods].slice(0, a.stats.slots + 2) as ModId[];
+    a.recipe = { ...a.recipe, element2: b.recipe.element !== a.recipe.element ? b.recipe.element : b.recipe.element2, mods };
+    if (a.recipe.when === 'none' && b.recipe.when !== 'none') { a.recipe.when = b.recipe.when; a.recipe.what = b.recipe.what; }
+    a.level = Math.max(a.level, b.level);
+    (a as Tower & { invested?: number }).invested = this.invested(a) + this.invested(b);
+    this.world.removeTower(bId);
+    this.world.recompile(a);
+    this.discover(a);
+    this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic');
+    this.emit();
+    return true;
+  }
+
+  mutateCost() { return 150; }
+  mutate(id: number) {
+    const t = this.world.towerById(id);
+    if (!t || t.mutation) return;
+    if (this.world.gold < this.mutateCost()) { this.toast('Mutation needs 150 gold', 'bad'); return; }
+    this.world.gold -= this.mutateCost();
+    const rnd = mulberry32(this.run.seed + id * 31 + this.run.wave);
+    const extra = ALL_MODS.filter((m) => this.run.unlocked.has(partKey('mod', m)) || MODS[m].rarity >= 2);
+    const m = extra[Math.floor(rnd() * extra.length)];
+    t.recipe.mods.push(m);
+    t.mutation = MUTATIONS[Math.floor(rnd() * MUTATIONS.length)];
+    this.world.recompile(t);
+    t.stats.damage *= 1.5;
+    this.toast(`Mutation: ${MODS[m].name} + ${t.mutation}`, 'epic');
+    this.emit();
+  }
+
+  toggleOverclock(id: number) {
+    const t = this.world.towerById(id);
+    if (!t || t.disabled > 0) return;
+    t.overclock = !t.overclock;
+    this.emit();
+  }
+
+  cycleTarget(id: number) {
+    const t = this.world.towerById(id);
+    if (!t) return;
+    const modes: Tower['targetMode'][] = ['first', 'strong', 'cluster', 'last'];
+    t.targetMode = modes[(modes.indexOf(t.targetMode) + 1) % modes.length];
+    this.emit();
+  }
+
+  // ------------------------------------------------------------------ Cataclysm abilities
+  castAbility(a: Ability, x: number, z: number): boolean {
+    const r = this.run;
+    if (r.mana < a.cost || r.phase !== 'wave') return false;
+    r.mana -= a.cost;
+    const w = this.world;
+    const y = heightAt(this.map, x, z);
+    const power = 60 + r.wave * 28;
+    switch (a.id) {
+      case 'meteorstorm':
+        w.events.push({ t: 'cast', spell: 'meteor', element: 'fire', x0: x, y0: y + 30, z0: z + 10, x1: x, y1: y + 1, z1: z, power: 3 });
+        for (let k = 0; k < 12; k++) {
+          const ang = Math.random() * Math.PI * 2, rad = Math.random() * a.radius;
+          const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
+          w.events.push({ t: 'meteorWarn', x: mx, y: heightAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
+          w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, 4.5, 'fire');
+        }
+        break;
+      case 'singularity':
+        w.singularity(x, y + 3.5, z, a.radius, 5, power * 0.8, 0);
+        w.events.push({ t: 'cast', spell: 'tornado', element: 'gravity', x0: x, y0: y + 20, z0: z, x1: x, y1: y + 1, z1: z, power: 2 });
+        break;
+      case 'tempest': {
+        w.events.push({ t: 'cast', spell: 'storm', element: 'lightning', x0: x, y0: y + 25, z0: z, x1: x, y1: y + 1, z1: z, power: 2 });
+        const hits = w.near(x, z, a.radius).slice(0, 120);
+        let px = x, py = y + 18, pz = z;
+        for (const i of hits) {
+          const ny = w.hitY(i);
+          w.events.push({ t: 'arc', x0: px, y0: py, z0: pz, x1: w.eX[i], y1: ny, z1: w.eZ[i], element: 'lightning' });
+          w.hurt(i, power, 'lightning', 0, false, 1);
+          px = w.eX[i]; py = ny; pz = w.eZ[i];
+        }
+        break;
+      }
+      case 'zero': {
+        w.events.push({ t: 'nova', x, y: y + 1, z, radius: a.radius, element: 'frost' });
+        w.events.push({ t: 'cast', spell: 'nova', element: 'frost', x0: x, y0: y + 1, z0: z, x1: x + 1, y1: y + 1, z1: z, power: 2 });
+        for (const i of w.near(x, z, a.radius).slice()) {
+          if (ENEMY_TYPES[w.eType[i]].kind !== 'boss') w.eFrozen[i] = 4;
+          w.hurt(i, power * 0.4, 'frost', 0, false, 1);
+        }
+        break;
+      }
+    }
+    this.emit();
+    return true;
+  }
+
+  // ------------------------------------------------------------------ tick
+  update(realDt: number) {
+    if (!this.run || this.paused) return;
+    const r = this.run;
+    if (r.phase !== 'wave' && r.phase !== 'build') return;
+    const dt = Math.min(realDt, 0.05) * this.speed;
+    // sub-step at high speed for stable physics
+    const steps = Math.ceil(dt / (1 / 30));
+    const killsBefore = this.world.stats.kills;
+    for (let s = 0; s < steps; s++) this.world.tick(dt / steps);
+    const kills = this.world.stats.kills - killsBefore;
+    r.mana = Math.min(300, r.mana + kills * 0.12 + dt * 0.4);
+    if (r.phase === 'wave') {
+      r.waveTime += dt;
+      if (this.world.lives <= 0) { r.phase = 'defeat'; this.endRun(false); this.emit(); return; }
+      if (!this.world.waveActive()) {
+        this.toast(`Wave ${r.wave} cleared`, 'good');
+        this.finishWave();
+        this.emit();
+      }
+    }
+    this.uiClock += realDt;
+    if (this.uiClock > 0.2) { this.uiClock = 0; this.emit(); }
+  }
+
+  private endRun(win: boolean) {
+    const r = this.run;
+    const bonus = win ? 100 : 0;
+    const mul = r.relics.includes('bloodmoon') ? 1.5 : 1;
+    const earned = Math.round((r.essence + bonus) * mul);
+    this.meta.essence += earned;
+    r.essence = earned;
+    this.meta.bestWave = Math.max(this.meta.bestWave, r.wave);
+    this.meta.totalKills += this.world.stats.kills;
+    if (win) this.meta.wins++;
+    this.unlockAchievements();
+    saveMeta(this.meta);
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  }
+
+  private unlockAchievements() {
+    const s = this.world.stats;
+    const a = new Set(this.meta.achievements);
+    if (s.kills >= 1000) a.add('Thousand Cuts');
+    if (s.kills >= 10000) a.add('Ten Thousand Graves');
+    if (s.fellToDeath >= 100) a.add('Mind the Gap');
+    if (s.shatters >= 500) a.add('Brittle Bones');
+    if (s.triggers >= 5000) a.add('Recursion Depth Exceeded');
+    if (s.biggestHit >= 10000) a.add('Overkill');
+    if (s.maxOnScreen >= 3000) a.add('Horde Compression');
+    if (this.meta.evolutions.length >= 5) a.add('Mad Engineer');
+    if (this.run.phase === 'victory') a.add('Cataclysm Averted');
+    this.meta.achievements = [...a];
+  }
+
+  // ------------------------------------------------------------------ save / continue
+  autosave() {
+    try {
+      const r = this.run, w = this.world;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, seed: r.seed, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
+        mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives,
+        adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
+        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t) })),
+        stats: w.stats,
+      }));
+    } catch { /* ignore */ }
+  }
+
+  hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } }
+
+  loadSave(): boolean {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const s = JSON.parse(raw);
+      this.newRun(s.seed);
+      const r = this.run, w = this.world;
+      r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
+      r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
+      for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
+      w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives;
+      s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
+      this.biome = s.biome;
+      Object.assign(w.stats, s.stats);
+      for (const tt of s.towers) {
+        const t = w.placeTower(tt.recipe, tt.x, tt.z);
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode;
+        (t as Tower & { invested?: number }).invested = tt.invested;
+        w.recompile(t);
+        this.discover(t);
+      }
+      r.plan = planWave(this.nextWaveNumber, r.seed);
+      this.meta.runs--; // newRun counted it
+      this.emit();
+      return true;
+    } catch (e) {
+      console.warn('save corrupt', e);
+      try { localStorage.removeItem(SAVE_KEY); } catch { /* */ }
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------------ meta
+  buyMetaUnlock(key: string, cost: number) {
+    if (this.meta.essence < cost || this.meta.unlocked.includes(key)) return;
+    this.meta.essence -= cost;
+    this.meta.unlocked.push(key);
+    saveMeta(this.meta);
+    this.emit();
+  }
+
+  compile(r: Recipe, level = 1) { return compileRecipe(r, level, this.world?.bonuses); }
+  partCat = partCategory;
+  abilities = ABILITIES;
+}
