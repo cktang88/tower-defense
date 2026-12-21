@@ -27,6 +27,10 @@ for _ in $(seq 20); do
   rm -f "$idx"; GIT_INDEX_FILE=$idx git read-tree "$parent"
   [ -z "$patch" ] || GIT_INDEX_FILE=$idx git apply --cached --3way "$patch"
   [ ${#files[@]} -eq 0 ] || GIT_INDEX_FILE=$idx git add -A -- "${files[@]}"
+  # a conflict marker inside a template string passes both tsc and the tests
+  if GIT_INDEX_FILE=$idx git diff --cached -U0 "$parent" | grep -nE '^\+(<<<<<<<|>>>>>>>) '; then
+    echo 'refused: conflict markers' >&2; exit 1
+  fi
   tree=$(GIT_INDEX_FILE=$idx git write-tree)
   [ "$tree" != "$(git rev-parse "$parent^{tree}")" ] || { echo 'nothing to commit' >&2; exit 1; }
   new=$(git commit-tree "$tree" -p "$parent" -F "$msg")
