@@ -18,7 +18,7 @@ export interface PropMatOpts {
   emberCracks?: boolean; // aEmissive shows only inside thin world-space fissures (obsidian, charred wood)
   metal?: number;
   /** photoscanned surface (triplanar, world space) instead of procedural grain; vertex colour = baked AO */
-  scan?: { id: SetId; size: number; tint: number; contrast?: number };
+  scan?: { id: SetId; size: number; tint?: number; contrast?: number };
 }
 
 export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStandardNodeMaterial {
@@ -36,7 +36,8 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     const mean = MEAN[o.scan.id];
     const detail: N = mix(vec3(1), t.c.div(vec3(mean[0], mean[1], mean[2])), o.scan.contrast ?? 0.85);
     // baked AO lives in the vertex colour; keep it soft at the top, deep in crevices and at the base
-    c = col(o.scan.tint).mul(detail).mul(vc.pow(vec3(1.3)));
+    // with a tint the vertex colour is baked AO (scanned rocks); without, it is the modelled stone colour
+    c = o.scan.tint !== undefined ? col(o.scan.tint).mul(detail).mul(vc.pow(vec3(1.3))) : vc.mul(detail);
     scanDn = t.dn;
   }
   if (o.instanced) c = c.mul(hash(instanceIndex.toFloat().add(13.7)).mul(0.25).add(0.87));

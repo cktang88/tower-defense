@@ -206,9 +206,13 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const hasSnow = S.snow > 0 || S.peakSnow > 0;
   const tS = hasSnow ? planar1(sSnow, xz) : { c: vec3(MEAN.Snow006[0], MEAN.Snow006[1], MEAN.Snow006[2]), t: vec2(0, 0), h: float(0.5) };
   // the surroundings stay low-contrast so actors and the road pop; the road keeps its full scan contrast
-  const DG: N = ratio(sGround, tG.c, 0.55), DD: N = ratio(sDirt, tD.c, 0.6), DR: N = ratio(sRoad, tR.c, mix(float(0.9), float(0.3), ss(25, 85, camDistE)));
+  // planar (top-down) scans stretch into vertical streaks on steep faces: fade them to flat there
+  // (rock is triplanar and takes over on cliffs anyway)
+  const flatK: N = ss(0.5, 0.78, nrm.y);
+  const flatOnly = (d: N): N => mix(vec3(1), d, flatK);
+  const DG: N = flatOnly(ratio(sGround, tG.c, 0.55)), DD: N = flatOnly(ratio(sDirt, tD.c, 0.6)), DR: N = ratio(sRoad, tR.c, mix(float(0.9), float(0.3), ss(25, 85, camDistE)));
   // road spec: at gameplay distance the road reads as a low-frequency band (texture contrast ~0.08 of mean)
-  const DK: N = ratio(sRock, tK.c, 0.8), DS: N = ratio(sSnow, tS.c, 0.7);
+  const DK: N = ratio(sRock, tK.c, 0.8), DS: N = flatOnly(ratio(sSnow, tS.c, 0.7));
 
   // ---- grass / earth
   let ground: N = mix(col(S.grassA), col(S.grassB), ss(0.3, 0.7, macro));
@@ -366,7 +370,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const camDist: N = length(cameraPosition.sub(P));
   // scan normals (world space, UDN): planar layers on the ground, triplanar on rock; strength fades with
   // the pixel footprint so the relief never turns into stipple at gameplay range
-  const tn = (t: N): N => vec3(t.x, 0, t.y.negate());
+  const tn = (t: N): N => vec3(t.x, 0, t.y.negate()).mul(flatK);
   let dn: N = mix(tn(tG.t), tn(tD.t), dirtMask.clamp(0, 1));
   dn = mix(dn, tn(tR.t).mul(1.4), roadW);
   dn = mix(dn, tK.dn, rockAmt);

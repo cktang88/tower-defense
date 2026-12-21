@@ -71,9 +71,11 @@ function build(engine: Engine, map: MapData): Built {
   disposers.push(() => chasm.dispose());
 
   // bridges
-  const stoneMat = propMaterial(S, { grain: 1, coverage: 0.8 });
+  // dressed stone (bridges, spawn gates): modelled colours carry a triplanar rock scan, no flat 'box' faces
+  const stoneScan = { id: 'Rock023' as const, size: 1.8, contrast: 0.75 };
+  const stoneMat = propMaterial(S, { grain: 1, coverage: 0.35, scan: stoneScan }); // light dusting: full snow caps read as white boxes from above
   const bridges = buildBridgesGeometry(L, S, map.seed);
-  const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8 });
+  const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8, scan: stoneScan });
   const damage = applyBridgeDamage(bridgeMat, S);
   const bridgeMesh = new THREE.Mesh(bridges.geo, bridgeMat);
   bridgeMesh.name = 'bridges';

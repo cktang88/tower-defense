@@ -91,7 +91,8 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
       const sy = 6.3 + rr * Math.sin(ang) * 0.85;
       gb.color = scaleRGB(mixRGB(stone, stoneHi, 0.4 + rnd() * 0.4), 0.85 + rnd() * 0.25);
       place(sx, sy, 0, Math.atan2(-side * Math.cos(ang), Math.sin(ang) * 0.85));
-      gb.box(0.42, 0.62, 0.7, 0.07, 0.03, rnd);
+      // wedge-shaped voussoirs that close the ring (inner face fits the spacing, outer face flares)
+      gb.box(0.53, 0.62, 0.7, 0.05, 0.015, rnd, 1.2);
     }
     // keystone with a glowing sigil
     gb.color = stoneHi;
