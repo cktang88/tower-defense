@@ -131,7 +131,10 @@ class App {
     this.engine = await createEngine(document.getElementById('app')!);
     setLoad(0.3);
     this.rig = new CameraRig(this.engine.camera);
-    this.horde = new HordeRenderer(this.engine, { assets: !flags.procedural });
+    this.horde = new HordeRenderer(this.engine, {
+      assets: !flags.procedural,
+      sculpt: flags.sculpt === 'all' ? ENEMY_TYPES.map((d) => d.kind) : flags.sculpt ? flags.sculpt.split(',') : undefined,
+    });
     this.towers = new TowerRenderer(this.engine);
     this.hero = new HeroRenderer(this.engine);
     this.palisades = new BarricadeRenderer(this.engine);

@@ -21,4 +21,6 @@ export const flags = {
   speed: Number(q.get('speed') || 1) || 1,
   /** ?procedural=1: keep the procedural horde meshes instead of the sculpted, mocap-driven models */
   procedural: b('procedural'),
+  /** ?sculpt=all | ?sculpt=goblin,orc: which horde types use their sculpted model (default: the reviewed set) */
+  sculpt: q.get('sculpt'),
 };

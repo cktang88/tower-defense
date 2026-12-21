@@ -44,6 +44,12 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
 
+/**
+ * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
+ * ?sculpt=all or ?sculpt=goblin,orc,... overrides it (see main.ts).
+ */
+export const SCULPT_DEFAULT: readonly string[] = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman'];
+
 export class HordeRenderer {
   readonly group = new THREE.Group();
   /** debug handle: scales all horde emissive (1 = normal) */
@@ -88,7 +94,11 @@ export class HordeRenderer {
   private puffN = 0;
   private shakeAcc = 0;
 
-  constructor(private engine: Engine, opts: { assets?: boolean } = {}) {
+  /** types drawn with their sculpted, mocap-skinned model; the rest keep the procedural mesh in the same horde */
+  sculptKinds: Set<string>;
+
+  constructor(private engine: Engine, opts: { assets?: boolean; sculpt?: Iterable<string> } = {}) {
+    this.sculptKinds = new Set(opts.sculpt ?? SCULPT_DEFAULT);
     this.group.name = 'horde';
     const shadows = (this.shadows = engine.quality !== 'low');
     for (let t = 0; t < MODEL_COUNT; t++) {
@@ -127,8 +137,8 @@ export class HordeRenderer {
     for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars, this.dust]) this.group.add(p.mesh);
     engine.scene.add(this.group);
     if (opts.assets !== false && typeof fetch === 'function') {
-      const kinds = ENEMY_TYPES.map((d) => d.kind);
-      Promise.all([loadHordeModels(kinds), loadHordeAnim()])
+      const kinds = ENEMY_TYPES.map((d) => d.kind).filter((k) => this.sculptKinds.has(k));
+      if (kinds.length) Promise.all([loadHordeModels(kinds), loadHordeAnim()])
         .then(([models, anim]) => this.useAssets(models, anim))
         .catch((e) => console.warn('[horde] CC0 models unavailable, keeping procedural meshes:', e));
     }
@@ -146,6 +156,7 @@ export class HordeRenderer {
     this.animator = new HordeAnimator({ ...anim.manifest, types });
     ENEMY_TYPES.forEach((d, t) => {
       const md = models[d.kind];
+      if (!md || !this.sculptKinds.has(d.kind)) { this.skin[t] = []; return; } // procedural body for this type
       // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
       const spec = { ...this.models[t].spec, headK: 1, weaponK: 1 };
       const lods = md.lods.map((l, li) => {
@@ -160,7 +171,7 @@ export class HordeRenderer {
       this.skin[t] = lods;
     });
     for (let i = 0; i < MAX_ENEMIES; i++) this.animator.sizeJitter[i] = this.jsc[i];
-    for (const p of this.bodies) { p.count = 0; p.commit(); }
+    for (let t = 0; t < this.bodies.length; t++) if (this.skin[t]?.length) { this.bodies[t].count = 0; this.bodies[t].commit(); }
     this.skinned = true;
   }
 
@@ -213,7 +224,7 @@ export class HordeRenderer {
       if (alive && !frozen) this.clock[i] += dt;
       const jr = m.radius;
       const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
-      const yaw = (an ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
+      const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
       const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));
       const hpFrac = v.eMaxHp[i] > 0 ? Math.max(0, Math.min(1, v.eHp[i] / v.eMaxHp[i])) : 1;
@@ -230,7 +241,8 @@ export class HordeRenderer {
 
       // body: skinned LOD pick by projected size, else the procedural pool
       let body: InstPool;
-      if (skinned) {
+      const sk = skinned && (this.skin[t]?.length ?? 0) > 0;
+      if (sk) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
         const lod = m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
@@ -244,7 +256,7 @@ export class HordeRenderer {
       const A = body.data, o = k * body.stride;
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw;
       A[o + 4] = sc; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
-      if (an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
+      if (sk && an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
       // hit flash as a short pulse with a cooldown, so sustained fire can't keep a unit white; heavies capped
       const fl = v.eFlash[i];
       if (fl > this.prevFlash[i] + 0.05 && time - this.pulseAt[i] > 0.35) this.pulseAt[i] = time;
@@ -261,7 +273,7 @@ export class HordeRenderer {
       A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = 0;
       // gate assault weight, champion alt look, affix bits, low-ground lift (road valleys/gorges sit at y≈1 under cliffs)
       A[o + 20] = this.atkW[i]; A[o + 21] = (aff & AFFIX.champion) ? 1 : 0; A[o + 22] = aff; A[o + 23] = Math.max(0, Math.min(1, (3.5 - y) / 3));
-      if (an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; }
+      if (sk && an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; }
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
