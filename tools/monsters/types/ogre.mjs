@@ -59,9 +59,6 @@ export default function ogre() {
   body.pair((s) => Pw.cap([s * 0.42, 2.6, -0.15], [s * 0.25, 1.95, -0.05], 0.22, 0.12, { bone: 'spine_02', mat: skin, k: 0.12 })); // lats
   body.pair((s) => Pw.box([s * 0.3, 2.55, -0.3], [0.17, 0.2, 0.04], eul(0.45, s * -0.45, 0), 0.04, { bone: 'spine_03', mat: skin, k: 0.06 })); // scapulae
   for (let i = 0; i < 8; i++) body.add(Pw.sphere([0, 1.75 + i * 0.13, -0.28 - Math.sin(i / 7 * Math.PI) * 0.08 + (i > 5 ? 0.05 : 0)], 0.035, { bone: i < 3 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03', mat: skin, k: 0.07 })); // spine knobs
-  body.pair((s, sd) => Pw.box([s * 0.37, 0.86, 0.29], [0.085, 0.095, 0.04], eul(0.1, 0, 0), 0.035, { bone: `calf_${sd}`, mat: skin, k: 0.02 })); // kneecaps: broad, flat-faced
-  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.2], [0.07, 0.24, 0.035], eul(0.26, 0, 0), 0.012, { bone: `calf_${sd}`, mat: skin, k: 0.015 })); // shin: a flat bony plane down the front
-  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.225], [0.012, 0.22, 0.02], eul(0.26, 0, 0.785), 0.006, { bone: `calf_${sd}`, mat: skin, k: 0.012 })); // tibial crest
   body.add(Pw.cap([0, 2.74, 0.24], [0, 2.86, 0.44], 0.2, 0.18, { bone: 'neck_01', mat: skin, k: 0.1 }));
   // ---- head (cranium + jaw ~0.56 m = H/6.8): small sloped skull, huge jaw, deep-set eyes
   const hb = { bone: 'Head' };
@@ -83,13 +80,22 @@ export default function ogre() {
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.27, upper: 0.17, fore: 0.2, wrist: 0.12 }, { mat: skin, k: 0.06, kTorso: 0.14 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.2, palm: 0.13, fing: 0.046, flen: 0.22, claw: 0.04, grip: sd === 'r' ? 0.85 : 0.55 }, { mat: skin, claw: nail }));
-  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.26, knee: 0.17, calf: 0.19, ankle: 0.12 }, { mat: skin, k: 0.06, kHip: 0.14 }));
+  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.26, knee: 0.17, calf: 0.19, ankle: 0.12 }, { mat: skin, k: 0.1, kHip: 0.14 }));  // high blend: one muscled mass, not stacked lumps
+  // hard planes after the soft leg mass: flat-faced kneecaps, a shin plane and tibial crest
+  body.pair((s, sd) => Pw.box([s * 0.37, 0.86, 0.29], [0.085, 0.095, 0.04], eul(0.1, 0, 0), 0.035, { bone: `calf_${sd}`, mat: skin, k: 0.02 })); // kneecaps: broad, flat-faced
+  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.2], [0.07, 0.24, 0.035], eul(0.26, 0, 0), 0.012, { bone: `calf_${sd}`, mat: skin, k: 0.015 })); // shin: a flat bony plane down the front
+  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.225], [0.012, 0.22, 0.02], eul(0.26, 0, 0.785), 0.006, { bone: `calf_${sd}`, mat: skin, k: 0.012 })); // tibial crest
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.12, instep: 0.12, ball: 0.12, toes: 3, toe: 0.05, tl: 0.12, splay: 0.35 }, { mat: skin, claw: nail }));
 
   // ---- gear
   const gear = new Part('gear', { smooth: 15 });
   // riveted iron plate strapped to the right shoulder, held by a chest strap
-  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron, disp: DISP.stone(0.006, 7), dispAmp: 0.008 }));
+  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron, disp: DISP.stone(0.003, 16), dispAmp: 0.004 }));
+  gear.add(Pw.torus([-0.72, 2.83, 0.06], 1, 0.028, eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron }, [0.37, 0.37])); // forged rolled edge
+  for (let i = 0; i < 12; i++) { // rivet ring on the dome (ellipse point at 0.8 radius, rotated with the plate)
+    const a = (i / 12) * Math.PI * 2, lx = Math.cos(a) * 0.29, ly = 0.14 * 0.6 - 0.008, c = Math.cos(0.35), sn = Math.sin(0.35);
+    gear.add(Pw.sphere(add([-0.72, 2.88, 0.06], [lx * c - ly * sn, lx * sn + ly * c, Math.sin(a) * 0.29]), 0.022, { bone: 'clavicle_r', mat: steel }));
+  }
   gear.add(Pw.ell([-0.88, 2.74, 0.06], [0.28, 0.12, 0.32], eul(0, 0, 0.65), { bone: 'clavicle_r', mat: iron, k: 0.01 }));
   for (let i = 0; i < 5; i++) gear.add(Pw.sphere([-0.48 - i * 0.1, 3.0 - i * 0.04 - (i > 2 ? 0.05 : 0), 0.38], 0.025, { bone: 'clavicle_r', mat: steel }));
   gear.add(Pw.box([0, 2.35, 0.0], [0.75, 0.05, 0.03], frameY([0.75, -0.66, 0.0], [0, 0, 1]), 0.015, { bone: 'spine_02', mat: leatherDk, k: 0 }));

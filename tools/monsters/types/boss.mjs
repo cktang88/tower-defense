@@ -1,8 +1,26 @@
-// Warlord (boss): heroic 7.5-head giant in blackened plate. Long legs (~47 %), narrow armoured waist under a huge
+// Warlord (boss): heroic 7.5-head giant in blackened gunmetal plate: a sculpted cuirass with a medial ridge and a
+// tapered waist, faceted (octagonal) plate over every limb segment, no muscle forms under the plate. Long legs (~47 %), narrow armoured waist under a huge
 // chest, pauldrons rising above the helm line, horned great-helm with burning eye slits and a crown of flame,
 // red war cape, a cleaver longer than his torso with a molten edge. Glow lives only in cracks, eyes and the edge.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+import { P, Part, mat, hand, foot, chain, bez, add, sub, mul, dot, norm, len, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+
+/** Faceted plate tube: octagonal cross-section tapering from radius ra at a to rb at b (flat-faced, sharp edges). */
+export function oct(a, b, ra, rb, o) {
+  const d = sub(b, a), L = len(d), u = norm(d);
+  const R = frameY(u, Math.abs(u[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]); // columns: x, y (= u), z
+  const ex = [R[0], R[3], R[6]], ez = [R[2], R[5], R[8]];
+  const m = Math.max(ra, rb) + 0.02;
+  const lo = [0, 1, 2].map((k) => Math.min(a[k], b[k]) - m), hi = [0, 1, 2].map((k) => Math.max(a[k], b[k]) + m);
+  return P.fn((x, y, z) => {
+    const q = [x - a[0], y - a[1], z - a[2]];
+    const t = dot(q, u), px = dot(q, ex), pz = dot(q, ez);
+    const r = ra + (rb - ra) * Math.max(0, Math.min(1, t / L));
+    const ax = Math.abs(px), az = Math.abs(pz);
+    const sec = Math.max(ax, az, (ax + az) * 0.7071) - r;
+    return Math.max(sec, -t, t - L);
+  }, [...lo, ...hi], o);
+}
 
 export default function boss() {
   const L = {
@@ -14,9 +32,9 @@ export default function boss() {
   const rig = humanoid(L);
   const skin = mat(0x6e2418, { r: 0.6, name: 'skin', paint: (x, y, z, c) => tint(c, 0x3a2420, smooth(0.2, 0.6, fbm(x * 15, y * 15, z * 15, 2)) * 0.5) });
   // blackened plate with a cold steel sheen on the top planes and rust/soot in the low ones
-  const plate = mat(0x2a2c33, {
-    r: 0.36, m: 0.6, wear: 1.6, dirt: 0.7, mottle: 0.25, name: 'plate',
-    paint: (x, y, z, c) => tint(tint(c, 0x464a54, smooth(0.0, 0.5, noise3(x * 9, y * 9, z * 9)) * 0.6), 0x3a2418, smooth(0.3, 0.7, fbm(x * 20, y * 20, z * 20, 2)) * 0.5),
+  const plate = mat(0x22242a, {
+    r: 0.34, m: 0.65, wear: 2.4, dirt: 0.7, mottle: 0.25, name: 'plate',
+    paint: (x, y, z, c) => tint(tint(c, 0x464a54, smooth(0.0, 0.5, noise3(x * 9, y * 9, z * 9)) * 0.6), 0x3a2418, smooth(0.3, 0.7, fbm(x * 20, y * 20, z * 20, 2)) * 0.22),
   });
   const trim = mat(0x8a6a2a, { r: 0.4, m: 0.9, wear: 0.8 }); // tarnished brass trim
   const ember = mat(0xff5a10, { e: 2.4, r: 0.4 });
@@ -30,17 +48,11 @@ export default function boss() {
 
   const body = new Part('body', { smooth: 40 });
   const P_ = { mat: plate };
-  // ---- core: chain hauberk under a sculpted breastplate, narrow waist, wide chest
-  body.add(P.ell([0, 1.22, -0.01], [0.2, 0.13, 0.15], null, { bone: 'pelvis', mat: chainM }));
-  body.add(P.cap([0, 1.26, 0.0], [0, 1.46, 0.02], 0.155, 0.18, { bone: 'spine_01', mat: chainM, k: 0.06 }));
-  body.add(P.ell([0, 1.66, 0.0], [0.27, 0.22, 0.17], null, { bone: 'spine_02', ...P_, k: 0.04 })); // core under the plates
-  body.pair((s) => P.box([s * 0.13, 1.72, 0.1], [0.15, 0.17, 0.1], eul(-0.12, s * 0.42, s * -0.08), 0.012, { bone: 'spine_03', ...P_, k: 0.006 })); // faceted chest planes meeting in a ridge
-  body.pair((s) => P.box([s * 0.11, 1.5, 0.09], [0.12, 0.09, 0.08], eul(0.12, s * 0.35, 0), 0.01, { bone: 'spine_02', ...P_, k: 0.006 })); // lower plackart facets
-  body.add(P.box([0, 1.66, 0.22], [0.012, 0.22, 0.04], eul(-0.12, 0, 0), 0.01, { bone: 'spine_02', mat: trim, k: 0.015 })); // keel ridge
-  body.add(P.ell([0, 1.9, 0.0], [0.34, 0.11, 0.17], null, { bone: 'spine_03', ...P_, k: 0.05 }));
-  // molten cracks in the breastplate (carved, painted with ember)
-  for (const [a, b] of [[[-0.12, 1.78, 0.21], [-0.05, 1.62, 0.24]], [[-0.05, 1.62, 0.24], [-0.1, 1.5, 0.2]], [[0.08, 1.74, 0.22], [0.16, 1.58, 0.18]]])
-    body.add(P.cap(a, b, 0.009, 0.006, { op: 'sub', bone: 'spine_02', mat: ember, k: 0.004 }));
+  // ---- core: mail at the waist and hips; the cuirass is its own part (its ridge cuts must not touch the body)
+  body.add(P.ell([0, 1.22, -0.01], [0.19, 0.12, 0.14], null, { bone: 'pelvis', mat: chainM }));
+  body.add(P.cap([0, 1.24, 0.0], [0, 1.5, 0.01], 0.14, 0.16, { bone: 'spine_01', mat: chainM, k: 0.05 }));
+  body.add(P.ell([0, 1.7, -0.02], [0.26, 0.2, 0.15], null, { bone: 'spine_02', ...P_, k: 0.04 })); // back plate mass
+  body.add(P.ell([0, 1.9, -0.01], [0.32, 0.1, 0.16], null, { bone: 'spine_03', ...P_, k: 0.05 }));
   body.add(P.cap([0, 1.88, 0.03], [0, 2.02, 0.08], 0.1, 0.09, { bone: 'neck_01', ...P_, k: 0.04 })); // gorget
   body.add(P.torus([0, 1.95, 0.04], 1, 0.035, eul(0.1, 0, 0), { bone: 'neck_01', mat: trim, k: 0.01 }, [0.16, 0.13]));
   // ---- horned great-helm (1/7.5 H), burning slit visor, crown of flame
@@ -60,9 +72,14 @@ export default function boss() {
     body.add(chain(bez(h([bx * 1.1, 0.2 + t * 0.5, bz]), h([bx * 1.3, 0.26 + t, bz * 1.2 - 0.03]), h([bx * 1.1, 0.34 + t * 1.3, bz - 0.06]), 3), 0.02, 0.002, { ...hb, mat: flame, k: 0.01 })); // flame licks
   }
   // ---- limbs in plate
-  body.pair((s, sd) => arm(s, sd, L, { delt: 0.14, upper: 0.095, fore: 0.1, wrist: 0.07 }, { mat: plate, k: 0.025, kTorso: 0.05 }));
-  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.13, palm: 0.075, fing: 0.029, flen: 0.145, grip: sd === 'r' ? 0.85 : 0.5 }, { mat: plate }));
-  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.15, knee: 0.1, calf: 0.11, ankle: 0.07 }, { mat: plate, k: 0.03, kHip: 0.05 }));
+  // slim under-layers (mail and padding): the plate shells below give the limbs their shape
+  body.pair((s, sd) => [
+    P.cap(mx(L.shoulder, s), mx(L.elbow, s), 0.075, 0.062, { bone: `upperarm_${sd}`, mat: chainM, k: 0.03 }),
+    P.cap(mx(L.elbow, s), mx(L.wrist, s), 0.062, 0.05, { bone: `lowerarm_${sd}`, mat: chainM, k: 0.02 }),
+    P.cap(mx(L.hip, s), mx(L.knee, s), 0.1, 0.075, { bone: `thigh_${sd}`, mat: chainM, k: 0.04 }),
+    P.cap(mx(L.knee, s), mx(L.ankle, s), 0.072, 0.055, { bone: `calf_${sd}`, mat: chainM, k: 0.02 }),
+  ]);
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.15, palm: 0.088, fing: 0.035, flen: 0.17, grip: sd === 'r' ? 0.85 : 0.5 }, { mat: plate }));
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.065, instep: 0.065, ball: 0.065, toes: 1, toe: 0.06, tl: 0.1, splay: 0 }, { mat: plate }));
 
   const armour = new Part('armour', { smooth: 15 });
@@ -73,26 +90,50 @@ export default function boss() {
     P.torus(mx([0.42, 2.03, 0.0], s), 1, 0.02, eul(0, 0, s * -0.4), { bone: `clavicle_${sd}`, mat: trim, k: 0.005 }, [0.25, 0.22]),
     ...[[-0.1, 0], [0.0, 0.0], [0.1, 0]].map(([dz], i) => chain([mx([0.36 + i * 0.05, 2.16, dz], s), mx([0.3 + i * 0.06, 2.5 - i * 0.06, dz * 1.4], s)], 0.04, 0.005, { bone: `clavicle_${sd}`, mat: steel, k: 0.012 })),
   ]);
-  // gauntlet cuffs, knee cops, greave ridges
-  armour.pair((s, sd) => P.box(mx([1.0, 1.94, 0.0], s), [0.13, 0.085, 0.085], eul(0.785, 0, 0), 0.012, { bone: `lowerarm_${sd}`, ...P_ })); // square-section vambrace
-  armour.pair((s, sd) => P.torus(mx([0.97, 1.94, 0.0], s), 1, 0.016, eul(0, 0, Math.PI / 2), { bone: `lowerarm_${sd}`, mat: trim }, [0.1, 0.1]));
-  armour.pair((s, sd) => P.ell(mx([0.17, 0.65, 0.1], s), [0.09, 0.09, 0.06], null, { bone: `calf_${sd}`, ...P_, k: 0.01 }));
-  armour.pair((s, sd) => chain([mx([0.17, 0.65, 0.15], s), mx([0.17, 0.72, 0.22], s)], 0.03, 0.004, { bone: `calf_${sd}`, mat: steel, k: 0.008 }));
-  armour.pair((s, sd) => P.box(mx([0.18, 0.38, 0.1], s), [0.015, 0.2, 0.025], null, 0.01, { bone: `calf_${sd}`, mat: trim, k: 0.01 }));
-  // plate over the limbs: rerebraces, couters with spikes, cuisses, flared greaves, sabatons, waist lames
-  armour.pair((s, sd) => P.cap(mx([0.5, 1.94, 0.0], s), mx([0.72, 1.94, -0.01], s), 0.108, 0.096, { bone: `upperarm_${sd}`, ...P_ }));
-  armour.pair((s, sd) => P.torus(mx([0.71, 1.94, -0.01], s), 1, 0.014, eul(0, 0, Math.PI / 2), { bone: `upperarm_${sd}`, mat: trim }, [0.1, 0.1]));
-  armour.pair((s, sd) => P.ell(mx([0.78, 1.94, -0.05], s), [0.08, 0.085, 0.075], null, { bone: `lowerarm_${sd}`, ...P_ }));
-  armour.pair((s, sd) => chain([mx([0.78, 1.94, -0.1], s), mx([0.8, 1.94, -0.22], s)], 0.03, 0.004, { bone: `lowerarm_${sd}`, mat: steel, k: 0.008 }));
-  armour.pair((s, sd) => P.ell(mx([0.16, 0.92, 0.05], s), [0.17, 0.26, 0.15], eul(0.05, 0, 0), { bone: `thigh_${sd}`, ...P_ }));
-  armour.pair((s, sd) => P.box(mx([0.178, 0.36, 0.02], s), [0.1, 0.22, 0.09], eul(0.08, s * 0.785, 0), 0.015, { bone: `calf_${sd}`, ...P_ })); // diamond-section greave
-  armour.pair((s, sd) => P.box(mx([0.178, 0.36, 0.13], s), [0.02, 0.2, 0.03], eul(0.08, 0, 0), 0.006, { bone: `calf_${sd}`, ...P_ })); // greave ridge
-  armour.pair((s, sd) => P.box(mx([0.19, 0.05, 0.07], s), [0.08, 0.05, 0.13], eul(-0.15, 0, 0), 0.03, { bone: `foot_${sd}`, ...P_ }));
-  for (const [y, w] of [[1.34, 0.17], [1.41, 0.19]]) armour.add(P.box([0, y, 0.12], [w, 0.04, 0.05], eul(-0.1, 0, 0), 0.01, { bone: 'spine_01', ...P_ })); // abdomen lames
+  // faceted plate: rerebrace, couter with a spike, vambrace flaring into the gauntlet cuff, cuisse, knee cop, greave
+  armour.pair((s, sd) => {
+    const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s), Hh = mx(L.hip, s), K = mx(L.knee, s), A = mx(L.ankle, s);
+    const at = (p, q, t) => add(p, mul(sub(q, p), t));
+    return [
+      oct(at(S, E, 0.18), at(S, E, 0.92), 0.098, 0.088, { bone: `upperarm_${sd}`, ...P_ }),
+      oct(at(S, E, 0.9), at(S, E, 0.97), 0.1, 0.1, { bone: `upperarm_${sd}`, mat: trim }), // banded edge
+      P.ell(add(E, [0, 0, -0.04]), [0.085, 0.09, 0.08], null, { bone: `lowerarm_${sd}`, ...P_ }), // couter
+      chain([add(E, [0, 0, -0.09]), add(E, [s * 0.02, 0, -0.22])], 0.03, 0.004, { bone: `lowerarm_${sd}`, mat: steel, k: 0.008 }),
+      oct(at(E, W, 0.12), at(E, W, 0.78), 0.082, 0.078, { bone: `lowerarm_${sd}`, ...P_ }),
+      oct(at(E, W, 0.76), at(E, W, 1.0), 0.088, 0.112, { bone: `lowerarm_${sd}`, ...P_ }), // flared cuff
+      oct(at(E, W, 0.74), at(E, W, 0.8), 0.094, 0.094, { bone: `lowerarm_${sd}`, mat: trim }),
+      oct(at(Hh, K, 0.12), at(Hh, K, 0.86), 0.135, 0.105, { bone: `thigh_${sd}`, ...P_ }), // cuisse
+      oct(at(Hh, K, 0.84), at(Hh, K, 0.9), 0.112, 0.112, { bone: `thigh_${sd}`, mat: trim }),
+      P.ell(add(K, [0, 0.01, 0.05]), [0.1, 0.095, 0.075], null, { bone: `calf_${sd}`, ...P_ }), // knee cop
+      chain([add(K, [0, 0.01, 0.11]), add(K, [0, 0.08, 0.2])], 0.03, 0.004, { bone: `calf_${sd}`, mat: steel, k: 0.008 }),
+      oct(at(K, A, 0.12), at(K, A, 0.88), 0.098, 0.082, { bone: `calf_${sd}`, ...P_ }), // greave
+      oct(at(K, A, 0.86), at(K, A, 0.95), 0.092, 0.1, { bone: `calf_${sd}`, ...P_ }), // flared foot of the greave
+    ];
+  });
+  armour.pair((s, sd) => P.box(mx([0.19, 0.05, 0.07], s), [0.085, 0.05, 0.14], eul(-0.15, 0, 0), 0.025, { bone: `foot_${sd}`, ...P_ })); // sabatons
+  armour.pair((s, sd) => P.box(mx([0.19, 0.09, 0.15], s), [0.07, 0.02, 0.05], eul(-0.35, 0, 0), 0.01, { bone: `foot_${sd}`, ...P_ })); // toe lame
   // belt with a skull-faced buckle and tassets (fauld plates) over the hips
   armour.add(P.torus([0, 1.3, 0.0], 1, 0.035, null, { bone: 'pelvis', mat: leather }, [0.21, 0.17]));
   armour.add(P.ell([0, 1.3, 0.18], [0.08, 0.07, 0.04], null, { bone: 'pelvis', mat: trim }));
   armour.pair((s) => P.sphere([s * 0.028, 1.31, 0.215], 0.014, { op: 'sub', bone: 'pelvis', mat: ember, k: 0.004 }));
+  // cuirass: barrel narrowing to a wasp waist, a medial ridge down the front, flared at the chest, waist lames
+  const cuirass = new Part('cuirass', { smooth: 10, share: 1.4 });
+  const cz = (y) => { const t = Math.max(0, Math.min(1, (y - 1.36) / 0.52)); return { t, ex: 0.17 + 0.17 * Math.sin(t * Math.PI * 0.62), ez: 0.15 + 0.06 * t, zc: 0.03 + 0.02 * t }; };
+  cuirass.add(P.fn((x, y, z) => {
+    const { ex, ez, zc } = cz(y);
+    let d = (Math.hypot(x / ex, (z - zc) / ez) - 1) * Math.min(ex, ez);
+    d = Math.max(d, Math.abs(x) * 0.62 + (z - zc) * 0.78 - ez * 0.8); // two planes meeting in a ridge at the front
+    d = Math.max(d, Math.abs(x) * 0.9 + (z - zc) * 0.44 - ex * 0.86); // flanks bevelled back
+    return Math.max(d, Math.abs(y - 1.65) - 0.28);
+  }, [-0.4, 1.34, -0.2, 0.4, 1.96, 0.3], { bone: 'spine_02', ...P_ }));
+  cuirass.add(P.fn((x, y, z) => { // raised ridge line in brass
+    const { ez, zc } = cz(y);
+    return Math.max(Math.abs(x) - 0.012, z - (zc + ez * 0.8 / 0.78 + 0.012), -(z - zc - ez * 0.6), Math.abs(y - 1.66) - 0.24);
+  }, [-0.03, 1.4, 0.0, 0.03, 1.92, 0.3], { bone: 'spine_02', mat: trim }));
+  for (const [y, w, zf] of [[1.33, 0.2, 0.17], [1.27, 0.21, 0.17], [1.21, 0.22, 0.165]]) // waist lames
+    cuirass.add(P.fn((x, yy, z) => Math.max((Math.hypot(x / w, (z - 0.02) / zf) - 1) * 0.16, Math.abs(yy - y) - 0.032), [-w - 0.02, y - 0.04, -0.2, w + 0.02, y + 0.04, 0.22], { bone: y > 1.3 ? 'spine_01' : 'pelvis', ...P_ }));
+  // (no carved molten cracks: on the few vertices of the flat plate their ember colour bled over the whole chest)
+  for (let i = 0; i < 6; i++) { const y = 1.45 + i * 0.08, { ex, ez, zc } = cz(y); cuirass.pair((s) => P.sphere([s * ex * 0.82, y, zc + ez * 0.5], 0.014, { bone: 'spine_02', mat: trim })); } // rivets
   const fauld = new Part('fauld', { smooth: 10 });
   fauld.pair((s) => [
     P.box([s * 0.15, 1.12, 0.07], [0.12, 0.14, 0.015], eul(-0.15, s * 0.5, s * -0.12), 0.01, { bone: 'pelvis', ...P_ }),
@@ -139,8 +180,8 @@ export default function boss() {
   blade.add(chain([add(G, [-0.12, 0, 0.9]), add(G, [-0.26, 0, 1.02])], 0.035, 0.004, { bone: 'hand_r', mat: steel, k: 0.01 }));
   return {
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
-    parts: [body, armour, fauld, capeP, blade],
+    parts: [body, cuirass, armour, fauld, capeP, blade],
     lod0: 14000, lod1: 2200, gradLo: 0.55, gradTop: 0.9,
-    anim: { walk: { crouch: 0.1, lean: 0.06 } },
+    anim: { walk: { crouch: 0.14, lean: 0.05, wide: 0.12, bobMin: 1.5, strideK: 0.9 } },
   };
 }

@@ -126,21 +126,24 @@ export async function buildType(kind, opt = {}) {
     const hc = e * 2.5;
     const d0 = p.part.dist(x, y, z);
     const lap = (p.part.dist(x + hc, y, z) + p.part.dist(x - hc, y, z) + p.part.dist(x, y + hc, z) + p.part.dist(x, y - hc, z) + p.part.dist(x, y, z + hc) + p.part.dist(x, y, z - hc) - 6 * d0) / hc;
-    const convex = clamp(lap * 0.9, 0, 1), cavity = clamp(-lap * 0.9, 0, 1);
+    // detail pass: stronger curvature response so creases, knuckles and plate edges read in the paint
+    const convex = clamp(lap * 1.4, 0, 1), cavity = clamp(-lap * 1.6, 0, 1);
     let [r, g, b] = bc.col;
     // mottling (hand-painted value breakup)
-    const mt = 1 + bc.mottle * fbm(x * 9 / H * 1.1, y * 9 / H * 1.1, z * 9 / H * 1.1, 2);
+    // two-scale breakup: broad mottling plus a finer blotch layer (skin, hide, cloth); metals keep the broad one
+    const mt = 1 + bc.mottle * fbm(x * 9 / H * 1.1, y * 9 / H * 1.1, z * 9 / H * 1.1, 2) + (bc.metal > 0.3 ? 0 : 0.5 * bc.mottle * fbm(x * 40 / H, y * 40 / H, z * 40 / H, 2));
     r *= mt; g *= mt; b *= mt;
     // cavity dirt (warm dark) and edge wear (lighter, desaturated; bright bare metal on metals)
     const dk = cavity * bc.dirt;
-    r = r * (1 - dk * 0.75) + 0.02 * dk; g = g * (1 - dk * 0.78) + 0.015 * dk; b = b * (1 - dk * 0.82) + 0.01 * dk;
+    r = r * (1 - dk * 0.85) + 0.02 * dk; g = g * (1 - dk * 0.88) + 0.015 * dk; b = b * (1 - dk * 0.9) + 0.01 * dk;
     const wk = convex * bc.wear;
     const lum = 0.3 * r + 0.55 * g + 0.15 * b;
     const lift = bc.metal > 0.3 ? 0.5 : 0.22;
     r += (lum * 0.6 + lift * 0.4 - r * 0.2) * wk; g += (lum * 0.6 + lift * 0.4 - g * 0.2) * wk; b += (lum * 0.6 + lift * 0.38 - b * 0.2) * wk;
     // baked AO (multi-bounce-ish: tinted by the albedo) and top-light gradient (dark feet, light shoulders)
     const aoK = 0.25 + 0.75 * ao;
-    const grad = (T.gradLo ?? 0.55) + ((T.gradHi ?? 1.2) - (T.gradLo ?? 0.55)) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y);
+    const gLo = Math.min(T.gradLo ?? 0.55, 0.45), gHi = Math.max(T.gradHi ?? 1.2, 1.25); // wider dark-feet / light-shoulders read
+    const grad = gLo + (gHi - gLo) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y);
     const up = 1 + 0.12 * clamp(ny, 0, 1); // top-facing surfaces a touch lighter (sky-lit paint)
     const k2 = aoK * grad * up;
     r *= k2 * (0.85 + 0.15 * aoK); g *= k2; b *= k2 * (0.95 + 0.05 * aoK);

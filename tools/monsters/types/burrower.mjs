@@ -16,9 +16,9 @@ export default function burrower() {
   };
   const rig = humanoid(L);
   // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
-  const chitin = mat(0xc09a68, {
+  const chitin = mat(0x8fa4bc, {
     r: 0.42, m: 0.1, wear: 1.4, dirt: 1.1, mottle: 0.2, name: 'chitin',
-    paint: (x, y, z, c) => tint(tint(tint(c, 0x4a3220, smooth(0.6, 0.35, y) * 0.7), 0xe8d8b8, smooth(0.72, 0.85, y) * 0.4), 0x5a3a22, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
+    paint: (x, y, z, c) => tint(tint(tint(c, 0x263246, smooth(0.6, 0.35, y) * 0.7), 0xdce6f0, smooth(0.72, 0.85, y) * 0.4), 0x223044, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
   });
   const belly = mat(0xb06038, { r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
   const bladeM = mat(0xd8d0c0, { r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });
@@ -32,7 +32,7 @@ export default function burrower() {
   body.add(P.ell([0, 0.52, 0.27], [0.22, 0.09, 0.26], null, { bone: 'spine_03', mat: belly, k: 0.03 }));
   body.add(P.ell([0, 0.6, 0.56], [0.16, 0.1, 0.13], null, { bone: 'Head', mat: chitin, k: 0.04 }));
   for (let i = 0; i < 3; i++) body.add(P.box([0, 0.73 - i * 0.005, 0.12 + i * 0.13], [0.02, 0.025, 0.06], eul(0.2, 0, 0), 0.01, { bone: 'spine_03', mat: chitin, k: 0.015 })); // dorsal ridge
-  body.pair((s) => P.box([s * 0.2, 0.67, 0.25], [0.11, 0.02, 0.22], eul(0, 0, s * -0.45), 0.012, { bone: 'spine_03', mat: chitin, k: 0.02 })); // side plates
+  for (let i = 0; i < 3; i++) body.pair((s) => P.ell([s * 0.17, 0.7 - i * 0.02, 0.4 - i * 0.13], [0.14, 0.05, 0.1], eul(0.1, 0, s * -0.5), { bone: 'spine_03', mat: chitin, k: 0.01 })); // overlapping carapace plates
   // ring of eyes across the brow
   for (let i = 0; i < 8; i++) {
     const a = (i / 7 - 0.5) * 2.2;
@@ -95,7 +95,8 @@ export default function burrower() {
       const half = -px; // only the side toward the body
       const end = px - R * 1.45;
       // bevelled: thick along the spine, ground down over the last 7 cm to a thin cutting edge
-      const th = 0.004 + 0.02 * smooth(0.0, 0.07, -arc) * smooth(0.0, 0.05, -inner + 0.0);
+      // concave inner edge is the cutting edge: thick ridged spine along the outer curve, ground thin to the inner edge
+      const th = 0.007 + 0.03 * smooth(0.0, 0.06, -inner) * (0.6 + 0.4 * smooth(0.0, 0.02, -arc));
       return Math.max(arc, inner, half, end, Math.abs(py) - th);
     }, [Math.min(W[0], W[0] - s * 0.7) - 0.05, W[1] - 0.05, W[2] - 0.4, Math.max(W[0], W[0] - s * 0.7) + 0.05, W[1] + 0.05, W[2] + 0.5], { bone: hb, mat: bladeM }));
     return out;

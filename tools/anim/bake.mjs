@@ -170,7 +170,7 @@ function bakeLoco(kind, role, cfg, T) {
     const lean = new Quaternion().setFromAxisAngle(X, g.lean + (cfg.lean ?? 0));
     // pre-IK ankle goals in root space (stride-warped)
     const goals = { L: [], R: [] };
-    for (let i = 0; i <= N; i++) for (const [sd, fi] of [['L', iFL], ['R', iFR]]) { const v = W[i].p[fi].clone(); v.y += lift; v.z *= kStride; goals[sd].push(v); }
+    for (let i = 0; i <= N; i++) for (const [sd, fi] of [['L', iFL], ['R', iFR]]) { const v = W[i].p[fi].clone(); v.y += lift; v.z *= kStride; if (cfg.wide) v.x += Math.sign(v.x || (sd === 'L' ? 1 : -1)) * cfg.wide * T.hipH; goals[sd].push(v); } // cfg.wide: feet set wider apart (× hip height)
     // output-space contacts from the goal trajectories: low and (nearly) still in the world frame
     const cyc = (sd) => {
       const G = goals[sd], wz = (i) => G[i].z + stride * (i / N);
@@ -340,7 +340,9 @@ function bakeFlight(kind, cfg, T, mode) {
         const sgn = sd === 'L' ? 1 : -1;
         addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.08 * sw * sgn));
         addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, cfg.knee ?? 0.5));
-        addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -cfg.reach + 0.12 * Math.sin(2 * Math.PI * (u + 0.2 * sgn))).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 1.1)));
+        // arms hang in the base pose: a small outward swing, then the reach pitches them forward (a large outward swing
+        // first left the arm along X, where the forward pitch does nothing: a T-pose scarecrow)
+        addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -cfg.reach + 0.12 * Math.sin(2 * Math.PI * (u + 0.2 * sgn))).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * (cfg.spread ?? 0.3))));
       }
       addWorldRot(T, L, T.idx.hips, new Quaternion().setFromAxisAngle(Zv, cfg.sway * sw));
       addWorldRot(T, L, T.idx.spine, new Quaternion().setFromAxisAngle(X, 0.15 + 0.05 * Math.sin(2 * Math.PI * (u - 0.15))));

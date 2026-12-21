@@ -135,6 +135,6 @@ export default function goblin() {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
     lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9,
-    anim: { walk: { strideK: 0.78 }, run: { strideK: 0.78 } }, // short skittering steps
+    anim: { walk: { strideK: 0.72 }, run: { strideK: 0.72 } }, // short skittering steps
   };
 }

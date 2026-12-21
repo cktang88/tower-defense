@@ -79,7 +79,7 @@ export default function orc() {
   const gear = new Part('gear', { smooth: 15, share: 1.5 });
   // big spiked pauldron on the left shoulder over a fur collar
   const gear2 = new Part('pauldron', { smooth: 10, share: 0.6 });
-  gear2.add(P.ell([0.35, 1.56, 0.02], [0.21, 0.11, 0.21], eul(0, 0, -0.35), { bone: 'clavicle_l', mat: iron }));
+  gear2.add(P.ell([0.35, 1.56, 0.02], [0.21, 0.11, 0.21], eul(0, 0, -0.35), { bone: 'clavicle_l', mat: iron, disp: DISP.stone(0.003, 14), dispAmp: 0.004 })); // hammered
   gear2.add(P.torus([0.37, 1.5, 0.02], 1, 0.02, eul(0, 0, -0.35), { bone: 'clavicle_l', mat: ironDk }, [0.19, 0.19]));
   gear2.add(P.ell([0.45, 1.43, 0.02], [0.15, 0.07, 0.17], eul(0, 0, -0.75), { bone: 'clavicle_l', mat: iron }));
   gear2.add(P.ell([0.45, 1.43, 0.02], [0.13, 0.06, 0.15], eul(0, 0, -0.75), { op: 'sub', bone: 'clavicle_l', k: 0.004 }));
@@ -99,6 +99,16 @@ export default function orc() {
     harness.add(strap(pts, 0.028, { bone: 'spine_02', mat: leather, k: 0.006 }));
   }
   harness.add(P.torus(onSkin([0, 1.26, 0], [0, 0, 1], 0.03), 1, 0.014, eul(Math.PI / 2, 0, 0), { bone: 'spine_02', mat: iron }, [0.04, 0.04]));
+  // breastplate: an iron shell a couple of cm off the chest (from the body's distance field), trimmed to a
+  // shield-shaped footprint over the left pectoral, rivets round the edge, hung from the harness
+  {
+    const c = onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], 0), a = 0.14, b = 0.13;
+    // (a conforming |dist|-shell shredded the whole part: a domed plate pressed onto the skin reads cleaner)
+    const pc = onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], -0.012);
+    harness.add(P.ell(pc, [a * 1.08, b * 1.08, 0.042], eul(-0.1, 0.24, 0), { bone: 'spine_03', mat: iron, disp: DISP.stone(0.003, 14), dispAmp: 0.003 }));
+    harness.add(P.torus(onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], -0.004), 1, 0.012, eul(Math.PI / 2 - 0.1, 0.24, 0), { bone: 'spine_03', mat: ironDk }, [a * 1.06, b * 1.06]));
+    for (let k = 0; k < 7; k++) { const an = (k / 7) * Math.PI * 2; harness.add(P.sphere(onSkin([c[0] + Math.cos(an) * a * 0.82, c[1] + Math.sin(an) * b * 0.82, 0], [0.25, 0.1, 1], 0.05), 0.013, { bone: 'spine_03', mat: ironDk })); }
+  }
   // wide belt with a skull buckle
   for (const by of [0.955, 0.99, 1.025]) { // flat band: three close rows of a thin round strap
     const belt = [];
@@ -109,7 +119,19 @@ export default function orc() {
   harness.add(P.ell(buckle, [0.055, 0.06, 0.03], null, { bone: 'pelvis', mat: bone, disp: DISP.stone(0.003, 40), dispAmp: 0.003 }));
   harness.pair((s) => P.sphere(add(buckle, [s * 0.022, 0.01, 0.025]), 0.012, { op: 'sub', bone: 'pelvis', k: 0.004 }));
   // iron bracers + knuckle wraps, knee wraps, boots
-  gear.pair((s, sd) => P.cap(mx([0.68, 1.43, 0.0], s), mx([0.83, 1.43, 0.02], s), 0.08, 0.065, { bone: `lowerarm_${sd}`, mat: s > 0 ? iron : leather, disp: DISP.stone(0.002, 30), dispAmp: 0.002 }));
+  // bracers sized from the forearm's actual skin radius (the fixed radii sat inside the thicker forearm), in the
+  // harness part so they get their own triangle budget
+  harness.pair((s, sd) => {
+    const rAt = (x, y, z) => { let q = 0; while (q < 0.3 && body.dist(x, y + q, z) < 0) q += 0.002; let w = 0; while (w < 0.3 && body.dist(x, y, z + w) < 0) w += 0.002; return Math.max(q, w); };
+    const a = mx([0.66, 1.43, 0.0], s), b = mx([0.84, 1.43, 0.02], s);
+    const ra = rAt(...a) + 0.011, rb = rAt(...b) + 0.01;
+    const o = { bone: `lowerarm_${sd}`, mat: s > 0 ? iron : leather };
+    return [
+      P.cap(a, b, ra, rb, { ...o, disp: DISP.stone(0.002, 30), dispAmp: 0.002 }),
+      P.torus(a, 1, 0.012, eul(0, 0, Math.PI / 2), { ...o, mat: s > 0 ? ironDk : leatherDk }, [ra + 0.004, ra + 0.004]),
+      P.torus(b, 1, 0.011, eul(0, 0, Math.PI / 2), { ...o, mat: s > 0 ? ironDk : leatherDk }, [rb + 0.004, rb + 0.004]),
+    ];
+  });
   gear.pair((s, sd) => P.cap(mx([0.135, 0.1, -0.01], s), mx([0.14, 0.27, 0.0], s), 0.068, 0.06, { bone: `calf_${sd}`, mat: leatherDk }));
   gear.pair((s, sd) => P.torus(mx([0.135, 0.33, 0.02], s), 1, 0.014, null, { bone: `calf_${sd}`, mat: fur }, [0.065, 0.065]));
   // war kilt: red cloth front + back panels with leather tassets on the hips

@@ -65,17 +65,17 @@ export default function skeleton() {
     const ua = `upperarm_${sd}`, la = `lowerarm_${sd}`, th = `thigh_${sd}`, ca = `calf_${sd}`;
     return [
       P.sphere(S, 0.039, { ...b(ua), k: 0.01 }), P.cap(S, E, 0.0221, 0.0182, { ...b(ua), k: 0.01 }),
-      P.ell(add(E, [s * -0.01, 0, 0]), [0.02, 0.0286, 0.0416], null, { ...b(la), k: 0.01 }),
-      P.cap(add(E, [0, 0.0065, 0.0156]), add(W, [0, 0, 0.0156]), 0.0143, 0.0156, { ...b(la), k: 0.006 }),
-      P.cap(add(E, [0, -0.005, -0.014]), add(W, [0, 0, -0.01]), 0.0156, 0.0117, { ...b(la), k: 0.006 }),
-      P.ell(H_, [0.026, 0.039, 0.0338], null, { ...b(th), k: 0.01 }),
+      P.ell(add(E, [s * -0.01, 0, 0]), [0.03, 0.0429, 0.0624], null, { ...b(la), k: 0.01 }),
+      P.cap(add(E, [0, 0.0065, 0.0156]), add(W, [0, 0, 0.0156]), 0.0215, 0.0156, { ...b(la), k: 0.006 }),
+      P.cap(add(E, [0, -0.005, -0.014]), add(W, [0, 0, -0.01]), 0.0234, 0.0117, { ...b(la), k: 0.006 }),
+      P.ell(H_, [0.039, 0.0585, 0.0507], null, { ...b(th), k: 0.01 }),
       P.cap(add(H_, [s * 0.02, -0.03, 0]), K, 0.026, 0.0234, { ...b(th), k: 0.01 }),
-      P.ell(add(K, [0, 0.0195, 0]), [0.036, 0.0325, 0.039], null, { ...b(th), k: 0.01 }),
-      P.ell(add(K, [0, 0.013, 0.0455]), [0.018, 0.0286, 0.013], null, { ...b(ca), k: 0.006 }), // patella
-      P.ell(add(K, [0, -0.03, 0]), [0.032, 0.026, 0.039], null, { ...b(ca), k: 0.01 }),
+      P.ell(add(K, [0, 0.0195, 0]), [0.054, 0.0488, 0.0585], null, { ...b(th), k: 0.01 }),
+      P.ell(add(K, [0, 0.013, 0.0455]), [0.027, 0.0429, 0.0195], null, { ...b(ca), k: 0.006 }), // patella
+      P.ell(add(K, [0, -0.03, 0]), [0.048, 0.039, 0.0585], null, { ...b(ca), k: 0.01 }),
       P.cap(add(K, [0, -0.03, 0.0065]), A, 0.0221, 0.0182, { ...b(ca), k: 0.008 }),
-      P.cap(add(K, [s * 0.025, -0.04, -0.01]), add(A, [s * 0.02, 0.013, -0.005]), 0.0104, 0.0091, { ...b(ca), k: 0.004 }),
-      P.ell(A, [0.026, 0.026, 0.0312], null, { ...b(ca), k: 0.01 }),
+      P.cap(add(K, [s * 0.025, -0.04, -0.01]), add(A, [s * 0.02, 0.013, -0.005]), 0.0156, 0.0091, { ...b(ca), k: 0.004 }),
+      P.ell(A, [0.039, 0.039, 0.0468], null, { ...b(ca), k: 0.01 }),
     ];
   });
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.075, palm: 0.035, fing: 0.0095, flen: 0.085, grip: sd === 'r' ? 0.85 : 0.4 }, { mat: boneM }));
@@ -115,13 +115,13 @@ export default function skeleton() {
     return tint(tint(c, 0xd8a040, ln ? 0.8 : 0), 0x4a140a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5);
   } });
   const shield = new Part('shield', { smooth: 0, share: 0.55 });
-  const sc = (x, y, z) => Math.hypot(y - 1.5 + 0.45, z) - 0.45; // radial offset from the curved board (axis along X)
-  shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z)) - 0.011, Math.abs(x - 0.6) - 0.3, Math.abs(z) - 0.21),
-    [0.28, 1.43, -0.25, 0.92, 1.53, 0.25], { bone: 'lowerarm_l', mat: scutum, kit: 0b0111 }));
+  const sc = (x, y, z) => Math.hypot(y - 1.5 + 0.3, z) - 0.3; // radial offset from the curved board (axis along X): deep curve
+  shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z)) - 0.016, Math.abs(x - 0.6) - 0.3, Math.abs(z) - 0.21),
+    [0.28, 1.3, -0.25, 0.92, 1.53, 0.25], { bone: 'lowerarm_l', mat: scutum, kit: 0b0111 }));
   shield.add(P.fn((x, y, z) => { // brass rim: a thicker band round the edge
     const ex = Math.abs(x - 0.6) - 0.3, ez = Math.abs(z) - 0.21;
     return Math.max(Math.abs(sc(x, y, z) - 0.004) - 0.02, ex + 0.004, ez + 0.004, -Math.max(ex + 0.03, ez + 0.03));
-  }, [0.28, 1.43, -0.25, 0.92, 1.55, 0.25], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
+  }, [0.28, 1.3, -0.25, 0.92, 1.55, 0.25], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
   shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z) - 0.01) - 0.008, Math.abs(z) - 0.022, Math.abs(x - 0.6) - 0.29),
     [0.29, 1.47, -0.04, 0.91, 1.53, 0.04], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // spina
   shield.add(P.ell([0.6, 1.512, 0.0], [0.075, 0.05, 0.075], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // umbo
