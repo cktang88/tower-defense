@@ -1,7 +1,7 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWave, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { planWave, refreshLanes, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS } from '../src/sim/map';
 import { MAX_ASCENSION } from '../src/game/run';
@@ -67,6 +67,15 @@ test('the preview knows which elements a road shrugs off', () => {
   assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
   assert.deepEqual(lane('tide'), []);
   assert.deepEqual(lane(null), []);
+});
+
+test('a road carrying gear against an element says so', () => {
+  const p = planWave(9, 5);
+  const g = p.groups.find((x) => x.path === 1 && x.count > 5)! as (typeof p.groups)[number] & { equip?: 'fire' };
+  g.equip = 'fire';
+  refreshLanes(p);
+  assert.deepEqual(p.lanes[1].equipped, { element: 'fire', count: g.count });
+  assert.equal(p.lanes[0].equipped, undefined);
 });
 
 test('Ascension counts reach the lane preview', () => {

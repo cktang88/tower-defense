@@ -34,6 +34,8 @@ export interface LanePlan {
   bodies: number; // everything on this road, squads and elites included
   main: boolean; // the main thrust: this road carries the biggest share of the wave
   headline: string; // "400 imps", "60 skeletons", "180 mixed"
+  /** foes on this road that march equipped against an element (see TRAITS in surface.ts) */
+  equipped?: { element: ElementId; count: number };
 }
 
 /** what an answer has to cope with: two themed roads in one wave never ask the same question */
@@ -111,6 +113,9 @@ export function refreshLanes(plan: WavePlan) {
     const mine = plan.groups.filter((g) => g.path % roads === l.path);
     l.bodies = mine.reduce((s, g) => s + g.count, 0);
     l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
+    // `equip` is stamped on groups by equipWave; one road only ever carries gear against one element
+    const geared = (mine as (WavePlan['groups'][number] & { equip?: ElementId })[]).filter((g) => g.equip);
+    l.equipped = geared.length ? { element: geared[0].equip!, count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
     l.headline = `${l.count.toLocaleString('en-US')} ${l.kind ? PLURAL[l.kind] : 'mixed'}`;
   }
 }

@@ -247,6 +247,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .lane em { display: inline-flex; gap: 3px; }
 .lane em > i { position: relative; width: 20px; height: 20px; border-radius: 50%; background: #2a1c12; display: inline-grid; place-items: center; }
 .lane em > i::after { content: ''; position: absolute; left: 1px; right: 1px; top: 50%; height: 2px; margin-top: -1px; background: #d8402a; transform: rotate(-45deg); }
+.lane small { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; font-size: 14px; line-height: 1.1; color: #1d4a5a; padding: 0 0 3px; }
+.lane small .gi { flex: none; width: 16px; height: 16px; }
 .lane em .gi { width: 16px; height: 16px; }
 .foes-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; font-family: 'IM Fell English SC', serif; font-size: 15px; }
 .foes-list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
