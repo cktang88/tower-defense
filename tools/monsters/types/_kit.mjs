@@ -195,3 +195,33 @@ export function teeth(c, n, w, dz, l, r, o) {
     return P.cap(b, add(b, [j * r * 0.8, L, r * 0.4]), r * (1 + 0.2 * j), r * 0.35, { bone: 'Head', ...o });
   });
 }
+
+/**
+ * Shaggy pelt for close-ups: flat tapering locks that lie along a surface like shingles, as ready-made strips (hero.mjs
+ * meshes them directly: sculpted locks this thin are shredded by decimation). roots: [{ p, n, L }] = point, outward
+ * normal, length; each lock flows downhill, lifts a little and droops at the tip. w = half width.
+ */
+export function shag(roots, w, o) {
+  return roots.map(({ p, n, L }, i) => {
+    const j = noise3(i * 1.73, 2.1, 0.4), j2 = noise3(i * 2.91, 7.7, 3.2), nn = norm(n);
+    let d = add([0.5 * j, -1, 0.5 * j2], mul(nn, nn[1])); if (len(d) < 0.25) d = add(d, [nn[0] + 0.3 * j, 0, nn[2] - 0.6]);
+    d = norm(add(norm(d), mul(nn, 0.2 + 0.18 * j2)));
+    const l = L * (1 + 0.7 * j), p0 = add(p, mul(nn, -w * 0.25)), p1 = add(p0, mul(d, l * 0.55)), d2 = norm(add(d, [0.4 * j2, -0.6, 0.4 * j]));
+    return { pts: [p0, p1, add(p1, mul(d2, l * 0.55))], n: nn, w: w * (1 + 0.5 * j2), seed: i, bone: o.bone, mat: o.mat };
+  });
+}
+/** Lock roots scattered over an ellipsoid (rotation R), rows from the top down to `lo` (−1..1), staggered. */
+export function ellRoots(c, r, R, rows, n, L, o = {}) {
+  const out = [];
+  for (let k = 0; k < rows; k++) {
+    const v = (o.hi ?? 0.85) + ((o.lo ?? -0.6) - (o.hi ?? 0.85)) * (k / Math.max(1, rows - 1)), ring = Math.sqrt(Math.max(0.05, 1 - v * v)), m = Math.max(6, Math.round(n * ring));
+    for (let i = 0; i < m; i++) {
+      const a = ((i + (k % 2) * 0.5 + 0.35 * noise3(i * 3.1, k * 2.3, 1.1)) / m) * Math.PI * 2, u = [Math.cos(a) * ring, v, Math.sin(a) * ring];
+      const q = [u[0] * r[0], u[1] * r[1], u[2] * r[2]], g = [u[0] / r[0], u[1] / r[1], u[2] / r[2]], M = R ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const mvq = (x) => [M[0] * x[0] + M[1] * x[1] + M[2] * x[2], M[3] * x[0] + M[4] * x[1] + M[5] * x[2], M[6] * x[0] + M[7] * x[1] + M[8] * x[2]];
+      const p = add(c, mvq(q)), nn = norm(mvq(g));
+      if (!o.keep || o.keep(p, nn)) out.push({ p, n: nn, L });
+    }
+  }
+  return out;
+}
