@@ -4,9 +4,9 @@
 // (c) 2026 mohamedachrefelouafi); here as a single camera-facing strip with a sharp core + wide glow.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow, mx_fractal_noise_float, mx_noise_float,
+  Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow, mx_fractal_noise_float, mx_noise_float,
 } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, capHDR } from './tslutil';
 
 export const RIB = { BOLT: 0, BEAM: 1, TRAIL: 2 } as const;
 
@@ -51,7 +51,7 @@ export class RibbonPool {
       const out = vec3(0).toVar();
       If(style.lessThan(0.5), () => {
         // lightning: razor core, tinted inner glow, wide soft edge-colour halo
-        const core = exp(x.mul(x).mul(-180)).mul(3.0);
+        const core = exp(x.mul(x).mul(-220)).mul(2.2);
         const inner = exp(x.mul(x).mul(-22)).mul(0.9);
         const halo = exp(abs(x).mul(-3.2)).mul(0.28);
         const ends = ss(0.0, 0.04, frac).mul(ss(1.0, 0.96, frac));
@@ -62,11 +62,15 @@ export class RibbonPool {
         const n = mx_fractal_noise_float(vec3(along.mul(0.35).sub(t.mul(6)), x.mul(1.5), t.mul(0.7)), 3, 2.0, 0.5);
         const edge = abs(x).add(n.mul(0.35));
         const body = ss(0.95, 0.15, edge);
-        const core = exp(x.mul(x).mul(-60)).mul(1.7);
-        const pulse = pow(sin(along.mul(0.9).sub(t.mul(28))).mul(0.5).add(0.5), 6).mul(0.8);
-        const fil = pow(float(1).sub(abs(mx_noise_float(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.9);
+        // white only on a hairline centre; the core itself stays saturated element colour
+        const hair = exp(x.mul(x).mul(-260)).mul(0.9);
+        const core = exp(x.mul(x).mul(-28)).mul(1.3);
+        const pulse = pow(sin(along.mul(0.9).sub(t.mul(28))).mul(0.5).add(0.5), 6).mul(0.5);
+        const fil = pow(float(1).sub(abs(mx_noise_float(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.7);
         const start = ss(0.0, 0.03, frac);
-        out.assign(white.mul(core.mul(float(1).add(pulse))).add(col.mul(body.mul(1.1).add(fil.mul(body).mul(1.2)))).mul(start));
+        const farFade = mix(float(1), float(0.3), ss(0.35, 1.0, frac));
+        const sat = col.mul(core.mul(float(1).add(pulse)).add(body.mul(0.7)).add(fil.mul(body)));
+        out.assign(white.mul(hair).add(sat).mul(start).mul(farFade));
       });
       If(style.greaterThanEqual(1.5), () => {
         // trail: fades toward the tail, noisy flame edge
@@ -76,7 +80,7 @@ export class RibbonPool {
         const core = exp(x.mul(x).mul(-30)).mul(pow(frac, 2)).mul(2.0);
         out.assign(col.mul(body).mul(pow(frac, 1.5)).add(white.mul(core)));
       });
-      return vec4(out.mul(rC.w), 1);
+      return vec4(capHDR(out.mul(rC.w), 2.5), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

@@ -8,7 +8,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
   pow, atan, fract, floor, log, mx_noise_float, mx_fractal_noise_float, positionLocal,
 } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, capHDR } from './tslutil';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, FROST: 4, STATIC: 5, LAVA: 6, VENOM: 7, VORTEX: 8, SPARKLE: 9 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3 } as const;
@@ -160,7 +160,9 @@ export class DecalPool {
           const g = exp(r.mul(r).mul(-3)).mul(0.3);
           out.assign(vec4(col.mul(g).add(white.mul(dot.mul(tw).mul(2.5))).mul(ss(1.0, 0.8, r)), 1));
         });
-        out.assign(vec4(out.xyz.mul(dB.w), 1));
+        // persistent ground patterns stay under the bloom threshold; only brief impacts (shock, meteor warning) may bloom
+        const lim = k.lessThan(1.5).select(float(1.8), float(0.5));
+        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim), 1));
       } else {
         If(k.lessThan(0.5), () => {
           // scorch: charred, noisy edge, soot rays

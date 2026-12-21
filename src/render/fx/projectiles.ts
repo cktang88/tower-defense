@@ -85,11 +85,11 @@ export class ProjectileRenderer {
         const x = cc.x.mul(2);
         const y = cc.y.add(0.5); // 0 tail .. 1 head
         const fadeTail = pow(y, 1.6);
-        const core = exp(x.mul(x).mul(-40)).mul(fadeTail).mul(2.6);
+        const core = exp(x.mul(x).mul(-70)).mul(fadeTail).mul(1.6);
         const glow = exp(abs(x).mul(-3.5)).mul(fadeTail).mul(0.7);
         const tip = exp(length(vec3(x, y.sub(0.93).mul(6), 0)).mul(-3)).mul(1.4);
         const col = Cc.xyz;
-        const white = mix(col, vec3(1), 0.75);
+        const white = mix(col, vec3(1), 0.45);
         return vec4(white.mul(core.add(tip)).add(col.mul(glow)).mul(Cc.w).mul(ss(1.0, 0.97, y)), 1);
       })();
       const m = new THREE.Mesh(this.tr.geo, mat); m.frustumCulled = false; m.renderOrder = 36;
@@ -197,7 +197,7 @@ export class ProjectileRenderer {
         TA[0][k] = p.x; TA[0][k + 1] = p.y; TA[0][k + 2] = p.z; TA[0][k + 3] = w;
         TA[1][k] = p.x - dx / dl * trail; TA[1][k + 1] = p.y - dy / dl * trail; TA[1][k + 2] = p.z - dz / dl * trail; TA[1][k + 3] = seed;
         const isL = p.element === 'lightning';
-        TA[2][k] = L2.body[0]; TA[2][k + 1] = L2.body[1]; TA[2][k + 2] = L2.body[2]; TA[2][k + 3] = isL ? 2.2 : 1.6;
+        TA[2][k] = L2.body[0]; TA[2][k + 1] = L2.body[1]; TA[2][k + 2] = L2.body[2]; TA[2][k + 3] = isL ? 1.3 : 1.1;
         this.trN++;
         sprites.add(p.x, p.y, p.z, w * 3.2, L.body[0], L.body[1], L.body[2], 0.9, SPR.GLOW);
         if (isL && lightningBolts < [300, 150, 60][this.budgetLevel]) {
@@ -215,6 +215,8 @@ export class ProjectileRenderer {
           }
           ribbons.strip(this.jag, segs + 1, w * 1.6, L.edge[0], L.edge[1], L.edge[2], 1.2, RIB.BOLT);
           if (Math.random() < 0.25 * tb) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 6, (Math.random() - 0.2) * 6, (Math.random() - 0.5) * 6, 0.18, 0.12, 0.05, 6, 3, L.body[0], L.body[1], L.body[2], 1.5, ADD.STREAK, 0.03);
+        } else if (p.element === 'gold' && Math.random() < 0.12 * tb) {
+          alpha.emit(p.x, p.y, p.z, -p.vx * 0.05, 2, -p.vz * 0.05, 0.8, 0.35, 0.35, 16, 0.5, 1.0, 0.5, 0.06, 1, ALPHA.COIN);
         } else if (Math.random() < 0.3 * tb) {
           add.emit(p.x, p.y, p.z, -p.vx * 0.05, -p.vy * 0.05 + 0.5, -p.vz * 0.05, 0.3, w * 0.6, 0.05, -1, 2, L2.body[0], L2.body[1], L2.body[2], 1.2, ADD.EMBER);
         }
@@ -227,7 +229,14 @@ export class ProjectileRenderer {
         OA[2][k] = L.body[0]; OA[2][k + 1] = L.body[1]; OA[2][k + 2] = L.body[2]; OA[2][k + 3] = 1.25;
         this.orbN++;
         if (p.element === 'gravity') {
-          sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.2, SPR.LENS, 0, 1, seed);
+          sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.0, SPR.LENS, 0, 1, seed);
+          // inward streaks: things fall into it
+          if (Math.random() < 0.9 * tb) {
+            const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1, al = Math.hypot(ax, ay, az) || 1;
+            const r = R * 3.5, life = 0.25;
+            const spd = r / life * 1.2;
+            add.emit(p.x + ax / al * r, p.y + ay / al * r, p.z + az / al * r, -ax / al * spd + p.vx, -ay / al * spd + p.vy, -az / al * spd + p.vz, life, 0.12, 0.03, 0, 0.5, L.edge[0], L.edge[1], L.edge[2], 1.3, ADD.STREAK, 0.04);
+          }
         } else {
           sprites.add(p.x, p.y, p.z, R * 2.6, L.body[0], L.body[1], L.body[2], 1.3, SPR.ORB, 0, 1, seed);
         }
@@ -239,10 +248,11 @@ export class ProjectileRenderer {
           const jx = (Math.random() - 0.5) * R, jy = (Math.random() - 0.5) * R, jz = (Math.random() - 0.5) * R;
           const C = Math.random() < 0.5 ? L.body : L2.accent;
           add.emit(p.x + jx, p.y + jy, p.z + jz, -p.vx * 0.15 + jx * 2, -p.vy * 0.15 + jy * 2 + 1, -p.vz * 0.15 + jz * 2, 0.35 + Math.random() * 0.25,
-            R * 1.4, R * 0.3, -2, 2.5, C[0], C[1], C[2], 0.9, ADD.FLAME);
+            R * 1.4, R * 0.3, -2, 2.5, C[0], C[1], C[2], 0.9, (p.element === 'fire' || p.element === 'arcane') ? ADD.FLAME : ADD.GLOW);
+          if (p.element === 'frost' && Math.random() < 0.4) alpha.emit(p.x + jx, p.y + jy, p.z + jz, jx, 0.3, jz, 1.0 + Math.random() * 0.6, R * 0.8, R * 2.4, -0.2, 1.2, 0.55, 0.7, 0.85, 0.35, ALPHA.MIST);
           if (Math.random() < 0.5) add.emit(p.x + jx, p.y + jy, p.z + jz, jx * 5, jy * 5 + 1.5, jz * 5, 0.5 + Math.random() * 0.6, 0.18, 0.04, 2, 1.5, L2.accent[0], L2.accent[1], L2.accent[2], 1.6, ADD.EMBER);
           if (p.element === 'fire' && Math.random() < 0.35) alpha.emit(p.x, p.y, p.z, 0, 1.2, 0, 1.2 + Math.random() * 0.8, R * 1.2, R * 3.2, -0.6, 1, 0.012, 0.009, 0.008, 0.6, ALPHA.SMOKE);
-          if (p.element === 'poison' && Math.random() < 0.4) add.emit(p.x + jx, p.y + jy, p.z + jz, 0, -0.5, 0, 0.5, R * 0.5, R * 0.15, 9, 0.5, L.body[0], L.body[1], L.body[2], 1.0, ADD.GLOW);
+          if (p.element === 'poison' && Math.random() < 0.6) alpha.emit(p.x + jx, p.y + jy, p.z + jz, p.vx * 0.2, -0.5, p.vz * 0.2, 0.7, R * 0.45, R * 0.3, 14, 0.5, 0.25, 0.6, 0.03, 0.95, ALPHA.DROP, 0.03, -1e4);
         }
       } else if (p.kind === 'shard') {
         if (this.shN >= this.shCap) continue;

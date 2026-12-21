@@ -39,6 +39,7 @@ const DIRT = hex(0x4a3e32);
 const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
 const RIME = hex(0xa8c8dc);
+const COIN: RGB = [1.0, 0.5, 0.06];
 const METAL = hex(0x6a6664);
 const rnd = Math.random;
 const BEAM_PTS = 48;
@@ -127,6 +128,9 @@ export class FxRenderer {
       });
     }
     for (let i = 0; i < 16; i++) this.rsVecs.push(new THREE.Vector3());
+    // rollshade 'feel' = shake + hit-stop + chromatic aberration on every hit; keep it off except during big
+    // Cataclysm casts (we drive camera shake ourselves through `shake`)
+    if (engine.fx) engine.fx.feel = false;
     if (!low) {
       for (let i = 0; i < 3; i++) {
         const l = new THREE.PointLight(0xffffff, 0, 30, 2);
@@ -286,6 +290,18 @@ export class FxRenderer {
     }
   }
 
+  /** streaks converging on a point from a shell (gravity shape language) */
+  private implode(x: number, y: number, z: number, r0: number, n: number, col: RGB) {
+    const cnt = Math.max(1, Math.round(n * this.m));
+    for (let i = 0; i < cnt; i++) {
+      let dx = rnd() * 2 - 1, dy = rnd() * 2 - 1, dz = rnd() * 2 - 1;
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      const r = r0 * (0.7 + rnd() * 0.5), life = 0.22 + rnd() * 0.12, k = 3;
+      const sp = r * k / (1 - Math.exp(-k * life));
+      this.add.emit(x + dx * r, y + dy * r, z + dz * r, -dx * sp, -dy * sp, -dz * sp, life, 0.14, 0.04, 0, k, col[0], col[1], col[2], 1.4, ADD.STREAK, 0.05);
+    }
+  }
+
   private smoke(x: number, y: number, z: number, n: number, size: number, col: RGB, a = 0.6, rise = 1.5, life = 2.2) {
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
@@ -356,16 +372,25 @@ export class FxRenderer {
   private onHit(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
     const L = LOOK[el];
     const s = Math.max(0.4, size);
-    this.flash(x, y, z, s * 1.5, s * (crit ? 7 : 3.5), L.body, crit ? 3 : 1.6, crit ? 0.22 : 0.12, crit ? SPR.STAR : SPR.GLOW, crit ? 6 : 0);
+    this.flash(x, y, z, s * 1.5, s * (crit ? 6 : 3), L.body, crit ? 1.8 : 1.0, crit ? 0.22 : 0.12, crit ? SPR.STAR : SPR.GLOW, crit ? 6 : 0);
     const n = crit ? 10 : 3;
     switch (el) {
       case 'fire': this.burst(this.add, x, y, z, n + 2, 2, 7, 0.6, 0.3, 0.6, 0.14, 0.04, 6, 2, L.accent, 1.6, ADD.EMBER); break;
       case 'frost': this.burst(this.alpha, x, y, z, n, 3, 7, 0.5, 0.4, 0.7, 0.16, 0.1, 16, 1, ICE, 1, ALPHA.CHUNK, 0, y - 1.5); break;
       case 'lightning': this.burst(this.add, x, y, z, n + 3, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.core, 2, ADD.STREAK, 0.03); break;
-      case 'poison': this.burst(this.alpha, x, y, z, n + 1, 1.5, 4, 0.6, 0.5, 0.8, 0.22, 0.15, 12, 1, C15, 0.95, ALPHA.DROP, 0.05, y - 1.5); break;
-      case 'arcane': this.burst(this.add, x, y, z, n + 2, 3, 8, 0.4, 0.3, 0.6, 0.3, 0.05, 2, 3, rnd() < 0.5 ? L.body : L.accent, 1.6, ADD.STAR); break;
-      case 'gravity': this.burst(this.add, x, y, z, n, 3, 6, 0.2, 0.3, 0.5, 0.15, 0.04, -2, 4, L.edge, 1.6, ADD.STREAK, 0.05); break;
-      case 'gold': this.burst(this.add, x, y, z, n + 1, 2, 6, 0.6, 0.4, 0.7, 0.3, 0.05, 6, 2, L.accent, 1.8, ADD.STAR); break;
+      case 'poison':
+        this.burst(this.alpha, x, y, z, n + 3, 1.5, 4, 0.6, 0.5, 0.8, 0.26, 0.18, 12, 1, C15, 0.95, ALPHA.DROP, 0.05, y - 1.5);
+        this.burst(this.add, x, y, z, 3, 0.3, 1, 1, 0.5, 0.8, 0.2, 0.45, -1, 1, L.core, 0.8, ADD.GLOW);
+        break;
+      case 'arcane':
+        this.burst(this.add, x, y, z, n + 2, 3, 8, 0.4, 0.3, 0.6, 0.3, 0.05, 2, 3, rnd() < 0.5 ? L.body : L.accent, 1.4, ADD.STAR);
+        if (crit) this.decal(false, x, y - 0.8, z, 1.6, L.body, 1.0, 0.5, DGLOW.RUNE);
+        break;
+      case 'gravity': this.implode(x, y, z, 1.6 * s, 6 + n, L.edge); this.flash(x, y, z, s * 2.2, s * 0.5, L.edge, 1.2, 0.2, SPR.LENS); break;
+      case 'gold':
+        this.burst(this.alpha, x, y, z, 1 + (crit ? 3 : 0) + (rnd() < 0.5 ? 1 : 0), 2, 5, 1.2, 0.8, 1.1, 0.4, 0.4, 20, 0.4, COIN, 1, ALPHA.COIN, 0, y - 1.5);
+        this.burst(this.add, x, y, z, n, 2, 6, 0.6, 0.4, 0.7, 0.3, 0.05, 6, 2, L.accent, 1.4, ADD.STAR);
+        break;
     }
     if (crit) this.shake += 0.015;
   }
@@ -380,7 +405,7 @@ export class FxRenderer {
     this.flash(x, y + R * 0.3, z, R * 1.0, R * 1.6, L.core, 1.1, 0.1, SPR.GLOW);
     this.decal(false, x, gy + 0.02, z, R * 1.5, L.body, 1.4, 0.5 + big * 0.1, DGLOW.SHOCK, true);
     if (R > 2.5) this.wall(x, y, z, R * 0.3, R * 1.25, R * 0.55, L.body, 0.9, 0.42, WALL.SHOCK);
-    this.light(x, y + R * 0.6 + 1, z, L.body, 260 * R * R, R * 5, 6);
+    if (el !== 'gravity') this.light(x, y + R * 0.6 + 1, z, L.body, 110 * R * R, R * 4, 7);
     this.shake += 0.06 * R;
     const nS = 10 + R * 7;
     switch (el) {
@@ -646,7 +671,7 @@ export class FxRenderer {
     this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
     this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
     this.flash(x, y + 2, z, R * 1.5, R * 4.5, L.body, 1.3, 0.35, SPR.STAR, 8);
-    this.light(x, y + 3, z, L.body, 900 * R, R * 8, 3);
+    this.light(x, y + 3, z, L.body, 450 * R, R * 6, 4);
     this.shake += 0.35 + R * 0.06;
   }
 
@@ -696,14 +721,14 @@ export class FxRenderer {
         H1[k * 3] = bx + px * c1 + qx * s1; H1[k * 3 + 1] = by + py * c1 + qy * s1; H1[k * 3 + 2] = bz + pz * c1 + qz * s1;
         H2[k * 3] = bx - px * c1 - qx * s1; H2[k * 3 + 1] = by - py * c1 - qy * s1; H2[k * 3 + 2] = bz - pz * c1 - qz * s1;
       }
-      this.ribbons.strip(M, N, w * 3.0, L.edge[0], L.edge[1], L.edge[2], 0.35 * I, RIB.BEAM);
-      this.ribbons.strip(M, N, w, L.body[0], L.body[1], L.body[2], 1.0 * I, RIB.BEAM);
-      this.ribbons.strip(H1, N, w * 0.35, L.accent[0], L.accent[1], L.accent[2], 0.8 * I, RIB.BOLT);
-      this.ribbons.strip(H2, N, w * 0.35, L.accent[0], L.accent[1], L.accent[2], 0.8 * I, RIB.BOLT);
+      this.ribbons.strip(M, N, w * 2.2, L.edge[0], L.edge[1], L.edge[2], 0.22 * I, RIB.BEAM);
+      this.ribbons.strip(M, N, w * 0.8, L.body[0], L.body[1], L.body[2], 0.9 * I, RIB.BEAM);
+      this.ribbons.strip(H1, N, w * 0.3, L.accent[0], L.accent[1], L.accent[2], 0.5 * I, RIB.BOLT);
+      this.ribbons.strip(H2, N, w * 0.3, L.accent[0], L.accent[1], L.accent[2], 0.5 * I, RIB.BOLT);
       const flick = 0.85 + 0.3 * rnd();
-      this.sprites.add(b.x1, b.y1, b.z1, w * 5 * flick, L.body[0], L.body[1], L.body[2], 1.6 * I, SPR.STAR, 6, 1, rnd());
-      this.sprites.add(b.x1, b.y1, b.z1, w * 9, L.body[0], L.body[1], L.body[2], 0.4 * I, SPR.GLOW);
-      this.sprites.add(b.x0, b.y0, b.z0, w * 3.5, L.body[0], L.body[1], L.body[2], 1.2 * I, SPR.GLOW);
+      this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick, L.body[0], L.body[1], L.body[2], 0.9 * I, SPR.STAR, 6, 1, rnd());
+      this.sprites.add(b.x1, b.y1, b.z1, w * 5, L.body[0], L.body[1], L.body[2], 0.2 * I, SPR.GLOW);
+      this.sprites.add(b.x0, b.y0, b.z0, w * 2.5, L.body[0], L.body[1], L.body[2], 0.7 * I, SPR.GLOW);
       // impact spray
       const k = i & 255;
       this.beamAcc[k] += dt * 50 * I * this.m;
@@ -737,9 +762,10 @@ export class FxRenderer {
       try {
         const h = fx.play(this.rsDef(e.spell, e.element), { from, to, scale, power: e.power, floorY: e.y1 });
         this.rsActive++;
+        fx.feel = true;
         let done = false;
         h.on('hit', (hit) => { this.shake += Math.min(0.4, hit.shake ?? 0.1); });
-        h.on('end', () => { if (!done) { done = true; this.rsActive--; } });
+        h.on('end', () => { if (!done) { done = true; this.rsActive--; if (this.rsActive <= 0) fx.feel = false; } });
         return;
       } catch (err) {
         console.warn('[fx] rollshade cast failed, falling back', err);

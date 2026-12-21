@@ -6,7 +6,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
   cross, sin, cos, length, abs, pow, atan, mx_noise_float, mx_fractal_noise_float,
 } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, capHDR } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
 
@@ -55,7 +55,7 @@ export class SpritePool {
       const shape = sC.x.toVar();
       const col = sB.xyz.toVar();
       const seed = sC.w.toVar();
-      const whiteCore = mix(col, vec3(1), 0.75).toVar();
+      const whiteCore = mix(col, vec3(1), 0.5).toVar();
       If(shape.lessThan(0.5), () => {
         const core = exp(r.mul(r).mul(-24));
         const halo = exp(r.mul(-4.5)).mul(0.55);
@@ -123,7 +123,7 @@ export class SpritePool {
         out.assign(col.mul(band).mul(ss(1.0, 0.95, r)));
       });
       const corner = shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)).select(float(1), ss(1.0, 0.86, r));
-      return vec4(out.mul(sB.w).mul(corner), 1);
+      return vec4(capHDR(out.mul(sB.w).mul(corner), 2.8), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
