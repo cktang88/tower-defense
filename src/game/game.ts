@@ -637,7 +637,7 @@ export class Game {
       const r = this.run, w = this.world;
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: 1, seed: r.seed, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
-        mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives,
+        mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
@@ -660,7 +660,7 @@ export class Game {
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
-      w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives;
+      w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
       this.biome = s.biome;
       Object.assign(w.stats, s.stats);

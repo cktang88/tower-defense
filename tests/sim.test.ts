@@ -400,3 +400,22 @@ test('elite and air targeting prefer their prey', () => {
   assert.equal(pick('elite'), elite);
   assert.equal(pick('air'), flyer);
 });
+
+test("the Heart's Last Stand fires once when lives fall to 35%", () => {
+  const w = new World(generateMap(4), 4);
+  w.heroEnabled = false;
+  const ids: number[] = [];
+  for (let k = 0; k < 12; k++) {
+    const i = w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 0);
+    w.eX[i] = FORTRESS.x + 10 + (k % 4); w.eZ[i] = FORTRESS.z + 10 + Math.floor(k / 4); ids.push(i);
+  }
+  w.tick(1 / 30);
+  assert.equal(w.lastStandUsed, false, 'no trigger at full lives');
+  w.lives = Math.floor(w.maxLives * 0.3);
+  w.tick(1 / 30);
+  assert.ok(w.lastStandUsed, 'triggered');
+  assert.ok(w.frenzyT > 14, 'towers frenzied');
+  assert.ok(ids.some((i) => !w.eAlive[i] || w.eHp[i] < w.eMaxHp[i]), 'foes at the gate were blasted');
+  w.frenzyT = 0; w.lives = 5; w.tick(1 / 30);
+  assert.equal(w.frenzyT, 0, 'only once per run');
+});

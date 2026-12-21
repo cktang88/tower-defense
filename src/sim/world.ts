@@ -188,6 +188,10 @@ export class World implements HordeView {
   // ---- economy / run ----
   gold = 300;
   lives = 100;
+  /** Heart's Last Stand: fires once per run when the Heart first drops to 35% */
+  lastStandUsed = false;
+  /** seconds of Last Stand tower frenzy remaining */
+  frenzyT = 0;
   maxLives = 100;
   bonuses: GlobalBonuses = { ...NO_BONUS };
   relics: RelicFlags = { ...DEFAULT_RELICS };
@@ -656,6 +660,25 @@ export class World implements HordeView {
     const h = this.hero;
     if (h.respawn > 0) return;
     h.tx = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.tz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
+  }
+
+  /** Last Stand: the wounded Heart erupts once per run, hurling back every foe at the gate
+   *  and driving all towers into a 15 s frenzy (+60% fire rate) */
+  lastStand() {
+    this.lastStandUsed = true; this.frenzyT = 15;
+    const R = 34, fx = FORTRESS.x, fz = FORTRESS.z, fy = heightAt(this.map, fx, fz);
+    this.events.push({ t: 'quake', x: fx, y: fy, z: fz, radius: R });
+    this.events.push({ t: 'nova', x: fx, y: fy + 2, z: fz, radius: R, element: 'gold' });
+    this.near(fx, fz, R);
+    for (const i of this.query.slice()) {
+      if (this.ePath[i] < 0) continue;
+      this.hurt(i, this.eMaxHp[i] * 0.25 + 60 * this.waveNo, 'arcane', 0, false, 1);
+      if (!this.eAlive[i]) continue;
+      const def = ENEMY_TYPES[this.eType[i]];
+      this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 2 : 4);
+      if (!this.eAir[i] && def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 9 + this.rnd() * 5; this.eVx[i] = (this.eX[i] - fx) * 0.5; this.eVz[i] = (this.eZ[i] - fz) * 0.5; }
+    }
+    this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers frenzied for 15s');
   }
 
   /** Earthshatter: a huge slam that launches light foes skyward and stuns the rest */
@@ -1191,7 +1214,7 @@ export class World implements HordeView {
         }
       }
 
-      const rate = s.rate * (t.overclock ? 2 : 1);
+      const rate = s.rate * (t.overclock ? 2 : 1) * (this.frenzyT > 0 ? 1.6 : 1);
       if (t.recipe.delivery === 'beam') { this.updateBeam(t, dt, range, rate); continue; }
       if (t.recipe.delivery === 'nova') {
         t.cooldown -= dt;
@@ -1933,6 +1956,8 @@ export class World implements HordeView {
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
     this.updateEnemies(dt);
     this.rebuildGrid();
+    this.frenzyT = Math.max(0, this.frenzyT - dt);
+    if (!this.lastStandUsed && this.lives > 0 && this.lives <= this.maxLives * 0.35) this.lastStand();
     if (this.heroEnabled) this.updateHero(dt);
     if (this.posts.length) this.updatePosts(dt);
     this.updateTowers(dt);

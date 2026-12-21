@@ -77,6 +77,7 @@ class App {
   militia!: MilitiaRenderer;
   /** boss spawn serial -> time first noticed (or -1 once its intro card has played) */
   private bossSeen = new Map<number, number>();
+  private frenzyShown = false;
   private extraShake = 0;
   economy!: EconomyRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
@@ -516,6 +517,8 @@ class App {
         }
       }
     }
+    if (w.frenzyT > 14.9 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower frenzied for 15 seconds', 'boss'); }
+    if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });

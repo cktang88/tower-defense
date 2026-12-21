@@ -47,6 +47,7 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
 - **Foundry Golem** (G, then click): a hero that slams and knocks foes flying, levels up, and reforms if it falls. R = Earthshatter, H = Hold the Line.
 - **Palisades** (B, then click a road): spiked timber walls that hold the horde in your kill zones. They mend between waves.
 - **Militia posts** (M, then click a road): three spearmen hold a rally point, fight, and return after falling (Kingdom Rush barracks).
+- **Last Stand**: once per run, when the Heart first falls to 35% it erupts, blasting the foes at the gate and frenzying every tower (+60% fire rate) for 15 s, a comeback swing instead of a death spiral.
 - **Smelters** (K, then click open ground): economy buildings that pour gold after every wave (Thronefall houses, BTD farms).
 - **Siege**: ogres, juggernauts and warlords stop to smash towers built hard against the road. A wrecked tower falls silent until the golems rebuild it after the wave.
 - **Resonance Crystal**: an amplifier modifier that buffs every tower within 14 m (GemCraft amplifiers).
