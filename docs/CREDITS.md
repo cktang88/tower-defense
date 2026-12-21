@@ -16,3 +16,8 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 - **rollshade** 0.6 — MIT, © 2026 tsuyatt (npm dependency). Big cinematic casts (`cast` events) are played through
   `engine.fx`; includes psrdnoise (MIT, Stefan Gustavson and Ian McEwan).
 - **tslfx** — MIT, © 2024 Verekia. Reference for TSL shape/SDF patterns.
+
+## Fonts
+
+- **Cinzel** (Natanael Gama), **Alegreya Sans SC** (Huerta Tipográfica), **IM Fell English SC** (Igino Marini) —
+  SIL Open Font License 1.1, bundled via the `@fontsource/*` npm packages.

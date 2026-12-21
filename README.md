@@ -1,1 +1,82 @@
-# tower-defense
+# Cataclysm Foundry
+
+A 3D roguelike horde tower defense for the browser. You build absurd magical towers out of
+modular rune parts, then hold the Foundry Heart against armies that grow from a few dozen to
+tens of thousands. Discovering broken combos is the point, and nothing is nerfed.
+
+![Gameplay](docs/screenshots/fx-game-lighthouse.png)
+
+## Run it
+
+```bash
+npm install --legacy-peer-deps
+npm run dev          # http://localhost:5173
+npm run build        # static build in dist/
+npm test             # headless simulation tests
+npm run typecheck
+```
+
+It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
+
+| Flag | Effect |
+|---|---|
+| `?fast=1` | Lower quality, no bloom or shadows |
+| `?seed=N` | Fixed seed (the seed also picks the road layout) |
+| `?wave=N` | Start at wave N |
+| `?demo=showcase` / `blackhole` / `gatling` / `cluster` / `frost` / `lighthouse` | Pre-built showcase towers |
+| `?speed=3` | Start at 3× speed |
+| `?skipMenu=1` | Skip the main menu |
+
+## How to play
+
+- **Blueprints** (keys 1–6) are tower recipes. Click open ground to build. High ground adds +3% range per metre.
+- **Arcane Forge** (F) builds a tower from four kinds of part:
+  - **Delivery**: gatling rune, siege orb, beam, tesla arc, pulse nova, mines, familiars, meteor.
+  - **Element**: fire, frost, lightning, gravity, venom, arcane, gold.
+  - **Modifiers** (up to 18): split, chain, orbit, return, vortex, shatter, duplicate…
+  - **Trigger**: an event plus a bonus cast, for example "on kill → singularity".
+
+  Mixing elements causes reactions: Steam, Gauss, Combustion, Midas Rot.
+- **Evolutions** are 17 secret combos, such as Stormgun, Cluster Sun, Event Horizon and Lighthouse of Ruin. Each gives +25% damage and a codex entry.
+- **Living towers**:
+  - Towers gain XP and level up from kills.
+  - At levels 3, 6 and 9 a tower picks a **specialisation**: Sharpshooter or Barrage, Ruin or Tempest, Apotheosis or Cataclysm Engine.
+  - **Overclock** (O) doubles fire rate until the tower overheats.
+  - **Graft** fuses two towers into a dual-element hybrid.
+  - **Mutate** adds a random modifier.
+- **Enemy harvesting**: elite champions drop affix **Cores** (Molten, Hasted, Splitter…). Socket two into any tower.
+- **Physics and destruction**:
+  - Gravity lifts and flings the horde; knockback throws enemies off cliffs.
+  - Anything that falls into the abyss is worth double gold.
+  - Big blasts crack the stone bridges. A collapsed span drops everything on it, and the horde piles up at the edge until it is rebuilt.
+- **The horde adapts**: an element dealing more than 40% of your damage earns them resistance to it. Elites roll Diablo-style affixes.
+- **Bosses** have three phases: War Cry at 66% health silences nearby towers, and Last Stand at 33% raises a bone shield and summons wraiths.
+- **Between waves**:
+  - Draft runes, relics, gold, integrity, or a Crossroads bargain: Blood Altar, Elite Bounty, Forge Tithe or Pact of the Horde.
+  - **Greed** adds more foes for more gold.
+  - **Call early** for bonus gold.
+  - Kills charge four **Cataclysms**: Z Meteor Storm, X Collapse, C Tempest, V Absolute Zero.
+- **Meta progression**:
+  - Essence unlocks new *components* in the Foundry, never stat boosts.
+  - Winning unlocks **Ascension 1–10**.
+  - A **Daily Rite** seed is shared by everyone each day.
+- **Structure**: three acts of 7 waves each (Barrows, Frostbitten Wastes, Infernal Rift), followed by endless mode. There are four road layouts: Three Roads, Serpent, Funnel and Crossing.
+
+Controls: LMB to place or select, RMB-drag or Q/E to rotate, the wheel to zoom, WASD to pan, Space to pause, Esc for the menu.
+
+## Code map
+
+| Path | Contents |
+|---|---|
+| `src/sim/` | Deterministic simulation, independent of rendering: SoA horde for up to 20k enemies, spatial hash, projectiles, fields, recipes, waves, specs, cores, bridges |
+| `src/game/` | Run controller, relics, evolutions, drafts, meta, Ascension, saves |
+| `src/render/` | three.js WebGPU / TSL renderers: `horde/` (instanced, bone-animated), `structures/`, `fx/`, `environment/` |
+| `src/ui/` | HTML/CSS interface |
+| `src/audio.ts` | Procedural adaptive score and sound effects |
+| `tools/` | Per-module preview pages and `balance/bot.mts`, a headless bot that plays full runs |
+| `docs/` | Brief, research notes, art bible, credits, screenshots |
+
+## Credits
+
+See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel, Alegreya Sans SC and IM Fell English SC
+(SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT).
