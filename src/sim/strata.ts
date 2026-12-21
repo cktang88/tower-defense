@@ -17,19 +17,19 @@ export const STRATA = {
   /** no dam within this many metres of the gate or of a palisade: there a pile is only a ramp */
   clear: 30,
   /** after a burst: share that stays, share that lands `creep` stations nearer the gate; the rest is trampled away */
-  keep: T('KEEP', 0.6), carry: 0.25, creep: 3,
+  keep: T('KEEP', 0.35), carry: 0.4, creep: 5,
   /** between waves: a quarter rots, the rest slumps this many stations toward the gate */
   decay: 0.25, slump: T('SLUMP', 6),
   /** a pile inside the clear zone is a ramp: foes flood down it, and one against the gate lets each foe over it cost up to this much more */
-  rampLeak: T('RAMP', 1),
+  rampLeak: T('RAMP', 0.5),
   /** burning eats this much mass a second from a cell: a full one takes about 15 s of fire */
   burn: T('BURN', 10),
   /** bodies shoulder to shoulder in each 0.9 m of a packed column */
   pack: 14,
   /** the break travels back through the crowd at this speed (m/s); within `toss` metres it throws, beyond that they flood through at `flood` times their pace */
   breakV: 18, toss: 11, flood: 1.7, floodTime: 3.5,
-  /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it */
-  raise: 0.15, raiseEvery: 0.25,
+  /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it: nothing in act 1, half in act 2 */
+  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? 0.07 : 0.14), raiseEvery: 0.25,
   /** mass a whole road's dead leave behind in one wave, however many marched: later waves are longer, so they build more */
   roadMass: (wave: number) => 900 + 300 * wave,
   /** bodies tumble onto the tallest heap within this many stations, so a kill zone builds one hill and not a carpet */
@@ -57,7 +57,7 @@ export class Strata {
   private st: Int32Array[] = []; // four cells per station, -1 padded
   private cool: Float32Array[] = [];
   private frac = 0; private clock = 0; private nextId = 1;
-  private hosts: number[] = [];
+  private hosts: number[] = []; private waveNo = 1;
   private wake: { path: number; k: number; hpMul: number }[] = [];
 
   constructor(private w: World, cap: number) {
@@ -83,6 +83,7 @@ export class Strata {
     if (!this.on) return;
     const mass = this.st.map(() => 0); this.hosts = this.st.map(() => 0);
     for (const o of orders) { const d = ENEMY_TYPES[o.type]; if (d.flying) continue; mass[o.path % mass.length] += d.mass / CORPSE_UNIT; this.hosts[o.path % mass.length]++; }
+    this.waveNo = wave;
     this.scale = STRATA.roadMass(wave) / Math.max(1, ...mass);
     // the wave between: a quarter rots away and the rest slumps toward the gate
     const C = this.w.surface.corpse, next = new Uint16Array(C.length);
@@ -164,7 +165,7 @@ export class Strata {
     if (this.rush[i] <= 0 && s > w.map.paths[path].length - STRATA.clear && this.heightAt(path, s) >= STRATA.mound) this.rush[i] = 0.3; // down the ramp
     if (def.kind === 'skeleton' || def.kind === 'shaman') {
       const k = Math.floor(s / STRATA.step);
-      if (!this.raised[i] && this.sum(path, k) >= STRATA.full * 0.2 && !this.wake.some((q) => q.path === path && q.k === k)) this.wake.push({ path, k, hpMul: w.eMaxHp[i] / (def.hp * w.diff.hp * (w.eAffix[i] & 1 ? 3 : 1)) });
+      if (!this.raised[i] && STRATA.raise(this.waveNo) > 0 && this.sum(path, k) >= STRATA.full * 0.2 && !this.wake.some((q) => q.path === path && q.k === k)) this.wake.push({ path, k, hpMul: w.eMaxHp[i] / (def.hp * w.diff.hp * (w.eAffix[i] & 1 ? 3 : 1)) });
       return false; // the undead walk over their own kind
     }
     if (def.mass >= 6) { // heavies plough: the pile goes ahead of them
@@ -195,7 +196,11 @@ export class Strata {
       n++;
     }
     const a = this.st[d.path], C = w.surface.corpse, N = a.length / 4;
-    for (let k = d.k - 1; k <= d.k + 1; k++) if (k >= 0 && k < N) for (let j = 0; j < 4; j++) {
+    // the whole hill goes, not just its near face; from the far end back, so nothing is thrown twice
+    let k0 = d.k, k1 = d.k;
+    while (k0 > 0 && d.k - k0 < 4 && this.height(d.path, k0 - 1) >= STRATA.mound) k0--;
+    while (k1 < N - 1 && k1 - d.k < 9 && this.height(d.path, k1 + 1) >= STRATA.mound) k1++;
+    for (let k = k1; k >= k0; k--) for (let j = 0; j < 4; j++) {
       const c = a[k * 4 + j]; if (c < 0) continue;
       const m = C[c], t = a[Math.min(N - 1, k + STRATA.creep) * 4 + j];
       C[c] = Math.floor(m * STRATA.keep);
@@ -263,7 +268,7 @@ export class Strata {
     }
     // the undead call up what lies in the piles they reach
     for (const q of this.wake) {
-      const cost = (3 * STRATA.full) / Math.max(4, STRATA.raise * (this.hosts[q.path] || 20));
+      const cost = (3 * STRATA.full) / Math.max(4, STRATA.raise(this.waveNo) * (this.hosts[q.path] || 20));
       const a = this.st[q.path];
       let left = this.sum(q.path, q.k);
       while (left >= cost) {

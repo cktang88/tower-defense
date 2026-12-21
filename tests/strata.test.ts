@@ -7,10 +7,10 @@ import { ENEMY_INDEX } from '../src/sim/enemies';
 import { STRATA } from '../src/sim/strata';
 
 const PATH = 0;
-function world(on = true) {
+function world(on = true, wave = 5) {
   const w = new World(generateMap(1), 1);
   w.strata.on = on; w.heroEnabled = false; w.lives = w.maxLives = 1e6;
-  w.beginWave(1, 5); w.strata.beginWave(5, Array.from({ length: 100 }, () => ({ type: ENEMY_INDEX.orc, path: PATH })));
+  w.beginWave(1, wave); w.strata.beginWave(wave, Array.from({ length: 100 }, () => ({ type: ENEMY_INDEX.orc, path: PATH })));
   return w;
 }
 /** lay a pile across the road at `s` metres, `fill` of a full Barrow */
@@ -52,7 +52,10 @@ test('no dam near the gate or a palisade; the pile there is a ramp over the wall
 });
 
 test('the undead raise the pile instead of waiting behind it; the raised pay nothing and leave nothing', () => {
-  const w = world();
+  const early = world();
+  pile(early, 60, 1); early.spawn(ENEMY_INDEX.skeleton, PATH, 0, 1, 55); run(early, 6);
+  assert.equal(early.strata.raisedN, 0, 'not in act 1');
+  const w = world(true, 16);
   pile(w, 60, 1);
   w.spawn(ENEMY_INDEX.skeleton, PATH, 0, 1, 55);
   run(w, 6);
