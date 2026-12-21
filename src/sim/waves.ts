@@ -78,7 +78,7 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
   if (boss) groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: act === 3 ? AFFIX.champion : 0, path: 2, start: duration * 0.5, interval: 6 });
   if (n > TOTAL_WAVES && n % 5 === 0) groups.push({ kind: 'boss', count: 1 + Math.floor((n - TOTAL_WAVES) / 5), affix: AFFIX.champion | AFFIX.shielded, path: 2, start: duration * 0.5, interval: 5 });
   total = groups.reduce((s, g) => s + g.count, 0);
-  const hpMul = Math.pow(1.11, n - 1) / Math.pow(waveCount(n) / 36, 0.42);
+  const hpMul = Math.pow(n <= 6 ? 1.11 : 1.14, n - 1) * (n <= 6 ? 1 : Math.pow(1.11 / 1.14, 5)) / Math.pow(waveCount(n) / 36, 0.42);
   // income per wave grows roughly linearly; per-kill gold shrinks as hordes swell
   const baseGold = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
   const goldMul = (110 + n * 34) / Math.max(1, baseGold);

@@ -124,6 +124,8 @@ export class World implements HordeView {
   eLastTower = new Int32Array(MAX_ENEMIES);
   eDmgAcc = new Float32Array(MAX_ENEMIES); eDmgT = new Float32Array(MAX_ENEMIES); eDmgCrit = new Uint8Array(MAX_ENEMIES);
   eGoldMul = new Float32Array(MAX_ENEMIES);
+  eStuck = new Float32Array(MAX_ENEMIES); // seconds without forward progress (watchdog)
+  eBestS = new Float32Array(MAX_ENEMIES);
   eVuln = new Float32Array(MAX_ENEMIES); // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
@@ -206,6 +208,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
+    this.eStuck[i] = 0; this.eBestS[i] = s;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -370,6 +373,19 @@ export class World implements HordeView {
         if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge
         this.eY[i] = g;
         if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
+        // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
+        if (this.eS[i] > this.eBestS[i] + 0.5) { this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
+        else if ((this.eStuck[i] += dt) > 6) {
+          this.eStuck[i] = 0;
+          this.resyncPath(i);
+          pathPoint(p, this.eS[i] + 1, P);
+          if (Math.hypot(P.x - this.eX[i], P.z - this.eZ[i]) > 4 || this.eS[i] <= this.eBestS[i] + 0.5) {
+            this.eS[i] = Math.max(this.eS[i], this.eBestS[i]) + 1;
+            pathPoint(p, this.eS[i], P);
+            this.eX[i] = P.x; this.eZ[i] = P.z;
+          }
+          this.eBestS[i] = this.eS[i];
+        }
       }
     }
   }
