@@ -2,11 +2,16 @@
    foil, burn-*, rays); this file only lays it out and moves it: transforms, masks and blend modes over the bitmaps. */
 :root { --t0: #d8c8a0; --t1: #6f9cff; --t2: #c070ff; --t3: #ffc040; } /* on the root: ghost copies live outside #ui */
 
+/* fetch and decode the art before the first offer, so a reveal never flips onto an empty card */
+.rw-preload { position: absolute; width: 1px; height: 1px; opacity: 0.01; background: var(--card-full-r0), var(--card-full-r1), var(--card-full-r2), var(--card-full-r3), var(--card-back), var(--foil), var(--rays), var(--crest),
+  var(--scene-forge), var(--scene-peaks), var(--scene-rift), var(--scene-frost), var(--scene-inferno), var(--burn-mask), var(--burn-edge); }
+
 /* the stage: no dialog box, the offer floats over a darkened battlefield */
 .modal:has(> .rw-panel) { overflow: clip; background: radial-gradient(80% 90% at 50% 52%, #0a070ad0 0%, #060406f2 70%, #030203fa 100%); }
 .modal .panel.rw-panel { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; overflow: visible; max-width: none; max-height: none; filter: none;
   zoom: var(--fit, 1); isolation: isolate; }
 .panel.rw-panel::before, .panel.rw-panel::after { display: none; }
+body:has(.rw-panel) #camctl { display: none; } /* no camera buttons over the cards */
 .rw-panel h1 { font-size: 34px; margin-bottom: 0; }
 .rw-panel .lore { margin: 4px 0 0; }
 .rw-panel .btnrow { margin-top: 34px; }
@@ -71,8 +76,9 @@
 .rw-foil { opacity: 0; mix-blend-mode: color-dodge; -webkit-mask: var(--card-full-r1) center / 100% 100%, var(--foil) 0 0 / 220px 220px; mask: var(--card-full-r1) center / 100% 100%, var(--foil) 0 0 / 220px 220px; -webkit-mask-composite: source-in; mask-composite: intersect;
   background: linear-gradient(115deg, transparent 25%, var(--tc) 42%, #fff 50%, var(--tc) 58%, transparent 75%) var(--mx) var(--my) / 300% 300%;
   transition: opacity 0.2s; }
-.rw-shine { opacity: 0; -webkit-mask: var(--card-full-r1) center / 100% 100%; mask: var(--card-full-r1) center / 100% 100%; mix-blend-mode: color-dodge;
-  background: linear-gradient(112deg, transparent 38%, #fff4 45%, #fffb 50%, #fff4 55%, transparent 62%) 160% 0 / 300% 100% no-repeat; }
+.rw-shine { opacity: 0; -webkit-mask: var(--card-full-r1) center / 100% 100%; mask: var(--card-full-r1) center / 100% 100%; mix-blend-mode: color-dodge; overflow: hidden; }
+/* the band moves by transform inside a still mask: animating background-position would re-raster the card every frame */
+.r2 .rw-shine::before, .r3 .rw-shine::before { content: ''; position: absolute; inset: 0 -100%; transform: translateX(-34%); background: linear-gradient(112deg, transparent 43%, #fff4 47%, #fffb 50%, #fff4 53%, transparent 57%); }
 .r0 .rw-foil { display: none; }
 .r2 .rw-foil, .r2 .rw-shine { -webkit-mask-image: var(--card-full-r2), var(--foil); mask-image: var(--card-full-r2), var(--foil); }
 .r3 .rw-foil, .r3 .rw-shine { -webkit-mask-image: var(--card-full-r3), var(--foil); mask-image: var(--card-full-r3), var(--foil); }
@@ -80,9 +86,9 @@
 .r2 .rw-shine { -webkit-mask-image: var(--card-full-r2); mask-image: var(--card-full-r2); }
 .r3 .rw-shine { -webkit-mask-image: var(--card-full-r3); mask-image: var(--card-full-r3); }
 .r2 .rw-foil { opacity: 0.16; background-image: linear-gradient(115deg, transparent 15%, #6a4cff 30%, #ff5ad8 42%, #fff 50%, #5ae8ff 58%, #b45cff 70%, transparent 85%); }
-.r3 .rw-foil { opacity: 0.2; background-image: linear-gradient(115deg, #ff7a1e00 10%, #ff9a1e 30%, #ffe58a 44%, #fff 50%, #ffd060 56%, #ff8a1e 70%, #ff7a1e00 90%); animation: rw-drift 7s ease-in-out infinite alternate; }
-.r2 .rw-shine { opacity: 0.55; animation: rw-sweep 5s ease-in-out 1.2s infinite; }
-.r3 .rw-shine { opacity: 0.95; animation: rw-sweep 3s ease-in-out 0.5s infinite; }
+.r3 .rw-foil { opacity: 0.2; background-image: linear-gradient(115deg, #ff7a1e00 10%, #ff9a1e 30%, #ffe58a 44%, #fff 50%, #ffd060 56%, #ff8a1e 70%, #ff7a1e00 90%); }
+.r2 .rw-shine { opacity: 0.55; } .r2 .rw-shine::before { animation: rw-sweep 5s ease-in-out 1.2s infinite; }
+.r3 .rw-shine { opacity: 0.95; } .r3 .rw-shine::before { animation: rw-sweep 3s ease-in-out 0.5s infinite; }
 .rw-glare { position: absolute; inset: 0; border-radius: 13px; pointer-events: none; opacity: 0; mix-blend-mode: overlay; transition: opacity 0.2s;
   background: radial-gradient(farthest-corner circle at var(--mx) var(--my), #fffc 0%, #fff3 22%, #0004 80%); }
 
@@ -188,12 +194,11 @@
 @keyframes rw-deal { from { transform: translateY(160px) rotate(-6deg) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rw-pop { 0% { scale: 1; } 35% { scale: 1.09; } 100% { scale: 1; } }
 @keyframes rw-flash { 0% { opacity: 0; transform: scale(0.2); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25); } }
-@keyframes rw-drift { from { background-position: 10% 20%; } to { background-position: 90% 80%; } }
 @keyframes rw-pulse { 0%, 100% { opacity: 0.5; transform: scale(0.97); } 50% { opacity: 0.9; transform: scale(1.04); } }
 @keyframes rw-leak { from { opacity: 0.25; } to { opacity: 0.95; } }
 @keyframes rw-tremble { 0% { transform: perspective(1100px) rotateY(180deg) translate(1px, 0); } 50% { transform: perspective(1100px) rotateY(180deg) translate(-1px, 1px); } 100% { transform: perspective(1100px) rotateY(180deg) translate(1px, -1px); } }
 @keyframes rw-spin { to { transform: rotate(360deg); } }
-@keyframes rw-sweep { 0% { background-position: 130% 0; } 55%, 100% { background-position: -30% 0; } }
+@keyframes rw-sweep { 0% { transform: translateX(-34%); } 55%, 100% { transform: translateX(34%); } }
 @keyframes rw-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes rw-jig { 0% { transform: rotate(0); } 30% { transform: rotate(-1.6deg); } 60% { transform: rotate(1.2deg); } 100% { transform: rotate(0); } }
 @keyframes rw-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -206,6 +211,6 @@
 @keyframes rw-stamp { from { transform: scale(1.6) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .rw-rays, .rw-shine, .r3 .rw-foil, .r3 .rw-art::after, .rw-ico .gi, .r3 .rw-aura { animation: none !important; }
+  .rw-rays, .rw-shine::before, .r3 .rw-art::after, .rw-ico .gi, .r3 .rw-aura { animation: none !important; }
   .rw-tilt, .rw-flip { transition: none; }
 }
