@@ -6,6 +6,7 @@ import { makeTypeMaterial, hordeTime } from './material';
 export { HordeRenderer } from './HordeRenderer';
 export { getModel, MODEL_COUNT } from './models';
 export { hordeTime } from './material';
+export { RENDER_SCALE } from './scale';
 
 /**
  * Single animated model for the codex UI. Animation runs off the shared `hordeTime` uniform

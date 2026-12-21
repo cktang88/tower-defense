@@ -11,6 +11,8 @@ export class InstPool {
   private attrs: THREE.InstancedBufferAttribute[] = [];
 
   constructor(private base: THREE.BufferGeometry, private names: string[], material: THREE.Material, cap = 256, radius = 300) {
+    // draw non-indexed only: regrown instanced geometries never depend on a shared element buffer binding
+    if (base.index) this.base = base.toNonIndexed();
     this.cap = cap;
     this.geo = this.makeGeo(cap);
     this.mesh = new THREE.Mesh(this.geo, material);
@@ -20,7 +22,6 @@ export class InstPool {
 
   private makeGeo(cap: number): THREE.InstancedBufferGeometry {
     const g = new THREE.InstancedBufferGeometry();
-    g.index = this.base.index;
     for (const k of Object.keys(this.base.attributes)) g.setAttribute(k, this.base.attributes[k]);
     const old = this.arrays;
     this.arrays = []; this.attrs = [];

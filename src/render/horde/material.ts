@@ -15,6 +15,8 @@ export const rotZ = (v: N, a: N): N => { const c = cos(a), s = sin(a); return ve
 
 /** shared horde clock (seconds; set by HordeRenderer.update) */
 export const hordeTime = uniform(0);
+/** 0..1: blend of the faction rim toward a cool cyan-white edge (set per biome by HordeRenderer.setBiome) */
+export const hordeRimCool = uniform(0.15);
 
 export interface TypeMaterialOpts {
   spec: AnimSpec;
@@ -224,7 +226,10 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
   emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.7)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
-  emis = emis.add(color(S.rim).mul(rim.mul(S.rimK)));
+  const rimCol = mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
+  emis = emis.add(rimCol.mul(rim.mul(mix(float(S.rimK), float(Math.max(0.85, S.rimK)), hordeRimCool as N))));
+  // hairline cool edge everywhere: keeps red units off red ground
+  emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.45).mul(far)));
   emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));
   emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack).mul(mix(float(1), float(0.45), far)));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));

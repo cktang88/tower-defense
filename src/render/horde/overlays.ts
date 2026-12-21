@@ -132,7 +132,7 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
 
 // ---------------------------------------------------------------- contact blob shadows
 export function blobMaterial(): THREE.MeshBasicNodeMaterial {
-  /** iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind (0 none, 1 gold champion, 2 red warlord), shadow radius fraction */
+  /** iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind (0 none, 1 gold champion, 2 red warlord, 3 violet ward), shadow radius fraction */
   const iPos = attribute('iPos', 'vec4') as N;
   const iSz = attribute('iSz', 'vec4') as N;
   const T = hordeTime as N;
@@ -144,8 +144,8 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   const kind = iSz.z;
   const pulse = sin(T.mul(3.0).add(iPos.x)).mul(0.25).add(0.75);
   const rd = d.sub(0.86).div(0.045);
-  const ringA = step(0.5, kind).mul(float(1).div(rd.mul(rd).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse);
-  const ringC = mix(vec3(2.2, 1.5, 0.35), vec3(2.6, 0.25, 0.12), step(1.5, kind));
+  const ringA = step(0.5, kind).mul(float(1).sub(step(2.5, kind).mul(0.45))).mul(float(1).div(rd.mul(rd).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse);
+  const ringC = mix(mix(vec3(2.2, 1.5, 0.35), vec3(2.6, 0.25, 0.12), step(1.5, kind)), vec3(0.9, 0.5, 2.2), step(2.5, kind));
   const hd = d.sub(0.86).div(0.11);
   const halo = step(0.5, kind).mul(float(1).div(hd.mul(hd).add(1))).mul(smoothstep(1.0, 0.9, d)).mul(0.5); // dark backing: ring reads on snow too
   const a = max(max(shadow, halo), ringA);

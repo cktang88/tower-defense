@@ -6,7 +6,7 @@ import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
-import { makeTypeMaterial, hordeTime } from './material';
+import { makeTypeMaterial, hordeTime, hordeRimCool } from './material';
 import { InstPool } from './pool';
 import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
@@ -84,6 +84,11 @@ export class HordeRenderer {
     engine.scene.add(this.group);
   }
 
+  /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
+  setBiome(biome: string): void {
+    hordeRimCool.value = biome === 'inferno' ? 0.75 : biome === 'frost' ? 0.0 : 0.15;
+  }
+
   update(v: HordeView, dt: number, time: number): void {
     hordeTime.value = time;
     for (const p of this.bodies) p.count = 0;
@@ -142,9 +147,19 @@ export class HordeRenderer {
         const B = this.blobs.arrays, q = b * 4;
         B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
-        const ring = !alive || hov > 0 ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) ? 1 : 0;
+        // violet foot ring = shaman ward (replaces the bubble that buried crowds)
+        const ward = v.eShield[i] > 0 && !(aff & AFFIX.shielded);
+        const ring = !alive ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) && hov <= 0 ? 1 : ward ? 3 : 0;
         const bs = R * (hov > 0 ? 1.7 : 2.6);
         B[1][q] = ring ? bs * 1.45 : bs; B[1][q + 1] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[1][q + 2] = ring; B[1][q + 3] = ring ? 1 / 1.45 : 1;
+      }
+      // warlord telegraph: red ring stamped on the ground ahead of it
+      if (alive && t === 7) {
+        const b = this.blobs.count++;
+        this.blobs.ensure(b);
+        const B = this.blobs.arrays, q = b * 4, ah = R * 2.6;
+        B[0][q] = x + Math.sin(yaw) * ah; B[0][q + 1] = y; B[0][q + 2] = z + Math.cos(yaw) * ah; B[0][q + 3] = 0;
+        B[1][q] = R * 1.7; B[1][q + 1] = 0; B[1][q + 2] = 2; B[1][q + 3] = 1;
       }
       if (!alive) continue;
       if (frozen) {
@@ -154,12 +169,12 @@ export class HordeRenderer {
         C[0][q] = x; C[0][q + 1] = y + hov - 0.05; C[0][q + 2] = z; C[0][q + 3] = this.seed[i] * 6.28;
         C[1][q] = R * 1.05; C[1][q + 1] = Hh * 0.92; C[1][q + 2] = 0; C[1][q + 3] = Math.min(1, v.eFrozen[i] * 5);
       }
-      if (v.eShield[i] > 0) {
+      if (v.eShield[i] > 0 && (aff & AFFIX.shielded)) {
         const s = this.shield.count++;
         this.shield.ensure(s);
         const S = this.shield.arrays, q = s * 4;
         S[0][q] = x; S[0][q + 1] = y + hov + Hh * 0.5; S[0][q + 2] = z; S[0][q + 3] = 0;
-        S[1][q] = Math.max(R * 1.2, Hh * 0.4); S[1][q + 1] = Hh * 0.58; S[1][q + 2] = 0; S[1][q + 3] = (aff & AFFIX.shielded) ? 1 : 0.5; // affix ward bright, shaman ward faint
+        S[1][q] = Math.max(R * 1.2, Hh * 0.4); S[1][q + 1] = Hh * 0.58; S[1][q + 2] = 0; S[1][q + 3] = 1;
       }
       // health bar: damaged elites / big types
       const showBar = hpFrac < 0.999 && (v.eAffix[i] !== 0 || this.isBig[t]);

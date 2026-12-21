@@ -53,6 +53,8 @@ async function main() {
   scene.add(sun);
 
   const horde = new HordeRenderer(engine);
+  if (q.get('ground') === 'lava') horde.setBiome('inferno');
+  else if (q.get('ground') === 'snow') horde.setBiome('frost');
   (window as unknown as { __tris: number[] }).__tris = ENEMY_TYPES.map((_, t) => getModel(t).geom.attributes.position.count / 3);
   const v = makeView(MAX_ENEMIES);
   const labels: { i: number; el: HTMLDivElement }[] = [];
