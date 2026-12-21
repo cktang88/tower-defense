@@ -825,6 +825,7 @@ export class Game {
           for (const t of w.towers) {
             const next = turnRecipe(ks, t.recipe);
             if (next === t.recipe) continue;
+            for (const m of t.recipe.mods) if (!next.mods.includes(m)) w.gold += MODS[m].cost; // parts the new weapon cannot use
             const moved = next.delivery !== t.recipe.delivery;
             t.recipe = next;
             if (moved) { t.link = -1; w.pruneRoutes(); w.autoRoute(t); }

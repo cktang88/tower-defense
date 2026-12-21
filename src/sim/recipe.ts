@@ -47,7 +47,7 @@ export interface TowerStats {
   eliteCrit: number;
   /** Longshot: extra damage share against foes below a third of their health */
   execute: number;
-  /** Longshot: share of the target's maximum health added to a direct hit (a quarter of it on bosses) */
+  /** Longshot: share of maximum health added to the hit on every foe the round runs through (a quarter of it on bosses) */
   giantslayer: number;
   /** Rail Slug: shots are instant lines to full range; damage multiplier per foe passed (0 = off) */
   rail: number;
@@ -70,8 +70,8 @@ export interface TowerStats {
 }
 
 /** Spin-Up Barrels: fire-rate multiplier at wind-up `spin` (0..1), and its sustained average over the
- * heat cycle (World.updateTowers): 1s from ×1.75 to ×3 after a vent, 4s at ×3, 1s venting. */
-export const SPIN = { up: 0.5, down: 0.8, min: 0.5, max: 3, heatTime: 4, vent: 1, afterVent: 0.5 } as const;
+ * heat cycle (World.updateTowers): 1s from ×2.25 to ×4 after a vent, 4s at ×4, 1s venting. */
+export const SPIN = { up: 0.5, down: 0.8, min: 0.5, max: 4, heatTime: 4, vent: 1, afterVent: 0.5 } as const;
 export const spinMul = (spin: number) => SPIN.min + (SPIN.max - SPIN.min) * spin;
 export const SPIN_AVG = (() => {
   const ramp = (1 - SPIN.afterVent) / SPIN.up; // seconds from the post-vent spin back to full
@@ -80,7 +80,7 @@ export const SPIN_AVG = (() => {
 })();
 /** affliction rules shared by World and the forge explainer */
 export const AFFLICT = {
-  bleedMax: 10, bleedTime: 4, bleedMoving: 2.5,
+  bleed: 0.25, bleedMax: 10, bleedTime: 4, bleedMoving: 2.5,
   curseMax: 10, curseTime: 6, curseAmp: 0.06,
   catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 1, catalystR: 3.5,
 } as const;
@@ -88,14 +88,15 @@ export const AFFLICT = {
 /**
  * What each crowd part does that a blast cannot: a Lance gains with every foe it runs through and a kill costs it
  * nothing, a Ricochet gains with every bounce and reaches foes a blast is too small for, a Rail gains down the
- * line, a Longshot takes a share of the biggest foe's health and spends what is left of a kill on the next in line.
+ * line, a Longshot takes a share of the full health of every foe its round runs through (with a Lance Tip that is a whole
+ * file of them: a combo kept on purpose) and spends what is left of a kill on the next in line.
  */
 export const CROWD = {
   clean: 8, blunt: 3,
-  lance: 0.25, lanceMax: 40,
+  lance: 0.4, lanceRun: 0.05, lanceMax: 40,
   bounce: 0.25, bounceReach: 14,
-  lancePierce: 0.35, // share of armour each Lance Tip ignores
-  rail: 1.15, railDamage: 1.3, railHits: 48, railBlunt: 0.85,
+  lancePierce: 0.5, // share of armour each Lance Tip ignores
+  rail: 1.15, railDamage: 1.8, railHits: 48, railBlunt: 0.85,
   seeker: 1.35, // a shot that never strays lands on the weak spot
   giantShare: 0.08, bossShare: 0.02,
 } as const;
@@ -109,6 +110,8 @@ export const ZAP_BLAST = 0.6;
 export const LOB_RAM = 0.35;
 /** Lance Tip on a Focus Lens: share of the beam's damage dealt again to everything on its line, target included */
 export const BEAM_LINE = 1;
+/** a beam's ramp stops at ×4; a Ramjet lets it climb on to ×7 */
+export const beamRampCap = (accel: number) => 3 + 2.5 * accel;
 /** Halo on a Focus Lens: the sweeping beam's damage against a standing beam before its ramp */
 export const HALO_BEAM = 3.2;
 
@@ -210,7 +213,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const spinup = count('spinup') > 0;
   let spray = 0, shred = 0;
   if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 1.1; spray = 0.35; shred = count('spinup'); for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
-  const bleed = count('serrated') * 0.12;
+  const bleed = count('serrated') * AFFLICT.bleed;
   const curse = count('hex');
   const catalystEvery = count('catalyst') ? Math.max(1, 5 - count('catalyst')) : 0;
 
@@ -264,7 +267,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
       const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
       // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
       single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? BEAM_LINE : 0) + (s.aoe > 0 ? 1 : 0));
-      rampMax = s.orbit ? 1 : 1 + 3 * (s.growing > 1 ? 1.5 : 1);
+      rampMax = s.orbit ? 1 : 1 + beamRampCap(s.accel) * (s.growing > 1 ? 1.5 : 1);
       break;
     }
     case 'nova': single = hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
@@ -276,7 +279,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
       single = hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 2 : 1) * (1 + 0.25 * s.duplicate);
   }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
-  // everything; Bleed holds 10 stacks of 12% of a hit while hits land inside its 4s timer (rooted foe)
+  // everything; Bleed holds 10 stacks of 25% of a hit while hits land inside its 4s timer (rooted foe)
   const beam = d === 'beam'; // a beam lands four quarter-second hits a second
   const landed = beam ? 4 : hit > 0 ? single / hit : 0; // hits per second on the one foe
   const perHit = beam ? (hit * s.rate) / 40 : s.damage;

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX } from '../src/sim/enemies';
-import { compileRecipe } from '../src/sim/recipe';
+import { CROWD, compileRecipe } from '../src/sim/recipe';
 import type { Recipe } from '../src/sim/components';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'arcane', mods: [], when: 'none', what: 'nova', ...o });
@@ -55,7 +55,7 @@ const close = (r: Recipe, label: string, pick: (s: ReturnType<typeof compileReci
 test('paper DPS on a lone foe matches the sim, delivery by delivery', () => {
   close(R({}), 'gatling');
   close(R({ mods: ['rapid'] }), 'gatling + hasten');
-  close(R({ mods: ['overcharge', 'pierce'] }), 'gatling + overcharge + pierce');
+  close(R({ mods: ['overcharge', 'pierce'] }), 'gatling + overcharge + pierce', (s) => s.dpsSingle * (1 + CROWD.lanceRun * 6.5)); // paper leaves out the force a lance gathers in flight
   close(R({ delivery: 'cannon' }), 'siege orb');
   close(R({ delivery: 'cannon', mods: ['giant'] }), 'siege orb + colossus');
   close(R({ delivery: 'arc' }), 'tesla');

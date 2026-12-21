@@ -196,3 +196,27 @@ test('Carriers first, and no tower wastes shots on a statue whose ice already ho
   for (let k = 0; k < 3; k++) w.tick(1 / 30);
   assert.equal(t.beamTarget, geared, 'and lets go once the ice holds enough to kill it');
 });
+
+test('Longshot + Lance Tip: the round takes 8% of the full health of every foe on its line (kept on purpose)', () => {
+  const { w, P } = lane();
+  const tx = P.x + P.tz * 6, tz = P.z - P.tx * 6, dx = (P.x - tx) / 6, dz = (P.z - tz) / 6;
+  const ids: number[] = [];
+  for (let k = 0; k < 5; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + dx * k * 1.5; w.eZ[i] = P.z + dz * k * 1.5; ids.push(i); }
+  w.tick(1 / 30);
+  const t = w.placeTower(R({ element: 'arcane', mods: ['longshot', 'pierce'] }), tx, tz);
+  t.cooldown = 0;
+  for (let k = 0; k < 30 && !w.drain().events.some((e) => e.t === 'tracer'); k++) w.tick(1 / 30);
+  assert.equal(ids.filter((i) => w.eMaxHp[i] - w.eHp[i] >= 0.08 * 1e6).length, 5);
+});
+
+test('a beam keeps its heat when its target dies in it, and a gun faster than the clock loses no shots', () => {
+  const { w, P } = lane();
+  const a = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 62)), b = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 59));
+  const t = w.placeTower(R({ delivery: 'beam', element: 'arcane' }), P.x + P.tz * 8, P.z - P.tx * 8);
+  for (let k = 0; k < 90; k++) w.tick(1 / 30);
+  assert.equal(t.beamTarget, a);
+  const heat = t.beamRamp; w.eHp[a] = 0.001;
+  w.tick(1 / 30); w.tick(1 / 30);
+  assert.equal(t.beamTarget, b);
+  assert.ok(heat > 1 && t.beamRamp >= heat, `heat ${heat.toFixed(2)} -> ${t.beamRamp.toFixed(2)}`);
+});
