@@ -189,6 +189,10 @@ export const P = {
   /** ellipsoid at c, radii r, rotation R (from eul / frameY) */
   ell: (c, r, R = null, o = {}) => {
     const m = Math.max(...r);
+    if (o.mat?.e > 0) return Object.assign(P.ell_(c, r, R, m, o), { radii: r }); // glowing eyes: the close-up painter needs the shape
+    return P.ell_(c, r, R, m, o);
+  },
+  ell_: (c, r, R, m, o) => {
     if (!R) return prim('ell', (x, y, z) => ellipsoid(x - c[0], y - c[1], z - c[2], r), bS(c, m), o);
     return prim('ell', (x, y, z) => { const dx = x - c[0], dy = y - c[1], dz = z - c[2]; return ellipsoid(R[0] * dx + R[3] * dy + R[6] * dz, R[1] * dx + R[4] * dy + R[7] * dz, R[2] * dx + R[5] * dy + R[8] * dz, r); }, bS(c, m), o);
   },
