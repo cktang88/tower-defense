@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
-import { fbm, clamp, smooth } from './sdf.mjs';
+import { fbm, clamp, smooth, eul, mv } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -150,6 +150,14 @@ export async function buildType(kind, opt = {}) {
       out.joints[k * 4 + q] = j; out.weights[k * 4 + q] = s > 0 ? w / s : (q === 0 ? 1 : 0);
     }
     out.variant[k] = a.kit ? 10 + a.kit : 0;
+    // posed parts (weapons angled in the fist): sculpted straight, painted in place, then rotated about the grip
+    const pose = p.part.o.pose;
+    if (pose) {
+      const R = pose.R ?? (pose.R = eul(...pose.rot));
+      const q = mv(R, [x - pose.pivot[0], y - pose.pivot[1], z - pose.pivot[2]]);
+      out.pos.set([q[0] + pose.pivot[0], q[1] + pose.pivot[1], q[2] + pose.pivot[2]], k * 3);
+      out.nrm.set(mv(R, [nx, ny, nz]), k * 3);
+    }
   }
   const i0 = Uint32Array.from(lod0, (i) => remap[i]), i1 = Uint32Array.from(lod1, (i) => remap[i]);
   let maxY = 0; for (let k = 1; k < out.pos.length; k += 3) maxY = Math.max(maxY, out.pos[k]);

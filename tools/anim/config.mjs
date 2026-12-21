@@ -139,6 +139,16 @@ for (const kind of Object.keys(TYPES)) {
   if (!fs.existsSync(f) || process.env.ANIM_KAYKIT) continue;
   RIGS[`sculpt_${kind}`] = { file: f, map: 'ual', tpose: null };
   TYPES[kind].rig = `sculpt_${kind}`;
+  // per-clip overrides from the sculpt (adult legs need less crouch than the chibi bodies did)
+  const over = JSON.parse(fs.readFileSync(f, 'utf8')).anim ?? {};
+  const SRC = { cmu, kk, ual1, ual2 }; // 'cmu:35_01' / 'kk:Idle' / 'ual2:Zombie_Scratch' shorthands in the json
+  const src = (v) => (typeof v === 'string' ? SRC[v.split(':')[0]](v.slice(v.indexOf(':') + 1)) : v);
+  for (const [clip, o] of Object.entries(over)) {
+    const oo = { ...o };
+    for (const k of ['src', 'base']) if (k in oo) oo[k] = src(oo[k]);
+    TYPES[kind][clip] = o.replace ? oo : { ...(TYPES[kind][clip] ?? {}), ...oo };
+    delete TYPES[kind][clip].replace;
+  }
 }
 
 export const LOCO_FRAMES = 32; // frames per locomotion cycle (plus one duplicated seam frame)

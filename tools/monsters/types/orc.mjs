@@ -101,7 +101,7 @@ export default function orc() {
   kilt.add(tatter(0.6, 0.08, 25, { bone: 'pelvis' }));
   // ---- weapons (right fist grips along +Z)
   const G = [-0.965, 1.425, 0.02];
-  const axe = new Part('axe', { smooth: 0, share: 0.5 });
+  const axe = new Part('axe', { smooth: 0, share: 0.5, pose: { pivot: G, rot: [0, 0.6, 0] } });
   axe.add(P.cap(add(G, [0, 0, -0.35]), add(G, [0, 0, 0.75]), 0.022, 0.02, { bone: 'hand_r', mat: wood, kit: 0b0111 }));
   axe.add(P.torus(add(G, [0, 0, 0.58]), 1, 0.012, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0111 }, [0.026, 0.026]));
   // bearded crescent blade at the head; blade toward +X of the right hand (= up when the arm hangs)
