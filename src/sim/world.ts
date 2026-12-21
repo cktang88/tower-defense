@@ -88,7 +88,7 @@ export interface RunStats {
 
 const newDmgRecord = (): Record<ElementId, number> => ({ fire: 0, frost: 0, lightning: 0, gravity: 0, poison: 0, arcane: 0, gold: 0 });
 
-export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number }
+export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number; atk: number }
 export interface Post { id: number; x: number; z: number; dmg: number; soldiers: Soldier[] }
 
 export class World implements HordeView {
@@ -144,7 +144,7 @@ export class World implements HordeView {
   stats2 = { bridgesBroken: 0 };
   hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
-  barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number }[] = [];
+  barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number }[] = [];
   private barricadeId = 1;
   /** Kingdom Rush-style militia posts: 3 soldiers hold a rally point on the road, fight, and respawn */
   posts: Post[] = [];
@@ -380,8 +380,8 @@ export class World implements HordeView {
             const dx = this.eX[i] - b.x, dz = this.eZ[i] - b.z;
             const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
             const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
-            if (Math.abs(u) > 5.2 || v < -2.2 || v > 0.4) continue;
-            b.hp -= Math.min(5, def.mass) * (6 + this.time * 0.006) * dt;
+            if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
+            if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.time * 0.002) * dt; // only ~10 can swing at once
             if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
             b.hitT = 0.15;
             blocked = true;
@@ -395,7 +395,7 @@ export class World implements HordeView {
             if (so.respawn > 0) continue;
             const ds = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
             if (ds > 1.7 * 1.7) continue;
-            so.hp -= Math.min(6, def.mass) * (5 + this.time * 0.005) * dt;
+            if (so.atk++ < 4) so.hp -= Math.min(6, def.mass) * (5 + this.time * 0.005) * dt;
             so.hitT = 0.15;
             engaged = true;
             break;
@@ -520,21 +520,35 @@ export class World implements HordeView {
   }
 
   canBarricade(x: number, z: number): boolean {
+    if (!Number.isFinite(x + z)) return false;
+    if (this.roadYaw(x, z) === null) return false; // junctions: no single road to span
     if (roadAt(this.map, x, z) < 0.5 || this.bridgeAt(x, z) >= 0) return false;
     if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
     for (const b of this.barricades) if (Math.hypot(b.x - x, b.z - z) < 8) return false;
     return this.barricades.length < 6;
   }
 
-  placeBarricade(x: number, z: number, hp: number) {
-    // face across the nearest road segment
+  /** direction of the single road at (x,z), or null where roads meet (tangents disagree) */
+  roadYaw(x: number, z: number): number | null {
     let best = 1e9, yaw = 0;
-    for (const p of this.map.paths) for (let s = 0; s < p.length; s += 1) {
-      pathPoint(p, s, this.tmpP);
-      const d = (this.tmpP.x - x) ** 2 + (this.tmpP.z - z) ** 2;
-      if (d < best) { best = d; yaw = Math.atan2(this.tmpP.tx, this.tmpP.tz); }
+    const near: number[] = [];
+    for (const p of this.map.paths) {
+      let pb = 1e9, py = 0;
+      for (let s = 0; s < p.length; s += 1) {
+        pathPoint(p, s, this.tmpP);
+        const d = (this.tmpP.x - x) ** 2 + (this.tmpP.z - z) ** 2;
+        if (d < pb) { pb = d; py = Math.atan2(this.tmpP.tx, this.tmpP.tz); }
+      }
+      if (pb < 7 * 7) near.push(py);
+      if (pb < best) { best = pb; yaw = py; }
     }
-    const b = { id: this.barricadeId++, x, z, yaw, hp, maxHp: hp, hitT: 0 };
+    for (const a of near) { const da = Math.abs(Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw))); if (da > 0.45) return null; }
+    return yaw;
+  }
+
+  placeBarricade(x: number, z: number, hp: number) {
+    const yaw = this.roadYaw(x, z) ?? 0;
+    const b = { id: this.barricadeId++, x, z, yaw, hp, maxHp: hp, hitT: 0, atk: 0 };
     this.barricades.push(b);
     this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
     return b;
@@ -552,7 +566,7 @@ export class World implements HordeView {
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2;
       const ox = Math.sin(a) * 1.6, oz = Math.cos(a) * 1.6;
-      soldiers.push({ x: x + ox, z: z + oz, ox, oz, yaw: 0, hp, maxHp: hp, respawn: 0, cd: k * 0.25, target: -1, hitT: 0, swing: 0, kills: 0 });
+      soldiers.push({ x: x + ox, z: z + oz, ox, oz, yaw: 0, hp, maxHp: hp, respawn: 0, cd: k * 0.25, target: -1, hitT: 0, swing: 0, kills: 0, atk: 0 });
     }
     const p: Post = { id: this.postId++, x, z, dmg, soldiers };
     this.posts.push(p);
@@ -1870,6 +1884,8 @@ export class World implements HordeView {
       if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { o.at += 0.25; q.push(o); break; }
     }
     this.rebuildGrid();
+    for (const b of this.barricades) b.atk = 0;
+    for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
     this.updateEnemies(dt);
     this.rebuildGrid();
     if (this.heroEnabled) this.updateHero(dt);

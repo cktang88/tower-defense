@@ -230,6 +230,7 @@ export class UI {
     let boss = -1;
     for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && (ENEMY_TYPES[w.eType[i]].kind === 'boss' || ENEMY_TYPES[w.eType[i]].kind === 'juggernaut')) { boss = i; break; }
     this.show('bossbar', boss >= 0);
+    this.els.adapt.classList.toggle('below-boss', boss >= 0);
     if (boss >= 0) this.set('bossbar', `<div class="nm">${esc(ENEMY_TYPES[w.eType[boss]].name)}${w.eShield[boss] > 0 ? ' 🛡' : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[boss]]}</small></div><div class="bar"><div style="width:${(w.eHp[boss] / w.eMaxHp[boss]) * 100}%"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`);
 
     // ---------------- toasts
