@@ -48,8 +48,8 @@ h1, h2, h3, .title { font-family: 'Cinzel', serif; letter-spacing: 0.06em; margi
 .stat.gold { color: var(--goldel); } .stat.lives { color: #ff6a5a; } .stat.mana { color: var(--rune); } .stat.foes { color: var(--txt2); }
 .stat small { font-size: 12px; color: var(--txt2); font-weight: 400; }
 #wavebox { display: flex; flex-direction: column; align-items: center; padding: 0 12px; border-left: 1px solid #3a2e22; border-right: 1px solid #3a2e22; }
-#wavebox .wn { font-family: 'Cinzel'; font-size: 18px; color: var(--gold-hi); }
-#wavebox .wl { font-size: 12px; color: var(--txt2); }
+#wavebox .wn { font-family: 'Cinzel'; font-size: 18px; white-space: nowrap; color: var(--gold-hi); }
+#wavebox .wl { font-size: 12px; white-space: nowrap; color: var(--txt2); }
 .heartbar { width: 120px; height: 8px; background: #2a0e0e; border: 1px solid #5a2a2a; border-radius: 4px; overflow: hidden; }
 .heartbar > div { height: 100%; background: linear-gradient(90deg, #b31b1b, #ff5a3a); transition: width 0.3s; }
 #speed { display: flex; gap: 3px; }

@@ -14,7 +14,7 @@ await page.waitForFunction(() => window.__ready === true, null, { timeout: 12000
 if (process.env.PRE) console.log('pre:', JSON.stringify(await page.evaluate(process.env.PRE)));
 await page.waitForTimeout(+wait);
 if (process.env.EVAL) console.log('eval:', JSON.stringify(await page.evaluate(process.env.EVAL)));
-await page.screenshot({ path: out });
+await page.screenshot({ path: out, timeout: 180000 });
 console.log(`[shot] ${out} in ${Date.now() - t0}ms`);
 console.log(logs.slice(-25).join('\n'));
 await browser.close();

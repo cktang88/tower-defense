@@ -113,9 +113,18 @@ class App {
     this.ui.state.screen = 'game';
     this.ui.state.placing = null; this.ui.state.selected = null;
     this.buildWorld();
-    if (flags.demo) this.demo(flags.demo);
     this.rig.target.set(0, 0, -10);
     this.rig.wantDist = 125;
+    if (flags.demo) {
+      this.demo(flags.demo);
+      const ts = this.game.world.towers;
+      if (ts.length) {
+        let x = 0, z = 0;
+        for (const t of ts) { x += t.x; z += t.z; }
+        this.rig.target.set(x / ts.length, 0, z / ts.length);
+        this.rig.dist = this.rig.wantDist = ts.length > 4 ? 85 : 55;
+      }
+    }
     if (flags.cam) {
       const [x, y, z, tx, ty, tz] = flags.cam.split(',').map(Number);
       const off = new THREE.Vector3(x - tx, y - ty, z - tz);
