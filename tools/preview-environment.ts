@@ -33,10 +33,11 @@ cam.lookAt(target);
 const q = new URLSearchParams(location.search);
 let time = Number(q.get('t') || 0);
 const freeze = q.get('freeze') === '1';
-const still = q.get('still') === '1'; // throttle to one frame every 1.5 s after warm-up (cheap headless screenshots)
+const still = q.get('still') === '1'; // render a few frames, then freeze into an <img> (cheap, reliable headless screenshots)
 let frames = 0;
 let last = performance.now();
 const hud = document.getElementById('hud')!;
+if (q.get('hud') === '0') hud.style.display = 'none';
 function frame() {
   const now = performance.now();
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -46,13 +47,23 @@ function frame() {
   env.update(dt, time);
   engine.render();
   frames++;
-  if (frames === 3) {
+  if (frames === 3 && !still) {
     const info = engine.renderer.info;
     w.__stats = { calls: info.render.drawCalls, frameCalls: info.render.frameCalls, triangles: info.render.triangles, buildMs: Math.round(buildMs) };
     hud.textContent = `${biome} build ${Math.round(buildMs)}ms draws ${info.render.drawCalls} tris ${info.render.triangles}`;
     w.__ready = true;
   }
-  if (still && frames >= 6) { setTimeout(() => requestAnimationFrame(frame), 1500); return; }
+  if (still && frames === 8) {
+    // freeze: copy the canvas into an <img> in the same task as the render (drawing buffer still valid)
+    const info = engine.renderer.info;
+    w.__stats = { calls: info.render.drawCalls, triangles: info.render.triangles, buildMs: Math.round(buildMs) };
+    hud.textContent = `${biome} build ${Math.round(buildMs)}ms draws ${info.render.drawCalls} tris ${info.render.triangles}`;
+    const img = new Image();
+    img.src = engine.renderer.domElement.toDataURL('image/png');
+    img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%';
+    img.onload = () => { document.body.insertBefore(img, hud); w.__ready = true; };
+    return;
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -6,40 +6,48 @@ import type { BiomeStyle } from './biomes';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/** Conifer: trunk + jagged drooping tiers. ~10 m tall at scale 1. */
+/** Conifer: trunk + layered tiers of drooping branch clumps (no cones). ~8 m tall at scale 1. */
 export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
   const bark = hex(S.bark);
-  gb.swayPerY = 1 / 11;
+  gb.swayPerY = 1 / 8.5;
   gb.color = bark;
-  gb.lathe([[0.32, -0.4], [0.26, 1.5], [0.16, 6], [0.05, 10.5]], 6);
-  const needleA = hex(S.id === 'frost' ? 0x2e4034 : 0x2a4226), needleB = hex(S.id === 'frost' ? 0x4a6050 : 0x52703a);
+  gb.lathe([[0.26, -0.4], [0.2, 1.2], [0.12, 4.8], [0.04, 8.2]], 6);
+  const needleA = hex(S.id === 'frost' ? 0x2e4034 : 0x2a4226), needleB = hex(S.id === 'frost' ? 0x4a6050 : 0x587a3c);
   if (dead) {
-    // bare spiky branches
-    for (let i = 0; i < 14; i++) {
-      const y = 2 + i * 0.55;
-      const a = rnd() * Math.PI * 2, l = (1 - i / 16) * 2.4 + 0.4;
-      gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.6, y - 0.1, Math.sin(a) * l * 0.6), V(Math.cos(a) * l, y - 0.45, Math.sin(a) * l)], [0.08, 0.05, 0.01], 4);
+    for (let i = 0; i < 12; i++) {
+      const y = 1.6 + i * 0.5;
+      const a = rnd() * Math.PI * 2, l = (1 - i / 14) * 1.9 + 0.3;
+      gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.6, y - 0.1, Math.sin(a) * l * 0.6), V(Math.cos(a) * l, y - 0.4, Math.sin(a) * l)], [0.07, 0.04, 0.01], 4);
     }
     return gb.identity().build();
   }
-  const tiers = 8;
+  const tiers = 7;
   for (let i = 0; i < tiers; i++) {
     const f = i / (tiers - 1);
-    const y0 = 1.6 + f * 7.2;
-    const r = 2.6 * (1 - f * 0.78) + 0.25;
-    const hgt = 2.4 - f * 0.9;
-    const seg = 12;
-    const ph = rnd() * 10;
-    const colFn = (ri: number): RGB => mixRGB(needleA, needleB, ri === 0 ? 0.0 : 0.6 + rnd() * 0.3);
-    // skirt cone: droops below y0, jagged rim
-    gb.lathe([[r, y0 - 0.35], [r * 0.55, y0 + hgt * 0.35], [0.02, y0 + hgt]], seg,
-      (ai, ri, rr) => (ri === 0 ? rr * (0.72 + 0.45 * Math.abs(Math.sin(ai * 2.3 + ph)) * (0.6 + rnd() * 0.5)) : rr * (0.9 + rnd() * 0.15)), false, colFn);
-    // underside so it reads from low angles
-    gb.color = scaleRGB(needleA, 0.6);
-    gb.lathe([[0.2, y0 + 0.2], [r * 0.85, y0 - 0.3]], seg, undefined, false);
+    const y = 1.5 + f * 5.9;
+    const len = 2.0 * (1 - f * 0.75) + 0.3;
+    const n = Math.max(4, Math.round(8 - f * 4));
+    const a0 = rnd() * 6.28;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
+      const l = len * (0.8 + rnd() * 0.35);
+      const droop = 0.25 + rnd() * 0.2;
+      gb.color = mixRGB(needleA, needleB, 0.25 + f * 0.35 + rnd() * 0.3);
+      // clump centred half-way out, pitched down, flattened like a fir bough
+      const m = trs(Math.cos(a) * l * 0.5, y - l * droop * 0.5, Math.sin(a) * l * 0.5, 0, -a, -droop, [l * 0.55, 0.32 + (1 - f) * 0.12, 0.36 + (1 - f) * 0.1]);
+      gb.setMatrix(m);
+      gb.blob(1, 0, 0.18, rnd, 1, false);
+    }
+    // inner fill so the tier reads solid
+    gb.color = scaleRGB(needleA, 0.85);
+    gb.setMatrix(trs(0, y - 0.1, 0, 0, rnd() * 6, 0, [len * 0.45, 0.55, len * 0.45]));
+    gb.blob(1, 0, 0.15, rnd, 1, false);
   }
+  gb.color = needleB;
+  gb.setMatrix(trs(0, 8.0, 0, 0, 0, 0, [0.22, 0.7, 0.22]));
+  gb.blob(1, 0, 0.1, rnd, 1, false);
   return gb.identity().build();
 }
 
@@ -119,13 +127,13 @@ export function leafyTreeGeo(S: BiomeStyle, seed: number, birch = false): THREE.
   tips.push(V(0, trunkH + 1.4, 0));
   const la = hex(S.leafA), lb = hex(S.leafB);
   for (const t of tips) {
-    const clumps = birch ? 3 : 4;
+    const clumps = birch ? 3 : 5;
     for (let k = 0; k < clumps; k++) {
       const c = mixRGB(la, lb, rnd() * (birch ? 1 : 0.7));
       gb.color = c;
-      const r = (birch ? 0.6 : 1.1) * (0.75 + rnd() * 0.5);
+      const r = (birch ? 0.55 : 0.9) * (0.75 + rnd() * 0.5);
       gb.setMatrix(trs(t.x + (rnd() - 0.5) * 1.3, t.y + (rnd() - 0.3) * 0.9, t.z + (rnd() - 0.5) * 1.3, rnd(), rnd() * 6, rnd()));
-      gb.blob(r, 2, 0.22, rnd, 0.8, false);
+      gb.blob(r, 1, 0.22, rnd, 0.8, false);
     }
   }
   return gb.identity().build();

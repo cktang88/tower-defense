@@ -193,22 +193,22 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const steep = ss01(0.3, 0.7, L.slopeAt(x, z));
     const prob = Math.max(edge * 0.9, steep * 0.35, grove > 0.66 ? 0.3 : 0.012);
     if (rnd() > prob) return null;
-    return at(x, z, 0.55 + rnd() * 0.35 + edge * 0.15, { tilt: (rnd() - 0.5) * 0.08 });
+    return at(x, z, 0.62 + rnd() * 0.3 + edge * 0.08, { tilt: (rnd() - 0.5) * 0.08 });
   };
   if (S.id === 'barrows') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(7), 1.8));
-    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(8), 2.6));
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(6), 2.2));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(8.5), 1.8));
+    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(9), 2.6));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
     addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(220, 12000, treeAccept(4.5), 1.0));
   } else if (S.id === 'frost') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(7), 1.8));
-    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(7), 1.8));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(6), 2.0));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(8.5), 1.8));
+    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(8.5), 1.8));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(8), 2.0));
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
-    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(6), 2.2));
+    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(8), 2.2));
     addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matStone, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(6), 2.0));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(8), 2.0));
   }
 
   // ---------- rocks
@@ -306,13 +306,13 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const r: N = length(uv().sub(0.5)).mul(2);
     const pi: N = hash(instanceIndex.toFloat().add(3));
     const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
-    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.2)).mul(0.5).mul(pfl), 1);
+    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.0)).mul(0.85).mul(pfl), 1);
     pm.polygonOffset = true;
     pm.polygonOffsetFactor = -4;
     const pools = new THREE.InstancedMesh(pg, pm, all.length);
     const m4 = new THREE.Matrix4();
     all.forEach((v, i) => {
-      const s = i < fireSpots.length ? 11 : 7;
+      const s = i < fireSpots.length ? 13 : 8;
       const gy = L.hAt(v.x, v.z);
       const y = i < fireSpots.length ? gy + 0.15 : v.y - 2.0;
       m4.makeScale(s, 1, s).setPosition(v.x, y, v.z);

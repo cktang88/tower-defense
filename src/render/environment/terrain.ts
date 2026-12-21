@@ -198,7 +198,9 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   let albedo: N = mix(ground, rock, rockAmt);
 
   // ---- road: cobbles, packed dirt, ruts, edges
-  const rEdge: N = ss(0.25, 0.8, roadMask.add(det.sub(0.5).mul(0.6)).add(grain.sub(0.5).mul(0.25)));
+  // road coverage from the continuous road-distance field (smooth, no per-cell stair-steps), ragged edge
+  const edgeNoise: N = det.sub(0.5).mul(1.1).add(grain.sub(0.5).mul(0.45)).add(nz(xz, 1.9, 0.7).x.sub(0.5).mul(0.35));
+  const rEdge: N = ss(3.75, 2.75, roadD.add(edgeNoise)).max(roadMask.mul(ss(2.0, 4.0, roadD).oneMinus()));
   const cob: N = nz(xz, 9.5, 0.25);
   const cobGap: N = ss(0.04, 0.3, cob.y);
   const cobId: N = cob.z;
@@ -252,7 +254,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
 
   // ---- height for bump
   const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
-  const hRoad: N = cobGap.mul(0.06).mul(cobbleHere).sub(rut.mul(0.07));
+  const hRoad: N = cobGap.mul(0.09).mul(cobbleHere).add(cobId.mul(0.025).mul(cobbleHere)).sub(rut.mul(0.08));
   const hGround: N = det.mul(0.05).add(grain.mul(0.02));
   const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);

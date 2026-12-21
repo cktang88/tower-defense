@@ -90,13 +90,13 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const drift: N = vec2(envTime.mul(layer.mul(0.4).add(0.6)), envTime.mul(0.25));
     const n1: N = nz(P.xz.add(drift).add(vec2(layer.mul(31), layer.mul(17))), 34, 0.5).x;
     const n2: N = nz(P.xz.sub(drift.mul(1.7)), 13, 1.9).x;
-    const wisps: N = ss(0.3, 1.0, n1.mul(0.65).add(n2.mul(0.45))).pow(1.5);
+    const wisps: N = ss(0.35, 1.05, n1.mul(0.7).add(n2.mul(0.35))).pow(1.8);
     const fadeUp: N = pow(float(1).sub(layer.div(4)), float(1.6));
     const ends: N = ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y));
     const base: N = mix(col(S.abyssB), col(S.abyssA).mul(2.5), layer.div(3).clamp(0, 1).mul(0.7));
     const floorGlow: N = layer.lessThan(0.5).select(float(0.9), float(0));
     const rift: N = pow(across, float(10)).mul(n2.mul(0.8).add(0.5)).mul(floorGlow).mul(2.2);
-    const inten: N = wisps.mul(0.55).add(floorGlow.mul(n2.mul(0.6).add(0.15))).mul(pow(across, float(2))).add(rift).mul(fadeUp).mul(ends).mul(S.abyssIntensity * 0.24);
+    const inten: N = wisps.mul(0.55).add(floorGlow.mul(n2.mul(0.6).add(0.15))).mul(pow(across, float(2))).add(rift).mul(fadeUp).mul(ends).mul(S.abyssIntensity * 0.2);
     m.colorNode = vec4(base.mul(inten), 1);
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'abyss-mist';
@@ -105,36 +105,58 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     geos.push(g); mats.push(m);
   }
 
-  // ---------- rising particles: mist wisps (barrows/frost) or embers (inferno)
+  // ---------- drifting mist cards over the gorge (soft, alpha-blended, large)
   {
-    const COUNT = S.lava ? 1400 : 900;
+    const COUNT = 150;
+    const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+    m.fog = false;
+    const i: N = instanceIndex.toFloat();
+    const h1: N = hash(i), h2: N = hash(i.add(77.1)), h3: N = hash(i.add(191.7)), h4: N = hash(i.add(311.3));
+    const x: N = fract(h1.add(envTime.mul(h4.mul(0.004).add(0.002)))).mul(196).sub(98);
+    const cz: N = chasmZNode(x, map.seed);
+    const y: N = h3.mul(h3).mul(11).sub(15).add(sin(envTime.mul(0.15).add(h2.mul(20))).mul(0.8));
+    m.positionNode = vec3(x, y, cz.add(h2.sub(0.5).mul(8)));
+    const size: N = h4.mul(12).add(12);
+    m.scaleNode = vec2(size, size.mul(0.6));
+    m.rotationNode = h1.mul(6.28);
+    const q: N = uv();
+    const d: N = length(q.sub(0.5)).mul(2);
+    const n: N = nz(q.mul(0.9).add(vec2(h1.mul(7), envTime.mul(0.01))), 1).x;
+    const a2: N = ss(1.0, 0.15, d).mul(ss(0.25, 0.75, n)).mul(0.32);
+    const top: N = ss(-6, -2, y); // upper cards blend into the valley mist colour, deep ones glow
+    const c: N = mix(mix(col(S.abyssA).mul(1.6), col(S.abyssB).mul(S.lava ? 0.5 : 0.35), ss(-6, -13, y)), mix(col(S.abyssA).mul(2.2), col(S.lava ? 0x2a1410 : S.mistColor), 0.35).mul(0.8), top.mul(0.6));
+    m.colorNode = vec4(c, a2);
+    const sprite = new THREE.Sprite(m);
+    (sprite as any).count = COUNT;
+    sprite.frustumCulled = false;
+    sprite.name = 'gorge-mist';
+    sprite.renderOrder = 6;
+    objects.push(sprite);
+    mats.push(m);
+  }
+  if (S.lava) {
+    const COUNT = 1200;
     const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     m.fog = false;
     const i: N = instanceIndex.toFloat();
     const h1: N = hash(i), h2: N = hash(i.add(77.1)), h3: N = hash(i.add(191.7)), h4: N = hash(i.add(311.3));
     const x: N = h1.mul(188).sub(94);
     const cz: N = chasmZNode(x, map.seed);
-    const speed: N = S.lava ? h4.mul(2.5).add(1.5) : h4.mul(0.6).add(0.35);
-    const life: N = fract(envTime.mul(speed).div(26).add(h3));
-    const rise = S.lava ? 30 : 24;
-    const y: N = float(CHASM_FLOOR + 1).add(life.mul(rise));
-    const wob: N = sin(envTime.mul(h2.mul(2).add(0.5)).add(h1.mul(40))).mul(S.lava ? 0.8 : 1.6);
-    const spread: N = float(8).add(life.mul(4));
-    m.positionNode = vec3(x.add(wob), y, cz.add(h2.sub(0.5).mul(2).mul(spread)).add(cos(envTime.mul(0.7).add(h3.mul(30))).mul(0.6)));
-    const size: N = S.lava ? h4.mul(0.25).add(0.12).mul(float(1).sub(life.mul(0.6))) : h4.mul(3).add(2.5).mul(life.mul(1.2).add(0.6));
+    const life: N = fract(envTime.mul(h4.mul(2.5).add(1.5)).div(26).add(h3));
+    const y: N = float(CHASM_FLOOR + 1).add(life.mul(30));
+    const wob: N = sin(envTime.mul(h2.mul(2).add(0.5)).add(h1.mul(40))).mul(0.8);
+    m.positionNode = vec3(x.add(wob), y, cz.add(h2.sub(0.5).mul(2).mul(life.mul(4).add(8))));
+    const size: N = h4.mul(0.25).add(0.12).mul(float(1).sub(life.mul(0.6)));
     m.scaleNode = vec2(size, size);
     const d: N = length(uv().sub(0.5)).mul(2);
-    const soft: N = S.lava ? ss(1.0, 0.0, d).pow(2) : ss(1.0, 0.0, d).pow(2.5);
     const lifeFade: N = ss(0.0, 0.12, life).mul(ss(1.0, 0.55, life));
-    const flick: N = S.lava ? sin(envTime.mul(13).add(h1.mul(70))).mul(0.3).add(0.8) : float(1);
-    const inten = S.lava ? 6 : 0.11;
-    const pc: N = S.lava ? mix(col(0xff5a10), col(0xffd080), h2) : col(S.particle);
-    m.colorNode = vec4(pc.mul(soft).mul(lifeFade).mul(flick).mul(inten), 1);
+    const flick: N = sin(envTime.mul(13).add(h1.mul(70))).mul(0.3).add(0.8);
+    m.colorNode = vec4(mix(col(0xff5a10), col(0xffd080), h2).mul(ss(1.0, 0.0, d).pow(2)).mul(lifeFade).mul(flick).mul(6), 1);
     const sprite = new THREE.Sprite(m);
     (sprite as any).count = COUNT;
     sprite.frustumCulled = false;
-    sprite.name = S.lava ? 'embers' : 'abyss-wisps';
-    sprite.renderOrder = 6;
+    sprite.name = 'embers';
+    sprite.renderOrder = 7;
     objects.push(sprite);
     mats.push(m);
   }
