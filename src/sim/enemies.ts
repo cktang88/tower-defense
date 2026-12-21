@@ -14,6 +14,7 @@ export interface EnemyDef {
   radius: number; // collision / hit radius in metres
   height: number; // model height (m), used for hit point, health bars and VFX anchors
   flying?: boolean;
+  alt?: number; // flight altitude above eY (eY stays at ground level for flyers)
   burrows?: boolean;
   gold: number;
   lives: number; // fortress damage on arrival
@@ -25,12 +26,12 @@ export const ENEMY_TYPES: EnemyDef[] = [
   { kind: 'goblin',     name: 'Gutter Goblin',     hp: 30,    speed: 4.6, armor: 0,  mass: 1,   radius: 0.45, height: 1.1, gold: 1,   lives: 1,  resist: {},                                blurb: 'Fast, stupid, numerous. Comes in thousands.' },
   { kind: 'orc',        name: 'Tusk Brute',        hp: 140,   speed: 3.0, armor: 4,  mass: 3,   radius: 0.7,  height: 1.9, gold: 3,   lives: 2,  resist: { fire: 0.2 },                      blurb: 'Armoured. Flat armour shrugs off machine-gun chip damage.' },
   { kind: 'skeleton',   name: 'Bone Legionary',    hp: 80,    speed: 3.4, armor: 2,  mass: 1.5, radius: 0.5,  height: 1.75, gold: 2,  lives: 1,  resist: { frost: 0.6, poison: 0.9 },        blurb: 'Immune to venom, laughs at frost.' },
-  { kind: 'imp',        name: 'Cinder Imp',        hp: 45,    speed: 5.2, armor: 0,  mass: 0.8, radius: 0.45, height: 1.0, gold: 2,   lives: 1,  resist: { fire: 0.7 }, flying: true,        blurb: 'Flies straight over cliffs. Mines cannot touch it.' },
+  { kind: 'imp',        name: 'Cinder Imp',        hp: 45,    speed: 5.2, armor: 0,  mass: 0.8, radius: 0.45, height: 1.0, gold: 2,   lives: 1,  resist: { fire: 0.7 }, flying: true, alt: 3.2,        blurb: 'Flies straight over cliffs. Mines cannot touch it.' },
   { kind: 'ogre',       name: 'Mountain Ogre',     hp: 1400,  speed: 1.9, armor: 10, mass: 8,   radius: 1.4,  height: 3.8, gold: 20,  lives: 8,  resist: { gravity: 0.4 },                   blurb: 'Too heavy to lift. Stomps through the line.' },
   { kind: 'burrower',   name: 'Delve Maw',         hp: 260,   speed: 3.2, armor: 3,  mass: 4,   radius: 0.9,  height: 1.4, gold: 6,   lives: 3,  resist: { lightning: 0.4 }, burrows: true,  blurb: 'Tunnels underground; untargetable while buried.' },
   { kind: 'shaman',     name: 'Hex Shaman',        hp: 180,   speed: 2.6, armor: 1,  mass: 1.5, radius: 0.55, height: 1.6, gold: 8,   lives: 2,  resist: { arcane: 0.4 },                    blurb: 'Shields nearby allies every 4 seconds.' },
   { kind: 'boss',       name: 'Abyssal Warlord',   hp: 30000, speed: 1.3, armor: 25, mass: 50,  radius: 2.6,  height: 7.5, gold: 400, lives: 50, resist: { gravity: 0.6, poison: 0.3 },      blurb: 'Act boss. Summons goblins as it walks.' },
-  { kind: 'wraith',     name: 'Rime Wraith',       hp: 120,   speed: 4.0, armor: 0,  mass: 0.6, radius: 0.5,  height: 1.8, gold: 4,   lives: 2,  resist: { frost: 0.8, lightning: 0.3 }, flying: true, blurb: 'Phases: 50% chance to ignore projectiles.' },
+  { kind: 'wraith',     name: 'Rime Wraith',       hp: 120,   speed: 4.0, armor: 0,  mass: 0.6, radius: 0.5,  height: 1.8, gold: 4,   lives: 2,  resist: { frost: 0.8, lightning: 0.3 }, flying: true, alt: 2.6, blurb: 'Phases: 50% chance to ignore projectiles.' },
   { kind: 'juggernaut', name: 'Siege Juggernaut',  hp: 5200,  speed: 1.4, armor: 30, mass: 20,  radius: 2.0,  height: 4.2, gold: 60,  lives: 15, resist: { fire: 0.3, frost: 0.3 },          blurb: 'Walking battering ram. Armour plates must be burned or blown off.' },
 ];
 

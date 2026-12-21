@@ -193,7 +193,7 @@ export class World implements HordeView {
     this.eType[i] = type;
     this.eX[i] = this.tmpP.x - this.tmpP.tz * lane + (this.rnd() - 0.5) * 2;
     this.eZ[i] = this.tmpP.z + this.tmpP.tx * lane + (this.rnd() - 0.5) * 2;
-    this.eY[i] = heightAt(this.map, this.eX[i], this.eZ[i]) + (def.flying ? 5 : 0);
+    this.eY[i] = Math.max(heightAt(this.map, this.eX[i], this.eZ[i]), def.flying ? 0.5 : -99);
     this.eVx[i] = this.eVy[i] = this.eVz[i] = 0;
     this.eYaw[i] = Math.atan2(this.tmpP.tx, this.tmpP.tz);
     this.eHp[i] = this.eMaxHp[i] = hp;
@@ -358,8 +358,8 @@ export class World implements HordeView {
       }
       if (this.ePath[i] < 0) {
         const g = heightAt(map, this.eX[i], this.eZ[i]);
-        const cruise = Math.max(g, 2) + 5 + Math.sin(this.time * 2 + i) * 0.6;
-        this.eY[i] += (cruise - this.eY[i]) * Math.min(1, dt * 2);
+        const cruise = Math.max(g, 0.5); // flight altitude is added via def.alt (hitY / renderer hover)
+        this.eY[i] += (cruise - this.eY[i]) * Math.min(1, dt * 3);
         this.eS[i] = 400 - Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z);
         if (Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); continue; }
       } else {
@@ -455,7 +455,7 @@ export class World implements HordeView {
     return best;
   }
 
-  hitY(i: number) { return this.eY[i] + ENEMY_TYPES[this.eType[i]].height * 0.55 * this.eScale[i]; }
+  hitY(i: number) { const d = ENEMY_TYPES[this.eType[i]]; return this.eY[i] + (this.eAir[i] ? 0 : d.alt ?? 0) + d.height * 0.55 * this.eScale[i]; }
 
   // =====================================================================
   // Damage pipeline

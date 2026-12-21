@@ -275,7 +275,7 @@ function imp(): ModelDef {
   const TL = { bone: BONE.tail, pivot: tp };
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 1.5, rim: 0xff5a2a, rimK: 0.5 }) };
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, rimK: 0.5 }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)
@@ -589,7 +589,7 @@ function wraith(): ModelDef {
   b.add(horn([[0.36, 1.06, 0.6], [0.37, 0.86, 0.62], [0.36, 0.7, 0.6]], 0.008, 0.008, 4, 3), M.iron, A);
   b.add(xf(box(0.12, 0.16, 0.12, 0.02), [0.36, 0.6, 0.6]), M.iron, A);
   b.add(xf(ellip(0.07, 0.09, 0.07, 6, 5), [0.36, 0.6, 0.6]), { c: 0xbff4ff, r: 0.2, e: 5 }, A);
-  return { geom: b.build(), height: 1.8, radius: 0.5, spec: spec({ mode: 'float', hip: [1.0, 0], shoulder: [1.28, 0.02], neck: [1.4, 0], leg: 0, knee: 0, arm: 0.18, bob: 0.12, lean: 0.18, sway: 0.08, twist: 0.12, nod: 0.08, look: 0.35, tail: 0.3, tailHz: 2.4, hover: 0.6, rim: 0x9fe7ff, rimK: 0.9, ghost: true }) };
+  return { geom: b.build(), height: 1.8, radius: 0.5, spec: spec({ mode: 'float', hip: [1.0, 0], shoulder: [1.28, 0.02], neck: [1.4, 0], leg: 0, knee: 0, arm: 0.18, bob: 0.12, lean: 0.18, sway: 0.08, twist: 0.12, nod: 0.08, look: 0.35, tail: 0.3, tailHz: 2.4, hover: 2.6, rim: 0x9fe7ff, rimK: 0.9, ghost: true }) };
 }
 
 // ================================================================== SIEGE JUGGERNAUT (4.2 m quad construct)
