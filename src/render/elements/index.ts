@@ -62,6 +62,7 @@ export class ElementFx {
 
   update(w: World, wave: number, dt: number, events: readonly FxEvent[]) {
     const t0 = performance.now();
+    this.marks.open();
     ground.update(w.surface, dt, wave);
     this.groundFx?.update(ground, this.engine.camera);
     let bursts = 0, back = 0;
@@ -75,7 +76,16 @@ export class ElementFx {
     this.callouts.update(dt); this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
     this.gold.commit(); this.props.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
+    if (this.warm > 0) this.prewarm();
     this.ms = performance.now() - t0;
+  }
+
+  /** the first frames (menu) draw one empty instance of everything, so no shader is built in the middle of a wave */
+  private warm = 3;
+  private prewarm() {
+    this.warm--;
+    const pools = [this.marks.pool, this.statues.pool, this.gold.heaps, this.gold.sacks, this.gold.coins.pool, this.shards.pool, ...this.props.pools.flat().map((p) => p.pool), this.groundFx?.sprites, this.groundFx?.crystals];
+    for (const p of pools) if (p && p.count === 0) { p.data.fill(0, 0, p.stride); p.count = 1; p.commit(); if (!this.warm) p.count = 0; }
   }
 
   private rewind(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {

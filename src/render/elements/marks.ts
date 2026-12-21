@@ -186,11 +186,15 @@ function markMaterial(): THREE.NodeMaterial {
 export class Marks {
   readonly pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iSz', 'iDir'], markMaterial(), 256);
   constructor(scene: THREE.Object3D) { this.pool.mesh.name = 'element-marks'; this.pool.mesh.renderOrder = 7; scene.add(this.pool.mesh); }
-  begin() { this.pool.count = 0; }
+  /** signs worn by foes leave this much room for the short scenes added after them */
+  private limit = MARK_CAP;
+  begin() { this.pool.count = 0; this.limit = MARK_CAP - 300; }
+  /** call once the foes are done */
+  open() { this.limit = MARK_CAP; }
   /** w, h: size in metres (flat marks use w); k: strength; d: direction, end point or colour; prm: age 0..1 or a level */
   add(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 1, prm = 0) {
     const n = this.pool.count;
-    if (n >= MARK_CAP || !this.pool.ensure(n)) return;
+    if (n >= this.limit || !this.pool.ensure(n)) return;
     this.pool.count++;
     const A = this.pool.data, o = n * 12;
     A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = seed; A[o + 4] = w; A[o + 5] = h; A[o + 6] = kind; A[o + 7] = k; A[o + 8] = dx; A[o + 9] = dy; A[o + 10] = dz; A[o + 11] = prm;
