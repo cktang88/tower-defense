@@ -4,6 +4,7 @@ import type * as THREE from 'three/webgpu';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import type { Statues } from './statues';
 import type { Marks } from './marks';
+import type { GoldFx } from './gold';
 
 /** sim arrays that World has and the plain HordeView (test fakes, previews) may lack */
 export interface ElementView extends HordeView {
@@ -23,11 +24,11 @@ export class ElementUnits implements UnitSink {
   private iceAge = new Float32Array(MAX_ENEMIES);
   private inIce = new Uint8Array(MAX_ENEMIES);
   private dt = 0;
-  constructor(private statues: Statues, private marks: Marks) {}
+  constructor(private statues: Statues, private marks: Marks, private gold: GoldFx) {}
 
   /** before the horde renderer runs */
   setClock(dt: number) { this.dt = dt; }
-  beginUnits() { this.statues.begin(); this.marks.begin(); }
+  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); }
 
   gone(i: number) { return this.inIce[i] === 1; }
 
@@ -38,5 +39,6 @@ export class ElementUnits implements UnitSink {
       this.inIce[i] = st && v.eFrozen[i] > 0.12 ? 1 : 0; // dying in the last instant is the thaw, and that body falls
       this.statues.add(x, y, z, yaw + i * 1.7, H, R, st, st ? Math.min(1.2, (v.eIce?.[i] ?? 0) / Math.max(1, v.eHp[i])) : 0, v.eFrozen[i], this.iceAge[i]);
     } else this.iceAge[i] = this.inIce[i] = 0;
+    if ((v.eCarry?.[i] ?? 0) > 0) this.gold.sack(x, y, z, yaw, H, R, v.eCarry![i], v.eAnim[i]);
   }
 }

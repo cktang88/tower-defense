@@ -69,7 +69,7 @@ function markMaterial(): THREE.NodeMaterial {
     If(is(MARK.TIMER), () => {
       // time left on a pile: a thin gold arc on a dark groove
       const lit = step(abs(ang).div(Math.PI), age);
-      const line = ss(0.09, 0.05, abs(r.sub(0.86)));
+      const line = ss(0.045, 0.025, abs(r.sub(0.88)));
       a.assign(line.mul(0.7)); rgb.assign(mix(vec3(0.05, 0.03, 0.01), vec3(1.3, 0.8, 0.14), lit).mul(line).mul(0.9));
     });
     If(is(MARK.GLYPH), () => {

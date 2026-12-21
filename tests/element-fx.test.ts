@@ -7,6 +7,7 @@ import { Surface, SURF, SURF_N } from '../src/sim/surface';
 import { GroundLayers, FIRE, ICE, BURNT, CORPSE } from '../src/render/elements/ground';
 import { GroundFx } from '../src/render/elements/groundfx';
 import { Statues } from '../src/render/elements/statues';
+import { GoldFx, heapRadius } from '../src/render/elements/gold';
 import { Marks } from '../src/render/elements/marks';
 import { ElementUnits } from '../src/render/elements/units';
 import { gameplayCamera } from '../tools/lightrender/metrics.mts';
@@ -52,7 +53,7 @@ test('a field of fire and ice stays inside the sprite caps and cost little CPU t
 });
 
 test('a statue shows its load, and one that shatters leaves no body', () => {
-  const st = new Statues(new THREE.Group()), un = new ElementUnits(st, new Marks(new THREE.Group())), f = () => new Float32Array(4);
+  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0)), f = () => new Float32Array(4);
   const v: any = { eFrozen: f(), eStatue: new Uint8Array(4), eIce: f(), eHp: f().fill(100) };
   v.eFrozen.set([3, 3, 0.8, 0]); v.eStatue.set([1, 1, 0, 0]); v.eIce.set([20, 500, 0, 0]);
   un.setClock(0.2); un.beginUnits();
@@ -62,4 +63,19 @@ test('a statue shows its load, and one that shatters leaves no body', () => {
   assert.ok(Math.abs(load(0) - 0.2) < 1e-5 && load(1) > 1, 'a lethal load passes 1');
   assert.ok(st.pool.data[2 * 8 + 5] < st.pool.data[5] * 0.5, 'a heavy is only crusted to the knees');
   assert.ok(un.gone(0) && !un.gone(2) && !un.gone(3));
+});
+
+test('coins fly from the kill to the pile, the heap waits for them, and its size follows its worth', () => {
+  const G = new THREE.Group(), mk = new Marks(G), gold = new GoldFx(G, mk, () => 0);
+  const w: any = { piles: [{ x: 4, z: 0, value: 20, life: 5, chasers: 0 }] };
+  gold.coins.begin(1);
+  gold.update(w, 0.05, [{ t: 'death', x: 0, y: 0, z: 0, type: 0, element: 'gold', scale: 1 }], 5);
+  assert.ok(gold.coins.pool.count >= 4);
+  assert.equal(gold.heaps.count, 0, 'nothing lies there before the first coin lands');
+  const D = gold.coins.pool.data, t = (4 - 1.5) / D[4];
+  assert.ok(D[4] > 0 && t < 1, 'thrown towards the pile');
+  for (let k = 0; k < 40; k++) gold.update(w, 0.05, [], 5);
+  assert.equal(gold.heaps.count, 1);
+  assert.ok(Math.abs(gold.heaps.data[4] - heapRadius(20)) < 0.02);
+  assert.ok(heapRadius(4) * 2 * 17 > 25, 'a handful is 25 px wide at zoom 62');
 });
