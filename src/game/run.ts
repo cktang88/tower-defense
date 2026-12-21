@@ -214,23 +214,23 @@ export function randomRecipe(rnd: () => number, unlocked: Set<string>, slots: nu
 // ---------------------------------------------------------------------------------------------
 // Ascension: cumulative difficulty tiers unlocked by winning (Slay-the-Spire / BTD6 CHIMPS style)
 export const ASCENSIONS: { name: string; blurb: string }[] = [
-  { name: 'Thickened Blood', blurb: 'Enemies have +20% health.' },
+  { name: 'Thickened Blood', blurb: 'Enemies have +30% health.' },
   { name: 'Swollen Ranks', blurb: 'Waves are 15% larger.' },
-  { name: 'Empty Coffers', blurb: 'Start with 30% less gold.' },
+  { name: 'Empty Coffers', blurb: 'Start with 20% less gold.' },
   { name: 'Brittle Heart', blurb: 'Leaks cost 50% more integrity.' },
   { name: 'Forced March', blurb: 'Enemies move 10% faster.' },
   { name: 'Learning Horde', blurb: 'The horde adapts twice as fast (and up to 60%).' },
   { name: 'Meagre Spoils', blurb: 'Drafts offer only 2 choices.' },
-  { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +25% health.' },
+  { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +60% health.' },
   { name: 'No Interest', blurb: 'The treasury pays no interest.' },
-  { name: 'The Cataclysm', blurb: 'Waves are a further 30% larger and enemies 10% faster.' },
+  { name: 'The Cataclysm', blurb: 'Waves are a further 40% larger, enemies 10% faster and +60% health.' },
 ];
 export const MAX_ASCENSION = ASCENSIONS.length;
 export function ascensionDiff(a: number) {
   return {
-    hp: (a >= 1 ? 1.2 : 1) * (a >= 8 ? 1.25 : 1),
-    count: (a >= 2 ? 1.15 : 1) * (a >= 10 ? 1.3 : 1),
-    startGold: a >= 3 ? 0.7 : 1,
+    hp: (a >= 1 ? 1.3 : 1) * (a >= 8 ? 1.6 : 1) * (a >= 10 ? 1.6 : 1),
+    count: (a >= 2 ? 1.15 : 1) * (a >= 10 ? 1.4 : 1),
+    startGold: a >= 3 ? 0.8 : 1,
     leak: a >= 4 ? 1.5 : 1,
     speed: (a >= 5 ? 1.1 : 1) * (a >= 10 ? 1.1 : 1),
     adapt: a >= 6 ? 2 : 1,

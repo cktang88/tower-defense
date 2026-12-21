@@ -125,7 +125,9 @@ export class Game {
       plan.elites += bounty;
       plan.total += bounty;
     }
-    const c = ascensionDiff(this.run?.ascension ?? 0).count;
+    // Ascension pressure ramps in over the first six waves so the opening is still playable
+    const ramp = Math.min(1, n / 6);
+    const c = 1 + (ascensionDiff(this.run?.ascension ?? 0).count - 1) * ramp;
     if (c !== 1) {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
       plan.total = plan.groups.reduce((s2, gr) => s2 + gr.count, 0);
@@ -150,6 +152,11 @@ export class Game {
     const n = this.nextWaveNumber;
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
+    {
+      const ad = ascensionDiff(r.ascension), ramp = Math.min(1, n / 6);
+      const lerp1 = (v: number) => 1 + (v - 1) * ramp;
+      this.world.diff = { hp: lerp1(ad.hp), speed: lerp1(ad.speed), leak: lerp1(ad.leak), adapt: ad.adapt };
+    }
     launchWave(this.world, plan);
     r.bounty = 0;
     r.plan = plan;
