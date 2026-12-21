@@ -2,6 +2,8 @@
 //   smart   best spots on the map, evolutions, specs, relic-first drafts
 //   naive   the same omniscient spots, levelling and relics as smart, but only the six starter blueprints
 //   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
+//   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
+//           naive itself is the fire/frost/lightning mix to compare with
 // Env: HP=1.3 multiplies the horde's hp (how close to the edge was that run?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
@@ -14,6 +16,11 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game(); g.newRun(seed, { ascension: asc, layout });
 g.toast = () => {};
+if (mode.startsWith('mono-')) {
+  const el = mode.slice(5) as any;
+  g.run.unlocked.add(`element:${el}`);
+  for (const b of g.run.blueprints) b.element = el;
+}
 // candidate spots scored by path coverage
 const spots: { x: number; z: number; s: number }[] = [];
 for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
