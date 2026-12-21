@@ -754,6 +754,16 @@ export class FxRenderer {
 
   private novaBody(x: number, y: number, z: number, R: number, el: ElementId) {
     const L = LOOK[el];
+    if (el === 'arcane') {
+      // arcane novas are mostly enemy wards/blinks (shamans, teleporters): a thin faint ring and a few motes, no glyph
+      this.decal(false, x, y + 0.08, z, R * 1.02, L.body, 0.22, 0.45, DGLOW.SHOCK, true);
+      const n = Math.round((6 + R) * this.m);
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * 6.283, life = 0.4 + rnd() * 0.2, k = 3, sp = R * k / (1 - Math.exp(-k * life));
+        this.add.emit(x, y + 0.4, z, Math.cos(a) * sp, 0.3, Math.sin(a) * sp, life, 0.12, 0.04, 0, k, L.body[0], L.body[1], L.body[2], 0.6 * this.iMul, ADD.STAR);
+      }
+      return;
+    }
     this.decal(false, x, y + 0.08, z, R * 1.08, L.body, 1.0, 0.4, DGLOW.SHOCK, true);
     this.decal(false, x, y + 0.07, z, R * 0.7, L.core, 0.45, 0.25, DGLOW.GLOW, false);
     this.wall(x, y, z, 0.6, R, Math.min(3.5, 0.8 + R * 0.25), L.body, 0.7, 0.4, WALL.SHOCK);
@@ -775,7 +785,6 @@ export class FxRenderer {
     if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
     if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
     if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 0.5, 2, DGLOW.VENOM);
-    if (el === 'arcane') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 1.2, 0.9, DGLOW.RUNE);
     this.shake += 0.03 * R;
   }
 

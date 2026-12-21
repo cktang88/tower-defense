@@ -92,7 +92,8 @@ export class FieldRenderer {
       const layer = instanceIndex.mod(2).toFloat();
       const H = el(this.uHoles, hi), B = el(this.uHoleB, hi);
       const mat = new THREE.NodeMaterial();
-      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+      // alpha-over (not additive): the disc must stay violet/black over lava, snow or grass alike
+      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide;
       const tilt = float(0.32).add(layer.mul(0.22)).add(B.y.mul(0.3));
       const yaw = B.y.mul(6.28).add(layer.mul(1.3));
       const lp = positionLocal.mul(float(1).add(layer.mul(0.2)));
@@ -114,9 +115,13 @@ export class FieldRenderer {
         const innerFade = ss(0.0, 0.07, rN);
         const outer = float(1).sub(ss(0.35, 1.0, rN.add(f1.mul(0.15))));
         const dens = innerFade.mul(outer).mul(float(0.1).add(fil.mul(stream))).add(exp(rN.mul(-6)).mul(0.6).mul(innerFade));
-        const hot = mix(vec3(1, 0.92, 1), body, ss(0.0, 0.45, rN));
-        const c = mix(hot, edge, ss(0.4, 1.0, rN));
-        return vec4(c.mul(dens).mul(mix(float(2.2), float(1.1), layer)).mul(B.z), 1);
+        // violet floor -> bright violet filaments; no white-hot mix. Inner filaments stay just above the bloom
+        // threshold so the rim glows; the low-density floor is deep violet-black and occludes the ground.
+        const floorC = vec3(0.025, 0.006, 0.06);
+        const glowC = mix(body.mul(1.5), edge.mul(1.1), ss(0.35, 1.0, rN));
+        const c = mix(floorC, glowC, clamp(fil.mul(stream).mul(1.4).add(exp(rN.mul(-6)).mul(0.8)), 0, 1));
+        const a = clamp(dens.mul(mix(float(1.6), float(0.9), layer)).add(innerFade.mul(outer).mul(0.25)), 0, 0.92).mul(B.z);
+        return vec4(c, a);
       })();
       const m = new THREE.Mesh(this.discGeo, mat); m.frustumCulled = false; m.renderOrder = 31;
       this.group.add(m);
