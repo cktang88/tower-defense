@@ -1579,7 +1579,9 @@ export class World implements HordeView {
     let n = 0;
     for (const j of hits) {
       if (j === i || this.eAir[j]) continue;
-      this.hurt(j, this.eMaxHp[i] * VERB.crush, 'gravity', this.eLastTower[i], false, 6, true);
+      // what cannot be moved takes the whole blow
+      const k = ENEMY_TYPES[this.eType[j]].mass >= 6 ? VERB.crushHeavy : 1;
+      this.hurt(j, this.eMaxHp[i] * VERB.crush * k, 'gravity', this.eLastTower[i], false, 6, true);
       if (++n >= VERB.crushMax) break;
     }
     this.dropQuery();

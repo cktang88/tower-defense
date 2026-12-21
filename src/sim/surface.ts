@@ -30,7 +30,7 @@ export const VERB = {
   // venom: Infect
   shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 4,
   // gravity: Throw
-  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushR: 1.8, crushMax: 5,
+  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushHeavy: 3, crushR: 1.8, crushMax: 5,
   // arcane: Rewind
   rewindEvery: 5, rewindSec: 4, wardShred: 3,
   // gold: Tempt

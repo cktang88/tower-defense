@@ -53,7 +53,8 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 
 ### Gravity: Throw
 - Hits shove foes back up the road (once per 0.5 s), or over the edge beside a drop, for double gold.
-- **Crush.** A thrown body deals 25% of **its own** max HP to up to 5 foes it lands on: brutes are ammunition.
+- **Crush.** A thrown body deals 25% of **its own** max HP to up to 5 foes it lands on, three
+  times that to anything too heavy to move: brutes are ammunition.
 - **Ground.** Flyers are dragged down to walk for 3 s; over the chasm they fall.
 - **Hard weakness:** ogres, juggernauts and warlords do not move.
 

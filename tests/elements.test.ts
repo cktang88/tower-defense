@@ -313,3 +313,13 @@ test('no element can hold a light foe in place: hit ten times a second for a min
     assert.ok(high < 12, `${el}: thrown ${high} m up`);
   }
 });
+
+test('gravity: a body thrown at something too heavy to move hits it three times as hard', () => {
+  const lost = (kind: 'orc' | 'ogre') => {
+    const w = mk() as Any, big = foe(w, 'orc', flat, 1e3), g = foe(w, kind, flat, 1e6);
+    w.eAir[big] = 1; w.eY[big] += 3; w.eVy[big] = -8; w.eTouch[big] = 8; w.eX[g] = w.eX[big]; w.eZ[g] = w.eZ[big]; w.rebuildGrid();
+    const hp = w.eHp[g]; run(w, 0.5); return hp - w.eHp[g];
+  };
+  const res = 1 - (ENEMY_TYPES[ENEMY_INDEX.ogre].resist.gravity ?? 0);
+  assert.ok(Math.abs(lost('ogre') / lost('orc') - VERB.crushHeavy * res) < 0.1);
+});
