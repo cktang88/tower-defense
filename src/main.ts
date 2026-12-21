@@ -187,6 +187,8 @@ class App {
     this.fx = new FxRenderer(this.engine);
     this.elements = new ElementFx(this.engine);
     this.horde.elements = this.elements.units;
+    this.elements.ghosts.source = (t) => this.horde.bodySource(t);
+    this.elements.poseRow = (i) => this.horde.animator?.rowA[i] ?? 0;
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground

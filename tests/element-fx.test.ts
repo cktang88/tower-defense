@@ -8,6 +8,7 @@ import { GroundLayers, FIRE, ICE, BURNT, CORPSE } from '../src/render/elements/g
 import { GroundFx } from '../src/render/elements/groundfx';
 import { Statues } from '../src/render/elements/statues';
 import { GoldFx, heapRadius } from '../src/render/elements/gold';
+import { Moments } from '../src/render/elements/moments';
 import { Marks } from '../src/render/elements/marks';
 import { ElementUnits } from '../src/render/elements/units';
 import { gameplayCamera } from '../tools/lightrender/metrics.mts';
@@ -53,8 +54,8 @@ test('a field of fire and ice stays inside the sprite caps and cost little CPU t
 });
 
 test('a statue shows its load, and one that shatters leaves no body', () => {
-  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0)), f = () => new Float32Array(4);
-  const v: any = { eFrozen: f(), eStatue: new Uint8Array(4), eIce: f(), eHp: f().fill(100) };
+  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0), new Moments(mk)), f = () => new Float32Array(4);
+  const v: any = { ePoison: f(), eAir: f(), eY: f(), eFrozen: f(), eStatue: new Uint8Array(4), eIce: f(), eHp: f().fill(100) };
   v.eFrozen.set([3, 3, 0.8, 0]); v.eStatue.set([1, 1, 0, 0]); v.eIce.set([20, 500, 0, 0]);
   un.setClock(0.2); un.beginUnits();
   for (let i = 0; i < 4; i++) un.unit(v, i, i * 5, 0, 0, 0, 2.6, 1, 60);
@@ -78,4 +79,14 @@ test('coins fly from the kill to the pile, the heap waits for them, and its size
   assert.equal(gold.heaps.count, 1);
   assert.ok(Math.abs(gold.heaps.data[4] - heapRadius(20)) < 0.02);
   assert.ok(heapRadius(4) * 2 * 17 > 25, 'a handful is 25 px wide at zoom 62');
+});
+
+test('a mass shove or a mass infection draws a handful of big signs, not one per foe', () => {
+  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), un = new ElementUnits(new Statues(G), mk, new GoldFx(G, mk, () => 0), mo);
+  const n = 400, f = () => new Float32Array(n), v: any = { ePoison: f().fill(3), eAir: f(), eY: f(), eFrozen: f(), eShoved: f().fill(0.5), eVx: f().fill(-8), eVz: f() };
+  un.beginUnits();
+  for (let i = 0; i < n; i++) un.unit(v, i, (i % 20) * 0.8, 0, Math.floor(i / 20) * 0.8, 0, 2.6, 1, 60);
+  assert.ok(mo.live.length > 10 && mo.live.length < 160, `${mo.live.length} signs for 400 foes on 16 x 16 m`);
+  for (let t = 0; t < 1.2; t += 0.1) mo.update(0.1);
+  assert.equal(mo.live.length, 0);
 });

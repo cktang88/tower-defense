@@ -1,5 +1,5 @@
 // Everything the seven element verbs draw (docs/design/elements.md): the ground they write on (ground.ts, groundfx.ts),
-// the signs on single foes (units.ts, statues.ts), coins (gold.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
+// the signs on single foes (units.ts, statues.ts), coins (gold.ts), short scenes (moments.ts, ghosts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
 // main.ts owns one ElementFx: beginFrame() before the horde renderer (it reports each foe to `units`), update() after.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
@@ -12,6 +12,9 @@ import { GroundFx } from './groundfx';
 import { Marks } from './marks';
 import { Statues } from './statues';
 import { ElementUnits } from './units';
+import { Moments } from './moments';
+import { Ghosts } from './ghosts';
+import { RENDER_SCALE } from '../horde/scale';
 import { GoldFx } from './gold';
 import { Flyers, gemMaterial, shardGeometry } from './flyers';
 
@@ -22,7 +25,11 @@ export class ElementFx {
   readonly marks = new Marks(this.group);
   readonly statues = new Statues(this.group);
   readonly gold = new GoldFx(this.group, this.marks, (x, z) => heightAt(this.map, x, z));
-  readonly units = new ElementUnits(this.statues, this.marks, this.gold);
+  readonly moments = new Moments(this.marks);
+  readonly ghosts = new Ghosts(this.group);
+  readonly units = new ElementUnits(this.statues, this.marks, this.gold, this.moments);
+  /** the horde renderer's animation row of a slot, for afterimages */
+  poseRow: ((slot: number) => number) | null = null;
   readonly shards = new Flyers(this.group, shardGeometry(), gemMaterial([0.5, 0.85, 1.1], 0.18), 384, 'ice-shards');
   private groundFx: GroundFx | null = null;
   private map!: MapData;
@@ -46,11 +53,26 @@ export class ElementFx {
     const t0 = performance.now();
     ground.update(w.surface, dt, wave);
     this.groundFx?.update(ground, this.engine.camera);
-    let bursts = 0;
-    for (const e of events) if (e.t === 'shatter' && bursts < 24) this.shatter(e.x, e.y, e.z, e.scale, bursts++ < 6 ? 20 : 5);
+    let bursts = 0, back = 0;
+    for (const e of events) {
+      if (e.t === 'shatter' && bursts < 24) this.shatter(e.x, e.y, e.z, e.scale, bursts++ < 6 ? 20 : 5);
+      else if (e.t === 'jolt') { const t = w.towers.find((q) => q.id === e.towerId); this.moments.jolt(e.x, e.y, e.z, t ? t.y : e.y - 4); }
+      else if (e.t === 'rewind' && back++ < 8) this.rewind(w, e.x0, e.y0, e.z0, e.x1, e.y1, e.z1);
+      else if (e.t === 'guard') this.moments.guard(e.x, e.y, e.z);
+    }
+    this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
     this.gold.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
     this.ms = performance.now() - t0;
+  }
+
+  private rewind(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    // the event names no foe: it is the nearest rewound one to where it was put
+    let best = -1, bd = 9;
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eRewound[i]) { const d = (w.eX[i] - x1) ** 2 + (w.eZ[i] - z1) ** 2; if (d < bd) { bd = d; best = i; } }
+    const g0 = heightAt(this.map, x0, z0), g1 = heightAt(this.map, x1, z1);
+    this.moments.rewind(x0, y0, z0, g0, x1, y1, z1, g1);
+    if (best >= 0) this.ghosts.add(w.eType[best], x0, g0, z0, this.units.yaw[best], (w.eScale[best] || 1) * (RENDER_SCALE[w.eType[best]] ?? 1), this.poseRow?.(best) ?? 0);
   }
 
   /** the ice breaks from the top down and the pieces reach the 3 m the burst hurts */

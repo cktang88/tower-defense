@@ -13,6 +13,7 @@ import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from
 import { RENDER_SCALE } from './scale';
 import { StatusFx } from './statusfx';
 import type { UnitSink } from '../elements/units';
+import type { BodySource } from '../elements/ghosts';
 import {
   shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
 } from './overlays';
@@ -73,6 +74,7 @@ export class HordeRenderer {
   private skin: InstPool[][] = [];
   /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
+  private skinGeo: THREE.BufferGeometry[] = []; private skinH: number[] = [];
   private closeUpSlot = -1;
   /** build a mesh's shaders before it is first drawn (InspectView.warm), so swapping a close-up in never stalls a frame */
   warm: ((mesh: THREE.Mesh) => Promise<unknown>) | null = null;
@@ -194,10 +196,17 @@ export class HordeRenderer {
         return pool;
       });
       this.skin[t] = lods;
+      this.skinGeo[t] = md.lods[md.lods.length - 1].geom; this.skinH[t] = md.height;
     });
     for (let i = 0; i < MAX_ENEMIES; i++) this.animator.sizeJitter[i] = this.jsc[i];
     for (let t = 0; t < this.bodies.length; t++) if (this.skin[t]?.length) { this.bodies[t].count = 0; this.bodies[t].commit(); }
     this.skinned = true;
+  }
+
+  /** the crowd mesh, animation and size of a kind, for afterimages (render/elements/ghosts.ts) */
+  bodySource(t: number): BodySource | null {
+    const m = this.models[t];
+    return this.anim && this.skin[t]?.length ? { geom: this.skinGeo[t], tex: this.anim.tex[t], modelHeight: this.skinH[t], height: ENEMY_TYPES[t].height, hover: m.spec.hover } : null;
   }
 
   /**

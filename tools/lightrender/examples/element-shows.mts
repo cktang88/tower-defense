@@ -15,4 +15,12 @@ export const shows: Record<string, (s: Stage) => void> = {
     at(1.2, () => { w.piles.push({ x: 1, z: 6, value: 25, life: 5, chasers: 0 }); ev.push({ t: 'death', x: -5, y: 0, z: 6, type: 0, element: 'gold', scale: 1 }); });
     at(2.2, () => { ev.push({ t: 'coins', x: -4, y: 0, z: 1, amount: 30 }); w.piles[1].value = 0; });
   },
+  /** left to right: jolted tower (a post), rewind, shove, fresh infection, dragged-down imp, Furious orc, rewound mark, guard spark */
+  verbs({ foe, w, ev, at }) {
+    w.towers.push({ id: 1, x: -13, y: 0, z: 0 });
+    const r = foe('orc', -3.5, 0, { yaw: 1.5 }), s = foe('goblin', 0.5, 0, { yaw: 1.5 }), p = foe('goblin', 4, 0);
+    foe('imp', 7, 0, { eGround: 3 }); foe('orc', 10, 0, { eFury: 4 }); const g = foe('skeleton', 13, 0);
+    at(1, () => { ev.push({ t: 'jolt', towerId: 1, x: -13, y: 5, z: 0 }); w.eX[r] = -9; w.eRewound[r] = 1; ev.push({ t: 'rewind', x0: -3.5, y0: 1.2, z0: 0, x1: -9, y1: 1.2, z1: 0 });
+      w.eShoved[s] = 0.5; w.eVx[s] = -8; w.ePoison[p] = 3; ev.push({ t: 'guard', x: w.eX[g], y: 1.4, z: 0, x1: 14, y1: 1, z1: 0 }); });
+  },
 };

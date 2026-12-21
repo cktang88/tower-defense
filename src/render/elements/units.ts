@@ -3,8 +3,9 @@
 import type * as THREE from 'three/webgpu';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import type { Statues } from './statues';
-import type { Marks } from './marks';
+import { MARK, type Marks } from './marks';
 import type { GoldFx } from './gold';
+import type { Moments } from './moments';
 
 /** sim arrays that World has and the plain HordeView (test fakes, previews) may lack */
 export interface ElementView extends HordeView {
@@ -23,22 +24,45 @@ export class ElementUnits implements UnitSink {
   /** seconds each foe has been in ice */
   private iceAge = new Float32Array(MAX_ENEMIES);
   private inIce = new Uint8Array(MAX_ENEMIES);
+  private wasSick = new Uint8Array(MAX_ENEMIES); private wasShoved = new Uint8Array(MAX_ENEMIES);
+  /** where each foe was drawn last (the rewind afterimage needs the pose of the moment it was struck) */
+  readonly yaw = new Float32Array(MAX_ENEMIES);
+  private nFury = 0; private nGlyph = 0;
   private dt = 0;
-  constructor(private statues: Statues, private marks: Marks, private gold: GoldFx) {}
+  constructor(private statues: Statues, private marks: Marks, private gold: GoldFx, private moments: Moments) {}
 
   /** before the horde renderer runs */
   setClock(dt: number) { this.dt = dt; }
-  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); }
+  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); this.nFury = this.nGlyph = 0; }
 
   gone(i: number) { return this.inIce[i] === 1; }
 
-  unit(v: ElementView, i: number, x: number, y: number, z: number, yaw: number, H: number, R: number, _dist: number): void {
+  unit(v: ElementView, i: number, x: number, y: number, z: number, yaw: number, H: number, R: number, dist: number): void {
     if (v.eFrozen[i] > 0) {
       const st = !!v.eStatue?.[i];
       this.iceAge[i] += this.dt;
       this.inIce[i] = st && v.eFrozen[i] > 0.12 ? 1 : 0; // dying in the last instant is the thaw, and that body falls
       this.statues.add(x, y, z, yaw + i * 1.7, H, R, st, st ? Math.min(1.2, (v.eIce?.[i] ?? 0) / Math.max(1, v.eHp[i])) : 0, v.eFrozen[i], this.iceAge[i]);
     } else this.iceAge[i] = this.inIce[i] = 0;
+    this.yaw[i] = yaw;
+    const sick = v.ePoison[i] > 0 ? 1 : 0;
+    if (sick !== this.wasSick[i]) { this.wasSick[i] = sick; if (sick && dist < 130) this.moments.infect(x, y, z, H); }
+    // thrown by gravity: shoved up the road, or hurled off a ledge
+    const vx = v.eVx?.[i] ?? 0, vz = v.eVz?.[i] ?? 0, thrown = (v.eShoved?.[i] ?? 0) > 0 || (v.eAir[i] && (v.eGrav?.[i] ?? 0) > 0) ? 1 : 0;
+    if (thrown !== this.wasShoved[i]) {
+      this.wasShoved[i] = thrown;
+      const sp = Math.hypot(vx, vz);
+      if (thrown && sp > 2 && dist < 130) this.moments.shove(x, y, z, vx / sp, vz / sp, R);
+    }
+    const mn = dist * 0.0145; // about 13 px at 720p
+    if ((v.eFury?.[i] ?? 0) > 0) {
+      // Furious: nothing can delay it. A crimson blaze behind the body, a toothed ring under it
+      const k = Math.min(1, v.eFury![i] * 2);
+      this.marks.add(MARK.FURYRING, x, v.eY[i] + 0.1, z, 0, Math.max(mn * 2, R * 3.1), 0, k);
+      if (this.nFury++ < 160) this.marks.add(MARK.FURY, x, y, z, (i * 0.618) % 1, Math.max(mn * 2.2, R * 3.4), H * 1.65, k, R * 0.8);
+    }
+    if (v.eRewound?.[i] && dist < 110 && this.nGlyph++ < 90) { const g = Math.max(mn, 0.75); this.marks.add(MARK.GLYPH, x, y + H + 0.55 + g * 0.4, z, 0, g, g * 1.25, 1); }
+    if ((v.eGround?.[i] ?? 0) > 0) this.marks.add(MARK.CHEVRON, x, y + H + 0.9, z, 0, Math.max(mn * 1.3, 1.4), Math.max(mn * 1.6, 1.9), 1);
     if ((v.eCarry?.[i] ?? 0) > 0) this.gold.sack(x, y, z, yaw, H, R, v.eCarry![i], v.eAnim[i]);
   }
 }

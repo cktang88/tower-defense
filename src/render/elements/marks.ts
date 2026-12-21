@@ -41,9 +41,9 @@ function markMaterial(): THREE.NodeMaterial {
     const R: N = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.toVar(), U: N = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz.toVar();
     const out: N = P.add(toCam.mul(w.mul(0.2))).add(R.mul(c.x.mul(w))).add(U.mul(c.y.mul(h))).toVar(); // billboard
     If(is(...FLAT), () => {
-      // flat on the ground; local -y points along D (0,0 = no turn)
+      // flat on the ground; local y points along D (0,0 = no turn)
       const fz = normalize(vec2(D.x, D.z).add(vec2(0, 1e-5)));
-      out.assign(P.add(vec3(fz.y.mul(c.x).sub(fz.x.mul(c.y)), 0, fz.x.negate().mul(c.x).sub(fz.y.mul(c.y))).mul(w)));
+      out.assign(P.add(vec3(fz.y.mul(c.x).add(fz.x.mul(c.y)), 0, fz.y.mul(c.y).sub(fz.x.mul(c.x))).mul(w)));
     });
     // the aura stands behind the body as the camera sees it, so it only ever shows as a rim round the silhouette
     If(is(MARK.FURY), () => { out.assign(P.sub(vec3(toCam.x, 0, toCam.z).normalize().mul(D.x)).add(R.mul(c.x.mul(w))).add(normalize(vec3(0, 0.7, 0).add(U)).mul(c.y.add(0.42).mul(h)))); });
@@ -85,13 +85,13 @@ function markMaterial(): THREE.NodeMaterial {
       const top = float(0.95).sub(abs(c.x).mul(1.0)).sub(teeth.mul(0.24)).add(n.x.sub(0.5).mul(0.35));
       const body = ss(0.02, 0.3, top.sub(y)).mul(ss(0.5, 0.36, abs(c.x))).mul(ss(0, 0.12, y));
       const edge = body.mul(ss(0.5, 0.06, top.sub(y)));
-      a.assign(body.mul(0.55)); rgb.assign(vec3(0.45, 0.01, 0.02).mul(body.mul(0.7)).add(vec3(2.0, 0.22, 0.05).mul(edge).mul(addGain)));
+      a.assign(body.mul(0.75)); rgb.assign(vec3(0.42, 0.0, 0.03).mul(body.mul(0.8)).add(vec3(1.9, 0.07, 0.1).mul(edge).mul(addGain)));
     });
     If(is(MARK.FURYRING), () => {
       const sp = abs(fract(ang.mul(11 / TAU).add(T.mul(0.35))).sub(0.5)).mul(2);
       const rr = float(0.72).add(sp.mul(0.26));
       const inside = ss(rr, rr.sub(0.05), r).mul(ss(0.52, 0.66, r));
-      a.assign(inside.mul(0.75)); rgb.assign(mix(vec3(0.3, 0, 0.01), vec3(1.7, 0.2, 0.04), ss(0.6, 0.9, r)).mul(inside));
+      a.assign(inside.mul(0.75)); rgb.assign(mix(vec3(0.3, 0, 0.02), vec3(1.7, 0.06, 0.09), ss(0.6, 0.9, r)).mul(inside));
     });
     If(is(MARK.WAVE), () => {
       // gravity's shove: three dark crescents racing along the throw, lit violet on the leading edge
@@ -110,7 +110,7 @@ function markMaterial(): THREE.NodeMaterial {
       const j = nz(vec2(ang.mul(0.5).add(tq.mul(0.37)), tq.mul(0.211).add(seed))).toVar(), zig = abs(fract(ang.mul(9 / TAU).add(tq.mul(0.31))).sub(0.5));
       const d = abs(r.sub(float(0.78).add(j.x.sub(0.5).mul(0.3)).add(zig.sub(0.25).mul(0.22))));
       const core = band(d, 0.028), halo = band(d, 0.11);
-      a.assign(halo.mul(0.45)); rgb.assign(vec3(1.9, 1.7, 0.75).mul(core).add(vec3(0.35, 0.45, 1.6).mul(halo).mul(0.6)));
+      a.assign(halo.mul(0.85)); rgb.assign(vec3(2.1, 1.7, 0.35).mul(core).add(vec3(0.5, 0.42, 1.2).mul(halo).mul(0.45)));
     });
     If(is(MARK.DIAL), () => {
       // a clock face on the ground, hands sweeping backwards
@@ -125,7 +125,7 @@ function markMaterial(): THREE.NodeMaterial {
       // beads running back along the way it is sent
       const u = c.y.add(0.5), x = abs(c.x.mul(2)), bead = fract(u.mul(h.mul(0).add(9)).sub(T.mul(3.2)));
       const b = ss(1, 0.35, length(vec2(x, bead.sub(0.5).mul(2.2)))), line = band(x, 0.16);
-      a.assign(line.mul(0.35)); rgb.assign(vec3(1.05, 0.42, 1.9).mul(b.mul(1.1).add(line.mul(0.5))));
+      a.assign(max(line, b).mul(0.8)); rgb.assign(vec3(1.05, 0.42, 1.9).mul(b.mul(1.1).add(line.mul(0.5))));
       const ends = ss(0, 0.05, u).mul(ss(1, 0.95, u)); a.mulAssign(ends); rgb.mulAssign(ends);
     });
     If(is(MARK.CHEVRON), () => {
