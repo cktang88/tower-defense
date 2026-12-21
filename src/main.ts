@@ -552,7 +552,7 @@ class App {
     });
     document.body.appendChild(el);
     this.camCtl = el;
-    setTimeout(() => hint.classList.add('fade'), 45000);
+    setTimeout(() => hint.classList.add('fade'), 120000);
   }
 
   frame(ms: number) {
