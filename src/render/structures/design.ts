@@ -1,0 +1,1117 @@
+// Recipe → tower design. Delivery picks the architecture, element the palette/materials/crystals,
+// modifiers add readable adornments, the trigger adds a sigil plate, level adds tiers/buttresses/banners.
+// The output is a handful of merged geometries (static base, yaw head, pitch, recoil) plus a few
+// animated parts, so a tower costs ~4-8 draw calls. Designs are cached by recipe+level.
+import * as THREE from 'three/webgpu';
+import type { Recipe, ModId, ElementId } from '../../sim/components';
+import {
+  GeoBuilder, T, chamferBox, box, cyl, cone, sphere, torus, octa, lathe, crystal, crystalCluster,
+  stoneRing, stoneWall, shingleRoof, pyramidRoof, crenelRing, corbelRing, glyph, runeBand, banner, chain,
+  cog, hashStr, rng, v3, type Paint,
+} from './geo';
+import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type ElementStyle } from './style';
+
+export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
+export interface AnimSpec {
+  kind: 'spin' | 'bob' | 'stamp' | 'pulse';
+  axis?: THREE.Vector3;
+  speed?: number; // rad/s (spin) or Hz (bob)
+  fire?: number; // extra speed while firing
+  amp?: number;
+  phase?: number;
+}
+export interface PartSpec { geo: THREE.BufferGeometry; parent: ParentId; pos: THREE.Vector3; rot?: THREE.Euler; anim: AnimSpec; shadow?: boolean }
+export interface Emitter { pos: THREE.Vector3; kind: 'smoke' | 'ember' | 'spark' | 'bubble'; rate: number; color: number; parent?: ParentId }
+
+export interface TowerDesign {
+  key: string;
+  base: THREE.BufferGeometry;
+  head: THREE.BufferGeometry | null;
+  headPos: THREE.Vector3;
+  headScale: number;
+  pitch: THREE.BufferGeometry | null;
+  pitchPos: THREE.Vector3;
+  recoil: THREE.BufferGeometry | null;
+  recoilDist: number;
+  pitchBias: number; // added to aimPitch
+  pitchMin: number; pitchMax: number;
+  aims: boolean; // head follows aimYaw
+  muzzle: THREE.Vector3;
+  muzzleParent: ParentId;
+  parts: PartSpec[];
+  emitters: Emitter[];
+  vents: THREE.Vector3[]; // root-space points where heat sparks/smoke come out
+  height: number;
+  footprint: number;
+}
+
+interface Ctx {
+  r: Recipe;
+  level: number;
+  el: ElementStyle;
+  el2: ElementStyle | null;
+  rnd: () => number;
+  seed: number;
+  base: GeoBuilder;
+  head: GeoBuilder | null;
+  pitch: GeoBuilder | null;
+  recoil: GeoBuilder | null;
+  d: TowerDesign;
+  count: (m: ModId) => number;
+  // anchors filled by the delivery builder
+  bodyR: number; // radius of the main body near its top
+  bodyTop: number; // root-space y of the body top (walkway / parapet)
+  footR: number; // foundation radius
+  footTop: number;
+  headR: number; // head housing radius (head-local)
+  headTop: number; // head-local y of head top
+  headFront: number; // head-local z of the front
+}
+
+const cryP = (s: ElementStyle, k = 1): Paint => ({ c: s.crystal, r: 0.15, e: s.glowI * k, ec: s.glow, j: 0.15 });
+const runeP = (s: ElementStyle, k = 1): Paint => ({ c: 0x1a1414, r: 0.6, e: 2.2 * k, ec: s.glow, j: 0 });
+const trimP = (s: ElementStyle): Paint => ({ c: s.trim, r: s.trimRough, m: s.trimMetal, j: 0.05 });
+const ironP: Paint = { c: IRON, r: 0.55, m: 0.85, j: 0.05 };
+const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.9, j: 0.05 };
+const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
+const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
+const stoneP = (s: ElementStyle, alt = false): Paint => ({ c: alt ? s.stone2 : s.stone, r: s.stoneRough, j: 0.1 });
+
+const cache = new Map<string, TowerDesign>();
+export function recipeKey(r: Recipe) {
+  return `${r.delivery}|${r.element}|${r.element2 ?? ''}|${[...r.mods].sort().join(',')}|${r.when}|${r.what}`;
+}
+
+export function designTower(r: Recipe, level = 1): TowerDesign {
+  const lv = Math.max(1, Math.min(10, Math.round(level)));
+  const key = `${recipeKey(r)}#${lv}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const seed = hashStr(recipeKey(r));
+  const d: TowerDesign = {
+    key, base: null as unknown as THREE.BufferGeometry, head: null, headPos: v3(0, 3, 0), headScale: 1,
+    pitch: null, pitchPos: v3(0, 0.5, 0), recoil: null, recoilDist: 0.2, pitchBias: 0, pitchMin: -0.4, pitchMax: 0.8,
+    aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', parts: [], emitters: [], vents: [], height: 5, footprint: 1.6,
+  };
+  const mk = (s: number, ao = true) => { const b = new GeoBuilder(s); if (!ao) { b.aoBase = -100; } return b; };
+  const ctx: Ctx = {
+    r, level: lv, el: STYLE[r.element], el2: r.element2 && r.element2 !== r.element ? STYLE[r.element2] : null,
+    rnd: rng(seed), seed, base: mk(seed), head: mk(seed + 1, false), pitch: mk(seed + 2, false), recoil: mk(seed + 3, false), d,
+    count: (m) => r.mods.reduce((n, x) => n + (x === m ? 1 : 0), 0),
+    bodyR: 1.2, bodyTop: 2.5, footR: 1.55, footTop: 0.5, headR: 0.8, headTop: 1, headFront: 0.6,
+  };
+  BUILDERS[r.delivery](ctx);
+  levelDress(ctx);
+  elementDress(ctx, ctx.el, false);
+  if (ctx.el2) graft(ctx);
+  modDress(ctx);
+  triggerPlate(ctx);
+  if (ctx.count('giant')) d.headScale = 1 + 0.25 * Math.min(2, ctx.count('giant'));
+  d.base = ctx.base.build();
+  d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
+  d.pitch = ctx.pitch && ctx.pitch.vertexCount ? ctx.pitch.build() : null;
+  d.recoil = ctx.recoil && ctx.recoil.vertexCount ? ctx.recoil.build() : null;
+  cache.set(key, d);
+  return d;
+}
+
+// ============================================================ shared pieces
+
+function lift(c: Ctx) { return (c.level >= 5 ? 0.35 : 0) + (c.level >= 8 ? 0.35 : 0); }
+
+/** Stepped plinth: octagonal (or square) masonry with a cap slab. Returns its top y. */
+function foundation(c: Ctx, r: number, sides: 4 | 8 | 0 = 8): number {
+  const b = c.base;
+  const s = c.el;
+  let y = 0;
+  const steps = 1 + (c.level >= 5 ? 1 : 0) + (c.level >= 8 ? 1 : 0);
+  // rough rubble skirt
+  for (let i = 0; i < 14; i++) {
+    const a = c.rnd() * Math.PI * 2, rr = r + 0.15 + c.rnd() * 0.35, sz = 0.12 + c.rnd() * 0.2;
+    b.add(chamferBox(sz * 1.4, sz, sz * 1.2, 0.04), T(Math.sin(a) * rr, sz * 0.3, Math.cos(a) * rr, c.rnd(), c.rnd() * 3, c.rnd()), { c: c.rnd() < 0.5 ? s.stone2 : 0x4a443c, r: 0.95, j: 0.2 });
+  }
+  for (let i = steps - 1; i >= 0; i--) {
+    const rr = r + i * 0.22;
+    const h = i === steps - 1 ? 0.5 : 0.35;
+    if (sides === 0) stoneRing(b, { r: rr, y0: y, h, courses: 1, blocks: 14, depth: 0.45, stone: s.stone2, stone2: s.stone, rough: s.stoneRough });
+    else stoneRing(b, { r: rr, y0: y, h, courses: 1, blocks: sides === 4 ? 8 : 8, depth: 0.5, stone: s.stone2, stone2: s.stone, rough: s.stoneRough, sides });
+    // cap slab
+    const capR = rr + 0.04;
+    b.add(cyl(capR - 0.06, capR, 0.1, sides || 16), T(0, y + h + 0.05, 0, 0, sides ? Math.PI / sides : 0), { c: s.stone, r: s.stoneRough, j: 0.04 });
+    y += h + 0.1;
+  }
+  c.footR = r;
+  c.footTop = y;
+  return y;
+}
+
+/** Arrow-slit / lancet window on a cylinder at angle a, glowing faintly. */
+function slit(b: GeoBuilder, r: number, y: number, a: number, h: number, w: number, glow: Paint | null, frame: number) {
+  b.push(T(Math.sin(a) * r, y, Math.cos(a) * r, 0, a));
+  b.add(box(w, h, 0.12), T(0, 0, 0), glow ?? { c: 0x0c0a0a, r: 1 });
+  b.add(chamferBox(w + 0.12, 0.12, 0.16, 0.03), T(0, h / 2 + 0.04, 0.02), { c: frame, r: 0.9 });
+  b.add(chamferBox(w + 0.14, 0.1, 0.16, 0.03), T(0, -h / 2 - 0.03, 0.02), { c: frame, r: 0.9 });
+  b.add(cone(w * 0.6, 0.22, 4), T(0, h / 2 + 0.2, 0.0, 0, Math.PI / 4), { c: frame, r: 0.9 });
+  b.pop();
+}
+
+function bands(b: GeoBuilder, r: number, y: number, p: Paint, rivets = 10) {
+  b.add(torus(r, 0.05, 4, 24), T(0, y, 0, Math.PI / 2), p);
+  for (let i = 0; i < rivets; i++) {
+    const a = (i / rivets) * Math.PI * 2;
+    b.add(box(0.06, 0.06, 0.06), T(Math.sin(a) * (r + 0.04), y, Math.cos(a) * (r + 0.04), 0, a), p);
+  }
+}
+
+// ============================================================ deliveries
+
+const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
+  bolt(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.55);
+    const h = 1.9 + lift(c);
+    stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: 6, blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    for (let i = 0; i < 4; i++) slit(b, 1.27, y0 + h * 0.55, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.12, { c: 0x120c08, r: 1, e: 0.6, ec: s.glow }, s.stone2);
+    const top = y0 + h;
+    corbelRing(b, { r: 1.3, y: top + 0.05, count: 16, size: 0.22, stone: s.stone2 });
+    b.add(cyl(1.5, 1.32, 0.18, 16), T(0, top + 0.2, 0), { c: s.stone, r: s.stoneRough });
+    crenelRing(b, { r: 1.52, y: top + 0.29, count: 10, mh: 0.36, thick: 0.26, stone: s.stone, stone2: s.stone2 });
+    // wooden deck
+    for (let i = -3; i <= 3; i++) b.add(box(0.36, 0.06, 2.4 * Math.sqrt(Math.max(0.1, 1 - (i / 3.6) ** 2))), T(i * 0.38, top + 0.33, 0), woodP);
+    c.bodyR = 1.32; c.bodyTop = top + 0.3;
+    d.headPos.set(0, top + 0.36, 0);
+    // ---- head: turret drum
+    const H = c.head!;
+    H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
+    bands(H, 0.98, 0.15, trimP(s), 16);
+    H.add(chamferBox(1.25, 0.72, 1.15, 0.1), T(0, 0.55, -0.12), ironHiP);
+    H.add(chamferBox(1.32, 0.12, 1.22, 0.04), T(0, 0.93, -0.12), trimP(s));
+    // armoured side cheeks
+    for (const sx of [-1, 1]) {
+      H.add(chamferBox(0.16, 0.8, 1.0, 0.05), T(sx * 0.7, 0.55, 0.0, 0, 0, sx * -0.08), ironP);
+      for (let k = 0; k < 3; k++) H.add(sphere(0.035, 0), T(sx * 0.79, 0.3 + k * 0.22, 0.35), trimP(s));
+    }
+    // ammo drum (crystal magazine) on the back
+    H.add(cyl(0.34, 0.34, 0.9, 12), T(0, 0.75, -0.8, 0, 0, Math.PI / 2), trimP(s));
+    H.add(cyl(0.28, 0.28, 0.92, 12), T(0, 0.75, -0.8, 0, 0, Math.PI / 2), { c: s.crystal, r: 0.2, e: s.glowI * 0.7, ec: s.glow });
+    for (const sx of [-0.3, 0, 0.3]) H.add(torus(0.35, 0.03, 4, 14), T(sx, 0.75, -0.8, 0, Math.PI / 2), ironP);
+    // crown crystal in a cage
+    H.add(cyl(0.22, 0.3, 0.12, 8), T(0, 1.02, -0.15), trimP(s));
+    H.add(crystal(0.2, 0.95), T(0, 1.06, -0.15), cryP(s));
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      H.add(box(0.03, 0.8, 0.03), T(Math.sin(a) * 0.25, 1.45, -0.15 + Math.cos(a) * 0.22, Math.cos(a) * 0.12, 0, -Math.sin(a) * 0.12), trimP(s));
+    }
+    H.add(cone(0.14, 0.2, 8), T(0, 1.92, -0.15), trimP(s));
+    c.headR = 0.75; c.headTop = 1.0; c.headFront = 0.5;
+    // ---- pitch: gun cradle; recoil: barrel housing + spinning barrel cluster (part)
+    d.pitchPos.set(0, 0.6, 0.35);
+    const P = c.pitch!;
+    P.add(cyl(0.12, 0.12, 1.5, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+    const R = c.recoil!;
+    R.add(chamferBox(0.56, 0.5, 0.55, 0.06), T(0, 0, 0.05), ironHiP);
+    R.add(cyl(0.3, 0.3, 0.18, 12), T(0, 0, 0.4, Math.PI / 2), trimP(s));
+    R.add(box(0.08, 0.14, 0.4), T(0, 0.3, 0.1), ironP);
+    const nb = 6;
+    const bar = new GeoBuilder(c.seed + 9); bar.aoBase = -100;
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2;
+      const x = Math.cos(a) * 0.17, y = Math.sin(a) * 0.17;
+      bar.add(cyl(0.055, 0.065, 1.25, 8), T(x, y, 0.62, Math.PI / 2), { c: IRON_HI, r: 0.4, m: 0.9, h: 1 });
+      bar.add(cyl(0.07, 0.07, 0.08, 8), T(x, y, 1.24, Math.PI / 2), { c: s.trim, r: s.trimRough, m: 1 });
+      bar.add(cyl(0.035, 0.035, 0.02, 8), T(x, y, 1.285, Math.PI / 2), { c: s.crystal, e: s.glowI, ec: s.glow, r: 0.2 });
+    }
+    for (const z of [0.15, 0.6, 1.05]) bar.add(cyl(0.27, 0.27, 0.07, 12), T(0, 0, z, Math.PI / 2), z === 0.6 ? trimP(s) : ironP);
+    bar.add(cyl(0.06, 0.06, 1.3, 6), T(0, 0, 0.62, Math.PI / 2), ironP);
+    d.parts.push({ geo: bar.build(), parent: 'recoil', pos: v3(0, 0, 0.45), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 1.5, fire: 28 }, shadow: true });
+    d.muzzle.set(0, 0, 1.8);
+    d.recoilDist = 0.12;
+    d.vents.push(v3(0.9, c.bodyTop + 0.8, 0), v3(-0.9, c.bodyTop + 0.8, 0));
+    d.height = c.bodyTop + 1.9;
+  },
+
+  cannon(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.6, 4);
+    const h = 1.35 + lift(c);
+    const W = 2.35;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      b.push(T(Math.sin(a) * W / 2, y0, Math.cos(a) * W / 2, 0, a));
+      stoneWall(b, T(0, 0, 0, -0.07), { len: W, h, thick: 0.5, courses: 4, stone: s.stone, stone2: s.stone2, faces: 1 });
+      b.pop();
+    }
+    // corner quoins
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      for (let k = 0; k < 4; k++) {
+        const big = k % 2 === 0;
+        b.add(chamferBox(big ? 0.62 : 0.45, h / 4 * 0.92, big ? 0.45 : 0.62, 0.06), T(Math.sin(a) * W * 0.69, y0 + (k + 0.5) * h / 4, Math.cos(a) * W * 0.69, 0, a), { c: s.stone2, r: s.stoneRough, j: 0.12 });
+      }
+    }
+    const top = y0 + h;
+    b.add(chamferBox(W + 0.5, 0.2, W + 0.5, 0.06), T(0, top + 0.1, 0), stoneP(s));
+    // plank floor + orb pile
+    for (let i = -4; i <= 4; i++) b.add(box(0.27, 0.05, W + 0.2), T(i * 0.29, top + 0.22, 0), c.rnd() < 0.5 ? woodP : woodDkP);
+    const pile = [[0, 0, 0], [0.34, 0, 0], [0.17, 0, 0.3], [0.17, 0.27, 0.1]];
+    for (const [px, py, pz] of pile) b.add(sphere(0.19, 1), T(-1.05 + px, top + 0.44 + py, 0.75 + pz), { c: IRON, r: 0.5, m: 0.8, e: 0, smooth: true });
+    b.add(sphere(0.2, 1), T(-0.9, top + 0.72, 0.85), { ...cryP(s, 0.6), smooth: true });
+    // low parapet blocks on the corners
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      b.add(chamferBox(0.5, 0.45, 0.5, 0.06), T(Math.sin(a) * 1.55, top + 0.42, Math.cos(a) * 1.55, 0, a), stoneP(s, true));
+    }
+    c.bodyR = 1.35; c.bodyTop = top + 0.2;
+    d.headPos.set(0, top + 0.25, 0);
+    const H = c.head!;
+    H.add(cyl(0.95, 1.0, 0.14, 20), T(0, 0.07, 0), woodDkP);
+    H.add(torus(0.97, 0.05, 4, 24), T(0, 0.14, 0, Math.PI / 2), ironP);
+    for (const sx of [-1, 1]) {
+      // cradle cheek: timber with iron straps
+      H.add(chamferBox(0.2, 0.75, 1.25, 0.05), T(sx * 0.62, 0.5, 0), woodP);
+      H.add(chamferBox(0.22, 0.4, 0.5, 0.05), T(sx * 0.62, 0.95, 0), woodP);
+      H.add(box(0.24, 0.08, 1.27), T(sx * 0.62, 0.25, 0), ironP);
+      H.add(box(0.24, 0.8, 0.08), T(sx * 0.62, 0.55, 0.45), ironP);
+      H.add(cyl(0.12, 0.12, 0.26, 10), T(sx * 0.62, 1.05, 0, 0, 0, Math.PI / 2), trimP(s));
+    }
+    c.headR = 0.8; c.headTop = 1.2; c.headFront = 0.7;
+    d.pitchPos.set(0, 1.05, 0);
+    d.pitchBias = 0.55; d.pitchMin = 0.25; d.pitchMax = 1.2;
+    const R = c.recoil!;
+    // mortar barrel, lathe along +z
+    R.add(lathe([[0, -0.55], [0.32, -0.55], [0.46, -0.42], [0.5, -0.15], [0.46, 0.25], [0.4, 0.6], [0.44, 0.7], [0.5, 0.82], [0.5, 0.9], [0.36, 0.92], [0.33, 0.5], [0.0, 0.45]], 16), T(0, 0, 0, Math.PI / 2), { c: IRON_HI, r: 0.42, m: 0.85, h: 0.8, j: 0.03 });
+    for (const z of [-0.2, 0.25, 0.68]) R.add(torus(z > 0.5 ? 0.46 : 0.49, 0.045, 5, 18), T(0, 0, z), trimP(s));
+    R.add(cyl(0.08, 0.08, 1.1, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+    R.add(sphere(0.31, 2), T(0, 0, 0.62), { ...cryP(s, 1.2), smooth: true });
+    glyph(R, T(0, 0.48, 0.1, -Math.PI / 2 + 0.25), 0.3, c.seed, runeP(s));
+    d.muzzle.set(0, 0, 0.95);
+    d.recoilDist = 0.3;
+    d.vents.push(v3(0, c.bodyTop + 1.5, 0));
+    d.height = c.bodyTop + 2.2;
+  },
+
+  beam(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.4);
+    const h = 4.6 + lift(c) * 1.5;
+    stoneRing(b, { r: 1.02, rTop: 0.78, y0, h, courses: 13, blocks: 8, sides: 8, depth: 0.3, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    // gothic buttresses
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 8;
+      b.push(T(0, y0, 0, 0, a));
+      const steps = 4;
+      for (let k = 0; k < steps; k++) {
+        const hh = h * 0.62 / steps;
+        const out = 0.55 * (1 - k / steps) + 0.18;
+        b.add(chamferBox(0.32, hh * 0.98, out, 0.05), T(0, hh * (k + 0.5), 0.9 - k * 0.07 + out / 2 - 0.1), stoneP(s, k % 2 === 1));
+        b.add(chamferBox(0.36, 0.08, out + 0.08, 0.03), T(0, hh * (k + 1), 0.9 - k * 0.07 + out / 2 - 0.08, -0.35), stoneP(s));
+      }
+      b.add(cone(0.16, 0.6, 4), T(0, h * 0.62 + 0.3, 0.95 - 0.3, 0, Math.PI / 4), stoneP(s, true));
+      b.pop();
+    }
+    for (let i = 0; i < 4; i++) {
+      slit(b, 0.98 - 0.05, y0 + h * 0.32, i * Math.PI / 2, 0.6, 0.16, { c: s.crystal, r: 0.3, e: 1.4, ec: s.glow }, s.stone2);
+      slit(b, 0.86 - 0.05, y0 + h * 0.72, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.13, { c: s.crystal, r: 0.3, e: 1.4, ec: s.glow }, s.stone2);
+    }
+    const top = y0 + h;
+    corbelRing(b, { r: 0.82, y: top + 0.05, count: 12, size: 0.2, stone: s.stone2 });
+    b.add(cyl(1.08, 0.86, 0.22, 8), T(0, top + 0.18, 0, 0, Math.PI / 8), stoneP(s));
+    // lantern: 4 pinnacles carrying a tall shingled spire roof
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const px = Math.sin(a) * 0.9, pz = Math.cos(a) * 0.9;
+      b.add(chamferBox(0.2, 1.7, 0.2, 0.04), T(px, top + 1.15, pz, 0, a), stoneP(s, true));
+      b.add(chamferBox(0.28, 0.16, 0.28, 0.04), T(px, top + 0.36, pz, 0, a), stoneP(s));
+      b.add(crystal(0.05, 0.25, 4), T(Math.sin(a) * 1.08, top + 1.8, Math.cos(a) * 1.08), cryP(s, 0.8));
+    }
+    b.add(cyl(1.22, 1.15, 0.16, 8), T(0, top + 2.05, 0, 0, Math.PI / 8), trimP(s));
+    shingleRoof(b, T(0, top + 2.12, 0, 0, Math.PI / 8), { r: 1.15, h: 2.4, rows: 8, seg: 8, color: s.roof, color2: s.roof2 });
+    b.add(cyl(0.05, 0.05, 0.8, 6), T(0, top + 4.7, 0), trimP(s));
+    b.add(crystal(0.12, 0.55, 6), T(0, top + 4.6, 0), cryP(s, 1.2));
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      b.add(chamferBox(0.22, 0.5, 0.3, 0.04), T(Math.sin(a) * 0.95, top + 2.45, Math.cos(a) * 0.95, -0.4, a), { c: s.roof2, r: 0.7 });
+      b.add(cone(0.18, 0.45, 4), T(Math.sin(a) * 1.0, top + 2.75, Math.cos(a) * 1.0, 0, a + Math.PI / 4), { c: s.roof, r: 0.7 });
+    }
+    c.bodyR = 0.86; c.bodyTop = top + 0.29;
+    d.headPos.set(0, top + 0.3, 0);
+    const H = c.head!;
+    H.add(cyl(0.48, 0.55, 0.14, 16), T(0, 0.07, 0), trimP(s));
+    for (const sx of [-1, 1]) {
+      H.add(chamferBox(0.1, 1.0, 0.16, 0.03), T(sx * 0.52, 0.6, 0), trimP(s));
+      H.add(sphere(0.08, 0), T(sx * 0.52, 1.13, 0), trimP(s));
+    }
+    c.headR = 0.55; c.headTop = 1.15; c.headFront = 0.3;
+    d.pitchPos.set(0, 0.85, 0);
+    d.pitchMin = -0.7; d.pitchMax = 0.5;
+    const R = c.recoil!;
+    R.add(torus(0.42, 0.06, 6, 24), T(0, 0, 0.05), trimP(s));
+    R.add(torus(0.36, 0.025, 4, 24), T(0, 0, 0.12), ironP);
+    R.add(sphere(0.36, 2), T(0, 0, 0.08, 0, 0, 0, 1, 1, 0.32), { c: s.crystal, r: 0.1, e: s.glowI * 0.9, ec: s.glow, smooth: true });
+    R.add(cyl(0.04, 0.04, 0.95, 6), T(0, 0, 0, 0, 0, Math.PI / 2), trimP(s));
+    // prism cluster behind the lens, pointing forward
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      R.add(crystal(0.07, 0.42, 6), T(Math.cos(a) * 0.17, Math.sin(a) * 0.17, -0.45, Math.PI / 2 + 0.25 * Math.sin(a), 0, -0.25 * Math.cos(a)), cryP(s, 0.9));
+    }
+    R.add(crystal(0.11, 0.55, 6), T(0, 0, -0.55, Math.PI / 2), cryP(s, 1.1));
+    // focusing prongs
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+      R.add(cone(0.04, 0.5, 4), T(Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.3, Math.PI / 2 - 0.3 * Math.sin(a), 0, 0.3 * Math.cos(a)), trimP(s));
+    }
+    d.muzzle.set(0, 0, 0.35);
+    d.recoilDist = 0.05;
+    // small prisms orbiting the lantern
+    const orb = new GeoBuilder(c.seed + 7); orb.aoBase = -100;
+    for (let i = 0; i < 3; i++) { const a = i * 2.094; orb.add(octa(0.12), T(Math.sin(a) * 1.45, Math.sin(a * 2) * 0.1, Math.cos(a) * 1.45, 0, 0, 0, 1, 1.8, 1), cryP(s, 1)); }
+    d.parts.push({ geo: orb.build(), parent: 'root', pos: v3(0, top + 1.2, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.8, fire: 2 } });
+    d.vents.push(v3(0, top + 0.5, 0));
+    d.height = top + 5;
+  },
+
+  arc(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.5, 0);
+    const h = 1.15 + lift(c);
+    stoneRing(b, { r: 1.25, rTop: 1.15, y0, h, courses: 4, blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    const top = y0 + h;
+    b.add(cyl(1.3, 1.2, 0.16, 20), T(0, top + 0.08, 0), stoneP(s));
+    const copper: Paint = { c: 0xc0703a, r: 0.3, m: 1, h: 0.5 };
+    const ceramic: Paint = { c: 0xd9d0bd, r: 0.4, j: 0.04 };
+    // central column with insulators and coil stack
+    const colTop = top + 3.3;
+    b.add(cyl(0.2, 0.28, colTop - top, 10), T(0, (top + colTop) / 2, 0), ironP);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      b.add(chamferBox(0.12, 2.0, 0.12, 0.03), T(Math.sin(a) * 0.62, top + 0.9, Math.cos(a) * 0.62, Math.cos(a) * -0.33, 0, Math.sin(a) * 0.33), ironP);
+      b.add(chamferBox(0.36, 0.22, 0.36, 0.04), T(Math.sin(a) * 0.95, top + 0.25, Math.cos(a) * 0.95, 0, a), stoneP(s, true));
+    }
+    for (let i = 0; i < 7; i++) {
+      const y = top + 0.45 + i * 0.38;
+      const rr = 0.85 - i * 0.07;
+      for (let k = 0; k < 3; k++) b.add(cyl(0.3 - k * 0.04, 0.3 - k * 0.04, 0.04, 12), T(0, y - 0.1 + k * 0.05, 0), ceramic);
+      b.add(torus(rr, 0.07, 6, 26), T(0, y + 0.06, 0, Math.PI / 2), copper);
+      b.add(torus(rr * 0.8, 0.03, 4, 22), T(0, y + 0.06, 0, Math.PI / 2), { c: s.crystal, r: 0.2, e: 1.0, ec: s.glow });
+    }
+    // coil wraps on the column
+    for (let i = 0; i < 14; i++) b.add(torus(0.25, 0.03, 4, 12), T(0, top + 0.4 + i * 0.19, 0, Math.PI / 2 + 0.12, 0, 0.08 * (i % 2 ? 1 : -1)), { c: 0xb8733a, r: 0.35, m: 1 });
+    c.bodyR = 1.2; c.bodyTop = top + 0.16;
+    d.headPos.set(0, colTop, 0);
+    const H = c.head!;
+    H.add(torus(0.55, 0.2, 10, 24), T(0, 0.15, 0, Math.PI / 2), { c: 0xd08a4a, r: 0.22, m: 1, h: 0.6, smooth: true });
+    H.add(sphere(0.3, 2), T(0, 0.3, 0), { ...cryP(s, 1.2), smooth: true });
+    H.add(cyl(0.12, 0.2, 0.3, 8), T(0, -0.1, 0), ironP);
+    // discharge prong (forward)
+    H.add(chamferBox(0.12, 0.12, 0.9, 0.03), T(0, 0.15, 0.7), ironHiP);
+    for (const sx of [-1, 1]) H.add(cone(0.05, 0.45, 6), T(sx * 0.12, 0.15, 1.25, Math.PI / 2, 0, -sx * 0.35), copper);
+    H.add(sphere(0.1, 1), T(0, 0.15, 1.15), { ...cryP(s, 1.4), smooth: true });
+    c.headR = 0.7; c.headTop = 0.55; c.headFront = 1.0;
+    d.pitch = null; c.pitch = null; c.recoil = null;
+    d.muzzle.set(0, 0.15, 1.3); d.muzzleParent = 'head';
+    // floating charge balls
+    const fb = new GeoBuilder(c.seed + 5); fb.aoBase = -100;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      fb.add(sphere(0.17, 1), T(Math.sin(a) * 1.05, Math.sin(a * 3) * 0.15, Math.cos(a) * 1.05), { c: 0xc0703a, r: 0.25, m: 1, smooth: true });
+      fb.add(torus(0.2, 0.025, 4, 14), T(Math.sin(a) * 1.05, Math.sin(a * 3) * 0.15, Math.cos(a) * 1.05, Math.PI / 2), { c: s.crystal, e: s.glowI, ec: s.glow, r: 0.2 });
+    }
+    d.parts.push({ geo: fb.build(), parent: 'root', pos: v3(0, colTop - 0.4, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 1.2, fire: 6 } });
+    d.emitters.push({ pos: v3(0, colTop + 0.3, 0), kind: 'spark', rate: 3, color: s.glow });
+    d.vents.push(v3(0, top + 1.5, 0));
+    d.height = colTop + 0.8;
+  },
+
+  nova(c) {
+    const b = c.base, s = c.el, d = c.d;
+    let y = foundation(c, 1.55, 4);
+    // stepped dais
+    for (let i = 0; i < 2; i++) {
+      const w = 1.7 - i * 0.35;
+      b.add(chamferBox(w * 1.414, 0.3, w * 1.414, 0.05), T(0, y + 0.15, 0, 0, Math.PI / 4), stoneP(s, i % 2 === 0));
+      y += 0.3;
+    }
+    const L = lift(c) * 1.5;
+    // obelisk: three monolith segments with bronze collars
+    const segs = [[0.62, 0.55, 1.8 + L * 0.4], [0.53, 0.45, 1.7 + L * 0.3], [0.44, 0.36, 1.6 + L * 0.3]];
+    let yy = y;
+    for (let i = 0; i < segs.length; i++) {
+      const [rb, rt, sh] = segs[i];
+      b.add(cyl(rt * 1.414, rb * 1.414, sh, 4), T(0, yy + sh / 2, 0, 0, Math.PI / 4), { c: i % 2 ? s.stone2 : s.stone, r: s.stoneRough * 0.9, j: 0.05 });
+      // inset panel + rune column on each face
+      for (let f = 0; f < 4; f++) {
+        const a = f * Math.PI / 2;
+        const rm = (rb + rt) / 2;
+        glyph(b, T(Math.sin(a) * (rm + 0.015), yy + sh * 0.5, Math.cos(a) * (rm + 0.015), 0, a), rm * 0.55, c.seed + i * 4 + f, runeP(s, 1.1));
+      }
+      yy += sh;
+      if (i < segs.length - 1) {
+        b.add(cyl(rt * 1.414 + 0.08, rt * 1.414 + 0.08, 0.14, 4), T(0, yy, 0, 0, Math.PI / 4), trimP(s));
+        b.add(cyl(rt * 1.414 + 0.02, rt * 1.414 + 0.02, 0.06, 4), T(0, yy + 0.1, 0, 0, Math.PI / 4), { c: s.crystal, e: 1.5, ec: s.glow, r: 0.3 });
+      }
+    }
+    // pyramidion crystal + gilded cap collar
+    b.add(cyl(0.42, 0.36 * 1.414, 0.16, 4), T(0, yy + 0.08, 0, 0, Math.PI / 4), trimP(s));
+    b.add(crystal(0.42, 1.25, 4, 0.55), T(0, yy + 0.16, 0, 0, Math.PI / 4), cryP(s, 1.2));
+    // corner guardian posts
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const px = Math.sin(a) * 1.55, pz = Math.cos(a) * 1.55;
+      b.add(chamferBox(0.3, 1.0, 0.3, 0.05), T(px, c.footTop + 0.5, pz, 0, a), stoneP(s, true));
+      b.add(cyl(0.2, 0.15, 0.1, 4), T(px, c.footTop + 1.05, pz, 0, a), trimP(s));
+      b.add(crystal(0.09, 0.4, 4), T(px, c.footTop + 1.1, pz, 0, a), cryP(s, 0.9));
+    }
+    c.bodyR = 0.6; c.bodyTop = y + 1.5;
+    d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
+    d.muzzle.set(0, yy + 0.8, 0); d.muzzleParent = 'root';
+    // floating rune rings
+    for (let k = 0; k < 2; k++) {
+      const rb2 = new GeoBuilder(c.seed + 20 + k); rb2.aoBase = -100;
+      const rr = 1.05 - k * 0.22;
+      rb2.add(torus(rr, 0.035, 4, 40), T(0, 0, 0, Math.PI / 2), trimP(s));
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        rb2.add(chamferBox(0.16, 0.22, 0.04, 0.02), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));
+        glyph(rb2, T(Math.sin(a) * (rr + 0.025), 0, Math.cos(a) * (rr + 0.025), 0, a), 0.15, c.seed + 50 + i + k * 8, runeP(s, 1.3));
+      }
+      d.parts.push({ geo: rb2.build(), parent: 'root', pos: v3(0, y + 1.2 + k * 1.6, 0), rot: new THREE.Euler(0.12 * (k ? -1 : 1), 0, 0.1), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: k ? -0.7 : 0.5, fire: 4 } });
+    }
+    d.vents.push(v3(0, y + 2, 0));
+    d.height = yy + 1.4;
+  },
+
+  mine(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.6, 4);
+    const h = 0.9 + lift(c);
+    const W = 2.3;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      stoneWall(b, T(Math.sin(a) * W / 2, y0, Math.cos(a) * W / 2, 0, a), { len: W, h, thick: 0.45, courses: 3, stone: s.stone, stone2: s.stone2, faces: 1 });
+    }
+    const top = y0 + h;
+    b.add(chamferBox(W + 0.35, 0.16, W + 0.35, 0.05), T(0, top + 0.08, 0), stoneP(s));
+    for (let i = -4; i <= 4; i++) b.add(box(0.26, 0.05, W + 0.1), T(i * 0.27, top + 0.19, 0), c.rnd() < 0.5 ? woodP : woodDkP);
+    // glyph-disc stacks
+    for (const [px, pz, n] of [[-0.85, -0.8, 6], [0.85, -0.85, 4], [-0.9, 0.2, 3]] as const) {
+      for (let k = 0; k < n; k++) {
+        b.add(cyl(0.3, 0.3, 0.07, 14), T(px + (c.rnd() - 0.5) * 0.04, top + 0.25 + k * 0.08, pz, 0, c.rnd() * 3), { c: s.stone2, r: 0.7 });
+        b.add(torus(0.3, 0.012, 3, 16), T(px, top + 0.25 + k * 0.08, pz, Math.PI / 2), { c: s.crystal, e: 1.6, ec: s.glow, r: 0.3 });
+      }
+      glyph(b, T(px, top + 0.26 + n * 0.08, pz, -Math.PI / 2), 0.36, c.seed + n, runeP(s, 1.2));
+    }
+    c.bodyR = 1.25; c.bodyTop = top + 0.2;
+    d.headPos.set(0, top + 0.22, 0);
+    // head: press frame
+    const H = c.head!;
+    H.add(chamferBox(1.5, 0.2, 0.9, 0.05), T(0, 0.1, 0.1), ironP);
+    for (const sx of [-1, 1]) {
+      H.add(chamferBox(0.26, 2.3, 0.3, 0.05), T(sx * 0.62, 1.25, 0.1), woodP);
+      H.add(box(0.3, 0.08, 0.34), T(sx * 0.62, 0.5, 0.1), ironP);
+      H.add(box(0.3, 0.08, 0.34), T(sx * 0.62, 1.8, 0.1), ironP);
+      H.add(chamferBox(0.12, 0.9, 0.12, 0.03), T(sx * 0.42, 2.15, 0.1, 0, 0, sx * 0.9), woodDkP);
+    }
+    H.add(chamferBox(1.6, 0.32, 0.4, 0.05), T(0, 2.45, 0.1), woodP);
+    H.add(box(1.64, 0.07, 0.44), T(0, 2.3, 0.1), ironP);
+    H.add(cyl(0.18, 0.18, 0.2, 10), T(0, 2.45, 0.1, Math.PI / 2), trimP(s));
+    for (const sz of [-1, 1]) H.add(chamferBox(1.9, 0.07, 0.62, 0.02), T(0, 2.82, 0.1 + sz * 0.24, sz * 0.62), { c: s.roof, r: 0.7, j: 0.1 });
+    H.add(box(1.95, 0.08, 0.08), T(0, 2.97, 0.1), woodDkP);
+    // anvil with the glyph being pressed
+    H.add(chamferBox(0.6, 0.35, 0.5, 0.05), T(0, 0.38, 0.1), ironHiP);
+    H.add(cyl(0.22, 0.22, 0.04, 14), T(0, 0.57, 0.1), { c: s.crystal, e: s.glowI * 0.8, ec: s.glow, r: 0.3 });
+    // output chute toward the target
+    H.add(chamferBox(0.42, 0.06, 1.0, 0.02), T(0, 0.35, 0.95, 0.35), woodDkP);
+    for (const sx of [-1, 1]) H.add(box(0.04, 0.14, 1.0), T(sx * 0.21, 0.42, 0.95, 0.35), ironP);
+    c.headR = 0.75; c.headTop = 3.0; c.headFront = 0.6;
+    c.pitch = null;
+    // stamping ram on the recoil channel (vertical stroke handled by stamp anim)
+    const ram = new GeoBuilder(c.seed + 11); ram.aoBase = -100;
+    ram.add(cyl(0.07, 0.07, 1.4, 8), T(0, 0.75, 0), ironHiP);
+    for (let i = 0; i < 9; i++) ram.add(torus(0.08, 0.025, 3, 10), T(0, 0.2 + i * 0.13, 0, Math.PI / 2 + 0.25), trimP(s));
+    ram.add(chamferBox(0.5, 0.3, 0.42, 0.05), T(0, 0, 0), ironP);
+    ram.add(box(0.52, 0.06, 0.44), T(0, 0.12, 0), trimP(s));
+    glyph(ram, T(0, -0.16, 0, Math.PI / 2), 0.3, c.seed + 3, runeP(s, 1.3));
+    d.parts.push({ geo: ram.build(), parent: 'head', pos: v3(0, 1.35, 0.1), anim: { kind: 'stamp', amp: 0.55 }, shadow: true });
+    // flywheel on the side
+    const fw = new GeoBuilder(c.seed + 12); fw.aoBase = -100;
+    fw.add(cog(0.42, 10, 0.1), T(0, 0, 0, 0, Math.PI / 2), ironHiP);
+    fw.add(cyl(0.08, 0.08, 0.2, 8), T(0, 0, 0, 0, 0, Math.PI / 2), trimP(s));
+    d.parts.push({ geo: fw.build(), parent: 'head', pos: v3(0.85, 1.6, 0.1), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0.6, fire: 6 } });
+    d.muzzle.set(0, 0.2, 1.45); d.muzzleParent = 'head';
+    d.vents.push(v3(0, c.bodyTop + 1, 0));
+    d.height = c.bodyTop + 2.8;
+  },
+
+  summon(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.6, 0);
+    const brick = 0x8a5a44, brick2 = 0x704634;
+    const L = lift(c);
+    // beehive kiln dome from brick courses; furnace mouth facing +z
+    const courses = 9;
+    const R0 = 1.35, H0 = 2.5 + L;
+    for (let i = 0; i < courses; i++) {
+      const t0 = i / courses, t1 = (i + 1) / courses;
+      const ra = R0 * Math.cos(t0 * Math.PI * 0.42), rb2 = R0 * Math.cos(t1 * Math.PI * 0.42);
+      const ya = y0 + H0 * Math.sin(t0 * Math.PI * 0.5), yb = y0 + H0 * Math.sin(t1 * Math.PI * 0.5);
+      stoneRing(b, {
+        r: ra, rTop: rb2, y0: ya, h: yb - ya, courses: 1, blocks: Math.max(6, Math.round(ra * 9)), depth: 0.28,
+        stone: brick, stone2: brick2, mortar: 0x2a1c16, rough: 0.9,
+        skip: (_c, _i, ang) => i < 4 && Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) < 0.42,
+      });
+    }
+    const domeTop = y0 + H0;
+    b.add(cyl(0.45, 0.55, 0.2, 10), T(0, domeTop + 0.05, 0), { c: s.stone, r: 0.9 });
+    // furnace mouth: glowing interior + stone arch voussoirs + iron grate
+    const mouthY = y0, mz = 1.0;
+    b.add(sphere(0.95, 1), T(0, mouthY + 0.55, 0.05, 0, 0, 0, 1, 0.9, 1), { c: 0xff7a22, e: 3.2, ec: s.id === 'fire' ? 0xff6a1a : s.glow, r: 1, j: 0.3 });
+    for (let k = 0; k <= 8; k++) {
+      const a = (k / 8) * Math.PI;
+      b.add(chamferBox(0.3, 0.2, 0.36, 0.04), T(Math.cos(a) * 0.62, mouthY + 0.55 + Math.sin(a) * 0.62, mz + 0.05, 0, 0, a - Math.PI / 2), stoneP(s, k % 2 === 0));
+    }
+    for (const sx of [-1, 1]) b.add(chamferBox(0.3, 0.6, 0.38, 0.04), T(sx * 0.62, mouthY + 0.28, mz + 0.05), stoneP(s));
+    for (let k = -2; k <= 2; k++) b.add(box(0.04, 0.7, 0.04), T(k * 0.2, mouthY + 0.55, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
+    b.add(box(1.0, 0.05, 0.05), T(0, mouthY + 0.75, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
+    // chimney at the back
+    const chH = 3.6 + L;
+    b.push(T(0, y0, -1.05));
+    const chC = 22, chTotal = H0 + chH;
+    for (let k = 0; k < chC; k++) {
+      const y = (k + 0.5) * chTotal / chC;
+      const w = 0.72 - k * 0.006;
+      for (let f = 0; f < 4; f++) {
+        const a = f * Math.PI / 2;
+        for (let bI = 0; bI < 2; bI++) {
+          const off = ((bI + (k % 2) * 0.5) / 2 - 0.5 + 0.25) * w;
+          const bw = w * 0.48;
+          b.push(T(Math.sin(a) * (w / 2 - 0.06), y, Math.cos(a) * (w / 2 - 0.06), 0, a));
+          b.add(chamferBox(bw, chTotal / chC * 0.86, 0.14, 0.025), T(Math.max(-w / 2 + bw / 2, Math.min(w / 2 - bw / 2, off)), 0, 0), { c: (k * 3 + f + bI) % 4 ? brick : brick2, r: 0.9, j: 0.14 });
+          b.pop();
+        }
+      }
+    }
+    b.add(box(0.5, H0 + chH, 0.5), T(0, (H0 + chH) / 2, 0), { c: 0x1a1210, r: 1 });
+    for (const yb of [1.6, 3.4, 5.0]) b.add(chamferBox(0.82, 0.08, 0.82, 0.02), T(0, yb + L * 0.5, 0), ironP);
+    b.add(chamferBox(0.9, 0.18, 0.9, 0.05), T(0, H0 + chH, 0), stoneP(s));
+    b.add(cyl(0.18, 0.2, 0.08, 8), T(0, H0 + chH + 0.12, 0), { c: 0xff7a22, e: 2.5, ec: s.glow, r: 1 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cone(0.06, 0.35, 4), T(sx * 0.36, H0 + chH + 0.25, sz * 0.36), ironP);
+    b.pop();
+    // anvil + bellows + coal heap
+    b.add(chamferBox(0.32, 0.4, 0.28, 0.04), T(1.2, c.footTop + 0.2, 0.6), ironP);
+    b.add(chamferBox(0.55, 0.16, 0.25, 0.04), T(1.2, c.footTop + 0.48, 0.6, 0, 0.3), ironHiP);
+    b.add(cone(0.1, 0.25, 4), T(1.2 + 0.32, c.footTop + 0.48, 0.6 + 0.1, 0, 0, -Math.PI / 2), ironHiP);
+    b.add(chamferBox(0.55, 0.2, 0.35, 0.05), T(-1.15, c.footTop + 0.2, 0.55, 0, -0.4), { c: 0x4a2e1e, r: 0.8 });
+    b.add(cone(0.08, 0.4, 6), T(-0.85, c.footTop + 0.2, 0.75, Math.PI / 2, -0.4), trimP(s));
+    for (let i = 0; i < 10; i++) b.add(octa(0.1 + c.rnd() * 0.06), T(0.6 + c.rnd() * 0.5, c.footTop + 0.08, 1.1 + c.rnd() * 0.3, c.rnd(), c.rnd()), { c: 0x1a1414, r: 0.9, e: c.rnd() < 0.4 ? 1.5 : 0, ec: 0xff5a10 });
+    c.bodyR = 1.2; c.bodyTop = y0 + H0 * 0.7;
+    d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
+    d.muzzle.set(0, mouthY + 0.55, 1.3); d.muzzleParent = 'root';
+    d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'smoke', rate: 2.5, color: 0x3a3330 });
+    d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'ember', rate: 2, color: s.id === 'fire' ? 0xff8a2a : s.glow });
+    d.emitters.push({ pos: v3(0, mouthY + 0.5, 1.15), kind: 'ember', rate: 1.5, color: 0xff8a2a });
+    d.vents.push(v3(0, y0 + H0 + chH, -1.05), v3(0, mouthY + 0.6, 1.1));
+    d.height = y0 + H0 + chH + 0.5;
+  },
+
+  meteor(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.6);
+    const h = 3.0 + lift(c) * 1.2;
+    stoneRing(b, { r: 1.38, rTop: 1.25, y0, h, courses: 8, blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    for (let i = 0; i < 3; i++) slit(b, 1.3, y0 + h * 0.6, i * 2.094 + 0.5, 0.55, 0.14, { c: 0x120c08, r: 1, e: 0.8, ec: s.glow }, s.stone2);
+    const top = y0 + h;
+    corbelRing(b, { r: 1.3, y: top + 0.05, count: 18, size: 0.2, stone: s.stone2 });
+    b.add(cyl(1.5, 1.3, 0.2, 20), T(0, top + 0.2, 0), stoneP(s));
+    // star-chart ring on the walkway
+    b.add(torus(1.4, 0.04, 4, 32), T(0, top + 0.31, 0, Math.PI / 2), trimP(s));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      b.add(box(0.05, 0.03, 0.18), T(Math.sin(a) * 1.4, top + 0.32, Math.cos(a) * 1.4, 0, a), { c: s.crystal, e: 1.4, ec: s.glow, r: 0.3 });
+    }
+    c.bodyR = 1.3; c.bodyTop = top + 0.3;
+    d.headPos.set(0, top + 0.3, 0);
+    const H = c.head!;
+    // slit dome (gap facing +z) with ribs
+    const gap = 0.42;
+    H.add(lathe(Array.from({ length: 7 }, (_, i) => [1.15 * Math.cos((i / 6) * Math.PI / 2), 1.1 * Math.sin((i / 6) * Math.PI / 2)] as [number, number]), 18, gap / 2 , Math.PI * 2 - gap), T(0, 0.12, 0), { c: s.id === 'gravity' ? 0x4a3d5e : s.roof, r: 0.55, m: 0.3, j: 0.12 });
+    H.add(cyl(1.2, 1.22, 0.14, 24), T(0, 0.07, 0), trimP(s));
+    for (let i = 1; i < 8; i++) {
+      const a = gap / 2 + (i / 8) * (Math.PI * 2 - gap);
+      H.add(torus(1.17, 0.035, 4, 12, Math.PI / 2), T(0, 0.12, 0, 0, a - Math.PI / 2, Math.PI / 2), trimP(s));
+    }
+    for (const sx of [-1, 1]) H.add(torus(1.16, 0.05, 4, 12, Math.PI / 2), T(0, 0.12, 0, 0, sx * gap / 2 - Math.PI / 2 + (sx > 0 ? 0 : 0), Math.PI / 2), ironP);
+    c.headR = 1.1; c.headTop = 1.2; c.headFront = 1.1;
+    d.pitchPos.set(0, 0.55, 0.1);
+    d.pitchBias = 0.75; d.pitchMin = 0.5; d.pitchMax = 1.25;
+    const R = c.recoil!;
+    R.add(lathe([[0.16, -0.7], [0.22, -0.5], [0.22, 0.6], [0.28, 0.7], [0.3, 1.6], [0.24, 1.62]], 12), T(0, 0, 0.2, Math.PI / 2), { c: s.trim, r: s.trimRough, m: s.trimMetal, h: 0.4 });
+    for (const z of [-0.2, 0.55, 1.15, 1.75]) R.add(torus(z > 0.5 ? 0.31 : 0.24, 0.035, 4, 16), T(0, 0, z), ironP);
+    R.add(sphere(0.26, 2), T(0, 0, 1.8, 0, 0, 0, 1, 1, 0.35), { ...cryP(s, 1.1), smooth: true });
+    R.add(cyl(0.06, 0.06, 0.8, 6), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+    d.muzzle.set(0, 0, 1.9);
+    d.recoilDist = 0.15;
+    // armillary sphere above the dome (three rings, each its own spinner)
+    const armY = top + 0.3 + 1.3;
+    b.add(cyl(0.06, 0.12, 0.25, 6), T(0, armY - 0.95, -0.9), trimP(s));
+    const rings: [number, THREE.Vector3, number][] = [[0.75, v3(0, 1, 0), 0.4], [0.62, v3(1, 0, 0), -0.6], [0.5, v3(0, 0, 1), 0.9]];
+    for (let k = 0; k < 3; k++) {
+      const [rr, ax, sp] = rings[k];
+      const g = new GeoBuilder(c.seed + 30 + k); g.aoBase = -100;
+      const rot = k === 0 ? T(0, 0, 0, Math.PI / 2) : k === 1 ? T(0, 0, 0, 0, Math.PI / 2) : T();
+      g.add(torus(rr, 0.035, 5, 36), rot, { c: GOLD, r: 0.3, m: 1 });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const p = new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr, 0).applyMatrix4(rot);
+        g.add(box(0.04, 0.04, 0.04), T(p.x, p.y, p.z), { c: s.crystal, e: 2, ec: s.glow });
+      }
+      d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, armY + 0.6, -0.9), anim: { kind: 'spin', axis: ax, speed: sp, fire: sp * 4 } });
+    }
+    const core = new GeoBuilder(c.seed + 40); core.aoBase = -100;
+    core.add(sphere(0.22, 2), null, { ...cryP(s, 1.4), smooth: true });
+    core.add(torus(0.88, 0.05, 4, 40), T(0, 0, 0, Math.PI / 2 + 0.4), trimP(s));
+    d.parts.push({ geo: core.build(), parent: 'root', pos: v3(0, armY + 0.6, -0.9), anim: { kind: 'bob', amp: 0.05, speed: 0.4 } });
+    b.add(chamferBox(0.12, 1.1, 0.12, 0.03), T(0, armY - 0.4, -0.9), trimP(s));
+    d.vents.push(v3(0, top + 1.2, 0));
+    d.height = armY + 1.5;
+  },
+};
+
+// ============================================================ dressing
+
+function levelDress(c: Ctx) {
+  const b = c.base, s = c.el, L = c.level;
+  const r = c.bodyR;
+  if (L >= 2) {
+    bands(b, c.bodyR + 0.03, c.footTop + 0.35, ironP, 12);
+  }
+  if (L >= 3) {
+    // corner buttresses on the foundation
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4 + (c.r.delivery === 'cannon' || c.r.delivery === 'mine' || c.r.delivery === 'nova' ? Math.PI / 4 : 0);
+      b.push(T(0, c.footTop, 0, 0, a));
+      const hh = Math.min(1.6, (c.bodyTop - c.footTop) * 0.7);
+      b.add(chamferBox(0.34, hh, 0.5, 0.05), T(0, hh / 2, r + 0.12), stoneP(s, true));
+      b.add(chamferBox(0.36, 0.5, 0.42, 0.05), T(0, hh + 0.05, r - 0.02, -0.6), stoneP(s));
+      b.add(chamferBox(0.42, 0.3, 0.7, 0.05), T(0, 0.15, r + 0.25), stoneP(s));
+      if (L >= 6) {
+        b.add(chamferBox(0.2, 0.6, 0.2, 0.03), T(0, hh + 0.45, r + 0.15), stoneP(s, true));
+        b.add(cone(0.15, 0.4, 4), T(0, hh + 0.95, r + 0.15, 0, Math.PI / 4), { c: L >= 7 ? GOLD : s.roof, r: 0.4, m: L >= 7 ? 1 : 0 });
+        b.add(crystal(0.05, 0.25, 4), T(0, hh + 1.13, r + 0.15), cryP(s, 0.9));
+      }
+      b.pop();
+    }
+  }
+  if (L >= 4) {
+    const nb = L >= 8 ? 4 : 2;
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + Math.PI / 2;
+      const y = Math.min(c.bodyTop - 0.1, c.footTop + 2.4);
+      const bh = Math.min(1.5, y - c.footTop - 0.2);
+      banner(b, T(Math.sin(a) * (r + 0.12), y, Math.cos(a) * (r + 0.12), 0, a), { w: 0.55, h: bh, cloth: s.cloth, trim: L >= 7 ? GOLD : s.trim, pole: IRON, emblem: { c: s.crystal, e: 1.6, ec: s.glow, r: 0.3 } });
+    }
+  }
+  if (L >= 7) {
+    bands(b, c.footR + 0.05, c.footTop - 0.02, { c: GOLD, r: 0.25, m: 1 }, 16);
+  }
+  if (L >= 9) {
+    // floating crown halo
+    const g = new GeoBuilder(c.seed + 60); g.aoBase = -100;
+    const rr = 0.55 + (L >= 10 ? 0.15 : 0);
+    g.add(torus(rr, 0.04, 4, 32), T(0, 0, 0, Math.PI / 2), { c: GOLD, r: 0.25, m: 1, e: 0.3, ec: 0xffd27a });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.add(cone(0.06, 0.28, 4), T(Math.sin(a) * rr, 0.14, Math.cos(a) * rr), { c: GOLD, r: 0.25, m: 1 });
+      g.add(octa(0.05), T(Math.sin(a) * rr, 0.32, Math.cos(a) * rr), cryP(c.el, 1.3));
+    }
+    c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, c.d.height + 0.4, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.4, fire: 1.5 } });
+    c.d.height += 0.6;
+  }
+  if (L >= 10) {
+    // legendary: great crystal spikes erupting around the foundation
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      crystalCluster(b, T(Math.sin(a) * (c.footR + 0.2), c.footTop - 0.25, Math.cos(a) * (c.footR + 0.2), Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4), 0.55, 3, cryP(s, 1.1), c.seed + i);
+    }
+  }
+}
+
+function elementDress(c: Ctx, s: ElementStyle, secondary: boolean) {
+  const b = c.base;
+  const side = secondary ? -1 : 1;
+  const fr = c.footR, ft = c.footTop;
+  const rnd = c.rnd;
+  switch (s.id) {
+    case 'fire': {
+      // ember cracks across the foundation + brass vent grilles + a coal brazier
+      for (let i = 0; i < (secondary ? 3 : 6); i++) {
+        const a = rnd() * Math.PI * 2;
+        let x = Math.sin(a) * (fr + 0.02), z = Math.cos(a) * (fr + 0.02), y = ft - 0.1;
+        for (let k = 0; k < 4; k++) {
+          const ny = y - 0.12, nx = x + (rnd() - 0.5) * 0.12;
+          b.add(box(0.03, 0.15, 0.03), T((x + nx) / 2, (y + ny) / 2, z, 0, a, (rnd() - 0.5) * 0.8), { c: 0x200800, e: 2.6, ec: 0xff5a10, r: 1 });
+          x = nx; y = ny;
+        }
+      }
+      const a = side * 0.9;
+      b.push(T(Math.sin(a) * (fr - 0.1), ft, Math.cos(a) * (fr - 0.1)));
+      b.add(cyl(0.05, 0.08, 0.5, 6), T(0, 0.25, 0), { c: s.trim, r: 0.35, m: 1 });
+      b.add(lathe([[0.05, 0], [0.28, 0.08], [0.32, 0.22], [0.26, 0.22]], 10), T(0, 0.5, 0), { c: s.trim, r: 0.35, m: 1, h: 0.5 });
+      for (let k = 0; k < 6; k++) b.add(octa(0.07), T((rnd() - 0.5) * 0.3, 0.68, (rnd() - 0.5) * 0.3, rnd(), rnd()), { c: 0x200800, e: 3, ec: 0xff6a10 });
+      b.pop();
+      c.d.emitters.push({ pos: v3(Math.sin(a) * (fr - 0.1), ft + 0.85, Math.cos(a) * (fr - 0.1)), kind: 'ember', rate: 3, color: 0xff7a22 });
+      for (let i = 0; i < 2; i++) {
+        const va = i * Math.PI + 0.3 * side;
+        b.push(T(Math.sin(va) * (c.bodyR + 0.02), ft + 0.7, Math.cos(va) * (c.bodyR + 0.02), 0, va));
+        b.add(box(0.42, 0.3, 0.06), T(), { c: 0x120806, r: 1, h: 1, e: 0.5, ec: 0xff4a10 });
+        for (let k = 0; k < 4; k++) b.add(box(0.04, 0.32, 0.06), T(-0.15 + k * 0.1, 0, 0.03), { c: s.trim, r: 0.35, m: 1, h: 0.6 });
+        b.pop();
+      }
+      break;
+    }
+    case 'frost': {
+      // ice crystal clusters at the foot, snow caps
+      for (let i = 0; i < (secondary ? 2 : 4); i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.6 + (secondary ? Math.PI : 0);
+        crystalCluster(b, T(Math.sin(a) * (fr + 0.05), ft - 0.2, Math.cos(a) * (fr + 0.05), Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35), 0.45, 4, { c: 0xbfeeff, r: 0.1, e: 0.9, ec: 0x7fd8ff, j: 0.1 }, c.seed + i * 3);
+      }
+      if (!secondary) {
+        b.add(cyl(fr - 0.05, fr + 0.03, 0.07, 16), T(0, ft + 0.03, 0), { c: 0xeef4fa, r: 0.7, j: 0.03 });
+        // icicles under the body top
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2 + rnd() * 0.2;
+          const l = 0.2 + rnd() * 0.35;
+          b.add(cone(0.05, l, 4), T(Math.sin(a) * (c.bodyR + 0.1), c.bodyTop - 0.12 - l / 2, Math.cos(a) * (c.bodyR + 0.1), Math.PI), { c: 0xcff2ff, r: 0.15, e: 0.4, ec: 0x7fd8ff });
+        }
+      }
+      break;
+    }
+    case 'lightning': {
+      // lightning rods with copper coils at two corners
+      for (let i = 0; i < (secondary ? 1 : 2); i++) {
+        const a = (i ? -1 : 1) * 2.2 * side;
+        b.push(T(Math.sin(a) * (fr - 0.15), ft, Math.cos(a) * (fr - 0.15)));
+        b.add(cyl(0.04, 0.06, 1.5, 6), T(0, 0.75, 0), ironP);
+        for (let k = 0; k < 6; k++) b.add(torus(0.1, 0.025, 4, 10), T(0, 0.35 + k * 0.12, 0, Math.PI / 2), { c: 0xc0703a, r: 0.3, m: 1 });
+        b.add(cone(0.05, 0.3, 4), T(0, 1.6, 0), { c: 0xc0703a, r: 0.3, m: 1 });
+        b.add(sphere(0.07, 1), T(0, 1.5, 0), { ...cryP(s, 1.3), smooth: true });
+        b.pop();
+        c.d.emitters.push({ pos: v3(Math.sin(a) * (fr - 0.15), ft + 1.6, Math.cos(a) * (fr - 0.15)), kind: 'spark', rate: 2, color: s.glow });
+      }
+      break;
+    }
+    case 'gravity': {
+      // orbiting rubble chunks around the body + obsidian shards
+      const g = new GeoBuilder(c.seed + 70 + (secondary ? 1 : 0)); g.aoBase = -100;
+      const n = secondary ? 5 : 9;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const rr = c.bodyR + 0.55 + rnd() * 0.25;
+        g.add(chamferBox(0.2 + rnd() * 0.2, 0.18 + rnd() * 0.15, 0.2 + rnd() * 0.2, 0.05), T(Math.sin(a) * rr, (rnd() - 0.5) * 0.5, Math.cos(a) * rr, rnd() * 3, rnd() * 3, rnd() * 3), { c: rnd() < 0.5 ? s.stone : s.stone2, r: 0.45, j: 0.1 });
+        if (i % 3 === 0) g.add(octa(0.06), T(Math.sin(a) * rr, 0.25, Math.cos(a) * rr), cryP(s, 1.2));
+      }
+      c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, (ft + c.bodyTop) / 2 + 0.3, 0), anim: { kind: 'spin', axis: v3(0.1, 1, 0).normalize(), speed: 0.35 * side, fire: 1.5 } });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        b.add(crystal(0.12, 0.8, 5, 0.4), T(Math.sin(a) * (fr + 0.1), ft - 0.3, Math.cos(a) * (fr + 0.1), Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4), { c: 0x16121c, r: 0.25, m: 0.2, j: 0.1 });
+      }
+      break;
+    }
+    case 'poison': {
+      // bubbling verdigris vat + drip pipes
+      const a = side * -0.9;
+      const px = Math.sin(a) * (fr - 0.25), pz = Math.cos(a) * (fr - 0.25);
+      b.push(T(px, ft, pz));
+      b.add(lathe([[0, 0], [0.38, 0.02], [0.45, 0.25], [0.42, 0.55], [0.46, 0.6], [0.4, 0.6]], 14), T(), { c: s.trim, r: 0.5, m: 0.8 });
+      for (const y of [0.15, 0.45]) b.add(torus(0.45, 0.03, 4, 16), T(0, y, 0, Math.PI / 2), ironP);
+      b.add(cyl(0.4, 0.4, 0.04, 14), T(0, 0.55, 0), { c: 0x2a5010, e: 2.4, ec: 0x7dff4a, r: 0.2 });
+      for (let k = 0; k < 4; k++) b.add(sphere(0.05 + rnd() * 0.04, 1), T((rnd() - 0.5) * 0.5, 0.58, (rnd() - 0.5) * 0.5), { c: 0x7dff4a, e: 2.8, ec: 0xb8ff7a, smooth: true });
+      b.add(cyl(0.05, 0.05, 1.2, 6), T(0.0, 1.0, -0.25, 0.6), { c: s.trim, r: 0.5, m: 0.8 });
+      b.pop();
+      c.d.emitters.push({ pos: v3(px, ft + 0.6, pz), kind: 'bubble', rate: 3, color: 0x7dff4a });
+      // moss patches on the masonry
+      for (let i = 0; i < 10; i++) {
+        const ma = rnd() * Math.PI * 2;
+        b.add(sphere(0.12 + rnd() * 0.12, 0), T(Math.sin(ma) * (c.bodyR + 0.02), ft + rnd() * 1.2, Math.cos(ma) * (c.bodyR + 0.02), 0, 0, 0, 1, 0.5, 1), { c: 0x3d5a22, r: 1, j: 0.2 });
+      }
+      break;
+    }
+    case 'arcane': {
+      for (let i = 0; i < (secondary ? 2 : 3); i++) {
+        const a = (i / 3) * Math.PI * 2 + 1.1 + (secondary ? 0.5 : 0);
+        crystalCluster(b, T(Math.sin(a) * (fr - 0.05), ft - 0.1, Math.cos(a) * (fr - 0.05), Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25), 0.5, 3, cryP(s, 1.1), c.seed + i * 7);
+      }
+      if (!secondary) runeBand(b, { r: c.bodyR + 0.02, y: c.footTop + 0.75, count: 8, size: 0.22, seed: c.seed, p: runeP(s, 1.1) });
+      break;
+    }
+    case 'gold': {
+      bands(b, c.bodyR + 0.04, (c.footTop + c.bodyTop) / 2, { c: GOLD, r: 0.25, m: 1 }, 14);
+      const a = side * 2.4;
+      b.push(T(Math.sin(a) * (fr - 0.2), ft, Math.cos(a) * (fr - 0.2), 0, a));
+      b.add(chamferBox(0.5, 0.3, 0.32, 0.04), T(0, 0.15, 0), woodP);
+      b.add(cyl(0.16, 0.16, 0.5, 8, false), T(0, 0.3, 0, 0, 0, Math.PI / 2), { c: WOOD, r: 0.8 });
+      b.add(box(0.52, 0.04, 0.34), T(0, 0.22, 0), { c: GOLD, r: 0.25, m: 1 });
+      for (let k = 0; k < 9; k++) b.add(cyl(0.07, 0.07, 0.025, 8), T(0.4 + (rnd() - 0.5) * 0.3, 0.02 + (k % 4) * 0.026, (rnd() - 0.5) * 0.3), { c: 0xffc93c, r: 0.25, m: 1, e: 0.3, ec: 0xffd23f });
+      b.pop();
+      break;
+    }
+  }
+}
+
+function graft(c: Ctx) {
+  const b = c.base, s2 = c.el2!;
+  // graft seam: bronze bands with rivets clamping two different stones together, glowing seam line
+  const y = (c.footTop + c.bodyTop) / 2 + 0.2;
+  bands(b, c.bodyR + 0.06, y - 0.08, { c: BRONZE, r: 0.4, m: 1 }, 14);
+  bands(b, c.bodyR + 0.06, y + 0.12, { c: BRONZE, r: 0.4, m: 1 }, 14);
+  b.add(torus(c.bodyR + 0.05, 0.02, 3, 28), T(0, y + 0.02, 0, Math.PI / 2), { c: s2.crystal, e: 2.4, ec: s2.glow });
+  // staples crossing the seam
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.25;
+    b.add(box(0.08, 0.38, 0.05), T(Math.sin(a) * (c.bodyR + 0.1), y + 0.02, Math.cos(a) * (c.bodyR + 0.1), 0, a), { c: BRONZE, r: 0.4, m: 1 });
+  }
+  // second crystal on the opposite side, in a bronze claw mount
+  const a = Math.PI + 0.5;
+  const px = Math.sin(a) * (c.bodyR + 0.15), pz = Math.cos(a) * (c.bodyR + 0.15);
+  b.add(chamferBox(0.36, 0.2, 0.36, 0.04), T(px, y + 0.35, pz, 0, a), { c: BRONZE, r: 0.4, m: 1 });
+  crystalCluster(b, T(px, y + 0.45, pz, Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3), 0.55, 3, cryP(s2, 1.1), c.seed + 99);
+  elementDress(c, s2, true);
+}
+
+// head-mounted adornments go on the head when there is one, otherwise on top of the body
+function headSpot(c: Ctx): { b: GeoBuilder; top: number; r: number; front: number; parent: ParentId; base: THREE.Vector3 } {
+  if (c.head && c.d.aims) return { b: c.head, top: c.headTop, r: c.headR, front: c.headFront, parent: 'head', base: v3(0, 0, 0) };
+  return { b: c.base, top: c.bodyTop, r: c.bodyR, front: c.bodyR, parent: 'root', base: v3(0, 0, 0) };
+}
+
+function modDress(c: Ctx) {
+  const s = c.el;
+  const done = new Set<ModId>();
+  let footSlot = 0;
+  const footAngle = () => { const a = 0.35 + footSlot * 1.15; footSlot++; return a; };
+  for (const m of c.r.mods) {
+    const n = c.count(m);
+    const first = !done.has(m);
+    done.add(m);
+    if (!first) continue;
+    const hs = headSpot(c);
+    const H = hs.b;
+    switch (m) {
+      case 'split': {
+        // forked crystal: a Y of three crystals on the head
+        H.push(T(hs.r * 0.5, hs.top, -hs.r * 0.3));
+        H.add(cyl(0.1, 0.14, 0.12, 6), T(0, 0.06, 0), trimP(s));
+        H.add(crystal(0.08, 0.35), T(0, 0.1, 0), cryP(s));
+        for (let k = 0; k < 1 + n; k++) {
+          const a = (k / (1 + n)) * Math.PI * 2;
+          H.add(crystal(0.06, 0.38), T(Math.sin(a) * 0.05, 0.38, Math.cos(a) * 0.05, Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6), cryP(s));
+        }
+        H.pop();
+        break;
+      }
+      case 'multishot': {
+        const tgt = c.recoil ?? H;
+        for (let k = 0; k < Math.min(2, n); k++) {
+          for (const sx of [-1, 1]) {
+            const x = sx * (0.45 + k * 0.22);
+            const yb = c.recoil ? 0 : hs.top * 0.6;
+            tgt.add(cyl(0.06, 0.07, 0.9, 8), T(x, yb + 0.05, 0.5, Math.PI / 2), { c: IRON_HI, r: 0.4, m: 0.9, h: 1 });
+            tgt.add(cyl(0.085, 0.085, 0.08, 8), T(x, yb + 0.05, 0.95, Math.PI / 2), trimP(s));
+            tgt.add(cyl(0.04, 0.04, 0.02, 8), T(x, yb + 0.05, 0.995, Math.PI / 2), cryP(s, 1.2));
+            tgt.add(chamferBox(0.16, 0.2, 0.35, 0.03), T(x, yb, 0.05), ironP);
+          }
+        }
+        break;
+      }
+      case 'pierce': {
+        const tgt = c.recoil ?? H;
+        const z0 = c.recoil ? c.d.muzzle.z - 0.1 : hs.front;
+        const y0 = c.recoil ? 0.32 : hs.top * 0.5;
+        tgt.add(cone(0.07, 0.9 + n * 0.2, 4), T(0, y0, z0 + 0.3, Math.PI / 2), { c: s.trim, r: 0.25, m: 1 });
+        tgt.add(box(0.05, 0.05, 0.6), T(0, y0, z0 - 0.15), ironP);
+        break;
+      }
+      case 'bounce': {
+        // coiled springs bumpers on the foot
+        for (let k = 0; k < Math.min(3, n + 1); k++) {
+          const a = footAngle();
+          c.base.push(T(Math.sin(a) * (c.footR - 0.1), c.footTop, Math.cos(a) * (c.footR - 0.1)));
+          for (let i = 0; i < 6; i++) c.base.add(torus(0.13, 0.025, 4, 12), T(0, 0.08 + i * 0.07, 0, Math.PI / 2 + 0.15), { c: s.trim, r: 0.3, m: 1 });
+          c.base.add(sphere(0.15, 1), T(0, 0.58, 0), { ...cryP(s, 0.8), smooth: true });
+          c.base.pop();
+        }
+        break;
+      }
+      case 'chain': {
+        // hanging chains with spark-charged links between posts
+        const y = c.bodyTop - 0.15;
+        const nn = 4 + n * 2;
+        for (let i = 0; i < nn; i++) {
+          const a0 = (i / nn) * Math.PI * 2, a1 = ((i + 1) / nn) * Math.PI * 2;
+          const rr = c.bodyR + 0.1;
+          chain(c.base, v3(Math.sin(a0) * rr, y, Math.cos(a0) * rr), v3(Math.sin(a1) * rr, y, Math.cos(a1) * rr), 0.35, 0.12, { c: IRON_HI, r: 0.4, m: 0.9 });
+          c.base.add(sphere(0.06, 0), T(Math.sin(a0) * rr, y, Math.cos(a0) * rr), cryP(s, 1.3));
+        }
+        c.d.emitters.push({ pos: v3(0, y - 0.2, 0), kind: 'spark', rate: 2, color: s.glow });
+        break;
+      }
+      case 'return': {
+        // crescent blades on either side
+        for (const sx of [-1, 1]) {
+          const shape = new THREE.Shape();
+          shape.absarc(0, 0, 0.42, -1.2, 1.2, false);
+          shape.absarc(0.14, 0, 0.32, 1.05, -1.05, true);
+          const g = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 8 });
+          H.add(g, T(sx * (hs.r + 0.1), hs.top * 0.5, 0, 0, sx > 0 ? 0 : Math.PI, 0), { c: s.trim, r: 0.25, m: 1 });
+        }
+        break;
+      }
+      case 'orbit': {
+        const g = new GeoBuilder(c.seed + 80); g.aoBase = -100;
+        const ns = 3 + n * 2;
+        for (let i = 0; i < ns; i++) {
+          const a = (i / ns) * Math.PI * 2;
+          const rr = c.bodyR + 0.85;
+          g.add(chamferBox(0.22, 0.32, 0.18, 0.05), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));
+          glyph(g, T(Math.sin(a) * (rr + 0.1), 0, Math.cos(a) * (rr + 0.1), 0, a), 0.18, c.seed + i, runeP(s, 1.4));
+        }
+        g.add(torus(c.bodyR + 0.85, 0.012, 3, 48), T(0, 0, 0, Math.PI / 2), { c: s.crystal, e: 1.5, ec: s.glow });
+        c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, c.bodyTop + 0.4, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.9, fire: 3 } });
+        break;
+      }
+      case 'accelerate': {
+        const tgt = c.recoil ?? H;
+        const yy = c.recoil ? 0 : hs.top * 0.5;
+        for (let i = 0; i < 2 + n; i++) tgt.add(torus(0.3, 0.035, 4, 16), T(0, yy, (c.recoil ? 0.3 : hs.front) + i * 0.18), { c: 0xc0703a, r: 0.3, m: 1, e: 0.6, ec: s.glow });
+        // rear exhaust vents
+        for (const sx of [-1, 1]) H.add(cyl(0.08, 0.11, 0.3, 8), T(sx * 0.3, hs.top * 0.6, -hs.r - 0.05, Math.PI / 2), { c: IRON_HI, r: 0.4, m: 0.9, h: 1 });
+        break;
+      }
+      case 'homing': {
+        // eye sigil: almond plate with a glowing iris facing forward
+        H.push(T(0, hs.top + 0.45, hs.front * 0.3));
+        const sh = new THREE.Shape();
+        sh.moveTo(-0.38, 0); sh.quadraticCurveTo(0, 0.3, 0.38, 0); sh.quadraticCurveTo(0, -0.3, -0.38, 0);
+        H.add(new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false, curveSegments: 8 }), T(0, 0, 0), { c: s.trim, r: 0.3, m: 1 });
+        H.add(cyl(0.11, 0.11, 0.05, 12), T(0, 0, 0.04, Math.PI / 2), { c: s.crystal, e: 3, ec: s.glow });
+        H.add(cyl(0.045, 0.045, 0.06, 8), T(0, 0, 0.06, Math.PI / 2), { c: 0x050505, r: 0.3 });
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI + Math.PI;
+          H.add(box(0.03, 0.14, 0.03), T(Math.cos(a) * 0.3, -Math.sin(a) * 0.22 + 0.02, 0.0, 0, 0, a + Math.PI / 2), { c: s.trim, r: 0.3, m: 1 });
+        }
+        H.add(box(0.04, 0.4, 0.04), T(0, -0.3, -0.02), ironP);
+        H.pop();
+        break;
+      }
+      case 'explosive': {
+        // powder kegs with red warning runes
+        for (let k = 0; k < Math.min(4, 2 + n); k++) {
+          const a = footAngle();
+          const px = Math.sin(a) * (c.footR - 0.05), pz = Math.cos(a) * (c.footR - 0.05);
+          c.base.push(T(px, c.footTop, pz, 0, a));
+          c.base.add(lathe([[0.17, 0], [0.22, 0.2], [0.17, 0.42]], 10), T(), woodP);
+          c.base.add(cyl(0.17, 0.17, 0.02, 10), T(0, 0.42, 0), woodDkP);
+          for (const y of [0.06, 0.36]) c.base.add(torus(0.2, 0.018, 3, 12), T(0, y, 0, Math.PI / 2), ironP);
+          glyph(c.base, T(0, 0.2, 0.22), 0.16, c.seed + k, { c: 0x200000, e: 2.5, ec: 0xff3010 });
+          if (k === 0) c.base.add(chamferBox(0.32, 0.32, 0.32, 0.04), T(0.22, 0.6, 0, 0, 0.4, Math.PI / 2), woodP);
+          c.base.pop();
+        }
+        break;
+      }
+      case 'growing': {
+        const a = footAngle();
+        crystalCluster(c.base, T(Math.sin(a) * (c.footR - 0.1), c.footTop - 0.1, Math.cos(a) * (c.footR - 0.1)), 0.45 + n * 0.15, 6, cryP(s, 0.9), c.seed + 5);
+        c.d.parts.push({ geo: (() => { const g = new GeoBuilder(c.seed + 81); g.aoBase = -100; g.add(sphere(0.18, 1), null, { ...cryP(s, 1.4), smooth: true }); return g.build(); })(), parent: 'root', pos: v3(Math.sin(a) * (c.footR - 0.1), c.footTop + 0.9, Math.cos(a) * (c.footR - 0.1)), anim: { kind: 'pulse', amp: 0.35, speed: 0.6 } });
+        break;
+      }
+      case 'overcharge': {
+        // capacitor jars (glass with glowing core) wired to the tower
+        for (let k = 0; k < Math.min(4, 1 + n); k++) {
+          const a = footAngle();
+          const px = Math.sin(a) * (c.footR - 0.1), pz = Math.cos(a) * (c.footR - 0.1);
+          c.base.push(T(px, c.footTop, pz));
+          c.base.add(cyl(0.16, 0.18, 0.08, 10), T(0, 0.04, 0), { c: s.trim, r: 0.3, m: 1 });
+          c.base.add(cyl(0.13, 0.13, 0.5, 10), T(0, 0.33, 0), { c: 0x9ab0b8, r: 0.1, m: 0.1, e: 0.4, ec: s.glow });
+          c.base.add(cyl(0.05, 0.05, 0.45, 6), T(0, 0.33, 0), { c: s.crystal, e: 3.4, ec: s.glow });
+          c.base.add(cyl(0.16, 0.14, 0.08, 10), T(0, 0.62, 0), { c: s.trim, r: 0.3, m: 1, h: 1 });
+          c.base.add(cone(0.03, 0.25, 4), T(0, 0.78, 0), { c: 0xc0703a, r: 0.3, m: 1 });
+          c.base.pop();
+          c.d.vents.push(v3(px, c.footTop + 0.8, pz));
+        }
+        break;
+      }
+      case 'rapid': {
+        const g = new GeoBuilder(c.seed + 82); g.aoBase = -100;
+        g.add(cog(0.28, 9, 0.07), T(0, 0, 0, 0, Math.PI / 2), { c: s.trim, r: 0.3, m: 1 });
+        g.add(cog(0.16, 7, 0.08), T(0.0, 0.3, 0.24, 0, Math.PI / 2), ironHiP);
+        if (hs.parent === 'head') c.d.parts.push({ geo: g.build(), parent: 'head', pos: v3(-(hs.r + 0.08), hs.top * 0.55, -0.1), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 2, fire: 12 } });
+        else c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(-(c.bodyR + 0.08), c.bodyTop - 0.4, 0), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 2, fire: 12 } });
+        break;
+      }
+      case 'giant': {
+        // a heavier crown crystal; head scaling is applied in designTower
+        H.add(crystal(0.2, 0.7), T(-hs.r * 0.45, hs.top, -hs.r * 0.35, 0.2, 0, 0.25), cryP(s, 1.1));
+        H.add(cyl(0.22, 0.28, 0.1, 6), T(-hs.r * 0.45, hs.top, -hs.r * 0.35), trimP(s));
+        break;
+      }
+      case 'lingering': {
+        // residue drip: a hanging cauldron leaking glowing residue onto the foot
+        const a = footAngle();
+        const px = Math.sin(a) * (c.footR - 0.15), pz = Math.cos(a) * (c.footR - 0.15);
+        c.base.push(T(px, c.footTop, pz, 0, a));
+        for (const sx of [-1, 1]) c.base.add(cyl(0.025, 0.025, 0.9, 5), T(sx * 0.28, 0.42, 0, 0, 0, sx * -0.2), woodDkP);
+        c.base.add(box(0.5, 0.04, 0.04), T(0, 0.85, 0), ironP);
+        c.base.add(lathe([[0.02, 0], [0.2, 0.05], [0.22, 0.2], [0.18, 0.28]], 10), T(0, 0.35, 0), ironP);
+        c.base.add(cyl(0.17, 0.17, 0.02, 10), T(0, 0.6, 0), { c: s.crystal, e: 2.5, ec: s.glow });
+        c.base.add(cyl(0.25, 0.3, 0.02, 12), T(0, 0.01, 0), { c: s.crystal, e: 1.8, ec: s.glow, r: 0.3 });
+        c.base.pop();
+        c.d.emitters.push({ pos: v3(px, c.footTop + 0.65, pz), kind: 'bubble', rate: 1.5, color: s.glow });
+        break;
+      }
+      case 'duplicate': {
+        // twin floating crystal mirroring the crown
+        const g = new GeoBuilder(c.seed + 83); g.aoBase = -100;
+        g.add(crystal(0.14, 0.5), T(-0.35, -0.25, 0), cryP(s, 1.1));
+        g.add(crystal(0.14, 0.5), T(0.35, -0.25, 0), cryP(s, 1.1));
+        g.add(torus(0.5, 0.015, 3, 24), T(0, 0, 0, Math.PI / 2), { c: s.crystal, e: 1.6, ec: s.glow });
+        c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, c.d.height + 0.3, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: -1.1, fire: 3 } });
+        c.d.height += 0.4;
+        break;
+      }
+      case 'shatter': {
+        // jagged broken shards ring
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2 + 0.2;
+          const l = 0.35 + c.rnd() * 0.4;
+          c.base.add(crystal(0.08, l, 3, 0.5), T(Math.sin(a) * (c.footR + 0.25), c.footTop - 0.35, Math.cos(a) * (c.footR + 0.25), Math.cos(a) * 0.7, c.rnd(), -Math.sin(a) * 0.7), { c: 0xd8e8f0, r: 0.15, e: 0.8, ec: s.glow, j: 0.15 });
+        }
+        break;
+      }
+      case 'vortex': {
+        const g = new GeoBuilder(c.seed + 84); g.aoBase = -100;
+        g.add(sphere(0.3, 2), null, { c: 0x050308, r: 0.2, m: 0.5, smooth: true });
+        for (let k = 0; k < 3; k++) g.add(torus(0.42 + k * 0.1, 0.02 + 0.01 * (2 - k), 3, 32), T(0, 0, 0, Math.PI / 2 + 0.25 * k, 0, 0.2 * k), { c: 0x5a2aff, e: 2.8 - k * 0.6, ec: k === 0 ? 0xc9a6ff : 0x8a4dff });
+        for (let k = 0; k < 6; k++) { const a = k * 1.047; g.add(octa(0.04), T(Math.sin(a) * 0.7, 0, Math.cos(a) * 0.7), { c: 0xc9a6ff, e: 2.4, ec: 0xc9a6ff }); }
+        c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(c.bodyR + 0.4, c.d.height - 0.2, -0.6), anim: { kind: 'spin', axis: v3(0.2, 1, 0.1).normalize(), speed: 2.2, fire: 6 } });
+        break;
+      }
+    }
+  }
+}
+
+const TRIG_COLORS: Record<Recipe['when'], number> = { none: 0, hit: 0xfff1c0, kill: 0xff3a2a, crit: 0xffb020, timer: 0x5fe1ff, shatter: 0xbfefff };
+function triggerPlate(c: Ctx) {
+  if (c.r.when === 'none') return;
+  const col = TRIG_COLORS[c.r.when];
+  const b = c.base;
+  // sigil plate leaning on the front of the foundation (facing +z)
+  const z = c.footR + 0.12;
+  b.push(T(0, c.footTop * 0.55, z, -0.5));
+  b.add(cyl(0.38, 0.4, 0.08, 6), T(0, 0, 0, Math.PI / 2, 0, 0), { c: 0x2b2522, r: 0.7 });
+  b.add(torus(0.36, 0.03, 4, 6), T(0, 0, 0.05, 0, 0, Math.PI / 6), { c: c.el.trim, r: 0.3, m: 1 });
+  glyph(b, T(0, 0, 0.05), 0.42, hashStr(c.r.when + c.r.what), { c: 0x100808, e: 3, ec: col }, true);
+  b.add(torus(0.22, 0.015, 3, 20), T(0, 0, 0.06), { c: 0x100808, e: 2.5, ec: col });
+  b.pop();
+}
+
+export { MORTAR };
+export type { ElementId };

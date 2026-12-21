@@ -1,0 +1,139 @@
+// Shared node materials for towers and the fortress. One material serves every tower: per-object
+// state (heat, disabled, firing flash, selection) is read from `mesh.userData.st` via onObjectUpdate,
+// so 80 towers share one shader program and differ only in uniforms.
+import * as THREE from 'three/webgpu';
+import {
+  attribute, vertexColor, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
+  positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow,
+} from 'three/tsl';
+
+/** Global structure time (seconds). Advanced by TowerRenderer.sync / fortress.update. */
+export const uTime = uniform(0);
+
+/** Per-object state read by the shared materials. Assign the same object to every mesh of a tower. */
+export interface StructState {
+  heat: number; // 0..1
+  over: number; // 0/1 overclock
+  disabled: number; // 0/1
+  fire: number; // 0..1 firing pulse
+  sel: number; // 0 none, 0.5 hover, 1 selected
+  phase: number; // per-instance random phase
+}
+export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10 });
+
+type Frame = { object?: THREE.Object3D | null };
+const st = (k: keyof StructState) =>
+  uniform(0).onObjectUpdate((f: Frame) => ((f.object?.userData.st as StructState | undefined)?.[k] ?? 0));
+
+const sHeat = st('heat'), sOver = st('over'), sDis = st('disabled'), sFire = st('fire'), sSel = st('sel'), sPhase = st('phase');
+
+const aMat = attribute('mat', 'vec4');
+const aE = attribute('ecol', 'vec4');
+
+function rim(power = 3) {
+  return float(1).sub(abs(normalView.dot(positionViewDirection))).max(0).pow(power);
+}
+
+let structMat: THREE.MeshStandardNodeMaterial | null = null;
+/** The one opaque material for all merged structure geometry. */
+export function structureMaterial(): THREE.MeshStandardNodeMaterial {
+  if (structMat) return structMat;
+  const m = new THREE.MeshStandardNodeMaterial();
+  const p = positionLocal;
+  // cloth sway (ecol.w = weight)
+  const t = uTime.add(sPhase);
+  const sway = vec3(
+    sin(t.mul(2.1).add(p.y.mul(2.3)).add(p.x)).mul(0.6).add(0.35),
+    0,
+    cos(t.mul(1.7).add(p.y.mul(1.9)).add(p.z)).mul(0.5),
+  ).mul(aE.w);
+  m.positionNode = p.add(sway);
+  // painterly surface breakup: two octaves of noise on the albedo
+  const n1 = mx_noise_float(p.mul(1.7));
+  const n2 = mx_noise_float(p.mul(7.3));
+  const grime = float(0.9).add(n1.mul(0.16)).add(n2.mul(0.07));
+  const soot = mix(float(1), float(0.45), sDis);
+  m.colorNode = vertexColor().mul(grime).mul(soot);
+  m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
+  m.metalnessNode = aMat.y;
+  // emissive: runes/crystals pulse softly; firing flashes; disabled sputters
+  const pulse = float(0.82).add(sin(uTime.mul(2.4).add(p.y.mul(1.6)).add(sPhase)).mul(0.18));
+  const sputter = max(0, sin(uTime.mul(23)).mul(sin(uTime.mul(7.3)))).mul(0.5).add(0.06);
+  const alive = mix(float(1), sputter, sDis);
+  const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35));
+  const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost);
+  // red-hot vents
+  const h = sHeat.mul(sHeat);
+  const hotCol = mix(vec3(0.9, 0.08, 0.01), vec3(1.0, 0.55, 0.12), sHeat);
+  const flick = float(0.8).add(mx_noise_float(vec3(p.x.mul(3), p.y.mul(3).sub(uTime.mul(2)), p.z.mul(3))).mul(0.4));
+  const eHeat = hotCol.mul(aMat.w).mul(h).mul(flick).mul(4).add(hotCol.mul(aMat.y).mul(h).mul(0.25));
+  // selection rim
+  const eSel = vec3(1.0, 0.78, 0.38).mul(rim(2.5)).mul(sSel).mul(0.9);
+  m.emissiveNode = eBase.add(eHeat).add(eSel);
+  structMat = m;
+  return m;
+}
+
+let ghostMat: THREE.MeshBasicNodeMaterial | null = null;
+export const uGhostValid = uniform(1);
+/** Translucent holographic material for the placement ghost. */
+export function ghostMaterial(): THREE.MeshBasicNodeMaterial {
+  if (ghostMat) return ghostMat;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const col = mix(vec3(1.0, 0.18, 0.12), vec3(0.35, 1.0, 0.6), uGhostValid);
+  const scan = smoothstep(0.75, 1.0, fract(positionLocal.y.mul(2.5).sub(uTime.mul(1.2)))).mul(0.5);
+  const r = rim(2);
+  m.colorNode = col.mul(float(0.35).add(r.mul(1.6)).add(scan));
+  m.opacityNode = float(0.22).add(r.mul(0.55)).add(scan.mul(0.4));
+  ghostMat = m;
+  return m;
+}
+
+/**
+ * Flat ground ring (geometry: unit CircleGeometry in XZ, scaled to radius). Draws a rune-dashed edge,
+ * soft inner falloff and slowly rotating ticks. `uRadius` must match the mesh scale.
+ */
+export function ringMaterial(color: THREE.Color, opts: { fill?: number; edge?: number; ticks?: number } = {}) {
+  const uCol = uniform(color);
+  const uRadius = uniform(10);
+  const uAlpha = uniform(1);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.blending = THREE.AdditiveBlending;
+  const p = positionLocal;
+  const d = length(p.xy); // 0..1 in unit space
+  const R = uRadius;
+  const dw = d.mul(R); // metres from centre
+  const w = float(opts.edge ?? 0.22);
+  const edge = smoothstep(R.sub(w.mul(2.2)), R.sub(w), dw).mul(float(1).sub(smoothstep(R.sub(w.mul(0.3)), R, dw)));
+  const inner = smoothstep(R.sub(w.mul(5)), R.sub(w.mul(4)), dw).mul(float(1).sub(smoothstep(R.sub(w.mul(3.6)), R.sub(w.mul(3.2)), dw)));
+  const ang = atan(p.y, p.x);
+  const ticks = float(opts.ticks ?? 1);
+  const dashN = R.mul(1.1).floor().max(8);
+  const dash = step(0.35, fract(ang.div(6.2832).mul(dashN).add(uTime.mul(0.15).mul(ticks))));
+  const fill = pow(d, 4).mul(opts.fill ?? 0.18);
+  const a = edge.mul(0.9).add(inner.mul(dash).mul(0.6)).add(fill);
+  m.colorNode = uCol.mul(a).mul(uAlpha);
+  m.opacityNode = a.mul(uAlpha);
+  return { material: m, uCol, uRadius, uAlpha };
+}
+
+let ringGeo: THREE.BufferGeometry | null = null;
+/** Unit circle in the XZ plane (local xy before rotation), shared. */
+export function unitDiscGeometry() {
+  if (!ringGeo) {
+    ringGeo = new THREE.CircleGeometry(1, 96);
+  }
+  return ringGeo;
+}
+
+export function makeRing(color: THREE.Color, opts?: { fill?: number; edge?: number; ticks?: number }) {
+  const r = ringMaterial(color, opts);
+  const mesh = new THREE.Mesh(unitDiscGeometry(), r.material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  return {
+    mesh, ...r,
+    set(radius: number) { mesh.scale.setScalar(radius); r.uRadius.value = radius; },
+  };
+}
