@@ -155,3 +155,37 @@ test('animator state machine: walk → air → stun → attack → death, flinch
     const r0 = A.rowA[3]; step(30); assert.ok(A.rowA[3] > r0 && A.rowA[3] <= d.start + d.frames - 1 + 1e-3, 'death plays forward and holds');
   }
 });
+
+test('animator LOD stagger keeps the gait in step; footfalls carry ground height', () => {
+  const n = 64;
+  const z = (C: any) => new C(MAX_ENEMIES);
+  const mk = (): any => ({ eCount: n, eAlive: z(Uint8Array), eType: z(Uint8Array), eX: z(Float32Array), eY: z(Float32Array), eZ: z(Float32Array), eYaw: z(Float32Array), eScale: z(Float32Array), eAir: z(Uint8Array), eFlash: z(Float32Array), eFrozen: z(Float32Array), eDying: z(Float32Array) });
+  const v = mk();
+  for (let i = 0; i < n; i++) { v.eAlive[i] = 1; v.eScale[i] = 1; v.eX[i] = i * 4; v.eY[i] = 2 + i * 0.01; v.eType[i] = i % ENEMY_TYPES.length; }
+  const full = new HordeAnimator(manifest ?? undefined), lod = new HordeAnimator(manifest ?? undefined);
+  for (let i = 0; i < n; i++) lod.lod[i] = 1 + (i & 1);
+  const dt = 1 / 60;
+  let heavyEvents = 0;
+  const a0 = new Float32Array(n), b0 = new Float32Array(n);
+  for (let f = 0; f < 240; f++) {
+    if (f === 180) { a0.set(full.rowA.subarray(0, n)); b0.set(lod.rowA.subarray(0, n)); }
+    for (let i = 0; i < n; i++) v.eZ[i] += ENEMY_TYPES[v.eType[i]].speed * dt;
+    full.update(v, dt); lod.update(v, dt);
+    for (let e = 0; e < full.eventCount; e++) {
+      const k = full.events[e * 4 + 3], x = full.events[e * 4];
+      const i = Math.round(x / 4);
+      assert.equal(full.eventY[e], v.eY[i], 'footfall y is the unit ground height');
+      assert.ok(ENEMY_TYPES[k].mass >= 8, 'only heavy steps are emitted');
+      heavyEvents++;
+    }
+  }
+  if (manifest) assert.ok(heavyEvents > 0, 'heavies stomp');
+  // once at speed, the staggered slots advance their cycle exactly as fast (distance-matched: no foot sliding)
+  for (let i = 0; i < n; i++) {
+    const w = full.clip(v.eType[i], 'walk');
+    const N = w ? w.frames - 1 : 1;
+    const adv = (now: number, then: number) => (((now - then) % N) + N) % N;
+    const d = Math.abs(adv(full.rowA[i], a0[i]) - adv(lod.rowA[i], b0[i]));
+    assert.ok(Math.min(d, N - d) < 0.1, `slot ${i}: lod advanced ${adv(lod.rowA[i], b0[i])} vs full ${adv(full.rowA[i], a0[i])}`);
+  }
+});

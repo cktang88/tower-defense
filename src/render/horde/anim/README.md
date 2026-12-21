@@ -57,10 +57,13 @@ const anim = new HordeAnimator(manifest);                       // per-slot SoA 
 // per type material:   const sk = animSkin(textures[kind]);   // TSL: sk.position / sk.normal in glb model space
 //                      positionNode = instanceTransform(sk.position * renderHeight / modelHeight)
 // per frame:           anim.sizeJitter[i] = yourRenderJitter;  // optional, keeps strides matched to drawn size
-//                      anim.update(world, dt, (i) => gateAttackWeight(i));  // attack weight optional
+//                      anim.update(world, dt, attackWeight);  // optional Float32Array per slot (or (i) => w)
+//                      anim.lod[i] = 0 | 1 | 2;  // optional: full update every 1 / 2 / 4 frames (far, off-screen)
 //                      iAnim[i] = (anim.rowA[i], anim.rowB[i], anim.blend[i], anim.flinch[i]);
 //                      use anim.yaw[i] (rate-limited turning), anim.pitch[i]/roll[i] (lean, rad, about the feet)
-//                      footfalls: anim.events[0 .. anim.eventCount*4) = (x, z, strength, type) -> dust / shake
+//                      footfalls: anim.events[0 .. anim.eventCount*4) = (x, z, strength, type), ground y in
+//                      anim.eventY[e] -> dust / shake. Only steps with impact x scale >= anim.minFootfall (0.2):
+//                      heavies (ogre, juggernaut, warlord); orc steps no longer crowd the 256-event buffer.
 ```
 
 `gaitPlayback(type, groundSpeed, dt, instanceSeed, scale?, state?) -> { clip, phase, rate, blend, stride, fr }` is
@@ -71,6 +74,15 @@ State machine: walk ⇄ run (Froude blend, ±0.08 hysteresis) ⇄ idle (< 0.15 m
 stalled < 20% speed for 0.3 s) ⇄ stun (eStun/eHeld) ⇄ air (eAir) → death (eDying; compressed to 85% of the
 dying window). Crossfades 0.15 s (0.3 s heavy). Hit flinch on the rising edge of eFlash: light units blend 55% of
 the `hit` clip; heavies (mass ≥ 8) only get `flinch` 0.35. Frozen units pause.
+
+Cost: ~0.6 ms per frame at 8k units (`node --import tsx tools/anim/bench.mts 8000`), ~0.5 ms with `lod`. With
+`lod` set, a light walker between its staggered full updates only advances its phase at its last rate (feet stay
+planted); spawns, deaths, hits, throws, stuns, crossfades and heavies always get the full update, and the state
+machine, speed and yaw catch up with the accumulated dt.
+
+Death window: the sim keeps a corpse for `DEATH_WINDOW[kind]` (src/sim/enemies.ts: 0.9 s light, ogre 1.6,
+juggernaut 1.8, warlord 2.0; render-only, kills and wave clear are unaffected). Death clips are baked to about
+0.85 × that window.
 
 ## Gait table (`gait.ts`, rendered size, sim speed)
 
