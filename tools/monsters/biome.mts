@@ -1,6 +1,6 @@
 // Lightrender scene: a horde crowd at the gameplay camera on a biome's ground, lit with that biome's sun/hemi and
 // with the horde material's biome uniforms (fill, cool rim) set as HordeRenderer.setBiome does.
-//   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=6] [DIST=120] [EXPO=0.45]
+//   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=4] [DIST=85] [FOV=38] [EXPO=1.0]  (defaults = the agreed review command: game light intensities, exposure 1.0)
 //   node --import tsx tools/lightrender/shot.mts tools/monsters/biome.mts out.png 1280 720
 // Frames: t=0 renders the empty ground (units sunk below it), t=1 the crowd, so contrast can be measured by diffing.
 import type * as T from 'three/webgpu';
@@ -19,18 +19,19 @@ export default async (THREE: typeof T, TSL: any) => {
   const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
   const { RENDER_SCALE } = await import('../../src/render/horde/scale.ts');
   const { BIOMES } = await import('../../src/render/environment/biomes.ts');
-  const { applyHordeBiome, hordeFill, hordeValue } = await import('../../src/render/horde/material.ts');
+  const { applyHordeBiome, hordeFill, hordeValue, hordeDbg } = await import('../../src/render/horde/material.ts');
   const biome = process.env.BIOME ?? 'barrows';
   const B: any = (BIOMES as any)[biome];
   applyHordeBiome(biome);
   if (process.env.FILL) (hordeFill as any).value = Number(process.env.FILL);
   if (process.env.VALUE) (hordeValue as any).value = Number(process.env.VALUE);
+  if (process.env.DBG) (hordeDbg as any).value = Number(process.env.DBG); // switch off emissive terms (bits: see material.ts)
   const kinds = (process.env.KIND ?? 'goblin').split(',');
   const dir = process.env.DIR ?? path.join(ROOT, 'public/assets/models/horde');
   const animDir = process.env.ANIMDIR ?? path.join(ROOT, 'public/assets/anim');
   const clip = process.env.CLIP ?? 'walk';
-  const N = Number(process.env.N ?? 6);
-  const ex = Number(process.env.EXPO ?? 0.45);
+  const N = Number(process.env.N ?? 4);
+  const ex = Number(process.env.EXPO ?? 1.0);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(B.fogColor);
   scene.add(new THREE.HemisphereLight(B.hemiSky, B.hemiGround, B.hemiIntensity * ex * 1.6));
@@ -62,6 +63,7 @@ export default async (THREE: typeof T, TSL: any) => {
     const data = new Float32Array(N * 28);
     const cols = Math.ceil(Math.sqrt(N));
     const step = Math.max(1.2, R * 0.75);
+    x += R * 0.5; // clear gap between kinds (contrast.py splits kinds at x gaps)
     for (let i = 0; i < N; i++) {
       const px = x + (i % cols) * step + ((i * 0.37) % 1) * 0.3, pz = Math.floor(i / cols) * step;
       data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0], i * 28);
@@ -73,11 +75,11 @@ export default async (THREE: typeof T, TSL: any) => {
     const mesh = new THREE.Mesh(g, makeSkinnedMaterial({ spec, modelHeight: m.height, height: H, anim: tex, twoClips: false }));
     mesh.frustumCulled = false; scene.add(mesh);
     xs.push(x);
-    x += cols * step + Math.max(2, R * 0.6);
+    x += (cols - 1) * step + R * 0.5 + 2.5;
   }
   const cx = x / 2 - 1;
-  const dist = Number(process.env.DIST ?? 120);
-  const camera = new THREE.PerspectiveCamera(Number(process.env.FOV ?? 50), Number(process.env.ASPECT ?? 16 / 9), 0.5, 2000);
+  const dist = Number(process.env.DIST ?? 85);
+  const camera = new THREE.PerspectiveCamera(Number(process.env.FOV ?? 38), Number(process.env.ASPECT ?? 16 / 9), 0.5, 2000);
   camera.position.set(cx, Math.sin(0.98) * dist, 2 + Math.cos(0.98) * dist);
   camera.lookAt(cx, 0, 2);
   const frames = [0, 1].map((t) => ({
