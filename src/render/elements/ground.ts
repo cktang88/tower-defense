@@ -130,7 +130,10 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
   const P: N = positionWorld, xz: N = P.xz, T: N = elementTime;
   const pix: N = length(fwidth(xz)).max(1e-3);
   const M: N = Fn(() => {
-    const col: N = vec3(o.color).toVar(), rough: N = float(o.rough).toVar(), emi: N = vec3(o.emissive).toVar(), nrm: N = vec3(o.normal).toVar();
+    // assigned, not `toVar(input)`: that is built where it is first read, which would be inside the branch below, and
+    // every pixel outside the branch would then be black
+    const col: N = vec3(0).toVar(), rough: N = float(0).toVar(), emi: N = vec3(0).toVar(), nrm: N = vec3(0, 1, 0).toVar();
+    col.assign(o.color); rough.assign(o.rough); emi.assign(o.emissive); nrm.assign(o.normal);
     const rd: N = saturate(o.road).toVar(), pixV = pix.toVar();
     // the gorge floor under a bridge shares its cells with the deck: nothing lands down there
     If(groundLive.greaterThan(0.5).and(P.y.greaterThan(CHASM_FLOOR + 8)), () => {
