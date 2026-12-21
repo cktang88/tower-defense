@@ -89,3 +89,15 @@ test('a rebuilt bridge holds long enough to cross: constant blasts cannot stall 
   for (let k = 0; k < 90 * 30; k++) { for (let b = 0; b < 30; b++) w.explode(br.x, 0, br.z, 5, 0, 'fire', 0, 1, 0, false); w.tick(1 / 30); }
   assert.ok(!w.eAlive[orc] || w.eS[orc] > sOn + 24, `the orc crossed (or fell) instead of waiting forever at s=${w.eS[orc].toFixed(1)} (bridge at ${sOn})`);
 });
+
+test('back-to-back black holes cannot pin a heavy forever (hold has a break-free window like freeze)', () => {
+  const w = new World(generateMap(3), 3);
+  w.heroEnabled = false;
+  const j = w.spawn(ENEMY_INDEX.juggernaut, 2, AFFIX.shielded, 1, 40);
+  const s0 = w.eS[j];
+  for (let k = 0; k < 30 * 30; k++) {
+    if (k % 15 === 0) w.singularity(w.eX[j], w.eY[j] + 2, w.eZ[j], 5.5, 3, 1, 0); // a vortex bolt firing on it
+    w.tick(1 / 30);
+  }
+  assert.ok(w.eS[j] > s0 + 10, `the juggernaut kept marching (s ${s0.toFixed(1)} -> ${w.eS[j].toFixed(1)})`);
+});

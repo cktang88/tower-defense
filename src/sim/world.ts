@@ -20,6 +20,8 @@ const MAX_FIELDS = 400;
 const MAX_FAMILIARS = 500;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
 const BRIDGE_GRACE = 5;
+/** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
+const HEAVY_HOLD = 4, HEAVY_BREAK = 2.5;
 
 export interface Proj extends Projectile {
   element2?: ElementId;
@@ -143,6 +145,9 @@ export class World implements HordeView {
   eBestS = new Float32Array(MAX_ENEMIES);
   eVuln = new Float32Array(MAX_ENEMIES);
   ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2
+  /** heavies pinned by black holes: world time before which they can't be held again, and the tick last counted */
+  eNextHold = new Float64Array(MAX_ENEMIES);
+  private eHoldTick = new Float64Array(MAX_ENEMIES);
   eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   /** path-segment hints for pathPointHint (look-ahead point, current point); results are identical to pathPoint */
@@ -260,7 +265,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHoldTick[i] = -1;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -1753,7 +1758,16 @@ export class World implements HordeView {
           }
           this.hurt(i, base * 1.2 * dt, 'gravity', f.towerId, false, 2, true);
           this.eFx[i] |= 16;
-          if (def.mass >= 6) { this.eStun[i] = Math.max(this.eStun[i], 0.05); continue; }
+          if (def.mass >= 6) {
+            // pinned, but like freeze with a break-free window: back-to-back vortex shots used to
+            // hold a shielded juggernaut in place forever and the wave could never end
+            if (this.time >= this.eNextHold[i]) {
+              this.eStun[i] = Math.max(this.eStun[i], 0.05);
+              if (this.eHoldTick[i] !== this.time) { this.eHoldTick[i] = this.time; this.eHeld[i] += dt; }
+              if (this.eHeld[i] >= HEAVY_HOLD) { this.eHeld[i] = 0; this.eNextHold[i] = this.time + HEAVY_BREAK; }
+            }
+            continue;
+          }
           const pull = (16 / def.mass) * dt;
           if (d < f.radius * 0.45) {
             // caught: lifted into orbit around the core, stunned
