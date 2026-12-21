@@ -92,7 +92,13 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const sputter = max(0, sin(uTime.mul(23)).mul(sin(uTime.mul(7.3)))).mul(0.5).add(0.06);
   const alive = mix(float(1), sputter, sDis);
   const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35)).add(sLv);
-  const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost).mul(float(1).sub(sWreck));
+  const eRaw = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost).mul(float(1).sub(sWreck));
+  // crystals/crowns: keep the hue (push pale glows toward their element colour) and cap the peak
+  // channel at ~2.2 so bright parts bloom as coloured crackle, never a white blob
+  const ePeak = max(max(eRaw.x, eRaw.y), max(eRaw.z, 0.0001));
+  const eLum = eRaw.x.mul(0.3).add(eRaw.y.mul(0.55)).add(eRaw.z.mul(0.15));
+  const eSat = max(mix(vec3(eLum), eRaw, 1.35), vec3(0));
+  const eBase = eSat.mul(float(2.2).div(ePeak).min(1));
   // a few dull embers along the broken rim of a wrecked stump (low, not a flame)
   const rimK = smoothstep(0.45, 0.0, jc.sub(p.y)).mul(sWreck);
   const embers = smoothstep(0.45, 0.8, mx_noise_float(vec3(p.x.mul(4.1), p.y.mul(4.1), p.z.mul(4.1).add(uTime.mul(0.3)))));

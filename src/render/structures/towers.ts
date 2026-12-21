@@ -34,6 +34,12 @@ export interface TowerInst {
 const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _c = new THREE.Color();
+const _hsl = { h: 0, s: 0, l: 0 };
+/** Push a colour to full saturation at mid lightness (pale element colours would bloom to white). */
+function saturate(c: THREE.Color): THREE.Color {
+  c.getHSL(_hsl);
+  return c.setHSL(_hsl.h, Math.max(_hsl.s, 0.85), Math.min(_hsl.l, 0.55));
+}
 
 /** Build the object hierarchy for a design. `mat` overrides the material (ghost). */
 export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows = true): TowerInst {
@@ -237,7 +243,8 @@ export class TowerRenderer {
       const st = inst.st;
       const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
       const evo = inst.design.evolution ? 1 : 0;
-      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (0.5 + t.level * 0.04 + evo * 0.2));
+      // element-tinted (fully saturated) and capped so the crown halo reads as colour, never a white blob
+      saturate(_c.setHex(ELEMENTS[t.recipe.element].color)).multiplyScalar(Math.min(0.55, k * (0.32 + t.level * 0.02 + evo * 0.08)));
       this.halos.set(hi++, _v.x, _v.y, _v.z, 1.8 + t.level * 0.1 + st.fire * 0.6 + evo * 1.0, _c, 1);
       if (evo && hi < this.halos.n) {
         // evolutions get a wide gold corona behind the element glow
@@ -362,10 +369,10 @@ export class TowerRenderer {
         const r = Math.random;
         switch (e.kind) {
           case 'smoke': this.smoke.emit(_v.x + (r() - 0.5) * 0.2, _v.y, _v.z + (r() - 0.5) * 0.2, (r() - 0.5) * 0.3, 0.9 + r() * 0.4, (r() - 0.5) * 0.3, 3.2, 0.5, _c.multiplyScalar(0.8), 3.5); break;
-          case 'ember': this.sparks.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.8, 1.5 + r() * 1.5, (r() - 0.5) * 0.8, 1.2, 0.09, _c.multiplyScalar(4), -0.5); break;
+          case 'ember': this.sparks.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.8, 1.5 + r() * 1.5, (r() - 0.5) * 0.8, 1.2, 0.09, _c.multiplyScalar(2.2), -0.5); break;
           case 'spark': {
             const a = r() * 6.283;
-            this.sparks.emit(_v.x, _v.y, _v.z, Math.cos(a) * 2.5, 1 + r() * 2, Math.sin(a) * 2.5, 0.35, 0.08, _c.multiplyScalar(6), -0.6);
+            this.sparks.emit(_v.x, _v.y, _v.z, Math.cos(a) * 2.5, 1 + r() * 2, Math.sin(a) * 2.5, 0.35, 0.08, _c.multiplyScalar(2.4), -0.6);
             break;
           }
           case 'bubble': this.sparks.emit(_v.x + (r() - 0.5) * 0.4, _v.y, _v.z + (r() - 0.5) * 0.4, 0, 0.4 + r() * 0.3, 0, 0.9, 0.07, _c.multiplyScalar(2.5), 1.5); break;
@@ -388,7 +395,7 @@ export class TowerRenderer {
         }
         if (!st.disabled || r() < 0.2) {
           const a = r() * 6.283;
-          _c.setRGB(1, 0.45 + r() * 0.3, 0.1).multiplyScalar(5);
+          _c.setRGB(1, 0.4 + r() * 0.25, 0.08).multiplyScalar(2.4);
           this.sparks.emit(_v.x, _v.y, _v.z, Math.cos(a) * 2, 2 + r() * 3, Math.sin(a) * 2, 0.6 + r() * 0.4, 0.07, _c, -0.5);
         }
       }
@@ -396,7 +403,7 @@ export class TowerRenderer {
   }
 
   private burst(x: number, y: number, z: number, hex: number, n: number, speed: number) {
-    _c.setHex(hex).multiplyScalar(5);
+    saturate(_c.setHex(hex)).multiplyScalar(2.4);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, u = Math.random() * 2 - 1;
       const s = Math.sqrt(1 - u * u);

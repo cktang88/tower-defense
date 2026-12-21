@@ -15,7 +15,7 @@ export interface ElementStyle {
 
 export const STYLE: Record<ElementId, ElementStyle> = {
   fire: {
-    id: 'fire', crystal: 0xff5a10, glow: 0xff7a22, glowI: 3.2,
+    id: 'fire', crystal: 0xff5a10, glow: 0xff7a22, glowI: 2.8,
     stone: 0x7c7468, stone2: 0x665f56, stoneRough: 0.85,
     trim: 0xc08a3c, trimRough: 0.35, trimMetal: 1,
     roof: 0x6e4034, roof2: 0x5a352c, cloth: 0x8e1b1b,
@@ -27,13 +27,13 @@ export const STYLE: Record<ElementId, ElementStyle> = {
     roof: 0x4f6a84, roof2: 0x445c74, cloth: 0x1e3a66,
   },
   lightning: {
-    id: 'lightning', crystal: 0x9fb0ff, glow: 0x8c9cff, glowI: 3.0,
+    id: 'lightning', crystal: 0x7f9bff, glow: 0x5f86ff, glowI: 2.6,
     stone: 0x7a7468, stone2: 0x645f57, stoneRough: 0.85,
     trim: 0xc0703a, trimRough: 0.32, trimMetal: 1,
     roof: 0x4e5360, roof2: 0x444955, cloth: 0x26306e,
   },
   gravity: {
-    id: 'gravity', crystal: 0x7a3cff, glow: 0x8a4dff, glowI: 3.4,
+    id: 'gravity', crystal: 0x7a3cff, glow: 0x8a4dff, glowI: 3.0,
     stone: 0x4e4a50, stone2: 0x3e3a42, stoneRough: 0.7,
     trim: 0x34303c, trimRough: 0.4, trimMetal: 0.9,
     roof: 0x3e3648, roof2: 0x352e3e, cloth: 0x3a1d5a,
