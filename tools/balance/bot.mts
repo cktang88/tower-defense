@@ -4,7 +4,8 @@ const store: Record<string,string> = {};
 const { Game } = await import('/home/user/tower-defense/src/game/game');
 const { recipeCost } = await import('/home/user/tower-defense/src/sim/recipe');
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
-const g = new Game(); g.newRun(seed);
+const asc = Number(process.argv[4] || 0);
+const g = new Game(); g.newRun(seed, { ascension: asc });
 g.toast = () => {};
 // candidate spots scored by path coverage
 const spots: { x: number; z: number; s: number }[] = [];
@@ -20,15 +21,43 @@ let steps = 0;
 while (steps++ < 5e6) {
   const r = g.run;
   if (r.phase === 'victory' || r.phase === 'defeat') break;
+  if (r.phase === 'draft' && mode === 'smart') {
+    const d = r.draft!;
+    const score = (c: any) => c.kind === 'relic' ? 3 : c.kind === 'part' ? 2.5 : c.kind === 'event' ? (c.id === 'tithe' || c.id === 'bounty' ? 2.8 : 0) : c.kind === 'gold' ? 1 : 0.5;
+    let best = 0; d.forEach((c, i) => { if (score(c) > score(d[best])) best = i; });
+    g.chooseDraft(best); continue;
+  }
   if (r.phase === 'draft') { const d = r.draft!; let i = d.findIndex(c => c.kind === 'relic'); if (i < 0) i = d.findIndex(c => c.kind === 'gold'); g.chooseDraft(Math.max(0, i)); continue; }
+  if (r.phase === 'build' && mode === 'smart') {
+    // upgrade blueprints to the best unlocked evolution recipes
+    const evo = [
+      { delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'explosive'], when: 'hit', what: 'recast' },
+      { delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'bounce'], when: 'kill', what: 'chain' },
+      { delivery: 'bolt', element: 'gravity', mods: ['vortex', 'rapid'], when: 'kill', what: 'singularity' },
+      { delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' },
+      { delivery: 'beam', element: 'arcane', mods: ['orbit', 'multishot'], when: 'crit', what: 'shards' },
+      { delivery: 'arc', element: 'lightning', mods: ['multishot', 'chain'], when: 'hit', what: 'chain' },
+      { delivery: 'cannon', element: 'fire', mods: ['split', 'multishot', 'explosive'], when: 'none', what: 'nova' },
+      { delivery: 'bolt', element: 'fire', mods: ['split', 'rapid', 'explosive'], when: 'kill', what: 'nova' },
+    ] as any[];
+    let k = 0;
+    for (const e of evo) if (g.recipeUnlocked(e) && k < 4) { if (e.mods.length <= 3) r.blueprints[k++] = e; }
+    for (const t of g.world.towers) {
+      const tier = (await import('/home/user/tower-defense/src/sim/specs')).pendingSpecTier(t.level, t.specs);
+      if (tier >= 0) g.chooseSpec(t.id, ['barrage', 'tempest', 'cataclysm'][tier]);
+    }
+    const top = [...g.world.towers].sort((a, b) => b.level - a.level);
+    for (const [id, n] of Object.entries(r.cores)) for (let c = 0; c < (n as number); c++) { const t = top.find((t) => (t.cores?.length ?? 0) < 2); if (t) g.socketCore(t.id, id); }
+  }
   if (r.phase === 'build') {
     // spend
     for (let guard = 0; guard < 50; guard++) {
       const bps = r.blueprints.filter(b => g.recipeUnlocked(b));
-      const bp = bps[(g.world.towers.length) % bps.length];
+      const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
+      const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
       const cost = recipeCost(bp);
       const lowest = [...g.world.towers].sort((a, b) => a.level - b.level)[0];
-      const wantTower = g.world.towers.length < 4 + r.wave * (mode === 'naive' ? 0.6 : 1) || !lowest || g.levelCost(lowest) > cost * 1.5;
+      const wantTower = g.world.towers.length < 4 + r.wave * 0.6 || !lowest || g.levelCost(lowest) > cost * 1.5;
       if (wantTower && g.world.gold >= cost) {
         const sp = spots.find(s => g.canPlace(s.x, s.z)); if (!sp) break;
         g.placeTower(bp, sp.x, sp.z);

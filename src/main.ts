@@ -138,6 +138,7 @@ class App {
         this.rig.dist = this.rig.wantDist = ts.length > 4 ? 85 : 55;
       }
     }
+    for (const t of this.game.world.towers) this.env?.clearArea?.(t.x, t.z, 3.2);
     if (flags.cam) {
       const [x, y, z, tx, ty, tz] = flags.cam.split(',').map(Number);
       const off = new THREE.Vector3(x - tx, y - ty, z - tz);
@@ -313,7 +314,7 @@ class App {
     if (st.placing !== null) {
       const r = g.run.blueprints[st.placing];
       const t = g.placeTower(r, x, z);
-      if (t) this.sfx.play('build');
+      if (t) { this.sfx.play('build'); this.env?.clearArea?.(t.x, t.z, 3.2); }
       if (t && !this.rig.keys.has('shift') && g.world.gold < recipeCost(r)) st.placing = null;
       this.ui.render();
       return;
