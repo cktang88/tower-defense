@@ -7,6 +7,7 @@ import { ELEMENTS } from '../../sim/components';
 import { designTower, designKey, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
+import { loadKit } from './kit';
 import { hashStr } from './geo';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; selOnly: boolean; wreckOnly: boolean }
@@ -188,6 +189,7 @@ export class TowerRenderer {
 
   constructor(engine: Engine) {
     this.engine = engine;
+    void loadKit(); // CC0 kit pieces: towers rebuild with them once loaded (design keys carry the kit version)
     this.shadows = engine.renderer.shadowMap.enabled;
     this.group.name = 'towers';
     engine.scene.add(this.group);
@@ -211,11 +213,12 @@ export class TowerRenderer {
       const lv = Math.max(1, Math.min(10, Math.round(t.level)));
       const key = designKey(t.recipe, lv, t.specs);
       if (inst && inst.design.key !== key) {
-        const keep = { yaw: inst.yaw, pitchA: inst.pitchA };
+        const keep = { yaw: inst.yaw, pitchA: inst.pitchA, key: inst.design.key };
         this.remove(t.id);
         inst = this.add(t);
         inst.yaw = keep.yaw; inst.pitchA = keep.pitchA;
-        this.burst(t.x, t.y + inst.design.height * 0.5, t.z, ELEMENTS[t.recipe.element].glow, 40, 4);
+        // level / spec / evolution change (not just the kit arriving): celebrate
+        if (keep.key.split('#k')[0] !== key.split('#k')[0]) this.burst(t.x, t.y + inst.design.height * 0.5, t.z, ELEMENTS[t.recipe.element].glow, 40, 4);
       }
       if (!inst) inst = this.add(t);
       inst.root.position.set(t.x, t.y, t.z);

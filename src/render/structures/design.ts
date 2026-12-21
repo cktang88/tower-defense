@@ -3,6 +3,7 @@
 // The output is a handful of merged geometries (static base, yaw head, pitch, recoil) plus a few
 // animated parts, so a tower costs ~4-8 draw calls. Designs are cached by recipe+level.
 import * as THREE from 'three/webgpu';
+import { kit, kitVersion, type KitId } from './kit';
 import type { Recipe, ModId, ElementId } from '../../sim/components';
 import {
   GeoBuilder, T, chamferBox, box, cyl, cone, sphere, torus, octa, lathe, crystal, crystalCluster,
@@ -91,7 +92,7 @@ export function recipeKey(r: Recipe) {
 
 /** Cache key of a tower model: recipe + level + chosen specialisations. */
 export function designKey(r: Recipe, level: number, specs: readonly string[] = []) {
-  return `${recipeKey(r)}#${Math.max(1, Math.min(10, Math.round(level)))}#${specs.join(',')}`;
+  return `${recipeKey(r)}#${Math.max(1, Math.min(10, Math.round(level)))}#${specs.join(',')}#k${kitVersion()}`;
 }
 
 export function designTower(r: Recipe, level = 1, specs: readonly string[] = []): TowerDesign {
@@ -118,6 +119,7 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
   elementDress(ctx, ctx.el, false);
   if (ctx.el2) graft(ctx);
   modDress(ctx);
+  kitDress(ctx);
   triggerPlate(ctx);
   auraDress(ctx);
   for (const sp of specs) specDress(ctx, sp);
@@ -193,12 +195,15 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.55);
     const h = 1.9 + lift(c);
-    stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: Math.round(h * 3.1), blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
-    for (let i = 0; i < 4; i++) slit(b, 1.27, y0 + h * 0.55, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.12, { c: 0x120c08, r: 1, e: 0.6, ec: s.glow }, s.stone2);
     const top = y0 + h;
-    corbelRing(b, { r: 1.3, y: top + 0.05, count: 16, size: 0.22, stone: s.stone2 });
-    b.add(cyl(1.5, 1.32, 0.18, 16), T(0, top + 0.2, 0), { c: s.stone, r: s.stoneRough });
-    crenelRing(b, { r: 1.52, y: top + 0.29, count: 10, mh: 0.36, thick: 0.26, stone: s.stone, stone2: s.stone2 });
+    // CC0 kit body (KayKit hex watchtower base) when loaded; procedural masonry otherwise
+    if (!kitBody(c, 'tower_base', y0, h + 0.55, 3.1, 0.12)) {
+      stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: Math.round(h * 3.1), blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+      for (let i = 0; i < 4; i++) slit(b, 1.27, y0 + h * 0.55, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.12, { c: 0x120c08, r: 1, e: 0.6, ec: s.glow }, s.stone2);
+      corbelRing(b, { r: 1.3, y: top + 0.05, count: 16, size: 0.22, stone: s.stone2 });
+      b.add(cyl(1.5, 1.32, 0.18, 16), T(0, top + 0.2, 0), { c: s.stone, r: s.stoneRough });
+      crenelRing(b, { r: 1.52, y: top + 0.29, count: 10, mh: 0.36, thick: 0.26, stone: s.stone, stone2: s.stone2 });
+    }
     // wooden deck
     for (let i = -3; i <= 3; i++) b.add(box(0.36, 0.06, 2.4 * Math.sqrt(Math.max(0.1, 1 - (i / 3.6) ** 2))), T(i * 0.38, top + 0.33, 0), woodP);
     c.bodyR = 1.32; c.bodyTop = top + 0.3;
@@ -399,8 +404,10 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.5, 0);
     const h = 1.15 + lift(c);
-    stoneRing(b, { r: 1.25, rTop: 1.15, y0, h, courses: Math.max(4, Math.round(h * 3.4)), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
     const top = y0 + h;
+    if (!kitBody(c, 'tower_base', y0, h + 0.5, 2.8, 0.1)) {
+      stoneRing(b, { r: 1.25, rTop: 1.15, y0, h, courses: Math.max(4, Math.round(h * 3.4)), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+    }
     b.add(cyl(1.3, 1.2, 0.16, 20), T(0, top + 0.08, 0), stoneP(s));
     const copper: Paint = { c: 0xc0703a, r: 0.3, m: 1, h: 0.5 };
     const ceramic: Paint = { c: 0xd9d0bd, r: 0.4, j: 0.04 };
@@ -1200,6 +1207,91 @@ function modDress(c: Ctx) {
 
 // Level aura: floating rune rings (L3 / L6 / L9) and orbiting runestones (L8+), merged into one
 // slowly spinning part so a maxed tower costs one extra draw call. Reads as "power" from far away.
+// ============================================================ CC0 kit dressing
+// KayKit pieces (see kit.ts / docs/research/assets.md) merged into the tower's static geometry: they add
+// hand-modelled detail and delivery-specific props without extra draw calls. Before the kit has loaded
+// (or if it fails) towers keep their procedural look.
+
+/** Use a kit building as the tower body: footprint width `w`, height `h` from `y0` (stretched to fit). */
+function kitBody(c: Ctx, id: KitId, y0: number, h: number, w: number, sink = 0): boolean {
+  const k = kit(id);
+  if (!k) return false;
+  const sxz = w / Math.max(k.size.x, k.size.z);
+  const sy = h / k.size.y;
+  const cx = (k.box.min.x + k.box.max.x) / 2, cz = (k.box.min.z + k.box.max.z) / 2;
+  c.base.push(T(0, y0 - sink, 0, 0, Math.PI / 6, 0, sxz, sy, sxz));
+  c.base.add(k.geo, T(-cx, -k.box.min.y, -cz), { c: 0xffffff, vc: true, smooth: true, j: 0.03, r: 0.88 });
+  c.base.pop();
+  return true;
+}
+
+/** Merge kit piece `id` into builder `b`, base on y, scaled so its height is `h` (or `s` uniform scale). */
+function kitAdd(b: GeoBuilder, id: KitId, x: number, y: number, z: number, ry: number, o: { h?: number; w?: number; s?: number; tint?: number; rx?: number; rz?: number } = {}): boolean {
+  const k = kit(id);
+  if (!k) return false;
+  const s = o.s ?? (o.h ? o.h / k.size.y : o.w ? o.w / Math.max(k.size.x, k.size.z) : 1);
+  const cx = (k.box.min.x + k.box.max.x) / 2, cz = (k.box.min.z + k.box.max.z) / 2;
+  b.push(T(x, y, z, o.rx ?? 0, ry, o.rz ?? 0, s));
+  b.add(k.geo, T(-cx, -k.box.min.y, -cz), { c: o.tint ?? 0xffffff, vc: true, smooth: true, j: 0.03, r: 0.85 });
+  b.pop();
+  return true;
+}
+
+function kitDress(c: Ctx) {
+  if (!kit('barrel')) return;
+  const b = c.base, L = c.level;
+  const fr = c.footR, ft = c.footTop;
+  // ring placement around the foundation, leaving the front (+z) clear for the trigger plate
+  const at = (a: number, rr = fr + 0.45) => [Math.sin(a) * rr, Math.cos(a) * rr] as const;
+  const prop = (id: KitId, a: number, o: { h?: number; w?: number; rr?: number; yaw?: number } = {}) => {
+    const [x, z] = at(a, o.rr);
+    kitAdd(b, id, x, 0, z, a + (o.yaw ?? 0) + c.rnd() * 0.5, o);
+  };
+  // wall torches on the body (two, flanking the back) and kit rocks bedding the foundation
+  const tr = Math.max(c.bodyR, 0.7) + 0.02;
+  for (const a of [Math.PI * 0.75, -Math.PI * 0.75]) kitAdd(b, 'd_torch', Math.sin(a) * tr, Math.min(c.bodyTop - 0.7, ft + 1.6), Math.cos(a) * tr, a, { h: 0.55 });
+  for (let i = 0; i < 3; i++) prop((['rock_a', 'rock_b', 'rock_c'] as const)[i], 1.9 + i * 1.2, { w: 0.5 + c.rnd() * 0.25, rr: fr + 0.15 });
+  switch (c.r.delivery) {
+    case 'bolt':
+      prop('weaponrack', Math.PI * 0.62, { h: 0.85 });
+      prop('crate', -Math.PI * 0.6, { h: 0.5 });
+      prop('barrel', Math.PI * 0.95, { h: 0.6 });
+      break;
+    case 'cannon':
+      for (let i = 0; i < 3; i++) prop('boulder', -Math.PI * 0.55 + i * 0.22, { w: 0.42, rr: fr + 0.35 + (i % 2) * 0.3 });
+      prop('barrel', Math.PI * 0.6, { h: 0.6 });
+      prop('d_keg', Math.PI * 0.82, { h: 0.55 });
+      break;
+    case 'beam':
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const [x, z] = at(a, fr - 0.05); kitAdd(b, 'h_pillar', x, ft - 0.05, z, a, { h: 1.1 }); }
+      break;
+    case 'arc':
+      for (const a of [Math.PI * 0.6, -Math.PI * 0.6]) prop('h_lantern', a, { h: 1.2 });
+      prop('crate', Math.PI, { h: 0.5 });
+      break;
+    case 'nova':
+      prop('h_shrine', Math.PI, { h: 0.9, rr: fr + 0.5 });
+      break;
+    case 'mine':
+      // the shaft head: a squat kit mine building behind the press
+      kitAdd(b, 'mine', 0, 0, -fr - 0.6, Math.PI, { w: 2.4 });
+      prop('stone_pile', Math.PI * 0.55, { w: 0.9 });
+      prop('barrel', -Math.PI * 0.6, { h: 0.6 });
+      break;
+    case 'summon':
+      // kennel / portal: a crypt behind the kiln and a gate arch standing in front of the mouth
+      kitAdd(b, 'h_crypt', 0, 0, -fr - 0.9, 0, { w: 2.2 });
+      for (const a of [Math.PI * 0.7, -Math.PI * 0.7]) prop('h_post_skull', a, { h: 1.0 });
+      break;
+    case 'meteor':
+      prop('scaffolding', Math.PI * 0.78, { h: 1.6, rr: fr + 0.6 });
+      prop('d_chest', -Math.PI * 0.62, { h: 0.45 });
+      break;
+  }
+  // tier regalia from kit pieces: L5+ a war flag on the body, L8+ a stacked banner
+  if (L >= 5) kitAdd(b, 'flag', -tr * 0.7, c.bodyTop - 0.05, -tr * 0.7, Math.PI * 0.25, { h: 1.1 + (L >= 8 ? 0.5 : 0) });
+}
+
 // Siege: fallen masonry scattered around the foot, shown only while the tower is wrecked.
 function wreckRubble(c: Ctx) {
   const s = c.el;
