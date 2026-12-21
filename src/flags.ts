@@ -1,5 +1,5 @@
 // URL flags: ?fast=1 (no post/rollshade/shadows, for headless tests), ?quality=low|high|ultra,
-// ?seed=N, ?wave=N (start at wave N), ?demo=NAME (auto-build a showcase), ?biome=barrows|frost|inferno,
+// ?seed=N, ?layout=N (map layout index, see MAP_LAYOUTS), ?wave=N (start at wave N), ?demo=NAME (auto-build a showcase), ?biome=barrows|frost|inferno,
 // ?webgl=1 (force WebGL2 backend), ?nofx=1, ?noshadows=1, ?paused=1, ?cam=x,y,z,tx,ty,tz
 const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 const b = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
@@ -8,6 +8,7 @@ export const flags = {
   fast: b('fast'),
   quality: q.get('quality') || '',
   seed: Number(q.get('seed') || 0) || 0,
+  layout: q.get('layout') !== null && Number.isFinite(Number(q.get('layout'))) ? Number(q.get('layout')) : undefined,
   wave: Number(q.get('wave') || 0) || 0,
   demo: q.get('demo') || '',
   biome: q.get('biome') || '',

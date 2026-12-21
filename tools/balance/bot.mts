@@ -5,7 +5,9 @@ const { Game } = await import('/home/user/tower-defense/src/game/game');
 const { recipeCost } = await import('/home/user/tower-defense/src/sim/recipe');
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
-const g = new Game(); g.newRun(seed, { ascension: asc });
+// optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
+const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
+const g = new Game(); g.newRun(seed, { ascension: asc, layout });
 g.toast = () => {};
 // candidate spots scored by path coverage
 const spots: { x: number; z: number; s: number }[] = [];
@@ -75,4 +77,4 @@ while (steps++ < 5e6) {
   }
 }
 console.log(log.join('\n'));
-console.log('RESULT', seed, mode, g.run.phase, 'wave', g.run.wave);
+console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

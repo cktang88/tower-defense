@@ -353,6 +353,9 @@ export class World implements HordeView {
         this.eSegA[i] = pathPointHint(p, this.eS[i] + 3.5, P, this.eSegA[i]);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
+        // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
+        const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
+        if (ahead < 3) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         const hh = this.hero;
         if (hh.hold > 0 && hh.respawn <= 0) {

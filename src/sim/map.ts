@@ -23,6 +23,7 @@ export type BiomeId = 'barrows' | 'frost' | 'inferno';
 export interface MapData {
   seed: number;
   biome: BiomeId;
+  layout: number; // index into LAYOUTS
   heights: Float32Array; // (GRID+1)^2
   paths: Path[];
   roadMask: Float32Array; // (GRID+1)^2, 1 on the road
@@ -62,42 +63,163 @@ function samplePath(ctrl: [number, number][]): { pts: Float32Array; cum: Float32
   return { pts, cum, length: cum[n - 1] };
 }
 
-const LAYOUTS: [number, number][][][] = [
-  [
-    [[-92, 92], [-70, 70], [-62, 40], [-40, 22], [-30, 0], [-34, -24], [-20, -46], [-6, -60], [0, -66]],
-    [[94, 88], [74, 66], [50, 58], [36, 34], [30, 8], [36, -18], [22, -44], [6, -60], [0, -66]],
-    [[4, 98], [8, 76], [-6, 56], [-2, 34], [0, 10], [2, -16], [-4, -40], [0, -66]],
-  ],
-  // the Serpent: a long switchback centre road, flanks hug the mountains
-  [
-    [[-94, 60], [-80, 36], [-74, 8], [-66, -20], [-50, -40], [-28, -56], [-10, -62], [0, -66]],
-    [[94, 60], [80, 36], [74, 8], [66, -20], [50, -40], [28, -56], [10, -62], [0, -66]],
-    [[0, 98], [-30, 84], [-36, 64], [10, 56], [36, 42], [20, 24], [-14, 16], [-20, -6], [10, -22], [14, -42], [0, -66]],
-  ],
-  // the Funnel: all three hosts converge into one trunk road (horde compression)
-  [
-    [[-90, 94], [-64, 72], [-40, 56], [-14, 40], [-4, 24], [0, 4], [-2, -20], [2, -44], [0, -66]],
-    [[90, 94], [64, 72], [40, 56], [14, 40], [4, 24], [0, 4], [2, -20], [-2, -44], [0, -66]],
-    [[0, 98], [-6, 80], [6, 62], [0, 44], [0, 24], [0, 4], [0, -20], [0, -44], [0, -66]],
-  ],
-  // the Crossing: roads braid past each other over the chasm
-  [
-    [[-92, 92], [-60, 80], [-20, 64], [20, 40], [34, 16], [24, -10], [-6, -30], [-14, -50], [0, -66]],
-    [[92, 92], [60, 80], [20, 64], [-20, 40], [-34, 16], [-24, -10], [6, -30], [14, -50], [0, -66]],
-    [[0, 98], [2, 80], [-4, 60], [0, 40], [2, 18], [-2, -4], [0, -30], [0, -66]],
-  ],
-];
-export const LAYOUT_NAMES = ['The Three Roads', 'The Serpent', 'The Funnel', 'The Crossing'];
-export const layoutIndex = (seed: number) => (seed === 7 || seed <= 1 ? 0 : ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 7919) % LAYOUTS.length);
+type Pt = [number, number];
 
-export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
-  const layout = LAYOUTS[layoutIndex(seed)];
-  const paths: Path[] = layout.map((ctrl, id) => {
-    const jittered = ctrl.map(([x, z], i) =>
-      i === 0 || i === ctrl.length - 1 ? [x, z] as [number, number]
-        : [x + (fbm(x * 0.05, z * 0.05, seed + id) - 0.5) * 10, z + (fbm(z * 0.05, x * 0.05, seed + 9) - 0.5) * 6] as [number, number]);
-    const s = samplePath(jittered);
-    return { id, ...s, spawn: { x: jittered[0][0], z: jittered[0][1] } };
+/** points on a circle around (cx, cz): angles in degrees, x = cx + r cos a, z = cz + r sin a (decreasing a = clockwise seen from above, +z up) */
+function arc(cx: number, cz: number, r: number, a0: number, a1: number, step = 30): Pt[] {
+  const out: Pt[] = [];
+  const n = Math.max(1, Math.round(Math.abs(a1 - a0) / step));
+  for (let i = 0; i <= n; i++) {
+    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
+    out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+  }
+  return out;
+}
+
+/**
+ * A looping road (prolate trochoid) starting at (x0, z0) heading `deg` (0 = +x, 90 = +z): it advances `adv` metres
+ * per radian while swinging out `d` > adv metres to the left (side 1) or right (side -1), so every turn loops back
+ * over itself in an at-grade crossing. Ends heading `deg` again, 2*pi*adv*turns metres further on.
+ */
+function loops(x0: number, z0: number, deg: number, adv: number, d: number, turns: number, side: 1 | -1 = 1, perTurn = 10): Pt[] {
+  const hx = Math.cos((deg * Math.PI) / 180), hz = Math.sin((deg * Math.PI) / 180);
+  const nx = -hz * side, nz = hx * side;
+  const out: Pt[] = [];
+  const steps = Math.round(turns * perTurn);
+  for (let i = 0; i <= steps; i++) {
+    const t = Math.PI + (i / steps) * turns * Math.PI * 2;
+    const u = adv * (t - Math.PI) - d * Math.sin(t), v = d * (1 + Math.cos(t));
+    out.push([x0 + hx * u + nx * v, z0 + hz * u + nz * v]);
+  }
+  return out;
+}
+
+// every road ends on the fortress gate, approached head-on from the north
+const GATE: Pt[] = [[0, -50], [0, -58], [0, -66]];
+
+export interface LayoutDef {
+  name: string;
+  /** one-line tactical identity for menus */
+  blurb: string;
+  /** control polylines, spawn first, gate last (Catmull-Rom through them) */
+  roads: Pt[][];
+  /** domain-warp amplitude multiplier for per-seed variety (1 = the classic ±5 m) */
+  jitter: number;
+  /** extra ground height (a mountainside, a hill) added to terrain and road bed alike */
+  lift?: (x: number, z: number) => number;
+  /** enemy health multiplier that evens out path length and coverage between layouts */
+  hpMul: number;
+}
+
+// one switchback road down the western mountainside: three legs, two hairpins, then a straight run at the bridge
+const DESCENT: Pt[] = [[-99, 86], [-84, 86], [-44, 86], ...arc(-36, 78, 8, 90, -90, 45), [-50, 70], [-68, 70],
+  ...arc(-76, 62, 8, 90, 270, 45), [-58, 54], [-42, 54], ...arc(-40, 46, 8, 90, 0, 45), [-32, 38], [-30, 16], [-30, -8], [-32, -24], [-20, -40], ...GATE];
+
+export const LAYOUTS: LayoutDef[] = [
+  {
+    name: 'The Three Roads',
+    blurb: 'Three winding roads, three bridges: spread your towers or hold the gate where they meet.',
+    jitter: 1, hpMul: 1,
+    roads: [
+      [[-92, 92], [-74, 74], [-56, 80], [-40, 68], [-48, 52], [-34, 42], [-30, 16], [-32, -8], [-46, -22], [-38, -38], [-18, -44], ...GATE],
+      [[94, 88], [76, 70], [56, 62], [44, 72], [30, 60], [32, 42], [30, 16], [32, -8], [42, -26], [28, -40], [12, -44], ...GATE],
+      [[4, 98], [6, 80], [-10, 66], [4, 54], [0, 42], [0, 16], [0, -10], [10, -22], [-6, -34], ...GATE],
+    ],
+  },
+  {
+    name: 'The Serpent',
+    blurb: 'One long road snakes in deep S-bends from rim to gate; short mountain flanks punish an all-in centre.',
+    jitter: 0.6, hpMul: 1,
+    roads: [
+      [[-94, 56], [-82, 40], [-74, 40], [-70, 16], [-72, -6], [-64, -26], [-48, -40], [-26, -44], ...GATE],
+      [[94, 56], [82, 40], [74, 40], [70, 16], [72, -6], [64, -26], [48, -40], [26, -44], ...GATE],
+      [[0, 98], [-6, 90], [-40, 86], [-52, 76], [-40, 68], [0, 70], [40, 68], [52, 58], [40, 50], [10, 48], [-4, 40],
+        [-6, 16], [-4, -8], [12, -14], [36, -16], [42, -24], [32, -32], [-24, -32], [-36, -38], [-26, -46], ...GATE],
+    ],
+  },
+  {
+    name: 'The Funnel',
+    blurb: 'Three bridges, then the hosts pour into one twisting trunk: splash damage paradise, but nothing else stops them.',
+    jitter: 0.8, hpMul: 1.05,
+    roads: [
+      [[-90, 92], [-66, 74], [-52, 56], [-46, 40], [-44, 16], [-42, -8], [-26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
+      [[90, 92], [66, 74], [52, 56], [46, 40], [44, 16], [42, -8], [26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
+      [[0, 98], [-8, 80], [8, 64], [-2, 48], [0, 38], [0, 16], [-2, -6], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
+    ],
+  },
+  {
+    name: 'The Crossing',
+    blurb: 'Two roads braid over each other at two crossroads; a tower on a crossing hits both hosts twice.',
+    jitter: 0.6, hpMul: 0.95,
+    roads: [
+      [[-92, 92], [-64, 84], [-30, 72], [0, 62], [26, 52], [38, 40], [36, 16], [36, -6], [20, -18], [0, -26], [-20, -34], [-26, -44], [-10, -46], ...GATE],
+      [[92, 92], [64, 84], [30, 72], [0, 62], [-26, 52], [-38, 40], [-36, 16], [-36, -6], [-20, -18], [0, -26], [20, -34], [26, -44], [10, -46], ...GATE],
+      [[0, 98], [-2, 84], [0, 62], [2, 48], [0, 40], [0, 16], [0, -8], [0, -26], [0, -40], ...GATE],
+    ],
+  },
+  {
+    name: 'The Coil',
+    blurb: 'The main road loops over itself three times; towers inside a loop shoot the same host on every lap.',
+    jitter: 0.3, hpMul: 1.1,
+    roads: [
+      [[-97, 58], [-90, 50], ...loops(-82, 46, 0, 7.5, 17, 2), [26, 46], [36, 42], [40, 36], [38, 16], [36, -6],
+        ...loops(30, -12, 180, 5, 12, 1, 1), [-12, -14], [-24, -24], [-22, -40], [-8, -46], ...GATE],
+      [[94, 70], [80, 62], [70, 50], [64, 40], [62, 16], [60, -8], [54, -30], [38, -42], [16, -46], ...GATE],
+    ],
+  },
+  {
+    name: 'The Ring',
+    blurb: 'Every host must circle a walled hill before the gate: the hill sees the whole ring, the ring sees every tower.',
+    jitter: 0.3, hpMul: 1.15,
+    lift: (x, z) => 5 * (1 - smoothstep(4, 11, hypot2(x - 14, z + 30))),
+    roads: [
+      [[-92, 88], [-70, 70], [-56, 56], [-44, 40], [-40, 16], [-36, -6], [-20, -14], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
+      [[2, 98], [-8, 80], [6, 62], [-4, 44], [-6, 16], [-8, -4], [-6, -12], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
+      [[92, 88], [72, 72], [58, 56], [50, 40], [48, 16], [44, -6], [34, -18], ...arc(14, -30, 15, 0, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
+    ],
+  },
+  {
+    name: 'The Descent',
+    blurb: 'Two roads zig-zag down a terraced mountainside: the high terraces outrange everything, the hairpins are killing floors.',
+    jitter: 0.4, hpMul: 1,
+    lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
+    roads: [
+      DESCENT,
+      DESCENT.map(([x, z]): Pt => [-x, z]),
+    ],
+  },
+  {
+    name: 'The Braid',
+    blurb: 'All three hosts knot at a single bridge, then unravel around two islands: break the bridge or garrison the isles.',
+    jitter: 0.5, hpMul: 0.95,
+    roads: [
+      [[-92, 90], [-70, 78], [-40, 74], [-22, 60], [-6, 50], [0, 40], [0, 16], [0, -8], [-14, -16], [-30, -26], [-30, -40], [-12, -46], ...GATE],
+      [[0, 98], [10, 84], [-4, 68], [2, 54], [0, 40], [0, 16], [0, -8], [2, -22], [-2, -36], ...GATE],
+      [[92, 90], [70, 78], [40, 74], [22, 60], [6, 50], [0, 40], [0, 16], [0, -8], [14, -16], [30, -26], [30, -40], [12, -46], ...GATE],
+    ],
+  },
+];
+export const LAYOUT_NAMES = LAYOUTS.map((l) => l.name);
+export const LAYOUT_BLURBS = LAYOUTS.map((l) => l.blurb);
+/** the layout a seed plays on when none is chosen (seed 7 and seeds <= 1 keep the classic Three Roads) */
+export const layoutIndex = (seed: number) => (seed === 7 || seed <= 1 ? 0 : ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 7919) % LAYOUTS.length);
+const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.length) % LAYOUTS.length;
+
+export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed)): MapData {
+  layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
+  const def = LAYOUTS[layout];
+  const lift = def.lift ?? (() => 0);
+  // a smooth per-seed domain warp: shared control points warp identically, so merged trunks stay merged;
+  // spawns and the gate approach stay put
+  const warp = ([x, z]: Pt, i: number, n: number): Pt => {
+    if (i === 0 || i === n - 1) return [x, z];
+    const k = def.jitter * smoothstep(-50, -38, z) * (1 - smoothstep(90, 97, Math.max(Math.abs(x), Math.abs(z))));
+    return [x + (fbm(x * 0.05, z * 0.05, seed) - 0.5) * 10 * k, z + (fbm(z * 0.05, x * 0.05, seed + 9) - 0.5) * 6 * k];
+  };
+  const paths: Path[] = def.roads.map((ctrl, id) => {
+    const warped = ctrl.map((p, i) => warp(p, i, ctrl.length));
+    const s = samplePath(warped);
+    return { id, ...s, spawn: { x: warped[0][0], z: warped[0][1] } };
   });
 
   const chasmZ = (x: number) => 14 + Math.sin(x * 0.045 + seed) * 7 + Math.sin(x * 0.11) * 2.5;
@@ -122,19 +244,19 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
     }
   }
 
+  // a bridge wherever a road crosses the chasm centreline (loops may cross more than once);
+  // roads sharing a crossing share one bridge
   const bridges: MapData['bridges'] = [];
   for (const p of paths) {
-    // find where this path crosses the chasm centreline
     const n = p.pts.length / 2;
     for (let i = 1; i < n; i++) {
       const a = p.pts[i * 2 - 1] - chasmZ(p.pts[i * 2 - 2]);
       const b = p.pts[i * 2 + 1] - chasmZ(p.pts[i * 2]);
-      if (a * b <= 0) {
-        const x = p.pts[i * 2], z = p.pts[i * 2 + 1];
-        const angle = Math.atan2(p.pts[i * 2] - p.pts[i * 2 - 2], p.pts[i * 2 + 1] - p.pts[i * 2 - 1]);
-        bridges.push({ x, z, halfWidth: 3.2, halfLength: 11, angle });
-        break;
-      }
+      if (a * b > 0 || Math.abs(p.pts[i * 2]) > 92) continue;
+      const x = p.pts[i * 2], z = p.pts[i * 2 + 1];
+      if (bridges.some((br) => hypot2(br.x - x, br.z - z) < 6)) continue;
+      const angle = Math.atan2(p.pts[i * 2] - p.pts[i * 2 - 2], p.pts[i * 2 + 1] - p.pts[i * 2 - 1]);
+      bridges.push({ x, z, halfWidth: 3.2, halfLength: 11, angle });
     }
   }
 
@@ -144,7 +266,8 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
     // rolling hills + ridges, terraced into cliffs for that layered highland look
     const n1 = fbm(x * 0.018, z * 0.018, seed, 5);
     const ridge = 1 - Math.abs(fbm(x * 0.03 + 40, z * 0.03, seed + 3, 4) * 2 - 1);
-    let h = n1 * 16 + ridge * ridge * 9 - 6;
+    const up = lift(x, z);
+    let h = n1 * 16 + ridge * ridge * 9 - 6 + up;
     const terr = Math.floor(h / 3.2) * 3.2;
     h = lerp(h, terr + smoothstep(0.6, 1, (h - terr) / 3.2) * 3.2, 0.75);
     // edges rise into mountains that frame the board
@@ -155,7 +278,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
     h = lerp(FORTRESS.h, h, smoothstep(FORTRESS.r, FORTRESS.r + 10, fd));
     // carve the road valley: flat road bed, banks blend to the hills
     const d = roadDist[k];
-    const roadH = Math.min(h, 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2);
+    const roadH = Math.min(h, 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + up);
     const bank = smoothstep(3.2, 13, d);
     if (fd > FORTRESS.r - 3) h = lerp(roadH, Math.max(h, roadH), bank);
     roadMask[k] = 1 - smoothstep(2.6, 4.2, d);
@@ -171,7 +294,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
     }
     heights[k] = h;
   }
-  return { seed, biome, heights, paths, roadMask, chasmZ, bridges };
+  return { seed, biome, layout, heights, paths, roadMask, chasmZ, bridges };
 }
 
 export function heightAt(map: MapData, x: number, z: number): number {

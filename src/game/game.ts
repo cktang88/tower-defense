@@ -2,7 +2,7 @@
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { World } from '../sim/world';
-import { generateMap, heightAt, canBuild, type MapData, type BiomeId } from '../sim/map';
+import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ALL_MODS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
@@ -17,8 +17,12 @@ import {
 
 export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
 
+/** the battlefields a run can be fought on: index = RunState.layout, for menus and `newRun(seed, { layout })` */
+export const MAP_LAYOUTS = LAYOUTS.map((l, id) => ({ id, name: l.name, blurb: l.blurb, roads: l.roads.length }));
+
 export interface RunState {
   seed: number;
+  layout: number; // index into MAP_LAYOUTS (defaults to the seed's own layout)
   wave: number; // waves completed
   phase: Phase;
   unlocked: Set<string>;
@@ -85,19 +89,19 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number } = {}) {
     this.biome = 'barrows';
-    this.map = generateMap(seed, this.biome);
+    this.map = generateMap(seed, this.biome, opts.layout ?? undefined);
     this.world = new World(this.map, seed);
     this.run = {
-      seed, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
+      seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
     };
     const ad = ascensionDiff(this.run.ascension);
-    this.world.diff = { hp: ad.hp, speed: ad.speed, leak: ad.leak, adapt: ad.adapt };
+    this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul, speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
     while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
@@ -648,7 +652,7 @@ export class Game {
     try {
       const r = this.run, w = this.world;
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        v: 1, seed: r.seed, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
+        v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
@@ -668,7 +672,7 @@ export class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const s = JSON.parse(raw);
-      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined });
+      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;

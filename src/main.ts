@@ -15,6 +15,7 @@ import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
 import { HeroRenderer } from './render/hero';
 import { MUZZLE } from './sim/muzzles';
+import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { BarricadeRenderer } from './render/barricades';
 import { MilitiaRenderer } from './render/militia';

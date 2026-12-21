@@ -142,7 +142,7 @@ test('specialisations and permanent multipliers survive recompile', async () => 
 test('every layout is walkable and leaves room to build', () => {
   for (const seed of [7, 2, 3, 5, 6, 9]) {
     const map = generateMap(seed);
-    assert.equal(map.paths.length, 3);
+    assert.ok(map.paths.length >= 2);
     let b = 0;
     for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (canBuild(map, x, z)) b++;
     assert.ok(b > 300, `seed ${seed} buildable ${b}`);
