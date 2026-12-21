@@ -125,7 +125,7 @@ export class InspectView {
     c.position.set(p.px, p.py, p.pz);
     c.near = p.near; c.far = p.dist + 120;
     c.lookAt(p.tx, p.ty, p.tz);
-    c.setViewOffset(100, 100, 4, 5, 100, 100); // face a little left of the vitals, and up: the afflictions run along the bottom
+    c.setViewOffset(100, 100, 2, 5, 100, 100); // face a little left of the vitals, and up: the afflictions run along the bottom
     c.updateMatrixWorld();
   }
 
