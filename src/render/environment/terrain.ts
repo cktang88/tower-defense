@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
-  clamp, length, select,
+  clamp, length, select, fwidth, cameraPosition, atan,
 } from 'three/tsl';
 import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
@@ -78,7 +78,8 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     const ridge = 1 - Math.abs(fbm(x * 0.008 + 3, z * 0.008, seed + 21, 5) * 2 - 1);
     const big = fbm(x * 0.004, z * 0.004, seed + 33, 4);
     const far = sstep(200, 430, Math.hypot(x, z));
-    let m = 26 + ridge * ridge * 95 * (0.4 + big) + fbm(x * 0.05, z * 0.05, seed + 5, 4) * 14;
+    const ridge2 = 1 - Math.abs(fbm(x * 0.022 + 7, z * 0.022, seed + 23, 4) * 2 - 1);
+    let m = 26 + ridge * ridge * 95 * (0.4 + big) + ridge2 * ridge2 * ridge2 * 26 + fbm(x * 0.05, z * 0.05, seed + 5, 4) * 12;
     m *= 1 - far * 0.6;
     // inferno: lower jagged ash ranges; frost: tall
     if (style.id === 'inferno') m *= 0.75;
@@ -173,15 +174,19 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const rockAmt: N = ss(0.3, 0.5, slope.add(rt.x.sub(0.5).mul(0.3)))
     .max(ss(30, 44, P.y.add(rt.x.mul(8))).mul(ss(0.08, 0.25, slope)));
   // strata: discrete layers (each with its own tint), dark crevices between, warped by broad noise
-  const cliff: N = ss(0.4, 0.7, slope);
+  // fade strata detail out where it would alias (far mountains)
+  const strataAA: N = float(1).sub(ss(0.12, 0.45, fwidth(P.y.div(1.7))));
+  const cliff: N = ss(0.4, 0.7, slope).mul(strataAA);
   const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(6)).add(rt2.x.mul(0.6)).div(1.7);
   const layerId: N = strataPhase.floor();
   const lf: N = strataPhase.fract();
   const tint: N = hash(layerId.add(seed * 7.0));
   const tint2: N = hash(layerId.add(91.0 + seed));
   const crevice: N = ss(0.0, 0.35, lf).mul(ss(1.0, 0.75, lf));
-  let rock: N = mix(col(S.rockDark), col(S.rock), tint.mul(0.55).add(rt2.x.mul(0.45)));
-  rock = mix(rock, col(S.rockWarm), ss(0.6, 0.9, tint2).mul(0.6));
+  let rock: N = mix(col(S.rockDark), col(S.rock), mix(float(0.5), tint, strataAA).mul(0.55).add(rt2.x.mul(0.45)));
+  rock = mix(rock, col(S.rockWarm), ss(0.6, 0.9, tint2).mul(0.6).mul(strataAA));
+  // high rock cools and lightens (alpine stone)
+  rock = mix(rock, rock.mul(vec3(0.95, 1.0, 1.1)).mul(1.12), ss(20, 60, P.y));
   rock = rock.mul(mix(float(1), crevice.mul(0.35).add(0.65), cliff));
   rock = rock.mul(ss(0.0, 0.35, cracks).mul(0.3).add(0.7)).mul(ss(0.0, 0.5, cracks2).mul(0.12).add(0.88));
   // lighter top lip of each ledge
@@ -211,15 +216,20 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
 
   // ---- fortress courtyard flagstones
   const fd: N = length(xz.sub(vec2(FORTRESS.x, FORTRESS.z)));
-  const court: N = ss(FORTRESS.r + 1.5, FORTRESS.r - 1.5, fd.add(det.sub(0.5).mul(3)));
+  const court: N = ss(FORTRESS.r + 1.0, FORTRESS.r - 1.0, fd.add(det.sub(0.5).mul(2))).mul(ss(0.75, 0.9, nrm.y));
   const flag: N = nz(xz, 15, 0.6);
   const flagCol: N = mix(col(S.roadDark).mul(0.5), col(S.cobble).mul(flag.z.mul(0.35).add(0.8)).mul(det2.mul(0.2).add(0.85)), ss(0.04, 0.12, flag.y));
-  albedo = mix(albedo, flagCol, court);
+  // kerb ring of darker dressed stone around the courtyard
+  const kerb: N = ss(FORTRESS.r - 2.6, FORTRESS.r - 1.8, fd).mul(ss(FORTRESS.r - 0.6, FORTRESS.r - 1.2, fd));
+  const kerbCol: N = col(S.cobble).mul(0.62).mul(ss(0.04, 0.12, nz(vec2(atan(xz.y.sub(FORTRESS.z), xz.x.sub(FORTRESS.x)).mul(FORTRESS.r * 0.5), fd), 6).y).mul(0.5).add(0.5));
+  albedo = mix(albedo, mix(flagCol, kerbCol, kerb), court);
 
   // ---- snow, ash, peaks
-  const snowLine: N = ss(16, 30, P.y.add(det.mul(10)));
+  const snowY = S.id === 'frost' ? 16 : S.id === 'barrows' ? 52 : 999;
+  const snowLine: N = ss(snowY, snowY + 14, P.y.add(det.mul(14)).add(rt.x.mul(8)));
   const flatness: N = ss(0.55, 0.9, nrm.y.add(det.sub(0.5).mul(0.4)));
-  const snowAmt: N = flatness.mul(float(S.snow).mul(float(1).sub(rEdge.mul(0.8))).max(snowLine.mul(S.peakSnow)))
+  const peakFlat: N = ss(0.35, 0.7, nrm.y.add(det.sub(0.5).mul(0.4)));
+  const snowAmt: N = flatness.mul(float(S.snow).mul(float(1).sub(rEdge.mul(0.8)))).max(peakFlat.mul(snowLine).mul(S.peakSnow))
     .mul(ss(-6, 0, P.y)).mul(float(1).sub(court.mul(0.5))).clamp(0, 1);
   const snowCol: N = col(S.snowColor).mul(grain.mul(0.08).add(0.92)).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
   // trampled slush on roads
@@ -249,20 +259,26 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   h = mix(h, hRoad, rEdge);
   h = mix(h, hFlag, court);
   h = mix(h, grain.mul(0.015), snowAmt);
-  m.normalNode = bumpNormal(h, float(1.6));
+  const camDist: N = length(cameraPosition.sub(P));
+  m.normalNode = bumpNormal(h, float(1.6).mul(float(1).sub(ss(35, 110, camDist).mul(0.85))));
 
   // ---- emissive: abyss glow on gorge walls, lava cracks
   const depthGlow: N = pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2));
   let emi: N = col(S.wallGlow).mul(depthGlow).mul(S.abyssIntensity * 0.55).mul(band.mul(0.5).add(0.6));
   if (S.lavaCracks > 0) {
-    const cr: N = nz(xz, 13, 0.8);
-    const crack: N = ss(0.09, 0.0, cr.y).mul(ss(0.45, 0.62, macro2.add(det.mul(0.3))));
+    const warp: N = vec2(det.sub(0.5), det2.sub(0.5)).mul(1.6);
+    const cr: N = nz(xz.add(warp.mul(2.5)), 24, 0.8);
+    const fine: N = nz(xz.add(warp), 7.5, 1.9);
+    const patch: N = ss(0.56, 0.68, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
+    // main fissures (wide, readable from the RTS camera) + fine secondary cracks + soft glow halo
+    const crack: N = ss(0.13, 0.02, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch);
+    const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.14);
     const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
-    const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.03, 0.0, cr.y));
-    emi = emi.add(lavaC.mul(crack).mul(away).mul(pulse).mul(3.0 * S.lavaCracks));
+    const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.07, 0.0, cr.y));
+    emi = emi.add(lavaC.mul(crack.add(halo)).mul(away).mul(pulse).mul(3.0 * S.lavaCracks));
     // the cracks themselves are black-hot crust around the glow
-    m.colorNode = albedo.mul(float(1).sub(ss(0.12, 0.03, cr.y).mul(ss(0.5, 0.65, macro2.add(det.mul(0.3)))).mul(away).mul(0.6)));
+    m.colorNode = albedo.mul(float(1).sub(ss(0.3, 0.05, cr.y).mul(patch).mul(away).mul(0.6)));
   }
   m.emissiveNode = emi;
   void seed; void select; void min; void max; void Fn; void smoothstep;

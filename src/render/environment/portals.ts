@@ -145,9 +145,9 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const n2: N = nz(vec2(swirl.mul(5).add(0.3), r.mul(2.3).sub(envTime.mul(0.6))), 1, 0).w;
   const arms: N = ss(0.35, 0.85, n1.mul(0.7).add(n2.mul(0.5)));
   const rim: N = ss(0.6, 0.97, r).mul(ss(1.0, 0.94, r));
-  const core: N = ss(0.5, 0.0, r);
+  const core: N = ss(0.55, 0.0, r);
   const glow: N = arms.mul(ss(0.1, 0.75, r)).mul(0.8).add(rim.mul(1.2)).mul(sin(envTime.mul(2.3)).mul(0.15).add(1));
-  const c: N = mix(col(S.portalB), col(S.portalA).mul(2.4), pow(glow.clamp(0, 1), float(1.4))).mul(float(1).sub(core.mul(0.7)));
+  const c: N = mix(col(S.portalB), col(S.portalA).mul(1.5), pow(glow.clamp(0, 1), float(1.4))).mul(float(1).sub(core.mul(0.85)));
   vm.colorNode = vec4(c, ss(1.0, 0.92, r).mul(0.97));
   const vortex = new THREE.Mesh(vg, vm);
   vortex.name = 'portal-vortex';
