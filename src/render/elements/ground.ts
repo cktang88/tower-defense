@@ -43,7 +43,7 @@ const texA = mkTex(), texB = mkTex();
 export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6;
 const LAYERS = 8;
 /** seconds to appear and to fade, per layer */
-const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.4], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 1];
+const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.3], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 0.45];
 
 export class GroundLayers {
   /** eased value of every cell, 0..1: v[layer][cell] */
@@ -196,14 +196,18 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
 
       // ---- ice: clear blue glaze, white cracks and a feathered rim of frost
       If(A.y.greaterThan(0.01), () => {
-        const m = mask(A.y).toVar();
-        const cr = nz(xz, 15, 0.9).toVar(), cr2 = nz(xz, 6.1, 2.2).toVar();
+        const cr = nz(xz, 15, 0.9).toVar(), cr2 = nz(xz, 6.1, 2.2).toVar(), plate = nz(xz, 12, 2.7);
+        // the sheet ends along straight-sided plates, not along noise: noise here reads as surf round a pond
+        const v = A.y.add(plate.z.sub(0.5).mul(0.24).mul(ss(0.02, 0.2, A.y))).toVar();
+        const m = ss(0.19, 0.225, v).mul(up).toVar();
         const crack = max(ss(0.09, 0.015, cr.y), ss(0.07, 0.01, cr2.y).mul(ss(0.45, 0.65, big.x)).mul(0.6));
         const deep = mix(c3(0x1f6f96), c3(0x7cc7e2), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
-        const rim = ss(0.6, 0.24, ragged(A.y)).mul(m).toVar();
-        const feather = ss(0.06, 0.2, ragged(A.y).add(mid.w.sub(0.5).mul(0.35))).mul(up).mul(float(1).sub(m));
+        const rim = ss(0.31, 0.225, v).mul(m).toVar(); // a hand's breadth of rime on the lip
+        // beyond it, hoarfrost creeps over the ground in thin needles that die out
+        const needles = ss(0.5, 0.68, nz(xz.add(warp.mul(0.4)), 2.7, 0.6).w).mul(0.75).add(ss(0.56, 0.7, mid.w).mul(0.35));
+        const creep = needles.mul(ss(0.03, 0.2, v)).mul(up).mul(float(1).sub(m));
         col.assign(mix(col, deep, m.mul(mix(float(0.86), float(0.56), rd))));
-        col.assign(mix(col, c3(0xf0fbff), max(crack.mul(0.8).mul(m), max(rim.mul(ss(0.35, 0.6, mid.w)).mul(0.85), feather.mul(0.75)))));
+        col.assign(mix(col, c3(0xe4f6ff), max(crack.mul(0.8).mul(m), max(rim.mul(0.55), saturate(creep).mul(0.5)))));
         nrm.assign(mix(nrm, vec3(cr.z.sub(0.5).mul(0.22).add(mid.x.sub(0.5).mul(0.1)), 1, fract(cr.z.mul(7.3)).sub(0.5).mul(0.22)).normalize(), m.mul(0.85)));
         const fres = pow(float(1).sub(saturate(dot(nrm, V))), 2.5);
         // broad sky sheen that slides with the camera, one plate at a time
