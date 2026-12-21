@@ -75,7 +75,8 @@ class App {
   hero!: HeroRenderer;
   palisades!: BarricadeRenderer;
   militia!: MilitiaRenderer;
-  private bossSeen = new Set<number>();
+  /** boss spawn serial -> time first noticed (or -1 once its intro card has played) */
+  private bossSeen = new Map<number, number>();
   private extraShake = 0;
   economy!: EconomyRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
@@ -447,7 +448,14 @@ class App {
     const running = st.screen === 'game' || st.screen === 'menu';
     if (running) g.update(dt);
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
-    if (st.screen === 'menu') { this.rig.yaw += dt * 0.03; }
+    if (st.screen === 'menu') {
+      // title backdrop: a slow orbit around the fortress, framed to the right of the menu column
+      this.rig.yaw += dt * 0.03;
+      const right = this.tmpV.setFromMatrixColumn(this.engine.camera.matrixWorld, 0);
+      right.y = 0; right.normalize();
+      this.rig.target.lerp(right.multiplyScalar(-20).add({ x: FORTRESS.x, y: 4, z: FORTRESS.z + 10 } as THREE.Vector3), Math.min(1, dt * 2));
+      this.rig.wantDist = 92; this.rig.pitch += (0.5 - this.rig.pitch) * Math.min(1, dt * 2);
+    }
     // biome change between acts
     if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.lastBiome = g.biome; }
     if (g.run && g.run.phase !== this.lastPhase) {
@@ -486,15 +494,29 @@ class App {
     this.sfx.consume(out.events, g.meta.settings.volume);
     this.music(st.screen === 'menu');
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
-    if (g.run.phase === 'wave') for (let i = 0; i < w.eCount && bosses.length < 2; i++) {
-      if (!w.eAlive[i]) continue;
-      const d = ENEMY_TYPES[w.eType[i]];
-      if (d.kind === 'boss' || d.kind === 'juggernaut') {
-        bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
-        if (!this.bossSeen.has(i)) { this.bossSeen.add(i); this.ui.banner(d.name, d.kind === 'boss' ? `☠ ${d.blurb}` : d.blurb, 'boss'); this.extraShake = Math.max(this.extraShake, 0.6); }
+    if (g.run.phase === 'wave') {
+      const cam = this.engine.camera;
+      for (let i = 0; i < w.eCount; i++) {
+        if (!w.eAlive[i]) continue;
+        const d = ENEMY_TYPES[w.eType[i]];
+        if (d.kind !== 'boss' && d.kind !== 'juggernaut') continue;
+        if (bosses.length < 2) bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
+        const serial = w.eSerial[i];
+        const seen = this.bossSeen.get(serial);
+        if (seen === undefined) this.bossSeen.set(serial, time);
+        else if (seen >= 0) {
+          // the intro card plays when the boss first comes into view (or after 8s, so it is never missed)
+          this.tmpV.set(w.eX[i], w.eY[i] + d.height, w.eZ[i]).project(cam);
+          const onScreen = Math.abs(this.tmpV.x) < 0.85 && Math.abs(this.tmpV.y) < 0.85 && this.tmpV.z < 1;
+          if (onScreen || time - seen > 8) {
+            this.bossSeen.set(serial, -1);
+            this.ui.banner(d.name, `${d.kind === 'boss' ? '☠ ' : ''}${d.blurb}${onScreen ? '' : ' — it marches on your walls'}`, 'boss');
+            this.extraShake = Math.max(this.extraShake, 0.6);
+          }
+        }
       }
     }
-    for (const i of this.bossSeen) if (!w.eAlive[i]) { this.bossSeen.delete(i); g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
+    if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);

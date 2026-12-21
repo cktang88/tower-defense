@@ -155,12 +155,12 @@ h1, h2, h3, .title { font-family: 'Cinzel', serif; letter-spacing: 0.06em; margi
 .card.r0 { border-color: var(--r0); } .card.r1 { border-color: var(--r1); } .card.r2 { border-color: var(--r2); } .card.r3 { border-color: var(--r3); box-shadow: 0 0 20px #ff8a1e55; }
 
 /* menu */
-#menu { background: radial-gradient(ellipse at 50% 30%, rgba(60, 20, 10, 0.25), rgba(0, 0, 0, 0.88) 70%); }
-#menu .logo { font-family: 'Cinzel'; font-weight: 900; font-size: 76px; text-align: center; color: #ffd27a; text-shadow: 0 0 40px #ff5a1a, 0 0 4px #ffb04a, 0 6px 0 #2a0a00; letter-spacing: 0.08em; line-height: 1; }
+#menu { background: linear-gradient(90deg, rgba(6, 3, 2, 0.9) 0%, rgba(8, 4, 3, 0.72) 32%, rgba(0, 0, 0, 0.08) 62%, rgba(0, 0, 0, 0.25) 100%); place-items: center start !important; padding-left: 6vw; }
+#menu .logo { font-family: 'Cinzel'; font-weight: 900; font-size: 68px; text-align: center; color: #ffd27a; text-shadow: 0 0 40px #ff5a1a, 0 0 4px #ffb04a, 0 6px 0 #2a0a00; letter-spacing: 0.08em; line-height: 1; }
 #menu .sub { text-align: center; font-family: 'IM Fell English SC'; font-size: 20px; color: var(--parch); margin: 10px 0 26px; }
 #menu .col { display: flex; flex-direction: column; gap: 10px; width: 300px; margin: 0 auto; }
 #menu .col .btn { font-size: 18px; padding: 11px; }
-#menu .foot { text-align: center; color: var(--txt2); font-size:14px; margin-top: 18px; }
+#menu .foot { text-align: center; color: var(--bone); font-size: 15px; margin-top: 18px; text-shadow: 0 1px 2px #000; }
 .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 60vh; overflow: auto; }
 .codex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .codex-item { padding: 8px; border: 1px solid #3a2e22; border-radius: 3px; background: rgba(0, 0, 0, 0.3); }

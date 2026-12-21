@@ -115,6 +115,11 @@ export class World implements HordeView {
   ePoison = new Float32Array(MAX_ENEMIES); ePoisonT = new Float32Array(MAX_ENEMIES);
   eShield = new Float32Array(MAX_ENEMIES);
   eAffix = new Uint16Array(MAX_ENEMIES);
+  /** unique per spawn (slots are reused) */
+  eSerial = new Uint32Array(MAX_ENEMIES);
+  private serialNext = 1;
+  /** serials of bosses/juggernauts killed since the renderer last drained it */
+  bossKills: number[] = [];
   eBuried = new Uint8Array(MAX_ENEMIES);
   eDying = new Float32Array(MAX_ENEMIES);
   eS = new Float32Array(MAX_ENEMIES); // progress along path
@@ -222,6 +227,7 @@ export class World implements HordeView {
     if (affix & AFFIX.champion) hp *= 3;
     if (this.relics.bloodmoon) hp *= 1.25;
     this.eAlive[i] = 1;
+    this.eSerial[i] = this.serialNext++;
     this.eType[i] = type;
     this.eX[i] = this.tmpP.x - this.tmpP.tz * lane + (this.rnd() - 0.5) * 2;
     this.eZ[i] = this.tmpP.z + this.tmpP.tx * lane + (this.rnd() - 0.5) * 2;
@@ -983,6 +989,7 @@ export class World implements HordeView {
   }
 
   private kill(i: number, element: ElementId, towerId: number, gen: number, fell: boolean) {
+    { const k = ENEMY_TYPES[this.eType[i]].kind; if ((k === 'boss' || k === 'juggernaut') && this.bossKills.length < 64) this.bossKills.push(this.eSerial[i]); }
     const def = ENEMY_TYPES[this.eType[i]];
     const x = this.eX[i], y = this.eY[i], z = this.eZ[i];
     const tower = towerId > 0 ? this.towerById(towerId) : undefined;
