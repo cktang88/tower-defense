@@ -87,7 +87,8 @@ while (steps++ < 5e6) {
   if (r.phase === 'build') {
     // spend
     for (let guard = 0; guard < 50; guard++) {
-      const bps = r.blueprints.filter(b => g.recipeUnlocked(b));
+      // a Prism only bends other towers' shots, and no bot draws routes: as a first buy it is a run with no guns
+      const bps = r.blueprints.filter(b => g.recipeUnlocked(b) && b.delivery !== 'prism');
       const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
       const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
       const cost = recipeCost(bp);
