@@ -2,10 +2,11 @@
 // world-space grain, moss / snow / ash on upward faces, flickering emissive attribute, optional wind sway.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, attribute, length, cameraPosition, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, instanceIndex, hash, fwidth,
+  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, instanceIndex, hash, fwidth,
 } from 'three/tsl';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
+import { surf, triplanar, MEAN, type SetId } from './surfaces';
 
 export interface PropMatOpts {
   sway?: number; // metres of wind bend at sway weight 1
@@ -16,6 +17,8 @@ export interface PropMatOpts {
   instanced?: boolean; // per-instance brightness jitter
   emberCracks?: boolean; // aEmissive shows only inside thin world-space fissures (obsidian, charred wood)
   metal?: number;
+  /** photoscanned surface (triplanar, world space) instead of procedural grain; vertex colour = baked AO */
+  scan?: { id: SetId; size: number; tint: number; contrast?: number };
 }
 
 export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStandardNodeMaterial {
@@ -27,6 +30,15 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   const g2: N = nz(P.xy.add(P.zz), 3.6, 1.2).x; // smooth fbm (ridged channel dithered at gameplay distance)
   const grain = o.grain ?? 1;
   let c: N = vc.mul(g1.mul(0.35 * grain).add(1 - 0.17 * grain)).mul(g2.mul(0.25 * grain).add(1 - 0.12 * grain));
+  let scanDn: N | null = null;
+  if (o.scan) {
+    const t = triplanar(surf(o.scan.id, o.scan.size), P, n, 5);
+    const mean = MEAN[o.scan.id];
+    const detail: N = mix(vec3(1), t.c.div(vec3(mean[0], mean[1], mean[2])), o.scan.contrast ?? 0.85);
+    // baked AO lives in the vertex colour; keep it soft at the top, deep in crevices and at the base
+    c = col(o.scan.tint).mul(detail).mul(vc.pow(vec3(1.3)));
+    scanDn = t.dn;
+  }
   if (o.instanced) c = c.mul(hash(instanceIndex.toFloat().add(13.7)).mul(0.25).add(0.87));
   const up: N = ss(0.35, 0.85, n.y.add(g1.sub(0.5).mul(0.6)));
   const cov = o.coverage ?? 1;
@@ -44,7 +56,10 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   m.metalnessNode = float(o.metal ?? 0);
   // low-frequency relief only; the bump helper also fades it with the pixel footprint
   const gb: N = nz(P.xz.add(P.y.mul(0.9)), 6.5, 0.7).x;
-  if (grain > 0) m.normalNode = bumpNormal(gb.mul(0.05 * grain).add(g1.mul(0.03 * grain)), float(1).sub(ss(25, 70, length(cameraPosition.sub(P))).mul(0.95)));
+  if (scanDn) {
+    const fade: N = float(1).sub(ss(30, 110, length(cameraPosition.sub(P))).mul(0.7));
+    m.normalNode = cameraViewMatrix.mul(vec4(n.add(scanDn.mul(fade).mul(1.1)).normalize(), 0)).xyz.normalize();
+  } else if (grain > 0) m.normalNode = bumpNormal(gb.mul(0.05 * grain).add(g1.mul(0.03 * grain)), float(1).sub(ss(25, 70, length(cameraPosition.sub(P))).mul(0.95)));
   const emi: N = attribute('aEmissive', 'vec3');
   const flick: N = sin(envTime.mul(9.0).add(P.x.mul(3.1)).add(P.z.mul(1.7))).mul(0.12)
     .add(sin(envTime.mul(23.0).add(P.z.mul(5.0))).mul(0.08)).add(0.9);

@@ -1898,7 +1898,8 @@ export class World implements HordeView {
     }
     f.active = true; f.kind = kind; f.element = element; f.x = x; f.y = y; f.z = z;
     f.radius = radius; f.life = life; f.maxLife = life; f.towerId = towerId;
-    (f as Field & { tick?: number }).tick = 0;
+    (f as Field & { tick?: number; dmg?: number }).tick = 0;
+    (f as Field & { dmg?: number }).dmg = undefined; // a recycled slot must not keep a previous singularity's damage
     return f;
   }
 

@@ -11,6 +11,8 @@ import type { Layout } from './layout';
 import { fortressDist } from './layout';
 import type { BiomeStyle } from './biomes';
 import { propMaterial } from './propMat';
+import { rockShapes, type RockShapes } from './models';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as G from './propGeo';
 import { col, envTime, ss, nz, type N } from './tsl';
 
@@ -227,8 +229,62 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   }
 
   // ---------- rocks
-  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
-  addFamily('rock-clusters', G.boulderGeo(S, seed + 21, true), matStone, pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5));
+  // photoscanned rocks (Poly Haven CC0, tools/env-rocks.mjs): a few shape families, triplanar rock scan,
+  // baked AO in the vertex colour. The procedural blob stands in until the GLB arrives.
+  const rockTint = S.id === 'inferno' ? 0x463c38 : S.id === 'frost' ? 0x7a808a : 0x8a8474;
+  const matRock = propMaterial(S, {
+    instanced: true, rough: S.id === 'inferno' ? 0.7 : 0.88, coverage: 1.1,
+    scan: { id: 'Rock023', size: 2.6, tint: rockTint, contrast: S.id === 'inferno' ? 0.7 : 0.9 },
+  });
+  mats.push(matRock);
+  let disposed = false;
+  const scanned = (name: string, list: Inst[], seedOff: number, cluster: boolean, build: (sh: RockShapes) => THREE.BufferGeometry | null) => {
+    const mesh = addFamily(name, G.boulderGeo(S, seed + seedOff, cluster), matRock, list);
+    if (!mesh) return;
+    rockShapes().then((sh) => {
+      if (disposed || !sh.size) return;
+      const g = build(sh);
+      if (!g) return;
+      const old = mesh.geometry;
+      mesh.geometry = g;
+      geos.push(g);
+      old.dispose();
+      mesh.computeBoundingSphere();
+    });
+  };
+  // bake a variant: scale to the procedural blob's footprint and sink the base into the ground
+  const shape = (sh: RockShapes, id: string, sx: number, sy: number, dx = 0, dz = 0, ry = 0, sink = 0.18) => {
+    const src = sh.get(id);
+    if (!src) return null;
+    const g = src.clone();
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(dx, -sink * sy, dz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sx)));
+    return g;
+  };
+  const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
+  const boulderList = pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
+  BOULDERS.forEach((id, j) => {
+    const sub = boulderList.filter((_, i) => i % BOULDERS.length === j);
+    scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
+  });
+  const clusterList = pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5);
+  for (let j = 0; j < 3; j++) {
+    scanned(`rock-clusters-${j}`, clusterList.filter((_, i) => i % 3 === j), 21 + j * 7, true, (sh) => {
+      const r = mulberry32(seed * 7 + j);
+      const ids = ['mossy_1', 'mossy_2', 'mossy_3', 'mossy_5', 'mossy_6', 'rock09', 'stone', 'rock07', 'boulder'];
+      const parts: THREE.BufferGeometry[] = [];
+      const n = 4 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const id = ids[Math.floor(r() * ids.length)];
+        const sc = k === 0 ? 1.3 : 0.45 + r() * 0.5;
+        const a = r() * Math.PI * 2, d = k === 0 ? 0 : 1.1 + r() * 1.3;
+        const g = shape(sh, id, sc, sc * (0.7 + r() * 0.5), Math.cos(a) * d, Math.sin(a) * d, r() * 6.28);
+        if (g) parts.push(g);
+      }
+      const merged = parts.length ? mergeGeometries(parts, false) : null;
+      parts.forEach((g) => g.dispose());
+      return merged;
+    });
+  }
   // jagged spikes lining the gorge rim and walls
   const spikes: Inst[] = [];
   for (let x = -94; x <= 94; x += 2.2) {
@@ -393,6 +449,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       });
     },
     dispose() {
+      disposed = true;
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const l of lights) l.dispose();

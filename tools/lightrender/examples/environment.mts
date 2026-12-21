@@ -35,6 +35,9 @@ export default async (THREE: typeof T) => {
   const seed = Number(process.env.LR_SEED || 3);
   const { provideSurface } = await import('../../../src/render/environment/surfaces.ts');
   for (const f of fs.readdirSync(TEX)) if (f.endsWith('.webp')) provideSurface(f, decode(THREE, f, f.endsWith('_c.webp')));
+  const { provideRockShapes, rockShapes } = await import('../../../src/render/environment/models.ts');
+  const glb = fs.readFileSync(new URL('../../../public/assets/models/env/rocks.glb', import.meta.url));
+  provideRockShapes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength));
   const { generateMap } = await import('../../../src/sim/map.ts');
   const { buildEnvironment } = await import('../../../src/render/environment/index.ts');
   const { gameplayCamera } = await import('../metrics.mts');
@@ -52,6 +55,8 @@ export default async (THREE: typeof T) => {
   camera.updateMatrixWorld();
   const engine = { scene, camera, renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
   const env = buildEnvironment(engine, generateMap(seed, biome));
+  await rockShapes();
+  await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);
   return { scene, camera };
 };
