@@ -28,12 +28,17 @@ export interface MetaProg {
   lawsSworn: number;
   mastersPlayed: string[];
   best: { wave: number; shatters: number; gold: number; heatWave: number; kills: number };
+  /** Bestiary: lifetime kills per enemy type (ENEMY_TYPES index), kinds inspected, homelands visited (src/game/lore.ts) */
+  bestiary: number[];
+  inspected: number[];
+  homelands: string[];
 }
 
 export function prog(m: Meta): MetaProg {
   const base: MetaProg = {
     v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], pacts: [], parts: [], keystones: [], goals: [], lore: 0,
     seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0 },
+    bestiary: [], inspected: [], homelands: [],
   };
   const mm = m as Meta & { prog?: MetaProg };
   if (mm.prog && READY.has(mm.prog)) return mm.prog;
@@ -186,6 +191,26 @@ export const LORE: { title: string; text: string }[] = [
   { title: 'XII · The Twin Warlords', text: 'At the end of the road wait two Warlords wearing the same face. One of them is the engineer who held the gate before you.' },
   { title: 'XIII · Averted', text: 'When the last Warlord falls the Heart goes quiet for the first time in a thousand shifts. Then, very softly, it begins to beat again.' },
 ];
+
+// ------------------------------------------------------------------------------------------------ bestiary
+/** fold a run's kills per enemy type into the lifetime Bestiary (Codex ranks in src/game/lore.ts) */
+export function recordBestiary(m: Meta, killsByType: ArrayLike<number>) {
+  const b = prog(m).bestiary;
+  for (let t = 0; t < killsByType.length; t++) b[t] = (b[t] ?? 0) + killsByType[t];
+}
+/** the inspector opened a unit of this type / its homeland page; returns true the first time */
+export function noteInspected(m: Meta, type: number): boolean {
+  const p = prog(m);
+  if (p.inspected.includes(type)) return false;
+  p.inspected.push(type);
+  return true;
+}
+export function noteHomeland(m: Meta, id: string): boolean {
+  const p = prog(m);
+  if (p.homelands.includes(id)) return false;
+  p.homelands.push(id);
+  return true;
+}
 
 // ------------------------------------------------------------------------------------------------ run summary
 export interface RunSummary { wave: number; win: boolean; shatters: number; gold: number; kills: number; heat: number; master: string; keystones: number; laws: number }

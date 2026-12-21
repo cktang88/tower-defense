@@ -2,7 +2,7 @@
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, KEYSTONE_DRY_WAVES } from '../sim/cores';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
-import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, type Recap } from './meta';
+import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
 import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
@@ -665,6 +665,7 @@ export class Game {
     if (win) this.meta.wins++;
     this.unlockAchievements();
     const s = this.world.stats;
+    recordBestiary(this.meta, this.world.killsByType);
     r.recap = recordRun(this.meta, { wave: r.wave, win, shatters: s.shatters, gold: s.goldEarned, kills: s.kills, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length }, earned);
     saveMeta(this.meta);
     try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
