@@ -12,7 +12,8 @@ export default async (THREE: typeof T) => {
   const engine = { scene, renderer: { shadowMap: { enabled: false } } } as any;
   const f = buildFortress(engine, 0, PH, 0);
   const camera = new THREE.PerspectiveCamera(40, 640 / 420, 0.5, 400);
-  camera.position.set(30, 34, 52); camera.lookAt(0, 6, 0);
+  const cp = (process.env.CAM || "30,34,52,0,6,0").split(",").map(Number);
+  camera.position.set(cp[0], cp[1], cp[2]); camera.lookAt(cp[3], cp[4], cp[5]);
   const at = (lives: number) => () => { for (let k = 0; k < 60; k++) f.update(0.05, 10 + k * 0.05, lives); };
-  return { scene, camera, frames: [1, 0.6, 0.3, 0.05].map((l) => ({ t: l, before: at(l) })) };
+  return { scene, camera, frames: (process.env.LIVES || "1,0.6,0.3,0.05").split(",").map(Number).map((l) => ({ t: l, before: at(l) })) };
 };

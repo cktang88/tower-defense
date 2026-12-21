@@ -197,7 +197,9 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const h = 1.9 + lift(c);
     const top = y0 + h;
     // CC0 kit body (KayKit hex watchtower base) when loaded; procedural masonry otherwise
-    if (!kitBody(c, 'tower_base', y0, h + 0.55, 3.1, 0.12)) {
+    // CC0 kit body: a square Kenney keep (windowed storey, extra storey from L5) when loaded
+    const storeys: KitId[] = ['k_sq_base', 'k_sq_mid_win', ...(c.level >= 5 ? ['k_sq_mid'] as KitId[] : []), 'k_sq_top'];
+    if (!kitStack(c, storeys, y0 - 0.1, h + 0.6, 2.7, Math.PI / 4) && !kitBody(c, 'tower_base', y0, h + 0.55, 3.1, 0.12)) {
       stoneRing(b, { r: 1.32, rTop: 1.22, y0, h, courses: Math.round(h * 3.1), blocks: 13, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
       for (let i = 0; i < 4; i++) slit(b, 1.27, y0 + h * 0.55, i * Math.PI / 2 + Math.PI / 4, 0.5, 0.12, { c: 0x120c08, r: 1, e: 0.6, ec: s.glow }, s.stone2);
       corbelRing(b, { r: 1.3, y: top + 0.05, count: 16, size: 0.22, stone: s.stone2 });
@@ -208,6 +210,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     for (let i = -3; i <= 3; i++) b.add(box(0.36, 0.06, 2.4 * Math.sqrt(Math.max(0.1, 1 - (i / 3.6) ** 2))), T(i * 0.38, top + 0.33, 0), woodP);
     c.bodyR = 1.32; c.bodyTop = top + 0.3;
     d.headPos.set(0, top + 0.36, 0);
+    if (kit('k_ballista')) { ballistaHead(c); return; }
     // ---- head: turret drum
     const H = c.head!;
     H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
@@ -499,14 +502,10 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     if (hiL) {
       // high tiers: the dais erupts in bright crystal — a faceted crystalline crown around the obelisk foot
       // and shard clusters climbing the lower monolith, so the tower reads luminous from above
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-        const rr = 0.95 + (i % 2) * 0.2;
-        crystalCluster(b, T(Math.sin(a) * rr, y - 0.02, Math.cos(a) * rr, Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45), i % 2 ? 0.42 : 0.55, 3, { c: s.crystal, r: 0.12, e: s.glowI * 1.3, ec: s.glow, j: 0.12 }, c.seed + 300 + i);
-      }
+      // (calmed: four grounded clusters on the dais corners, no climbing shards)
       for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
-        b.add(crystal(0.14, 0.9, 5, 0.5), T(Math.sin(a) * 0.62, y + 1.0 + (i % 2) * 0.5, Math.cos(a) * 0.62, Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6), cryP(s, 1.4));
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        crystalCluster(b, T(Math.sin(a) * 0.95, y - 0.02, Math.cos(a) * 0.95, Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3), 0.5, 3, { c: s.crystal, r: 0.12, e: s.glowI * 0.8, ec: s.glow, j: 0.12 }, c.seed + 300 + i);
       }
     }
     // corner guardian posts
@@ -604,10 +603,15 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const y0 = foundation(c, 1.6, 0);
     const brick = 0x8a5a44, brick2 = 0x704634;
     const L = lift(c);
-    // beehive kiln dome from brick courses; furnace mouth facing +z
+    // CC0 kit body: a crypt kennel with a gate-arch portal in front (Halloween Bits) when loaded
+    const kitted = !!kit('h_crypt') && !!kit('h_arch_gate');
     const courses = 9;
     const R0 = 1.35, H0 = 2.5 + L;
-    for (let i = 0; i < courses; i++) {
+    if (kitted) {
+      kitAdd(b, 'h_crypt', 0, y0 - 0.05, -0.45, Math.PI, { w: 2.6, h: 2.3 + L * 0.8 });
+      kitAdd(b, 'h_arch_gate', 0, y0 - 0.05, 0.95, 0, { w: 2.0, h: 2.0 + L * 0.3 });
+    }
+    for (let i = 0; i < courses && !kitted; i++) {
       const t0 = i / courses, t1 = (i + 1) / courses;
       const ra = R0 * Math.cos(t0 * Math.PI * 0.42), rb2 = R0 * Math.cos(t1 * Math.PI * 0.42);
       const ya = y0 + H0 * Math.sin(t0 * Math.PI * 0.5), yb = y0 + H0 * Math.sin(t1 * Math.PI * 0.5);
@@ -618,19 +622,23 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
       });
     }
     const domeTop = y0 + H0;
-    b.add(cyl(0.45, 0.55, 0.2, 10), T(0, domeTop + 0.05, 0), { c: s.stone, r: 0.9 });
+    if (!kitted) b.add(cyl(0.45, 0.55, 0.2, 10), T(0, domeTop + 0.05, 0), { c: s.stone, r: 0.9 });
     // furnace mouth: glowing interior + stone arch voussoirs + iron grate
     const mouthY = y0, mz = 1.0;
-    b.add(sphere(0.95, 1), T(0, mouthY + 0.55, 0.05, 0, 0, 0, 1, 0.9, 1), { c: 0xff7a22, e: 3.2, ec: s.id === 'fire' ? 0xff6a1a : s.glow, r: 1, j: 0.3 });
-    for (let k = 0; k <= 8; k++) {
+    if (kitted) b.add(sphere(0.62, 2), T(0, mouthY + 0.85 + L * 0.15, 0.95, 0, 0, 0, 1, 1.35, 0.12), { c: s.crystal, e: s.glowI * 0.9, ec: s.glow, r: 0.2, smooth: true });
+    else b.add(sphere(0.95, 1), T(0, mouthY + 0.55, 0.05, 0, 0, 0, 1, 0.9, 1), { c: 0xff7a22, e: 3.2, ec: s.id === 'fire' ? 0xff6a1a : s.glow, r: 1, j: 0.3 });
+    for (let k = 0; k <= 8 && !kitted; k++) {
       const a = (k / 8) * Math.PI;
       b.add(chamferBox(0.3, 0.2, 0.36, 0.04), T(Math.cos(a) * 0.62, mouthY + 0.55 + Math.sin(a) * 0.62, mz + 0.05, 0, 0, a - Math.PI / 2), stoneP(s, k % 2 === 0));
     }
-    for (const sx of [-1, 1]) b.add(chamferBox(0.3, 0.6, 0.38, 0.04), T(sx * 0.62, mouthY + 0.28, mz + 0.05), stoneP(s));
-    for (let k = -2; k <= 2; k++) b.add(box(0.04, 0.7, 0.04), T(k * 0.2, mouthY + 0.55, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
-    b.add(box(1.0, 0.05, 0.05), T(0, mouthY + 0.75, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
-    // chimney at the back
-    const chH = 3.6 + L;
+    if (!kitted) {
+      for (const sx of [-1, 1]) b.add(chamferBox(0.3, 0.6, 0.38, 0.04), T(sx * 0.62, mouthY + 0.28, mz + 0.05), stoneP(s));
+      for (let k = -2; k <= 2; k++) b.add(box(0.04, 0.7, 0.04), T(k * 0.2, mouthY + 0.55, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
+      b.add(box(1.0, 0.05, 0.05), T(0, mouthY + 0.75, mz + 0.18), { c: IRON, r: 0.5, m: 0.8, h: 1 });
+    }
+    // chimney at the back (kiln only)
+    const chH = kitted ? 0 : 3.6 + L;
+    if (!kitted) {
     b.push(T(0, y0, -1.05));
     const chC = 22, chTotal = H0 + chH;
     for (let k = 0; k < chC; k++) {
@@ -653,6 +661,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     b.add(cyl(0.18, 0.2, 0.08, 8), T(0, H0 + chH + 0.12, 0), { c: 0xff7a22, e: 2.5, ec: s.glow, r: 1 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cone(0.06, 0.35, 4), T(sx * 0.36, H0 + chH + 0.25, sz * 0.36), ironP);
     b.pop();
+    }
     // anvil + bellows + coal heap
     b.add(chamferBox(0.32, 0.4, 0.28, 0.04), T(1.2, c.footTop + 0.2, 0.6), ironP);
     b.add(chamferBox(0.55, 0.16, 0.25, 0.04), T(1.2, c.footTop + 0.48, 0.6, 0, 0.3), ironHiP);
@@ -662,21 +671,27 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     for (let i = 0; i < 10; i++) b.add(octa(0.1 + c.rnd() * 0.06), T(0.6 + c.rnd() * 0.5, c.footTop + 0.08, 1.1 + c.rnd() * 0.3, c.rnd(), c.rnd()), { c: 0x1a1414, r: 0.9, e: c.rnd() < 0.4 ? 1.5 : 0, ec: 0xff5a10 });
     c.bodyR = 1.2; c.bodyTop = y0 + H0 * 0.7;
     d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
-    d.muzzle.set(0, mouthY + 0.55, 1.3); d.muzzleParent = 'root';
+    d.muzzle.set(0, mouthY + (kitted ? 0.85 + L * 0.15 : 0.55), kitted ? 1.1 : 1.3); d.muzzleParent = 'root';
     d.crown = v3(0, mouthY + 0.6, 0.6);
-    d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'smoke', rate: 2.5, color: 0x3a3330 });
-    d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'ember', rate: 2, color: s.id === 'fire' ? 0xff8a2a : s.glow });
+    if (!kitted) {
+      d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'smoke', rate: 2.5, color: 0x3a3330 });
+      d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'ember', rate: 2, color: s.id === 'fire' ? 0xff8a2a : s.glow });
+    }
     d.emitters.push({ pos: v3(0, mouthY + 0.5, 1.15), kind: 'ember', rate: 1.5, color: 0xff8a2a });
-    d.vents.push(v3(0, y0 + H0 + chH, -1.05), v3(0, mouthY + 0.6, 1.1));
-    d.height = y0 + H0 + chH + 0.5;
+    d.vents.push(kitted ? v3(0, y0 + H0, -0.45) : v3(0, y0 + H0 + chH, -1.05), v3(0, mouthY + 0.6, 1.1));
+    d.height = kitted ? y0 + 2.6 + L * 0.8 : y0 + H0 + chH + 0.5;
   },
 
   meteor(c) {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.6);
     const h = 3.0 + lift(c) * 1.2;
-    stoneRing(b, { r: 1.38, rTop: 1.25, y0, h, courses: Math.round(h * 2.7), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
-    for (let i = 0; i < 3; i++) slit(b, 1.3, y0 + h * 0.6, i * 2.094 + 0.5, 0.55, 0.14, { c: 0x120c08, r: 1, e: 0.8, ec: s.glow }, s.stone2);
+    // CC0 kit body: a square Kenney keep with a doorway storey and a windowed storey under the dome
+    const st: KitId[] = ['k_sq_base', 'k_sq_mid_door', ...(c.level >= 5 ? ['k_sq_mid_win'] as KitId[] : [])];
+    if (!kitStack(c, st, y0 - 0.05, h + 0.05, 2.35, Math.PI / 4)) {
+      stoneRing(b, { r: 1.38, rTop: 1.25, y0, h, courses: Math.round(h * 2.7), blocks: 14, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+      for (let i = 0; i < 3; i++) slit(b, 1.3, y0 + h * 0.6, i * 2.094 + 0.5, 0.55, 0.14, { c: 0x120c08, r: 1, e: 0.8, ec: s.glow }, s.stone2);
+    }
     const top = y0 + h;
     corbelRing(b, { r: 1.3, y: top + 0.05, count: 18, size: 0.2, stone: s.stone2 });
     b.add(cyl(1.5, 1.3, 0.2, 20), T(0, top + 0.2, 0), stoneP(s));
@@ -757,7 +772,7 @@ function levelDress(c: Ctx) {
         const ph = 0.6 + (L - 5) * 0.28;
         b.add(chamferBox(0.22, ph, 0.22, 0.03), T(0, hh + 0.15 + ph / 2, r + 0.15), stoneP(s, true));
         b.add(cone(0.16, 0.45, 4), T(0, hh + 0.38 + ph, r + 0.15, 0, Math.PI / 4), { c: L >= 7 ? GOLD : s.roof, r: 0.4, m: L >= 7 ? 1 : 0 });
-        b.add(crystal(0.08, 0.38 + (L - 5) * 0.06, 5), T(0, hh + 0.58 + ph, r + 0.15), cryP(s, 1.1 + (L - 5) * 0.12));
+        b.add(crystal(0.08, 0.38 + (L - 5) * 0.04, 5), T(0, hh + 0.58 + ph, r + 0.15), cryP(s, 0.8));
       }
       b.pop();
     }
@@ -809,10 +824,10 @@ function levelDress(c: Ctx) {
     c.d.height += 0.6;
   }
   if (L >= 10) {
-    // legendary: great crystal spikes erupting around the foundation
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      crystalCluster(b, T(Math.sin(a) * (c.footR + 0.2), c.footTop - 0.25, Math.cos(a) * (c.footR + 0.2), Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4), 0.55, 3, cryP(s, 1.1), c.seed + i);
+    // legendary: three crystal outcrops grown out of the foundation (grounded, not floating)
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.9;
+      crystalCluster(b, T(Math.sin(a) * (c.footR - 0.05), c.footTop - 0.35, Math.cos(a) * (c.footR - 0.05), Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25), 0.5, 3, cryP(s, 0.8), c.seed + i);
     }
   }
 }
@@ -1226,6 +1241,50 @@ function kitBody(c: Ctx, id: KitId, y0: number, h: number, w: number, sink = 0):
   return true;
 }
 
+/** Bolt head: a Kenney siege ballista on an iron turntable; the bolt leaves the bow's slider tip. */
+function ballistaHead(c: Ctx) {
+  const s = c.el, d = c.d;
+  const H = c.head!;
+  H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
+  bands(H, 0.98, 0.15, trimP(s), 16);
+  // trestle the ballista pivots on
+  for (const sx of [-1, 1]) H.add(chamferBox(0.16, 0.55, 0.7, 0.04), T(sx * 0.42, 0.42, 0), woodP);
+  H.add(cyl(0.07, 0.07, 1.0, 8), T(0, 0.62, 0, 0, 0, Math.PI / 2), ironP);
+  c.headR = 0.75; c.headTop = 0.8; c.headFront = 0.5;
+  d.pitchPos.set(0, 0.62, 0);
+  const P = c.pitch!;
+  // the kit ballista faces -x; turn it to +z and centre its stock on the pivot
+  kitAdd(P, 'k_ballista', 0, -0.42, 0.15, Math.PI / 2, { w: 2.2, rough: 0.8 });
+  // element-charged bolt head + a crystal lodestone in the stock
+  const R = c.recoil!;
+  R.add(cone(0.09, 0.32, 6), T(0, 0.2, 1.15, Math.PI / 2), { c: s.crystal, e: s.glowI, ec: s.glow, r: 0.2 });
+  R.add(cyl(0.035, 0.035, 1.3, 6), T(0, 0.2, 0.45, Math.PI / 2), woodDkP);
+  P.add(crystal(0.16, 0.5), T(0, 0.28, -0.75), cryP(s));
+  d.muzzle.set(0, 0.2, 1.3);
+  d.crown = v3(0, 0.45, -0.75); d.crownParent = 'pitch';
+  d.recoilDist = 0.25;
+  d.vents.push(v3(0.9, c.bodyTop + 0.6, 0), v3(-0.9, c.bodyTop + 0.6, 0));
+  d.headScale = 1.2;
+  d.height = c.bodyTop + 1.8;
+}
+
+/** Stack modular kit storeys (Kenney castle kit) from y0 to y0+h, footprint w; false if any piece is missing. */
+function kitStack(c: Ctx, ids: KitId[], y0: number, h: number, w: number, yaw = 0, b: GeoBuilder = c.base): boolean {
+  const ks = ids.map((id) => kit(id));
+  if (ks.some((k) => !k)) return false;
+  const H = ks.reduce((n, k) => n + k!.size.y, 0);
+  const sxz = w / Math.max(ks[0]!.size.x, ks[0]!.size.z), sy = h / H;
+  let y = y0;
+  for (const k of ks) {
+    const cx = (k!.box.min.x + k!.box.max.x) / 2, cz = (k!.box.min.z + k!.box.max.z) / 2;
+    b.push(T(0, y, 0, 0, yaw, 0, sxz, sy, sxz));
+    b.add(k!.geo, T(-cx, -k!.box.min.y, -cz), { c: 0xffffff, vc: true, smooth: true, j: 0.03, r: 0.88 });
+    b.pop();
+    y += k!.size.y * sy;
+  }
+  return true;
+}
+
 function kitDress(c: Ctx) {
   if (!kit('barrel')) return;
   const b = c.base, L = c.level;
@@ -1269,7 +1328,7 @@ function kitDress(c: Ctx) {
       break;
     case 'summon':
       // kennel / portal: a crypt behind the kiln and a gate arch standing in front of the mouth
-      kitAdd(b, 'h_crypt', 0, 0, -fr - 0.9, 0, { w: 2.2 });
+      if (!kit('h_arch_gate')) kitAdd(b, 'h_crypt', 0, 0, -fr - 0.9, 0, { w: 2.2 });
       for (const a of [Math.PI * 0.7, -Math.PI * 0.7]) prop('h_post_skull', a, { h: 1.0 });
       break;
     case 'meteor':
@@ -1360,20 +1419,8 @@ function auraDress(c: Ctx) {
   };
   // one orbit ring per tower at most: the nova already carries its own floating rune ring
   if (c.r.delivery !== 'nova' && !c.count('orbit') && !c.count('resonator')) ring(c.footTop + 0.3, c.footR + 0.3, L >= 6 ? 6 : 4, 0);
-  if (L >= 8) {
-    // floating runestones with crystal shards, hovering around the upper body
-    const n = L >= 10 ? 6 : 4;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + 0.4;
-      const rr = Math.max(c.bodyR, 0.9) + 1.35;
-      const y = c.bodyTop + 0.6 + (i % 2) * 0.5;
-      const sz = 0.32 + c.rnd() * 0.12;
-      g.add(chamferBox(sz, sz * 1.5, sz * 0.9, 0.06), T(Math.sin(a) * rr, y, Math.cos(a) * rr, c.rnd() * 0.4, a, c.rnd() * 0.4), stoneP(s, i % 2 === 0));
-      g.add(crystal(0.07, 0.4, 5), T(Math.sin(a) * rr, y + sz * 0.7, Math.cos(a) * rr), cryP(s, 1.3));
-      g.add(crystal(0.05, 0.3, 5), T(Math.sin(a) * rr, y - sz * 0.7, Math.cos(a) * rr, Math.PI), cryP(s, 1.0));
-      glyph(g, T(Math.sin(a) * (rr + sz * 0.46), y, Math.cos(a) * (rr + sz * 0.46), 0, a), 0.2, c.seed + 40 + i, runeP(s, 1.6));
-    }
-  }
+  // (L8+ floating runestones were removed: they read as noise around the body at gameplay distance)
+  if (!g.vertexCount) return;
   c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, 0, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.35, fire: 1.2 } });
 }
 
