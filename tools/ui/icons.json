@@ -146,5 +146,19 @@
 "achievement": "lorc/laurel-crown",
 "newrun": "delapouite/tower-flag",
 "continue": "guard13007/play-button",
-"ascension": "delapouite/stairs-goal"
+"ascension": "delapouite/stairs-goal",
+"inspect": "lorc/magnifying-glass",
+"follow": "delapouite/cctv-camera",
+"kin": "lorc/minions",
+"homeland": "delapouite/village",
+"rift": "lorc/magic-portal",
+"armour": "lorc/breastplate",
+"next": "delapouite/next-button",
+"prev": "delapouite/previous-button",
+"swords": "lorc/crossed-swords",
+"h-warrens": "delapouite/cave-entrance",
+"h-tuskhold": "delapouite/tusks-flag",
+"h-barrow": "delapouite/graveyard",
+"h-hellgate": "lorc/magic-gate",
+"h-anvilwrack": "lorc/anvil-impact"
 }

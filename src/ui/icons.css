@@ -146,3 +146,17 @@
 .gi-newrun { background-image: image-set(url("/assets/ui/icons/newrun.webp") 1x, url("/assets/ui/icons/newrun@2x.webp") 2x); }
 .gi-continue { background-image: image-set(url("/assets/ui/icons/continue.webp") 1x, url("/assets/ui/icons/continue@2x.webp") 2x); }
 .gi-ascension { background-image: image-set(url("/assets/ui/icons/ascension.webp") 1x, url("/assets/ui/icons/ascension@2x.webp") 2x); }
+.gi-inspect { background-image: image-set(url("/assets/ui/icons/inspect.webp") 1x, url("/assets/ui/icons/inspect@2x.webp") 2x); }
+.gi-follow { background-image: image-set(url("/assets/ui/icons/follow.webp") 1x, url("/assets/ui/icons/follow@2x.webp") 2x); }
+.gi-kin { background-image: image-set(url("/assets/ui/icons/kin.webp") 1x, url("/assets/ui/icons/kin@2x.webp") 2x); }
+.gi-homeland { background-image: image-set(url("/assets/ui/icons/homeland.webp") 1x, url("/assets/ui/icons/homeland@2x.webp") 2x); }
+.gi-rift { background-image: image-set(url("/assets/ui/icons/rift.webp") 1x, url("/assets/ui/icons/rift@2x.webp") 2x); }
+.gi-armour { background-image: image-set(url("/assets/ui/icons/armour.webp") 1x, url("/assets/ui/icons/armour@2x.webp") 2x); }
+.gi-next { background-image: image-set(url("/assets/ui/icons/next.webp") 1x, url("/assets/ui/icons/next@2x.webp") 2x); }
+.gi-prev { background-image: image-set(url("/assets/ui/icons/prev.webp") 1x, url("/assets/ui/icons/prev@2x.webp") 2x); }
+.gi-swords { background-image: image-set(url("/assets/ui/icons/swords.webp") 1x, url("/assets/ui/icons/swords@2x.webp") 2x); }
+.gi-h-warrens { background-image: image-set(url("/assets/ui/icons/h-warrens.webp") 1x, url("/assets/ui/icons/h-warrens@2x.webp") 2x); }
+.gi-h-tuskhold { background-image: image-set(url("/assets/ui/icons/h-tuskhold.webp") 1x, url("/assets/ui/icons/h-tuskhold@2x.webp") 2x); }
+.gi-h-barrow { background-image: image-set(url("/assets/ui/icons/h-barrow.webp") 1x, url("/assets/ui/icons/h-barrow@2x.webp") 2x); }
+.gi-h-hellgate { background-image: image-set(url("/assets/ui/icons/h-hellgate.webp") 1x, url("/assets/ui/icons/h-hellgate@2x.webp") 2x); }
+.gi-h-anvilwrack { background-image: image-set(url("/assets/ui/icons/h-anvilwrack.webp") 1x, url("/assets/ui/icons/h-anvilwrack@2x.webp") 2x); }
