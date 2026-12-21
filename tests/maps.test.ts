@@ -82,6 +82,9 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
     const map = generateMap(seed, 'barrows', L);
     const w = new World(map, seed);
     w.heroEnabled = false;
+    // nobody defends, so the Heart falls to 35% mid-wave; its Last Stand shockwave throws foes ~14 m
+    // back up the road, which is not a marching fault. Keep it out so the 6 m limit binds everyone.
+    w.lastStandUsed = true;
     const plan = planWave(4, seed);
     launchWave(w, plan);
     const P = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -91,9 +94,7 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
       for (let i = 0; i < w.eCount; i++) {
         if (!w.eAlive[i] || w.ePath[i] < 0 || w.eAir[i]) continue;
         pathPoint(map.paths[w.ePath[i]], w.eS[i], P);
-        // hasted champions shoulder past the crowd on the verge, so they get a wider berth than commons
-        const off = Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]) * (w.eAffix[i] & AFFIX.champion ? 0.75 : 1);
-        maxOff = Math.max(maxOff, off);
+        maxOff = Math.max(maxOff, Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]));
         if (w.eStuck[i] > 4) snaps++;
       }
     }
@@ -102,7 +103,7 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
     const splitters = plan.groups.filter((g) => g.affix & AFFIX.splitter).reduce((n, g) => n + g.count, 0);
     const seen = w.stats.leaked + w.stats.kills;
     assert.ok(seen >= plan.total && seen <= plan.total + 4 * splitters, `every enemy reached the gate or died (${seen} of ${plan.total} + ${splitters} splitters)`);
-    assert.ok(maxOff < 7, `walkers stay on their road (max ${maxOff.toFixed(1)} m off)`);
+    assert.ok(maxOff < 6, `walkers stay on their road (max ${maxOff.toFixed(1)} m off)`);
     assert.equal(snaps, 0, 'nobody stalls for 4 s');
   });
 }
