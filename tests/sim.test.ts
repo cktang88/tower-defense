@@ -337,3 +337,20 @@ test('militia hold the road, kill foes, fall and respawn', () => {
   assert.ok(maxS < 44, `front held for the first seconds (furthest ${maxS.toFixed(1)})`);
   assert.ok(!died || respawned, 'fallen soldiers return');
 });
+
+test('every delivery has its own signature path at each tier', async () => {
+  const { specsForTier, SIGNATURE_SPECS } = await import('../src/sim/specs');
+  const { compileRecipe } = await import('../src/sim/recipe');
+  for (const d of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor'] as const) {
+    for (const tier of [0, 1, 2]) {
+      const opts = specsForTier(tier, d);
+      assert.equal(opts.length, 3, `${d} tier ${tier}`);
+      const sig = opts.find((o) => o.delivery === d)!;
+      const s = compileRecipe({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, 5, undefined as any);
+      const before = JSON.stringify(s);
+      sig.apply(s);
+      assert.notEqual(JSON.stringify(s), before, `${sig.id} changes stats`);
+    }
+  }
+  assert.equal(SIGNATURE_SPECS.length, 24);
+});

@@ -200,6 +200,8 @@ i.coin.big { width: 1em; height: 1em; }
 /* specialisations */
 .spec-have { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .spec-have span { font-size:14px; padding: 2px 7px; border: 1px solid #6b5230; border-radius: 3px; color: var(--gold-hi); background: #2a1d12; }
+.spec-card.sig { border-color: #c9a8ff !important; }
+.spec-card.sig em { font-style: normal; font-size: 14px; color: #c9a8ff; margin-left: 4px; }
 .spec-pick { margin: 6px 0; padding: 6px; border: 1px solid var(--gold-hi); border-radius: 4px; background: linear-gradient(#2c1c10, #160e09); box-shadow: 0 0 14px #f2c14e44; animation: specpulse 1.6s ease-in-out infinite; }
 .spec-title { font-family: 'Cinzel'; color: var(--gold-hi); font-size:14px; margin-bottom: 4px; }
 .spec-card { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 5px 8px; background: #1b130d; border: 1px solid #5a4428; color: var(--bone); cursor: pointer; border-radius: 3px; font: inherit; }

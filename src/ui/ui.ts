@@ -52,8 +52,8 @@ export class UI {
       const next = SPEC_LEVELS[chosen.length];
       return have + (next ? `<div style="font-size:14px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
     }
-    return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier).map((sp) =>
-      `<button class="spec-card" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
+    return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier, t.recipe.delivery).map((sp) =>
+      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
   private els: Record<string, HTMLElement> = {};
