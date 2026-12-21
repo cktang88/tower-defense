@@ -493,6 +493,7 @@ class App {
         if (!this.bossSeen.has(i)) { this.bossSeen.add(i); this.ui.banner(d.name, d.kind === 'boss' ? `☠ ${d.blurb}` : d.blurb, 'boss'); this.rig.shake = Math.max(this.rig.shake, 0.6); }
       }
     }
+    for (const i of this.bossSeen) if (!w.eAlive[i]) { this.bossSeen.delete(i); g.hitStop = 0.45; this.rig.shake = Math.max(this.rig.shake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);

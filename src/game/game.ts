@@ -229,6 +229,9 @@ export class Game {
     this.autosave();
   }
 
+  /** seconds of near-frozen time (boss kills) */
+  hitStop = 0;
+
   continueEndless() {
     this.run.endless = true;
     this.run.phase = 'build';
@@ -564,7 +567,8 @@ export class Game {
     if (!this.run || this.paused) return;
     const r = this.run;
     if (r.phase !== 'wave' && r.phase !== 'build') return;
-    const dt = Math.min(realDt, 0.05) * this.speed;
+    let dt = Math.min(realDt, 0.05) * this.speed;
+    if (this.hitStop > 0) { this.hitStop -= realDt; dt *= 0.12; } // a heavy beat when a boss falls
     // sub-step at high speed for stable physics
     const steps = Math.ceil(dt / (1 / 30));
     const killsBefore = this.world.stats.kills;
