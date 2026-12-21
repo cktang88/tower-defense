@@ -255,8 +255,10 @@ answers "make stuff that seeks out different monsters" and "make a wide range of
 
 ## Next: B, Corpse Strata (second pillar plan)
 
-1. **Sim** (`src/sim/strata.ts`):
-   - A 2 m grid of corpse mass, written by `kill()` and capped per cell.
+1. **Sim**:
+   - Do not build a parallel grid. Extend the shared 2 m ground-state grid in `src/sim/surface.ts` (100×100; it already holds fire, ice, water, plague, gold and a per-tick crowd count) with a `mass` channel.
+   - Agree the field layout with the element designer first.
+   - `kill()` writes mass into the grid, capped per cell.
    - `heightAt` adds `mass × k`.
    - Enemies already follow ground height, so mounds become climbable for free.
    - Palisades are bypassed when the mound in front of them exceeds their height.

@@ -69,6 +69,12 @@ export interface Tower {
   maxHp?: number;
   wrecked?: boolean;
   hitT?: number;
+  /** Refraction Circuits (src/sim/refraction.ts): id of the Prism this tower is routed into (-1 / undefined: fires directly) */
+  link?: number;
+  /** Prisms only: the enemy slot the lens is aiming routed shots at (-1: none) */
+  lensTarget?: number;
+  /** Prisms only: shots refracted so far */
+  refracts?: number;
   targetMode: TargetMode;
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   spin?: number; spinHeat?: number; vent?: number; lastShot?: number;
@@ -130,6 +136,8 @@ export type FxEvent =
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
   | { t: 'levelup'; towerId: number }
+  /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with */
+  | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId }
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 

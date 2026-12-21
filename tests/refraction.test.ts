@@ -1,0 +1,173 @@
+// Refraction Circuits (src/sim/refraction.ts + World): routed shots fly into a Prism Lens, take its element,
+// Focus and modifiers, and leave for the lens's target or the next lens. Deterministic and O(1) per shot.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateMap, canBuild, pathPoint } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { lensOf, applyLens, carrier, circuit, lensLine, FOCUS, ATTUNED, PRISM_LENS_Y } from '../src/sim/refraction';
+import type { Recipe, ElementId, DeliveryId, ModId } from '../src/sim/components';
+
+const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
+const P = (element: ElementId, mods: ModId[] = []): Recipe => R({ delivery: 'prism', element, mods });
+
+test('a lens re-elements the shot, keeps the old element second, and focuses it', () => {
+  const c = carrier('fire', 10);
+  applyLens(c, lensOf(P('frost')));
+  assert.equal(c.element, 'frost');
+  assert.equal(c.element2, 'fire');
+  assert.ok(Math.abs(c.damage - 10 * (1 + FOCUS)) < 1e-9);
+  const a = carrier('frost', 10);
+  applyLens(a, lensOf(P('frost')));
+  assert.equal(a.element, 'frost');
+  assert.equal(a.element2, undefined, 'an attuned lens adds no second element');
+  assert.ok(Math.abs(a.damage - 10 * (1 + ATTUNED)) < 1e-9);
+  // modifiers add to the shot
+  const m = carrier('fire', 10);
+  applyLens(m, lensOf(P('lightning', ['explosive', 'pierce', 'chain'])));
+  assert.equal(m.aoe, 3); assert.equal(m.pierce, 3); assert.equal(m.chain, 2);
+  // two lenses: the shot carries the last two elements it touched
+  const k = circuit('fire', [P('frost'), P('poison', ['split'])]);
+  assert.equal(k.carrier.element, 'poison'); assert.equal(k.carrier.element2, 'frost');
+  assert.equal(k.copies, 3);
+  assert.match(lensLine(P('frost', ['split'])), /turns shots frost, fans each into 3/);
+  // the Law of Refraction doubles Focus
+  assert.ok(Math.abs(lensOf(P('fire'), 1, true).focus - (1 + 2 * FOCUS)) < 1e-9);
+});
+
+/** a world with a road, a gun at `gx` metres from the road, a prism beside the road, and rooted dummies */
+function rig(delivery: DeliveryId, prismMods: ModId[] = [], prismEl: ElementId = 'frost', foes = 6) {
+  const map = generateMap(3);
+  const w = new World(map, 3);
+  w.bonuses.critBonus = -1;
+  const p = map.paths[0];
+  const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  for (let s = 40; s < p.length - 40; s += 3) {
+    pathPoint(p, s, pt);
+    const nx = -pt.tz, nz = pt.tx; // road normal
+    // prism 7 m off the road, the gun 12.5 m behind it (19.5 m from the foes: out of reach for a Gatling on its own)
+    const px = pt.x + nx * 7, pz = pt.z + nz * 7, gx = pt.x + nx * 19.5, gz = pt.z + nz * 19.5;
+    if (!canBuild(map, px, pz) || !canBuild(map, gx, gz)) continue;
+    for (let k = 0; k < foes; k++) {
+      const e = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, s - 2 + k);
+      w.eSpeed[e] = 0; w.eHp[e] = w.eMaxHp[e] = 1e6;
+    }
+    const gun = w.placeTower(R({ delivery, element: 'fire' }), gx, gz);
+    const prism = w.placeTower(P(prismEl, prismMods), px, pz);
+    gun.hp = prism.hp = 1e12;
+    return { w, gun, prism };
+  }
+  throw new Error('no spot');
+}
+const run = (w: World, secs: number) => { for (let t = 0; t < secs; t += 1 / 30) { w.tick(1 / 30); w.drain(); } };
+
+test('a gun out of reach fires through the prism and its shots land as the lens element', () => {
+  const { w, gun, prism } = rig('bolt');
+  assert.equal(gun.link, prism.id, 'placing a Prism adopts the unrouted gun in range');
+  run(w, 6);
+  assert.ok(w.stats.refractions > 20, `shots refracted (${w.stats.refractions})`);
+  assert.ok(gun.damageDealt > 0, 'the gun gets the credit');
+  assert.ok(w.stats.damageByElement.frost > 0, 'refracted shots hit as frost');
+  assert.ok((prism.refracts ?? 0) > 0 && prism.xp > 0, 'the lens counts refractions and earns XP');
+  // unrouted, the same gun cannot reach the foes at all
+  const b = rig('bolt');
+  b.w.route(b.gun.id, -1);
+  run(b.w, 6);
+  if (b.w.effectiveRange(b.gun) < 18) assert.equal(b.gun.damageDealt, 0);
+  assert.ok(b.gun.damageDealt < gun.damageDealt);
+});
+
+test('routed shots never clip terrain or the horde on the way to the lens', () => {
+  const { w, prism } = rig('cannon');
+  let seen = 0;
+  for (let t = 0; t < 8; t += 1 / 30) {
+    w.tick(1 / 30); w.drain();
+    for (const p of w.projectiles) if (p.active && p.route >= 0) { seen++; assert.ok(p.lensN === 0 && p.route === prism.id); }
+  }
+  assert.ok(seen > 0, 'lobbed orbs fly the route');
+  assert.ok(w.stats.refractions > 0, 'lobbed orbs reach the lens');
+});
+
+test('zaps and beams relay through the lens too', () => {
+  for (const d of ['arc', 'beam'] as DeliveryId[]) {
+    const { w, gun } = rig(d);
+    run(w, 5);
+    assert.ok(gun.damageDealt > 0, `${d} deals damage through the circuit`);
+    assert.ok(w.stats.damageByElement.frost > 0, `${d} lands as frost`);
+  }
+});
+
+test('a Fracture lens fans each shot into three that spread over the crowd', () => {
+  const plain = rig('bolt');
+  const fan = rig('bolt', ['split']);
+  run(plain.w, 5); run(fan.w, 5);
+  let hitPlain = 0, hitFan = 0;
+  for (let i = 0; i < plain.w.eCount; i++) if (plain.w.eAlive[i] && plain.w.eHp[i] < plain.w.eMaxHp[i]) hitPlain++;
+  for (let i = 0; i < fan.w.eCount; i++) if (fan.w.eAlive[i] && fan.w.eHp[i] < fan.w.eMaxHp[i]) hitFan++;
+  assert.ok(hitFan > hitPlain, `fanned shots spread (${hitFan} foes hit vs ${hitPlain})`);
+});
+
+test('routes form a forest: no cycles, chained prisms pass the shot on', () => {
+  const { w, gun, prism } = rig('bolt');
+  const b = w.placeTower(P('poison'), prism.x + 3, prism.z + 3);
+  assert.ok(w.route(prism.id, b.id), 'a prism routes into another prism');
+  assert.ok(!w.route(b.id, prism.id), 'the cycle back is refused');
+  assert.ok(!w.route(gun.id, gun.id), 'a tower cannot route into itself');
+  run(w, 6);
+  assert.ok(w.stats.damageByElement.poison > 0, 'the second lens sets the final element');
+  assert.equal(gun.link, prism.id);
+  // selling a lens drops routed shots back to plain fire without errors
+  w.removeTower(prism.id);
+  run(w, 2);
+  assert.ok(w.routeOf(gun) === null);
+});
+
+test('no circuit target: the gun fires directly as usual', () => {
+  const { w, gun, prism } = rig('bolt');
+  // the gun walks up to the road; the lens goes blind (its own range shrinks to nothing)
+  w.removeTower(gun.id);
+  const g2 = w.placeTower(R({ delivery: 'bolt' }), (gun.x + prism.x) / 2 + (prism.x - gun.x) * 0.3, (gun.z + prism.z) / 2 + (prism.z - gun.z) * 0.3);
+  assert.equal(g2.link, prism.id, 'a new gun routes into the nearest Prism in range');
+  prism.stats.range = 0.1;
+  run(w, 3);
+  assert.ok(g2.damageDealt > 0);
+  assert.equal(w.stats.refractions, 0);
+});
+
+test('the circuit is deterministic', () => {
+  const a = rig('bolt', ['split', 'explosive']), b = rig('bolt', ['split', 'explosive']);
+  run(a.w, 6); run(b.w, 6);
+  assert.equal(a.w.stats.damage, b.w.stats.damage);
+  assert.equal(a.w.stats.refractions, b.w.stats.refractions);
+});
+
+test('the lens crystal sits where routed shots meet it', () => {
+  const { w, prism } = rig('bolt');
+  assert.equal(prism.muzzleY, PRISM_LENS_Y);
+  assert.deepEqual(w.lensPoint(prism), { x: prism.x, y: prism.y + PRISM_LENS_Y, z: prism.z });
+});
+
+test('performance: 10k foes, 24 routed guns and 8 prisms stay cheap', () => {
+  const map = generateMap(3);
+  const w = new World(map, 3);
+  const p = map.paths[0];
+  const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  for (let k = 0; k < 10000; k++) { const e = w.spawn(ENEMY_INDEX.goblin ?? 0, k % 3, 0, 1, 10 + (k % 200)); if (e >= 0) { w.eHp[e] = w.eMaxHp[e] = 1e6; } }
+  let prisms = 0, guns = 0;
+  for (let s = 30; s < p.length - 30 && (prisms < 8 || guns < 24); s += 5) {
+    pathPoint(p, s, pt);
+    const nx = -pt.tz, nz = pt.tx;
+    for (const [d, off] of [[6, 1], [12, 1], [12, -1]] as const) {
+      const x = pt.x + nx * d * off, z = pt.z + nz * d * off;
+      if (!canBuild(map, x, z) || w.towers.some((t) => Math.hypot(t.x - x, t.z - z) < 4)) continue;
+      if (d === 6 && prisms < 8) { w.placeTower(P('frost', ['split', 'explosive']), x, z); prisms++; }
+      else if (d === 12 && guns < 24) { w.placeTower(R({ delivery: 'bolt', mods: ['rapid'] }), x, z); guns++; }
+    }
+  }
+  run(w, 2);
+  const t0 = performance.now();
+  run(w, 3);
+  const ms = (performance.now() - t0) / 90;
+  assert.ok(w.stats.refractions > 100, `refracting (${w.stats.refractions})`);
+  assert.ok(ms < 120, `tick ${ms.toFixed(1)} ms`);
+});

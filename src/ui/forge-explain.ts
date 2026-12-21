@@ -10,6 +10,7 @@ import {
 } from '../sim/components';
 import { compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
+import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES } from '../sim/refraction';
 
 export type Compile = (r: Recipe) => TowerStats;
 const plain: Compile = (r) => compileRecipe(r);
@@ -41,6 +42,9 @@ export const KEYWORDS: Record<string, Keyword> = {
   blackhole: { name: 'Black hole', text: 'A small singularity that sucks foes together, then flings them.' },
   bonus:     { name: 'Bonus cast', text: 'An extra spell the trigger fires for free. Bonus casts can trigger more casts, up to 3 deep.' },
   aura:      { name: 'Aura',      text: 'Buffs other towers near this one.' },
+  refract:   { name: 'Refract',   text: `A shot routed into a Prism Lens flies to the lens, takes its element (keeping its old one as a second element), gains +${Math.round(FOCUS * 100)}% damage (+${Math.round(ATTUNED * 100)}% if the elements match) and the lens's modifiers, then flies on to the lens's target.` },
+  route:     { name: 'Route',     text: `Click Route on a Gatling, Siege Orb, Tesla or Focus Lens, then click a Prism in its range. A Prism can route into another Prism, up to ${MAX_LENSES} deep. With no target at the end of the route, the tower fires directly.` },
+  fan:       { name: 'Fan',       text: `A lens with Fracture or Volley splits each refracted shot into copies (${Math.round(FAN_SHARE * 100)}% damage each) aimed at different foes.` },
   steam:     { name: 'Steam',     text: 'Fire on a chilled foe, or frost on a burning one: it takes +30% damage for 3s.' },
   gauss:     { name: 'Gauss',     text: 'Lightning on an airborne foe slams it down for +80% bonus damage.' },
   combustion:{ name: 'Combustion', text: 'Fire on a poisoned foe can detonate its venom in a 3m burst.' },
@@ -78,11 +82,13 @@ const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
 const INERT_WHEN: Partial<Record<TriggerWhen, Partial<Record<DeliveryId, string>>>> = {};
 
 export function inertReason(r: Recipe, m: ModId, s: TowerStats = plain(r)): string | null {
+  if (r.delivery === 'prism') return LENS_INERT[m] ?? null;
   const why = INERT[m]?.[r.delivery];
   void s;
   return why ?? null;
 }
 export function whenInertReason(r: Recipe): string | null {
+  if (r.delivery === 'prism' && r.when !== 'none') return 'a lens fires no shot of its own (the source tower\'s trigger still fires)';
   return INERT_WHEN[r.when]?.[r.delivery] ?? null;
 }
 
@@ -110,6 +116,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   mine:   { line: 'Drops mines on the road that blow up', kws: ['area'] },
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
   meteor: { line: 'Drops a meteor on the biggest crowd', kws: ['area'] },
+  prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
   none:    { line: 'No bonus cast', kws: [] },
@@ -128,8 +135,33 @@ const WHAT_LINE: Record<TriggerWhat, PartLine> = {
   shards:      { line: 'Bursts a ring of 8 shards outward', kws: [] },
 };
 
+/** What a modifier does inside a Prism Lens (src/sim/refraction.ts applyLens), measured from lensOf. */
+function lensModLine(m: ModId): PartLine {
+  const why = LENS_INERT[m];
+  if (why) return { line: `Does nothing in a lens: ${why}`, kws: [] };
+  const L = lensOf({ ...BASE, delivery: 'prism', mods: [m] });
+  switch (m) {
+    case 'split': return { line: `Fans each refracted shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each) at different foes`, kws: ['fan'], num: `×${L.fan}` };
+    case 'multishot': return { line: `Fans each refracted shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each)`, kws: ['fan'], num: `×${L.fan}` };
+    case 'overcharge': case 'giant': return { line: `Refracted shots deal ${pct(L.damageMul - 1)}${m === 'giant' ? ', grow ×2 and knock foes back' : ''}`, kws: m === 'giant' ? ['knockback'] : [], num: pct(L.damageMul - 1) };
+    case 'rapid': return { line: `Refracted shots fly ${pct(L.speedMul - 1)} faster`, kws: [] };
+    case 'explosive': return { line: 'Refracted shots explode (3m, or bigger blasts)', kws: ['area'], num: '3m' };
+    case 'pierce': return { line: `Refracted shots pierce ${L.pierce} more foes`, kws: ['pierce'], num: `+${L.pierce}` };
+    case 'bounce': return { line: `Refracted shots bounce ${L.bounce} more times`, kws: ['bounce'], num: `+${L.bounce}` };
+    case 'chain': return { line: `Refracted hits arc to ${L.chain} more foes`, kws: ['chain'], num: `+${L.chain}` };
+    case 'homing': return { line: 'Refracted shots curve into foes', kws: ['homing'] };
+    case 'lingering': return { line: `Refracted impacts leave ${L.lingering}s of ground`, kws: ['field'], num: `${L.lingering}s` };
+    case 'accelerate': return { line: 'Refracted shots speed up and hit harder', kws: [] };
+    case 'growing': return { line: `Refracted shots grow up to ×${L.growing}`, kws: [], num: `×${L.growing}` };
+    case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of refracted shots gain a full-strength twin`, kws: ['twin'] };
+    case 'resonator': return { line: 'Towers within 14m: +20% damage, +10% rate (refracted shots: +20% Focus)', kws: ['aura'] };
+    default: return { line: MODS[m].blurb, kws: [] };
+  }
+}
+
 /** One-liner for a modifier, numbers measured by compiling a probe recipe with and without it. */
 function modLine(m: ModId, d: DeliveryId): PartLine {
+  if (d === 'prism') return lensModLine(m);
   const r0 = { ...BASE, delivery: d }, r1 = { ...r0, mods: [m] };
   const a = plain(r0), b = plain(r1);
   switch (m) {
@@ -226,6 +258,7 @@ export function targetsPerShot(r: Recipe, s: TowerStats = plain(r)): number {
   const works = (m: ModId) => !inertReason(r, m, s);
   const chain = s.chain;
   if (d === 'nova') return Infinity; // everything in the ring
+  if (d === 'prism') return lensOf(r).fan; // a lens fans each routed shot
   if (d === 'arc') return s.projectiles * (1 + chain);
   if (d === 'beam') return 1 + (s.split ? s.split * s.splitDepth : 0) + (s.projectiles - 1) + chain;
   const direct = 1 + (works('pierce') ? s.pierce : 0) + (works('bounce') ? s.bounce : 0);
@@ -259,15 +292,28 @@ export interface FlowStep { icon: string; label: string; kw?: string; kind: 'fir
 
 const FIRE_VERB: Record<DeliveryId, [string, string]> = {
   bolt: ['Fires', 'bolt'], cannon: ['Lobs', 'orb'], beam: ['Beams', 'beam'], arc: ['Zaps', 'zap'],
-  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'],
+  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], prism: ['Bends', 'shot'],
 };
 const ELEMENT_ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : w.endsWith('s') ? 'es' : 's'}`;
 
 export interface Explanation { sentence: string; flow: FlowStep[]; stats: TowerStats }
 
+/** A Prism Lens fires nothing: its sentence and flow are what it does to a routed shot (src/sim/refraction.ts). */
+function explainLens(r: Recipe, s: TowerStats): Explanation {
+  const L = lensOf(r);
+  const live = r.mods.filter((m) => !LENS_INERT[m]);
+  const flow: FlowStep[] = [{ icon: 'd-prism', label: 'Routed shot in', kw: 'route', kind: 'fire' }, { icon: 'e-' + r.element, label: `Becomes ${ELEMENT_ADJ[r.element]}`, kw: 'refract', kind: 'move' }];
+  for (const m of [...new Set(live)]) flow.push({ icon: 'm-' + m, label: MODS[m].name, kw: m === 'split' || m === 'multishot' ? 'fan' : undefined, kind: m === 'split' || m === 'multishot' ? 'spread' : 'hit' });
+  flow.push({ icon: 'level', label: `Focus ${pct(L.focus * L.damageMul - 1)}`, kind: 'hit' });
+  flow.push({ icon: 'target', label: L.fan > 1 ? `Out ×${L.fan} to foes` : 'Out to its target', kind: 'end' });
+  const sentence = `Never fires. Every shot routed into it ${lensLine(r)}, then flies on to this lens's target (${n1(s.range)}m) or the next Prism.`;
+  return { sentence, flow, stats: s };
+}
+
 export function explain(r: Recipe, compile: Compile = plain): Explanation {
   const s = compile(r);
+  if (r.delivery === 'prism') return explainLens(r, s);
   const d = r.delivery, works = (m: ModId) => r.mods.includes(m) && !inertReason(r, m, s);
   const el = ELEMENT_ADJ[r.element] + (r.element2 ? `-${ELEMENT_ADJ[r.element2]}` : '');
   const [verb, noun] = FIRE_VERB[d];
@@ -361,11 +407,22 @@ function elementsInPlay(r: Recipe): Set<ElementId> {
   return e;
 }
 
+function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
+  const L = lensOf(r);
+  out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it routes into the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
+  if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every refracted shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
+  out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost lens for Steam (+30% damage).`, icon: 'e-' + r.element, kw: 'steam' });
+  r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism Lens: ${why}.`, icon: 'm-' + m, mod: i }); });
+  if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A lens fires no shot of its own. The source tower\'s trigger still fires on every refracted hit.', icon: 'w-' + r.when });
+  return out;
+}
+
 export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   const s = compile(r);
   const out: Callout[] = [];
   const evo = evolutionOf(r);
   if (evo) out.push({ kind: 'evo', title: evo.name, text: `${evo.blurb} +25% damage.`, icon: 'evolution' });
+  if (r.delivery === 'prism') return lensCallouts(r, out);
 
   // element reactions (World.react)
   const E = elementsInPlay(r);
@@ -435,7 +492,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
 export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string {
   if (cat === 'delivery') {
     const x = DELIVERIES[id as DeliveryId];
-    return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
+    return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
   if (cat === 'element') return ({ fire: 'Burn', frost: 'Chill · Freeze', lightning: '+1 Chain · Stun', gravity: 'Pull · Lift', poison: 'Stacking venom', arcane: 'Crits ×3', gold: 'Double gold' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every crit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];

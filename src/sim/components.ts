@@ -2,7 +2,7 @@
 // grafted second element) + Modifiers + a Trigger that fires a bonus cast.
 // Every number here feeds `compileRecipe` in recipe.ts; nothing is balanced to be fair.
 
-export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor';
+export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
@@ -62,6 +62,8 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   mine:   { id: 'mine',   name: 'Rune Layer',     icon: '⌖', cost: 80,  rarity: 1, damage: 80,  rate: 0.8,  range: 12, speed: 0,  size: 0.5,  aoe: 3.2, blurb: 'Seeds glyph-mines on the road that detonate under the horde.' },
   summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 18,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Bakes elemental familiars that hunt the horde. Duplicate them…' },
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 140, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor onto the densest cluster in range.' },
+  // Refraction Circuits (src/sim/refraction.ts): never fires; bends the shots of towers routed into it
+  prism:  { id: 'prism',  name: 'Prism Lens',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Route a Gatling, Siege Orb, Tesla or Focus Lens into it: their shots bend through the lens, take its element and modifiers, gain +20% damage and fly on to the lens\'s target or the next Prism.' },
 };
 
 export const ELEMENTS: Record<ElementId, Part & { color: number; glow: number; dmgMul: number }> = {

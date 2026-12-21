@@ -11,6 +11,7 @@ import {
   cog, hashStr, rng, v3, type Paint,
 } from './geo';
 import { evolutionOf, type Evolution } from '../../game/run';
+import { PRISM_LENS_Y } from '../../sim/refraction';
 import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type ElementStyle } from './style';
 
 export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
@@ -193,6 +194,59 @@ function bands(b: GeoBuilder, r: number, y: number, p: Paint, rivets = 10) {
 // ============================================================ deliveries
 
 const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
+  // Prism Lens (Refraction Circuits, src/sim/refraction.ts): a slender rune spire under a floating cut gem.
+  // The gem's centre sits at PRISM_LENS_Y in the sim's units, where routed shots meet it.
+  prism(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.3, 8);
+    const lensY = PRISM_LENS_Y / d.scale; // the root is scaled by level; the sim's lens point is not
+    // three tapering ashlar drums with gilded collars
+    const drums = [[0.62, 0.5, 1.1], [0.48, 0.38, 1.0], [0.36, 0.28, 0.9]];
+    let y = y0;
+    for (let i = 0; i < drums.length; i++) {
+      const [rb, rt, h] = drums[i];
+      stoneRing(b, { r: rb, rTop: rt, y0: y, h, courses: Math.max(2, Math.round(h * 3)), blocks: 8, stone: s.stone, stone2: s.stone2, rough: s.stoneRough, sides: 8 });
+      for (let f = 0; f < 4; f++) {
+        const a = f * Math.PI / 2 + Math.PI / 8;
+        glyph(b, T(Math.sin(a) * ((rb + rt) / 2 + 0.02), y + h * 0.5, Math.cos(a) * ((rb + rt) / 2 + 0.02), 0, a), 0.22, c.seed + i * 5 + f, runeP(s, 1.1));
+      }
+      y += h;
+      b.add(cyl(rt + 0.08, rt + 0.1, 0.12, 8), T(0, y + 0.06, 0, 0, Math.PI / 8), trimP(s));
+      y += 0.12;
+    }
+    // three bronze tines reach up and cradle the gem
+    const tineTop = lensY - 0.35;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const bx = Math.sin(a) * 0.26, bz = Math.cos(a) * 0.26, tx = Math.sin(a) * 0.72, tz = Math.cos(a) * 0.72;
+      const len = Math.hypot(tx - bx, tineTop - y, tz - bz);
+      const tilt = Math.atan2(Math.hypot(tx - bx, tz - bz), tineTop - y);
+      b.add(cyl(0.05, 0.08, len, 6), T((bx + tx) / 2, (y + tineTop) / 2, (bz + tz) / 2, Math.cos(a) * tilt, 0, -Math.sin(a) * tilt), { c: BRONZE, r: 0.35, m: 1, h: 0.4 });
+      b.add(cone(0.07, 0.3, 6), T(tx, tineTop + 0.14, tz), { c: GOLD, r: 0.25, m: 1 });
+      b.add(sphere(0.07, 1), T(tx, tineTop + 0.32, tz), { ...cryP(s, 1.1), smooth: true });
+    }
+    c.bodyR = 0.5; c.bodyTop = y;
+    d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
+    d.muzzle.set(0, lensY, 0); d.muzzleParent = 'root';
+    d.crown = v3(0, lensY, 0); d.crownParent = 'root';
+    // the gem: two cut crystal points back to back, slowly turning (faster while it refracts)
+    const gem = new GeoBuilder(c.seed + 40); gem.aoBase = -100;
+    const big = c.level >= 5 ? 1.15 : 1;
+    gem.add(crystal(0.5 * big, 0.95 * big, 8, 0.45), T(0, 0, 0), { ...cryP(s, 1.5) });
+    gem.add(crystal(0.5 * big, 0.7 * big, 8, 0.45), T(0, 0, 0, Math.PI), { ...cryP(s, 1.2) });
+    gem.add(torus(0.5 * big, 0.03, 4, 24), T(0, 0, 0, Math.PI / 2), { c: GOLD, r: 0.25, m: 1 });
+    d.parts.push({ geo: gem.build(), parent: 'root', pos: v3(0, lensY, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.6, fire: 5 } });
+    // a tilted rune ring orbits the gem: the lens's "aperture"
+    const ring = new GeoBuilder(c.seed + 41); ring.aoBase = -100;
+    ring.add(torus(0.95, 0.035, 4, 40), T(0, 0, 0, Math.PI / 2), trimP(s));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      glyph(ring, T(Math.sin(a) * 0.97, 0, Math.cos(a) * 0.97, 0, a), 0.14, c.seed + 60 + i, runeP(s, 1.4));
+    }
+    d.parts.push({ geo: ring.build(), parent: 'root', pos: v3(0, lensY, 0), rot: new THREE.Euler(0.45, 0, 0.2), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: -0.9, fire: 3 } });
+    d.emitters.push({ pos: v3(0, lensY, 0), kind: 'spark', rate: 1.5, color: s.glow });
+    d.height = lensY + 1;
+  },
   bolt(c) {
     const b = c.base, s = c.el, d = c.d;
     const y0 = foundation(c, 1.55);
