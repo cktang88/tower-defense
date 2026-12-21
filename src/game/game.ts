@@ -437,6 +437,7 @@ export class Game {
     const killsBefore = this.world.stats.kills;
     for (let s = 0; s < steps; s++) this.world.tick(dt / steps);
     const kills = this.world.stats.kills - killsBefore;
+    while (this.world.announcements.length) this.toast(this.world.announcements.shift()!, 'epic');
     r.mana = Math.min(300, r.mana + kills * 0.12 + dt * 0.4);
     if (r.phase === 'wave') {
       r.waveTime += dt;

@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
-import { ENEMY_TYPES, AFFIX } from './enemies';
+import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
@@ -127,9 +127,12 @@ export class World implements HordeView {
   eGoldMul = new Float32Array(MAX_ENEMIES);
   eStuck = new Float32Array(MAX_ENEMIES); // seconds without forward progress (watchdog)
   eBestS = new Float32Array(MAX_ENEMIES);
-  eVuln = new Float32Array(MAX_ENEMIES); // 'Steam' reaction: +30% damage taken while > 0
+  eVuln = new Float32Array(MAX_ENEMIES);
+  ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2 // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
+  /** messages for the game layer to show (boss phases etc.) */
+  announcements: string[] = [];
   /** Ascension difficulty multipliers (set by the game layer) */
   diff = { hp: 1, speed: 1, leak: 1, adapt: 1 };
 
@@ -211,7 +214,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -294,6 +297,10 @@ export class World implements HordeView {
           for (const j of this.query) if (j !== i) this.eShield[j] = Math.max(this.eShield[j], this.eMaxHp[j] * 0.3);
           this.events.push({ t: 'nova', x: this.eX[i], y: this.eY[i] + 0.5, z: this.eZ[i], radius: 6, element: 'arcane' });
         }
+      }
+      if ((def.kind === 'boss' || def.kind === 'juggernaut') && this.ePhase[i] < 2) {
+        const f = this.eHp[i] / this.eMaxHp[i];
+        if (f < (this.ePhase[i] === 0 ? 0.66 : 0.33)) this.bossPhase(i, ++this.ePhase[i]);
       }
       if (def.kind === 'boss') {
         this.eTimer[i] -= dt;
@@ -390,6 +397,32 @@ export class World implements HordeView {
           this.eBestS[i] = this.eS[i];
         }
       }
+    }
+  }
+
+  /** Boss phase transitions at 66% and 33% health: war cry, reinforcements, last stand. */
+  private bossPhase(i: number, phase: number) {
+    const def = ENEMY_TYPES[this.eType[i]];
+    const x = this.eX[i], y = this.eY[i], z = this.eZ[i];
+    const path = Math.max(0, this.ePath[i]);
+    if (phase === 1) {
+      // War Cry: silences nearby towers and quickens the march
+      let silenced = 0;
+      for (const t of this.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 22 * 22) { t.disabled = Math.max(t.disabled, 3.5); silenced++; }
+      this.eSpeed[i] *= 1.35;
+      const kind = def.kind === 'boss' ? ENEMY_INDEX.ogre : ENEMY_INDEX.burrower;
+      for (let k = 0; k < 4; k++) this.spawn(kind, path, AFFIX.hasted, 1 + this.time / 400, Math.max(0, this.eS[i] - 3 - k));
+      this.events.push({ t: 'nova', x, y, z, radius: 22, element: 'fire' });
+      this.events.push({ t: 'cast', spell: 'pillar', element: 'fire', x0: x, y0: y, z0: z, x1: x, y1: y + 20, z1: z, power: 2 });
+      this.announcements.push(`☠ ${def.name} roars a War Cry${silenced ? ` — ${silenced} towers silenced!` : '!'}`);
+    } else {
+      // Last Stand: a bone shield and a flock of wraiths
+      this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.2);
+      this.eAffix[i] |= AFFIX.shielded;
+      for (let k = 0; k < 6; k++) this.spawn(ENEMY_INDEX.wraith, path, 0, 1 + this.time / 400, Math.max(0, this.eS[i] - 2));
+      this.events.push({ t: 'nova', x, y, z, radius: 16, element: 'arcane' });
+      this.events.push({ t: 'cast', spell: 'storm', element: 'arcane', x0: x, y0: y, z0: z, x1: x, y1: y + 12, z1: z, power: 2 });
+      this.announcements.push(`☠ ${def.name} makes a Last Stand — bone shield and wraiths!`);
     }
   }
 

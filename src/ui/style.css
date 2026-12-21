@@ -212,3 +212,6 @@ i.coin.big { width: 1em; height: 1em; }
 .an-bar div { height: 100%; }
 .el-strip { display: flex; height: 12px; border: 1px solid #3a2e22; }
 .an-meta { font-size: 12px; color: var(--txt2); margin-top: 6px; text-align: center; }
+#bossbar .bar { position: relative; }
+#bossbar .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ffd9a0; box-shadow: 0 0 6px #ff6a1a; }
+#bossbar .phase { color: #ffb36a; font-size: 13px; letter-spacing: 1px; }

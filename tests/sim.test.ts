@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, canBuild, heightAt, FORTRESS } from '../src/sim/map';
+import { ENEMY_INDEX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { planWave, launchWave, adaptResistances, waveCount } from '../src/sim/waves';
 import type { Recipe } from '../src/sim/components';
@@ -147,4 +148,19 @@ test('every layout is walkable and leaves room to build', () => {
     assert.ok(b > 300, `seed ${seed} buildable ${b}`);
     for (const p of map.paths) assert.ok(p.length > 120);
   }
+});
+
+test('bosses change phase at 66% and 33% health', () => {
+  const map = generateMap(7);
+  const w = new World(map, 7);
+
+  const i = w.spawn(ENEMY_INDEX.boss, 2, 0, 1, 20);
+  assert.ok(i >= 0);
+  w.eHp[i] = w.eMaxHp[i] * 0.6; w.tick(1 / 30);
+  assert.equal(w.ePhase[i], 1);
+  w.eHp[i] = w.eMaxHp[i] * 0.3; w.tick(1 / 30);
+  assert.equal(w.ePhase[i], 2);
+  assert.ok(w.eShield[i] > 0);
+  assert.ok(w.aliveCount > 8);
+  assert.equal(w.announcements.length, 2);
 });
