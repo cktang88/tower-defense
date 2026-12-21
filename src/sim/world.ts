@@ -416,7 +416,8 @@ export class World implements HordeView {
     this.eAffixT[i] -= dt;
     if (this.eAffixT[i] <= 0) {
       this.eAffixT[i] = 4 + this.rnd() * 2;
-      if (aff & AFFIX.shielded) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
+      // the Last Stand bone shield is granted once; it must not regenerate like the Shielded affix (made bosses unkillable)
+      if ((aff & AFFIX.shielded) && this.ePhase[i] < 2) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
       if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
         const P = this.tmpP;
         this.eS[i] += 9;
@@ -1048,7 +1049,7 @@ export class World implements HordeView {
         }
         break;
       case 'lightning':
-        this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 0.02 : 0.1);
+        if (def.mass < 20) this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 0.02 : 0.1); // bosses and juggernauts shrug off the jolt (rapid arcs stun-locked them)
         this.eFx[i] |= 4;
         break;
       case 'poison':
