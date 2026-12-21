@@ -159,10 +159,11 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const chill = iTint.x, poison = iTint.y;
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
   let col: N = vcol.mul(ao).mul(float(0.92).add(seed.mul(0.16)));
-  col = mix(col, col.mul(vec3(0.45, 1.0, 0.25)).add(vec3(0.03, 0.08, 0.0)), poison.mul(0.6));
-  col = mix(col, col.mul(vec3(0.55, 0.8, 1.25)).add(vec3(0.02, 0.05, 0.1)), chill.mul(0.6));
+  const lum = dot(col, vec3(0.3, 0.55, 0.15));
+  col = mix(col, vec3(0.16, 0.42, 0.05).mul(lum.mul(2.2).add(0.12)), poison.mul(0.7));
+  col = mix(col, vec3(0.25, 0.5, 0.85).mul(lum.mul(1.8).add(0.1)), chill.mul(0.65));
   col = mix(col, vec3(0.55, 0.78, 0.95), frozen.mul(0.55));
-  col = mix(col, vec3(1, 1, 1), flash.mul(0.35));
+  col = mix(col, vec3(1, 1, 1), flash.mul(0.25));
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = mix(vmat.x, float(0.15), frozen);
   mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(frozen));
@@ -177,12 +178,13 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const edge = smoothstep(thr.add(0.09), thr, nd).mul(step(0.001, dissolve));
 
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
-  emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.9)));
+  emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.55)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
   emis = emis.add(color(S.rim).mul(fres.mul(S.rimK * 0.55)));
-  emis = emis.add(iElite.xyz.mul(fres.mul(1.6).add(0.08)).mul(eliteK));
+  emis = emis.add(iElite.xyz.mul(fres.mul(1.4).add(0.025)).mul(eliteK));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
-  emis = emis.add(vec3(0.3, 0.7, 0.05).mul(poison.mul(fres).mul(0.6)));
+  emis = emis.add(vec3(0.3, 0.8, 0.05).mul(poison.mul(fres.mul(0.9).add(0.04))));
+  emis = emis.add(vec3(0.1, 0.3, 0.6).mul(chill.mul(fres.mul(0.8).add(0.02))));
   emis = emis.add(vec3(3.0, 1.0, 0.25).mul(edge));
   mat.emissiveNode = emis;
   mat.maskNode = nd.greaterThan(thr);

@@ -86,6 +86,23 @@ async function main() {
       camera.position.set(0, 9, 30);
       camera.lookAt(0, 2.6, 0);
     }
+  } else if (view === 'status') {
+    const st: [string, (i: number) => void][] = [
+      ['normal', () => {}], ['hit flash', (i) => { v.eFlash[i] = 0.8; }], ['chilled', (i) => { v.eChill[i] = 5; }], ['frozen', (i) => { v.eFrozen[i] = 99; }],
+      ['burning', (i) => { v.eBurn[i] = 99; }], ['poisoned', (i) => { v.ePoison[i] = 5; }], ['shielded', (i) => { v.eShield[i] = 50; v.eAffix[i] = AFFIX.shielded; v.eHp[i] *= 0.7; }],
+      ['champion', (i) => { v.eAffix[i] = AFFIX.champion; v.eScale[i] = 1.2; v.eHp[i] *= 0.45; }], ['molten', (i) => { v.eAffix[i] = AFFIX.molten; v.eHp[i] *= 0.8; }],
+      ['airborne', (i) => { v.eAir[i] = 1; v.eY[i] = 1.6; v.eSpin[i] = 2.2; }], ['dying', (i) => { v.eAlive[i] = 0; v.eDying[i] = 1; }],
+    ];
+    const ty = Number(q.get('type') || 1);
+    st.forEach(([name, f], k) => {
+      const i = add(ty, (k - (st.length - 1) / 2) * 1.75 - 0.9, 0, 0.3);
+      f(i);
+      const el = document.createElement('div'); el.innerHTML = name; labelBox.appendChild(el); labels.push({ i, el });
+    });
+    const bi = add(5, 9.6, 0, 0.3); v.eBuried[bi] = 1;
+    const el = document.createElement('div'); el.innerHTML = 'buried'; labelBox.appendChild(el); labels.push({ i: bi, el });
+    camera.position.set(0, 7, 17);
+    camera.lookAt(0, 0.9, 0);
   } else {
     // marching crowd along -z toward the camera side, mixed statuses
     const mix = [0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 6, 8];
@@ -96,12 +113,12 @@ async function main() {
       kind[i] = 1;
       speed[i] = ENEMY_TYPES[t].speed * (0.8 + rnd() * 0.3);
       const r = rnd();
-      if (r < 0.05) v.eFrozen[i] = 3;
-      else if (r < 0.1) v.eBurn[i] = 3;
+      if (r < 0.025) v.eFrozen[i] = 3;
+      else if (r < 0.075) v.eBurn[i] = 3;
       else if (r < 0.13) v.ePoison[i] = 4;
       else if (r < 0.17) v.eChill[i] = 4;
       if (rnd() < 0.04) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.vampiric | AFFIX.hasted, AFFIX.frozenSoul, AFFIX.shielded][Math.floor(rnd() * 5)]; v.eScale[i] = 1.2; }
-      if (rnd() < 0.03) v.eShield[i] = 40;
+      if (rnd() < 0.015) v.eShield[i] = 40;
       if (rnd() < 0.3) v.eHp[i] = v.eMaxHp[i] * (0.2 + rnd() * 0.7);
       if (t === 5 && rnd() < 0.5) v.eBuried[i] = 1;
       if (rnd() < 0.025) { v.eAir[i] = 1; v.eY[i] = 2 + rnd() * 6; }
@@ -129,8 +146,9 @@ async function main() {
         if (v.eZ[i] > 40) v.eZ[i] -= 110;
         v.eAnim[i] += sp * dt * (6.28 / (0.9 * ENEMY_TYPES[t].height));
         if (v.eAir[i]) { v.eSpin[i] += dt * 4; v.eY[i] = 2 + Math.abs(Math.sin(time * 0.8 + i)) * 6; }
-        v.eFlash[i] = Math.max(0, Math.sin(time * 3 + i * 1.7) * 3 - 2.4);
+        v.eFlash[i] = Math.max(0, Math.sin(time * 2 + i * 1.7) * 10 - 9.4);
       } else {
+        if (!v.eAlive[i] && v.eType[i] === v.eType[0]) { v.eDying[i] -= dt * 0.5; if (v.eDying[i] <= 0) { v.eDying[i] = 1; } }
         v.eAnim[i] += dt * 4.0 * (1.9 / ENEMY_TYPES[t].height + 0.3);
       }
     }

@@ -23,8 +23,8 @@ function instXform(scaleXZ: N, scaleY: N): N {
 // ---------------------------------------------------------------- ice shell
 export function iceShellGeometry(): THREE.BufferGeometry {
   const b = new ModelBuilder();
-  const ice = { c: 0xcfefff, r: 0.12, e: 0.0 };
-  b.add(lathe([[0.75, 0], [0.92, 0.25], [0.88, 0.7], [0.6, 1.0], [0.2, 1.12], [0, 1.14]], 9), { c: 0xa8dcff, r: 0.1 });
+  const ice = { c: 0x8fd0f5, r: 0.12, e: 0.0 };
+  b.add(lathe([[0.75, 0], [0.92, 0.25], [0.88, 0.7], [0.6, 1.0], [0.2, 1.12], [0, 1.14]], 9), { c: 0x5fa8d8, r: 0.1 });
   let s = 3;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 16; i++) {
@@ -47,7 +47,7 @@ export function iceShellMaterial(): THREE.MeshStandardNodeMaterial {
   m.roughnessNode = float(0.12);
   m.metalnessNode = float(0.0);
   m.emissiveNode = vec3(0.35, 0.75, 1.1).mul(fres.mul(1.4).add(0.12));
-  m.opacityNode = fres.mul(0.45).add(0.38);
+  m.opacityNode = fres.mul(0.5).add(0.22);
   return m;
 }
 
@@ -65,7 +65,7 @@ export function shieldMaterial(): THREE.MeshBasicNodeMaterial {
   const T = hordeTime as N;
   const hex = mx_noise_float((positionGeometry as N).mul(5).add(vec3(0, T.mul(0.8), 0)));
   const bands = smoothstep(0.85, 1.0, fract((positionGeometry as N).y.mul(6).sub(T.mul(0.7))));
-  const a = fres.mul(0.9).add(0.05).add(smoothstep(0.35, 0.6, hex).mul(0.12)).add(bands.mul(0.08)).mul(iSz.w);
+  const a = fres.mul(0.6).add(0.015).add(smoothstep(0.35, 0.6, hex).mul(0.05)).add(bands.mul(0.04)).mul(iSz.w);
   m.colorNode = vec4(vec3(0.62, 0.5, 1.0).mul(a.mul(1.8)), 1);
   return m;
 }
@@ -92,7 +92,7 @@ export function moundMaterial(): THREE.MeshStandardNodeMaterial {
   m.positionNode = Fn(() => {
     const p0 = positionGeometry as N;
     const heave = sin(T.mul(9).add(iSz.z).add(p0.x.mul(3)).add(p0.z.mul(2))).mul(0.06).mul(smoothstep(0.0, 0.4, p0.y));
-    const p = vec3(p0.x, p0.y.mul(float(1).add(heave)), p0.z).mul(vec3(iSz.x, iSz.x, iSz.x));
+    const p = vec3(p0.x, p0.y.mul(float(1).add(heave)), p0.z).mul(vec3(iSz.x, iSz.x.mul(1.5), iSz.x));
     normalLocal.assign(rotY(normalGeometry, iPos.w));
     return rotY(p, iPos.w).add(iPos.xyz);
   })();
