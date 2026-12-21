@@ -266,7 +266,8 @@ i.coin.big { width: 1em; height: 1em; }
 .hero-nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot.over { border-color: #ff4a3a !important; opacity: 0.7; }
 .slot .mv { left: -7px; top: -7px; font-size: 13px; z-index: 2; }
-.hero-skills { display: flex; gap: 4px; margin-top: 6px; }
-.hero-skills .btn { flex: 1; padding: 3px 4px; font-size: 13px; }
-.hero-skills kbd { font-size: 11px; }
+.hero-skills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
+.hero-skills .btn { padding: 4px 2px; font-size: 14px; line-height: 1.15; white-space: nowrap; text-align: center; }
+.hero-skills .btn small { display: block; font-size: 14px; color: var(--txt2); }
+.hero-skills kbd { font-size: 12px; padding: 0 3px; }
 #heropanel { width: 250px; }

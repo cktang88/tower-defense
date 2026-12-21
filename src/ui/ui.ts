@@ -214,9 +214,9 @@ export class UI {
         ${dead ? `<div class="hero-dead">Reforming… ${Math.ceil(h.respawn)}s</div>` : `<div class="bar hpbar"><div style="width:${(h.hp / h.maxHp) * 100}%"></div></div>`}
         <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `G · move &nbsp; ${fmt(h.kills)} kills`}</div></div></div>
         <div class="hero-skills">
-          <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Earthshatter <kbd>R</kbd>${h.cdShatter > 0 ? ` <small>${Math.ceil(h.cdShatter)}s</small>` : ''}</button>
-          <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold <kbd>H</kbd>${h.cdHold > 0 ? ` <small>${Math.ceil(h.cdHold)}s</small>` : ''}</button>
-          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Palisade <kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()} <small>${w.barricades.length}/6</small></button>
+          <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Shatter<small>${h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '<kbd>R</kbd>'}</small></button>
+          <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold<small>${h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '<kbd>H</kbd>'}</small></button>
+          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Wall<small><kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()}</small></button>
         </div>`);
     }
     this.set('abilities', `${g.abilities.map((a) => {
