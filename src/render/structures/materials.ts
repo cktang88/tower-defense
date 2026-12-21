@@ -12,6 +12,8 @@ import { assetUrl } from './kit';
 // CC0 Poly Haven detail atlas (stone | wood | metal; R = luminance detail, GB = normal xy), packed by
 // tools/structures-textures.py. Sampled triplanar in object space on every structure surface.
 let detailTex: THREE.Texture | null = null;
+/** Supply the detail atlas directly (plain Node has no image decoder: tools/lightrender passes a DataTexture). */
+export function setDetailTexture(tex: THREE.Texture) { detailTex = tex; }
 function detailTexture(): THREE.Texture {
   if (detailTex) return detailTex;
   detailTex = new THREE.TextureLoader().load(assetUrl('assets/textures/structures/detail.webp'));

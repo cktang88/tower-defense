@@ -117,6 +117,8 @@ for (const [id, [pack, rel]] of Object.entries(PIECES)) {
   const out = join(OUT, `${id}.glb`);
   sh('npx', ['-y', '@gltf-transform/cli', 'optimize', src, out,
     '--compress', 'false', '--instance', 'false', '--texture-compress', 'webp', '--texture-size', '1024', '--simplify', 'false']);
+  // atlas colour -> COLOR_0, textures dropped: no runtime image decode, loads in plain Node (lightrender)
+  sh('python3', ['-I', 'tools/structures-bake.py', out]);
   console.log(`${id.padEnd(18)} ${(statSync(out).size / 1024).toFixed(0).padStart(5)} kB  <- ${rel}`);
   n++;
 }

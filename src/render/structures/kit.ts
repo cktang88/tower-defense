@@ -30,6 +30,9 @@ let loading: Promise<void> | null = null;
 let baseOverride: string | null = null;
 /** Override the asset base URL (pages that don't live at the site root, e.g. tools/). */
 export function setKitBase(url: string) { baseOverride = url; }
+let fetchBytes: ((path: string) => Promise<ArrayBuffer>) | null = null;
+/** Read kit files with `fn` instead of HTTP (plain Node, e.g. tools/lightrender: `(p) => fs.readFile('public/' + p)`). */
+export function setKitFetch(fn: (path: string) => Promise<ArrayBuffer>) { fetchBytes = fn; }
 
 /** Bumps when kit pieces become available (designs cache on it). */
 export function kitVersion() { return version; }
@@ -119,7 +122,11 @@ export function assetUrl(path: string) {
 export function loadKit(): Promise<void> {
   if (loading) return loading;
   const loader = new GLTFLoader();
-  loading = Promise.all(KIT_IDS.map((id) => loader.loadAsync(assetUrl(`assets/models/structures/${id}.glb`)).then((gltf) => {
+  const get = (id: string) => {
+    const path = `assets/models/structures/${id}.glb`;
+    return fetchBytes ? fetchBytes(path).then((buf) => loader.parseAsync(buf, '')) : loader.loadAsync(assetUrl(path));
+  };
+  loading = Promise.all(KIT_IDS.map((id) => get(id).then((gltf) => {
     const geo = flatten(gltf.scene);
     const box = geo.boundingBox!.clone();
     pieces.set(id, { geo, box, size: box.getSize(new THREE.Vector3()) });
