@@ -1,0 +1,364 @@
+// Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
+import * as THREE from 'three/webgpu';
+import { createEngine, type Engine } from './render/engine';
+import { buildEnvironment, type EnvironmentHandle } from './render/environment';
+import { HordeRenderer } from './render/horde';
+import { TowerRenderer, buildFortress } from './render/structures';
+import { FxRenderer } from './render/fx';
+import { Game } from './game/game';
+import { UI } from './ui/ui';
+import { flags } from './flags';
+import { heightAt, FORTRESS, MAP_HALF } from './sim/map';
+import { recipeCost } from './sim/recipe';
+import type { Recipe } from './sim/components';
+import { Sfx } from './audio';
+
+declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
+
+class CameraRig {
+  target = new THREE.Vector3(0, 0, -20);
+  yaw = 0; // radians around Y; 0 = looking toward -z from +z side
+  pitch = 0.98; // ~56°
+  dist = 120;
+  wantDist = 120;
+  keys = new Set<string>();
+  shake = 0;
+  constructor(public cam: THREE.PerspectiveCamera) {}
+  update(dt: number) {
+    const sp = (this.dist * 0.9 + 20) * dt;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    let mx = 0, mz = 0;
+    if (this.keys.has('w') || this.keys.has('arrowup')) { mx -= fx; mz -= fz; }
+    if (this.keys.has('s') || this.keys.has('arrowdown')) { mx += fx; mz += fz; }
+    if (this.keys.has('a') || this.keys.has('arrowleft')) { mx -= fz; mz += fx; }
+    if (this.keys.has('d') || this.keys.has('arrowright')) { mx += fz; mz -= fx; }
+    if (this.keys.has('q')) this.yaw += dt * 1.6;
+    if (this.keys.has('e')) this.yaw -= dt * 1.6;
+    this.target.x = THREE.MathUtils.clamp(this.target.x + mx * sp, -MAP_HALF + 10, MAP_HALF - 10);
+    this.target.z = THREE.MathUtils.clamp(this.target.z + mz * sp, -MAP_HALF + 10, MAP_HALF - 10);
+    this.dist += (this.wantDist - this.dist) * Math.min(1, dt * 8);
+    const p = this.pitch;
+    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
+    this.cam.position.copy(this.target).add(off);
+    this.cam.lookAt(this.target);
+    if (this.shake > 0.001) {
+      const s = this.shake * 0.6;
+      this.cam.position.x += (Math.random() - 0.5) * s;
+      this.cam.position.y += (Math.random() - 0.5) * s;
+      this.cam.position.z += (Math.random() - 0.5) * s;
+    }
+  }
+}
+
+class App {
+  engine!: Engine;
+  game = new Game();
+  ui!: UI;
+  env: EnvironmentHandle | null = null;
+  horde!: HordeRenderer;
+  towers!: TowerRenderer;
+  fx!: FxRenderer;
+  fortress: ReturnType<typeof buildFortress> | null = null;
+  rig!: CameraRig;
+  sfx = new Sfx();
+  mouse = new THREE.Vector2();
+  ground = new THREE.Vector3();
+  groundValid = false;
+  drag: { button: number; x: number; y: number; yaw: number; tx: number; tz: number; moved: boolean } | null = null;
+  lastBiome = '';
+  lastPhase = '';
+  hover: number | null = null;
+  clock = new THREE.Timer();
+  frames = 0;
+  loading = document.createElement('div');
+
+  async start() {
+    this.loading.id = 'loading';
+    this.loading.innerHTML = '<div><div>FORGING THE WORLD…</div><div class="lbar"><div></div></div></div>';
+    document.getElementById('ui')!.appendChild(this.loading);
+    const setLoad = (f: number) => { (this.loading.querySelector('.lbar div') as HTMLElement).style.width = `${f * 100}%`; };
+    setLoad(0.1);
+    this.engine = await createEngine(document.getElementById('app')!);
+    setLoad(0.3);
+    this.rig = new CameraRig(this.engine.camera);
+    this.horde = new HordeRenderer(this.engine);
+    this.towers = new TowerRenderer(this.engine);
+    this.fx = new FxRenderer(this.engine);
+    this.ui = new UI(this.game, document.getElementById('ui')!);
+    this.ui.onStart = (o) => this.beginRun(o);
+    this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
+    window.game = this.game;
+    window.app = this;
+    // a background world for the main menu
+    this.game.newRun(flags.seed || 7);
+    this.game.meta.runs--;
+    this.buildWorld();
+    setLoad(0.7);
+    this.bindInput();
+    if (flags.skipMenu) this.beginRun({});
+    else { this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150; }
+    this.ui.render();
+    setLoad(1);
+    this.engine.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  beginRun(o: { continue?: boolean }) {
+    const g = this.game;
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(flags.seed || undefined, { startWave: flags.wave || undefined });
+    g.paused = flags.paused;
+    g.speed = flags.speed;
+    this.ui.state.screen = 'game';
+    this.ui.state.placing = null; this.ui.state.selected = null;
+    this.buildWorld();
+    if (flags.demo) this.demo(flags.demo);
+    this.rig.target.set(0, 0, -10);
+    this.rig.wantDist = 125;
+    if (flags.cam) {
+      const [x, y, z, tx, ty, tz] = flags.cam.split(',').map(Number);
+      const off = new THREE.Vector3(x - tx, y - ty, z - tz);
+      this.rig.target.set(tx, ty, tz);
+      this.rig.dist = this.rig.wantDist = off.length();
+      this.rig.yaw = Math.atan2(off.x, off.z);
+      this.rig.pitch = Math.asin(off.y / off.length());
+    }
+    this.ui.render();
+  }
+
+  buildWorld() {
+    const g = this.game;
+    if (this.env) { this.engine.scene.remove(this.env.group); }
+    if (this.fortress) this.engine.scene.remove(this.fortress.group);
+    this.env = buildEnvironment(this.engine, g.map);
+    this.env.setBiome(g.biome);
+    this.lastBiome = g.biome;
+    this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
+    this.engine.scene.add(this.fortress.group);
+  }
+
+  /** scripted showcases for screenshots: ?demo=showcase|blackhole|gatling|cluster|frost|lighthouse */
+  demo(name: string) {
+    const g = this.game, w = g.world;
+    w.gold = 1e6;
+    for (const k of ['delivery', 'element', 'mod', 'when', 'what']) void k;
+    const all = new Set<string>();
+    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor']) all.add('delivery:' + id);
+    for (const id of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']) all.add('element:' + id);
+    for (const id of ['split', 'multishot', 'pierce', 'bounce', 'chain', 'return', 'orbit', 'accelerate', 'homing', 'explosive', 'growing', 'overcharge', 'rapid', 'giant', 'lingering', 'duplicate', 'shatter', 'vortex']) all.add('mod:' + id);
+    for (const id of ['none', 'hit', 'kill', 'crit', 'timer', 'shatter']) all.add('when:' + id);
+    for (const id of ['recast', 'nova', 'singularity', 'meteor', 'chain', 'shards']) all.add('what:' + id);
+    g.run.unlocked = all;
+    const builds: Record<string, Recipe[]> = {
+      showcase: [
+        { delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'bounce'], when: 'kill', what: 'chain' },
+        { delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'multishot'], when: 'hit', what: 'recast' },
+        { delivery: 'bolt', element: 'gravity', mods: ['vortex', 'explosive'], when: 'kill', what: 'singularity' },
+        { delivery: 'beam', element: 'arcane', mods: ['orbit', 'multishot'], when: 'crit', what: 'shards' },
+        { delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' },
+        { delivery: 'meteor', element: 'fire', mods: ['split', 'lingering'], when: 'kill', what: 'meteor' },
+        { delivery: 'summon', element: 'poison', mods: ['duplicate', 'multishot'], when: 'kill', what: 'nova' },
+        { delivery: 'arc', element: 'lightning', mods: ['multishot', 'chain'], when: 'hit', what: 'chain' },
+      ],
+      blackhole: [{ delivery: 'bolt', element: 'gravity', mods: ['vortex', 'vortex', 'rapid'], when: 'kill', what: 'singularity' }],
+      gatling: [{ delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'multishot'], when: 'kill', what: 'chain' }],
+      cluster: [{ delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'split'], when: 'none', what: 'nova' }],
+      frost: [{ delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' }],
+      lighthouse: [{ delivery: 'beam', element: 'arcane', mods: ['orbit', 'multishot'], when: 'none', what: 'nova' }],
+    };
+    const list = builds[name] ?? builds.showcase;
+    // place along the middle road, both sides
+    const p = g.map.paths[2];
+    let placed = 0;
+    for (let s = 40; s < p.length - 20 && placed < list.length * 2; s += 7) {
+      const i = Math.floor(s) * 2;
+      const x = p.pts[i], z = p.pts[i + 1];
+      for (const off of [7, -7, 9, -9, 11]) {
+        const tx = x + off, tz = z;
+        if (g.canPlace(tx, tz)) { const t = g.placeTower(list[placed % list.length], tx, tz); if (t) { t.level = 5; w.recompile(t); } placed++; break; }
+      }
+    }
+    g.run.mana = 300;
+    g.startWave();
+  }
+
+  // ------------------------------------------------------------------ input
+  bindInput() {
+    const dom = this.engine.renderer.domElement;
+    dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    dom.addEventListener('pointerdown', (e) => {
+      this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
+      this.sfx.unlock();
+    });
+    addEventListener('pointerup', (e) => {
+      const d = this.drag;
+      this.drag = null;
+      if (!d || d.moved) return;
+      if (d.button === 0 && e.target === dom) this.click();
+      if (d.button === 2) this.cancel();
+    });
+    dom.addEventListener('pointermove', (e) => {
+      this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      const d = this.drag;
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (Math.abs(dx) + Math.abs(dy) > 5) d.moved = true;
+      if (d.button === 2) this.rig.yaw = d.yaw - dx * 0.006;
+      if (d.button === 1 || (d.button === 0 && e.shiftKey)) {
+        const s = this.rig.dist * 0.0018;
+        const fx = Math.sin(this.rig.yaw), fz = Math.cos(this.rig.yaw);
+        this.rig.target.x = d.tx - (dx * fz + dy * fx) * s;
+        this.rig.target.z = d.tz - (-dx * fx + dy * fz) * s;
+      }
+    });
+    dom.addEventListener('wheel', (e) => {
+      this.rig.wantDist = THREE.MathUtils.clamp(this.rig.wantDist * (1 + Math.sign(e.deltaY) * 0.12), 22, 190);
+    }, { passive: true });
+    addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement).tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      this.rig.keys.add(k);
+      const g = this.game, st = this.ui.state;
+      if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
+      if (k >= '1' && k <= '6') { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
+      else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? 0 }); }
+      else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
+      else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
+      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null) this.cancel(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } }
+      else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
+      else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
+      else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
+      else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
+      this.ui.render();
+    });
+    addEventListener('keyup', (e) => this.rig.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.rig.keys.clear());
+  }
+
+  cancel() {
+    const st = this.ui.state;
+    st.placing = null; st.selected = null; st.arming = null; st.grafting = null;
+    this.ui.render();
+  }
+
+  click() {
+    const g = this.game, st = this.ui.state;
+    if (st.screen !== 'game' || !this.groundValid) return;
+    const { x, z } = this.ground;
+    if (st.arming) {
+      const a = g.abilities.find((q) => q.id === st.arming)!;
+      if (g.castAbility(a, x, z)) { st.arming = null; this.sfx.play('cataclysm'); }
+      else g.toast(g.run.phase !== 'wave' ? 'Cataclysms can only be cast during a wave' : 'Not enough charge', 'bad');
+      this.ui.render();
+      return;
+    }
+    const hit = this.towerAt(x, z);
+    if (st.grafting !== null && hit !== null && hit !== st.grafting) {
+      g.graft(st.grafting, hit);
+      st.selected = st.grafting; st.grafting = null;
+      this.ui.render();
+      return;
+    }
+    if (st.placing !== null) {
+      const r = g.run.blueprints[st.placing];
+      const t = g.placeTower(r, x, z);
+      if (t) this.sfx.play('build');
+      if (t && !this.rig.keys.has('shift') && g.world.gold < recipeCost(r)) st.placing = null;
+      this.ui.render();
+      return;
+    }
+    st.selected = hit;
+    st.grafting = null;
+    this.ui.render();
+  }
+
+  towerAt(x: number, z: number): number | null {
+    let best: number | null = null, bd = 3.2 * 3.2;
+    for (const t of this.game.world.towers) {
+      const d = (t.x - x) ** 2 + (t.z - z) ** 2;
+      if (d < bd) { bd = d; best = t.id; }
+    }
+    return best;
+  }
+
+  /** march the mouse ray over the heightfield */
+  pick() {
+    const cam = this.engine.camera;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(this.mouse, cam);
+    const o = ray.ray.origin, d = ray.ray.direction;
+    const map = this.game.map;
+    let t = 0, prevAbove = true;
+    this.groundValid = false;
+    for (let i = 0; i < 700; i++) {
+      t += i < 100 ? 0.5 : 1;
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (Math.abs(x) > MAP_HALF || Math.abs(z) > MAP_HALF) { if (y < -30) break; continue; }
+      const h = heightAt(map, x, z);
+      const above = y > h;
+      if (!above && prevAbove) {
+        // refine
+        let a = t - (i < 100 ? 0.5 : 1), b = t;
+        for (let k = 0; k < 8; k++) {
+          const m = (a + b) / 2;
+          const mx = o.x + d.x * m, my = o.y + d.y * m, mz = o.z + d.z * m;
+          if (my > heightAt(map, mx, mz)) a = m; else b = m;
+        }
+        this.ground.set(o.x + d.x * b, 0, o.z + d.z * b);
+        this.ground.y = heightAt(map, this.ground.x, this.ground.z);
+        this.groundValid = true;
+        return;
+      }
+      prevAbove = above;
+    }
+  }
+
+  // ------------------------------------------------------------------ frame
+  frame(ms: number) {
+    this.clock.update(ms);
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const g = this.game, w = g.world, st = this.ui.state;
+    const running = st.screen === 'game' || st.screen === 'menu';
+    if (running) g.update(dt);
+    const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
+    if (st.screen === 'menu') { this.rig.yaw += dt * 0.03; }
+    // biome change between acts
+    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.lastBiome = g.biome; }
+    if (g.run && g.run.phase !== this.lastPhase) {
+      if (g.run.phase === 'wave') this.sfx.play('horn');
+      if (g.run.phase === 'victory') this.ui.banner('Victory', 'The Foundry endures');
+      if (g.run.phase === 'defeat') this.ui.banner('The Heart Has Fallen');
+      this.lastPhase = g.run.phase;
+    }
+    this.pick();
+    // ghost & hover
+    if (st.placing !== null && this.groundValid) {
+      const r = g.run.blueprints[st.placing];
+      const range = g.compile(r).range * (1 + Math.max(0, Math.min(15, this.ground.y - 0.8)) * 0.03);
+      this.towers.showGhost(r, this.ground.x, this.ground.y, this.ground.z, g.canPlace(this.ground.x, this.ground.z) && w.gold >= recipeCost(r), range);
+    } else this.towers.showGhost(null, 0, 0, 0, false, 0);
+    const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
+    if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
+    this.towers.setSelected(st.selected);
+    this.towers.showRange(st.selected);
+
+    // renderers
+    const simDt = g.paused ? 0 : dt * g.speed;
+    this.horde.update(w, simDt, time);
+    this.towers.sync(w.towers, simDt, time);
+    const out = w.drain();
+    this.sfx.consume(out.events, g.meta.settings.volume);
+    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
+    this.fx.setBudget(w.aliveCount > 6000 ? 2 : w.aliveCount > 2500 ? 1 : 0);
+    this.env?.update(simDt, time);
+    this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
+    this.rig.shake = g.meta.settings.shake ? this.fx.shake : 0;
+    this.rig.update(dt);
+    this.engine.render();
+    if (++this.frames === 3) { window.__ready = true; this.loading.remove(); }
+  }
+}
+
+new App().start().catch((e) => {
+  console.error(e);
+  document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;top:0;left:0;color:#f88;background:#000;padding:20px;z-index:99">${String(e?.stack || e)}</pre>`);
+});
