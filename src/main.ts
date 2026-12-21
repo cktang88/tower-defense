@@ -126,7 +126,7 @@ class App {
     this.ui.state.placing = null; this.ui.state.selected = null;
     this.buildWorld();
     this.rig.target.set(0, 0, -10);
-    this.rig.wantDist = 85;
+    this.rig.wantDist = 62;
     this.rig.target.set(0, 0, -25);
     if (flags.demo) {
       this.demo(flags.demo);
@@ -135,7 +135,7 @@ class App {
         let x = 0, z = 0;
         for (const t of ts) { x += t.x; z += t.z; }
         this.rig.target.set(x / ts.length, 0, z / ts.length);
-        this.rig.dist = this.rig.wantDist = ts.length > 4 ? 85 : 55;
+        this.rig.dist = this.rig.wantDist = ts.length > 4 ? 70 : 48;
       }
     }
     for (const t of this.game.world.towers) this.env?.clearArea?.(t.x, t.z, 3.2);
