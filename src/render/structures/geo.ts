@@ -275,7 +275,7 @@ export function stoneWall(b: GeoBuilder, m: THREE.Matrix4, o: {
 }
 
 /** Shingled cone roof (rows of slightly flared bands) with base radius r at y0, apex at y0+h. */
-export function shingleRoof(b: GeoBuilder, m: THREE.Matrix4, o: { r: number; h: number; rows?: number; seg?: number; color: number; color2?: number; overhang?: number }) {
+export function shingleRoof(b: GeoBuilder, m: THREE.Matrix4, o: { r: number; h: number; rows?: number; seg?: number; color: number; color2?: number; overhang?: number; rough?: number; flashing?: number }) {
   b.push(m);
   const rows = o.rows ?? 7;
   const seg = o.seg ?? 12;
@@ -287,10 +287,15 @@ export function shingleRoof(b: GeoBuilder, m: THREE.Matrix4, o: { r: number; h: 
     const ya = o.h * t0, yb = o.h * t1;
     const rb = rad(t0) + oh * (1 - t0 * 0.6), rt = rad(t1) * 0.98;
     const col = i % 2 ? o.color : (o.color2 ?? o.color);
-    b.add(cyl(Math.max(rt, 0.01), rb, (yb - ya) * 1.12, seg, true), T(0, (ya + yb) / 2 - (yb - ya) * 0.06, 0, 0, (i % 2) * Math.PI / seg), { c: col, r: 0.7, j: 0.16 });
+    b.add(cyl(Math.max(rt, 0.01), rb, (yb - ya) * 1.12, seg, true), T(0, (ya + yb) / 2 - (yb - ya) * 0.06, 0, 0, (i % 2) * Math.PI / seg), { c: col, r: o.rough ?? 0.7, j: 0.16 });
   }
   // underside to close the cone
   b.add(cyl(0.01, o.r + oh, 0.02, seg), T(0, 0, 0), { c: 0x1a1714, r: 1 });
+  if (o.flashing !== undefined) {
+    // lead flashing: a lighter band at the eaves and a collar under the apex (reads the roof edge at distance)
+    b.add(cyl(o.r + oh * 0.9, o.r + oh * 1.05, o.h * 0.035, seg, true), T(0, o.h * 0.01, 0), { c: o.flashing, r: 0.55, m: 0.3, j: 0.05 });
+    b.add(cyl(o.r * 0.12, o.r * 0.16, o.h * 0.05, seg, true), T(0, o.h * 0.86, 0), { c: o.flashing, r: 0.55, m: 0.3, j: 0.05 });
+  }
   b.pop();
 }
 

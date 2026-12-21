@@ -144,6 +144,7 @@ export interface Preview extends THREE.Group { userData: { update(dt: number, ti
 /** Standalone animated model for the Arcane Forge UI. Call `group.userData.update(dt, time)` each frame. */
 export function buildTowerPreview(recipe: Recipe, level = 1): Preview {
   const inst = instantiate(designTower(recipe, level), undefined, false);
+  inst.st.lv = (Math.max(1, Math.min(10, Math.round(level))) - 5) * 0.09;
   const g = inst.root as Preview;
   g.userData.design = inst.design;
   g.userData.update = (dt: number, time: number) => {
@@ -211,6 +212,7 @@ export class TowerRenderer {
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));
+      st.lv = (lv - 5) * 0.09;
       st.sel = t.id === this.selected ? 1 : t.id === this.hover ? 0.5 : 0;
       animateInst(inst, dt, time, t.aimYaw, t.aimPitch, st.fire, !st.disabled);
       inst.root.updateMatrixWorld(true);
@@ -226,7 +228,7 @@ export class TowerRenderer {
       const st = inst.st;
       const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
       const evo = inst.design.evolution ? 1 : 0;
-      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (1 + evo * 0.3));
+      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (0.65 + t.level * 0.07 + evo * 0.3));
       this.halos.set(hi++, _v.x, _v.y, _v.z, 2.2 + t.level * 0.14 + st.fire * 0.8 + evo * 1.4, _c, 1);
       if (evo && hi < this.halos.n) {
         // evolutions get a wide gold corona behind the element glow

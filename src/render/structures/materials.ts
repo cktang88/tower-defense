@@ -20,14 +20,15 @@ export interface StructState {
   fire: number; // 0..1 firing pulse
   sel: number; // 0 none, 0.5 hover, 1 selected
   phase: number; // per-instance random phase
+  lv: number; // emissive boost (towers: grows with level; 0 = neutral)
 }
-export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10 });
+export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10, lv: 0 });
 
 type Frame = { object?: THREE.Object3D | null };
 const st = (k: keyof StructState) =>
   uniform(0).onObjectUpdate((f: Frame) => ((f.object?.userData.st as StructState | undefined)?.[k] ?? 0));
 
-const sHeat = st('heat'), sOver = st('over'), sDis = st('disabled'), sFire = st('fire'), sSel = st('sel'), sPhase = st('phase');
+const sHeat = st('heat'), sOver = st('over'), sDis = st('disabled'), sFire = st('fire'), sSel = st('sel'), sPhase = st('phase'), sLv = st('lv');
 
 const aMat = attribute('mat', 'vec4');
 const aE = attribute('ecol', 'vec4');
@@ -58,11 +59,14 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   // weathering on non-metals: large warm/cool stone patches, vertical rain/soot streaks, damp moss at the foot
   const stoneK = float(1).sub(aMat.y).mul(float(1).sub(aMat.z.min(1)));
   const big = mx_noise_float(p.mul(0.21)).mul(0.5).add(0.5);
-  const tint = mix(vec3(0.9, 0.95, 1.04), vec3(1.07, 1.0, 0.88), big);
+  const tint = mix(vec3(0.94, 0.96, 1.0), vec3(1.03, 1.0, 0.95), big);
   const streak = smoothstep(0.2, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.y.mul(0.22), p.z.mul(3.1)))).mul(0.24);
   const moss = smoothstep(1.6, 0.2, p.y).mul(smoothstep(0.0, 0.5, n1)).mul(0.55);
   const weathered = mix(vertexColor().mul(tint).mul(float(1).sub(streak)), vec3(0.16, 0.2, 0.1), moss.mul(aMat.x.greaterThan(0.8).select(1, 0)));
-  const albedo = mix(vertexColor(), weathered, stoneK).mul(grime).mul(soot);
+  const w0 = mix(vertexColor(), weathered, stoneK);
+  const lum = w0.x.mul(0.3).add(w0.y.mul(0.55)).add(w0.z.mul(0.15));
+  const desat = mix(w0, vec3(lum.mul(1.02), lum, lum.mul(0.96)), stoneK.mul(0.3));
+  const albedo = desat.mul(grime).mul(soot);
   m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
   m.metalnessNode = aMat.y;
@@ -70,7 +74,7 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const pulse = float(0.82).add(sin(uTime.mul(2.4).add(p.y.mul(1.6)).add(sPhase)).mul(0.18));
   const sputter = max(0, sin(uTime.mul(23)).mul(sin(uTime.mul(7.3)))).mul(0.5).add(0.06);
   const alive = mix(float(1), sputter, sDis);
-  const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35));
+  const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35)).add(sLv);
   const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost);
   // red-hot vents
   const h = sHeat.mul(sHeat);
@@ -82,7 +86,7 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   // soft fill (sky from above, warm forge/torch bounce from below) so masonry in shadow keeps its form
   // at game distance; kept well below the bloom threshold
   const ny = normalWorld.y;
-  const fill = mix(vec3(0.11, 0.075, 0.045), vec3(0.06, 0.07, 0.085), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
+  const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
   m.emissiveNode = eBase.add(eHeat).add(eSel).add(albedo.mul(fill).mul(uFill));
   structMat = m;
   return m;

@@ -18,10 +18,10 @@ import { SpritePool } from './particles';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
 // weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
-const WA = 0x8d877c, WB = 0x79746a, WC = 0x625d55;
-const KA = 0x958674, KB = 0x7f7261;
+const WA = 0x8a877f, WB = 0x77746d, WC = 0x625f59;
+const KA = 0x8f887d, KB = 0x7b756b;
 const BRICK = 0x5c3a2d, BRICK2 = 0x4a2f25;
-const ROOF = 0x272b34, ROOF2 = 0x1e2129;
+const ROOF = 0x4e4a44, ROOF2 = 0x45413c, FLASH = 0x8a857c;
 const CLOTH = 0x6e1212;
 const OLDGOLD = 0x9a7434;
 const HEART = 0xffa53a;
@@ -31,8 +31,8 @@ const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.85 };
 const goldP: Paint = { c: OLDGOLD, r: 0.35, m: 1 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
-const charP: Paint = { c: 0x3a332d, r: 1, j: 0.25 };
-const RUB = [0x8a8378, 0x777166, 0x6a645a, 0x8f8576, 0x5c5750];
+const charP: Paint = { c: 0x5a544e, r: 1, j: 0.2 };
+const RUB = [0x9a958c, 0x8a857c, 0x7e7a72, 0x9e978b, 0x86827b]; // ≥ 0.25 value after the ground AO bake
 const rubP = (r: number): Paint => (r < 0.18 ? charP : { c: RUB[Math.floor(r * 97) % RUB.length], r: 0.95, j: 0.22 });
 const emberP: Paint = { c: 0x1a0800, r: 1, e: 1.6, ec: 0xff4a10 };
 const winP: Paint = { c: 0x2a1406, r: 0.5, e: 2.0, ec: 0xff9a3a, j: 0.05 };
@@ -143,7 +143,7 @@ function polyTower(b: GeoBuilder, o: { sides: number; a: number; aTop?: number; 
 /** Gothic needle spire: steep octagonal slate cone with crockets up the arrises, lucarnes and a finial. */
 function needleSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
   b.push(m);
-  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h, rows: 12, seg: 8, color: ROOF, color2: ROOF2, overhang: 0.15 });
+  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h, rows: 12, seg: 8, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH, overhang: 0.15 });
   // crockets on the 8 arrises
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -159,7 +159,7 @@ function needleSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
     b.push(T(Math.sin(a) * r * 0.62, h * 0.2, Math.cos(a) * r * 0.62, 0, a));
     b.add(chamferBox(0.55, 0.8, 0.5, 0.04), T(0, 0.25, 0), sP(1));
     b.add(box(0.22, 0.45, 0.08), T(0, 0.25, 0.27), winP);
-    b.add(cone(0.42, 0.8, 4), T(0, 0.95, 0, 0, Math.PI / 4, 0, 1, 1, 0.8), { c: ROOF2, r: 0.7 });
+    b.add(cone(0.42, 0.8, 4), T(0, 0.95, 0, 0, Math.PI / 4, 0, 1, 1, 0.8), { c: ROOF2, r: 0.8 });
     b.pop();
   }
   b.add(sphere(0.16, 1), T(0, h + 0.05, 0), goldP);
@@ -173,7 +173,7 @@ function needleSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
 function snappedSpire(b: GeoBuilder, m: THREE.Matrix4, r: number, h: number) {
   b.push(m);
   const hh = h * 0.3;
-  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h: hh, rows: 4, seg: 8, color: ROOF, color2: ROOF2, overhang: 0.15 });
+  shingleRoof(b, T(0, 0, 0, 0, Math.PI / 8), { r, h: hh, rows: 4, seg: 8, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH, overhang: 0.15 });
   const rt = r * 0.68;
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
@@ -420,7 +420,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         B.b2.pop();
         // the fallen spire tip lying along the back wall walk
         B.b2.push(T(cx + 3.0, WALL_H + 1.1, cz, 0.2, 0, -(Math.PI / 2 - 0.18)));
-        shingleRoof(B.b2, T(0, 0, 0, 0, Math.PI / 8), { r: a * 0.55, h: 4.6, rows: 6, seg: 8, color: ROOF, color2: ROOF2 });
+        shingleRoof(B.b2, T(0, 0, 0, 0, Math.PI / 8), { r: a * 0.55, h: 4.6, rows: 6, seg: 8, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH });
         B.b2.pop();
         fires.push({ p: v3(cx, top + 3.4, cz), stage: 2, size: 4.5 });
       }
@@ -497,7 +497,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     if (sx > 0) ring(b, false);
     else for (const [MB, br] of [[B.i1, false], [B.b1, true]] as const) { MB.push(T(tx, 0, tz)); ring(MB, br); MB.pop(); }
     b.add(cyl(tw * 1.1, tw * 1.2, 0.6, 4), T(0, top + 0.75, 0, 0, Math.PI / 4), sP(1));
-    shingleRoof(b, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: 5.4, rows: 9, seg: 4, color: ROOF, color2: ROOF2, overhang: 0.2 });
+    shingleRoof(b, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: 5.4, rows: 9, seg: 4, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH, overhang: 0.2 });
     b.add(cyl(0.04, 0.06, 1.3, 6), T(0, top + 6.9, 0), ironP);
     b.add(octa(0.12), T(0, top + 7.5, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.4, ec: HEART });
     // glowing lancets facing out
@@ -765,7 +765,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   stoneRing(b, { r: 0.8, y0: 0, h: 0.8, courses: 2, blocks: 9, depth: 0.25, stone: WA, stone2: WB });
   b.add(cyl(0.6, 0.6, 0.05, 12), T(0, 0.6, 0), { c: 0x0a1418, r: 0.1 });
   for (const sx of [-1, 1]) b.add(box(0.14, 1.6, 0.14), T(sx * 0.75, 1.3, 0), woodDkP);
-  b.add(cone(1.1, 0.8, 4), T(0, 2.4, 0, 0, Math.PI / 4), { c: ROOF2, r: 0.7 });
+  b.add(cone(1.1, 0.8, 4), T(0, 2.4, 0, 0, Math.PI / 4), { c: ROOF2, r: 0.8 });
   b.pop();
   for (const [bx, bz] of [[-5.5, 5.2], [5.5, 5.2]] as const) beacons.push(brazier(b, bx, 0.1, bz, 1));
 

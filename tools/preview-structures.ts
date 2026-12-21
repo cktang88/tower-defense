@@ -41,7 +41,7 @@ const FAR: typeof GALLERY = [
   { r: R('nova', 'poison', ['lingering']), level: 3 },
   { r: R('mine', 'gold', ['explosive']), level: 3 },
   { r: R('summon', 'fire', ['giant']), level: 3 },
-  { r: R('meteor', 'gravity', ['giant']), level: 3 },
+  { r: R('meteor', 'gravity', ['resonator', 'resonator']), level: 3 },
   ...[1, 2, 4, 5, 7, 8, 9, 10].map((level) => ({ r: R('bolt', 'frost', ['multishot']), level })),
   { r: R('bolt', 'lightning', ['chain', 'rapid', 'bounce'], 'kill', 'chain'), level: 10 },
   { r: R('cannon', 'fire', ['split', 'split', 'multishot'], 'hit', 'recast'), level: 10 },

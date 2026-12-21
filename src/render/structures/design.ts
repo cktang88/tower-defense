@@ -129,7 +129,7 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
 // ============================================================ shared pieces
 
 /** Extra body height per level tier: towers visibly grow taller as they level (L3, L5, L7, L9). */
-function lift(c: Ctx) { return (c.level >= 3 ? 0.4 : 0) + (c.level >= 5 ? 0.45 : 0) + (c.level >= 7 ? 0.45 : 0) + (c.level >= 9 ? 0.45 : 0); }
+function lift(c: Ctx) { return (c.level >= 3 ? 0.5 : 0) + (c.level >= 5 ? 0.6 : 0) + (c.level >= 7 ? 0.6 : 0) + (c.level >= 9 ? 0.6 : 0); }
 
 /** Stepped plinth: octagonal (or square) masonry with a cap slab. Returns its top y. */
 function foundation(c: Ctx, r: number, sides: 4 | 8 | 0 = 8): number {
@@ -339,7 +339,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
       b.add(crystal(0.05, 0.25, 4), T(Math.sin(a) * 1.08, top + 1.8, Math.cos(a) * 1.08), cryP(s, 0.8));
     }
     b.add(cyl(1.22, 1.15, 0.16, 8), T(0, top + 2.05, 0, 0, Math.PI / 8), trimP(s));
-    shingleRoof(b, T(0, top + 2.12, 0, 0, Math.PI / 8), { r: 1.15, h: 2.4, rows: 8, seg: 8, color: s.roof, color2: s.roof2 });
+    shingleRoof(b, T(0, top + 2.12, 0, 0, Math.PI / 8), { r: 1.15, h: 2.4, rows: 8, seg: 8, color: s.roof, color2: s.roof2, rough: 0.8, flashing: s.trim });
     b.add(cyl(0.05, 0.05, 0.8, 6), T(0, top + 4.7, 0), trimP(s));
     b.add(crystal(0.12, 0.55, 6), T(0, top + 4.6, 0), cryP(s, 1.2));
     for (let i = 0; i < 4; i++) {
@@ -719,10 +719,12 @@ function levelDress(c: Ctx) {
       b.add(chamferBox(0.34, hh, 0.5, 0.05), T(0, hh / 2, r + 0.12), stoneP(s, true));
       b.add(chamferBox(0.36, 0.5, 0.42, 0.05), T(0, hh + 0.05, r - 0.02, -0.6), stoneP(s));
       b.add(chamferBox(0.42, 0.3, 0.7, 0.05), T(0, 0.15, r + 0.25), stoneP(s));
-      if (L >= 6) {
-        b.add(chamferBox(0.2, 0.6, 0.2, 0.03), T(0, hh + 0.45, r + 0.15), stoneP(s, true));
-        b.add(cone(0.15, 0.4, 4), T(0, hh + 0.95, r + 0.15, 0, Math.PI / 4), { c: L >= 7 ? GOLD : s.roof, r: 0.4, m: L >= 7 ? 1 : 0 });
-        b.add(crystal(0.05, 0.25, 4), T(0, hh + 1.13, r + 0.15), cryP(s, 0.9));
+      if (L >= 5) {
+        // tier pinnacles: taller and brighter-tipped every level from 5 (silhouette spikes around the body)
+        const ph = 0.6 + (L - 5) * 0.28;
+        b.add(chamferBox(0.22, ph, 0.22, 0.03), T(0, hh + 0.15 + ph / 2, r + 0.15), stoneP(s, true));
+        b.add(cone(0.16, 0.45, 4), T(0, hh + 0.38 + ph, r + 0.15, 0, Math.PI / 4), { c: L >= 7 ? GOLD : s.roof, r: 0.4, m: L >= 7 ? 1 : 0 });
+        b.add(crystal(0.08, 0.38 + (L - 5) * 0.06, 5), T(0, hh + 0.58 + ph, r + 0.15), cryP(s, 1.1 + (L - 5) * 0.12));
       }
       b.pop();
     }
@@ -1109,6 +1111,32 @@ function modDress(c: Ctx) {
           const a = (k / 7) * Math.PI * 2 + 0.2;
           const l = 0.35 + c.rnd() * 0.4;
           c.base.add(crystal(0.08, l, 3, 0.5), T(Math.sin(a) * (c.footR + 0.25), c.footTop - 0.35, Math.cos(a) * (c.footR + 0.25), Math.cos(a) * 0.7, c.rnd(), -Math.sin(a) * 0.7), { c: 0xd8e8f0, r: 0.15, e: 0.8, ec: s.glow, j: 0.15 });
+        }
+        break;
+      }
+      case 'resonator': {
+        // amplifier: a slowly rotating ring of violet crystal clusters around the head
+        const vio: Paint = { c: 0xc9a8ff, r: 0.15, e: 2.4, ec: 0xc9a8ff, j: 0.1 };
+        const g = new GeoBuilder(c.seed + 86); g.aoBase = -100;
+        const rr = Math.max(hs.r, 0.7) + 0.55;
+        const nc = 6;
+        for (let k = 0; k < nc; k++) {
+          const a = (k / nc) * Math.PI * 2;
+          crystalCluster(g, T(Math.sin(a) * rr, (k % 2) * 0.12, Math.cos(a) * rr, Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5), 0.28, 2, vio, c.seed + 60 + k);
+        }
+        g.add(torus(rr, 0.022, 3, 40), T(0, 0.05, 0, Math.PI / 2), { ...vio, e: 1.6 });
+        const y = hs.parent === 'head' ? c.d.headPos.y + hs.top * c.d.headScale * 0.5 : c.bodyTop + 0.3;
+        c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, y, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.3, fire: 0.6 } });
+        if (n >= 2) {
+          // faint 14 m resonance field on the ground (compensating the tower's level scale)
+          const fg = new GeoBuilder(c.seed + 87); fg.aoBase = -100;
+          const R = 14 / c.d.scale;
+          fg.add(torus(R, 0.05, 3, 128), T(0, 0, 0, Math.PI / 2), { c: 0x2a2040, r: 0.9, e: 0.9, ec: 0xc9a8ff });
+          for (let k = 0; k < 24; k++) {
+            const a = (k / 24) * Math.PI * 2;
+            fg.add(box(0.35, 0.03, 0.08), T(Math.sin(a) * (R - 0.35), 0, Math.cos(a) * (R - 0.35), 0, a), { c: 0x2a2040, e: 1.1, ec: 0xc9a8ff });
+          }
+          c.d.parts.push({ geo: fg.build(), parent: 'root', pos: v3(0, 0.12, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.05 } });
         }
         break;
       }
