@@ -1772,8 +1772,9 @@ export class World implements HordeView {
    * range. Returns the pairs [source, lens] it would make, so the build ghost can show them before the click.
    */
   autoRoutes(t: Tower): [Tower, Tower][] {
-    if (t.recipe.delivery === 'prism') return this.towers.filter((o) => o !== t && o.recipe.delivery !== 'prism' && !(o.link !== undefined && o.link >= 0) && this.canRoute(o, t)).map((o) => [o, t]);
-    if (!isRoutable(t.recipe.delivery)) return [];
+    const railed = (o: Tower) => o.recipe.mods.includes('rail'); // a bent slug loses its piercing line: route it by hand only
+    if (t.recipe.delivery === 'prism') return this.towers.filter((o) => o !== t && !railed(o) && o.recipe.delivery !== 'prism' && !(o.link !== undefined && o.link >= 0) && this.canRoute(o, t)).map((o) => [o, t]);
+    if (!isRoutable(t.recipe.delivery) || railed(t)) return [];
     let best: Tower | null = null, bd = Infinity;
     for (const o of this.towers) {
       if (o === t || o.recipe.delivery !== 'prism' || !this.canRoute(t, o)) continue;
