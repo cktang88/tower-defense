@@ -3,11 +3,12 @@
 #homeland.open { display: block; animation: hlFade 0.25s ease-out; }
 @keyframes hlFade { from { background: #0000; } }
 .hl-portal { position: absolute; inset: 0; overflow: hidden; background: #050406; clip-path: circle(80% at 50% 50%); }
-#homeland.open .hl-portal { animation: hlOpen 0.9s cubic-bezier(.3,.05,.25,1); }
+#homeland:not(.here) > * { visibility: hidden; }
+#homeland.here .hl-portal { animation: hlOpen 0.9s cubic-bezier(.3,.05,.25,1); }
 @keyframes hlOpen { from { clip-path: circle(0% at 50% 50%); } }
 /* 16:9 picture that always covers the screen, with room for the layers to slide */
 .hl-world { position: absolute; left: 50%; top: 50%; width: max(100cqw, 177.8cqh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%) scale(1.055); }
-#homeland.open .hl-world { animation: hlPush 1.8s cubic-bezier(.15,.7,.2,1); }
+#homeland.here .hl-world { animation: hlPush 1.8s cubic-bezier(.15,.7,.2,1); }
 @keyframes hlPush { from { transform: translate(-50%, -50%) scale(1.42); filter: brightness(1.7) blur(3px); } }
 .hl-layer { position: absolute; inset: 0; background: center / 100% 100% no-repeat; will-change: transform; }
 .hl-air { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -15,9 +16,9 @@
 /* the rift's burning edge sweeps out ahead of the picture */
 .hl-rim { position: absolute; left: 50%; top: 50%; width: 10px; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; opacity: 0; pointer-events: none;
   background: radial-gradient(circle, transparent 60%, #fff8 66%, var(--hc) 70%, transparent 76%); }
-#homeland.open .hl-rim { animation: hlRim 0.9s cubic-bezier(.3,.05,.25,1); }
+#homeland.here .hl-rim { animation: hlRim 0.9s cubic-bezier(.3,.05,.25,1); }
 @keyframes hlRim { from { width: 0; opacity: 1; } 70% { opacity: 1; } to { width: 230cqmax; opacity: 0; } }
-.hl-name, .hl-page, .hl-folk, .hl-nav { animation: hlRise 0.6s 0.55s cubic-bezier(.2,.9,.3,1.1) backwards; }
+#homeland.here :is(.hl-name, .hl-page, .hl-folk, .hl-nav) { animation: hlRise 0.6s 0.55s cubic-bezier(.2,.9,.3,1.1) backwards; }
 @keyframes hlRise { from { transform: translateY(26px); opacity: 0; } }
 
 .hl-nav { position: absolute; left: 18px; top: 14px; display: flex; gap: 3px; z-index: 2; }

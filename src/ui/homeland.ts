@@ -75,9 +75,12 @@ export function showHomeland(id: HomelandId | string, game: Game) {
     </div>
     <div class="hl-folk"></div>`;
   folk(H.id, game);
-  el.classList.remove('open');
+  el.classList.remove('open', 'here');
   void el.offsetWidth; // replay the arrival on every trip
   el.classList.add('open');
+  // the rift opens once the picture is ready, never onto a half-loaded one
+  const page = el.firstElementChild, ready = Promise.all(['bg', 'mid', 'fg'].map((l) => { const i = new Image(); i.src = `${BASE}assets/ui/homelands/${H.art}-${l}.webp`; return i.decode().catch(() => {}); }));
+  Promise.race([ready, new Promise((done) => setTimeout(done, 4000))]).then(() => { if (el!.firstElementChild === page) el!.classList.add('here'); });
   cancelAnimationFrame(raf);
   drift(H.id);
 }
