@@ -36,7 +36,7 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
   - **Modifiers** (up to 18): split, chain, orbit, return, vortex, shatter, duplicate…
   - **Trigger**: an event plus a bonus cast, for example "on kill → singularity".
 
-  Mixing elements causes reactions: Steam, Gauss, Combustion, Midas Rot.
+  **Order matters**: modifiers placed after a Split form the fragments' *payload* (+25% strength, fragments only), so [Explosive, Split, Homing] and [Split, Explosive, Homing] are different weapons. Mixing elements causes reactions: Steam, Gauss, Combustion, Midas Rot.
 - **Evolutions** are 17 secret combos, such as Stormgun, Cluster Sun, Event Horizon and Lighthouse of Ruin. Each gives +25% damage and a codex entry.
 - **Living towers**:
   - Towers gain XP and level up from kills.

@@ -1186,6 +1186,13 @@ export class World implements HordeView {
         c.life = p.lobbed ? 4 : 0.7;
         c.orbit = false;
         c.returns = false;
+        const pl = t.stats.payload;
+        if (pl) {
+          // order-sensitive crafting: the fragments carry the payload modifiers
+          c.aoe = Math.max(c.aoe, 0) + pl.aoe; c.homing += pl.homing; c.pierce += pl.pierce; c.bounce += pl.bounce;
+          c.chain += pl.chain; c.lingering += pl.lingering; c.accel += pl.accel; c.damage *= pl.damageMul; c.knock += pl.knock;
+          if (pl.homing > 0) c.life = Math.max(c.life, 1.6);
+        }
         if (idx >= 0) { c.hit[0] = idx; c.hitN = 1; }
       }
     }

@@ -8,7 +8,7 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT,
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
-import { recipeCost, describeRecipe } from '../sim/recipe';
+import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS } from '../game/run';
 import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
@@ -421,6 +421,7 @@ export class UI {
         <span class="g" style="color:${col}">${p.icon}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
     };
     const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
+    const payIdx = payloadIndices(r);
     const stats = g.compile(r);
     const evo = evolutionOf(r);
     const cost = recipeCost(r);
@@ -434,7 +435,14 @@ export class UI {
         <div class="forge-col"><h3>II · Element</h3><div class="runes">${ALL_ELEMENTS.map((e) => chip('element', e, r.element === e)).join('')}</div>
           ${r.element2 ? `<div class="recipe-line">Grafted: <b style="color:${ELC[r.element2]}">${esc(ELEMENTS[r.element2].name)}</b></div>` : ''}</div>
         <div class="forge-col"><h3>III · Modifiers (${r.mods.length}/${slots})</h3>
-          <div class="slots">${Array.from({ length: slots }, (_, i) => r.mods[i] ? `<div class="slot full" data-act="unmod" data-arg="${i}" title="${esc(MODS[r.mods[i]].name)} — click to remove">${MODS[r.mods[i]].icon}</div>` : '<div class="slot"></div>').join('')}</div>
+          <div class="slots">${Array.from({ length: slots }, (_, i) => {
+            const m = r.mods[i];
+            if (!m) return '<div class="slot"></div>';
+            const pay = payIdx.includes(i);
+            const div = i > 0 && r.mods[i - 1] === 'split' && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" title="Modifiers after the first Split ride in the payload: they only empower the fragments, at +25% strength">⇣</div>' : '';
+            return `${div}<div class="slot full ${pay ? 'payload' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${MODS[m].icon}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
+          }).join('')}</div>
+          ${r.mods.includes('split') ? `<div class="payload-note">Order matters: modifiers after <b>Fracture</b> form the <b style="color:#ffb36a">payload</b> carried by the fragments (+25%). ${payIdx.length ? `Payload: ${payIdx.map((k) => MODS[r.mods[k]].name).join(', ')}.` : 'Move a modifier after Fracture to arm the fragments.'}</div>` : ''}
           <div class="runes">${ALL_MODS.map((m) => chip('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">x${modCount(m)}</span>` : '')).join('')}</div></div>
         <div class="forge-col"><h3>IV · Trigger</h3><div class="runes">${ALL_WHEN.map((w) => chip('when', w, r.when === w)).join('')}</div>
           <h3 style="margin-top:10px">Bonus Cast</h3><div class="runes">${ALL_WHAT.map((w) => chip('what', w, r.what === w && r.when !== 'none')).join('')}</div></div>
@@ -522,6 +530,7 @@ export class UI {
         break;
       }
       case 'unmod': st.forge!.recipe.mods.splice(Number(arg), 1); break;
+      case 'modleft': { const ms = st.forge!.recipe.mods, k = Number(arg); if (k > 0) [ms[k - 1], ms[k]] = [ms[k], ms[k - 1]]; break; }
       case 'forge-clear': st.forge!.recipe.mods = []; break;
       case 'forge-random': {
         const rnd = mulberry32((Math.random() * 1e9) | 0);

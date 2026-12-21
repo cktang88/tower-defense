@@ -202,3 +202,21 @@ test('blasts collapse bridges: enemies on the span fall, others wait, then it is
   for (let k = 0; k < 30 * 16; k++) w.tick(1 / 30);
   assert.equal(w.bridgeDown[0], 0, 'rebuilt');
 });
+
+test('modifier order matters: mods after Split arm the fragments, not the shell', async () => {
+  const { compileRecipe, payloadIndices } = await import('../src/sim/recipe');
+  const before = compileRecipe({ delivery: 'bolt', element: 'fire', mods: ['explosive', 'homing', 'split'], when: 'none', what: 'nova' });
+  const after = compileRecipe({ delivery: 'bolt', element: 'fire', mods: ['split', 'explosive', 'homing'], when: 'none', what: 'nova' });
+  assert.ok(before.aoe > 0 && before.homing > 0 && !before.payload);
+  assert.equal(after.aoe, 0);
+  assert.equal(after.homing, 0);
+  assert.ok(after.payload && after.payload.aoe > 0 && after.payload.homing > 5, 'payload is 25% stronger');
+  assert.deepEqual(payloadIndices({ delivery: 'bolt', element: 'fire', mods: ['rapid', 'split', 'rapid', 'pierce'], when: 'none', what: 'nova' }), [3]);
+  // fragments in the sim actually carry it
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  let x = 0, z = 0;
+  outer: for (let a = -60; a < 60; a += 3) for (let b = -40; b < 60; b += 3) if (canBuild(map, a, b)) { x = a; z = b; break outer; }
+  const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: ['split', 'homing'], when: 'none', what: 'nova' }, x, z);
+  assert.ok(t.stats.payload);
+});

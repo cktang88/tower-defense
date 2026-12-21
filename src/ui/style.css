@@ -240,3 +240,10 @@ i.coin.big { width: 1em; height: 1em; }
 @media (max-width: 1000px) {
   #topbar { transform: translateX(-50%) scale(0.82); transform-origin: top center; }
 }
+/* order-sensitive forge */
+.slot { position: relative; }
+.slot.payload { border-color: #ffb36a !important; box-shadow: 0 0 10px #ff8a1e88, inset 0 0 8px #ff8a1e44; }
+.slot .mv { position: absolute; left: -2px; top: -4px; font-size: 14px; color: var(--gold-hi); background: #1b130d; border: 1px solid #5a4428; border-radius: 3px; padding: 0 3px; line-height: 1.1; cursor: pointer; }
+.slot .mv:hover { background: #3a2a1a; }
+.slot-div { display: inline-grid; place-items: center; color: #ffb36a; font-size: 18px; width: 14px; }
+.payload-note { font-size: 13px; color: var(--txt2); margin-top: 6px; line-height: 1.35; }

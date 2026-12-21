@@ -38,6 +38,20 @@ export interface TowerStats {
   elements: ElementId[];
   dps: number; // rough paper DPS shown in the forge
   cataclysmEvery: number; // 0 = off (spec)
+  /** order-sensitive crafting: modifiers placed after the first Split only empower the fragments (+25%) */
+  payload: Payload | null;
+}
+
+export interface Payload { mods: ModId[]; aoe: number; homing: number; pierce: number; bounce: number; chain: number; lingering: number; accel: number; damageMul: number; knock: number }
+/** modifiers that change projectile behaviour and therefore can ride in a split payload */
+export const PAYLOADABLE: readonly ModId[] = ['explosive', 'homing', 'pierce', 'bounce', 'chain', 'lingering', 'accelerate', 'giant', 'overcharge'];
+/** indices (into r.mods) of the modifiers that form the payload */
+export function payloadIndices(r: Recipe): number[] {
+  const first = r.mods.indexOf('split');
+  if (first < 0) return [];
+  const out: number[] = [];
+  for (let i = first + 1; i < r.mods.length; i++) if (PAYLOADABLE.includes(r.mods[i])) out.push(i);
+  return out;
 }
 
 export function recipeCost(r: Recipe): number {
@@ -67,7 +81,11 @@ export const NO_BONUS: GlobalBonuses = {
 export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS): TowerStats {
   const d = DELIVERIES[r.delivery];
   const el = ELEMENTS[r.element];
-  const count = (m: ModId) => r.mods.reduce((n, x) => n + (x === m ? 1 : 0), 0);
+  const pIdx = new Set(payloadIndices(r));
+  const payloadMods = r.mods.filter((_, i) => pIdx.has(i));
+  const parentMods = r.mods.filter((_, i) => !pIdx.has(i));
+  const count = (m: ModId) => parentMods.reduce((n, x) => n + (x === m ? 1 : 0), 0);
+  const pc = (m: ModId) => payloadMods.reduce((n, x) => n + (x === m ? 1 : 0), 0) * 1.25;
   const lvl = 1 + (level - 1) * 0.18;
 
   let damage = d.damage * el.dmgMul * lvl * g.damageMul;
@@ -110,7 +128,20 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const tw = TRIGGER_WHEN[r.when];
   const trigger = { when: r.when, what: r.what, chance: Math.min(1, tw.chance * g.triggerChanceMul), cd: tw.cd };
 
-  const hitsPerShot = projectiles * (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * splitDepth * 0.5 : 1) * (aoe ? 1 + aoe * 0.6 : 1);
+  const payload: Payload | null = payloadMods.length ? {
+    mods: payloadMods,
+    aoe: pc('explosive') * 2.4 + (pc('giant') ? 1.5 : 0),
+    homing: pc('homing') * 5,
+    pierce: pc('pierce') * 3,
+    bounce: pc('bounce') * 3,
+    chain: pc('chain') * 2,
+    lingering: pc('lingering') * 3,
+    accel: pc('accelerate') * 1.2,
+    damageMul: Math.pow(1.4, pc('giant')) * Math.pow(1.8, pc('overcharge')),
+    knock: pc('giant') * 2,
+  } : null;
+  const payloadHits = payload ? (1 + payload.pierce * 0.4 + payload.bounce * 0.3 + payload.chain * 0.3 + payload.aoe * 0.3) * payload.damageMul : 1;
+  const hitsPerShot = projectiles * (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
   const dps = damage * rate * hitsPerShot * (1 + crit * (critMult - 1));
 
   return {
@@ -122,7 +153,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
-    dps, cataclysmEvery: 0,
+    dps, cataclysmEvery: 0, payload,
   };
 }
 
