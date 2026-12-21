@@ -20,8 +20,6 @@ export const STRATA = {
   keep: T('KEEP', 0.35), carry: 0.4, creep: 5,
   /** between waves: a quarter rots, the rest slumps this many stations toward the gate */
   decay: 0.25, slump: T('SLUMP', 6),
-  /** a pile inside the clear zone is a ramp: foes flood down it, and one against the gate lets each foe over it cost up to this much more */
-  rampLeak: T('RAMP', 0.5),
   /** burning eats this much mass a second from a cell: a full one takes about 15 s of fire */
   burn: T('BURN', 10),
   /** bodies shoulder to shoulder in each 0.9 m of a packed column */
@@ -148,15 +146,6 @@ export class Strata {
 
   /** a palisade with a pile as tall as itself against it no longer stops anyone */
   overtopped(path: number, s: number) { return path >= 0 && this.heightAt(path, s) >= 2.2; }
-
-  /** what a leak costs over a pile heaped against the gate: 1 with none, up to 1 + rampLeak at full height */
-  leakMul(path: number): number {
-    if (!this.on || path < 0) return 1;
-    const N = this.st[path].length / 4;
-    let h = 0;
-    for (let k = N - 6; k < N - 1; k++) h = Math.max(h, this.height(path, k));
-    return 1 + STRATA.rampLeak * (h / STRATA.maxH);
-  }
 
   /** Per walker, per tick, before it moves. True: the pile holds it still this tick. */
   hold(i: number, def: EnemyDef, dt: number): boolean {

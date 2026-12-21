@@ -1059,9 +1059,12 @@ export class World implements HordeView {
     this.eS[i] = best;
   }
 
+  private leakFrac = 0;
   private leak(i: number) {
     const def = ENEMY_TYPES[this.eType[i]];
-    const lives = Math.ceil(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak * this.strata.leakMul(this.ePath[i]));
+    // the fraction carries over: rounding each foe up made every 1-life foe cost 2 at any multiplier above 1
+    const owed = def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak + this.leakFrac, lives = Math.floor(owed + 1e-6);
+    this.leakFrac = Math.max(0, owed - lives);
     this.lives -= lives;
     this.stats.leaked++;
     if (this.eSerial[i] === this.watch.serial) this.watch.leaked = lives;
@@ -3586,7 +3589,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystonesThisWave = 0;
+    this.keystonesThisWave = 0; this.leakFrac = 0;
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
