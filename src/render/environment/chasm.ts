@@ -129,6 +129,8 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const sprite = new THREE.Sprite(m);
     (sprite as any).count = COUNT;
     sprite.frustumCulled = false;
+    sprite.geometry = sprite.geometry.toNonIndexed(); // private quad (see embers)
+    geos.push(sprite.geometry);
     sprite.name = 'gorge-mist';
     sprite.renderOrder = 6;
     objects.push(sprite);
@@ -155,6 +157,10 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const sprite = new THREE.Sprite(m);
     (sprite as any).count = COUNT;
     sprite.frustumCulled = false;
+    // own non-indexed quad: sharing three's indexed sprite geometry with this high-count additive
+    // sprite triggered GL_INVALID_OPERATION (no element array buffer) under the WebGL2 backend
+    sprite.geometry = sprite.geometry.toNonIndexed();
+    geos.push(sprite.geometry);
     sprite.name = 'embers';
     sprite.renderOrder = 7;
     objects.push(sprite);

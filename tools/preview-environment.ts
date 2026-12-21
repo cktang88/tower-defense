@@ -15,6 +15,9 @@ const t0 = performance.now();
 const env = buildEnvironment(engine, map);
 const buildMs = performance.now() - t0;
 w.__env = env;
+// ?hide=embers,light-pools -> debug: hide env objects by name
+const hide = (new URLSearchParams(location.search).get("hide") || "").split(",");
+env.group.traverse((o) => { if (o.name && hide.includes(o.name)) o.visible = false; });
 // ?bridges=0:1:1,1:0:0.6  -> index:broken:crack
 for (const spec of (new URLSearchParams(location.search).get('bridges') || '').split(',').filter(Boolean)) {
   const [i, b, c] = spec.split(':').map(Number);

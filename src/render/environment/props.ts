@@ -295,6 +295,8 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       m.colorNode = vec4(fcol.mul(shape).mul(1.4), 1);
       const spr = new THREE.Sprite(m);
       (spr as any).count = fireSpots.length;
+      spr.geometry = spr.geometry.toNonIndexed(); // private non-indexed quad (shared indexed sprite geo caused GL errors)
+      geos.push(spr.geometry);
       spr.frustumCulled = false;
       spr.name = 'brazier-flames';
       spr.renderOrder = 7;
