@@ -68,11 +68,13 @@ export default async (THREE: typeof T) => {
       const h = ENEMY_TYPES[w.eType[k]].height * w.eScale[k];
       foes[k].position.set(w.eX[k], w.eY[k] + h * 0.5, w.eZ[k]); foes[k].scale.setScalar(h / 1.8);
     }
-    // camera: beside the tower, looking across it toward the horde
-    const ex = w.eX[0], ez = w.eZ[0], mx = (t.x * 0.6 + ex * 0.4), mz = (t.z * 0.6 + ez * 0.4);
-    const ax = ez - t.z, az = -(ex - t.x), al = Math.hypot(ax, az) || 1;
-    camera.position.set(mx + ax / al * 14 - (ex - t.x) * 0.25, t.y + 9, mz + az / al * 14 - (ez - t.z) * 0.25);
-    camera.lookAt(mx, t.y + 3.5, mz); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+    // camera: beside and behind the tower, looking along its aim toward what it shoots at
+    const tg = t.aimTarget !== undefined && t.aimTarget >= 0 && w.eAlive[t.aimTarget] ? t.aimTarget : 0;
+    const ex = w.eX[tg], ez = w.eZ[tg];
+    const fx0 = ex - t.x, fz0 = ez - t.z, fl = Math.hypot(fx0, fz0) || 1, ux = fx0 / fl, uz = fz0 / fl;
+    const D = Number(process.env.CAM || 1);
+    camera.position.set(t.x - ux * 7 * D + uz * 9 * D, t.y + 8 * D, t.z - uz * 7 * D - ux * 9 * D);
+    camera.lookAt(t.x + ux * fl * 0.45, t.y + 3, t.z + uz * fl * 0.45); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
     if (process.env.LR_DEBUG) console.log("tower", t.x.toFixed(1), t.y.toFixed(1), t.z.toFixed(1), "foe0", ex.toFixed(1), w.eY[0].toFixed(1), ez.toFixed(1), "cam", camera.position.toArray().map((n) => n.toFixed(1)).join(), "aim", t.aimYaw.toFixed(2), t.aimPitch.toFixed(2), "projs", w.projectiles.filter((p) => p.active).length);
   };
   return { scene, camera, frames: times.map((tt) => ({ t: tt, before: () => step(tt) })) };
