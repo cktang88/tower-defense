@@ -11,6 +11,7 @@ page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
 const t0 = Date.now();
 await page.goto(url);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }).catch(() => logs.push('[shot] __ready timeout'));
+if (process.env.PRE) console.log('pre:', JSON.stringify(await page.evaluate(process.env.PRE)));
 await page.waitForTimeout(+wait);
 if (process.env.EVAL) console.log('eval:', JSON.stringify(await page.evaluate(process.env.EVAL)));
 await page.screenshot({ path: out });

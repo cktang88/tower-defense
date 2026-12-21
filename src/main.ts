@@ -235,6 +235,16 @@ class App {
     addEventListener('blur', () => this.rig.keys.clear());
   }
 
+  /** test hook: fast-forward the simulation by `sec` seconds without rendering (keeps the last 0.5s of events for the FX) */
+  advance(sec: number) {
+    const w = this.game.world;
+    const steps = Math.round(sec * 30);
+    for (let k = 0; k < steps; k++) {
+      this.game.update(1 / 30 / Math.max(1, this.game.speed));
+      if (k < steps - 15) w.drain();
+    }
+  }
+
   cancel() {
     const st = this.ui.state;
     st.placing = null; st.selected = null; st.arming = null; st.grafting = null;

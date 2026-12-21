@@ -85,7 +85,7 @@ export class UI {
     this.set('topbar', `
       <div class="stat lives" title="Foundry Heart integrity"><span class="ico">♥</span>${Math.max(0, Math.ceil(w.lives))}<div class="heartbar"><div style="width:${lifeFrac * 100}%"></div></div></div>
       <div class="stat gold" title="Gold"><span class="ico">¤</span>${fmt(w.gold)}</div>
-      <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? esc(r.plan.label) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}</div></div>
+      <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}</div></div>
       <div class="stat foes" title="Enemies on the field"><span class="ico">☠</span>${fmt(w.aliveCount + w.spawnQueue.length)}<small> foes</small></div>
       <div class="stat mana" title="Cataclysm charge (from kills)"><span class="ico">✦</span>${Math.floor(r.mana)}</div>
       <div id="speed">
@@ -158,12 +158,12 @@ export class UI {
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
     const inWave = r.phase === 'wave';
     this.set('wavepanel', inWave ? `
-      <h3>${esc(plan.label)} — Wave ${r.wave}</h3>
+      <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
       <div style="font-size:12px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
       <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">⏩ Call next wave early (+gold)</button></div>`
       : `
-      <h3>Next: Wave ${g.nextWaveNumber} — ${esc(plan.label)}</h3>
+      <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
       <div style="font-size:12px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
