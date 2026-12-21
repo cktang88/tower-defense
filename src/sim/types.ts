@@ -126,6 +126,8 @@ export type FxEvent =
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
   | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number }
   | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
+  /** a shield-wall took the brunt of a blast for the foe at x,y,z; x1,y1,z1 is the bearer. Render only, at most 8 a tick */
+  | { t: 'guard'; x: number; y: number; z: number; x1: number; y1: number; z1: number }
   | { t: 'shatter'; x: number; y: number; z: number; scale: number }
   /** x/y/z: the barrel tip; dx/dy/dz: unit barrel direction when the delivery has a rig (src/sim/muzzles.ts) */
   | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId; dx?: number; dy?: number; dz?: number; size?: number }
