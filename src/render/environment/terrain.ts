@@ -93,7 +93,9 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     const cx = cl(x, -MAP_HALF, MAP_HALF), cz = cl(z, -MAP_HALF, MAP_HALF);
     const base = L.hAt(cx, cz);
     const out = Math.max(Math.abs(x), Math.abs(z)) - MAP_HALF;
-    const t = sstep(-6, 70, out);
+    const pass = passAt(x, z);
+    // in a pass the ground keeps the board level much further out before the slopes begin
+    const t = sstep(-6 + pass * 50, 70 + pass * 110, out);
     const ridge = 1 - Math.abs(fbm(x * 0.008 + 3, z * 0.008, seed + 21, 5) * 2 - 1);
     const big = fbm(x * 0.004, z * 0.004, seed + 33, 4);
     const far = sstep(200, 430, Math.hypot(x, z));
@@ -103,7 +105,7 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     // inferno: lower jagged ash ranges; frost: tall
     if (style.id === 'inferno') m *= 0.75;
     if (style.id === 'frost') m *= 1.12;
-    m *= 1 - passAt(x, z) * 0.72;
+    m *= 1 - pass * 0.8;
     const h = base + (m - base) * t;
     // dip slightly under the board edge so the board mesh always wins the overlap
     return out < 0 ? base - 0.6 : h;
@@ -160,8 +162,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     return a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z));
   };
   const det: N = tp(11, 1.3).x;
-  const det2: N = tp(3.1, 2.1).w;
-  const grain: N = tp(1.3, 0.4).w;
+  // fine octaves are low-passed by the pixel footprint (they dithered into stipple at gameplay range)
+  const pixW: N = length(fwidth(P));
+  const det2: N = mix(float(0.5), tp(3.1, 2.1).w, ss(0.16, 0.05, pixW).mul(0.7).add(0.3));
+  const grain: N = mix(float(0.5), tp(1.3, 0.4).w, ss(0.07, 0.02, pixW));
   // very broad hue/value drift so large fields never look uniform
   const macro3: N = nz(xz.add(vec2(311, 97)), 420, 0.2).x;
 
@@ -322,11 +326,11 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     const warp: N = vec2(det.sub(0.5), det2.sub(0.5)).mul(1.6);
     const cr: N = nz(xz.add(warp.mul(2.5)), 24, 0.8);
     const fine: N = nz(xz.add(warp), 7.5, 1.9);
-    const patch: N = ss(0.62, 0.72, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
+    const patch: N = ss(0.67, 0.77, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
     // main fissures (wide, readable from the RTS camera) + fine secondary cracks + soft glow halo
     // veins live on slopes/cliffs and along road shoulders; flat build ground keeps only ~25%
     const veinZone: N = ss(0.12, 0.35, slope).max(ss(9, 5, roadD)).mul(0.75).add(0.25);
-    const crack: N = ss(0.09, 0.015, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch).mul(veinZone);
+    const crack: N = ss(0.09, 0.015, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.05)).mul(patch).mul(veinZone);
     const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.08).mul(veinZone);
     const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);

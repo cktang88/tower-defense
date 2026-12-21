@@ -38,6 +38,10 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
   const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: S.id === 'frost' ? 0.5 : 0.7, instanced: true, rough: 0.95 });
   mats.push(matStone, matWood, matFoliage);
+  // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
+  const matObsidian = propMaterial(S, { grain: 0.25, instanced: true, rough: 0.22, coverage: 0.15, emberCracks: true, metal: 0.1 });
+  const matCharred = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.6, instanced: true, rough: 0.9, emberCracks: true });
+  mats.push(matObsidian, matCharred);
 
   const occupied: { x: number; z: number; r: number }[] = [];
   const free = (x: number, z: number, r: number) => {
@@ -217,8 +221,8 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
-    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(8), 2.2));
-    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matStone, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
+    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matCharred, pickN(140, 14000, treeAccept(8), 2.2));
+    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
     addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(8), 2.0));
   }
 
@@ -285,7 +289,8 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const posAttr = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 4), 4);
     all.forEach((v, i) => posAttr.setXYZW(i, v.x, v.y, v.z, i < fireSpots.length ? 1 : 0.35));
     if (fireSpots.length) {
-      const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      // normal alpha blending + capped colour: overlapping flames can't stack past ~0.9 (bloom threshold 0.85)
+      const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
       m.fog = false;
       const pa: N = instancedBufferAttribute(posAttr);
       const i: N = instanceIndex.toFloat();
@@ -300,8 +305,8 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       const body: N = ss(1.0, 0.2, length(vec2(dx.mul(float(1.4).add(yy.mul(1.6))), yy.mul(1.3).sub(0.35))));
       const flick: N = nz(vec2(q.x.mul(2), q.y.sub(envTime.mul(1.8))), 1.0, 0.0).x;
       const shape: N = body.mul(ss(0.25, 0.75, flick.add(float(1).sub(yy).mul(0.6))));
-      const fcol: N = mix(col(S.torch).mul(2.5), col(0xfff0b0).mul(6), ss(0.5, 1.0, shape));
-      m.colorNode = vec4(fcol.mul(shape).mul(1.4), 1);
+      const fcol: N = mix(col(S.torch).mul(0.55), col(0xffa040).mul(0.88), ss(0.45, 1.0, shape));
+      m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
       const spr = new THREE.Sprite(m);
       (spr as any).count = fireSpots.length;
       spr.geometry = spr.geometry.toNonIndexed(); // private non-indexed quad (shared indexed sprite geo caused GL errors)
@@ -319,7 +324,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const r: N = length(uv().sub(0.5)).mul(2);
     const pi: N = hash(instanceIndex.toFloat().add(3));
     const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
-    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.0)).mul(0.85).mul(pfl), 1);
+    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.0)).mul(0.5).mul(pfl), 1);
     pm.polygonOffset = true;
     pm.polygonOffsetFactor = -4;
     const pools = new THREE.InstancedMesh(pg, pm, all.length);

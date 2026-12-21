@@ -228,11 +228,11 @@ export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' 
   for (let i = 0; i < n; i++) {
     const h = (i === 0 ? 5 : 1.8 + rnd() * 2.6);
     const r = h * (kind === 'ice' ? 0.16 : 0.24);
-    const seg = kind === 'ice' ? 6 : 5;
+    const seg = kind === 'ice' ? 6 : kind === 'obsidian' ? 7 : 5;
     if (kind === 'obsidian') gb.color = scaleRGB(hex(0x1e1820), 0.8 + rnd() * 0.5);
     else if (kind === 'ice') gb.color = mixRGB(hex(0x9fd8f0), hex(0xd8f4ff), rnd());
     else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x3a302c : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
-    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.3 ? 0.12 : 0) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.08) : [0, 0, 0];
+    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.5 ? 0.3 : 0.08) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.08) : [0, 0, 0];
     const ox = i === 0 ? 0 : (rnd() - 0.5) * 2.4, oz = i === 0 ? 0 : (rnd() - 0.5) * 2.4;
     gb.setMatrix(trs(ox, -0.5, oz, (rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5));
     const ph = rnd() * 9;
@@ -275,32 +275,91 @@ export function standingStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeome
   return gb.identity().build();
 }
 
-/** Ruined wall segment: masonry courses with a jagged broken top and fallen blocks. ~6 x 3.5 m. */
+/**
+ * Ruined wall with a broken pointed arch: ashlar courses of varying height and block length, ragged
+ * crumbling top, half-collapsed arch, toppled column drums and a rubble spill. Damp/mossy base tones.
+ */
 export function ruinWallGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
   const stone = hex(S.id === 'inferno' ? 0x4a3e3a : S.id === 'frost' ? 0x7e828c : 0x8a8272);
-  const course = 0.55;
-  for (let x = -3; x < 3; x += 0.95) {
-    const top = 1.2 + Math.abs(Math.sin(x * 0.9 + seed)) * 2.6 + rnd() * 0.8;
-    for (let y = 0, row = 0; y < top; y += course, row++) {
-      const off = row % 2 ? 0.45 : 0;
-      gb.color = scaleRGB(stone, 0.72 + rnd() * 0.38);
-      gb.setMatrix(trs(x + off * 0.5, y + course / 2 - 0.3, 0, 0, (rnd() - 0.5) * 0.03, 0));
-      gb.box(0.46, course / 2 - 0.02, 0.42, 0.06, 0.025, rnd);
+  const damp = hex(S.id === 'inferno' ? 0x2e2624 : S.id === 'frost' ? 0x5a606c : 0x5a6048);
+  const LEN = 3.6;
+  // arch opening: pointed, centred slightly off-middle
+  const ax = (rnd() - 0.5) * 1.2, aw = 0.95 + rnd() * 0.3, ah = 2.3 + rnd() * 0.5;
+  const inArch = (x: number, y: number) => {
+    const u = Math.abs(x - ax) / aw;
+    if (u >= 1) return false;
+    const spring = ah * 0.55;
+    if (y < spring) return true;
+    // pointed arch: two arcs meeting at the crown
+    const k = Math.sqrt(Math.max(0, 1 - Math.pow(u, 1.6)));
+    return y < spring + (ah - spring) * k;
+  };
+  // ragged ruined profile along the wall (higher at one end, collapsed at the other)
+  const tall = rnd() < 0.5 ? -1 : 1;
+  const topAt = (x: number) => 1.1 + (x * tall / LEN + 1) * 1.5 + Math.sin(x * 2.3 + seed) * 0.35 + Math.sin(x * 5.1 + seed * 3) * 0.2;
+  const archBroken = rnd() < 0.6 ? (rnd() < 0.5 ? -1 : 1) : 0;
+  let y = 0, row = 0;
+  while (y < 4.6) {
+    const ch = 0.34 + rnd() * 0.34;
+    let x = -LEN - rnd() * 0.5;
+    while (x < LEN) {
+      const bl = 0.45 + rnd() * 0.95;
+      const cx = x + bl / 2, cy = y + ch / 2;
+      x += bl + 0.02;
+      if (cy > topAt(cx) + (rnd() - 0.5) * 0.5) continue;
+      if (inArch(cx, cy) || inArch(cx - bl * 0.35, cy) || inArch(cx + bl * 0.35, cy)) continue;
+      const nearTop = cy > topAt(cx) - ch * 1.5;
+      const base = mixRGB(damp, stone, Math.min(1, 0.35 + cy / 2.2));
+      gb.color = scaleRGB(base, 0.74 + rnd() * 0.36);
+      const shove = nearTop ? (rnd() - 0.5) * 0.18 : (rnd() - 0.5) * 0.05;
+      gb.setMatrix(trs(cx, cy - 0.3 + (nearTop ? -rnd() * 0.06 : 0), shove,
+        nearTop ? (rnd() - 0.5) * 0.25 : (rnd() - 0.5) * 0.03, (rnd() - 0.5) * (nearTop ? 0.3 : 0.04), nearTop ? (rnd() - 0.5) * 0.2 : 0));
+      gb.box(bl / 2 - 0.03, ch / 2 - 0.02, 0.4 + rnd() * 0.06, 0.05 + rnd() * 0.04, 0.035, rnd);
+    }
+    y += ch;
+    row++;
+  }
+  // arch voussoirs (wedge blocks along the pointed arc), one flank broken away
+  const vN = 11;
+  for (let i = 0; i < vN; i++) {
+    const t = (i + 0.5) / vN; // 0 left foot .. 1 right foot
+    const side = t < 0.5 ? -1 : 1;
+    if (archBroken === side && Math.abs(t - 0.5) < 0.38 && rnd() < 0.8) continue;
+    const u = side * (1 - Math.abs(t - 0.5) * 2); // -1..1 -> 0 at crown
+    const uu = 1 - Math.abs(u);
+    const spring = ah * 0.55;
+    const k = Math.sqrt(Math.max(0, 1 - Math.pow(uu, 1.6)));
+    const vx = ax + side * uu * aw, vy = spring + (ah - spring) * k - 0.3;
+    const ang = Math.atan2(side * uu * aw, (ah - spring) * k + 0.01);
+    gb.color = scaleRGB(stone, 0.85 + rnd() * 0.25);
+    gb.setMatrix(trs(vx + side * 0.12, vy + 0.18, 0.02, 0, 0, -ang * 0.8));
+    gb.box(0.17, 0.26, 0.46, 0.04, 0.02, rnd);
+  }
+  // engaged column drums flanking the arch, one toppled into the rubble
+  for (const sd of [-1, 1]) {
+    const px = ax + sd * (aw + 0.35);
+    const n = sd === archBroken ? 1 : 2 + Math.floor(rnd() * 2);
+    for (let i = 0; i < n; i++) {
+      gb.color = scaleRGB(mixRGB(damp, stone, 0.5 + i * 0.2), 0.85 + rnd() * 0.2);
+      gb.setMatrix(trs(px + (rnd() - 0.5) * 0.04, -0.3 + i * 0.62, 0.42, (rnd() - 0.5) * 0.04, rnd(), 0));
+      gb.lathe([[0.3, 0], [0.28, 0.3], [0.3, 0.6]], 9, (ai, _ri, r) => r * (ai % 2 ? 0.92 : 1), true);
     }
   }
-  // arch window hint: two buttresses
-  gb.color = scaleRGB(stone, 0.8);
-  for (const bx of [-3.2, 3.1]) {
-    gb.setMatrix(trs(bx, 0.6, 0.45, 0, 0, 0));
-    gb.box(0.4, 0.9, 0.35, 0.08, 0.03, rnd, 0.7);
+  for (let i = 0; i < 2; i++) {
+    gb.color = scaleRGB(mixRGB(damp, stone, 0.6), 0.8 + rnd() * 0.2);
+    gb.setMatrix(trs(ax + (rnd() - 0.5) * 3, -0.02, 1.2 + rnd() * 1.2, (rnd() - 0.5) * 0.2, rnd() * 6, Math.PI / 2 + (rnd() - 0.5) * 0.2));
+    gb.lathe([[0.3, -0.3], [0.28, 0], [0.3, 0.3]], 9, (ai, _ri, r) => r * (ai % 2 ? 0.92 : 1), true);
   }
-  // fallen blocks
-  for (let i = 0; i < 7; i++) {
-    gb.color = scaleRGB(stone, 0.7 + rnd() * 0.3);
-    gb.setMatrix(trs((rnd() - 0.5) * 6, 0.0, 0.8 + rnd() * 1.6, rnd() * 0.6, rnd() * 6, rnd() * 0.6));
-    gb.box(0.45, 0.25, 0.38, 0.06, 0.04, rnd);
+  // rubble spill: mixed sizes, half sunk, biased to the collapsed side
+  for (let i = 0; i < 16; i++) {
+    const big = rnd() < 0.3;
+    gb.color = scaleRGB(mixRGB(damp, stone, rnd()), 0.65 + rnd() * 0.35);
+    const rx = (rnd() - 0.5 + tall * -0.25) * 6.5, rz = (rnd() - 0.3) * (big ? 2.2 : 3.2);
+    gb.setMatrix(trs(rx, big ? -0.08 : -0.12, rz, rnd() * 0.8, rnd() * 6, rnd() * 0.8));
+    if (rnd() < 0.5) gb.box(big ? 0.4 : 0.16 + rnd() * 0.12, big ? 0.24 : 0.1, big ? 0.32 : 0.14, 0.05, 0.05, rnd);
+    else gb.blob(big ? 0.35 : 0.14 + rnd() * 0.1, 0, 0.25, rnd, 0.7, true);
   }
   return gb.identity().build();
 }
@@ -399,7 +458,7 @@ export function brazierGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
     gb.setMatrix(trs(Math.cos(a) * 0.5, 1.38, Math.sin(a) * 0.5, 0, -a, 0));
     gb.box(0.03, 0.12, 0.03, 0, 0, rnd, 0.3);
   }
-  gb.emissive = scaleRGB(hex(S.torch), 5);
+  gb.emissive = scaleRGB(hex(S.torch), 1.3); // glowing coals: orange, below the bloom clip
   gb.color = hex(0x401808);
   gb.setMatrix(trs(0, 1.28, 0, 0, 0, 0, [1, 0.35, 1]));
   gb.blob(0.38, 1, 0.25, rnd, 1);

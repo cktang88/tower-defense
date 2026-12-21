@@ -40,7 +40,11 @@ export const bumpNormal = Fn(([h, strength]: [N, N]) => {
   const r2 = n.cross(dpdx);
   const det = dpdx.dot(r1).mul(faceDirection);
   const hx = h.dFdx(), hy = h.dFdy();
-  const grad = det.sign().mul(hx.mul(r1).add(hy.mul(r2))).mul(strength);
+  // derivative-aware: derivatives are per 2x2 quad, so once a pixel covers more than ~1.5 cm the
+  // detail turns into dither. Fade the bump towards 15% as the footprint grows past ~5 cm.
+  const fp = dpdx.length().max(dpdy.length());
+  const aa = float(1).sub(fp.sub(0.012).div(0.04).clamp(0, 1)).mul(0.85).add(0.15);
+  const grad = det.sign().mul(hx.mul(r1).add(hy.mul(r2))).mul(strength).mul(aa);
   return det.abs().mul(n).sub(grad).normalize();
 });
 

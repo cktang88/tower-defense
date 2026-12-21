@@ -17,7 +17,7 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
   const stoneDark = hex(S.id === 'inferno' ? 0x2e2624 : S.id === 'frost' ? 0x50545e : 0x5a5246);
   const trim = hex(S.id === 'inferno' ? 0x6a5a50 : S.id === 'frost' ? 0xa0a4ac : 0xaa9e88);
   const iron = hex(0x2b2b30);
-  const glow = scaleRGB(hex(S.torch), 7);
+  const glow = scaleRGB(hex(S.torch), 1.6);
   const sc = (base: RGB, v = 0.22) => scaleRGB(base, 1 - v / 2 + rnd() * v);
 
   const ranges: [number, number][] = [];
