@@ -506,7 +506,7 @@ export class Game {
   cycleTarget(id: number) {
     const t = this.world.towerById(id);
     if (!t) return;
-    const modes: Tower['targetMode'][] = ['first', 'strong', 'cluster', 'last', 'close'];
+    const modes: Tower['targetMode'][] = ['first', 'strong', 'elite', 'air', 'cluster', 'last', 'close'];
     t.targetMode = modes[(modes.indexOf(t.targetMode) + 1) % modes.length];
     this.emit();
   }

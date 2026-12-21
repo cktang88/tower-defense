@@ -118,7 +118,7 @@ export class UI {
       <div class="stat mana" title="Cataclysm charge (from kills)"><span class="ico">✦</span>${Math.floor(r.mana)}</div>
       <div id="speed">
         <button class="btn small ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">❚❚</button>
-        ${[1, 2, 3].map((s) => `<button class="btn small ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}">${s}x</button>`).join('')}
+        ${[0.5, 1, 2, 3].map((s) => `<button class="btn small ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}">${s === 0.5 ? '½' : s}x</button>`).join('')}
         <button class="btn small" data-act="menu" title="Menu (Esc)">☰</button>
       </div>`);
 
@@ -177,7 +177,7 @@ export class UI {
           <div class="btnrow">
             <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level <i class="coin"></i>${g.levelCost(t)}</button>
             <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">⚡ Overclock</button>
-            <button class="btn small" data-act="target">◎ ${t.targetMode}</button>
+            <button class="btn small" data-act="target" title="Targeting: First (furthest along) · Strong (most HP) · Elite (bosses and affixed elites) · Air (flyers) · Cluster · Last · Close">◎ ${({ first: 'First', strong: 'Strong', elite: 'Elite', air: 'Air', cluster: 'Cluster', last: 'Last', close: 'Close' } as Record<string, string>)[t.targetMode] ?? t.targetMode}</button>
             <button class="btn small" data-act="reforge">⚒ Reforge</button>
             <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">⧉ Graft</button>
             <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">☢ Mutate</button>

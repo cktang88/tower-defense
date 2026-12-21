@@ -62,7 +62,7 @@ export interface Tower {
   maxHp?: number;
   wrecked?: boolean;
   hitT?: number;
-  targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close';
+  targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close' | 'elite' | 'air';
 }
 
 export interface Projectile {

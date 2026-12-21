@@ -1142,6 +1142,9 @@ export class World implements HordeView {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
         case 'close': score = -((this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2); break;
+        // elites and bosses first (then the most advanced); flyers first (then the most advanced)
+        case 'elite': { const k = ENEMY_TYPES[this.eType[i]].kind; score = this.eS[i] + (this.eAffix[i] ? 1e5 : 0) + (k === 'boss' || k === 'juggernaut' ? 2e5 : 0); break; }
+        case 'air': score = this.eS[i] + (ENEMY_TYPES[this.eType[i]].flying ? 1e5 : 0); break;
         case 'cluster': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
         default: score = this.eS[i] + (this.ePath[i] < 0 ? 100 : 0);
       }
