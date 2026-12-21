@@ -3,7 +3,7 @@
 // that the knuckles hang at knee height. Iron plate strapped to one shoulder, chain + skull trophies, red loin rag,
 // tree-trunk club with iron bands (or a stone maul).
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, norm, sub, mul } from './_kit.mjs';
 
 export default function ogre(opt = {}) {
   const L = {
@@ -68,7 +68,7 @@ export default function ogre(opt = {}) {
   const hc = [0, 2.98, 0.5];
   const h = (p) => add(hc, p);
   body.add(Pw.ell(h([0, 0.08, -0.04]), [0.19, 0.18, 0.21], eul(-0.4, 0, 0), { ...hb, mat: skin, k: 0.06 })); // low sloped cranium
-  body.add(Pw.ell(h([0, 0.08, 0.14]), [0.2, 0.05, 0.07], eul(0.2, 0, 0), { ...hb, mat: skin, k: 0.03, ...warts })); // brow shelf
+  body.pair((s) => Pw.ell(h([s * 0.098, 0.082, 0.135]), [0.092, 0.046, 0.066], eul(0.2, s * 0.42, s * 0.12), { ...hb, mat: skin, k: 0.045, ...warts })); // brow: two heavy lobes with a notch between, running back into the temples
   body.add(Pw.sphere(h([0, 0.04, 0.2]), 0.045, { op: 'sub', ...hb, mat: lips, k: 0.03 }));
   body.pair((s) => Pw.ell(h([s * 0.12, -0.02, 0.13]), [0.07, 0.06, 0.07], null, { ...hb, mat: skin, k: 0.04 })); // cheeks
   body.add(Pw.ell(h([0, -0.02, 0.2]), [0.065, 0.06, 0.06], eul(0.4, 0, 0), { ...hb, mat: skin, k: 0.03, ...warts })); // broad pug nose
@@ -93,11 +93,16 @@ export default function ogre(opt = {}) {
   body.pair((s) => ear(W(h([s * 0.17, 0.02, -0.02])), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: earIn, up: [0, 1, 0], k: 0.02 }));
   body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
+  if (opt.hero) { // three old cuts healed proud across the bare left shoulder
+    const scar = mat(0xc49a80, { id: 'skinDk', r: 0.5 });
+    const on = (x, y, z) => { const c = W([0.62, 2.72, 0.06]), d = norm(sub(W([x, y, z]), c)); let q = 0; while (q < 0.8 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q - 0.002)); };
+    for (const k of [0, 1, 2]) body.add(chain(Array.from({ length: 7 }, (_, i) => on(0.52 + i * 0.05 + k * 0.05, 2.98 - i * 0.055 + k * 0.012, 0.3 + k * 0.075 - i * 0.012)), 0.0085, 0.006, { bone: 'clavicle_l', mat: scar, k: 0.012 }));
+  }
   // hard planes on the soft mass: a flat lower-belly shelf and a crease under the chest
-  body.add(Pw.box([0, 1.7, 0.4], [0.3, 0.1, 0.08], eul(0.35, 0, 0), 0.06, { bone: 'spine_01', mat: skin, k: 0.06 }));
-  body.add(Pw.box([0, 1.9, 0.38], [0.3, 0.06, 0.14], eul(0.12, 0, 0), 0.05, { bone: 'spine_01', mat: skin, k: 0.05 })); // gut shelf with a flat top face (seen from the gameplay camera)
+  body.add(Pw.ell([0, 1.76, 0.24], [0.4, 0.31, 0.34], eul(0.25, 0, 0), { bone: 'spine_01', mat: skin, k: 0.1 })); // round, heavy gut hanging over the belt
+  body.add(Pw.ell([0, 1.62, 0.36], [0.3, 0.14, 0.2], eul(0.3, 0, 0), { bone: 'spine_01', mat: skin, k: 0.09 })); // its sagging underside
   body.add(Pw.box([0, 2.04, 0.46], [0.34, 0.025, 0.12], eul(0.25, 0, 0), 0.012, { op: 'sub', bone: 'spine_02', mat: skin, k: 0.03 })); // deep crease under the chest
-  body.add(Pw.sphere([0, 1.78, 0.5], 0.03, { op: 'sub', bone: 'spine_01', mat: skin, k: 0.02 })); // navel
+  body.add(Pw.sphere([0, 1.74, 0.6], 0.03, { op: 'sub', bone: 'spine_01', mat: skin, k: 0.02 })); // navel
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.27, upper: 0.17, fore: 0.2, wrist: 0.12 }, { mat: skin, k: 0.06, kTorso: 0.14 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.2, palm: 0.13, fing: 0.046, flen: 0.22, claw: 0.04, grip: sd === 'r' ? 0.85 : 0.55 }, { mat: skin, claw: nail }));
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.26, knee: 0.17, calf: 0.19, ankle: 0.12 }, { mat: skin, k: 0.1, kHip: 0.14 }));  // high blend: one muscled mass, not stacked lumps
