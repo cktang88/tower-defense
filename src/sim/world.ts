@@ -2549,7 +2549,7 @@ export class World implements HordeView {
   /** Turn toward the tracked target at the rig's rate; re-acquire (rarely) shortly before the next shot. */
   private trackAim(t: Tower, rig: MuzzleSpec, dt: number, range: number) {
     let i = t.aimTarget ?? -1;
-    if (i >= 0 && (!this.eAlive[i] || this.eBuried[i])) i = -1;
+    if (i >= 0 && (!this.eAlive[i] || this.eBuried[i] || this.unseen(i, t.x, t.z))) i = -1;
     if (i < 0 && t.cooldown < 0.6 && ((++this.aimScan + t.id) & 3) === 0) i = this.pickTarget(t, range);
     t.aimTarget = i;
     if (i < 0) return;
@@ -3268,7 +3268,7 @@ export class World implements HordeView {
     }
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
-    if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range) {
+    if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t.x, t.z)) {
       target = this.pickTarget(t, range);
       if (target !== t.beamTarget) t.beamRamp = 0;
       t.beamTarget = target;

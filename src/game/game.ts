@@ -1,6 +1,6 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
-import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, KEYSTONE_DRY_WAVES } from '../sim/cores';
+import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe, KEYSTONE_DRY_WAVES } from '../sim/cores';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
 import { World } from '../sim/world';
@@ -795,7 +795,7 @@ export class Game {
     const r = this.run;
     if (r.keystoneFinds <= 0 || r.keystoneOffer) return;
     const rnd = mulberry32(r.seed * 31 + r.wave * 7717 + r.keystonesTaken * 131 + r.keystoneFinds);
-    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices);
+    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices, this.world.towers.map((t) => t.recipe));
     const pm = prog(this.meta);
     for (const id of r.keystoneOffer) if (!pm.seenKeystones.includes(id)) pm.seenKeystones.push(id);
     saveMeta(this.meta);
@@ -818,8 +818,22 @@ export class Game {
         w.laws = [...r.laws];
         ks.swear?.(w);
         for (const b of ks.bans ?? []) { r.unlocked.delete(b); if (!r.banned.includes(b)) r.banned.push(b); }
+        // the Law remakes what you own of the forbidden part, so swearing it is never free and never a loss
+        if (ks.turns) {
+          if (!r.banned.includes(ks.turns[1])) r.unlocked.add(ks.turns[1]);
+          for (const t of w.towers) {
+            const next = turnRecipe(ks, t.recipe);
+            if (next === t.recipe) continue;
+            const moved = next.delivery !== t.recipe.delivery;
+            t.recipe = next;
+            if (moved) { t.link = -1; w.pruneRoutes(); w.autoRoute(t); }
+            w.events.push({ t: 'levelup', towerId: t.id });
+          }
+          r.blueprints = r.blueprints.map((b) => turnRecipe(ks, b));
+        }
         r.blueprints = r.blueprints.map((b) => this.sanitize(b));
         w.recompileAll();
+        for (const t of w.towers) this.discover(t);
         this.toast(`Law sworn: ${ks.name}`, 'epic', 0);
       }
     }

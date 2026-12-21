@@ -6,7 +6,7 @@
 //   * Sockets go into one tower (two sockets per tower) and change how that recipe behaves.
 //   * Laws bind the whole run: a rule change paid for by forbidding a Delivery, Element, Trigger or action.
 // Think Path of Exile keystones and Slay the Spire boss relics, not +5%. Nothing here is balanced to be fair.
-import type { TowerStats } from './recipe';
+import { compileRecipe, type TowerStats } from './recipe';
 import type { Recipe } from './components';
 import { AFFIX } from './enemies';
 
@@ -39,67 +39,78 @@ export interface Core {
   swear?: (w: LawTarget) => void;
   /** laws: part keys ('delivery:cannon') or actions ('act:graft') forbidden for the rest of the run */
   bans?: string[];
+  /** laws: what you own of the forbidden part turns into this one when sworn ([banned part key, new part key]) */
+  turns?: [string, string];
   /** sealed until a Foundry goal unlocks it into the pool */
   sealed?: boolean;
 }
 
+const armed = (r: Recipe) => r.delivery !== 'prism'; // sockets change shots, and a lens fires none
 const el = (r: Recipe, e: string) => r.element === e || r.element2 === e;
 
 export const CORES: Core[] = [
   // ---------------------------------------------------------------- sockets
   { id: 'splinter', kind: 'socket', name: 'Splinterheart', ico: 'm-split', icon: '✣', color: '#9be36a', rarity: 1,
-    blurb: 'Shots fracture two more times (+2 split depth, +1 shard).', price: 'Every hit deals 35% less.',
-    apply: (s) => { s.split = Math.max(3, s.split + 1); s.splitDepth += 2; s.damage *= 0.65; } },
+    blurb: 'Shots fracture two more times (+2 split depth, +1 shard).', price: 'Every hit deals 20% less.',
+    fits: (r) => armed(r) && r.delivery !== 'arc', fitsText: 'Any weapon but the Tesla Coil',
+    apply: (s) => { s.split = Math.max(3, s.split + 1); s.splitDepth += 2; s.damage *= 0.8; } },
   { id: 'glacier', kind: 'socket', name: 'Glacier Lens', ico: 'e-frost', icon: '❄', color: '#bfefff', rarity: 1,
-    blurb: 'Kills burst into frost shards (Brittle Hex) and crits hit ×4.', price: '30% less range.',
-    fits: (r) => el(r, 'frost'), fitsText: 'Frost towers only',
-    apply: (s) => { s.shatter = true; s.critMult = Math.max(s.critMult, 4); s.range *= 0.7; } },
+    blurb: 'Kills burst into frost shards (Brittle Hex) and crits hit ×4.', price: '15% less range.',
+    fits: (r) => armed(r) && el(r, 'frost'), fitsText: 'Frost towers only',
+    apply: (s) => { s.shatter = true; s.critMult = Math.max(s.critMult, 4); s.range *= 0.85; } },
   { id: 'overdrive', kind: 'socket', name: 'Overdrive Coil', ico: 'm-rapid', icon: '»', color: '#e8f0ff', rarity: 1,
-    blurb: 'Fires twice as fast.', price: '40% less range: it must sit right on the road.',
-    apply: (s) => { s.rate *= 2; s.range *= 0.6; } },
+    blurb: 'Fires 2.5 times as fast.', price: '35% less range: it must sit right on the road.',
+    fits: armed, fitsText: 'Any weapon',
+    apply: (s) => { s.rate *= 2.5; s.range *= 0.65; } },
   { id: 'farsight', kind: 'socket', name: 'Farsight Prism', ico: 'm-homing', icon: '◎', color: '#8fd3ff', rarity: 1,
-    blurb: '+80% range; crits hit ×3.', price: 'One projectile per shot (Volley is wasted) and 25% slower.',
-    apply: (s) => { s.range *= 1.8; s.critMult = Math.max(s.critMult, 3); s.projectiles = 1; s.spread = 0; s.rate *= 0.75; } },
+    blurb: '+80% range, +60% damage and +15% crit chance; crits hit ×3.', price: 'One projectile per shot (Volley is wasted) and 25% slower.',
+    fits: (r) => armed(r) && r.delivery !== 'nova', fitsText: 'Any weapon but the Pulse Obelisk',
+    apply: (s) => { s.range *= 1.8; s.damage *= 1.6; s.crit = Math.min(0.95, s.crit + 0.15); s.critMult = Math.max(s.critMult, 3); s.projectiles = 1; s.spread = 0; s.rate *= 0.75; } },
   { id: 'conduit', kind: 'socket', name: 'Living Conduit', ico: 'm-chain', icon: '⛓', color: '#a8b8ff', rarity: 2,
-    blurb: 'Every hit chains to 4 more foes and barely weakens (85% per jump).', price: 'Loses all pierce and bounce.',
-    apply: (s) => { s.chain += 4; s.chainFalloff = Math.max(s.chainFalloff, 0.85); s.pierce = 0; s.bounce = 0; } },
+    blurb: 'Every hit chains to 6 more foes and does not weaken on the first jump.', price: 'Loses all pierce and bounce.',
+    fits: armed, fitsText: 'Any weapon',
+    apply: (s) => { s.chain += 6; s.chainFalloff = 1; s.pierce = 0; s.bounce = 0; } },
   { id: 'monolith', kind: 'socket', name: 'Monolith Seal', ico: 'm-giant', icon: '▲', color: '#e8dcc0', rarity: 2,
-    blurb: 'With one modifier or none: ×2.5 damage and 50% bigger shots.', price: 'With two or more modifiers: 20% less damage.',
-    apply: (s, r) => { if (r.mods.length <= 1) { s.damage *= 2.5; s.size *= 1.5; } else s.damage *= 0.8; } },
+    blurb: 'With one modifier or none: ×5 damage and 50% bigger shots.', price: 'With two or more modifiers: 20% less damage.',
+    fits: (r) => armed(r) && r.mods.length <= 1, fitsText: 'Towers with one modifier or none',
+    apply: (s, r) => { if (r.mods.length <= 1) { s.damage *= 5; s.size *= 1.5; } else s.damage *= 0.8; } },
   { id: 'echo', kind: 'socket', name: 'Echo Chamber', ico: 'w-hit', icon: '✦', color: '#c58bff', rarity: 2,
-    blurb: 'Bonus casts fire three times as often with 70% shorter cooldown.', price: 'The main shot deals 40% less.',
-    fits: (r) => r.when !== 'none', fitsText: 'Towers with a Trigger',
-    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 3); s.trigger.cd *= 0.3; s.damage *= 0.6; } },
+    blurb: 'Bonus casts fire three times as often with 70% shorter cooldown.', price: 'The main shot deals 20% less.',
+    fits: (r) => armed(r) && r.when !== 'none', fitsText: 'Towers with a Trigger',
+    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 3); s.trigger.cd *= 0.3; s.damage *= 0.8; } },
   { id: 'pyreheart', kind: 'socket', name: 'Pyre Heart', ico: 'e-fire', icon: '🜂', color: '#ff7a2a', rarity: 1,
     blurb: 'Impacts leave 4s of burning ground; blasts 50% wider.', price: 'Fires 25% slower.',
-    fits: (r) => el(r, 'fire'), fitsText: 'Fire towers only',
+    fits: (r) => armed(r) && el(r, 'fire'), fitsText: 'Fire towers only',
     apply: (s) => { s.lingering += 4; s.aoe = Math.max(s.aoe, 1.5) * 1.5; s.rate *= 0.75; } },
   { id: 'horizon', kind: 'socket', name: 'Horizon Shard', ico: 'm-vortex', icon: '◍', color: '#8a5cff', rarity: 3, sealed: true,
     blurb: 'Every 3rd shot becomes a black hole that drags the horde in.', price: 'Fires 40% slower.',
+    fits: (r) => ['bolt', 'cannon', 'arc', 'beam', 'meteor'].includes(r.delivery), fitsText: 'Gatling, Siege Orb, Tesla, Focus Lens or Sky Anchor',
     apply: (s) => { s.vortexEvery = s.vortexEvery ? Math.min(s.vortexEvery, 3) : 3; s.rate *= 0.6; } },
   { id: 'gambler', kind: 'socket', name: 'Gambler’s Eye', ico: 'e-arcane', icon: '✧', color: '#ff4df0', rarity: 2, sealed: true,
-    blurb: '+30% crit chance and crits hit ×5.', price: 'Hits that do not crit deal half damage.',
-    apply: (s) => { s.crit = Math.min(0.95, s.crit + 0.3); s.critMult = Math.max(s.critMult, 5) * 2; s.damage *= 0.5; } },
+    blurb: '+30% crit chance and crits hit ×7.5.', price: 'Hits that do not crit deal a quarter less.',
+    fits: armed, fitsText: 'Any weapon',
+    apply: (s) => { s.crit = Math.min(0.95, s.crit + 0.3); s.critMult = Math.max(s.critMult, 5) * 2; s.damage *= 0.75; } },
   { id: 'homeward', kind: 'socket', name: 'Homeward Seal', ico: 'm-return', icon: '⟲', color: '#ffcf5a', rarity: 1, sealed: true,
-    blurb: 'Shots fly back through the horde and pierce 3 more foes.', price: 'Shots fly 30% slower.',
-    fits: (r) => r.delivery === 'bolt' || r.delivery === 'cannon', fitsText: 'Gatling or Siege Orb',
-    apply: (s) => { s.returns = true; s.pierce += 3; s.speed *= 0.7; } },
+    blurb: 'Shots pierce 8 more foes, then fly back through the horde.', price: 'Shots fly 30% slower.',
+    fits: (r) => r.delivery === 'bolt', fitsText: 'Gatling towers only',
+    apply: (s) => { s.returns = true; s.pierce += 8; s.speed *= 0.7; } },
   { id: 'usury', kind: 'socket', name: 'Usurer’s Ring', ico: 'e-gold', icon: '✪', color: '#ffd23f', rarity: 2, sealed: true,
-    blurb: 'Kills by this tower pay as if it were forged of gold (+120% gold).', price: '30% less damage.',
-    apply: (s) => { if (!s.elements.includes('gold')) s.elements = [...s.elements, 'gold']; s.damage *= 0.7; } },
+    blurb: 'Kills by this tower pay as if it were forged of gold (+120% gold).', price: '15% less damage.',
+    fits: armed, fitsText: 'Any weapon',
+    apply: (s) => { if (!s.elements.includes('gold')) s.elements = [...s.elements, 'gold']; s.damage *= 0.85; } },
 
   // ---------------------------------------------------------------- laws
   { id: 'hydralaw', kind: 'law', name: 'Hydra Doctrine', ico: 'r-hydra', icon: '✣', color: '#9be36a', rarity: 3,
-    blurb: 'Every Gatling bolt fractures, then fractures twice more.', price: 'Siege Orbs are forbidden for the rest of the run.',
-    bans: ['delivery:cannon'],
+    blurb: 'Every Gatling bolt fractures, then fractures twice more.', price: 'Siege Orbs are forbidden: the ones you own become Gatlings.',
+    bans: ['delivery:cannon'], turns: ['delivery:cannon', 'delivery:bolt'],
     apply: (s, r) => { if (r.delivery === 'bolt') { s.split = Math.max(3, s.split); s.splitDepth += 2; } } },
   { id: 'permafrost', kind: 'law', name: 'Permafrost Covenant', ico: 'r-shatterglass', icon: '❆', color: '#bfefff', rarity: 2,
-    blurb: 'Frozen foes burst into shards when they die, and every frost tower gains Brittle Hex.', price: 'Ember Core (fire) is forbidden.',
-    bans: ['element:fire'], swear: (w) => { w.relics.shatterglass = true; },
+    blurb: 'Frozen foes burst into shards when they die, and every frost tower gains Brittle Hex.', price: 'Ember Core is forbidden: your fire towers turn to frost.',
+    bans: ['element:fire'], turns: ['element:fire', 'element:frost'], swear: (w) => { w.relics.shatterglass = true; },
     apply: (s, r) => { if (el(r, 'frost')) s.shatter = true; } },
   { id: 'pyrelaw', kind: 'law', name: 'Oath of the Pyre', ico: 'r-pyre', icon: '🜂', color: '#ff7a2a', rarity: 2,
-    blurb: 'Burning deaths ignite everything within 5m; fire towers deal +50%.', price: 'Rime Shard (frost) is forbidden.',
-    bans: ['element:frost'], swear: (w) => { w.relics.pyre = true; },
+    blurb: 'Burning deaths ignite everything within 5m; fire towers deal +50%.', price: 'Rime Shard is forbidden: your frost towers turn to fire.',
+    bans: ['element:frost'], turns: ['element:frost', 'element:fire'], swear: (w) => { w.relics.pyre = true; },
     apply: (s, r) => { if (el(r, 'fire')) s.damage *= 1.5; } },
   { id: 'silence', kind: 'law', name: 'Vow of Silence', ico: 'w-none', icon: '·', color: '#e8dcc0', rarity: 3,
     blurb: 'Every tower gains a modifier slot and +35% damage.', price: 'All Triggers fall silent: no bonus casts, ever.',
@@ -119,17 +130,17 @@ export const CORES: Core[] = [
     bans: ['act:graft'],
     apply: (s, r) => { if (!r.element2) s.damage *= 1.6; } },
   { id: 'broodlaw', kind: 'law', name: 'Brood Law', ico: 'd-summon', icon: '♞', color: '#9be36a', rarity: 3, sealed: true,
-    blurb: 'Familiars that kill may split in two; every Kiln bakes one more familiar.', price: 'Focus Lens (beam) is forbidden.',
-    bans: ['delivery:beam'], swear: (w) => { w.relics.twinSouls = true; },
+    blurb: 'Familiars that kill may split in two; every Kiln bakes one more familiar.', price: 'Focus Lenses are forbidden: the ones you own become Familiar Kilns.',
+    bans: ['delivery:beam'], turns: ['delivery:beam', 'delivery:summon'], swear: (w) => { w.relics.twinSouls = true; },
     apply: (s, r) => { if (r.delivery === 'summon') { s.projectiles += 1; s.duplicate += 1; } } },
   { id: 'stormlaw', kind: 'law', name: 'Storm Covenant', ico: 'r-conductor', icon: 'ϟ', color: '#a8b8ff', rarity: 2, sealed: true,
-    blurb: 'Every chain, everywhere, jumps 3 more times.', price: 'Blight Ichor (poison) is forbidden.',
-    bans: ['element:poison'], swear: (w) => { w.bonuses.extraChain += 3; } },
+    blurb: 'Every chain, everywhere, jumps 3 more times.', price: 'Blight Ichor is forbidden: your venom towers turn to lightning.',
+    bans: ['element:poison'], turns: ['element:poison', 'element:lightning'], swear: (w) => { w.bonuses.extraChain += 3; } },
   { id: 'lenslaw', kind: 'law', name: 'Law of Refraction', ico: 'd-prism', icon: '◇', color: '#8fe3ff', rarity: 2, sealed: true,
     blurb: 'Every Prism focuses twice: +40% damage instead of +20%, and +100% on shots of its own element.', price: 'Gatlings, Siege Orbs, Tesla Coils and Focus Lenses that fire directly deal 25% less.' },
   { id: 'siegelaw', kind: 'law', name: 'Siege Mentality', ico: 'd-cannon', icon: '◉', color: '#ffb04a', rarity: 2, sealed: true,
-    blurb: 'Siege Orbs and Sky Anchors: blasts 80% wider and they hurl foes back.', price: 'Gatling (bolt) is forbidden.',
-    bans: ['delivery:bolt'],
+    blurb: 'Siege Orbs and Sky Anchors: blasts 80% wider and they hurl foes back.', price: 'Gatlings are forbidden: the ones you own become Siege Orbs.',
+    bans: ['delivery:bolt'], turns: ['delivery:bolt', 'delivery:cannon'],
     apply: (s, r) => { if (r.delivery === 'cannon' || r.delivery === 'meteor') { s.aoe = Math.max(s.aoe, 1.5) * 1.8; s.knockback += 3; } } },
 ];
 export const CORE_BY_ID: Record<string, Core> = Object.fromEntries(CORES.map((c) => [c.id, c]));
@@ -160,8 +171,34 @@ export function rollKeystoneDrop(st: KeystoneDropState, roll: number, boss: bool
   return false;
 }
 
+/** a recipe with a Law's forbidden part swapped for the one it turns into (the same object when nothing changes) */
+export function turnRecipe(c: Core, r: Recipe): Recipe {
+  if (!c.turns) return r;
+  const [from, to] = c.turns.map((k) => k.slice(k.indexOf(':') + 1));
+  if (c.turns[0].startsWith('delivery:')) return r.delivery === from ? { ...r, delivery: to as Recipe['delivery'] } : r;
+  if (r.element !== from && r.element2 !== from) return r;
+  const a = (r.element === from ? to : r.element) as Recipe['element'], b = (r.element2 === from ? to : r.element2) as Recipe['element2'];
+  return { ...r, element: a, element2: b === a ? undefined : b };
+}
+
+/** does this Keystone change anything about a tower you own? (offers promise two that do) */
+export function keystoneTouches(c: Core, owned: readonly Recipe[]): boolean {
+  if (c.id === 'lenslaw') return owned.some((r) => r.delivery === 'prism');
+  if (c.kind === 'law' && c.swear && !c.apply && !c.turns) return true;
+  return owned.some((r) => {
+    if (c.fits && !c.fits(r)) return false;
+    if (turnRecipe(c, r) !== r) return true;
+    if (!c.apply || r.delivery === 'prism') return false;
+    const a = compileRecipe(r), b = compileRecipe(r);
+    c.apply(b, r);
+    return JSON.stringify(a) !== JSON.stringify(b);
+  });
+}
+/** at least this many of an offer's Keystones change a tower you already own (when the pool has that many) */
+export const KEYSTONE_LIVE = 2;
+
 /** three (or `n`) distinct Keystones from the pool, rarer ones less often, never a Law already sworn */
-export function rollKeystoneOffer(rnd: () => number, pool: string[], sworn: string[], n = 3): string[] {
+export function rollKeystoneOffer(rnd: () => number, pool: string[], sworn: string[], n = 3, owned: readonly Recipe[] = []): string[] {
   const avail = pool.filter((id) => CORE_BY_ID[id] && !(CORE_BY_ID[id].kind === 'law' && sworn.includes(id)));
   const out: string[] = [];
   const w = (id: string) => [0, 6, 3.5, 1.6][CORE_BY_ID[id].rarity];
@@ -169,9 +206,12 @@ export function rollKeystoneOffer(rnd: () => number, pool: string[], sworn: stri
   while (out.length < n && avail.length) {
     const cand = avail.filter((id) => !out.includes(id) && !(CORE_BY_ID[id].kind === 'law' && out.some((o) => CORE_BY_ID[o].kind === 'law')));
     if (!cand.length) break;
-    const tot = cand.reduce((a, id) => a + w(id), 0);
-    let x = rnd() * tot, pick = cand[cand.length - 1];
-    for (const id of cand) { x -= w(id); if (x <= 0) { pick = id; break; } }
+    // the first picks come from what changes a tower you own; the last one is open
+    const live = owned.length && out.length < Math.min(KEYSTONE_LIVE, n) ? cand.filter((id) => keystoneTouches(CORE_BY_ID[id], owned)) : [];
+    const from = live.length ? live : cand;
+    const tot = from.reduce((a, id) => a + w(id), 0);
+    let x = rnd() * tot, pick = from[from.length - 1];
+    for (const id of from) { x -= w(id); if (x <= 0) { pick = id; break; } }
     out.push(pick);
   }
   return out;
