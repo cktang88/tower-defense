@@ -40,9 +40,15 @@ export function parseHordeGlb(buf: ArrayBuffer, kind: string): HordeModel {
   const binOff = 20 + jl + 8;
   const acc = (i: number): THREE.BufferAttribute => {
     const a = json.accessors[i], bv = json.bufferViews[a.bufferView];
-    const T = ARR[a.componentType], n = NC[a.type];
+    const T = ARR[a.componentType], n = NC[a.type], es = T.BYTES_PER_ELEMENT;
     const s = binOff + (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
-    return new THREE.BufferAttribute(new T(buf.slice(s, s + a.count * n * T.BYTES_PER_ELEMENT)), n, !!a.normalized);
+    const stride = bv.byteStride ?? n * es;
+    if (stride === n * es) return new THREE.BufferAttribute(new T(buf.slice(s, s + a.count * n * es)), n, !!a.normalized);
+    // interleaved view (gltf-transform output): gather element by element
+    const out = new T(a.count * n);
+    const get = es === 4 ? (T === Float32Array ? (o: number) => dv.getFloat32(o, true) : (o: number) => dv.getUint32(o, true)) : es === 2 ? (o: number) => dv.getUint16(o, true) : (o: number) => dv.getUint8(o);
+    for (let e = 0; e < a.count; e++) for (let c = 0; c < n; c++) out[e * n + c] = get(s + e * stride + c * es);
+    return new THREE.BufferAttribute(out, n, !!a.normalized);
   };
   const lods: HordeModelLod[] = json.meshes.map((m: N) => {
     const p = m.primitives[0];

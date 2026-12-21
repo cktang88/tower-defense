@@ -205,6 +205,17 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
 
+  hordeFragment(mat, { S, H, T, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  return mat;
+}
+
+
+/** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
+export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iTint: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N }
+
+/** Shared horde surface: value/hue jitter, cloth palette, status tints, faction rim, fill, glow (MRT split), dissolve. */
+export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragCtx): void {
+  const { S, H, T, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten } = c;
   // ---- fragment
   const lp = positionGeometry as N;
   const flash = iSt.x, frozen = iSt.y, burn = iSt.z, dissolve = iSt.w;
@@ -278,7 +289,10 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   glow = glow.add(vec3(3.0, 1.0, 0.25).mul(edge).mul(off(1024)));
   glow = glow.mul(hordeEmisK as N);
   mat.emissiveNode = light.mul(hordeEmisK as N).add(glow);
-  mat.mrtNode = mrt({ output, emissive: glow }); // `output` kept so render targets without a pass MRT still get colour
+  // only inside a pass with MRT (post stack): a plain render target must not get a material-only MRT
+  const glowMRT = mrt({ output, emissive: glow });
+  const setup = mat.setup.bind(mat);
+  mat.setup = (builder: N) => { mat.mrtNode = builder.renderer?.getMRT?.() ? glowMRT : null; return setup(builder); };
   mat.maskNode = nd.greaterThan(thr);
 
   if (S.ghost) {
@@ -286,5 +300,4 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     mat.depthWrite = false;
     mat.opacityNode = mix(float(0.25), float(0.92), smoothstep(0.0, H * 0.55, lp.y)).mul(float(1).sub(dissolve));
   }
-  return mat;
 }

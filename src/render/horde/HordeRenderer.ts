@@ -8,11 +8,15 @@ import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, hordeRimCool, hordeFill, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
+import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel } from './skinned';
+import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
+import { RENDER_SCALE } from './scale';
 import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
 } from './overlays';
 
 const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX'];
+const SKIN_ATTRS = [...BODY_ATTRS, 'iAnim'];
 const OV_ATTRS = ['iPos', 'iSz'];
 
 // Elite glow colour per affix bit (sRGB-ish linear values, pre-boosted)
@@ -37,12 +41,24 @@ const BIG_TYPES = new Set(['ogre', 'boss', 'juggernaut']);
 const SHAMAN = ENEMY_TYPES.findIndex((d) => d.kind === 'shaman');
 const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
+/** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
+const LOD0_SIZE_PER_100M = 5.5;
+
 export class HordeRenderer {
   readonly group = new THREE.Group();
   /** debug handle: scales all horde emissive (1 = normal) */
   readonly debugEmissive = hordeEmisK;
   /** debug handle: bitmask of emissive terms to disable (1 rim, 2 boss warm, 4 hairline, 8 fill, 16 burn, 32 flash, 64 part glow, 128 elite) */
   readonly debugTerms = hordeDbg;
+  /** true once the CC0 character models + baked animation are loaded (procedural meshes until then) */
+  skinned = false;
+  /** per-type LOD pools of the skinned path: skin[t][0] near, skin[t][1] far */
+  private skin: InstPool[][] = [];
+  animator: HordeAnimator | null = null;
+  /** last frame: instances drawn per LOD (stats) */
+  readonly lodCount = [0, 0];
+  /** last frame: ms spent in the animation state machine */
+  animMs = 0;
   private bodies: InstPool[] = [];
   private models: ModelDef[] = [];
   private ice: InstPool;
@@ -55,14 +71,21 @@ export class HordeRenderer {
   private chip = new Float32Array(MAX_ENEMIES);
   private prevAlive = new Uint8Array(MAX_ENEMIES);
   private seed = new Float32Array(MAX_ENEMIES);
+  // per-slot render jitter (precomputed from the slot hash)
+  private jx = new Float32Array(MAX_ENEMIES);
+  private jz = new Float32Array(MAX_ENEMIES);
+  private jyaw = new Float32Array(MAX_ENEMIES);
+  private jsc = new Float32Array(MAX_ENEMIES);
+  private atkW = new Float32Array(MAX_ENEMIES);
   private isBig: boolean[] = [];
   private isHeavy: boolean[] = [];
   private prevFlash = new Float32Array(MAX_ENEMIES);
   private pulseAt = new Float32Array(MAX_ENEMIES).fill(-99);
+  private shadows: boolean;
 
-  constructor(private engine: Engine) {
+  constructor(private engine: Engine, opts: { assets?: boolean } = {}) {
     this.group.name = 'horde';
-    const shadows = engine.quality !== 'low';
+    const shadows = (this.shadows = engine.quality !== 'low');
     for (let t = 0; t < MODEL_COUNT; t++) {
       const m = getModel(t);
       this.models.push(m);
@@ -76,7 +99,11 @@ export class HordeRenderer {
       this.isBig.push(BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
       this.isHeavy.push((ENEMY_TYPES[t]?.mass ?? 0) >= 8 || BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
     }
-    for (let i = 0; i < MAX_ENEMIES; i++) this.seed[i] = hash(i);
+    for (let i = 0; i < MAX_ENEMIES; i++) {
+      const hs = (this.seed[i] = hash(i)), h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
+      // render-only jitter: ±8% scale, ±0.15 rad yaw, lateral offset (× type radius) so overlapping sim positions don't stack
+      this.jx[i] = (h2 - 0.5) * 0.35; this.jz[i] = (h3 - 0.5) * 0.35; this.jyaw[i] = (h2 - h3) * 0.3; this.jsc[i] = 0.92 + ((hs * 977.3) % 1) * 0.16;
+    }
     const blobGeo = new THREE.PlaneGeometry(1, 1);
     const bm = blobMaterial(); bm.side = THREE.DoubleSide;
     this.blobs = new InstPool(blobGeo, OV_ATTRS, bm, 512);
@@ -91,6 +118,41 @@ export class HordeRenderer {
     this.bars.mesh.renderOrder = 10;
     for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars]) this.group.add(p.mesh);
     engine.scene.add(this.group);
+    if (opts.assets !== false && typeof fetch === 'function') {
+      const kinds = ENEMY_TYPES.map((d) => d.kind);
+      Promise.all([loadHordeModels(kinds), loadHordeAnim()])
+        .then(([models, anim]) => this.useAssets(models, anim))
+        .catch((e) => console.warn('[horde] CC0 models unavailable, keeping procedural meshes:', e));
+    }
+  }
+
+  /** Switch to the CC0 character models (tools/horde/bake-models.mjs) driven by the baked animation. */
+  useAssets(models: Record<string, HordeModel>, anim: LoadedAnim): void {
+    const types: AnimManifest['types'] = {};
+    const tex: THREE.Texture[] = [];
+    ENEMY_TYPES.forEach((d, t) => {
+      const src = animSourceFor(anim.manifest.types, d.kind);
+      types[d.kind] = anim.manifest.types[src];
+      tex[t] = anim.textures[src];
+    });
+    this.animator = new HordeAnimator({ ...anim.manifest, types });
+    ENEMY_TYPES.forEach((d, t) => {
+      const md = models[d.kind];
+      const spec = this.models[t].spec;
+      const lods = md.lods.map((l, li) => {
+        const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex[t], twoClips: li === 0 }), t === 7 ? 4 : 256);
+        pool.mesh.castShadow = this.shadows && li === 0;
+        pool.mesh.receiveShadow = this.shadows;
+        pool.mesh.name = `horde-${d.kind}-lod${li}`;
+        if (spec.ghost) pool.mesh.renderOrder = 2;
+        this.group.add(pool.mesh);
+        return pool;
+      });
+      this.skin[t] = lods;
+    });
+    for (let i = 0; i < MAX_ENEMIES; i++) this.animator.sizeJitter[i] = this.jsc[i];
+    for (const p of this.bodies) { p.count = 0; p.commit(); }
+    this.skinned = true;
   }
 
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
@@ -101,9 +163,25 @@ export class HordeRenderer {
 
   update(v: HordeView, dt: number, time: number): void {
     hordeTime.value = time;
+    const skinned = this.skinned;
     for (const p of this.bodies) p.count = 0;
+    for (const l of this.skin) for (const p of l) p.count = 0;
     this.ice.count = this.shield.count = this.mound.count = this.bars.count = this.blobs.count = 0;
+    this.lodCount[0] = this.lodCount[1] = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
+    const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
+    // gate assault weight (also drives the animator's attack state)
+    for (let i = 0; i < n; i++) {
+      const dx = v.eX[i] - fx, dz = v.eZ[i] - fz;
+      const gd = Math.sqrt(dx * dx + dz * dz);
+      this.atkW[i] = v.eAlive[i] === 1 && !(v.eFrozen[i] > 0) ? Math.max(0, Math.min(1, (fr - gd) / 6)) : 0;
+    }
+    const an = skinned ? this.animator : null;
+    const ta = performance.now();
+    if (an) an.update(v, dt, (i) => this.atkW[i]);
+    this.animMs = performance.now() - ta;
+    const cam = this.engine.camera.position;
+    const cx = cam.x, cy = cam.y, cz = cam.z;
     for (let i = 0; i < n; i++) {
       const alive = v.eAlive[i] === 1;
       const dying = v.eDying[i];
@@ -115,112 +193,113 @@ export class HordeRenderer {
         if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; }
       }
       const t = v.eType[i];
-      const body = this.bodies[t];
-      if (!body) continue;
       const m = this.models[t];
+      if (!m) continue;
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
-      // render-only jitter from the instance hash: ±8% scale, ±0.15 rad yaw, small lateral offset
-      // so overlapping sim positions don't stack into one rigid blob
-      const hs = this.seed[i], h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
-      const jr = m.radius * 0.35;
-      const x = v.eX[i] + (h2 - 0.5) * jr, y = v.eY[i], z = v.eZ[i] + (h3 - 0.5) * jr, yaw = v.eYaw[i] + (h2 - h3) * 0.3;
-      const sc = (v.eScale[i] || 1) * m.spec.boost * (0.92 + ((hs * 977.3) % 1) * 0.16); // render-only boost: hit logic uses eScale
+      const jr = m.radius;
+      const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
+      const yaw = (an ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
+      const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));
       const hpFrac = v.eMaxHp[i] > 0 ? Math.max(0, Math.min(1, v.eHp[i] / v.eMaxHp[i])) : 1;
 
       if (v.eBuried[i] && alive) {
-        const k = this.mound.count++;
-        this.mound.ensure(k);
-        const a = this.mound.arrays;
-        a[0][k * 4] = x; a[0][k * 4 + 1] = y; a[0][k * 4 + 2] = z; a[0][k * 4 + 3] = yaw;
-        a[1][k * 4] = m.radius * 0.95 * sc; a[1][k * 4 + 1] = 0; a[1][k * 4 + 2] = this.seed[i] * 20; a[1][k * 4 + 3] = 0;
+        const k = this.mound.count;
+        if (!this.mound.ensure(k)) continue;
+        this.mound.count++;
+        const a = this.mound.data, q = k * 8;
+        a[q] = x; a[q + 1] = y; a[q + 2] = z; a[q + 3] = yaw;
+        a[q + 4] = m.radius * 0.95 * sc; a[q + 5] = 0; a[q + 6] = this.seed[i] * 20; a[q + 7] = 0;
         continue;
       }
 
-      const k = body.count++;
-      body.ensure(k);
-      const A = body.arrays, o = k * 4;
-      A[0][o] = x; A[0][o + 1] = y; A[0][o + 2] = z; A[0][o + 3] = yaw;
-      A[1][o] = sc; A[1][o + 1] = v.eAir[i] ? v.eSpin[i] : 0; A[1][o + 2] = v.eAnim[i]; A[1][o + 3] = this.clock[i];
+      // body: skinned LOD pick by projected size, else the procedural pool
+      let body: InstPool;
+      if (skinned) {
+        const ddx = x - cx, ddy = y - cy, ddz = z - cz;
+        const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+        const lod = m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
+        body = this.skin[t][lod];
+        this.lodCount[lod]++;
+      } else body = this.bodies[t];
+      const k = body.count;
+      if (!body.ensure(k)) continue;
+      body.count++;
+      const A = body.data, o = k * body.stride;
+      A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw;
+      A[o + 4] = sc; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
+      if (an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
       // hit flash as a short pulse with a cooldown, so sustained fire can't keep a unit white; heavies capped
       const fl = v.eFlash[i];
       if (fl > this.prevFlash[i] + 0.05 && time - this.pulseAt[i] > 0.35) this.pulseAt[i] = time;
       this.prevFlash[i] = fl;
       const pulse = Math.max(0, 1 - (time - this.pulseAt[i]) / 0.14);
-      A[2][o] = pulse * (this.isHeavy[t] ? 0.25 : 1); A[2][o + 1] = frozen ? 1 : 0; A[2][o + 2] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (this.isHeavy[t] ? 0.4 : 1) : 0; // big bodies: fire licks, not a full-body wash A[2][o + 3] = dissolve;
+      const heavy = this.isHeavy[t];
+      A[o + 8] = pulse * (heavy ? 0.25 : 1);
+      A[o + 9] = frozen ? 1 : 0;
+      // big bodies: fire licks, not a full-body wash
+      A[o + 10] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (heavy ? 0.4 : 1) : 0;
+      A[o + 11] = dissolve;
       const aff = v.eAffix[i] & 255;
-      A[3][o] = Math.min(1, v.eChill[i] / 5); A[3][o + 1] = Math.min(1, v.ePoison[i] / 5); A[3][o + 2] = this.seed[i]; A[3][o + 3] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
-      A[4][o] = ELITE_RGB[aff * 3]; A[4][o + 1] = ELITE_RGB[aff * 3 + 1]; A[4][o + 2] = ELITE_RGB[aff * 3 + 2]; A[4][o + 3] = 0;
-      // gate assault: blend into the attack cycle when close to the fortress
-      const gd = Math.hypot(x - FORTRESS.x, z - FORTRESS.z);
-      const atk = alive && !frozen ? Math.max(0, Math.min(1, (FORTRESS.r + 11 - gd) / 6)) : 0;
-      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = Math.max(0, Math.min(1, (3.5 - y) / 3)); // low-ground lift: road valleys/gorges sit at y≈1 under higher cliffs and fall into shadow
+      A[o + 12] = Math.min(1, v.eChill[i] / 5); A[o + 13] = Math.min(1, v.ePoison[i] / 5); A[o + 14] = this.seed[i]; A[o + 15] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
+      A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = 0;
+      // gate assault weight, champion alt look, affix bits, low-ground lift (road valleys/gorges sit at y≈1 under cliffs)
+      A[o + 20] = this.atkW[i]; A[o + 21] = (aff & AFFIX.champion) ? 1 : 0; A[o + 22] = aff; A[o + 23] = Math.max(0, Math.min(1, (3.5 - y) / 3));
+      if (an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; }
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
       // contact blob
-      if (dissolve < 0.9) {
-        const b = this.blobs.count++;
-        this.blobs.ensure(b);
-        const B = this.blobs.arrays, q = b * 4;
-        B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
+      if (dissolve < 0.9 && this.blobs.ensure(this.blobs.count)) {
+        const B = this.blobs.data, q = this.blobs.count++ * 8;
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
         const ring = !alive ? 0 : t === 7 ? 2 : hov > 0 ? 0 : (aff & AFFIX.champion) ? 1 : (aff & AFFIX.molten) ? 4 : (aff & AFFIX.vampiric) ? 6
           : (aff & AFFIX.frozenSoul) ? 5 : (aff & AFFIX.hasted) ? 7 : 0;
         const bs = R * (hov > 0 ? 1.7 : 2.6);
-        B[1][q] = ring ? bs * 1.45 : bs; B[1][q + 1] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[1][q + 2] = ring; B[1][q + 3] = ring ? 1 / 1.45 : 1;
+        B[q + 4] = ring ? bs * 1.45 : bs; B[q + 5] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[q + 6] = ring; B[q + 7] = ring ? 1 / 1.45 : 1;
       }
       // shaman: one faint aura ring at its ward radius (6 m, see World shaman ward)
-      if (alive && t === SHAMAN) {
-        const b = this.blobs.count++;
-        this.blobs.ensure(b);
-        const B = this.blobs.arrays, q = b * 4;
-        B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
-        B[1][q] = (6 / 0.86) * 2; B[1][q + 1] = 0; B[1][q + 2] = 3; B[1][q + 3] = 1;
+      if (alive && t === SHAMAN && this.blobs.ensure(this.blobs.count)) {
+        const B = this.blobs.data, q = this.blobs.count++ * 8;
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
+        B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
       }
       // warlord telegraph: red ring stamped on the ground ahead of it
-      if (alive && t === 7) {
-        const b = this.blobs.count++;
-        this.blobs.ensure(b);
-        const B = this.blobs.arrays, q = b * 4, ah = R * 2.6;
-        B[0][q] = x + Math.sin(yaw) * ah; B[0][q + 1] = y; B[0][q + 2] = z + Math.cos(yaw) * ah; B[0][q + 3] = 0;
-        B[1][q] = R * 1.7; B[1][q + 1] = 0; B[1][q + 2] = 2; B[1][q + 3] = 1;
+      if (alive && t === 7 && this.blobs.ensure(this.blobs.count)) {
+        const B = this.blobs.data, q = this.blobs.count++ * 8, ah = R * 2.6;
+        B[q] = x + Math.sin(yaw) * ah; B[q + 1] = y; B[q + 2] = z + Math.cos(yaw) * ah; B[q + 3] = 0;
+        B[q + 4] = R * 1.7; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
       if (!alive) continue;
-      if (frozen) {
-        const c = this.ice.count++;
-        this.ice.ensure(c);
-        const C = this.ice.arrays, q = c * 4;
-        C[0][q] = x; C[0][q + 1] = y + hov - 0.05; C[0][q + 2] = z; C[0][q + 3] = this.seed[i] * 6.28;
-        C[1][q] = R * 1.05; C[1][q + 1] = Hh * 0.92; C[1][q + 2] = 0; C[1][q + 3] = Math.min(1, v.eFrozen[i] * 5);
+      if (frozen && this.ice.ensure(this.ice.count)) {
+        const C = this.ice.data, q = this.ice.count++ * 8;
+        C[q] = x; C[q + 1] = y + hov - 0.05; C[q + 2] = z; C[q + 3] = this.seed[i] * 6.28;
+        C[q + 4] = R * 1.05; C[q + 5] = Hh * 0.92; C[q + 6] = 0; C[q + 7] = Math.min(1, v.eFrozen[i] * 5);
       }
-      if (v.eShield[i] > 0 && (aff & AFFIX.shielded)) {
-        const s = this.shield.count++;
-        this.shield.ensure(s);
-        const S = this.shield.arrays, q = s * 4;
-        S[0][q] = x; S[0][q + 1] = y + hov + Hh * 0.5; S[0][q + 2] = z; S[0][q + 3] = 0;
-        S[1][q] = Math.max(R * 1.2, Hh * 0.4); S[1][q + 1] = Hh * 0.58; S[1][q + 2] = 0; S[1][q + 3] = 1;
+      if (v.eShield[i] > 0 && (aff & AFFIX.shielded) && this.shield.ensure(this.shield.count)) {
+        const S = this.shield.data, q = this.shield.count++ * 8;
+        S[q] = x; S[q + 1] = y + hov + Hh * 0.5; S[q + 2] = z; S[q + 3] = 0;
+        S[q + 4] = Math.max(R * 1.2, Hh * 0.4); S[q + 5] = Hh * 0.58; S[q + 6] = 0; S[q + 7] = 1;
       }
-      // health bar: damaged elites / big types
+      // health bar: damaged elites / big types; chip (delayed white) bar decays toward hp
       const showBar = hpFrac < 0.999 && (v.eAffix[i] !== 0 || this.isBig[t]);
-      // chip (delayed white) bar decays toward hp
       if (this.chip[i] < hpFrac) this.chip[i] = hpFrac; else this.chip[i] = Math.max(hpFrac, this.chip[i] - dt * 0.6);
-      if (showBar) {
-        const h = this.bars.count++;
-        this.bars.ensure(h);
-        const Hb = this.bars.arrays, q = h * 4;
-        Hb[0][q] = x; Hb[0][q + 1] = y + hov + Hh + 0.35 + Hh * 0.04; Hb[0][q + 2] = z; Hb[0][q + 3] = hpFrac;
-        Hb[1][q] = Math.max(1.0, R * 1.5); Hb[1][q + 1] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[1][q + 2] = this.chip[i]; Hb[1][q + 3] = 0;
+      if (showBar && this.bars.ensure(this.bars.count)) {
+        const Hb = this.bars.data, q = this.bars.count++ * 8;
+        Hb[q] = x; Hb[q + 1] = y + hov + Hh + 0.35 + Hh * 0.04; Hb[q + 2] = z; Hb[q + 3] = hpFrac;
+        Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = 0;
       }
     }
     for (const p of this.bodies) p.commit();
+    for (const l of this.skin) for (const p of l) p.commit();
     this.ice.commit(); this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
   }
 
   dispose(): void {
     this.engine.scene.remove(this.group);
-    for (const p of [...this.bodies, this.ice, this.shield, this.mound, this.bars, this.blobs]) {
+    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();
     }

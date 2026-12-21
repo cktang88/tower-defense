@@ -302,5 +302,19 @@ async function bake(kind, manifest) {
 import { writeGlb as writeGlbOut } from './glb.mjs';
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
-const want = process.argv.slice(2);
-for (const kind of Object.keys(TYPES)) if (!want.length || want.includes(kind)) await bake(kind, manifest);
+const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const done = [];
+for (const kind of Object.keys(TYPES)) if (!want.length || want.includes(kind)) { await bake(kind, manifest); done.push(kind); }
+// glTF-Transform pass: weld identical vertices, then reorder for vertex-cache locality (npx @gltf-transform/cli)
+if (!process.argv.includes('--no-transform')) {
+  const { execFileSync } = await import('node:child_process');
+  for (const kind of done) {
+    const f = path.join(OUT, `${kind}.glb`), tmp = f + '.tmp.glb';
+    try {
+      execFileSync('npx', ['-y', '@gltf-transform/cli@4', 'weld', f, tmp], { stdio: 'pipe' });
+      execFileSync('npx', ['-y', '@gltf-transform/cli@4', 'reorder', tmp, f], { stdio: 'pipe' });
+      fs.rmSync(tmp, { force: true });
+    } catch (e) { console.warn(`gltf-transform skipped for ${kind}: ${String(e).split('\n')[0]}`); fs.rmSync(tmp, { force: true }); }
+  }
+  console.log(`gltf-transform weld + reorder: ${done.length} files`);
+}
