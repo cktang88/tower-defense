@@ -50,11 +50,14 @@ test('the inspected monster is drawn at full detail however far the main camera 
   const { horde, v, camera } = rig();
   camera.position.set(0, 150, 100);
   v.eCount = ENEMY_TYPES.length;
-  ENEMY_TYPES.forEach((_, i) => { v.eAlive[i] = 1; v.eType[i] = i; v.eScale[i] = 1; v.eHp[i] = v.eMaxHp[i] = 100; v.eX[i] = i * 3; });
+  ENEMY_TYPES.forEach((_, i) => { v.eAlive[i] = 1; v.eType[i] = i; v.eScale[i] = 1; v.eHp[i] = v.eMaxHp[i] = 100; v.eX[i] = i * 9; });
   horde.update(v, DT, 0);
   const far = horde.lodCount[0], near = (i: number) => (horde as unknown as { skin: { count: number }[][] }).skin[i][0].count;
   assert.ok(far < ENEMY_TYPES.length, 'the crowd is on the distant mesh at this range');
   ENEMY_TYPES.forEach((d, i) => { horde.setCloseUp(i, i); horde.update(v, DT, 0.1); assert.equal(near(i), 1, `${d.kind}: full-detail mesh`); });
+  v.eX[1] = 3; horde.setCloseUp(0, 0); horde.update(v, DT, 0.15);
+  assert.equal(near(1), 1, 'a friend beside it is in the picture: full mesh too');
+  v.eX[1] = 9;
   horde.setCloseUp(-1); horde.update(v, DT, 0.2);
   assert.equal(horde.lodCount[0], far);
 });
