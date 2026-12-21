@@ -143,11 +143,11 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
   const k = o.height / Hm;
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
   const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
-  const iTint = attribute('iTint', 'vec4') as N, iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
+  const iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
   const M = o.maps;
   const vcol = (M ? texture(M.color, uv()).rgb : attribute('color', 'vec3')) as N, vmat = (M ? texture(M.orm, uv()).rgb : attribute('mat', 'vec3')) as N;
   const vflag = attribute('variant', 'float') as N;
-  const seed = iTint.z, alt = iX.y;
+  const seed = iSt.y, alt = iX.y;
   const molten = floor(iX.z.div(128)).mod(2);
   const kitId = floor(fract(seed.mul(7.31)).mul(4));
   const sk = animSkin(o.anim, 'iAnim', o.twoClips);
@@ -177,7 +177,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     normalLocal.assign(n);
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
-  hordeFragment(mat, { S, H: Hm, WH: o.height, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M });
+  hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M });
   if (M) {
     const nt = texture(M.normal, uv()) as N;
     const xy = nt.xy.mul(2).sub(1);

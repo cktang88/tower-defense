@@ -1,6 +1,6 @@
 // TSL material for one enemy type: per-vertex bone animation, per-instance transform/tumble/sink,
-// localized status surfaces (hit rim kick, char and rime creeping up from the feet, poison patches, shock
-// crackle), elite outline, faction rim and dissolve. The flames, drips, arcs and sigils are sprites (statusfx.ts).
+// hit rim kick, elite outline, faction rim and dissolve. Statuses are never drawn on the body: flames, ice spikes,
+// drips and arcs are sprites (statusfx.ts).
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, positionGeometry, vec2, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
@@ -63,9 +63,8 @@ export interface TypeMaterialOpts {
  * Instance attributes (InstancedBufferAttribute, vec4 each):
  *  iPos  = x, y, z, yaw
  *  iMot  = scale, tumble angle, walk phase, anim clock
- *  iSt   = hit rim kick (0..1, capped on heavies), frozen (0/1), char height (0..1) + 2 while burning, dissolve (0..1)
- *  iTint = rime height (0..1), poison (0..1), seed (0..1), elite strength
- *  iElite= elite rgb, shock (0..1)
+ *  iSt   = hit rim kick (0..1, capped on heavies), seed (0..1), elite strength, dissolve (0..1)
+ *  iElite= elite rgb, unused
  *  iX    = attack weight (0..1, near the gate), alt-variant (0/1), affix bits, low-ground lift (0..1)
  */
 export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMaterial {
@@ -75,7 +74,6 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const iPos = attribute('iPos', 'vec4') as N;
   const iMot = attribute('iMot', 'vec4') as N;
   const iSt = attribute('iSt', 'vec4') as N;
-  const iTint = attribute('iTint', 'vec4') as N;
   const iElite = attribute('iElite', 'vec4') as N;
   const iX = attribute('iX', 'vec4') as N;
   const vflag = attribute('variant', 'float') as N;
@@ -85,7 +83,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const vmat = attribute('mat', 'vec3') as N;
   const T = hordeTime as N;
 
-  const seed = iTint.z;
+  const seed = iSt.y;
   const kitId = floor(fract(seed.mul(7.31)).mul(4)); // gear kit (see ModelBuilder kit variants)
   const atkW = iX.x, alt = iX.y, aff = iX.z;
   const molten = floor(aff.div(128)).mod(2);
@@ -233,23 +231,21 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
 
-  hordeFragment(mat, { S, H, WH: H, T, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  hordeFragment(mat, { S, H, T, iSt, iElite, iX, vcol, vmat, seed, alt, molten });
   return mat;
 }
 
 
 /** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
-export interface HordeFragCtx { S: AnimSpec; H: number; /** world height at instance scale 1 (metres): status features keep a world size */ WH: number; T: N; iSt: N; iTint: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
+export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
 
 /** Shared horde surface: value/hue jitter, cloth palette, status tints, faction rim, fill, glow (MRT split), dissolve. */
 export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragCtx): void {
-  const { S, H, WH, T, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten } = c;
+  const { S, H, T, iSt, iElite, iX, vcol, vmat, seed, alt, molten } = c;
   // ---- fragment
   const lp = positionGeometry as N;
-  const flash = iSt.x, frozen = iSt.y, dissolve = iSt.w;
-  const burning = step(1.5, iSt.z), charL = iSt.z.sub(burning.mul(2));
-  const rimeL = max(iTint.x, frozen), poison = iTint.y, shock = iElite.w;
-  // status masks live in bind-pose space, in metres (so a 7.5 m warlord gets more patches, not bigger ones)
+  const flash = iSt.x, dissolve = iSt.w;
+  // statuses are never painted on the body: statusfx.ts and render/elements carry them as sprites and meshes
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
   let col: N = vcol.mul(ao).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
   // per-instance hue drift (skin, leather) and a cloth palette swap for the red team rags
@@ -259,74 +255,22 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   const ci = floor(fract(seed.mul(3.17)).mul(4));
   const clothT = mix(mix(vec3(1, 1, 1), vec3(1.35, 6.5, 2.0), step(0.5, ci)), mix(vec3(0.55, 0.6, 1.6), vec3(0.75, 2.6, 3.2), step(2.5, ci)), step(1.5, ci));
   col = mix(col, col.mul(clothT), rag);
-  // ---- status surfaces: local, physical marks instead of whole-body tints. Each one is branched off so the
-  // untouched majority of the horde pays no noise for it; inputs are rebuilt per branch (a node first used
-  // inside one If is declared in that branch's scope only; so no view-space nodes in here either: normalView or
-  // positionView first built inside a branch would be undefined for the rest of the shader).
-  const gated = (on: N, zero: N, f: () => N): N => Fn(() => { const o = zero.toVar(); If(on, () => { o.assign(f()); }); return o; })();
-  const LPM = (): N => (positionGeometry as N).mul(WH / H);
-  const HY = (): N => (positionGeometry as N).y.div(H);
-  // char: soot creeps up from the feet with burn exposure, a ragged ember line at its front while burning
-  const charFx = gated(charL.greaterThan(0.001), vec3(0), () => {
-    const lpM = LPM();
-    const nC = mx_noise_float(lpM.mul(1.7).add(seed.mul(31))).mul(0.5).add(0.5);
-    const charFront = charL.mul(0.72);
-    const charH = HY().add(nC.sub(0.5).mul(0.24));
-    const m = ss(charFront.add(0.05), charFront.sub(0.05), charH);
-    const line = saturate(float(1).sub(abs(charH.sub(charFront)).div(0.03))).mul(burning);
-    const dots = ss(0.62, 0.8, mx_noise_float(lpM.mul(4.5).add(vec3(0, T.mul(0.7), seed.mul(9))))).mul(m).mul(burning);
-    return vec3(m, line, dots);
-  });
-  const charM = charFx.x, emberLine = charFx.y, emberDots = charFx.z;
-  col = mix(col, col.mul(vec3(0.13, 0.11, 0.1)).add(0.012), charM.mul(0.88));
-  // rime: frost creeps up from the feet with chill stacks (all the way when frozen), crystalline and pale
-  const rimeFx = gated(rimeL.greaterThan(0.001), vec3(0), () => {
-    const lpM = LPM();
-    const nR = mx_noise_float(lpM.mul(2.3).add(seed.mul(7))).mul(0.5).add(0.5);
-    const rimeFront = rimeL.mul(0.5).add(frozen.mul(0.55)); // chill tops out at the waist; frozen is rimed head to toe
-    const m = ss(rimeFront.add(0.05), rimeFront.sub(0.05), HY().add(nR.sub(0.5).mul(0.28)));
-    const cr = mx_noise_float(lpM.mul(9.0)).mul(0.5).add(0.5);
-    const gl = ss(0.78, 0.9, mx_noise_float(lpM.mul(13.0).add((normalGeometry as N).mul(2.5)).add(floor(T.mul(5)).mul(0.37)))).mul(m);
-    return vec3(m, cr, gl);
-  });
-  const rimeM = rimeFx.x, crystal = rimeFx.y, glint = rimeFx.z;
-  col = mix(col, vec3(0.72, 0.86, 0.98).mul(crystal.mul(0.4).add(0.68)), rimeM.mul(mix(float(0.4), float(0.9), crystal)));
-  // poison: a few sickly, bubbling patches that spread with the dose
-  const poisonFx = gated(poison.greaterThan(0.001), vec2(0), () => {
-    const lpM = LPM();
-    const nP = mx_noise_float(lpM.mul(1.15).add(seed.mul(13))).mul(0.5).add(0.5);
-    const pThr = float(0.9).sub(poison.mul(0.24));
-    const cl = ss(0.5, 0.72, mx_noise_float(lpM.mul(5.5).add(vec3(0, T.mul(-1.1), seed.mul(3)))));
-    return vec2(ss(pThr, pThr.add(0.05), nP), cl);
-  });
-  const patch = poisonFx.x, cells = poisonFx.y;
-  col = mix(col, vec3(0.16, 0.36, 0.04).mul(cells.mul(0.7).add(0.55)), patch.mul(0.85));
-  // shock: thin crackle lines that jump across the body (re-rolled ~14x a second, flickering)
-  const crackle = gated(shock.greaterThan(0.001), float(0), () => {
-    const lpM = LPM();
-    const tq = floor(T.mul(14).add(seed.mul(7)));
-    const nS = mx_noise_float(lpM.mul(1.6).add(vec3(tq.mul(1.37), tq.mul(0.71), tq.mul(2.3))));
-    const sparse = ss(0.05, 0.35, mx_noise_float(lpM.mul(0.55).add(tq.mul(0.53))));
-    const gate = step(0.3, fract(sin(tq.mul(12.9898).add(seed.mul(78.2))).mul(43758.5)));
-    return ss(float(0.06), float(0), abs(nS)).mul(sparse).mul(gate).mul(shock);
-  });
   const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
   if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
-  mat.roughnessNode = mix(mix(vmat.x, float(0.3), rimeM), float(0.95), charM.mul(0.7));
-  mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(rimeM)).mul(float(1).sub(charM.mul(0.6)));
+  mat.roughnessNode = vmat.x;
+  mat.metalnessNode = vmat.y.mul(0.65);
 
   const V = normalize(positionView.negate());
   const ndv = saturate(dot(c.closeUp ? normalViewGeometry : normalView, V)); // bumps must not each catch their own rim
   const fres = pow(float(1).sub(ndv), 4);
-  const fireFlick = float(0.75).add(sin(T.mul(23).add(seed.mul(40))).mul(0.25));
-  const eliteK = iTint.w.mul(float(0.8).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.2)));
+  const eliteK = iSt.z.mul(float(0.8).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.2)));
   const nd = mx_noise_float(lp.mul(6.0 / Math.max(1, H * 0.5)).add(seed.mul(17))).mul(0.5).add(0.5);
   const thr = dissolve.mul(1.15);
   const edge = smoothstep(thr.add(0.09), thr, nd).mul(step(0.001, dissolve));
   // glowing cracks: molten affix on anything, alt look on the act-3 warlord
   const crackOn = (S.cracks ? max(molten, alt) : molten).mul(skinMask);
   const cn = abs(mx_noise_float(lp.mul(3.2 / Math.max(0.5, H * 0.32)).add(seed.mul(5))));
-  const crack = smoothstep(S.cracks ? 0.04 : 0.075, 0.01, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3))).mul(float(1).sub(frozen));
+  const crack = smoothstep(S.cracks ? 0.04 : 0.075, 0.01, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3)));
 
   // value separation: a darker silhouette band just inside a bright faction rim (reads on any ground)
   const band = smoothstep(0.35, 0.75, float(1).sub(ndv)).mul(float(1).sub(step(0.5, vmat.z))).mul(mix(float(0.3), float(1.0), smoothstep(14, 60, (positionView as N).z.negate())));
@@ -345,14 +289,9 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   // pixels that bloom on its fill/rim washed it pale and ghostly. `glow` is real self-illumination
   // (gems, fire, cracks, elite aura, status glints, dissolve edge) and is the only part written to the
   // post stack's emissive target.
-  let glow: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6))).mul(off(64));
+  let glow: N = vcol.mul(vmat.z).mul(off(64));
   // hit: a brief warm kick on the silhouette edge only (the impact spark is an FX burst), never an albedo wash
   let light: N = vec3(1.0, 0.86, 0.68).mul(pow(float(1).sub(ndv), 2).mul(1.3)).mul(flash).mul(off(32));
-  // status glow: ember line and coals in the char, frost glints, poison bubbles, shock crackle
-  glow = glow.add(vec3(2.4, 0.7, 0.1).mul(emberLine.mul(0.9).add(emberDots.mul(0.7))).mul(fireFlick).mul(off(16)));
-  glow = glow.add(vec3(0.7, 0.95, 1.3).mul(glint.mul(1.6)).mul(off(512)));
-  glow = glow.add(vec3(0.22, 0.6, 0.04).mul(patch.mul(cells.mul(0.45).add(0.1))).mul(off(512)));
-  glow = glow.add(vec3(1.2, 1.6, 2.8).mul(crackle.mul(2.2)).mul(off(512)));
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));

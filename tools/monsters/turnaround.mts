@@ -54,9 +54,9 @@ export default async (THREE: typeof T, TSL: any) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
       g.setIndex(geo.index); g.instanceCount = 1;
-      const data = new Float32Array([x, 0, 0, yaw, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.37, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-      const ib = new THREE.InstancedInterleavedBuffer(data, 28, 1);
-      ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
+      const data = new Float32Array([x, 0, 0, yaw, 1, 0, 0, 0, 0, 0.37, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      const ib = new THREE.InstancedInterleavedBuffer(data, 24, 1);
+      ['iPos', 'iMot', 'iSt', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
       const mesh = new THREE.Mesh(g, makeSkinnedMaterial({ spec, modelHeight: m.height, height: H, anim: tex, twoClips: false }));
       mesh.frustumCulled = false; scene.add(mesh);
       meshes.push({ ib, data, c: ta && clip !== 'bind' ? ta.clips[clip] ?? ta.clips.walk : null });
@@ -74,6 +74,6 @@ export default async (THREE: typeof T, TSL: any) => {
   if (process.env.CAM === 'game') { const d = Number(process.env.DIST ?? 120); camera.position.set(cx, d * Math.sin(0.98), d * Math.cos(0.98)); camera.lookAt(cx, 0, 0); camera.fov = Number(process.env.FOV ?? 50); camera.updateProjectionMatrix(); }
   else { camera.position.set(cx, maxH * 0.55 + dist * 0.12, dist); camera.lookAt(cx, maxH * 0.48, 0); }
   const phases = (process.env.PHASE ?? '0.1').split(',').map(Number);
-  const frames = phases.map((u) => ({ t: u, before: () => { for (const q of meshes) { if (!q.c) continue; const r = clipRow(q.c, u); q.data.set([r, r, 0, 0], 24); q.ib.needsUpdate = true; } } }));
+  const frames = phases.map((u) => ({ t: u, before: () => { for (const q of meshes) { if (!q.c) continue; const r = clipRow(q.c, u); q.data.set([r, r, 0, 0], 20); q.ib.needsUpdate = true; } } }));
   return { scene, camera, frames };
 };

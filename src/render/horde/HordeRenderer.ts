@@ -16,7 +16,7 @@ import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
 } from './overlays';
 
-const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX'];
+const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iElite', 'iX'];
 const SKIN_ATTRS = [...BODY_ATTRS, 'iAnim'];
 const OV_ATTRS = ['iPos', 'iSz'];
 
@@ -239,7 +239,7 @@ export class HordeRenderer {
     const h = this.heads[t];
     if (!h) return;
     const p = new THREE.Vector3(), [cx, cy, cz] = h.c, d = h.data;
-    for (const [row, w] of [[A[o + 24], 1 - A[o + 26]], [A[o + 25], A[o + 26]]]) {
+    for (const [row, w] of [[A[o + 20], 1 - A[o + 22]], [A[o + 21], A[o + 22]]]) {
       const r0 = Math.floor(row), f = row - r0;
       for (const [r, wf] of [[r0, w * (1 - f)], [r0 + 1, w * f]]) {
         const q = (r * h.width + h.joint * 3) * 4;
@@ -352,16 +352,12 @@ export class HordeRenderer {
       const pulse = Math.max(0, 1 - (time - this.pulseAt[i]) / 0.14);
       const heavy = this.isHeavy[t];
       A[o + 8] = pulse * (t === 7 ? 0.12 : heavy ? 0.2 : 0.8);
-      A[o + 9] = frozen ? 1 : 0;
-      // char front (0..1) creeping up from the feet, + 2 while burning (ember line); flames are statusfx sprites
-      A[o + 10] = st.char[i] + (v.eBurn[i] > 0 ? 2 : 0);
-      A[o + 11] = dissolve;
       const aff = v.eAffix[i] & 255;
-      A[o + 12] = st.rime[i]; A[o + 13] = Math.min(1, v.ePoison[i] / 5); A[o + 14] = this.seed[i]; A[o + 15] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
-      A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = Math.min(1, (v.eShock?.[i] ?? 0) * 3);
+      A[o + 9] = this.seed[i]; A[o + 11] = dissolve; A[o + 10] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
+      A[o + 12] = ELITE_RGB[aff * 3]; A[o + 13] = ELITE_RGB[aff * 3 + 1]; A[o + 14] = ELITE_RGB[aff * 3 + 2]; A[o + 15] = 0;
       // gate assault weight, champion alt look, affix bits, low-ground lift (road valleys/gorges sit at y≈1 under cliffs)
-      A[o + 20] = this.atkW[i]; A[o + 21] = (aff & AFFIX.champion) ? 1 : 0; A[o + 22] = aff; A[o + 23] = Math.max(0, Math.min(1, (3.5 - y) / 3));
-      if (sk && an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; if (i === this.closeUpSlot) this.trackHead(t, A, o); }
+      A[o + 16] = this.atkW[i]; A[o + 17] = (aff & AFFIX.champion) ? 1 : 0; A[o + 18] = aff; A[o + 19] = Math.max(0, Math.min(1, (3.5 - y) / 3));
+      if (sk && an) { A[o + 20] = an.rowA[i]; A[o + 21] = an.rowB[i]; A[o + 22] = an.blend[i]; A[o + 23] = an.flinch[i]; if (i === this.closeUpSlot) this.trackHead(t, A, o); }
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
