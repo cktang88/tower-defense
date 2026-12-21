@@ -110,7 +110,7 @@ export interface Homeland {
   motto: string;
   /** accent colour for the page */
   color: string;
-  /** baked diorama (public/assets/ui/homelands/<id>.webp, tools/lightrender/homelands.mts) */
+  /** baked diorama layers (public/assets/ui/homelands/<id>-{bg,mid,fg}.webp, tools/homelands) */
   art: string;
   kinds: EnemyKind[];
 }

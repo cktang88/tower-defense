@@ -6,8 +6,10 @@ import type { Game } from '../game/game';
 import type { World } from '../sim/world';
 import { ENEMY_TYPES, AFFIX, type EnemyKind } from '../sim/enemies';
 import { DELIVERIES, type ElementId } from '../sim/components';
-import { LORE, HOMELANDS, HOMELAND_ORDER, homelandOf, bestiaryRank, BESTIARY_RANKS, BOSS_RANKS, type HomelandId } from '../game/lore';
-import { prog, noteInspected, noteHomeland } from '../game/meta';
+import { LORE, HOMELANDS, HOMELAND_ORDER, homelandOf, bestiaryRank, BESTIARY_RANKS, BOSS_RANKS } from '../game/lore';
+import { prog, noteInspected } from '../game/meta';
+import { KIND_ICON, showHomeland, homelandThumb } from './homeland';
+export { showHomeland, hideHomeland, homelandOpen } from './homeland';
 import { saveMeta } from '../game/run';
 import {
   affixTitles, AFFIX_ICON, AFFIX_TEXT, resistances, statuses, vitals, damageTaken, kin, bossPhases, visualSize,
@@ -19,9 +21,6 @@ const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 const EL_NAME: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Storm', gravity: 'Gravity', poison: 'Venom', arcane: 'Arcane', gold: 'Gold' };
 const plural = (n: string) => (n.endsWith('y') ? n.slice(0, -1) + 'ies' : n + 's');
-const KIND_ICON: Record<EnemyKind, string> = {
-  goblin: 'skull', orc: 'armour', skeleton: 'skull', imp: 'e-fire', ogre: 'golem', burrower: 'h-warrens', shaman: 'c-shielded', boss: 'crown', wraith: 'e-frost', juggernaut: 'h-anvilwrack',
-};
 
 export type InspectTab = 'wounds' | 'defences' | 'kin' | 'lore';
 
@@ -380,54 +379,7 @@ function loreHTML(kind: EnemyKind, lifetime: number, thisRun: number): string {
     <p class="insp-entry">${esc(L.entry)}</p>
     ${rank >= 2 ? `<p class="insp-counsel">${icon('spec')} <b>Counsel:</b> ${esc(L.counsel)}</p>` : `<p class="insp-counsel sealed">${icon('lock')} Counsel unlocks after ${steps[1].toLocaleString()} kills of its kind.</p>`}
     <div class="insp-kills">${icon('skull')} Slain: <b>${total.toLocaleString()}</b> <small>(${thisRun.toLocaleString()} this run)</small>${next ? ` · next rank at ${next.toLocaleString()}` : ' · <b>Mastered</b>'}</div>
-    <button class="insp-home" data-ia="homeland" style="--hc:${H.color}">${icon('h-' + H.id)}<span><small>Homeland</small><b>${esc(H.name)}</b></span>${icon('next')}</button>`;
-}
-
-let homelandEl: HTMLElement | null = null;
-let homelandPaused = false;
-/** The homeland page: a baked diorama, the vignette, its people and your tally. Pauses the battle while open. */
-export function showHomeland(id: HomelandId | string, game: Game) {
-  const H = HOMELANDS[id as HomelandId];
-  if (!H) return;
-  if (noteHomeland(game.meta, H.id)) saveMeta(game.meta);
-  if (!homelandEl) {
-    homelandEl = document.createElement('div');
-    homelandEl.id = 'homeland';
-    homelandEl.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      const b = (e.target as HTMLElement).closest('[data-hl]') as HTMLElement | null;
-      if (!b && e.target === homelandEl) { hideHomeland(game); return; }
-      if (!b) return;
-      if (b.dataset.hl === 'close') hideHomeland(game);
-      else showHomeland(b.dataset.hl!, game);
-    });
-    homelandEl.addEventListener('click', (e) => e.stopPropagation());
-    (document.getElementById('ui') ?? document.body).appendChild(homelandEl);
-  }
-  if (!homelandEl.classList.contains('open')) { homelandPaused = !game.paused; game.paused = true; }
-  const p = prog(game.meta);
-  const kinds = H.kinds.map((k) => {
-    const t = ENEMY_TYPES.findIndex((d) => d.kind === k);
-    const n = (p.bestiary[t] ?? 0) + (game.world?.killsByType?.[t] ?? 0);
-    return `<div class="hl-kind">${icon(KIND_ICON[k])}<b>${esc(ENEMY_TYPES[t].name)}</b><small>${esc(LORE[k].title)}</small><em>${n.toLocaleString()} slain</em></div>`;
-  }).join('');
-  const nav = HOMELAND_ORDER.map((h) => `<button class="tog ${h === H.id ? 'on' : ''}" data-hl="${h}" title="${esc(HOMELANDS[h].name)}">${icon('h-' + h)}</button>`).join('');
-  homelandEl.innerHTML = `<div class="hl-page panel ornate" style="--hc:${H.color}">
-      <button class="insp-x" data-hl="close" title="Back to the battle (Esc)">${icon('close')}</button>
-      <div class="hl-art" style="background-image:image-set(url('/assets/ui/homelands/${H.art}.webp') 1x, url('/assets/ui/homelands/${H.art}@2x.webp') 2x)"><div class="hl-name"><small>The homeland of ${esc(H.people)}</small><h1>${esc(H.name)}</h1></div></div>
-      <div class="hl-text">${H.vignette.map((t, k) => `<p class="${k === 0 ? 'first' : ''}">${esc(t)}</p>`).join('')}<p class="lore hl-motto">“${esc(H.motto)}”</p></div>
-      <div class="hl-kinds">${kinds}</div>
-      <div class="hl-nav">${nav}</div>
-    </div>`;
-  homelandEl.classList.add('open');
-}
-export const homelandOpen = () => !!homelandEl?.classList.contains('open');
-export function hideHomeland(game: Game) {
-  if (!homelandEl?.classList.contains('open')) return false;
-  homelandEl.classList.remove('open');
-  if (homelandPaused) game.paused = false;
-  homelandPaused = false;
-  return true;
+    <button class="insp-home" data-ia="homeland" style="--hc:${H.color};--art:${homelandThumb(H.id)}">${icon('h-' + H.id)}<span><small>Homeland</small><b>${esc(H.name)}</b></span>${icon('next')}</button>`;
 }
 
 /** Codex "enemies" page: the Bestiary grouped by homeland, entries revealed by kills. */
@@ -449,6 +401,6 @@ export function bestiaryHTML(game: Game): string {
         ${rank >= 2 ? `<div class="best-counsel">${icon('spec')} ${esc(L.counsel)}</div>` : ''}
         <small class="best-kills">${icon('skull')} ${n.toLocaleString()} slain · ${['Unseen', ...BESTIARY_RANKS.map((r) => r.name)][rank]}</small></div>`;
     }).join('');
-    return `<div class="best-home" style="--hc:${H.color}"><button class="best-head" data-act="homeland" data-arg="${h}">${icon('h-' + h)}<b>${esc(H.name)}</b><small>${visited ? 'Visit again' : 'Visit'} ${icon('next')}</small></button>${entries}</div>`;
+    return `<div class="best-home" style="--hc:${H.color}"><button class="best-head" style="--art:${homelandThumb(h)}" data-act="homeland" data-arg="${h}">${icon('h-' + h)}<b>${esc(H.name)}</b><small>${visited ? 'Visit again' : 'Visit'} ${icon('next')}</small></button>${entries}</div>`;
   }).join('');
 }
