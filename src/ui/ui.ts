@@ -116,7 +116,7 @@ export class UI {
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
-    const label = r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing';
+    const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing';
     this.set('topbar', `
       <div class="plaque gold" title="Gold"><i class="coin big"></i><b>${fmt(w.gold)}</b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
@@ -277,7 +277,7 @@ export class UI {
       else if (r.phase === 'build' && r.wave === 0) tut = '② Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
       else if (r.phase === 'wave' && r.wave === 1) tut = '③ Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
       else if (r.phase === 'build' && r.wave >= 1) tut = '④ Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
-      else if (r.phase === 'wave' && r.wave >= 2) tut = '⑤ Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
+      else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = '⑤ Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
     }
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
