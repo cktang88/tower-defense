@@ -111,7 +111,7 @@ class App {
   mouse = new THREE.Vector2();
   ground = new THREE.Vector3();
   groundValid = false;
-  drag: { button: number; x: number; y: number; yaw: number; tx: number; tz: number; moved: boolean } | null = null;
+  drag: { button: number; x: number; y: number; yaw: number; pitch: number; tx: number; tz: number; moved: boolean } | null = null;
   lastBiome = '';
   lastPhase = '';
   hover: number | null = null;
@@ -254,7 +254,7 @@ class App {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
     dom.addEventListener('pointerdown', (e) => {
-      this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
+      this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
       this.sfx.unlock();
     });
     addEventListener('pointerup', (e) => {
@@ -270,16 +270,23 @@ class App {
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (Math.abs(dx) + Math.abs(dy) > 5) d.moved = true;
-      if (d.button === 2) this.rig.yaw = d.yaw - dx * 0.006;
-      if (d.button === 1 || (d.button === 0 && e.shiftKey)) {
-        const s = this.rig.dist * 0.0018;
+      // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
+      if (d.button === 2) { this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.42, 1.4); }
+      if (d.moved && (d.button === 1 || d.button === 0)) {
+        const s = this.rig.dist * 1.25 / innerHeight;
         const fx = Math.sin(this.rig.yaw), fz = Math.cos(this.rig.yaw);
         this.rig.target.x = d.tx - (dx * fz + dy * fx) * s;
         this.rig.target.z = d.tz - (-dx * fx + dy * fz) * s;
       }
     });
     dom.addEventListener('wheel', (e) => {
-      this.rig.wantDist = THREE.MathUtils.clamp(this.rig.wantDist * (1 + Math.sign(e.deltaY) * 0.12), 22, 190);
+      const before = this.rig.wantDist;
+      this.rig.wantDist = THREE.MathUtils.clamp(before * (1 + Math.sign(e.deltaY) * 0.12), 18, 200);
+      // zoom toward the cursor: slide the target a share of the way to the ground point under it
+      if (e.deltaY < 0 && this.rig.wantDist < before) {
+        this.pick(); const hit = this.groundValid ? this.ground : null;
+        if (hit) { const k = 1 - this.rig.wantDist / before; this.rig.target.x += (hit.x - this.rig.target.x) * k; this.rig.target.z += (hit.z - this.rig.target.z) * k; }
+      }
     }, { passive: true });
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
