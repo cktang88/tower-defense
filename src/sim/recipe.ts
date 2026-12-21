@@ -1,7 +1,7 @@
 // Compiles a Recipe into flat numbers the simulation reads every shot.
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, BASE_MOD_SLOTS,
-  type Recipe, type ModId, type ElementId,
+  type Recipe, type ModId, type ElementId, type DeliveryId,
 } from './components';
 
 export interface TowerStats {
@@ -36,7 +36,9 @@ export interface TowerStats {
   cost: number;
   slots: number;
   elements: ElementId[];
-  dps: number; // rough paper DPS shown in the forge
+  dps: number; // paper DPS into a crowd (beams: at ramp start); see refreshDps
+  dpsSingle: number; // expected DPS on one lone foe (beams: at ramp start)
+  rampMax: number; // beams: damage multiplier once fully ramped on one foe (1 for everything else)
   cataclysmEvery: number; // 0 = off (spec)
   /** order-sensitive crafting: modifiers placed after the first Split only empower the fragments (+25%) */
   payload: Payload | null;
@@ -140,21 +142,64 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     damageMul: Math.pow(1.4, pc('giant')) * Math.pow(1.8, pc('overcharge')),
     knock: pc('giant') * 2,
   } : null;
-  const payloadHits = payload ? (1 + payload.pierce * 0.4 + payload.bounce * 0.3 + payload.chain * 0.3 + payload.aoe * 0.3) * payload.damageMul : 1;
-  const hitsPerShot = projectiles * (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
-  const dps = damage * rate * hitsPerShot * (1 + crit * (critMult - 1));
-
-  return {
+  const s: TowerStats = {
     damage, rate, range, speed, size, aoe, projectiles,
     spread: projectiles > 1 ? Math.min(1.2, 0.18 * projectiles) : 0,
     pierce, bounce, chain, chainFalloff: 0.6, split, splitDepth,
     returns: count('return') > 0, orbit: count('orbit') > 0, accel, homing, growing, lingering, duplicate,
-    shatter: count('shatter') > 0, vortexEvery, crit: Math.min(crit, 0.95), critMult, knockback,
+    shatter: count('shatter') > 0, vortexEvery, crit: Math.max(0, Math.min(crit, 0.95)), critMult, knockback,
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
-    dps, cataclysmEvery: 0, payload,
+    dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
   };
+  refreshDps(s, r.delivery);
+  return s;
+}
+
+/**
+ * Paper DPS from the rules World applies per delivery (updateTowers, updateBeam, impact, nova).
+ * Stats a delivery ignores are not counted: pierce/bounce only on bolts, familiars (and pierce on
+ * beams), Fracture and blasts never on zaps, Volley never on pulses, Mitosis twins only on bolts/orbs.
+ * `dpsSingle` is one lone foe (tests/dps.test.ts holds it to the measured sim); `dps` adds a crowd
+ * estimate for extra foes reached. Element damage over time, fields and bonus casts are not counted.
+ * Called by compileRecipe and again by World.recompile once specs, cores and auras are applied.
+ */
+export function refreshDps(s: TowerStats, d: DeliveryId) {
+  const critF = 1 + Math.max(0, s.crit) * (s.critMult - 1);
+  const hit = s.damage * critF;
+  const shots = d === 'nova' ? 1 : s.projectiles;
+  let single: number, rampMax = 1;
+  switch (d) {
+    case 'beam': {
+      const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
+      // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
+      single = s.orbit ? base * 1.4 * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? 0.6 : 0) + (s.aoe > 0 ? 1 : 0));
+      rampMax = s.orbit ? 1 : 1 + 3 * (s.growing > 1 ? 1.5 : 1);
+      break;
+    }
+    case 'nova': single = hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
+    case 'arc': case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
+    case 'meteor': single = hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
+    case 'mine': single = hit * s.rate; break;
+    default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
+      single = hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 2 : 1) * (1 + 0.25 * s.duplicate);
+  }
+  // crowd: extra foes each shot reaches through the parts this delivery actually uses
+  const flies = d === 'bolt' || d === 'summon';
+  const pierce = flies || d === 'beam' ? s.pierce : 0;
+  const bounce = flies ? s.bounce : 0;
+  const chain = d === 'nova' ? s.chain * 0.15 : s.chain;
+  const split = d === 'arc' ? 0 : s.split;
+  const aoe = d === 'arc' ? 0 : s.aoe;
+  const pl = s.payload;
+  const payloadHits = pl ? (1 + pl.pierce * 0.4 + pl.bounce * 0.3 + pl.chain * 0.3 + pl.aoe * 0.3) * pl.damageMul : 1;
+  const spread = (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * s.splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
+  const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
+  const twins = d === 'bolt' || d === 'cannon' ? 1 + 0.25 * s.duplicate : 1;
+  s.dpsSingle = single;
+  s.dps = Math.max(single, perSec * shots * spread * twins);
+  s.rampMax = rampMax;
 }
 
 /** One-line flavour summary like the forge preview: "Fires gravity beam magic that gains speed…" */

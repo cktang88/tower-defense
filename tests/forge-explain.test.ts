@@ -50,13 +50,15 @@ test('net stats match the compiler, with before→after deltas', () => {
   // evolution +25% (World.recompile)
   const evo = R({ element: 'lightning', mods: ['chain'] });
   assert.ok(Math.abs(netStats(evo).hit - compileRecipe(evo).damage * 1.25) < 1e-9);
-  // beams: World.updateBeam deals damage × rate / 10 per second, ramping to ×4 (paper DPS counts 10 full hits a second)
+  // beams: the compiler's start-of-ramp DPS and the ramp it reaches (tests/dps.test.ts holds both to the sim)
   const beam = R({ delivery: 'beam' }), sb = compileRecipe(beam);
-  assert.ok(Math.abs(netStats(beam).dps - sb.dps / 10 * 4) < 1e-9);
+  assert.equal(netStats(beam).dps, sb.dps);
+  assert.equal(netStats(beam).rampMax, 4);
   assert.ok(Math.abs(netStats(beam).hit - sb.damage * sb.rate / 10) < 1e-9);
-  // a part that does nothing adds no DPS (the compiler's paper DPS would count Conductor on a Siege Orb)
+  // a part that does nothing adds no DPS
   const orb = R({ delivery: 'cannon' });
-  assert.equal(netStats({ ...orb, mods: ['chain'] }).dps, netStats(orb).dps);
+  assert.equal(netStats({ ...orb, mods: ['pierce'] }).dps, netStats(orb).dps);
+  assert.ok(netStats({ ...orb, mods: ['chain'] }).dps > netStats(orb).dps, 'Conductor arcs on from blasts');
 });
 
 test('combos and warnings', () => {
@@ -64,8 +66,8 @@ test('combos and warnings', () => {
   assert.ok(titles(R({ element: 'fire', element2: 'frost' })).includes('Steam'));
   assert.ok(titles(R({ element: 'gravity', when: 'hit', what: 'chain' })).includes('Gauss'));
   assert.ok(titles(R({ delivery: 'beam', mods: ['homing'] })).includes('Seeker does nothing'));
-  assert.ok(titles(R({ delivery: 'bolt', mods: ['explosive', 'chain'] })).includes('Conductor does nothing'));
-  assert.ok(titles(R({ delivery: 'arc', when: 'hit', what: 'nova' })).includes('On Hit never fires'));
+  assert.ok(!titles(R({ delivery: 'cannon', mods: ['chain'] })).includes('Conductor does nothing'), 'blasts chain');
+  assert.ok(!titles(R({ delivery: 'arc', when: 'hit', what: 'nova' })).some((t) => /never fires/.test(t)), 'zaps roll On Hit');
   assert.ok(titles(R({ when: 'shatter', what: 'nova' })).includes('Needs frozen foes'));
   assert.ok(titles(R({ mods: ['multishot', 'split'] })).some((t) => /3 shots × 3 copies/.test(t)));
   assert.ok(titles(R({ element: 'lightning' })).includes('Next: Stormgun'));
@@ -93,7 +95,6 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
     [R({ delivery: 'beam' }), 'bounce'],
     [R({ delivery: 'arc', element: 'lightning' }), 'explosive'],
     [R({ delivery: 'arc', element: 'lightning' }), 'split'],
-    [R({ delivery: 'cannon' }), 'chain'],
     [R({ delivery: 'nova' }), 'multishot'],
     [R({ delivery: 'mine' }), 'pierce'],
   ];
@@ -104,7 +105,7 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
     assert.ok(base > 0, `${r.delivery} engages the wave`);
     assert.equal(damageDealt(withMod), base, `${m} on ${r.delivery} really does nothing`);
   }
-  const live: [Recipe, ModId][] = [[R({}), 'chain'], [R({ delivery: 'beam' }), 'pierce'], [R({ delivery: 'nova' }), 'explosive']];
+  const live: [Recipe, ModId][] = [[R({}), 'chain'], [R({ delivery: 'cannon' }), 'chain'], [R({ delivery: 'beam' }), 'pierce'], [R({ delivery: 'nova' }), 'explosive']];
   for (const [r, m] of live) {
     const withMod = { ...r, mods: [m] };
     assert.equal(inertReason(withMod, m), null, `${m} on ${r.delivery} is not flagged`);

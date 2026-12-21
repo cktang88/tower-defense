@@ -30,6 +30,8 @@ const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic
 const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
+/** paper DPS; beams read start → fully ramped on one foe */
+const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt(s.dps)}→${fmt(s.dps * s.rampMax)}` : fmt(s.dps));
 
 export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger';
 
@@ -204,7 +206,7 @@ export class UI {
             <span>Damage</span><span>${fmt(s.damage)}</span>
             <span>Rate</span><span>${s.rate.toFixed(2)}/s</span>
             <span>Range</span><span>${w.effectiveRange(t).toFixed(1)}m${t.y > 1.5 ? ` <small style="color:var(--fel)">(+${Math.round((w.effectiveRange(t) / s.range - 1) * 100)}% height)</small>` : ''}</span>
-            <span>Paper DPS</span><span>${fmt(s.dps)}</span>
+            <span>Paper DPS</span><span>${dpsText(s)}</span>
             <span>Kills</span><span>${fmt(t.kills)}</span>
             <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
             <span>Target</span><span>${t.targetMode}</span>
@@ -631,7 +633,7 @@ export class UI {
       <div class="fg-sentence">${esc(ex.sentence)}</div>
       <div class="fg-flow">${flow}</div>
       <div class="fg-stats">
-        ${stat('DPS', 'dps', num, 1, beam ? 'ramp' : '')}
+        ${stat('DPS', 'dps', (v) => (beam ? `${num(v)}→${num(v * (next ?? now).rampMax)}` : num(v)), 1, beam ? 'ramp' : '')}
         ${stat(beam ? 'Dmg/sec' : 'Per hit', 'hit', num)}
         ${stat('Fire rate', 'rate', (v) => (beam ? 'Beam' : `${(Math.round(v * 100) / 100)}/s`))}
         ${stat('Range', 'range', (v) => `${Math.round(v)}m`)}
@@ -790,7 +792,7 @@ export class UI {
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb), 'Click, then click the battlefield.'); }
     if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
-      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${fmt(s.dps)}</b> · range <b>${s.range.toFixed(0)}m</b>`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
+      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
     if (!html) { tip.classList.add('hidden'); return; }
     if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');

@@ -36,7 +36,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   field:     { name: 'Field',     text: 'Impacts leave elemental ground that keeps hurting foes for a few seconds.' },
   knockback: { name: 'Knockback', text: 'Shoves foes back along the road. Heavy foes resist.' },
   homing:    { name: 'Homing',    text: 'Shots curve toward the nearest foe.' },
-  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same foe, up to ×4. Beam DPS is shown fully ramped.' },
+  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same foe, up to ×4. Beam DPS reads start → fully ramped.' },
   twin:      { name: 'Twin',      text: 'Sometimes fires a second, identical shot.' },
   blackhole: { name: 'Black hole', text: 'A small singularity that sucks foes together, then flings them.' },
   bonus:     { name: 'Bonus cast', text: 'An extra spell the trigger fires for free. Bonus casts can trigger more casts, up to 3 deep.' },
@@ -64,23 +64,13 @@ const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
   split:      { arc: 'zaps have no shot to break' },
   multishot:  { nova: 'one pulse per beat' },
 };
-/** Triggers that never fire on a delivery. */
-const INERT_WHEN: Partial<Record<TriggerWhen, Partial<Record<DeliveryId, string>>>> = {
-  hit:  { arc: 'zaps do not roll On Hit' },
-  crit: { arc: 'zaps do not roll On Crit', meteor: 'meteor blasts do not roll On Crit' },
-};
-/** Delivery that turns every hit into an area blast, so Chain never runs (sim: impact() → explode). */
-const blastsOnly = (d: DeliveryId) => d === 'cannon' || d === 'mine' || d === 'meteor';
+/** Triggers that never fire on a delivery (none today: zaps and meteors roll On Hit / On Crit too). */
+const INERT_WHEN: Partial<Record<TriggerWhen, Partial<Record<DeliveryId, string>>>> = {};
 
 export function inertReason(r: Recipe, m: ModId, s: TowerStats = plain(r)): string | null {
   const why = INERT[m]?.[r.delivery];
-  if (why) return why;
-  if (m === 'chain' && chainBlocked(r, s)) return blastsOnly(r.delivery) ? 'its hits are blasts, and blasts never chain' : 'Detonator turns hits into blasts, and blasts never chain';
-  return null;
-}
-/** projectile hits with an area burst instead of a direct hit, so chain jumps are skipped */
-function chainBlocked(r: Recipe, s: TowerStats) {
-  return s.aoe > 0 && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'arc';
+  void s;
+  return why ?? null;
 }
 export function whenInertReason(r: Recipe): string | null {
   return INERT_WHEN[r.when]?.[r.delivery] ?? null;
@@ -167,6 +157,7 @@ export function partLine(cat: string, id: string, d: DeliveryId = 'bolt'): PartL
 // ------------------------------------------------------------------------------------- net stats
 export interface NetStats {
   dps: number;
+  rampMax: number; // beams reach dps × rampMax on one foe
   hit: number; // damage per hit (beam: damage per second before ramp)
   rate: number; // shots per second (0 for beams: continuous)
   range: number;
@@ -184,15 +175,8 @@ export function towerMul(r: Recipe) {
   return (evolutionOf(r) ? 1.25 : 1) * Math.pow(0.75, own);
 }
 
-/** the recipe without parts that do nothing on its delivery (paper DPS would otherwise count them) */
-export function effectiveRecipe(r: Recipe, compile: Compile = plain): Recipe {
-  const s = compile(r);
-  const mods = r.mods.filter((m) => !inertReason(r, m, s));
-  return { ...r, mods, when: whenInertReason(r) ? 'none' : r.when };
-}
-
 export function netStats(r: Recipe, compile: Compile = plain): NetStats {
-  const s = compile(effectiveRecipe(r, compile));
+  const s = compile(r);
   const mul = towerMul(r);
   const d = r.delivery;
   const beam = d === 'beam';
@@ -201,11 +185,9 @@ export function netStats(r: Recipe, compile: Compile = plain): NetStats {
   for (const e of s.elements) for (const k of ELEMENT_LINE[e].kws) if (!statuses.includes(k) && k !== 'chain') statuses.push(k);
   if (s.knockback > 0 && !statuses.includes('knockback')) statuses.push('knockback');
   if (s.lingering > 0 && !inertReason(r, 'lingering', s)) statuses.push('field');
-  // Beams: compileRecipe's paper DPS counts all 10 "ticks" a second as full hits, but updateBeam deals
-  // damage × rate / 10 per second, ramping up to ×4 on one target. Show the fully ramped beam.
-  const dps = beam ? s.dps * mul / 10 * 4 : s.dps * mul;
   return {
-    dps,
+    dps: s.dps * mul, // compileRecipe's paper DPS (beams: at ramp start)
+    rampMax: s.rampMax,
     hit: (beam ? s.damage * s.rate / 10 : s.damage) * mul,
     rate: beam ? 0 : s.rate,
     range: d === 'nova' ? s.aoe : s.range,
@@ -222,7 +204,7 @@ export function netStats(r: Recipe, compile: Compile = plain): NetStats {
 export function targetsPerShot(r: Recipe, s: TowerStats = plain(r)): number {
   const d = r.delivery;
   const works = (m: ModId) => !inertReason(r, m, s);
-  const chain = chainBlocked(r, s) ? 0 : s.chain;
+  const chain = s.chain;
   if (d === 'nova') return Infinity; // everything in the ring
   if (d === 'arc') return s.projectiles * (1 + chain);
   if (d === 'beam') return 1 + (s.split ? s.split * s.splitDepth : 0) + (s.projectiles - 1) + chain;
@@ -231,7 +213,7 @@ export function targetsPerShot(r: Recipe, s: TowerStats = plain(r)): number {
   if (s.split && works('split')) {
     const pl = s.payload;
     const frag = 1 + (pl ? pl.pierce + pl.bounce : 0);
-    const fragChain = pl && !(s.aoe > 0 || pl.aoe > 0) ? pl.chain : 0;
+    const fragChain = pl ? pl.chain : 0;
     let copies = 0, layer = 1;
     for (let k = 0; k < s.splitDepth; k++) { layer *= s.split; copies += layer; }
     per += copies * frag * (1 + fragChain);
@@ -271,7 +253,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   const [verb, noun] = FIRE_VERB[d];
   const flow: FlowStep[] = [];
   const clauses: string[] = [];
-  const chain = chainBlocked(r, s) ? 0 : s.chain;
+  const chain = s.chain;
 
   // 1. fire (adjectives for what happens in flight: "Fires 3 homing fire bolts")
   const n = d === 'nova' ? 1 : s.projectiles;
@@ -371,7 +353,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
     if (s.payload) out.push({ kind: 'mult', title: 'Payload armed', text: `Copies carry ${s.payload.mods.map((m) => MODS[m].name).join(', ')} at +25%.`, icon: 'm-' + s.payload.mods[0], kw: 'payload' });
     else if (r.delivery !== 'beam') out.push({ kind: 'hint', title: 'Arm the copies', text: 'Modifiers placed after Fracture power the copies at +25%.', icon: 'm-split', kw: 'payload' });
   }
-  const chain = chainBlocked(r, s) ? 0 : s.chain;
+  const chain = s.chain;
   if (chain > 0 && shots > 1 && (r.delivery === 'bolt' || r.delivery === 'arc' || r.delivery === 'summon')) out.push({ kind: 'mult', title: `${shots} shots × ${chain} jump${chain === 1 ? '' : 's'}`, text: `Every shot chains: up to ${Math.round(targetsPerShot(r, s))} foes per volley.`, icon: 'm-chain', kw: 'chain' });
   const st = netStats(r, compile);
   if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus casts/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
@@ -386,7 +368,6 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   const wi = whenInertReason(r);
   if (wi) out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: `On ${DELIVERIES[r.delivery].name}: ${wi}.`, icon: 'w-' + r.when });
   if (r.when === 'shatter' && !E.has('frost')) out.push({ kind: 'warn', title: 'Needs frozen foes', text: 'On Shatter only fires when a frozen foe dies. Add Frost, or freeze them with another tower.', icon: 'w-shatter', kw: 'freeze' });
-  if (r.element === 'lightning' && chainBlocked(r, s)) out.push({ kind: 'warn', title: 'Storm chain wasted', text: "Lightning's +1 chain never fires: every hit is a blast.", icon: 'e-lightning', kw: 'chain' });
   if (r.mods.filter((m) => m === 'resonator').length && r.mods.length === 1) out.push({ kind: 'hint', title: 'Support tower', text: 'Resonance buffs neighbours; place it among your best towers.', icon: 'm-resonator', kw: 'aura' });
 
   // one step from an evolution

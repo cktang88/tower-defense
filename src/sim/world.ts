@@ -6,7 +6,7 @@ import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, h
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
-import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
@@ -204,6 +204,8 @@ export class World implements HordeView {
   private pending: PendingMeteor[] = [];
   private familiarCount = 0;
   private triggerBudget = 0;
+  /** Tesla Coil On Hit / On Crit internal cooldown: world time each arc tower may next fire its bonus cast */
+  private arcTrigReady = new Map<number, number>();
   private roadSamples: { x: number; z: number }[] = [];
 
   // ---- outputs for the renderer ----
@@ -1262,6 +1264,7 @@ export class World implements HordeView {
     const res = this.resonance(t);
     t.resonance = res;
     if (res) { t.stats.damage *= 1 + 0.2 * res; t.stats.rate *= 1 + 0.1 * res; }
+    refreshDps(t.stats, t.recipe.delivery); // paper DPS after specs, cores and auras
   }
 
   recompileAll() { for (const t of this.towers) this.recompile(t); }
@@ -1341,7 +1344,7 @@ export class World implements HordeView {
         t.cooldown -= dt;
         if (t.cooldown <= 0) {
           this.near(t.x, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1));
-          if (this.query.length) { t.cooldown = 1 / rate; this.shotFired(t, 0); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
+          if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
         }
         continue;
       }
@@ -1367,7 +1370,7 @@ export class World implements HordeView {
           t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
         }
       }
-      t.cooldown = 1 / rate;
+      t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; // carry the frame overshoot: fire rate no longer snaps to whole frames
       this.shotFired(t, 0, rig ? this.mzp : undefined);
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
@@ -1393,7 +1396,16 @@ export class World implements HordeView {
             const tgt = k === 0 ? target : pool[(this.rnd() * pool.length) | 0];
             if (tgt === undefined || tgt < 0) continue;
             this.events.push({ t: 'arc', x0: this.mzp.x, y0: this.mzp.y, z0: this.mzp.z, x1: this.eX[tgt], y1: this.hitY(tgt), z1: this.eZ[tgt], element: t.recipe.element, hop: 0 });
-            this.directHit(t, tgt, s.damage, 0, mx, my, mz);
+            const crit = this.rnd() < s.crit;
+            this.directHit(t, tgt, s.damage, 0, mx, my, mz, crit);
+            // zaps roll On Hit / On Crit like shots do, behind a per-tower cooldown so chain storms stay bounded
+            const w = s.trigger.when;
+            if ((w === 'hit' && this.rnd() < s.trigger.chance) || (w === 'crit' && crit)) {
+              if (this.time >= (this.arcTrigReady.get(t.id) ?? 0)) {
+                this.arcTrigReady.set(t.id, this.time + Math.max(0.15, s.trigger.cd));
+                this.fireTrigger(t, this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 0, tgt);
+              }
+            }
             if (vortex) this.singularity(this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 5.5, 3, s.damage * 0.8, t.id);
           }
           break;
@@ -1495,7 +1507,7 @@ export class World implements HordeView {
     if (!rig.pitches) return;
     muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, p);
     let want: number;
-    if (t.stats.lobbed) { const T = this.lobTime(d, t.stats.speed, this.hitY(i) - p.y); want = Math.atan2((this.hitY(i) - p.y + 0.5 * GRAVITY * T * T) / T, d / T); }
+    if (t.stats.lobbed) { const T = this.lobTime(d, t.stats.speed, this.hitY(i) - p.y); want = Math.atan2((heightAt(this.map, this.eX[i], this.eZ[i]) - p.y + 0.5 * GRAVITY * T * T) / T, d / T); }
     else want = pitchToward(rig, t.level, t.recipe.mods, Math.max(0.5, d - hypot2(p.px - t.x, p.pz - t.z)), this.hitY(i) - p.py);
     t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, want), rig.pitchRate * dt);
     t.muzzleY = p.y - t.y;
@@ -1514,7 +1526,7 @@ export class World implements HordeView {
       const T = this.lead(t, p.x, p.y, p.z, target);
       yaw = Math.atan2(this.leadX - t.x, this.leadZ - t.z);
       if (rig.pitches) {
-        if (t.stats.lobbed) { const dd = hypot2(this.leadX - p.x, this.leadZ - p.z); pitch = Math.atan2((ty - p.y + 0.5 * GRAVITY * T * T) / T, dd / T); }
+        if (t.stats.lobbed) { const dd = hypot2(this.leadX - p.x, this.leadZ - p.z); pitch = Math.atan2((heightAt(this.map, this.leadX, this.leadZ) - p.y + 0.5 * GRAVITY * T * T) / T, dd / T); } // same ground aim as volley()
         else pitch = pitchToward(rig, t.level, t.recipe.mods, Math.max(0.5, hypot2(this.leadX - p.px, this.leadZ - p.pz)), ty - p.py);
       }
       muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, yaw, pitch, p, lateral);
@@ -1540,7 +1552,7 @@ export class World implements HordeView {
         const dd = dist;
         const hs = dd / T;
         vx = Math.sin(yaw) * hs; vz = Math.cos(yaw) * hs;
-        vy = (ty - y + 0.5 * GRAVITY * T * T) / T;
+        vy = (heightAt(this.map, px, pz) - y + 0.5 * GRAVITY * T * T) / T; // lobs burst on landing: aim at the ground under the lead point, not past the foe
       } else {
         const sp = s.speed;
         const pitch = Math.atan2(ty - y, dist);
@@ -1722,6 +1734,11 @@ export class World implements HordeView {
       const both = e2 !== undefined && el !== e2;
       const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit, both);
       if (both) for (const j of hits) this.applyStatus(j, e2, d * 0.5);
+      // Conductor / Storm on a blast: the arc leaps on from the foe at the heart of the burst
+      if (p.chain > 0) {
+        const from = idx >= 0 ? idx : this.nearestExcept(x, z, Math.max(1.5, p.aoe), null, 0);
+        if (from >= 0) this.chainFrom(t, x, y, z, from, p.chain, d * t.stats.chainFalloff, el, p.gen);
+      }
     } else if (idx >= 0) {
       this.directHit(t, idx, d, p.gen, p.x, p.y, p.z, crit, el, p.chain);
       if (p.element2) this.applyStatus(idx, p.element2, d * 0.5);
@@ -2006,7 +2023,15 @@ export class World implements HordeView {
       this.pending.splice(k, 1);
       const t = this.towerById(m.towerId);
       const y = heightAt(this.map, m.x, m.z) + 0.5;
-      this.explode(m.x, y, m.z, m.radius, m.damage, m.element, m.towerId, m.gen, 4, false);
+      // a tower's own meteor (gen 0) can crit like any other shot, and its crits feed On Crit
+      const crit = !!t && m.gen === 0 && this.rnd() < t.stats.crit;
+      const dmg = crit ? m.damage * t!.stats.critMult : m.damage;
+      this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
+      if (t && t.stats.chain > 0 && m.gen < 4) {
+        const from = this.nearestExcept(m.x, m.z, Math.max(1.5, m.radius), null, 0);
+        if (from >= 0) this.chainFrom(t, m.x, y, m.z, from, t.stats.chain, dmg * t.stats.chainFalloff, m.element, m.gen);
+      }
+      if (crit && t!.stats.trigger.when === 'crit') this.fireTrigger(t!, m.x, y, m.z, m.gen, -1);
       if (t && t.stats.lingering > 0) this.addField(fieldKindFor(m.element), m.element, m.x, y, m.z, m.radius * 0.8, t.stats.lingering, t.id);
       if (t && t.stats.split > 0 && m.gen < 4) {
         // meteor fragments: scatter smaller meteors around the crater
