@@ -317,7 +317,7 @@ export class Inspector {
       out += `<div class="insp-els">${els.map((e) => `<div class="iel">${icon('e-' + e.el)}<span>${EL_NAME[e.el]}</span><div class="bar"><div style="width:${pct(e.v / top)};background:var(--el-${e.el})"></div></div><b>${fmt(e.v)}</b><small>${pct(e.v / Math.max(1, total))}</small></div>`).join('')}</div>`;
     } else if (alive) out += `<p class="insp-note">Untouched so far. It walks like it knows it.</p>`;
     const rows: string[] = [];
-    if (dm && dm.biggest > 0) rows.push(`<span>Biggest hit</span><b>${fmt(dm.biggest)}</b>`);
+    if (dm && dm.biggest >= 0.5) rows.push(`<span>Biggest hit</span><b>${fmt(dm.biggest)}</b>`);
     if (dm && dm.top >= 0 && total > 0) rows.push(`<span>Hurt most by</span><b>${this.towerName(dm.top)}</b>`);
     if (W && W.hits) {
       const mitig = Math.max(0, W.raw - W.dealt - W.shield);

@@ -194,7 +194,7 @@ class App {
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspectView = new InspectView(this.engine);
-    this.horde.warm = (m) => this.inspectView.warm(m);
+    if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
     this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
     this.inspector.onRift = (path) => {
       const paths = this.game.map.paths, p = pathPoint(paths[path] ?? paths[0], 4, { x: 0, z: 0, tx: 0, tz: 0 });
@@ -554,8 +554,8 @@ class App {
 
   /** behind the title screen: shaders for every monster's full mesh and for the portrait lens */
   private async warmCloseUps() {
-    for (let t = 0; t < ENEMY_TYPES.length; t++) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.warm(m).catch(() => {}); }
-    await this.inspectView.warm().catch(() => {});
+    for (let t = 0; t < ENEMY_TYPES.length; t++) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.ensureWarm(m); }
+    await this.inspectView.ensureWarm(this.engine.scene);
   }
 
   /** per frame: live panel, marker, follow camera and portrait aim */
@@ -841,7 +841,7 @@ class App {
     this.rig.update(dt);
     this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     this.engine.render();
-    this.inspector.setLive(this.inspectView.render(this.inspector.portraitRect(), this.inspector.type));
+    this.inspector.setLive(this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type)));
     if (++this.frames === 3) { window.__ready = true; this.loading.remove(); if (!flags.fast) this.warmCloseUps(); }
   }
 }

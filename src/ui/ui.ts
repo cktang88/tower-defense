@@ -446,6 +446,7 @@ export class UI {
         <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
         <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
+        <li><b>Click a monster</b> to look it in the eye: what hurts it, what it shrugs off, who marches with it, and the way to its homeland. <b>Tab</b> walks through the elites.</li>
         <li>Throw foes into the <b>chasm</b> for double gold. A foe held up for too long turns <b>Furious</b> and cannot be stopped for ${VERB.furyTime}s.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
       </ul></div>`;

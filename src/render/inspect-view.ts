@@ -125,7 +125,7 @@ export class InspectView {
     c.position.set(p.px, p.py, p.pz);
     c.near = p.near; c.far = p.dist + 120;
     c.lookAt(p.tx, p.ty, p.tz);
-    c.setViewOffset(100, 100, -2, 5, 100, 100); // face a little up: the afflictions run along the bottom
+    c.setViewOffset(100, 100, 4, 5, 100, 100); // face a little left of the vitals, and up: the afflictions run along the bottom
     c.updateMatrixWorld();
   }
 
@@ -155,20 +155,32 @@ export class InspectView {
     r.setRenderTarget(rt0); r.setMRT(mrt0); obj.visible = vis;
     await Promise.all([first, second]);
   }
-  /** kinds whose portrait shaders are ready */
-  private ready = new Set<number>();
-  private warming = false;
+  /** meshes and scenes whose portrait shaders are ready or on their way */
+  private warmed = new WeakMap<THREE.Object3D, boolean>();
+  /** false: compile on first draw instead (fast mode, where software frames are too slow to spread the work over) */
+  prewarm = true;
+  /** same work as `warm`, remembered so the first inspection does not repeat it */
+  async ensureWarm(o: THREE.Object3D): Promise<void> {
+    if (this.warmed.has(o)) return;
+    this.warmed.set(o, false);
+    await this.warm(o).catch(() => {});
+    this.warmed.set(o, true);
+  }
+  /** ready to draw? starts the work if nobody has */
+  private isWarm(o: THREE.Object3D): boolean {
+    const w = this.warmed.get(o);
+    if (w === undefined) void this.ensureWarm(o);
+    return w === true;
+  }
 
   /**
    * After the main frame: re-render the portrait (every other frame, low resolution) and blit it under `rect`
    * (CSS px, top-left origin). `rect` null skips all work.
    */
-  render(rect: Rect | null, type = 0, opacity = 1): boolean {
+  render(rect: Rect | null, body: THREE.Object3D | null = null, opacity = 1): boolean {
     if (!rect || rect.w < 8 || rect.h < 8) return false;
-    if (!this.ready.has(type)) { // the stand-in glyph covers the moment this takes
-      if (!this.warming) { this.warming = true; this.warm().catch(() => {}).then(() => { this.ready.add(type); this.warming = false; }); }
-      return false;
-    }
+    // the stand-in glyph covers the moment this takes: the scene once, then each kind's own mesh
+    if (this.prewarm) { const a = this.isWarm(this.engine.scene), b = !body || this.isWarm(body); if (!a || !b) return false; }
     const r = this.engine.renderer;
     const dpr = Math.min(1.5, r.getPixelRatio());
     const W = Math.min(640, Math.round(rect.w * dpr)), H = Math.min(400, Math.round(rect.h * dpr));
