@@ -25,6 +25,10 @@ export interface TowerInst {
   pitchA: number;
   emitAcc: number[];
   ventAcc: number;
+  /** siege bookkeeping */
+  hitPrev: number;
+  wrecked: boolean;
+  wispAcc: number;
 }
 
 const _q = new THREE.Quaternion();
@@ -81,7 +85,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
   }
   return {
     design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0,
-    emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0,
+    emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0,
   };
 }
 
@@ -208,13 +212,14 @@ export class TowerRenderer {
       if (!inst) inst = this.add(t);
       inst.root.position.set(t.x, t.y, t.z);
       const st = inst.st;
+      this.siege(inst, t, dt, time);
       st.heat = Math.min(1, Math.max(0, t.heat / 100));
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));
       st.lv = (lv - 5) * 0.09 + (lv >= 7 ? 0.25 : 0);
       st.sel = t.id === this.selected ? 1 : t.id === this.hover ? 0.5 : 0;
-      animateInst(inst, dt, time, t.aimYaw, t.aimPitch, st.fire, !st.disabled);
+      if (!inst.wrecked) animateInst(inst, dt, time, t.aimYaw, t.aimPitch, st.fire, !st.disabled);
       inst.root.updateMatrixWorld(true);
       this.effects(inst, dt);
     }
@@ -223,7 +228,7 @@ export class TowerRenderer {
     let hi = 0;
     for (const t of towers) {
       const inst = this.insts.get(t.id);
-      if (!inst || hi >= this.halos.n) continue;
+      if (!inst || inst.wrecked || hi >= this.halos.n) continue;
       inst.crown.getWorldPosition(_v);
       const st = inst.st;
       const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
@@ -259,6 +264,78 @@ export class TowerRenderer {
     if (!inst) return;
     inst.root.removeFromParent();
     this.insts.delete(id);
+  }
+
+  /** Siege: hit jolt + dust, cracks/scorch + smoke wisp below half hp, slumped smouldering stump when wrecked. */
+  private siege(inst: TowerInst, t: Tower, dt: number, time: number) {
+    const st = inst.st, root = inst.root, d = inst.design;
+    const frac = t.maxHp ? Math.max(0, (t.hp ?? t.maxHp) / t.maxHp) : 1;
+    const wrecked = !!t.wrecked;
+    st.dmg = frac < 0.5 ? 0.35 + (0.5 - frac) * 1.3 : 0;
+    const cut = d.height * 0.4;
+    if (wrecked !== inst.wrecked) {
+      inst.wrecked = wrecked;
+      st.wreck = wrecked ? 1 : 0;
+      st.cut = wrecked ? cut : 1e4;
+      // the turret head and anything perched above the stump is gone; low rings stay, frozen and dark
+      if (inst.head) inst.head.visible = !wrecked;
+      for (const p of inst.parts) if (p.obj.parent === root) p.obj.visible = !wrecked || p.p0.y < cut - 0.3;
+      _v.set(0, cut, 0).applyMatrix4(root.matrixWorld);
+      if (wrecked) this.dust(_v.x, t.y + 0.6, _v.z, 26, 2.2);
+      else this.burst(_v.x, _v.y, _v.z, ELEMENTS[t.recipe.element].glow, 40, 4); // rebuilt
+    }
+    // slump: a fixed per-tower lean and sink while wrecked
+    const h = hashStr(String(t.id));
+    root.rotation.x = wrecked ? 0.07 + (h % 7) * 0.012 : 0;
+    root.rotation.z = wrecked ? ((h >> 3) % 2 ? 1 : -1) * (0.06 + ((h >> 5) % 5) * 0.012) : 0;
+    if (wrecked) root.position.y -= 0.25;
+    // jolt on each blow
+    const hit = t.hitT ?? 0;
+    if (hit > 0) {
+      const k = Math.min(1, hit / 0.15);
+      root.position.x += Math.sin(time * 97) * 0.09 * k;
+      root.position.z += Math.cos(time * 83) * 0.09 * k;
+      root.rotation.x += Math.sin(time * 71) * 0.03 * k;
+      if (hit > inst.hitPrev + 0.02 || inst.hitPrev <= 0) {
+        const a = Math.random() * 6.283, rr = d.footprint * d.scale * 0.8;
+        this.dust(t.x + Math.cos(a) * rr, t.y + 0.8 + Math.random() * 1.2, t.z + Math.sin(a) * rr, 7, 1.4);
+      }
+    }
+    inst.hitPrev = hit;
+    // smoke: thin wisp when badly damaged, heavier smouldering from a wrecked stump
+    const rate = wrecked ? 6 : st.dmg > 0 ? 1.5 + st.dmg * 2 : 0;
+    if (rate > 0) {
+      inst.wispAcc += rate * dt;
+      while (inst.wispAcc >= 1) {
+        inst.wispAcc -= 1;
+        const r = Math.random;
+        if (wrecked) _v.set((r() - 0.5) * 1.2, cut, (r() - 0.5) * 1.2).applyMatrix4(root.matrixWorld);
+        else inst.crown.getWorldPosition(_v);
+        const g = wrecked ? 0.12 : 0.2;
+        _c.setRGB(g, g * 0.95, g * 0.9);
+        this.smoke.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.2, 0.8 + r() * 0.4, (r() - 0.5) * 0.2, wrecked ? 3 : 2.4, wrecked ? 0.55 : 0.3, _c, wrecked ? 2.6 : 1.6);
+        if (wrecked && r() < 0.5) {
+          _c.setRGB(1, 0.4 + r() * 0.2, 0.08).multiplyScalar(1.5);
+          this.sparks.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.6, 0.8 + r(), (r() - 0.5) * 0.6, 1.1, 0.07, _c, -0.4);
+        }
+      }
+    }
+  }
+
+  /** Stone dust puff plus a few pale grit flecks. */
+  private dust(x: number, y: number, z: number, n: number, speed: number) {
+    const r = Math.random;
+    for (let i = 0; i < n; i++) {
+      const a = r() * 6.283;
+      const g = 0.42 + r() * 0.15;
+      _c.setRGB(g, g * 0.94, g * 0.86);
+      this.smoke.emit(x + (r() - 0.5) * 0.4, y + (r() - 0.5) * 0.4, z + (r() - 0.5) * 0.4, Math.cos(a) * speed * (0.4 + r()), r() * speed * 0.6, Math.sin(a) * speed * (0.4 + r()), 0.9 + r() * 0.6, 0.35 + r() * 0.25, _c, 1.8);
+    }
+    _c.setRGB(1, 0.85, 0.6).multiplyScalar(1.4);
+    for (let i = 0; i < (n >> 2) + 2; i++) {
+      const a = r() * 6.283;
+      this.sparks.emit(x, y, z, Math.cos(a) * speed * 1.6, 1 + r() * 2.5, Math.sin(a) * speed * 1.6, 0.35, 0.06, _c, -2);
+    }
   }
 
   private effects(inst: TowerInst, dt: number) {

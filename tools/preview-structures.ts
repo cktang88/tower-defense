@@ -171,6 +171,17 @@ async function main() {
   else if (view === 'preview') { camera.position.set(7, 7, 9); camera.lookAt(0, 2.8, 0); }
   else { camera.position.set(0, 80, 45); camera.lookAt(0, 0, -15); }
 
+  const siege = q.get('siege') === '1';
+  const applySiege = (tw: Tower, t: number) => {
+    if (!siege) return;
+    // ?siege=1: row 1 battered (30% hp), row 2 wrecked, row 3 taking blows
+    const row = Math.floor((tw.id - 1) / 8);
+    tw.maxHp = 100;
+    tw.hp = row === 0 ? 30 : row === 1 ? 0 : 80;
+    tw.wrecked = row === 1;
+    const ph = (t * 1.4 + tw.id * 0.3) % 1;
+    tw.hitT = row === 2 && ph < 0.15 ? 0.15 - ph : 0;
+  };
   let t = Number(q.get('t') || 2);
   // warm-up: pre-simulate particles (software GL runs at a few fps; smoke lives for seconds)
   const warm = Number(q.get('warm') || 8);
@@ -178,6 +189,7 @@ async function main() {
     t += 0.05;
     if (fortress) fortress.update(0.05, t, Number(q.get('lives') || 1));
     if (fx) { uTime.value = t; fx(0.05); }
+    for (const tw of towers) applySiege(tw, t);
     if (k % 4 === 0) towersR.sync(towers, 0.2, t);
   }
   let frames = 0;
@@ -197,6 +209,7 @@ async function main() {
       const ph = ((t + tw.id * 0.37) % period) / period;
       tw.firing = tw.disabled ? 0 : Math.max(0, 1 - ph * 3);
       tw.heat = LIST[tw.id - 1].heat ?? 15 + 10 * Math.sin(t + tw.id);
+      applySiege(tw, t);
     }
     towersR.sync(towers, dt, t);
     if (fx) { uTime.value = t; fx(dt); }

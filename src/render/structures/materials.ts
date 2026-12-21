@@ -21,14 +21,18 @@ export interface StructState {
   sel: number; // 0 none, 0.5 hover, 1 selected
   phase: number; // per-instance random phase
   lv: number; // emissive boost (towers: grows with level; 0 = neutral)
+  dmg: number; // 0..1 siege damage: cracks + scorch
+  wreck: number; // 0/1 wrecked: upper body collapses onto a smouldering stump, glow dies
+  cut: number; // local height of the wrecked stump top (only read while wreck = 1)
 }
-export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10, lv: 0 });
+export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10, lv: 0, dmg: 0, wreck: 0, cut: 1e4 });
 
 type Frame = { object?: THREE.Object3D | null };
 const st = (k: keyof StructState) =>
   uniform(0).onObjectUpdate((f: Frame) => ((f.object?.userData.st as StructState | undefined)?.[k] ?? 0));
 
 const sHeat = st('heat'), sOver = st('over'), sDis = st('disabled'), sFire = st('fire'), sSel = st('sel'), sPhase = st('phase'), sLv = st('lv');
+const sDmg = st('dmg'), sWreck = st('wreck'), sCut = st('cut');
 
 const aMat = attribute('mat', 'vec4');
 const aE = attribute('ecol', 'vec4');
@@ -50,12 +54,19 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
     0,
     cos(t.mul(1.7).add(p.y.mul(1.9)).add(p.z)).mul(0.5),
   ).mul(aE.w);
-  m.positionNode = p.add(sway);
+  // wrecked: everything above a jagged cut line slumps down onto it (the stump's broken top)
+  const jc = sCut.add(mx_noise_float(vec3(p.x.mul(1.3), 0, p.z.mul(1.3))).mul(0.9)).sub(0.2);
+  const above = p.y.greaterThan(jc).select(sWreck, 0);
+  const heapN = mx_noise_float(vec3(p.x.mul(2.7), p.y.mul(0.8), p.z.mul(2.7)));
+  const slumpY = mix(p.y, jc.add(p.y.sub(jc).mul(0.06)).add(heapN.mul(0.25)), above);
+  const pull = mix(float(1), float(0.72), above); // debris settles inward, not a mushroom cap
+  const swayed = p.add(sway);
+  m.positionNode = vec3(swayed.x.mul(pull), mix(swayed.y, slumpY, sWreck), swayed.z.mul(pull));
   // painterly surface breakup: two octaves of noise on the albedo
   const n1 = mx_noise_float(p.mul(1.7));
   const n2 = mx_noise_float(p.mul(7.3));
   const grime = float(0.9).add(n1.mul(0.16)).add(n2.mul(0.07));
-  const soot = mix(float(1), float(0.45), sDis);
+  const soot = mix(float(1), float(0.45), max(sDis, sWreck.mul(0.7)));
   // weathering on non-metals: large warm/cool stone patches, vertical rain/soot streaks, damp moss at the foot
   const stoneK = float(1).sub(aMat.y).mul(float(1).sub(aMat.z.min(1)));
   const big = mx_noise_float(p.mul(0.21)).mul(0.5).add(0.5);
@@ -66,7 +77,12 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const w0 = mix(vertexColor(), weathered, stoneK);
   const lum = w0.x.mul(0.3).add(w0.y.mul(0.55)).add(w0.z.mul(0.15));
   const desat = mix(w0, vec3(lum.mul(1.02), lum, lum.mul(0.96)), stoneK.mul(0.3));
-  const albedo = desat.mul(grime).mul(soot);
+  // siege damage: thin dark cracks in the masonry and broad scorch patches
+  const dmgK = max(sDmg, sWreck);
+  const ridge = float(1).sub(abs(mx_noise_float(vec3(p.x.mul(2.4), p.y.mul(1.2), p.z.mul(2.4)))));
+  const crack = smoothstep(0.9, 0.97, ridge).mul(smoothstep(0.0, 0.25, dmgK)).mul(stoneK.max(0.3));
+  const scorch = smoothstep(0.05, 0.55, mx_noise_float(p.mul(0.55).add(sPhase))).mul(dmgK).mul(0.6);
+  const albedo = desat.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch));
   m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
   m.metalnessNode = aMat.y;
@@ -75,7 +91,12 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const sputter = max(0, sin(uTime.mul(23)).mul(sin(uTime.mul(7.3)))).mul(0.5).add(0.06);
   const alive = mix(float(1), sputter, sDis);
   const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35)).add(sLv);
-  const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost);
+  const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost).mul(float(1).sub(sWreck));
+  // smouldering broken top of a wrecked stump
+  const smoulder = p.y.greaterThan(jc.sub(0.3)).select(sWreck, 0)
+    .mul(smoothstep(0.3, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.z.mul(3.1), uTime.mul(0.5)))))
+    .mul(float(0.7).add(sin(uTime.mul(5.3).add(p.x.mul(3))).mul(0.3)));
+  const eSmoulder = vec3(1.0, 0.3, 0.05).mul(smoulder).mul(0.9);
   // red-hot vents
   const h = sHeat.mul(sHeat);
   const hotCol = mix(vec3(0.9, 0.08, 0.01), vec3(1.0, 0.55, 0.12), sHeat);
@@ -87,7 +108,7 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   // at game distance; kept well below the bloom threshold
   const ny = normalWorld.y;
   const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
-  m.emissiveNode = eBase.add(eHeat).add(eSel).add(albedo.mul(fill).mul(uFill));
+  m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(albedo.mul(fill).mul(uFill));
   structMat = m;
   return m;
 }
