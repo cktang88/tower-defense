@@ -58,7 +58,32 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     inBoard(x, z) && L.roadDistAt(x, z) > roadPad && roadAt(map, x, z) < 0.05 && fortressDist(x, z) > FORTRESS.r + 4 &&
     !nearChasm(x, z) && L.slopeAt(x, z) < maxSlope;
 
+  // road contract (tests/environment-road.test.ts): nothing over 0.4 m stands on the road surface or leans over it
+  // at the gameplay pitch (0.98 rad) from any yaw; verge dressing (braziers, edge stones, tufts) is exempt
+  const COT = 1 / Math.tan(0.98);
+  const VERGE = /^(braziers|edge-stones|tufts|grass)/;
+  const clearOfRoad = (name: string, geo: THREE.BufferGeometry, list: Inst[]) => {
+    if (VERGE.test(name)) return list;
+    geo.computeBoundingBox();
+    const b = geo.boundingBox!;
+    const rad = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
+    return list.filter((p) => {
+      const h = b.max.y * p.s * (p.sy ?? 1) + Math.abs(p.tilt ?? 0) * b.max.y * p.s;
+      if (h < 0.4) return true;
+      const r = rad * p.s * 0.7 + h * COT * 0.5;
+      if (L.roadDistAt(p.x, p.z) < 3.0 + r) {
+        // exact check around the footprint (the road may only pass on one side)
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          if (L.roadDistAt(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r) < 3.0) return false;
+        }
+        if (L.roadDistAt(p.x, p.z) < 3.0) return false;
+      }
+      return true;
+    });
+  };
   const addFamily = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], cast = true) => {
+    list = clearOfRoad(name, geo, list);
     if (!list.length) { geo.dispose(); return; }
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     mesh.name = name;

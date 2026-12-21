@@ -32,6 +32,7 @@ export function provideRockShapes(buf: ArrayBuffer) {
 
 /** loads once and is shared by every biome (never dispose these geometries) */
 export function rockShapes(): Promise<RockShapes> {
+  if (!rocks && typeof location === 'undefined') rocks = Promise.resolve(new Map()); // Node tests: procedural stand-ins
   if (!rocks) {
     rocks = fetch(URL_ROCKS)
       .then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); })

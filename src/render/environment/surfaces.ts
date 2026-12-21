@@ -33,7 +33,7 @@ function load(file: string, srgb: boolean): THREE.Texture {
   let t = cache.get(key);
   if (t) return t;
   // placeholder: neutral mid value / flat normal until the image arrives (never black)
-  const cv = document.createElement('canvas') as HTMLCanvasElement;
+  const cv = (typeof document !== 'undefined' ? document.createElement('canvas') : {}) as HTMLCanvasElement;
   if (typeof cv.getContext !== 'function' || !cv.getContext('2d')) {
     // no DOM canvas (headless Node renders): flat placeholder, callers should provideSurface() first
     const d = new THREE.DataTexture(new Uint8Array(srgb ? [118, 112, 100, 255] : [128, 128, 128, 255]), 1, 1);
