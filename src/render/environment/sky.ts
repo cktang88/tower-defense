@@ -77,14 +77,15 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const lightView = new THREE.Matrix4().lookAt(sun.position, target, new THREE.Vector3(0, 1, 0));
   const inv = lightView.clone().invert();
   const box = new THREE.Box3();
-  for (const cx of [-108, 108]) for (const cy of [-24, 45]) for (const cz of [-108, 108]) {
+  for (const cx of [-102, 102]) for (const cy of [-22, 42]) for (const cz of [-102, 102]) {
     box.expandByPoint(new THREE.Vector3(cx, cy, cz).sub(sun.position).applyMatrix4(inv));
   }
   sc.left = box.min.x; sc.right = box.max.x; sc.bottom = box.min.y; sc.top = box.max.y;
   sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
   sc.updateProjectionMatrix();
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.18;
+  sun.shadow.radius = 2.5;
   group.add(sun, sun.target);
 
   const hemi = new THREE.HemisphereLight(S.hemiSky, S.hemiGround, S.hemiIntensity);
@@ -101,9 +102,9 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const py: N = positionWorld.y;
   // thin ground mist in low valleys + thick tinted mist inside the gorge
   const ground: N = clamp(exp(py.sub(0.5).mul(-0.9)), 0, 1).mul(float(1).sub(exp(dist.mul(S.mistDensity * 0.02).negate())));
-  const gorge: N = ss(-3, -17, py).mul(0.75);
+  const gorge: N = ss(-4, -21, py).mul(0.45);
   const fm: N = ground.mul(0.35).max(gorge);
-  const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA), col(S.abyssB).mul(S.lava ? 0.8 : 0.5), ss(-6, -18, py)), ss(-1, -5, py));
+  const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA), col(S.abyssB).mul(S.lava ? 0.8 : 0.45), ss(-10, -21, py)), ss(-1, -5, py));
   const total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
   const fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
   (scene as any).fogNode = fog(fcol, total);

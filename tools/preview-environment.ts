@@ -24,7 +24,7 @@ if (flags.cam) {
   target.set(v[3] ?? 0, v[4] ?? 0, v[5] ?? 0);
 } else {
   // game-like high 3/4 view over the whole map
-  cam.position.set(0, 168, 112);
+  cam.position.set(0, 150, 96);
 }
 cam.far = 1200;
 cam.updateProjectionMatrix();
@@ -33,6 +33,7 @@ cam.lookAt(target);
 const q = new URLSearchParams(location.search);
 let time = Number(q.get('t') || 0);
 const freeze = q.get('freeze') === '1';
+const still = q.get('still') === '1'; // throttle to one frame every 1.5 s after warm-up (cheap headless screenshots)
 let frames = 0;
 let last = performance.now();
 const hud = document.getElementById('hud')!;
@@ -47,10 +48,11 @@ function frame() {
   frames++;
   if (frames === 3) {
     const info = engine.renderer.info;
-    w.__stats = { calls: info.render.calls, triangles: info.render.triangles, buildMs: Math.round(buildMs) };
-    hud.textContent = `${biome} build ${Math.round(buildMs)}ms calls ${info.render.calls} tris ${info.render.triangles}`;
+    w.__stats = { calls: info.render.drawCalls, frameCalls: info.render.frameCalls, triangles: info.render.triangles, buildMs: Math.round(buildMs) };
+    hud.textContent = `${biome} build ${Math.round(buildMs)}ms draws ${info.render.drawCalls} tris ${info.render.triangles}`;
     w.__ready = true;
   }
+  if (still && frames >= 6) { setTimeout(() => requestAnimationFrame(frame), 1500); return; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

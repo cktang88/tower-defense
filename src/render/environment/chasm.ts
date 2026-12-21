@@ -93,9 +93,10 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const wisps: N = ss(0.3, 1.0, n1.mul(0.65).add(n2.mul(0.45))).pow(1.5);
     const fadeUp: N = pow(float(1).sub(layer.div(4)), float(1.6));
     const ends: N = ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y));
-    const base: N = mix(col(S.abyssB), col(S.particle), layer.div(4));
+    const base: N = mix(col(S.abyssB), col(S.abyssA).mul(2.5), layer.div(3).clamp(0, 1).mul(0.7));
     const floorGlow: N = layer.lessThan(0.5).select(float(0.9), float(0));
-    const inten: N = wisps.mul(0.85).add(floorGlow.mul(n2.add(0.4))).mul(across.pow(1.5)).mul(fadeUp).mul(ends).mul(S.abyssIntensity * 0.24);
+    const rift: N = pow(across, float(10)).mul(n2.mul(0.8).add(0.5)).mul(floorGlow).mul(2.2);
+    const inten: N = wisps.mul(0.55).add(floorGlow.mul(n2.mul(0.6).add(0.15))).mul(pow(across, float(2))).add(rift).mul(fadeUp).mul(ends).mul(S.abyssIntensity * 0.24);
     m.colorNode = vec4(base.mul(inten), 1);
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'abyss-mist';

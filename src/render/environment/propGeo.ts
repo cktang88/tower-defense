@@ -63,7 +63,7 @@ export function deadTreeGeo(S: BiomeStyle, seed: number, charred = false): THREE
       radii.push(rad * (1 - (i / n) * 0.7));
     }
     gb.color = charred ? scaleRGB(bark, 0.8 + rnd() * 0.4) : scaleRGB(bark, 0.85 + rnd() * 0.3);
-    if (charred && depth <= 1) gb.emissive = rnd() < 0.5 ? scaleRGB(hex(0xff3a08), 1.6) : [0, 0, 0];
+    if (charred && depth === 0) gb.emissive = scaleRGB(hex(0xff3a08), 0.35);
     gb.tube(pts, radii, depth === 0 ? 7 : 5);
     gb.emissive = [0, 0, 0];
     if (depth < 3) {
@@ -172,7 +172,7 @@ export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' 
     if (kind === 'obsidian') gb.color = scaleRGB(hex(0x1e1820), 0.8 + rnd() * 0.5);
     else if (kind === 'ice') gb.color = mixRGB(hex(0x9fd8f0), hex(0xd8f4ff), rnd());
     else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x3a302c : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
-    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.3 ? 0.12 : 0) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.25) : [0, 0, 0];
+    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.3 ? 0.12 : 0) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.08) : [0, 0, 0];
     const ox = i === 0 ? 0 : (rnd() - 0.5) * 2.4, oz = i === 0 ? 0 : (rnd() - 0.5) * 2.4;
     gb.setMatrix(trs(ox, -0.5, oz, (rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5));
     const ph = rnd() * 9;

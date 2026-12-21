@@ -36,7 +36,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
 
   const matStone = propMaterial(S, { grain: 1, instanced: true });
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
-  const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: 0.7, instanced: true, rough: 0.95 });
+  const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: S.id === 'frost' ? 0.5 : 0.7, instanced: true, rough: 0.95 });
   mats.push(matStone, matWood, matFoliage);
 
   const occupied: { x: number; z: number; r: number }[] = [];
@@ -136,56 +136,6 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   addFamily('fences', G.fenceGeo(S, seed + 1), matWood, fences);
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 
-  // ---------- trees
-  const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
-    if (!okGround(x, z, minD, 0.9)) return null;
-    // forests on the outer ring + noise groves; sparse inside the playfield
-    const grove = density(x, z, 0.035, 5);
-    const edge = ss01(68, 88, edgeness(x, z));
-    const steep = ss01(0.3, 0.7, L.slopeAt(x, z));
-    const prob = Math.max(edge * 0.9, steep * 0.35, grove > 0.66 ? 0.3 : 0.012);
-    if (rnd() > prob) return null;
-    return at(x, z, 0.55 + rnd() * 0.35 + edge * 0.15, { tilt: (rnd() - 0.5) * 0.08 });
-  };
-  if (S.id === 'barrows') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(7), 1.8));
-    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(8), 2.6));
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(6), 2.2));
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(220, 12000, treeAccept(4.5), 1.0));
-  } else if (S.id === 'frost') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(7), 1.8));
-    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(7), 1.8));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(6), 2.0));
-    addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(70, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
-  } else {
-    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(6), 2.2));
-    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matStone, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(6), 2.0));
-  }
-
-  // ---------- rocks
-  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
-  addFamily('rock-clusters', G.boulderGeo(S, seed + 21, true), matStone, pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5));
-  // jagged spikes lining the gorge rim and walls
-  const spikes: Inst[] = [];
-  for (let x = -94; x <= 94; x += 2.2) {
-    for (const sd of [-1, 1]) {
-      if (rnd() < 0.25) continue;
-      const cz = map.chasmZ(x), hw = L.chasmHalfWidth(x);
-      const d = hw + (rnd() - 0.2) * 2.5;
-      const sx = x + (rnd() - 0.5) * 1.5, sz = cz + sd * d;
-      if (L.roadDistAt(sx, sz) < 6) continue;
-      const y = L.hAt(sx, sz);
-      spikes.push({ x: sx, y: y - 0.6, z: sz, ry: rnd() * 6, s: 0.45 + rnd() * 0.7, tilt: sd * (0.05 + rnd() * 0.2) });
-      // deeper shards on the walls
-      if (rnd() < 0.5) {
-        const d2 = hw - 1 - rnd() * 3.5, sz2 = cz + sd * d2;
-        if (L.roadDistAt(sx, sz2) > 6) spikes.push({ x: sx, y: L.hAt(sx, sz2) - 2, z: sz2, ry: rnd() * 6, s: 1.0 + rnd() * 1.3, tilt: -sd * (0.1 + rnd() * 0.25) });
-      }
-    }
-  }
-  addFamily('gorge-spikes', G.spikeGeo(S, seed + 22, 'rock'), matStone, spikes);
-
   // ---------- ruins, standing stones, graves (clustered landmarks)
   const ruins: Inst[] = [], pillars: Inst[] = [], stones: Inst[] = [], graves: Inst[] = [];
   const landmark = (minRoad: number, maxRoad: number, r: number) => {
@@ -233,6 +183,53 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   addFamily('pillars', G.pillarGeo(S, seed + 31), matStone, pillars);
   addFamily('standing-stones', G.standingStoneGeo(S, seed + 32), matStone, stones);
   addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
+
+  // ---------- trees
+  const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
+    if (!okGround(x, z, minD, 0.9)) return null;
+    // forests on the outer ring + noise groves; sparse inside the playfield
+    const grove = density(x, z, 0.035, 5);
+    const edge = ss01(68, 88, edgeness(x, z));
+    const steep = ss01(0.3, 0.7, L.slopeAt(x, z));
+    const prob = Math.max(edge * 0.9, steep * 0.35, grove > 0.66 ? 0.3 : 0.012);
+    if (rnd() > prob) return null;
+    return at(x, z, 0.55 + rnd() * 0.35 + edge * 0.15, { tilt: (rnd() - 0.5) * 0.08 });
+  };
+  if (S.id === 'barrows') {
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(7), 1.8));
+    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(8), 2.6));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(6), 2.2));
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(220, 12000, treeAccept(4.5), 1.0));
+  } else if (S.id === 'frost') {
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(7), 1.8));
+    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(7), 1.8));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(6), 2.0));
+    addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
+  } else {
+    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(6), 2.2));
+    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matStone, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(6), 2.0));
+  }
+
+  // ---------- rocks
+  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
+  addFamily('rock-clusters', G.boulderGeo(S, seed + 21, true), matStone, pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5));
+  // jagged spikes lining the gorge rim and walls
+  const spikes: Inst[] = [];
+  for (let x = -94; x <= 94; x += 2.2) {
+    for (const sd of [-1, 1]) {
+      if (rnd() < 0.25) continue;
+      const cz = map.chasmZ(x), hw = L.chasmHalfWidth(x);
+      const d = hw + (rnd() - 0.2) * 2.5;
+      const sx = x + (rnd() - 0.5) * 1.5, sz = cz + sd * d;
+      if (L.roadDistAt(sx, sz) < 6) continue;
+      const y = L.hAt(sx, sz);
+      spikes.push({ x: sx, y: y - 0.6, z: sz, ry: rnd() * 6, s: 0.45 + rnd() * 0.7, tilt: sd * (0.05 + rnd() * 0.2) });
+      // deeper shards on the walls
+
+    }
+  }
+  addFamily('gorge-spikes', G.spikeGeo(S, seed + 22, 'rock'), matStone, spikes);
 
   // ---------- grass tufts (lots, tiny, swaying)
   {

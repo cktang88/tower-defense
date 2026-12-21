@@ -156,6 +156,13 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   ground = mix(ground, col(S.grassDry), ss(0.5, 0.75, macro2).mul(0.7));
   ground = mix(ground, col(S.moss), ss(0.2, 1.4, cav).mul(0.8));
   ground = ground.mul(det.mul(0.55).add(0.72)).mul(grain.mul(0.3).add(0.85));
+  // sunlit meadow patches, darker clover clumps and tiny flower specks for density
+  const meadow: N = nz(xz.add(vec2(71, 29)), 19, 2.4).x;
+  ground = mix(ground, ground.mul(vec3(1.18, 1.14, 0.8)), ss(0.55, 0.75, meadow).mul(0.7));
+  ground = mix(ground, ground.mul(0.72), ss(0.62, 0.8, nz(xz, 6.5, 0.9).w).mul(0.5));
+  const fl: N = nz(xz, 2.1, 0.33);
+  const flowers: N = ss(0.86, 0.9, fl.z).mul(ss(0.25, 0.4, fl.y)).mul(ss(0.5, 0.7, meadow)).mul(S.id === 'barrows' ? 1 : 0);
+  ground = mix(ground, mix(col(0xe8d890), col(0xb8a0d8), ss(0.95, 0.97, fl.z)), flowers.mul(0.8));
   // dirt patches and worn banks
   const dirtMask: N = ss(0.62, 0.78, macro2.mul(0.55).add(det.mul(0.45)).add(slope.mul(0.9)))
     .max(ss(5.5, 3.6, roadD).mul(0.65));
@@ -167,18 +174,18 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     .max(ss(30, 44, P.y.add(rt.x.mul(8))).mul(ss(0.08, 0.25, slope)));
   // strata: discrete layers (each with its own tint), dark crevices between, warped by broad noise
   const cliff: N = ss(0.4, 0.7, slope);
-  const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(5)).div(1.15);
+  const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(6)).add(rt2.x.mul(0.6)).div(1.7);
   const layerId: N = strataPhase.floor();
   const lf: N = strataPhase.fract();
   const tint: N = hash(layerId.add(seed * 7.0));
   const tint2: N = hash(layerId.add(91.0 + seed));
-  const crevice: N = ss(0.0, 0.22, lf).mul(ss(1.0, 0.8, lf));
+  const crevice: N = ss(0.0, 0.35, lf).mul(ss(1.0, 0.75, lf));
   let rock: N = mix(col(S.rockDark), col(S.rock), tint.mul(0.55).add(rt2.x.mul(0.45)));
   rock = mix(rock, col(S.rockWarm), ss(0.6, 0.9, tint2).mul(0.6));
-  rock = rock.mul(mix(float(1), crevice.mul(0.45).add(0.55), cliff));
+  rock = rock.mul(mix(float(1), crevice.mul(0.35).add(0.65), cliff));
   rock = rock.mul(ss(0.0, 0.35, cracks).mul(0.3).add(0.7)).mul(ss(0.0, 0.5, cracks2).mul(0.12).add(0.88));
   // lighter top lip of each ledge
-  rock = rock.mul(ss(0.55, 0.95, lf).mul(cliff).mul(0.18).add(1));
+  rock = rock.mul(ss(0.5, 0.75, lf).mul(ss(1.0, 0.8, lf)).mul(cliff).mul(0.1).add(1));
   const band: N = tint;
   // depth darkening into the gorge
   rock = rock.mul(mix(float(1), float(0.4), ss(-2, CHASM_FLOOR, P.y)));
@@ -230,13 +237,13 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   albedo = albedo.mul(ao);
 
   m.colorNode = albedo;
-  m.roughnessNode = mix(mix(float(0.92), float(0.82), rockAmt), float(0.42), wetAmt.mul(0.8)).sub(snowAmt.mul(0.25)).sub(rEdge.mul(0.05));
+  m.roughnessNode = mix(mix(float(0.92), float(0.86), rockAmt), float(0.6), wetAmt.mul(0.7).mul(float(1).sub(rockAmt))).sub(snowAmt.mul(0.25)).sub(rEdge.mul(0.05));
   m.metalnessNode = float(0);
 
   // ---- height for bump
-  const hRock: N = crevice.mul(0.22).mul(cliff).add(ss(0.0, 0.35, cracks).mul(0.12)).add(ss(0.0, 0.5, cracks2).mul(0.04)).add(rt2.x.mul(0.25));
+  const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
   const hRoad: N = cobGap.mul(0.06).mul(cobbleHere).sub(rut.mul(0.07));
-  const hGround: N = det.mul(0.1).add(grain.mul(0.03));
+  const hGround: N = det.mul(0.05).add(grain.mul(0.02));
   const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);
   h = mix(h, hRoad, rEdge);
@@ -249,7 +256,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   let emi: N = col(S.wallGlow).mul(depthGlow).mul(S.abyssIntensity * 0.55).mul(band.mul(0.5).add(0.6));
   if (S.lavaCracks > 0) {
     const cr: N = nz(xz, 13, 0.8);
-    const crack: N = ss(0.07, 0.0, cr.y).mul(ss(0.55, 0.7, macro2.add(det.mul(0.3))));
+    const crack: N = ss(0.09, 0.0, cr.y).mul(ss(0.45, 0.62, macro2.add(det.mul(0.3))));
     const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
     const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.03, 0.0, cr.y));

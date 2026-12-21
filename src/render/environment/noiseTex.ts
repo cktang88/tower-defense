@@ -42,7 +42,9 @@ function fbmP(x: number, y: number, period: number, oct: number, seed: number, r
 
 export function getNoiseTexture(): THREE.DataTexture {
   if (cached) return cached;
-  const data = new Uint8Array(SIZE * SIZE * 4);
+  // half-float: 8-bit quantisation shows up as stair-steps in bump derivatives and strata iso-lines
+  const data = new Uint16Array(SIZE * SIZE * 4);
+  const h = THREE.DataUtils.toHalfFloat;
   const CELLS = 12; // worley cells per tile
   const pts: number[] = [];
   for (let cy = 0; cy < CELLS; cy++) for (let cx = 0; cx < CELLS; cx++) {
@@ -66,12 +68,12 @@ export function getNoiseTexture(): THREE.DataTexture {
     }
     const edge = Math.min(1, (f2 - f1) * 2.2);
     const i = (y * SIZE + x) * 4;
-    data[i] = Math.round(r * 255);
-    data[i + 1] = Math.round(edge * 255);
-    data[i + 2] = Math.round(id * 255);
-    data[i + 3] = Math.round(a * 255);
+    data[i] = h(r);
+    data[i + 1] = h(edge);
+    data[i + 2] = h(id);
+    data[i + 3] = h(a);
   }
-  const tex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
