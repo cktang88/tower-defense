@@ -21,7 +21,7 @@ export interface AnimSpec {
   amp?: number;
   phase?: number;
 }
-export interface PartSpec { geo: THREE.BufferGeometry; parent: ParentId; pos: THREE.Vector3; rot?: THREE.Euler; anim: AnimSpec; shadow?: boolean }
+export interface PartSpec { geo: THREE.BufferGeometry; parent: ParentId; pos: THREE.Vector3; rot?: THREE.Euler; anim: AnimSpec; shadow?: boolean; /** only drawn while the tower is selected or hovered */ selOnly?: boolean; /** only drawn while the tower is wrecked */ wreckOnly?: boolean }
 export interface Emitter { pos: THREE.Vector3; kind: 'smoke' | 'ember' | 'spark' | 'bubble'; rate: number; color: number; parent?: ParentId }
 
 export interface TowerDesign {
@@ -121,8 +121,10 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
   triggerPlate(ctx);
   auraDress(ctx);
   for (const sp of specs) specDress(ctx, sp);
+  tierMarkers(ctx, specs.length, !!evolutionOf(r));
   const evo = evolutionOf(r);
   if (evo) evolutionCrown(ctx, evo);
+  wreckRubble(ctx);
   if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
   d.base = ctx.base.build();
   d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
@@ -481,7 +483,21 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     }
     // pyramidion crystal + gilded cap collar
     b.add(cyl(0.42, 0.36 * 1.414, 0.16, 4), T(0, yy + 0.08, 0, 0, Math.PI / 4), trimP(s));
-    b.add(crystal(0.42, 1.25, 4, 0.55), T(0, yy + 0.16, 0, 0, Math.PI / 4), cryP(s, 1.2));
+    const hiL = c.level >= 7;
+    b.add(crystal(hiL ? 0.55 : 0.42, hiL ? 1.7 : 1.25, 4, 0.55), T(0, yy + 0.16, 0, 0, Math.PI / 4), cryP(s, hiL ? 1.6 : 1.2));
+    if (hiL) {
+      // high tiers: the dais erupts in bright crystal — a faceted crystalline crown around the obelisk foot
+      // and shard clusters climbing the lower monolith, so the tower reads luminous from above
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const rr = 0.95 + (i % 2) * 0.2;
+        crystalCluster(b, T(Math.sin(a) * rr, y - 0.02, Math.cos(a) * rr, Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45), i % 2 ? 0.42 : 0.55, 3, { c: s.crystal, r: 0.12, e: s.glowI * 1.3, ec: s.glow, j: 0.12 }, c.seed + 300 + i);
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        b.add(crystal(0.14, 0.9, 5, 0.5), T(Math.sin(a) * 0.62, y + 1.0 + (i % 2) * 0.5, Math.cos(a) * 0.62, Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6), cryP(s, 1.4));
+      }
+    }
     // corner guardian posts
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
@@ -1158,12 +1174,12 @@ function modDress(c: Ctx) {
           // faint 14 m resonance field on the ground (compensating the tower's level scale)
           const fg = new GeoBuilder(c.seed + 87); fg.aoBase = -100;
           const R = 14 / c.d.scale;
-          fg.add(torus(R, 0.05, 3, 128), T(0, 0, 0, Math.PI / 2), { c: 0x2a2040, r: 0.9, e: 0.9, ec: 0xc9a8ff });
+          fg.add(torus(R, 0.035, 3, 128), T(0, 0, 0, Math.PI / 2), { c: 0x2a2040, r: 0.9, e: 0.7, ec: 0xc9a8ff });
           for (let k = 0; k < 24; k++) {
             const a = (k / 24) * Math.PI * 2;
             fg.add(box(0.35, 0.03, 0.08), T(Math.sin(a) * (R - 0.35), 0, Math.cos(a) * (R - 0.35), 0, a), { c: 0x2a2040, e: 1.1, ec: 0xc9a8ff });
           }
-          c.d.parts.push({ geo: fg.build(), parent: 'root', pos: v3(0, 0.12, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.05 } });
+          c.d.parts.push({ geo: fg.build(), parent: 'root', pos: v3(0, 0.12, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.05 }, selOnly: true });
         }
         break;
       }
@@ -1181,15 +1197,77 @@ function modDress(c: Ctx) {
 
 // Level aura: floating rune rings (L3 / L6 / L9) and orbiting runestones (L8+), merged into one
 // slowly spinning part so a maxed tower costs one extra draw call. Reads as "power" from far away.
+// Siege: fallen masonry scattered around the foot, shown only while the tower is wrecked.
+function wreckRubble(c: Ctx) {
+  const s = c.el;
+  const g = new GeoBuilder(c.seed + 150); g.aoBase = -100;
+  const n = 8 + (c.seed % 3);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + c.rnd() * 0.6;
+    const rr = c.footR + 0.3 + c.rnd() * 1.1;
+    const sz = 0.3 + c.rnd() * 0.3;
+    g.add(chamferBox(sz * (1.2 + c.rnd() * 0.6), sz * 0.75, sz, 0.05), T(Math.sin(a) * rr, sz * 0.3, Math.cos(a) * rr, (c.rnd() - 0.5) * 0.5, c.rnd() * 3, (c.rnd() - 0.5) * 0.5), stoneP(s, i % 2 === 0));
+  }
+  // a couple of blocks lodged on the foundation step
+  for (let i = 0; i < 3; i++) {
+    const a = c.rnd() * Math.PI * 2;
+    g.add(chamferBox(0.32, 0.22, 0.26, 0.04), T(Math.sin(a) * (c.footR - 0.15), c.footTop + 0.1, Math.cos(a) * (c.footR - 0.15), c.rnd() * 0.4, c.rnd() * 3, 0), stoneP(s, true));
+  }
+  c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, 0, 0), anim: { kind: 'bob', speed: 0, amp: 0 }, shadow: true, wreckOnly: true });
+}
+
+// Spec tier markers: one tall vertical element above the crown per chosen spec tier, in the element
+// colour with a gold rim, sized to read at game distance (tier 1 crystal spire, tier 2 orbiting
+// runestones, tier 3 a war banner on a gilded pole). The signature pieces from specDress add detail.
+function tierMarkers(c: Ctx, n: number, evo: boolean) {
+  if (n <= 0) return;
+  const s = c.el;
+  const k = 1.5;
+  const gold: Paint = { c: GOLD, r: 0.25, m: 1, e: 0.25, ec: 0xffd27a };
+  const y0 = c.d.height + (evo ? 2.4 : 0.5);
+  // tier 1: floating crystal spire with a gold rim collar
+  const g = new GeoBuilder(c.seed + 140); g.aoBase = -100;
+  g.add(torus(0.3 * k, 0.04 * k, 4, 20), T(0, 0, 0, Math.PI / 2), gold);
+  g.add(crystal(0.17 * k, 1.1 * k, 6, 0.5), T(0, 0.05, 0), cryP(s, 1.5));
+  g.add(crystal(0.09 * k, 0.5 * k, 5), T(0, -0.05, 0, Math.PI), cryP(s, 1.1));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    g.add(cone(0.05 * k, 0.32 * k, 4), T(Math.sin(a) * 0.3 * k, 0.12, Math.cos(a) * 0.3 * k, Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5), gold);
+  }
+  c.d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, y0, 0), anim: { kind: 'bob', speed: 0.35, amp: 0.12 } });
+  if (n >= 2) {
+    // tier 2: three runestones orbiting the spire, each tipped with an element shard
+    const o = new GeoBuilder(c.seed + 141); o.aoBase = -100;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const rr = 0.85 * k;
+      o.add(chamferBox(0.2 * k, 0.32 * k, 0.16 * k, 0.04), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));
+      o.add(crystal(0.06 * k, 0.32 * k, 5), T(Math.sin(a) * rr, 0.25 * k, Math.cos(a) * rr), cryP(s, 1.5));
+      o.add(torus(0.13 * k, 0.025 * k, 3, 12), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), gold);
+    }
+    c.d.parts.push({ geo: o.build(), parent: 'root', pos: v3(0, y0 + 0.5, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.6, fire: 1.5 } });
+  }
+  if (n >= 3) {
+    // tier 3: a tall gilded pole with an element-coloured war banner, planted beside the crown
+    const b = c.base;
+    const px = -(Math.max(c.bodyR, 0.8) + 0.05), top = c.d.height + 1.9 * k;
+    const y1 = Math.max(c.bodyTop - 0.4, c.d.height - 1.6);
+    b.add(cyl(0.04 * k, 0.05 * k, top - y1, 6), T(px, (top + y1) / 2, 0), gold);
+    b.add(sphere(0.09 * k, 1), T(px, top + 0.08, 0), gold);
+    b.add(cone(0.05 * k, 0.35 * k, 4), T(px, top + 0.3, 0), gold);
+    banner(b, T(px, top - 0.12, 0, 0, -Math.PI / 2), { w: 0.6 * k, h: 1.0 * k, cloth: s.cloth, trim: GOLD, pole: GOLD, emblem: { c: s.crystal, e: 2.2, ec: s.glow, r: 0.3 } });
+  }
+}
+
 function auraDress(c: Ctx) {
   const L = c.level;
   if (L < 3) return;
   const s = c.el;
   const g = new GeoBuilder(c.seed + 90); g.aoBase = -100;
-  const ringP: Paint = { c: s.crystal, r: 0.3, e: 1.5, ec: s.glow };
+  const ringP: Paint = { c: s.crystal, r: 0.3, e: 0.8, ec: s.glow };
   const ring = (y: number, rr: number, stones: number, tilt: number) => {
     g.push(T(0, y, 0, tilt, 0, tilt * 0.6));
-    g.add(torus(rr, 0.028, 3, 40), T(0, 0, 0, Math.PI / 2), ringP);
+    g.add(torus(rr, 0.018, 3, 40), T(0, 0, 0, Math.PI / 2), ringP);
     for (let i = 0; i < stones; i++) {
       const a = (i / stones) * Math.PI * 2;
       g.add(chamferBox(0.2, 0.28, 0.12, 0.04), T(Math.sin(a) * rr, 0, Math.cos(a) * rr, 0, a), stoneP(s, true));

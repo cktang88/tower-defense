@@ -9,7 +9,7 @@ import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRin
 import { SpritePool } from './particles';
 import { hashStr } from './geo';
 
-interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number }
+interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
   design: TowerDesign;
   root: THREE.Group;
@@ -72,7 +72,8 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
     m.position.copy(p.pos);
     if (p.rot) m.rotation.copy(p.rot);
     parentOf(p.parent).add(m);
-    return { obj: m, anim: p.anim, q0: m.quaternion.clone(), p0: m.position.clone(), angle: Math.random() * 6 };
+    if (p.selOnly || p.wreckOnly) m.visible = false;
+    return { obj: m, anim: p.anim, q0: m.quaternion.clone(), p0: m.position.clone(), angle: Math.random() * 6, selOnly: !!p.selOnly, wreckOnly: !!p.wreckOnly };
   });
   const muzzle = new THREE.Object3D();
   muzzle.position.copy(design.muzzle);
@@ -166,9 +167,9 @@ export class TowerRenderer {
   private sparks = new SpritePool(700, true, 0.6);
   private smoke = new SpritePool(360, false, 0.9, 'smoke');
   private halos = new SpritePool(256, true, 1.0);
-  private selRing = makeRing(new THREE.Color(1.0, 0.75, 0.32).multiplyScalar(1.6), { fill: 0.35, edge: 0.12 });
-  private hovRing = makeRing(new THREE.Color(0.9, 0.85, 0.7), { fill: 0.15, edge: 0.08 });
-  private rangeRing = makeRing(new THREE.Color(0.9, 0.8, 0.55), { fill: 0.16, edge: 0.18 });
+  private selRing = makeRing(new THREE.Color(1.0, 0.75, 0.32).multiplyScalar(1.1), { fill: 0.18, edge: 0.07 });
+  private hovRing = makeRing(new THREE.Color(0.9, 0.85, 0.7).multiplyScalar(0.8), { fill: 0.08, edge: 0.05 });
+  private rangeRing = makeRing(new THREE.Color(0.9, 0.8, 0.55), { fill: 0.08, edge: 0.1 });
   private ghostRing = makeRing(new THREE.Color(0.4, 1.0, 0.6), { fill: 0.2, edge: 0.18 });
   private ghost: TowerInst | null = null;
   private ghostKey = '';
@@ -220,6 +221,8 @@ export class TowerRenderer {
       st.lv = (lv - 5) * 0.09 + (lv >= 7 ? 0.25 : 0);
       st.sel = t.id === this.selected ? 1 : t.id === this.hover ? 0.5 : 0;
       if (!inst.wrecked) animateInst(inst, dt, time, t.aimYaw, t.aimPitch, st.fire, !st.disabled);
+      const focus = !inst.wrecked && (t.id === this.selected || t.id === this.hover);
+      for (const p of inst.parts) if (p.selOnly) p.obj.visible = focus;
       inst.root.updateMatrixWorld(true);
       this.effects(inst, dt);
     }
@@ -233,12 +236,12 @@ export class TowerRenderer {
       const st = inst.st;
       const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
       const evo = inst.design.evolution ? 1 : 0;
-      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (0.65 + t.level * 0.07 + evo * 0.3));
-      this.halos.set(hi++, _v.x, _v.y, _v.z, 2.2 + t.level * 0.14 + st.fire * 0.8 + evo * 1.4, _c, 1);
+      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k * (0.5 + t.level * 0.04 + evo * 0.2));
+      this.halos.set(hi++, _v.x, _v.y, _v.z, 1.8 + t.level * 0.1 + st.fire * 0.6 + evo * 1.0, _c, 1);
       if (evo && hi < this.halos.n) {
         // evolutions get a wide gold corona behind the element glow
-        _c.setRGB(1, 0.78, 0.35).multiplyScalar(0.2 + 0.06 * Math.sin(time * 1.7 + st.phase));
-        this.halos.set(hi++, _v.x, _v.y, _v.z, 5.2, _c, 1);
+        _c.setRGB(1, 0.78, 0.35).multiplyScalar(0.12 + 0.04 * Math.sin(time * 1.7 + st.phase));
+        this.halos.set(hi++, _v.x, _v.y, _v.z, 3.6, _c, 1);
       }
     }
     this.halos.commit(hi);
@@ -279,16 +282,26 @@ export class TowerRenderer {
       st.cut = wrecked ? cut : 1e4;
       // the turret head and anything perched above the stump is gone; low rings stay, frozen and dark
       if (inst.head) inst.head.visible = !wrecked;
-      for (const p of inst.parts) if (p.obj.parent === root) p.obj.visible = !wrecked || p.p0.y < cut - 0.3;
+      for (const p of inst.parts) {
+        if (p.wreckOnly) p.obj.visible = wrecked;
+        else if (!p.selOnly && p.obj.parent === root) p.obj.visible = !wrecked || p.p0.y < cut - 0.3;
+      }
+      // the wrecked material cuts the shell open along a jagged break (same meshes, same draw calls)
+      const mat = structureMaterial(wrecked);
+      for (const m of inst.meshes) {
+        m.material = mat;
+        if (m.userData.cast === undefined) m.userData.cast = m.castShadow;
+        m.castShadow = wrecked ? false : m.userData.cast;
+      }
       _v.set(0, cut, 0).applyMatrix4(root.matrixWorld);
       if (wrecked) this.dust(_v.x, t.y + 0.6, _v.z, 26, 2.2);
       else this.burst(_v.x, _v.y, _v.z, ELEMENTS[t.recipe.element].glow, 40, 4); // rebuilt
     }
     // slump: a fixed per-tower lean and sink while wrecked
     const h = hashStr(String(t.id));
-    root.rotation.x = wrecked ? 0.07 + (h % 7) * 0.012 : 0;
-    root.rotation.z = wrecked ? ((h >> 3) % 2 ? 1 : -1) * (0.06 + ((h >> 5) % 5) * 0.012) : 0;
-    if (wrecked) root.position.y -= 0.25;
+    root.rotation.x = wrecked ? 0.03 + (h % 7) * 0.006 : 0;
+    root.rotation.z = wrecked ? ((h >> 3) % 2 ? 1 : -1) * (0.03 + ((h >> 5) % 5) * 0.006) : 0;
+    if (wrecked) root.position.y -= 0.1;
     // jolt on each blow
     const hit = t.hitT ?? 0;
     if (hit > 0) {
@@ -303,7 +316,7 @@ export class TowerRenderer {
     }
     inst.hitPrev = hit;
     // smoke: thin wisp when badly damaged, heavier smouldering from a wrecked stump
-    const rate = wrecked ? 6 : st.dmg > 0 ? 1.5 + st.dmg * 2 : 0;
+    const rate = wrecked ? 4 : st.dmg > 0 ? 1.5 + st.dmg * 2 : 0;
     if (rate > 0) {
       inst.wispAcc += rate * dt;
       while (inst.wispAcc >= 1) {
@@ -311,13 +324,9 @@ export class TowerRenderer {
         const r = Math.random;
         if (wrecked) _v.set((r() - 0.5) * 1.2, cut, (r() - 0.5) * 1.2).applyMatrix4(root.matrixWorld);
         else inst.crown.getWorldPosition(_v);
-        const g = wrecked ? 0.12 : 0.2;
-        _c.setRGB(g, g * 0.95, g * 0.9);
-        this.smoke.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.2, 0.8 + r() * 0.4, (r() - 0.5) * 0.2, wrecked ? 3 : 2.4, wrecked ? 0.55 : 0.3, _c, wrecked ? 2.6 : 1.6);
-        if (wrecked && r() < 0.5) {
-          _c.setRGB(1, 0.4 + r() * 0.2, 0.08).multiplyScalar(1.5);
-          this.sparks.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.6, 0.8 + r(), (r() - 0.5) * 0.6, 1.1, 0.07, _c, -0.4);
-        }
+        const g = wrecked ? 0.26 + r() * 0.08 : 0.2;
+        _c.setRGB(g, g * 0.97, g * 0.94);
+        this.smoke.emit(_v.x, _v.y, _v.z, (r() - 0.5) * 0.25, 0.5 + r() * 0.3, (r() - 0.5) * 0.25, wrecked ? 3.2 : 2.4, wrecked ? 0.5 : 0.3, _c, wrecked ? 2.2 : 1.6);
       }
     }
   }
@@ -407,7 +416,7 @@ export class TowerRenderer {
     const rt = find(this.rangeId);
     ring(this.rangeRing, rt, rt ? rt.stats.range : 1);
     if (rt) {
-      _c.setHex(ELEMENTS[rt.recipe.element].glow).multiplyScalar(1.1);
+      _c.setHex(ELEMENTS[rt.recipe.element].glow).multiplyScalar(0.75);
       this.rangeRing.uCol.value.copy(_c);
       this.rangeRing.mesh.position.y = rt.y + 0.3;
     }

@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
-  positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow,
+  positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
 } from 'three/tsl';
 
 /** Strength of the shadow fill term (1 = default). */
@@ -42,9 +42,13 @@ function rim(power = 3) {
 }
 
 let structMat: THREE.MeshStandardNodeMaterial | null = null;
-/** The one opaque material for all merged structure geometry. */
-export function structureMaterial(): THREE.MeshStandardNodeMaterial {
-  if (structMat) return structMat;
+let wreckMat: THREE.MeshStandardNodeMaterial | null = null;
+/** The one opaque material for all merged structure geometry. `wrecked` = the variant a wrecked tower
+ *  swaps to (same draw calls): everything above a jagged break line is cut away, leaving an open,
+ *  double-sided broken shaft whose charred inside smoulders. */
+export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMaterial {
+  if (!wrecked && structMat) return structMat;
+  if (wrecked && wreckMat) return wreckMat;
   const m = new THREE.MeshStandardNodeMaterial();
   const p = positionLocal;
   // cloth sway (ecol.w = weight)
@@ -54,14 +58,9 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
     0,
     cos(t.mul(1.7).add(p.y.mul(1.9)).add(p.z)).mul(0.5),
   ).mul(aE.w);
-  // wrecked: everything above a jagged cut line slumps down onto it (the stump's broken top)
-  const jc = sCut.add(mx_noise_float(vec3(p.x.mul(1.3), 0, p.z.mul(1.3))).mul(0.9)).sub(0.2);
-  const above = p.y.greaterThan(jc).select(sWreck, 0);
-  const heapN = mx_noise_float(vec3(p.x.mul(2.7), p.y.mul(0.8), p.z.mul(2.7)));
-  const slumpY = mix(p.y, jc.add(p.y.sub(jc).mul(0.06)).add(heapN.mul(0.25)), above);
-  const pull = mix(float(1), float(0.72), above); // debris settles inward, not a mushroom cap
-  const swayed = p.add(sway);
-  m.positionNode = vec3(swayed.x.mul(pull), mix(swayed.y, slumpY, sWreck), swayed.z.mul(pull));
+  m.positionNode = p.add(sway);
+  // wrecked break line: jagged, with a few deep notches
+  const jc = sCut.add(mx_noise_float(vec3(p.x.mul(1.6), 0, p.z.mul(1.6))).mul(0.8)).add(mx_noise_float(vec3(p.x.mul(5), 3, p.z.mul(5))).mul(0.25));
   // painterly surface breakup: two octaves of noise on the albedo
   const n1 = mx_noise_float(p.mul(1.7));
   const n2 = mx_noise_float(p.mul(7.3));
@@ -92,11 +91,10 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const alive = mix(float(1), sputter, sDis);
   const boost = float(1).add(sFire.mul(1.3)).add(sOver.mul(0.35)).add(sLv);
   const eBase = aE.xyz.mul(aMat.z).mul(pulse).mul(alive).mul(boost).mul(float(1).sub(sWreck));
-  // smouldering broken top of a wrecked stump
-  const smoulder = p.y.greaterThan(jc.sub(0.3)).select(sWreck, 0)
-    .mul(smoothstep(0.3, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.z.mul(3.1), uTime.mul(0.5)))))
-    .mul(float(0.7).add(sin(uTime.mul(5.3).add(p.x.mul(3))).mul(0.3)));
-  const eSmoulder = vec3(1.0, 0.3, 0.05).mul(smoulder).mul(0.9);
+  // a few dull embers along the broken rim of a wrecked stump (low, not a flame)
+  const rimK = smoothstep(0.45, 0.0, jc.sub(p.y)).mul(sWreck);
+  const embers = smoothstep(0.45, 0.8, mx_noise_float(vec3(p.x.mul(4.1), p.y.mul(4.1), p.z.mul(4.1).add(uTime.mul(0.3)))));
+  const eSmoulder = vec3(1.0, 0.28, 0.05).mul(rimK.mul(embers)).mul(float(0.45).add(sin(uTime.mul(3.1).add(p.x.mul(5))).mul(0.15)));
   // red-hot vents
   const h = sHeat.mul(sHeat);
   const hotCol = mix(vec3(0.9, 0.08, 0.01), vec3(1.0, 0.55, 0.12), sHeat);
@@ -109,7 +107,14 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const ny = normalWorld.y;
   const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
   m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(albedo.mul(fill).mul(uFill));
-  structMat = m;
+  if (wrecked) {
+    m.side = THREE.DoubleSide;
+    m.alphaTest = 0.5;
+    m.opacityNode = p.y.greaterThan(jc).select(0, 1);
+    // the inside of the shell is charred black
+    m.colorNode = mix(vec3(0.045, 0.04, 0.036), vec3(albedo), frontFacing.select(1, 0));
+    wreckMat = m;
+  } else structMat = m;
   return m;
 }
 

@@ -101,11 +101,22 @@ async function main() {
 
   const sheet = view === 'sheet';
   const far = view === 'far' || view === 'ladder';
-  const LIST = far ? FAR : GALLERY;
+  const LIST = far ? FAR : GALLERY; // view=one overwrites GALLERY entries
   if (far) {
     const withSpecs = q.get('specs') === '1';
     FAR.forEach((g, i) => towers.push(makeTower(i + 1, g, ((i % 8) - 3.5) * 8, (Math.floor(i / 8) - 1) * 10,
       withSpecs && i < 8 ? SIGS[g.r.delivery] : withSpecs && i >= 16 ? [['sharpshooter', 'barrage'][i % 2], ['ruin', 'tempest'][i % 2], ['apotheosis', 'cataclysm'][i % 2]] : undefined)));
+  }
+  if (view === 'one') {
+    // ?view=one&d=nova&e=frost&mods=shatter,explosive&when=shatter&what=nova&lv=9,5,10&specs=a,b|c — one tower per level / spec set in a row
+    const lvs = (q.get('lv') || '9').split(',').map(Number);
+    const sets = (q.get('specs') || '').split('|').map((x) => (x ? x.split(',') : []));
+    const n = Math.max(lvs.length, sets.length);
+    for (let i = 0; i < n; i++) {
+      const g = { r: R(q.get('d') as Recipe['delivery'] || 'nova', q.get('e') as Recipe['element'] || 'frost', (q.get('mods') || '').split(',').filter(Boolean) as Recipe['mods'], (q.get('when') || 'none') as Recipe['when'], (q.get('what') || 'nova') as Recipe['what']), level: lvs[Math.min(i, lvs.length - 1)] };
+      GALLERY[i] = g;
+      towers.push(makeTower(i + 1, g, (i - (n - 1) / 2) * 7, 0, sets[Math.min(i, sets.length - 1)]));
+    }
   }
   if (view === 'towers' || view === 'game' || sheet) {
     const sp = sheet ? 30 : 7.5;

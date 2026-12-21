@@ -324,13 +324,14 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   }
 
   // ---------------- curtain walls (gate gap on +z); runs are split where damage happens
-  const curtain = (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' }[]) => {
-    b.push(m); B.i1.push(m); B.b1.push(m);
+  const curtain = (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' | 'breach2' }[]) => {
+    b.push(m); B.i1.push(m); B.b1.push(m); B.i2.push(m); B.b2.push(m);
     for (const r of runs) {
-      if (r.dmg === 'breach1') {
-        // intact run lives in stage-1 "intact"; broken variant is a jagged V-shaped gap with rubble
-        wallRun(B.i1, r.x0, r.x1, B.i1, null);
-        const bb = B.b1;
+      if (r.dmg === 'breach1' || r.dmg === 'breach2') {
+        // intact run lives in the stage's "intact" builder; broken variant is a jagged V-shaped gap with rubble
+        const st2 = r.dmg === 'breach2';
+        wallRun(st2 ? B.i2 : B.i1, r.x0, r.x1, st2 ? B.i2 : B.i1, null);
+        const bb = st2 ? B.b2 : B.b1;
         const L = r.x1 - r.x0, cx = (r.x0 + r.x1) / 2;
         bb.add(chamferBox(L, 1.2, WALL_T + 0.8, 0.12), T(cx, 0.6, 0.05), sP(2));
         const cols = Math.round(L / 0.7);
@@ -342,7 +343,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
           if (hh > 2) bb.add(chamferBox(L / cols * 0.9, 0.3, WALL_T * 0.9, 0.08), T(xx, hh + 0.05, 0, (bb.r() - 0.5) * 0.4, 0, (bb.r() - 0.5) * 0.5), t < 0.6 ? charP : sP(2));
         }
         // settled rubble heaps spilling out of the breach on both sides
-        rubbleHeap(bb, cx, 0, WALL_T / 2 + 1.6, L * 0.55, 2.2, 1.4, 90);
+        rubbleHeap(bb, cx, 0, WALL_T / 2 + 1.6, L * 0.55, 2.2, 1.4, 90, st2 ? (_x, z) => z < 2.6 : undefined);
         rubbleHeap(bb, cx, 0, -WALL_T / 2 - 1.2, L * 0.45, 1.6, 1.0, 50);
         // charred beams leaning on the heap
         for (let k = 0; k < 4; k++) bb.add(box(0.16, 0.16, 2.4), T(cx + (k - 1.5) * L * 0.18, 0.75, WALL_T / 2 + 1.0, 0.45 + bb.r() * 0.2, (bb.r() - 0.5) * 0.8, 0), k % 2 ? charP : { ...charP, e: 0.9, ec: 0xff4a10 });
@@ -351,10 +352,12 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       }
       wallRun(b, r.x0, r.x1, r.dmg === 'merlons1' ? B.i1 : b, r.dmg === 'merlons1' ? B.b1 : null);
     }
-    b.pop(); B.i1.pop(); B.b1.pop();
+    b.pop(); B.i1.pop(); B.b1.pop(); B.i2.pop(); B.b2.pop();
   };
   const L = HALF - 1.5;
-  curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6 }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
+  // stage 2 blows a breach through the gate-facing curtain beside the left gate tower
+  curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6, dmg: 'breach2' }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
+  fires.push({ p: v3(-6.0, 1.4, HALF + 1.6), stage: 2, size: 3.5 });
   curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: L }]);
   curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: L }]);
   curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
@@ -485,7 +488,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     b.pop();
   };
   flankTower(1, 1, 'beacon', 'collapse2');
-  flankTower(-1, 1, 'beacon', null);
+  flankTower(-1, 1, 'beacon', 'collapse2');
   flankTower(1, -1, 'spire', null);
   flankTower(-1, -1, 'spire', 'snap2');
 
@@ -527,9 +530,34 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     if (sx > 0) ring(b, false);
     else for (const [MB, br] of [[B.i1, false], [B.b1, true]] as const) { MB.push(T(tx, 0, tz)); ring(MB, br); MB.pop(); }
     b.add(cyl(tw * 1.1, tw * 1.2, 0.6, 4), T(0, top + 0.75, 0, 0, Math.PI / 4), sP(1));
-    shingleRoof(b, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: 5.4, rows: 9, seg: 4, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH, overhang: 0.2 });
-    b.add(cyl(0.04, 0.06, 1.3, 6), T(0, top + 6.9, 0), ironP);
-    b.add(octa(0.12), T(0, top + 7.5, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.4, ec: HEART });
+    {
+      // the left gate spire snaps at stage 2: a charred stub on the tower, the tip toppled onto the gate apron
+      const RB = sx < 0 ? B.i2 : b;
+      if (sx < 0) RB.push(T(tx, 0, tz));
+      shingleRoof(RB, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: 5.4, rows: 9, seg: 4, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH, overhang: 0.2 });
+      RB.add(cyl(0.04, 0.06, 1.3, 6), T(0, top + 6.9, 0), ironP);
+      RB.add(octa(0.12), T(0, top + 7.5, 0, 0, 0, 0, 1, 1.6, 1), { c: 0x2a1406, e: 2.4, ec: HEART });
+      if (sx < 0) {
+        RB.pop();
+        const bb = B.b2;
+        bb.push(T(tx, 0, tz));
+        const hh = 1.5;
+        shingleRoof(bb, T(0, top + 1.0, 0, 0, Math.PI / 4), { r: tw * 1.45, h: hh * 1.9, rows: 3, seg: 4, color: 0x3a3632, color2: 0x2e2a27, rough: 0.9, flashing: FLASH, overhang: 0.2 });
+        // splintered rafters sticking out of the jagged break, glowing embers inside
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2, rr = tw * 0.62;
+          const l = 0.5 + bb.r() * 1.3;
+          bb.add(box(0.16, l, 0.12), T(Math.sin(a) * rr, top + 1.0 + hh - 0.1 + l / 2, Math.cos(a) * rr, (bb.r() - 0.5) * 0.7, a, (bb.r() - 0.5) * 0.7), i % 3 ? charP : woodDkP);
+        }
+        bb.add(cyl(tw * 0.62, tw * 0.62, 0.1, 8), T(0, top + 1.0 + hh - 0.15, 0), emberP);
+        bb.pop();
+        // toppled spire tip lying on the breach rubble in front of the gate
+        bb.push(T(tx - 1.3, 1.25, tz + 1.7, 0.1, 0.25, Math.PI / 2 + 0.22));
+        shingleRoof(bb, T(0, 0, 0, 0, Math.PI / 4), { r: tw * 0.85, h: 3.4, rows: 6, seg: 4, color: ROOF, color2: ROOF2, rough: 0.8, flashing: FLASH });
+        bb.pop();
+        fires.push({ p: v3(tx, top + 2.3, tz), stage: 2, size: 3 });
+      }
+    }
     // glowing lancets facing out
     gothicWindow(b, T(0, 7.2, tw + 0.02), 0.5, 1.4, false);
     gothicWindow(b, T(sx * (tw + 0.02), 7.2, 0, 0, sx * Math.PI / 2), 0.5, 1.4, false);
@@ -868,7 +896,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   group.add(light);
 
   // ---------------- particles: flame tongues, embers, smoke, heart glow
-  const flames = new SpritePool(420, true, 0.7, 'flame');
+  const flames = new SpritePool(420, false, 0.7, 'flame');
   flames.gravity = -1.5; flames.drag = 0.8;
   const embers = new SpritePool(300, true, 0.6);
   embers.gravity = -0.6; embers.drag = 0.93;
@@ -917,7 +945,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       while (acc[i] >= 1) {
         acc[i] -= 1;
         const sp = 0.35 * Math.sqrt(size);
-        cFlame.setRGB(1, 0.3 + r() * 0.3, 0.06).multiplyScalar(1.25 + r() * 0.25);
+        cFlame.setRGB(1, 0.32 + r() * 0.26, 0.06).multiplyScalar(0.85 + r() * 0.1);
         flames.emit(p.x + (r() - 0.5) * sp * 2, p.y + 0.3 * Math.sqrt(size), p.z + (r() - 0.5) * sp * 2, (r() - 0.5) * 0.3, 1.2 + r() * 0.9, (r() - 0.5) * 0.3, 0.45 + r() * 0.35, (0.7 + r() * 0.5) * Math.sqrt(size), cFlame, -0.45);
         if (r() < 0.35) {
           cFlame.setRGB(1, 0.5 + r() * 0.3, 0.15).multiplyScalar(1.5);

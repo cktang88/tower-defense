@@ -71,7 +71,7 @@ export class SpritePool {
       const edge = x.abs().div(w);
       const body = float(1).sub(smoothstep(0.55, 1.0, edge.add(n.mul(0.25)))).mul(smoothstep(0.0, 0.18, y)).mul(float(1).sub(smoothstep(0.55, 0.98, y.add(n.mul(0.2)))));
       const core = float(1).sub(smoothstep(0.0, 0.55, edge)).mul(float(1).sub(smoothstep(0.1, 0.6, y)));
-      const col = mix(ca.xyz, vec3(1.0, 0.95, 0.75).mul(ca.xyz.length()), core.mul(0.6));
+      const col = mix(ca.xyz, vec3(1.0, 0.82, 0.5).mul(ca.x), core.mul(0.6));
       m.colorNode = vec4(col.mul(body), 1);
       m.opacityNode = ca.w.mul(body);
     } else {
