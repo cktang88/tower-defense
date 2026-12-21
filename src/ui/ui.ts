@@ -13,9 +13,9 @@ import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward'
 import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
-import { LAYOUT_NAMES } from '../sim/map';
+import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
-import { TOTAL_WAVES } from '../sim/waves';
+import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 
@@ -258,15 +258,23 @@ export class UI {
     const counts = new Map<string, number>();
     for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
+    // what marches down which road: themed roads make the element of the towers beside them a decision
+    const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
+      const resists = laneResists(l), road = g.map.paths[l.path];
+      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.`;
+      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}</div>`;
+    }).join('')}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);
     this.setLive('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
+      ${lanes}
       <div class="foes-list">${foes}</div>
       <div class="meta-line"><span data-v="queue"></span> still coming · ${plan.elites} elites</div>
       <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">${icon('early')} Call next wave early (+gold)</button></div>`
       : `
       <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
+      ${lanes}
       <div class="foes-list">${foes}</div>
       <div class="meta-line">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#8e1b1b">BOSS</b>' : ''}</div>
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>

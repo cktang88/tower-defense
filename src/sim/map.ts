@@ -115,6 +115,8 @@ export interface LayoutDef {
   lift?: (x: number, z: number) => number;
   /** enemy health multiplier that evens out path length and coverage between layouts */
   hpMul: number;
+  /** the hosts share most of one road, so waves are themed whole rather than per road */
+  sharedRoad?: boolean;
   /** gorge overrides (centre z, wave amplitudes, width); defaults are the classic gorge */
   chasm?: Partial<Omit<ChasmShape, 'phase'>>;
 }
@@ -178,7 +180,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Ring',
     blurb: 'Every host must circle a walled hill before the gate: the hill sees the whole ring, the ring sees every tower.',
-    jitter: 0.3, hpMul: 1.2,
+    jitter: 0.3, hpMul: 1.2, sharedRoad: true,
     lift: (x, z) => 5 * (1 - smoothstep(4, 11, hypot2(x - 14, z + 30))),
     roads: [
       [[-92, 88], [-70, 70], [-56, 56], [-44, 40], [-40, 16], [-36, -6], [-20, -14], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
@@ -207,6 +209,8 @@ export const LAYOUTS: LayoutDef[] = [
     ],
   },
 ];
+/** where a road's rift opens, as seen by the default camera (looking north at the gate) */
+export const roadName = (p: Path): string => (p.spawn.x < -40 ? 'West' : p.spawn.x > 40 ? 'East' : 'South');
 export const LAYOUT_NAMES = LAYOUTS.map((l) => l.name);
 export const LAYOUT_BLURBS = LAYOUTS.map((l) => l.blurb);
 /** the layout a seed plays on when none is chosen (seed 7 and seeds <= 1 keep the classic Three Roads) */

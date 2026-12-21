@@ -238,6 +238,16 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 /* ---------------------------------------------------------------- war council: wave panel on parchment */
 #wavepanel { position: absolute; right: 8px; bottom: 6px; width: 320px; padding: 0 4px; }
 #wavepanel h3 { font-size: 15px; padding-bottom: 6px; background: var(--divider) center bottom / 100% 7px no-repeat; }
+/* one row per road: a struck-through element icon is one its host shrugs off */
+.lanes { margin: 6px 0 4px; font-family: 'IM Fell English SC', serif; font-size: 15px; }
+.lane { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; align-items: center; min-height: 22px; padding: 0 4px; border-left: 3px solid transparent; }
+.lane.main { border-left-color: #8e1b1b; }
+.lane > b { font-family: 'Cinzel'; font-size: 14px; color: #5a3b24; }
+.lane.themed > span { color: #7a1f12; font-weight: 600; }
+.lane em { display: inline-flex; gap: 3px; }
+.lane em > i { position: relative; width: 20px; height: 20px; border-radius: 50%; background: #2a1c12; display: inline-grid; place-items: center; }
+.lane em > i::after { content: ''; position: absolute; left: 1px; right: 1px; top: 50%; height: 2px; margin-top: -1px; background: #d8402a; transform: rotate(-45deg); }
+.lane em .gi { width: 16px; height: 16px; }
 .foes-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; font-family: 'IM Fell English SC', serif; font-size: 15px; }
 .foes-list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .parch .meta-line { color: #5a3b24; font-family: 'IM Fell English SC', serif; font-size: 15px; }
