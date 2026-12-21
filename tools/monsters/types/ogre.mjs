@@ -76,7 +76,7 @@ export default function ogre(opt = {}) {
   body.pair((s) => Pw.ell(h([s * 0.17, -0.12, 0.0]), [0.07, 0.11, 0.09], null, { ...hb, mat: skin, k: 0.06 })); // jowls
   body.add(Pw.ell(h([0, -0.11, 0.25]), [0.12, 0.012, 0.04], null, { op: 'sub', ...hb, mat: lips, k: 0.012 })); // mouth
   body.pair((s) => chainW(bez(h([s * 0.09, -0.14, 0.22]), h([s * 0.1, -0.06, 0.26]), h([s * 0.13, 0.0, 0.22]), 3), 0.025, 0.007, { ...hb, mat: tusk, k: 0.006 })); // tusks
-  body.pair((s) => eye(h([s * 0.075, 0.025, 0.17]), 0.019, { bone: 'Head', socket: lips, eye: eyeM }));
+  body.pair((s) => eye(W(h([s * 0.075, 0.025, 0.17])), 0.019, { bone: 'Head', socket: lips, eye: eyeM }));
   if (opt.hero) {
     body.pair((s) => lids(W(h([s * 0.075, 0.025, 0.17])), 0.019, s, { mat: skin, tilt: 0.2 }));
     body.pair((s) => roll([W(h([s * 0.012, 0.062, 0.215])), W(h([s * 0.08, 0.085, 0.235])), W(h([s * 0.17, 0.08, 0.14]))], 0.024, 0.015, { mat: skin, k: 0.018 }));
@@ -89,7 +89,7 @@ export default function ogre(opt = {}) {
     body.add(teeth(W(h([0, -0.125, 0.235])), 7, 0.07, 0.03, 0.03, 0.0095, { mat: tusk }));
     body.add(roll([W(h([-0.12, -0.235, 0.14])), W(h([0, -0.275, 0.23])), W(h([0.12, -0.235, 0.14]))], 0.028, 0.028, { mat: skin, k: 0.03 })); // double chin
   }
-  body.pair((s) => ear(h([s * 0.17, 0.02, -0.02]), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0], k: 0.02 }));
+  body.pair((s) => ear(W(h([s * 0.17, 0.02, -0.02])), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0], k: 0.02 }));
   body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
   // hard planes on the soft mass: a flat lower-belly shelf and a crease under the chest
