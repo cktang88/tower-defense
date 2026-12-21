@@ -1,0 +1,106 @@
+// Contract between the simulation (src/sim/world.ts) and the renderer (src/render/*).
+// The renderer only READS these; it never mutates simulation state.
+import type { ElementId, Recipe, DeliveryId } from './components';
+import type { TowerStats } from './recipe';
+
+export const MAX_ENEMIES = 20000;
+
+/** Structure-of-arrays horde, indexed 0..world.eCount-1; check eAlive[i]. */
+export interface HordeView {
+  eCount: number; // high-water mark of used slots
+  eAlive: Uint8Array; // 1 alive, 0 free slot
+  eType: Uint8Array; // index into ENEMY_TYPES
+  eX: Float32Array; eY: Float32Array; eZ: Float32Array; // feet position (world metres)
+  eYaw: Float32Array; // facing (radians, 0 = +z)
+  eHp: Float32Array; eMaxHp: Float32Array;
+  eScale: Float32Array; // model scale multiplier (champions are larger)
+  eAnim: Float32Array; // walk-cycle phase (radians, advances with distance walked)
+  eAir: Uint8Array; // 1 while airborne (thrown by gravity/knockback): renderer tumbles the model
+  eSpin: Float32Array; // tumble angle while airborne
+  eFlash: Float32Array; // 0..1 hit flash, decays
+  eFrozen: Float32Array; // seconds left frozen (render as ice-encased, animation paused)
+  eChill: Float32Array; // 0..5 chill stacks (blue tint)
+  eBurn: Float32Array; // seconds of burning left (fire tint + flame particles)
+  ePoison: Float32Array; // venom stacks (green tint)
+  eShield: Float32Array; // shield hp (draw bubble when > 0)
+  eAffix: Uint16Array; // AFFIX bit flags
+  eBuried: Uint8Array; // burrower underground (draw a dirt mound only)
+  eDying: Float32Array; // >0: death animation time remaining (slot is not alive; renderer may fade it)
+}
+
+export interface Tower {
+  id: number;
+  recipe: Recipe;
+  stats: TowerStats;
+  x: number; y: number; z: number; // base position on the ground
+  muzzleY: number; // height of the firing crystal above y
+  level: number;
+  xp: number;
+  kills: number;
+  damageDealt: number;
+  cooldown: number;
+  heat: number; // 0..100
+  overclock: boolean;
+  disabled: number; // seconds left disabled (overheated explosion)
+  aimYaw: number; // for turret rotation in the renderer
+  aimPitch: number;
+  firing: number; // 0..1 recoil/flash pulse, decays
+  orbitAngle: number;
+  shotCounter: number;
+  timer: number;
+  beamTarget: number; // enemy index or -1
+  beamRamp: number;
+  mutation?: string;
+  targetMode: 'first' | 'strong' | 'cluster' | 'last';
+}
+
+export interface Projectile {
+  active: boolean;
+  element: ElementId;
+  element2?: ElementId;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  size: number;
+  life: number;
+  age: number;
+  /** visual style hint for the renderer */
+  kind: 'bolt' | 'orb' | 'shard' | 'familiar' | 'mine';
+  gen: number; // recursion generation (0 = fired by a tower)
+  towerId: number;
+  // render-only trail helpers
+  px: number; py: number; pz: number;
+}
+
+/** A persistent area: black hole, burning ground, frost patch, venom cloud, static field, mine. */
+export interface Field {
+  active: boolean;
+  kind: 'singularity' | 'burn' | 'ice' | 'venom' | 'static' | 'arcane' | 'gold';
+  element: ElementId;
+  x: number; y: number; z: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  towerId: number;
+}
+
+export type FxEvent =
+  | { t: 'hit'; x: number; y: number; z: number; element: ElementId; size: number; crit: boolean }
+  | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number }
+  | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId }
+  | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
+  | { t: 'shatter'; x: number; y: number; z: number; scale: number }
+  | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId }
+  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
+  | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId }
+  | { t: 'land'; x: number; y: number; z: number; heavy: boolean }
+  | { t: 'overheat'; towerId: number; x: number; y: number; z: number }
+  | { t: 'cast'; spell: 'meteor' | 'nova' | 'beam' | 'tornado' | 'storm' | 'explosion' | 'pillar'; element: ElementId; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; power: number }
+  | { t: 'leak'; x: number; y: number; z: number; lives: number }
+  | { t: 'gold'; x: number; y: number; z: number; amount: number }
+  | { t: 'levelup'; towerId: number };
+
+/** A beam drawn this frame (rebuilt every tick). */
+export interface BeamDraw { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; width: number; element: ElementId; intensity: number }
+
+/** Floating combat text, aggregated per enemy per ~0.15s by the sim. */
+export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; element: ElementId }
