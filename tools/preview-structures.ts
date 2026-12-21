@@ -84,6 +84,7 @@ async function main() {
     const fz = view === 'game' ? -40 : 0;
     fortress = buildFortress(engine, 0, 0, fz);
     sun.target.position.set(0, 0, fz);
+    (window as unknown as { __fortress: unknown }).__fortress = fortress;
   }
   if (view === 'preview') {
     const p = buildTowerPreview(GALLERY[Number(q.get('i') || 0)].r, Number(q.get('lv') || 5));

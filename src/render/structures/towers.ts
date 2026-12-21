@@ -18,6 +18,7 @@ export interface TowerInst {
   pitch: THREE.Group | null;
   recoil: THREE.Group | null;
   muzzle: THREE.Object3D;
+  crown: THREE.Object3D;
   parts: PartInst[];
   st: StructState;
   yaw: number;
@@ -71,8 +72,14 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
   const muzzle = new THREE.Object3D();
   muzzle.position.copy(design.muzzle);
   parentOf(design.muzzleParent).add(muzzle);
+  let crown = muzzle;
+  if (design.crown) {
+    crown = new THREE.Object3D();
+    crown.position.copy(design.crown);
+    parentOf(design.crownParent).add(crown);
+  }
   return {
-    design, root, meshes, head, pitch, recoil, muzzle, parts, st, yaw: 0, pitchA: 0,
+    design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0,
     emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0,
   };
 }
@@ -152,6 +159,7 @@ export class TowerRenderer {
   private seen = new Set<number>();
   private sparks = new SpritePool(700, true, 0.6);
   private smoke = new SpritePool(360, false, 0.9);
+  private halos = new SpritePool(256, true, 1.0);
   private selRing = makeRing(new THREE.Color(1.0, 0.75, 0.32).multiplyScalar(1.6), { fill: 0.35, edge: 0.12 });
   private hovRing = makeRing(new THREE.Color(0.9, 0.85, 0.7), { fill: 0.15, edge: 0.08 });
   private rangeRing = makeRing(new THREE.Color(0.9, 0.8, 0.55), { fill: 0.16, edge: 0.18 });
@@ -173,7 +181,7 @@ export class TowerRenderer {
     this.sparks.drag = 0.92;
     this.smoke.gravity = -0.6;
     this.smoke.drag = 0.85;
-    this.group.add(this.sparks.sprite, this.smoke.sprite, this.selRing.mesh, this.hovRing.mesh, this.rangeRing.mesh, this.ghostRing.mesh);
+    this.group.add(this.halos.sprite, this.sparks.sprite, this.smoke.sprite, this.selRing.mesh, this.hovRing.mesh, this.rangeRing.mesh, this.ghostRing.mesh);
     this.selRing.mesh.visible = this.hovRing.mesh.visible = this.rangeRing.mesh.visible = this.ghostRing.mesh.visible = false;
   }
 
@@ -206,6 +214,18 @@ export class TowerRenderer {
       this.effects(inst, dt);
     }
     for (const id of [...this.insts.keys()]) if (!this.seen.has(id)) this.remove(id);
+    // crown halos: one soft additive glow per tower in its element colour (reads at max zoom-out)
+    let hi = 0;
+    for (const t of towers) {
+      const inst = this.insts.get(t.id);
+      if (!inst || hi >= this.halos.n) continue;
+      inst.crown.getWorldPosition(_v);
+      const st = inst.st;
+      const k = st.disabled ? 0.15 + 0.15 * Math.random() : 0.5 + 0.12 * Math.sin(time * 2.2 + st.phase) + st.fire * 0.35 + st.over * 0.15;
+      _c.setHex(ELEMENTS[t.recipe.element].color).multiplyScalar(k);
+      this.halos.set(hi++, _v.x, _v.y, _v.z, 2.4 + st.fire * 0.8 + (t.level >= 9 ? 0.8 : 0), _c, 1);
+    }
+    this.halos.commit(hi);
     this.sparks.update(dt);
     this.smoke.update(dt);
     this.updateRings(towers);
@@ -352,6 +372,7 @@ export class TowerRenderer {
     if (this.ghost) this.ghost.root.removeFromParent();
     this.sparks.dispose();
     this.smoke.dispose();
+    this.halos.dispose();
     for (const r of [this.selRing, this.hovRing, this.rangeRing, this.ghostRing]) { r.mesh.removeFromParent(); r.material.dispose(); }
     this.group.removeFromParent();
   }

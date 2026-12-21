@@ -38,6 +38,8 @@ export interface TowerDesign {
   aims: boolean; // head follows aimYaw
   muzzle: THREE.Vector3;
   muzzleParent: ParentId;
+  crown: THREE.Vector3 | null; // the glowing element "crown" (gets a halo for zoomed-out readability); null = muzzle
+  crownParent: ParentId;
   parts: PartSpec[];
   emitters: Emitter[];
   vents: THREE.Vector3[]; // root-space points where heat sparks/smoke come out
@@ -91,7 +93,7 @@ export function designTower(r: Recipe, level = 1): TowerDesign {
   const d: TowerDesign = {
     key, base: null as unknown as THREE.BufferGeometry, head: null, headPos: v3(0, 3, 0), headScale: 1,
     pitch: null, pitchPos: v3(0, 0.5, 0), recoil: null, recoilDist: 0.2, pitchBias: 0, pitchMin: -0.4, pitchMax: 0.8,
-    aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', parts: [], emitters: [], vents: [], height: 5, footprint: 1.6,
+    aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', crown: null, crownParent: 'root', parts: [], emitters: [], vents: [], height: 5, footprint: 1.6,
   };
   const mk = (s: number, ao = true) => { const b = new GeoBuilder(s); if (!ao) { b.aoBase = -100; } return b; };
   const ctx: Ctx = {
@@ -225,6 +227,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     bar.add(cyl(0.06, 0.06, 1.3, 6), T(0, 0, 0.62, Math.PI / 2), ironP);
     d.parts.push({ geo: bar.build(), parent: 'recoil', pos: v3(0, 0, 0.45), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 1.5, fire: 28 }, shadow: true });
     d.muzzle.set(0, 0, 1.8);
+    d.crown = v3(0, 1.4, -0.15); d.crownParent = 'head';
     d.recoilDist = 0.12;
     d.vents.push(v3(0.9, c.bodyTop + 0.8, 0), v3(-0.9, c.bodyTop + 0.8, 0));
     d.height = c.bodyTop + 1.9;
@@ -409,6 +412,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     c.headR = 0.7; c.headTop = 0.55; c.headFront = 1.0;
     d.pitch = null; c.pitch = null; c.recoil = null;
     d.muzzle.set(0, 0.15, 1.3); d.muzzleParent = 'head';
+    d.crown = v3(0, 0.3, 0); d.crownParent = 'head';
     // floating charge balls
     const fb = new GeoBuilder(c.seed + 5); fb.aoBase = -100;
     for (let i = 0; i < 3; i++) {
@@ -538,6 +542,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     fw.add(cyl(0.08, 0.08, 0.2, 8), T(0, 0, 0, 0, 0, Math.PI / 2), trimP(s));
     d.parts.push({ geo: fw.build(), parent: 'head', pos: v3(0.85, 1.6, 0.1), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0.6, fire: 6 } });
     d.muzzle.set(0, 0.2, 1.45); d.muzzleParent = 'head';
+    d.crown = v3(0, 0.6, 0.1); d.crownParent = 'head';
     d.vents.push(v3(0, c.bodyTop + 1, 0));
     d.height = c.bodyTop + 2.8;
   },
@@ -606,6 +611,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     c.bodyR = 1.2; c.bodyTop = y0 + H0 * 0.7;
     d.aims = false; c.head = null; c.pitch = null; c.recoil = null;
     d.muzzle.set(0, mouthY + 0.55, 1.3); d.muzzleParent = 'root';
+    d.crown = v3(0, mouthY + 0.6, 0.6);
     d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'smoke', rate: 2.5, color: 0x3a3330 });
     d.emitters.push({ pos: v3(0, y0 + H0 + chH + 0.3, -1.05), kind: 'ember', rate: 2, color: s.id === 'fire' ? 0xff8a2a : s.glow });
     d.emitters.push({ pos: v3(0, mouthY + 0.5, 1.15), kind: 'ember', rate: 1.5, color: 0xff8a2a });
@@ -666,6 +672,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
       }
       d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, armY + 0.6, -0.9), anim: { kind: 'spin', axis: ax, speed: sp, fire: sp * 4 } });
     }
+    d.crown = v3(0, armY + 0.6, -0.9);
     const core = new GeoBuilder(c.seed + 40); core.aoBase = -100;
     core.add(sphere(0.22, 2), null, { ...cryP(s, 1.4), smooth: true });
     core.add(torus(0.88, 0.05, 4, 40), T(0, 0, 0, Math.PI / 2 + 0.4), trimP(s));

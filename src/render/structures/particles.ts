@@ -56,6 +56,18 @@ export class SpritePool {
     this.live = Math.max(this.live, this.n);
   }
 
+  /** Persistent mode: write sprite i directly (no simulation). Call `commit(n)` after writing 0..n-1. */
+  set(i: number, x: number, y: number, z: number, size: number, c: THREE.Color, a: number) {
+    const i4 = i * 4;
+    this.pos[i4] = x; this.pos[i4 + 1] = y; this.pos[i4 + 2] = z; this.pos[i4 + 3] = size;
+    this.col[i4] = c.r; this.col[i4 + 1] = c.g; this.col[i4 + 2] = c.b; this.col[i4 + 3] = a;
+  }
+  commit(n: number) {
+    for (let i = n; i < this.n; i++) { this.pos[i * 4 + 3] = 0; this.col[i * 4 + 3] = 0; }
+    this.posAttr.needsUpdate = true;
+    this.colAttr.needsUpdate = true;
+  }
+
   update(dt: number) {
     if (!this.live) return;
     const drag = Math.pow(this.drag, dt * 10);
