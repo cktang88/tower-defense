@@ -96,6 +96,8 @@ export type FxEvent =
   | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId }
   | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId }
+  /** earth-shaking ground slam (golem): radial cracks, dust wall, chunks; no runes */
+  | { t: 'quake'; x: number; y: number; z: number; radius: number }
   | { t: 'land'; x: number; y: number; z: number; heavy: boolean }
   | { t: 'overheat'; towerId: number; x: number; y: number; z: number }
   | { t: 'cast'; spell: 'meteor' | 'nova' | 'beam' | 'tornado' | 'storm' | 'explosion' | 'pillar'; element: ElementId; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; power: number }

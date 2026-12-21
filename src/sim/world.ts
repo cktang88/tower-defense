@@ -533,8 +533,8 @@ export class World implements HordeView {
     if (h.respawn > 0 || h.cdShatter > 0) return false;
     h.cdShatter = SHATTER_CD; h.slamAnim = 1;
     const R = 10 + h.level * 0.4, dmg = heroDamage(h.level) * 3;
-    this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: R, element: 'fire' });
-    this.events.push({ t: 'cast', spell: 'explosion', element: 'fire', x0: h.x, y0: h.y, z0: h.z, x1: h.x, y1: h.y + 6, z1: h.z, power: 2 });
+    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
+    this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
     this.near(h.x, h.z, R);
     for (const i of this.query.slice()) {
       if (this.eAir[i] || this.ePath[i] < 0) continue;
@@ -607,7 +607,7 @@ export class World implements HordeView {
           h.yaw = Math.atan2(this.eX[t] - h.x, this.eZ[t] - h.z);
         }
         const dmg = heroDamage(h.level);
-        this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: R, element: 'fire' });
+        this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
         this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
         let dealt = 0;
         for (const i of hits) {
