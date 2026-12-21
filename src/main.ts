@@ -46,8 +46,8 @@ class CameraRig {
   private clearance(p: number): boolean {
     if (!this.ground) return true;
     const cy = Math.sin(p) * this.dist, ch = Math.cos(p) * this.dist;
-    for (let k = 1; k <= 8; k++) {
-      const f = k / 9;
+    for (let k = 1; k <= 10; k++) {
+      const f = k / 10;
       const x = this.target.x + Math.sin(this.yaw) * ch * f, z = this.target.z + Math.cos(this.yaw) * ch * f;
       if (this.ground(x, z) + 2.5 > this.target.y + cy * f) return false;
     }
@@ -77,6 +77,8 @@ class CameraRig {
     const p = Math.min(1.45, this.pitch + this.lift);
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
     this.cam.position.copy(this.target).add(off);
+    // hard floor: never let the near plane slice into a ridge (map-edge mountains behind spawns)
+    if (this.ground) { const gy = this.ground(this.cam.position.x, this.cam.position.z) + 6; if (this.cam.position.y < gy) this.cam.position.y = gy; }
     this.cam.lookAt(this.target);
     if (this.shake > 0.001) {
       const s = this.shake * 0.6;
