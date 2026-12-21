@@ -527,6 +527,7 @@ class App {
     this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
     this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
     this.rig.update(dt);
+    this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     this.engine.render();
     if (++this.frames === 3) { window.__ready = true; this.loading.remove(); }
   }
