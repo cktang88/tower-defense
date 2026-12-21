@@ -48,6 +48,36 @@ gitignored `tools/anim/.cache` by `tools/anim/fetch.sh`; no raw BVH, FBX or Mixa
 | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) | Kay Lousberg | CC0 1.0 | Rig_Medium bake target; skeleton walk/run, attacks, hits, deaths, jump poses |
 | Universal Animation Library 1 and 2 (Standard) | Quaternius | CC0 1.0 (`License.txt` in the zips) | Crouch walk/idle, zombie idle and scratch (optional UAL mannequin bake target) |
 
+## Horde character models (`public/assets/models/horde/`)
+
+Baked by `tools/horde/bake-models.mjs` (sources fetched into the gitignored `tools/horde/.cache` by
+`tools/horde/fetch.sh`). Every model is a KayKit character on Rig_Medium. Parts are merged into one primitive.
+The palette texture is baked to vertex colour, and some types are recoloured. Weapons sit on the hand slots.
+The models are skinned at runtime from the baked clips in `public/assets/anim/`. LOD1 comes from meshoptimizer,
+then glTF-Transform weld and reorder.
+
+| Type | Model (+ weapons) | Pack | Author | Licence |
+| --- | --- | --- | --- | --- |
+| goblin (Gutter Goblin) | Caveman, skin recoloured olive; dagger / 1H axe / bone blade kits | KayKit Mystery Series 5 (Feb 2025) + Adventurers 1.0 + Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
+| orc (Tusk Brute) | Barbarian, skin recoloured green-grey; 2H axe, or 1H axe + barbarian shield | KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 |
+| skeleton (Bone Legionary) | Skeleton_Warrior; bone blade / axe, small or large shield | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
+| imp (Cinder Imp) | Tiefling, red grade, hair darkened | KayKit Mystery Series 5 (Jun 2025) | Kay Lousberg | CC0 1.0 |
+| ogre (Mountain Ogre) | Werewolf_Wolf, fur re-tinted; 2H axe ×1.4 | KayKit Mystery Series 4 (Oct 2023) | Kay Lousberg | CC0 1.0 |
+| burrower (Delve Maw) | Werewolf_Wolf, dark grade | KayKit Mystery Series 4 (Oct 2023) | Kay Lousberg | CC0 1.0 |
+| shaman (Hex Shaman) | Necromancer; bone staff | KayKit Skeletons (Complete Collection v4) + Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
+| boss (Abyssal Warlord) | BlackKnight (large rig, re-seated on Rig_Medium); 2H sword ×1.5 | KayKit Mystery Series 5 (Sep 2024) + Adventurers 1.0 | Kay Lousberg | CC0 1.0 |
+| wraith (Rime Wraith) | Skeleton_Rogue, desaturated, translucent; bone blade | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
+| juggernaut (Siege Juggernaut) | Skeleton_Golem (large rig, re-seated on Rig_Medium) | KayKit Skeletons (Complete Collection v4) | Kay Lousberg | CC0 1.0 |
+
+Sources: [KayKit-Character-Pack-Skeletons-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) and
+[KayKit-Character-Pack-Adventures-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) (`LICENSE.txt`: CC0).
+The Mystery Series and Complete Collection v4 characters ([kaylousberg.itch.io/kaykit-series-4](https://kaylousberg.itch.io/kaykit-series-4),
+[-series-5](https://kaylousberg.itch.io/kaykit-series-5); itch asset licence: CC0) are fetched from the CC0 mirror
+[series-ai/jam-ready-assets](https://github.com/series-ai/jam-ready-assets), which keeps the licence file next to each pack.
+`fetch.sh` saves those licence files next to the models.
+Other candidates checked: Quaternius Ultimate Monsters (CC0, 43-joint rig, not on the shared Rig_Medium, so not used).
+Grab3D creatures (labelled CC0, but 800k-poly AI-style meshes) were rejected.
+
 ## UI skin and icons
 
 `RESVG_DIR=<dir with @resvg/resvg-js> python3 tools/ui/bake.py` bakes everything under `public/assets/ui/` (1x and

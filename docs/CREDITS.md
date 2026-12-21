@@ -30,6 +30,13 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 - **Poly Haven** Rock Wall 08, Worn Planks, Rusty Metal 02 — CC0 1.0 PBR scans, packed into the structure detail
   atlas by `tools/structures-textures.py`.
 
+## Horde character models (`src/render/horde/`, `public/assets/models/horde/`)
+
+- **KayKit Character Pack: Skeletons 1.0, Character Pack: Adventurers 1.0, Mystery Series 4 and 5, Complete
+  Collection v4 skeletons**: CC0 1.0, Kay Lousberg (www.kaylousberg.com). Baked by `tools/horde/bake-models.mjs`
+  (merged, palette baked to vertex colour, recoloured, LOD1 by meshoptimizer, glTF-Transform weld/reorder).
+  The per-type list is in `docs/research/assets.md`.
+
 ## Battlefield terrain surfaces (`src/render/environment/`, `public/assets/textures/env/`)
 
 - **ambientCG** (Lennart Demes), CC0 1.0 PBR scans, 1K-JPG sources packed by `tools/pack-surfaces.py` into

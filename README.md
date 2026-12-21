@@ -89,6 +89,8 @@ Controls: LMB to place or select, LMB-drag or WASD to pan, RMB-drag to orbit and
 See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel, Alegreya Sans SC and IM Fell English SC
 (SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT). Tower and fortress
 kit meshes are KayKit packs by Kay Lousberg and the Kenney Castle Kit (CC0; list in docs/research/assets.md).
+Enemy models are KayKit characters by Kay Lousberg (Skeletons, Adventurers, Mystery Series 4/5; CC0), baked by
+`tools/horde/bake-models.mjs`.
 Monster animation is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for
 use; BVH conversion by B. Hahne), KayKit Character Pack: Skeletons (CC0) and the Quaternius Universal Animation
 Library 1 and 2 (CC0); only baked clips are shipped (src/render/horde/anim/README.md).

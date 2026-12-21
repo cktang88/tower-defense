@@ -56,7 +56,7 @@ const grade = (sm = 1, vm = 1) => (c) => { const [h, s, v] = hsv(c); return rgb(
 // kit: instance kit bits (0..3) that show the part (default: every instance). See material.ts variant 10+mask.
 const TYPES = {
   goblin: {
-    parts: [{ file: my('Caveman'), skin: [shift(5, 45, 96, 1.15, 0.72), shift(46, 60, 80, 1.0, 0.8)] }],
+    parts: [{ file: my('Caveman'), skin: [shift(5, 45, 84, 0.95, 0.55), shift(46, 60, 75, 0.9, 0.7)] }],
     weapons: [
       { file: adAsset('dagger'), joint: 'handslot.r', kit: 0b0011 },
       { file: adAsset('axe_1handed'), joint: 'handslot.r', kit: 0b0100, scale: 0.85 },
@@ -84,7 +84,7 @@ const TYPES = {
     lod1: 0.15,
   },
   imp: {
-    parts: [{ file: my('Tiefling'), post: grade(1.25, 0.85) }],
+    parts: [{ file: my('Tiefling'), skin: [shift(140, 260, 8, 1.1, 0.35)], post: grade(1.25, 0.85) }],
     weapons: [],
     lod1: 0.18,
   },
