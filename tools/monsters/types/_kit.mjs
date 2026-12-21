@@ -225,3 +225,9 @@ export function ellRoots(c, r, R, rows, n, L, o = {}) {
   }
   return out;
 }
+
+/** A primitive enlarged by k about c (distance field, bounds, blends and all). */
+export function scaled(q, c, k) {
+  const b = q.bounds.map((v, i) => c[i % 3] + (v - c[i % 3]) * k), at = (f) => (x, y, z) => f(c[0] + (x - c[0]) / k, c[1] + (y - c[1]) / k, c[2] + (z - c[2]) / k) * k;
+  return { ...q, dist: at(q.dist), disp: q.disp ? at(q.disp) : null, bounds: b, k: q.k * k, dispAmp: q.dispAmp * k, ...(q.radii ? { radii: q.radii.map((r) => r * k) } : {}) };
+}

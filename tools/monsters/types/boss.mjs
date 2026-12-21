@@ -3,7 +3,7 @@
 // chest, pauldrons rising above the helm line, horned great-helm with burning eye slits and a crown of flame,
 // red war cape, a cleaver longer than his torso with a molten edge. Glow lives only in cracks, eyes and the edge.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, hand, foot, chain, bez, add, sub, mul, dot, norm, len, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, roll, shag, ellRoots, bez3 } from './_kit.mjs';
+import { P, Part, mat, hand, foot, chain, bez, add, sub, mul, dot, norm, len, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, roll, shag, ellRoots, bez3, scaled } from './_kit.mjs';
 
 /** Faceted plate tube: octagonal cross-section tapering from radius ra at a to rb at b (flat-faced, sharp edges). */
 export function oct(a, b, ra, rb, o) {
@@ -76,7 +76,7 @@ export default function boss(opt = {}) {
     body.add(P.ell(h([0, 0.035, -0.005]), [0.12, 0.142, 0.14], null, { ...pl, k: 0.03 }));
     body.add(P.ell(h([0, -0.055, 0.085]), [0.082, 0.085, 0.085], eul(0.15, 0, 0), { ...pl, k: 0.02 })); // muzzle
     body.pair((s) => P.ell(h([s * 0.05, 0.006, 0.15]), [0.046, 0.0155, 0.085], eul(0, 0, s * 0.3), { op: 'sub', ...hb, mat: voidM, k: 0.006 })); // eye slits
-    body.pair((s) => P.ell(h([s * 0.046, 0.004, 0.083]), [0.019, 0.0135, 0.016], eul(0, 0, s * 0.3), { ...hb, mat: eyeM })); // eyes, deep inside
+    body.pair((s) => P.ell(h([s * 0.05, 0.005, 0.098]), [0.0205, 0.0145, 0.016], eul(0, 0, s * 0.3), { ...hb, mat: eyeM })); // eyes, deep inside
     body.pair((s) => roll([h([s * 0.002, 0.012, 0.172]), h([s * 0.062, 0.034, 0.166]), h([s * 0.122, 0.088, 0.06])], 0.024, 0.015, { ...P_, k: 0.022 })); // brow: a V over the eyes
     body.pair((s) => P.ell(h([s * 0.088, -0.04, 0.075]), [0.036, 0.07, 0.072], eul(0.1, s * 0.45, s * 0.12), { ...pl, k: 0.005 })); // cheek plates
     body.pair((s) => P.cap(h([s * 0.088, -0.085, 0.11]), h([s * 0.052, -0.175, 0.168]), 0.024, 0.006, { ...pl, k: 0.01 })); // drawn to points beside the jaw
@@ -263,9 +263,13 @@ export default function boss(opt = {}) {
     return Math.max(Math.abs(px - (w0 * 0.25 + w0) + 0.012) - 0.014, -u + 0.05, u - 1.12, Math.abs(py) - 0.016);
   }, [G[0] - 0.1, G[1] - 0.03, G[2] + 0.2, G[0] + 0.4, G[1] + 0.03, G[2] + 1.4], { bone: 'hand_r', mat: ember, k: 0.004 }));
   blade.add(chain([add(G, [-0.12, 0, 0.9]), add(G, [-0.26, 0, 1.02])], 0.035, 0.004, { bone: 'hand_r', mat: steel, k: 0.01 }));
+  // the head and all it carries, 10 % larger about the neck: it was lost between the shoulders
+  const parts = opt.hero ? [body, cuirass, embers, armour, fauld, capeP, blade, flames, rims] : [body, cuirass, embers, armour, fauld, capeP, blade];
+  for (const p of parts) p.prims = p.prims.map((q) => (q.bone === 'Head' ? scaled(q, [0, 2.02, 0.08], 1.1) : q));
   return {
+    refHeight: 2.7534, // the body's scale stays: only the head grew
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
-    parts: opt.hero ? [body, cuirass, embers, armour, fauld, capeP, blade, flames, rims] : [body, cuirass, embers, armour, fauld, capeP, blade], locks,
+    parts, locks,
     hero: { pupil: 'none', wrinkle: 0, size: 1280, tris: 20000, flame: [2.27, 2.62] }, // close-up maps (hero-paint.mjs)
     lod0: 14000, lod1: 2600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.02, lean: 0.06, wide: 0.08, bobMin: 1.5, strideK: 0.95 } }, // tall straight-legged stride (no sitting crouch)
