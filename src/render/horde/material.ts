@@ -248,7 +248,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   const flash = iSt.x, dissolve = iSt.w;
   // statuses are never painted on the body: statusfx.ts and render/elements carry them as sprites and meshes
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
-  let col: N = vcol.mul(ao).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
+  let col: N = vcol.mul(c.closeUp ? 1 : S.tone ?? 1).mul(ao).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
   // per-instance hue drift (skin, leather) and a cloth palette swap for the red team rags
   const hj = fract(seed.mul(5.7)).sub(0.5).mul(0.2);
   col = mix(col, mix(col.zxy, col.yzx, step(0, hj)), abs(hj));

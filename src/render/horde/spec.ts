@@ -32,6 +32,8 @@ export interface AnimSpec {
   /** faction rim colour and strength */
   rim: number;
   rimK: number;
+  /** crowd meshes: albedo scale that brings a dark-painted type to 3:1 on the roads (close-ups keep their painted maps) */
+  tone?: number;
   ghost?: boolean; // translucent body
   /** readability exaggeration: head (+jaw) scaled about the neck, weapon scaled about its grip */
   headK: number;
