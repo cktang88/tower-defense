@@ -19,8 +19,8 @@ export default function orc() {
       o = tint(o, 0x2e3a1a, smooth(0.6, 0.2, y) * 0.5); // dark shins
       o = tint(o, 0xa8c070, smooth(1.3, 1.6, y) * smooth(-0.05, 0.1, z) * 0.35); // sunlit shoulders and head
       o = tint(o, 0x7f9450, smooth(0.08, 0.16, z) * smooth(1.1, 1.25, y) * 0.45); // lit pec planes
-      o = tint(o, 0x2c3c16, smooth(0.1, 0.5, fbm(x * 12, y * 12, z * 12, 2)) * 0.6); // blotchy hide
-      o = tint(o, 0x8a6a3a, smooth(0.3, 0.6, fbm(x * 5 + 3, y * 5, z * 5, 2)) * 0.3); // warm scar / dirt patches
+      o = tint(o, 0x2c3c16, smooth(-0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.45); // soft mottle (hard-edged blotches read as camouflage)
+      o = tint(o, 0x8a6a3a, smooth(0.0, 0.8, fbm(x * 5 + 3, y * 5, z * 5, 2)) * 0.22); // warm scar / dirt patches
       // white war-paint hand print on the right pec and stripes on the forearms
       const hp = Math.hypot(x + 0.1, y - 1.3) < 0.055 && z > 0.1 ? 1 : 0;
       o = tint(o, 0xd8d0c0, hp * 0.8);
