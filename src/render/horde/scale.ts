@@ -4,7 +4,7 @@ export const RENDER_SCALE: readonly number[] = [
   2.15, // goblin
   1.25, // orc
   1.3, // skeleton
-  2.25, // imp
+  2.45, // imp
   1.1, // ogre
   1.2, // burrower
   1.52, // shaman

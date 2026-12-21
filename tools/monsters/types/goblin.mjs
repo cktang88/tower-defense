@@ -36,6 +36,10 @@ export default function goblin() {
       const bl = smooth(0.15, 0.5, fbm(x * 24, y * 24, z * 24, 2));
       o = tint(o, 0x2c3614, bl * 0.75);
       o = tint(o, 0x5a3a1c, smooth(0.3, 0.6, fbm(x * 9 + 5, y * 9, z * 9, 2)) * 0.45); // big warts / grime patches (read at game zoom)
+      // dark grime caked on the belly and the limbs (hands, forearms, shins), in broad patches
+      const limb = Math.max(smooth(0.3, 0.5, Math.abs(x)), smooth(0.4, 0.2, y));
+      const belly = smooth(0.03, 0.08, z - 0.6 * (y - 0.6)) * smooth(0.58, 0.64, y) * smooth(0.74, 0.68, y);
+      o = tint(o, 0x24200e, Math.max(limb * 0.55, belly * 0.5) * smooth(0.0, 0.4, fbm(x * 7 + 1, y * 7, z * 7, 2) + 0.25));
       return o;
     },
   });
@@ -139,7 +143,7 @@ export default function goblin() {
   return {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
-    lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9,
+    lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
     anim: { walk: { strideK: 0.72 }, run: { strideK: 0.72 } }, // short skittering steps
   };
 }

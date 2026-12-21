@@ -138,6 +138,7 @@ export async function buildType(kind, opt = {}) {
     // cavity dirt (warm dark) and edge wear (lighter, desaturated; bright bare metal on metals)
     const dk = cavity * bc.dirt;
     const dkk = Math.min(dk, 0.85); r = r * (1 - dkk * 0.72) + 0.02 * dkk; g = g * (1 - dkk * 0.75) + 0.015 * dkk; b = b * (1 - dkk * 0.78) + 0.01 * dkk;
+    if (T.cavCool && org) { const cc = Math.min(cavity, 1) * 0.5 * T.cavCool; r = r * (1 - cc) + 0.03 * cc; g = g * (1 - cc) + 0.045 * cc; b = b * (1 - cc) + 0.075 * cc; } // cool crease shadow
     {
       const ws = p.W, nb = p.nb; let w1 = 0, w2 = 0, n1 = '', n2 = '';
       for (let c = 0; c < nb; c++) { const w = ws[lv * nb + c]; if (w > w1) { w2 = w1; n2 = n1; w1 = w; n1 = p.boneNames[c]; } else if (w > w2) { w2 = w; n2 = p.boneNames[c]; } }

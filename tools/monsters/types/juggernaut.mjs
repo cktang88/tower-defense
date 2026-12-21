@@ -18,12 +18,12 @@ export default function juggernaut() {
   };
   const rig = humanoid(L);
   // hide: cool slate grey like rhino or elephant hide, darker bands down the back, lighter belly, warm dust low down
-  const hide = mat(0xbcc0c2, { // lighter hide so the dark iron reads against it
+  const hide = mat(0xb0a694, { // dirty grey-tan hide (lighter than the dark iron, not yeti-white)
     r: 0.72, name: 'skin', paint: (x, y, z, c) => {
       const back = smooth(0.1, -0.35, z - 0.35 * (y - 2.04)); // dorsal side
       const bands = smooth(0.55, 0.85, 0.5 + 0.5 * Math.sin(y * 9 + Math.abs(x) * 5 + 2 * fbm(x * 2, y * 2, z * 2, 2)));
-      let o = tint(c, 0x6e747c, back * (0.3 + 0.5 * bands));
-      o = tint(o, 0xb4b6b0, smooth(0.25, 0.65, z - 0.2 * (2.34 - y)) * smooth(2.44, 1.64, y) * 0.5); // belly / chest
+      let o = tint(c, 0x5a5248, back * (0.3 + 0.5 * bands));
+      o = tint(o, 0xb2a690, smooth(0.25, 0.65, z - 0.2 * (2.34 - y)) * smooth(2.44, 1.64, y) * 0.5); // belly / chest
       o = tint(o, 0x5e6268, smooth(0.2, 0.7, fbm(x * 4, y * 4, z * 4, 3)) * 0.35);
       return tint(o, 0x4a3a2c, smooth(0.7, 0.0, y) * 0.55); // dusty lower legs
     },
@@ -123,17 +123,26 @@ export default function juggernaut() {
   // hide folds sculpted into the body field itself (smooth-unioned ridges, not separate shards): forearm creases,
   // nape rolls and lower-back folds
   const onSkin = (c, d) => { let q = 0; while (q < 1 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q)); };
-  const ring = (cx, axis, a0, a1, n, r, bone) => {
-    const pts = [];
-    for (let k = 0; k <= n; k++) { const an = a0 + (a1 - a0) * (k / n); const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : axis === 'y' ? [Math.sin(an), 0, Math.cos(an)] : [Math.sin(an), Math.cos(an), 0]; pts.push(add(onSkin(cx, d), mul(d, -0.012))); }
-    return chain(pts, r, r * 0.8, { bone, mat: hide, k: 0.035 });
+  // ring(centre, axis, arc, n, radius, bone, tilt): a fold of hide round a limb or the trunk; `tilt` slants it
+  // along the axis (diagonal creases), radius swells and thins along the arc so no two folds look stamped
+  const ring = (cx, axis, a0, a1, n, r, bone, tilt = 0, seed = 0) => {
+    const pts = [], ax = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+    for (let k = 0; k <= n; k++) {
+      const an = a0 + (a1 - a0) * (k / n);
+      const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : axis === 'y' ? [Math.sin(an), 0, Math.cos(an)] : [Math.sin(an), Math.cos(an), 0];
+      const c = add(cx, mul(ax, tilt * Math.sin(an) + 0.02 * Math.sin(an * 3 + seed)));
+      pts.push(add(onSkin(c, d), mul(d, -0.012)));
+    }
+    return chain(pts, r, r * 0.55, { bone, mat: hide, k: 0.035 });
   };
   const folds = [];
-  for (let sgn of [1, -1]) for (const [x, i] of [[1.5, 0], [1.58, 1], [1.66, 2]]) folds.push(ring(mx([x, 2.34, 0.32], sgn), 'x', -0.3, Math.PI + 0.3, 14, 0.075 - i * 0.01, `lowerarm_${sgn > 0 ? 'l' : 'r'}`));
-  // thigh folds: heavy rolls of hide round the top of each thigh, where the leg meets the belly
-  for (let sgn of [1, -1]) for (const [y, i] of [[1.2, 0], [1.08, 1]]) folds.push(ring([sgn * (0.4 + i * 0.01), y, -0.12 + i * 0.03], 'y', -1.9, 1.9, 14, 0.075 - i * 0.012, `thigh_${sgn > 0 ? 'l' : 'r'}`));
-  for (const [y, z] of [[2.44, 0.56], [2.37, 0.65]]) folds.push(ring([0, y, z], 'z', -1.1, 1.1, 12, 0.065, 'neck_01'));
-  for (const y of [1.8, 1.92]) folds.push(ring([0, y, -0.25], 'z', -1.0, 1.0, 12, 0.06, 'spine_01'));
+  for (let sgn of [1, -1]) for (const [x, a0, a1, r, t, sd] of [[1.47, -0.1, 2.6, 0.07, 0.09, 1], [1.6, 0.6, 3.6, 0.055, -0.07, 2], [1.7, -0.6, 1.4, 0.05, 0.05, 3]])
+    folds.push(ring(mx([x, 2.34, 0.32], sgn), 'x', a0, a1, 12, r, `lowerarm_${sgn > 0 ? 'l' : 'r'}`, t * sgn, sd)); // forearm: slanted, partial, uneven
+  for (let sgn of [1, -1]) for (const [y, a0, a1, r, t, sd] of [[1.22, -1.6, 1.2, 0.07, 0.1, 4], [1.04, -0.6, 2.0, 0.055, -0.08, 5]])
+    folds.push(ring([sgn * 0.4, y, -0.12 + (1.22 - y) * 0.2], 'y', a0 * sgn, a1 * sgn, 12, r, `thigh_${sgn > 0 ? 'l' : 'r'}`, t, sd)); // thigh: diagonal rolls
+  folds.push(ring([0, 2.44, 0.56], 'z', -1.2, 0.8, 12, 0.065, 'neck_01', 0.08, 6));
+  folds.push(ring([0, 2.36, 0.66], 'z', -0.5, 1.3, 10, 0.05, 'neck_01', -0.06, 7));
+  folds.push(ring([0, 1.84, -0.25], 'z', -1.1, 0.7, 12, 0.06, 'spine_01', 0.1, 8));
   for (const f of folds) body.add(f);
   // riveted plates on the shoulders and flanks: domed iron plates pressed onto the hide, a dark forged rim and a
   // rivet ring, all in their own part (a conforming |dist| shell shredded under decimation)

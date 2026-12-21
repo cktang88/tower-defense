@@ -334,7 +334,7 @@ function bakeFlight(kind, cfg, T, mode) {
           const sgn = sd === 'L' ? 1 : -1;
           addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, sgn * st * cfg.wing).invert()); // undo the arm stroke
           addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -0.7 + 0.1 * st).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 0.9)));
-          addWorldRot(T, L, wi, new Quaternion().setFromAxisAngle(Zv, -sgn * st * cfg.wing * 0.9).multiply(new Quaternion().setFromAxisAngle(Y, sgn * -0.25)));
+          addWorldRot(T, L, wi, new Quaternion().setFromAxisAngle(Zv, -sgn * (st * (st < 0 ? cfg.wingUp ?? cfg.wing : cfg.wing) * 0.9 + (cfg.wingBias ?? 0))).multiply(new Quaternion().setFromAxisAngle(Y, sgn * -0.25)));
         }
       }
       for (let k = 1; k <= 4; k++) {

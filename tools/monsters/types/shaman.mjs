@@ -21,7 +21,14 @@ export default function shaman() {
       // skin breakup: dark blotches, pale scar flecks
       o = tint(o, 0x0c2024, smooth(0.1, 0.45, fbm(x * 6 + 4, y * 6, z * 6, 2)) * 0.7); // big dark blotches
       o = tint(o, 0xa8c8b8, smooth(0.38, 0.52, fbm(x * 30, y * 30, z * 30, 2)) * 0.6);
-      o = tint(o, 0x6a3a2a, smooth(0.25, 0.55, fbm(x * 11 + 9, y * 11, z * 11, 2)) * 0.35); // ochre war-paint smears
+      // bold bone-white war paint that reads at 25-40 px: two chest bands, arm bands at shoulder and forearm,
+      // and stripes down the face over the eyes; red-ochre band across the belly
+      const ax = Math.abs(x);
+      const chest = (Math.abs(y - 1.3) < 0.022 || Math.abs(y - 1.22) < 0.018) && z > 0.0 && ax < 0.2;
+      const arms = (Math.abs(ax - 0.34) < 0.022 || Math.abs(ax - 0.64) < 0.02) && y > 1.38;
+      const face = Math.abs(ax - 0.04) < 0.012 && y > 1.56 && y < 1.7 && z > 0.28;
+      o = tint(o, 0xeee4cc, chest || arms || face ? 0.92 : 0);
+      o = tint(o, 0xa8301c, Math.abs(y - 1.1) < 0.025 && z > 0.02 ? 0.85 : 0);
       return o;
     },
   });

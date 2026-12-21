@@ -13,13 +13,14 @@ export default function orc() {
   };
   const rig = humanoid(L);
   const skin = mat(0x7ba548, {
-    r: 0.6, name: 'skin', paint: (x, y, z, c) => {
+    r: 0.6, name: 'skin', mottle: 0.3, paint: (x, y, z, c) => {
       let o = c;
       o = tint(o, 0x3c5222, smooth(0.0, -0.1, z - 0.3 * (y - 1.2)) * 0.5); // darker back
       o = tint(o, 0x2e3a1a, smooth(0.6, 0.2, y) * 0.5); // dark shins
       o = tint(o, 0xa8c070, smooth(1.3, 1.6, y) * smooth(-0.05, 0.1, z) * 0.35); // sunlit shoulders and head
       o = tint(o, 0x7f9450, smooth(0.08, 0.16, z) * smooth(1.1, 1.25, y) * 0.45); // lit pec planes
-      o = tint(o, 0x34481c, smooth(0.2, 0.6, fbm(x * 12, y * 12, z * 12, 2)) * 0.4);
+      o = tint(o, 0x2c3c16, smooth(0.1, 0.5, fbm(x * 12, y * 12, z * 12, 2)) * 0.6); // blotchy hide
+      o = tint(o, 0x8a6a3a, smooth(0.3, 0.6, fbm(x * 5 + 3, y * 5, z * 5, 2)) * 0.3); // warm scar / dirt patches
       // white war-paint hand print on the right pec and stripes on the forearms
       const hp = Math.hypot(x + 0.1, y - 1.3) < 0.055 && z > 0.1 ? 1 : 0;
       o = tint(o, 0xd8d0c0, hp * 0.8);
@@ -56,19 +57,21 @@ export default function orc() {
   body.add(P.cap([0, 1.45, 0.08], [0, 1.53, 0.2], 0.09, 0.08, { bone: 'neck_01', mat: skin, k: 0.06 })); // thick short neck, thrust forward
   // ---- head (cranium + jaw ~0.32 m = H/5.9), low and forward between the traps
   const hb = { bone: 'Head' };
-  body.add(P.ell([0, 1.620, 0.210], [0.1, 0.11, 0.115], eul(-0.2, 0, 0), { ...hb, mat: skin, k: 0.04 }));
-  body.add(P.ell([0, 1.625, 0.295], [0.105, 0.03, 0.045], eul(0.25, 0, 0), { ...hb, mat: skin, k: 0.02 })); // heavy brow
-  body.add(P.sphere([0, 1.595, 0.320], 0.028, { op: 'sub', ...hb, mat: lips, k: 0.02 })); // brow furrow between the eyes
-  body.pair((s) => P.ell([s * 0.06, 1.555, 0.280], [0.04, 0.035, 0.04], null, { ...hb, mat: skin, k: 0.025 })); // cheekbones
-  body.add(P.ell([0, 1.560, 0.330], [0.035, 0.03, 0.035], eul(0.3, 0, 0), { ...hb, mat: skin, k: 0.02 })); // flat broad nose
-  body.pair((s) => P.sphere([s * 0.018, 1.545, 0.355], 0.008, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // nostrils
-  body.add(P.ell([0, 1.485, 0.275], [0.1, 0.055, 0.085], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.03 })); // massive underbite jaw
-  body.add(P.ell([0, 1.515, 0.345], [0.06, 0.008, 0.02], null, { op: 'sub', ...hb, mat: lips, k: 0.008 })); // mouth line
-  body.pair((s) => chain(bez([s * 0.045, 1.500, 0.330], [s * 0.05, 1.540, 0.350], [s * 0.07, 1.580, 0.330], 3), 0.014, 0.004, { ...hb, mat: tusk, k: 0.004 })); // tusks
-  body.pair((s) => eye([s * 0.04, 1.590, 0.305], 0.014, { bone: 'Head', socket: lips, eye: eyeM }));
-  body.pair((s) => ear([s * 0.09, 1.600, 0.210], [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: lips, up: [0, 0.5, 1], k: 0.015 }));
+  // the whole head built at 85 % about the jaw hinge (was ~H/4.8 tall; reference orcs run H/5.5-6)
+  const HC = [0, 1.5, 0.24], hs = (p) => [p[0] * 0.85, HC[1] + (p[1] - HC[1]) * 0.85, HC[2] + (p[2] - HC[2]) * 0.85];
+  body.add(P.ell(hs([0, 1.620, 0.210]), [0.085, 0.0935, 0.0978], eul(-0.2, 0, 0), { ...hb, mat: skin, k: 0.04 }));
+  body.add(P.ell(hs([0, 1.625, 0.295]), [0.0892, 0.0255, 0.0382], eul(0.25, 0, 0), { ...hb, mat: skin, k: 0.02 })); // heavy brow
+  body.add(P.sphere(hs([0, 1.595, 0.320]), 0.028, { op: 'sub', ...hb, mat: lips, k: 0.02 })); // brow furrow between the eyes
+  body.pair((s) => P.ell(hs([s * 0.06, 1.555, 0.280]), [0.034, 0.0298, 0.034], null, { ...hb, mat: skin, k: 0.025 })); // cheekbones
+  body.add(P.ell(hs([0, 1.560, 0.330]), [0.0298, 0.0255, 0.0298], eul(0.3, 0, 0), { ...hb, mat: skin, k: 0.02 })); // flat broad nose
+  body.pair((s) => P.sphere(hs([s * 0.018, 1.545, 0.355]), 0.008, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // nostrils
+  body.add(P.ell(hs([0, 1.485, 0.275]), [0.085, 0.0467, 0.0723], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.03 })); // massive underbite jaw
+  body.add(P.ell(hs([0, 1.515, 0.345]), [0.051, 0.0068, 0.017], null, { op: 'sub', ...hb, mat: lips, k: 0.008 })); // mouth line
+  body.pair((s) => chain(bez(hs([s * 0.045, 1.500, 0.330]), hs([s * 0.05, 1.540, 0.350]), hs([s * 0.07, 1.580, 0.330]), 3), 0.014, 0.004, { ...hb, mat: tusk, k: 0.004 })); // tusks
+  body.pair((s) => eye(hs([s * 0.04, 1.590, 0.305]), 0.014, { bone: 'Head', socket: lips, eye: eyeM }));
+  body.pair((s) => ear(hs([s * 0.09, 1.600, 0.210]), [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: lips, up: [0, 0.425, 0.85], k: 0.015 }));
   // topknot: shaved skull with a black braided crest running back
-  body.add(chain(bez([0, 1.730, 0.220], [0, 1.770, 0.100], [0, 1.640, -0.020], 5), 0.035, 0.018, { ...hb, mat: hair, k: 0.02, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
+  body.add(chain(bez(hs([0, 1.730, 0.220]), hs([0, 1.770, 0.100]), hs([0, 1.640, -0.020]), 5), 0.035, 0.018, { ...hb, mat: hair, k: 0.02, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
   // ---- limbs: heavy arms, big fists, thick legs
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.125, upper: 0.085, fore: 0.095, wrist: 0.058 }, { mat: skin, k: 0.03, kTorso: 0.06 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.13, palm: 0.076, fing: 0.028, flen: 0.15, grip: sd === 'r' ? 0.85 : 0.6 }, { mat: skin }));
@@ -103,6 +106,12 @@ export default function orc() {
     mus(mx([0.135, 0.72, 0.0], s), mx([1, 0, 0.3], s), [0.05, 0.14, 0.07], null, `thigh_${sd}`), // vastus lateralis
     mus(mx([0.12, 0.58, 0.0], s), mx([-0.6, 0, 1], s), [0.045, 0.06, 0.045], null, `thigh_${sd}`), // teardrop above the knee
     P.cap(mx([0.965, 1.47, -0.035], s), mx([0.965, 1.47, 0.06], s), 0.016, 0.016, { bone: `hand_${sd}`, mat: skin, k: 0.01 }), // knuckles
+  ]);
+  // separation grooves cut after the muscle bellies: deltoid / biceps, biceps / triceps, and between the quads
+  body.pair((s, sd) => [
+    P.cap(onSkin(mx([0.39, 1.47, 0], s), [0, 0.35, 1], -0.004), onSkin(mx([0.45, 1.39, 0], s), [0, -0.2, 1], -0.004), 0.013, 0.011, { op: 'sub', bone: `upperarm_${sd}`, mat: lips, k: 0.012 }),
+    P.cap(onSkin(mx([0.42, 1.44, 0], s), mx([0, 0, 1], s).map((v, i) => (i === 0 ? 0 : v)).map((v, i) => (i === 1 ? -1 : 0)), -0.004), onSkin(mx([0.58, 1.44, 0], s), [0, -1, 0], -0.004), 0.011, 0.01, { op: 'sub', bone: `upperarm_${sd}`, mat: lips, k: 0.01 }),
+    P.cap(onSkin(mx([0.165, 0.83, 0], s), [0, 0, 1], -0.004), onSkin(mx([0.15, 0.6, 0], s), [0, 0, 1], -0.004), 0.012, 0.01, { op: 'sub', bone: `thigh_${sd}`, mat: lips, k: 0.012 }),
   ]);
   const strap = (pts, r, o) => chain(pts, r, r, o);
   // own part: in the gear part the fur collar took nearly the whole decimation budget and the straps vanished

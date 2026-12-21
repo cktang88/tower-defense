@@ -177,9 +177,9 @@ export default function boss() {
   // ---- war cape from the shoulders to the calves
   const capeP = new Part('cape', { smooth: 10 });
   capeP.add(P.fn((x, y, z) => {
-    const zz = -0.2 - 0.07 * (1.95 - y) - 0.02 * Math.sin(x * 14 + y * 3); // drapes back and out as it falls
+    const zz = -0.2 - 0.07 * (1.95 - y) - (0.012 + 0.035 * smooth(1.9, 0.9, y)) * Math.sin(x * 16 + Math.sin(y * 2) * 1.5); // drapes back, deep vertical folds opening toward the hem
     const half = 0.3 + (1.95 - y) * 0.07;
-    const slab = Math.abs(z - zz) - 0.014;
+    const slab = (Math.abs(z - zz) - 0.014) * 0.7; // (fold slope: keep the field conservative)
     const side = Math.abs(x) - half;
     const top = y - 1.96;
     const hem = 0.42 + 0.07 * noise3(x * 12, 0, 1.3) + 0.04 * Math.abs(Math.sin(x * 22)) - y;
@@ -199,7 +199,7 @@ export default function boss() {
     const body_ = Math.max(Math.abs(px - w0 * 0.25) - w0, -u, u - 1.15);
     const tip = (pz - 1.35) + (px + 0.07) * 0.9; // chisel tip angled back
     const toEdge = (w0 * 1.25) - px; // distance from the cutting edge (+X side)
-    const th = Math.abs(py) - (0.006 + 0.022 * Math.min(1, Math.max(0, toEdge / 0.09))); // bevel
+    const th = Math.abs(py) - (0.004 + 0.03 * Math.min(1, Math.max(0, toEdge / 0.15))); // bevel
     return Math.max(body_, tip, th);
   }, [G[0] - 0.4, G[1] - 0.03, G[2] + 0.18, G[0] + 0.4, G[1] + 0.03, G[2] + 1.4], { bone: 'hand_r', mat: blademat }));
   // molten edge on the cutting side (-X = down when the blade is raised overhead; reads as the bright rim)

@@ -17,7 +17,7 @@ export default function burrower() {
   const rig = humanoid(L);
   // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
   const chitin = mat(0x8fa4bc, {
-    r: 0.42, m: 0.1, wear: 1.4, dirt: 1.1, mottle: 0.2, name: 'chitin',
+    r: 0.3, m: 0.15, wear: 2.4, dirt: 1.8, mottle: 0.2, name: 'chitin', // bright edge sheen on the plate rims, dark seams between
     paint: (x, y, z, c) => tint(tint(tint(c, 0x263246, smooth(0.6, 0.35, y) * 0.7), 0xdce6f0, smooth(0.72, 0.85, y) * 0.4), 0x223044, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
   });
   const belly = mat(0xb06038, { r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });

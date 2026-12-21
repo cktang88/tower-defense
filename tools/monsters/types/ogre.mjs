@@ -82,13 +82,18 @@ export default function ogre() {
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
   // hard planes on the soft mass: a flat lower-belly shelf and a crease under the chest
   body.add(Pw.box([0, 1.7, 0.4], [0.3, 0.1, 0.08], eul(0.35, 0, 0), 0.06, { bone: 'spine_01', mat: skin, k: 0.06 }));
-  body.add(Pw.box([0, 2.06, 0.46], [0.32, 0.014, 0.1], eul(0.25, 0, 0), 0.01, { op: 'sub', bone: 'spine_02', mat: skin, k: 0.03 }));
+  body.add(Pw.box([0, 1.9, 0.38], [0.3, 0.06, 0.14], eul(0.12, 0, 0), 0.05, { bone: 'spine_01', mat: skin, k: 0.05 })); // gut shelf with a flat top face (seen from the gameplay camera)
+  body.add(Pw.box([0, 2.04, 0.46], [0.34, 0.025, 0.12], eul(0.25, 0, 0), 0.012, { op: 'sub', bone: 'spine_02', mat: skin, k: 0.03 })); // deep crease under the chest
+  body.add(Pw.sphere([0, 1.78, 0.5], 0.03, { op: 'sub', bone: 'spine_01', mat: skin, k: 0.02 })); // navel
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.27, upper: 0.17, fore: 0.2, wrist: 0.12 }, { mat: skin, k: 0.06, kTorso: 0.14 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.2, palm: 0.13, fing: 0.046, flen: 0.22, claw: 0.04, grip: sd === 'r' ? 0.85 : 0.55 }, { mat: skin, claw: nail }));
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.26, knee: 0.17, calf: 0.19, ankle: 0.12 }, { mat: skin, k: 0.1, kHip: 0.14 }));  // high blend: one muscled mass, not stacked lumps
   // hard planes after the soft leg mass: a flat quadriceps plane down the front of each thigh, flat-faced kneecaps,
   // a shin plane and tibial crest
   body.pair((s, sd) => Pw.box([s * 0.35, 1.18, 0.21], [0.15, 0.22, 0.05], eul(-0.12, 0, 0), 0.04, { bone: `thigh_${sd}`, mat: skin, k: 0.06 }));
+  body.pair((s, sd) => Pw.box([s * 0.52, 1.15, 0.05], [0.04, 0.2, 0.13], eul(0, 0, s * -0.1), 0.03, { bone: `thigh_${sd}`, mat: skin, k: 0.05 })); // outer thigh plane
+  body.pair((s, sd) => Pw.ell([s * 0.39, 0.62, -0.06], [0.15, 0.17, 0.1], null, { bone: `calf_${sd}`, mat: skin, k: 0.06 })); // calf belly behind the flat shin
+  body.pair((s, sd) => Pw.box([s * 0.47, 0.58, 0.05], [0.035, 0.18, 0.1], eul(0, 0, s * -0.05), 0.025, { bone: `calf_${sd}`, mat: skin, k: 0.04 })); // outer calf plane
   body.pair((s, sd) => Pw.box([s * 0.37, 0.86, 0.29], [0.085, 0.095, 0.04], eul(0.1, 0, 0), 0.035, { bone: `calf_${sd}`, mat: skin, k: 0.02 })); // kneecaps: broad, flat-faced
   body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.2], [0.07, 0.24, 0.035], eul(0.26, 0, 0), 0.012, { bone: `calf_${sd}`, mat: skin, k: 0.015 })); // shin: a flat bony plane down the front
   body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.225], [0.012, 0.22, 0.02], eul(0.26, 0, 0.785), 0.006, { bone: `calf_${sd}`, mat: skin, k: 0.012 })); // tibial crest

@@ -36,7 +36,11 @@ export default function imp() {
       let o = tint(c, 0x5a160e, smooth(0.0, -0.08, z - 0.3 * (y - 0.6)) * 0.6);
       o = tint(o, 0xe8a070, smooth(0.04, 0.1, z) * smooth(0.6, 0.75, y) * 0.35);
       o = tint(o, 0x2a0a08, smooth(0.3, 0.08, y) * 0.6);
-      return tint(o, 0x6a1a10, smooth(0.25, 0.65, fbm(x * 30, y * 30, z * 30, 2)) * 0.4);
+      o = tint(o, 0x6a1a10, smooth(0.25, 0.65, fbm(x * 30, y * 30, z * 30, 2)) * 0.5);
+      // dark tiger-striping across the back, shoulders and thighs; pale belly scales (read at 25-40 px)
+      const stripe = smooth(0.55, 0.85, Math.sin(y * 70 + Math.abs(x) * 25 + 3 * fbm(x * 6, y * 6, z * 6, 2)));
+      o = tint(o, 0x2a0806, stripe * smooth(0.02, -0.06, z - 0.3 * (y - 0.6)) * 0.75);
+      return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
     },
   });
   const dark = mat(0x1a0806, { r: 0.8 });
@@ -146,6 +150,6 @@ export default function imp() {
     kind: 'imp', height: 1.0, rig, voxel: 0.0026,
     parts: [body, tail, flames, wing],
     lod0: 4800, lod1: 600, gradLo: 0.55, gradTop: 0.9,
-    anim: { fly: { wing: 0.75 } }, // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
+    anim: { fly: { wing: 0.85, wingUp: 0.3, wingBias: 0.4 } }, // full downstroke, short upstroke: the wings never rise above the head as edge-on boards // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
   };
 }

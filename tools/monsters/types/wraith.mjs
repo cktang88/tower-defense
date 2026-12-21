@@ -31,10 +31,10 @@ export default function wraith() {
   const body = new Part('body', { smooth: 30 });
   // cowl and torn mantle over the shoulders and upper chest only; below it the body is bare bone: a slim ribcage
   // and a spine column that thins into tattered strips (no robed belly)
-  body.add(P.ell([0, 1.47, 0.0], [0.23, 0.08, 0.13], null, { bone: 'spine_03', mat: robe, k: 0.05 }));
-  body.add(P.ell([0, 1.39, -0.01], [0.17, 0.11, 0.12], null, { bone: 'spine_03', mat: robe, k: 0.04, disp: DISP.folds(0.008, 25), dispAmp: 0.008 }));
+  body.add(P.ell([0, 1.48, -0.01], [0.13, 0.06, 0.1], null, { bone: 'spine_03', mat: robe, k: 0.04 })); // narrow cowl collar
+  body.add(P.ell([0, 1.4, -0.06], [0.12, 0.11, 0.06], null, { bone: 'spine_03', mat: robe, k: 0.03, disp: DISP.folds(0.008, 25), dispAmp: 0.008 })); // cowl falling down the back only
   for (let i = 0; i < 6; i++) { // ragged mantle hem: points hanging off the mantle
-    const a = (i / 5 - 0.5) * 2.8, p0 = [Math.sin(a) * 0.16, 1.33, Math.cos(a) * 0.11 - 0.01];
+    const a = Math.PI + (i / 5 - 0.5) * 1.8, p0 = [Math.sin(a) * 0.11, 1.33, Math.cos(a) * 0.06 - 0.06]; // hem only behind
     body.add(chain([p0, add(p0, [Math.sin(a) * 0.02, -0.07 - (i % 2) * 0.04, -0.01])], 0.032, 0.012, { bone: 'spine_03', mat: robe, k: 0.02 }));
   }
   for (let i = 0; i < 5; i++) { // ribs: arcs from the spine round to the sternum, shrinking downward
@@ -68,8 +68,9 @@ export default function wraith() {
     const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s);
     const ua = `upperarm_${sd}`, la = `lowerarm_${sd}`;
     return [
-      P.cap(S, lerp3(S, E, 0.95), 0.07, 0.085, { bone: ua, mat: robe, k: 0.03, disp: DISP.folds(0.006, 30), dispAmp: 0.006 }), // sleeve
-      P.cap(E, lerp3(E, W, 0.22), 0.1, 0.08, { bone: la, mat: robe, k: 0.02, disp: DISP.folds(0.008, 26), dispAmp: 0.008 }), // torn cuff
+      P.sphere(S, 0.035, { bone: ua, mat: boneM, k: 0.008 }), // shoulder ball
+      P.cap(S, E, 0.022, 0.018, { bone: ua, mat: boneM, k: 0.006 }), // humerus
+      chain([add(S, [0, -0.01, 0]), add(lerp3(S, E, 0.5), [0, -0.06, -0.01]), add(lerp3(S, E, 0.7), [0, -0.12, -0.03])], 0.03, 0.006, { bone: ua, mat: robe, k: 0.01 }), // a rag of sleeve hanging off the arm
       P.sphere(add(E, [s * 0.02, 0, -0.02]), 0.03, { bone: la, mat: boneM, k: 0.008 }), // elbow knob
       P.cap(lerp3(E, W, 0.15), W, 0.022, 0.018, { bone: la, mat: boneM, k: 0.006 }), // radius
       P.cap(add(lerp3(E, W, 0.15), [0, -0.02, 0.016]), add(W, [0, -0.014, 0.014]), 0.016, 0.013, { bone: la, mat: boneM, k: 0.005 }), // ulna
@@ -83,17 +84,17 @@ export default function wraith() {
   const shroud = new Part('shroud', { smooth: 30, floor: false, share: 1.6 }); // thin ribbons need budget or decimation shatters them
   const sweep = (y) => -0.34 * smooth(1.15, 0.15, y) ** 1.5;
   const strips = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.2, top = i % 2 ? 1.3 : 1.24, end = 0.3 + ((i * 37) % 9) * 0.04 + (Math.cos(a) > 0.3 ? 0.15 : 0);
-    strips.push({ a, top, end, w: 0.11 + (i % 3) * 0.02 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.2, top = i % 2 ? 1.28 : 1.2, end = 0.25 + ((i * 37) % 11) * 0.04 + (Math.cos(a) > 0.3 ? 0.15 : 0);
+    strips.push({ a, top, end, w: 0.058 + (i % 3) * 0.014 }); // narrow, but enough area to hold 3:1 on snow
   }
-  strips.push({ a: Math.PI, top: 1.0, end: 0.22, w: 0.07, spine: true }); // the spine's own trailing rag
+  strips.push({ a: Math.PI, top: 1.0, end: 0.2, w: 0.045, spine: true }); // the spine's own trailing rag
   const segsB = [[1.35, 0.78, 'pelvis'], [0.84, 0.44, 'thigh_l'], [0.5, 0.0, 'calf_l']];
   for (const st of strips) {
-    const rr = (y) => (st.spine ? 0.07 : 0.15) * (0.65 + 0.35 * smooth(0.4, 1.2, y));
+    const rr = (y) => (st.spine ? 0.06 : 0.11) * (0.6 + 0.4 * smooth(0.4, 1.2, y)); // a narrow column under the ribs
     const fn = (x, y, z) => {
       const lo = smooth(1.15, 0.4, y); // motion grows toward the hem
-      const aa = st.a + 0.35 * Math.sin(y * 5.5 + st.a * 3) * lo; // sideways wave round the body
+      const aa = st.a + 0.5 * Math.sin(y * 6 + st.a * 3) * lo; // sideways wave round the body
       const tw = 0.45 * Math.sin(y * 3.2 + st.a * 2) * lo; // ribbon twist
       const cx = Math.sin(aa) * rr(y), cz = Math.cos(aa) * rr(y) + sweep(y);
       const dx = x - cx, dz = z - cz;
