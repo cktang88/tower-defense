@@ -99,6 +99,23 @@ const newDmgRecord = (): Record<ElementId, number> => ({ fire: 0, frost: 0, ligh
 export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number; atk: number }
 export interface Post { id: number; x: number; z: number; dmg: number; soldiers: Soldier[] }
 
+/** Full damage ledger for the one enemy the player is inspecting (World.watch). */
+export interface Watch {
+  serial: number;
+  /** pre-mitigation damage aimed at it, hp damage dealt, damage soaked by wards, hits landed, projectiles phased through */
+  raw: number; dealt: number; shield: number; hits: number; dodged: number;
+  biggest: number; biggestEl: ElementId | ''; biggestTower: number;
+  byTower: Map<number, number>;
+  /** set on death: killer tower id (0 = spell/hero/none), element, fell into the chasm, world time */
+  killedBy: number; killEl: ElementId | ''; fell: boolean; diedAt: number;
+  /** lives it cost if it reached the Heart */
+  leaked: number;
+}
+export const newWatch = (serial: number): Watch => ({
+  serial, raw: 0, dealt: 0, shield: 0, hits: 0, dodged: 0, biggest: 0, biggestEl: '', biggestTower: -1,
+  byTower: new Map(), killedBy: -1, killEl: '', fell: false, diedAt: -1, leaked: 0,
+});
+
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -155,6 +172,20 @@ export class World implements HordeView {
   eNextHold = new Float64Array(MAX_ENEMIES);
   private eHoldTick = new Float64Array(MAX_ENEMIES);
   eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
+  // ---- inspector tallies (read-only for gameplay; one or two writes per hurt) ----
+  /** hp damage taken since spawn, its biggest single hit, and the per-element split (index i * 7 + ELEMENT_INDEX) */
+  eDmgTaken = new Float32Array(MAX_ENEMIES); eBigHit = new Float32Array(MAX_ENEMIES);
+  eDmgEl = new Float32Array(MAX_ENEMIES * 7);
+  /** heaviest hitter, Misra-Gries style (one counter): exact when one tower did most of the work */
+  eTopTower = new Int32Array(MAX_ENEMIES); eTopW = new Float32Array(MAX_ENEMIES);
+  /** warband key (same wave, kind, road and affixes) and the rift (path index) it came through */
+  eGroup = new Uint16Array(MAX_ENEMIES); eRift = new Int8Array(MAX_ENEMIES);
+  /** warband key stamped on the next spawn (spawner, summons inherit the summoner's) */
+  private spawnGroupCur = 0;
+  /** kills per enemy type this run (bestiary) */
+  killsByType = new Uint32Array(ENEMY_TYPES.length);
+  /** the one enemy (by serial; 0 = none) whose damage the inspector tallies in full */
+  watch: Watch = newWatch(0);
   private free: number[] = [];
   /** path-segment hints for pathPointHint (look-ahead point, current point); results are identical to pathPoint */
   private eSegA = new Int32Array(MAX_ENEMIES);
@@ -296,6 +327,8 @@ export class World implements HordeView {
     this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
     this.eGoldMul[i] = 1;
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
+    this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
+    this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = path % this.map.paths.length;
     if (i >= this.eCount) this.eCount = i + 1;
     this.aliveCount++;
     return i;
@@ -461,7 +494,9 @@ export class World implements HordeView {
       this.eTimer[i] -= dt;
       if (this.eTimer[i] <= 0 && this.ePath[i] >= 0) {
         this.eTimer[i] = 3;
+        this.spawnGroupCur = this.eGroup[i];
         for (let k = 0; k < 6; k++) this.spawn(0, this.ePath[i], 0, 1 + this.time / 600, Math.max(0, this.eS[i] - 2));
+        this.spawnGroupCur = 0;
       }
     }
     if (def.burrows) {
@@ -866,6 +901,7 @@ export class World implements HordeView {
     const def = ENEMY_TYPES[this.eType[i]];
     const x = this.eX[i], y = this.eY[i], z = this.eZ[i];
     const path = Math.max(0, this.ePath[i]);
+    this.spawnGroupCur = this.eGroup[i]; // reinforcements join the boss's warband
     if (phase === 1) {
       // War Cry: silences nearby towers and quickens the march
       let silenced = 0;
@@ -885,6 +921,7 @@ export class World implements HordeView {
       this.events.push({ t: 'cast', spell: 'storm', element: 'arcane', x0: x, y0: y, z0: z, x1: x, y1: y + 12, z1: z, power: 2 });
       this.announcements.push(`☠ ${def.name} makes a Last Stand — bone shield and wraiths!`);
     }
+    this.spawnGroupCur = 0;
   }
 
   /** after a throw, find the closest point on the enemy's road again */
@@ -905,6 +942,7 @@ export class World implements HordeView {
     const lives = Math.ceil(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak);
     this.lives -= lives;
     this.stats.leaked++;
+    if (this.eSerial[i] === this.watch.serial) this.watch.leaked = lives;
     this.events.push({ t: 'leak', x: this.eX[i], y: this.eY[i], z: this.eZ[i], lives });
     this.eDying[i] = 0;
     this.release(i);
@@ -1015,11 +1053,14 @@ export class World implements HordeView {
     if (this.eAir[i]) dmg *= 1.25;
     if (this.eVuln[i] > 0) dmg *= 1.3;
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
-    if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) return 0; // phased
+    const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
+    if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) { if (W) W.dodged++; return 0; } // phased
+    if (W) { W.raw += amount; W.hits++; }
     if (this.eShield[i] > 0) {
       const ab = Math.min(this.eShield[i], dmg);
       this.eShield[i] -= ab;
       dmg -= ab;
+      if (W) W.shield += ab;
       if (dmg <= 0) return 0;
     }
     this.eHp[i] -= dmg;
@@ -1032,9 +1073,29 @@ export class World implements HordeView {
     if (dmg > this.stats.biggestHit) this.stats.biggestHit = dmg;
     if (tower) tower.damageDealt += dmg;
     this.eDmgAcc[i] += dmg;
+    this.tally(i, dmg, element, towerId, W);
     if (crit) this.eDmgCrit[i] = 1;
     if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false);
     return dmg;
+  }
+
+  /** inspector bookkeeping for one landed hit (no gameplay effect) */
+  private tally(i: number, dmg: number, element: ElementId, towerId: number, W: Watch | null) {
+    this.eDmgTaken[i] += dmg;
+    this.eDmgEl[i * 7 + ELEMENT_INDEX[element]] += dmg;
+    if (dmg > this.eBigHit[i]) this.eBigHit[i] = dmg;
+    if (this.eTopTower[i] === towerId) this.eTopW[i] += dmg;
+    else if ((this.eTopW[i] -= dmg) < 0) { this.eTopTower[i] = towerId; this.eTopW[i] = -this.eTopW[i]; }
+    if (W) {
+      W.dealt += dmg;
+      W.byTower.set(towerId, (W.byTower.get(towerId) ?? 0) + dmg);
+      if (dmg > W.biggest) { W.biggest = dmg; W.biggestEl = element; W.biggestTower = towerId; }
+    }
+  }
+
+  /** start tallying one enemy in full for the inspector (slot index; -1 stops) */
+  inspect(i: number) {
+    this.watch = newWatch(i >= 0 ? this.eSerial[i] : 0);
   }
 
   /** applies element statuses for a direct hit */
@@ -1118,6 +1179,8 @@ export class World implements HordeView {
     const burning = this.eBurn[i] > 0;
     const venom = this.ePoison[i];
     const champion = this.eAffix[i] !== 0;
+    this.killsByType[this.eType[i]]++;
+    if (this.eSerial[i] === this.watch.serial) { const W = this.watch; W.killedBy = towerId; W.killEl = element; W.fell = fell; W.diedAt = this.time; }
     // gold
     const base = def.gold * this.waveGoldMul;
     let g = base * this.eGoldMul[i];
@@ -1181,7 +1244,7 @@ export class World implements HordeView {
         this.eFx[j] |= 8;
       }
     }
-    if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]);
+    if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) { this.spawnGroupCur = this.eGroup[i]; for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]); this.spawnGroupCur = 0; }
     if (this.eAffix[i] & AFFIX.molten) this.events.push({ t: 'explode', x, y: y + 1, z, element: 'fire', radius: 3 });
     if (this.eAffix[i] & AFFIX.vampiric) {
       this.near(x, z, 6);
@@ -2240,8 +2303,10 @@ export class World implements HordeView {
     const q = this.spawnQueue;
     while (q.length && q[q.length - 1].at <= this.spawnClock) {
       const o = q.pop()!;
-      if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { o.at += 0.25; q.push(o); break; }
+      this.spawnGroupCur = 1 + ((this.waveNo * 977 + o.type * 131 + o.path * 31 + o.affix * 7) % 65535);
+      if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { o.at += 0.25; q.push(o); this.spawnGroupCur = 0; break; }
     }
+    this.spawnGroupCur = 0;
     this.rebuildGrid();
     for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
