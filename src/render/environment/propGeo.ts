@@ -125,18 +125,70 @@ export function leafyTreeGeo(S: BiomeStyle, seed: number, birch = false): THREE.
     tips.push(tip);
   }
   tips.push(V(0, trunkH + 1.4, 0));
-  const la = hex(S.leafA), lb = hex(S.leafB);
+  gb.identity();
+  canopy(gb, tips, hex(S.leafA), hex(S.leafB), rnd, birch);
+  return gb.identity().build();
+}
+
+/**
+ * Clustered foliage canopy: many small jittered icosahedron lobes per limb tip. Per-vertex AO darkens
+ * lobes towards the canopy core and underside; normals bend outward from the canopy centre so the
+ * mass shades as one crown while each lobe still breaks the silhouette.
+ */
+function canopy(gb: GeoBuilder, tips: THREE.Vector3[], la: RGB, lb: RGB, rnd: () => number, birch: boolean) {
+  const ctr = new THREE.Vector3();
+  for (const t of tips) ctr.add(t);
+  ctr.divideScalar(tips.length);
+  let crownR = 0;
+  for (const t of tips) crownR = Math.max(crownR, t.distanceTo(ctr));
+  crownR += birch ? 0.8 : 1.2;
+  const ico = new THREE.IcosahedronGeometry(1, 1);
+  const ip = ico.attributes.position;
+  const lobe = (c: THREE.Vector3, r: number, base: RGB) => {
+    const ph = [rnd() * 10, rnd() * 10, rnd() * 10];
+    const cache = new Map<string, THREE.Vector3>();
+    const vs: THREE.Vector3[] = [];
+    for (let i = 0; i < ip.count; i++) {
+      const k = `${ip.getX(i).toFixed(3)},${ip.getY(i).toFixed(3)},${ip.getZ(i).toFixed(3)}`;
+      let v = cache.get(k);
+      if (!v) {
+        v = new THREE.Vector3(ip.getX(i), ip.getY(i), ip.getZ(i));
+        const d = 1 + 0.28 * Math.sin(v.x * 4.1 + ph[0]) * Math.sin(v.y * 3.7 + ph[1]) * Math.sin(v.z * 4.3 + ph[2]) + (rnd() - 0.5) * 0.3;
+        v.multiplyScalar(r * d);
+        v.y *= 0.82;
+        v.add(c);
+        cache.set(k, v);
+      }
+      vs.push(v);
+    }
+    const nrm = (v: THREE.Vector3) => {
+      const lob = v.clone().sub(c).normalize();
+      const out = v.clone().sub(ctr).normalize();
+      return lob.multiplyScalar(0.45).add(out.multiplyScalar(0.55)).normalize();
+    };
+    const shade = (v: THREE.Vector3): RGB => {
+      const rel = v.clone().sub(ctr);
+      const radial = Math.min(1, rel.length() / crownR); // 0 core .. 1 outer shell
+      const under = Math.max(0, -rel.y / crownR); // underside
+      const ao = (0.45 + 0.55 * radial) * (1 - 0.45 * Math.min(1, under * 1.6));
+      const lobeTop = (v.y - c.y) / r; // highlight upper side of each lobe
+      return scaleRGB(base, ao * (0.92 + 0.12 * lobeTop));
+    };
+    for (let i = 0; i < vs.length; i += 3) {
+      const a = vs[i], b = vs[i + 1], cc = vs[i + 2];
+      gb.tri(a, b, cc, nrm(a), nrm(b), nrm(cc), [shade(a), shade(b), shade(cc)]);
+    }
+  };
   for (const t of tips) {
-    const clumps = birch ? 3 : 5;
-    for (let k = 0; k < clumps; k++) {
-      const c = mixRGB(la, lb, rnd() * (birch ? 1 : 0.7));
-      gb.color = c;
-      const r = (birch ? 0.55 : 0.9) * (0.75 + rnd() * 0.5);
-      gb.setMatrix(trs(t.x + (rnd() - 0.5) * 1.3, t.y + (rnd() - 0.3) * 0.9, t.z + (rnd() - 0.5) * 1.3, rnd(), rnd() * 6, rnd()));
-      gb.blob(r, 1, 0.22, rnd, 0.8, false);
+    const n = birch ? 4 : 6;
+    for (let k = 0; k < n; k++) {
+      const base = mixRGB(la, lb, rnd() * (birch ? 1 : 0.8));
+      const r = (birch ? 0.42 : 0.62) * (0.7 + rnd() * 0.6);
+      const sp = birch ? 1.0 : 1.5;
+      lobe(new THREE.Vector3(t.x + (rnd() - 0.5) * sp, t.y + (rnd() - 0.35) * sp * 0.7, t.z + (rnd() - 0.5) * sp), r, base);
     }
   }
-  return gb.identity().build();
+  ico.dispose();
 }
 
 /** Low shrub / bush clump. */

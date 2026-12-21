@@ -296,7 +296,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   albedo = albedo.mul(ao);
 
   m.colorNode = albedo;
-  m.roughnessNode = mix(mix(float(0.92), float(0.86), rockAmt), float(0.6), wetAmt.mul(0.7).mul(float(1).sub(rockAmt))).sub(snowAmt.mul(0.25)).sub(rEdge.mul(0.05));
+  m.roughnessNode = mix(mix(float(0.92), float(0.86), rockAmt), float(0.6), wetAmt.mul(0.7).mul(float(1).sub(rockAmt))).sub(snowAmt.mul(0.04)).sub(rEdge.mul(0.05));
   m.metalnessNode = float(0);
 
   // ---- height for bump

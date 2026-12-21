@@ -26,7 +26,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const lights: THREE.PointLight[] = [];
   // vortex discs, merged
   const vpos: number[] = [], vuv: number[] = [], vidx: number[] = [];
-  const R = 3.9, CY = 4.3, HALF = 4.9;
+  const R = 3.4, CY = 4.1, HALF = 4.9;
 
   for (const p of map.paths) {
     // tangent at the start, gate sits a few metres inside the board
@@ -123,7 +123,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
     }
     for (let i = 0; i < SEG; i++) vidx.push(base, base + 1 + i, base + 2 + i);
 
-    const l = new THREE.PointLight(S.portalA, 22, 18, 1.6);
+    const l = new THREE.PointLight(S.portalA, 9, 11, 2);
     l.position.copy(centre).addScaledVector(new THREE.Vector3(dx, 0, dz), 2.5);
     lights.push(l);
   }
@@ -146,9 +146,11 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const arms: N = ss(0.35, 0.85, n1.mul(0.7).add(n2.mul(0.5)));
   const rim: N = ss(0.6, 0.97, r).mul(ss(1.0, 0.94, r));
   const core: N = ss(0.55, 0.0, r);
-  const glow: N = arms.mul(ss(0.1, 0.75, r)).mul(0.8).add(rim.mul(1.2)).mul(sin(envTime.mul(2.3)).mul(0.15).add(1));
-  const c: N = mix(col(S.portalB), col(S.portalA).mul(1.5), pow(glow.clamp(0, 1), float(1.4))).mul(float(1).sub(core.mul(0.85)));
-  vm.colorNode = vec4(c, ss(1.0, 0.92, r).mul(0.97));
+  const glow: N = arms.mul(ss(0.1, 0.75, r)).mul(0.8).add(rim.mul(0.55)).mul(sin(envTime.mul(2.3)).mul(0.15).add(1));
+  // dark, deep core: brightness falls off steeply towards the centre so it reads as a hole, not a lamp
+  const depth: N = ss(0.15, 0.8, r);
+  const c: N = mix(col(S.portalB), col(S.portalA).mul(0.85), pow(glow.clamp(0, 1), float(1.4))).mul(depth.mul(0.9).add(0.1)).mul(float(1).sub(core.mul(0.6)));
+  vm.colorNode = vec4(c, ss(1.0, 0.92, r).mul(mix(float(0.85), float(0.6), ss(0.9, 0.5, r))));
   const vortex = new THREE.Mesh(vg, vm);
   vortex.name = 'portal-vortex';
   vortex.renderOrder = 8;

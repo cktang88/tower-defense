@@ -62,12 +62,16 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const crust: N = nz(flow.add(vec2(warp, warp.mul(0.5))), 9, 0.2);
     const crust2: N = nz(flow.mul(0.6).add(vec2(warp.mul(0.7), 3)), 17, 1.1);
     const heat: N = ss(0.03, 0.2, crust.y).mul(ss(0.02, 0.18, crust2.y)); // plates
-    const glow: N = float(1).sub(heat);
+    // most of the river is cooled black-red crust; only veins (plate seams) and a few open
+    // channels stay molten
+    const cooled: N = ss(0.3, 0.55, nz(flow.mul(0.5).add(vec2(warp, 0)), 41, 0.7).x.add(crust2.x.sub(0.5).mul(0.3)));
+    const vein: N = ss(0.06, 0.0, crust.y).mul(0.75).add(ss(0.04, 0.0, crust2.y).mul(0.35)).clamp(0, 1);
+    const glow: N = mix(float(1).sub(heat), vein, cooled);
     const pulse: N = sin(envTime.mul(2.1).add(crust.z.mul(20))).mul(0.15).add(0.9);
     const hot: N = mix(col(0xff3a08), col(0xffc860), pow(glow, float(3)));
-    m.colorNode = mix(col(0x2a0c06), col(0x120808), crust.w).mul(heat);
+    m.colorNode = mix(col(0x2a0c06), col(0x160a08), crust.w).mul(float(1).sub(glow).max(cooled.mul(0.8)));
     m.roughnessNode = float(0.7);
-    m.emissiveNode = hot.mul(pow(glow, float(3)).mul(5).add(0.12)).mul(pulse).add(col(0xff2a00).mul(heat.mul(0.06)));
+    m.emissiveNode = hot.mul(pow(glow, float(3)).mul(3.6).add(0.06)).mul(pulse).add(col(0xff2a00).mul(heat.mul(0.06)));
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'lava';
     mesh.receiveShadow = false;
