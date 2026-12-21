@@ -105,13 +105,13 @@ export default function orc(opt = {}) {
   for (const [dx, dz] of [[0.0, 0.0], [0.08, 0.08], [0.08, -0.08]]) gear2.add(chain([[0.33 + dx, 1.62, dz], [0.36 + dx * 1.3, 1.8, dz * 1.2]], 0.035, 0.004, { bone: 'clavicle_l', mat: iron, k: 0.012 }));
   for (let i = 0; i < 6; i++) { const a = -1.2 + i * 0.5; gear2.add(P.sphere([0.37 + Math.cos(a) * 0.17 * 0.94, 1.5 + Math.cos(a) * 0.17 * 0.34 + 0.02, Math.sin(a) * 0.17], 0.014, { bone: 'clavicle_l', mat: iron })); }
   gear.add(P.torus([0.04, 1.52, 0.03], 1, 0.085, eul(0.2, 0, -0.15), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.01, 45), dispAmp: 0.01 }, [0.22, 0.17])); // fur collar
-  const collar = new Part('collar', { smooth: 10, tris: 6500 });
+  const collar = new Part('collar', { smooth: 10, tris: 8500, dens: 0.9 });
   if (opt.hero) { // the collar as overlapping tufts with a ragged edge
-    const c0 = [0.04, 1.52, 0.03], Rc = eul(0.2, 0, -0.15), N = 38;
-    for (const [row, phi, len0] of [[0, 0.95, 0.045], [1, 0.25, 0.06], [2, -0.5, 0.07]]) for (let i = 0; i < N; i++) {
+    const c0 = [0.04, 1.52, 0.03], Rc = eul(0.2, 0, -0.15), N = 58;
+    for (const [row, phi, len0] of [[0, 1.15, 0.035], [1, 0.6, 0.045], [2, 0.05, 0.055], [3, -0.55, 0.065]]) for (let i = 0; i < N; i++) {
       const j1 = noise3(i * 3.7, row * 5.1, 0.5), j2 = noise3(i * 2.3 + 9, row * 4.3, 7.5), a = ((i + row * 0.5 + j1 * 0.5) / N) * Math.PI * 2, L = len0 * (1 + 0.7 * j2);
       const at = (tr, dy, da) => { const q = [Math.cos(a + da) * (0.22 + tr * Math.cos(phi)), tr * Math.sin(phi) + dy, Math.sin(a + da) * (0.17 + tr * Math.cos(phi))]; return add(c0, [Rc[0] * q[0] + Rc[1] * q[1] + Rc[2] * q[2], Rc[3] * q[0] + Rc[4] * q[1] + Rc[5] * q[2], Rc[6] * q[0] + Rc[7] * q[1] + Rc[8] * q[2]]); };
-      collar.add(chain(bez(at(0.07, 0, 0), at(0.09 + L * 0.5, 0, j1 * 0.1), at(0.09 + L * 0.75, -L * 0.75, j1 * 0.22), 3), 0.024, 0.006, { bone: 'spine_03', mat: fur, k: 0.008 }));
+      collar.add(chain(bez(at(0.07, 0, 0), at(0.09 + L * 0.5, 0, j1 * 0.12), at(0.085 + L * 0.7, -L * 0.8, j1 * 0.3), 3), 0.0135, 0.0025, { bone: 'spine_03', mat: fur, k: 0.008 }));
     }
   }
   // harness: two straps crossing the chest, iron ring at the sternum
@@ -216,7 +216,7 @@ export default function orc(opt = {}) {
   return {
     kind: 'orc', height: 1.9, rig, voxel: 0.0055,
     parts: opt.hero ? [body, gear, harness, gear2, kilt, axe, cleaver, shield, collar] : [body, gear, harness, gear2, kilt, axe, cleaver, shield],
-    hero: { pupil: 'round', flush: 0x7a3a28 }, // close-up maps (hero-paint.mjs)
+    hero: { pupil: 'round', flush: 0x7a3a28, size: 1280 }, // close-up maps (hero-paint.mjs)
     lod0: 7200, lod1: 650, gradLo: 0.55, gradTop: 0.9,
   };
 }

@@ -4,7 +4,7 @@
 import { humanoid } from '../rig.mjs';
 import { P, Part, mat, hand, foot, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, tatter, mx, lerp3 } from './_kit.mjs';
 
-export default function skeleton() {
+export default function skeleton(opt = {}) {
   const L = {
     pelvis: [0, 0.98, 0.0], spine01: [0, 1.08, -0.03], spine02: [0, 1.22, -0.04], spine03: [0, 1.36, -0.02],
     neck: [0, 1.49, 0.0], head: [0, 1.55, 0.02],
@@ -59,9 +59,9 @@ export default function skeleton() {
   body.add(P.ell(h([0, 0.04, -0.01]), [0.078, 0.09, 0.1], null, { ...b(hb) }));
   body.add(P.ell(h([0, -0.03, 0.05]), [0.065, 0.06, 0.06], null, { ...b(hb), k: 0.02 })); // face
   body.pair((s) => P.ell(h([s * 0.055, -0.03, 0.06]), [0.025, 0.02, 0.03], null, { ...b(hb), k: 0.01 })); // cheekbones
-  body.add(P.ell(h([0, 0.02, 0.09]), [0.07, 0.016, 0.02], null, { ...b(hb), k: 0.01 })); // brow ridge
+  body.add(P.ell(h([0, 0.02, 0.086]), opt.hero ? [0.066, 0.02, 0.022] : [0.07, 0.016, 0.02], null, { ...b(hb), k: opt.hero ? 0.024 : 0.01 })); // brow ridge
   body.pair((s) => P.ell(h([s * 0.032, -0.01, 0.1]), [0.026, 0.026, 0.034], null, { op: 'sub', bone: hb, mat: dark, k: 0.008 })); // orbits
-  body.pair((s) => P.sphere(h([s * 0.032, -0.012, 0.085]), 0.007, { bone: hb, mat: eyeM })); // eye-lights
+  body.pair((s) => P.sphere(h([s * 0.032, -0.012, 0.085]), opt.hero ? 0.0088 : 0.007, { bone: hb, mat: eyeM })); // eye-lights
   body.add(P.ell(h([0, -0.045, 0.11]), [0.01, 0.016, 0.02], eul(0.3, 0, 0), { op: 'sub', bone: hb, mat: dark, k: 0.005 })); // nasal cavity
   body.add(P.ell(h([0, -0.08, 0.075]), [0.045, 0.014, 0.03], null, { ...b(hb), k: 0.01 })); // maxilla / upper teeth
   for (let i = -3; i <= 3; i++) body.add(P.box(h([i * 0.0115, -0.092, 0.098 - Math.abs(i) * 0.004]), [0.0045, 0.009, 0.005], null, 0.002, { ...b(hb), k: 0.0015 }));
@@ -106,8 +106,22 @@ export default function skeleton() {
   helm.add(P.torus(h([0, 0.0, -0.01]), 1, 0.009, eul(-0.33, 0, 0), { bone: hb, mat: brass }, [0.094, 0.113]));
   helm.add(P.box(h([0, -0.04, -0.1]), [0.09, 0.03, 0.012], eul(0.5, 0, 0), 0.006, { bone: hb, mat: iron })); // neck guard
   helm.pair((s) => P.box(h([s * 0.085, -0.05, 0.035]), [0.006, 0.045, 0.035], eul(0, 0, s * 0.12), 0.006, { bone: hb, mat: iron })); // cheek guards
-  const crest = new Part('crest', { smooth: 0, share: 0.5 });
-  crest.add(P.fn((x, y, z) => {
+  const crest = new Part('crest', { smooth: 0, share: 0.5, tris: 3600 });
+  if (opt.hero) { // horsehair plume: separate tufts fanned along the comb, over a brass-bound ridge
+    const plume = mat(0x9c2a18, { id: 'plume', r: 0.92, rag: true });
+    const at = (a, r, x = 0) => [x, hc[1] + 0.04 + Math.sin(a) * r, hc[2] - 0.01 + Math.cos(a) * r];
+    crest.add(chain(Array.from({ length: 9 }, (_, i) => at(0.32 + (i / 8) * 2.35, 0.113)), 0.0085, 0.0085, { bone: hb, mat: leather }));
+    for (let i = 0; i < 26; i++) for (const s of [-1, 0, 1]) {
+      const j = noise3(i * 1.9, s * 3.3, 0.7), k = noise3(i * 2.7 + 5, s * 1.3, 4.2), a = 0.3 + ((i + s * 0.33) / 25) * 2.35, r1 = 0.182 + 0.026 * j;
+      crest.add(chain(bez(at(a, 0.108, s * 0.003), at(a + 0.03, 0.15, s * 0.009), at(a + 0.13 + 0.12 * k, r1, s * (0.014 + 0.012 * k)), 3), 0.0125, 0.0045, { bone: hb, mat: plume, k: 0.003 }));
+    }
+    // neck: a stack of vertebrae, wings and spines, from the shoulders to the skull
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5, c = [0, 1.455 + t * 0.125, -0.012 + t * 0.028], b0 = { bone: t > 0.75 ? hb : 'neck_01', mat: boneM };
+      body.add(P.ell(c, [0.026 - t * 0.003, 0.0105, 0.023], eul(0.15, 0, 0), b0), P.cap(add(c, [0, 0, -0.012]), add(c, [0, -0.008, -0.045]), 0.0075, 0.004, { ...b0, k: 0.004 }));
+      body.pair((s) => P.cap(add(c, [s * 0.015, 0, -0.006]), add(c, [s * 0.036, -0.004, -0.014]), 0.007, 0.0045, { ...b0, k: 0.004 }));
+    }
+  } else crest.add(P.fn((x, y, z) => {
     const px = x - hc[0], py = y - hc[1], pz = z - hc[2];
     const r = Math.hypot(py - 0.04, pz + 0.01);
     return Math.max(Math.abs(px) - 0.014, r - 0.175, 0.105 - r, -(py - 0.08));

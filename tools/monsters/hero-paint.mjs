@@ -5,8 +5,8 @@
 // inspected), painted light and shadow from the field's curvature at three scales, occlusion, then a recipe per
 // material class (skin, bone, metal, leather, cloth, hair, wood, chitin) that supplies both relief and paint, and the face:
 // eyes with iris, pupil and catchlight, brow and nose folds, flushed skin.
-import { baseColour } from './build.mjs';
-import { clamp, smooth, fbm, noise3, worley, norm, dot } from './sdf.mjs';
+import { baseColour, loadType } from './build.mjs';
+import { Part, clamp, smooth, fbm, noise3, worley, norm, dot } from './sdf.mjs';
 
 /** Head centre and radius per type (sculpt metres): sets the texel focus, the detail scale and the portrait framing. */
 export const HEAD = {
@@ -22,9 +22,22 @@ const mulc = (a, b) => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
 const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const lumi = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 
+/**
+ * The close-up sculpt: the type with its extra face detail, and the eyeballs split off as a fine part of their own (inside
+ * the body part they decimate to faceted lumps).
+ */
+export async function loadHero(kind) {
+  const T = await loadType(kind, { hero: true });
+  const eyes = new Part('eyes', { voxel: Math.max(T.voxel * 0.3, HEAD[kind].r * 0.012), smooth: 0, share: 1, tris: 700 });
+  for (const p of T.parts) p.prims = p.prims.filter((q) => { const e = q.op === 'add' && q.bone === 'Head' && q.mat?.e > 0 && /^eye/.test(q.mat.id); if (e) eyes.add(q); return !e; });
+  if (eyes.prims.length) T.parts.push(eyes);
+  return T;
+}
+
 /** Material class from the material's id (the variable name in the type file). */
 export function classOf(m) {
   if (m.e > 0) return 'glow';
+  if (m.id === 'plume') return 'hair';
   if (m.rag || /^(robe|cape|rag)$/.test(m.id)) return 'cloth';
   if (/^(skin|skinDk|hide|belly|earIn|membrane)$/.test(m.id)) return 'skin';
   if (/^(bone|boneM|tusk|tooth|horn|nail|claw|wingBone|bladeM)$/.test(m.id)) return 'bone';
@@ -66,7 +79,7 @@ export function makeShader(kind, T) {
   const eyes = [];
   for (const p of T.parts) for (const q of p.prims) if (q.bone === 'Head' && q.mat?.e > 0 && /^eye/.test(q.mat.id)) {
     const b = q.bounds, c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
-    eyes.push({ c, r: (b[3] - b[0]) / 2, round: q.kind === 'sphere', s: Math.sign(c[0]) || 1 });
+    eyes.push({ c, r: (b[3] - b[0]) / 2, e: q.kind === 'ell' ? [q.radii[0], q.radii[1], q.radii[2]] : [1, 1, 1], col: q.mat.c, round: q.kind === 'sphere', s: Math.sign(c[0]) || 1 });
   }
   let face = null;
   if (eyes.length === 2) face = { m: [0, (eyes[0].c[1] + eyes[1].c[1]) / 2, (eyes[0].c[2] + eyes[1].c[2]) / 2], half: Math.abs(eyes[0].c[0]), r: eyes[0].r };
@@ -77,25 +90,30 @@ export function makeShader(kind, T) {
 const keep = (per, ts) => smooth(1.6, 3.6, per / ts);
 
 /** Face folds: brow lines, crow's feet and nose wrinkles, as a height (outward positive, units of head radius). */
-function folds(S, x, y, z) {
+function folds(S, x, y, z, ts) {
   const F = S.face; if (!F || S.look.wrinkle <= 0) return 0;
   const u = S.hr, dy = (y - F.m[1]) / u, ax = Math.abs(x) / u, dz = (z - F.m[2]) / u;
   if (dy > 1.3 || dy < -0.9 || dz < -0.9) return 0;
-  const w = 0.12 * noise3(x / u * 3 + 5, y / u * 3, z / u * 3);
-  const line = (t, f) => { const s = Math.abs((((t * f) % 1) + 1) % 1 - 0.5) * 2; return -smooth(0.72, 1, s); };
+  const w = 0.16 * noise3(x / u * 2.4 + 5, y / u * 2.4, z / u * 2.4);
+  // broad soft-shouldered creases: each fades out in places and none is drawn finer than the texture can carry
+  const vary = clamp(0.62 + 0.9 * noise3(x / u * 2.1, y / u * 3.3 + 7, z / u * 2.1), 0, 1);
+  const line = (t, f, per = 1 / f) => { const s = Math.abs((((t * f) % 1) + 1) % 1 - 0.5) * 2; return -(smooth(0.45, 1, s) ** 1.6) * vary * keep(per * u * 0.45, ts); };
   let h = 0;
   // forehead: broken horizontal furrows above the brow
-  h += line(dy - 0.18 * ax * ax + w, 5.5) * smooth(0.22, 0.42, dy) * smooth(1.15, 0.75, dy) * smooth(0.75, 0.45, ax) * (0.6 + 0.6 * noise3(x / u * 4, dy * 5, 3));
+  h += line(dy - 0.18 * ax * ax + w, 4.6) * smooth(0.22, 0.42, dy) * smooth(1.15, 0.75, dy) * smooth(0.75, 0.45, ax) * (0.6 + 0.6 * noise3(x / u * 4, dy * 5, 3));
   // glabella / nose bridge: V-shaped snarl creases
-  h += line(dy + 0.9 * ax + w, 7) * smooth(0.34, 0.1, ax) * smooth(-0.38, -0.12, dy) * smooth(0.32, 0.12, dy) * 0.9;
+  h += line(dy + 0.9 * ax + w, 5.2) * smooth(0.34, 0.1, ax) * smooth(-0.38, -0.12, dy) * smooth(0.32, 0.12, dy) * 0.9;
   // crow's feet and eye bags, circling each eye
   for (const e of S.eyes) {
     const ex = (x - e.c[0]) / e.r, ey = (y - e.c[1]) / e.r, d = Math.hypot(ex, ey), a = Math.atan2(ey, ex * e.s);
-    h += line(d + 0.25 * noise3(ex, ey, 7), 1.55) * smooth(1.25, 1.6, d) * smooth(3.4, 2.2, d) * smooth(0.1, -0.5, ey) * 0.8;
-    h += line(a + w, 2.6) * smooth(1.5, 2, d) * smooth(4.2, 2.8, d) * smooth(0.75, 0.3, Math.abs(a)) * 0.8;
+    h += line(d + 0.25 * noise3(ex, ey, 7), 1.2, (e.r / u) / 1.2) * smooth(1.25, 1.6, d) * smooth(3.4, 2.2, d) * smooth(0.1, -0.5, ey) * 0.8;
+    h += line(a + w, 1.9, (e.r * d) / u / 1.9) * smooth(1.5, 2, d) * smooth(4.2, 2.8, d) * smooth(0.75, 0.3, Math.abs(a)) * 0.8;
   }
   return h * 0.028 * S.look.wrinkle;
 }
+
+/** the cracked-hide network fades out over the forehead and scalp */
+const scalp = (S, y) => (S.face ? 1 - 0.8 * smooth(0.15, 0.6, (y - S.face.m[1]) / S.hr) : 1);
 
 /** Relief of one material class (outward positive, metres); `ts` fades what the texture cannot hold. */
 function relief(S, cls, m, x, y, z, ts) {
@@ -104,11 +122,11 @@ function relief(S, cls, m, x, y, z, ts) {
     case 'skin': {
       let h = 0.02 * fbm(X * 3.2, Y * 3.2, Z * 3.2, 2);
       const kc = keep(0.17 * u, ts), kp = keep(0.07 * u, ts);
-      if (kc > 0) { const w = worley(X * 5.6 + 0.35 * noise3(X * 7, Y * 7, Z * 7), Y * 7.5, Z * 5.6); h -= 0.008 * kc * smooth(0.2, 0, w[1] - w[0]) * smooth(-0.25, 0.45, noise3(X * 1.6 + 9, Y * 1.6, Z * 1.6)); }
+      if (kc > 0) { const w = worley(X * 5.6 + 0.35 * noise3(X * 7, Y * 7, Z * 7), Y * 7.5, Z * 5.6); h -= 0.008 * kc * smooth(0.2, 0, w[1] - w[0]) * smooth(-0.25, 0.45, noise3(X * 1.6 + 9, Y * 1.6, Z * 1.6)) * scalp(S, y); }
       if (kp > 0) { const w = worley(X * 14, Y * 14, Z * 14); h += 0.003 * kp * smooth(0.55, 0.1, w[0]) - 0.002 * kp * smooth(0.14, 0, w[1] - w[0]); }
       if (S.look.warts) { const w = worley(X * 2.1 + 3, Y * 2.1, Z * 2.1); if (w[2] < S.look.warts) h += 0.035 * smooth(0.2, 0.06, w[0]); }
       if (m.id === 'membrane') h -= 0.02 * smooth(0.07, 0, Math.abs(noise3(X * 2.2, Y * 2.2, Z * 2.2)));
-      return (h + folds(S, x, y, z)) * u;
+      return (h + folds(S, x, y, z, ts)) * u;
     }
     case 'chitin': { const w = worley(X * 2.6, Y * 2.6, Z * 2.6); return u * (-0.018 * smooth(0.09, 0, w[1] - w[0]) + 0.006 * keep(0.12 * u, ts) * noise3(X * 11, Y * 11, Z * 11) + 0.01 * noise3(X * 4, Y * 18, Z * 4) * keep(0.06 * u, ts)); }
     case 'bone': {
@@ -116,25 +134,45 @@ function relief(S, cls, m, x, y, z, ts) {
       return u * (0.007 * g * keep(0.08 * u, ts) - 0.026 * smooth(0.035, 0, c) * smooth(-0.1, 0.35, noise3(X * 1.3, Y * 1.3, Z * 1.3 + 4)) - 0.009 * keep(0.12 * u, ts) * smooth(0.22, 0.05, w[0]));
     }
     case 'metal': {
-      const w = worley(X * 4.2, Y * 4.2, Z * 4.2); // hammer facets
-      return u * (-0.013 * (1 - Math.min(1, w[0] * 1.5)) - 0.012 * scratch(X, Y, Z) * keep(0.05 * u, ts) - 0.012 * pits(X, Y, Z) * keep(0.08 * u, ts));
+      if (/^(trim|brass)$/.test(m.id)) return u * (-0.02 * engrave(X, Y, Z) * keep(0.11 * u, ts) + 0.008 * fbm(X * 3, Y * 3, Z * 3, 2) - 0.01 * scratch(X, Y, Z));
+      return u * (0.014 * fbm(X * 1.7, Y * 1.7, Z * 1.7, 2) - 0.01 * scratch(X, Y, Z) * keep(0.05 * u, ts) - 0.01 * pits(X, Y, Z) * keep(0.08 * u, ts)); // beaten plate
     }
     case 'leather': { const w = worley(X * 11, Y * 11, Z * 11); return u * (0.012 * fbm(X * 4, Y * 4, Z * 4, 2) - 0.007 * keep(0.09 * u, ts) * smooth(0.16, 0, w[1] - w[0]) - 0.014 * smooth(0.05, 0, Math.abs(noise3(X * 2.4, Y * 5, Z * 2.4)))); }
     case 'cloth': { const k = keep(0.06 * u, ts), f = 52; return u * (0.016 * fbm(X * 3.5, Y * 1.4, Z * 3.5, 2) + 0.005 * k * (Math.sin((X + Z * 0.8) * f * 2) * Math.sin(Y * f * 2))); }
-    case 'hair': { const k = keep(0.07 * u, ts); return u * (0.03 * Math.abs(noise3(X * 9, Y * 2.2, Z * 9)) + 0.014 * k * noise3(X * 24, Y * 4, Z * 24)); }
+    case 'hair': { const k = keep(0.045 * u, ts); return u * (0.03 * Math.abs(noise3(X * 9, Y * 2.2, Z * 9)) + 0.014 * k * noise3(X * 24, Y * 4, Z * 24)); }
     case 'wood': return u * (0.014 * noise3(X * 12, Y * 12, Z * 2.2) - 0.02 * smooth(0.06, 0, Math.abs(noise3(X * 6, Y * 6, Z * 1.1 + 3))));
     default: return 0;
   }
 }
-/** thin straight scratches: ridges of strongly stretched noise, in two directions */
-const scratch = (X, Y, Z) => Math.max(smooth(0.035, 0, Math.abs(noise3(X * 1.3 + Y * 7, Y * 1.1 - X * 8, Z * 7))) * smooth(0.1, 0.4, noise3(X * 1.7, Y * 1.7, Z * 1.7)), smooth(0.03, 0, Math.abs(noise3(Y * 9 + X * 6, X * 0.9, Z * 6 + Y * 5))) * smooth(0.15, 0.45, noise3(X * 2 + 8, Y * 2, Z * 2)));
-const pits = (X, Y, Z) => { const w = worley(X * 8, Y * 8, Z * 8); return w[2] < 0.35 ? smooth(0.3, 0.1, w[0]) : 0; };
+/** a few long straight scratches: one random segment in some of the cells of a coarse grid */
+const h1 = (a, b, c, k) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + k * 53.3) * 43758.5453; return v - Math.floor(v); };
+function scratch(X, Y, Z) {
+  const f = 1.5, x = X * f, y = Y * f, z = Z * f, i0 = Math.floor(x - 0.5), j0 = Math.floor(y - 0.5), k0 = Math.floor(z - 0.5);
+  let v = 0;
+  for (let i = i0; i < i0 + 2; i++) for (let j = j0; j < j0 + 2; j++) for (let k = k0; k < k0 + 2; k++) {
+    if (h1(i, j, k, 0) > 0.8) continue;
+    const c = [i + 0.3 + 0.4 * h1(i, j, k, 1), j + 0.3 + 0.4 * h1(i, j, k, 2), k + 0.3 + 0.4 * h1(i, j, k, 3)], d = norm([h1(i, j, k, 4) - 0.5, h1(i, j, k, 5) - 0.5, h1(i, j, k, 6) - 0.5]);
+    const p = [x - c[0], y - c[1], z - c[2]], L = 0.25 + 0.4 * h1(i, j, k, 7), t = clamp(dot(p, d), -L, L);
+    v = Math.max(v, smooth(0.045, 0.012, Math.hypot(p[0] - d[0] * t, p[1] - d[1] * t, p[2] - d[2] * t) + 0.02 * Math.abs(t / L) ** 3));
+  }
+  return v;
+}
+/** engraved ornament on gold and bronze: chevrons between two border lines */
+function engrave(X, Y, Z) {
+  const a = (X + Z) * 3.4, b = Y * 3.4, tri = Math.abs((((a % 1) + 1) % 1) - 0.5) * 2, v = Math.abs((((b + tri * 0.5) * 2 % 1) + 1) % 1 - 0.5) * 2;
+  return smooth(0.62, 0.9, v);
+}
+const pits = (X, Y, Z) => { const w = worley(X * 8, Y * 8, Z * 8); return w[2] < 0.1 ? smooth(0.3, 0.1, w[0]) : 0; };
 
 /** Eye: iris with streaks and a dark rim, pupil by look (slit | round), bloodshot sclera, painted catchlight. */
 function eyePaint(S, x, y, z, base) {
   let e = null, bd = 1e9;
   for (const q of S.eyes) { const d = Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]); if (d < bd) { bd = d; e = q; } }
-  if (!e || bd > e.r * 1.8 || S.look.pupil === 'none') return null;
+  if (!e || bd > e.r * 1.8) return null;
+  if (S.look.pupil === 'none') { // an ember, not a ball: white-hot heart, saturated body, dark limb
+    const fw = norm([e.s * 0.15, 0, 1]), q = norm([(x - e.c[0]) / e.e[0], (y - e.c[1]) / e.e[1], (z - e.c[2]) / e.e[2]]), t = clamp(dot(q, fw), 0, 1), hot = scale(base, 1 / Math.max(...base));
+    return { c: mix(scale(hot, 0.12 + 0.88 * smooth(0.25, 0.85, t)), [1, 1, 1], smooth(0.78, 0.98, t) * 0.8), em: 0.1 + 0.9 * smooth(0.3, 0.9, t), rough: 0.6 };
+  }
   const hot = scale(base, 1 / Math.max(...base));
   // look slightly outward and level; a, b are screen-like coordinates on the ball in units of its radius
   const f = norm([e.s * 0.2, S.look.eyePitch ?? 0, 1]), rt = norm([f[2], 0, -f[0]]), up = [f[1] * rt[2] - f[2] * rt[1], f[2] * rt[0] - f[0] * rt[2], f[0] * rt[1] - f[1] * rt[0]];
@@ -165,7 +203,9 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
   for (let i = 0; i < 2; i++) { const d = N.d(x, y, z); n = grad(h); const s = clamp(d, -S.vx * 1.5, S.vx * 1.5); x -= n[0] * s; y -= n[1] * s; z -= n[2] * s; }
   n = grad(h);
   if (dot(n, n0) < 0.1) n = n0; // thin sheets: never flip to the other side
-  const a = N.attrs(x, y, z), bc = baseColour(a, x, y, z);
+  let a = N.attrs(x, y, z);
+  if (!a.mats.size) a = T.parts[pi].attrs(...p0); // decimated far off the surface: ask the full list
+  const bc = baseColour(a, x, y, z);
   const cls = new Map(); let ws = 0, main = null, mw = 0;
   for (const [m, w] of a.mats) { if (w < 0.02) continue; let c = S.cls.get(m); if (!c) S.cls.set(m, c = classOf(m)); const q = cls.get(c) ?? { w: 0, m }; q.w += w; cls.set(c, q); ws += w; if (w > mw) { mw = w; main = m; } }
   const W = (c) => (cls.get(c)?.w ?? 0) / (ws || 1);
@@ -199,13 +239,13 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
     c = scale(c, 1 + bc.mottle * (1 + org) * fbm((x * 9.9) / H, (y * 9.9) / H, (z * 9.9) / H, 2) + org * bc.mottle * 1.3 * fbm((x * 22) / H + 7, (y * 22) / H, (z * 22) / H, 2));
     if (sk > 0.02) {
       let s = c; const u = hr;
-      const net = worley(X * 5.6 + 0.35 * noise3(X * 7, Y * 7, Z * 7), Y * 7.5, Z * 5.6), groove = smooth(0.2, 0, net[1] - net[0]) * keep(0.17 * u, ts) * smooth(-0.25, 0.45, noise3(X * 1.6 + 9, Y * 1.6, Z * 1.6));
+      const net = worley(X * 5.6 + 0.35 * noise3(X * 7, Y * 7, Z * 7), Y * 7.5, Z * 5.6), groove = smooth(0.2, 0, net[1] - net[0]) * keep(0.17 * u, ts) * smooth(-0.25, 0.45, noise3(X * 1.6 + 9, Y * 1.6, Z * 1.6)) * scalp(S, y);
       const blot = fbm(X * 1.9 + 4, Y * 1.9, Z * 1.9, 3);
       s = mix(s, mulc(s, [1.18, 0.86, 0.72]), smooth(0.05, 0.5, blot) * 0.6 * S.look.blotch); // blood under thin skin
       s = mix(s, mulc(s, [0.72, 0.86, 0.92]), smooth(-0.05, -0.5, blot) * 0.6 * S.look.blotch); // cold bruised zones
       const sp = worley(X * 6.5 + 2, Y * 6.5, Z * 6.5); if (sp[2] < 0.3) s = scale(s, 1 - 0.38 * smooth(0.26, 0.12, sp[0]) * keep(0.12 * u, ts)); // age spots
       s = mulc(s, mix([1, 1, 1], [0.66, 0.55, 0.52], groove * 0.55));
-      const fo = -folds(S, x, y, z) / 0.028; if (fo > 0) s = mulc(s, mix([1, 1, 1], [0.42, 0.3, 0.3], clamp(fo, 0, 1) * 0.8));
+      const fo = -folds(S, x, y, z, ts) / 0.028; if (fo > 0) s = mulc(s, mix([1, 1, 1], [0.5, 0.36, 0.34], clamp(fo, 0, 1) * 0.65));
       if (S.look.warts) { const w = worley(X * 2.1 + 3, Y * 2.1, Z * 2.1); if (w[2] < S.look.warts) s = mix(s, mulc(s, [1.35, 0.95, 0.8]), smooth(0.22, 0.08, w[0]) * 0.8); }
       if (main.id === 'membrane') { const v = smooth(0.09, 0, Math.abs(noise3(X * 2.2, Y * 2.2, Z * 2.2))); s = mix(s, mulc(s, [0.35, 0.25, 0.3]), v * 0.8); }
       if (S.face) {
@@ -223,13 +263,15 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
       const crack = smooth(0.045, 0, Math.abs(noise3(X * 2.6 + 11, Y * 1.7, Z * 2.6))) * smooth(-0.1, 0.35, noise3(X * 1.3, Y * 1.3, Z * 1.3 + 4)), g = noise3(X * 13, Y * 3.2, Z * 13);
       let s = mix(c, mulc(c, [0.72, 0.52, 0.3]), smooth(-0.15, 0.45, fbm(X * 2.2, Y * 2.2, Z * 2.2, 3)) * 0.6); // old yellow stain
       s = scale(s, 1 + 0.14 * g); s = mulc(s, mix([1, 1, 1], [0.2, 0.13, 0.08], crack * 0.85));
-      c = mix(c, s, bo); rough = rough * (1 - bo) + bo * clamp(rough - 0.08 + 0.12 * g, 0.3, 0.8);
+      c = mix(c, s, bo); const tth = /^(tooth|tusk)$/.test(main.id); s = mix(s, mulc(s, [0.36, 0.26, 0.17]), clamp(cav * 1.5 + (1 - ao) * 0.9, 0, 0.85) * (tth ? 0.35 : 1)); if (tth) s = scale(s, 1.3); c = mix(c, s, bo); // grime between teeth and in every hollow
+      rough = rough * (1 - bo) + bo * clamp(rough + 0.12 + 0.12 * g, 0.5, 0.9);
     }
     if (me > 0.02) {
-      const sc = scratch(X, Y, Z), pt = pits(X, Y, Z), ru = smooth(0.08, 0.42, fbm(X * 2.4 + 6, Y * 2.4, Z * 2.4, 3) + cav * 0.5 - ridge * 0.3);
-      let s = scale(c, 0.92 + 0.35 * noise3(X * 3.1, Y * 3.1, Z * 3.1));
+      const sc = scratch(X, Y, Z), pt = pits(X, Y, Z), ru = smooth(0.16, 0.5, 0.75 * fbm(X * 2.4 + 6, Y * 2.4, Z * 2.4, 3) + cav * 1.1 + (1 - ao) * 0.35 - ridge * 0.5); // rust gathers in seams and round rivets
+      let s = scale(c, 0.95 + 0.4 * fbm(X * 1.6, Y * 1.6, Z * 1.6, 2) + 0.14 * noise3(X * 9, Y * 1.6, Z * 9));
       s = mix(s, mix(lin(0x5e2f16), lin(0x2c170d), 0.5 + 0.5 * noise3(X * 7, Y * 7, Z * 7)), ru * 0.62 + pt * 0.3);
-      s = mix(s, scale([0.62, 0.63, 0.66], 0.9), sc * 0.55 * (1 - ru) + smooth(0.22, 0.6, ridge) * 0.7); // bright bare edges
+      s = mix(s, scale([0.62, 0.63, 0.66], 0.9), clamp(sc * 0.6 * (1 - ru) + smooth(0.12, 0.42, ridge + 0.12 * noise3(X * 7, Y * 7, Z * 7)) * 0.85, 0, 0.9)); // bright bare edges
+      if (/^(trim|brass)$/.test(main.id)) s = mulc(s, mix([1, 1, 1], [0.3, 0.2, 0.12], engrave(X, Y, Z) * keep(0.11 * hr, ts) * 0.75)); // dark in the engraving
       c = mix(c, s, me); rough = rough * (1 - me) + me * clamp(rough + ru * 0.4 - sc * 0.1 - ridge * 0.15 + 0.12 * noise3(X * 5, Y * 5, Z * 5), 0.22, 0.82); metal *= 1 - 0.75 * ru * me;
     }
     if (le > 0.02) {
@@ -243,7 +285,7 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
       c = mix(c, s, cl);
       if (main.rag) { c[1] = Math.min(c[1], c[0] / 3.4); rough = 0.92; } // stays inside the shader's cloth-palette mask
     }
-    if (ha > 0.02) { const g = noise3(X * 24, Y * 4, Z * 24) * keep(0.07 * hr, ts), l = Math.abs(noise3(X * 9, Y * 2.2, Z * 9)); let s = scale(c, 0.55 + 0.9 * l + 0.45 * g); s = mix(s, scale(s, 2.2), smooth(0.35, 0.6, l) * 0.5); c = mix(c, s, ha); rough = Math.min(rough, 0.82); }
+    if (ha > 0.02) { const g = noise3(X * 24, Y * 4, Z * 24) * keep(0.045 * hr, ts), l = Math.abs(noise3(X * 9, Y * 2.2, Z * 9)); let s = scale(c, main.id === 'fur' ? 0.78 + 0.5 * l + 0.35 * g : 0.55 + 0.9 * l + 0.45 * g); s = mix(s, scale(s, 2.2), smooth(0.35, 0.6, l) * 0.5); c = mix(c, s, ha); if (!main.rag) rough = Math.min(rough, 0.82); }
     if (wo > 0.02) { const g = noise3(X * 12, Y * 12, Z * 2.2), k = smooth(0.07, 0, Math.abs(noise3(X * 6, Y * 6, Z * 1.1 + 3))); const s = mulc(scale(c, 1 + 0.4 * g), mix([1, 1, 1], [0.3, 0.24, 0.2], k * 0.8)); c = mix(c, mix(s, scale(s, 1.7), ridge), wo); }
     if (ch > 0.02) {
       const w = worley(X * 2.6, Y * 2.6, Z * 2.6), seam = smooth(0.09, 0, w[1] - w[0]);
@@ -251,15 +293,20 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
       c = mix(c, s, ch); rough = rough * (1 - ch) + ch * clamp(0.36 + seam * 0.35 + 0.15 * noise3(X * 6, Y * 6, Z * 6), 0.24, 0.8);
     }
     if (we > 0.02) { c = mix(c, scale(c, 0.8 + 0.5 * noise3(X * 8, Y * 8, Z * 8)), we); rough = rough * (1 - we) + we * 0.34; }
+    if (main.rag) { c[1] = Math.min(c[1], c[0] / 3.4); rough = 0.92; }
     // hand-painted light: crevices sink into a warm (or cool) dark, planes that turn out catch a lighter, yellower stroke
-    const dk = clamp(cav * bc.dirt * 1.15, 0, 0.88), dt = T.cavCool ? [0.24, 0.24, 0.3] : [0.3, 0.2, 0.17];
+    const dk = clamp(cav * bc.dirt * 1.05, 0, 0.8), dt = T.cavCool ? [0.36, 0.31, 0.32] : [0.36, 0.25, 0.21];
     c = mix(c, mulc(c, dt), dk);
     const lt = clamp(ridge * (0.35 + bc.wear) * (me > 0.5 ? 0.3 : 0.9), 0, 0.6), L = lumi(c);
     c = mix(c, [c[0] * 1.35 + L * 0.35 + 0.025, c[1] * 1.3 + L * 0.3 + 0.02, c[2] * 1.15 + L * 0.2 + 0.012], lt);
     const stroke = 1 + 0.1 * noise3(X * 6 + 2 * noise3(X * 2, Y * 2, Z * 2), Y * 2.2, Z * 6);
-    const aoK = 0.38 + 0.62 * ao, gLo = Math.min(T.gradLo ?? 0.55, 0.45), gHi = Math.max(T.gradHi ?? 1.2, 1.25);
+    const aoK = (main.id === 'tooth' || main.id === 'tusk' ? 0.7 : 0.38) + (main.id === 'tooth' || main.id === 'tusk' ? 0.3 : 0.62) * ao, gLo = Math.min(T.gradLo ?? 0.55, 0.45), gHi = Math.max(T.gradHi ?? 1.2, 1.25);
     const k = aoK * stroke * (gLo + (gHi - gLo) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y)) * (1 + 0.16 * n[1]);
     c = [c[0] * k * (0.85 + 0.15 * aoK), c[1] * k, c[2] * k * (0.95 + 0.05 * aoK)];
+  }
+  if (!eye && S.look.pupil === 'none' && !(bc.emis > 0)) for (const q of S.eyes) { // the ember lights its own socket
+    const d = Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]) / q.r, f = smooth(2.8, 0.9, d) ** 2 * clamp(0.35 - dot(n, norm([x - q.c[0], y - q.c[1], z - q.c[2]])) * 0.65, 0.1, 1);
+    if (f > 0.01) { const hot = scale(q.col, 1 / Math.max(...q.col)); c = mix(c, hot, f * 0.4); em = Math.max(em, f * 0.26); }
   }
   // ---- tangent-space normal in the frame the shader rebuilds from the UV derivatives (T, B in the plane of n0)
   const nz = dot(nd, n0), tt = dot(g.T, g.T), bb = dot(g.B, g.B), tb = dot(g.T, g.B), dT = dot(nd, g.T), dB = dot(nd, g.B), dd = tt * bb - tb * tb;

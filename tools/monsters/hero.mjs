@@ -14,10 +14,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
-import { loadType, denseParts, baseColour, KINDS } from './build.mjs';
+import { denseParts, baseColour, KINDS } from './build.mjs';
 import { clamp, smooth, eul, mv } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
-import { HEAD, shadeTexel, makeShader } from './hero-paint.mjs';
+import { HEAD, loadHero, shadeTexel, makeShader } from './hero-paint.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -36,10 +36,10 @@ function warper(kind, amount) {
 }
 
 async function heroMesh(kind, tris, size) {
-  const T = await loadType(kind, { hero: true });
+  const T = await loadHero(kind);
   const parts = denseParts(T, kind, T.voxel);
   await MeshoptSimplifier.ready;
-  const warp = warper(kind, 2.2), warpUv = warper(kind, 2.0);
+  const warp = warper(kind, 2.2);
   const area = (P, ix) => { let a = 0; for (let t = 0; t < ix.length; t += 3) { const q = (v, c) => P[ix[t + v] * 3 + c]; const u = [0, 1, 2].map((c) => q(1, c) - q(0, c)), w = [0, 1, 2].map((c) => q(2, c) - q(0, c)); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; };
   const warped = parts.map((p) => { const o = new Float32Array(p.m.pos.length); for (let i = 0; i < o.length; i += 3) o.set(warp(p.m.pos[i], p.m.pos[i + 1], p.m.pos[i + 2]), i); return o; });
   const wts = parts.map((p, i) => Math.pow(area(warped[i], p.m.idx), 0.85) * Math.min(1.5, Math.max(0.6, p.part.o.share ?? 1)));
@@ -52,24 +52,46 @@ async function heroMesh(kind, tris, size) {
       const c = baseColour(p.A[v], p.m.pos[v * 3], p.m.pos[v * 3 + 1], p.m.pos[v * 3 + 2]).col;
       for (let q = 0; q < 3; q++) { attr[v * 6 + q] = p.m.nrm[v * 3 + q]; attr[v * 6 + 3 + q] = Math.sqrt(c[q]); }
     }
-    const target = Math.max(60, Math.round((tris * wts[pi]) / sum));
+    const target = p.part.o.tris ?? Math.max(60, Math.round((tris * wts[pi]) / sum));
     const ix = MeshoptSimplifier.simplifyWithAttributes(p.m.idx, warped[pi], 3, attr, 6, [0.35, 0.35, 0.35, 0.12, 0.12, 0.12], null, target * 3, 1.0, [])[0];
-    const rm = new Map();
-    for (const i of ix) {
-      let k = rm.get(i);
-      if (k === undefined) {
-        k = owner.length; rm.set(i, k);
+    const rm = new Map(), hid = new Map();
+    // surface buried in another part that rides the same bone (skin under plate) is never seen: spend neither triangles
+    // nor texels on it. A plate on another bone slides off as the limb swings, so what lies under it stays.
+    const topBone = (a) => { let n = '', w = 0; for (const [b, v] of a.bones) if (v > w) { w = v; n = b; } return w > 0.9 ? n : null; };
+    const hidden = (i) => {
+      let h = hid.get(i);
+      if (h === undefined) {
+        const P = [0, 1, 2].map((c) => p.m.pos[i * 3 + c]), m = T.voxel * 2.5;
+        h = !p.part.o.pose && parts.some((q) => q !== p && !q.part.o.pose && q.part.dist(...P) < -m && ((a) => !a.kit && topBone(a) !== null && topBone(a) === topBone(p.A[i]))(q.part.attrs(...P))); hid.set(i, h);
+      }
+      return h;
+    };
+    for (let k = 0; k < ix.length; k++) {
+      if (k % 3 === 0 && hidden(ix[k]) && hidden(ix[k + 1]) && hidden(ix[k + 2])) { k += 2; continue; }
+      const i = ix[k];
+      let v = rm.get(i);
+      if (v === undefined) {
+        v = owner.length; rm.set(i, v);
         const P = [0, 1, 2].map((c) => p.m.pos[i * 3 + c]);
-        pos.push(...P); nrm.push(p.m.nrm[i * 3], p.m.nrm[i * 3 + 1], p.m.nrm[i * 3 + 2]); uvPos.push(...warpUv(...P));
+        pos.push(...P); nrm.push(p.m.nrm[i * 3], p.m.nrm[i * 3 + 1], p.m.nrm[i * 3 + 2]);
         owner.push(pi); variant.push(p.A[i].kit ? 10 + p.A[i].kit : 0);
         const row = []; for (let c = 0; c < p.nb; c++) row.push([p.W[i * p.nb + c], p.boneNames[c]]);
         row.sort((a, b) => b[0] - a[0]);
         let s = 0; for (let q = 0; q < 4; q++) if (row[q]) s += row[q][0];
         for (let q = 0; q < 4; q++) { const [w, n] = row[q] ?? [0, 'root']; const j = jointIndex.get(n); if (j === undefined) throw new Error(`${kind}: bone ${n} not in rig`); joints.push(j); weights.push(s > 0 ? w / s : q === 0 ? 1 : 0); }
       }
-      idx.push(k);
+      idx.push(v);
     }
   });
+  // give the head just under half of the atlas: search the warp strength that does it
+  const { c: hc, r: hr } = HEAD[kind];
+  // parts that never touch the head (weapons, belts, collars) are separate islands: they take texels at 60 % density
+  const dens = parts.map((p) => p.part.o.dens ?? (p.part.prims.some((q) => q.bone === 'Head') || p === parts[0] ? 1 : 0.6));
+  const share = (w) => { let a = 0, b = 0; for (let t = 0; t < idx.length; t += 3) { const v = [0, 1, 2].map((q) => idx[t + q]), P = v.map((i) => w(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])), s = area(P.flat(), [0, 1, 2]) * dens[owner[v[0]]] ** 2; b += s; if (Math.hypot(...[0, 1, 2].map((c) => pos[v[0] * 3 + c] - hc[c])) < hr * 1.35) a += s; } return a / b; };
+  let lo = 0.5, hi = 60; for (let i = 0; i < 9; i++) { const m = Math.sqrt(lo * hi); if (share(warper(kind, m)) < 0.48) lo = m; else hi = m; }
+  const warpUv = warper(kind, lo);
+  for (let i = 0; i < pos.length; i += 3) uvPos.push(...warpUv(pos[i], pos[i + 1], pos[i + 2]).map((v) => v * dens[owner[i / 3]]));
+  console.log(`  head weight ${lo.toFixed(1)}: ${(share(warpUv) * 100).toFixed(0)}% of the atlas`);
   fs.writeFileSync(path.join(TMP, `${kind}.uvin.json`), JSON.stringify({ pos: uvPos, idx, nrm }));
   process.stdout.write(execFileSync('python3', ['-I', path.join(HERE, 'unwrap.py'), path.join(TMP, `${kind}.uvin.json`), path.join(TMP, `${kind}.uvout.json`), String(size)]));
   const U = JSON.parse(fs.readFileSync(path.join(TMP, `${kind}.uvout.json`), 'utf8'));
@@ -149,7 +171,7 @@ for s, q in (('c', 70), ('n', 64), ('m', 58)):
 
 if (!isMainThread) {
   const { kind, M } = workerData;
-  const T = await loadType(kind, { hero: true });
+  const T = await loadHero(kind);
   const sh = makeShader(kind, T), S = M.size;
   parentPort.on('message', ([a, b]) => {
     const out = [];
@@ -195,10 +217,10 @@ if (isMainThread && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const kind of KINDS) {
     if (want.length && !want.includes(kind)) continue;
     const t0 = performance.now(), cache = path.join(TMP, `${kind}.mesh.json`);
-    const T = await loadType(kind, { hero: true });
+    const T = await loadHero(kind);
     let M;
     if (shadeOnly && fs.existsSync(cache)) M = JSON.parse(fs.readFileSync(cache, 'utf8'));
-    else { M = await heroMesh(kind, tris, size); fs.writeFileSync(cache, JSON.stringify(M)); }
+    else { M = await heroMesh(kind, tris, T.hero?.size ?? size); fs.writeFileSync(cache, JSON.stringify(M)); }
     const t1 = performance.now();
     await shadeAll(kind, M, jobs);
     writeHero(kind, T, M); // last, so a glb never exists without its maps
