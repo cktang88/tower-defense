@@ -34,9 +34,9 @@ export default async (THREE: typeof T) => {
     eYaw: new Float32Array(N), eHp: new Float32Array(N), eMaxHp: new Float32Array(N), eScale: new Float32Array(N), eAnim: new Float32Array(N),
     eAir: new Uint8Array(N), eSpin: new Float32Array(N), eFlash: new Float32Array(N), eFrozen: new Float32Array(N), eChill: new Float32Array(N),
     eBurn: new Float32Array(N), ePoison: new Float32Array(N), eShield: new Float32Array(N), eAffix: new Uint16Array(N), eBuried: new Uint8Array(N),
-    eDying: new Float32Array(N), eVuln: new Float32Array(N), ePhase: new Uint8Array(N), eShock: new Float32Array(N), eGrav: new Float32Array(N),
+    eDying: new Float32Array(N), eVuln: new Float32Array(N), ePhase: new Uint8Array(N), eShock: new Float32Array(N), eGrav: new Float32Array(N), eBleedN: new Uint8Array(N), eCurse: new Float32Array(N),
   };
-  const statuses = (process.env.STATUS ?? 'none,hit,burn,chill,frozen,shock,poison,gravity,marked').split(',');
+  const statuses = (process.env.STATUS ?? 'none,hit,burn,chill,frozen,shock,poison,gravity,marked,bleed,curse').split(',');
   let time = 0;
   const frames = statuses.map((st, f) => ({
     t: f,
@@ -45,7 +45,7 @@ export default async (THREE: typeof T) => {
         const t = ENEMY_TYPES.findIndex((d) => d.kind === kinds[i]);
         v.eAlive[i] = 1; v.eType[i] = t; v.eX[i] = xs[i]; v.eY[i] = 0; v.eZ[i] = 0; v.eYaw[i] = 0.35; v.eScale[i] = 1;
         v.eMaxHp[i] = 100; v.eHp[i] = 70;
-        for (const k of ['eFlash', 'eFrozen', 'eChill', 'eBurn', 'ePoison', 'eVuln', 'eShock', 'eGrav']) v[k][i] = 0;
+        for (const k of ['eFlash', 'eFrozen', 'eChill', 'eBurn', 'ePoison', 'eVuln', 'eShock', 'eGrav', 'eBleedN', 'eCurse']) v[k][i] = 0;
         v.eAffix[i] = 0; v.ePhase[i] = 0;
       }
       // run the status for a while (char, rime and poison creep with exposure)
@@ -59,6 +59,8 @@ export default async (THREE: typeof T) => {
           if (st === 'shock') v.eShock[i] = 0.6;
           if (st === 'poison') v.ePoison[i] = Math.min(8, s * 0.12);
           if (st === 'gravity') v.eGrav[i] = 0.5;
+          if (st === 'bleed') v.eBleedN[i] = 8;
+          if (st === 'curse') v.eCurse[i] = 6;
           if (st === 'marked') { v.eVuln[i] = 2; v.eAffix[i] = i === 0 ? 1 : 0; v.ePhase[i] = i === 2 ? 1 : 0; }
           if (st === 'hit') v.eFlash[i] = last ? 1 : 0;
         }

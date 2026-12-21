@@ -1533,6 +1533,8 @@ export class World implements HordeView {
         if (target < 0) continue;
         const dx = this.eX[target] - t.x, dz = this.eZ[target] - t.z;
         // the kennel never turns: its door keeps facing the road (faceRoad at placement)
+        // Spin-Up spray: pick the round's own foe first, so the barrels swing to where it goes
+        if (s.spray > 0 && (t.recipe.delivery === 'bolt' || t.recipe.delivery === 'cannon')) target = this.sprayTarget(target, s.spray);
         if (rig) this.aimFire(t, rig, target, 0); // snaps to the firing solution, barrel tip in this.mzp
         else if (t.recipe.delivery !== 'summon') {
           t.aimYaw = Math.atan2(dx, dz);
@@ -1552,11 +1554,12 @@ export class World implements HordeView {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
           // shots leave the barrel tip; a Mitosis twin leaves the twin barrel beside it
-          if (s.spray > 0) target = this.sprayTarget(target, s.spray);
+          this.insideBarrel(target);
           if (s.rail > 0 || s.hitscan) this.railShot(t, target);
           else this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, target, 0, 1);
           if (s.duplicate && this.rnd() < 0.25 * s.duplicate) {
             const tw = muzzlePose(rig!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, this.mzp, rig!.twinX * (t.shotCounter & 1 ? 1 : -1));
+            this.insideBarrel(target);
             if (s.rail > 0 || s.hitscan) this.railShot(t, target); else this.volley(t, tw.x, tw.y, tw.z, target, 0, 1);
           }
           break;
@@ -1977,7 +1980,8 @@ export class World implements HordeView {
     const s = t.stats;
     const tx = this.eX[target], tz = this.eZ[target];
     const dist = hypot2(tx - x, tz - z);
-    const tof = s.lobbed ? this.lobTime(dist, s.speed, this.hitY(target) - y) : s.speed > 0 ? dist / s.speed : 0;
+    // instant rounds (Rail Slug, Longshot Gatling) strike where the foe is now: aim there, not ahead of it
+    const tof = s.lobbed ? this.lobTime(dist, s.speed, this.hitY(target) - y) : s.speed > 0 && s.rail <= 0 && !s.hitscan ? dist / s.speed : 0;
     const k = s.lobbed ? 1 : 0.8;
     this.leadX = tx + this.eVx[target] * tof * k; this.leadZ = tz + this.eVz[target] * tof * k;
     return tof;
@@ -2056,6 +2060,12 @@ export class World implements HordeView {
     }
   }
 
+  /** A foe standing closer than the barrel tip is shot from the trunnion: from the tip the round would fly backwards. */
+  private insideBarrel(target: number) {
+    const m = this.mzp;
+    if ((this.eX[target] - m.x) * m.dx + (this.eZ[target] - m.z) * m.dz < 0.3) { m.x = m.px; m.y = m.py; m.z = m.pz; }
+  }
+
   /** Spin-Up spray: a share of the stream lands on a random foe beside the target (a lone foe takes it all) */
   private sprayTarget(target: number, share: number) {
     if (this.rnd() >= share) return target;
@@ -2099,7 +2109,10 @@ export class World implements HordeView {
         mul *= keep; end = along[q];
       }
       const far = s.rail > 0 ? Math.max(end, Math.min(L, d0 * 1.6)) : order.length ? end : Math.min(L, d0 * 1.3);
-      this.events.push({ t: 'tracer', x0, y0, z0, x1: x0 + dx * far, y1: y0 + dropY * Math.min(far, d0), z1: z0 + dz * far, element: t.recipe.element, heavy: s.armorPierce > 0 });
+      // straight down the barrel to the target, then on along the ground through whatever stood behind it
+      const n0 = Math.min(far, d0), xm = x0 + dx * n0, ym = y0 + dropY * n0, zm = z0 + dz * n0, heavy = s.armorPierce > 0;
+      this.events.push({ t: 'tracer', x0, y0, z0, x1: xm, y1: ym, z1: zm, element: t.recipe.element, heavy });
+      if (far > n0 + 0.5) this.events.push({ t: 'tracer', x0: xm, y0: ym, z0: zm, x1: x0 + dx * far, y1: ym, z1: z0 + dz * far, element: t.recipe.element, heavy });
       this.killProj(p);
     }
   }

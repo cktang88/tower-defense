@@ -11,6 +11,7 @@ import {
   cog, hashStr, rng, v3, type Paint,
 } from './geo';
 import { evolutionOf, type Evolution } from '../../game/run';
+import { MUZZLE, barrelLength } from '../../sim/muzzles';
 import { PRISM_LENS_Y } from '../../sim/refraction';
 import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type ElementStyle } from './style';
 
@@ -22,6 +23,7 @@ export interface AnimSpec {
   fire?: number; // extra speed while firing
   amp?: number;
   phase?: number;
+  wind?: number; // spin: extra speed at full barrel wind-up (Spin-Up, Tower.spin)
 }
 export interface PartSpec { geo: THREE.BufferGeometry; parent: ParentId; pos: THREE.Vector3; rot?: THREE.Euler; anim: AnimSpec; shadow?: boolean; /** only drawn while the tower is selected or hovered */ selOnly?: boolean; /** only drawn while the tower is wrecked */ wreckOnly?: boolean }
 export interface Emitter { pos: THREE.Vector3; kind: 'smoke' | 'ember' | 'spark' | 'bubble'; rate: number; color: number; parent?: ParentId }
@@ -46,6 +48,8 @@ export interface TowerDesign {
   parts: PartSpec[];
   emitters: Emitter[];
   vents: THREE.Vector3[]; // root-space points where heat sparks/smoke come out
+  /** Spin-Up: barrel jackets that blow steam while the gun vents (pitch-space, or root-space when nothing pitches) */
+  steam: THREE.Vector3[];
   height: number;
   footprint: number;
   /** uniform root scale (towers grow with level) */
@@ -107,7 +111,7 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
   const d: TowerDesign = {
     key, base: null as unknown as THREE.BufferGeometry, head: null, headPos: v3(0, 3, 0), headScale: 1,
     pitch: null, pitchPos: v3(0, 0.5, 0), recoil: null, recoilDist: 0.2, pitchBias: 0, pitchMin: -0.4, pitchMax: 0.8,
-    aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', crown: null, crownParent: 'root', parts: [], emitters: [], vents: [], height: 5, footprint: 1.6,
+    aims: true, muzzle: v3(0, 0, 1), muzzleParent: 'recoil', crown: null, crownParent: 'root', parts: [], emitters: [], vents: [], steam: [], height: 5, footprint: 1.6,
     scale: 1 + 0.03 * (lv - 1), evolution: null,
   };
   const mk = (s: number, ao = true) => { const b = new GeoBuilder(s); if (!ao) { b.aoBase = -100; } return b; };
@@ -118,6 +122,7 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
     bodyR: 1.2, bodyTop: 2.5, footR: 1.55, footTop: 0.5, headR: 0.8, headTop: 1, headFront: 0.6,
   };
   BUILDERS[r.delivery](ctx);
+  archetypeWeapon(ctx);
   levelDress(ctx);
   elementDress(ctx, ctx.el, false);
   if (ctx.el2) graft(ctx);
@@ -266,6 +271,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     for (let i = -3; i <= 3; i++) b.add(box(0.36, 0.06, 2.4 * Math.sqrt(Math.max(0.1, 1 - (i / 3.6) ** 2))), T(i * 0.38, top + 0.33, 0), woodP);
     c.bodyR = 1.32; c.bodyTop = top + 0.3;
     d.headPos.set(0, top + 0.36, 0);
+    if (c.count('longshot') || c.count('rail') || c.count('spinup')) { gunHead(c); return; }
     if (kit('k_ballista')) { ballistaHead(c); return; }
     // ---- head: turret drum
     const H = c.head!;
@@ -1265,6 +1271,38 @@ function modDress(c: Ctx) {
         }
         break;
       }
+      case 'serrated': {
+        // circular saws on both flanks, blood on the teeth
+        for (const sx of [-1, 1]) {
+          const g = new GeoBuilder(c.seed + 95); g.aoBase = -100;
+          g.add(cog(0.46 + 0.05 * n, 11, 0.07), T(0, 0, 0, 0, Math.PI / 2), { c: 0xb01418, r: 0.35, m: 0.6, e: 0.25, ec: 0xff2010 });
+          g.add(cyl(0.36, 0.36, 0.1, 18), T(0, 0, 0, 0, 0, Math.PI / 2), steelP);
+          g.add(cyl(0.1, 0.1, 0.16, 8), T(0, 0, 0, 0, 0, Math.PI / 2), trimP(s));
+          const onHead = hs.parent === 'head';
+          c.d.parts.push({ geo: g.build(), parent: hs.parent, pos: v3(sx * (hs.r + 0.12), onHead ? hs.top * 0.6 : hs.top - 0.3, onHead ? 0.3 : 0), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 1.2, fire: 14 }, shadow: true });
+        }
+        break;
+      }
+      case 'hex': {
+        // a cursed hexagram standing behind the weapon, tilted so the gameplay camera sees its face
+        const V: Paint = { c: 0x2a0a3e, r: 0.4, e: 2.6, ec: 0xb03cff }, rr = 0.62 + 0.08 * Math.min(3, n);
+        H.push(T(0, hs.top + 0.35, -hs.r - 0.25, -0.85));
+        H.add(torus(rr, 0.055, 5, 26), null, V);
+        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; H.add(box(rr * 1.73, 0.05, 0.05), T(Math.sin(a) * rr * 0.5, Math.cos(a) * rr * 0.5, 0, 0, 0, -a), V); }
+        H.pop();
+        H.add(cyl(0.05, 0.07, hs.top + 0.35, 6), T(0, (hs.top + 0.35) / 2, -hs.r - 0.25), ironP);
+        break;
+      }
+      case 'catalyst': {
+        // alchemist's flask of volatile amber on the foot, with a copper pipe up the wall
+        const a = footAngle(), px = Math.sin(a) * (c.footR + 0.05), pz = Math.cos(a) * (c.footR + 0.05), y = c.footTop, k = 1 + 0.15 * (n - 1);
+        c.base.add(cyl(0.34, 0.4, 0.14, 8), T(px, y + 0.07, pz), ironP);
+        c.base.add(sphere(0.4 * k, 2), T(px, y + 0.5, pz), { c: 0xff8a1a, r: 0.12, e: 1.5, ec: 0xff6a00, smooth: true });
+        c.base.add(cyl(0.1, 0.14, 0.45, 8), T(px, y + 1.05, pz), { c: 0xffc070, r: 0.12, e: 0.8, ec: 0xff8a1a });
+        c.base.add(torus(0.13, 0.04, 5, 12), T(px, y + 1.25, pz, Math.PI / 2), { c: 0xc0703a, r: 0.3, m: 1 });
+        c.d.emitters.push({ pos: v3(px, y + 1.35, pz), kind: 'bubble', rate: 5, color: 0xff9a30 });
+        break;
+      }
       case 'vortex': {
         const g = new GeoBuilder(c.seed + 84); g.aoBase = -100;
         g.add(sphere(0.3, 2), null, { c: 0x050308, r: 0.2, m: 0.5, smooth: true });
@@ -1322,6 +1360,175 @@ function ballistaHead(c: Ctx) {
   d.vents.push(v3(0.9, c.bodyTop + 0.6, 0), v3(-0.9, c.bodyTop + 0.6, 0));
   d.headScale = 1.2;
   d.height = c.bodyTop + 1.8;
+}
+
+// ============================================================ archetype weapons (docs/design/archetypes.md)
+// Longshot, Rail Slug and Spin-Up rebuild the weapon itself, so the role reads from its silhouette at the
+// gameplay camera (about 6 px per metre). Lengths come from barrelLength (src/sim/muzzles.ts): the sim fires
+// from the tip modelled here.
+// pale, only half metallic: a full metal goes black against the ground when nothing bright reflects in it
+const STEEL = 0xb4bac4;
+const steelP: Paint = { c: STEEL, r: 0.42, m: 0.35, j: 0.03 };
+/** along +z: a tube from z0 to z1 */
+const tube = (b: GeoBuilder, r0: number, r1: number, z0: number, z1: number, y: number, p: Paint, seg = 10, x = 0) => b.add(cyl(r1, r0, z1 - z0, seg), T(x, y, (z0 + z1) / 2, Math.PI / 2), p);
+
+/** Telescopic sight along +z: brass tube, flared bells, a glowing objective and a glow ring that reads from above. */
+function scope(b: GeoBuilder, s: ElementStyle, x: number, y: number, z: number, len: number, r: number) {
+  const z0 = z - len / 2, z1 = z + len / 2;
+  tube(b, r, r, z0, z1, y, { c: GOLD, r: 0.4, m: 0.45 }, 10, x);
+  tube(b, r, r * 1.6, z1 - 0.02, z1 + r * 1.7, y, ironP, 12, x);
+  tube(b, r * 1.35, r, z0 - r * 1.1, z0 + 0.02, y, ironP, 10, x);
+  tube(b, r * 1.35, r * 1.35, z1 + r * 1.6, z1 + r * 1.8, y, cryP(s, 1.4), 12, x);
+  tube(b, r * 1.12, r * 1.12, z - 0.09, z + 0.09, y, cryP(s, 1.1), 10, x);
+  b.add(cyl(r * 0.55, r * 0.55, r * 1.1, 8), T(x, y + r * 1.2, z - len * 0.2), ironHiP);
+}
+
+/** Rotating barrel cluster along +z, wound up by Tower.spin. Alternate barrels are brass, so the turning shows. */
+function barrelCluster(c: Ctx, parent: ParentId, y: number, z0: number, len: number, R: number, r: number, nb: number, glowSlots: boolean) {
+  const s = c.el, g = new GeoBuilder(c.seed + 90); g.aoBase = -100;
+  for (let i = 0; i < nb; i++) {
+    const a = (i / nb) * Math.PI * 2, x = Math.cos(a) * R, yy = Math.sin(a) * R;
+    tube(g, r, r * 0.92, 0, len - 0.02, yy, i % 2 ? { c: GOLD, r: 0.4, m: 0.45, h: 1 } : { ...steelP, h: 1 }, 8, x);
+    tube(g, r * 0.6, r * 0.6, len - 0.02, len, yy, cryP(s, 1), 8, x);
+    if (glowSlots) { const b2 = a + Math.PI / nb; g.add(box(0.05, 0.05, len * 0.8), T(Math.cos(b2) * R, Math.sin(b2) * R, len * 0.45), cryP(s, 1.2)); }
+  }
+  for (const f of [0.04, 0.42, 0.86]) tube(g, R + r * 1.25, R + r * 1.25, len * f, len * f + 0.09, 0, f === 0.42 ? trimP(s) : ironP, 14);
+  tube(g, 0.08, 0.08, 0, len - 0.05, 0, ironP, 6);
+  c.d.parts.push({ geo: g.build(), parent, pos: v3(0, y, z0), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 0.5, fire: 0, wind: 26 }, shadow: true });
+}
+
+/** Gatling with a Longshot, Rail Slug or Spin-Up: a long rifle, a pair of charged rails, a rotary cannon, or any mix. */
+function gunHead(c: Ctx) {
+  const s = c.el, d = c.d, H = c.head!, P = c.pitch!, R = c.recoil!;
+  const sniper = c.count('longshot'), rail = c.count('rail'), spin = c.count('spinup');
+  const L = barrelLength(MUZZLE.bolt!, c.r.mods), Y = 0.2; // the line of fire runs 0.2 above the trunnion
+  H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
+  bands(H, 0.98, 0.15, trimP(s), 16);
+  for (const sx of [-1, 1]) {
+    H.add(chamferBox(0.16, 0.8, 0.75, 0.05), T(sx * 0.46, 0.5, 0), ironHiP);
+    H.add(cyl(0.15, 0.15, 0.1, 10), T(sx * 0.57, 0.62, 0, 0, 0, Math.PI / 2), trimP(s));
+  }
+  c.headR = 0.75; c.headTop = 0.8; c.headFront = 0.5;
+  d.pitchPos.set(0, 0.62, 0);
+  P.add(cyl(0.09, 0.09, 1.0, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+  P.add(crystal(0.16, 0.5), T(0, Y + 0.2, -0.62), cryP(s));
+  // receiver
+  R.add(chamferBox(0.5, 0.46, 1.15, 0.07), T(0, Y - 0.03, -0.12), ironHiP);
+  R.add(chamferBox(0.54, 0.1, 0.9, 0.03), T(0, Y + 0.2, -0.12), trimP(s));
+  if (spin) {
+    // rotary cannon: motor drum, barrel cluster, twin ammunition drums
+    tube(R, 0.42, 0.42, 0.36, 0.56, Y, ironP, 14);
+    tube(R, 0.44, 0.44, 0.42, 0.5, Y, trimP(s), 14);
+    barrelCluster(c, 'recoil', Y, 0.56, L - 0.56, 0.25, 0.1, 6, rail > 0);
+    for (const sx of spin > 1 ? [-1, 1] : [1]) {
+      R.add(cyl(0.36, 0.36, 0.42, 14), T(sx * 0.5, Y - 0.05, -0.38, 0, 0, Math.PI / 2), trimP(s));
+      R.add(cyl(0.25, 0.25, 0.46, 12), T(sx * 0.5, Y - 0.05, -0.38, 0, 0, Math.PI / 2), cryP(s, 0.7));
+      for (let k = 0; k < 5; k++) R.add(box(0.12, 0.05, 0.07), T(sx * (0.45 - k * 0.06), Y + 0.2 + Math.sin(k / 4 * Math.PI) * 0.12, -0.2 + k * 0.06), { c: GOLD, r: 0.3, m: 1 });
+    }
+    for (let k = 0; k < 4; k++) d.steam.push(v3((k & 1 ? 1 : -1) * 0.3, Y + 0.15, 0.7 + k * (L - 0.9) / 4));
+  } else if (rail) {
+    // two charged rails with the slug channel glowing between them, clamped by coil yokes
+    const z0 = 0.4, len = L - z0;
+    for (const sx of [-1, 1]) {
+      R.add(chamferBox(0.13, 0.36, len, 0.03), T(sx * 0.2, Y, z0 + len / 2), steelP);
+      R.add(box(0.15, 0.06, len * 0.98), T(sx * 0.2, Y + 0.2, z0 + len / 2), trimP(s));
+    }
+    R.add(box(0.2, 0.08, len - 0.06), T(0, Y, z0 + len / 2), cryP(s, 1.5));
+    const ny = Math.max(3, Math.round(len / 0.55));
+    for (let k = 0; k < ny; k++) {
+      const z = z0 + 0.12 + k * (len - 0.5) / (ny - 1);
+      for (const sy of [-1, 1]) R.add(chamferBox(0.66, 0.1, 0.16, 0.03), T(0, Y + sy * 0.25, z), ironP);
+      for (const sx of [-1, 1]) R.add(cyl(0.07, 0.07, 0.42, 8), T(sx * 0.34, Y, z), { c: 0xc0703a, r: 0.3, m: 1, e: 0.8, ec: s.glow });
+    }
+  } else {
+    // rifle barrel: tapered, banded, with a slotted muzzle brake
+    tube(R, 0.2, 0.2, 0.4, 0.95, Y, ironHiP);
+    tube(R, 0.155, 0.115, 0.9, L - 0.38, Y, { ...steelP, h: 0.6 });
+    for (let z = 1.25; z < L - 0.6; z += 0.6) tube(R, 0.17, 0.17, z, z + 0.08, Y, trimP(s));
+    for (let k = 0; k < 3; k++) tube(R, 0.22 - k * 0.012, 0.22 - k * 0.012, L - 0.4 + k * 0.13, L - 0.31 + k * 0.13, Y, k === 1 ? trimP(s) : ironP);
+    tube(R, 0.1, 0.1, L - 0.42, L, Y, cryP(s, 1.2), 8);
+    // folded bipod
+    for (const sx of [-1, 1]) R.add(cyl(0.03, 0.045, 1.0, 6), T(sx * 0.17, Y - 0.24, L * 0.5, Math.PI / 2 - 0.25, 0, 0), steelP);
+  }
+  if (sniper) {
+    // shoulder stock and a long sight on two mounts
+    R.add(chamferBox(0.24, 0.3, 0.95, 0.06), T(0, Y - 0.1, -1.1, 0.12), woodP);
+    R.add(chamferBox(0.28, 0.5, 0.14, 0.04), T(0, Y - 0.16, -1.58), ironP);
+    const y = Y + (spin || rail ? 0.62 : 0.52), r = 0.13 + 0.03 * Math.min(2, sniper - 1);
+    for (const z of [-0.25, 0.3]) R.add(chamferBox(0.1, y - Y - 0.1, 0.12, 0.02), T(0, (y + Y) / 2, z), ironP);
+    scope(R, s, 0, y, 0.05, 1.15, r);
+  }
+  d.muzzle.set(0, Y, L);
+  d.crown = v3(0, Y + 0.35, -0.62); d.crownParent = 'pitch';
+  d.recoilDist = spin ? 0.08 : sniper ? 0.5 : 0.2; // a rifle kicks, a rotary gun shudders
+  d.vents.push(v3(0.9, c.bodyTop + 0.6, 0), v3(-0.9, c.bodyTop + 0.6, 0));
+  d.headScale = 1.2;
+  d.height = c.bodyTop + 1.8;
+}
+
+/** Longshot / Spin-Up on the other weapons: a longer barrel or a turning mechanism. Runs before modDress, which reads the muzzle. */
+function archetypeWeapon(c: Ctx) {
+  const s = c.el, d = c.d, dl = c.r.delivery;
+  const sniper = c.count('longshot'), spin = c.count('spinup');
+  if (dl === 'bolt' || (!sniper && !spin)) return;
+  const rig = MUZZLE[dl], L0 = d.muzzle.z, L = rig ? barrelLength(rig, c.r.mods) : 0;
+  if (rig) d.muzzle.z = L;
+  if (dl === 'cannon') {
+    const R = c.recoil!;
+    // howitzer: the mortar's mouth grows into a long banded barrel
+    R.add(lathe([[0.33, L0 - 0.3], [0.44, L0 - 0.12], [0.37, L0 + 0.1], [0.33, L - 0.25], [0.44, L - 0.18], [0.44, L], [0.27, L + 0.01], [0.25, L0]], 16), T(0, 0, 0, Math.PI / 2), { ...steelP, h: 0.8 });
+    for (let z = L0 + 0.12; z < L - 0.3; z += 0.35) R.add(torus(0.37, 0.05, 5, 18), T(0, 0, z), trimP(s));
+    if (sniper) { R.add(chamferBox(0.12, 0.2, 0.14, 0.02), T(0, 0.55, 0), ironP); scope(R, s, 0, 0.72, 0.1, 1.0, 0.13); }
+    if (spin) {
+      // revolver cylinder: five shells turning round the breech
+      const g = new GeoBuilder(c.seed + 91); g.aoBase = -100;
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; tube(g, 0.17, 0.17, -0.3, 0.3, Math.sin(a) * 0.62, i % 2 ? { ...trimP(s), h: 1 } : { ...steelP, h: 1 }, 10, Math.cos(a) * 0.62); tube(g, 0.1, 0.1, 0.3, 0.33, Math.sin(a) * 0.62, cryP(s, 1.1), 8, Math.cos(a) * 0.62); }
+      for (const z of [-0.24, 0.2]) g.add(torus(0.62, 0.05, 5, 20), T(0, 0, z), ironP);
+      d.parts.push({ geo: g.build(), parent: 'recoil', pos: v3(0, 0, -0.05), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 0.3, fire: 0, wind: 14 }, shadow: true });
+      d.steam.push(v3(0.5, 0.4, 0), v3(-0.5, 0.4, 0), v3(0, 0.4, L));
+    }
+  } else if (dl === 'beam' && sniper) {
+    // refractor telescope: lens rings on three rods in front of the lens
+    const R = c.recoil!;
+    const n = 3;
+    for (let k = 1; k <= n; k++) { const z = 0.1 + (L - 0.1) * k / n, r = 0.42 - 0.05 * k; R.add(torus(r, 0.055, 6, 22), T(0, 0, z), k === n ? trimP(s) : ironHiP); }
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 6; tube(R, 0.035, 0.035, 0.1, L, Math.sin(a) * 0.36, trimP(s), 6, Math.cos(a) * 0.36); }
+    R.add(sphere(0.24, 2), T(0, 0, L - 0.02, 0, 0, 0, 1, 1, 0.25), { c: s.crystal, r: 0.1, e: s.glowI * 0.8, ec: s.glow, smooth: true });
+  } else if (dl === 'arc') {
+    const H = c.head!, copper: Paint = { c: 0xc0703a, r: 0.3, m: 1, h: 0.5 };
+    if (sniper) {
+      // discharge lance: a long rod with insulator discs and a charged point
+      tube(H, 0.09, 0.06, L0 - 0.15, L - 0.12, 0.15, copper, 8);
+      for (let z = L0 + 0.05; z < L - 0.2; z += 0.24) tube(H, 0.2, 0.2, z, z + 0.06, 0.15, { c: 0xd9d0bd, r: 0.4 }, 12);
+      H.add(sphere(0.13, 1), T(0, 0.15, L - 0.12), { ...cryP(s, 1.6), smooth: true });
+      scope(H, s, 0, 0.72, 0.1, 0.9, 0.12);
+      H.add(chamferBox(0.1, 0.25, 0.12, 0.02), T(0, 0.55, 0.1), ironP);
+    }
+    if (spin) {
+      const g = new GeoBuilder(c.seed + 92); g.aoBase = -100;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(chamferBox(0.1, 0.1, 0.45, 0.02), T(Math.sin(a) * 0.95, 0, Math.cos(a) * 0.95, 0, a), i % 2 ? copper : steelP); g.add(sphere(0.12, 1), T(Math.sin(a) * 1.2, 0, Math.cos(a) * 1.2), { ...cryP(s, 1.2), smooth: true }); }
+      g.add(torus(0.8, 0.05, 5, 24), T(0, 0, 0, Math.PI / 2), ironHiP);
+      d.parts.push({ geo: g.build(), parent: 'root', pos: v3(0, d.headPos.y - 0.12, 0), anim: { kind: 'spin', axis: v3(0, 1, 0), speed: 0.4, fire: 0, wind: 18 }, shadow: true });
+      d.steam.push(v3(0.6, 0.4, 0), v3(-0.6, 0.4, 0));
+    }
+  } else if (!rig) {
+    // bodies without a barrel: a spyglass on a tripod, and a flywheel on the flank
+    if (sniper) {
+      const y = c.bodyTop + 0.75, g = c.base;
+      g.push(T(c.bodyR * 0.5, y, c.bodyR * 0.55, -0.3, 0.3));
+      scope(g, s, 0, 0, 0, 1.5, 0.17);
+      g.pop();
+      for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; g.add(cyl(0.035, 0.05, 0.85, 5), T(c.bodyR * 0.5 + Math.sin(a) * 0.16, y - 0.42, c.bodyR * 0.55 + Math.cos(a) * 0.16, -Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35), ironP); }
+    }
+  }
+  if (spin && dl !== 'cannon' && dl !== 'arc') {
+    const g = new GeoBuilder(c.seed + 93); g.aoBase = -100;
+    g.add(cog(0.62, 12, 0.14), T(0, 0, 0, 0, Math.PI / 2), trimP(s));
+    for (let i = 0; i < 3; i++) g.add(sphere(0.12, 1), T(0.1, Math.sin(i * 2.094) * 0.4, Math.cos(i * 2.094) * 0.4), { ...cryP(s, 1.1), smooth: true });
+    const y = Math.min(c.bodyTop - 0.4, c.footTop + 1.8);
+    d.parts.push({ geo: g.build(), parent: 'root', pos: v3(c.bodyR + 0.16, y, 0), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0.5, fire: 0, wind: 16 }, shadow: true });
+    d.steam.push(v3(c.bodyR + 0.3, y + 0.5, 0));
+  }
 }
 
 /** Stack modular kit storeys (Kenney castle kit) from y0 to y0+h, footprint w; false if any piece is missing. */

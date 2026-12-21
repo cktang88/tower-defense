@@ -6,7 +6,7 @@
 // Frame (tower-local, before the root's level scale; +z = facing when yaw = 0, yaw = atan2(dx, dz)):
 //   head pivot   H = (0, plinthTop(level) + headY + lift(level), 0)                  -> yaws
 //   pitch pivot  P = H + headScale * Ry(yaw) * (lateral, pivotY, pivotZ)             -> pitches (+ = up)
-//   tip          M = P + headScale * Ry(yaw) * Rx(pitch) * (0, tipY, length)
+//   tip          M = P + headScale * Ry(yaw) * Rx(pitch) * (0, tipY, barrelLength(mods))
 //   world        = tower base + rootScale(level) * M
 // These mirror the builders in src/render/structures/design.ts WITH the CC0 kit loaded, as in the game (numbers from
 // `node --import tsx tools/structures-muzzles.mts`); tests/muzzle.test.ts cross-checks them against the
@@ -31,17 +31,19 @@ export interface MuzzleSpec {
   pitchMin: number; pitchMax: number;
   /** lateral offset (head-local) of the twin barrel / auxiliary emitter a duplicate or fork fires from */
   twinX: number;
+  /** barrel growth (barrel-local metres) for the parts that rebuild the weapon: see barrelLength */
+  grow?: Partial<Record<ModId, number>>;
 }
 
 export const MUZZLE: Partial<Record<DeliveryId, MuzzleSpec>> = {
   // kit ballista (k_ballista, as the game loads it): trunnion on the head, bolt groove 0.2 above the arm line
-  bolt:   { headY: 2.26, pivotY: 0.62, pivotZ: 0,    tipY: 0.2,  length: 1.3,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42 },
+  bolt:   { headY: 2.26, pivotY: 0.62, pivotZ: 0,    tipY: 0.2,  length: 1.3,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42, grow: { longshot: 1.9, rail: 1.3, spinup: 0.9 } },
   // mortar: trunnions high in the cradle, short fat barrel, always elevated
-  cannon: { headY: 1.6,  pivotY: 1.05, pivotZ: 0,    tipY: 0,    length: 0.95, pitches: true,  headScale: 1,   yawRate: 2.6, pitchRate: 2.2, pitchMin: 0.25, pitchMax: 1.25, twinX: 0.55 },
+  cannon: { headY: 1.6,  pivotY: 1.05, pivotZ: 0,    tipY: 0,    length: 0.95, pitches: true,  headScale: 1,   yawRate: 2.6, pitchRate: 2.2, pitchMin: 0.25, pitchMax: 1.25, twinX: 0.55, grow: { longshot: 1.0, spinup: 0.25 } },
   // lens in a fork on top of the lantern spire
-  beam:   { headY: 4.5,  pivotY: 0.85, pivotZ: 0,    tipY: 0,    length: 0.35, pitches: true,  headScale: 1,   yawRate: 6,   pitchRate: 4,   pitchMin: -1.0, pitchMax: 0.5,  twinX: 0.6 },
+  beam:   { headY: 4.5,  pivotY: 0.85, pivotZ: 0,    tipY: 0,    length: 0.35, pitches: true,  headScale: 1,   yawRate: 6,   pitchRate: 4,   pitchMin: -1.0, pitchMax: 0.5,  twinX: 0.6, grow: { longshot: 1.0 } },
   // tesla crown: the forward discharge prong yaws round the coil top
-  arc:    { headY: 4.45, pivotY: 0,    pivotZ: 0,    tipY: 0.15, length: 1.3,  pitches: false, headScale: 1,   yawRate: 9,   pitchRate: 0,   pitchMin: 0,    pitchMax: 0,    twinX: 0.4 },
+  arc:    { headY: 4.45, pivotY: 0,    pivotZ: 0,    tipY: 0.15, length: 1.3,  pitches: false, headScale: 1,   yawRate: 9,   pitchRate: 0,   pitchMin: 0,    pitchMax: 0,    twinX: 0.4, grow: { longshot: 0.9 } },
 };
 
 function clampLv(l: number) { return Math.max(1, Math.min(10, Math.round(l))); }
@@ -53,6 +55,15 @@ export function rootScale(level: number) { return 1 + 0.03 * (clampLv(level) - 1
 export function headScaleFor(spec: MuzzleSpec, level: number, mods: readonly ModId[]) {
   let g = 0; for (const m of mods) if (m === 'giant') g++;
   return spec.headScale * (g ? 1 + 0.25 * Math.min(2, g) : 1) * (1.18 + 0.025 * (clampLv(level) - 1));
+}
+/**
+ * Barrel length of a build: a Longshot, Rail Slug or Spin-Up tower carries a longer weapon (design.ts gunHead
+ * and archetypeDress model the same length). The longest part counts in full, every other copy or part adds 25%.
+ */
+export function barrelLength(spec: MuzzleSpec, mods: readonly ModId[]) {
+  let max = 0, sum = 0;
+  if (spec.grow) for (const m of mods) { const g = spec.grow[m]; if (g) { sum += g; if (g > max) max = g; } }
+  return spec.length + max + 0.25 * (sum - max);
 }
 /**
  * Barrel elevation that puts the line of fire (which runs tipY above the pitch pivot) through a point
@@ -81,7 +92,8 @@ export function muzzlePose(spec: MuzzleSpec, level: number, mods: readonly ModId
   out.px = bx + hs * (lx * cy + lz * sy);
   out.py = hy + hs * spec.pivotY;
   out.pz = bz + hs * (-lx * sy + lz * cy);
-  const ty = spec.tipY * cp + spec.length * sp, tz = -spec.tipY * sp + spec.length * cp;
+  const len = barrelLength(spec, mods);
+  const ty = spec.tipY * cp + len * sp, tz = -spec.tipY * sp + len * cp;
   out.x = out.px + hs * tz * sy; out.y = out.py + hs * ty; out.z = out.pz + hs * tz * cy;
   out.dx = cp * sy; out.dy = sp; out.dz = cp * cy;
   return out;

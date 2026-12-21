@@ -7,7 +7,7 @@ import { MAX_ENEMIES } from '../src/sim/types';
 
 function view() {
   const f = () => new Float32Array(MAX_ENEMIES);
-  return { eBurn: f(), eChill: f(), eFrozen: f(), ePoison: f(), eShock: f(), eGrav: f(), eVuln: f(), ePhase: new Uint8Array(MAX_ENEMIES), eY: f() } as any;
+  return { eBurn: f(), eChill: f(), eFrozen: f(), ePoison: f(), eShock: f(), eGrav: f(), eVuln: f(), eBleedN: new Uint8Array(MAX_ENEMIES), eCurse: f(), ePhase: new Uint8Array(MAX_ENEMIES), eY: f() } as any;
 }
 const kinds = (st: StatusFx, k: number) => { let n = 0; for (let s = 0; s < st.pool.count; s++) if (st.pool.data[s * 12 + 6] === k) n++; return n; };
 
@@ -60,4 +60,20 @@ test('char creeps up while burning and fades after; rime follows the chill stack
   v.eChill[1] = 5;
   for (let k = 0; k < 30; k++) st.step(v, 1, 0.1);
   assert.ok(st.rime[1] > 0.9);
+});
+
+test('bleed drips grow with the stacks and a curse is one mark over the head', () => {
+  const v = view(), st = new StatusFx();
+  const run = (bleed: number, curse: number) => {
+    v.eBleedN[0] = bleed; v.eCurse[0] = curse;
+    st.begin(0, 50);
+    if (st.active(v, 0)) st.consider(0, 0, 0, 0, 0, 2.4, 1, 40);
+    st.end(v, 1);
+    return [kinds(st, SFX.BLOOD), kinds(st, SFX.HEX), st.pool.count];
+  };
+  assert.deepEqual(run(0, 0), [0, 0, 0], 'nothing drawn on a healthy foe');
+  assert.ok(run(10, 0)[0] > run(1, 0)[0], 'more stacks, more drops');
+  assert.deepEqual(run(0, 10).slice(1), [1, 1], 'one small mark, whatever the stacks');
+  const d = st.pool.data;
+  assert.ok(d[1] > 2.4 && d[1] < 4.2 && d[4] < 1, 'above the head, under a metre wide');
 });
