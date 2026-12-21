@@ -194,7 +194,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const SS = SETS[S.id] ?? SETS.barrows;
   const sGround: Surf = surf(...SS.ground), sDirt: Surf = surf(...SS.dirt), sRoad: Surf = surf(...SS.road);
   const sRock: Surf = surf(...SS.rock), sSnow: Surf = surf(...SS.snow);
-  const ratio = (sf: Surf, c: N, contrast: number): N => {
+  const camDistE: N = length(cameraPosition.sub(P));
+  const ratio = (sf: Surf, c: N, contrast: number | N): N => {
     const m = MEAN[sf.id];
     return mix(vec3(1), c.div(vec3(m[0], m[1], m[2])), contrast);
   };
@@ -205,7 +206,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const hasSnow = S.snow > 0 || S.peakSnow > 0;
   const tS = hasSnow ? planar1(sSnow, xz) : { c: vec3(MEAN.Snow006[0], MEAN.Snow006[1], MEAN.Snow006[2]), t: vec2(0, 0), h: float(0.5) };
   // the surroundings stay low-contrast so actors and the road pop; the road keeps its full scan contrast
-  const DG: N = ratio(sGround, tG.c, 0.55), DD: N = ratio(sDirt, tD.c, 0.6), DR: N = ratio(sRoad, tR.c, 1.0);
+  const DG: N = ratio(sGround, tG.c, 0.55), DD: N = ratio(sDirt, tD.c, 0.6), DR: N = ratio(sRoad, tR.c, mix(float(0.9), float(0.3), ss(25, 85, camDistE)));
+  // road spec: at gameplay distance the road reads as a low-frequency band (texture contrast ~0.08 of mean)
   const DK: N = ratio(sRock, tK.c, 0.8), DS: N = ratio(sSnow, tS.c, 0.7);
 
   // ---- grass / earth
