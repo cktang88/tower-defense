@@ -57,7 +57,8 @@ test('map generates sane terrain', () => {
 });
 
 test('wave curve escalates to thousands', () => {
-  assert.ok(waveCount(1) < 60);
+  // act 1 opens as a swarm (~70 bodies), not a trickle, but wave 1 must stay beatable with one tower
+  assert.ok(waveCount(1) >= 60 && waveCount(1) < 90);
   assert.ok(waveCount(10) > 300);
   assert.ok(waveCount(21) > 8000);
 });
