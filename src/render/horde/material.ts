@@ -165,10 +165,10 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   col = mix(col, vec3(1, 1, 1), flash.mul(0.35));
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = mix(vmat.x, float(0.15), frozen);
-  mat.metalnessNode = vmat.y.mul(float(1).sub(frozen));
+  mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(frozen));
 
   const V = normalize(positionView.negate());
-  const fres = pow(float(1).sub(saturate(dot(normalView, V))), 3);
+  const fres = pow(float(1).sub(saturate(dot(normalView, V))), 4);
   const flick = mx_noise_float(lp.mul(vec3(4, 2.5, 4).div(Math.max(0.6, H / 1.6))).sub(vec3(0, T.mul(3.5), 0))).mul(0.5).add(0.5);
   const fire = smoothstep(0.45, 0.85, flick).mul(burn).mul(float(0.75).add(sin(T.mul(23).add(seed.mul(40))).mul(0.25)));
   const eliteK = iTint.w.mul(float(0.75).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.25)));
@@ -179,7 +179,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
   emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.9)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
-  emis = emis.add(color(S.rim).mul(fres.mul(S.rimK)));
+  emis = emis.add(color(S.rim).mul(fres.mul(S.rimK * 0.55)));
   emis = emis.add(iElite.xyz.mul(fres.mul(1.6).add(0.08)).mul(eliteK));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
   emis = emis.add(vec3(0.3, 0.7, 0.05).mul(poison.mul(fres).mul(0.6)));

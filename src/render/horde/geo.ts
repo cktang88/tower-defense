@@ -197,7 +197,20 @@ export class ModelBuilder {
   private seed = 7;
   rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
+  /** optional transform applied to every part added (see withFrame) */
+  frame: THREE.Matrix4 | null = null;
+  /** add parts built in a local frame (origin = pos, rotated by euler rot) */
+  withFrame(pos: V3, rot: V3, fn: () => void): this {
+    const prev = this.frame;
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])), new THREE.Vector3(1, 1, 1));
+    this.frame = prev ? prev.clone().multiply(m) : m;
+    fn();
+    this.frame = prev;
+    return this;
+  }
+
   add(g: THREE.BufferGeometry, mat: Mat, o: PartOpts = {}): this {
+    if (this.frame) g.applyMatrix4(this.frame);
     const n = g.attributes.position.count;
     const col = new Float32Array(n * 3), mt = new Float32Array(n * 3), bone = new Float32Array(n), piv = new Float32Array(n * 3);
     _c.setHex(mat.c);

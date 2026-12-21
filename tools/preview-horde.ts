@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { mx_noise_float, positionWorld, vec3, mix, float } from 'three/tsl';
 import { createEngine } from '../src/render/engine';
 import { flags } from '../src/flags';
-import { HordeRenderer } from '../src/render/horde';
+import { HordeRenderer, getModel } from '../src/render/horde';
 import { MAX_ENEMIES, type HordeView } from '../src/sim/types';
 import { ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 
@@ -77,9 +77,11 @@ async function main() {
     });
     if (view === 'type') {
       const h = ENEMY_TYPES[one].height;
-      const d = Math.max(3.2, h * 2.1);
-      camera.position.set(0, h * 0.75 + d * 0.35, d);
-      camera.lookAt(0, h * 0.5 + (ENEMY_TYPES[one].flying ? 1 : 0), 0);
+      const md = getModel(one);
+      const d = Math.max(3.2, h * 2.1, md.radius * 4.2) * Number(q.get('zoom') || 1);
+      const cy = h * 0.5 + md.spec.hover + Number(q.get('dy') || 0);
+      camera.position.set(0, cy + d * 0.35, d);
+      camera.lookAt(0, cy, 0);
     } else {
       camera.position.set(0, 9, 30);
       camera.lookAt(0, 2.6, 0);
