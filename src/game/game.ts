@@ -144,12 +144,19 @@ export class Game {
   }
 
   get nextWaveNumber() { return this.run.wave + 1; }
-  get act() { return Math.min(4, Math.ceil((this.run?.phase === 'wave' ? Math.max(1, this.run.wave) : this.nextWaveNumber) / WAVES_PER_ACT)); }
+  /** the act being fought (during a wave or once the run has ended) or about to be fought (between waves) */
+  get act() {
+    const ph = this.run?.phase;
+    const n = ph === 'wave' || ph === 'victory' || ph === 'defeat' ? Math.max(1, this.run.wave) : this.nextWaveNumber;
+    return Math.min(4, Math.ceil(n / WAVES_PER_ACT));
+  }
 
   // ------------------------------------------------------------------ waves
   startWave() {
     const r = this.run;
     if (r.phase !== 'build' && r.phase !== 'wave') return;
+    // the pre-wave state is the save point: quitting mid-wave replays this wave rather than skipping it
+    if (r.phase === 'build') this.autosave();
     const n = this.nextWaveNumber;
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
@@ -235,6 +242,7 @@ export class Game {
   continueEndless() {
     this.run.endless = true;
     this.run.phase = 'build';
+    this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed);
     this.emit();
   }
 
@@ -526,7 +534,7 @@ export class Game {
       case 'meteorstorm':
         w.events.push({ t: 'cast', spell: 'meteor', element: 'fire', x0: x, y0: y + 30, z0: z + 10, x1: x, y1: y + 1, z1: z, power: 3 });
         for (let k = 0; k < 12; k++) {
-          const ang = Math.random() * Math.PI * 2, rad = Math.random() * a.radius;
+          const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * a.radius; // sim rng keeps runs reproducible
           const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
           w.events.push({ t: 'meteorWarn', x: mx, y: heightAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
           w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, 4.5, 'fire');
@@ -633,6 +641,9 @@ export class Game {
 
   // ------------------------------------------------------------------ save / continue
   autosave() {
+    const ph = this.run?.phase;
+    // a finished run is never resumable; mid-wave the last save (taken as the wave began) stands
+    if (!ph || ph === 'victory' || ph === 'defeat' || ph === 'wave' || ph === 'menu') return;
     try {
       const r = this.run, w = this.world;
       localStorage.setItem(SAVE_KEY, JSON.stringify({
@@ -644,6 +655,7 @@ export class Game {
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
+        bounty: r.bounty, greed: r.greed,
       }));
     } catch { /* ignore */ }
   }
@@ -659,6 +671,7 @@ export class Game {
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
+      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
@@ -676,7 +689,7 @@ export class Game {
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
-      r.plan = this.planFor(this.nextWaveNumber, r.seed);
+      r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       this.meta.runs--; // newRun counted it
       this.emit();
       return true;
