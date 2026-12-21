@@ -1,4 +1,4 @@
-// Shared instanced overlays drawn around enemies: ice shells (frozen), ward bubbles (shield),
+// Shared instanced overlays drawn around enemies: ward bubbles (shield),
 // dirt mounds (buried burrowers), crisp billboard health bars and ground contact blobs.
 import * as THREE from 'three/webgpu';
 import {
@@ -18,37 +18,6 @@ function instXform(scaleXZ: N, scaleY: N): N {
     normalLocal.assign(rotY(normalGeometry, iPos.w));
     return rotY(p, iPos.w).add(iPos.xyz);
   })();
-}
-
-// ---------------------------------------------------------------- ice shell
-export function iceShellGeometry(): THREE.BufferGeometry {
-  const b = new ModelBuilder();
-  const ice = { c: 0x8fd0f5, r: 0.12, e: 0.0 };
-  b.add(lathe([[0.75, 0], [0.92, 0.25], [0.88, 0.7], [0.6, 1.0], [0.2, 1.12], [0, 1.14]], 9), { c: 0x5fa8d8, r: 0.1 });
-  let s = 3;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 16; i++) {
-    const a = r() * P * 2, y = 0.05 + r() * 0.9, rr = 0.75 + r() * 0.2;
-    const h = 0.35 + r() * 0.45;
-    const tilt = 0.5 + r() * 0.6;
-    b.add(xf(shard(0.1 + r() * 0.08, h, 5, 0.3), [Math.sin(a) * rr, y, Math.cos(a) * rr], [Math.cos(a) * tilt, 0, -Math.sin(a) * tilt]), ice);
-  }
-  for (let i = 0; i < 3; i++) b.add(xf(shard(0.12, 0.6, 5, 0.3), [(i - 1) * 0.25, 1.0, 0], [0, 0, (i - 1) * 0.5]), ice);
-  return b.build();
-}
-
-export function iceShellMaterial(): THREE.MeshStandardNodeMaterial {
-  const iSz = attribute('iSz', 'vec4') as N;
-  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
-  m.positionNode = instXform(iSz.x.mul(iSz.w), iSz.y.mul(iSz.w));
-  const V = normalize((positionView as N).negate());
-  const fres = pow(float(1).sub(saturate(dot(normalView, V))), 2);
-  m.colorNode = vec4(attribute('color', 'vec3'), 1);
-  m.roughnessNode = float(0.12);
-  m.metalnessNode = float(0.0);
-  m.emissiveNode = vec3(0.35, 0.75, 1.1).mul(fres.mul(1.4).add(0.12));
-  m.opacityNode = fres.mul(0.5).add(0.22);
-  return m;
 }
 
 // ---------------------------------------------------------------- shield bubble

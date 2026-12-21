@@ -122,7 +122,7 @@ test('fire: a lone goblin stops at a fire line until its nerve goes, a crowd bar
     return stalled;
   };
   const alone = pause('goblin', 1), packed = pause('goblin', 24);
-  assert.ok(alone > 1.2 && alone < 3, `alone ${alone}`);
+  assert.ok(alone > VERB.nerve * 0.6 && alone < VERB.nerve, `alone ${alone}`);
   assert.ok(packed < alone * 0.6, `packed ${packed}`);
   assert.ok(pause('skeleton', 1) < 0.2 && pause('ogre', 1) < 0.2);
 });
@@ -284,4 +284,32 @@ test('the abyss: a foe that lands anywhere on the chasm floor dies (high spots u
   }
   run(w, 6);
   assert.equal(w.aliveCount, 0);
+});
+
+test('fire: foes that die in the flames make them hotter, up to a limit; a new blaze starts cold', () => {
+  const s = mk().surface, k = roadCell(s, mk());
+  s.ignite(k, 10, 1); assert.equal(s.heat(k), 10);
+  s.bury(k, 1); s.bury(k, 1); assert.ok(Math.abs(s.heat(k) - 10 * (1 + 2 * VERB.feed)) < 1e-6);
+  for (let n = 0; n < 50; n++) s.bury(k, 1);
+  assert.ok(Math.abs(s.heat(k) - 10 * (1 + VERB.feedMax * VERB.feed)) < 1e-6);
+  for (let t = 0; t < 200; t++) s.update(0.05, () => 0.99);
+  s.ignite(k, 10, 1); assert.equal(s.heat(k), 10);
+});
+
+test('no element can hold a light foe in place: hit ten times a second for a minute, it still reaches the gate end', () => {
+  for (const el of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as ElementId[]) {
+    const w = mk() as Any, i = foe(w, 'orc', flat, 1e6); // clear of the chasm: falling is a kill, not a hold
+    let stall = 0, worst = 0, high = 0;
+    run(w, 40, () => {
+      if (!w.eAlive[i]) return;
+      w.eMaxHp[i] = w.eHp[i] = 1e8;
+      w.near(w.eX[i], w.eZ[i], 0.1);
+      w.explode(w.eX[i], w.eY[i] + 0.5, w.eZ[i], 2, 0.01, el, 0, 1, 1, false);
+      high = Math.max(high, w.eY[i] - w.groundH(w.eX[i], w.eZ[i]));
+      if (w.eFury[i] > 0) stall = 0; else stall += 0.05;
+      worst = Math.max(worst, stall);
+    });
+    if (['frost', 'lightning', 'gravity'].includes(el)) assert.ok(worst < 21, `${el}: never Furious for ${worst}s`);
+    assert.ok(high < 12, `${el}: thrown ${high} m up`);
+  }
 });

@@ -310,29 +310,36 @@ and arms another.
 
 ### The rules
 
-1. **Pile.** A ground foe adds mass to the 2 m cell it dies in (`Surface.corpse`, one byte). What a body adds is scaled
-   per wave, so a road's dead build about the same pile whether 60 or 6,000 marched. One body never adds more than a
-   set cap, which covers bosses. Steep cells shed into their lowest neighbour. Fire fuel does not use the scaling.
-2. **Hold.** Three stations of road deep in bodies make a **Barrow** (1.8 to 3 m). The column packs behind it for 4 s at
-   the lowest height and 8 s at full height. The time depends on height only, not on how many press.
-3. **Burst.** The Barrow breaks. Everyone it held is thrown forward together and tumbles for a second: that is the moment
-   to fire. Part of the pile lands 6 m nearer the gate.
-4. **Creep.** Between waves a quarter rots away and the rest slumps 6 m toward the gate. No dam forms within 30 m of
-   the gate or of a palisade; there a pile is only a ramp, and a tall one lets foes walk over the wall.
-5. **The undead raise it.** Skeletons and shamans do not wait. The first to reach a pile calls up what lies in it, up to
-   15% of that road's host. The raised pay no gold and leave no body. Held back until act 2.
-6. **Heavies plough** the pile ahead of them.
+1. **Heap.** A ground foe's body tumbles onto the tallest heap within 10 m of where it fell, or starts one. So a kill zone
+   builds **one hill**, not a carpet. (The first prototype left bodies where they fell. That spread a low red carpet
+   along 40 m of road, nobody could see what the horde was stopping at, and it made no difference where you killed.)
+   What a body adds is scaled per wave, so a road builds about the same hill whether 60 or 6,000 marched, with a cap per
+   body for bosses. Mass lives in `Surface.corpse`, one byte per 2 m cell. Fire fuel does not use the scaling.
+2. **Hold.** A hill of 3 to 5 m stops the column. It packs shoulder to shoulder at the foot for 4 s at the lowest height
+   and 8 s at full height. The time depends on height only. Until it goes the hill bulges and a ring over it fills, so
+   the burst is never a surprise.
+3. **Burst.** The hill is thrown apart and the break runs back through the crowd. The first 11 m tumble for a second,
+   which is the moment to fire, and everyone behind floods through at 1.7 times their pace. A third of the hill stays,
+   two fifths lands 10 m nearer the gate, and that stretch cannot dam again for 8 s.
+4. **Creep.** Between waves a quarter rots and the rest slumps 12 m toward the gate. Within 30 m of the gate or of a
+   palisade there is no hold: a hill there is a **ramp**. Foes flood down it, walk over a palisade it has overtopped,
+   and against the gate each foe that crosses costs up to half as much again.
+5. **The undead raise it.** They never wait at a hill. They call up what lies in it: nothing in act 1, up to 7% of that
+   road's host in act 2, and 14% in act 3. The raised pay no gold and leave no body.
+6. **Heavies plough** the hill ahead of them.
 
-**The decision.** The preview names next wave's lanes. A pile helps while the living or the heavies use that road, and
-arms the enemy when the road turns undead. Keep it, burn it, or spend it.
+**The decision.** The preview names next wave's lanes. A hill up the road protects you from the living. The same hill
+arms the undead, and one near the gate becomes a ramp. Keep it, burn it, or spend it.
 
-**Two answers only:** burn it (fire during a wave, or an order between waves), or build a palisade on it as a bone wall.
-Everything else from v1 (landslides, glaciers, smelter rendering, bridges filling, squeezing to one side) is parked.
+**Small bursts.** Before act 3 only a handful of foes are ever held at once, so a burst is a stumble, not an event. The
+hold and the raising carry the early game, and the flood is something act 3 introduces.
+
+**Two answers only:** burn it (fire eats a full cell in about 15 s, or give an order between waves), or build a palisade
+on it as a bone wall. Neither order exists in the interface yet. Everything else from v1 is parked.
 
 **Delay limit.** Holding charges `World.delay` every tick. A foe whose budget runs out goes over the top at once.
 
-**Between waves and saves.** Mass stays in the grid when the other surfaces reset. It must be added to
-`World.snapshot()` before the feature is switched on.
+**Between waves and saves.** Hills stay when the other surfaces reset, and they are in `World.snapshot()`.
 
 ### The gate
 

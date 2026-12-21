@@ -3,9 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { generateMap, pathPoint } from '../src/sim/map';
-import { Surface, SURF, SURF_N } from '../src/sim/surface';
+import { Surface, SURF, SURF_N, TRAIT_BY_ID } from '../src/sim/surface';
 import { GroundLayers, FIRE, ICE, BURNT, CORPSE } from '../src/render/elements/ground';
 import { GroundFx } from '../src/render/elements/groundfx';
+import { Statues } from '../src/render/elements/statues';
+import { GoldFx, heapRadius } from '../src/render/elements/gold';
+import { TraitProps, TRAIT_PROPS } from '../src/render/elements/props';
+import { LabelGate, LABELS } from '../src/render/elements/callouts';
+import { Moments } from '../src/render/elements/moments';
+import { Marks, MARK_CAP } from '../src/render/elements/marks';
+import { ElementUnits } from '../src/render/elements/units';
 import { gameplayCamera } from '../tools/lightrender/metrics.mts';
 
 const map = generateMap(3, 'barrows');
@@ -46,4 +53,86 @@ test('a field of fire and ice stays inside the sprite caps and cost little CPU t
   const med = ms.sort((a, b) => a - b)[15];
   console.log(`# ground: 10,000 live cells cost ${med.toFixed(2)} ms`);
   assert.ok(med < 8, `${med} ms`);
+});
+
+test('a statue shows its load, and one that shatters leaves no body', () => {
+  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0), new Moments(mk), new TraitProps(G)), f = () => new Float32Array(4);
+  const v: any = { ePoison: f(), eAir: f(), eY: f(), eFrozen: f(), eStatue: new Uint8Array(4), eIce: f(), eHp: f().fill(100) };
+  v.eFrozen.set([3, 3, 0.8, 0]); v.eStatue.set([1, 1, 0, 0]); v.eIce.set([20, 500, 0, 0]);
+  un.setClock(0.2); un.beginUnits();
+  for (let i = 0; i < 4; i++) un.unit(v, i, i * 5, 0, 0, 0, 2.6, 1, 60);
+  assert.equal(st.pool.count, 3);
+  const load = (i: number) => st.pool.data[i * 8 + 6];
+  assert.ok(Math.abs(load(0) - 0.2) < 1e-5 && load(1) > 1, 'a lethal load passes 1');
+  assert.ok(st.pool.data[2 * 8 + 5] < st.pool.data[5] * 0.5, 'a heavy is only crusted to the knees');
+  assert.ok(un.gone(0) && !un.gone(2) && !un.gone(3));
+});
+
+test('coins fly from the kill to the pile, the heap waits for them, and its size follows its worth', () => {
+  const G = new THREE.Group(), mk = new Marks(G), gold = new GoldFx(G, mk, () => 0);
+  const w: any = { piles: [{ x: 4, z: 0, value: 20, life: 5, chasers: 0 }] };
+  gold.coins.begin(1);
+  gold.update(w, 0.05, [{ t: 'death', x: 0, y: 0, z: 0, type: 0, element: 'gold', scale: 1 }], 5);
+  assert.ok(gold.coins.pool.count >= 4);
+  assert.equal(gold.heaps.count, 0, 'nothing lies there before the first coin lands');
+  const D = gold.coins.pool.data, t = (4 - 1.5) / D[4];
+  assert.ok(D[4] > 0 && t < 1, 'thrown towards the pile');
+  for (let k = 0; k < 40; k++) gold.update(w, 0.05, [], 5);
+  assert.equal(gold.heaps.count, 1);
+  assert.ok(Math.abs(gold.heaps.data[4] - heapRadius(20)) < 0.02);
+  assert.ok(heapRadius(4) * 2 * 17 > 25, 'a handful is 25 px wide at zoom 62');
+});
+
+test('a mass shove or a mass infection draws a handful of big signs, not one per foe', () => {
+  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), un = new ElementUnits(new Statues(G), mk, new GoldFx(G, mk, () => 0), mo, new TraitProps(G));
+  const n = 400, f = () => new Float32Array(n), v: any = { ePoison: f().fill(3), eAir: f(), eY: f(), eFrozen: f(), eShoved: f().fill(0.5), eVx: f().fill(-8), eVz: f() };
+  un.beginUnits();
+  for (let i = 0; i < n; i++) un.unit(v, i, (i % 20) * 0.8, 0, Math.floor(i / 20) * 0.8, 0, 2.6, 1, 60);
+  assert.ok(mo.live.length > 10 && mo.live.length < 160, `${mo.live.length} signs for 400 foes on 16 x 16 m`);
+  for (let t = 0; t < 1.2; t += 0.1) mo.update(0.1);
+  assert.equal(mo.live.length, 0);
+});
+
+test('every trait wears something that reads at the gameplay camera', () => {
+  assert.equal(TRAIT_PROPS.length, TRAIT_BY_ID.length, 'a prop entry per TRAIT_BY_ID entry');
+  const pr = new TraitProps(new THREE.Group()), pxPerM = 720 / (2 * Math.tan((38 * Math.PI) / 360) * 62), H = 1.1 * 2.48; // a goblin
+  for (let t = 1; t < TRAIT_BY_ID.length; t++) {
+    let px = 0, tris = 0;
+    for (const { def, pool } of pr.pools[t]) {
+      const g = pool.mesh.geometry, b = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute), s = b.getSize(new THREE.Vector3());
+      px = Math.max(px, Math.max(s.x, s.y, s.z) * H * def.size * pxPerM); tris += g.attributes.position.count / 3;
+    }
+    assert.ok(px >= 25, `${TRAIT_BY_ID[t]!.name}: ${px.toFixed(0)} px`);
+    assert.ok(tris < 1100, `${TRAIT_BY_ID[t]!.name}: ${tris} triangles`);
+  }
+});
+
+test('reaction names teach early and fall silent: at most one on screen, a few a minute late in a run', () => {
+  const g = new LabelGate(); let first = 0, late = 0, last = -9;
+  for (let t = 0; t < 1200; t += 0.1) for (const n of LABELS) if (g.allow(n, t)) {
+    assert.ok(t - last >= 1.49, 'two labels never overlap'); last = t;
+    if (t < 30) first++; if (t >= 1140) late++;
+  }
+  assert.ok(first >= 10 && first <= 20, `${first} in the first 30 s`);
+  assert.ok(late <= 8, `${late} in the last minute`);
+});
+
+test('10,000 foes with every sign at once stay inside the caps and cost little CPU time', () => {
+  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), st = new Statues(G), pr = new TraitProps(G), gold = new GoldFx(G, mk, () => 0), un = new ElementUnits(st, mk, gold, mo, pr);
+  const n = 10000, f = () => new Float32Array(n), v: any = { eType: new Uint8Array(n), eAnim: f(), ePoison: f(), eAir: f(), eY: f(), eFrozen: f(), eStatue: f(), eIce: f(), eHp: f().fill(9), eCarry: f(), eTrait: new Uint8Array(n), eRewound: f(), eFury: f(), eShoved: f(), eGround: f(), eVx: f(), eVz: f() };
+  for (let i = 0; i < n; i++) { // a third plain, half of the rest equipped, the others spread over the signs
+    const k = i % 12;
+    if (k < 4) v.eTrait[i] = 1 + (i % 8); else if (k === 4) v.eFury[i] = 2; else if (k === 5) v.eCarry[i] = 5; else if (k === 6) v.eRewound[i] = 1; else if (k === 7) v.ePoison[i] = 3;
+    if (i % 200 === 0) { v.eFrozen[i] = 2; v.eStatue[i] = 1; }
+  }
+  const ms: number[] = [];
+  for (let q = 0; q < 24; q++) {
+    un.setClock(1 / 60); const t0 = performance.now();
+    un.beginUnits(); for (let i = 0; i < n; i++) un.unit(v, i, (i % 100) * 1.5, 0, Math.floor(i / 100) * 1.5, 0, 2.6, 1, 50 + (i % 70));
+    mo.update(1 / 60); mk.commit(); st.commit(); pr.commit(); gold.commit(); ms.push(performance.now() - t0);
+  }
+  const med = ms.sort((a, b) => a - b)[12];
+  console.log(`# units: 10,000 foes cost ${med.toFixed(2)} ms, ${mk.pool.count} marks`);
+  assert.ok(mk.pool.count <= MARK_CAP);
+  assert.ok(med < 12, `${med} ms`);
 });

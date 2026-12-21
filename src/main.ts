@@ -186,6 +186,7 @@ class App {
     this.economy = new EconomyRenderer(this.engine);
     this.fx = new FxRenderer(this.engine);
     this.elements = new ElementFx(this.engine);
+    this.elements.attach(this.horde);
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground
@@ -783,6 +784,7 @@ class App {
 
     // renderers
     const simDt = g.paused ? 0 : dt * g.speed;
+    this.elements.beginFrame(simDt, time);
     this.horde.update(w, simDt, time);
     this.fx.shake = Math.max(this.fx.shake, this.horde.takeShake()); // heavy footfalls rumble the camera
     this.towers.sync(w.towers, simDt, time);
@@ -829,7 +831,7 @@ class App {
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
-    this.elements.update(w, g.run.wave, simDt, time, out.events);
+    this.elements.update(w, g.run.wave, simDt, out.events);
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;

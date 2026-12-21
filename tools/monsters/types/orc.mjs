@@ -27,6 +27,7 @@ export default function orc(opt = {}) {
       return o;
     },
   });
+  const earIn = mat(0x6a5a34, { id: 'earIn', r: 0.7 }); // inner ear: skin, not the wet mouth
   const lips = mat(0x2a1a12, { id: 'lips', r: 0.7, dirt: 0 });
   const tusk = mat(0xe6d8b4, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0xff3a10, { id: 'eyeM', e: 2, r: 0.3 });
@@ -59,11 +60,11 @@ export default function orc(opt = {}) {
   const hb = { bone: 'Head' };
   // the whole head built at 85 % about the jaw hinge (was ~H/4.8 tall; reference orcs run H/5.5-6)
   const HC = [0, 1.5, 0.24], hs = (p) => [p[0] * 0.85, HC[1] + (p[1] - HC[1]) * 0.85, HC[2] + (p[2] - HC[2]) * 0.85];
-  body.add(P.ell(hs([0, 1.620, 0.210]), [0.085, 0.0935, 0.0978], eul(-0.2, 0, 0), { ...hb, mat: skin, k: 0.04 }));
+  body.add(P.ell(hs([0, 1.606, 0.205]), [0.09, 0.078, 0.102], eul(-0.2, 0, 0), { ...hb, mat: skin, k: 0.04 }));
   body.add(P.ell(hs([0, 1.625, 0.295]), [0.0892, 0.0255, 0.0382], eul(0.25, 0, 0), { ...hb, mat: skin, k: 0.02 })); // heavy brow
   body.add(P.sphere(hs([0, 1.595, 0.320]), 0.028, { op: 'sub', ...hb, mat: lips, k: 0.02 })); // brow furrow between the eyes
   body.pair((s) => P.ell(hs([s * 0.06, 1.555, 0.280]), [0.034, 0.0298, 0.034], null, { ...hb, mat: skin, k: 0.025 })); // cheekbones
-  body.add(P.ell(hs([0, 1.560, 0.330]), [0.0298, 0.0255, 0.0298], eul(0.3, 0, 0), { ...hb, mat: skin, k: 0.02 })); // flat broad nose
+  body.add(P.ell(hs([0, 1.558, 0.333]), [0.036, 0.024, 0.0298], eul(0.3, 0, 0), { ...hb, mat: skin, k: 0.02 })); // flat broad nose
   body.pair((s) => P.sphere(hs([s * 0.018, 1.545, 0.355]), 0.008, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // nostrils
   body.add(P.ell(hs([0, 1.485, 0.275]), [0.085, 0.0467, 0.0723], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.03 })); // massive underbite jaw
   body.add(P.ell(hs([0, 1.515, 0.345]), [0.051, 0.0068, 0.017], null, { op: 'sub', ...hb, mat: lips, k: 0.008 })); // mouth line
@@ -72,8 +73,11 @@ export default function orc(opt = {}) {
   if (opt.hero) {
     body.pair((s) => lids(hs([s * 0.04, 1.590, 0.305]), 0.014, s, { mat: skin }));
     body.pair((s) => roll([hs([s * 0.008, 1.606, 0.338]), hs([s * 0.045, 1.622, 0.338]), hs([s * 0.09, 1.632, 0.285])], 0.0125, 0.008, { mat: skin, k: 0.008 })); // knotted brow
-    body.pair((s) => P.ell(hs([s * 0.027, 1.553, 0.345]), [0.012, 0.011, 0.014], null, { ...hb, mat: skin, k: 0.006 }));
-    body.pair((s) => P.ell(hs([s * 0.015, 1.543, 0.361]), [0.0065, 0.005, 0.008], null, { op: 'sub', ...hb, mat: lips, k: 0.003 }));
+    body.add(P.ell(hs([0, 1.6, 0.326]), [0.022, 0.02, 0.022], null, { ...hb, mat: skin, k: 0.014 })); // the brows meet over the nose
+    body.add(P.cap(hs([0, 1.588, 0.333]), hs([0, 1.562, 0.358]), 0.012, 0.015, { ...hb, mat: skin, k: 0.012 })); // short bridge
+    body.add(P.ell(hs([0, 1.553, 0.358]), [0.021, 0.0155, 0.015], null, { ...hb, mat: skin, k: 0.009 })); // blunt tip
+    body.pair((s) => P.ell(hs([s * 0.03, 1.55, 0.346]), [0.0155, 0.014, 0.017], null, { ...hb, mat: skin, k: 0.007 })); // flared wings
+    body.pair((s) => P.ell(hs([s * 0.0185, 1.541, 0.363]), [0.0095, 0.0062, 0.0095], eul(0.3, 0, s * 0.25), { op: 'sub', ...hb, mat: lips, k: 0.003 })); // two nostrils
     body.pair((s) => roll([hs([s * 0.035, 1.562, 0.338]), hs([s * 0.066, 1.55, 0.322]), hs([s * 0.075, 1.505, 0.31])], 0.007, 0.005, { mat: skin, k: 0.007 }));
     body.add(roll([hs([-0.062, 1.522, 0.31]), hs([0, 1.534, 0.375]), hs([0.062, 1.522, 0.31])], 0.0068, 0.0068, { mat: skin, k: 0.004 }));
     body.add(roll([hs([-0.064, 1.511, 0.31]), hs([0, 1.492, 0.378]), hs([0.064, 1.511, 0.31])], 0.0095, 0.0095, { mat: skin, k: 0.006 }));
@@ -81,9 +85,9 @@ export default function orc(opt = {}) {
     body.pair((s) => P.ell(hs([s * 0.022, 1.45, 0.335]), [0.02, 0.016, 0.014], null, { ...hb, mat: skin, k: 0.01 })); // cleft chin
     for (const [x, y0, z0, y1, z1] of [[0.07, 1.6, 0.31, 1.54, 0.315]]) body.add(P.cap(hs([x, y0, z0]), hs([x - 0.02, y1, z1]), 0.0035, 0.002, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // scar across the cheek
   }
-  body.pair((s) => ear(hs([s * 0.09, 1.600, 0.210]), [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: lips, up: [0, 0.425, 0.85], k: 0.015 }));
+  body.pair((s) => ear(hs([s * 0.09, 1.600, 0.210]), [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: earIn, up: [0, 0.425, 0.85], k: 0.015 }));
   // topknot: shaved skull with a black braided crest running back
-  body.add(chain(bez(hs([0, 1.730, 0.220]), hs([0, 1.770, 0.100]), hs([0, 1.640, -0.020]), 5), 0.035, 0.018, { ...hb, mat: hair, k: 0.02, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
+  body.add(chain(bez(hs([0, 1.690, 0.175]), hs([0, 1.735, 0.075]), hs([0, 1.610, -0.030]), 5), 0.027, 0.018, { ...hb, mat: hair, k: 0.008, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
   // ---- limbs: heavy arms, big fists, thick legs
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.125, upper: 0.085, fore: 0.095, wrist: 0.058 }, { mat: skin, k: 0.03, kTorso: 0.06 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.13, palm: 0.076, fing: 0.028, flen: 0.15, grip: sd === 'r' ? 0.85 : 0.6 }, { mat: skin }));
@@ -94,13 +98,22 @@ export default function orc(opt = {}) {
   const gear = new Part('gear', { smooth: 15, share: 1.5 });
   // big spiked pauldron on the left shoulder over a fur collar
   const gear2 = new Part('pauldron', { smooth: 10, share: 0.6 });
-  gear2.add(P.ell([0.35, 1.56, 0.02], [0.21, 0.11, 0.21], eul(0, 0, -0.35), { bone: 'clavicle_l', mat: iron, disp: DISP.stone(0.003, 14), dispAmp: 0.004 })); // hammered
+  gear2.add(P.ell([0.35, 1.56, 0.02], [0.21, 0.11, 0.21], eul(0, 0, -0.35), { bone: 'clavicle_l', mat: iron, disp: DISP.flesh(0.004, 7), dispAmp: 0.004 })); // hammered
   gear2.add(P.torus([0.37, 1.5, 0.02], 1, 0.02, eul(0, 0, -0.35), { bone: 'clavicle_l', mat: ironDk }, [0.19, 0.19]));
   gear2.add(P.ell([0.45, 1.43, 0.02], [0.15, 0.07, 0.17], eul(0, 0, -0.75), { bone: 'clavicle_l', mat: iron }));
   gear2.add(P.ell([0.45, 1.43, 0.02], [0.13, 0.06, 0.15], eul(0, 0, -0.75), { op: 'sub', bone: 'clavicle_l', k: 0.004 }));
   for (const [dx, dz] of [[0.0, 0.0], [0.08, 0.08], [0.08, -0.08]]) gear2.add(chain([[0.33 + dx, 1.62, dz], [0.36 + dx * 1.3, 1.8, dz * 1.2]], 0.035, 0.004, { bone: 'clavicle_l', mat: iron, k: 0.012 }));
   for (let i = 0; i < 6; i++) { const a = -1.2 + i * 0.5; gear2.add(P.sphere([0.37 + Math.cos(a) * 0.17 * 0.94, 1.5 + Math.cos(a) * 0.17 * 0.34 + 0.02, Math.sin(a) * 0.17], 0.014, { bone: 'clavicle_l', mat: iron })); }
   gear.add(P.torus([0.04, 1.52, 0.03], 1, 0.085, eul(0.2, 0, -0.15), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.01, 45), dispAmp: 0.01 }, [0.22, 0.17])); // fur collar
+  const collar = new Part('collar', { smooth: 10, tris: 8500, dens: 0.9 });
+  if (opt.hero) { // the collar as overlapping tufts with a ragged edge
+    const c0 = [0.04, 1.52, 0.03], Rc = eul(0.2, 0, -0.15), N = 58;
+    for (const [row, phi, len0] of [[0, 1.15, 0.035], [1, 0.6, 0.045], [2, 0.05, 0.055], [3, -0.55, 0.065]]) for (let i = 0; i < N; i++) {
+      const j1 = noise3(i * 3.7, row * 5.1, 0.5), j2 = noise3(i * 2.3 + 9, row * 4.3, 7.5), a = ((i + row * 0.5 + j1 * 0.5) / N) * Math.PI * 2, L = len0 * (1 + 0.7 * j2);
+      const at = (tr, dy, da) => { const q = [Math.cos(a + da) * (0.22 + tr * Math.cos(phi)), tr * Math.sin(phi) + dy, Math.sin(a + da) * (0.17 + tr * Math.cos(phi))]; return add(c0, [Rc[0] * q[0] + Rc[1] * q[1] + Rc[2] * q[2], Rc[3] * q[0] + Rc[4] * q[1] + Rc[5] * q[2], Rc[6] * q[0] + Rc[7] * q[1] + Rc[8] * q[2]]); };
+      collar.add(chain(bez(at(0.07, 0, 0), at(0.09 + L * 0.5, 0, j1 * 0.12), at(0.085 + L * 0.7, -L * 0.8, j1 * 0.3), 3), 0.0135, 0.0025, { bone: 'spine_03', mat: fur, k: 0.008 }));
+    }
+  }
   // harness: two straps crossing the chest, iron ring at the sternum
   // straps and belt follow the skin: each point is pushed out from inside the body along its direction until it
   // leaves the body's distance field (the thicker build buried the old fixed-position straps)
@@ -140,7 +153,7 @@ export default function orc(opt = {}) {
     const c = onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], 0), a = 0.14, b = 0.13;
     // (a conforming |dist|-shell shredded the whole part: a domed plate pressed onto the skin reads cleaner)
     const pc = onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], -0.012);
-    harness.add(P.ell(pc, [a * 1.08, b * 1.08, 0.042], eul(-0.1, 0.24, 0), { bone: 'spine_03', mat: iron, disp: DISP.stone(0.003, 14), dispAmp: 0.003 }));
+    harness.add(P.ell(pc, [a * 1.08, b * 1.08, 0.042], eul(-0.1, 0.24, 0), { bone: 'spine_03', mat: iron, disp: DISP.flesh(0.003, 7), dispAmp: 0.003 }));
     harness.add(P.torus(onSkin([0.1, 1.38, 0], [0.25, 0.1, 1], -0.004), 1, 0.012, eul(Math.PI / 2 - 0.1, 0.24, 0), { bone: 'spine_03', mat: ironDk }, [a * 1.06, b * 1.06]));
     for (let k = 0; k < 7; k++) { const an = (k / 7) * Math.PI * 2; harness.add(P.sphere(onSkin([c[0] + Math.cos(an) * a * 0.82, c[1] + Math.sin(an) * b * 0.82, 0], [0.25, 0.1, 1], 0.05), 0.013, { bone: 'spine_03', mat: ironDk })); }
   }
@@ -202,8 +215,8 @@ export default function orc(opt = {}) {
   shield.add(P.sphere([0.68, 1.55, 0.0], 0.07, { bone: 'lowerarm_l', mat: steel, kit: 0b1000 }));
   return {
     kind: 'orc', height: 1.9, rig, voxel: 0.0055,
-    parts: [body, gear, harness, gear2, kilt, axe, cleaver, shield],
-    hero: { pupil: 'round', flush: 0x7a3a28 }, // close-up maps (hero-paint.mjs)
+    parts: opt.hero ? [body, gear, harness, gear2, kilt, axe, cleaver, shield, collar] : [body, gear, harness, gear2, kilt, axe, cleaver, shield],
+    hero: { pupil: 'round', flush: 0x7a3a28, size: 1280 }, // close-up maps (hero-paint.mjs)
     lod0: 7200, lod1: 650, gradLo: 0.55, gradTop: 0.9,
   };
 }

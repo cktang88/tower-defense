@@ -24,7 +24,7 @@ export default function goblin(opt = {}) {
       o = tint(o, 0xc2ad68, front * 0.75);
       // dark olive back stripe and shoulders from above
       const back = smooth(0.0, -0.08, z - 0.6 * (y - 0.62));
-      o = tint(o, 0x3c4620, back * 0.7);
+      o = tint(o, 0x2c3618, back * 0.85);
       // extremities darken (hands, feet), ears / nose flush red-brown
       const ext = Math.max(smooth(0.45, 0.62, Math.abs(x)), smooth(0.14, 0.04, y));
       o = tint(o, 0x4a4a22, ext * 0.55);
@@ -40,6 +40,7 @@ export default function goblin(opt = {}) {
       const limb = Math.max(smooth(0.3, 0.5, Math.abs(x)), smooth(0.4, 0.2, y));
       const belly = smooth(0.03, 0.08, z - 0.6 * (y - 0.6)) * smooth(0.58, 0.64, y) * smooth(0.74, 0.68, y);
       o = tint(o, 0x24200e, Math.max(limb * 0.55, belly * 0.5) * smooth(0.0, 0.4, fbm(x * 7 + 1, y * 7, z * 7, 2) + 0.25));
+      o = tint(o, 0xdcd27e, smooth(0.15, 0.22, z) * smooth(0.84, 0.89, y) * smooth(0.12, 0.08, Math.abs(x)) * 0.5); // light head against the dark back: each goblin separates in a pack
       return o;
     },
   });
@@ -89,9 +90,9 @@ export default function goblin(opt = {}) {
   body.add(P.ell([0, 0.858, 0.322], [0.034, 0.008, 0.028], null, { op: 'sub', ...hb, mat: mouth, k: 0.006 })); // mouth slit
   body.pair((s) => chain([[s * 0.026, 0.845, 0.32], [s * 0.03, 0.872, 0.33]], 0.006, 0.0015, { ...hb, mat: tooth })); // tusks
   body.add(P.box([0, 0.854, 0.322], [0.02, 0.004, 0.004], null, 0.002, { ...hb, mat: tooth }));
-  body.pair((s) => eye([s * 0.028, 0.902, 0.28], 0.0125, { bone: 'Head', socket: mouth, eye: eyeM }));
+  body.pair((s) => eye([s * 0.029, 0.902, 0.281], 0.0155, { bone: 'Head', socket: mouth, eye: eyeM }));
   if (opt.hero) { // close-up face: lids, brow, nostrils, lips, a row of bad teeth, warts
-    body.pair((s) => lids([s * 0.028, 0.902, 0.28], 0.0125, s, { mat: skin }));
+    body.pair((s) => lids([s * 0.029, 0.902, 0.281], 0.0155, s, { mat: skin }));
     body.pair((s) => roll([[s * 0.004, 0.917, 0.31], [s * 0.032, 0.928, 0.302], [s * 0.062, 0.935, 0.262]], 0.0085, 0.006, { mat: skin, k: 0.007 }));
     body.pair((s) => P.ell([s * 0.0135, 0.876, 0.35], [0.0085, 0.0095, 0.013], eul(0.4, 0, 0), { ...hb, mat: skin, k: 0.005 })); // nose wings
     body.pair((s) => P.sphere([s * 0.012, 0.867, 0.36], 0.0055, { op: 'sub', ...hb, mat: mouth, k: 0.003 }));

@@ -68,7 +68,7 @@ export const DELIVERIES: Record<DeliveryId, Part & {
 };
 
 export const ELEMENTS: Record<ElementId, Part & { color: number; glow: number; dmgMul: number }> = {
-  fire:      { id: 'fire',      name: 'Ember Core',      icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.0,  blurb: 'Sets the ground alight. Foes stop at the flames or run back from them; undead, heavies and flyers do not care.' },
+  fire:      { id: 'fire',      name: 'Ember Core',      icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.2,  blurb: 'Sets the ground alight. Foes stop at the flames or run back from them; undead, heavies and flyers do not care.' },
   frost:     { id: 'frost',     name: 'Rime Shard',      icon: '❄', cost: 30, rarity: 0, color: 0x7fd8ff, glow: 0xd6f4ff, dmgMul: 0.85, blurb: 'Ices the road and freezes foes into statues that block it. Blasts, knockback or gravity shatter them.' },
   lightning: { id: 'lightning', name: 'Storm Filament',  icon: 'ϟ', cost: 35, rarity: 0, color: 0x9fb8ff, glow: 0xe8ecff, dmgMul: 0.9,  blurb: '+1 chain on every hit, more in crowds. Ignores armour and speeds up your towers it passes.' },
   gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 1.15,  blurb: 'Throws foes back up the road, over chasm edges and out of the air. Heavies do not move.' },

@@ -1,0 +1,39 @@
+// The staged moments of element-units.mts, one function per SHOW.
+interface Stage { foe: (kind: string, x: number, z: number, set?: Record<string, number>) => number; w: any; ev: any[]; at: (s: number, fn: () => void) => void; every: (fn: (t: number) => void) => void; fx: any; map: any }
+
+export const shows: Record<string, (s: Stage) => void> = {
+  /** five loads, empty to lethal, then the middle one is broken at 1.2 s */
+  statue({ foe, w, ev, at }) {
+    [0, 30, 60, 90, 130].forEach((ice, k) => foe(['goblin', 'orc', 'goblin', 'skeleton', 'orc'][k], (k - 2) * 3.6, 0, { eStatue: 1, eFrozen: 3, eIce: ice }));
+    foe('ogre', 12, 0, { eFrozen: 0.8 }); foe('orc', -11, 0);
+    at(1.2, () => { w.eAlive[2] = 0; w.eDying[2] = 0.9; ev.push({ t: 'shatter', x: w.eX[2], y: 0, z: 0, scale: 2.6 }); });
+  },
+  /** a kill at 0.3 s throws its bounty; other heaps of rising worth; three looters */
+  gold({ foe, w, ev, at }) {
+    w.piles.push({ x: -8, z: 0, value: 5, life: 5, chasers: 0 }, { x: -4, z: 1, value: 30, life: 3, chasers: 0 }, { x: 0.5, z: 1, value: 120, life: 2, chasers: 0 });
+    foe('goblin', 4, 0, { eCarry: 4, yaw: 2.6 }); foe('orc', 7, 0, { eCarry: 40, yaw: 2.4 }); foe('skeleton', 10, 0, { eCarry: 15, yaw: 0.8 });
+    at(1.2, () => { w.piles.push({ x: 1, z: 6, value: 25, life: 5, chasers: 0 }); ev.push({ t: 'death', x: -5, y: 0, z: 6, type: 0, element: 'gold', scale: 1 }); });
+    at(2.2, () => { ev.push({ t: 'coins', x: -4, y: 0, z: 1, amount: 30 }); w.piles[1].value = 0; });
+  },
+  /** left to right: jolted tower (a post), rewind, shove, fresh infection, dragged-down imp, Furious orc, rewound mark, guard spark */
+  verbs({ foe, w, ev, at }) {
+    w.towers.push({ id: 1, x: -13, y: 0, z: 0 });
+    const r = foe('orc', -3.5, 0, { yaw: 1.5 }), s = foe('goblin', 0.5, 0, { yaw: 1.5 }), p = foe('goblin', 4, 0);
+    foe('imp', 7, 0, { eGround: 3 }); foe('orc', 10, 0, { eFury: 4 }); const g = foe('skeleton', 13, 0);
+    at(1, () => { ev.push({ t: 'jolt', towerId: 1, x: -13, y: 5, z: 0 }); w.eX[r] = -9; w.eRewound[r] = 1; ev.push({ t: 'rewind', x0: -3.5, y0: 1.2, z0: 0, x1: -9, y1: 1.2, z1: 0 });
+      w.eShoved[s] = 0.5; w.eVx[s] = -8; w.ePoison[p] = 3; ev.push({ t: 'guard', x: w.eX[g], y: 1.4, z: 0, x1: 14, y1: 1, z1: 0 }); });
+  },
+  /** the eight worn props, on KIND (default: a mix); BACK=1 turns them round */
+  props({ foe, w, every }) {
+    const mix = ['goblin', 'orc', 'skeleton', 'orc', 'skeleton', 'goblin', 'orc', 'skeleton'], back = process.env.BACK ? Math.PI : 0;
+    for (let k = 0; k < 8; k++) foe(process.env.KIND ?? mix[k], (k - 3.5) * Number(process.env.GAP ?? 3), 0, { eTrait: k + 1, yaw: back + 0.45 });
+    every(() => { for (let k = 0; k < 8; k++) w.eAnim[k] += 0.12; });
+  },
+  /** the five reactions at 1 s; the label shows for one of them (LABEL, default flashfire) */
+  react({ foe, w, ev, at, fx }) {
+    const names = ['steam', 'flashfire', 'shatter', 'livewire', 'grounding'], first = process.env.LABEL ?? 'flashfire';
+    names.forEach((_, k) => foe(k === 4 ? 'imp' : 'goblin', (k - 2) * 7, 0, k === 4 ? { eGround: 3 } : {}));
+    at(1, () => { for (const n of [first, ...names.filter((q) => q !== first)]) { const k = names.indexOf(n); ev.push({ t: 'reaction', name: n, x: (k - 2) * 7, y: k === 4 ? 6 : 1.5, z: 0 }); } });
+    at(1, () => { w.eAlive[2] = 0; ev.push({ t: 'shatter', x: 0, y: 0, z: 0, scale: 2.6 }); }); void fx;
+  },
+};

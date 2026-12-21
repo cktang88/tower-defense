@@ -12,8 +12,10 @@ import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel, l
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
 import { StatusFx } from './statusfx';
+import type { UnitSink } from '../elements/units';
+import type { BodySource } from '../elements/ghosts';
 import {
-  iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
+  shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
 } from './overlays';
 
 const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iElite', 'iX'];
@@ -72,6 +74,7 @@ export class HordeRenderer {
   private skin: InstPool[][] = [];
   /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
+  private skinGeo: THREE.BufferGeometry[] = []; private skinH: number[] = []; private skinJ: string[][] = [];
   private closeUpSlot = -1;
   /** build a mesh's shaders before it is first drawn (InspectView.warm), so swapping a close-up in never stalls a frame */
   warm: ((mesh: THREE.Mesh) => Promise<unknown>) | null = null;
@@ -87,7 +90,6 @@ export class HordeRenderer {
   animMs = 0;
   private bodies: InstPool[] = [];
   private models: ModelDef[] = [];
-  private ice: InstPool;
   private shield: InstPool;
   private mound: InstPool;
   private bars: InstPool;
@@ -115,6 +117,8 @@ export class HordeRenderer {
   private shakeAcc = 0;
   /** status VFX (flames, frost, arcs, drips, debris, sigils) attached to the biggest-on-screen units */
   readonly status = new StatusFx();
+  /** ice blocks, props, carried coins and other element signs (render/elements): told where each foe was drawn */
+  elements: UnitSink | null = null;
 
   /** types drawn with their sculpted, mocap-skinned model; the rest keep the procedural mesh in the same horde */
   sculptKinds: Set<string>;
@@ -145,8 +149,6 @@ export class HordeRenderer {
     const bm = blobMaterial(); bm.side = THREE.DoubleSide;
     this.blobs = new InstPool(blobGeo, OV_ATTRS, bm, 512);
     this.blobs.mesh.renderOrder = 1;
-    this.ice = new InstPool(iceShellGeometry(), OV_ATTRS, iceShellMaterial(), 64);
-    this.ice.mesh.renderOrder = 3;
     this.mound = new InstPool(moundGeometry(), OV_ATTRS, moundMaterial(), 64);
     this.mound.mesh.receiveShadow = shadows;
     this.shield = new InstPool(shieldGeometry(), OV_ATTRS, shieldMaterial(), 64);
@@ -156,7 +158,7 @@ export class HordeRenderer {
     this.dust = new InstPool(new THREE.PlaneGeometry(1, 1), OV_ATTRS, dustMaterial(), 64);
     (this.dust.mesh.material as THREE.Material).side = THREE.DoubleSide;
     this.dust.mesh.renderOrder = 1;
-    for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
+    for (const p of [this.blobs, this.mound, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
     engine.scene.add(this.group);
     if (opts.assets !== false && typeof fetch === 'function') {
       const kinds = ENEMY_TYPES.map((d) => d.kind).filter((k) => this.sculptKinds.has(k));
@@ -194,10 +196,17 @@ export class HordeRenderer {
         return pool;
       });
       this.skin[t] = lods;
+      this.skinGeo[t] = md.lods[md.lods.length - 1].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
     });
     for (let i = 0; i < MAX_ENEMIES; i++) this.animator.sizeJitter[i] = this.jsc[i];
     for (let t = 0; t < this.bodies.length; t++) if (this.skin[t]?.length) { this.bodies[t].count = 0; this.bodies[t].commit(); }
     this.skinned = true;
+  }
+
+  /** the crowd mesh, animation and size of a kind, for afterimages (render/elements/ghosts.ts) */
+  bodySource(t: number): BodySource | null {
+    const m = this.models[t];
+    return this.anim && this.skin[t]?.length ? { geom: this.skinGeo[t], tex: this.anim.tex[t], modelHeight: this.skinH[t], height: ENEMY_TYPES[t].height, hover: m.spec.hover, joints: this.skinJ[t] } : null;
   }
 
   /**
@@ -279,7 +288,7 @@ export class HordeRenderer {
     for (const p of this.bodies) p.count = 0;
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
-    this.ice.count = this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
+    this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
     this.lodCount[0] = this.lodCount[1] = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
@@ -297,12 +306,14 @@ export class HordeRenderer {
     const cx = cam.x, cy = cam.y, cz = cam.z;
     const st = this.status;
     st.begin(cx, cz);
+    this.elements?.beginUnits(this.engine.camera);
     for (let i = 0; i < n; i++) {
       const alive = v.eAlive[i] === 1;
       const dying = v.eDying[i];
       if (!alive) {
         this.prevAlive[i] = 0;
         if (!(dying > 0)) { this.dyMax[i] = 0; continue; }
+        if (this.elements?.gone(i)) continue; // burst with its ice: no body left to fall
         if (dying > this.dyMax[i]) this.dyMax[i] = dying;
       } else {
         if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
@@ -392,11 +403,7 @@ export class HordeRenderer {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         st.consider(i, x, y + hov, z, yaw, Hh, R, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz));
       }
-      if (frozen && this.ice.ensure(this.ice.count)) {
-        const C = this.ice.data, q = this.ice.count++ * 8;
-        C[q] = x; C[q + 1] = y + hov - 0.05; C[q + 2] = z; C[q + 3] = this.seed[i] * 6.28;
-        C[q + 4] = R * 1.05; C[q + 5] = Hh * 0.92; C[q + 6] = 0; C[q + 7] = Math.min(1, v.eFrozen[i] * 5);
-      }
+      this.elements?.unit(v, i, x, y + hov, z, yaw, Hh, R, Math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2));
       if (v.eShield[i] > 0 && (aff & AFFIX.shielded) && this.shield.ensure(this.shield.count)) {
         const S = this.shield.data, q = this.shield.count++ * 8;
         S[q] = x; S[q + 1] = y + hov + Hh * 0.5; S[q + 2] = z; S[q + 3] = 0;
@@ -417,7 +424,7 @@ export class HordeRenderer {
     for (const p of this.bodies) p.commit();
     for (const l of this.skin) for (const p of l) p.commit();
     for (const c of this.closeUps.values()) c?.pool.commit();
-    this.ice.commit(); this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
+    this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
   }
 
   /** Heavy footfalls (animator events): a dust puff at the foot and camera shake for the near ones. */
@@ -453,7 +460,7 @@ export class HordeRenderer {
     this.engine.scene.remove(this.group);
     for (const c of this.closeUps.values()) if (c) this.freeCloseUp(c);
     this.closeUps.clear();
-    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs, this.dust, this.status.pool]) {
+    for (const p of [...this.bodies, ...this.skin.flat(), this.shield, this.mound, this.bars, this.blobs, this.dust, this.status.pool]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();
     }

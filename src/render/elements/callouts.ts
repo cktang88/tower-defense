@@ -1,0 +1,100 @@
+// Reaction callouts: every reaction the sim reports plays its own effect where it happened, and now and then carries
+// its name. The names teach, so they come freely the first times and then thin out: LabelGate allows one label on
+// screen at a time, and each reaction waits longer after every showing (3 s, 6 s, 12 s ... up to 45 s).
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { FxEvent } from '../../sim/types';
+import { MARK } from './marks';
+import type { Moments } from './moments';
+import { ss } from '../fx/tslutil';
+
+type N = any;
+const { Fn, attribute, positionGeometry, uv, vec2, vec3, vec4, float, texture, cameraViewMatrix, cameraProjectionMatrix, clamp, mix, uniform, max } = TSL as N;
+
+export type Reaction = Extract<FxEvent, { t: 'reaction' }>['name'];
+/** row order of public/assets/ui/callouts.png (tools/pack-callouts.py) */
+export const LABELS: Reaction[] = ['steam', 'flashfire', 'shatter', 'livewire', 'grounding'];
+const TINT: Record<Reaction, [number, number, number]> = {
+  steam: [0.86, 0.94, 1.0], flashfire: [1.0, 0.5, 0.08], shatter: [0.45, 0.85, 1.0], livewire: [1.0, 0.86, 0.2], grounding: [0.68, 0.46, 1.0],
+};
+export const LABEL_LIFE = 1.5;
+
+/** Decides which reactions get a written name. */
+export class LabelGate {
+  private shown: Record<string, number> = {}; private next: Record<string, number> = {}; private any = -1;
+  reset() { this.shown = {}; this.next = {}; this.any = -1; }
+  allow(name: string, now: number): boolean {
+    if (now < this.any || now < (this.next[name] ?? -1)) return false;
+    const n = (this.shown[name] = (this.shown[name] ?? 0) + 1);
+    this.next[name] = now + Math.min(45, 3 * 2 ** (n - 1)); this.any = now + LABEL_LIFE;
+    return true;
+  }
+}
+
+export class Callouts {
+  readonly gate = new LabelGate();
+  readonly mesh: THREE.Mesh;
+  private uPos: N = uniform(new THREE.Vector3()); private uRow: N = uniform(0); private uAge: N = uniform(1); private uTint: N = uniform(new THREE.Vector3(1, 1, 1));
+  private age = LABEL_LIFE;
+  private lastFx: Record<string, number> = {};
+  private ready = false;
+  private atlas = new THREE.Texture();
+
+  constructor(scene: THREE.Object3D, private moments: Moments) {
+    const m = new THREE.NodeMaterial();
+    m.transparent = true; m.depthTest = false; m.depthWrite = false;
+    m.vertexNode = Fn(() => {
+      const mv = cameraViewMatrix.mul(vec4(this.uPos.add(vec3(0, this.uAge.mul(1.6), 0)), 1));
+      // about 26 px high at 720p at any zoom, a little more up close; a quick pop, then still
+      const h = clamp(mv.z.negate().mul(0.032), 0.7, 3.2).mul(mix(float(1.5), float(1), ss(0, 0.1, this.uAge)));
+      return cameraProjectionMatrix.mul(vec4(mv.xy.add(positionGeometry.xy.mul(vec2(h.mul(512 / 96), h))), mv.z, 1));
+    })();
+    const t: N = texture(this.atlas, vec2(uv().x, uv().y.add(float(LABELS.length - 1).sub(this.uRow)).div(LABELS.length)));
+    const fade = ss(0, 0.05, this.uAge).mul(ss(1, 0.75, this.uAge));
+    m.fragmentNode = vec4(mix(vec3(0.02, 0.015, 0.03), this.uTint.mul(uv().y.mul(0.35).add(0.8)), t.x), max(t.x, t.y.mul(0.85)).mul(fade));
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+    this.mesh.name = 'reaction-label'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 40; this.mesh.visible = false;
+    scene.add(this.mesh);
+    if (typeof createImageBitmap === 'function') new THREE.TextureLoader().load('./assets/ui/callouts.png', (q) => this.useAtlas(q), undefined, () => console.warn('[elements] reaction labels unavailable'));
+  }
+  useAtlas(t: THREE.Texture) {
+    const a = this.atlas as any;
+    a.image = t.image; a.isDataTexture = (t as any).isDataTexture; a.flipY = (t as any).isDataTexture ? false : true;
+    a.colorSpace = THREE.NoColorSpace; a.minFilter = a.magFilter = THREE.LinearFilter; a.generateMipmaps = false; a.needsUpdate = true;
+    this.ready = true;
+  }
+
+  /** x, y, z: where it happened; ground: floor height there */
+  reaction(name: Reaction, x: number, y: number, z: number, ground: number, now: number) {
+    if (now - (this.lastFx[name] ?? -9) >= 0.5) { this.lastFx[name] = now; this.effect(name, x, y, z, ground + 0.13); }
+    if (!this.ready || !this.gate.allow(name, now)) return;
+    this.age = 0;
+    this.uPos.value.set(x, Math.max(y, ground) + 3, z); this.uRow.value = LABELS.indexOf(name); this.uTint.value.set(...TINT[name]);
+  }
+
+  private effect(name: Reaction, x: number, y: number, z: number, g: number) {
+    const M = this.moments, r = () => Math.random() - 0.5;
+    switch (name) {
+      case 'steam': // a white column rolls up and out
+        for (let i = 0; i < 7; i++) M.add(MARK.PUFF, x + r() * 3.6, g + 0.5 + i * 0.55, z + r() * 3.6, 3.4 + i * 0.35, 3.4 + i * 0.35, 1.2 + i * 0.08, { dx: 0.78, dy: 0.86, dz: 0.95, grow: 1.8, delay: i * 0.05 });
+        return;
+      case 'flashfire': // a green rim runs out with fire on its heels
+        M.add(MARK.FLARE, x, g, z, 11, 0, 0.6); M.add(MARK.FLARE, x, g + 0.02, z, 6, 0, 0.45, { delay: 0.08 });
+        return;
+      case 'shatter': // white cracks across the floor; the shards themselves come from the statue
+        M.add(MARK.PUFF, x, g + 1, z, 4, 3.2, 0.7, { dx: 0.6, dy: 0.8, dz: 0.95, k: 0.8, grow: 2.5 });
+        return;
+      case 'livewire': // the current earths itself
+        M.add(MARK.WIRE, x, g, z, 9, 0, 0.55);
+        return;
+      case 'grounding': // spikes drive in from all sides
+        M.add(MARK.SLAM, x, g, z, 7.5, 0, 0.6); M.add(MARK.CHEVRON, x, (y + g) / 2 + 1, z, 2.6, Math.max(3, y - g + 1), 0.5);
+    }
+  }
+
+  update(dt: number) {
+    this.age += dt;
+    this.mesh.visible = this.age < LABEL_LIFE;
+    this.uAge.value = Math.min(1, this.age / LABEL_LIFE);
+  }
+}

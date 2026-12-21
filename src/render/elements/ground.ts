@@ -161,7 +161,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         const vein = ss(0.42, 0.04, nz(xz, 6.2, 0.7).y);
         const flow = nz(xz.add(vec2(T.mul(0.35), T.mul(-0.22))), 5.3, 1.9).x;
         const front = ss(0.14, 0.24, ragged(A.x)).mul(ss(0.62, 0.3, ragged(A.x)));
-        const heat = vein.mul(0.75).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.75), rd)).toVar();
+        const heat = vein.mul(0.5).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.75), rd)).toVar();
         emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.35, 1.1, heat)).mul(heat).mul(0.95));
       });
 

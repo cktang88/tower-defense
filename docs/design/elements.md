@@ -1,4 +1,4 @@
-# Elements: seven verbs, seven layers (design v2)
+# Elements: seven verbs, seven layers (as built)
 
 **The problem.** Fire, frost, venom and gold were all "damage plus a tint". You picked one by reading a resistance
 table, never by looking at the map.
@@ -21,64 +21,53 @@ question is never "which colour does this monster dislike?" but "what do I want 
 Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them from there.
 
 ### Fire: Ignite
-- A hit sets the ground alight. Fire creeps to neighbouring cells that hold **fuel**: Barrows grass burns well,
-  Inferno scrub burns fairly, Frost snow hardly burns, and nothing over the chasm burns. A burnt cell is spent until
-  the next wave, so a front crosses a field once.
-- **Balk.** Foes that are not burning stop dead at a fire line. Their nerve lasts 2.5 s. A press of 8 or more
-  bodies in one cell shoves the front rank through early, so a big enough horde breaks the line.
-- **Panic.** When ground catches light under a foe, it bolts 3 m back the way it came and off to one side. It never
-  speeds towards your gate.
-- **Hard weakness:** flyers never touch it, and undead and heavies (mass 6+) feel no fear.
+- A hit sets the ground alight, and a blast lights its whole circle. Fire creeps up to 6 cells over **fuel**: Barrows
+  grass burns well, Inferno scrub fairly, Frost snow hardly, the trodden road a little. Bridge decks have none.
+- **Balk.** Foes that are not burning stop at a fire line. A lone foe holds for about 3.5 s; every body in its cell
+  shortens that (4 s / (1 + 0.15 x bodies)), so a crowd pushes through.
+- **Panic.** When fresh ground lights under a foe it runs back up the road and to one side for 0.8 s.
+- **Feed.** Each foe that dies in the flames makes that cell 35% hotter (up to 10 bodies), keeps it burning and
+  leaves fuel for the next fire. A dense horde is what turns a fire into a wildfire.
+- **Hard weakness:** flyers never touch it; undead and heavies (mass 6+) feel no fear; bridges are bare.
 
 ### Frost: Entomb
-- A hit glazes the ground. On **ice** foes keep their momentum: they steer at a fifth of normal, overshoot bends and
-  slide off ledges. Knockback carries three times as far. Burrowers cannot dig through ice and are forced up.
-- Five chills turn a foe into a **statue** for 3 s: one statue per cell, 12 per road. It blocks its cell and the
-  horde squeezes round it.
-- A statue takes **no damage while it stands**. Hits are stored in the ice at +50% and land when it thaws. **Force**
-  (knockback, gravity, a fall) shatters it: the foe dies and 30% of its max HP flies out as shards within 3 m.
-- **Hard weakness:** it shapes the fight but cannot finish it. It needs a tower with force behind it. Heavies rime
-  over for 0.8 s and never become statues, and flyers never touch the ice.
+- On **ice** foes steer at a fifth of normal, so they overshoot bends and slide off ledges. Knockback carries three
+  times as far. Burrowers are forced up.
+- Five chills make a **statue** for 3 s: one per cell, and per road 12 or a tenth of the crowd, whichever is more.
+  Beyond that foes just freeze for 1.8 s. A statue blocks its cell and the horde squeezes round it.
+- The ice **stores** every blow and lets it land at thaw. **Force** (knockback, gravity, a throw) shatters the statue:
+  the foe dies, and the stored damage plus 30% of its max HP bursts over 3 m, breaking other statues in turn. Towers
+  stop shooting a statue once the ice holds its death.
+- **Hard weakness:** it cannot finish the job without force; heavies freeze for only 0.8 s; flyers never touch the ice.
 
 ### Lightning: Conduct
-- Chains hop 5 m, so a thin lane starves them. Every hop into a cell holding 4 or more foes adds a jump, up to +6.
-- Lightning ignores armour. Wet, chilled and armoured foes are a **Live Wire**: the hop loses no damage and reaches
-  10 m.
-- **Jolt.** When a chain hops within 7 m of one of your towers, it arcs into the tower and reloads it on the spot
-  (once a second per tower). A Gatling gains little; a Sky Anchor or a Siege Orb gains a lot.
-- **Hard weakness:** sparse waves and buried foes.
+- Chains hop 5 m and gain a jump for every 2 bodies in the cell they land in, up to +6. Lightning ignores armour.
+- **Jolt.** A chain passing within 7 m of one of your towers makes it work twice as fast for 0.8 s (once a second).
+- **Hard weakness:** thin lanes and buried foes.
 
 ### Venom: Infect
-- An infected foe sheds plague into the cell it stands in, and clean foes there catch half of it. Dead hosts leave a
-  patch for 6 s.
-- **Incubate.** Venom grows 10% a second inside a living host, so the place to infect is the far end of the road.
-- **Pandemic.** Venom deals +1% for every 10 foes infected right now, up to double.
-- Each foe holds at most 20 + 15% of its max HP per second of venom.
-- **Hard weakness:** the undead neither sicken nor carry it, and one boss is a crowd of one.
+- An infected foe sheds half its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
+- The infection lasts until the host dies and grows 20% a second, up to 4 times the dose received (and at most 20 +
+  15% of max HP a second), so the place to infect is the far end of the road.
+- **Hard weakness:** the undead are immune; heavies and bosses shake it off in 5 s and never carry it.
 
 ### Gravity: Throw
-- Hits shove foes back up the road (once per 0.5 s per foe). Beside a drop they go over the edge, for double gold.
-- Blasts drag bodies into one spot, which is what lightning, venom and Siege Orbs want.
-- **Ground.** Flyers hit by gravity are dragged down to walk for 3 s, so fire, ice, plague, mines and militia can
-  reach them.
-- Any gravity hit shatters a statue.
+- Hits shove foes back up the road (once per 0.5 s), or over the edge beside a drop, for double gold.
+- **Crush.** A thrown body deals 25% of **its own** max HP to up to 5 foes it lands on: brutes are ammunition.
+- **Ground.** Flyers are dragged down to walk for 3 s; over the chasm they fall.
 - **Hard weakness:** ogres, juggernauts and warlords do not move.
 
 ### Arcane: Rewind
-- Arcane ignores resistances and armour and strips wards at triple rate.
-- Every 5th hit on a foe returns it to where it stood 2 s ago, **with the health it had then** (once per 6 s; a
-  boss goes back a quarter as far). In the middle of your killing ground that undoes your own work. At the gate it
-  buys 2 s and a second trip through everything you built.
-- **Hard weakness:** one foe at a time, and it heals what it saves.
+- Ignores resistances and armour, and strips wards at triple rate.
+- The 5th hit sends a foe back to where it stood 4 s ago, wounds and all, once per foe (a boss slips back 1 s).
+- **Hard weakness:** one foe at a time.
 
 ### Gold: Tempt
-- A Midas kill throws its bounty on the ground as a **coin pile**, 4 m towards the tower that made it. Living, light
-  foes within 6 m leave the road, turn back if they must, and stop 1.2 s to loot. You choose where the crowd gathers
-  by choosing where the tower stands.
-- What is left after 5 s goes to your vault. A looter **carries** its share: kill it and the coins spill again, let
-  it reach the gate and that much more is taken from your vault.
-- **Hoard.** Damage grows 1% for every 25 gold you keep.
-- **Hard weakness:** the undead and heavies are not greedy, and a leaking lane is robbed.
+- A Midas kill throws its bounty as coins, 4 m towards the tower that made it. Living, light foes within 9 m leave the
+  road for them, once each, and stoop 2 s to loot. What is left after 5 s goes to your vault.
+- A looter carries its share. Kill it and half spills again; if it reaches the gate it takes as much again from you.
+- **Hoard.** Damage grows 1% for every 25 gold you keep. The bounty multiplier stops at x3.
+- **Hard weakness:** it is the worst element at stopping anything; the undead and heavies ignore coins.
 
 ## Reactions: five, and each makes a new state
 
@@ -88,35 +77,37 @@ None is a damage multiplier. Each is announced in the world where it happens.
 |---|---|---|
 | **Steam** | fire on ice, or frost on fire | Fog for 4 s. Foes inside are Wet and grope at 60% speed, but towers more than 8 m away cannot see them |
 | **Flashfire** | fire on plague | Plague is perfect fuel: the flame races along every infected cell and burns as hot as the venom was |
-| **Shatter** | force on a statue | The statue dies in a burst of shards, and the gap in the wall opens |
-| **Live Wire** | lightning on wet, chilled or armoured foes | Free, long hops |
+| **Shatter** | force on a statue | The statue dies, the ice lets go of everything it held, and the gap in the wall opens |
+| **Live Wire** | lightning on wet or chilled foes | Hops lose no damage and reach 10 m |
 | **Grounding** | gravity on a flyer | A flyer that walks and obeys the ground |
 
 Gauss (lightning on an airborne foe slams it down) stays. The old Steam (+30% damage) and the random venom burst go.
 
 ## Adaptation: visible counter-units
 
-The horde used to gain an invisible resistance to your favourite element, which only told you to rotate colours.
-Now, when one element deals over 40% of a wave's damage, part of the next wave arrives **equipped** against it
-(10% more each time, at most half; it fades by 5% a wave). The preview names them and they wear a sigil. An equipped
-foe resists the damage and ignores the verb. Everyone else is unprotected, so the answer is a second tower that
-kills the carriers rather than a new colour every wave.
+When one element deals over 40% of a wave's damage, or its verb touches over 40% of the foes, part of the next wave
+arrives **equipped** against it: 30% of one road at first, half at most, always the road where that element worked
+best. One road carries gear against one element, and in act 1 only one kind appears at a time. The preview names them,
+and towers can target Carriers first. An equipped foe takes 85% less damage from the element and ignores its verb.
 
 | Against | Carrier | What it does |
 |---|---|---|
 | Fire | Wet-hide | no fear; puts out the fire it walks on |
-| Frost | Spiked boots | grips ice, cannot be entombed |
+| Frost | Grit-boots | cannot be entombed; its grit melts your ice |
 | Lightning | Insulated | ends the chain |
-| Venom | Plague doctor | cures foes within 4 m every 3 s |
-| Gravity | Chained | cannot be thrown or grounded |
-| Arcane | Anchored | cannot be rewound |
-| Gold | Honest | ignores coins |
+| Venom | Plague doctor | cures the sickest foe within 4 m every 3 s |
+| Gravity | Chained | cannot be shoved, but thrown off a ledge it drags everyone within 3 m along |
+| Arcane | Anchored | it and all foes within 4 m cannot be rewound |
+| Gold | Tithe-taker | pockets a whole pile without breaking step |
 
 ## Shared rules
 
 - One 2 m grid (100 × 100) holds the ground: surface, fuel, plague, fog, and a per-tick count of bodies and statues.
   A foe only ever looks at its own cell and the one in front, so cost is flat per foe.
 - Fuel is baked from the biome. Chasm cells hold nothing; bridge decks hold surfaces but no fuel.
+- **One delay limit.** Everything that costs a foe time calls `World.delay(i, seconds)`. After 8 s of delay within 20 s
+  the foe is Furious for 4 s and nothing can hold it. Black holes are exempt: a deliberate combo may go absurd.
+- Verb kills (a fall, a shatter, fire on an infected foe) pay an extra bounty whatever the element.
 - Verbs own a foe's motion while they act, so the 6 s "stuck" watchdog is held off during balk, panic and looting.
 - The ground resets at the start of every wave, so a loaded save plays out identically.
 
@@ -127,10 +118,24 @@ kills the carriers rather than a new colour every wave.
 - Ours: the verbs that act on the horde's **behaviour**, which is balking, pressing through, panicking, turning back
   for coins. They need a crowd of thousands with a will of its own, which is what this game has.
 
+## What draws it
+
+`src/render/elements/`, one `ElementFx` owned by main.ts. Each verb has its own shapes: fire tongues and coals, cut ice,
+zigzag hoops, blobs and spores, dark crescents and chevrons, dials and beads, round gold.
+
+- `ground.ts` packs the grid into two textures that the terrain and bridge shaders read. Add a layer with
+  `ground.setLayer(layer, cell, 0..1)` and draw it at `LAYER HOOK`; the corpse layer has its slot.
+- `units.ts` hangs signs on single foes where HordeRenderer drew them. Nothing is painted on a monster's skin.
+- A new counter-trait needs an entry in `TRAIT_PROPS` (`props.ts`); a new reaction needs one in `callouts.ts` and a row in
+  `tools/pack-callouts.py`.
+- Look at it with `SHOW=statue|gold|verbs|props|react` on `tools/lightrender/examples/element-units.mts`, and
+  `element-ground.mts` for the ground.
+
 ## How we test it
 
 - `tests/elements.test.ts`: one test per rule above.
-- `tools/balance/elements.mts`: every element against every lane theme, at the rift, at a chasm edge and at the gate,
-  with the same budget. The bar is that no element is the best pick in more than 40% of cells, and every element is
-  best somewhere and among the worst somewhere else.
+- `tools/balance/elements.mts`: every element against every lane theme at the rift, beside the chasm and at the gate,
+  same budget, each lane tuned so an average pick stops about half. It prints the best and worst picks, and with
+  COMPARE=1 what each verb adds. The bar: no element is the best pick in more than 40% of cells.
+- `World.verbsOff` switches single verbs off for such runs.
 - The judge's mono-element runs over full games, before and after.
