@@ -5,6 +5,7 @@
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
 // Env: HP=1.3 multiplies the horde's hp (how close to the edge was that run?).
+//      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
 (globalThis as any).performance ??= { now: () => Date.now() };
@@ -16,6 +17,7 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game(); g.newRun(seed, { ascension: asc, layout });
 g.toast = () => {};
+for (const part of (process.env.BAN || '').split(',').filter(Boolean)) { g.run.unlocked.delete(part); g.run.banned.push(part); }
 if (mode.startsWith('mono-')) {
   const el = mode.slice(5) as any;
   g.run.unlocked.add(`element:${el}`);
@@ -40,6 +42,14 @@ if (mode === 'novice') {
 }
 const HP = Number(process.env.HP || 1);
 const log: string[] = [];
+// lives lost per enemy kind, this wave and over the run
+const { ENEMY_TYPES } = await import('../../src/sim/enemies');
+let lost: Record<string, number> = {};
+const lostAll: Record<string, number> = {};
+{
+  const w = g.world as any, leak = w.leak.bind(w);
+  w.leak = (i: number) => { const k = ENEMY_TYPES[w.eType[i]].kind, b = w.lives; leak(i); lost[k] = (lost[k] ?? 0) + b - w.lives; lostAll[k] = (lostAll[k] ?? 0) + b - w.lives; };
+}
 let steps = 0;
 while (steps++ < 5e6) {
   const r = g.run;
@@ -89,7 +99,7 @@ while (steps++ < 5e6) {
       } else if (lowest && g.world.gold >= g.levelCost(lowest) && lowest.level < 10) g.buyLevel(lowest.id);
       else break;
     }
-    const livesBefore = g.world.lives;
+    const livesBefore = g.world.lives; lost = {};
     g.startWave();
     if (HP !== 1) { g.world.diff.hp *= HP; }
     let t = 0;
@@ -99,11 +109,19 @@ while (steps++ < 5e6) {
       g.update(0.05); t += 0.05;
       if (++tick % 10 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
-    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}`);
+    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
       for (let i=0;i<w.eCount;i++) if (w.eAlive[i]) log.push(`  #${i} type=${w.eType[i]} x=${w.eX[i].toFixed(1)} y=${w.eY[i].toFixed(1)} z=${w.eZ[i].toFixed(1)} hp=${w.eHp[i].toFixed(0)}/${w.eMaxHp[i].toFixed(0)} air=${w.eAir[i]} buried=${w.eBuried[i]} path=${w.ePath[i]} s=${w.eS[i].toFixed(1)} stun=${w.eStun[i].toFixed(1)} held=${w.eHeld[i].toFixed(1)} dying=${w.eDying[i]} speed=${w.eSpeed[i].toFixed(2)} vy=${w.eVy[i].toFixed(2)}`);
       break; }
   }
 }
 console.log(log.join('\n'));
+{ // where the damage came from: element shares, abyss falls, and the towers that did it
+  const w = g.world, tot = Object.values(w.stats.damageByElement).reduce((x, y) => x + y, 0) || 1;
+  console.log('LIVES LOST', Object.entries(lostAll).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k}:${v}`).join(' ') || 'none');
+  console.log('DAMAGE', Object.entries(w.stats.damageByElement).sort((x, y) => y[1] - x[1]).map(([e, v]) => `${e} ${((100 * v) / tot).toFixed(0)}%`).join(' '), `fell=${w.stats.fellToDeath}/${w.stats.kills}`, `shatters=${w.stats.shatters}`, `triggers=${w.stats.triggers}`, `biggest=${Math.round(w.stats.biggestHit)}`, `drafts=${g.run.relics.join('/')}`);
+  const by = new Map<string, [number, number]>();
+  for (const t of w.towers) { const k = `${t.recipe.delivery}/${t.recipe.element}[${t.recipe.mods.join(',')}]${t.recipe.when !== 'none' ? `${t.recipe.when}>${t.recipe.what}` : ''}`; const v = by.get(k) ?? [0, 0]; v[0]++; v[1] += (t as any).damageDealt ?? 0; by.set(k, v); }
+  for (const [k, [n, d]] of [...by].sort((x, y) => y[1][1] - x[1][1])) console.log('TOWERS', n, k, ((100 * d) / tot).toFixed(0) + '%');
+}
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);
