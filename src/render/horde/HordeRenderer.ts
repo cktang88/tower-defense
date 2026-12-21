@@ -138,7 +138,7 @@ export class HordeRenderer {
       // gate assault: blend into the attack cycle when close to the fortress
       const gd = Math.hypot(x - FORTRESS.x, z - FORTRESS.z);
       const atk = alive && !frozen ? Math.max(0, Math.min(1, (FORTRESS.r + 11 - gd) / 6)) : 0;
-      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = Math.max(0, Math.min(1, (0.5 - y) / 6)); // low-ground (gorge) lift
+      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = Math.max(0, Math.min(1, (3.5 - y) / 3)); // low-ground lift: road valleys/gorges sit at y≈1 under higher cliffs and fall into shadow
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
