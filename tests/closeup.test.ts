@@ -1,10 +1,8 @@
-// Textured close-up monsters (tools/monsters/hero.mjs) and the inspector's portrait framing: no rendering.
+// Textured close-up monsters (tools/monsters/hero.mjs): no rendering. Framing is in tests/portrait.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DataUtils } from 'three/webgpu';
 import { parseHordeGlb } from '../src/render/horde/skinned';
-import { portraitPose } from '../src/render/inspect-view';
 import { ENEMY_TYPES } from '../src/sim/enemies';
 
 const DIR = 'public/assets/models/horde/';
@@ -24,20 +22,4 @@ test('close-up models share the crowd model scale and rig, stay in budget and co
     assert.ok(mj < man.types[d.kind].joints, `${d.kind}: joint ${mj}`);
     for (const s of ['c', 'n', 'm']) assert.ok(fs.statSync(`${DIR}hero/${d.kind}_${s}.avif`).size > 4000, `${d.kind}_${s}`);
   }
-});
-
-test('the portrait camera keeps the animated face near the middle of the frame through the walk', () => {
-  ENEMY_TYPES.forEach((d, t) => {
-    const ta = man.types[d.kind], h = new Uint16Array(read(`public/assets/anim/${ta.bin}`)), jt = ta.jointNames.indexOf('Head'), c = ta.clips.walk;
-    const rig = JSON.parse(fs.readFileSync(`tools/monsters/rigs/${d.kind}.json`, 'utf8')), hp = rig.joints.find((q: { name: string }) => q.name === 'Head').pos;
-    const p = portraitPose({ x: 0, y: 0, z: 0, yaw: 0, h: 1, r: 0.4, lift: 0, type: t });
-    assert.ok(p.py > 0.05, `${d.kind}: camera above ground`);
-    const dir = [p.tx - p.px, p.ty - p.py, p.tz - p.pz], l = Math.hypot(...dir);
-    for (let f = 0; f < c.frames; f += 4) {
-      const q = [0, 1, 2].map((k) => { const o = ((c.start + f) * ta.width + jt * 3 + k) * 4, v = (n: number) => DataUtils.fromHalfFloat(h[o + n]); return (v(0) * hp[0] + v(1) * hp[1] + v(2) * hp[2] + v(3)) / ta.modelHeight; });
-      const e = [q[0] - p.px, q[1] - p.py, q[2] - p.pz], el = Math.hypot(...e);
-      const ang = Math.acos(Math.min(1, (e[0] * dir[0] + e[1] * dir[1] + e[2] * dir[2]) / (el * l))) * 180 / Math.PI;
-      assert.ok(ang < 12, `${d.kind} frame ${f}: head joint ${ang.toFixed(1)} deg off axis`); // half the 30 deg lens is 15
-    }
-  });
 });

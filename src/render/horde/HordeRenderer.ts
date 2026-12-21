@@ -51,6 +51,15 @@ const LOD0_SIZE_PER_100M = 5.5;
  */
 export const SCULPT_DEFAULT: readonly string[] = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'juggernaut', 'wraith'];
 
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+
+/** Middle of each sculpt's face in bind space (HEAD in tools/monsters/hero-paint.mjs; tests/portrait.test.ts keeps them equal). */
+export const FACE_CENTRE: Record<string, readonly [number, number, number]> = {
+  goblin: [0, 0.895, 0.26], orc: [0, 1.58, 0.25], skeleton: [0, 1.62, 0.07], imp: [0, 0.87, 0.17], ogre: [0, 2.92, 0.55],
+  burrower: [0, 0.6, 0.6], shaman: [0, 1.6, 0.27], boss: [0, 2.12, 0.13], wraith: [0, 1.62, 0.16], juggernaut: [0, 2.14, 1.05],
+};
+interface HeadJoint { c: readonly [number, number, number]; joint: number; width: number; data: Uint16Array; k: number; modelHeight: number }
+
 export class HordeRenderer {
   readonly group = new THREE.Group();
   /** debug handle: scales all horde emissive (1 = normal) */
@@ -64,6 +73,10 @@ export class HordeRenderer {
   /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
   private closeUpSlot = -1;
+  /** head joint of each sculpted type: face centre in bind space, texel column and animation texels */
+  private heads: (HeadJoint | null)[] = [];
+  /** where the inspected unit's head was drawn this frame and the yaw it was drawn at (null: not drawn, or burrowed) */
+  closeUpHead: { x: number; y: number; z: number; yaw: number } | null = null;
   private anim: { tex: THREE.Texture[] } | null = null;
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
@@ -165,6 +178,8 @@ export class HordeRenderer {
     ENEMY_TYPES.forEach((d, t) => {
       const md = models[d.kind];
       if (!md || !this.sculptKinds.has(d.kind)) { this.skin[t] = []; return; } // procedural body for this type
+      const ta = types[d.kind], joint = ta.jointNames?.indexOf('Head') ?? -1;
+      this.heads[t] = joint < 0 ? null : { c: FACE_CENTRE[d.kind], joint, width: ta.width, data: (tex[t].image as { data: Uint16Array }).data, k: d.height / md.height, modelHeight: md.height };
       // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
       const spec = { ...this.models[t].spec, headK: 1, weaponK: 1 };
       const lods = md.lods.map((l, li) => {
@@ -219,6 +234,29 @@ export class HordeRenderer {
     c.maps.color.dispose(); c.maps.normal.dispose(); c.maps.orm.dispose();
   }
 
+  /** Skin the inspected unit's head centre on the CPU, as the vertex shader does (makeSkinnedMaterial). */
+  private trackHead(t: number, A: Float32Array, o: number): void {
+    const h = this.heads[t];
+    if (!h) return;
+    const p = new THREE.Vector3(), [cx, cy, cz] = h.c, d = h.data;
+    for (const [row, w] of [[A[o + 24], 1 - A[o + 26]], [A[o + 25], A[o + 26]]]) {
+      const r0 = Math.floor(row), f = row - r0;
+      for (const [r, wf] of [[r0, w * (1 - f)], [r0 + 1, w * f]]) {
+        const q = (r * h.width + h.joint * 3) * 4;
+        if (wf <= 0 || q + 11 >= d.length) continue;
+        const m = (k: number): number => THREE.DataUtils.fromHalfFloat(d[q + k]);
+        p.x += wf * (m(0) * cx + m(1) * cy + m(2) * cz + m(3));
+        p.y += wf * (m(4) * cx + m(5) * cy + m(6) * cz + m(7));
+        p.z += wf * (m(8) * cx + m(9) * cy + m(10) * cz + m(11));
+      }
+    }
+    const mid = h.modelHeight * 0.5 * A[o + 4] * h.k;
+    p.multiplyScalar(A[o + 4] * h.k).applyAxisAngle(AX, A[o + 6]).applyAxisAngle(AZ, A[o + 7]);
+    p.y -= mid; p.applyAxisAngle(AX, A[o + 5]); p.y += mid; // airborne tumble
+    p.applyAxisAngle(AY, A[o + 3]);
+    this.closeUpHead = { x: A[o] + p.x, y: A[o + 1] + this.models[t].spec.hover + p.y, z: A[o + 2] + p.z, yaw: A[o + 3] };
+  }
+
   /**
    * Camera shake owed to heavy footfalls since the last call (0..~0.5); the game adds it to its shake
    * (e.g. `fx.shake += horde.takeShake()`), scaled down with distance from the camera target.
@@ -232,6 +270,7 @@ export class HordeRenderer {
 
   update(v: HordeView, dt: number, time: number): void {
     hordeTime.value = time;
+    this.closeUpHead = null;
     const skinned = this.skinned;
     for (const p of this.bodies) p.count = 0;
     for (const l of this.skin) for (const p of l) p.count = 0;
@@ -322,7 +361,7 @@ export class HordeRenderer {
       A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = Math.min(1, (v.eShock?.[i] ?? 0) * 3);
       // gate assault weight, champion alt look, affix bits, low-ground lift (road valleys/gorges sit at y≈1 under cliffs)
       A[o + 20] = this.atkW[i]; A[o + 21] = (aff & AFFIX.champion) ? 1 : 0; A[o + 22] = aff; A[o + 23] = Math.max(0, Math.min(1, (3.5 - y) / 3));
-      if (sk && an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; }
+      if (sk && an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; if (i === this.closeUpSlot) this.trackHead(t, A, o); }
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;

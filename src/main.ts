@@ -555,7 +555,7 @@ class App {
     if (!f) { this.inspectView.mark(null); this.inspectSerial = 0; return; }
     if (I.follow && f.alive) this.rig.glide = { x: f.x, z: f.z };
     this.inspectView.mark(f, f.tone, heightAt(this.game.map, f.x, f.z));
-    this.inspectView.aim(f, dt, this.inspectSerial !== I.serial);
+    this.inspectView.aim(f, dt, this.inspectSerial !== I.serial, this.horde.closeUpHead);
     this.inspectSerial = I.serial;
   }
 

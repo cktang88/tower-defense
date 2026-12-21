@@ -47,6 +47,7 @@ export class InspectView {
   private quad: THREE.QuadMesh | null = null;
   private fade = uniform(0);
   private frame = 0;
+  /** eased yaw and head offset from the unit's feet */
   private smooth: { yaw: number; x: number; y: number; z: number } | null = null;
   private pose = portraitPose({ x: 0, y: 0, z: 0, yaw: 0, h: 1, r: 1, lift: 0 });
   private lights: THREE.DirectionalLight[] = [];
@@ -99,18 +100,32 @@ export class InspectView {
     this.chevron.quaternion.copy(cam.quaternion);
   }
 
-  /** aim the portrait camera (smoothed so turning units do not whip the view) */
-  aim(f: Focus, dt: number, snap = false) {
-    if (!this.smooth || snap) this.smooth = { yaw: f.yaw, x: f.x, y: f.y, z: f.z };
-    const s = this.smooth, k = Math.min(1, dt * 6);
-    let d = f.yaw - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    s.yaw += d * Math.min(1, dt * 3); s.x += (f.x - s.x) * k; s.y += (f.y - s.y) * k; s.z += (f.z - s.z) * k;
-    const p = portraitPose({ ...f, x: s.x, y: s.y, z: s.z, yaw: s.yaw }, this.pose);
+  /**
+   * Aim the portrait camera. `head` is the head as drawn (HordeRenderer.closeUpHead). The unit's own travel is followed
+   * exactly, or a runner would outpace the lens; the head's offset from its feet is eased slowly, so the camera holds
+   * steady while the head bobs in frame, and glides when the monster digs in, tumbles or falls.
+   */
+  aim(f: Focus, dt: number, snap = false, head: { x: number; y: number; z: number; yaw: number } | null = null) {
+    if (head) f = { ...f, yaw: head.yaw };
+    if (snap) this.smooth = null;
+    const from = this.smooth?.yaw ?? f.yaw, turn = Math.atan2(Math.sin(f.yaw - from), Math.cos(f.yaw - from));
+    const yaw = from + turn * Math.min(1, dt * 2.5);
+    const p = portraitPose({ ...f, yaw }, this.pose);
+    // no head to look at (burrowed, gone): settle on where the face would be
+    const gx = (head ? head.x : p.tx) - f.x, gy = (head ? head.y : p.ty) - f.y, gz = (head ? head.z : p.tz) - f.z;
+    const s = this.smooth ??= { yaw, x: gx, y: gy, z: gz }, k = 1 - Math.exp(-dt * 1.1), cap = f.h * dt; // and never faster than a slow pan: a skull may fly off
+    const ease = (from: number, to: number): number => from + Math.max(-cap, Math.min(cap, (to - from) * k));
+    s.yaw = yaw; s.x = ease(s.x, gx); s.y = ease(s.y, gy); s.z = ease(s.z, gz);
+    const dx = f.x + s.x - p.tx, dy = f.y + s.y - p.ty, dz = f.z + s.z - p.tz;
+    p.tx += dx; p.ty += dy; p.tz += dz; p.px += dx; p.pz += dz;
+    p.py = Math.max(f.y + 0.3, p.py + dy); // a fallen head must not pull the lens into the ground
+    // a tumbling head can swing at the lens: open the near plane for it
+    if (head) p.near = Math.max(0.1, Math.min(p.near, Math.hypot(head.x - p.px, head.y - p.py, head.z - p.pz) - f.h * 0.16));
     const c = this.portraitCam;
     c.position.set(p.px, p.py, p.pz);
     c.near = p.near; c.far = p.dist + 120;
     c.lookAt(p.tx, p.ty, p.tz);
-    c.setViewOffset(100, 100, -8, 8, 100, 100); // face a little up: the afflictions run along the bottom
+    c.setViewOffset(100, 100, -2, 5, 100, 100); // face a little up: the afflictions run along the bottom
     c.updateMatrixWorld();
   }
 
