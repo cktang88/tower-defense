@@ -55,7 +55,7 @@ export interface Tower {
   dmgMul?: number; // permanent multiplier (mutation)
   specs?: string[]; // specialisation ids, one per tier
   cores?: string[]; // socketed harvested cores
-  targetMode: 'first' | 'strong' | 'cluster' | 'last';
+  targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close';
 }
 
 export interface Projectile {

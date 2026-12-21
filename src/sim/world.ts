@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
-import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp } from './hero';
+import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, coreForAffix } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
@@ -364,6 +364,15 @@ export class World implements HordeView {
         pathPoint(p, this.eS[i] + 3.5, P);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
+        const hh = this.hero;
+        if (hh.hold > 0 && hh.respawn <= 0) {
+          const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
+          if (hd < HOLD_RADIUS * HOLD_RADIUS) {
+            // taunted: crowd the golem instead of marching on
+            if (hd < 2.2 * 2.2) { this.eVx[i] *= 0.7; this.eVz[i] *= 0.7; this.eStuck[i] = 0; continue; }
+            tx = hh.x; tz = hh.z; this.eStuck[i] = 0;
+          }
+        }
         if (this.anyBridgeDown) {
           const bt = this.bridgeAt(tx, tz);
           if (bt >= 0 && this.bridgeDown[bt] > 0 && this.bridgeAt(this.eX[i], this.eZ[i]) < 0) {
@@ -479,8 +488,41 @@ export class World implements HordeView {
     h.tx = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.tz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
   }
 
+  /** Earthshatter: a huge slam that launches light foes skyward and stuns the rest */
+  heroShatter(): boolean {
+    const h = this.hero;
+    if (h.respawn > 0 || h.cdShatter > 0) return false;
+    h.cdShatter = SHATTER_CD; h.slamAnim = 1;
+    const R = 10 + h.level * 0.4, dmg = heroDamage(h.level) * 3;
+    this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: R, element: 'fire' });
+    this.events.push({ t: 'cast', spell: 'explosion', element: 'fire', x0: h.x, y0: h.y, z0: h.z, x1: h.x, y1: h.y + 6, z1: h.z, power: 2 });
+    this.near(h.x, h.z, R);
+    for (const i of this.query.slice()) {
+      if (this.eAir[i] || this.ePath[i] < 0) continue;
+      const before = this.eAlive[i];
+      this.hurt(i, dmg, 'arcane', 0, false, 1);
+      if (before && !this.eAlive[i]) { h.kills++; continue; }
+      const def = ENEMY_TYPES[this.eType[i]];
+      if (def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 11 + this.rnd() * 5; this.eVx[i] = (this.eX[i] - h.x) * 0.4; this.eVz[i] = (this.eZ[i] - h.z) * 0.4; }
+      else this.eStun[i] = Math.max(this.eStun[i], 2.5);
+    }
+    return true;
+  }
+
+  /** Hold the Line: taunt every ground foe nearby into melee with the golem, which takes 70% less damage */
+  heroHold(): boolean {
+    const h = this.hero;
+    if (h.respawn > 0 || h.cdHold > 0) return false;
+    h.cdHold = HOLD_CD; h.hold = HOLD_TIME;
+    this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: HOLD_RADIUS, element: 'gold' });
+    return true;
+  }
+
   private updateHero(dt: number) {
     const h = this.hero;
+    h.cdShatter = Math.max(0, h.cdShatter - dt);
+    h.cdHold = Math.max(0, h.cdHold - dt);
+    h.hold = Math.max(0, h.hold - dt);
     if (h.respawn > 0) {
       h.respawn -= dt;
       if (h.respawn <= 0) {
@@ -504,7 +546,7 @@ export class World implements HordeView {
     let pressure = 0;
     for (const i of this.query) if (!this.eAir[i] && this.ePath[i] >= 0) pressure += Math.min(4, ENEMY_TYPES[this.eType[i]].mass);
     h.engaged = this.query.length;
-    if (pressure > 0) h.hp -= pressure * (3 + this.time * 0.004) * dt;
+    if (pressure > 0) h.hp -= pressure * (3 + this.time * 0.004) * dt * (h.hold > 0 ? 0.3 : 1);
     else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.03 * dt);
     if (h.hp <= 0) {
       h.hp = 0; h.respawn = 16;
@@ -916,6 +958,7 @@ export class World implements HordeView {
       switch (t.targetMode) {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
+        case 'close': score = -((this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2); break;
         case 'cluster': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
         default: score = this.eS[i] + (this.ePath[i] < 0 ? 100 : 0);
       }

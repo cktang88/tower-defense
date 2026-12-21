@@ -256,6 +256,8 @@ class App {
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
+      else if (k === 'r') { if (!g.world.heroShatter()) g.toast('Earthshatter is not ready', 'bad'); }
+      else if (k === 'h') { if (!g.world.heroHold()) g.toast('Hold the Line is not ready', 'bad'); }
       else if (k === 'g') { st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; }
       else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
       this.ui.render();

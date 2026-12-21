@@ -212,7 +212,11 @@ export class UI {
         <div class="hero-ico">⛰</div>
         <div class="hero-info"><div class="hero-nm">Foundry Golem <small>Lv ${h.level}</small></div>
         ${dead ? `<div class="hero-dead">Reforming… ${Math.ceil(h.respawn)}s</div>` : `<div class="bar hpbar"><div style="width:${(h.hp / h.maxHp) * 100}%"></div></div>`}
-        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `G · move &nbsp; ${fmt(h.kills)} kills`}</div></div></div>`);
+        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `G · move &nbsp; ${fmt(h.kills)} kills`}</div></div></div>
+        <div class="hero-skills">
+          <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Earthshatter <kbd>R</kbd>${h.cdShatter > 0 ? ` <small>${Math.ceil(h.cdShatter)}s</small>` : ''}</button>
+          <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold <kbd>H</kbd>${h.cdHold > 0 ? ` <small>${Math.ceil(h.cdHold)}s</small>` : ''}</button>
+        </div>`);
     }
     this.set('abilities', `${g.abilities.map((a) => {
       const frac = Math.min(1, r.mana / a.cost);
@@ -509,6 +513,8 @@ export class UI {
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
+      case 'hshatter': g.world.heroShatter(); break;
+      case 'hhold': g.world.heroHold(); break;
       case 'hero': st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; break;
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;

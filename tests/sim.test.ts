@@ -239,3 +239,23 @@ test('the Foundry Golem walks to its rally point, slams foes and reforms after d
   for (let k = 0; k < 30 * 3; k++) w.tick(1 / 30);
   assert.ok(w.hero.respawn > 0, 'crumbled');
 });
+
+test('golem skills: Earthshatter launches foes, Hold the Line taunts them', () => {
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  require_pathPoint(map.paths[2], 110, P);
+  w.hero.x = w.hero.tx = P.x; w.hero.z = w.hero.tz = P.z;
+  w.tick(1 / 30);
+  const a = w.spawn(ENEMY_INDEX.orc, 2, 0, 200, 106);
+  w.hero.slamCd = 99;
+  w.tick(1 / 30); // enemies join the spatial grid on the next tick
+  assert.ok(w.heroShatter());
+  assert.equal(w.eAir[a], 1, 'launched');
+  assert.equal(w.heroShatter(), false, 'on cooldown');
+  const b = w.spawn(ENEMY_INDEX.orc, 2, 0, 200, 100);
+  w.hero.slamCd = 99; // keep it from killing so we can watch the taunt
+  assert.ok(w.heroHold());
+  for (let k = 0; k < 30 * 4; k++) w.tick(1 / 30);
+  assert.ok(Math.hypot(w.eX[b] - w.hero.x, w.eZ[b] - w.hero.z) < 4, 'crowds the golem');
+});
