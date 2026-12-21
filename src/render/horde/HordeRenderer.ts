@@ -73,6 +73,8 @@ export class HordeRenderer {
   /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
   private closeUpSlot = -1;
+  /** build a mesh's shaders before it is first drawn (InspectView.warm), so swapping a close-up in never stalls a frame */
+  warm: ((mesh: THREE.Mesh) => Promise<unknown>) | null = null;
   /** head joint of each sculpted type: face centre in bind space, texel column and animation texels */
   private heads: (HeadJoint | null)[] = [];
   /** where the inspected unit's head was drawn this frame and the yaw it was drawn at (null: not drawn, or burrowed) */
@@ -209,6 +211,9 @@ export class HordeRenderer {
     loadHeroModel(ENEMY_TYPES[type].kind).then((m) => this.useCloseUp(type, m)).catch((e) => console.warn('[horde] close-up model unavailable:', e));
   }
 
+  /** the full-detail mesh of a type, before it has drawn anything (null: procedural) */
+  fullMesh(type: number): THREE.Mesh | null { return this.skin[type]?.[0]?.mesh ?? null; }
+
   /** Install a loaded close-up model for a type (setCloseUp does this itself; tools pass one read from disk). */
   useCloseUp(type: number, m: HeroModel): void {
     if (!this.anim) return;
@@ -223,9 +228,8 @@ export class HordeRenderer {
     pool.mesh.castShadow = pool.mesh.receiveShadow = this.shadows;
     pool.mesh.name = `horde-${d.kind}-closeup`;
     if (spec.ghost) pool.mesh.renderOrder = 2;
-    this.group.add(pool.mesh);
-    pool.commit();
-    this.closeUps.set(type, { pool, maps: m.maps });
+    const install = (): void => { pool.commit(); this.group.add(pool.mesh); this.closeUps.set(type, { pool, maps: m.maps }); };
+    if (this.warm) this.warm(pool.mesh).catch(() => {}).then(install); else install();
   }
 
   private freeCloseUp(c: { pool: InstPool; maps: HeroMaps }): void {

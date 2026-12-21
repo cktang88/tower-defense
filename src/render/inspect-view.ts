@@ -129,26 +129,60 @@ export class InspectView {
     c.updateMatrixWorld();
   }
 
+  private target(W: number, H: number): THREE.RenderTarget {
+    if (!this.rt) this.rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 });
+    else if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H);
+    return this.rt;
+  }
+
+  /**
+   * Build shaders ahead of drawing, a little per frame: for the portrait lens (whole scene by default), and for a single
+   * mesh also for the main view. Without this the first click on a monster would stall while they compile.
+   */
+  async warm(obj: THREE.Object3D = this.engine.scene): Promise<void> {
+    const { renderer: r, scene, camera, post } = this.engine, whole = obj === scene, vis = obj.visible;
+    const rt0 = r.getRenderTarget(), mrt0 = r.getMRT();
+    // the draw list is gathered before compileAsync first yields: the state only has to hold until then
+    obj.visible = true;
+    r.setRenderTarget(this.target(this.rt?.width ?? 360, this.rt?.height ?? 160)); r.setMRT(null);
+    const first = r.compileAsync(obj, this.portraitCam, scene);
+    let second: Promise<unknown> = Promise.resolve();
+    if (!whole) {
+      const pass = post?.scenePass;
+      r.setRenderTarget(pass?.renderTarget ?? null); r.setMRT(pass?.getMRT?.() ?? null);
+      second = r.compileAsync(obj, camera, scene);
+    }
+    r.setRenderTarget(rt0); r.setMRT(mrt0); obj.visible = vis;
+    await Promise.all([first, second]);
+  }
+  /** kinds whose portrait shaders are ready */
+  private ready = new Set<number>();
+  private warming = false;
+
   /**
    * After the main frame: re-render the portrait (every other frame, low resolution) and blit it under `rect`
    * (CSS px, top-left origin). `rect` null skips all work.
    */
-  render(rect: Rect | null, opacity = 1): boolean {
+  render(rect: Rect | null, type = 0, opacity = 1): boolean {
     if (!rect || rect.w < 8 || rect.h < 8) return false;
+    if (!this.ready.has(type)) { // the stand-in glyph covers the moment this takes
+      if (!this.warming) { this.warming = true; this.warm().catch(() => {}).then(() => { this.ready.add(type); this.warming = false; }); }
+      return false;
+    }
     const r = this.engine.renderer;
     const dpr = Math.min(1.5, r.getPixelRatio());
     const W = Math.min(640, Math.round(rect.w * dpr)), H = Math.min(400, Math.round(rect.h * dpr));
-    if (!this.rt) {
-      this.rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 });
+    const rt = this.target(W, H);
+    if (!this.quad) {
       const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
       const q = uv();
       // soft vignette so the image melts into the frame
       const v = smoothstep(0.75, 0.32, length(q.sub(0.5)));
-      const lit = texture(this.rt.texture, q).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
+      const lit = texture(rt.texture, q).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
       // tone mapping and sRGB happen here: the renderer's own output pass would squash its full-screen buffer into the rect
       m.fragmentNode = renderOutput(vec4(lit, 1), r.toneMapping, r.outputColorSpace);
       this.quad = new THREE.QuadMesh(m);
-    } else if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H);
+    }
     this.fade.value = opacity;
     this.portraitCam.aspect = rect.w / rect.h;
     this.portraitCam.updateProjectionMatrix();
@@ -164,7 +198,7 @@ export class InspectView {
       for (const l of this.lights) l.shadow.autoUpdate = false;
       const markerVis = this.marker.visible;
       this.marker.visible = false;
-      r.setRenderTarget(this.rt);
+      r.setRenderTarget(rt);
       r.render(scene, this.portraitCam);
       r.setRenderTarget(null);
       this.marker.visible = markerVis;
