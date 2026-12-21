@@ -15,6 +15,7 @@ import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
+import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 
 const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -70,7 +71,8 @@ export class UI {
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
-      if (['topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'heropanel', 'help', 'bossbar'].includes(id)) el.className = 'panel';
+      if (['blueprints', 'towerpanel', 'heropanel', 'help'].includes(id)) el.className = 'panel';
+      if (id === 'wavepanel') el.className = 'panel parch';
       if (id === 'tip') el.className = 'panel tip hidden';
       if (id === 'bossbar') el.className = 'hidden';
       root.appendChild(el);
@@ -114,38 +116,43 @@ export class UI {
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
+    const label = r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing';
     this.set('topbar', `
-      <div class="stat lives" title="Foundry Heart integrity"><span class="ico">♥</span>${Math.max(0, Math.ceil(w.lives))}<div class="heartbar"><div style="width:${lifeFrac * 100}%"></div></div></div>
-      <div class="stat gold" title="Gold"><span class="ico"><i class="coin"></i></span>${fmt(w.gold)}</div>
-      <div id="wavebox"><div class="wn">Wave ${r.wave}${r.endless ? '' : ` / ${TOTAL_WAVES}`}</div><div class="wl">${r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing…'} · Act ${g.act > 3 ? '∞' : g.act}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${ROADS[r.road].icon}</span>` : ''}</div></div>
-      <div class="stat foes" title="Enemies on the field"><span class="ico">☠</span>${fmt(w.aliveCount + w.spawnQueue.length)}<small> foes</small></div>
-      <div class="stat mana" title="Cataclysm charge (from kills)"><span class="ico">✦</span>${Math.floor(r.mana)}</div>
+      <div class="plaque gold" title="Gold"><i class="coin big"></i><b>${fmt(w.gold)}</b></div>
+      <div id="wavebox"><div class="rod"></div><div class="cloth">
+        <div class="wl">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]}${r.road ? ` · <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${ROADS[r.road].icon}</span>` : ''}</div>
+        <div class="wn">Wave ${r.wave}${r.endless ? '' : `<small> of ${TOTAL_WAVES}</small>`}</div>
+        <div class="wl2">${label}</div></div></div>
+      <div class="plaque foes" title="Enemies on the field and still coming"><span class="skull">☠</span><b>${fmt(w.aliveCount + w.spawnQueue.length)}</b></div>
       <div id="speed">
-        <button class="btn small ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">❚❚</button>
-        ${[0.5, 1, 2, 3].map((s) => `<button class="btn small ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}">${s === 0.5 ? '½' : s}x</button>`).join('')}
-        <button class="btn small" data-act="menu" title="Menu (Esc)">☰</button>
+        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">❚❚</button>
+        ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" title="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
+        <button class="tog" data-act="menu" title="Menu (Esc)">☰</button>
       </div>`);
+    void lifeFrac;
 
-    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="border-color:${ELC[e]};color:${ELC[e]}">${ELEMENTS[e].icon} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
-    const rel = r.relics.map((id) => `<span class="chip" style="color:var(--gold-hi);border-color:#8a6a2a" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
+    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}">${ELEMENTS[e].icon} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
+    const rel = r.relics.map((id) => `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
     const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-    const coreChip = coreN ? `<span class="chip remind" style="border-color:#ffcf5a;color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
+    const coreChip = coreN ? `<span class="chip remind" style="color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
-    const specChip = specN ? `<span class="chip pulse remind" style="border-color:#f2c14e;color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
+    const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
     const bps = r.blueprints.map((b, i) => {
       const cost = recipeCost(b);
-      const evo = evolutionOf(b);
       const sel = this.state.placing === i;
-      return `<div class="bp ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}">
-        <div class="sig" style="color:${ELC[b.element]};border-color:${ELC[b.element]}">${DELIVERIES[b.delivery].icon}</div>
-        <div><div class="nm">${esc(evo ? evo.name : `${ELEMENTS[b.element].name.split(' ')[0]} ${DELIVERIES[b.delivery].name}`)}</div>
-        <div class="mods">${b.mods.map((m) => MODS[m].icon).join(' ')}${b.when !== 'none' ? ` · ${TRIGGER_WHEN[b.when].icon}${TRIGGER_WHAT[b.what].icon}` : ''}</div>
-        <div class="cs"><i class="coin"></i> ${cost}</div></div><span class="key">${i + 1}</span></div>`;
+      return `<div class="bp sock ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" style="--el:${ELC[b.element]}">
+        <span class="key">${i + 1}</span><span class="ico">${DELIVERIES[b.delivery].icon}</span>
+        <span class="mods">${b.mods.map((m) => MODS[m].icon).join('')}</span><span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
-    this.set('blueprints', `<h3>Blueprints</h3>${bps}<button class="btn" data-act="forge-bp" data-arg="${this.state.placing ?? 0}">⚒ Arcane Forge (F)</button><button class="btn small ${this.state.arming === 'smelter' ? 'on' : ''} ${w.gold < this.game.smelterCost() || w.smelters.length >= 4 ? 'disabled' : ''}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4.">⛏ Smelter ${w.smelters.length >= 4 ? '<small>max 4</small>' : `<kbd>K</kbd> <i class="coin"></i>${this.game.smelterCost()}`}</button>`);
+    const smOk = w.gold >= this.game.smelterCost() && w.smelters.length < 4;
+    this.set('blueprints', `<div class="rack-title">The Forge</div><div class="rack">${bps}</div>
+      <div class="rack tools">
+        <div class="sock tool" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Arcane Forge (F): craft and rework blueprints"><span class="key">F</span><span class="ico">⚒</span><span class="cost">Forge</span></div>
+        <div class="sock tool ${this.state.arming === 'smelter' ? 'sel' : ''} ${smOk ? '' : 'poor'}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4."><span class="key">K</span><span class="ico">⛏</span><span class="cost">${w.smelters.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.smelterCost()}`}</span></div>
+      </div>`);
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -216,20 +223,29 @@ export class UI {
       const dead = h.respawn > 0;
       this.set('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes, knocking light ones flying.">
         <div class="hero-ico">⛰</div>
-        <div class="hero-info"><div class="hero-nm">Foundry Golem <small>Lv ${h.level}</small></div>
+        <div class="hero-info"><div class="hero-nm">Foundry Golem <small>${h.level}</small></div>
         ${dead ? `<div class="hero-dead">Reforming… ${Math.ceil(h.respawn)}s</div>` : `<div class="bar hpbar"><div style="width:${(h.hp / h.maxHp) * 100}%"></div></div>`}
-        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `G · move &nbsp; ${fmt(h.kills)} kills`}</div></div></div>
-        <div class="hero-skills">
-          <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Shatter<small>${h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '<kbd>R</kbd>'}</small></button>
-          <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold<small>${h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '<kbd>H</kbd>'}</small></button>
-          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Wall<small>${w.barricades.length >= 6 ? 'max 6' : `<kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()}`}</small></button>
-          <button class="btn small ${this.state.arming === 'post' ? 'on' : ''} ${w.gold < this.game.postCost() || w.posts.length >= 4 ? 'disabled' : ''}" data-act="post" title="Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.">⚔ Militia<small>${w.posts.length >= 4 ? 'max 4' : `<kbd>M</kbd> <i class="coin"></i>${this.game.postCost()}`}</small></button>
-        </div>`);
+        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `<kbd>G</kbd> move · ${fmt(h.kills)} slain`}</div></div></div>`);
+      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string }) =>
+        `<div class="sock hb ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''}" data-act="${act}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''} style="--cd:${opts.cd ?? 0};--fill:${opts.fill ?? 0}">
+          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span><span class="nm">${name}</span><span class="cost">${foot}</span></div>`;
+      const mana = Math.floor(r.mana), manaMax = Math.max(...g.abilities.map((a) => a.cost));
+      const heroSocks = [
+        sock('hshatter', 'R', '⛰', 'Shatter', h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', { cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones' }),
+        sock('hhold', 'H', '⛨', 'Hold', h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', { cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s' }),
+        sock('barricade', 'B', '🪵', 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.' }),
+        sock('post', 'M', '⚔', 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.' }),
+      ].join('');
+      const abSocks = g.abilities.map((a) => {
+        const frac = Math.min(1, r.mana / a.cost);
+        return sock('ability', a.key, a.icon, a.name, frac >= 1 ? '' : `${a.cost}`, { arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
+      }).join('');
+      const lives = Math.max(0, Math.ceil(w.lives)), lf = Math.max(0, w.lives) / w.maxLives;
+      this.set('abilities', `
+        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" style="--f:${lf.toFixed(3)}" title="Foundry Heart: ${lives} / ${w.maxLives}"><i class="liq"></i><i class="glass"></i><b>${lives}</b><small>Heart</small></div>
+        <div class="console"><div class="grp">${heroSocks}</div><i class="sep"></i><div class="grp">${abSocks}</div></div>
+        <div class="orb mana" style="--f:${Math.min(1, mana / manaMax).toFixed(3)}" title="Cataclysm charge, earned from kills"><i class="liq"></i><i class="glass"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b>${mana}</b><small>Mana</small></div>`);
     }
-    this.set('abilities', `${g.abilities.map((a) => {
-      const frac = Math.min(1, r.mana / a.cost);
-      return `<div class="ab ${frac >= 1 ? 'ready' : ''} ${this.state.arming === a.id ? 'arming' : ''}" data-act="ability" data-arg="${a.id}" data-tip="ab:${a.id}"><div class="fill" style="height:${frac * 100}%"></div><span>${a.icon}</span><span class="k">${a.key}</span></div>`;
-    }).join('')}`);
 
     // ---------------- boss bar
     // the warlord(s) outrank juggernauts, then the toughest; twin warlords get a bar each
@@ -266,7 +282,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 

@@ -290,3 +290,195 @@ i.coin.big { width: 1em; height: 1em; }
 .hero-skills .btn small { display: block; font-size: 14px; color: var(--txt2); }
 .hero-skills kbd { font-size: 14px; padding: 0 3px; }
 #heropanel { width: 250px; }
+
+/* =====================================================================
+   FORGED HUD — game-UI material system (docs/research/game-ui-references.md)
+   blackened iron plates, hammered bronze trim, rivets, glass orbs, parchment.
+   No pills, no rounded cards, no flat two-tone buttons.
+   ===================================================================== */
+:root {
+  --iron: #1e1b1d; --iron-lit: #2b2b30; --iron-rec: #0e0c0e;
+  --bronze: #8a5a2b; --bronze-hi: #c9962e; --bronze-lo: #3a2414;
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .47 0 0 0 0 .4 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --blotch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.6 1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* ornate bronze frame: chamfered corners, inner hairline, riveted corner brackets with filigree */
+  --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0cf86'/%3E%3Cstop offset='.35' stop-color='%23a8752f'/%3E%3Cstop offset='.7' stop-color='%236b4519'/%3E%3Cstop offset='1' stop-color='%23c9962e'/%3E%3C/linearGradient%3E%3CradialGradient id='r' cx='.35' cy='.35'%3E%3Cstop offset='0' stop-color='%23ffe6a8'/%3E%3Cstop offset='.5' stop-color='%23c9962e'/%3E%3Cstop offset='1' stop-color='%233a2414'/%3E%3C/radialGradient%3E%3Cg id='c'%3E%3Cpath d='M3 30 V14 L14 3 H30' fill='none' stroke='url(%23b)' stroke-width='4' stroke-linejoin='bevel'/%3E%3Cpath d='M10 34 V17 L17 10 H34' fill='none' stroke='%23140c06' stroke-width='1.6'/%3E%3Cpath d='M19 6 q5 7 13 6 M6 19 q7 5 6 13' fill='none' stroke='%23c9962e' stroke-width='1.3' opacity='.85'/%3E%3Ccircle cx='12.5' cy='12.5' r='3.4' fill='url(%23r)' stroke='%23140c06' stroke-width='.8'/%3E%3C/g%3E%3C/defs%3E%3Cpath d='M30 3 H66 M93 30 V66 M66 93 H30 M3 66 V30' stroke='url(%23b)' stroke-width='3'/%3E%3Cpath d='M34 7.5 H62 M88.5 34 V62 M62 88.5 H34 M7.5 62 V34' stroke='%23140c06' stroke-width='1.4'/%3E%3Cuse href='%23c'/%3E%3Cuse href='%23c' transform='translate(96 0) scale(-1 1)'/%3E%3Cuse href='%23c' transform='translate(0 96) scale(1 -1)'/%3E%3Cuse href='%23c' transform='translate(96 96) scale(-1 -1)'/%3E%3C/svg%3E");
+  --chamfer: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  --chamfer-s: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
+body { font-family: 'Alegreya Sans SC', 'Trebuchet MS', sans-serif; }
+
+/* ---- the plate: every framed panel ---- */
+.panel {
+  border: 12px solid transparent; border-radius: 0; outline: none;
+  border-image: var(--frame) 30 / 15px / 3px stretch;
+  background: var(--noise), radial-gradient(120% 90% at 50% 0%, #2d292b 0%, #1b1819 55%, #100e0f 100%);
+  background-clip: padding-box, padding-box;
+  box-shadow: inset 0 1px 0 #ffffff12, inset 0 0 26px #000c, 0 8px 22px #000b;
+}
+.panel::before, .panel::after { content: none; }
+.panel h3, .panel h2 { font-family: 'Cinzel'; letter-spacing: .08em; }
+
+/* ---- buttons: forged plates, engraved labels ---- */
+.btn {
+  border: 0; border-radius: 0; clip-path: var(--chamfer-s);
+  background: var(--noise), linear-gradient(180deg, #3b3534 0%, #252020 48%, #171313 100%);
+  box-shadow: inset 0 1px 0 #ffe6b42e, inset 0 -2px 0 #000a, inset 0 0 0 1px #8a5a2b, inset 0 0 0 2px #140c06;
+  color: #eadcbc; text-shadow: 0 -1px 0 #000, 0 1px 0 #ffffff10; letter-spacing: .06em;
+}
+.btn:hover { filter: brightness(1.18); box-shadow: inset 0 1px 0 #ffe6b44a, inset 0 -2px 0 #000a, inset 0 0 0 1px #c9962e, inset 0 0 0 2px #140c06, inset 0 0 14px #c9962e33; }
+.btn.primary { background: var(--noise), linear-gradient(180deg, #b0461a 0%, #7a260b 50%, #4a1405 100%); box-shadow: inset 0 1px 0 #ffd39a66, inset 0 -2px 0 #000a, inset 0 0 0 1px #f2a24a, inset 0 0 0 2px #2a0a02, inset 0 0 18px #ff8a3a55; color: #fff1d6; }
+.btn.danger { background: var(--noise), linear-gradient(180deg, #6a1c18, #3a0c0a); box-shadow: inset 0 1px 0 #ffb0a033, inset 0 0 0 1px #b8483a, inset 0 0 0 2px #1a0402; }
+.btn.on { box-shadow: inset 0 0 0 1px #ffb36a, inset 0 0 0 2px #2a0a02, inset 0 0 16px #ff7a2aaa; color: #fff3da; }
+kbd { border-radius: 0 !important; }
+
+/* ---- top: gold plaque · hanging wave banner · foes plaque · speed toggles ---- */
+#topbar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; gap: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.plaque { margin-top: 10px; height: 40px; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 0 18px;
+  background: var(--noise), linear-gradient(180deg, #34302f, #1b1717 60%, #121010);
+  box-shadow: inset 0 1px 0 #ffe6b42a, inset 0 -2px 0 #000b, inset 0 0 0 1px #8a5a2b, inset 0 0 0 3px #140c06, 0 4px 10px #000a; }
+.plaque.gold { clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); padding-left: 22px; justify-content: flex-end; }
+.plaque.foes { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); padding-right: 22px; }
+.plaque b { font-family: 'Cinzel'; font-weight: 700; font-size: 21px; color: #f2d27a; text-shadow: 0 1px 0 #000, 0 0 10px #c9962e55; }
+.plaque.foes b { color: #e8dcc0; }
+.plaque .skull { font-size: 20px; color: #cfc2a6; filter: drop-shadow(0 0 4px #000); }
+.plaque i.coin.big { width: 22px; height: 22px; }
+#wavebox { position: relative; width: 250px; display: block; padding: 0; border: 0; margin: 0 -4px; z-index: 1; }
+#wavebox .rod { position: absolute; top: 4px; left: -10px; right: -10px; height: 9px; z-index: 2;
+  background: linear-gradient(180deg, #e6c27a, #8a5a2b 45%, #3a2414); box-shadow: 0 2px 4px #000c; }
+#wavebox .rod::before, #wavebox .rod::after { content: ''; position: absolute; top: -4px; width: 17px; height: 17px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe6a8, #c9962e 45%, #3a2414); box-shadow: 0 2px 4px #000; }
+#wavebox .rod::before { left: -6px; } #wavebox .rod::after { right: -6px; }
+#wavebox .cloth { margin-top: 8px; padding: 8px 16px 26px; text-align: center;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  background: var(--noise), linear-gradient(90deg, #00000066, transparent 18%, transparent 82%, #00000066), linear-gradient(180deg, #6e1410 0%, #4a0b08 60%, #2c0604 100%);
+  box-shadow: inset 0 0 0 2px #c9962e, inset 0 0 0 4px #2c0604, inset 0 10px 18px #00000088; }
+#wavebox .wn { font-family: 'Cinzel'; font-weight: 900; font-size: 26px; color: #f6dc9a; text-shadow: 0 2px 0 #1a0402, 0 0 14px #ff6a2a66; line-height: 1.05; white-space: nowrap; }
+#wavebox .wn small { font-size: 14px; font-weight: 700; color: #d8b98a; }
+#wavebox .wl, #wavebox .wl2 { font-family: 'IM Fell English SC', serif; font-size: 15px; color: #e8cfa8; white-space: nowrap; text-shadow: 0 1px 0 #000; }
+#wavebox .wl { font-size: 13px; letter-spacing: .25em; color: #c9962e; }
+#speed { margin: 14px 0 0 14px; display: flex; gap: 2px; padding: 3px; background: #0e0c0ecc; box-shadow: inset 0 0 0 1px #3a2414, 0 3px 8px #000a; }
+.tog { width: 32px; height: 28px; border: 0; cursor: pointer; font-family: 'Cinzel'; font-weight: 700; font-size: 13px; color: #bfae8c;
+  background: var(--noise), linear-gradient(180deg, #2e2a29, #171414); box-shadow: inset 0 1px 0 #ffe6b41f, inset 0 0 0 1px #4a3018; }
+.tog:hover { color: #f2d27a; }
+.tog.on { color: #fff1d6; background: var(--noise), linear-gradient(180deg, #8a3414, #4a1405); box-shadow: inset 0 0 0 1px #f2a24a, inset 0 0 10px #ff7a2a88; }
+
+/* ---- notices (was: pill chips) ---- */
+#adapt { top: 104px; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 760px; }
+#adapt.below-boss { top: 182px; } #adapt.below-twin { top: 236px; }
+.chip { border: 0; border-radius: 0; padding: 4px 12px 4px 10px; font-family: 'Cinzel'; font-size: 13px; letter-spacing: .04em;
+  background: linear-gradient(90deg, #120e0ee8, #120e0eb0); box-shadow: inset 3px 0 0 currentColor, inset 0 0 0 1px #3a2414; text-shadow: 0 1px 0 #000; }
+.chip.pulse { animation: noticePulse 1.8s ease-in-out infinite; box-shadow: inset 3px 0 0 currentColor, inset 0 0 0 1px #8a5a2b; }
+@keyframes noticePulse { 50% { box-shadow: inset 3px 0 0 currentColor, inset 0 0 0 1px #c9962e, 0 0 12px #f2c14e55; } }
+
+/* ---- the forge rack (blueprints as sockets) ---- */
+#blueprints { width: auto; padding: 8px; gap: 6px; align-items: center; top: 50%; }
+.rack-title { font-family: 'Cinzel'; font-weight: 700; font-size: 13px; letter-spacing: .3em; color: #c9962e; text-align: center; padding: 0 0 4px; border-bottom: 1px solid #3a2414; width: 100%; }
+.rack { display: grid; grid-template-columns: repeat(2, 64px); gap: 6px; }
+.rack.tools { border-top: 1px solid #3a2414; padding-top: 6px; }
+.sock { position: relative; width: 64px; height: 64px; cursor: pointer; clip-path: var(--chamfer-s); display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--el, #c9962e) 22%, transparent), transparent 62%), var(--noise), linear-gradient(180deg, #0a0809, #171314);
+  box-shadow: inset 0 0 0 1px #8a5a2b, inset 0 0 0 3px #140c06, inset 0 4px 10px #000e, inset 0 -1px 0 #ffe6b41a; transition: filter .12s; }
+.sock:hover { filter: brightness(1.25); }
+.sock .ico { font-size: 28px; line-height: 1; color: var(--el, #e8dcc0); text-shadow: 0 0 10px var(--el, #c9962e), 0 2px 0 #000; margin-top: -8px; }
+.sock .key { position: absolute; top: 4px; left: 6px; font-family: 'Cinzel'; font-weight: 700; font-size: 11px; color: #c9962e; text-shadow: 0 1px 0 #000; }
+.sock .cost { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; font-family: 'Cinzel'; font-weight: 700; font-size: 12px; color: #f2d27a; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+.sock .mods { position: absolute; top: 3px; right: 5px; font-size: 9px; color: #bfae8c; letter-spacing: -1px; }
+.sock .nm { display: none; }
+.sock.sel { box-shadow: inset 0 0 0 2px #f2d27a, inset 0 0 0 4px #140c06, inset 0 0 18px color-mix(in srgb, var(--el, #f2d27a) 60%, transparent); }
+.sock.poor { filter: grayscale(.75) brightness(.7); }
+.sock.poor .cost { color: #c86a5a; }
+.sock.evo::after { content: '✦'; position: absolute; top: 2px; right: 5px; font-size: 11px; color: #ffb36a; text-shadow: 0 0 6px #ff6a1a; }
+.sock.tool .ico { color: #d8c7a0; text-shadow: 0 0 8px #c9962e88, 0 2px 0 #000; }
+.sock.tool .cost { color: #d8c7a0; font-size: 11px; letter-spacing: .08em; }
+
+/* ---- bottom console: Heart orb · hotbar · mana orb ---- */
+#abilities { bottom: 8px; padding: 0; gap: 0; align-items: flex-end; background: none; border: 0; box-shadow: none; }
+.console { display: flex; align-items: center; gap: 8px; margin: 0 -18px 6px; padding: 8px 30px;
+  clip-path: polygon(0 18%, 18px 0, calc(100% - 18px) 0, 100% 18%, 100% 100%, 0 100%);
+  background: var(--noise), linear-gradient(180deg, #2b2729, #161314 55%, #0d0b0c);
+  box-shadow: inset 0 2px 0 #c9962e, inset 0 4px 0 #140c06, inset 0 1px 14px #000c; }
+.console .grp { display: flex; gap: 6px; }
+.console .sep { width: 2px; align-self: stretch; margin: 6px 4px; background: linear-gradient(180deg, transparent, #8a5a2b, transparent); }
+.sock.hb { width: 58px; height: 58px; }
+.sock.hb .ico { font-size: 24px; color: #f0e2c4; text-shadow: 0 0 8px #ffb36a88, 0 2px 0 #000; margin-top: -6px; }
+.sock.hb .cost { font-size: 11px; }
+.sock.hb .sweep { position: absolute; inset: 0; background: conic-gradient(#000000c0 calc(var(--cd) * 360deg), transparent 0); pointer-events: none; }
+.sock.hb .mfill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill) * 100%); background: linear-gradient(0deg, #1b3e6bcc, #5fe1ff30); pointer-events: none; }
+.sock.hb.ready { box-shadow: inset 0 0 0 1px #5fe1ff, inset 0 0 0 3px #06121c, inset 0 0 16px #5fe1ff66; }
+.sock.hb.ready .ico { text-shadow: 0 0 12px #5fe1ff, 0 2px 0 #000; }
+.sock.hb.on { box-shadow: inset 0 0 0 2px #ffe9b0, inset 0 0 0 4px #2a0a02, inset 0 0 20px #ffb36a99; }
+.sock.hb.off { filter: grayscale(.85) brightness(.6); }
+.orb { position: relative; width: 116px; height: 116px; border-radius: 50%; overflow: hidden; z-index: 2; flex: none; display: grid; place-items: center; align-content: center;
+  background: radial-gradient(circle at 50% 50%, #120a0a, #050304 70%);
+  box-shadow: 0 0 0 4px #140c06, 0 0 0 7px #a8752f, 0 0 0 9px #3a2414, 0 0 0 12px #1b1717, 0 0 0 13px #8a5a2b, 0 8px 22px #000; }
+.orb .liq { position: absolute; left: -10%; right: -10%; bottom: 0; height: calc(var(--f) * 100%); transition: height .4s ease-out; }
+.orb .liq::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; height: 10px; border-radius: 50%; opacity: .75; animation: slosh 3.2s ease-in-out infinite alternate; }
+@keyframes slosh { from { transform: translateX(-6%) scaleY(.8); } to { transform: translateX(6%) scaleY(1.2); } }
+.orb.heart .liq { background: radial-gradient(120% 80% at 50% 100%, #ffb36a 0%, #e0661f 22%, #8e1b1b 62%, #3a0606 100%); }
+.orb.heart .liq::before { background: #ffcf8a; box-shadow: 0 0 10px #ff8a3a; }
+.orb.mana .liq { background: radial-gradient(120% 80% at 50% 100%, #b8f4ff 0%, #5fe1ff 20%, #2a6ab0 55%, #0e1d3a 100%); }
+.orb.mana .liq::before { background: #c8f6ff; box-shadow: 0 0 10px #5fe1ff; }
+.orb .glass { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 34% 26%, #ffffff66 0%, #ffffff10 22%, transparent 34%), radial-gradient(circle at 50% 50%, transparent 58%, #000000aa 100%); }
+.orb b { position: relative; font-family: 'Cinzel'; font-weight: 900; font-size: 24px; color: #fff4dc; text-shadow: 0 2px 0 #000, 0 0 6px #000, 0 0 2px #000; line-height: 1; }
+.orb small { position: relative; font-family: 'Cinzel'; font-size: 11px; letter-spacing: .25em; color: #f0dcbc; text-shadow: 0 1px 0 #000, 0 0 4px #000; margin-top: 2px; }
+.orb .notch { position: absolute; left: 6px; right: 6px; bottom: calc(var(--n) * 100%); height: 0; border-top: 1px dashed #c8f6ff66; }
+.orb.heart.low { animation: heartLow 1s ease-in-out infinite; }
+@keyframes heartLow { 50% { box-shadow: 0 0 0 4px #140c06, 0 0 0 7px #ff5a3a, 0 0 0 9px #3a2414, 0 0 0 12px #1b1717, 0 0 0 13px #8a5a2b, 0 0 28px #ff3a1a; } }
+
+/* ---- golem portrait plate (above the Heart orb) ---- */
+#heropanel { left: 10px; bottom: 140px; width: 230px; padding: 4px 6px; }
+.hero-ico { border-radius: 0; clip-path: var(--chamfer-s); border: 0; width: 44px; height: 44px; box-shadow: inset 0 0 0 1px #c9962e, inset 0 0 0 3px #140c06, inset 0 0 14px #ff7a1a88; }
+.hero-skills { display: none; }
+
+/* ---- war council: the wave panel on parchment ---- */
+.parch { color: #2a1a0c; border-image: var(--frame) 30 / 15px / 3px stretch;
+  background: var(--blotch), var(--noise), radial-gradient(130% 100% at 50% 40%, #e2cfa4 0%, #d1b986 55%, #a8895a 100%);
+  box-shadow: inset 0 0 26px #5a3b24cc, inset 0 0 4px #3a2414, 0 8px 22px #000b; }
+.parch h3 { color: #4a1408; font-size: 15px; text-shadow: none; border-bottom: 1px solid #7a5a32; padding-bottom: 3px; }
+.parch .foes-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 12px; font-family: 'IM Fell English SC', serif; font-size: 14px; color: #2a1a0c; }
+.parch .foes-list span { background: none; border: 0; border-radius: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.parch div[style*="color:var(--txt2)"] { color: #5a3b24 !important; font-family: 'IM Fell English SC', serif; }
+.parch .greed { color: #4a2e14; }
+.parch .greed b { color: #6a3a08 !important; }
+.parch .btn.small { color: #eadcbc; }
+#wavepanel { bottom: 10px; width: 300px; }
+
+/* ---- tower panel, tooltips, toasts ---- */
+#towerpanel h2 { font-size: 17px; color: #f2d27a; padding: 2px 0 6px; border-bottom: 1px solid #3a2414; margin-bottom: 4px; }
+.statgrid span:nth-child(odd) { color: #a89c84; }
+.statgrid span:nth-child(even) { font-family: 'Cinzel'; color: #e8dcc0; }
+.bar { border-radius: 0; height: 8px; background: #0a0808; border: 0; box-shadow: inset 0 0 0 1px #3a2414, inset 0 2px 3px #000; }
+.tip { border-image: var(--frame) 30 / 12px / 2px stretch; background: #0b0a0df2; }
+.toast { border: 0; border-radius: 0; padding: 6px 40px; font-family: 'Cinzel'; font-size: 15px; text-shadow: 0 1px 0 #000, 0 0 8px #000;
+  background: linear-gradient(90deg, transparent, #0b0a0ddd 18%, #0b0a0ddd 82%, transparent); }
+.toast.epic { background: linear-gradient(90deg, transparent, #2a0e04ee 18%, #2a0e04ee 82%, transparent); }
+
+/* ---- boss bar on an iron rail ---- */
+#bossbar { border: 0; border-radius: 0; padding: 4px 26px 6px; top: 108px; clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0 50%);
+  background: var(--noise), linear-gradient(180deg, #241a18, #0e0a0a); box-shadow: inset 0 0 0 1px #8a5a2b, inset 0 0 0 3px #140c06; }
+#bossbar .bar { height: 14px; box-shadow: inset 0 0 0 1px #5a1a14, inset 0 3px 4px #000; }
+#bossbar .bar > div { background: linear-gradient(180deg, #ff5a3a 0%, #b3140e 45%, #5a0606 100%); }
+
+/* ---- draft cards & modals: framed relic cards ---- */
+.card { border: 12px solid transparent !important; border-radius: 0; border-image: var(--frame) 30 / 15px / 3px stretch !important;
+  background: var(--noise), radial-gradient(ellipse at 50% 22%, #3a2a2a 0%, transparent 60%), linear-gradient(180deg, #221a20, #0c0a0e); }
+.card.r1 { box-shadow: inset 0 0 0 1px #6a8cff88, inset 0 0 30px #6a8cff22; } .card.r2 { box-shadow: inset 0 0 0 1px #ffe05a88, inset 0 0 30px #ffe05a22; } .card.r3 { box-shadow: inset 0 0 0 1px #ff8a1e, inset 0 0 34px #ff8a1e44, 0 0 24px #ff8a1e44; }
+.rune, .slot, .codex-item, .spec-card, .spec-pick, .core-btn, .spec-have span, .foes-list span { border-radius: 0 !important; }
+#help { padding: 2px 4px; bottom: 6px; left: 140px; }
+#help .hk { border-radius: 0; }
+
+@media (max-height: 760px), (max-width: 1100px) {
+  .rack { grid-template-columns: repeat(2, 54px); gap: 4px; }
+  #blueprints .sock { width: 54px; height: 54px; }
+  #blueprints .sock .ico { font-size: 22px; }
+  #heropanel { bottom: 130px; }
+  .orb { width: 100px; height: 100px; }
+  .sock.hb { width: 52px; height: 52px; }
+}
+#blueprints .bp.sock { grid-template-columns: none; padding: 0; gap: 0; border: 0; border-radius: 0; }
+#blueprints { max-height: none; overflow: visible; }
+#blueprints { top: 112px; transform: none; }
+#tutorial { top: 116px; left: 50%; transform: translateX(-50%); }
+#tutorial:not(.hidden) ~ #adapt { top: 172px; }
+#tutorial:not(.hidden) ~ #bossbar { top: 176px; }
