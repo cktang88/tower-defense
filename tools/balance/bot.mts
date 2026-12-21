@@ -1,3 +1,8 @@
+// Bot players for balance runs:  node --import tsx tools/balance/bot.mts <seed> <mode> [ascension] [layout]
+//   smart   best spots on the map, evolutions, specs, relic-first drafts
+//   naive   the same omniscient spots, levelling and relics as smart, but only the six starter blueprints
+//   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
+// Env: HP=1.3 multiplies the horde's hp (how close to the edge was that run?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
 (globalThis as any).performance ??= { now: () => Date.now() };
@@ -18,6 +23,15 @@ for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
   if (s > 0) spots.push({ x, z, s });
 }
 spots.sort((a, b) => b.s - a.s);
+const { mulberry32 } = await import('../../src/sim/rng');
+const dice = mulberry32(seed * 7717 + 5);
+if (mode === 'novice') {
+  // near a road (within ~9 m), but no idea which spots cover the most of it
+  const near = spots.filter((p) => g.map.paths.some((q) => { for (let k = 0; k < q.pts.length; k += 4) if ((q.pts[k] - p.x) ** 2 + (q.pts[k + 1] - p.z) ** 2 < 81) return true; return false; }));
+  for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(dice() * (i + 1)); [near[i], near[j]] = [near[j], near[i]]; }
+  spots.splice(0, spots.length, ...near);
+}
+const HP = Number(process.env.HP || 1);
 const log: string[] = [];
 let steps = 0;
 while (steps++ < 5e6) {
@@ -30,6 +44,7 @@ while (steps++ < 5e6) {
     let best = 0; d.forEach((c, i) => { if (score(c) > score(d[best])) best = i; });
     g.chooseDraft(best); continue;
   }
+  if (r.phase === 'draft' && mode === 'novice') { g.chooseDraft(Math.floor(dice() * r.draft!.length)); continue; }
   if (r.phase === 'draft') { const d = r.draft!; let i = d.findIndex(c => c.kind === 'relic'); if (i < 0) i = d.findIndex(c => c.kind === 'gold'); g.chooseDraft(Math.max(0, i)); continue; }
   if (r.phase === 'build' && mode === 'smart') {
     // upgrade blueprints to the best unlocked evolution recipes
@@ -59,7 +74,7 @@ while (steps++ < 5e6) {
       const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
       const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
       const cost = recipeCost(bp);
-      const lowest = [...g.world.towers].sort((a, b) => a.level - b.level)[0];
+      const lowest = mode === 'novice' ? g.world.towers[Math.floor(dice() * g.world.towers.length)] : [...g.world.towers].sort((a, b) => a.level - b.level)[0];
       const wantTower = g.world.towers.length < 4 + r.wave * 0.6 || !lowest || g.levelCost(lowest) > cost * 1.5;
       if (wantTower && g.world.gold >= cost) {
         const sp = spots.find(s => g.canPlace(s.x, s.z)); if (!sp) break;
@@ -69,6 +84,7 @@ while (steps++ < 5e6) {
     }
     const livesBefore = g.world.lives;
     g.startWave();
+    if (HP !== 1) { g.world.diff.hp *= HP; }
     let t = 0;
     // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
     let reach = 0, tick = 0;
