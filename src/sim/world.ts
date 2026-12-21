@@ -64,6 +64,8 @@ export interface Proj extends Projectile {
   /** Refraction: id of the Prism this shot is flying into (-1: hunting the horde), lenses passed so far */
   route: number;
   lensN: number;
+  /** afflictions a lens added (Serrated, Hex, Catalyst) */
+  bleed: number; curse: number; catalyst: number;
 }
 
 interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number }
@@ -1118,7 +1120,7 @@ export class World implements HordeView {
     this.tally(i, dmg, element, towerId, W);
     if (crit) this.eDmgCrit[i] = 1;
     if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false);
-    else if (!dot && tower !== undefined && (tower.stats.shred > 0 || tower.stats.bleed > 0 || tower.stats.curse > 0 || tower.stats.catalystEvery > 0)) this.afflict(i, tower, amount);
+    else if (!dot && tower !== undefined && (tower.stats.shred > 0 || tower.stats.bleed > 0 || tower.stats.curse > 0 || tower.stats.catalystEvery > 0 || this.lensAff !== null)) this.afflict(i, tower, amount);
     return dmg;
   }
 
@@ -1128,26 +1130,29 @@ export class World implements HordeView {
    *  Curse  +N stacks per hit (max 10); +6% damage taken per stack; 6s, refreshed by every hit
    *  Catalyst every Nth hit consumes burn, venom, bleed and curse on the target for one burst
    */
+  private lensAff: { bleed: number; curse: number; catalyst: number } | null = null; // what the lenses added to the shot now landing
   private afflict(i: number, t: Tower, hit: number) {
-    const s = t.stats;
+    const s = t.stats, A = this.lensAff;
+    const bleed = s.bleed + (A ? A.bleed : 0), curse = s.curse + (A ? A.curse : 0);
+    const every = A && A.catalyst ? (s.catalystEvery ? Math.min(s.catalystEvery, A.catalyst) : A.catalyst) : s.catalystEvery;
     if (s.shred > 0 && this.eArmor[i] > 0) this.eArmor[i] = Math.max(0, this.eArmor[i] - s.shred); // Spin-Up: rounds chip armour off for good
-    if (s.bleed > 0) {
+    if (bleed > 0) {
       if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
       this.eBleedN[i] = Math.min(AFFLICT.bleedMax, this.eBleedN[i] + 1);
-      this.eBleedPer[i] = Math.max(this.eBleedPer[i], hit * s.bleed);
+      this.eBleedPer[i] = Math.max(this.eBleedPer[i], hit * bleed);
       this.eBleedT[i] = AFFLICT.bleedTime;
       this.eBleedEl[i] = ELEMENT_INDEX[t.recipe.element];
     }
-    if (s.curse > 0) {
-      this.eCurse[i] = Math.min(AFFLICT.curseMax, (this.eCurseT[i] > 0 ? this.eCurse[i] : 0) + s.curse);
+    if (curse > 0) {
+      this.eCurse[i] = Math.min(AFFLICT.curseMax, (this.eCurseT[i] > 0 ? this.eCurse[i] : 0) + curse);
       this.eCurseT[i] = AFFLICT.curseTime;
     }
-    if (s.catalystEvery > 0 && (t.catalystN = (t.catalystN ?? 0) + 1) % s.catalystEvery === 0) this.detonate(i, t);
+    if (every > 0 && (t.catalystN = (t.catalystN ?? 0) + 1) % every === 0) this.detonate(i, t);
   }
 
   /** Bleed, Curse and Catalyst on beams: each quarter-second of beam counts as one hit of that much damage */
   private beamAfflict(i: number, t: Tower, hit: number) {
-    if (this.eAlive[i] && (t.stats.bleed > 0 || t.stats.curse > 0 || t.stats.catalystEvery > 0)) this.afflict(i, t, hit);
+    if (this.eAlive[i] && (t.stats.bleed > 0 || t.stats.curse > 0 || t.stats.catalystEvery > 0 || this.lensAff !== null)) this.afflict(i, t, hit);
   }
 
   /** Catalyst: every damage-over-time still to come on the foe lands at once (x1.5, +10% per Curse stack), 50% splash */
@@ -1711,7 +1716,6 @@ export class World implements HordeView {
       ls.push(N); L = N;
     }
     const tg = L.lensTarget ?? -1;
-    if (tg < 0 || !this.eAlive[tg]) return null;
     const R = this.routeRes;
     R.first = first; R.last = L; R.target = tg;
     return R;
@@ -1866,6 +1870,7 @@ export class World implements HordeView {
     c.pierce = p.pierce; c.bounce = p.bounce; c.chain = p.chain; c.split = p.split; c.splitDepth = p.splitDepth;
     c.accel = p.accel; c.homing = p.homing; c.growing = p.growing; c.lingering = p.lingering; c.returns = p.returns;
     c.lobbed = p.lobbed; c.crit = p.crit; c.critMult = p.critMult; c.kind = p.kind; c.style = p.style; c.lensN = p.lensN; c.dupe = p.dupe;
+    c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst;
     c.speed0 = p.speed0; c.age = p.age;
     return c;
   }
@@ -1947,6 +1952,7 @@ export class World implements HordeView {
     const last = R.last, tg0 = R.target;
     const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, true, ox, oy, oz);
     const n = Math.min(16, fan * s.projectiles);
+    this.lensAff = c.bleed || c.curse || c.catalyst ? c : null;
     this.near(last.x, last.z, this.effectiveRange(last));
     const pool = this.query.slice(0, 48);
     for (let k = 0; k < n; k++) {
@@ -1966,6 +1972,7 @@ export class World implements HordeView {
         this.fireTrigger(t, tx, ty, tz, 0, tg);
       }
     }
+    this.lensAff = null;
   }
 
   /** Focus Lens beam bent through a route: lens → prism → … → target; the last segment carries the circuit's element */
@@ -2010,7 +2017,9 @@ export class World implements HordeView {
     }
     if (tick) {
       if (this.eAlive[target]) { this.applyStatus(target, c.element, d * 0.25); if (c.element2) this.applyStatus(target, c.element2, d * 0.12); }
+      this.lensAff = c.bleed || c.curse || c.catalyst ? c : null;
       this.beamAfflict(target, t, d * 0.25);
+      this.lensAff = null;
       if (c.aoe > 0) this.explode(tx, ty, tz, c.aoe * 0.6, d * 0.25, c.element, t.id, 1, c.knock * 0.3, false);
       if (s.chain + c.chain > 0) this.chainFrom(t, tx, ty, tz, target, s.chain + c.chain, d * 0.25 * 0.6, c.element, 0);
       if (c.lingering > 0 && this.rnd() < 0.3) this.addField(fieldKindFor(c.element), c.element, tx, ty - 1, tz, 2.5, c.lingering, t.id);
@@ -2209,7 +2218,7 @@ export class World implements HordeView {
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false; p.skim = false;
     p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
-    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0;
+    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.bleed = p.curse = p.catalyst = 0;
     p.style = (s.pierce > 0 ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
       | (t.recipe.mods.includes('giant') ? PSTYLE.GIANT : 0) | (t.recipe.mods.includes('explosive') ? PSTYLE.EXPLOSIVE : 0) | (t.recipe.mods.includes('rapid') ? PSTYLE.RAPID : 0);
     this.projectiles.push(p);
@@ -2362,6 +2371,12 @@ export class World implements HordeView {
 
   /** what happens when a projectile meets an enemy (idx >= 0) or the ground (idx = -1) */
   private impact(p: Proj, t: Tower, idx: number, dmg = p.damage) {
+    const own = this.lensAff;
+    this.lensAff = p.bleed || p.curse || p.catalyst ? p : null;
+    this.land(p, t, idx, dmg);
+    this.lensAff = own;
+  }
+  private land(p: Proj, t: Tower, idx: number, dmg: number) {
     const x = idx >= 0 ? this.eX[idx] : p.x, z = idx >= 0 ? this.eZ[idx] : p.z;
     const y = idx >= 0 ? this.hitY(idx) : p.y;
     const crit = this.rnd() < p.crit + (idx >= 0 && t.stats.eliteCrit > 0 && this.isElite(idx) ? t.stats.eliteCrit : 0);
@@ -2394,6 +2409,7 @@ export class World implements HordeView {
         c.damage = p.damage * 0.5;
         c.aoe = p.aoe * 0.7;
         c.splitDepth = p.splitDepth - 1;
+        c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst;
         c.split = c.splitDepth > 0 ? n : 0;
         c.kind = p.kind === 'orb' ? 'orb' : 'shard';
         c.lobbed = p.lobbed;

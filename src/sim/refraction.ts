@@ -38,6 +38,9 @@ export const LENS_INERT: Partial<Record<ModId, string>> = {
   return: 'refracted shots do not fly home',
   shatter: 'kills belong to the source tower, not the lens',
   vortex: 'a lens counts no shots of its own',
+  longshot: 'range and scope belong to the gun: put it on the source tower',
+  rail: 'a bent shot is no longer one straight line: put it on a tower that fires directly',
+  spinup: 'a lens has no barrels: put it on the source tower',
 };
 
 /** What one lens does to every shot that passes through it (compiled from the Prism's recipe and level). */
@@ -51,6 +54,8 @@ export interface Lens {
   explosive: number; giant: number;
   pierce: number; bounce: number; chain: number;
   homing: number; lingering: number; accel: number; growing: number;
+  /** Serrated, Hex, Catalyst: bleed share, curse stacks, and "every Nth hit detonates" (0: never) */
+  bleed: number; curse: number; catalyst: number;
   /** Hasten: refracted shots fly this much faster */
   speedMul: number;
   /** total copies leaving the lens (1 = no fan); each copy is FAN_SHARE of the shot */
@@ -73,6 +78,7 @@ export function lensOf(r: Recipe, level = 1, law = false): Lens {
     pierce: 3 * n('pierce'), bounce: 3 * n('bounce'), chain: 2 * n('chain'),
     homing: 5 * n('homing'), lingering: 3 * n('lingering'), accel: 1.2 * n('accelerate'),
     growing: n('growing') ? 1 + 2 * n('growing') : 1,
+    bleed: 0.12 * n('serrated'), curse: n('hex'), catalyst: n('catalyst') ? 4 : 0,
     speedMul: Math.pow(1.6, n('rapid')),
     fan, twin: Math.min(1, 0.25 * n('duplicate')),
   };
@@ -84,6 +90,7 @@ export interface Carrier {
   damage: number; aoe: number; size: number; knock: number;
   pierce: number; bounce: number; chain: number;
   homing: number; lingering: number; accel: number; growing: number;
+  bleed: number; curse: number; catalyst: number;
 }
 
 /** Refract one shot through one lens (mutates the carrier). Returns the damage multiplier applied. */
@@ -96,14 +103,16 @@ export function applyLens(c: Carrier, L: Lens): number {
   for (let i = 0; i < L.giant; i++) { c.size *= 2; c.aoe = c.aoe > 0 ? c.aoe * 1.6 : 0; c.knock += 2; }
   if (L.explosive) c.aoe = c.aoe > 0 ? c.aoe * (1 + 0.6 * L.explosive) : 3 * L.explosive;
   c.pierce += L.pierce; c.bounce += L.bounce; c.chain += L.chain;
-  c.homing += L.homing; c.lingering += L.lingering; c.accel += L.accel;
+  c.homing += L.homing; c.lingering += L.lingering;
+  c.accel += L.accel;
+  c.bleed += L.bleed; c.curse += L.curse; if (L.catalyst) c.catalyst = c.catalyst ? Math.min(c.catalyst, L.catalyst) : L.catalyst;
   c.growing = Math.max(c.growing, L.growing);
   return mul;
 }
 
 /** A blank carrier for a shot of `element` and `damage` (zaps, beams, and the forge's previews). */
 export function carrier(element: ElementId, damage = 1, element2?: ElementId): Carrier {
-  return { element, element2, damage, aoe: 0, size: 0.2, knock: 0, pierce: 0, bounce: 0, chain: 0, homing: 0, lingering: 0, accel: 0, growing: 1 };
+  return { element, element2, damage, aoe: 0, size: 0.2, knock: 0, pierce: 0, bounce: 0, chain: 0, homing: 0, lingering: 0, accel: 0, growing: 1, bleed: 0, curse: 0, catalyst: 0 };
 }
 
 /** Run a shot of `element` through a list of lens recipes, in route order: the circuit's net effect. */
@@ -128,6 +137,9 @@ export function lensLine(r: Recipe, level = 1, law = false): string {
   if (L.homing) bits.push('homing');
   if (L.lingering) bits.push(`${L.lingering}s field`);
   if (L.accel) bits.push('accelerating');
+  if (L.bleed) bits.push('makes them bleed');
+  if (L.curse) bits.push(`+${L.curse} curse a hit`);
+  if (L.catalyst) bits.push(`every ${L.catalyst}th hit detonates its burns and bleeds`);
   if (L.growing > 1) bits.push(`grow ×${L.growing}`);
   if (L.speedMul > 1) bits.push(`${Math.round((L.speedMul - 1) * 100)}% faster`);
   if (L.twin) bits.push(`${Math.round(L.twin * 100)}% twin`);

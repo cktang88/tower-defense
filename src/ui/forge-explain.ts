@@ -149,8 +149,11 @@ function lensModLine(m: ModId): PartLine {
     case 'chain': return { line: `Refracted hits arc to ${L.chain} more foes`, kws: ['chain'], num: `+${L.chain}` };
     case 'homing': return { line: 'Refracted shots curve into foes', kws: ['homing'] };
     case 'lingering': return { line: `Refracted impacts leave ${L.lingering}s of ground`, kws: ['field'], num: `${L.lingering}s` };
-    case 'accelerate': return { line: 'Refracted shots speed up and hit harder', kws: [] };
+    case 'accelerate': return { line: 'Refracted shots speed up and hit harder (lobbed shells just land harder)', kws: [] };
     case 'growing': return { line: `Refracted shots grow up to ×${L.growing}`, kws: [], num: `×${L.growing}` };
+    case 'serrated': return { line: `Refracted hits bleed: ${Math.round(L.bleed * 100)}% of the hit a second, stacking`, kws: ['bleed'] };
+    case 'hex': return { line: `Refracted hits lay ${L.curse} curse: +6% damage taken each`, kws: ['curse'] };
+    case 'catalyst': return { line: `Every ${L.catalyst}th refracted hit detonates its burns, venom and bleeds`, kws: ['detonate'] };
     case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of refracted shots gain a full-strength twin`, kws: ['twin'] };
     case 'resonator': return { line: 'Towers within 14m: +20% damage, +10% rate (refracted shots: +20% Focus)', kws: ['aura'] };
     default: return { line: MODS[m].blurb, kws: [] };
