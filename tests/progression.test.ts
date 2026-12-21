@@ -183,3 +183,18 @@ test('Laws remake what you own of the part they forbid', () => {
   const r = { delivery: 'arc', element: 'gold', mods: [], when: 'none', what: 'nova' } as const;
   assert.equal(turnRecipe(CORE_BY_ID.permafrost, r as any), r, 'untouched recipes stay as they are');
 });
+
+test('Siege Mentality refunds the parts a Siege Orb cannot use, and Farsight never fits a Volley tower', () => {
+  for (const k in store) delete store[k];
+  const g = new Game();
+  g.toast = () => {};
+  g.newRun(5);
+  const t = g.world.placeTower({ delivery: 'bolt', element: 'fire', mods: ['rail', 'explosive', 'pierce'], when: 'none', what: 'nova' }, 0, 0);
+  const gold = g.world.gold;
+  g.run.keystoneFinds = 1; g.run.keystoneOffer = ['siegelaw'];
+  g.chooseKeystone(0);
+  assert.equal(t.recipe.delivery, 'cannon');
+  assert.deepEqual(t.recipe.mods, ['explosive']);
+  assert.ok(g.world.gold - gold >= 85, 'Rail Slug (55) and Lance Tip (30) are paid back');
+  assert.ok(!CORE_BY_ID.farsight.fits!({ delivery: 'arc', element: 'fire', mods: ['multishot'], when: 'none', what: 'nova' }));
+});

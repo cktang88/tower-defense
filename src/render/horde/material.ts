@@ -35,7 +35,7 @@ export const hordeBand = uniform(1);
 export const hordeTopLift = uniform(0);
 /** per-biome readability settings, applied by HordeRenderer.setBiome (and the lightrender biome scenes) */
 export const HORDE_BIOME_VIEW: Record<string, { rimCool: number; fill: number; value: number; rimK: number; rimSharp?: number; rimWarm?: number; band?: number; topLift?: number }> = {
-  barrows: { rimCool: 0.1, fill: 0.7, value: 1.3, rimK: 1, band: 0.3 },
+  barrows: { rimCool: 0.1, fill: 0.55, value: 1.3, rimK: 0.55, band: 0.3 },
   // snow: dark mid-values, and a thin warm rim to cut each silhouette off the white ground
   frost: { rimCool: 0.0, fill: 0.0, value: 0.2, rimK: 0.12, rimSharp: 7, rimWarm: 0.0, topLift: 0.5 },
   inferno: { rimCool: 0.45, fill: 0.42, value: 1, rimK: 1 },
@@ -296,7 +296,8 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
-  light = light.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))).mul(off(8)));
+  // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
+  light = light.add(col.mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome

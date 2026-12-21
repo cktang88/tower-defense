@@ -9,6 +9,7 @@
 import { compileRecipe, type TowerStats } from './recipe';
 import type { Recipe } from './components';
 import { AFFIX } from './enemies';
+import { INERT } from './inert';
 
 export type KeystoneKind = 'socket' | 'law';
 /** run-wide switches a Law may flip (mirrors World.relics flags plus global bonuses) */
@@ -51,9 +52,9 @@ const el = (r: Recipe, e: string) => r.element === e || r.element2 === e;
 export const CORES: Core[] = [
   // ---------------------------------------------------------------- sockets
   { id: 'splinter', kind: 'socket', name: 'Splinterheart', ico: 'm-split', icon: '✣', color: '#9be36a', rarity: 1,
-    blurb: 'Shots fracture two more times (+2 split depth, +1 shard).', price: 'Every hit deals 20% less.',
+    blurb: 'Shots fracture two more times (+2 split depth, +1 shard).', price: 'Every hit deals 10% less.',
     fits: (r) => armed(r) && r.delivery !== 'arc', fitsText: 'Any weapon but the Tesla Coil',
-    apply: (s) => { s.split = Math.max(3, s.split + 1); s.splitDepth += 2; s.damage *= 0.8; } },
+    apply: (s) => { s.split = Math.max(3, s.split + 1); s.splitDepth += 2; s.damage *= 0.9; } },
   { id: 'glacier', kind: 'socket', name: 'Glacier Lens', ico: 'e-frost', icon: '❄', color: '#bfefff', rarity: 1,
     blurb: 'Kills burst into frost shards (Brittle Hex) and crits hit ×4.', price: '15% less range.',
     fits: (r) => armed(r) && el(r, 'frost'), fitsText: 'Frost towers only',
@@ -63,13 +64,13 @@ export const CORES: Core[] = [
     fits: armed, fitsText: 'Any weapon',
     apply: (s) => { s.rate *= 2.5; s.range *= 0.65; } },
   { id: 'farsight', kind: 'socket', name: 'Farsight Prism', ico: 'm-homing', icon: '◎', color: '#8fd3ff', rarity: 1,
-    blurb: '+80% range, +60% damage and +15% crit chance; crits hit ×3.', price: 'One projectile per shot (Volley is wasted) and 25% slower.',
-    fits: (r) => armed(r) && r.delivery !== 'nova', fitsText: 'Any weapon but the Pulse Obelisk',
+    blurb: '+80% range, +60% damage and +15% crit chance; crits hit ×3.', price: 'One projectile per shot, and 25% slower.',
+    fits: (r) => armed(r) && r.delivery !== 'nova' && !r.mods.includes('multishot'), fitsText: 'Weapons without Volley, Pulse Obelisk excepted',
     apply: (s) => { s.range *= 1.8; s.damage *= 1.6; s.crit = Math.min(0.95, s.crit + 0.15); s.critMult = Math.max(s.critMult, 3); s.projectiles = 1; s.spread = 0; s.rate *= 0.75; } },
   { id: 'conduit', kind: 'socket', name: 'Living Conduit', ico: 'm-chain', icon: '⛓', color: '#a8b8ff', rarity: 2,
-    blurb: 'Every hit chains to 6 more foes and does not weaken on the first jump.', price: 'Loses all pierce and bounce.',
+    blurb: 'Every hit chains to 6 more foes and does not weaken on the first jump.', price: 'Loses all pierce.',
     fits: armed, fitsText: 'Any weapon',
-    apply: (s) => { s.chain += 6; s.chainFalloff = 1; s.pierce = 0; s.bounce = 0; } },
+    apply: (s) => { s.chain += 6; s.chainFalloff = 1; s.pierce = 0; } },
   { id: 'monolith', kind: 'socket', name: 'Monolith Seal', ico: 'm-giant', icon: '▲', color: '#e8dcc0', rarity: 2,
     blurb: 'With one modifier or none: ×5 damage and 50% bigger shots.', price: 'With two or more modifiers: 20% less damage.',
     fits: (r) => armed(r) && r.mods.length <= 1, fitsText: 'Towers with one modifier or none',
@@ -79,9 +80,9 @@ export const CORES: Core[] = [
     fits: (r) => armed(r) && r.when !== 'none', fitsText: 'Towers with a Trigger',
     apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 3); s.trigger.cd *= 0.3; s.damage *= 0.8; } },
   { id: 'pyreheart', kind: 'socket', name: 'Pyre Heart', ico: 'e-fire', icon: '🜂', color: '#ff7a2a', rarity: 1,
-    blurb: 'Impacts leave 4s of burning ground; blasts 50% wider.', price: 'Fires 25% slower.',
+    blurb: 'Impacts leave 4s of burning ground; blasts 50% wider.', price: 'Fires 10% slower.',
     fits: (r) => armed(r) && el(r, 'fire'), fitsText: 'Fire towers only',
-    apply: (s) => { s.lingering += 4; s.aoe = Math.max(s.aoe, 1.5) * 1.5; s.rate *= 0.75; } },
+    apply: (s) => { s.lingering += 4; s.aoe = Math.max(s.aoe, 1.5) * 1.5; s.rate *= 0.9; } },
   { id: 'horizon', kind: 'socket', name: 'Horizon Shard', ico: 'm-vortex', icon: '◍', color: '#8a5cff', rarity: 3, sealed: true,
     blurb: 'Every 3rd shot becomes a black hole that drags the horde in.', price: 'Fires 40% slower.',
     fits: (r) => ['bolt', 'cannon', 'arc', 'beam', 'meteor'].includes(r.delivery), fitsText: 'Gatling, Siege Orb, Tesla, Focus Lens or Sky Anchor',
@@ -171,11 +172,14 @@ export function rollKeystoneDrop(st: KeystoneDropState, roll: number, boss: bool
   return false;
 }
 
-/** a recipe with a Law's forbidden part swapped for the one it turns into (the same object when nothing changes) */
+/**
+ * a recipe with a Law's forbidden part swapped for the one it turns into (the same object when nothing changes).
+ * Parts the new delivery cannot use are taken out; Game.chooseKeystone refunds them.
+ */
 export function turnRecipe(c: Core, r: Recipe): Recipe {
   if (!c.turns) return r;
   const [from, to] = c.turns.map((k) => k.slice(k.indexOf(':') + 1));
-  if (c.turns[0].startsWith('delivery:')) return r.delivery === from ? { ...r, delivery: to as Recipe['delivery'] } : r;
+  if (c.turns[0].startsWith('delivery:')) return r.delivery === from ? { ...r, delivery: to as Recipe['delivery'], mods: r.mods.filter((m) => !INERT[m]?.[to as Recipe['delivery']]) } : r;
   if (r.element !== from && r.element2 !== from) return r;
   const a = (r.element === from ? to : r.element) as Recipe['element'], b = (r.element2 === from ? to : r.element2) as Recipe['element2'];
   return { ...r, element: a, element2: b === a ? undefined : b };

@@ -8,10 +8,11 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, defaultTarget,
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
+import { INERT } from '../sim/inert';
 import { CROWD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
 import { VERB } from '../sim/surface';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
-import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES } from '../sim/refraction';
+import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES, RICH, FRESH } from '../sim/refraction';
 
 export type Compile = (r: Recipe) => TowerStats;
 const plain: Compile = (r) => compileRecipe(r);
@@ -28,7 +29,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   venom:     { name: 'Venom',     text: `Damage every second that lasts until the foe dies and grows to ${VERB.incubateMax}× as it marches. Foes standing together infect each other. Undead are immune; ogres, juggernauts and bosses shake it off in 5s.` },
   pull:      { name: 'Throw',     text: 'Shoves foes back up the road, or over the edge beside a drop. Foes it throws hurt whatever they land on. Ogres, juggernauts and bosses do not move.' },
   crit:      { name: 'Crit',      text: 'A critical hit deals extra damage (×2, or ×3 with Arcane). Base chance 8%.' },
-  gold:      { name: 'Coins',     text: `Kills drop their bonus gold on the ground. Living foes leave the road to loot it; kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
+  gold:      { name: 'Coins',     text: `The first gold hit shakes coins out of a foe, and gold kills drop the rest. Living foes leave the road to loot them, and take 30% more damage while they stoop. Kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
   pierce:    { name: 'Pierce',    text: 'The shot passes through this many foes before it stops.' },
   bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other foe.' },
   chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby foes for 60% damage (less each jump).' },
@@ -54,33 +55,17 @@ export const KEYWORDS: Record<string, Keyword> = {
   jolt:      { name: 'Jolt',      text: `When a lightning chain passes within ${VERB.joltR}m of another tower, that tower works twice as fast for ${VERB.joltBank}s. Each tower once a second.` },
   rewind:    { name: 'Rewind',    text: `The ${VERB.rewindEvery}th arcane hit sends a foe back to where it stood ${VERB.rewindSec}s ago. It keeps its wounds. Once per foe.` },
   furious:   { name: 'Furious',   text: `A foe held up for ${VERB.delayMax}s within ${VERB.delayWindow}s turns Furious for ${VERB.furyTime}s: nothing can stop or push it.` },
-  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 12% of the hardest hit per second, 2.5× while the foe walks. Lasts 4s; every hit refreshes it.' },
+  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 25% of the hardest hit per second, 2.5× while the foe walks. Lasts 4s; every hit refreshes it.' },
   curse:     { name: 'Curse',     text: 'Each stack (max 10) makes the foe take +6% damage from every tower, spell and status. Lasts 6s; every hit refreshes it.' },
   detonate:  { name: 'Detonate',  text: 'Cashes in the burn, venom and bleed still to come: it all lands now ×1.5 (+10% per Curse stack), half splashes 3m. The stacks are gone.' },
   armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy foes subtract from every hit.' },
   elite:     { name: 'Elite',     text: 'Bosses, juggernauts and affixed champions.' },
-  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats: 1s to vent.' },
+  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×4 over 2s of firing (×3.2 sustained, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats: 1s to vent.' },
   rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, gaining 15% per foe passed (exploding rails lose 15% instead).' },
   target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
 };
 
 // ------------------------------------------------------------------------------------- what each delivery ignores
-/** Modifiers that have no effect on a delivery, with the reason (from the sim's per-delivery code paths). */
-const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
-  homing:     { beam: 'beams never miss', arc: 'zaps are instant', nova: 'pulses hit everything around', mine: 'mines sit still', meteor: 'meteors land on the spot', summon: 'familiars already hunt' },
-  pierce:     { cannon: 'lobbed orbs burst on landing', arc: 'zaps hit directly', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
-  bounce:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
-  return:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not fly', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars never come home' },
-  orbit:      { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars roam freely' },
-  accelerate: { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall at a fixed speed' },
-  growing:    { arc: 'zaps are instant', meteor: 'meteors have a fixed crater' },
-  duplicate:  { beam: 'only bolts, orbs, zaps and familiars twin', nova: 'only bolts, orbs, zaps and familiars twin', mine: 'only bolts, orbs, zaps and familiars twin', meteor: 'only bolts, orbs, zaps and familiars twin' },
-  vortex:     { nova: 'pulses never count shots', mine: 'mines never count shots', summon: 'familiars never count shots' },
-  split:      { arc: 'zaps have no shot to break' },
-  multishot:  { nova: 'one pulse per beat' },
-  rail:       { cannon: 'only Gatling bolts become rails', beam: 'only Gatling bolts become rails', arc: 'only Gatling bolts become rails', nova: 'only Gatling bolts become rails', mine: 'only Gatling bolts become rails', summon: 'only Gatling bolts become rails', meteor: 'only Gatling bolts become rails' },
-  spinup:     { beam: 'beams fire continuously', nova: 'pulses keep one beat' },
-};
 /** Triggers that never fire on a delivery (none today: zaps and meteors roll On Hit / On Crit too). */
 const INERT_WHEN: Partial<Record<TriggerWhen, Partial<Record<DeliveryId, string>>>> = {};
 
@@ -110,7 +95,7 @@ export const ELEMENT_GUIDE: Record<ElementId, ElementGuide> = {
   poison: { verb: 'Infect', does: 'Spreads from foe to foe and grows while they live', spot: 'Build it far up the road, near where foes appear, so the venom has time to grow.', weak: 'Undead are immune. Ogres, juggernauts and bosses shake it off.', kws: ['venom'] },
   gravity: { verb: 'Throw', does: 'Throws foes back up the road, off ledges and out of the air', spot: 'Build it beside a bridge or a chasm edge.', weak: 'Ogres, juggernauts and bosses do not move.', kws: ['pull', 'knockback'] },
   arcane: { verb: 'Rewind', does: 'Sends each foe back 4s once; crits hit ×3', spot: 'Build it near the gate, so foes walk past your towers a second time.', weak: 'Slow at clearing big crowds.', kws: ['rewind', 'crit'] },
-  gold: { verb: 'Tempt', does: 'Kills drop coins that lure foes off the road', spot: 'Build it by the road next to a tower with area damage: the crowd gathers on the side the tower stands.', weak: 'Undead and heavies ignore coins. Looters who reach the gate rob your vault.', kws: ['gold'] },
+  gold: { verb: 'Tempt', does: 'Shakes coins out of foes that lure others off the road', spot: 'Build it well before the gate, next to a tower with area damage: the crowd gathers on the side the tower stands.', weak: 'Undead and heavies ignore coins. Looters who reach the gate rob your vault.', kws: ['gold'] },
 };
 /** the five reactions, in the order the Codex lists them (texts in KEYWORDS) */
 export const REACTIONS: { kw: string; els: [ElementId, ElementId]; how: string }[] = [
@@ -185,13 +170,13 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (half damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more foes` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra foes at once` : `Fires +${b.projectiles - a.projectiles} extra shots in a fan`, kws: [], num: `+${b.projectiles - a.projectiles}` };
     case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more foes before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
-      return { line: `Passes through ${b.pierce - a.pierce} more foes${b.aoe > 0 ? '' : `, +${CROWD.lance * 100}% damage per foe passed`}; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
+      return { line: `Passes through ${b.pierce - a.pierce} more foes${b.aoe > 0 ? '' : `, +${Math.round(CROWD.lance * 100)}% damage per foe passed and +${Math.round(CROWD.lanceRun * 100)}% per metre flown`}; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
     case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more foes before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
-      return { line: `Ricochets to ${b.bounce - a.bounce} more foes${b.aoe > 0 ? '' : `, +${CROWD.lance * 100}% damage per bounce`}`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
+      return { line: `Ricochets to ${b.bounce - a.bounce} more foes${b.aoe > 0 ? '' : `, +${CROWD.bounce * 100}% damage per bounce`}`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more foes`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: 'Shots fly back and hit everything again', kws: [] };
     case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
-    case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
+    case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
     case 'homing':     return { line: 'Shots hunt the tower\'s chosen foe, then the nearest left; +35% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
@@ -203,7 +188,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of max HP)', kws: ['shatter'] };
     case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
-    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, +${Math.round(b.eliteCrit * 100)}% crit on elites, ×2 on foes below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every foe it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% crit on elites, ×2 on foes below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
     case 'rail':       return { line: 'Bolts become instant rails through every foe in line', kws: ['rail'] };
     case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} rate sustained, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make foes Bleed, faster while they walk', kws: ['bleed'] };
@@ -430,6 +415,7 @@ function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
   const L = lensOf(r);
   out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it routes into the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
   if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every refracted shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
+  out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different modifier earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most modifiers first.`, icon: 'route', kw: 'route' });
   out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost lens to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
   r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism Lens: ${why}.`, icon: 'm-' + m, mod: i }); });
   if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A lens fires no shot of its own. The source tower\'s trigger still fires on every refracted hit.', icon: 'w-' + r.when });
@@ -474,6 +460,8 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   if (s.catalystEvery > 0 && s.bleed > 0) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });
   if (s.rail > 0 && s.armorPierce > 0) out.push({ kind: 'combo', title: 'Gauss rifle', text: 'An armour-piercing rail through the whole line.', icon: 'm-rail', kw: 'rail' });
+  if (s.bleed > 0 && s.bounce > 0 && r.delivery === 'bolt') out.push({ kind: 'combo', title: 'Red rain', text: 'Every bounce opens a fresh wound: one shot sets a whole crowd bleeding, and they bleed faster the more they run.', icon: 'm-serrated' });
+  if (s.giantslayer > 0 && s.pierce > 0 && s.hitscan) out.push({ kind: 'combo', title: 'Skewer', text: `One round takes ${Math.round(s.giantslayer * 100)}% of the full health of every foe on its line.`, icon: 'm-longshot' });
   if (s.spinup && r.mods.includes('longshot')) out.push({ kind: 'hint', title: 'Mixed signals', text: 'Longshot slows the barrels that Spin-Up speeds up; both still work.', icon: 'm-spinup' });
   if (E.has('arcane') && r.when === 'crit' && !whenInertReason(r)) out.push({ kind: 'combo', title: 'Crit engine', text: `${Math.round(s.crit * 100)}% crit chance feeds On Crit.`, icon: 'e-arcane', kw: 'crit' });
 

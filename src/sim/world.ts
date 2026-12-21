@@ -6,14 +6,14 @@ import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, h
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
-import { TRAIT_BULWARK, Surface, SURF, VERB } from './surface';
+import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
@@ -71,6 +71,8 @@ export interface Proj extends Projectile {
   lensN: number;
   /** afflictions a lens added (Serrated, Hex, Catalyst) */
   bleed: number; curse: number; catalyst: number;
+  /** Refraction: modifiers and elements earlier lenses gave the shot (bit masks) */
+  seen: number; worn: number;
 }
 
 interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number }
@@ -213,7 +215,7 @@ export class World implements HordeView {
   eDose = new Float32Array(MAX_ENEMIES);
   /** Midas: the coin pile this foe is after (slot, -1 none), its patience, loot timer, coins carried, and 1 once it has been lured */
   eLure = new Int8Array(MAX_ENEMIES); eLureT = new Float32Array(MAX_ENEMIES); eLootT = new Float32Array(MAX_ENEMIES);
-  eCarry = new Float32Array(MAX_ENEMIES); eLured = new Uint8Array(MAX_ENEMIES);
+  eCarry = new Float32Array(MAX_ENEMIES); private ePurse = new Uint8Array(MAX_ENEMIES); eLured = new Uint8Array(MAX_ENEMIES);
   /** 1 once Arcane has rewound this foe (it works once) */
   eRewound = new Uint8Array(MAX_ENEMIES); private eArcN = new Uint8Array(MAX_ENEMIES);
   private eNextShove = new Float32Array(MAX_ENEMIES); private eNextPanic = new Float32Array(MAX_ENEMIES);
@@ -1340,7 +1342,7 @@ export class World implements HordeView {
     this.waveBodies++;
     this.eTrait[i] = equip;
     this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
-    this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0;
+    this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
   }
@@ -1354,11 +1356,13 @@ export class World implements HordeView {
     const S = this.surface, n = this.eCount;
     S.crowd.fill(0); S.statues.fill(0); this.laneStatues.fill(0); this.laneCrowd.fill(0);
     let infected = 0, statues = 0, bulwarks = 0;
+    S.airOut();
     for (let i = 0; i < n; i++) {
       if (!this.eAlive[i]) continue;
       const p = this.ePath[i], sick = this.ePoison[i] > 0;
       if (p >= 0) this.laneCrowd[p]++;
       if (this.eTrait[i] === TRAIT_BULWARK) bulwarks++;
+      else if (this.eTrait[i] === TRAIT_CENSER && !this.eBuried[i]) S.censer(this.eX[i], this.eZ[i], VERB.smokeR);
       if (sick) infected++;
       if (this.eAir[i] || this.eBuried[i] || this.aloft(i)) { this.eCell[i] = -1; continue; }
       const k = this.eCell[i] = S.cell(this.eX[i], this.eZ[i]);
@@ -1575,7 +1579,9 @@ export class World implements HordeView {
     let n = 0;
     for (const j of hits) {
       if (j === i || this.eAir[j]) continue;
-      this.hurt(j, this.eMaxHp[i] * VERB.crush, 'gravity', this.eLastTower[i], false, 6, true);
+      // what cannot be moved takes the whole blow
+      const k = ENEMY_TYPES[this.eType[j]].mass >= 6 ? VERB.crushHeavy : 1;
+      this.hurt(j, this.eMaxHp[i] * VERB.crush * k, 'gravity', this.eLastTower[i], false, 6, true);
       if (++n >= VERB.crushMax) break;
     }
     this.dropQuery();
@@ -1622,6 +1628,18 @@ export class World implements HordeView {
       this.piles.push({ x, z, value, life: VERB.pileLife, chasers: 0 });
     } else { const q = this.piles[slot]; q.x = x; q.z = z; q.value = value; q.life = VERB.pileLife; q.chasers = 0; }
   }
+  /** the first Midas hit shakes a purse out of a foe: a fifth of its own bounty, paid early and as bait */
+  private shakeLoose(i: number, def: (typeof ENEMY_TYPES)[number]) {
+    if (this.off(6) || this.eAir[i] || this.aloft(i) || this.eGoldMul[i] <= 0) return;
+    let best: Tower | undefined, bd = 40 * 40;
+    for (const t of this.towers) {
+      if (!t.stats.elements.includes('gold')) continue;
+      const d = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
+      if (d < bd) { bd = d; best = t; }
+    }
+    this.ePurse[i] = 1;
+    this.dropCoins(this.eX[i], this.eZ[i], def.gold * this.waveGoldMul * VERB.purse, best);
+  }
   private bankCoins(x: number, z: number, value: number) {
     this.gold += value; this.stats.goldEarned += value;
     this.events.push({ t: 'coins', x, y: heightAt(this.map, x, z), z, amount: value });
@@ -1659,6 +1677,7 @@ export class World implements HordeView {
     if (q && q.value > 0 && this.eLureT[i] > 0 && this.delay(i, dt)) {
       if ((q.x - this.eX[i]) ** 2 + (q.z - this.eZ[i]) ** 2 > 1.6 * 1.6) return 1;
       this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0;
+      this.eVuln[i] = 0.2; // bent over the coins with its guard down: +30% damage
       if ((this.eLootT[i] += dt) < VERB.lootTime) return 2;
       const take = Math.min(q.value, Math.max(1, q.value / 4));
       q.value = q.value - take < 0.5 ? 0 : q.value - take;
@@ -1676,12 +1695,19 @@ export class World implements HordeView {
     this.events.push({ t: 'coins', x: this.eX[i], y: this.eY[i], z: this.eZ[i], amount: -Math.round(c + this.eCarry[i]) });
     this.eCarry[i] = 0;
   }
-  /** towers do not waste shots on a foe hidden in steam (further than 8 m) or on a statue whose ice already holds its death */
+  /** towers do not waste shots on a foe hidden in steam or censer smoke (further than 8 m) or on a statue whose ice already holds its death */
   private unseen(i: number, tx: number, tz: number) {
     if (this.eStatue[i] && this.eIce[i] >= this.eHp[i]) return true;
-    if (this.surface.fogCells === 0) return false;
+    if (this.surface.fogCells === 0 && this.surface.smokeCells === 0) return false;
     const k = this.eCell[i];
-    return k >= 0 && this.surface.fog[k] > 0 && (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
+    return k >= 0 && this.surface.murky(k) && (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
+  }
+
+  /** in censer smoke and beyond sight: a long gun's line goes over its head, or one visible goblin would give away the column */
+  private smoked(i: number, tx: number, tz: number) {
+    const S = this.surface;
+    if (S.smokeCells === 0 || this.eCell[i] < 0 || S.smoke[this.eCell[i]] !== S.smokeTick) return false;
+    return (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
   }
 
   /** applies element statuses for a direct hit */
@@ -1727,7 +1753,7 @@ export class World implements HordeView {
         }
         break;
       case 'arcane': this.eFx[i] |= 32; this.rewind(i, def); break;
-      case 'gold': this.eGoldMul[i] = Math.min(VERB.bountyCap, this.eGoldMul[i] + 0.5); this.eFx[i] |= 64; break;
+      case 'gold': if (!(this.eFx[i] & 64)) this.shakeLoose(i, def); this.eGoldMul[i] = Math.min(VERB.bountyCap, this.eGoldMul[i] + 0.5); this.eFx[i] |= 64; break;
     }
   }
 
@@ -1758,6 +1784,7 @@ export class World implements HordeView {
     // gold
     const base = def.gold * this.waveGoldMul;
     let g = base * Math.min(1, this.eGoldMul[i]), bounty = base * Math.max(0, this.eGoldMul[i] - 1); // the Midas bounty falls as coins
+    if (this.ePurse[i]) g -= base * VERB.purse; // already shaken out of it
     if (fell) g *= 2;
     else if (verb || (element === 'fire' && venom > 0)) g += base * VERB.spectacle; // shatter and flashfire kills pay like a fall
     // bonuses scale with the wave's per-kill value so 10k-enemy waves don't flood the treasury
@@ -1872,7 +1899,7 @@ export class World implements HordeView {
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
-      link: -1, lensTarget: -1, refracts: 0, joltAt: 0, bank: 0,
+      link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
     };
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
@@ -1927,6 +1954,11 @@ export class World implements HordeView {
     if (law && t.recipe.delivery !== 'prism' && isRoutable(t.recipe.delivery) && !(t.link !== undefined && t.link >= 0)) t.stats.damage *= 0.75;
     if (t.recipe.delivery === 'prism') {
       const L = lensOf(t.recipe, t.level, law);
+      const has = (id: string) => (t.specs ?? []).includes(id);
+      if (has('beamsplitter')) L.twin = Math.min(1, L.twin + 0.5);
+      if (has('spectrumcrown')) L.rich *= 2;
+      if (has('whitelight')) L.damageMul *= 1.5;
+      if (has('choir')) { const kinds = new Set(this.towers.filter((o) => o.link === t.id).map((o) => o.recipe.delivery)).size; L.focus += 0.1 * kinds; L.attuned += 0.1 * kinds; }
       L.damageMul *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1) * (res ? 1 + 0.2 * res : 1);
       this.lensCache.set(t.id, L);
     }
@@ -1955,10 +1987,10 @@ export class World implements HordeView {
   private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
-    let best = -1, bestScore = -1e18;
+    let best = -1, bestScore = -1e18, smoked = false;
     for (const i of this.query) {
       let score: number;
-      if (this.unseen(i, tx, tz)) continue;
+      if (this.unseen(i, tx, tz)) { smoked ||= this.smoked(i, tx, tz); continue; }
       switch (mode) {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
@@ -1976,6 +2008,7 @@ export class World implements HordeView {
       }
       if (score > bestScore) { bestScore = score; best = i; }
     }
+    if (smoked && best < 0) t.blindT = this.time;
     return best;
   }
 
@@ -1993,6 +2026,7 @@ export class World implements HordeView {
 
   private updateTowers(dt: number) {
     for (const t of this.towers) {
+      this.salvo = 1;
       t.firing = Math.max(0, t.firing - dt * 4);
       if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; continue; }
       if (!t.overclock) t.heat = Math.max(0, t.heat - dt * 20);
@@ -2062,6 +2096,8 @@ export class World implements HordeView {
         }
       }
       t.cooldown = Math.max(t.cooldown, -dt) + 1 / fireRate; // carry the frame overshoot: fire rate no longer snaps to whole frames
+      // one shot a tick at most: a gun faster than that puts the shots it owes into the one it fires
+      this.salvo = Math.max(1, fireRate * dt);
       this.shotFired(t, 0, rig ? this.mzp : undefined);
       t.lastShot = this.time;
       t.shotCounter++;
@@ -2237,11 +2273,11 @@ export class World implements HordeView {
   route(srcId: number, lensId: number): boolean {
     const src = this.towerById(srcId);
     if (!src) return false;
-    if (lensId < 0) { src.link = -1; this.recompile(src); return true; }
+    if (lensId < 0) { src.link = -1; this.recompileAll(); return true; } // (Choir counts who feeds a lens)
     const lens = this.towerById(lensId);
     if (!lens || !this.canRoute(src, lens)) return false;
     src.link = lensId;
-    this.recompile(src);
+    this.recompileAll();
     return true;
   }
 
@@ -2279,6 +2315,8 @@ export class World implements HordeView {
     if (i >= 0 && (!this.eAlive[i] || this.eBuried[i] || (this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2 > range * range)) i = -1;
     if (i < 0 || t.timer <= 0) { t.timer = 0.2; i = this.pickTarget(t, range); }
     t.lensTarget = i;
+    // Afterimage: with nothing to shoot at the crystal charges, and the next shots each leave with an echo
+    if (t.specs?.includes('afterimage') && i < 0) t.charge = Math.min(20, (t.charge ?? 0) + 2 * dt);
     if (i >= 0) t.aimYaw = turnToward(t.aimYaw, Math.atan2(this.eX[i] - t.x, this.eZ[i] - t.z), 6 * dt);
   }
 
@@ -2358,7 +2396,7 @@ export class World implements HordeView {
     c.pierce = p.pierce; c.bounce = p.bounce; c.chain = p.chain; c.split = p.split; c.splitDepth = p.splitDepth;
     c.accel = p.accel; c.homing = p.homing; c.growing = p.growing; c.lingering = p.lingering; c.returns = p.returns;
     c.lobbed = p.lobbed; c.crit = p.crit; c.critMult = p.critMult; c.kind = p.kind; c.style = p.style; c.lensN = p.lensN; c.dupe = p.dupe;
-    c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst;
+    c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst; c.seen = p.seen; c.worn = p.worn;
     c.speed0 = p.speed0; c.age = p.age;
     return c;
   }
@@ -2384,6 +2422,7 @@ export class World implements HordeView {
     const shots = this.fanBuf; shots.length = 0; shots.push(p);
     if (lens.fan > 1) { p.damage *= FAN_SHARE; for (let k = 1; k < lens.fan; k++) shots.push(this.cloneShot(t, p)); }
     if (lens.twin > 0 && this.rnd() < lens.twin) shots.push(this.cloneShot(t, p));
+    if ((L.charge ?? 0) >= 1) { L.charge = (L.charge ?? 0) - 1; shots.push(this.cloneShot(t, p)); }
     let pool: number[] | null = null;
     for (let k = 0; k < shots.length; k++) {
       const q = shots[k];
@@ -2468,7 +2507,7 @@ export class World implements HordeView {
     const s = t.stats, rig = MUZZLE.beam!, lp = this.mzp, mods = t.recipe.mods;
     const target = R.target;
     if (target !== t.beamTarget) { t.beamRamp = 0; t.beamTarget = target; }
-    t.beamRamp = Math.min(3, t.beamRamp + dt * (0.6 + s.accel * 1.8));
+    t.beamRamp = Math.min(beamRampCap(s.accel), t.beamRamp + dt * (0.6 + s.accel * 1.8));
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const L0 = this.lensPoint(R.first);
     t.aimTarget = -1;
@@ -2478,7 +2517,7 @@ export class World implements HordeView {
     muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
     t.muzzleY = lp.y - t.y;
     t.firing = 0.5;
-    const w = s.size * (0.6 + t.beamRamp * 0.35);
+    const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35);
     let px = lp.x, py = lp.y, pz = lp.z;
     const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, tick, px, py, pz);
     let el = t.recipe.element;
@@ -2488,7 +2527,7 @@ export class World implements HordeView {
       el = this.lensFor(L).element; px = q.x; py = q.y; pz = q.z;
     }
     const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
-    this.beams.push({ x0: px, y0: py, z0: pz, x1: tx, y1: ty, z1: tz, width: w * (c.size > 0.2 ? 1.6 : 1), element: c.element, intensity: 0.6 + t.beamRamp * 0.3, src: 0 });
+    this.beams.push({ x0: px, y0: py, z0: pz, x1: tx, y1: ty, z1: tz, width: w * (c.size > 0.2 ? 1.6 : 1), element: c.element, intensity: 0.6 + Math.min(3, t.beamRamp) * 0.3, src: 0 });
     const d = dps * c.damage * ramp;
     this.hurt(target, d * dt, c.element, t.id, false, 0, true);
     if (fan > 1) {
@@ -2627,6 +2666,7 @@ export class World implements HordeView {
   }
 
   /** A foe standing closer than the barrel tip is shot from the trunnion: from the tip the round would fly backwards. */
+  private salvo = 1;
   private insideBarrel(target: number) {
     const m = this.mzp;
     if ((this.eX[target] - m.x) * m.dx + (this.eZ[target] - m.z) * m.dz < 0.3) { m.x = m.px; m.y = m.py; m.z = m.pz; }
@@ -2661,7 +2701,7 @@ export class World implements HordeView {
       const line: number[] = [], along: number[] = [];
       for (const j of this.query) {
         const rx = this.eX[j] - x0, rz = this.eZ[j] - z0, a = rx * dx + rz * dz;
-        if (a < 0 || a > L || Math.abs(rx * dz - rz * dx) > 0.9) continue;
+        if (a < 0 || a > L || Math.abs(rx * dz - rz * dx) > 0.9 || this.smoked(j, t.x, t.z)) continue;
         line.push(j); along.push(a);
       }
       const order = line.map((_, q) => q).sort((p, q) => along[p] - along[q]);
@@ -2706,13 +2746,13 @@ export class World implements HordeView {
     p.life = s.lobbed ? 6 : (s.range * 1.6) / Math.max(4, s.speed) + 0.4;
     p.kind = t.recipe.delivery === 'cannon' ? 'orb' : 'bolt';
     p.gen = gen; p.towerId = t.id;
-    p.damage = s.damage * Math.pow(0.75, gen);
+    p.damage = s.damage * Math.pow(0.75, gen) * (gen === 0 ? this.salvo : 1);
     p.aoe = s.aoe; p.pierce = s.pierce; p.bounce = s.bounce; p.chain = s.chain;
     p.split = s.split; p.splitDepth = s.splitDepth; p.accel = s.accel; p.homing = s.homing;
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false; p.skim = false; p.passed = 0;
     p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
-    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.bleed = p.curse = p.catalyst = 0;
+    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.bleed = p.curse = p.catalyst = p.seen = p.worn = 0;
     p.style = (s.pierce > 0 ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
       | (t.recipe.mods.includes('giant') ? PSTYLE.GIANT : 0) | (t.recipe.mods.includes('explosive') ? PSTYLE.EXPLOSIVE : 0) | (t.recipe.mods.includes('rapid') ? PSTYLE.RAPID : 0);
     this.projectiles.push(p);
@@ -2828,7 +2868,8 @@ export class World implements HordeView {
       p.hit[p.hitN % p.hit.length] = hitIdx;
       p.hitN++;
       const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, hypot3(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
-      const runs = p.kind === 'familiar' ? Math.min(FAMILIAR.frenzyMax, p.passed) * FAMILIAR.frenzy : p.aoe > 0 ? 0 : Math.min(CROWD.lanceMax, p.passed) * CROWD.lance;
+      const runs = p.kind === 'familiar' ? Math.min(FAMILIAR.frenzyMax, p.passed) * FAMILIAR.frenzy : p.aoe > 0 ? 0 : Math.min(CROWD.lanceMax, p.passed) * (t.stats.pierce > 0 ? CROWD.lance : CROWD.bounce)
+        + (p.pierce > 0 && !p.returning && !p.orbit ? CROWD.lanceRun * hypot2(p.x - p.ox, p.z - p.oz) : 0); // a lance gathers force as it flies
       const dmg = p.damage * grow * Math.max(1, speedMul) * (1 + runs);
       this.impact(p, t, hitIdx, dmg);
       if (!p.active) break;
@@ -3324,12 +3365,13 @@ export class World implements HordeView {
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
     if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t.x, t.z)) {
+      const burnt = target >= 0 && !this.eAlive[target]; // it died in the beam: the heat carries to the next foe
       target = this.pickTarget(t, range);
-      if (target !== t.beamTarget) t.beamRamp = 0;
+      if (target !== t.beamTarget && !(burnt && target >= 0)) t.beamRamp = 0;
       t.beamTarget = target;
     }
     if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); t.aimTarget = -1; return; }
-    t.beamRamp = Math.min(3, t.beamRamp + dt * (0.6 + s.accel * 1.8));
+    t.beamRamp = Math.min(beamRampCap(s.accel), t.beamRamp + dt * (0.6 + s.accel * 1.8));
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
     // the lens swings fast but not instantly onto a new target; the beam always leaves the lens
@@ -3342,7 +3384,7 @@ export class World implements HordeView {
     const lx = lp.x, ly = lp.y, lz = lp.z;
     t.firing = 0.5;
     if (t.overclock && tick) this.shotFired(t, 1);
-    const w = s.size * (0.6 + t.beamRamp * 0.35) * (1 + 0.2 * oc);
+    const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35) * (1 + 0.2 * oc);
     let ex = tx, ey = ty, ez = tz;
     if (s.pierce > 0) {
       // beam continues to full range, hitting everything on the line
@@ -3350,7 +3392,7 @@ export class World implements HordeView {
       ex = mx + ((tx - mx) / d) * range; ez = mz + ((tz - mz) / d) * range; ey = ty;
       this.lineDamage(t, mx, mz, ex, ez, 1, dps * dt * ramp * BEAM_LINE, tick, dt);
     }
-    this.beams.push({ x0: lx, y0: ly, z0: lz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + t.beamRamp * 0.3) * glow, src: 0 });
+    this.beams.push({ x0: lx, y0: ly, z0: lz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
     if (tick) {
       if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp);

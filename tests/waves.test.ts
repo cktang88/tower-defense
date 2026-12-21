@@ -1,11 +1,11 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWave, refreshLanes, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
-import { ENEMY_INDEX } from '../src/sim/enemies';
+import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { flightLines } from '../src/render/fx/flight';
 import { MAX_ASCENSION } from '../src/game/run';
 
@@ -35,7 +35,8 @@ test('themes and mixed hosts share the run, and every theme turns up', () => {
     assert.ok(themed >= 20 && mixed >= 20, `seed ${seed}: ${themed} themed roads, ${mixed} mixed`);
     for (const n of [1, 2, 7, 14, 21]) assert.ok(planWave(n, seed).lanes.every((l) => !l.theme), `wave ${n} is mixed`);
   }
-  assert.equal(seen.size, Object.keys(LANE_THEMES).length);
+  for (const id of HELD_THEMES) assert.ok(!seen.has(id), `${id} is held back`);
+  assert.equal(seen.size, Object.keys(LANE_THEMES).length - HELD_THEMES.size);
 });
 
 test('one wave per later act sends undead, flyers and heavies down separate roads', () => {
@@ -64,7 +65,7 @@ test('the opening is a swarm on every seed', () => {
 });
 
 test('the preview knows which elements a road shrugs off', () => {
-  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, bulwarks: 0, main: false, headline: '' }).sort();
+  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, bulwarks: 0, censers: 0, main: false, headline: '' }).sort();
   assert.deepEqual(lane('bone'), ['frost', 'poison']);
   assert.deepEqual(lane('wings'), ['fire']);
   assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
@@ -76,7 +77,8 @@ test('the flight lines are the way fliers really go', () => {
   for (const layout of [0, 7]) {
     const map = generateMap(5, 'barrows', layout), w = new World(map, 5);
     w.heroEnabled = false;
-    const p = planWave(16, 5, 0, map.paths.length); // Black Wings on the main road
+    // the first wave with a flier host
+    const p = Array.from({ length: 300 }, (_, k) => planWave(8 + (k % 13), 2 + Math.floor(k / 13), 0, map.paths.length)).find((q) => q.lanes.some((l) => l.fliers > l.bodies / 2))!;
     const lines = flightLines(map, p);
     assert.ok(lines.length > 0);
     const lane = p.lanes.find((l) => l.fliers > l.bodies / 2)!;
@@ -112,9 +114,12 @@ test('shield-walls are on one road at most, not every wave, and named in the pre
   for (const seed of SEEDS) {
     let waves = 0;
     for (let n = 1; n <= TOTAL_WAVES; n++) {
-      const p = planWave(n, seed), walled = p.lanes.filter((l) => l.bulwarks > 0);
+      const p = planWave(n, seed, 0, 3, false, new Set()), walled = p.lanes.filter((l) => l.bulwarks > 0);
       assert.ok(walled.length <= 1, `wave ${n} seed ${seed}: ${walled.length} walled roads`);
       assert.ok(n >= 5 || !walled.length);
+      const smoky = p.lanes.filter((l) => l.censers > 0);
+      assert.ok(smoky.length <= 1 && (n >= 9 || !smoky.length), `wave ${n} seed ${seed}: ${smoky.length} smoky roads`);
+      assert.ok(!smoky.length || !smoky[0].bulwarks, 'never both on one road');
       if (walled.length) { waves++; assert.ok(walled[0].bulwarks / walled[0].bodies > 0.03 && walled[0].bulwarks / walled[0].bodies < 0.3, `${n}/${seed}: ${walled[0].bulwarks} of ${walled[0].bodies}`); }
     }
     assert.ok(waves >= 2 && waves <= 8, `seed ${seed}: ${waves} walled waves`);
@@ -122,9 +127,9 @@ test('shield-walls are on one road at most, not every wave, and named in the pre
 });
 
 test('no siege units before their act', () => {
-  for (const seed of SEEDS) for (let n = 1; n <= 14; n++) for (const g of planWave(n, seed).groups) {
-    assert.ok(g.kind !== 'ogre' || n === 14, `wave ${n} seed ${seed}: an ogre in act ${n <= 7 ? 1 : 2}`); // the act 2 boss's guard
-    assert.ok(g.kind !== 'juggernaut' || n === 14, `wave ${n} seed ${seed}: a juggernaut`);
+  for (const seed of SEEDS) for (let n = 1; n <= 12; n++) for (const g of planWave(n, seed).groups) {
+    assert.ok(g.kind !== 'ogre' || n >= 8, `wave ${n} seed ${seed}: an ogre in act 1`);
+    assert.ok(g.kind !== 'juggernaut', `wave ${n} seed ${seed}: a juggernaut`);
   }
 });
 
@@ -142,5 +147,26 @@ test("the layout's hp multiplier survives into the wave", () => {
     g.newRun(5, { layout });
     g.startWave();
     assert.ok(Math.abs(g.world.diff.hp - LAYOUTS[layout].hpMul) < 1e-9, `${LAYOUTS[layout].name}: ${g.world.diff.hp}`);
+  }
+});
+
+test('Menace: flawless waves call up more heavies in gear, up to a cap per act, and the purse stays put', () => {
+  assert.equal(nextMenace(4, 9, 0, 0, 100), MENACE.on ? 5 : 0);
+  MENACE.on = true;
+  for (let n = 1; n < MENACE.from; n++) assert.equal(nextMenace(0, n, 0, 0, 100), 0, 'the opening is never held against anyone');
+  assert.equal(nextMenace(4, 9, 0, 0, 100), 5);
+  assert.equal(nextMenace(4, 9, 6, 19, 100), 4, 'a leak alone does not lower it');
+  assert.equal(nextMenace(4, 9, 9, 30, 100), 3, 'and a disaster lowers it by one');
+  for (const [act, last] of [[0, 6], [1, 13], [2, 20], [3, 40]]) assert.equal(nextMenace(12, last - 1, 0, 0, 100), MENACE.caps[act], `act ${act + 1} cap`);
+  const gold = (p: ReturnType<typeof planWave>) => p.goldMul * p.groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
+  const heavies = (p: ReturnType<typeof planWave>) => p.groups.filter((g) => g.hpMul === undefined && (g.kind === 'ogre' || g.affix & AFFIX.champion));
+  for (const n of [5, 12, 21]) {
+    const a = planWave(n, 5), b = planWave(n, 5);
+    provoke(b, 6, 2);
+    const count = (p: typeof a) => heavies(p).reduce((s, g) => s + g.count, 0);
+    assert.ok(Math.abs(count(b) / count(a) - menaceMul(6)) < 0.4, `wave ${n}: ${count(a)} -> ${count(b)}`);
+    assert.ok(Math.abs(gold(b) / gold(a) - 1) < 1e-6);
+    assert.equal(b.groups.filter((g) => g.kind === 'boss').length, a.groups.filter((g) => g.kind === 'boss').length);
+    assert.equal(heavies(b).filter((g) => g.equip === 2).reduce((s, g) => s + g.count, 0), count(b) - count(a));
   }
 });

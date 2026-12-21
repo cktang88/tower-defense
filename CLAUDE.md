@@ -20,6 +20,7 @@ Climb only as far as you need. **Never start with a full-game Chromium screensho
    - `projectedPx(obj, gameplayCamera())` gives on-screen size; a unit should be ≥ 25 px tall at the gameplay camera.
    - `aimError(pivot, barrelDir, target)` checks that the muzzle points at the target.
    - `contrast(actorColour, groundColour)` checks readability; aim for ≥ 3:1.
+   - Judge brightness only with `LR_ACES=1` on `shot.mts` (the game's tone curve; `tools/monsters/biome.mts` sets it and the low-ground lift itself): without it bleached colours look fine.
    - Assert bounding boxes, muzzle and emitter positions, path curvature and lengths, gait maths (stride × cadence ≈ ground speed) in `tests/*.test.ts`.
 2. **Render just your part, in Node, no browser** (about 1 s and 200 MB):
    `node --import tsx tools/lightrender/shot.mts <scene-module.mts> out.png [W] [H]`

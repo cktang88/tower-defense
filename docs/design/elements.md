@@ -46,14 +46,15 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 - **Hard weakness:** thin lanes and buried foes.
 
 ### Venom: Infect
-- An infected foe sheds half its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
-- The infection lasts until the host dies and grows 20% a second, up to 4 times the dose received (and at most 20 +
+- An infected foe sheds 65% of its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
+- The infection lasts until the host dies and grows 20% a second, up to 6 times the dose received (and at most 20 +
   15% of max HP a second), so the place to infect is the far end of the road.
 - **Hard weakness:** the undead are immune; heavies and bosses shake it off in 5 s and never carry it.
 
 ### Gravity: Throw
 - Hits shove foes back up the road (once per 0.5 s), or over the edge beside a drop, for double gold.
-- **Crush.** A thrown body deals 25% of **its own** max HP to up to 5 foes it lands on: brutes are ammunition.
+- **Crush.** A thrown body deals 25% of **its own** max HP to up to 5 foes it lands on, three
+  times that to anything too heavy to move: brutes are ammunition.
 - **Ground.** Flyers are dragged down to walk for 3 s; over the chasm they fall.
 - **Hard weakness:** ogres, juggernauts and warlords do not move.
 
@@ -63,8 +64,9 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 - **Hard weakness:** one foe at a time.
 
 ### Gold: Tempt
-- A Midas kill throws its bounty as coins, 4 m towards the tower that made it. Living, light foes within 9 m leave the
-  road for them, once each, and stoop 2 s to loot. What is left after 5 s goes to your vault.
+- The first gold hit shakes a fifth of a foe's own bounty loose, and a gold kill drops the Midas bonus. Coins land 4 m
+  towards the tower that made them, so the lure works before the tower can kill anything. Living, light foes within 9 m leave the
+  road for them, once each, and stoop 2 s to loot, taking 30% more damage. What is left after 5 s goes to your vault.
 - A looter carries its share. Kill it and half spills again; if it reaches the gate it takes as much again from you.
 - **Hoard.** Damage grows 1% for every 25 gold you keep. The bounty multiplier stops at x3.
 - **Hard weakness:** it is the worst element at stopping anything; the undead and heavies ignore coins.

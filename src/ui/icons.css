@@ -168,3 +168,9 @@
 .gi-m-catalyst { background-image: image-set(url("/assets/ui/icons/m-catalyst.webp") 1x, url("/assets/ui/icons/m-catalyst@2x.webp") 2x); }
 .gi-d-prism { background-image: image-set(url("/assets/ui/icons/d-prism.webp") 1x, url("/assets/ui/icons/d-prism@2x.webp") 2x); }
 .gi-route { background-image: image-set(url("/assets/ui/icons/route.webp") 1x, url("/assets/ui/icons/route@2x.webp") 2x); }
+.gi-s-beamsplitter { background-image: image-set(url("/assets/ui/icons/s-beamsplitter.webp") 1x, url("/assets/ui/icons/s-beamsplitter@2x.webp") 2x); }
+.gi-s-longfocus { background-image: image-set(url("/assets/ui/icons/s-longfocus.webp") 1x, url("/assets/ui/icons/s-longfocus@2x.webp") 2x); }
+.gi-s-choir { background-image: image-set(url("/assets/ui/icons/s-choir.webp") 1x, url("/assets/ui/icons/s-choir@2x.webp") 2x); }
+.gi-s-afterimage { background-image: image-set(url("/assets/ui/icons/s-afterimage.webp") 1x, url("/assets/ui/icons/s-afterimage@2x.webp") 2x); }
+.gi-s-spectrumcrown { background-image: image-set(url("/assets/ui/icons/s-spectrumcrown.webp") 1x, url("/assets/ui/icons/s-spectrumcrown@2x.webp") 2x); }
+.gi-s-whitelight { background-image: image-set(url("/assets/ui/icons/s-whitelight.webp") 1x, url("/assets/ui/icons/s-whitelight@2x.webp") 2x); }

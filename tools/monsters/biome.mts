@@ -2,6 +2,8 @@
 // with the horde material's biome uniforms (fill, cool rim) set as HordeRenderer.setBiome does.
 //   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=4 (N=1: contrast.py's h is then one unit's height)] [DIST=85] [FOV=38] [EXPO=1.0]  (defaults = the agreed review command: game light intensities, exposure 1.0)
 //   node --import tsx tools/lightrender/shot.mts tools/monsters/biome.mts out.png 1280 720
+// Measures what players see: the game's ACES curve and exposure (LR_ACES=0 switches them off) and the low-ground lift of a
+// road at y = 1 (LIFT=0..1, default 0.83, as HordeRenderer computes it). RIMK, FILL, VALUE try other presets.
 // Frames: t=0 renders the empty ground (units sunk below it), t=1 the crowd, so contrast can be measured by diffing.
 import type * as T from 'three/webgpu';
 import fs from 'node:fs';
@@ -19,10 +21,12 @@ export default async (THREE: typeof T, TSL: any) => {
   const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
   const { RENDER_SCALE } = await import('../../src/render/horde/scale.ts');
   const { BIOMES } = await import('../../src/render/environment/biomes.ts');
-  const { applyHordeBiome, hordeFill, hordeValue, hordeDbg } = await import('../../src/render/horde/material.ts');
+  const { applyHordeBiome, hordeFill, hordeValue, hordeDbg, hordeRimK } = await import('../../src/render/horde/material.ts');
   const biome = process.env.BIOME ?? 'barrows';
   const B: any = (BIOMES as any)[biome];
   applyHordeBiome(biome);
+  process.env.LR_ACES ??= '1'; process.env.LR_EXPOSURE ??= String(B.exposure); // read by shot.mts after this module has run
+  if (process.env.RIMK) (hordeRimK as any).value = Number(process.env.RIMK);
   if (process.env.FILL) (hordeFill as any).value = Number(process.env.FILL);
   if (process.env.VALUE) (hordeValue as any).value = Number(process.env.VALUE);
   if (process.env.DBG) (hordeDbg as any).value = Number(process.env.DBG); // switch off emissive terms (bits: see material.ts)
@@ -67,6 +71,7 @@ export default async (THREE: typeof T, TSL: any) => {
     for (let i = 0; i < N; i++) {
       const px = x + (i % cols) * step + ((i * 0.37) % 1) * 0.3, pz = Math.floor(i / cols) * step;
       data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), R / H, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0, 0], i * 24);
+      data[i * 24 + 19] = Number(process.env.LIFT ?? 0.83);
       inst.push({ ib: null, data, c: ta.clips[clip] ?? ta.clips.walk, u: (i * 0.37) % 1, y: i * 24 + 1 });
     }
     const ib = new THREE.InstancedInterleavedBuffer(data, 24, 1);

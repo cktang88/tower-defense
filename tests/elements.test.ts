@@ -203,12 +203,12 @@ test('lightning: a chain passing a tower banks 0.8 s of double-speed fire in it,
   assert.ok(Math.abs(gun.cooldown - 2.8) < 1e-6);
 });
 
-test('venom: passes between living foes through the ground, grows to 4x the dose, never fades in light foes, spares the undead and heavies', () => {
+test('venom: passes between living foes through the ground, grows with the host, never fades in light foes, spares the undead and heavies', () => {
   const w = mk() as Any, a = foe(w, 'goblin', 30, 1e5), b = foe(w, 'goblin', 30, 1e5), s = foe(w, 'skeleton', 30, 1e5), o = foe(w, 'ogre', 80, 1e5);
   w.applyStatus(a, 'poison', 100); w.applyStatus(o, 'poison', 100);
   const dose = w.eDose[a];
   run(w, 0.3);
-  assert.ok(w.eDose[b] > 0 && Math.abs(w.eDose[b] - dose * VERB.shed) < 1e-3, 'neighbour catches half');
+  assert.ok(w.eDose[b] > 0 && Math.abs(w.eDose[b] - dose * VERB.shed) < 1e-3, 'neighbour catches a share');
   assert.equal(w.ePoison[s], 0);
   run(w, 6);
   assert.equal(w.ePoison[o], 0, 'an ogre shakes it off');
@@ -312,4 +312,29 @@ test('no element can hold a light foe in place: hit ten times a second for a min
     if (['frost', 'lightning', 'gravity'].includes(el)) assert.ok(worst < 21, `${el}: never Furious for ${worst}s`);
     assert.ok(high < 12, `${el}: thrown ${high} m up`);
   }
+});
+
+test('gold: the first hit shakes a purse loose as bait, paid out of the foe\'s own bounty; stooping looters are exposed', () => {
+  const pay = (hit: boolean) => {
+    const w = mk() as Any, p = P0(w, flat); w.waveGoldMul = 10;
+    w.placeTower({ delivery: 'bolt', element: 'gold', mods: [], when: 'none', what: 'nova' }, p.x - p.tz * 12, p.z + p.tx * 12).disabled = 1e9;
+    const i = foe(w, 'orc', flat), g = w.gold;
+    if (hit) { w.applyStatus(i, 'gold', 1); w.applyStatus(i, 'gold', 1); w.eGoldMul[i] = 1; assert.equal(w.piles.length, 1); }
+    w.hurt(i, 1e9, 'arcane', 0, false, 1); run(w, VERB.pileLife + 1);
+    return w.gold - g;
+  };
+  assert.ok(Math.abs(pay(true) - pay(false)) < 1e-6, 'bait is not extra income');
+  const w = mk() as Any, i = foe(w, 'orc', flat), p = P0(w, flat);
+  w.dropCoins(p.x, p.z, 40); let exposed = 0; run(w, 4, () => { if (w.eVuln[i] > 0) exposed += 0.05; });
+  assert.ok(exposed > VERB.lootTime * 0.8 && exposed < VERB.lootTime + 0.5, `${exposed}`);
+});
+
+test('gravity: a body thrown at something too heavy to move hits it three times as hard', () => {
+  const lost = (kind: 'orc' | 'ogre') => {
+    const w = mk() as Any, big = foe(w, 'orc', flat, 1e3), g = foe(w, kind, flat, 1e6);
+    w.eAir[big] = 1; w.eY[big] += 3; w.eVy[big] = -8; w.eTouch[big] = 8; w.eX[g] = w.eX[big]; w.eZ[g] = w.eZ[big]; w.rebuildGrid();
+    const hp = w.eHp[g]; run(w, 0.5); return hp - w.eHp[g];
+  };
+  const res = 1 - (ENEMY_TYPES[ENEMY_INDEX.ogre].resist.gravity ?? 0);
+  assert.ok(Math.abs(lost('ogre') / lost('orc') - VERB.crushHeavy * res) < 0.1);
 });

@@ -89,6 +89,9 @@ A refused route says why. A gun built near a Prism routes into it by itself, and
 you will get. Prisms can feed other Prisms, up to four in a row. A circuit with nothing to shoot at falls back to
 direct fire, so a routed gun is never idle.
 
+Vary the Prisms in a chain. Each one hits harder for every different modifier the shot already carries, and for bringing a
+new element, so put the Prism with the most modifiers first.
+
 Gatlings, Siege Orbs, Tesla Coils and Focus Lenses can be routed. Each keeps its own trigger, crits and kill credit.
 Bending 2,000 shots in one run unlocks **The Lenswright** and the **Law of Refraction**.
 

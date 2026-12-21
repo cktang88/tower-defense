@@ -28,17 +28,17 @@ export const VERB = {
   // lightning: Conduct
   hop: 5, wireHop: 10, bodiesPerJump: 2, maxCrowdJumps: 6, joltR: 7, joltCd: 1, joltBank: 0.8,
   // venom: Infect
-  shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 4,
+  shed: 0.65, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 6,
   // gravity: Throw
-  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushR: 1.8, crushMax: 5,
+  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushHeavy: 3, crushR: 1.8, crushMax: 5,
   // arcane: Rewind
   rewindEvery: 5, rewindSec: 4, wardShred: 3,
   // gold: Tempt
-  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 9, lureMax: 20, lootTime: 2, lureTime: 6, spill: 0.5, piles: 48,
+  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 9, lureMax: 20, lootTime: 2, lureTime: 6, spill: 0.5, purse: 0.2, piles: 48,
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
-  traitResist: 0.85, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
+  traitResist: 0.85, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
   // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
   delayMax: 8, delayWindow: 20, furyTime: 4,
 } as const;
@@ -56,9 +56,13 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
 
 /** the one trait that answers a delivery, not an element: a tower shield against blasts */
 export const TRAIT_BULWARK = 8;
+/** and one that answers range: a smoking censer */
+export const TRAIT_CENSER = 9;
 /** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK) */
 export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
   { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }];
+/** TRAIT_CENSER's entry: append it to TRAIT_BY_ID (index 9) together with its prop in render/elements, and release the theme (HELD_THEMES) */
+export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away, until it dies` };
 
 /** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
 const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };
@@ -95,6 +99,23 @@ export class Surface {
   /** steam: seconds of fog left */
   fog = new Float32Array(CELLS);
   fogCells = 0;
+  /** censer smoke: the tick (World.countCrowd) a cell was last smoked; nothing to clear when the bearer dies */
+  smoke = new Uint32Array(CELLS);
+  smokeTick = 1;
+  smokeCells = 0;
+  /** a new tick: last tick's smoke is gone */
+  airOut() { this.smokeTick++; this.smokeCells = 0; }
+  /** smoke the cells within r metres of a point */
+  censer(x: number, z: number, r: number) {
+    const n = Math.ceil(r / SURF_CELL);
+    for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
+      if ((dx * dx + dz * dz) * SURF_CELL * SURF_CELL > r * r) continue;
+      const k = this.cell(x + dx * SURF_CELL, z + dz * SURF_CELL);
+      if (k >= 0 && this.smoke[k] !== this.smokeTick) { this.smoke[k] = this.smokeTick; this.smokeCells++; }
+    }
+  }
+  /** nothing further than VERB.fogSight can see into this cell */
+  murky(k: number) { return this.fog[k] > 0 || this.smoke[k] === this.smokeTick; }
   /** ground bodies and statues standing in each cell (World.countCrowd, every tick) */
   crowd = new Uint16Array(CELLS);
   statues = new Uint8Array(CELLS);

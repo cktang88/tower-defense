@@ -6,7 +6,7 @@ import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, pa
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
+import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { TRAITS } from '../sim/surface';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
@@ -36,6 +36,10 @@ export interface RunState {
   draft: DraftCard[] | null;
   rerolls: number;
   greed: number;
+  /** how hard the horde is answering your dominance (sim/waves.ts MENACE): flawless waves raise it, leaks lower it */
+  menace: number;
+  /** the menace of the wave last won: it widens this draft */
+  menacePay: number;
   adapted: ElementId | null;
   essence: number;
   elitesKilled: number;
@@ -119,7 +123,7 @@ export class Game {
     this.run = {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
-      mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
+      mana: 40, draft: null, rerolls: 0, greed: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
@@ -169,7 +173,9 @@ export class Game {
     const w = this.world;
     let equipped = false;
     if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0) { equipWave(plan, e, equipShare(w.adaptive[k]), w.equipRoad[k]); equipped = true; } });
-    if (bounty > 0 || c !== 1 || equipped) refreshLanes(plan);
+    const menace = this.run?.menace ?? 0;
+    provoke(plan, menace, this.dominantGear());
+    if (bounty > 0 || c !== 1 || equipped || menace > 0) refreshLanes(plan);
     return plan;
   }
 
@@ -203,6 +209,7 @@ export class Game {
       const pe = pactEffects(r.pacts);
       this.world.diff = { hp: lerp1(ad.hp) * LAYOUTS[this.map.layout].hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
     }
+    this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);
     this.world.strata.beginWave(n, this.world.spawnQueue);
@@ -233,11 +240,26 @@ export class Game {
     this.emit();
   }
 
+  /** gear (World.eTrait) against the element the horde has adapted to most, 0 = none yet */
+  private dominantGear() {
+    const a = this.world?.adaptive;
+    let best = 0;
+    if (a) for (let k = 1; k <= ALL_ELEMENTS.length; k++) if (a[k - 1] > (best ? a[best - 1] : 0)) best = k;
+    return best;
+  }
+
+  /** lives and leaks when this wave began, to judge how it went */
+  private waveFrom = { lives: 0, leaked: 0 };
+
   private finishWave(silent = false) {
     const r = this.run;
+    const faced = r.menace;
+    r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     const adapted = adaptResistances(this.world);
     r.adapted = adapted;
     if (adapted && !silent) this.toast(`The horde adapts: ${TRAITS[adapted].name} foes march next wave`, 'bad', 0);
+    r.menacePay = faced;
+    r.essence += faced;
     r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
@@ -350,7 +372,7 @@ export class Game {
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
-  rerollCost() { return pactEffects(this.run.pacts, this.run.keepsakes).flatReroll ? 25 : 25 * Math.pow(2, this.run.rerolls); }
+  rerollCost() { return menaceReroll(this.run.menacePay) && this.run.rerolls === 0 ? 0 : pactEffects(this.run.pacts, this.run.keepsakes).flatReroll ? 25 : 25 * Math.pow(2, this.run.rerolls); }
   canReroll() { return !pactEffects(this.run.pacts).noReroll; }
   reroll() {
     const r = this.run;
@@ -367,7 +389,7 @@ export class Game {
     const hidden = new Set(r.unlocked);
     for (const k of r.banned) hidden.add(k);
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
-    return rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards);
+    return rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay));
   }
   skipDraft() {
     const g = (60 + this.run.wave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
@@ -735,7 +757,7 @@ export class Game {
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
-        bounty: r.bounty, greed: r.greed, hitStop: this.hitStop, world: w.snapshot(),
+        bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken, ksDry: r.ksDry, ksPity: w.keystonePity,
         master: r.master, pacts: r.pacts, keepsakes: r.keepsakes,
       }));
@@ -753,7 +775,7 @@ export class Game {
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
-      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0;
+      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
       r.keystonesTaken = s.keystonesTaken ?? 0; r.ksDry = s.ksDry ?? 0; w.keystonePity = s.ksPity ?? 0;
@@ -825,6 +847,7 @@ export class Game {
           for (const t of w.towers) {
             const next = turnRecipe(ks, t.recipe);
             if (next === t.recipe) continue;
+            for (const m of t.recipe.mods) if (!next.mods.includes(m)) w.gold += MODS[m].cost; // parts the new weapon cannot use
             const moved = next.delivery !== t.recipe.delivery;
             t.recipe = next;
             if (moved) { t.link = -1; w.pruneRoutes(); w.autoRoute(t); }

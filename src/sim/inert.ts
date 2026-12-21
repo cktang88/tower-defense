@@ -1,0 +1,20 @@
+// What each delivery ignores: the forge greys these parts out, and a Law that swaps a delivery refunds them.
+// tests/forge-explain.test.ts plays every pair and fails if this table is wrong either way.
+import type { DeliveryId, ModId } from './components';
+
+/** Modifiers that have no effect on a delivery, with the reason (from the sim's per-delivery code paths). */
+export const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
+  homing:     { beam: 'beams never miss', arc: 'zaps are instant', nova: 'pulses hit everything around', mine: 'mines sit still', meteor: 'meteors land on the spot', summon: 'familiars already hunt' },
+  pierce:     { cannon: 'lobbed orbs burst on landing', arc: 'zaps hit directly', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
+  bounce:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
+  return:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not fly', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars never come home' },
+  orbit:      { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars roam freely' },
+  accelerate: { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall at a fixed speed' },
+  growing:    { arc: 'zaps are instant', meteor: 'meteors have a fixed crater' },
+  duplicate:  { beam: 'only bolts, orbs, zaps and familiars twin', nova: 'only bolts, orbs, zaps and familiars twin', mine: 'only bolts, orbs, zaps and familiars twin', meteor: 'only bolts, orbs, zaps and familiars twin' },
+  vortex:     { nova: 'pulses never count shots', mine: 'mines never count shots', summon: 'familiars never count shots' },
+  split:      { arc: 'zaps have no shot to break' },
+  multishot:  { nova: 'one pulse per beat' },
+  rail:       { cannon: 'only Gatling bolts become rails', beam: 'only Gatling bolts become rails', arc: 'only Gatling bolts become rails', nova: 'only Gatling bolts become rails', mine: 'only Gatling bolts become rails', summon: 'only Gatling bolts become rails', meteor: 'only Gatling bolts become rails' },
+  spinup:     { beam: 'beams fire continuously', nova: 'pulses keep one beat' },
+};

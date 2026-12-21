@@ -230,6 +230,9 @@ moves a gun's killing zone without moving the gun. One decides the place; the ot
    the last two elements it touched. Mixed elements trigger the existing reactions (Steam, Gauss, Combustion and
    Midas Rot).
 2. **Focus.** +20% damage per lens. If the lens has the shot's own element, it is +50% instead (Attuned).
+   - In a chain, a lens focuses harder the more the shot already carries: +15% per different modifier earlier lenses gave
+     it, and +25% when it brings an element the shot has not worn. So a varied chain beats a repeated one, and the lens
+     with the most modifiers belongs first.
 3. **Lens modifiers add to the shot:**
    - Detonator: blast.
    - Lance Tip: +3 pierce.
@@ -246,6 +249,10 @@ moves a gun's killing zone without moving the gun. One decides the place; the ot
    - **Volley: +2 copies at the lens.**
    - **Mitosis: 25% chance of a twin.**
 4. **Aim.** The shot leaves the lens aimed at the lens's target, or at the next lens on the route.
+
+**Level-up paths.** A Prism has two of its own at each tier, and none of the generic ones: Beamsplitter (half of all
+shots leave with a twin) or Long Focus (+35% range); Choir (+10% Focus per kind of tower feeding it) or Afterimage
+(charges while idle, then echoes up to 20 shots); Spectrum Crown (doubles the +15%) or White Light (+50% damage).
 
 **What lenses never do**
 - They have no Trigger. The source tower's Trigger still fires on every hit.
