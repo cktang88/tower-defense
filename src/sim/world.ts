@@ -4,7 +4,7 @@
 import { SPEC_BY_ID } from './specs';
 import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, coreForAffix } from './cores';
-import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
+import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
@@ -307,7 +307,7 @@ export class World implements HordeView {
       if (!this.eAlive[i]) {
         if (this.eDying[i] > 0) {
           this.eDying[i] -= dt;
-          this.eY[i] -= dt * 0.6;
+          if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
           if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
         }
         continue;
@@ -1132,7 +1132,7 @@ export class World implements HordeView {
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
     this.eAlive[i] = 0;
     this.aliveCount--;
-    this.eDying[i] = fell ? 0 : 0.9;
+    this.eDying[i] = fell ? 0 : DEATH_WINDOW[def.kind];
     this.free.push(i);
 
     if (tower) {

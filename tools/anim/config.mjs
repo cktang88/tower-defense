@@ -69,13 +69,14 @@ export const TYPES = {
   },
   ogre: {
     rig: 'rig_medium',
-    walk: { src: cmu('08_11'), loop: 'mocap', kMax: 1.6, plant: 0.55, bobMin: 1.7, crouch: 0.22, lean: 0.35 }, // slow walk, long stride: chibi legs need lunging steps to keep a heavy cadence
+    walk: { src: cmu('08_11'), loop: 'mocap', kMax: 1.6, plant: 0.45, duty: 0.7, bobMin: 1.7, crouch: 0.22, lean: 0.35 }, // slow walk, long stride: chibi legs need lunging steps to keep a heavy cadence
     idle: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.7 },
     attack: { src: kk('2H_Melee_Attack_Chop'), rate: 0.62, ease: 0.55 }, // long anticipation, slam, hold
     hit: { src: kk('Hit_B'), rate: 0.7, amp: 0.4 },
     stun: { src: ual2('Zombie_Idle_Loop'), loop: true, rate: 0.7 },
     air: { src: kk('Jump_Idle'), loop: true, rate: 0.8 },
-    death: { src: kk('Death_B'), rate: 0.65 }, // slow topple
+    // stagger, buckle to the knees, collapse (settles at ~1.8 s); baked to 0.85 x DEATH_WINDOW.ogre (1.6 s)
+    death: { src: kk('Death_B'), t1: 1.95, rate: 1.43, ease: 0.2 },
   },
   burrower: {
     rig: 'rig_medium',
@@ -99,13 +100,13 @@ export const TYPES = {
   },
   boss: {
     rig: 'rig_medium',
-    walk: { src: cmu('08_11'), loop: 'mocap', kMax: 1.7, plant: 0.65, bobMin: 2.0, crouch: 0.14, lean: 0.12 },
+    walk: { src: cmu('08_11'), loop: 'mocap', kMax: 1.7, plant: 0.5, duty: 0.75, bobMin: 2.0, crouch: 0.14, lean: 0.12 },
     idle: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.5 },
     attack: { src: kk('2H_Melee_Attack_Chop'), rate: 0.45, ease: 0.6 },
     hit: { src: kk('Hit_B'), rate: 0.5, amp: 0.25 },
     stun: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.4 },
     air: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.5 },
-    death: { src: kk('Death_B'), rate: 0.45 },
+    death: { src: kk('Death_B'), t1: 1.95, rate: 1.15, ease: 0.3 }, // fills 0.85 x 2.0 s window
   },
   wraith: {
     rig: 'rig_medium',
@@ -119,13 +120,13 @@ export const TYPES = {
   },
   juggernaut: {
     rig: 'rig_medium',
-    walk: { src: cmu('08_05'), loop: 'mocap', kMax: 1.6, plant: 0.5, bobMin: 1.6, crouch: 0.24, lean: 0.45 }, // long-stride walk: ramming lunges
+    walk: { src: cmu('08_05'), loop: 'mocap', kMax: 1.6, plant: 0.45, duty: 0.72, bobMin: 1.6, crouch: 0.24, lean: 0.45 }, // long-stride walk: ramming lunges
     idle: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.5 },
     attack: { src: kk('2H_Melee_Attack_Stab'), rate: 0.55, ease: 0.5 }, // ram thrust
     hit: { src: kk('Hit_B'), rate: 0.6, amp: 0.3 },
     stun: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.5 },
     air: { src: kk('2H_Melee_Idle'), loop: true, rate: 0.5 },
-    death: { src: kk('Death_B'), rate: 0.55 },
+    death: { src: kk('Death_B'), t1: 1.95, rate: 1.27, ease: 0.25 }, // fills 0.85 x 1.8 s window
   },
 };
 

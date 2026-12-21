@@ -129,119 +129,152 @@ function bakeLoco(kind, role, cfg, T) {
   }
   if (cfg.plant !== undefined) a = cfg.plant; // authored override: >0 heavy plant (slow-in at contact), <0 snappy
   const N = LOCO_FRAMES;
-  const frames = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    const uq = quantise(u, g.jerk);
-    const ts = t0 + Tc * warp2(uq % 1 === 0 && uq > 0 ? 1 : uq, a);
-    const sp = srcAt(ts, u);
-    frames.push(retargetPose(T, s.tpose, sp));
-  }
-  // ---- animation pass on the target: ground, stride warp, deeper CoM drop, lean, foot locking + leg IK
-  const H = T.height;
-  const iH = T.idx.hips, iFL = T.idx.footL, iFR = T.idx.footR;
-  let W = frames.map((L) => T.fk(L));
-  const minAnkle = Math.min(...W.map((w) => Math.min(w.p[iFL].y, w.p[iFR].y)));
-  const lift = T.ankleH - minAnkle;
-  const hy = W.map((w) => w.p[iH].y + lift);
-  const yMax = Math.max(...hy), yMin = Math.min(...hy);
-  let strideM0 = strideSrc * T.hipH; // model units per cycle before warp
-  if (inplace) {
-    // in-place clip: stride = stance-foot backward sweep speed (source, hip units) × cycle time
-    let sum = 0, n = 0;
-    for (let k = 0; k < 64; k++) {
-      const u = k / 64, ta = t0 + Tc * u, tb = ta + Tc / 64;
-      for (const sd of ['L', 'R']) {
-        if (!C[sd].at(ta) || !C[sd].at(tb)) continue;
-        const za = s.pose(ta)[`foot${sd}`].p.z, zb = s.pose(tb)[`foot${sd}`].p.z;
-        sum += (za - zb) / (Tc / 64); n++;
+  // one bake pass: output phase u → pass-1 phase wOut(u) → source time; `forced` overrides the detected contacts
+  const pass = (wOut, forced) => {
+    const N = LOCO_FRAMES;
+    const frames = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const uq = quantise(wOut(u), g.jerk);
+      const ts = t0 + Tc * warp2(uq % 1 === 0 && uq > 0 ? 1 : uq, a);
+      const sp = srcAt(ts, u);
+      frames.push(retargetPose(T, s.tpose, sp));
+    }
+    // ---- animation pass on the target: ground, stride warp, deeper CoM drop, lean, foot locking + leg IK
+    const H = T.height;
+    const iH = T.idx.hips, iFL = T.idx.footL, iFR = T.idx.footR;
+    let W = frames.map((L) => T.fk(L));
+    const minAnkle = Math.min(...W.map((w) => Math.min(w.p[iFL].y, w.p[iFR].y)));
+    const lift = T.ankleH - minAnkle;
+    const hy = W.map((w) => w.p[iH].y + lift);
+    const yMax = Math.max(...hy), yMin = Math.min(...hy);
+    let strideM0 = strideSrc * T.hipH; // model units per cycle before warp
+    if (inplace) {
+      // in-place clip: stride = stance-foot backward sweep speed (source, hip units) × cycle time
+      let sum = 0, n = 0;
+      for (let k = 0; k < 64; k++) {
+        const u = k / 64, ta = t0 + Tc * u, tb = ta + Tc / 64;
+        for (const sd of ['L', 'R']) {
+          if (!C[sd].at(ta) || !C[sd].at(tb)) continue;
+          const za = s.pose(ta)[`foot${sd}`].p.z, zb = s.pose(tb)[`foot${sd}`].p.z;
+          sum += (za - zb) / (Tc / 64); n++;
+        }
+      }
+      strideM0 = n ? Math.max(0, (sum / n) * Tc) * T.hipH : 0;
+    }
+    const want = targetStrideN(t, role, T.hipH / H) * H;
+    const kStride = strideM0 > 0 ? Math.max(0.75, Math.min(cfg.kMax ?? 1.3, want / strideM0)) : 1;
+    const stride = strideM0 * kStride; // model units per cycle (distance matching uses this)
+    const bobWant = g.bob * T.hipH;
+    const bobK = yMax - yMin > 1e-4 ? Math.max(cfg.bobMin ?? 1, Math.min(2.6, bobWant / (yMax - yMin))) : 1;
+    const lean = new Quaternion().setFromAxisAngle(X, g.lean + (cfg.lean ?? 0));
+    // pre-IK ankle goals in root space (stride-warped)
+    const goals = { L: [], R: [] };
+    for (let i = 0; i <= N; i++) for (const [sd, fi] of [['L', iFL], ['R', iFR]]) { const v = W[i].p[fi].clone(); v.y += lift; v.z *= kStride; goals[sd].push(v); }
+    // output-space contacts from the goal trajectories: low and (nearly) still in the world frame
+    const cyc = (sd) => {
+      const G = goals[sd], wz = (i) => G[i].z + stride * (i / N);
+      const lo = Math.min(...G.map((v) => v.y));
+      const c = [];
+      for (let i = 0; i < N; i++) c.push(G[i].y < lo + 0.12 * T.hipH && (inplace || Math.abs(wz(i + 1) - wz(i)) * N < 0.6 * stride + 1e-6)); // keyframed in-place clips: height only
+      // debounce (cyclic): fill 1-frame gaps, drop 1-frame contacts
+      for (let i = 0; i < N; i++) { const p = c[(i + N - 1) % N], q = c[(i + 1) % N]; if (p && q) c[i] = true; }
+      for (let i = 0; i < N; i++) { const p = c[(i + N - 1) % N], q = c[(i + 1) % N]; if (!p && !q) c[i] = false; }
+      return c;
+    };
+    const contact = forced ?? { L: cyc('L'), R: cyc('R') };
+    if (process.env.ANIM_DEBUG === kind + '/' + role) for (let i = 0; i <= N; i++) console.log(i, ['L', 'R'].map((sd) => `${contact[sd][i % N] ? sd : '.'} y ${goals[sd][i].y.toFixed(3)} wz ${(goals[sd][i].z + stride * i / N).toFixed(3)}`).join(' | '), 'stride', stride.toFixed(3));
+    // foot locking: each contact run holds the world position of its middle frame (blend 2 frames at the ends)
+    for (const sd of ['L', 'R']) {
+      const c = contact[sd], G = goals[sd];
+      if (c.every(Boolean) || !c.some(Boolean)) continue;
+      let st = c.findIndex((v, i) => v && !c[(i + N - 1) % N]);
+      const seen = new Set();
+      while (!seen.has(st)) {
+        seen.add(st);
+        let len = 0; while (c[(st + len) % N] && len < N) len++;
+        const mid = st + Math.floor(len / 2);
+        const lock = G[mid % N].clone(); lock.z += stride * (mid / N); // world (unwrapped)
+        for (let k = -2; k < len + 4; k++) {
+          const i = st + k, im = ((i % N) + N) % N;
+          const w = k < 0 ? (k + 3) / 3 : k >= len ? (len + 4 - k) / 5 : 1;
+          const rz = lock.z - stride * (i / N); // root-space z that keeps the world position fixed (i unwrapped)
+          const tgt = new Vector3(lock.x, Math.max(T.ankleH, Math.min(G[im].y, lock.y + 0.02 * T.hipH)), rz);
+          G[im].lerp(tgt, w);
+        }
+        // next run
+        let nx = (st + len) % N; let g2 = 0; while (!c[nx] && g2 < N) { nx = (nx + 1) % N; g2++; }
+        st = nx;
+      }
+      G[N] = G[0].clone();
+    }
+    let slipMax = 0;
+    const ankles = [];
+    for (let i = 0; i <= N; i++) {
+      const L = frames[i];
+      const w = W[i];
+      const hp = w.p[iH].clone();
+      hp.y = hy[i] - (yMax - hy[i]) * (bobK - 1); // keep the peaks (straight stance leg), deepen the "down" position
+      hp.y -= (cfg.crouch ?? 0) * T.hipH; // heavy: bent-knee, low-slung carriage (IK keeps the feet)
+      hp.z *= kStride;
+      T.setWorldPos(L, T.fk(L), iH, hp);
+      if (T.idx.spine !== undefined) addWorldRot(T, L, T.idx.spine, lean);
+      for (const sd of ['L', 'R']) slipMax = Math.max(slipMax, legIK(T, L, sd, goals[sd][i]));
+      const wf = T.fk(L);
+      ankles.push([wf.p[iFL].x / H, wf.p[iFL].y / H, wf.p[iFL].z / H, wf.p[iFR].x / H, wf.p[iFR].y / H, wf.p[iFR].z / H]);
+    }
+    W = frames.map((L) => T.fk(L));
+    const cL = [...contact.L.map(Number), Number(contact.L[0])], cR = [...contact.R.map(Number), Number(contact.R[0])];
+    const strikes = [];
+    for (let i = 0; i < N; i++) { const p = (i + N - 1) % N; if (cL[i] && !cL[p]) strikes.push(+(i / N).toFixed(4)); if (cR[i] && !cR[p]) strikes.push(+(i / N).toFixed(4)); }
+    strikes.sort((x, y) => x - y);
+    // slide metric: world ankle drift during contact (root z + stride·u), as a fraction of stride
+    let drift = 0;
+    if (stride > 0) for (const [ci, o] of [[cL, 2], [cR, 5]]) {
+      for (let i = 0; i < N; i++) {
+        if (!ci[i] || !ci[i + 1]) continue;
+        const d = Math.abs(ankles[i + 1][o] * H + stride * ((i + 1) / N) - (ankles[i][o] * H + stride * (i / N)));
+        drift = Math.max(drift, d / stride);
       }
     }
-    strideM0 = n ? Math.max(0, (sum / n) * Tc) * T.hipH : 0;
-  }
-  const want = targetStrideN(t, role, T.hipH / H) * H;
-  const kStride = strideM0 > 0 ? Math.max(0.75, Math.min(cfg.kMax ?? 1.3, want / strideM0)) : 1;
-  const stride = strideM0 * kStride; // model units per cycle (distance matching uses this)
-  const bobWant = g.bob * T.hipH;
-  const bobK = yMax - yMin > 1e-4 ? Math.max(cfg.bobMin ?? 1, Math.min(2.6, bobWant / (yMax - yMin))) : 1;
-  const lean = new Quaternion().setFromAxisAngle(X, g.lean + (cfg.lean ?? 0));
-  // pre-IK ankle goals in root space (stride-warped)
-  const goals = { L: [], R: [] };
-  for (let i = 0; i <= N; i++) for (const [sd, fi] of [['L', iFL], ['R', iFR]]) { const v = W[i].p[fi].clone(); v.y += lift; v.z *= kStride; goals[sd].push(v); }
-  // output-space contacts from the goal trajectories: low and (nearly) still in the world frame
-  const cyc = (sd) => {
-    const G = goals[sd], wz = (i) => G[i].z + stride * (i / N);
-    const lo = Math.min(...G.map((v) => v.y));
-    const c = [];
-    for (let i = 0; i < N; i++) c.push(G[i].y < lo + 0.12 * T.hipH && (inplace || Math.abs(wz(i + 1) - wz(i)) * N < 0.6 * stride + 1e-6)); // keyframed in-place clips: height only
-    // debounce (cyclic): fill 1-frame gaps, drop 1-frame contacts
-    for (let i = 0; i < N; i++) { const p = c[(i + N - 1) % N], q = c[(i + 1) % N]; if (p && q) c[i] = true; }
-    for (let i = 0; i < N; i++) { const p = c[(i + N - 1) % N], q = c[(i + 1) % N]; if (!p && !q) c[i] = false; }
-    return c;
+    return {
+      frames: W, meta: {
+        role, loop: true, frames: N + 1, cycle: true, source: s.name, credit: cfg.src.credit,
+        strideN: +(stride / H).toFixed(4), cycleSrc: +Tc.toFixed(3), dutySrc: +dutySrc.toFixed(2), duty: +(cL.slice(0, N).reduce((x, y) => x + y, 0) / N).toFixed(2), retime: +a.toFixed(3),
+        kStride: +kStride.toFixed(3), bobK: +bobK.toFixed(2), slip: +(slipMax / H).toFixed(4), drift: +drift.toFixed(4),
+        footfalls: strikes, contactL: cL, contactR: cR, ankles: ankles.map((a6) => a6.map((v) => +v.toFixed(4))),
+      },
+    };
   };
-  const contact = { L: cyc('L'), R: cyc('R') };
-  if (process.env.ANIM_DEBUG === kind + '/' + role) for (let i = 0; i <= N; i++) console.log(i, ['L', 'R'].map((sd) => `${contact[sd][i % N] ? sd : '.'} y ${goals[sd][i].y.toFixed(3)} wz ${(goals[sd][i].z + stride * i / N).toFixed(3)}`).join(' | '), 'stride', stride.toFixed(3));
-  // foot locking: each contact run holds the world position of its middle frame (blend 2 frames at the ends)
-  for (const sd of ['L', 'R']) {
-    const c = contact[sd], G = goals[sd];
-    if (c.every(Boolean) || !c.some(Boolean)) continue;
-    let st = c.findIndex((v, i) => v && !c[(i + N - 1) % N]);
-    const seen = new Set();
-    while (!seen.has(st)) {
-      seen.add(st);
-      let len = 0; while (c[(st + len) % N] && len < N) len++;
-      const mid = st + Math.floor(len / 2);
-      const lock = G[mid % N].clone(); lock.z += stride * (mid / N); // world (unwrapped)
-      for (let k = -2; k < len + 2; k++) {
-        const i = st + k, im = ((i % N) + N) % N;
-        const w = k < 0 ? (k + 3) / 3 : k >= len ? (len + 2 - k) / 3 : 1;
-        const rz = lock.z - stride * (i / N); // root-space z that keeps the world position fixed (i unwrapped)
-        const tgt = new Vector3(lock.x, Math.max(T.ankleH, Math.min(G[im].y, lock.y + 0.02 * T.hipH)), rz);
-        G[im].lerp(tgt, w);
-      }
-      // next run
-      let nx = (st + len) % N; let g2 = 0; while (!c[nx] && g2 < N) { nx = (nx + 1) % N; g2++; }
-      st = nx;
-    }
-    G[N] = G[0].clone();
-  }
-  let slipMax = 0;
-  const ankles = [];
-  for (let i = 0; i <= N; i++) {
-    const L = frames[i];
-    const w = W[i];
-    const hp = w.p[iH].clone();
-    hp.y = hy[i] - (yMax - hy[i]) * (bobK - 1); // keep the peaks (straight stance leg), deepen the "down" position
-    hp.y -= (cfg.crouch ?? 0) * T.hipH; // heavy: bent-knee, low-slung carriage (IK keeps the feet)
-    hp.z *= kStride;
-    T.setWorldPos(L, T.fk(L), iH, hp);
-    if (T.idx.spine !== undefined) addWorldRot(T, L, T.idx.spine, lean);
-    for (const sd of ['L', 'R']) slipMax = Math.max(slipMax, legIK(T, L, sd, goals[sd][i]));
-    const wf = T.fk(L);
-    ankles.push([wf.p[iFL].x / H, wf.p[iFL].y / H, wf.p[iFL].z / H, wf.p[iFR].x / H, wf.p[iFR].y / H, wf.p[iFR].z / H]);
-  }
-  W = frames.map((L) => T.fk(L));
-  const cL = [...contact.L.map(Number), Number(contact.L[0])], cR = [...contact.R.map(Number), Number(contact.R[0])];
-  const strikes = [];
-  for (let i = 0; i < N; i++) { const p = (i + N - 1) % N; if (cL[i] && !cL[p]) strikes.push(+(i / N).toFixed(4)); if (cR[i] && !cR[p]) strikes.push(+(i / N).toFixed(4)); }
-  strikes.sort((x, y) => x - y);
-  // slide metric: world ankle drift during contact (root z + stride·u), as a fraction of stride
-  let drift = 0;
-  if (stride > 0) for (const [ci, o] of [[cL, 2], [cR, 5]]) {
+  const first = pass((u) => u, null);
+  if (!cfg.duty) return first;
+  return retimeDuty(first, pass, cfg.duty, N);
+}
+
+/**
+ * Duty-factor pass (heavies): each foot stays planted from its heel strike for `duty` of the cycle. The pass-1 clip
+ * (already slowed around the plants by `plant`) is kept; the planted foot is held in the world past the mocap's own
+ * lift-off by the foot lock + leg IK, then released into a shorter, faster swing: long stance, heavy plant.
+ */
+function retimeDuty(first, pass, duty, N) {
+  const strike = (c) => {
+    // start of the longest contact run (cyclic)
+    let best = { s: 0, len: -1 };
     for (let i = 0; i < N; i++) {
-      if (!ci[i] || !ci[i + 1]) continue;
-      const d = Math.abs(ankles[i + 1][o] * H + stride * ((i + 1) / N) - (ankles[i][o] * H + stride * (i / N)));
-      drift = Math.max(drift, d / stride);
+      if (!c[i] || c[(i + N - 1) % N]) continue;
+      let len = 0; while (c[(i + len) % N] && len < N) len++;
+      if (len > best.len) best = { s: i, len };
     }
-  }
-  return {
-    frames: W, meta: {
-      role, loop: true, frames: N + 1, cycle: true, source: s.name, credit: cfg.src.credit,
-      strideN: +(stride / H).toFixed(4), cycleSrc: +Tc.toFixed(3), dutySrc: +dutySrc.toFixed(2), duty: +(cL.slice(0, N).reduce((x, y) => x + y, 0) / N).toFixed(2), retime: +a.toFixed(3),
-      kStride: +kStride.toFixed(3), bobK: +bobK.toFixed(2), slip: +(slipMax / H).toFixed(4), drift: +drift.toFixed(4),
-      footfalls: strikes, contactL: cL, contactR: cR, ankles: ankles.map((a6) => a6.map((v) => +v.toFixed(4))),
-    },
+    return best.s;
   };
+  const cL = first.meta.contactL.slice(0, N), cR = first.meta.contactR.slice(0, N);
+  const sL = strike(cL), sR = strike(cR), len = Math.round(duty * N);
+  const forced = { L: new Array(N).fill(false), R: new Array(N).fill(false) };
+  for (let k = 0; k < len; k++) { forced.L[(sL + k) % N] = true; forced.R[(sR + k) % N] = true; }
+  if (process.env.ANIM_DEBUG) console.log('duty pass', cL.map(Number).join(''), cR.map(Number).join(''), '->', forced.L.map(Number).join(''), forced.R.map(Number).join(''));
+  const out = pass((u) => u, forced);
+  out.meta.dutyWant = duty;
+  return out;
 }
 
 function bakeOneShot(kind, role, cfg, T) {

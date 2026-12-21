@@ -101,6 +101,21 @@ test('baked clips: planted feet do not slide under distance-matched playback (ma
   }
 });
 
+test('heavy units stand on each foot ≥ 60% of the cycle (duty factor)', { skip: !manifest }, () => {
+  for (const kind of ['ogre', 'juggernaut', 'boss']) {
+    const c = manifest!.types[kind].clips.walk!;
+    const N = c.frames - 1;
+    for (const cs of [c.contactL!, c.contactR!]) {
+      const duty = cs.slice(0, N).reduce((x: number, y: number) => x + y, 0) / N;
+      assert.ok(duty >= 0.6, `${kind}: duty ${duty.toFixed(2)}`);
+    }
+    // both feet down together for part of the cycle (double support), never both in the air
+    let both = 0;
+    for (let i = 0; i < N; i++) { if (c.contactL![i] && c.contactR![i]) both++; assert.ok(c.contactL![i] || c.contactR![i], `${kind}: flight phase at frame ${i}`); }
+    assert.ok(both / N >= 0.2, `${kind}: double support ${(both / N).toFixed(2)}`);
+  }
+});
+
 test('baked manifest: every type has the core roles and rows fit the texture', { skip: !manifest }, () => {
   for (const d of ENEMY_TYPES) {
     const ta = manifest!.types[d.kind];

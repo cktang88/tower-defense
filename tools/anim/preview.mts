@@ -2,6 +2,7 @@
 // with footprints stamped at each baked heel strike. Feet that sit on their prints across frames = no foot sliding.
 //   node --import tsx tools/lightrender/shot.mts tools/anim/preview.mts out.png 640 900
 //   env: ANIM_TYPES=goblin,ogre  ANIM_FRAMES=4  ANIM_DT=0.12  ANIM_SPEED=1 (× sim speed)  ANIM_VIEW=side|three
+//        ANIM_ROLE=death (one-shot strip: frames evenly over the clip, in place)  ANIM_DIR=<dir with manifest.json + bins>
 import type * as TW from 'three/webgpu';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,9 @@ export default async (THREE: typeof TW, TSL: typeof import('three/tsl')) => {
   const { ENEMY_TYPES, ENEMY_INDEX } = await import('../../src/sim/enemies.ts');
   const { skinnedArrays } = await import('./lib/mesh.mjs');
   const { RIGS } = await import('./config.mjs');
-  const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/anim/manifest.json'), 'utf8'));
+  const DIR = process.env.ANIM_DIR ?? path.join(ROOT, 'public/assets/anim');
+  const ROLE = process.env.ANIM_ROLE;
+  const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
   const kinds: string[] = (process.env.ANIM_TYPES ?? 'goblin,orc,skeleton,shaman,burrower,ogre,juggernaut,boss,imp,wraith').split(',');
   const NF = Number(process.env.ANIM_FRAMES ?? 4), DT = Number(process.env.ANIM_DT ?? 0.12), SPK = Number(process.env.ANIM_SPEED ?? 1);
   const scene = new THREE.Scene();
@@ -46,7 +49,7 @@ export default async (THREE: typeof TW, TSL: typeof import('three/tsl')) => {
     const t = ENEMY_INDEX[kind as keyof typeof ENEMY_INDEX];
     const walk = ta.clips.walk, run = ta.clips.run ?? walk;
     setBakedStride(t, { walk: walk.strideN ?? 0, run: run.strideN ?? 0 });
-    const bin = fs.readFileSync(path.join(ROOT, 'public/assets/anim', ta.bin));
+    const bin = fs.readFileSync(path.join(DIR, ta.bin));
     const half = new Uint16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
     const tex = makeAnimTexture(ta.rows, ta.width, half);
     const a = rigGeo(ta.rig);
@@ -112,6 +115,8 @@ export default async (THREE: typeof TW, TSL: typeof import('three/tsl')) => {
       }
     }
     void states;
+    const clip = ROLE ? ta.clips[ROLE] : undefined;
+    if (clip) sampleAt[k] = times.map((_t, f) => { const r = clipRow(clip, f / Math.max(1, NF - 1)); return { x: 0, row: [r, r, 0, 0] }; });
   });
   const view = process.env.ANIM_VIEW ?? (insts.length === 1 ? 'side' : 'three');
   const depth = -zLane, maxH = Math.max(...insts.map((I) => man.types[I.kind].renderHeight));

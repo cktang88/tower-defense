@@ -35,6 +35,17 @@ export const ENEMY_TYPES: EnemyDef[] = [
   { kind: 'juggernaut', name: 'Siege Juggernaut',  hp: 5200,  speed: 1.4, armor: 30, mass: 20,  radius: 2.0,  height: 4.2, gold: 60,  lives: 15, resist: { fire: 0.3, frost: 0.3 },          blurb: 'Walking battering ram. Armour plates must be burned or blown off.' },
 ];
 
+/**
+ * Seconds a corpse stays in its slot after death (World.eDying), so the renderer can play the death
+ * clip. Render-only in effect: the kill, gold and wave clear (aliveCount) all happen at the moment of
+ * death; the slot is freed at once and nothing in the sim reads eDying except to count it down.
+ * Light units ~0.9 s; heavies get a longer, weightier topple. Keyed by kind.
+ */
+export const DEATH_WINDOW: Record<EnemyKind, number> = {
+  goblin: 0.9, orc: 0.9, skeleton: 0.9, imp: 0.9, burrower: 0.9, shaman: 0.9, wraith: 0.9,
+  ogre: 1.6, juggernaut: 1.8, boss: 2.0,
+};
+
 export const ENEMY_INDEX: Record<EnemyKind, number> = Object.fromEntries(ENEMY_TYPES.map((d, i) => [d.kind, i])) as Record<EnemyKind, number>;
 
 // Diablo-style elite affixes (bit flags in World.eAffix)
