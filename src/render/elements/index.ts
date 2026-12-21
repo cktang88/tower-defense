@@ -1,5 +1,5 @@
 // Everything the seven element verbs draw (docs/design/elements.md): the ground they write on (ground.ts, groundfx.ts),
-// the signs on single foes (units.ts, statues.ts), coins (gold.ts), worn gear (props.ts), short scenes (moments.ts, ghosts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
+// the signs on single foes (units.ts, statues.ts), coins (gold.ts), worn gear (props.ts), short scenes (moments.ts, ghosts.ts, callouts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
 // main.ts owns one ElementFx: beginFrame() before the horde renderer (it reports each foe to `units`), update() after.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
@@ -17,6 +17,7 @@ import { Moments } from './moments';
 import { Ghosts } from './ghosts';
 import { RENDER_SCALE } from '../horde/scale';
 import { TraitProps } from './props';
+import { Callouts } from './callouts';
 import { GoldFx } from './gold';
 import { Flyers, gemMaterial, shardGeometry } from './flyers';
 
@@ -28,6 +29,7 @@ export class ElementFx {
   readonly statues = new Statues(this.group);
   readonly gold = new GoldFx(this.group, this.marks, (x, z) => heightAt(this.map, x, z));
   readonly moments = new Moments(this.marks);
+  readonly callouts = new Callouts(this.group, this.moments);
   readonly ghosts = new Ghosts(this.group);
   readonly props = new TraitProps(this.group);
   readonly units = new ElementUnits(this.statues, this.marks, this.gold, this.moments, this.props);
@@ -52,7 +54,7 @@ export class ElementFx {
 
   setWorld(map: MapData) {
     this.map = map;
-    ground.clear();
+    ground.clear(); this.callouts.gate.reset();
     if (this.groundFx) this.groundFx.setMap(map); else this.groundFx = new GroundFx(this.engine.scene, map);
   }
 
@@ -67,9 +69,10 @@ export class ElementFx {
       if (e.t === 'shatter' && bursts < 24) this.shatter(e.x, e.y, e.z, e.scale, bursts++ < 6 ? 20 : 5);
       else if (e.t === 'jolt') { const t = w.towers.find((q) => q.id === e.towerId); this.moments.jolt(e.x, e.y, e.z, t ? t.y : e.y - 4); }
       else if (e.t === 'rewind' && back++ < 8) this.rewind(w, e.x0, e.y0, e.z0, e.x1, e.y1, e.z1);
+      else if (e.t === 'reaction') this.callouts.reaction(e.name, e.x, e.y, e.z, heightAt(this.map, e.x, e.z), elementTime.value);
       else if (e.t === 'guard') this.moments.guard(e.x, e.y, e.z);
     }
-    this.moments.update(dt); this.ghosts.update(dt);
+    this.callouts.update(dt); this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
     this.gold.commit(); this.props.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
     this.ms = performance.now() - t0;

@@ -26,6 +26,9 @@ export default async (THREE: typeof T) => {
   const fx = new ElementFx(engine); fx.attach(horde);
   const map = generateMap(1); map.heights = map.heights.map(() => 0); map.bridges = [];
   fx.setWorld(map);
+  { const { PNG } = await import('pngjs'); const fs = await import('node:fs'); const g = PNG.sync.read(fs.readFileSync('public/assets/ui/callouts.png'));
+    const flip = new Uint8Array(g.data.length); for (let y = 0; y < g.height; y++) flip.set(g.data.subarray(y * g.width * 4, (y + 1) * g.width * 4), (g.height - 1 - y) * g.width * 4);
+    fx.callouts.useAtlas(new THREE.DataTexture(flip, g.width, g.height)); }
   const f = () => new Float32Array(M), u = () => new Uint8Array(M);
   const w: any = { eCount: 0, eAlive: u(), eType: u(), eX: f(), eY: f(), eZ: f(), eYaw: f(), eHp: f(), eMaxHp: f(), eScale: f(), eAnim: f(), eAir: u(), eSpin: f(), eFlash: f(), eFrozen: f(), eChill: f(), eBurn: f(), ePoison: f(), eShield: f(), eAffix: new Uint16Array(M), eBuried: u(), eDying: f(), eShock: f(), eGrav: f(),
     eStatue: u(), eIce: f(), eCarry: f(), eTrait: u(), eRewound: u(), eFury: f(), eShoved: f(), eGround: f(), eVx: f(), eVz: f(), eSerial: f(), piles: [], towers: [], surface: new Surface(map), map };

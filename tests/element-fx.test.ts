@@ -9,8 +9,9 @@ import { GroundFx } from '../src/render/elements/groundfx';
 import { Statues } from '../src/render/elements/statues';
 import { GoldFx, heapRadius } from '../src/render/elements/gold';
 import { TraitProps, TRAIT_PROPS } from '../src/render/elements/props';
+import { LabelGate, LABELS } from '../src/render/elements/callouts';
 import { Moments } from '../src/render/elements/moments';
-import { Marks } from '../src/render/elements/marks';
+import { Marks, MARK_CAP } from '../src/render/elements/marks';
 import { ElementUnits } from '../src/render/elements/units';
 import { gameplayCamera } from '../tools/lightrender/metrics.mts';
 
@@ -104,4 +105,34 @@ test('every trait wears something that reads at the gameplay camera', () => {
     assert.ok(px >= 25, `${TRAIT_BY_ID[t]!.name}: ${px.toFixed(0)} px`);
     assert.ok(tris < 1100, `${TRAIT_BY_ID[t]!.name}: ${tris} triangles`);
   }
+});
+
+test('reaction names teach early and fall silent: at most one on screen, a few a minute late in a run', () => {
+  const g = new LabelGate(); let first = 0, late = 0, last = -9;
+  for (let t = 0; t < 1200; t += 0.1) for (const n of LABELS) if (g.allow(n, t)) {
+    assert.ok(t - last >= 1.49, 'two labels never overlap'); last = t;
+    if (t < 30) first++; if (t >= 1140) late++;
+  }
+  assert.ok(first >= 10 && first <= 20, `${first} in the first 30 s`);
+  assert.ok(late <= 8, `${late} in the last minute`);
+});
+
+test('10,000 foes with every sign at once stay inside the caps and cost little CPU time', () => {
+  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), st = new Statues(G), pr = new TraitProps(G), gold = new GoldFx(G, mk, () => 0), un = new ElementUnits(st, mk, gold, mo, pr);
+  const n = 10000, f = () => new Float32Array(n), v: any = { eType: new Uint8Array(n), eAnim: f(), ePoison: f(), eAir: f(), eY: f(), eFrozen: f(), eStatue: f(), eIce: f(), eHp: f().fill(9), eCarry: f(), eTrait: new Uint8Array(n), eRewound: f(), eFury: f(), eShoved: f(), eGround: f(), eVx: f(), eVz: f() };
+  for (let i = 0; i < n; i++) { // a third plain, half of the rest equipped, the others spread over the signs
+    const k = i % 12;
+    if (k < 4) v.eTrait[i] = 1 + (i % 8); else if (k === 4) v.eFury[i] = 2; else if (k === 5) v.eCarry[i] = 5; else if (k === 6) v.eRewound[i] = 1; else if (k === 7) v.ePoison[i] = 3;
+    if (i % 200 === 0) { v.eFrozen[i] = 2; v.eStatue[i] = 1; }
+  }
+  const ms: number[] = [];
+  for (let q = 0; q < 24; q++) {
+    un.setClock(1 / 60); const t0 = performance.now();
+    un.beginUnits(); for (let i = 0; i < n; i++) un.unit(v, i, (i % 100) * 1.5, 0, Math.floor(i / 100) * 1.5, 0, 2.6, 1, 50 + (i % 70));
+    mo.update(1 / 60); mk.commit(); st.commit(); pr.commit(); gold.commit(); ms.push(performance.now() - t0);
+  }
+  const med = ms.sort((a, b) => a - b)[12];
+  console.log(`# units: 10,000 foes cost ${med.toFixed(2)} ms, ${mk.pool.count} marks`);
+  assert.ok(mk.pool.count <= MARK_CAP);
+  assert.ok(med < 12, `${med} ms`);
 });

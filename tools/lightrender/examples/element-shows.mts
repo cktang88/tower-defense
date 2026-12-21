@@ -29,4 +29,11 @@ export const shows: Record<string, (s: Stage) => void> = {
     for (let k = 0; k < 8; k++) foe(process.env.KIND ?? mix[k], (k - 3.5) * Number(process.env.GAP ?? 3), 0, { eTrait: k + 1, yaw: back + 0.45 });
     every(() => { for (let k = 0; k < 8; k++) w.eAnim[k] += 0.12; });
   },
+  /** the five reactions at 1 s; the label shows for one of them (LABEL, default flashfire) */
+  react({ foe, w, ev, at, fx }) {
+    const names = ['steam', 'flashfire', 'shatter', 'livewire', 'grounding'], first = process.env.LABEL ?? 'flashfire';
+    names.forEach((_, k) => foe(k === 4 ? 'imp' : 'goblin', (k - 2) * 7, 0, k === 4 ? { eGround: 3 } : {}));
+    at(1, () => { for (const n of [first, ...names.filter((q) => q !== first)]) { const k = names.indexOf(n); ev.push({ t: 'reaction', name: n, x: (k - 2) * 7, y: k === 4 ? 6 : 1.5, z: 0 }); } });
+    at(1, () => { w.eAlive[2] = 0; ev.push({ t: 'shatter', x: 0, y: 0, z: 0, scale: 2.6 }); }); void fx;
+  },
 };
