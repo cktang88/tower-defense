@@ -1,0 +1,132 @@
+// Tusk Brute (1.9 m): heroic inverted triangle. Traps rise to the ear line so the head sits low and forward,
+// massive forearms and fists, heavy brow, underbite with tusks. Asymmetric armour: one big spiked pauldron
+// with a fur collar, leather harness, iron bracers, red war-kilt (team cloth); two-handed axe or cleaver + shield.
+import { humanoid } from '../rig.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx } from './_kit.mjs';
+
+export default function orc() {
+  const L = {
+    pelvis: [0, 0.93, -0.02], spine01: [0, 1.03, -0.005], spine02: [0, 1.17, 0.02], spine03: [0, 1.32, 0.05],
+    neck: [0, 1.45, 0.14], head: [0, 1.5, 0.2],
+    clav: [0.06, 1.44, 0.08], shoulder: [0.31, 1.44, 0.02], elbow: [0.62, 1.44, 0.0], wrist: [0.88, 1.44, 0.02],
+    hip: [0.12, 0.89, 0.0], knee: [0.135, 0.49, 0.05], ankle: [0.14, 0.11, -0.03], ball: [0.15, 0.03, 0.14],
+  };
+  const rig = humanoid(L);
+  const skin = mat(0x5d7a36, {
+    r: 0.6, name: 'skin', paint: (x, y, z, c) => {
+      let o = c;
+      o = tint(o, 0x3c5222, smooth(0.0, -0.1, z - 0.3 * (y - 1.2)) * 0.6); // darker back
+      o = tint(o, 0x7f9450, smooth(0.08, 0.16, z) * smooth(1.1, 1.25, y) * 0.45); // lit pec planes
+      o = tint(o, 0x34481c, smooth(0.2, 0.6, fbm(x * 12, y * 12, z * 12, 2)) * 0.4);
+      // white war-paint hand print on the right pec and stripes on the forearms
+      const hp = Math.hypot(x + 0.1, y - 1.3) < 0.055 && z > 0.1 ? 1 : 0;
+      o = tint(o, 0xd8d0c0, hp * 0.8);
+      return o;
+    },
+  });
+  const lips = mat(0x2a1a12, { r: 0.7, dirt: 0 });
+  const tusk = mat(0xe6d8b4, { r: 0.45, wear: 0.4 });
+  const eyeM = mat(0xff3a10, { e: 2, r: 0.3 });
+  const hair = mat(0x15110e, { r: 0.9, wear: 0.1 });
+  const iron = mat(0x4a4a50, { r: 0.55, m: 0.75, paint: (x, y, z, c) => tint(c, 0x6b3a20, smooth(0.15, 0.55, fbm(x * 25, y * 25, z * 25, 2)) * 0.7) });
+  const fur = mat(0x6a5440, { r: 0.95, wear: 0.15, dirt: 0.3, paint: (x, y, z, c) => tint(c, 0xa89070, smooth(0.0, 0.6, noise3(x * 50, y * 15, z * 50)) * 0.5) });
+  const leather = mat(0x5a3b24, { r: 0.8 });
+  const leatherDk = mat(0x2e1c10, { r: 0.85 });
+  const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 9, y * 20, z * 9, 2))) });
+  const wood = mat(0x4a3020, { r: 0.85 });
+  const bone = mat(0xd9cba8, { r: 0.6 });
+  const steel = mat(0x8a8c90, { r: 0.45, m: 0.85, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.25, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.6) });
+
+  const body = new Part('body', { smooth: 40 });
+  const k = 0.04;
+  // pelvis / waist (narrow relative to the shoulders), lats flare into a wide ribcage
+  body.add(P.ell([0, 0.95, -0.01], [0.17, 0.12, 0.13], null, { bone: 'pelvis', mat: skin }));
+  body.add(P.ell([0, 0.92, -0.08], [0.14, 0.1, 0.08], null, { bone: 'pelvis', mat: skin, k }));
+  body.add(P.cap([0, 1.0, 0.0], [0, 1.14, 0.02], 0.13, 0.15, { bone: 'spine_01', mat: skin, k: 0.06 })); // narrow waist
+  body.add(P.ell([0, 1.06, 0.085], [0.1, 0.1, 0.05], null, { bone: 'spine_01', mat: skin, k: 0.04, disp: (x, y, z) => -0.007 * Math.max(0, Math.cos(y * 75) * Math.cos(x * 60)), dispAmp: 0.007 })); // abs
+  body.add(P.ell([0, 1.29, 0.02], [0.25, 0.17, 0.165], null, { bone: 'spine_02', mat: skin, k: 0.07 })); // ribcage, widest at the top
+  body.pair((s) => P.cap([s * 0.22, 1.33, -0.05], [s * 0.11, 1.06, -0.02], 0.11, 0.06, { bone: 'spine_02', mat: skin, k: 0.06 })); // lats: V taper
+  body.pair((s) => P.ell([s * 0.12, 1.37, 0.13], [0.15, 0.1, 0.08], eul(-0.2, 0, s * -0.12), { bone: 'spine_03', mat: skin, k: 0.05 })); // slab pecs
+  body.add(P.ell([0, 1.45, 0.0], [0.31, 0.11, 0.15], null, { bone: 'spine_03', mat: skin, k: 0.06 })); // shoulder girdle
+  body.pair((s) => P.ell([s * 0.15, 1.555, 0.02], [0.15, 0.1, 0.11], eul(0, 0, s * -0.4), { bone: 'spine_03', mat: skin, k: 0.07 })); // traps up to the ear line
+  body.pair((s) => P.ell([s * 0.13, 1.34, -0.11], [0.1, 0.13, 0.05], eul(0.2, 0, 0), { bone: 'spine_03', mat: skin, k: 0.04 })); // shoulder blades
+  body.add(P.cap([0, 1.45, 0.08], [0, 1.53, 0.2], 0.09, 0.08, { bone: 'neck_01', mat: skin, k: 0.06 })); // thick short neck, thrust forward
+  // ---- head (cranium + jaw ~0.32 m = H/5.9), low and forward between the traps
+  const hb = { bone: 'Head' };
+  body.add(P.ell([0, 1.620, 0.210], [0.1, 0.11, 0.115], eul(-0.2, 0, 0), { ...hb, mat: skin, k: 0.04 }));
+  body.add(P.ell([0, 1.625, 0.295], [0.105, 0.03, 0.045], eul(0.25, 0, 0), { ...hb, mat: skin, k: 0.02 })); // heavy brow
+  body.add(P.sphere([0, 1.595, 0.320], 0.028, { op: 'sub', ...hb, mat: lips, k: 0.02 })); // brow furrow between the eyes
+  body.pair((s) => P.ell([s * 0.06, 1.555, 0.280], [0.04, 0.035, 0.04], null, { ...hb, mat: skin, k: 0.025 })); // cheekbones
+  body.add(P.ell([0, 1.560, 0.330], [0.035, 0.03, 0.035], eul(0.3, 0, 0), { ...hb, mat: skin, k: 0.02 })); // flat broad nose
+  body.pair((s) => P.sphere([s * 0.018, 1.545, 0.355], 0.008, { op: 'sub', ...hb, mat: lips, k: 0.004 })); // nostrils
+  body.add(P.ell([0, 1.485, 0.275], [0.1, 0.055, 0.085], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.03 })); // massive underbite jaw
+  body.add(P.ell([0, 1.515, 0.345], [0.06, 0.008, 0.02], null, { op: 'sub', ...hb, mat: lips, k: 0.008 })); // mouth line
+  body.pair((s) => chain(bez([s * 0.045, 1.500, 0.330], [s * 0.05, 1.540, 0.350], [s * 0.07, 1.580, 0.330], 3), 0.014, 0.004, { ...hb, mat: tusk, k: 0.004 })); // tusks
+  body.pair((s) => eye([s * 0.04, 1.590, 0.305], 0.014, { bone: 'Head', socket: lips, eye: eyeM }));
+  body.pair((s) => ear([s * 0.09, 1.600, 0.210], [s * 1, 0.25, -0.6], 0.11, 0.03, 0.01, { bone: 'Head', mat: skin, inner: lips, up: [0, 0.5, 1], k: 0.015 }));
+  // topknot: shaved skull with a black braided crest running back
+  body.add(chain(bez([0, 1.730, 0.220], [0, 1.770, 0.100], [0, 1.640, -0.020], 5), 0.035, 0.018, { ...hb, mat: hair, k: 0.02, disp: DISP.fur(0.004, 120), dispAmp: 0.004 }));
+  // ---- limbs: heavy arms, big fists, thick legs
+  body.pair((s, sd) => arm(s, sd, L, { delt: 0.12, upper: 0.08, fore: 0.082, wrist: 0.052 }, { mat: skin, k: 0.03, kTorso: 0.06 }));
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.1, palm: 0.055, fing: 0.019, flen: 0.11, grip: sd === 'r' ? 0.85 : 0.6 }, { mat: skin }));
+  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.1, knee: 0.065, calf: 0.07, ankle: 0.045 }, { mat: skin, k: 0.03, kHip: 0.06 }));
+  body.pair((s, sd) => foot(s, sd, L, { heel: 0.05, instep: 0.05, ball: 0.05, toes: 4, toe: 0.02, tl: 0.07, splay: 0.3 }, { mat: skin }));
+
+  // ---- armour and gear
+  const gear = new Part('gear', { smooth: 15 });
+  // big spiked pauldron on the left shoulder over a fur collar
+  gear.add(P.ell([0.34, 1.54, 0.02], [0.2, 0.12, 0.19], eul(0, 0, -0.35), { bone: 'upperarm_l', mat: iron, disp: DISP.stone(0.003, 16), dispAmp: 0.004 }));
+  gear.add(P.ell([0.42, 1.45, 0.02], [0.16, 0.07, 0.17], eul(0, 0, -0.6), { bone: 'upperarm_l', mat: iron, k: 0.006 }));
+  gear.add(P.torus([0.34, 1.5, 0.02], 1, 0.018, eul(0, 0, -0.35), { bone: 'upperarm_l', mat: steel, k: 0.004 }, [0.2, 0.19]));
+  for (const [dx, dz] of [[0.0, 0.0], [0.09, 0.06], [0.09, -0.07]]) gear.add(chain([[0.33 + dx, 1.6, dz], [0.37 + dx * 1.3, 1.74, dz * 1.2]], 0.03, 0.004, { bone: 'upperarm_l', mat: steel, k: 0.012 }));
+  for (let i = 0; i < 4; i++) gear.add(P.sphere([0.21 + i * 0.05, 1.5 - i * 0.02, 0.17], 0.012, { bone: 'upperarm_l', mat: steel }));
+  gear.add(P.torus([0.04, 1.52, 0.03], 1, 0.085, eul(0.2, 0, -0.15), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.01, 45), dispAmp: 0.01 }, [0.22, 0.17])); // fur collar
+  // harness: two straps crossing the chest, iron ring at the sternum
+  gear.add(P.box([0, 1.25, 0.12], [0.3, 0.022, 0.012], frameY([0.9, -0.9, 0.05], [0, 0, 1]), 0.008, { bone: 'spine_02', mat: leatherDk }));
+  gear.add(P.box([0, 1.25, -0.12], [0.3, 0.022, 0.012], frameY([0.9, -0.9, -0.05], [0, 0, -1]), 0.008, { bone: 'spine_02', mat: leatherDk }));
+  gear.add(P.torus([0, 1.26, 0.18], 1, 0.012, eul(Math.PI / 2, 0, 0), { bone: 'spine_02', mat: iron }, [0.035, 0.035]));
+  // wide belt with a skull buckle
+  gear.add(P.torus([0, 0.99, 0.0], 1, 0.045, null, { bone: 'pelvis', mat: leather }, [0.19, 0.155]));
+  gear.add(P.ell([0, 0.99, 0.165], [0.055, 0.06, 0.03], null, { bone: 'pelvis', mat: bone, disp: DISP.stone(0.003, 40), dispAmp: 0.003 }));
+  gear.pair((s) => P.sphere([s * 0.022, 1.0, 0.19], 0.012, { op: 'sub', bone: 'pelvis', k: 0.004 }));
+  // iron bracers + knuckle wraps, knee wraps, boots
+  gear.pair((s, sd) => P.cap(mx([0.68, 1.43, 0.0], s), mx([0.83, 1.43, 0.02], s), 0.08, 0.065, { bone: `lowerarm_${sd}`, mat: s > 0 ? iron : leather, disp: DISP.stone(0.002, 30), dispAmp: 0.002 }));
+  gear.pair((s, sd) => P.cap(mx([0.135, 0.1, -0.01], s), mx([0.14, 0.27, 0.0], s), 0.068, 0.06, { bone: `calf_${sd}`, mat: leatherDk }));
+  gear.pair((s, sd) => P.torus(mx([0.135, 0.33, 0.02], s), 1, 0.014, null, { bone: `calf_${sd}`, mat: fur }, [0.065, 0.065]));
+  // war kilt: red cloth front + back panels with leather tassets on the hips
+  const kilt = new Part('kilt', { smooth: 10 });
+  kilt.add(P.box([0, 0.78, 0.15], [0.12, 0.2, 0.012], eul(-0.12, 0, 0), 0.008, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.006, 50), dispAmp: 0.007 }));
+  kilt.add(P.box([0, 0.78, -0.14], [0.15, 0.2, 0.012], eul(0.15, 0, 0), 0.008, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.006, 45), dispAmp: 0.007 }));
+  kilt.pair((s) => P.box([s * 0.19, 0.86, 0.0], [0.012, 0.11, 0.12], eul(0, 0, s * -0.2), 0.008, { bone: 'pelvis', mat: leather, disp: DISP.stone(0.002, 30), dispAmp: 0.002 }));
+  kilt.add(tatter(0.6, 0.08, 25, { bone: 'pelvis' }));
+  // ---- weapons (right fist grips along +Z)
+  const G = [-0.965, 1.425, 0.02];
+  const axe = new Part('axe', { smooth: 0, share: 0.5 });
+  axe.add(P.cap(add(G, [0, 0, -0.35]), add(G, [0, 0, 0.75]), 0.022, 0.02, { bone: 'hand_r', mat: wood, kit: 0b0111 }));
+  axe.add(P.torus(add(G, [0, 0, 0.58]), 1, 0.012, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0111 }, [0.026, 0.026]));
+  // bearded crescent blade at the head; blade toward +X of the right hand (= up when the arm hangs)
+  axe.add(P.fn((x, y, z) => {
+    const px = x - G[0], py = y - G[1], pz = z - (G[2] + 0.62);
+    const r = Math.hypot(px - 0.05, pz) - 0.21; // outer arc
+    const slab = Math.abs(py) - 0.014 + 0.01 * Math.min(1, Math.max(0, (Math.hypot(px, pz) - 0.08) / 0.15));
+    const half = -px + 0.015;
+    const inner = 0.13 - Math.hypot(px - 0.21, pz + 0.12); // carve the beard curve below
+    const inner2 = 0.13 - Math.hypot(px - 0.21, pz - 0.14);
+    return Math.max(r, slab, half, inner, inner2);
+  }, [G[0] - 0.05, G[1] - 0.05, G[2] + 0.35, G[0] + 0.3, G[1] + 0.05, G[2] + 0.9], { bone: 'hand_r', mat: steel, kit: 0b0111 }));
+  axe.add(chain([add(G, [-0.01, 0, 0.62]), add(G, [-0.15, 0, 0.6])], 0.03, 0.004, { bone: 'hand_r', mat: iron, kit: 0b0111 }));
+  const cleaver = new Part('cleaver', { smooth: 0, share: 0.4 });
+  cleaver.add(P.cap(add(G, [0, 0, -0.12]), add(G, [0, 0, 0.12]), 0.024, 0.022, { bone: 'hand_r', mat: wood, kit: 0b1000 }));
+  cleaver.add(P.box(add(G, [0.06, 0, 0.45]), [0.1, 0.01, 0.3], null, 0.006, { bone: 'hand_r', mat: steel, kit: 0b1000 }));
+  cleaver.add(P.plane(add(G, [0.16, 0, 0.75]), [0.55, 0, 0.83], { op: 'int', bone: 'hand_r' }));
+  const shield = new Part('shield', { smooth: 0, share: 0.4 });
+  // round shield strapped to the outer forearm (back of the arm faces +Y in the T-pose)
+  shield.add(P.cap([0.68, 1.5, 0.0], [0.68, 1.54, 0.0], 0.33, 0.3, { bone: 'lowerarm_l', mat: wood, kit: 0b1000, disp: DISP.hide(0.004, 30), dispAmp: 0.004 }));
+  shield.add(P.torus([0.68, 1.52, 0.0], 1, 0.025, null, { bone: 'lowerarm_l', mat: iron, kit: 0b1000 }, [0.32, 0.32]));
+  shield.add(P.sphere([0.68, 1.55, 0.0], 0.07, { bone: 'lowerarm_l', mat: steel, kit: 0b1000 }));
+  return {
+    kind: 'orc', height: 1.9, rig, voxel: 0.0055,
+    parts: [body, gear, kilt, axe, cleaver, shield],
+    lod0: 6500, lod1: 800, gradLo: 0.6, gradTop: 0.85,
+  };
+}
