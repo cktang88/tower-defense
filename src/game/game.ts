@@ -198,6 +198,7 @@ export class Game {
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // golems repair the palisades
+    for (const p of this.world.posts) { const hp = this.postHp(); for (const so of p.soldiers) { so.maxHp = Math.max(so.maxHp, hp); so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; } p.dmg = Math.max(p.dmg, this.postDmg()); }
     const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
     if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
@@ -419,6 +420,20 @@ export class Game {
     this.emit();
   }
 
+  postCost() { return 160 + 80 * this.world.posts.length; }
+  postHp() { return Math.round(220 * (1 + this.nextWaveNumber * 0.22)); }
+  postDmg() { return Math.round(26 * (1 + this.nextWaveNumber * 0.18)); }
+  placePost(x: number, z: number): boolean {
+    const w = this.world;
+    if (!w.canPost(x, z)) { this.toast(w.posts.length >= 4 ? 'At most 4 militia posts' : 'Militia hold a road, away from bridges, the gate and other posts', 'bad'); return false; }
+    const cost = this.postCost();
+    if (w.gold < cost) { this.toast(`A militia post costs ${cost} gold`, 'bad'); return false; }
+    w.gold -= cost;
+    w.placePost(x, z, this.postHp(), this.postDmg());
+    this.toast('Militia muster on the road', 'good');
+    this.emit();
+    return true;
+  }
   barricadeCost() { return 50 + 25 * this.world.barricades.length; }
   barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
   placeBarricade(x: number, z: number): boolean {
@@ -598,6 +613,7 @@ export class Game {
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
+        posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
       }));
     } catch { /* ignore */ }
@@ -627,6 +643,7 @@ export class Game {
         this.discover(t);
       }
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
+      for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
       r.plan = this.planFor(this.nextWaveNumber, r.seed);
       this.meta.runs--; // newRun counted it
       this.emit();

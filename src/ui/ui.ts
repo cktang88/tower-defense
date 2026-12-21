@@ -218,6 +218,7 @@ export class UI {
           <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Shatter<small>${h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '<kbd>R</kbd>'}</small></button>
           <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold<small>${h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '<kbd>H</kbd>'}</small></button>
           <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Wall<small>${w.barricades.length >= 6 ? 'max 6' : `<kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()}`}</small></button>
+          <button class="btn small ${this.state.arming === 'post' ? 'on' : ''} ${w.gold < this.game.postCost() || w.posts.length >= 4 ? 'disabled' : ''}" data-act="post" title="Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.">⚔ Militia<small>${w.posts.length >= 4 ? 'max 4' : `<kbd>M</kbd> <i class="coin"></i>${this.game.postCost()}`}</small></button>
         </div>`);
     }
     this.set('abilities', `${g.abilities.map((a) => {
@@ -248,7 +249,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 
@@ -301,6 +302,7 @@ export class UI {
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
         <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
+        <li><b>Militia (M)</b>: click a road to post three spearmen who hold the line and return after falling.</li>
         <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
         <li><b>Harvest</b> elite champions for <b>Cores</b> and socket two into any tower. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
@@ -520,6 +522,7 @@ export class UI {
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
+      case 'post': st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; break;
       case 'barricade': st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; break;
       case 'hshatter': g.world.heroShatter(); break;
       case 'hhold': g.world.heroHold(); break;

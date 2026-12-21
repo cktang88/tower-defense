@@ -14,6 +14,7 @@ import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
 import { HeroRenderer } from './render/hero';
 import { BarricadeRenderer } from './render/barricades';
+import { MilitiaRenderer } from './render/militia';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { flags } from './flags';
@@ -71,6 +72,7 @@ class App {
   fx!: FxRenderer;
   hero!: HeroRenderer;
   palisades!: BarricadeRenderer;
+  militia!: MilitiaRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
   sfx = new Sfx();
@@ -99,6 +101,7 @@ class App {
     this.towers = new TowerRenderer(this.engine);
     this.hero = new HeroRenderer(this.engine);
     this.palisades = new BarricadeRenderer(this.engine);
+    this.militia = new MilitiaRenderer(this.engine);
     this.fx = new FxRenderer(this.engine);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     try { this.fx.prewarm(); } catch { /* optional */ }
@@ -261,6 +264,7 @@ class App {
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'r') { if (!g.world.heroShatter()) g.toast('Earthshatter is not ready', 'bad'); }
       else if (k === 'h') { if (!g.world.heroHold()) g.toast('Hold the Line is not ready', 'bad'); }
+      else if (k === 'm') { st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; }
       else if (k === 'b') { st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; }
       else if (k === 'g') { st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; }
       else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
@@ -308,6 +312,11 @@ class App {
     const g = this.game, st = this.ui.state;
     if (st.screen !== 'game' || !this.groundValid) return;
     const { x, z } = this.ground;
+    if (st.arming === 'post') {
+      if (g.placePost(x, z)) { this.sfx.play('build'); st.arming = null; }
+      this.ui.render();
+      return;
+    }
     if (st.arming === 'barricade') {
       if (g.placeBarricade(x, z)) { this.sfx.play('build'); if (!this.rig.keys.has('shift')) st.arming = null; }
       this.ui.render();
@@ -452,6 +461,7 @@ class App {
     this.towers.sync(w.towers, simDt, time);
     this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
     this.palisades.update(w, time);
+    this.militia.update(w, time, this.engine.camera);
     this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {

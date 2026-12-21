@@ -315,3 +315,25 @@ test('resonance crystals amplify neighbouring towers', () => {
   assert.equal(a.resonance, 0);
   assert.ok(Math.abs(a.stats.damage - d0) < 1e-6);
 });
+
+test('militia hold the road, kill foes, fall and respawn', () => {
+  const w = new World(generateMap(5), 5);
+  w.heroEnabled = false;
+  const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
+  require_pathPoint(w.map.paths[0], 40, p);
+  assert.ok(w.canPost(p.x, p.z));
+  const post = w.placePost(p.x, p.z, 200, 40);
+  assert.ok(!w.canPost(p.x + 2, p.z));
+  for (let k = 0; k < 30; k++) w.spawn(ENEMY_INDEX.goblin, 0, 0, 3, 20 + k * 0.4);
+  let kills = 0, died = false, respawned = false, maxS = 0;
+  for (let t = 0; t < 60 * 30; t++) {
+    w.tick(1 / 30);
+    kills = post.soldiers.reduce((s2, so) => s2 + so.kills, 0);
+    if (post.soldiers.some((so) => so.respawn > 0)) died = true;
+    if (died && post.soldiers.every((so) => so.respawn <= 0)) respawned = true;
+    if (t < 5 * 30) for (let i = 0; i < w.eS.length; i++) if (w.eAlive[i] && w.ePath[i] === 0) maxS = Math.max(maxS, w.eS[i]);
+  }
+  assert.ok(kills > 3, `militia killed ${kills}`);
+  assert.ok(maxS < 44, `front held for the first seconds (furthest ${maxS.toFixed(1)})`);
+  assert.ok(!died || respawned, 'fallen soldiers return');
+});

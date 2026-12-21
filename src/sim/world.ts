@@ -88,6 +88,9 @@ export interface RunStats {
 
 const newDmgRecord = (): Record<ElementId, number> => ({ fire: 0, frost: 0, lightning: 0, gravity: 0, poison: 0, arcane: 0, gold: 0 });
 
+export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number }
+export interface Post { id: number; x: number; z: number; dmg: number; soldiers: Soldier[] }
+
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -143,6 +146,9 @@ export class World implements HordeView {
   /** Thronefall-style barricades across the road: ground foes must break through */
   barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number }[] = [];
   private barricadeId = 1;
+  /** Kingdom Rush-style militia posts: 3 soldiers hold a rally point on the road, fight, and respawn */
+  posts: Post[] = [];
+  private postId = 1;
   heroEnabled = true;
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
@@ -383,6 +389,19 @@ export class World implements HordeView {
           }
           if (blocked) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
         }
+        if (this.posts.length && !this.eBuried[i] && !this.eAir[i]) {
+          let engaged = false;
+          for (const p of this.posts) for (const so of p.soldiers) {
+            if (so.respawn > 0) continue;
+            const ds = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
+            if (ds > 1.7 * 1.7) continue;
+            so.hp -= Math.min(6, def.mass) * (5 + this.time * 0.005) * dt;
+            so.hitT = 0.15;
+            engaged = true;
+            break;
+          }
+          if (engaged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
+        }
         const hh = this.hero;
         if (hh.hold > 0 && hh.respawn <= 0) {
           const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
@@ -519,6 +538,64 @@ export class World implements HordeView {
     this.barricades.push(b);
     this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
     return b;
+  }
+
+  canPost(x: number, z: number): boolean {
+    if (!Number.isFinite(x + z) || roadAt(this.map, x, z) < 0.5 || this.bridgeAt(x, z) >= 0) return false;
+    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
+    for (const p of this.posts) if (Math.hypot(p.x - x, p.z - z) < 10) return false;
+    return this.posts.length < 4;
+  }
+
+  placePost(x: number, z: number, hp: number, dmg: number): Post {
+    const soldiers: Soldier[] = [];
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const ox = Math.sin(a) * 1.6, oz = Math.cos(a) * 1.6;
+      soldiers.push({ x: x + ox, z: z + oz, ox, oz, yaw: 0, hp, maxHp: hp, respawn: 0, cd: k * 0.25, target: -1, hitT: 0, swing: 0, kills: 0 });
+    }
+    const p: Post = { id: this.postId++, x, z, dmg, soldiers };
+    this.posts.push(p);
+    this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: false });
+    return p;
+  }
+
+  private updatePosts(dt: number) {
+    for (const p of this.posts) for (const so of p.soldiers) {
+      so.hitT = Math.max(0, so.hitT - dt);
+      so.swing = Math.max(0, so.swing - dt * 3);
+      if (so.respawn > 0) {
+        so.respawn -= dt;
+        if (so.respawn <= 0) { so.hp = so.maxHp; so.x = p.x + so.ox; so.z = p.z + so.oz; }
+        continue;
+      }
+      if (so.hp <= 0) { so.respawn = 10; so.target = -1; this.events.push({ t: 'land', x: so.x, y: heightAt(this.map, so.x, so.z), z: so.z, heavy: false }); continue; }
+      so.hp = Math.min(so.maxHp, so.hp + so.maxHp * 0.02 * dt);
+      // keep or pick a target near the rally point
+      let t = so.target;
+      if (t >= 0 && (!this.eAlive[t] || this.eAir[t] || (this.eX[t] - p.x) ** 2 + (this.eZ[t] - p.z) ** 2 > 9 * 9)) t = -1;
+      if (t < 0) {
+        this.near(so.x, so.z, 7);
+        let bd = 1e9;
+        for (const i of this.query) {
+          if (!this.eAlive[i] || this.eAir[i] || this.eBuried[i] || this.ePath[i] < 0) continue;
+          const d = (this.eX[i] - so.x) ** 2 + (this.eZ[i] - so.z) ** 2;
+          if (d < bd) { bd = d; t = i; }
+        }
+      }
+      so.target = t;
+      const gx = t >= 0 ? this.eX[t] : p.x + so.ox, gz = t >= 0 ? this.eZ[t] : p.z + so.oz;
+      const dx = gx - so.x, dz = gz - so.z, d = Math.hypot(dx, dz);
+      if (d > (t >= 0 ? 1.3 : 0.2)) { const st = Math.min(d, 5 * dt); so.x += (dx / d) * st; so.z += (dz / d) * st; }
+      if (d > 0.05) so.yaw = Math.atan2(dx, dz);
+      so.cd -= dt;
+      if (t >= 0 && d < 1.9 && so.cd <= 0) {
+        so.cd = 0.8; so.swing = 1;
+        const before = this.eAlive[t];
+        this.hurt(t, p.dmg, 'arcane', 0, false, 1);
+        if (before && !this.eAlive[t]) so.kills++;
+      }
+    }
   }
 
   /** order the golem to a rally point */
@@ -1796,6 +1873,7 @@ export class World implements HordeView {
     this.updateEnemies(dt);
     this.rebuildGrid();
     if (this.heroEnabled) this.updateHero(dt);
+    if (this.posts.length) this.updatePosts(dt);
     this.updateTowers(dt);
     this.updateProjectiles(dt);
     this.updateFields(dt);
