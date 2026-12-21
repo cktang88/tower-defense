@@ -168,6 +168,7 @@ class App {
     this.ui.state.screen = 'game';
     this.ui.state.placing = null; this.ui.state.selected = null;
     this.buildWorld();
+    this.towers.prewarmBlueprints(g.run.blueprints);
     this.rig.target.set(0, 0, -10);
     this.rig.wantDist = 62;
     this.rig.target.set(0, 0, -2);
