@@ -148,6 +148,9 @@ export class World implements HordeView {
   private barricadeId = 1;
   /** Kingdom Rush-style militia posts: 3 soldiers hold a rally point on the road, fight, and respawn */
   posts: Post[] = [];
+  /** economy buildings: Smelters pay gold at the end of each wave */
+  smelters: { id: number; x: number; z: number; paid: number }[] = [];
+  smelterId = 1;
   private postId = 1;
   heroEnabled = true;
   /** messages for the game layer to show (boss phases etc.) */

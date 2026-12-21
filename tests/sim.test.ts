@@ -354,3 +354,19 @@ test('every delivery has its own signature path at each tier', async () => {
   }
   assert.equal(SIGNATURE_SPECS.length, 24);
 });
+
+test('smelters pay gold after each wave and block building', async () => {
+  const store: Record<string, string> = {};
+  (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  const { Game } = await import('../src/game/game');
+  const g = new Game();
+  g.newRun(11);
+  g.world.gold = 2000;
+  let spot: { x: number; z: number } | null = null;
+  for (let x = -60; x < 60 && !spot; x += 3) for (let z = -60; z < 60 && !spot; z += 3) if (g.canPlace(x, z)) spot = { x, z };
+  assert.ok(spot && g.placeSmelter(spot.x, spot.z));
+  assert.ok(!g.canPlace(spot!.x + 1, spot!.z), 'no tower on top of a smelter');
+  const before = g.world.gold;
+  g.run.wave = 3; (g as any).finishWave(true);
+  assert.equal(g.world.gold - before >= g.smelterIncome(), true);
+});

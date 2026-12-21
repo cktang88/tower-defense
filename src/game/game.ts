@@ -199,6 +199,12 @@ export class Game {
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // golems repair the palisades
     for (const p of this.world.posts) { const hp = this.postHp(); for (const so of p.soldiers) { so.maxHp = Math.max(so.maxHp, hp); so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; } p.dmg = Math.max(p.dmg, this.postDmg()); }
+    if (this.world.smelters.length) {
+      const inc = this.smelterIncome();
+      for (const m of this.world.smelters) { m.paid += inc; this.world.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); }
+      this.world.gold += inc * this.world.smelters.length;
+      if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good');
+    }
     const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
     if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
@@ -310,6 +316,23 @@ export class Game {
   canPlace(x: number, z: number): boolean {
     if (!canBuild(this.map, x, z)) return false;
     for (const t of this.world.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
+    for (const m of this.world.smelters) if ((m.x - x) ** 2 + (m.z - z) ** 2 < 4.5 * 4.5) return false;
+    return true;
+  }
+
+  // ------------------------------------------------------------------ economy
+  smelterCost() { return 180 + 120 * this.world.smelters.length; }
+  smelterIncome() { return 25 + 10 * Math.max(1, this.run.wave); }
+  placeSmelter(x: number, z: number): boolean {
+    const w = this.world;
+    if (w.smelters.length >= 4) { this.toast('At most 4 smelters', 'bad'); return false; }
+    if (!this.canPlace(x, z)) { this.toast('Smelters need open buildable ground', 'bad'); return false; }
+    const cost = this.smelterCost();
+    if (w.gold < cost) { this.toast(`A smelter costs ${cost} gold`, 'bad'); return false; }
+    w.gold -= cost;
+    w.smelters.push({ id: w.smelterId++, x, z, paid: 0 });
+    this.toast(`Smelter raised: +${this.smelterIncome()} gold after each wave`, 'good');
+    this.emit();
     return true;
   }
 
@@ -613,6 +636,7 @@ export class Game {
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
+        smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
       }));
@@ -644,6 +668,7 @@ export class Game {
       }
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
+      for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
       r.plan = this.planFor(this.nextWaveNumber, r.seed);
       this.meta.runs--; // newRun counted it
       this.emit();

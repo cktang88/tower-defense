@@ -141,7 +141,7 @@ export class UI {
         <div class="mods">${b.mods.map((m) => MODS[m].icon).join(' ')}${b.when !== 'none' ? ` · ${TRIGGER_WHEN[b.when].icon}${TRIGGER_WHAT[b.what].icon}` : ''}</div>
         <div class="cs"><i class="coin"></i> ${cost}</div></div><span class="key">${i + 1}</span></div>`;
     }).join('');
-    this.set('blueprints', `<h3>Blueprints</h3>${bps}<button class="btn" data-act="forge-bp" data-arg="${this.state.placing ?? 0}">⚒ Arcane Forge (F)</button>`);
+    this.set('blueprints', `<h3>Blueprints</h3>${bps}<button class="btn" data-act="forge-bp" data-arg="${this.state.placing ?? 0}">⚒ Arcane Forge (F)</button><button class="btn small ${this.state.arming === 'smelter' ? 'on' : ''} ${w.gold < this.game.smelterCost() || w.smelters.length >= 4 ? 'disabled' : ''}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4.">⛏ Smelter ${w.smelters.length >= 4 ? '<small>max 4</small>' : `<kbd>K</kbd> <i class="coin"></i>${this.game.smelterCost()}`}</button>`);
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -250,7 +250,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 
@@ -303,6 +303,7 @@ export class UI {
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
         <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
+        <li><b>Smelters (K)</b>: build on open ground; each pours gold after every wave (more each wave). Max 4.</li>
         <li><b>Militia (M)</b>: click a road to post three spearmen who hold the line and return after falling.</li>
         <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
         <li><b>Harvest</b> elite champions for <b>Cores</b> and socket two into any tower. At levels 3/6/9 towers <b>specialise</b>.</li>
@@ -523,6 +524,7 @@ export class UI {
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
+      case 'smelter': st.arming = st.arming === 'smelter' ? null : 'smelter'; st.placing = null; st.selected = null; break;
       case 'post': st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; break;
       case 'barricade': st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; break;
       case 'hshatter': g.world.heroShatter(); break;
