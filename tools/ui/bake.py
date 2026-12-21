@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""Bake the Cataclysm Foundry UI skin: 9-slice frames, tiles, orbs, sockets, buttons, cursor and icons.
+
+    npm i --prefix /tmp/rv @resvg/resvg-js            # SVG rasteriser, not a project dependency
+    RESVG_DIR=/tmp/rv python3 tools/ui/bake.py [only...]
+
+Inputs (downloaded once into ~/.cache/cf-ui):
+  * game-icons.net SVGs (github.com/game-icons/icons, CC BY 3.0; authors per folder) -> icons/*.webp
+  * ambientCG 1K PBR scans (CC0): albedo + normal maps shaded into metal, leather, stone, paper and cloth.
+Everything is lit here, in numpy, with one top-left key light: height maps (bevels, rivets, hammer dimples,
+filigree) -> normals -> diffuse + specular + fake environment reflection. The game only lays the bitmaps out.
+Outputs go to public/assets/ui/ as name.webp (1x) and name@2x.webp (2x); src/ui/skin.css is generated.
+"""
+import io, json, math, os, subprocess, sys, tempfile, urllib.request, zipfile
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, 'public', 'assets', 'ui')
+CACHE = os.path.expanduser('~/.cache/cf-ui')
+TMP = tempfile.mkdtemp(prefix='cfui-')
+os.makedirs(OUT, exist_ok=True); os.makedirs(os.path.join(OUT, 'icons'), exist_ok=True); os.makedirs(CACHE, exist_ok=True)
+RNG = np.random.default_rng(7)
+ONLY = set(sys.argv[1:])
+CSS: list[str] = []
+
+# ----------------------------------------------------------------------------- sources
+ACG = ['Metal053C', 'Metal055A', 'Metal035', 'Leather026', 'Leather037', 'Rock030', 'Paper005', 'Fabric026', 'Metal038']
+
+def acg(asset, kind='Color', size=512):
+    d = os.path.join(CACHE, asset)
+    if not os.path.isdir(d):
+        url = f'https://ambientcg.com/get?file={asset}_1K-JPG.zip'
+        print('fetch', url)
+        data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'cf-ui-baker'})).read()
+        zipfile.ZipFile(io.BytesIO(data)).extractall(d)
+    f = [x for x in os.listdir(d) if x.endswith(f'_{kind}.jpg')][0]
+    im = Image.open(os.path.join(d, f)).convert('RGB').resize((size, size), Image.LANCZOS)
+    return np.asarray(im, np.float32) / 255
+
+def gameicons():
+    d = os.path.join(CACHE, 'game-icons')
+    if not os.path.isdir(d):
+        subprocess.check_call(['git', 'clone', '-q', '--depth', '1', 'https://github.com/game-icons/icons.git', d])
+    return d
+
+def rasterize(jobs):
+    man = os.path.join(TMP, 'jobs.json')
+    json.dump(jobs, open(man, 'w'))
+    subprocess.check_call(['node', os.path.join(ROOT, 'tools', 'ui', 'rasterize.mjs'), man])
+
+_n = [0]
+def svgmask(body, w, h):
+    """White shapes in an SVG body (viewBox = w x h px) -> float alpha (h, w)."""
+    _n[0] += 1
+    p = os.path.join(TMP, f'm{_n[0]}')
+    open(p + '.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{body}</svg>')
+    rasterize([{'in': p + '.svg', 'out': p + '.png', 'w': w, 'h': h}])
+    return np.asarray(Image.open(p + '.png').convert('RGBA'), np.float32)[..., 3] / 255
+
+# ----------------------------------------------------------------------------- image maths
+def blur(a, r, wrap=False):
+    """Approximate gaussian: three box blurs (separable, cumsum)."""
+    if r <= 0: return a
+    a = a.astype(np.float32)
+    k = max(1, int(round(r)))
+    for _ in range(3):
+        for ax in (0, 1):
+            pad = [(0, 0)] * a.ndim; pad[ax] = (k + 1, k)
+            p = np.pad(a, pad, mode='wrap' if wrap else 'edge')
+            c = np.cumsum(p, axis=ax)
+            n = a.shape[ax]
+            hi = c.take(range(2 * k + 1, 2 * k + 1 + n), axis=ax)
+            lo = c.take(range(0, n), axis=ax)
+            a = (hi - lo) / (2 * k + 1)
+    return a
+
+def erode_steps(m, n):
+    """Distance-to-edge (in px, capped at n) of a 0..1 mask via repeated 3x3 erosion."""
+    im = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8))
+    acc = np.zeros(m.shape, np.float32)
+    cur = im
+    for _ in range(n):
+        acc += np.asarray(cur, np.float32) / 255
+        cur = cur.filter(ImageFilter.MinFilter(3))
+    return acc
+
+def bevel(m, w, kind='round'):
+    """Height profile rising over w px from the mask edge: 'round' (pillow), 'flat' (chamfer)."""
+    d = np.clip(erode_steps(m, w) / w, 0, 1)
+    if kind == 'round': return np.sqrt(1 - (1 - d) ** 2)
+    if kind == 'flat': return d
+    return d * d * (3 - 2 * d)
+
+def dome(shape, cx, cy, r):
+    h, w = shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    q = 1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r)
+    return np.sqrt(np.clip(q, 0, 1))
+
+def fbm(shape, scale, octaves=4, seed=0, wrap=True):
+    rng = np.random.default_rng(seed)
+    h, w = shape
+    out = np.zeros(shape, np.float32); amp = 1; tot = 0
+    for o in range(octaves):
+        r = max(1, scale / (2 ** o))
+        out += blur(rng.standard_normal(shape).astype(np.float32), r, wrap) * amp * r ** 0.5
+        tot += amp; amp *= 0.5
+    out -= out.mean(); out /= (np.abs(out).max() + 1e-6)
+    return out
+
+def hammered(size, cells, seed=1):
+    """Tileable hammer-peen dimples: squared distance to the nearest of `cells` jittered points (F1)."""
+    rng = np.random.default_rng(seed)
+    pts = rng.random((cells, 2)) * size
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
+    d = np.full((size, size), 1e9, np.float32)
+    for px, py in pts:
+        dx = np.abs(x - px); dx = np.minimum(dx, size - dx)
+        dy = np.abs(y - py); dy = np.minimum(dy, size - dy)
+        d = np.minimum(d, dx * dx + dy * dy)
+    d = np.sqrt(d); r = size / math.sqrt(cells) * 0.62
+    return np.clip(d / r, 0, 1.3) ** 2  # bowls with ridges
+
+LIGHT = np.array([-0.42, -0.62, 0.66], np.float32); LIGHT /= np.linalg.norm(LIGHT)
+HALF = LIGHT + np.array([0, 0, 1], np.float32); HALF /= np.linalg.norm(HALF)
+
+def normals(h, strength, nmap=None, nstrength=1.0):
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * strength
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * strength
+    n = np.stack([-gx, -gy, np.ones_like(h)], -1)
+    if nmap is not None:  # OpenGL normal map (y up) -> image space (y down)
+        t = nmap * 2 - 1
+        n[..., 0] += t[..., 0] * nstrength; n[..., 1] -= t[..., 1] * nstrength
+    return n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+def shade(albedo, n, metal=0.0, rough=0.5, ao=None, amb=0.28, env=0.0):
+    if np.ndim(metal) == 2: metal = metal[..., None]
+    diff = np.clip(n @ LIGHT, 0, 1)[..., None]
+    p = 4 + (1 - rough) * 90
+    spec = (np.clip(n @ HALF, 0, 1) ** p)[..., None] * (1 - rough) * 1.6
+    up = np.clip(-n[..., 1], -1, 1)[..., None]  # facing up -> sees the bright "sky"
+    refl = (0.55 + 0.45 * up) * env
+    base = albedo * (amb + diff * (1 - amb) * (1 - 0.55 * metal))
+    tint = albedo * metal + (1 - metal)
+    col = base + albedo * refl * metal + spec * tint * (0.35 + 0.65 * metal)
+    if ao is not None: col *= ao[..., None]
+    return np.clip(col, 0, 1)
+
+def ao_of(h, r, k=1.6):
+    return np.clip(1 - np.clip(blur(h, r) - h, 0, None) * k, 0.25, 1)
+
+def lerp(a, b, t): return a + (b - a) * t
+def hexc(s): s = s.lstrip('#'); return np.array([int(s[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
+def grad(t, stops):
+    """t (h,w) in 0..1 -> rgb through colour stops [(pos, '#hex')]."""
+    t = np.clip(t, 0, 1)[..., None]
+    out = np.zeros(t.shape[:2] + (3,), np.float32) + hexc(stops[0][1])
+    for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+        f = np.clip((t - p0) / max(p1 - p0, 1e-6), 0, 1)
+        out = np.where(t >= p0, lerp(hexc(c0), hexc(c1), f), out)
+    return out
+
+def fit(tex, h, w):
+    """Tile a square texture over (h, w)."""
+    th, tw = tex.shape[:2]
+    return np.tile(tex, (h // th + 1, w // tw + 1, 1))[:h, :w]
+
+def over(dst_rgb, dst_a, src_rgb, src_a):
+    a = src_a[..., None]
+    out_a = src_a + dst_a * (1 - src_a)
+    rgb = (src_rgb * a + dst_rgb * dst_a[..., None] * (1 - a)) / np.maximum(out_a[..., None], 1e-6)
+    return rgb, out_a
+
+def save(name, rgb, a=None, lossless=False, q=88, sub='', png=False):
+    """Write name@2x (as baked) and name (half size)."""
+    if a is None: a = np.ones(rgb.shape[:2], np.float32)
+    arr = np.dstack([np.clip(rgb, 0, 1), np.clip(a, 0, 1)])
+    im = Image.fromarray((arr * 255 + 0.5).astype(np.uint8), 'RGBA')
+    d = os.path.join(OUT, sub)
+    small = im.convert('RGBa').resize((im.width // 2, im.height // 2), Image.LANCZOS).convert('RGBA')
+    ext = 'png' if png else 'webp'
+    kw = {} if png else ({'lossless': True} if lossless else {'quality': q, 'method': 6})
+    im.save(os.path.join(d, f'{name}@2x.{ext}'), **kw)
+    small.save(os.path.join(d, f'{name}.{ext}'), **kw)
+    return im.size
+
+def css_url(name, sub='', ext='webp'):
+    p = f'/assets/ui/{sub}{name}'
+    return f'image-set(url("{p}.{ext}") 1x, url("{p}@2x.{ext}") 2x)'
+
+# ----------------------------------------------------------------------------- materials
+def mat_iron(size=512, seed=3):
+    alb = acg('Metal053C', size=size)
+    g = alb.mean(-1, keepdims=True)
+    rust = np.clip((alb[..., :1] - alb[..., 2:3]) * 3, 0, 1)  # the orange spots in the scan
+    base = lerp(hexc('#2b2b2f'), hexc('#3a3634'), g) * 0.9
+    base = lerp(base, hexc('#4a2a18'), rust * 0.45)
+    hmm = hammered(size, 46, seed)
+    h = hmm * 3.2 + fbm((size, size), 3, 3, seed) * 0.35
+    return base, h
+
+def mat_bronze(shape, seed=5):
+    hh, ww = shape
+    st = fit(acg('Metal055A', size=256), hh, ww).mean(-1)
+    t = st * 0.6 + 0.2 + fbm(shape, 30, 3, seed) * 0.15
+    col = grad(t, [(0, '#2a1a0e'), (0.35, '#5e3c1c'), (0.6, '#8a5f2c'), (0.85, '#a87e3e'), (1, '#d0aa66')])
+    grime = np.clip(0.78 + fbm(shape, 12, 4, seed + 1) * 0.3, 0.5, 1.1)
+    return col * grime[..., None]
+
+def tile_tex(name, rgb, h, strength, nmap=None, metal=0.4, rough=0.55, env=0.4, amb=0.3, nstr=1.0):
+    n = normals(h, strength, nmap, nstr)
+    col = shade(rgb, n, metal=metal, rough=rough, ao=ao_of(h, 6, 0.5), env=env, amb=amb)
+    save(name, col, q=86)
+    CSS.append(f'--tex-{name.replace("tex-", "")}: {css_url(name)};')
+    return col
+
+def bake_tiles():
+    s = 512
+    rgb, h = mat_iron(s)
+    tile_tex('tex-iron', rgb, h, 1.4, acg('Metal038', 'NormalGL', s), metal=0.75, rough=0.5, env=0.45, amb=0.32, nstr=2)
+    # blackened leather for cards and consoles
+    lc = acg('Leather037', size=s)
+    rgb = lerp(hexc('#1d130e'), hexc('#3a2618'), lc.mean(-1, keepdims=True) * 1.4)
+    tile_tex('tex-leather', rgb, fbm((s, s), 2, 2, 9) * 0.4, 1, acg('Leather037', 'NormalGL', s), metal=0, rough=0.7, env=0, amb=0.45, nstr=2.5)
+    # dark stone for the hotbar console and socket wells
+    rc = acg('Rock030', size=s)
+    rgb = rc * np.array([0.62, 0.58, 0.56], np.float32) * 0.85
+    tile_tex('tex-stone', rgb, np.zeros((s, s), np.float32), 1, acg('Rock030', 'NormalGL', s), metal=0, rough=0.75, env=0, amb=0.4, nstr=1.6)
+
+# ----------------------------------------------------------------------------- 9-slice frames
+def iron_lip_shadow(shape, inner, ramp):
+    """Alpha of the soft shadow the frame casts onto the plate, from `inner` px inward over `ramp` px."""
+    h, w = shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    d = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) - inner
+    return np.clip(1 - d / ramp, 0, 1) ** 1.6 * (d >= 0)
+
+def frame_iron(name='frame-iron', S=192, B=40):
+    """Plate frame: bronze-strapped edge, riveted square corner caps, inner lip and shadow; centre transparent."""
+    sh = (S, S)
+    band = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M2 2H{S-2}V{S-2}H2Z M22 22V{S-22}H{S-22}V22Z"/>', S, S)
+    lip = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M20 20H{S-20}V{S-20}H20Z M29 29V{S-29}H{S-29}V29Z"/>', S, S)
+    caps = ''.join(f'<rect x="{x}" y="{y}" width="36" height="36"/>' for x in (0, S - 36) for y in (0, S - 36))
+    cap = svgmask(f'<g fill="#fff">{caps}</g>', S, S)
+    capin = ''.join(f'<path d="M{x+18} {y+6} L{x+30} {y+18} L{x+18} {y+30} L{x+6} {y+18}Z"/>' for x in (0, S - 36) for y in (0, S - 36))
+    capd = svgmask(f'<g fill="#fff">{capin}</g>', S, S)
+    rgb_b = mat_bronze(sh)
+    iron, hm = mat_iron(S)
+    h = bevel(band, 6) * 4 + bevel(cap, 5) * 5 + bevel(capd, 4) * 2.5 + hm * 0.25
+    h = np.maximum(h, lip * 1.0)
+    rv = np.zeros(sh, np.float32)
+    rivets = [(18, 18), (S - 18, 18), (18, S - 18), (S - 18, S - 18)]
+    rivets += [(S / 2, 11), (S / 2, S - 11), (11, S / 2), (S - 11, S / 2)]
+    for cx, cy in rivets:
+        rv = np.maximum(rv, dome(sh, cx, cy, 7 if cx in (18, S - 18) and cy in (18, S - 18) else 5.5))
+    h = h + rv * 6
+    n = normals(h, 1.6)
+    metal_mask = np.clip(band + cap + rv, 0, 1)
+    brz = np.clip(cap + rv, 0, 1)
+    alb = lerp(iron * 0.8, iron * 1.35 + 0.03, band[..., None])  # blackened steel strap
+    alb = lerp(alb, rgb_b, brz[..., None])
+    col = shade(alb, n, metal=0.85, rough=0.38, ao=ao_of(h, 4, 0.35), env=0.6, amb=0.3)
+    # dark iron lip with a crisp hairline where it meets the plate
+    col = np.where((lip > 0.5)[..., None] & (band < 0.5)[..., None] & (cap < 0.5)[..., None], col * 0.55, col)
+    a = np.clip(band + cap + lip, 0, 1)
+    sh_a = iron_lip_shadow(sh, 29, 11) * 0.75
+    rgb, a = over(np.zeros(sh + (3,), np.float32), sh_a, col, a)
+    save(name, rgb, a, q=90)
+    CSS.append(f'--{name}: {css_url(name)}; --{name}-slice: {B / S * 100:.3f}%;')
+
+def filigree_corner(size):
+    """SVG body for a scrolling bronze corner ornament in the top-left of a size x size box."""
+    s = size
+    return (f'<g fill="none" stroke="#fff" stroke-linecap="round">'
+            f'<path stroke-width="5" d="M6 {s*0.92} V14 Q6 6 14 6 H{s*0.92}"/>'
+            f'<path stroke-width="3.2" d="M16 {s*0.62} C16 34 34 16 {s*0.62} 16"/>'
+            f'<path stroke-width="3" d="M{s*0.62} 16 c10 0 16 8 10 16 c-5 6 -14 2 -11 -5"/>'
+            f'<path stroke-width="3" d="M16 {s*0.62} c0 10 8 16 16 10 c6 -5 2 -14 -5 -11"/>'
+            f'<path stroke-width="2.4" d="M24 24 L{s*0.42} {s*0.42}"/>'
+            f'</g><circle cx="{s*0.42+2}" cy="{s*0.42+2}" r="7" fill="#fff"/>'
+            f'<path fill="#fff" d="M2 2 H30 L2 30Z"/>')
+
+def frame_bronze(name='frame-bronze', S=256, B=64):
+    """Ornate modal frame: twin bronze rails, filigree corner scrolls with a stud, lozenge studs mid-edge."""
+    sh = (S, S)
+    rails = (f'<path fill-rule="evenodd" fill="#fff" d="M4 4H{S-4}V{S-4}H4Z M15 15V{S-15}H{S-15}V15Z"/>'
+             f'<path fill-rule="evenodd" fill="#fff" d="M21 21H{S-21}V{S-21}H21Z M26 26V{S-26}H{S-26}V26Z"/>')
+    rail = svgmask(rails, S, S)
+    corner = filigree_corner(B + 6)
+    orn = ''.join(f'<g transform="translate({tx} {ty}) scale({sx} {sy})">{corner}</g>'
+                  for tx, ty, sx, sy in ((0, 0, 1, 1), (S, 0, -1, 1), (0, S, 1, -1), (S, S, -1, -1)))
+    loz = ''.join(f'<path d="M{x} {y-8} L{x+12} {y} L{x} {y+8} L{x-12} {y}Z" transform="rotate({r} {x} {y})"/>'
+                  for x, y, r in ((S / 2, 9.5, 0), (S / 2, S - 9.5, 0), (9.5, S / 2, 90), (S - 9.5, S / 2, 90)))
+    ornm = svgmask(orn, S, S)
+    lozm = svgmask(f'<g fill="#fff">{loz}</g>', S, S)
+    back = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M0 0H{S}V{S}H0Z M30 30V{S-30}H{S-30}V30Z"/>', S, S)
+    h = bevel(rail, 3) * 3 + bevel(ornm, 3) * 4 + bevel(lozm, 4) * 4
+    for cx, cy in ((S / 2, 9.5), (S / 2, S - 9.5), (9.5, S / 2), (S - 9.5, S / 2)):
+        h += dome(sh, cx, cy, 3.5) * 3
+    metal = np.clip(rail + ornm + lozm, 0, 1)
+    iron, hm = mat_iron(S, 11)
+    h = h + (1 - metal) * hm * 0.2
+    n = normals(h, 1.7)
+    alb = lerp(iron * 0.5, mat_bronze(sh, 8), metal[..., None])
+    col = shade(alb, n, metal=0.9, rough=0.35, ao=ao_of(h, 3, 0.5), env=0.65, amb=0.28)
+    a = np.clip(back + metal, 0, 1)
+    rgb, a = over(np.zeros(sh + (3,), np.float32), iron_lip_shadow(sh, 30, 18) * 0.7, col, a)
+    save(name, rgb, a, q=90)
+    CSS.append(f'--{name}: {css_url(name)}; --{name}-slice: {B / S * 100:.3f}%;')
+
+def frame_tip(name='frame-tip', S=96, B=24):
+    """Diablo-style tooltip slab: translucent ink, bronze rule, inner hairline, diamond corner caps (fill)."""
+    sh = (S, S)
+    rule = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M3 3H{S-3}V{S-3}H3Z M6 6V{S-6}H{S-6}V6Z"/>', S, S)
+    hair = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M10 10H{S-10}V{S-10}H10Z M11.4 11.4V{S-11.4}H{S-11.4}V11.4Z"/>', S, S)
+    caps = ''.join(f'<path d="M{x} {y-9} L{x+9} {y} L{x} {y+9} L{x-9} {y}Z"/>' for x in (6, S - 6) for y in (6, S - 6))
+    cap = svgmask(f'<g fill="#fff">{caps}</g>', S, S)
+    h = bevel(rule, 2) * 2 + bevel(cap, 4) * 4
+    n = normals(h, 1.5)
+    metal = np.clip(rule + cap, 0, 1)
+    col = shade(mat_bronze(sh, 4), n, metal=0.9, rough=0.35, env=0.6)
+    slab = lerp(hexc('#0b0a0d'), hexc('#17131a'), (fbm(sh, 6, 3, 2) * 0.5 + 0.5)[..., None])
+    rgb, a = over(slab, np.full(sh, 0.93, np.float32), col, metal)
+    rgb, a = over(rgb, a, hexc('#8a6a3a') * np.ones(sh + (3,), np.float32), hair * 0.55)
+    save(name, rgb, a, q=90)
+    CSS.append(f'--{name}: {css_url(name)}; --{name}-slice: {B / S * 100:.3f}%;')
+
+def ragged_alpha(shape, inset, amp, seed, wrap=False):
+    h, w = shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    d = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y))
+    d = d + fbm(shape, 10, 4, seed, wrap) * amp + fbm(shape, 2, 2, seed + 1, wrap) * amp * 0.35
+    return d - inset
+
+def frame_parch(name='frame-parch', S=640, B=112):
+    """Burnt-edge parchment sheet (fill): stained paper, ragged charred border, edge curl shading."""
+    sh = (S, S)
+    paper = acg('Paper005', size=S)
+    stain = fbm(sh, 40, 4, 21) * 0.5 + 0.5
+    base = lerp(hexc('#a8895a'), hexc('#e2cfa4'), (paper.mean(-1) * 0.5 + stain * 0.7 - 0.1)[..., None])
+    base *= (0.92 + fbm(sh, 3, 2, 5) * 0.06)[..., None]
+    d = ragged_alpha(sh, 10, 14, 4)
+    burn = np.clip(1 - d / 34, 0, 1) ** 1.4
+    base = lerp(base, hexc('#5a3b24'), burn[..., None] * 0.85)
+    base = lerp(base, hexc('#1a0e06'), (np.clip(1 - d / 10, 0, 1) ** 1.2)[..., None])
+    h = fbm(sh, 18, 3, 6) * 2 + np.clip(d / 40, 0, 1) * 3
+    n = normals(h, 1.2, acg('Paper005', 'NormalGL', S), 2)
+    col = shade(base, n, metal=0, rough=0.85, amb=0.62)
+    a = np.clip(d / 2.5, 0, 1)
+    save(name, col, a, q=86)
+    CSS.append(f'--{name}: {css_url(name)}; --{name}-slice: {B / S * 100:.3f}%;')
+
+def frame_card(name='frame-card', S=320, B=84):
+    """Tarot / relic card frame: bronze outer rail, inner gilt border with arched top corners; centre clear."""
+    sh = (S, S)
+    outer = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M3 3H{S-3}V{S-3}H3Z M16 16V{S-16}H{S-16}V16Z"/>', S, S)
+    inner = svgmask(f'<path fill="none" stroke="#fff" stroke-width="3.5" d="M30 {B+10} V{S-30} H{S-30} V{B+10} '
+                    f'Q{S-30} 30 {S-B-10} 30 H{B+10} Q30 30 30 {B+10}Z"/>', S, S)
+    orn = ''.join(f'<g transform="translate({tx} {ty}) scale({sx} {sy})">{filigree_corner(B)}</g>'
+                  for tx, ty, sx, sy in ((0, 0, 1, 1), (S, 0, -1, 1), (0, S, 1, -1), (S, S, -1, -1)))
+    ornm = svgmask(orn, S, S)
+    metal = np.clip(outer + inner + ornm, 0, 1)
+    h = bevel(outer, 4) * 3.5 + bevel(inner, 2) * 2 + bevel(ornm, 3) * 3.5
+    n = normals(h, 1.6)
+    col = shade(mat_bronze(sh, 12), n, metal=0.9, rough=0.33, ao=ao_of(h, 3, 0.5), env=0.7)
+    shadow = blur(metal, 4) * 0.8
+    rgb, a = over(np.zeros(sh + (3,), np.float32), shadow, col, metal)
+    save(name, rgb, a, q=90)
+    CSS.append(f'--{name}: {css_url(name)}; --{name}-slice: {B / S * 100:.3f}%;')
+
+def bake_frames():
+    frame_iron(); frame_bronze(); frame_tip(); frame_parch(); frame_card()
+
+# ----------------------------------------------------------------------------- buttons, plaques, bars
+def button(name, face, rim, glow=None, pressed=False, hover=False, W=192, H=72, B=24):
+    sh = (H, W)
+    c = 10
+    body = svgmask(f'<path fill="#fff" d="M{c} 0H{W-c}L{W} {c}V{H-c}L{W-c} {H}H{c}L0 {H-c}V{c}Z"/>', W, H)
+    inner = svgmask(f'<path fill="#fff" d="M{c+5} 6H{W-c-5}L{W-6} {c+5}V{H-c-5}L{W-c-5} {H-6}H{c+5}L6 {H-c-5}V{c+5}Z"/>', W, H)
+    iron, hm = mat_iron(256, 17)
+    iron = fit(iron, H, W); hm = fit(hm[..., None], H, W)[..., 0]
+    rimm = np.clip(body - inner, 0, 1)
+    h = bevel(body, 5) * 3 + (bevel(inner, 7, 'smooth') * (-2.5 if pressed else 2.5)) + hm * 0.35 * inner
+    n = normals(h, 1.5)
+    alb = lerp(iron * face, mat_bronze(sh, 3) * rim, rimm[..., None])
+    col = shade(alb, n, metal=0.8, rough=0.4, env=0.55 + (0.2 if hover else 0), amb=0.34 + (0.08 if hover else 0) - (0.08 if pressed else 0))
+    if glow is not None:
+        y = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+        g = (np.clip(1 - erode_steps(inner, 14) / 14, 0, 1) * 0.6 + (y ** 2) * 0.55) * inner
+        col = col + hexc(glow) * g[..., None] * (1.25 if hover else 1.0)
+    save(name, np.clip(col, 0, 1), body, q=90)
+
+def bake_buttons():
+    W, H, B = 192, 72, 24
+    variants = {
+        'btn': dict(face=np.array([1, 1, 1], np.float32), rim=np.array([0.85, 0.85, 0.85], np.float32)),
+        'btn-primary': dict(face=np.array([1.5, 0.75, 0.5], np.float32), rim=np.array([1.15, 1.05, 0.9], np.float32), glow='#c8501a'),
+        'btn-danger': dict(face=np.array([1.3, 0.55, 0.5], np.float32), rim=np.array([0.9, 0.7, 0.6], np.float32), glow='#7a1410'),
+        'btn-on': dict(face=np.array([1.2, 0.9, 0.7], np.float32), rim=np.array([1.3, 1.15, 0.9], np.float32), glow='#ff8a2a'),
+    }
+    for k, v in variants.items():
+        button(k, **v)
+        button(k + '-hover', hover=True, **{**v, 'rim': v['rim'] * 1.2})
+        button(k + '-down', pressed=True, **v)
+    CSS.append(f'--btn-slice: {B / H * 100:.3f}% {B / W * 100:.3f}%;')
+    for k in variants:
+        CSS.append(f'--{k}: {css_url(k)}; --{k}-hover: {css_url(k + "-hover")}; --{k}-down: {css_url(k + "-down")};')
+
+def plaque(name, point, W=280, H=80):
+    sh = (H, W)
+    if point == 'l': d = f'M30 0H{W}V{H}H30L0 {H/2}Z'
+    elif point == 'r': d = f'M0 0H{W-30}L{W} {H/2}L{W-30} {H}H0Z'
+    else: d = f'M10 0H{W-10}L{W} 10V{H-10}L{W-10} {H}H10L0 {H-10}V10Z'
+    body = svgmask(f'<path fill="#fff" d="{d}"/>', W, H)
+    inner = np.clip(erode_steps(body, 9) - 7, 0, 1)
+    rimm = np.clip(body - inner, 0, 1)
+    iron, hm = mat_iron(256, 23)
+    iron = fit(iron, H, W); hm = fit(hm[..., None], H, W)[..., 0]
+    h = bevel(body, 7) * 4 + hm * 0.4 * inner
+    for cx in ((46, W - 18) if point == 'l' else (18, W - 46) if point == 'r' else (18, W - 18)):
+        for cy in (16, H - 16):
+            h = h + dome(sh, cx, cy, 5) * 5
+            rimm = np.maximum(rimm, dome(sh, cx, cy, 5) > 0)
+    n = normals(h, 1.6)
+    alb = lerp(iron * 0.9, mat_bronze(sh, 31), np.clip(rimm, 0, 1)[..., None])
+    col = shade(alb, n, metal=0.85, rough=0.4, ao=ao_of(h, 4, 0.3), env=0.55)
+    save(name, col, body, q=90)
+    return W, H
+
+def bake_plaques():
+    for p in 'lrn':
+        W, H = plaque(f'plaque-{p}', p)
+    CSS.append(f'--plaque-l: {css_url("plaque-l")}; --plaque-r: {css_url("plaque-r")}; --plaque-n: {css_url("plaque-n")};')
+    CSS.append(f'--plaque-slice: 0 {30 / W * 100 + 8:.3f}%;')
+    # notice strip: iron with a bronze tab on the left
+    W, H = 240, 56
+    sh = (H, W)
+    body = svgmask(f'<path fill="#fff" d="M0 0H{W-12}L{W} 12V{H-12}L{W-12} {H}H0Z"/>', W, H)
+    tab = svgmask(f'<rect x="0" y="0" width="12" height="{H}" fill="#fff"/>', W, H)
+    iron, hm = mat_iron(256, 29)
+    iron = fit(iron, H, W); hm = fit(hm[..., None], H, W)[..., 0]
+    h = bevel(body, 4) * 2 + bevel(tab, 4) * 3 + hm * 0.3
+    n = normals(h, 1.5)
+    alb = lerp(iron * 0.75, mat_bronze(sh, 2), tab[..., None])
+    col = shade(alb, n, metal=0.8, rough=0.45, env=0.5)
+    save('notice', col, body * 0.94, q=88)
+    CSS.append(f'--notice: {css_url("notice")};')
+
+def bar_fill(name, stops, H=28, W=256):
+    y = np.linspace(0, 1, H, dtype=np.float32)[:, None] * np.ones((1, W), np.float32)
+    col = grad(np.clip(1 - y + fbm((H, W), 4, 2, len(name)) * 0.08, 0, 1), stops)
+    hl = np.exp(-((y - 0.22) / 0.1) ** 2) * 0.35
+    col = col + hl[..., None]
+    save(name, np.clip(col, 0, 1), q=88)
+    CSS.append(f'--{name}: {css_url(name)};')
+
+def bake_bars():
+    bar_fill('bar-blood', [(0, '#3a0404'), (0.45, '#8e1b1b'), (0.8, '#e0301e'), (1, '#ff8a5a')])
+    bar_fill('bar-xp', [(0, '#0e1a3a'), (0.5, '#3a5aaf'), (1, '#b8d0ff')])
+    bar_fill('bar-heat', [(0, '#4a1405'), (0.5, '#e0661f'), (1, '#ffd08a')])
+    bar_fill('bar-hp', [(0, '#3a0606'), (0.5, '#a82a1a'), (1, '#ff9a6a')])
+    bar_fill('bar-mana', [(0, '#06121c'), (0.5, '#2a6ab0'), (1, '#b8f4ff')])
+    # trough: recessed iron channel (9-slice, fill)
+    W, H, B = 96, 32, 10
+    sh = (H, W)
+    body = np.ones(sh, np.float32)
+    h = -bevel(np.pad(np.ones((H - 8, W - 8), np.float32), 4), 4) * 3
+    col = shade(np.full(sh + (3,), 0.06, np.float32), normals(h, 1.5), metal=0.5, rough=0.4, env=0.3)
+    rim = np.pad(np.zeros((H - 4, W - 4), np.float32), 2, constant_values=1)
+    col = lerp(col, shade(mat_bronze(sh, 41), normals(h, 1.5), metal=0.9, rough=0.4, env=0.5), rim[..., None] * 0.9)
+    save('trough', col, body, q=90)
+    CSS.append(f'--trough: {css_url("trough")}; --trough-slice: {B / H * 100:.2f}% {B / W * 100:.2f}%;')
+    # boss rail: long iron rail with horned bronze end caps, trough in the middle (9-slice, fill)
+    W, H, B = 640, 88, 96
+    sh = (H, W)
+    horn = (f'<path d="M0 {H/2} L34 8 Q54 2 70 14 L{B} 22 V{H-22} L70 {H-14} Q54 {H-2} 34 {H-8}Z"/>'
+            f'<path d="M34 8 Q18 -6 2 4 Q20 6 26 18Z"/><path d="M34 {H-8} Q18 {H+6} 2 {H-4} Q20 {H-6} 26 {H-18}Z"/>')
+    caps = svgmask(f'<g fill="#fff">{horn}<g transform="translate({W} 0) scale(-1 1)">{horn}</g></g>', W, H)
+    railm = svgmask(f'<rect x="60" y="18" width="{W-120}" height="{H-36}" fill="#fff"/>', W, H)
+    well = svgmask(f'<rect x="74" y="30" width="{W-148}" height="{H-60}" fill="#fff"/>', W, H)
+    iron, hm = mat_iron(256, 37)
+    iron = fit(iron, H, W); hm = fit(hm[..., None], H, W)[..., 0]
+    h = bevel(caps, 6) * 5 + bevel(railm, 5) * 3 - bevel(well, 3) * 3 + hm * 0.3
+    for cx in (52, W - 52):
+        h += dome(sh, cx, H / 2, 8) * 6
+    n = normals(h, 1.5)
+    alb = lerp(iron * 0.9, mat_bronze(sh, 43), caps[..., None])
+    alb = lerp(alb, hexc('#0a0606') * np.ones_like(alb), well[..., None])
+    col = shade(alb, n, metal=0.85, rough=0.4, ao=ao_of(h, 4, 0.4), env=0.55)
+    a = np.clip(caps + railm, 0, 1)
+    save('rail', col, a, q=90)
+    CSS.append(f'--rail: {css_url("rail")}; --rail-slice: {34 / H * 100:.2f}% {B / W * 100:.3f}%;')
+
+def bake_divider():
+    W, H = 640, 28
+    sh = (H, W)
+    m = svgmask(f'<path fill="#fff" d="M8 {H/2} Q{W*0.25} {H/2-3} {W/2-26} {H/2-1.5} L{W/2-26} {H/2+1.5} Q{W*0.25} {H/2+3} 8 {H/2}Z'
+                f' M{W-8} {H/2} Q{W*0.75} {H/2-3} {W/2+26} {H/2-1.5} L{W/2+26} {H/2+1.5} Q{W*0.75} {H/2+3} {W-8} {H/2}Z'
+                f' M{W/2} 2 L{W/2+16} {H/2} L{W/2} {H-2} L{W/2-16} {H/2}Z"/>'
+                f'<circle cx="{W/2-24}" cy="{H/2}" r="3.5" fill="#fff"/><circle cx="{W/2+24}" cy="{H/2}" r="3.5" fill="#fff"/>', W, H)
+    h = bevel(m, 3) * 3
+    col = shade(mat_bronze(sh, 51), normals(h, 1.5), metal=0.9, rough=0.35, env=0.7)
+    save('divider', col, m, q=90)
+    CSS.append(f'--divider: {css_url("divider")};')
+
+# ----------------------------------------------------------------------------- sockets, orbs, banner, console
+def socket(name, state, S=128):
+    sh = (S, S)
+    c = 16
+    body = svgmask(f'<path fill="#fff" d="M{c} 0H{S-c}L{S} {c}V{S-c}L{S-c} {S}H{c}L0 {S-c}V{c}Z"/>', S, S)
+    inner = svgmask(f'<path fill="#fff" d="M{c+2} 11H{S-c-2}L{S-11} {c+2}V{S-c-2}L{S-c-2} {S-11}H{c+2}L11 {S-c-2}V{c+2}Z"/>', S, S)
+    stone = fit(acg('Rock030', size=256), S, S) * 0.32
+    rimm = np.clip(body - inner, 0, 1)
+    h = bevel(body, 6) * 5 - bevel(inner, 8, 'smooth') * 6
+    n = normals(h, 1.5, fit(acg('Rock030', 'NormalGL', 256), S, S), 0.8)
+    rimc = {'hover': 1.25, 'sel': 1.35, 'ready': 1.0, 'on': 1.5}.get(state, 1.0)
+    alb = lerp(stone * 0.9, mat_bronze(sh, 61) * 0.8 * rimc, rimm[..., None])
+    col = shade(alb, n, metal=0.6 + 0.3 * rimm, rough=0.5, ao=ao_of(h, 6, 0.6), env=0.45, amb=0.3)
+    # well inner shadow from the top rim
+    y = np.linspace(0, 1, S, dtype=np.float32)[:, None]
+    col = col * (1 - inner * np.clip(1 - erode_steps(inner, 18) / 18, 0, 1) * 0.6)[..., None]
+    glow = {'hover': '#c9962e', 'sel': '#ff8a2a', 'ready': '#5fe1ff', 'on': '#ffd9a0'}.get(state)
+    if glow:
+        e = np.clip(1 - erode_steps(inner, 22) / 22, 0, 1) * inner
+        k = {'hover': 0.25, 'sel': 0.85, 'ready': 0.7, 'on': 1.0}[state]
+        col = col + hexc(glow) * (e ** 1.5 * k + inner * 0.06 * k)[..., None]
+        col = col + hexc(glow) * (rimm * 0.25 * k)[..., None]
+    save(name, np.clip(col, 0, 1), body, q=90)
+
+def bake_sockets():
+    for st in ('', 'hover', 'sel', 'ready', 'on'):
+        nm = 'socket' + (f'-{st}' if st else '')
+        socket(nm, st)
+        CSS.append(f'--{nm}: {css_url(nm)};')
+    # round core socket
+    S = 56; sh = (S, S)
+    ring = svgmask(f'<circle cx="{S/2}" cy="{S/2}" r="{S/2-2}" fill="#fff"/>', S, S)
+    well = svgmask(f'<circle cx="{S/2}" cy="{S/2}" r="{S/2-9}" fill="#fff"/>', S, S)
+    h = bevel(ring, 5) * 4 - bevel(well, 6) * 4
+    alb = lerp(np.full(sh + (3,), 0.05, np.float32), mat_bronze(sh, 71), np.clip(ring - well, 0, 1)[..., None])
+    col = shade(alb, normals(h, 1.5), metal=0.85, rough=0.4, env=0.6)
+    save('socket-round', col, ring, q=90)
+    CSS.append(f'--socket-round: {css_url("socket-round")};')
+
+def sphere_n(S, r):
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    dx, dy = (x - S / 2 + 0.5) / r, (y - S / 2 + 0.5) / r
+    q = dx * dx + dy * dy
+    z = np.sqrt(np.clip(1 - q, 0, 1))
+    return np.stack([dx, dy, z], -1), q
+
+def bake_orbs():
+    # housing: 1x 160px around a 116px orb
+    S = 320; sh = (S, S); R0 = 116; c = S / 2
+    teeth = ''.join(f'<rect x="{c-9}" y="{c-157}" width="18" height="24" rx="3" transform="rotate({i * 360 / 18} {c} {c})"/>' for i in range(18))
+    gear = svgmask(f'<g fill="#fff">{teeth}<circle cx="{c}" cy="{c}" r="{R0 + 34}"/></g>', S, S)
+    ring = svgmask(f'<circle cx="{c}" cy="{c}" r="{R0 + 26}" fill="#fff"/>', S, S)
+    hole = svgmask(f'<circle cx="{c}" cy="{c}" r="{R0 + 2}" fill="#fff"/>', S, S)
+    lip = svgmask(f'<circle cx="{c}" cy="{c}" r="{R0 + 8}" fill="#fff"/>', S, S)
+    ringm = np.clip(ring - lip, 0, 1)
+    h = bevel(gear, 6) * 4 + bevel(ring, 8) * 4 - (lip - hole) * 1.5
+    rv = np.zeros(sh, np.float32)
+    for i in range(8):
+        a = (i + 0.5) * math.pi / 4
+        rv = np.maximum(rv, dome(sh, c + math.cos(a) * (R0 + 17), c + math.sin(a) * (R0 + 17), 7))
+    h += rv * 6
+    iron, hm = mat_iron(S, 81)
+    alb = lerp(iron * 0.8, mat_bronze(sh, 83), np.clip(ringm + rv, 0, 1)[..., None])
+    alb = lerp(alb, np.full(sh + (3,), 0.04, np.float32), np.clip(lip - hole, 0, 1)[..., None])
+    col = shade(alb, normals(h + hm * 0.3 * (1 - ringm), 1.6), metal=0.85, rough=0.38, ao=ao_of(h, 5, 0.4), env=0.6)
+    a = np.clip(gear - hole, 0, 1)
+    save('orb-housing', col, a, q=90)
+    # glass, liquid and empty interior: 1x 116px
+    S = 232; r = S / 2 - 1
+    n, q = sphere_n(S, r)
+    inside = np.clip((1 - q) * r / 1.5, 0, 1)
+    spec = np.clip(n @ HALF, 0, 1) ** 60 * 1.2
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    arc = np.exp(-((np.sqrt((x - S * 0.42) ** 2 + (y - S * 0.46) ** 2) - S * 0.36) / (S * 0.025)) ** 2) * (y < S * 0.42) * (x < S * 0.62) * 0.55
+    fres = np.clip(q, 0, 1) ** 3 * 0.35
+    bounce = np.exp(-(((x - S * 0.62) / (S * 0.18)) ** 2 + ((y - S * 0.84) / (S * 0.06)) ** 2)) * 0.25
+    ga = np.clip(spec + arc + fres + bounce, 0, 1) * inside
+    dark = (np.clip(q, 0, 1) ** 2 * 0.6) * inside
+    rgb, a = over(np.zeros((S, S, 3), np.float32), dark, np.ones((S, S, 3), np.float32), ga)
+    save('orb-glass', rgb, a, q=90)
+    swirl = fbm((S, S), 14, 4, 91) * 0.5 + 0.5
+    lit = np.clip(n[..., 2], 0, 1) ** 0.8
+    for nm, stops in (('heart', [(0, '#1a0202'), (0.35, '#5a0a06'), (0.6, '#8e1b1b'), (0.8, '#e0661f'), (1, '#ffd08a')]),
+                      ('mana', [(0, '#040a1a'), (0.35, '#1b3e6b'), (0.6, '#2a6ab0'), (0.82, '#5fe1ff'), (1, '#e0fbff')])):
+        t = lit * 0.55 + (y / S) * 0.25 + swirl * 0.35 - 0.05
+        col = grad(t, stops)
+        if nm == 'mana':
+            col = lerp(col, hexc('#8a3cff') * col.mean(-1, keepdims=True) * 2, (np.clip(fbm((S, S), 20, 3, 93), 0, 1) * 0.5)[..., None])
+        save(f'orb-liq-{nm}', col, inside, q=88)
+    col = grad(lit * 0.3 + swirl * 0.15, [(0, '#030203'), (1, '#1c1418')])
+    save('orb-empty', col, inside, q=88)
+    for k in ('orb-housing', 'orb-glass', 'orb-liq-heart', 'orb-liq-mana', 'orb-empty'):
+        CSS.append(f'--{k}: {css_url(k)};')
+
+def bake_banner():
+    # cloth: 9-slice with swallowtail; 1x 260 x 140, slice 22 top/sides, 52 bottom
+    W, H = 520, 280
+    sh = (H, W)
+    cloth = acg('Fabric026', size=512)
+    cl = fit(cloth, H, W)
+    shape = svgmask(f'<path fill="#fff" d="M0 0H{W}V{H}L{W/2} {H-80}L0 {H}Z"/>', W, H)
+    trim = svgmask(f'<path fill="none" stroke="#fff" stroke-width="7" d="M16 6V{H-34}L{W/2} {H-104}L{W-16} {H-34}V6"/>', W, H)
+    x = np.linspace(0, 1, W, dtype=np.float32)[None, :]
+    folds = np.sin(x * math.pi * 7) * 0.5 + np.sin(x * math.pi * 3 + 1) * 0.5
+    h = folds * 6 * np.ones((H, 1), np.float32) + bevel(trim, 3) * 3
+    n = normals(h, 1.2, fit(acg('Fabric026', 'NormalGL', 512), H, W), 1.5)
+    base = lerp(hexc('#3a0604'), hexc('#7a1410'), cl.mean(-1, keepdims=True) * 1.8)
+    alb = lerp(base, mat_bronze(sh, 101) * 1.15, trim[..., None])
+    col = shade(alb, n, metal=0.6 * trim, rough=0.7, amb=0.4, env=0.4)
+    yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+    col = col * (1 - np.exp(-yy * 18)[..., None] * 0.55)  # shadow under the rod
+    save('banner', col, shape, q=88)
+    CSS.append(f'--banner: {css_url("banner")}; --banner-slice: {44 / H * 100:.2f}% {44 / W * 100:.2f}% {110 / H * 100:.2f}%;')
+    # rod with finials (9-slice horizontally)
+    W, H = 600, 40
+    sh = (H, W)
+    m = svgmask(f'<rect x="24" y="12" width="{W-48}" height="16" rx="8" fill="#fff"/>'
+                f'<circle cx="18" cy="20" r="16" fill="#fff"/><circle cx="{W-18}" cy="20" r="16" fill="#fff"/>'
+                f'<path d="M2 20 L-8 20" stroke="#fff"/>', W, H)
+    h = bevel(m, 8) * 6
+    col = shade(mat_bronze(sh, 103), normals(h, 1.5), metal=0.9, rough=0.3, env=0.7)
+    save('rod', col, m, q=90)
+    CSS.append(f'--rod: {css_url("rod")};')
+
+def bake_console():
+    W, H = 1040, 176
+    sh = (H, W)
+    body = svgmask(f'<path fill="#fff" d="M0 40 L44 0 H{W-44} L{W} 40 V{H} H0Z"/>', W, H)
+    trim = svgmask(f'<path fill="none" stroke="#fff" stroke-width="9" d="M6 44 L48 6 H{W-48} L{W-6} 44"/>', W, H)
+    stone = fit(acg('Rock030', size=512), H, W) * np.array([0.55, 0.5, 0.48], np.float32)
+    h = bevel(body, 10) * 5 + bevel(trim, 4) * 4
+    rv = np.zeros(sh, np.float32)
+    for cx in list(range(80, W - 60, 120)):
+        rv = np.maximum(rv, dome(sh, cx, 6, 5.5))
+    h += rv * 5
+    n = normals(h, 1.4, fit(acg('Rock030', 'NormalGL', 512), H, W), 1.3)
+    metal = np.clip(trim + rv, 0, 1)
+    alb = lerp(stone, mat_bronze(sh, 111), metal[..., None])
+    col = shade(alb, n, metal=0.85 * metal, rough=0.55, ao=ao_of(h, 6, 0.4), env=0.55, amb=0.32)
+    yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+    col = col * (1 - yy * 0.45)[..., None]
+    save('console', col, body, q=88)
+    CSS.append(f'--console: {css_url("console")}; --console-slice: {60 / H * 100:.2f}% {90 / W * 100:.2f}% 10%;')
+
+def bake_gems():
+    S = 64
+    cols = ['#9c9c9c', '#4a6cff', '#ffd23a', '#ff7a1e']
+    facets = svgmask(f'<path fill="#fff" d="M{S/2} 4 L{S-6} {S/2} L{S/2} {S-4} L6 {S/2}Z"/>', S, S)
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    # faceted height: pyramid with a table
+    h = np.minimum(1 - (np.abs(x - S / 2) + np.abs(y - S / 2)) / (S / 2 - 4), 0.55) * 14 * facets
+    setting = svgmask(f'<path fill="#fff" d="M{S/2} 0 L{S} {S/2} L{S/2} {S} L0 {S/2}Z"/>', S, S)
+    hs = bevel(setting, 3) * 3
+    for i, cc in enumerate(cols):
+        alb = lerp(mat_bronze((S, S), 7), hexc(cc) * np.ones((S, S, 3), np.float32), facets[..., None])
+        col = shade(alb, normals(np.maximum(h, hs * (1 - facets)), 1), metal=0.4 + 0.5 * (1 - facets), rough=0.12, env=0.8, amb=0.4)
+        save(f'gem-{i}', col, setting, q=92)
+    CSS.append(' '.join(f'--gem-{i}: {css_url(f"gem-{i}")};' for i in range(4)))
+
+def bake_cursor():
+    for nm, tip in (('cursor', None), ('cursor-act', '#ff8a2a')):
+        S = 64
+        m = svgmask('<path fill="#fff" d="M4 3 L4 46 L15 36 L23 56 L31 52 L23 33 L38 33Z"/>', S, S)
+        out = np.clip(blur(m, 1.5) * 3, 0, 1)
+        h = bevel(m, 4) * 4
+        alb = mat_bronze((S, S), 121) * 1.1
+        if tip:
+            y = np.mgrid[0:S, 0:S][0].astype(np.float32)
+            alb = lerp(alb, hexc(tip) * 1.2 * np.ones_like(alb), (np.clip(1 - y / 22, 0, 1) ** 1.5)[..., None])
+        col = shade(alb, normals(h, 1.5), metal=0.9, rough=0.3, env=0.8)
+        rgb, a = over(np.zeros((S, S, 3), np.float32), out, col, m)
+        save(nm, rgb, a, png=True)
+    CSS.append(f'--cursor: url("/assets/ui/cursor.png") 2 2, auto; --cursor-act: url("/assets/ui/cursor-act.png") 2 2, pointer;')
+
+def bake_smoke():
+    W, H = 512, 96
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    e = np.exp(-(((x - W / 2) / (W * 0.36)) ** 4 + ((y - H / 2) / (H * 0.3)) ** 2))
+    a = np.clip(e * (0.8 + fbm((H, W), 10, 3, 141) * 0.35), 0, 0.88)
+    rgb = np.dstack([np.full((H, W), v, np.float32) for v in (0.05, 0.035, 0.03)])
+    save('smoke', rgb, a, q=85)
+    CSS.append(f'--smoke: {css_url("smoke")};')
+
+def bake_vignette():
+    S = 512
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S - 0.5
+    d = np.sqrt(x * x + y * y) / 0.707
+    a = np.clip(0.5 + d ** 1.6 * 0.5, 0, 0.95) + fbm((S, S), 30, 3, 131) * 0.04
+    rgb = np.dstack([np.full((S, S), v, np.float32) for v in (0.04, 0.02, 0.025)])
+    save('vignette', rgb, a, q=85)
+    CSS.append(f'--vignette: {css_url("vignette")};')
+
+# ----------------------------------------------------------------------------- icons
+STYLE = {  # prefix/name -> tint (None = bronze emboss)
+    'e-fire': '#ff7a1e', 'e-frost': '#9fe4ff', 'e-lightning': '#c8d4ff', 'e-gravity': '#a07aff', 'e-poison': '#9be36a',
+    'e-arcane': '#e070ff', 'e-gold': '#ffd23f',
+    'a-meteorstorm': '#ff8a3a', 'a-singularity': '#b48aff', 'a-tempest': '#cfe0ff', 'a-zero': '#a8ecff',
+    'c-champion': '#ffcf5a', 'c-shielded': '#8fd3ff', 'c-vampiric': '#ff4a5a', 'c-splitter': '#9be36a', 'c-hasted': '#e8f0ff',
+    'c-frozenSoul': '#bfefff', 'c-teleporter': '#c58bff', 'c-molten': '#ff7a2a',
+    'road-ember': '#ff7a3a', 'road-bones': '#e8dcc0', 'road-forge': '#ffb04a', 'road-hollow': '#9fb8ff', 'road-blood': '#ff3a4a',
+    'ev-altar': '#ff3a4a', 'ev-bounty': '#ffcf5a', 'ev-tithe': '#ff9a4a', 'ev-pact': '#c46bff',
+    'gold': '#ffd23f', 'heart': '#ff4a3a', 'mana': '#5fe1ff', 'skull': '#e8dcc0', 'essence': '#8fe8ff', 'repair': '#ff6a5a',
+    'mutate': '#9be36a', 'mutation': '#ff9a4a', 'overclock': '#ffb04a', 'evolution': '#ffb36a', 'spec': '#f2c14e',
+    'treasure': '#ffd23f', 'power': '#5fe1ff', 'warning': '#ff5a3a', 'lock': '#a89c84', 'achievement': '#f2d27a', 'crown': '#ffd23f',
+}
+
+def bake_icons(names=None):
+    src = gameicons()
+    m = json.load(open(os.path.join(ROOT, 'tools', 'ui', 'icons.json')))
+    m = {k: v for k, v in m.items() if not k.startswith('_') and (not names or k in names)}
+    S = 128; G = 104  # glyph box inside the tile, leaves room for outline + shadow
+    jobs = []
+    for k, v in m.items():
+        svg = open(os.path.join(src, v + '.svg')).read().replace('<path d="M0 0h512v512H0z"/>', '')
+        p = os.path.join(TMP, f'i-{k}')
+        open(p + '.svg', 'w').write(svg)
+        jobs.append({'in': p + '.svg', 'out': p + '.png', 'w': G, 'h': G})
+    rasterize(jobs)
+    css = []
+    for k in m:
+        g = np.asarray(Image.open(os.path.join(TMP, f'i-{k}.png')).convert('RGBA'), np.float32)[..., 3] / 255
+        A = np.zeros((S, S), np.float32); o = (S - G) // 2
+        A[o - 3:o - 3 + G, o:o + G] = g  # nudge up a touch for the drop shadow
+        tint = STYLE.get(k)
+        h = blur(A, 1.2) * 3 + bevel(A, 3) * 2.5
+        n = normals(h, 1.4)
+        y = np.linspace(0, 1, S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
+        if tint:  # enamel: tint lit from above, inner shadow along the lower edges
+            base = hexc(tint) * (1.05 - 0.3 * y)[..., None]
+            col = shade(base, n, metal=0.25, rough=0.3, env=0.3, amb=0.55)
+            inner = np.clip(np.roll(A, -3, 0) - A, 0, 1)
+            col = col * (1 - blur(np.clip(A - np.roll(A, 3, 0), 0, 1), 1.5) * 0.35)[..., None]
+        else:  # embossed bronze
+            base = mat_bronze((S, S), 5) * (1.25 - 0.35 * y)[..., None]
+            col = shade(base, n, metal=0.9, rough=0.32, env=0.75, amb=0.35)
+        outline = np.clip(blur(A, 2.2) * 4, 0, 1)
+        shadow = np.clip(blur(np.roll(A, 4, 0), 3.5) * 1.6, 0, 1) * 0.7
+        rgb, a = over(np.zeros((S, S, 3), np.float32), shadow, hexc('#120a05') * np.ones((S, S, 3), np.float32), outline)
+        rgb, a = over(rgb, a, col, A)
+        save(k, rgb, a, q=90, sub='icons')
+        css.append(f'.gi-{k} {{ background-image: {css_url(k, "icons/")}; }}')
+    open(os.path.join(ROOT, 'src', 'ui', 'icons.css'), 'w').write(
+        '/* generated by tools/ui/bake.py: game-icons.net glyphs (CC BY 3.0), baked as bronze or enamel */\n' + '\n'.join(css) + '\n')
+    open(os.path.join(ROOT, 'src', 'ui', 'icon-names.ts'), 'w').write(
+        '// generated by tools/ui/bake.py\nexport const ICON_NAMES = ' + json.dumps(sorted(m)) + ' as const;\n'
+        'export type IconName = (typeof ICON_NAMES)[number];\n')
+
+# ----------------------------------------------------------------------------- main
+STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'plaques': bake_plaques, 'bars': bake_bars,
+         'divider': bake_divider, 'sockets': bake_sockets, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
+         'gems': bake_gems, 'smoke': bake_smoke, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons}
+
+if __name__ == '__main__':
+    for k, f in STEPS.items():
+        if ONLY and k not in ONLY: continue
+        print('bake', k); f()
+    # merge into skin.css: an entry is keyed by its first custom property, so partial bakes keep the rest
+    path = os.path.join(ROOT, 'src', 'ui', 'skin.css')
+    old = [l.strip() for l in open(path).read().splitlines() if l.strip().startswith('--')] if os.path.exists(path) else []
+    key = lambda l: l.split(':', 1)[0]
+    entries = {key(l): l for l in old}
+    entries.update({key(l): l for l in CSS})
+    open(path, 'w').write('/* generated by tools/ui/bake.py: baked skin bitmaps (1x/2x) and their 9-slice insets */\n:root {\n  '
+                          + '\n  '.join(entries.values()) + '\n}\n')

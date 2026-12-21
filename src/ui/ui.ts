@@ -17,6 +17,15 @@ import { TOTAL_WAVES } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 
+const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
+/** A baked game-icons.net glyph (public/assets/ui/icons, styles in icons.css). */
+export const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
+/** Icon for a rune key such as 'delivery:bolt'. */
+const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(`${PART_PREFIX[c]}-${id}`); };
+const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
+/** Toast text from the game carries Unicode glyphs; the skin shows a baked icon instead. */
+const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
+const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic: 'evolution' };
 const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
@@ -38,26 +47,27 @@ export class UI {
     const r = this.game.run;
     const have = (t.cores ?? []).map((id) => CORE_BY_ID[id]).filter(Boolean);
     const slots = Array.from({ length: CORE_SLOTS }, (_, k) => have[k]
-      ? `<span class="core-slot full" style="color:${have[k].color};border-color:${have[k].color}" title="${esc(have[k].name + ': ' + have[k].blurb)}">${have[k].icon}</span>`
-      : '<span class="core-slot" title="Empty core socket">·</span>').join('');
+      ? `<span class="core-slot full" title="${esc(have[k].name + ': ' + have[k].blurb)}">${icon('c-' + have[k].id)}</span>`
+      : '<span class="core-slot" title="Empty core socket"></span>').join('');
     const inv = have.length < CORE_SLOTS ? CORES.filter((c) => (r.cores[c.id] ?? 0) > 0).map((c) =>
-      `<button class="core-btn" data-act="core" data-arg="${c.id}" style="color:${c.color};border-color:${c.color}" title="Socket ${esc(c.name)}: ${esc(c.blurb)}">${c.icon}<small>×${r.cores[c.id]}</small></button>`).join('') : '';
+      `<button class="core-btn" data-act="core" data-arg="${c.id}" style="color:${c.color}" title="Socket ${esc(c.name)}: ${esc(c.blurb)}">${icon('c-' + c.id)}<small>×${r.cores[c.id]}</small></button>`).join('') : '';
     return `<div class="cores"><span class="lbl">Cores</span>${slots}${inv ? `<span class="lbl">socket:</span>${inv}` : ''}</div>`;
   }
 
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = pendingSpecTier(t.level, t.specs);
-    const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${c.icon} ${esc(c.name)}</span>`).join('')}</div>` : '';
+    const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${icon('s-' + c.id)} ${esc(c.name)}</span>`).join('')}</div>` : '';
     if (tier < 0) {
       const next = SPEC_LEVELS[chosen.length];
-      return have + (next ? `<div style="font-size:14px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
+      return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
     }
-    return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier, t.recipe.delivery).map((sp) =>
-      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
+    return have + `<div class="spec-pick slab"><div class="spec-title">${icon('spec')} Choose a path (tier ${tier + 1})</div>${specsForTier(tier, t.recipe.delivery).map((sp) =>
+      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><b>${icon('s-' + sp.id)} ${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
   private els: Record<string, HTMLElement> = {};
+  private champions: { key: string; towers: Tower[] } = { key: '', towers: [] };
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
@@ -68,6 +78,11 @@ export class UI {
     this.game = game;
     this.root = root;
     const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'heropanel', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
+    const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts'];
+    const stack = document.createElement('div');
+    stack.id = 'stack';
+    root.appendChild(stack);
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
@@ -75,7 +90,7 @@ export class UI {
       if (id === 'wavepanel') el.className = 'panel parch';
       if (id === 'tip') el.className = 'panel tip hidden';
       if (id === 'bossbar') el.className = 'hidden';
-      root.appendChild(el);
+      (STACKED.includes(id) ? stack : root).appendChild(el);
       this.els[id] = el;
     }
     this.applyScale();
@@ -92,6 +107,28 @@ export class UI {
     this.els[id].innerHTML = html;
   }
   private show(id: string, on: boolean) { this.els[id].classList.toggle('hidden', !on); }
+
+  /** Static skeleton + live values. `html` is only re-parsed when its structure changes; fast-moving numbers go
+   *  through `vals` into elements marked data-v="name": key 'name' sets the text, 'name|--prop' a CSS variable. */
+  private liveNodes: Record<string, { html: string; nodes: Record<string, HTMLElement>; vals: Record<string, string> }> = {};
+  private setLive(id: string, html: string, vals: Record<string, string>) {
+    this.set(id, html);
+    let c = this.liveNodes[id];
+    if (!c || c.html !== html) {
+      const nodes: Record<string, HTMLElement> = {};
+      this.els[id].querySelectorAll<HTMLElement>('[data-v]').forEach((n) => { nodes[n.dataset.v!] = n; });
+      c = this.liveNodes[id] = { html, nodes, vals: {} };
+    }
+    for (const k in vals) {
+      const v = vals[k];
+      if (c.vals[k] === v) continue;
+      c.vals[k] = v;
+      const [name, prop] = k.split('|');
+      const n = c.nodes[name];
+      if (!n) continue;
+      if (prop) n.style.setProperty(prop, v); else n.textContent = v;
+    }
+  }
 
   banner(text: string, sub = '', kind = '') {
     const b = this.els.banner;
@@ -117,26 +154,26 @@ export class UI {
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
     const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing';
-    this.set('topbar', `
-      <div class="plaque gold" title="Gold"><i class="coin big"></i><b>${fmt(w.gold)}</b></div>
+    this.setLive('topbar', `
+      <div class="plaque gold" title="Gold">${icon('gold')}<b data-v="gold"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
-        <div class="wl">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]}${r.road ? ` · <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${ROADS[r.road].icon}</span>` : ''}</div>
+        <div class="wl">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]}${r.road ? ` · <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div>
         <div class="wn">Wave ${r.wave}${r.endless ? '' : `<small> of ${TOTAL_WAVES}</small>`}</div>
         <div class="wl2">${label}</div></div></div>
-      <div class="plaque foes" title="Enemies on the field and still coming"><span class="skull">☠</span><b>${fmt(w.aliveCount + w.spawnQueue.length)}</b></div>
+      <div class="plaque foes" title="Enemies on the field and still coming">${icon('skull')}<b data-v="foes"></b></div>
       <div id="speed">
-        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">❚❚</button>
+        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">${icon('pause')}</button>
         ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" title="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
-        <button class="tog" data-act="menu" title="Menu (Esc)">☰</button>
-      </div>`);
+        <button class="tog" data-act="menu" title="Menu (Esc)">${icon('menu')}</button>
+      </div>`, { gold: fmt(w.gold), foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
-    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}">${ELEMENTS[e].icon} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
-    const rel = r.relics.map((id) => `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
+    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}">${icon('e-' + e)} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
+    const rel = r.relics.map((id) => `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relic:${id}">${icon('r-' + id)} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
     const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-    const coreChip = coreN ? `<span class="chip remind" style="color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
+    const coreChip = coreN ? `<span class="chip remind" style="color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">${icon('core')} ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
-    const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
+    const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
@@ -144,14 +181,14 @@ export class UI {
       const cost = recipeCost(b);
       const sel = this.state.placing === i;
       return `<div class="bp sock ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" style="--el:${ELC[b.element]}">
-        <span class="key">${i + 1}</span><span class="ico">${DELIVERIES[b.delivery].icon}</span>
-        <span class="mods">${b.mods.map((m) => MODS[m].icon).join('')}</span><span class="cost"><i class="coin"></i>${cost}</span></div>`;
+        <span class="key">${i + 1}</span><span class="ico">${icon('d-' + b.delivery)}</span>
+        <span class="mods">${[...new Set(b.mods)].slice(0, 3).map((m) => icon('m-' + m)).join('')}</span><span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
     const smOk = w.gold >= this.game.smelterCost() && w.smelters.length < 4;
     this.set('blueprints', `<div class="rack-title">The Forge</div><div class="rack">${bps}</div>
       <div class="rack tools">
-        <div class="sock tool" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Arcane Forge (F): craft and rework blueprints"><span class="key">F</span><span class="ico">⚒</span><span class="cost">Forge</span></div>
-        <div class="sock tool ${this.state.arming === 'smelter' ? 'sel' : ''} ${smOk ? '' : 'poor'}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4."><span class="key">K</span><span class="ico">⛏</span><span class="cost">${w.smelters.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.smelterCost()}`}</span></div>
+        <div class="sock tool" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Arcane Forge (F): craft and rework blueprints"><span class="key">F</span><span class="ico">${icon('forge')}</span><span class="cost">Forge</span></div>
+        <div class="sock tool ${this.state.arming === 'smelter' ? 'sel' : ''} ${smOk ? '' : 'poor'}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4."><span class="key">K</span><span class="ico">${icon('smelter')}</span><span class="cost">${w.smelters.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.smelterCost()}`}</span></div>
       </div>`);
 
     // ---------------- tower panel
@@ -162,11 +199,11 @@ export class UI {
         const evo = t.evolution;
         const need = w.xpNeeded(t.level);
         this.set('towerpanel', `
-          <h2>${ELEMENTS[t.recipe.element].icon} ${esc(ELEMENTS[t.recipe.element].name.split(' ')[0])}${t.recipe.element2 ? ` + ${esc(ELEMENTS[t.recipe.element2].name.split(' ')[0])}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
-          ${evo ? `<div class="evo">✦ ${esc(evo)}</div>` : ''}
-          <div class="recipe-line">${t.recipe.mods.map((m) => `<b title="${esc(MODS[m].blurb)}">${MODS[m].icon} ${esc(MODS[m].name)}</b>`).join(' · ') || 'No modifiers'}</div>
-          <div class="recipe-line">${t.recipe.when !== 'none' ? `Bonus: <b>${esc(TRIGGER_WHAT[t.recipe.what].name)}</b> ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}` : 'No trigger'}</div>
-          ${t.mutation ? `<div class="recipe-line" style="color:#ff9a4a">☢ ${esc(t.mutation)}</div>` : ''}
+          <h2>${icon('e-' + t.recipe.element)} ${esc(ELEMENTS[t.recipe.element].name.split(' ')[0])}${t.recipe.element2 ? ` + ${esc(ELEMENTS[t.recipe.element2].name.split(' ')[0])}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
+          ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
+          <div class="recipe-line">${t.recipe.mods.map((m) => `<b title="${esc(MODS[m].blurb)}">${icon('m-' + m)} ${esc(MODS[m].name)}</b>`).join('') || 'No modifiers'}</div>
+          <div class="recipe-line">${t.recipe.when !== 'none' ? `Bonus: <b>${icon('x-' + t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)}</b> ${icon('w-' + t.recipe.when)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}` : 'No trigger'}</div>
+          ${t.mutation ? `<div class="recipe-line" style="color:#ff9a4a">${icon('mutation')} ${esc(t.mutation)}</div>` : ''}
           <div class="statgrid">
             <span>Level</span><span>${t.level}${t.level >= 10 ? ' (max)' : ''}</span>
             <span>Damage</span><span>${fmt(s.damage)}</span>
@@ -177,21 +214,21 @@ export class UI {
             <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
             <span>Target</span><span>${t.targetMode}</span>
           </div>
-          <div style="font-size:14px;color:var(--txt2)">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
+          <div class="meta-line">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
-          <div style="font-size:14px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
+          <div class="meta-line">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
-          ${t.wrecked ? '<div class="evo-hint" style="color:#ff7a5a">⚒ Wrecked by the siege: silent until the golems rebuild it after this wave</div>' : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div style="font-size:14px;color:var(--txt2)">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
-          ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">❖ Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
+          ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
+          ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
           ${this.specHTML(t)}
           ${this.coreHTML(t)}
           <div class="btnrow">
-            <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level <i class="coin"></i>${g.levelCost(t)}</button>
-            <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">⚡ Overclock</button>
-            <button class="btn small" data-act="target" title="Targeting: First (furthest along) · Strong (most HP) · Elite (bosses and affixed elites) · Air (flyers) · Cluster · Last · Close">◎ ${({ first: 'First', strong: 'Strong', elite: 'Elite', air: 'Air', cluster: 'Cluster', last: 'Last', close: 'Close' } as Record<string, string>)[t.targetMode] ?? t.targetMode}</button>
-            <button class="btn small" data-act="reforge">⚒ Reforge</button>
-            <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">⧉ Graft</button>
-            <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">☢ Mutate</button>
+            <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">${icon('level')} Level <i class="coin"></i>${g.levelCost(t)}</button>
+            <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">${icon('overclock')} Overclock</button>
+            <button class="btn small" data-act="target" title="Targeting: First (furthest along) · Strong (most HP) · Elite (bosses and affixed elites) · Air (flyers) · Cluster · Last · Close">${icon('target')} ${({ first: 'First', strong: 'Strong', elite: 'Elite', air: 'Air', cluster: 'Cluster', last: 'Last', close: 'Close' } as Record<string, string>)[t.targetMode] ?? t.targetMode}</button>
+            <button class="btn small" data-act="reforge">${icon('reforge')} Reforge</button>
+            <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">${icon('graft')} Graft</button>
+            <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">${icon('mutate')} Mutate</button>
             <button class="btn small danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8))}</button>
           </div>
           ${this.state.grafting === t.id ? '<div class="recipe-line" style="color:var(--gold-hi)">Click another tower to fuse it into this one…</div>' : ''}`);
@@ -205,46 +242,55 @@ export class UI {
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);
-    this.set('wavepanel', inWave ? `
+    this.setLive('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:14px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
-      <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">⏩ Call next wave early (+gold)</button></div>`
+      <div class="meta-line"><span data-v="queue"></span> still coming · ${plan.elites} elites</div>
+      <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">${icon('early')} Call next wave early (+gold)</button></div>`
       : `
       <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:14px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
+      <div class="meta-line">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#8e1b1b">BOSS</b>' : ''}</div>
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
-      <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">⚔ Begin Wave (Enter)</button></div>`);
+      <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">${icon('begin')} Begin Wave (Enter)</button></div>`, { queue: fmt(w.spawnQueue.length) });
 
     // ---------------- abilities
     {
       const h = w.hero;
       const dead = h.respawn > 0;
-      this.set('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes, knocking light ones flying.">
-        <div class="hero-ico">⛰</div>
+      this.setLive('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes, knocking light ones flying.">
+        <div class="hero-ico">${icon('golem')}</div>
         <div class="hero-info"><div class="hero-nm">Foundry Golem <small>${h.level}</small></div>
-        ${dead ? `<div class="hero-dead">Reforming… ${Math.ceil(h.respawn)}s</div>` : `<div class="bar hpbar"><div style="width:${(h.hp / h.maxHp) * 100}%"></div></div>`}
-        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `<kbd>G</kbd> move · ${fmt(h.kills)} slain`}</div></div></div>`);
-      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string }) =>
-        `<div class="sock hb ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''}" data-act="${act}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''} style="--cd:${opts.cd ?? 0};--fill:${opts.fill ?? 0}">
-          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span><span class="nm">${name}</span><span class="cost">${foot}</span></div>`;
+        ${dead ? `<div class="hero-dead">Reforming… <span data-v="respawn"></span>s</div>` : `<div class="bar hpbar"><div data-v="hp" style="width:calc(var(--hp) * 100%)"></div></div>`}
+        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `<kbd>G</kbd> move · <span data-v="kills"></span> slain`}</div></div></div>`,
+        { respawn: String(Math.ceil(h.respawn)), 'hp|--hp': (h.hp / h.maxHp).toFixed(3), kills: fmt(h.kills) });
+      const vals: Record<string, string> = {};
+      // cooldown sweep, mana fill and cooldown seconds are live values; the socket markup only changes with its state
+      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string; liveFoot?: string }) => {
+        const v = act + (opts.arg ?? '');
+        vals[`${v}|--cd`] = (opts.cd ?? 0).toFixed(3); vals[`${v}|--fill`] = (opts.fill ?? 0).toFixed(3);
+        if (opts.liveFoot !== undefined) vals[`${v}-ft`] = opts.liveFoot;
+        return `<div class="sock hb ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''}" data-v="${v}" data-act="${act}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''}>
+          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span><span class="nm">${name}</span><span class="cost"${opts.liveFoot !== undefined ? ` data-v="${v}-ft"` : ''}>${foot}</span></div>`;
+      };
       const mana = Math.floor(r.mana), manaMax = Math.max(...g.abilities.map((a) => a.cost));
       const heroSocks = [
-        sock('hshatter', 'R', '⛰', 'Shatter', h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', { cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones' }),
-        sock('hhold', 'H', '⛨', 'Hold', h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', { cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s' }),
-        sock('barricade', 'B', '🪵', 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.' }),
-        sock('post', 'M', '⚔', 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.' }),
+        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones' }),
+        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s' }),
+        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.' }),
+        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.' }),
       ].join('');
       const abSocks = g.abilities.map((a) => {
         const frac = Math.min(1, r.mana / a.cost);
-        return sock('ability', a.key, a.icon, a.name, frac >= 1 ? '' : `${a.cost}`, { arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
+        return sock('ability', a.key, icon('a-' + a.id), a.name, frac >= 1 ? '' : `${a.cost}`, { arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
       }).join('');
       const lives = Math.max(0, Math.ceil(w.lives)), lf = Math.max(0, w.lives) / w.maxLives;
-      this.set('abilities', `
-        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" style="--f:${lf.toFixed(3)}" title="Foundry Heart: ${lives} / ${w.maxLives}"><i class="liq"></i><i class="glass"></i><b>${lives}</b><small>Heart</small></div>
+      vals['heartorb|--f'] = lf.toFixed(3); vals.lives = String(lives);
+      vals['manaorb|--f'] = Math.min(1, mana / manaMax).toFixed(3); vals.mana = String(mana);
+      this.setLive('abilities', `
+        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
         <div class="console"><div class="grp">${heroSocks}</div><i class="sep"></i><div class="grp">${abSocks}</div></div>
-        <div class="orb mana" style="--f:${Math.min(1, mana / manaMax).toFixed(3)}" title="Cataclysm charge, earned from kills"><i class="liq"></i><i class="glass"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b>${mana}</b><small>Mana</small></div>`);
+        <div class="orb mana" data-v="manaorb" title="Cataclysm charge, earned from kills"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
     }
 
     // ---------------- boss bar
@@ -262,27 +308,28 @@ export class UI {
     this.els.adapt.classList.toggle('below-boss', shown.length > 0);
     this.els.bossbar.classList.toggle('twin', shown.length > 1);
     this.els.adapt.classList.toggle('below-twin', shown.length > 1);
-    if (shown.length) this.set('bossbar', shown.map(({ i }) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? ' 🛡' : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[i]]}</small></div><div class="bar"><div style="width:${(w.eHp[i] / w.eMaxHp[i]) * 100}%"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
-      + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''));
+    if (shown.length) this.setLive('bossbar', shown.map(({ i }, k) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? icon('shield') : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[i]]}</small></div><div class="bar"><div data-v="b${k}" style="width:calc(var(--hp) * 100%)"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
+      + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''),
+      Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
     // ---------------- toasts
     const now = performance.now();
     g.toasts = g.toasts.filter((t) => now - t.t < 4500);
-    this.set('toasts', g.toasts.map((t) => `<div class="toast ${t.kind}">${esc(t.text)}</div>`).join(''));
+    this.set('toasts', g.toasts.map((t) => `<div class="toast ${t.kind}">${TOAST_ICON[t.kind] ? icon(TOAST_ICON[t.kind]) : ''}${esc(stripGlyph(t.text))}</div>`).join(''));
 
     // ---------------- contextual tutorial (first runs only)
     let tut = '';
     if (g.meta.runs <= 2 && r.wave <= 3) {
-      if (!w.towers.length) tut = '① Pick a <b>blueprint</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
-      else if (r.phase === 'build' && r.wave === 0) tut = '② Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
-      else if (r.phase === 'wave' && r.wave === 1) tut = '③ Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
-      else if (r.phase === 'build' && r.wave >= 1) tut = '④ Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
-      else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = '⑤ Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
+      if (!w.towers.length) tut = 'I. Pick a <b>blueprint</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
+      else if (r.phase === 'build' && r.wave === 0) tut = 'II. Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
+      else if (r.phase === 'wave' && r.wave === 1) tut = 'III. Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
+      else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
+      else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = 'V. Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
     }
     this.show('tutorial', !!tut);
-    this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
+    this.set('tutorial', tut ? `<div class="parch">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">? Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<span class="hk">${icon('help')} Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 
@@ -305,27 +352,27 @@ export class UI {
     const g = this.game, m = g.meta;
     const daily = dailySeed();
     return `<div data-screen id="menu" style="position:absolute;inset:0;display:grid;place-items:center"><div>
-      <div class="logo">CATACLYSM<br>FOUNDRY</div>
+      <div class="logo">Cataclysm<br>Foundry</div>
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
-      <div class="col">
-        ${g.hasSave() ? '<button class="btn primary" data-act="continue">Continue Run</button>' : ''}
-        <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">New Run</button>
+      <div class="panel ornate menu-plate"><div class="col">
+        ${g.hasSave() ? `<button class="btn primary" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
+        <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
         ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
           <button class="btn small" data-act="asc" data-arg="-1">−</button>
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
           <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
-        <button class="btn" data-act="daily">☀ Daily Rite <small style="color:var(--txt2)">${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>
-        <button class="btn" data-act="screen" data-arg="foundry">The Foundry <small style="color:var(--rune)">(${m.essence} ✧)</small></button>
-        <button class="btn" data-act="screen" data-arg="codex">Codex</button>
-        <button class="btn" data-act="screen" data-arg="help">How to Play</button>
-        <button class="btn" data-act="screen" data-arg="settings">Settings</button>
-      </div>
+        <button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>
+        <button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>
+        <button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>
+        <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
+        <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
+      </div></div>
       <div class="foot">Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length}</div>
     </div></div>`;
   }
 
   private helpHTML() {
-    return `<div class="panel" data-screen style="width:760px"><button class="btn small close" data-act="screen" data-arg="menu">✕</button>
+    return `<div class="panel parch" data-screen style="width:780px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>How to Play</h1>
       <p class="lore">You are the last engineer of the Cataclysm Foundry. Three roads, one Heart, and a horde that grows by the thousand.</p>
       <ul style="line-height:1.6">
@@ -348,15 +395,15 @@ export class UI {
 
   private settingsHTML() {
     const s = this.game.meta.settings;
-    return `<div class="panel" data-screen style="width:480px"><button class="btn small close" data-act="screen" data-arg="menu">✕</button>
+    return `<div class="panel" data-screen style="width:480px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Settings</h1>
-      <div class="btnrow" style="margin-top:14px">Graphics: ${['low', 'high', 'ultra'].map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}">${q}</button>`).join('')}</div>
-      <div class="btnrow">Screen shake: <button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div>
-      <div class="btnrow">Damage numbers: <button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div>
-      <div class="btnrow">Volume: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
-      <div class="btnrow">Music: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
-      <div class="btnrow">Interface size: ${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
-      <p style="color:var(--txt2);font-size:14px">Graphics changes apply on reload.</p>
+      <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${['low', 'high', 'ultra'].map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}">${q}</button>`).join('')}</div></div>
+      <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
+      <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
+      <div class="set-row">Volume<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
+      <div class="set-row">Music<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
+      <div class="set-row">Interface size<div class="btnrow">${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
+      <p class="lore">Graphics changes apply on reload.</p>
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
@@ -367,28 +414,28 @@ export class UI {
       const owned = m.unlocked.includes(k);
       const cost = metaCost(k);
       return `<div class="rune r${p.rarity} ${owned ? 'sel' : ''}" data-act="${owned ? '' : 'meta'}" data-arg="${k}" data-tip="part:${k}">
-        <span class="g">${p.icon}</span><span>${esc(p.name)}<br><small style="color:var(--txt2)">${CAT_LABEL[partCategory(k)]}</small></span>
-        <span class="c">${owned ? '✓' : `${cost} ✧`}</span></div>`;
+        <span class="g">${partIcon(k)}</span><span>${esc(p.name)}<br><small style="color:var(--txt2)">${CAT_LABEL[partCategory(k)]}</small></span>
+        <span class="c">${owned ? icon('check') : `${cost} ${icon('essence')}`}</span></div>`;
     }).join('');
-    return `<div class="panel" data-screen style="width:900px"><button class="btn small close" data-act="screen" data-arg="menu">✕</button>
+    return `<div class="panel" data-screen style="width:900px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>The Foundry</h1>
-      <p class="lore" style="text-align:center">Spend Essence (✧ ${m.essence}) to make runes available at the start of every run. Essence is earned every run, win or lose.</p>
+      <p class="lore" style="text-align:center">Spend Essence (${icon('essence')} ${m.essence}) to make runes available at the start of every run. Essence is earned every run, win or lose.</p>
       <div class="meta-grid">${items}</div></div>`;
   }
 
   private codexHTML() {
     const g = this.game, m = g.meta, tab = this.state.codexTab;
     let body = '';
-    if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? esc(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
-    if (tab === 'enemies') body = ENEMY_TYPES.map((e) => `<div class="codex-item"><b>${esc(e.name)}</b> <small>${e.hp} hp · ${e.speed} m/s · armour ${e.armor}${e.flying ? ' · flying' : ''}${e.burrows ? ' · burrows' : ''}</small><br>${esc(e.blurb)}<br><small style="color:var(--txt2)">${Object.entries(e.resist).map(([k, v]) => `${k} ${Math.round((v ?? 0) * 100)}%`).join(', ') || 'no resistances'}</small></div>`).join('')
+    if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${icon(k ? 'evolution' : 'lock')} ${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? esc(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
+    if (tab === 'enemies') body = ENEMY_TYPES.map((e) => `<div class="codex-item"><b>${icon('skull')} ${esc(e.name)}</b> <small>${e.hp} hp · ${e.speed} m/s · armour ${e.armor}${e.flying ? ' · flying' : ''}${e.burrows ? ' · burrows' : ''}</small><br>${esc(e.blurb)}<br><small style="color:var(--txt2)">${Object.entries(e.resist).map(([k, v]) => `${k} ${Math.round((v ?? 0) * 100)}%`).join(', ') || 'no resistances'}</small></div>`).join('')
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
-    if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${r.icon} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
-    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${p.icon} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
+    if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${icon('r-' + r.id)} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
+    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
     if (tab === 'achievements') {
       const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
-      body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${m.achievements.includes(a) ? '★' : '☆'} ${a}</b></div>`).join('');
+      body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${icon('achievement')} ${a}</b></div>`).join('');
     }
-    return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu">✕</button>
+    return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Codex</h1>
       <div class="tabs">${(['evolutions', 'enemies', 'relics', 'runes', 'achievements'] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
       <div class="codex-grid" style="max-height:62vh;overflow:auto">${body}</div></div>`;
@@ -397,24 +444,23 @@ export class UI {
   private draftHTML() {
     const g = this.game, r = g.run;
     const cards = r.draft!.map((c, i) => {
-      let icon = '?', name = '', blurb = '', kind = '', rar = 0, color = 'var(--bone)';
-      if (c.kind === 'part') { const p = partInfo(c.id)!; icon = p.icon; name = p.name; blurb = p.blurb; kind = `NEW RUNE · ${CAT_LABEL[partCategory(c.id)]}`; rar = p.rarity; if (partCategory(c.id) === 'element') color = ELC[c.id.split(':')[1] as ElementId]; }
-      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; icon = p.icon; name = p.name; blurb = p.blurb; kind = 'RELIC'; rar = p.rarity; color = 'var(--gold-hi)'; }
-      if (c.kind === 'gold') { icon = '<i class="coin big"></i>'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
-      if (c.kind === 'integrity') { icon = '♥'; name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
-      if (c.kind === 'event') { const e = EVENTS[c.id]; icon = e.icon; name = e.name; blurb = e.blurb; kind = 'CROSSROADS'; rar = 2; color = e.color; }
-      if (c.kind === 'road') { const e = ROADS[c.id]; icon = e.icon; name = e.name; blurb = e.blurb; kind = 'THE ROAD AHEAD'; rar = 3; color = e.color; }
-      if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
+      let ico = icon('star'), name = '', blurb = '', kind = '', rar = 0, color = 'var(--bone)';
+      if (c.kind === 'part') { const p = partInfo(c.id)!; ico = partIcon(c.id); name = p.name; blurb = p.blurb; kind = `NEW RUNE · ${CAT_LABEL[partCategory(c.id)]}`; rar = p.rarity; if (partCategory(c.id) === 'element') color = ELC[c.id.split(':')[1] as ElementId]; }
+      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; ico = icon('r-' + c.id); name = p.name; blurb = p.blurb; kind = 'RELIC'; rar = p.rarity; color = 'var(--gold-hi)'; }
+      if (c.kind === 'gold') { ico = icon('treasure'); name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
+      if (c.kind === 'integrity') { ico = icon('repair'); name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
+      if (c.kind === 'event') { const e = EVENTS[c.id]; ico = icon('ev-' + c.id); name = e.name; blurb = e.blurb; kind = 'CROSSROADS'; rar = 2; color = e.color; }
+      if (c.kind === 'road') { const e = ROADS[c.id]; ico = icon('road-' + c.id); name = e.name; blurb = e.blurb; kind = 'THE ROAD AHEAD'; rar = 3; color = e.color; }
+      if (c.kind === 'ability') { ico = icon('power'); name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
       let hint = '';
       if (c.kind === 'part') {
         const pid = c.id.split(':')[1];
         const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return src.includes(`'${pid}'`) || src.includes(`"${pid}"`); }).slice(0, 2);
-        if (evos.length) hint = `<div class="evo-hint">✦ Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>`;
+        if (evos.length) hint = `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>`;
         const cost = partInfo(c.id)?.cost;
         if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
       }
-      const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
-      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : c.kind === 'event' ? 'Bargain' : c.kind === 'road' ? 'Oath' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
+      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big">${ico}</div><h3 style="color:${color}">${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR_NAME[rar] : c.kind === 'event' ? 'Bargain' : c.kind === 'road' ? 'Oath' : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
     }).join('');
     if (r.draft?.[0]?.kind === 'road') return `<div class="panel" data-screen style="width:820px"><h1>The Road to Act ${r.wave / 7 + 1}</h1>
       <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act.</p>
@@ -422,13 +468,13 @@ export class UI {
     return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>
       <div class="cards">${cards}</div>
-      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">↻ Reroll (<i class="coin"></i>${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
+      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll (<i class="coin"></i>${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
   }
 
   private endHTML() {
     const g = this.game, r = g.run, s = g.world.stats;
     const win = r.phase === 'victory';
-    return `<div class="panel" data-screen style="width:620px"><h1>${win ? 'Cataclysm Averted' : 'The Heart Has Fallen'}</h1>
+    return `<div class="panel parch" data-screen style="width:660px"><h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
       <p class="lore" style="text-align:center">${win ? 'The Warlords are ash. The Foundry endures… for now.' : `The horde broke through on wave ${r.wave}.`}</p>
       <div class="endstats">
         <span>Waves survived</span><span>${r.wave}</span>
@@ -442,17 +488,19 @@ export class UI {
         <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
         <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
         <span>Relics</span><span>${r.relics.length}</span>
-        <span>Essence earned</span><span>✧ ${r.essence}</span>
+        <span>Essence earned</span><span>${icon('essence')} ${r.essence}</span>
       </div>
       ${this.analyticsHTML()}
-      <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">↻ Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
+      <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">${icon('reroll')} Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
   }
 
   private analyticsHTML() {
     const g = this.game, w = g.world, s = w.stats, r = g.run;
-    const towers = [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 5);
+    const key = `${r.seed}|${r.wave}|${w.towers.length}|${s.damage}`;
+    if (this.champions.key !== key) this.champions = { key, towers: [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 5) };
+    const towers = this.champions.towers;
     const top = towers[0]?.damageDealt || 1;
-    const tRows = towers.map((t, i) => `<div class="an-row"><span>${i === 0 ? '👑 ' : ''}${esc(t.evolution ?? describeRecipe(t.recipe).split('·')[0])} <small>L${t.level}${t.specs?.length ? ' · ' + t.specs.map((x) => SPEC_BY_ID[x]?.icon).join('') : ''}</small></span>
+    const tRows = towers.map((t, i) => `<div class="an-row"><span>${i === 0 ? icon('crown') : ''}${esc(t.evolution ?? describeRecipe(t.recipe).split('·')[0])} <small>L${t.level}${t.specs?.length ? ' · ' + t.specs.map((x) => icon('s-' + x)).join('') : ''}</small></span>
       <div class="an-bar"><div style="width:${(t.damageDealt / top) * 100}%;background:${ELC[t.recipe.element]}"></div></div><b>${fmt(t.damageDealt)}</b></div>`).join('');
     const total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
     const els = ALL_ELEMENTS.filter((e) => s.damageByElement[e] > 0).map((e) => `<div title="${e} ${Math.round((s.damageByElement[e] / total) * 100)}%" style="flex:${s.damageByElement[e]};background:${ELC[e]}"></div>`).join('');
@@ -476,9 +524,8 @@ export class UI {
     const chip = (cat: PartCat, id: string, sel: boolean, extra = '') => {
       const p = partInfo(partKey(cat, id))!;
       const locked = !un.has(partKey(cat, id));
-      const col = cat === 'element' ? ELC[id as ElementId] : 'var(--bone)';
       return `<div class="rune r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}">
-        <span class="g" style="color:${col}">${p.icon}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
+        <span class="g">${partIcon(partKey(cat, id))}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
     };
     const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
     const payIdx = payloadIndices(r);
@@ -487,9 +534,9 @@ export class UI {
     const cost = recipeCost(r);
     const tgt = f.target.kind === 'blueprint' ? `Blueprint ${f.target.index + 1}` : 'Reforge tower';
     const reforgeCost = f.target.kind === 'tower' ? Math.max(0, cost - recipeCost(g.world.towerById(f.target.id)!.recipe)) + 15 : 0;
-    return `<div class="panel"><button class="btn small close" data-act="forge-close">✕</button>
-      <h1>⚒ The Arcane Forge</h1>
-      <div style="text-align:center;color:var(--txt2)">${tgt} · click runes to assemble · modifiers stack · right-click a slot to remove</div>
+    return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)">${icon('close')}</button>
+      <h1>${icon('forge')} The Arcane Forge</h1>
+      <div class="forge-intro">${tgt} · click runes to assemble · modifiers stack · right-click a slot to remove</div>
       <div class="forge-grid">
         <div class="forge-col"><h3>I · Delivery</h3><div class="runes">${ALL_DELIVERIES.map((d) => chip('delivery', d, r.delivery === d)).join('')}</div></div>
         <div class="forge-col"><h3>II · Element</h3><div class="runes">${ALL_ELEMENTS.map((e) => chip('element', e, r.element === e)).join('')}</div>
@@ -500,7 +547,7 @@ export class UI {
             if (!m) return '<div class="slot"></div>';
             const pay = payIdx.includes(i);
             const div = i > 0 && r.mods[i - 1] === 'split' && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" title="Modifiers after the first Split ride in the payload: they only empower the fragments, at +25% strength">⇣</div>' : '';
-            return `${div}<div class="slot full ${pay ? 'payload' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${MODS[m].icon}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
+            return `${div}<div class="slot full ${pay ? 'payload' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${icon('m-' + m)}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
           }).join('')}</div>
           ${r.mods.includes('split') ? `<div class="payload-note">Order matters: modifiers after <b>Fracture</b> form the <b style="color:#ffb36a">payload</b> carried by the fragments (+25%). ${payIdx.length ? `Payload: ${payIdx.map((k) => MODS[r.mods[k]].name).join(', ')}.` : 'Move a modifier after Fracture to arm the fragments.'}</div>` : ''}
           <div class="runes">${ALL_MODS.map((m) => chip('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">x${modCount(m)}</span>` : '')).join('')}</div></div>
@@ -509,7 +556,7 @@ export class UI {
       </div>
       <div class="forge-summary">
         <div>
-          ${evo ? `<div class="evo">✦ Evolution: ${esc(evo.name)}</div><div class="lore">${esc(evo.blurb)} (+25% damage)</div>` : '<div class="lore">No evolution… yet. Keep experimenting.</div>'}
+          ${evo ? `<div class="evo">${icon('evolution')} Evolution: ${esc(evo.name)}</div><div class="lore">${esc(evo.blurb)} (+25% damage)</div>` : '<div class="lore">No evolution… yet. Keep experimenting.</div>'}
           <div class="desc" style="margin-top:8px">${esc(describeRecipe(r))}</div>
           <div class="recipe-line">${esc(DELIVERIES[r.delivery].blurb)}</div>
           <div class="recipe-line" style="color:${ELC[r.element]}">${esc(ELEMENTS[r.element].blurb)}</div>
@@ -523,7 +570,7 @@ export class UI {
             <span>Crit</span><span>${Math.round(stats.crit * 100)}% ×${stats.critMult}</span><span>Paper DPS</span><span style="color:var(--gold-hi)">${fmt(stats.dps)}</span>
           </div>
           <div class="btnrow">
-            <button class="btn" data-act="forge-random">🎲 Randomize</button>
+            <button class="btn" data-act="forge-random">${icon('dice')} Randomize</button>
             <button class="btn" data-act="forge-clear">Clear mods</button>
             <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
           </div>
@@ -636,14 +683,21 @@ export class UI {
     const [kind, ...rest] = el.dataset.tip!.split(':');
     const id = rest.join(':');
     let html = '';
-    if (kind === 'part') { const p = partInfo(id); if (p) html = `<b style="font-family:Cinzel;color:var(--gold-hi)">${p.icon} ${esc(p.name)}</b><br>${esc(p.blurb)}`; }
-    if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = `<b style="font-family:Cinzel;color:var(--gold-hi)">${p.icon} ${esc(p.name)}</b><br>${esc(p.blurb)}`; }
-    if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = `<b style="font-family:Cinzel;color:var(--rune)">${a.icon} ${esc(a.name)} (${a.key})</b><br>${esc(a.blurb)}<br><small>Costs ${a.cost} charge. Click, then click the battlefield.</small>`; }
-    if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); html = `<b style="font-family:Cinzel;color:var(--gold-hi)">${esc(describeRecipe(b))}</b><br>DPS ≈ ${fmt(s.dps)} · range ${s.range.toFixed(0)}m<br><small>Click to place · double-click blueprint in forge to edit</small>`; }
+    const tt = (ico: string, name: string, rar: number, type: string, body: string, foot = '') =>
+      `<div class="tt-head r${rar}">${ico}<span>${esc(name)}</span></div><div class="tt-type">${type}</div><i class="rule"></i><div class="tt-body">${body}</div>${foot ? `<div class="tt-foot">${foot}</div>` : ''}`;
+    if (kind === 'part') { const p = partInfo(id); if (p) html = tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb), p.cost ? `<i class="coin"></i>${p.cost} gold per use` : ''); }
+    if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
+    if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb), 'Click, then click the battlefield.'); }
+    if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
+      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${fmt(s.dps)}</b> · range <b>${s.range.toFixed(0)}m</b>`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
     if (!html) { tip.classList.add('hidden'); return; }
-    tip.innerHTML = html;
+    if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');
-    tip.style.left = Math.min(innerWidth - 320, e.clientX + 16) + 'px';
-    tip.style.top = Math.min(innerHeight - 120, e.clientY + 12) + 'px';
+    const z = this.game.meta.settings.uiScale ?? 1; // #ui is zoomed: layout px = screen px / z
+    const tw = tip.offsetWidth * z, th = tip.offsetHeight * z;
+    const x = e.clientX + 18 + tw > innerWidth ? e.clientX - 12 - tw : e.clientX + 18;
+    const y = Math.max(4, Math.min(innerHeight - th - 4, e.clientY + 14));
+    tip.style.left = Math.max(4, x) / z + 'px';
+    tip.style.top = y / z + 'px';
   }
 }

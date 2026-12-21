@@ -1,0 +1,59 @@
+// UI-only harness: the real Game sim + DOM UI over a still of the battlefield, no 3D renderer (rung 2 for the UI).
+//   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
+// ?s= menu | hud | wave | tower | forge | draft | road | boss | codex | foundry | settings | help | defeat | victory
+import '@fontsource/cinzel/500.css';
+import '@fontsource/cinzel/700.css';
+import '@fontsource/cinzel/900.css';
+import '@fontsource/alegreya-sans-sc/400.css';
+import '@fontsource/alegreya-sans-sc/700.css';
+import '@fontsource/im-fell-english-sc/400.css';
+import { Game } from '../../src/game/game';
+import { UI } from '../../src/ui/ui';
+import { DEFAULT_RECIPES } from './preview-recipes';
+
+const q = new URLSearchParams(location.search);
+const s = q.get('s') ?? 'hud';
+const bg = q.get('bg') ?? '/docs/screenshots/env-barrows.png';
+(document.getElementById('app') as HTMLElement).style.backgroundImage = `url(${bg})`;
+localStorage.clear();
+const game = new Game();
+game.meta.settings.uiScale = Number(q.get('scale') ?? 1);
+game.meta.runs = Number(q.get('runs') ?? 5);
+game.newRun(3);
+const ui = new UI(game, document.getElementById('ui')!);
+Object.assign(window, { game, ui });
+const w = game.world, r = game.run;
+
+function build(n: number) {
+  let k = 0;
+  for (let z = -40; z < 40 && k < n; z += 3) for (let x = -40; x < 40 && k < n; x += 3) {
+    if (!game.canPlace(x, z)) continue;
+    w.gold += 500;
+    if (game.placeTower(DEFAULT_RECIPES[k % DEFAULT_RECIPES.length] ?? r.blueprints[k % r.blueprints.length], x, z)) k++;
+  }
+}
+function run(sec: number) { for (let t = 0; t < sec; t += 0.05) game.update(0.05); }
+
+ui.state.screen = 'game';
+if (s === 'menu') ui.state.screen = 'menu';
+else if (['codex', 'foundry', 'settings', 'help'].includes(s)) ui.state.screen = s as 'codex';
+else {
+  build(['hud', 'draft', 'road'].includes(s) ? 3 : 8);
+  w.gold = 1234; r.mana = 95;
+  if (s === 'wave' || s === 'tower' || s === 'boss' || s === 'defeat') { game.startWave(); run(s === 'defeat' ? 1 : 12); }
+  if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; ui.state.selected = t.id; r.cores = { champion: 1, molten: 2 }; }
+  if (s === 'forge') ui.openForge({ kind: 'blueprint', index: 0 });
+  if (s === 'draft') { r.wave = 4; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollDraft(3, 4, r.unlocked, r.relics, 0); }
+  if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
+  if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }
+  if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; w.stats.kills = 4821; }
+  if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
+  if (q.get('tip')) setTimeout(() => {
+    const el = document.querySelector(q.get('tip')!) as HTMLElement;
+    const b = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 }));
+  }, 300);
+}
+if (q.get('banner')) ui.banner(q.get('banner')!, 'Ogres and shamans', 'boss');
+ui.render();
+(window as unknown as { __ready: boolean }).__ready = true;
