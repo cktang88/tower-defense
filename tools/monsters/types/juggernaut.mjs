@@ -22,9 +22,9 @@ export default function juggernaut() {
     r: 0.72, name: 'skin', paint: (x, y, z, c) => {
       const back = smooth(0.1, -0.35, z - 0.35 * (y - 2.04)); // dorsal side
       const bands = smooth(0.55, 0.85, 0.5 + 0.5 * Math.sin(y * 9 + Math.abs(x) * 5 + 2 * fbm(x * 2, y * 2, z * 2, 2)));
-      let o = tint(c, 0x5a5248, back * (0.3 + 0.5 * bands));
+      let o = tint(c, 0x6a6256, back * (0.22 + 0.2 * bands));
       o = tint(o, 0xb2a690, smooth(0.25, 0.65, z - 0.2 * (2.34 - y)) * smooth(2.44, 1.64, y) * 0.5); // belly / chest
-      o = tint(o, 0x5e6268, smooth(0.2, 0.7, fbm(x * 4, y * 4, z * 4, 3)) * 0.35);
+      o = tint(o, 0x6e6a62, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.2);
       return tint(o, 0x4a3a2c, smooth(0.7, 0.0, y) * 0.55); // dusty lower legs
     },
   });
