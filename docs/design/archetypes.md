@@ -33,4 +33,88 @@ or it's numerically indistinct), **Missing** (no parts express it).
    the tower panel shows and cycles it.
 2. **Sniper** via a Longshot Scope and a Rail Slug.
 3. **Machine gun** via Spin-Up Barrels (wind-up, heat, spray).
-4. **DoT depth** via Serrated (Bleed), Hex (Curse), Contagion and Catalyst (Detonate), with one stacking-rules table.
+4. **DoT depth** via Serrated (Bleed), Hex (Curse) and Catalyst (Detonate), with one stacking-rules table.
+   Spreading an affliction stayed with venom, so there is no generic Contagion part.
+
+## After
+
+| Archetype | How you build it now | Before → after | What makes it its own thing |
+|---|---|---|---|
+| Sniper | Gatling + Longshot, targeting Elite hunter | Weak → **Strong** | One instant round every couple of seconds that ignores armour and crits elites 40% more often, and hits foes below a third of their health twice as hard. Poor at swarms. |
+| Machine gun | Gatling + Spin-Up (+ Hasten), targeting Crowd | Weak → **Strong** | Winds up, sprays, chips armour off for every tower, overheats and vents. Poor in short bursts. |
+| Artillery / AoE | Siege Orb + Detonator / Fracture; Tesla + Detonator | **Strong** | Whole crowds per shot. Poor on lone bosses. |
+| DoT | Any weapon + Serrated, Hex or Catalyst, on Ember or Blight | Weak → **Strong** | Ignores armour, runs on after the target leaves range, and can be cashed in. |
+| Seeker / hunter | Any weapon + a target priority; Seeker shots | Weak → **Strong** | Eleven priorities, chosen in the forge. Seeker shots chase the foe the priority chose. |
+| Execute | Target: Execute | Missing → **Strong** | Finishes the wounded, so nothing limps through. |
+| Rail | Gatling + Rail Slug (+ Longshot) | Weak → **Strong** | Everything on one line, out to full range. |
+| Support | Hex, Spin-Up's armour chipping, Resonance Crystal | Weak → **Better** | Curse and lost armour help every other tower. |
+| Control, chain, summoner, economy, trap, beam | as before | **Strong** | Unchanged. |
+
+### Stacking rules
+
+| Affliction | From | Stacks | Strength | Lasts | Refreshed by |
+|---|---|---|---|---|---|
+| Burn | Ember | no, the strongest wins | 35% of the hit per second | 3 s | any fire hit |
+| Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
+| Bleed | Serrated | 10 per foe | 12% of the hardest hit per second per stack, ×2.5 while the foe walks | 4 s | any Serrated hit |
+| Curse | Hex | 10 per foe | +6% damage taken from everything per stack | 6 s | any Hex hit |
+| Armour chip | Spin-Up | until no armour is left | 0.5 per hit | for good | - |
+| Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, half of it within 3 m | instant | clears all four |
+
+- Two towers with Serrated share one pile of 10 stacks, and the harder hitter sets the strength.
+- A beam counts as four hits a second, each a quarter-second of its damage.
+- Afflictions tick through armour. Curse multiplies them too.
+
+### Example builds, tested
+
+Four towers of each build at level 5 on the same four spots, against the same waves. The numbers are the share of the
+horde's health removed. **Value** is that share per gold against the median build (1.00).
+Rerun with `node --import tsx tools/balance/archetypes.mts`.
+
+| Build | Parts | Swarm | Armoured | Elites | Boss | Gold | Value |
+|---|---|---|---|---|---|---|---|
+| Sniper | arcane Gatling: Longshot, Overcharge → Elite hunter | 30% | 65% | 99% | 56% | 190 | 1.09 |
+| Gauss rifle | storm Gatling: Longshot, Rail Slug, Overcharge | 100% | 100% | 90% | 53% | 240 | 1.19 |
+| Machine gun | ember Gatling: Spin-Up, Hasten → Crowd | 65% | 58% | 49% | 39% | 180 | 0.97 |
+| Bloodletter | ember Gatling: Serrated, Overcharge → Strongest | 88% | 62% | 47% | 25% | 170 | 1.08 |
+| Bleed bomb | ember Gatling: Serrated, Catalyst | 97% | 64% | 42% | 38% | 180 | 1.11 |
+| Doom | blight Gatling: Hex, Catalyst, Hasten → Most afflicted | 94% | 100% | 69% | 51% | 230 | 1.13 |
+| Witch | arcane Tesla: Hex, Volley → Strongest | 90% | 100% | 99% | 67% | 235 | 1.26 |
+| Executioner | arcane Tesla: Longshot, Volley → Execute | 60% | 100% | 100% | 62% | 240 | 1.11 |
+| Artillery | ember Siege Orb: Detonator, Fracture | 100% | 87% | 42% | 31% | 215 | 1.00 |
+| Siege howitzer | ember Siege Orb: Longshot, Detonator | 76% | 85% | 57% | 38% | 220 | 0.96 |
+| Plague field | blight Pulse: Residue, Serrated | 88% | 80% | 40% | 22% | 210 | 0.90 |
+| Seeker swarm | arcane Gatling: Seeker, Volley → Fastest | 78% | 100% | 96% | 71% | 180 | 1.59 |
+| Hounds | ember Familiar Kiln: Mitosis, Serrated | 99% | 96% | 60% | 35% | 270 | 0.89 |
+| Mine layer | ember Rune Layer: Detonator, Fracture | 98% | 88% | 45% | 26% | 205 | 1.04 |
+| Lighthouse | ember Focus Lens: Halo, Volley | 96% | 70% | 35% | 19% | 245 | 0.74 |
+| Focus lens | arcane Focus Lens: Ramjet, Lance Tip | 100% | 100% | 100% | 78% | 215 | 1.45 |
+| Sky hammer | ember Sky Anchor: Detonator, Catalyst | 100% | 100% | 82% | 40% | 290 | 0.92 |
+
+What the test caught, and what changed:
+- **Machine gun** was worth 0.46: no better than a plain Gatling at twice the price, because armour ate its small
+  rounds. It now loses 15% damage instead of 30%, and every hit chips armour.
+- **Halo on a Gatling dealt nothing.** The ring flew level with the tower, so it hit rising ground or passed over the
+  road. It now follows the ground.
+- **Seeker halved a Gatling's damage.** Shots dropped the chosen target for the nearest foe and missed both.
+- **Boomerang** never struck its target a second time, though the forge promised it.
+- **Focus Lens ignored Serrated, Hex and Catalyst**, and **Tesla ignored Detonator, Residue and Mitosis**. All six
+  pairs now work.
+- **Fracture on a Pulse Obelisk** threw its shards over the road, and **Residue on an Ember Obelisk** was weaker than
+  the pulse that laid it.
+- **Ramjet on a Siege Orb** made it overshoot. The orb now keeps its arc and lands harder.
+- **Executioner** lost to Witch in every column at the same price. Longshot now deals double to the
+  badly wounded. The Witch still clears swarms better; the Executioner reaches 50% further.
+- **Hasten** loses 10% damage instead of 20%, and the **Lighthouse** beam is 2.3× stronger. The Halo ring also breathes in and out, so it sweeps the whole disc.
+
+`tests/forge-explain.test.ts` now tries every modifier on every weapon. Each one must change the fight or be marked
+"does nothing" in the forge.
+
+### Reading a build on the map
+- **Longshot:** long barrel, brass scope, shoulder stock, hard kick, tracer.
+- **Rail Slug:** twin rails with a glowing channel between copper coils.
+- **Spin-Up:** six barrels in brass and steel. They blur at full spin, glow as they heat, then stop and vent steam.
+- **Serrated:** a red saw on each side. **Hex:** a violet hexagram behind the weapon. **Catalyst:** an amber flask at
+  the foot.
+- **On the foes:** bleeding ones drip and leave a small spatter; cursed ones carry a violet mark whose ring fills with
+  the stacks. Neither tints the monster.

@@ -2,11 +2,12 @@
 // "does nothing" claims are checked by running the real (deterministic) sim with and without the part.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap, canBuild } from '../src/sim/map';
+import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { planWave, launchWave } from '../src/sim/waves';
 import { compileRecipe } from '../src/sim/recipe';
-import type { Recipe, ModId } from '../src/sim/components';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { ALL_DELIVERIES, ALL_MODS, type Recipe, type ModId } from '../src/sim/components';
 import { explain, callouts, netStats, inertReason, partLine, partTag, targetsPerShot, KEYWORDS } from '../src/ui/forge-explain';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
@@ -45,7 +46,7 @@ test('net stats match the compiler, with before→after deltas', () => {
   const a = R({}), b = R({ mods: ['rapid'] });
   const na = netStats(a), nb = netStats(b);
   assert.ok(Math.abs(nb.rate / na.rate - 1.7) < 1e-9);
-  assert.ok(Math.abs(nb.hit / na.hit - 0.8) < 1e-9);
+  assert.ok(Math.abs(nb.hit / na.hit - 0.9) < 1e-9);
   assert.equal(nb.cost - na.cost, 40);
   // evolution +25% (World.recompile)
   const evo = R({ element: 'lightning', mods: ['chain'] });
@@ -93,7 +94,6 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
   const inert: [Recipe, ModId][] = [
     [R({ delivery: 'beam' }), 'homing'],
     [R({ delivery: 'beam' }), 'bounce'],
-    [R({ delivery: 'arc', element: 'lightning' }), 'explosive'],
     [R({ delivery: 'arc', element: 'lightning' }), 'split'],
     [R({ delivery: 'nova' }), 'multishot'],
     [R({ delivery: 'mine' }), 'pierce'],
@@ -111,4 +111,37 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
     assert.equal(inertReason(withMod, m), null, `${m} on ${r.delivery} is not flagged`);
     assert.notEqual(damageDealt(withMod), damageDealt(r), `${m} on ${r.delivery} changes the fight`);
   }
+});
+
+/** a tower beside a packed road: weak foes that die (kill effects) among sturdy ones that show everything else */
+function arena(r: Recipe, seconds = 12) {
+  const map = generateMap(3), w = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
+  w.heroEnabled = false;
+  let spot: { x: number; z: number } | null = null, s0 = 60;
+  for (; !spot; s0 += 4) for (const off of [5, -5, 6, -6]) {
+    pathPoint(map.paths[0], s0, P);
+    if (canBuild(map, P.x + P.tz * off, P.z - P.tx * off)) { spot = { x: P.x + P.tz * off, z: P.z - P.tx * off }; break; }
+  }
+  const t = w.placeTower(r, spot.x, spot.z);
+  t.hp = t.maxHp = 1e9;
+  for (let k = 0; k < 40; k++) {
+    const e = w.spawn(ENEMY_INDEX[k % 2 ? 'orc' : 'goblin'], 0, 0, 1, s0 - 16 + k * 0.6);
+    w.eHp[e] = w.eMaxHp[e] = k < 26 && k % 4 ? 4000 : 60; w.eSpeed[e] = 0.4;
+  }
+  for (let k = 0; k < seconds * 30; k++) { w.tick(1 / 30); w.drain(); }
+  return w.stats.damage;
+}
+
+test('no silent duds: on every weapon each modifier either changes the fight or is flagged as doing nothing', () => {
+  const wrong: string[] = [];
+  for (const d of ALL_DELIVERIES) {
+    if (d === 'prism') continue; // a lens fires nothing itself: tests/refraction.test.ts
+    const base = arena(R({ delivery: d }));
+    assert.ok(base > 0, `${d} fights`);
+    for (const m of ALL_MODS) {
+      const r = R({ delivery: d, mods: [m] }), same = arena(r) === base, flagged = !!inertReason(r, m);
+      if (same !== flagged) wrong.push(`${d}+${m}: ${same ? 'does nothing but is not flagged' : 'flagged as inert but works'}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });

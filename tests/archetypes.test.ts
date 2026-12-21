@@ -146,3 +146,36 @@ test('every new part has a plain-English one-liner', () => {
   assert.match(explain(MACHINE_GUN).sentence, /spin up/);
   assert.match(explain(R({ target: 'weak' })).sentence, /most wounded/);
 });
+
+test('Longshot finishes the wounded: double damage below a third of health', () => {
+  const hit = (hpShare: number) => {
+    const { w, P } = lane(3);
+    const e = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 60));
+    const t = w.placeTower(R({ element: 'arcane', mods: ['longshot'] }), P.x + P.tz * 8, P.z - P.tx * 8);
+    w.eHp[e] = 1e6 * hpShare;
+    return w.hurt(e, 100, 'arcane', t.id, false, 0);
+  };
+  assert.equal(Math.round(hit(1)), 100);
+  assert.equal(Math.round(hit(0.3)), 200);
+});
+
+test('machine-gun rounds chip armour off for good', () => {
+  const armourLeft = (r: Recipe) => { const x = dotRun(r, false, 4); return x.w.eArmor[x.e]; };
+  assert.equal(armourLeft(R({})), 4, 'a plain gatling leaves an orc its 4 armour');
+  assert.equal(armourLeft(MACHINE_GUN), 0, 'a machine gun strips it');
+});
+
+test('Halo rings follow the ground and Seeker shots stay on the tower\'s chosen foe', () => {
+  const fight = (r: Recipe) => {
+    const { w, P } = lane(3);
+    const near = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 60)), tank = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 52), 5e6);
+    const t = w.placeTower(r, P.x + P.tz * 8, P.z - P.tx * 8);
+    t.hp = 1e12;
+    for (let k = 0; k < 8 * 30; k++) { w.tick(1 / 30); w.drain(); }
+    return { near: w.eMaxHp[near] - w.eHp[near], tank: w.eMaxHp[tank] - w.eHp[tank] };
+  };
+  const halo = fight(R({ element: 'arcane', mods: ['orbit'] }));
+  assert.ok(halo.near + halo.tank > 0, 'orbiting shots reach the road');
+  const seek = fight(R({ element: 'arcane', mods: ['homing'], target: 'strong' }));
+  assert.ok(seek.tank > 0.8 * (seek.near + seek.tank), `the strongest foe takes the seekers (${seek.tank.toFixed(0)} vs ${seek.near.toFixed(0)})`);
+});

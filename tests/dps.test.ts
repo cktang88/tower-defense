@@ -75,6 +75,12 @@ test('archetype parts: paper DPS on a lone foe matches the sim', () => {
   close(R({ mods: ['serrated'] }), 'gatling + serrated (bleed, rooted)', undefined, { warm: 6 });
   close(R({ mods: ['longshot', 'serrated', 'hex'] }), 'cursed bleeding sniper', undefined, { warm: 8, secs: 40 });
   close(R({ delivery: 'cannon', mods: ['spinup'] }), 'spin-up siege orb', undefined, { warm: 4, secs: 36 });
+  close(R({ mods: ['return'] }), 'boomerang hits a lone foe twice');
+  close(R({ mods: ['homing', 'multishot'] }), 'every seeker of a volley reaches a lone foe');
+  close(R({ delivery: 'arc', mods: ['explosive'] }), 'tesla + detonator');
+  const ramped = (st: ReturnType<typeof compileRecipe>) => st.dpsSingle * st.rampMax;
+  close(R({ delivery: 'beam', mods: ['serrated'] }), 'bleeding beam, fully ramped', ramped, { warm: 9, secs: 20 });
+  close(R({ delivery: 'beam', mods: ['hex'] }), 'cursing beam, fully ramped', ramped, { warm: 9, secs: 20 });
 });
 
 test('beam paper DPS: damage × rate / 10, ramping to rampMax on one foe', () => {
@@ -88,7 +94,6 @@ test('beam paper DPS: damage × rate / 10, ramping to rampMax on one foe', () =>
 test('paper DPS ignores parts a delivery does not use', () => {
   const same = (a: Recipe, b: Recipe, label: string) => assert.equal(compileRecipe(a).dps, compileRecipe(b).dps, label);
   same(R({ delivery: 'cannon', mods: ['pierce'] }), R({ delivery: 'cannon' }), 'pierce on an orb');
-  same(R({ delivery: 'arc', mods: ['explosive'] }), R({ delivery: 'arc' }), 'blast on a zap');
   same(R({ delivery: 'arc', mods: ['split'] }), R({ delivery: 'arc' }), 'split on a zap');
   same(R({ delivery: 'nova', mods: ['multishot'] }), R({ delivery: 'nova' }), 'volley on a pulse');
   same(R({ delivery: 'meteor', mods: ['bounce'] }), R({ delivery: 'meteor' }), 'bounce on a meteor');

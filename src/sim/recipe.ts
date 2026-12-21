@@ -45,12 +45,16 @@ export interface TowerStats {
   armorPierce: number;
   /** extra crit chance against elites, juggernauts and bosses (Longshot) */
   eliteCrit: number;
+  /** Longshot: extra damage share against foes below a third of their health */
+  execute: number;
   /** Rail Slug: shots are instant lines to full range; damage kept per foe passed (0 = off) */
   rail: number;
   /** Longshot on a Gatling: the round is an instant tracer to the target (pierce carries it on down the line) */
   hitscan: boolean;
   /** Spin-Up Barrels: `rate` is the sustained average (SPIN_AVG); World scales it by the wind-up */
   spinup: boolean;
+  /** armour each hit chips off the foe for good (Spin-Up) */
+  shred: number;
   /** share of shots that spray onto a foe beside the target (Spin-Up) */
   spray: number;
   /** Bleed per stack per second as a share of the hit (Serrated, 0 = off) */
@@ -78,6 +82,13 @@ export const AFFLICT = {
   curseMax: 10, curseTime: 6, curseAmp: 0.06,
   catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3,
 } as const;
+
+/** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
+export const ZAP_BLAST = 0.6;
+/** Ramjet on a lobbed orb: extra landing damage per second of flight, per point of accel (it keeps its arc) */
+export const LOB_RAM = 0.35;
+/** Halo on a Focus Lens: the sweeping beam's damage against a standing beam before its ramp */
+export const HALO_BEAM = 3.2;
 
 export interface Payload { mods: ModId[]; aoe: number; homing: number; pierce: number; bounce: number; chain: number; lingering: number; accel: number; damageMul: number; knock: number }
 /** modifiers that change projectile behaviour and therefore can ride in a split payload */
@@ -150,7 +161,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   bounce += count('bounce') * 3;
   chain += count('chain') * 2;
   for (let i = 0; i < count('overcharge'); i++) { damage *= 1.8; rate *= 0.7; }
-  for (let i = 0; i < count('rapid'); i++) { rate *= 1.7; damage *= 0.8; }
+  for (let i = 0; i < count('rapid'); i++) { rate *= 1.7; damage *= 0.9; }
   const gi = count('giant');
   for (let i = 0; i < gi; i++) { size *= 2; aoe = aoe > 0 ? aoe * 1.6 : 0; damage *= 1.4; speed *= 0.7; knockback += 2; }
   const ex = count('explosive');
@@ -164,12 +175,13 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
 
   // ---- archetype parts ----
   let armorPierce = 0, eliteCrit = 0;
+  const execute = count('longshot');
   for (let i = 0; i < count('longshot'); i++) { range *= 1.5; damage *= 4.5; rate *= 0.22; speed *= 2.5; armorPierce = 1; eliteCrit += 0.4; }
   const rail = count('rail') && r.delivery === 'bolt' ? 0.85 : 0;
   const hitscan = count('longshot') > 0 && r.delivery === 'bolt';
   const spinup = count('spinup') > 0;
-  let spray = 0;
-  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 0.7; spray = 0.35; for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
+  let spray = 0, shred = 0;
+  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 0.85; spray = 0.35; shred = 0.5 * count('spinup'); for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
   const bleed = count('serrated') * 0.12;
   const curse = count('hex');
   const catalystEvery = count('catalyst') ? Math.max(1, 5 - count('catalyst')) : 0;
@@ -199,7 +211,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
-    armorPierce, eliteCrit, rail, hitscan, spinup, spray, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, rail, hitscan, spinup, spray, shred, bleed, curse, catalystEvery,
   };
   refreshDps(s, r.delivery);
   return s;
@@ -223,12 +235,13 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'beam': {
       const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
       // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
-      single = s.orbit ? base * 1.4 * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? 0.6 : 0) + (s.aoe > 0 ? 1 : 0));
+      single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? 0.6 : 0) + (s.aoe > 0 ? 1 : 0));
       rampMax = s.orbit ? 1 : 1 + 3 * (s.growing > 1 ? 1.5 : 1);
       break;
     }
     case 'nova': single = hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
-    case 'arc': case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
+    case 'arc': single = hit * s.rate * (s.projectiles + 0.25 * s.duplicate) * (s.aoe > 0 ? 1 + ZAP_BLAST : 1); break;
+    case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
     case 'meteor': single = hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
     case 'mine': single = hit * s.rate; break;
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
@@ -236,9 +249,11 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
   // everything; Bleed holds 10 stacks of 12% of a hit while hits land inside its 4s timer (rooted foe)
-  const landed = hit > 0 ? single / hit : 0; // hits per second on the one foe
+  const beam = d === 'beam'; // a beam lands four quarter-second hits a second
+  const landed = beam ? 4 : hit > 0 ? single / hit : 0; // hits per second on the one foe
+  const perHit = beam ? (hit * s.rate) / 40 : s.damage;
   const curseF = s.curse > 0 ? 1 + AFFLICT.curseAmp * Math.min(AFFLICT.curseMax, s.curse * landed * AFFLICT.curseTime) : 1;
-  const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * s.damage : 0;
+  const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * perHit : 0;
   single = (single + bleedDps) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
   const flies = d === 'bolt' || d === 'summon';
@@ -246,12 +261,12 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const bounce = flies ? s.bounce : 0;
   const chain = d === 'nova' ? s.chain * 0.15 : s.chain;
   const split = d === 'arc' ? 0 : s.split;
-  const aoe = d === 'arc' ? 0 : s.aoe;
+  const aoe = d === 'arc' ? s.aoe * ZAP_BLAST : s.aoe;
   const pl = s.payload;
   const payloadHits = pl ? (1 + pl.pierce * 0.4 + pl.bounce * 0.3 + pl.chain * 0.3 + pl.aoe * 0.3) * pl.damageMul : 1;
   const spread = (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * s.splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
-  const twins = d === 'bolt' || d === 'cannon' ? 1 + 0.25 * s.duplicate : 1;
+  const twins = d === 'bolt' || d === 'cannon' || d === 'arc' ? 1 + 0.25 * s.duplicate : 1;
   s.dpsSingle = single;
   s.dps = Math.max(single, (perSec * shots * spread * twins + bleedDps) * curseF);
   s.rampMax = rampMax;

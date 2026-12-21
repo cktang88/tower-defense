@@ -36,7 +36,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every foe inside.' },
   field:     { name: 'Field',     text: 'Impacts leave elemental ground that keeps hurting foes for a few seconds.' },
   knockback: { name: 'Knockback', text: 'Shoves foes back along the road. Heavy foes resist.' },
-  homing:    { name: 'Homing',    text: 'Shots curve toward the nearest foe.' },
+  homing:    { name: 'Homing',    text: 'Shots curve onto the foe the tower picked, then onto the nearest one left.' },
   ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same foe, up to ×4. Beam DPS reads start → fully ramped.' },
   twin:      { name: 'Twin',      text: 'Sometimes fires a second, identical shot.' },
   blackhole: { name: 'Black hole', text: 'A small singularity that sucks foes together, then flings them.' },
@@ -54,7 +54,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   detonate:  { name: 'Detonate',  text: 'Cashes in the burn, venom and bleed still to come: it all lands now ×1.5 (+10% per Curse stack), half splashes 3m. The stacks are gone.' },
   armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy foes subtract from every hit.' },
   elite:     { name: 'Elite',     text: 'Bosses, juggernauts and affixed champions.' },
-  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). 4s at full spin overheats: 1s to vent.' },
+  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). Every hit chips 0.5 armour off for good. 4s at full spin overheats: 1s to vent.' },
   rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, losing 15% per foe passed.' },
   target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
 };
@@ -65,13 +65,11 @@ const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
   homing:     { beam: 'beams never miss', arc: 'zaps are instant', nova: 'pulses hit everything around', mine: 'mines sit still', meteor: 'meteors land on the spot', summon: 'familiars already hunt' },
   pierce:     { cannon: 'lobbed orbs burst on landing', arc: 'zaps hit directly', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
   bounce:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
-  return:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not fly', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky' },
+  return:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not fly', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars never come home' },
   orbit:      { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars roam freely' },
-  accelerate: { cannon: 'lobbed orbs gain no impact damage', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall at a fixed speed' },
-  explosive:  { arc: 'zaps only hit directly' },
+  accelerate: { arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall at a fixed speed' },
   growing:    { arc: 'zaps are instant', meteor: 'meteors have a fixed crater' },
-  lingering:  { arc: 'zaps only hit directly' },
-  duplicate:  { beam: 'only bolts, orbs and familiars twin', arc: 'only bolts, orbs and familiars twin', nova: 'only bolts, orbs and familiars twin', mine: 'only bolts, orbs and familiars twin', meteor: 'only bolts, orbs and familiars twin' },
+  duplicate:  { beam: 'only bolts, orbs, zaps and familiars twin', nova: 'only bolts, orbs, zaps and familiars twin', mine: 'only bolts, orbs, zaps and familiars twin', meteor: 'only bolts, orbs, zaps and familiars twin' },
   vortex:     { nova: 'pulses never count shots', mine: 'mines never count shots', summon: 'familiars never count shots' },
   split:      { arc: 'zaps have no shot to break' },
   multishot:  { nova: 'one pulse per beat' },
@@ -167,13 +165,15 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (half damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more foes` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra foes at once` : `Fires +${b.projectiles - a.projectiles} extra shots in a fan`, kws: [], num: `+${b.projectiles - a.projectiles}` };
-    case 'pierce':     return { line: `Passes through ${b.pierce - a.pierce} more foes`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
-    case 'bounce':     return { line: `Ricochets to ${b.bounce - a.bounce} more foes after a hit`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
+    case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more foes before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
+      return { line: `Passes through ${b.pierce - a.pierce} more foes`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
+    case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more foes before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
+      return { line: `Ricochets to ${b.bounce - a.bounce} more foes after a hit`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more foes`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: 'Shots fly back and hit everything again', kws: [] };
     case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
-    case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
-    case 'homing':     return { line: 'Shots curve into the nearest foe', kws: ['homing'] };
+    case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
+    case 'homing':     return { line: 'Shots hunt the tower\'s chosen foe, then the nearest left', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
     case 'overcharge': return { line: `${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, kws: [], num: pct(b.damage / a.damage - 1) };
@@ -184,9 +184,9 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of max HP)', kws: ['shatter'] };
     case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
-    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, +${Math.round(b.eliteCrit * 100)}% crit on elites`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, +${Math.round(b.eliteCrit * 100)}% crit on elites, ×2 on foes below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
     case 'rail':       return { line: 'Bolts become instant rails through every foe in line', kws: ['rail'] };
-    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} rate sustained, ${pct(b.damage / a.damage - 1)} damage, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
+    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} rate sustained, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make foes Bleed, faster while they walk', kws: ['bleed'] };
     case 'hex':        return { line: `Hits Curse: +${Math.round(100 * 0.06)}% damage taken per stack, up to +60%`, kws: ['curse'] };
     case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the foe's burn, venom and bleed at once`, kws: ['detonate'] };
@@ -371,7 +371,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   if (works('duplicate')) { clauses.push(d === 'summon' ? 'familiars split in two when they kill' : '25% of shots fire a twin'); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? 'Kill: split' : 'Twin 25%', kw: 'twin', kind: 'bonus' }); }
   if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every foe in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
   if (s.spinup) { clauses.push(`its barrels spin up to ${n1((s.rate * SPIN.max) / SPIN_AVG)} shots/s and spray the crowd, venting after 4s flat out`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kw: 'spin', kind: 'move' }); }
-  if (s.armorPierce > 0) { clauses.push(`ignores armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
+  if (s.armorPierce > 0) { clauses.push(`ignores armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}${s.execute > 0 ? `, and hits the badly wounded ×${1 + s.execute}` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
   if (s.bleed > 0) { clauses.push('hits make foes bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
   if (s.curse > 0) { clauses.push(`hits curse foes to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
   if (s.catalystEvery > 0) { clauses.push(`every ${s.catalystEvery}th hit detonates its afflictions`); flow.push({ icon: 'm-catalyst', label: `Every ${s.catalystEvery}th: detonate`, kw: 'detonate', kind: 'bonus' }); }
