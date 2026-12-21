@@ -93,6 +93,17 @@ export default function orc() {
   // hard planes on the soft body: abdominal blocks and a flat quadriceps plane on each thigh
   for (const y of [1.02, 1.1, 1.18]) body.pair((s) => P.box(onSkin([s * 0.05, y, 0], [0, 0, 1], -0.022), [0.045, 0.034, 0.03], null, 0.02, { bone: 'spine_01', mat: skin, k: 0.03 }));
   body.pair((s, sd) => P.box(onSkin([s * 0.135, 0.7, 0.02], [0, 0, 1], -0.03), [0.075, 0.13, 0.04], eul(-0.05, 0, 0), 0.03, { bone: `thigh_${sd}`, mat: skin, k: 0.04 }));
+  // muscle separation so arms and thighs stop reading as putty: biceps / triceps / forearm extensor bellies and
+  // the outer and teardrop quads, each pressed into the skin with a tight blend; knuckle ridge on each fist
+  const mus = (c, dir, r, rot, bone) => P.ell(onSkin(c, dir, -Math.min(...r) * 0.75), r, rot, { bone, mat: skin, k: 0.018 });
+  body.pair((s, sd) => [
+    mus(mx([0.47, 1.44, 0.0], s), [0, 0.3, 1], [0.1, 0.055, 0.05], null, `upperarm_${sd}`), // biceps
+    mus(mx([0.45, 1.43, 0.0], s), [0, 0.2, -1], [0.11, 0.06, 0.05], null, `upperarm_${sd}`), // triceps
+    mus(mx([0.69, 1.44, 0.0], s), [0, 1, 0.3], [0.09, 0.045, 0.055], null, `lowerarm_${sd}`), // forearm extensors
+    mus(mx([0.135, 0.72, 0.0], s), mx([1, 0, 0.3], s), [0.05, 0.14, 0.07], null, `thigh_${sd}`), // vastus lateralis
+    mus(mx([0.12, 0.58, 0.0], s), mx([-0.6, 0, 1], s), [0.045, 0.06, 0.045], null, `thigh_${sd}`), // teardrop above the knee
+    P.cap(mx([0.965, 1.47, -0.035], s), mx([0.965, 1.47, 0.06], s), 0.016, 0.016, { bone: `hand_${sd}`, mat: skin, k: 0.01 }), // knuckles
+  ]);
   const strap = (pts, r, o) => chain(pts, r, r, o);
   // own part: in the gear part the fur collar took nearly the whole decimation budget and the straps vanished
   const harness = new Part('harness', { smooth: 10, share: 2.5, share1: 0.35 });

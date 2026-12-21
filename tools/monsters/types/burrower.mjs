@@ -56,13 +56,15 @@ export default function burrower() {
     const mid = lerp3(knee, ankle, 0.5);
     return [
       P.sphere(root, 0.055, { bone: bones[0], mat: chitin, k: 0.02 }), // coxa
-      P.cap(root, knee, 0.048, 0.03, { bone: bones[0], mat: chitin, k: 0.012 }), // femur, tapering
+      P.cap(root, knee, 0.058, 0.03, { bone: bones[0], mat: chitin, k: 0.012 }), // femur, tapering
       P.torus(knee, 1, 0.012, null, { bone: bones[1], mat: dark }, [0.028, 0.028]), // dark joint membrane
       P.sphere(knee, 0.033, { bone: bones[1], mat: chitin, k: 0.006 }),
       chain([knee, add(knee, [0, 0.09, -0.01])], 0.018, 0.002, { bone: bones[1], mat: bladeM }), // knee spur
-      P.cap(knee, mid, 0.03, 0.022, { bone: bones[1], mat: chitin, k: 0.006 }), // tibia
-      P.sphere(mid, 0.02, { bone: bones[1], mat: dark, k: 0.004 }),
-      P.cap(mid, ankle, 0.021, 0.014, { bone: bones[1], mat: chitin, k: 0.004 }), // metatarsus
+      P.cap(knee, mid, 0.034, 0.02, { bone: bones[1], mat: chitin, k: 0.006 }), // tibia
+      P.sphere(mid, 0.028, { bone: bones[1], mat: chitin, k: 0.004 }), // knuckle
+      P.torus(mid, 1, 0.009, null, { bone: bones[1], mat: dark }, [0.022, 0.022]),
+      P.sphere(ankle, 0.019, { bone: bones[2], mat: chitin, k: 0.003 }), // tarsal knuckle
+      P.cap(mid, ankle, 0.022, 0.011, { bone: bones[1], mat: chitin, k: 0.004 }), // metatarsus
       P.cap(ankle, tip, 0.014, 0.003, { bone: bones[2], mat: bladeM, k: 0.004 }), // tarsal claw
     ];
   };
@@ -105,6 +107,6 @@ export default function burrower() {
     kind: 'burrower', height: 1.4, rig, voxel: 0.0045,
     parts: [body, legs, scythes],
     lod0: 5000, lod1: 600, gradLo: 0.55, gradTop: 0.9,
-    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0 } },
+    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0, skitter: 0.55 } },
   };
 }

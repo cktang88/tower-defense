@@ -19,8 +19,9 @@ export default function shaman() {
       o = tint(o, 0x1f4a50, smooth(0.25, 0.65, fbm(x * 14, y * 14, z * 14, 2)) * 0.4);
       // bone-white rune stripes: chevrons on the chest, bands on the upper arms
       // skin breakup: dark blotches, pale scar flecks
-      o = tint(o, 0x10282c, smooth(0.15, 0.5, fbm(x * 6 + 4, y * 6, z * 6, 2)) * 0.45);
-      o = tint(o, 0xa8c8b8, smooth(0.42, 0.55, fbm(x * 30, y * 30, z * 30, 2)) * 0.5);
+      o = tint(o, 0x0c2024, smooth(0.1, 0.45, fbm(x * 6 + 4, y * 6, z * 6, 2)) * 0.7); // big dark blotches
+      o = tint(o, 0xa8c8b8, smooth(0.38, 0.52, fbm(x * 30, y * 30, z * 30, 2)) * 0.6);
+      o = tint(o, 0x6a3a2a, smooth(0.25, 0.55, fbm(x * 11 + 9, y * 11, z * 11, 2)) * 0.35); // ochre war-paint smears
       return o;
     },
   });
@@ -96,11 +97,12 @@ export default function shaman() {
     runes.add(P.cap(a, b2, 0.009, 0.009, { bone: y0 > 1.2 ? 'spine_03' : 'spine_02', mat: glow }));
   }
   runes.pair((s2, sd) => [0.31, 0.35].map((xx) => P.torus(mx([xx, 1.48, 0.03], s2), 1, 0.006, eul(0, 0, Math.PI / 2), { bone: `upperarm_${sd}`, mat: glow }, [0.05, 0.05])));
-  // charms on the belt: dangling teeth, bone tags and feather bundles
+  // charms on the belt: dangling teeth, bone tags and feather bundles (own part: the fur starved them of triangles)
+  const charms = new Part('charms', { smooth: 6, share: 0.9, share1: 0.35 });
   for (let i = 0; i < 7; i++) {
     const a = -1.2 + i * 0.4, p0 = [Math.sin(a) * 0.13, 1.06, Math.cos(a) * 0.12], p1 = add(p0, [Math.sin(a) * 0.02, -0.09 - (i % 2) * 0.04, Math.cos(a) * 0.02]);
-    regalia.add(chain([p0, p1], 0.004, 0.004, { bone: 'pelvis', mat: leather }));
-    regalia.add(i % 3 === 0 ? P.ell(p1, [0.018, 0.03, 0.012], null, { bone: 'pelvis', mat: boneM }) : i % 3 === 1 ? P.cap(p1, add(p1, [0, -0.05, 0.005]), 0.009, 0.002, { bone: 'pelvis', mat: tusk }) : P.ell(add(p1, [0, -0.02, 0]), [0.012, 0.04, 0.006], null, { bone: 'pelvis', mat: hair }));
+    charms.add(chain([p0, p1], 0.006, 0.006, { bone: 'pelvis', mat: leather }));
+    charms.add(i % 3 === 0 ? P.ell(p1, [0.03, 0.045, 0.02], null, { bone: 'pelvis', mat: tusk }) : i % 3 === 1 ? P.cap(p1, add(p1, [0, -0.08, 0.008]), 0.015, 0.003, { bone: 'pelvis', mat: tusk }) : P.ell(add(p1, [0, -0.03, 0]), [0.02, 0.06, 0.009], null, { bone: 'pelvis', mat: hair }));
   }
   const robe = new Part('robe', { smooth: 10 });
   robe.add(P.box([0, 0.84, 0.11], [0.12, 0.22, 0.01], eul(-0.12, 0, 0), 0.008, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.006, 40), dispAmp: 0.006 }));
@@ -123,7 +125,7 @@ export default function shaman() {
   for (let i = 0; i < 3; i++) staff.add(chain([add(G, [0, 0, 1.05 - i * 0.04]), add(G, [0.02 * i, 0.05, 0.9 - i * 0.05])], 0.008, 0.004, { bone: 'hand_r', mat: i === 1 ? hair : bead })); // dangling fetishes
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,
-    parts: [body, regalia, runes, robe, staff],
+    parts: [body, regalia, runes, charms, robe, staff],
     lod0: 5200, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
   };

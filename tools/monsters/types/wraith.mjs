@@ -31,11 +31,11 @@ export default function wraith() {
   const body = new Part('body', { smooth: 30 });
   // cowl and torn mantle over the shoulders and upper chest only; below it the body is bare bone: a slim ribcage
   // and a spine column that thins into tattered strips (no robed belly)
-  body.add(P.ell([0, 1.47, 0.0], [0.26, 0.09, 0.15], null, { bone: 'spine_03', mat: robe, k: 0.05 }));
-  body.add(P.ell([0, 1.39, -0.01], [0.2, 0.12, 0.14], null, { bone: 'spine_03', mat: robe, k: 0.04, disp: DISP.folds(0.008, 25), dispAmp: 0.008 }));
+  body.add(P.ell([0, 1.47, 0.0], [0.23, 0.08, 0.13], null, { bone: 'spine_03', mat: robe, k: 0.05 }));
+  body.add(P.ell([0, 1.39, -0.01], [0.17, 0.11, 0.12], null, { bone: 'spine_03', mat: robe, k: 0.04, disp: DISP.folds(0.008, 25), dispAmp: 0.008 }));
   for (let i = 0; i < 6; i++) { // ragged mantle hem: points hanging off the mantle
-    const a = (i / 5 - 0.5) * 2.8, p0 = [Math.sin(a) * 0.19, 1.32, Math.cos(a) * 0.13 - 0.01];
-    body.add(chain([p0, add(p0, [Math.sin(a) * 0.02, -0.08 - (i % 2) * 0.05, -0.01])], 0.035, 0.004, { bone: 'spine_03', mat: robe, k: 0.02 }));
+    const a = (i / 5 - 0.5) * 2.8, p0 = [Math.sin(a) * 0.16, 1.33, Math.cos(a) * 0.11 - 0.01];
+    body.add(chain([p0, add(p0, [Math.sin(a) * 0.02, -0.07 - (i % 2) * 0.04, -0.01])], 0.032, 0.012, { bone: 'spine_03', mat: robe, k: 0.02 }));
   }
   for (let i = 0; i < 5; i++) { // ribs: arcs from the spine round to the sternum, shrinking downward
     const y = 1.31 - i * 0.042, w = 0.13 - i * 0.012;
@@ -80,26 +80,28 @@ export default function wraith() {
   // ---- below the ribs: tattered strips hanging from a ring under the mantle and the spine's end, sweeping back and
   // fraying to points (translucent toward the tips, see the ghost material). Each strip is a thin curved ribbon,
   // split into overlapping lengths on the pelvis / thigh_l / calf_l chain, which the float bake trails behind.
-  const shroud = new Part('shroud', { smooth: 30, floor: false });
+  const shroud = new Part('shroud', { smooth: 30, floor: false, share: 1.6 }); // thin ribbons need budget or decimation shatters them
   const sweep = (y) => -0.34 * smooth(1.15, 0.15, y) ** 1.5;
   const strips = [];
   for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.2, top = i % 2 ? 1.3 : 1.24, end = 0.12 + ((i * 37) % 9) * 0.05 + (Math.cos(a) > 0.3 ? 0.2 : 0);
-    strips.push({ a, top, end, w: 0.075 + (i % 3) * 0.015 });
+    const a = (i / 9) * Math.PI * 2 + 0.2, top = i % 2 ? 1.3 : 1.24, end = 0.3 + ((i * 37) % 9) * 0.04 + (Math.cos(a) > 0.3 ? 0.15 : 0);
+    strips.push({ a, top, end, w: 0.11 + (i % 3) * 0.02 });
   }
-  strips.push({ a: Math.PI, top: 1.0, end: 0.05, w: 0.05, spine: true }); // the spine's own trailing rag
+  strips.push({ a: Math.PI, top: 1.0, end: 0.22, w: 0.07, spine: true }); // the spine's own trailing rag
   const segsB = [[1.35, 0.78, 'pelvis'], [0.84, 0.44, 'thigh_l'], [0.5, 0.0, 'calf_l']];
   for (const st of strips) {
     const rr = (y) => (st.spine ? 0.07 : 0.15) * (0.65 + 0.35 * smooth(0.4, 1.2, y));
     const fn = (x, y, z) => {
-      const wig = 0.03 * Math.sin(y * 9 + st.a * 3) * smooth(1.1, 0.5, y);
-      const aa = st.a + wig * 2;
+      const lo = smooth(1.15, 0.4, y); // motion grows toward the hem
+      const aa = st.a + 0.35 * Math.sin(y * 5.5 + st.a * 3) * lo; // sideways wave round the body
+      const tw = 0.45 * Math.sin(y * 3.2 + st.a * 2) * lo; // ribbon twist
       const cx = Math.sin(aa) * rr(y), cz = Math.cos(aa) * rr(y) + sweep(y);
       const dx = x - cx, dz = z - cz;
-      const dr = dx * Math.sin(aa) + dz * Math.cos(aa), dt = dx * Math.cos(aa) - dz * Math.sin(aa);
+      const r0 = dx * Math.sin(aa) + dz * Math.cos(aa), t0 = dx * Math.cos(aa) - dz * Math.sin(aa);
+      const dr = r0 * Math.cos(tw) - t0 * Math.sin(tw), dt = r0 * Math.sin(tw) + t0 * Math.cos(tw);
       const u = smooth(st.top, st.end, y); // 0 at the top, 1 at the tip
-      const w = st.w * (1 - 0.85 * u) * (1 - 0.25 * Math.abs(Math.sin(y * 31 + st.a * 7))); // tapering, ragged edges
-      return Math.max(Math.abs(dr) - 0.006, Math.abs(dt) - w * 0.5, y - st.top, st.end - y) * 0.8;
+      const w = st.w * (1 - 0.7 * u * u) * (1 - 0.2 * Math.abs(Math.sin(y * 23 + st.a * 7))); // soft taper, ragged edge // tapering, ragged edges
+      return Math.max(Math.abs(dr) - 0.008, Math.abs(dt) - w * 0.5, y - st.top, st.end - y) * 0.8;
     };
     for (const [y0, y1, bone] of segsB) {
       const hi = Math.min(y0, st.top), lo = Math.max(y1, st.end);
@@ -110,7 +112,7 @@ export default function wraith() {
   return {
     kind: 'wraith', height: 1.8, rig, voxel: 0.0045,
     parts: [body, shroud],
-    lod0: 5600, lod1: 600, gradLo: 0.5, gradTop: 0.9,
-    anim: { float: { legs: 0.55, knee: 0.3, reach: 1.3, spread: -0.15, trail: 0.22, sway: 0.09 } },
+    lod0: 7200, lod1: 600, gradLo: 0.5, gradTop: 0.9,
+    anim: { float: { legs: 0.4, knee: 0.22, reach: 1.3, spread: -0.15, trail: 0.2, sway: 0.09 } },
   };
 }

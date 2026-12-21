@@ -76,20 +76,36 @@ export default function boss() {
   body.pair((s, sd) => [
     P.cap(mx(L.shoulder, s), mx(L.elbow, s), 0.105, 0.075, { bone: `upperarm_${sd}`, mat: skin, k: 0.03, disp: DISP.stone(0.004, 18), dispAmp: 0.005 }), // bare demon hide
     P.cap(mx(L.elbow, s), mx(L.wrist, s), 0.062, 0.05, { bone: `lowerarm_${sd}`, mat: chainM, k: 0.02 }),
-    P.cap(mx(L.hip, s), mx(L.knee, s), 0.1, 0.075, { bone: `thigh_${sd}`, mat: chainM, k: 0.04 }),
+    P.cap(mx(L.hip, s), mx(L.knee, s), 0.125, 0.085, { bone: `thigh_${sd}`, mat: skin, k: 0.04, disp: DISP.stone(0.004, 18), dispAmp: 0.005 }), // bare hide above the cuisse
     P.cap(mx(L.knee, s), mx(L.ankle, s), 0.072, 0.055, { bone: `calf_${sd}`, mat: chainM, k: 0.02 }),
   ]);
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.15, palm: 0.088, fing: 0.035, flen: 0.17, grip: sd === 'r' ? 0.85 : 0.5 }, { mat: plate }));
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.065, instep: 0.065, ball: 0.065, toes: 1, toe: 0.06, tl: 0.1, splay: 0 }, { mat: plate }));
 
-  const armour = new Part('armour', { smooth: 15 });
+  const armour = new Part('armour', { smooth: 15, share1: 1.3 }); // a bigger crowd-LOD share: the faceted plate shattered at LOD1
   // tiered pauldrons that rise above the helm line, each with a rank of spikes
   armour.pair((s, sd) => [
-    P.box(mx([0.44, 2.07, 0.0], s), [0.22, 0.05, 0.23], eul(0, 0, s * -0.42), 0.018, { bone: `clavicle_${sd}`, ...P_ }), // top plate
-    P.box(mx([0.42, 2.12, 0.0], s), [0.16, 0.014, 0.03], eul(0, 0, s * -0.42), 0.008, { bone: `clavicle_${sd}`, mat: trim }), // raised ridge
-    P.box(mx([0.55, 1.96, 0.0], s), [0.13, 0.04, 0.21], eul(0, 0, s * -0.85), 0.014, { bone: `clavicle_${sd}`, ...P_ }), // lame 1
-    P.box(mx([0.61, 1.85, 0.0], s), [0.1, 0.035, 0.19], eul(0, 0, s * -1.1), 0.012, { bone: `clavicle_${sd}`, ...P_ }), // lame 2
-    P.box(mx([0.6, 2.0, 0.0], s), [0.012, 0.03, 0.22], eul(0, 0, s * -0.42), 0.005, { bone: `clavicle_${sd}`, mat: trim }), // edge band
+    // curved overlapping lames: four arched plate shells stepping down and out over the shoulder, each a slice of a
+    // cylinder round the arm axis (rounded like forged steel, not flat cardboard), lower lames tucked under
+    ...[0, 1, 2, 3].map((i) => {
+      const th = 0.36 + i * 0.2, dir = [s * Math.cos(th), -Math.sin(th), 0], up = [s * Math.sin(th), Math.cos(th), 0];
+      const C = [s * (0.38 + i * 0.075), 1.99 - i * 0.065, -0.01], R = 0.25 - i * 0.025, Ln = 0.17 - i * 0.015, t = 0.022;
+      return P.fn((x, y, z) => {
+        const q = [x - C[0], y - C[1], z - C[2]];
+        const u = q[0] * dir[0] + q[1] * dir[1], a = q[0] * up[0] + q[1] * up[1];
+        const r = Math.hypot(a, q[2]);
+        return Math.max(Math.abs(r - R) - t, Math.abs(u) - Ln / 2, -(a + R * 0.3));
+      }, [C[0] - R - 0.1, C[1] - R - 0.1, C[2] - R - 0.05, C[0] + R + 0.1, C[1] + R + 0.1, C[2] + R + 0.05], { bone: `clavicle_${sd}`, ...P_ });
+    }),
+    ...[0, 1, 2, 3].map((i) => { // brass edge on each lame's lower rim
+      const th = 0.36 + i * 0.2, dir = [s * Math.cos(th), -Math.sin(th), 0], up = [s * Math.sin(th), Math.cos(th), 0];
+      const C = [s * (0.38 + i * 0.075), 1.99 - i * 0.065, -0.01], R = 0.25 - i * 0.025, Ln = 0.17 - i * 0.015;
+      return P.fn((x, y, z) => {
+        const q = [x - C[0], y - C[1], z - C[2]];
+        const u = q[0] * dir[0] + q[1] * dir[1], a = q[0] * up[0] + q[1] * up[1];
+        return Math.max(Math.abs(Math.hypot(a, q[2]) - R - 0.006) - 0.02, Math.abs(u - Ln / 2 + 0.012) - 0.012, -(a + R * 0.3));
+      }, [C[0] - R - 0.1, C[1] - R - 0.1, C[2] - R - 0.05, C[0] + R + 0.1, C[1] + R + 0.1, C[2] + R + 0.05], { bone: `clavicle_${sd}`, mat: trim });
+    }),
     ...[[-0.1, 0], [0.0, 0.0], [0.1, 0]].map(([dz], i) => chain([mx([0.36 + i * 0.05, 2.16, dz], s), mx([0.3 + i * 0.06, 2.5 - i * 0.06, dz * 1.4], s)], 0.04, 0.005, { bone: `clavicle_${sd}`, mat: steel, k: 0.012 })),
   ]);
   // faceted plate: rerebrace, couter with a spike, vambrace flaring into the gauntlet cuff, cuisse, knee cop, greave
@@ -97,14 +113,14 @@ export default function boss() {
     const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s), Hh = mx(L.hip, s), K = mx(L.knee, s), A = mx(L.ankle, s);
     const at = (p, q, t) => add(p, mul(sub(q, p), t));
     return [
-      oct(at(S, E, 0.5), at(S, E, 0.92), 0.098, 0.09, { bone: `upperarm_${sd}`, ...P_ }),
+      oct(at(S, E, 0.58), at(S, E, 0.92), 0.098, 0.09, { bone: `upperarm_${sd}`, ...P_ }),
       oct(at(S, E, 0.9), at(S, E, 0.97), 0.1, 0.1, { bone: `upperarm_${sd}`, mat: trim }), // banded edge
       P.ell(add(E, [0, 0, -0.04]), [0.085, 0.09, 0.08], null, { bone: `lowerarm_${sd}`, ...P_ }), // couter
       chain([add(E, [0, 0, -0.09]), add(E, [s * 0.02, 0, -0.22])], 0.03, 0.004, { bone: `lowerarm_${sd}`, mat: steel, k: 0.008 }),
       oct(at(E, W, 0.12), at(E, W, 0.78), 0.082, 0.078, { bone: `lowerarm_${sd}`, ...P_ }),
       oct(at(E, W, 0.76), at(E, W, 1.0), 0.088, 0.112, { bone: `lowerarm_${sd}`, ...P_ }), // flared cuff
       oct(at(E, W, 0.74), at(E, W, 0.8), 0.094, 0.094, { bone: `lowerarm_${sd}`, mat: trim }),
-      oct(at(Hh, K, 0.12), at(Hh, K, 0.86), 0.135, 0.105, { bone: `thigh_${sd}`, ...P_ }), // cuisse
+      oct(at(Hh, K, 0.4), at(Hh, K, 0.86), 0.125, 0.105, { bone: `thigh_${sd}`, ...P_ }), // cuisse (lower thigh: hide shows above)
       oct(at(Hh, K, 0.84), at(Hh, K, 0.9), 0.112, 0.112, { bone: `thigh_${sd}`, mat: trim }),
       P.ell(add(K, [0, 0.01, 0.05]), [0.1, 0.095, 0.075], null, { bone: `calf_${sd}`, ...P_ }), // knee cop
       chain([add(K, [0, 0.01, 0.11]), add(K, [0, 0.08, 0.2])], 0.03, 0.004, { bone: `calf_${sd}`, mat: steel, k: 0.008 }),
@@ -139,12 +155,14 @@ export default function boss() {
   cuirass.pair((s) => P.box([s * 0.105, 1.77, 0.15], [0.1, 0.075, 0.05], eul(-0.15, s * 0.35, s * 0.1), 0.04, { bone: 'spine_02', ...P_, k: 0.035 })); // pectorals
   for (const [y, w] of [[1.6, 0.06], [1.51, 0.055], [1.43, 0.05]]) cuirass.pair((s) => P.box([s * 0.06, y, 0.165 - (1.6 - y) * 0.12], [w, 0.035, 0.03], eul(-0.1, s * 0.3, 0), 0.02, { bone: 'spine_02', ...P_, k: 0.02 })); // abdominal plates
   cuirass.pair((s) => P.sphere([s * 0.3, 1.86, 0.1], 0.016, { bone: 'spine_02', mat: trim })); // two strap rivets only
-  const embers = new Part('embers', { smooth: 0, share: 0.35, share1: 0.15 });
+  const embers = new Part('embers', { smooth: 0, share: 0.45, share1: 0.3 });
   embers.pair((s, sd) => { // molten veins in the bare upper-arm hide
     const S = mx(L.shoulder, s), E = mx(L.elbow, s);
     const at = (t, o) => add(add(S, mul(sub(E, S), t)), o);
-    return [chain([at(0.12, [0, 0.095, 0.03]), at(0.3, [0, 0.07, 0.07]), at(0.48, [0, 0.04, 0.08])], 0.009, 0.005, { bone: `upperarm_${sd}`, mat: ember }),
-      chain([at(0.2, [0, -0.02, 0.1]), at(0.4, [0, -0.06, 0.07])], 0.008, 0.004, { bone: `upperarm_${sd}`, mat: ember })];
+    const Hh = mx(L.hip, s), K = mx(L.knee, s), tk = (t, o) => add(add(Hh, mul(sub(K, Hh), t)), o);
+    return [chain([at(0.12, [0, 0.1, 0.04]), at(0.32, [0, 0.07, 0.085]), at(0.55, [0, 0.03, 0.09])], 0.016, 0.009, { bone: `upperarm_${sd}`, mat: ember }),
+      chain([at(0.22, [0, -0.03, 0.105]), at(0.45, [0, -0.07, 0.07])], 0.014, 0.008, { bone: `upperarm_${sd}`, mat: ember }),
+      chain([tk(0.08, [s * 0.04, 0, 0.115]), tk(0.22, [s * 0.01, 0, 0.125]), tk(0.38, [s * 0.05, 0, 0.11])], 0.016, 0.01, { bone: `thigh_${sd}`, mat: ember })];
   });
   for (const y of [1.3, 1.24]) embers.add(P.fn((x, yy, z) => Math.max((Math.hypot(x / 0.205, (z - 0.02) / 0.168) - 1) * 0.16, Math.abs(yy - y) - 0.006), [-0.23, y - 0.01, -0.2, 0.23, y + 0.01, 0.21], { bone: 'pelvis', mat: ember }));
   const fauld = new Part('fauld', { smooth: 10 });
@@ -194,7 +212,7 @@ export default function boss() {
   return {
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
     parts: [body, cuirass, embers, armour, fauld, capeP, blade],
-    lod0: 14000, lod1: 2200, gradLo: 0.55, gradTop: 0.9,
+    lod0: 14000, lod1: 2600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.02, lean: 0.06, wide: 0.08, bobMin: 1.5, strideK: 0.95 } }, // tall straight-legged stride (no sitting crouch)
   };
 }

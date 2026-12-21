@@ -146,5 +146,6 @@ export default function imp() {
     kind: 'imp', height: 1.0, rig, voxel: 0.0026,
     parts: [body, tail, flames, wing],
     lod0: 4800, lod1: 600, gradLo: 0.55, gradTop: 0.9,
+    anim: { fly: { wing: 0.75 } }, // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
   };
 }

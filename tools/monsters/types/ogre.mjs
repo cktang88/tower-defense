@@ -37,7 +37,7 @@ export default function ogre() {
   const iron = mat(0x80848c, { r: 0.4, m: 0.8, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
   const steel = mat(0x8a8c90, { r: 0.45, m: 0.85 });
   // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
-  const forged = mat(0x4a4e58, { r: 0.32, m: 0.9, wear: 1.6, dirt: 0.6, mottle: 0.08, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
+  const forged = mat(0x5a5c60, { r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
   const leather = mat(0x5a3b24, { r: 0.8 });
   const leatherDk = mat(0x2e1c10, { r: 0.85 });
   const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
@@ -97,7 +97,13 @@ export default function ogre() {
   // ---- gear
   const gear = new Part('gear', { smooth: 15 });
   // riveted iron plate strapped to the right shoulder, held by a chest strap
-  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: forged }));
+  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: forged, disp: (x, y, z) => -0.004 * Math.max(0, Math.sin(x * 55 + Math.sin(z * 40) * 2) * Math.sin(z * 55 + Math.sin(x * 37) * 2)) ** 2, dispAmp: 0.004 })); // hammer dents
+  { // strap following the dome, front to back
+    const c = Math.cos(0.35), sn = Math.sin(0.35), pts = [];
+    for (let i = 0; i <= 10; i++) { const lz = -0.34 + i * 0.068, ly = 0.14 * Math.sqrt(Math.max(0, 1 - (lz / 0.36) ** 2)) + 0.012, lx = 0.03; pts.push(W([-0.72 + lx * c - ly * sn, 2.88 + lx * sn + ly * c, 0.06 + lz])); }
+    gear.add(chain(pts, 0.026, 0.026, { bone: 'clavicle_r', mat: leather, k: 0.006 }));
+  }
+  gear.add(Pw.box([-0.7, 2.97, 0.3], [0.045, 0.04, 0.02], eul(0, 0, 0.35), 0.006, { bone: 'clavicle_r', mat: iron, k: 0.004 })); // buckle
   gear.add(Pw.box([-0.72, 2.99, 0.06], [0.3, 0.025, 0.02], eul(0, 0, 0.35), 0.012, { bone: 'clavicle_r', mat: forged, k: 0.02 })); // raised ridge
   gear.add(Pw.torus([-0.72, 2.83, 0.06], 1, 0.028, eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron }, [0.37, 0.37])); // forged rolled edge
   for (let i = 0; i < 12; i++) { // rivet ring on the dome (ellipse point at 0.8 radius, rotated with the plate)

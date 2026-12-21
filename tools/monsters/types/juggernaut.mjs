@@ -18,11 +18,11 @@ export default function juggernaut() {
   };
   const rig = humanoid(L);
   // hide: cool slate grey like rhino or elephant hide, darker bands down the back, lighter belly, warm dust low down
-  const hide = mat(0x9fa5aa, {
+  const hide = mat(0xbcc0c2, { // lighter hide so the dark iron reads against it
     r: 0.72, name: 'skin', paint: (x, y, z, c) => {
       const back = smooth(0.1, -0.35, z - 0.35 * (y - 2.04)); // dorsal side
       const bands = smooth(0.55, 0.85, 0.5 + 0.5 * Math.sin(y * 9 + Math.abs(x) * 5 + 2 * fbm(x * 2, y * 2, z * 2, 2)));
-      let o = tint(c, 0x585e66, back * (0.3 + 0.55 * bands));
+      let o = tint(c, 0x6e747c, back * (0.3 + 0.5 * bands));
       o = tint(o, 0xb4b6b0, smooth(0.25, 0.65, z - 0.2 * (2.34 - y)) * smooth(2.44, 1.64, y) * 0.5); // belly / chest
       o = tint(o, 0x5e6268, smooth(0.2, 0.7, fbm(x * 4, y * 4, z * 4, 3)) * 0.35);
       return tint(o, 0x4a3a2c, smooth(0.7, 0.0, y) * 0.55); // dusty lower legs
@@ -30,7 +30,7 @@ export default function juggernaut() {
   });
   const bone = mat(0xd8ccb0, { r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.6) });
   const horn = mat(0x3a3028, { r: 0.5, wear: 1.2, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a60, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
-  const iron = mat(0x8c9098, { r: 0.4, m: 0.8, wear: 1.4, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) });
+  const iron = mat(0x3c3f46, { r: 0.45, m: 0.7, wear: 1.2, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
   const ironDk = mat(0x3a3c42, { r: 0.45, m: 0.75, wear: 1.2 });
   const brass = mat(0xc0903a, { r: 0.35, m: 0.9, wear: 0.6 });
   const eyeM = mat(0xff5a18, { e: 2.8, r: 0.3 });
@@ -125,11 +125,13 @@ export default function juggernaut() {
   const onSkin = (c, d) => { let q = 0; while (q < 1 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q)); };
   const ring = (cx, axis, a0, a1, n, r, bone) => {
     const pts = [];
-    for (let k = 0; k <= n; k++) { const an = a0 + (a1 - a0) * (k / n); const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : [Math.sin(an), Math.cos(an), 0]; pts.push(add(onSkin(cx, d), mul(d, -0.012))); }
+    for (let k = 0; k <= n; k++) { const an = a0 + (a1 - a0) * (k / n); const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : axis === 'y' ? [Math.sin(an), 0, Math.cos(an)] : [Math.sin(an), Math.cos(an), 0]; pts.push(add(onSkin(cx, d), mul(d, -0.012))); }
     return chain(pts, r, r * 0.8, { bone, mat: hide, k: 0.035 });
   };
   const folds = [];
-  for (let sgn of [1, -1]) for (const [x, i] of [[1.58, 0], [1.66, 1]]) folds.push(ring(mx([x, 2.34, 0.32], sgn), 'x', -0.2, Math.PI + 0.2, 12, 0.06 - i * 0.008, `lowerarm_${sgn > 0 ? 'l' : 'r'}`));
+  for (let sgn of [1, -1]) for (const [x, i] of [[1.5, 0], [1.58, 1], [1.66, 2]]) folds.push(ring(mx([x, 2.34, 0.32], sgn), 'x', -0.3, Math.PI + 0.3, 14, 0.075 - i * 0.01, `lowerarm_${sgn > 0 ? 'l' : 'r'}`));
+  // thigh folds: heavy rolls of hide round the top of each thigh, where the leg meets the belly
+  for (let sgn of [1, -1]) for (const [y, i] of [[1.2, 0], [1.08, 1]]) folds.push(ring([sgn * (0.4 + i * 0.01), y, -0.12 + i * 0.03], 'y', -1.9, 1.9, 14, 0.075 - i * 0.012, `thigh_${sgn > 0 ? 'l' : 'r'}`));
   for (const [y, z] of [[2.44, 0.56], [2.37, 0.65]]) folds.push(ring([0, y, z], 'z', -1.1, 1.1, 12, 0.065, 'neck_01'));
   for (const y of [1.8, 1.92]) folds.push(ring([0, y, -0.25], 'z', -1.0, 1.0, 12, 0.06, 'spine_01'));
   for (const f of folds) body.add(f);

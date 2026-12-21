@@ -33,8 +33,9 @@ export default function goblin() {
       const flush = Math.max(smooth(0.13, 0.2, Math.abs(x)) * smooth(0.9, 0.95, y), smooth(0.35, 0.38, z) * smooth(0.86, 0.9, y));
       o = tint(o, 0x8a4a32, flush * 0.6);
       // blotches
-      const bl = smooth(0.2, 0.55, fbm(x * 24, y * 24, z * 24, 2));
-      o = tint(o, 0x37421c, bl * 0.5);
+      const bl = smooth(0.15, 0.5, fbm(x * 24, y * 24, z * 24, 2));
+      o = tint(o, 0x2c3614, bl * 0.75);
+      o = tint(o, 0x5a3a1c, smooth(0.3, 0.6, fbm(x * 9 + 5, y * 9, z * 9, 2)) * 0.45); // big warts / grime patches (read at game zoom)
       return o;
     },
   });
@@ -60,7 +61,7 @@ export default function goblin() {
   // ribs: arcs that slope down toward the front, as real ribs do (level grooves read as bandages)
   const _ribsUnused = DISP.mask((x, y, z) => smooth(0.03, 0.06, Math.abs(x)) * smooth(0.64, 0.7, y) * smooth(0.82, 0.76, y), (x, y, z) => -0.006 * Math.max(0, Math.sin((y - 0.02 * Math.abs(x)) * 190)));
   body.add(P.ell([0, 0.735, 0.06], [0.098, 0.088, 0.078], eul(0.55, 0, 0), { bone: 'spine_02', mat: skin, k: 0.02 }));
-  for (let i = 0; i < 4; i++) body.pair((s) => chain(bez([s * 0.035, 0.74 - i * 0.026, 0.12 - i * 0.006], [s * 0.098, 0.762 - i * 0.026, 0.07], [s * 0.088, 0.785 - i * 0.026, -0.01], 5), 0.0065, 0.0055, { bone: 'spine_02', mat: skin, k: 0.005 }));
+  for (let i = 0; i < 5; i++) body.pair((s) => chain(bez([s * 0.033, 0.745 - i * 0.024, 0.122 - i * 0.007], [s * 0.1, 0.765 - i * 0.024, 0.07], [s * 0.089, 0.787 - i * 0.024, -0.01], 6), 0.0095, 0.0075, { bone: 'spine_02', mat: skin, k: 0.004 })); // stark ribs
   body.add(P.ell([0, 0.66, 0.05], [0.06, 0.05, 0.04], null, { bone: 'spine_01', mat: skin, k: 0.02 })); // pot belly (small)
   body.add(P.ell([0, 0.805, 0.065], [0.115, 0.055, 0.075], eul(0.5, 0, 0), { bone: 'spine_03', mat: skin, k: 0.03 })); // traps / hunched shoulders
   body.pair((s) => P.ell([s * 0.055, 0.775, 0.03], [0.05, 0.065, 0.025], eul(0.6, 0, s * 0.2), { bone: 'spine_03', mat: skin, k: 0.02 })); // shoulder blades
@@ -90,7 +91,11 @@ export default function goblin() {
   body.pair((s) => P.sphere([s * 0.15, 0.965, 0.12], 0.011, { op: 'sub', bone: 'Head', k: 0.003 })); // notch
   // ---- limbs
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.036, upper: 0.028, fore: 0.032, wrist: 0.02 }, { mat: skin, k: 0.014, kTorso: 0.03 }));
-  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.08, palm: 0.042, fing: 0.0125, flen: 0.11, grip: sd === 'r' ? 0.85 : 0.25, claw: 0.038 }, { mat: skin, claw: nail }));
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.095, palm: 0.05, fing: 0.015, flen: 0.125, grip: sd === 'r' ? 0.85 : 0.25, claw: 0.046 }, { mat: skin, claw: nail })); // oversized clawed hands
+  // stringy tendons: two cords down each forearm, neck cords from behind the jaw to the collarbone, knuckle ridge
+  body.pair((s, sd) => [0.012, -0.012].map((dz) => P.cap(mx([0.37, 0.852, 0.085 + dz], s), mx([0.555, 0.85, 0.085 + dz * 0.6], s), 0.0085, 0.006, { bone: `lowerarm_${sd}`, mat: skin, k: 0.006 })));
+  body.pair((s) => P.cap([s * 0.03, 0.86, 0.225], [s * 0.022, 0.8, 0.155], 0.009, 0.007, { bone: 'neck_01', mat: skin, k: 0.008 }));
+  body.pair((s, sd) => P.cap(mx([0.625, 0.862, 0.065], s), mx([0.625, 0.862, 0.105], s), 0.008, 0.008, { bone: `hand_${sd}`, mat: skinDk, k: 0.006 })); // knuckle ridge
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.045, knee: 0.03, calf: 0.032, ankle: 0.02 }, { mat: skin, k: 0.016, kHip: 0.035 }));
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.024, instep: 0.022, ball: 0.024, toes: 3, toe: 0.011, tl: 0.055, splay: 0.6 }, { mat: skin, claw: nail }));
 

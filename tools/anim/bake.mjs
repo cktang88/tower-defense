@@ -221,6 +221,13 @@ function bakeLoco(kind, role, cfg, T) {
       if (T.idx.spine !== undefined) addWorldRot(T, L, T.idx.spine, lean);
       for (const sd of ['L', 'R']) slipMax = Math.max(slipMax, legIK(T, L, sd, goals[sd][i]));
       const wf = T.fk(L);
+      // cfg.skitter: legs sculpted splayed sideways (insects) barely move under a sagittal thigh swing (it spins the
+      // leg about its own axis), so also yaw each thigh with its foot's fore-aft offset: the leg tips sweep forward
+      // and back in the visible alternating skitter (after the ankle metrics, which stay those of the IK solve)
+      if (cfg.skitter && stride > 0) for (const sd of ['L', 'R']) {
+        const dz = Math.max(-1, Math.min(1, (goals[sd][i].z - hp.z) / (stride * 0.5)));
+        addWorldRot(T, L, sd === 'L' ? T.idx.thighL : T.idx.thighR, new Quaternion().setFromAxisAngle(Y, (sd === 'L' ? -1 : 1) * cfg.skitter * dz));
+      }
       ankles.push([wf.p[iFL].x / H, wf.p[iFL].y / H, wf.p[iFL].z / H, wf.p[iFR].x / H, wf.p[iFR].y / H, wf.p[iFR].z / H]);
     }
     W = frames.map((L) => T.fk(L));
