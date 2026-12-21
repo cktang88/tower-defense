@@ -12,7 +12,7 @@ import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHA
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
-import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, type Vec3 } from './muzzles-area';
+import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
 const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
@@ -1622,7 +1622,8 @@ export class World implements HordeView {
           const m = 1 + p.accel * dt;
           p.vx *= m; p.vy *= m; p.vz *= m;
         }
-        if (p.homing > 0 || p.kind === 'familiar') {
+        // familiars run straight out of the kennel door for SUMMON_EXIT_TIME before they start hunting
+        if ((p.homing > 0 || p.kind === 'familiar') && !(p.kind === 'familiar' && p.age < SUMMON_EXIT_TIME)) {
           p.retarget -= dt;
           if (p.target < 0 || !this.eAlive[p.target] || p.retarget <= 0) {
             p.target = this.nearestExcept(p.x, p.z, p.kind === 'familiar' ? 30 : 12, p.hit, p.hitN);

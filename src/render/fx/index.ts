@@ -5,7 +5,6 @@ import * as THREE from 'three/webgpu';
 import { effect, type EffectDef, type ElementName } from 'rollshade';
 import type { Engine } from '../engine';
 import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber, Tower } from '../../sim/types';
-import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { addGain } from './tslutil';
@@ -19,6 +18,9 @@ import { LightningSystem } from './lightning';
 import { ProjectileRenderer } from './projectiles';
 import { FieldRenderer } from './fields';
 import { DamageNumbers } from './numbers';
+import { AreaTowerFx } from './areafx';
+import { emitterWorld, meteorSkyOrigin } from '../../sim/muzzles-area';
+import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
 
 export interface FxFrameInput {
   projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
@@ -28,7 +30,7 @@ export interface FxFrameInput {
   bosses?: { x: number; y: number; z: number; r: number }[];
   /** optional: live enemy count (drives damage-number filtering); estimated from hit rate when absent */
   alive?: number;
-  /** optional: the towers (tower-side charge-up cues, area-tower looks) */
+  /** optional: the towers (area towers draw their charge-up, summon count and mod looks from them) */
   towers?: Tower[];
 }
 
@@ -46,7 +48,7 @@ type CastSpell = Extract<FxEvent, { t: 'cast' }>['spell'];
 interface TFlash { active: boolean; x: number; y: number; z: number; s0: number; s1: number; col: RGB; int: number; life: number; age: number; shape: number; param: number }
 interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean }
 interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
-interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean }
+interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number }
 interface TLight { light: THREE.PointLight; int: number; decay: number }
 
 const WHITE: RGB = [1, 1, 1];
@@ -92,6 +94,7 @@ export class FxRenderer {
   private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
   private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
   private numbers: DamageNumbers;
+  private area: AreaTowerFx;
   private flashes: TFlash[] = []; private fCur = 0;
   private decals: TDecal[] = []; private dCur = 0;
   private wallsT: TWall[] = []; private wCur = 0;
@@ -192,6 +195,9 @@ export class FxRenderer {
     this.add.mesh.name = 'fx-add'; this.alpha.mesh.name = 'fx-alpha'; this.sprites.mesh.name = 'fx-sprites';
     this.glowDecals.mesh.name = 'fx-glowdecals'; this.darkDecals.mesh.name = 'fx-darkdecals'; this.ribbons.mesh.name = 'fx-ribbons';
     this.walls.mesh.name = 'fx-walls'; this.proj.group.name = 'fx-proj'; this.fields.group.name = 'fx-fields';
+    this.area = new AreaTowerFx(pools);
+    this.area.group.name = 'fx-area';
+    this.group.add(this.area.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -203,7 +209,7 @@ export class FxRenderer {
     for (let i = 0; i < 80; i++) this.wallsT.push({ active: false, x: 0, y: 0, z: 0, r0: 0, r1: 1, h: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, seed: 0 });
     for (let i = 0; i < 64; i++) {
       this.meteors.push({
-        active: false, x: 0, y: 0, z: 0, radius: 1, element: 'fire', age: 0, delay: 1, seed: 0, fell: false,
+        active: false, x: 0, y: 0, z: 0, radius: 1, element: 'fire', age: 0, delay: 1, seed: 0, fell: false, sx: 0, sy: 0, sz: 0, hop: false, big: 1,
         proj: { active: true, element: 'fire', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 1, life: 1, age: 0, kind: 'orb', gen: 0, towerId: -1, px: 0, py: 0, pz: 0 },
       });
     }
@@ -227,6 +233,14 @@ export class FxRenderer {
 
   /** levelup events only carry a tower id: give the renderer a way to find the tower */
   towerLookup: ((id: number) => { x: number; y: number; z: number; muzzleY: number } | undefined) | null = null;
+  /** ground height (familiar hounds walk on it); falls back to the projectile height */
+  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = fn; }
+  private towersNow: Tower[] | undefined;
+  private towerById(id: number): Tower | undefined {
+    if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
+    const t = this.towerLookup?.(id) as Tower | undefined;
+    return t && 'recipe' in t ? t : undefined;
+  }
 
   setBudget(level: 0 | 1 | 2) {
     this.level = level;
@@ -268,6 +282,7 @@ export class FxRenderer {
     this.sprites.cap = FxRenderer.SPRITE_CAP;
     this.hitRate = this.hitRate * Math.exp(-dt * 2) + input.numbers.length * (1 - Math.exp(-dt * 2)) / Math.max(dt, 1e-3);
     this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 150;
+    this.towersNow = input.towers;
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];
@@ -286,6 +301,9 @@ export class FxRenderer {
     for (const b of input.beams) if (b.src === 1) this.proj.queueCrystal(b.x0, b.y0 + 0.1, b.z0, 0.45, LOOK[b.element].body);
     if (input.towers) this.towerCues(input.towers, dt);
     this.proj.frame(projs, time, dt);
+    this.area.budget = this.m;
+    this.area.bossDim = this.bossN ? this.bossDim : null;
+    this.area.frame(input.towers, input.projectiles, time, dt);
     this.fields.frame(input.fields, time, dt, (x, y, z, s, c, int, life) => this.flash(x, y, z, s * 0.3, s, c as RGB, int, life, SPR.STAR, 8));
     this.beams(input.beams, dt);
     this.lightning.frame(dt);
@@ -506,8 +524,8 @@ export class FxRenderer {
       case 'death': return this.death(e.x, e.y, e.z, e.type, e.element, e.scale, !!e.fell);
       case 'shatter': return this.shatter(e.x, e.y, e.z, e.scale);
       case 'muzzle': return this.muzzle(e.x, e.y, e.z, e.element, e.delivery, e.dx ?? 0, e.dy ?? 0, e.dz ?? 0, e.size ?? 0.2);
-      case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element);
-      case 'nova': return this.nova(e.x, e.y, e.z, e.radius, e.element);
+      case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element, e.sx, e.sy, e.sz, e.towerId);
+      case 'nova': return e.towerId !== undefined ? this.towerNova(e.towerId, e.x, e.gy ?? e.y, e.z, e.radius, e.element) : this.nova(e.x, e.y, e.z, e.radius, e.element);
       case 'land': {
         const s = e.heavy ? 1.6 : 0.8;
         this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
@@ -892,18 +910,22 @@ export class FxRenderer {
         if (aimed) this.muzzleElement(x, y, z, dx, dy, dz, el, 0.8);
         break;
       case 'nova':
-        this.flash(x, y, z, 1.5, 4, L.body, 2, 0.2, SPR.GLOW);
+        // the charged crystal discharges (the ring itself is towerNova)
+        this.flash(x, y, z, 1.5, 4.5, L.core, 2.2, 0.2, SPR.STAR, 4);
         break;
       case 'mine':
+        // launcher kick: a puff and sparks out of the chute lip
         this.flash(x, y, z, 0.8, 2, L.body, 1.6, 0.15, SPR.STAR, 4);
+        this.smoke(x, y, z, 2, 0.4, C10, 0.45, 0.8, 0.8);
         break;
       case 'summon':
         this.flash(x, y, z, 1, 3.5, L.body, 2, 0.3, SPR.SPIRIT);
         this.burst(this.add, x, y, z, 10, 1, 3, 0.5, 0.4, 0.8, 0.25, 0.04, -1, 2, L.accent, 1.5, ADD.STAR);
         break;
       case 'meteor':
-        this.wall(x, y - 2, z, 0.5, 0.6, 30, L.body, 1.2, 0.5, WALL.PILLAR);
-        this.flash(x, y, z, 2, 5, L.body, 2.4, 0.3, SPR.STAR, 8);
+        // the lens flares and a sigil climbs skyward from it (areafx.ts)
+        this.flash(x, y, z, 1.5, 4, L.body, 2.2, 0.25, SPR.STAR, 8);
+        this.area.sigil(x, y, z, el);
         break;
     }
   }
@@ -975,11 +997,48 @@ export class FxRenderer {
     this.shake += 0.03 * R;
   }
 
-  private meteorWarn(x: number, y: number, z: number, radius: number, delay: number, el: ElementId) {
+  /**
+   * A tower's own nova (sim tags it with towerId): the charged crystal flashes, light runs down the obelisk and
+   * the ring rolls out along the ground from the foot (gy). Swell (growing) gets a thicker double ring.
+   */
+  private towerNova(id: number, x: number, gy: number, z: number, radius: number, el: ElementId) {
+    const t = this.towerById(id);
+    if (!t) return this.nova(x, gy + 0.5, z, radius, el);
+    const L = LOOK[el];
+    const c = emitterWorld(t, this.novaE);
+    const g = this.admit(x, gy, z, radius, 0.45);
+    if (g <= 0.15) return;
+    const i0 = this.iMul; this.iMul = g * (this.bossN ? this.bossDim(x, z, radius * 0.3) : 1);
+    try {
+      // the discharge runs down the crystal and the obelisk to its foot
+      this.beamPts[0] = c.x; this.beamPts[1] = c.y; this.beamPts[2] = c.z;
+      this.beamPts[3] = x; this.beamPts[4] = gy + 0.3; this.beamPts[5] = z;
+      this.ribbons.strip(this.beamPts, 2, 1.1, L.body[0], L.body[1], L.body[2], 1.2 * this.iMul, RIB.BEAM);
+      this.flash(c.x, c.y, c.z, 1, 3.5, L.body, 1.4, 0.25, SPR.GLOW);
+      const grow = t.stats.growing > 1;
+      if (grow) {
+        // Swell: a second, wider and thicker ring band rolling out behind the first
+        this.wall(x, gy, z, 0.8, radius * 1.05, Math.min(4.5, 1.4 + radius * 0.3), L.body, 0.55, 0.55, WALL.SHOCK);
+        this.decal(false, x, gy + 0.09, z, radius * 1.15, L.accent, 0.8, 0.55, DGLOW.SHOCK, true);
+      }
+      const m0 = this.m; this.m = m0 * g;
+      try { this.novaBody(x, gy, z, radius, el); } finally { this.m = m0; }
+    } finally { this.iMul = i0; }
+  }
+  private novaE = { x: 0, y: 0, z: 0 };
+
+  private meteorWarn(x: number, y: number, z: number, radius: number, delay: number, el: ElementId, sx?: number, sy?: number, sz?: number, towerId?: number) {
     let m = this.meteors.find((q) => !q.active);
     if (!m) { m = this.meteors[0]; for (const q of this.meteors) if (q.age / q.delay > m.age / m.delay) m = q; }
     m.active = true; m.x = x; m.y = y; m.z = z; m.radius = Math.max(1, radius); m.element = el; m.age = 0; m.delay = Math.max(0.15, delay); m.seed = rnd(); m.fell = false;
     m.proj.element = el; m.proj.size = Math.max(0.8, radius * 0.32); m.proj.kind = 'orb';
+    // where it falls from: the sky back along the tower's aim (sim), or the parent crater for split fragments (hop)
+    const H = 38 + m.radius * 3;
+    if (sx === undefined || sy === undefined || sz === undefined) { sx = x - H * 0.35; sy = y + H; sz = z - H * 0.25; }
+    m.sx = sx; m.sy = sy; m.sz = sz; m.hop = sy - y < 10;
+    // Detonator: a bigger crater and scorch
+    const t = towerId !== undefined ? this.towerById(towerId) : undefined;
+    m.big = t && t.recipe.mods.includes('explosive') ? 1.5 : 1;
   }
 
   private updateMeteors(dt: number) {
@@ -990,16 +1049,17 @@ export class FxRenderer {
       const k = Math.min(1, m.age / m.delay);
       this.glowDecals.add(m.x, m.y + 0.09, m.z, m.radius, L.body[0], L.body[1], L.body[2], 1.3, DGLOW.WARN, k, m.seed * 6, m.seed);
       // fall during the last part of the delay
-      const fallT = Math.min(0.55, m.delay * 0.8);
+      const fallT = m.hop ? m.delay : Math.min(0.55, m.delay * 0.8);
       const tf = (m.age - (m.delay - fallT)) / fallT;
       if (tf >= 0 && tf < 1) {
         m.fell = true;
-        const H = 38 + m.radius * 3;
-        const sx = m.x - H * 0.35, sy = m.y + H, sz = m.z - H * 0.25;
-        const e = tf * tf;
+        const sx = m.sx, sy = m.sy, sz = m.sz;
+        // fall: accelerating straight down the streak; hop: a split fragment arcing out of the crater
+        const e = m.hop ? tf : tf * tf;
+        const hopY = m.hop ? 4 * tf * (1 - tf) * (3 + Math.hypot(m.x - sx, m.z - sz) * 0.5) : 0;
         const p = m.proj;
         p.px = p.x; p.py = p.y; p.pz = p.z;
-        p.x = sx + (m.x - sx) * e; p.y = sy + (m.y + m.proj.size - sy) * e; p.z = sz + (m.z - sz) * e;
+        p.x = sx + (m.x - sx) * e; p.y = sy + (m.y + m.proj.size - sy) * e + hopY; p.z = sz + (m.z - sz) * e;
         p.vx = (m.x - sx) * 2 * tf / fallT; p.vy = (m.y - sy) * 2 * tf / fallT; p.vz = (m.z - sz) * 2 * tf / fallT;
         // fiery trail ribbon from a point behind the head
         const back = Math.min(1, 0.35 + tf * 0.5);
@@ -1012,7 +1072,8 @@ export class FxRenderer {
       }
       if (m.age >= m.delay) {
         m.active = false; m.fell = false;
-        this.meteorImpact(m.x, m.y, m.z, m.radius, m.element);
+        // a fragment's blast is the sim's own 'explode' event; only full meteors add the crater set piece
+        if (!m.hop) this.meteorImpact(m.x, m.y, m.z, m.radius * m.big, m.element);
       }
     }
   }
@@ -1142,7 +1203,12 @@ export class FxRenderer {
     // fallback: our own approximations
     const R = 3 + Math.max(0, e.power) * 1.5;
     switch (e.spell) {
-      case 'meteor': this.meteorWarn(e.x1, e.y1, e.z1, R, 0.9, e.element); break;
+      case 'meteor': {
+        // falls along the caster's aim (same streak as the sim's own meteorWarn, so the two coincide)
+        const o = meteorSkyOrigin(e.x1, e.y1, e.z1, Math.atan2(e.x1 - e.x0, e.z1 - e.z0), R);
+        this.meteorWarn(e.x1, e.y1, e.z1, R, 0.9, e.element, o.x, o.y, o.z);
+        break;
+      }
       case 'nova': this.nova(e.x1, e.y1, e.z1, R * 1.5, e.element, true); break;
       case 'explosion': this.explode(e.x1, e.y1, e.z1, e.element, R, true); break;
       case 'pillar': {

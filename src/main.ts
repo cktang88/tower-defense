@@ -140,6 +140,7 @@ class App {
     this.fx = new FxRenderer(this.engine);
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
+    this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground
     try { this.fx.prewarm(); } catch { /* optional */ }
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.onStart = (o) => this.beginRun(o);
@@ -207,7 +208,7 @@ class App {
     this.engine.setWorld(g.map, g.biome);
   }
 
-  /** scripted showcases for screenshots: ?demo=showcase|blackhole|gatling|cluster|frost|lighthouse */
+  /** scripted showcases for screenshots: ?demo=showcase|blackhole|gatling|cluster|frost|lighthouse|mine|summon|meteor|nova */
   demo(name: string) {
     const g = this.game, w = g.world;
     w.gold = 1e6;
@@ -235,6 +236,14 @@ class App {
       cluster: [{ delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'split'], when: 'none', what: 'nova' }],
       frost: [{ delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' }],
       lighthouse: [{ delivery: 'beam', element: 'arcane', mods: ['orbit', 'multishot'], when: 'none', what: 'nova' }],
+      // area towers: lobbed rune mines, a kennel pack (twins + a colossus), a splitting meteor dish, a swelling vortex obelisk
+      mine: [{ delivery: 'mine', element: 'lightning', mods: ['multishot', 'explosive'], when: 'none', what: 'nova' }],
+      summon: [
+        { delivery: 'summon', element: 'fire', mods: ['duplicate', 'multishot'], when: 'none', what: 'nova' },
+        { delivery: 'summon', element: 'frost', mods: ['giant'], when: 'none', what: 'nova' },
+      ],
+      meteor: [{ delivery: 'meteor', element: 'fire', mods: ['split', 'explosive', 'lingering'], when: 'none', what: 'nova' }],
+      nova: [{ delivery: 'nova', element: 'gravity', mods: ['growing', 'vortex', 'orbit'], when: 'none', what: 'nova' }],
     };
     const list = builds[name] ?? builds.showcase;
     // place along the middle road, both sides
@@ -566,7 +575,7 @@ class App {
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
-    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
+    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;

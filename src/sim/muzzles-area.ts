@@ -38,7 +38,7 @@ export const MUZZLES: Partial<Record<DeliveryId, Emitter>> = {
   /** the end of the press's output chute: mines leave here and arc onto the road */
   mine: { part: 'launcher chute lip', facing: 'turret', fwd: [1.71, 1.89, 2.08, 2.28, 2.48, 2.59], up: [1.96, 2.61, 3.95, 4.35, 5.33, 5.46] },
   /** the kiln mouth / kennel door: familiars step out of it */
-  summon: { part: 'kennel door', facing: 'body', fwd: [1.3, 1.38, 1.46, 1.53, 1.61, 1.65], up: [1.15, 1.22, 1.79, 1.89, 2.54, 2.6] },
+  summon: { part: 'crypt portal (arch gate)', facing: 'body', fwd: [1.1, 1.17, 1.23, 1.3, 1.36, 1.4], up: [1.45, 1.62, 2.31, 2.46, 3.17, 3.25] },
   /** the telescope lens: the sigil goes up from here. The tube pitches skyward (design.ts meteor pitch rule). */
   meteor: {
     part: 'telescope lens', facing: 'turret', fwd: [2.36, 2.61, 2.87, 3.14, 3.42, 3.57], up: [4.55, 5.49, 7.14, 7.77, 8.98, 9.21],
@@ -114,6 +114,8 @@ export function mineArc(s: Vec3, e: Vec3, f: number, out: Vec3 = { x: 0, y: 0, z
 // ------------------------------------------------------------------ summon
 /** familiars leave the door this fast before their hunt steering takes over (m/s) */
 export const SUMMON_EXIT_SPEED = 6;
+/** seconds a fresh familiar runs straight out of the door before it starts hunting (so it visibly leaves) */
+export const SUMMON_EXIT_TIME = 0.4;
 /** half-angle (rad) of the fan familiars leave the door in */
 export const SUMMON_EXIT_FAN = 0.45;
 

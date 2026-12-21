@@ -16,7 +16,9 @@ const AREA: DeliveryId[] = ['nova', 'mine', 'summon', 'meteor'];
 const mat = new THREE.MeshBasicMaterial();
 const rec = (delivery: DeliveryId, mods: ModId[] = []): Recipe => ({ delivery, element: 'fire', mods, when: 'none', what: 'nova' });
 
-test('area contract matches the modelled emitter (crystal, launcher lip, door, lens) at every level', () => {
+test('area contract matches the modelled emitter (crystal, launcher lip, portal, lens) at every level (kit loaded, as in the game)', async () => {
+  const { useNodeAssets } = await import('../tools/structures-scenes/node-assets.mts');
+  await useNodeAssets(THREE);
   for (const d of AREA) for (const lv of [1, 3, 5, 8, 10]) {
     const inst = instantiate(designTower(rec(d), lv), mat, false);
     const e = MUZZLES[d]!;
