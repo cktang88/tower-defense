@@ -20,7 +20,55 @@ export interface WavePlan {
   goldMul: number;
   label: string;
   elites: number;
+  /** what marches down each road (index = path), for the wave preview: a theme or the mixed host */
+  lanes: LanePlan[];
 }
+
+/** one road's share of a wave: its theme (null = the mixed host) and a headline such as "400 imps" */
+export interface LanePlan {
+  path: number;
+  theme: LaneThemeId | null;
+  name: string; // "Bone Legion", or "Mixed host"
+  kind: EnemyKind | null; // the theme's signature enemy
+  count: number; // bodies of the signature kind on this road (all bodies when mixed)
+  bodies: number; // everything on this road, squads and elites included
+  main: boolean; // the main thrust: this road carries the biggest share of the wave
+  headline: string; // "400 imps", "60 skeletons", "180 mixed"
+}
+
+/** what an answer has to cope with: two themed roads in one wave never ask the same question */
+export type LaneClass = 'horde' | 'undead' | 'flyers' | 'heavies' | 'buried';
+export type LaneThemeId = 'tide' | 'bone' | 'wings' | 'iron' | 'delve' | 'rime' | 'hex';
+/**
+ * Themed lanes (Bloons-style): a road whose host is ~90% one kind, so an element's strengths and
+ * blind spots decide the lane. `verb` is the answer the theme asks for (for the preview and docs).
+ */
+export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: LaneClass; kinds: Partial<Record<EnemyKind, number>>; verb: string }> = {
+  // the first kind listed is the theme's signature (the preview's headline)
+  tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Hordes of weak bodies: chain and splash.' },
+  bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead laugh at venom and frost: burn, shock or crush them.' },
+  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock, frost or arcane.' },
+  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or burn the plates off.' },
+  delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: fields, mines and slows that wait for them.' },
+  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Phasing frost fliers dodge shots: poison, fire and beams that never miss.' },
+  hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
+};
+/** elements the bulk of a themed road shrugs off (>= 40% resistance), for the preview's "wrong tool here" icons */
+export function laneResists(l: LanePlan): ElementId[] {
+  if (!l.theme) return [];
+  const out = new Set<ElementId>();
+  for (const [kind, w] of Object.entries(LANE_THEMES[l.theme].kinds) as [EnemyKind, number][]) {
+    if (w < 0.5 && kind !== l.kind) continue;
+    for (const [e, r] of Object.entries(ENEMY_TYPES[ENEMY_INDEX[kind]].resist) as [ElementId, number][]) if (r >= 0.4) out.add(e);
+  }
+  return [...out];
+}
+const PLURAL: Record<EnemyKind, string> = {
+  goblin: 'goblins', orc: 'brutes', skeleton: 'skeletons', imp: 'imps', ogre: 'ogres', burrower: 'burrowers',
+  shaman: 'shamans', boss: 'warlords', wraith: 'wraiths', juggernaut: 'juggernauts',
+};
+/** themed lanes by position in the act: 0 = all mixed, 1-2 = that many themed roads, 3 = every road, 'all' = one theme everywhere */
+const LANE_PATTERN: (number | 'all')[] = [0, 1, 2, 0, 'all', 2, 0];
 
 /**
  * Enemy count curve. Act 1 opens as a swarm (~70 bodies at wave 1, ~230 by the first boss), then the
@@ -53,7 +101,25 @@ function hpGrowth(n: number) {
   return Math.pow(1.11, a) * Math.pow(1.24, b) * Math.pow(1.13, c);
 }
 
-export function planWave(n: number, seed: number, greed = 0): WavePlan {
+/**
+ * Recount the lanes from the plan's groups. Call it after changing `plan.groups` (Ascension counts,
+ * bounties), so the preview never disagrees with what marches.
+ */
+export function refreshLanes(plan: WavePlan) {
+  const roads = plan.lanes.length;
+  for (const l of plan.lanes) {
+    const mine = plan.groups.filter((g) => g.path % roads === l.path);
+    l.bodies = mine.reduce((s, g) => s + g.count, 0);
+    l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
+    l.headline = `${l.count.toLocaleString('en-US')} ${l.kind ? PLURAL[l.kind] : 'mixed'}`;
+  }
+}
+
+/**
+ * `roads`: how many roads the map has (Coil and Descent have two). `byWave`: the hosts share one road for
+ * most of the march (The Ring), so a wave takes one theme everywhere instead of one per road.
+ */
+export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false): WavePlan {
   const rnd = mulberry32(seed * 131 + n * 977);
   const act = Math.min(4, Math.ceil(n / WAVES_PER_ACT));
   const inAct = ((n - 1) % WAVES_PER_ACT) + 1;
@@ -66,33 +132,67 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
   const duration = 18 + Math.min(70, Math.sqrt(total) * 1.3);
   let elites = 0;
   // the main thrust: one road carries half of the horde, so an evenly spread defence springs a leak
-  const main = Math.floor(rnd() * 3);
-  const share = (p: number) => (p === main ? 0.5 : 0.25);
-  // a themed wave every so often: swarm / flyers / heavies
-  const theme = inAct % 3 === 2 ? Math.floor(rnd() * 3) : -1;
+  const main = Math.floor(rnd() * roads);
+  const mainShare = roads === 1 ? 1 : roads === 2 ? 0.6 : 0.5;
+  const share = (p: number) => (p === main ? mainShare : (1 - mainShare) / (roads - 1));
+  // themed lanes: some roads carry one kind (~90%), the rest the mixed host; waves 1-2 and bosses stay mixed
+  const pool = (Object.keys(LANE_THEMES) as LaneThemeId[]).filter((id) => LANE_THEMES[id].act <= act && (id !== 'iron' || n >= 5));
+  const pick = () => pool[Math.floor(rnd() * pool.length)];
+  // surge waves (2nd and 5th of each act) bring well over the curve's bodies
+  const surge = inAct % 3 === 2 && !boss ? 1.7 : 1;
+  const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
+  const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
+  const allRoads = laneTheme.map((_, p) => p);
+  if (pattern === 'all' || (pattern && (byWave || roads === 1))) laneTheme.fill(pick());
+  else if (pattern === 3) {
+    // the showcase: undead, flyers and heavies at once, one per road (two of them on a two-road map)
+    const classes: LaneClass[] = ['undead', 'flyers', 'heavies'];
+    const turn = Math.floor(rnd() * 3);
+    for (const p of allRoads) { const of = pool.filter((id) => LANE_THEMES[id].cls === classes[(p + turn) % 3]); laneTheme[p] = of[Math.floor(rnd() * of.length)]; }
+  } else {
+    // the main thrust is themed first, so the big push is the one that asks the question
+    const order = [main, ...allRoads.filter((p) => p !== main)];
+    const taken = new Set<LaneClass>();
+    for (const p of order.slice(0, pattern as number)) {
+      const left = pool.filter((id) => !taken.has(LANE_THEMES[id].cls));
+      const t = left[Math.floor(rnd() * left.length)];
+      laneTheme[p] = t; taken.add(LANE_THEMES[t].cls);
+    }
+  }
   // pressure spikes: part of the goblin share arrives as a dense rush down one road
   const rushes = Math.min(4, 1 + Math.floor(n / 6));
   let rushPool = 0;
-  for (const [kind, w] of roster) {
-    let weight = w;
-    if (theme === 0 && kind === 'goblin') weight *= 3;
-    if (theme === 1 && (kind === 'imp' || kind === 'wraith')) weight *= 4;
-    if (theme === 2 && (kind === 'orc' || kind === 'ogre' || kind === 'juggernaut')) weight *= 3;
-    const def = ENEMY_TYPES[ENEMY_INDEX[kind]];
-    // heavier enemies are fewer: scale count by 1/hp^0.35
-    let count = Math.round((total * weight) / weightSum / Math.pow(def.hp / 30, 0.35));
-    if (kind === 'goblin') { rushPool = Math.round(count * 0.3); count -= rushPool; }
-    if (count <= 0) continue;
-    for (let p = 0; p < 3; p++) {
-      const c = Math.round(count * share(p) + (rnd() - 0.5) * 2);
+  // hp a road's host carries per unit of share, so a themed road is as heavy as the mixed host it replaces
+  const heft = (w: number, kind: EnemyKind) => w * Math.pow(ENEMY_TYPES[ENEMY_INDEX[kind]].hp / 30, 0.65);
+  const mixedHeft = roster.reduce((s, r) => s + heft(r[1], r[0]), 0) / weightSum;
+  for (let p = 0; p < roads; p++) {
+    const theme = laneTheme[p] ? LANE_THEMES[laneTheme[p]!] : null;
+    const tSum = theme ? Object.values(theme.kinds).reduce((a, b) => a + b, 0) : 0;
+    const themeHeft = theme ? (Object.entries(theme.kinds) as [EnemyKind, number][]).reduce((s, [k, w]) => s + heft(w, k), 0) / tSum : 1;
+    // act 1's themed roads run half again as full, or a column of brutes would be a handful of bodies
+    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 ? 1.5 : 1);
+    const kinds = new Set<EnemyKind>([...roster.map((r) => r[0]), ...(theme ? (Object.keys(theme.kinds) as EnemyKind[]) : [])]);
+    for (const kind of kinds) {
+      const rw = (roster.find((r) => r[0] === kind)?.[1] ?? 0) / weightSum;
+      // the theme's ogres and juggernauts only join the column in act 3
+      const tw = theme && (kind !== 'ogre' && kind !== 'juggernaut' || act >= 3) ? (theme.kinds[kind] ?? 0) / tSum : 0;
+      const weight = theme ? 0.92 * tw * even + 0.08 * rw : rw;
+      const def = ENEMY_TYPES[ENEMY_INDEX[kind]];
+      // heavier enemies are fewer: scale count by 1/hp^0.35
+      let c = Math.round((total * surge * share(p) * weight) / Math.pow(def.hp / 30, 0.35) + (rnd() - 0.5) * 2);
+      if (kind === 'goblin' && !theme) { const r = Math.round(c * 0.3); rushPool += r; c -= r; }
       if (c <= 0) continue;
       groups.push({ kind, count: c, affix: 0, path: p, start: rnd() * duration * 0.2, interval: (duration * 0.7) / c });
     }
   }
+  // rushes and squads keep to the mixed roads while there are any, so a themed road stays readable
+  const mixedRoads = allRoads.filter((p) => !laneTheme[p]);
+  const rushRoad = () => (mixedRoads.length ? mixedRoads[Math.floor(rnd() * mixedRoads.length)] : Math.floor(rnd() * roads));
   for (let r = 0; r < rushes && rushPool > 0; r++) {
     const c = Math.round(rushPool / rushes);
     // ~5 goblins a second down one road, at a random moment of the wave
-    if (c > 0) groups.push({ kind: 'goblin', count: c, affix: n >= 9 && r % 2 ? AFFIX.hasted : 0, path: Math.floor(rnd() * 3), start: duration * (0.15 + rnd() * 0.6), interval: 0.2 });
+    const road = rushRoad();
+    if (c > 0) groups.push({ kind: 'goblin', count: c, affix: n >= 9 && r % 2 ? AFFIX.hasted : 0, path: road, start: duration * (0.15 + rnd() * 0.6), interval: 0.2 });
   }
   // threat squads from wave 4: problems a pure damage pile cannot solve on its own
   // - war bands: a shaman (or two) wrapped in heavies, so the ward keeps landing on them
@@ -102,10 +202,16 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
     const squads = Math.min(9, Math.floor((n - 2) / 2));
     for (let k = 0; k < squads; k++) {
       const type = (k + n) % 3;
-      const path = Math.floor(rnd() * 3);
+      const path = rushRoad();
       const start = duration * (0.25 + rnd() * 0.6);
       const size = Math.round(Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)));
-      if (type === 0 || n < 6) {
+      const own = laneTheme[path];
+      if (own) {
+        // every road is themed: the squad is more of the same, packed tight
+        const kind = Object.keys(LANE_THEMES[own].kinds)[0] as EnemyKind;
+        if (kind !== 'shaman') groups.push({ kind, count: Math.max(3, Math.round(size / Math.pow(ENEMY_TYPES[ENEMY_INDEX[kind]].hp / 30, 0.35))), affix: 0, path, start, interval: 0.3 });
+        else groups.push({ kind: 'skeleton', count: Math.round(size * 0.7), affix: 0, path, start, interval: 0.3 });
+      } else if (type === 0 || n < 6) {
         groups.push({ kind: 'shaman', count: n >= 10 ? 2 : 1, affix: n >= 12 ? AFFIX.frozenSoul : 0, path, start: start + 0.6, interval: 0.6 });
         groups.push({ kind: n >= 12 ? 'orc' : 'skeleton', count: size, affix: 0, path, start, interval: 0.3 });
       } else if (type === 1) {
@@ -123,11 +229,11 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
     let affix = AFFIX.champion;
     const extra = 1 + Math.floor(rnd() * Math.min(3, act + 1));
     for (let k = 0; k < extra; k++) affix |= AFFIX_POOL[Math.floor(rnd() * AFFIX_POOL.length)];
-    groups.push({ kind, count: 1, affix, path: Math.floor(rnd() * 3), start: duration * (0.2 + rnd() * 0.7), interval: 1 });
+    groups.push({ kind, count: 1, affix, path: Math.floor(rnd() * roads), start: duration * (0.2 + rnd() * 0.7), interval: 1 });
     elites++;
   }
   if (boss) {
-    const bp = Math.floor(rnd() * 3);
+    const bp = Math.floor(rnd() * roads);
     const at = duration * 0.5;
     // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
     // 40 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
@@ -147,9 +253,17 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
   // income per wave grows roughly linearly; per-kill gold shrinks as hordes swell
   const baseGold = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
   const goldMul = (110 + n * 34) / Math.max(1, baseGold);
+  const lanes: LanePlan[] = laneTheme.map((id, p) => ({
+    path: p, theme: id, name: id ? LANE_THEMES[id].name : 'Mixed host', main: p === main,
+    kind: id ? (Object.keys(LANE_THEMES[id].kinds)[0] as EnemyKind) : null, // the signature kind is listed first
+    count: 0, bodies: 0, headline: '',
+  }));
+  const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
-    : theme === 0 ? 'Goblin Tide' : theme === 1 ? 'Black Wings' : theme === 2 ? 'Iron March' : `Wave ${n}`;
-  return { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), goldMul, label, elites };
+    : named.length ? named.join(' · ') : `Wave ${n}`;
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), goldMul, label, elites, lanes };
+  refreshLanes(plan);
+  return plan;
 }
 
 /** Push a wave into the world's spawn queue. */

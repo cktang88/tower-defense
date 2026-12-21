@@ -1,0 +1,77 @@
+// Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { planWave, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { Game } from '../src/game/game';
+import { MAX_ASCENSION } from '../src/game/run';
+
+const SEEDS = Array.from({ length: 24 }, (_, i) => i + 2);
+
+test('lanes account for every body, and a themed road is mostly its own kind', () => {
+  for (const seed of SEEDS) for (const roads of [2, 3]) for (let n = 1; n <= TOTAL_WAVES; n++) {
+    const p = planWave(n, seed, 0, roads);
+    assert.equal(p.lanes.length, roads);
+    assert.ok(p.groups.every((g) => g.path < roads), 'nobody is sent down a road the map lacks');
+    assert.equal(p.lanes.reduce((s, l) => s + l.bodies, 0), p.total);
+    assert.equal(p.lanes.filter((l) => l.main).length, 1);
+    for (const l of p.lanes) {
+      if (!l.theme) { assert.equal(l.count, l.bodies); continue; }
+      const kinds = LANE_THEMES[l.theme].kinds;
+      const own = p.groups.filter((g) => g.path === l.path && g.kind in kinds).reduce((s, g) => s + g.count, 0);
+      assert.ok(own / l.bodies >= 0.6, `wave ${n} seed ${seed}: ${own}/${l.bodies} of ${l.name} are its own`);
+    }
+  }
+});
+
+test('themes and mixed hosts share the run, and every theme turns up', () => {
+  const seen = new Set<LaneThemeId>();
+  for (const seed of SEEDS) {
+    let themed = 0, mixed = 0;
+    for (let n = 1; n <= TOTAL_WAVES; n++) for (const l of planWave(n, seed).lanes) { if (l.theme) { themed++; seen.add(l.theme); } else mixed++; }
+    assert.ok(themed >= 20 && mixed >= 20, `seed ${seed}: ${themed} themed roads, ${mixed} mixed`);
+    for (const n of [1, 2, 7, 14, 21]) assert.ok(planWave(n, seed).lanes.every((l) => !l.theme), `wave ${n} is mixed`);
+  }
+  assert.equal(seen.size, Object.keys(LANE_THEMES).length);
+});
+
+test('one wave per later act sends undead, flyers and heavies down separate roads', () => {
+  for (const seed of SEEDS) for (const n of [11, 18]) {
+    assert.deepEqual(planWave(n, seed).lanes.map((l) => LANE_THEMES[l.theme!].cls).sort(), ['flyers', 'heavies', 'undead']);
+  }
+  // two themed roads never ask the same question
+  for (const seed of SEEDS) for (const n of [3, 6, 10, 13, 17, 20]) {
+    const cls = planWave(n, seed).lanes.filter((l) => l.theme).map((l) => LANE_THEMES[l.theme!].cls);
+    assert.equal(new Set(cls).size, cls.length);
+  }
+});
+
+test('where the hosts share one road, a wave takes one theme everywhere', () => {
+  for (const seed of SEEDS) for (let n = 1; n <= TOTAL_WAVES; n++) {
+    assert.equal(new Set(planWave(n, seed, 0, 3, true).lanes.map((l) => l.theme)).size, 1);
+    assert.equal(planWave(n, seed, 0, 1).lanes.length, 1);
+  }
+});
+
+test('the opening is a swarm on every seed', () => {
+  for (const seed of SEEDS) for (let n = 1; n <= 5; n++) {
+    const p = planWave(n, seed);
+    assert.ok(p.total >= 60, `wave ${n} seed ${seed}: ${p.total} bodies (curve ${waveCount(n)})`);
+  }
+});
+
+test('the preview knows which elements a road shrugs off', () => {
+  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, main: false, headline: '' }).sort();
+  assert.deepEqual(lane('bone'), ['frost', 'poison']);
+  assert.deepEqual(lane('wings'), ['fire']);
+  assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
+  assert.deepEqual(lane('tide'), []);
+  assert.deepEqual(lane(null), []);
+});
+
+test('Ascension counts reach the lane preview', () => {
+  const g = new Game();
+  g.newRun(5, { ascension: MAX_ASCENSION, layout: 4 });
+  const plan = g.planFor(10, 5);
+  assert.equal(plan.lanes.length, g.map.paths.length);
+  assert.equal(plan.lanes.reduce((s, l) => s + l.bodies, 0), plan.total);
+});
