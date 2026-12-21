@@ -16,6 +16,7 @@ const M = {
   iron: { c: 0x34343a, r: 0.5, m: 0.85 }, steel: { c: 0x8a8c94, r: 0.38, m: 0.9 }, rust: { c: 0x7a4a2a, r: 0.7, m: 0.4 },
   gold: { c: 0xc9962e, r: 0.32, m: 1 }, bronze: { c: 0xa0702e, r: 0.42, m: 0.9 },
   wood: { c: 0x4a3424, r: 0.85 }, woodLt: { c: 0x6e5034, r: 0.8 },
+  rag: { c: 0xb0321c, r: 0.85 }, ragDk: { c: 0x7a1e12, r: 0.9 },
   red: { c: 0x8e1b1b, r: 0.85 }, redDk: { c: 0x4a0c0c, r: 0.9 }, purple: { c: 0x3e2c52, r: 0.85 },
   demon: { c: 0x6a1a14, r: 0.5 }, demonDk: { c: 0x3a0c0a, r: 0.6 }, horn: { c: 0x1e1a18, r: 0.45, m: 0.1 },
   black: { c: 0x0b0a0d, r: 0.9 }, mouth: { c: 0x3a0a0a, r: 0.9 },
@@ -45,15 +46,16 @@ function goblin(): ModelDef {
   b.add(xf(torus(0.13, 0.022, 4, 12), [0, 0.5, 0.0], [P / 2 + 0.1, 0, 0], [1, 0.85, 1]), M.leather);
   b.add(xf(box(0.06, 0.05, 0.02, 0.008), [0, 0.5, 0.125], [0.1, 0, 0]), M.rust);
   b.add(xf(box(0.07, 0.08, 0.05, 0.015), [0.13, 0.46, 0.02], [0, 0, 0.2]), M.leather); // pouch
-  b.add(xf(cloth(0.16, 0.2, 0.03, 3, 2, 0.3, 3), [0, 0.49, 0.115], [-0.1, 0, 0]), M.leather, { bone: BONE.tail, pivot: [0, 0.49, 0.11] });
-  b.add(xf(cloth(0.18, 0.18, 0.03, 3, 2, 0.3, 5), [0, 0.49, -0.1], [0.1, P, 0]), M.leather, { bone: BONE.tail, pivot: [0, 0.49, -0.1] });
+  b.add(xf(cloth(0.18, 0.22, 0.03, 3, 2, 0.3, 3), [0, 0.49, 0.115], [-0.1, 0, 0]), M.rag, { bone: BONE.tail, pivot: [0, 0.49, 0.11] });
+  b.add(xf(cloth(0.2, 0.2, 0.03, 3, 2, 0.3, 5), [0, 0.49, -0.1], [0.1, P, 0]), M.ragDk, { bone: BONE.tail, pivot: [0, 0.49, -0.1] });
   // hunched torso
   b.add(xf(ellip(0.155, 0.19, 0.135, 10, 7), [0, 0.64, 0.035], [0.45, 0, 0]), M.gobSkin);
   b.add(xf(ellip(0.13, 0.11, 0.1, 8, 5), [0, 0.6, 0.08], [0.3, 0, 0]), M.gobSkinDk); // belly
   b.add(xf(ellip(0.16, 0.12, 0.12, 8, 5), [0, 0.76, -0.02], [0.6, 0, 0]), M.gobSkin); // hunched back
   // cross strap + shoulder pad (left)
   b.add(xf(box(0.035, 0.42, 0.29, 0.01), [0, 0.66, 0.04], [0.45, 0, 0.75], [1, 1, 1]), M.leatherDk);
-  b.add(xf(ellip(0.09, 0.06, 0.09, 7, 4, 0, P / 2), [0.15, 0.76, 0.05], [0, 0, -0.5]), M.rust, { bone: BONE.armL, pivot: [0.15, 0.74, 0.06] });
+  b.add(xf(ellip(0.1, 0.075, 0.1, 7, 4, 0, P / 2), [0.15, 0.77, 0.05], [0, 0, -0.5]), M.bone, { bone: BONE.armL, pivot: [0.15, 0.74, 0.06] });
+  b.add(xf(ellip(0.02, 0.018, 0.012, 5, 3), [0.21, 0.77, 0.13]), M.black, { bone: BONE.armL, pivot: [0.15, 0.74, 0.06] });
   b.add(xf(cone(0.022, 0.08, 5), [0.19, 0.8, 0.05], [0, 0, -0.7]), M.iron, { bone: BONE.armL, pivot: [0.15, 0.74, 0.06] });
   // arms (long, thin)
   const sh: V3 = [0.15, 0.74, 0.06], el: V3 = [0.2, 0.55, 0.1], ha: V3 = [0.19, 0.4, 0.2];
@@ -83,9 +85,12 @@ function goblin(): ModelDef {
   b.pair(xf(ear, [0.115, 0.9, 0.1], [0.15, 0.55, 0.32]), M.gobSkin, H);
   b.pair(xf(extrude([[0, 0.025], [0.24, 0.018], [0.0, -0.03]], 0.01), [0.13, 0.9, 0.112], [0.15, 0.55, 0.32]), { c: 0x8a5a4a, r: 0.7 }, H);
   b.pair(xf(torus(0.018, 0.005, 3, 6), [0.21, 0.94, 0.03], [0, 0.55, 0]), M.gold, H); // earring
+  b.add(xf(ellip(0.152, 0.132, 0.148, 10, 4, 0, P * 0.42), [0, 0.885, 0.13], [-0.25, 0, 0]), M.rag, H); // rusty-red bandana: team colour seen from above
+  b.add(xf(torus(0.15, 0.016, 3, 12), [0, 0.925, 0.14], [P / 2 - 0.25, 0, 0]), M.ragDk, H);
+  b.pair(xf(cloth(0.05, 0.2, 0.02, 1, 2, 0.4, 9), [0.03, 0.93, -0.0], [0.5, P + 0.3, 0]), M.rag, H);
   b.add(xf(horn([[0, 0.99, 0.12], [0, 1.06, 0.06], [0, 1.08, -0.04]], 0.03, 0.005, 5, 5), [0, 0, 0]), M.leatherDk, H); // topknot
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, rimK: 0.4 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.6, boost: 1.45, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)
@@ -150,7 +155,7 @@ function orc(): ModelDef {
     b.add(xf(extrude([[0, -0.06], [-0.18, -0.02], [-0.22, 0.0], [-0.18, 0.02], [0, 0.06]], 0.04, 0.008), [0, 0.72, 0], [0, P / 2, 0]), M.iron, W);
     b.add(cone(0.04, 0.22, 5).translate(0, 0.9, 0), M.iron, W);
   });
-  return { geom: b.build(), height: 1.9, radius: 0.7, spec: spec({ hip: [0.95, 0], shoulder: [1.5, 0], neck: [1.6, 0.05], leg: 0.48, knee: 0.75, arm: 0.35, bob: 0.05, lean: 0.12, sway: 0.07, twist: 0.12, nod: 0.05, weapon: 0.12, weaponHz: 1.1, tail: 0.18, rim: 0xc8ff6a, rimK: 0.35 }) };
+  return { geom: b.build(), height: 1.9, radius: 0.7, spec: spec({ hip: [0.95, 0], shoulder: [1.5, 0], neck: [1.6, 0.05], leg: 0.48, knee: 0.75, arm: 0.35, bob: 0.05, lean: 0.12, sway: 0.07, twist: 0.12, nod: 0.05, weapon: 0.12, weaponHz: 1.1, tail: 0.18, rim: 0xc8ff6a, headK: 1.15, weaponK: 1.3, boost: 1.25, atkHz: 0.95, rimK: 0.7 }) };
 }
 
 // ================================================================== SKELETON LEGIONARY (1.75 m)
@@ -224,7 +229,7 @@ function skeleton(): ModelDef {
   b.add(xf(lathe([[0.1, 0], [0.15, -0.06]], 8, P * 0.6, P * 0.8), [0, 1.6, 0.02]), M.bronze, H); // neck flare
   b.add(xf(box(0.03, 0.06, 0.03, 0.006), [0, 1.765, 0.02]), M.iron, H);
   b.add(xf(extrude([[-0.17, 0], [0.17, 0], [0.15, 0.08], [0.08, 0.14], [-0.08, 0.14], [-0.15, 0.08]], 0.05, 0.01), [0, 1.78, 0.02], [0, P / 2, 0]), { c: 0xa01e18, r: 0.95 }, H);
-  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0x9fe7ff, rimK: 0.45 }) };
+  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0x9fe7ff, headK: 1.25, weaponK: 1.35, boost: 1.3, atkHz: 1.0, rimK: 0.8 }) };
 }
 
 // ================================================================== CINDER IMP (1.0 m, flyer)
@@ -275,7 +280,7 @@ function imp(): ModelDef {
   const TL = { bone: BONE.tail, pivot: tp };
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, rimK: 0.5 }) };
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, headK: 1.25, weaponK: 1.4, boost: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.85 }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)
@@ -345,7 +350,7 @@ function ogre(): ModelDef {
     b.add(xf(sp, [g[0] + lp.x, g[1] + lp.y, g[2] + lp.z]), M.iron, W);
   }
   b.add(xf(torus(0.2, 0.035, 4, 10), [0, 0.55, 0], [P / 2, 0, 0]).applyMatrix4(new THREE.Matrix4().makeRotationX(0.75)).translate(g[0], g[1], g[2]), M.iron, W);
-  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xc8ff6a, rimK: 0.3 }) };
+  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xc8ff6a, headK: 1.1, weaponK: 1.15, boost: 1.1, atkHz: 0.6, rimK: 0.6 }) };
 }
 
 // ================================================================== DELVE MAW (burrower: armoured worm + umber-hulk front)
@@ -391,7 +396,7 @@ function burrower(): ModelDef {
   b.pair(xf(ellip(0.18, 0.12, 0.2, 7, 5, 0, P / 2), [0.82, 0.55, 0.52], [0.5, 0, -0.9]), M.chitin, A);
   b.pair(xf(ellip(0.16, 0.12, 0.16, 7, 5), ha), M.chitin, A);
   for (let i = -1; i <= 1; i++) b.pair(horn([[ha[0] + i * 0.08, ha[1], ha[2] + 0.08], [ha[0] + i * 0.11, ha[1] - 0.05, ha[2] + 0.28], [ha[0] + i * 0.1, ha[1] - 0.17, ha[2] + 0.38]], 0.045, 0.006, 5, 5), M.ivory, A);
-  return { geom: b.build(), height: 1.4, radius: 0.9, spec: spec({ mode: 'worm', hip: [0.6, 0], shoulder: [1.0, 0.25], neck: [0.95, 0.45], leg: 0, knee: 0, arm: 0.5, bob: 0.06, lean: 0.0, sway: 0.05, twist: 0.12, nod: 0.08, look: 0.3, tail: 0.28, jaw: 0.0, rim: 0xe8c26a, rimK: 0.4 }) };
+  return { geom: b.build(), height: 1.4, radius: 0.9, spec: spec({ mode: 'worm', hip: [0.6, 0], shoulder: [1.0, 0.25], neck: [0.95, 0.45], leg: 0, knee: 0, arm: 0.5, bob: 0.06, lean: 0.0, sway: 0.05, twist: 0.12, nod: 0.08, look: 0.3, tail: 0.28, jaw: 0.0, rim: 0xe8c26a, headK: 1.15, boost: 1.2, atkHz: 1.1, atk: 0.8, rimK: 0.7 }) };
 }
 
 // ================================================================== HEX SHAMAN (1.6 m)
@@ -464,7 +469,7 @@ function shaman(): ModelDef {
     b.add(horn([[t[0] + 0.04 - i * 0.04, t[1] - 0.04, t[2]], [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]], 0.004, 0.004, 2, 3), M.leatherDk, W);
     b.add(xf(extrude([[0, 0], [0.02, -0.03], [0.015, -0.12], [0, -0.14], [-0.015, -0.12], [-0.02, -0.03]], 0.008), [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]), i === 1 ? M.featherW : M.feather, W);
   }
-  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, rimK: 0.22 }) };
+  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, headK: 1.2, weaponK: 1.35, boost: 1.3, atkHz: 0.8, atk: 1.8, rimK: 0.6 }) };
 }
 
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
@@ -523,13 +528,28 @@ function boss(): ModelDef {
   b.add(xf(ellip(0.1, 0.12, 0.1, 6, 4), [0, 6.2, 0.86]), D, H);
   b.pair(horn([[0.3, 6.55, 0.3], [0.85, 6.75, 0.2], [1.25, 7.1, -0.05], [1.25, 7.55, -0.35], [1.05, 7.75, -0.55]], 0.2, 0.03, 12, 7), M.horn, H);
   b.pair(horn([[0.2, 6.7, 0.1], [0.35, 7.1, -0.2], [0.3, 7.35, -0.6]], 0.1, 0.02, 7, 6), M.horn, H);
-  b.add(xf(torus(0.42, 0.06, 4, 16), [0, 6.72, 0.3], [P / 2 - 0.15, 0, 0]), M.gold, H);
-  for (let i = 0; i < 7; i++) {
-    const a = -1.4 + (i / 6) * 2.8;
-    const x = Math.sin(a) * 0.42, z = 0.3 + Math.cos(a) * 0.42;
-    b.add(xf(cone(0.06, 0.35 + (i === 3 ? 0.2 : 0), 4), [x, 6.72, z], [0.15, 0, 0]), M.gold, H);
-    b.add(xf(shard(0.07, 0.35 + (i % 2) * 0.15, 4), [x, 6.85, z]), M.fire, H);
-  }
+  // act 1: gold war-crown
+  b.withVariant(1, () => {
+    b.add(xf(torus(0.42, 0.06, 4, 16), [0, 6.72, 0.3], [P / 2 - 0.15, 0, 0]), M.gold, H);
+    for (let i = 0; i < 7; i++) {
+      const a = -1.4 + (i / 6) * 2.8;
+      const x = Math.sin(a) * 0.42, z = 0.3 + Math.cos(a) * 0.42;
+      b.add(xf(cone(0.06, 0.35 + (i === 3 ? 0.2 : 0), 4), [x, 6.72, z], [0.15, 0, 0]), M.gold, H);
+      b.add(xf(shard(0.07, 0.35 + (i % 2) * 0.15, 4), [x, 6.85, z]), M.fire, H);
+    }
+  });
+  // act 3: burning iron crown of tall blades + a third, forward-sweeping horn pair
+  b.withVariant(2, () => {
+    b.add(xf(torus(0.46, 0.08, 4, 16), [0, 6.74, 0.3], [P / 2 - 0.15, 0, 0]), M.iron, H);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * P * 2;
+      const x = Math.sin(a) * 0.46, z = 0.3 + Math.cos(a) * 0.46;
+      const tall = 0.6 + (i % 2) * 0.35 + (i === 0 ? 0.35 : 0);
+      b.add(xf(shard(0.09, tall, 4, 0.2), [x, 6.72, z], [Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25]), M.iron, H);
+      b.add(xf(shard(0.13, tall * 1.25, 5, 0.3), [x * 1.05, 6.8, z], [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3]), M.fire, H);
+    }
+    b.pair(horn([[0.35, 6.3, 0.55], [0.8, 6.2, 0.9], [1.0, 6.45, 1.35], [0.85, 6.8, 1.6]], 0.14, 0.02, 10, 6), M.horn, H);
+  });
   const J = { bone: BONE.jaw, pivot: [0, 6.15, 0.35] as V3 };
   b.add(xf(box(0.55, 0.16, 0.5, 0.06), [0, 6.0, 0.6]), DD, J);
   b.pair(xf(cone(0.05, 0.22, 4), [0.2, 6.04, 0.82]), M.ivory, J);
@@ -555,7 +575,44 @@ function boss(): ModelDef {
     b.add(xf(edge, [0, 0.65, 0], [0, P / 2, 0]), { c: 0xff7a2a, r: 0.3, m: 0.6, e: 1.6 }, W);
     for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) b.add(xf(box(0.03, 0.22, 0.2, 0.01), [sd * 0.085, 1.0 + k * 0.45, -0.25]), M.rune, W);
   });
-  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, rimK: 0.55 }) };
+  // ---- hero detail (both acts): spine ridge, chest core, rune bands, belt trophies, chains
+  for (let i = 0; i < 7; i++) b.add(xf(cone(0.14 - i * 0.008, 0.75 - Math.abs(i - 2) * 0.08, 5), [0, 5.95 - i * 0.36, -0.55 - Math.sin(i * 0.4) * 0.12], [-1.0 - i * 0.05, 0, 0]), M.horn);
+  b.add(xf(lathe([[0, 0], [0.3, 0.02], [0.34, 0.1], [0.22, 0.2], [0, 0.22]], 8), [0, 4.55, 0.68], [P / 2, 0, 0]), M.gold);
+  b.add(xf(shard(0.2, 0.55, 6, 0.5), [0, 4.3, 0.84], [0, 0, 0]), { c: 0xff3a10, r: 0.3, e: 4.0 });
+  for (const sd of [1, -1]) {
+    for (let k = 0; k < 2; k++) b.add(xf(torus(0.37, 0.035, 3, 12), [sd * 1.52, 3.55 + k * 0.22, 0.42], [P / 2 + 0.5, 0, 0]), M.rune, { bone: sd > 0 ? BONE.armL : BONE.armR, pivot: [sd * 1.2, 5.25, 0] });
+    b.add(xf(torus(0.4, 0.035, 3, 12), [sd * 0.69, 2.75, 0.3], [P / 2 + 0.4, 0, 0]), M.rune, { bone: sd > 0 ? BONE.legL : BONE.legR, pivot: [sd * 0.62, 3.35, 0] });
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = -1.3 + i * 0.85 + (i > 1 ? 0.35 : 0);
+    const x = Math.sin(a) * 0.98, z = Math.cos(a) * 0.72;
+    const T = { bone: BONE.tail, pivot: [x, 3.2, z] as V3 };
+    b.add(horn([[x, 3.2, z], [x * 1.02, 2.95, z * 1.04], [x * 1.03, 2.7, z * 1.05]], 0.025, 0.025, 3, 4), M.iron, T);
+    b.add(xf(ellip(0.15, 0.17, 0.16, 7, 5), [x * 1.04, 2.52, z * 1.07]), M.bone, T);
+    for (const e of [-0.055, 0.055]) b.add(xf(ellip(0.04, 0.04, 0.03, 5, 3), [x * 1.04 + e * Math.cos(a), 2.55, z * 1.07 + 0.13 - e * Math.sin(a)]), M.black, T);
+  }
+  b.add(horn([[1.0, 3.1, 0.5], [0.6, 2.75, 0.85], [0, 2.6, 0.92], [-0.6, 2.75, 0.85], [-1.0, 3.1, 0.5]], 0.04, 0.04, 12, 4), M.iron);
+  // second cape layer with gold hem: reads as a hero cloak from above
+  b.add(xf(cloth(2.9, 3.6, 0.7, 6, 4, 0.45, 43), [0, 5.75, -0.85], [0.2, P, 0]), M.red, { bone: BONE.tail, pivot: [0, 5.75, -0.85] });
+  b.pair(xf(ellip(0.28, 0.2, 0.2, 7, 5), [1.0, 5.8, -0.6]), M.gold);
+
+  // ---- act 3 only: second pair of arms wielding flame swords
+  b.withVariant(2, () => {
+    const ls: V3 = [0.95, 4.35, 0.25], le: V3 = [1.6, 3.75, 0.75], lh: V3 = [1.5, 3.55, 1.45];
+    const LA = { bone: BONE.armL, pivot: ls };
+    b.pair(xf(ellip(0.4, 0.3, 0.4, 8, 5, 0, P / 2), [1.0, 4.5, 0.25], [0, 0, -0.6]), M.horn, LA);
+    b.pair(limb(ls, le, 0.3, 0.25, 9), D, LA);
+    b.pair(limb(le, lh, 0.25, 0.21, 9), D, LA);
+    b.pair(xf(cyl(0.27, 0.24, 0.45, 9), [1.56, 3.67, 1.0], [1.3, 0, 0]), M.rune, LA);
+    b.pair(xf(ellip(0.23, 0.22, 0.25, 8, 6), lh), DD, LA);
+    const F = (g: THREE.BufferGeometry) => xf(g, lh, [1.05, 0, 0]);
+    b.pair(F(xf(box(0.42, 0.1, 0.16, 0.03), [0, 0.15, 0])), M.iron, LA);
+    b.pair(F(cyl(0.06, 0.06, 0.5, 6).translate(0, -0.3, 0)), M.leatherDk, LA);
+    b.pair(F(xf(extrude([[-0.12, 0], [0.12, 0], [0.16, 1.6], [0.05, 2.3], [0, 2.4], [-0.16, 1.6]], 0.08, 0.02), [0, 0.2, 0])), { c: 0xffb040, r: 0.3, m: 0.4, e: 3.2 }, LA);
+    b.pair(F(xf(extrude([[-0.2, 0.1], [0.2, 0.1], [0.26, 1.5], [0, 2.7], [-0.26, 1.5]], 0.02), [0, 0.2, 0])), { c: 0xff4a10, r: 0.5, e: 2.4 }, LA);
+  });
+
+  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, headK: 1.12, weaponK: 1.15, boost: 1.15, atkHz: 0.45, atk: 2.2, rimK: 0.9, cracks: true }) };
 }
 
 // ================================================================== RIME WRAITH (1.8 m flyer, translucent)
@@ -589,12 +646,13 @@ function wraith(): ModelDef {
   b.add(horn([[0.36, 1.06, 0.6], [0.37, 0.86, 0.62], [0.36, 0.7, 0.6]], 0.008, 0.008, 4, 3), M.iron, A);
   b.add(xf(box(0.12, 0.16, 0.12, 0.02), [0.36, 0.6, 0.6]), M.iron, A);
   b.add(xf(ellip(0.07, 0.09, 0.07, 6, 5), [0.36, 0.6, 0.6]), { c: 0xbff4ff, r: 0.2, e: 5 }, A);
-  return { geom: b.build(), height: 1.8, radius: 0.5, spec: spec({ mode: 'float', hip: [1.0, 0], shoulder: [1.28, 0.02], neck: [1.4, 0], leg: 0, knee: 0, arm: 0.18, bob: 0.12, lean: 0.18, sway: 0.08, twist: 0.12, nod: 0.08, look: 0.35, tail: 0.3, tailHz: 2.4, hover: 2.6, rim: 0x9fe7ff, rimK: 0.9, ghost: true }) };
+  return { geom: b.build(), height: 1.8, radius: 0.5, spec: spec({ mode: 'float', hip: [1.0, 0], shoulder: [1.28, 0.02], neck: [1.4, 0], leg: 0, knee: 0, arm: 0.18, bob: 0.12, lean: 0.18, sway: 0.08, twist: 0.12, nod: 0.08, look: 0.35, tail: 0.3, tailHz: 2.4, hover: 2.6, rim: 0x9fe7ff, ghost: true, headK: 1.2, boost: 1.3, atkHz: 1.0, atk: 1.4, rimK: 1.0 }) };
 }
 
 // ================================================================== SIEGE JUGGERNAUT (4.2 m quad construct)
 function juggernaut(): ModelDef {
   const b = new ModelBuilder();
+  const R0 = () => ({ bone: BONE.weapon, pivot: [0, 5.0, -0.2] as V3 }); // turret ballista (sways on the weapon bone)
   // four mechanical legs: FL+BR (bone 4), FR+BL (bone 5)
   const legs: [number, number, number][] = [[1, 1, BONE.legL], [-1, 1, BONE.legR], [1, -1, BONE.legR], [-1, -1, BONE.legL]];
   for (const [sx, sz, bone] of legs) {
@@ -624,24 +682,51 @@ function juggernaut(): ModelDef {
   b.pair(xf(torus(0.15, 0.045, 4, 8), [0.55, 4.58, -1.55], [P / 2 - 0.15, 0, 0]), M.ember);
   b.add(xf(box(1.0, 0.5, 0.1, 0.02), [0, 2.6, -1.68]), M.lava);
   for (let i = 0; i < 5; i++) b.add(xf(box(0.05, 0.55, 0.12, 0.01), [-0.4 + i * 0.2, 2.6, -1.72]), M.iron);
-  // armoured prow with angry glowing eye slits
-  b.add(xf(extrude([[-1.05, -0.55], [1.05, -0.55], [0.9, 0.45], [0.35, 0.75], [-0.35, 0.75], [-0.9, 0.45]], 0.5, 0.08), [0, 2.75, 1.62], [-0.25, 0, 0]), M.iron);
-  b.pair(xf(box(0.42, 0.07, 0.12, 0.02), [0.32, 3.05, 1.9], [-0.25, 0, -0.3]), M.fire);
-  b.pair(xf(box(0.48, 0.08, 0.1, 0.02), [0.33, 3.15, 1.86], [-0.25, 0, -0.3]), M.iron);
-  // battering ram + ram head
-  const R = { bone: BONE.weapon, pivot: [0, 2.35, 0.8] as V3 };
-  b.add(xf(cyl(0.32, 0.36, 2.8, 10), [0, 2.35, 0.5], [P / 2, 0, 0]), M.woodLt, R);
-  for (let i = 0; i < 4; i++) b.add(xf(torus(0.36, 0.05, 4, 12), [0, 2.35, 0.9 + i * 0.55]), M.iron, R);
-  b.add(xf(lathe([[0.4, 0], [0.48, 0.25], [0.42, 0.55], [0.25, 0.8], [0.0, 0.85]], 10), [0, 2.35, 3.25], [P / 2, 0, 0]), M.iron, R);
-  b.add(xf(box(0.5, 0.35, 0.6, 0.1), [0, 2.18, 3.85], [0.25, 0, 0]), M.iron, R); // snout
-  b.pair(xf(ellip(0.06, 0.05, 0.04, 5, 4), [0.2, 2.55, 3.9]), M.fire, R);
-  b.pair(horn([[0.3, 2.6, 3.5], [0.7, 2.75, 3.3], [0.85, 2.35, 3.1], [0.65, 2.0, 3.25], [0.55, 2.2, 3.55]], 0.17, 0.05, 14, 7), M.bronze, R);
+  // armoured collar behind the head
+  b.add(xf(extrude([[-1.15, -0.6], [1.15, -0.6], [1.0, 0.5], [0.4, 0.85], [-0.4, 0.85], [-1.0, 0.5]], 0.4, 0.08), [0, 2.85, 1.45], [-0.35, 0, 0]), M.iron);
+  // armoured beast head on a short neck: horned skull, iron faceplate, glowing maw, tusks; the skull is the ram
+  const HD = { bone: BONE.head, pivot: [0, 2.7, 1.7] as V3 };
+  const JW = { bone: BONE.jaw, pivot: [0, 2.45, 2.2] as V3 };
+  b.add(xf(cyl(0.62, 0.7, 1.0, 10), [0, 2.6, 1.55], [P / 2 - 0.2, 0, 0]), M.chitin, HD); // neck
+  for (let i = 0; i < 3; i++) b.add(xf(torus(0.66 - i * 0.03, 0.06, 4, 12), [0, 2.62 + i * 0.03, 1.7 + i * 0.28], [-0.2, 0, 0]), M.bronze, HD);
+  b.add(xf(ellip(0.82, 0.7, 1.0, 12, 8), [0, 2.75, 2.75]), M.ivory, HD); // skull dome
+  b.add(xf(ellip(0.6, 0.45, 0.75, 10, 6), [0, 2.55, 3.45]), M.bone, HD); // snout
+  b.add(xf(extrude([[-0.75, -0.2], [0.75, -0.2], [0.6, 0.55], [0.2, 0.8], [-0.2, 0.8], [-0.6, 0.55]], 0.25, 0.06), [0, 2.95, 3.5], [-0.75, 0, 0]), M.iron, HD); // faceplate
+  for (let i = 0; i < 3; i++) b.add(xf(cone(0.1, 0.45 - i * 0.08, 5), [0, 3.45 - i * 0.05, 3.0 - i * 0.45], [-0.5, 0, 0]), M.steel, HD); // crest spikes
+  b.pair(xf(ellip(0.13, 0.09, 0.08, 6, 4), [0.42, 2.98, 3.62], [0, 0.4, -0.3]), M.fire, HD); // eyes
+  b.pair(xf(box(0.36, 0.08, 0.12, 0.02), [0.42, 3.1, 3.62], [0, 0.4, -0.35]), M.iron, HD); // brow
+  b.pair(horn([[0.62, 3.1, 2.6], [1.25, 3.3, 2.35], [1.65, 3.05, 2.75], [1.55, 2.55, 3.2], [1.3, 2.5, 3.55]], 0.27, 0.05, 16, 8), M.horn, HD); // ram horns
+  b.pair(torus(0.27, 0.035, 3, 10).rotateY(0.6).translate(1.0, 3.2, 2.45), M.gold, HD);
+  b.add(xf(box(0.9, 0.3, 0.2, 0.06), [0, 2.4, 4.08], [0.1, 0, 0]), M.iron, HD); // ram plate
+  for (let i = -1; i <= 1; i++) b.add(xf(cone(0.09, 0.3, 4), [i * 0.3, 2.42, 4.15], [P / 2, 0, 0]), M.steel, HD);
+  b.add(xf(box(0.9, 0.2, 0.9, 0.05), [0, 2.3, 3.4]), { c: 0xff5010, r: 0.5, e: 3.0 }, HD); // furnace maw glow
+  b.add(xf(box(1.0, 0.25, 1.15, 0.08), [0, 2.07, 3.35]), M.chitin, JW); // lower jaw
+  for (let i = 0; i < 5; i++) b.pair(xf(cone(0.05, 0.2, 4), [0.12 + i * 0.09, 2.2, 3.85 - i * 0.18]), M.ivory, JW);
+  b.pair(horn([[0.42, 2.1, 3.6], [0.65, 2.0, 4.2], [0.75, 2.35, 4.7], [0.62, 2.8, 4.85]], 0.14, 0.03, 10, 6), M.ivory, JW); // tusks
+  // siege tower on the back: crenellated timber fort, iron-shod, with a mounted ballista and skull trophies
+  b.add(xf(box(1.8, 1.0, 1.9, 0.06), [0, 4.2, -0.45]), M.woodLt, { grad: 0.35 });
+  b.add(xf(box(1.95, 0.14, 2.05, 0.04), [0, 4.72, -0.45]), M.iron);
+  for (let i = 0; i < 4; i++) for (const [x, z] of [[-0.82 + i * 0.55, 0.5], [-0.82 + i * 0.55, -1.4], [0.85, -0.85 + i * 0.47], [-0.85, -0.85 + i * 0.47]] as [number, number][]) {
+    if (i === 3 && Math.abs(z) > 1) continue;
+    b.add(xf(box(0.3, 0.32, 0.3, 0.03), [x, 4.95, z]), i % 2 ? M.wood : M.woodLt);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(xf(box(0.08, 1.2, 0.08, 0.02), [sx * 0.92, 4.2, -0.45 + sz * 0.97]), M.iron);
+  b.add(xf(box(0.14, 0.14, 1.4, 0.03), [0, 5.0, 0.3]), M.wood, R0());
+  b.add(xf(box(1.5, 0.08, 0.1, 0.02), [0, 5.05, 0.75], [0, 0, 0]), M.woodLt, R0());
+  b.add(xf(cone(0.06, 0.4, 4), [0, 5.05, 1.0], [P / 2, 0, 0]), M.steel, R0());
+  b.pair(horn([[0.72, 5.05, 0.75], [0.5, 5.05, 0.25], [0.0, 5.05, 0.0]], 0.012, 0.012, 3, 3), M.bone, R0());
+  for (let i = 0; i < 3; i++) b.add(xf(ellip(0.13, 0.15, 0.13, 6, 4), [-0.5 + i * 0.5, 3.95, 0.52]), M.bone);
+  for (const sx of [-1, 1]) b.add(horn([[sx * 1.15, 3.7, 1.0], [sx * 1.25, 3.2, 0.2], [sx * 1.18, 3.7, -0.6]], 0.035, 0.035, 10, 4), M.iron); // hanging chains
+  // shoulder plates over the front legs
+  b.pair(xf(ellip(0.75, 0.55, 0.85, 10, 5, 0, P / 2), [1.1, 2.75, 1.05], [0, 0, -0.55]), M.iron);
+  b.pair(xf(torus(0.72, 0.05, 4, 14), [1.1, 2.75, 1.05], [P / 2, 0, -0.55], [1, 1.15, 1]), M.bronze);
+  for (let i = 0; i < 3; i++) b.pair(xf(cone(0.09, 0.5, 5), [1.35 + i * 0.05, 3.05 - i * 0.12, 0.7 + i * 0.35], [0, 0, -0.9]), M.steel);
   // war banner at the back
   b.add(xf(cyl(0.04, 0.04, 2.0, 5), [-0.7, 3.5, -1.6]), M.wood);
   b.add(xf(box(0.9, 0.06, 0.06, 0.02), [-0.7, 5.35, -1.6]), M.wood);
   b.add(xf(cloth(0.85, 1.4, 0.06, 3, 4, 0.3, 61), [-0.7, 5.33, -1.62], [0, P, 0]), M.red, { bone: BONE.tail, pivot: [-0.7, 5.33, -1.62] });
   b.add(xf(ellip(0.15, 0.17, 0.05, 6, 5), [-0.7, 4.9, -1.66]), M.gold);
-  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ mode: 'quad', hip: [2.05, 0], shoulder: [2.35, 0.8], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, rimK: 0.3 }) };
+  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ mode: 'quad', hip: [2.05, 0], shoulder: [5.0, -0.2], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, nod: 0.06, look: 0.18, jaw: 0.3, headK: 1.1, atk: 0.15, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, boost: 1.1, atkHz: 0.55, rimK: 0.6 }) };
 }
 
 const BUILDERS = [goblin, orc, skeleton, imp, ogre, burrower, shaman, boss, wraith, juggernaut];

@@ -1,4 +1,4 @@
-// Preview: horde renderer. ?view=lineup|crowd|type  ?type=N (with view=type)  ?fast=1  ?cam=x,y,z,tx,ty,tz  ?t=seconds (time offset)
+// Preview: horde renderer. ?view=lineup|crowd|type|bosses|game|assault  ?ground=grass|snow|lava (game view)  ?type=N (with view=type)  ?fast=1  ?cam=x,y,z,tx,ty,tz  ?t=seconds (time offset)
 import * as THREE from 'three/webgpu';
 import { mx_noise_float, positionWorld, vec3, mix, float } from 'three/tsl';
 import { createEngine } from '../src/render/engine';
@@ -6,6 +6,7 @@ import { flags } from '../src/flags';
 import { HordeRenderer, getModel } from '../src/render/horde';
 import { MAX_ENEMIES, type HordeView } from '../src/sim/types';
 import { ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
+import { FORTRESS } from '../src/sim/map';
 
 const q = new URLSearchParams(location.search);
 const view = q.get('view') || 'lineup';
@@ -32,7 +33,12 @@ async function main() {
   scene.fog = new THREE.Fog(0x1d2026, 80, 260);
   const gmat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
   const n = mx_noise_float(positionWorld.mul(0.15)).mul(0.5).add(mx_noise_float(positionWorld.mul(0.9)).mul(0.25));
-  gmat.colorNode = mix(vec3(0.075, 0.07, 0.05), vec3(0.15, 0.135, 0.095), n.add(0.5).clamp(0, 1)).mul(float(1));
+  const G: Record<string, [number[], number[]]> = {
+    dirt: [[0.075, 0.07, 0.05], [0.15, 0.135, 0.095]], grass: [[0.07, 0.11, 0.035], [0.16, 0.22, 0.07]],
+    snow: [[0.62, 0.66, 0.72], [0.85, 0.88, 0.92]], lava: [[0.09, 0.03, 0.025], [0.2, 0.06, 0.03]],
+  };
+  const gc = G[q.get('ground') || 'dirt'] ?? G.dirt;
+  gmat.colorNode = mix(vec3(...gc[0] as [number, number, number]), vec3(...gc[1] as [number, number, number]), n.add(0.5).clamp(0, 1)).mul(float(1));
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), gmat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -86,6 +92,36 @@ async function main() {
       camera.position.set(0, 9.5, 24);
       camera.lookAt(0, 2.2, 0);
     }
+  } else if (view === 'bosses') {
+    // act-1 warlord, act-3 warlord (champion = alt look), juggernaut, readable elites
+    const row: [number, number, number, number, string][] = [
+      [7, -6.5, -2, 0, 'Warlord (act 1)'], [7, 6.5, -2, AFFIX.champion, 'Warlord (act 3)'], [9, 0, 4.5, 0, 'Juggernaut'],
+      [0, -8, 7, AFFIX.champion, 'champion'], [1, -5.6, 7.5, AFFIX.molten, 'molten'], [2, 5.4, 7.5, AFFIX.shielded, 'shielded'], [0, 8, 7, AFFIX.vampiric | AFFIX.hasted, 'vampiric'],
+    ];
+    for (const [t, x, z, af, name] of row) {
+      const i = add(t, x, z, 0.35 * Math.sign(-x || 1) * 0.6);
+      v.eAffix[i] = af; if (af & AFFIX.champion) v.eScale[i] = 1.35;
+      if (af & AFFIX.shielded) v.eShield[i] = 50;
+      if (af) v.eHp[i] *= 0.6;
+      const el = document.createElement('div'); el.innerHTML = name; labelBox.appendChild(el); labels.push({ i, el });
+    }
+    camera.position.set(0, 13, 27);
+    camera.lookAt(0, 3.2, 0);
+  } else if (view === 'game' || view === 'assault') {
+    // game-distance camera (~85 m, FOV 38) over a marching column; assault = mob at the fortress gate
+    const gate = view === 'assault';
+    const cx = gate ? FORTRESS.x : 0, cz = gate ? FORTRESS.z + 21 : 0;
+    const types = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 6, 8, 5];
+    for (let k = 0; k < (gate ? 220 : 500); k++) {
+      const t = k === 0 ? 7 : k === 1 ? 4 : k === 2 ? 9 : types[Math.floor(rnd() * types.length)];
+      const i = add(t, cx + (rnd() - 0.5) * (gate ? 26 : 16), cz + (rnd() - 0.5) * (gate ? 10 : 60), gate ? Math.PI : 0);
+      if (k < 3) { v.eX[i] = cx + (k - 1) * 9; v.eZ[i] = cz + (gate ? 3 : 10); }
+      if (rnd() < 0.05) { v.eAffix[i] = [AFFIX.champion, AFFIX.molten, AFFIX.shielded][Math.floor(rnd() * 3)]; v.eScale[i] = v.eAffix[i] & AFFIX.champion ? 1.35 : 1; }
+      kind[i] = gate ? 0 : 1; speed[i] = ENEMY_TYPES[t].speed * 0.5;
+    }
+    const d = Number(q.get('dist') || 85), pitch = 0.95;
+    camera.position.set(cx, Math.sin(pitch) * d, cz + Math.cos(pitch) * d);
+    camera.lookAt(cx, 0, cz);
   } else if (view === 'status') {
     const st: [string, (i: number) => void][] = [
       ['normal', () => {}], ['hit flash', (i) => { v.eFlash[i] = 0.8; }], ['chilled', (i) => { v.eChill[i] = 5; }], ['frozen', (i) => { v.eFrozen[i] = 99; }],

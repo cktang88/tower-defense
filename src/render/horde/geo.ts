@@ -189,7 +189,7 @@ export function mirrorX(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return m;
 }
 
-export interface PartOpts { bone?: number; pivot?: V3; /** vertical gradient: darken bottom of part by this */ grad?: number; /** colour jitter */ jit?: number }
+export interface PartOpts { bone?: number; pivot?: V3; /** 0 always, 1 only base look, 2 only alt look (champion boss) */ variant?: number; /** vertical gradient: darken bottom of part by this */ grad?: number; /** colour jitter */ jit?: number }
 
 /** Accumulates parts with per-vertex colour (linear), material (rough, metal, emissive), bone, pivot. */
 export class ModelBuilder {
@@ -209,10 +209,21 @@ export class ModelBuilder {
     return this;
   }
 
+  /** default variant for parts added inside fn (see PartOpts.variant) */
+  variant = 0;
+  withVariant(v: number, fn: () => void): this {
+    const prev = this.variant;
+    this.variant = v;
+    fn();
+    this.variant = prev;
+    return this;
+  }
+
   add(g: THREE.BufferGeometry, mat: Mat, o: PartOpts = {}): this {
     if (this.frame) g.applyMatrix4(this.frame);
+    const vr = o.variant ?? this.variant;
     const n = g.attributes.position.count;
-    const col = new Float32Array(n * 3), mt = new Float32Array(n * 3), bone = new Float32Array(n), piv = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3), mt = new Float32Array(n * 3), bone = new Float32Array(n), piv = new Float32Array(n * 3), vat = new Float32Array(n).fill(vr);
     _c.setHex(mat.c);
     const pos = g.attributes.position as THREE.BufferAttribute;
     let y0 = Infinity, y1 = -Infinity;
@@ -233,6 +244,7 @@ export class ModelBuilder {
     g.setAttribute('mat', new THREE.BufferAttribute(mt, 3));
     g.setAttribute('bone', new THREE.BufferAttribute(bone, 1));
     g.setAttribute('pivot', new THREE.BufferAttribute(piv, 3));
+    g.setAttribute('variant', new THREE.BufferAttribute(vat, 1));
     this.parts.push(g);
     return this;
   }

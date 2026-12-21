@@ -10,9 +10,9 @@ export { hordeTime } from './material';
 /**
  * Single animated model for the codex UI. Animation runs off the shared `hordeTime` uniform
  * (advanced by HordeRenderer.update, or set `hordeTime.value` yourself on a standalone page).
- * Returned object: a Mesh at origin, feet on y=0, facing +Z, real-world size (metres).
+ * `alt` shows the alternate look (act-3 warlord). Returned object: a Mesh at origin, feet on y=0, facing +Z, real-world size (metres).
  */
-export function buildEnemyPreview(type: number): THREE.Object3D {
+export function buildEnemyPreview(type: number, alt = false): THREE.Object3D {
   const m = getModel(type);
   const g = new THREE.InstancedBufferGeometry();
   g.index = m.geom.index;
@@ -23,6 +23,7 @@ export function buildEnemyPreview(type: number): THREE.Object3D {
   g.setAttribute('iSt', one([0, 0, 0, 0]));
   g.setAttribute('iTint', one([0, 0, 0.5, 0]));
   g.setAttribute('iElite', one([0, 0, 0, 0]));
+  g.setAttribute('iX', one([0, alt ? 1 : 0, 0, 0]));
   g.instanceCount = 1;
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, m.height * 0.5, 0), m.height);
   const mesh = new THREE.Mesh(g, makeTypeMaterial({ spec: m.spec, height: m.height, preview: true }));

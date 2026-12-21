@@ -2,7 +2,7 @@
 // status tints (hit flash, chill, frozen, burning, poison), elite glow, faction rim and dissolve.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
+  Fn, attribute, positionGeometry, fract, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
   clamp, floor, mx_noise_float, normalView, positionView, pow, dot, normalize, saturate, sign, color, uniform,
 } from 'three/tsl';
 import type { AnimSpec } from './spec';
@@ -29,7 +29,8 @@ export interface TypeMaterialOpts {
  *  iMot  = scale, tumble angle, walk phase, anim clock
  *  iSt   = hit flash, frozen (0/1), burning (0..1), dissolve (0..1)
  *  iTint = chill (0..1), poison (0..1), seed (0..1), elite strength
- *  iElite= elite rgb, shield (unused here)
+ *  iElite= elite rgb, unused
+ *  iX    = attack weight (0..1, near the gate), alt-variant (0/1), affix bits, unused
  */
 export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMaterial {
   const S = o.spec;
@@ -40,13 +41,18 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const iSt = attribute('iSt', 'vec4') as N;
   const iTint = attribute('iTint', 'vec4') as N;
   const iElite = attribute('iElite', 'vec4') as N;
+  const iX = attribute('iX', 'vec4') as N;
+  const vflag = attribute('variant', 'float') as N;
   const bone = attribute('bone', 'float') as N;
-  const pivot = attribute('pivot', 'vec3') as N;
+  const pivot0 = attribute('pivot', 'vec3') as N;
   const vcol = attribute('color', 'vec3') as N;
   const vmat = attribute('mat', 'vec3') as N;
   const T = hordeTime as N;
 
   const seed = iTint.z;
+  const atkW = iX.x, alt = iX.y, aff = iX.z;
+  const molten = floor(aff.div(128)).mod(2);
+  const flinch = iSt.x.mul(iSt.x).mul(float(1).sub(iSt.w)); // hit flash doubles as flinch impulse
   let ph: N = o.preview ? T.mul(4.2) : iMot.z;
   let clk: N = o.preview ? T : iMot.w;
   if (S.jerky > 0) { ph = floor(ph.mul(S.jerky)).div(S.jerky); clk = floor(clk.mul(10)).div(10); }
@@ -54,10 +60,28 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const w = (k: number): N => float(1).sub(step(0.5, abs(bone.sub(k))));
 
   mat.positionNode = Fn(() => {
-    const p0 = positionGeometry as N;
+    let p0 = positionGeometry as N;
     const n0 = normalGeometry as N;
+    let pivot = pivot0;
+    // readability: oversized heads (about the neck) and weapons (about the grip)
+    if (S.headK !== 1) {
+      const neckP = vec3(0, S.neck[0], S.neck[1]);
+      const hk = float(1).add(w(1).add(w(9)).mul(S.headK - 1));
+      p0 = p0.sub(neckP).mul(hk).add(neckP);
+      pivot = pivot.sub(neckP).mul(hk).add(neckP);
+    }
+    if (S.weaponK !== 1) {
+      const wk = float(1).add(w(7).mul(S.weaponK - 1));
+      p0 = p0.sub(pivot).mul(wk).add(pivot);
+    }
     const s = sin(ph), c = cos(ph);
     const clkS = clk.add(seed.mul(13.0));
+    // gate assault cycle: wind-up (arm overhead, lean back), strike (snap down + lunge), recover
+    const aT = fract(clkS.mul(S.atkHz));
+    const aUp = smoothstep(0.0, 0.5, aT), aHit = smoothstep(0.5, 0.62, aT), aRec = smoothstep(0.68, 1.0, aT);
+    const chop = mix(mix(float(0), float(-S.atk), aUp), float(-0.35), aHit).mul(float(1).sub(aRec)).mul(atkW);
+    const lunge = aHit.mul(float(1).sub(aRec)).mul(atkW);
+    const windBack = aUp.mul(float(1).sub(aHit)).mul(atkW);
 
     // --- per-bone local angles
     let legL: N, legR: N, kneeL: N, kneeR: N;
@@ -72,15 +96,15 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
       kneeL = max(c.negate(), 0).mul(S.knee).add(0.08); kneeR = max(c, 0).mul(S.knee).add(0.08);
     }
     const armBase = S.mode === 'float' ? sin(clkS.mul(1.3)).mul(S.arm) : s.mul(S.arm);
-    const armL = armBase.negate();
-    const armR = S.mode === 'float' ? sin(clkS.mul(1.3).add(1.0)).mul(S.arm) : armBase;
-    const nod = sin(ph.mul(2)).mul(S.nod);
+    const armL = armBase.negate().mul(float(1).sub(atkW.mul(0.6))).add(chop.mul(0.35));
+    const armR = (S.mode === 'float' ? sin(clkS.mul(1.3).add(1.0)).mul(S.arm) : armBase).mul(float(1).sub(atkW)).add(chop);
+    const nod = sin(ph.mul(2)).mul(S.nod).sub(flinch.mul(0.45)).add(lunge.mul(0.15)).sub(windBack.mul(0.1));
     const look = sin(clkS.mul(0.37)).mul(sin(clkS.mul(0.23).add(1))).mul(S.look);
-    const wpn = sin(clkS.mul(S.weaponHz)).mul(S.weapon);
+    const wpn = sin(clkS.mul(S.weaponHz)).mul(S.weapon).add(S.mode === 'quad' ? lunge.mul(-0.25) : chop.mul(0.25));
     const flap = S.wing > 0 ? sin(clkS.mul(S.wingHz)).mul(S.wing) : float(0);
     const tailSw = sin(clkS.mul(S.tailHz)).mul(S.tail);
     const tailFl = sin(clkS.mul(S.tailHz * 2.3).add(p0.y.mul(3))).mul(S.tail * 0.5).add(s.mul(S.tail * 0.6));
-    const jaw = S.jaw > 0 ? max(sin(clkS.mul(1.7)), 0).mul(S.jaw) : float(0);
+    const jaw = S.jaw > 0 ? max(sin(clkS.mul(1.7)), 0).mul(S.jaw).add(lunge.mul(S.jaw)) : float(0);
 
     const wL4 = w(4), wL5 = w(5), w10 = w(10), w11 = w(11), w2 = w(2), w3 = w(3), w7 = w(7), w1 = w(1), w9 = w(9), w6 = w(6), w8 = w(8), w12 = w(12);
 
@@ -116,6 +140,8 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     let twist: N = s.mul(S.twist);
     if (S.mode === 'float') { lean = float(S.lean).add(sin(clkS.mul(0.9)).mul(0.05)); roll = sin(clkS.mul(0.7)).mul(S.sway); twist = sin(clkS.mul(0.5)).mul(S.twist); }
     if (S.mode === 'fly') { lean = float(S.lean).add(cos(clkS.mul(S.wingHz)).mul(0.06)); roll = sin(clkS.mul(0.8)).mul(S.sway); twist = float(0); }
+    lean = lean.add(lunge.mul(S.mode === 'quad' ? 0.06 : 0.32)).sub(windBack.mul(0.18)).sub(flinch.mul(0.38));
+    twist = twist.add(windBack.mul(0.25)).sub(lunge.mul(0.2));
     const lA = lean.mul(bodyW), rA = roll.mul(bodyW), tA = twist.mul(bodyW);
     p = p.sub(hipP);
     p = rotX(p, lA); n = rotX(n, lA);
@@ -138,7 +164,12 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     if (S.mode === 'fly') bob = cos(clkS.mul(S.wingHz)).mul(S.bob).add(sin(clkS.mul(0.9)).mul(0.12));
     else if (S.mode === 'float') bob = sin(clkS.mul(1.6)).mul(S.bob);
     else bob = abs(c).mul(S.bob);
-    p = vec3(p.x, p.y.add(bob.mul(float(1).sub(w12))), p.z);
+    p = vec3(p.x, p.y.add(bob.mul(float(1).sub(w12))), p.z.add(lunge.mul(H * 0.1)).sub(flinch.mul(H * 0.05)));
+    // alternate-look parts: collapse the ones not shown (variant 1 = base only, 2 = alt only)
+    const isBase = step(0.5, vflag).mul(float(1).sub(step(1.5, vflag)));
+    const isAlt = step(1.5, vflag);
+    const vis = float(1).sub(isBase.mul(alt)).sub(isAlt.mul(float(1).sub(alt)));
+    p = p.mul(vis);
 
     // instance: scale, tumble (airborne), yaw, sink while dying
     const scl = iMot.x;
@@ -164,24 +195,37 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   col = mix(col, vec3(0.25, 0.5, 0.85).mul(lum.mul(1.8).add(0.1)), chill.mul(0.65));
   col = mix(col, vec3(0.55, 0.78, 0.95), frozen.mul(0.55));
   col = mix(col, vec3(1, 1, 1), flash.mul(0.25));
-  mat.colorNode = vec4(col, 1);
+  if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(float(1).sub(step(0.5, vmat.z)))); // ash-black hide
   mat.roughnessNode = mix(vmat.x, float(0.15), frozen);
   mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(frozen));
 
   const V = normalize(positionView.negate());
-  const fres = pow(float(1).sub(saturate(dot(normalView, V))), 4);
+  const ndv = saturate(dot(normalView, V));
+  const fres = pow(float(1).sub(ndv), 4);
   const flick = mx_noise_float(lp.mul(vec3(4, 2.5, 4).div(Math.max(0.6, H / 1.6))).sub(vec3(0, T.mul(3.5), 0))).mul(0.5).add(0.5);
   const fire = smoothstep(0.45, 0.85, flick).mul(burn).mul(float(0.75).add(sin(T.mul(23).add(seed.mul(40))).mul(0.25)));
   const eliteK = iTint.w.mul(float(0.75).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.25)));
   const nd = mx_noise_float(lp.mul(6.0 / Math.max(1, H * 0.5)).add(seed.mul(17))).mul(0.5).add(0.5);
   const thr = dissolve.mul(1.15);
   const edge = smoothstep(thr.add(0.09), thr, nd).mul(step(0.001, dissolve));
+  // glowing cracks: molten affix on anything, alt look on the act-3 warlord
+  const crackOn = S.cracks ? max(molten, alt) : molten;
+  const cn = abs(mx_noise_float(lp.mul(3.2 / Math.max(0.5, H * 0.32)).add(seed.mul(5))));
+  const crack = smoothstep(0.04, 0.008, cn).mul(crackOn).mul(float(0.7).add(sin(T.mul(4).add(lp.y.mul(3))).mul(0.3))).mul(float(1).sub(frozen));
+
+  // value separation: a darker silhouette band just inside a bright faction rim (reads on any ground)
+  const band = smoothstep(0.35, 0.75, float(1).sub(ndv)).mul(float(1).sub(step(0.5, vmat.z))).mul(mix(float(0.3), float(1.0), smoothstep(14, 60, (positionView as N).z.negate())));
+  mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45))).mul(float(1).sub(crack.mul(0.6))), 1);
+  // readability aids ramp up with camera distance: subtle in close-ups, strong at game zoom
+  const far = smoothstep(14, 60, (positionView as N).z.negate());
+  const rim = pow(float(1).sub(ndv), 3).mul(mix(float(0.35), float(1.0), far));
 
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
-  emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.55)));
+  emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.7)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
-  emis = emis.add(color(S.rim).mul(fres.mul(S.rimK * 0.55)));
-  emis = emis.add(iElite.xyz.mul(fres.mul(1.4).add(0.025)).mul(eliteK));
+  emis = emis.add(color(S.rim).mul(rim.mul(S.rimK)));
+  emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));
+  emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
   emis = emis.add(vec3(0.3, 0.8, 0.05).mul(poison.mul(fres.mul(0.9).add(0.04))));
   emis = emis.add(vec3(0.1, 0.3, 0.6).mul(chill.mul(fres.mul(0.8).add(0.02))));

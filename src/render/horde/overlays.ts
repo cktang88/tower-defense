@@ -131,11 +131,22 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
 
 // ---------------------------------------------------------------- contact blob shadows
 export function blobMaterial(): THREE.MeshBasicNodeMaterial {
+  /** iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind (0 none, 1 gold champion, 2 red warlord), shadow radius fraction */
   const iPos = attribute('iPos', 'vec4') as N;
   const iSz = attribute('iSz', 'vec4') as N;
+  const T = hordeTime as N;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x), 0.04, (positionGeometry as N).y.mul(iSz.x)).add(iPos.xyz);
+  m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x), 0.05, (positionGeometry as N).y.mul(iSz.x)).add(iPos.xyz);
   const d = length((uv() as N).mul(2).sub(1));
-  m.colorNode = vec4(vec3(0.02, 0.015, 0.02) as N, float(1).sub(smoothstep(0.25, 1.0, d)).mul(iSz.y));
+  const br = iSz.w;
+  const shadow = float(1).sub(smoothstep(br.mul(0.2), br, d)).mul(iSz.y);
+  const kind = iSz.z;
+  const pulse = sin(T.mul(3.0).add(iPos.x)).mul(0.25).add(0.75);
+  const rd = d.sub(0.86).div(0.045);
+  const ringA = step(0.5, kind).mul(float(1).div(rd.mul(rd).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse);
+  const ringC = mix(vec3(2.2, 1.5, 0.35), vec3(2.6, 0.25, 0.12), step(1.5, kind));
+  const a = max(shadow, ringA);
+  const c = mix(vec3(0.02, 0.015, 0.02), ringC, saturate(ringA.div(a.add(1e-4))));
+  m.colorNode = vec4(c as N, a);
   return m;
 }

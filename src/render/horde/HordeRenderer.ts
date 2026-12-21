@@ -4,6 +4,7 @@ import type { Engine } from '../engine';
 import type { HordeView } from '../../sim/types';
 import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
+import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime } from './material';
 import { InstPool } from './pool';
@@ -11,7 +12,7 @@ import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial,
 } from './overlays';
 
-const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iTint', 'iElite'];
+const BODY_ATTRS = ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX'];
 const OV_ATTRS = ['iPos', 'iSz'];
 
 // Elite glow colour per affix bit (sRGB-ish linear values, pre-boosted)
@@ -105,7 +106,7 @@ export class HordeRenderer {
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
       const x = v.eX[i], y = v.eY[i], z = v.eZ[i], yaw = v.eYaw[i];
-      const sc = v.eScale[i] || 1;
+      const sc = (v.eScale[i] || 1) * m.spec.boost; // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));
       const hpFrac = v.eMaxHp[i] > 0 ? Math.max(0, Math.min(1, v.eHp[i] / v.eMaxHp[i])) : 1;
 
@@ -127,6 +128,10 @@ export class HordeRenderer {
       const aff = v.eAffix[i] & 255;
       A[3][o] = Math.min(1, v.eChill[i] / 5); A[3][o + 1] = Math.min(1, v.ePoison[i] / 5); A[3][o + 2] = this.seed[i]; A[3][o + 3] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
       A[4][o] = ELITE_RGB[aff * 3]; A[4][o + 1] = ELITE_RGB[aff * 3 + 1]; A[4][o + 2] = ELITE_RGB[aff * 3 + 2]; A[4][o + 3] = 0;
+      // gate assault: blend into the attack cycle when close to the fortress
+      const gd = Math.hypot(x - FORTRESS.x, z - FORTRESS.z);
+      const atk = alive && !frozen ? Math.max(0, Math.min(1, (FORTRESS.r + 11 - gd) / 6)) : 0;
+      A[5][o] = atk; A[5][o + 1] = (aff & AFFIX.champion) ? 1 : 0; A[5][o + 2] = aff; A[5][o + 3] = 0;
 
       const R = m.radius * sc, Hh = m.height * sc;
       const hov = m.spec.hover;
@@ -136,7 +141,10 @@ export class HordeRenderer {
         this.blobs.ensure(b);
         const B = this.blobs.arrays, q = b * 4;
         B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
-        B[1][q] = R * (hov > 0 ? 1.6 : 2.3); B[1][q + 1] = (hov > 0 ? 0.35 : 0.55) * (1 - dissolve); B[1][q + 2] = 0; B[1][q + 3] = 0;
+        // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
+        const ring = !alive || hov > 0 ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) ? 1 : 0;
+        const bs = R * (hov > 0 ? 1.7 : 2.6);
+        B[1][q] = ring ? bs * 1.45 : bs; B[1][q + 1] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[1][q + 2] = ring; B[1][q + 3] = ring ? 1 / 1.45 : 1;
       }
       if (!alive) continue;
       if (frozen) {
