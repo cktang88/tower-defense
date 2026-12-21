@@ -2,6 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
+import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp } from './hero';
 import { CORE_BY_ID, coreForAffix } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
@@ -138,6 +139,8 @@ export class World implements HordeView {
   bridgeMax: number[] = [];
   bridgeDown: number[] = [];
   stats2 = { bridgesBroken: 0 };
+  hero: Hero = newHero();
+  heroEnabled = true;
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
   /** Ascension difficulty multipliers (set by the game layer) */
@@ -467,6 +470,87 @@ export class World implements HordeView {
       this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
     }
     this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} foes plunge into the abyss` : ''} — the horde must wait for repairs`);
+  }
+
+  /** order the golem to a rally point */
+  commandHero(x: number, z: number) {
+    const h = this.hero;
+    if (h.respawn > 0) return;
+    h.tx = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.tz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
+  }
+
+  private updateHero(dt: number) {
+    const h = this.hero;
+    if (h.respawn > 0) {
+      h.respawn -= dt;
+      if (h.respawn <= 0) {
+        h.respawn = 0; h.x = h.tx = HERO_SPAWN.x; h.z = h.tz = HERO_SPAWN.z; h.hp = h.maxHp;
+        this.announcements.push('The Foundry Golem reforms at the gate');
+      }
+      return;
+    }
+    // walk (terrain-aware, avoids the abyss)
+    const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
+    h.walking = d > 0.8;
+    if (h.walking) {
+      const sp = Math.min(d, 7.5 * dt);
+      const nx = h.x + (dx / d) * sp, nz = h.z + (dz / d) * sp;
+      if (this.groundH(nx, nz) > CHASM_FLOOR + 10) { h.x = nx; h.z = nz; } else { h.tx = h.x; h.tz = h.z; }
+      h.yaw = Math.atan2(dx, dz);
+    }
+    h.y = this.groundH(h.x, h.z);
+    // melee pressure from adjacent enemies
+    this.near(h.x, h.z, 2.8);
+    let pressure = 0;
+    for (const i of this.query) if (!this.eAir[i] && this.ePath[i] >= 0) pressure += Math.min(4, ENEMY_TYPES[this.eType[i]].mass);
+    h.engaged = this.query.length;
+    if (pressure > 0) h.hp -= pressure * (3 + this.time * 0.004) * dt;
+    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.03 * dt);
+    if (h.hp <= 0) {
+      h.hp = 0; h.respawn = 16;
+      this.events.push({ t: 'explode', x: h.x, y: h.y + 1, z: h.z, element: 'fire', radius: 4 });
+      this.announcements.push('☠ The Foundry Golem has crumbled! Reforming in 16s');
+      return;
+    }
+    // slam
+    h.slamAnim = Math.max(0, h.slamAnim - dt * 2.5);
+    h.slamCd -= dt;
+    const R = heroRadius(h.level);
+    if (h.slamCd <= 0) {
+      this.near(h.x, h.z, R);
+      const hits = this.query.filter((i) => !this.eAir[i] && this.ePath[i] >= 0);
+      if (hits.length) {
+        h.slamCd = 1.3; h.slamAnim = 1;
+        if (!h.walking) {
+          const t = hits[0];
+          h.yaw = Math.atan2(this.eX[t] - h.x, this.eZ[t] - h.z);
+        }
+        const dmg = heroDamage(h.level);
+        this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: R, element: 'fire' });
+        this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
+        let dealt = 0;
+        for (const i of hits) {
+          const before = this.eAlive[i];
+          const k = this.hurt(i, dmg, 'arcane', 0, false, 1);
+          dealt += k || dmg;
+          if (before && !this.eAlive[i]) h.kills++;
+          else if (this.eAlive[i]) {
+            // knock-up: light foes fly (and may tumble into the abyss)
+            const def = ENEMY_TYPES[this.eType[i]];
+            if (def.mass < 6) { this.knock(i, this.eX[i] - h.x, this.eZ[i] - h.z, 3.2); }
+            this.eStun[i] = Math.max(this.eStun[i], 0.4);
+          }
+        }
+        h.xp += dealt * 0.1;
+        while (h.level < 10 && h.xp >= heroXpNeeded(h.level)) {
+          h.xp -= heroXpNeeded(h.level);
+          h.level++;
+          const f = h.hp / h.maxHp;
+          h.maxHp = heroMaxHp(h.level); h.hp = h.maxHp * Math.min(1, f + 0.3);
+          this.announcements.push(`The Foundry Golem reaches level ${h.level}`);
+        }
+      }
+    }
   }
 
   /** Boss phase transitions at 66% and 33% health: war cry, reinforcements, last stand. */
@@ -1598,6 +1682,7 @@ export class World implements HordeView {
     this.rebuildGrid();
     this.updateEnemies(dt);
     this.rebuildGrid();
+    if (this.heroEnabled) this.updateHero(dt);
     this.updateTowers(dt);
     this.updateProjectiles(dt);
     this.updateFields(dt);

@@ -1,0 +1,168 @@
+// The Foundry Golem: a hulking rune-bound stone construct with a molten core.
+// Built procedurally from displaced rock primitives; animated on the CPU (one rig, so it's cheap).
+import * as THREE from 'three/webgpu';
+import type { Engine } from './engine';
+import type { Hero } from '../sim/hero';
+import { mulberry32, valueNoise } from '../sim/rng';
+
+/** a lumpy, faceted boulder: icosahedron with low-frequency displacement and flat shading */
+function rock(r: number, seed: number, squash = [1, 1, 1]): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(r, 1);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const n = valueNoise(x * 2.1 / r + seed, (y + z * 0.7) * 2.1 / r + seed * 0.37);
+    const k = 0.82 + n * 0.32;
+    pos.setXYZ(i, x * k * squash[0], y * k * squash[1], z * k * squash[2]);
+  }
+  const ng = g.toNonIndexed();
+  ng.computeVertexNormals();
+  g.dispose();
+  return ng;
+}
+
+export class HeroRenderer {
+  group = new THREE.Group();
+  private body = new THREE.Group();
+  private armL = new THREE.Group();
+  private armR = new THREE.Group();
+  private legL = new THREE.Group();
+  private legR = new THREE.Group();
+  private head = new THREE.Group();
+  private core: THREE.Mesh;
+  private coreMat: THREE.MeshStandardMaterial;
+  private runeMat: THREE.MeshStandardMaterial;
+  private ring: THREE.Mesh;
+  private flag: THREE.Group;
+  private light: THREE.PointLight | null = null;
+  private walkPhase = 0;
+  private alpha = 1;
+
+  constructor(private engine: Engine) {
+    const rnd = mulberry32(4242);
+    const stone = new THREE.MeshStandardMaterial({ color: 0x6d6258, roughness: 0.92, metalness: 0.02, flatShading: true });
+    const stoneDark = new THREE.MeshStandardMaterial({ color: 0x4a423c, roughness: 0.95, flatShading: true });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.55, metalness: 0.75 });
+    this.coreMat = new THREE.MeshStandardMaterial({ color: 0x2a0a00, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 3.2, roughness: 0.4 });
+    this.runeMat = new THREE.MeshStandardMaterial({ color: 0x1a0a04, emissive: new THREE.Color(0xff9a3a), emissiveIntensity: 2.2 });
+    const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+      m.castShadow = true; m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+    // --- torso: a cracked boulder chest with a molten heart
+    add(this.body, rock(1.25, 1, [1.15, 1.0, 0.85]), stone, 0, 3.3, 0);
+    add(this.body, rock(0.95, 2, [1.3, 0.7, 0.9]), stoneDark, 0, 2.25, 0.05); // belly
+    add(this.body, rock(0.7, 3, [1.4, 0.55, 1]), stoneDark, 0, 1.7, 0); // pelvis
+    this.core = add(this.body, new THREE.IcosahedronGeometry(0.42, 1), this.coreMat, 0, 3.35, 0.92);
+    // glowing fissures radiating from the core
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      const len = 0.5 + rnd() * 0.5;
+      const crack = add(this.body, new THREE.BoxGeometry(0.07, len, 0.06), this.runeMat, Math.cos(a) * (0.45 + len * 0.45), 3.35 + Math.sin(a) * (0.45 + len * 0.45), 0.98 - Math.abs(Math.cos(a)) * 0.12, 0, 0, a - Math.PI / 2);
+      crack.castShadow = false;
+    }
+    // iron bands
+    const band = add(this.body, new THREE.TorusGeometry(1.18, 0.09, 6, 18), iron, 0, 2.75, 0, Math.PI / 2, 0, 0);
+    band.scale.set(1.1, 0.85, 1);
+    // shoulder boulders + moss-less spikes
+    for (const s of [-1, 1]) {
+      add(this.body, rock(0.75, 4 + s, [1, 0.8, 1]), stone, s * 1.45, 4.1, -0.05);
+      for (let k = 0; k < 3; k++) add(this.body, new THREE.ConeGeometry(0.16, 0.7 + k * 0.15, 5), stoneDark, s * (1.3 + k * 0.22), 4.65 + k * 0.05, -0.2 + k * 0.12, -0.3, 0, -s * (0.3 + k * 0.15));
+    }
+    // back: a forge chimney spewing embers (reads as "Foundry")
+    add(this.body, new THREE.CylinderGeometry(0.22, 0.3, 1.1, 7), iron, 0.45, 4.4, -0.85, -0.25, 0, 0.1);
+    add(this.body, new THREE.CylinderGeometry(0.16, 0.16, 0.12, 7), this.runeMat, 0.5, 4.95, -1.0, -0.25, 0, 0.1);
+    // --- head: small, sunken between the shoulders, with burning eyes
+    add(this.head, rock(0.48, 7, [1.1, 0.85, 1]), stone, 0, 0, 0);
+    add(this.head, new THREE.BoxGeometry(0.9, 0.12, 0.25), stoneDark, 0, 0.16, 0.32); // brow
+    for (const s of [-1, 1]) add(this.head, new THREE.SphereGeometry(0.08, 8, 6), this.coreMat, s * 0.2, 0.03, 0.42);
+    this.head.position.set(0, 4.35, 0.45);
+    this.body.add(this.head);
+    // --- arms: huge stacked-boulder arms with iron-banded fists
+    for (const [arm, s] of [[this.armL, -1], [this.armR, 1]] as const) {
+      add(arm, rock(0.5, 10 + s, [0.9, 1.3, 0.9]), stone, 0, -0.7, 0);
+      add(arm, rock(0.46, 12 + s, [0.9, 1.25, 0.9]), stoneDark, 0, -1.65, 0.1);
+      add(arm, rock(0.62, 14 + s, [1.1, 0.95, 1.1]), stone, 0, -2.55, 0.15); // fist
+      add(arm, new THREE.TorusGeometry(0.42, 0.07, 5, 14), iron, 0, -2.2, 0.12, Math.PI / 2, 0, 0);
+      for (let k = 0; k < 3; k++) add(arm, new THREE.BoxGeometry(0.05, 0.4, 0.05), this.runeMat, 0.3 * s, -0.6 - k * 0.5, 0.3, 0, 0, 0.2 * s).castShadow = false;
+      arm.position.set(s * 1.65, 4.0, 0);
+      this.body.add(arm);
+    }
+    // --- legs: short pillars
+    for (const [leg, s] of [[this.legL, -1], [this.legR, 1]] as const) {
+      add(leg, rock(0.48, 20 + s, [1, 1.3, 1]), stoneDark, 0, -0.45, 0);
+      add(leg, rock(0.55, 22 + s, [1.15, 0.7, 1.35]), stone, 0, -1.15, 0.12); // foot
+      leg.position.set(s * 0.6, 1.5, 0);
+      this.body.add(leg);
+    }
+    this.group.add(this.body);
+    this.body.scale.setScalar(1.05);
+    // selection / command ring on the ground
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.55, depthWrite: false });
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.75, 40), ringMat);
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.position.y = 0.12;
+    this.group.add(this.ring);
+    // rally banner
+    this.flag = new THREE.Group();
+    add(this.flag, new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), iron, 0, 1.6, 0);
+    const cloth = add(this.flag, new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: new THREE.Color(0x3a0800), side: THREE.DoubleSide, roughness: 0.8 }), 0.62, 2.75, 0);
+    cloth.castShadow = false;
+    add(this.flag, new THREE.OctahedronGeometry(0.16), this.coreMat, 0, 3.3, 0);
+    engine.scene.add(this.flag);
+    if (engine.quality !== 'low') {
+      this.light = new THREE.PointLight(0xff7a2a, 6, 9, 2);
+      this.light.position.set(0, 3.4, 1.4);
+      this.body.add(this.light);
+    }
+    engine.scene.add(this.group);
+  }
+
+  update(h: Hero, dt: number, time: number, selected: boolean) {
+    const dead = h.respawn > 0;
+    // crumble / reform: sink into the ground and fade the core
+    this.alpha += ((dead ? 0 : 1) - this.alpha) * Math.min(1, dt * 3);
+    this.group.visible = this.alpha > 0.02;
+    this.group.position.set(h.x, h.y - (1 - this.alpha) * 5.5, h.z);
+    this.group.rotation.y += (((h.yaw - this.group.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 8);
+    // walk cycle
+    if (h.walking) this.walkPhase += dt * 6.5;
+    const w = h.walking ? 1 : 0;
+    const sw = Math.sin(this.walkPhase) * w;
+    this.legL.rotation.x = sw * 0.55;
+    this.legR.rotation.x = -sw * 0.55;
+    this.body.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.18 * w;
+    this.body.rotation.z = sw * 0.05;
+    // slam: both fists overhead then crash down
+    const s = h.slamAnim; // 1 → 0
+    const raise = s > 0.55 ? (1 - s) / 0.45 : s / 0.55; // up then down
+    const slamA = -raise * 2.6;
+    this.armL.rotation.x = slamA - sw * 0.45 + (1 - w) * Math.sin(time * 1.3) * 0.05;
+    this.armR.rotation.x = slamA + sw * 0.45 + (1 - w) * Math.sin(time * 1.3 + 1) * 0.05;
+    this.body.rotation.x = s > 0 && s < 0.55 ? 0.25 * (s / 0.55) : 0;
+    this.head.rotation.y = Math.sin(time * 0.7) * 0.25 * (1 - w);
+    // molten heart pulses with health
+    const hpF = h.hp / h.maxHp;
+    this.coreMat.emissiveIntensity = (2 + Math.sin(time * 3.2) * 0.6 + (1 - hpF) * 2.5 + s * 4) * this.alpha;
+    this.core.scale.setScalar(1 + Math.sin(time * 3.2) * 0.06);
+    if (this.light) this.light.intensity = (5 + s * 18) * this.alpha;
+    // rings and banner
+    (this.ring.material as THREE.MeshBasicMaterial).opacity = (selected ? 0.8 : 0.35) * this.alpha;
+    this.ring.scale.setScalar(selected ? 1 + Math.sin(time * 4) * 0.05 : 1);
+    const away = Math.hypot(h.tx - h.x, h.tz - h.z) > 1.5;
+    this.flag.visible = !dead && (away || selected);
+    this.flag.position.set(h.tx, 0, h.tz);
+    this.flag.position.y = h.y + (away ? 0 : -0.5);
+  }
+
+  /** world height under the banner is updated by the caller (it knows the terrain) */
+  setFlagGround(y: number) { this.flag.position.y = y; }
+
+  dispose() {
+    this.engine.scene.remove(this.group);
+    this.engine.scene.remove(this.flag);
+  }
+}

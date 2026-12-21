@@ -12,6 +12,7 @@ import { buildEnvironment, type EnvironmentHandle } from './render/environment';
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
+import { HeroRenderer } from './render/hero';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { flags } from './flags';
@@ -67,6 +68,7 @@ class App {
   horde!: HordeRenderer;
   towers!: TowerRenderer;
   fx!: FxRenderer;
+  hero!: HeroRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
   sfx = new Sfx();
@@ -93,6 +95,7 @@ class App {
     this.rig = new CameraRig(this.engine.camera);
     this.horde = new HordeRenderer(this.engine);
     this.towers = new TowerRenderer(this.engine);
+    this.hero = new HeroRenderer(this.engine);
     this.fx = new FxRenderer(this.engine);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     try { this.fx.prewarm(); } catch { /* optional */ }
@@ -252,6 +255,7 @@ class App {
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
+      else if (k === 'g') { st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; }
       else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
       this.ui.render();
     });
@@ -279,6 +283,19 @@ class App {
     const g = this.game, st = this.ui.state;
     if (st.screen !== 'game' || !this.groundValid) return;
     const { x, z } = this.ground;
+    if (st.arming === 'hero') {
+      g.world.commandHero(x, z);
+      st.arming = null;
+      this.sfx.play('build');
+      this.ui.render();
+      return;
+    }
+    // clicking the golem arms a move order
+    if (st.placing === null && !st.arming && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
+      st.arming = 'hero'; st.selected = null;
+      this.ui.render();
+      return;
+    }
     if (st.arming) {
       const a = g.abilities.find((q) => q.id === st.arming)!;
       if (g.castAbility(a, x, z)) { st.arming = null; this.sfx.play('cataclysm'); }
@@ -403,6 +420,8 @@ class App {
     const simDt = g.paused ? 0 : dt * g.speed;
     this.horde.update(w, simDt, time);
     this.towers.sync(w.towers, simDt, time);
+    this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
+    this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {
       const m = this.towers.muzzleWorld(t.id, this.tmpV);

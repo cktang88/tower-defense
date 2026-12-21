@@ -220,3 +220,22 @@ test('modifier order matters: mods after Split arm the fragments, not the shell'
   const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: ['split', 'homing'], when: 'none', what: 'nova' }, x, z);
   assert.ok(t.stats.payload);
 });
+
+test('the Foundry Golem walks to its rally point, slams foes and reforms after dying', () => {
+  const map = generateMap(7);
+  const w = new World(map, 7);
+  const p = map.paths[2];
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  require_pathPoint(p, 120, P);
+  w.commandHero(P.x, P.z);
+  for (let k = 0; k < 30 * 12; k++) w.tick(1 / 30);
+  assert.ok(Math.hypot(w.hero.x - P.x, w.hero.z - P.z) < 1.5, 'arrived');
+  const e = w.spawn(ENEMY_INDEX.goblin, 2, 0, 1, 119);
+  for (let k = 0; k < 30 * 2; k++) w.tick(1 / 30);
+  assert.equal(w.eAlive[e], 0, 'slammed');
+  assert.ok(w.hero.kills >= 1);
+  w.hero.hp = 1;
+  for (let k = 0; k < 6; k++) w.spawn(ENEMY_INDEX.orc, 2, 0, 50, 118);
+  for (let k = 0; k < 30 * 3; k++) w.tick(1 / 30);
+  assert.ok(w.hero.respawn > 0, 'crumbled');
+});

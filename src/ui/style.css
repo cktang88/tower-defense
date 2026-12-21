@@ -248,3 +248,17 @@ i.coin.big { width: 1em; height: 1em; }
 .slot-div { display: inline-grid; place-items: center; color: #ffb36a; font-size: 18px; width: 14px; }
 .payload-note { font-size: 13px; color: var(--txt2); margin-top: 6px; line-height: 1.35; }
 .chip.pulse { animation: specpulse 1.6s ease-in-out infinite; }
+/* hero */
+#heropanel { position: absolute; left: 12px; bottom: 58px; width: 220px; padding: 8px 10px; }
+.hero-row { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.hero-row.on { filter: drop-shadow(0 0 8px #ff9a3a); }
+.hero-ico { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: #ffb36a;
+  background: radial-gradient(circle at 50% 60%, #ff7a1a55, #1b130d 70%); border: 2px solid #8a5a2a; box-shadow: inset 0 0 10px #ff7a1a66; }
+.hero-info { flex: 1; min-width: 0; }
+.hero-nm { font-family: 'Cinzel'; font-size: 14px; color: var(--gold-hi); }
+.hero-nm small { color: var(--txt2); font-size: 12px; }
+.hero-sub { font-size: 12px; color: var(--txt2); }
+.hero-dead { font-size: 13px; color: #ff6a5a; }
+.hpbar { margin: 3px 0 2px !important; }
+.hpbar div { background: linear-gradient(90deg, #a82a1a, #ff6a3a); }
+@media (max-height: 760px), (max-width: 1100px) { #heropanel { bottom: 50px; transform: scale(0.88); transform-origin: bottom left; } }

@@ -66,11 +66,11 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'heropanel', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
-      if (['topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'help', 'bossbar'].includes(id)) el.className = 'panel';
+      if (['topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'heropanel', 'help', 'bossbar'].includes(id)) el.className = 'panel';
       if (id === 'tip') el.className = 'panel tip hidden';
       if (id === 'bossbar') el.className = 'hidden';
       root.appendChild(el);
@@ -103,7 +103,7 @@ export class UI {
   render() {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
-    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help']) this.show(id, inGame);
+    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'heropanel', 'help']) this.show(id, inGame);
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
@@ -205,6 +205,15 @@ export class UI {
       <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">⚔ Begin Wave (Enter)</button></div>`);
 
     // ---------------- abilities
+    {
+      const h = w.hero;
+      const dead = h.respawn > 0;
+      this.set('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes, knocking light ones flying.">
+        <div class="hero-ico">⛰</div>
+        <div class="hero-info"><div class="hero-nm">Foundry Golem <small>Lv ${h.level}</small></div>
+        ${dead ? `<div class="hero-dead">Reforming… ${Math.ceil(h.respawn)}s</div>` : `<div class="bar hpbar"><div style="width:${(h.hp / h.maxHp) * 100}%"></div></div>`}
+        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `G · move &nbsp; ${fmt(h.kills)} kills`}</div></div></div>`);
+    }
     this.set('abilities', `${g.abilities.map((a) => {
       const frac = Math.min(1, r.mana / a.cost);
       return `<div class="ab ${frac >= 1 ? 'ready' : ''} ${this.state.arming === a.id ? 'arming' : ''}" data-act="ability" data-arg="${a.id}" data-tip="ab:${a.id}"><div class="fill" style="height:${frac * 100}%"></div><span>${a.icon}</span><span class="k">${a.key}</span></div>`;
@@ -233,7 +242,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="panel" style="padding:8px 14px;font-size:14px;max-width:560px">${tut}</div>` : '');
 
-    this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>Space</kbd> pause`);
+    this.set('help', `<kbd>LMB</kbd> place/select · <kbd>RMB</kbd>/<kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom · <kbd>WASD</kbd> pan · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>Space</kbd> pause`);
     this.renderModal();
   }
 
@@ -500,6 +509,7 @@ export class UI {
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
+      case 'hero': st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; break;
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;
