@@ -223,7 +223,7 @@ export class Inspector {
     this.refresh = 0.2;
     // statuses and vitals
     N.status.innerHTML = alive ? statuses(w, i).map((s) =>
-      `<span class="ist ${s.tone}" title="${esc(s.name)}">${icon(s.icon)}<b>${esc(s.name)}</b>${s.t > 0 ? `<em>${s.t.toFixed(1)}s</em>` : ''}<small>${esc(s.detail)}</small></span>`).join('') || '<span class="ist none">No afflictions</span>' : '';
+      `<span class="ist ${s.tone}" title="${esc(s.name)}">${icon(s.icon)}<b>${esc(s.name)}</b>${s.t > 0 ? `<em>${s.t.toFixed(1)}s</em>` : ''}<small>${esc(s.detail)}</small></span>`).join('') : '';
     if (alive) {
       const v = vitals(w, i);
       N.speed.textContent = v.speed <= 0.01 ? 'halted' : `${v.speed.toFixed(1)} m/s`;
@@ -244,25 +244,12 @@ export class Inspector {
     const elite = affix !== 0, boss = kind === 'boss' || kind === 'juggernaut';
     const name = `${titles.includes('Champion') ? 'Champion ' : ''}${d.name}`;
     const sub = titles.filter((t) => t !== 'Champion');
-    const tabs: [InspectTab, string, string][] = [['wounds', 'swords', 'Wounds'], ['defences', 'armour', 'Defences'], ['kin', 'kin', 'Kin'], ['lore', 'codex', 'Lore']];
+    const tabs: [InspectTab, string][] = [['wounds', 'Wounds'], ['defences', 'Defences'], ['kin', 'Kin'], ['lore', 'Lore']];
     const ph = boss ? `<div class="insp-phase" data-n="phase"></div>` : '';
     const ticks = boss ? '<i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i>' : '';
     return `
-      <div class="insp-head">
-        <div class="insp-portrait ${this.live ? 'live' : ''} ${this.fallen ? 'fallen' : ''} ${boss ? 'boss' : elite ? 'elite' : ''}" data-n="portrait">
-          <div class="insp-fallback">${icon(KIND_ICON[kind])}</div>
-          ${this.fallen ? `<div class="insp-slain">${this.w.watch.leaked ? 'Breached' : 'Slain'}</div>` : ''}
-        </div>
-        <div class="insp-title panel ${boss ? 'boss' : elite ? 'elite' : ''}">
-          <button class="insp-x" data-ia="close" title="Close (Esc)">${icon('close')}</button>
-          <h2>${esc(name)}</h2>
-          <div class="insp-epithet">${sub.length ? sub.map((t) => `<span class="aff">${esc(t)}</span>`).join(' · ') : esc(L.title)}</div>
-          <div class="bar hpbar insp-hp ${boss ? 'boss' : ''}"><div data-n="hp"></div>${ticks}<span data-n="hptext"></span></div>
-          <div class="bar insp-ward" data-n="wardrow"><div data-n="ward"></div><span data-n="wardtext"></span></div>
-          ${ph}
-        </div>
-      </div>
-      <div class="insp-body panel">
+      <div class="insp-portrait ${this.live ? 'live' : ''} ${this.fallen ? 'fallen' : ''} ${boss ? 'boss' : elite ? 'elite' : ''}" data-n="portrait">
+        <div class="insp-fallback">${icon(KIND_ICON[kind])}</div>
         <div class="insp-vitals">
           <span title="Ground speed (chill and stuns apply)">${icon('speed')}<b data-n="speed"></b></span>
           <span title="Heart integrity it costs if it reaches the gate">${icon('heart')}<b data-n="threat"></b></span>
@@ -270,15 +257,26 @@ export class Inspector {
           <span title="Flat armour: shaved off every direct hit (at least 20% always lands)">${icon('armour')}<b data-n="armour"></b></span>
         </div>
         <div class="insp-status" data-n="status"></div>
-        <div class="insp-tabs">${tabs.map(([t, ic, label]) => `<button class="tog ${this.tab === t ? 'on' : ''}" data-ia="tab" data-arg="${t}">${icon(ic)}${label}</button>`).join('')}</div>
+        ${this.fallen ? `<div class="insp-slain">${this.w.watch.leaked ? 'Breached' : 'Slain'}</div>` : ''}
+        <button class="insp-x" data-ia="close" title="Close (Esc)">${icon('close')}</button>
+      </div>
+      <div class="insp-title panel ${boss ? 'boss' : elite ? 'elite' : ''}">
+        <h2>${esc(name)}</h2>
+        <div class="insp-epithet">${sub.length ? sub.map((t) => `<span class="aff">${esc(t)}</span>`).join(' · ') : esc(L.title)}</div>
+        <div class="bar hpbar insp-hp ${boss ? 'boss' : ''}"><div data-n="hp"></div>${ticks}<span data-n="hptext"></span></div>
+        <div class="bar insp-ward" data-n="wardrow"><div data-n="ward"></div><span data-n="wardtext"></span></div>
+        ${ph}
+      </div>
+      <div class="insp-body panel">
+        <div class="insp-tabs">${tabs.map(([t, label]) => `<button class="tog ${this.tab === t ? 'on' : ''}" data-ia="tab" data-arg="${t}">${label}</button>`).join('')}</div>
         <div class="insp-tab" data-n="body"></div>
         <div class="insp-foot">
-          <button class="tog ${this.follow ? 'on' : ''}" data-ia="follow" title="Camera follows it" ${this.fallen ? 'disabled' : ''}>${icon('follow')}Follow</button>
+          <button class="tog ${this.follow ? 'on' : ''}" data-ia="follow" title="Camera follows it" ${this.fallen ? 'disabled' : ''}>${icon('follow')}</button>
           <button class="tog" data-ia="prev" title="Previous friend">${icon('prev')}</button>
           <button class="tog" data-ia="next" title="${this.fallen ? 'Next of kin' : 'Next friend'}">${icon('next')}</button>
-          <button class="tog" data-ia="rift" title="Fly to the rift it came through">${icon('rift')}Rift</button>
-          <button class="tog" data-ia="homeland" title="Visit their homeland">${icon('homeland')}Home</button>
+          <button class="tog" data-ia="rift" title="Fly to the rift it came through">${icon('rift')}</button>
           <button class="tog ${pauseSetting(this.game) ? 'on' : ''}" data-ia="pause" title="Pause the battle while inspecting">${icon('pause')}</button>
+          <button class="btn primary small insp-visit" data-ia="homeland" title="Visit ${esc(homelandOf(kind).name)}">${icon('h-' + homelandOf(kind).id)} Homeland</button>
         </div>
       </div>`;
   }

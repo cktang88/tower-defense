@@ -9,6 +9,7 @@ import {
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
+import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
@@ -437,6 +438,7 @@ export class UI {
       <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${['low', 'high', 'ultra'].map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}">${q}</button>`).join('')}</div></div>
       <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
+      <div class="set-row"><span title="Open a foe's page and the battle holds its breath">Pause while inspecting</span><div class="btnrow"><button class="btn small ${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'on' : ''}" data-act="toggle" data-arg="${PAUSE_KEY}">${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Volume<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Music<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Interface size<div class="btnrow">${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
@@ -448,7 +450,7 @@ export class UI {
     const g = this.game, m = g.meta, tab = this.state.codexTab;
     let body = '';
     if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${icon(k ? 'evolution' : 'lock')} ${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? esc(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
-    if (tab === 'enemies') body = ENEMY_TYPES.map((e) => `<div class="codex-item"><b>${icon('skull')} ${esc(e.name)}</b> <small>${e.hp} hp · ${e.speed} m/s · armour ${e.armor}${e.flying ? ' · flying' : ''}${e.burrows ? ' · burrows' : ''}</small><br>${esc(e.blurb)}<br><small style="color:var(--txt2)">${Object.entries(e.resist).map(([k, v]) => `${k} ${Math.round((v ?? 0) * 100)}%`).join(', ') || 'no resistances'}</small></div>`).join('')
+    if (tab === 'enemies') body = bestiaryHTML(g)
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
     if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${icon('r-' + r.id)} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
     if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
@@ -697,6 +699,7 @@ export class UI {
       case 'codextab': st.codexTab = arg as UIState['codexTab']; break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); break;
+      case 'homeland': showHomeland(arg, g); break;
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
       case 'volume': g.meta.settings.volume = Number(arg); this.saveSettings(); break;
       case 'music': g.meta.settings.music = Number(arg); this.saveSettings(); break;

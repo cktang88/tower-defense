@@ -1,14 +1,14 @@
 // Inspector portrait framing: what the close-up camera (src/render/inspect-view.ts portraitPose) sees for every
 // enemy kind, standing in a small crowd so the near-plane cut is exercised.
-//   node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/inspector-portrait.mts out.png 160 160
-// env: TYPES=goblin,orc,... (default: all ten)
+//   node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/inspector-portrait.mts out.png 360 160
+// env: ASPECT=2.25 (window shape), TYPES=goblin,orc,... (default: all ten)
 import type * as T from 'three/webgpu';
 
 export default async (THREE: typeof T) => {
   const { HordeRenderer } = await import('../../../src/render/horde/index.ts');
   const { ENEMY_TYPES } = await import('../../../src/sim/enemies.ts');
   const { MAX_ENEMIES } = await import('../../../src/sim/types.ts');
-  const { portraitPose } = await import('../../../src/render/inspect-view.ts');
+  const { InspectView } = await import('../../../src/render/inspect-view.ts');
   const { visualSize } = await import('../../../src/game/inspect.ts');
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3530);
   scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a3e30, 1.2));
@@ -17,6 +17,8 @@ export default async (THREE: typeof T) => {
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   const engine = { scene, camera, quality: 'low' } as any;
+  const view = new InspectView(engine);
+  view.portraitCam.aspect = Number(process.env.ASPECT ?? 2.25);
   const horde = new HordeRenderer(engine, { assets: false });
   const { loadHordeAssetsNode } = await import('../../horde/assets-node.mts');
   const a = await loadHordeAssetsNode();
@@ -43,10 +45,8 @@ export default async (THREE: typeof T) => {
       });
       for (let s = 0; s < 20; s++) { time += 1 / 30; horde.update(v, 1 / 30, time); }
       const sz = visualSize(v, 0);
-      const p = portraitPose({ x: 0, y: 0, z: 0, yaw: 0, h: sz.h, r: sz.r, lift: sz.lift, type: t });
-      camera.position.set(p.px, p.py, p.pz); camera.near = p.near; camera.far = p.dist + 120;
-      camera.lookAt(p.tx, p.ty, p.tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      view.aim({ x: 0, y: 0, z: 0, yaw: 0, h: sz.h, r: sz.r, lift: sz.lift, type: t }, 0, true);
     },
   }));
-  return { scene, camera, frames };
+  return { scene, camera: view.portraitCam, frames };
 };

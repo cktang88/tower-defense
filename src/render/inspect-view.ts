@@ -11,8 +11,11 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** Neck height and forward reach as fractions of model height, per ENEMY_TYPES index (from the rig specs in
  *  src/render/horde/models.ts): the juggernaut and the delve maw carry their heads far out in front. */
 const NECK: readonly [number, number][] = [
-  [0.76, 0.1], [0.84, 0.03], [0.86, 0], [0.72, 0.05], [0.76, 0.2], [0.5, 0.45], [0.81, 0.05], [0.77, 0.03], [0.78, 0], [0.64, 0.4],
+  [0.76, 0.1], [0.84, 0.03], [0.86, 0], [0.72, 0.05], [0.76, 0.2], [0.36, 0.95], [0.81, 0.05], [0.77, 0.03], [0.78, 0], [0.64, 0.4],
 ];
+
+/** Pull-back per kind: broad and long-bodied ones need air around the head. */
+const PULL = [1.3, 1.2, 1.05, 1.1, 1.2, 1.75, 1.05, 1.2, 1.05, 1.55];
 
 /** Where the portrait camera sits for a unit: in front of its face, a little to one side and above eye line. */
 export function portraitPose(f: Focus & { type?: number }, out = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, dist: 0, near: 0.1 }) {
@@ -20,8 +23,8 @@ export function portraitPose(f: Focus & { type?: number }, out = { px: 0, py: 0,
   const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
   const head = f.y + f.lift + f.h * ny;
   const hx = f.x + fx * f.h * nz, hz = f.z + fz * f.h * nz;
-  const dist = f.h * 0.5 + f.r * 0.5 + 0.7;
-  const a = f.yaw + 0.42; // three-quarter view
+  const dist = (f.h * 0.5 + f.r * 0.5 + 0.7) * (PULL[f.type ?? 0] ?? 1);
+  const a = f.yaw + 0.3; // a touch off the front: the face, not the profile
   out.tx = hx; out.ty = head + f.h * 0.05; out.tz = hz;
   out.px = hx + Math.sin(a) * dist; out.pz = hz + Math.cos(a) * dist; out.py = head + f.h * 0.12;
   out.dist = dist;
@@ -46,8 +49,8 @@ export class InspectView {
   private markColor = uniform(new THREE.Color(0xf2d27a));
 
   constructor(private engine: Engine) {
-    // ---- selection marker: double ring with turning ticks (additive, no depth write) ----
-    const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    // ---- selection marker: double ring with turning ticks (no depth write) ----
+    const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const p = uv().sub(0.5).mul(2);
     const r = length(p);
     const ang = p.y.atan(p.x);
@@ -55,7 +58,7 @@ export class InspectView {
     const inner = smoothstep(0.6, 0.64, r).mul(smoothstep(0.7, 0.66, r)).mul(0.55);
     const ticks = smoothstep(0.55, 0.95, sin(ang.mul(12).add(time.mul(1.6)))).mul(smoothstep(0.86, 0.9, r)).mul(smoothstep(1.0, 0.95, r));
     const pulse = sin(time.mul(4)).mul(0.15).add(0.85);
-    ringMat.colorNode = vec4(this.markColor.mul(band.add(inner).add(ticks.mul(1.4)).mul(pulse).mul(1.6)), 1);
+    ringMat.colorNode = vec4(this.markColor.mul(pulse), band.add(inner).add(ticks).clamp(0, 1).mul(0.9));
     this.ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 5;
@@ -99,7 +102,7 @@ export class InspectView {
     c.position.set(p.px, p.py, p.pz);
     c.near = p.near; c.far = p.dist + 120;
     c.lookAt(p.tx, p.ty, p.tz);
-    c.updateProjectionMatrix();
+    c.setViewOffset(100, 100, -8, 8, 100, 100); // face a little up: the afflictions run along the bottom
     c.updateMatrixWorld();
   }
 
@@ -111,7 +114,7 @@ export class InspectView {
     if (!rect || rect.w < 8 || rect.h < 8) return false;
     const r = this.engine.renderer;
     const dpr = Math.min(1.5, r.getPixelRatio());
-    const W = Math.min(320, Math.round(rect.w * dpr)), H = Math.min(320, Math.round(rect.h * dpr));
+    const W = Math.min(640, Math.round(rect.w * dpr)), H = Math.min(400, Math.round(rect.h * dpr));
     if (!this.rt) {
       this.rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 });
       const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });

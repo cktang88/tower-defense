@@ -1,6 +1,7 @@
 // UI-only harness: the real Game sim + DOM UI over a still of the battlefield, no 3D renderer (rung 2 for the UI).
 //   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
 // ?s= menu | maps | hud | wave | tower | forge | draft | road | keystone | evo | boss | codex | foundry | settings | help | defeat | victory
+//      | inspect (?kind=boss&itab=wounds|defences|kin|lore) | homeland (?home=warrens|tuskhold|barrow|hellgate|anvilwrack) | codex (?ctab=enemies)
 //   draft: ?cards=relic:hydra,part:element:frost,relic:whetstone   keystone: ?ks=splinter,echo,hydralaw   ?at=<sec> poses the reveal at that time
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/700.css';
@@ -22,6 +23,7 @@ game.meta.settings.uiScale = Number(q.get('scale') ?? 1);
 game.meta.runs = Number(q.get('runs') ?? 5);
 game.newRun(3);
 const ui = new UI(game, document.getElementById('ui')!);
+if (q.get('ctab')) ui.state.codexTab = q.get('ctab') as 'enemies';
 Object.assign(window, { game, ui });
 if (q.get('at')) ui.fx.manual = true; // deterministic reveal: posed by ui.fx.seek() below
 const w = game.world, r = game.run;
@@ -55,6 +57,21 @@ else {
   if (s === 'draft' && q.get('cards')) r.draft = q.get('cards')!.split(',').map((c) => { const [kind, ...id] = c.split(':'); return { kind, id: id.join(':'), amount: 300 } as never; });
   if (s === 'keystone') { r.wave = 5; r.phase = 'build'; r.keystoneFinds = 1; r.keystoneOffer = (q.get('ks') ?? 'splinter,echo,hydralaw').split(','); }
   if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
+  if (s === 'inspect' || s === 'homeland') {
+    const { Inspector, showHomeland } = await import('../../src/ui/inspector');
+    const { ENEMY_INDEX } = await import('../../src/sim/enemies');
+    const kind = (q.get('kind') ?? 'boss') as keyof typeof ENEMY_INDEX;
+    game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40);
+    const W = game.world;
+    let at = -1;
+    for (let i = 0; i < W.eCount; i++) if (W.eAlive[i] && W.eType[i] === ENEMY_INDEX[kind] && (at < 0 || W.eDmgTaken[i] > W.eDmgTaken[at])) at = i;
+    if (at < 0) for (let i = 0; i < W.eCount; i++) if (W.eAlive[i]) { at = i; break; }
+    const insp = new Inspector(game, document.getElementById('ui')!);
+    insp.inspect(at); run(2); insp.tab = (q.get('itab') ?? 'wounds') as 'wounds'; insp.update(1, true);
+    document.getElementById('ui')!.classList.add('inspecting');
+    if (s === 'homeland') showHomeland(q.get('home') ?? 'warrens', game);
+    Object.assign(window, { insp });
+  }
   if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }
   if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; w.stats.kills = 4821; }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }

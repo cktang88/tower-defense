@@ -7,30 +7,26 @@
   opacity: 0; transform: translateX(28px); transition: opacity 0.22s ease-out, transform 0.26s cubic-bezier(.2,.9,.3,1.2); pointer-events: none; }
 .insp-wrap.open { opacity: 1; transform: none; pointer-events: auto; }
 
-/* ---- head: medallion + name plate ---- */
-.insp-head { display: flex; align-items: stretch; position: relative; z-index: 1; }
-.insp-portrait { position: relative; flex: none; width: 128px; height: 128px; margin-right: -14px; z-index: 2; }
-/* the bronze ring is a border-image with no fill: the middle stays a window onto the canvas */
-.insp-portrait::after { content: ''; position: absolute; inset: 0; border: 12px solid transparent; pointer-events: none;
-  border-image: var(--frame-tip) var(--frame-tip-slice) / 12px stretch; filter: drop-shadow(0 3px 6px #000c); }
-.insp-portrait.elite::after { filter: drop-shadow(0 0 6px #f2c14e) drop-shadow(0 3px 6px #000c) sepia(0.4) saturate(1.6); }
-.insp-portrait.boss::after { filter: drop-shadow(0 0 8px #ff4a2a) drop-shadow(0 3px 6px #000c) hue-rotate(-20deg) saturate(1.8); }
-/* fallback (no live view: UI harness, fast mode before the first frame): the kind's glyph on dark stone */
+/* ---- the window: an iron (elite: bronze) frame with no fill, the live close-up shows through ---- */
+.insp-portrait { --fr: 18px; position: relative; flex: none; height: 188px; z-index: 1; filter: drop-shadow(0 6px 10px #000c); }
+.insp-portrait::after { content: ''; position: absolute; inset: 0; border: var(--fr) solid transparent; pointer-events: none; z-index: 1;
+  border-image: var(--frame-iron) var(--frame-iron-slice) / var(--fr) round; }
+.insp-portrait.elite::after { --fr: 24px; border-image: var(--frame-bronze) var(--frame-bronze-slice) / var(--fr) round; }
+.insp-portrait.boss::after { --fr: 24px; border-image: var(--frame-bronze) var(--frame-bronze-slice) / var(--fr) round; filter: sepia(0.5) hue-rotate(-28deg) saturate(2.2) drop-shadow(0 0 8px #ff4a2a99); }
+/* stand-in until the live view is up (UI harness, first frame): the kind's glyph on dark stone */
 .insp-fallback { position: absolute; inset: 6px; display: grid; place-items: center; background: var(--tex-stone) center / 128px; filter: brightness(0.5); }
-.insp-fallback .gi { width: 64px; height: 64px; filter: drop-shadow(0 2px 4px #000); }
+.insp-fallback .gi { width: 84px; height: 84px; filter: drop-shadow(0 2px 4px #000); }
 .insp-portrait.live .insp-fallback { display: none; }
-.insp-portrait.fallen.live .insp-fallback { display: grid; background: none; filter: none; }
-.insp-portrait.fallen.live .insp-fallback .gi { display: none; }
-.insp-slain { position: absolute; left: 10px; right: 10px; bottom: 16px; text-align: center; font: 700 15px 'Cinzel', serif; letter-spacing: 0.2em; color: #ff8a6a;
-  text-shadow: 0 1px 2px #000, 0 0 8px #000; background: linear-gradient(90deg, transparent, #000a 20%, #000a 80%, transparent); padding: 3px 0; text-transform: uppercase; }
+.insp-slain { position: absolute; left: 20px; right: 20px; top: 62px; text-align: center; font: 400 38px/1.2 'Pirata One', 'Cinzel', serif; letter-spacing: 0.08em; color: #ff7a5a; z-index: 2;
+  text-shadow: 0 2px 0 #000, 0 0 14px #000, 0 0 4px #000; background: var(--rar-plate-r0, none); transform: rotate(-4deg); }
 
-.insp-title { flex: 1; min-width: 0; padding: 0 4px 0 14px; border-width: 16px; border-image-width: 16px; }
+.insp-title { padding: 0 6px; margin-top: -16px; z-index: 2; border-width: 16px; border-image-width: 16px; }
 .insp-title h2 { font-size: 18px; color: var(--gold-hi); text-shadow: 0 1px 2px #000; line-height: 1.15; padding-right: 26px; }
 .insp-title.elite h2 { color: #ffd76a; text-shadow: 0 0 10px #f2a01e88, 0 1px 2px #000; }
 .insp-title.boss h2 { color: #ffb09a; text-shadow: 0 0 12px #ff3a1a88, 0 1px 2px #000; }
 .insp-epithet { font-family: 'IM Fell English', serif; font-style: italic; font-size: 15px; color: #c9b896; margin: 1px 0 4px; line-height: 1.15; }
 .insp-epithet .aff { font-family: 'Cinzel'; font-style: normal; font-size: 13px; letter-spacing: 0.06em; color: #f2c14e; }
-.insp-x { position: absolute; top: -6px; right: -6px; width: 30px; height: 30px; padding: 0; background: none; border: none; z-index: 3; }
+.insp-x { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; padding: 0; background: none; border: none; z-index: 3; }
 .insp-x .gi { width: 22px; height: 22px; }
 .insp-x:hover { filter: brightness(1.4); }
 .insp-hp { position: relative; height: 16px; margin: 2px 0 3px; }
@@ -45,26 +41,28 @@
 .insp-phase b { color: #ffd0a0; }
 
 /* ---- body ---- */
-.insp-body { margin-top: -8px; padding: 6px 4px 2px; border-width: 18px; border-image-width: 18px; max-height: calc(100cqh - 360px); min-height: 220px; display: flex; flex-direction: column; }
-.insp-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; font-family: 'Cinzel'; font-size: 14px; }
-.insp-vitals span { display: flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--bone); }
-.insp-vitals .gi { width: 20px; height: 20px; flex: none; }
-.insp-vitals b { font-weight: 700; color: #f6e3b4; text-shadow: 0 1px 1px #000; }
+.insp-body { margin-top: -8px; padding: 0 2px; border-width: 18px; border-image-width: 18px; max-height: calc(100cqh - 500px); min-height: 200px; display: flex; flex-direction: column; }
+.insp-vitals { position: absolute; right: 20px; top: 38px; display: flex; flex-direction: column; gap: 3px; z-index: 2; font-family: 'Cinzel'; font-size: 15px; }
+.insp-vitals span { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.insp-vitals .gi { width: 22px; height: 22px; flex: none; order: 2; filter: drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000); }
+.insp-vitals b { font-weight: 700; color: #ffe9b8; text-shadow: 0 1px 0 #000, 0 0 4px #000, 0 0 8px #000; }
 .insp-vitals b.slow { color: #9fe3ff; }
-.insp-status { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 2px; min-height: 26px; }
-.ist { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px 0 3px; font-size: 13px; line-height: 1;
+.insp-portrait.fallen .insp-vitals { display: none; }
+.insp-status { position: absolute; left: 16px; right: 16px; bottom: 20px; display: flex; flex-wrap: wrap-reverse; gap: 2px; z-index: 2; max-height: 52px; overflow: hidden; }
+.ist { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 5px 0 2px; font-size: 13px; line-height: 1;
   border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; }
 .ist .gi { width: 16px; height: 16px; }
 .ist b { font-family: 'Cinzel'; font-weight: 700; color: #f2e6c8; }
 .ist em { font-style: normal; color: #ffd76a; font-variant-numeric: tabular-nums; }
 .ist small { color: var(--txt2); }
 .ist.bad b { color: #9fd8ff; }
-.ist.none { color: var(--dis); font-style: italic; border: none; }
 .insp-tabs { display: flex; gap: 2px; margin: 4px 0 4px; }
-.insp-tabs .tog { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 13px; height: 32px; }
-.insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; padding: 2px 4px 4px; min-height: 120px; font-size: 14px; line-height: 1.3; }
-.insp-foot { display: flex; gap: 2px; padding-top: 4px; background: var(--divider) center top / 100% 6px no-repeat; }
-.insp-foot .tog { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; height: 32px; padding: 0 4px; flex: 1 1 auto; justify-content: center; }
+.insp-tabs .tog { flex: 1; font-size: 13px; height: 32px; letter-spacing: 0.02em; }
+.insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; padding: 2px 4px 4px; min-height: 60px; font-size: 14px; line-height: 1.3; }
+.insp-foot { display: flex; align-items: center; gap: 2px; padding-top: 6px; background: var(--divider) center top / 100% 6px no-repeat; }
+.insp-foot .tog { min-width: 34px; height: 34px; display: inline-grid; place-items: center; }
+.insp-visit { flex: 1; font-size: 14px !important; margin-left: 4px; white-space: nowrap; }
+.insp-visit .gi { width: 22px; height: 22px; filter: drop-shadow(0 0 4px #0008); }
 .insp-foot .tog[disabled] { filter: grayscale(1) brightness(0.6); pointer-events: none; }
 
 /* wounds */
@@ -130,8 +128,10 @@
 .insp-home b { font-family: 'Cinzel'; font-size: 15px; color: #fff1d6; }
 
 @container ui (max-height: 760px) {
-  .insp-wrap { top: 104px; }
-  .insp-body { max-height: calc(100cqh - 370px); }
+  .insp-wrap { top: 102px; }
+  .insp-portrait { height: 164px; }
+  .insp-vitals { top: 32px; gap: 0; }
+  .insp-body { max-height: 262px; }
 }
 
 /* ---- homeland page ---- */
@@ -175,5 +175,6 @@
 .codex-item.best .lore { font-size: 15px; margin: 2px 0; }
 .best-counsel { color: #d8e8c0; font-size: 14px; }
 .best-counsel .gi, .best-kills .gi, .codex-item.best small .gi { width: 15px; height: 15px; vertical-align: -3px; }
+.modal .tabs { flex-wrap: wrap; }
 /* the wave plate yields its corner while a foe is under the glass */
 #ui.inspecting #wavepanel { display: none; }
