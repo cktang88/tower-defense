@@ -42,8 +42,10 @@ export interface Tower {
   heat: number; // 0..100
   overclock: boolean;
   disabled: number; // seconds left disabled (overheated explosion)
-  aimYaw: number; // for turret rotation in the renderer
-  aimPitch: number;
+  aimYaw: number; // turret yaw (atan2(dx, dz)); the sim turns it at the rig's rate (src/sim/muzzles.ts)
+  aimPitch: number; // barrel elevation, already clamped to the rig's limits (cannon: launch angle)
+  /** enemy slot the turret is tracking between shots (-1: none); visual aim only, never gates a shot */
+  aimTarget?: number;
   firing: number; // 0..1 recoil/flash pulse, decays
   orbitAngle: number;
   shotCounter: number;
@@ -76,6 +78,8 @@ export interface Projectile {
   age: number;
   /** visual style hint for the renderer */
   kind: 'bolt' | 'orb' | 'shard' | 'familiar' | 'mine';
+  /** render-only mod look bits (PSTYLE): pierce spear, split fork, homing rune, bounce spark, giant, explosive */
+  style?: number;
   gen: number; // recursion generation (0 = fired by a tower)
   towerId: number;
   // render-only trail helpers
@@ -97,10 +101,12 @@ export interface Field {
 export type FxEvent =
   | { t: 'hit'; x: number; y: number; z: number; element: ElementId; size: number; crit: boolean }
   | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number }
-  | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId }
+  /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
+  | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number }
   | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
   | { t: 'shatter'; x: number; y: number; z: number; scale: number }
-  | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId }
+  /** x/y/z: the barrel tip; dx/dy/dz: unit barrel direction when the delivery has a rig (src/sim/muzzles.ts) */
+  | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId; dx?: number; dy?: number; dz?: number; size?: number }
   | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId }
   /** earth-shaking ground slam (golem): radial cracks, dust wall, chunks; no runes */
@@ -113,7 +119,14 @@ export type FxEvent =
   | { t: 'levelup'; towerId: number };
 
 /** A beam drawn this frame (rebuilt every tick). */
-export interface BeamDraw { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; width: number; element: ElementId; intensity: number }
+export interface BeamDraw {
+  x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; width: number; element: ElementId; intensity: number;
+  /** where it starts: 0 the lens, 1 an auxiliary emitter crystal (orbit / multishot), 2 a fork off the target */
+  src?: 0 | 1 | 2;
+}
+
+/** Projectile.style bits */
+export const PSTYLE = { PIERCE: 1, SPLIT: 2, HOMING: 4, BOUNCE: 8, GIANT: 16, EXPLOSIVE: 32, RAPID: 64 } as const;
 
 /** Floating combat text, aggregated per enemy per ~0.15s by the sim. */
 export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; element: ElementId }

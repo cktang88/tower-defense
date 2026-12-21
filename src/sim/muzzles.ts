@@ -35,11 +35,11 @@ export interface MuzzleSpec {
 
 export const MUZZLE: Partial<Record<DeliveryId, MuzzleSpec>> = {
   // gatling drum: cradle pivot forward of the drum, 1.8 m barrel cluster
-  bolt:   { headY: 2.26, pivotY: 0.6,  pivotZ: 0.35, tipY: 0,    length: 1.8,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -0.4, pitchMax: 0.8,  twinX: 0.42 },
+  bolt:   { headY: 2.26, pivotY: 0.6,  pivotZ: 0.35, tipY: 0,    length: 1.8,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42 },
   // mortar: trunnions high in the cradle, short fat barrel, always elevated
   cannon: { headY: 1.6,  pivotY: 1.05, pivotZ: 0,    tipY: 0,    length: 0.95, pitches: true,  headScale: 1,   yawRate: 2.6, pitchRate: 2.2, pitchMin: 0.25, pitchMax: 1.25, twinX: 0.55 },
   // lens in a fork on top of the lantern spire
-  beam:   { headY: 4.5,  pivotY: 0.85, pivotZ: 0,    tipY: 0,    length: 0.35, pitches: true,  headScale: 1,   yawRate: 6,   pitchRate: 4,   pitchMin: -0.7, pitchMax: 0.5,  twinX: 0.6 },
+  beam:   { headY: 4.5,  pivotY: 0.85, pivotZ: 0,    tipY: 0,    length: 0.35, pitches: true,  headScale: 1,   yawRate: 6,   pitchRate: 4,   pitchMin: -1.0, pitchMax: 0.5,  twinX: 0.6 },
   // tesla crown: the forward discharge prong yaws round the coil top
   arc:    { headY: 4.45, pivotY: 0,    pivotZ: 0,    tipY: 0.15, length: 1.3,  pitches: false, headScale: 1,   yawRate: 9,   pitchRate: 0,   pitchMin: 0,    pitchMax: 0,    twinX: 0.4 },
 };

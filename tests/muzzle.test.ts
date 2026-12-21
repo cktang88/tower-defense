@@ -8,6 +8,9 @@ import { instantiate } from '../src/render/structures/towers';
 import { MUZZLE, muzzlePose, newPose } from '../src/sim/muzzles';
 import type { DeliveryId, ModId, Recipe } from '../src/sim/components';
 import { aimError } from '../tools/lightrender/metrics.mts';
+import { World } from '../src/sim/world';
+import { generateMap, canBuild, pathPoint } from '../src/sim/map';
+import { ENEMY_INDEX } from '../src/sim/enemies';
 
 const MINE: DeliveryId[] = ['bolt', 'cannon', 'beam', 'arc'];
 const mat = new THREE.MeshBasicMaterial();
@@ -26,5 +29,72 @@ test('muzzle contract matches the modelled barrel tip at every level', () => {
     const o = muzzlePose(MUZZLE[d]!, lv, mods, 10, 2, -5, yaw, pitch, pose());
     const err = v.distanceTo(new THREE.Vector3(o.x, o.y, o.z));
     assert.ok(err < 0.02, `${d} L${lv} [${mods}] tip off by ${err.toFixed(3)} m (model ${v.toArray().map((n) => n.toFixed(2))} vs contract ${[o.x, o.y, o.z].map((n) => n.toFixed(2))})`);
+  }
+});
+
+// ---- the sim side: aim converges, shots leave the tip along the barrel
+function setup(d: DeliveryId, mods: ModId[] = []) {
+  const w = new World(generateMap(3), 3);
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  pathPoint(w.map.paths[0], 60, P);
+  let spot: { x: number; z: number } | null = null;
+  for (let off = 7; off < 14 && !spot; off += 0.5) for (const sg of [1, -1]) {
+    const x = P.x - P.tz * off * sg, z = P.z + P.tx * off * sg;
+    if (canBuild(w.map, x, z)) { spot = { x, z }; break; }
+  }
+  assert.ok(spot, 'found a build spot');
+  const t = w.placeTower({ delivery: d, element: 'fire', mods, when: 'none', what: 'recast' }, spot!.x, spot!.z);
+  const e = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1e4, 60);
+  return { w, t, e };
+}
+
+test('turret aim turns at the rig rate and converges on its target', () => {
+  for (const d of ['bolt', 'cannon', 'arc'] as DeliveryId[]) {
+    const { w, t, e } = setup(d);
+    t.cooldown = 99; t.aimTarget = e; // traverse only, no shots
+    t.aimYaw = Math.atan2(w.eX[e] - t.x, w.eZ[e] - t.z) + 2.5;
+    const rate = MUZZLE[d]!.yawRate, dt = 1 / 60;
+    let prev = t.aimYaw, maxStep = 0;
+    for (let k = 0; k < 120; k++) { w.tick(dt); let st = Math.abs(t.aimYaw - prev); st = Math.min(st, Math.PI * 2 - st); maxStep = Math.max(maxStep, st); prev = t.aimYaw; }
+    let err = t.aimYaw - Math.atan2(w.eX[e] - t.x, w.eZ[e] - t.z); err -= Math.round(err / (Math.PI * 2)) * Math.PI * 2;
+    assert.ok(Math.abs(err) < 0.05, `${d} yaw converged (err ${err.toFixed(3)})`);
+    assert.ok(maxStep <= rate * dt + 1e-9, `${d} turns at most ${rate} rad/s (step ${maxStep.toFixed(4)})`);
+  }
+});
+
+test('shots, beams and arcs leave the barrel tip along the barrel (aimError ~ 0)', () => {
+  for (const d of MINE) {
+    const { w, t } = setup(d);
+    let done = false;
+    for (let k = 0; k < 600 && !done; k++) {
+      const before = w.projectiles.filter((p) => p.active).length;
+      w.tick(1 / 60);
+      const ev = w.drain().events;
+      const tip = muzzlePose(MUZZLE[d]!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, newPose());
+      const at = (x: number, y: number, z: number, what: string) => assert.ok(Math.hypot(x - tip.x, y - tip.y, z - tip.z) < 1e-3 * 5, `${d} ${what} at the tip (${[x, y, z].map((n) => n.toFixed(2))} vs ${[tip.x, tip.y, tip.z].map((n) => n.toFixed(2))})`);
+      if (d === 'beam' && w.beams.length) {
+        const b = w.beams[0];
+        at(b.x0, b.y0, b.z0, 'beam');
+        const err = aimError(new THREE.Vector3(tip.px, tip.py, tip.pz), new THREE.Vector3(tip.dx, tip.dy, tip.dz), new THREE.Vector3(b.x1, b.y1, b.z1));
+        if (k > 60) { assert.ok(err < 0.03, `beam lens points at its target (${err.toFixed(3)} rad)`); done = true; }
+        continue;
+      }
+      const arc = ev.find((x) => x.t === 'arc' && x.hop === 0);
+      if (arc && arc.t === 'arc') { at(arc.x0, arc.y0, arc.z0, 'arc'); const yawErr = Math.abs(Math.atan2(arc.x1 - t.x, arc.z1 - t.z) - t.aimYaw); assert.ok(Math.min(yawErr, Math.PI * 2 - yawErr) < 1e-3, 'prong yawed at its target'); done = true; }
+      const mz = ev.find((x) => x.t === 'muzzle');
+      const ps = w.projectiles.filter((p) => p.active);
+      if (mz && mz.t === 'muzzle' && ps.length > before) {
+        at(mz.x, mz.y, mz.z, 'muzzle flash');
+        const p = ps[ps.length - 1];
+        // back the projectile up to its spawn (it may have moved this tick)
+        const vy0 = p.vy + (d === 'cannon' ? 28 * p.age : 0);
+        at(p.x - p.vx * p.age, p.y - (p.vy + vy0) / 2 * p.age, p.z - p.vz * p.age, 'projectile spawn');
+        const ang = new THREE.Vector3(tip.dx, tip.dy, tip.dz).angleTo(new THREE.Vector3(p.vx, vy0, p.vz));
+        assert.ok(ang < 0.02, `${d} leaves along the barrel (${ang.toFixed(4)} rad) dir ${[tip.dx, tip.dy, tip.dz].map((n) => n.toFixed(2))} v ${[p.vx, vy0, p.vz].map((n) => n.toFixed(2))} pitch ${t.aimPitch.toFixed(2)}`);
+        if (d === 'cannon') assert.ok(t.aimPitch > 0.6, `mortar lobs high (${t.aimPitch.toFixed(2)} rad)`);
+        done = true;
+      }
+    }
+    assert.ok(done, `${d} fired`);
   }
 });

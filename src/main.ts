@@ -14,6 +14,7 @@ import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
 import { HeroRenderer } from './render/hero';
+import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { BarricadeRenderer } from './render/barricades';
 import { MilitiaRenderer } from './render/militia';
@@ -146,7 +147,7 @@ class App {
     window.game = this.game;
     window.app = this;
     // a background world for the main menu
-    this.game.newRun(flags.seed || 7);
+    this.game.newRun(flags.seed || 7, { layout: flags.layout });
     this.game.meta.runs--;
     this.buildWorld();
     setLoad(0.7);
@@ -158,9 +159,9 @@ class App {
     this.engine.renderer.setAnimationLoop((t) => this.frame(t));
   }
 
-  beginRun(o: { continue?: boolean; seed?: number; daily?: string }) {
+  beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
     const g = this.game;
-    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily });
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
     g.paused = flags.paused;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';
@@ -530,6 +531,7 @@ class App {
     this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {
+      if (MUZZLE[t.recipe.delivery]) continue; // rigged turrets: the sim computes the tip itself (src/sim/muzzles.ts)
       const m = this.towers.muzzleWorld(t.id, this.tmpV);
       if (m) t.muzzleY = Math.max(1.5, m.y - t.y);
     }

@@ -7,10 +7,12 @@ import { CORE_BY_ID, coreForAffix } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
-import { MAX_ENEMIES, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
+import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
+import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, type MuzzleSpec } from './muzzles';
+import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
 const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
@@ -47,6 +49,7 @@ export interface Proj extends Projectile {
   knock: number;
   speed0: number;
   ox: number; oz: number; // origin (tower) for return / orbit
+  oy: number; // spawn height (the barrel tip): orbiting shots ease down from it
   hit: Int32Array; // recently hit enemy ids (ring)
   hitN: number;
   target: number;
@@ -182,6 +185,9 @@ export class World implements HordeView {
   private cellItems = new Int32Array(MAX_ENEMIES);
   private cellCount = new Int32Array(GRID_N * GRID_N);
   private query: number[] = [];
+  /** barrel-tip scratch for the projectile-tower rigs (src/sim/muzzles.ts) */
+  private mzp = newPose();
+  private aimScan = 0;
 
   // ---- towers & spells ----
   towers: Tower[] = [];
@@ -221,6 +227,7 @@ export class World implements HordeView {
   coreDrops: { id: string; x: number; z: number }[] = []; // harvested cores for the game layer
 
   private tmpP = { x: 0, z: 0, tx: 0, tz: 0 };
+  private tmpE: Vec3 = { x: 0, y: 0, z: 0 };
 
   constructor(map: MapData, seed = 1) {
     this.map = map;
@@ -1194,9 +1201,21 @@ export class World implements HordeView {
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
     };
+    // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
+    if (recipe.delivery === 'summon') this.faceRoad(t);
     this.towers.push(t);
     this.recompileAll(); // resonance auras depend on neighbours
     return t;
+  }
+
+  /** turn a 'body'-facing tower (kennel) toward the nearest road sample; render/aim only */
+  private faceRoad(t: Tower) {
+    let best = Infinity, bx = t.x, bz = t.z + 1;
+    for (const sp of this.roadSamples) {
+      const d = (sp.x - t.x) ** 2 + (sp.z - t.z) ** 2;
+      if (d < best) { best = d; bx = sp.x; bz = sp.z; }
+    }
+    t.aimYaw = Math.atan2(bx - t.x, bz - t.z);
   }
 
   removeTower(id: number) {
@@ -1310,20 +1329,29 @@ export class World implements HordeView {
         continue;
       }
       t.cooldown -= dt;
+      const rig = MUZZLE[t.recipe.delivery];
+      if (rig) this.trackAim(t, rig, dt, range); // visual traverse between shots; never gates a shot
       if (t.cooldown > 0) continue;
       let target = -1;
       if (t.recipe.delivery === 'mine') {
         // mines go on the road regardless of targets, but only while enemies are around
-        if (this.pickTarget(t, range) < 0) continue;
+        const lead = this.pickTarget(t, range);
+        if (lead < 0) continue;
+        // the launcher turns to the drop spot (same spot the switch below seeds); render/aim only
+        t.aimYaw = Math.atan2(this.eX[lead] + this.eVx[lead] * 1.2 - t.x, this.eZ[lead] + this.eVz[lead] * 1.2 - t.z);
       } else {
         target = this.pickTarget(t, range);
         if (target < 0) continue;
         const dx = this.eX[target] - t.x, dz = this.eZ[target] - t.z;
-        t.aimYaw = Math.atan2(dx, dz);
-        t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
+        // the kennel never turns: its door keeps facing the road (faceRoad at placement)
+        if (rig) this.aimFire(t, rig, target, 0); // snaps to the firing solution, barrel tip in this.mzp
+        else if (t.recipe.delivery !== 'summon') {
+          t.aimYaw = Math.atan2(dx, dz);
+          t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
+        }
       }
       t.cooldown = 1 / rate;
-      this.shotFired(t, 0);
+      this.shotFired(t, 0, rig ? this.mzp : undefined);
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
       if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) {
@@ -1333,8 +1361,12 @@ export class World implements HordeView {
       switch (t.recipe.delivery) {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
-          this.volley(t, mx, my, mz, target, 0, 1);
-          if (s.duplicate && this.rnd() < 0.25 * s.duplicate) this.volley(t, mx, my, mz, target, 0, 1);
+          // shots leave the barrel tip; a Mitosis twin leaves the twin barrel beside it
+          this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, target, 0, 1);
+          if (s.duplicate && this.rnd() < 0.25 * s.duplicate) {
+            const tw = muzzlePose(rig!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, this.mzp, rig!.twinX * (t.shotCounter & 1 ? 1 : -1));
+            this.volley(t, tw.x, tw.y, tw.z, target, 0, 1);
+          }
           break;
         case 'arc': {
           const firsts = s.projectiles;
@@ -1343,7 +1375,7 @@ export class World implements HordeView {
           for (let k = 0; k < firsts; k++) {
             const tgt = k === 0 ? target : pool[(this.rnd() * pool.length) | 0];
             if (tgt === undefined || tgt < 0) continue;
-            this.events.push({ t: 'arc', x0: mx, y0: my, z0: mz, x1: this.eX[tgt], y1: this.hitY(tgt), z1: this.eZ[tgt], element: t.recipe.element });
+            this.events.push({ t: 'arc', x0: this.mzp.x, y0: this.mzp.y, z0: this.mzp.z, x1: this.eX[tgt], y1: this.hitY(tgt), z1: this.eZ[tgt], element: t.recipe.element, hop: 0 });
             this.directHit(t, tgt, s.damage, 0, mx, my, mz);
             if (vortex) this.singularity(this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 5.5, 3, s.damage * 0.8, t.id);
           }
@@ -1359,18 +1391,24 @@ export class World implements HordeView {
             if ((sp.x - t.x) ** 2 + (sp.z - t.z) ** 2 > range * range) break;
             bx = sp.x; bz = sp.z;
           }
+          const lip = emitterWorld(t, this.tmpE);
           for (let m = 0; m < s.projectiles; m++) {
             const x = bx + (m ? (this.rnd() - 0.5) * 5 : 0), z = bz + (m ? (this.rnd() - 0.5) * 5 : 0);
             const q = this.newProj(t, x, heightAt(this.map, x, z) + 0.15, z, 0, 0, 0, 0);
             q.kind = 'mine'; q.life = 30; q.speed0 = 0;
+            q.sx = lip.x; q.sy = lip.y; q.sz = lip.z; // render-only: the lob starts at the launcher lip
           }
           break;
         }
         case 'summon': {
+          // familiars step out of the kennel door (muzzles-area.ts) in a small fan, then hunt
+          const door = emitterWorld(t, this.tmpE);
           for (let k = 0; k < s.projectiles; k++) {
             if (this.familiarCount >= MAX_FAMILIARS) break;
-            const a = this.rnd() * Math.PI * 2;
-            const p = this.newProj(t, t.x + Math.cos(a) * 2, t.y + 1.2, t.z + Math.sin(a) * 2, Math.cos(a) * s.speed, 0, Math.sin(a) * s.speed, 0);
+            const a = t.aimYaw + (this.rnd() - 0.5) * 2 * SUMMON_EXIT_FAN;
+            const sp = Math.min(s.speed, SUMMON_EXIT_SPEED);
+            const p = this.newProj(t, door.x, t.y + 1.2, door.z, Math.sin(a) * sp, 0, Math.cos(a) * sp, 0);
+            p.sx = door.x; p.sy = door.y; p.sz = door.z;
             p.kind = 'familiar'; p.life = 14; p.pierce = 6 + s.pierce; p.homing = 8; p.target = target;
             this.familiarCount++;
           }
@@ -1390,9 +1428,14 @@ export class World implements HordeView {
     }
   }
 
-  private shotFired(t: Tower, gen: number) {
+  private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
-    if (gen === 0) this.events.push({ t: 'muzzle', towerId: t.id, x: t.x, y: t.y + t.muzzleY, z: t.z, element: t.recipe.element, delivery: t.recipe.delivery });
+    if (gen === 0 && tip) {
+      this.events.push({ t: 'muzzle', towerId: t.id, x: tip.x, y: tip.y, z: tip.z, element: t.recipe.element, delivery: t.recipe.delivery, dx: tip.dx, dy: tip.dy, dz: tip.dz, size: t.stats.size });
+    } else if (gen === 0) {
+      const o = MUZZLES[t.recipe.delivery] ? emitterWorld(t, this.tmpE) : { x: t.x, y: t.y + t.muzzleY, z: t.z };
+      this.events.push({ t: 'muzzle', towerId: t.id, x: o.x, y: o.y, z: o.z, element: t.recipe.element, delivery: t.recipe.delivery });
+    }
     if (t.overclock) {
       t.heat += (100 / 9) / Math.max(0.5, t.stats.rate * 2);
       if (t.heat >= 100) {
@@ -1405,22 +1448,79 @@ export class World implements HordeView {
     }
   }
 
-  private volley(t: Tower, x: number, y: number, z: number, target: number, gen: number, dmgMul: number) {
+  // =====================================================================
+  // Turret aim (src/sim/muzzles.ts): visual traverse between shots, exact firing solution at the shot
+  // =====================================================================
+  /** Mortar flight time: a high, readable arc (about 50-56 degrees on the flat, never under 45 degrees downhill). */
+  private lobTime(dist: number, speed: number, dy: number) { return Math.max(0.6 + dist / Math.max(4, speed), Math.sqrt(2 * Math.max(0, dist - dy) / GRAVITY)); }
+  /** Lead point for a shot from (x, z): writes this.leadX/Z, returns the flight time. */
+  private lead(t: Tower, x: number, y: number, z: number, target: number) {
     const s = t.stats;
     const tx = this.eX[target], tz = this.eZ[target];
+    const dist = hypot2(tx - x, tz - z);
+    const tof = s.lobbed ? this.lobTime(dist, s.speed, this.hitY(target) - y) : s.speed > 0 ? dist / s.speed : 0;
+    const k = s.lobbed ? 1 : 0.8;
+    this.leadX = tx + this.eVx[target] * tof * k; this.leadZ = tz + this.eVz[target] * tof * k;
+    return tof;
+  }
+  private leadX = 0; private leadZ = 0;
+
+  /** Turn toward the tracked target at the rig's rate; re-acquire (rarely) shortly before the next shot. */
+  private trackAim(t: Tower, rig: MuzzleSpec, dt: number, range: number) {
+    let i = t.aimTarget ?? -1;
+    if (i >= 0 && (!this.eAlive[i] || this.eBuried[i])) i = -1;
+    if (i < 0 && t.cooldown < 0.6 && ((++this.aimScan + t.id) & 3) === 0) i = this.pickTarget(t, range);
+    t.aimTarget = i;
+    if (i < 0) return;
+    const p = this.mzp;
+    const dx = this.eX[i] - t.x, dz = this.eZ[i] - t.z, d = hypot2(dx, dz);
+    t.aimYaw = turnToward(t.aimYaw, Math.atan2(dx, dz), rig.yawRate * dt);
+    if (!rig.pitches) return;
+    muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, p);
+    let want: number;
+    if (t.stats.lobbed) { const T = this.lobTime(d, t.stats.speed, this.hitY(i) - p.y); want = Math.atan2((this.hitY(i) - p.y + 0.5 * GRAVITY * T * T) / T, d / T); }
+    else want = Math.atan2(this.hitY(i) - p.py, Math.max(0.5, d - hypot2(p.px - t.x, p.pz - t.z)));
+    t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, want), rig.pitchRate * dt);
+    t.muzzleY = p.y - t.y;
+  }
+
+  /**
+   * The firing solution from the barrel tip: yaw at the lead point, pitch along the line of fire (or the
+   * mortar's launch angle). Independent of the traverse history, so aim never changes where shots land.
+   * Leaves the tip pose in this.mzp. `lateral`: twin barrel / auxiliary emitter offset.
+   */
+  private aimFire(t: Tower, rig: MuzzleSpec, target: number, lateral: number) {
+    const p = this.mzp, ty = this.hitY(target);
+    let yaw = Math.atan2(this.eX[target] - t.x, this.eZ[target] - t.z), pitch = t.stats.lobbed ? 0.9 : 0;
+    muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, yaw, pitch, p, lateral);
+    for (let it = 0; it < 2; it++) {
+      const T = this.lead(t, p.x, p.y, p.z, target);
+      yaw = Math.atan2(this.leadX - t.x, this.leadZ - t.z);
+      if (rig.pitches) {
+        if (t.stats.lobbed) { const dd = hypot2(this.leadX - p.x, this.leadZ - p.z); pitch = Math.atan2((ty - p.y + 0.5 * GRAVITY * T * T) / T, dd / T); }
+        else pitch = Math.atan2(ty - p.py, Math.max(0.5, hypot2(this.leadX - p.px, this.leadZ - p.pz)));
+      }
+      muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, yaw, pitch, p, lateral);
+    }
+    t.aimYaw = yaw; t.aimPitch = clampPitch(rig, pitch); t.aimTarget = target;
+    t.muzzleY = p.y - t.y;
+  }
+
+  private volley(t: Tower, x: number, y: number, z: number, target: number, gen: number, dmgMul: number) {
+    const s = t.stats;
     const ty = this.hitY(target);
     // lead the target
-    const dist = hypot2(tx - x, tz - z);
-    const tof = s.speed > 0 ? dist / s.speed : 0;
-    const px = tx + this.eVx[target] * tof * 0.8, pz = tz + this.eVz[target] * tof * 0.8;
+    const tof = this.lead(t, x, y, z, target);
+    const px = this.leadX, pz = this.leadZ;
+    const dist = hypot2(px - x, pz - z);
     const baseYaw = Math.atan2(px - x, pz - z);
     const n = s.projectiles;
     for (let k = 0; k < n; k++) {
       const yaw = baseYaw + (n > 1 ? (k / (n - 1) - 0.5) * s.spread : 0);
       let vx: number, vy: number, vz: number;
       if (s.lobbed) {
-        const T = Math.max(0.6, tof);
-        const dd = hypot2(px - x, pz - z);
+        const T = tof;
+        const dd = dist;
         const hs = dd / T;
         vx = Math.sin(yaw) * hs; vz = Math.cos(yaw) * hs;
         vy = (ty - y + 0.5 * GRAVITY * T * T) / T;
@@ -1432,7 +1532,8 @@ export class World implements HordeView {
       const p = this.newProj(t, x, y, z, vx, vy, vz, gen);
       p.damage *= dmgMul;
       p.target = target;
-      if (s.orbit) { p.orbit = true; p.orbitA = Math.atan2(x - t.x, z - t.z) + k * (Math.PI * 2 / n) + this.rnd(); p.orbitR = 1.5; p.life = 6; p.lobbed = false; p.ox = t.x; p.oz = t.z; }
+      // Halo: the shot swings out of the barrel tip onto its ring (radius and height ease from the tip)
+      if (s.orbit) { p.orbit = true; p.orbitA = Math.atan2(x - t.x, z - t.z) + k * (Math.PI * 2 / n) + this.rnd(); p.orbitR = Math.max(1.5, hypot2(x - t.x, z - t.z)); p.oy = y; p.life = 6; p.lobbed = false; p.ox = t.x; p.oz = t.z; }
     }
   }
 
@@ -1459,7 +1560,9 @@ export class World implements HordeView {
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false;
     p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
-    p.dupe = s.duplicate;
+    p.dupe = s.duplicate; p.oy = y;
+    p.style = (s.pierce > 0 ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
+      | (t.recipe.mods.includes('giant') ? PSTYLE.GIANT : 0) | (t.recipe.mods.includes('explosive') ? PSTYLE.EXPLOSIVE : 0) | (t.recipe.mods.includes('rapid') ? PSTYLE.RAPID : 0);
     this.projectiles.push(p);
     return p;
   }
@@ -1502,7 +1605,7 @@ export class World implements HordeView {
         p.orbitA += dt * (14 / Math.max(2, p.orbitR)) * (1 + p.accel * p.age * 0.3);
         p.x = p.ox + Math.sin(p.orbitA) * p.orbitR;
         p.z = p.oz + Math.cos(p.orbitA) * p.orbitR;
-        p.y = t.y + 1.5 + Math.sin(p.age * 3) * 0.4;
+        p.y = t.y + 1.5 + Math.sin(p.age * 3) * 0.4 + (p.oy - t.y - 1.5) * Math.exp(-p.age * 5);
       } else if (p.returning) {
         const dx = t.x - p.x, dy = t.y + t.muzzleY - p.y, dz = t.z - p.z;
         const d = hypot3(dx, dy, dz);
@@ -1669,7 +1772,7 @@ export class World implements HordeView {
       if (nxt < 0) break;
       visited[vn++] = nxt;
       const nx = this.eX[nxt], ny = this.hitY(nxt), nz = this.eZ[nxt];
-      this.events.push({ t: 'arc', x0: cx, y0: cy, z0: cz, x1: nx, y1: ny, z1: nz, element: element === 'lightning' || element === 'arcane' || element === 'gravity' ? element : element });
+      this.events.push({ t: 'arc', x0: cx, y0: cy, z0: cz, x1: nx, y1: ny, z1: nz, element, hop: j + 1 });
       this.applyStatus(nxt, element, dmg);
       this.hurt(nxt, dmg, element, t.id, false, gen + 1);
       if (!this.eAlive[nxt] && t.stats.trigger.when === 'kill') { /* kill trigger handled in kill() */ }
@@ -1719,7 +1822,9 @@ export class World implements HordeView {
   }
 
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
-    this.events.push({ t: 'nova', x, y, z, radius, element: t.recipe.element });
+    // a tower's own pulse (gen 0 at its base) is drawn from the obelisk crystal down to its foot
+    const own = gen === 0 && x === t.x && z === t.z;
+    this.events.push({ t: 'nova', x, y, z, radius, element: t.recipe.element, towerId: own ? t.id : undefined, gy: own ? t.y : undefined });
     this.near(x, z, radius);
     const hits = this.takeQuery();
     const crit = this.rnd() < t.stats.crit;
@@ -1756,8 +1861,14 @@ export class World implements HordeView {
 
   private meteor(t: Tower, x: number, z: number, radius: number, dmg: number, gen: number, vortex = false) {
     const y = heightAt(this.map, x, z);
-    this.events.push({ t: 'meteorWarn', x, y, z, radius, delay: 0.9, element: t.recipe.element });
-    if (gen === 0) this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: t.x, y0: t.y + t.muzzleY, z0: t.z, x1: x, y1: y + 1, z1: z, power: 1 });
+    // falls from the sky back along the tower's aim, so the streak runs the way the telescope points
+    const yaw = t.recipe.delivery === 'meteor' ? t.aimYaw : Math.atan2(x - t.x, z - t.z);
+    const sky = meteorSkyOrigin(x, y, z, yaw, radius, this.tmpE);
+    this.events.push({ t: 'meteorWarn', x, y, z, radius, delay: 0.9, element: t.recipe.element, sx: sky.x, sy: sky.y, sz: sky.z, towerId: gen === 0 ? t.id : undefined });
+    if (gen === 0) {
+      const o = t.recipe.delivery === 'meteor' ? emitterWorld(t, this.tmpE) : { x: t.x, y: t.y + t.muzzleY, z: t.z };
+      this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: o.x, y0: o.y, z0: o.z, x1: x, y1: y + 1, z1: z, power: 1 });
+    }
     this.pending.push({ x, z, t: 0.9, damage: dmg, radius, element: t.recipe.element, towerId: t.id, gen });
     if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.3, t.id);
   }
@@ -1881,7 +1992,10 @@ export class World implements HordeView {
         // meteor fragments: scatter smaller meteors around the crater
         for (let s = 0; s < t.stats.split; s++) {
           const a = this.rnd() * Math.PI * 2, r = m.radius * (1.2 + this.rnd());
-          this.pending.push({ x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, t: 0.35 + this.rnd() * 0.3, damage: m.damage * 0.5, radius: m.radius * 0.6, element: m.element, towerId: m.towerId, gen: m.gen + 1 + (t.stats.splitDepth > m.gen + 1 ? 0 : 5) });
+          const q = { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, t: 0.35 + this.rnd() * 0.3, damage: m.damage * 0.5, radius: m.radius * 0.6, element: m.element, towerId: m.towerId, gen: m.gen + 1 + (t.stats.splitDepth > m.gen + 1 ? 0 : 5) };
+          this.pending.push(q);
+          // visual only: the fragment is flung out of the parent crater along a hop
+          this.events.push({ t: 'meteorWarn', x: q.x, y: heightAt(this.map, q.x, q.z), z: q.z, radius: q.radius, delay: q.t, element: q.element, sx: m.x, sy: y + 0.5, sz: m.z });
         }
       }
     }
@@ -1897,6 +2011,10 @@ export class World implements HordeView {
     t.cooldown -= dt;
     const tick = t.cooldown <= 0;
     if (tick) t.cooldown = 0.25;
+    // the beam leaves the lens (src/sim/muzzles.ts); damage geometry stays on the tower axis (mx, mz)
+    const rig = MUZZLE.beam!, lp = this.mzp, mods = t.recipe.mods;
+    let oc = 0; for (const m of mods) if (m === 'overcharge') oc++;
+    const glow = 1 + 0.35 * oc; // Overcharge: hotter, wider
     if (s.orbit) {
       // lighthouse of death: a sweeping beam that hits everything along its line
       t.orbitAngle += dt * (1.6 + s.accel * 0.5);
@@ -1905,10 +2023,12 @@ export class World implements HordeView {
         const a = t.orbitAngle + (b * Math.PI * 2) / beams;
         const ex = mx + Math.sin(a) * range, ez = mz + Math.cos(a) * range;
         const ey = heightAt(this.map, ex, ez) + 1;
-        this.beams.push({ x0: mx, y0: my, z0: mz, x1: ex, y1: ey, z1: ez, width: s.size * (s.growing > 1 ? 2 : 1), element: t.recipe.element, intensity: 1 });
+        // beam 0 leaves the lens; the others leave emitter crystals ringed round the head at their own yaw
+        muzzlePose(rig, t.level, mods, t.x, t.y, t.z, a, -0.12, lp);
+        this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: s.size * (s.growing > 1 ? 2 : 1) * (1 + 0.2 * oc), element: t.recipe.element, intensity: glow, src: b === 0 ? 0 : 1 });
         this.lineDamage(t, mx, mz, ex, ez, 1.2 * (s.growing > 1 ? 1.8 : 1), dps * dt * 1.4, tick);
       }
-      t.aimYaw = t.orbitAngle;
+      t.aimYaw = t.orbitAngle; t.aimPitch = clampPitch(rig, -0.12);
       t.firing = 0.6;
       return;
     }
@@ -1918,15 +2038,21 @@ export class World implements HordeView {
       if (target !== t.beamTarget) t.beamRamp = 0;
       t.beamTarget = target;
     }
-    if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); return; }
+    if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); t.aimTarget = -1; return; }
     t.beamRamp = Math.min(3, t.beamRamp + dt * (0.6 + s.accel * 1.8));
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
-    t.aimYaw = Math.atan2(tx - t.x, tz - t.z);
-    t.aimPitch = Math.atan2(ty - my, hypot2(tx - t.x, tz - t.z));
+    // the lens swings fast but not instantly onto a new target; the beam always leaves the lens
+    t.aimTarget = target;
+    t.aimYaw = turnToward(t.aimYaw, Math.atan2(tx - t.x, tz - t.z), 2 * rig.yawRate * dt);
+    muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
+    t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, Math.atan2(ty - lp.py, Math.max(0.5, hypot2(tx - lp.px, tz - lp.pz)))), 2 * rig.pitchRate * dt);
+    muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
+    t.muzzleY = lp.y - t.y;
+    const lx = lp.x, ly = lp.y, lz = lp.z;
     t.firing = 0.5;
     if (t.overclock && tick) this.shotFired(t, 1);
-    const w = s.size * (0.6 + t.beamRamp * 0.35);
+    const w = s.size * (0.6 + t.beamRamp * 0.35) * (1 + 0.2 * oc);
     let ex = tx, ey = ty, ez = tz;
     if (s.pierce > 0) {
       // beam continues to full range, hitting everything on the line
@@ -1934,7 +2060,7 @@ export class World implements HordeView {
       ex = mx + ((tx - mx) / d) * range; ez = mz + ((tz - mz) / d) * range; ey = ty;
       this.lineDamage(t, mx, mz, ex, ez, 1, dps * dt * ramp * 0.6, tick);
     }
-    this.beams.push({ x0: mx, y0: my, z0: mz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: 0.6 + t.beamRamp * 0.3 });
+    this.beams.push({ x0: lx, y0: ly, z0: lz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + t.beamRamp * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
     if (tick) {
       if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp);
@@ -1946,7 +2072,8 @@ export class World implements HordeView {
       if (s.vortexEvery && ++t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(tx, ty, tz, 5, 3, s.damage, t.id);
     }
     // FRACTURE / VOLLEY on beams: the beam forks from the target to neighbours
-    const forks = (s.split > 0 ? s.split * s.splitDepth : 0) + (s.projectiles - 1);
+    const volley = s.projectiles - 1; // Volley forks get their own emitter crystals beside the lens
+    const forks = (s.split > 0 ? s.split * s.splitDepth : 0) + volley;
     if (forks > 0) {
       this.near(tx, tz, 8);
       let n = 0;
@@ -1955,7 +2082,11 @@ export class World implements HordeView {
         if (j === target) continue;
         if (n++ >= forks) break;
         const fx = this.eX[j], fy = this.hitY(j), fz = this.eZ[j];
-        this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 });
+        if (n <= volley) {
+          const side = (n & 1 ? 1 : -1) * rig.twinX * (1 + ((n - 1) >> 1) * 0.6);
+          muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp, side);
+          this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: fx, y1: fy, z1: fz, width: w * 0.7, element: t.recipe.element, intensity: 0.8 * glow, src: 1 });
+        } else this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 * glow, src: 2 });
         this.hurt(j, dps * dt * ramp * 0.5, t.recipe.element, t.id, false, 1, true);
         if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.12);
       }

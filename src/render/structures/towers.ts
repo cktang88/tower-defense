@@ -9,6 +9,7 @@ import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRin
 import { SpritePool } from './particles';
 import { loadKit } from './kit';
 import { hashStr } from './geo';
+import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
@@ -30,6 +31,9 @@ export interface TowerInst {
   hitPrev: number;
   wrecked: boolean;
   wispAcc: number;
+  /** muzzle contract (src/sim/muzzles.ts): the sim already turns the turret at its rig rate and spawns at
+   * the tip of this exact pose, so the model follows t.aimYaw / t.aimPitch 1:1 (no extra smoothing or bias) */
+  rig?: MuzzleSpec;
 }
 
 const _q = new THREE.Quaternion();
@@ -110,12 +114,13 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
   const d = inst.design;
   const k = 1 - Math.exp(-dt * 14);
   if (inst.head && d.aims) {
-    if (active) inst.yaw = angLerp(inst.yaw, aimYaw - inst.root.rotation.y, k);
+    if (active) inst.yaw = angLerp(inst.yaw, aimYaw - inst.root.rotation.y, inst.rig ? 1 : k); // aim hook: 1:1 with the sim rig
     inst.head.rotation.y = inst.yaw;
   }
   if (inst.pitch) {
-    const target = THREE.MathUtils.clamp(aimPitch + d.pitchBias, d.pitchMin, d.pitchMax);
-    if (active) inst.pitchA += (target - inst.pitchA) * k;
+    const r = inst.rig; // aim hook: the sim's pitch is already the clamped barrel elevation (mortar: launch angle)
+    const target = r ? THREE.MathUtils.clamp(aimPitch, r.pitchMin, r.pitchMax) : THREE.MathUtils.clamp(aimPitch + d.pitchBias, d.pitchMin, d.pitchMax);
+    if (active) inst.pitchA += (target - inst.pitchA) * (r ? 1 : k);
     else inst.pitchA += (d.pitchMin - 0.15 - inst.pitchA) * k * 0.3; // droop when disabled
     inst.pitch.rotation.x = -inst.pitchA;
   }
@@ -263,6 +268,7 @@ export class TowerRenderer {
 
   private add(t: Tower): TowerInst {
     const inst = instantiate(designTower(t.recipe, t.level, t.specs), undefined, this.shadows);
+    inst.rig = MUZZLE[t.recipe.delivery]; // aim / muzzle hook (src/sim/muzzles.ts)
     // vary the masonry orientation per tower so neighbours don't look stamped (keep the front sigil visible)
     if (!inst.design.aims) inst.root.rotation.y = ((hashStr(String(t.id)) % 5) - 2) * 0.25;
     else inst.root.rotation.y = (hashStr(String(t.id)) % 8) * (Math.PI / 4) * 0.25;
