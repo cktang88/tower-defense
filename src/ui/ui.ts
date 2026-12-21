@@ -1,5 +1,7 @@
+import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
+import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import type { Game } from '../game/game';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT,
@@ -7,6 +9,8 @@ import {
 } from '../sim/components';
 import { recipeCost, describeRecipe } from '../sim/recipe';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
+import { ASCENSIONS, MAX_ASCENSION, dailySeed } from '../game/run';
+import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
@@ -28,11 +32,23 @@ export interface UIState {
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
   root: HTMLElement;
+  private specHTML(t: Tower) {
+    const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
+    const tier = pendingSpecTier(t.level, t.specs);
+    const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${c.icon} ${esc(c.name)}</span>`).join('')}</div>` : '';
+    if (tier < 0) {
+      const next = SPEC_LEVELS[chosen.length];
+      return have + (next ? `<div style="font-size:12px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
+    }
+    return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier).map((sp) =>
+      `<button class="spec-card" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
+  }
+
   private els: Record<string, HTMLElement> = {};
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
-  onStart?: (opts: { continue?: boolean }) => void;
+  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string }) => void;
   onMenu?: () => void;
 
   constructor(game: Game, root: HTMLElement) {
@@ -116,7 +132,7 @@ export class UI {
       const t = w.towerById(this.state.selected);
       if (t) {
         const s = t.stats;
-        const evo = (t as unknown as { evolution?: string }).evolution;
+        const evo = t.evolution;
         const need = w.xpNeeded(t.level);
         this.set('towerpanel', `
           <h2>${ELEMENTS[t.recipe.element].icon} ${esc(ELEMENTS[t.recipe.element].name.split(' ')[0])}${t.recipe.element2 ? ` + ${esc(ELEMENTS[t.recipe.element2].name.split(' ')[0])}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
@@ -138,6 +154,7 @@ export class UI {
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
           <div style="font-size:11px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
+          ${this.specHTML(t)}
           <div class="btnrow">
             <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">▲ Level <i class="coin"></i>${g.levelCost(t)}</button>
             <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">⚡ Overclock</button>
@@ -219,12 +236,18 @@ export class UI {
 
   private menuHTML() {
     const g = this.game, m = g.meta;
+    const daily = dailySeed();
     return `<div data-screen id="menu" style="position:absolute;inset:0;display:grid;place-items:center"><div>
       <div class="logo">CATACLYSM<br>FOUNDRY</div>
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
       <div class="col">
         ${g.hasSave() ? '<button class="btn primary" data-act="continue">Continue Run</button>' : ''}
         <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">New Run</button>
+        ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
+          <button class="btn small" data-act="asc" data-arg="-1">−</button>
+          <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
+          <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
+        <button class="btn" data-act="daily">☀ Daily Rite <small style="color:var(--txt2)">${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>
         <button class="btn" data-act="screen" data-arg="foundry">The Foundry <small style="color:var(--rune)">(${m.essence} ✧)</small></button>
         <button class="btn" data-act="screen" data-arg="codex">Codex</button>
         <button class="btn" data-act="screen" data-arg="help">How to Play</button>
@@ -331,7 +354,21 @@ export class UI {
         <span>Relics</span><span>${r.relics.length}</span>
         <span>Essence earned</span><span>✧ ${r.essence}</span>
       </div>
-      <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
+      ${this.analyticsHTML()}
+      <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">↻ Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
+  }
+
+  private analyticsHTML() {
+    const g = this.game, w = g.world, s = w.stats, r = g.run;
+    const towers = [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 5);
+    const top = towers[0]?.damageDealt || 1;
+    const tRows = towers.map((t, i) => `<div class="an-row"><span>${i === 0 ? '👑 ' : ''}${esc(t.evolution ?? describeRecipe(t.recipe).split('·')[0])} <small>L${t.level}${t.specs?.length ? ' · ' + t.specs.map((x) => SPEC_BY_ID[x]?.icon).join('') : ''}</small></span>
+      <div class="an-bar"><div style="width:${(t.damageDealt / top) * 100}%;background:${ELC[t.recipe.element]}"></div></div><b>${fmt(t.damageDealt)}</b></div>`).join('');
+    const total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
+    const els = ALL_ELEMENTS.filter((e) => s.damageByElement[e] > 0).map((e) => `<div title="${e} ${Math.round((s.damageByElement[e] / total) * 100)}%" style="flex:${s.damageByElement[e]};background:${ELC[e]}"></div>`).join('');
+    return `<div class="analytics"><h3>Champions of the Foundry</h3>${tRows || '<i>No towers stood.</i>'}
+      <h3>Damage by element</h3><div class="el-strip">${els}</div>
+      <div class="an-meta">Seed ${r.seed} · ${esc(LAYOUT_NAMES[layoutIndex(r.seed)])}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.daily ? ` · Daily Rite ${r.daily}` : ''} · Gold earned ${fmt(s.goldEarned)}</div></div>`;
   }
 
   // ------------------------------------------------------------------ forge
@@ -405,6 +442,9 @@ export class UI {
     e.stopPropagation();
     switch (act) {
       case 'newrun': st.screen = 'game'; this.onStart?.({}); break;
+      case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined }); break;
+      case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
+      case 'asc': g.meta.asc = Math.max(0, Math.min(g.meta.ascension, MAX_ASCENSION, g.meta.asc + Number(arg))); break;
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;
       case 'tomenu': case 'menu': st.screen = 'menu'; this.onMenu?.(); break;
       case 'screen': st.screen = arg as UIState['screen']; break;
@@ -418,6 +458,7 @@ export class UI {
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
+      case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;
       case 'greed': g.setGreed(g.run.greed + Number(arg)); break;

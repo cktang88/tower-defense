@@ -1,6 +1,7 @@
 // The horde simulation. Pure TypeScript, deterministic per seed, no three.js.
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
+import { SPEC_BY_ID } from './specs';
 import { ENEMY_TYPES, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
@@ -129,6 +130,8 @@ export class World implements HordeView {
   eVuln = new Float32Array(MAX_ENEMIES); // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
+  /** Ascension difficulty multipliers (set by the game layer) */
+  diff = { hp: 1, speed: 1, leak: 1, adapt: 1 };
 
   // ---- spatial grid ----
   private cellStart = new Int32Array(GRID_N * GRID_N + 1);
@@ -188,7 +191,7 @@ export class World implements HordeView {
     const p = this.map.paths[path % this.map.paths.length];
     pathPoint(p, s, this.tmpP);
     const lane = (this.rnd() * 2 - 1) * (def.radius > 1.2 ? 0.8 : 2.3);
-    let hp = def.hp * hpMul;
+    let hp = def.hp * hpMul * this.diff.hp;
     if (affix & AFFIX.champion) hp *= 3;
     if (this.relics.bloodmoon) hp *= 1.25;
     this.eAlive[i] = 1;
@@ -213,7 +216,7 @@ export class World implements HordeView {
     this.eLane[i] = lane;
     this.eStun[i] = 0;
     this.eTimer[i] = this.rnd() * 3;
-    this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2);
+    this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2) * this.diff.speed;
     this.eArmor[i] = def.armor * (affix & AFFIX.champion ? 1.5 : 1);
     this.eHeld[i] = 0;
     this.eFx[i] = 0;
@@ -405,7 +408,7 @@ export class World implements HordeView {
 
   private leak(i: number) {
     const def = ENEMY_TYPES[this.eType[i]];
-    const lives = def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1);
+    const lives = Math.ceil(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak);
     this.lives -= lives;
     this.stats.leaked++;
     this.events.push({ t: 'leak', x: this.eX[i], y: this.eY[i], z: this.eZ[i], lives });
@@ -688,6 +691,8 @@ export class World implements HordeView {
 
   recompile(t: Tower) {
     t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
+    t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
+    for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
   }
 
   recompileAll() { for (const t of this.towers) this.recompile(t); }
@@ -784,6 +789,10 @@ export class World implements HordeView {
       this.shotFired(t, 0);
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
+      if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) {
+        const ti = target >= 0 ? target : this.pickTarget(t, range);
+        if (ti >= 0) this.meteor(t, this.eX[ti], this.eZ[ti], Math.max(4, s.aoe * 1.5), s.damage * 6, 1);
+      }
       switch (t.recipe.delivery) {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }

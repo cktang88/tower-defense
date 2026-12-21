@@ -111,7 +111,7 @@ export function adaptResistances(world: World): ElementId | null {
   for (const e of ALL_ELEMENTS) {
     const share = total > 0 ? world.waveDamage[e] / total : 0;
     const k = ELEMENT_INDEX[e];
-    if (share > 0.4 && e !== 'arcane') { world.adaptive[k] = Math.min(0.5, world.adaptive[k] + 0.1); adapted = e; }
+    if (share > 0.4 && e !== 'arcane') { world.adaptive[k] = Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt); adapted = e; }
     else world.adaptive[k] = Math.max(0, world.adaptive[k] - 0.05);
     world.waveDamage[e] = 0;
   }

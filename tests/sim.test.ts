@@ -120,3 +120,31 @@ test('recursive splitting cannon stays bounded', () => {
   assert.ok(peak <= 6000, `peak projectiles ${peak}`);
   assert.ok(w.stats.kills > 50, `kills ${w.stats.kills}`);
 });
+
+test('specialisations and permanent multipliers survive recompile', async () => {
+  const { SPEC_BY_ID, pendingSpecTier } = await import('../src/sim/specs');
+  const map = generateMap(3);
+  const w = new World(map, 3);
+  let x = 0, z = 0;
+  outer: for (let a = -60; a < 60; a += 3) for (let b = -40; b < 60; b += 3) if (canBuild(map, a, b)) { x = a; z = b; break outer; }
+  const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: ['split'], when: 'none', what: 'nova' }, x, z);
+  t.level = 6; w.recompile(t);
+  const base = t.stats.damage;
+  assert.equal(pendingSpecTier(t.level, t.specs), 0);
+  t.specs = ['barrage', 'ruin']; t.dmgMul = 1.5;
+  w.recompile(t);
+  assert.ok(Math.abs(t.stats.damage - base * 1.5 * 0.85) < 1e-6);
+  assert.equal(pendingSpecTier(t.level, t.specs), -1);
+  assert.ok(SPEC_BY_ID.cataclysm);
+});
+
+test('every layout is walkable and leaves room to build', () => {
+  for (const seed of [7, 2, 3, 5, 6, 9]) {
+    const map = generateMap(seed);
+    assert.equal(map.paths.length, 3);
+    let b = 0;
+    for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (canBuild(map, x, z)) b++;
+    assert.ok(b > 300, `seed ${seed} buildable ${b}`);
+    for (const p of map.paths) assert.ok(p.length > 120);
+  }
+});

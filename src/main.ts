@@ -106,9 +106,9 @@ class App {
     this.engine.renderer.setAnimationLoop((t) => this.frame(t));
   }
 
-  beginRun(o: { continue?: boolean }) {
+  beginRun(o: { continue?: boolean; seed?: number; daily?: string }) {
     const g = this.game;
-    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(flags.seed || undefined, { startWave: flags.wave || undefined });
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily });
     g.paused = flags.paused;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';

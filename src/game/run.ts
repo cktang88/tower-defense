@@ -93,6 +93,9 @@ export interface Meta {
   totalKills: number;
   achievements: string[];
   settings: { volume: number; shake: boolean; numbers: boolean; quality: string };
+  ascension: number; // highest Ascension unlocked
+  asc: number; // selected for the next run
+  daily: Record<string, number>; // best wave per daily seed
 }
 
 export type PartCat = 'delivery' | 'element' | 'mod' | 'when' | 'what';
@@ -107,7 +110,7 @@ export const STARTER_PARTS = [
 const META_KEY = 'cataclysm-foundry-meta-v1';
 
 export function loadMeta(): Meta {
-  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, shake: true, numbers: true, quality: 'high' } };
+  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, shake: true, numbers: true, quality: 'high' }, ascension: 0, asc: 0, daily: {} };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
     if (!raw) return base;
@@ -192,4 +195,40 @@ export function randomRecipe(rnd: () => number, unlocked: Set<string>, slots: nu
   for (let i = 0; i < n; i++) mods.push(pick('mod', ALL_MODS));
   const when = pick('when', ALL_WHEN);
   return { delivery: pick('delivery', ALL_DELIVERIES), element: pick('element', ALL_ELEMENTS), mods, when, what: pick('what', ALL_WHAT) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ascension: cumulative difficulty tiers unlocked by winning (Slay-the-Spire / BTD6 CHIMPS style)
+export const ASCENSIONS: { name: string; blurb: string }[] = [
+  { name: 'Thickened Blood', blurb: 'Enemies have +20% health.' },
+  { name: 'Swollen Ranks', blurb: 'Waves are 15% larger.' },
+  { name: 'Empty Coffers', blurb: 'Start with 30% less gold.' },
+  { name: 'Brittle Heart', blurb: 'Leaks cost 50% more integrity.' },
+  { name: 'Forced March', blurb: 'Enemies move 10% faster.' },
+  { name: 'Learning Horde', blurb: 'The horde adapts twice as fast (and up to 60%).' },
+  { name: 'Meagre Spoils', blurb: 'Drafts offer only 2 choices.' },
+  { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +25% health.' },
+  { name: 'No Interest', blurb: 'The treasury pays no interest.' },
+  { name: 'The Cataclysm', blurb: 'Waves are a further 30% larger and enemies 10% faster.' },
+];
+export const MAX_ASCENSION = ASCENSIONS.length;
+export function ascensionDiff(a: number) {
+  return {
+    hp: (a >= 1 ? 1.2 : 1) * (a >= 8 ? 1.25 : 1),
+    count: (a >= 2 ? 1.15 : 1) * (a >= 10 ? 1.3 : 1),
+    startGold: a >= 3 ? 0.7 : 1,
+    leak: a >= 4 ? 1.5 : 1,
+    speed: (a >= 5 ? 1.1 : 1) * (a >= 10 ? 1.1 : 1),
+    adapt: a >= 6 ? 2 : 1,
+    draftCards: a >= 7 ? -1 : 0,
+    interest: a < 9,
+    essence: 1 + 0.2 * a,
+  };
+}
+/** the same seed for everyone on a given (UTC) day */
+export function dailySeed(d = new Date()) {
+  const key = d.toISOString().slice(0, 10);
+  let h = 2166136261;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return { key, seed: (h >>> 0) % 1_000_000 + 2 };
 }

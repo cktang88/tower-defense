@@ -51,6 +51,9 @@ export interface Tower {
   beamTarget: number; // enemy index or -1
   beamRamp: number;
   mutation?: string;
+  evolution?: string;
+  dmgMul?: number; // permanent multiplier (mutation)
+  specs?: string[]; // specialisation ids, one per tier
   targetMode: 'first' | 'strong' | 'cluster' | 'last';
 }
 

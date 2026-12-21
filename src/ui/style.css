@@ -189,3 +189,26 @@ i.coin { display: inline-block; width: .78em; height: .78em; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff3b0, #f2c14e 40%, #a8701c 75%, #5a3a10); box-shadow: 0 0 4px #f2c14e88, inset 0 0 0 1px #6b4512; }
 i.coin.big { width: 1em; height: 1em; }
 .modal { z-index: 50; }
+/* specialisations */
+.spec-have { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.spec-have span { font-size: 12px; padding: 2px 7px; border: 1px solid #6b5230; border-radius: 3px; color: var(--gold-hi); background: #2a1d12; }
+.spec-pick { margin: 6px 0; padding: 6px; border: 1px solid var(--gold-hi); border-radius: 4px; background: linear-gradient(#2c1c10, #160e09); box-shadow: 0 0 14px #f2c14e44; animation: specpulse 1.6s ease-in-out infinite; }
+.spec-title { font-family: 'Cinzel'; color: var(--gold-hi); font-size: 13px; margin-bottom: 4px; }
+.spec-card { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 5px 8px; background: #1b130d; border: 1px solid #5a4428; color: var(--bone); cursor: pointer; border-radius: 3px; font: inherit; }
+.spec-card:hover { border-color: var(--gold-hi); background: #2a1d12; }
+.spec-card b { display: block; font-family: 'Cinzel'; font-size: 13px; color: var(--gold-hi); }
+.spec-card small { font-size: 12px; color: var(--txt2); }
+@keyframes specpulse { 50% { box-shadow: 0 0 22px #f2c14e88; } }
+
+/* ascension + analytics */
+.asc-row { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 14px; color: var(--bone); }
+.asc-row b { color: #ff6a5a; font-family: 'Cinzel'; }
+.analytics { margin: 10px 0; }
+.analytics h3 { font-size: 15px; margin: 8px 0 4px; color: var(--gold-hi); }
+.an-row { display: grid; grid-template-columns: 220px 1fr 70px; gap: 8px; align-items: center; font-size: 13px; margin: 2px 0; }
+.an-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-row b { text-align: right; color: var(--gold-hi); }
+.an-bar { height: 9px; background: #1a120c; border: 1px solid #3a2e22; }
+.an-bar div { height: 100%; }
+.el-strip { display: flex; height: 12px; border: 1px solid #3a2e22; }
+.an-meta { font-size: 12px; color: var(--txt2); margin-top: 6px; text-align: center; }

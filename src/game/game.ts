@@ -1,4 +1,5 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
+import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
@@ -10,6 +11,7 @@ import { mulberry32 } from '../sim/rng';
 import {
   RELIC_BY_ID, rollDraft, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
+  ascensionDiff, ASCENSIONS, MAX_ASCENSION,
 } from './run';
 
 export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
@@ -33,6 +35,8 @@ export interface RunState {
   waveTime: number;
   callEarlyBonus: number;
   log: { t: number; text: string; kind: 'info' | 'good' | 'bad' | 'epic' }[];
+  ascension: number;
+  daily: string | null; // daily rite date key
 }
 
 const MUTATIONS = [
@@ -77,7 +81,7 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = (Math.random() * 1e6) | 0, opts: { startWave?: number } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string } = {}) {
     this.biome = 'barrows';
     this.map = generateMap(seed, this.biome);
     this.world = new World(this.map, seed);
@@ -86,17 +90,33 @@ export class Game {
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
+      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null,
     };
+    const ad = ascensionDiff(this.run.ascension);
+    this.world.diff = { hp: ad.hp, speed: ad.speed, leak: ad.leak, adapt: ad.adapt };
+    this.world.gold = Math.round(this.world.gold * ad.startGold);
+    this.run.plan = this.planFor(1, seed);
     while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
     if (opts.startWave && opts.startWave > 1) {
       this.run.wave = opts.startWave - 1;
       this.world.gold += 250 * opts.startWave;
-      this.run.plan = planWave(opts.startWave, seed);
+      this.run.plan = this.planFor(opts.startWave, seed);
       this.biome = (['barrows', 'frost', 'inferno'] as BiomeId[])[Math.min(2, Math.floor((opts.startWave - 1) / WAVES_PER_ACT))];
     }
     this.meta.runs++;
     saveMeta(this.meta);
     this.emit();
+  }
+
+  /** wave plan with Ascension scaling applied */
+  planFor(n: number, seed: number, greed = 0) {
+    const plan = planWave(n, seed, greed);
+    const c = ascensionDiff(this.run?.ascension ?? 0).count;
+    if (c !== 1) {
+      for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
+      plan.total = plan.groups.reduce((s2, gr) => s2 + gr.count, 0);
+    }
+    return plan;
   }
 
   recipeUnlocked(r: Recipe, set = this.run.unlocked) {
@@ -114,7 +134,7 @@ export class Game {
     const r = this.run;
     if (r.phase !== 'build' && r.phase !== 'wave') return;
     const n = this.nextWaveNumber;
-    const plan = planWave(n, r.seed, r.greed);
+    const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
     launchWave(this.world, plan);
     r.plan = plan;
@@ -138,7 +158,7 @@ export class Game {
 
   setGreed(n: number) {
     this.run.greed = Math.max(0, Math.min(5, n));
-    this.run.plan = planWave(this.nextWaveNumber, this.run.seed, this.run.greed);
+    this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed, this.run.greed);
     this.emit();
   }
 
@@ -153,7 +173,7 @@ export class Game {
     r.greed = 0;
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
-    const interest = Math.min(60, Math.floor(this.world.gold * 0.05));
+    const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
     if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
       r.phase = 'victory';
@@ -168,9 +188,9 @@ export class Game {
     if (!silent) {
       r.phase = 'draft';
       r.rerolls = 0;
-      r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0);
+      r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0, ascensionDiff(r.ascension).draftCards);
     }
-    r.plan = planWave(this.nextWaveNumber, r.seed);
+    r.plan = this.planFor(this.nextWaveNumber, r.seed);
     this.autosave();
   }
 
@@ -205,7 +225,7 @@ export class Game {
     if (this.world.gold < cost || !r.draft) return;
     this.world.gold -= cost;
     r.rerolls++;
-    r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, r.rerolls);
+    r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, r.rerolls, ascensionDiff(r.ascension).draftCards);
     this.emit();
   }
   skipDraft() {
@@ -238,9 +258,10 @@ export class Game {
 
   private discover(t: Tower) {
     const evo = evolutionOf(t.recipe);
-    (t as Tower & { evolution?: string }).evolution = evo?.name;
+    const had = t.evolution;
+    t.evolution = evo?.name;
+    if (had !== t.evolution) this.world.recompile(t);
     if (evo) {
-      t.stats.damage *= 1.25;
       if (!this.meta.evolutions.includes(evo.id)) {
         this.meta.evolutions.push(evo.id);
         saveMeta(this.meta);
@@ -324,9 +345,21 @@ export class Game {
     const m = extra[Math.floor(rnd() * extra.length)];
     t.recipe.mods.push(m);
     t.mutation = MUTATIONS[Math.floor(rnd() * MUTATIONS.length)];
+    t.dmgMul = (t.dmgMul ?? 1) * 1.5;
     this.world.recompile(t);
-    t.stats.damage *= 1.5;
     this.toast(`Mutation: ${MODS[m].name} + ${t.mutation}`, 'epic');
+    this.emit();
+  }
+
+  /** pick a specialisation for the tier the tower has reached (levels 3 / 6 / 9) */
+  chooseSpec(id: number, specId: string) {
+    const t = this.world.towerById(id);
+    const sp = SPEC_BY_ID[specId];
+    if (!t || !sp || pendingSpecTier(t.level, t.specs) !== sp.tier) return;
+    t.specs = [...(t.specs ?? []), specId];
+    this.world.recompile(t);
+    this.world.events.push({ t: 'levelup', towerId: t.id });
+    this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic');
     this.emit();
   }
 
@@ -421,8 +454,14 @@ export class Game {
   private endRun(win: boolean) {
     const r = this.run;
     const bonus = win ? 100 : 0;
-    const mul = r.relics.includes('bloodmoon') ? 1.5 : 1;
+    const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence;
     const earned = Math.round((r.essence + bonus) * mul);
+    if (win && r.ascension >= this.meta.ascension && r.ascension < MAX_ASCENSION) {
+      this.meta.ascension = r.ascension + 1;
+      this.toast(`Ascension ${r.ascension + 1} unlocked: ${ASCENSIONS[r.ascension].name}`, 'epic');
+    }
+    if (r.daily) this.meta.daily[r.daily] = Math.max(this.meta.daily[r.daily] ?? 0, win ? TOTAL_WAVES + 1 : r.wave);
+    if (win && r.ascension >= 5) this.meta.achievements = [...new Set([...this.meta.achievements, 'Ascendant'])];
     this.meta.essence += earned;
     r.essence = earned;
     this.meta.bestWave = Math.max(this.meta.bestWave, r.wave);
@@ -456,8 +495,8 @@ export class Game {
         v: 1, seed: r.seed, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives,
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
-        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t) })),
-        stats: w.stats,
+        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul })),
+        stats: w.stats, ascension: r.ascension, daily: r.daily,
       }));
     } catch { /* ignore */ }
   }
@@ -469,7 +508,7 @@ export class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const s = JSON.parse(raw);
-      this.newRun(s.seed);
+      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
@@ -480,12 +519,12 @@ export class Game {
       Object.assign(w.stats, s.stats);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
-        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode;
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul;
         (t as Tower & { invested?: number }).invested = tt.invested;
         w.recompile(t);
         this.discover(t);
       }
-      r.plan = planWave(this.nextWaveNumber, r.seed);
+      r.plan = this.planFor(this.nextWaveNumber, r.seed);
       this.meta.runs--; // newRun counted it
       this.emit();
       return true;

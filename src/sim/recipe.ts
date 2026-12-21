@@ -37,6 +37,7 @@ export interface TowerStats {
   slots: number;
   elements: ElementId[];
   dps: number; // rough paper DPS shown in the forge
+  cataclysmEvery: number; // 0 = off (spec)
 }
 
 export function recipeCost(r: Recipe): number {
@@ -121,7 +122,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
-    dps,
+    dps, cataclysmEvery: 0,
   };
 }
 
