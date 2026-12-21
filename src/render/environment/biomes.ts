@@ -50,6 +50,8 @@ export interface BiomeStyle {
   abyssA: number; // deep colour
   abyssB: number; // bright glow
   abyssIntensity: number;
+  /** fog tint on the mountain skirt beyond the board (darker shadow haze instead of pale fog) */
+  farShadow: number;
   lava: boolean;
   wallGlow: number; // emissive glow colour on gorge walls
   particle: number; // rising mist / embers colour
@@ -85,7 +87,7 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     rock: 0x7d776c, rockDark: 0x4a4640, rockWarm: 0x8a7558,
     road: 0x8f7a5a, roadDark: 0x5c4b36, cobble: 0x8e8578,
     snow: 0, snowColor: 0xe8eef5, peakSnow: 0.9, ash: 0, ashColor: 0x3a3634, lavaCracks: 0,
-    abyssA: 0x140c2c, abyssB: 0x7a4cf0, abyssIntensity: 1.35, lava: false, wallGlow: 0x5a3cc0,
+    abyssA: 0x140c2c, abyssB: 0x7a4cf0, abyssIntensity: 1.35, farShadow: 0x2c2e38, lava: false, wallGlow: 0x5a3cc0,
     particle: 0xb49cff,
     torch: 0xff8a2b, rune: 0x7cffd0, portalA: 0x9cff6e, portalB: 0x2a0a4a,
     tuftA: 0x5a7a2c, tuftB: 0x9a9a48, tuftDensity: 1,
@@ -107,7 +109,7 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     rock: 0x6f7682, rockDark: 0x3c4250, rockWarm: 0x6a6670,
     road: 0x6a625a, roadDark: 0x3c3a3e, cobble: 0x6c7078,
     snow: 0.85, snowColor: 0xd6dee9, peakSnow: 1, ash: 0, ashColor: 0x3a3634, lavaCracks: 0,
-    abyssA: 0x0a1a30, abyssB: 0x4fc8f0, abyssIntensity: 0.75, lava: false, wallGlow: 0x3a90d0,
+    abyssA: 0x0a1a30, abyssB: 0x4fc8f0, abyssIntensity: 0.75, farShadow: 0x22304a, lava: false, wallGlow: 0x3a90d0,
     particle: 0xd8f4ff,
     torch: 0xff9a3c, rune: 0x6fe8ff, portalA: 0x6fe8ff, portalB: 0x0a1a40,
     tuftA: 0x8a8a6a, tuftB: 0xb4ae86, tuftDensity: 0.2,
@@ -119,7 +121,7 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     cloudColor: 0x5a1e16, cloudShadow: 0x1a0a0c, cloudCover: 0.8,
     sunAzimuth: -2.7, sunElevation: 0.85, sunDisk: 0xff9050,
     sunColor: 0xff9a68, sunIntensity: 3.2,
-    hemiSky: 0x4a4458, hemiGround: 0x3a2018, hemiIntensity: 0.85,
+    hemiSky: 0x56506a, hemiGround: 0x4a2a20, hemiIntensity: 1.15,
     backColor: 0x4a5cff, backIntensity: 0.4,
     exposure: 1.05,
     fogColor: 0x2a1614, fogDensity: 0.0032,
@@ -129,7 +131,7 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     rock: 0x46423f, rockDark: 0x1e1d1e, rockWarm: 0x4e3e34,
     road: 0x6e645c, roadDark: 0x34302c, cobble: 0x6a645e,
     snow: 0, snowColor: 0xe8eef5, peakSnow: 0, ash: 0.6, ashColor: 0x4a4846, lavaCracks: 1,
-    abyssA: 0x2a0600, abyssB: 0xff6a10, abyssIntensity: 2.6, lava: true, wallGlow: 0xff4a10,
+    abyssA: 0x2a0600, abyssB: 0xff6a10, abyssIntensity: 2.6, farShadow: 0x24181a, lava: true, wallGlow: 0xff4a10,
     particle: 0xff9a30,
     torch: 0xff6a20, rune: 0xff3a1a, portalA: 0xff4a10, portalB: 0x200404,
     tuftA: 0x4a3a2a, tuftB: 0x6a4a30, tuftDensity: 0.35,

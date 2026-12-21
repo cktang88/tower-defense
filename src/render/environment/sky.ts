@@ -2,11 +2,12 @@
 // and a distance + height fog node (low mist pools in valleys and takes the abyss colour in the gorge).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, positionLocal, positionWorld, positionView, normalize, dot, max, pow, mix, exp, clamp, fog,
+  float, vec2, vec3, positionLocal, positionWorld, positionView, normalize, dot, max, pow, mix, exp, clamp, fog, abs,
 } from 'three/tsl';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, type N } from './tsl';
+import { MAP_HALF } from '../../sim/map';
 
 export interface SkyRig {
   group: THREE.Group;
@@ -112,7 +113,11 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA).mul(1.5), col(S.abyssB).mul(S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2), ss(-9, -21, py)), ss(-1, -6, py));
   const total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
   const fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
-  (scene as any).fogNode = fog(fcol, total);
+  // beyond the board edge the fog leans to a darker shadow haze so the skirt mountains read as
+  // receding rock rather than a flat pale wedge
+  const edgeOut: N = max(abs(positionWorld.x), abs(positionWorld.z)).sub(MAP_HALF);
+  const fcol2: N = mix(fcol, col(S.farShadow), ss(-5, 70, edgeOut).mul(0.75).mul(float(1).sub(ss(-2, -10, py))));
+  (scene as any).fogNode = fog(fcol2, total);
   engine.renderer.toneMappingExposure = S.exposure;
 
   return {

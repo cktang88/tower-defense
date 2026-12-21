@@ -70,6 +70,25 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
   const n = Math.round((EXT * 2) / STEP) + 1;
   const pos: number[] = [], nor: number[] = [], misc: number[] = [];
   const seed = map.seed;
+  // spawn ends of every path: the mountains open into low passes there so the horde isn't hidden
+  // behind a wall of fogged rock when the camera looks out towards a portal
+  const spawns = map.paths.map((p) => {
+    const sx = p.pts[0], sz = p.pts[1];
+    const l = Math.hypot(sx, sz) || 1;
+    return { x: sx, z: sz, dx: sx / l, dz: sz / l };
+  });
+  const passAt = (x: number, z: number) => {
+    let k = 0;
+    for (const sp of spawns) {
+      const rx = x - sp.x, rz = z - sp.z;
+      const along = rx * sp.dx + rz * sp.dz;
+      const lat = Math.abs(rx * sp.dz - rz * sp.dx);
+      const w = 38 + Math.max(0, along) * 0.35;
+      const v = Math.exp(-((lat / w) ** 2)) * sstep(-40, 10, along) * (1 - sstep(170, 300, along));
+      k = Math.max(k, v);
+    }
+    return k;
+  };
   const hfun = (x: number, z: number) => {
     const cx = cl(x, -MAP_HALF, MAP_HALF), cz = cl(z, -MAP_HALF, MAP_HALF);
     const base = L.hAt(cx, cz);
@@ -84,6 +103,7 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     // inferno: lower jagged ash ranges; frost: tall
     if (style.id === 'inferno') m *= 0.75;
     if (style.id === 'frost') m *= 1.12;
+    m *= 1 - passAt(x, z) * 0.72;
     const h = base + (m - base) * t;
     // dip slightly under the board edge so the board mesh always wins the overlap
     return out < 0 ? base - 0.6 : h;
@@ -201,7 +221,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   rock = rock.mul(ss(0.5, 0.75, lf).mul(ss(1.0, 0.8, lf)).mul(cliff).mul(0.1).add(1));
   const band: N = tint;
   // depth darkening into the gorge
-  rock = rock.mul(mix(float(1), float(0.4), ss(-2, CHASM_FLOOR, P.y)));
+  rock = rock.mul(mix(float(1), float(S.lava ? 0.62 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
 
   let albedo: N = mix(ground, rock, rockAmt);
 
@@ -306,6 +326,12 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
     const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.07, 0.0, cr.y));
     emi = emi.add(lavaC.mul(crack.add(halo)).mul(away).mul(pulse).mul(3.0 * S.lavaCracks));
+    // faint molten seams along some strata boundaries of the cliffs, broken up, stronger lower down
+    const seam: N = float(1).sub(crevice).pow(3).mul(cliff).mul(ss(0.5, 0.72, tint2)).mul(ss(0.38, 0.62, det))
+      .mul(ss(8, -14, P.y).mul(0.75).add(0.25));
+    emi = emi.add(col(0xff4a10).mul(seam).mul(pulse).mul(0.55 * S.lavaCracks));
+    // lift the black floor: a faint warm ambient so shadowed basalt reads ~#1a1412, never pure black
+    emi = emi.add(col(0x1a1412).mul(0.9));
     // the cracks themselves are black-hot crust around the glow
     m.colorNode = albedo.mul(float(1).sub(ss(0.3, 0.05, cr.y).mul(patch).mul(away).mul(0.6)));
   }

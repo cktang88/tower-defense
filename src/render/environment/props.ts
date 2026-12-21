@@ -102,11 +102,16 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       if (nearChasm(x, z, 5) || fortressDist(x, z) < FORTRESS.r + 3 || !inBoard(x, z, 6)) continue;
       // edge stones every ~1.4m both sides, with gaps
       if (i % 2 === 0) for (const sd of [-1, 1]) {
-        if (rnd() < (S.snow > 0 ? 0.12 : 0.3)) continue;
-        const d = (S.snow > 0 ? 3.15 : 3.3) + rnd() * 0.5;
+        // half density; stay tight to the road edge (half-width ~3 m + 1 m) so they line it, never litter fields
+        if (rnd() < (S.snow > 0 ? 0.56 : 0.65)) continue;
+        const d = 3.1 + rnd() * 0.45;
         const ex = x + nx * d * sd, ez = z + nz2 * d * sd;
-        if (L.roadDistAt(ex, ez) < 2.9) continue;
-        edges.push(at(ex, ez, 0.7 + rnd() * 0.6, { ry: Math.atan2(tx, tz) + (rnd() - 0.5) * 0.5, tilt: (rnd() - 0.5) * 0.2 }));
+        const rd = L.roadDistAt(ex, ez);
+        if (rd < 2.9 || rd > 4.0) continue;
+        const es = 0.7 + rnd() * 0.6;
+        const inst = at(ex, ez, es, { ry: Math.atan2(tx, tz) + (rnd() - 0.5) * 0.5, tilt: (rnd() - 0.5) * 0.2 });
+        if (S.snow > 0) inst.y -= 0.6 * 0.23 * es; // sunk ~60% into the snow
+        edges.push(inst);
       }
       if (s - lastBrazier > 24 && fbm(x * 0.05, z * 0.05, seed + 2) > 0.35) {
         const d = 4.7;
