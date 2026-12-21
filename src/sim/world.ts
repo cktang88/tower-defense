@@ -124,6 +124,7 @@ export class World implements HordeView {
   eLastTower = new Int32Array(MAX_ENEMIES);
   eDmgAcc = new Float32Array(MAX_ENEMIES); eDmgT = new Float32Array(MAX_ENEMIES); eDmgCrit = new Uint8Array(MAX_ENEMIES);
   eGoldMul = new Float32Array(MAX_ENEMIES);
+  eVuln = new Float32Array(MAX_ENEMIES); // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
   aliveCount = 0;
 
@@ -158,7 +159,7 @@ export class World implements HordeView {
   adaptive = new Float32Array(7); // extra resistance per element from adaptive waves
   stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, goldEarned: 0 };
   waveDamage = newDmgRecord();
-  spawnQueue: SpawnOrder[] = [];
+  spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   spawnClock = 0;
   essenceDrops = 0; // elite cores harvested this wave
 
@@ -216,6 +217,7 @@ export class World implements HordeView {
     this.eLastTower[i] = -1;
     this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
     this.eGoldMul[i] = 1;
+    this.eVuln[i] = 0;
     if (i >= this.eCount) this.eCount = i + 1;
     this.aliveCount++;
     return i;
@@ -258,6 +260,7 @@ export class World implements HordeView {
         if (this.ePoisonT[i] <= 0) this.ePoison[i] = 0;
       }
       if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
+      if (this.eVuln[i] > 0) this.eVuln[i] -= dt;
 
       // ---- affixes ----
       const aff = this.eAffix[i];
@@ -476,6 +479,7 @@ export class World implements HordeView {
     }
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
+    if (this.eVuln[i] > 0) dmg *= 1.3;
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
     if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) return 0; // phased
     if (this.eShield[i] > 0) {
@@ -503,6 +507,8 @@ export class World implements HordeView {
   private applyStatus(i: number, element: ElementId, dmg: number, power = 1) {
     if (!this.eAlive[i]) return;
     const def = ENEMY_TYPES[this.eType[i]];
+    this.react(i, element, dmg);
+    if (!this.eAlive[i]) return;
     switch (element) {
       case 'fire':
         this.eBurnDps[i] = Math.max(this.eBurnDps[i] * (this.eBurn[i] > 0 ? 1 : 0), dmg * 0.35 * power);
@@ -538,6 +544,29 @@ export class World implements HordeView {
       case 'arcane': this.eFx[i] |= 32; break;
       case 'gold': this.eGoldMul[i] += 0.5; this.eFx[i] |= 64; break;
     }
+  }
+
+  /**
+   * Element reactions (research: Spellsmith / Magicka style). Mixed builds and grafts are rewarded:
+   *  Steam      fire on chilled/frozen, or frost on burning → +30% damage taken for 3s
+   *  Gauss      lightning on an airborne enemy → +80% bonus hit and slammed back down (fall damage)
+   *  Combustion fire on venom → venom detonates for 2s of its dps in a 3m burst
+   *  Brittle    gravity/explosions on frozen → instant shatter (handled by +50% frozen bonus + kill)
+   *  Midas Rot  gold on venom → venom also adds gold value
+   */
+  private react(i: number, element: ElementId, dmg: number) {
+    if (element === 'fire' && (this.eChill[i] > 0.5 || this.eFrozen[i] > 0)) { this.eVuln[i] = 3; this.eChill[i] *= 0.5; }
+    else if (element === 'frost' && this.eBurn[i] > 0) { this.eVuln[i] = 3; this.eBurn[i] *= 0.5; }
+    else if (element === 'lightning' && this.eAir[i] && this.eVy[i] > -20) {
+      this.eVy[i] = -26;
+      this.hurt(i, dmg * 0.8, 'lightning', this.eLastTower[i], false, 6, true);
+    } else if (element === 'fire' && this.ePoison[i] > 0 && this.rnd() < 0.25) {
+      const burst = this.ePoison[i] * 2;
+      this.ePoison[i] *= 0.5;
+      this.events.push({ t: 'explode', x: this.eX[i], y: this.hitY(i), z: this.eZ[i], element: 'poison', radius: 3 });
+      const hits = this.near(this.eX[i], this.eZ[i], 3).slice();
+      for (const j of hits) this.hurt(j, burst, 'fire', this.eLastTower[i], false, 6, true);
+    } else if (element === 'gold' && this.ePoison[i] > 0) this.eGoldMul[i] += 0.25;
   }
 
   private kill(i: number, element: ElementId, towerId: number, gen: number, fell: boolean) {
@@ -1406,9 +1435,11 @@ export class World implements HordeView {
     this.beams.length = 0;
     // spawner
     this.spawnClock += dt;
-    while (this.spawnQueue.length && this.spawnQueue[0].at <= this.spawnClock) {
-      const o = this.spawnQueue.shift()!;
-      if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { this.spawnQueue.unshift(o); o.at += 0.25; break; }
+    // spawnQueue is sorted by time DESCENDING so the next order is popped from the end in O(1)
+    const q = this.spawnQueue;
+    while (q.length && q[q.length - 1].at <= this.spawnClock) {
+      const o = q.pop()!;
+      if (this.spawn(o.type, o.path, o.affix, o.hpMul) < 0) { o.at += 0.25; q.push(o); break; }
     }
     this.rebuildGrid();
     this.updateEnemies(dt);

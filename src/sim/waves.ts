@@ -96,9 +96,8 @@ export function launchWave(world: World, plan: WavePlan) {
       orders.push({ type, affix: g.affix, path: g.path, at: world.spawnClock + g.start + k * g.interval, hpMul: plan.hpMul * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
     }
   }
-  orders.sort((a, b) => a.at - b.at);
-  world.spawnQueue.push(...orders);
-  world.spawnQueue.sort((a, b) => a.at - b.at);
+  for (const o of orders) world.spawnQueue.push(o);
+  world.spawnQueue.sort((a, b) => b.at - a.at);
   world.waveGoldMul = plan.goldMul;
 }
 
