@@ -452,3 +452,18 @@ i.coin.big { width: 1.3em; height: 1.3em; }
   #wavepanel { width: 290px; }
   #towerpanel { max-height: calc(100cqh - 240px); width: 300px; }
 }
+
+/* run start: battlefield cards (plate thumbnail in a socketed bronze frame) */
+.mapgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 6px; }
+.mapcard h3 { line-height: 1.1; }
+.mapcard { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 2px 2px 4px;
+  border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; transition: transform 0.12s, filter 0.12s; }
+.mapcard:hover { transform: translateY(-4px); filter: brightness(1.15) drop-shadow(0 0 10px #ff8a2a77); }
+.mapcard .thumb { width: 112px; height: 112px; padding: 6px; border-style: solid; border-width: 10px; border-image: var(--frame-card) var(--frame-card-slice) / 18px stretch; }
+.mapimg { display: grid; place-items: center; width: 100%; height: 100%; background: var(--map) center / cover no-repeat; }
+.mapimg.random { background: var(--tex-leather) center / 256px 256px; }
+.mapimg.random .gi { width: 64px; height: 64px; }
+.mapcard h3 { font-size: 16px; color: var(--gold-hi); }
+.mapcard p { margin: 0; font-size: 14px; color: var(--bone); line-height: 1.25; flex: 1; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.mapcard .roads { font-family: 'Cinzel'; font-size: 14px; color: var(--txt2); display: flex; gap: 4px; align-items: center; }
+.mapcard .roads .gi { width: 18px; height: 18px; }

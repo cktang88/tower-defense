@@ -687,6 +687,20 @@ def bake_smoke():
     save('smoke', rgb, a, q=85)
     CSS.append(f'--smoke: {css_url("smoke")};')
 
+def bake_maps():
+    """Map picker thumbnails from the top-down plates in docs/screenshots/map-<n>-<slug>.png (vignetted, 1x 128)."""
+    d = os.path.join(ROOT, 'docs', 'screenshots')
+    os.makedirs(os.path.join(OUT, 'maps'), exist_ok=True)
+    S = 256
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S - 0.5
+    vig = 1 - np.clip(np.sqrt(x * x + y * y) / 0.7, 0, 1) ** 2.4 * 0.75
+    for f in sorted(os.listdir(d)):
+        parts = f[:-4].split('-')
+        if not (f.startswith('map-') and f.endswith('.png') and parts[1].isdigit()): continue
+        im = Image.open(os.path.join(d, f)).convert('RGB').resize((S, S), Image.LANCZOS)
+        rgb = np.asarray(im, np.float32) / 255 * vig[..., None]
+        save(f'map-{parts[1]}', rgb, q=84, sub='maps')
+
 def bake_vignette():
     S = 512
     y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S - 0.5
@@ -754,7 +768,7 @@ def bake_icons(names=None):
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
-         'gems': bake_gems, 'smoke': bake_smoke, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons}
+         'gems': bake_gems, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():

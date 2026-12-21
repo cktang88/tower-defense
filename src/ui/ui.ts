@@ -3,7 +3,7 @@ import type { Tower } from '../sim/types';
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { CORES, CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
-import type { Game } from '../game/game';
+import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT,
   type Recipe, type ElementId, type ModId,
@@ -11,7 +11,7 @@ import {
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
-import { LAYOUT_NAMES, layoutIndex } from '../sim/map';
+import { LAYOUT_NAMES } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
@@ -36,7 +36,7 @@ export interface UIState {
   arming: string | null; // ability id
   grafting: number | null; // source tower id
   forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number } } | null;
-  screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help';
+  screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
   codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements';
 }
 
@@ -71,7 +71,7 @@ export class UI {
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
-  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string }) => void;
+  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string; layout?: number }) => void;
   onMenu?: () => void;
 
   constructor(game: Game, root: HTMLElement) {
@@ -342,6 +342,7 @@ export class UI {
     else if (st.screen === 'foundry') html = this.foundryHTML();
     else if (st.screen === 'settings') html = this.settingsHTML();
     else if (st.screen === 'help') html = this.helpHTML();
+    else if (st.screen === 'maps') html = this.mapsHTML();
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
     else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = this.endHTML();
     else if (st.forge?.open) html = this.forgeHTML();
@@ -369,6 +370,19 @@ export class UI {
       </div></div>
       <div class="foot">Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length}</div>
     </div></div>`;
+  }
+
+  /** run start: choose the battlefield (daily rites keep the seed's own layout) */
+  private mapsHTML() {
+    const card = (arg: string, img: string, name: string, blurb: string, roads: string) =>
+      `<div class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(blurb)}"><div class="thumb">${img}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p><div class="roads">${roads}</div></div>`;
+    const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${import.meta.env.BASE_URL}assets/ui/maps/map-${m.id}.webp') 1x, url('${import.meta.env.BASE_URL}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
+      m.name, m.blurb, `${icon('militia')} ${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
+    const rnd = card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'The seed picks the battlefield.', `${icon('reroll')} any`);
+    return `<div class="panel" data-screen style="width:1080px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
+      <h1>Choose the Battlefield</h1>
+      <p class="lore" style="text-align:center">Where will the Foundry make its stand? Curving roads, loops and crossings decide where your towers earn their keep.</p>
+      <div class="mapgrid">${maps}${rnd}</div></div>`;
   }
 
   private helpHTML() {
@@ -506,7 +520,7 @@ export class UI {
     const els = ALL_ELEMENTS.filter((e) => s.damageByElement[e] > 0).map((e) => `<div title="${e} ${Math.round((s.damageByElement[e] / total) * 100)}%" style="flex:${s.damageByElement[e]};background:${ELC[e]}"></div>`).join('');
     return `<div class="analytics"><h3>Champions of the Foundry</h3>${tRows || '<i>No towers stood.</i>'}
       <h3>Damage by element</h3><div class="el-strip">${els}</div>
-      <div class="an-meta">Seed ${r.seed} · ${esc(LAYOUT_NAMES[layoutIndex(r.seed)])}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.daily ? ` · Daily Rite ${r.daily}` : ''} · Gold earned ${fmt(s.goldEarned)}</div></div>`;
+      <div class="an-meta">Seed ${r.seed} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.daily ? ` · Daily Rite ${r.daily}` : ''} · Gold earned ${fmt(s.goldEarned)}</div></div>`;
   }
 
   // ------------------------------------------------------------------ forge
@@ -586,8 +600,9 @@ export class UI {
     const g = this.game, st = this.state;
     e.stopPropagation();
     switch (act) {
-      case 'newrun': st.screen = 'game'; this.onStart?.({}); break;
-      case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined }); break;
+      case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
+      case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
+      case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined, layout: g.run.daily ? undefined : g.run.layout }); break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'asc': g.meta.asc = Math.max(0, Math.min(g.meta.ascension, MAX_ASCENSION, g.meta.asc + Number(arg))); break;
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;

@@ -1,6 +1,6 @@
 // UI-only harness: the real Game sim + DOM UI over a still of the battlefield, no 3D renderer (rung 2 for the UI).
 //   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
-// ?s= menu | hud | wave | tower | forge | draft | road | boss | codex | foundry | settings | help | defeat | victory
+// ?s= menu | maps | hud | wave | tower | forge | draft | road | boss | codex | foundry | settings | help | defeat | victory
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/700.css';
 import '@fontsource/cinzel/900.css';
@@ -36,7 +36,7 @@ function run(sec: number) { for (let t = 0; t < sec; t += 0.05) game.update(0.05
 
 ui.state.screen = 'game';
 if (s === 'menu') ui.state.screen = 'menu';
-else if (['codex', 'foundry', 'settings', 'help'].includes(s)) ui.state.screen = s as 'codex';
+else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
 else {
   build(['hud', 'draft', 'road'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;
