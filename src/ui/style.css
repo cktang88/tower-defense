@@ -328,18 +328,19 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #forge .panel { width: 1180px; }
 #forge h1 { font-size: 26px; padding-bottom: 8px; }
 #forge .forge-summary { margin-top: 4px; }
+#forge .forge-actions { position: sticky; bottom: -6px; z-index: 3; justify-content: flex-end; padding: 6px 0; margin-top: 4px; background: var(--tex-iron) 0 0 / 256px 256px; }
 .forge-intro { text-align: center; color: var(--txt2); font-size: 15px; }
 .forge-grid { display: grid; grid-template-columns: 1fr 1fr 1.55fr 1fr; gap: 12px; margin-top: 6px; }
 .forge-col h3 { font-size: 15px; color: var(--gold-hi); padding-bottom: 8px; margin-bottom: 6px; background: var(--divider) center bottom / 100% 8px no-repeat; }
-.runes { display: flex; flex-wrap: wrap; gap: 6px 3px; padding-bottom: 6px; }
-.rune { position: relative; display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 14px; min-width: 0; flex: 1 1 112px; color: var(--bone); min-height: 34px; line-height: 1.05;
+.runes { display: flex; flex-wrap: wrap; gap: 9px 3px; padding-top: 6px; }
+.rune { position: relative; display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 14px; min-width: 0; flex: 1 1 112px; color: var(--bone); min-height: 34px; line-height: 1.05; padding-top: 5px;
   border-style: solid; border-width: 9px; border-image: var(--btn) var(--btn-slice) fill / 9px stretch; }
 .rune:hover { border-image-source: var(--btn-hover); }
 .rune .g { display: grid; place-items: center; }
 .rune .g .gi { width: 24px; height: 24px; }
-.rune > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-/* the price hangs under the chip like a stamped tag */
-.rune .c { position: absolute; right: 4px; bottom: -10px; color: var(--goldel); font-family: 'Cinzel'; font-weight: 700; font-size: 14px; line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; gap: 1px; text-shadow: 0 1px 1px #000, 0 0 3px #000, 0 0 3px #000; }
+.rune > span:nth-child(2) { flex: 1; min-width: 0; hyphens: auto; }
+/* the price is stamped on the chip's top rim, clear of the name */
+.rune .c { position: absolute; left: 24px; top: -10px; color: var(--goldel); font-family: 'Cinzel'; font-weight: 700; font-size: 14px; line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; gap: 1px; text-shadow: 0 1px 1px #000, 0 0 3px #000, 0 0 3px #000; }
 .rune .c .gi { width: 16px; height: 16px; }
 .rune::after { content: ''; position: absolute; top: -8px; right: -8px; width: 13px; height: 13px; background: var(--gem-0) center / contain no-repeat; }
 .rune.r1::after { background-image: var(--gem-1); } .rune.r2::after { background-image: var(--gem-2); } .rune.r3::after { background-image: var(--gem-3); }

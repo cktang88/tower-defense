@@ -583,13 +583,14 @@ export class UI {
             <span>Chain</span><span>${stats.chain}</span><span>Split</span><span>${stats.split ? `${stats.split}×, depth ${stats.splitDepth}` : '—'}</span>
             <span>Crit</span><span>${Math.round(stats.crit * 100)}% ×${stats.critMult}</span><span>Paper DPS</span><span style="color:var(--gold-hi)">${fmt(stats.dps)}</span>
           </div>
-          <div class="btnrow">
+        </div>
+      </div>
+          <div class="btnrow forge-actions">
             <button class="btn" data-act="forge-random">${icon('dice')} Randomize</button>
             <button class="btn" data-act="forge-clear">Clear mods</button>
             <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
           </div>
-        </div>
-      </div></div>`;
+      </div>`;
   }
 
   // =================================================================== input
