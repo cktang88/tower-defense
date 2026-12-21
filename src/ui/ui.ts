@@ -216,6 +216,7 @@ export class UI {
         <div class="hero-skills">
           <button class="btn small ${h.cdShatter > 0 || dead ? 'disabled' : ''}" data-act="hshatter" title="Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones">⛰ Earthshatter <kbd>R</kbd>${h.cdShatter > 0 ? ` <small>${Math.ceil(h.cdShatter)}s</small>` : ''}</button>
           <button class="btn small ${h.cdHold > 0 || dead ? 'disabled' : ''} ${h.hold > 0 ? 'on' : ''}" data-act="hhold" title="Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s">⛨ Hold <kbd>H</kbd>${h.cdHold > 0 ? ` <small>${Math.ceil(h.cdHold)}s</small>` : ''}</button>
+          <button class="btn small ${this.state.arming === 'barricade' ? 'on' : ''} ${w.gold < this.game.barricadeCost() || w.barricades.length >= 6 ? 'disabled' : ''}" data-act="barricade" title="Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.">🪵 Palisade <kbd>B</kbd> <i class="coin"></i>${this.game.barricadeCost()} <small>${w.barricades.length}/6</small></button>
         </div>`);
     }
     this.set('abilities', `${g.abilities.map((a) => {
@@ -299,6 +300,7 @@ export class UI {
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
         <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
+        <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
         <li><b>Harvest</b> elite champions for <b>Cores</b> and socket two into any tower. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
         <li>Gravity throws enemies; throw them into the <b>chasm</b> for double gold. Frozen enemies <b>shatter</b>. Venom <b>spreads</b>. Fire <b>catches</b>.</li>
@@ -513,6 +515,7 @@ export class UI {
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
+      case 'barricade': st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; break;
       case 'hshatter': g.world.heroShatter(); break;
       case 'hhold': g.world.heroHold(); break;
       case 'hero': st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; break;

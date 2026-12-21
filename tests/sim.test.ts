@@ -259,3 +259,19 @@ test('golem skills: Earthshatter launches foes, Hold the Line taunts them', () =
   for (let k = 0; k < 30 * 4; k++) w.tick(1 / 30);
   assert.ok(Math.hypot(w.eX[b] - w.hero.x, w.eZ[b] - w.hero.z) < 4, 'crowds the golem');
 });
+
+test('palisades block the march, take damage, and break', () => {
+  const w = new World(generateMap(5), 5);
+  w.heroEnabled = false;
+  const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
+  require_pathPoint(w.map.paths[0], 40, p);
+  assert.ok(w.canBarricade(p.x, p.z), 'can place on road');
+  const b = w.placeBarricade(p.x, p.z, 300);
+  assert.ok(b);
+  assert.ok(!w.canBarricade(p.x + 1, p.z + 1), 'spacing enforced');
+  for (let k = 0; k < 20; k++) w.spawn(ENEMY_INDEX.orc, 0, 0, 100, 20 + k * 0.5);
+  let minHp = 300;
+  for (let t = 0; t < 120 * 30 && w.barricades.length; t++) { w.tick(1 / 30); if (w.barricades.length) minHp = Math.min(minHp, w.barricades[0].hp); }
+  assert.ok(minHp < 300, 'barricade took damage');
+  assert.equal(w.barricades.length, 0, 'barricade eventually broke');
+});

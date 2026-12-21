@@ -195,6 +195,7 @@ export class Game {
     r.greed = 0;
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
+    for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // golems repair the palisades
     const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
     if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
@@ -396,6 +397,19 @@ export class Game {
     this.emit();
   }
 
+  barricadeCost() { return 50 + 25 * this.world.barricades.length; }
+  barricadeHp() { return Math.round(500 * (1 + this.nextWaveNumber * 0.35)); }
+  placeBarricade(x: number, z: number): boolean {
+    const w = this.world;
+    if (!w.canBarricade(x, z)) { this.toast(w.barricades.length >= 6 ? 'At most 6 barricades' : 'Barricades go on a road, away from bridges, the gate and each other', 'bad'); return false; }
+    const c = this.barricadeCost();
+    if (w.gold < c) { this.toast('Not enough gold', 'bad'); return false; }
+    w.gold -= c;
+    w.placeBarricade(x, z, this.barricadeHp());
+    this.emit();
+    return true;
+  }
+
   /** socket a harvested elite core into a tower (max CORE_SLOTS per tower, permanent) */
   socketCore(id: number, coreId: string) {
     const t = this.world.towerById(id);
@@ -561,6 +575,7 @@ export class Game {
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives,
         adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores })),
+        barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores,
       }));
     } catch { /* ignore */ }
@@ -589,6 +604,7 @@ export class Game {
         w.recompile(t);
         this.discover(t);
       }
+      for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
       r.plan = this.planFor(this.nextWaveNumber, r.seed);
       this.meta.runs--; // newRun counted it
       this.emit();

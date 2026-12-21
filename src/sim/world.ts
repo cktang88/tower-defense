@@ -8,7 +8,7 @@ import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
-import { type MapData, heightAt, pathPoint, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
+import { type MapData, heightAt, pathPoint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
 
 const GRID_CELL = 4;
@@ -140,6 +140,9 @@ export class World implements HordeView {
   bridgeDown: number[] = [];
   stats2 = { bridgesBroken: 0 };
   hero: Hero = newHero();
+  /** Thronefall-style barricades across the road: ground foes must break through */
+  barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number }[] = [];
+  private barricadeId = 1;
   heroEnabled = true;
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
@@ -364,6 +367,21 @@ export class World implements HordeView {
         pathPoint(p, this.eS[i] + 3.5, P);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
+        if (this.barricades.length && !this.eBuried[i]) {
+          let blocked = false;
+          for (const b of this.barricades) {
+            const db = (this.eX[i] - b.x) ** 2 + (this.eZ[i] - b.z) ** 2;
+            if (db > 3.2 * 3.2) continue;
+            // only block if the barricade is ahead (target point is past it)
+            const ahead = (tx - this.eX[i]) * (b.x - this.eX[i]) + (tz - this.eZ[i]) * (b.z - this.eZ[i]);
+            if (ahead <= 0 && db > 1.2) continue;
+            b.hp -= Math.min(4, def.mass) * (4 + this.time * 0.004) * dt;
+            b.hitT = 0.15;
+            blocked = true;
+            break;
+          }
+          if (blocked) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
+        }
         const hh = this.hero;
         if (hh.hold > 0 && hh.respawn <= 0) {
           const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
@@ -479,6 +497,27 @@ export class World implements HordeView {
       this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
     }
     this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} foes plunge into the abyss` : ''} — the horde must wait for repairs`);
+  }
+
+  canBarricade(x: number, z: number): boolean {
+    if (roadAt(this.map, x, z) < 0.5 || this.bridgeAt(x, z) >= 0) return false;
+    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
+    for (const b of this.barricades) if (Math.hypot(b.x - x, b.z - z) < 8) return false;
+    return this.barricades.length < 6;
+  }
+
+  placeBarricade(x: number, z: number, hp: number) {
+    // face across the nearest road segment
+    let best = 1e9, yaw = 0;
+    for (const p of this.map.paths) for (let s = 0; s < p.length; s += 1) {
+      pathPoint(p, s, this.tmpP);
+      const d = (this.tmpP.x - x) ** 2 + (this.tmpP.z - z) ** 2;
+      if (d < best) { best = d; yaw = Math.atan2(this.tmpP.tx, this.tmpP.tz); }
+    }
+    const b = { id: this.barricadeId++, x, z, yaw, hp, maxHp: hp, hitT: 0 };
+    this.barricades.push(b);
+    this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
+    return b;
   }
 
   /** order the golem to a rally point */
@@ -1705,6 +1744,17 @@ export class World implements HordeView {
 
   tick(dt: number) {
     this.time += dt;
+    for (let k = this.barricades.length - 1; k >= 0; k--) {
+      const b = this.barricades[k];
+      b.hitT = Math.max(0, b.hitT - dt);
+      if (b.hp <= 0) {
+        const y = heightAt(this.map, b.x, b.z);
+        this.events.push({ t: 'explode', x: b.x, y: y + 1, z: b.z, element: 'fire', radius: 3 });
+        this.events.push({ t: 'land', x: b.x, y, z: b.z, heavy: true });
+        this.barricades.splice(k, 1);
+        this.announcements.push('A barricade has been smashed!');
+      }
+    }
     this.bridgeDownCount = 0;
     for (let b = 0; b < this.bridgeDown.length; b++) {
       if (this.bridgeDown[b] <= 0) continue;
