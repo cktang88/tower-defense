@@ -35,14 +35,15 @@ export function waveCount(n: number): number {
 }
 
 const ROSTER: Record<number, [EnemyKind, number][]> = {
-  1: [['goblin', 10], ['orc', 2], ['imp', 1], ['skeleton', 2]],
-  2: [['goblin', 8], ['skeleton', 4], ['orc', 3], ['imp', 2], ['shaman', 1], ['burrower', 1], ['wraith', 1]],
-  3: [['goblin', 8], ['skeleton', 4], ['orc', 4], ['imp', 3], ['shaman', 1], ['burrower', 2], ['wraith', 2], ['ogre', 0.3], ['juggernaut', 0.08]],
+  1: [['goblin', 10], ['orc', 2], ['imp', 1.2], ['skeleton', 2], ['shaman', 0.25]],
+  2: [['goblin', 8], ['skeleton', 4], ['orc', 3], ['imp', 2], ['shaman', 1.4], ['burrower', 1.5], ['wraith', 1.5]],
+  3: [['goblin', 8], ['skeleton', 4], ['orc', 4], ['imp', 3], ['shaman', 1.6], ['burrower', 2.5], ['wraith', 2.5], ['ogre', 0.35], ['juggernaut', 0.1]],
 };
 
 const AFFIX_POOL = [AFFIX.shielded, AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten];
 
 /** per-enemy hp growth before the crowd discount: 1.11x/wave to wave 6, then 1.14x/wave */
+const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
 function hpGrowth(n: number) {
   return n <= 6 ? Math.pow(1.11, n - 1) : Math.pow(1.11, 5) * Math.pow(1.14, n - 6);
 }
@@ -88,18 +89,50 @@ export function planWave(n: number, seed: number, greed = 0): WavePlan {
     // ~5 goblins a second down one road, at a random moment of the wave
     if (c > 0) groups.push({ kind: 'goblin', count: c, affix: n >= 9 && r % 2 ? AFFIX.hasted : 0, path: Math.floor(rnd() * 3), start: duration * (0.15 + rnd() * 0.6), interval: 0.2 });
   }
+  // threat squads from wave 4: problems a pure damage pile cannot solve on its own
+  // - war bands: a shaman (or two) wrapped in heavies, so the ward keeps landing on them
+  // - delve packs: burrowers surfacing together
+  // - wraith flocks: fast fliers that ignore the road
+  if (n >= 4) {
+    const squads = Math.min(9, Math.floor((n - 2) / 2));
+    for (let k = 0; k < squads; k++) {
+      const type = (k + n) % 3;
+      const path = Math.floor(rnd() * 3);
+      const start = duration * (0.25 + rnd() * 0.6);
+      const size = Math.round(Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)));
+      if (type === 0 || n < 6) {
+        groups.push({ kind: 'shaman', count: n >= 10 ? 2 : 1, affix: n >= 12 ? AFFIX.frozenSoul : 0, path, start: start + 0.6, interval: 0.6 });
+        groups.push({ kind: n >= 12 ? 'orc' : 'skeleton', count: size, affix: 0, path, start, interval: 0.3 });
+      } else if (type === 1) {
+        groups.push({ kind: 'burrower', count: Math.max(3, Math.round(size * 0.4)), affix: n >= 14 ? AFFIX.hasted : 0, path, start, interval: 0.35 });
+      } else {
+        groups.push({ kind: 'wraith', count: Math.max(4, Math.round(size * 0.6)), affix: 0, path, start, interval: 0.3 });
+      }
+    }
+  }
   // elites: Diablo-style champion packs
-  const eliteCount = n < 3 ? 0 : Math.min(40, Math.floor(1 + n * 0.6 + greed * 2));
+  const eliteCount = n < 2 ? 0 : Math.min(48, Math.floor(1 + n * 0.85 + greed * 2));
   for (let e = 0; e < eliteCount; e++) {
-    const kinds: EnemyKind[] = act >= 3 ? ['orc', 'skeleton', 'shaman', 'ogre', 'wraith'] : ['orc', 'skeleton', 'goblin', 'shaman'];
+    const kinds: EnemyKind[] = act >= 3 ? ['orc', 'skeleton', 'shaman', 'ogre', 'wraith', 'burrower'] : act === 2 ? ['orc', 'skeleton', 'shaman', 'wraith', 'burrower'] : ['orc', 'skeleton', 'goblin', 'shaman'];
     const kind = kinds[Math.floor(rnd() * kinds.length)];
     let affix = AFFIX.champion;
-    const extra = 1 + Math.floor(rnd() * Math.min(3, act));
+    const extra = 1 + Math.floor(rnd() * Math.min(3, act + 1));
     for (let k = 0; k < extra; k++) affix |= AFFIX_POOL[Math.floor(rnd() * AFFIX_POOL.length)];
     groups.push({ kind, count: 1, affix, path: Math.floor(rnd() * 3), start: duration * (0.2 + rnd() * 0.7), interval: 1 });
     elites++;
   }
-  if (boss) groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: act === 3 ? AFFIX.champion : 0, path: 2, start: duration * 0.5, interval: 6 });
+  if (boss) {
+    const bp = Math.floor(rnd() * 3);
+    const at = duration * 0.5;
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: act === 3 ? AFFIX.champion : 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP });
+    // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
+    // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
+    groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });
+    for (let k = 0; k < 2 + act * 2; k++) {
+      groups.push({ kind: act === 1 ? 'orc' : 'ogre', count: 1, affix: AFFIX.champion | AFFIX_POOL[Math.floor(rnd() * AFFIX_POOL.length)], path: bp, start: at - 3 + k * 1.5, interval: 1 });
+      elites++;
+    }
+  }
   if (n > TOTAL_WAVES && n % 5 === 0) groups.push({ kind: 'boss', count: 1 + Math.floor((n - TOTAL_WAVES) / 5), affix: AFFIX.champion | AFFIX.shielded, path: 2, start: duration * 0.5, interval: 5 });
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
