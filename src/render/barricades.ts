@@ -1,6 +1,7 @@
 // Spiked timber palisades thrown across the road. Logs splinter away as the horde batters them.
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
+import { markInk, INK } from './post/ink';
 import type { World } from '../sim/world';
 import { heightAt } from '../sim/map';
 import { mulberry32 } from '../sim/rng';
@@ -59,6 +60,7 @@ export class BarricadeRenderer {
       sp.rotation.x = -0.25;
       group.add(sp);
     }
+    markInk(group, INK.structure);
     this.engine.scene.add(group);
     return { id, group, logs, base };
   }

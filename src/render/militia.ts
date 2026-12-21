@@ -1,6 +1,7 @@
 // Foundry militia: armoured spearmen holding a rally point, with a war banner at each post.
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
+import { markInk, INK } from './post/ink';
 import type { World, Post } from '../sim/world';
 import { heightAt } from '../sim/map';
 
@@ -77,6 +78,7 @@ export class MilitiaRenderer {
     const banner = bannerMesh();
     group.add(banner);
     const soldiers = p.soldiers.map(() => { const m = soldierMesh(); group.add(m); return m; });
+    markInk(group, INK.ally);
     this.engine.scene.add(group);
     const flag = banner.getObjectByName('flag') as THREE.Mesh;
     const flagBase = Float32Array.from(flag.geometry.attributes.position.array as Float32Array);

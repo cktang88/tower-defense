@@ -8,6 +8,7 @@ import "@fontsource/im-fell-english-sc/400.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
 import { createEngine, type Engine } from './render/engine';
+import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
@@ -136,6 +137,7 @@ class App {
     this.militia = new MilitiaRenderer(this.engine);
     this.economy = new EconomyRenderer(this.engine);
     this.fx = new FxRenderer(this.engine);
+    markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     try { this.fx.prewarm(); } catch { /* optional */ }
     this.ui = new UI(this.game, document.getElementById('ui')!);
@@ -200,6 +202,8 @@ class App {
     this.lastBiome = g.biome;
     this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
     this.engine.scene.add(this.fortress.group);
+    markInk(this.fortress.group, INK.structure);
+    this.engine.setWorld(g.map, g.biome);
   }
 
   /** scripted showcases for screenshots: ?demo=showcase|blackhole|gatling|cluster|frost|lighthouse */
@@ -492,7 +496,7 @@ class App {
       this.rig.wantDist = 104; this.rig.pitch += (0.4 - this.rig.pitch) * Math.min(1, dt * 2);
     }
     // biome change between acts
-    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.lastBiome = g.biome; }
+    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.engine.setWorld(g.map, g.biome); this.lastBiome = g.biome; }
     if (g.run && g.run.phase !== this.lastPhase) {
       if (g.run.phase === 'wave') this.sfx.play('horn');
       if (g.run.phase === 'victory') this.ui.banner('Victory', 'The Foundry endures');

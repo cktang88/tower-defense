@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { FXSystem } from 'rollshade';
 import { flags } from '../flags';
+import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
+import type { BiomeId, MapData } from '../sim/map';
 
 export type Quality = 'low' | 'high' | 'ultra';
 
@@ -10,9 +12,13 @@ export interface Engine {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   fx: FXSystem | null; // rollshade (null in ?fast=1)
+  /** readability post stack: AO, ink, road framing, grade, haze (null in ?fast=1 / ?post=0) */
+  post: PostStack | null;
   quality: Quality;
   /** world time in seconds, advanced by the game loop (paused when the game is paused) */
   time: { value: number };
+  /** tell post about the battlefield (road mask) and the biome (grade); call on world build and act change */
+  setWorld(map: MapData, biome: BiomeId): void;
   render(): void;
   resize(): void;
 }
@@ -36,17 +42,26 @@ export async function createEngine(container: HTMLElement): Promise<Engine> {
 
   let fx: FXSystem | null = null;
   if (!flags.fast && !flags.nofx) {
-    fx = new FXSystem({
-      scene, camera, renderer,
-      post: { bloom: 'scene', strength: 0.55, radius: 0.35, threshold: 0.85 },
-      feel: true,
-    });
+    fx = new FXSystem({ scene, camera, renderer, post: { ...BLOOM_OPTS }, feel: true });
+  }
+
+  let post: PostStack | null = null;
+  if (quality !== 'low' && new URLSearchParams(location.search).get('post') !== '0') {
+    try {
+      post = new PostStack(renderer, scene, camera, POST_QUALITY[quality === 'ultra' ? 'ultra' : 'high'], fx);
+    } catch (e) {
+      console.warn('[post] readability stack disabled:', e);
+      post = null;
+    }
   }
 
   const engine: Engine = {
-    renderer, scene, camera, fx, quality,
+    renderer, scene, camera, fx, post, quality,
     time: { value: 0 },
+    setWorld(map, biome) { post?.setWorld(map, biome); },
     render() {
+      if (post && post.ownsFrame) { post.render(); return; }
+      post?.prepare();
       if (fx) fx.render();
       else renderer.render(scene, camera);
     },
