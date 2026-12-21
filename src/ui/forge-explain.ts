@@ -29,7 +29,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   venom:     { name: 'Venom',     text: `Damage every second that lasts until the foe dies and grows to ${VERB.incubateMax}× as it marches. Foes standing together infect each other. Undead are immune; ogres, juggernauts and bosses shake it off in 5s.` },
   pull:      { name: 'Throw',     text: 'Shoves foes back up the road, or over the edge beside a drop. Foes it throws hurt whatever they land on. Ogres, juggernauts and bosses do not move.' },
   crit:      { name: 'Crit',      text: 'A critical hit deals extra damage (×2, or ×3 with Arcane). Base chance 8%.' },
-  gold:      { name: 'Coins',     text: `Kills drop their bonus gold on the ground. Living foes leave the road to loot it; kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
+  gold:      { name: 'Coins',     text: `The first gold hit shakes coins out of a foe, and gold kills drop the rest. Living foes leave the road to loot them, and take 30% more damage while they stoop. Kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
   pierce:    { name: 'Pierce',    text: 'The shot passes through this many foes before it stops.' },
   bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other foe.' },
   chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby foes for 60% damage (less each jump).' },
@@ -95,7 +95,7 @@ export const ELEMENT_GUIDE: Record<ElementId, ElementGuide> = {
   poison: { verb: 'Infect', does: 'Spreads from foe to foe and grows while they live', spot: 'Build it far up the road, near where foes appear, so the venom has time to grow.', weak: 'Undead are immune. Ogres, juggernauts and bosses shake it off.', kws: ['venom'] },
   gravity: { verb: 'Throw', does: 'Throws foes back up the road, off ledges and out of the air', spot: 'Build it beside a bridge or a chasm edge.', weak: 'Ogres, juggernauts and bosses do not move.', kws: ['pull', 'knockback'] },
   arcane: { verb: 'Rewind', does: 'Sends each foe back 4s once; crits hit ×3', spot: 'Build it near the gate, so foes walk past your towers a second time.', weak: 'Slow at clearing big crowds.', kws: ['rewind', 'crit'] },
-  gold: { verb: 'Tempt', does: 'Kills drop coins that lure foes off the road', spot: 'Build it by the road next to a tower with area damage: the crowd gathers on the side the tower stands.', weak: 'Undead and heavies ignore coins. Looters who reach the gate rob your vault.', kws: ['gold'] },
+  gold: { verb: 'Tempt', does: 'Shakes coins out of foes that lure others off the road', spot: 'Build it well before the gate, next to a tower with area damage: the crowd gathers on the side the tower stands.', weak: 'Undead and heavies ignore coins. Looters who reach the gate rob your vault.', kws: ['gold'] },
 };
 /** the five reactions, in the order the Codex lists them (texts in KEYWORDS) */
 export const REACTIONS: { kw: string; els: [ElementId, ElementId]; how: string }[] = [

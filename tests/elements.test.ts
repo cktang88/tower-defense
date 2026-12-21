@@ -314,6 +314,21 @@ test('no element can hold a light foe in place: hit ten times a second for a min
   }
 });
 
+test('gold: the first hit shakes a purse loose as bait, paid out of the foe\'s own bounty; stooping looters are exposed', () => {
+  const pay = (hit: boolean) => {
+    const w = mk() as Any, p = P0(w, flat); w.waveGoldMul = 10;
+    w.placeTower({ delivery: 'bolt', element: 'gold', mods: [], when: 'none', what: 'nova' }, p.x - p.tz * 12, p.z + p.tx * 12).disabled = 1e9;
+    const i = foe(w, 'orc', flat), g = w.gold;
+    if (hit) { w.applyStatus(i, 'gold', 1); w.applyStatus(i, 'gold', 1); w.eGoldMul[i] = 1; assert.equal(w.piles.length, 1); }
+    w.hurt(i, 1e9, 'arcane', 0, false, 1); run(w, VERB.pileLife + 1);
+    return w.gold - g;
+  };
+  assert.ok(Math.abs(pay(true) - pay(false)) < 1e-6, 'bait is not extra income');
+  const w = mk() as Any, i = foe(w, 'orc', flat), p = P0(w, flat);
+  w.dropCoins(p.x, p.z, 40); let exposed = 0; run(w, 4, () => { if (w.eVuln[i] > 0) exposed += 0.05; });
+  assert.ok(exposed > VERB.lootTime * 0.8 && exposed < VERB.lootTime + 0.5, `${exposed}`);
+});
+
 test('gravity: a body thrown at something too heavy to move hits it three times as hard', () => {
   const lost = (kind: 'orc' | 'ogre') => {
     const w = mk() as Any, big = foe(w, 'orc', flat, 1e3), g = foe(w, kind, flat, 1e6);

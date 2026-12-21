@@ -215,7 +215,7 @@ export class World implements HordeView {
   eDose = new Float32Array(MAX_ENEMIES);
   /** Midas: the coin pile this foe is after (slot, -1 none), its patience, loot timer, coins carried, and 1 once it has been lured */
   eLure = new Int8Array(MAX_ENEMIES); eLureT = new Float32Array(MAX_ENEMIES); eLootT = new Float32Array(MAX_ENEMIES);
-  eCarry = new Float32Array(MAX_ENEMIES); eLured = new Uint8Array(MAX_ENEMIES);
+  eCarry = new Float32Array(MAX_ENEMIES); private ePurse = new Uint8Array(MAX_ENEMIES); eLured = new Uint8Array(MAX_ENEMIES);
   /** 1 once Arcane has rewound this foe (it works once) */
   eRewound = new Uint8Array(MAX_ENEMIES); private eArcN = new Uint8Array(MAX_ENEMIES);
   private eNextShove = new Float32Array(MAX_ENEMIES); private eNextPanic = new Float32Array(MAX_ENEMIES);
@@ -1342,7 +1342,7 @@ export class World implements HordeView {
     this.waveBodies++;
     this.eTrait[i] = equip;
     this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
-    this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0;
+    this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
   }
@@ -1628,6 +1628,18 @@ export class World implements HordeView {
       this.piles.push({ x, z, value, life: VERB.pileLife, chasers: 0 });
     } else { const q = this.piles[slot]; q.x = x; q.z = z; q.value = value; q.life = VERB.pileLife; q.chasers = 0; }
   }
+  /** the first Midas hit shakes a purse out of a foe: a fifth of its own bounty, paid early and as bait */
+  private shakeLoose(i: number, def: (typeof ENEMY_TYPES)[number]) {
+    if (this.off(6) || this.eAir[i] || this.aloft(i) || this.eGoldMul[i] <= 0) return;
+    let best: Tower | undefined, bd = 40 * 40;
+    for (const t of this.towers) {
+      if (!t.stats.elements.includes('gold')) continue;
+      const d = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
+      if (d < bd) { bd = d; best = t; }
+    }
+    this.ePurse[i] = 1;
+    this.dropCoins(this.eX[i], this.eZ[i], def.gold * this.waveGoldMul * VERB.purse, best);
+  }
   private bankCoins(x: number, z: number, value: number) {
     this.gold += value; this.stats.goldEarned += value;
     this.events.push({ t: 'coins', x, y: heightAt(this.map, x, z), z, amount: value });
@@ -1665,6 +1677,7 @@ export class World implements HordeView {
     if (q && q.value > 0 && this.eLureT[i] > 0 && this.delay(i, dt)) {
       if ((q.x - this.eX[i]) ** 2 + (q.z - this.eZ[i]) ** 2 > 1.6 * 1.6) return 1;
       this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0;
+      this.eVuln[i] = 0.2; // bent over the coins with its guard down: +30% damage
       if ((this.eLootT[i] += dt) < VERB.lootTime) return 2;
       const take = Math.min(q.value, Math.max(1, q.value / 4));
       q.value = q.value - take < 0.5 ? 0 : q.value - take;
@@ -1740,7 +1753,7 @@ export class World implements HordeView {
         }
         break;
       case 'arcane': this.eFx[i] |= 32; this.rewind(i, def); break;
-      case 'gold': this.eGoldMul[i] = Math.min(VERB.bountyCap, this.eGoldMul[i] + 0.5); this.eFx[i] |= 64; break;
+      case 'gold': if (!(this.eFx[i] & 64)) this.shakeLoose(i, def); this.eGoldMul[i] = Math.min(VERB.bountyCap, this.eGoldMul[i] + 0.5); this.eFx[i] |= 64; break;
     }
   }
 
@@ -1771,6 +1784,7 @@ export class World implements HordeView {
     // gold
     const base = def.gold * this.waveGoldMul;
     let g = base * Math.min(1, this.eGoldMul[i]), bounty = base * Math.max(0, this.eGoldMul[i] - 1); // the Midas bounty falls as coins
+    if (this.ePurse[i]) g -= base * VERB.purse; // already shaken out of it
     if (fell) g *= 2;
     else if (verb || (element === 'fire' && venom > 0)) g += base * VERB.spectacle; // shatter and flashfire kills pay like a fall
     // bonuses scale with the wave's per-kill value so 10k-enemy waves don't flood the treasury

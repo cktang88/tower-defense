@@ -34,7 +34,7 @@ export const VERB = {
   // arcane: Rewind
   rewindEvery: 5, rewindSec: 4, wardShred: 3,
   // gold: Tempt
-  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 9, lureMax: 20, lootTime: 2, lureTime: 6, spill: 0.5, piles: 48,
+  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 9, lureMax: 20, lootTime: 2, lureTime: 6, spill: 0.5, purse: 0.2, piles: 48,
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait

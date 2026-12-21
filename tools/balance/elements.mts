@@ -53,7 +53,7 @@ function stopped(el: ElementId, theme: string, spots: { x: number; z: number }[]
 
 const best: Record<string, number> = {}, worst: Record<string, number> = {};
 const gain = ALL_ELEMENTS.map(() => 0);
-let cells = 0;
+let cells = 0, rows = 0;
 console.log(`seed ${seed} wave ${wave}: share of the lane stopped, %`);
 console.log(['lane @ place'.padEnd(26), ...ALL_ELEMENTS.map((e) => e.slice(0, 6).padStart(7))].join(''));
 for (const theme of Object.keys(LANES).filter((l) => !process.env.LANE || process.env.LANE.split(',').includes(l))) for (const [name, s] of places) {
@@ -74,6 +74,7 @@ for (const theme of Object.keys(LANES).filter((l) => !process.env.LANE || proces
   if (open) { cells++; ALL_ELEMENTS.forEach((e, k) => { if (v[k] >= rank[0] - 0.01) best[e] = (best[e] ?? 0) + 1 / v.filter((x) => x >= rank[0] - 0.01).length; if (v[k] <= rank[5]) worst[e] = (worst[e] ?? 0) + 1; }); }
   console.log([`${LANES[theme].name} @ ${name}`.padEnd(26), ...v.map((x) => `${Math.round(x * 100)}`.padStart(7)), open ? '' : '   (no choice)'].join(''));
   if (process.env.COMPARE) {
+    rows++;
     const d = ALL_ELEMENTS.map((e, k) => v[k] - stopped(e, theme, spots, hp, false));
     d.forEach((x, k) => { gain[k] += x; });
     console.log(['  gained by the verb'.padEnd(26), ...d.map((x) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}`.padStart(7))].join(''));
@@ -81,4 +82,4 @@ for (const theme of Object.keys(LANES).filter((l) => !process.env.LANE || proces
 }
 const row = (l: string, r: Record<string, number>) => console.log([l.padEnd(26), ...ALL_ELEMENTS.map((e) => `${Math.round((100 * (r[e] ?? 0)) / Math.max(1, cells))}`.padStart(7))].join(''));
 row(`best pick, % of ${cells}`, best); row('bottom two, %', worst);
-if (process.env.COMPARE) console.log(['verb gain, mean points'.padEnd(26), ...gain.map((x) => `${((100 * x) / 24).toFixed(0)}`.padStart(7))].join(''));
+if (process.env.COMPARE) console.log(['verb gain, mean points'.padEnd(26), ...gain.map((x) => `${((100 * x) / Math.max(1, rows)).toFixed(0)}`.padStart(7))].join(''));

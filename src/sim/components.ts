@@ -74,7 +74,7 @@ export const ELEMENTS: Record<ElementId, Part & { color: number; glow: number; d
   gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 1.15,  blurb: 'Throws foes back up the road, over chasm edges and out of the air. Heavies do not move.' },
   poison:    { id: 'poison',    name: 'Blight Ichor',    icon: '☣', cost: 35, rarity: 1, color: 0x7dff4a, glow: 0xc8ff8a, dmgMul: 0.7,  blurb: 'Venom spreads from foe to foe and grows until they die. Undead are immune.' },
   arcane:    { id: 'arcane',    name: 'Arcane Prism',    icon: '✧', cost: 40, rarity: 1, color: 0xff4df0, glow: 0xffb3f7, dmgMul: 1.15, blurb: 'The 5th hit sends a foe back to where it stood 4s ago, once. +25% crit chance, crits ×3, ignores resistances.' },
-  gold:      { id: 'gold',      name: 'Midas Ingot',     icon: '✪', cost: 50, rarity: 2, color: 0xffd23f, glow: 0xfff1a8, dmgMul: 0.6,  blurb: 'Kills drop coins that lure foes off the road; what they do not steal is yours. +1% damage per 25 gold you hold.' },
+  gold:      { id: 'gold',      name: 'Midas Ingot',     icon: '✪', cost: 50, rarity: 2, color: 0xffd23f, glow: 0xfff1a8, dmgMul: 0.6,  blurb: 'Shakes coins out of foes that lure others off the road; what they do not steal is yours. +1% damage per 25 gold you hold.' },
 };
 
 export const MODS: Record<ModId, Part & { slots?: number }> = {

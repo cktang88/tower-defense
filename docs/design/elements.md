@@ -64,8 +64,9 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 - **Hard weakness:** one foe at a time.
 
 ### Gold: Tempt
-- A Midas kill throws its bounty as coins, 4 m towards the tower that made it. Living, light foes within 9 m leave the
-  road for them, once each, and stoop 2 s to loot. What is left after 5 s goes to your vault.
+- The first gold hit shakes a fifth of a foe's own bounty loose, and a gold kill drops the Midas bonus. Coins land 4 m
+  towards the tower that made them, so the lure works before the tower can kill anything. Living, light foes within 9 m leave the
+  road for them, once each, and stoop 2 s to loot, taking 30% more damage. What is left after 5 s goes to your vault.
 - A looter carries its share. Kill it and half spills again; if it reaches the gate it takes as much again from you.
 - **Hoard.** Damage grows 1% for every 25 gold you keep. The bounty multiplier stops at x3.
 - **Hard weakness:** it is the worst element at stopping anything; the undead and heavies ignore coins.
