@@ -56,7 +56,7 @@ or it's numerically indistinct), **Missing** (no parts express it).
 |---|---|---|---|---|---|
 | Burn | Ember | no, the strongest wins | 35% of the hit per second | 3 s | any fire hit |
 | Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
-| Bleed | Serrated | 10 per foe | 12% of the hardest hit per second per stack, ×2.5 while the foe walks | 4 s | any Serrated hit |
+| Bleed | Serrated | 10 per foe | 25% of the hardest hit per second per stack, ×2.5 while the foe walks | 4 s | any Serrated hit |
 | Curse | Hex | 10 per foe | +6% damage taken from everything per stack | 6 s | any Hex hit |
 | Armour chip | Spin-Up | until no armour is left | 1 per hit | for good | - |
 | Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, all of it again within 3.5 m | instant | clears all four |
@@ -66,6 +66,8 @@ or it's numerically indistinct), **Missing** (no parts express it).
 - Afflictions tick through armour. Curse multiplies them too.
 
 ### Example builds, tested
+
+*Measured before the later raises described under Rivals to Detonator; rerun for current numbers.*
 
 Four towers of each build at level 5 on the same four spots, against the same waves. The numbers are the share of the
 horde's health removed. **Value** is that share per gold against the median build (1.00).
@@ -118,30 +120,41 @@ crowd too, each in a way a blast can't:
 
 | Part | What it does that a blast can't |
 |---|---|
-| Lance Tip | A **clean** shot runs through 8 foes, +25% damage for each. Kills cost it nothing. |
+| Lance Tip | A **clean** shot runs through 8 foes, +40% damage for each and +5% per metre flown. Kills cost it nothing. |
 | Ricochet | A clean shot finds 8 foes it has not hit, up to 14 m apart, +25% each. Reaches flyers and stragglers. |
-| Rail Slug | Ignores armour, +15% per foe down the whole line. |
-| Longshot | 8% of the target's full health, and overkill carries on. The only cheap answer to a juggernaut. |
+| Rail Slug | +80% damage, ignores armour, +15% per foe down the whole line. |
+| Longshot | 8% of the target's full health, and overkill carries on. With a Lance Tip it takes that from every foe on the line (kept on purpose). |
+| Tesla Coil | Four built-in jumps, each 25% stronger than the last, in any element. |
+| Focus Lens | Keeps its heat when a target dies in the beam; Ramjet climbs to ×7. |
 | Seeker | +35% damage, and never leaves the foe the tower chose. |
 | Familiars | Each bite rakes the pack around it and makes the next bite harder. A kill gives a bite and time back. |
 
 A clean shot is one that doesn't explode. An exploding shot still pierces or bounces 3 times, as before, so taking
 Detonator is now a choice between one big blast and a long clean run.
 
-`HP=2 node --import tsx tools/balance/lanes.mts 2,5 1.5` plays twenty kits on six themed lanes with equal gold.
-Share of the lane leaked, mean of two seeds, with half again the crowd and twice the health of the default:
+`HP=6 node --import tsx tools/balance/lanes.mts 2,3,5 1` stands 600 gold of level 1 towers at 45% and at 75% of the road
+and sends six times the usual health at them, so that kits separate. Share of the lane leaked, mean of three seeds,
+**before monsters collided with each other**. Both spots matter: at 45% a ledge lets blasts throw a lane into the chasm.
+Flyers do not pass the 45% spot, so that lane is left out there.
 
-| Lane | gun+blast | lancer | ricochet | seeker | sniper | rail | mg | bleed | doom | hounds | beam | artillery |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| tide | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 2% | 0% | 0% | 0% | 0% |
-| bone | 0% | 0% | 0% | 0% | 0% | 0% | 10% | 23% | 100% | 0% | 0% | 0% |
-| wings | 99% | 99% | 2% | 0% | 50% | 79% | 68% | 98% | 0% | 4% | 97% | 99% |
-| iron | 3% | 36% | 11% | 29% | 0% | 14% | 27% | 49% | 0% | 0% | 31% | 4% |
-| delve | 2% | 97% | 0% | 25% | 2% | 90% | 72% | 95% | 0% | 11% | 89% | 1% |
-| boss | 7% | 43% | 43% | 56% | 0% | 49% | 60% | 59% | 67% | 43% | 72% | 7% |
+| Lane | gun+blast | lancer | ricochet | seeker | sniper | rail | mg | bleed | doom | hounds | beam | artillery | pulse | meteor | tesla | tesla venom |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tide@45 | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 30% | 0% |
+| tide@75 | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| bone@45 | 0% | 0% | 0% | 1% | 0% | 0% | 0% | 0% | 100% | 0% | 36% | 0% | 0% | 37% | 99% | 100% |
+| bone@75 | 98% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 100% | 0% | 29% | 73% | 0% | 22% | 71% | 100% |
+| wings@75 | 99% | 99% | 96% | 94% | 91% | 98% | 91% | 99% | 98% | 99% | 99% | 99% | 99% | 99% | 99% | 40% |
+| iron@45 | 4% | 22% | 7% | 26% | 0% | 6% | 0% | 4% | 2% | 20% | 36% | 25% | 100% | 62% | 98% | 8% |
+| iron@75 | 96% | 20% | 12% | 23% | 0% | 20% | 3% | 12% | 10% | 17% | 28% | 73% | 54% | 30% | 83% | 13% |
+| delve@45 | 0% | 99% | 7% | 90% | 8% | 99% | 69% | 98% | 92% | 92% | 99% | 19% | 100% | 88% | 100% | 0% |
+| delve@75 | 100% | 99% | 26% | 91% | 9% | 98% | 76% | 96% | 98% | 93% | 98% | 100% | 100% | 100% | 100% | 0% |
+| wall@45 | 0% | 0% | 0% | 1% | 0% | 0% | 0% | 0% | 100% | 1% | 32% | 0% | 0% | 40% | 99% | 100% |
+| wall@75 | 98% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 100% | 0% | 26% | 58% | 0% | 19% | 65% | 100% |
+| boss@45 | 18% | 53% | 53% | 53% | 0% | 58% | 68% | 59% | 53% | 53% | 65% | 23% | 53% | 41% | 53% | 65% |
+| boss@75 | 53% | 53% | 53% | 53% | 0% | 58% | 63% | 72% | 63% | 53% | 70% | 53% | 53% | 53% | 53% | 84% |
 
-Counting kits within 2 points of the best as sharing a lane, Detonator is in 32% of best kits and Overcharge in
-48%. Kits that are never best here: tesla.
+Kits within 2 points of the best share a lane. In best kits: overcharge 45%, pierce 38%, longshot 31%, multishot 25%, explosive 20%, chain 18%, rapid 16%, spinup 10%.
+Never best at this pressure: tesla storm, tesla frost, tesla arcane.
 
 ### Reading a build on the map
 - **Longshot:** long barrel, brass scope, shoulder stock, hard kick, tracer.
