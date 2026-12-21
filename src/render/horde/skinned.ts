@@ -1,0 +1,160 @@
+// Real character models for the horde: CC0 KayKit meshes baked by tools/horde/bake-models.mjs into
+// public/assets/models/horde/<kind>.glb, skinned in the vertex shader from the baked bone-matrix
+// animation texture (./anim, owned by the animation pass) and drawn as one instanced mesh per type and LOD.
+import * as THREE from 'three/webgpu';
+import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal } from 'three/tsl';
+import { animSkin } from './anim/skin';
+import { hordeFragment, hordeTime, rotX, rotY, rotZ } from './material';
+import type { AnimSpec } from './spec';
+
+type N = any;
+
+export interface HordeModelLod { geom: THREE.BufferGeometry; tris: number }
+export interface HordeModel { kind: string; height: number; lods: HordeModelLod[]; sources: string[] }
+
+const NC: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const ARR: Record<number, any> = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+// glTF attribute name -> three attribute name
+const NAME: Record<string, string> = { POSITION: 'position', NORMAL: 'normal', COLOR_0: 'color', JOINTS_0: 'skinIndex', WEIGHTS_0: 'skinWeight', _MAT: 'mat', _VARIANT: 'variant' };
+
+const SIZE: Record<string, number> = { color: 3, mat: 3, variant: 1, skinWeight: 4 };
+const s2l = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** Byte attributes -> float (normalized ints scaled to 0..1; padded vec4 colour/material trimmed back). */
+function toFloat(a: THREE.BufferAttribute, name: string, srgb: boolean): THREE.BufferAttribute {
+  const src = a.array as ArrayLike<number>, n = a.count, isz = a.itemSize, osz = SIZE[name] ?? isz;
+  const k = a.normalized ? 1 / (src instanceof Uint8Array ? 255 : 65535) : 1;
+  const out = new Float32Array(n * osz);
+  for (let i = 0; i < n; i++) for (let c = 0; c < osz; c++) {
+    const v = src[i * isz + c] * k;
+    out[i * osz + c] = name === 'color' && srgb ? s2l(v) : v;
+  }
+  return new THREE.BufferAttribute(out, osz);
+}
+
+/** Parse a horde glb (written by tools/horde/glb.mjs: one primitive per mesh, one mesh per LOD). */
+export function parseHordeGlb(buf: ArrayBuffer, kind: string): HordeModel {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error(`${kind}: not a glb`);
+  const jl = dv.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+  const binOff = 20 + jl + 8;
+  const acc = (i: number): THREE.BufferAttribute => {
+    const a = json.accessors[i], bv = json.bufferViews[a.bufferView];
+    const T = ARR[a.componentType], n = NC[a.type];
+    const s = binOff + (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    return new THREE.BufferAttribute(new T(buf.slice(s, s + a.count * n * T.BYTES_PER_ELEMENT)), n, !!a.normalized);
+  };
+  const lods: HordeModelLod[] = json.meshes.map((m: N) => {
+    const p = m.primitives[0];
+    const g = new THREE.BufferGeometry();
+    for (const [k, i] of Object.entries(p.attributes)) {
+      const name = NAME[k] ?? k.toLowerCase();
+      let a = acc(i as number);
+      if (name !== 'skinIndex' && !(a.array instanceof Float32Array)) a = toFloat(a, name, json.extras?.colorEncoding === 'srgb');
+      g.setAttribute(name, a);
+    }
+    const idx = acc(p.indices);
+    g.setIndex(idx);
+    return { geom: interleave(g), tris: idx.count / 3 };
+  });
+  return { kind, height: json.extras?.height ?? 2.2, lods, sources: json.extras?.sources ?? [] };
+}
+
+/**
+ * Pack the float vertex attributes into one interleaved buffer (WebGPU allows 8 vertex buffers per pipeline;
+ * with the instance buffer and the integer joint indices this keeps the horde draw at 3).
+ */
+export function interleave(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const names = Object.keys(g.attributes).filter((k) => g.attributes[k].array instanceof Float32Array);
+  const sizes = names.map((k) => g.attributes[k].itemSize);
+  const stride = sizes.reduce((a, b) => a + b, 0);
+  const n = g.attributes.position.count;
+  const data = new Float32Array(n * stride);
+  let off = 0;
+  const out = new THREE.BufferGeometry();
+  const ib = new THREE.InterleavedBuffer(data, stride);
+  names.forEach((k, a) => {
+    const src = g.attributes[k].array as Float32Array, sz = sizes[a];
+    for (let i = 0; i < n; i++) for (let c = 0; c < sz; c++) data[i * stride + off + c] = src[i * sz + c];
+    out.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, sz, off));
+    off += sz;
+  });
+  for (const k of Object.keys(g.attributes)) if (!names.includes(k)) out.setAttribute(k, g.attributes[k]);
+  out.setIndex(g.index);
+  return out;
+}
+
+export async function loadHordeModels(kinds: string[], base = './assets/models/horde/'): Promise<Record<string, HordeModel>> {
+  const out: Record<string, HordeModel> = {};
+  await Promise.all(kinds.map(async (k) => {
+    const r = await fetch(`${base}${k}.glb`);
+    if (!r.ok) throw new Error(`horde model ${k}: HTTP ${r.status}`);
+    out[k] = parseHordeGlb(await r.arrayBuffer(), k);
+  }));
+  return out;
+}
+
+export interface SkinnedMaterialOpts {
+  spec: AnimSpec;
+  /** geometry-space height of the baked model (glb extras.height) */
+  modelHeight: number;
+  /** world height at instance scale 1: the mesh is normalised to this */
+  height: number;
+  anim: THREE.Texture;
+  /** LOD1 skips the second clip (crossfades snap) to halve the texture loads */
+  twoClips: boolean;
+}
+
+/**
+ * Instance attributes: the procedural horde set (see material.ts) with two changes —
+ *  iMot  = scale, tumble angle, body pitch (rad, + forward), body roll (rad, lean into turns)
+ *  iAnim = anim row A, row B, blend, flinch (see ./anim/skin.ts and HordeAnimator)
+ */
+export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardNodeMaterial {
+  const S = o.spec, Hm = o.modelHeight;
+  const k = o.height / Hm;
+  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
+  const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
+  const iTint = attribute('iTint', 'vec4') as N, iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
+  const vcol = attribute('color', 'vec3') as N, vmat = attribute('mat', 'vec3') as N, vflag = attribute('variant', 'float') as N;
+  const seed = iTint.z, alt = iX.y;
+  const molten = floor(iX.z.div(128)).mod(2);
+  const kitId = floor(fract(seed.mul(7.31)).mul(4));
+  const sk = animSkin(o.anim, 'iAnim', o.twoClips);
+
+  mat.positionNode = Fn(() => {
+    let p: N = sk.position;
+    let n: N = sk.normal;
+    // gear kits: parts whose kit mask (variant - 10) lacks this instance's kit bit collapse to the origin
+    const isKit = step(9.5, vflag);
+    const kitOn = floor(vflag.sub(10).div(exp2(kitId))).mod(2);
+    const vis = float(1).sub(isKit.mul(float(1).sub(kitOn)));
+    // per-instance proportions (taller / stockier) so a crowd is not clones
+    const pj = fract(seed.mul(13.7)).sub(0.5).mul(0.12);
+    p = vec3(p.x.mul(float(1).sub(pj.mul(0.5))), p.y.mul(float(1).add(pj)), p.z.mul(float(1).sub(pj.mul(0.5)))).mul(vis);
+    const scl = iMot.x.mul(k);
+    p = p.mul(scl);
+    // whole-body lean about the feet (animator pitch / roll), airborne tumble about the middle
+    p = rotX(p, iMot.z); n = rotX(n, iMot.z);
+    p = rotZ(p, iMot.w); n = rotZ(n, iMot.w);
+    const mid = vec3(0, Hm * 0.5, 0).mul(scl);
+    p = rotX(p.sub(mid), iMot.y).add(mid); n = rotX(n, iMot.y);
+    p = rotY(p, iPos.w); n = rotY(n, iPos.w);
+    const sink = iSt.w.mul(iSt.w).mul(Hm * 0.25).mul(scl);
+    normalLocal.assign(n);
+    return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
+  })();
+  hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  return mat;
+}
+
+/** Animation donor while a type's baked clips are on another rig than the KayKit Rig_Medium models. */
+const DONOR: Record<string, string> = { ogre: 'orc', boss: 'orc', juggernaut: 'orc', shaman: 'skeleton', burrower: 'orc', wraith: 'skeleton', imp: 'goblin' };
+
+/** The manifest entry (and texture key) that drives `kind`: its own when baked on rig_medium, else a donor's. */
+export function animSourceFor(types: Record<string, { rig: string }>, kind: string): string {
+  if (types[kind]?.rig === 'rig_medium') return kind;
+  const d = DONOR[kind];
+  if (d && types[d]?.rig === 'rig_medium') return d;
+  return Object.keys(types).find((k) => types[k].rig === 'rig_medium') ?? kind;
+}

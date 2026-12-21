@@ -131,16 +131,16 @@ export const LAYOUTS: LayoutDef[] = [
     blurb: 'One long road snakes in deep S-bends from rim to gate; short mountain flanks punish an all-in centre.',
     jitter: 0.6, hpMul: 1,
     roads: [
-      [[-94, 56], [-82, 40], [-74, 40], [-70, 16], [-72, -6], [-64, -26], [-48, -40], [-26, -44], ...GATE],
-      [[94, 56], [82, 40], [74, 40], [70, 16], [72, -6], [64, -26], [48, -40], [26, -44], ...GATE],
+      [[-94, 56], [-82, 40], [-74, 40], [-70, 16], [-72, -6], [-64, -26], [-50, -42], [-24, -48], ...GATE],
+      [[94, 56], [82, 40], [74, 40], [70, 16], [72, -6], [64, -26], [50, -42], [24, -48], ...GATE],
       [[0, 98], [-6, 90], [-40, 86], [-52, 76], [-40, 68], [0, 70], [40, 68], [52, 58], [40, 50], [10, 48], [-4, 40],
-        [-6, 16], [-4, -8], [12, -14], [36, -16], [42, -24], [32, -32], [-24, -32], [-36, -38], [-26, -46], ...GATE],
+        [-6, 16], [-4, -8], [12, -14], [36, -16], [42, -24], [32, -32], [-8, -32], [-16, -38], [-10, -45], ...GATE],
     ],
   },
   {
     name: 'The Funnel',
     blurb: 'Three bridges, then the hosts pour into one twisting trunk: splash damage paradise, but nothing else stops them.',
-    jitter: 0.8, hpMul: 1.05,
+    jitter: 0.8, hpMul: 0.95,
     roads: [
       [[-90, 92], [-66, 74], [-52, 56], [-46, 40], [-44, 16], [-42, -8], [-26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
       [[90, 92], [66, 74], [52, 56], [46, 40], [44, 16], [42, -8], [26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
@@ -150,7 +150,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Crossing',
     blurb: 'Two roads braid over each other at two crossroads; a tower on a crossing hits both hosts twice.',
-    jitter: 0.6, hpMul: 0.95,
+    jitter: 0.6, hpMul: 0.9,
     roads: [
       [[-92, 92], [-64, 84], [-30, 72], [0, 62], [26, 52], [38, 40], [36, 16], [36, -6], [20, -18], [0, -26], [-20, -34], [-26, -44], [-10, -46], ...GATE],
       [[92, 92], [64, 84], [30, 72], [0, 62], [-26, 52], [-38, 40], [-36, 16], [-36, -6], [-20, -18], [0, -26], [20, -34], [26, -44], [10, -46], ...GATE],
@@ -170,7 +170,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Ring',
     blurb: 'Every host must circle a walled hill before the gate: the hill sees the whole ring, the ring sees every tower.',
-    jitter: 0.3, hpMul: 1.15,
+    jitter: 0.3, hpMul: 1.2,
     lift: (x, z) => 5 * (1 - smoothstep(4, 11, hypot2(x - 14, z + 30))),
     roads: [
       [[-92, 88], [-70, 70], [-56, 56], [-44, 40], [-40, 16], [-36, -6], [-20, -14], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
@@ -181,7 +181,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Descent',
     blurb: 'Two roads zig-zag down a terraced mountainside: the high terraces outrange everything, the hairpins are killing floors.',
-    jitter: 0.4, hpMul: 1,
+    jitter: 0.4, hpMul: 0.95,
     lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
     roads: [
       DESCENT,
