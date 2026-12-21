@@ -1,0 +1,57 @@
+// One node material for every vertex-coloured prop family (stone, wood, foliage, iron):
+// world-space grain, moss / snow / ash on upward faces, flickering emissive attribute, optional wind sway.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec3, attribute, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, instanceIndex, hash,
+} from 'three/tsl';
+import type { BiomeStyle } from './biomes';
+import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
+
+export interface PropMatOpts {
+  sway?: number; // metres of wind bend at sway weight 1
+  coverage?: number; // multiplier for moss/snow/ash on top faces
+  grain?: number; // stone grain/bump strength
+  rough?: number;
+  side?: THREE.Side;
+  instanced?: boolean; // per-instance brightness jitter
+}
+
+export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ side: o.side ?? THREE.FrontSide });
+  const P: N = positionWorld;
+  const n: N = normalWorld;
+  const vc: N = vertexColor();
+  const g1: N = nz(P.xz.add(P.y.mul(0.7)), 4.5, 0.3).x;
+  const g2: N = nz(P.xy.add(P.zz), 1.7, 1.2).w;
+  const grain = o.grain ?? 1;
+  let c: N = vc.mul(g1.mul(0.35 * grain).add(1 - 0.17 * grain)).mul(g2.mul(0.25 * grain).add(1 - 0.12 * grain));
+  if (o.instanced) c = c.mul(hash(instanceIndex.toFloat().add(13.7)).mul(0.25).add(0.87));
+  const up: N = ss(0.35, 0.85, n.y.add(g1.sub(0.5).mul(0.6)));
+  const cov = o.coverage ?? 1;
+  if (S.snow > 0 || S.peakSnow > 0.9) {
+    c = mix(c, col(S.snowColor), up.mul(Math.min(1, S.snow * 1.1) * cov));
+  } else if (S.ash > 0) {
+    c = mix(c, col(S.ashColor).mul(0.8), up.mul(S.ash * 0.6 * cov));
+  } else {
+    c = mix(c, col(S.moss).mul(1.1), up.mul(ss(0.45, 0.7, g1)).mul(0.7 * cov));
+  }
+  m.colorNode = c;
+  m.roughnessNode = float(o.rough ?? 0.86);
+  m.metalnessNode = float(0);
+  if (grain > 0) m.normalNode = bumpNormal(g2.mul(0.05 * grain).add(g1.mul(0.04 * grain)), float(1));
+  const emi: N = attribute('aEmissive', 'vec3');
+  const flick: N = sin(envTime.mul(9.0).add(P.x.mul(3.1)).add(P.z.mul(1.7))).mul(0.12)
+    .add(sin(envTime.mul(23.0).add(P.z.mul(5.0))).mul(0.08)).add(0.9);
+  m.emissiveNode = emi.mul(flick);
+  if (o.sway) {
+    const sw: N = attribute('aSway', 'float');
+    const p: N = positionLocal;
+    const ph: N = p.x.mul(0.21).add(p.z.mul(0.17));
+    const gust: N = sin(envTime.mul(0.6).add(p.x.mul(0.03))).mul(0.5).add(0.6);
+    const wx: N = sin(envTime.mul(1.9).add(ph)).mul(gust).add(sin(envTime.mul(4.3).add(ph.mul(3))).mul(0.25));
+    const wz: N = cos(envTime.mul(1.5).add(ph.mul(1.3))).mul(gust).mul(0.6);
+    m.positionNode = p.add(vec3(wx, 0, wz).mul(sw.mul(sw)).mul(o.sway));
+  }
+  void max;
+  return m;
+}

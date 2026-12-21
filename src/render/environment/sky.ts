@@ -1,0 +1,125 @@
+// Sky dome (gradient + sun + TSL clouds), key/fill/back lights with a map-fitted shadow camera,
+// and a distance + height fog node (low mist pools in valleys and takes the abyss colour in the gorge).
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, positionLocal, positionWorld, positionView, normalize, dot, max, pow, mix, exp, clamp, fog,
+} from 'three/tsl';
+import type { Engine } from '../engine';
+import type { BiomeStyle } from './biomes';
+import { nz, col, envTime, ss, type N } from './tsl';
+
+export interface SkyRig {
+  group: THREE.Group;
+  sky: THREE.Mesh;
+  sun: THREE.DirectionalLight;
+  sunDir: THREE.Vector3;
+  update(camera: THREE.Camera): void;
+  dispose(): void;
+}
+
+export function sunDirection(S: BiomeStyle): THREE.Vector3 {
+  const ce = Math.cos(S.sunElevation);
+  return new THREE.Vector3(Math.cos(S.sunAzimuth) * ce, Math.sin(S.sunElevation), Math.sin(S.sunAzimuth) * ce).normalize();
+}
+
+export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
+  const group = new THREE.Group();
+  group.name = 'sky-rig';
+  const sunDir = sunDirection(S);
+
+  // ---------- sky dome
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  mat.fog = false;
+  const d: N = normalize(positionLocal);
+  const y: N = d.y;
+  const sd: N = max(dot(d, vec3(sunDir.x, sunDir.y, sunDir.z)), 0);
+  let sky: N = mix(col(S.skyHorizon), col(S.skyZenith), pow(ss(0.0, 0.75, y), float(0.55)));
+  // haze band merges with the distance fog colour so far mountains melt into the sky
+  sky = mix(sky, col(S.fogColor), ss(0.22, 0.0, y).mul(0.75));
+  sky = mix(sky, col(S.skyGround), ss(0.0, -0.15, y));
+  // sun glow
+  sky = sky.add(col(S.sunColor).mul(pow(sd, float(6)).mul(0.35).add(pow(sd, float(48)).mul(0.6))));
+  // clouds: flat layer projection
+  const cuv: N = d.xz.div(y.add(0.18)).mul(70).add(vec2(envTime.mul(1.2), envTime.mul(0.4)));
+  const c1: N = nz(cuv, 260).x;
+  const c2: N = nz(cuv.add(vec2(13, 71)), 95, 0.6).x;
+  const c3: N = nz(cuv, 31, 1.7).w;
+  const cn: N = c1.mul(0.6).add(c2.mul(0.3)).add(c3.mul(0.1));
+  const cover = 1 - S.cloudCover;
+  const cloud: N = ss(cover * 0.9 + 0.1, cover * 0.9 + 0.38, cn).mul(ss(0.0, 0.12, y));
+  const lit: N = ss(0.3, 0.85, c2.sub(c1.mul(0.4)).add(sd.mul(0.6)));
+  let ccol: N = mix(col(S.cloudShadow), col(S.cloudColor), lit);
+  ccol = ccol.add(col(S.sunColor).mul(pow(sd, float(10)).mul(0.9)).mul(ss(0.75, 0.3, cloud)));
+  sky = mix(sky, ccol, cloud.mul(0.92));
+  // sun disk (behind clouds)
+  sky = sky.add(col(S.sunDisk).mul(ss(0.9985, 0.9995, sd)).mul(float(1).sub(cloud)).mul(6));
+  if (S.id === 'inferno') {
+    // embers glow from below on the cloud undersides
+    sky = sky.add(col(0xff4010).mul(ss(0.35, 0.0, y)).mul(0.35));
+  }
+  mat.colorNode = sky;
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), mat);
+  skyMesh.name = 'sky';
+  skyMesh.frustumCulled = false;
+  skyMesh.renderOrder = -10;
+  group.add(skyMesh);
+
+  // ---------- lights
+  const sun = new THREE.DirectionalLight(S.sunColor, S.sunIntensity);
+  sun.name = 'sun';
+  const target = new THREE.Vector3(0, 0, -5);
+  sun.position.copy(target).addScaledVector(sunDir, 260);
+  sun.target.position.copy(target);
+  sun.castShadow = engine.renderer.shadowMap.enabled;
+  sun.shadow.mapSize.set(2048, 2048);
+  const sc = sun.shadow.camera as THREE.OrthographicCamera;
+  // fit the board (+ a margin for tall mountain edges) in light space
+  const lightView = new THREE.Matrix4().lookAt(sun.position, target, new THREE.Vector3(0, 1, 0));
+  const inv = lightView.clone().invert();
+  const box = new THREE.Box3();
+  for (const cx of [-108, 108]) for (const cy of [-24, 45]) for (const cz of [-108, 108]) {
+    box.expandByPoint(new THREE.Vector3(cx, cy, cz).sub(sun.position).applyMatrix4(inv));
+  }
+  sc.left = box.min.x; sc.right = box.max.x; sc.bottom = box.min.y; sc.top = box.max.y;
+  sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
+  sc.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.06;
+  group.add(sun, sun.target);
+
+  const hemi = new THREE.HemisphereLight(S.hemiSky, S.hemiGround, S.hemiIntensity);
+  group.add(hemi);
+  const back = new THREE.DirectionalLight(S.backColor, S.backIntensity);
+  back.position.set(-sunDir.x * 100, 60, -sunDir.z * 100);
+  group.add(back);
+
+  // ---------- fog: exp2 distance + valley mist (abyss tinted deep down)
+  const scene = engine.scene;
+  scene.fog = new THREE.FogExp2(S.fogColor, S.fogDensity);
+  const dist: N = positionView.z.negate();
+  const fd: N = float(1).sub(exp(dist.mul(S.fogDensity).pow(2).negate()));
+  const py: N = positionWorld.y;
+  // thin ground mist in low valleys + thick tinted mist inside the gorge
+  const ground: N = clamp(exp(py.sub(0.5).mul(-0.9)), 0, 1).mul(float(1).sub(exp(dist.mul(S.mistDensity * 0.02).negate())));
+  const gorge: N = ss(-3, -17, py).mul(0.75);
+  const fm: N = ground.mul(0.35).max(gorge);
+  const mistCol: N = mix(col(S.mistColor), mix(col(S.abyssA), col(S.abyssB).mul(S.lava ? 0.8 : 0.5), ss(-6, -18, py)), ss(-1, -5, py));
+  const total: N = float(1).sub(float(1).sub(fd).mul(float(1).sub(fm)));
+  const fcol: N = mix(col(S.fogColor), mistCol, fm.div(fd.add(fm).add(1e-4)));
+  (scene as any).fogNode = fog(fcol, total);
+  engine.renderer.toneMappingExposure = S.exposure;
+
+  return {
+    group, sky: skyMesh, sun, sunDir,
+    update(camera) {
+      skyMesh.position.copy(camera.position);
+    },
+    dispose() {
+      skyMesh.geometry.dispose();
+      mat.dispose();
+      sun.dispose();
+      hemi.dispose();
+      back.dispose();
+    },
+  };
+}

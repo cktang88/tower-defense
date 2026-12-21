@@ -1,0 +1,263 @@
+// Terrain mesh (heightfield + distant mountain skirt) and its procedural TSL ground material.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
+  clamp, length, select,
+} from 'three/tsl';
+import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
+import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
+import type { Layout } from './layout';
+import type { BiomeStyle } from './biomes';
+import { nz, col, bumpNormal, envTime, ss, type N } from './tsl';
+
+export function buildTerrainGeometry(L: Layout): THREE.BufferGeometry {
+  const N = L.N;
+  const pos = new Float32Array(N * N * 3);
+  const nor = new Float32Array(N * N * 3);
+  const road = new Float32Array(N * N);
+  const H = L.heights;
+  for (let gz = 0; gz < N; gz++) for (let gx = 0; gx < N; gx++) {
+    const k = gz * N + gx;
+    pos[k * 3] = gx * CELL - MAP_HALF;
+    pos[k * 3 + 1] = H[k];
+    pos[k * 3 + 2] = gz * CELL - MAP_HALF;
+    const hl = H[gz * N + Math.max(0, gx - 1)], hr = H[gz * N + Math.min(N - 1, gx + 1)];
+    const hd = H[Math.max(0, gz - 1) * N + gx], hu = H[Math.min(N - 1, gz + 1) * N + gx];
+    const nx = (hl - hr), nzv = (hd - hu), ny = 2 * CELL;
+    const il = 1 / Math.hypot(nx, ny, nzv);
+    nor[k * 3] = nx * il; nor[k * 3 + 1] = ny * il; nor[k * 3 + 2] = nzv * il;
+  }
+  const idx = new Uint32Array(GRID * GRID * 6);
+  let o = 0;
+  for (let gz = 0; gz < GRID; gz++) for (let gx = 0; gx < GRID; gx++) {
+    const a = gz * N + gx, b = a + 1, c = a + N, d = c + 1;
+    // split along the shorter height diagonal to avoid sawtooth ridges
+    if (Math.abs(H[a] - H[d]) < Math.abs(H[b] - H[c])) {
+      idx[o++] = a; idx[o++] = c; idx[o++] = d; idx[o++] = a; idx[o++] = d; idx[o++] = b;
+    } else {
+      idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  // misc attribute: road mask, road distance, cavity, wetness
+  const misc = new Float32Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) {
+    misc[i * 4] = 0;
+    misc[i * 4 + 1] = L.roadDist[i];
+    misc[i * 4 + 2] = L.cavity[i];
+    misc[i * 4 + 3] = L.wet[i];
+  }
+  g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  void road;
+  return g;
+}
+
+export function fillRoadMask(g: THREE.BufferGeometry, map: MapData) {
+  const misc = g.getAttribute('aMisc') as THREE.BufferAttribute;
+  const arr = misc.array as Float32Array;
+  for (let i = 0; i < map.roadMask.length; i++) arr[i * 4] = map.roadMask[i];
+  misc.needsUpdate = true;
+}
+
+/** Distant mountains beyond the board so the world never ends at the board edge. */
+export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): THREE.BufferGeometry {
+  const EXT = 460, STEP = 5;
+  const n = Math.round((EXT * 2) / STEP) + 1;
+  const pos: number[] = [], nor: number[] = [], misc: number[] = [];
+  const seed = map.seed;
+  const hfun = (x: number, z: number) => {
+    const cx = cl(x, -MAP_HALF, MAP_HALF), cz = cl(z, -MAP_HALF, MAP_HALF);
+    const base = L.hAt(cx, cz);
+    const out = Math.max(Math.abs(x), Math.abs(z)) - MAP_HALF;
+    const t = sstep(-6, 70, out);
+    const ridge = 1 - Math.abs(fbm(x * 0.008 + 3, z * 0.008, seed + 21, 5) * 2 - 1);
+    const big = fbm(x * 0.004, z * 0.004, seed + 33, 4);
+    const far = sstep(200, 430, Math.hypot(x, z));
+    let m = 26 + ridge * ridge * 95 * (0.4 + big) + fbm(x * 0.05, z * 0.05, seed + 5, 4) * 14;
+    m *= 1 - far * 0.6;
+    // inferno: lower jagged ash ranges; frost: tall
+    if (style.id === 'inferno') m *= 0.75;
+    if (style.id === 'frost') m *= 1.12;
+    const h = base + (m - base) * t;
+    // dip slightly under the board edge so the board mesh always wins the overlap
+    return out < 0 ? base - 0.6 : h;
+  };
+  const H: number[] = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H.push(hfun(-EXT + i * STEP, -EXT + j * STEP));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = -EXT + i * STEP, z = -EXT + j * STEP;
+    const h = H[j * n + i];
+    pos.push(x, h, z);
+    const hl = H[j * n + Math.max(0, i - 1)], hr = H[j * n + Math.min(n - 1, i + 1)];
+    const hd = H[Math.max(0, j - 1) * n + i], hu = H[Math.min(n - 1, j + 1) * n + i];
+    const v = new THREE.Vector3(hl - hr, 2 * STEP, hd - hu).normalize();
+    nor.push(v.x, v.y, v.z);
+    misc.push(0, 60, 0, 0);
+  }
+  const idx: number[] = [];
+  const inner = MAP_HALF - 8;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const x0 = -EXT + i * STEP, z0 = -EXT + j * STEP;
+    // skip quads fully inside the board
+    if (x0 > -inner && x0 + STEP < inner && z0 > -inner && z0 + STEP < inner) continue;
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx.push(a, c, d, a, d, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aMisc', new THREE.Float32BufferAttribute(misc, 4));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** The ground material. Everything is world-space so there are no UV seams anywhere. */
+export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial();
+  const S = style;
+  const P: N = positionWorld;
+  const xz: N = P.xz;
+  const nrm: N = normalLocal.normalize();
+  const misc: N = attribute('aMisc', 'vec4');
+  const roadMask: N = misc.x, roadD: N = misc.y, cav: N = misc.z, wet: N = misc.w;
+  const slope: N = float(1).sub(nrm.y);
+
+  // ---- noise samples
+  const macro: N = nz(xz, 150).x;
+  const macro2: N = nz(xz.add(vec2(37, 11)), 61, 0.7).x;
+  const det: N = nz(xz, 11, 1.3).x;
+  const det2: N = nz(xz, 3.1, 2.1).w;
+  const grain: N = nz(xz, 1.3, 0.4).w;
+
+  // triplanar rock (world-space, blended by the normal)
+  const w0: N = pow(abs(nrm), vec3(6));
+  const w: N = w0.div(w0.x.add(w0.y).add(w0.z));
+  const tri = (s: number, rot: number): N => {
+    const a = nz(P.zy, s, rot), b = nz(P.xz, s, rot), c = nz(P.xy, s, rot);
+    return a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z));
+  };
+  const rt: N = tri(21, 0.3); // broad variation
+  const rt2: N = tri(5.5, 1.1); // surface
+  // stretched triplanar worley for vertical cracks / blocky facets on the side planes
+  const crk = (s: number): N => {
+    const a = nz(P.zy.mul(vec2(1, 0.4)), s, 0.0).y, c = nz(P.xy.mul(vec2(1, 0.4)), s, 0.0).y, b = nz(P.xz, s, 0.5).y;
+    return a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z));
+  };
+  const cracks: N = crk(8);
+  const cracks2: N = crk(4.5);
+  // ---- grass / earth
+  let ground: N = mix(col(S.grassA), col(S.grassB), ss(0.3, 0.7, macro));
+  ground = mix(ground, col(S.grassDry), ss(0.5, 0.75, macro2).mul(0.7));
+  ground = mix(ground, col(S.moss), ss(0.2, 1.4, cav).mul(0.8));
+  ground = ground.mul(det.mul(0.55).add(0.72)).mul(grain.mul(0.3).add(0.85));
+  // dirt patches and worn banks
+  const dirtMask: N = ss(0.62, 0.78, macro2.mul(0.55).add(det.mul(0.45)).add(slope.mul(0.9)))
+    .max(ss(5.5, 3.6, roadD).mul(0.65));
+  const dirtCol: N = mix(col(S.dirt), col(S.dirtDark), det2.mul(0.8)).mul(grain.mul(0.35).add(0.8));
+  ground = mix(ground, dirtCol, dirtMask.clamp(0, 1));
+
+  // ---- rock on slopes / cliff faces, with strata bands
+  const rockAmt: N = ss(0.3, 0.5, slope.add(rt.x.sub(0.5).mul(0.3)))
+    .max(ss(30, 44, P.y.add(rt.x.mul(8))).mul(ss(0.08, 0.25, slope)));
+  // strata: discrete layers (each with its own tint), dark crevices between, warped by broad noise
+  const cliff: N = ss(0.4, 0.7, slope);
+  const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(5)).div(1.15);
+  const layerId: N = strataPhase.floor();
+  const lf: N = strataPhase.fract();
+  const tint: N = hash(layerId.add(seed * 7.0));
+  const tint2: N = hash(layerId.add(91.0 + seed));
+  const crevice: N = ss(0.0, 0.22, lf).mul(ss(1.0, 0.8, lf));
+  let rock: N = mix(col(S.rockDark), col(S.rock), tint.mul(0.55).add(rt2.x.mul(0.45)));
+  rock = mix(rock, col(S.rockWarm), ss(0.6, 0.9, tint2).mul(0.6));
+  rock = rock.mul(mix(float(1), crevice.mul(0.45).add(0.55), cliff));
+  rock = rock.mul(ss(0.0, 0.35, cracks).mul(0.3).add(0.7)).mul(ss(0.0, 0.5, cracks2).mul(0.12).add(0.88));
+  // lighter top lip of each ledge
+  rock = rock.mul(ss(0.55, 0.95, lf).mul(cliff).mul(0.18).add(1));
+  const band: N = tint;
+  // depth darkening into the gorge
+  rock = rock.mul(mix(float(1), float(0.4), ss(-2, CHASM_FLOOR, P.y)));
+
+  let albedo: N = mix(ground, rock, rockAmt);
+
+  // ---- road: cobbles, packed dirt, ruts, edges
+  const rEdge: N = ss(0.25, 0.8, roadMask.add(det.sub(0.5).mul(0.6)).add(grain.sub(0.5).mul(0.25)));
+  const cob: N = nz(xz, 9.5, 0.25);
+  const cobGap: N = ss(0.04, 0.3, cob.y);
+  const cobId: N = cob.z;
+  const missing: N = ss(0.5, 0.62, nz(xz, 27, 0.9).x.add(det2.mul(0.25))); // broken / dug-out patches
+  const rut: N = exp(abs(roadD.sub(1.15)).div(0.32).pow(2).negate());
+  const centre: N = ss(2.7, 2.1, roadD);
+  const stoneCol: N = col(S.cobble).mul(cobId.mul(0.45).add(0.7)).mul(det2.mul(0.3).add(0.8));
+  const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.6).add(grain.mul(0.2))).mul(det.mul(0.25).add(0.85));
+  const cobbleHere: N = centre.mul(float(1).sub(missing)).mul(float(1).sub(rut.mul(0.85)));
+  let roadCol: N = mix(packed, mix(col(S.roadDark).mul(0.7), stoneCol, cobGap), cobbleHere);
+  roadCol = mix(roadCol, col(S.roadDark).mul(0.75), rut.mul(0.55));
+  // lighter worn shoulder right at the edge for readability
+  roadCol = mix(roadCol, col(S.road).mul(1.15), ss(2.3, 2.9, roadD).mul(ss(3.6, 3.0, roadD)).mul(0.6));
+  albedo = mix(albedo, roadCol, rEdge.mul(float(1).sub(rockAmt.mul(0.85))));
+
+  // ---- fortress courtyard flagstones
+  const fd: N = length(xz.sub(vec2(FORTRESS.x, FORTRESS.z)));
+  const court: N = ss(FORTRESS.r + 1.5, FORTRESS.r - 1.5, fd.add(det.sub(0.5).mul(3)));
+  const flag: N = nz(xz, 15, 0.6);
+  const flagCol: N = mix(col(S.roadDark).mul(0.5), col(S.cobble).mul(flag.z.mul(0.35).add(0.8)).mul(det2.mul(0.2).add(0.85)), ss(0.04, 0.12, flag.y));
+  albedo = mix(albedo, flagCol, court);
+
+  // ---- snow, ash, peaks
+  const snowLine: N = ss(16, 30, P.y.add(det.mul(10)));
+  const flatness: N = ss(0.55, 0.9, nrm.y.add(det.sub(0.5).mul(0.4)));
+  const snowAmt: N = flatness.mul(float(S.snow).mul(float(1).sub(rEdge.mul(0.8))).max(snowLine.mul(S.peakSnow)))
+    .mul(ss(-6, 0, P.y)).mul(float(1).sub(court.mul(0.5))).clamp(0, 1);
+  const snowCol: N = col(S.snowColor).mul(grain.mul(0.08).add(0.92)).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
+  // trampled slush on roads
+  const slush: N = mix(snowCol, col(S.roadDark), rEdge.mul(0.7).mul(det2.mul(0.6).add(0.5)).clamp(0, 1));
+  albedo = mix(albedo, slush, snowAmt);
+  if (S.ash > 0) {
+    const ashAmt: N = ss(0.35, 0.7, macro2.add(det.mul(0.4)).sub(0.2)).mul(S.ash).mul(float(1).sub(rockAmt.mul(0.5)));
+    albedo = mix(albedo, col(S.ashColor).mul(grain.mul(0.3).add(0.75)), ashAmt.mul(float(1).sub(rEdge.mul(0.6))));
+  }
+
+  // ---- wetness near the gorge + baked cavity AO
+  const wetAmt: N = wet.mul(float(1).sub(snowAmt.mul(0.8)));
+  albedo = albedo.mul(mix(float(1), float(0.55), wetAmt));
+  const ao: N = clamp(float(1).sub(cav.mul(0.16)), 0.42, 1.12);
+  albedo = albedo.mul(ao);
+
+  m.colorNode = albedo;
+  m.roughnessNode = mix(mix(float(0.92), float(0.82), rockAmt), float(0.42), wetAmt.mul(0.8)).sub(snowAmt.mul(0.25)).sub(rEdge.mul(0.05));
+  m.metalnessNode = float(0);
+
+  // ---- height for bump
+  const hRock: N = crevice.mul(0.22).mul(cliff).add(ss(0.0, 0.35, cracks).mul(0.12)).add(ss(0.0, 0.5, cracks2).mul(0.04)).add(rt2.x.mul(0.25));
+  const hRoad: N = cobGap.mul(0.06).mul(cobbleHere).sub(rut.mul(0.07));
+  const hGround: N = det.mul(0.1).add(grain.mul(0.03));
+  const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
+  let h: N = mix(hGround, hRock, rockAmt);
+  h = mix(h, hRoad, rEdge);
+  h = mix(h, hFlag, court);
+  h = mix(h, grain.mul(0.015), snowAmt);
+  m.normalNode = bumpNormal(h, float(1.6));
+
+  // ---- emissive: abyss glow on gorge walls, lava cracks
+  const depthGlow: N = pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2));
+  let emi: N = col(S.wallGlow).mul(depthGlow).mul(S.abyssIntensity * 0.55).mul(band.mul(0.5).add(0.6));
+  if (S.lavaCracks > 0) {
+    const cr: N = nz(xz, 13, 0.8);
+    const crack: N = ss(0.07, 0.0, cr.y).mul(ss(0.55, 0.7, macro2.add(det.mul(0.3))));
+    const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
+    const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
+    const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.03, 0.0, cr.y));
+    emi = emi.add(lavaC.mul(crack).mul(away).mul(pulse).mul(3.0 * S.lavaCracks));
+    // the cracks themselves are black-hot crust around the glow
+    m.colorNode = albedo.mul(float(1).sub(ss(0.12, 0.03, cr.y).mul(ss(0.5, 0.65, macro2.add(det.mul(0.3)))).mul(away).mul(0.6)));
+  }
+  m.emissiveNode = emi;
+  void seed; void select; void min; void max; void Fn; void smoothstep;
+  return m;
+}

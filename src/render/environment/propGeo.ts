@@ -1,0 +1,386 @@
+// Procedural prop geometries (one BufferGeometry per prop family, instanced by props.ts).
+import * as THREE from 'three/webgpu';
+import { mulberry32 } from '../../sim/rng';
+import { GeoBuilder, hex, mixRGB, scaleRGB, trs, type RGB } from './geo';
+import type { BiomeStyle } from './biomes';
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Conifer: trunk + jagged drooping tiers. ~10 m tall at scale 1. */
+export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const bark = hex(S.bark);
+  gb.swayPerY = 1 / 11;
+  gb.color = bark;
+  gb.lathe([[0.32, -0.4], [0.26, 1.5], [0.16, 6], [0.05, 10.5]], 6);
+  const needleA = hex(S.id === 'frost' ? 0x2e4034 : 0x2a4226), needleB = hex(S.id === 'frost' ? 0x4a6050 : 0x52703a);
+  if (dead) {
+    // bare spiky branches
+    for (let i = 0; i < 14; i++) {
+      const y = 2 + i * 0.55;
+      const a = rnd() * Math.PI * 2, l = (1 - i / 16) * 2.4 + 0.4;
+      gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.6, y - 0.1, Math.sin(a) * l * 0.6), V(Math.cos(a) * l, y - 0.45, Math.sin(a) * l)], [0.08, 0.05, 0.01], 4);
+    }
+    return gb.identity().build();
+  }
+  const tiers = 8;
+  for (let i = 0; i < tiers; i++) {
+    const f = i / (tiers - 1);
+    const y0 = 1.6 + f * 7.2;
+    const r = 2.6 * (1 - f * 0.78) + 0.25;
+    const hgt = 2.4 - f * 0.9;
+    const seg = 12;
+    const ph = rnd() * 10;
+    const colFn = (ri: number): RGB => mixRGB(needleA, needleB, ri === 0 ? 0.0 : 0.6 + rnd() * 0.3);
+    // skirt cone: droops below y0, jagged rim
+    gb.lathe([[r, y0 - 0.35], [r * 0.55, y0 + hgt * 0.35], [0.02, y0 + hgt]], seg,
+      (ai, ri, rr) => (ri === 0 ? rr * (0.72 + 0.45 * Math.abs(Math.sin(ai * 2.3 + ph)) * (0.6 + rnd() * 0.5)) : rr * (0.9 + rnd() * 0.15)), false, colFn);
+    // underside so it reads from low angles
+    gb.color = scaleRGB(needleA, 0.6);
+    gb.lathe([[0.2, y0 + 0.2], [r * 0.85, y0 - 0.3]], seg, undefined, false);
+  }
+  return gb.identity().build();
+}
+
+/** Gnarled dead tree (oak-like silhouette) with recursive bent branches. ~7 m. */
+export function deadTreeGeo(S: BiomeStyle, seed: number, charred = false): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const bark = charred ? hex(0x161210) : hex(S.id === 'frost' ? 0x5a524a : 0x4a3e34);
+  gb.swayPerY = 1 / 16;
+  const branch = (p: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
+    const pts: THREE.Vector3[] = [p.clone()];
+    const radii: number[] = [rad];
+    const d = dir.clone();
+    const n = 4;
+    let cur = p.clone();
+    for (let i = 1; i <= n; i++) {
+      d.x += (rnd() - 0.5) * 0.7; d.z += (rnd() - 0.5) * 0.7; d.y += (rnd() - 0.4) * 0.3;
+      d.normalize();
+      cur = cur.clone().addScaledVector(d, len / n);
+      pts.push(cur);
+      radii.push(rad * (1 - (i / n) * 0.7));
+    }
+    gb.color = charred ? scaleRGB(bark, 0.8 + rnd() * 0.4) : scaleRGB(bark, 0.85 + rnd() * 0.3);
+    if (charred && depth <= 1) gb.emissive = rnd() < 0.5 ? scaleRGB(hex(0xff3a08), 1.6) : [0, 0, 0];
+    gb.tube(pts, radii, depth === 0 ? 7 : 5);
+    gb.emissive = [0, 0, 0];
+    if (depth < 3) {
+      const kids = depth === 0 ? 4 : 2 + (rnd() < 0.5 ? 1 : 0);
+      for (let k = 0; k < kids; k++) {
+        const at = Math.floor(n * (0.45 + rnd() * 0.5));
+        const nd = d.clone().add(V((rnd() - 0.5) * 1.8, rnd() * 0.6 + 0.1, (rnd() - 0.5) * 1.8)).normalize();
+        branch(pts[Math.min(at, pts.length - 1)], nd, len * (0.55 + rnd() * 0.2), radii[Math.min(at, radii.length - 1)] * 0.62, depth + 1);
+      }
+    }
+  };
+  // root flare
+  gb.color = bark;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rnd();
+    gb.tube([V(0, 0.9, 0), V(Math.cos(a) * 0.8, 0.15, Math.sin(a) * 0.8), V(Math.cos(a) * 1.4, -0.25, Math.sin(a) * 1.4)], [0.25, 0.14, 0.04], 4);
+  }
+  branch(V(0, -0.3, 0), V(0.1, 1, 0.05), 3.4, 0.45, 0);
+  return gb.identity().build();
+}
+
+/** Broadleaf tree with clumped foliage (autumnal for barrows). ~8 m. */
+export function leafyTreeGeo(S: BiomeStyle, seed: number, birch = false): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const bark = birch ? hex(0xd8d4c8) : hex(S.bark);
+  const trunkH = birch ? 7 : 4.2;
+  gb.swayPerY = 1 / 12;
+  const pts = [V(0, -0.3, 0), V(0.15, trunkH * 0.4, 0.05), V(-0.1, trunkH * 0.75, 0.1), V(0.1, trunkH, -0.05)];
+  gb.tube(pts, birch ? [0.2, 0.17, 0.13, 0.08] : [0.42, 0.34, 0.28, 0.2], 7,
+    birch ? (i) => (i % 2 ? hex(0x2a2622) : bark) : undefined);
+  if (birch) {
+    // dark lenticel bands
+    for (let i = 0; i < 6; i++) {
+      gb.color = hex(0x2a2622);
+      gb.setMatrix(trs(0, 0.8 + i * 1.1 + rnd() * 0.3, 0, 0, rnd() * 6, 0));
+      gb.box(0.2, 0.04, 0.2, 0, 0, rnd);
+    }
+    gb.identity();
+  }
+  // limbs
+  const tips: THREE.Vector3[] = [];
+  const limbs = birch ? 5 : 6;
+  for (let i = 0; i < limbs; i++) {
+    const a = (i / limbs) * Math.PI * 2 + rnd() * 0.6;
+    const y = trunkH * (0.55 + rnd() * 0.4);
+    const l = birch ? 1.4 + rnd() : 2.2 + rnd() * 1.2;
+    const tip = V(Math.cos(a) * l, y + 1.2 + rnd() * 0.8, Math.sin(a) * l);
+    gb.color = birch ? bark : scaleRGB(hex(S.bark), 0.9);
+    gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.5, y + 0.7, Math.sin(a) * l * 0.5), tip], [birch ? 0.08 : 0.16, 0.08, 0.03], 4);
+    tips.push(tip);
+  }
+  tips.push(V(0, trunkH + 1.4, 0));
+  const la = hex(S.leafA), lb = hex(S.leafB);
+  for (const t of tips) {
+    const clumps = birch ? 3 : 4;
+    for (let k = 0; k < clumps; k++) {
+      const c = mixRGB(la, lb, rnd() * (birch ? 1 : 0.7));
+      gb.color = c;
+      const r = (birch ? 0.6 : 1.1) * (0.75 + rnd() * 0.5);
+      gb.setMatrix(trs(t.x + (rnd() - 0.5) * 1.3, t.y + (rnd() - 0.3) * 0.9, t.z + (rnd() - 0.5) * 1.3, rnd(), rnd() * 6, rnd()));
+      gb.blob(r, 2, 0.22, rnd, 0.8, false);
+    }
+  }
+  return gb.identity().build();
+}
+
+/** Low shrub / bush clump. */
+export function bushGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  gb.swayPerY = 0.25;
+  const la = hex(S.id === 'barrows' ? 0x3a5222 : S.leafA), lb = hex(S.id === 'barrows' ? 0x6a6a2a : S.leafB);
+  for (let k = 0; k < 4; k++) {
+    gb.color = mixRGB(la, lb, rnd());
+    gb.setMatrix(trs((rnd() - 0.5) * 1.4, 0.3 + rnd() * 0.3, (rnd() - 0.5) * 1.4, rnd(), rnd() * 6, 0));
+    gb.blob(0.7 + rnd() * 0.3, 2, 0.25, rnd, 0.75, false);
+  }
+  return gb.identity().build();
+}
+
+/** Boulder: displaced icosahedron, half-buried. */
+export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const base = hex(S.id === 'inferno' ? 0x3a3230 : S.id === 'frost' ? 0x6a707a : 0x7a7466);
+  const n = cluster ? 4 : 1;
+  for (let i = 0; i < n; i++) {
+    gb.color = scaleRGB(base, 0.8 + rnd() * 0.35);
+    const s = i === 0 ? 1 : 0.35 + rnd() * 0.35;
+    gb.setMatrix(trs(i === 0 ? 0 : (rnd() - 0.5) * 2.6, -0.25 * s, i === 0 ? 0 : (rnd() - 0.5) * 2.6, rnd() * 0.4, rnd() * 6, rnd() * 0.4, [s * 1.2, s * 0.8, s]));
+    gb.blob(1, 1, 0.35, rnd, 1);
+  }
+  return gb.identity().build();
+}
+
+/** Jagged rock spike / shard (gorge walls, obsidian in inferno, ice in frost). Height ~5. */
+export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' | 'ice'): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const n = kind === 'rock' ? 3 : 5;
+  for (let i = 0; i < n; i++) {
+    const h = (i === 0 ? 5 : 1.8 + rnd() * 2.6);
+    const r = h * (kind === 'ice' ? 0.16 : 0.24);
+    const seg = kind === 'ice' ? 6 : 5;
+    if (kind === 'obsidian') gb.color = scaleRGB(hex(0x1e1820), 0.8 + rnd() * 0.5);
+    else if (kind === 'ice') gb.color = mixRGB(hex(0x9fd8f0), hex(0xd8f4ff), rnd());
+    else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x3a302c : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
+    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.3 ? 0.12 : 0) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.25) : [0, 0, 0];
+    const ox = i === 0 ? 0 : (rnd() - 0.5) * 2.4, oz = i === 0 ? 0 : (rnd() - 0.5) * 2.4;
+    gb.setMatrix(trs(ox, -0.5, oz, (rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5));
+    const ph = rnd() * 9;
+    gb.lathe([[r, 0], [r * 0.75, h * 0.45], [r * 0.3, h * 0.85], [0.0, h]], seg,
+      (ai, ri, rr) => rr * (0.7 + 0.5 * Math.abs(Math.sin(ai * 2.3 + ph + ri))), false);
+  }
+  gb.emissive = [0, 0, 0];
+  return gb.identity().build();
+}
+
+/** Standing stone with glowing rune channels. ~3.6 m. */
+export function standingStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x3a3236 : S.id === 'frost' ? 0x6a7280 : 0x6e6a60);
+  gb.color = stone;
+  gb.setMatrix(trs(0, 1.6, 0, 0.04, 0, 0.03));
+  gb.box(0.7, 2.0, 0.42, 0.14, 0.06, rnd, 0.72);
+  // rune glyph strips carved on the front (+z) face
+  gb.emissive = scaleRGB(hex(S.rune), 3.2);
+  gb.color = hex(S.rune);
+  const glyphs = 5;
+  for (let i = 0; i < glyphs; i++) {
+    const y = 0.7 + i * 0.52;
+    const w = 0.12 + rnd() * 0.2;
+    gb.setMatrix(trs((rnd() - 0.5) * 0.2, y, 0.44 - i * 0.012, 0, 0, (rnd() - 0.5) * 1.2));
+    gb.box(w, 0.035, 0.03, 0, 0, rnd);
+    if (rnd() < 0.7) {
+      gb.setMatrix(trs((rnd() - 0.5) * 0.3, y + 0.12, 0.44 - i * 0.012, 0, 0, 0));
+      gb.box(0.03, 0.11, 0.03, 0, 0, rnd);
+    }
+  }
+  gb.emissive = [0, 0, 0];
+  // base rubble
+  gb.color = scaleRGB(stone, 0.8);
+  for (let i = 0; i < 3; i++) {
+    gb.setMatrix(trs((rnd() - 0.5) * 1.8, 0.05, (rnd() - 0.5) * 1.4, rnd(), rnd() * 6, rnd()));
+    gb.box(0.25, 0.18, 0.3, 0.06, 0.05, rnd);
+  }
+  return gb.identity().build();
+}
+
+/** Ruined wall segment: masonry courses with a jagged broken top and fallen blocks. ~6 x 3.5 m. */
+export function ruinWallGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x4a3e3a : S.id === 'frost' ? 0x7e828c : 0x8a8272);
+  const course = 0.55;
+  for (let x = -3; x < 3; x += 0.95) {
+    const top = 1.2 + Math.abs(Math.sin(x * 0.9 + seed)) * 2.6 + rnd() * 0.8;
+    for (let y = 0, row = 0; y < top; y += course, row++) {
+      const off = row % 2 ? 0.45 : 0;
+      gb.color = scaleRGB(stone, 0.72 + rnd() * 0.38);
+      gb.setMatrix(trs(x + off * 0.5, y + course / 2 - 0.3, 0, 0, (rnd() - 0.5) * 0.03, 0));
+      gb.box(0.46, course / 2 - 0.02, 0.42, 0.06, 0.025, rnd);
+    }
+  }
+  // arch window hint: two buttresses
+  gb.color = scaleRGB(stone, 0.8);
+  for (const bx of [-3.2, 3.1]) {
+    gb.setMatrix(trs(bx, 0.6, 0.45, 0, 0, 0));
+    gb.box(0.4, 0.9, 0.35, 0.08, 0.03, rnd, 0.7);
+  }
+  // fallen blocks
+  for (let i = 0; i < 7; i++) {
+    gb.color = scaleRGB(stone, 0.7 + rnd() * 0.3);
+    gb.setMatrix(trs((rnd() - 0.5) * 6, 0.0, 0.8 + rnd() * 1.6, rnd() * 0.6, rnd() * 6, rnd() * 0.6));
+    gb.box(0.45, 0.25, 0.38, 0.06, 0.04, rnd);
+  }
+  return gb.identity().build();
+}
+
+/** Broken gothic pillar on a plinth. ~4 m. */
+export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x4e4240 : S.id === 'frost' ? 0x8a8e98 : 0x968e7c);
+  gb.color = scaleRGB(stone, 0.85);
+  gb.box(0.95, 0.3, 0.95, 0.08, 0.02, rnd);
+  gb.setMatrix(trs(0, 0.45, 0));
+  gb.box(0.8, 0.15, 0.8, 0.06, 0, rnd);
+  const drums = 3 + Math.floor(rnd() * 4);
+  for (let i = 0; i < drums; i++) {
+    gb.color = scaleRGB(stone, 0.8 + rnd() * 0.3);
+    gb.setMatrix(trs((rnd() - 0.5) * 0.06, 0.6 + i * 0.75, 0, (rnd() - 0.5) * 0.05, rnd(), 0));
+    gb.lathe([[0.52, 0], [0.5, 0.36], [0.52, 0.72]], 10, (ai, _ri, r) => r * (ai % 2 ? 0.93 : 1), true);
+  }
+  // fallen drum
+  gb.color = scaleRGB(stone, 0.75);
+  gb.setMatrix(trs(1.4, 0.48, 0.6, 0, rnd() * 3, Math.PI / 2));
+  gb.lathe([[0.5, -0.36], [0.5, 0.36]], 10, undefined, true);
+  return gb.identity().build();
+}
+
+/** Small graveyard: a few gravestones and crosses, some leaning. */
+export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x3e3634 : S.id === 'frost' ? 0x7a7e88 : 0x7e7a6e);
+  for (let i = 0; i < 6; i++) {
+    const gx = (i % 3) * 1.6 - 1.6 + (rnd() - 0.5) * 0.4, gz = Math.floor(i / 3) * 2.0 - 1 + (rnd() - 0.5) * 0.4;
+    const lean = (rnd() - 0.5) * 0.35, lean2 = (rnd() - 0.5) * 0.2;
+    gb.color = scaleRGB(stone, 0.7 + rnd() * 0.35);
+    const kind = rnd();
+    if (kind < 0.55) {
+      gb.setMatrix(trs(gx, 0.45, gz, lean, (rnd() - 0.5) * 0.3, lean2));
+      gb.box(0.36, 0.55, 0.1, 0.05, 0.015, rnd);
+      gb.setMatrix(trs(gx, 0.98, gz, lean + Math.PI / 2, (rnd() - 0.5) * 0.3, lean2));
+      gb.lathe([[0.36, -0.1], [0.36, 0.1]], 8, undefined, true);
+    } else if (kind < 0.85) {
+      gb.setMatrix(trs(gx, 0.6, gz, lean, (rnd() - 0.5) * 0.4, lean2));
+      gb.box(0.07, 0.75, 0.07, 0.02, 0, rnd);
+      gb.setMatrix(trs(gx, 0.95, gz, lean, (rnd() - 0.5) * 0.4, lean2));
+      gb.box(0.32, 0.06, 0.07, 0.02, 0, rnd);
+    } else {
+      // sunken slab
+      gb.setMatrix(trs(gx, 0.08, gz, 0.05, rnd(), 0.04));
+      gb.box(0.45, 0.1, 0.9, 0.05, 0.02, rnd);
+    }
+    // grave mound
+    gb.color = hex(S.id === 'frost' ? 0xd8dee8 : S.id === 'inferno' ? 0x2a2220 : 0x3e3424);
+    gb.setMatrix(trs(gx, -0.05, gz + 0.8, 0, 0, 0, [0.45, 0.2, 0.75]));
+    gb.blob(1, 0, 0.1, rnd, 1);
+  }
+  return gb.identity().build();
+}
+
+/** Wooden fence segment (~4 m along local +x). */
+export function fenceGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const wood = hex(S.id === 'inferno' ? 0x2a1e18 : 0x5a4430);
+  for (const px of [-2, 0, 2]) {
+    gb.color = scaleRGB(wood, 0.8 + rnd() * 0.3);
+    gb.setMatrix(trs(px, 0.55, 0, (rnd() - 0.5) * 0.12, rnd(), (rnd() - 0.5) * 0.12));
+    gb.box(0.08, 0.75, 0.08, 0.02, 0.01, rnd);
+  }
+  for (const [y, sag] of [[0.5, 0.05], [0.95, 0.02]] as const) {
+    for (const seg of [-1, 1]) {
+      if (rnd() < 0.12) continue; // missing rail
+      gb.color = scaleRGB(wood, 0.85 + rnd() * 0.3);
+      gb.setMatrix(trs(seg, y - sag * rnd(), 0.07, 0, 0, (rnd() - 0.5) * 0.08));
+      gb.box(1.05, 0.05, 0.035, 0.015, 0.01, rnd);
+    }
+  }
+  return gb.identity().build();
+}
+
+/** Iron brazier on a stone plinth, coals emissive. ~1.6 m. */
+export function brazierGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const stone = hex(S.id === 'inferno' ? 0x3a302c : 0x6e6a62);
+  gb.color = stone;
+  gb.box(0.42, 0.25, 0.42, 0.06, 0.02, rnd);
+  gb.setMatrix(trs(0, 0.55, 0));
+  gb.box(0.25, 0.35, 0.25, 0.04, 0, rnd, 0.8);
+  gb.color = hex(0x2b2b30);
+  gb.setMatrix(trs(0, 0.9, 0));
+  gb.lathe([[0.12, 0], [0.42, 0.28], [0.5, 0.42]], 10, undefined, false);
+  gb.lathe([[0.48, 0.42], [0.1, 0.06]], 10, undefined, false);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    gb.setMatrix(trs(Math.cos(a) * 0.5, 1.38, Math.sin(a) * 0.5, 0, -a, 0));
+    gb.box(0.03, 0.12, 0.03, 0, 0, rnd, 0.3);
+  }
+  gb.emissive = scaleRGB(hex(S.torch), 5);
+  gb.color = hex(0x401808);
+  gb.setMatrix(trs(0, 1.28, 0, 0, 0, 0, [1, 0.35, 1]));
+  gb.blob(0.38, 1, 0.25, rnd, 1);
+  gb.emissive = [0, 0, 0];
+  return gb.identity().build();
+}
+
+/** Road edge stone. */
+export function edgeStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  gb.color = hex(S.id === 'inferno' ? 0x5a4e48 : S.id === 'frost' ? 0x8a8e96 : 0x9a917e);
+  gb.setMatrix(trs(0, 0.06, 0, 0, 0, 0));
+  gb.box(0.32, 0.17, 0.22, 0.06, 0.03, rnd);
+  return gb.identity().build();
+}
+
+/** Grass tuft: crossed tapered blades; aSway 0 at root, 1 at tip. */
+export function tuftGeo(seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const gb = new GeoBuilder();
+  const blades = 7;
+  for (let i = 0; i < blades; i++) {
+    const a = rnd() * Math.PI;
+    const h = 0.35 + rnd() * 0.4;
+    const w = 0.035 + rnd() * 0.02;
+    const lean = (rnd() - 0.5) * 0.5;
+    const ox = (rnd() - 0.5) * 0.3, oz = (rnd() - 0.5) * 0.3;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const b0 = V(ox - ca * w, 0, oz - sa * w), b1 = V(ox + ca * w, 0, oz + sa * w);
+    const m0 = V(ox - ca * w * 0.7 + lean * 0.4 * sa, h * 0.55, oz - sa * w * 0.7 - lean * 0.4 * ca);
+    const m1 = V(ox + ca * w * 0.7 + lean * 0.4 * sa, h * 0.55, oz + sa * w * 0.7 - lean * 0.4 * ca);
+    const tip = V(ox + lean * sa, h, oz - lean * ca);
+    const up = V(0, 1, 0);
+    const shade = 0.55 + rnd() * 0.15;
+    const dark: RGB = [shade * 1.1, shade * 1.1, shade * 1.1], light: RGB = [1.25, 1.25, 1.1];
+    gb.sway.length; // (keep builder state)
+    gb.swayPerY = 1 / h;
+    gb.tri(b0, b1, m1, up, up, up, [dark, dark, mixRGB(dark, light, 0.6)]);
+    gb.tri(b0, m1, m0, up, up, up, [dark, mixRGB(dark, light, 0.6), mixRGB(dark, light, 0.6)]);
+    gb.tri(m0, m1, tip, up, up, up, [mixRGB(dark, light, 0.6), mixRGB(dark, light, 0.6), light]);
+  }
+  return gb.identity().build();
+}

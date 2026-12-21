@@ -1,0 +1,84 @@
+// CPU-baked tileable noise texture shared by every environment material.
+// Sampling a texture is far cheaper than evaluating 3D noise per pixel, and tiling is hidden by
+// mixing several scales/rotations in the shaders.
+//   R: tileable fbm (value noise, 6 octaves)
+//   G: worley "stone" edge distance (F2 - F1): 0 in the mortar gaps, ~1 in stone centres
+//   B: worley cell id (random per stone)
+//   A: ridged high-frequency fbm (cracks, grain)
+import * as THREE from 'three/webgpu';
+
+const SIZE = 512;
+let cached: THREE.DataTexture | null = null;
+
+function hashI(x: number, y: number, s: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function periodicValue(x: number, y: number, period: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+  const w = (a: number) => ((a % period) + period) % period;
+  const a = hashI(w(xi), w(yi), seed), b = hashI(w(xi + 1), w(yi), seed);
+  const c = hashI(w(xi), w(yi + 1), seed), d = hashI(w(xi + 1), w(yi + 1), seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbmP(x: number, y: number, period: number, oct: number, seed: number, ridged = false): number {
+  let s = 0, amp = 0.5, norm = 0, f = 1;
+  for (let o = 0; o < oct; o++) {
+    let n = periodicValue(x * f, y * f, period * f, seed + o * 31);
+    if (ridged) n = 1 - Math.abs(n * 2 - 1);
+    s += n * amp;
+    norm += amp;
+    amp *= 0.5;
+    f *= 2;
+  }
+  return s / norm;
+}
+
+export function getNoiseTexture(): THREE.DataTexture {
+  if (cached) return cached;
+  const data = new Uint8Array(SIZE * SIZE * 4);
+  const CELLS = 12; // worley cells per tile
+  const pts: number[] = [];
+  for (let cy = 0; cy < CELLS; cy++) for (let cx = 0; cx < CELLS; cx++) {
+    pts.push(cx + 0.15 + hashI(cx, cy, 7) * 0.7, cy + 0.15 + hashI(cx, cy, 9) * 0.7);
+  }
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const u = x / SIZE, v = y / SIZE;
+    const r = fbmP(u * 8, v * 8, 8, 6, 1);
+    const a = fbmP(u * 16, v * 16, 16, 4, 5, true);
+    // worley with wrap
+    const px = u * CELLS, py = v * CELLS;
+    const ix = Math.floor(px), iy = Math.floor(py);
+    let f1 = 9, f2 = 9, id = 0;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const cx = ix + ox, cy = iy + oy;
+      const wx = ((cx % CELLS) + CELLS) % CELLS, wy = ((cy % CELLS) + CELLS) % CELLS;
+      const k = (wy * CELLS + wx) * 2;
+      const fx = cx + (pts[k] - wx), fy = cy + (pts[k + 1] - wy);
+      const d = Math.hypot(fx - px, fy - py);
+      if (d < f1) { f2 = f1; f1 = d; id = hashI(wx, wy, 3); } else if (d < f2) f2 = d;
+    }
+    const edge = Math.min(1, (f2 - f1) * 2.2);
+    const i = (y * SIZE + x) * 4;
+    data[i] = Math.round(r * 255);
+    data[i + 1] = Math.round(edge * 255);
+    data[i + 2] = Math.round(id * 255);
+    data[i + 3] = Math.round(a * 255);
+  }
+  const tex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  cached = tex;
+  return tex;
+}

@@ -1,0 +1,394 @@
+// Deterministic prop scattering (InstancedMesh per family), road dressing, braziers with a hard
+// point-light budget, additive light pools, flame sprites and wind-swept grass tufts.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
+  vertexColor, positionWorld, instanceColor, cameraViewMatrix,
+} from 'three/tsl';
+import { FORTRESS, MAP_HALF, roadAt, type MapData } from '../../sim/map';
+import { mulberry32, fbm } from '../../sim/rng';
+import type { Layout } from './layout';
+import { fortressDist } from './layout';
+import type { BiomeStyle } from './biomes';
+import { propMaterial } from './propMat';
+import * as G from './propGeo';
+import { col, envTime, ss, nz, type N } from './tsl';
+
+export interface PropsResult {
+  objects: THREE.Object3D[];
+  lights: THREE.PointLight[];
+  clearArea(x: number, z: number, r: number): void;
+  update(dt: number, t: number): void;
+  dispose(): void;
+  drawCalls: number;
+}
+
+interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number }
+
+
+export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): PropsResult {
+  const seed = map.seed;
+  const rnd = mulberry32(seed * 131 + 17);
+  const objects: THREE.Object3D[] = [];
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const registry: { mesh: THREE.InstancedMesh; list: Inst[] }[] = [];
+
+  const matStone = propMaterial(S, { grain: 1, instanced: true });
+  const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
+  const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: 0.7, instanced: true, rough: 0.95 });
+  mats.push(matStone, matWood, matFoliage);
+
+  const occupied: { x: number; z: number; r: number }[] = [];
+  const free = (x: number, z: number, r: number) => {
+    for (const o of occupied) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false;
+    return true;
+  };
+  const inBoard = (x: number, z: number, m = 4) => Math.abs(x) < MAP_HALF - m && Math.abs(z) < MAP_HALF - m;
+  const nearChasm = (x: number, z: number, pad = 2) => L.chasmDepth(x, z) > 0.01 || Math.abs(z - map.chasmZ(x)) < L.chasmHalfWidth(x) + pad;
+  const okGround = (x: number, z: number, roadPad: number, maxSlope = 0.6) =>
+    inBoard(x, z) && L.roadDistAt(x, z) > roadPad && roadAt(map, x, z) < 0.05 && fortressDist(x, z) > FORTRESS.r + 4 &&
+    !nearChasm(x, z) && L.slopeAt(x, z) < maxSlope;
+
+  const addFamily = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], cast = true) => {
+    if (!list.length) { geo.dispose(); return; }
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    mesh.name = name;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    list.forEach((p, i) => {
+      e.set(p.tilt ?? 0, p.ry, (p.tilt ?? 0) * 0.6, 'YXZ');
+      q.setFromEuler(e);
+      m4.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, p.s * (p.sy ?? 1), p.s));
+      mesh.setMatrixAt(i, m4);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = cast && shadows;
+    mesh.receiveShadow = true;
+    objects.push(mesh);
+    geos.push(geo);
+    registry.push({ mesh, list });
+    return mesh;
+  };
+
+  // merge two variant geometries into one for a single draw call (instances pick via rotation only)
+  const density = (x: number, z: number, s: number, o: number) => fbm(x * s, z * s, seed + o, 3);
+  const pickN = (n: number, tries: number, accept: (x: number, z: number) => Inst | null, r: number) => {
+    const out: Inst[] = [];
+    for (let i = 0; i < tries && out.length < n; i++) {
+      const x = (rnd() * 2 - 1) * MAP_HALF, z = (rnd() * 2 - 1) * MAP_HALF;
+      if (!free(x, z, r)) continue;
+      const p = accept(x, z);
+      if (p) { out.push(p); occupied.push({ x, z, r }); }
+    }
+    return out;
+  };
+  const at = (x: number, z: number, s: number, extra: Partial<Inst> = {}): Inst => ({ x, y: L.hAt(x, z), z, ry: rnd() * Math.PI * 2, s, ...extra });
+  const edgeness = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z));
+
+  // ---------- road dressing: braziers, fences, edge stones (deterministic walk along paths)
+  const braziers: Inst[] = [], fences: Inst[] = [], edges: Inst[] = [];
+  for (const p of map.paths) {
+    const n = p.pts.length / 2;
+    let lastBrazier = -30, side = 1;
+    for (let i = 2; i < n - 2; i++) {
+      const x = p.pts[i * 2], z = p.pts[i * 2 + 1];
+      const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1];
+      const tl = Math.hypot(tx, tz) || 1;
+      const nx = tz / tl, nz2 = -tx / tl;
+      const s = p.cum[i];
+      if (nearChasm(x, z, 5) || fortressDist(x, z) < FORTRESS.r + 3 || !inBoard(x, z, 6)) continue;
+      // edge stones every ~1.4m both sides, with gaps
+      if (i % 2 === 0) for (const sd of [-1, 1]) {
+        if (rnd() < 0.3) continue;
+        const d = 3.3 + rnd() * 0.5;
+        const ex = x + nx * d * sd, ez = z + nz2 * d * sd;
+        if (L.roadDistAt(ex, ez) < 2.9) continue;
+        edges.push(at(ex, ez, 0.7 + rnd() * 0.6, { ry: Math.atan2(tx, tz) + (rnd() - 0.5) * 0.5, tilt: (rnd() - 0.5) * 0.2 }));
+      }
+      if (s - lastBrazier > 24 && fbm(x * 0.05, z * 0.05, seed + 2) > 0.35) {
+        const d = 4.7;
+        const bx = x + nx * d * side, bz = z + nz2 * d * side;
+        if (L.roadDistAt(bx, bz) > 4.2 && L.slopeAt(bx, bz) < 0.5 && free(bx, bz, 1.5)) {
+          braziers.push(at(bx, bz, 1, { ry: 0 }));
+          occupied.push({ x: bx, z: bz, r: 1.5 });
+          lastBrazier = s;
+          side = -side;
+        }
+      }
+      // fences on some stretches
+      if (i % 4 === 0 && density(x, z, 0.04, 77) > 0.56) {
+        for (const sd of [-1, 1]) {
+          const d = 5.6 + rnd() * 0.4;
+          const fx = x + nx * d * sd, fz = z + nz2 * d * sd;
+          if (L.roadDistAt(fx, fz) < 5 || L.slopeAt(fx, fz) > 0.45 || !free(fx, fz, 1.2)) continue;
+          fences.push(at(fx, fz, 1, { ry: Math.atan2(tx, tz) + Math.PI / 2 + (rnd() - 0.5) * 0.15, tilt: (rnd() - 0.5) * 0.08 }));
+        }
+      }
+    }
+  }
+  // flank the fortress approach and bridge heads with braziers
+  for (const a of [-0.9, 0.9]) {
+    const bx = FORTRESS.x + Math.sin(a) * (FORTRESS.r + 2), bz = FORTRESS.z + Math.cos(a) * (FORTRESS.r + 2);
+    if (L.roadDistAt(bx, bz) > 3.8) braziers.push(at(bx, bz, 1.1, { ry: 0 }));
+  }
+  addFamily('edge-stones', G.edgeStoneGeo(S, seed), matStone, edges, false);
+  addFamily('fences', G.fenceGeo(S, seed + 1), matWood, fences);
+  addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
+
+  // ---------- trees
+  const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
+    if (!okGround(x, z, minD, 0.9)) return null;
+    // forests on the outer ring + noise groves; sparse inside the playfield
+    const grove = density(x, z, 0.035, 5);
+    const edge = ss01(68, 88, edgeness(x, z));
+    const steep = ss01(0.3, 0.7, L.slopeAt(x, z));
+    const prob = Math.max(edge * 0.9, steep * 0.35, grove > 0.66 ? 0.3 : 0.012);
+    if (rnd() > prob) return null;
+    return at(x, z, 0.55 + rnd() * 0.35 + edge * 0.15, { tilt: (rnd() - 0.5) * 0.08 });
+  };
+  if (S.id === 'barrows') {
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(7), 1.8));
+    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(8), 2.6));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(6), 2.2));
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(220, 12000, treeAccept(4.5), 1.0));
+  } else if (S.id === 'frost') {
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(7), 1.8));
+    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(7), 1.8));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(6), 2.0));
+    addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(70, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
+  } else {
+    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matWood, pickN(140, 14000, treeAccept(6), 2.2));
+    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matStone, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(6), 2.0));
+  }
+
+  // ---------- rocks
+  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
+  addFamily('rock-clusters', G.boulderGeo(S, seed + 21, true), matStone, pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5));
+  // jagged spikes lining the gorge rim and walls
+  const spikes: Inst[] = [];
+  for (let x = -94; x <= 94; x += 2.2) {
+    for (const sd of [-1, 1]) {
+      if (rnd() < 0.25) continue;
+      const cz = map.chasmZ(x), hw = L.chasmHalfWidth(x);
+      const d = hw + (rnd() - 0.2) * 2.5;
+      const sx = x + (rnd() - 0.5) * 1.5, sz = cz + sd * d;
+      if (L.roadDistAt(sx, sz) < 6) continue;
+      const y = L.hAt(sx, sz);
+      spikes.push({ x: sx, y: y - 0.6, z: sz, ry: rnd() * 6, s: 0.45 + rnd() * 0.7, tilt: sd * (0.05 + rnd() * 0.2) });
+      // deeper shards on the walls
+      if (rnd() < 0.5) {
+        const d2 = hw - 1 - rnd() * 3.5, sz2 = cz + sd * d2;
+        if (L.roadDistAt(sx, sz2) > 6) spikes.push({ x: sx, y: L.hAt(sx, sz2) - 2, z: sz2, ry: rnd() * 6, s: 1.0 + rnd() * 1.3, tilt: -sd * (0.1 + rnd() * 0.25) });
+      }
+    }
+  }
+  addFamily('gorge-spikes', G.spikeGeo(S, seed + 22, 'rock'), matStone, spikes);
+
+  // ---------- ruins, standing stones, graves (clustered landmarks)
+  const ruins: Inst[] = [], pillars: Inst[] = [], stones: Inst[] = [], graves: Inst[] = [];
+  const landmark = (minRoad: number, maxRoad: number, r: number) => {
+    for (let i = 0; i < 4000; i++) {
+      const x = (rnd() * 2 - 1) * 82, z = (rnd() * 2 - 1) * 82;
+      const rd = L.roadDistAt(x, z);
+      if (rd < minRoad || rd > maxRoad || !okGround(x, z, minRoad, 0.35) || !free(x, z, r)) continue;
+      return { x, z };
+    }
+    return null;
+  };
+  for (let k = 0; k < 7; k++) {
+    const c = landmark(7, 16, 5);
+    if (!c) continue;
+    occupied.push({ x: c.x, z: c.z, r: 5 });
+    const ang = rnd() * Math.PI * 2;
+    ruins.push(at(c.x, c.z, 0.8 + rnd() * 0.4, { ry: ang, tilt: (rnd() - 0.5) * 0.05 }));
+    const np = 1 + Math.floor(rnd() * 3);
+    for (let j = 0; j < np; j++) {
+      const px = c.x + Math.cos(ang) * (4 + j * 3), pz = c.z - Math.sin(ang) * (4 + j * 3);
+      if (okGround(px, pz, 4.5, 0.5)) pillars.push(at(px, pz, 0.8 + rnd() * 0.4));
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    const c = landmark(10, 30, 7);
+    if (!c) continue;
+    occupied.push({ x: c.x, z: c.z, r: 7 });
+    const cnt = 6 + Math.floor(rnd() * 3);
+    const rad = 4 + rnd() * 1.5;
+    for (let j = 0; j < cnt; j++) {
+      if (rnd() < 0.12) continue;
+      const a = (j / cnt) * Math.PI * 2;
+      const sx = c.x + Math.cos(a) * rad, sz = c.z + Math.sin(a) * rad;
+      stones.push(at(sx, sz, 0.8 + rnd() * 0.45, { ry: -a + Math.PI / 2 + Math.PI, tilt: (rnd() - 0.5) * 0.15 }));
+    }
+  }
+  const nGraves = S.id === 'barrows' ? 16 : S.id === 'frost' ? 7 : 5;
+  for (let k = 0; k < nGraves; k++) {
+    const c = landmark(6, 22, 3);
+    if (!c) continue;
+    occupied.push({ x: c.x, z: c.z, r: 3 });
+    graves.push(at(c.x, c.z, 0.9 + rnd() * 0.3, { ry: rnd() * 0.6 }));
+  }
+  addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
+  addFamily('pillars', G.pillarGeo(S, seed + 31), matStone, pillars);
+  addFamily('standing-stones', G.standingStoneGeo(S, seed + 32), matStone, stones);
+  addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
+
+  // ---------- grass tufts (lots, tiny, swaying)
+  {
+    const want = Math.round(26000 * S.tuftDensity);
+    const list: Inst[] = [];
+    const colors: number[] = [];
+    const ca = new THREE.Color(S.tuftA), cb = new THREE.Color(S.tuftB), tmp = new THREE.Color();
+    for (let i = 0; i < want * 3 && list.length < want; i++) {
+      const x = (rnd() * 2 - 1) * (MAP_HALF - 3), z = (rnd() * 2 - 1) * (MAP_HALF - 3);
+      if (L.roadDistAt(x, z) < 3.4 || fortressDist(x, z) < FORTRESS.r || nearChasm(x, z, 0.5) || L.slopeAt(x, z) > 0.55) continue;
+      const g = density(x, z, 0.06, 41);
+      if (rnd() > ss01(0.3, 0.6, g) * 0.9 + 0.1) continue;
+      list.push({ x, y: L.hAt(x, z) - 0.03, z, ry: rnd() * 6.28, s: 0.7 + rnd() * 0.8 });
+      tmp.copy(ca).lerp(cb, rnd() * 0.8 + density(x, z, 0.02, 9) * 0.3);
+      colors.push(tmp.r, tmp.g, tmp.b);
+    }
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const vc: N = vertexColor();
+    const ic: N = instanceColor;
+    const varN: N = nz(positionWorld.xz, 23).x;
+    m.colorNode = ic.mul(vc).mul(varN.mul(0.4).add(0.8));
+    m.roughnessNode = float(0.9);
+    m.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
+    const sw: N = attribute('aSway', 'float');
+    const p: N = positionLocal;
+    const ph: N = p.x.mul(0.35).add(p.z.mul(0.27));
+    const gust: N = sin(envTime.mul(0.8).add(p.x.mul(0.05)).add(p.z.mul(0.03))).mul(0.5).add(0.6);
+    const wv: N = sin(envTime.mul(2.6).add(ph)).mul(gust).add(sin(envTime.mul(5.1).add(ph.mul(2.3))).mul(0.2));
+    m.positionNode = p.add(vec3(wv.mul(0.16), 0, wv.mul(0.08)).mul(sw.mul(sw)));
+    mats.push(m);
+    const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);
+    if (mesh) {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
+      mesh.receiveShadow = true;
+    }
+  }
+
+  // ---------- flames (sprites) over braziers, warm light pools on the ground
+  const fireSpots: THREE.Vector3[] = braziers.map((b) => new THREE.Vector3(b.x, b.y + 1.45 * b.s, b.z));
+  {
+    const all = [...fireSpots, ...lanterns];
+    const posAttr = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 4), 4);
+    all.forEach((v, i) => posAttr.setXYZW(i, v.x, v.y, v.z, i < fireSpots.length ? 1 : 0.35));
+    if (fireSpots.length) {
+      const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      m.fog = false;
+      const pa: N = instancedBufferAttribute(posAttr);
+      const i: N = instanceIndex.toFloat();
+      const h: N = hash(i);
+      const fl: N = sin(envTime.mul(11).add(h.mul(50))).mul(0.12).add(sin(envTime.mul(23).add(h.mul(20))).mul(0.08)).add(1);
+      m.positionNode = pa.xyz.add(vec3(0, pa.w.mul(0.35), 0));
+      m.scaleNode = vec2(pa.w.mul(0.85).mul(fl), pa.w.mul(1.5).mul(fl));
+      const q: N = uv();
+      const sway: N = sin(envTime.mul(7).add(h.mul(9)).add(q.y.mul(5))).mul(0.06).mul(q.y);
+      const dx: N = q.x.sub(0.5).add(sway).mul(2);
+      const yy: N = q.y;
+      const body: N = ss(1.0, 0.2, length(vec2(dx.mul(float(1.4).add(yy.mul(1.6))), yy.mul(1.3).sub(0.35))));
+      const flick: N = nz(vec2(q.x.mul(2), q.y.sub(envTime.mul(1.8))), 1.0, 0.0).x;
+      const shape: N = body.mul(ss(0.25, 0.75, flick.add(float(1).sub(yy).mul(0.6))));
+      const fcol: N = mix(col(S.torch).mul(2.5), col(0xfff0b0).mul(6), ss(0.5, 1.0, shape));
+      m.colorNode = vec4(fcol.mul(shape).mul(1.4), 1);
+      const spr = new THREE.Sprite(m);
+      (spr as any).count = fireSpots.length;
+      spr.frustumCulled = false;
+      spr.name = 'brazier-flames';
+      spr.renderOrder = 7;
+      objects.push(spr);
+      mats.push(m);
+    }
+    // light pools: flat additive discs on the ground
+    const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    pm.fog = false;
+    const r: N = length(uv().sub(0.5)).mul(2);
+    const pi: N = hash(instanceIndex.toFloat().add(3));
+    const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
+    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.2)).mul(0.5).mul(pfl), 1);
+    pm.polygonOffset = true;
+    pm.polygonOffsetFactor = -4;
+    const pools = new THREE.InstancedMesh(pg, pm, all.length);
+    const m4 = new THREE.Matrix4();
+    all.forEach((v, i) => {
+      const s = i < fireSpots.length ? 11 : 7;
+      const gy = L.hAt(v.x, v.z);
+      const y = i < fireSpots.length ? gy + 0.15 : v.y - 2.0;
+      m4.makeScale(s, 1, s).setPosition(v.x, y, v.z);
+      pools.setMatrixAt(i, m4);
+    });
+    pools.instanceMatrix.needsUpdate = true;
+    pools.computeBoundingSphere();
+    pools.name = 'light-pools';
+    pools.renderOrder = 4;
+    objects.push(pools);
+    geos.push(pg);
+    mats.push(pm);
+  }
+
+  // ---------- real point lights: farthest-point sample the fire spots + lanterns, max 8
+  const lights: THREE.PointLight[] = [];
+  {
+    const cand = [...fireSpots.map((p) => ({ p, w: 1 })), ...lanterns.map((p) => ({ p, w: 0.7 }))];
+    const chosen: typeof cand = [];
+    if (cand.length) {
+      // start closest to the board centre
+      cand.sort((a, b) => a.p.lengthSq() - b.p.lengthSq());
+      chosen.push(cand[0]);
+      while (chosen.length < Math.min(MAX_LIGHTS, cand.length)) {
+        let best = -1, bd = -1;
+        for (let i = 0; i < cand.length; i++) {
+          if (chosen.includes(cand[i])) continue;
+          let d = 1e9;
+          for (const c of chosen) d = Math.min(d, c.p.distanceToSquared(cand[i].p));
+          if (d > bd) { bd = d; best = i; }
+        }
+        chosen.push(cand[best]);
+      }
+    }
+    for (const c of chosen) {
+      const l = new THREE.PointLight(S.torch, 26 * c.w, 16, 1.6);
+      l.position.copy(c.p).add(new THREE.Vector3(0, 0.5, 0));
+      l.castShadow = false;
+      lights.push(l);
+      objects.push(l);
+    }
+  }
+
+  const drawCalls = objects.filter((o) => !(o instanceof THREE.PointLight)).length;
+  const base = lights.map((l) => l.intensity);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  return {
+    objects, lights, drawCalls,
+    clearArea(x, z, r) {
+      for (const { mesh, list } of registry) {
+        let changed = false;
+        list.forEach((p, i) => {
+          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { mesh.setMatrixAt(i, zero); changed = true; }
+        });
+        if (changed) mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    update(_dt, t) {
+      lights.forEach((l, i) => {
+        l.intensity = base[i] * (0.82 + 0.12 * Math.sin(t * 9.3 + i * 1.7) + 0.06 * Math.sin(t * 23.1 + i * 3.1));
+      });
+    },
+    dispose() {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      for (const l of lights) l.dispose();
+    },
+  };
+}
+
+function ss01(a: number, b: number, v: number) {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+void cos; void float;

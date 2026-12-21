@@ -1,0 +1,135 @@
+// Battlefield environment: terrain, gorge + abyss, bridges, roads, props, portals, sky, lights and fog.
+// Usage: const env = buildEnvironment(engine, map); scene already contains env.group; call env.update(dt, t).
+import * as THREE from 'three/webgpu';
+import type { Engine } from '../engine';
+import type { BiomeId, MapData } from '../../sim/map';
+import { BIOMES } from './biomes';
+import { computeLayout } from './layout';
+import { buildTerrainGeometry, buildSkirtGeometry, buildTerrainMaterial, fillRoadMask } from './terrain';
+import { buildSky } from './sky';
+import { buildChasm } from './chasm';
+import { buildBridgesGeometry } from './bridges';
+import { propMaterial } from './propMat';
+import { buildProps } from './props';
+import { buildPortals } from './portals';
+import { envTime } from './tsl';
+
+export interface EnvironmentHandle {
+  group: THREE.Group;
+  terrain: THREE.Mesh; // raycast target for tower placement
+  update(dt: number, time: number): void;
+  setBiome(b: BiomeId): void; // runtime switch (rebuilds the environment)
+  spawnPortals: THREE.Vector3[]; // one per map path spawn, for the game to attach effects
+  /** extra: hide decorative props (trees, rocks, ruins, grass...) within r metres, e.g. under a new tower */
+  clearArea(x: number, z: number, r: number): void;
+}
+
+interface Built {
+  objects: THREE.Object3D[];
+  terrain: THREE.Mesh;
+  spawnPortals: THREE.Vector3[];
+  update: (dt: number, time: number) => void;
+  clearArea: (x: number, z: number, r: number) => void;
+  dispose: () => void;
+}
+
+function build(engine: Engine, map: MapData): Built {
+  const S = BIOMES[map.biome] || BIOMES.barrows;
+  const L = computeLayout(map);
+  const objects: THREE.Object3D[] = [];
+  const disposers: (() => void)[] = [];
+  const updaters: ((dt: number, t: number) => void)[] = [];
+  const clearers: ((x: number, z: number, r: number) => void)[] = [];
+
+  // terrain
+  const tGeo = buildTerrainGeometry(L);
+  fillRoadMask(tGeo, map);
+  const tMat = buildTerrainMaterial(S, map.seed);
+  const terrain = new THREE.Mesh(tGeo, tMat);
+  terrain.name = 'terrain';
+  terrain.receiveShadow = true;
+  terrain.castShadow = true;
+  objects.push(terrain);
+  const skirt = new THREE.Mesh(buildSkirtGeometry(L, map, S), tMat);
+  skirt.name = 'terrain-skirt';
+  skirt.receiveShadow = true;
+  objects.push(skirt);
+  disposers.push(() => { tGeo.dispose(); skirt.geometry.dispose(); tMat.dispose(); });
+
+  // gorge
+  const chasm = buildChasm(L, map, S);
+  objects.push(...chasm.objects);
+  disposers.push(() => chasm.dispose());
+
+  // bridges
+  const stoneMat = propMaterial(S, { grain: 1, coverage: 0.8 });
+  const bridges = buildBridgesGeometry(L, S, map.seed);
+  const bridgeMesh = new THREE.Mesh(bridges.geo, stoneMat);
+  bridgeMesh.name = 'bridges';
+  bridgeMesh.castShadow = bridgeMesh.receiveShadow = true;
+  objects.push(bridgeMesh);
+  disposers.push(() => { bridges.geo.dispose(); stoneMat.dispose(); });
+
+  // spawn gates (3 real lights) + props (remaining light budget)
+  const portals = buildPortals(L, map, S);
+  const gateMesh = new THREE.Mesh(portals.stoneGeo, stoneMat);
+  gateMesh.name = 'portal-gates';
+  gateMesh.castShadow = gateMesh.receiveShadow = true;
+  objects.push(gateMesh, ...portals.objects, ...portals.lights);
+  disposers.push(() => portals.dispose());
+  const shadows = engine.renderer.shadowMap.enabled;
+  const props = buildProps(L, map, S, bridges.lanterns, shadows, Math.max(0, 8 - portals.lights.length));
+  objects.push(...props.objects);
+  disposers.push(() => props.dispose());
+  updaters.push((dt, t) => props.update(dt, t));
+  clearers.push((x, z, r) => props.clearArea(x, z, r));
+
+  // sky, lights, fog
+  const sky = buildSky(engine, S);
+  objects.push(sky.group);
+  disposers.push(() => sky.dispose());
+  updaters.push(() => sky.update(engine.camera));
+
+  const spawnPortals = portals.positions;
+
+  return {
+    objects, terrain, spawnPortals,
+    update(dt, t) { for (const u of updaters) u(dt, t); },
+    clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },
+    dispose() { for (const d of disposers) d(); },
+  };
+}
+
+export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandle {
+  const group = new THREE.Group();
+  group.name = 'environment';
+  engine.scene.add(group);
+  let cur = build(engine, map);
+  const cleared: [number, number, number][] = [];
+  group.add(...cur.objects);
+  const handle: EnvironmentHandle = {
+    group,
+    terrain: cur.terrain,
+    spawnPortals: cur.spawnPortals,
+    update(dt, time) {
+      envTime.value = time;
+      cur.update(dt, time);
+    },
+    clearArea(x, z, r) {
+      cleared.push([x, z, r]);
+      cur.clearArea(x, z, r);
+    },
+    setBiome(b) {
+      group.remove(...cur.objects);
+      cur.dispose();
+      cur = build(engine, { ...map, biome: b });
+      group.add(...cur.objects);
+      handle.terrain = cur.terrain;
+      handle.spawnPortals = cur.spawnPortals;
+      for (const [x, z, r] of cleared) cur.clearArea(x, z, r);
+    },
+  };
+  return handle;
+}
+
+export { BIOMES } from './biomes';
