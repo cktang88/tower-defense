@@ -9,7 +9,7 @@
 //   4. The shot leaves for the next lens on the route, or for the last lens's own target.
 // A Prism may be routed into another Prism: routes form a forest (no cycles), at most MAX_LENSES deep.
 // Pure and deterministic: World (src/sim/world.ts) owns the geometry; this file owns the rules and the text.
-import type { DeliveryId, ElementId, ModId, Recipe } from './components';
+import { ALL_MODS, ELEMENT_INDEX, type DeliveryId, type ElementId, type ModId, type Recipe } from './components';
 
 /** height of the floating lens crystal above the tower's base (the renderer puts the crystal here too) */
 export const PRISM_LENS_Y = 5.6;
@@ -21,6 +21,11 @@ export const isRoutable = (d: DeliveryId) => ROUTABLE.includes(d) || d === 'pris
 /** damage bonus per lens, and per lens of the shot's own element */
 export const FOCUS = 0.2;
 export const ATTUNED = 0.5;
+/** a lens focuses harder the more the shot already carries: this much per different modifier earlier lenses gave it... */
+export const RICH = 0.15;
+/** ...and this much when it brings an element the shot has not worn yet. So a varied chain beats a repeated one, and the
+ *  lens with the most modifiers belongs first. */
+export const FRESH = 0.25;
 /** each lens level adds this much Focus */
 export const FOCUS_PER_LEVEL = 0.03;
 /** a fanned copy (lens Fracture / Volley) carries this share of the shot's damage */
@@ -62,6 +67,8 @@ export interface Lens {
   fan: number;
   /** Mitosis: chance of a full-strength twin */
   twin: number;
+  /** the different modifiers this lens adds (bit per ALL_MODS index), and what it gives per modifier already on the shot */
+  mods: number; rich: number;
 }
 
 export function lensOf(r: Recipe, level = 1, law = false): Lens {
@@ -81,6 +88,7 @@ export function lensOf(r: Recipe, level = 1, law = false): Lens {
     bleed: 0.12 * n('serrated'), curse: n('hex'), catalyst: n('catalyst') ? 4 : 0,
     speedMul: Math.pow(1.6, n('rapid')),
     fan, twin: Math.min(1, 0.25 * n('duplicate')),
+    mods: r.mods.reduce((b, m) => (LENS_INERT[m] || m === 'resonator' ? b : b | (1 << ALL_MODS.indexOf(m))), 0), rich: RICH,
   };
 }
 
@@ -91,13 +99,20 @@ export interface Carrier {
   pierce: number; bounce: number; chain: number;
   homing: number; lingering: number; accel: number; growing: number;
   bleed: number; curse: number; catalyst: number;
+  /** different modifiers earlier lenses gave the shot, and elements it has worn since its first lens (bit masks) */
+  seen: number; worn: number;
 }
+const bits = (n: number) => { let c = 0; for (; n; n &= n - 1) c++; return c; };
 
 /** Refract one shot through one lens (mutates the carrier). Returns the damage multiplier applied. */
 export function applyLens(c: Carrier, L: Lens): number {
   let mul: number;
   if (L.element === c.element) mul = L.attuned;
-  else { c.element2 = c.element; c.element = L.element; mul = L.focus; }
+  else { mul = L.focus; }
+  const el = 1 << ELEMENT_INDEX[L.element];
+  mul += L.rich * bits(c.seen) + (c.worn && !(c.worn & el) ? FRESH : 0);
+  c.worn |= el | (1 << ELEMENT_INDEX[c.element]); c.seen |= L.mods;
+  if (L.element !== c.element) { c.element2 = c.element; c.element = L.element; }
   mul *= L.damageMul;
   c.damage *= mul;
   for (let i = 0; i < L.giant; i++) { c.size *= 2; c.aoe = c.aoe > 0 ? c.aoe * 1.6 : 0; c.knock += 2; }
@@ -112,7 +127,7 @@ export function applyLens(c: Carrier, L: Lens): number {
 
 /** A blank carrier for a shot of `element` and `damage` (zaps, beams, and the forge's previews). */
 export function carrier(element: ElementId, damage = 1, element2?: ElementId): Carrier {
-  return { element, element2, damage, aoe: 0, size: 0.2, knock: 0, pierce: 0, bounce: 0, chain: 0, homing: 0, lingering: 0, accel: 0, growing: 1, bleed: 0, curse: 0, catalyst: 0 };
+  return { element, element2, damage, aoe: 0, size: 0.2, knock: 0, pierce: 0, bounce: 0, chain: 0, homing: 0, lingering: 0, accel: 0, growing: 1, bleed: 0, curse: 0, catalyst: 0, seen: 0, worn: 0 };
 }
 
 /** Run a shot of `element` through a list of lens recipes, in route order: the circuit's net effect. */

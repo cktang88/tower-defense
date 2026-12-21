@@ -60,10 +60,17 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('meteor', 0, 'starfall', 'Starfall', '✦', '+1 meteor per cast.', (s) => { s.projectiles += 1; }),
   SIG('meteor', 1, 'crater', 'Impact Crater', '◍', 'Impacts 30% wider and leave 4s of elemental ground.', (s) => { s.aoe *= 1.3; s.lingering += 4; }),
   SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', '+50% damage; every 6th cast calls a 6× cataclysm.', (s) => { s.damage *= 1.5; s.cataclysmEvery = 6; }),
+  // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
+  SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength twin for a second foe.', () => {}),
+  SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),
+  SIG('prism', 1, 'choir', 'Choir', '♫', '+10% Focus for every different kind of tower routed into it.', () => {}),
+  SIG('prism', 1, 'afterimage', 'Afterimage', '◌', 'Charges while it has no target: up to 20 of the next shots leave with an echo.', () => {}),
+  SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for modifiers earlier Prisms gave the shot (+30% each).', () => {}),
+  SIG('prism', 2, 'whitelight', 'White Light', '☀', 'Every shot through it deals +50% damage.', () => {}),
 ];
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
 /** the generic paths plus this delivery's signature path */
-export const specsForTier = (tier: number, delivery?: DeliveryId) => [...SPECS.filter((s) => s.tier === tier), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];
+export const specsForTier = (tier: number, delivery?: DeliveryId) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];
 /** the tier the tower may pick now, or -1 */
 export function pendingSpecTier(level: number, specs: string[] | undefined): number {
   const n = specs?.length ?? 0;

@@ -11,7 +11,7 @@ import {
 import { CROWD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
 import { VERB } from '../sim/surface';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
-import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES } from '../sim/refraction';
+import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES, RICH, FRESH } from '../sim/refraction';
 
 export type Compile = (r: Recipe) => TowerStats;
 const plain: Compile = (r) => compileRecipe(r);
@@ -430,6 +430,7 @@ function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
   const L = lensOf(r);
   out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it routes into the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
   if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every refracted shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
+  out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different modifier earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most modifiers first.`, icon: 'route', kw: 'route' });
   out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost lens to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
   r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism Lens: ${why}.`, icon: 'm-' + m, mod: i }); });
   if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A lens fires no shot of its own. The source tower\'s trigger still fires on every refracted hit.', icon: 'w-' + r.when });

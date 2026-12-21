@@ -284,8 +284,8 @@ test('a chain fires from the furthest lens that sees a foe', () => {
   const { w, gun, prism } = rig('bolt');
   // a second lens out of sight of the road, further along the chain
   const blind = w.placeTower(P('gold'), prism.x + 0.5, prism.z);
-  blind.stats.range = 0.01;
   assert.ok(w.route(prism.id, blind.id));
+  blind.stats.range = 0.01;
   run(w, 5);
   assert.ok((prism.refracts ?? 0) > 5 && (blind.refracts ?? 0) === 0, 'the near lens fires for the blind one');
   assert.ok(gun.damageDealt > 0);
@@ -293,4 +293,34 @@ test('a chain fires from the furthest lens that sees a foe', () => {
   w.recompile(blind);
   run(w, 3);
   assert.ok((blind.refracts ?? 0) > 5);
+});
+
+test('a varied chain beats a repeated one, and order matters', () => {
+  const rich = P('frost', ['pierce', 'chain', 'bounce']), plain = P('poison', ['overcharge']);
+  const a = circuit('fire', [rich, plain]).perCopy, b = circuit('fire', [plain, rich]).perCopy;
+  assert.ok(a > b * 1.1, `the lens with the most modifiers goes first (${a.toFixed(2)} vs ${b.toFixed(2)})`);
+  // one lens alone is worth what it always was
+  assert.ok(Math.abs(circuit('fire', [P('frost')]).perCopy - (1 + FOCUS)) < 1e-9);
+  // same modifiers, but a new element at each step
+  const same = circuit('fire', [P('frost'), P('frost')]).perCopy, varied = circuit('fire', [P('frost'), P('poison')]).perCopy;
+  assert.ok(Math.abs(same - (1 + FOCUS) * (1 + ATTUNED)) < 1e-9);
+  assert.ok(Math.abs(varied - (1 + FOCUS) * (1 + FOCUS + 0.25)) < 1e-9);
+});
+
+test('a Prism\'s own level-up paths work on the lens', () => {
+  const lens = (...specs: string[]) => { const { w, prism, gun } = rig('bolt'); prism.specs = specs; w.recompileAll(); void gun; return { w, prism, L: w.lensFor(prism) }; };
+  const base = lens().L;
+  assert.equal(lens('beamsplitter').L.twin, 0.5);
+  assert.ok(Math.abs(lens('longfocus').prism.stats.range / lens().prism.stats.range - 1.35) < 1e-9);
+  assert.ok(Math.abs(lens('choir').L.focus - base.focus - 0.1) < 1e-9, 'one kind of gun feeds it');
+  assert.equal(lens('spectrumcrown').L.rich, base.rich * 2);
+  assert.ok(Math.abs(lens('whitelight').L.damageMul / base.damageMul - 1.5) < 1e-9);
+  // Afterimage charges while idle and spends an echo per shot
+  const { w, prism } = lens('afterimage');
+  const r = prism.stats.range; prism.stats.range = 0.01;
+  run(w, 3);
+  assert.ok((prism.charge ?? 0) > 4, `charged ${prism.charge}`);
+  prism.stats.range = r;
+  run(w, 3);
+  assert.ok((prism.charge ?? 0) < 1, 'and spent');
 });

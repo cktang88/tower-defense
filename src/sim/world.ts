@@ -71,6 +71,8 @@ export interface Proj extends Projectile {
   lensN: number;
   /** afflictions a lens added (Serrated, Hex, Catalyst) */
   bleed: number; curse: number; catalyst: number;
+  /** Refraction: modifiers and elements earlier lenses gave the shot (bit masks) */
+  seen: number; worn: number;
 }
 
 interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number }
@@ -1872,7 +1874,7 @@ export class World implements HordeView {
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
-      link: -1, lensTarget: -1, refracts: 0, joltAt: 0, bank: 0,
+      link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
     };
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
@@ -1927,6 +1929,11 @@ export class World implements HordeView {
     if (law && t.recipe.delivery !== 'prism' && isRoutable(t.recipe.delivery) && !(t.link !== undefined && t.link >= 0)) t.stats.damage *= 0.75;
     if (t.recipe.delivery === 'prism') {
       const L = lensOf(t.recipe, t.level, law);
+      const has = (id: string) => (t.specs ?? []).includes(id);
+      if (has('beamsplitter')) L.twin = Math.min(1, L.twin + 0.5);
+      if (has('spectrumcrown')) L.rich *= 2;
+      if (has('whitelight')) L.damageMul *= 1.5;
+      if (has('choir')) { const kinds = new Set(this.towers.filter((o) => o.link === t.id).map((o) => o.recipe.delivery)).size; L.focus += 0.1 * kinds; L.attuned += 0.1 * kinds; }
       L.damageMul *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1) * (res ? 1 + 0.2 * res : 1);
       this.lensCache.set(t.id, L);
     }
@@ -2237,11 +2244,11 @@ export class World implements HordeView {
   route(srcId: number, lensId: number): boolean {
     const src = this.towerById(srcId);
     if (!src) return false;
-    if (lensId < 0) { src.link = -1; this.recompile(src); return true; }
+    if (lensId < 0) { src.link = -1; this.recompileAll(); return true; } // (Choir counts who feeds a lens)
     const lens = this.towerById(lensId);
     if (!lens || !this.canRoute(src, lens)) return false;
     src.link = lensId;
-    this.recompile(src);
+    this.recompileAll();
     return true;
   }
 
@@ -2279,6 +2286,8 @@ export class World implements HordeView {
     if (i >= 0 && (!this.eAlive[i] || this.eBuried[i] || (this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2 > range * range)) i = -1;
     if (i < 0 || t.timer <= 0) { t.timer = 0.2; i = this.pickTarget(t, range); }
     t.lensTarget = i;
+    // Afterimage: with nothing to shoot at the crystal charges, and the next shots each leave with an echo
+    if (t.specs?.includes('afterimage') && i < 0) t.charge = Math.min(20, (t.charge ?? 0) + 2 * dt);
     if (i >= 0) t.aimYaw = turnToward(t.aimYaw, Math.atan2(this.eX[i] - t.x, this.eZ[i] - t.z), 6 * dt);
   }
 
@@ -2358,7 +2367,7 @@ export class World implements HordeView {
     c.pierce = p.pierce; c.bounce = p.bounce; c.chain = p.chain; c.split = p.split; c.splitDepth = p.splitDepth;
     c.accel = p.accel; c.homing = p.homing; c.growing = p.growing; c.lingering = p.lingering; c.returns = p.returns;
     c.lobbed = p.lobbed; c.crit = p.crit; c.critMult = p.critMult; c.kind = p.kind; c.style = p.style; c.lensN = p.lensN; c.dupe = p.dupe;
-    c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst;
+    c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst; c.seen = p.seen; c.worn = p.worn;
     c.speed0 = p.speed0; c.age = p.age;
     return c;
   }
@@ -2384,6 +2393,7 @@ export class World implements HordeView {
     const shots = this.fanBuf; shots.length = 0; shots.push(p);
     if (lens.fan > 1) { p.damage *= FAN_SHARE; for (let k = 1; k < lens.fan; k++) shots.push(this.cloneShot(t, p)); }
     if (lens.twin > 0 && this.rnd() < lens.twin) shots.push(this.cloneShot(t, p));
+    if ((L.charge ?? 0) >= 1) { L.charge = (L.charge ?? 0) - 1; shots.push(this.cloneShot(t, p)); }
     let pool: number[] | null = null;
     for (let k = 0; k < shots.length; k++) {
       const q = shots[k];
@@ -2712,7 +2722,7 @@ export class World implements HordeView {
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false; p.skim = false; p.passed = 0;
     p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
-    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.bleed = p.curse = p.catalyst = 0;
+    p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.bleed = p.curse = p.catalyst = p.seen = p.worn = 0;
     p.style = (s.pierce > 0 ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
       | (t.recipe.mods.includes('giant') ? PSTYLE.GIANT : 0) | (t.recipe.mods.includes('explosive') ? PSTYLE.EXPLOSIVE : 0) | (t.recipe.mods.includes('rapid') ? PSTYLE.RAPID : 0);
     this.projectiles.push(p);

@@ -357,7 +357,9 @@ test('every delivery has its own signature path at each tier', async () => {
       assert.notEqual(JSON.stringify(s), before, `${sig.id} changes stats`);
     }
   }
-  assert.equal(SIGNATURE_SPECS.length, 24);
+  assert.equal(SIGNATURE_SPECS.length, 30);
+  // a Prism has two paths of its own at each tier and none of the generic ones, which would do nothing for it
+  for (const tier of [0, 1, 2]) assert.deepEqual(specsForTier(tier, 'prism').map((o) => o.delivery), ['prism', 'prism']);
 });
 
 test('smelters pay gold after each wave and block building', async () => {

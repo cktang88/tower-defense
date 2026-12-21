@@ -77,6 +77,8 @@ export interface Tower {
   lensTarget?: number;
   /** Prisms only: shots refracted so far */
   refracts?: number;
+  /** Prisms with Afterimage: echoes stored */
+  charge?: number;
   /** Jolt: world time before which a lightning chain cannot charge this tower again, and seconds of double speed banked */
   joltAt?: number;
   bank?: number;
