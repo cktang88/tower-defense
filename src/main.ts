@@ -549,7 +549,9 @@ class App {
     I.update(dt);
     const f = I.focus();
     if (this.rig.panned) { this.rig.panned = false; I.follow = false; }
-    this.horde.setCloseUp(f ? I.idx : -1, f ? this.game.world.eType[I.idx] : -1); // the portrait shows its textured close-up model
+    // its own body, dying included; once the slot belongs to a newcomer there is nothing left to show up close
+    const body = f && (f.alive || !this.game.world.eAlive[I.idx]) ? I.idx : -1;
+    this.horde.setCloseUp(body, body < 0 ? -1 : this.game.world.eType[body]);
     if (!f) { this.inspectView.mark(null); this.inspectSerial = 0; return; }
     if (I.follow && f.alive) this.rig.glide = { x: f.x, z: f.z };
     this.inspectView.mark(f, f.tone, heightAt(this.game.map, f.x, f.z));
