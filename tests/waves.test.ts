@@ -1,7 +1,7 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWave, refreshLanes, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { HELD_THEMES, planWave, refreshLanes, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -35,7 +35,8 @@ test('themes and mixed hosts share the run, and every theme turns up', () => {
     assert.ok(themed >= 20 && mixed >= 20, `seed ${seed}: ${themed} themed roads, ${mixed} mixed`);
     for (const n of [1, 2, 7, 14, 21]) assert.ok(planWave(n, seed).lanes.every((l) => !l.theme), `wave ${n} is mixed`);
   }
-  assert.equal(seen.size, Object.keys(LANE_THEMES).length);
+  for (const id of HELD_THEMES) assert.ok(!seen.has(id), `${id} is held back`);
+  assert.equal(seen.size, Object.keys(LANE_THEMES).length - HELD_THEMES.size);
 });
 
 test('one wave per later act sends undead, flyers and heavies down separate roads', () => {
@@ -64,7 +65,7 @@ test('the opening is a swarm on every seed', () => {
 });
 
 test('the preview knows which elements a road shrugs off', () => {
-  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, bulwarks: 0, main: false, headline: '' }).sort();
+  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, bulwarks: 0, censers: 0, main: false, headline: '' }).sort();
   assert.deepEqual(lane('bone'), ['frost', 'poison']);
   assert.deepEqual(lane('wings'), ['fire']);
   assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
@@ -76,7 +77,8 @@ test('the flight lines are the way fliers really go', () => {
   for (const layout of [0, 7]) {
     const map = generateMap(5, 'barrows', layout), w = new World(map, 5);
     w.heroEnabled = false;
-    const p = planWave(16, 5, 0, map.paths.length); // Black Wings on the main road
+    // the first wave with a flier host
+    const p = Array.from({ length: 300 }, (_, k) => planWave(8 + (k % 13), 2 + Math.floor(k / 13), 0, map.paths.length)).find((q) => q.lanes.some((l) => l.fliers > l.bodies / 2))!;
     const lines = flightLines(map, p);
     assert.ok(lines.length > 0);
     const lane = p.lanes.find((l) => l.fliers > l.bodies / 2)!;
@@ -112,9 +114,12 @@ test('shield-walls are on one road at most, not every wave, and named in the pre
   for (const seed of SEEDS) {
     let waves = 0;
     for (let n = 1; n <= TOTAL_WAVES; n++) {
-      const p = planWave(n, seed), walled = p.lanes.filter((l) => l.bulwarks > 0);
+      const p = planWave(n, seed, 0, 3, false, new Set()), walled = p.lanes.filter((l) => l.bulwarks > 0);
       assert.ok(walled.length <= 1, `wave ${n} seed ${seed}: ${walled.length} walled roads`);
       assert.ok(n >= 5 || !walled.length);
+      const smoky = p.lanes.filter((l) => l.censers > 0);
+      assert.ok(smoky.length <= 1 && (n >= 9 || !smoky.length), `wave ${n} seed ${seed}: ${smoky.length} smoky roads`);
+      assert.ok(!smoky.length || !smoky[0].bulwarks, 'never both on one road');
       if (walled.length) { waves++; assert.ok(walled[0].bulwarks / walled[0].bodies > 0.03 && walled[0].bulwarks / walled[0].bodies < 0.3, `${n}/${seed}: ${walled[0].bulwarks} of ${walled[0].bodies}`); }
     }
     assert.ok(waves >= 2 && waves <= 8, `seed ${seed}: ${waves} walled waves`);

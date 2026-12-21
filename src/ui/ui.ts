@@ -17,7 +17,7 @@ import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
-import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, VERB } from '../sim/surface';
+import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
@@ -245,6 +245,7 @@ export class UI {
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>`}
           ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'VENTING' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
           ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
+          ${t.blindT !== undefined && w.time - t.blindT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Holding fire: censer smoke hides every foe in range beyond ${VERB.fogSight} m</div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
           ${this.coreHTML(t)}
           <div class="btnrow">
@@ -271,7 +272,8 @@ export class UI {
       const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
       return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped
         ? `<small title="${esc(`${TRAITS[l.equipped.element].name}: ${TRAITS[l.equipped.element].text}`)}">${icon(`e-${l.equipped.element}`)} ${l.equipped.count.toLocaleString()} ${esc(TRAITS[l.equipped.element].name)}: ${esc(TRAITS[l.equipped.element].text)}</small>` : ''}${l.bulwarks
-        ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}</div>`;
+        ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
+        ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}</div>`;
     }).join('')}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);

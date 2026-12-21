@@ -53,6 +53,8 @@ export interface Tower {
   aimPitch: number; // barrel elevation, already clamped to the rig's limits (cannon: launch angle)
   /** enemy slot the turret is tracking between shots (-1: none); visual aim only, never gates a shot */
   aimTarget?: number;
+  /** world time this tower last held its fire because censer smoke hid every foe in range (tower panel) */
+  blindT?: number;
   firing: number; // 0..1 recoil/flash pulse, decays
   orbitAngle: number;
   shotCounter: number;

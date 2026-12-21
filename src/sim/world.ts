@@ -13,7 +13,7 @@ import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
-import { TRAIT_BULWARK, Surface, SURF, VERB } from './surface';
+import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
@@ -1356,11 +1356,13 @@ export class World implements HordeView {
     const S = this.surface, n = this.eCount;
     S.crowd.fill(0); S.statues.fill(0); this.laneStatues.fill(0); this.laneCrowd.fill(0);
     let infected = 0, statues = 0, bulwarks = 0;
+    S.airOut();
     for (let i = 0; i < n; i++) {
       if (!this.eAlive[i]) continue;
       const p = this.ePath[i], sick = this.ePoison[i] > 0;
       if (p >= 0) this.laneCrowd[p]++;
       if (this.eTrait[i] === TRAIT_BULWARK) bulwarks++;
+      else if (this.eTrait[i] === TRAIT_CENSER && !this.eBuried[i]) S.censer(this.eX[i], this.eZ[i], VERB.smokeR);
       if (sick) infected++;
       if (this.eAir[i] || this.eBuried[i] || this.aloft(i)) { this.eCell[i] = -1; continue; }
       const k = this.eCell[i] = S.cell(this.eX[i], this.eZ[i]);
@@ -1678,12 +1680,19 @@ export class World implements HordeView {
     this.events.push({ t: 'coins', x: this.eX[i], y: this.eY[i], z: this.eZ[i], amount: -Math.round(c + this.eCarry[i]) });
     this.eCarry[i] = 0;
   }
-  /** towers do not waste shots on a foe hidden in steam (further than 8 m) or on a statue whose ice already holds its death */
+  /** towers do not waste shots on a foe hidden in steam or censer smoke (further than 8 m) or on a statue whose ice already holds its death */
   private unseen(i: number, tx: number, tz: number) {
     if (this.eStatue[i] && this.eIce[i] >= this.eHp[i]) return true;
-    if (this.surface.fogCells === 0) return false;
+    if (this.surface.fogCells === 0 && this.surface.smokeCells === 0) return false;
     const k = this.eCell[i];
-    return k >= 0 && this.surface.fog[k] > 0 && (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
+    return k >= 0 && this.surface.murky(k) && (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
+  }
+
+  /** in censer smoke and beyond sight: a long gun's line goes over its head, or one visible goblin would give away the column */
+  private smoked(i: number, tx: number, tz: number) {
+    const S = this.surface;
+    if (S.smokeCells === 0 || this.eCell[i] < 0 || S.smoke[this.eCell[i]] !== S.smokeTick) return false;
+    return (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 > VERB.fogSight * VERB.fogSight;
   }
 
   /** applies element statuses for a direct hit */
@@ -1962,10 +1971,10 @@ export class World implements HordeView {
   private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
-    let best = -1, bestScore = -1e18;
+    let best = -1, bestScore = -1e18, smoked = false;
     for (const i of this.query) {
       let score: number;
-      if (this.unseen(i, tx, tz)) continue;
+      if (this.unseen(i, tx, tz)) { smoked ||= this.smoked(i, tx, tz); continue; }
       switch (mode) {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
@@ -1983,6 +1992,7 @@ export class World implements HordeView {
       }
       if (score > bestScore) { bestScore = score; best = i; }
     }
+    if (smoked && best < 0) t.blindT = this.time;
     return best;
   }
 
@@ -2675,7 +2685,7 @@ export class World implements HordeView {
       const line: number[] = [], along: number[] = [];
       for (const j of this.query) {
         const rx = this.eX[j] - x0, rz = this.eZ[j] - z0, a = rx * dx + rz * dz;
-        if (a < 0 || a > L || Math.abs(rx * dz - rz * dx) > 0.9) continue;
+        if (a < 0 || a > L || Math.abs(rx * dz - rz * dx) > 0.9 || this.smoked(j, t.x, t.z)) continue;
         line.push(j); along.push(a);
       }
       const order = line.map((_, q) => q).sort((p, q) => along[p] - along[q]);

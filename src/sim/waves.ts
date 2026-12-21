@@ -2,7 +2,7 @@
 // with elites (Diablo-style affixes), bosses, and adaptive resistance to your favourite element.
 import { ENEMY_INDEX, AFFIX, ENEMY_TYPES, type EnemyKind } from './enemies';
 import { mulberry32 } from './rng';
-import { TRAIT_BULWARK } from './surface';
+import { TRAIT_BULWARK, TRAIT_CENSER } from './surface';
 import type { World } from './world';
 import { ALL_ELEMENTS, ELEMENT_INDEX, type ElementId } from './components';
 
@@ -40,11 +40,13 @@ export interface LanePlan {
   equipped?: { element: ElementId; count: number };
   /** shield-bearers on this road (TRAIT_BULWARK): foes behind them take little from blasts */
   bulwarks: number;
+  /** censer-bearers on this road (TRAIT_CENSER): long-range towers cannot see the foes around them */
+  censers: number;
 }
 
 /** what an answer has to cope with: two themed roads in one wave never ask the same question */
 export type LaneClass = 'horde' | 'undead' | 'flyers' | 'heavies' | 'buried';
-export type LaneThemeId = 'tide' | 'bone' | 'wings' | 'iron' | 'delve' | 'rime' | 'hex' | 'wall';
+export type LaneThemeId = 'tide' | 'bone' | 'wings' | 'iron' | 'delve' | 'rime' | 'hex' | 'wall' | 'smoke';
 /**
  * Themed lanes (Bloons-style): a road whose host is ~90% one kind, so an element's strengths and
  * blind spots decide the lane. `verb` is the answer the theme asks for (for the preview and docs).
@@ -58,10 +60,14 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // a phalanx: one legionary in four carries a tower shield (TRAIT_BULWARK), so blast towers need a partner here.
   // Bearers must be the kind they cover: a horde of goblins outruns brutes with shields
   wall:  { name: 'Shield-wall',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'A phalanx: blasts from the front die on its shields. Snipe, rail or beam the bearers, or strike from behind.' },
+  // one goblin in ten swings a censer (TRAIT_CENSER): the wall's twin, it punishes range as the wall punishes blasts
+  smoke: { name: 'Smoke Host',      act: 2, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Towers further than 8 m cannot see into the smoke: guns by the road, pulses, mines and familiars. Kill a bearer and its smoke is gone.' },
   delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
   rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead fliers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
+/** themes built but kept out of real waves. Smoke Host waits for its smoke to be drawn: towers that hold fire for no visible reason read as a bug */
+export const HELD_THEMES: ReadonlySet<LaneThemeId> = new Set<LaneThemeId>(['smoke']);
 /** elements the bulk of a themed road shrugs off (>= 40% resistance), for the preview's "wrong tool here" icons */
 export function laneResists(l: LanePlan): ElementId[] {
   if (!l.theme) return [];
@@ -123,6 +129,7 @@ export function refreshLanes(plan: WavePlan) {
     l.fliers = mine.reduce((s, g) => s + (ENEMY_TYPES[ENEMY_INDEX[g.kind]].flying ? g.count : 0), 0);
     l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
     l.bulwarks = mine.reduce((s, g) => s + (g.equip === TRAIT_BULWARK ? g.count : 0), 0);
+    l.censers = mine.reduce((s, g) => s + (g.equip === TRAIT_CENSER ? g.count : 0), 0);
     // `equip` is stamped on groups by equipWave; one road only ever carries gear against one element
     const geared = mine.filter((g) => g.equip && g.equip <= ALL_ELEMENTS.length);
     l.equipped = geared.length ? { element: ALL_ELEMENTS[geared[0].equip! - 1], count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
@@ -134,7 +141,7 @@ export function refreshLanes(plan: WavePlan) {
  * `roads`: how many roads the map has (Coil and Descent have two). `byWave`: the hosts share one road for
  * most of the march (The Ring), so a wave takes one theme everywhere instead of one per road.
  */
-export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false): WavePlan {
+export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false, held = HELD_THEMES): WavePlan {
   const rnd = mulberry32(seed * 131 + n * 977);
   const act = Math.min(4, Math.ceil(n / WAVES_PER_ACT));
   const inAct = ((n - 1) % WAVES_PER_ACT) + 1;
@@ -151,14 +158,14 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const mainShare = roads === 1 ? 1 : roads === 2 ? 0.6 : 0.5;
   const share = (p: number) => (p === main ? mainShare : (1 - mainShare) / (roads - 1));
   // themed lanes: some roads carry one kind (~90%), the rest the mixed host; waves 1-2 and bosses stay mixed
-  const pool = (Object.keys(LANE_THEMES) as LaneThemeId[]).filter((id) => LANE_THEMES[id].act <= act && ((id !== 'iron' && id !== 'wall') || n >= 5));
+  const pool = (Object.keys(LANE_THEMES) as LaneThemeId[]).filter((id) => LANE_THEMES[id].act <= act && !held.has(id) && ((id !== 'iron' && id !== 'wall') || n >= 5));
   const pick = () => pool[Math.floor(rnd() * pool.length)];
   // surge waves (2nd and 5th of each act) bring well over the curve's bodies
   const surge = inAct % 3 === 2 && !boss ? 1.7 : 1;
   const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
   const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
   const allRoads = laneTheme.map((_, p) => p);
-  if (pattern === 'all' && roads > 1 && !byWave) pool.splice(0, pool.length, ...pool.filter((id) => id !== 'wall')); // never a wall on every road
+  if (pattern === 'all' && roads > 1 && !byWave) pool.splice(0, pool.length, ...pool.filter((id) => id !== 'wall' && id !== 'smoke')); // never on every road
   if (pattern === 'all' || (pattern && (byWave || roads === 1))) {
     let t = pick();
     while (t === 'wings' && n < 5) t = pick(); // no all-flier wave before there is a defence to answer it
@@ -270,15 +277,16 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   }
   if (n > TOTAL_WAVES && n % 5 === 0) groups.push({ kind: 'boss', count: 1 + Math.floor((n - TOTAL_WAVES) / 5), affix: AFFIX.champion | AFFIX.shielded, path: 2, start: duration * 0.5, interval: 5 });
   // shields: one legionary in four on a Shield-wall road, one in three on the main road of two mixed waves
-  const shield = (path: number, kinds: EnemyKind[], share: number) => {
+  const shield = (path: number, kinds: EnemyKind[], share: number, equip = TRAIT_BULWARK) => {
     for (const g of [...groups]) {
       const c = Math.round(g.count * share);
       if (g.path !== path || !kinds.includes(g.kind) || g.affix || g.count < 2 || c < 1) continue;
       if (c < g.count) groups.push({ ...g, count: g.count - c, interval: (g.interval * g.count) / (g.count - c) });
-      g.interval = (g.interval * g.count) / c; g.count = c; g.equip = TRAIT_BULWARK;
+      g.interval = (g.interval * g.count) / c; g.count = c; g.equip = equip;
     }
   };
   for (const p of allRoads) if (laneTheme[p] === 'wall') shield(p, ['skeleton'], 1 / 4);
+  for (const p of allRoads) if (laneTheme[p] === 'smoke') shield(p, ['goblin'], 1 / 10, TRAIT_CENSER);
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
@@ -289,7 +297,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const lanes: LanePlan[] = laneTheme.map((id, p) => ({
     path: p, theme: id, name: id ? LANE_THEMES[id].name : 'Mixed host', main: p === main,
     kind: id ? (Object.keys(LANE_THEMES[id].kinds)[0] as EnemyKind) : null, // the signature kind is listed first
-    count: 0, bodies: 0, fliers: 0, bulwarks: 0, headline: '',
+    count: 0, bodies: 0, fliers: 0, bulwarks: 0, censers: 0, headline: '',
   }));
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
