@@ -9,6 +9,7 @@ import {
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
+import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { LAYOUT_NAMES } from '../sim/map';
@@ -30,12 +31,14 @@ const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', ligh
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
 
+export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger';
+
 export interface UIState {
   placing: number | null; // blueprint index
   selected: number | null; // tower id
   arming: string | null; // ability id
   grafting: number | null; // source tower id
-  forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number } } | null;
+  forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number }; tab?: ForgeTab; preview?: string | null } | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
   codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements';
 }
@@ -527,70 +530,139 @@ export class UI {
   openForge(target: NonNullable<UIState['forge']>['target']) {
     const g = this.game;
     const base = target.kind === 'blueprint' ? g.run.blueprints[target.index] : g.world.towerById(target.id)!.recipe;
-    this.state.forge = { open: true, recipe: { ...base, mods: [...base.mods] }, target };
+    this.state.forge = { open: true, recipe: { ...base, mods: [...base.mods] }, target, tab: 'mod', preview: null };
     this.render();
   }
 
   private forgeHTML() {
     const g = this.game, f = this.state.forge!, r = f.recipe;
     const un = g.run.unlocked;
-    const slots = g.compile(r).slots + (f.target.kind === 'tower' ? 0 : 0);
-    const chip = (cat: PartCat, id: string, sel: boolean, extra = '') => {
-      const p = partInfo(partKey(cat, id))!;
-      const locked = !un.has(partKey(cat, id));
-      return `<div class="rune r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}">
-        <span class="g">${partIcon(partKey(cat, id))}</span><span>${esc(p.name)}</span><span class="c">${p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
-    };
-    const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
-    const payIdx = payloadIndices(r);
+    const compile = (x: Recipe) => g.compile(x);
     const stats = g.compile(r);
-    const evo = evolutionOf(r);
+    const slots = stats.slots;
+    const tab = f.tab ?? 'mod';
     const cost = recipeCost(r);
-    const tgt = f.target.kind === 'blueprint' ? `Blueprint ${f.target.index + 1}` : 'Reforge tower';
+    const tgt = f.target.kind === 'blueprint' ? `Blueprint ${f.target.index + 1}` : 'Reforging a tower';
     const reforgeCost = f.target.kind === 'tower' ? Math.max(0, cost - recipeCost(g.world.towerById(f.target.id)!.recipe)) + 15 : 0;
+    const payIdx = payloadIndices(r);
+    const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
+
+    // ---- pipeline: Delivery › Element › Modifiers › Trigger (left to right, the order a shot resolves)
+    const stage = (t: ForgeTab, label: string, body: string) =>
+      `<div class="fg-stage ${tab === t ? 'on' : ''}"><div class="fg-lbl" data-act="forge-tab" data-arg="${t}">${label}</div><div class="fg-sockets">${body}</div></div>`;
+    const sock = (t: ForgeTab, key: string, name: string) =>
+      `<div class="fg-sock" data-act="forge-tab" data-arg="${t}" data-tip="part:${key}"><span class="fg-ico">${partIcon(key)}</span><span>${esc(name)}</span></div>`;
+    const modSlots = Array.from({ length: Math.max(slots, r.mods.length) }, (_, i) => {
+      const m = r.mods[i];
+      if (!m) return `<div class="slot" data-act="forge-tab" data-arg="mod" title="Empty modifier slot: pick one below"></div>`;
+      const pay = payIdx.includes(i);
+      const dead = inertReason(r, m, stats);
+      const div = i > 0 && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" data-tip="kw:payload">⇣</div>' : '';
+      return `${div}<div class="slot full ${pay ? 'payload' : ''} ${dead ? 'dead' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" data-prev="unmod:${i}" data-tip="slot:${i}">${icon('m-' + m)}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}${dead ? `<span class="x">${icon('warning')}</span>` : ''}</div>`;
+    }).join('');
+    const pipe = `<div class="fg-pipe">
+      ${stage('delivery', 'I · Delivery', sock('delivery', `delivery:${r.delivery}`, DELIVERIES[r.delivery].name))}<b class="fg-arrow">›</b>
+      ${stage('element', 'II · Element', sock('element', `element:${r.element}`, ELEMENTS[r.element].name) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">+${icon('e-' + r.element2)}</div>` : ''))}<b class="fg-arrow">›</b>
+      ${stage('mod', `III · Modifiers <em>${r.mods.length}/${slots}</em>`, `<div class="slots">${modSlots}</div>`)}<b class="fg-arrow">›</b>
+      ${stage('trigger', 'IV · Trigger', r.when === 'none' ? sock('trigger', 'when:none', 'No trigger') : sock('trigger', `when:${r.when}`, TRIGGER_WHEN[r.when].name) + '<b class="fg-arrow sm">›</b>' + sock('trigger', `what:${r.what}`, TRIGGER_WHAT[r.what].name))}
+    </div>`;
+
+    // ---- palette for the open stage: icon, big name, a 2-3 word tag; the full sentence is in the tooltip
+    const card = (cat: PartCat, id: string, sel: boolean, extra = '') => {
+      const key = partKey(cat, id);
+      const p = partInfo(key)!;
+      const locked = !un.has(key);
+      const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
+      return `<div class="fg-card r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''} ${dead ? 'dead' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${locked ? '' : `${cat}:${id}`}">
+        <span class="g">${partIcon(key)}</span><span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small></span><span class="c">${locked ? icon('lock') : p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
+    };
+    const tabs = (['delivery', 'element', 'mod', 'trigger'] as ForgeTab[]).map((t) =>
+      `<button class="fg-tab ${t === tab ? 'on' : ''}" data-act="forge-tab" data-arg="${t}">${{ delivery: 'Delivery', element: 'Element', mod: 'Modifiers', trigger: 'Trigger' }[t]}</button>`).join('');
+    let cards = '';
+    if (tab === 'delivery') cards = `<div class="fg-cards c2">${ALL_DELIVERIES.map((d) => card('delivery', d, r.delivery === d)).join('')}</div>`;
+    if (tab === 'element') cards = `<div class="fg-cards c2">${ALL_ELEMENTS.map((e) => card('element', e, r.element === e)).join('')}</div>`;
+    if (tab === 'mod') cards = `<div class="fg-cards c3">${ALL_MODS.map((m) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '')).join('')}</div>`;
+    if (tab === 'trigger') cards = `<div class="fg-sub">When…</div><div class="fg-cards c3">${ALL_WHEN.map((w) => card('when', w, r.when === w)).join('')}</div>
+      <div class="fg-sub">…cast this for free</div><div class="fg-cards c3">${ALL_WHAT.map((w) => card('what', w, r.what === w && r.when !== 'none')).join('')}</div>`;
+    const out = this.forgeOutHTML(r, f.preview ?? null, compile); // sets forgeBadge
+    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: `Up to ${slots}. Order matters after Fracture.`, trigger: 'A free bonus spell.' }[tab];
+
     return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)">${icon('close')}</button>
-      <h1>${icon('forge')} The Arcane Forge</h1>
-      <div class="forge-intro">${tgt} · click runes to assemble · modifiers stack · right-click a slot to remove</div>
-      <div class="forge-grid">
-        <div class="forge-col"><h3>I · Delivery</h3><div class="runes">${ALL_DELIVERIES.map((d) => chip('delivery', d, r.delivery === d)).join('')}</div></div>
-        <div class="forge-col"><h3>II · Element</h3><div class="runes">${ALL_ELEMENTS.map((e) => chip('element', e, r.element === e)).join('')}</div>
-          ${r.element2 ? `<div class="recipe-line">Grafted: <b style="color:${ELC[r.element2]}">${esc(ELEMENTS[r.element2].name)}</b></div>` : ''}</div>
-        <div class="forge-col"><h3>III · Modifiers (${r.mods.length}/${slots})</h3>
-          <div class="slots">${Array.from({ length: Math.max(slots, r.mods.length) }, (_, i) => {
-            const m = r.mods[i];
-            if (!m) return '<div class="slot"></div>';
-            const pay = payIdx.includes(i);
-            const div = i > 0 && r.mods[i - 1] === 'split' && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" title="Modifiers after the first Split ride in the payload: they only empower the fragments, at +25% strength">⇣</div>' : '';
-            return `${div}<div class="slot full ${pay ? 'payload' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" title="${esc(MODS[m].name)}${pay ? ' (payload: fragments only, +25%)' : ''} — click to remove">${icon('m-' + m)}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}</div>`;
-          }).join('')}</div>
-          ${r.mods.includes('split') ? `<div class="payload-note">Order matters: modifiers after <b>Fracture</b> form the <b style="color:#ffb36a">payload</b> carried by the fragments (+25%). ${payIdx.length ? `Payload: ${payIdx.map((k) => MODS[r.mods[k]].name).join(', ')}.` : 'Move a modifier after Fracture to arm the fragments.'}</div>` : ''}
-          <div class="runes">${ALL_MODS.map((m) => chip('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">x${modCount(m)}</span>` : '')).join('')}</div></div>
-        <div class="forge-col"><h3>IV · Trigger</h3><div class="runes">${ALL_WHEN.map((w) => chip('when', w, r.when === w)).join('')}</div>
-          <h3 style="margin-top:10px">Bonus Cast</h3><div class="runes">${ALL_WHAT.map((w) => chip('what', w, r.what === w && r.when !== 'none')).join('')}</div></div>
+      <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tgt}</span></div>
+      ${pipe}
+      <div class="fg-body">
+        <div class="fg-pick"><div class="fg-tabs">${tabs}<span class="fg-hint">${this.forgeBadge || hint}</span></div>${cards}</div>
+        <div class="fg-out">${out}</div>
       </div>
-      <div class="forge-summary">
-        <div>
-          ${evo ? `<div class="evo">${icon('evolution')} Evolution: ${esc(evo.name)}</div><div class="lore">${esc(evo.blurb)} (+25% damage)</div>` : '<div class="lore">No evolution… yet. Keep experimenting.</div>'}
-          <div class="desc" style="margin-top:8px">${esc(describeRecipe(r))}</div>
-          <div class="recipe-line">${esc(DELIVERIES[r.delivery].blurb)}</div>
-          <div class="recipe-line" style="color:${ELC[r.element]}">${esc(ELEMENTS[r.element].blurb)}</div>
-        </div>
-        <div>
-          <div class="statgrid">
-            <span>Damage</span><span>${fmt(stats.damage)}</span><span>Rate</span><span>${stats.rate.toFixed(2)}/s</span>
-            <span>Range</span><span>${stats.range.toFixed(1)}m</span><span>Projectiles</span><span>${stats.projectiles}</span>
-            <span>Area</span><span>${stats.aoe ? stats.aoe.toFixed(1) + 'm' : '—'}</span><span>Pierce / Bounce</span><span>${stats.pierce} / ${stats.bounce}</span>
-            <span>Chain</span><span>${stats.chain}</span><span>Split</span><span>${stats.split ? `${stats.split}×, depth ${stats.splitDepth}` : '—'}</span>
-            <span>Crit</span><span>${Math.round(stats.crit * 100)}% ×${stats.critMult}</span><span>Paper DPS</span><span style="color:var(--gold-hi)">${fmt(stats.dps)}</span>
-          </div>
-        </div>
+      <div class="btnrow forge-actions">
+        <span class="fg-help">Click a part to add it · click a slot to remove it · <b>‹</b> moves a modifier earlier</span>
+        <button class="btn" data-act="forge-random">${icon('dice')} Randomize</button>
+        <button class="btn" data-act="forge-clear">Clear mods</button>
+        <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
       </div>
-          <div class="btnrow forge-actions">
-            <button class="btn" data-act="forge-random">${icon('dice')} Randomize</button>
-            <button class="btn" data-act="forge-clear">Clear mods</button>
-            <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
-          </div>
-      </div>`;
+    </div>`;
+  }
+
+  private forgeBadge = '';
+  /** the recipe a hovered rune or slot would produce, or null */
+  private previewRecipe(r: Recipe, key: string | null): Recipe | null {
+    if (!key) return null;
+    const [cat, id] = key.split(':');
+    const n: Recipe = { ...r, mods: [...r.mods] };
+    if (cat === 'unmod') { n.mods.splice(Number(id), 1); return n; }
+    if (cat === 'delivery') n.delivery = id as Recipe['delivery'];
+    if (cat === 'element') n.element = id as ElementId;
+    if (cat === 'when') n.when = id as Recipe['when'];
+    if (cat === 'what') { n.what = id as Recipe['what']; if (n.when === 'none') n.when = 'kill'; }
+    if (cat === 'mod') { if (n.mods.length >= this.game.compile(r).slots) return null; n.mods.push(id as ModId); }
+    return n;
+  }
+
+  /** "What this tower does": sentence, resolution flow, net stats with before→after deltas, combos and warnings */
+  private forgeOutHTML(r: Recipe, previewKey: string | null, compile: (x: Recipe) => ReturnType<Game['compile']>) {
+    let pr = this.previewRecipe(r, previewKey);
+    if (pr && JSON.stringify(pr) === JSON.stringify(r)) { pr = null; previewKey = null; }
+    const show = pr ?? r;
+    const ex = explain(show, compile);
+    const now = netStats(r, compile), next = pr ? netStats(pr, compile) : null;
+    const evo = evolutionOf(show);
+    const kw = (k: string) => KEYWORDS[k] ? `<span class="kw" data-tip="kw:${k}">${esc(KEYWORDS[k].name)}</span>` : '';
+    const stat = (label: string, k: keyof NetStats, fmtv: (v: number) => string, better: 1 | -1 = 1, tipk = '') => {
+      const a = now[k] as number, b = next ? next[k] as number : a;
+      const d = b - a, same = Math.abs(d) < 1e-6 * Math.max(1, Math.abs(a)) || (!isFinite(a) && !isFinite(b))
+        || ((k === 'hit' || k === 'rate') && !!pr && (pr.delivery === 'beam') !== (r.delivery === 'beam')); // per hit vs per second: no delta
+      const cls = same ? '' : (d > 0 ? 1 : -1) * better > 0 ? 'up' : 'down';
+      const pct = !same && isFinite(a) && isFinite(b) && a > 0 && b > 0 && Math.abs(d / a) >= 0.005 ? ` ${d > 0 ? '+' : '−'}${Math.round(Math.abs(d / a) * 100)}%` : '';
+      return `<div class="fg-stat ${cls}" ${tipk ? `data-tip="kw:${tipk}"` : ''}><span>${label}</span><b>${fmtv(b)}${!same && next && pct ? `<em>${d > 0 ? '▲' : '▼'}${pct}</em>` : ''}</b></div>`;
+    };
+    const num = (v: number) => (!isFinite(v) ? 'All' : v >= 100 ? fmt(v) : v >= 10 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString());
+    const full = !pr && !!previewKey && previewKey.startsWith('mod:') && r.mods.length >= compile(r).slots;
+    const beam = show.delivery === 'beam';
+    const calls = callouts(show, compile).filter((c) => c.kind !== 'evo'); // the title names the evolution
+    const order: Record<string, number> = { warn: 0, evo: 1, combo: 2, mult: 3, hint: 4 };
+    calls.sort((a, b) => order[a.kind] - order[b.kind]);
+    const MAXC = 3;
+    const shown = calls.length > MAXC ? MAXC - 1 : MAXC;
+    const callHTML = calls.slice(0, shown).map((c) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${esc(c.text)}</span></div>`).join('')
+      + (calls.length > shown ? `<div class="fg-more" data-tip="calls:${calls.slice(shown).map((c) => `${c.title}: ${c.text}`).join('|')}">+${calls.length - shown} more: ${esc(calls.slice(shown).map((c) => c.title).join(', '))}</div>` : '');
+    const flow = ex.flow.map((s, i) => `${i ? `<b class="fg-to">${s.kind === 'bonus' && ex.flow[i - 1].kind !== 'bonus' ? '⟶' : '›'}</b>` : ''}<span class="fg-step ${s.kind}" ${s.kw ? `data-tip="kw:${s.kw}"` : ''}>${icon(s.icon)}${esc(s.label)}</span>`).join('');
+    const prevName = previewKey ? (() => { const [c, id] = previewKey.split(':'); return c === 'unmod' ? `Remove ${MODS[r.mods[Number(id)]].name}` : `${c === 'mod' ? 'Add' : 'Swap to'} ${partInfo(previewKey)?.name ?? id}`; })() : '';
+    this.forgeBadge = pr ? `<span class="fg-prev">Previewing: ${esc(prevName)} ›</span>` : full ? '<span class="fg-prev full">Slots full: click a slot to free one</span>' : '';
+    return `<div class="fg-title">${evo ? `<span class="fg-evo" data-tip="evo:${evo.id}">${icon('evolution')}<b class="evo">${esc(evo.name)}</b><small>+25%</small></span>` : `${icon('d-' + show.delivery)}<b>${esc(DELIVERIES[show.delivery].name)}</b>`}<span class="fg-el" style="color:${ELC[show.element]}">${icon('e-' + show.element)}${esc(show.element)}${show.element2 ? ` + ${esc(show.element2)}` : ''}</span>
+        <span class="fg-status">${(next ?? now).statuses.map(kw).join('')}</span></div>
+      <div class="fg-sentence">${esc(ex.sentence)}</div>
+      <div class="fg-flow">${flow}</div>
+      <div class="fg-stats">
+        ${stat('DPS', 'dps', num, 1, beam ? 'ramp' : '')}
+        ${stat(beam ? 'Dmg/sec' : 'Per hit', 'hit', num)}
+        ${stat('Fire rate', 'rate', (v) => (beam ? 'Beam' : `${(Math.round(v * 100) / 100)}/s`))}
+        ${stat('Range', 'range', (v) => `${Math.round(v)}m`)}
+        ${stat('Area', 'area', (v) => (v ? `${(Math.round(v * 10) / 10)}m` : 'Single'), 1, 'area')}
+        ${stat('Foes / shot', 'targets', num)}
+        ${stat('Crit', 'crit', (v) => `${Math.round(v * 100)}%`, 1, 'crit')}
+        ${stat('Cost', 'cost', (v) => `${Math.round(v)}g`, -1)}
+      </div>
+      <div class="fg-calls">${callHTML || '<div class="fg-call hint">' + icon('help') + '<span>Hover a part to preview what it changes.</span></div>'}</div>`;
   }
 
   // =================================================================== input
@@ -645,6 +717,7 @@ export class UI {
       case 'skipdraft': g.skipDraft(); break;
       case 'endless': g.continueEndless(); break;
       case 'forge-close': st.forge = null; break;
+      case 'forge-tab': st.forge!.tab = arg as ForgeTab; st.forge!.preview = null; break;
       case 'pick': {
         const f = st.forge!;
         const [cat, id] = arg.split(':') as [PartCat, string];
@@ -692,8 +765,36 @@ export class UI {
     try { localStorage.setItem('cataclysm-foundry-meta-v1', JSON.stringify(this.game.meta)); } catch { /* */ }
   }
 
+  /** forge rune card: big name, one plain verb line, its numbers on this tower, keyword definitions, details */
+  private partTipHTML(key: string, slot = -1) {
+    const f = this.state.forge!, r = f.recipe;
+    const p = partInfo(key)!;
+    const [cat, id] = key.split(':');
+    const pl = partLine(cat, id, r.delivery);
+    const dead = cat === 'mod' ? inertReason(slot >= 0 ? r : { ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
+    const pay = slot >= 0 && payloadIndices(r).includes(slot);
+    const kws = pl.kws.map((k) => KEYWORDS[k]).filter(Boolean).map((k) => `<div class="tt-kw"><b>${esc(k.name)}</b> ${esc(k.text)}</div>`).join('');
+    return `<div class="tt-head r${p.rarity}">${partIcon(key)}<span>${esc(p.name)}</span></div>
+      <div class="tt-type">${CAT_LABEL[partCategory(key)]} · ${RAR_NAME[p.rarity]}${p.cost ? ` · <i class="coin"></i>${p.cost}` : ''}</div><i class="rule"></i>
+      <div class="tt-line">${esc(pl.line)}.</div>
+      ${dead ? `<div class="tt-warn">${icon('warning')} Does nothing on ${esc(DELIVERIES[r.delivery].name)}: ${esc(dead)}.</div>` : ''}
+      ${pay ? `<div class="tt-pay">Payload: powers the Fracture copies at +25%, not the main shot.</div>` : ''}
+      ${kws}<div class="tt-foot">${esc(p.blurb)}${slot >= 0 ? '<br>Click to remove.' : ''}</div>`;
+  }
+
   private onHover(e: MouseEvent) {
-    const el = (e.target as HTMLElement).closest('[data-tip]') as HTMLElement | null;
+    const f = this.state.forge;
+    let target = e.target as HTMLElement;
+    if (f?.open) {
+      // live before→after: hovering a rune or a filled slot previews the change in "What this tower does"
+      const pv = (target.closest('[data-prev]') as HTMLElement | null)?.dataset.prev || null;
+      if (pv !== (f.preview ?? null)) {
+        f.preview = pv;
+        this.render(); // replaces the modal: look the hovered node up again
+        target = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null) ?? target;
+      }
+    }
+    const el = target.closest('[data-tip]') as HTMLElement | null;
     const tip = this.els.tip;
     if (!el) { tip.classList.add('hidden'); return; }
     const [kind, ...rest] = el.dataset.tip!.split(':');
@@ -701,7 +802,11 @@ export class UI {
     let html = '';
     const tt = (ico: string, name: string, rar: number, type: string, body: string, foot = '') =>
       `<div class="tt-head r${rar}">${ico}<span>${esc(name)}</span></div><div class="tt-type">${type}</div><i class="rule"></i><div class="tt-body">${body}</div>${foot ? `<div class="tt-foot">${foot}</div>` : ''}`;
-    if (kind === 'part') { const p = partInfo(id); if (p) html = tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb), p.cost ? `<i class="coin"></i>${p.cost} gold per use` : ''); }
+    if (kind === 'part') { const p = partInfo(id); if (p) html = f?.open ? this.partTipHTML(id) : tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb), p.cost ? `<i class="coin"></i>${p.cost} gold per use` : ''); }
+    if (kind === 'slot' && f?.open) { const m = f.recipe.mods[Number(id)]; if (m) html = this.partTipHTML('mod:' + m, Number(id)); }
+    if (kind === 'kw') { const k = KEYWORDS[id]; if (k) html = `<div class="tt-head r0"><span>${esc(k.name)}</span></div><div class="tt-type">Keyword</div><i class="rule"></i><div class="tt-body">${esc(k.text)}</div>`; }
+    if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
+    if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb), 'Click, then click the battlefield.'); }
     if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
@@ -711,8 +816,15 @@ export class UI {
     tip.classList.remove('hidden');
     const z = this.game.meta.settings.uiScale ?? 1; // #ui is zoomed: layout px = screen px / z
     const tw = tip.offsetWidth * z, th = tip.offsetHeight * z;
-    const x = e.clientX + 18 + tw > innerWidth ? e.clientX - 12 - tw : e.clientX + 18;
-    const y = Math.max(4, Math.min(innerHeight - th - 4, e.clientY + 14));
+    let x = e.clientX + 18 + tw > innerWidth ? e.clientX - 12 - tw : e.clientX + 18;
+    let y = Math.max(4, Math.min(innerHeight - th - 4, e.clientY + 14));
+    const out = f?.open ? this.root.querySelector('.fg-out') : null;
+    if (out && !el.closest('.fg-out')) {
+      // forge: anchor under (or over) the hovered rune and keep clear of "What this tower does", so the live deltas stay visible
+      const b = el.getBoundingClientRect(), o = out.getBoundingClientRect();
+      x = Math.min(b.left, o.left - tw - 6);
+      y = b.bottom + 6 + th > innerHeight ? b.top - th - 6 : b.bottom + 6;
+    }
     tip.style.left = Math.max(4, x) / z + 'px';
     tip.style.top = y / z + 'px';
   }

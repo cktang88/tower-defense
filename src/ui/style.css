@@ -468,3 +468,113 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .mapcard p { margin: 0; font-size: 14px; color: var(--bone); line-height: 1.25; flex: 1; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .mapcard .roads { font-family: 'Cinzel'; font-size: 14px; color: var(--txt2); display: flex; gap: 4px; align-items: center; }
 .mapcard .roads .gi { width: 18px; height: 18px; }
+
+/* ---------------------------------------------------------------- the Arcane Forge, readable edition
+   pipeline (left → right, the order a shot resolves) / palette of the open stage | "what this tower does" */
+#forge .panel { width: 1210px; padding: 2px 8px; overflow: hidden; }
+.fg-head { display: flex; align-items: baseline; justify-content: center; gap: 14px; }
+#forge .fg-head h1 { font-size: 24px; padding: 0; margin: 0; background: none; }
+.fg-target { font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 16px; }
+.fg-pipe { display: flex; align-items: stretch; justify-content: center; gap: 6px; margin: 6px 0 4px; padding: 4px 0 10px; background: var(--divider) center bottom / 80% 10px no-repeat; }
+.fg-stage { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 8px 4px; border: 8px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 8px stretch; opacity: 0.86; }
+.fg-stage.on { opacity: 1; border-image-source: var(--btn-on); border-image-slice: 33.333% 12.5% fill; border-image-width: 8px; }
+.fg-lbl { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--gold-hi); letter-spacing: 0.06em; white-space: nowrap; }
+.fg-lbl em { font-style: normal; color: var(--bone); }
+.fg-sockets { display: flex; align-items: center; gap: 4px; }
+.fg-sock { display: flex; align-items: center; gap: 6px; padding-right: 4px; font-size: 16px; color: var(--bone); white-space: nowrap; }
+.fg-ico { width: 52px; height: 52px; display: grid; place-items: center; background: var(--socket-sel) center / 100% 100% no-repeat; }
+.fg-ico .gi { width: 32px; height: 32px; }
+.fg-sock:hover .fg-ico { background-image: var(--socket-hover); }
+.fg-graft { display: grid; place-items: center; font-family: 'Cinzel'; color: var(--gold-hi); }
+.fg-graft .gi { width: 26px; height: 26px; }
+.fg-arrow { align-self: center; font-family: 'Cinzel'; font-size: 30px; color: var(--gold); text-shadow: 0 0 6px #ff8a2a88, 0 1px 0 #000; }
+.fg-arrow.sm { font-size: 22px; }
+.fg-pipe .slots { margin: 0; flex-wrap: nowrap; }
+.fg-pipe .slot { width: 52px; height: 52px; }
+.fg-pipe .slot .gi { width: 30px; height: 30px; }
+.slot.dead { filter: grayscale(0.8) brightness(0.7); }
+.fg-pipe .slot .mv { top: auto; bottom: -6px; }
+.slot .x { position: absolute; right: -4px; bottom: -4px; }
+.slot .x .gi { width: 18px; height: 18px; }
+
+.fg-body { display: grid; grid-template-columns: minmax(0, 1fr) 476px; gap: 14px; margin-top: 4px; height: 398px; }
+.fg-pick { min-width: 0; }
+.fg-tabs { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
+.fg-tab { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--txt2); background: none; padding: 1px 10px; border-style: solid; border-width: 5px 8px; border-image: var(--btn) var(--btn-slice) fill / 5px 8px stretch; }
+.fg-tab:hover { border-image-source: var(--btn-hover); color: var(--bone); }
+.fg-tab.on { border-image-source: var(--btn-on); color: #fff3da; }
+.fg-hint { margin-left: auto; white-space: nowrap; font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 15px; }
+.fg-sub { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--gold-hi); margin: 4px 0 2px; }
+.fg-cards { display: grid; gap: 4px 4px; }
+.fg-cards.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.fg-cards.c2 .fg-card { min-height: 62px; }
+.fg-cards.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fg-card { position: relative; display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 0 4px 0 2px; color: var(--bone);
+  border-style: solid; border-width: 5px 8px; border-image: var(--btn) var(--btn-slice) fill / 5px 8px stretch; }
+.fg-card:hover { border-image-source: var(--btn-hover); }
+.fg-card.sel { border-image-source: var(--btn-on); color: #fff3da; }
+.fg-card.locked { filter: grayscale(1) brightness(0.6); }
+.fg-card.dead .g, .fg-card.dead b { opacity: 0.55; }
+.fg-card .g .gi { width: 28px; height: 28px; }
+.fg-cards.c2 .g .gi { width: 38px; height: 38px; }
+.fg-card .t { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.08; }
+.fg-card .t b { font-family: 'Alegreya Sans SC'; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fg-card .t small { font-size: 15px; color: #cfc3a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fg-card.dead .t small { color: #ff9a7a; }
+.fg-card .t small .gi { width: 15px; height: 15px; }
+.fg-card .c { position: absolute; right: 0; top: -2px; color: var(--goldel); font-family: 'Cinzel'; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; text-shadow: 0 1px 1px #000; }
+.fg-card .c .gi { width: 14px; height: 14px; }
+.fg-card .n { position: absolute; right: 2px; bottom: -3px; font-family: 'Cinzel'; font-weight: 700; color: #ffd08a; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.fg-card::after { content: ''; position: absolute; top: -7px; left: -9px; width: 11px; height: 11px; background: var(--gem-0) center / contain no-repeat; }
+.fg-card.r1::after { background-image: var(--gem-1); } .fg-card.r2::after { background-image: var(--gem-2); } .fg-card.r3::after { background-image: var(--gem-3); }
+
+/* what this tower does */
+.fg-out { position: relative; min-width: 0; overflow: hidden; padding: 2px 10px 4px; border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; display: flex; flex-direction: column; gap: 5px; }
+.fg-title { display: flex; align-items: center; gap: 6px; font-family: 'Cinzel'; font-size: 19px; color: var(--gold-hi); white-space: nowrap; }
+.fg-title > .gi { width: 28px; height: 28px; }
+.fg-title .evo { color: #ffb36a; }
+.fg-evo { display: inline-flex; align-items: center; gap: 5px; }
+.fg-evo .gi { width: 26px; height: 26px; }
+.fg-evo small { font-family: 'Alegreya Sans SC'; font-size: 14px; color: var(--fel); }
+.fg-el { font-family: 'Alegreya Sans SC'; font-size: 16px; display: inline-flex; gap: 3px; align-items: center; }
+.fg-el .gi { width: 18px; height: 18px; }
+.fg-prev.full { border-image-source: var(--btn-danger); }
+.fg-prev { font-style: normal; font-family: 'Alegreya Sans SC'; font-size: 14px; color: #fff1d6; padding: 0 6px; border-style: solid; border-width: 3px 6px; border-image: var(--btn-primary) var(--btn-slice) fill / 3px 6px stretch; white-space: nowrap; }
+.fg-sentence { font-size: 17px; line-height: 1.28; color: var(--bone); }
+.fg-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; padding: 6px 0; background: var(--divider) center top / 100% 8px no-repeat, var(--divider) center bottom / 100% 8px no-repeat; }
+.fg-step { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; color: var(--bone); padding: 0 4px; white-space: nowrap;
+  border-style: solid; border-width: 3px 6px; border-image: var(--btn) var(--btn-slice) fill / 3px 6px stretch; }
+.fg-step .gi { width: 20px; height: 20px; }
+.fg-step.bonus { border-image-source: var(--btn-primary); color: #fff1d6; }
+.fg-step.hit { border-image-source: var(--btn-on); }
+.fg-to { font-family: 'Cinzel'; color: var(--gold); font-size: 16px; }
+.fg-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; }
+.fg-stat { display: flex; flex-direction: column; line-height: 1.1; padding: 1px 0; }
+.fg-stat span { font-size: 14px; color: #b0a488; }
+.fg-stat b { font-family: 'Cinzel'; font-size: 19px; color: var(--bone); text-shadow: var(--num-shadow); }
+.fg-stat:first-child b { color: var(--gold-hi); }
+.fg-stat em { font-family: 'Alegreya Sans SC'; font-style: normal; font-size: 14px; margin-left: 4px; white-space: nowrap; text-shadow: none; }
+.fg-stat.up b, .fg-stat.up em { color: var(--fel); }
+.fg-stat.down b, .fg-stat.down em { color: #ff6a4a; }
+.fg-status { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.fg-status > span { color: #b0a488; font-size: 14px; margin-right: 2px; }
+.fg-status i { color: var(--txt2); }
+.kw { font-family: 'Alegreya Sans SC'; font-size: 14px; letter-spacing: 0; color: #fff1d6; padding: 0 5px; border-style: solid; border-width: 3px 6px; border-image: var(--btn-on) var(--btn-slice) fill / 3px 6px stretch; text-decoration: underline dotted #f2d27a88; text-underline-offset: 3px; }
+.fg-calls { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; overflow: hidden; }
+.fg-call > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fg-call { display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 1.2; color: var(--txt2); }
+.fg-call .gi { width: 20px; height: 20px; margin-top: -1px; }
+.fg-call b { font-family: 'Cinzel'; font-size: 15px; color: var(--bone); }
+.fg-call.evo b { color: #ffb36a; } .fg-call.combo b { color: #8fd3ff; } .fg-call.mult b { color: var(--gold-hi); }
+.fg-call.warn b { color: #ff7a5a; } .fg-call.hint b { color: #c9b98f; }
+.fg-more { font-size: 14px; color: var(--txt2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#forge .forge-actions { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 0 0; margin-top: 6px; background: none; }
+.fg-help { margin-right: auto; font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 15px; }
+.fg-help b { font-family: 'Cinzel'; font-style: normal; color: var(--gold-hi); }
+/* forge tooltips */
+.tt-line { font-size: 17px; color: #fff1d6; line-height: 1.3; }
+.tt-warn { color: #ff8a6a; margin-top: 4px; }
+.tt-warn .gi { width: 16px; height: 16px; }
+.tt-pay { color: #ffb36a; margin-top: 4px; }
+.tt-kw { font-size: 14px; color: var(--txt2); margin-top: 4px; line-height: 1.25; }
+.tt-kw b { color: var(--gold-hi); font-family: 'Cinzel'; }

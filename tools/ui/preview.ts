@@ -42,7 +42,13 @@ else {
   w.gold = 1234; r.mana = 95;
   if (s === 'wave' || s === 'tower' || s === 'boss' || s === 'defeat') { game.startWave(); run(s === 'defeat' ? 1 : 12); }
   if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; ui.state.selected = t.id; r.cores = { champion: 1, molten: 2 }; }
-  if (s === 'forge') ui.openForge({ kind: 'blueprint', index: 0 });
+  if (s === 'forge') {
+    // ?unlock=1 shows every rune; ?recipe=<json> and ?tab= set up a specific forge state
+    if (q.get('unlock')) r.unlocked = new Set((await import('../../src/game/run')).ALL_PART_IDS);
+    if (q.get('recipe')) r.blueprints[0] = { ...r.blueprints[0], ...JSON.parse(q.get('recipe')!) };
+    ui.openForge({ kind: 'blueprint', index: 0 });
+    if (q.get('tab')) ui.state.forge!.tab = q.get('tab') as 'mod';
+  }
   if (s === 'draft') { r.wave = 4; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollDraft(3, 4, r.unlocked, r.relics, 0); }
   if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
   if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }

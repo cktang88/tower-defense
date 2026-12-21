@@ -1,0 +1,113 @@
+// The forge's plain-English layer must say what the sim does. Numbers come from compileRecipe;
+// "does nothing" claims are checked by running the real (deterministic) sim with and without the part.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateMap, canBuild } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { planWave, launchWave } from '../src/sim/waves';
+import { compileRecipe } from '../src/sim/recipe';
+import type { Recipe, ModId } from '../src/sim/components';
+import { explain, callouts, netStats, inertReason, partLine, partTag, targetsPerShot, KEYWORDS } from '../src/ui/forge-explain';
+
+const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
+
+test('sentence and flow carry the compiled numbers', () => {
+  const r = R({ element: 'lightning', mods: ['split', 'chain'], when: 'kill', what: 'nova' });
+  const s = compileRecipe(r);
+  const e = explain(r);
+  // lightning +1 chain; Conductor sits after Fracture so it rides in the payload
+  assert.equal(s.chain, 1);
+  assert.match(e.sentence, /^Fires a lightning bolt that chains to 1 more foe and splits into 3/);
+  assert.match(e.sentence, /copies carry Conductor/);
+  assert.match(e.sentence, /on every kill, casts a lightning nova\.$/);
+  assert.deepEqual(e.flow.map((f) => f.label), ['Fire', 'Hit', 'Chain 1', 'Split ×3', 'Copies: Conductor', 'On Kill', 'Nova']);
+
+  const v = R({ mods: ['multishot', 'multishot', 'pierce'] });
+  const sv = compileRecipe(v);
+  assert.equal(sv.projectiles, 5);
+  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 3 foes\.$/);
+  assert.equal(targetsPerShot(v), 5 * (1 + 3));
+
+  const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
+  assert.match(explain(c).sentence, /bursts in a 3\.4m blast and splits into 3, and those split again \(12 copies\)/);
+  assert.match(explain(R({ delivery: 'nova', mods: ['lingering'] })).sentence, /^Pulses fire damage in a 9m ring; each pulse leaves 3s of fire ground\.$/);
+});
+
+test('part one-liners measure their numbers from compileRecipe', () => {
+  assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (half damage)`);
+  assert.equal(partLine('mod', 'overcharge').line, '+80% damage, −30% fire rate');
+  assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 3.4→5.4m');
+  assert.equal(partTag('mod', 'multishot'), '+2 shots');
+  for (const m of ['split', 'chain', 'pierce', 'bounce', 'explosive', 'lingering', 'vortex'] as ModId[]) for (const k of partLine('mod', m).kws) assert.ok(KEYWORDS[k], `${m} keyword ${k} has a definition`);
+});
+
+test('net stats match the compiler, with before→after deltas', () => {
+  const a = R({}), b = R({ mods: ['rapid'] });
+  const na = netStats(a), nb = netStats(b);
+  assert.ok(Math.abs(nb.rate / na.rate - 1.7) < 1e-9);
+  assert.ok(Math.abs(nb.hit / na.hit - 0.8) < 1e-9);
+  assert.equal(nb.cost - na.cost, 40);
+  // evolution +25% (World.recompile)
+  const evo = R({ element: 'lightning', mods: ['chain'] });
+  assert.ok(Math.abs(netStats(evo).hit - compileRecipe(evo).damage * 1.25) < 1e-9);
+  // beams: World.updateBeam deals damage × rate / 10 per second, ramping to ×4 (paper DPS counts 10 full hits a second)
+  const beam = R({ delivery: 'beam' }), sb = compileRecipe(beam);
+  assert.ok(Math.abs(netStats(beam).dps - sb.dps / 10 * 4) < 1e-9);
+  assert.ok(Math.abs(netStats(beam).hit - sb.damage * sb.rate / 10) < 1e-9);
+  // a part that does nothing adds no DPS (the compiler's paper DPS would count Conductor on a Siege Orb)
+  const orb = R({ delivery: 'cannon' });
+  assert.equal(netStats({ ...orb, mods: ['chain'] }).dps, netStats(orb).dps);
+});
+
+test('combos and warnings', () => {
+  const titles = (r: Recipe) => callouts(r).map((c) => c.title);
+  assert.ok(titles(R({ element: 'fire', element2: 'frost' })).includes('Steam'));
+  assert.ok(titles(R({ element: 'gravity', when: 'hit', what: 'chain' })).includes('Gauss'));
+  assert.ok(titles(R({ delivery: 'beam', mods: ['homing'] })).includes('Seeker does nothing'));
+  assert.ok(titles(R({ delivery: 'bolt', mods: ['explosive', 'chain'] })).includes('Conductor does nothing'));
+  assert.ok(titles(R({ delivery: 'arc', when: 'hit', what: 'nova' })).includes('On Hit never fires'));
+  assert.ok(titles(R({ when: 'shatter', what: 'nova' })).includes('Needs frozen foes'));
+  assert.ok(titles(R({ mods: ['multishot', 'split'] })).some((t) => /3 shots × 3 copies/.test(t)));
+  assert.ok(titles(R({ element: 'lightning' })).includes('Next: Stormgun'));
+});
+
+// ---- the "does nothing" table against the live sim --------------------------------------------
+function damageDealt(r: Recipe, seconds = 24) {
+  const seed = 3, map = generateMap(seed);
+  const w = new World(map, seed);
+  const p = map.paths[0];
+  let spot: { x: number; z: number } | null = null;
+  for (let k = 20; k < p.pts.length / 2 && !spot; k += 3) for (const off of [5, -5, 7, -7]) {
+    const x = p.pts[k * 2] + off, z = p.pts[k * 2 + 1];
+    if (canBuild(map, x, z)) { spot = { x, z }; break; }
+  }
+  w.placeTower(r, spot!.x, spot!.z);
+  launchWave(w, planWave(3, seed));
+  for (let t = 0; t < seconds; t += 1 / 30) { w.tick(1 / 30); w.drain(); }
+  return w.stats.damage;
+}
+
+test('modifiers the forge calls inert change nothing in the sim; working ones do', () => {
+  const inert: [Recipe, ModId][] = [
+    [R({ delivery: 'beam' }), 'homing'],
+    [R({ delivery: 'beam' }), 'bounce'],
+    [R({ delivery: 'arc', element: 'lightning' }), 'explosive'],
+    [R({ delivery: 'arc', element: 'lightning' }), 'split'],
+    [R({ delivery: 'cannon' }), 'chain'],
+    [R({ delivery: 'nova' }), 'multishot'],
+    [R({ delivery: 'mine' }), 'pierce'],
+  ];
+  for (const [r, m] of inert) {
+    const withMod = { ...r, mods: [m] };
+    assert.ok(inertReason(withMod, m), `${m} on ${r.delivery} is flagged`);
+    const base = damageDealt(r);
+    assert.ok(base > 0, `${r.delivery} engages the wave`);
+    assert.equal(damageDealt(withMod), base, `${m} on ${r.delivery} really does nothing`);
+  }
+  const live: [Recipe, ModId][] = [[R({}), 'chain'], [R({ delivery: 'beam' }), 'pierce'], [R({ delivery: 'nova' }), 'explosive']];
+  for (const [r, m] of live) {
+    const withMod = { ...r, mods: [m] };
+    assert.equal(inertReason(withMod, m), null, `${m} on ${r.delivery} is not flagged`);
+    assert.notEqual(damageDealt(withMod), damageDealt(r), `${m} on ${r.delivery} changes the fight`);
+  }
+});
