@@ -2,6 +2,7 @@
 // a chasm the roads bridge over, build plateaus, and the fortress plateau.
 // Pure math (no three.js) so the simulation, the renderer and node tests all share it.
 import { fbm, clamp, smoothstep, lerp } from './rng';
+import { hypot2 } from './fmath';
 
 export const MAP_HALF = 100; // world spans [-100, 100] on x and z (metres)
 export const GRID = 256; // heightfield cells per side
@@ -50,14 +51,14 @@ function samplePath(ctrl: [number, number][]): { pts: Float32Array; cum: Float32
   let acc = 0;
   for (let i = 2; i < raw.length; i += 2) {
     const dx = raw[i] - out[out.length - 2], dz = raw[i + 1] - out[out.length - 1];
-    const d = Math.hypot(dx, dz);
+    const d = hypot2(dx, dz);
     acc = d;
     if (acc >= 1 || i === raw.length - 2) out.push(raw[i], raw[i + 1]);
   }
   const pts = new Float32Array(out);
   const n = pts.length / 2;
   const cum = new Float32Array(n);
-  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + hypot2(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
   return { pts, cum, length: cum[n - 1] };
 }
 
@@ -114,7 +115,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
       const gz0 = Math.max(0, Math.floor((pz - 18 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.ceil((pz + 18 + MAP_HALF) / CELL));
       for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
         const wx = gx * CELL - MAP_HALF, wz = gz * CELL - MAP_HALF;
-        const d = Math.hypot(wx - px, wz - pz);
+        const d = hypot2(wx - px, wz - pz);
         const k = gz * N + gx;
         if (d < roadDist[k]) roadDist[k] = d;
       }
@@ -150,7 +151,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows'): MapData {
     const edge = Math.max(Math.abs(x), Math.abs(z));
     h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
     // fortress plateau
-    const fd = Math.hypot(x - FORTRESS.x, z - FORTRESS.z);
+    const fd = hypot2(x - FORTRESS.x, z - FORTRESS.z);
     h = lerp(FORTRESS.h, h, smoothstep(FORTRESS.r, FORTRESS.r + 10, fd));
     // carve the road valley: flat road bed, banks blend to the hills
     const d = roadDist[k];
@@ -205,22 +206,51 @@ export function pathPoint(p: Path, s: number, out: { x: number; z: number; tx: n
     const mid = (lo + hi) >> 1;
     if (p.cum[mid] <= s) lo = mid; else hi = mid;
   }
+  pathSegPoint(p, s, lo, hi, out);
+  return out;
+}
+
+/**
+ * pathPoint with a segment hint (the value it returned last time for the same walker).
+ * Gives bit-identical results to pathPoint; skips the binary search when the walker is
+ * still on (or just past) its previous segment. Returns the segment index to pass next time.
+ */
+export function pathPointHint(p: Path, s: number, out: { x: number; z: number; tx: number; tz: number }, hint: number): number {
+  const cum = p.cum, n = cum.length;
+  s = clamp(s, 0, p.length);
+  // the binary search above yields the last lo <= n-2 with cum[lo] <= s
+  let lo = -1;
+  if (hint >= 0 && hint <= n - 2 && cum[hint] <= s) {
+    if (hint === n - 2 || cum[hint + 1] > s) lo = hint;
+    else if (hint + 1 === n - 2 || (hint + 2 <= n - 2 && cum[hint + 2] > s)) lo = hint + 1;
+  }
+  if (lo < 0) {
+    lo = 0; let hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= s) lo = mid; else hi = mid;
+    }
+  }
+  pathSegPoint(p, s, lo, lo + 1, out);
+  return lo;
+}
+
+function pathSegPoint(p: Path, s: number, lo: number, hi: number, out: { x: number; z: number; tx: number; tz: number }) {
   const seg = p.cum[hi] - p.cum[lo] || 1;
   const t = (s - p.cum[lo]) / seg;
   const ax = p.pts[lo * 2], az = p.pts[lo * 2 + 1], bx = p.pts[hi * 2], bz = p.pts[hi * 2 + 1];
   out.x = ax + (bx - ax) * t;
   out.z = az + (bz - az) * t;
-  const tl = Math.hypot(bx - ax, bz - az) || 1;
+  const tl = hypot2(bx - ax, bz - az) || 1;
   out.tx = (bx - ax) / tl;
   out.tz = (bz - az) / tl;
-  return out;
 }
 
 /** Can a tower stand here? Not on the road, not in the chasm, not on steep ground, inside the board. */
 export function canBuild(map: MapData, x: number, z: number): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (Math.abs(x) > 88 || Math.abs(z) > 88) return false;
-  if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
+  if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
   const h = heightAt(map, x, z);
   if (h < CHASM_FLOOR + 10) return false;
   for (let a = 0; a < 6; a++) {

@@ -8,8 +8,9 @@ import { ENEMY_TYPES, ENEMY_INDEX, AFFIX } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
-import { type MapData, heightAt, pathPoint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
+import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
+import { hypot2, hypot3 } from './fmath';
 
 const GRID_CELL = 4;
 const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
@@ -142,6 +143,9 @@ export class World implements HordeView {
   ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2
   eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
   private free: number[] = [];
+  /** path-segment hints for pathPointHint (look-ahead point, current point); results are identical to pathPoint */
+  private eSegA = new Int32Array(MAX_ENEMIES);
+  private eSegB = new Int32Array(MAX_ENEMIES);
   aliveCount = 0;
   /** destructible bridges: hp, max hp, seconds until rebuilt (0 = standing) */
   bridgeHp: number[] = [];
@@ -359,7 +363,7 @@ export class World implements HordeView {
         this.eX[i] += this.eVx[i] * dt;
         this.eY[i] += this.eVy[i] * dt;
         this.eZ[i] += this.eVz[i] * dt;
-        this.eSpin[i] += dt * (6 + Math.hypot(this.eVx[i], this.eVz[i]) * 0.4);
+        this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
         this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
         this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
         const g = this.groundH(this.eX[i], this.eZ[i]);
@@ -388,7 +392,7 @@ export class World implements HordeView {
         tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
       } else {
         const p = map.paths[this.ePath[i]];
-        pathPoint(p, this.eS[i] + 3.5, P);
+        this.eSegA[i] = pathPointHint(p, this.eS[i] + 3.5, P, this.eSegA[i]);
         tx = P.x - P.tz * this.eLane[i];
         tz = P.z + P.tx * this.eLane[i];
         if (this.barricades.length && !this.eBuried[i]) {
@@ -457,14 +461,14 @@ export class World implements HordeView {
         }
       }
       let dx = tx - this.eX[i], dz = tz - this.eZ[i];
-      const dl = Math.hypot(dx, dz) || 1;
+      const dl = hypot2(dx, dz) || 1;
       dx /= dl; dz /= dl;
       const k = Math.min(1, dt * 5);
       this.eVx[i] += (dx * spd - this.eVx[i]) * k;
       this.eVz[i] += (dz * spd - this.eVz[i]) * k;
       const mx = this.eVx[i] * dt, mz = this.eVz[i] * dt;
       this.eX[i] += mx; this.eZ[i] += mz;
-      const moved = Math.hypot(mx, mz);
+      const moved = hypot2(mx, mz);
       this.eAnim[i] += moved * (3.2 / Math.max(0.6, def.height * 0.6));
       if (moved > 1e-4) {
         const want = Math.atan2(mx, mz);
@@ -476,11 +480,11 @@ export class World implements HordeView {
         const g = heightAt(map, this.eX[i], this.eZ[i]);
         const cruise = Math.max(g, 0.5); // flight altitude is added via def.alt (hitY / renderer hover)
         this.eY[i] += (cruise - this.eY[i]) * Math.min(1, dt * 3);
-        this.eS[i] = 400 - Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z);
-        if (Math.hypot(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); continue; }
+        this.eS[i] = 400 - hypot2(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z);
+        if (hypot2(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); continue; }
       } else {
         const p = map.paths[this.ePath[i]];
-        pathPoint(p, this.eS[i], P);
+        this.eSegB[i] = pathPointHint(p, this.eS[i], P, this.eSegB[i]);
         this.eS[i] += Math.max(-0.5 * moved, mx * P.tx + mz * P.tz);
         const g = this.anyBridgeDown ? this.groundH(this.eX[i], this.eZ[i]) : heightAt(map, this.eX[i], this.eZ[i]);
         if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge (or it fell)
@@ -492,7 +496,7 @@ export class World implements HordeView {
           this.eStuck[i] = 0;
           this.resyncPath(i);
           pathPoint(p, this.eS[i] + 1, P);
-          if (Math.hypot(P.x - this.eX[i], P.z - this.eZ[i]) > 4 || this.eS[i] <= this.eBestS[i] + 0.5) {
+          if (hypot2(P.x - this.eX[i], P.z - this.eZ[i]) > 4 || this.eS[i] <= this.eBestS[i] + 0.5) {
             this.eS[i] = Math.max(this.eS[i], this.eBestS[i]) + 1;
             pathPoint(p, this.eS[i], P);
             this.eX[i] = P.x; this.eZ[i] = P.z;
@@ -506,19 +510,28 @@ export class World implements HordeView {
   /** index of the bridge deck under (x, z), or -1 */
   bridgeAt(x: number, z: number): number {
     const bs = this.map.bridges;
+    const sc = this.bridgeSC;
+    if (sc.length !== bs.length * 2) { sc.length = 0; for (const br of bs) sc.push(Math.sin(br.angle), Math.cos(br.angle)); }
     for (let b = 0; b < bs.length; b++) {
       const br = bs[b];
       const dx = x - br.x, dz = z - br.z;
-      const along = dx * Math.sin(br.angle) + dz * Math.cos(br.angle);
-      const across = dx * Math.cos(br.angle) - dz * Math.sin(br.angle);
+      const sn = sc[b * 2], cs = sc[b * 2 + 1];
+      const along = dx * sn + dz * cs;
+      const across = dx * cs - dz * sn;
       if (Math.abs(along) < br.halfLength && Math.abs(across) < br.halfWidth + 0.6) return b;
     }
     return -1;
   }
+  /** cached sin/cos of each bridge's angle (bridgeAt runs per enemy per tick while a span is down) */
+  private bridgeSC: number[] = [];
 
   /** terrain height, except a collapsed bridge drops into the abyss */
   groundH(x: number, z: number): number {
-    if (this.bridgeDown.length) { const b = this.bridgeAt(x, z); if (b >= 0 && this.bridgeDown[b] > 0) return CHASM_FLOOR - 6; }
+    if (this.bridgeDown.length) {
+      let down = false;
+      for (let b = 0; b < this.bridgeDown.length; b++) if (this.bridgeDown[b] > 0) { down = true; break; }
+      if (down) { const b = this.bridgeAt(x, z); if (b >= 0 && this.bridgeDown[b] > 0) return CHASM_FLOOR - 6; }
+    }
     return heightAt(this.map, x, z);
   }
 
@@ -529,7 +542,7 @@ export class World implements HordeView {
     for (let b = 0; b < bs.length; b++) {
       if (this.bridgeDown[b] > 0) continue;
       const br = bs[b];
-      if (Math.hypot(x - br.x, z - br.z) > br.halfLength + radius) continue;
+      if (hypot2(x - br.x, z - br.z) > br.halfLength + radius) continue;
       this.bridgeHp[b] -= radius * (gen <= 1 ? 1 : 0.5);
       if (this.bridgeHp[b] <= 0) this.collapseBridge(b);
     }
@@ -559,8 +572,8 @@ export class World implements HordeView {
     if (!Number.isFinite(x + z)) return false;
     if (this.roadYaw(x, z) === null) return false; // junctions: no single road to span
     if (roadAt(this.map, x, z) < 0.5 || this.bridgeAt(x, z) >= 0) return false;
-    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
-    for (const b of this.barricades) if (Math.hypot(b.x - x, b.z - z) < 8) return false;
+    if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
+    for (const b of this.barricades) if (hypot2(b.x - x, b.z - z) < 8) return false;
     return this.barricades.length < 6;
   }
 
@@ -604,8 +617,8 @@ export class World implements HordeView {
 
   canPost(x: number, z: number): boolean {
     if (!Number.isFinite(x + z) || roadAt(this.map, x, z) < 0.5 || this.bridgeAt(x, z) >= 0) return false;
-    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
-    for (const p of this.posts) if (Math.hypot(p.x - x, p.z - z) < 10) return false;
+    if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return false;
+    for (const p of this.posts) if (hypot2(p.x - x, p.z - z) < 10) return false;
     return this.posts.length < 4;
   }
 
@@ -647,7 +660,7 @@ export class World implements HordeView {
       }
       so.target = t;
       const gx = t >= 0 ? this.eX[t] : p.x + so.ox, gz = t >= 0 ? this.eZ[t] : p.z + so.oz;
-      const dx = gx - so.x, dz = gz - so.z, d = Math.hypot(dx, dz);
+      const dx = gx - so.x, dz = gz - so.z, d = hypot2(dx, dz);
       if (d > (t >= 0 ? 1.3 : 0.2)) { const st = Math.min(d, 5 * dt); so.x += (dx / d) * st; so.z += (dz / d) * st; }
       if (d > 0.05) so.yaw = Math.atan2(dx, dz);
       so.cd -= dt;
@@ -730,7 +743,7 @@ export class World implements HordeView {
       return;
     }
     // walk (terrain-aware, avoids the abyss)
-    const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
+    const dx = h.tx - h.x, dz = h.tz - h.z, d = hypot2(dx, dz);
     h.walking = d > 0.8;
     if (h.walking) {
       const sp = Math.min(d, 7.5 * dt);
@@ -1101,10 +1114,18 @@ export class World implements HordeView {
   // Towers
   // =====================================================================
   towerById(id: number): Tower | undefined {
-    // towers are few; linear scan is fine
-    for (const t of this.towers) if (t.id === id) return t;
-    return undefined;
+    // hot (every hurt/projectile/field): O(1) lookup, rebuilt whenever the towers array changes
+    if (this.towerIdxRef !== this.towers || this.towerIdxLen !== this.towers.length) {
+      this.towerIdx.length = 0;
+      for (const t of this.towers) if (this.towerIdx[t.id] === undefined) this.towerIdx[t.id] = t;
+      this.towerIdxRef = this.towers; this.towerIdxLen = this.towers.length;
+    }
+    const t = this.towerIdx[id];
+    return t !== undefined && t.id === id ? t : undefined;
   }
+  private towerIdx: (Tower | undefined)[] = [];
+  private towerIdxRef: Tower[] | null = null;
+  private towerIdxLen = -1;
 
   placeTower(recipe: Recipe, x: number, z: number): Tower {
     const y = heightAt(this.map, x, z);
@@ -1240,7 +1261,7 @@ export class World implements HordeView {
         if (target < 0) continue;
         const dx = this.eX[target] - t.x, dz = this.eZ[target] - t.z;
         t.aimYaw = Math.atan2(dx, dz);
-        t.aimPitch = Math.atan2(this.hitY(target) - my, Math.hypot(dx, dz));
+        t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
       }
       t.cooldown = 1 / rate;
       this.shotFired(t, 0);
@@ -1330,7 +1351,7 @@ export class World implements HordeView {
     const tx = this.eX[target], tz = this.eZ[target];
     const ty = this.hitY(target);
     // lead the target
-    const dist = Math.hypot(tx - x, tz - z);
+    const dist = hypot2(tx - x, tz - z);
     const tof = s.speed > 0 ? dist / s.speed : 0;
     const px = tx + this.eVx[target] * tof * 0.8, pz = tz + this.eVz[target] * tof * 0.8;
     const baseYaw = Math.atan2(px - x, pz - z);
@@ -1340,7 +1361,7 @@ export class World implements HordeView {
       let vx: number, vy: number, vz: number;
       if (s.lobbed) {
         const T = Math.max(0.6, tof);
-        const dd = Math.hypot(px - x, pz - z);
+        const dd = hypot2(px - x, pz - z);
         const hs = dd / T;
         vx = Math.sin(yaw) * hs; vz = Math.cos(yaw) * hs;
         vy = (ty - y + 0.5 * GRAVITY * T * T) / T;
@@ -1378,7 +1399,7 @@ export class World implements HordeView {
     p.split = s.split; p.splitDepth = s.splitDepth; p.accel = s.accel; p.homing = s.homing;
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false;
     p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = s.critMult;
-    p.knock = s.knockback; p.speed0 = Math.hypot(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
+    p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0;
     p.dupe = s.duplicate;
     this.projectiles.push(p);
     return p;
@@ -1425,7 +1446,7 @@ export class World implements HordeView {
         p.y = t.y + 1.5 + Math.sin(p.age * 3) * 0.4;
       } else if (p.returning) {
         const dx = t.x - p.x, dy = t.y + t.muzzleY - p.y, dz = t.z - p.z;
-        const d = Math.hypot(dx, dy, dz);
+        const d = hypot3(dx, dy, dz);
         if (d < 1.2) { this.killProj(p); continue; }
         const sp = Math.max(p.speed0, 20);
         p.vx = (dx / d) * sp; p.vy = (dy / d) * sp; p.vz = (dz / d) * sp;
@@ -1444,8 +1465,8 @@ export class World implements HordeView {
           }
           if (p.target >= 0) {
             const dx = this.eX[p.target] - p.x, dy = this.hitY(p.target) - p.y, dz = this.eZ[p.target] - p.z;
-            const d = Math.hypot(dx, dy, dz) || 1;
-            const sp = Math.max(Math.hypot(p.vx, p.vy, p.vz), p.kind === 'familiar' ? 9 : 10);
+            const d = hypot3(dx, dy, dz) || 1;
+            const sp = Math.max(hypot3(p.vx, p.vy, p.vz), p.kind === 'familiar' ? 9 : 10);
             const k = Math.min(1, (p.homing || 8) * dt * 0.6);
             p.vx += ((dx / d) * sp - p.vx) * k; p.vy += ((dy / d) * sp - p.vy) * k; p.vz += ((dz / d) * sp - p.vz) * k;
           }
@@ -1473,7 +1494,7 @@ export class World implements HordeView {
       if (hitIdx < 0) continue;
       p.hit[p.hitN % p.hit.length] = hitIdx;
       p.hitN++;
-      const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, Math.hypot(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
+      const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, hypot3(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
       const dmg = p.damage * grow * Math.max(1, speedMul);
       this.impact(p, t, hitIdx, dmg);
       if (!p.active) continue;
@@ -1488,8 +1509,8 @@ export class World implements HordeView {
         const nxt = this.nearestExcept(p.x, p.z, 9, p.hit, p.hitN);
         if (nxt >= 0) {
           const dx = this.eX[nxt] - p.x, dy = this.hitY(nxt) - p.y, dz = this.eZ[nxt] - p.z;
-          const d = Math.hypot(dx, dy, dz) || 1;
-          const sp = Math.max(18, Math.hypot(p.vx, p.vy, p.vz));
+          const d = hypot3(dx, dy, dz) || 1;
+          const sp = Math.max(18, hypot3(p.vx, p.vy, p.vz));
           p.vx = (dx / d) * sp; p.vy = (dy / d) * sp; p.vz = (dz / d) * sp;
           p.age = Math.min(p.age, p.life * 0.5);
           continue;
@@ -1604,7 +1625,7 @@ export class World implements HordeView {
     this.near(x, z, radius);
     const hits = this.query.slice();
     for (const i of hits) {
-      const d = Math.hypot(this.eX[i] - x, this.eZ[i] - z);
+      const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
       const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
       this.applyStatus(i, element, dmg * fall);
       this.hurt(i, dmg * fall, element, towerId, crit, gen);
@@ -1629,7 +1650,7 @@ export class World implements HordeView {
   private knock(i: number, dx: number, dz: number, power: number) {
     const def = ENEMY_TYPES[this.eType[i]];
     if (def.mass >= 6 || this.ePath[i] < 0) return;
-    const d = Math.hypot(dx, dz) || 1;
+    const d = hypot2(dx, dz) || 1;
     const imp = (power * 3) / def.mass;
     this.eVx[i] += (dx / d) * imp; this.eVz[i] += (dz / d) * imp;
     if (imp > 3.5) { this.eAir[i] = 1; this.eVy[i] = imp * 0.9; }
@@ -1715,7 +1736,7 @@ export class World implements HordeView {
         for (const i of this.query.slice()) { // hurt() -> kill() reuses this.query
           const def = ENEMY_TYPES[this.eType[i]];
           const dx = f.x - this.eX[i], dz = f.z - this.eZ[i];
-          const d = Math.hypot(dx, dz) || 0.01;
+          const d = hypot2(dx, dz) || 0.01;
           if (ending) {
             // FLING: hurl everything outward and upward
             if (def.mass < 6) {
@@ -1825,14 +1846,14 @@ export class World implements HordeView {
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
     t.aimYaw = Math.atan2(tx - t.x, tz - t.z);
-    t.aimPitch = Math.atan2(ty - my, Math.hypot(tx - t.x, tz - t.z));
+    t.aimPitch = Math.atan2(ty - my, hypot2(tx - t.x, tz - t.z));
     t.firing = 0.5;
     if (t.overclock && tick) this.shotFired(t, 1);
     const w = s.size * (0.6 + t.beamRamp * 0.35);
     let ex = tx, ey = ty, ez = tz;
     if (s.pierce > 0) {
       // beam continues to full range, hitting everything on the line
-      const d = Math.hypot(tx - mx, tz - mz) || 1;
+      const d = hypot2(tx - mx, tz - mz) || 1;
       ex = mx + ((tx - mx) / d) * range; ez = mz + ((tz - mz) / d) * range; ey = ty;
       this.lineDamage(t, mx, mz, ex, ez, 1, dps * dt * ramp * 0.6, tick);
     }
@@ -1864,7 +1885,7 @@ export class World implements HordeView {
   }
 
   private lineDamage(t: Tower, x0: number, z0: number, x1: number, z1: number, width: number, dmg: number, tick: boolean) {
-    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const len = hypot2(x1 - x0, z1 - z0) || 1;
     const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
     for (let s = 0; s < len; s += 3.5) {
       const cx = x0 + dx * s, cz = z0 + dz * s;
@@ -1982,7 +2003,7 @@ export class World implements HordeView {
       if (!this.eAlive[i] || this.eDmgAcc[i] <= 0) continue;
       this.eDmgT[i] += dt;
       if (this.eDmgT[i] >= 0.3) {
-        if (this.numbers.length < 300) this.numbers.push({ x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * this.eScale[i], z: this.eZ[i], amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element: (Object.keys(ELEMENTS) as ElementId[])[this.eLastEl[i]] });
+        if (this.numbers.length < 300) this.numbers.push({ x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * this.eScale[i], z: this.eZ[i], amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element: ELEMENT_IDS[this.eLastEl[i]] });
         this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
       }
     }
@@ -1999,6 +2020,8 @@ export class World implements HordeView {
 
   waveActive() { return this.spawnQueue.length > 0 || this.aliveCount > 0; }
 }
+
+const ELEMENT_IDS = Object.keys(ELEMENTS) as ElementId[];
 
 export function fieldKindFor(el: ElementId): Field['kind'] {
   switch (el) {
