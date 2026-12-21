@@ -4,12 +4,12 @@
 // spikes from the loins to the neck; long, knuckle-dragging arms with iron bracers; pillar legs (≥ 0.18 H thick)
 // on split hooves with bevelled greaves.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, chain, add, sub, norm, mul, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, bez3 } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, chain, add, sub, norm, mul, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, bez3, roll } from './_kit.mjs';
 
 /** Bezier through any number of control points (de Casteljau). */
 const bezN = (cp, n) => Array.from({ length: n + 1 }, (_, i) => { let q = cp.map((p) => [...p]); const t = i / n; while (q.length > 1) q = q.slice(1).map((p, k) => p.map((v, j) => q[k][j] + (v - q[k][j]) * t)); return q[0]; });
 
-export default function juggernaut() {
+export default function juggernaut(opt = {}) {
   const L = {
     pelvis: [0, 1.46, -0.28], spine01: [0, 1.69, -0.22], spine02: [0, 2.04, -0.08], spine03: [0, 2.34, 0.12],
     neck: [0, 2.32, 0.5], head: [0, 2.16, 0.86],
@@ -61,19 +61,47 @@ export default function juggernaut() {
   const h = (p) => add(hc, p);
   body.add(P.ell(h([0, -0.02, -0.04]), [0.2, 0.19, 0.2], null, { ...hb, ...fl, k: 0.08 })); // flesh where skull meets neck
   body.add(P.ell(h([0, 0.04, 0.02]), [0.2, 0.17, 0.2], eul(-0.2, 0, 0), { ...hb, mat: bone, k: 0.03 })); // braincase
-  body.add(P.box(h([0, -0.03, 0.27]), [0.085, 0.075, 0.2], eul(0.32, 0, 0), 0.04, { ...hb, mat: bone, k: 0.035 })); // long face
-  body.pair((s) => P.box(h([s * 0.1, -0.02, 0.14]), [0.05, 0.08, 0.09], eul(0.2, s * 0.35, 0), 0.02, { ...hb, mat: bone, k: 0.02 })); // cheek plates
-  body.pair((s) => P.ell(h([s * 0.105, 0.03, 0.19]), [0.05, 0.048, 0.06], null, { op: 'sub', ...hb, mat: dark, k: 0.01 })); // sockets
-  body.pair((s) => P.sphere(h([s * 0.1, 0.025, 0.165]), 0.024, { ...hb, mat: eyeM }));
-  body.add(P.ell(h([0, -0.04, 0.44]), [0.045, 0.06, 0.05], eul(0.3, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.01 })); // nasal cavity
-  for (let i = -2; i <= 2; i++) body.add(P.box(h([i * 0.026, -0.13, 0.4 - Math.abs(i) * 0.03]), [0.011, 0.024, 0.012], null, 0.004, { ...hb, mat: bone, k: 0.004 })); // teeth
-  body.add(P.box(h([0, -0.2, 0.22]), [0.075, 0.035, 0.16], eul(0.12, 0, 0), 0.025, { ...hb, mat: bone, k: 0.02 })); // jaw
-  body.add(P.box(h([0, -0.1, 0.35]), [0.06, 0.025, 0.1], eul(0.2, 0, 0), 0.01, { op: 'sub', ...hb, mat: mouth, k: 0.008 })); // gap between jaws
-  // iron battering cap over the brow and down the face, riveted, with a ramming boss
-  body.add(P.ell(h([0, 0.12, 0.12]), [0.19, 0.09, 0.2], eul(-0.35, 0, 0), { ...hb, mat: iron, k: 0.004 }));
-  body.add(P.box(h([0, 0.06, 0.34]), [0.07, 0.03, 0.13], eul(0.42, 0, 0), 0.02, { ...hb, mat: iron, k: 0.006 }));
-  body.add(P.ell(h([0, 0.13, 0.29]), [0.06, 0.04, 0.05], eul(0.4, 0, 0), { ...hb, mat: ironDk, k: 0.01 })); // ramming boss
-  for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 2.4; body.add(P.sphere(h([Math.sin(a) * 0.17, 0.12 + Math.cos(a) * 0.03, 0.08 + Math.cos(a) * 0.13]), 0.02, { ...hb, mat: brass })); }
+  if (!opt.hero) {
+    body.add(P.box(h([0, -0.03, 0.27]), [0.085, 0.075, 0.2], eul(0.32, 0, 0), 0.04, { ...hb, mat: bone, k: 0.035 })); // long face
+    body.pair((s) => P.box(h([s * 0.1, -0.02, 0.14]), [0.05, 0.08, 0.09], eul(0.2, s * 0.35, 0), 0.02, { ...hb, mat: bone, k: 0.02 })); // cheek plates
+    body.pair((s) => P.ell(h([s * 0.105, 0.03, 0.19]), [0.05, 0.048, 0.06], null, { op: 'sub', ...hb, mat: dark, k: 0.01 })); // sockets
+    body.pair((s) => P.sphere(h([s * 0.1, 0.025, 0.165]), 0.024, { ...hb, mat: eyeM }));
+    body.add(P.ell(h([0, -0.04, 0.44]), [0.045, 0.06, 0.05], eul(0.3, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.01 })); // nasal cavity
+    for (let i = -2; i <= 2; i++) body.add(P.box(h([i * 0.026, -0.13, 0.4 - Math.abs(i) * 0.03]), [0.011, 0.024, 0.012], null, 0.004, { ...hb, mat: bone, k: 0.004 })); // teeth
+    body.add(P.box(h([0, -0.2, 0.22]), [0.075, 0.035, 0.16], eul(0.12, 0, 0), 0.025, { ...hb, mat: bone, k: 0.02 })); // jaw
+    body.add(P.box(h([0, -0.1, 0.35]), [0.06, 0.025, 0.1], eul(0.2, 0, 0), 0.01, { op: 'sub', ...hb, mat: mouth, k: 0.008 })); // gap between jaws
+    // iron battering cap over the brow and down the face, riveted, with a ramming boss
+    body.add(P.ell(h([0, 0.12, 0.12]), [0.19, 0.09, 0.2], eul(-0.35, 0, 0), { ...hb, mat: iron, k: 0.004 }));
+    body.add(P.box(h([0, 0.06, 0.34]), [0.07, 0.03, 0.13], eul(0.42, 0, 0), 0.02, { ...hb, mat: iron, k: 0.006 }));
+    body.add(P.ell(h([0, 0.13, 0.29]), [0.06, 0.04, 0.05], eul(0.4, 0, 0), { ...hb, mat: ironDk, k: 0.01 })); // ramming boss
+    for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 2.4; body.add(P.sphere(h([Math.sin(a) * 0.17, 0.12 + Math.cos(a) * 0.03, 0.08 + Math.cos(a) * 0.13]), 0.02, { ...hb, mat: brass })); }
+  } else {
+    // the ram skull up close: tapering face, flared brow over deep sockets, arched cheekbones, hinged jaw with both rows
+    // of teeth, and the battering cap as three riveted lames down the nose
+    const bn = { ...hb, mat: bone }, tooth = mat(0xe8dcbc, { id: 'tooth', r: 0.45, wear: 0.4 });
+    body.add(P.cap(h([0, 0.0, 0.08]), h([0, -0.07, 0.4]), 0.135, 0.07, { ...bn, k: 0.03 }));
+    body.add(P.cap(h([0, 0.075, 0.12]), h([0, -0.015, 0.47]), 0.06, 0.036, { ...bn, k: 0.03 })); // nasal bone
+    body.pair((s) => P.cap(h([s * 0.042, -0.08, 0.38]), h([s * 0.022, -0.125, 0.55]), 0.042, 0.022, { ...bn, k: 0.015 })); // premaxilla, forked at the tip
+    body.pair((s) => P.ell(h([s * 0.026, -0.05, 0.5]), [0.024, 0.04, 0.075], eul(0.25, s * -0.2, 0), { op: 'sub', ...hb, mat: dark, k: 0.008 })); // nasal cavity, split by the septum
+    body.pair((s) => P.ell(h([s * 0.118, 0.012, 0.19]), [0.046, 0.042, 0.085], eul(0, 0, s * 0.35), { op: 'sub', ...hb, mat: dark, k: 0.012 })); // sockets
+    body.pair((s) => P.sphere(h([s * 0.106, 0.008, 0.135]), 0.031, { ...hb, mat: eyeM }));
+    body.pair((s) => roll([h([s * 0.045, 0.04, 0.27]), h([s * 0.125, 0.095, 0.23]), h([s * 0.2, 0.05, 0.08])], 0.024, 0.026, { mat: bone, k: 0.014 })); // brow shelf
+    body.pair((s) => roll([h([s * 0.085, -0.055, 0.29]), h([s * 0.185, -0.06, 0.2]), h([s * 0.19, -0.015, -0.02])], 0.022, 0.024, { mat: bone, k: 0.01 })); // cheekbone arch
+    body.pair((s) => P.ell(h([s * 0.112, -0.1, 0.19]), [0.03, 0.035, 0.085], null, { op: 'sub', ...hb, mat: dark, k: 0.02 })); // hollow under it
+    body.add(P.ell(h([0, -0.15, 0.24]), [0.055, 0.035, 0.2], eul(0.2, 0, 0), { ...hb, mat: mouth }));
+    body.pair((s) => roll([h([s * 0.165, -0.05, -0.02]), h([s * 0.16, -0.3, 0.1]), h([s * 0.038, -0.255, 0.5])], 0.046, 0.026, { mat: bone, k: 0.012 })); // jaw, from the hinge to the chin
+    body.add(P.ell(h([0, -0.255, 0.485]), [0.052, 0.026, 0.05], null, { ...bn, k: 0.02 }));
+    body.pair((s) => Array.from({ length: 6 }, (_, i) => { const z = 0.2 + i * 0.046, x = s * (0.082 - i * 0.0075), y = -0.105 - i * 0.008; return P.cap(h([x, y, z]), h([x, y - 0.042, z + 0.004]), 0.0185, 0.0125, { ...hb, mat: tooth, k: 0.003 }); }));
+    body.pair((s) => Array.from({ length: 6 }, (_, i) => { const z = 0.2 + i * 0.05, x = s * (0.098 - i * 0.0105), y = -0.225 - i * 0.004; return P.cap(h([x, y, z]), h([x, y + 0.042, z + 0.006]), 0.018, 0.0115, { ...hb, mat: tooth, k: 0.003 }); }));
+    body.pair((s) => P.cap(h([s * 0.03, -0.13, 0.54]), h([s * 0.036, -0.205, 0.56]), 0.017, 0.003, { ...hb, mat: tooth, k: 0.004 })); // fangs
+    body.add(P.ell(h([0, 0.13, 0.08]), [0.185, 0.085, 0.18], eul(-0.35, 0, 0), { ...hb, mat: iron, k: 0.004 }));
+    [[0.108, 0.24, 0.085], [0.062, 0.345, 0.068], [0.018, 0.435, 0.052]].forEach(([y, z, w]) => { // lames, each tucked under the one above
+      body.add(P.ell(h([0, y, z]), [w, 0.03, 0.078], eul(0.38, 0, 0), { ...hb, mat: iron, k: 0.002 }));
+      body.pair((s) => P.sphere(h([s * w * 0.72, y + 0.016, z - 0.01]), 0.0125, { ...hb, mat: brass }));
+    });
+    body.add(P.ell(h([0, 0.165, 0.235]), [0.062, 0.05, 0.055], eul(0.4, 0, 0), { ...hb, mat: ironDk, k: 0.01 })); // ramming boss
+    for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.7; body.add(P.sphere(h([Math.sin(a) * 0.168, 0.135 + Math.cos(a) * 0.012, 0.08 + Math.cos(a) * 0.145]), 0.0145, { ...hb, mat: brass })); }
+  }
   // horns: keratin, keeled and ringed in a few sharp steps, sweeping back, out, down and forward; iron-capped tips
   body.pair((s) => {
     const pts = bezN([h([s * 0.15, 0.1, 0.0]), h([s * 0.5, 0.34, -0.22]), h([s * 0.7, -0.06, -0.12]), h([s * 0.56, -0.24, 0.2]), h([s * 0.4, -0.12, 0.36])], 14);
@@ -117,8 +145,6 @@ export default function juggernaut() {
     plates.add(P.ell(c, [w, ln, 0.075], R, { bone: bn, mat: iron, k: 0.0 })); // plate lying on the hide: x across, y along the spine, z (thin) out of the skin
     plates.add(P.ell(add(c, mul(up, 0.05)), [0.035, ln * 0.9, 0.06], R, { bone: bn, mat: iron, k: 0.02 })); // raised keel
     plates.add(P.cap(add(c, mul(up, 0.05)), add(add(c, mul(up, 0.2 + 0.16 * mid)), mul(tg, -0.1)), 0.055, 0.01, { bone: bn, mat: ironDk, k: 0.01 })); // spike, raked back
-    plates.pair((s) => P.sphere(add(add(c, [s * w * 0.8, 0, 0]), mul(up, 0.03 - 0.06 * (w * 0.8 / w) ** 2)), 0.024, { bone: bn, mat: brass }));
-    plates.pair((s) => P.sphere(add(add(c, [s * w * 0.45, 0, 0]), add(mul(up, 0.06), mul(tg, ln * 0.55))), 0.02, { bone: bn, mat: brass }));
   }
   // hide folds sculpted into the body field itself (smooth-unioned ridges, not separate shards): forearm creases,
   // nape rolls and lower-back folds
@@ -192,7 +218,7 @@ export default function juggernaut() {
   return {
     kind: 'juggernaut', height: 4.2, rig, voxel: 0.011,
     parts: [body, plates, bolted, loin],
-    hero: { pupil: 'slit', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
+    hero: { pupil: 'none', wrinkle: 0, tris: 18000 }, // close-up maps (hero-paint.mjs)
     lod0: 9500, lod1: 1300, gradLo: 0.6, gradTop: 0.85,
     anim: { walk: { crouch: 0.04, lean: 0.3 } },
   };
