@@ -7,7 +7,7 @@ import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
   length, positionLocal, positionWorld, clamp, mx_fractal_noise_float, Fn,
 } from 'three/tsl';
-import { ss, addGain } from './tslutil';
+import { ss, addGain, capHDR } from './tslutil';
 import type { Projectile } from '../../sim/types';
 import { LOOK } from './palette';
 import type { ParticlePool } from './particles';
@@ -57,6 +57,9 @@ export class ProjectileRenderer {
   private jag = new Float32Array(3 * 8);
   private trailBudget = 1;
   budgetLevel: 0 | 1 | 2 = 0;
+  /** boss clearance hook (FxRenderer): orbs over a boss drop halo/trail */
+  bossNear: ((x: number, z: number) => boolean) | null = null;
+  private lastOrbN = 0;
 
   constructor(private pools: FxPools, capacity = 4000) {
     this.trCap = capacity; this.orbCap = Math.min(1500, capacity); this.shCap = Math.min(2000, capacity);
@@ -159,8 +162,9 @@ export class ProjectileRenderer {
         const fres = pow(float(1).sub(ndv), 2.5);
         const facet = dot(nw, normalize(vec3(0.4, 1, 0.3))).mul(0.5).add(0.5);
         const col = Cc.xyz;
-        const c = mix(col.mul(0.35), col, facet).add(mix(col, vec3(1), 0.6).mul(fres.mul(2.2)));
-        return vec4(c.mul(Cc.w), 1);
+        // element-tinted glint, capped: crystals must not bloom into white blades
+        const c = mix(col.mul(0.35), col, facet).add(mix(col, vec3(1), 0.25).mul(fres.mul(1.1)));
+        return vec4(capHDR(c.mul(Cc.w), 1.4), 1);
       })();
       const m = new THREE.Mesh(this.sh.geo, mat); m.frustumCulled = false; m.renderOrder = 10;
       this.group.add(m);
@@ -169,6 +173,7 @@ export class ProjectileRenderer {
 
   frame(list: Projectile[], time: number, dt: number) {
     this.uTime.value = time;
+    const crowd = Math.min(1, 60 / Math.max(1, this.lastOrbN));
     this.trN = 0; this.orbN = 0; this.shN = 0;
     const { add, alpha, sprites, glowDecals, ribbons } = this.pools;
     let orbs = 0, lightningBolts = 0, total = 0;
@@ -217,16 +222,17 @@ export class ProjectileRenderer {
           if (Math.random() < 0.25 * tb) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 6, (Math.random() - 0.2) * 6, (Math.random() - 0.5) * 6, 0.18, 0.12, 0.05, 6, 3, L.body[0], L.body[1], L.body[2], 1.5, ADD.STREAK, 0.03);
         } else if (p.element === 'gold' && Math.random() < 0.12 * tb) {
           alpha.emit(p.x, p.y, p.z, -p.vx * 0.05, 2, -p.vz * 0.05, 0.8, 0.35, 0.35, 16, 0.5, 1.0, 0.5, 0.06, 1, ALPHA.COIN);
-        } else if (Math.random() < 0.3 * tb) {
-          add.emit(p.x, p.y, p.z, -p.vx * 0.05, -p.vy * 0.05 + 0.5, -p.vz * 0.05, 0.3, w * 0.6, 0.05, -1, 2, L2.body[0], L2.body[1], L2.body[2], 1.2, ADD.EMBER);
+        } else if (Math.random() < 0.1 * tb) {
+          add.emit(p.x, p.y, p.z, -p.vx * 0.05, -p.vy * 0.05 + (p.element === 'fire' ? 2 : 0.5), -p.vz * 0.05, 0.3, w * (p.element === 'fire' ? 1.6 : 0.6), 0.05, -1, 2, L2.body[0], L2.body[1], L2.body[2], 0.9, p.element === 'fire' ? ADD.FLAME : ADD.EMBER);
         }
       } else if (p.kind === 'orb') {
         if (this.orbN >= this.orbCap) continue;
+        const nearB = this.bossNear ? this.bossNear(p.x, p.z) : false;
         const R = Math.max(p.size, 0.25);
         const k = 4 * this.orbN;
         OA[0][k] = p.x; OA[0][k + 1] = p.y; OA[0][k + 2] = p.z; OA[0][k + 3] = R * 1.15;
         OA[1][k] = p.vx; OA[1][k + 1] = p.vy; OA[1][k + 2] = p.vz; OA[1][k + 3] = seed;
-        OA[2][k] = L.body[0]; OA[2][k + 1] = L.body[1]; OA[2][k + 2] = L.body[2]; OA[2][k + 3] = 1.25;
+        OA[2][k] = L.body[0]; OA[2][k + 1] = L.body[1]; OA[2][k + 2] = L.body[2]; OA[2][k + 3] = nearB ? 0.5 : 1.0;
         this.orbN++;
         if (p.element === 'gravity') {
           sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.0, SPR.LENS, 0, 1, seed);
@@ -238,11 +244,12 @@ export class ProjectileRenderer {
             add.emit(p.x + ax / al * r, p.y + ay / al * r, p.z + az / al * r, -ax / al * spd + p.vx, -ay / al * spd + p.vy, -az / al * spd + p.vz, life, 0.12, 0.03, 0, 0.5, L.edge[0], L.edge[1], L.edge[2], 1.3, ADD.STREAK, 0.04);
           }
         } else {
-          sprites.add(p.x, p.y, p.z, R * 2.6, L.body[0], L.body[1], L.body[2], 1.3, SPR.ORB, 0, 1, seed);
+          sprites.add(p.x, p.y, p.z, R * 2.2, L.body[0], L.body[1], L.body[2], nearB ? 0.5 : 1.0, SPR.ORB, 0, 1, seed);
         }
-        sprites.add(p.x, p.y, p.z, R * 7, L.body[0], L.body[1], L.body[2], 0.35, SPR.GLOW);
-        // trail: flame licks + embers (+ smoke for fire), rate scales with size
-        const rate = (10 + R * 26) * tb * dt;
+        // halo only while orbs are few (a swarm of split fragments must not become a sheet of glowing dots)
+        if (!nearB && crowd > 0.5) sprites.add(p.x, p.y, p.z, R * 4.5, L.body[0], L.body[1], L.body[2], 0.25 * crowd, SPR.GLOW);
+        // trail: flame licks + embers (+ smoke for fire), rate scales with size, thinned by crowd / boss
+        const rate = (10 + R * 26) * tb * dt * crowd * (nearB ? 0.3 : 1);
         let nEm = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
         while (nEm-- > 0) {
           const jx = (Math.random() - 0.5) * R, jy = (Math.random() - 0.5) * R, jz = (Math.random() - 0.5) * R;
@@ -250,7 +257,7 @@ export class ProjectileRenderer {
           add.emit(p.x + jx, p.y + jy, p.z + jz, -p.vx * 0.15 + jx * 2, -p.vy * 0.15 + jy * 2 + 1, -p.vz * 0.15 + jz * 2, 0.35 + Math.random() * 0.25,
             R * 1.4, R * 0.3, -2, 2.5, C[0], C[1], C[2], 0.9, (p.element === 'fire' || p.element === 'arcane') ? ADD.FLAME : ADD.GLOW);
           if (p.element === 'frost' && Math.random() < 0.4) alpha.emit(p.x + jx, p.y + jy, p.z + jz, jx, 0.3, jz, 1.0 + Math.random() * 0.6, R * 0.8, R * 2.4, -0.2, 1.2, 0.55, 0.7, 0.85, 0.35, ALPHA.MIST);
-          if (Math.random() < 0.5) add.emit(p.x + jx, p.y + jy, p.z + jz, jx * 5, jy * 5 + 1.5, jz * 5, 0.5 + Math.random() * 0.6, 0.18, 0.04, 2, 1.5, L2.accent[0], L2.accent[1], L2.accent[2], 1.6, ADD.EMBER);
+          if (Math.random() < 0.15) add.emit(p.x + jx, p.y + jy, p.z + jz, jx * 5, jy * 5 + 1.5, jz * 5, 0.5 + Math.random() * 0.6, 0.16, 0.04, 2, 1.5, L2.accent[0], L2.accent[1], L2.accent[2], 1.1, ADD.EMBER);
           if (p.element === 'fire' && Math.random() < 0.35) alpha.emit(p.x, p.y, p.z, 0, 1.2, 0, 1.2 + Math.random() * 0.8, R * 1.2, R * 3.2, -0.6, 1, 0.012, 0.009, 0.008, 0.6, ALPHA.SMOKE);
           if (p.element === 'poison' && Math.random() < 0.6) alpha.emit(p.x + jx, p.y + jy, p.z + jz, p.vx * 0.2, -0.5, p.vz * 0.2, 0.7, R * 0.45, R * 0.3, 14, 0.5, 0.25, 0.6, 0.03, 0.95, ALPHA.DROP, 0.03, -1e4);
         }
@@ -260,7 +267,7 @@ export class ProjectileRenderer {
         const S = Math.max(p.size * 1.6, 0.35);
         SA[0][k] = p.x; SA[0][k + 1] = p.y; SA[0][k + 2] = p.z; SA[0][k + 3] = S;
         SA[1][k] = p.vx; SA[1][k + 1] = p.vy; SA[1][k + 2] = p.vz; SA[1][k + 3] = seed;
-        SA[2][k] = L.body[0]; SA[2][k + 1] = L.body[1]; SA[2][k + 2] = L.body[2]; SA[2][k + 3] = 1.4;
+        SA[2][k] = L.body[0]; SA[2][k + 1] = L.body[1]; SA[2][k + 2] = L.body[2]; SA[2][k + 3] = 1.0;
         this.shN++;
         sprites.add(p.x, p.y, p.z, S * 3, L.body[0], L.body[1], L.body[2], 0.5, SPR.GLOW);
         if (Math.random() < 0.6 * tb) add.emit(p.x, p.y, p.z, -p.vx * 0.1, -p.vy * 0.1, -p.vz * 0.1, 0.35, S * 0.5, 0.02, 1, 3, L.accent[0], L.accent[1], L.accent[2], 1.2, ADD.STAR);
@@ -278,7 +285,8 @@ export class ProjectileRenderer {
       }
     }
     this.tr.geo.instanceCount = this.trN; flush(this.tr.attrs, this.trN);
-    this.orb.geo.instanceCount = this.orbN; flush(this.orb.attrs, this.orbN);
+    this.orb.geo.instanceCount = this.orbN;
+    this.lastOrbN = this.orbN; flush(this.orb.attrs, this.orbN);
     this.sh.geo.instanceCount = this.shN; flush(this.sh.attrs, this.shN);
   }
 

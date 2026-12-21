@@ -55,7 +55,7 @@ export class SpritePool {
       const shape = sC.x.toVar();
       const col = sB.xyz.toVar();
       const seed = sC.w.toVar();
-      const whiteCore = mix(col, vec3(1), 0.5).toVar();
+      const whiteCore = mix(col, vec3(1), 0.25).toVar();
       If(shape.lessThan(0.5), () => {
         const core = exp(r.mul(r).mul(-24));
         const halo = exp(r.mul(-4.5)).mul(0.55);
@@ -123,7 +123,7 @@ export class SpritePool {
         out.assign(col.mul(band).mul(ss(1.0, 0.95, r)));
       });
       const corner = shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)).select(float(1), ss(1.0, 0.86, r));
-      return vec4(capHDR(out.mul(sB.w).mul(corner), 2.8).mul(addGain), 1);
+      return vec4(capHDR(out.mul(sB.w).mul(corner), 2.2).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

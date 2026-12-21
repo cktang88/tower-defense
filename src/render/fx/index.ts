@@ -136,7 +136,29 @@ export class FxRenderer {
   private thin = 1;
   private lastLeak = -1e9;
   private bossN = 0;
+  /** per-cell last-burst time: sustained fire on one spot merges into ~1 burst per gate interval */
+  private hitCell = new Float32Array(2048).fill(-1e9);
+  private bossFx = 0; // hit bursts spent near bosses this frame
   private bossD = new Float32Array(8); // x, z, r, y per boss
+  private hitGate(x: number, z: number, minDt: number) {
+    const ix = Math.floor(x / 1.5), iz = Math.floor(z / 1.5);
+    const h = ((ix * 73856093) ^ (iz * 19349663)) & 2047;
+    if (this.time - this.hitCell[h] < minDt) return false;
+    this.hitCell[h] = this.time;
+    return true;
+  }
+
+  private bossNearFn = (x: number, z: number) => this.bossNear(x, z);
+
+  /** inside boss radius x 1.5 */
+  private bossNear(x: number, z: number) {
+    for (let i = 0; i < this.bossN; i++) {
+      const r = this.bossD[i * 4 + 2] * 1.5;
+      if ((x - this.bossD[i * 4]) ** 2 + (z - this.bossD[i * 4 + 1]) ** 2 < r * r) return true;
+    }
+    return false;
+  }
+
   /** 1 = clear, 0.35 = overlaps a boss footprint (r + 2 m), smooth in between */
   private bossDim = (x: number, z: number, r: number) => {
     let k = 1;
@@ -229,6 +251,8 @@ export class FxRenderer {
       this.bossN++;
     }
     this.fields.bossDim = this.bossN ? this.bossDim : null;
+    this.proj.bossNear = this.bossN ? this.bossNearFn : null;
+    this.bossFx = 0;
     this.updateLoad(dt);
     // global additive budget: every additive FX material scales by addGain
     this.addCov = this.addCovNext; this.addCovNext = 0;
@@ -337,6 +361,7 @@ export class FxRenderer {
 
   // ------------------------------------------------------------------ timed primitives
   private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0) {
+    if (this.bossN && this.bossNear(x, z)) { s0 *= 0.5; s1 *= 0.5; int = Math.min(int, 1.2); }
     const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
     f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = 0; f.shape = shape; f.param = param;
   }
@@ -412,6 +437,18 @@ export class FxRenderer {
       pool.emit(x, y, z, dx * k, dy * k, dz * k, lifeLo + (lifeHi - lifeLo) * rnd(), s0 * (0.6 + 0.8 * rnd()), s1, grav, drag,
         col[0], col[1], col[2], pool === this.add ? a * this.iMul : a, mode, stretch, floorY);
     }
+  }
+
+  /** fire shape language: rising, tapering flame tongues (orange -> red) with a smoke wisp above */
+  private tongues(x: number, y: number, z: number, n: number, size: number, L: (typeof LOOK)[ElementId]) {
+    const cnt = Math.max(1, Math.round(n * Math.max(0.5, this.m)));
+    for (let i = 0; i < cnt; i++) {
+      const jx = (rnd() - 0.5) * size * 0.8, jz = (rnd() - 0.5) * size * 0.8;
+      const C = rnd() < 0.6 ? L.body : L.edge;
+      this.add.emit(x + jx, y + rnd() * size * 0.3, z + jz, jx * 0.6, 2.2 + rnd() * 2.2, jz * 0.6, 0.32 + rnd() * 0.22,
+        size * (1.1 + rnd() * 0.5), size * 0.35, -4, 2.5, C[0], C[1], C[2], 0.9 * this.iMul, ADD.FLAME);
+    }
+    if (rnd() < 0.5) this.alpha.emit(x, y + size, z, 0, 1.4, 0, 1.0 + rnd() * 0.5, size * 0.7, size * 2, -0.5, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.45, ALPHA.SMOKE);
   }
 
   /** streaks converging on a point from a shell (gravity shape language) */
@@ -502,6 +539,12 @@ export class FxRenderer {
   }
 
   private onHit(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
+    if (this.bossN && this.bossNear(x, z)) {
+      // sustained fire on a boss: a handful of small bursts per frame, merged per spot
+      if (this.bossFx >= 4 || !this.hitGate(x, z, 0.12)) return;
+      this.bossFx++;
+      size *= 0.6;
+    } else if (!this.hitGate(x, z, crit ? 0.03 : 0.07)) return;
     const i0 = this.iMul; this.iMul = this.loadMul() * (this.bossN ? this.bossDim(x, z, 0) : 1);
     try { this.hitBody(x, y, z, el, size, crit); } finally { this.iMul = i0; }
   }
@@ -512,7 +555,10 @@ export class FxRenderer {
     this.flash(x, y, z, s * 1.5, s * (crit ? 6 : 3), L.body, crit ? 1.8 : 1.0, crit ? 0.22 : 0.12, crit ? SPR.STAR : SPR.GLOW, crit ? 6 : 0);
     const n = crit ? 10 : 3;
     switch (el) {
-      case 'fire': this.burst(this.add, x, y, z, n + 2, 2, 7, 0.6, 0.3, 0.6, 0.14, 0.04, 6, 2, L.accent, 1.6, ADD.EMBER); break;
+      case 'fire':
+        this.tongues(x, y, z, crit ? 3 : 1, Math.max(0.5, s * 1.4), L);
+        if (crit) this.burst(this.add, x, y, z, 3, 2, 5, 0.8, 0.3, 0.6, 0.12, 0.04, 6, 2, L.accent, 1.2, ADD.EMBER);
+        break;
       case 'frost': this.burst(this.alpha, x, y, z, n, 3, 7, 0.5, 0.4, 0.7, 0.16, 0.1, 16, 1, ICE, 1, ALPHA.CHUNK, 0, y - 1.5); break;
       case 'lightning': this.burst(this.add, x, y, z, n + 3, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.core, 2, ADD.STREAK, 0.03); break;
       case 'poison':
@@ -544,7 +590,7 @@ export class FxRenderer {
     }
     const bk = this.bossN ? this.bossDim(x, z, R0) : 1;
     const m0 = this.m, i0 = this.iMul;
-    this.m = m0 * g; this.iMul = g * bk;
+    this.m = m0 * g * (bk < 0.99 ? 0.4 : 1); this.iMul = g * bk;
     try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g), g, bk < 0.99); } finally { this.m = m0; this.iMul = i0; }
   }
 
@@ -556,7 +602,7 @@ export class FxRenderer {
     // bright core is brief (<0.15 s); smoke + dark debris carry the rest so the ground stays readable
     if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
       this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
-      this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.core, 0.9, 0.07, SPR.GLOW);
+      this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.body, 0.9, 0.07, SPR.GLOW);
     }
     this.decal(false, x, gy + 0.02, z, R * 1.4, L.body, 0.75, 0.32 + big * 0.05, DGLOW.SHOCK, true);
     if (R > 2.5 && g > 0.6) this.wall(x, y, z, R * 0.3, R * 1.2, R * 0.5, L.body, 0.45, 0.3, WALL.SHOCK);
@@ -567,17 +613,18 @@ export class FxRenderer {
     switch (el) {
       case 'fire': {
         // fireball: rolling flame licks + glow balls, then dark smoke column, embers, scorch
-        for (let i = 0; i < Math.round((8 + R * 4) * this.m); i++) {
-          const a = rnd() * 6.283, el2 = rnd() * 1.2, sp = R * (1.2 + rnd() * 1.6);
-          const vx = Math.cos(a) * Math.cos(el2) * sp, vy = Math.sin(el2) * sp + R * 0.6, vz = Math.sin(a) * Math.cos(el2) * sp;
-          const C = rnd() < 0.15 ? L.accent : rnd() < 0.75 ? L.body : L.edge;
-          this.add.emit(x, y + R * 0.2, z, vx, vy, vz, 0.22 + rnd() * 0.2, R * 0.8, R * 0.4, -3, 3.5, C[0], C[1], C[2], 0.45, rnd() < 0.7 ? ADD.FLAME : ADD.GLOW);
+        for (let i = 0; i < Math.round((5 + R * 2.5) * this.m); i++) {
+          // licking tongues: mostly upward, spread over the blast footprint
+          const a = rnd() * 6.283, rr = R * Math.sqrt(rnd()) * 0.7, sp = R * (0.3 + rnd() * 0.5);
+          const C = rnd() < 0.15 ? L.accent : rnd() < 0.7 ? L.body : L.edge;
+          this.add.emit(x + Math.cos(a) * rr, y + 0.2, z + Math.sin(a) * rr, Math.cos(a) * sp, R * (1.0 + rnd() * 0.9), Math.sin(a) * sp, 0.3 + rnd() * 0.25,
+            R * (0.6 + rnd() * 0.4), R * 0.2, -4, 2.5, C[0], C[1], C[2], 0.6 * this.iMul, ADD.FLAME);
         }
-        this.burst(this.add, x, y + 0.3, z, nS, R * 2, R * 6, 0.7, 0.5, 1.4, 0.16, 0.04, 9, 1.2, L.accent, 1.2, ADD.EMBER, 0, y);
-        this.burst(this.add, x, y + 0.3, z, nS * 0.5, R * 4, R * 9, 0.5, 0.2, 0.45, 0.12, 0.04, 12, 2.5, L.accent, 0.9, ADD.STREAK, 0.04);
+        this.burst(this.add, x, y + 0.3, z, nS * 0.3, R * 2, R * 5, 0.9, 0.5, 1.2, 0.14, 0.04, 9, 1.2, L.accent, 1.0, ADD.EMBER, 0, y);
+        this.burst(this.add, x, y + 0.3, z, nS * 0.12, R * 4, R * 8, 0.5, 0.2, 0.4, 0.12, 0.04, 12, 2.5, L.accent, 0.8, ADD.STREAK, 0.04);
         this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, gy, z, R * 1.2, C1, 1, 6, DDARK.SCORCH);
+        this.decal(true, x, gy, z, R * 1.1, C1, 0.85, 3, DDARK.SCORCH);
         this.decal(false, x, gy + 0.01, z, R * 0.8, L.body, 0.6, 1.6, DGLOW.LAVA);
         break;
       }
@@ -662,7 +709,8 @@ export class FxRenderer {
 
   private deathBody(x: number, y: number, z: number, def: (typeof ENEMY_TYPES)[number], h: number, s: number, cy: number, L: (typeof LOOK)[ElementId], el: ElementId) {
     // element-coloured dissolve sparks
-    this.burst(this.add, x, cy, z, 4 + 4 * s, 1, 3.5, 1.2, 0.5, 0.9, 0.18, 0.04, -2, 1.5, L.body, 1.5, ADD.EMBER);
+    if (el === 'fire') this.tongues(x, y + 0.2, z, 1 + Math.round(s), 0.6 * s, L);
+    else this.burst(this.add, x, cy, z, 2 + 2 * s, 1, 3.5, 1.2, 0.5, 0.9, 0.16, 0.04, -2, 1.5, L.body, 1.1, ADD.EMBER);
     switch (def.kind) {
       case 'skeleton':
         this.burst(this.alpha, x, cy, z, 8 * s, 2, 6, 1, 0.9, 1.4, 0.22 * s, 0.18 * s, 20, 0.5, BONE, 1, ALPHA.CHUNK, 0, y);
@@ -725,13 +773,13 @@ export class FxRenderer {
     const L = LOOK[el];
     switch (d) {
       case 'bolt':
-        this.flash(x, y, z, 0.6, 1.6, L.body, 2.2, 0.06, SPR.STAR, 4);
-        if (rnd() < 0.5 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.core, 2, ADD.STREAK, 0.03);
+        this.flash(x, y, z, 0.5, 1.3, L.body, 1.3, 0.06, SPR.STAR, 4);
+        if (rnd() < 0.3 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.body, 1.2, ADD.STREAK, 0.03);
         break;
       case 'cannon':
         this.flash(x, y, z, 1.2, 4, L.body, 2.4, 0.14, SPR.STAR, 6);
         this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
-        this.burst(this.add, x, y, z, 8, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.8, ADD.EMBER);
+        this.burst(this.add, x, y, z, 4, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.2, ADD.EMBER);
         this.shake += 0.01;
         break;
       case 'beam':
@@ -937,8 +985,9 @@ export class FxRenderer {
       this.ribbons.strip(H1, N, w * 0.22, L.accent[0], L.accent[1], L.accent[2], 0.4 * I, RIB.BOLT, T);
       this.ribbons.strip(H2, N, w * 0.22, L.accent[0], L.accent[1], L.accent[2], 0.4 * I, RIB.BOLT, T);
       const flick = 0.85 + 0.3 * rnd();
-      this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick, L.body[0], L.body[1], L.body[2], 0.9 * I, SPR.STAR, 6, 1, rnd());
-      this.sprites.add(b.x1, b.y1, b.z1, w * 5, L.body[0], L.body[1], L.body[2], 0.2 * I, SPR.GLOW);
+      const onB = this.bossN > 0 && this.bossNear(b.x1, b.z1) ? 0.45 : 1; // keep the boss visible under beam impacts
+      this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick * onB, L.body[0], L.body[1], L.body[2], 0.9 * I * onB, SPR.STAR, 6, 1, rnd());
+      this.sprites.add(b.x1, b.y1, b.z1, w * 5 * onB, L.body[0], L.body[1], L.body[2], 0.2 * I * onB, SPR.GLOW);
       this.sprites.add(b.x0, b.y0, b.z0, w * 2.5, L.body[0], L.body[1], L.body[2], 0.7 * I, SPR.GLOW);
       // impact spray
       const k = i & 255;

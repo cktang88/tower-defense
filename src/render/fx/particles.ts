@@ -7,7 +7,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
   normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, mx_noise_float,
 } from 'three/tsl';
-import { ss, addGain } from './tslutil';
+import { ss, addGain, capHDR } from './tslutil';
 
 /** additive pool modes */
 export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4 } as const;
@@ -119,7 +119,7 @@ export class ParticlePool {
       If(mode.greaterThanEqual(0.5).and(mode.lessThan(1.5)), () => {
         // ember: hot pinpoint with halo, flickers
         const fl = sin(age.mul(23).add(seed.mul(60))).mul(0.35).add(0.75);
-        shape.assign(exp(r.mul(r).mul(-26)).mul(1.6).add(exp(r.mul(-5)).mul(0.35)).mul(fl));
+        shape.assign(exp(r.mul(r).mul(-30)).mul(1.15).add(exp(r.mul(-8)).mul(0.15)).mul(fl));
         hotMix.assign(0.5);
       });
       If(mode.greaterThanEqual(1.5).and(mode.lessThan(2.5)), () => {
@@ -144,9 +144,10 @@ export class ParticlePool {
       });
       const edge = float(1).sub(ss(0.92, 1.0, r.mul(mode.lessThan(0.5).select(float(0), float(1)))));
       const hot = float(1).sub(f).max(0);
-      const col = mix(C.xyz, mix(C.xyz, vec3(1, 1, 1), 0.65), hot.mul(hot).mul(hotMix)).mul(hot.mul(1.5).add(0.6));
+      // element-tinted hot start (never pure white), HDR capped so stacks stay ~2 and keep their hue in bloom
+      const col = mix(C.xyz, mix(C.xyz, vec3(1, 1, 1), 0.3), hot.mul(hot).mul(hotMix)).mul(hot.mul(0.8).add(0.6));
       const fade = ss(0.0, 0.03, age).mul(float(1).sub(ss(0.55, 1.0, f)));
-      return vec4(col.mul(shape).mul(edge).mul(fade).mul(C.w).mul(addGain), 1);
+      return vec4(capHDR(col.mul(shape).mul(edge).mul(fade).mul(C.w), 2.0).mul(addGain), 1);
     })();
     return mat;
   }

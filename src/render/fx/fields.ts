@@ -331,12 +331,12 @@ export class FieldRenderer {
             const hgt = (0.9 + h2 * 1.4) * Math.min(1.6, 0.5 + R * 0.25) * flick * env;
             sprites.add(f.x + Math.cos(a) * rr, gy - 0.1, f.z + Math.sin(a) * rr, hgt * 1.0, L.body[0], L.body[1], L.body[2], 1.0 * env, SPR.FLAME, 0, 1.5, h + i);
           }
-          st.acc += dt * R * 9 * B * env;
+          st.acc += dt * R * 3 * B * env;
           while (st.acc >= 1) {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.8;
             add.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 1.5, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.8,
-              0.14, 0.04, -1, 1.2, L.accent[0], L.accent[1], L.accent[2], 1.8, ADD.EMBER);
+              0.14, 0.04, -1, 1.2, L.accent[0], L.accent[1], L.accent[2], 1.1, ADD.EMBER);
             if (Math.random() < 0.3) alpha.emit(f.x + Math.cos(a) * rr, gy + 1.2, f.z + Math.sin(a) * rr, 0.3, 1.4, 0.2, 2.2, 0.8, 2.6, -0.4, 0.8, 0.01, 0.008, 0.007, 0.5, ALPHA.SMOKE);
           }
           break;
