@@ -162,7 +162,8 @@ export class DecalPool {
         });
         // persistent ground patterns stay under the bloom threshold; only brief impacts (shock, meteor warning) may bloom
         const lim = k.lessThan(1.5).select(float(1.8), float(0.5));
-        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim).mul(addGain), 1));
+        // hard radial mask: noise-eroded edges must never reach the square's corners
+        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim).mul(addGain).mul(ss(1.0, 0.92, r)), 1));
       } else {
         If(k.lessThan(0.5), () => {
           // scorch: charred, noisy edge, soot rays
@@ -216,7 +217,7 @@ export class DecalPool {
           const vein = pow(float(1).sub(abs(n)), 6);
           out.assign(vec4(mix(col, vec3(0.9, 0.97, 1), vein.mul(0.6)), d.mul(float(0.08).add(vein.mul(0.35)))));
         });
-        out.assign(vec4(out.xyz, out.w.mul(min(dB.w, 1))));
+        out.assign(vec4(out.xyz, out.w.mul(min(dB.w, 1)).mul(float(ss(1.0, 0.92, r)))));
       }
       return out;
     })();

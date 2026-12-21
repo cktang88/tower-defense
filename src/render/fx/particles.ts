@@ -170,7 +170,8 @@ export class ParticlePool {
         // smoke: billowing noise puff, darker underneath, thins as it ages
         const n = mx_noise_float(vec3(c.x.mul(3.0), c.y.mul(3.0), seed.mul(17).add(age.mul(0.35))));
         const n2 = mx_noise_float(vec3(c.x.mul(7.0), c.y.mul(7.0), seed.mul(5).sub(age.mul(0.6))));
-        const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15)));
+        // radial clamp: noise can pull the threshold below r at the quad corners -> visible square edges
+        const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(ss(1.0, 0.8, r));
         const lit = clamp(c.y.mul(0.9).add(0.85).add(n2.mul(0.2)), 0.45, 1.3);
         col.assign(C.xyz.mul(lit));
         a.assign(dens.mul(pow(float(1).sub(f), 1.3)).mul(fadeIn));
@@ -211,7 +212,7 @@ export class ParticlePool {
       If(mode.greaterThanEqual(3.5), () => {
         // mist / coloured cloud: soft noisy, self-lit
         const n = mx_noise_float(vec3(c.x.mul(2.4), c.y.mul(2.4), seed.mul(11).add(age.mul(0.5))));
-        const dens = ss(1.0, 0.0, r.add(n.mul(0.5)));
+        const dens = ss(1.0, 0.0, r.add(n.mul(0.5))).mul(ss(1.0, 0.8, r));
         col.assign(C.xyz.mul(float(1.0).add(n.mul(0.4))));
         a.assign(dens.mul(C.w).mul(ss(0.0, 0.2, f)).mul(float(1).sub(ss(0.5, 1.0, f))));
       });

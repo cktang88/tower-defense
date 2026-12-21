@@ -230,9 +230,9 @@ export class ProjectileRenderer {
         const nearB = this.bossNear ? this.bossNear(p.x, p.z) : false;
         const R = Math.max(p.size, 0.25);
         const k = 4 * this.orbN;
-        OA[0][k] = p.x; OA[0][k + 1] = p.y; OA[0][k + 2] = p.z; OA[0][k + 3] = R * 1.15;
+        OA[0][k] = p.x; OA[0][k + 1] = p.y; OA[0][k + 2] = p.z; OA[0][k + 3] = R * 1.15 * (0.7 + 0.3 * crowd);
         OA[1][k] = p.vx; OA[1][k + 1] = p.vy; OA[1][k + 2] = p.vz; OA[1][k + 3] = seed;
-        OA[2][k] = L.body[0]; OA[2][k + 1] = L.body[1]; OA[2][k + 2] = L.body[2]; OA[2][k + 3] = nearB ? 0.5 : 1.0;
+        OA[2][k] = L.body[0]; OA[2][k + 1] = L.body[1]; OA[2][k + 2] = L.body[2]; OA[2][k + 3] = (nearB ? 0.5 : 1.0) * (0.45 + 0.55 * crowd);
         this.orbN++;
         if (p.element === 'gravity') {
           sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.0, SPR.LENS, 0, 1, seed);
@@ -244,7 +244,7 @@ export class ProjectileRenderer {
             add.emit(p.x + ax / al * r, p.y + ay / al * r, p.z + az / al * r, -ax / al * spd + p.vx, -ay / al * spd + p.vy, -az / al * spd + p.vz, life, 0.12, 0.03, 0, 0.5, L.edge[0], L.edge[1], L.edge[2], 1.3, ADD.STREAK, 0.04);
           }
         } else {
-          sprites.add(p.x, p.y, p.z, R * 2.2, L.body[0], L.body[1], L.body[2], nearB ? 0.5 : 1.0, SPR.ORB, 0, 1, seed);
+          sprites.add(p.x, p.y, p.z, R * 2.2 * (0.7 + 0.3 * crowd), L.body[0], L.body[1], L.body[2], (nearB ? 0.5 : 1.0) * (0.5 + 0.5 * crowd), SPR.ORB, 0, 1, seed);
         }
         // halo only while orbs are few (a swarm of split fragments must not become a sheet of glowing dots)
         if (!nearB && crowd > 0.5) sprites.add(p.x, p.y, p.z, R * 4.5, L.body[0], L.body[1], L.body[2], 0.25 * crowd, SPR.GLOW);

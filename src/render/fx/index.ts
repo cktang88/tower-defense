@@ -560,7 +560,7 @@ export class FxRenderer {
         if (crit) this.burst(this.add, x, y, z, 3, 2, 5, 0.8, 0.3, 0.6, 0.12, 0.04, 6, 2, L.accent, 1.2, ADD.EMBER);
         break;
       case 'frost': this.burst(this.alpha, x, y, z, n, 3, 7, 0.5, 0.4, 0.7, 0.16, 0.1, 16, 1, ICE, 1, ALPHA.CHUNK, 0, y - 1.5); break;
-      case 'lightning': this.burst(this.add, x, y, z, n + 3, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.core, 2, ADD.STREAK, 0.03); break;
+      case 'lightning': this.burst(this.add, x, y, z, n + 2, 5, 14, 0.3, 0.12, 0.25, 0.12, 0.03, 10, 3, L.body, 1.3, ADD.STREAK, 0.03); break;
       case 'poison':
         this.burst(this.alpha, x, y, z, n + 3, 1.5, 4, 0.6, 0.5, 0.8, 0.26, 0.18, 12, 1, C15, 0.95, ALPHA.DROP, 0.05, y - 1.5);
         this.burst(this.add, x, y, z, 3, 0.3, 1, 1, 0.5, 0.8, 0.2, 0.45, -1, 1, L.core, 0.8, ADD.GLOW);
