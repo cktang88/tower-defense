@@ -127,7 +127,7 @@ export class AreaTowerFx {
       const t = mods.get(p.towerId);
       const twins = t ? t.stats.duplicate > 0 : false;
       const giant = t ? t.recipe.mods.includes('giant') : false;
-      const S0 = Math.max(0.9, p.size * 2.4) * (giant ? 1.25 : 1);
+      const S0 = Math.max(0.9, p.size * 2.4) * (giant ? 0.85 : 1); // Colossus already doubles p.size
       const n = twins ? 2 : 1;
       const yaw = Math.atan2(p.vx, p.vz);
       const sp = Math.hypot(p.vx, p.vz);
