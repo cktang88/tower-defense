@@ -15,6 +15,8 @@ export default async (THREE: typeof T) => {
   const { BIOMES } = await import('../../src/render/environment/biomes.ts');
   const { BIOME_GROUND } = await import('./biome.mts');
   const biome = process.env.BIOME ?? 'barrows', B: any = (BIOMES as any)[biome];
+  process.env.LR_ACES ??= '1'; process.env.LR_EXPOSURE ??= String(B.exposure); // the game's tone mapping (read by shot.mts afterwards)
+  const ROAD = 1; // roads sit at y = 1: HordeRenderer lifts units on low ground a little
   const mode = process.env.MODE ?? 'size', dist = Number(process.env.DIST ?? 85);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(B.fogColor);
   scene.add(new THREE.HemisphereLight(B.hemiSky, B.hemiGround, B.hemiIntensity * 1.6));
@@ -22,7 +24,7 @@ export default async (THREE: typeof T) => {
   sun.position.set(Math.sin(B.sunAzimuth) * Math.cos(B.sunElevation), Math.sin(B.sunElevation), Math.cos(B.sunAzimuth) * Math.cos(B.sunElevation)).multiplyScalar(50); scene.add(sun);
   const back = new THREE.DirectionalLight(B.backColor, B.backIntensity); back.position.set(-sun.position.x, 20, -sun.position.z); scene.add(back);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: BIOME_GROUND[biome], roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = ROAD; scene.add(ground);
   const camera = new THREE.PerspectiveCamera(mode === 'size' ? 38 : 30, mode === 'size' ? 16 / 9 : 1, 0.1, 900);
   const mainCam = new THREE.PerspectiveCamera(); const md = Number(process.env.MAIN ?? 62); mainCam.position.set(0, Math.sin(.98) * md, Math.cos(.98) * md);
   const horde = new HordeRenderer({ scene, camera: process.env.MAIN ? mainCam : camera, quality: 'high' } as any, { assets: false });
@@ -36,18 +38,18 @@ export default async (THREE: typeof T) => {
   const walk = (list: [number, number, number][], steps: number) => {
     v.eCount = list.length;
     for (let s = steps; s >= 0; s--) {
-      list.forEach(([t, x, z], i) => { const d: any = ENEMY_TYPES[t]; v.eAlive[i] = 1; v.eType[i] = t; v.eX[i] = x; v.eY[i] = 0; v.eZ[i] = z - s * d.speed * SP / 30; v.eYaw[i] = 0; v.eScale[i] = 1; v.eHp[i] = v.eMaxHp[i] = 100; v.eAnim[i] += d.speed / 30; });
+      list.forEach(([t, x, z], i) => { const d: any = ENEMY_TYPES[t]; v.eAlive[i] = 1; v.eType[i] = t; v.eX[i] = x; v.eY[i] = ROAD; v.eZ[i] = z - s * d.speed * SP / 30; v.eYaw[i] = 0; v.eScale[i] = 1; v.eHp[i] = v.eMaxHp[i] = 100; v.eAnim[i] += d.speed / 30; });
       time += 1 / 30; horde.update(v, 1 / 30, time);
     }
   };
   if (mode === 'size') {
-    camera.position.set(0, Math.sin(0.98) * dist, Math.cos(0.98) * dist); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    camera.position.set(0, ROAD + Math.sin(0.98) * dist, Math.cos(0.98) * dist); camera.lookAt(0, ROAD, 0); camera.updateMatrixWorld();
     const xs = [-34, -29, -24, -19, -14, -9, -1.5, 9, 18.5, 30];
     return { scene, camera, frames: [0, 1, 2, 3].map((t) => ({ t, before: () => { horde.group.visible = t > 0; if (t) { walk(order.map((o, i) => [o, xs[i] * dist / 85, 0]), 30 + t * 4); if (process.env.BODY) horde.group.traverse((o: any) => { if (o.isMesh) o.visible = /^horde-.*-lod/.test(o.name); }); } } })) };
   }
   if (mode === 'crowd') { // MODE=crowd DIST=62: blocks of one kind packed at the sim's own spacing (touching radii)
     camera.fov = 38; camera.aspect = 16 / 9; camera.updateProjectionMatrix();
-    camera.position.set(0, Math.sin(0.98) * dist, Math.cos(0.98) * dist); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    camera.position.set(0, ROAD + Math.sin(0.98) * dist, Math.cos(0.98) * dist); camera.lookAt(0, ROAD, 0); camera.updateMatrixWorld();
     const list: [number, number, number][] = [];
     ['goblin', 'skeleton', 'orc', 'imp', 'shaman'].forEach((k, b) => { const t = ENEMY_TYPES.findIndex((d) => d.kind === k), g = ENEMY_TYPES[t].radius * 2; for (let i = 0; i < 48; i++) { const c = i % 6, r = Math.floor(i / 6); list.push([t, (b - 2) * 12.5 + (c - 2.5 + (r % 2) * 0.5) * g, (r - 3.5) * g * 0.9]); } });
     return { scene, camera, frames: [{ t: 0, before: () => walk(list, 40) }] };
@@ -55,7 +57,7 @@ export default async (THREE: typeof T) => {
   return { scene, camera, frames: order.map((t) => ({ t, before: () => {
     walk([[t, 0, 0]], Number(process.env.STEPS ?? 37));
     const z = visualSize(v, 0); const lift = z.lift;
-    const p = portraitPose({ x: 0, y: 0, z: 0, yaw: 0, h: z.h, r: z.r, lift, type: t });
+    const p = portraitPose({ x: 0, y: ROAD, z: 0, yaw: 0, h: z.h, r: z.r, lift, type: t });
     camera.position.set(p.px, p.py, p.pz); camera.near = p.near; camera.lookAt(p.tx, p.ty, p.tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   } })) };
 };
