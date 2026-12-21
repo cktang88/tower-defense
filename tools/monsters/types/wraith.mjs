@@ -28,7 +28,7 @@ export default function wraith() {
   const claw = mat(0x1a2a3a, { id: 'claw', r: 0.3, paint: (x, y, z, c) => tint(c, 0x9fe8ff, 0.25) });
   const chainM = mat(0x5a6470, { id: 'chainM', r: 0.45, m: 0.7, wear: 0.8 });
 
-  const body = new Part('body', { smooth: 30 });
+  const body = new Part('body', { smooth: 30, share1: 1.5, fat1: 0.021 }); // bone arms are half a pixel wide at zoom 62 without it
   // cowl and torn mantle over the shoulders and upper chest only; below it the body is bare bone: a slim ribcage
   // and a spine column that thins into tattered strips (no robed belly)
   body.add(P.ell([0, 1.48, -0.01], [0.13, 0.06, 0.1], null, { bone: 'spine_03', mat: robe, k: 0.04 })); // narrow cowl collar
@@ -50,6 +50,7 @@ export default function wraith() {
   const hb = { bone: 'Head' }, hc = [0, 1.62, 0.12];
   const h = (p) => add(hc, p);
   body.add(P.ell(h([0, 0.0, -0.02]), [0.13, 0.15, 0.15], eul(-0.25, 0, 0), { ...hb, mat: robe, k: 0.04 }));
+  body.add(P.ell(h([0, 0.03, -0.06]), [0.125, 0.135, 0.125], null, { ...hb, mat: robe, k: 0.04 })); // full crown: the thin back of the hood opened up when decimated
   body.add(chain(bez(h([0, 0.12, 0.02]), h([0, 0.13, 0.12]), h([0, 0.06, 0.18]), 3), 0.05, 0.015, { ...hb, mat: robe, k: 0.03 })); // peak
   body.add(P.ell(h([0, -0.03, 0.12]), [0.085, 0.11, 0.09], eul(-0.15, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.02 })); // the void
   body.add(P.ell(h([0, -0.04, 0.04]), [0.07, 0.09, 0.05], null, { ...hb, mat: dark, k: 0.01 })); // dark face plane at the back of the void
@@ -68,6 +69,8 @@ export default function wraith() {
     const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s);
     const ua = `upperarm_${sd}`, la = `lowerarm_${sd}`;
     return [
+      P.cap([s * 0.05, 1.475, -0.02], S, 0.062, 0.05, { bone: `clavicle_${sd}`, mat: robe, k: 0.04, disp: DISP.folds(0.005, 30), dispAmp: 0.005 }), // mantle runs out over the shoulder: the arm grows from it
+      P.cap(S, lerp3(S, E, 0.42), 0.052, 0.034, { bone: ua, mat: robe, k: 0.03, disp: DISP.folds(0.005, 30), dispAmp: 0.005 }), // torn sleeve
       P.sphere(S, 0.035, { bone: ua, mat: boneM, k: 0.008 }), // shoulder ball
       P.cap(S, E, 0.022, 0.018, { bone: ua, mat: boneM, k: 0.006 }), // humerus
       chain([add(S, [0, -0.01, 0]), add(lerp3(S, E, 0.5), [0, -0.06, -0.01]), add(lerp3(S, E, 0.7), [0, -0.12, -0.03])], 0.03, 0.006, { bone: ua, mat: robe, k: 0.01 }), // a rag of sleeve hanging off the arm
@@ -114,7 +117,7 @@ export default function wraith() {
     kind: 'wraith', height: 1.8, rig, voxel: 0.0045,
     parts: [body, shroud],
     hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
-    lod0: 7200, lod1: 1100, gradLo: 0.5, gradTop: 0.9,
+    lod0: 7200, lod1: 1350, gradLo: 0.5, gradTop: 0.9,
     anim: { float: { legs: 0.4, knee: 0.22, reach: 1.3, spread: -0.15, trail: 0.2, sway: 0.09 } },
   };
 }

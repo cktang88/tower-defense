@@ -220,3 +220,24 @@ test('a beam keeps its heat when its target dies in it, and a gun faster than th
   assert.equal(t.beamTarget, b);
   assert.ok(heat > 1 && t.beamRamp >= heat, `heat ${heat.toFixed(2)} -> ${t.beamRamp.toFixed(2)}`);
 });
+
+test('Tesla: the four built-in jumps grow in any element; every jump after them falls off', () => {
+  const hops = (element: 'arcane' | 'lightning', mods: Recipe['mods'] = []) => {
+    const { w, P } = lane();
+    for (let k = 0; k < 24; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + (k % 6) * 0.8; w.eZ[i] = P.z + ((k / 6) | 0) * 0.8; }
+    w.tick(1 / 60);
+    const t = w.placeTower(R({ delivery: 'arc', element, mods }), P.x + P.tz * 8, P.z - P.tx * 8);
+    const got: number[] = [], hurt = w.hurt.bind(w);
+    w.hurt = (i, d, e, id, c, gen, dot) => { if (gen === 1 && !dot) got.push(d); return hurt(i, d, e, id, c, gen, dot); };
+    w.chainFrom(t, P.x, 1, P.z, -1, t.stats.chain, 100, element, 0);
+    return got;
+  };
+  const same = (a: number[], b: number[]) => a.forEach((x, k) => assert.ok(Math.abs(x - b[k]) < 1e-6, `${a.map((n) => n.toFixed(0))}`));
+  same(hops('arcane'), [100, 125, 150, 175]);
+  const long = hops('arcane', ['chain']);
+  same(long, [100, 125, 150, 175, 200, 200 * 0.92]);
+  const volt = hops('lightning');
+  assert.ok(volt.length > 5, 'crowds add jumps to lightning');
+  same(volt.slice(0, 5), [100, 125, 150, 175, 200]);
+  for (let k = 5; k < volt.length; k++) assert.ok(volt[k] <= volt[k - 1] + 1e-9, 'crowd jumps never grow');
+});

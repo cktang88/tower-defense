@@ -69,7 +69,9 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
   road for them, once each, and stoop 2 s to loot, taking 30% more damage. What is left after 5 s goes to your vault.
 - A looter carries its share. Kill it and half spills again; if it reaches the gate it takes as much again from you.
 - **Hoard.** Damage grows 1% for every 25 gold you keep. The bounty multiplier stops at x3.
-- **Hard weakness:** it is the worst element at stopping anything; the undead and heavies ignore coins.
+- **Role:** support. It pays for the rest of the defence. In tower-for-tower tests, swapping half of a six-tower group
+  for gold stopped more in only 2 of 54 lanes, so it earns its place through income.
+- **Hard weakness:** it is the worst element at stopping anything, and its lure does nothing at the gate; the undead and heavies ignore coins.
 
 ## Reactions: five, and each makes a new state
 

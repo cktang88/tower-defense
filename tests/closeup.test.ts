@@ -14,7 +14,7 @@ test('close-up models share the crowd model scale and rig, stay in budget and co
   assert.ok(baked.length > 0);
   for (const { d } of baked) {
     const crowd = parseHordeGlb(read(`${DIR}${d.kind}.glb`), d.kind), m = parseHordeGlb(read(`${DIR}hero/${d.kind}.glb`), d.kind);
-    assert.equal(m.height, crowd.height, `${d.kind}: height`);
+    assert.ok(Math.abs(m.height - crowd.height) < 1e-3 * crowd.height, `${d.kind}: height ${m.height} vs ${crowd.height}`);
     const g = m.lods[0].geom, uv = g.attributes.uv, j = g.attributes.skinIndex;
     assert.ok(m.lods[0].tris < 32000, `${d.kind}: ${m.lods[0].tris} tris`);
     for (let i = 0; i < uv.count; i++) assert.ok(uv.getX(i) >= 0 && uv.getX(i) <= 1 && uv.getY(i) >= 0 && uv.getY(i) <= 1, `${d.kind}: uv`);

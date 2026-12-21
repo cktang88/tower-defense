@@ -318,7 +318,7 @@ function imp(): ModelDef {
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
   b.add(xf(ellip(0.07, 0.07, 0.07, 6, 5), [0, 0.47, -0.66]), { c: 0xffb040, r: 0.4, e: 6 }, TL); // ember tail tip: reads in clumps
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xffa040, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 1.4, warmRim: true }) };
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xffa040, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.45, warmRim: true }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)

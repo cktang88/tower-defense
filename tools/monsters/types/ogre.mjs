@@ -30,6 +30,7 @@ export default function ogre(opt = {}) {
       return o;
     },
   });
+  const earIn = mat(0x8a5a44, { id: 'earIn', r: 0.7 });
   const lips = mat(0x2a1c18, { id: 'lips', r: 0.75 });
   const tusk = mat(0xe8dcb8, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0xffb020, { id: 'eyeM', e: 2.2, r: 0.3 });
@@ -89,7 +90,7 @@ export default function ogre(opt = {}) {
     body.add(teeth(W(h([0, -0.125, 0.235])), 7, 0.07, 0.03, 0.03, 0.0095, { mat: tusk }));
     body.add(roll([W(h([-0.12, -0.235, 0.14])), W(h([0, -0.275, 0.23])), W(h([0.12, -0.235, 0.14]))], 0.028, 0.028, { mat: skin, k: 0.03 })); // double chin
   }
-  body.pair((s) => ear(W(h([s * 0.17, 0.02, -0.02])), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0], k: 0.02 }));
+  body.pair((s) => ear(W(h([s * 0.17, 0.02, -0.02])), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: earIn, up: [0, 1, 0], k: 0.02 }));
   body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
   // hard planes on the soft mass: a flat lower-belly shelf and a crease under the chest

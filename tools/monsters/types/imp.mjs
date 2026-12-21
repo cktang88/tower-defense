@@ -2,7 +2,7 @@
 // arms cupping fire in both hands, digitigrade legs, a whip tail ending in a spade, and finger-boned bat membrane
 // wings spanning ~1.4 H on their own bones (flapped by the flight bake).
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, chain, bez, add, sub, mul, dot, cross, eul, DISP, fbm, noise3, smooth, tint, mx, lids, roll, teeth } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, chain, bez, add, sub, mul, dot, cross, eul, DISP, fbm, noise3, smooth, tint, mx, lids, roll, teeth, clamp } from './_kit.mjs';
 
 /** unsigned distance to triangle abc (Inigo Quilez) */
 function udTri(p, a, b, c) {
@@ -26,8 +26,8 @@ export default function imp(opt = {}) {
     hip: [0.07, 0.47, 0.0], knee: [0.085, 0.31, 0.09], ankle: [0.09, 0.13, -0.05], ball: [0.1, 0.02, 0.07],
     extra: [
       { name: 'wing_l', parent: 'spine_03', pos: [0.05, 0.74, -0.06] }, { name: 'wing_r', parent: 'spine_03', pos: [-0.05, 0.74, -0.06] },
-      { name: 'tail_01', parent: 'pelvis', pos: [0, 0.47, -0.08] }, { name: 'tail_02', parent: 'tail_01', pos: [0, 0.38, -0.24] },
-      { name: 'tail_03', parent: 'tail_02', pos: [0, 0.32, -0.42] }, { name: 'tail_04', parent: 'tail_03', pos: [0, 0.3, -0.6] },
+      { name: 'tail_01', parent: 'pelvis', pos: [0, 0.47, -0.08] }, { name: 'tail_02', parent: 'tail_01', pos: [0, 0.4, -0.2] },
+      { name: 'tail_03', parent: 'tail_02', pos: [0, 0.36, -0.31] }, { name: 'tail_04', parent: 'tail_03', pos: [0, 0.34, -0.42] },
     ],
   };
   const rig = humanoid(L);
@@ -43,6 +43,7 @@ export default function imp(opt = {}) {
       const band = smooth(0.86, 0.8, y) * smooth(0.34, 0.26, Math.abs(x)) * smooth(0.12, 0.04, z - 0.3 * (y - 0.6)); // trunk and thighs, belly front spared
       o = tint(o, 0xd8683a, (1 - stripe) * band * 0.7); // bright hide between the bands (the base was already near-black)
       o = tint(o, 0x120302, stripe * band * 0.95);
+      o = tint(o, 0xffa468, smooth(0.8, 0.86, y) * smooth(0.13, 0.1, Math.abs(x)) * 0.55); // bright scalp and horn roots over dark wings: each imp separates in a pack
       return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
     },
   });
@@ -51,7 +52,7 @@ export default function imp(opt = {}) {
   const eyeM = mat(0xffe040, { id: 'eyeM', e: 2.6, r: 0.3 });
   const claw = mat(0x1c1410, { id: 'claw', r: 0.4 });
   const wingBone = mat(0xcfae86, { id: 'wingBone', r: 0.55, wear: 0.5, paint: (x, y, z, c) => tint(c, 0x6a4a34, smooth(0.25, 0.05, Math.abs(x) - 0.3) * 0.5) });
-  const membrane = mat(0x40121a, { id: 'membrane', r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x8a2a24, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
+  const membrane = mat(0x2c0c14, { id: 'membrane', r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x6a2020, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.2) });
   const fire = mat(0xffa030, { id: 'fire', e: 3, r: 0.3 });
   const fireCore = mat(0xfff0a0, { id: 'fireCore', e: 3, r: 0.3 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true });
@@ -104,14 +105,15 @@ export default function imp(opt = {}) {
   body.add(P.box([0, 0.44, 0.05], [0.04, 0.05, 0.006], eul(-0.2, 0, 0), 0.004, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.003, 90), dispAmp: 0.003 })); // loin rag
   // ---- whip tail with a spade
   const tail = new Part('tail', { smooth: 20, share1: 1.1, fat1: 0.008 });
-  const tp = [[0, 0.47, -0.06], [0, 0.38, -0.24], [0, 0.32, -0.42], [0, 0.3, -0.6], [0, 0.33, -0.72]];
+  const tp = [[0, 0.47, -0.06], [0, 0.4, -0.2], [0, 0.36, -0.31], [0, 0.34, -0.42], [0, 0.35, -0.5]];
   const tb = ['tail_01', 'tail_02', 'tail_03', 'tail_04'];
   for (let i = 0; i < 4; i++) tail.add(P.cap(tp[i], tp[i + 1], 0.03 - i * 0.005, 0.025 - i * 0.005, { bone: tb[i], mat: skin, k: 0.01 }));
   tail.add(P.fn((x, y, z) => {
-    const px = x, py = y - 0.33, pz = z + 0.79;
-    const heart = Math.max(Math.abs(px) * 1.0 + Math.abs(pz) * 0.55 - 0.072 + Math.max(0, -pz) * 0.4, Math.abs(py) - 0.009);
+    const px = x, py = y - 0.35, pz = z + 0.53;
+const w = 0.085 * clamp((pz + 0.15) / 0.19, 0, 1); // arrowhead: point behind, two swept barbs in front
+    const heart = Math.max(Math.abs(px) - w, pz - 0.04 - Math.abs(px) * 0.55 + 0.02, Math.abs(py) - 0.009) * 0.8;
     return heart;
-  }, [-0.09, 0.31, -0.96, 0.09, 0.35, -0.62], { bone: 'tail_04', mat: dark, k: 0.006 }));
+  }, [-0.1, 0.33, -0.7, 0.1, 0.37, -0.44], { bone: 'tail_04', mat: skin, k: 0.006 }));
   // ---- fire cupped in both hands
   const flames = new Part('flames', { smooth: 0, share: 0.4 });
   flames.pair((s, sd) => {
@@ -125,8 +127,8 @@ export default function imp(opt = {}) {
   const wing = new Part('wings', { smooth: 0, share: 0.9 });
   wing.pair((s, sd) => {
     const wb = { bone: `wing_${sd}` };
-    const R = mx([0.05, 0.74, -0.06], s), E = mx([0.26, 0.86, -0.13], s), Wr = mx([0.36, 0.88, -0.15], s);
-    const tips = [mx([0.76, 1.02, -0.2], s), mx([0.74, 0.72, -0.21], s), mx([0.57, 0.47, -0.19], s), mx([0.32, 0.42, -0.13], s)];
+    const R = mx([0.05, 0.74, -0.06], s), E = mx([0.19, 0.87, -0.13], s), Wr = mx([0.26, 0.9, -0.15], s);
+    const tips = [mx([0.5, 1.0, -0.2], s), mx([0.5, 0.7, -0.22], s), mx([0.41, 0.47, -0.21], s), mx([0.25, 0.4, -0.14], s)];
     const out = [
       P.cap(R, E, 0.016, 0.012, { ...wb, mat: wingBone }), P.cap(E, Wr, 0.012, 0.01, { ...wb, mat: wingBone }),
       P.sphere(E, 0.016, { ...wb, mat: wingBone }), P.sphere(Wr, 0.013, { ...wb, mat: wingBone }),

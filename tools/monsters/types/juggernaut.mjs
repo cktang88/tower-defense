@@ -151,7 +151,7 @@ export default function juggernaut() {
     const d = norm(dir), c = add(onSkin(c0, d), mul(d, -0.03));
     const R = frameY(d, [Math.cos(roll), 0, Math.sin(roll)]);
     const t1 = [R[0], R[3], R[6]], t2 = [R[2], R[5], R[8]];
-    const out = [P.ell(c, [a, 0.075, b], R, { bone, mat: iron, disp: DISP.stone(0.004, 6), dispAmp: 0.004 })];
+    const out = [P.ell(c, [a, 0.075, b], R, { bone, mat: iron, disp: DISP.flesh(0.006, 3), dispAmp: 0.006 })];
     for (let k = 0; k < 8; k++) {
       const an = (k / 8) * Math.PI * 2, u = Math.cos(an) * 0.8, v = Math.sin(an) * 0.8;
       const lift = 0.075 * Math.sqrt(Math.max(0, 1 - u * u - v * v));

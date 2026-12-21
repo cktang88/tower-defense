@@ -2,7 +2,7 @@
 // tusked underbite and hooked nose, swept-back blade ears; a wolf-skull headdress with a pelt down the back, bead
 // and bone necklaces, ragged red robe skirt, and a gnarled staff (~1.25 H) crowned with a skull and a green flame.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, shag, ellRoots } from './_kit.mjs';
 
 export default function shaman(opt = {}) {
   const L = {
@@ -32,6 +32,7 @@ export default function shaman(opt = {}) {
       return o;
     },
   });
+  const earIn = mat(0x4a5a66, { id: 'earIn', r: 0.7 });
   const lips = mat(0x1a2224, { id: 'lips', r: 0.7 });
   const tusk = mat(0xeadcb6, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0x7dff6a, { id: 'eyeM', e: 2.2, r: 0.3 });
@@ -76,7 +77,7 @@ export default function shaman(opt = {}) {
     body.add(roll([h([-0.05, -0.081, 0.08]), h([0, -0.096, 0.152]), h([0.05, -0.081, 0.08])], 0.007, 0.007, { mat: skin, k: 0.005 }));
     body.add(teeth(h([0, -0.085, 0.117]), 6, 0.026, 0.012, 0.012, 0.0036, { mat: tusk }));
   }
-  body.pair((s) => ear(h([s * 0.065, 0.0, -0.01]), [s, 0.12, -0.55], 0.17, 0.035, 0.008, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0.3], k: 0.012 }));
+  body.pair((s) => ear(h([s * 0.065, 0.0, -0.01]), [s, 0.12, -0.55], 0.17, 0.035, 0.008, { bone: 'Head', mat: skin, inner: earIn, up: [0, 1, 0.3], k: 0.012 }));
   body.add(chain(bez(h([0, 0.1, 0.06]), h([0, 0.14, -0.06]), h([0, 0.0, -0.18]), 5), 0.02, 0.012, { ...hb, mat: hair, k: 0.012, disp: DISP.fur(0.004, 120), dispAmp: 0.004 })); // red mohawk
   // ---- long, sinewy limbs; knobbly joints; big two-toed feet
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.068, upper: 0.046, fore: 0.05, wrist: 0.03 }, { mat: skin, k: 0.018, kTorso: 0.04 }));
@@ -97,6 +98,11 @@ export default function shaman(opt = {}) {
   regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.34, 0.27, 0.0]), h([s * 0.3, 0.5, -0.16]), 7), 0.042, 0.007, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((x + y + z) * 160), dispAmp: 0.003 })); // horns
   regalia.add(P.ell(h([0, 0.02, -0.12]), [0.13, 0.1, 0.09], eul(0.5, 0, 0), { ...hb, mat: fur, disp: DISP.fur(0.008, 50), dispAmp: 0.008 })); // pelt hood behind the skull
   regalia.add(P.ell([0, 1.44, -0.09], [0.24, 0.11, 0.14], eul(0.4, 0, 0), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // pelt over the shoulders
+  let locks = [];
+  if (opt.hero) { // the beast's pelt in overlapping locks
+    locks.push(...shag(ellRoots([0, 1.44, -0.09], [0.24, 0.11, 0.14], eul(0.4, 0, 0), 5, 40, 0.08), 0.0145, { bone: 'spine_03', mat: fur }));
+    locks.push(...shag(ellRoots(h([0, 0.02, -0.12]), [0.13, 0.1, 0.09], eul(0.5, 0, 0), 4, 26, 0.065, { keep: (p) => p[2] < hc[2] - 0.05 }), 0.0125, { bone: 'Head', mat: fur }));
+  }
   regalia.add(P.box([0, 1.24, -0.16], [0.16, 0.22, 0.025], eul(0.3, 0, 0), 0.015, { bone: 'spine_02', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 }));
   for (let i = 0; i < 9; i++) {
     const a = (i / 8 - 0.5) * 2.2, p = [Math.sin(a) * 0.14, 1.4 - Math.cos(a) * 0.03 - (1 - Math.abs(i / 8 - 0.5) * 2) * 0.06, 0.07 + Math.cos(a) * 0.08];
@@ -128,7 +134,7 @@ export default function shaman(opt = {}) {
   robe.add(tatter(0.58, 0.1, 22, { bone: 'pelvis' }));
   // ---- staff: grip in the right fist, rotated so it stands upright when the arm hangs
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.01, L.wrist[2]];
-  const staff = new Part('staff', { smooth: 0, share: 0.6, share1: 0.7, fat1: 0.012, pose: { pivot: G, rot: [0, 1.5, 0] } });
+  const staff = new Part('staff', { smooth: 0, share: 0.6, share1: 1.7, fat1: 0.03, pose: { pivot: G, rot: [0, 1.5, 0] } });
   staff.add(chain(bez(add(G, [0, 0, -0.8]), add(G, [0.03, 0.02, 0.3]), add(G, [-0.02, 0, 1.25]), 6), 0.024, 0.034, { bone: 'hand_r', mat: wood, disp: DISP.hide(0.004, 25), dispAmp: 0.004 }));
   const top = add(G, [-0.02, 0, 1.32]);
   staff.add(P.ell(top, [0.05, 0.055, 0.06], null, { bone: 'hand_r', mat: boneM })); // skull finial (faces +Y = forward... rotated)
@@ -142,9 +148,9 @@ export default function shaman(opt = {}) {
   for (let i = 0; i < 3; i++) staff.add(chain([add(G, [0, 0, 1.05 - i * 0.04]), add(G, [0.02 * i, 0.05, 0.9 - i * 0.05])], 0.008, 0.004, { bone: 'hand_r', mat: i === 1 ? hair : bead })); // dangling fetishes
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,
-    parts: [body, regalia, runes, charms, robe, staff],
+    parts: [body, regalia, runes, charms, robe, staff], locks,
     hero: { pupil: 'slit', flush: 0x5a3450 }, // close-up maps (hero-paint.mjs)
-    lod0: 5200, lod1: 600, gradLo: 0.55, gradTop: 0.9,
+    lod0: 5200, lod1: 760, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
   };
 }

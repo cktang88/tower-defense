@@ -6,7 +6,7 @@ import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, h
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap, TESLA } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
@@ -3020,6 +3020,7 @@ export class World implements HordeView {
       }
     }
     let cx = x, cy = y, cz = z;
+    const coil = t.recipe.delivery === 'arc', first = dmg;
     for (let j = 0; j < jumps + bonus && vn < cap; j++) {
       const nxt = this.nearestExcept(cx, cz, volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5, visited, vn);
       if (nxt < 0) break;
@@ -3040,7 +3041,9 @@ export class World implements HordeView {
       this.hurt(nxt, dmg, element, t.id, false, gen + 1);
       if (last) break;
       cx = nx; cy = ny; cz = nz;
-      if (!wire) dmg *= 0.92;
+      // a Tesla's built-in jumps gain on every body, in any element; crowd, Conductor and other jumps fall off
+      if (coil && j < TESLA.jumps) dmg += first * TESLA.gain;
+      else if (!wire) dmg *= 0.92;
     }
   }
 

@@ -74,9 +74,9 @@ export default function boss() {
   // ---- limbs in plate
   // slim under-layers (mail and padding): the plate shells below give the limbs their shape
   body.pair((s, sd) => [
-    P.cap(mx(L.shoulder, s), mx(L.elbow, s), 0.105, 0.075, { bone: `upperarm_${sd}`, mat: skin, k: 0.03, disp: DISP.stone(0.004, 18), dispAmp: 0.005 }), // bare demon hide
+    P.cap(mx(L.shoulder, s), mx(L.elbow, s), 0.105, 0.075, { bone: `upperarm_${sd}`, mat: skin, k: 0.03, disp: DISP.hide(0.004, 16), dispAmp: 0.005 }), // bare demon hide
     P.cap(mx(L.elbow, s), mx(L.wrist, s), 0.062, 0.05, { bone: `lowerarm_${sd}`, mat: chainM, k: 0.02 }),
-    P.cap(mx(L.hip, s), mx(L.knee, s), 0.125, 0.085, { bone: `thigh_${sd}`, mat: skin, k: 0.04, disp: DISP.stone(0.004, 18), dispAmp: 0.005 }), // bare hide above the cuisse
+    P.cap(mx(L.hip, s), mx(L.knee, s), 0.125, 0.085, { bone: `thigh_${sd}`, mat: skin, k: 0.04, disp: DISP.hide(0.004, 16), dispAmp: 0.005 }), // bare hide above the cuisse
     P.cap(mx(L.knee, s), mx(L.ankle, s), 0.072, 0.055, { bone: `calf_${sd}`, mat: chainM, k: 0.02 }),
   ]);
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.15, palm: 0.088, fing: 0.035, flen: 0.17, grip: sd === 'r' ? 0.85 : 0.5 }, { mat: plate }));

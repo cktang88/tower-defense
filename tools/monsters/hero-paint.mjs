@@ -308,11 +308,26 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
     const d = Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]) / q.r, f = smooth(2.8, 0.9, d) ** 2 * clamp(0.35 - dot(n, norm([x - q.c[0], y - q.c[1], z - q.c[2]])) * 0.65, 0.1, 1);
     if (f > 0.01) { const hot = scale(q.col, 1 / Math.max(...q.col)); c = mix(c, hot, f * 0.4); em = Math.max(em, f * 0.26); }
   }
-  // ---- tangent-space normal in the frame the shader rebuilds from the UV derivatives (T, B in the plane of n0)
+  return pack(c, nd, n0, g, ao, rough, metal, em);
+}
+
+/** Bytes of one texel. The normal goes into the frame the shader rebuilds from the UV derivatives (T, B in the plane of n0). */
+function pack(c, nd, n0, g, ao, rough, metal, em) {
   const nz = dot(nd, n0), tt = dot(g.T, g.T), bb = dot(g.B, g.B), tb = dot(g.T, g.B), dT = dot(nd, g.T), dB = dot(nd, g.B), dd = tt * bb - tb * tb;
   let tx = 0, ty = 0;
   if (dd > 1e-6) { tx = (dT * bb - dB * tb) / dd; ty = (dB * tt - dT * tb) / dd; }
   const zz = Math.max(nz, 0.15), l = Math.hypot(tx, ty, zz) || 1;
   const B = (v) => Math.round(clamp(v, 0, 1) * 255);
   return [B(srgb(clamp(c[0], 0, 1))), B(srgb(clamp(c[1], 0, 1))), B(srgb(clamp(c[2], 0, 1))), B((tx / l) * 0.5 + 0.5), B((ty / l) * 0.5 + 0.5), B(ao), B(rough), B(metal), B(em)];
+}
+
+/** One texel of a fur lock: strands running down it, dark at the root and parted edges, sun-bleached toward the tip. */
+export function shadeLock(S, p, n0, g) {
+  const [u, v, id] = g.lk, sd = id * 7.31, m = S.T.locks[Math.round(id) - 1].mat, f = (x) => noise3(x * 5.5 + sd, v * 1.3 + sd, id) + 0.6 * noise3(x * 13 + sd, v * 2.1, id * 1.7);
+  const h = f(u), sl = clamp((f(u + 0.03) - h) / 0.03, -9, 9) * 0.085;
+  const nd = norm([0, 1, 2].map((c) => n0[c] - g.side[c] * sl));
+  let c = scale(m.paint ? m.paint(p[0], p[1], p[2], m.c) : m.c, 1 + 0.3 * noise3(id * 1.9, 3.3, 0.5));
+  c = scale(c, (0.72 + 0.42 * h) * (0.5 + 0.8 * smooth(0, 0.65, v)) * (1 - 0.3 * smooth(0.6, 1, Math.abs(u))));
+  c = mix(c, mix(scale(c, 1.55), [0.5, 0.4, 0.27], 0.25), smooth(0.55, 1, v) * 0.55 + clamp(h, 0, 1) * 0.15);
+  return pack(c, nd, n0, g, 0.45 + 0.55 * smooth(0, 0.5, v), 0.8, 0, 0);
 }

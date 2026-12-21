@@ -104,6 +104,8 @@ export const CROWD = {
  * and the share of a bite that rakes every other foe within rakeR metres */
 export const FAMILIAR = { bites: 14, frenzy: 0.2, frenzyMax: 30, feed: 1.5, rake: 0.6, rakeR: 1.8 } as const;
 
+/** Tesla Coil: built-in jumps, and the share of the first jump's damage each of them adds for the next */
+export const TESLA = { jumps: 4, gain: 0.25 } as const;
 /** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
 export const ZAP_BLAST = 0.6;
 /** Ramjet on a lobbed orb: extra landing damage per second of flight, per point of accel (it keeps its arc) */
@@ -170,7 +172,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let projectiles = 1;
   let pierce = g.extraPierce;
   let bounce = 0;
-  let chain = (r.delivery === 'arc' ? 2 : 0) + g.extraChain;
+  let chain = (r.delivery === 'arc' ? TESLA.jumps : 0) + g.extraChain;
   let split = 0, splitDepth = 0;
   let crit = 0.08 + g.critBonus, critMult = 2;
   let knockback = r.delivery === 'cannon' ? 2 : 0;
