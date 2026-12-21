@@ -11,7 +11,7 @@
 :root {
   --ink: #0b0a0d; --parch: #d8c7a0; --bone: #e8dcc0; --gold: #c9962e; --gold-hi: #f2d27a; --rune: #5fe1ff;
   --fel: #7cff4f; --txt: #e8dcc0; --txt2: #bdb199; --dis: #857a6c; --warn: #ff5a3a; --goldel: #ffc93c;
-  --r0: #b8b0a0; --r1: #7a9cff; --r2: #ffe05a; --r3: #ff9a3e;
+  --r0: #c8bca4; --r1: #6f9cff; --r2: #c98aff; --r3: #ffb23e;
   --inkbrown: #2a1a0c;
   --num-shadow: 0 1px 0 #000, 0 0 6px #000a;
 }

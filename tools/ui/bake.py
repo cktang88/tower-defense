@@ -650,7 +650,7 @@ def bake_console():
 
 def bake_gems():
     S = 64
-    cols = ['#9c9c9c', '#4a6cff', '#ffd23a', '#ff7a1e']
+    cols = ['#9c9c9c', '#4a6cff', '#a45cff', '#ff8a1e']  # common, rare, epic (violet), legendary
     facets = svgmask(f'<path fill="#fff" d="M{S/2} 4 L{S-6} {S/2} L{S/2} {S-4} L6 {S/2}Z"/>', S, S)
     y, x = np.mgrid[0:S, 0:S].astype(np.float32)
     # faceted height: pyramid with a table
@@ -710,6 +710,204 @@ def bake_vignette():
     save('vignette', rgb, a, q=85)
     CSS.append(f'--vignette: {css_url("vignette")};')
 
+
+# ----------------------------------------------------------------------------- reward cards (src/ui/reward.ts)
+TIER_COL = ['#c8b48a', '#4f86ff', '#b45cff', '#ffb02a']   # common bronze, rare blue, epic violet, legendary gold
+
+def mat_tier(shape, tier, seed):
+    """Frame metal per rarity: dull bronze, brushed steel, blackened gunmetal, polished gold."""
+    hh, ww = shape
+    if tier == 0:
+        return mat_bronze(shape, seed) * 0.72, dict(metal=0.8, rough=0.55, env=0.45)
+    streak = np.repeat(fbm((hh, 1), 2, 2, seed), ww, 1) * 0.5 + fbm(shape, 20, 3, seed + 1) * 0.5
+    if tier == 1:
+        col = grad(0.55 + streak * 0.35, [(0, '#272c34'), (0.45, '#6b7584'), (0.8, '#b8c2d2'), (1, '#e8eef8')])
+        return col, dict(metal=0.95, rough=0.3, env=0.75)
+    if tier == 2:
+        col = grad(0.5 + streak * 0.35, [(0, '#141018'), (0.5, '#3a3242'), (0.85, '#6e5f80'), (1, '#a898c0')])
+        return col, dict(metal=0.95, rough=0.28, env=0.7)
+    col = grad(0.6 + streak * 0.3, [(0, '#4a2c06'), (0.35, '#9a6414'), (0.65, '#e0a83a'), (0.85, '#ffd879'), (1, '#fff3c8')])
+    return col, dict(metal=1.0, rough=0.18, env=0.95)
+
+def gem_at(sh, cx, cy, r, colour):
+    """Cabochon gem: dome height, albedo colour and a mask."""
+    d = dome(sh, cx, cy, r)
+    return d, (d > 0).astype(np.float32), hexc(colour)
+
+def card_frame(tier, S=320, B=84):
+    """Rarity card frame. More metal and ornament per tier: rivets, filigree, enamel inlay band, corner gems."""
+    sh = (S, S)
+    outer = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M3 3H{S-3}V{S-3}H3Z M16 16V{S-16}H{S-16}V16Z"/>', S, S)
+    inner = svgmask(f'<path fill="none" stroke="#fff" stroke-width="{3.5 + tier * 0.8}" d="M30 {B+10} V{S-30} H{S-30} V{B+10} '
+                    f'Q{S-30} 30 {S-B-10} 30 H{B+10} Q30 30 30 {B+10}Z"/>', S, S)
+    band = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M18 18H{S-18}V{S-18}H18Z M25 25V{S-25}H{S-25}V25Z"/>', S, S) if tier else np.zeros(sh, np.float32)
+    orn = np.zeros(sh, np.float32)
+    if tier:
+        corner = filigree_corner(B + (12 if tier == 3 else 0))
+        orn = svgmask(''.join(f'<g transform="translate({tx} {ty}) scale({sx} {sy})">{corner}</g>'
+                              for tx, ty, sx, sy in ((0, 0, 1, 1), (S, 0, -1, 1), (0, S, 1, -1), (S, S, -1, -1))), S, S)
+    if tier == 3:  # second, outer gilt rail and leaf sprigs along the corners
+        outer = np.clip(outer + svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M0 0H{S}V{S}H0Z M5 5V{S-5}H{S-5}V5Z"/>', S, S), 0, 1)
+        leaves = ''.join(f'<ellipse cx="{x}" cy="{y}" rx="7" ry="3" transform="rotate({a} {x} {y})"/>'
+                         for x, y, a in ((62, 40, -30), (78, 34, -20), (40, 62, -60), (34, 78, -70)))
+        orn = np.clip(orn + svgmask(''.join(f'<g fill="#fff" transform="translate({tx} {ty}) scale({sx} {sy})">{leaves}</g>'
+                                            for tx, ty, sx, sy in ((0, 0, 1, 1), (S, 0, -1, 1), (0, S, 1, -1), (S, S, -1, -1))), S, S), 0, 1)
+    metal = np.clip(outer + inner + orn, 0, 1)
+    h = bevel(outer, 4) * 3.5 + bevel(inner, 2) * 2 + bevel(orn, 3) * 3.5
+    rv = np.zeros(sh, np.float32)
+    if tier == 0:  # plain iron rivets at the corners
+        for cx, cy in ((10, 10), (S - 10, 10), (10, S - 10), (S - 10, S - 10)):
+            rv = np.maximum(rv, dome(sh, cx, cy, 5))
+    alb, kw = mat_tier(sh, tier, 12 + tier)
+    # enamel inlay band in the tier colour (glassy, darker at the edges)
+    enamel = hexc(TIER_COL[tier]) * (0.55 + 0.45 * (fbm(sh, 8, 3, 40 + tier) * 0.5 + 0.5))[..., None]
+    h = h + bevel(band, 2) * 1.2 + rv * 3
+    gems = np.zeros(sh, np.float32); galb = np.zeros(sh + (3,), np.float32)
+    if tier >= 1:
+        r = 6 + tier * 1.5
+        for cx, cy in ((10, 10), (S - 10, 10), (10, S - 10), (S - 10, S - 10)):
+            d, m, c = gem_at(sh, cx, cy, r, TIER_COL[tier])
+            h = np.maximum(h, d * 5); gems = np.maximum(gems, m); galb = np.where(m[..., None] > 0, c * (0.35 + 0.65 * d[..., None]), galb)
+    n = normals(h, 1.6)
+    body = np.clip(metal + rv, 0, 1)
+    col = shade(alb, n, ao=ao_of(h, 3, 0.5), **kw)
+    ecol = shade(enamel, n, metal=0.1, rough=0.12, env=0.5, amb=0.5)
+    gcol = shade(galb, n, metal=0.2, rough=0.08, env=0.9, amb=0.55)
+    rgb, a = over(np.zeros(sh + (3,), np.float32), blur(np.clip(body + band, 0, 1), 4) * 0.8, ecol, band * (1 - body))
+    rgb, a = over(rgb, a, col, body)
+    rgb, a = over(rgb, a, gcol, gems)
+    name = f'card-r{tier}'
+    save(name, rgb, a, q=90)
+    CSS.append(f'--{name}: {css_url(name)};' + (f' --card-slice: {B / S * 100:.3f}%;' if tier == 0 else ''))
+
+def card_back(W=480, H=760):
+    """Face-down card: blackened leather, iron rails, filigree corners, an embossed bronze Foundry seal."""
+    sh = (H, W)
+    lc = fit(acg('Leather037', size=512), H, W)
+    base = lerp(hexc('#140c0a'), hexc('#2e1c14'), lc.mean(-1, keepdims=True) * 1.4)
+    rails = svgmask(f'<path fill-rule="evenodd" fill="#fff" d="M4 4H{W-4}V{H-4}H4Z M20 20V{H-20}H{W-20}V20Z"/>'
+                    f'<path fill="none" stroke="#fff" stroke-width="3" d="M36 36H{W-36}V{H-36}H36Z"/>', W, H)
+    corner = filigree_corner(110)
+    orn = svgmask(''.join(f'<g transform="translate({tx} {ty}) scale({sx} {sy})">{corner}</g>'
+                          for tx, ty, sx, sy in ((0, 0, 1, 1), (W, 0, -1, 1), (0, H, 1, -1), (W, H, -1, -1))), W, H)
+    cx, cy = W / 2, H / 2
+    star = ' '.join(f'{cx + math.cos(a) * rr:.1f},{cy + math.sin(a) * rr:.1f}'
+                    for k in range(16) for a, rr in [(k * math.pi / 8 - math.pi / 2, 150 if k % 2 == 0 else 96)])
+    seal = svgmask(f'<circle cx="{cx}" cy="{cy}" r="118" fill="none" stroke="#fff" stroke-width="10"/>'
+                   f'<circle cx="{cx}" cy="{cy}" r="96" fill="none" stroke="#fff" stroke-width="3"/>'
+                   f'<polygon points="{star}" fill="none" stroke="#fff" stroke-width="4"/>'
+                   + ''.join(f'<circle cx="{cx + math.cos(k * math.pi / 4) * 107:.1f}" cy="{cy + math.sin(k * math.pi / 4) * 107:.1f}" r="5" fill="#fff"/>' for k in range(8)), W, H)
+    # the anvil glyph from game-icons (lorc/anvil) in the middle of the seal
+    src = open(os.path.join(gameicons(), 'lorc', 'anvil.svg')).read().replace('<path d="M0 0h512v512H0z"/>', '')
+    p = os.path.join(TMP, 'anvil'); open(p + '.svg', 'w').write(src)
+    rasterize([{'in': p + '.svg', 'out': p + '.png', 'w': 140, 'h': 140}])
+    g = np.asarray(Image.open(p + '.png').convert('RGBA'), np.float32)[..., 3] / 255
+    glyph = np.zeros(sh, np.float32); glyph[int(cy) - 70:int(cy) + 70, int(cx) - 70:int(cx) + 70] = g
+    metal = np.clip(rails + orn + seal + glyph, 0, 1)
+    h = bevel(rails, 4) * 3 + bevel(orn, 3) * 3 + bevel(seal, 3) * 3 + bevel(glyph, 3) * 4
+    hl = fbm(sh, 2, 2, 77) * 0.3
+    n = normals(h + hl * (1 - metal), 1.5, fit(acg('Leather037', 'NormalGL', 512), H, W), 1.2)
+    alb = lerp(base, mat_bronze(sh, 91), metal[..., None])
+    col = shade(alb, n, metal=0.9 * metal, rough=0.4, ao=ao_of(h, 4, 0.5), env=0.65, amb=0.42)
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    vig = 1 - np.clip(np.sqrt(((x - cx) / W) ** 2 + ((y - cy) / H) ** 2) / 0.7, 0, 1) ** 2 * 0.45
+    save('card-back', col * vig[..., None], q=88)
+    CSS.append(f'--card-back: {css_url("card-back")};')
+
+def card_art(tier, W=360, H=224):
+    """Illustrated art window behind the card icon: a ray fan and smoky nebula in the tier colour, arched top, gilt rim."""
+    sh = (H, W)
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    cx, cy = W / 2, H * 0.54
+    dx, dy = (x - cx) / W, (y - cy) / H
+    r = np.sqrt(dx * dx + dy * dy * 1.6)
+    ang = np.arctan2(dy, dx)
+    rays = np.clip(np.sin(ang * (9 + tier * 3) + fbm(sh, 30, 2, 300 + tier) * 2.5) * 0.5 + 0.5, 0, 1) ** (3 - tier * 0.4)
+    clouds = fbm(sh, 18, 4, 310 + tier) * 0.5 + 0.5
+    core = np.exp(-r * r / 0.03)
+    halo = np.exp(-r / 0.25)
+    lum = core * 1.1 + halo * (0.25 + rays * (0.25 + tier * 0.12)) + clouds * 0.32 * (1 - core)
+    specks = (RNG.random(sh) > 0.9965 - tier * 0.001).astype(np.float32)
+    specks = np.clip(blur(specks, 0.6) * 6, 0, 1) * (0.3 + clouds)
+    c = hexc(TIER_COL[tier])
+    deep = c * 0.12 + hexc('#07040a') * 0.8
+    rgb = deep * (1 - np.clip(lum, 0, 1))[..., None] + (c * np.clip(lum, 0, 1.4)[..., None])
+    rgb = rgb + np.clip(core - 0.4, 0, 1)[..., None] * 0.7 + specks[..., None] * 0.8 * (c * 0.5 + 0.5)
+    shape = svgmask(f'<path fill="#fff" d="M4 {H-4} V60 Q4 4 {W/2} 4 Q{W-4} 4 {W-4} 60 V{H-4}Z"/>', W, H)
+    rim = np.clip(shape - svgmask(f'<path fill="#fff" d="M9 {H-9} V62 Q9 9 {W/2} 9 Q{W-9} 9 {W-9} 62 V{H-9}Z"/>', W, H), 0, 1)
+    inner_sh = np.clip(1 - erode_steps(shape, 16) / 16, 0, 1) * 0.6
+    rgb = rgb * (1 - inner_sh)[..., None]
+    alb, kw = mat_tier(sh, tier, 500 + tier)
+    mcol = shade(alb, normals(bevel(rim, 3) * 3, 1.5), **kw)
+    rgb = lerp(rgb, mcol, rim[..., None])
+    save(f'card-art-r{tier}', np.clip(rgb, 0, 1), shape, q=88)
+    CSS.append(f'--card-art-r{tier}: {css_url(f"card-art-r{tier}")};')
+
+def rar_plate(tier, W=240, H=44):
+    """Rarity name plate: an enamel ribbon with notched ends in the tier colour, metal edges (9-slice horizontally)."""
+    sh = (H, W)
+    body = svgmask(f'<path fill="#fff" d="M0 4 H{W} L{W-18} {H/2} L{W} {H-4} H0 L18 {H/2}Z"/>', W, H)
+    face = svgmask(f'<path fill="#fff" d="M10 9 H{W-10} L{W-26} {H/2} L{W-10} {H-9} H10 L26 {H/2}Z"/>', W, H)
+    rim = np.clip(body - face, 0, 1)
+    alb, kw = mat_tier(sh, tier, 600 + tier)
+    cloth = fit(acg('Fabric026', size=256), H, W).mean(-1)
+    en = hexc(TIER_COL[tier]) * (0.32 + cloth[..., None] * 0.45)
+    h = bevel(body, 3) * 3 + bevel(face, 4) * 1.5
+    n = normals(h, 1.4)
+    col = lerp(shade(en, n, metal=0.1, rough=0.45, env=0.3, amb=0.5), shade(alb, n, **kw), rim[..., None])
+    save(f'rar-plate-r{tier}', col, body, q=90)
+    CSS.append(f'--rar-plate-r{tier}: {css_url(f"rar-plate-r{tier}")};' + (' --rar-plate-slice: 0 16%;' if tier == 0 else ''))
+
+def foil_mask(S=256):
+    """Tileable holo foil: diagonal interference bands plus glitter, as alpha (mask-image for sheen layers)."""
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S
+    warp = fbm((S, S), 24, 3, 700)
+    bands = np.sin((x + y) * math.pi * 2 * 6 + warp * 5) * 0.5 + 0.5
+    glit = (RNG.random((S, S)) > 0.985).astype(np.float32)
+    glit = np.clip(blur(glit, 0.7, True) * 5, 0, 1)
+    a = np.clip(bands * 0.55 + glit * 0.9 + (fbm((S, S), 6, 3, 701, True) * 0.5 + 0.5) * 0.25, 0, 1)
+    save('foil', np.ones((S, S, 3), np.float32), a, q=90)
+    CSS.append(f'--foil: {css_url("foil")};')
+
+def burn_sheet(N=10, W=160, H=240):
+    """Dissolve flipbook: N frames of a card-shaped noise mask eaten away, plus the matching ember edge (glow band)."""
+    sh = (H, W)
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    nz = fbm(sh, 22, 4, 800) * 0.5 + 0.5
+    nz = nz * 0.75 + (1 - y / H) * 0.0 + (np.abs(x / W - 0.5) + np.abs(y / H - 0.5)) * 0.25  # edges go first
+    nz = (np.argsort(np.argsort(nz.ravel())).reshape(sh) / nz.size).astype(np.float32)  # equalised: area eaten grows linearly
+    keep = np.zeros((H, W * N), np.float32); edge = np.zeros((H, W * N), np.float32)
+    for k in range(N):
+        t = k / (N - 1)
+        keep[:, k * W:(k + 1) * W] = np.clip((nz - t) * 40, 0, 1) if k else 1
+        edge[:, k * W:(k + 1) * W] = np.exp(-((nz - t) / 0.035) ** 2) * (k > 0) * (k < N - 1)
+    save('burn-mask', np.ones((H, W * N, 3), np.float32), keep, q=90)
+    ember = grad(edge, [(0, '#3a0800'), (0.5, '#ff5a10'), (1, '#ffe0a0')])
+    save('burn-edge', ember, np.clip(edge * 1.2, 0, 1), q=90)
+    CSS.append(f'--burn-mask: {css_url("burn-mask")}; --burn-edge: {css_url("burn-edge")}; --burn-frames: {N};')
+
+def god_rays(S=512):
+    """Soft gold god rays (screen-blended and slowly rotated behind legendary cards and the evolution reveal)."""
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    dx, dy = (x - S / 2) / (S / 2), (y - S / 2) / (S / 2)
+    r = np.sqrt(dx * dx + dy * dy); ang = np.arctan2(dy, dx)
+    rays = np.zeros((S, S), np.float32)
+    rng = np.random.default_rng(901)
+    for k in range(22):  # uneven beams: random width, length and strength
+        a0 = rng.random() * 2 * math.pi; w = 0.03 + rng.random() * 0.09; ln = 0.55 + rng.random() * 0.45
+        d = np.angle(np.exp(1j * (ang - a0)))
+        rays += np.exp(-(d / w) ** 2) * (0.4 + rng.random() * 0.6) * np.clip(1 - r / ln, 0, 1) ** 1.3
+    a = np.clip(rays * 0.85 + np.exp(-r * r / 0.05) * 0.8, 0, 1) * np.clip(1 - r, 0, 1) ** 0.6
+    col = grad(np.clip(1 - r, 0, 1), [(0, '#ff8a1e'), (0.6, '#ffc94a'), (1, '#fff4d0')])
+    save('rays', col, a, q=86)
+    CSS.append(f'--rays: {css_url("rays")};')
+
+def bake_cards():
+    god_rays()
+    for t in range(4):
+        card_frame(t); card_art(t); rar_plate(t)
+    card_back(); foil_mask(); burn_sheet()
+
 # ----------------------------------------------------------------------------- icons
 STYLE = {  # prefix/name -> tint (None = bronze emboss)
     'e-fire': '#ff7a1e', 'e-frost': '#9fe4ff', 'e-lightning': '#c8d4ff', 'e-gravity': '#a07aff', 'e-poison': '#9be36a',
@@ -768,7 +966,8 @@ def bake_icons(names=None):
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
-         'gems': bake_gems, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons}
+         'gems': bake_gems, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
+         'cards': bake_cards}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():
