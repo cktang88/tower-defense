@@ -307,13 +307,57 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   return plan;
 }
 
+/**
+ * Menace: the horde answers dominance, and pays for it. Each wave cleared without a leak raises it by one, up to the
+ * act's cap; it only falls when a wave costs a fifth of the Heart, so leaking on purpose never pays. Each point
+ * multiplies the ogres and champions (not juggernauts: 15 lives a leak is a cliff, not a slope) and earns Essence and
+ * wider drafts. Bodies, speed and plain
+ * hp barely touch a strong build (they feed splash and shatter), and builds differ in power a thousandfold, so no
+ * fixed curve can press all of them. Broken combos stay broken; they meet the Warlord's best.
+ */
+export const MENACE = { on: false, from: 5, caps: [2, 5, 8, 12], step: 1.2, fallAt: 0.2, card: 3, reroll: 6 };
+export const menaceMul = (menace: number) => Math.pow(MENACE.step, menace);
+/** what the menace of the wave just won adds to its draft: one more card, then a free reroll */
+export const menaceCards = (menace: number) => (menace >= MENACE.card ? 1 : 0);
+export const menaceReroll = (menace: number) => menace >= MENACE.reroll;
+/** the menace the next wave is planned with, after wave `wave` ended */
+export function nextMenace(menace: number, wave: number, leaked: number, livesLost: number, maxLives: number): number {
+  if (!MENACE.on || wave < MENACE.from) return 0;
+  const cap = MENACE.caps[Math.min(4, Math.ceil((wave + 1) / WAVES_PER_ACT)) - 1];
+  const by = leaked === 0 ? 1 : livesLost >= maxLives * MENACE.fallAt ? -1 : 0;
+  return Math.max(0, Math.min(cap, menace + by));
+}
+/**
+ * Multiply the plan's ogres and champions by the menace; the wave's total bounty stays what it was. The extra ones wear `gear`
+ * (World.eTrait) against the element the horde has learnt to fear most, so one runaway element is not enough: a
+ * shatter chain took 800 plain ogres without a leak.
+ */
+export function provoke(plan: WavePlan, menace: number, gear = 0) {
+  if (menace <= 0) return;
+  const k = menaceMul(menace), purse = () => plan.groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0), before = purse();
+  const extra: WavePlan['groups'] = [];
+  for (const g of plan.groups) {
+    const champion = (g.affix & AFFIX.champion) !== 0;
+    if (g.hpMul !== undefined || !(champion || g.kind === 'ogre')) continue; // the act bosses are what they are
+    const c = Math.round(g.count * k) - g.count;
+    if (c < 1) continue;
+    if (champion) plan.elites += c;
+    // they arrive inside the time the few had, not one after another for minutes
+    extra.push({ ...g, count: c, interval: Math.max(12, g.interval * g.count) / c, equip: g.equip || gear || undefined });
+  }
+  plan.groups.push(...extra);
+  plan.goldMul *= before / Math.max(1, purse());
+  plan.total = plan.groups.reduce((s, g) => s + g.count, 0);
+}
+
 /** Push a wave into the world's spawn queue. */
 export function launchWave(world: World, plan: WavePlan) {
   const orders: World['spawnQueue'] = [];
   for (const g of plan.groups) {
     const type = ENEMY_INDEX[g.kind];
+    const hp = (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
     for (let k = 0; k < g.count; k++) {
-      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
+      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: hp });
     }
   }
   for (const o of orders) world.spawnQueue.push(o);
