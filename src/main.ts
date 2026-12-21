@@ -414,6 +414,8 @@ class App {
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
+    const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;
+    if (setBridge) for (let b = 0; b < w.bridgeDown.length; b++) setBridge.call(this.env, b, w.bridgeDown[b], 1 - w.bridgeHp[b] / w.bridgeMax[b]);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.rig.shake = g.meta.settings.shake ? this.fx.shake : 0;
     this.rig.update(dt);
