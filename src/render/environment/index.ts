@@ -121,6 +121,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
   group.name = 'environment';
   engine.scene.add(group);
   let cur = build(engine, map);
+  let curBiome: BiomeId = map.biome;
   const cleared: [number, number, number][] = [];
   const bridgeState: [number, number][] = [];
   group.add(...cur.objects);
@@ -141,8 +142,12 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
       cur.setBridgeState(i, broken, crack);
     },
     setBiome(b) {
+      if (b === curBiome) return; // main.ts calls this right after building with the same biome
+      curBiome = b;
       group.remove(...cur.objects);
-      cur.dispose();
+      // defer GPU disposal: the renderer / post chain may still reference last frame's draws
+      const old = cur;
+      setTimeout(() => old.dispose(), 3000);
       cur = build(engine, { ...map, biome: b });
       group.add(...cur.objects);
       handle.terrain = cur.terrain;

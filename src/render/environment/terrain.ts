@@ -132,13 +132,20 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   // ---- noise samples
   const macro: N = nz(xz, 150).x;
   const macro2: N = nz(xz.add(vec2(37, 11)), 61, 0.7).x;
-  const det: N = nz(xz, 11, 1.3).x;
-  const det2: N = nz(xz, 3.1, 2.1).w;
-  const grain: N = nz(xz, 1.3, 0.4).w;
-
-  // triplanar rock (world-space, blended by the normal)
+  // triplanar weights (sharpened); ground detail is projected per-axis so cliffs/gorge walls never stretch
   const w0: N = pow(abs(nrm), vec3(6));
   const w: N = w0.div(w0.x.add(w0.y).add(w0.z));
+  const tp = (s: number, rot: number): N => {
+    const a = nz(P.zy, s, rot), b = nz(P.xz, s, rot), c = nz(P.xy, s, rot);
+    return a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z));
+  };
+  const det: N = tp(11, 1.3).x;
+  const det2: N = tp(3.1, 2.1).w;
+  const grain: N = tp(1.3, 0.4).w;
+  // very broad hue/value drift so large fields never look uniform
+  const macro3: N = nz(xz.add(vec2(311, 97)), 420, 0.2).x;
+
+  // triplanar rock (world-space, blended by the normal)
   const tri = (s: number, rot: number): N => {
     const a = nz(P.zy, s, rot), b = nz(P.xz, s, rot), c = nz(P.xy, s, rot);
     return a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z));
@@ -157,6 +164,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   ground = mix(ground, col(S.grassDry), ss(0.5, 0.75, macro2).mul(0.7));
   ground = mix(ground, col(S.moss), ss(0.2, 1.4, cav).mul(0.8));
   ground = ground.mul(det.mul(0.55).add(0.72)).mul(grain.mul(0.3).add(0.85));
+  ground = ground.mul(mix(vec3(1.08, 1.02, 0.9), vec3(0.88, 0.95, 1.06), macro3)).mul(macro3.mul(0.2).add(0.9));
   // sunlit meadow patches, darker clover clumps and tiny flower specks for density
   const meadow: N = nz(xz.add(vec2(71, 29)), 19, 2.4).x;
   ground = mix(ground, ground.mul(vec3(1.18, 1.14, 0.8)), ss(0.55, 0.75, meadow).mul(0.7));
@@ -207,7 +215,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
   const missing: N = ss(0.5, 0.62, nz(xz, 27, 0.9).x.add(det2.mul(0.25))); // broken / dug-out patches
   const rut: N = exp(abs(roadD.sub(1.15)).div(0.32).pow(2).negate());
   const centre: N = ss(2.7, 2.1, roadD);
-  const stoneCol: N = col(S.cobble).mul(cobId.mul(0.45).add(0.7)).mul(det2.mul(0.3).add(0.8));
+  const dome: N = ss(0.0, 0.55, cob.y);
+  const stoneCol: N = col(S.cobble).mul(cobId.mul(0.35).add(0.72)).mul(det2.mul(0.3).add(0.8)).mul(dome.mul(0.3).add(0.78));
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.6).add(grain.mul(0.2))).mul(det.mul(0.25).add(0.85));
   const cobbleHere: N = centre.mul(float(1).sub(missing)).mul(float(1).sub(rut.mul(0.85)));
   let roadCol: N = mix(packed, mix(col(S.roadDark).mul(0.7), stoneCol, cobGap), cobbleHere);
@@ -254,7 +263,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
 
   // ---- height for bump
   const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
-  const hRoad: N = cobGap.mul(0.09).mul(cobbleHere).add(cobId.mul(0.025).mul(cobbleHere)).sub(rut.mul(0.08));
+  const hRoad: N = dome.mul(0.07).add(cobGap.mul(0.03)).mul(cobbleHere).sub(rut.mul(0.08));
   const hGround: N = det.mul(0.05).add(grain.mul(0.02));
   const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);
@@ -271,10 +280,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number): THREE.Mes
     const warp: N = vec2(det.sub(0.5), det2.sub(0.5)).mul(1.6);
     const cr: N = nz(xz.add(warp.mul(2.5)), 24, 0.8);
     const fine: N = nz(xz.add(warp), 7.5, 1.9);
-    const patch: N = ss(0.56, 0.68, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
+    const patch: N = ss(0.62, 0.72, macro2.add(det.sub(0.5).mul(0.25))).mul(ss(0.8, 0.95, nrm.y));
     // main fissures (wide, readable from the RTS camera) + fine secondary cracks + soft glow halo
-    const crack: N = ss(0.13, 0.02, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch);
-    const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.14);
+    const crack: N = ss(0.09, 0.015, cr.y).add(ss(0.07, 0.0, fine.y).mul(0.12)).mul(patch);
+    const halo: N = ss(0.45, 0.0, cr.y).mul(patch).mul(0.08);
     const away: N = float(1).sub(rEdge).mul(float(1).sub(court)).mul(float(1).sub(rockAmt.mul(0.6)));
     const pulse: N = sin(envTime.mul(1.3).add(macro.mul(30))).mul(0.25).add(0.85);
     const lavaC: N = mix(col(0xff3a08), col(0xffb040), ss(0.07, 0.0, cr.y));

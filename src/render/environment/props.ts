@@ -46,7 +46,9 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   };
   const inBoard = (x: number, z: number, m = 4) => Math.abs(x) < MAP_HALF - m && Math.abs(z) < MAP_HALF - m;
   const nearChasm = (x: number, z: number, pad = 2) => L.chasmDepth(x, z) > 0.01 || Math.abs(z - map.chasmZ(x)) < L.chasmHalfWidth(x) + pad;
-  const okGround = (x: number, z: number, roadPad: number, maxSlope = 0.6) =>
+  const portalsXZ = map.paths.map((p) => p.spawn);
+  const nearPortal = (x: number, z: number, r = 16) => portalsXZ.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < r * r);
+  const okGround = (x: number, z: number, roadPad: number, maxSlope = 0.6) => !nearPortal(x, z, roadPad > 5 ? 18 : 10) &&
     inBoard(x, z) && L.roadDistAt(x, z) > roadPad && roadAt(map, x, z) < 0.05 && fortressDist(x, z) > FORTRESS.r + 4 &&
     !nearChasm(x, z) && L.slopeAt(x, z) < maxSlope;
 
@@ -196,13 +198,13 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     return at(x, z, 0.62 + rnd() * 0.3 + edge * 0.08, { tilt: (rnd() - 0.5) * 0.08 });
   };
   if (S.id === 'barrows') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(8.5), 1.8));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(10), 1.8));
     addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(9), 2.6));
     addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(220, 12000, treeAccept(4.5), 1.0));
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : treeAccept(6.5)(x, z)), 1.0));
   } else if (S.id === 'frost') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(8.5), 1.8));
-    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(8.5), 1.8));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(360, 30000, treeAccept(10), 1.8));
+    addFamily('birches', G.leafyTreeGeo(S, seed + 14, true), matFoliage, pickN(90, 9000, treeAccept(9), 1.8));
     addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(60, 5000, treeAccept(8), 2.0));
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
@@ -212,7 +214,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   }
 
   // ---------- rocks
-  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
+  addFamily('boulders', G.boulderGeo(S, seed + 20), matStone, pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2));
   addFamily('rock-clusters', G.boulderGeo(S, seed + 21, true), matStone, pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5));
   // jagged spikes lining the gorge rim and walls
   const spikes: Inst[] = [];
@@ -233,7 +235,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
 
   // ---------- grass tufts (lots, tiny, swaying)
   {
-    const want = Math.round(26000 * S.tuftDensity);
+    const want = S.snow > 0 ? 0 : Math.round(26000 * S.tuftDensity);
     const list: Inst[] = [];
     const colors: number[] = [];
     const ca = new THREE.Color(S.tuftA), cb = new THREE.Color(S.tuftB), tmp = new THREE.Color();
@@ -300,7 +302,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       mats.push(m);
     }
     // light pools: flat additive discs on the ground
-    const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const pg = poolGeo();
     const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     pm.fog = false;
     const r: N = length(uv().sub(0.5)).mul(2);
@@ -323,7 +325,6 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     pools.name = 'light-pools';
     pools.renderOrder = 4;
     objects.push(pools);
-    geos.push(pg);
     mats.push(pm);
   }
 
@@ -381,6 +382,11 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       for (const l of lights) l.dispose();
     },
   };
+}
+
+let _poolGeo: THREE.BufferGeometry | null = null;
+function poolGeo() {
+  return (_poolGeo ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
 }
 
 function ss01(a: number, b: number, v: number) {

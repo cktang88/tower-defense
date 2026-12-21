@@ -78,7 +78,7 @@ export function getNoiseTexture(): THREE.DataTexture {
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
   cached = tex;
