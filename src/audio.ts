@@ -265,6 +265,7 @@ export class Sfx {
   }
 
   setMusicVolume(v: number) {
+    if (v === this.musicVolume) return;
     this.musicVolume = v;
     if (this.musicIn && this.ctx) this.musicIn.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
   }

@@ -11,7 +11,8 @@ import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint } from './sim/map';
 import { recipeCost } from './sim/recipe';
 import type { Recipe } from './sim/components';
-import { Sfx } from './audio';
+import { Sfx, type MusicState } from './audio';
+import { ENEMY_INDEX } from './sim/enemies';
 
 declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
 
@@ -337,6 +338,29 @@ class App {
     }
   }
 
+  // ------------------------------------------------------------------ music
+  private bossAlive = false;
+  private bossScan = 0;
+  music(menu: boolean) {
+    const g = this.game, w = g.world, r = g.run;
+    let state: MusicState = 'build';
+    if (menu || !r) state = 'menu';
+    else if (r.phase === 'victory' || r.phase === 'defeat') state = r.phase;
+    else if (r.phase === 'wave') {
+      if (r.plan.boss || this.bossAlive) {
+        if (++this.bossScan % 15 === 0) { // a boss/juggernaut is walking: scan a few times a second
+          const B = ENEMY_INDEX.boss, J = ENEMY_INDEX.juggernaut;
+          let found = false;
+          for (let i = 0; i < w.eCount && !found; i++) found = w.eAlive[i] === 1 && (w.eType[i] === B || w.eType[i] === J);
+          this.bossAlive = found;
+        }
+      } else this.bossAlive = false;
+      state = this.bossAlive ? 'boss' : 'wave';
+    } else this.bossAlive = false;
+    this.sfx.setMusicVolume(g.meta.settings.music ?? 0.6);
+    this.sfx.setMusic(state, Math.min(1, w.aliveCount / 2000), Math.max(0, w.lives) / w.maxLives);
+  }
+
   // ------------------------------------------------------------------ frame
   frame(ms: number) {
     this.clock.update(ms);
@@ -377,6 +401,7 @@ class App {
     }
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
+    this.music(st.screen === 'menu');
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
