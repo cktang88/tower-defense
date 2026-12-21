@@ -894,10 +894,10 @@ def god_rays(S=512):
     rays = np.zeros((S, S), np.float32)
     rng = np.random.default_rng(901)
     for k in range(22):  # uneven beams: random width, length and strength
-        a0 = rng.random() * 2 * math.pi; w = 0.03 + rng.random() * 0.09; ln = 0.55 + rng.random() * 0.45
+        a0 = rng.random() * 2 * math.pi; w = 0.04 + rng.random() * 0.1; ln = 0.8 + rng.random() * 0.2
         d = np.angle(np.exp(1j * (ang - a0)))
-        rays += np.exp(-(d / w) ** 2) * (0.4 + rng.random() * 0.6) * np.clip(1 - r / ln, 0, 1) ** 1.3
-    a = np.clip(rays * 0.85 + np.exp(-r * r / 0.05) * 0.8, 0, 1) * np.clip(1 - r, 0, 1) ** 0.6
+        rays += np.exp(-(d / w) ** 2) * (0.5 + rng.random() * 0.5) * np.clip(1 - r / ln, 0, 1) ** 0.8
+    a = np.clip(rays * 1.1 + np.exp(-r * r / 0.12) * 0.6, 0, 1) * np.clip(1 - r, 0, 1) ** 0.4
     col = grad(np.clip(1 - r, 0, 1), [(0, '#ff8a1e'), (0.6, '#ffc94a'), (1, '#fff4d0')])
     save('rays', col, a, q=86)
     CSS.append(f'--rays: {css_url("rays")};')

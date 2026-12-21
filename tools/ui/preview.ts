@@ -1,6 +1,7 @@
 // UI-only harness: the real Game sim + DOM UI over a still of the battlefield, no 3D renderer (rung 2 for the UI).
 //   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
-// ?s= menu | maps | hud | wave | tower | forge | draft | road | boss | codex | foundry | settings | help | defeat | victory
+// ?s= menu | maps | hud | wave | tower | forge | draft | road | keystone | evo | boss | codex | foundry | settings | help | defeat | victory
+//   draft: ?cards=relic:hydra,part:element:frost,relic:whetstone   keystone: ?ks=splinter,echo,hydralaw   ?at=<sec> poses the reveal at that time
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/700.css';
 import '@fontsource/cinzel/900.css';
@@ -22,6 +23,7 @@ game.meta.runs = Number(q.get('runs') ?? 5);
 game.newRun(3);
 const ui = new UI(game, document.getElementById('ui')!);
 Object.assign(window, { game, ui });
+if (q.get('at')) ui.fx.manual = true; // deterministic reveal: posed by ui.fx.seek() below
 const w = game.world, r = game.run;
 
 function build(n: number) {
@@ -38,7 +40,7 @@ ui.state.screen = 'game';
 if (s === 'menu') ui.state.screen = 'menu';
 else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
 else {
-  build(['hud', 'draft', 'road'].includes(s) ? 3 : 8);
+  build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;
   if (s === 'wave' || s === 'tower' || s === 'boss' || s === 'defeat') { game.startWave(); run(s === 'defeat' ? 1 : 12); }
   if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; ui.state.selected = t.id; r.cores = { champion: 1, molten: 2 }; }
@@ -50,6 +52,8 @@ else {
     if (q.get('tab')) ui.state.forge!.tab = q.get('tab') as 'mod';
   }
   if (s === 'draft') { r.wave = 4; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollDraft(3, 4, r.unlocked, r.relics, 0); }
+  if (s === 'draft' && q.get('cards')) r.draft = q.get('cards')!.split(',').map((c) => { const [kind, ...id] = c.split(':'); return { kind, id: id.join(':'), amount: 300 } as never; });
+  if (s === 'keystone') { r.wave = 5; r.phase = 'build'; r.keystoneFinds = 1; r.keystoneOffer = (q.get('ks') ?? 'splinter,echo,hydralaw').split(','); }
   if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
   if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }
   if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; w.stats.kills = 4821; }
@@ -60,6 +64,8 @@ else {
     el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 }));
   }, 300);
 }
+if (s === 'evo') setTimeout(() => ui.fx.evolution('Hydra Engine', 'Fracture shots split into hydras that split again.'), 200);
 if (q.get('banner')) ui.banner(q.get('banner')!, 'Ogres and shamans', 'boss');
 ui.render();
+if (q.get('at')) { await new Promise((r) => setTimeout(r, 300)); ui.fx.seek(Number(q.get('at'))); }
 (window as unknown as { __ready: boolean }).__ready = true;

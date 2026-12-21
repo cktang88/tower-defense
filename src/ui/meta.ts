@@ -11,6 +11,7 @@ import {
   pactsOpen, partKnown, sealedBy, rewardText, keystonePool, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
 } from '../game/meta';
 import { saveMeta } from '../game/run';
+import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
 
 const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
@@ -42,23 +43,20 @@ export function noticeChipsHTML(g: Game): string {
 }
 
 // ================================================================================== Keystones
-const kindLabel = (k: Core) => k.kind === 'law' ? 'LAW · BINDS THE RUN' : 'SOCKET · ONE TOWER';
-const ksCard = (k: Core, i: number) => `<div class="card mt-ks r${k.rarity} ${k.kind}" data-act="keystone" data-arg="${i}">
-  <div class="kind">${kindLabel(k)}</div><div class="big">${icon(k.ico)}</div>
-  <h3 style="color:${k.color}">${esc(k.name)}</h3>
-  <p>${esc(k.blurb)}</p>
-  <div class="mt-price">${icon('warning')} ${esc(k.price)}</div>
-  ${k.fitsText ? `<div class="mt-fits">${esc(k.fitsText)}</div>` : ''}
-  <div class="rar rar${k.rarity}">${RAR[k.rarity]}</div><div class="keyhint">${i + 1}</div></div>`;
+const ksCard = (k: Core, i: number): RewardCard => ({
+  tier: k.rarity as Tier, act: 'keystone', arg: i, name: k.name, ico: icon(k.ico), accent: k.color, fly: '#adapt',
+  type: k.kind === 'law' ? 'Keystone Law · binds the run' : 'Keystone Socket · one tower',
+  gain: k.blurb, price: k.price, extra: k.fitsText ? `<div class="mt-fits">${esc(k.fitsText)}</div>` : '',
+});
 
 export function keystoneModalHTML(g: Game): string {
   const r = g.run;
   if (!r?.keystoneOffer || r.phase !== 'build') return '';
-  const cards = r.keystoneOffer.map((id, i) => CORE_BY_ID[id] ? ksCard(CORE_BY_ID[id], i) : '').join('');
+  const cards = r.keystoneOffer.map((id, i) => CORE_BY_ID[id] ? ksCard(CORE_BY_ID[id], i) : null).filter((c): c is RewardCard => !!c);
   const more = r.keystoneFinds > 1 ? ` ${r.keystoneFinds - 1} more waiting.` : '';
-  return `<div class="panel" data-screen style="width:860px"><h1>${icon('core')} A Keystone Rune</h1>
+  return `<div class="panel rw-panel" data-screen style="width:860px"><h1>${icon('core')} A Keystone Rune</h1>
     <p class="lore" style="text-align:center">Torn from a champion as it fell. Choose one: <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run.${more}</p>
-    <div class="cards">${cards}</div>
+    ${rewardCardsHTML(cards, `k${r.wave}:${r.keystoneFinds}:${r.keystoneOffer.join(',')}`)}
     <div class="btnrow" style="justify-content:center"><button class="btn" data-act="keystone" data-arg="-1">${icon('essence')} Melt it for 6 Essence</button></div></div>`;
 }
 
