@@ -18,6 +18,8 @@ import { HeroRenderer } from './render/hero';
 import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { BarricadeRenderer } from './render/barricades';
+import { flightLines } from './render/fx/flight';
+import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
 import { Game } from './game/game';
@@ -490,12 +492,17 @@ class App {
     return ok;
   }
   private dropRoute() { this.endRoute(true); this.ui.state.routing = null; this.ui.render(); }
+  /** the plan the flight lines on screen were drawn for */
+  private flightPlan: WavePlan | null = null;
   private routeTip = document.createElement('div');
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
   private updateRouting() {
     const st = this.ui.state, w = this.game.world, R = this.fx.routes, tip = this.routeTip;
     if (!tip.id) { tip.id = 'routetip'; tip.className = 'hidden'; this.ui.root.appendChild(tip); }
     R.selected = st.selected;
+    const run = this.game.run, showFlights = st.screen === 'game' && run?.phase === 'build';
+    if (showFlights && (this.flightPlan !== run.plan || !R.flights)) { this.flightPlan = run.plan; R.flights = flightLines(this.game.map, run.plan); }
+    else if (!showFlights) R.flights = null;
     R.preview = null;
     let html = '', ok = true;
     const from = st.screen === 'game' && st.routing !== null ? w.towerById(st.routing) : null;

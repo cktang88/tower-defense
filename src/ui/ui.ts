@@ -268,7 +268,7 @@ export class UI {
     // what marches down which road: themed roads make the element of the towers beside them a decision
     const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
       const resists = laneResists(l), road = g.map.paths[l.path];
-      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.`;
+      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
       return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped
         ? `<small title="${esc(`${TRAITS[l.equipped.element].name}: ${TRAITS[l.equipped.element].text}`)}">${icon(`e-${l.equipped.element}`)} ${l.equipped.count.toLocaleString()} ${esc(TRAITS[l.equipped.element].name)}: ${esc(TRAITS[l.equipped.element].text)}</small>` : ''}</div>`;
     }).join('')}</div>`;

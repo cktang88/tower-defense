@@ -32,6 +32,7 @@ export interface LanePlan {
   kind: EnemyKind | null; // the theme's signature enemy
   count: number; // bodies of the signature kind on this road (all bodies when mixed)
   bodies: number; // everything on this road, squads and elites included
+  fliers: number; // how many of them fly straight for the gate instead of taking the road
   main: boolean; // the main thrust: this road carries the biggest share of the wave
   headline: string; // "400 imps", "60 skeletons", "180 mixed"
   /** foes on this road that march equipped against an element (see TRAITS in surface.ts) */
@@ -112,6 +113,7 @@ export function refreshLanes(plan: WavePlan) {
   for (const l of plan.lanes) {
     const mine = plan.groups.filter((g) => g.path % roads === l.path);
     l.bodies = mine.reduce((s, g) => s + g.count, 0);
+    l.fliers = mine.reduce((s, g) => s + (ENEMY_TYPES[ENEMY_INDEX[g.kind]].flying ? g.count : 0), 0);
     l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
     // `equip` is stamped on groups by equipWave; one road only ever carries gear against one element
     const geared = (mine as (WavePlan['groups'][number] & { equip?: ElementId })[]).filter((g) => g.equip);
@@ -263,7 +265,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const lanes: LanePlan[] = laneTheme.map((id, p) => ({
     path: p, theme: id, name: id ? LANE_THEMES[id].name : 'Mixed host', main: p === main,
     kind: id ? (Object.keys(LANE_THEMES[id].kinds)[0] as EnemyKind) : null, // the signature kind is listed first
-    count: 0, bodies: 0, headline: '',
+    count: 0, bodies: 0, fliers: 0, headline: '',
   }));
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
