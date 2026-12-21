@@ -12,6 +12,9 @@
     "shot": "node scripts/shot.mjs"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans-sc": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/im-fell-english-sc": "^5.3.1",
     "rollshade": "^0.6.0",
     "three": "^0.186.1"
   },

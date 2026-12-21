@@ -1,3 +1,10 @@
+// self-hosted OFL fonts (no CDN needed)
+import "@fontsource/cinzel/500.css";
+import "@fontsource/cinzel/700.css";
+import "@fontsource/cinzel/900.css";
+import "@fontsource/alegreya-sans-sc/400.css";
+import "@fontsource/alegreya-sans-sc/700.css";
+import "@fontsource/im-fell-english-sc/400.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
 import { createEngine, type Engine } from './render/engine';
