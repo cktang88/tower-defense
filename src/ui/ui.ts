@@ -50,7 +50,7 @@ export class UI {
     const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${c.icon} ${esc(c.name)}</span>`).join('')}</div>` : '';
     if (tier < 0) {
       const next = SPEC_LEVELS[chosen.length];
-      return have + (next ? `<div style="font-size:12px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
+      return have + (next ? `<div style="font-size:13px;color:var(--txt2)">Next specialisation at level ${next}</div>` : '');
     }
     return have + `<div class="spec-pick"><div class="spec-title">✦ Choose a path (tier ${tier + 1})</div>${specsForTier(tier).map((sp) =>
       `<button class="spec-card" data-act="spec" data-arg="${sp.id}"><b>${sp.icon} ${esc(sp.name)}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
@@ -164,9 +164,9 @@ export class UI {
             <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
             <span>Target</span><span>${t.targetMode}</span>
           </div>
-          <div style="font-size:11px;color:var(--txt2)">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
+          <div style="font-size:12.5px;color:var(--txt2)">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
-          <div style="font-size:11px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
+          <div style="font-size:12.5px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
           ${this.specHTML(t)}
           ${this.coreHTML(t)}
@@ -192,12 +192,12 @@ export class UI {
     this.set('wavepanel', inWave ? `
       <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:12px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
+      <div style="font-size:13px;color:var(--txt2)">${fmt(w.spawnQueue.length)} still coming · ${plan.elites} elites</div>
       <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">⏩ Call next wave early (+gold)</button></div>`
       : `
       <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
       <div class="foes-list">${foes}</div>
-      <div style="font-size:12px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
+      <div style="font-size:13px;color:var(--txt2)">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#ff5a3a">BOSS</b>' : ''}</div>
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
       <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">⚔ Begin Wave (Enter)</button></div>`);
 
@@ -297,7 +297,7 @@ export class UI {
       <div class="btnrow">Damage numbers: <button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div>
       <div class="btnrow">Volume: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
       <div class="btnrow">Music: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
-      <p style="color:var(--txt2);font-size:12px">Graphics changes apply on reload.</p>
+      <p style="color:var(--txt2);font-size:13px">Graphics changes apply on reload.</p>
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
@@ -344,7 +344,16 @@ export class UI {
       if (c.kind === 'gold') { icon = '<i class="coin big"></i>'; name = `${c.amount} Gold`; blurb = 'A war chest looted from the dead.'; kind = 'TREASURE'; color = 'var(--goldel)'; }
       if (c.kind === 'integrity') { icon = '♥'; name = 'Heart Mortar'; blurb = `Repair the Foundry Heart: +${c.amount} integrity and +10 max.`; kind = 'REPAIR'; color = '#ff6a5a'; }
       if (c.kind === 'ability') { icon = '✦'; name = 'Cataclysm Charge'; blurb = `+${c.amount} charge for your Cataclysm spells.`; kind = 'POWER'; color = 'var(--rune)'; }
-      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p></div>`;
+      let hint = '';
+      if (c.kind === 'part') {
+        const pid = `'${c.id.split(':')[1]}'`;
+        const evos = EVOLUTIONS.filter((e) => e.match.toString().includes(pid)).slice(0, 2);
+        if (evos.length) hint = `<div class="evo-hint">✦ Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>`;
+        const cost = partInfo(c.id)?.cost;
+        if (cost) hint += `<div class="card-cost"><i class="coin"></i>${cost} per use</div>`;
+      }
+      const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
+      return `<div class="card r${rar}" data-act="draft" data-arg="${i}"><div class="kind">${kind}</div><div class="big" style="color:${color}">${icon}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p>${hint}<div class="rar rar${rar}">${c.kind === 'part' || c.kind === 'relic' ? RAR[rar] : 'Boon'}</div><div class="keyhint">${i + 1}</div></div>`;
     }).join('');
     return `<div class="panel" data-screen style="width:820px"><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde has adapted to ${r.adapted}.</span>` : ''}</p>

@@ -234,6 +234,7 @@ class App {
       this.rig.keys.add(k);
       const g = this.game, st = this.ui.state;
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
+      if (g.run.phase === 'draft' && g.run.draft && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       if (k >= '1' && k <= '6') { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
       else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? 0 }); }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
