@@ -1891,6 +1891,7 @@ export class World implements HordeView {
   fireTrigger(t: Tower, x: number, y: number, z: number, gen: number, exclude: number) {
     if (gen >= 3 + this.relics.recursion) return;
     if (this.triggerBudget <= 0) return;
+    if (t.disabled > 0) return; // silenced by a War Cry, overheated or wrecked: no bonus casts either
     this.triggerBudget--;
     this.stats.triggers++;
     const s = t.stats;
