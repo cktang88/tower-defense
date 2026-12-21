@@ -1,0 +1,57 @@
+// Battlefield environment in plain Node (no browser). Env vars:
+//   LR_BIOME=barrows|frost|inferno   LR_SEED=3   LR_CAM=x,y,z,tx,ty,tz (default: gameplay camera on the map centre)
+//   LR_DIST=60 (gameplay camera distance when LR_CAM is unset)   LR_TARGET=x,z
+// Surface scans are decoded with Python/PIL (WebP) and injected before the materials are built.
+import type * as T from 'three/webgpu';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const TEX = path.resolve('public/assets/textures/env');
+
+function decode(THREE: typeof T, file: string, srgb: boolean): T.Texture {
+  const tmp = path.join(os.tmpdir(), `lr-${process.pid}-${file}.rgba`);
+  const dims = execFileSync('python3', ['-c', `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGBA')
+open(sys.argv[2], 'wb').write(im.tobytes())
+print(im.width, im.height)`, path.join(TEX, file), tmp]).toString().trim().split(' ').map(Number);
+  const data = new Uint8Array(fs.readFileSync(tmp));
+  fs.unlinkSync(tmp);
+  const t = new THREE.DataTexture(data, dims[0], dims[1], THREE.RGBAFormat);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+export default async (THREE: typeof T) => {
+  const biome = (process.env.LR_BIOME || 'barrows') as 'barrows' | 'frost' | 'inferno';
+  const seed = Number(process.env.LR_SEED || 3);
+  const { provideSurface } = await import('../../../src/render/environment/surfaces.ts');
+  for (const f of fs.readdirSync(TEX)) if (f.endsWith('.webp')) provideSurface(f, decode(THREE, f, f.endsWith('_c.webp')));
+  const { generateMap } = await import('../../../src/sim/map.ts');
+  const { buildEnvironment } = await import('../../../src/render/environment/index.ts');
+  const { gameplayCamera } = await import('../metrics.mts');
+  const scene = new THREE.Scene();
+  let camera: T.PerspectiveCamera;
+  if (process.env.LR_CAM) {
+    const v = process.env.LR_CAM.split(',').map(Number);
+    camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 2000);
+    camera.position.set(v[0], v[1], v[2]);
+    camera.lookAt(v[3], v[4], v[5]);
+  } else {
+    const tg = (process.env.LR_TARGET || '0,0').split(',').map(Number);
+    camera = gameplayCamera(new THREE.Vector3(tg[0], 0, tg[1]), Number(process.env.LR_DIST || 60)) as T.PerspectiveCamera;
+  }
+  camera.updateMatrixWorld();
+  const engine = { scene, camera, renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
+  const env = buildEnvironment(engine, generateMap(seed, biome));
+  env.update(0.016, 4);
+  return { scene, camera };
+};

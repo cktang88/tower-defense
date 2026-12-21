@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { createEngine } from '../src/render/engine';
 import { generateMap, type BiomeId } from '../src/sim/map';
 import { buildEnvironment } from '../src/render/environment';
+import { surfacesReady } from '../src/render/environment/surfaces';
 import { flags } from '../src/flags';
 
 const w = window as unknown as { __ready: boolean; __env: unknown; __stats: unknown };
@@ -45,6 +46,8 @@ let time = Number(q.get('t') || 0);
 const freeze = q.get('freeze') === '1';
 const still = q.get('still') === '1'; // render a few frames, then freeze into an <img> (cheap, reliable headless screenshots)
 let frames = 0;
+let texturesLoaded = false;
+surfacesReady().then(() => { texturesLoaded = true; });
 let last = performance.now();
 const hud = document.getElementById('hud')!;
 if (q.get('hud') === '0') hud.style.display = 'none';
@@ -56,7 +59,7 @@ function frame() {
   engine.time.value = time;
   env.update(dt, time);
   engine.render();
-  frames++;
+  if (texturesLoaded) frames++; // only count frames once the surface scans are on the GPU
   if (frames === 3 && !still) {
     const info = engine.renderer.info;
     w.__stats = { calls: info.render.drawCalls, frameCalls: info.render.frameCalls, triangles: info.render.triangles, buildMs: Math.round(buildMs) };

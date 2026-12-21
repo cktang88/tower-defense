@@ -28,3 +28,13 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
   (www.kaylousberg.com). Fetched/optimised by `tools/structures-kit.mjs`; piece list in `docs/research/assets.md`.
 - **Poly Haven** Rock Wall 08, Worn Planks, Rusty Metal 02 — CC0 1.0 PBR scans, packed into the structure detail
   atlas by `tools/structures-textures.py`.
+
+## Battlefield terrain surfaces (`src/render/environment/`, `public/assets/textures/env/`)
+
+- **ambientCG** (Lennart Demes), CC0 1.0 PBR scans, 1K-JPG sources packed by `tools/pack-surfaces.py` into
+  `<Set>_c.webp` (colour × softened AO, 1024) and `<Set>_n.webp` (NormalGL xy + displacement, 512):
+  [Ground037](https://ambientcg.com/a/Ground037), [Grass004](https://ambientcg.com/a/Grass004),
+  [Ground067](https://ambientcg.com/a/Ground067), [Ground103](https://ambientcg.com/a/Ground103),
+  [Gravel040](https://ambientcg.com/a/Gravel040), [Rock023](https://ambientcg.com/a/Rock023),
+  [PavingStones070](https://ambientcg.com/a/PavingStones070), [PavingStones115B](https://ambientcg.com/a/PavingStones115B),
+  [Snow006](https://ambientcg.com/a/Snow006). Scans are used as detail ratios over the biome palette.
