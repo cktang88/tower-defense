@@ -1,11 +1,13 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
-import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
+import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, KEYSTONE_DRY_WAVES } from '../sim/cores';
+import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
+import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, type Recap } from './meta';
 import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
-import { ALL_MODS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
+import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
@@ -45,6 +47,17 @@ export interface RunState {
   cores: Record<string, number>; // harvested elite cores in the satchel
   road: string | null; // branching road chosen for the current act
   bounty: number; // extra champions promised for the next wave (Elite Bounty)
+  // ---- Keystones and the meta loadout
+  laws: string[]; // sworn Keystone Laws
+  banned: string[]; // part keys / actions forbidden by Laws and the Master
+  keystoneFinds: number; // finds not yet turned into an offer
+  keystoneOffer: string[] | null; // the 1-of-N choice on screen
+  keystonesTaken: number;
+  ksDry: number; // waves in a row without a find (pity)
+  master: string;
+  pacts: string[];
+  keepsakes: string[];
+  recap: Recap | null; // filled when the run ends
 }
 
 const MUTATIONS = [
@@ -76,20 +89,25 @@ export class Game {
   speed = 1;
   paused = false;
   listeners = new Set<() => void>();
-  toasts: { text: string; kind: string; t: number }[] = [];
+  /** on-screen toast budget (rate limit, merging, tiers); everything also lands in run.log */
+  notifier = new Notifier();
+  get toasts() { return this.notifier.visible; }
   biome: BiomeId = 'barrows';
   private uiClock = 0;
 
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const f of this.listeners) f(); }
-  toast(text: string, kind: 'info' | 'good' | 'bad' | 'epic' = 'info') {
-    this.toasts.push({ text, kind, t: performance.now() });
-    if (this.run) this.run.log.push({ t: this.run.wave, text, kind });
-    if (this.toasts.length > 6) this.toasts.shift();
+  toast(text: string, kind: ToastKind = 'info', tier: Tier = defaultTier(kind), key?: string) {
+    if (this.run) { this.run.log.push({ t: this.run.wave, text, kind }); if (this.run.log.length > 200) this.run.log.shift(); }
+    if (tier === 0) return;
+    this.notifier.push(text, kind, tier, performance.now(), key);
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
+    this.notifier.clear();
+    const pm = prog(this.meta);
+    const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
     this.biome = 'barrows';
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined);
     this.world = new World(this.map, seed);
@@ -99,11 +117,15 @@ export class Game {
       mana: 40, draft: null, rerolls: 0, greed: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
+      laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
+      master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null,
     };
-    const ad = ascensionDiff(this.run.ascension);
-    this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul, speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
+    this.applyLoadout();
+    const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
+    this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
+    if (this.run.keystoneFinds > 0) this.offerKeystone();
     while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
     if (opts.startWave && opts.startWave > 1) {
       this.run.wave = opts.startWave - 1;
@@ -119,7 +141,7 @@ export class Game {
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
     const plan = planWave(n, seed, greed);
-    const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0);
+    const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
     if (bounty > 0) {
       const rnd = mulberry32(seed + n * 911);
       const specials = [AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten, AFFIX.shielded];
@@ -167,7 +189,8 @@ export class Game {
     {
       const ad = ascensionDiff(r.ascension), ramp = Math.min(1, n / 6);
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
-      this.world.diff = { hp: lerp1(ad.hp) * (r.road === 'blood' ? 1.25 : 1), speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1), leak: lerp1(ad.leak), adapt: ad.adapt };
+      const pe = pactEffects(r.pacts);
+      this.world.diff = { hp: lerp1(ad.hp) * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
     }
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);
@@ -177,7 +200,7 @@ export class Game {
     r.phase = 'wave';
     r.waveTime = 0;
     r.wave = n;
-    this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info');
+    this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info', plan.boss ? 3 : 0);
     this.emit();
   }
 
@@ -187,7 +210,7 @@ export class Game {
     const bonus = Math.round(30 + this.run.wave * 8);
     this.world.gold += bonus;
     this.run.mana = Math.min(300, this.run.mana + 15);
-    this.toast(`Called early: +${bonus} gold`, 'good');
+    this.toast(`Called early: +${bonus} gold`, 'good', 1, 'early');
     this.finishWave(true);
     this.startWave();
   }
@@ -202,7 +225,7 @@ export class Game {
     const r = this.run;
     const adapted = adaptResistances(this.world);
     r.adapted = adapted;
-    if (adapted && !silent) this.toast(`The horde adapts: +10% ${adapted} resistance`, 'bad');
+    if (adapted && !silent) this.toast(`The horde adapts: +10% ${adapted} resistance`, 'bad', 0);
     r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
@@ -216,10 +239,10 @@ export class Game {
       const inc = this.smelterIncome();
       for (const m of this.world.smelters) { m.paid += inc; this.world.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); }
       this.world.gold += inc * this.world.smelters.length;
-      if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good');
+      if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good', 0);
     }
     const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
-    if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good'); }
+    if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good', 0); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
       r.phase = 'victory';
       this.endRun(true);
@@ -228,14 +251,18 @@ export class Game {
     if (r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES) {
       const biomes: BiomeId[] = ['barrows', 'frost', 'inferno'];
       this.biome = biomes[Math.min(2, r.wave / WAVES_PER_ACT)];
-      this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic');
+      this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic', 2);
     }
     if (!silent) {
       const actEnd = r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES;
       r.rerolls = 0;
-      if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave); }
+      if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
       else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road offers no spoils: +${gg} gold`, 'info'); }
-      else { r.phase = 'draft'; r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, 0, ascensionDiff(r.ascension).draftCards); }
+      else { r.phase = 'draft'; r.draft = this.rollSpoils(0); }
+      // Keystone pity: a run never goes more than KEYSTONE_DRY_WAVES waves without a find
+      if (this.world.keystonesThisWave > 0) r.ksDry = 0;
+      else if (++r.ksDry >= KEYSTONE_DRY_WAVES && r.wave >= 2) { r.ksDry = 0; r.keystoneFinds++; this.toast('The Foundry distils a Keystone from the fallen', 'epic', 3, 'keystone'); }
+      if (r.keystoneFinds > 0 && !r.keystoneOffer) this.offerKeystone();
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed);
     this.autosave();
@@ -257,8 +284,8 @@ export class Game {
     const c = r.draft?.[i];
     if (!c) return;
     switch (c.kind) {
-      case 'part': r.unlocked.add(c.id); this.toast(`New rune: ${c.id.split(':')[1]}`, 'good'); break;
-      case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic'); break;
+      case 'part': r.unlocked.add(c.id); this.toast(`New rune: ${c.id.split(':')[1]}`, 'good', 0); break;
+      case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
       case 'gold': this.world.gold += c.amount; break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
       case 'ability': r.mana = Math.min(300, r.mana + c.amount); break;
@@ -280,11 +307,11 @@ export class Game {
       for (let k = 0; k < 2; k++) {
         const pool = RELICS.filter((x) => !r.relics.includes(x.id));
         const rel = pool[Math.floor(rnd() * pool.length)];
-        if (rel) { r.relics.push(rel.id); rel.apply(w); this.toast(`Relic: ${rel.name}`, 'epic'); }
+        if (rel) { r.relics.push(rel.id); rel.apply(w); this.toast(`Relic: ${rel.name}`, 'epic', 2, 'hollow-relic'); }
       }
       w.recompileAll();
     }
-    this.toast(`You take ${ROADS[id].name}`, 'epic');
+    this.toast(`You take ${ROADS[id].name}`, 'epic', 0);
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
@@ -298,34 +325,43 @@ export class Game {
         if (rel) { r.relics.push(rel.id); rel.apply(w); w.recompileAll(); this.toast(`The altar drinks deep. Relic: ${rel.name}`, 'epic'); }
         break;
       }
-      case 'bounty': r.bounty += 6; this.toast('A bounty is posted: 6 champions march next wave', 'bad'); break;
+      case 'bounty': r.bounty += 6; this.toast('A bounty is posted: 6 champions march next wave', 'bad', 0); break;
       case 'tithe': {
         w.gold = Math.floor(w.gold / 2);
         for (const t of w.towers) if (t.level < 10) { t.level++; w.recompile(t); this.discover(t); w.events.push({ t: 'levelup', towerId: t.id }); }
-        this.toast('The Forge accepts the tithe: every tower +1 level', 'epic');
+        this.toast('The Forge accepts the tithe: every tower +1 level', 'epic', 0);
         break;
       }
-      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: the horde swells', 'bad'); break;
+      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: the horde swells', 'bad', 0); break;
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
-  rerollCost() { return 25 * Math.pow(2, this.run.rerolls); }
+  rerollCost() { return pactEffects(this.run.pacts, this.run.keepsakes).flatReroll ? 25 : 25 * Math.pow(2, this.run.rerolls); }
+  canReroll() { return !pactEffects(this.run.pacts).noReroll; }
   reroll() {
     const r = this.run;
     const cost = this.rerollCost();
-    if (this.world.gold < cost || !r.draft) return;
+    if (this.world.gold < cost || !r.draft || !this.canReroll()) return;
     this.world.gold -= cost;
     r.rerolls++;
-    r.draft = rollDraft(r.seed, r.wave, r.unlocked, r.relics, r.rerolls, ascensionDiff(r.ascension).draftCards);
+    r.draft = this.rollSpoils(r.rerolls);
     this.emit();
   }
+  /** a draft that never offers Law-banned runes or runes still sealed in the Foundry */
+  private rollSpoils(rerolls: number) {
+    const r = this.run;
+    const hidden = new Set(r.unlocked);
+    for (const k of r.banned) hidden.add(k);
+    for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
+    return rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards);
+  }
   skipDraft() {
-    const g = 60 + this.run.wave * 15;
+    const g = (60 + this.run.wave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
     this.world.gold += g;
     this.run.draft = null;
     this.run.phase = 'build';
-    this.toast(`Scrapped the offer for ${g} gold`, 'info');
+    this.toast(`Scrapped the offer for ${g} gold`, 'info', 0);
     this.emit();
   }
 
@@ -342,13 +378,14 @@ export class Game {
   smelterIncome() { return 25 + 10 * Math.max(1, this.run.wave); }
   placeSmelter(x: number, z: number): boolean {
     const w = this.world;
+    if (pactEffects(this.run.pacts).noSmelter) { this.toast('Cold Furnace pact: smelters cannot be built', 'bad'); return false; }
     if (w.smelters.length >= 4) { this.toast('At most 4 smelters', 'bad'); return false; }
     if (!this.canPlace(x, z)) { this.toast('Smelters need open buildable ground', 'bad'); return false; }
     const cost = this.smelterCost();
     if (w.gold < cost) { this.toast(`A smelter costs ${cost} gold`, 'bad'); return false; }
     w.gold -= cost;
     w.smelters.push({ id: w.smelterId++, x, z, paid: 0 });
-    this.toast(`Smelter raised: +${this.smelterIncome()} gold after each wave`, 'good');
+    this.toast(`Smelter raised: +${this.smelterIncome()} gold after each wave`, 'good', 0);
     this.emit();
     return true;
   }
@@ -374,7 +411,7 @@ export class Game {
       if (!this.meta.evolutions.includes(evo.id)) {
         this.meta.evolutions.push(evo.id);
         saveMeta(this.meta);
-        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic');
+        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 3);
       }
     }
   }
@@ -387,7 +424,7 @@ export class Game {
     const refund = Math.round(this.invested(t) * (t.wrecked ? 0.25 : this.run.phase === 'wave' ? 0.6 : 0.8));
     this.world.gold += refund;
     this.world.removeTower(id);
-    this.toast(`Sold for ${refund} gold`);
+    this.toast(`Sold for ${refund} gold`, 'info', 0);
     this.emit();
   }
 
@@ -428,6 +465,7 @@ export class Game {
   graft(aId: number, bId: number): boolean {
     const a = this.world.towerById(aId), b = this.world.towerById(bId);
     if (!a || !b || a === b) return false;
+    if (this.run.banned.includes('act:graft')) { this.toast('Purist’s Creed: grafting is forbidden', 'bad'); return false; }
     if (this.world.gold < this.graftCost()) { this.toast('Grafting needs 120 gold', 'bad'); return false; }
     this.world.gold -= this.graftCost();
     const mods = [...a.recipe.mods, ...b.recipe.mods].slice(0, a.stats.slots + 2) as ModId[];
@@ -438,7 +476,7 @@ export class Game {
     this.world.removeTower(bId);
     this.world.recompileAll();
     this.discover(a);
-    this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic');
+    this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic', 0);
     this.emit();
     return true;
   }
@@ -470,7 +508,7 @@ export class Game {
     if (w.gold < cost) { this.toast(`A militia post costs ${cost} gold`, 'bad'); return false; }
     w.gold -= cost;
     w.placePost(x, z, this.postHp(), this.postDmg());
-    this.toast('Militia muster on the road', 'good');
+    this.toast('Militia muster on the road', 'good', 0);
     this.emit();
     return true;
   }
@@ -492,11 +530,13 @@ export class Game {
     const t = this.world.towerById(id);
     const r = this.run;
     if (!t || !CORE_BY_ID[coreId] || !(r.cores[coreId] > 0) || (t.cores?.length ?? 0) >= CORE_SLOTS) return;
+    const ks = CORE_BY_ID[coreId];
+    if (ks.fits && !ks.fits(t.recipe)) { this.toast(`${ks.name} fits ${ks.fitsText?.toLowerCase() ?? 'other towers'}`, 'bad'); return; }
     r.cores[coreId]--;
     t.cores = [...(t.cores ?? []), coreId];
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
-    this.toast(`${CORE_BY_ID[coreId].icon} ${CORE_BY_ID[coreId].name} grafted: ${CORE_BY_ID[coreId].blurb}`, 'epic');
+    this.toast(`${ks.icon} ${ks.name} socketed: ${ks.blurb}`, 'epic', 0);
     this.emit();
   }
 
@@ -508,7 +548,7 @@ export class Game {
     t.specs = [...(t.specs ?? []), specId];
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
-    this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic');
+    this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic', 0);
     this.emit();
   }
 
@@ -587,19 +627,18 @@ export class Game {
     const killsBefore = this.world.stats.kills;
     for (let s = 0; s < steps; s++) this.world.tick(dt / steps);
     const kills = this.world.stats.kills - killsBefore;
-    while (this.world.announcements.length) this.toast(this.world.announcements.shift()!, 'epic');
+    while (this.world.announcements.length) { const text = this.world.announcements.shift()!; const c = classifyAnnouncement(text); this.toast(text, c.kind, c.tier, c.key); }
     while (this.world.coreDrops.length) {
-      const c = this.world.coreDrops.shift()!;
-      r.cores[c.id] = (r.cores[c.id] ?? 0) + 1;
-      const info = CORE_BY_ID[c.id];
-      if (info) this.toast(`${info.icon} Harvested ${info.name} — socket it into a tower`, 'good');
+      this.world.coreDrops.shift();
+      r.keystoneFinds++;
+      this.toast(r.keystoneFinds > 1 ? `${r.keystoneFinds} Keystones found — choose after the wave` : 'Keystone found — choose one after the wave', 'epic', 3, 'keystone');
     }
     r.mana = Math.min(300, r.mana + (kills * 0.12 + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
       if (this.world.lives <= 0) { r.phase = 'defeat'; this.endRun(false); this.emit(); return; }
       if (!this.world.waveActive()) {
-        this.toast(`Wave ${r.wave} cleared`, 'good');
+        this.toast(`Wave ${r.wave} cleared`, 'good', 0);
         this.finishWave();
         this.emit();
       }
@@ -611,11 +650,11 @@ export class Game {
   private endRun(win: boolean) {
     const r = this.run;
     const bonus = win ? 100 : 0;
-    const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence;
+    const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence * (1 + HEAT_ESSENCE * heatOf(r.pacts));
     const earned = Math.round((r.essence + bonus) * mul);
     if (win && r.ascension >= this.meta.ascension && r.ascension < MAX_ASCENSION) {
       this.meta.ascension = r.ascension + 1;
-      this.toast(`Ascension ${r.ascension + 1} unlocked: ${ASCENSIONS[r.ascension].name}`, 'epic');
+      this.toast(`Ascension ${r.ascension + 1} unlocked: ${ASCENSIONS[r.ascension].name}`, 'epic', 0);
     }
     if (r.daily) this.meta.daily[r.daily] = Math.max(this.meta.daily[r.daily] ?? 0, win ? TOTAL_WAVES + 1 : r.wave);
     if (win && r.ascension >= 5) this.meta.achievements = [...new Set([...this.meta.achievements, 'Ascendant'])];
@@ -625,6 +664,8 @@ export class Game {
     this.meta.totalKills += this.world.stats.kills;
     if (win) this.meta.wins++;
     this.unlockAchievements();
+    const s = this.world.stats;
+    r.recap = recordRun(this.meta, { wave: r.wave, win, shatters: s.shatters, gold: s.goldEarned, kills: s.kills, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length }, earned);
     saveMeta(this.meta);
     try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   }
@@ -661,6 +702,8 @@ export class Game {
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, hitStop: this.hitStop, world: w.snapshot(),
+        laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken, ksDry: r.ksDry, ksPity: w.keystonePity,
+        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes,
       }));
     } catch { /* ignore */ }
   }
@@ -672,12 +715,16 @@ export class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const s = JSON.parse(raw);
-      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined });
+      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined, loadout: { master: s.master ?? 'engineer', pacts: s.pacts ?? [], keepsakes: s.keepsakes ?? [] } });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
       r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
+      r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
+      r.keystonesTaken = s.keystonesTaken ?? 0; r.ksDry = s.ksDry ?? 0; w.keystonePity = s.ksPity ?? 0;
+      w.laws = [...r.laws];
+      for (const id of r.laws) CORE_BY_ID[id]?.swear?.(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
       this.biome = s.biome;
@@ -707,8 +754,85 @@ export class Game {
     }
   }
 
+  // ------------------------------------------------------------------ Keystones
+  /** turn one pending find into a 1-of-N choice */
+  private offerKeystone() {
+    const r = this.run;
+    if (r.keystoneFinds <= 0 || r.keystoneOffer) return;
+    const rnd = mulberry32(r.seed * 31 + r.wave * 7717 + r.keystonesTaken * 131 + r.keystoneFinds);
+    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices);
+    const pm = prog(this.meta);
+    for (const id of r.keystoneOffer) if (!pm.seenKeystones.includes(id)) pm.seenKeystones.push(id);
+    saveMeta(this.meta);
+  }
+
+  /** take Keystone `i` from the offer: a Socket goes to the satchel, a Law is sworn at once. -1 melts it for Essence. */
+  chooseKeystone(i: number) {
+    const r = this.run, w = this.world;
+    const id = r.keystoneOffer?.[i];
+    if (!r.keystoneOffer) return;
+    r.keystoneOffer = null;
+    r.keystoneFinds = Math.max(0, r.keystoneFinds - 1);
+    const ks = id ? CORE_BY_ID[id] : undefined;
+    if (!ks) { r.essence += 6; this.toast('The Keystone melts into Essence', 'info', 0); }
+    else {
+      r.keystonesTaken++;
+      if (ks.kind === 'socket') { r.cores[id!] = (r.cores[id!] ?? 0) + 1; this.toast(`${ks.name}: select a tower to socket it`, 'good', 1, 'socket-hint'); }
+      else {
+        r.laws.push(ks.id);
+        w.laws = [...r.laws];
+        ks.swear?.(w);
+        for (const b of ks.bans ?? []) { r.unlocked.delete(b); if (!r.banned.includes(b)) r.banned.push(b); }
+        r.blueprints = r.blueprints.map((b) => this.sanitize(b));
+        w.recompileAll();
+        this.toast(`Law sworn: ${ks.name}`, 'epic', 0);
+      }
+    }
+    if (r.keystoneFinds > 0) this.offerKeystone();
+    this.autosave();
+    this.emit();
+  }
+
+  /** rework a blueprint so it only uses runes this run still allows (after a Law or a Master's ban) */
+  sanitize(b: Recipe): Recipe {
+    const un = this.run.unlocked, ok = (cat: string, id: string) => un.has(partKey(cat as 'mod', id));
+    const firstOf = <T extends string>(cat: string, all: readonly T[], cur: T) => ok(cat, cur) ? cur : all.find((x) => ok(cat, x)) ?? cur;
+    const out: Recipe = { ...b, mods: b.mods.filter((m) => ok('mod', m)) };
+    out.delivery = firstOf('delivery', ALL_DELIVERIES, b.delivery);
+    out.element = firstOf('element', ALL_ELEMENTS, b.element);
+    if (out.when !== 'none' && (!ok('when', out.when) || !ok('what', out.what))) { out.when = 'none'; out.what = 'nova'; }
+    return out;
+  }
+
+  /** Master, Pacts and Keepsakes chosen in the Foundry (run once from newRun) */
+  private applyLoadout() {
+    const r = this.run, w = this.world;
+    const m = MASTER_BY_ID[r.master] ?? MASTER_BY_ID.engineer;
+    for (const k of m.parts ?? []) r.unlocked.add(k);
+    for (const b of m.bans ?? []) { r.unlocked.delete(b); r.banned.push(b); }
+    for (const id of m.relics ?? []) { const rel = RELIC_BY_ID[id]; if (rel) { r.relics.push(id); rel.apply(w); } }
+    if (m.gold) w.gold += m.gold;
+    if (m.slots) w.bonuses.extraSlots += m.slots;
+    const pe = pactEffects(r.pacts);
+    const dLives = (m.maxLives ?? 0) + pe.maxLives;
+    if (dLives) { w.maxLives += dLives; w.lives = Math.min(w.lives, w.maxLives); }
+    if (m.blueprints) {
+      const ok = m.blueprints.filter((b) => this.recipeUnlocked(b));
+      if (ok.length) r.blueprints = ok.map((b) => ({ ...b, mods: [...b.mods] }));
+    } else r.blueprints = r.blueprints.map((b) => this.sanitize(b));
+    if (r.keepsakes.includes('locket')) r.keystoneFinds++;
+    if (r.keepsakes.includes('notes')) {
+      const cand = SEALED_PARTS.concat(['mod:bounce', 'mod:return', 'mod:orbit', 'mod:homing', 'mod:giant', 'element:arcane', 'element:poison', 'element:gravity', 'delivery:beam', 'delivery:mine'])
+        .filter((k) => !r.unlocked.has(k) && !r.banned.includes(k));
+      const k = cand[Math.floor(mulberry32(r.seed * 3 + 1)() * cand.length)];
+      if (k) r.unlocked.add(k);
+    }
+    w.recompileAll();
+  }
+
   // ------------------------------------------------------------------ meta
   buyMetaUnlock(key: string, cost: number) {
+    if (!partKnown(this.meta, key)) return;
     if (this.meta.essence < cost || this.meta.unlocked.includes(key)) return;
     this.meta.essence -= cost;
     this.meta.unlocked.push(key);

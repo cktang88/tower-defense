@@ -1,7 +1,7 @@
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { CORES, CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, socketsHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -40,22 +40,13 @@ export interface UIState {
   grafting: number | null; // source tower id
   forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number }; tab?: ForgeTab; preview?: string | null } | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
-  codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements';
+  codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
   root: HTMLElement;
-  private coreHTML(t: Tower) {
-    const r = this.game.run;
-    const have = (t.cores ?? []).map((id) => CORE_BY_ID[id]).filter(Boolean);
-    const slots = Array.from({ length: CORE_SLOTS }, (_, k) => have[k]
-      ? `<span class="core-slot full" title="${esc(have[k].name + ': ' + have[k].blurb)}">${icon('c-' + have[k].id)}</span>`
-      : '<span class="core-slot" title="Empty core socket"></span>').join('');
-    const inv = have.length < CORE_SLOTS ? CORES.filter((c) => (r.cores[c.id] ?? 0) > 0).map((c) =>
-      `<button class="core-btn" data-act="core" data-arg="${c.id}" style="color:${c.color}" title="Socket ${esc(c.name)}: ${esc(c.blurb)}">${icon('c-' + c.id)}<small>×${r.cores[c.id]}</small></button>`).join('') : '';
-    return `<div class="cores"><span class="lbl">Cores</span>${slots}${inv ? `<span class="lbl">socket:</span>${inv}` : ''}</div>`;
-  }
+  private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
@@ -96,6 +87,7 @@ export class UI {
       (STACKED.includes(id) ? stack : root).appendChild(el);
       this.els[id] = el;
     }
+    this.els.chronicle = root.appendChild(Object.assign(document.createElement('div'), { id: 'chronicle' })); // quiet run log (ui/meta.ts)
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
@@ -151,7 +143,9 @@ export class UI {
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
     for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'heropanel', 'help']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
+    this.show('chronicle', inGame && !over);
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
+    this.set('chronicle', chronicleHTML(g));
     const w = g.world, r = g.run;
 
     // ---------------- top bar
@@ -172,9 +166,7 @@ export class UI {
     void lifeFrac;
 
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}">${icon('e-' + e)} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
-    const rel = r.relics.map((id) => `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relic:${id}">${icon('r-' + id)} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
-    const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-    const coreChip = coreN ? `<span class="chip remind" style="color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">${icon('core')} ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
+    const coreChip = noticeChipsHTML(g), rel = ''; // Keystones, Laws and relics fold into counters (ui/meta.ts)
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
     const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
@@ -315,10 +307,8 @@ export class UI {
       + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''),
       Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
-    // ---------------- toasts
-    const now = performance.now();
-    g.toasts = g.toasts.filter((t) => now - t.t < 4500);
-    this.set('toasts', g.toasts.filter((t, i, all) => !all.slice(i + 1).some((u) => u.text === t.text)).map((t) => `<div class="toast ${t.kind}">${TOAST_ICON[t.kind] ? icon(TOAST_ICON[t.kind]) : ''}${esc(stripGlyph(t.text))}</div>`).join(''));
+    // ---------------- toasts: tiered, merged and rate-limited by game/notify.ts
+    this.set('toasts', toastsHTML(g, performance.now()));
 
     // ---------------- contextual tutorial (first runs only)
     let tut = '';
@@ -342,12 +332,13 @@ export class UI {
     let html = '';
     if (st.screen === 'menu') html = this.menuHTML();
     else if (st.screen === 'codex') html = this.codexHTML();
-    else if (st.screen === 'foundry') html = this.foundryHTML();
+    else if (st.screen === 'foundry') html = foundryHTML(g);
     else if (st.screen === 'settings') html = this.settingsHTML();
     else if (st.screen === 'help') html = this.helpHTML();
     else if (st.screen === 'maps') html = this.mapsHTML();
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
     else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = this.endHTML();
+    else if (g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = this.forgeHTML();
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
   }
@@ -361,6 +352,7 @@ export class UI {
       <div class="panel ornate menu-plate"><div class="col">
         ${g.hasSave() ? `<button class="btn primary" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
         <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
+        ${menuLoadoutHTML(g)}
         ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
           <button class="btn small" data-act="asc" data-arg="-1">−</button>
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
@@ -403,7 +395,7 @@ export class UI {
         <li><b>Smelters (K)</b>: build on open ground; each pours gold after every wave (more each wave). Max 4.</li>
         <li><b>Militia (M)</b>: click a road to post three spearmen who hold the line and return after falling.</li>
         <li><b>Palisades (B)</b>: click a road to throw up a spiked wall. The horde must batter through it while your towers fire. Walls mend between waves; each one costs more.</li>
-        <li><b>Harvest</b> elite champions for <b>Cores</b> and socket two into any tower. At levels 3/6/9 towers <b>specialise</b>.</li>
+        <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
         <li>Gravity throws enemies; throw them into the <b>chasm</b> for double gold. Frozen enemies <b>shatter</b>. Venom <b>spreads</b>. Fire <b>catches</b>.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
@@ -424,22 +416,6 @@ export class UI {
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
-  private foundryHTML() {
-    const g = this.game, m = g.meta;
-    const items = ALL_PART_IDS.map((k) => {
-      const p = partInfo(k)!;
-      const owned = m.unlocked.includes(k);
-      const cost = metaCost(k);
-      return `<div class="rune r${p.rarity} ${owned ? 'sel' : ''}" data-act="${owned ? '' : 'meta'}" data-arg="${k}" data-tip="part:${k}">
-        <span class="g">${partIcon(k)}</span><span>${esc(p.name)}<br><small style="color:var(--txt2)">${CAT_LABEL[partCategory(k)]}</small></span>
-        <span class="c">${owned ? icon('check') : `${cost} ${icon('essence')}`}</span></div>`;
-    }).join('');
-    return `<div class="panel" data-screen style="width:900px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
-      <h1>The Foundry</h1>
-      <p class="lore" style="text-align:center">Spend Essence (${icon('essence')} ${m.essence}) to make runes available at the start of every run. Essence is earned every run, win or lose.</p>
-      <div class="meta-grid">${items}</div></div>`;
-  }
-
   private codexHTML() {
     const g = this.game, m = g.meta, tab = this.state.codexTab;
     let body = '';
@@ -452,9 +428,10 @@ export class UI {
       const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
       body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${icon('achievement')} ${a}</b></div>`).join('');
     }
+    if ((META_CODEX_TABS as readonly string[]).includes(tab)) body = codexBodyHTML(g, tab);
     return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Codex</h1>
-      <div class="tabs">${(['evolutions', 'enemies', 'relics', 'runes', 'achievements'] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
+      <div class="tabs">${(['evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
       <div class="codex-grid" style="max-height:62vh;overflow:auto">${body}</div></div>`;
   }
 
@@ -491,7 +468,7 @@ export class UI {
   private endHTML() {
     const g = this.game, r = g.run, s = g.world.stats;
     const win = r.phase === 'victory';
-    return `<div class="panel parch" data-screen style="width:660px"><h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
+    return `<div class="panel parch mt-end" data-screen style="width:960px"><h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
       <p class="lore" style="text-align:center">${win ? 'The Warlords are ash. The Foundry endures… for now.' : `The horde broke through on wave ${r.wave}.`}</p>
       <div class="endstats">
         <span>Waves survived</span><span>${r.wave}</span>
@@ -507,6 +484,7 @@ export class UI {
         <span>Relics</span><span>${r.relics.length}</span>
         <span>Essence earned</span><span>${icon('essence')} ${r.essence}</span>
       </div>
+      ${recapHTML(g)}
       ${this.analyticsHTML()}
       <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">${icon('reroll')} Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
   }
@@ -717,6 +695,7 @@ export class UI {
       case 'skipdraft': g.skipDraft(); break;
       case 'endless': g.continueEndless(); break;
       case 'forge-close': st.forge = null; break;
+      default: handleMetaAct(g, act, arg); break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-tab': st.forge!.tab = arg as ForgeTab; st.forge!.preview = null; break;
       case 'pick': {
         const f = st.forge!;
@@ -807,6 +786,7 @@ export class UI {
     if (kind === 'kw') { const k = KEYWORDS[id]; if (k) html = `<div class="tt-head r0"><span>${esc(k.name)}</span></div><div class="tt-type">Keyword</div><i class="rule"></i><div class="tt-body">${esc(k.text)}</div>`; }
     if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
+    if (!html) html = metaTipHTML(this.game, kind, id, tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb), 'Click, then click the battlefield.'); }
     if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);

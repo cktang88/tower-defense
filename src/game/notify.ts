@@ -1,0 +1,111 @@
+// Notification budget: decides which game messages become on-screen toasts and which only reach the
+// quiet Chronicle (run log). Pure and clock-injected so it can be unit tested.
+//
+// Tiers
+//   0 log       never toasted: routine bookkeeping (wave cleared, interest, the relic you just clicked)
+//   1 info      toasted only if the budget allows within a moment; otherwise just logged
+//   2 major     decision-relevant: queued and shown at most one per TOAST_GAP_MS, merged with repeats
+//   3 critical  boss beats, a Keystone found, an evolution: skips the queue gap (still max MAX_VISIBLE)
+//   'feedback'  the answer to a player's own click ("Not enough gold"): shown at once, replaces the last one
+//
+// Repeats merge by key: three bridges collapsing inside a few seconds is one toast reading "×3".
+
+export type ToastKind = 'info' | 'good' | 'bad' | 'epic';
+export type Tier = 0 | 1 | 2 | 3 | 'feedback';
+
+export interface Toast { text: string; kind: ToastKind; t: number; count: number; key: string; tier: Tier }
+
+export const TOAST_GAP_MS = 2000;
+export const MAX_VISIBLE = 3;
+export const TOAST_LIFE_MS = 4500;
+const FEEDBACK_LIFE_MS = 2600;
+const INFO_PATIENCE_MS = 1500; // an info toast that cannot show this soon is dropped to the log
+const MAJOR_PATIENCE_MS = 9000;
+const MERGE_WINDOW_MS = 6000;
+/** once a key has been on screen, repeats inside this window (by tier) only reach the log:
+ *  five juggernauts roaring is one toast, a bridge collapsing every few seconds is one a minute */
+export const KEY_COOLDOWN_MS: Record<string, number> = { 1: 60000, 2: 30000, 3: 12000, feedback: 0 };
+
+export class Notifier {
+  visible: Toast[] = [];
+  queue: Toast[] = [];
+  private lastShown = -1e9;
+  private keyShown = new Map<string, number>();
+  /** total toasts actually put on screen (merges do not count) */
+  shown = 0;
+
+  push(text: string, kind: ToastKind, tier: Tier, now: number, key = text) {
+    if (tier === 0) return;
+    // merge with a live or queued toast of the same key
+    const live = this.visible.find((v) => v.key === key && now - v.t < MERGE_WINDOW_MS);
+    if (live) { live.count++; live.text = text; live.t = Math.max(live.t, now - TOAST_LIFE_MS * 0.4); return; }
+    const q = this.queue.find((v) => v.key === key);
+    if (q) { q.count++; q.text = text; return; }
+    if (now - (this.keyShown.get(key) ?? -1e9) < KEY_COOLDOWN_MS[tier]) return;
+    const toast: Toast = { text, kind, t: now, count: 1, key, tier };
+    if (tier === 'feedback') {
+      this.visible = this.visible.filter((v) => v.tier !== 'feedback');
+      this.show(toast, now, false);
+      return;
+    }
+    this.queue.push(toast);
+    this.queue.sort((a, b) => rank(b.tier) - rank(a.tier) || a.t - b.t);
+    this.pump(now);
+  }
+
+  /** expire old toasts and promote queued ones under the rate limit; returns what is on screen */
+  pump(now: number): Toast[] {
+    this.visible = this.visible.filter((v) => now - v.t < (v.tier === 'feedback' ? FEEDBACK_LIFE_MS : TOAST_LIFE_MS));
+    this.queue = this.queue.filter((q) => now - q.t < (q.tier === 1 ? INFO_PATIENCE_MS : MAJOR_PATIENCE_MS));
+    while (this.queue.length) {
+      const next = this.queue[0];
+      const critical = next.tier === 3;
+      if (!critical && now - this.lastShown < TOAST_GAP_MS) break;
+      if (this.visible.length >= MAX_VISIBLE) {
+        if (!critical) break;
+        // a critical toast evicts the oldest, least important one
+        const victim = [...this.visible].sort((a, b) => rank(a.tier) - rank(b.tier) || a.t - b.t)[0];
+        if (rank(victim.tier) >= 3) break;
+        this.visible = this.visible.filter((v) => v !== victim);
+      }
+      this.queue.shift();
+      this.show(next, now, true);
+    }
+    return this.visible;
+  }
+
+  private show(t: Toast, now: number, rated: boolean) {
+    t.t = now;
+    this.keyShown.set(t.key, now);
+    this.visible.push(t);
+    if (this.visible.length > MAX_VISIBLE) this.visible.shift();
+    if (rated) this.lastShown = now;
+    this.shown++;
+  }
+
+  clear() { this.visible = []; this.queue = []; this.keyShown.clear(); this.lastShown = -1e9; }
+}
+
+const rank = (t: Tier) => (t === 'feedback' ? 2.5 : t);
+
+/** Tiers for the free-text announcements the simulation pushes (world.announcements). */
+const WORLD_RULES: { re: RegExp; tier: Tier; key: string; kind: ToastKind }[] = [
+  { re: /LAST STAND — the Foundry erupts/i, tier: 3, key: 'heart-stand', kind: 'epic' },
+  { re: /War Cry/i, tier: 2, key: 'warcry', kind: 'bad' },
+  { re: /makes a Last Stand/i, tier: 2, key: 'boss-stand', kind: 'bad' },
+  { re: /bridge collapses/i, tier: 1, key: 'bridge', kind: 'bad' },
+  { re: /tower has been wrecked/i, tier: 2, key: 'wrecked', kind: 'bad' },
+  { re: /Golem has crumbled/i, tier: 2, key: 'golem-down', kind: 'bad' },
+  { re: /barricade has been smashed/i, tier: 1, key: 'barricade', kind: 'bad' },
+  { re: /rebuilt a bridge|reforms at the gate|reaches level/i, tier: 0, key: 'routine', kind: 'info' },
+];
+
+export function classifyAnnouncement(text: string): { tier: Tier; key: string; kind: ToastKind } {
+  for (const r of WORLD_RULES) if (r.re.test(text)) return { tier: r.tier, key: r.key, kind: r.kind };
+  return { tier: 2, key: text, kind: 'epic' };
+}
+
+/** default tier for a game.toast() call that did not name one */
+export function defaultTier(kind: ToastKind): Tier {
+  return kind === 'bad' ? 'feedback' : kind === 'epic' ? 2 : 1;
+}

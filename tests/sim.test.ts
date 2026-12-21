@@ -165,19 +165,23 @@ test('bosses change phase at 66% and 33% health', () => {
   assert.equal(w.announcements.length, 2);
 });
 
-test('elites drop harvestable cores that graft onto towers', async () => {
-  const { coreForAffix, CORE_BY_ID } = await import('../src/sim/cores');
+test('elites roll for rare Keystones (pity-timed, capped per wave); bosses always yield one', async () => {
+  const { coreForAffix, CORE_BY_ID, KEYSTONE_MAX_PER_WAVE } = await import('../src/sim/cores');
   const { AFFIX } = await import('../src/sim/enemies');
-  assert.equal(coreForAffix(AFFIX.champion, 0.5), 'champion');
-  assert.equal(coreForAffix(AFFIX.champion | AFFIX.molten, 0.9), 'molten');
+  assert.equal(coreForAffix(AFFIX.champion | AFFIX.molten, 0.9), 'pyreheart');
   const map = generateMap(7);
   const w = new World(map, 7);
-  const i = w.spawn(ENEMY_INDEX.orc, 0, AFFIX.champion | AFFIX.hasted, 1, 30);
-  w.hurt(i, 1e9, 'arcane', 0, false, 1);
-  w.tick(1 / 30);
-  assert.equal(w.coreDrops.length, 1);
-  assert.equal(w.coreDrops[0].id, 'hasted');
-  assert.ok(CORE_BY_ID.hasted);
+  w.beginWave(7, 1);
+  for (let k = 0; k < 60; k++) { const i = w.spawn(ENEMY_INDEX.orc, 0, AFFIX.champion | AFFIX.hasted, 1, 30); w.hurt(i, 1e9, 'arcane', 0, false, 1); w.tick(1 / 30); }
+  assert.equal(w.essenceDrops, 60, 'every elite still pays essence');
+  assert.equal(w.coreDrops.length, KEYSTONE_MAX_PER_WAVE, '60 elites still yield at most the per-wave cap');
+  assert.ok(CORE_BY_ID.splinter && CORE_BY_ID.hydralaw);
+  w.coreDrops.length = 0;
+  w.beginWave(7, 2);
+  const b = w.spawn(ENEMY_INDEX.boss, 0, 0, 1, 30);
+  w.hurt(b, 1e12, 'arcane', 0, false, 1);
+  for (let k = 0; k < 90 && w.eAlive[b]; k++) w.tick(1 / 30);
+  assert.equal(w.coreDrops.length, 1, 'a boss always drops a Keystone');
 });
 
 test('blasts collapse bridges: enemies on the span fall, others wait, then it is rebuilt', () => {

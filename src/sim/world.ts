@@ -3,7 +3,7 @@
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
 import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
-import { CORE_BY_ID, coreForAffix } from './cores';
+import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
 import { compileRecipe, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
@@ -226,8 +226,13 @@ export class World implements HordeView {
   waveDamage = newDmgRecord();
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   spawnClock = 0;
-  essenceDrops = 0; // elite cores harvested this wave
-  coreDrops: { id: string; x: number; z: number }[] = []; // harvested cores for the game layer
+  essenceDrops = 0; // elites slain this wave (essence for the meta layer)
+  coreDrops: { id: string; x: number; z: number }[] = []; // Keystone finds for the game layer (rare, pity-timed)
+  /** elite kills since the last Keystone find (pity timer; carried across waves) */
+  keystonePity = 0;
+  keystonesThisWave = 0;
+  /** sworn Keystone Laws: per-tower effects applied in recompile */
+  laws: string[] = [];
 
   private tmpP = { x: 0, z: 0, tx: 0, tz: 0 };
   private tmpE: Vec3 = { x: 0, y: 0, z: 0 };
@@ -1127,10 +1132,10 @@ export class World implements HordeView {
     if (g >= 5 || champion) this.events.push({ t: 'gold', x, y: y + def.height, z, amount: Math.round(g) });
     this.stats.kills++;
     if (fell) this.stats.fellToDeath++;
-    if (champion) {
-      this.essenceDrops++;
-      const core = coreForAffix(this.eAffix[i], this.rnd());
-      if (core) { this.coreDrops.push({ id: core, x, z }); this.events.push({ t: 'gold', x, y, z, amount: 0 }); }
+    const boss = def.kind === 'boss';
+    if (champion || boss) {
+      if (champion) this.essenceDrops++;
+      if (rollKeystoneDrop(this, this.rnd(), boss)) { this.coreDrops.push({ id: 'keystone', x, z }); this.events.push({ t: 'gold', x, y, z, amount: 0 }); }
     }
     // flush damage number
     if (this.eDmgAcc[i] > 0 && this.numbers.length < 300) {
@@ -1250,7 +1255,8 @@ export class World implements HordeView {
     t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
     t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
     for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
-    for (const id of t.cores ?? []) CORE_BY_ID[id]?.apply(t.stats);
+    for (const id of t.cores ?? []) CORE_BY_ID[id]?.apply?.(t.stats, t.recipe);
+    for (const id of this.laws) CORE_BY_ID[id]?.apply?.(t.stats, t.recipe);
     const own = t.recipe.mods.filter((m) => m === 'resonator').length;
     if (own) t.stats.damage *= Math.pow(0.75, own);
     const res = this.resonance(t);
@@ -2253,6 +2259,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
+    this.keystonesThisWave = 0;
     if (this.aliveCount === 0) {
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);

@@ -1,0 +1,86 @@
+/* Meta-layer UI (src/ui/meta.ts). Reuses the skin's frames, buttons, bars and icons; layout only. */
+
+.toast .mt-x { color: var(--gold-hi); font-family: 'Cinzel'; font-weight: 700; margin-left: 4px; }
+
+/* Keystone cards: the draft card frame plus a price line */
+.card.mt-ks { min-height: 360px; }
+.card.mt-ks.law h3 { text-shadow: 0 0 10px #ff4df066, 0 1px 2px #000; }
+.card .mt-price { font-size: 14px; line-height: 1.35; color: #ff9a8a; display: flex; gap: 5px; align-items: flex-start; text-align: left; padding: 0 10px; }
+.card .mt-price .gi { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.card .mt-fits { font-family: 'Cinzel'; font-size: 13px; color: var(--rune); letter-spacing: 0.06em; }
+.core-btn.disabled { filter: grayscale(1) brightness(0.6); }
+
+/* the Chronicle: a quiet log behind one button */
+#chronicle { position: absolute; left: 10px; top: 46px; z-index: 6; }
+#chronicle .btn { pointer-events: auto; }
+#chronicle .mt-logbox { margin-top: 4px; width: 380px; max-height: calc(46 * var(--vh, 1vh)); overflow: auto; padding: 2px 6px; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
+.mt-log { font-size: 14px; line-height: 1.35; color: var(--txt2); padding: 2px 0; border-bottom: 1px solid #ffffff10; }
+.mt-log small { font-family: 'Cinzel'; color: var(--dis); margin-right: 4px; }
+.mt-log.epic { color: var(--gold-hi); } .mt-log.bad { color: #ff9a8a; } .mt-log.good { color: #b8ff9a; }
+
+/* menu: the loadout under New Run */
+.mt-loadout { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
+.mt-loadout .gi { width: 20px; height: 20px; }
+
+/* the Foundry */
+.mt-ess { font-family: 'Cinzel'; font-size: 18px; color: var(--rune); margin-left: 10px; display: inline-flex; gap: 4px; align-items: center; }
+.mt-ess .gi { width: 22px; height: 22px; }
+.mt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
+.mt-item { display: flex; gap: 10px; align-items: flex-start; padding: 2px 4px; font-size: 15px; line-height: 1.35; cursor: pointer;
+  border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; }
+.mt-item:hover { filter: brightness(1.12); }
+.mt-item.sel { filter: drop-shadow(0 0 8px #ffb04a99); }
+.mt-item.sel b { color: #fff3da; }
+.mt-item.locked { filter: brightness(0.55) grayscale(0.6); cursor: default; }
+.mt-item.poor .mt-foot { color: var(--warn); }
+.mt-item b { font-family: 'Cinzel'; color: var(--gold-hi); }
+.mt-item em { font-style: normal; font-size: 13px; color: var(--fel); display: inline-flex; gap: 3px; align-items: center; }
+.mt-item em .gi { width: 14px; height: 14px; }
+.mt-item p { margin: 4px 0 0; color: var(--bone); }
+.mt-ico { flex: none; width: 52px; height: 52px; display: grid; place-items: center; background: var(--socket-round) center / 100% 100%; }
+.mt-ico .gi { width: 34px; height: 34px; }
+.mt-sub { color: var(--txt2); font-style: italic; }
+.mt-lock { color: var(--txt2); display: inline-flex; gap: 4px; align-items: center; }
+.mt-lock .gi, .mt-foot .gi { width: 16px; height: 16px; }
+.mt-foot { display: inline-flex; gap: 4px; align-items: center; margin-top: 4px; color: var(--rune); font-family: 'Cinzel'; font-size: 13px; }
+.mt-heat { color: #ff7a4a !important; letter-spacing: 2px; }
+
+/* goals: name, progress bar, rewards */
+.mt-goals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 14px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
+.mt-goal { padding: 4px 2px; }
+.mt-gh { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.mt-gh b { font-family: 'Cinzel'; color: var(--gold-hi); display: inline-flex; gap: 4px; align-items: center; }
+.mt-gh b .gi { width: 18px; height: 18px; }
+.mt-gh small { color: var(--txt2); font-size: 14px; }
+.mt-gh .mt-n { margin-left: auto; font-family: 'Cinzel'; font-size: 13px; color: var(--bone); }
+.mt-goal .bar { margin: 2px 0 3px; height: 10px; }
+.mt-goal .bar > div { background-image: var(--bar-mana); }
+.mt-goal.done { filter: brightness(0.8); }
+.mt-goal.done .bar > div { background-image: var(--bar-heat); }
+.mt-rw { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--rune); }
+.mt-rw span { display: inline-flex; gap: 3px; align-items: center; }
+.mt-rw .gi { width: 14px; height: 14px; }
+
+/* recap on the parchment end screen */
+.mt-recap { margin: 8px 0 10px; }
+.mt-recap h3 { font-size: 16px; margin: 10px 0 4px; }
+.mt-sum { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-family: 'IM Fell English SC', serif; font-size: 16px; color: #4a3420; }
+.mt-sum .gi { width: 20px; height: 20px; }
+.mt-unl { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 15px; color: #3a1006; margin: 4px 0; }
+.mt-unl .gi { width: 22px; height: 22px; }
+.mt-unl span { color: #5a3b24; font-style: italic; }
+.mt-unl.none { color: #5a3b24; font-style: italic; }
+.mt-lore { margin: 8px 0; padding: 4px 0 0; background: var(--divider) center top / 80% 7px no-repeat; }
+.mt-lore b { font-family: 'Cinzel'; color: #5a1408; }
+.mt-lore p { margin: 2px 0 0; }
+.parch .mt-goals, .parch .mt-recap .mt-goal { color: #3a1006; }
+.parch .mt-gh b { color: #5a1408; }
+.parch .mt-gh small, .parch .mt-gh .mt-n { color: #5a3b24; }
+.parch .mt-rw { color: #1d4a5a; }
+/* the end screen grows sideways so the recap fits a 720p screen */
+.mt-end .endstats { grid-template-columns: 1fr auto 1fr auto; gap: 2px 20px; font-size: 15px; margin: 6px 0; }
+.mt-end .end-title { margin-bottom: 0; }
+.mt-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; align-items: start; }
+.mt-cols h3 { margin-top: 2px; }
+.mt-end .analytics { margin: 4px 0; }
+.modal .panel.mt-end { max-height: calc(100 * var(--vh, 1vh) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #d8c7a0; }
