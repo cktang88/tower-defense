@@ -21,10 +21,15 @@ const REPOS = {
   dun: 'KayKit-Dungeon-Remastered-1.0',
   hal: 'KayKit-Halloween-Bits-1.0',
 };
+// zip packs (OpenGameArt mirrors of CC0 packs): key -> [dir name, url]
+const ZIPS = {
+  ken: ['kenney-castle-kit', 'https://opengameart.org/sites/default/files/kenney_castle-kit.zip'],
+};
 const ROOT = {
   hex: 'addons/kaykit_medieval_hexagon_pack/Assets/gltf',
   dun: 'addons/kaykit_dungeon_remastered/Assets/gltf',
   hal: 'addons/kaykit_halloween_bits/Assets/gltf',
+  ken: 'Models/GLB format',
 };
 
 // id -> [pack, path inside the pack's gltf folder]
@@ -94,6 +99,36 @@ export const PIECES = {
   h_lantern: ['hal', 'lantern_standing.gltf'],
   h_post_skull: ['hal', 'post_skull.gltf'],
   h_fence: ['hal', 'fence.gltf'],
+  // --- Kenney Castle Kit (CC0): siege engines, modular towers and curtain walls
+  k_ballista: ['ken', 'siege-ballista.glb'],
+  k_ballista_wreck: ['ken', 'siege-ballista-demolished.glb'],
+  k_catapult: ['ken', 'siege-catapult.glb'],
+  k_trebuchet: ['ken', 'siege-trebuchet.glb'],
+  k_hex_base: ['ken', 'tower-hexagon-base.glb'],
+  k_hex_mid: ['ken', 'tower-hexagon-mid.glb'],
+  k_hex_top: ['ken', 'tower-hexagon-top.glb'],
+  k_hex_roof: ['ken', 'tower-hexagon-roof.glb'],
+  k_sq_base: ['ken', 'tower-square-base.glb'],
+  k_sq_mid: ['ken', 'tower-square-mid.glb'],
+  k_sq_mid_win: ['ken', 'tower-square-mid-windows.glb'],
+  k_sq_mid_door: ['ken', 'tower-square-mid-door.glb'],
+  k_sq_top: ['ken', 'tower-square-top.glb'],
+  k_sq_roof: ['ken', 'tower-square-top-roof-high.glb'],
+  k_sq_arch: ['ken', 'tower-square-arch.glb'],
+  k_tower_top: ['ken', 'tower-top.glb'],
+  k_wall: ['ken', 'wall.glb'],
+  k_wall_half: ['ken', 'wall-half.glb'],
+  k_wall_corner: ['ken', 'wall-corner.glb'],
+  k_wall_pillar: ['ken', 'wall-pillar.glb'],
+  k_wall_doorway: ['ken', 'wall-doorway.glb'],
+  k_wall_narrow_wood: ['ken', 'wall-narrow-wood.glb'],
+  k_gate: ['ken', 'gate.glb'],
+  k_metal_gate: ['ken', 'metal-gate.glb'],
+  k_stairs: ['ken', 'stairs-stone.glb'],
+  k_flag: ['ken', 'flag-banner-long.glb'],
+  k_pennant: ['ken', 'flag-pennant.glb'],
+  k_rocks: ['ken', 'rocks-large.glb'],
+  k_rocks_small: ['ken', 'rocks-small.glb'],
 };
 
 function sh(cmd, a) { return execFileSync(cmd, a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString(); }
@@ -105,6 +140,16 @@ for (const [k, repo] of Object.entries(REPOS)) {
   if (!existsSync(dir)) {
     console.log(`clone ${repo}`);
     sh('git', ['clone', '-q', '--depth', '1', `https://github.com/KayKit-Game-Assets/${repo}`, dir]);
+  }
+  REPOS[k] = dir;
+}
+for (const [k, [name, url]] of Object.entries(ZIPS)) {
+  const dir = join(KITS, name);
+  if (!existsSync(dir)) {
+    console.log(`fetch ${url}`);
+    mkdirSync(dir, { recursive: true });
+    sh('curl', ['-sSL', '-o', join(dir, 'pack.zip'), url]);
+    sh('unzip', ['-q', '-o', join(dir, 'pack.zip'), '-d', dir]);
   }
   REPOS[k] = dir;
 }

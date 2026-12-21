@@ -19,6 +19,10 @@ export const KIT_IDS = [
   'd_wall', 'd_wall_broken', 'd_wall_cracked', 'd_wall_arched', 'd_wall_window', 'd_wall_gated', 'd_wall_corner', 'd_wall_half', 'd_wall_pillar',
   'd_pillar', 'd_pillar_deco', 'd_column', 'd_stairs', 'd_rubble', 'd_rubble_half', 'd_torch', 'd_barrier', 'd_barrier_col', 'd_chest', 'd_keg',
   'd_banner', 'd_banner_thin', 'h_shrine', 'h_crypt', 'h_arch_gate', 'h_pillar', 'h_lantern', 'h_post_skull', 'h_fence',
+  'k_ballista', 'k_ballista_wreck', 'k_catapult', 'k_trebuchet', 'k_hex_base', 'k_hex_mid', 'k_hex_top', 'k_hex_roof',
+  'k_sq_base', 'k_sq_mid', 'k_sq_mid_win', 'k_sq_mid_door', 'k_sq_top', 'k_sq_roof', 'k_sq_arch', 'k_tower_top',
+  'k_wall', 'k_wall_half', 'k_wall_corner', 'k_wall_pillar', 'k_wall_doorway', 'k_wall_narrow_wood', 'k_gate', 'k_metal_gate',
+  'k_stairs', 'k_flag', 'k_pennant', 'k_rocks', 'k_rocks_small',
 ] as const;
 export type KitId = (typeof KIT_IDS)[number];
 
@@ -112,6 +116,21 @@ function flatten(root: THREE.Object3D): THREE.BufferGeometry {
   return out;
 }
 
+// Kenney's castle kit paints its masonry warm sand; ours is grey granite. Pull low-saturation tans to
+// cool stone (keeps roofs, flags, wood and iron), which also routes them to the stone detail cell.
+const STONEIFY = /^k_(hex|sq|tower|wall(?!_narrow_wood)|stairs)/;
+function stoneify(geo: THREE.BufferGeometry) {
+  const c = geo.getAttribute('color') as THREE.BufferAttribute;
+  const hsl = { h: 0, s: 0, l: 0 };
+  for (let i = 0; i < c.count; i++) {
+    _c.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHSL(hsl);
+    if (hsl.h > 0.02 && hsl.h < 0.16 && hsl.s < 0.97 && hsl.l > 0.3) {
+      _c.setHSL(0.6, 0.06, hsl.l * 0.78);
+      c.setXYZ(i, _c.r, _c.g, _c.b);
+    }
+  }
+}
+
 /** Resolve a public asset path against the site base (or the override set by setKitBase). */
 export function assetUrl(path: string) {
   const base = baseOverride ?? (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
@@ -128,6 +147,7 @@ export function loadKit(): Promise<void> {
   };
   loading = Promise.all(KIT_IDS.map((id) => get(id).then((gltf) => {
     const geo = flatten(gltf.scene);
+    if (STONEIFY.test(id)) stoneify(geo);
     const box = geo.boundingBox!.clone();
     pieces.set(id, { geo, box, size: box.getSize(new THREE.Vector3()) });
   }).catch((e) => { console.warn('[kit] failed', id, e); }))).then(() => {
