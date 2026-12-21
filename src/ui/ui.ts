@@ -16,7 +16,7 @@ import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
-import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
+import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll } from '../sim/waves';
 import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
@@ -288,6 +288,7 @@ export class UI {
       ${lanes}
       <div class="foes-list">${foes}</div>
       <div class="meta-line">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#8e1b1b">BOSS</b>' : ''}</div>
+      ${r.menace > 0 ? `<div class="meta-line menace" title="Clearing a wave without a leak raises Menace; it falls only when a wave costs a fifth of the Heart. The extra heavies wear gear against the element the horde fears most.">${icon('skull')}<span>Menace ${r.menace}: ${menaceMul(r.menace).toFixed(1)}× ogres and champions · pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th draft card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}</span></div>` : ''}
       <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
       <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">${icon('begin')} Begin Wave (Enter)</button></div>`, { queue: fmt(w.spawnQueue.length) });
 
