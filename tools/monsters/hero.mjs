@@ -199,9 +199,9 @@ if (isMainThread && import.meta.url === pathToFileURL(process.argv[1]).href) {
     let M;
     if (shadeOnly && fs.existsSync(cache)) M = JSON.parse(fs.readFileSync(cache, 'utf8'));
     else { M = await heroMesh(kind, tris, size); fs.writeFileSync(cache, JSON.stringify(M)); }
-    writeHero(kind, T, M);
     const t1 = performance.now();
     await shadeAll(kind, M, jobs);
+    writeHero(kind, T, M); // last, so a glb never exists without its maps
     const kb = ['.glb', '_c.avif', '_n.avif', '_m.avif'].map((e) => (fs.statSync(path.join(OUT, kind + e)).size / 1024).toFixed(0));
     console.log(`${kind.padEnd(10)} ${M.idx.length / 3} tris ${M.owner.length} verts | glb/c/n/m ${kb.join('/')} KB | mesh ${((t1 - t0) / 1000).toFixed(0)} s, paint ${((performance.now() - t1) / 1000).toFixed(0)} s`);
   }
