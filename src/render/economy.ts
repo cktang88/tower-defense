@@ -3,6 +3,12 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import type { World } from '../sim/world';
 import { heightAt } from '../sim/map';
+import { kit, kitAdd, kitReady, kitVersion, loadKit } from './structures/kit';
+import { GeoBuilder } from './structures/geo';
+import { structureMaterial, newState } from './structures/materials';
+
+const kitMat = structureMaterial();
+const kitState = newState();
 
 const stone = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.9, flatShading: true });
 const stoneDark = new THREE.MeshStandardMaterial({ color: 0x5e5951, roughness: 0.92, flatShading: true });
@@ -18,6 +24,19 @@ function smelterMesh(seed: number): THREE.Group {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
   };
+  if (kitReady() && kit('blacksmith')) {
+    // CC0 kit forge: the KayKit blacksmith (stone forge-house with its own chimney and anvil yard) on a
+    // flagstone plinth, plus a stone pile and a barrel; the crucible, gold bars and furnace light stay ours
+    const b = new GeoBuilder(seed + 5);
+    b.aoHeight = 2.5;
+    kitAdd(b, 'blacksmith', 0, 0, 0, Math.PI, { w: 5.6 });
+    kitAdd(b, 'stone_pile', -2.6, 0, 1.9, seed * 0.7, { w: 1.3 });
+    kitAdd(b, 'barrel', 2.6, 0, 1.6, seed, { h: 0.85 });
+    const m = new THREE.Mesh(b.build(), kitMat);
+    m.userData.st = kitState;
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  } else {
   // plinth + house
   add(new THREE.BoxGeometry(5.4, 0.5, 4.4), stoneDark, 0, 0.25, 0);
   add(new THREE.BoxGeometry(4.6, 2.4, 3.6), stone, 0, 1.7, 0);
@@ -34,6 +53,7 @@ function smelterMesh(seed: number): THREE.Group {
   // furnace mouth on the front
   add(new THREE.BoxGeometry(1.3, 1.1, 0.1), ember, -0.6, 1.2, 1.83);
   add(new THREE.BoxGeometry(1.6, 0.2, 0.25), iron, -0.6, 1.85, 1.86);
+  }
   // crucible + gold bars outside
   const cr = add(new THREE.CylinderGeometry(0.6, 0.45, 0.7, 12), iron, 1.6, 0.85, 2.4);
   cr.name = 'crucible';
@@ -45,8 +65,14 @@ function smelterMesh(seed: number): THREE.Group {
 
 export class EconomyRenderer {
   private views = new Map<number, THREE.Group>();
-  constructor(private engine: Engine) {}
+  private kitV = -1;
+  constructor(private engine: Engine) { void loadKit(); }
   update(w: World, time: number) {
+    if (kitReady() && this.kitV !== kitVersion()) {
+      this.kitV = kitVersion();
+      for (const v of this.views.values()) this.engine.scene.remove(v);
+      this.views.clear();
+    }
     const live = new Set<number>();
     for (const m of w.smelters) {
       live.add(m.id);

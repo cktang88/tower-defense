@@ -24,7 +24,8 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 ## Structure kit meshes (`src/render/structures/`, `public/assets/models/structures/`)
 
-- **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0** — CC0 1.0, Kay Lousberg
+- **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0, Character Pack: Adventurers 1.0** — CC0 1.0, Kay Lousberg
+- **Kenney Castle Kit** — CC0 1.0, Kenney (kenney.nl; fetched from the OpenGameArt mirror)
   (www.kaylousberg.com). Fetched/optimised by `tools/structures-kit.mjs`; piece list in `docs/research/assets.md`.
 - **Poly Haven** Rock Wall 08, Worn Planks, Rusty Metal 02 — CC0 1.0 PBR scans, packed into the structure detail
   atlas by `tools/structures-textures.py`.

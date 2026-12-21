@@ -4,6 +4,58 @@ import type { Engine } from './engine';
 import { markInk, INK } from './post/ink';
 import type { World, Post } from '../sim/world';
 import { heightAt } from '../sim/map';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadUnit } from './structures/kit';
+
+// CC0 KayKit Adventurers knight (rigged, bundled clips) replaces the primitive spearman once loaded.
+let knight: { scene: THREE.Group; clips: THREE.AnimationClip[]; scale: number } | null = null;
+let knightV = 0;
+const KNIGHT_SHOW = new Set(['1H_Sword', 'Badge_Shield', 'Knight_Helmet', 'Knight_Cape', 'Knight_ArmLeft', 'Knight_ArmRight', 'Knight_Body', 'Knight_Head', 'Knight_LegLeft', 'Knight_LegRight']);
+function requestKnight() {
+  void loadUnit('knight').then((u) => {
+    if (!u || knight) return;
+    u.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.visible = KNIGHT_SHOW.has(o.name);
+        o.castShadow = true;
+        o.frustumCulled = false; // skinned bounds don't follow the animation
+      }
+    });
+    const box = new THREE.Box3().setFromObject(u.scene);
+    knight = { scene: u.scene, clips: u.clips, scale: 2.5 / Math.max(0.1, box.max.y - box.min.y) };
+    knightV++;
+  });
+}
+
+interface KnightRig { mixer: THREE.AnimationMixer; acts: Record<string, THREE.AnimationAction>; cur: string; swing: number; px: number; pz: number }
+function knightMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const k = cloneSkinned(knight!.scene) as THREE.Group;
+  k.scale.setScalar(knight!.scale);
+  body.add(k);
+  const mixer = new THREE.AnimationMixer(k);
+  const acts: Record<string, THREE.AnimationAction> = {};
+  for (const c of knight!.clips) acts[c.name] = mixer.clipAction(c);
+  for (const n of ['1H_Melee_Attack_Stab', 'Hit_A']) if (acts[n]) { acts[n].setLoop(THREE.LoopOnce, 1); acts[n].clampWhenFinished = false; }
+  acts.Idle?.play();
+  g.userData.rig = { mixer, acts, cur: 'Idle', swing: 0, px: NaN, pz: NaN } as KnightRig;
+  const bar = new THREE.Group(); bar.name = 'bar'; bar.position.y = 3.0;
+  const bb = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpBack); bb.renderOrder = 10;
+  const bf = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpFill); bf.name = 'fill'; bf.renderOrder = 11; bf.position.z = 0.001;
+  bar.add(bb, bf);
+  g.add(bar);
+  return g;
+}
+/** Cross-fade the rig to clip `name` (one-shot clips restart). */
+function play(r: KnightRig, name: string, fade = 0.15) {
+  const a = r.acts[name];
+  if (!a || r.cur === name) return;
+  a.reset().fadeIn(fade).play();
+  r.acts[r.cur]?.fadeOut(fade);
+  r.cur = name;
+}
 
 const steel = new THREE.MeshStandardMaterial({ color: 0xc2c8d0, roughness: 0.35, metalness: 0.6 });
 const darkSteel = new THREE.MeshStandardMaterial({ color: 0x7a808a, roughness: 0.45, metalness: 0.6 });
@@ -71,13 +123,15 @@ interface PostView { group: THREE.Group; banner: THREE.Group; soldiers: THREE.Gr
 
 export class MilitiaRenderer {
   private views = new Map<number, PostView>();
-  constructor(private engine: Engine) {}
+  private knightV = 0;
+  private lastT = NaN;
+  constructor(private engine: Engine) { requestKnight(); }
 
   private build(p: Post): PostView {
     const group = new THREE.Group();
     const banner = bannerMesh();
     group.add(banner);
-    const soldiers = p.soldiers.map(() => { const m = soldierMesh(); group.add(m); return m; });
+    const soldiers = p.soldiers.map(() => { const m = knight ? knightMesh() : soldierMesh(); group.add(m); return m; });
     markInk(group, INK.ally);
     this.engine.scene.add(group);
     const flag = banner.getObjectByName('flag') as THREE.Mesh;
@@ -86,6 +140,14 @@ export class MilitiaRenderer {
   }
 
   update(w: World, time: number, camera: THREE.Camera) {
+    const dt = Number.isNaN(this.lastT) ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
+    this.lastT = time;
+    if (this.knightV !== knightV) {
+      // knight arrived: rebuild every post with rigged soldiers
+      this.knightV = knightV;
+      for (const v of this.views.values()) this.engine.scene.remove(v.group);
+      this.views.clear();
+    }
     const live = new Set<number>();
     for (const p of w.posts) {
       live.add(p.id);
@@ -108,11 +170,24 @@ export class MilitiaRenderer {
         if (dead) return;
         m.position.set(so.x, heightAt(w.map, so.x, so.z), so.z);
         m.rotation.y = so.yaw;
+        const rig = m.userData.rig as KnightRig | undefined;
+        if (rig) {
+          // clip choice: stab on a new swing, flinch on a hit, run when moving, else idle
+          const sp = dt > 0 && !Number.isNaN(rig.px) ? Math.hypot(so.x - rig.px, so.z - rig.pz) / dt : 0;
+          rig.px = so.x; rig.pz = so.z;
+          const busy = (rig.cur === '1H_Melee_Attack_Stab' || rig.cur === 'Hit_A') && rig.acts[rig.cur].isRunning();
+          if (so.swing > 0 && rig.swing <= 0) play(rig, '1H_Melee_Attack_Stab', 0.08);
+          else if (so.hitT > 0 && !busy) play(rig, 'Hit_A', 0.08);
+          else if (!busy) play(rig, sp > 0.6 ? 'Running_A' : 'Idle');
+          rig.swing = so.swing;
+          rig.mixer.update(dt);
+        }
         const body = m.children[0];
         body.position.y = Math.abs(Math.sin(time * 9 + k)) * 0.05;
         body.rotation.z = so.hitT > 0 ? Math.sin(time * 60) * 0.06 : 0;
-        const arm = body.getObjectByName('arm')!;
-        arm.position.z = so.swing > 0 ? Math.sin(so.swing * Math.PI) * 0.7 : 0;
+        const arm = body.getObjectByName('arm');
+        if (arm) arm.position.z = so.swing > 0 ? Math.sin(so.swing * Math.PI) * 0.7 : 0;
+        if (rig) body.position.y = 0;
         const bar = m.getObjectByName('bar')!;
         bar.visible = so.hp < so.maxHp - 1;
         bar.quaternion.copy(camera.quaternion);

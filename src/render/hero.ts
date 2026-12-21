@@ -4,9 +4,27 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import type { Hero } from '../sim/hero';
 import { mulberry32, valueNoise } from '../sim/rng';
+import { kit, kitReady, loadKit, type KitId } from './structures/kit';
+import { GeoBuilder, T } from './structures/geo';
+import { structureMaterial, newState } from './structures/materials';
+
+// Once the CC0 kit is in, every boulder of the golem becomes a sculpted KayKit rock (stretched to the
+// same size and squash) under the shared structure material (PBR stone detail, baked AO).
+const ROCKS: KitId[] = ['rock_a', 'rock_b', 'rock_c'];
+function kitRock(r: number, seed: number, squash: number[], tint: number): THREE.BufferGeometry | null {
+  const k = kit(ROCKS[Math.abs(seed) % 3]);
+  if (!k) return null;
+  const b = new GeoBuilder(seed + 900);
+  b.aoBase = -100;
+  const c = k.box.getCenter(new THREE.Vector3());
+  b.push(T(0, 0, 0, 0, seed * 1.7, 0, (2 * r * squash[0]) / k.size.x, (2 * r * squash[1]) / k.size.y, (2 * r * squash[2]) / k.size.z));
+  b.add(k.geo, T(-c.x, -c.y, -c.z), { c: tint, vc: true, smooth: false, j: 0.06, r: 0.93 });
+  b.pop();
+  return b.build();
+}
 
 /** a lumpy, faceted boulder: icosahedron with low-frequency displacement and flat shading */
-function rock(r: number, seed: number, squash = [1, 1, 1]): THREE.BufferGeometry {
+function rockGeo(r: number, seed: number, squash = [1, 1, 1]): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(r, 1);
   const pos = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -37,6 +55,10 @@ export class HeroRenderer {
   private light: THREE.PointLight | null = null;
   private walkPhase = 0;
   private alpha = 1;
+  private kitted = false;
+  private rocks: { m: THREE.Mesh; r: number; seed: number; squash: number[]; dark: boolean }[] = [];
+  private kitMat = structureMaterial();
+  private kitSt = newState();
 
   constructor(private engine: Engine) {
     const rnd = mulberry32(4242);
@@ -45,8 +67,11 @@ export class HeroRenderer {
     const iron = new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.55, metalness: 0.75 });
     this.coreMat = new THREE.MeshStandardMaterial({ color: 0x2a0a00, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 3.2, roughness: 0.4 });
     this.runeMat = new THREE.MeshStandardMaterial({ color: 0x1a0a04, emissive: new THREE.Color(0xff9a3a), emissiveIntensity: 2.2 });
+    let lastRock: { r: number; seed: number; squash: number[] } | null = null;
+    const rock = (r: number, seed: number, squash = [1, 1, 1]) => { lastRock = { r, seed, squash }; return rockGeo(r, seed, squash); };
     const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat);
+      if (lastRock) { this.rocks.push({ m, ...lastRock, dark: mat === stoneDark }); lastRock = null; }
       m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
       m.castShadow = true; m.receiveShadow = true;
       parent.add(m);
@@ -119,9 +144,24 @@ export class HeroRenderer {
       this.body.add(this.light);
     }
     engine.scene.add(this.group);
+    void loadKit();
+  }
+
+  /** Swap every procedural boulder for a sculpted kit rock (once, when the kit has loaded). */
+  private applyKit() {
+    this.kitted = true;
+    for (const k of this.rocks) {
+      const g = kitRock(k.r, k.seed, k.squash, k.dark ? 0x63666b : 0x8e9196);
+      if (!g) continue;
+      k.m.geometry.dispose();
+      k.m.geometry = g;
+      k.m.material = this.kitMat;
+      k.m.userData.st = this.kitSt;
+    }
   }
 
   update(h: Hero, dt: number, time: number, selected: boolean) {
+    if (!this.kitted && kitReady()) this.applyKit();
     const dead = h.respawn > 0;
     // crumble / reform: sink into the ground and fade the core
     this.alpha += ((dead ? 0 : 1) - this.alpha) * Math.min(1, dt * 3);

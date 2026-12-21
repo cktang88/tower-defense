@@ -4,7 +4,7 @@ import type { Engine } from '../engine';
 import type { Tower } from '../../sim/types';
 import type { Recipe } from '../../sim/components';
 import { ELEMENTS } from '../../sim/components';
-import { designTower, designKey, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
+import { designTower, designKey, designCached, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
 import { loadKit } from './kit';
@@ -208,9 +208,32 @@ export class TowerRenderer {
     this.selRing.mesh.visible = this.hovRing.mesh.visible = this.rangeRing.mesh.visible = this.ghostRing.mesh.visible = false;
   }
 
+  /** Build at most one not-yet-cached design per frame: the next level of each placed tower, so a
+   *  mid-wave level-up finds its geometry ready instead of hitching 30-120 ms in designTower (cold cost,
+   *  see tools/structures-scenes/design-bench.mts). Runs only while no tower has fired for 1.5 s (between
+   *  waves), so the build itself never lands in a fight. */
+  private lastBusy = -1e9;
+  private prewarm(towers: Tower[], time: number) {
+    for (const inst of this.insts.values()) if (inst.st.fire > 0.01) { this.lastBusy = time; break; }
+    if (time - this.lastBusy < 1.5) return;
+    for (const t of towers) {
+      const lv = Math.max(1, Math.min(10, Math.round(t.level)));
+      if (lv >= 10) continue;
+      if (designCached(designKey(t.recipe, lv + 1, t.specs))) continue;
+      designTower(t.recipe, lv + 1, t.specs);
+      return;
+    }
+  }
+
+  /** Warm the level-1 designs of blueprints the player can place (call at run start / on blueprint change). */
+  prewarmBlueprints(recipes: readonly Tower['recipe'][]) {
+    for (const r of recipes) designTower(r, 1);
+  }
+
   sync(towers: Tower[], dt: number, time: number): void {
     uTime.value = time;
     this.towers = towers;
+    this.prewarm(towers, time);
     this.seen.clear();
     for (const t of towers) {
       this.seen.add(t.id);
@@ -272,6 +295,8 @@ export class TowerRenderer {
     // vary the masonry orientation per tower so neighbours don't look stamped (keep the front sigil visible)
     if (!inst.design.aims) inst.root.rotation.y = ((hashStr(String(t.id)) % 5) - 2) * 0.25;
     else inst.root.rotation.y = (hashStr(String(t.id)) % 8) * (Math.PI / 4) * 0.25;
+    // area-tower hook (src/sim/muzzles-area.ts, facing 'body'): the kennel's door faces the road the sim picked
+    if (t.recipe.delivery === 'summon') inst.root.rotation.y = t.aimYaw;
     inst.yaw = t.aimYaw - inst.root.rotation.y;
     inst.root.userData.towerId = t.id;
     this.group.add(inst.root);

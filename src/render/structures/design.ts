@@ -91,6 +91,8 @@ export function recipeKey(r: Recipe) {
 }
 
 /** Cache key of a tower model: recipe + level + chosen specialisations. */
+/** True when the design for this key is already built (see TowerRenderer.prewarm). */
+export function designCached(key: string) { return cache.has(key); }
 export function designKey(r: Recipe, level: number, specs: readonly string[] = []) {
   return `${recipeKey(r)}#${Math.max(1, Math.min(10, Math.round(level)))}#${specs.join(',')}#k${kitVersion()}`;
 }

@@ -88,4 +88,4 @@ Controls: LMB to place or select, LMB-drag or WASD to pan, RMB-drag to orbit and
 
 See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel, Alegreya Sans SC and IM Fell English SC
 (SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT). Tower and fortress
-kit meshes are KayKit packs by Kay Lousberg (CC0; list in docs/research/assets.md).
+kit meshes are KayKit packs by Kay Lousberg and the Kenney Castle Kit (CC0; list in docs/research/assets.md).

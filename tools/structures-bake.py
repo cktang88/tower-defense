@@ -106,6 +106,23 @@ def bake(path):
         fh.write(struct.pack('<I4s', len(out), b'BIN\x00')); fh.write(out)
     return True
 
+def keep_anims(path, keep):
+    """Drop every animation clip not named in `keep` (run gltf-transform prune afterwards to free the data)."""
+    b = open(path, 'rb').read()
+    jl = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(b[20:20 + jl]); rest = b[20 + jl:]
+    j['animations'] = [a for a in j.get('animations', []) if a.get('name') in keep]
+    js = json.dumps(j, separators=(',', ':')).encode()
+    while len(js) % 4: js += b' '
+    with open(path, 'wb') as fh:
+        fh.write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + len(rest)))
+        fh.write(struct.pack('<I4s', len(js), b'JSON')); fh.write(js); fh.write(rest)
+
 if __name__ == '__main__':
-    n = sum(bake(p) for p in sys.argv[1:])
-    print(f'[bake] {n} of {len(sys.argv) - 1} files baked to vertex colour')
+    args = sys.argv[1:]
+    if args and args[0] == '--keep-anims':
+        keep = set(args[1].split(','))
+        for p in args[2:]: keep_anims(p, keep)
+        sys.exit(0)
+    n = sum(bake(p) for p in args)
+    print(f'[bake] {n} of {len(args)} files baked to vertex colour')

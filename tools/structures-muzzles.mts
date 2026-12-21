@@ -5,6 +5,9 @@
 import { installGlobals } from './lightrender/env.mts';
 installGlobals();
 const THREE = await import('three/webgpu');
+// with the CC0 kit loaded, as in the game (kit bodies change pivots: bolt ballista, summon portal)
+const { useNodeAssets } = await import('./structures-scenes/node-assets.mts');
+await useNodeAssets(THREE as never);
 const { designTower } = await import('../src/render/structures/design.ts');
 const { instantiate } = await import('../src/render/structures/towers.ts');
 const D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor'] as const;

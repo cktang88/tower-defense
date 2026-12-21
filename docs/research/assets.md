@@ -26,5 +26,24 @@ object space (~1.4 m tiles), picking the cell per vertex (metalness → metal, b
 | [Worn Planks](https://polyhaven.com/a/worn_planks) | Poly Haven | CC0 1.0 | wood |
 | [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) | Poly Haven | CC0 1.0 | metal |
 
-Evaluated but not shipped (yet): Quaternius Modular Medieval / Fantasy Props, Kenney Castle Kit and Tower
-Defense Kit (CC0; their download pages were not reachable from the build sandbox).
+Also shipped (fetched by `tools/structures-kit.mjs`, baked to vertex colour by `tools/structures-bake.py`):
+
+| Pack | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| [Castle Kit](https://opengameart.org/content/castle-kit) (OpenGameArt mirror of kenney.nl) | Kenney | CC0 1.0 | bolt ballista, square / hexagonal tower storeys (bolt, beam, meteor), walls, gates, rocks (`k_*` pieces) |
+| [KayKit Character Pack: Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg | CC0 1.0 | militia knights (`public/assets/models/units/knight.glb`, rigged, 10 bundled clips kept) |
+| KayKit Halloween Bits fence, Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | barricade sections, smelter forge, golem hero boulders |
+
+Evaluated but not shipped: Quaternius Animated Monster Pack (CC0, no golem in it); the OpenGameArt golems
+found were CC-BY 3.0 / GPL, so the hero golem is assembled from CC0 kit rocks on the existing rig instead.
+
+## Horde animation (mocap and clips)
+
+Baked by `tools/anim/bake.mjs` into `public/assets/anim/` (bone-matrix textures). Raw sources are fetched into the
+gitignored `tools/anim/.cache` by `tools/anim/fetch.sh`; no raw BVH, FBX or Mixamo data is committed.
+
+| Source | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) (BVH conversion by B. Hahne, mirrored at [meshula/cmu-mocap](https://github.com/meshula/cmu-mocap)) | Carnegie Mellon University | Free for any use; may be included in commercial products, not resold as data. Only retargeted, baked clips are shipped | 35_01 walk, 35_17 jog, 17_08/17_09 heavyset walk, 77_19 limp |
+| [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) | Kay Lousberg | CC0 1.0 | Rig_Medium bake target; skeleton walk/run, attacks, hits, deaths, jump poses |
+| Universal Animation Library 1 and 2 (Standard) | Quaternius | CC0 1.0 (`License.txt` in the zips) | UAL mannequin bake target (heavy types); crouch walk/idle, zombie idle and scratch |

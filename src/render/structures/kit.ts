@@ -137,6 +137,21 @@ export function assetUrl(path: string) {
   return base + path;
 }
 
+/** Load a rigged CC0 unit (public/assets/models/units/<id>.glb: skin + bundled clips), cached. */
+const units = new Map<string, Promise<{ scene: THREE.Group; clips: THREE.AnimationClip[] } | null>>();
+export function loadUnit(id: string) {
+  let p = units.get(id);
+  if (!p) {
+    const loader = new GLTFLoader();
+    const path = `assets/models/units/${id}.glb`;
+    p = (fetchBytes ? fetchBytes(path).then((buf) => loader.parseAsync(buf, '')) : loader.loadAsync(assetUrl(path)))
+      .then((g) => ({ scene: g.scene, clips: g.animations }))
+      .catch((e) => { console.warn('[unit] failed', id, e); return null; });
+    units.set(id, p);
+  }
+  return p;
+}
+
 /** Start loading every kit piece (idempotent). Resolves when all are in (failures are skipped). */
 export function loadKit(): Promise<void> {
   if (loading) return loading;
