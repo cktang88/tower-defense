@@ -12,13 +12,23 @@ export default function skeleton() {
     hip: [0.09, 0.94, 0.0], knee: [0.1, 0.51, 0.02], ankle: [0.1, 0.09, -0.02], ball: [0.11, 0.02, 0.1],
   };
   const rig = humanoid(L);
+  const JOINTS = ['elbow', 'knee', 'wrist', 'ankle', 'shoulder', 'hip'].map((n) => L[n]);
   const boneM = mat(0xe4d9bc, {
-    r: 0.6, wear: 0.5, dirt: 0.9, name: 'bone',
-    paint: (x, y, z, c) => tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.6), 0x3e3424, smooth(0.5, 0.05, y) * 0.4),
+    r: 0.6, wear: 0.7, dirt: 1.8, name: 'bone',
+    paint: (x, y, z, c) => {
+      let o = tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.75), 0x3e3424, smooth(0.5, 0.05, y) * 0.5);
+      o = tint(o, 0x5a4a30, smooth(0.2, 0.5, fbm(x * 7, y * 7, z * 7, 2)) * 0.35); // broad grave-stain blotches (read at game zoom)
+      const crack = smooth(0.035, 0.0, Math.abs(noise3(x * 30, y * 9, z * 30))) * smooth(0.0, 0.4, fbm(x * 5 + 3, y * 5, z * 5, 2) + 0.2);
+      o = tint(o, 0x1e160c, crack * 0.85); // hairline cracks
+      // grimy joints: dark where bones meet (knees, elbows, wrists, ankles, shoulders, hips)
+      let jd = 1;
+      for (const j of JOINTS) jd = Math.min(jd, Math.hypot(Math.abs(x) - j[0], y - j[1], z - j[2]));
+      return tint(o, 0x2a2014, smooth(0.075, 0.025, jd) * 0.6);
+    },
   });
   const dark = mat(0x140f0c, { r: 0.9, dirt: 0 });
   const eyeM = mat(0x5affc0, { e: 2.4, r: 0.3 });
-  const iron = mat(0x4a4a50, { r: 0.5, m: 0.6, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.0, 0.5, fbm(x * 20, y * 20, z * 20, 2)) * 0.8) });
+  const iron = mat(0x4a4a50, { r: 0.6, m: 0.5, wear: 1.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * 0.9), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
   const brass = mat(0x9a7a34, { r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
   const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
   const leather = mat(0x4a3020, { r: 0.85 });
@@ -50,7 +60,7 @@ export default function skeleton() {
   body.add(P.ell(h([0, -0.03, 0.05]), [0.065, 0.06, 0.06], null, { ...b(hb), k: 0.02 })); // face
   body.pair((s) => P.ell(h([s * 0.055, -0.03, 0.06]), [0.025, 0.02, 0.03], null, { ...b(hb), k: 0.01 })); // cheekbones
   body.add(P.ell(h([0, 0.02, 0.09]), [0.07, 0.016, 0.02], null, { ...b(hb), k: 0.01 })); // brow ridge
-  body.pair((s) => P.ell(h([s * 0.032, -0.01, 0.1]), [0.022, 0.022, 0.03], null, { op: 'sub', bone: hb, mat: dark, k: 0.008 })); // orbits
+  body.pair((s) => P.ell(h([s * 0.032, -0.01, 0.1]), [0.026, 0.026, 0.034], null, { op: 'sub', bone: hb, mat: dark, k: 0.008 })); // orbits
   body.pair((s) => P.sphere(h([s * 0.032, -0.012, 0.085]), 0.007, { bone: hb, mat: eyeM })); // eye-lights
   body.add(P.ell(h([0, -0.045, 0.11]), [0.01, 0.016, 0.02], eul(0.3, 0, 0), { op: 'sub', bone: hb, mat: dark, k: 0.005 })); // nasal cavity
   body.add(P.ell(h([0, -0.08, 0.075]), [0.045, 0.014, 0.03], null, { ...b(hb), k: 0.01 })); // maxilla / upper teeth

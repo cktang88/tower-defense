@@ -127,16 +127,27 @@ export async function buildType(kind, opt = {}) {
     const d0 = p.part.dist(x, y, z);
     const lap = (p.part.dist(x + hc, y, z) + p.part.dist(x - hc, y, z) + p.part.dist(x, y + hc, z) + p.part.dist(x, y - hc, z) + p.part.dist(x, y, z + hc) + p.part.dist(x, y, z - hc) - 6 * d0) / hc;
     // detail pass: stronger curvature response so creases, knuckles and plate edges read in the paint
-    const convex = clamp(lap * 1.4, 0, 1), cavity = clamp(-lap * 1.6, 0, 1);
+    const convex = clamp(lap * 2.0, 0, 1), cavity = clamp(-lap * 2.4, 0, 1); // round 5: stronger so creases read at game zoom
     let [r, g, b] = bc.col;
     // mottling (hand-painted value breakup)
     // two-scale breakup: broad mottling plus a finer blotch layer (skin, hide, cloth); metals keep the broad one
-    const mt = 1 + bc.mottle * fbm(x * 9 / H * 1.1, y * 9 / H * 1.1, z * 9 / H * 1.1, 2) + (bc.metal > 0.3 ? 0 : 0.5 * bc.mottle * fbm(x * 40 / H, y * 40 / H, z * 40 / H, 2));
+    const org = bc.metal > 0.3 ? 0 : 1;
+    const mt = 1 + bc.mottle * (1 + org) * fbm(x * 9 / H * 1.1, y * 9 / H * 1.1, z * 9 / H * 1.1, 2)
+      + org * bc.mottle * (1.3 * fbm(x * 22 / H + 7, y * 22 / H, z * 22 / H, 2) + 0.9 * fbm(x * 45 / H, y * 45 / H, z * 45 / H, 2));
     r *= mt; g *= mt; b *= mt;
     // cavity dirt (warm dark) and edge wear (lighter, desaturated; bright bare metal on metals)
     const dk = cavity * bc.dirt;
-    r = r * (1 - dk * 0.85) + 0.02 * dk; g = g * (1 - dk * 0.88) + 0.015 * dk; b = b * (1 - dk * 0.9) + 0.01 * dk;
-    const wk = convex * bc.wear;
+    const dkk = Math.min(dk, 0.85); r = r * (1 - dkk * 0.72) + 0.02 * dkk; g = g * (1 - dkk * 0.75) + 0.015 * dkk; b = b * (1 - dkk * 0.78) + 0.01 * dkk;
+    {
+      const ws = p.W, nb = p.nb; let w1 = 0, w2 = 0, n1 = '', n2 = '';
+      for (let c = 0; c < nb; c++) { const w = ws[lv * nb + c]; if (w > w1) { w2 = w1; n2 = n1; w1 = w; n1 = p.boneNames[c]; } else if (w > w2) { w2 = w; n2 = p.boneNames[c]; } }
+      const limb = /calf|lowerarm|upperarm|thigh|hand|foot|ball|finger|index|middle|ring|pinky|thumb/;
+      if (org && limb.test(n1) && limb.test(n2) && (T.creases ?? 1) > 0) {
+        const cr = smooth(0.18, 0.45, w2) * (T.creases ?? 1);
+        r *= 1 - 0.38 * cr; g *= 1 - 0.4 * cr; b *= 1 - 0.36 * cr;
+      }
+    }
+    const wk = Math.min(convex * bc.wear, 0.75); // capped: strong edge wear turned whole dark plates silver
     const lum = 0.3 * r + 0.55 * g + 0.15 * b;
     const lift = bc.metal > 0.3 ? 0.5 : 0.22;
     r += (lum * 0.6 + lift * 0.4 - r * 0.2) * wk; g += (lum * 0.6 + lift * 0.4 - g * 0.2) * wk; b += (lum * 0.6 + lift * 0.38 - b * 0.2) * wk;

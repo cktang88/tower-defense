@@ -29,10 +29,23 @@ export default function wraith() {
   const chainM = mat(0x5a6470, { r: 0.45, m: 0.7, wear: 0.8 });
 
   const body = new Part('body', { smooth: 30 });
-  // narrow robed torso, cowl over the shoulders
-  body.add(P.ell([0, 1.3, 0.0], [0.17, 0.22, 0.13], null, { bone: 'spine_02', mat: robe, k: 0.04, disp: DISP.folds(0.008, 25), dispAmp: 0.008 }));
+  // cowl and torn mantle over the shoulders and upper chest only; below it the body is bare bone: a slim ribcage
+  // and a spine column that thins into tattered strips (no robed belly)
   body.add(P.ell([0, 1.47, 0.0], [0.26, 0.09, 0.15], null, { bone: 'spine_03', mat: robe, k: 0.05 }));
-  body.add(P.cap([0, 1.06, -0.01], [0, 1.22, 0.0], 0.12, 0.15, { bone: 'spine_01', mat: robe, k: 0.05, disp: DISP.folds(0.008, 22), dispAmp: 0.008 }));
+  body.add(P.ell([0, 1.39, -0.01], [0.2, 0.12, 0.14], null, { bone: 'spine_03', mat: robe, k: 0.04, disp: DISP.folds(0.008, 25), dispAmp: 0.008 }));
+  for (let i = 0; i < 6; i++) { // ragged mantle hem: points hanging off the mantle
+    const a = (i / 5 - 0.5) * 2.8, p0 = [Math.sin(a) * 0.19, 1.32, Math.cos(a) * 0.13 - 0.01];
+    body.add(chain([p0, add(p0, [Math.sin(a) * 0.02, -0.08 - (i % 2) * 0.05, -0.01])], 0.035, 0.004, { bone: 'spine_03', mat: robe, k: 0.02 }));
+  }
+  for (let i = 0; i < 5; i++) { // ribs: arcs from the spine round to the sternum, shrinking downward
+    const y = 1.31 - i * 0.042, w = 0.13 - i * 0.012;
+    body.pair((s2) => chain(bez([s2 * 0.02, y + 0.02, -0.06], [s2 * w * 1.15, y, -0.02], [s2 * 0.03, y - 0.05, 0.08], 5), 0.011, 0.008, { bone: 'spine_02', mat: boneM, k: 0.006 }));
+  }
+  body.add(P.cap([0, 1.33, 0.08], [0, 1.17, 0.075], 0.016, 0.012, { bone: 'spine_02', mat: boneM, k: 0.006 })); // sternum
+  for (let i = 0; i < 9; i++) { // vertebrae, thinning toward the waist
+    const y = 1.34 - i * 0.04, r = 0.03 - i * 0.0022;
+    body.add(P.ell([0, y, -0.065], [r, r * 0.65, r], null, { bone: i < 4 ? 'spine_02' : 'spine_01', mat: boneM, k: 0.004 }));
+  }
   // hood: shell with a deep dark opening, peak pulled forward
   const hb = { bone: 'Head' }, hc = [0, 1.62, 0.12];
   const h = (p) => add(hc, p);
@@ -64,25 +77,40 @@ export default function wraith() {
     ];
   });
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.09, palm: 0.045, fing: 0.012, flen: 0.18, n: 4, grip: 0.3, claw: 0.09 }, { mat: boneM, claw }));
-  // ---- below the waist: one shroud cone, fluted into fraying strips that merge again into a single trailing wisp
-  // (no separate leg strips). Upper part on the pelvis, lower on one leg chain, which the float bake trails behind.
+  // ---- below the ribs: tattered strips hanging from a ring under the mantle and the spine's end, sweeping back and
+  // fraying to points (translucent toward the tips, see the ghost material). Each strip is a thin curved ribbon,
+  // split into overlapping lengths on the pelvis / thigh_l / calf_l chain, which the float bake trails behind.
   const shroud = new Part('shroud', { smooth: 30, floor: false });
-  const axis = (y) => [0, y, -0.32 * smooth(1.0, 0.15, y) ** 1.6]; // sweeps back toward the tip
-  const rad = (y) => 0.2 * Math.pow(Math.max(0, (y - 0.12) / 0.9), 0.8) * (1 - 0.42 * smooth(0.82, 1.1, y)) + 0.008; // narrows into the waist
-  const bands = [[1.08, 0.78, 'pelvis'], [0.88, 0.46, 'thigh_l'], [0.56, 0.1, 'calf_l']]; // overlapping, so no ledges at the joins
-  for (const [y0, y1, bone] of bands)
-    shroud.add(P.fn((x, y, z) => {
-      const c = axis(y), dx = x - c[0], dz = z - c[2];
-      const a = Math.atan2(dx, dz);
-      const fray = smooth(0.85, 0.35, y); // flutes deepen toward the tip
-      const r = rad(y) * (1 - 0.35 * fray * Math.abs(Math.sin(a * 3.5 + y * 4)));
-      return Math.max(Math.hypot(dx, dz) - r, y - y0, y1 - y) * 0.8;
-    }, [-0.26, y1 - 0.02, -0.6, 0.26, y0 + 0.02, 0.28], { bone, mat: robe, k: bone === 'pelvis' ? 0.05 : 0, disp: DISP.folds(0.007, 22), dispAmp: 0.007 })); // k 0 below: a smooth union of coincident bands bulges into rings
-  shroud.add(P.cap([0, 1.0, 0.0], [0, 1.12, 0.0], 0.16, 0.14, { bone: 'pelvis', mat: robe, k: 0 }));
+  const sweep = (y) => -0.34 * smooth(1.15, 0.15, y) ** 1.5;
+  const strips = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.2, top = i % 2 ? 1.3 : 1.24, end = 0.12 + ((i * 37) % 9) * 0.05 + (Math.cos(a) > 0.3 ? 0.2 : 0);
+    strips.push({ a, top, end, w: 0.075 + (i % 3) * 0.015 });
+  }
+  strips.push({ a: Math.PI, top: 1.0, end: 0.05, w: 0.05, spine: true }); // the spine's own trailing rag
+  const segsB = [[1.35, 0.78, 'pelvis'], [0.84, 0.44, 'thigh_l'], [0.5, 0.0, 'calf_l']];
+  for (const st of strips) {
+    const rr = (y) => (st.spine ? 0.07 : 0.15) * (0.65 + 0.35 * smooth(0.4, 1.2, y));
+    const fn = (x, y, z) => {
+      const wig = 0.03 * Math.sin(y * 9 + st.a * 3) * smooth(1.1, 0.5, y);
+      const aa = st.a + wig * 2;
+      const cx = Math.sin(aa) * rr(y), cz = Math.cos(aa) * rr(y) + sweep(y);
+      const dx = x - cx, dz = z - cz;
+      const dr = dx * Math.sin(aa) + dz * Math.cos(aa), dt = dx * Math.cos(aa) - dz * Math.sin(aa);
+      const u = smooth(st.top, st.end, y); // 0 at the top, 1 at the tip
+      const w = st.w * (1 - 0.85 * u) * (1 - 0.25 * Math.abs(Math.sin(y * 31 + st.a * 7))); // tapering, ragged edges
+      return Math.max(Math.abs(dr) - 0.006, Math.abs(dt) - w * 0.5, y - st.top, st.end - y) * 0.8;
+    };
+    for (const [y0, y1, bone] of segsB) {
+      const hi = Math.min(y0, st.top), lo = Math.max(y1, st.end);
+      if (hi <= lo) continue;
+      shroud.add(P.fn((x, y, z) => Math.max(fn(x, y, z), y - hi, lo - y), [-0.3, lo - 0.02, -0.6, 0.3, hi + 0.02, 0.3], { bone, mat: robe, k: 0 }));
+    }
+  }
   return {
     kind: 'wraith', height: 1.8, rig, voxel: 0.0045,
     parts: [body, shroud],
-    lod0: 4800, lod1: 600, gradLo: 0.5, gradTop: 0.9,
-    anim: { float: { legs: 0.3, knee: 0.1, reach: 1.3, spread: -0.15 } },
+    lod0: 5600, lod1: 600, gradLo: 0.5, gradTop: 0.9,
+    anim: { float: { legs: 0.55, knee: 0.3, reach: 1.3, spread: -0.15, trail: 0.22, sway: 0.09 } },
   };
 }

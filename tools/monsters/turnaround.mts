@@ -70,7 +70,7 @@ export default async (THREE: typeof T, TSL: any) => {
   const camera = new THREE.PerspectiveCamera(Number(process.env.FOV ?? 30), Number(process.env.ASPECT ?? 1), 0.05, 500);
   const fitW = x + maxH * 0.4, fitH = maxH * 1.25;
   const fov = (camera.fov * Math.PI) / 180;
-  const dist = Math.max(fitH / 2 / Math.tan(fov / 2), fitW / 2 / Math.tan(fov / 2) / camera.aspect) * 1.05;
+  const dist = Math.max(fitH / 2 / Math.tan(fov / 2), fitW / 2 / Math.tan(fov / 2) / camera.aspect) * 1.05 * Number(process.env.FIT ?? 1); // FIT > 1 backs off for long, low bodies (burrower)
   if (process.env.CAM === 'game') { const d = Number(process.env.DIST ?? 120); camera.position.set(cx, d * Math.sin(0.98), d * Math.cos(0.98)); camera.lookAt(cx, 0, 0); camera.fov = Number(process.env.FOV ?? 50); camera.updateProjectionMatrix(); }
   else { camera.position.set(cx, maxH * 0.55 + dist * 0.12, dist); camera.lookAt(cx, maxH * 0.48, 0); }
   const phases = (process.env.PHASE ?? '0.1').split(',').map(Number);

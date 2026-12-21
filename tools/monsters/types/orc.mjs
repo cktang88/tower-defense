@@ -90,6 +90,9 @@ export default function orc() {
   // straps and belt follow the skin: each point is pushed out from inside the body along its direction until it
   // leaves the body's distance field (the thicker build buried the old fixed-position straps)
   const onSkin = (c, d, lift) => { let q = 0; while (q < 0.6 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, d.map((v) => v * (q + lift))); };
+  // hard planes on the soft body: abdominal blocks and a flat quadriceps plane on each thigh
+  for (const y of [1.02, 1.1, 1.18]) body.pair((s) => P.box(onSkin([s * 0.05, y, 0], [0, 0, 1], -0.022), [0.045, 0.034, 0.03], null, 0.02, { bone: 'spine_01', mat: skin, k: 0.03 }));
+  body.pair((s, sd) => P.box(onSkin([s * 0.135, 0.7, 0.02], [0, 0, 1], -0.03), [0.075, 0.13, 0.04], eul(-0.05, 0, 0), 0.03, { bone: `thigh_${sd}`, mat: skin, k: 0.04 }));
   const strap = (pts, r, o) => chain(pts, r, r, o);
   // own part: in the gear part the fur collar took nearly the whole decimation budget and the straps vanished
   const harness = new Part('harness', { smooth: 10, share: 2.5, share1: 0.35 });

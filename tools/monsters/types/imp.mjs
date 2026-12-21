@@ -120,11 +120,17 @@ export default function imp() {
     });
     const fan = [tips[0], tips[1], tips[2], tips[3]];
     const bites = [[tips[0], tips[1]], [tips[1], tips[2]], [tips[2], tips[3]]];
+    // slack membrane: pulled back (-z) between the finger bones in proportion to the distance from the nearest
+    // bone, plus a gentle camber over the span, so it reads as stretched skin, not a flat board, from the side
+    const segs = [[R, E], [E, Wr], ...tips.slice(0, 3).map((t) => [Wr, t])];
+    const segD = (x, y, a, b) => { const ux = b[0] - a[0], uy = b[1] - a[1]; const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy))); return Math.hypot(x - a[0] - ux * t, y - a[1] - uy * t); };
     out.push(P.fn((x, y, z) => {
-      const p = [x, y, z];
+      let sd2 = 1; for (const [a, b] of segs) sd2 = Math.min(sd2, segD(x, y, a, b));
+      const span = Math.abs(x) - 0.05;
+      const p = [x, y, z + 0.55 * Math.min(sd2, 0.12) + 0.12 * span * span];
       let d = udTri(p, Wr, fan[0], fan[1]);
       d = Math.min(d, udTri(p, Wr, fan[1], fan[2]), udTri(p, Wr, fan[2], R), udTri(p, R, fan[2], fan[3]));
-      d -= 0.003;
+      d = d * 0.8 - 0.0035;
       // scalloped trailing edge: a round bite out of the membrane between each pair of finger tips
       for (const [a, b] of bites) {
         const m = mul(add(a, b), 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -133,7 +139,7 @@ export default function imp() {
         d = Math.max(d, L * 0.55 - Math.hypot(x - c[0], y - c[1], z - c[2]));
       }
       return d;
-    }, [Math.min(R[0], tips[0][0], tips[3][0]) - 0.02, 0.5, -0.24, Math.max(R[0], tips[0][0], tips[3][0]) + 0.02, 1.0, -0.04], { ...wb, mat: membrane }));
+    }, [Math.min(R[0], tips[0][0], tips[3][0]) - 0.02, 0.5, -0.34, Math.max(R[0], tips[0][0], tips[3][0]) + 0.02, 1.0, -0.04], { ...wb, mat: membrane }));
     return out;
   });
   return {

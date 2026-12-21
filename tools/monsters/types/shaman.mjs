@@ -18,9 +18,10 @@ export default function shaman() {
       o = tint(o, 0x76b4a6, smooth(0.06, 0.14, z) * smooth(1.15, 1.35, y) * 0.35);
       o = tint(o, 0x1f4a50, smooth(0.25, 0.65, fbm(x * 14, y * 14, z * 14, 2)) * 0.4);
       // bone-white rune stripes: chevrons on the chest, bands on the upper arms
-      const chev = Math.abs(((y + Math.abs(x) * 0.8) * 22) % 1 - 0.5) < 0.12 && y > 1.2 && y < 1.36 && z > 0.06 && Math.abs(x) < 0.12;
-      const band = Math.abs(Math.abs(x) - 0.36) < 0.012 && y > 1.4;
-      return tint(o, 0xe8e0c8, chev || band ? 0.85 : 0);
+      // skin breakup: dark blotches, pale scar flecks
+      o = tint(o, 0x10282c, smooth(0.15, 0.5, fbm(x * 6 + 4, y * 6, z * 6, 2)) * 0.45);
+      o = tint(o, 0xa8c8b8, smooth(0.42, 0.55, fbm(x * 30, y * 30, z * 30, 2)) * 0.5);
+      return o;
     },
   });
   const lips = mat(0x1a2224, { r: 0.7 });
@@ -87,6 +88,20 @@ export default function shaman() {
   regalia.pair((s) => P.sphere([s * 0.014, 1.29, 0.175], 0.008, { op: 'sub', bone: 'spine_02', k: 0.002 }));
   regalia.pair((s, sd) => P.cap(mx([0.66, 1.48, 0.04], s), mx([0.77, 1.48, 0.04], s), 0.04, 0.035, { bone: `lowerarm_${sd}`, mat: leather }));
   regalia.add(P.torus([0, 1.08, 0.0], 1, 0.018, null, { bone: 'pelvis', mat: leather }, [0.12, 0.11]));
+  // glowing rune paint: thin emissive strokes pressed onto the chest, belly and upper arms (read as green sigils at game zoom)
+  const runes = new Part('runes', { smooth: 0, share: 0.5, share1: 0.25 });
+  const onSkin = (c, d, lift) => { let q = 0; while (q < 0.5 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.003; return add(c, d.map((v) => v * (q + lift))); };
+  for (const [x0, y0, x1, y1] of [[-0.07, 1.34, 0, 1.24], [0.07, 1.34, 0, 1.24], [0, 1.24, 0, 1.1], [-0.05, 1.16, 0.05, 1.16], [-0.06, 1.06, 0.06, 1.06]]) {
+    const a = onSkin([x0, y0, 0], [0, 0, 1], -0.002), b2 = onSkin([x1, y1, 0], [0, 0, 1], -0.002);
+    runes.add(P.cap(a, b2, 0.009, 0.009, { bone: y0 > 1.2 ? 'spine_03' : 'spine_02', mat: glow }));
+  }
+  runes.pair((s2, sd) => [0.31, 0.35].map((xx) => P.torus(mx([xx, 1.48, 0.03], s2), 1, 0.006, eul(0, 0, Math.PI / 2), { bone: `upperarm_${sd}`, mat: glow }, [0.05, 0.05])));
+  // charms on the belt: dangling teeth, bone tags and feather bundles
+  for (let i = 0; i < 7; i++) {
+    const a = -1.2 + i * 0.4, p0 = [Math.sin(a) * 0.13, 1.06, Math.cos(a) * 0.12], p1 = add(p0, [Math.sin(a) * 0.02, -0.09 - (i % 2) * 0.04, Math.cos(a) * 0.02]);
+    regalia.add(chain([p0, p1], 0.004, 0.004, { bone: 'pelvis', mat: leather }));
+    regalia.add(i % 3 === 0 ? P.ell(p1, [0.018, 0.03, 0.012], null, { bone: 'pelvis', mat: boneM }) : i % 3 === 1 ? P.cap(p1, add(p1, [0, -0.05, 0.005]), 0.009, 0.002, { bone: 'pelvis', mat: tusk }) : P.ell(add(p1, [0, -0.02, 0]), [0.012, 0.04, 0.006], null, { bone: 'pelvis', mat: hair }));
+  }
   const robe = new Part('robe', { smooth: 10 });
   robe.add(P.box([0, 0.84, 0.11], [0.12, 0.22, 0.01], eul(-0.12, 0, 0), 0.008, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.006, 40), dispAmp: 0.006 }));
   robe.add(P.box([0, 0.82, -0.11], [0.14, 0.25, 0.01], eul(0.16, 0, 0), 0.008, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.006, 40), dispAmp: 0.006 }));
@@ -108,7 +123,7 @@ export default function shaman() {
   for (let i = 0; i < 3; i++) staff.add(chain([add(G, [0, 0, 1.05 - i * 0.04]), add(G, [0.02 * i, 0.05, 0.9 - i * 0.05])], 0.008, 0.004, { bone: 'hand_r', mat: i === 1 ? hair : bead })); // dangling fetishes
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,
-    parts: [body, regalia, robe, staff],
+    parts: [body, regalia, runes, robe, staff],
     lod0: 5200, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
   };

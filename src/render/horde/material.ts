@@ -305,7 +305,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
     const under = saturate((normalGeometry as N).y.negate().mul(0.9).add(0.02)); // only faces turned down: a constant term browned the dark plate
     light = light.add(vec3(0.55, 0.2, 0.05).mul(under).mul(0.35).mul(off(2)));
-    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.3)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
+    light = light.add(vec3(1.0, 0.42, 0.12).mul(pow(float(1).sub(ndv), 3.5).mul(0.55)).mul(mix(float(1), hordeRimK as N, far)).mul(off(2)));
   }
   // hairline cool edge: keeps red units off red ground (scaled down with the rim on snow)
   light = light.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)).mul(mix(float(1), hordeRimK as N, far)).mul(off(4)));

@@ -338,8 +338,10 @@ function bakeFlight(kind, cfg, T, mode) {
       const sw = Math.sin(2 * Math.PI * u);
       for (const sd of ['L', 'R']) {
         const sgn = sd === 'L' ? 1 : -1;
-        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.08 * sw * sgn));
-        addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, cfg.knee ?? 0.5));
+        // trailing wave: thigh swings, the shin follows a quarter-cycle later (tatters / shroud whip behind)
+        const tr = cfg.trail ?? 0.08;
+        addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + tr * sw * sgn));
+        addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, (cfg.knee ?? 0.5) + (cfg.trail ? tr * 0.9 * Math.sin(2 * Math.PI * (u - 0.25)) * sgn : 0)));
         // arms hang in the base pose: a small outward swing, then the reach pitches them forward (a large outward swing
         // first left the arm along X, where the forward pitch does nothing: a T-pose scarecrow)
         addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -cfg.reach + 0.12 * Math.sin(2 * Math.PI * (u + 0.2 * sgn))).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * (cfg.spread ?? 0.3))));

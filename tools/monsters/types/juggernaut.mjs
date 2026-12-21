@@ -114,45 +114,42 @@ export default function juggernaut() {
     // since a part's carves act on everything added before them)
     const R = frameY(norm(sub(tg, mul(up, 0.3))), [1, 0, 0]);
     const c = add(p, mul(up, 0.025));
-    plates.add(P.ell(c, [0.07, ln, w], R, { bone: bn, mat: iron, k: 0.0 })); // plate: y along the spine, z across
-    plates.add(P.ell(add(c, mul(up, 0.05)), [0.035, ln * 0.9, 0.04], R, { bone: bn, mat: iron, k: 0.02 })); // raised keel
+    plates.add(P.ell(c, [w, ln, 0.075], R, { bone: bn, mat: iron, k: 0.0 })); // plate lying on the hide: x across, y along the spine, z (thin) out of the skin
+    plates.add(P.ell(add(c, mul(up, 0.05)), [0.035, ln * 0.9, 0.06], R, { bone: bn, mat: iron, k: 0.02 })); // raised keel
     plates.add(P.cap(add(c, mul(up, 0.05)), add(add(c, mul(up, 0.2 + 0.16 * mid)), mul(tg, -0.1)), 0.055, 0.01, { bone: bn, mat: ironDk, k: 0.01 })); // spike, raked back
     plates.pair((s) => P.sphere(add(add(c, [s * w * 0.8, 0, 0]), mul(up, 0.03 - 0.06 * (w * 0.8 / w) ** 2)), 0.024, { bone: bn, mat: brass }));
     plates.pair((s) => P.sphere(add(add(c, [s * w * 0.45, 0, 0]), add(mul(up, 0.06), mul(tg, ln * 0.55))), 0.02, { bone: bn, mat: brass }));
   }
-  // bolted plates conforming to the hide: a shell a few cm off the skin (from the body's own distance field),
-  // trimmed to an elliptical footprint on the skin, with a rivet ring. Own part so they keep their budget.
-  const bolted = new Part('bolted', { smooth: 8, share: 1.2, share1: 0.5 });
+  // hide folds sculpted into the body field itself (smooth-unioned ridges, not separate shards): forearm creases,
+  // nape rolls and lower-back folds
   const onSkin = (c, d) => { let q = 0; while (q < 1 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q)); };
+  const ring = (cx, axis, a0, a1, n, r, bone) => {
+    const pts = [];
+    for (let k = 0; k <= n; k++) { const an = a0 + (a1 - a0) * (k / n); const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : [Math.sin(an), Math.cos(an), 0]; pts.push(add(onSkin(cx, d), mul(d, -0.012))); }
+    return chain(pts, r, r * 0.8, { bone, mat: hide, k: 0.035 });
+  };
+  const folds = [];
+  for (let sgn of [1, -1]) for (const [x, i] of [[1.58, 0], [1.66, 1]]) folds.push(ring(mx([x, 2.34, 0.32], sgn), 'x', -0.2, Math.PI + 0.2, 12, 0.06 - i * 0.008, `lowerarm_${sgn > 0 ? 'l' : 'r'}`));
+  for (const [y, z] of [[2.44, 0.56], [2.37, 0.65]]) folds.push(ring([0, y, z], 'z', -1.1, 1.1, 12, 0.065, 'neck_01'));
+  for (const y of [1.8, 1.92]) folds.push(ring([0, y, -0.25], 'z', -1.0, 1.0, 12, 0.06, 'spine_01'));
+  for (const f of folds) body.add(f);
+  // riveted plates on the shoulders and flanks: domed iron plates pressed onto the hide, a dark forged rim and a
+  // rivet ring, all in their own part (a conforming |dist| shell shredded under decimation)
+  const bolted = new Part('bolted', { smooth: 8, share: 1.0, share1: 0.5 });
   const boltPlate = (c0, dir, a, b, roll, bone) => {
-    const d = norm(dir), c = onSkin(c0, d);
+    const d = norm(dir), c = add(onSkin(c0, d), mul(d, -0.03));
     const R = frameY(d, [Math.cos(roll), 0, Math.sin(roll)]);
     const t1 = [R[0], R[3], R[6]], t2 = [R[2], R[5], R[8]];
-    const m = Math.max(a, b) + 0.08;
-    const out = [P.fn((x, y, z) => {
-      const q = [x - c[0], y - c[1], z - c[2]];
-      const u = (q[0] * t1[0] + q[1] * t1[1] + q[2] * t1[2]) / a, v = (q[0] * t2[0] + q[1] * t2[1] + q[2] * t2[2]) / b;
-      const foot = (Math.hypot(u, v) - 1) * Math.min(a, b);
-      return Math.max(Math.abs(body.dist(x, y, z) - 0.035) - 0.022, foot);
-    }, [c[0] - m, c[1] - m, c[2] - m, c[0] + m, c[1] + m, c[2] + m], { bone, mat: iron, disp: DISP.stone(0.004, 6), dispAmp: 0.005 })];
+    const out = [P.ell(c, [a, 0.075, b], R, { bone, mat: iron, disp: DISP.stone(0.004, 6), dispAmp: 0.004 })];
     for (let k = 0; k < 8; k++) {
-      const an = (k / 8) * Math.PI * 2, p0 = add(c, add(mul(t1, Math.cos(an) * a * 0.8), mul(t2, Math.sin(an) * b * 0.8)));
-      out.push(P.sphere(add(onSkin(sub(p0, mul(d, 0.15)), d), mul(d, 0.06)), 0.024, { bone, mat: brass }));
+      const an = (k / 8) * Math.PI * 2, u = Math.cos(an) * 0.8, v = Math.sin(an) * 0.8;
+      const lift = 0.075 * Math.sqrt(Math.max(0, 1 - u * u - v * v));
+      out.push(P.sphere(add(c, add(add(mul(t1, u * a), mul(t2, v * b)), mul(d, lift))), 0.026, { bone, mat: brass }));
     }
     return out;
   };
   bolted.pair((s, sd) => boltPlate(mx([0.45, 2.45, 0.2], s), mx([0.45, 1, 0.1], s), 0.3, 0.22, 0.3 * s, `clavicle_${sd}`)); // shoulder
   bolted.pair((s) => boltPlate(mx([0.3, 2.05, 0.0], s), mx([1, 0.15, 0.05], s), 0.26, 0.2, 0, 'spine_02')); // flank
-  // hide folds: ridges of skin lifted off the forearms, the nape and the small of the back
-  const folds = new Part('folds', { smooth: 10, share: 0.8, share1: 0.2 });
-  const ring = (cx, axis, a0, a1, n, r, bone) => {
-    const pts = [];
-    for (let k = 0; k <= n; k++) { const an = a0 + (a1 - a0) * (k / n); const d = axis === 'x' ? [0, Math.cos(an), Math.sin(an)] : [Math.sin(an), Math.cos(an), 0]; pts.push(add(onSkin(cx, d), mul(d, -0.006))); }
-    return chain(pts, r, r * 0.7, { bone, mat: hide, k: 0.012 });
-  };
-  folds.pair((s, sd) => [1.6, 1.68, 1.76].map((x, i) => ring(mx([x, 2.34, 0.32], s), 'x', -0.4, Math.PI + 0.4, 10, 0.022 - i * 0.003, `lowerarm_${sd}`)));
-  for (const [y, z] of [[2.42, 0.56], [2.36, 0.64], [2.29, 0.7]]) folds.add(ring([0, y, z], 'z', -1.2, 1.2, 10, 0.024, 'neck_01'));
-  for (const y of [1.78, 1.88]) folds.add(ring([0, y, -0.25], 'z', -1.1, 1.1, 10, 0.022, 'spine_01'));
   // bracers: faceted iron cuffs with banding, on the lower forearm
   plates.pair((s, sd) => {
     const a = mx([1.6, 2.34, 0.33], s), b = mx([1.92, 2.34, 0.34], s);
@@ -183,7 +180,7 @@ export default function juggernaut() {
   loin.add(tatter(0.98, 0.12, 9, { bone: 'pelvis' }));
   return {
     kind: 'juggernaut', height: 4.2, rig, voxel: 0.011,
-    parts: [body, plates, bolted, folds, loin],
+    parts: [body, plates, bolted, loin],
     lod0: 9500, lod1: 1300, gradLo: 0.6, gradTop: 0.85,
     anim: { walk: { crouch: 0.04, lean: 0.3 } },
   };

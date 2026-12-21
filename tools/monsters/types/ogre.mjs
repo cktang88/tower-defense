@@ -36,6 +36,8 @@ export default function ogre() {
   const nail = mat(0x2c2620, { r: 0.6 });
   const iron = mat(0x80848c, { r: 0.4, m: 0.8, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
   const steel = mat(0x8a8c90, { r: 0.45, m: 0.85 });
+  // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
+  const forged = mat(0x4a4e58, { r: 0.32, m: 0.9, wear: 1.6, dirt: 0.6, mottle: 0.08, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
   const leather = mat(0x5a3b24, { r: 0.8 });
   const leatherDk = mat(0x2e1c10, { r: 0.85 });
   const rag = mat(0x9c2a18, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
@@ -78,10 +80,15 @@ export default function ogre() {
   body.pair((s) => ear(h([s * 0.17, 0.02, -0.02]), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: lips, up: [0, 1, 0], k: 0.02 }));
   body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
+  // hard planes on the soft mass: a flat lower-belly shelf and a crease under the chest
+  body.add(Pw.box([0, 1.7, 0.4], [0.3, 0.1, 0.08], eul(0.35, 0, 0), 0.06, { bone: 'spine_01', mat: skin, k: 0.06 }));
+  body.add(Pw.box([0, 2.06, 0.46], [0.32, 0.014, 0.1], eul(0.25, 0, 0), 0.01, { op: 'sub', bone: 'spine_02', mat: skin, k: 0.03 }));
   body.pair((s, sd) => arm(s, sd, L, { delt: 0.27, upper: 0.17, fore: 0.2, wrist: 0.12 }, { mat: skin, k: 0.06, kTorso: 0.14 }));
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.2, palm: 0.13, fing: 0.046, flen: 0.22, claw: 0.04, grip: sd === 'r' ? 0.85 : 0.55 }, { mat: skin, claw: nail }));
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.26, knee: 0.17, calf: 0.19, ankle: 0.12 }, { mat: skin, k: 0.1, kHip: 0.14 }));  // high blend: one muscled mass, not stacked lumps
-  // hard planes after the soft leg mass: flat-faced kneecaps, a shin plane and tibial crest
+  // hard planes after the soft leg mass: a flat quadriceps plane down the front of each thigh, flat-faced kneecaps,
+  // a shin plane and tibial crest
+  body.pair((s, sd) => Pw.box([s * 0.35, 1.18, 0.21], [0.15, 0.22, 0.05], eul(-0.12, 0, 0), 0.04, { bone: `thigh_${sd}`, mat: skin, k: 0.06 }));
   body.pair((s, sd) => Pw.box([s * 0.37, 0.86, 0.29], [0.085, 0.095, 0.04], eul(0.1, 0, 0), 0.035, { bone: `calf_${sd}`, mat: skin, k: 0.02 })); // kneecaps: broad, flat-faced
   body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.2], [0.07, 0.24, 0.035], eul(0.26, 0, 0), 0.012, { bone: `calf_${sd}`, mat: skin, k: 0.015 })); // shin: a flat bony plane down the front
   body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.225], [0.012, 0.22, 0.02], eul(0.26, 0, 0.785), 0.006, { bone: `calf_${sd}`, mat: skin, k: 0.012 })); // tibial crest
@@ -90,7 +97,8 @@ export default function ogre() {
   // ---- gear
   const gear = new Part('gear', { smooth: 15 });
   // riveted iron plate strapped to the right shoulder, held by a chest strap
-  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron, disp: DISP.stone(0.003, 16), dispAmp: 0.004 }));
+  gear.add(Pw.ell([-0.72, 2.88, 0.06], [0.36, 0.14, 0.36], eul(0, 0, 0.35), { bone: 'clavicle_r', mat: forged }));
+  gear.add(Pw.box([-0.72, 2.99, 0.06], [0.3, 0.025, 0.02], eul(0, 0, 0.35), 0.012, { bone: 'clavicle_r', mat: forged, k: 0.02 })); // raised ridge
   gear.add(Pw.torus([-0.72, 2.83, 0.06], 1, 0.028, eul(0, 0, 0.35), { bone: 'clavicle_r', mat: iron }, [0.37, 0.37])); // forged rolled edge
   for (let i = 0; i < 12; i++) { // rivet ring on the dome (ellipse point at 0.8 radius, rotated with the plate)
     const a = (i / 12) * Math.PI * 2, lx = Math.cos(a) * 0.29, ly = 0.14 * 0.6 - 0.008, c = Math.cos(0.35), sn = Math.sin(0.35);
