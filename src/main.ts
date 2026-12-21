@@ -13,6 +13,7 @@ import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
 import { HeroRenderer } from './render/hero';
+import { ENEMY_TYPES } from './sim/enemies';
 import { BarricadeRenderer } from './render/barricades';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
@@ -482,7 +483,13 @@ class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     this.music(st.screen === 'menu');
-    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount });
+    const bosses: { x: number; y: number; z: number; r: number }[] = [];
+    if (g.run.phase === 'wave') for (let i = 0; i < w.eCount && bosses.length < 2; i++) {
+      if (!w.eAlive[i]) continue;
+      const d = ENEMY_TYPES[w.eType[i]];
+      if (d.kind === 'boss' || d.kind === 'juggernaut') bosses.push({ x: w.eX[i], y: w.eY[i], z: w.eZ[i], r: d.radius * 1.6 });
+    }
+    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;

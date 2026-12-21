@@ -170,6 +170,7 @@ export class UI {
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
           <div style="font-size:14px;color:var(--txt2)">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
+          ${t.wrecked ? '<div class="evo-hint" style="color:#ff7a5a">⚒ Wrecked by the siege: silent until the golems rebuild it after this wave</div>' : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div style="font-size:14px;color:var(--txt2)">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">❖ Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
           ${this.specHTML(t)}
           ${this.coreHTML(t)}

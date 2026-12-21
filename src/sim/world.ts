@@ -392,6 +392,23 @@ export class World implements HordeView {
           }
           if (blocked) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
         }
+        if (def.mass >= 8 && !this.eBuried[i] && !this.eAir[i] && this.towers.length) {
+          // siege: ogres, juggernauts and warlords stop to smash towers built hard against the road
+          let sieged = false;
+          for (const t of this.towers) {
+            if (t.wrecked) continue;
+            const dt2 = (t.x - this.eX[i]) ** 2 + (t.z - this.eZ[i]) ** 2;
+            if (dt2 > 5.5 * 5.5) continue;
+            t.maxHp ??= this.towerMaxHp(t); t.hp ??= t.maxHp;
+            t.hp -= Math.min(20, def.mass) * (5 + this.time * 0.005) * dt;
+            t.hitT = 0.15;
+            this.eYaw[i] = Math.atan2(t.x - this.eX[i], t.z - this.eZ[i]);
+            if (t.hp <= 0) this.wreckTower(t);
+            sieged = true;
+            break;
+          }
+          if (sieged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; continue; }
+        }
         if (this.posts.length && !this.eBuried[i] && !this.eAir[i]) {
           let engaged = false;
           for (const p of this.posts) for (const so of p.soldiers) {
@@ -555,6 +572,18 @@ export class World implements HordeView {
     this.barricades.push(b);
     this.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
     return b;
+  }
+
+  towerMaxHp(t: Tower) { return Math.round(400 * (1 + 0.5 * (t.level - 1))); }
+  wreckTower(t: Tower) {
+    t.wrecked = true; t.hp = 0; t.disabled = 1e9; t.overclock = false;
+    this.events.push({ t: 'explode', x: t.x, y: t.y + 3, z: t.z, element: 'fire', radius: 4 });
+    this.events.push({ t: 'land', x: t.x, y: t.y, z: t.z, heavy: true });
+    this.announcements.push('⚠ A tower has been wrecked by the siege! It will be rebuilt after the wave');
+  }
+  /** golems rebuild wrecked towers between waves */
+  repairTowers() {
+    for (const t of this.towers) { t.maxHp = this.towerMaxHp(t); if (t.wrecked) t.disabled = 0; t.wrecked = false; t.hp = t.maxHp; }
   }
 
   canPost(x: number, z: number): boolean {

@@ -370,3 +370,18 @@ test('smelters pay gold after each wave and block building', async () => {
   g.run.wave = 3; (g as any).finishWave(true);
   assert.equal(g.world.gold - before >= g.smelterIncome(), true);
 });
+
+test('heavy foes besiege roadside towers; wrecks are rebuilt', () => {
+  const w = new World(generateMap(5), 5);
+  w.heroEnabled = false;
+  const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
+  require_pathPoint(w.map.paths[0], 45, p);
+  const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, p.x + p.tz * 2, p.z - p.tx * 2);
+  t.disabled = 1e9; // a silent tower so the ogres live
+  for (let k = 0; k < 4; k++) w.spawn(ENEMY_INDEX.ogre, 0, 0, 50, 35 + k);
+  let wrecked = false;
+  for (let s = 0; s < 90 * 30 && !wrecked; s++) { w.tick(1 / 30); wrecked = !!t.wrecked; }
+  assert.ok(wrecked, `tower wrecked (hp ${t.hp})`);
+  w.repairTowers();
+  assert.ok(!t.wrecked && t.disabled === 0 && t.hp === t.maxHp);
+});

@@ -57,6 +57,11 @@ export interface Tower {
   cores?: string[]; // socketed harvested cores
   /** number of Resonance Crystals amplifying this tower */
   resonance?: number;
+  /** siege: heavy foes batter roadside towers; a wrecked tower is silent until the wave ends */
+  hp?: number;
+  maxHp?: number;
+  wrecked?: boolean;
+  hitT?: number;
   targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close';
 }
 
