@@ -193,7 +193,7 @@ function orc(): ModelDef {
 function skeleton(): ModelDef {
   const b = new ModelBuilder();
   // warm aged bone + dark rust tabard: separates from snow and from grey stone
-  const SB = { c: 0xdcc49a, r: 0.62 }, SBD = { c: 0x9c8462, r: 0.72 }, TAB = { c: 0x5c2214, r: 0.88 };
+  const SB = { c: 0xd4bf98, r: 0.62 }, SBD = { c: 0x6e5a40, r: 0.75 }, TAB = { c: 0x3c140a, r: 0.88 }; // dark trim (ribs, jaw, sockets) for value contrast
   const hip: V3 = [0.11, 0.92, 0], knee: V3 = [0.12, 0.5, 0.04], ankle: V3 = [0.12, 0.08, -0.01];
   b.pair(limb(hip, knee, 0.038, 0.032, 6), SB, { bone: BONE.legL, pivot: hip });
   b.pair(xf(ellip(0.05, 0.05, 0.05, 6, 4), knee), SB, { bone: BONE.shinL, pivot: knee });
@@ -211,10 +211,10 @@ function skeleton(): ModelDef {
     b.add(xf(ellip(0.012, 0.012, 0.008, 4, 3), [Math.sin(a) * 0.195, 0.79, Math.cos(a) * 0.155]), M.bronze, { bone: BONE.tail, pivot: [Math.sin(a) * 0.19, 0.98, Math.cos(a) * 0.15] });
   }
   // spine + ribcage (negative space)
-  b.add(horn([[0, 0.98, -0.04], [0, 1.2, -0.07], [0, 1.45, -0.04], [0, 1.53, 0.0]], 0.028, 0.022, 6, 5), SB);
+  b.add(horn([[0, 0.98, -0.04], [0, 1.2, -0.07], [0, 1.45, -0.04], [0, 1.53, 0.0]], 0.028, 0.022, 6, 5), SBD);
   for (let i = 0; i < 5; i++) {
     const y = 1.17 + i * 0.065, R = 0.12 + Math.sin((i / 4) * P * 0.8) * 0.04;
-    b.add(xf(torus(R, 0.014, 3, 10, P * 1.25), [0, y, -0.03], [P / 2, 0, P / 2 - P * 0.62 + P], [1, 0.9, 1]), SB);
+    b.add(xf(torus(R, 0.014, 3, 10, P * 1.25), [0, y, -0.03], [P / 2, 0, P / 2 - P * 0.62 + P], [1, 0.9, 1]), i % 2 ? SB : SBD);
   }
   b.add(xf(box(0.04, 0.24, 0.025, 0.01), [0, 1.3, 0.11], [-0.1, 0, 0]), SB);
   b.add(xf(box(0.36, 0.04, 0.06, 0.015), [0, 1.48, -0.01]), SB); // clavicles
@@ -227,6 +227,7 @@ function skeleton(): ModelDef {
   b.pair(limb(sh, el, 0.03, 0.026, 6), SB, A);
   b.pair(limb(el, ha, 0.025, 0.022, 6), SB, A);
   b.pair(xf(ellip(0.04, 0.05, 0.03, 5, 4), ha), SBD, A);
+  b.pair(xf(cyl(0.034, 0.03, 0.12, 6), [0.25, 1.06, 0.09], [0.5, 0, 0]), M.leatherDk, A); // dark bracer
   // scutum on left forearm: three bent panels, boss, bronze trim
   {
     const sc = new THREE.Matrix4().compose(new THREE.Vector3(0.38, 1.02, 0.17), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.95, 0)), new THREE.Vector3(0.8, 0.8, 0.8));
@@ -251,9 +252,9 @@ function skeleton(): ModelDef {
   // skull + galea with transverse crest
   const H = { bone: BONE.head, pivot: [0, 1.5, 0.0] as V3 };
   b.add(xf(ellip(0.1, 0.11, 0.115, 9, 7), [0, 1.62, 0.03]), SB, H);
-  b.add(xf(box(0.13, 0.06, 0.1, 0.02), [0, 1.53, 0.08]), SB, H);
+  b.add(xf(box(0.13, 0.06, 0.1, 0.02), [0, 1.53, 0.08]), SBD, H); // dark jaw
   b.add(xf(box(0.1, 0.012, 0.02, 0.004), [0, 1.555, 0.13]), M.black, H);
-  b.pair(xf(ellip(0.03, 0.028, 0.02, 6, 4), [0.042, 1.625, 0.125]), M.black, H);
+  b.pair(xf(ellip(0.036, 0.034, 0.024, 6, 4), [0.042, 1.625, 0.127]), M.black, H); // deep sockets
   b.pair(xf(ellip(0.013, 0.013, 0.01, 4, 3), [0.042, 1.625, 0.138]), M.eyeCyan, H);
   b.add(xf(ellip(0.125, 0.105, 0.135, 10, 5, 0, P / 2), [0, 1.65, 0.02]), M.bronze, H);
   b.add(xf(torus(0.127, 0.014, 3, 14), [0, 1.65, 0.02], [P / 2, 0, 0], [1, 1.07, 1]), M.iron, H);
@@ -316,7 +317,8 @@ function imp(): ModelDef {
   const TL = { bone: BONE.tail, pivot: tp };
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xff5a2a, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.85 }) };
+  b.add(xf(ellip(0.07, 0.07, 0.07, 6, 5), [0, 0.47, -0.66]), { c: 0xffb040, r: 0.4, e: 6 }, TL); // ember tail tip: reads in clumps
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xffa040, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 1.4, warmRim: true }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)

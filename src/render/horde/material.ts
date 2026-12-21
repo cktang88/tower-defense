@@ -79,6 +79,9 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
       const wk = float(1).add(w(7).mul(S.weaponK - 1));
       p0 = p0.sub(pivot).mul(wk).add(pivot);
     }
+    // thicker weapons (shafts, hafts, blades) for readability: inflate along normals
+    const fat = S.weaponFat ?? 0.006 * Math.max(1, H / 1.75);
+    p0 = p0.add((n0 as N).mul(w(7).mul(fat)));
     const s = sin(ph), c = cos(ph);
     const clkS = clk.add(seed.mul(13.0));
     // gate assault cycle: wind-up (arm overhead, lean back), strike (snap down + lunge), recover
@@ -203,9 +206,9 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const flash = iSt.x, frozen = iSt.y, burn = iSt.z, dissolve = iSt.w;
   const chill = iTint.x, poison = iTint.y;
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
-  let col: N = vcol.mul(ao).mul(float(0.92).add(seed.mul(0.16)));
+  let col: N = vcol.mul(ao).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
   // per-instance hue drift (skin, leather) and a cloth palette swap for the red team rags
-  const hj = fract(seed.mul(5.7)).sub(0.5).mul(0.12);
+  const hj = fract(seed.mul(5.7)).sub(0.5).mul(0.2);
   col = mix(col, mix(col.zxy, col.yzx, step(0, hj)), abs(hj));
   const rag = step(0.84, vmat.x).mul(step(vcol.g.mul(3.0), vcol.r)).mul(float(1).sub(step(0.5, vmat.z)));
   const ci = floor(fract(seed.mul(3.17)).mul(4));
@@ -245,7 +248,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   let emis: N = vcol.mul(vmat.z).mul(float(1).sub(frozen.mul(0.6)));
   emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.7)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
-  const rimCol = mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
+  const rimCol = S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
   emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   emis = emis.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))));

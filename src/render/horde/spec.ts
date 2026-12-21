@@ -43,6 +43,10 @@ export interface AnimSpec {
   atk: number;
   /** variant-1 parts get emissive lava cracks (act-3 boss) */
   cracks?: boolean;
+  /** keep the faction rim warm in every biome (ignore the inferno cool shift) */
+  warmRim?: boolean;
+  /** weapon thickening: inflate weapon-bone vertices along their normals (m, before instance scale) */
+  weaponFat?: number;
 }
 
 export const DEFAULT_SPEC: AnimSpec = {

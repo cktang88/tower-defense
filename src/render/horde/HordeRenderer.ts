@@ -112,8 +112,12 @@ export class HordeRenderer {
       const m = this.models[t];
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
-      const x = v.eX[i], y = v.eY[i], z = v.eZ[i], yaw = v.eYaw[i];
-      const sc = (v.eScale[i] || 1) * m.spec.boost; // render-only boost: hit logic uses eScale
+      // render-only jitter from the instance hash: ±8% scale, ±0.15 rad yaw, small lateral offset
+      // so overlapping sim positions don't stack into one rigid blob
+      const hs = this.seed[i], h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
+      const jr = m.radius * 0.35;
+      const x = v.eX[i] + (h2 - 0.5) * jr, y = v.eY[i], z = v.eZ[i] + (h3 - 0.5) * jr, yaw = v.eYaw[i] + (h2 - h3) * 0.3;
+      const sc = (v.eScale[i] || 1) * m.spec.boost * (0.92 + ((hs * 977.3) % 1) * 0.16); // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));
       const hpFrac = v.eMaxHp[i] > 0 ? Math.max(0, Math.min(1, v.eHp[i] / v.eMaxHp[i])) : 1;
 
