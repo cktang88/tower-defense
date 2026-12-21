@@ -131,10 +131,10 @@ test('warbands: units of one spawn order share a key; strangers and the solo eli
   for (let q = 1; q < n.length; q++) assert.ok(w.eS[n[q - 1]] >= w.eS[n[q]]);
 });
 
-test('read-outs: resistances include the adaptive bonus and cap, statuses carry timers', () => {
+test('read-outs: resistances include the counter-trait and cap, statuses carry timers', () => {
   const w = fresh();
   const i = place(w, ENEMY_INDEX.skeleton, 0, 0);
-  w.adaptive[1] = 0.5; // frost
+  w.eTrait[i] = 2; // spiked against frost
   const res = resistances(w, i);
   assert.equal(res.find((r) => r.el === 'frost')!.total, 0.85);
   assert.equal(res.find((r) => r.el === 'arcane')!.total, 0);

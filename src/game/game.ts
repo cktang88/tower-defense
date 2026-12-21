@@ -6,8 +6,9 @@ import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, pa
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
+import { planWave, refreshLanes, equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
+import { TRAITS } from '../sim/surface';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
@@ -162,7 +163,11 @@ export class Game {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
       plan.total = plan.groups.reduce((s2, gr) => s2 + gr.count, 0);
     }
-    if (bounty > 0 || c !== 1) refreshLanes(plan);
+    // counter-units against whatever the horde has adapted to
+    const w = this.world;
+    let equipped = false;
+    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0) { equipWave(plan, e, equipShare(w.adaptive[k]), w.equipRoad[k]); equipped = true; } });
+    if (bounty > 0 || c !== 1 || equipped) refreshLanes(plan);
     return plan;
   }
 
@@ -229,7 +234,7 @@ export class Game {
     const r = this.run;
     const adapted = adaptResistances(this.world);
     r.adapted = adapted;
-    if (adapted && !silent) this.toast(`The horde adapts: +10% ${adapted} resistance`, 'bad', 0);
+    if (adapted && !silent) this.toast(`The horde adapts: ${TRAITS[adapted].name} foes march next wave`, 'bad', 0);
     r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
@@ -721,7 +726,7 @@ export class Game {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
-        adaptive: [...w.adaptive], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
+        adaptive: [...w.adaptive], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
@@ -753,6 +758,7 @@ export class Game {
       for (const id of r.laws) CORE_BY_ID[id]?.swear?.(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
+      (s.equipRoad ?? []).forEach((v: number, i: number) => (w.equipRoad[i] = v));
       this.biome = s.biome;
       w.surface.setBiome(this.map, this.biome);
       Object.assign(w.stats, s.stats);

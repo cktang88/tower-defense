@@ -193,7 +193,7 @@ export class UI {
       </div>`, { gold: fmt(w.gold), foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
-    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}">${icon('e-' + e)} +${Math.round(w.adaptive[i] * 100)}% ${e} resist</span>` : '').join('');
+    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} foes</span>` : '').join('');
     const coreChip = noticeChipsHTML(g), rel = ''; // Keystones, Laws and relics fold into counters (ui/meta.ts)
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
     const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';

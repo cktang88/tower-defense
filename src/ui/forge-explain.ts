@@ -395,7 +395,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
 const TARGET_AIM: Record<TargetMode, string> = {
   first: 'the foe furthest along', last: 'the tail of the horde', strong: 'the healthiest foe', weak: 'the most wounded foe',
   elite: 'elites and bosses', air: 'flyers', fast: 'the fastest foe', cluster: 'the thickest crowd',
-  fortress: 'whatever is nearest the Heart', afflicted: 'the most afflicted foe', close: 'the nearest foe',
+  fortress: 'whatever is nearest the Heart', afflicted: 'the most afflicted foe', close: 'the nearest foe', carrier: 'foes equipped against your elements',
 };
 const joinAnd = (xs: string[]) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 

@@ -94,8 +94,8 @@ test('the flight lines are the way fliers really go', () => {
 
 test('a road carrying gear against an element says so', () => {
   const p = planWave(9, 5);
-  const g = p.groups.find((x) => x.path === 1 && x.count > 5)! as (typeof p.groups)[number] & { equip?: 'fire' };
-  g.equip = 'fire';
+  const g = p.groups.find((x) => x.path === 1 && x.count > 5)!;
+  g.equip = 1; // ELEMENT_INDEX.fire + 1
   refreshLanes(p);
   assert.deepEqual(p.lanes[1].equipped, { element: 'fire', count: g.count });
   assert.equal(p.lanes[0].equipped, undefined);

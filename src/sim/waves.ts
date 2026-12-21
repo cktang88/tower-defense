@@ -14,7 +14,7 @@ export interface WavePlan {
   act: number; // 1..3 (4+ = endless)
   boss: boolean;
   /** hpMul: optional per-group override of the wave's hpMul (bosses keep their own curve) */
-  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number }[];
+  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number; /** counter-trait worn by the whole group: ELEMENT_INDEX + 1 */ equip?: number }[];
   total: number;
   hpMul: number;
   goldMul: number;
@@ -116,8 +116,8 @@ export function refreshLanes(plan: WavePlan) {
     l.fliers = mine.reduce((s, g) => s + (ENEMY_TYPES[ENEMY_INDEX[g.kind]].flying ? g.count : 0), 0);
     l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
     // `equip` is stamped on groups by equipWave; one road only ever carries gear against one element
-    const geared = (mine as (WavePlan['groups'][number] & { equip?: ElementId })[]).filter((g) => g.equip);
-    l.equipped = geared.length ? { element: geared[0].equip!, count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
+    const geared = mine.filter((g) => g.equip && g.equip <= ALL_ELEMENTS.length);
+    l.equipped = geared.length ? { element: ALL_ELEMENTS[geared[0].equip! - 1], count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
     l.headline = `${l.count.toLocaleString('en-US')} ${l.kind ? PLURAL[l.kind] : 'mixed'}`;
   }
 }
@@ -281,7 +281,7 @@ export function launchWave(world: World, plan: WavePlan) {
   for (const g of plan.groups) {
     const type = ENEMY_INDEX[g.kind];
     for (let k = 0; k < g.count; k++) {
-      orders.push({ type, affix: g.affix, path: g.path, at: world.spawnClock + g.start + k * g.interval, hpMul: (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
+      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
     }
   }
   for (const o of orders) world.spawnQueue.push(o);
@@ -291,19 +291,49 @@ export function launchWave(world: World, plan: WavePlan) {
 }
 
 /**
- * Adaptive waves: if one element dealt > 40% of the last wave's damage, the horde grows
- * +10% resistant to it (cap 50%); unused elements decay 5% per wave. Returns the adapted element.
+ * Counter-units: equip `share` of one road's rank and file against an element (TRAITS in surface.ts). Groups are
+ * split in two so equipped and plain foes march mixed; champions, bosses and lone foes stay plain.
+ */
+export function equipWave(plan: WavePlan, element: ElementId, share: number, path: number) {
+  const roads = plan.lanes.length, out: WavePlan['groups'] = [];
+  // a road carries gear against one element only: a second one takes the next free road, or waits
+  const taken = (p: number) => plan.groups.some((g) => g.path % roads === p && g.equip);
+  for (let n = 0; n < roads && taken(path); n++) path = (path + 1) % roads;
+  if (taken(path)) return;
+  for (const g of plan.groups) {
+    const n = g.kind === 'boss' || g.kind === 'juggernaut' || g.count < 2 || g.equip || g.path % roads !== path ? 0 : Math.round(g.count * share);
+    if (n > 0) {
+      out.push({ ...g, count: n, interval: (g.interval * g.count) / n, equip: ELEMENT_INDEX[element] + 1 });
+      if (n < g.count) out.push({ ...g, count: g.count - n, interval: (g.interval * g.count) / (g.count - n) });
+    } else out.push(g);
+  }
+  plan.groups = out;
+}
+/** how much of its road an adapted element's counter-units make up: 30% at first, half at most */
+export const equipShare = (adapted: number) => Math.min(0.5, 0.2 + adapted);
+
+/**
+ * The horde adapts to the element that did the most to it last wave: the larger of its share of the damage and its
+ * share of foes touched by its verb. Over 40%, the next wave brings counter-units down the road where that element
+ * worked best (World.adaptive +0.1, at most 0.5; the others fade by 0.05). In act 1 only one kind appears at a time.
  */
 export function adaptResistances(world: World): ElementId | null {
   const dealt = (e: ElementId) => { const d = world.waveDamage[e]; return d === Infinity ? 1e30 : d > 0 ? d : 0; }; // a NaN share would never adapt
   const total = ALL_ELEMENTS.reduce((s, e) => s + dealt(e), 0);
-  let adapted: ElementId | null = null;
+  let adapted: ElementId | null = null, top = 0.4;
   for (const e of ALL_ELEMENTS) {
-    const share = total > 0 ? dealt(e) / total : 0;
     const k = ELEMENT_INDEX[e];
-    if (share > 0.4 && e !== 'arcane') { world.adaptive[k] = Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt); adapted = e; }
-    else world.adaptive[k] = Math.max(0, world.adaptive[k] - 0.05);
+    let touched = 0, best = -1;
+    for (let p = 0; p < 8; p++) { const n = world.roadTouched[k * 8 + p]; touched += n; if (n > best) { best = n; world.equipRoad[k] = p; } }
+    const share = Math.max(total > 0 ? dealt(e) / total : 0, touched / Math.max(1, world.waveBodies));
+    if (share > top) { top = share; adapted = e; }
     world.waveDamage[e] = 0;
   }
+  if (adapted && world.waveNo < WAVES_PER_ACT && ALL_ELEMENTS.some((e) => e !== adapted && world.adaptive[ELEMENT_INDEX[e]] > 0)) adapted = null;
+  for (const e of ALL_ELEMENTS) {
+    const k = ELEMENT_INDEX[e];
+    world.adaptive[k] = e === adapted ? Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt) : Math.max(0, world.adaptive[k] - 0.05);
+  }
+  world.roadTouched.fill(0); world.waveBodies = 0;
   return adapted;
 }

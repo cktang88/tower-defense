@@ -25,7 +25,7 @@ export interface Recipe {
 }
 
 /** Who a tower shoots first. Part of the recipe (the forge's fifth stage) and cycled on the tower panel. */
-export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close';
+export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close' | 'carrier';
 export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blurb: string }> = {
   first:     { name: 'First',      icon: '➤', blurb: 'The foe furthest along its road.' },
   last:      { name: 'Last',       icon: '⇤', blurb: 'The foe furthest back: thins the tail of the horde.' },
@@ -37,6 +37,7 @@ export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blur
   cluster:   { name: 'Crowd',      icon: '⁂', blurb: 'The foe standing in the thickest crowd.' },
   fortress:  { name: 'Nearest heart', icon: '♥', blurb: 'The foe closest to the Foundry Heart as the crow flies (catches flyers and cut corners).' },
   afflicted: { name: 'Most afflicted', icon: '☣', blurb: 'The foe carrying the most burns, venom, bleeds, curses and chill.' },
+  carrier:   { name: 'Carriers', icon: '⛨', blurb: 'Foes equipped against one of your elements first: wet-hides, plague doctors and the like.' },
   close:     { name: 'Closest',    icon: '◎', blurb: 'The foe nearest this tower.' },
 };
 export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
@@ -70,7 +71,7 @@ export const ELEMENTS: Record<ElementId, Part & { color: number; glow: number; d
   fire:      { id: 'fire',      name: 'Ember Core',      icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.0,  blurb: 'Burns: damage over time. Burning enemies spread flame when they die.' },
   frost:     { id: 'frost',     name: 'Rime Shard',      icon: '❄', cost: 30, rarity: 0, color: 0x7fd8ff, glow: 0xd6f4ff, dmgMul: 0.85, blurb: 'Chills (slow). 5 chill stacks freeze. Frozen enemies take +50% and shatter on death.' },
   lightning: { id: 'lightning', name: 'Storm Filament',  icon: 'ϟ', cost: 35, rarity: 0, color: 0x9fb8ff, glow: 0xe8ecff, dmgMul: 0.9,  blurb: '+1 chain on every hit and a micro-stun. Crits arc twice.' },
-  gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 0.8,  blurb: 'Pulls enemies to the impact point and lifts light ones off the ground. Fall damage!' },
+  gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 1.15,  blurb: 'Pulls enemies to the impact point and lifts light ones off the ground. Fall damage!' },
   poison:    { id: 'poison',    name: 'Blight Ichor',    icon: '☣', cost: 35, rarity: 1, color: 0x7dff4a, glow: 0xc8ff8a, dmgMul: 0.7,  blurb: 'Stacking venom, up to 15% of max HP per second. On death, half the stacks jump to neighbours.' },
   arcane:    { id: 'arcane',    name: 'Arcane Prism',    icon: '✧', cost: 40, rarity: 1, color: 0xff4df0, glow: 0xffb3f7, dmgMul: 1.15, blurb: '+25% crit chance, crits deal x3. Pure damage, ignores resistances.' },
   gold:      { id: 'gold',      name: 'Midas Ingot',     icon: '✪', cost: 50, rarity: 2, color: 0xffd23f, glow: 0xfff1a8, dmgMul: 0.6,  blurb: 'Kills pay double gold. Damage grows +1% for every 25 gold you hoard.' },
