@@ -18,8 +18,8 @@ import { SpritePool } from './particles';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
 // weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
-const WA = 0x7a756b, WB = 0x67635b, WC = 0x524e48;
-const KA = 0x877a69, KB = 0x726555;
+const WA = 0x8d877c, WB = 0x79746a, WC = 0x625d55;
+const KA = 0x958674, KB = 0x7f7261;
 const BRICK = 0x5c3a2d, BRICK2 = 0x4a2f25;
 const ROOF = 0x272b34, ROOF2 = 0x1e2129;
 const CLOTH = 0x6e1212;
@@ -31,12 +31,17 @@ const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.85 };
 const goldP: Paint = { c: OLDGOLD, r: 0.35, m: 1 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
-const charP: Paint = { c: 0x1c1714, r: 1, j: 0.2 };
+const charP: Paint = { c: 0x3a332d, r: 1, j: 0.25 };
+const RUB = [0x8a8378, 0x777166, 0x6a645a, 0x8f8576, 0x5c5750];
+const rubP = (r: number): Paint => (r < 0.18 ? charP : { c: RUB[Math.floor(r * 97) % RUB.length], r: 0.95, j: 0.22 });
 const emberP: Paint = { c: 0x1a0800, r: 1, e: 1.6, ec: 0xff4a10 };
 const winP: Paint = { c: 0x2a1406, r: 0.5, e: 2.0, ec: 0xff9a3a, j: 0.05 };
 const slitP: Paint = { c: 0x0b0806, r: 1 };
 const bannerOpts = { cloth: CLOTH, trim: OLDGOLD, pole: IRON, emblem: { c: 0x2a1406, e: 2.6, ec: HEART, r: 0.4 } };
 
+/** Overall build scale: keeps the citadel the hero without swallowing the frame. Terrain-bound
+ * dimensions (cliff line, drop to the road) are divided by it so they stay true in world metres. */
+const SCALE = 0.86;
 const HALF = 9.6; // curtain wall half-size
 const WALL_H = 6.5;
 const WALL_T = 1.7;
@@ -67,11 +72,11 @@ function brokenMerlons(b: GeoBuilder, x0: number, x1: number, y: number, z: numb
     const k = b.r();
     if (k < 0.3) continue;
     const hh = h * (0.25 + b.r() * 0.6);
-    b.add(chamferBox(len / n * 0.56, hh, 0.55, 0.07), T(x, y + hh / 2, z, (b.r() - 0.5) * 0.2, 0, (b.r() - 0.5) * 0.3), k < 0.6 ? charP : sP(2));
+    b.add(chamferBox(len / n * 0.56, hh, 0.55, 0.07), T(x, y + hh / 2, z, (b.r() - 0.5) * 0.2, 0, (b.r() - 0.5) * 0.3), k < 0.42 ? charP : sP(2));
   }
   for (let i = 0; i < n; i++) {
     const s = 0.25 + b.r() * 0.3;
-    b.add(chamferBox(s * 1.4, s, s, 0.05), T(x0 + b.r() * len, y + s * 0.4, z - 0.6 - b.r() * 0.6, b.r(), b.r() * 3, b.r()), b.r() < 0.5 ? charP : sP(2));
+    b.add(chamferBox(s * 1.4, s, s, 0.05), T(x0 + b.r() * len, y + s * 0.4, z - 0.6 - b.r() * 0.6, b.r(), b.r() * 3, b.r()), rubP(b.r()));
   }
 }
 
@@ -259,6 +264,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const group = new THREE.Group();
   group.name = 'fortress';
   group.position.set(x, y, z);
+  group.scale.setScalar(SCALE);
   const mkB = (seed: number) => { const g = new GeoBuilder(seed); g.aoHeight = 2.5; return g; };
   const B: Bs = { s: mkB(7), i1: mkB(31), b1: mkB(32), i2: mkB(33), b2: mkB(34) };
   const b = B.s;
@@ -284,7 +290,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     const a = b.r() * Math.PI * 2, rr = HALF * 1.42 + b.r() * 3;
     if (Math.cos(a) > 0.93 || (Math.abs(Math.sin(a) * rr) < 11 && Math.cos(a) * rr > 10.5)) continue; // keep the cliff approach clear
     const s = 0.2 + b.r() * 0.5;
-    b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), { c: b.r() < 0.5 ? WC : 0x4c4842, r: 0.95, j: 0.2 });
+    b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), rubP(0.2 + b.r() * 0.8));
   }
   // impaled stakes on the glacis (grim)
   for (let i = 0; i < 26; i++) {
@@ -317,7 +323,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
           const s = 0.22 + bb.r() * 0.5;
           const side = bb.r() < 0.6 ? 1 : -1;
           const dist = bb.r() * 3.6;
-          bb.add(chamferBox(s * 1.4, s, s * 1.1, 0.06), T(cx + (bb.r() - 0.5) * L * (1.1 - dist / 5), s * 0.35 + Math.max(0, 1.3 - dist * 0.45) * bb.r(), side * (WALL_T / 2 + dist), bb.r() * 3, bb.r() * 3, bb.r()), bb.r() < 0.4 ? charP : sP(bb.r() < 0.5 ? 0 : 2));
+          bb.add(chamferBox(s * 1.4, s, s * 1.1, 0.06), T(cx + (bb.r() - 0.5) * L * (1.1 - dist / 5), s * 0.35 + Math.max(0, 1.3 - dist * 0.45) * bb.r(), side * (WALL_T / 2 + dist), bb.r() * 3, bb.r() * 3, bb.r()), rubP(bb.r()));
         }
         for (let k = 0; k < 5; k++) bb.add(box(0.16, 0.16, 2.2), T(cx + (bb.r() - 0.5) * L * 0.6, 0.7 + bb.r(), (bb.r() - 0.5) * 2, bb.r() * 0.8, bb.r() * 3, 0), k % 2 ? charP : { ...charP, e: 0.9, ec: 0xff4a10 });
         // the wall walk is cut too: nothing above
@@ -441,7 +447,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       for (let k = 0; k < 80; k++) {
         const an = bb.r() * Math.PI * 2, rr = a + 0.5 + bb.r() * 3.2;
         const s = 0.25 + bb.r() * 0.55;
-        bb.add(chamferBox(s * 1.3, s, s * 1.1, 0.06), T(Math.sin(an) * rr, s * 0.35 + Math.max(0, 2.2 - (rr - a) * 0.6) * bb.r(), Math.cos(an) * rr, bb.r() * 3, bb.r() * 3, bb.r() * 3), bb.r() < 0.4 ? charP : sP(bb.r() < 0.5 ? 0 : 2));
+        bb.add(chamferBox(s * 1.3, s, s * 1.1, 0.06), T(Math.sin(an) * rr, s * 0.35 + Math.max(0, 2.2 - (rr - a) * 0.6) * bb.r(), Math.cos(an) * rr, bb.r() * 3, bb.r() * 3, bb.r() * 3), rubP(bb.r()));
       }
       bb.pop();
       fires.push({ p: v3(cx, split + 1.0, cz), stage: 2, size: 6 });
@@ -546,7 +552,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   // ---------------- cliff approach: the plateau ends ~5 m above the road just past the gate
   // (FORTRESS.h=6 vs road ≈1.1 at local z≈11.5). A buttressed bastion face retains the cliff,
   // a corbelled balcony carries the lowered drawbridge, and twin stair flights run down to the road.
-  const CLIFF = GZ + 1.9, DROP = 4.9, BOT = -DROP - 1.2;
+  const CLIFF = 11.5 / SCALE, DROP = 4.9 / SCALE, BOT = -DROP - 1.2;
   const LZ0 = CLIFF - 0.4, LZ1 = CLIFF + 2.0; // balcony
   // bastion face (outer face +z at the cliff line), down below road level
   stoneWall(b, T(0, BOT, CLIFF - 0.6), { len: 19, h: -BOT, thick: 1.2, courses: 9, stone: WA, stone2: WB, faces: 1 });
@@ -847,7 +853,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const sAcc = new Float32Array(nAcc);
   const wp = new THREE.Vector3();
 
-  const gate = new THREE.Vector3(x, y - 4.9, z + GZ + 3.6);
+  const gate = new THREE.Vector3(x, y - 4.9, z + (11.5 / SCALE + 2.0 + 0.72 * 12) * SCALE);
 
   const update = (dt: number, time: number, livesFrac: number) => {
     uTime.value = time;

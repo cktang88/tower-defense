@@ -3,10 +3,12 @@
 // so 80 towers share one shader program and differ only in uniforms.
 import * as THREE from 'three/webgpu';
 import {
-  attribute, vertexColor, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
+  attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
   positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow,
 } from 'three/tsl';
 
+/** Strength of the shadow fill term (1 = default). */
+export const uFill = uniform(1);
 /** Global structure time (seconds). Advanced by TowerRenderer.sync / fortress.update. */
 export const uTime = uniform(0);
 
@@ -60,7 +62,8 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const streak = smoothstep(0.2, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.y.mul(0.22), p.z.mul(3.1)))).mul(0.24);
   const moss = smoothstep(1.6, 0.2, p.y).mul(smoothstep(0.0, 0.5, n1)).mul(0.55);
   const weathered = mix(vertexColor().mul(tint).mul(float(1).sub(streak)), vec3(0.16, 0.2, 0.1), moss.mul(aMat.x.greaterThan(0.8).select(1, 0)));
-  m.colorNode = mix(vertexColor(), weathered, stoneK).mul(grime).mul(soot);
+  const albedo = mix(vertexColor(), weathered, stoneK).mul(grime).mul(soot);
+  m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
   m.metalnessNode = aMat.y;
   // emissive: runes/crystals pulse softly; firing flashes; disabled sputters
@@ -76,7 +79,11 @@ export function structureMaterial(): THREE.MeshStandardNodeMaterial {
   const eHeat = hotCol.mul(aMat.w).mul(h).mul(flick).mul(4).add(hotCol.mul(aMat.y).mul(h).mul(0.25));
   // selection rim
   const eSel = vec3(1.0, 0.78, 0.38).mul(rim(2.5)).mul(sSel).mul(0.9);
-  m.emissiveNode = eBase.add(eHeat).add(eSel);
+  // soft fill (sky from above, warm forge/torch bounce from below) so masonry in shadow keeps its form
+  // at game distance; kept well below the bloom threshold
+  const ny = normalWorld.y;
+  const fill = mix(vec3(0.11, 0.075, 0.045), vec3(0.06, 0.07, 0.085), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
+  m.emissiveNode = eBase.add(eHeat).add(eSel).add(albedo.mul(fill).mul(uFill));
   structMat = m;
   return m;
 }
