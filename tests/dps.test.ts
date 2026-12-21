@@ -33,6 +33,7 @@ function dummyWorld(dist = 7) {
 
 function measure(r: Recipe, warm = 3, secs = 30, dist = 7) {
   const { w, e, x, z } = dummyWorld(dist);
+  w.eMaxHp[e] = 1; // Longshot's share of the target's health is not in paper DPS
   const t = w.placeTower(r, x, z);
   t.hp = 1e12; // nothing may wreck the test tower
   const step = 1 / 30;

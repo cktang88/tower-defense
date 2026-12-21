@@ -249,3 +249,48 @@ test('route control: the game routes, refuses with a reason, and the starting ki
   g.reforge(near.id, R({ delivery: 'cannon' })); assert.equal(gun.link, -1);
   g.reforge(near.id, P('frost')); assert.equal(gun.link, near.id);
 });
+
+test('a lens lays Bleed and Curse and sets off Catalyst on every kind of shot', () => {
+  for (const d of ['bolt', 'cannon', 'arc', 'beam'] as DeliveryId[]) {
+    const { w } = rig(d, ['serrated', 'hex']);
+    let bleed = 0, curse = 0;
+    for (let k = 0; k < 300; k++) { w.tick(1 / 30); w.drain(); for (let i = 0; i < w.eCount; i++) { bleed = Math.max(bleed, w.eBleedN[i]); curse = Math.max(curse, w.eCurse[i]); } }
+    assert.ok(bleed > 0 && curse > 0, `${d}: bleed ${bleed}, curse ${curse}`);
+  }
+  // an unrouted gun next to it lays nothing
+  const plain = rig('cannon', ['serrated', 'hex']);
+  plain.w.route(plain.gun.id, -1);
+  run(plain.w, 6);
+  assert.equal(Math.max(...plain.w.eCurse.subarray(0, plain.w.eCount)), 0);
+  const c = carrier('fire'); applyLens(c, lensOf(P('fire', ['catalyst']))); assert.equal(c.catalyst, 4);
+});
+
+test('gun-only modifiers say they do nothing in a lens, and Rail guns are not routed by themselves', async () => {
+  const { LENS_INERT } = await import('../src/sim/refraction');
+  for (const m of ['longshot', 'rail', 'spinup'] as ModId[]) assert.ok(LENS_INERT[m], m);
+  for (const m of ['serrated', 'hex', 'catalyst'] as ModId[]) assert.ok(!LENS_INERT[m], m);
+  const { w, prism } = rig('bolt');
+  const rail = w.placeTower(R({ mods: ['rail'] }), prism.x + 1, prism.z);
+  assert.equal(rail.link, -1);
+  assert.ok(w.route(rail.id, prism.id), 'by hand it may');
+});
+
+test('Ramjet in a lens keeps a lobbed shell on its mark', () => {
+  const dealt = (mods: ModId[]) => { const { w, gun } = rig('cannon', mods, 'frost', 1); run(w, 20); return gun.damageDealt; };
+  assert.ok(dealt(['accelerate']) >= dealt([]), 'as many hits, and harder ones');
+});
+
+test('a chain fires from the furthest lens that sees a foe', () => {
+  const { w, gun, prism } = rig('bolt');
+  // a second lens out of sight of the road, further along the chain
+  const blind = w.placeTower(P('gold'), prism.x + 0.5, prism.z);
+  blind.stats.range = 0.01;
+  assert.ok(w.route(prism.id, blind.id));
+  run(w, 5);
+  assert.ok((prism.refracts ?? 0) > 5 && (blind.refracts ?? 0) === 0, 'the near lens fires for the blind one');
+  assert.ok(gun.damageDealt > 0);
+  // once the far lens sees them, shots go on through both
+  w.recompile(blind);
+  run(w, 3);
+  assert.ok((blind.refracts ?? 0) > 5);
+});

@@ -47,16 +47,23 @@ test('full effects go to the biggest-on-screen units; the horde stays inside the
   assert.ok(near >= 8, `warlord flames ${near}`);
 });
 
-test('char creeps up while burning and fades after; rime follows the chill stacks', () => {
+test('every status has a cue at the gameplay camera wide enough to see: the body itself carries none', () => {
+  const need: [string, number, number][] = [['eBurn', 3, SFX.FLAME], ['eChill', 4, SFX.CRYSTAL], ['ePoison', 4, SFX.VAPOUR], ['eShock', 0.5, SFX.ARC]];
+  for (const [key, val, kind] of need) for (const [H, R] of [[2.7, 1.1], [8.6, 3]]) {
+    const v = view(), st = new StatusFx(); v[key][0] = val;
+    for (let k = 0; k < 20; k++) st.step(v, 0, 0.1);
+    const dist = 62, pxPerM = 720 / (2 * Math.tan((38 * Math.PI) / 360) * dist);
+    st.begin(0, 50); st.consider(0, 0, 0, 0, 0, H, R, dist); st.end(v, 1);
+    let widest = 0;
+    for (let q = 0; q < st.pool.count; q++) if (st.pool.data[q * 12 + 6] === kind) widest = Math.max(widest, st.pool.data[q * 12 + 4]);
+    const bar = kind === SFX.CRYSTAL ? 5 : 9;
+    assert.ok(widest * pxPerM >= bar, `${key} on a ${H} m foe is ${(widest * pxPerM).toFixed(1)} px wide`);
+  }
+});
+
+test('rime follows the chill stacks', () => {
   const v = view();
   const st = new StatusFx();
-  v.eBurn[0] = 3;
-  for (let k = 0; k < 20; k++) st.step(v, 0, 0.1);
-  const c = st.char[0];
-  assert.ok(c > 0.4 && c < 1, `char ${c}`);
-  v.eBurn[0] = 0;
-  for (let k = 0; k < 20; k++) st.step(v, 0, 0.1);
-  assert.ok(st.char[0] < c && st.char[0] > 0);
   v.eChill[1] = 5;
   for (let k = 0; k < 30; k++) st.step(v, 1, 0.1);
   assert.ok(st.rime[1] > 0.9);

@@ -6,7 +6,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; }, clear: () => { for (const k in store) delete store[k]; } };
 (globalThis as any).performance ??= { now: () => Date.now() };
 
-const { rollKeystoneDrop, rollKeystoneOffer, KEYSTONE_MAX_PER_WAVE, KEYSTONE_STARTER, CORE_BY_ID, CORES } = await import('../src/sim/cores');
+const { rollKeystoneDrop, rollKeystoneOffer, KEYSTONE_MAX_PER_WAVE, KEYSTONE_STARTER, CORE_BY_ID, CORES, keystoneTouches, turnRecipe } = await import('../src/sim/cores');
 const { mulberry32 } = await import('../src/sim/rng');
 const { Notifier, TOAST_GAP_MS, MAX_VISIBLE, classifyAnnouncement } = await import('../src/game/notify');
 const { loadMeta, saveMeta } = await import('../src/game/run');
@@ -153,4 +153,33 @@ test('meta: a Master changes the run (rule, ban, blueprints), Pacts add heat, a 
   assert.ok(t.stats.splitDepth >= 2, 'Hydra Doctrine fractures every bolt');
   // the draft never offers a banned or sealed rune
   for (let k = 0; k < 20; k++) { g.run.wave = k; const d = (g as any).rollSpoils(k); for (const c of d) if (c.kind === 'part') assert.ok(c.id !== 'delivery:cannon' && meta.partKnown(g.meta, c.id)); }
+});
+
+test('Keystone offers: two of the three change a tower you own, and a socket that fits always does something', () => {
+  const kits = [['arc', 'lightning', ['multishot']], ['bolt', 'fire', ['rapid', 'pierce']], ['cannon', 'frost', ['explosive']], ['summon', 'poison', []], ['nova', 'gold', ['giant']]] as const;
+  for (const [delivery, element, mods] of kits) {
+    const own = [{ delivery, element, mods: [...mods], when: 'none', what: 'nova' }] as any[];
+    for (let s = 1; s < 200; s++) {
+      const offer = rollKeystoneOffer(mulberry32(s * 7), CORES.map((c: any) => c.id), [], 3, own);
+      assert.ok(offer.filter((id: string) => keystoneTouches(CORE_BY_ID[id], own)).length >= 2, `${delivery}: ${offer}`);
+    }
+    for (const c of CORES) if (c.kind === 'socket' && (!c.fits || c.fits(own[0]))) assert.ok(keystoneTouches(c, own), `${c.id} fits a ${delivery} but does nothing`);
+  }
+  assert.ok(!CORE_BY_ID.splinter.fits!({ delivery: 'arc', element: 'fire', mods: [], when: 'none', what: 'nova' }), 'no Splinterheart on a Tesla');
+});
+
+test('Laws remake what you own of the part they forbid', () => {
+  for (const k in store) delete store[k];
+  const g = new Game();
+  g.toast = () => {};
+  g.newRun(5);
+  const fire = g.world.placeTower({ delivery: 'cannon', element: 'fire', element2: 'frost', mods: ['explosive'], when: 'none', what: 'nova' }, 0, 0);
+  g.run.keystoneFinds = 1; g.run.keystoneOffer = ['permafrost'];
+  g.chooseKeystone(0);
+  assert.equal(fire.recipe.element, 'frost');
+  assert.equal(fire.recipe.element2, undefined, 'a graft of the same element merges');
+  assert.ok(fire.stats.shatter, 'and it takes the covenant');
+  assert.ok(g.run.blueprints.every((b) => b.element !== 'fire' && g.recipeUnlocked(b)));
+  const r = { delivery: 'arc', element: 'gold', mods: [], when: 'none', what: 'nova' } as const;
+  assert.equal(turnRecipe(CORE_BY_ID.permafrost, r as any), r, 'untouched recipes stay as they are');
 });

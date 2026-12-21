@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planWave, refreshLanes, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
-import { LAYOUTS } from '../src/sim/map';
+import { LAYOUTS, generateMap } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { flightLines } from '../src/render/fx/flight';
 import { MAX_ASCENSION } from '../src/game/run';
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 2);
@@ -61,7 +64,7 @@ test('the opening is a swarm on every seed', () => {
 });
 
 test('the preview knows which elements a road shrugs off', () => {
-  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, main: false, headline: '' }).sort();
+  const lane = (theme: LaneThemeId | null) => laneResists({ path: 0, theme, name: '', kind: theme && (Object.keys(LANE_THEMES[theme].kinds)[0] as 'orc'), count: 1, bodies: 1, fliers: 0, main: false, headline: '' }).sort();
   assert.deepEqual(lane('bone'), ['frost', 'poison']);
   assert.deepEqual(lane('wings'), ['fire']);
   assert.deepEqual(lane('hex'), ['arcane', 'frost', 'poison']);
@@ -69,13 +72,40 @@ test('the preview knows which elements a road shrugs off', () => {
   assert.deepEqual(lane(null), []);
 });
 
+test('the flight lines are the way fliers really go', () => {
+  for (const layout of [0, 7]) {
+    const map = generateMap(5, 'barrows', layout), w = new World(map, 5);
+    w.heroEnabled = false;
+    const p = planWave(16, 5, 0, map.paths.length); // Black Wings on the main road
+    const lines = flightLines(map, p);
+    assert.ok(lines.length > 0);
+    const lane = p.lanes.find((l) => l.fliers > l.bodies / 2)!;
+    const i = w.spawn(ENEMY_INDEX.imp, lane.path);
+    let off = 0;
+    for (let t = 0; t < 20 && w.eAlive[i]; t += 0.05) {
+      w.tick(0.05); w.drain();
+      let d = 1e9;
+      for (const s of lines) d = Math.min(d, Math.hypot((s.x0 + s.x1) / 2 - w.eX[i], (s.z0 + s.z1) / 2 - w.eZ[i]));
+      off = Math.max(off, d);
+    }
+    assert.ok(off < 7, `an imp strays ${off.toFixed(1)} m from its line`);
+  }
+});
+
 test('a road carrying gear against an element says so', () => {
   const p = planWave(9, 5);
-  const g = p.groups.find((x) => x.path === 1 && x.count > 5)! as (typeof p.groups)[number] & { equip?: 'fire' };
-  g.equip = 'fire';
+  const g = p.groups.find((x) => x.path === 1 && x.count > 5)!;
+  g.equip = 1; // ELEMENT_INDEX.fire + 1
   refreshLanes(p);
   assert.deepEqual(p.lanes[1].equipped, { element: 'fire', count: g.count });
   assert.equal(p.lanes[0].equipped, undefined);
+});
+
+test('no early wave is mostly fliers', () => {
+  for (const seed of SEEDS) for (const [roads, byWave] of [[2, false], [3, false], [3, true]] as const) for (let n = 1; n <= 4; n++) {
+    const p = planWave(n, seed, 0, roads, byWave), f = p.lanes.reduce((s, l) => s + l.fliers, 0);
+    assert.ok(f <= p.total * 0.5, `wave ${n} seed ${seed}: ${f} of ${p.total} fly`);
+  }
 });
 
 test('no siege units before their act', () => {

@@ -179,3 +179,20 @@ test('Halo rings follow the ground and Seeker shots stay on the tower\'s chosen 
   const seek = fight(R({ element: 'arcane', mods: ['homing'], target: 'strong' }));
   assert.ok(seek.tank > 0.8 * (seek.near + seek.tank), `the strongest foe takes the seekers (${seek.tank.toFixed(0)} vs ${seek.near.toFixed(0)})`);
 });
+
+test('Carriers first, and no tower wastes shots on a statue whose ice already holds its death', () => {
+  const { w, P } = lane(3);
+  const lead = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 63), 1000), geared = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 58), 1000);
+  w.eTrait[geared] = 1;
+  w.tick(1 / 60);
+  const t = w.placeTower(R({ delivery: 'beam', element: 'arcane', target: 'carrier' }), P.x + P.tz * 8, P.z - P.tx * 8);
+  const pick = () => (w as unknown as { pickTarget(t: unknown, r: number): number }).pickTarget(t, 40);
+  assert.equal(pick(), geared, 'the equipped foe goes first');
+  t.targetMode = 'first';
+  assert.equal(pick(), lead);
+  for (let k = 0; k < 10; k++) w.tick(1 / 30);
+  assert.equal(t.beamTarget, lead, 'the beam holds the leader');
+  w.eStatue[lead] = 1; w.eFrozen[lead] = 3; w.eIce[lead] = 1e6;
+  for (let k = 0; k < 3; k++) w.tick(1 / 30);
+  assert.equal(t.beamTarget, geared, 'and lets go once the ice holds enough to kill it');
+});

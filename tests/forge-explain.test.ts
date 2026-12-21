@@ -8,7 +8,7 @@ import { planWave, launchWave } from '../src/sim/waves';
 import { compileRecipe } from '../src/sim/recipe';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { ALL_DELIVERIES, ALL_MODS, type Recipe, type ModId } from '../src/sim/components';
-import { explain, callouts, netStats, inertReason, partLine, partTag, targetsPerShot, KEYWORDS } from '../src/ui/forge-explain';
+import { explain, callouts, netStats, inertReason, partLine, partTag, targetsPerShot, KEYWORDS, ELEMENT_GUIDE, REACTIONS } from '../src/ui/forge-explain';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
 
@@ -26,8 +26,8 @@ test('sentence and flow carry the compiled numbers', () => {
   const v = R({ mods: ['multishot', 'multishot', 'pierce'] });
   const sv = compileRecipe(v);
   assert.equal(sv.projectiles, 5);
-  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 3 foes\.$/);
-  assert.equal(targetsPerShot(v), 5 * (1 + 3));
+  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 8 foes; ignores 35% of armour\.$/);
+  assert.equal(targetsPerShot(v), 5 * (1 + 8));
 
   const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
   assert.match(explain(c).sentence, /bursts in a 3\.4m blast and splits into 3, and those split again \(12 copies\)/);
@@ -65,6 +65,9 @@ test('net stats match the compiler, with before→after deltas', () => {
 test('combos and warnings', () => {
   const titles = (r: Recipe) => callouts(r).map((c) => c.title);
   assert.ok(titles(R({ element: 'fire', element2: 'frost' })).includes('Steam'));
+  assert.ok(titles(R({ element: 'fire', element2: 'poison' })).includes('Flashfire'));
+  assert.ok(titles(R({ element: 'frost' })).includes('Needs a hammer'));
+  assert.ok(titles(R({ element: 'frost', delivery: 'cannon' })).includes('Shatter'), 'a Siege Orb breaks its own statues');
   assert.ok(titles(R({ element: 'gravity', when: 'hit', what: 'chain' })).includes('Gauss'));
   assert.ok(titles(R({ delivery: 'beam', mods: ['homing'] })).includes('Seeker does nothing'));
   assert.ok(!titles(R({ delivery: 'cannon', mods: ['chain'] })).includes('Conductor does nothing'), 'blasts chain');
@@ -117,6 +120,7 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
 function arena(r: Recipe, seconds = 12) {
   const map = generateMap(3), w = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
   w.heroEnabled = false;
+  w.verbsOff = 127; // this measures modifiers: fire scattering the crowd would hide what they do
   let spot: { x: number; z: number } | null = null, s0 = 60;
   for (; !spot; s0 += 4) for (const off of [5, -5, 6, -6]) {
     pathPoint(map.paths[0], s0, P);
@@ -144,4 +148,14 @@ test('no silent duds: on every weapon each modifier either changes the fight or 
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+test('every element says in one plain sentence what it does, where to build it and what it cannot do', () => {
+  for (const [e, g] of Object.entries(ELEMENT_GUIDE)) {
+    assert.ok(g.does.length <= 80, `${e}: "${g.does}" is ${g.does.length} characters`);
+    assert.ok(/^(Build|Aim) it /.test(g.spot) && g.weak.length > 10, e);
+    for (const k of g.kws) assert.ok(KEYWORDS[k], `${e}: ${k}`);
+    assert.ok(callouts(R({ element: e as Recipe['element'] })).some((c) => c.title === 'Where to build'), e);
+  }
+  for (const q of REACTIONS) assert.ok(KEYWORDS[q.kw], q.kw);
 });

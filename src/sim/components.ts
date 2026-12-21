@@ -25,7 +25,7 @@ export interface Recipe {
 }
 
 /** Who a tower shoots first. Part of the recipe (the forge's fifth stage) and cycled on the tower panel. */
-export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close';
+export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close' | 'carrier';
 export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blurb: string }> = {
   first:     { name: 'First',      icon: '➤', blurb: 'The foe furthest along its road.' },
   last:      { name: 'Last',       icon: '⇤', blurb: 'The foe furthest back: thins the tail of the horde.' },
@@ -37,6 +37,7 @@ export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blur
   cluster:   { name: 'Crowd',      icon: '⁂', blurb: 'The foe standing in the thickest crowd.' },
   fortress:  { name: 'Nearest heart', icon: '♥', blurb: 'The foe closest to the Foundry Heart as the crow flies (catches flyers and cut corners).' },
   afflicted: { name: 'Most afflicted', icon: '☣', blurb: 'The foe carrying the most burns, venom, bleeds, curses and chill.' },
+  carrier:   { name: 'Carriers', icon: '⛨', blurb: 'Foes equipped against one of your elements first: wet-hides, plague doctors and the like.' },
   close:     { name: 'Closest',    icon: '◎', blurb: 'The foe nearest this tower.' },
 };
 export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
@@ -60,32 +61,32 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   arc:    { id: 'arc',    name: 'Tesla Coil',     icon: 'ϟ', cost: 100, rarity: 0, damage: 22,  rate: 1.6,  range: 14, speed: 0,  size: 0.2,  aoe: 0,   blurb: 'Instant zap that always chains to 2 more enemies.' },
   nova:   { id: 'nova',   name: 'Pulse Obelisk',  icon: '✺', cost: 95,  rarity: 1, damage: 26,  rate: 0.9,  range: 9,  speed: 0,  size: 1,    aoe: 9,   blurb: 'Pulses its element in a ring around itself. Never misses.' },
   mine:   { id: 'mine',   name: 'Rune Layer',     icon: '⌖', cost: 80,  rarity: 1, damage: 80,  rate: 0.8,  range: 12, speed: 0,  size: 0.5,  aoe: 3.2, blurb: 'Seeds glyph-mines on the road that detonate under the horde.' },
-  summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 18,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Bakes elemental familiars that hunt the horde. Duplicate them…' },
+  summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 26,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Bakes elemental familiars that hunt the horde. Duplicate them…' },
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 140, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor onto the densest cluster in range.' },
   // Refraction Circuits (src/sim/refraction.ts): never fires; bends the shots of towers routed into it
   prism:  { id: 'prism',  name: 'Prism Lens',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Route a Gatling, Siege Orb, Tesla or Focus Lens into it: their shots bend through the lens, take its element and modifiers, gain +20% damage and fly on to the lens\'s target or the next Prism.' },
 };
 
 export const ELEMENTS: Record<ElementId, Part & { color: number; glow: number; dmgMul: number }> = {
-  fire:      { id: 'fire',      name: 'Ember Core',      icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.0,  blurb: 'Burns: damage over time. Burning enemies spread flame when they die.' },
-  frost:     { id: 'frost',     name: 'Rime Shard',      icon: '❄', cost: 30, rarity: 0, color: 0x7fd8ff, glow: 0xd6f4ff, dmgMul: 0.85, blurb: 'Chills (slow). 5 chill stacks freeze. Frozen enemies take +50% and shatter on death.' },
-  lightning: { id: 'lightning', name: 'Storm Filament',  icon: 'ϟ', cost: 35, rarity: 0, color: 0x9fb8ff, glow: 0xe8ecff, dmgMul: 0.9,  blurb: '+1 chain on every hit and a micro-stun. Crits arc twice.' },
-  gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 0.8,  blurb: 'Pulls enemies to the impact point and lifts light ones off the ground. Fall damage!' },
-  poison:    { id: 'poison',    name: 'Blight Ichor',    icon: '☣', cost: 35, rarity: 1, color: 0x7dff4a, glow: 0xc8ff8a, dmgMul: 0.7,  blurb: 'Stacking venom, up to 15% of max HP per second. On death, half the stacks jump to neighbours.' },
-  arcane:    { id: 'arcane',    name: 'Arcane Prism',    icon: '✧', cost: 40, rarity: 1, color: 0xff4df0, glow: 0xffb3f7, dmgMul: 1.15, blurb: '+25% crit chance, crits deal x3. Pure damage, ignores resistances.' },
-  gold:      { id: 'gold',      name: 'Midas Ingot',     icon: '✪', cost: 50, rarity: 2, color: 0xffd23f, glow: 0xfff1a8, dmgMul: 0.6,  blurb: 'Kills pay double gold. Damage grows +1% for every 25 gold you hoard.' },
+  fire:      { id: 'fire',      name: 'Ember Core',      icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.0,  blurb: 'Sets the ground alight. Foes stop at the flames or run back from them; undead, heavies and flyers do not care.' },
+  frost:     { id: 'frost',     name: 'Rime Shard',      icon: '❄', cost: 30, rarity: 0, color: 0x7fd8ff, glow: 0xd6f4ff, dmgMul: 0.85, blurb: 'Ices the road and freezes foes into statues that block it. Blasts, knockback or gravity shatter them.' },
+  lightning: { id: 'lightning', name: 'Storm Filament',  icon: 'ϟ', cost: 35, rarity: 0, color: 0x9fb8ff, glow: 0xe8ecff, dmgMul: 0.9,  blurb: '+1 chain on every hit, more in crowds. Ignores armour and speeds up your towers it passes.' },
+  gravity:   { id: 'gravity',   name: 'Void Lodestone',  icon: '◎', cost: 45, rarity: 1, color: 0x8a4dff, glow: 0xc9a6ff, dmgMul: 1.15,  blurb: 'Throws foes back up the road, over chasm edges and out of the air. Heavies do not move.' },
+  poison:    { id: 'poison',    name: 'Blight Ichor',    icon: '☣', cost: 35, rarity: 1, color: 0x7dff4a, glow: 0xc8ff8a, dmgMul: 0.7,  blurb: 'Venom spreads from foe to foe and grows until they die. Undead are immune.' },
+  arcane:    { id: 'arcane',    name: 'Arcane Prism',    icon: '✧', cost: 40, rarity: 1, color: 0xff4df0, glow: 0xffb3f7, dmgMul: 1.15, blurb: 'The 5th hit sends a foe back to where it stood 4s ago, once. +25% crit chance, crits ×3, ignores resistances.' },
+  gold:      { id: 'gold',      name: 'Midas Ingot',     icon: '✪', cost: 50, rarity: 2, color: 0xffd23f, glow: 0xfff1a8, dmgMul: 0.6,  blurb: 'Kills drop coins that lure foes off the road; what they do not steal is yours. +1% damage per 25 gold you hold.' },
 };
 
 export const MODS: Record<ModId, Part & { slots?: number }> = {
   split:      { id: 'split',      name: 'Fracture',     icon: '✣', cost: 45, rarity: 0, blurb: 'On impact the shot shatters into 3 smaller copies (60% size, 50% damage). Stacks add depth: copies split again.' },
   multishot:  { id: 'multishot',  name: 'Volley',       icon: '⋔', cost: 50, rarity: 0, blurb: '+2 projectiles per shot in a fan. Beams fork, arcs hit more first targets.' },
-  pierce:     { id: 'pierce',     name: 'Lance Tip',    icon: '➶', cost: 30, rarity: 0, blurb: 'Passes through +3 enemies.' },
-  bounce:     { id: 'bounce',     name: 'Ricochet',     icon: '↯', cost: 35, rarity: 0, blurb: 'Bounces to +3 nearby enemies after a hit.' },
+  pierce:     { id: 'pierce',     name: 'Lance Tip',    icon: '➶', cost: 30, rarity: 0, blurb: 'Runs through +8 enemies, gaining 25% damage with each, and ignores 35% of armour. A kill costs it nothing. Shots that explode pierce only 3.' },
+  bounce:     { id: 'bounce',     name: 'Ricochet',     icon: '↯', cost: 35, rarity: 0, blurb: 'Bounces to +8 enemies it has not hit yet, up to 14m away, gaining 25% damage with each. Shots that explode bounce only 3 times.' },
   chain:      { id: 'chain',      name: 'Conductor',    icon: '⛓', cost: 45, rarity: 0, blurb: 'Every hit arcs to +2 enemies for 60% damage.' },
   return:     { id: 'return',     name: 'Boomerang',    icon: '⟲', cost: 35, rarity: 1, blurb: 'Shots fly back to the tower, hitting everything again on the way home.' },
   orbit:      { id: 'orbit',      name: 'Halo',         icon: '◌', cost: 55, rarity: 1, blurb: 'Shots circle the tower for 6s. Beams sweep round like a lighthouse of death.' },
   accelerate: { id: 'accelerate', name: 'Ramjet',       icon: '⇶', cost: 35, rarity: 0, blurb: 'Shots speed up over time and gain damage with speed. Beams ramp 3x faster.' },
-  homing:     { id: 'homing',     name: 'Seeker',       icon: '⌁', cost: 30, rarity: 0, blurb: 'Shots hunt the foe the tower picked (see Target), then the nearest one left.' },
+  homing:     { id: 'homing',     name: 'Seeker',       icon: '⌁', cost: 30, rarity: 0, blurb: 'Shots hunt the foe the tower picked (see Target), then the nearest one left. +35% damage.' },
   explosive:  { id: 'explosive',  name: 'Detonator',    icon: '✹', cost: 50, rarity: 0, blurb: 'Every hit explodes (+3m area, or +60% area on things that already explode).' },
   growing:    { id: 'growing',    name: 'Swell',        icon: '⬤', cost: 45, rarity: 1, blurb: 'Shots, fields and novas grow up to 3x in size and damage while alive.' },
   overcharge: { id: 'overcharge', name: 'Overcharge',   icon: '⚡', cost: 40, rarity: 0, blurb: '+80% damage, -30% fire rate.' },
@@ -96,12 +97,12 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of max HP each).' },
   resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, blurb: 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (stacks). This tower deals 25% less.' },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a miniature black hole that drags the horde in, then flings it.' },
-  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, blurb: 'Sniper: +50% range, ×4.5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +40% crit chance on elites and bosses; double damage to foes below a third of their health.' },
-  rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, blurb: 'Gatling shots become instant rails that hit every foe on the line out to full range (−15% per foe passed).' },
-  spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×3 fire rate over 2s (×2.4 sustained), −15% damage. Every hit chips 0.5 armour off for good. Sprays the crowd around the target. 4s at full spin overheats: 1s to vent.' },
+  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, blurb: 'Sniper: +50% range, ×5.6 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +40% crit chance on elites and bosses; double damage to foes below a third of their health. Direct hits add 8% of the target\'s full health (2% on bosses), and what a kill did not need carries on to the next foe in line.' },
+  rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, blurb: 'Gatling shots become instant rails that hit every foe on the line out to full range. +30% damage, ignores armour, +15% per foe passed (−15% if it explodes).' },
+  spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×3 fire rate over 2s (×2.4 sustained), +10% damage. Every hit chips 1 armour off for good. Sprays the crowd around the target. 4s at full spin overheats: 1s to vent.' },
   serrated:   { id: 'serrated',   name: 'Serrated Edge', icon: '⟆', cost: 40, rarity: 0, blurb: 'Hits cause Bleed: up to 10 stacks, each 12% of the hit per second for 4s. Bleeds 2.5× faster while the foe walks.' },
   hex:        { id: 'hex',        name: 'Hex Mark',     icon: '⛤', cost: 45, rarity: 1, blurb: 'Hits lay Curse stacks (max 10): each makes the foe take +6% damage from everything for 6s.' },
-  catalyst:   { id: 'catalyst',   name: 'Catalyst',     icon: '✸', cost: 50, rarity: 2, blurb: 'Every 4th hit detonates the target: all its burn, venom and bleed still to come lands at once ×1.5 (+10% per Curse stack), splashing 50% within 3m. Stacks are consumed.' },
+  catalyst:   { id: 'catalyst',   name: 'Catalyst',     icon: '✸', cost: 50, rarity: 2, blurb: 'Every 4th hit detonates the target: all its burn, venom and bleed still to come lands at once ×1.5 (+10% per Curse stack), splashing in full within 3.5m. Stacks are consumed.' },
 };
 
 export const TRIGGER_WHEN: Record<TriggerWhen, Part & { chance: number; cd: number }> = {

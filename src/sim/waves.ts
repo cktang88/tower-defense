@@ -14,7 +14,7 @@ export interface WavePlan {
   act: number; // 1..3 (4+ = endless)
   boss: boolean;
   /** hpMul: optional per-group override of the wave's hpMul (bosses keep their own curve) */
-  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number }[];
+  groups: { kind: EnemyKind; count: number; affix: number; path: number; start: number; interval: number; hpMul?: number; /** counter-trait worn by the whole group: ELEMENT_INDEX + 1 */ equip?: number }[];
   total: number;
   hpMul: number;
   goldMul: number;
@@ -32,6 +32,7 @@ export interface LanePlan {
   kind: EnemyKind | null; // the theme's signature enemy
   count: number; // bodies of the signature kind on this road (all bodies when mixed)
   bodies: number; // everything on this road, squads and elites included
+  fliers: number; // how many of them fly straight for the gate instead of taking the road
   main: boolean; // the main thrust: this road carries the biggest share of the wave
   headline: string; // "400 imps", "60 skeletons", "180 mixed"
   /** foes on this road that march equipped against an element (see TRAITS in surface.ts) */
@@ -49,10 +50,10 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // the first kind listed is the theme's signature (the preview's headline)
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Hordes of weak bodies: chain and splash.' },
   bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead laugh at venom and frost: burn, shock or crush them.' },
-  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock, frost or arcane.' },
-  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or burn the plates off.' },
-  delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: fields, mines and slows that wait for them.' },
-  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Phasing frost fliers dodge shots: poison, fire and beams that never miss.' },
+  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock them, or drag them down with gravity.' },
+  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
+  delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
+  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead fliers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
 /** elements the bulk of a themed road shrugs off (>= 40% resistance), for the preview's "wrong tool here" icons */
@@ -62,6 +63,7 @@ export function laneResists(l: LanePlan): ElementId[] {
   for (const [kind, w] of Object.entries(LANE_THEMES[l.theme].kinds) as [EnemyKind, number][]) {
     if (w < 0.5 && kind !== l.kind) continue;
     for (const [e, r] of Object.entries(ENEMY_TYPES[ENEMY_INDEX[kind]].resist) as [ElementId, number][]) if (r >= 0.4) out.add(e);
+    if (ENEMY_TYPES[ENEMY_INDEX[kind]].undead) out.add('poison');
   }
   return [...out];
 }
@@ -112,10 +114,11 @@ export function refreshLanes(plan: WavePlan) {
   for (const l of plan.lanes) {
     const mine = plan.groups.filter((g) => g.path % roads === l.path);
     l.bodies = mine.reduce((s, g) => s + g.count, 0);
+    l.fliers = mine.reduce((s, g) => s + (ENEMY_TYPES[ENEMY_INDEX[g.kind]].flying ? g.count : 0), 0);
     l.count = l.kind ? mine.reduce((s, g) => s + (g.kind === l.kind ? g.count : 0), 0) : l.bodies;
     // `equip` is stamped on groups by equipWave; one road only ever carries gear against one element
-    const geared = (mine as (WavePlan['groups'][number] & { equip?: ElementId })[]).filter((g) => g.equip);
-    l.equipped = geared.length ? { element: geared[0].equip!, count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
+    const geared = mine.filter((g) => g.equip && g.equip <= ALL_ELEMENTS.length);
+    l.equipped = geared.length ? { element: ALL_ELEMENTS[geared[0].equip! - 1], count: geared.reduce((s, g) => s + g.count, 0) } : undefined;
     l.headline = `${l.count.toLocaleString('en-US')} ${l.kind ? PLURAL[l.kind] : 'mixed'}`;
   }
 }
@@ -148,7 +151,11 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
   const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
   const allRoads = laneTheme.map((_, p) => p);
-  if (pattern === 'all' || (pattern && (byWave || roads === 1))) laneTheme.fill(pick());
+  if (pattern === 'all' || (pattern && (byWave || roads === 1))) {
+    let t = pick();
+    while (t === 'wings' && n < 5) t = pick(); // no all-flier wave before there is a defence to answer it
+    laneTheme.fill(t);
+  }
   else if (pattern === 3) {
     // the showcase: undead, flyers and heavies at once, one per road (two of them on a two-road map)
     const classes: LaneClass[] = ['undead', 'flyers', 'heavies'];
@@ -175,8 +182,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const theme = laneTheme[p] ? LANE_THEMES[laneTheme[p]!] : null;
     const tSum = theme ? Object.values(theme.kinds).reduce((a, b) => a + b, 0) : 0;
     const themeHeft = theme ? (Object.entries(theme.kinds) as [EnemyKind, number][]).reduce((s, [k, w]) => s + heft(w, k), 0) / tSum : 1;
-    // act 1's themed roads run half again as full, or a column of brutes would be a handful of bodies
-    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && laneTheme[p] !== 'wings' ? 1.5 : 1);
+    // act 1's sturdier themes run half again as full, or a column of brutes would be a handful of bodies
+    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && themeHeft > mixedHeft ? 1.5 : 1);
     const kinds = new Set<EnemyKind>([...roster.map((r) => r[0]), ...(theme ? (Object.keys(theme.kinds) as EnemyKind[]) : [])]);
     for (const kind of kinds) {
       const rw = (roster.find((r) => r[0] === kind)?.[1] ?? 0) / weightSum;
@@ -263,7 +270,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const lanes: LanePlan[] = laneTheme.map((id, p) => ({
     path: p, theme: id, name: id ? LANE_THEMES[id].name : 'Mixed host', main: p === main,
     kind: id ? (Object.keys(LANE_THEMES[id].kinds)[0] as EnemyKind) : null, // the signature kind is listed first
-    count: 0, bodies: 0, headline: '',
+    count: 0, bodies: 0, fliers: 0, headline: '',
   }));
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
@@ -279,7 +286,7 @@ export function launchWave(world: World, plan: WavePlan) {
   for (const g of plan.groups) {
     const type = ENEMY_INDEX[g.kind];
     for (let k = 0; k < g.count; k++) {
-      orders.push({ type, affix: g.affix, path: g.path, at: world.spawnClock + g.start + k * g.interval, hpMul: (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
+      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: (g.hpMul ?? plan.hpMul) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1) });
     }
   }
   for (const o of orders) world.spawnQueue.push(o);
@@ -289,19 +296,49 @@ export function launchWave(world: World, plan: WavePlan) {
 }
 
 /**
- * Adaptive waves: if one element dealt > 40% of the last wave's damage, the horde grows
- * +10% resistant to it (cap 50%); unused elements decay 5% per wave. Returns the adapted element.
+ * Counter-units: equip `share` of one road's rank and file against an element (TRAITS in surface.ts). Groups are
+ * split in two so equipped and plain foes march mixed; champions, bosses and lone foes stay plain.
+ */
+export function equipWave(plan: WavePlan, element: ElementId, share: number, path: number) {
+  const roads = plan.lanes.length, out: WavePlan['groups'] = [];
+  // a road carries gear against one element only: a second one takes the next free road, or waits
+  const taken = (p: number) => plan.groups.some((g) => g.path % roads === p && g.equip);
+  for (let n = 0; n < roads && taken(path); n++) path = (path + 1) % roads;
+  if (taken(path)) return;
+  for (const g of plan.groups) {
+    const n = g.kind === 'boss' || g.kind === 'juggernaut' || g.count < 2 || g.equip || g.path % roads !== path ? 0 : Math.round(g.count * share);
+    if (n > 0) {
+      out.push({ ...g, count: n, interval: (g.interval * g.count) / n, equip: ELEMENT_INDEX[element] + 1 });
+      if (n < g.count) out.push({ ...g, count: g.count - n, interval: (g.interval * g.count) / (g.count - n) });
+    } else out.push(g);
+  }
+  plan.groups = out;
+}
+/** how much of its road an adapted element's counter-units make up: 30% at first, half at most */
+export const equipShare = (adapted: number) => Math.min(0.5, 0.2 + adapted);
+
+/**
+ * The horde adapts to the element that did the most to it last wave: the larger of its share of the damage and its
+ * share of foes touched by its verb. Over 40%, the next wave brings counter-units down the road where that element
+ * worked best (World.adaptive +0.1, at most 0.5; the others fade by 0.05). In act 1 only one kind appears at a time.
  */
 export function adaptResistances(world: World): ElementId | null {
   const dealt = (e: ElementId) => { const d = world.waveDamage[e]; return d === Infinity ? 1e30 : d > 0 ? d : 0; }; // a NaN share would never adapt
   const total = ALL_ELEMENTS.reduce((s, e) => s + dealt(e), 0);
-  let adapted: ElementId | null = null;
+  let adapted: ElementId | null = null, top = 0.4;
   for (const e of ALL_ELEMENTS) {
-    const share = total > 0 ? dealt(e) / total : 0;
     const k = ELEMENT_INDEX[e];
-    if (share > 0.4 && e !== 'arcane') { world.adaptive[k] = Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt); adapted = e; }
-    else world.adaptive[k] = Math.max(0, world.adaptive[k] - 0.05);
+    let touched = 0, best = -1;
+    for (let p = 0; p < 8; p++) { const n = world.roadTouched[k * 8 + p]; touched += n; if (n > best) { best = n; world.equipRoad[k] = p; } }
+    const share = Math.max(total > 0 ? dealt(e) / total : 0, touched / Math.max(1, world.waveBodies));
+    if (share > top) { top = share; adapted = e; }
     world.waveDamage[e] = 0;
   }
+  if (adapted && world.waveNo < WAVES_PER_ACT && ALL_ELEMENTS.some((e) => e !== adapted && world.adaptive[ELEMENT_INDEX[e]] > 0)) adapted = null;
+  for (const e of ALL_ELEMENTS) {
+    const k = ELEMENT_INDEX[e];
+    world.adaptive[k] = e === adapted ? Math.min(0.5 + 0.1 * (world.diff.adapt - 1), world.adaptive[k] + 0.1 * world.diff.adapt) : Math.max(0, world.adaptive[k] - 0.05);
+  }
+  world.roadTouched.fill(0); world.waveBodies = 0;
   return adapted;
 }

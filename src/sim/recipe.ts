@@ -47,7 +47,9 @@ export interface TowerStats {
   eliteCrit: number;
   /** Longshot: extra damage share against foes below a third of their health */
   execute: number;
-  /** Rail Slug: shots are instant lines to full range; damage kept per foe passed (0 = off) */
+  /** Longshot: share of the target's maximum health added to a direct hit (a quarter of it on bosses) */
+  giantslayer: number;
+  /** Rail Slug: shots are instant lines to full range; damage multiplier per foe passed (0 = off) */
   rail: number;
   /** Longshot on a Gatling: the round is an instant tracer to the target (pierce carries it on down the line) */
   hitscan: boolean;
@@ -80,13 +82,33 @@ export const SPIN_AVG = (() => {
 export const AFFLICT = {
   bleedMax: 10, bleedTime: 4, bleedMoving: 2.5,
   curseMax: 10, curseTime: 6, curseAmp: 0.06,
-  catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3,
+  catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 1, catalystR: 3.5,
 } as const;
+
+/**
+ * What each crowd part does that a blast cannot: a Lance gains with every foe it runs through and a kill costs it
+ * nothing, a Ricochet gains with every bounce and reaches foes a blast is too small for, a Rail gains down the
+ * line, a Longshot takes a share of the biggest foe's health and spends what is left of a kill on the next in line.
+ */
+export const CROWD = {
+  clean: 8, blunt: 3,
+  lance: 0.25, lanceMax: 40,
+  bounce: 0.25, bounceReach: 14,
+  lancePierce: 0.35, // share of armour each Lance Tip ignores
+  rail: 1.15, railDamage: 1.3, railHits: 48, railBlunt: 0.85,
+  seeker: 1.35, // a shot that never strays lands on the weak spot
+  giantShare: 0.08, bossShare: 0.02,
+} as const;
+/** Familiar Kiln: bites before a familiar fades, extra damage per bite taken, seconds of life a kill gives back,
+ * and the share of a bite that rakes every other foe within rakeR metres */
+export const FAMILIAR = { bites: 14, frenzy: 0.2, frenzyMax: 30, feed: 1.5, rake: 0.6, rakeR: 1.8 } as const;
 
 /** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
 export const ZAP_BLAST = 0.6;
 /** Ramjet on a lobbed orb: extra landing damage per second of flight, per point of accel (it keeps its arc) */
 export const LOB_RAM = 0.35;
+/** Lance Tip on a Focus Lens: share of the beam's damage dealt again to everything on its line, target included */
+export const BEAM_LINE = 1;
 /** Halo on a Focus Lens: the sweeping beam's damage against a standing beam before its ramp */
 export const HALO_BEAM = 3.2;
 
@@ -157,8 +179,10 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const sp = count('split');
   if (sp) { split = 3; splitDepth = sp + g.extraSplitDepth; }
   projectiles += count('multishot') * 2;
-  pierce += count('pierce') * 3;
-  bounce += count('bounce') * 3;
+  // a clean shot runs through (or bounces off) far more foes than one that spends itself in a blast
+  const clean = !count('explosive') && !d.lobbed;
+  pierce += count('pierce') * (clean ? CROWD.clean : CROWD.blunt);
+  bounce += count('bounce') * (clean ? CROWD.clean : CROWD.blunt);
   chain += count('chain') * 2;
   for (let i = 0; i < count('overcharge'); i++) { damage *= 1.8; rate *= 0.7; }
   for (let i = 0; i < count('rapid'); i++) { rate *= 1.7; damage *= 0.9; }
@@ -176,12 +200,16 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   // ---- archetype parts ----
   let armorPierce = 0, eliteCrit = 0;
   const execute = count('longshot');
-  for (let i = 0; i < count('longshot'); i++) { range *= 1.5; damage *= 4.5; rate *= 0.22; speed *= 2.5; armorPierce = 1; eliteCrit += 0.4; }
-  const rail = count('rail') && r.delivery === 'bolt' ? 0.85 : 0;
+  for (let i = 0; i < count('longshot'); i++) { range *= 1.5; damage *= 5.6; rate *= 0.22; speed *= 2.5; armorPierce = 1; eliteCrit += 0.4; }
+  const rail = count('rail') && r.delivery === 'bolt' ? CROWD.rail : 0;
+  if (rail) { armorPierce = 1; damage *= CROWD.railDamage; }
+  if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce')));
+  if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= CROWD.seeker;
+  const giantslayer = count('longshot') * CROWD.giantShare;
   const hitscan = count('longshot') > 0 && r.delivery === 'bolt';
   const spinup = count('spinup') > 0;
   let spray = 0, shred = 0;
-  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 0.85; spray = 0.35; shred = 0.5 * count('spinup'); for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
+  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 1.1; spray = 0.35; shred = count('spinup'); for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
   const bleed = count('serrated') * 0.12;
   const curse = count('hex');
   const catalystEvery = count('catalyst') ? Math.max(1, 5 - count('catalyst')) : 0;
@@ -211,7 +239,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
-    armorPierce, eliteCrit, execute, rail, hitscan, spinup, spray, shred, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, shred, bleed, curse, catalystEvery,
   };
   refreshDps(s, r.delivery);
   return s;
@@ -235,7 +263,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'beam': {
       const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
       // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
-      single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? 0.6 : 0) + (s.aoe > 0 ? 1 : 0));
+      single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? BEAM_LINE : 0) + (s.aoe > 0 ? 1 : 0));
       rampMax = s.orbit ? 1 : 1 + 3 * (s.growing > 1 ? 1.5 : 1);
       break;
     }
@@ -257,7 +285,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   single = (single + bleedDps) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
   const flies = d === 'bolt' || d === 'summon';
-  const pierce = (flies || d === 'beam' ? s.pierce : 0) + (s.rail > 0 ? 4 : 0); // a rail line meets ~4 more foes in a crowd
+  const pierce = (flies || d === 'beam' ? s.pierce : 0) + (s.rail > 0 ? 8 : 0); // a rail line meets ~8 more foes in a crowd
   const bounce = flies ? s.bounce : 0;
   const chain = d === 'nova' ? s.chain * 0.15 : s.chain;
   const split = d === 'arc' ? 0 : s.split;

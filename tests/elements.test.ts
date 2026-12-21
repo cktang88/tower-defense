@@ -5,8 +5,8 @@ import { generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { Surface, SURF, SURF_N, VERB, CORPSE_UNIT } from '../src/sim/surface';
-import { adaptResistances } from '../src/sim/waves';
-import type { ElementId } from '../src/sim/components';
+import { adaptResistances, equipWave, planWave, refreshLanes } from '../src/sim/waves';
+import type { ElementId, Recipe } from '../src/sim/components';
 
 type Any = any;
 const mk = (seed = 3) => new World(generateMap(seed), seed);
@@ -101,4 +101,187 @@ test('delay limit: 8 s of unbroken delay turns a foe Furious for 4 s; spread-out
   let fury = 0; while (!w.delay(i, 0) && fury < 9) { w.tick(0.05); fury += 0.05; }
   assert.ok(Math.abs(fury - VERB.furyTime) < 0.2, `fury ${fury}`);
   for (let n = 0; n < 40; n++) { assert.ok(w.delay(i, 0.5)); for (let t = 0; t < 40; t++) w.tick(0.05); if (!w.eAlive[i]) break; }
+});
+
+// ---------------------------------------------------------------- the verbs
+/** a lone foe standing on road 0 at arc length s, walking normally */
+const foe = (w: Any, kind: keyof typeof ENEMY_INDEX, s = 30, hp = 1e3, trait = 0) => { const i = w.spawn(ENEMY_INDEX[kind], 0, 0, hp, s, trait); w.eX[i] = P0(w, s).x; w.eZ[i] = P0(w, s).z; w.eLane[i] = 0; w.rebuildGrid(); return i; };
+const P0 = (w: Any, s: number) => pathPoint(w.map.paths[0], s, { x: 0, z: 0, tx: 0, tz: 0 });
+const run = (w: Any, sec: number, each?: () => void) => { for (let t = 0; t < sec; t += 0.05) { w.tick(0.05); each?.(); } };
+/** cells across the road at arc length s */
+const across = (w: Any, s: number) => { const p = P0(w, s), out = new Set<number>(); for (let u = -5; u <= 5; u += 0.5) out.add(w.surface.cell(p.x - p.tz * u, p.z + p.tx * u)); return [...out]; };
+const flat = 22; // a stretch of road 0 clear of the chasm
+
+test('fire: a lone goblin stops at a fire line until its nerve goes, a crowd barely pauses, the undead and heavies never do', () => {
+  const pause = (kind: Any, crowd: number) => {
+    const w = mk() as Any; w.surface.fuel.fill(0);
+    const ids = Array.from({ length: crowd }, () => foe(w, kind, flat));
+    w.tick(0.05);
+    let stalled = 0;
+    run(w, 6, () => { for (const k of across(w, flat + 5)) w.surface.ignite(k, 0.001, 0); if (Math.hypot(w.eVx[ids[0]], w.eVz[ids[0]]) < 0.4) stalled += 0.05; });
+    return stalled;
+  };
+  const alone = pause('goblin', 1), packed = pause('goblin', 24);
+  assert.ok(alone > 1.2 && alone < 3, `alone ${alone}`);
+  assert.ok(packed < alone * 0.6, `packed ${packed}`);
+  assert.ok(pause('skeleton', 1) < 0.2 && pause('ogre', 1) < 0.2);
+});
+
+test('fire: ground catching light under a foe sends it back up the road, and never faster toward the gate', () => {
+  const w = mk() as Any, i = foe(w, 'goblin', 30);
+  run(w, 0.5);
+  const s0 = w.eS[i];
+  w.surface.fuel.fill(1);
+  w.surface.ignite(w.surface.cell(w.eX[i], w.eZ[i]), 0.001, 0);
+  run(w, 0.7);
+  assert.ok(w.eS[i] < s0, `${w.eS[i]} vs ${s0}`);
+});
+
+test('frost: a statue holds every blow at full value and lets them land when it thaws', () => {
+  const w = mk() as Any, i = foe(w, 'goblin', 30);
+  for (let h = 0; h < 5; h++) w.applyStatus(i, 'frost', 1);
+  assert.equal(w.eStatue[i], 1);
+  const hp = w.eHp[i];
+  w.hurt(i, 100, 'arcane', 0, false, 1); w.hurt(i, 50, 'arcane', 0, false, 1);
+  assert.equal(w.eHp[i], hp); assert.equal(w.eIce[i], 150);
+  run(w, VERB.statueTime + 0.2);
+  assert.equal(w.eStatue[i], 0);
+  assert.ok(Math.abs(hp - w.eHp[i] - 150) < 1, `lost ${hp - w.eHp[i]}`);
+});
+
+test('frost: force shatters a statue and bursts what the ice held; statues are limited per cell and per road', () => {
+  const w = mk() as Any, i = foe(w, 'goblin', 30), j = foe(w, 'orc', 31);
+  for (let h = 0; h < 5; h++) w.applyStatus(i, 'frost', 1);
+  w.hurt(i, 500, 'arcane', 0, false, 1);
+  const hp = w.eHp[j];
+  w.knock(i, 1, 0, 1);
+  assert.equal(w.eAlive[i], 0);
+  assert.ok(hp - w.eHp[j] >= 500, `neighbour lost ${hp - w.eHp[j]}`);
+  const w2 = mk() as Any, ids: number[] = [];
+  for (let n = 0; n < 60; n++) ids.push(foe(w2, 'goblin', 10 + n));
+  w2.tick(0.05);
+  for (const q of ids) for (let h = 0; h < 5; h++) w2.applyStatus(q, 'frost', 1);
+  const n = ids.filter((q) => w2.eStatue[q]).length;
+  assert.equal(n, VERB.statuesPerLane);
+  assert.equal(new Set(ids.filter((q) => w2.eStatue[q]).map((q) => w2.surface.cell(w2.eX[q], w2.eZ[q]))).size, n, 'one per cell');
+});
+
+test('frost: ice keeps momentum (knockback slides further) and forces burrowers up', () => {
+  const slide = (ice: boolean) => {
+    const w = mk() as Any, i = foe(w, 'orc', 30); // too heavy to be lifted by this shove
+    if (ice) for (const k of w.surface.kind.keys()) w.surface.glaze(k, 0);
+    const p = P0(w, 30); w.tick(0.05); const x = w.eX[i], z = w.eZ[i];
+    w.eVx[i] = -p.tz * 8; w.eVz[i] = p.tx * 8;
+    let far = 0; run(w, 1.5, () => { far = Math.max(far, Math.abs((w.eX[i] - x) * -p.tz + (w.eZ[i] - z) * p.tx)); });
+    return far;
+  };
+  const dry = slide(false), icy = slide(true);
+  assert.ok(icy > dry * 2, `ice ${icy} dry ${dry}`);
+  const w = mk() as Any, b = foe(w, 'burrower', 30); w.eBuried[b] = 1; w.eTimer[b] = 9;
+  w.surface.glaze(w.surface.cell(w.eX[b], w.eZ[b]), 0); w.tick(0.05); w.tick(0.05);
+  assert.equal(w.eBuried[b], 0);
+});
+
+const coil: Recipe = { delivery: 'arc', element: 'lightning', mods: [], when: 'none', what: 'nova' };
+test('lightning: crowds lengthen the chain, wet foes carry it further, an insulated foe ends it', () => {
+  const hops = (setup: (w: Any) => number[]) => { const w = mk() as Any, t = w.placeTower(coil, -80, -80), ids = setup(w); w.countCrowd(0); w.events.length = 0; w.chainFrom(t, w.eX[ids[0]], 1, w.eZ[ids[0]], ids[0], 2, 1, 'lightning', 0); return w.events.filter((e: Any) => e.t === 'arc').length; };
+  assert.equal(hops((w) => [0, 4, 8, 12, 16].map((d) => foe(w, 'orc', 20 + d))), 2);
+  assert.equal(hops((w) => Array.from({ length: 20 }, () => foe(w, 'orc', 20))), 2 + VERB.maxCrowdJumps);
+  assert.equal(hops((w) => [0, 8].map((d) => foe(w, 'orc', 20 + d))), 0);
+  assert.equal(hops((w) => [0, 8].map((d) => { const i = foe(w, 'orc', 20 + d); w.eWet[i] = 9; return i; })), 1);
+  assert.equal(hops((w) => Array.from({ length: 20 }, (_, n) => foe(w, 'orc', 20, 1e3, n === 0 ? 3 : 0))), 0);
+});
+
+test('lightning: a chain passing a tower banks 0.8 s of double-speed fire in it, once a second', () => {
+  const w = mk() as Any, i = foe(w, 'orc', 30), x = w.eX[i], z = w.eZ[i];
+  const src = w.placeTower(coil, -80, -80), gun = w.placeTower({ ...coil, delivery: 'meteor', element: 'fire' }, x + 5, z);
+  w.chainFrom(src, x, 1, z, i, 1, 1, 'lightning', 0);
+  assert.equal(gun.bank, VERB.joltBank);
+  gun.bank = 0; w.chainFrom(src, x, 1, z, i, 1, 1, 'lightning', 0);
+  assert.equal(gun.bank, 0, 'cooldown');
+  gun.bank = VERB.joltBank; gun.cooldown = 3; w.updateTowers(0.1);
+  assert.ok(Math.abs(gun.cooldown - 2.8) < 1e-6);
+});
+
+test('venom: passes between living foes through the ground, grows to 4x the dose, never fades in light foes, spares the undead and heavies', () => {
+  const w = mk() as Any, a = foe(w, 'goblin', 30, 1e5), b = foe(w, 'goblin', 30, 1e5), s = foe(w, 'skeleton', 30, 1e5), o = foe(w, 'ogre', 80, 1e5);
+  w.applyStatus(a, 'poison', 100); w.applyStatus(o, 'poison', 100);
+  const dose = w.eDose[a];
+  run(w, 0.3);
+  assert.ok(w.eDose[b] > 0 && Math.abs(w.eDose[b] - dose * VERB.shed) < 1e-3, 'neighbour catches half');
+  assert.equal(w.ePoison[s], 0);
+  run(w, 6);
+  assert.equal(w.ePoison[o], 0, 'an ogre shakes it off');
+  run(w, 12);
+  assert.ok(Math.abs(w.ePoison[a] - dose * VERB.incubateMax) < 0.1, `grew to ${w.ePoison[a] / dose}`);
+});
+
+test('gravity: shoves foes back up the road, grounds flyers, and cannot hold a goblin forever', () => {
+  const w = mk() as Any, i = foe(w, 'orc', 30);
+  run(w, 0.5); const s0 = w.eS[i];
+  w.applyStatus(i, 'gravity', 1); run(w, 0.25);
+  assert.ok(w.eS[i] < s0);
+  const f = w.spawn(ENEMY_INDEX.imp, 0, 0, 1e3, 5); w.rebuildGrid();
+  assert.ok(w.aloft(f)); w.applyStatus(f, 'gravity', 1); assert.ok(!w.aloft(f));
+  run(w, VERB.groundTime + 0.1); assert.ok(w.eAir[f] || w.aloft(f));
+  const w2 = mk() as Any, g = foe(w2, 'orc', flat); let best = 0;
+  run(w2, 45, () => { if (w2.eAlive[g]) { w2.applyStatus(g, 'gravity', 0.6); best = Math.max(best, w2.eS[g]); } });
+  assert.ok(best > flat + 12, `held at ${best}`);
+});
+
+test('arcane: the 5th hit sends a foe back 4 s, wounds and all, once', () => {
+  const w = mk() as Any, i = foe(w, 'orc', flat);
+  run(w, 6);
+  const s0 = w.eS[i], back = w.eSpeed[i] * VERB.rewindSec;
+  w.hurt(i, 500, 'arcane', 0, false, 1); const hp = w.eHp[i];
+  for (let h = 0; h < 5; h++) w.applyStatus(i, 'arcane', 1);
+  assert.ok(s0 - w.eS[i] > back * 0.8 && s0 - w.eS[i] < back * 1.5, `went back ${s0 - w.eS[i]} of ${back}`);
+  assert.equal(w.eHp[i], hp);
+  const s1 = w.eS[i]; for (let h = 0; h < 10; h++) w.applyStatus(i, 'arcane', 1);
+  assert.equal(w.eS[i], s1);
+});
+
+test('gold: coins land toward the tower, lure each living foe once, and a looter that leaks robs the vault', () => {
+  const w = mk() as Any, i = foe(w, 'orc', 30), g0 = w.gold;
+  const sk = foe(w, 'skeleton', 30);
+  const p = P0(w, 30);
+  w.dropCoins(p.x, p.z, 40, { x: p.x - p.tz * 10, z: p.z + p.tx * 10 });
+  assert.ok(Math.abs(Math.hypot(w.piles[0].x - p.x, w.piles[0].z - p.z) - VERB.pileThrow) < 0.01);
+  run(w, 0.3); assert.equal(w.eLure[i], 0); assert.equal(w.eLure[sk], -1);
+  run(w, 4); assert.ok(w.eCarry[i] > 0, 'looted'); assert.equal(w.eLured[i], 1);
+  run(w, 2); assert.ok(w.gold > g0, 'the rest is banked');
+  const v = w.gold, c = w.eCarry[i]; w.leak(i);
+  assert.ok(Math.abs(v - w.gold - c) < 1e-6);
+});
+
+test('adaptation: an element that touches most of the horde brings its counter-units down the road where it worked', () => {
+  const w = mk() as Any; w.waveBodies = 100; w.roadTouched[1 * 8 + 2] = 60; w.waveDamage.fire = 100; w.waveDamage.arcane = 200; w.waveNo = 9;
+  assert.equal(adaptResistances(w), 'arcane');
+  w.waveBodies = 100; w.roadTouched[1 * 8 + 2] = 60;
+  assert.equal(adaptResistances(w), 'frost'); assert.equal(w.equipRoad[1], 2);
+  const plan = planWave(10, 3), before = plan.groups.reduce((s, g) => s + g.count, 0);
+  equipWave(plan, 'frost', 0.5, 2);
+  assert.equal(plan.groups.reduce((s, g) => s + g.count, 0), before);
+  const eq = plan.groups.filter((g) => g.equip);
+  assert.ok(eq.length > 0 && eq.every((g) => g.equip === 2 && g.path % 3 === 2));
+  equipWave(plan, 'fire', 0.5, 2); refreshLanes(plan);
+  assert.deepEqual(plan.lanes.map((l) => l.equipped?.element), ['fire', undefined, 'frost']);
+});
+
+test('gravity: a thrown body lands on the horde and hurts it by a share of its own max health', () => {
+  const w = mk() as Any, big = foe(w, 'orc', 30, 1e3), g = foe(w, 'goblin', 30, 1e5);
+  w.eAir[big] = 1; w.eY[big] += 3; w.eVy[big] = -8; w.eTouch[big] = 8; w.eX[g] = w.eX[big]; w.eZ[g] = w.eZ[big]; w.rebuildGrid();
+  const hp = w.eHp[g]; run(w, 0.5);
+  assert.ok(Math.abs(hp - w.eHp[g] - w.eMaxHp[big] * VERB.crush) < 5, `lost ${hp - w.eHp[g]}`);
+});
+
+test('the abyss: a foe that lands anywhere on the chasm floor dies (high spots used to strand it there)', () => {
+  const w = mk() as Any, s: Surface = w.surface;
+  let tried = 0;
+  for (let k = 0; k < s.pit.length && tried < 60; k += 7) if (s.pit[k]) {
+    const i = w.spawn(ENEMY_INDEX.orc, 0, 0, 1e6, 30); tried++;
+    w.eX[i] = -99 + (k % SURF_N) * 2; w.eZ[i] = -99 + ((k / SURF_N) | 0) * 2; w.eY[i] = -5; w.eAir[i] = 1;
+  }
+  run(w, 6);
+  assert.equal(w.aliveCount, 0);
 });

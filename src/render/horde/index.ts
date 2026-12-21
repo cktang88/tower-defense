@@ -21,8 +21,7 @@ export function buildEnemyPreview(type: number, alt = false): THREE.Object3D {
   const one = (a: number[]) => new THREE.InstancedBufferAttribute(new Float32Array(a), 4);
   g.setAttribute('iPos', one([0, -m.spec.hover * 0.6, 0, 0]));
   g.setAttribute('iMot', one([1, 0, 0, 0]));
-  g.setAttribute('iSt', one([0, 0, 0, 0]));
-  g.setAttribute('iTint', one([0, 0, 0.5, 0]));
+  g.setAttribute('iSt', one([0, 0.5, 0, 0]));
   g.setAttribute('iElite', one([0, 0, 0, 0]));
   g.setAttribute('iX', one([0, alt ? 1 : 0, 0, 0]));
   g.instanceCount = 1;

@@ -1,4 +1,5 @@
 // Terrain mesh (heightfield + distant mountain skirt) and its procedural TSL ground material.
+import { applyGroundLayers } from '../elements/ground';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
@@ -377,7 +378,6 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   dn = mix(dn, tn(tS.t).mul(0.6), snowAmt);
   const nStr: N = float(1).sub(pixW.sub(0.03).div(0.12).clamp(0, 1).mul(0.7)).mul(float(1).sub(ss(40, 140, camDist).mul(0.6)));
   const nW: N = nrm.add(dn.mul(nStr).mul(0.9)).normalize();
-  m.normalNode = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize();
   void bumpNormal; void h;
 
   // ---- emissive: abyss glow on gorge walls, lava cracks
@@ -408,7 +408,10 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
     // warm fill deep in the gorge so the floor and the units on it never crush to black
     emi = emi.add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
   }
-  m.emissiveNode = emi;
+  // element surfaces (fire, ice, water, plague) lie over everything above
+  const E = applyGroundLayers({ color: m.colorNode, rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza) });
+  m.colorNode = E.color; m.roughnessNode = E.rough; m.emissiveNode = E.emissive;
+  m.normalNode = cameraViewMatrix.mul(vec4(E.normal, 0)).xyz.normalize();
   void seed; void select; void min; void max; void Fn; void smoothstep;
   return m;
 }

@@ -4,6 +4,8 @@
 //   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
+// Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage burns the piles on roads the undead
+// march next, and any that have crept within 65 m of the gate
 // Env: HP=1.3 multiplies the horde's hp (how close to the edge was that run?).
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
@@ -17,6 +19,7 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game(); g.newRun(seed, { ascension: asc, layout });
 g.toast = () => {};
+if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.BAN || '').split(',').filter(Boolean)) { g.run.unlocked.delete(part); g.run.banned.push(part); }
 if (mode.startsWith('mono-')) {
   const el = mode.slice(5) as any;
@@ -87,7 +90,8 @@ while (steps++ < 5e6) {
   if (r.phase === 'build') {
     // spend
     for (let guard = 0; guard < 50; guard++) {
-      const bps = r.blueprints.filter(b => g.recipeUnlocked(b));
+      // a Prism only bends other towers' shots, and no bot draws routes: as a first buy it is a run with no guns
+      const bps = r.blueprints.filter(b => g.recipeUnlocked(b) && b.delivery !== 'prism');
       const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
       const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
       const cost = recipeCost(bp);
@@ -100,6 +104,7 @@ while (steps++ < 5e6) {
       else break;
     }
     const livesBefore = g.world.lives; lost = {};
+    if (process.env.PILES === 'manage') for (const l of g.run.plan.lanes) g.world.strata.burnAll(l.path, l.theme === 'bone' || l.theme === 'hex' ? Infinity : 65);
     g.startWave();
     if (HP !== 1) { g.world.diff.hp *= HP; }
     let t = 0;
@@ -124,4 +129,5 @@ console.log(log.join('\n'));
   for (const t of w.towers) { const k = `${t.recipe.delivery}/${t.recipe.element}[${t.recipe.mods.join(',')}]${t.recipe.when !== 'none' ? `${t.recipe.when}>${t.recipe.what}` : ''}`; const v = by.get(k) ?? [0, 0]; v[0]++; v[1] += (t as any).damageDealt ?? 0; by.set(k, v); }
   for (const [k, [n, d]] of [...by].sort((x, y) => y[1][1] - x[1][1])) console.log('TOWERS', n, k, ((100 * d) / tot).toFixed(0) + '%');
 }
+if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN}`);
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

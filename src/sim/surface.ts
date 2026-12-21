@@ -2,7 +2,7 @@
 // surface (fire, ice, water), static fuel baked from the biome, plague, fog, and per-tick counts of bodies and
 // statues. Pure and deterministic: the only randomness is the World's rnd, passed in.
 import { MAP_HALF, type MapData, type BiomeId, heightAt, roadAt, CHASM_FLOOR } from './map';
-import type { ElementId } from './components';
+import { ALL_ELEMENTS, type ElementId } from './components';
 
 export const SURF_CELL = 2;
 export const SURF_N = Math.ceil((MAP_HALF * 2) / SURF_CELL); // 100
@@ -24,9 +24,9 @@ export const VERB = {
   // lightning: Conduct
   hop: 5, wireHop: 10, bodiesPerJump: 2, maxCrowdJumps: 6, joltR: 7, joltCd: 1, joltBank: 0.8,
   // venom: Infect
-  shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.1, incubateMax: 4,
+  shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 4,
   // gravity: Throw
-  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35,
+  shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushR: 1.8, crushMax: 5,
   // arcane: Rewind
   rewindEvery: 5, rewindSec: 4, wardShred: 3,
   // gold: Tempt
@@ -45,10 +45,13 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   frost: { name: 'Grit-boots', text: 'cannot be entombed and leaves grit that melts your ice' },
   lightning: { name: 'Insulated', text: 'ends any chain that reaches it' },
   gravity: { name: 'Chained', text: `cannot be shoved, but thrown off a ledge it drags everyone within ${VERB.dragR}m down with it` },
-  poison: { name: 'Plague doctor', text: `cures foes within ${VERB.cureR}m every ${VERB.cureEvery}s` },
+  poison: { name: 'Plague doctor', text: `cures the sickest foe within ${VERB.cureR}m every ${VERB.cureEvery}s` },
   arcane: { name: 'Anchored', text: `it and every foe within ${VERB.guardR}m cannot be rewound` },
   gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
 };
+
+/** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS) */
+export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e])];
 
 /** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
 const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };
@@ -154,6 +157,9 @@ export class Surface {
   /** a wet-hide walks through: the fire goes out */
   douse(k: number) { if (this.kind[k] === SURF.FIRE) this.set(k, SURF.WATER, 1, 0, this.owner[k]); }
 
+  /** grit from spiked boots: the ice is gone */
+  melt(k: number) { if (this.kind[k] === SURF.ICE) { this.kind[k] = SURF.NONE; this.version++; } }
+
   private steam(k: number) {
     const cx = k % SURF_N, cz = (k / SURF_N) | 0;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -181,6 +187,10 @@ export class Surface {
     this.fuel[k] = Math.min(1, this.fuel[k] + VERB.corpseFuel);
     this.spent = true;
   }
+
+  /** corpse mass as [cell, mass, cell, mass, ...]: piles outlast a wave, so they go into the save */
+  saveCorpses(): number[] { const out: number[] = []; for (let k = 0; k < CELLS; k++) if (this.corpse[k]) out.push(k, this.corpse[k]); return out; }
+  loadCorpses(a: number[]) { this.corpse.fill(0); this.buried.length = 0; for (let i = 0; i < a.length; i += 2) { this.corpse[a[i]] = a[i + 1]; this.buried.push(a[i]); } }
 
   /** start of a wave: every surface and corpse clears and the grass has grown back */
   reset(keepCorpses = false) {

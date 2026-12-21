@@ -56,7 +56,7 @@ export default function imp(opt = {}) {
   const fireCore = mat(0xfff0a0, { id: 'fireCore', e: 3, r: 0.3 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true });
 
-  const body = new Part('body', { smooth: 30 });
+  const body = new Part('body', { smooth: 30, fat1: 0.007 });
   // gaunt torso: starved ribcage, pot belly gone, spine knobs, sharp shoulder blades
   body.add(P.ell([0, 0.5, -0.02], [0.065, 0.05, 0.05], null, { bone: 'pelvis', mat: skin }));
   body.add(P.cap([0, 0.52, -0.01], [0, 0.62, 0.015], 0.04, 0.045, { bone: 'spine_01', mat: skin, k: 0.02 }));
@@ -103,15 +103,15 @@ export default function imp(opt = {}) {
   ]);
   body.add(P.box([0, 0.44, 0.05], [0.04, 0.05, 0.006], eul(-0.2, 0, 0), 0.004, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.003, 90), dispAmp: 0.003 })); // loin rag
   // ---- whip tail with a spade
-  const tail = new Part('tail', { smooth: 20 });
+  const tail = new Part('tail', { smooth: 20, share1: 1.1, fat1: 0.008 });
   const tp = [[0, 0.47, -0.06], [0, 0.38, -0.24], [0, 0.32, -0.42], [0, 0.3, -0.6], [0, 0.33, -0.72]];
   const tb = ['tail_01', 'tail_02', 'tail_03', 'tail_04'];
-  for (let i = 0; i < 4; i++) tail.add(P.cap(tp[i], tp[i + 1], 0.02 - i * 0.004, 0.016 - i * 0.004, { bone: tb[i], mat: skin, k: 0.01 }));
+  for (let i = 0; i < 4; i++) tail.add(P.cap(tp[i], tp[i + 1], 0.03 - i * 0.005, 0.025 - i * 0.005, { bone: tb[i], mat: skin, k: 0.01 }));
   tail.add(P.fn((x, y, z) => {
     const px = x, py = y - 0.33, pz = z + 0.79;
-    const heart = Math.max(Math.abs(px) * 1.0 + Math.abs(pz) * 0.55 - 0.045 + Math.max(0, -pz) * 0.5, Math.abs(py) - 0.005);
+    const heart = Math.max(Math.abs(px) * 1.0 + Math.abs(pz) * 0.55 - 0.072 + Math.max(0, -pz) * 0.4, Math.abs(py) - 0.009);
     return heart;
-  }, [-0.06, 0.31, -0.9, 0.06, 0.35, -0.7], { bone: 'tail_04', mat: dark, k: 0.006 }));
+  }, [-0.09, 0.31, -0.96, 0.09, 0.35, -0.62], { bone: 'tail_04', mat: dark, k: 0.006 }));
   // ---- fire cupped in both hands
   const flames = new Part('flames', { smooth: 0, share: 0.4 });
   flames.pair((s, sd) => {
@@ -126,7 +126,7 @@ export default function imp(opt = {}) {
   wing.pair((s, sd) => {
     const wb = { bone: `wing_${sd}` };
     const R = mx([0.05, 0.74, -0.06], s), E = mx([0.26, 0.86, -0.13], s), Wr = mx([0.36, 0.88, -0.15], s);
-    const tips = [mx([0.72, 0.98, -0.2], s), mx([0.68, 0.74, -0.2], s), mx([0.52, 0.56, -0.17], s), mx([0.3, 0.52, -0.12], s)];
+    const tips = [mx([0.76, 1.02, -0.2], s), mx([0.74, 0.72, -0.21], s), mx([0.57, 0.47, -0.19], s), mx([0.32, 0.42, -0.13], s)];
     const out = [
       P.cap(R, E, 0.016, 0.012, { ...wb, mat: wingBone }), P.cap(E, Wr, 0.012, 0.01, { ...wb, mat: wingBone }),
       P.sphere(E, 0.016, { ...wb, mat: wingBone }), P.sphere(Wr, 0.013, { ...wb, mat: wingBone }),
@@ -158,7 +158,7 @@ export default function imp(opt = {}) {
         d = Math.max(d, L * 0.55 - Math.hypot(x - c[0], y - c[1], z - c[2]));
       }
       return d;
-    }, [Math.min(R[0], tips[0][0], tips[3][0]) - 0.02, 0.5, -0.34, Math.max(R[0], tips[0][0], tips[3][0]) + 0.02, 1.0, -0.04], { ...wb, mat: membrane }));
+    }, [Math.min(R[0], tips[0][0], tips[3][0]) - 0.02, 0.38, -0.36, Math.max(R[0], tips[0][0], tips[3][0]) + 0.02, 1.06, -0.04], { ...wb, mat: membrane }));
     return out;
   });
   return {

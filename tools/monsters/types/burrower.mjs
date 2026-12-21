@@ -51,7 +51,7 @@ export default function burrower() {
   body.add(P.box([0, 0.62, -0.05], [0.12, 0.1, 0.01], eul(0.3, 0, 0), 0.006, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.004, 40), dispAmp: 0.004 })); // team rag tied on
 
   // ---- six legs (three segments each: femur up to a high knee, tibia down, tarsus claw)
-  const legs = new Part('legs', { smooth: 20 });
+  const legs = new Part('legs', { smooth: 20, share1: 1.7, fat1: 0.014 });
   const legGeo = (root, knee, ankle, tip, bones) => {
     const mid = lerp3(knee, ankle, 0.5);
     return [
@@ -107,7 +107,7 @@ export default function burrower() {
     kind: 'burrower', height: 1.4, rig, voxel: 0.0045,
     parts: [body, legs, scythes],
     hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
-    lod0: 5000, lod1: 600, gradLo: 0.55, gradTop: 0.9,
+    lod0: 5000, lod1: 860, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0, skitter: 0.55 } },
   };
 }

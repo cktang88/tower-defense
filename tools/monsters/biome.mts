@@ -60,18 +60,18 @@ export default async (THREE: typeof T, TSL: any) => {
     const g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
     g.setIndex(geo.index); g.instanceCount = N;
-    const data = new Float32Array(N * 28);
+    const data = new Float32Array(N * 24);
     const cols = Math.ceil(Math.sqrt(N));
     const step = Math.max(1.2, R * 0.75);
     x += R * 0.5; // clear gap between kinds (contrast.py splits kinds at x gaps)
     for (let i = 0; i < N; i++) {
       const px = x + (i % cols) * step + ((i * 0.37) % 1) * 0.3, pz = Math.floor(i / cols) * step;
-      data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), R / H, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0], i * 28);
-      inst.push({ ib: null, data, c: ta.clips[clip] ?? ta.clips.walk, u: (i * 0.37) % 1, y: i * 28 + 1 });
+      data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), R / H, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0, 0], i * 24);
+      inst.push({ ib: null, data, c: ta.clips[clip] ?? ta.clips.walk, u: (i * 0.37) % 1, y: i * 24 + 1 });
     }
-    const ib = new THREE.InstancedInterleavedBuffer(data, 28, 1);
+    const ib = new THREE.InstancedInterleavedBuffer(data, 24, 1);
     for (const q of inst) if (q.data === data) q.ib = ib;
-    ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
+    ['iPos', 'iMot', 'iSt', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
     const mesh = new THREE.Mesh(g, makeSkinnedMaterial({ spec, modelHeight: m.height, height: H, anim: tex, twoClips: false }));
     mesh.frustumCulled = false; scene.add(mesh);
     xs.push(x);
@@ -88,7 +88,7 @@ export default async (THREE: typeof T, TSL: any) => {
       for (const q of inst) {
         const r = clipRow(q.c, q.u);
         q.data[q.y] = t === 0 ? -1000 : 0;
-        q.data.set([r, r, 0, 0], q.y - 1 + 24);
+        q.data.set([r, r, 0, 0], q.y - 1 + 20);
         q.ib.needsUpdate = true;
       }
     },

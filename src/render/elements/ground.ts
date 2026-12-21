@@ -1,0 +1,230 @@
+// The element ground: what the sim's 100 x 100 surface grid (src/sim/surface.ts) looks like.
+//
+// GroundLayers eases every cell towards its state and packs the lot into two 100 x 100 RGBA8 textures; the terrain and
+// bridge materials read them through applyGroundLayers(). The shader reads the grid with a smooth (B-spline)
+// filter at a noise-warped position, so nothing on the ground shows a 2 m square.
+//
+//   A: r fire   g ice   b water  a plague
+//   B: r burnt  g fog   b corpse a free
+//
+// Adding a layer (Corpse Strata): call `ground.setLayer(CORPSE, k, 0..1)` for each cell that changed, then draw it at
+// LAYER HOOK below, where `B.z` is the smooth 0..1 value. Easing and upload happen by themselves.
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { SURF, SURF_N, type Surface } from '../../sim/surface';
+import { MAP_HALF, CHASM_FLOOR } from '../../sim/map';
+import { getNoiseTexture } from '../environment/noiseTex';
+import { ss } from '../fx/tslutil';
+import { hex } from '../fx/palette';
+
+type N = any;
+// TSL typings are too loose for this many mixed swizzles: use the untyped namespace
+const {
+  Fn, If, uniform, texture, vec2, vec3, vec4, mat4, float, mix, abs, sin, pow, exp, max, length, fwidth, log2, dot, saturate, mat2, fract, floor,
+  cameraPosition, positionWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix,
+} = TSL as N;
+const CELLS = SURF_N * SURF_N;
+const c3 = (h: number): N => vec3(...hex(h));
+
+/** clock of every element effect (world seconds, stops when the game is paused) */
+export const elementTime: N = uniform(0);
+/** 1 while any cell holds something: the ground shader skips the whole block otherwise */
+const groundLive: N = uniform(0);
+
+const mkTex = (): THREE.DataTexture => {
+  const t = new THREE.DataTexture(new Uint8Array(CELLS * 4), SURF_N, SURF_N, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+  return t;
+};
+const texA = mkTex(), texB = mkTex();
+
+export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6;
+const LAYERS = 8;
+/** seconds to appear and to fade, per layer */
+const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.4], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 1];
+
+export class GroundLayers {
+  /** eased value of every cell, 0..1: v[layer][cell] */
+  readonly v = Array.from({ length: LAYERS }, () => new Float32Array(CELLS));
+  private goal = Array.from({ length: LAYERS }, () => new Float32Array(CELLS));
+  private on = new Uint8Array(CELLS);
+  /** cells holding anything (the sprites iterate this) */
+  readonly live: number[] = [];
+  private wave = -1;
+  /** milliseconds the last update took */
+  ms = 0;
+
+  private wake(k: number) { if (!this.on[k]) { this.on[k] = 1; this.live.push(k); } }
+
+  /** set the target of an extra layer (0..1); the cell eases to it and the textures upload by themselves */
+  setLayer(layer: number, k: number, value: number) { this.goal[layer][k] = value; if (value > 0) this.wake(k); }
+
+  clear() {
+    for (const k of this.live) { this.on[k] = 0; for (let l = 0; l < LAYERS; l++) this.v[l][k] = this.goal[l][k] = 0; }
+    this.live.length = 0;
+    (texA.image.data as Uint8Array).fill(0); (texB.image.data as Uint8Array).fill(0);
+    texA.needsUpdate = texB.needsUpdate = true; groundLive.value = 0;
+  }
+
+  update(S: Surface, dt: number, wave: number) {
+    const t0 = performance.now();
+    const G = this.goal, V = this.v, L = this.live;
+    if (wave !== this.wave) { this.wave = wave; G[BURNT].fill(0); } // the grass has grown back
+    for (const k of S.active) this.wake(k);
+    if (!L.length) { groundLive.value = 0; this.ms = 0; return; }
+    const A = texA.image.data as Uint8Array, B = texB.image.data as Uint8Array;
+    let w = 0, changed = false;
+    for (let a = 0; a < L.length; a++) {
+      const k = L[a], kind = S.kind[k];
+      const f = Math.min(1, 0.25 + S.life[k]); // a surface about to end thins out over its last second
+      G[FIRE][k] = kind === SURF.FIRE ? f : 0;
+      G[ICE][k] = kind === SURF.ICE ? f : 0;
+      G[WATER][k] = kind === SURF.WATER ? f : 0;
+      G[PLAGUE][k] = S.plagueT[k] > 0 ? 1 : 0;
+      G[FOG][k] = S.fog[k] > 0 ? Math.min(1, S.fog[k]) : 0;
+      if (kind === SURF.FIRE) G[BURNT][k] = 1;
+      let any = 0;
+      for (let l = 0; l < LAYERS; l++) {
+        const g = G[l][k], v = V[l][k];
+        if (g === v) { any += v; continue; }
+        const step = dt / (g > v ? UP[l] : DOWN[l]);
+        const n = V[l][k] = g > v ? Math.min(g, v + step) : Math.max(g, v - step);
+        any += n + g; changed = true;
+        (l < 4 ? A : B)[k * 4 + (l & 3)] = n * 255;
+      }
+      if (any > 0) L[w++] = k; else this.on[k] = 0;
+    }
+    L.length = w;
+    groundLive.value = 1;
+    if (changed) texA.needsUpdate = texB.needsUpdate = true;
+    this.ms = performance.now() - t0;
+  }
+}
+
+/** the one grid of the running game */
+export const ground = new GroundLayers();
+
+/** B-spline read of a grid texture at grid coordinates `g` (texels): four bilinear taps, no visible cells */
+function smoothGrid(tex: THREE.Texture, g: N): N {
+  const p = g.sub(0.5), i = floor(p), f = fract(p);
+  const f2 = f.mul(f), f3 = f2.mul(f), o = float(1).sub(f);
+  const w0 = o.mul(o).mul(o).div(6), w1 = f3.mul(3).sub(f2.mul(6)).add(4).div(6), w3 = f3.div(6);
+  const w2 = float(1).sub(w0).sub(w1).sub(w3);
+  const s0 = w0.add(w1), s1 = w2.add(w3);
+  const a = i.sub(0.5).add(w1.div(s0)), b = i.add(1.5).add(w3.div(s1));
+  const at = (x: N, y: N): N => texture(tex, vec2(x, y).div(SURF_N)).level(0);
+  return at(a.x, a.y).mul(s0.x).add(at(b.x, a.y).mul(s1.x)).mul(s0.y).add(at(a.x, b.y).mul(s0.x).add(at(b.x, b.y).mul(s1.x)).mul(s1.y));
+}
+
+export interface GroundIn {
+  /** ground colour, roughness, emissive and world normal before the elements touch it */
+  color: N; rough: N; emissive: N; normal: N;
+  /** 0..1: how much this pixel is road; effects stay thinner there so the road keeps its shape */
+  road: N;
+}
+
+/** Lay the element layers over a ground material's colour, roughness, emissive and world-space normal. */
+export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: N; normal: N } {
+  const P: N = positionWorld, xz: N = P.xz, T: N = elementTime;
+  const pix: N = length(fwidth(xz)).max(1e-3);
+  const M: N = Fn(() => {
+    const col: N = vec3(o.color).toVar(), rough: N = float(o.rough).toVar(), emi: N = vec3(o.emissive).toVar(), nrm: N = vec3(o.normal).toVar();
+    const rd: N = saturate(o.road).toVar(), pixV = pix.toVar();
+    // the gorge floor under a bridge shares its cells with the deck: nothing lands down there
+    If(groundLive.greaterThan(0.5).and(P.y.greaterThan(CHASM_FLOOR + 8)), () => {
+      const nz = (p: N, s: number, rot = 0): N => { // explicit mip: we are inside a branch
+        const q = rot ? mat2(Math.cos(rot), -Math.sin(rot), Math.sin(rot), Math.cos(rot)).mul(p.div(s)) : p.div(s);
+        return texture(getNoiseTexture(), q).level(max(log2(pixV.mul(512 / s)), 0));
+      };
+      const big: N = nz(xz, 13, 0.4).toVar(), mid: N = nz(xz, 4.6, 1.1).toVar();
+      const warp = vec2(big.x.add(mid.w.mul(0.5)), nz(xz.add(vec2(7.7, 3.1)), 13, 2.0).x.add(mid.x.mul(0.5))).sub(0.75).mul(5.2);
+      const g = xz.add(warp).add(MAP_HALF).div((MAP_HALF * 2) / SURF_N).toVar();
+      const A: N = smoothGrid(texA, g).toVar(), B: N = smoothGrid(texB, g).toVar();
+      const fray = mid.x.sub(0.5).mul(0.3).add(mid.w.sub(0.5).mul(0.12)).toVar();
+      const up = ss(0.35, 0.65, nrm.y).toVar();
+      const ragged = (v: N): N => v.add(fray.mul(ss(0.02, 0.2, v)));
+      const mask = (v: N): N => ss(0.17, 0.27, ragged(v)).mul(up);
+      const V = cameraPosition.sub(P).normalize().toVar();
+
+      // ---- burnt: charcoal, blown ash and, while it is still hot, coals in the cracks
+      If(B.x.add(A.x).greaterThan(0.01), () => {
+        const b = max(B.x, A.x).toVar(), m = mask(b).toVar();
+        const ash = ss(0.52, 0.72, big.w.mul(0.5).add(mid.x.mul(0.5)));
+        const char = mix(c3(0x1a1512), c3(0x7b746a), ash.mul(0.5)).mul(mid.w.mul(0.7).add(0.65));
+        const singe = ss(0.05, 0.2, ragged(b)).mul(up).mul(float(1).sub(m)); // a browner, wider scorched rim
+        col.assign(mix(col, col.mul(vec3(0.62, 0.48, 0.34)), singe.mul(0.8)));
+        col.assign(mix(col, char, m.mul(mix(float(0.86), float(0.5), rd))));
+        rough.assign(mix(rough, float(0.97), m));
+        const f = mask(A.x).toVar();
+        const vein = ss(0.42, 0.04, nz(xz, 6.2, 0.7).y);
+        const flow = nz(xz.add(vec2(T.mul(0.35), T.mul(-0.22))), 5.3, 1.9).x;
+        const front = ss(0.14, 0.24, ragged(A.x)).mul(ss(0.62, 0.3, ragged(A.x)));
+        const heat = vein.mul(0.75).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.75), rd)).toVar();
+        emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.35, 1.1, heat)).mul(heat).mul(0.95));
+      });
+
+      // ---- plague: a rotten, wet film with acid veins and slow blisters
+      If(A.w.greaterThan(0.01), () => {
+        const m = mask(A.w).toVar();
+        const cell = nz(xz.add(vec2(T.mul(0.05), T.mul(0.03))), 7.4, 1.4).toVar();
+        const rot = mix(c3(0x241a1c), c3(0x5d6a12), ss(0.3, 0.75, cell.y.mul(0.6).add(mid.x.mul(0.5))));
+        const vein = ss(0.2, 0.03, cell.y), rim = ss(0.17, 0.25, ragged(A.w)).mul(ss(0.5, 0.28, ragged(A.w))).mul(up);
+        col.assign(mix(col, rot, m.mul(mix(float(0.86), float(0.74), rd))));
+        col.assign(mix(col, c3(0xb4d61e), max(vein.mul(0.55), rim.mul(0.6)).mul(m)));
+        const breathe = sin(T.mul(1.3).add(cell.z.mul(6.3))).mul(0.25).add(0.75);
+        emi.addAssign(vec3(0.34, 0.5, 0.02).mul(vein.mul(0.5).add(rim.mul(0.45))).mul(m).mul(breathe));
+        rough.assign(mix(rough, float(0.28), m));
+        nrm.assign(nrm.add(vec3(mid.x.sub(0.5), 0, mid.w.sub(0.5)).mul(0.7).mul(m)).normalize());
+      });
+
+      // ---- water: a dark, rippling sheet that holds the sky
+      If(A.z.greaterThan(0.01), () => {
+        const m = mask(A.z).toVar();
+        const r1 = nz(xz.add(T.mul(0.55)), 5.1, 0.3).toVar(), r2 = nz(xz.sub(vec2(T.mul(0.4), T.mul(-0.5))), 3.7, 1.8).toVar();
+        nrm.assign(mix(nrm, vec3(r1.x.sub(r2.x).mul(0.5), 1, r1.w.sub(r2.w).mul(0.5)).normalize(), m));
+        const fres = pow(float(1).sub(saturate(dot(nrm, V))), 3);
+        col.assign(mix(col, col.mul(vec3(0.3, 0.42, 0.52)).add(vec3(0.006, 0.02, 0.035)), m.mul(0.92)));
+        const spark = ss(0.6, 0.8, r1.x.add(r2.x).mul(0.5).add(r1.w.mul(0.2)));
+        emi.addAssign(vec3(0.42, 0.56, 0.68).mul(fres.mul(0.6).add(spark.mul(0.35))).mul(m).mul(0.6));
+        rough.assign(mix(rough, float(0.08), m));
+      });
+
+      // ---- ice: clear blue glaze, white cracks and a feathered rim of frost
+      If(A.y.greaterThan(0.01), () => {
+        const m = mask(A.y).toVar();
+        const cr = nz(xz, 15, 0.9).toVar(), cr2 = nz(xz, 6.1, 2.2).toVar();
+        const crack = max(ss(0.09, 0.015, cr.y), ss(0.07, 0.01, cr2.y).mul(ss(0.45, 0.65, big.x)).mul(0.6));
+        const deep = mix(c3(0x1f6f96), c3(0x7cc7e2), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
+        const rim = ss(0.6, 0.24, ragged(A.y)).mul(m).toVar();
+        const feather = ss(0.06, 0.2, ragged(A.y).add(mid.w.sub(0.5).mul(0.35))).mul(up).mul(float(1).sub(m));
+        col.assign(mix(col, deep, m.mul(mix(float(0.86), float(0.56), rd))));
+        col.assign(mix(col, c3(0xf0fbff), max(crack.mul(0.8).mul(m), max(rim.mul(ss(0.35, 0.6, mid.w)).mul(0.85), feather.mul(0.75)))));
+        nrm.assign(mix(nrm, vec3(cr.z.sub(0.5).mul(0.22).add(mid.x.sub(0.5).mul(0.1)), 1, fract(cr.z.mul(7.3)).sub(0.5).mul(0.22)).normalize(), m.mul(0.85)));
+        const fres = pow(float(1).sub(saturate(dot(nrm, V))), 2.5);
+        // broad sky sheen that slides with the camera, one plate at a time
+        const sheen = exp(abs(fract(cr.z.mul(3.1).add(dot(V.xz, vec2(1.6, 1.1)))).sub(0.5)).mul(-9));
+        emi.addAssign(vec3(0.4, 0.62, 0.78).mul(fres.mul(0.45).add(sheen.mul(0.2))).mul(m).mul(float(1).sub(rim)));
+        rough.assign(mix(rough, float(0.1), m.mul(float(1).sub(rim.mul(0.7)))));
+      });
+
+      // the road's edge shows through whatever lies on it (post draws its kerb on top)
+      const kerb = rd.mul(float(1).sub(rd)).mul(4), cover = max(max(A.x, A.y), max(A.z, A.w));
+      col.mulAssign(float(1).sub(kerb.mul(ss(0.1, 0.3, cover)).mul(0.45)));
+
+      // ---- LAYER HOOK: B.z is the corpse layer (see the top of this file)
+    });
+    return mat4(vec4(col, rough), vec4(emi, 1), vec4(nrm, 0), vec4(0, 0, 0, 1));
+  })();
+  const R: N = M.toVar();
+  return { color: R.element(0).xyz, rough: R.element(0).w, emissive: R.element(1).xyz, normal: R.element(2).xyz };
+}
+
+/** Bridge decks: the same layers over a finished stone material, keeping its own bump. */
+export function layElementsOnDeck(m: THREE.MeshStandardNodeMaterial): void {
+  const bump: N = m.normalNode ?? normalViewGeometry;
+  const E = applyGroundLayers({ color: m.colorNode, rough: m.roughnessNode, emissive: m.emissiveNode, normal: normalWorldGeometry, road: float(1) });
+  m.colorNode = E.color; m.roughnessNode = E.rough; m.emissiveNode = E.emissive;
+  m.normalNode = bump.add(cameraViewMatrix.mul(vec4(E.normal.sub(normalWorldGeometry), 0)).xyz).normalize();
+}

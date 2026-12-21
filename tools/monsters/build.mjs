@@ -110,7 +110,7 @@ export async function buildType(kind, opt = {}) {
   const field = (x, y, z) => { let d = 1e9; for (const p of parts) d = Math.min(d, p.part.dist(x, y, z)); return d; };
   const out = {
     pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), col: new Float32Array(n * 3), mat: new Float32Array(n * 3),
-    joints: new Uint8Array(n * 4), weights: new Float32Array(n * 4), variant: new Float32Array(n),
+    joints: new Uint8Array(n * 4), weights: new Float32Array(n * 4), variant: new Float32Array(n), fat1: new Float32Array(n),
   };
   for (let k = 0; k < n; k++) {
     const v = keep[k], p = parts[owner[v]], lv = local[v];
@@ -182,6 +182,7 @@ export async function buildType(kind, opt = {}) {
       out.joints[k * 4 + q] = j; out.weights[k * 4 + q] = s > 0 ? w / s : (q === 0 ? 1 : 0);
     }
     out.variant[k] = a.kit ? 10 + a.kit : 0;
+    out.fat1[k] = p.part.o.fat1 ?? 0; // thin parts are drawn thicker on the crowd LOD, or they break into dots
     // posed parts (weapons angled in the fist): sculpted straight, painted in place, then rotated about the grip
     const pose = p.part.o.pose;
     if (pose) {
@@ -230,6 +231,7 @@ export function writeOutputs(kind, res) {
   for (const i of i1) if (rm[i] < 0) rm[i] = n1++;
   const pick = (a, c) => { const o = new a.constructor(n1 * c); for (let i = 0; i < n; i++) if (rm[i] >= 0) for (let k = 0; k < c; k++) o[rm[i] * c + k] = a[i * c + k]; return o; };
   const attrs1 = Object.fromEntries(Object.entries(attrs).map(([k, a]) => [k, { ...a, array: pick(a.array, { VEC3: 3, VEC4: 4 }[a.type]) }]));
+  for (let i = 0; i < n; i++) if (rm[i] >= 0 && out.fat1[i]) for (let c = 0; c < 3; c++) attrs1.POSITION.array[rm[i] * 3 + c] += out.nrm[i * 3 + c] * out.fat1[i];
   const small = (ix, nv) => (nv < 65536 ? Uint16Array.from(ix) : ix);
   // drop LOD0 vertices only LOD1 uses (none in practice: LOD1 is simplified from LOD0)
   fs.mkdirSync(OUT, { recursive: true });

@@ -37,10 +37,10 @@ export default async (THREE: typeof T) => {
     for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);
     g.setIndex(base.index); g.instanceCount = 1;
     const w = H * sc * 0.6 + 0.6; x += w;
-    const data = new Float32Array([x, 0, 0, 0.5, sc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.37, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    const ib = new THREE.InstancedInterleavedBuffer(data, 28, 1);
-    ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
-    const ia = { array: data.subarray(24, 28), set needsUpdate(v: boolean) { ib.needsUpdate = v; } } as any;
+    const data = new Float32Array([x, 0, 0, 0.5, sc, 0, 0, 0, 0, 0.37, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const ib = new THREE.InstancedInterleavedBuffer(data, 24, 1);
+    ['iPos', 'iMot', 'iSt', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
+    const ia = { array: data.subarray(20, 24), set needsUpdate(v: boolean) { ib.needsUpdate = v; } } as any;
     const c = ta.clips[clip] ?? ta.clips.walk;
     inst.push({ a: ia, c });
     x += w;

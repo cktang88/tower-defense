@@ -77,6 +77,9 @@ export interface Tower {
   lensTarget?: number;
   /** Prisms only: shots refracted so far */
   refracts?: number;
+  /** Jolt: world time before which a lightning chain cannot charge this tower again, and seconds of double speed banked */
+  joltAt?: number;
+  bank?: number;
   targetMode: TargetMode;
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   spin?: number; spinHeat?: number; vent?: number; lastShot?: number;
@@ -138,6 +141,17 @@ export type FxEvent =
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
   | { t: 'levelup'; towerId: number }
+  /** an element reaction happened here (docs/design/elements.md): drawn as a callout */
+  | { t: 'reaction'; name: 'steam' | 'flashfire' | 'shatter' | 'livewire' | 'grounding'; x: number; y: number; z: number }
+  /** lightning arced into a tower and charged it */
+  | { t: 'jolt'; towerId: number; x: number; y: number; z: number }
+  /** Arcane sent a foe back along its road */
+  | { t: 'rewind'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
+  /** coins banked in the vault (amount > 0) or carried off through the gate (amount < 0) */
+  | { t: 'coins'; x: number; y: number; z: number; amount: number }
+  /** a foe pocketed coins from a pile; a foe held up too long turned Furious */
+  | { t: 'loot'; x: number; y: number; z: number; amount: number }
+  | { t: 'fury'; x: number; y: number; z: number }
   /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with, i* / o* the way in and out (any length) */
   | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId; ix: number; iy: number; iz: number; ox: number; oy: number; oz: number }
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */

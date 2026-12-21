@@ -94,7 +94,7 @@ export default function shaman(opt = {}) {
   for (let i = -2; i <= 2; i++) regalia.add(P.cap(h([i * 0.018, 0.035, 0.24 - Math.abs(i) * 0.012]), h([i * 0.018, 0.0, 0.245 - Math.abs(i) * 0.012]), 0.007, 0.002, { ...hb, mat: tusk }));
   regalia.pair((s) => P.ell(h([s * 0.05, 0.12, 0.1]), [0.03, 0.026, 0.03], null, { op: 'sub', ...hb, mat: lips, k: 0.006 })); // sockets
   regalia.pair((s) => P.ell(h([s * 0.012, 0.115, 0.25]), [0.008, 0.012, 0.012], null, { op: 'sub', ...hb, mat: lips, k: 0.003 })); // nostrils
-  regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.2, 0.3, -0.04]), h([s * 0.17, 0.42, -0.2]), 6), 0.03, 0.005, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((x + y + z) * 160), dispAmp: 0.003 })); // horns
+  regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.34, 0.27, 0.0]), h([s * 0.3, 0.5, -0.16]), 7), 0.042, 0.007, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((x + y + z) * 160), dispAmp: 0.003 })); // horns
   regalia.add(P.ell(h([0, 0.02, -0.12]), [0.13, 0.1, 0.09], eul(0.5, 0, 0), { ...hb, mat: fur, disp: DISP.fur(0.008, 50), dispAmp: 0.008 })); // pelt hood behind the skull
   regalia.add(P.ell([0, 1.44, -0.09], [0.24, 0.11, 0.14], eul(0.4, 0, 0), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // pelt over the shoulders
   regalia.add(P.box([0, 1.24, -0.16], [0.16, 0.22, 0.025], eul(0.3, 0, 0), 0.015, { bone: 'spine_02', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 }));
@@ -128,17 +128,17 @@ export default function shaman(opt = {}) {
   robe.add(tatter(0.58, 0.1, 22, { bone: 'pelvis' }));
   // ---- staff: grip in the right fist, rotated so it stands upright when the arm hangs
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.01, L.wrist[2]];
-  const staff = new Part('staff', { smooth: 0, share: 0.6, pose: { pivot: G, rot: [0, 1.5, 0] } });
+  const staff = new Part('staff', { smooth: 0, share: 0.6, share1: 0.7, fat1: 0.012, pose: { pivot: G, rot: [0, 1.5, 0] } });
   staff.add(chain(bez(add(G, [0, 0, -0.8]), add(G, [0.03, 0.02, 0.3]), add(G, [-0.02, 0, 1.25]), 6), 0.024, 0.034, { bone: 'hand_r', mat: wood, disp: DISP.hide(0.004, 25), dispAmp: 0.004 }));
   const top = add(G, [-0.02, 0, 1.32]);
   staff.add(P.ell(top, [0.05, 0.055, 0.06], null, { bone: 'hand_r', mat: boneM })); // skull finial (faces +Y = forward... rotated)
   staff.pair((s) => P.sphere(add(top, [0.0, s * 0.02, 0.03]), 0.014, { op: 'sub', bone: 'hand_r', mat: glow, k: 0.004 }));
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + 0.4;
-    staff.add(chain(bez(add(top, [Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0.02]), add(top, [Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0.07]), add(top, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0.14]), 3), 0.01, 0.004, { bone: 'hand_r', mat: wood, k: 0.004 })); // root cage
+    staff.add(chain(bez(add(top, [Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0.02]), add(top, [Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0.08]), add(top, [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.2]), 3), 0.014, 0.005, { bone: 'hand_r', mat: wood, k: 0.004 })); // root cage
   }
-  staff.add(P.sphere(add(top, [0, 0, 0.12]), 0.04, { bone: 'hand_r', mat: glow })); // green flame orb
-  staff.add(chain(bez(add(top, [0, 0, 0.15]), add(top, [0.02, 0.01, 0.21]), add(top, [-0.01, 0, 0.27]), 3), 0.026, 0.003, { bone: 'hand_r', mat: glow }));
+  staff.add(P.sphere(add(top, [0, 0, 0.13]), 0.066, { bone: 'hand_r', mat: glow })); // green flame orb: the unit's beacon at game zoom
+  staff.add(chain(bez(add(top, [0, 0, 0.17]), add(top, [0.03, 0.02, 0.29]), add(top, [-0.02, 0, 0.42]), 4), 0.048, 0.005, { bone: 'hand_r', mat: glow }));
   for (let i = 0; i < 3; i++) staff.add(chain([add(G, [0, 0, 1.05 - i * 0.04]), add(G, [0.02 * i, 0.05, 0.9 - i * 0.05])], 0.008, 0.004, { bone: 'hand_r', mat: i === 1 ? hair : bead })); // dangling fetishes
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,

@@ -2,6 +2,7 @@
 // main.ts feeds it the cursor ray; src/ui/inspector.ts draws what it returns.
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES } from '../sim/enemies';
 import { ALL_ELEMENTS, type ElementId } from '../sim/components';
+import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
 import type { World } from '../sim/world';
 
@@ -95,12 +96,12 @@ export const AFFIX_TEXT: Record<number, string> = {
   128: 'Bursts into flame when it dies.',
 };
 
-/** Effective resistance per element (base + adaptive, capped as in World.hurt). Arcane pierces everything. */
+/** Effective resistance per element (base + counter-trait, capped as in World.hurt). Arcane pierces everything. */
 export function resistances(w: World, i: number): { el: ElementId; base: number; adapt: number; total: number }[] {
   const d = ENEMY_TYPES[w.eType[i]];
   return ALL_ELEMENTS.map((el, k) => {
     if (el === 'arcane') return { el, base: 0, adapt: 0, total: 0 };
-    const base = d.resist[el] ?? 0, adapt = w.adaptive[k];
+    const base = d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
     return { el, base, adapt, total: Math.min(0.85, base + adapt) };
   });
 }
@@ -112,7 +113,7 @@ export function statuses(w: World, i: number): Status[] {
   const fx = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
   if (w.eBurn[i] > 0) out.push({ id: 'burn', name: 'Burning', icon: 'e-fire', t: w.eBurn[i], detail: `${fx(w.eBurnDps[i])}/s`, tone: 'good' });
   if (w.ePoisonT[i] > 0 && w.ePoison[i] > 0) out.push({ id: 'poison', name: 'Envenomed', icon: 'e-poison', t: w.ePoisonT[i], detail: `${fx(w.ePoison[i])}/s`, tone: 'good' });
-  if (w.eFrozen[i] > 0) out.push({ id: 'frozen', name: 'Frozen', icon: 'w-shatter', t: w.eFrozen[i], detail: '+50% dmg', tone: 'good' });
+  if (w.eFrozen[i] > 0) out.push({ id: 'frozen', name: 'Frozen', icon: 'w-shatter', t: w.eFrozen[i], detail: w.eStatue[i] ? 'blocks the road' : '+50% dmg', tone: 'good' });
   else if (w.eChill[i] > 0.05) out.push({ id: 'chill', name: 'Chilled', icon: 'e-frost', t: w.eChill[i] / 0.7, detail: `-${Math.round(Math.min(0.65, w.eChill[i] * 0.13) * 100)}% speed`, tone: 'good' });
   if (w.eStun[i] > 0) out.push({ id: 'stun', name: 'Stunned', icon: 'e-lightning', t: w.eStun[i], detail: 'cannot move', tone: 'good' });
   else if (w.eShock[i] > 0) out.push({ id: 'shock', name: 'Shocked', icon: 'e-lightning', t: w.eShock[i], detail: 'jolted', tone: 'good' });
@@ -121,6 +122,14 @@ export function statuses(w: World, i: number): Status[] {
   if (w.eHeld[i] > 0) out.push({ id: 'held', name: 'Held', icon: 'x-singularity', t: 0, detail: `${fx(w.eHeld[i])}s pinned`, tone: 'good' });
   if (w.eAir[i]) out.push({ id: 'air', name: 'Airborne', icon: 'm-giant', t: 0, detail: '+25% dmg', tone: 'good' });
   if (w.eGoldMul[i] > 1.01) out.push({ id: 'gilt', name: 'Gilded', icon: 'e-gold', t: 0, detail: `×${w.eGoldMul[i].toFixed(1)} bounty`, tone: 'good' });
+  if (w.eStatue[i]) out.push({ id: 'statue', name: 'Entombed', icon: 'w-shatter', t: w.eFrozen[i], detail: `ice holds ${fx(w.eIce[i])}`, tone: 'good' });
+  if (w.eWet[i] > 0) out.push({ id: 'wet', name: 'Wet', icon: 'e-frost', t: w.eWet[i], detail: 'conducts', tone: 'good' });
+  if (w.eGround[i] > 0) out.push({ id: 'grounded', name: 'Grounded', icon: 'e-gravity', t: w.eGround[i], detail: 'walks', tone: 'good' });
+  if (w.eRewound[i]) out.push({ id: 'rewound', name: 'Rewound', icon: 'e-arcane', t: 0, detail: 'once only', tone: 'bad' });
+  if (w.eCarry[i] > 0) out.push({ id: 'loot', name: 'Looter', icon: 'gold', t: 0, detail: `carries ${fx(w.eCarry[i])}`, tone: 'bad' });
+  if (w.eFury[i] > 0) out.push({ id: 'fury', name: 'Furious', icon: 'warning', t: w.eFury[i], detail: 'cannot be delayed', tone: 'bad' });
+  const T = TRAIT_BY_ID[w.eTrait[i]];
+  if (T) { out.push({ id: 'trait', name: T.name, icon: 'warning', t: 0, detail: T.text, tone: 'bad' }); }
   if (w.eShield[i] > 0) out.push({ id: 'ward', name: 'Warded', icon: 'shield', t: 0, detail: `${Math.round(w.eShield[i])} ward`, tone: 'bad' });
   if (w.eBuried[i]) out.push({ id: 'buried', name: 'Burrowed', icon: 'warning', t: 0, detail: 'untargetable', tone: 'bad' });
   return out;

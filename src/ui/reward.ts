@@ -87,6 +87,7 @@ export class RewardFX {
   constructor(root: HTMLElement) {
     this.root = root;
     this.layer = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'rw-layer' }));
+    this.layer.innerHTML = '<i class="rw-preload"></i>';
     this.canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { id: 'rw-canvas' }));
     this.ctx = this.canvas.getContext('2d')!;
     // capture phase: skip a reveal before ui.ts sees the click, start the pick animation before the modal re-renders
