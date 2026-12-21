@@ -22,6 +22,7 @@ export interface RewardCard {
   extra?: string;        // raw HTML under the text (evolution path, fits line)
   rarity?: string;       // plate text; defaults to the tier name
   fly?: string;          // selector the chosen card flies to
+  scene?: 'forge' | 'peaks' | 'rift' | 'frost' | 'inferno'; // painted backdrop in the art window
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -29,30 +30,31 @@ const gi = (n: string) => `<i class="gi gi-${n}"></i>`;
 
 export function rewardCardHTML(c: RewardCard, i: number): string {
   const chips = c.chips?.length ? `<div class="rw-chips">${c.chips.map((k) => `<span class="rw-kw" data-tip="${esc(k.tip)}">${esc(k.label)}</span>`).join('')}</div>` : '';
-  return `<div class="rw-card r${c.tier}" data-act="${c.act}" data-arg="${c.arg}" data-fly="${esc(c.fly ?? '#adapt')}" style="--n:${i};${c.accent ? `--acc:${c.accent}` : ''}">
+  const short = !c.price && !c.chips?.length && c.gain.length < 60;
+  return `<div class="rw-card r${c.tier} sc-${c.scene ?? 'forge'}" data-act="${c.act}" data-arg="${c.arg}" data-fly="${esc(c.fly ?? '#adapt')}" style="--n:${i};${c.accent && c.tier < 3 ? `--acc:${c.accent}` : ''}">
   ${c.tier === 3 ? '<i class="rw-rays"></i>' : ''}<i class="rw-aura"></i>
   <div class="rw-tilt"><div class="rw-flip">
     <div class="rw-face">
-      <div class="rw-type">${esc(c.type)}</div>
-      <div class="rw-art ${c.accent ? 'tint' : ''}">${c.ico}</div>
-      <h3 class="rw-name">${esc(c.name)}</h3>
-      <div class="rw-text">
+      <div class="rw-art"><i class="rw-scene"></i><i class="rw-tint"></i><i class="rw-glow"></i><span class="rw-ico">${c.ico}</span></div>
+      <i class="rw-frame"></i><i class="rw-foil"></i><i class="rw-shine"></i>
+      <h3 class="rw-name ${c.name.length > 17 ? 'long' : ''}">${esc(c.name)}</h3>
+      <div class="rw-body ${short ? 'short' : ''}">
+        <div class="rw-type">${esc(c.type)}</div>
         <div class="rw-gain">${gi('level')}<span>${esc(c.gain)}</span></div>
         ${c.price ? `<div class="rw-price">${gi('warning')}<span>${esc(c.price)}</span></div>` : ''}
-        ${c.extra ?? ''}
+        ${c.extra ?? ''}${chips}
       </div>
-      ${chips}
       <div class="rw-rar">${esc(c.rarity ?? TIER_NAME[c.tier])}</div>
-      <i class="rw-foil"></i><i class="rw-shine"></i><i class="rw-glare"></i>
+      <i class="rw-glare"></i>
     </div>
     <div class="rw-back"><i class="rw-leak"></i></div>
   </div></div>
-  <b class="keyhint">${i + 1}</b></div>`;
+  ${c.tier >= 2 ? '<i class="rw-flash"></i>' : ''}<b class="keyhint">${i + 1}</b></div>`;
 }
 
 /** a row of reward cards; `key` identifies the offer so a re-render never replays its reveal */
 export function rewardCardsHTML(cards: RewardCard[], key: string): string {
-  return `<div class="rw-cards" data-reveal="${esc(key)}">${cards.map(rewardCardHTML).join('')}</div>`;
+  return `<div class="rw-cards ${cards.length > 3 ? 'many' : ''}" data-reveal="${esc(key)}">${cards.map(rewardCardHTML).join('')}</div>`;
 }
 
 // ================================================================================== particles
@@ -101,6 +103,8 @@ export class RewardFX {
   // ------------------------------------------------------------------ scan after every ui render
   scan() {
     const box = this.root.querySelector<HTMLElement>('.rw-cards[data-reveal]');
+    if (box) this.fit(box);
+    if (this.evoQueue.length && this.root.querySelector('.rw-panel, .mt-end')) { this.evoQueue.length = 0; this.layer.querySelector('.rw-evo')?.remove(); } // never over another choice
     if (box && !box.dataset.done) this.reveal(box);
     if (!box && this.revealing) this.stopReveal();
     for (const el of this.root.querySelectorAll<HTMLElement>('.rw-card.r3')) if (!this.emitters.some((m) => m.el === el)) this.emitters.push({ el, tier: 3, acc: 0 });
@@ -108,6 +112,17 @@ export class RewardFX {
     if (end && end.dataset.recap !== this.recapKey) { this.recapKey = end.dataset.recap!; this.recap(end); }
     else if (end) end.classList.add('rc-done');
     if (this.emitters.length) this.kick();
+  }
+
+  /** the stage never scrolls: it shrinks for four cards, a large UI scale or a short window, and grows on a big screen */
+  private fit(box: HTMLElement) {
+    const p = box.closest<HTMLElement>('.panel');
+    if (!p) return;
+    p.style.removeProperty('--fit');
+    const n = box.childElementCount, z = parseFloat(getComputedStyle(this.root).zoom || '1') || 1;
+    const w = n * 264 + (n - 1) * 34 + 70, h = p.offsetHeight, W = innerWidth / z, H = innerHeight / z;
+    const k = Math.min((H - 16) / h, W / w); // under 1 it must shrink; on a big screen it grows into three quarters of the room
+    p.style.setProperty('--fit', (k < 1 ? k : Math.max(1, Math.min(1.5, k * 0.78))).toFixed(3));
   }
 
   private reveal(box: HTMLElement) {
@@ -182,9 +197,11 @@ export class RewardFX {
   }
 
   private stopReveal() { this.timers.forEach(clearTimeout); this.timers = []; this.revealing = null; }
-  private at(sec: number, f: () => void) {
+  /** run f after sec (on the virtual clock in manual mode); `keep` timers survive a skipped or replaced reveal */
+  private at(sec: number, f: () => void, keep = false) {
     if (this.manual) { this.queue.push({ t: this.vnow + sec, f }); return; }
-    this.timers.push(window.setTimeout(f, sec * 1000));
+    const id = window.setTimeout(f, sec * 1000);
+    if (!keep) this.timers.push(id);
   }
   private tierOf(c: HTMLElement): Tier { return (Number(/\br(\d)\b/.exec(c.className)?.[1] ?? 0) as Tier); }
   private maxTier(cs: HTMLElement[]): Tier { return cs.reduce<number>((a, c) => Math.max(a, this.tierOf(c)), 0) as Tier; }
@@ -235,9 +252,10 @@ export class RewardFX {
     const s = card.style, k = this.still ? 0 : card.classList.contains('spec-card') ? 4 : 11;
     s.setProperty('--mx', `${(px * 100).toFixed(1)}%`); s.setProperty('--my', `${(py * 100).toFixed(1)}%`);
     s.setProperty('--ry', `${((px - 0.5) * 2 * k).toFixed(2)}deg`); s.setProperty('--rx', `${((0.5 - py) * 2 * k).toFixed(2)}deg`);
+    s.setProperty('--px', ((px - 0.5) * 2).toFixed(2)); s.setProperty('--py', ((py - 0.5) * 2).toFixed(2));
     s.setProperty('--hyp', Math.min(1, Math.hypot(px - 0.5, py - 0.5) * 2).toFixed(2));
   }
-  private untilt(c: HTMLElement) { for (const p of ['--mx', '--my', '--rx', '--ry', '--hyp']) c.style.removeProperty(p); }
+  private untilt(c: HTMLElement) { for (const p of ['--mx', '--my', '--rx', '--ry', '--px', '--py', '--hyp']) c.style.removeProperty(p); }
 
   // ------------------------------------------------------------------ the pick: fly to the target, burn the rest
   pick(card: HTMLElement) {
@@ -246,18 +264,17 @@ export class RewardFX {
     box.dataset.picked = '1';
     this.sting('pick');
     const tier = this.tierOf(card);
-    const z = parseFloat(getComputedStyle(this.root).zoom || '1') || 1;
     const target = document.querySelector<HTMLElement>(card.dataset.fly || '#adapt') ?? document.querySelector<HTMLElement>('#topbar');
-    const clone = (el: HTMLElement) => {
-      const r = el.getBoundingClientRect();
+    const clone = (el: HTMLElement, pad = false) => {
+      const r = el.getBoundingClientRect(), z = r.width / el.offsetWidth; // UI scale and stage fit together
       const c = el.cloneNode(true) as HTMLElement;
       c.classList.add('rw-ghost'); c.removeAttribute('data-act');
-      Object.assign(c.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, transform: `scale(${z})` });
+      Object.assign(c.style, { left: `${r.left - (pad ? 46 * z : 0)}px`, top: `${r.top - (pad ? 70 * z : 0)}px`, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, transform: `scale(${z})` });
       this.layer.appendChild(c);
-      return { c, r };
+      return { c, r, z };
     };
     if (this.still) return;
-    const { c, r } = clone(card);
+    const { c, r, z } = clone(card);
     this.burstAt(card, tier, 0.6);
     const tr = target?.getBoundingClientRect();
     const dx = tr ? tr.left + tr.width / 2 - (r.left + r.width / 2) : 0, dy = tr ? tr.top + tr.height / 2 - (r.top + r.height / 2) : -300;
@@ -265,34 +282,40 @@ export class RewardFX {
       { transform: `translate(0,0) scale(${z})`, opacity: 1 },
       { transform: `translate(0,-24px) scale(${z * 1.1}) rotate(-2deg)`, opacity: 1, offset: 0.22 },
       { transform: `translate(${dx}px,${dy}px) scale(${z * 0.12}) rotate(8deg)`, opacity: 0.2 },
-    ], { duration: 620, easing: 'cubic-bezier(.5,0,.75,.2)', fill: 'forwards' });
-    const trail = window.setInterval(() => { if (c.isConnected) this.trail(c, tier); }, 30);
-    fly.onfinish = () => {
-      clearInterval(trail); c.remove();
+    ], { duration: 640, easing: 'cubic-bezier(.5,0,.75,.2)', fill: 'forwards' });
+    for (let k = 1; k < 20; k++) this.at(k * 0.03, () => { if (c.isConnected) this.trail(c, tier); }, true);
+    this.at(0.62, () => {
+      fly.cancel(); c.remove();
       if (tr) { this.burstXY(tr.left + tr.width / 2, tr.top + tr.height / 2, tier, 0.45); this.sting('land'); }
-    };
+    }, true);
     let burnt = false;
     for (const o of box.querySelectorAll<HTMLElement>('.rw-card')) {
       if (o === card) continue;
-      const g = clone(o).c;
+      const g = clone(o, true).c;
       g.classList.add('rw-burn');
       this.embers(o);
       burnt = true;
-      window.setTimeout(() => g.remove(), 700);
+      this.at(0.6, () => g.remove(), true);
     }
     if (burnt) this.sting('burn');
   }
 
   // ------------------------------------------------------------------ evolution discovered: a non-blocking legendary moment
+  private evoQueue: { name: string; blurb: string }[] = [];
   evolution(name: string, blurb: string) {
+    this.evoQueue.push({ name, blurb });
+    if (this.evoQueue.length === 1) this.showEvo();
+  }
+  private showEvo() {
+    const { name, blurb } = this.evoQueue[0], hold = this.evoQueue.length > 1 ? 1.8 : 3.2; // several at once: keep them moving
     const el = document.createElement('div');
     el.className = 'rw-evo';
-    el.innerHTML = `<i class="rw-rays"></i><div class="rw-evo-plate"><div class="rw-type">Evolution discovered</div>${gi('evolution')}<h3>${esc(name)}</h3><p>${esc(blurb)}</p></div>`;
+    el.innerHTML = `<i class="rw-rays"></i><i class="rw-crest"></i><div class="rw-evo-plate"><div class="rw-type">Evolution discovered</div>${gi('evolution')}<h3>${esc(name)}</h3><p>${esc(blurb)}</p></div>`;
     this.layer.appendChild(el);
     this.sting('flip3');
-    requestAnimationFrame(() => { const p = el.querySelector<HTMLElement>('.rw-evo-plate'); if (p) this.burstAt(p, 3); });
-    window.setTimeout(() => el.classList.add('out'), 3000);
-    window.setTimeout(() => el.remove(), 3600);
+    this.at(0.12, () => { const p = el.querySelector<HTMLElement>('.rw-evo-plate'); if (p) this.burstAt(p, 3); });
+    this.at(hold, () => el.classList.add('out'), true);
+    this.at(hold + 0.55, () => { if (!el.isConnected) return; el.remove(); this.evoQueue.shift(); if (this.evoQueue.length) this.showEvo(); }, true);
   }
 
   // ------------------------------------------------------------------ recap: stats tick up, unlocked goals stamp in
@@ -312,15 +335,15 @@ export class RewardFX {
   // ------------------------------------------------------------------ particle helpers
   private burstAt(el: HTMLElement, tier: Tier, scale = 1) {
     const r = el.getBoundingClientRect();
-    this.burstXY(r.left + r.width / 2, r.top + r.height / 2, tier, scale, r.width / 2);
+    this.burstXY(r.left + r.width / 2, r.top + r.height / 2, tier, scale, r.width / 2, r.height / 2);
   }
 
-  private burstXY(x: number, y: number, tier: Tier, scale = 1, spread = 60) {
+  private burstXY(x: number, y: number, tier: Tier, scale = 1, hw = 24, hh = 24) {
     if (this.still || document.hidden) return;
     const n = Math.round(BURST[tier] * scale), col = TIER_COL[tier];
     for (let k = 0; k < n; k++) {
-      const a = Math.random() * Math.PI * 2, sp = (120 + Math.random() * 380) * (0.6 + tier * 0.2), life = 0.5 + Math.random() * (0.5 + tier * 0.25);
-      this.parts.push({ x: x + Math.cos(a) * spread * 0.4, y: y + Math.sin(a) * spread * 0.6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life, max: life,
+      const a = Math.random() * Math.PI * 2, sp = (60 + Math.random() ** 2 * 620) * (0.6 + tier * 0.2), life = 0.5 + Math.random() * (0.5 + tier * 0.25);
+      this.parts.push({ x: x + Math.cos(a) * hw * (0.8 + Math.random() * 0.3), y: y + Math.sin(a) * hh * (0.8 + Math.random() * 0.3), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life, max: life,
         size: 3 + Math.random() * (3 + tier * 2), col: Math.random() < 0.25 ? '#fff6dc' : col, g: 260, drag: 2.2, star: Math.random() < 0.3 + tier * 0.1 });
     }
     this.kick();
@@ -351,7 +374,7 @@ export class RewardFX {
     if (s) return s;
     s = document.createElement('canvas'); s.width = s.height = 64;
     const c = s.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.1, col); g.addColorStop(0.35, col + '55'); g.addColorStop(1, col + '00');
     c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     if (star) { // four-point twinkle
       c.globalCompositeOperation = 'lighter'; c.fillStyle = col;
@@ -418,7 +441,13 @@ export class RewardFX {
       const k = p.life / p.max, a = Math.min(1, k * 2.5) * (p.star ? 0.6 + 0.4 * Math.sin(now / 60 + i) : 1);
       const s = p.size * (p.star ? 3.2 : 2.2) * (0.6 + 0.4 * k);
       c.globalAlpha = a;
-      c.drawImage(this.sprite(p.col, p.star), p.x - s, p.y - s, s * 2, s * 2);
+      const v = p.star ? 0 : Math.hypot(p.vx, p.vy);
+      if (v > 90) { // fast sparks streak along their path
+        const q = Math.min(4, v / 90), co = p.vx / v * dpr, si = p.vy / v * dpr;
+        c.setTransform(co, si, -si, co, p.x * dpr, p.y * dpr);
+        c.drawImage(this.sprite(p.col, false), -s * q, -s * 0.5, s * q * 2, s);
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      } else c.drawImage(this.sprite(p.col, p.star), p.x - s, p.y - s, s * 2, s * 2);
     });
     c.globalAlpha = 1;
   }
@@ -428,10 +457,11 @@ export class RewardFX {
   manual = false;
   private queue: { t: number; f: () => void }[] = [];
   private vnow = 0;
+  private born = new Map<Animation, number>();
   /** jump the reveal to `sec` after it began: run due timers in order, step particles between them, then pose and
    *  pause every CSS animation and transition at the matching time and draw the particles once */
   seek(sec: number) {
-    const born = new Map<Animation, number>();
+    const born = this.born;
     const note = () => { getComputedStyle(document.body).opacity; for (const a of document.getAnimations()) if (!born.has(a)) born.set(a, this.vnow); };
     note();
     for (;;) {
@@ -441,13 +471,18 @@ export class RewardFX {
       this.queue.shift();
       for (; this.vnow + 1 / 60 <= e.t; this.vnow += 1 / 60) this.step(1 / 60);
       this.vnow = e.t;
+      this.pose(); // so f measures cards where they really are at this moment
       e.f();
       document.body.offsetWidth; // flush styles so new transitions and animations exist
       note();
     }
     for (; this.vnow + 1 / 60 <= sec; this.vnow += 1 / 60) this.step(1 / 60);
-    for (const a of document.getAnimations()) { a.pause(); a.currentTime = (sec - (born.get(a) ?? this.vnow)) * 1000; } // live ones only: pausing a cancelled CSS animation revives it
+    this.vnow = sec;
+    this.pose();
     this.draw(performance.now());
+  }
+  private pose() { // live animations only: pausing a cancelled CSS animation revives it
+    for (const a of document.getAnimations()) { a.pause(); a.currentTime = (this.vnow - (this.born.get(a) ?? this.vnow)) * 1000; }
   }
 
 }

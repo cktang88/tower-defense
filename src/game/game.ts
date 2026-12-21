@@ -416,7 +416,7 @@ export class Game {
       if (!this.meta.evolutions.includes(evo.id)) {
         this.meta.evolutions.push(evo.id);
         saveMeta(this.meta);
-        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 3);
+        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 0); // Chronicle only: the UI gives it a full-screen moment
       }
     }
   }

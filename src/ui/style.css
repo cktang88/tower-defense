@@ -216,14 +216,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .spec-have .gi { width: 22px; height: 22px; }
 .spec-pick { margin: 6px 0; padding: 0; animation: noticePulse 1.8s ease-in-out infinite; }
 .spec-title { font-family: 'Cinzel'; color: var(--gold-hi); font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; gap: 5px; }
-.spec-card { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 0 2px; color: var(--bone); background: none; font: inherit;
-  border-style: solid; border-width: 10px; border-image: var(--btn) var(--btn-slice) fill / 10px stretch; }
-.spec-card:hover { border-image-source: var(--btn-hover); }
-.spec-card.sig { border-image-source: var(--btn-on); }
-.spec-card b { display: flex; align-items: center; gap: 5px; font-family: 'Cinzel'; font-size: 14px; color: var(--gold-hi); }
-.spec-card b .gi { width: 22px; height: 22px; }
-.spec-card.sig em { font-style: italic; font-size: 14px; color: #e0c0ff; margin-left: 4px; font-family: 'IM Fell English', serif; }
-.spec-card small { font-size: 14px; color: var(--txt2); }
 /* harvested cores */
 .cores { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 6px 0; font-size: 14px; }
 .cores .lbl { color: var(--txt2); margin-right: 2px; }
@@ -374,25 +366,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .forge-summary { margin-top: 12px; padding-top: 12px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; align-items: start; background: var(--divider) center top / 70% 10px no-repeat; }
 .forge-summary .desc { font-size: 16px; line-height: 1.35; font-family: 'Cinzel'; color: var(--bone); }
 
-/* draft: framed relic / tarot cards */
-.cards { display: flex; gap: 18px; margin: 16px 0; justify-content: center; }
-.card { position: relative; width: 250px; min-height: 340px; padding: 14px 2px 0; text-align: center; display: flex; flex-direction: column; gap: 8px;
-  border: 30px solid transparent; border-image: var(--frame-card) var(--frame-card-slice) / 30px stretch;
-  background: var(--tex-leather) 0 0 / 256px 256px; background-clip: padding-box; transition: transform 0.15s, filter 0.15s; filter: drop-shadow(0 8px 12px #000); }
-.card::before { content: ''; position: absolute; top: -30px; left: 50%; width: 30px; height: 30px; margin-left: -15px; background: var(--gem-0) center / contain no-repeat; }
-.card.r1::before { background-image: var(--gem-1); } .card.r2::before { background-image: var(--gem-2); } .card.r3::before { background-image: var(--gem-3); }
-.card:hover { transform: translateY(-6px); filter: drop-shadow(0 0 14px #ff8a2a88) drop-shadow(0 10px 12px #000); }
-.card.r3 { filter: drop-shadow(0 0 12px #ff8a1e66) drop-shadow(0 8px 12px #000); }
-.card .kind { font-family: 'Cinzel'; font-size: 14px; color: #c8b890; letter-spacing: 0.14em; }
-.card .big { display: grid; place-items: center; height: 92px; margin: 0 auto; width: 92px; background: var(--socket-round) center / 100% 100%; }
-.card .big .gi { width: 60px; height: 60px; }
-.card h3 { font-size: 18px; color: var(--bone); text-shadow: 0 1px 2px #000; }
-.card p { flex: 1; font-size: 15px; line-height: 1.4; color: var(--bone); margin: 0; }
-.card .evo-hint { justify-content: center; padding-top: 8px; background: var(--divider) center top / 80% 7px no-repeat; }
-.card .card-cost { font-size: 14px; color: var(--txt2); }
-.card .rar { font-family: 'Cinzel'; font-size: 14px; letter-spacing: 0.25em; text-transform: uppercase; padding: 8px 0 0; background: var(--divider) center top / 80% 7px no-repeat; }
-.card .rar0 { color: var(--r0); } .card .rar1 { color: var(--r1); } .card .rar2 { color: var(--r2); } .card .rar3 { color: var(--r3); text-shadow: 0 0 10px #ff8a1e; }
-.card .keyhint { position: absolute; top: -26px; left: -24px; font-family: 'Cinzel'; font-weight: 700; font-size: 15px; color: var(--gold-hi); text-shadow: 0 1px 2px #000; }
 
 /* codex, foundry */
 .tabs { display: flex; gap: 4px; margin: 8px 0 12px; justify-content: center; }
@@ -446,9 +419,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
   .sock.hb { width: 54px; height: 54px; }
   .sock.hb .ico .gi { width: 28px; height: 28px; }
   #towerpanel { top: 96px; }
-  .card { min-height: 300px; }
-  .card .big { width: 76px; height: 76px; }
-  .card .big .gi { width: 50px; height: 50px; }
 }
 /* the console spans most of a narrow screen: the war council sits above the mana orb */
 @container ui (max-width: 1640px) { #wavepanel { bottom: 150px; } #towerpanel { max-height: calc(100cqh - 250px); } }

@@ -26,6 +26,7 @@ const ui = new UI(game, document.getElementById('ui')!);
 if (q.get('ctab')) ui.state.codexTab = q.get('ctab') as 'enemies';
 Object.assign(window, { game, ui });
 if (q.get('at')) ui.fx.manual = true; // deterministic reveal: posed by ui.fx.seek() below
+if (s !== 'evo') ui.fx.evolution = () => {}; // test builds would trigger it
 const w = game.world, r = game.run;
 
 function build(n: number) {
@@ -73,7 +74,14 @@ else {
     Object.assign(window, { insp });
   }
   if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }
-  if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; w.stats.kills = 4821; }
+  if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; r.wave = s === 'defeat' ? 13 : 21; r.essence = 214;
+    Object.assign(w.stats, { kills: 24821, damage: 8.4e6, biggestHit: 91240, maxOnScreen: 1180, fellToDeath: 742, shatters: 390, triggers: 5120, combos: 260, goldEarned: 18400 });
+    ['fire', 'frost', 'lightning', 'arcane', 'poison'].forEach((e, i) => { w.stats.damageByElement[e as 'fire'] = [4, 1.9, 1.3, 0.8, 0.4][i] * 1e6; });
+    w.towers.forEach((t, i) => { t.damageDealt = 3.1e6 / (i + 1); t.level = 9 - i; });
+    r.relics.push('whetstone', 'hydra');
+    const goals = (await import('../../src/game/meta')).nextGoals(game.meta);
+    r.recap = { essence: 214, heat: 2, unlocked: [{ goal: 'Mad Engineer', rewards: ['Rune: Duplicate', 'Keystone: Stormlaw'] }, { goal: 'Thousand Cuts', rewards: ['Master: The Reaper'] }], next: goals, lore: { title: 'III · The Second Bell', text: 'They rang it once for the living, and once for what came after.' } } as never;
+  }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
   if (q.get('tip')) setTimeout(() => {
     const el = document.querySelector(q.get('tip')!) as HTMLElement;
