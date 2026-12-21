@@ -7,7 +7,9 @@ export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
   | 'homing' | 'explosive' | 'growing' | 'overcharge' | 'rapid' | 'giant' | 'lingering' | 'duplicate'
-  | 'shatter' | 'vortex' | 'resonator';
+  | 'shatter' | 'vortex' | 'resonator'
+  // archetype parts: sniper, machine gun, afflictions (docs/design/archetypes.md)
+  | 'longshot' | 'rail' | 'spinup' | 'serrated' | 'hex' | 'catalyst';
 export type TriggerWhen = 'none' | 'hit' | 'kill' | 'crit' | 'timer' | 'shatter';
 export type TriggerWhat = 'recast' | 'nova' | 'singularity' | 'meteor' | 'chain' | 'shards';
 
@@ -18,7 +20,27 @@ export interface Recipe {
   mods: ModId[];
   when: TriggerWhen;
   what: TriggerWhat;
+  /** targeting priority the tower is built with (the tower panel can still change it); default per delivery */
+  target?: TargetMode;
 }
+
+/** Who a tower shoots first. Part of the recipe (the forge's fifth stage) and cycled on the tower panel. */
+export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close';
+export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blurb: string }> = {
+  first:     { name: 'First',      icon: '➤', blurb: 'The foe furthest along its road.' },
+  last:      { name: 'Last',       icon: '⇤', blurb: 'The foe furthest back: thins the tail of the horde.' },
+  strong:    { name: 'Strongest',  icon: '▲', blurb: 'The foe with the most health left.' },
+  weak:      { name: 'Execute',    icon: '✝', blurb: 'The foe with the least health left: finishes the wounded.' },
+  elite:     { name: 'Elite hunter', icon: '♛', blurb: 'Bosses, juggernauts and affixed champions first.' },
+  air:       { name: 'Flyers',     icon: '⌃', blurb: 'Flying foes first.' },
+  fast:      { name: 'Fastest',    icon: '»', blurb: 'The quickest foe in range.' },
+  cluster:   { name: 'Crowd',      icon: '⁂', blurb: 'The foe standing in the thickest crowd.' },
+  fortress:  { name: 'Nearest heart', icon: '♥', blurb: 'The foe closest to the Foundry Heart as the crow flies (catches flyers and cut corners).' },
+  afflicted: { name: 'Most afflicted', icon: '☣', blurb: 'The foe carrying the most burns, venom, bleeds, curses and chill.' },
+  close:     { name: 'Closest',    icon: '◎', blurb: 'The foe nearest this tower.' },
+};
+export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
+export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : 'first');
 
 export interface Part {
   id: string;
@@ -72,6 +94,12 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of max HP each).' },
   resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, blurb: 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (stacks). This tower deals 25% less.' },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a miniature black hole that drags the horde in, then flings it.' },
+  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, blurb: 'Sniper: +50% range, ×4.5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +40% crit chance on elites and bosses.' },
+  rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, blurb: 'Gatling shots become instant rails that hit every foe on the line out to full range (−15% per foe passed).' },
+  spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×3 fire rate over 2s (×2.4 sustained), −30% damage. Sprays the crowd around the target. 4s at full spin overheats: 1s to vent.' },
+  serrated:   { id: 'serrated',   name: 'Serrated Edge', icon: '⟆', cost: 40, rarity: 0, blurb: 'Hits cause Bleed: up to 10 stacks, each 12% of the hit per second for 4s. Bleeds 2.5× faster while the foe walks.' },
+  hex:        { id: 'hex',        name: 'Hex Mark',     icon: '⛤', cost: 45, rarity: 1, blurb: 'Hits lay Curse stacks (max 10): each makes the foe take +6% damage from everything for 6s.' },
+  catalyst:   { id: 'catalyst',   name: 'Catalyst',     icon: '✸', cost: 50, rarity: 2, blurb: 'Every 4th hit detonates the target: all its burn, venom and bleed still to come lands at once ×1.5 (+10% per Curse stack), splashing 50% within 3m. Stacks are consumed.' },
 };
 
 export const TRIGGER_WHEN: Record<TriggerWhen, Part & { chance: number; cd: number }> = {

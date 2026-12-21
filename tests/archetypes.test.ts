@@ -1,0 +1,148 @@
+// Tower archetypes (docs/design/archetypes.md) are measurably distinct, targeting priorities pick the
+// right foe, and the modifier afflictions (Bleed, Curse, Catalyst) are deterministic and follow their rules.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateMap, pathPoint } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { compileRecipe, SPIN_AVG } from '../src/sim/recipe';
+import type { Recipe, TargetMode } from '../src/sim/components';
+import { explain, partLine } from '../src/ui/forge-explain';
+
+const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
+export const SNIPER = R({ mods: ['longshot'] });
+export const MACHINE_GUN = R({ mods: ['spinup'] });
+export const ARTILLERY = R({ delivery: 'cannon', mods: ['explosive'] });
+
+test('sniper vs machine gun vs artillery: per hit, fire rate and foes per shot are each worlds apart', () => {
+  const sn = compileRecipe(SNIPER), mg = compileRecipe(MACHINE_GUN), ar = compileRecipe(ARTILLERY);
+  assert.ok(sn.damage >= 5 * mg.damage, `sniper hit ${sn.damage.toFixed(1)} vs machine gun ${mg.damage.toFixed(1)}`);
+  assert.ok(mg.rate >= 5 * sn.rate, `machine gun ${mg.rate.toFixed(1)}/s vs sniper ${sn.rate.toFixed(2)}/s`);
+  assert.ok(sn.range > mg.range * 1.4, 'the sniper outranges the machine gun');
+  assert.equal(sn.armorPierce, 1);
+  assert.ok(Math.abs(mg.rate / compileRecipe(R({})).rate - SPIN_AVG) < 1e-9, 'Spin-Up shows its sustained rate');
+  assert.ok(ar.aoe >= 5, 'artillery blasts are wide');
+});
+
+function lane(seed = 3) {
+  const w = new World(generateMap(seed), seed);
+  w.heroEnabled = false;
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  pathPoint(w.map.paths[0], 60, P);
+  return { w, P };
+}
+const pin = (w: World, i: number, hp = 1e6) => { w.eSpeed[i] = 0; w.eHp[i] = w.eMaxHp[i] = hp; return i; };
+
+test('artillery: one blast hits a whole crowd', () => {
+  const { w, P } = lane();
+  const ids: number[] = [];
+  for (let k = 0; k < 12; k++) ids.push(pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 58 + (k % 4) * 0.6)));
+  w.tick(1 / 30);
+  const t = w.placeTower(ARTILLERY, P.x + P.tz * 9, P.z - P.tx * 9);
+  t.cooldown = 0;
+  for (let k = 0; k < 150 && w.events.filter((e) => e.t === 'explode').length === 0; k++) w.tick(1 / 30);
+  for (let k = 0; k < 10; k++) w.tick(1 / 30);
+  const hit = ids.filter((i) => w.eHp[i] < w.eMaxHp[i]).length;
+  assert.ok(hit >= 6, `one orb hit ${hit} of 12 foes`);
+});
+
+test('Rail Slug strikes every foe on the line in one instant shot', () => {
+  const { w, P } = lane();
+  const ids: number[] = [];
+  const tx = P.x + P.tz * 6, tz = P.z - P.tx * 6;
+  // a file of foes stretching away from the tower along the tower→road line
+  const dx = (P.x - tx) / 6, dz = (P.z - tz) / 6;
+  for (let k = 0; k < 6; k++) {
+    const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60));
+    w.eX[i] = P.x + dx * k * 1.5; w.eZ[i] = P.z + dz * k * 1.5; ids.push(i);
+  }
+  w.tick(1 / 30);
+  const t = w.placeTower(R({ mods: ['rail'] }), tx, tz);
+  t.cooldown = 0;
+  let tracer = false;
+  for (let k = 0; k < 30 && !tracer; k++) { w.tick(1 / 30); tracer = w.drain().events.some((e) => e.t === 'tracer'); }
+  assert.ok(tracer, 'a tracer was drawn');
+  const hit = ids.filter((i) => w.eHp[i] < w.eMaxHp[i]).length;
+  assert.ok(hit >= 4, `the rail hit ${hit} foes in line`);
+});
+
+test('targeting priorities pick the right foe', () => {
+  const { w, P } = lane(5);
+  const t = w.placeTower(R({}), P.x + P.tz * 5, P.z - P.tx * 5);
+  const lead = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 64), 50);
+  const pick = (m: TargetMode) => { t.targetMode = m; return (w as unknown as { pickTarget(t: unknown, r: number): number }).pickTarget(t, 60); };
+  const tail = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 55), 60);
+  const tank = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 58), 900);
+  const wounded = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 61), 5);
+  const elite = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 1, 1, 57), 200);
+  const sick = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60), 70);
+  w.tick(1 / 60);
+  assert.equal(pick('first'), lead, 'first');
+  assert.equal(pick('last'), tail, 'last');
+  const flyer = pin(w, w.spawn(ENEMY_INDEX.imp, 0, 0, 1, 59), 40);
+  w.eSpeed[flyer] = 5.2; // the only foe still moving
+  w.ePoisonT[sick] = 3; w.ePoison[sick] = 2; w.eBurn[sick] = 2; w.eCurseT[sick] = 3; w.eCurse[sick] = 2;
+  w.tick(1 / 60);
+  assert.equal(pick('strong'), tank, 'strongest');
+  assert.equal(pick('weak'), wounded, 'execute');
+  assert.equal(pick('elite'), elite, 'elite hunter');
+  assert.equal(pick('air'), flyer, 'flyers');
+  assert.equal(pick('fast'), flyer, 'fastest');
+  assert.equal(pick('afflicted'), sick, 'most afflicted');
+  // the forge can set the priority, and placement honours it
+  const t2 = w.placeTower(R({ target: 'weak' }), P.x - P.tz * 6, P.z + P.tx * 6);
+  assert.equal(t2.targetMode, 'weak');
+});
+
+function dotRun(r: Recipe, walk = false, secs = 8) {
+  const { w, P } = lane(4);
+  // an orc: heavy enough to soak, light enough not to stop and batter the tower
+  const e = w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 46);
+  w.eHp[e] = w.eMaxHp[e] = 1e6;
+  if (!walk) w.eSpeed[e] = 0;
+  pathPoint(w.map.paths[0], 50, P);
+  const t = w.placeTower(r, P.x + P.tz * 8, P.z - P.tx * 8);
+  t.hp = 1e12;
+  for (let k = 0; k < 2 * 30; k++) w.tick(1 / 30); // engage
+  const log: number[] = [];
+  for (let k = 0; k < secs * 30; k++) { w.tick(1 / 30); w.drain(); if (k % 15 === 0) log.push(w.eHp[e], w.eBleedN[e], w.eCurse[e]); }
+  return { w, e, t, log };
+}
+
+test('afflictions are deterministic and follow their stacking rules', () => {
+  const build = R({ element: 'arcane', mods: ['serrated', 'hex', 'catalyst'] });
+  const a = dotRun(build), b = dotRun(build);
+  assert.deepEqual(a.log, b.log, 'same seed, same afflictions, same damage');
+  const c = dotRun(R({ element: 'arcane', mods: ['serrated', 'hex'] }));
+  assert.ok(c.w.eBleedN[c.e] <= 10 && c.w.eBleedN[c.e] >= 9, `bleed caps at 10 stacks (${c.w.eBleedN[c.e]})`);
+  assert.equal(c.w.eCurse[c.e], 10, 'curse caps at 10 stacks');
+});
+
+test('Bleed runs faster while the foe walks', () => {
+  // a stun-free, slow-free element so the walk is never interrupted; compare the bleed ticks alone
+  const still = dotRun(R({ element: 'arcane', mods: ['serrated', 'overcharge'] }), false, 3);
+  const walking = dotRun(R({ element: 'arcane', mods: ['serrated', 'overcharge'] }), true, 3);
+  const dps = (x: ReturnType<typeof dotRun>) => x.w.eBleedN[x.e] * x.w.eBleedPer[x.e];
+  assert.ok(dps(still) > 0 && dps(walking) > 0, 'both bleed');
+  // same stacks; the walking foe loses more hp per second to the same bleed
+  const lost = (x: ReturnType<typeof dotRun>) => x.w.eMaxHp[x.e] - x.w.eHp[x.e];
+  assert.ok(lost(walking) > lost(still) * 1.2, `walking ${lost(walking).toFixed(0)} vs still ${lost(still).toFixed(0)}`);
+});
+
+test('Catalyst cashes the afflictions in for a burst', () => {
+  const { w, e, t } = dotRun(R({ element: 'arcane', mods: ['serrated', 'catalyst'] }), false, 4);
+  assert.ok((t.catalystN ?? 0) >= 4, 'hits were counted');
+  assert.ok(w.eBleedN[e] < 10, 'detonation keeps consuming the bleed stacks');
+  assert.ok(w.stats.damage > 0);
+});
+
+test('every new part has a plain-English one-liner', () => {
+  for (const m of ['longshot', 'rail', 'spinup', 'serrated', 'hex', 'catalyst'] as const) {
+    const l = partLine('mod', m, 'bolt');
+    assert.ok(l.line.length > 10 && !/undefined|NaN/.test(l.line), `${m}: ${l.line}`);
+  }
+  assert.match(explain(SNIPER).sentence, /ignores armour/);
+  assert.match(explain(R({ mods: ['rail'] })).sentence, /rail/);
+  assert.match(explain(MACHINE_GUN).sentence, /spin up/);
+  assert.match(explain(R({ target: 'weak' })).sentence, /most wounded/);
+});

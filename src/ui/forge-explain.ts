@@ -5,10 +5,10 @@
 // from src/sim/world.ts (updateTowers, updateBeam, impact, nova, updatePending); tests/forge-explain.test.ts
 // checks those claims against the live sim.
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT,
-  type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, defaultTarget,
+  type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
-import { compileRecipe, recipeCost, payloadIndices, type TowerStats } from '../sim/recipe';
+import { compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
 
 export type Compile = (r: Recipe) => TowerStats;
@@ -45,6 +45,14 @@ export const KEYWORDS: Record<string, Keyword> = {
   gauss:     { name: 'Gauss',     text: 'Lightning on an airborne foe slams it down for +80% bonus damage.' },
   combustion:{ name: 'Combustion', text: 'Fire on a poisoned foe can detonate its venom in a 3m burst.' },
   midasrot:  { name: 'Midas Rot', text: 'Gold on a poisoned foe makes it worth more gold.' },
+  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 12% of the hardest hit per second, 2.5× while the foe walks. Lasts 4s; every hit refreshes it.' },
+  curse:     { name: 'Curse',     text: 'Each stack (max 10) makes the foe take +6% damage from every tower, spell and status. Lasts 6s; every hit refreshes it.' },
+  detonate:  { name: 'Detonate',  text: 'Cashes in the burn, venom and bleed still to come: it all lands now ×1.5 (+10% per Curse stack), half splashes 3m. The stacks are gone.' },
+  armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy foes subtract from every hit.' },
+  elite:     { name: 'Elite',     text: 'Bosses, juggernauts and affixed champions.' },
+  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). 4s at full spin overheats: 1s to vent.' },
+  rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, losing 15% per foe passed.' },
+  target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
 };
 
 // ------------------------------------------------------------------------------------- what each delivery ignores
@@ -63,6 +71,8 @@ const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
   vortex:     { nova: 'pulses never count shots', mine: 'mines never count shots', summon: 'familiars never count shots' },
   split:      { arc: 'zaps have no shot to break' },
   multishot:  { nova: 'one pulse per beat' },
+  rail:       { cannon: 'only Gatling bolts become rails', beam: 'only Gatling bolts become rails', arc: 'only Gatling bolts become rails', nova: 'only Gatling bolts become rails', mine: 'only Gatling bolts become rails', summon: 'only Gatling bolts become rails', meteor: 'only Gatling bolts become rails' },
+  spinup:     { beam: 'beams fire continuously', nova: 'pulses keep one beat' },
 };
 /** Triggers that never fire on a delivery (none today: zaps and meteors roll On Hit / On Crit too). */
 const INERT_WHEN: Partial<Record<TriggerWhen, Partial<Record<DeliveryId, string>>>> = {};
@@ -142,6 +152,12 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of max HP)', kws: ['shatter'] };
     case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
+    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, +${Math.round(b.eliteCrit * 100)}% crit on elites`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'rail':       return { line: 'Bolts become instant rails through every foe in line', kws: ['rail'] };
+    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} rate sustained, ${pct(b.damage / a.damage - 1)} damage, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
+    case 'serrated':   return { line: 'Hits make foes Bleed, faster while they walk', kws: ['bleed'] };
+    case 'hex':        return { line: `Hits Curse: +${Math.round(100 * 0.06)}% damage taken per stack, up to +60%`, kws: ['curse'] };
+    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the foe's burn, venom and bleed at once`, kws: ['detonate'] };
   }
 }
 
@@ -185,6 +201,10 @@ export function netStats(r: Recipe, compile: Compile = plain): NetStats {
   for (const e of s.elements) for (const k of ELEMENT_LINE[e].kws) if (!statuses.includes(k) && k !== 'chain') statuses.push(k);
   if (s.knockback > 0 && !statuses.includes('knockback')) statuses.push('knockback');
   if (s.lingering > 0 && !inertReason(r, 'lingering', s)) statuses.push('field');
+  if (s.bleed > 0) statuses.push('bleed');
+  if (s.curse > 0) statuses.push('curse');
+  if (s.catalystEvery > 0) statuses.push('detonate');
+  if (s.armorPierce > 0) statuses.push('armor');
   return {
     dps: s.dps * mul, // compileRecipe's paper DPS (beams: at ramp start)
     rampMax: s.rampMax,
@@ -303,6 +323,12 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   // 4. extras
   if (works('vortex')) { clauses.push(`every ${s.vortexEvery}th ${d === 'beam' ? 'burst' : noun} becomes a black hole`); flow.push({ icon: 'm-vortex', label: `Every ${s.vortexEvery}th: black hole`, kw: 'blackhole', kind: 'bonus' }); }
   if (works('duplicate')) { clauses.push(d === 'summon' ? 'familiars split in two when they kill' : '25% of shots fire a twin'); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? 'Kill: split' : 'Twin 25%', kw: 'twin', kind: 'bonus' }); }
+  if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every foe in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
+  if (s.spinup) { clauses.push(`its barrels spin up to ${n1((s.rate * SPIN.max) / SPIN_AVG)} shots/s and spray the crowd, venting after 4s flat out`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kw: 'spin', kind: 'move' }); }
+  if (s.armorPierce > 0) { clauses.push(`ignores armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
+  if (s.bleed > 0) { clauses.push('hits make foes bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
+  if (s.curse > 0) { clauses.push(`hits curse foes to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
+  if (s.catalystEvery > 0) { clauses.push(`every ${s.catalystEvery}th hit detonates its afflictions`); flow.push({ icon: 'm-catalyst', label: `Every ${s.catalystEvery}th: detonate`, kw: 'detonate', kind: 'bonus' }); }
   if (r.mods.includes('shatter')) { clauses.push('its kills burst into 6 shards'); flow.push({ icon: 'm-shatter', label: 'Kill: 6 shards', kw: 'shatter', kind: 'end' }); }
   if (r.when !== 'none' && !whenInertReason(r)) {
     const w = TRIGGER_WHEN[r.when], x = TRIGGER_WHAT[r.what];
@@ -313,9 +339,15 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
     flow.push({ icon: 'x-' + r.what, label: x.name, kind: 'bonus' });
   }
   if (r.mods.includes('resonator')) clauses.push('it also powers up nearby towers');
+  if (r.target && r.target !== defaultTarget(d)) clauses.push(`it aims at ${TARGET_AIM[r.target]} first`);
   const sentence = clauses.map((c, i) => (i === 0 ? c : c.charAt(0).toLowerCase() + c.slice(1))).join('; ') + '.';
   return { sentence, flow, stats: s };
 }
+const TARGET_AIM: Record<TargetMode, string> = {
+  first: 'the foe furthest along', last: 'the tail of the horde', strong: 'the healthiest foe', weak: 'the most wounded foe',
+  elite: 'elites and bosses', air: 'flyers', fast: 'the fastest foe', cluster: 'the thickest crowd',
+  fortress: 'whatever is nearest the Heart', afflicted: 'the most afflicted foe', close: 'the nearest foe',
+};
 const joinAnd = (xs: string[]) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 
 // ------------------------------------------------------------------------------------- combos + warnings
@@ -358,6 +390,11 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   const st = netStats(r, compile);
   if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus casts/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
   if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen foes it kills shatter into frost shards.', icon: 'm-shatter', kw: 'shatter' });
+  if (s.catalystEvery > 0 && !(E.has('fire') || E.has('poison') || s.bleed > 0)) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst cashes in burn, venom and bleed. Add Ember, Blight or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
+  if (s.catalystEvery > 0 && s.bleed > 0) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
+  if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });
+  if (s.rail > 0 && s.armorPierce > 0) out.push({ kind: 'combo', title: 'Gauss rifle', text: 'An armour-piercing rail through the whole line.', icon: 'm-rail', kw: 'rail' });
+  if (s.spinup && r.mods.includes('longshot')) out.push({ kind: 'hint', title: 'Mixed signals', text: 'Longshot slows the barrels that Spin-Up speeds up; both still work.', icon: 'm-spinup' });
   if (E.has('arcane') && r.when === 'crit' && !whenInertReason(r)) out.push({ kind: 'combo', title: 'Crit engine', text: `${Math.round(s.crit * 100)}% crit chance feeds On Crit.`, icon: 'e-arcane', kw: 'crit' });
 
   // warnings: parts that do nothing here
@@ -425,5 +462,11 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'shatter': return 'Kills → 6 shards';
     case 'resonator': return 'Aura +20% dmg';
     case 'vortex': return `${b.vortexEvery}th shot: hole`;
+    case 'longshot': return `Sniper ×${n1(b.damage / a.damage)} dmg`;
+    case 'rail': return 'Rail line';
+    case 'spinup': return `Spin-up ×${n1(b.rate / a.rate)} rate`;
+    case 'serrated': return 'Bleed';
+    case 'hex': return 'Curse +6%/stack';
+    case 'catalyst': return `${b.catalystEvery}th hit: detonate`;
   }
 }

@@ -5,7 +5,7 @@ import { toastsHTML, noticeChipsHTML, keystoneModalHTML, socketsHTML, metaTipHTM
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget, type TargetMode,
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
@@ -33,7 +33,7 @@ const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n
 /** paper DPS; beams read start → fully ramped on one foe */
 const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt(s.dps)}→${fmt(s.dps * s.rampMax)}` : fmt(s.dps));
 
-export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger';
+export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger' | 'target';
 
 export interface UIState {
   placing: number | null; // blueprint index
@@ -209,12 +209,13 @@ export class UI {
             <span>Paper DPS</span><span>${dpsText(s)}</span>
             <span>Kills</span><span>${fmt(t.kills)}</span>
             <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
-            <span>Target</span><span>${t.targetMode}</span>
+            <span>Target</span><span title="${esc(TARGET_MODES[t.targetMode].blurb)}">${TARGET_MODES[t.targetMode].icon} ${esc(TARGET_MODES[t.targetMode].name)}</span>
           </div>
           <div class="meta-line">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
           <div class="meta-line">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
+          ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'VENTING' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
           ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
           ${this.specHTML(t)}
@@ -222,7 +223,7 @@ export class UI {
           <div class="btnrow">
             <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">${icon('level')} Level <i class="coin"></i>${g.levelCost(t)}</button>
             <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">${icon('overclock')} Overclock</button>
-            <button class="btn small" data-act="target" title="Targeting: First (furthest along) · Strong (most HP) · Elite (bosses and affixed elites) · Air (flyers) · Cluster · Last · Close">${icon('target')} ${({ first: 'First', strong: 'Strong', elite: 'Elite', air: 'Air', cluster: 'Cluster', last: 'Last', close: 'Close' } as Record<string, string>)[t.targetMode] ?? t.targetMode}</button>
+            <button class="btn small" data-act="target" title="Targeting (click to cycle): ${esc(TARGET_MODES[t.targetMode].name)}: ${esc(TARGET_MODES[t.targetMode].blurb)}">${icon('target')} ${esc(TARGET_MODES[t.targetMode].name)}</button>
             <button class="btn small" data-act="reforge">${icon('reforge')} Reforge</button>
             <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">${icon('graft')} Graft</button>
             <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">${icon('mutate')} Mutate</button>
@@ -544,7 +545,8 @@ export class UI {
       ${stage('delivery', 'I · Delivery', sock('delivery', `delivery:${r.delivery}`, DELIVERIES[r.delivery].name))}<b class="fg-arrow">›</b>
       ${stage('element', 'II · Element', sock('element', `element:${r.element}`, ELEMENTS[r.element].name) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">+${icon('e-' + r.element2)}</div>` : ''))}<b class="fg-arrow">›</b>
       ${stage('mod', `III · Modifiers <em>${r.mods.length}/${slots}</em>`, `<div class="slots">${modSlots}</div>`)}<b class="fg-arrow">›</b>
-      ${stage('trigger', 'IV · Trigger', r.when === 'none' ? sock('trigger', 'when:none', 'No trigger') : sock('trigger', `when:${r.when}`, TRIGGER_WHEN[r.when].name) + '<b class="fg-arrow sm">›</b>' + sock('trigger', `what:${r.what}`, TRIGGER_WHAT[r.what].name))}
+      ${stage('trigger', 'IV · Trigger', r.when === 'none' ? sock('trigger', 'when:none', 'No trigger') : sock('trigger', `when:${r.when}`, TRIGGER_WHEN[r.when].name) + '<b class="fg-arrow sm">›</b>' + sock('trigger', `what:${r.what}`, TRIGGER_WHAT[r.what].name))}<b class="fg-arrow">›</b>
+      ${stage('target', 'V · Target', `<div class="fg-sock" data-act="forge-tab" data-arg="target" title="${esc(TARGET_MODES[r.target ?? defaultTarget(r.delivery)].blurb)}"><span class="fg-ico tm">${TARGET_MODES[r.target ?? defaultTarget(r.delivery)].icon}</span><span>${esc(TARGET_MODES[r.target ?? defaultTarget(r.delivery)].name)}</span></div>`)}
     </div>`;
 
     // ---- palette for the open stage: icon, big name, a 2-3 word tag; the full sentence is in the tooltip
@@ -556,16 +558,20 @@ export class UI {
       return `<div class="fg-card r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''} ${dead ? 'dead' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${locked ? '' : `${cat}:${id}`}">
         <span class="g">${partIcon(key)}</span><span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small></span><span class="c">${locked ? icon('lock') : p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
     };
-    const tabs = (['delivery', 'element', 'mod', 'trigger'] as ForgeTab[]).map((t) =>
-      `<button class="fg-tab ${t === tab ? 'on' : ''}" data-act="forge-tab" data-arg="${t}">${{ delivery: 'Delivery', element: 'Element', mod: 'Modifiers', trigger: 'Trigger' }[t]}</button>`).join('');
+    const tabs = (['delivery', 'element', 'mod', 'trigger', 'target'] as ForgeTab[]).map((t) =>
+      `<button class="fg-tab ${t === tab ? 'on' : ''}" data-act="forge-tab" data-arg="${t}">${{ delivery: 'Delivery', element: 'Element', mod: 'Modifiers', trigger: 'Trigger', target: 'Target' }[t]}</button>`).join('');
     let cards = '';
     if (tab === 'delivery') cards = `<div class="fg-cards c2">${ALL_DELIVERIES.map((d) => card('delivery', d, r.delivery === d)).join('')}</div>`;
     if (tab === 'element') cards = `<div class="fg-cards c2">${ALL_ELEMENTS.map((e) => card('element', e, r.element === e)).join('')}</div>`;
     if (tab === 'mod') cards = `<div class="fg-cards c3">${ALL_MODS.map((m) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '')).join('')}</div>`;
     if (tab === 'trigger') cards = `<div class="fg-sub">When…</div><div class="fg-cards c3">${ALL_WHEN.map((w) => card('when', w, r.when === w)).join('')}</div>
       <div class="fg-sub">…cast this for free</div><div class="fg-cards c3">${ALL_WHAT.map((w) => card('what', w, r.what === w && r.when !== 'none')).join('')}</div>`;
+    if (tab === 'target') {
+      const cur = r.target ?? defaultTarget(r.delivery);
+      cards = `<div class="fg-cards c2">${ALL_TARGETS.map((m) => `<div class="fg-card r0 ${cur === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"><span class="g tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${esc(TARGET_MODES[m].blurb)}</small></span></div>`).join('')}</div>`;
+    }
     const out = this.forgeOutHTML(r, f.preview ?? null, compile); // sets forgeBadge
-    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: `Up to ${slots}. Order matters after Fracture.`, trigger: 'A free bonus spell.' }[tab];
+    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: `Up to ${slots}. Order matters after Fracture.`, trigger: 'A free bonus spell.', target: 'Who it shoots first. Free; change it later on the tower panel.' }[tab];
 
     return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)">${icon('close')}</button>
       <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tgt}</span></div>
@@ -699,6 +705,7 @@ export class UI {
       case 'forge-close': st.forge = null; break;
       default: handleMetaAct(g, act, arg); break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-tab': st.forge!.tab = arg as ForgeTab; st.forge!.preview = null; break;
+      case 'forge-target': st.forge!.recipe.target = arg as TargetMode; break;
       case 'pick': {
         const f = st.forge!;
         const [cat, id] = arg.split(':') as [PartCat, string];

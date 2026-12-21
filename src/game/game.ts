@@ -7,7 +7,7 @@ import { World } from '../sim/world';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
-import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
+import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
@@ -453,6 +453,7 @@ export class Game {
     if (diff < 0) this.world.gold += Math.round(-diff * 0.5);
     const keep2 = t.recipe.element2;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
+    if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
     (t as Tower & { invested?: number }).invested = this.invested(t) + Math.max(0, diff);
     this.world.recompileAll();
     this.discover(t);
@@ -562,8 +563,7 @@ export class Game {
   cycleTarget(id: number) {
     const t = this.world.towerById(id);
     if (!t) return;
-    const modes: Tower['targetMode'][] = ['first', 'strong', 'elite', 'air', 'cluster', 'last', 'close'];
-    t.targetMode = modes[(modes.indexOf(t.targetMode) + 1) % modes.length];
+    t.targetMode = ALL_TARGETS[(ALL_TARGETS.indexOf(t.targetMode) + 1) % ALL_TARGETS.length];
     this.emit();
   }
 

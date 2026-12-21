@@ -5,8 +5,8 @@ import { SPEC_BY_ID } from './specs';
 import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
-import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, type ElementId, type Recipe } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, type GlobalBonuses, type TowerStats } from './recipe';
+import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
@@ -139,6 +139,10 @@ export class World implements HordeView {
   eBurn = new Float32Array(MAX_ENEMIES); eBurnDps = new Float32Array(MAX_ENEMIES);
   ePoison = new Float32Array(MAX_ENEMIES); ePoisonT = new Float32Array(MAX_ENEMIES);
   eShield = new Float32Array(MAX_ENEMIES);
+  /** element-agnostic afflictions (modifiers, see AFFLICT in recipe.ts): Serrated bleed (stacks, per-stack dps,
+   * seconds left, element index) and Hex curse (stacks, seconds left) */
+  eBleedN = new Uint8Array(MAX_ENEMIES); eBleedPer = new Float32Array(MAX_ENEMIES); eBleedT = new Float32Array(MAX_ENEMIES); eBleedEl = new Uint8Array(MAX_ENEMIES);
+  eCurse = new Float32Array(MAX_ENEMIES); eCurseT = new Float32Array(MAX_ENEMIES);
   eAffix = new Uint16Array(MAX_ENEMIES);
   /** unique per spawn (slots are reused) */
   eSerial = new Uint32Array(MAX_ENEMIES);
@@ -327,6 +331,7 @@ export class World implements HordeView {
     this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
     this.eGoldMul[i] = 1;
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
+    this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = path % this.map.paths.length;
     if (i >= this.eCount) this.eCount = i + 1;
@@ -370,6 +375,15 @@ export class World implements HordeView {
         if (!this.eAlive[i]) continue;
         if (this.ePoisonT[i] <= 0) this.ePoison[i] = 0;
       }
+      if (this.eBleedT[i] > 0) {
+        // Bleed runs 2.5x faster while the foe is walking (not frozen, stunned, airborne or rooted)
+        this.eBleedT[i] -= dt;
+        const walking = this.eFrozen[i] <= 0 && this.eStun[i] <= 0 && !this.eAir[i] && this.eVx[i] * this.eVx[i] + this.eVz[i] * this.eVz[i] > 0.09;
+        this.hurt(i, this.eBleedN[i] * this.eBleedPer[i] * (walking ? AFFLICT.bleedMoving : 1) * dt, ALL_ELEMENTS[this.eBleedEl[i]], this.eLastTower[i], false, 9, true);
+        if (!this.eAlive[i]) continue;
+        if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
+      }
+      if (this.eCurseT[i] > 0 && (this.eCurseT[i] -= dt) <= 0) this.eCurse[i] = 0;
       if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
       if (this.eVuln[i] > 0) this.eVuln[i] -= dt;
       if (this.eShock[i] > 0) this.eShock[i] -= dt;
@@ -1047,11 +1061,12 @@ export class World implements HordeView {
     if (element !== 'arcane') {
       const res = Math.min(0.85, (def.resist[element] ?? 0) + this.adaptive[ELEMENT_INDEX[element]]);
       dmg *= 1 - res;
-      if (!dot) dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i]);
+      if (!dot) dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1)); // Longshot ignores armour
     }
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
     if (this.eVuln[i] > 0) dmg *= 1.3;
+    if (this.eCurse[i] > 0) dmg *= 1 + AFFLICT.curseAmp * this.eCurse[i]; // Hex: +6% per stack, from every source
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
     const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
     if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) { if (W) W.dodged++; return 0; } // phased
@@ -1076,7 +1091,54 @@ export class World implements HordeView {
     this.tally(i, dmg, element, towerId, W);
     if (crit) this.eDmgCrit[i] = 1;
     if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false);
+    else if (!dot && tower !== undefined && (tower.stats.bleed > 0 || tower.stats.curse > 0 || tower.stats.catalystEvery > 0)) this.afflict(i, tower, amount);
     return dmg;
+  }
+
+  /**
+   * Modifier afflictions, element-agnostic (stacking rules in docs/design/archetypes.md):
+   *  Bleed  +1 stack per hit (max 10); each stack bleeds bleed% of the hardest hit per second; 4s, refreshed by every hit
+   *  Curse  +N stacks per hit (max 10); +6% damage taken per stack; 6s, refreshed by every hit
+   *  Catalyst every Nth hit consumes burn, venom, bleed and curse on the target for one burst
+   */
+  private afflict(i: number, t: Tower, hit: number) {
+    const s = t.stats;
+    if (s.bleed > 0) {
+      if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
+      this.eBleedN[i] = Math.min(AFFLICT.bleedMax, this.eBleedN[i] + 1);
+      this.eBleedPer[i] = Math.max(this.eBleedPer[i], hit * s.bleed);
+      this.eBleedT[i] = AFFLICT.bleedTime;
+      this.eBleedEl[i] = ELEMENT_INDEX[t.recipe.element];
+    }
+    if (s.curse > 0) {
+      this.eCurse[i] = Math.min(AFFLICT.curseMax, (this.eCurseT[i] > 0 ? this.eCurse[i] : 0) + s.curse);
+      this.eCurseT[i] = AFFLICT.curseTime;
+    }
+    if (s.catalystEvery > 0 && (t.catalystN = (t.catalystN ?? 0) + 1) % s.catalystEvery === 0) this.detonate(i, t);
+  }
+
+  /** Catalyst: every damage-over-time still to come on the foe lands at once (x1.5, +10% per Curse stack), 50% splash */
+  private detonate(i: number, t: Tower) {
+    const left = (this.eBurn[i] > 0 ? this.eBurnDps[i] * this.eBurn[i] : 0) + (this.ePoisonT[i] > 0 ? this.ePoison[i] * this.ePoisonT[i] : 0)
+      + (this.eBleedT[i] > 0 ? this.eBleedN[i] * this.eBleedPer[i] * this.eBleedT[i] : 0);
+    if (left <= 0) return;
+    const burst = left * AFFLICT.catalystMul * (1 + AFFLICT.catalystCurse * this.eCurse[i]);
+    this.eBurn[i] = 0; this.ePoison[i] = 0; this.ePoisonT[i] = 0; this.eBleedN[i] = 0; this.eBleedT[i] = 0; this.eBleedPer[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
+    const x = this.eX[i], y = this.hitY(i), z = this.eZ[i], el = t.recipe.element;
+    this.events.push({ t: 'explode', x, y, z, element: el, radius: AFFLICT.catalystR });
+    this.near(x, z, AFFLICT.catalystR);
+    const hits = this.takeQuery();
+    for (const j of hits) if (j !== i) this.hurt(j, burst * AFFLICT.catalystSplash, el, t.id, false, 6, true);
+    this.dropQuery();
+    this.hurt(i, burst, el, t.id, true, 6, true);
+  }
+
+  /** elites, juggernauts and bosses (Longshot crits them more, Elite hunter targets them) */
+  private isElite(i: number) { const k = ENEMY_TYPES[this.eType[i]].kind; return this.eAffix[i] !== 0 || k === 'boss' || k === 'juggernaut'; }
+  /** how many afflictions a foe carries (Most afflicted targeting) */
+  afflictions(i: number) {
+    return (this.eBurn[i] > 0 ? 1 : 0) + (this.ePoisonT[i] > 0 ? 1 : 0) + (this.eChill[i] > 0.5 ? 1 : 0) + (this.eFrozen[i] > 0 ? 1 : 0)
+      + (this.eBleedT[i] > 0 ? 1 : 0) + (this.eCurseT[i] > 0 ? 1 : 0) + (this.eVuln[i] > 0 ? 1 : 0);
   }
 
   /** inspector bookkeeping for one landed hit (no gameplay effect) */
@@ -1276,7 +1338,8 @@ export class World implements HordeView {
       id: this.nextTowerId++, recipe: structuredCloneRecipe(recipe), stats: compileRecipe(recipe, 1, this.bonuses),
       x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
       disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0,
-      targetMode: recipe.delivery === 'meteor' ? 'cluster' : 'first',
+      targetMode: recipe.target ?? defaultTarget(recipe.delivery),
+      spin: 0, spinHeat: 0, vent: 0, lastShot: -9, catalystN: 0,
       // optional fields declared up front (as undefined) so every tower shares one hidden class: the
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
@@ -1363,6 +1426,10 @@ export class World implements HordeView {
         case 'elite': { const k = ENEMY_TYPES[this.eType[i]].kind; score = this.eS[i] + (this.eAffix[i] ? 1e5 : 0) + (k === 'boss' || k === 'juggernaut' ? 2e5 : 0); break; }
         case 'air': score = this.eS[i] + (ENEMY_TYPES[this.eType[i]].flying ? 1e5 : 0); break;
         case 'cluster': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
+        case 'weak': score = -this.eHp[i]; break;
+        case 'fast': score = (this.eFrozen[i] > 0 || this.eStun[i] > 0 ? 0 : this.eSpeed[i] * (1 - Math.min(0.65, this.eChill[i] * 0.13))) * 1e3 + this.eS[i] * 0.01; break;
+        case 'fortress': score = -((this.eX[i] - FORTRESS.x) ** 2 + (this.eZ[i] - FORTRESS.z) ** 2); break;
+        case 'afflicted': score = this.afflictions(i) * 1e4 + this.eS[i]; break;
         default: score = this.eS[i] + (this.ePath[i] < 0 ? 100 : 0);
       }
       if (score > bestScore) { bestScore = score; best = i; }
@@ -1411,6 +1478,17 @@ export class World implements HordeView {
         }
         continue;
       }
+      let fireRate = rate;
+      if (s.spinup) {
+        // Spin-Up Barrels: wind up while firing, 4s at full spin overheats, 1s to vent (SPIN in recipe.ts)
+        if ((t.vent ?? 0) > 0) { t.vent = (t.vent ?? 0) - dt; t.spin = SPIN.afterVent; t.lastShot = this.time; }
+        else if (this.time - (t.lastShot ?? -9) < 0.6 + SPIN_AVG / (rate * SPIN.min)) { // still firing (even at the slowest wind)
+          t.spin = Math.min(1, (t.spin ?? 0) + dt * SPIN.up);
+          if (t.spin >= 1 && (t.spinHeat = (t.spinHeat ?? 0) + (dt * 100) / SPIN.heatTime) >= 100) { t.spinHeat = 0; t.vent = SPIN.vent; }
+        } else { t.spin = Math.max(0, (t.spin ?? 0) - dt * SPIN.down); t.spinHeat = Math.max(0, (t.spinHeat ?? 0) - dt * 50); }
+        fireRate = (rate * spinMul(t.spin ?? 0)) / SPIN_AVG;
+        if ((t.vent ?? 0) > 0) t.cooldown = Math.max(t.cooldown, t.vent ?? 0);
+      }
       t.cooldown -= dt;
       const rig = MUZZLE[t.recipe.delivery];
       if (rig) this.trackAim(t, rig, dt, range); // visual traverse between shots; never gates a shot
@@ -1433,8 +1511,9 @@ export class World implements HordeView {
           t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
         }
       }
-      t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; // carry the frame overshoot: fire rate no longer snaps to whole frames
+      t.cooldown = Math.max(t.cooldown, -dt) + 1 / fireRate; // carry the frame overshoot: fire rate no longer snaps to whole frames
       this.shotFired(t, 0, rig ? this.mzp : undefined);
+      t.lastShot = this.time;
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
       if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) {
@@ -1445,10 +1524,12 @@ export class World implements HordeView {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
           // shots leave the barrel tip; a Mitosis twin leaves the twin barrel beside it
-          this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, target, 0, 1);
+          if (s.spray > 0) target = this.sprayTarget(target, s.spray);
+          if (s.rail > 0 || s.hitscan) this.railShot(t, target);
+          else this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, target, 0, 1);
           if (s.duplicate && this.rnd() < 0.25 * s.duplicate) {
             const tw = muzzlePose(rig!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, this.mzp, rig!.twinX * (t.shotCounter & 1 ? 1 : -1));
-            this.volley(t, tw.x, tw.y, tw.z, target, 0, 1);
+            if (s.rail > 0 || s.hitscan) this.railShot(t, target); else this.volley(t, tw.x, tw.y, tw.z, target, 0, 1);
           }
           break;
         case 'arc': {
@@ -1459,7 +1540,7 @@ export class World implements HordeView {
             const tgt = k === 0 ? target : pool[(this.rnd() * pool.length) | 0];
             if (tgt === undefined || tgt < 0) continue;
             this.events.push({ t: 'arc', x0: this.mzp.x, y0: this.mzp.y, z0: this.mzp.z, x1: this.eX[tgt], y1: this.hitY(tgt), z1: this.eZ[tgt], element: t.recipe.element, hop: 0 });
-            const crit = this.rnd() < s.crit;
+            const crit = this.rnd() < s.crit + (s.eliteCrit > 0 && this.isElite(tgt) ? s.eliteCrit : 0);
             this.directHit(t, tgt, s.damage, 0, mx, my, mz, crit);
             // zaps roll On Hit / On Crit like shots do, behind a per-tower cooldown so chain storms stay bounded
             const w = s.trigger.when;
@@ -1629,6 +1710,54 @@ export class World implements HordeView {
     }
   }
 
+  /** Spin-Up spray: a share of the stream lands on a random foe beside the target (a lone foe takes it all) */
+  private sprayTarget(target: number, share: number) {
+    if (this.rnd() >= share) return target;
+    this.near(this.eX[target], this.eZ[target], 3.5);
+    const n = this.query.length;
+    if (n < 2) return target;
+    const j = this.query[(this.rnd() * n) | 0];
+    return j >= 0 && this.eAlive[j] ? j : target;
+  }
+
+  /**
+   * Rail Slug: an instant line from the barrel tip through the target out to 1.15x range. Every foe within
+   * 0.9m of it is struck nearest-first through impact() (so blasts, splits, chains and fields still apply),
+   * keeping stats.rail of the damage per foe passed. A Longshot round (hitscan) is the same line, stopping
+   * after 1 + pierce foes at full damage: a sniper tracer that cannot miss. Leaves this.mzp untouched.
+   */
+  private railShot(t: Tower, target: number) {
+    const s = t.stats, x0 = this.mzp.x, y0 = this.mzp.y, z0 = this.mzp.z;
+    const L = this.effectiveRange(t) * 1.15, n = s.projectiles;
+    const maxHits = s.rail > 0 ? 24 : 1 + Math.round(s.pierce), keep = s.rail > 0 ? s.rail : 1;
+    const base = Math.atan2(this.eX[target] - x0, this.eZ[target] - z0);
+    const d0 = Math.max(1, hypot2(this.eX[target] - x0, this.eZ[target] - z0)), dropY = (this.hitY(target) - y0) / d0;
+    for (let k = 0; k < n; k++) {
+      const yaw = base + (n > 1 ? (k / (n - 1) - 0.5) * s.spread : 0);
+      const dx = Math.sin(yaw), dz = Math.cos(yaw);
+      this.near(x0 + dx * L * 0.5, z0 + dz * L * 0.5, L * 0.5 + 1);
+      const line: number[] = [], along: number[] = [];
+      for (const j of this.query) {
+        const rx = this.eX[j] - x0, rz = this.eZ[j] - z0, a = rx * dx + rz * dz;
+        if (a < 0 || a > L || Math.abs(rx * dz - rz * dx) > 0.9) continue;
+        line.push(j); along.push(a);
+      }
+      const order = line.map((_, q) => q).sort((p, q) => along[p] - along[q]).slice(0, maxHits);
+      const p = this.newProj(t, x0, y0, z0, dx * s.speed, 0, dz * s.speed, 0);
+      let mul = 1, end = L;
+      for (const q of order) {
+        const j = line[q];
+        if (!this.eAlive[j]) continue;
+        p.x = this.eX[j]; p.y = this.hitY(j); p.z = this.eZ[j];
+        this.impact(p, t, j, p.damage * mul);
+        mul *= keep; end = along[q];
+      }
+      const far = s.rail > 0 ? Math.max(end, Math.min(L, d0 * 1.6)) : order.length ? end : Math.min(L, d0 * 1.3);
+      this.events.push({ t: 'tracer', x0, y0, z0, x1: x0 + dx * far, y1: y0 + dropY * Math.min(far, d0), z1: z0 + dz * far, element: t.recipe.element, heavy: s.armorPierce > 0 });
+      this.killProj(p);
+    }
+  }
+
   private newProj(t: Tower, x: number, y: number, z: number, vx: number, vy: number, vz: number, gen: number): Proj {
     const s = t.stats;
     if (this.projectiles.length - this.projDead >= MAX_PROJECTILES) {
@@ -1789,7 +1918,7 @@ export class World implements HordeView {
   private impact(p: Proj, t: Tower, idx: number, dmg = p.damage) {
     const x = idx >= 0 ? this.eX[idx] : p.x, z = idx >= 0 ? this.eZ[idx] : p.z;
     const y = idx >= 0 ? this.hitY(idx) : p.y;
-    const crit = this.rnd() < p.crit;
+    const crit = this.rnd() < p.crit + (idx >= 0 && t.stats.eliteCrit > 0 && this.isElite(idx) ? t.stats.eliteCrit : 0);
     const d = crit ? dmg * p.critMult : dmg;
     const el = p.element2 && this.rnd() < 0.5 ? p.element2 : p.element;
     if (p.aoe > 0) {

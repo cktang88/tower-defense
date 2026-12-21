@@ -66,6 +66,17 @@ test('paper DPS on a lone foe matches the sim, delivery by delivery', () => {
   close(R({ delivery: 'summon' }), 'familiar kiln', undefined, { warm: 8, secs: 40 });
 });
 
+test('archetype parts: paper DPS on a lone foe matches the sim', () => {
+  close(R({ mods: ['longshot'] }), 'sniper (longshot)', undefined, { secs: 40 });
+  close(R({ mods: ['longshot', 'longshot'] }), 'double longshot', undefined, { secs: 60 });
+  close(R({ mods: ['spinup'] }), 'machine gun (spin-up)', undefined, { warm: 3, secs: 36 });
+  close(R({ mods: ['rail'] }), 'rail slug');
+  close(R({ mods: ['hex'] }), 'gatling + hex (curse at cap)', undefined, { warm: 6 });
+  close(R({ mods: ['serrated'] }), 'gatling + serrated (bleed, rooted)', undefined, { warm: 6 });
+  close(R({ mods: ['longshot', 'serrated', 'hex'] }), 'cursed bleeding sniper', undefined, { warm: 8, secs: 40 });
+  close(R({ delivery: 'cannon', mods: ['spinup'] }), 'spin-up siege orb', undefined, { warm: 4, secs: 36 });
+});
+
 test('beam paper DPS: damage × rate / 10, ramping to rampMax on one foe', () => {
   const s = compileRecipe(R({ delivery: 'beam' }));
   assert.ok(Math.abs(s.dpsSingle - (s.damage * s.rate) / 10 * (1 + s.crit * (s.critMult - 1))) < 1e-9);

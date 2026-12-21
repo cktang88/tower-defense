@@ -1,6 +1,6 @@
 // Contract between the simulation (src/sim/world.ts) and the renderer (src/render/*).
 // The renderer only READS these; it never mutates simulation state.
-import type { ElementId, Recipe, DeliveryId } from './components';
+import type { ElementId, Recipe, DeliveryId, TargetMode } from './components';
 import type { TowerStats } from './recipe';
 
 export const MAX_ENEMIES = 20000;
@@ -69,7 +69,11 @@ export interface Tower {
   maxHp?: number;
   wrecked?: boolean;
   hitT?: number;
-  targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close' | 'elite' | 'air';
+  targetMode: TargetMode;
+  /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
+  spin?: number; spinHeat?: number; vent?: number; lastShot?: number;
+  /** Catalyst: hits landed (every 4th detonates) */
+  catalystN?: number;
 }
 
 export interface Projectile {
@@ -125,7 +129,9 @@ export type FxEvent =
   | { t: 'cast'; spell: 'meteor' | 'nova' | 'beam' | 'tornado' | 'storm' | 'explosion' | 'pillar'; element: ElementId; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; power: number }
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
-  | { t: 'levelup'; towerId: number };
+  | { t: 'levelup'; towerId: number }
+  /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */
+  | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */
 export interface BeamDraw {

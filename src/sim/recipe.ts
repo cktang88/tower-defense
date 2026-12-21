@@ -40,9 +40,44 @@ export interface TowerStats {
   dpsSingle: number; // expected DPS on one lone foe (beams: at ramp start)
   rampMax: number; // beams: damage multiplier once fully ramped on one foe (1 for everything else)
   cataclysmEvery: number; // 0 = off (spec)
+  // ---- archetype parts (docs/design/archetypes.md) ----
+  /** 0..1 share of armour ignored (Longshot) */
+  armorPierce: number;
+  /** extra crit chance against elites, juggernauts and bosses (Longshot) */
+  eliteCrit: number;
+  /** Rail Slug: shots are instant lines to full range; damage kept per foe passed (0 = off) */
+  rail: number;
+  /** Longshot on a Gatling: the round is an instant tracer to the target (pierce carries it on down the line) */
+  hitscan: boolean;
+  /** Spin-Up Barrels: `rate` is the sustained average (SPIN_AVG); World scales it by the wind-up */
+  spinup: boolean;
+  /** share of shots that spray onto a foe beside the target (Spin-Up) */
+  spray: number;
+  /** Bleed per stack per second as a share of the hit (Serrated, 0 = off) */
+  bleed: number;
+  /** Curse stacks laid per hit (Hex, 0 = off) */
+  curse: number;
+  /** Catalyst: every Nth hit detonates the target's afflictions (0 = off) */
+  catalystEvery: number;
   /** order-sensitive crafting: modifiers placed after the first Split only empower the fragments (+25%) */
   payload: Payload | null;
 }
+
+/** Spin-Up Barrels: fire-rate multiplier at wind-up `spin` (0..1), and its sustained average over the
+ * heat cycle (World.updateTowers): 1s from ×1.75 to ×3 after a vent, 4s at ×3, 1s venting. */
+export const SPIN = { up: 0.5, down: 0.8, min: 0.5, max: 3, heatTime: 4, vent: 1, afterVent: 0.5 } as const;
+export const spinMul = (spin: number) => SPIN.min + (SPIN.max - SPIN.min) * spin;
+export const SPIN_AVG = (() => {
+  const ramp = (1 - SPIN.afterVent) / SPIN.up; // seconds from the post-vent spin back to full
+  const rampShots = ramp * spinMul((1 + SPIN.afterVent) / 2);
+  return (rampShots + SPIN.heatTime * SPIN.max) / (ramp + SPIN.heatTime + SPIN.vent);
+})();
+/** affliction rules shared by World and the forge explainer */
+export const AFFLICT = {
+  bleedMax: 10, bleedTime: 4, bleedMoving: 2.5,
+  curseMax: 10, curseTime: 6, curseAmp: 0.06,
+  catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3,
+} as const;
 
 export interface Payload { mods: ModId[]; aoe: number; homing: number; pierce: number; bounce: number; chain: number; lingering: number; accel: number; damageMul: number; knock: number }
 /** modifiers that change projectile behaviour and therefore can ride in a split payload */
@@ -127,6 +162,18 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const duplicate = count('duplicate');
   const vortexEvery = count('vortex') ? Math.max(1, 5 - count('vortex')) : 0;
 
+  // ---- archetype parts ----
+  let armorPierce = 0, eliteCrit = 0;
+  for (let i = 0; i < count('longshot'); i++) { range *= 1.5; damage *= 4.5; rate *= 0.22; speed *= 2.5; armorPierce = 1; eliteCrit += 0.4; }
+  const rail = count('rail') && r.delivery === 'bolt' ? 0.85 : 0;
+  const hitscan = count('longshot') > 0 && r.delivery === 'bolt';
+  const spinup = count('spinup') > 0;
+  let spray = 0;
+  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG; damage *= 0.7; spray = 0.35; for (let i = 1; i < count('spinup'); i++) { rate *= 1.3; spray += 0.15; } }
+  const bleed = count('serrated') * 0.12;
+  const curse = count('hex');
+  const catalystEvery = count('catalyst') ? Math.max(1, 5 - count('catalyst')) : 0;
+
   const tw = TRIGGER_WHEN[r.when];
   const trigger = { when: r.when, what: r.what, chance: Math.min(1, tw.chance * g.triggerChanceMul), cd: tw.cd };
 
@@ -152,6 +199,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
+    armorPierce, eliteCrit, rail, hitscan, spinup, spray, bleed, curse, catalystEvery,
   };
   refreshDps(s, r.delivery);
   return s;
@@ -162,7 +210,8 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
  * Stats a delivery ignores are not counted: pierce/bounce only on bolts, familiars (and pierce on
  * beams), Fracture and blasts never on zaps, Volley never on pulses, Mitosis twins only on bolts/orbs.
  * `dpsSingle` is one lone foe (tests/dps.test.ts holds it to the measured sim); `dps` adds a crowd
- * estimate for extra foes reached. Element damage over time, fields and bonus casts are not counted.
+ * estimate for extra foes reached. Bleed (on a rooted foe) and Curse are counted; element damage over time,
+ * Catalyst bursts, fields and bonus casts are not.
  * Called by compileRecipe and again by World.recompile once specs, cores and auras are applied.
  */
 export function refreshDps(s: TowerStats, d: DeliveryId) {
@@ -185,9 +234,15 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
       single = hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 2 : 1) * (1 + 0.25 * s.duplicate);
   }
+  // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
+  // everything; Bleed holds 10 stacks of 12% of a hit while hits land inside its 4s timer (rooted foe)
+  const landed = hit > 0 ? single / hit : 0; // hits per second on the one foe
+  const curseF = s.curse > 0 ? 1 + AFFLICT.curseAmp * Math.min(AFFLICT.curseMax, s.curse * landed * AFFLICT.curseTime) : 1;
+  const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * s.damage : 0;
+  single = (single + bleedDps) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
   const flies = d === 'bolt' || d === 'summon';
-  const pierce = flies || d === 'beam' ? s.pierce : 0;
+  const pierce = (flies || d === 'beam' ? s.pierce : 0) + (s.rail > 0 ? 4 : 0); // a rail line meets ~4 more foes in a crowd
   const bounce = flies ? s.bounce : 0;
   const chain = d === 'nova' ? s.chain * 0.15 : s.chain;
   const split = d === 'arc' ? 0 : s.split;
@@ -198,7 +253,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
   const twins = d === 'bolt' || d === 'cannon' ? 1 + 0.25 * s.duplicate : 1;
   s.dpsSingle = single;
-  s.dps = Math.max(single, perSec * shots * spread * twins);
+  s.dps = Math.max(single, (perSec * shots * spread * twins + bleedDps) * curseF);
   s.rampMax = rampMax;
 }
 
