@@ -280,18 +280,17 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     for (let k = 0; k < 6; k++) b.add(box(0.28, 0.06, 0.9), T(sx * 5.3, 0.14, -5.0 + k * 0.95), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
     b.add(box(0.6, 0.06, 0.28), T(sx * 5.0, 0.14, 0.6), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
   }
-  for (let k = 0; k < 7; k++) b.add(chamferBox(3.6, 0.14, 0.95, 0.04), T((b.r() - 0.5) * 0.1, 0.05, HALF + 1.4 + k * 1.0, 0, (b.r() - 0.5) * 0.05), { c: 0x58534b, r: 0.92, j: 0.15 });
   for (let i = 0; i < 90; i++) {
     const a = b.r() * Math.PI * 2, rr = HALF * 1.42 + b.r() * 3;
-    if (Math.cos(a) > 0.93) continue;
+    if (Math.cos(a) > 0.93 || (Math.abs(Math.sin(a) * rr) < 11 && Math.cos(a) * rr > 10.5)) continue; // keep the cliff approach clear
     const s = 0.2 + b.r() * 0.5;
     b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), { c: b.r() < 0.5 ? WC : 0x4c4842, r: 0.95, j: 0.2 });
   }
   // impaled stakes on the glacis (grim)
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + 0.1;
-    if (Math.cos(a) > 0.9) continue;
     const rr = HALF + 3.2 + (i % 2) * 0.5;
+    if (Math.cos(a) > 0.9 || (Math.abs(Math.sin(a) * rr) < 11 && Math.cos(a) * rr > 10.5)) continue;
     b.add(cone(0.09, 1.3, 4), T(Math.sin(a) * rr, 0.5, Math.cos(a) * rr, Math.cos(a) * 0.55, 0, -Math.sin(a) * 0.55), woodDkP);
   }
 
@@ -544,13 +543,45 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     b.add(chamferBox(1.1, 1.3, 0.15, 0.05), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.0), ironP);
     b.add(octa(0.32), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.1, 0, 0, 0, 1, 1.4, 0.3), { c: 0x2a1406, e: 3, ec: HEART });
   }
-  // drawbridge with chains
-  b.push(T(0, 0.2, GZ + 3.6, 0.06));
-  for (let k = -4; k <= 4; k++) b.add(chamferBox(0.38, 0.16, 3.6, 0.03), T(k * 0.39, 0, 0), b.r() < 0.5 ? woodP : woodDkP);
-  for (const zz of [-1.2, 0, 1.2]) b.add(box(3.6, 0.06, 0.14), T(0, 0.1, zz), ironP);
+  // ---------------- cliff approach: the plateau ends ~5 m above the road just past the gate
+  // (FORTRESS.h=6 vs road ≈1.1 at local z≈11.5). A buttressed bastion face retains the cliff,
+  // a corbelled balcony carries the lowered drawbridge, and twin stair flights run down to the road.
+  const CLIFF = GZ + 1.9, DROP = 4.9, BOT = -DROP - 1.2;
+  const LZ0 = CLIFF - 0.4, LZ1 = CLIFF + 2.0; // balcony
+  // bastion face (outer face +z at the cliff line), down below road level
+  stoneWall(b, T(0, BOT, CLIFF - 0.6), { len: 19, h: -BOT, thick: 1.2, courses: 9, stone: WA, stone2: WB, faces: 1 });
+  for (const bx of [-8.6, -2.6, 2.6, 8.6]) buttress(b, T(bx, BOT, CLIFF), -BOT - 0.4, 1.5, 0.9);
+  // balcony: slab on deep corbels, parapet with merlons on its flanks
+  b.add(chamferBox(5.4, 0.5, LZ1 - LZ0, 0.06), T(0, -0.15, (LZ0 + LZ1) / 2), sP(1));
+  for (let k = 0; k < 6; k++) for (const zz of [LZ1 - 0.4]) b.add(chamferBox(0.45, 1.4, 1.0, 0.05), T(-2.3 + k * 0.92, -1.05, zz - 0.3, 0.5), sP(2));
+  // lowered drawbridge from the gate onto the balcony, chains to the gate block
+  b.push(T(0, 0.2, GZ + 2.1, 0.03));
+  for (let k = -4; k <= 4; k++) b.add(chamferBox(0.38, 0.16, 2.6, 0.03), T(k * 0.39, 0, 0), b.r() < 0.5 ? woodP : woodDkP);
+  for (const zz of [-0.8, 0.8]) b.add(box(3.6, 0.06, 0.14), T(0, 0.1, zz), ironP);
   b.pop();
-  for (const sx of [-1, 1]) chain(b, v3(sx * 1.7, 0.4, GZ + 5.2), v3(sx * 1.7, 6.6, GZ + 2.0), 0.6, 0.24, { c: IRON_HI, r: 0.45, m: 0.9 });
-  beacons.push(brazier(b, -3.0, 0.1, GZ + 5.8, 1.3), brazier(b, 3.0, 0.1, GZ + 5.8, 1.3));
+  for (const sx of [-1, 1]) chain(b, v3(sx * 1.7, 0.4, GZ + 3.2), v3(sx * 1.7, 6.6, GZ + 2.0), 0.4, 0.24, { c: IRON_HI, r: 0.45, m: 0.9 });
+  // twin flights down to the road, leaving the centre lane open for the road's end
+  const NST = 12, TREAD = 0.72, RISE = DROP / NST, FW = 2.3, FX = 4.15;
+  for (const sx of [-1, 1]) {
+    // upper landing linking the balcony to the flight
+    b.add(chamferBox(FW + 0.4, -BOT, LZ1 - LZ0 + 0.2, 0.06), T(sx * FX, BOT / 2, (LZ0 + LZ1) / 2), sP(2));
+    b.add(chamferBox(FW + 0.4, 0.2, LZ1 - LZ0 + 0.2, 0.04), T(sx * FX, 0.0, (LZ0 + LZ1) / 2), sP(1));
+    for (let k = 0; k < NST; k++) {
+      const top = -RISE * (k + 1);
+      const zc = LZ1 + TREAD * (k + 0.5);
+      b.add(chamferBox(FW, top - BOT, TREAD + 0.02, 0.05), T(sx * FX, (top + BOT) / 2, zc), sP(k % 3 === 0 ? 2 : b.r() < 0.5 ? 0 : 1));
+      // outer parapet stepping down with the flight
+      b.add(chamferBox(0.42, 1.0, TREAD + 0.04, 0.05), T(sx * (FX + FW / 2 + 0.21), top + 0.5, zc), sP(1));
+      b.add(chamferBox(0.5, 0.12, TREAD + 0.08, 0.03), T(sx * (FX + FW / 2 + 0.21), top + 1.06, zc), sP(2));
+      if (k % 4 === 1) b.add(cone(0.06, 0.45, 4), T(sx * (FX + FW / 2 + 0.21), top + 1.35, zc), ironP);
+    }
+    // newel piers with braziers: top of the flight and at the road
+    const zBot = LZ1 + TREAD * NST + 0.4;
+    b.add(chamferBox(0.9, 1.6, 0.9, 0.06), T(sx * (FX + FW / 2 + 0.25), -DROP + 0.8, zBot), sP(0));
+    beacons.push(brazier(b, sx * (FX + FW / 2 + 0.25), -DROP + 1.6, zBot, 1.1));
+    beacons.push(brazier(b, sx * 2.35, 0.1, LZ1 - 0.5, 1.2));
+    banner(b, T(sx * 6.4, -0.4, CLIFF + 0.25), { w: 1.1, h: 3.4, ...bannerOpts });
+  }
 
   // ---------------- the keep
   const K = 4.2, KH = 15;
@@ -816,7 +847,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const sAcc = new Float32Array(nAcc);
   const wp = new THREE.Vector3();
 
-  const gate = new THREE.Vector3(x, y, z + GZ + 5.8);
+  const gate = new THREE.Vector3(x, y - 4.9, z + GZ + 3.6);
 
   const update = (dt: number, time: number, livesFrac: number) => {
     uTime.value = time;
@@ -892,7 +923,8 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     embers.update(dt);
     smoke.update(dt);
   };
-  update(0, 0, 1);
+  // pre-simulate a few seconds so chimney plumes and beacon fires exist on the first frame
+  for (let k = 0; k <= 140; k++) update(k ? 0.05 : 0, k * 0.05, 1);
   engine.scene.add(group);
   return { group, update, gate };
 }

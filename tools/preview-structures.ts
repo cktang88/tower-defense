@@ -111,7 +111,13 @@ async function main() {
   }
   if (view === 'fortress' || view === 'game') {
     const fz = view === 'game' ? -40 : 0;
-    fortress = buildFortress(engine, 0, 0, fz);
+    // plateau like the real map: the fortress stands 4.9 m above the road, cliff at local z≈11.5
+    const PH = 4.9;
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(60, PH, 41.5), gmat);
+    plat.position.set(0, PH / 2, fz - 30 + 11.5 - 41.5 / 2 + 30);
+    plat.receiveShadow = plat.castShadow = true;
+    scene.add(plat);
+    fortress = buildFortress(engine, 0, PH, fz);
     sun.target.position.set(0, 0, fz);
     (window as unknown as { __fortress: unknown }).__fortress = fortress;
   }
