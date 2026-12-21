@@ -24,15 +24,16 @@ export interface StructState {
   dmg: number; // 0..1 siege damage: cracks + scorch
   wreck: number; // 0/1 wrecked: upper body collapses onto a smouldering stump, glow dies
   cut: number; // local height of the wrecked stump top (only read while wreck = 1)
+  outline: number; // 0..1 silhouette rim (towers) so shapes read against the ground at game distance
 }
-export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10, lv: 0, dmg: 0, wreck: 0, cut: 1e4 });
+export const newState = (): StructState => ({ heat: 0, over: 0, disabled: 0, fire: 0, sel: 0, phase: Math.random() * 10, lv: 0, dmg: 0, wreck: 0, cut: 1e4, outline: 0 });
 
 type Frame = { object?: THREE.Object3D | null };
 const st = (k: keyof StructState) =>
   uniform(0).onObjectUpdate((f: Frame) => ((f.object?.userData.st as StructState | undefined)?.[k] ?? 0));
 
 const sHeat = st('heat'), sOver = st('over'), sDis = st('disabled'), sFire = st('fire'), sSel = st('sel'), sPhase = st('phase'), sLv = st('lv');
-const sDmg = st('dmg'), sWreck = st('wreck'), sCut = st('cut');
+const sDmg = st('dmg'), sWreck = st('wreck'), sCut = st('cut'), sOutline = st('outline');
 
 const aMat = attribute('mat', 'vec4');
 const aE = attribute('ecol', 'vec4');
@@ -79,8 +80,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   // siege damage: thin dark cracks in the masonry and broad scorch patches
   const dmgK = max(sDmg, sWreck);
   const ridge = float(1).sub(abs(mx_noise_float(vec3(p.x.mul(2.4), p.y.mul(1.2), p.z.mul(2.4)))));
-  const crack = smoothstep(0.9, 0.97, ridge).mul(smoothstep(0.0, 0.25, dmgK)).mul(stoneK.max(0.3));
-  const scorch = smoothstep(0.05, 0.55, mx_noise_float(p.mul(0.55).add(sPhase))).mul(dmgK).mul(0.6);
+  const crack = smoothstep(0.93, 0.98, ridge).mul(dmgK.mul(0.8)).mul(stoneK.max(0.3));
+  // scorch: soot streaks running up the masonry (stretched vertically)
+  const scorch = smoothstep(0.05, 0.55, mx_noise_float(vec3(p.x.mul(1.1), p.y.mul(0.16), p.z.mul(1.1)).add(sPhase))).mul(dmgK).mul(0.65);
   const albedo = desat.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch));
   m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).clamp(0.2, 1);
@@ -107,7 +109,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const ny = normalWorld.y;
   const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
   // faint rim light on masonry so silhouettes (and rubble) separate from the ground in dim light
-  const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill);
+  const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill)
+    // towers: a cool-warm silhouette rim (kept well under the bloom threshold) to cut the shape out of the ground
+    .add(mix(vec3(0.75, 0.8, 0.9), vec3(1.0, 0.9, 0.75), normalWorld.y.mul(0.5).add(0.5)).mul(smoothstep(0.45, 0.95, rim(1.5))).mul(sOutline).mul(0.32));
   m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(eRim).add(albedo.mul(fill).mul(uFill));
   if (wrecked) {
     m.side = THREE.DoubleSide;

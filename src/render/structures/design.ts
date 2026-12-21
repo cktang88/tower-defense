@@ -126,6 +126,8 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
   if (evo) evolutionCrown(ctx, evo);
   wreckRubble(ctx);
   if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
+  // the delivery's weapon is its silhouette: heads read larger, and keep growing with level
+  if (ctx.head && ctx.head.vertexCount) d.headScale *= 1.18 + 0.025 * (lv - 1);
   d.base = ctx.base.build();
   d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
   d.pitch = ctx.pitch && ctx.pitch.vertexCount ? ctx.pitch.build() : null;

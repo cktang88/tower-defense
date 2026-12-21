@@ -376,8 +376,8 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   // stage 2 blows a breach through the gate-facing curtain beside the left gate tower
   curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6, dmg: 'breach2' }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
   fires.push({ p: v3(-6.0, 1.4, HALF + 1.6), stage: 2, size: 3.5 });
-  curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: L }]);
-  curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: L }]);
+  curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: -1.5 }, { x0: -1.5, x1: L, dmg: 'merlons1' }]);
+  curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: 2.0, dmg: 'merlons1' }, { x0: 2.0, x1: L }]);
   curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
   fires.push({ p: v3(-HALF, 1.6, 2.6), stage: 1, size: 5 }, { p: v3(5.8, WALL_H + 1.0, HALF), stage: 1, size: 3 });
   // buttresses on the outer faces of the curtain
@@ -946,6 +946,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     uLives.value = lf;
     const dmg = 1 - lf;
     uDmg.value = dmg;
+    st.dmg = Math.min(1, Math.max(0, dmg - 0.3) * 1.6); // scorch + cracks spread over the masonry
     const stage = dmg > 0.67 ? 2 : dmg > 0.34 ? 1 : 0;
     intact1.visible = stage < 1; broken1.visible = stage >= 1;
     intact2.visible = stage < 2; broken2.visible = stage >= 2;
@@ -967,30 +968,34 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     glow.commit(2);
     const r = Math.random;
     // fire: flame tongues + embers + a little smoke; size scales everything
-    const emitFire = (p: THREE.Vector3, i: number, rate: number, size: number, smokeRate: number) => {
+    // fire: small orange flame tongues low in the debris + embers; damage fires (`column`) mostly
+    // read as rising smoke columns rather than flames
+    const emitFire = (p: THREE.Vector3, i: number, rate: number, size: number, smokeRate: number, column = false) => {
       acc[i] += rate * dt;
+      const fs = column ? Math.min(1.1, 0.45 * Math.sqrt(size)) : Math.sqrt(size);
       while (acc[i] >= 1) {
         acc[i] -= 1;
         const sp = 0.35 * Math.sqrt(size);
-        cFlame.setRGB(1, 0.32 + r() * 0.26, 0.06).multiplyScalar(0.85 + r() * 0.1);
-        flames.emit(p.x + (r() - 0.5) * sp * 2, p.y + 0.3 * Math.sqrt(size), p.z + (r() - 0.5) * sp * 2, (r() - 0.5) * 0.3, 1.2 + r() * 0.9, (r() - 0.5) * 0.3, 0.45 + r() * 0.35, (0.7 + r() * 0.5) * Math.sqrt(size), cFlame, -0.45);
+        cFlame.setRGB(1, 0.3 + r() * 0.22, 0.05).multiplyScalar(0.8 + r() * 0.1);
+        flames.emit(p.x + (r() - 0.5) * sp * 2, p.y + 0.2 * fs, p.z + (r() - 0.5) * sp * 2, (r() - 0.5) * 0.3, 0.9 + r() * 0.6, (r() - 0.5) * 0.3, 0.35 + r() * 0.3, (0.6 + r() * 0.4) * fs, cFlame, -0.45);
         if (r() < 0.35) {
-          cFlame.setRGB(1, 0.5 + r() * 0.3, 0.15).multiplyScalar(1.5);
+          cFlame.setRGB(1, 0.45 + r() * 0.25, 0.12).multiplyScalar(1.2);
           embers.emit(p.x + (r() - 0.5) * sp, p.y + 0.4, p.z + (r() - 0.5) * sp, (r() - 0.5) * 1.6, 2 + r() * 2.5, (r() - 0.5) * 1.6, 1.2 + r(), 0.08 + r() * 0.05, cFlame, -0.3);
         }
       }
       sAcc[i] += smokeRate * dt;
       while (sAcc[i] >= 1) {
         sAcc[i] -= 1;
-        const k = 0.07 + r() * 0.06;
-        cSmoke.setRGB(k * 1.15, k, k * 0.9);
-        smoke.emit(p.x + (r() - 0.5) * 0.8, p.y + 0.9 * Math.sqrt(size), p.z + (r() - 0.5) * 0.8, (r() - 0.5) * 0.6, 1.3 + r() * 0.8, (r() - 0.5) * 0.6, 5 + r() * 2.5, 1.0 * Math.sqrt(size), cSmoke, 4);
+        const k = column ? 0.1 + r() * 0.08 : 0.07 + r() * 0.06;
+        cSmoke.setRGB(k * 1.05, k, k * 0.95);
+        if (column) smoke.emit(p.x + (r() - 0.5) * 0.6, p.y + 0.6, p.z + (r() - 0.5) * 0.6, (r() - 0.5) * 0.3, 2.2 + r() * 1.0, (r() - 0.5) * 0.3, 7 + r() * 3, 1.3 + 0.35 * Math.sqrt(size), cSmoke, 4.5);
+        else smoke.emit(p.x + (r() - 0.5) * 0.8, p.y + 0.9 * Math.sqrt(size), p.z + (r() - 0.5) * 0.8, (r() - 0.5) * 0.6, 1.3 + r() * 0.8, (r() - 0.5) * 0.6, 5 + r() * 2.5, 1.0 * Math.sqrt(size), cSmoke, 4);
       }
     };
     let i = 0;
-    for (const p of beacons) emitFire(p, i++, 22, 1, 0.4);
-    for (const p of stage2Beacons) { if (stage < 2) emitFire(p, i, 22, 1, 0.4); i++; }
-    for (const f of fires) { if (stage >= f.stage && f.stage > 0) emitFire(f.p, i, 16 * f.size, f.size, 3 * Math.sqrt(f.size)); i++; }
+    for (const p of beacons) emitFire(p, i++, 14, 0.7, 0.4);
+    for (const p of stage2Beacons) { if (stage < 2) emitFire(p, i, 14, 0.7, 0.4); i++; }
+    for (const f of fires) { if (stage >= f.stage && f.stage > 0) emitFire(f.p, i, 5 * f.size, f.size, 5 * Math.sqrt(f.size), true); i++; }
     // forge chimneys: steady smoke plume + sparks; heavier as the fortress burns
     for (const p of chimneys) {
       sAcc[i] += (3.5 + dmg * 3) * dt;

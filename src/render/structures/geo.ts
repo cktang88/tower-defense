@@ -264,8 +264,10 @@ export function stoneWall(b: GeoBuilder, m: THREE.Matrix4, o: {
         const x0 = Math.max(x, -o.len / 2), x1 = Math.min(x + w, o.len / 2);
         if (x1 - x0 > 0.15) {
           const col = b.r() < 0.5 ? o.stone : (o.stone2 ?? o.stone);
-          b.add(chamferBox(x1 - x0 - 0.05, ch * 0.9, 0.3, Math.min(0.08, ch * 0.18)),
-            T((x0 + x1) / 2, y + (b.r() - 0.5) * 0.03, zf + (b.r() - 0.5) * 0.05), { c: col, r: 0.88, j: 0.14 });
+          // bevelled ashlar with a little size / proud-ness variation so walls aren't a flat grid
+          const hh = ch * (0.82 + b.r() * 0.12);
+          b.add(chamferBox(x1 - x0 - 0.06, hh, 0.3, Math.min(0.12, hh * 0.24)),
+            T((x0 + x1) / 2, y + (b.r() - 0.5) * 0.05, zf + (f === 0 ? 1 : -1) * (b.r() - 0.4) * 0.08, 0, (b.r() - 0.5) * 0.04, (b.r() - 0.5) * 0.03), { c: col, r: 0.88, j: 0.16 });
         }
         x += w;
       }

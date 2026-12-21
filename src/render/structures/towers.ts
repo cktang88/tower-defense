@@ -39,6 +39,7 @@ const _c = new THREE.Color();
 export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows = true): TowerInst {
   const material = mat ?? structureMaterial();
   const st = newState();
+  st.outline = 1;
   const root = new THREE.Group();
   root.scale.setScalar(design.scale);
   const meshes: THREE.Mesh[] = [];
