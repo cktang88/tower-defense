@@ -378,6 +378,12 @@ export class FxRenderer {
 
   private light(x: number, y: number, z: number, col: RGB, int: number, dist: number, decay = 5) {
     if (!this.lights.length) return;
+    // sustained fire on a boss re-lit it every frame and washed its model out: dim lights near bosses, cap the rest
+    int = Math.min(int, 90);
+    for (let b = 0; b < this.bossN; b++) {
+      const k = b * 4, dx = x - this.bossD[k], dz = z - this.bossD[k + 1], R = this.bossD[k + 2] * 3 + 4;
+      if (dx * dx + dz * dz < R * R) { int = Math.min(int, 18); break; }
+    }
     let best = this.lights[0];
     for (const l of this.lights) if (l.int < best.int) best = l;
     if (best.int > int) return;
