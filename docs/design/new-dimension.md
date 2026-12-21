@@ -1,0 +1,282 @@
+# A New Dimension for Cataclysm Foundry
+
+**The challenge:** stop borrowing (Diablo affixes, Kingdom Rush barracks, BTD farms, GemCraft amplifiers) and add a
+pillar the genre does not have. It should make the game richer in a new direction, not add another number to tune.
+
+**The decision:** build **A. Refraction Circuits** now. It makes the forge spatial: the whole battlefield becomes the
+wand. **B. Corpse Strata** is the second pillar, and the plan for it is at the end of this document.
+
+Confidence tags: **[src]** means checked against a source this session (links at the end). **[mem]** means well-known
+game knowledge that was not re-verified.
+
+---
+
+## What the genre already does (the bar to clear)
+
+| Game | Closest thing to "towers interacting in space" | What it is not |
+|---|---|---|
+| Command & Conquer: Red Alert 2 (Prism Tower) | Prism Towers forward a beam to the next Prism; the last one fires a shot that grows with chain length [src] | Same tower type only, damage only. The shot is never transformed, and the player never routes it |
+| GemCraft | Amplifiers boost the stats of adjacent gems; Lanterns apply a gem's effect in a radius [src] | A static aura. No shot ever moves between structures |
+| Bloons TD 6 | Alchemist brews and Overclock buff a tower; the "Projectile-Go-Round" upgrade lets a tower's main projectile be fired by other towers [src] | Buffs and projectile hand-off; nothing is composed |
+| Dungeon Defenders (Series EV) | Reflect Beams bounce *enemy* projectiles back, and DD2 nodes detonate as projectiles pass [src] | Defensive reflection of enemy fire |
+| Mindustry / Factorio | Overdrive projectors, coolant and ammo types feed turrets [src] | Logistics feeds a turret; the shot is still the turret's own |
+| Creeper World | Terrain-flooding fluid enemy and terrain editing [mem] | The enemy is the fluid; the shots are plain |
+| Noita / Magicraft | Wand slots compose modifiers and payloads in an *inventory* [mem] | It is a menu, not geography |
+| Opus Magnum | Spatial programming of machines on a hex board [mem] | A puzzle, not combat |
+| Kingdom Rush, Defense Grid, Orcs Must Die, Rogue Tower, Thronefall, They Are Billions, Sir We Have an Orc Problem | Mazing, traps, barracks, height bonuses, physics hordes and sweep arcs (docs/research/spellcraft-games.md) [src/mem] | No tower ever *changes another tower's shot* |
+
+So "shots that pass through another structure and come out as a different spell, routed by the player" is open.
+Red Alert 2 is the only ancestor, and it is a damage multiplier between identical towers.
+
+---
+
+## Candidate pillars
+
+### A. Refraction Circuits: the battlefield is the wand
+
+**Rule.** A new delivery, the **Prism Lens**, never fires. It holds an Element and Modifiers like any tower. A tower
+that is *routed* into a Prism fires at the lens instead of the horde. The shot enters the lens and is **refracted**:
+- It takes the lens's element. A shot remembers the last two elements it touched.
+- It gains the lens's modifiers.
+- It gets +20% damage (Focus), or +50% if the lens shares its element (Attuned).
+- It leaves aimed at the lens's own target, with the lens's range.
+
+A Prism can be routed into another Prism, so a circuit is a path through the map. Several towers can feed one lens
+(convergence), and a lens with Fracture fans one shot out into three (dispersal).
+
+**Novelty check.** Red Alert 2 forwards a beam between identical towers for damage. GemCraft amplifiers are auras.
+Ours *composes the spell across space*:
+- The order of lenses on the path is the order of the modifiers, like Noita's wand order, but laid out in terrain.
+- It works on four different deliveries (bolts, orbs, zaps, beams).
+- The player authors the route.
+
+No TD in the table transforms a shot in flight.
+
+**Fantasy.** "I am an engineer of light. My gatling is just a power source; the real weapon is the crooked path I
+built for it."
+
+**30-second example.**
+1. A plain fire Gatling (9 bolts/s, 7 damage, no modifiers) sits behind the walls, safe from siege.
+2. A frost Prism with Fracture stands on the ridge. You route the Gatling into it.
+3. Every bolt now arcs up to the ridge, flashes white-blue, and leaves as three frost-fire shards. Fire meets frost,
+   so each target takes Steam (+30% damage).
+4. You route the ridge Prism into a second Prism by the bridge, holding Detonator and Lightning. The shards now
+   explode, chain, and stun.
+5. You built no new gun, and the one gatling now covers two kill zones.
+
+**Risks.**
+- *Readability.* Shots fly *away* from enemies first. Mitigation:
+  - Draw route lines.
+  - Flash the lens on each refraction.
+  - Recolour the shot to its new element.
+  - Show a "Circuit" panel in the tower inspector that lists every lens and its net effect.
+- *Power creep.* Lens modifiers stack on top of the source's. Mitigation: a lens costs a whole tower plot and gold,
+  routing is limited to 4 lenses deep, and there is no own damage. "Nothing is nerfed" is the house rule anyway.
+- *Performance.* Only routed shots test their single target lens: O(1) per shot, no spatial search.
+- *UI cost.* Routing needs a click-to-link flow. We reuse the Graft click-another-tower pattern, and auto-link on
+  placement so the default just works.
+
+### B. Corpse Strata: the battlefield's history becomes its geography
+
+**Rule.** With 10k–50k units, the dead stay as **strata**, a heightfield of corpse mass on a coarse grid that is part
+of the sim:
+- Mounds raise the ground. Enemies walk up them, so a mound against a palisade becomes a ramp over it. A tower on a
+  mound gains height range.
+- Mass can be **ignited** (fire: a burning field), **frozen** (frost: a slippery, slowing glacier), **raised** (a
+  necrotic part spends mass to spawn thralls), **harvested** (Smelters render it into gold), or **blasted** (big
+  explosions turn a mound into a landslide that buries the foes downhill).
+
+**Novelty check.**
+- Kingdom Rush corpses only feed a Necromancer tower [src].
+- The 7 Days to Die community has asked for "dead zeds become terrain", but the game does not do it [src].
+- They Are Billions and Sir We Have an Orc Problem draw corpses as decals [mem].
+
+No TD makes corpses into *terrain that changes pathing and line of sight*.
+
+**Fantasy.** "By wave 15 the killing field is a hill of my own making, and I am building towers on it."
+
+**30-second example.**
+1. A chokepoint palisade holds while 3,000 skeletons die against it.
+2. Their bones pile into a 2 m ramp, and the next wave climbs it and spills over.
+3. You drop a fire meteor on the mound. It burns for 20 s, and the climbers die in the fire.
+4. Later you build a Sky Anchor on top of the cooled mound for +6 m of height range.
+
+**Risks.**
+- The sim has to keep the heightfield coherent with path following and bridges.
+- The renderer has to deform the ground and draw piles cheaply at 50k.
+- Players can soft-lock the map by burying their own towers. Mitigation: mass decays, there is a cap per cell, and
+  the Heart's gate is always clear.
+
+### C. Echoes: your history fights with you
+
+**Rule.** The sim records each wave's tower shots as compact events. In later waves, translucent **echoes** of past
+towers replay their shots at the same spots on the same timeline. A variant: the *horde* learns from the echoes and
+walks around old kill zones.
+
+**Novelty check.**
+- Braid, The Misadventures of P.B. Winterbottom and Super Time Force have time-clone *platforming* [mem].
+- In TD, replay exists only as spectating.
+
+**Fantasy.** "My ghosts from wave 3 are still holding the west road."
+
+**30-second example.** At wave 10 the ghost of the cluster cannon you sold in wave 4 fires on the same road. Its
+shells land where the horde *used to* be, so you shape the waves to march into your history.
+
+**Risks.**
+- Echoes that shoot where nothing stands feel wasted.
+- Recording at 9 shots/s × 60 towers × 21 waves is fine as numbers, but the payoff is hard to read.
+- The "horde learns" variant duplicates the existing adaptive resistance.
+
+### D. Nemesis Warbands: the horde remembers you
+
+**Rule.** Champions that leak or survive a wave are **promoted**. They keep a name, a scar from the element that
+nearly killed them (a resistance), and a grudge against the tower that hurt them most. They return in later waves at
+the head of their own warband, and they target that tower first.
+
+**Novelty check.**
+- Shadow of Mordor's Nemesis system is the ancestor (action RPG) [mem].
+- TD hordes adapt globally (ours already does, through adaptive resistance), never per individual.
+
+**Fantasy.** "Grashnak the Twice-Burnt escaped my fire gatling at wave 6. At wave 11 he is back with a frost-proof
+pack, heading for that gatling."
+
+**30-second example.**
+1. A leaked orc champion appears in the post-wave report as "Grashnak, scarred by Ember".
+2. Wave 11 announces his warband.
+3. His escort carries fire resistance, and he beelines for the tower that burned him.
+
+**Risks.**
+- It mostly adds *story* on top of existing systems; it does not change how you build.
+- It fits the monster inspector work, so it should be developed with that agent.
+
+### E. Horde as Ammunition
+
+**Rule.** Gravity and catapult towers *capture* enemies and fire them as projectiles. A captured ogre is a heavy
+orb; a captured imp bursts into fire.
+
+**Novelty check.** The Bloons TD 6 Sun Avatar does not do this; OMD launch traps fling enemies but do not *load* them
+[mem].
+
+**Risks.** It overlaps B (the dead as material) and Gravity's existing throws. It is a smaller idea than a pillar.
+
+---
+
+## Scoring
+
+| | Novelty | Depth with our forge | Fits 10k–50k horde | Cost to build | Readability |
+|---|---|---|---|---|---|
+| **A. Refraction** | high (only RA2 is near) | **very high**: reuses every element, modifier and reaction | O(1) per routed shot | medium | needs route lines |
+| **B. Strata** | **very high** | high (fire, frost, gravity and gold all act on mass) | **made for it** | high (terrain, pathing, render) | naturally visible |
+| C. Echoes | medium | low | fine | medium | weak |
+| D. Nemesis | medium in TD | low (story) | fine | medium | strong |
+| E. Ammo | low | medium | fine | low | strong |
+
+**A first** because it multiplies the system players already love (the forge) and reuses every part we have. It also
+answers "make stuff that seeks out different monsters" and "make a wide range of stuff":
+- One plain gun plus three lenses is a sniper, a shotgun, or a chain storm, depending on the *route*.
+
+**B second** because it is the most original idea, but it touches pathing, terrain and rendering all at once.
+
+---
+
+## A, as built
+
+### Rules (src/sim/refraction.ts, src/sim/world.ts)
+
+**What can be routed**
+- **Prism Lens** (`delivery: 'prism'`, 85 gold, 18 m range) never shoots.
+- A Gatling, Siege Orb, Tesla Coil or Focus Lens can be **routed** into a Prism within its own range.
+- A Prism can be routed into another Prism within the first Prism's range.
+- Routes form a forest: no cycles, and at most 4 lenses deep.
+- Pulse, mines, familiars and meteors are not directed shots, so they cannot be routed.
+
+**When a routed tower fires**
+- The *head* of the route is the lens's own target. The lens picks a target with its own targeting mode, and you can
+  set that mode.
+- If the circuit has no target, the source fires directly as usual. Routing never leaves a gun idle.
+
+**What happens at each lens**
+1. **Element.** The shot takes the lens's element, and its old element becomes the second element, so a shot carries
+   the last two elements it touched. Mixed elements trigger the existing reactions (Steam, Gauss, Combustion and
+   Midas Rot).
+2. **Focus.** +20% damage per lens. If the lens has the shot's own element, it is +50% instead (Attuned).
+3. **Lens modifiers add to the shot:**
+   - Detonator: blast.
+   - Lance Tip: +3 pierce.
+   - Ricochet: +3 bounces.
+   - Conductor: +2 chain.
+   - Seeker: homing.
+   - Residue: field.
+   - Ramjet: acceleration.
+   - Colossus: ×2 size, ×1.4 damage and knockback.
+   - Overcharge: ×1.8 damage.
+   - Hasten: ×1.6 shot speed.
+   - Swell: growing.
+   - **Fracture: the shot fans out into 3 at the lens, each at a different target.**
+   - **Volley: +2 copies at the lens.**
+   - **Mitosis: 25% chance of a twin.**
+4. **Aim.** The shot leaves the lens aimed at the lens's target, or at the next lens on the route.
+
+**What lenses never do**
+- They have no Trigger. The source tower's Trigger still fires on every hit.
+- Halo, Boomerang, Brittle Hex and Event Horizon do nothing in a lens. The forge says so.
+- Resonance Crystal on a lens still works as an aura.
+
+**Other rules**
+- **Credit.** Kills, XP and damage belong to the source. The lens earns XP per refraction and levels up; each level
+  adds +3% Focus.
+- **Zaps** (Tesla) relay instantly: tower → lens → target, transformed the same way.
+- **Beams** bend: the beam runs tower → lens → target, and the second segment carries the lens's element and Focus.
+
+### UI
+- **Forge:**
+  - The Prism has its own sentence and flow ("Bends routed shots: +fire, +Detonator, +20% Focus").
+  - Warnings for inert modifiers and triggers.
+  - A "Lens" callout.
+- **Tower panel:**
+  - A **Route** button: click a Prism to route into it, or click the tower itself to fire directly.
+  - Lens towers show the towers feeding them and their net effect.
+- **Tutorial:** when you own a Prism, the tutorial line explains routing.
+- **Render:**
+  - A prism spire with a floating cut crystal.
+  - Faint route light-lines from each source to its lens.
+  - A refraction flash and a shot recolour at every lens.
+
+### Run integration
+- The Prism Lens is a rare rune. It is in the draft pool from the start (not sealed), so most runs can find it.
+- **Evolution: Spectral Engine.** A Prism with Fracture and a second modifier.
+- **Keystone Law: Law of Refraction.** Every lens grants Focus twice. The price: towers that are not routed deal
+  25% less.
+- **Meta (src/game/meta.ts):**
+  - **Master: The Lenswright.** Starts with the Prism Lens and 2 lens blueprints. Pulse Obelisks are forbidden.
+  - **Goal "Bent Light"** (refract 2,000 shots in one run) unlocks the Lenswright and the Law of Refraction.
+
+---
+
+## Next: B, Corpse Strata (second pillar plan)
+
+1. **Sim** (`src/sim/strata.ts`):
+   - A 2 m grid of corpse mass, written by `kill()` and capped per cell.
+   - `heightAt` adds `mass × k`.
+   - Enemies already follow ground height, so mounds become climbable for free.
+   - Palisades are bypassed when the mound in front of them exceeds their height.
+   - Mass decays at 1%/s.
+2. **Interactions:**
+   - Fire fields on mass burn 3× longer.
+   - Frost turns mass into a "glacier" that slows by 50%.
+   - Gravity blasts on a mound throw a landslide that deals damage downhill and moves mass.
+   - Smelters next to mass convert it to gold.
+   - A new modifier, **Ossuary**, spends mass to raise skeleton thralls (reusing the militia code).
+3. **Render:** a heightfield decal and a displacement on the terrain, with an instanced bone pile per occupied cell
+   (LOD at distance).
+4. **Run:** a Keystone "Boneyard Law", a Master "The Gravedigger", and a "Mound 4 m" goal.
+5. **Tests:** mass conservation, determinism, palisade bypass, and a perf budget of 50k kills under 2 ms per tick.
+
+## Sources
+- Command & Conquer wiki, Prism Tower: https://cnc.fandom.com/wiki/Prism_tower_(Red_Alert_2) · Ares Prism Forwarding docs: https://ares-docs.readthedocs.io/zh-cn/latest/new/buildings/prismforwarding.html
+- GemCraft amplifiers: https://armorgames.com/guide/gemcraft-labyrinth-strategy-guide · https://tvtropes.org/pmwiki/pmwiki.php/VideoGame/GemCraft
+- Bloons TD 6 Alchemist and Projectile-Go-Round: https://www.bloonswiki.com/Alchemist_(BTD6) · https://www.bloonswiki.com/Projectile-Go-Round
+- Dungeon Defenders Reflect Beam: https://wiki.dungeondefenders2.com/wiki/Reflect_Beam
+- Mindustry Overdrive: https://game-platform-web-5a2.pages.dev/en/mindustry/block/overdrive-projector
+- Corpses as terrain (suggestion, not shipped): https://community.thefunpimps.com/goto/post?id=363968 · Kingdom Rush corpses: https://kingdomrushtd.fandom.com/wiki/Terrain
+- Sir, We Have an Orc Problem and Noita notes: docs/research/spellcraft-games.md
