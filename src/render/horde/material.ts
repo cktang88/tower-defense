@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, positionGeometry, vec2, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
-  clamp, floor, mx_noise_float, normalView, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output,
+  clamp, floor, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output,
 } from 'three/tsl';
 import type { AnimSpec } from './spec';
 import { ss } from '../fx/tslutil';
@@ -45,6 +45,8 @@ export function applyHordeBiome(biome: string): void {
   hordeRimCool.value = v.rimCool; hordeFill.value = v.fill; hordeValue.value = v.value; hordeRimK.value = v.rimK;
   hordeRimSharp.value = v.rimSharp ?? 0; hordeRimWarm.value = v.rimWarm ?? 0; hordeBand.value = v.band ?? 1; hordeTopLift.value = v.topLift ?? 0;
 }
+/** close-up models: strength of their neutral edge light (the crowd's coloured faction rim reads as fringes up close) */
+export const hordeCloseRim = uniform(0.09);
 /** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */
 export const hordeEmisK = uniform(1);
 /** debug: bitmask of emissive terms to switch off (see makeTypeMaterial) */
@@ -237,7 +239,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
 
 
 /** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
-export interface HordeFragCtx { S: AnimSpec; H: number; /** world height at instance scale 1 (metres): status features keep a world size */ WH: number; T: N; iSt: N; iTint: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N }
+export interface HordeFragCtx { S: AnimSpec; H: number; /** world height at instance scale 1 (metres): status features keep a world size */ WH: number; T: N; iSt: N; iTint: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
 
 /** Shared horde surface: value/hue jitter, cloth palette, status tints, faction rim, fill, glow (MRT split), dissolve. */
 export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragCtx): void {
@@ -314,7 +316,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   mat.metalnessNode = vmat.y.mul(0.65).mul(float(1).sub(rimeM)).mul(float(1).sub(charM.mul(0.6)));
 
   const V = normalize(positionView.negate());
-  const ndv = saturate(dot(normalView, V));
+  const ndv = saturate(dot(c.closeUp ? normalViewGeometry : normalView, V)); // bumps must not each catch their own rim
   const fres = pow(float(1).sub(ndv), 4);
   const fireFlick = float(0.75).add(sin(T.mul(23).add(seed.mul(40))).mul(0.25));
   const eliteK = iTint.w.mul(float(0.8).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.2)));
@@ -352,7 +354,8 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   glow = glow.add(vec3(0.22, 0.6, 0.04).mul(patch.mul(cells.mul(0.45).add(0.1))).mul(off(512)));
   glow = glow.add(vec3(1.2, 1.6, 2.8).mul(crackle.mul(2.2)).mul(off(512)));
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
-  light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
+  if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).add(col.mul(0.05)).mul(off(1)));
+  else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   light = light.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow

@@ -177,7 +177,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     normalLocal.assign(n);
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
-  hordeFragment(mat, { S, H: Hm, WH: o.height, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  hordeFragment(mat, { S, H: Hm, WH: o.height, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M });
   if (M) {
     const nt = texture(M.normal, uv()) as N;
     const xy = nt.xy.mul(2).sub(1);
