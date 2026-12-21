@@ -32,10 +32,12 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 ## Horde character models (`src/render/horde/`, `public/assets/models/horde/`)
 
-- **KayKit Character Pack: Skeletons 1.0, Character Pack: Adventurers 1.0, Mystery Series 4 and 5, Complete
-  Collection v4 skeletons**: CC0 1.0, Kay Lousberg (www.kaylousberg.com). Baked by `tools/horde/bake-models.mjs`
-  (merged, palette baked to vertex colour, recoloured, LOD1 by meshoptimizer, glTF-Transform weld/reorder).
-  The per-type list is in `docs/research/assets.md`.
+- **Sculpted horde (all ten types)**: original work for this project, CC0 1.0. Signed-distance sculpts in
+  `tools/monsters/types/*.mjs`, polygonised, skinned, painted (AO, cavity, edge wear) and decimated to two LODs by
+  `tools/monsters/build.mjs`; each type has its own rig (`tools/monsters/rigs/`) that the mocap bake targets.
+  No third-party meshes or textures are used.
+- (Retired) KayKit character packs by Kay Lousberg (CC0 1.0) were the previous horde models; their baker
+  `tools/horde/bake-models.mjs` now writes outside `public/`. KayKit Skeletons clips are still animation sources.
 
 ## Battlefield terrain surfaces (`src/render/environment/`, `public/assets/textures/env/`)
 

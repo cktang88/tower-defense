@@ -159,7 +159,8 @@ const DONOR: Record<string, string> = { ogre: 'orc', boss: 'orc', juggernaut: 'o
 
 /** The manifest entry (and texture key) that drives `kind`: its own when baked on rig_medium, else a donor's. */
 export function animSourceFor(types: Record<string, { rig: string }>, kind: string): string {
-  if (types[kind]?.rig === 'rig_medium') return kind;
+  // sculpted models are baked on their own rig (sculpt_<kind>)
+  if (types[kind]?.rig === `sculpt_${kind}` || types[kind]?.rig === 'rig_medium') return kind;
   const d = DONOR[kind];
   if (d && types[d]?.rig === 'rig_medium') return d;
   return Object.keys(types).find((k) => types[k].rig === 'rig_medium') ?? kind;

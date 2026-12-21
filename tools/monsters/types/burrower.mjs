@@ -1,0 +1,100 @@
+// Burrower: Nerubian spider-crab. Low armoured cephalothorax and a swollen segmented abdomen (body ~2x its
+// height), six three-segment legs splayed high at the knee, two mantis scythes longer than the body raised in
+// front, crushing mandibles and a ring of glowing eyes. Chitin plates ridged and spiked, pale at the edges.
+// Rig: the humanoid chain laid out as an insect. The middle legs are the thigh/calf/foot chains; the front and
+// rear legs ride the opposite side's leg bones (a tripod gait); the scythes are the arms (forearm forward, blade
+// sculpted toward the body so it stands up when the arm hangs).
+import { humanoid } from '../rig.mjs';
+import { P, Part, mat, chain, bez, add, eul, DISP, fbm, noise3, smooth, tint, mx, lerp3 } from './_kit.mjs';
+
+export default function burrower() {
+  const L = {
+    pelvis: [0, 0.5, -0.15], spine01: [0, 0.52, -0.02], spine02: [0, 0.55, 0.12], spine03: [0, 0.58, 0.26],
+    neck: [0, 0.58, 0.42], head: [0, 0.58, 0.5],
+    clav: [0.08, 0.62, 0.36], shoulder: [0.2, 0.66, 0.38], elbow: [0.42, 0.7, 0.42], wrist: [0.44, 0.74, 0.72],
+    hip: [0.16, 0.5, 0.05], knee: [0.44, 0.78, 0.06], ankle: [0.66, 0.03, 0.08], ball: [0.69, 0.0, 0.1],
+  };
+  const rig = humanoid(L);
+  const chitin = mat(0x8a7494, {
+    r: 0.42, m: 0.1, wear: 1.4, dirt: 0.9, mottle: 0.2, name: 'chitin',
+    paint: (x, y, z, c) => tint(tint(c, 0x3a2c48, smooth(0.6, 0.35, y) * 0.6), 0xc8b8a0, smooth(0.72, 0.85, y) * 0.35),
+  });
+  const belly = mat(0xb06038, { r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
+  const bladeM = mat(0xd8d0c0, { r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });
+  const eyeM = mat(0x6affd8, { e: 2.6, r: 0.2 });
+  const dark = mat(0x140c14, { r: 0.7 });
+  const rag = mat(0x9c2a18, { r: 0.92, rag: true });
+
+  const body = new Part('body', { smooth: 25 });
+  // cephalothorax and head
+  body.add(P.ell([0, 0.6, 0.27], [0.27, 0.15, 0.3], null, { bone: 'spine_03', mat: chitin }));
+  body.add(P.ell([0, 0.52, 0.27], [0.22, 0.09, 0.26], null, { bone: 'spine_03', mat: belly, k: 0.03 }));
+  body.add(P.ell([0, 0.6, 0.56], [0.16, 0.1, 0.13], null, { bone: 'Head', mat: chitin, k: 0.04 }));
+  for (let i = 0; i < 3; i++) body.add(P.box([0, 0.73 - i * 0.005, 0.12 + i * 0.13], [0.02, 0.025, 0.06], eul(0.2, 0, 0), 0.01, { bone: 'spine_03', mat: chitin, k: 0.015 })); // dorsal ridge
+  body.pair((s) => P.box([s * 0.2, 0.67, 0.25], [0.11, 0.02, 0.22], eul(0, 0, s * -0.45), 0.012, { bone: 'spine_03', mat: chitin, k: 0.02 })); // side plates
+  // ring of eyes across the brow
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 7 - 0.5) * 2.2;
+    body.add(P.sphere([Math.sin(a) * 0.12, 0.66 + (i % 2) * 0.025, 0.56 + Math.cos(a) * 0.1], i === 3 || i === 4 ? 0.024 : 0.016, { bone: 'Head', mat: eyeM }));
+  }
+  // mandibles: curved hooks closing in front of the mouth
+  body.pair((s) => chain(bez([s * 0.07, 0.55, 0.64], [s * 0.12, 0.52, 0.76], [s * 0.03, 0.5, 0.84], 5), 0.03, 0.006, { bone: 'Head', mat: bladeM, k: 0.012 }));
+  body.add(P.ell([0, 0.53, 0.66], [0.06, 0.035, 0.03], null, { op: 'sub', bone: 'Head', mat: dark, k: 0.01 }));
+  // segmented abdomen: overlapping ridged bands, spines along the top
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4, z = -0.0 - t * 0.6, r = 0.3 - Math.abs(t - 0.35) * 0.22;
+    body.add(P.ell([0, 0.55 + Math.sin(t * Math.PI) * 0.05, z], [r, r * 0.75, 0.13], null, { bone: 'pelvis', mat: chitin, k: 0.03 }));
+    body.add(chain([[0, 0.55 + Math.sin(t * Math.PI) * 0.05 + r * 0.7, z], [0, 0.6 + Math.sin(t * Math.PI) * 0.05 + r * 0.75 + 0.06, z - 0.05]], 0.03, 0.004, { bone: 'pelvis', mat: bladeM, k: 0.01 }));
+  }
+  body.add(P.ell([0, 0.46, -0.3], [0.2, 0.12, 0.35], null, { bone: 'pelvis', mat: belly, k: 0.04 }));
+  body.add(P.box([0, 0.62, -0.05], [0.12, 0.1, 0.01], eul(0.3, 0, 0), 0.006, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.004, 40), dispAmp: 0.004 })); // team rag tied on
+
+  // ---- six legs (three segments each: femur up to a high knee, tibia down, tarsus claw)
+  const legs = new Part('legs', { smooth: 20 });
+  const legGeo = (root, knee, ankle, tip, bones) => [
+    P.sphere(root, 0.05, { bone: bones[0], mat: chitin, k: 0.02 }),
+    P.cap(root, knee, 0.045, 0.035, { bone: bones[0], mat: chitin, k: 0.015 }),
+    P.sphere(knee, 0.04, { bone: bones[1], mat: chitin, k: 0.01 }),
+    chain([knee, add(knee, [0, 0.08, 0])], 0.02, 0.003, { bone: bones[1], mat: bladeM }), // knee spur
+    P.cap(knee, ankle, 0.035, 0.022, { bone: bones[1], mat: chitin, k: 0.01 }),
+    P.cap(ankle, tip, 0.02, 0.004, { bone: bones[2], mat: bladeM, k: 0.006 }),
+  ];
+  legs.pair((s, sd) => {
+    const o = s > 0 ? 'r' : 'l'; // the opposite side's bones drive the front and rear legs
+    const mid = legGeo(mx(L.hip, s), mx(L.knee, s), mx(lerp3(L.knee, L.ankle, 0.82), s), mx(L.ball, s), [`thigh_${sd}`, `calf_${sd}`, `foot_${sd}`]);
+    const front = legGeo(mx([0.17, 0.55, 0.32], s), mx([0.42, 0.8, 0.5], s), mx([0.58, 0.18, 0.68], s), mx([0.6, 0.0, 0.72], s), [`thigh_${o}`, `calf_${o}`, `foot_${o}`]);
+    const rear = legGeo(mx([0.16, 0.5, -0.2], s), mx([0.42, 0.76, -0.36], s), mx([0.58, 0.16, -0.55], s), mx([0.6, 0.0, -0.6], s), [`thigh_${o}`, `calf_${o}`, `foot_${o}`]);
+    return [...mid, ...front, ...rear];
+  });
+  // ---- scythes on the arms: coxa + femur out to the elbow, forearm forward, long curved blade
+  const scythes = new Part('scythes', { smooth: 10, share: 0.8 });
+  scythes.pair((s, sd) => {
+    const S = mx(L.shoulder, s), E = mx(L.elbow, s), W = mx(L.wrist, s);
+    const ua = `upperarm_${sd}`, la = `lowerarm_${sd}`, hb = `hand_${sd}`;
+    const out = [
+      P.cap(S, E, 0.06, 0.05, { bone: ua, mat: chitin, k: 0.02 }),
+      P.sphere(E, 0.05, { bone: la, mat: chitin, k: 0.015 }),
+      P.cap(E, W, 0.05, 0.04, { bone: la, mat: chitin, k: 0.015 }),
+      ...[0.3, 0.55, 0.8].map((t) => chain([lerp3(E, W, t), add(lerp3(E, W, t), [-s * 0.06, 0.02, 0])], 0.014, 0.003, { bone: la, mat: bladeM })), // inner spines
+    ];
+    // blade: a flat crescent from the wrist, curving toward the body (-s·X) then forward: stands up when hanging
+    out.push(P.fn((x, y, z) => {
+      const px = (x - W[0]) * -s, py = y - W[1], pz = z - W[2];
+      const R = 0.42, cx = 0.0, cz = R * 0.55;
+      const r = Math.hypot(px - cx, pz - cz * 0 + 0) ; // distance in the blade plane (x-z)
+      const ring = Math.abs(Math.hypot(px - 0.0, pz - 0.0 + 0) - 0) ;
+      const arc = Math.hypot(px - R * 0.5, pz + 0.05) - R; // outer edge
+      const inner = R * 0.92 - Math.hypot(px - R * 0.5, pz + 0.13); // carve to a crescent
+      const half = -px; // only the side toward the body
+      const end = px - R * 1.45;
+      return Math.max(arc, inner, half, end, Math.abs(py) - 0.012 + 0.009 * smooth(0.0, 0.1, -arc));
+    }, [Math.min(W[0], W[0] - s * 0.7) - 0.05, W[1] - 0.05, W[2] - 0.4, Math.max(W[0], W[0] - s * 0.7) + 0.05, W[1] + 0.05, W[2] + 0.5], { bone: hb, mat: bladeM }));
+    return out;
+  });
+  return {
+    kind: 'burrower', height: 1.4, rig, voxel: 0.0045,
+    parts: [body, legs, scythes],
+    lod0: 5000, lod1: 600, gradLo: 0.55, gradTop: 0.9,
+    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0 } },
+  };
+}

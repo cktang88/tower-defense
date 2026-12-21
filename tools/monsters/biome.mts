@@ -1,0 +1,95 @@
+// Lightrender scene: a horde crowd at the gameplay camera on a biome's ground, lit with that biome's sun/hemi and
+// with the horde material's biome uniforms (fill, cool rim) set as HordeRenderer.setBiome does.
+//   BIOME=barrows|frost|inferno KIND=goblin,orc,... [DIR=..] [ANIMDIR=..] [CLIP=walk] [N=6] [DIST=120] [EXPO=0.45]
+//   node --import tsx tools/lightrender/shot.mts tools/monsters/biome.mts out.png 1280 720
+// Frames: t=0 renders the empty ground (units sunk below it), t=1 the crowd, so contrast can be measured by diffing.
+import type * as T from 'three/webgpu';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Approximate rendered ground albedo per biome (dominant terrain layer under the lane). */
+export const BIOME_GROUND: Record<string, number> = { barrows: 0x6b5338, frost: 0xc0c8d2, inferno: 0x433f3c };
+
+export default async (THREE: typeof T, TSL: any) => {
+  const ROOT = path.resolve(import.meta.dirname, '../..');
+  const { parseHordeGlb, makeSkinnedMaterial } = await import('../../src/render/horde/skinned.ts');
+  const { makeAnimTexture } = await import('../../src/render/horde/anim/skin.ts');
+  const { clipRow } = await import('../../src/render/horde/anim/format.ts');
+  const { getModel } = await import('../../src/render/horde/models.ts');
+  const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
+  const { RENDER_SCALE } = await import('../../src/render/horde/scale.ts');
+  const { BIOMES } = await import('../../src/render/environment/biomes.ts');
+  const { applyHordeBiome, hordeFill, hordeValue } = await import('../../src/render/horde/material.ts');
+  const biome = process.env.BIOME ?? 'barrows';
+  const B: any = (BIOMES as any)[biome];
+  applyHordeBiome(biome);
+  if (process.env.FILL) (hordeFill as any).value = Number(process.env.FILL);
+  if (process.env.VALUE) (hordeValue as any).value = Number(process.env.VALUE);
+  const kinds = (process.env.KIND ?? 'goblin').split(',');
+  const dir = process.env.DIR ?? path.join(ROOT, 'public/assets/models/horde');
+  const animDir = process.env.ANIMDIR ?? path.join(ROOT, 'public/assets/anim');
+  const clip = process.env.CLIP ?? 'walk';
+  const N = Number(process.env.N ?? 6);
+  const ex = Number(process.env.EXPO ?? 0.45);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(B.fogColor);
+  scene.add(new THREE.HemisphereLight(B.hemiSky, B.hemiGround, B.hemiIntensity * ex * 1.6));
+  const sun = new THREE.DirectionalLight(B.sunColor, B.sunIntensity * ex);
+  sun.position.set(Math.sin(B.sunAzimuth) * Math.cos(B.sunElevation), Math.sin(B.sunElevation), Math.cos(B.sunAzimuth) * Math.cos(B.sunElevation)).multiplyScalar(50);
+  scene.add(sun);
+  const back = new THREE.DirectionalLight(B.backColor, B.backIntensity * ex);
+  back.position.set(-sun.position.x, 20, -sun.position.z); scene.add(back);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: Number(process.env.GROUND ?? BIOME_GROUND[biome]), roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const man = JSON.parse(fs.readFileSync(path.join(animDir, 'manifest.json'), 'utf8'));
+  const inst: { ib: any; data: Float32Array; c: any; u: number; y: number }[] = [];
+  let x = 0;
+  const xs: number[] = [];
+  for (const kind of kinds) {
+    const t = ENEMY_TYPES.findIndex((d) => d.kind === kind);
+    const buf = fs.readFileSync(path.join(dir, `${kind}.glb`));
+    const m = parseHordeGlb(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, kind);
+    const ta = man.types[kind];
+    const b = fs.readFileSync(path.join(animDir, ta.bin));
+    const tex = makeAnimTexture(ta.rows, ta.width, new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2));
+    const H = ENEMY_TYPES[t].height;
+    const R = H * (RENDER_SCALE[t as keyof typeof RENDER_SCALE] ?? 1);
+    const spec = { ...getModel(t).spec, hover: 0 };
+    const geo = m.lods[Number(process.env.LOD ?? 1)].geom;
+    const g = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(geo.index); g.instanceCount = N;
+    const data = new Float32Array(N * 28);
+    const cols = Math.ceil(Math.sqrt(N));
+    const step = Math.max(1.2, R * 0.75);
+    for (let i = 0; i < N; i++) {
+      const px = x + (i % cols) * step + ((i * 0.37) % 1) * 0.3, pz = Math.floor(i / cols) * step;
+      data.set([px, 0, pz, 0.35 * Math.sin(i * 2.1), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i * 0.618 + 0.37) % 1, 0], i * 28);
+      inst.push({ ib: null, data, c: ta.clips[clip] ?? ta.clips.walk, u: (i * 0.37) % 1, y: i * 28 + 1 });
+    }
+    const ib = new THREE.InstancedInterleavedBuffer(data, 28, 1);
+    for (const q of inst) if (q.data === data) q.ib = ib;
+    ['iPos', 'iMot', 'iSt', 'iTint', 'iElite', 'iX', 'iAnim'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
+    const mesh = new THREE.Mesh(g, makeSkinnedMaterial({ spec, modelHeight: m.height, height: H, anim: tex, twoClips: false }));
+    mesh.frustumCulled = false; scene.add(mesh);
+    xs.push(x);
+    x += cols * step + Math.max(2, R * 0.6);
+  }
+  const cx = x / 2 - 1;
+  const dist = Number(process.env.DIST ?? 120);
+  const camera = new THREE.PerspectiveCamera(Number(process.env.FOV ?? 50), Number(process.env.ASPECT ?? 16 / 9), 0.5, 2000);
+  camera.position.set(cx, Math.sin(0.98) * dist, 2 + Math.cos(0.98) * dist);
+  camera.lookAt(cx, 0, 2);
+  const frames = [0, 1].map((t) => ({
+    t,
+    before: () => {
+      for (const q of inst) {
+        const r = clipRow(q.c, q.u);
+        q.data[q.y] = t === 0 ? -1000 : 0;
+        q.data.set([r, r, 0, 0], q.y - 1 + 24);
+        q.ib.needsUpdate = true;
+      }
+    },
+  }));
+  return { scene, camera, frames };
+};

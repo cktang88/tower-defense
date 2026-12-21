@@ -60,6 +60,9 @@ export async function buildType(kind, opt = {}) {
   await MeshoptSimplifier.ready;
   const wts = parts.map((p) => Math.pow(p.m.idx.length / 3, 0.85) * (p.part.o.share ?? 1));
   const wsum = wts.reduce((x, y) => x + y, 0);
+  // LOD1 is the crowd LOD: the body silhouette gets most of it, gear and (mutually exclusive) kit weapons less
+  const wts1 = parts.map((p, i) => Math.pow(p.m.idx.length / 3, 0.85) * (p.part.o.share1 ?? (i === 0 ? 1 : 0.45 * (p.part.o.share ?? 1))));
+  const wsum1 = wts1.reduce((x, y) => x + y, 0);
   let NV = 0;
   const offs = parts.map((p) => { const o = NV; NV += p.m.pos.length / 3; return o; });
   const pos = new Float32Array(NV * 3), nrm = new Float32Array(NV * 3);
@@ -74,12 +77,19 @@ export async function buildType(kind, opt = {}) {
       const c = baseColour(p.A[v], p.m.pos[v * 3], p.m.pos[v * 3 + 1], p.m.pos[v * 3 + 2]).col;
       for (let q = 0; q < 3; q++) { attr[v * 6 + q] = p.m.nrm[v * 3 + q]; attr[v * 6 + 3 + q] = Math.sqrt(c[q]); }
     }
-    const t0 = Math.max(24, Math.round((T.lod0 * wts[pi]) / wsum)), t1 = Math.max(12, Math.round((T.lod1 * wts[pi]) / wsum));
+    const t0 = Math.max(24, Math.round((T.lod0 * wts[pi]) / wsum)), t1 = Math.max(12, Math.round((T.lod1 * wts1[pi]) / wsum1));
     const s0 = MeshoptSimplifier.simplifyWithAttributes(p.m.idx, p.m.pos, 3, attr, 6, [0.4, 0.4, 0.4, 0.6, 0.6, 0.6], null, t0 * 3, 1.0, [])[0];
     let s1 = MeshoptSimplifier.simplifyWithAttributes(s0, p.m.pos, 3, attr, 6, [0.1, 0.1, 0.1, 0.15, 0.15, 0.15], null, t1 * 3, 1.0, [])[0];
+    // guard: a LOD1 that lost most of the part's extent (meshopt can collapse thin regions) falls back to sloppy
+    const ext = (ix) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of ix) for (let c = 0; c < 3; c++) { const v = p.m.pos[i * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; } return b[4] - b[1] + b[3] - b[0]; };
+    const area = (ix) => { let a = 0; for (let t = 0; t < ix.length; t += 3) { const A = ix[t] * 3, B = ix[t + 1] * 3, C = ix[t + 2] * 3; const ux = p.m.pos[B] - p.m.pos[A], uy = p.m.pos[B + 1] - p.m.pos[A + 1], uz = p.m.pos[B + 2] - p.m.pos[A + 2], vx = p.m.pos[C] - p.m.pos[A], vy = p.m.pos[C + 1] - p.m.pos[A + 1], vz = p.m.pos[C + 2] - p.m.pos[A + 2]; a += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5; } return a; };
+    const a0 = area(s0);
+    if (area(s1) < a0 * 0.75 || ext(s1) < ext(s0) * 0.85) s1 = MeshoptSimplifier.simplifySloppy(s0, p.m.pos, 3, null, t1 * 3, 1.0)[0];
+    if (process.env.LODDBG) console.log(p.part.name, 'area', (area(s1) / a0).toFixed(2));
     if (s1.length / 3 > t1 * 1.3) s1 = MeshoptSimplifier.simplifySloppy(s0, p.m.pos, 3, null, t1 * 3, 1.0)[0];
     for (const i of s0) L0.push(i + o);
     for (const i of s1) L1.push(i + o);
+    if (process.env.LODDBG) console.log(p.part.name, "dense", p.m.idx.length / 3, "t0", t0, "s0", s0.length / 3, "t1", t1, "s1", s1.length / 3);
   });
   const lod0 = Uint32Array.from(L0), lod1 = Uint32Array.from(L1);
   // ---------------- compact the kept vertices
@@ -130,7 +140,7 @@ export async function buildType(kind, opt = {}) {
     r += (lum * 0.6 + lift * 0.4 - r * 0.2) * wk; g += (lum * 0.6 + lift * 0.4 - g * 0.2) * wk; b += (lum * 0.6 + lift * 0.38 - b * 0.2) * wk;
     // baked AO (multi-bounce-ish: tinted by the albedo) and top-light gradient (dark feet, light shoulders)
     const aoK = 0.25 + 0.75 * ao;
-    const grad = (T.gradLo ?? 0.62) + (1.08 - (T.gradLo ?? 0.62)) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y);
+    const grad = (T.gradLo ?? 0.55) + ((T.gradHi ?? 1.2) - (T.gradLo ?? 0.55)) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y);
     const up = 1 + 0.12 * clamp(ny, 0, 1); // top-facing surfaces a touch lighter (sky-lit paint)
     const k2 = aoK * grad * up;
     r *= k2 * (0.85 + 0.15 * aoK); g *= k2; b *= k2 * (0.95 + 0.05 * aoK);

@@ -9,13 +9,13 @@ export default function goblin() {
   const L = {
     pelvis: [0, 0.56, -0.02], spine01: [0, 0.63, -0.005], spine02: [0, 0.71, 0.03], spine03: [0, 0.79, 0.085],
     neck: [0, 0.845, 0.16], head: [0, 0.875, 0.2],
-    clav: [0.025, 0.835, 0.12], shoulder: [0.13, 0.845, 0.09], elbow: [0.34, 0.845, 0.085], wrist: [0.535, 0.845, 0.085],
+    clav: [0.025, 0.835, 0.12], shoulder: [0.13, 0.845, 0.09], elbow: [0.345, 0.845, 0.085], wrist: [0.57, 0.845, 0.085],
     hip: [0.085, 0.53, -0.01], knee: [0.09, 0.3, 0.035], ankle: [0.095, 0.095, -0.025], ball: [0.1, 0.022, 0.115],
   };
   const rig = humanoid(L);
   // ---- materials
-  const skinC = hexLin(0x7d8a45);
-  const skin = mat(0x7d8a45, {
+  const skinC = hexLin(0xa6aa52);
+  const skin = mat(0xa6aa52, {
     r: 0.62, name: 'skin', paint: (x, y, z, c) => {
       // paler ochre belly and inner limbs, darker olive back, dark mottled blotches
       let o = c;
@@ -28,6 +28,8 @@ export default function goblin() {
       // extremities darken (hands, feet), ears / nose flush red-brown
       const ext = Math.max(smooth(0.45, 0.62, Math.abs(x)), smooth(0.14, 0.04, y));
       o = tint(o, 0x4a4a22, ext * 0.55);
+      o = tint(o, 0x3e3a1c, smooth(0.36, 0.12, y) * 0.6); // dark shins and feet
+      o = tint(o, 0xd2c472, smooth(0.0, 0.06, z - 0.6 * (y - 0.62) + 0.04) * smooth(0.7, 0.85, y) * 0.35); // sunlit yellow shoulders
       const flush = Math.max(smooth(0.13, 0.2, Math.abs(x)) * smooth(0.9, 0.95, y), smooth(0.35, 0.38, z) * smooth(0.86, 0.9, y));
       o = tint(o, 0x8a4a32, flush * 0.6);
       // blotches
@@ -56,14 +58,15 @@ export default function goblin() {
   body.add(P.ell([0, 0.53, -0.055], [0.07, 0.05, 0.045], null, { bone: 'pelvis', mat: skin, k })); // glutes
   body.add(P.cap([0, 0.58, 0.0], [0, 0.67, 0.02], 0.058, 0.064, { bone: 'spine_01', mat: skin, k: 0.03 }));
   const ribs = DISP.mask((x, y, z) => smooth(0.03, 0.06, Math.abs(x)) * smooth(0.64, 0.7, y) * smooth(0.82, 0.76, y), (x, y, z) => -0.006 * Math.max(0, Math.sin((y - 0.02 * Math.abs(x)) * 190)));
-  body.add(P.ell([0, 0.735, 0.06], [0.098, 0.088, 0.078], eul(0.55, 0, 0), { bone: 'spine_02', mat: skin, k: 0.03, disp: ribs, dispAmp: 0.006 }));
+  body.add(P.ell([0, 0.735, 0.06], [0.098, 0.088, 0.078], eul(0.55, 0, 0), { bone: 'spine_02', mat: skin, k: 0.02, disp: ribs, dispAmp: 0.006 }));
+  for (let i = 0; i < 4; i++) body.pair((s) => chain(bez([s * 0.03, 0.775 - i * 0.03, 0.125 - i * 0.004], [s * 0.095, 0.765 - i * 0.03, 0.075], [s * 0.085, 0.75 - i * 0.03, -0.0], 4), 0.0075, 0.006, { bone: 'spine_02', mat: skin, k: 0.008 }));
   body.add(P.ell([0, 0.66, 0.05], [0.06, 0.05, 0.04], null, { bone: 'spine_01', mat: skin, k: 0.02 })); // pot belly (small)
   body.add(P.ell([0, 0.805, 0.065], [0.115, 0.055, 0.075], eul(0.5, 0, 0), { bone: 'spine_03', mat: skin, k: 0.03 })); // traps / hunched shoulders
   body.pair((s) => P.ell([s * 0.055, 0.775, 0.03], [0.05, 0.065, 0.025], eul(0.6, 0, s * 0.2), { bone: 'spine_03', mat: skin, k: 0.02 })); // shoulder blades
   for (let i = 0; i < 7; i++) { // spine knobs down the curved back
     const t = i / 6;
     const p = [0, 0.6 + t * 0.235, -0.07 + t * t * 0.12 + t * 0.0];
-    body.add(P.sphere(p, 0.013 - t * 0.002, { bone: i < 2 ? 'spine_01' : i < 4 ? 'spine_02' : 'spine_03', mat: skin, k: 0.01 }));
+    body.add(P.sphere(p, 0.017 - t * 0.003, { bone: i < 2 ? 'spine_01' : i < 4 ? 'spine_02' : 'spine_03', mat: skin, k: 0.01 }));
   }
   body.pair((s) => P.ell([s * 0.045, 0.775, 0.115], [0.045, 0.03, 0.022], eul(0.5, 0, 0), { bone: 'spine_03', mat: skin, k: 0.015 })); // stringy pecs
   // neck: forward-thrust, ropey
@@ -85,8 +88,8 @@ export default function goblin() {
   body.pair((s) => ear([s * 0.055, 0.92, 0.205], [s * 1, 0.3, -0.45], 0.2, 0.04, 0.009, { bone: 'Head', mat: skin, inner: earIn, up: [0, 0.5, 1], k: 0.012 }));
   body.pair((s) => P.sphere([s * 0.15, 0.965, 0.12], 0.011, { op: 'sub', bone: 'Head', k: 0.003 })); // notch
   // ---- limbs
-  body.pair((s, sd) => arm(s, sd, L, { delt: 0.034, upper: 0.027, fore: 0.028, wrist: 0.019 }, { mat: skin, k: 0.014, kTorso: 0.03 }));
-  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.055, palm: 0.03, fing: 0.0085, flen: 0.075, grip: sd === 'r' ? 0.85 : 0.25, claw: 0.025 }, { mat: skin, claw: nail }));
+  body.pair((s, sd) => arm(s, sd, L, { delt: 0.036, upper: 0.028, fore: 0.032, wrist: 0.02 }, { mat: skin, k: 0.014, kTorso: 0.03 }));
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.07, palm: 0.034, fing: 0.0105, flen: 0.095, grip: sd === 'r' ? 0.85 : 0.25, claw: 0.038 }, { mat: skin, claw: nail }));
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.045, knee: 0.03, calf: 0.032, ankle: 0.02 }, { mat: skin, k: 0.016, kHip: 0.035 }));
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.024, instep: 0.022, ball: 0.024, toes: 3, toe: 0.011, tl: 0.055, splay: 0.6 }, { mat: skin, claw: nail }));
 
@@ -106,30 +109,31 @@ export default function goblin() {
   cape.add(P.fn((x, y, z) => y - (0.69 + 0.05 * (0.5 + 0.5 * noise3(x * 50, 3.3, 0))), [-1, 0, -1, 1, 0.8, 1], { op: 'sub', bone: 'spine_03' }));
   gear.add(P.box([0, 0.735, 0.06], [0.11, 0.012, 0.008], frameY([0.9, -0.55, 0.0], [0, 0.4, 1]), 0.004, { bone: 'spine_02', mat: leatherDk }));
   // bone pauldron: a skull-plate with two spikes over the left deltoid
-  gear.add(P.ell([0.135, 0.875, 0.085], [0.065, 0.035, 0.06], eul(0, 0, -0.45), { bone: 'upperarm_l', mat: bone, disp: DISP.stone(0.002, 60), dispAmp: 0.002 }));
-  gear.add(chain([[0.13, 0.9, 0.07], [0.15, 0.95, 0.05]], 0.009, 0.002, { bone: 'upperarm_l', mat: bone, k: 0.004 }));
-  gear.add(chain([[0.16, 0.89, 0.1], [0.2, 0.93, 0.1]], 0.008, 0.002, { bone: 'upperarm_l', mat: bone, k: 0.004 }));
+  gear.add(P.ell([0.135, 0.875, 0.085], [0.065, 0.035, 0.06], eul(0, 0, -0.45), { bone: 'clavicle_l', mat: bone, disp: DISP.stone(0.002, 60), dispAmp: 0.002 }));
+  gear.add(chain([[0.13, 0.9, 0.07], [0.15, 0.95, 0.05]], 0.009, 0.002, { bone: 'clavicle_l', mat: bone, k: 0.004 }));
+  gear.add(chain([[0.16, 0.89, 0.1], [0.2, 0.93, 0.1]], 0.008, 0.002, { bone: 'clavicle_l', mat: bone, k: 0.004 }));
   gear.add(P.torus([0.33, 0.845, 0.085], 1, 0.008, eul(0, 0, Math.PI / 2), { bone: 'lowerarm_l', mat: leatherDk }, [0.03, 0.03])); // arm wrap
   gear.pair((s, sd) => P.torus([s * 0.095, 0.17, 0.0], 1, 0.008, null, { bone: `calf_${sd}`, mat: leatherDk }, [0.03, 0.03])); // shin wraps
 
   // ---- weapons in the right fist (grip axis along Z through the fist): kit bits pick one per instance
-  const G = [-0.565, 0.835, 0.085];
-  const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35 });
+  const G = [-(L.wrist[0] + 0.07 * 0.85), L.wrist[1] - 0.009, L.wrist[2]];
+  const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.45, -Math.PI / 2] } });
   cleaverP.add(P.cap(add(G, [0, 0, -0.07]), add(G, [0, 0, 0.06]), 0.011, 0.01, { bone: 'hand_r', mat: wood, kit: 0b0011 }));
-  cleaverP.add(P.box(add(G, [0, 0.02, 0.2]), [0.005, 0.038, 0.13], eul(0.1, 0, 0), 0.003, { bone: 'hand_r', mat: rust, kit: 0b0011 }));
+  cleaverP.add(P.box(add(G, [0, 0.025, 0.2]), [0.007, 0.05, 0.14], eul(0.1, 0, 0), 0.003, { bone: 'hand_r', mat: rust, kit: 0b0011 }));
   cleaverP.add(P.plane(add(G, [0, 0.05, 0.33]), [0, 0.5, 0.86], { op: 'int', bone: 'hand_r' }));
   for (let i = 0; i < 3; i++) cleaverP.add(P.sphere(add(G, [0, 0.058, 0.12 + i * 0.07]), 0.01, { op: 'sub', bone: 'hand_r' }));
-  const spear = new Part('spear', { smooth: 0, share: 0.35 });
-  spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.0095, 0.0085, { bone: 'hand_r', mat: wood, kit: 0b0100 }));
-  spear.add(P.cap(add(G, [0, 0, 0.42]), add(G, [0, 0, 0.56]), 0.017, 0.002, { bone: 'hand_r', mat: rust, kit: 0b0100 }));
-  spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.012, 0.012]));
-  const club = new Part('club', { smooth: 0, share: 0.35 });
+  const spear = new Part('spear', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.75, 0] } });
+  spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.015, 0.014, { bone: 'hand_r', mat: wood, kit: 0b0100 }));
+  spear.add(P.cap(add(G, [0, 0, 0.42]), add(G, [0, 0, 0.6]), 0.03, 0.003, { bone: 'hand_r', mat: rust, kit: 0b0100 }));
+  spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.018, 0.018]));
+  const club = new Part('club', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.5, -Math.PI / 2] } });
   club.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0.03, 0.3]), 0.012, 0.03, { bone: 'hand_r', mat: wood, kit: 0b1000, disp: DISP.stone(0.004, 40), dispAmp: 0.004 }));
   for (let i = 0; i < 4; i++) club.add(chain([add(G, [Math.cos(i * 1.6) * 0.03, 0.03 + Math.sin(i * 1.6) * 0.03, 0.24 + i * 0.015]), add(G, [Math.cos(i * 1.6) * 0.06, 0.03 + Math.sin(i * 1.6) * 0.06, 0.25 + i * 0.015])], 0.006, 0.001, { bone: 'hand_r', mat: rust, kit: 0b1000 }));
 
   return {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
-    lod0: 4200, lod1: 560, gradLo: 0.6, gradTop: 0.8,
+    lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9,
+    anim: { walk: { strideK: 0.85 }, run: { strideK: 0.85 } }, // short skittering steps
   };
 }

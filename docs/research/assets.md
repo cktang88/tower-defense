@@ -50,26 +50,28 @@ gitignored `tools/anim/.cache` by `tools/anim/fetch.sh`; no raw BVH, FBX or Mixa
 
 ## Horde character models (`public/assets/models/horde/`)
 
-Baked by `tools/horde/bake-models.mjs` (sources fetched into the gitignored `tools/horde/.cache` by
-`tools/horde/fetch.sh`). Every model is a KayKit character on Rig_Medium. Parts are merged into one primitive.
-The palette texture is baked to vertex colour, and some types are recoloured. Weapons sit on the hand slots.
-The models are skinned at runtime from the baked clips in `public/assets/anim/`. LOD1 comes from meshoptimizer,
-then glTF-Transform weld and reorder.
+Original procedural sculpts (CC0, made for this project; no third-party meshes). Each type module in
+`tools/monsters/types/` is a signed-distance sculpt with bone and material ids on every primitive;
+`node --import tsx tools/monsters/build.mjs [kind]` polygonises it (surface nets), blends and smooths skin weights,
+paints vertex colour (material paint, baked AO, cavity dirt, edge wear, top-light gradient), decimates each part to
+LOD0/LOD1 with meshoptimizer and writes the glb plus the rig json (`tools/monsters/rigs/<kind>.json`, UAL joint
+names, T-pose). The anim bake (`tools/anim/bake.mjs`) retargets the mocap onto that rig. Style references
+(not shipped): Warcraft III Reforged / WoW, Diablo IV, Total War: Warhammer.
 
-| Type | Model (+ weapons) | Pack | Author | Licence |
-| --- | --- | --- | --- | --- |
-| goblin (Gutter Goblin) | Caveman, skin recoloured olive; dagger / 1H axe / bone blade kits | KayKit Mystery Series 5 (Feb 2025) + Adventurers 1.0 + Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
-| orc (Tusk Brute) | Barbarian, skin recoloured green-grey; 2H axe, or 1H axe + barbarian shield | KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 |
-| skeleton (Bone Legionary) | Skeleton_Warrior; bone blade / axe, small or large shield | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
-| imp (Cinder Imp) | Tiefling, red grade, hair darkened | KayKit Mystery Series 5 (Jun 2025) | Kay Lousberg | CC0 1.0 |
-| ogre (Mountain Ogre) | Werewolf_Wolf, fur re-tinted; 2H axe ×1.4 | KayKit Mystery Series 4 (Oct 2023) | Kay Lousberg | CC0 1.0 |
-| burrower (Delve Maw) | Werewolf_Wolf, dark grade | KayKit Mystery Series 4 (Oct 2023) | Kay Lousberg | CC0 1.0 |
-| shaman (Hex Shaman) | Necromancer; bone staff | KayKit Skeletons (Complete Collection v4) + Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
-| boss (Abyssal Warlord) | BlackKnight (large rig, re-seated on Rig_Medium); 2H sword ×1.5 | KayKit Mystery Series 5 (Sep 2024) + Adventurers 1.0 | Kay Lousberg | CC0 1.0 |
-| wraith (Rime Wraith) | Skeleton_Rogue, desaturated, translucent; bone blade | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 |
-| juggernaut (Siege Juggernaut) | Skeleton_Golem (large rig, re-seated on Rig_Medium) | KayKit Skeletons (Complete Collection v4) | Kay Lousberg | CC0 1.0 |
+| Type | Read |
+| --- | --- |
+| goblin | wiry hunched goblin, long clawed arms, cleaver / spear / club kits |
+| orc | inverted-triangle brute, steel spiked pauldron, bearded axe / cleaver + shield |
+| skeleton | open-ribcage legionary, galea with crest, scutum, spear / gladius |
+| imp | gaunt horned imp, membrane wings on their own bones, whip tail, fire in both hands |
+| ogre | hunched hide ogre, steel shoulder plate, skull chain, spiked club / stone maul |
+| burrower | spider-crab: six three-segment legs, mantis scythes, mandibles, eye ring |
+| shaman | lean troll, wolf-skull headdress, rune paint, skull staff with green flame |
+| boss | warlord in faceted black plate, horned helm, flame crown, cape, molten cleaver |
+| wraith | hooded spectre, ice-shard crown, skeletal reaching arms, trailing tatters |
+| juggernaut | stitched abomination, ram-skull helm, bolted crest plates, war banner |
 
-Sources: [KayKit-Character-Pack-Skeletons-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) and
+The previous KayKit horde (Kay Lousberg, CC0) is retired; its sources were [KayKit-Character-Pack-Skeletons-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) and
 [KayKit-Character-Pack-Adventures-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) (`LICENSE.txt`: CC0).
 The Mystery Series and Complete Collection v4 characters ([kaylousberg.itch.io/kaykit-series-4](https://kaylousberg.itch.io/kaykit-series-4),
 [-series-5](https://kaylousberg.itch.io/kaykit-series-5); itch asset licence: CC0) are fetched from the CC0 mirror

@@ -1,6 +1,6 @@
 // Shared anatomy and prop builders for the sculpted horde (T-pose, +X = left, +Z = forward).
-import { P, Part, mat, chain, bez, bez3, add, sub, mul, norm, len, lerp3, frameY, eul, DISP, fbm, noise3, worley, smooth, clamp, hexLin, cross } from '../sdf.mjs';
-export { P, Part, mat, chain, bez, bez3, add, sub, mul, norm, len, lerp3, frameY, eul, DISP, fbm, noise3, worley, smooth, clamp, hexLin, cross };
+import { P, Part, mat, chain, bez, bez3, add, sub, mul, norm, len, lerp3, frameY, eul, DISP, fbm, noise3, worley, smooth, clamp, hexLin, cross, dot } from '../sdf.mjs';
+export { P, Part, mat, chain, bez, bez3, add, sub, mul, norm, len, lerp3, frameY, eul, DISP, fbm, noise3, worley, smooth, clamp, hexLin, cross, dot };
 
 export const mx = (p, s) => [p[0] * s, p[1], p[2]];
 export const lerpC = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

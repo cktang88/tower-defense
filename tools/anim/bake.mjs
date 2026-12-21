@@ -162,7 +162,7 @@ function bakeLoco(kind, role, cfg, T) {
       }
       strideM0 = n ? Math.max(0, (sum / n) * Tc) * T.hipH : 0;
     }
-    const want = targetStrideN(t, role, T.hipH / H) * H;
+    const want = targetStrideN(t, role, T.hipH / H) * H * (cfg.strideK ?? 1); // strideK < 1: shorter, quicker steps (skittering)
     const kStride = strideM0 > 0 ? Math.max(0.75, Math.min(cfg.kMax ?? 1.3, want / strideM0)) : 1;
     const stride = strideM0 * kStride; // model units per cycle (distance matching uses this)
     const bobWant = g.bob * T.hipH;
@@ -320,12 +320,26 @@ function bakeFlight(kind, cfg, T, mode) {
         addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, 0.4));
       }
       addWorldRot(T, L, T.idx.hips, new Quaternion().setFromAxisAngle(X, cfg.pitch + 0.06 * st));
+      // sculpted flyers with real wing bones: the wings take the stroke, the arms reach forward (claws / fire)
+      const wl = T.names.indexOf('wing_l'), wr = T.names.indexOf('wing_r');
+      if (wl >= 0 && wr >= 0) {
+        for (const [sd, wi] of [['L', wl], ['R', wr]]) {
+          const sgn = sd === 'L' ? 1 : -1;
+          addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, sgn * st * cfg.wing).invert()); // undo the arm stroke
+          addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -0.7 + 0.1 * st).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 0.9)));
+          addWorldRot(T, L, wi, new Quaternion().setFromAxisAngle(Zv, -sgn * st * cfg.wing * 0.9).multiply(new Quaternion().setFromAxisAngle(Y, sgn * -0.25)));
+        }
+      }
+      for (let k = 1; k <= 4; k++) {
+        const ti = T.names.indexOf(`tail_0${k}`);
+        if (ti >= 0) addWorldRot(T, L, ti, new Quaternion().setFromAxisAngle(Y, 0.25 * Math.sin(2 * Math.PI * (u - k * 0.12))).multiply(new Quaternion().setFromAxisAngle(X, 0.15 * k * 0.3)));
+      }
     } else {
       const sw = Math.sin(2 * Math.PI * u);
       for (const sd of ['L', 'R']) {
         const sgn = sd === 'L' ? 1 : -1;
         addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.08 * sw * sgn));
-        addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, 0.5));
+        addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, cfg.knee ?? 0.5));
         addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -cfg.reach + 0.12 * Math.sin(2 * Math.PI * (u + 0.2 * sgn))).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 1.1)));
       }
       addWorldRot(T, L, T.idx.hips, new Quaternion().setFromAxisAngle(Zv, cfg.sway * sw));

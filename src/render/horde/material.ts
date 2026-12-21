@@ -19,6 +19,20 @@ export const hordeTime = uniform(0);
 export const hordeRimCool = uniform(0.15);
 /** distance value-lift (albedo-tinted, no fresnel so no shimmer): strongest on dark biomes */
 export const hordeFill = uniform(0.08);
+/** albedo value scale at game zoom: < 1 on bright (snow) ground so the crowd reads dark-on-light there */
+export const hordeValue = uniform(1);
+/** faction-rim strength scale per biome (a bright rim on snow fights the dark-on-light read) */
+export const hordeRimK = uniform(1);
+/** per-biome readability settings, applied by HordeRenderer.setBiome (and the lightrender biome scenes) */
+export const HORDE_BIOME_VIEW: Record<string, { rimCool: number; fill: number; value: number; rimK: number }> = {
+  barrows: { rimCool: 0.1, fill: 0.35, value: 1, rimK: 1 },
+  frost: { rimCool: 0.0, fill: 0.0, value: 0.35, rimK: 0.35 },
+  inferno: { rimCool: 0.45, fill: 0.42, value: 1, rimK: 1 },
+};
+export function applyHordeBiome(biome: string): void {
+  const v = HORDE_BIOME_VIEW[biome] ?? HORDE_BIOME_VIEW.barrows;
+  hordeRimCool.value = v.rimCool; hordeFill.value = v.fill; hordeValue.value = v.value; hordeRimK.value = v.rimK;
+}
 /** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */
 export const hordeEmisK = uniform(1);
 /** debug: bitmask of emissive terms to switch off (see makeTypeMaterial) */
@@ -255,9 +269,10 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
 
   // value separation: a darker silhouette band just inside a bright faction rim (reads on any ground)
   const band = smoothstep(0.35, 0.75, float(1).sub(ndv)).mul(float(1).sub(step(0.5, vmat.z))).mul(mix(float(0.3), float(1.0), smoothstep(14, 60, (positionView as N).z.negate())));
-  mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45))).mul(float(1).sub(crack.mul(0.6))), 1);
   // readability aids ramp up with camera distance: subtle in close-ups, strong at game zoom
   const far = smoothstep(14, 60, (positionView as N).z.negate());
+  col = col.mul(mix(float(1), hordeValue as N, far.mul(float(1).sub(step(0.5, vmat.z)))));
+  mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45))).mul(float(1).sub(crack.mul(0.6))), 1);
   const rim = pow(float(1).sub(ndv), 3).mul(mix(float(0.35), float(1.0), far));
 
   const off = (bit: number): N => float(1).sub(floor((hordeDbg as N).div(bit)).mod(2));
@@ -270,7 +285,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   let light: N = col.mul(1.4).add(vec3(0.75, 0.62, 0.45).mul(fres.mul(0.7).add(0.06))).mul(flash).mul(off(32));
   glow = glow.add(vec3(2.4, 0.75, 0.12).mul(fire).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres))).mul(off(16)));
   const rimCol = S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
-  light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(off(1)));
+  light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   light = light.add(col.mul((hordeFill as N).mul(far).add(iX.w.mul((hordeFill as N).mul(0.9).add(0.05)))).mul(off(8)));
   if (S.cracks) {

@@ -23,7 +23,8 @@ const C = path.join(HERE, '.cache');
 const SK = path.join(C, 'kaykit-skeletons/addons/kaykit_character_pack_skeletons');
 const AD = path.join(C, 'kaykit-adventurers/addons/kaykit_character_pack_adventures');
 const MY = path.join(C, 'mystery');
-const OUT = path.join(ROOT, 'public/assets/models/horde');
+// the shipped horde models are the sculpts from tools/monsters/build.mjs; this KayKit bake writes elsewhere
+const OUT = process.env.KAYKIT_OUT ?? path.join(ROOT, 'tools/horde/.kaykit-out');
 const MANIFEST = path.join(ROOT, 'public/assets/anim/manifest.json');
 
 const skChar = (n) => path.join(SK, `Characters/gltf/${n}.glb`);

@@ -134,9 +134,9 @@ export default function skeleton() {
   return {
     kind: 'skeleton', height: 1.75, rig, voxel: 0.0032,
     parts: [body, ribs, helm, crest, cloth, shield, spear, gladius],
-    lod0: 5500, lod1: 600, gradLo: 0.6, gradTop: 0.85,
+    lod0: 5500, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: {
-      walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap' }, // marching legionary; jerk quantises it
+      walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', strideK: 0.9 }, // marching legionary; jerk quantises it
       run: { replace: true, src: 'cmu:35_17', window: [0.05, 1.38], loop: 'mocap' },
       idle: { replace: true, src: 'kk:Idle', loop: true },
     },

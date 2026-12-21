@@ -6,7 +6,7 @@ import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
-import { makeTypeMaterial, hordeTime, hordeRimCool, hordeFill, hordeEmisK, hordeDbg } from './material';
+import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
 import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
@@ -146,7 +146,8 @@ export class HordeRenderer {
     this.animator = new HordeAnimator({ ...anim.manifest, types });
     ENEMY_TYPES.forEach((d, t) => {
       const md = models[d.kind];
-      const spec = this.models[t].spec;
+      // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
+      const spec = { ...this.models[t].spec, headK: 1, weaponK: 1 };
       const lods = md.lods.map((l, li) => {
         const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex[t], twoClips: li === 0 }), t === 7 ? 4 : 256);
         pool.mesh.castShadow = this.shadows && li === 0;
@@ -171,8 +172,7 @@ export class HordeRenderer {
 
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
-    hordeRimCool.value = biome === 'inferno' ? 0.45 : biome === 'frost' ? 0.0 : 0.1;
-    hordeFill.value = biome === 'inferno' ? 0.42 : biome === 'frost' ? 0.03 : 0.1;
+    applyHordeBiome(biome);
   }
 
   update(v: HordeView, dt: number, time: number): void {

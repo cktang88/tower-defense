@@ -1,3 +1,5 @@
 node_modules
 dist
 *.log
+tools/horde/.kaykit-out/
+tools/monsters/_scratch/
