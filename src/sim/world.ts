@@ -11,7 +11,7 @@ import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type 
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
-import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, type MuzzleSpec } from './muzzles';
+import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -1482,7 +1482,7 @@ export class World implements HordeView {
     muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, p);
     let want: number;
     if (t.stats.lobbed) { const T = this.lobTime(d, t.stats.speed, this.hitY(i) - p.y); want = Math.atan2((this.hitY(i) - p.y + 0.5 * GRAVITY * T * T) / T, d / T); }
-    else want = Math.atan2(this.hitY(i) - p.py, Math.max(0.5, d - hypot2(p.px - t.x, p.pz - t.z)));
+    else want = pitchToward(rig, t.level, t.recipe.mods, Math.max(0.5, d - hypot2(p.px - t.x, p.pz - t.z)), this.hitY(i) - p.py);
     t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, want), rig.pitchRate * dt);
     t.muzzleY = p.y - t.y;
   }
@@ -1501,7 +1501,7 @@ export class World implements HordeView {
       yaw = Math.atan2(this.leadX - t.x, this.leadZ - t.z);
       if (rig.pitches) {
         if (t.stats.lobbed) { const dd = hypot2(this.leadX - p.x, this.leadZ - p.z); pitch = Math.atan2((ty - p.y + 0.5 * GRAVITY * T * T) / T, dd / T); }
-        else pitch = Math.atan2(ty - p.py, Math.max(0.5, hypot2(this.leadX - p.px, this.leadZ - p.pz)));
+        else pitch = pitchToward(rig, t.level, t.recipe.mods, Math.max(0.5, hypot2(this.leadX - p.px, this.leadZ - p.pz)), ty - p.py);
       }
       muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, yaw, pitch, p, lateral);
     }
@@ -2050,7 +2050,7 @@ export class World implements HordeView {
     t.aimTarget = target;
     t.aimYaw = turnToward(t.aimYaw, Math.atan2(tx - t.x, tz - t.z), 2 * rig.yawRate * dt);
     muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
-    t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, Math.atan2(ty - lp.py, Math.max(0.5, hypot2(tx - lp.px, tz - lp.pz)))), 2 * rig.pitchRate * dt);
+    t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, pitchToward(rig, t.level, mods, Math.max(0.5, hypot2(tx - lp.px, tz - lp.pz)), ty - lp.py)), 2 * rig.pitchRate * dt);
     muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
     t.muzzleY = lp.y - t.y;
     const lx = lp.x, ly = lp.y, lz = lp.z;

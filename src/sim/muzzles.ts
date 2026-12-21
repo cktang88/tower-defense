@@ -8,7 +8,7 @@
 //   pitch pivot  P = H + headScale * Ry(yaw) * (lateral, pivotY, pivotZ)             -> pitches (+ = up)
 //   tip          M = P + headScale * Ry(yaw) * Rx(pitch) * (0, tipY, length)
 //   world        = tower base + rootScale(level) * M
-// These mirror the builders in src/render/structures/design.ts (numbers from
+// These mirror the builders in src/render/structures/design.ts WITH the CC0 kit loaded, as in the game (numbers from
 // `node --import tsx tools/structures-muzzles.mts`); tests/muzzle.test.ts cross-checks them against the
 // instantiated model, so a geometry change there fails loudly here: re-run the tool and update the row.
 // bolt / cannon / beam / arc: projectile-tower agent. nova / mine / summon / meteor: src/sim/muzzles-area.ts.
@@ -34,8 +34,8 @@ export interface MuzzleSpec {
 }
 
 export const MUZZLE: Partial<Record<DeliveryId, MuzzleSpec>> = {
-  // gatling drum: cradle pivot forward of the drum, 1.8 m barrel cluster
-  bolt:   { headY: 2.26, pivotY: 0.6,  pivotZ: 0.35, tipY: 0,    length: 1.8,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42 },
+  // kit ballista (k_ballista, as the game loads it): trunnion on the head, bolt groove 0.2 above the arm line
+  bolt:   { headY: 2.26, pivotY: 0.62, pivotZ: 0,    tipY: 0.2,  length: 1.3,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42 },
   // mortar: trunnions high in the cradle, short fat barrel, always elevated
   cannon: { headY: 1.6,  pivotY: 1.05, pivotZ: 0,    tipY: 0,    length: 0.95, pitches: true,  headScale: 1,   yawRate: 2.6, pitchRate: 2.2, pitchMin: 0.25, pitchMax: 1.25, twinX: 0.55 },
   // lens in a fork on top of the lantern spire
@@ -53,6 +53,14 @@ export function rootScale(level: number) { return 1 + 0.03 * (clampLv(level) - 1
 export function headScaleFor(spec: MuzzleSpec, level: number, mods: readonly ModId[]) {
   let g = 0; for (const m of mods) if (m === 'giant') g++;
   return spec.headScale * (g ? 1 + 0.25 * Math.min(2, g) : 1) * (1.18 + 0.025 * (clampLv(level) - 1));
+}
+/**
+ * Barrel elevation that puts the line of fire (which runs tipY above the pitch pivot) through a point
+ * dh metres away horizontally and dv metres above the pivot.
+ */
+export function pitchToward(spec: MuzzleSpec, level: number, mods: readonly ModId[], dh: number, dv: number) {
+  const o = spec.tipY * headScaleFor(spec, level, mods) * rootScale(level), D = Math.hypot(dh, dv);
+  return Math.atan2(dv, dh) - (o ? Math.asin(Math.max(-1, Math.min(1, o / Math.max(D, 1e-3)))) : 0);
 }
 export function clampPitch(spec: MuzzleSpec, pitch: number) { return spec.pitches ? Math.max(spec.pitchMin, Math.min(spec.pitchMax, pitch)) : 0; }
 

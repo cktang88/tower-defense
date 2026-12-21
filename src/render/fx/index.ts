@@ -4,7 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { effect, type EffectDef, type ElementName } from 'rollshade';
 import type { Engine } from '../engine';
-import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber } from '../../sim/types';
+import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber, Tower } from '../../sim/types';
+import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { addGain } from './tslutil';
@@ -27,6 +28,8 @@ export interface FxFrameInput {
   bosses?: { x: number; y: number; z: number; r: number }[];
   /** optional: live enemy count (drives damage-number filtering); estimated from hit rate when absent */
   alive?: number;
+  /** optional: the towers (tower-side charge-up cues, area-tower looks) */
+  towers?: Tower[];
 }
 
 interface TBurst { active: boolean; x: number; y: number; z: number; r: number; age: number; life: number }
@@ -279,6 +282,9 @@ export class FxRenderer {
     }
     for (const m of this.meteors) if (m.active && m.fell) this.projScratch.push(m.proj);
     if (this.projScratch.length) { for (const p of input.projectiles) this.projScratch.push(p); projs = this.projScratch; }
+    // Halo / Volley beams leave their own emitter crystals beside the lens (BeamDraw.src 1)
+    for (const b of input.beams) if (b.src === 1) this.proj.queueCrystal(b.x0, b.y0 + 0.1, b.z0, 0.45, LOOK[b.element].body);
+    if (input.towers) this.towerCues(input.towers, dt);
     this.proj.frame(projs, time, dt);
     this.fields.frame(input.fields, time, dt, (x, y, z, s, c, int, life) => this.flash(x, y, z, s * 0.3, s, c as RGB, int, life, SPR.STAR, 8));
     this.beams(input.beams, dt);
@@ -485,14 +491,21 @@ export class FxRenderer {
       case 'explode': return this.explode(e.x, e.y, e.z, e.element, e.radius);
       case 'arc': {
         const L = LOOK[e.element];
-        const w = e.element === 'lightning' ? 0.55 : 0.4;
-        this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, e.element === 'lightning' ? L.body : L.core, e.element === 'lightning' ? L.edge : L.body, w, 0.24);
+        const hop = e.hop ?? 0;
+        // the zap off the prong is the fattest; each chain jump is thinner, so the path reads tower -> 1 -> 2 -> 3
+        const w = (e.element === 'lightning' ? 0.55 : 0.4) * (hop === 0 ? 1.25 : Math.pow(0.82, hop));
+        this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, e.element === 'lightning' ? L.body : L.core, e.element === 'lightning' ? L.edge : L.body, w, hop === 0 ? 0.26 : 0.3);
+        if (hop > 0) {
+          // a jump: a second, offset filament and a node ring on the enemy it lands on
+          this.lightning.spawn(e.x0, e.y0 + 0.2, e.z0, e.x1, e.y1 + 0.2, e.z1, L.core, L.body, w * 0.45, 0.18);
+          this.flash(e.x1, e.y1, e.z1, 0.4, 2.2, L.accent, 1.6, 0.22, SPR.RING);
+        }
         this.flash(e.x1, e.y1, e.z1, 1, 2.6, L.body, 2, 0.15, SPR.STAR, 4);
         return;
       }
       case 'death': return this.death(e.x, e.y, e.z, e.type, e.element, e.scale, !!e.fell);
       case 'shatter': return this.shatter(e.x, e.y, e.z, e.scale);
-      case 'muzzle': return this.muzzle(e.x, e.y, e.z, e.element, e.delivery);
+      case 'muzzle': return this.muzzle(e.x, e.y, e.z, e.element, e.delivery, e.dx ?? 0, e.dy ?? 0, e.dz ?? 0, e.size ?? 0.2);
       case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element);
       case 'nova': return this.nova(e.x, e.y, e.z, e.radius, e.element);
       case 'land': {
@@ -773,27 +786,110 @@ export class FxRenderer {
     this.shake += 0.03;
   }
 
-  private muzzle(x: number, y: number, z: number, el: ElementId, d: DeliveryId) {
+  private cuePose = newPose();
+  /** tower-side cues: the tesla prong crackles as it charges, a mortar barrel smokes after a shot */
+  private towerCues(towers: readonly Tower[], dt: number) {
+    if (this.level >= 2) return;
+    const P = this.cuePose;
+    for (const t of towers) {
+      if (t.disabled > 0 || t.wrecked) continue;
+      const d = t.recipe.delivery;
+      if (d !== 'arc' && d !== 'cannon') continue;
+      const rig = MUZZLE[d]!;
+      const L = LOOK[t.recipe.element];
+      if (d === 'arc') {
+        // charge 0..1 across the cooldown; only while it has something to zap (aimTarget)
+        if ((t.aimTarget ?? -1) < 0) continue;
+        const rate = Math.max(0.1, t.stats.rate * (t.overclock ? 2 : 1));
+        const charge = 1 - Math.min(1, Math.max(0, t.cooldown) * rate);
+        if (charge < 0.45 || rnd() > charge * charge * dt * 14) continue;
+        muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, 0, P);
+        // crackles creep from the coil crown out to the prong tip as the charge builds
+        const cx = (P.px + P.x) / 2, cy = P.py + 0.2, cz = (P.pz + P.z) / 2;
+        const a = rnd() * 6.283, r = 0.6 + rnd() * 0.6;
+        const fromTip = rnd() < charge;
+        this.lightning.spawn(fromTip ? P.x : cx, fromTip ? P.y : cy, fromTip ? P.z : cz, cx + Math.cos(a) * r, cy - 0.4 - rnd() * 0.8, cz + Math.sin(a) * r, L.core, L.body, 0.14 + 0.12 * charge, 0.07);
+        this.sprites.add(P.x, P.y, P.z, 0.6 + 0.9 * charge, L.body[0], L.body[1], L.body[2], 0.5 * charge, SPR.GLOW);
+      } else if (t.firing > 0.2 && rnd() < t.firing * dt * 8) {
+        // spent-charge wisp curling off the mortar mouth
+        muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, P);
+        this.alpha.emit(P.x, P.y, P.z, P.dx * 0.5, 0.9, P.dz * 0.5, 1.4, 0.3, 0.9, -0.3, 1.2, C10[0], C10[1], C10[2], 0.35, ALPHA.SMOKE);
+      }
+    }
+  }
+
+  /** sparks thrown along a barrel direction (dx, dy, dz) in a cone of half-angle ~`spread` */
+  private cone(pool: ParticlePool, x: number, y: number, z: number, dx: number, dy: number, dz: number, n: number, spread: number, sLo: number, sHi: number,
+    life: number, s0: number, s1: number, grav: number, drag: number, col: RGB, a: number, mode: number, stretch = 0) {
+    const cnt = Math.max(1, Math.round(n * this.m));
+    for (let i = 0; i < cnt; i++) {
+      const jx = dx + (rnd() - 0.5) * spread * 2, jy = dy + (rnd() - 0.5) * spread * 2, jz = dz + (rnd() - 0.5) * spread * 2;
+      const l = Math.hypot(jx, jy, jz) || 1, sp = sLo + (sHi - sLo) * rnd();
+      pool.emit(x, y, z, jx / l * sp, jy / l * sp, jz / l * sp, life * (0.7 + 0.6 * rnd()), s0, s1, grav, drag, col[0], col[1], col[2], pool === this.add ? a * this.iMul : a, mode, stretch);
+    }
+  }
+
+  /** element flavour on a muzzle: what comes out of the barrel besides light */
+  private muzzleElement(x: number, y: number, z: number, dx: number, dy: number, dz: number, el: ElementId, k: number) {
+    const L = LOOK[el];
+    switch (el) {
+      case 'fire': this.cone(this.add, x, y, z, dx, dy, dz, 3 * k, 0.25, 2, 5, 0.25, 0.5 * k, 0.15, -2, 3, L.body, 1, ADD.FLAME); break;
+      case 'frost': this.cone(this.alpha, x, y, z, dx, dy, dz, 2 * k, 0.4, 1, 2.5, 0.8, 0.4 * k, 1.2 * k, -0.2, 2, [0.75, 0.88, 0.95], 0.4, ALPHA.MIST); break;
+      case 'lightning': if (rnd() < 0.6) this.lightning.spawn(x, y, z, x + dx * 1.6 * k + (rnd() - 0.5), y + dy * 1.6 * k + (rnd() - 0.5), z + dz * 1.6 * k + (rnd() - 0.5), L.core, L.edge, 0.2, 0.08); break;
+      case 'gravity': this.flash(x, y, z, 0.3, 1.6 * k, L.edge, 1.2, 0.18, SPR.LENS); break;
+      case 'poison': this.cone(this.alpha, x, y, z, dx, dy, dz, 2 * k, 0.5, 1, 3, 0.6, 0.12, 0.08, 14, 0.5, [0.25, 0.6, 0.03], 0.95, ALPHA.DROP); break;
+      case 'arcane': this.flash(x, y, z, 0.4, 1.4 * k, L.accent, 1.4, 0.2, SPR.RING); break;
+      case 'gold': if (rnd() < 0.5) this.alpha.emit(x, y, z, dx * 3 + (rnd() - 0.5) * 2, 3, dz * 3 + (rnd() - 0.5) * 2, 0.8, 0.3, 0.3, 16, 0.5, 1.0, 0.5, 0.06, 1, ALPHA.COIN); break;
+    }
+  }
+
+  private muzzle(x: number, y: number, z: number, el: ElementId, d: DeliveryId, dx = 0, dy = 0, dz = 0, size = 0.2) {
     const cap = [90, 50, 25][this.level];
     if (++this.muzzleThisFrame > cap) return;
     const L = LOOK[el];
+    const aimed = dx !== 0 || dy !== 0 || dz !== 0;
     switch (d) {
       case 'bolt':
+        // gatling flash: a short forward tongue + a cone of streaks along the barrel
         this.flash(x, y, z, 0.5, 1.3, L.body, 1.3, 0.06, SPR.STAR, 4);
-        if (rnd() < 0.3 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.body, 1.2, ADD.STREAK, 0.03);
+        if (aimed) {
+          this.flash(x + dx * 0.5, y + dy * 0.5, z + dz * 0.5, 0.35, 0.9, L.core, 1.1, 0.05, SPR.GLOW);
+          if (rnd() < 0.45 * this.m) this.cone(this.add, x, y, z, dx, dy, dz, 2, 0.18, 8, 16, 0.1, 0.08, 0.02, 0, 3, L.body, 1.3, ADD.STREAK, 0.03);
+          if (rnd() < 0.35) this.muzzleElement(x, y, z, dx, dy, dz, el, 0.8);
+        } else if (rnd() < 0.3 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.body, 1.2, ADD.STREAK, 0.03);
         break;
-      case 'cannon':
-        this.flash(x, y, z, 1.2, 4, L.body, 2.4, 0.14, SPR.STAR, 6);
-        this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
+      case 'cannon': {
+        const big = Math.min(2, Math.max(1, size / 0.55));
+        this.flash(x, y, z, 1.2 * big, 4 * big, L.body, 2.4, 0.14, SPR.STAR, 6);
+        if (aimed) {
+          // mortar blast: forward cone of fire, then a smoke ring rolling off the muzzle
+          this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.3, 6, 12, 0.22, 0.45 * big, 0.1, -1, 4, L.accent, 1.3, ADD.FLAME);
+          let px = -dz, pz = dx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+          const qx = dy * pz, qy = dz * px - dx * pz, qz = -dy * px; // second ring axis (dir x p)
+          const n = Math.round(12 * Math.max(0.5, this.m));
+          const smokeC = el === 'fire' ? L.smoke : C10;
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a);
+            const rx = px * ca + qx * sa, ry = qy * sa, rz = pz * ca + qz * sa;
+            const r0 = 0.35 * big, sp = 2.6 * big;
+            this.alpha.emit(x + rx * r0 + dx * 0.2, y + ry * r0 + dy * 0.2, z + rz * r0 + dz * 0.2, rx * sp + dx * 2.2, ry * sp + dy * 2.2 + 0.3, rz * sp + dz * 2.2,
+              1.1 + rnd() * 0.4, 0.45 * big, 1.1 * big, -0.25, 2.2, smokeC[0], smokeC[1], smokeC[2], 0.55, ALPHA.SMOKE);
+          }
+          this.muzzleElement(x, y, z, dx, dy, dz, el, 1.4 * big);
+        } else this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
         this.burst(this.add, x, y, z, 4, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.2, ADD.EMBER);
-        this.shake += 0.01;
+        this.shake += 0.01 * big;
         break;
+      }
       case 'beam':
         this.flash(x, y, z, 1.5, 2.5, L.body, 1.5, 0.12, SPR.GLOW);
         break;
       case 'arc':
+        // the discharge: a hot ball on the prong and short crackles round it
         this.flash(x, y, z, 1, 3, L.body, 2.4, 0.12, SPR.STAR, 6);
-        for (let i = 0; i < 2; i++) this.lightning.spawn(x, y, z, x + (rnd() - 0.5) * 3, y + rnd() * 1.5, z + (rnd() - 0.5) * 3, L.core, L.body, 0.25, 0.1);
+        this.flash(x, y, z, 0.3, 1.6, L.core, 1.6, 0.1, SPR.GLOW);
+        for (let i = 0; i < 3; i++) this.lightning.spawn(x, y, z, x + (rnd() - 0.5) * 2.2 - dx * 0.6, y + rnd() * 1.2, z + (rnd() - 0.5) * 2.2 - dz * 0.6, L.core, L.body, 0.2, 0.1);
+        if (aimed) this.muzzleElement(x, y, z, dx, dy, dz, el, 0.8);
         break;
       case 'nova':
         this.flash(x, y, z, 1.5, 4, L.body, 2, 0.2, SPR.GLOW);
@@ -995,6 +1091,12 @@ export class FxRenderer {
       this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick * onB, L.body[0], L.body[1], L.body[2], 0.9 * I * onB, SPR.STAR, 6, 1, rnd());
       this.sprites.add(b.x1, b.y1, b.z1, w * 5 * onB, L.body[0], L.body[1], L.body[2], 0.2 * I * onB, SPR.GLOW);
       this.sprites.add(b.x0, b.y0, b.z0, w * 2.5, L.body[0], L.body[1], L.body[2], 0.7 * I, SPR.GLOW);
+      if (b.src === 0 || b.src === 1) {
+        // the lens / emitter crystal blazes while it feeds the beam: a capped star that grows with the ramp
+        const pulse = 0.85 + 0.15 * Math.sin(this.time * 18 + i);
+        this.sprites.add(b.x0, b.y0, b.z0, w * (1.6 + 0.8 * Math.min(2, I)) * pulse, L.core[0], L.core[1], L.core[2], Math.min(1.2, 0.6 * I), SPR.STAR, 4, 1, (this.time * 0.5) % 1);
+        if (b.element === 'gravity' || b.element === 'arcane') this.sprites.add(b.x0, b.y0, b.z0, w * 3, L.edge[0], L.edge[1], L.edge[2], 0.5, b.element === 'gravity' ? SPR.LENS : SPR.RING, 0, 1, (this.time * 0.7) % 1);
+      }
       // impact spray
       const k = i & 255;
       this.beamAcc[k] += dt * 50 * I * this.m;

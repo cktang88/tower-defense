@@ -16,7 +16,9 @@ const MINE: DeliveryId[] = ['bolt', 'cannon', 'beam', 'arc'];
 const mat = new THREE.MeshBasicMaterial();
 const pose = newPose;
 
-test('muzzle contract matches the modelled barrel tip at every level', () => {
+test('muzzle contract matches the modelled barrel tip at every level (kit loaded, as in the game)', async () => {
+  const { useNodeAssets } = await import('../tools/structures-scenes/node-assets.mts');
+  await useNodeAssets(THREE);
   for (const d of MINE) for (const lv of [1, 3, 5, 8, 10]) for (const mods of [[], ['giant'], ['giant', 'giant', 'multishot']] as ModId[][]) {
     const r: Recipe = { delivery: d, element: 'fire', mods, when: 'none', what: 'recast' };
     const inst = instantiate(designTower(r, lv), mat, false);
