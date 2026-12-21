@@ -46,8 +46,8 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 - **Hard weakness:** thin lanes and buried foes.
 
 ### Venom: Infect
-- An infected foe sheds half its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
-- The infection lasts until the host dies and grows 20% a second, up to 4 times the dose received (and at most 20 +
+- An infected foe sheds 65% of its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
+- The infection lasts until the host dies and grows 20% a second, up to 6 times the dose received (and at most 20 +
   15% of max HP a second), so the place to infect is the far end of the road.
 - **Hard weakness:** the undead are immune; heavies and bosses shake it off in 5 s and never carry it.
 

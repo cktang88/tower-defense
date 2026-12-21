@@ -28,7 +28,7 @@ export const VERB = {
   // lightning: Conduct
   hop: 5, wireHop: 10, bodiesPerJump: 2, maxCrowdJumps: 6, joltR: 7, joltCd: 1, joltBank: 0.8,
   // venom: Infect
-  shed: 0.5, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 4,
+  shed: 0.65, plagueLife: 1, corpsePlague: 6, incubate: 0.2, incubateMax: 6,
   // gravity: Throw
   shove: 9, shoveCd: 0.5, groundTime: 3, edgeP: 0.35, crush: 0.25, crushHeavy: 3, crushR: 1.8, crushMax: 5,
   // arcane: Rewind
