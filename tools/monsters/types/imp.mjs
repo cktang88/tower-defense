@@ -48,6 +48,7 @@ export default function imp(opt = {}) {
     },
   });
   const dark = mat(0x1a0806, { id: 'dark', r: 0.8 });
+  const barb = mat(0x7a1c12, { id: 'claw', r: 0.45 });
   const horn = mat(0x2a201c, { id: 'horn', r: 0.5, paint: (x, y, z, c) => tint(c, 0xd8c8a8, smooth(0.86, 1.0, y) * 0.8) });
   const eyeM = mat(0xffe040, { id: 'eyeM', e: 2.6, r: 0.3 });
   const claw = mat(0x1c1410, { id: 'claw', r: 0.4 });
@@ -110,10 +111,10 @@ export default function imp(opt = {}) {
   for (let i = 0; i < 4; i++) tail.add(P.cap(tp[i], tp[i + 1], 0.03 - i * 0.005, 0.025 - i * 0.005, { bone: tb[i], mat: skin, k: 0.01 }));
   tail.add(P.fn((x, y, z) => {
     const px = x, py = y - 0.35, pz = z + 0.53;
-const w = 0.085 * clamp((pz + 0.15) / 0.19, 0, 1); // arrowhead: point behind, two swept barbs in front
-    const heart = Math.max(Math.abs(px) - w, pz - 0.04 - Math.abs(px) * 0.55 + 0.02, Math.abs(py) - 0.009) * 0.8;
+const w = 0.046 * clamp((pz + 0.09) / 0.115, 0, 1); // arrowhead: point behind, two swept barbs in front
+    const heart = Math.max(Math.abs(px) - w, pz - 0.02 - Math.abs(px) * 0.55 + 0.01, Math.abs(py) - 0.009) * 0.8;
     return heart;
-  }, [-0.1, 0.33, -0.7, 0.1, 0.37, -0.44], { bone: 'tail_04', mat: skin, k: 0.006 }));
+  }, [-0.1, 0.33, -0.7, 0.1, 0.37, -0.44], { bone: 'tail_04', mat: barb, k: 0.006 }));
   // ---- fire cupped in both hands
   const flames = new Part('flames', { smooth: 0, share: 0.4 });
   flames.pair((s, sd) => {
