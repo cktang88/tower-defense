@@ -444,7 +444,7 @@ export class FxRenderer {
           this.alpha.emit(x + Math.cos(a) * r, y + 0.5, z + Math.sin(a) * r, Math.cos(a) * R * 0.6, 0.6, Math.sin(a) * R * 0.6, 2.8, R * 0.5, R * 1.3, -0.1, 0.8, 0.08, 0.2, 0.02, 0.4, ALPHA.MIST);
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 1.2, ADD.GLOW);
-        this.decal(false, x, gy, z, R * 1.1, L.body, 1.0, 3.5, DGLOW.VENOM);
+        this.decal(false, x, gy, z, R * 1.1, L.body, 0.6, 3.5, DGLOW.VENOM);
         this.decal(true, x, gy - 0.01, z, R * 1.0, C7, 0.8, 4, DDARK.SPLAT);
         break;
       }
@@ -501,7 +501,7 @@ export class FxRenderer {
       default: {
         // flesh: goblins, orcs, ogres, shamans, boss
         const nd = (6 + 6 * s) * (def.kind === 'boss' ? 4 : 1);
-        this.burst(this.alpha, x, cy, z, nd, 2, 5.5 * s, 0.9, 0.5, 0.9, 0.16 * s, 0.12 * s, 16, 0.8, BLOOD, 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, cy, z, nd, 2, 4 + 1.5 * s, 0.9, 0.5, 0.9, 0.09 * s, 0.07 * s, 16, 0.8, BLOOD, 0.95, ALPHA.DROP, 0.025, y);
         this.burst(this.alpha, x, cy, z, 3 * s, 2, 5, 1, 0.8, 1.2, 0.18 * s, 0.14 * s, 20, 0.6, C12, 1, ALPHA.CHUNK, 0, y);
         this.decal(true, x, y + 0.05, z, 0.9 * s * (def.kind === 'boss' ? 2 : 1), C8, 0.85, 6, DDARK.SPLAT);
         if (def.kind === 'boss' || def.kind === 'ogre') {
@@ -591,7 +591,7 @@ export class FxRenderer {
     }
     if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
     if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
-    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 0.8, 2, DGLOW.VENOM);
+    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 0.5, 2, DGLOW.VENOM);
     if (el === 'arcane') this.decal(false, x, y + 0.06, z, R * 0.9, L.body, 1.2, 0.9, DGLOW.RUNE);
     this.shake += 0.03 * R;
   }
@@ -665,7 +665,7 @@ export class FxRenderer {
     const G = LOOK.gold;
     for (let i = 0; i < Math.round(n * Math.max(0.5, this.m)); i++) {
       const a = rnd() * 6.283, sp = 1.5 + rnd() * 2.5;
-      this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.36, 0.36, 22, 0.4, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, y + 0.1);
+      this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.5, 0.5, 22, 0.4, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, y + 0.1);
     }
     this.burst(this.add, x, y + 1.2, z, 6, 1, 3, 1, 0.4, 0.8, 0.5, 0.05, 1, 2, G.accent, 1.8, ADD.STAR);
     this.flash(x, y + 1.2, z, 0.5, 2.2, G.body, 1.6, 0.2, SPR.STAR, 4);
@@ -733,7 +733,7 @@ export class FxRenderer {
       const from = this.rsVecs[this.rsCur], to = this.rsVecs[this.rsCur + 1];
       this.rsCur = (this.rsCur + 2) % this.rsVecs.length;
       from.set(e.x0, e.y0, e.z0); to.set(e.x1, e.y1 + 1, e.z1);
-      const scale = Math.min(4, 1.4 + Math.max(0, e.power) * 0.6);
+      const scale = Math.min(3, 1.1 + Math.max(0, e.power) * 0.4);
       try {
         const h = fx.play(this.rsDef(e.spell, e.element), { from, to, scale, power: e.power, floorY: e.y1 });
         this.rsActive++;

@@ -144,7 +144,7 @@ export class DecalPool {
         If(k.greaterThanEqual(7.5).and(k.lessThan(8.5)), () => {
           // singularity floor vortex: log-spiral arms dragged inward
           const lr = log(r.add(0.02));
-          const arms = pow(sin(a.mul(3).add(lr.mul(5)).add(t.mul(5))).mul(0.5).add(0.5), 3);
+          const arms = pow(sin(a.mul(3).add(lr.mul(5)).add(t.mul(5))).mul(0.5).add(0.5), 5);
           const n = mx_noise_float(vec3(a.mul(1.5), lr.mul(3).add(t.mul(2)), seed));
           const mask = ss(1.0, 0.35, r).mul(ss(0.08, 0.3, r));
           const lip = exp(abs(r.sub(0.3)).mul(-25)).mul(0.6);

@@ -103,7 +103,7 @@ export class FieldRenderer {
         const dens = innerFade.mul(outer).mul(float(0.1).add(fil.mul(stream))).add(exp(rN.mul(-6)).mul(0.6).mul(innerFade));
         const hot = mix(vec3(1, 0.92, 1), body, ss(0.0, 0.45, rN));
         const c = mix(hot, edge, ss(0.4, 1.0, rN));
-        return vec4(c.mul(dens).mul(mix(float(3.2), float(1.6), layer)).mul(B.z), 1);
+        return vec4(c.mul(dens).mul(mix(float(2.2), float(1.1), layer)).mul(B.z), 1);
       })();
       const m = new THREE.Mesh(this.discGeo, mat); m.frustumCulled = false; m.renderOrder = 31;
       this.group.add(m);
@@ -268,15 +268,14 @@ export class FieldRenderer {
         case 'singularity': {
           if (nh >= MAX_HOLES) break;
           // horizon radius: a fraction of the pull radius
-          const hr = Math.max(0.5, R * 0.16);
+          const hr = Math.max(0.5, R * 0.2);
           const ease = grow < 1 ? 1 - Math.pow(1 - grow, 3) : 1;
           const collapse = f.life < 0.25 ? f.life / 0.25 : 1;
           this.holes[nh].set(f.x, f.y + Math.max(1.6, hr * 2.2), f.z, hr);
           this.holeB[nh].set(ease * (0.4 + 0.6 * collapse), seed, env, 0);
           const cy = f.y + Math.max(1.6, hr * 2.2);
-          sprites.add(f.x, cy, f.z, hr * 4.2 * ease, L.edge[0], L.edge[1], L.edge[2], 1.3 * env, SPR.LENS, 0, 1, seed);
-          sprites.add(f.x, cy, f.z, hr * 9, L.body[0], L.body[1], L.body[2], 0.35 * env, SPR.GLOW);
-          glowDecals.add(f.x, gy + 0.02, f.z, R * 1.05, L.body[0], L.body[1], L.body[2], 1.0 * env, DGLOW.VORTEX, 0, time * 0.3, seed);
+          sprites.add(f.x, cy, f.z, hr * 4.2 * ease, L.edge[0], L.edge[1], L.edge[2], 1.0 * env, SPR.LENS, 0, 1, seed);
+          glowDecals.add(f.x, gy + 0.02, f.z, R * 1.05, L.body[0], L.body[1], L.body[2], 0.75 * env, DGLOW.VORTEX, 0, time * 0.3, seed);
           this.dark.add(f.x, gy, f.z, R * 0.9, 0.02, 0.0, 0.04, 0.9 * env, DDARK.VOID);
           // dust sucked off the ground toward the centre
           st.acc += dt * 30 * B * env;
@@ -340,12 +339,12 @@ export class FieldRenderer {
           break;
         }
         case 'venom': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 1.0 * env, DGLOW.VENOM, 0, seed * 6, seed);
+          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.55 * env, DGLOW.VENOM, 0, seed * 6, seed);
           const nc = Math.min(8, Math.max(2, Math.round(R * 0.9)));
           for (let i = 0; i < nc; i++) {
             const h = fract1(seed * 9.1 + i * 0.6180339), h2 = fract1(seed * 5.3 + i * 0.7548776);
             const a = h * 6.283 + time * 0.15 * (h2 - 0.5), rr = Math.sqrt(h2) * R * 0.6;
-            sprites.add(f.x + Math.cos(a) * rr, gy + 0.9 + h * 0.6, f.z + Math.sin(a) * rr, R * (0.9 + h2 * 0.6), L.body[0], L.body[1], L.body[2], 0.4 * env, SPR.CLOUD, 0, 1, h * 10);
+            sprites.add(f.x + Math.cos(a) * rr, gy + 0.9 + h * 0.6, f.z + Math.sin(a) * rr, R * (0.9 + h2 * 0.6), L.edge[0] * 2, L.body[1], L.body[2], 0.16 * env, SPR.CLOUD, 0, 1, h * 10);
           }
           st.acc += dt * R * 4 * B * env;
           while (st.acc >= 1) {

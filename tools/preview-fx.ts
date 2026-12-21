@@ -285,8 +285,62 @@ function grid(): Scene {
   };
 }
 
+// misc: every death type, shatter, gold, level-up, overheat, leak, nova, muzzles
+function misc(): Scene {
+  fx.towerLookup = (id) => ({ x: -10 + id * 10, y: 0, z: -8, muzzleY: 6 });
+  return {
+    cam: [0, 26, 26, 0, 0, -2],
+    setup() {
+      for (let k = 0; k < 4; k++) fire(P({ kind: 'mine', element: (['arcane', 'fire', 'frost', 'poison'] as ElementId[])[k], x: -6 + k * 3, y: 0.1, z: 9, size: 0.5, life: 999 }));
+      for (let k = 0; k < 3; k++) fire(P({ kind: 'familiar', element: (['fire', 'frost', 'arcane'] as ElementId[])[k], x: 8 + k * 2.5, y: 1.5, z: 8, vx: 0.01, size: 0.5, life: 999 }));
+    },
+    tick(_t, dt) {
+      every('deaths', 0.6, dt, () => {
+        for (let k = 0; k < 10; k++) {
+          const el: ElementId = (['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as ElementId[])[k % 7];
+          events.push({ t: 'death', x: -18 + k * 4, y: 0, z: 4, type: k, element: el, scale: 1 });
+        }
+      });
+      every('shat', 0.9, dt, () => events.push({ t: 'shatter', x: -14 + Math.random() * 6, y: 0, z: -2, scale: 1.3 }));
+      every('fell', 0.5, dt, () => events.push({ t: 'death', x: 14, y: 0, z: -2, type: 0, element: 'gravity', scale: 1, fell: true }));
+      every('gold', 0.7, dt, () => events.push({ t: 'gold', x: -4, y: 0, z: -2, amount: 1 + Math.floor(Math.random() * 30) }));
+      every('lvl', 2.5, dt, () => events.push({ t: 'levelup', towerId: 0 }));
+      every('ovh', 3.0, dt, () => events.push({ t: 'overheat', towerId: 1, x: 0, y: 0, z: -10 }));
+      every('leak', 3.5, dt, () => events.push({ t: 'leak', x: 10, y: 0, z: -12, lives: 3 }));
+      every('nova', 1.7, dt, () => events.push({ t: 'nova', x: 6, y: 0, z: -2, radius: 4, element: 'arcane' }));
+      every('mz', 0.25, dt, () => {
+        const d = (['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor'] as const);
+        d.forEach((dl, k) => events.push({ t: 'muzzle', towerId: k, x: -14 + k * 4, y: 6, z: -14, element: 'fire', delivery: dl }));
+      });
+    },
+  };
+}
+
+// stress: thousands of projectiles + explosions to measure FxRenderer.frame() CPU cost
+function stress(n: number): Scene {
+  return {
+    cam: [0, 70, 60, 0, 0, 0],
+    setup() {},
+    tick(_t, dt) {
+      const alive = projectiles.filter((p) => p.active).length;
+      for (let k = alive; k < n; k++) {
+        const kind = k % 5 === 0 ? 'orb' : k % 7 === 0 ? 'shard' : 'bolt';
+        const el: ElementId = (['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as ElementId[])[k % 7];
+        const x = (Math.random() - 0.5) * 80, z = (Math.random() - 0.5) * 60;
+        const a = Math.random() * 6.28;
+        fire(P({ kind, element: el, x, y: 4, z, px: x, py: 4, pz: z, vx: Math.cos(a) * 30, vy: kind === 'orb' ? 8 : -1, vz: Math.sin(a) * 30, size: kind === 'orb' ? 0.5 : 0.2, life: 1 + Math.random(), gen: 3 }));
+      }
+      every('sx', 1 / 40, dt, () => events.push({ t: 'explode', x: (Math.random() - 0.5) * 80, y: 0, z: (Math.random() - 0.5) * 60, element: 'fire', radius: 3 }));
+      every('sd', 1 / 200, dt, () => events.push({ t: 'death', x: (Math.random() - 0.5) * 80, y: 0, z: (Math.random() - 0.5) * 60, type: Math.floor(Math.random() * 10), element: 'fire', scale: 1 }));
+      every('sn', 1 / 300, dt, () => numbers.push({ x: (Math.random() - 0.5) * 80, y: 0, z: (Math.random() - 0.5) * 60, amount: 10 + Math.random() * 100, crit: Math.random() < 0.1, element: 'fire' }));
+    },
+  };
+}
+
 const scenes: Record<string, () => Scene[]> = {
   grid: () => [grid()],
+  misc: () => [misc()],
+  stress: () => [stress(Number(q.get('n') || 3000))],
   gatling: () => [gatling(0, 0)], orbs: () => [orbs(0, 0)], blackhole: () => [blackhole(0, 0)], frost: () => [frost(0, 0)],
   poison: () => [poison(0, 0)], beam: () => [beam(0, 0)], meteor: () => [meteor(0, 0)],
   all: () => [gatling(-34, -16), orbs(0, -18), blackhole(34, -16), frost(-34, 14), poison(0, 14), meteor(34, 14), beam(0, 40)],
@@ -308,7 +362,7 @@ function stepProjectiles(dt: number) {
     if (p.kind === 'orb') p.vy -= 22 * dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     p.age += dt;
-    const hitGround = p.y <= 0.3;
+    const hitGround = p.y <= 0.3 && p.kind !== 'mine';
     if (p.age >= p.life || hitGround) {
       p.active = false;
       const y = Math.max(0, p.y);
@@ -367,8 +421,12 @@ function simStep(dt: number) {
   stepProjectiles(dt);
   stepHorde(dt);
   for (const f of fields) if (f.active) { f.life -= dt; if (f.life <= 0) f.active = false; }
+  const t0 = performance.now();
   fx.frame({ projectiles, fields, beams, events, numbers, dt, time: simTime });
+  frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
+  (window as unknown as { __fxms: number }).__fxms = frameMs;
 }
+let frameMs = 0;
 
 // fast-forward (no rendering) so screenshots land mid-action
 for (let t = 0; t < fastForward; t += 1 / 30) simStep(1 / 30);
@@ -389,6 +447,6 @@ engine.renderer.setAnimationLoop(() => {
   engine.render();
   frames++; fpsT += realDt; fpsN++;
   if (fpsT > 0.5) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; }
-  hud.textContent = `scene=${sceneName} t=${simTime.toFixed(1)} fps=${fps.toFixed(0)} proj=${projectiles.filter((p) => p.active).length} fields=${fields.filter((f) => f.active).length} shake=${fx.shake.toFixed(2)} ${engine.fx ? 'rollshade' : 'fast'}`;
+  hud.textContent = `scene=${sceneName} t=${simTime.toFixed(1)} fps=${fps.toFixed(0)} proj=${projectiles.filter((p) => p.active).length} fields=${fields.filter((f) => f.active).length} shake=${fx.shake.toFixed(2)} fxcpu=${frameMs.toFixed(2)}ms ${engine.fx ? 'rollshade' : 'fast'}`;
   if (frames === 2) (window as unknown as { __ready: boolean }).__ready = true;
 });

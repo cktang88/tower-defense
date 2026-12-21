@@ -26,6 +26,7 @@ export class DamageNumbers {
   private v = new THREE.Vector3();
   cap = 220;
   private dpr = 1;
+  private avg = 10;
 
   constructor(container: HTMLElement, capacity = 320) {
     this.canvas = document.createElement('canvas');
@@ -52,6 +53,11 @@ export class DamageNumbers {
       const d = (n.x - x) ** 2 + (n.z - z) ** 2 + (n.y - y) ** 2 * 0.3;
       if (d < bestD) { bestD = d; best = n; }
     }
+    // under heavy load: drop small non-crit numbers so the screen keeps only the meaningful ones
+    if (!best && !crit && !gold && activeN > this.cap * 0.6) {
+      this.avg = this.avg * 0.98 + amount * 0.02;
+      if (amount < this.avg * 1.5) return;
+    } else this.avg = this.avg * 0.98 + amount * 0.02;
     if (best) {
       best.amount += amount; best.pop = 1; best.age = Math.min(best.age, 0.12);
       return;

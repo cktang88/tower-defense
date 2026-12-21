@@ -1,0 +1,18 @@
+# Credits
+
+Third-party code, techniques and assets used in Cataclysm Foundry. Add your entry when you port or adapt something.
+
+## Spell VFX (`src/render/fx/`)
+
+Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
+
+- **VFX Shots 2 / VFXPlayground2Gen2ThreeJS** — MIT, © 2026 mohamedachrefelouafi.
+  "Event Horizon" black hole (photon-ring fresnel rim, Keplerian-sheared accretion disc bands, infall streaks),
+  "Tempest Crown" lightning (branching growth, crossed-strip ribbons), ground decals and shockwave ideas.
+  Used in `fields.ts`, `lightning.ts`, `ribbons.ts`, `decals.ts`.
+- **spell-vfx-pack** — MIT, © 2026 Techartist. Closed-form "age formula" GPU particles (drag + gravity, no
+  simulation), camera-facing glow cores with halos and star rays, torn shockwave rings.
+  Used in `particles.ts`, `sprites.ts`, `decals.ts`.
+- **rollshade** 0.6 — MIT, © 2026 tsuyatt (npm dependency). Big cinematic casts (`cast` events) are played through
+  `engine.fx`; includes psrdnoise (MIT, Stefan Gustavson and Ian McEwan).
+- **tslfx** — MIT, © 2024 Verekia. Reference for TSL shape/SDF patterns.
