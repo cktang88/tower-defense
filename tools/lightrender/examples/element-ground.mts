@@ -10,6 +10,8 @@ export default async (THREE: typeof T) => {
   const map0 = generateMap(Number(process.env.LR_SEED || 3), biome);
   const at = Number(process.env.LR_S ?? 70), p = { x: 0, z: 0, tx: 0, tz: 0 };
   pathPoint(map0.paths[0], at, p);
+  const br = process.env.LR_BRIDGE ? map0.bridges[Number(process.env.LR_BRIDGE) - 1] : null; // LR_BRIDGE=1: on the deck of the first bridge
+  if (br) { p.x = br.x; p.z = br.z; }
   process.env.LR_TARGET ??= `${p.x},${p.z}`;
   const base = await env(THREE);
   const { Surface } = await import('../../../src/sim/surface.ts');
@@ -28,7 +30,9 @@ export default async (THREE: typeof T) => {
   }
   let t = 0;
   const run = (to: number) => { while (t < to) { S.update(1 / 30, rnd); t += 1 / 30; ground.update(S, 1 / 30, 1); } elementTime.value = 4 + t; sprites?.update(ground, base.camera, 1 / 30); };
+  const deck = (u: number, r: number, f: (k: number) => void) => { const x0 = br!.x + Math.sin(br!.angle) * u, z0 = br!.z + Math.cos(br!.angle) * u; for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) if (x * x + z * z <= r * r) f(S.cell(x0 + x, z0 + z)); };
   const lay = () => {
+    if (br) { deck(-8, 3.5, (k) => S.ignite(k, 9, 1)); deck(0, 3.5, (k) => S.glaze(k, 1)); deck(8, 3.5, (k) => S.shed(k, 5, 6, 1)); return; }
     disc(at - 24, 3, 4, (k) => S.ignite(k, 30, 1));
     disc(at - 6, 0, 5, (k) => S.glaze(k, 1));
     disc(at + 9, -1, 4.5, (k) => S.shed(k, 5, 6, 1));

@@ -7,6 +7,7 @@ import type { FxEvent } from '../../sim/types';
 import { InstPool } from '../horde/pool';
 import { ModelBuilder, cyl, ellip, torus, xf } from '../horde/geo';
 import { coinGeometry, Flyers, gemMaterial, GRAVITY } from './flyers';
+import { crowd } from '../horde/crowd';
 import { MARK, type Marks } from './marks';
 
 type N = any;
@@ -75,7 +76,7 @@ export class GoldFx {
     const n = this.sacks.count;
     if (!this.sacks.ensure(n)) return;
     this.sacks.count++;
-    const A = this.sacks.data, o = n * 8, s = Math.min(1.5, 0.75 + H * 0.12) * (0.75 + Math.min(0.75, 0.13 * Math.log(1 + carry)));
+    const A = this.sacks.data, o = n * 8, s = Math.min(1.5, 0.75 + H * 0.12) * (0.7 + Math.min(0.6, 0.12 * Math.log(1 + carry))) * (1 - 0.25 * crowd.packed(x, z));
     const back = R * 0.3, sx = Math.sin(yaw), sz = Math.cos(yaw), jog = Math.sin(phase * 2) * 0.05 * s;
     A[o] = x - sx * back; A[o + 1] = y + H * 0.74 + jog; A[o + 2] = z - sz * back; A[o + 3] = yaw + Math.PI + Math.sin(phase) * 0.12;
     A[o + 4] = s; A[o + 5] = s; A[o + 6] = 1; A[o + 7] = 0;

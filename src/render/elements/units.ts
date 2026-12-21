@@ -6,6 +6,7 @@ import type { Statues } from './statues';
 import { MARK, type Marks } from './marks';
 import type { GoldFx } from './gold';
 import type { Moments } from './moments';
+import { crowd } from '../horde/crowd';
 import type { TraitProps } from './props';
 
 /** sim arrays that World has and the plain HordeView (test fakes, previews) may lack */
@@ -64,7 +65,7 @@ export class ElementUnits implements UnitSink {
       this.marks.add(MARK.FURYRING, x, v.eY[i] + 0.1, z, 0, Math.max(mn * 2, R * 3.1), 0, k);
       if (this.nFury++ < 160) this.marks.add(MARK.FURY, x, y, z, (i * 0.618) % 1, Math.max(mn * 2.2, R * 3.4), H * 1.65, k, R * 0.8);
     }
-    if (v.eRewound?.[i] && dist < 110 && this.nGlyph++ < 90) { const g = Math.max(mn, 0.75); this.marks.add(MARK.GLYPH, x, y + H + 0.55 + g * 0.4, z, 0, g, g * 1.25, 1); }
+    if (v.eRewound?.[i] && dist < 110 && (i * 0.618) % 1 > crowd.packed(x, z) * 0.65 && this.nGlyph++ < 90) { const g = Math.max(mn, 0.75); this.marks.add(MARK.GLYPH, x, y + H + 0.55 + g * 0.4, z, 0, g, g * 1.25, 1); }
     if ((v.eGround?.[i] ?? 0) > 0) this.marks.add(MARK.CHEVRON, x, y + H + 0.9, z, 0, Math.max(mn * 1.3, 1.4), Math.max(mn * 1.6, 1.9), 1);
     if ((v.eCarry?.[i] ?? 0) > 0) this.gold.sack(x, y, z, yaw, H, R, v.eCarry![i], v.eAnim[i]);
   }

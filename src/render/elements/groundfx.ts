@@ -9,6 +9,7 @@ import { SURF_N, cellX } from '../../sim/surface';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
 import { ModelBuilder, shard, xf } from '../horde/geo';
+import { crowd } from '../horde/crowd';
 import { ss, addGain } from '../fx/tslutil';
 import { elementTime, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
 
@@ -173,22 +174,22 @@ export class GroundFx {
       const w = e[3] * cx + e[7] * y + e[11] * cz + e[15];
       if (w < 1 || Math.abs(e[0] * cx + e[4] * y + e[8] * cz + e[12]) > w * 1.1 + 6 || Math.abs(e[1] * cx + e[5] * y + e[9] * cz + e[13]) > w * 1.1 + 6) continue;
       const h = hash01(k, 1), h2 = hash01(k, 2), h3 = hash01(k, 3), jx = cx + (h - 0.5) * 1.7, jz = cz + (h2 - 0.5) * 1.7;
-      const pick = hash01(k, 9);
+      const pick = hash01(k, 9), pk = crowd.packed(cx, cz); // among a packed crowd everything stays below the shoulders
       if (f > 0.02) {
         this.n[0]++;
         if (pick < keep[0]) {
           // most cells burn low; one in four throws a tall tongue
-          const tall = h3 > 0.72 ? 1.5 : 0.8 + h3 * 0.4, s = 0.45 + 0.55 * f, kf = Math.min(1, f * 1.4);
+          const tall = (h3 > 0.72 ? 1.5 : 0.8 + h3 * 0.4) * (1 - 0.5 * pk), s = (0.45 + 0.55 * f) * (1 - 0.2 * pk), kf = Math.min(1, f * 1.4);
           this.put(S, jx, y - 0.1, jz, h * 7 + h2, (1.9 + h2 * 0.8) * s, 2.3 * tall * s, G.FLAME, kf);
-          if (keep[0] >= 1 && h2 > 0.35) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.3 * s, 1.3 * s, G.FLAME, kf);
+          if (keep[0] >= 1 && h2 > 0.35 && pk < 0.4) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.3 * s, 1.3 * s, G.FLAME, kf);
         }
       }
-      if (fog > 0.02) { this.n[1]++; if (pick < keep[1]) this.put(S, jx, y + 0.4, jz, h * 3 + h3, 4.2 + h2 * 1.6, 2.6, G.STEAM, fog); }
+      if (fog > 0.02) { this.n[1]++; if (pick < keep[1]) this.put(S, jx, y + 0.4, jz, h * 3 + h3, 4.2 + h2 * 1.6, 2.6 - 1.6 * pk, G.STEAM, fog * (1 - 0.6 * pk)); }
       if (q > 0.02) {
         this.n[2]++;
         if (pick < keep[2]) {
           this.put(S, jx, y + 0.05, jz, h, 0.5 + h2 * 0.45, 0, G.BLISTER, q);
-          if (h3 > 0.62) this.put(S, cx, y + 0.3, cz, h2 * 3, 2.2 + h * 1.1, 1.6, G.FUME, q);
+          if (h3 > 0.62 + 0.3 * pk) this.put(S, cx, y + 0.3, cz, h2 * 3, 2.2 + h * 1.1, 1.6, G.FUME, q);
         }
       }
       if (ic > 0.02 && h3 > 0.55) { this.n[3]++; if (pick < keep[3]) { const s = (0.55 + h2 * 0.75) * ic; this.put(C, jx, y - 0.05, jz, h * 6.28, s * 1.15, s, 0, h); } }

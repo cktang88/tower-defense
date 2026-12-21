@@ -1,0 +1,18 @@
+// How packed the horde stands, for effects that must not bury it: ground foes counted in 4 m cells as they are drawn.
+// Reads give the count of the previous frame, so the order foes are drawn in does not matter.
+const N = 64, CELL = 4, HALF = (N * CELL) / 2;
+
+export class CrowdGrid {
+  private cur = new Uint16Array(N * N); private last = new Uint16Array(N * N);
+  private k(x: number, z: number) { return Math.min(N - 1, Math.max(0, Math.floor((z + HALF) / CELL))) * N + Math.min(N - 1, Math.max(0, Math.floor((x + HALF) / CELL))); }
+  begin() { const t = this.last; this.last = this.cur; this.cur = t; t.fill(0); }
+  add(x: number, z: number) { this.cur[this.k(x, z)]++; }
+  /** foes in this spot's 4 x 4 m cell last frame, itself included */
+  at(x: number, z: number) { return this.last[this.k(x, z)]; }
+  /** the same, reaching over cell borders: the most crowded of the four corners 2 m away */
+  packedNear(x: number, z: number) { return Math.max(this.packed(x - 2, z - 2), this.packed(x + 2, z - 2), this.packed(x - 2, z + 2), this.packed(x + 2, z + 2)); }
+  /** 0 in the open (up to 3 foes in the cell) .. 1 packed (10 and more) */
+  packed(x: number, z: number) { return Math.min(1, Math.max(0, (this.at(x, z) - 3) / 7)); }
+}
+/** the running game's horde (written by HordeRenderer) */
+export const crowd = new CrowdGrid();

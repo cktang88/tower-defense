@@ -12,6 +12,7 @@ import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel, l
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
 import { StatusFx } from './statusfx';
+import { crowd } from './crowd';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -307,6 +308,7 @@ export class HordeRenderer {
     const cx = cam.x, cy = cam.y, cz = cam.z;
     const st = this.status;
     st.begin(cx, cz);
+    crowd.begin();
     this.elements?.beginUnits(this.engine.camera);
     for (let i = 0; i < n; i++) {
       const alive = v.eAlive[i] === 1;
@@ -402,6 +404,7 @@ export class HordeRenderer {
         B[q + 4] = R * 1.7; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
       if (!alive) continue;
+      if (hov === 0) crowd.add(x, z);
       if (st.active(v, i)) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         st.consider(i, x, y + hov, z, yaw, Hh, R, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz));

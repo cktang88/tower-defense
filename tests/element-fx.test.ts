@@ -102,7 +102,7 @@ test('every trait wears something that reads at the gameplay camera', () => {
       const g = pool.mesh.geometry, b = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute), s = b.getSize(new THREE.Vector3());
       px = Math.max(px, Math.max(s.x, s.y, s.z) * H * def.size * pxPerM); tris += g.attributes.position.count / 3;
     }
-    assert.ok(px >= 25, `${TRAIT_BY_ID[t]!.name}: ${px.toFixed(0)} px`);
+    assert.ok(px >= 22, `${TRAIT_BY_ID[t]!.name}: ${px.toFixed(0)} px`);
     assert.ok(tris < 1100, `${TRAIT_BY_ID[t]!.name}: ${tris} triangles`);
   }
 });

@@ -4,6 +4,8 @@
 // Props ride the skeleton: the near ones follow their joint every frame, the rest sit where their kind's walk holds it.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { MAX_ENEMIES } from '../../sim/types';
+import { crowd } from '../horde/crowd';
 import { InstPool } from '../horde/pool';
 import { ModelBuilder, box, cloth, cone, cyl, ellip, horn, lathe, shard, torus, xf, type V3 } from '../horde/geo';
 import type { BodySource } from './ghosts';
@@ -16,12 +18,12 @@ const IRON = { c: 0x5c626c, r: 0.45, m: 0.5 }, DARK = { c: 0x2b2a30, r: 0.7 }, W
 // every prop is modelled for a body 1 m tall, +z forward. back / head / foot props hang from their anchor at the origin
 function wetHide(b: ModelBuilder) {
   const hide = { c: 0x2c7690, r: 0.12 }, fur = { c: 0x6f9fb5, r: 0.5 };
-  b.add(xf(cloth(0.64, 0.64, -0.1, 6, 4, 0.35, 3, 0.03), [0, 0.07, -0.05], [0.24, Math.PI, 0]), hide, { grad: 0.35, jit: 0.1 });
-  b.add(xf(torus(0.13, 0.07, 6, 12), [0, 0.03, 0.06], [Math.PI / 2 + 0.35, 0, 0], [1.55, 1, 0.85]), fur, { jit: 0.12 });
-  for (let i = 0; i < 6; i++) b.add(xf(ellip(0.028, 0.055, 0.028, 5, 4), [-0.28 + i * 0.112, -0.47 - (i % 2) * 0.06, -0.22]), { c: 0x9fe4ff, r: 0.05, e: 0.5 });
+  b.add(xf(cloth(0.52, 0.54, -0.08, 6, 4, 0.35, 3, 0.03), [0, 0.07, -0.05], [0.24, Math.PI, 0]), hide, { grad: 0.35, jit: 0.1 });
+  b.add(xf(torus(0.115, 0.055, 6, 12), [0, 0.03, 0.06], [Math.PI / 2 + 0.35, 0, 0], [1.55, 1, 0.85]), fur, { jit: 0.12 });
+  for (let i = 0; i < 6; i++) b.add(xf(ellip(0.028, 0.055, 0.028, 5, 4), [-0.22 + i * 0.088, -0.38 - (i % 2) * 0.06, -0.22]), { c: 0x9fe4ff, r: 0.05, e: 0.5 });
 }
 function shovel(b: ModelBuilder) {
-  b.withFrame([0, 0.05, -0.1], [0.1, 0, 0.62], () => {
+  b.withFrame([0, 0.0, -0.1], [0.1, 0, 0.62], () => {
     b.add(xf(cyl(0.028, 0.028, 0.95, 6), [0, -0.5, 0]), WOOD);
     b.add(xf(box(0.24, 0.3, 0.05, 0.02), [0, 0.56, 0]), { c: 0xb9c2cc, r: 0.3, m: 0.5 });
     b.add(xf(cone(0.12, 0.12, 4), [0, 0.7, 0], [0, Math.PI / 4, 0], [1.35, 1, 0.3]), { c: 0xb9c2cc, r: 0.3, m: 0.5 });
@@ -39,7 +41,7 @@ function insulator(b: ModelBuilder) {
   const clay = { c: 0xf2e6cc, r: 0.18 };
   b.add(xf(cyl(0.03, 0.025, 1.0, 6), [0, -0.3, -0.08]), DARK);
   b.add(xf(box(0.3, 0.05, 0.06), [0, 0, -0.04]), STRAP);
-  for (let i = 0; i < 4; i++) b.add(xf(lathe([[0.03, 0.09], [0.075, 0.075], [0.2 - i * 0.02, 0.0], [0.19 - i * 0.02, -0.025], [0.05, 0.01]], 10), [0, 0.2 + i * 0.12, -0.08]), clay, { grad: 0.25, jit: 0.03 });
+  for (let i = 0; i < 4; i++) b.add(xf(lathe([[0.03, 0.09], [0.075, 0.075], [0.145 - i * 0.012, 0.0], [0.138 - i * 0.012, -0.02], [0.05, 0.01]], 10), [0, 0.2 + i * 0.12, -0.08]), clay, { grad: 0.25, jit: 0.03 });
   b.add(xf(ellip(0.055, 0.055, 0.055, 7, 5), [0, 0.72, -0.08]), { c: 0xd87a38, r: 0.3, m: 0.4 });
   for (let i = 0; i < 4; i++) b.add(xf(torus(0.07, 0.018, 4, 9), [0, -0.24 + i * 0.05, -0.08], [Math.PI / 2, 0, 0]), { c: 0xd87a38, r: 0.3, m: 0.4 });
 }
@@ -52,8 +54,8 @@ function ballAndChain(b: ModelBuilder) {
 }
 function plagueMask(b: ModelBuilder) {
   const bone = { c: 0xeadfc2, r: 0.6 };
-  b.add(xf(lathe([[0.36, 0], [0.37, 0.015], [0.16, 0.05], [0.15, 0.2], [0.1, 0.23], [0, 0.235]], 11), [0, 0.02, -0.02], [-0.08, 0, 0]), { c: 0x1d1a20, r: 0.85 }, { jit: 0.12 });
-  b.add(xf(cyl(0.16, 0.155, 0.05, 11), [0, 0.065, -0.02], [-0.08, 0, 0]), { c: 0x93b52a, r: 0.8 });
+  b.add(xf(lathe([[0.25, 0], [0.26, 0.015], [0.14, 0.045], [0.13, 0.2], [0.09, 0.23], [0, 0.235]], 11), [0, 0.02, -0.02], [-0.08, 0, 0]), { c: 0x1d1a20, r: 0.85 }, { jit: 0.12 });
+  b.add(xf(cyl(0.142, 0.138, 0.05, 11), [0, 0.065, -0.02], [-0.08, 0, 0]), { c: 0x93b52a, r: 0.8 });
   b.add(horn([[0, -0.08, 0.12], [0, -0.1, 0.27], [0, -0.17, 0.4], [0, -0.27, 0.46]], 0.1, 0.015, 7, 7), bone, { jit: 0.05 });
   for (const s of [-1, 1]) b.add(xf(cyl(0.05, 0.05, 0.03, 8), [s * 0.085, -0.06, 0.14], [Math.PI / 2, 0, s * -0.3]), { c: 0x7fe03a, r: 0.1, e: 0.7 });
 }
@@ -102,7 +104,7 @@ interface PropDef { build: (b: ModelBuilder) => void; at: Anchor; size: number }
 export const TRAIT_PROPS: PropDef[][] = [
   [],
   [{ build: wetHide, at: 'back', size: 1.05 }],
-  [{ build: shovel, at: 'back', size: 1.0 }, { build: boot, at: 'feet', size: 1.0 }],
+  [{ build: shovel, at: 'back', size: 0.85 }, { build: boot, at: 'feet', size: 1.0 }],
   [{ build: insulator, at: 'back', size: 0.95 }],
   [{ build: ballAndChain, at: 'ground', size: 1.0 }],
   [{ build: plagueMask, at: 'head', size: 0.95 }],
@@ -186,6 +188,8 @@ export class TraitProps {
   }
   begin() { this.ridden = 0; for (const l of this.pools) for (const p of l) p.pool.count = 0; }
   commit() { for (const l of this.pools) for (const p of l) p.pool.commit(); }
+  /** eased 0..1 per slot: 0 full size, 1 pack size */
+  private slim = new Float32Array(MAX_ENEMIES);
 
   private put(pool: InstPool, x: number, y: number, z: number, s: number, q: THREE.Quaternion) {
     const n = pool.count;
@@ -205,7 +209,7 @@ export class TraitProps {
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     _y.setFromAxisAngle(UP, yaw);
     for (const { def, pool } of L) {
-      const s = H * def.size;
+      const s = H * def.size * (1 - slim * (1 - PACK_SIZE[def.at]));
       if (def.at === 'ground') { this.put(pool, x, y, z, s, _y); continue; }
       const two = def.at === 'feet' ? 2 : 1;
       for (let f = 0; f < two; f++) {
@@ -215,6 +219,7 @@ export class TraitProps {
           else {
             let r = rig.rest.get(key);
             if (!r) { poseAnchor(rig, a, this.poseRow?.(slot) ?? 0, _p, _q); rig.rest.set(key, r = { p: _p.clone(), q: _q.clone() }); }
+    const goal = (slot * 0.618034) % 1 < PACK_FULL ? 0 : crowd.packed(x, z), slim = (this.slim[slot] += (goal - this.slim[slot]) * 0.08);
             _p.copy(r.p); _q.copy(r.q);
           }
           _p.multiplyScalar(rig.k * H);

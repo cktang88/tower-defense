@@ -13,6 +13,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import { InstPool } from './pool';
+import { crowd } from './crowd';
 import { hordeTime } from './material';
 import { ss, addGain } from '../fx/tslutil';
 
@@ -28,7 +29,7 @@ export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5,
 /** units that get the full effect set (biggest on screen first) */
 export const FULL_UNITS = 40;
 /** units beyond the full set that still get one cue sprite per status */
-export const CUE_UNITS = 320;
+export const CUE_UNITS = 640;
 /** hard cap on status sprites per frame */
 export const SPRITE_CAP = 3072;
 
@@ -326,9 +327,11 @@ export class StatusFx {
   end(v: HordeView, time: number): void {
     const t0 = performance.now();
     for (let k = 0; k < this.heapN; k++) { this.fullAt[this.heap[k]] = this.frame; this.emit(v, this.heap[k], time, true); this.stats.full++; } // the big ones never lose out to the cap
+    // more foes than cues: an even, stable sample of the whole lane carries them, not whoever spawned first
+    const share = (CUE_UNITS * 0.95) / Math.max(CUE_UNITS * 0.95, this.candN - this.heapN);
     for (let c = 0; c < this.candN; c++) {
       const i = this.cand[c];
-      if (this.fullAt[i] === this.frame) continue;
+      if (this.fullAt[i] === this.frame || hash2(i, 3) > share) continue;
       if (this.stats.cue < CUE_UNITS && this.score[i] > 0.015 && this.pool.count < SPRITE_CAP - 64) { this.emit(v, i, time, false); this.stats.cue++; }
     }
     this.stats.sprites = this.pool.count;
@@ -361,6 +364,10 @@ export class StatusFx {
     };
     const sd = (salt: number): number => hash2(i * 7 + 3, salt);
     const big = Hh; // effect counts scale with the rendered height
+    // in a pack the signs of the small ones shrink and thin out, so the foes stay on top of their own statuses
+    const pk = Hh < 4.5 ? crowd.packed(x, z) : 0;
+    if (pk > 0.3 && full) full = hash2(i, 7) > pk;
+    else if (pk > 0.3 && hash2(i, 7) < pk * 0.2) return;
 
     // ---- vulnerable / enraged: ground sigils (one sprite: always, at any LOD)
     if ((v.eVuln?.[i] ?? 0) > 0) this.put(SFX.SIGIL, x, v.eY[i] + 0.07, z, sd(1), R * 3.0, 0, 1, 0, 0, 0, 0);
@@ -370,7 +377,7 @@ export class StatusFx {
     const burn = v.eBurn[i];
     if (burn > 0) {
       const k = Math.min(1, 0.55 + burn * 0.2);
-      const fw = Math.max(mn, Math.min(1.7, 0.45 + Hh * 0.15)), fh = fw * 2.3;
+      const fw = Math.max(mn, Math.min(1.7, 0.45 + Hh * 0.15)), fh = fw * (2.3 - 0.9 * pk);
       const n = full ? Math.max(4, Math.min(18, Math.round(2 + big * 1.8))) : 1;
       for (let f = 0; f < n; f++) {
         // from the feet to the shoulders, the crown last; flames shrink a little as they climb
@@ -454,7 +461,7 @@ export class StatusFx {
       const n = full ? Math.min(7, Math.round(1 + bleed * 0.5 + big * 0.12)) : 1;
       for (let d = 0; d < n; d++) {
         at(600 + d, 0.35 + 0.4 * hash2(i, 610 + d), 1.6);
-        this.put(SFX.BLOOD, pt[0], pt[1], pt[2], sd(600 + d), 0.24 + Hh * 0.02, pt[1] - v.eY[i], 1);
+        this.put(SFX.BLOOD, pt[0], pt[1], pt[2], sd(600 + d), Math.max(mn * 0.5, 0.24 + Hh * 0.02), pt[1] - v.eY[i], 1);
       }
       this.put(SFX.SPLAT, x + Math.sin(camA) * R * 0.6, v.eY[i] + 0.06, z + Math.cos(camA) * R * 0.6, sd(630), Math.min(2.6, R * (1.1 + 0.09 * bleed)), 0, 1);
     }
@@ -472,7 +479,7 @@ export class StatusFx {
       const wy = y + Hh * 0.45;
       for (let d = 0; d < n; d++) {
         const h = hash2(i, 500 + d);
-        this.put(SFX.DEBRIS, x, wy + (h - 0.5) * Hh * 0.4, z, sd(500 + d), 0.12 + Hh * 0.02, 0, 1, R * (0.9 + h * 0.45), Hh * 0.12, 0, (1.6 + h * 1.4) * (d & 1 ? 1 : -1));
+        this.put(SFX.DEBRIS, x, wy + (h - 0.5) * Hh * 0.4, z, sd(500 + d), Math.max(mn * 0.42, 0.12 + Hh * 0.02), 0, 1, R * (0.9 + h * 0.45), Hh * 0.12, 0, (1.6 + h * 1.4) * (d & 1 ? 1 : -1));
       }
       if (full) this.put(SFX.SWIRL, x, v.eY[i] + 0.08, z, sd(520), R * 2.6, 0, 1);
     }

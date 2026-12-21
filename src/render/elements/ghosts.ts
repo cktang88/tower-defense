@@ -2,6 +2,7 @@
 // and dissolving into rising slices of violet light. One draw per monster kind, and only while one is alive.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { ENEMY_TYPES } from '../../sim/enemies';
 import { InstPool } from '../horde/pool';
 import { animSkin } from '../horde/anim/skin';
 import { ss } from '../fx/tslutil';
@@ -50,21 +51,40 @@ export class Ghosts {
     if (this.live.length >= 32) this.live.shift();
     this.live.push({ t: type, x, y, z, yaw, scale, row, age: 0, seed: Math.random() });
   }
+  private pool(t: number): InstPool | null {
+    let p = this.pools.get(t);
+    if (!p) {
+      const src = this.source?.(t);
+      if (!src) return null;
+      p = new InstPool(src.geom, ['iPos', 'iSt', 'iAnim'], ghostMaterial(src), 8);
+      p.mesh.renderOrder = 6; p.mesh.name = 'rewind-ghosts';
+      this.pools.set(t, p); this.scene.add(p.mesh);
+    }
+    return p;
+  }
+  /** shaders are built ahead, one kind every few frames once the models are in: the first rewind must not hitch */
+  private warmed = 0; private tick = 0;
+  private prewarm() {
+    if (this.tick++ % 5) return;
+    const p = this.pool(this.warmed);
+    if (!p) { if (this.source?.(0) || this.tick > 5000) this.warmed++; return; } // models still loading, or a kind without one
+    this.warmed++;
+    p.data.fill(0, 0, 12); p.count = 1; p.commit(); // one instance of size 0
+  }
+
   update(dt: number) {
-    if (!this.live.length) return;
+    if (!this.live.length) {
+      if (this.warmed < ENEMY_TYPES.length) this.prewarm();
+      else if (this.warmed++ === ENEMY_TYPES.length) for (const p of this.pools.values()) { p.count = 0; p.commit(); }
+      return;
+    }
     for (const p of this.pools.values()) p.count = 0;
     let w = 0;
     for (const g of this.live) {
       if ((g.age += dt) >= LIFE) continue;
       this.live[w++] = g;
-      let p = this.pools.get(g.t);
-      if (!p) {
-        const src = this.source?.(g.t);
-        if (!src) continue;
-        p = new InstPool(src.geom, ['iPos', 'iSt', 'iAnim'], ghostMaterial(src), 8);
-        p.mesh.renderOrder = 6; p.mesh.name = 'rewind-ghosts';
-        this.pools.set(g.t, p); this.scene.add(p.mesh);
-      }
+      const p = this.pool(g.t);
+      if (!p) continue;
       const n = p.count;
       if (!p.ensure(n)) continue;
       p.count++;
