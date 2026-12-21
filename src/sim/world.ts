@@ -1703,6 +1703,15 @@ export class World implements HordeView {
     return L && L.recipe.delivery === 'prism' && !(L.disabled > 0) ? L : null;
   }
 
+  private sees(L: Tower) { const i = L.lensTarget ?? -1; return i >= 0 && this.eAlive[i] === 1; }
+  /** the lens after `L` for a shot in flight, or null when `L` should fire because nothing further along sees a foe */
+  private passOn(L: Tower, passed: number): Tower | null {
+    const next = passed < MAX_LENSES ? this.liveLens(L.link) : null;
+    if (!next || !this.sees(L)) return next;
+    let N: Tower | null = next;
+    for (let k = passed; N && k < MAX_LENSES; k++) { if (this.sees(N)) return next; N = this.liveLens(N.link); }
+    return null;
+  }
   /** The route a tower fires along: its lenses in order and the last lens's target; null if the circuit has no target. */
   routeOf(t: Tower) {
     const first = this.liveLens(t.link);
@@ -1715,6 +1724,8 @@ export class World implements HordeView {
       if (!N || ls.includes(N) || N === t) break;
       ls.push(N); L = N;
     }
+    // the furthest lens that sees a foe fires, so a chain covers every kill zone along it
+    while (!this.sees(L)) { ls.pop(); if (!ls.length) return null; L = ls[ls.length - 1]; }
     const tg = L.lensTarget ?? -1;
     const R = this.routeRes;
     R.first = first; R.last = L; R.target = tg;
@@ -1892,7 +1903,7 @@ export class World implements HordeView {
     L.xp += LENS_XP;
     this.checkLevel(L);
     const speed = Math.max(p.lobbed ? t.stats.speed : p.speed0, 10) * lens.speedMul;
-    const next = p.lensN < MAX_LENSES ? this.liveLens(L.link) : null;
+    const next = this.passOn(L, p.lensN);
     // fan out: Fracture / Volley in the lens make copies at FAN_SHARE, Mitosis a full-strength twin
     const shots = this.fanBuf; shots.length = 0; shots.push(p);
     if (lens.fan > 1) { p.damage *= FAN_SHARE; for (let k = 1; k < lens.fan; k++) shots.push(this.cloneShot(t, p)); }

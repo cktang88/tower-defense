@@ -86,7 +86,7 @@ built for it."
    so each target takes Steam (+30% damage).
 4. You route the ridge Prism into a second Prism by the bridge, holding Detonator and Lightning. The shards now
    explode, chain, and stun.
-5. You built no new gun, and the one gatling now covers two kill zones.
+5. You built no new gun, and the one gatling now covers two kill zones: the furthest lens that sees a foe fires.
 
 **Risks.**
 - *Readability.* Shots fly *away* from enemies first. Mitigation:
@@ -223,7 +223,7 @@ moves a gun's killing zone without moving the gun. One decides the place; the ot
 **When a routed tower fires**
 - The *head* of the route is the lens's own target. The lens picks a target with its own targeting mode, and you can
   set that mode.
-- If the circuit has no target, the source fires directly as usual. Routing never leaves a gun idle.
+- The furthest lens that sees a foe fires. If none does, the source fires directly as usual, so routing never leaves a gun idle.
 
 **What happens at each lens**
 1. **Element.** The shot takes the lens's element, and its old element becomes the second element, so a shot carries
@@ -283,12 +283,12 @@ moves a gun's killing zone without moving the gun. One decides the place; the ot
 
 ---
 
-## B, Corpse Strata (headline pillar): design v1
+## B, Corpse Strata (headline pillar): design v2
 
-**In one line.** The dead stay where they fall and become the ground the next rank walks on, so the place you kill is
-the map you fight on next.
+**In one sentence.** The dead pile up, the pile holds the horde back, then it bursts.
 
-Status: design only, not built. Numbers are starting points for tuning.
+Status: a simulation prototype (`src/sim/strata.ts`), off by default (`World.strata.on`). It has no art and no controls
+yet, and gets none until it passes the gate below. v1 had many more rules; the design judge's review cut it to this.
 
 ### What already exists
 
@@ -296,138 +296,54 @@ Status: design only, not built. Numbers are starting points for tuning.
 |---|---|---|
 | **Starship Troopers: Extermination** (2024, base-defence shooter) | Bodies persist and stack, block sight and movement, and become **ramps over base walls**; explosives clear them [src: store description and several reviews] | "Corpses ramp over your wall" is **not new**. It is the closest precedent and we do not claim it |
 | World War Z (2019) | *Living* zombies climb each other up a wall; explosives scatter the pile [src] | Climbing piles are known |
-| Diplomacy Is Not an Option | Corpses spread disease and must be buried [src] | Corpses as an upkeep problem are known |
+| Diplomacy Is Not an Option | Corpses spread disease and must be buried [src]; the undead use rows of bodies as walls [mem, from the design judge] | Corpses as an upkeep problem are known |
 | They Pile Up (jam game) | Corpses block the player's path [src] | Corpses as obstacles are known |
+| Battle Bruise | You fight on top of a mountain of corpses [src] | Corpse hills are known |
+| OTTTD (tower defense) | Corpses pile up, only visually [mem, from the design judge] | Piles in a TD are known, as decoration |
 | Kingdom Rush, Undead Horde, Diablo and others | Corpses are fuel for a raise or an explosion [src/mem] | A corpse as ammunition is known |
 | Ultimate Epic Battle Simulator 2 | Said to have hills of dead that units climb; only a weak source | Unconfirmed |
 
 The search covered Steam, wikis and reviews, and a longer look may find more. **We do not advertise any of this as a
-first.** What we did not find together anywhere is the part this design leans on:
-- a horde that behaves like water against the pile (it goes round, backs up, then bursts through);
-- a pile the player *authors* through where the towers kill, then spends, burns, throws or packs;
-- a broken bridge that the dead refill.
+first.** What we did not find together anywhere is the part this design leans on: a pile the player *authors* through where the
+towers kill, that holds the horde back and then lets it all through at once, and that helps against one kind of enemy
+and arms another.
 
 ### The rules
 
-**Mass.** Each 2 m ground cell holds a mass from 0 to 255 (the byte reserved in the element grid). A ground foe adds
-mass where it dies, by its size. The amount per body shrinks as waves grow, so a focused kill zone builds roughly one
-tall mound a wave at wave 3 and at wave 20. A cell that is too steep sheds into its lowest neighbour, like sand.
+1. **Pile.** A ground foe adds mass to the 2 m cell it dies in (`Surface.corpse`, one byte). What a body adds is scaled
+   per wave, so a road's dead build about the same pile whether 60 or 6,000 marched. One body never adds more than a
+   set cap, which covers bosses. Steep cells shed into their lowest neighbour. Fire fuel does not use the scaling.
+2. **Hold.** Three stations of road deep in bodies make a **Barrow** (1.8 to 3 m). The column packs behind it for 4 s at
+   the lowest height and 8 s at full height. The time depends on height only, not on how many press.
+3. **Burst.** The Barrow breaks. Everyone it held is thrown forward together and tumbles for a second: that is the moment
+   to fire. Part of the pile lands 6 m nearer the gate.
+4. **Creep.** Between waves a quarter rots away and the rest slumps 6 m toward the gate. No dam forms within 30 m of
+   the gate or of a palisade; there a pile is only a ramp, and a tall one lets foes walk over the wall.
+5. **The undead raise it.** Skeletons and shamans do not wait. The first to reach a pile calls up what lies in it, up to
+   15% of that road's host. The raised pay no gold and leave no body. Held back until act 2.
+6. **Heavies plough** the pile ahead of them.
 
-| Height | Name | What it does to walkers |
-|---|---|---|
-| under 0.8 m | Litter | nothing |
-| 0.8 to 2 m | **Mound** | slower up, faster down; light foes prefer lower ground beside it |
-| 2 to 3 m | **Barrow** | light foes will not climb it while there is a way round |
+**The decision.** The preview names next wave's lanes. A pile helps while the living or the heavies use that road, and
+arms the enemy when the road turns undead. Keep it, burn it, or spend it.
 
-Mass stays between waves and loses a quarter each time. The fire, ice and plague on top still reset, as the element
-rules say.
+**Two answers only:** burn it (fire during a wave, or an order between waves), or build a palisade on it as a bone wall.
+Everything else from v1 (landslides, glaciers, smelter rendering, bridges filling, squeezing to one side) is parked.
 
-**The horde is water.**
-1. **Part.** Each foe compares its own cell with the lower of the two cells beside the one ahead, and drifts there.
-   A mound on one side of the road squeezes the column onto the other: you have drawn a choke.
-2. **Back up.** When the whole width is Barrow, the column stops finding a way round and packs behind it.
-3. **Burst.** The more bodies press on a barrow, the sooner it **gives way**: its hold time is 2.5 s / (1 + 0.15 × bodies
-   in the cell behind), the same smooth function a fire line uses. A fixed press count would be a cliff: with no towers
-   almost no cell holds 8 bodies before wave 14, and most do by wave 19. A spent delay budget also bursts it. It
-   collapses 6 m down the road and the packed crowd rides it as one surge. The dam always breaks, and what it held
-   arrives together.
-4. **Trample.** Every crossing wears a cell down, so a pile with no fresh dead disappears.
-5. **Heavies plough.** Mass 6 and up walk straight through and push the pile ahead of them, towards your walls.
+**Delay limit.** Holding charges `World.delay` every tick. A foe whose budget runs out goes over the top at once.
 
-**Walls.** When the pile within 3 m of a palisade is as tall as the palisade, foes walk over it. The wall is not
-broken, just useless until the pile is dealt with.
+**Between waves and saves.** Mass stays in the grid when the other surfaces reset. It must be added to
+`World.snapshot()` before the feature is switched on.
 
-**Broken bridges fill.** Bodies that die at a broken edge, or are thrown in beside it, fill that gap. A full gap can be
-crossed even though the span is down. Throwing the horde into the chasm still pays double, but now it has a cost.
+### The gate
 
-**Raising.** Shamans on the undead lane raise skeletons out of a Mound or Barrow, eating it. The preview names the
-undead lane, so you know before the wave starts which piles are ammunition for the enemy.
+`tools/balance/strata.mts` compares setups by **strength**: how much horde hp they take before more than 10% leaks. (Leaks
+alone jump from none to all, so they compare badly.) On at least five seeds:
+- a. Piles change the comparison between a far and a near kill zone by at least 15% at waves 10 and 20.
+- b. A bot that manages piles beats one that ignores them by at least 15%.
+- c. Keep or burn flips between lane themes in at least a third of cases. This matters most.
+- d. The pile-blind novice bot does no more than 10% worse than today.
 
-### What the player decides
-
-**Where you kill** is set by things the player already controls: tower placement, targeting mode, palisades, gravity
-and Refraction (a lens moves a gun's kill zone without moving the gun).
-
-- **Wave 3.** One palisade, two guns, one road. Kill against the wall and the wall is topped by the end of the wave.
-  Kill 8 m further up and the same bodies make a mound that squeezes the next column into your Siege Orb. The choice is
-  where the second gun goes, or First against Closest targeting.
-- **Wave 20.** Three themed lanes. On the living lane you want a Barrow across the road, just inside your best blast
-  range: it packs the crowd, and you must kill what is packed before it bursts. On the undead lane the same Barrow is
-  400 skeletons waiting for a shaman, so it must be burned first. On the heavy lane it is a plough blade aimed at your
-  wall. You have fire for one of them.
-
-| Want a pile | Fear a pile |
-|---|---|
-| on one side of a road, to squeeze the column | against your own palisade |
-| across a road inside blast range, to pack the crowd | across a road you cannot clear before it bursts |
-| dry, up the road, as fuel for the next front | anywhere on the undead lane |
-| under a place you want a taller palisade | at a broken bridge you were counting on |
-
-### Control: a pile is never just something that happens to you
-
-| Verb | How | Result |
-|---|---|---|
-| **Build** | kill zone, targeting, gravity (drags bodies together before they die) | mass where you choose |
-| **Burn** | any fire on it | a pyre: the best fuel in the game, burns three times as long, and the mass is used up |
-| **Blast** | explosions and Siege Orbs | flattens it outwards; no gain, but it is gone |
-| **Throw** | gravity force on a Mound or Barrow | a landslide down the slope that shoves and buries what it meets |
-| **Pack** | frost on it | a glacier: does not wear or shed, and is slippery, until the ice goes |
-| **Spend** | build a palisade on it | a bone wall: the pile becomes extra health and height for that wall |
-| **Render** | a Smelter within 6 m | a trickle of gold, slowly eating the pile between waves |
-
-### Fit with the element verbs
-
-- **Balk and press (fire).** One nerve function decides both when a fire line breaks and when a barrow bursts. A fire
-  line in front of a barrow is one stall, not two.
-- **Statues (frost).** A statue on a pile holds it together; shattering it starts the collapse.
-- **Shoves (gravity).** Uphill shoves are halved, downhill shoves are doubled.
-- **Plague (venom).** A pile keeps a plague patch alive for twice as long, so it infects each new rank.
-- **Flashfire.** A plagued pile that catches fire goes up at once.
-
-### The delay limit
-
-Piles are a kind of stall, so they share the per-foe `delayed` budget that the element rules are adding:
-- Climbing slowly, looking for a way round and waiting behind a barrow all draw from it.
-- When a foe's budget is spent it ignores piles: it goes over at normal speed, and counts as pressing.
-- So a sealed road holds a foe for at most that budget, and then lets a packed crowd through. It is never a free win.
-- Nothing here blocks a path for the "stuck" watchdog, because every state ends in movement.
-
-### Scale, determinism and saving
-
-- A kill is one addition. A foe reads three cells, one of which it reads already for the surface. Shedding works from a
-  list of changed cells, at most 256 a tick.
-- Budget: under 0.3 ms a tick at 10,000 walkers, measured in a test.
-- Integers only and no random rolls, processed in cell order, so replays match.
-- Saves happen at the start of a wave: the grid's mass bytes, run-length packed, plus one fill number per bridge.
-
-### Look
-
-- **A hill, not a heap of gore.** One smooth mound displaced from the ground, in the biome's own earth colour and about
-  a fifth darker, with a pale rim along the crest. No blood, no limbs. Broken shields, spears and banners stick out,
-  at most 1,500 of them on the whole map.
-- **Live foes stay on top.** They are lifted to the pile's surface. At the gameplay camera a 3 m hill hides about 2 m of
-  ground behind it, which is one cell.
-- **Read the danger.** A palisade about to be topped shows a warning, and hovering a pile says its height, what it does
-  and what it will do next.
-- Checks: contrast between live foes and pile at least 3:1 in each biome, and the height scale visible at full zoom-out.
-
-### Build order, with a gate
-
-1. **Prototype, simulation only:** mass, height, part, back up, burst, trample, palisade topping. Then measure it with
-   the same guns and gold in two layouts, killing at the wall and killing 8 m up the road.
-   **If the two do not differ by at least 15% in leaks or in reach at waves 3, 10 and 20, the idea has failed its
-   promise and we rethink it before drawing anything.** The better spot must also **change** between living, undead and
-   heavy lanes, or between maps. If killing far up the road always wins, it is not a decision, and that is a failure too.
-2. Mound rendering, hover text and the palisade warning.
-3. Burn, blast, throw, pack; then bone walls and smelters.
-4. Bridges and shamans.
-5. One Law, one Master and one Goal.
-
-### Open questions
-
-- Is the surge fair when the player did not mean to build a dam? A visible crack and a sound one second before is the
-  first idea.
-- Does the smart bot still win without knowing about piles? It must, because a new player will not know either.
+Then a grey-box clip of one dam filling and bursting at wave 20. If that is not exciting as grey boxes, we stop.
 
 ## Sources
 - Starship Troopers: Extermination: https://www.pcgamer.com/games/fps/starship-troopers-extermination-review/ · https://www.xboxtavern.com/starship-troopers-extermination-review/ · World War Z: https://wccftech.com/world-war-z-interview-e3-2018 · Diplomacy Is Not an Option: https://store.steampowered.com/app/1272320/ · They Pile Up: https://itch.io/post/5922821/view-in-topic
