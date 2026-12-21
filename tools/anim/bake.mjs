@@ -13,7 +13,7 @@ import { ENEMY_TYPES, ENEMY_INDEX } from '../../src/sim/enemies.ts';
 import { RENDER_SCALE } from '../../src/render/horde/scale.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.resolve(HERE, '../../public/assets/anim');
+const OUT = process.env.ANIM_OUT ?? path.resolve(HERE, '../../public/assets/anim');
 fs.mkdirSync(OUT, { recursive: true });
 
 const sources = new Map();

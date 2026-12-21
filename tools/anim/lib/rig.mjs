@@ -1,6 +1,7 @@
 // Rig abstraction shared by sources (glTF clips, BVH mocap) and the bake target (a glTF skin).
 // Everything works in model space: Y up, +Z forward, +X = the character's left.
 import { Quaternion, Vector3, Matrix4 } from 'three';
+import fs from 'node:fs';
 import { readGltf, sampleLocal, worldMatrices } from './gltf.mjs';
 import { readBvh, bvhLocal, bvhWorld } from './bvh.mjs';
 
@@ -101,7 +102,10 @@ export function transformCanon(c, yaw, off) {
  */
 export class Target {
   constructor(file, mapName = 'kaykit', tposeClip = 'T-Pose') {
-    this.g = readGltf(file);
+    // `file` is a glTF path, or a sculpted-rig json (tools/monsters/rigs/<kind>.json: T-pose joint positions,
+    // identity rest rotations, UAL joint names, mesh height)
+    const def = typeof file === 'string' && file.endsWith('.json') ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+    this.g = def ? rigFromDef(def) : readGltf(file);
     this.map = MAPS[mapName];
     const g = this.g;
     this.names = g.nodes.map((n) => n.name);
@@ -121,8 +125,8 @@ export class Target {
     this.hipH = hp.y - this.floor;
     this.ankleH = W.p[this.idx.footL].y;
     // model height: top of the skinned mesh in rest (vertex max y over skinned primitives)
-    let top = 0;
-    for (const n of g.nodes) if (n.mesh !== undefined) for (const pr of g.json.meshes[n.mesh].primitives) { const a = g.json.accessors[pr.attributes.POSITION]; const wy = W.m[n.index] ? new Vector3(0, a.max[1], 0).applyMatrix4(W.m[n.index]).y : a.max[1]; top = Math.max(top, wy); }
+    let top = def ? def.height : 0;
+    if (!def) for (const n of g.nodes) if (n.mesh !== undefined) for (const pr of g.json.meshes[n.mesh].primitives) { const a = g.json.accessors[pr.attributes.POSITION]; const wy = W.m[n.index] ? new Vector3(0, a.max[1], 0).applyMatrix4(W.m[n.index]).y : a.max[1]; top = Math.max(top, wy); }
     this.height = top;
   }
   restPose() { return { T: this.rest.T.map((v) => v.clone()), R: this.rest.R.map((q) => q.clone()), S: this.rest.S.map((v) => v.clone()) }; }
@@ -215,4 +219,17 @@ export function legIK(T, L, side, goal) {
   W = T.fk(L);
   T.setWorldRot(L, W, c, footQ);
   return slip;
+}
+
+/** A readGltf-shaped skeleton from a rig json: nodes with T-pose translations, identity rotations, one skin. */
+export function rigFromDef(def) {
+  const byName = new Map(def.joints.map((j, i) => [j.name, i]));
+  const nodes = def.joints.map((j, i) => {
+    const pa = j.parent ? byName.get(j.parent) : -1;
+    const pp = pa >= 0 ? def.joints[pa].pos : [0, 0, 0];
+    return { index: i, name: j.name, children: [], parent: pa, t: new Vector3(j.pos[0] - pp[0], j.pos[1] - pp[1], j.pos[2] - pp[2]), r: new Quaternion(), s: new Vector3(1, 1, 1) };
+  });
+  for (const n of nodes) if (n.parent >= 0) nodes[n.parent].children.push(n.index);
+  const ibm = def.joints.map((j) => new Matrix4().makeTranslation(-j.pos[0], -j.pos[1], -j.pos[2]));
+  return { json: { meshes: [] }, nodes, skins: [{ joints: nodes.map((n) => n.index), ibm }], animations: [] };
 }

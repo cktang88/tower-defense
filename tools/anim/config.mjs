@@ -130,5 +130,16 @@ export const TYPES = {
   },
 };
 
+// Sculpted horde bodies (tools/monsters): each type has its own adult-proportioned rig (UAL joint names). When a
+// type's rig json exists it becomes the bake target for that type.
+import fs from 'node:fs';
+const SCULPT_RIGS = path.resolve(HERE, '../monsters/rigs');
+for (const kind of Object.keys(TYPES)) {
+  const f = path.join(SCULPT_RIGS, `${kind}.json`);
+  if (!fs.existsSync(f) || process.env.ANIM_KAYKIT) continue;
+  RIGS[`sculpt_${kind}`] = { file: f, map: 'ual', tpose: null };
+  TYPES[kind].rig = `sculpt_${kind}`;
+}
+
 export const LOCO_FRAMES = 32; // frames per locomotion cycle (plus one duplicated seam frame)
 export const ONESHOT_FPS = 30;

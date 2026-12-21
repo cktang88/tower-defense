@@ -1,0 +1,135 @@
+// Gutter Goblin (1.1 m): wiry, hunched, feral kobold / Fallen read. Forward S-curve spine with the head at
+// shoulder height, ropey long arms (fingertips at the knee), oversized clawed hands, long sideways ears,
+// knobbly spine and ribs, long splayed feet. Red rag loincloth (team cloth), rusty cleaver or spear.
+import { humanoid } from '../rig.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, mx, eul, frameY, DISP, fbm, noise3, smooth, clamp, tint, tatter, lerpC, hexLin } from './_kit.mjs';
+
+export default function goblin() {
+  const H = 1.1;
+  const L = {
+    pelvis: [0, 0.56, -0.02], spine01: [0, 0.63, -0.005], spine02: [0, 0.71, 0.03], spine03: [0, 0.79, 0.085],
+    neck: [0, 0.845, 0.16], head: [0, 0.875, 0.2],
+    clav: [0.025, 0.835, 0.12], shoulder: [0.13, 0.845, 0.09], elbow: [0.34, 0.845, 0.085], wrist: [0.535, 0.845, 0.085],
+    hip: [0.085, 0.53, -0.01], knee: [0.09, 0.3, 0.035], ankle: [0.095, 0.095, -0.025], ball: [0.1, 0.022, 0.115],
+  };
+  const rig = humanoid(L);
+  // ---- materials
+  const skinC = hexLin(0x7d8a45);
+  const skin = mat(0x7d8a45, {
+    r: 0.62, name: 'skin', paint: (x, y, z, c) => {
+      // paler ochre belly and inner limbs, darker olive back, dark mottled blotches
+      let o = c;
+      // pale ochre belly / chest front and throat
+      const front = smooth(0.02, 0.1, z - 0.6 * (y - 0.6)) * smooth(0.56, 0.64, y) * smooth(0.9, 0.84, y) * smooth(0.11, 0.05, Math.abs(x));
+      o = tint(o, 0xc2ad68, front * 0.75);
+      // dark olive back stripe and shoulders from above
+      const back = smooth(0.0, -0.08, z - 0.6 * (y - 0.62));
+      o = tint(o, 0x3c4620, back * 0.7);
+      // extremities darken (hands, feet), ears / nose flush red-brown
+      const ext = Math.max(smooth(0.45, 0.62, Math.abs(x)), smooth(0.14, 0.04, y));
+      o = tint(o, 0x4a4a22, ext * 0.55);
+      const flush = Math.max(smooth(0.13, 0.2, Math.abs(x)) * smooth(0.9, 0.95, y), smooth(0.35, 0.38, z) * smooth(0.86, 0.9, y));
+      o = tint(o, 0x8a4a32, flush * 0.6);
+      // blotches
+      const bl = smooth(0.2, 0.55, fbm(x * 24, y * 24, z * 24, 2));
+      o = tint(o, 0x37421c, bl * 0.5);
+      return o;
+    },
+  });
+  const skinDk = mat(0x55602c, { r: 0.65 });
+  const nail = mat(0x2a231c, { r: 0.45, wear: 0.6 });
+  const mouth = mat(0x3a0e0c, { r: 0.8, dirt: 0 });
+  const tooth = mat(0xd8c9a0, { r: 0.5 });
+  const eyeM = mat(0xffc21a, { e: 1.8, r: 0.3 });
+  const earIn = mat(0x9a5a48, { r: 0.6 });
+  const rag = mat(0x8e2416, { r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.2, 0.7, fbm(x * 14, y * 30, z * 14, 2))) });
+  const leather = mat(0x5a3b24, { r: 0.8 });
+  const leatherDk = mat(0x352214, { r: 0.85 });
+  const bone = mat(0xd9cba8, { r: 0.6, wear: 0.4 });
+  const rust = mat(0x6d4a30, { r: 0.7, m: 0.55, paint: (x, y, z, c) => tint(c, 0x8a8c94, smooth(0.1, 0.5, fbm(x * 40, y * 40, z * 40, 2)) * 0.6) });
+  const wood = mat(0x4a3424, { r: 0.85 });
+
+  const k = 0.022;
+  const body = new Part('body', { smooth: 40 });
+  // ---- torso: small pelvis, pinched waist, ribcage pitched forward, rising traps, hunched upper back
+  body.add(P.ell([0, 0.555, -0.015], [0.085, 0.065, 0.068], null, { bone: 'pelvis', mat: skin }));
+  body.add(P.ell([0, 0.53, -0.055], [0.07, 0.05, 0.045], null, { bone: 'pelvis', mat: skin, k })); // glutes
+  body.add(P.cap([0, 0.58, 0.0], [0, 0.67, 0.02], 0.058, 0.064, { bone: 'spine_01', mat: skin, k: 0.03 }));
+  const ribs = DISP.mask((x, y, z) => smooth(0.03, 0.06, Math.abs(x)) * smooth(0.64, 0.7, y) * smooth(0.82, 0.76, y), (x, y, z) => -0.006 * Math.max(0, Math.sin((y - 0.02 * Math.abs(x)) * 190)));
+  body.add(P.ell([0, 0.735, 0.06], [0.098, 0.088, 0.078], eul(0.55, 0, 0), { bone: 'spine_02', mat: skin, k: 0.03, disp: ribs, dispAmp: 0.006 }));
+  body.add(P.ell([0, 0.66, 0.05], [0.06, 0.05, 0.04], null, { bone: 'spine_01', mat: skin, k: 0.02 })); // pot belly (small)
+  body.add(P.ell([0, 0.805, 0.065], [0.115, 0.055, 0.075], eul(0.5, 0, 0), { bone: 'spine_03', mat: skin, k: 0.03 })); // traps / hunched shoulders
+  body.pair((s) => P.ell([s * 0.055, 0.775, 0.03], [0.05, 0.065, 0.025], eul(0.6, 0, s * 0.2), { bone: 'spine_03', mat: skin, k: 0.02 })); // shoulder blades
+  for (let i = 0; i < 7; i++) { // spine knobs down the curved back
+    const t = i / 6;
+    const p = [0, 0.6 + t * 0.235, -0.07 + t * t * 0.12 + t * 0.0];
+    body.add(P.sphere(p, 0.013 - t * 0.002, { bone: i < 2 ? 'spine_01' : i < 4 ? 'spine_02' : 'spine_03', mat: skin, k: 0.01 }));
+  }
+  body.pair((s) => P.ell([s * 0.045, 0.775, 0.115], [0.045, 0.03, 0.022], eul(0.5, 0, 0), { bone: 'spine_03', mat: skin, k: 0.015 })); // stringy pecs
+  // neck: forward-thrust, ropey
+  body.add(P.cap([0, 0.81, 0.12], [0, 0.86, 0.2], 0.038, 0.034, { bone: 'neck_01', mat: skin, k: 0.025 }));
+  // ---- head (cranium + jaw 0.23 m = H/4.8): low sloped cranium, heavy brow, long hooked nose, underbite jaw
+  const hb = { bone: 'Head' };
+  body.add(P.ell([0, 0.925, 0.215], [0.068, 0.07, 0.085], eul(-0.25, 0, 0), { ...hb, mat: skin, k: 0.03 }));
+  body.add(P.ell([0, 0.94, 0.17], [0.06, 0.055, 0.06], null, { ...hb, mat: skin, k: 0.03 })); // back of skull
+  body.add(P.ell([0, 0.925, 0.272], [0.064, 0.018, 0.03], eul(0.2, 0, 0), { ...hb, mat: skinDk, k: 0.015 })); // brow ridge
+  body.pair((s) => P.ell([s * 0.045, 0.892, 0.268], [0.022, 0.018, 0.03], null, { ...hb, mat: skin, k: 0.015 })); // cheekbones
+  body.add(P.ell([0, 0.875, 0.3], [0.042, 0.035, 0.055], eul(0.15, 0, 0), { ...hb, mat: skin, k: 0.02 })); // muzzle
+  body.add(chain(bez([0, 0.915, 0.3], [0, 0.912, 0.36], [0, 0.872, 0.372], 4), 0.016, 0.008, { ...hb, mat: skin, k: 0.012 })); // hooked nose
+  body.add(P.ell([0, 0.838, 0.285], [0.05, 0.022, 0.052], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.018 })); // jutting jaw
+  body.add(P.ell([0, 0.858, 0.322], [0.034, 0.008, 0.028], null, { op: 'sub', ...hb, mat: mouth, k: 0.006 })); // mouth slit
+  body.pair((s) => chain([[s * 0.026, 0.845, 0.32], [s * 0.03, 0.872, 0.33]], 0.006, 0.0015, { ...hb, mat: tooth })); // tusks
+  body.add(P.box([0, 0.854, 0.322], [0.02, 0.004, 0.004], null, 0.002, { ...hb, mat: tooth }));
+  body.pair((s) => eye([s * 0.028, 0.902, 0.28], 0.0125, { bone: 'Head', socket: mouth, eye: eyeM }));
+  // ears: long leaves swept out and back, notched
+  body.pair((s) => ear([s * 0.055, 0.92, 0.205], [s * 1, 0.3, -0.45], 0.2, 0.04, 0.009, { bone: 'Head', mat: skin, inner: earIn, up: [0, 0.5, 1], k: 0.012 }));
+  body.pair((s) => P.sphere([s * 0.15, 0.965, 0.12], 0.011, { op: 'sub', bone: 'Head', k: 0.003 })); // notch
+  // ---- limbs
+  body.pair((s, sd) => arm(s, sd, L, { delt: 0.034, upper: 0.027, fore: 0.028, wrist: 0.019 }, { mat: skin, k: 0.014, kTorso: 0.03 }));
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.055, palm: 0.03, fing: 0.0085, flen: 0.075, grip: sd === 'r' ? 0.85 : 0.25, claw: 0.025 }, { mat: skin, claw: nail }));
+  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.045, knee: 0.03, calf: 0.032, ankle: 0.02 }, { mat: skin, k: 0.016, kHip: 0.035 }));
+  body.pair((s, sd) => foot(s, sd, L, { heel: 0.024, instep: 0.022, ball: 0.024, toes: 3, toe: 0.011, tl: 0.055, splay: 0.6 }, { mat: skin, claw: nail }));
+
+  // ---- gear: rope belt, red rag loincloth (front + back), chest strap, bone pauldron on the left shoulder
+  const gear = new Part('gear', { smooth: 10 });
+  gear.add(P.torus([0, 0.585, 0.0], 1, 0.015, eul(0.12, 0, 0), { bone: 'pelvis', mat: leather }, [0.072, 0.068]));
+  gear.add(P.box([0.05, 0.575, 0.06], [0.022, 0.026, 0.016], eul(0, 0.6, 0), 0.006, { bone: 'pelvis', mat: leatherDk })); // pouch
+  const cloth = new Part('loincloth', { smooth: 6 });
+  cloth.add(P.box([0, 0.47, 0.088], [0.05, 0.11, 0.008], eul(-0.18, 0, 0), 0.005, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.004, 90), dispAmp: 0.005 }));
+  cloth.add(P.box([0, 0.47, -0.095], [0.07, 0.115, 0.008], eul(0.2, 0, 0), 0.005, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.004, 80), dispAmp: 0.005 }));
+  // ragged red shoulder cape tied across the hunched back: the team colour reads from the top-down camera
+  cloth.add(tatter(0.37, 0.07, 45, { bone: 'pelvis' }));
+  // ragged red shoulder cape tied across the hunched back: the team colour reads from the top-down camera
+  const cape = new Part('cape', { smooth: 8 });
+  cape.add(P.ell([0, 0.8, -0.035], [0.12, 0.11, 0.018], eul(-0.75, 0, 0), { bone: 'spine_03', mat: rag, disp: DISP.folds(0.003, 60), dispAmp: 0.004 }));
+  cape.add(P.ell([0, 0.8, 0.05], [0.13, 0.12, 0.09], eul(-0.75, 0, 0), { op: 'sub', bone: 'spine_03', k: 0.004 }));
+  cape.add(P.fn((x, y, z) => y - (0.69 + 0.05 * (0.5 + 0.5 * noise3(x * 50, 3.3, 0))), [-1, 0, -1, 1, 0.8, 1], { op: 'sub', bone: 'spine_03' }));
+  gear.add(P.box([0, 0.735, 0.06], [0.11, 0.012, 0.008], frameY([0.9, -0.55, 0.0], [0, 0.4, 1]), 0.004, { bone: 'spine_02', mat: leatherDk }));
+  // bone pauldron: a skull-plate with two spikes over the left deltoid
+  gear.add(P.ell([0.135, 0.875, 0.085], [0.065, 0.035, 0.06], eul(0, 0, -0.45), { bone: 'upperarm_l', mat: bone, disp: DISP.stone(0.002, 60), dispAmp: 0.002 }));
+  gear.add(chain([[0.13, 0.9, 0.07], [0.15, 0.95, 0.05]], 0.009, 0.002, { bone: 'upperarm_l', mat: bone, k: 0.004 }));
+  gear.add(chain([[0.16, 0.89, 0.1], [0.2, 0.93, 0.1]], 0.008, 0.002, { bone: 'upperarm_l', mat: bone, k: 0.004 }));
+  gear.add(P.torus([0.33, 0.845, 0.085], 1, 0.008, eul(0, 0, Math.PI / 2), { bone: 'lowerarm_l', mat: leatherDk }, [0.03, 0.03])); // arm wrap
+  gear.pair((s, sd) => P.torus([s * 0.095, 0.17, 0.0], 1, 0.008, null, { bone: `calf_${sd}`, mat: leatherDk }, [0.03, 0.03])); // shin wraps
+
+  // ---- weapons in the right fist (grip axis along Z through the fist): kit bits pick one per instance
+  const G = [-0.565, 0.835, 0.085];
+  const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35 });
+  cleaverP.add(P.cap(add(G, [0, 0, -0.07]), add(G, [0, 0, 0.06]), 0.011, 0.01, { bone: 'hand_r', mat: wood, kit: 0b0011 }));
+  cleaverP.add(P.box(add(G, [0, 0.02, 0.2]), [0.005, 0.038, 0.13], eul(0.1, 0, 0), 0.003, { bone: 'hand_r', mat: rust, kit: 0b0011 }));
+  cleaverP.add(P.plane(add(G, [0, 0.05, 0.33]), [0, 0.5, 0.86], { op: 'int', bone: 'hand_r' }));
+  for (let i = 0; i < 3; i++) cleaverP.add(P.sphere(add(G, [0, 0.058, 0.12 + i * 0.07]), 0.01, { op: 'sub', bone: 'hand_r' }));
+  const spear = new Part('spear', { smooth: 0, share: 0.35 });
+  spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.0095, 0.0085, { bone: 'hand_r', mat: wood, kit: 0b0100 }));
+  spear.add(P.cap(add(G, [0, 0, 0.42]), add(G, [0, 0, 0.56]), 0.017, 0.002, { bone: 'hand_r', mat: rust, kit: 0b0100 }));
+  spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.012, 0.012]));
+  const club = new Part('club', { smooth: 0, share: 0.35 });
+  club.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0.03, 0.3]), 0.012, 0.03, { bone: 'hand_r', mat: wood, kit: 0b1000, disp: DISP.stone(0.004, 40), dispAmp: 0.004 }));
+  for (let i = 0; i < 4; i++) club.add(chain([add(G, [Math.cos(i * 1.6) * 0.03, 0.03 + Math.sin(i * 1.6) * 0.03, 0.24 + i * 0.015]), add(G, [Math.cos(i * 1.6) * 0.06, 0.03 + Math.sin(i * 1.6) * 0.06, 0.25 + i * 0.015])], 0.006, 0.001, { bone: 'hand_r', mat: rust, kit: 0b1000 }));
+
+  return {
+    kind: 'goblin', height: H, rig, voxel: 0.0034,
+    parts: [body, gear, cloth, cape, cleaverP, spear, club],
+    lod0: 4200, lod1: 560, gradLo: 0.6, gradTop: 0.8,
+  };
+}
