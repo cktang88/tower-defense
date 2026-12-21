@@ -140,12 +140,6 @@ export default function orc(opt = {}) {
     mus(mx([0.12, 0.58, 0.0], s), mx([-0.6, 0, 1], s), [0.045, 0.06, 0.045], null, `thigh_${sd}`), // teardrop above the knee
     P.cap(mx([0.965, 1.47, -0.035], s), mx([0.965, 1.47, 0.06], s), 0.016, 0.016, { bone: `hand_${sd}`, mat: skin, k: 0.01 }), // knuckles
   ]);
-  // separation grooves cut after the muscle bellies: deltoid / biceps, biceps / triceps, and between the quads
-  body.pair((s, sd) => [
-    P.cap(onSkin(mx([0.39, 1.47, 0], s), [0, 0.35, 1], -0.004), onSkin(mx([0.45, 1.39, 0], s), [0, -0.2, 1], 0.003), 0.009, 0.008, { op: 'sub', bone: `upperarm_${sd}`, mat: skin, k: 0.014 }),
-    P.cap(onSkin(mx([0.42, 1.44, 0], s), mx([0, 0, 1], s).map((v, i) => (i === 0 ? 0 : v)).map((v, i) => (i === 1 ? -1 : 0)), -0.004), onSkin(mx([0.58, 1.44, 0], s), [0, -1, 0], 0.003), 0.008, 0.007, { op: 'sub', bone: `upperarm_${sd}`, mat: skin, k: 0.013 }),
-    P.cap(onSkin(mx([0.165, 0.83, 0], s), [0, 0, 1], -0.004), onSkin(mx([0.15, 0.6, 0], s), [0, 0, 1], 0.002), 0.01, 0.009, { op: 'sub', bone: `thigh_${sd}`, mat: skin, k: 0.014 }),
-  ]);
   const strap = (pts, r, o) => chain(pts, r, r, o);
   // own part: in the gear part the fur collar took nearly the whole decimation budget and the straps vanished
   const harness = new Part('harness', { smooth: 10, share: 2.5, share1: 0.35 });
