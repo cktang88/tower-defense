@@ -59,8 +59,9 @@ export default function ogre() {
   body.pair((s) => Pw.cap([s * 0.42, 2.6, -0.15], [s * 0.25, 1.95, -0.05], 0.22, 0.12, { bone: 'spine_02', mat: skin, k: 0.12 })); // lats
   body.pair((s) => Pw.box([s * 0.3, 2.55, -0.3], [0.17, 0.2, 0.04], eul(0.45, s * -0.45, 0), 0.04, { bone: 'spine_03', mat: skin, k: 0.06 })); // scapulae
   for (let i = 0; i < 8; i++) body.add(Pw.sphere([0, 1.75 + i * 0.13, -0.28 - Math.sin(i / 7 * Math.PI) * 0.08 + (i > 5 ? 0.05 : 0)], 0.035, { bone: i < 3 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03', mat: skin, k: 0.07 })); // spine knobs
-  body.pair((s, sd) => Pw.ell([s * 0.37, 0.86, 0.27], [0.11, 0.12, 0.06], null, { bone: `calf_${sd}`, mat: skin, k: 0.04 })); // kneecaps
-  body.pair((s, sd) => Pw.box([s * 0.38, 0.5, 0.12], [0.05, 0.25, 0.04], eul(-0.05, 0, 0), 0.03, { bone: `calf_${sd}`, mat: skin, k: 0.05 })); // shin ridge
+  body.pair((s, sd) => Pw.box([s * 0.37, 0.86, 0.29], [0.085, 0.095, 0.04], eul(0.1, 0, 0), 0.035, { bone: `calf_${sd}`, mat: skin, k: 0.02 })); // kneecaps: broad, flat-faced
+  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.2], [0.07, 0.24, 0.035], eul(0.26, 0, 0), 0.012, { bone: `calf_${sd}`, mat: skin, k: 0.015 })); // shin: a flat bony plane down the front
+  body.pair((s, sd) => Pw.box([s * 0.378, 0.52, 0.225], [0.012, 0.22, 0.02], eul(0.26, 0, 0.785), 0.006, { bone: `calf_${sd}`, mat: skin, k: 0.012 })); // tibial crest
   body.add(Pw.cap([0, 2.74, 0.24], [0, 2.86, 0.44], 0.2, 0.18, { bone: 'neck_01', mat: skin, k: 0.1 }));
   // ---- head (cranium + jaw ~0.56 m = H/6.8): small sloped skull, huge jaw, deep-set eyes
   const hb = { bone: 'Head' };
@@ -106,7 +107,7 @@ export default function ogre() {
   // rope belt, hide wraps on the forearms and shins
   gear.add(Pw.torus([0, 1.7, 0.02], 1, 0.05, eul(0.12, 0, 0), { bone: 'pelvis', mat: leather }, [0.44, 0.4]));
   gear.pair((s, sd) => Pw.cap(mx([1.75, 2.74, 0.06], s), mx([2.0, 2.74, 0.08], s), 0.17, 0.14, { bone: `lowerarm_${sd}`, mat: leatherDk, disp: DISP.folds(0.004, 20), dispAmp: 0.004 }));
-  gear.pair((s, sd) => Pw.cap(mx([0.38, 0.22, -0.04], s), mx([0.375, 0.5, 0.02], s), 0.15, 0.17, { bone: `calf_${sd}`, mat: leather, disp: DISP.folds(0.004, 18), dispAmp: 0.004 }));
+  gear.pair((s, sd) => Pw.cap(mx([0.38, 0.2, -0.045], s), mx([0.378, 0.32, -0.02], s), 0.145, 0.15, { bone: `calf_${sd}`, mat: leather, disp: DISP.folds(0.004, 18), dispAmp: 0.004 }));
   const loin = new Part('loin', { smooth: 10 });
   loin.add(Pw.box([0, 1.32, 0.32], [0.24, 0.36, 0.02], eul(-0.12, 0, 0), 0.015, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.01, 18), dispAmp: 0.012 }));
   loin.add(Pw.box([0, 1.3, -0.33], [0.3, 0.36, 0.02], eul(0.14, 0, 0), 0.015, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.01, 16), dispAmp: 0.012 }));

@@ -15,9 +15,10 @@ export default function burrower() {
     hip: [0.16, 0.5, 0.05], knee: [0.44, 0.78, 0.06], ankle: [0.66, 0.03, 0.08], ball: [0.69, 0.0, 0.1],
   };
   const rig = humanoid(L);
-  const chitin = mat(0x8a7494, {
-    r: 0.42, m: 0.1, wear: 1.4, dirt: 0.9, mottle: 0.2, name: 'chitin',
-    paint: (x, y, z, c) => tint(tint(c, 0x3a2c48, smooth(0.6, 0.35, y) * 0.6), 0xc8b8a0, smooth(0.72, 0.85, y) * 0.35),
+  // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
+  const chitin = mat(0xc09a68, {
+    r: 0.42, m: 0.1, wear: 1.4, dirt: 1.1, mottle: 0.2, name: 'chitin',
+    paint: (x, y, z, c) => tint(tint(tint(c, 0x4a3220, smooth(0.6, 0.35, y) * 0.7), 0xe8d8b8, smooth(0.72, 0.85, y) * 0.4), 0x5a3a22, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
   });
   const belly = mat(0xb06038, { r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
   const bladeM = mat(0xd8d0c0, { r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });
@@ -51,14 +52,20 @@ export default function burrower() {
 
   // ---- six legs (three segments each: femur up to a high knee, tibia down, tarsus claw)
   const legs = new Part('legs', { smooth: 20 });
-  const legGeo = (root, knee, ankle, tip, bones) => [
-    P.sphere(root, 0.05, { bone: bones[0], mat: chitin, k: 0.02 }),
-    P.cap(root, knee, 0.045, 0.035, { bone: bones[0], mat: chitin, k: 0.015 }),
-    P.sphere(knee, 0.04, { bone: bones[1], mat: chitin, k: 0.01 }),
-    chain([knee, add(knee, [0, 0.08, 0])], 0.02, 0.003, { bone: bones[1], mat: bladeM }), // knee spur
-    P.cap(knee, ankle, 0.035, 0.022, { bone: bones[1], mat: chitin, k: 0.01 }),
-    P.cap(ankle, tip, 0.02, 0.004, { bone: bones[2], mat: bladeM, k: 0.006 }),
-  ];
+  const legGeo = (root, knee, ankle, tip, bones) => {
+    const mid = lerp3(knee, ankle, 0.5);
+    return [
+      P.sphere(root, 0.055, { bone: bones[0], mat: chitin, k: 0.02 }), // coxa
+      P.cap(root, knee, 0.048, 0.03, { bone: bones[0], mat: chitin, k: 0.012 }), // femur, tapering
+      P.torus(knee, 1, 0.012, null, { bone: bones[1], mat: dark }, [0.028, 0.028]), // dark joint membrane
+      P.sphere(knee, 0.033, { bone: bones[1], mat: chitin, k: 0.006 }),
+      chain([knee, add(knee, [0, 0.09, -0.01])], 0.018, 0.002, { bone: bones[1], mat: bladeM }), // knee spur
+      P.cap(knee, mid, 0.03, 0.022, { bone: bones[1], mat: chitin, k: 0.006 }), // tibia
+      P.sphere(mid, 0.02, { bone: bones[1], mat: dark, k: 0.004 }),
+      P.cap(mid, ankle, 0.021, 0.014, { bone: bones[1], mat: chitin, k: 0.004 }), // metatarsus
+      P.cap(ankle, tip, 0.014, 0.003, { bone: bones[2], mat: bladeM, k: 0.004 }), // tarsal claw
+    ];
+  };
   legs.pair((s, sd) => {
     const o = s > 0 ? 'r' : 'l'; // the opposite side's bones drive the front and rear legs
     const mid = legGeo(mx(L.hip, s), mx(L.knee, s), mx(lerp3(L.knee, L.ankle, 0.82), s), mx(L.ball, s), [`thigh_${sd}`, `calf_${sd}`, `foot_${sd}`]);
@@ -87,7 +94,9 @@ export default function burrower() {
       const inner = R * 0.92 - Math.hypot(px - R * 0.5, pz + 0.13); // carve to a crescent
       const half = -px; // only the side toward the body
       const end = px - R * 1.45;
-      return Math.max(arc, inner, half, end, Math.abs(py) - 0.012 + 0.009 * smooth(0.0, 0.1, -arc));
+      // bevelled: thick along the spine, ground down over the last 7 cm to a thin cutting edge
+      const th = 0.004 + 0.02 * smooth(0.0, 0.07, -arc) * smooth(0.0, 0.05, -inner + 0.0);
+      return Math.max(arc, inner, half, end, Math.abs(py) - th);
     }, [Math.min(W[0], W[0] - s * 0.7) - 0.05, W[1] - 0.05, W[2] - 0.4, Math.max(W[0], W[0] - s * 0.7) + 0.05, W[1] + 0.05, W[2] + 0.5], { bone: hb, mat: bladeM }));
     return out;
   });

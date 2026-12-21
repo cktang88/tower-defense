@@ -43,7 +43,8 @@ export default function imp() {
   const horn = mat(0x2a201c, { r: 0.5, paint: (x, y, z, c) => tint(c, 0xd8c8a8, smooth(0.86, 1.0, y) * 0.8) });
   const eyeM = mat(0xffe040, { e: 2.6, r: 0.3 });
   const claw = mat(0x1c1410, { r: 0.4 });
-  const membrane = mat(0x5a1a20, { r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x2a0a10, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0xa03028, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
+  const wingBone = mat(0xcfae86, { r: 0.55, wear: 0.5, paint: (x, y, z, c) => tint(c, 0x6a4a34, smooth(0.25, 0.05, Math.abs(x) - 0.3) * 0.5) });
+  const membrane = mat(0x40121a, { r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x8a2a24, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
   const fire = mat(0xffa030, { e: 3, r: 0.3 });
   const fireCore = mat(0xfff0a0, { e: 3, r: 0.3 });
   const rag = mat(0x9c2a18, { r: 0.92, rag: true });
@@ -108,19 +109,30 @@ export default function imp() {
     const R = mx([0.05, 0.74, -0.06], s), E = mx([0.26, 0.86, -0.13], s), Wr = mx([0.36, 0.88, -0.15], s);
     const tips = [mx([0.72, 0.98, -0.2], s), mx([0.68, 0.74, -0.2], s), mx([0.52, 0.56, -0.17], s), mx([0.3, 0.52, -0.12], s)];
     const out = [
-      P.cap(R, E, 0.014, 0.011, { ...wb, mat: skin }), P.cap(E, Wr, 0.011, 0.009, { ...wb, mat: skin }),
-      P.sphere(E, 0.014, { ...wb, mat: skin }),
+      P.cap(R, E, 0.016, 0.012, { ...wb, mat: wingBone }), P.cap(E, Wr, 0.012, 0.01, { ...wb, mat: wingBone }),
+      P.sphere(E, 0.016, { ...wb, mat: wingBone }), P.sphere(Wr, 0.013, { ...wb, mat: wingBone }),
       chain([Wr, add(Wr, mx([0.03, 0.05, 0.0], s))], 0.007, 0.002, { ...wb, mat: claw }), // thumb hook
     ];
-    tips.slice(0, 3).forEach((t) => out.push(P.cap(Wr, t, 0.007, 0.003, { ...wb, mat: skin })));
+    // finger bones with a knuckle part-way, running a little past the membrane to hooked tips
+    tips.slice(0, 3).forEach((t) => {
+      const k = add(Wr, mul(sub(t, Wr), 0.45)), tt = add(Wr, mul(sub(t, Wr), 1.06));
+      out.push(P.cap(Wr, k, 0.0095, 0.0075, { ...wb, mat: wingBone }), P.sphere(k, 0.009, { ...wb, mat: wingBone }), P.cap(k, tt, 0.0075, 0.0035, { ...wb, mat: wingBone }));
+    });
     const fan = [tips[0], tips[1], tips[2], tips[3]];
+    const bites = [[tips[0], tips[1]], [tips[1], tips[2]], [tips[2], tips[3]]];
     out.push(P.fn((x, y, z) => {
       const p = [x, y, z];
       let d = udTri(p, Wr, fan[0], fan[1]);
       d = Math.min(d, udTri(p, Wr, fan[1], fan[2]), udTri(p, Wr, fan[2], R), udTri(p, R, fan[2], fan[3]));
-      // scalloped trailing edge between the finger tips
-      const sc = 0.02 * Math.max(0, Math.sin(Math.atan2(y - Wr[1], s * (x - Wr[0])) * 6));
-      return d - 0.003 + sc * 0;
+      d -= 0.003;
+      // scalloped trailing edge: a round bite out of the membrane between each pair of finger tips
+      for (const [a, b] of bites) {
+        const m = mul(add(a, b), 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        const out_ = sub(m, Wr), ol = Math.hypot(...out_) || 1;
+        const c = add(m, mul(out_, (L * 0.42) / ol));
+        d = Math.max(d, L * 0.55 - Math.hypot(x - c[0], y - c[1], z - c[2]));
+      }
+      return d;
     }, [Math.min(R[0], tips[0][0], tips[3][0]) - 0.02, 0.5, -0.24, Math.max(R[0], tips[0][0], tips[3][0]) + 0.02, 1.0, -0.04], { ...wb, mat: membrane }));
     return out;
   });

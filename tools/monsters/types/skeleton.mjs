@@ -12,9 +12,9 @@ export default function skeleton() {
     hip: [0.09, 0.94, 0.0], knee: [0.1, 0.51, 0.02], ankle: [0.1, 0.09, -0.02], ball: [0.11, 0.02, 0.1],
   };
   const rig = humanoid(L);
-  const boneM = mat(0xdcd0ae, {
+  const boneM = mat(0xe4d9bc, {
     r: 0.6, wear: 0.5, dirt: 0.9, name: 'bone',
-    paint: (x, y, z, c) => tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.6), 0x3e3424, smooth(0.6, 0.1, y) * 0.5),
+    paint: (x, y, z, c) => tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.6), 0x3e3424, smooth(0.5, 0.05, y) * 0.4),
   });
   const dark = mat(0x140f0c, { r: 0.9, dirt: 0 });
   const eyeM = mat(0x5affc0, { e: 2.4, r: 0.3 });
@@ -89,7 +89,7 @@ export default function skeleton() {
   ribs.add(P.box([0, 1.24, 0.11], [0.022, 0.2, 0.08], null, 0.01, { op: 'sub', bone: 'spine_02', k: 0.006 })); // costal gap at the front
   ribs.add(P.ell([0, 1.27, 0.08], [0.018, 0.09, 0.01], eul(-0.25, 0, 0), { bone: 'spine_02', mat: boneM, k: 0.012 }));
 
-  // ---- kit: galea helm with crest, tunic rags, belt, greave on one shin
+  // ---- kit: galea helm with crest, tunic rags, belt
   const helm = new Part('helm', { smooth: 10 });
   helm.add(P.ell(h([0, 0.045, -0.01]), [0.092, 0.1, 0.112], null, { bone: hb, mat: iron }));
   helm.add(P.plane(h([0, 0.0, 0.0]), [0, -1, 0.35], { op: 'int', bone: hb }));
@@ -108,18 +108,26 @@ export default function skeleton() {
   cloth.add(P.box([0, 0.86, -0.1], [0.12, 0.17, 0.008], eul(0.1, 0, 0), 0.006, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.005, 50), dispAmp: 0.005 }));
   for (let i = -2; i <= 2; i++) cloth.add(P.box([i * 0.035, 0.94, 0.125], [0.012, 0.09, 0.004], null, 0.003, { bone: 'pelvis', mat: leather })); // pteruges
   cloth.add(tatter(0.7, 0.07, 30, { bone: 'pelvis' }));
-  cloth.add(P.cap([-0.1, 0.12, 0.02], [-0.1, 0.4, 0.04], 0.04, 0.045, { bone: 'calf_r', mat: brass, disp: DISP.stone(0.002, 30), dispAmp: 0.002 })); // one greave
   // ---- weapons: scutum on the left forearm (face toward +Y in the T-pose = outward when the arm hangs), spear, gladius
-  const shield = new Part('shield', { smooth: 0, share: 0.5 });
-  shield.add(P.fn((x, y, z) => {
-    const px = x - 0.6, py = y - 1.5, pz = z;
-    const R = 0.45, r = Math.hypot(py + R, pz) - R; // curved around the arm
-    return Math.max(Math.abs(r) - 0.01, Math.abs(px) - 0.31, Math.abs(pz) - 0.22);
-  }, [0.28, 1.45, -0.25, 0.92, 1.53, 0.25], { bone: 'lowerarm_l', mat: rag, kit: 0b0111 }));
-  shield.add(P.ell([0.6, 1.51, 0.0], [0.06, 0.03, 0.06], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
-  shield.add(P.box([0.6, 1.505, 0.0], [0.3, 0.008, 0.012], null, 0.004, { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
+  // scutum: a curved board wrapped around the forearm, painted legion red with a brass rim, spine and domed boss
+  const scutum = mat(0xb4402a, { r: 0.7, wear: 0.9, dirt: 1.1, paint: (x, y, z, c) => {
+    const ln = Math.abs(Math.abs(z) - 0.12) < 0.012 || Math.abs(Math.abs(x - 0.6) - 0.2) < 0.012; // painted wing lines
+    return tint(tint(c, 0xd8a040, ln ? 0.8 : 0), 0x4a140a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5);
+  } });
+  const shield = new Part('shield', { smooth: 0, share: 0.55 });
+  const sc = (x, y, z) => Math.hypot(y - 1.5 + 0.45, z) - 0.45; // radial offset from the curved board (axis along X)
+  shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z)) - 0.011, Math.abs(x - 0.6) - 0.3, Math.abs(z) - 0.21),
+    [0.28, 1.43, -0.25, 0.92, 1.53, 0.25], { bone: 'lowerarm_l', mat: scutum, kit: 0b0111 }));
+  shield.add(P.fn((x, y, z) => { // brass rim: a thicker band round the edge
+    const ex = Math.abs(x - 0.6) - 0.3, ez = Math.abs(z) - 0.21;
+    return Math.max(Math.abs(sc(x, y, z) - 0.004) - 0.02, ex + 0.004, ez + 0.004, -Math.max(ex + 0.03, ez + 0.03));
+  }, [0.28, 1.43, -0.25, 0.92, 1.55, 0.25], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
+  shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z) - 0.01) - 0.008, Math.abs(z) - 0.022, Math.abs(x - 0.6) - 0.29),
+    [0.29, 1.47, -0.04, 0.91, 1.53, 0.04], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // spina
+  shield.add(P.ell([0.6, 1.512, 0.0], [0.075, 0.05, 0.075], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // umbo
+  shield.add(P.ell([0.6, 1.512, 0.0], [0.09, 0.02, 0.09], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111, k: 0.01 })); // boss plate
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.008, L.wrist[2]];
-  const spear = new Part('spear', { smooth: 0, share: 0.4, pose: { pivot: G, rot: [0, 0.35, 0] } });
+  const spear = new Part('spear', { smooth: 0, share: 0.4, pose: { pivot: G, rot: [0, 0.78, 0] } });
   spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: wood, kit: 0b0111 }));
   spear.add(P.fn((x, y, z) => {
     const px = x - G[0], py = y - G[1], pz = z - G[2] - 1.15;
@@ -136,7 +144,7 @@ export default function skeleton() {
     parts: [body, ribs, helm, crest, cloth, shield, spear, gladius],
     lod0: 5500, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: {
-      walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', strideK: 0.9 }, // marching legionary; jerk quantises it
+      walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', strideK: 0.9, crouch: 0.05 }, // marching legionary; jerk quantises it
       run: { replace: true, src: 'cmu:35_17', window: [0.05, 1.38], loop: 'mocap' },
       idle: { replace: true, src: 'kk:Idle', loop: true },
     },

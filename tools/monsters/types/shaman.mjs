@@ -67,13 +67,18 @@ export default function shaman() {
 
   // ---- regalia: wolf-skull headdress + pelt, necklaces, bracers, robe skirt
   const regalia = new Part('regalia', { smooth: 15 });
-  regalia.add(P.ell(h([0, 0.1, 0.0]), [0.085, 0.05, 0.095], eul(-0.2, 0, 0), { ...hb, mat: boneM, k: 0.01 })); // wolf cranium cap
-  regalia.add(P.cap(h([0, 0.1, 0.06]), h([0, 0.08, 0.17]), 0.04, 0.025, { ...hb, mat: boneM, k: 0.01 })); // snout over the brow
-  regalia.pair((s) => P.sphere(h([s * 0.035, 0.11, 0.08]), 0.016, { op: 'sub', ...hb, mat: lips, k: 0.004 }));
-  regalia.pair((s) => chain([h([s * 0.02, 0.06, 0.16]), h([s * 0.02, 0.04, 0.165])], 0.006, 0.002, { ...hb, mat: boneM }));
-  regalia.pair((s) => chain(bez(h([s * 0.06, 0.13, -0.02]), h([s * 0.13, 0.2, -0.05]), h([s * 0.15, 0.28, -0.12]), 4), 0.016, 0.003, { ...hb, mat: boneM, k: 0.006 })); // horns
-  regalia.add(P.ell([0, 1.44, -0.08], [0.2, 0.09, 0.12], eul(0.4, 0, 0), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // pelt over the shoulders
-  regalia.add(P.box([0, 1.28, -0.15], [0.12, 0.17, 0.02], eul(0.3, 0, 0), 0.015, { bone: 'spine_02', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 }));
+  // great horned beast skull worn as a hood: cranium over the head, long toothed snout jutting over the brow,
+  // deep sockets, thick ridged horns sweeping up and back, and the beast's pelt hanging from it down the back
+  regalia.add(P.ell(h([0, 0.09, -0.01]), [0.12, 0.075, 0.13], eul(-0.2, 0, 0), { ...hb, mat: boneM, k: 0.01 })); // cranium
+  regalia.add(P.cap(h([0, 0.1, 0.06]), h([0, 0.06, 0.26]), 0.065, 0.035, { ...hb, mat: boneM, k: 0.02 })); // snout
+  regalia.add(P.box(h([0, 0.04, 0.2]), [0.045, 0.012, 0.06], eul(-0.15, 0, 0), 0.008, { ...hb, mat: boneM, k: 0.01 })); // upper jaw
+  for (let i = -2; i <= 2; i++) regalia.add(P.cap(h([i * 0.018, 0.035, 0.24 - Math.abs(i) * 0.012]), h([i * 0.018, 0.0, 0.245 - Math.abs(i) * 0.012]), 0.007, 0.002, { ...hb, mat: tusk }));
+  regalia.pair((s) => P.ell(h([s * 0.05, 0.12, 0.1]), [0.03, 0.026, 0.03], null, { op: 'sub', ...hb, mat: lips, k: 0.006 })); // sockets
+  regalia.pair((s) => P.ell(h([s * 0.012, 0.115, 0.25]), [0.008, 0.012, 0.012], null, { op: 'sub', ...hb, mat: lips, k: 0.003 })); // nostrils
+  regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.2, 0.3, -0.04]), h([s * 0.17, 0.42, -0.2]), 6), 0.03, 0.005, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((x + y + z) * 160), dispAmp: 0.003 })); // horns
+  regalia.add(P.ell(h([0, 0.02, -0.12]), [0.13, 0.1, 0.09], eul(0.5, 0, 0), { ...hb, mat: fur, disp: DISP.fur(0.008, 50), dispAmp: 0.008 })); // pelt hood behind the skull
+  regalia.add(P.ell([0, 1.44, -0.09], [0.24, 0.11, 0.14], eul(0.4, 0, 0), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // pelt over the shoulders
+  regalia.add(P.box([0, 1.24, -0.16], [0.16, 0.22, 0.025], eul(0.3, 0, 0), 0.015, { bone: 'spine_02', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 }));
   for (let i = 0; i < 9; i++) {
     const a = (i / 8 - 0.5) * 2.2, p = [Math.sin(a) * 0.14, 1.4 - Math.cos(a) * 0.03 - (1 - Math.abs(i / 8 - 0.5) * 2) * 0.06, 0.07 + Math.cos(a) * 0.08];
     regalia.add(i % 3 === 1 ? chain([p, add(p, [0, -0.04, 0.01])], 0.009, 0.003, { bone: 'spine_03', mat: tusk }) : P.sphere(p, 0.013, { bone: 'spine_03', mat: i % 2 ? bead : boneM }));
