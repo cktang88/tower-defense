@@ -16,6 +16,8 @@ import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, apply
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
+/** venom per foe is capped at 20 + 15% of its max hp per second (World.venomCap) */
+const VENOM_CAP_FLAT = 20, VENOM_CAP_SHARE = 0.15;
 const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
 const GRAVITY = 28;
 const MAX_PROJECTILES = 6000;
@@ -1084,6 +1086,7 @@ export class World implements HordeView {
       if (W) W.shield += ab;
       if (dmg <= 0) return 0;
     }
+    if (!(dmg < 1e30)) dmg = this.eHp[i]; // a broken combo may kill anything, but never turn the damage ledger into Infinity / NaN
     this.eHp[i] -= dmg;
     if (!dot) this.eFlash[i] = 1;
     this.eLastTower[i] = towerId;
@@ -1166,6 +1169,15 @@ export class World implements HordeView {
     this.watch = newWatch(i >= 0 ? this.eSerial[i] : 0);
   }
 
+  /** the most venom (damage per second) one foe can carry: death spread doubles stacks, so without a cap they overflow */
+  venomCap(i: number) { return VENOM_CAP_FLAT + VENOM_CAP_SHARE * this.eMaxHp[i]; }
+  /** every venom source goes through here: adds dps up to the foe's cap and refreshes the timer */
+  private envenom(i: number, dps: number) {
+    this.ePoison[i] = Math.min(this.venomCap(i), this.ePoison[i] + dps);
+    this.ePoisonT[i] = 5;
+    this.eFx[i] |= 8;
+  }
+
   /** applies element statuses for a direct hit */
   private applyStatus(i: number, element: ElementId, dmg: number, power = 1) {
     if (!this.eAlive[i]) return;
@@ -1195,9 +1207,7 @@ export class World implements HordeView {
         this.eShock[i] = 0.45;
         break;
       case 'poison':
-        this.ePoison[i] += dmg * 0.22 * power;
-        this.ePoisonT[i] = 5;
-        this.eFx[i] |= 8;
+        this.envenom(i, dmg * 0.22 * power);
         break;
       case 'gravity':
         this.eFx[i] |= 16;
@@ -1307,9 +1317,7 @@ export class World implements HordeView {
       let n = 0;
       for (const j of this.query) {
         if (n++ >= 4) break;
-        this.ePoison[j] += venom * (this.relics.plague ? 1 : 0.5);
-        this.ePoisonT[j] = 5;
-        this.eFx[j] |= 8;
+        this.envenom(j, venom * (this.relics.plague ? 1 : 0.5));
       }
     }
     if (this.eAffix[i] & AFFIX.splitter && this.ePath[i] >= 0) { this.spawnGroupCur = this.eGroup[i]; for (let k = 0; k < 4; k++) this.spawn(0, this.ePath[i], 0, 1.5, this.eS[i]); this.spawnGroupCur = 0; }
