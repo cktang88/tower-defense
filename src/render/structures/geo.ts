@@ -16,6 +16,7 @@ export interface Paint {
   s?: number; // cloth sway (weight is multiplied by distance below the anchor; see `swayFrom`)
   j?: number; // per-face colour jitter amount (0..1), default 0.06
   smooth?: boolean; // keep the geometry's normals instead of flat facets
+  vc?: boolean; // use the geometry's baked vertex colours (kit pieces), tinted by `c`
 }
 
 /** Small deterministic RNG (mulberry32). */
@@ -90,6 +91,7 @@ export class GeoBuilder {
     if (m) full.multiply(m);
     const posA = g.getAttribute('position') as THREE.BufferAttribute;
     const norA = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    const colA = p.vc ? (g.getAttribute('color') as THREE.BufferAttribute | undefined) : undefined;
     const n = posA.count;
     _nm.getNormalMatrix(full);
     const base = _c.setHex(p.c);
@@ -122,7 +124,8 @@ export class GeoBuilder {
         const ao = 0.62 + 0.38 * hgt * hgt * (3 - 2 * hgt);
         const face = _n.y < -0.3 ? 0.62 : _n.y > 0.5 ? 1.08 : 1;
         const k2 = emis > 0.5 ? 1 : f * ao * face;
-        this.col.push(br * k2, bg * k2, bb * k2);
+        if (colA) this.col.push(colA.getX(i + k) * br * k2, colA.getY(i + k) * bg * k2, colA.getZ(i + k) * bb * k2);
+        else this.col.push(br * k2, bg * k2, bb * k2);
         this.mat.push(rough, metal, emis, heat);
         const sw = sway > 0 ? sway * Math.max(0, this.swayFrom - v.y) : 0;
         this.ecol.push(er, eg, eb, sw);

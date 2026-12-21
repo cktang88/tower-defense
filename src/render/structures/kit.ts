@@ -1,0 +1,124 @@
+// CC0 kit pieces (KayKit Medieval Hexagon / Dungeon Remastered / Halloween Bits, optimised by
+// tools/structures-kit.mjs into public/assets/models/structures/*.glb).
+//
+// Pieces are loaded once, flattened to a single non-indexed BufferGeometry each, and their palette
+// atlas colour is baked into a per-vertex `color` attribute, so they merge into the shared structure
+// GeoBuilders (`{ vc: true }` paint) and render with the one structure material: kit detail, same draw
+// calls, same state uniforms (heat, selection, damage, wreck, rim, capped glow).
+//
+// Loading is asynchronous: designs built before the kit arrives use the procedural fallbacks; once
+// `kitVersion()` changes the tower renderer rebuilds its instances and the fortress rebuilds itself.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export const KIT_IDS = [
+  'castle', 'tower_a', 'tower_b', 'tower_base', 'tower_catapult', 'blacksmith', 'mine', 'barracks', 'church', 'archery', 'well', 'windmill',
+  'wall', 'wall_gate', 'wall_corner_a', 'wall_corner_b', 'wall_corner_gate', 'destroyed', 'scaffolding', 'fence_wood', 'fence_stone', 'boulder',
+  'barrel', 'crate', 'flag', 'weaponrack', 'target', 'stone_pile', 'rock_a', 'rock_b', 'rock_c',
+  'd_wall', 'd_wall_broken', 'd_wall_cracked', 'd_wall_arched', 'd_wall_window', 'd_wall_gated', 'd_wall_corner', 'd_wall_half', 'd_wall_pillar',
+  'd_pillar', 'd_pillar_deco', 'd_column', 'd_stairs', 'd_rubble', 'd_rubble_half', 'd_torch', 'd_barrier', 'd_barrier_col', 'd_chest', 'd_keg',
+  'd_banner', 'd_banner_thin', 'h_shrine', 'h_crypt', 'h_arch_gate', 'h_pillar', 'h_lantern', 'h_post_skull', 'h_fence',
+] as const;
+export type KitId = (typeof KIT_IDS)[number];
+
+export interface KitPiece { geo: THREE.BufferGeometry; box: THREE.Box3; size: THREE.Vector3 }
+
+const pieces = new Map<string, KitPiece>();
+let version = 0;
+let loading: Promise<void> | null = null;
+let baseOverride: string | null = null;
+/** Override the asset base URL (pages that don't live at the site root, e.g. tools/). */
+export function setKitBase(url: string) { baseOverride = url; }
+
+/** Bumps when kit pieces become available (designs cache on it). */
+export function kitVersion() { return version; }
+export function kitReady() { return pieces.size > 0; }
+export function kit(id: KitId): KitPiece | null { return pieces.get(id) ?? null; }
+
+type Img = { width: number; height: number };
+const atlasCache = new Map<unknown, { w: number; h: number; data: Uint8ClampedArray } | null>();
+function atlasPixels(tex: THREE.Texture | null | undefined) {
+  if (!tex || !tex.image) return null;
+  if (atlasCache.has(tex.image)) return atlasCache.get(tex.image)!;
+  const img = tex.image as Img & CanvasImageSource;
+  let out: { w: number; h: number; data: Uint8ClampedArray } | null = null;
+  try {
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(img.width, img.height) : Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const ctx = (cv as HTMLCanvasElement).getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null;
+    if (ctx) {
+      ctx.drawImage(img, 0, 0);
+      out = { w: img.width, h: img.height, data: ctx.getImageData(0, 0, img.width, img.height).data };
+    }
+  } catch { out = null; }
+  atlasCache.set(tex.image, out);
+  return out;
+}
+
+const _c = new THREE.Color();
+const _m = new THREE.Matrix4();
+
+/** Flatten a loaded glTF scene into one non-indexed geometry with baked vertex colours (linear). */
+function flatten(root: THREE.Object3D): THREE.BufferGeometry {
+  root.updateMatrixWorld(true);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const g = mesh.geometry as THREE.BufferGeometry;
+    const groups = g.groups.length ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.getAttribute('position').count, materialIndex: 0 }];
+    const idx = g.index;
+    const P = g.getAttribute('position') as THREE.BufferAttribute;
+    const N = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    const UV = g.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    const VC = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+    _m.copy(mesh.matrixWorld);
+    const nm = new THREE.Matrix3().getNormalMatrix(_m);
+    const v = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const gr of groups) {
+      const mat = mats[gr.materialIndex ?? 0] as THREE.MeshStandardMaterial;
+      const px = atlasPixels(mat?.map);
+      const tint = mat?.color ?? new THREE.Color(1, 1, 1);
+      for (let k = gr.start; k < gr.start + gr.count; k++) {
+        const i = idx ? idx.getX(k) : k;
+        v.fromBufferAttribute(P, i).applyMatrix4(_m);
+        pos.push(v.x, v.y, v.z);
+        if (N) n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); else n.set(0, 1, 0);
+        nor.push(n.x, n.y, n.z);
+        _c.setRGB(1, 1, 1);
+        if (px && UV) {
+          let u = UV.getX(i), w = UV.getY(i);
+          u = u - Math.floor(u); w = w - Math.floor(w);
+          const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w)));
+          const y = Math.min(px.h - 1, Math.max(0, Math.floor(w * px.h)));
+          const o4 = (y * px.w + x) * 4;
+          _c.setRGB(px.data[o4] / 255, px.data[o4 + 1] / 255, px.data[o4 + 2] / 255, THREE.SRGBColorSpace);
+        }
+        _c.multiply(tint);
+        if (VC) _c.multiply(new THREE.Color(VC.getX(i), VC.getY(i), VC.getZ(i)));
+        col.push(_c.r, _c.g, _c.b);
+      }
+    }
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.computeBoundingBox();
+  return out;
+}
+
+/** Start loading every kit piece (idempotent). Resolves when all are in (failures are skipped). */
+export function loadKit(): Promise<void> {
+  if (loading) return loading;
+  const loader = new GLTFLoader();
+  const base = baseOverride ?? (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+  loading = Promise.all(KIT_IDS.map((id) => loader.loadAsync(`${base}assets/models/structures/${id}.glb`).then((gltf) => {
+    const geo = flatten(gltf.scene);
+    const box = geo.boundingBox!.clone();
+    pieces.set(id, { geo, box, size: box.getSize(new THREE.Vector3()) });
+  }).catch((e) => { console.warn('[kit] failed', id, e); }))).then(() => {
+    version++;
+  });
+  return loading;
+}

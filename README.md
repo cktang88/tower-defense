@@ -70,7 +70,7 @@ It uses WebGPU where available and falls back to WebGL2. Useful URL flags:
   - A **Daily Rite** seed is shared by everyone each day.
 - **Structure**: three acts of 7 waves each (Barrows, Frostbitten Wastes, Infernal Rift), followed by endless mode. There are four road layouts: Three Roads, Serpent, Funnel and Crossing.
 
-Controls: LMB to place or select, RMB-drag or Q/E to rotate, the wheel to zoom, WASD to pan, Space to pause, Esc for the menu.
+Controls: LMB to place or select, LMB-drag or WASD to pan, RMB-drag to orbit and tilt, Q/E to rotate, the wheel to zoom toward the cursor, Space to pause, Esc for the menu.
 
 ## Code map
 
@@ -87,4 +87,5 @@ Controls: LMB to place or select, RMB-drag or Q/E to rotate, the wheel to zoom, 
 ## Credits
 
 See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel, Alegreya Sans SC and IM Fell English SC
-(SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT).
+(SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT). Tower and fortress
+kit meshes are KayKit packs by Kay Lousberg (CC0; list in docs/research/assets.md).

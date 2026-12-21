@@ -21,3 +21,8 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 - **Cinzel** (Natanael Gama), **Alegreya Sans SC** (Huerta Tipográfica), **IM Fell English SC** (Igino Marini) —
   SIL Open Font License 1.1, bundled via the `@fontsource/*` npm packages.
+
+## Structure kit meshes (`src/render/structures/`, `public/assets/models/structures/`)
+
+- **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0** — CC0 1.0, Kay Lousberg
+  (www.kaylousberg.com). Fetched/optimised by `tools/structures-kit.mjs`; piece list in `docs/research/assets.md`.

@@ -126,7 +126,8 @@ export class World implements HordeView {
   ePath = new Int8Array(MAX_ENEMIES); // -1 = flyer heading straight for the gate
   eLane = new Float32Array(MAX_ENEMIES);
   eStun = new Float32Array(MAX_ENEMIES);
-  eTimer = new Float32Array(MAX_ENEMIES); // affix / burrow timer
+  eTimer = new Float32Array(MAX_ENEMIES); // burrow / shaman ward / warlord summon timer
+  eAffixT = new Float32Array(MAX_ENEMIES); // elite affix timer (own clock: sharing eTimer starved the summons and doubled the ward rate)
   eSpeed = new Float32Array(MAX_ENEMIES);
   eArmor = new Float32Array(MAX_ENEMIES);
   eHeld = new Float32Array(MAX_ENEMIES); // seconds held in a singularity
@@ -174,6 +175,9 @@ export class World implements HordeView {
   private nextTowerId = 1;
   projectiles: Proj[] = [];
   private projFree: Proj[] = [];
+  /** projectiles killed since the last compaction (still in the array) and the oldest-live scan cursor */
+  private projDead = 0;
+  private retireAt = 0;
   fields: Field[] = [];
   private pending: PendingMeteor[] = [];
   private familiarCount = 0;
@@ -253,6 +257,7 @@ export class World implements HordeView {
     this.eLane[i] = lane;
     this.eStun[i] = 0;
     this.eTimer[i] = this.rnd() * 3;
+    this.eAffixT[i] = this.eTimer[i];
     this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2) * this.diff.speed;
     this.eArmor[i] = def.armor * (affix & AFFIX.champion ? 1.5 : 1);
     this.eHeld[i] = 0;
@@ -308,9 +313,9 @@ export class World implements HordeView {
       // ---- affixes ----
       const aff = this.eAffix[i];
       if (aff) {
-        this.eTimer[i] -= dt;
-        if (this.eTimer[i] <= 0) {
-          this.eTimer[i] = 4 + this.rnd() * 2;
+        this.eAffixT[i] -= dt;
+        if (this.eAffixT[i] <= 0) {
+          this.eAffixT[i] = 4 + this.rnd() * 2;
           if (aff & AFFIX.shielded) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
           if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
             this.eS[i] += 9;
@@ -1353,14 +1358,15 @@ export class World implements HordeView {
 
   private newProj(t: Tower, x: number, y: number, z: number, vx: number, vy: number, vz: number, gen: number): Proj {
     const s = t.stats;
-    let p = this.projFree.pop();
-    if (!p) {
-      if (this.projectiles.length >= MAX_PROJECTILES) {
-        // recycle the oldest projectile rather than drop the new one
-        p = this.projectiles[0];
-        this.projectiles.shift();
-      } else p = { hit: new Int32Array(12) } as Proj;
+    if (this.projectiles.length - this.projDead >= MAX_PROJECTILES) {
+      // pool full: retire the oldest live projectile rather than drop the new one. It is killed
+      // (so familiar counts stay right) and compacted away at the end of the tick; shifting the
+      // array here would corrupt the projectile loop that is usually running.
+      const arr = this.projectiles;
+      while (this.retireAt < arr.length && !arr[this.retireAt].active) this.retireAt++;
+      if (this.retireAt < arr.length) this.killProj(arr[this.retireAt]);
     }
+    const p = this.projFree.pop() ?? ({ hit: new Int32Array(12) } as Proj);
     p.active = true; p.element = t.recipe.element; p.element2 = t.recipe.element2;
     p.x = p.px = x; p.y = p.py = y; p.z = p.pz = z; p.vx = vx; p.vy = vy; p.vz = vz;
     p.size = s.size; p.age = 0;
@@ -1379,7 +1385,9 @@ export class World implements HordeView {
   }
 
   private killProj(p: Proj) {
+    if (!p.active) return;
     p.active = false;
+    this.projDead++;
     if (p.kind === 'familiar') this.familiarCount--;
   }
 
@@ -1497,6 +1505,8 @@ export class World implements HordeView {
       if (p.active) arr[w++] = p; else this.projFree.push(p);
     }
     arr.length = w;
+    this.projDead = 0;
+    this.retireAt = 0;
   }
 
   /** what happens when a projectile meets an enemy (idx >= 0) or the ground (idx = -1) */
@@ -1507,8 +1517,8 @@ export class World implements HordeView {
     const d = crit ? dmg * p.critMult : dmg;
     const el = p.element2 && this.rnd() < 0.5 ? p.element2 : p.element;
     if (p.aoe > 0) {
-      this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit);
-      if (p.element2 && el !== p.element2) for (const j of this.query) this.applyStatus(j, p.element2, d * 0.5);
+      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit);
+      if (p.element2 && el !== p.element2) for (const j of hits) this.applyStatus(j, p.element2, d * 0.5);
     } else if (idx >= 0) {
       this.directHit(t, idx, d, p.gen, p.x, p.y, p.z, crit, el, p.chain);
       if (p.element2) this.applyStatus(idx, p.element2, d * 0.5);
@@ -1586,7 +1596,8 @@ export class World implements HordeView {
     }
   }
 
-  explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean) {
+  /** returns the enemies caught in the blast */
+  explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean): number[] {
     this.events.push({ t: 'explode', x, y, z, element, radius });
     this.damageBridges(x, z, radius, gen);
     const t = this.towerById(towerId);
@@ -1612,6 +1623,7 @@ export class World implements HordeView {
       const a = this.rnd() * Math.PI * 2;
       this.pending.push({ x: x + Math.cos(a) * radius * 0.8, z: z + Math.sin(a) * radius * 0.8, t: 0.25, damage: dmg * 0.6, radius: radius * 0.8, element, towerId, gen: gen + 1 });
     }
+    return hits;
   }
 
   private knock(i: number, dx: number, dz: number, power: number) {
@@ -1700,7 +1712,7 @@ export class World implements HordeView {
       if (f.kind === 'singularity') {
         const ending = f.life <= 0;
         this.near(f.x, f.z, f.radius * 1.3);
-        for (const i of this.query) {
+        for (const i of this.query.slice()) { // hurt() -> kill() reuses this.query
           const def = ENEMY_TYPES[this.eType[i]];
           const dx = f.x - this.eX[i], dz = f.z - this.eZ[i];
           const d = Math.hypot(dx, dz) || 0.01;
@@ -1840,7 +1852,7 @@ export class World implements HordeView {
     if (forks > 0) {
       this.near(tx, tz, 8);
       let n = 0;
-      for (const j of this.query) {
+      for (const j of this.query.slice()) { // hurt() -> kill() reuses this.query
         if (j === target) continue;
         if (n++ >= forks) break;
         const fx = this.eX[j], fy = this.hitY(j), fz = this.eZ[j];

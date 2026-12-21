@@ -7,7 +7,9 @@ import type { Recipe } from '../src/sim/components';
 import { compileRecipe } from '../src/sim/recipe';
 import type { Tower } from '../src/sim/types';
 import { SpritePool } from '../src/render/structures/particles';
-import { uTime } from '../src/render/structures/materials';
+import { uTime, structureMaterial } from '../src/render/structures/materials';
+import { loadKit, kit, KIT_IDS, setKitBase } from '../src/render/structures/kit';
+import { GeoBuilder, T } from '../src/render/structures/geo';
 import { mx_noise_float, positionWorld, vec3, mix, float } from 'three/tsl';
 
 const q = new URLSearchParams(location.search);
@@ -140,6 +142,24 @@ async function main() {
     sun.target.position.set(0, 0, fz);
     (window as unknown as { __fortress: unknown }).__fortress = fortress;
   }
+  // ?kit=1 (any view): wait for the CC0 kit pieces before building
+  setKitBase('../');
+  if (q.get('kit') === '1' || view === 'kit') await loadKit();
+  if (view === 'kit') {
+    // contact sheet of every kit piece, 8 per row, each scaled to ~4 m
+    const b = new GeoBuilder(1);
+    KIT_IDS.forEach((id, i) => {
+      const k = kit(id);
+      if (!k) return;
+      const s = 4 / Math.max(k.size.x, k.size.y, k.size.z);
+      const x = ((i % 8) - 3.5) * 7, z = (Math.floor(i / 8) - 3.5) * 7;
+      b.add(k.geo, T(x, -k.box.min.y * s, z, 0, 0, 0, s), { c: 0xffffff, vc: true, smooth: true, j: 0 });
+    });
+    const m = new THREE.Mesh(b.build(), structureMaterial());
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    console.log('kit order', KIT_IDS.join(' '));
+  }
   if (view === 'preview') {
     const p = buildTowerPreview(GALLERY[Number(q.get('i') || 0)].r, Number(q.get('lv') || 5));
     scene.add(p);
@@ -179,6 +199,7 @@ async function main() {
   else if (view === 'far') { camera.position.set(0, 70, 48); camera.lookAt(0, 0, 0); }
   else if (view === 'ladder') { camera.position.set(0, 22, 34); camera.lookAt(0, 3, 0); }
   else if (view === 'smoke') { camera.position.set(0, 9, 16); camera.lookAt(0, 4, 0); }
+  else if (view === 'kit') { camera.position.set(0, 46, 40); camera.lookAt(0, 0, 0); }
   else if (view === 'preview') { camera.position.set(7, 7, 9); camera.lookAt(0, 2.8, 0); }
   else { camera.position.set(0, 80, 45); camera.lookAt(0, 0, -15); }
 
