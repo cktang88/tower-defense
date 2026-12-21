@@ -443,7 +443,7 @@ class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     this.music(st.screen === 'menu');
-    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time });
+    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount });
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     this.env?.update(simDt, time);
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;
