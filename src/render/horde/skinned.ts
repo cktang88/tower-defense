@@ -138,6 +138,9 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     // per-instance proportions (taller / stockier) so a crowd is not clones
     const pj = fract(seed.mul(13.7)).sub(0.5).mul(0.12);
     p = vec3(p.x.mul(float(1).sub(pj.mul(0.5))), p.y.mul(float(1).add(pj)), p.z.mul(float(1).sub(pj.mul(0.5)))).mul(vis);
+    // hit: a slight squash (the renderer caps the kick on heavies, so a warlord only shudders)
+    const sq = iSt.x.mul(0.05);
+    p = vec3(p.x.mul(float(1).add(sq.mul(0.5))), p.y.mul(float(1).sub(sq)), p.z.mul(float(1).add(sq.mul(0.5))));
     const scl = iMot.x.mul(k);
     p = p.mul(scl);
     // whole-body lean about the feet (animator pitch / roll), airborne tumble about the middle
@@ -150,7 +153,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     normalLocal.assign(n);
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
-  hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  hordeFragment(mat, { S, H: Hm, WH: o.height, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
   return mat;
 }
 

@@ -147,6 +147,9 @@ export class World implements HordeView {
   eStuck = new Float32Array(MAX_ENEMIES); // seconds without forward progress (watchdog)
   eBestS = new Float32Array(MAX_ENEMIES);
   eVuln = new Float32Array(MAX_ENEMIES);
+  /** render-only cues: seconds of shock crackle / gravity swirl left (never read by gameplay) */
+  eShock = new Float32Array(MAX_ENEMIES);
+  eGrav = new Float32Array(MAX_ENEMIES);
   ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2
   /** heavies pinned by black holes: world time before which they can't be held again, and the tick last counted */
   eNextHold = new Float64Array(MAX_ENEMIES);
@@ -285,7 +288,7 @@ export class World implements HordeView {
     this.eLastTower[i] = -1;
     this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
     this.eGoldMul[i] = 1;
-    this.eVuln[i] = 0;
+    this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     if (i >= this.eCount) this.eCount = i + 1;
     this.aliveCount++;
     return i;
@@ -329,6 +332,8 @@ export class World implements HordeView {
       }
       if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
       if (this.eVuln[i] > 0) this.eVuln[i] -= dt;
+      if (this.eShock[i] > 0) this.eShock[i] -= dt;
+      if (this.eGrav[i] > 0) this.eGrav[i] -= dt;
 
       // rare per-kind behaviour lives in small helpers so this hot loop keeps stable type
       // feedback (one huge body kept deoptimising, and unoptimised code boxes every float)
@@ -1051,6 +1056,7 @@ export class World implements HordeView {
       case 'lightning':
         if (def.mass < 20) this.eStun[i] = Math.max(this.eStun[i], def.mass >= 8 ? 0.02 : 0.1); // bosses and juggernauts shrug off the jolt (rapid arcs stun-locked them)
         this.eFx[i] |= 4;
+        this.eShock[i] = 0.45;
         break;
       case 'poison':
         this.ePoison[i] += dmg * 0.22 * power;
@@ -1059,6 +1065,7 @@ export class World implements HordeView {
         break;
       case 'gravity':
         this.eFx[i] |= 16;
+        this.eGrav[i] = 0.6;
         if (def.mass < 2 && this.rnd() < 0.12 * power && !this.eAir[i] && this.ePath[i] >= 0) {
           this.eAir[i] = 1;
           this.eVy[i] = 7 + this.rnd() * 4;
@@ -1932,6 +1939,7 @@ export class World implements HordeView {
           }
           this.hurt(i, base * 1.2 * dt, 'gravity', f.towerId, false, 2, true);
           this.eFx[i] |= 16;
+          this.eGrav[i] = 0.6;
           if (def.mass >= 6) {
             // pinned, but like freeze with a break-free window: back-to-back vortex shots used to
             // hold a shielded juggernaut in place forever and the wave could never end

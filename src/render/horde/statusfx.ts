@@ -1,0 +1,398 @@
+// Status VFX attached to horde units: flame tongues, embers and smoke (burn), frost breath and glints (chill),
+// lightning arcs and sparks (shock), drips, bubbles and vapour (poison), orbiting debris and a swirl (gravity),
+// ground sigils (vulnerable, enraged). One instanced draw; every sprite's motion is a closed-form function of
+// the horde clock, so the CPU only re-writes anchors each frame.
+//
+// Level of detail: the FULL_UNITS units that are biggest on screen get the full set, with the sprite count
+// scaled by the unit's height (a warlord gets more flame points, not bigger ones). Every other unit with a
+// status gets one or two cue sprites while the budget lasts; beyond that the body shader's own marks (char,
+// rime, poison patches, crackle; see material.ts) carry the status alone.
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { MAX_ENEMIES, type HordeView } from '../../sim/types';
+import { InstPool } from './pool';
+import { hordeTime } from './material';
+import { ss, addGain } from '../fx/tslutil';
+
+type N = any;
+// TSL typings are loose for this many mixed swizzles: use the untyped namespace
+const {
+  Fn, If, attribute, positionGeometry, cameraPosition, uv, vec2, vec3, vec4, float, sin, cos, fract, floor, abs, max, pow, exp,
+  length, atan, normalize, cross, mx_noise_float, mix, step,
+} = TSL as N;
+
+export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, BUBBLE: 7, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12 } as const;
+
+/** units that get the full effect set (biggest on screen first) */
+export const FULL_UNITS = 40;
+/** units beyond the full set that still get one cue sprite per status */
+export const CUE_UNITS = 320;
+/** hard cap on status sprites per frame */
+export const SPRITE_CAP = 2048;
+
+const hash2 = (a: number, b: number): number => {
+  let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12;
+  return (x >>> 0) / 4294967296;
+};
+
+export function statusFxMaterial(): THREE.NodeMaterial {
+  const iPos = attribute('iPos', 'vec4') as N, iSz = attribute('iSz', 'vec4') as N, iDir = attribute('iDir', 'vec4') as N;
+  const T = hordeTime as N;
+  const m = new THREE.NodeMaterial();
+  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+  // premultiplied "over": alpha 0 adds (fire, sparks, glints), alpha > 0 covers (smoke, drips, debris)
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  const kind = iSz.z, seed = iPos.w, w = iSz.x, h = iSz.y, P = iPos.xyz as N, D = iDir.xyz as N, prm = iDir.w;
+  const isKf = (k: number): N => step(abs(kind.sub(k)), 0.5);
+  const isK = (...ks: number[]): N => ks.map(isKf).reduce((x: N, y: N) => x.add(y)).greaterThan(0.5);
+  const phase = (rate: number, mul: number): N => fract(T.mul(rate).add(seed.mul(mul)));
+
+  m.positionNode = Fn(() => {
+    // shared terms as vars: a node first used inside one If would be declared in that branch's scope only
+    const c: N = (positionGeometry as N).xy.toVar();
+    const toCam: N = normalize((cameraPosition as N).sub(P)).toVar();
+    const R: N = normalize(cross(vec3(0, 1, 0) as N, toCam)).toVar();
+    const U: N = cross(toCam, R).toVar();
+    const UP = vec3(0, 1, 0);
+    const out = vec3(0, -9999, 0).toVar();
+    // spherical billboard of size s about a centre
+    const bb = (ctr: N, s: N): N => ctr.add(R.mul(c.x.mul(s))).add(U.mul(c.y.mul(s)));
+    If(isK(SFX.FLAME), () => {
+      const y = c.y.add(0.5);
+      const flick = float(0.85).add(sin(T.mul(9).add(seed.mul(40))).mul(0.2)).add(sin(T.mul(23).add(seed.mul(13))).mul(0.08));
+      const sway = sin(T.mul(4).add(seed.mul(9))).mul(0.14).mul(y.mul(y));
+      out.assign(P.add(R.mul(c.x.add(sway).mul(w))).add(UP.mul(y.mul(h).mul(flick))));
+    });
+    If(isK(SFX.EMBER), () => {
+      const ph = phase(0.6, 3.7);
+      const ctr = P.add(vec3(sin(seed.mul(50).add(T.mul(1.7))).mul(0.25).mul(h), ph.mul(h), cos(seed.mul(31).add(T.mul(1.3))).mul(0.25).mul(h)));
+      out.assign(bb(ctr, w));
+    });
+    If(isK(SFX.SMOKE, SFX.VAPOUR), () => {
+      const ph = phase(0.28, 2.1);
+      const ctr = P.add(vec3(sin(seed.mul(20).add(ph.mul(3))).mul(0.25).mul(h), ph.mul(h), cos(seed.mul(17).add(ph.mul(2))).mul(0.2).mul(h)));
+      out.assign(bb(ctr, w.mul(ph.mul(1.2).add(0.5))));
+    });
+    If(isK(SFX.BREATH), () => {
+      const ph = phase(0.5, 1.3);
+      out.assign(bb(P.add(D.mul(ph.mul(h))).add(vec3(0, ph.mul(h).mul(0.25), 0)), w.mul(ph.mul(1.3).add(0.35))));
+    });
+    If(isK(SFX.GLINT, SFX.BUBBLE), () => { out.assign(bb(P.add(toCam.mul(w.mul(0.3))), w)); });
+    If(isK(SFX.DRIP), () => {
+      const ph = phase(0.7, 2.9);
+      const fall = max(ph.sub(0.3), 0).div(0.7);
+      const ctr = P.sub(vec3(0, fall.mul(fall).mul(h), 0));
+      out.assign(ctr.add(R.mul(c.x.mul(w).mul(0.55))).add(UP.mul(c.y.mul(w).mul(fall.mul(1.6).add(1)))));
+    });
+    If(isK(SFX.ARC), () => {
+      const along = D.sub(P);
+      const side = normalize(cross(along, toCam));
+      out.assign(P.add(along.mul(c.y.add(0.5))).add(side.mul(c.x.mul(w))));
+    });
+    If(isK(SFX.SPARK), () => {
+      const ph = phase(2.3, 5.1);
+      out.assign(bb(P.add(D.mul(ph.mul(h))).sub(vec3(0, ph.mul(ph).mul(h).mul(0.5), 0)), w.mul(float(1).sub(ph.mul(0.7)))));
+    });
+    If(isK(SFX.DEBRIS), () => {
+      const a = T.mul(prm).add(seed.mul(6.283));
+      const ctr = P.add(vec3(cos(a).mul(D.x), sin(T.mul(1.7).add(seed.mul(11))).mul(D.y), sin(a).mul(D.x)));
+      out.assign(bb(ctr, w));
+    });
+    If(isK(SFX.SWIRL, SFX.SIGIL), () => { out.assign(P.add(vec3(c.x.mul(w), 0, c.y.negate().mul(w)))); });
+    return out;
+  })();
+
+  m.fragmentNode = Fn(() => {
+    const c = (uv() as N).sub(0.5).toVar();
+    const r = length(c).mul(2).toVar();
+    const ang = atan(c.y, c.x).toVar();
+    const rgb = vec3(0).toVar();
+    const a = float(0).toVar();
+    const k = iSz.w.toVar();
+    If(isK(SFX.FLAME), () => {
+      const y = c.y.add(0.5);
+      const n = mx_noise_float(vec3(c.x.mul(2.6), y.mul(1.8).sub(T.mul(3.0)), seed.mul(17)));
+      const n2 = mx_noise_float(vec3(c.x.mul(6), y.mul(4.5).sub(T.mul(5.5)), seed.mul(5)));
+      // licking tongue: wide soft base, a wavering, forked tip eaten by scrolling noise
+      const wid = mix(float(0.46), float(0.1), pow(y, 0.8));
+      const xo = abs(c.x.add(n.mul(0.2).mul(y)));
+      const shape = ss(wid, wid.mul(0.15), xo.add(n2.mul(0.08))).mul(ss(0, 0.16, y)).mul(ss(1.0, 0.35, y.add(n2.mul(0.35)).add(n.mul(0.15))));
+      const heat = shape.mul(float(1).sub(y.mul(0.75)));
+      const col = mix(mix(vec3(0.7, 0.1, 0.02), vec3(1.7, 0.5, 0.06), ss(0.08, 0.45, heat)), vec3(2.0, 1.45, 0.55), ss(0.5, 0.9, heat));
+      rgb.assign(col.mul(shape).mul(k).mul(addGain));
+    });
+    If(isK(SFX.EMBER), () => {
+      const ph = phase(0.6, 3.7);
+      const fl = sin(T.mul(21).add(seed.mul(60))).mul(0.3).add(0.75);
+      rgb.assign(vec3(2.2, 0.75, 0.12).mul(exp(r.mul(r).mul(-28)).mul(1.2).add(exp(r.mul(-7)).mul(0.12))).mul(sin(ph.mul(Math.PI))).mul(fl).mul(k).mul(addGain));
+    });
+    If(isK(SFX.SMOKE, SFX.VAPOUR, SFX.BREATH), () => {
+      const isB = isK(SFX.BREATH);
+      const ph = isB.select(phase(0.5, 1.3), phase(0.28, 2.1));
+      const n = mx_noise_float(vec3(c.x.mul(3), c.y.mul(3), seed.mul(17).add(T.mul(0.4))));
+      const dens = ss(1, 0.1, r.add(n.mul(0.45))).mul(float(1).sub(ph)).mul(ss(0, 0.15, ph));
+      const col = isK(SFX.SMOKE).select(vec3(0.06, 0.055, 0.05), isB.select(vec3(0.82, 0.9, 1.0), vec3(0.36, 0.7, 0.12)));
+      const amt = isK(SFX.SMOKE).select(float(0.42), isB.select(float(0.5), float(0.22)));
+      a.assign(dens.mul(amt).mul(k));
+      rgb.assign(col.mul(a));
+    });
+    If(isK(SFX.GLINT), () => {
+      const tw = pow(max(sin(T.mul(7).add(seed.mul(60))), 0), 6);
+      const rays = pow(abs(cos(ang.mul(2))), 30).mul(max(float(1).sub(r), 0)).mul(1.4).add(exp(r.mul(r).mul(-40)).mul(1.3));
+      rgb.assign(vec3(0.75, 0.95, 1.4).mul(rays).mul(tw.mul(0.85).add(0.15)).mul(k).mul(addGain));
+    });
+    If(isK(SFX.DRIP), () => {
+      const ph = phase(0.7, 2.9);
+      const d = length(vec2(c.x.mul(2), c.y.mul(2).add(c.y.lessThan(0).select(float(0), c.y.mul(1.4)))));
+      const inside = ss(1, 0.8, d);
+      const hl = exp(length(c.sub(vec2(-0.1, 0.05))).mul(length(c.sub(vec2(-0.1, 0.05)))).mul(-120));
+      a.assign(inside.mul(0.92).mul(ss(1, 0.9, ph)).mul(k));
+      rgb.assign(vec3(0.2, 0.5, 0.04).add(hl.mul(0.8)).mul(a).add(vec3(0.05, 0.16, 0).mul(inside)));
+    });
+    If(isK(SFX.BUBBLE), () => {
+      const ph = phase(0.9, 4.3);
+      const rr = ph.mul(0.7).add(0.2);
+      const ring = exp(r.sub(rr).div(0.09).mul(r.sub(rr).div(0.09)).negate());
+      const fill = ss(rr, rr.sub(0.15), r).mul(0.3);
+      a.assign(ring.mul(0.85).add(fill).mul(ss(1, 0.88, ph)).mul(k));
+      rgb.assign(vec3(0.32, 0.75, 0.08).mul(a).add(vec3(0.1, 0.3, 0.02).mul(ring).mul(k)));
+    });
+    If(isK(SFX.ARC), () => {
+      const u = c.y.add(0.5), v = c.x;
+      const tq = floor(T.mul(16).add(seed.mul(11)));
+      const env = sin(u.mul(Math.PI));
+      const off = mx_noise_float(vec3(u.mul(5), tq.mul(1.7), seed.mul(9))).mul(0.3).add(mx_noise_float(vec3(u.mul(14), tq.mul(2.9), seed.mul(3))).mul(0.1)).mul(env);
+      const d = abs(v.sub(off));
+      const core = exp(d.div(0.045).mul(d.div(0.045)).negate());
+      const halo = exp(d.div(0.16).mul(d.div(0.16)).negate()).mul(0.35);
+      const gate = step(0.25, fract(sin(tq.mul(12.9898).add(seed.mul(78.2))).mul(43758.5)));
+      rgb.assign(mix(vec3(0.45, 0.65, 1.6), vec3(1.6, 1.8, 2.3), core).mul(core.add(halo)).mul(gate).mul(k).mul(addGain));
+    });
+    If(isK(SFX.SPARK), () => {
+      const ph = phase(2.3, 5.1);
+      rgb.assign(vec3(1.2, 1.5, 2.4).mul(exp(r.mul(r).mul(-25))).mul(ss(0.55, 0.2, ph)).mul(k).mul(addGain));
+    });
+    If(isK(SFX.DEBRIS), () => {
+      const rad = float(0.36).add(sin(ang.mul(3).add(seed.mul(21))).mul(0.08)).add(sin(ang.mul(5).add(seed.mul(9))).mul(0.05));
+      const d = length(c);
+      const inside = ss(rad, rad.sub(0.04), d);
+      const rim = ss(rad.sub(0.12), rad.sub(0.03), d);
+      a.assign(inside.mul(k));
+      rgb.assign(vec3(0.09, 0.075, 0.1).mul(float(0.8).add(c.y.mul(1.2))).add(vec3(0.5, 0.2, 0.95).mul(rim)).mul(a));
+    });
+    If(isK(SFX.SWIRL), () => {
+      const spiral = sin(ang.mul(3).add(r.mul(9)).sub(T.mul(5))).mul(0.5).add(0.5);
+      const band = ss(1, 0.6, r).mul(ss(0.1, 0.35, r));
+      a.assign(pow(spiral, 3).mul(band).mul(0.3).mul(k));
+      rgb.assign(vec3(0.3, 0.1, 0.55).mul(a).add(vec3(0.45, 0.18, 1.0).mul(pow(spiral, 6)).mul(band).mul(0.3).mul(k).mul(addGain)));
+    });
+    If(isK(SFX.SIGIL), () => {
+      // 0 vulnerable: cracked amber rune ring with inward fangs; 1 enraged: red flame-tooth ring
+      const enr = step(0.5, prm);
+      const T1 = T.mul(mix(float(0.25), float(-0.6), enr));
+      const sa = ang.add(T1);
+      const sec = fract(sa.mul(6 / (Math.PI * 2)));
+      const outerR = float(0.86).add(enr.mul(sin(sa.mul(14).add(T.mul(4))).mul(0.05)));
+      const ring = exp(r.sub(outerR).div(0.035).mul(r.sub(outerR).div(0.035)).negate()).mul(mix(step(0.08, sec).mul(step(sec, 0.92)), float(1), enr));
+      const inner = exp(r.sub(0.62).div(0.025).mul(r.sub(0.62).div(0.025)).negate()).mul(step(0.5, fract(sa.mul(12 / (Math.PI * 2)))));
+      const fang = ss(0.08, 0.0, abs(sec.sub(0.5)).sub(r.sub(0.62).mul(0.5)).max(0)).mul(ss(0.62, 0.66, r)).mul(ss(0.82, 0.78, r)).mul(float(1).sub(enr));
+      const glow = ring.add(inner.mul(0.7)).add(fang).mul(sin(T.mul(mix(float(3), float(6), enr))).mul(0.2).add(0.8));
+      const halo = exp(r.sub(0.8).div(0.2).mul(r.sub(0.8).div(0.2)).negate()).mul(0.3);
+      a.assign(halo.mul(k));
+      rgb.assign(mix(vec3(2.1, 0.75, 0.12), vec3(2.6, 0.22, 0.08), enr).mul(glow).mul(k).mul(addGain).add(vec3(0.02, 0.01, 0.01).mul(a)));
+    });
+    return vec4(rgb, a);
+  })();
+  return m;
+}
+
+/** Per-frame builder: the horde renderer calls begin(), consider() for each unit with a status, then end(). */
+export class StatusFx {
+  readonly pool: InstPool;
+  /** char height (0..1) per slot: creeps up while burning, fades slowly after */
+  readonly char = new Float32Array(MAX_ENEMIES);
+  /** rime height (0..1) per slot: follows the chill stacks with a little lag */
+  readonly rime = new Float32Array(MAX_ENEMIES);
+  /** last frame: units given the full set / a cue sprite, sprites written */
+  readonly stats = { full: 0, cue: 0, sprites: 0, ms: 0 };
+  private px = new Float32Array(MAX_ENEMIES); private py = new Float32Array(MAX_ENEMIES); private pz = new Float32Array(MAX_ENEMIES);
+  private ph = new Float32Array(MAX_ENEMIES); private pr = new Float32Array(MAX_ENEMIES); private yawA = new Float32Array(MAX_ENEMIES);
+  private score = new Float32Array(MAX_ENEMIES);
+  private cand = new Int32Array(MAX_ENEMIES); private candN = 0;
+  private heap = new Int32Array(FULL_UNITS); private heapN = 0;
+  private fullAt = new Uint32Array(MAX_ENEMIES); private frame = 0;
+  private cx = 0; private cz = 0;
+
+  constructor() {
+    this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iSz', 'iDir'], statusFxMaterial(), 512);
+    this.pool.mesh.name = 'horde-status-fx';
+    this.pool.mesh.renderOrder = 6;
+  }
+
+  /** a slot was (re)spawned */
+  reset(i: number): void { this.char[i] = 0; this.rime[i] = 0; }
+
+  /** per-frame state for every live unit (cheap; also feeds the body shader's char and rime fronts) */
+  step(v: HordeView, i: number, dt: number): void {
+    const c = this.char[i];
+    this.char[i] = v.eBurn[i] > 0 ? Math.min(1, c + dt / 3.5) : Math.max(0, c - dt / 8);
+    const target = v.eFrozen[i] > 0 ? 1 : Math.min(1, v.eChill[i] / 5);
+    this.rime[i] += (target - this.rime[i]) * Math.min(1, dt * 2.5);
+  }
+
+  active(v: HordeView, i: number): boolean {
+    return v.eBurn[i] > 0 || v.eChill[i] > 0.4 || v.eFrozen[i] > 0 || v.ePoison[i] > 0 || this.char[i] > 0.02
+      || (v.eShock?.[i] ?? 0) > 0 || (v.eGrav?.[i] ?? 0) > 0 || (v.eVuln?.[i] ?? 0) > 0 || (v.ePhase?.[i] ?? 0) > 0;
+  }
+
+  begin(camX: number, camZ: number): void {
+    this.candN = 0; this.heapN = 0; this.frame++; this.pool.count = 0;
+    this.cx = camX; this.cz = camZ;
+    this.stats.full = this.stats.cue = 0;
+  }
+
+  /** a live unit with a status: x, y (feet + hover), z, yaw, rendered height and radius, camera distance */
+  consider(i: number, x: number, y: number, z: number, yaw: number, Hh: number, R: number, dist: number): void {
+    this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.yawA[i] = yaw; this.ph[i] = Hh; this.pr[i] = R;
+    const s = (this.score[i] = Hh / Math.max(1, dist));
+    this.cand[this.candN++] = i;
+    // min-heap of the FULL_UNITS biggest-on-screen units
+    const H = this.heap, sc = this.score;
+    if (this.heapN < FULL_UNITS) {
+      let k = this.heapN++;
+      while (k > 0) { const p = (k - 1) >> 1; if (sc[H[p]] <= s) break; H[k] = H[p]; k = p; }
+      H[k] = i;
+    } else if (s > sc[H[0]]) {
+      let k = 0;
+      for (;;) {
+        const l = k * 2 + 1; if (l >= FULL_UNITS) break;
+        const rr = l + 1, m = rr < FULL_UNITS && sc[H[rr]] < sc[H[l]] ? rr : l;
+        if (sc[H[m]] >= s) break;
+        H[k] = H[m]; k = m;
+      }
+      H[k] = i;
+    }
+  }
+
+  end(v: HordeView, time: number): void {
+    const t0 = performance.now();
+    for (let k = 0; k < this.heapN; k++) this.fullAt[this.heap[k]] = this.frame;
+    for (let c = 0; c < this.candN; c++) {
+      const i = this.cand[c];
+      if (this.fullAt[i] === this.frame) { this.emit(v, i, time, true); this.stats.full++; }
+      else if (this.stats.cue < CUE_UNITS && this.score[i] > 0.015 && this.pool.count < SPRITE_CAP - 64) { this.emit(v, i, time, false); this.stats.cue++; }
+    }
+    this.stats.sprites = this.pool.count;
+    this.pool.commit();
+    this.stats.ms = performance.now() - t0;
+  }
+
+  private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
+    const n = this.pool.count;
+    if (n >= SPRITE_CAP || !this.pool.ensure(n)) return;
+    this.pool.count++;
+    const A = this.pool.data, o = n * 12;
+    A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = seed;
+    A[o + 4] = w; A[o + 5] = h; A[o + 6] = kind; A[o + 7] = k;
+    A[o + 8] = dx; A[o + 9] = dy; A[o + 10] = dz; A[o + 11] = prm;
+  }
+
+  private emit(v: HordeView, i: number, time: number, full: boolean): void {
+    const x = this.px[i], y = this.py[i], z = this.pz[i], Hh = this.ph[i], R = this.pr[i], yaw = this.yawA[i];
+    // effects sit on the camera-facing side of the body (the far side would be hidden by the body anyway)
+    const camA = Math.atan2(this.cx - x, this.cz - z);
+    const body = R * 0.42;
+    let pt = [0, 0, 0];
+    const at = (salt: number, hf: number, out = 1.0): number[] => {
+      const a = camA + (hash2(i, salt) - 0.5) * 2.9;
+      const rr = body * (1 - 0.35 * hf) * out;
+      pt = [x + Math.sin(a) * rr, y + hf * Hh, z + Math.cos(a) * rr];
+      return pt;
+    };
+    const sd = (salt: number): number => hash2(i * 7 + 3, salt);
+    const big = Hh; // effect counts scale with the rendered height
+
+    // ---- vulnerable / enraged: ground sigils (one sprite: always, at any LOD)
+    if ((v.eVuln?.[i] ?? 0) > 0) this.put(SFX.SIGIL, x, v.eY[i] + 0.07, z, sd(1), R * 3.0, 0, 1, 0, 0, 0, 0);
+    if ((v.ePhase?.[i] ?? 0) > 0) this.put(SFX.SIGIL, x, v.eY[i] + 0.08, z, sd(2), R * 3.8, 0, 1, 0, 0, 0, 1);
+
+    // ---- burn
+    const burn = v.eBurn[i];
+    if (burn > 0) {
+      const k = Math.min(1, 0.55 + burn * 0.2);
+      const fw = Math.min(1.1, Math.max(0.5, 0.42 + Hh * 0.06)), fh = fw * 1.55;
+      const n = full ? Math.max(3, Math.min(14, Math.round(1.2 + big * 1.25))) : 1;
+      for (let f = 0; f < n; f++) {
+        const hf = full ? 0.04 + 0.72 * ((f + hash2(i, 50 + f) * 0.8) / n) : 0.3;
+        at(10 + f, hf, 1.05);
+        this.put(SFX.FLAME, pt[0], pt[1] - fh * 0.15, pt[2], sd(10 + f), fw, fh, k);
+        if (full && (f & 1) === 0) this.put(SFX.EMBER, pt[0], pt[1] + fh * 0.4, pt[2], sd(30 + f), 0.07 + Hh * 0.006, Hh * 0.5, k);
+      }
+      if (full) {
+        const ns = Math.max(1, Math.round(big / 3));
+        for (let s = 0; s < ns; s++) { at(70 + s, 0.78, 0.6); this.put(SFX.SMOKE, pt[0], pt[1], pt[2], sd(70 + s), 0.5 + Hh * 0.08, Hh * 0.6, 1); }
+      }
+    }
+
+    // ---- chill / frozen: frost breath and glints in the rime
+    const rime = this.rime[i], frozen = v.eFrozen[i] > 0;
+    if (rime > 0.08 || frozen) {
+      if (!frozen) {
+        const fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const hx = x + fx * R * 0.3, hy = y + Hh * 0.8, hz = z + fz * R * 0.3;
+        const bw = 0.25 + Hh * 0.04, bh = 0.6 + Hh * 0.12;
+        this.put(SFX.BREATH, hx, hy, hz, sd(80), bw, bh, Math.min(1, rime * 1.5), fx, -0.15, fz);
+        if (full) this.put(SFX.BREATH, hx, hy, hz, sd(81) + 0.5, bw, bh, Math.min(1, rime * 1.5), fx, -0.15, fz);
+      }
+      const top = frozen ? 0.95 : Math.max(0.1, rime * 0.74);
+      const n = full ? Math.round(2 + big * 0.9 * top) : 1;
+      for (let g = 0; g < n; g++) { at(90 + g, top * hash2(i, 120 + g), 1.15); this.put(SFX.GLINT, pt[0], pt[1], pt[2], sd(90 + g), 0.2 + Hh * 0.02, 0, 1); }
+    }
+
+    // ---- shock: arcs between body points, re-rolled ~12x a second, plus sparks
+    const shock = v.eShock?.[i] ?? 0;
+    if (shock > 0) {
+      const k = Math.min(1, 0.5 + shock * 2);
+      const tq = Math.floor(time * 12 + sd(5) * 7);
+      const n = full ? Math.max(2, Math.min(6, Math.round(1 + big * 0.45))) : 1;
+      const aw = 0.35 + Hh * 0.035;
+      for (let a = 0; a < n; a++) {
+        const s0 = tq * 13 + a * 2;
+        const a0 = at(s0 + 1000, 0.1 + 0.8 * hash2(i, s0), 1.1).slice();
+        const a1 = at(s0 + 2000, Math.min(0.95, Math.max(0.05, (a0[1] - y) / Hh + (hash2(i, s0 + 1) - 0.5) * 0.6)), 1.1);
+        this.put(SFX.ARC, a0[0], a0[1], a0[2], sd(200 + a), aw, 0, k, a1[0], a1[1], a1[2]);
+        if (full) {
+          const da = camA + (hash2(i, s0 + 3) - 0.5) * 3;
+          this.put(SFX.SPARK, a1[0], a1[1], a1[2], sd(300 + a), 0.1 + Hh * 0.01, 0.4 + Hh * 0.05, k, Math.sin(da), 0.6, Math.cos(da));
+        }
+      }
+    }
+
+    // ---- poison: drips falling to the ground, bubbles, a faint vapour
+    const poison = Math.min(1, v.ePoison[i] / 5);
+    if (v.ePoison[i] > 0) {
+      const k = 0.5 + poison * 0.5;
+      const n = full ? Math.max(2, Math.min(6, Math.round(1 + big * 0.5))) : 1;
+      for (let d = 0; d < n; d++) {
+        at(400 + d, 0.3 + 0.4 * hash2(i, 410 + d), 1.1);
+        this.put(SFX.DRIP, pt[0], pt[1], pt[2], sd(400 + d), 0.13 + Hh * 0.012, pt[1] - v.eY[i], k);
+        if (full) { at(430 + d, 0.15 + 0.6 * hash2(i, 440 + d), 1.12); this.put(SFX.BUBBLE, pt[0], pt[1], pt[2], sd(430 + d), 0.2 + Hh * 0.02, 0, k); }
+      }
+      if (full) { at(460, 0.55, 0.5); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460), 0.7 + Hh * 0.1, Hh * 0.5, k); }
+    }
+
+    // ---- gravity: debris orbiting the waist, a dark swirl under it
+    if ((v.eGrav?.[i] ?? 0) > 0) {
+      const n = full ? Math.round(3 + big * 0.7) : 2;
+      const wy = y + Hh * 0.45;
+      for (let d = 0; d < n; d++) {
+        const h = hash2(i, 500 + d);
+        this.put(SFX.DEBRIS, x, wy + (h - 0.5) * Hh * 0.4, z, sd(500 + d), 0.12 + Hh * 0.02, 0, 1, R * (0.9 + h * 0.45), Hh * 0.12, 0, (1.6 + h * 1.4) * (d & 1 ? 1 : -1));
+      }
+      if (full) this.put(SFX.SWIRL, x, v.eY[i] + 0.08, z, sd(520), R * 2.6, 0, 1);
+    }
+  }
+}

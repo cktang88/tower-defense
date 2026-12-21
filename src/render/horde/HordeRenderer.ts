@@ -11,6 +11,7 @@ import { InstPool } from './pool';
 import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
+import { StatusFx } from './statusfx';
 import {
   iceShellGeometry, iceShellMaterial, shieldGeometry, shieldMaterial, moundGeometry, moundMaterial, hpBarMaterial, blobMaterial, dustMaterial,
 } from './overlays';
@@ -93,6 +94,8 @@ export class HordeRenderer {
   private puffs = new Float32Array(256 * 6);
   private puffN = 0;
   private shakeAcc = 0;
+  /** status VFX (flames, frost, arcs, drips, debris, sigils) attached to the biggest-on-screen units */
+  readonly status = new StatusFx();
 
   /** types drawn with their sculpted, mocap-skinned model; the rest keep the procedural mesh in the same horde */
   sculptKinds: Set<string>;
@@ -134,7 +137,7 @@ export class HordeRenderer {
     this.dust = new InstPool(new THREE.PlaneGeometry(1, 1), OV_ATTRS, dustMaterial(), 64);
     (this.dust.mesh.material as THREE.Material).side = THREE.DoubleSide;
     this.dust.mesh.renderOrder = 1;
-    for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars, this.dust]) this.group.add(p.mesh);
+    for (const p of [this.blobs, this.mound, this.ice, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
     engine.scene.add(this.group);
     if (opts.assets !== false && typeof fetch === 'function') {
       const kinds = ENEMY_TYPES.map((d) => d.kind).filter((k) => this.sculptKinds.has(k));
@@ -207,6 +210,8 @@ export class HordeRenderer {
     this.animMs = performance.now() - ta;
     const cam = this.engine.camera.position;
     const cx = cam.x, cy = cam.y, cz = cam.z;
+    const st = this.status;
+    st.begin(cx, cz);
     for (let i = 0; i < n; i++) {
       const alive = v.eAlive[i] === 1;
       const dying = v.eDying[i];
@@ -215,13 +220,14 @@ export class HordeRenderer {
         if (!(dying > 0)) { this.dyMax[i] = 0; continue; }
         if (dying > this.dyMax[i]) this.dyMax[i] = dying;
       } else {
-        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; }
+        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
       }
       const t = v.eType[i];
       const m = this.models[t];
       if (!m) continue;
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
+      if (alive) st.step(v, i, dt);
       const jr = m.radius;
       const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
       const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
@@ -257,20 +263,20 @@ export class HordeRenderer {
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw;
       A[o + 4] = sc; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
       if (sk && an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
-      // hit flash as a short pulse with a cooldown, so sustained fire can't keep a unit white; heavies capped
+      // hit: a short rim-kick pulse with a cooldown (sustained fire can't keep a unit lit); big bodies barely flicker
       const fl = v.eFlash[i];
       if (fl > this.prevFlash[i] + 0.05 && time - this.pulseAt[i] > 0.35) this.pulseAt[i] = time;
       this.prevFlash[i] = fl;
       const pulse = Math.max(0, 1 - (time - this.pulseAt[i]) / 0.14);
       const heavy = this.isHeavy[t];
-      A[o + 8] = pulse * (heavy ? 0.25 : 1);
+      A[o + 8] = pulse * (t === 7 ? 0.12 : heavy ? 0.2 : 0.8);
       A[o + 9] = frozen ? 1 : 0;
-      // big bodies: fire licks, not a full-body wash
-      A[o + 10] = v.eBurn[i] > 0 ? Math.min(1, 0.35 + v.eBurn[i] * 0.3) * (heavy ? 0.4 : 1) : 0;
+      // char front (0..1) creeping up from the feet, + 2 while burning (ember line); flames are statusfx sprites
+      A[o + 10] = st.char[i] + (v.eBurn[i] > 0 ? 2 : 0);
       A[o + 11] = dissolve;
       const aff = v.eAffix[i] & 255;
-      A[o + 12] = Math.min(1, v.eChill[i] / 5); A[o + 13] = Math.min(1, v.ePoison[i] / 5); A[o + 14] = this.seed[i]; A[o + 15] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
-      A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = 0;
+      A[o + 12] = st.rime[i]; A[o + 13] = Math.min(1, v.ePoison[i] / 5); A[o + 14] = this.seed[i]; A[o + 15] = aff ? ((aff & AFFIX.champion) ? 1.6 : 1.1) : 0;
+      A[o + 16] = ELITE_RGB[aff * 3]; A[o + 17] = ELITE_RGB[aff * 3 + 1]; A[o + 18] = ELITE_RGB[aff * 3 + 2]; A[o + 19] = Math.min(1, (v.eShock?.[i] ?? 0) * 3);
       // gate assault weight, champion alt look, affix bits, low-ground lift (road valleys/gorges sit at y≈1 under cliffs)
       A[o + 20] = this.atkW[i]; A[o + 21] = (aff & AFFIX.champion) ? 1 : 0; A[o + 22] = aff; A[o + 23] = Math.max(0, Math.min(1, (3.5 - y) / 3));
       if (sk && an) { A[o + 24] = an.rowA[i]; A[o + 25] = an.rowB[i]; A[o + 26] = an.blend[i]; A[o + 27] = an.flinch[i]; }
@@ -300,6 +306,10 @@ export class HordeRenderer {
         B[q + 4] = R * 1.7; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
       if (!alive) continue;
+      if (st.active(v, i)) {
+        const ddx = x - cx, ddy = y - cy, ddz = z - cz;
+        st.consider(i, x, y + hov, z, yaw, Hh, R, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz));
+      }
       if (frozen && this.ice.ensure(this.ice.count)) {
         const C = this.ice.data, q = this.ice.count++ * 8;
         C[q] = x; C[q + 1] = y + hov - 0.05; C[q + 2] = z; C[q + 3] = this.seed[i] * 6.28;
@@ -319,6 +329,7 @@ export class HordeRenderer {
         Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = 0;
       }
     }
+    st.end(v, time);
     if (an) this.footfalls(an, time);
     this.drawDust(time);
     for (const p of this.bodies) p.commit();
@@ -357,7 +368,7 @@ export class HordeRenderer {
 
   dispose(): void {
     this.engine.scene.remove(this.group);
-    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs, this.dust]) {
+    for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs, this.dust, this.status.pool]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();
     }

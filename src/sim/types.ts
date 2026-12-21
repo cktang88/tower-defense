@@ -26,6 +26,11 @@ export interface HordeView {
   eAffix: Uint16Array; // AFFIX bit flags
   eBuried: Uint8Array; // burrower underground (draw a dirt mound only)
   eDying: Float32Array; // >0: death animation time remaining (slot is not alive; renderer may fade it)
+  // optional render cues (World provides them; test fakes may omit them)
+  eVuln?: Float32Array; // seconds left vulnerable (ground sigil)
+  ePhase?: Uint8Array; // boss phase 0..2 (1+ enraged: ground aura)
+  eShock?: Float32Array; // seconds of shock crackle left (lightning hits)
+  eGrav?: Float32Array; // seconds of gravity swirl left (gravity hits / vortex pull)
 }
 
 export interface Tower {
