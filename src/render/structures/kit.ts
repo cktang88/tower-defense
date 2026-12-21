@@ -10,6 +10,7 @@
 // `kitVersion()` changes the tower renderer rebuilds its instances and the fortress rebuilds itself.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { T, type GeoBuilder } from './geo';
 
 export const KIT_IDS = [
   'castle', 'tower_a', 'tower_b', 'tower_base', 'tower_catapult', 'blacksmith', 'mine', 'barracks', 'church', 'archery', 'well', 'windmill',
@@ -126,4 +127,18 @@ export function loadKit(): Promise<void> {
     version++;
   });
   return loading;
+}
+
+/** Merge kit piece `id` into builder `b`, base on y, centred on (x, z), yaw `ry`; scaled so its height is
+ *  `h`, its larger footprint side is `w`, or uniformly by `s`. Returns false if the piece isn't loaded. */
+export function kitAdd(b: GeoBuilder, id: KitId, x: number, y: number, z: number, ry: number,
+  o: { h?: number; w?: number; s?: number; tint?: number; rx?: number; rz?: number; rough?: number } = {}): boolean {
+  const k = kit(id);
+  if (!k) return false;
+  const s = o.s ?? (o.h ? o.h / k.size.y : o.w ? o.w / Math.max(k.size.x, k.size.z) : 1);
+  const cx = (k.box.min.x + k.box.max.x) / 2, cz = (k.box.min.z + k.box.max.z) / 2;
+  b.push(T(x, y, z, o.rx ?? 0, ry, o.rz ?? 0, s));
+  b.add(k.geo, T(-cx, -k.box.min.y, -cz), { c: o.tint ?? 0xffffff, vc: true, smooth: true, j: 0.03, r: o.rough ?? 0.85 });
+  b.pop();
+  return true;
 }

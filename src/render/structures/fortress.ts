@@ -15,6 +15,7 @@ import {
 } from './geo';
 import { structureMaterial, uTime, newState } from './materials';
 import { SpritePool } from './particles';
+import { loadKit, kitAdd, kitReady, kitVersion } from './kit';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
 // weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
@@ -861,6 +862,49 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   mk(B.s);
   const intact1 = mk(B.i1), broken1 = mk(B.b1, false), intact2 = mk(B.i2), broken2 = mk(B.b2, false);
 
+  // ---------------- CC0 kit dressing (KayKit): courtyard props, kit rubble in the breaches and at the
+  // collapsed towers. Built once the kit has loaded: three extra meshes (static, stage-1, stage-2).
+  void loadKit();
+  let kitV = -1;
+  let kitMeshes: THREE.Mesh[] = [];
+  const dressKit = () => {
+    for (const m of kitMeshes) { group.remove(m); m.geometry.dispose(); }
+    const KS = mkB(71), K1 = mkB(72), K2 = mkB(73);
+    // courtyard life: barrels, crates, kegs and a weapon rack inside the gate; a forge by the keep
+    const props: [Parameters<typeof kitAdd>[1], number, number, number, number][] = [
+      ['barrel', 5.4, 6.4, 0.3, 0.9], ['barrel', 6.2, 6.9, 1.2, 0.9], ['crate', 6.8, 5.9, 0.4, 0.8], ['d_keg', -6.0, 6.6, 0.8, 0.85],
+      ['weaponrack', -5.2, 7.2, 0, 1.3], ['crate', -6.7, 5.7, 1.0, 0.75], ['stone_pile', 6.6, -6.4, 0.5, 1.6], ['barrel', -6.8, -6.0, 0.2, 0.9],
+    ];
+    for (const [id, x, z, ry, h] of props) kitAdd(KS, id, x, 0.15, z, ry, { h });
+    // weathered rocks bedding the plateau foot outside the walls (inside the cliff line)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.3;
+      const rr = HALF + 2.6 + (i % 3) * 0.4;
+      const x = Math.sin(a) * rr, z = Math.cos(a) * rr;
+      if (z > 11.5 / SCALE - 1.5 || (Math.abs(x) < 5 && z > 0)) continue;
+      kitAdd(KS, (['rock_a', 'rock_b', 'rock_c'] as const)[i % 3], x, 0, z, a * 3, { w: 1.2 + (i % 4) * 0.35 });
+    }
+    // stage 1: spill of dressed masonry through the side breach
+    kitAdd(K1, 'd_rubble', -HALF - 2.0, 0, 2.6, 0.4, { w: 3.6 });
+    kitAdd(K1, 'd_rubble_half', -HALF + 1.6, 0, 2.2, 2.0, { w: 2.6 });
+    kitAdd(K1, 'd_rubble_half', -HALF - 1.2, 0, 4.8, 1.1, { w: 2.0 });
+    // stage 2: front breach + the two collapsed front corner towers
+    kitAdd(K2, 'd_rubble', -6.6, 0, HALF + 1.6, 3.0, { w: 3.4 });
+    kitAdd(K2, 'd_rubble_half', -7.4, 0, HALF - 1.6, 0.6, { w: 2.4 });
+    for (const sx of [-1, 1]) {
+      kitAdd(K2, 'd_rubble', sx * (HALF + 2.2), 0, HALF - 2.4, sx * 0.8, { w: 3.6 });
+      kitAdd(K2, 'd_rubble_half', sx * (HALF - 2.6), 0, HALF - 3.4, sx * 2.1, { w: 2.4 });
+    }
+    const mkK = (g: GeoBuilder) => {
+      const m = new THREE.Mesh(g.build(), mat);
+      m.userData.st = st;
+      m.castShadow = shadows; m.receiveShadow = shadows;
+      group.add(m);
+      return m;
+    };
+    kitMeshes = [mkK(KS), mkK(K1), mkK(K2)];
+  };
+
   // ---------------- Foundry Heart (own material: pulse, veins, cracks, damage flicker)
   const uLives = uniform(1);
   const uDmg = uniform(0);
@@ -948,6 +992,8 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     uDmg.value = dmg;
     st.dmg = Math.min(1, Math.max(0, dmg - 0.3) * 1.6); // scorch + cracks spread over the masonry
     const stage = dmg > 0.67 ? 2 : dmg > 0.34 ? 1 : 0;
+    if (kitReady() && kitVersion() !== kitV) { kitV = kitVersion(); dressKit(); }
+    if (kitMeshes.length) { kitMeshes[1].visible = stage >= 1; kitMeshes[2].visible = stage >= 2; }
     intact1.visible = stage < 1; broken1.visible = stage >= 1;
     intact2.visible = stage < 2; broken2.visible = stage >= 2;
     heart.position.y = PY + 4.8 + Math.sin(time * 1.1) * 0.15;

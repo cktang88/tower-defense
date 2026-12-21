@@ -3,7 +3,7 @@
 // The output is a handful of merged geometries (static base, yaw head, pitch, recoil) plus a few
 // animated parts, so a tower costs ~4-8 draw calls. Designs are cached by recipe+level.
 import * as THREE from 'three/webgpu';
-import { kit, kitVersion, type KitId } from './kit';
+import { kit, kitAdd, kitVersion, type KitId } from './kit';
 import type { Recipe, ModId, ElementId } from '../../sim/components';
 import {
   GeoBuilder, T, chamferBox, box, cyl, cone, sphere, torus, octa, lathe, crystal, crystalCluster,
@@ -265,14 +265,15 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const y0 = foundation(c, 1.6, 4);
     const h = 1.35 + lift(c);
     const W = 2.35;
-    for (let i = 0; i < 4; i++) {
+    const kitted = kitBody(c, 'tower_b', y0, h + 0.75, 3.0, 0.1);
+    for (let i = 0; i < 4 && !kitted; i++) {
       const a = i * Math.PI / 2;
       b.push(T(Math.sin(a) * W / 2, y0, Math.cos(a) * W / 2, 0, a));
       stoneWall(b, T(0, 0, 0, -0.07), { len: W, h, thick: 0.5, courses: 4, stone: s.stone, stone2: s.stone2, faces: 1 });
       b.pop();
     }
     // corner quoins
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4 && !kitted; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
       for (let k = 0; k < 4; k++) {
         const big = k % 2 === 0;
@@ -1222,18 +1223,6 @@ function kitBody(c: Ctx, id: KitId, y0: number, h: number, w: number, sink = 0):
   c.base.push(T(0, y0 - sink, 0, 0, Math.PI / 6, 0, sxz, sy, sxz));
   c.base.add(k.geo, T(-cx, -k.box.min.y, -cz), { c: 0xffffff, vc: true, smooth: true, j: 0.03, r: 0.88 });
   c.base.pop();
-  return true;
-}
-
-/** Merge kit piece `id` into builder `b`, base on y, scaled so its height is `h` (or `s` uniform scale). */
-function kitAdd(b: GeoBuilder, id: KitId, x: number, y: number, z: number, ry: number, o: { h?: number; w?: number; s?: number; tint?: number; rx?: number; rz?: number } = {}): boolean {
-  const k = kit(id);
-  if (!k) return false;
-  const s = o.s ?? (o.h ? o.h / k.size.y : o.w ? o.w / Math.max(k.size.x, k.size.z) : 1);
-  const cx = (k.box.min.x + k.box.max.x) / 2, cz = (k.box.min.z + k.box.max.z) / 2;
-  b.push(T(x, y, z, o.rx ?? 0, ry, o.rz ?? 0, s));
-  b.add(k.geo, T(-cx, -k.box.min.y, -cz), { c: o.tint ?? 0xffffff, vc: true, smooth: true, j: 0.03, r: 0.85 });
-  b.pop();
   return true;
 }
 
