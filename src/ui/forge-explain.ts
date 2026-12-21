@@ -20,7 +20,7 @@ const plain: Compile = (r) => compileRecipe(r);
 export interface Keyword { name: string; text: string }
 /** keyword chips: hover shows the definition (Slay the Spire-style glossary) */
 export const KEYWORDS: Record<string, Keyword> = {
-  burn:      { name: 'Burn',      text: `The hit sets the foe and the ground alight. Foes stop at a line of flames for up to ${VERB.nerve}s (less when a crowd pushes from behind). Any caught when fresh ground catches fire run back.` },
+  burn:      { name: 'Burn',      text: `The hit sets the foe and the ground alight. Foes stop at a line of flames for up to ${VERB.nerve}s (less when a crowd pushes from behind). Any caught when fresh ground catches fire run back. Each foe that dies in the flames makes them hotter.` },
   chill:     { name: 'Chill',     text: 'Slows the foe and turns the ground to ice: foes slide wide on bends and knockback throws them three times as far. 5 Chills Freeze the foe.' },
   freeze:    { name: 'Freeze',    text: `Frozen for ${VERB.statueTime}s as a statue that blocks the road. Damage dealt to it is stored in the ice and lands when it thaws. Ogres and juggernauts only freeze for 0.8s, bosses never.` },
   shatter:   { name: 'Shatter',   text: `Knockback, a blast or gravity breaks a statue: it dies and bursts for ${Math.round(VERB.shatterShare * 100)}% of its max health plus all the damage stored in its ice.` },
@@ -104,7 +104,7 @@ const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
 /** one element in plain words: what it does, where on the road to build it, and what it cannot do */
 export interface ElementGuide { verb: string; does: string; spot: string; weak: string; kws: string[] }
 export const ELEMENT_GUIDE: Record<ElementId, ElementGuide> = {
-  fire: { verb: 'Ignite', does: 'Sets the ground alight: foes stop at the flames or run back from them', spot: 'Aim it at a stretch of road your other towers already cover, so foes stop under fire.', weak: 'Flyers pass over it. Undead and heavies walk through it.', kws: ['burn'] },
+  fire: { verb: 'Ignite', does: 'Sets the ground alight: foes stop at the flames or run back from them', spot: 'Aim it at a stretch of road your other towers already cover, so foes stop under fire.', weak: 'Flyers pass over it. Undead and heavies walk through it. Bridges have nothing to burn.', kws: ['burn'] },
   frost: { verb: 'Entomb', does: 'Ices the road and freezes foes into statues that block it', spot: 'Build it at a bend or a chasm edge, beside a tower with blasts or knockback.', weak: 'Statues need a blast, knockback or gravity to break. Flyers never touch the ice.', kws: ['chill', 'freeze', 'shatter'] },
   lightning: { verb: 'Conduct', does: 'Chains further in crowds, ignores armour and speeds up towers it passes', spot: 'Build it between the road and your other towers.', weak: 'A thin line of foes: it jumps only 5m.', kws: ['chain', 'jolt', 'stun'] },
   poison: { verb: 'Infect', does: 'Spreads from foe to foe and grows while they live', spot: 'Build it far up the road, near where foes appear, so the venom has time to grow.', weak: 'Undead are immune. Ogres, juggernauts and bosses shake it off.', kws: ['venom'] },

@@ -1397,7 +1397,8 @@ export class World implements HordeView {
         this.eNextPanic[i] = this.time + VERB.panicCd; this.ePanic[i] = VERB.panicTime;
       }
       if (this.eBurn[i] < 1) this.eBurn[i] = 1;
-      if (S.power[k] > this.eBurnDps[i]) this.eBurnDps[i] = S.power[k];
+      const heat = S.heat(k);
+      if (heat > this.eBurnDps[i]) this.eBurnDps[i] = heat;
       this.eLastTower[i] = S.owner[k]; this.eFx[i] |= 1; this.touched(i, 0);
     }
     if (S.plagueT[k] > 0 && this.eDose[i] < S.plague[k] && !def.undead) {
@@ -1449,7 +1450,7 @@ export class World implements HordeView {
   /** a hit marks the cell under its target */
   private markGround(i: number, element: 'fire' | 'frost', dmg: number) {
     if (this.eAir[i] || this.aloft(i) || this.off(element === 'fire' ? 0 : 1)) return;
-    this.paintCell(this.surface.cell(this.eX[i], this.eZ[i]), element, dmg * 0.35, this.eLastTower[i], this.eX[i], this.eY[i], this.eZ[i]);
+    this.paintCell(this.surface.cell(this.eX[i], this.eZ[i]), element, dmg * VERB.groundBurn, this.eLastTower[i], this.eX[i], this.eY[i], this.eZ[i]);
   }
   private paintCell(k: number, element: 'fire' | 'frost', dps: number, owner: number, x: number, y: number, z: number) {
     const r = element === 'fire' ? this.surface.ignite(k, dps, owner) : this.surface.glaze(k, owner);
@@ -1462,7 +1463,7 @@ export class World implements HordeView {
     const S = this.surface;
     for (let oz = -radius; oz <= radius; oz += 2) for (let ox = -radius; ox <= radius; ox += 2) {
       if (ox * ox + oz * oz > radius * radius) continue;
-      this.paintCell(S.cell(x + ox, z + oz), element, dmg * 0.25, owner, x, y, z);
+      this.paintCell(S.cell(x + ox, z + oz), element, dmg * VERB.blastBurn, owner, x, y, z);
     }
   }
 
@@ -1691,7 +1692,7 @@ export class World implements HordeView {
     if (!this.eAlive[i]) return;
     switch (element) {
       case 'fire':
-        this.eBurnDps[i] = Math.max(this.eBurnDps[i] * (this.eBurn[i] > 0 ? 1 : 0), dmg * 0.35 * power);
+        this.eBurnDps[i] = Math.max(this.eBurnDps[i] * (this.eBurn[i] > 0 ? 1 : 0), dmg * 0.5 * power);
         this.eBurn[i] = 3;
         this.eFx[i] |= 1;
         this.markGround(i, 'fire', dmg * power);

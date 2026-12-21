@@ -14,8 +14,12 @@ export type SurfKind = (typeof SURF)[keyof typeof SURF];
 /** element verb tuning, shared by the World, the forge explainer, the Codex and the tests */
 export const VERB = {
   // fire: Ignite
+  /** ground fire burns for this share of the hit (or of the blast) per second */
+  groundBurn: 1.2, blastBurn: 1,
+  /** every foe that dies on burning ground feeds it: +35% heat each, up to 10 bodies, and it burns on */
+  feed: 0.35, feedMax: 10,
   fireLife: 5, fireSpentLife: 2, fireEvery: 0.15, fireSpreadP: 0.18, fireKeep: 0.85, fireGens: 6,
-  roadFuel: 0.25, corpseFuel: 0.12, nerve: 2.5, press: 0.15, panicTime: 0.8, panicCd: 5,
+  roadFuel: 0.25, corpseFuel: 0.12, nerve: 4, press: 0.15, panicTime: 0.8, panicCd: 5,
   // frost: Entomb
   iceLife: 6, iceSteer: 0.2, iceKnock: 3, statueTime: 3, statuesPerLane: 12, statuesPerCrowd: 0.1, shatterShare: 0.3, shatterR: 3,
   waterLife: 4, wetTime: 3,
@@ -30,7 +34,7 @@ export const VERB = {
   // arcane: Rewind
   rewindEvery: 5, rewindSec: 4, wardShred: 3,
   // gold: Tempt
-  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 6, lureMax: 12, lootTime: 1.2, lureTime: 4, spill: 0.5, piles: 48,
+  bountyCap: 3, pileThrow: 4, pileLife: 5, lureR: 9, lureMax: 20, lootTime: 2, lureTime: 6, spill: 0.5, piles: 48,
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
@@ -70,6 +74,8 @@ export class Surface {
   owner = new Int32Array(CELLS);
   /** fire: how many cells it has crept from the hit, and seconds it still counts as freshly lit (panics foes) */
   private gen = new Uint8Array(CELLS);
+  /** fire: bodies burnt in this blaze (each makes it hotter, VERB.feed) */
+  fed = new Uint8Array(CELLS);
   fresh = new Float32Array(CELLS);
   /** flammable fuel 0..1; burning spends it for the rest of the wave */
   fuel = new Float32Array(CELLS);
@@ -144,7 +150,7 @@ export class Surface {
     const fuelled = sick || this.fuel[k] > 0.05;
     const life = fuelled ? VERB.fireLife : VERB.fireSpentLife;
     if (kd === SURF.FIRE) { this.life[k] = Math.max(this.life[k], life); if (dps > this.power[k]) { this.power[k] = dps; this.owner[k] = owner; } }
-    else { this.set(k, SURF.FIRE, life, dps, owner); if (fuelled) this.fresh[k] = 0.3; this.gen[k] = gen; }
+    else { this.set(k, SURF.FIRE, life, dps, owner); this.fed[k] = 0; if (fuelled) this.fresh[k] = 0.3; this.gen[k] = gen; }
     this.fuel[k] = 0; this.spent = true;
     return sick ? 'flash' : '';
   }
@@ -156,6 +162,9 @@ export class Surface {
     this.set(k, SURF.ICE, VERB.iceLife, 0, owner);
     return '';
   }
+
+  /** damage per second to whoever stands in the flames */
+  heat(k: number) { return this.power[k] * (1 + VERB.feed * this.fed[k]); }
 
   /** a wet-hide walks through: the fire goes out */
   douse(k: number) { if (this.kind[k] === SURF.FIRE) this.set(k, SURF.WATER, 1, 0, this.owner[k]); }
@@ -188,6 +197,7 @@ export class Surface {
     if (this.corpse[k] === 0) this.buried.push(k);
     this.corpse[k] = Math.min(255, this.corpse[k] + units);
     this.fuel[k] = Math.min(1, this.fuel[k] + VERB.corpseFuel);
+    if (this.kind[k] === SURF.FIRE) { if (this.fed[k] < VERB.feedMax) this.fed[k]++; this.life[k] = Math.max(this.life[k], VERB.fireLife); }
     this.spent = true;
   }
 
