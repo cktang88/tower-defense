@@ -14,11 +14,11 @@ type Theme = 'living' | 'undead' | 'heavy';
 const LANE: Record<Theme, LaneThemeId> = { living: 'tide', undead: 'bone', heavy: 'iron' };
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
 // no knock-back in the kit: falls deal a share of max hp, which would make hp a useless yardstick
-const KIT: Recipe[] = [R({ element: 'lightning', mods: ['chain'] }), R({ delivery: 'nova' }), R({ delivery: 'arc', element: 'lightning', mods: ['multishot'] }), R({ mods: ['pierce'], element: 'arcane' }), R({ mods: ['split'] }), R({ delivery: 'nova', element: 'arcane' })];
+const KIT: Recipe[] = [R({ element: 'lightning', mods: ['chain'] }), R({ delivery: 'nova', element: 'arcane' }), R({ delivery: 'arc', element: 'lightning', mods: ['multishot'] }), R({ mods: ['pierce'], element: 'arcane' }), R({ mods: ['split'], element: process.env.FIRE ? 'fire' : 'lightning' }), R({ delivery: 'nova', element: process.env.FIRE ? 'fire' : 'lightning' })];
 
 function world(seed: number, at: number, wave: number, on: boolean) {
   const map = generateMap(seed), w = new World(map, seed);
-  w.strata.on = on; w.lives = w.maxLives = 1e9; w.heroEnabled = false;
+  w.strata.on = on; w.lives = w.maxLives = 1e9; w.heroEnabled = false; if (process.env.VERBS === '0') w.verbsOff = 127;
   const path = map.paths.length > 1 ? 1 : 0, p = map.paths[path], c = { x: 0, z: 0, tx: 0, tz: 0 };
   pathPoint(p, p.length * at, c);
   const spots: { x: number; z: number; d: number }[] = [];
@@ -52,7 +52,7 @@ function run(w: World, seed: number, wave: number, theme: Theme, path: number, h
   // leaks weighted by lives, so an ogre counts for what it costs
   const total = o.reduce((a, q) => a + ENEMY_TYPES[q.type].lives, 0), l0 = w.lives;
   let reach = 0, t = 0;
-  while (w.waveActive() && t < 300) {
+  while (w.waveActive() && t < 200) {
     w.tick(1 / 20); w.drain(); t += 1 / 20;
     if (((t * 20) | 0) % 10 === 0) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) reach = Math.max(reach, w.eS[i] / L);
   }
@@ -68,47 +68,84 @@ if (process.env.SHOW) { // pile profile after one living wave: height every 4 m 
   }
   process.exit(0);
 }
-const ZONES = [0.38, 0.72];
+/** the two kill zones, as shares of the road (ZONES=0.38,0.88 puts the second at the gate, where no dam forms) */
+const ZONES = (process.env.ZONES ?? '0.38,0.72').split(',').map(Number);
+/** Corpse maps before waves 1..n of a road that the living march down again and again and nobody tidies (index 0: bare ground). */
+function history(seed: number, z: number, wave: number, n: number, hp: number): number[][] {
+  const q = world(seed, z, wave, true), out: number[][] = [[]];
+  for (let k = 1; k < n; k++) { run(q.w, seed + k * 100, wave, 'living', q.path, hp); out.push(q.w.surface.saveCorpses()); }
+  return out;
+}
+/** where the mass lies: share of the road, and tallest pile */
+function where(seed: number, z: number, wave: number, corpses: number[]) {
+  const q = world(seed, z, wave, true); q.w.surface.loadCorpses(corpses); q.w.strata.beginWave(wave, []);
+  const L = q.w.map.paths[q.path].length; let best = 0, at = 0;
+  for (let s = 0; s < L; s += 2) { const h = q.w.strata.heightAt(q.path, s); if (h > best) { best = h; at = s; } }
+  return `${best.toFixed(1)}m@${Math.round(L - at)}`;
+}
 /** The strength of a setup: the horde hp (multiplier) at which it starts to leak more than 10%. */
 function strength(f: (hp: number) => number, guess = 1): number {
-  let lo = guess / 8, hi = guess * 8;
+  let lo = guess / 2, hi = guess * 2;
   while (f(hi) < 0.1 && hi < 500) { lo = hi; hi *= 4; }
   while (f(lo) > 0.1 && lo > 0.002) { hi = lo; lo /= 4; }
-  for (let k = 0; k < 7; k++) { const m = Math.sqrt(lo * hi); if (f(m) > 0.1) hi = m; else lo = m; }
+  for (let k = 0; k < 5; k++) { const m = Math.sqrt(lo * hi); if (f(m) > 0.1) hi = m; else lo = m; }
   return Math.sqrt(lo * hi);
 }
+/** Mean leaked share over a sweep of horde hp round the bare setup's strength, and over two spawn seeds: far steadier than the
+ *  single hp where the cliff starts. */
+function meanLeak(seed: number, z: number, wave: number, theme: Theme, corpses: number[], bare: number): number {
+  let a = 0, n = 0;
+  for (const m of [0.7, 1, 1.4, 2, 3]) for (const j of [0, 1]) {
+    const q = world(seed, z, wave, true); q.w.surface.loadCorpses(corpses);
+    a += run(q.w, seed + j * 50, wave, theme, q.path, bare * m).leak; n++;
+  }
+  return a / n;
+}
+if (process.env.RUNS) { // pile left alone for 1..n-1 living waves, then each theme marches: leaks against bare ground
+  const n = Number(process.env.RUNS), themes = (process.env.THEMES ?? 'living').split(',') as Theme[];
+  for (const wave of waves) for (let seed = SEED0; seed < SEED0 + seeds; seed++) for (const z of ZONES) {
+    const B = (th: Theme) => strength((hp) => { const q = world(seed, z, wave, true); return run(q.w, seed, wave, th, q.path, hp).leak; }, 10);
+    const h = history(seed, z, wave, n, B('living') * 0.6);
+    for (const th of themes) {
+      const s0 = B(th), bare = meanLeak(seed, z, wave, th, [], s0);
+      console.log(`w${wave} seed ${seed} zone ${z} ${th.padEnd(6)} leaks bare ${(bare * 100).toFixed(0)}%; kept 1..${n - 1}: ${h.slice(1).map((c) => `${((meanLeak(seed, z, wave, th, c, s0) / bare - 1) * 100).toFixed(0)}% [${where(seed, z, wave, c)}]`).join('  ')}`);
+    }
+  }
+  process.exit(0);
+}
 let flips = 0, cases = 0, shift = 0, shiftN = 0;
+const AGE = Number(process.env.AGE ?? 1); // how many living waves the pile has stood
 const pc = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`.padStart(5);
 for (const wave of waves) for (let seed = SEED0; seed < SEED0 + seeds; seed++) {
   const calls: string[][] = [[], []];
-  const livingOff: number[] = [];
+  const livingOff: number[] = []; let hist: number[][] = [];
   console.log(`w${wave} seed ${seed}`);
-  for (const theme of ['living', 'undead', 'heavy'] as Theme[]) {
+  for (const theme of (process.env.THEMES ?? 'living,undead,heavy').split(',') as Theme[]) {
     let info = '';
     const one = (z: number, on: boolean, hp: number) => { const q = world(seed, z, wave, on); const l = run(q.w, seed, wave, theme, q.path, hp).leak; if (on) info = `bursts ${q.w.strata.bursts} max ${q.w.strata.biggest}`; return l; };
-    const off = ZONES.map((z) => strength((hp) => one(z, false, hp)));
+    const off = ZONES.map((z) => strength((hp) => one(z, false, hp), 5));
     if (theme === 'living') livingOff.push(...off);
     const infos: string[] = [];
-    const on = ZONES.map((z, k) => { const v = strength((hp) => one(z, true, hp), off[k]); one(z, true, v * 0.95); infos.push(info); return v; });
-    // (a) how much the piles move the far/near comparison
-    const d = Math.abs(on[0] / on[1] / (off[0] / off[1]) - 1);
-    shiftN++; if (d >= 0.15) shift++;
+    ZONES.forEach((z, k) => { one(z, true, off[k] * 0.8); infos.push(info); });
     // (c) a living wave leaves its dead here, then this theme marches: keep the pile, or burn it first
+    if (theme === 'living') hist = ZONES.map((z, k) => history(seed, z, wave, 1 + AGE, livingOff[k] * 0.6)[AGE]);
     const kb = ZONES.map((z, k) => [false, true].map((burn) => {
       let raised = 0;
       const v = strength((hp) => {
         const q = world(seed, z, wave, true);
-        run(q.w, seed, wave, 'living', q.path, livingOff[k] * 0.6);
-        if (burn) q.w.strata.burnAll(q.path);
+        if (!burn) q.w.surface.loadCorpses(hist[k]);
         const r0 = q.w.strata.raisedN, l = run(q.w, seed, wave, theme, q.path, hp).leak;
         raised = q.w.strata.raisedN - r0;
         return l;
       }, off[k]);
       return { v, raised };
     }));
+    // (a) how much the piles move the far/near comparison, on ground that has seen one wave already
+    const d = Math.abs(kb[0][0].v / kb[1][0].v / (off[0] / off[1]) - 1);
+    shiftN++; if (d >= 0.15) shift++;
     const gain = kb.map(([keep, burn]) => keep.v / burn.v - 1);
     gain.forEach((x, k) => calls[k].push(x > 0.05 ? 'keep' : x < -0.05 ? 'BURN' : 'same'));
-    console.log(`  ${theme.padEnd(6)} strength far/near: off ${off.map((x) => x.toFixed(2)).join(' / ')}  on ${on.map((x) => x.toFixed(2)).join(' / ')}  shift ${pc(d)}  [${infos.join(' | ')}]  keeping the pile ${gain.map(pc).join(' /')}  raised ${kb.map(([k]) => k.raised).join('/')}`);
+    console.log(`  ${theme.padEnd(6)} strength far/near: off ${off.map((x) => x.toFixed(2)).join(' / ')}  second wave ${kb.map(([k]) => k.v.toFixed(2)).join(' / ')}  shift ${pc(d)}  [${infos.join(' | ')}]  keeping the pile ${gain.map(pc).join(' /')}  raised ${kb.map(([k]) => k.raised).join('/')}`);
   }
   for (const c of calls) { cases++; if (c.includes('keep') && c.includes('BURN')) flips++; }
   console.log(`  answer  far: ${calls[0].join(', ')}   near: ${calls[1].join(', ')}   (living, undead, heavy)`);

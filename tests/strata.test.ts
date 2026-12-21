@@ -70,5 +70,26 @@ test('piles outlast a wave, a quarter lighter and nearer the gate', () => {
   const m = () => w.surface.corpse.reduce((a, b) => a + b, 0), m0 = m();
   w.beginWave(1, 6); w.strata.beginWave(6, []);
   assert.ok(Math.abs(m() / m0 - 0.75) < 0.05, `${m0} -> ${m()}`);
-  assert.ok(w.strata.heightAt(PATH, 66) > w.strata.heightAt(PATH, 58));
+  const to = 60 + STRATA.slump * STRATA.step;
+  assert.ok(w.strata.heightAt(PATH, to) > 1 && w.strata.heightAt(PATH, 58) < 0.5, 'it slumped down the road');
+});
+
+test('piles are in the save', () => {
+  const w = world();
+  pile(w, 60, 0.8); pile(w, 90, 0.4);
+  const s = JSON.parse(JSON.stringify(w.snapshot()));
+  const v = world(); v.restore(s);
+  assert.deepEqual(Array.from(v.surface.corpse), Array.from(w.surface.corpse));
+});
+
+test('a pile standing on the road costs little: 6,000 walkers', () => {
+  const time = (on: boolean) => {
+    const w = world(on);
+    pile(w, 60, 1); pile(w, 100, 1);
+    for (let i = 0; i < 6000; i++) w.spawn(ENEMY_INDEX.orc, PATH, 0, 1e4, (i % 700) * 0.2);
+    run(w, 1);
+    const t = performance.now(); run(w, 2); return (performance.now() - t) / 60;
+  };
+  const off = time(false), on = time(true);
+  assert.ok(on < off * 2 + 3, `${off.toFixed(2)} -> ${on.toFixed(2)} ms a tick`);
 });

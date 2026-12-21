@@ -205,6 +205,7 @@ export class Game {
     }
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);
+    this.world.strata.beginWave(n, this.world.spawnQueue);
     if (r.road === 'ember') this.world.waveGoldMul *= 1.4;
     r.bounty = 0;
     r.plan = plan;

@@ -14,7 +14,7 @@ import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { Surface, SURF, VERB } from './surface';
-import { Strata } from './strata';
+import { Strata, STRATA } from './strata';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -484,6 +484,7 @@ export class World implements HordeView {
       // ---- marching ----
       const slow = Math.min(0.65, this.eChill[i] * 0.13) * (aff & AFFIX.frozenSoul ? 0 : 1);
       let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1); // a dragged-down flyer trudges
+      if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
       let tx: number, tz: number;
       if (this.ePath[i] < 0) {
         tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
@@ -1058,7 +1059,7 @@ export class World implements HordeView {
 
   private leak(i: number) {
     const def = ENEMY_TYPES[this.eType[i]];
-    const lives = Math.ceil(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak);
+    const lives = Math.ceil(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak * this.strata.leakMul(this.ePath[i]));
     this.lives -= lives;
     this.stats.leaked++;
     if (this.eSerial[i] === this.watch.serial) this.watch.leaked = lives;
@@ -1816,7 +1817,8 @@ export class World implements HordeView {
         this.envenom(j, venom * (this.relics.plague ? 1 : 0.5));
       }
     }
-    if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass, this.strata.on ? (def.flying ? 0 : this.strata.units(i, def.mass)) : undefined);
+    if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass, this.strata.on ? 0 : undefined);
+    if (!fell && this.strata.on && !def.flying) this.strata.bury(i, def.mass);
     if (affix & AFFIX.splitter && this.ePath[i] >= 0) {
       // the splitlings carry their parent's burn and venom (read first: spawn() may reuse slot i)
       const pp = this.ePath[i], ps = this.eS[i], pb = this.eBurn[i], pbd = this.eBurnDps[i];
@@ -3501,6 +3503,7 @@ export class World implements HordeView {
   /** runtime state a run save needs beyond what the game layer records (see Game.autosave) */
   snapshot() {
     return {
+      corpses: this.strata.on ? this.surface.saveCorpses() : [],
       time: this.time, spawnClock: this.spawnClock, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       hero: { ...this.hero },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
@@ -3516,6 +3519,7 @@ export class World implements HordeView {
 
   /** apply a snapshot() after the game layer has re-placed towers, barricades and posts in saved order */
   restore(s: ReturnType<World['snapshot']>) {
+    this.surface.loadCorpses(s.corpses ?? []);
     this.time = s.time; this.spawnClock = s.spawnClock; this.frenzyT = s.frenzyT;
     Object.assign(this.hero, s.hero);
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];

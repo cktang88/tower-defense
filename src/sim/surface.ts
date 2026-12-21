@@ -188,6 +188,10 @@ export class Surface {
     this.spent = true;
   }
 
+  /** corpse mass as [cell, mass, cell, mass, ...]: piles outlast a wave, so they go into the save */
+  saveCorpses(): number[] { const out: number[] = []; for (let k = 0; k < CELLS; k++) if (this.corpse[k]) out.push(k, this.corpse[k]); return out; }
+  loadCorpses(a: number[]) { this.corpse.fill(0); this.buried.length = 0; for (let i = 0; i < a.length; i += 2) { this.corpse[a[i]] = a[i + 1]; this.buried.push(a[i]); } }
+
   /** start of a wave: every surface and corpse clears and the grass has grown back */
   reset(keepCorpses = false) {
     for (const k of this.active) { this.kind[k] = 0; this.life[k] = 0; this.power[k] = 0; this.fresh[k] = 0; this.plague[k] = 0; this.plagueT[k] = 0; this.fog[k] = 0; this.on[k] = 0; }
