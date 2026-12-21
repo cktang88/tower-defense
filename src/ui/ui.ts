@@ -76,6 +76,8 @@ export class UI {
       root.appendChild(el);
       this.els[id] = el;
     }
+    this.applyScale();
+    window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('mousemove', (e) => this.onHover(e));
     root.addEventListener('mouseleave', () => this.els.tip.classList.add('hidden'));
@@ -331,6 +333,7 @@ export class UI {
       <div class="btnrow">Damage numbers: <button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div>
       <div class="btnrow">Volume: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
       <div class="btnrow">Music: ${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
+      <div class="btnrow">Interface size: ${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div>
       <p style="color:var(--txt2);font-size:14px">Graphics changes apply on reload.</p>
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
@@ -527,6 +530,7 @@ export class UI {
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
       case 'volume': g.meta.settings.volume = Number(arg); this.saveSettings(); break;
       case 'music': g.meta.settings.music = Number(arg); this.saveSettings(); break;
+      case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
       case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
@@ -587,6 +591,16 @@ export class UI {
       }
     }
     this.render();
+  }
+
+  /** interface size setting: scales every HUD panel and modal */
+  applyScale() {
+    const z = this.game.meta.settings.uiScale ?? 1;
+    const st = this.root.style as CSSStyleDeclaration & { zoom: string };
+    st.zoom = String(z);
+    // keep the zoomed layer exactly screen-sized
+    st.width = `${100 / z}vw`; st.height = `${100 / z}vh`;
+    st.setProperty('--vh', `${window.innerHeight / 100 / z}px`); // vh-based panel heights stay screen-relative under zoom
   }
 
   private saveSettings() {

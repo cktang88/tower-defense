@@ -92,7 +92,7 @@ export interface Meta {
   wins: number;
   totalKills: number;
   achievements: string[];
-  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string };
+  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string; uiScale: number };
   ascension: number; // highest Ascension unlocked
   asc: number; // selected for the next run
   daily: Record<string, number>; // best wave per daily seed
@@ -110,7 +110,7 @@ export const STARTER_PARTS = [
 const META_KEY = 'cataclysm-foundry-meta-v1';
 
 export function loadMeta(): Meta {
-  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'high' }, ascension: 0, asc: 0, daily: {} };
+  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'high', uiScale: 1 }, ascension: 0, asc: 0, daily: {} };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
     if (!raw) return base;
