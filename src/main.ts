@@ -299,7 +299,11 @@ class App {
       const g = this.game, st = this.ui.state;
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
       if (g.run.phase === 'draft' && g.run.draft && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
-      if (k >= '1' && k <= '6') { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
+      // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
+      const ph = g.run.phase;
+      if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
+      if (st.forge && k !== 'f' && k !== 'escape') return;
+      if (k.length === 1 && k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
       else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? 0 }); }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
@@ -555,7 +559,8 @@ class App {
         }
       }
     }
-    if (w.frenzyT > 14.9 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower frenzied for 15 seconds', 'boss'); }
+    // rising edge (was frenzyT > 14.9: at 3x speed a slow frame eats more than 0.1 s and the banner/hit-stop never fired)
+    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower frenzied for 15 seconds', 'boss'); }
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
