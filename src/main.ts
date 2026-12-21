@@ -207,6 +207,7 @@ class App {
   bindInput() {
     const dom = this.engine.renderer.domElement;
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
     dom.addEventListener('pointerdown', (e) => {
       this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
       this.sfx.unlock();
