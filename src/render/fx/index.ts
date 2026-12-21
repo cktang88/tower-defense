@@ -102,6 +102,8 @@ export class FxRenderer {
   private lights: TLight[] = [];
   private beamAcc = new Float32Array(256);
   private beamPts = new Float32Array(3 * 2);
+  /** Rail Slug / Longshot tracers: a white-hot core streak that fades over a few frames (sim 'tracer' events) */
+  private tracers: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; life: number; max: number; el: ElementId; heavy: boolean }[] = [];
   private beamMain = new Float32Array(3 * BEAM_PTS);
   private beamH1 = new Float32Array(3 * BEAM_PTS);
   private beamH2 = new Float32Array(3 * BEAM_PTS);
@@ -289,6 +291,7 @@ export class FxRenderer {
       this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element);
     }
 
+    this.drawTracers(dt);
     this.updateMeteors(dt);
     // meteors in flight ride along with the projectile list
     let projs = input.projectiles;
@@ -502,6 +505,24 @@ export class FxRenderer {
     }
   }
 
+  /** tracers: a thin hot core inside a wider element-tinted glow, both shrinking toward the target as they fade */
+  private drawTracers(dt: number) {
+    let w = 0;
+    for (const tr of this.tracers) {
+      tr.life -= dt;
+      if (tr.life <= 0) continue;
+      this.tracers[w++] = tr;
+      const k = tr.life / tr.max, L = LOOK[tr.el];
+      // the tail retracts toward the impact as it fades, so it reads as a round in flight
+      const a = 1 - k;
+      this.beamPts[0] = tr.x0 + (tr.x1 - tr.x0) * a * 0.7; this.beamPts[1] = tr.y0 + (tr.y1 - tr.y0) * a * 0.7; this.beamPts[2] = tr.z0 + (tr.z1 - tr.z0) * a * 0.7;
+      this.beamPts[3] = tr.x1; this.beamPts[4] = tr.y1; this.beamPts[5] = tr.z1;
+      this.ribbons.strip(this.beamPts, 2, (tr.heavy ? 0.5 : 0.32) * this.thin, L.body[0], L.body[1], L.body[2], 1.1 * k, RIB.BEAM);
+      this.ribbons.strip(this.beamPts, 2, (tr.heavy ? 0.16 : 0.1), 1, 0.97, 0.9, 1.6 * k, RIB.BEAM);
+    }
+    this.tracers.length = w;
+  }
+
   // ------------------------------------------------------------------ events
   private event(e: FxEvent) {
     switch (e.t) {
@@ -534,6 +555,14 @@ export class FxRenderer {
         return;
       }
       case 'overheat': return this.overheat(e.x, e.y, e.z);
+      case 'tracer': {
+        if (this.tracers.length >= 64) this.tracers.shift();
+        const max = e.heavy ? 0.22 : 0.14;
+        this.tracers.push({ x0: e.x0, y0: e.y0, z0: e.z0, x1: e.x1, y1: e.y1, z1: e.z1, life: max, max, el: e.element, heavy: e.heavy });
+        const L = LOOK[e.element];
+        this.flash(e.x1, e.y1, e.z1, 0.3, e.heavy ? 1.6 : 1.1, L.core, 1.6, 0.12, SPR.STAR, 4);
+        return;
+      }
       case 'cast': return this.cast(e);
       case 'leak': {
         this.shake += 0.25 + Math.min(0.35, e.lives * 0.04);
