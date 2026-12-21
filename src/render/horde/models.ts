@@ -70,8 +70,21 @@ function goblin(): ModelDef {
   b.add(xf(torus(0.125, 0.012, 3, 12), [0.263, 0.47, 0.17], [0, P / 2, 0]), M.iron, { bone: BONE.armL, pivot: sh });
   // jagged cleaver-knife in right hand
   const g: V3 = [-0.19, 0.4, 0.2];
-  b.add(xf(cyl(0.018, 0.018, 0.12, 5), [g[0], g[1] - 0.05, g[2] - 0.02], [0.5, 0, 0]), M.leatherDk, { bone: BONE.weapon, pivot: g });
-  b.add(xf(extrude([[0, 0], [0.07, 0.02], [0.08, 0.2], [0.05, 0.26], [0.07, 0.34], [0.0, 0.46], [-0.02, 0.3], [-0.015, 0.02]], 0.014, 0.003), [g[0], g[1] + 0.02, g[2] + 0.03], [0.75, P / 2, 0]), M.rust, { bone: BONE.weapon, pivot: g });
+  const WP = { bone: BONE.weapon, pivot: g };
+  // gear kits picked per instance by hash (variant 10 + kit bitmask): 0 bandana+cleaver, 1 bandana+spear, 2 helm+club, 3 bare+cleaver
+  b.withVariant(10 + 9, () => {
+    b.add(xf(cyl(0.018, 0.018, 0.12, 5), [g[0], g[1] - 0.05, g[2] - 0.02], [0.5, 0, 0]), M.leatherDk, WP);
+    b.add(xf(extrude([[0, 0], [0.07, 0.02], [0.08, 0.2], [0.05, 0.26], [0.07, 0.34], [0.0, 0.46], [-0.02, 0.3], [-0.015, 0.02]], 0.014, 0.003), [g[0], g[1] + 0.02, g[2] + 0.03], [0.75, P / 2, 0]), M.rust, WP);
+  });
+  b.withVariant(10 + 2, () => { // crude spear
+    b.add(xf(cyl(0.014, 0.012, 0.95, 5).translate(0, -0.3, 0), g, [0.55, 0, 0]), M.woodLt, WP);
+    b.add(xf(shard(0.035, 0.16, 4, 0.3).translate(0, 0.64, 0), g, [0.55, 0, 0]), M.steel, WP);
+    b.add(xf(cloth(0.05, 0.1, 0.01, 1, 2, 0.4, 13).translate(0, 0.6, 0), g, [0.55, 0, 0]), M.rag, WP);
+  });
+  b.withVariant(10 + 4, () => { // spiked club
+    b.add(xf(cyl(0.02, 0.05, 0.42, 6).translate(0, -0.05, 0), g, [0.6, 0, 0]), M.wood, WP);
+    for (let k = 0; k < 4; k++) b.add(xf(cone(0.012, 0.05, 4).rotateZ(-P / 2).rotateY(k * P / 2).translate(0, 0.28, 0), g, [0.6, 0, 0]), M.iron, WP);
+  });
   // head: big, ears are THE silhouette
   const hp: V3 = [0, 0.82, 0.14];
   const H = { bone: BONE.head, pivot: [0, 0.76, 0.08] as V3 };
@@ -86,10 +99,18 @@ function goblin(): ModelDef {
   b.pair(xf(ear, [0.115, 0.9, 0.1], [0.15, 0.55, 0.32]), M.gobSkin, H);
   b.pair(xf(extrude([[0, 0.025], [0.24, 0.018], [0.0, -0.03]], 0.01), [0.13, 0.9, 0.112], [0.15, 0.55, 0.32]), { c: 0x8a5a4a, r: 0.7 }, H);
   b.pair(xf(torus(0.018, 0.005, 3, 6), [0.21, 0.94, 0.03], [0, 0.55, 0]), M.gold, H); // earring
-  b.add(xf(ellip(0.152, 0.132, 0.148, 10, 4, 0, P * 0.42), [0, 0.885, 0.13], [-0.25, 0, 0]), M.rag, H); // rusty-red bandana: team colour seen from above
-  b.add(xf(torus(0.15, 0.016, 3, 12), [0, 0.925, 0.14], [P / 2 - 0.25, 0, 0]), M.ragDk, H);
-  b.pair(xf(cloth(0.05, 0.2, 0.02, 1, 2, 0.4, 9), [0.03, 0.93, -0.0], [0.5, P + 0.3, 0]), M.rag, H);
-  b.add(xf(horn([[0, 0.99, 0.12], [0, 1.06, 0.06], [0, 1.08, -0.04]], 0.03, 0.005, 5, 5), [0, 0, 0]), M.leatherDk, H); // topknot
+  b.withVariant(10 + 3, () => {
+    b.add(xf(ellip(0.152, 0.132, 0.148, 10, 4, 0, P * 0.42), [0, 0.885, 0.13], [-0.25, 0, 0]), M.rag, H); // rusty-red bandana: team colour seen from above
+    b.add(xf(torus(0.15, 0.016, 3, 12), [0, 0.925, 0.14], [P / 2 - 0.25, 0, 0]), M.ragDk, H);
+    b.pair(xf(cloth(0.05, 0.2, 0.02, 1, 2, 0.4, 9), [0.03, 0.93, -0.0], [0.5, P + 0.3, 0]), M.rag, H);
+  });
+  b.withVariant(10 + 4, () => { // dented iron pot-helm with a spike
+    b.add(xf(ellip(0.165, 0.14, 0.16, 10, 4, 0, P * 0.48), [0, 0.89, 0.13], [-0.15, 0, 0]), { c: 0x6e7078, r: 0.45, m: 0.8 }, H);
+    b.add(xf(torus(0.163, 0.018, 3, 12), [0, 0.9, 0.13], [P / 2 - 0.15, 0, 0]), M.rust, H);
+    b.add(xf(cone(0.03, 0.14, 5), [0, 1.02, 0.11], [-0.2, 0, 0]), M.iron, H);
+    b.add(xf(box(0.025, 0.09, 0.02, 0.005), [0, 0.88, 0.28], [0.15, 0, 0]), M.iron, H);
+  });
+  b.add(xf(horn([[0, 0.99, 0.12], [0, 1.06, 0.06], [0, 1.08, -0.04]], 0.03, 0.005, 5, 5), [0, 0, 0]), M.leatherDk, { ...H, variant: 10 + 11 }); // topknot (not under the helm)
   void hp;
   return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }

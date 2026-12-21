@@ -34,6 +34,7 @@ for (let f = 1; f < 256; f++) {
 }
 
 const BIG_TYPES = new Set(['ogre', 'boss', 'juggernaut']);
+const SHAMAN = ENEMY_TYPES.findIndex((d) => d.kind === 'shaman');
 const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
 export class HordeRenderer {
@@ -86,7 +87,7 @@ export class HordeRenderer {
 
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
-    hordeRimCool.value = biome === 'inferno' ? 0.75 : biome === 'frost' ? 0.0 : 0.15;
+    hordeRimCool.value = biome === 'inferno' ? 0.45 : biome === 'frost' ? 0.0 : 0.1;
   }
 
   update(v: HordeView, dt: number, time: number): void {
@@ -147,11 +148,17 @@ export class HordeRenderer {
         const B = this.blobs.arrays, q = b * 4;
         B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
-        // violet foot ring = shaman ward (replaces the bubble that buried crowds)
-        const ward = v.eShield[i] > 0 && !(aff & AFFIX.shielded);
-        const ring = !alive ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) && hov <= 0 ? 1 : ward ? 3 : 0;
+        const ring = !alive ? 0 : t === 7 ? 2 : (aff & AFFIX.champion) && hov <= 0 ? 1 : 0;
         const bs = R * (hov > 0 ? 1.7 : 2.6);
         B[1][q] = ring ? bs * 1.45 : bs; B[1][q + 1] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[1][q + 2] = ring; B[1][q + 3] = ring ? 1 / 1.45 : 1;
+      }
+      // shaman: one faint aura ring at its ward radius (6 m, see World shaman ward)
+      if (alive && t === SHAMAN) {
+        const b = this.blobs.count++;
+        this.blobs.ensure(b);
+        const B = this.blobs.arrays, q = b * 4;
+        B[0][q] = x; B[0][q + 1] = y; B[0][q + 2] = z; B[0][q + 3] = 0;
+        B[1][q] = (6 / 0.86) * 2; B[1][q + 1] = 0; B[1][q + 2] = 3; B[1][q + 3] = 1;
       }
       // warlord telegraph: red ring stamped on the ground ahead of it
       if (alive && t === 7) {

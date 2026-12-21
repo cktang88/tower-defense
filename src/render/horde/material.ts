@@ -2,7 +2,7 @@
 // status tints (hit flash, chill, frozen, burning, poison), elite glow, faction rim and dissolve.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, positionGeometry, fract, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
+  Fn, attribute, positionGeometry, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
   clamp, floor, mx_noise_float, normalView, positionView, pow, dot, normalize, saturate, sign, color, uniform,
 } from 'three/tsl';
 import type { AnimSpec } from './spec';
@@ -52,6 +52,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const T = hordeTime as N;
 
   const seed = iTint.z;
+  const kitId = floor(fract(seed.mul(7.31)).mul(4)); // gear kit (see ModelBuilder kit variants)
   const atkW = iX.x, alt = iX.y, aff = iX.z;
   const molten = floor(aff.div(128)).mod(2);
   const flinch = iSt.x.mul(iSt.x).mul(float(1).sub(iSt.w)); // hit flash doubles as flinch impulse
@@ -168,10 +169,16 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
     else bob = abs(c).mul(S.bob);
     p = vec3(p.x, p.y.add(bob.mul(float(1).sub(w12))), p.z.add(lunge.mul(H * 0.1)).sub(flinch.mul(H * 0.05)));
     // alternate-look parts: collapse the ones not shown (variant 1 = base only, 2 = alt only)
+    // kit parts (variant >= 10): shown when this instance's kit bit (0..3, from its hash) is in (variant - 10)
+    const isKit = step(9.5, vflag);
+    const kitOn = floor(vflag.sub(10).div(exp2(kitId))).mod(2);
     const isBase = step(0.5, vflag).mul(float(1).sub(step(1.5, vflag)));
-    const isAlt = step(1.5, vflag);
-    const vis = float(1).sub(isBase.mul(alt)).sub(isAlt.mul(float(1).sub(alt)));
+    const isAlt = step(1.5, vflag).mul(float(1).sub(isKit));
+    const vis = float(1).sub(isBase.mul(alt)).sub(isAlt.mul(float(1).sub(alt))).sub(isKit.mul(float(1).sub(kitOn)));
     p = p.mul(vis);
+    // proportion jitter (taller/stockier) so a crowd is not clones
+    const pj = fract(seed.mul(13.7)).sub(0.5).mul(0.14);
+    p = vec3(p.x.mul(float(1).sub(pj.mul(0.5))), p.y.mul(float(1).add(pj)), p.z.mul(float(1).sub(pj.mul(0.5))));
 
     // instance: scale, tumble (airborne), yaw, sink while dying
     const scl = iMot.x;
@@ -192,6 +199,13 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const chill = iTint.x, poison = iTint.y;
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
   let col: N = vcol.mul(ao).mul(float(0.92).add(seed.mul(0.16)));
+  // per-instance hue drift (skin, leather) and a cloth palette swap for the red team rags
+  const hj = fract(seed.mul(5.7)).sub(0.5).mul(0.12);
+  col = mix(col, mix(col.zxy, col.yzx, step(0, hj)), abs(hj));
+  const rag = step(0.84, vmat.x).mul(step(vcol.g.mul(3.0), vcol.r)).mul(float(1).sub(step(0.5, vmat.z)));
+  const ci = floor(fract(seed.mul(3.17)).mul(4));
+  const clothT = mix(mix(vec3(1, 1, 1), vec3(1.35, 6.5, 2.0), step(0.5, ci)), mix(vec3(0.55, 0.6, 1.6), vec3(0.75, 2.6, 3.2), step(2.5, ci)), step(1.5, ci));
+  col = mix(col, col.mul(clothT), rag);
   const lum = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(col, vec3(0.16, 0.42, 0.05).mul(lum.mul(2.2).add(0.12)), poison.mul(0.7));
   col = mix(col, vec3(0.25, 0.5, 0.85).mul(lum.mul(1.8).add(0.1)), chill.mul(0.65));
@@ -227,9 +241,9 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   emis = emis.add(vec3(1, 0.96, 0.9).mul(flash.mul(0.7)));
   emis = emis.add(vec3(2.4, 0.75, 0.12).mul(fire)).add(vec3(0.5, 0.12, 0.02).mul(burn.mul(fres)));
   const rimCol = mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N);
-  emis = emis.add(rimCol.mul(rim.mul(mix(float(S.rimK), float(Math.max(0.85, S.rimK)), hordeRimCool as N))));
+  emis = emis.add(rimCol.mul(rim.mul(S.rimK * 0.8)));
   // hairline cool edge everywhere: keeps red units off red ground
-  emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.45).mul(far)));
+  emis = emis.add(vec3(0.55, 0.7, 0.85).mul(pow(float(1).sub(ndv), 7).mul(0.15).mul(far)));
   emis = emis.add(iElite.xyz.mul(fres.mul(S.cracks ? 0.4 : 1.2).add(0.02)).mul(eliteK));
   emis = emis.add(vec3(2.2, 0.5, 0.06).mul(crack).mul(mix(float(1), float(0.45), far)));
   emis = emis.add(vec3(0.25, 0.6, 0.9).mul(frozen.mul(fres.mul(0.8).add(0.06))));
