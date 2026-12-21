@@ -183,6 +183,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
       // the theme's ogres and juggernauts only join the column in act 3
       const tw = theme && (kind !== 'ogre' && kind !== 'juggernaut' || act >= 3) ? (theme.kinds[kind] ?? 0) / tSum : 0;
       const weight = theme ? 0.92 * tw * even + 0.08 * rw : rw;
+      if (weight <= 0) continue; // the ±1 noise below must not conjure a juggernaut the wave has no place for
       const def = ENEMY_TYPES[ENEMY_INDEX[kind]];
       // heavier enemies are fewer: scale count by 1/hp^0.35
       let c = Math.round((total * surge * share(p) * weight) / Math.pow(def.hp / 30, 0.35) + (rnd() - 0.5) * 2);

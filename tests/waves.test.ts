@@ -78,6 +78,13 @@ test('a road carrying gear against an element says so', () => {
   assert.equal(p.lanes[0].equipped, undefined);
 });
 
+test('no siege units before their act', () => {
+  for (const seed of SEEDS) for (let n = 1; n <= 14; n++) for (const g of planWave(n, seed).groups) {
+    assert.ok(g.kind !== 'ogre' || n === 14, `wave ${n} seed ${seed}: an ogre in act ${n <= 7 ? 1 : 2}`); // the act 2 boss's guard
+    assert.ok(g.kind !== 'juggernaut' || n === 14, `wave ${n} seed ${seed}: a juggernaut`);
+  }
+});
+
 test('Ascension counts reach the lane preview', () => {
   const g = new Game();
   g.newRun(5, { ascension: MAX_ASCENSION, layout: 4 });
