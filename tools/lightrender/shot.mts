@@ -33,7 +33,7 @@ for (let f = 0; f < list.length; f++) {
   const stride = px.length === W * H * 4 ? W * 4 : Math.ceil((W * 4) / 256) * 256; // WebGPU pads rows to 256 bytes (not the last)
   if (process.env.LR_DEBUG) console.log("bytes", px.length, "expected", W * H * 4, "stride", stride);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 4; c++)
-    png.data[(y * W * list.length + f * W + x) * 4 + c] = c === 3 ? 255 : SRGB[px[(H - 1 - y) * stride + x * 4 + c]];
+    png.data[(y * W * list.length + f * W + x) * 4 + c] = c === 3 ? 255 : SRGB[px[y * stride + x * 4 + c]];
 }
 fs.writeFileSync(out, PNG.sync.write(png));
 console.log(`[lightrender] ${out} ${W * list.length}x${H} in ${(performance.now() - t0).toFixed(0)} ms (${renderer.backend.constructor.name})`);
