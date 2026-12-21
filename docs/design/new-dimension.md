@@ -326,7 +326,9 @@ rules say.
 1. **Part.** Each foe compares its own cell with the lower of the two cells beside the one ahead, and drifts there.
    A mound on one side of the road squeezes the column onto the other: you have drawn a choke.
 2. **Back up.** When the whole width is Barrow, the column stops finding a way round and packs behind it.
-3. **Burst.** At 10 bodies pressing on one cell, or when the foes' delay budget is spent, the barrow **gives way**. It
+3. **Burst.** The more bodies press on a barrow, the sooner it **gives way**: its hold time is 2.5 s / (1 + 0.15 × bodies
+   in the cell behind), the same smooth function a fire line uses. A fixed press count would be a cliff: with no towers
+   almost no cell holds 8 bodies before wave 14, and most do by wave 19. A spent delay budget also bursts it. It
    collapses 6 m down the road and the packed crowd rides it as one surge. The dam always breaks, and what it held
    arrives together.
 4. **Trample.** Every crossing wears a cell down, so a pile with no fresh dead disappears.
@@ -375,7 +377,7 @@ and Refraction (a lens moves a gun's kill zone without moving the gun).
 
 ### Fit with the element verbs
 
-- **Balk and press (fire).** The same press count decides both when a fire line breaks and when a barrow bursts. A fire
+- **Balk and press (fire).** One nerve function decides both when a fire line breaks and when a barrow bursts. A fire
   line in front of a barrow is one stall, not two.
 - **Statues (frost).** A statue on a pile holds it together; shattering it starts the collapse.
 - **Shoves (gravity).** Uphill shoves are halved, downhill shoves are doubled.
@@ -414,7 +416,8 @@ Piles are a kind of stall, so they share the per-foe `delayed` budget that the e
 1. **Prototype, simulation only:** mass, height, part, back up, burst, trample, palisade topping. Then measure it with
    the same guns and gold in two layouts, killing at the wall and killing 8 m up the road.
    **If the two do not differ by at least 15% in leaks or in reach at waves 3, 10 and 20, the idea has failed its
-   promise and we rethink it before drawing anything.**
+   promise and we rethink it before drawing anything.** The better spot must also **change** between living, undead and
+   heavy lanes, or between maps. If killing far up the road always wins, it is not a decision, and that is a failure too.
 2. Mound rendering, hover text and the palisade warning.
 3. Burn, blast, throw, pack; then bone walls and smelters.
 4. Bridges and shamans.

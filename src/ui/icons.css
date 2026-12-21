@@ -166,3 +166,5 @@
 .gi-m-serrated { background-image: image-set(url("/assets/ui/icons/m-serrated.webp") 1x, url("/assets/ui/icons/m-serrated@2x.webp") 2x); }
 .gi-m-hex { background-image: image-set(url("/assets/ui/icons/m-hex.webp") 1x, url("/assets/ui/icons/m-hex@2x.webp") 2x); }
 .gi-m-catalyst { background-image: image-set(url("/assets/ui/icons/m-catalyst.webp") 1x, url("/assets/ui/icons/m-catalyst@2x.webp") 2x); }
+.gi-d-prism { background-image: image-set(url("/assets/ui/icons/d-prism.webp") 1x, url("/assets/ui/icons/d-prism@2x.webp") 2x); }
+.gi-route { background-image: image-set(url("/assets/ui/icons/route.webp") 1x, url("/assets/ui/icons/route@2x.webp") 2x); }

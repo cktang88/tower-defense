@@ -27,18 +27,20 @@ export interface MetaProg {
   takenKeystones: number;
   lawsSworn: number;
   mastersPlayed: string[];
-  best: { wave: number; shatters: number; gold: number; heatWave: number; kills: number };
+  best: { wave: number; shatters: number; gold: number; heatWave: number; kills: number; refractions: number };
   /** Bestiary: lifetime kills per enemy type (ENEMY_TYPES index), kinds inspected, homelands visited (src/game/lore.ts) */
   bestiary: number[];
   inspected: number[];
   homelands: string[];
+  /** drew a Refraction route by hand once: the first-use hint is done */
+  taughtRoutes: boolean;
 }
 
 export function prog(m: Meta): MetaProg {
   const base: MetaProg = {
     v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], pacts: [], parts: [], keystones: [], goals: [], lore: 0,
-    seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0 },
-    bestiary: [], inspected: [], homelands: [],
+    seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0, refractions: 0 },
+    bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
   };
   const mm = m as Meta & { prog?: MetaProg };
   if (mm.prog && READY.has(mm.prog)) return mm.prog;
@@ -71,7 +73,7 @@ const bp = (delivery: Recipe['delivery'], element: Recipe['element'], mods: Reci
 
 export const MASTERS: Master[] = [
   { id: 'engineer', name: 'The Engineer', ico: 'forge', color: '#e8dcc0', title: 'Last keeper of the Foundry',
-    rule: 'The standard kit: three deliveries, fire, frost and lightning, six balanced blueprints. No quirks.' },
+    rule: 'The standard kit: three guns and a Prism Lens, fire, frost and lightning, six balanced blueprints. No quirks.' },
   { id: 'pyre', name: 'The Pyrewright', ico: 'e-fire', color: '#ff7a2a', title: 'She who keeps the kilns lit',
     rule: 'Starts with Eternal Pyre (burning deaths ignite 5m), Pulse Obelisk, Residue and Detonator. Frost is forbidden.',
     parts: ['element:fire', 'delivery:nova', 'mod:lingering', 'mod:explosive'], bans: ['element:frost'], relics: ['pyre'],
@@ -88,9 +90,13 @@ export const MASTERS: Master[] = [
     rule: 'Starts with Void Lodestone, Focus Lens, Event Horizon and Singularity, plus the Event Horizon Lens relic. Lightning is forbidden.',
     parts: ['element:gravity', 'delivery:beam', 'mod:vortex', 'what:singularity'], bans: ['element:lightning'], relics: ['horizon'],
     blueprints: [bp('bolt', 'gravity', ['vortex']), bp('beam', 'gravity', ['pierce']), bp('cannon', 'gravity', ['explosive']), bp('cannon', 'fire', ['split']), bp('arc', 'frost', [], 'kill', 'singularity'), bp('bolt', 'fire', ['rapid', 'pierce'])] },
+  { id: 'lenswright', name: 'The Lenswright', ico: 'd-prism', color: '#8fe3ff', title: 'Who built one gun and forty windows',
+    rule: 'Starts with two Prism blueprints, Focus Lens, Seeker and Blight Ichor. The Pulse Obelisk is forbidden.',
+    parts: ['delivery:prism', 'delivery:beam', 'mod:homing', 'element:poison'], bans: ['delivery:nova'],
+    blueprints: [bp('bolt', 'fire', ['rapid']), bp('prism', 'frost', ['split']), bp('prism', 'poison', ['homing', 'pierce']), bp('cannon', 'fire', ['explosive']), bp('beam', 'lightning', []), bp('arc', 'lightning', ['chain'])] },
   { id: 'tinker', name: 'The Tinkerer', ico: 'reforge', color: '#ffb04a', title: 'Who never finished a single tower',
     rule: 'Every tower has one more modifier slot. Only the Gatling and Tesla Coil can ever be forged.',
-    bans: ['delivery:cannon', 'delivery:beam', 'delivery:nova', 'delivery:mine', 'delivery:summon', 'delivery:meteor'], slots: 1,
+    bans: ['delivery:cannon', 'delivery:beam', 'delivery:nova', 'delivery:mine', 'delivery:summon', 'delivery:meteor', 'delivery:prism'], slots: 1,
     blueprints: [bp('bolt', 'lightning', ['chain', 'rapid', 'pierce']), bp('arc', 'frost', ['multishot', 'chain']), bp('bolt', 'fire', ['split', 'explosive', 'rapid']), bp('arc', 'lightning', ['multishot', 'chain'], 'hit', 'chain'), bp('bolt', 'frost', ['pierce', 'rapid', 'multishot']), bp('arc', 'fire', ['chain', 'explosive'])] },
 ];
 export const MASTER_BY_ID: Record<string, Master> = Object.fromEntries(MASTERS.map((m) => [m.id, m]));
@@ -153,6 +159,7 @@ export const GOALS: Goal[] = [
   { id: 'law1', name: 'Oathbound', desc: 'Swear a Keystone Law.', rewards: [{ kind: 'keystone', id: 'regress' }, { kind: 'keystone', id: 'purist' }], progress: (_m, p) => [p.lawsSworn, 1] },
   { id: 'shatter', name: 'Brittle Season', desc: 'Shatter 250 frozen foes in one run.', rewards: [{ kind: 'part', id: 'when:shatter' }, { kind: 'master', id: 'rime' }], progress: (_m, p) => [p.best.shatters, 250] },
   { id: 'hoard', name: 'The Hoard', desc: 'Earn 6,000 gold in one run.', rewards: [{ kind: 'part', id: 'element:gold' }, { kind: 'keystone', id: 'usury' }, { kind: 'master', id: 'usurer' }], progress: (_m, p) => [p.best.gold, 6000] },
+  { id: 'bentlight', name: 'Bent Light', desc: 'Bend 2,000 shots through Prisms in one run.', rewards: [{ kind: 'master', id: 'lenswright' }, { kind: 'keystone', id: 'lenslaw' }], progress: (_m, p) => [p.best.refractions ?? 0, 2000] },
   { id: 'graves', name: 'Gravedigger', desc: 'Slay 20,000 foes (across runs).', rewards: [{ kind: 'part', id: 'delivery:summon' }, { kind: 'keystone', id: 'broodlaw' }], progress: (m) => [m.totalKills, 20000] },
   { id: 'reach12', name: 'Into the Wastes', desc: 'Reach wave 12.', rewards: [{ kind: 'part', id: 'mod:vortex' }, { kind: 'part', id: 'what:singularity' }, { kind: 'master', id: 'voidwright' }], progress: (m) => [m.bestWave, 12] },
   { id: 'evo5', name: 'Mad Engineer', desc: 'Discover 5 Evolutions.', rewards: [{ kind: 'part', id: 'mod:duplicate' }, { kind: 'keystone', id: 'stormlaw' }], progress: (m) => [m.evolutions.length, 5] },
@@ -213,7 +220,7 @@ export function noteHomeland(m: Meta, id: string): boolean {
 }
 
 // ------------------------------------------------------------------------------------------------ run summary
-export interface RunSummary { wave: number; win: boolean; shatters: number; gold: number; kills: number; heat: number; master: string; keystones: number; laws: number }
+export interface RunSummary { wave: number; win: boolean; shatters: number; gold: number; kills: number; heat: number; master: string; keystones: number; laws: number; refractions?: number }
 export interface Recap {
   essence: number;
   heat: number;
@@ -236,6 +243,7 @@ export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   p.best.shatters = Math.max(p.best.shatters, s.shatters);
   p.best.gold = Math.max(p.best.gold, s.gold);
   p.best.kills = Math.max(p.best.kills, s.kills);
+  p.best.refractions = Math.max(p.best.refractions ?? 0, s.refractions ?? 0);
   if (s.heat >= 3) p.best.heatWave = Math.max(p.best.heatWave, s.wave);
   if (!p.mastersPlayed.includes(s.master)) p.mastersPlayed.push(s.master);
   p.takenKeystones += s.keystones;

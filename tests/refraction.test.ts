@@ -227,3 +227,25 @@ test('refract events carry the way in and the way out', () => {
     assert.ok(seen > 0, `${d} refracts`);
   }
 });
+
+test('route control: the game routes, refuses with a reason, and the starting kit holds a Prism', async () => {
+  const store: Record<string, string> = {};
+  (globalThis as Record<string, unknown>).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  const { Game } = await import('../src/game/game');
+  const g = new Game(); g.newRun(5);
+  assert.ok(g.run.blueprints.some((b) => b.delivery === 'prism' && g.recipeUnlocked(b)), 'a Prism blueprint from the first minute');
+  const said: string[] = [];
+  g.toast = (t: string) => { said.push(t); };
+  const w = g.world;
+  const gun = w.placeTower(R({}), 0, 0), near = w.placeTower(P('frost', ['split']), 10, 0), far = w.placeTower(P('gold'), 60, 0), kiln = w.placeTower(R({ delivery: 'summon' }), 4, 0);
+  assert.equal(gun.link, near.id);
+  assert.ok(g.routeTower(gun.id, -1)); assert.equal(gun.link, -1);
+  assert.ok(!g.routeTower(gun.id, far.id)); assert.match(said.at(-1)!, /^Too far: the Prism is 60 m away and the Gatling reaches \d+ m\.$/);
+  assert.ok(!g.routeTower(kiln.id, near.id)); assert.match(said.at(-1)!, /no aimed shot/);
+  assert.ok(!g.taughtRoutes());
+  assert.ok(g.routeTower(gun.id, near.id)); assert.equal(gun.link, near.id); assert.ok(g.taughtRoutes());
+  // reforging the lens into a gun drops the route; back into a Prism adopts the gun again
+  w.gold = 1e5;
+  g.reforge(near.id, R({ delivery: 'cannon' })); assert.equal(gun.link, -1);
+  g.reforge(near.id, P('frost')); assert.equal(gun.link, near.id);
+});

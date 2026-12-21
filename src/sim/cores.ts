@@ -125,6 +125,8 @@ export const CORES: Core[] = [
   { id: 'stormlaw', kind: 'law', name: 'Storm Covenant', ico: 'r-conductor', icon: 'ϟ', color: '#a8b8ff', rarity: 2, sealed: true,
     blurb: 'Every chain, everywhere, jumps 3 more times.', price: 'Blight Ichor (poison) is forbidden.',
     bans: ['element:poison'], swear: (w) => { w.bonuses.extraChain += 3; } },
+  { id: 'lenslaw', kind: 'law', name: 'Law of Refraction', ico: 'd-prism', icon: '◇', color: '#8fe3ff', rarity: 2, sealed: true,
+    blurb: 'Every Prism focuses twice: +40% damage instead of +20%, and +100% on shots of its own element.', price: 'Gatlings, Siege Orbs, Tesla Coils and Focus Lenses that fire directly deal 25% less.' },
   { id: 'siegelaw', kind: 'law', name: 'Siege Mentality', ico: 'd-cannon', icon: '◉', color: '#ffb04a', rarity: 2, sealed: true,
     blurb: 'Siege Orbs and Sky Anchors: blasts 80% wider and they hurl foes back.', price: 'Gatling (bolt) is forbidden.',
     bans: ['delivery:bolt'],

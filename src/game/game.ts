@@ -4,6 +4,7 @@ import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, KEYSTONE_DRY_WAVES } from '.
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
 import { World } from '../sim/world';
+import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, refreshLanes, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
@@ -76,7 +77,7 @@ export function defaultBlueprints(): Recipe[] {
     { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'none', what: 'nova' },
     { delivery: 'arc', element: 'frost', mods: [], when: 'kill', what: 'nova' },
     { delivery: 'bolt', element: 'fire', mods: ['rapid', 'pierce'], when: 'none', what: 'nova' },
-    { delivery: 'cannon', element: 'frost', mods: ['explosive'], when: 'none', what: 'nova' },
+    { delivery: 'prism', element: 'frost', mods: ['split'], when: 'none', what: 'nova' },
     { delivery: 'arc', element: 'lightning', mods: ['multishot'], when: 'hit', what: 'chain' },
   ];
 }
@@ -455,12 +456,32 @@ export class Game {
     if (this.world.gold < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
     this.world.gold -= cost;
     if (diff < 0) this.world.gold += Math.round(-diff * 0.5);
-    const keep2 = t.recipe.element2;
+    const keep2 = t.recipe.element2, redelivered = recipe.delivery !== t.recipe.delivery;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
     if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
     (t as Tower & { invested?: number }).invested = this.invested(t) + Math.max(0, diff);
+    if (redelivered) { t.link = -1; this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
     this.world.recompileAll();
     this.discover(t);
+    this.emit();
+    return true;
+  }
+
+  /** has the player seen a circuit work? (the first-use hint stops) */
+  taughtRoutes() { return prog(this.meta).taughtRoutes || this.world.stats.refractions > 150; }
+
+  /** Refraction Circuits: route a tower into a Prism (-1: fire directly). Says why when it cannot. */
+  routeTower(srcId: number, lensId: number): boolean {
+    const w = this.world, src = w.towerById(srcId), lens = w.towerById(lensId);
+    if (!src) return false;
+    const block = lens ? w.routeBlock(src, lens) : null;
+    if (lens && block) { this.toast(blockText(w, block, src, lens), 'bad', undefined, 'route'); return false; }
+    if (!w.route(srcId, lens ? lensId : -1)) return false;
+    if (lens) {
+      this.toast(`${towerName(src)} now fires through the ${towerName(lens)}`, 'good', undefined, 'route');
+      const p = prog(this.meta);
+      if (!p.taughtRoutes) { p.taughtRoutes = true; saveMeta(this.meta); }
+    }
     this.emit();
     return true;
   }
@@ -559,7 +580,7 @@ export class Game {
 
   toggleOverclock(id: number) {
     const t = this.world.towerById(id);
-    if (!t || t.disabled > 0) return;
+    if (!t || t.disabled > 0 || t.recipe.delivery === 'prism') return;
     t.overclock = !t.overclock;
     this.emit();
   }
@@ -670,7 +691,7 @@ export class Game {
     this.unlockAchievements();
     const s = this.world.stats;
     recordBestiary(this.meta, this.world.killsByType);
-    r.recap = recordRun(this.meta, { wave: r.wave, win, shatters: s.shatters, gold: s.goldEarned, kills: s.kills, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length }, earned);
+    r.recap = recordRun(this.meta, { wave: r.wave, win, shatters: s.shatters, gold: s.goldEarned, kills: s.kills, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, refractions: s.refractions }, earned);
     saveMeta(this.meta);
     try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   }

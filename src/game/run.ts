@@ -56,6 +56,7 @@ export const EVOLUTIONS: Evolution[] = [
   { id: 'railgun', name: 'Railgun', blurb: 'A piercing beam that ramps to absurdity.', match: (r) => r.delivery === 'beam' && has(r, 'pierce') && has(r, 'accelerate') },
   { id: 'boomerang', name: 'Boomerang Bastion', blurb: 'Shots that never stop coming back.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'return') && has(r, 'pierce') },
   { id: 'prismlance', name: 'Prism Lance', blurb: 'Arcane crits that cast more crits.', match: (r) => el(r, 'arcane') && r.when === 'crit' },
+  { id: 'spectral', name: 'Spectral Engine', blurb: 'A Prism that splits every shot into a volley of changed ones.', match: (r) => r.delivery === 'prism' && has(r, 'split') && new Set(r.mods).size >= 2 },
   { id: 'halo', name: 'Halo of Blades', blurb: 'Orbiting shots that grind the horde to paste.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'orbit') && (has(r, 'multishot') || has(r, 'growing')) },
   { id: 'tesla', name: 'Tesla Cathedral', blurb: 'Arcs that chain into arcs that chain into arcs.', match: (r) => r.delivery === 'arc' && r.when === 'kill' && (r.what === 'chain' || r.what === 'recast') },
   { id: 'firestorm', name: 'Firestorm Obelisk', blurb: 'Pulses of fire that leave burning ground and explode on kill.', match: (r) => r.delivery === 'nova' && el(r, 'fire') && (has(r, 'lingering') || r.what === 'nova') },
@@ -103,7 +104,7 @@ export interface Meta {
 export type PartCat = 'delivery' | 'element' | 'mod' | 'when' | 'what';
 export const partKey = (cat: PartCat, id: string) => `${cat}:${id}`;
 export const STARTER_PARTS = [
-  'delivery:bolt', 'delivery:cannon', 'delivery:arc',
+  'delivery:bolt', 'delivery:cannon', 'delivery:arc', 'delivery:prism',
   'element:fire', 'element:frost', 'element:lightning',
   'mod:split', 'mod:multishot', 'mod:pierce', 'mod:rapid', 'mod:chain', 'mod:explosive',
   'when:none', 'when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain',
@@ -117,7 +118,8 @@ export function loadMeta(): Meta {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
     if (!raw) return base;
     const m = JSON.parse(raw);
-    return { ...base, ...m, settings: { ...base.settings, ...(m.settings || {}) } };
+    // starter parts added since the save join it
+    return { ...base, ...m, unlocked: [...new Set([...STARTER_PARTS, ...(m.unlocked ?? [])])], settings: { ...base.settings, ...(m.settings || {}) } };
   } catch { return base; }
 }
 

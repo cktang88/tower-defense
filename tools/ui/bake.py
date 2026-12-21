@@ -910,6 +910,7 @@ def bake_cards():
 
 # ----------------------------------------------------------------------------- icons
 STYLE = {  # prefix/name -> tint (None = bronze emboss)
+    'route': '#8fe3ff',
     'e-fire': '#ff7a1e', 'e-frost': '#9fe4ff', 'e-lightning': '#c8d4ff', 'e-gravity': '#a07aff', 'e-poison': '#9be36a',
     'e-arcane': '#e070ff', 'e-gold': '#ffd23f',
     'a-meteorstorm': '#ff8a3a', 'a-singularity': '#b48aff', 'a-tempest': '#cfe0ff', 'a-zero': '#a8ecff',

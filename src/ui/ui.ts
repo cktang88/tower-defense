@@ -19,6 +19,7 @@ import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCo
 import { TOTAL_WAVES, LANE_THEMES, laneResists } from '../sim/waves';
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
+import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
 /** A baked game-icons.net glyph (public/assets/ui/icons, styles in icons.css). */
@@ -56,13 +57,14 @@ export interface UIState {
   selected: number | null; // tower id
   arming: string | null; // ability id
   grafting: number | null; // source tower id
+  routing: number | null; // tower a route is being drawn from (Refraction Circuits)
   forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number }; tab?: ForgeTab; preview?: string | null } | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
   codexTab: 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
 export class UI {
-  state: UIState = { placing: null, selected: null, arming: null, grafting: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
+  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'evolutions' };
   root: HTMLElement;
   private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
@@ -222,20 +224,21 @@ export class UI {
           <div class="recipe-line">${t.recipe.mods.map((m) => `<b title="${esc(MODS[m].blurb)}">${icon('m-' + m)} ${esc(MODS[m].name)}</b>`).join('') || 'No modifiers'}</div>
           <div class="recipe-line">${t.recipe.when !== 'none' ? `Bonus: <b>${icon('x-' + t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)}</b> ${icon('w-' + t.recipe.when)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}` : 'No trigger'}</div>
           ${t.mutation ? `<div class="recipe-line" style="color:#ff9a4a">${icon('mutation')} ${esc(t.mutation)}</div>` : ''}
+          ${routeHTML(g, t, this.state.routing === t.id)}
           <div class="statgrid">
             <span>Level</span><span>${t.level}${t.level >= 10 ? ' (max)' : ''}</span>
-            <span>Damage</span><span>${fmt(s.damage)}</span>
-            <span>Rate</span><span>${s.rate.toFixed(2)}/s</span>
+            ${t.recipe.delivery === 'prism' ? lensStatsHTML(g, t) : `<span>Damage</span><span>${fmt(s.damage)}</span>
+            <span>Rate</span><span>${s.rate.toFixed(2)}/s</span>`}
             <span>Range</span><span>${w.effectiveRange(t).toFixed(1)}m${t.y > 1.5 ? ` <small style="color:var(--fel)">(+${Math.round((w.effectiveRange(t) / s.range - 1) * 100)}% height)</small>` : ''}</span>
-            <span>Paper DPS</span><span>${dpsText(s)}</span>
+            ${t.recipe.delivery === 'prism' ? '' : `<span>Paper DPS</span><span>${dpsText(s)}</span>
             <span>Kills</span><span>${fmt(t.kills)}</span>
-            <span>Dealt</span><span>${fmt(t.damageDealt)}</span>
+            <span>Dealt</span><span>${fmt(t.damageDealt)}</span>`}
             <span>Target</span><span title="${esc(TARGET_MODES[t.targetMode].blurb)}">${TARGET_MODES[t.targetMode].icon} ${esc(TARGET_MODES[t.targetMode].name)}</span>
           </div>
           <div class="meta-line">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
-          <div class="meta-line">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
-          <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>
+          ${t.recipe.delivery === 'prism' ? '' : `<div class="meta-line">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
+          <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>`}
           ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'VENTING' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
           ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
@@ -243,7 +246,7 @@ export class UI {
           ${this.coreHTML(t)}
           <div class="btnrow">
             <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">${icon('level')} Level <i class="coin"></i>${g.levelCost(t)}</button>
-            <button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">${icon('overclock')} Overclock</button>
+            ${t.recipe.delivery === 'prism' ? '' : `<button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">${icon('overclock')} Overclock</button>`}
             <button class="btn small" data-act="target" title="Targeting (click to cycle): ${esc(TARGET_MODES[t.targetMode].name)}: ${esc(TARGET_MODES[t.targetMode].blurb)}">${icon('target')} ${esc(TARGET_MODES[t.targetMode].name)}</button>
             <button class="btn small" data-act="reforge">${icon('reforge')} Reforge</button>
             <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">${icon('graft')} Graft</button>
@@ -351,10 +354,11 @@ export class UI {
       else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
       else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = 'V. Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
     }
+    if (!g.taughtRoutes()) tut = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null, this.state.routing !== null) || tut;
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="parch">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">${icon('help')} Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<span class="hk">${icon('help')} Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>L</kbd> or drag gun to Prism: route · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
     this.renderModal();
   }
 
@@ -425,6 +429,7 @@ export class UI {
         <li><b>Blueprints</b> (left) are tower recipes. Pick one and click open ground to build. Higher ground = more range (+3%/m).</li>
         <li><b>Arcane Forge (F)</b>: combine a <b>Delivery</b> (gatling, siege orb, beam, tesla, pulse, mines, familiars, meteor), an <b>Element</b>, <b>Modifiers</b> (split, chain, orbit, return, vortex…) and a <b>Trigger</b> that fires a <b>Bonus Cast</b>. Nothing is balanced. Break the game.</li>
         <li>Certain combinations are <b>Evolutions</b> (e.g. Stormgun, Cluster Sun, Event Horizon, Lighthouse of Ruin) that gain +25% damage and a codex entry.</li>
+        <li><b>Prism Lens</b>: it never fires. Guns routed into it shoot at the crystal, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
         <li>Between waves you <b>draft</b> new runes, relics, gold or integrity. The horde <b>adapts</b>: if one element deals over 40% of your damage it gains resistance to it.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the abyss (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
@@ -733,7 +738,10 @@ export class UI {
       case 'overclock': if (st.selected !== null) g.toggleOverclock(st.selected); break;
       case 'target': if (st.selected !== null) g.cycleTarget(st.selected); break;
       case 'reforge': if (st.selected !== null) this.openForge({ kind: 'tower', id: st.selected }); break;
-      case 'graft': st.grafting = st.grafting === st.selected ? null : st.selected; break;
+      case 'graft': st.grafting = st.grafting === st.selected ? null : st.selected; st.routing = null; break;
+      case 'route': st.routing = st.routing === st.selected ? null : st.selected; st.grafting = null; break;
+      case 'unroute': if (st.selected !== null) g.routeTower(st.selected, -1); st.routing = null; break;
+      case 'seltower': st.selected = Number(arg); st.routing = st.grafting = null; break;
       case 'mutate': if (st.selected !== null) g.mutate(st.selected); break;
       case 'sell': if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } break;
       case 'draft': g.chooseDraft(Number(arg)); break;

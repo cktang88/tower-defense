@@ -25,10 +25,13 @@ import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
 import { InspectView } from './render/inspect-view';
 import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
+import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
+import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint } from './sim/map';
 import { recipeCost } from './sim/recipe';
 import type { Recipe } from './sim/components';
+import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
 import { ENEMY_INDEX } from './sim/enemies';
 
@@ -150,7 +153,7 @@ class App {
   mouse = new THREE.Vector2();
   ground = new THREE.Vector3();
   groundValid = false;
-  drag: { button: number; x: number; y: number; yaw: number; pitch: number; tx: number; tz: number; moved: boolean } | null = null;
+  drag: { button: number; x: number; y: number; yaw: number; pitch: number; tx: number; tz: number; moved: boolean; /** a press on a gun or Prism that may become a drawn route */ route: number | null } | null = null;
   lastBiome = '';
   lastPhase = '';
   hover: number | null = null;
@@ -267,7 +270,7 @@ class App {
     w.gold = 1e6;
     for (const k of ['delivery', 'element', 'mod', 'when', 'what']) void k;
     const all = new Set<string>();
-    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor']) all.add('delivery:' + id);
+    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism']) all.add('delivery:' + id);
     for (const id of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']) all.add('element:' + id);
     for (const id of ['split', 'multishot', 'pierce', 'bounce', 'chain', 'return', 'orbit', 'accelerate', 'homing', 'explosive', 'growing', 'overcharge', 'rapid', 'giant', 'lingering', 'duplicate', 'shatter', 'vortex']) all.add('mod:' + id);
     for (const id of ['none', 'hit', 'kill', 'crit', 'timer', 'shatter']) all.add('when:' + id);
@@ -298,6 +301,23 @@ class App {
       meteor: [{ delivery: 'meteor', element: 'fire', mods: ['split', 'explosive', 'lingering'], when: 'none', what: 'nova' }],
       nova: [{ delivery: 'nova', element: 'gravity', mods: ['growing', 'vortex', 'orbit'], when: 'none', what: 'nova' }],
     };
+    if (name === 'circuit') {
+      // one plain fire Gatling behind two Prisms: the frost one splits it, the venom one makes the shards explode
+      const guns: Recipe = { delivery: 'bolt', element: 'fire', mods: ['rapid'], when: 'none', what: 'nova' };
+      const lens = (element: Recipe['element'], mods: Recipe['mods']): Recipe => ({ delivery: 'prism', element, mods, when: 'none', what: 'nova' });
+      const road = g.map.paths[2], q = { x: 0, z: 0, tx: 0, tz: 0 };
+      for (let s = 50; s < road.length - 30; s += 2) for (const side of [1, -1]) {
+        pathPoint(road, s, q);
+        const at = (along: number, off: number) => [q.x + q.tx * along - q.tz * off * side, q.z + q.tz * along + q.tx * off * side] as const;
+        const A = at(2, 20), B = at(-6, 12.5), C = at(6, 7.5);
+        if (![A, B, C].every(([x, z]) => g.canPlace(x, z))) continue;
+        const gun = g.placeTower(guns, ...A)!, p1 = g.placeTower(lens('frost', ['split']), ...B)!, p2 = g.placeTower(lens('poison', ['explosive']), ...C)!;
+        for (const t of [gun, p1, p2]) { t.level = 5; }
+        w.recompileAll(); w.route(p1.id, p2.id); w.route(gun.id, p1.id);
+        g.startWave();
+        return;
+      }
+    }
     const list = builds[name] ?? builds.showcase;
     // place along the middle road, both sides
     const p = g.map.paths[2];
@@ -322,12 +342,13 @@ class App {
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
     dom.addEventListener('pointerdown', (e) => {
       this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); // a tap has no move before it
-      this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false };
+      this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false, route: e.button === 0 ? this.routeSource() : null };
       this.sfx.unlock();
     });
     addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = null;
+      if (d?.moved && d.route !== null && this.ui.state.routing === d.route) { this.dropRoute(); return; }
       if (!d || d.moved) return;
       if (d.button === 0 && e.target === dom) this.click();
       if (d.button === 2) this.cancel();
@@ -337,7 +358,11 @@ class App {
       const d = this.drag;
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      if (Math.abs(dx) + Math.abs(dy) > 5) d.moved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 5) {
+        if (!d.moved && d.route !== null) { const st = this.ui.state; st.selected = st.routing = d.route; this.ui.render(); }
+        d.moved = true;
+      }
+      if (d.moved && d.route !== null) return; // drawing a route: the ground stays put
       // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
       if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.55, 1.4); }
       if (d.moved && (d.button === 1 || d.button === 0)) {
@@ -374,9 +399,10 @@ class App {
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
-      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null || st.routing !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } }
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
+      else if (k === 'l' && st.selected !== null) { const t = g.world.towerById(st.selected); if (t && isRoutable(t.recipe.delivery)) { st.routing = st.routing === t.id ? null : t.id; st.grafting = null; } }
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'r') { if (!g.world.heroShatter()) g.toast('Earthshatter is not ready', 'bad'); }
@@ -422,8 +448,71 @@ class App {
 
   cancel() {
     const st = this.ui.state;
-    st.placing = null; st.selected = null; st.arming = null; st.grafting = null;
+    st.placing = null; st.selected = null; st.arming = null; st.grafting = null; st.routing = null;
     this.ui.render();
+  }
+
+  // ---- Refraction Circuits: draw a route by dragging tower to tower, or Route (L) and a click
+  /** the tower under the cursor, picked by its whole height (the gem floats 5.6 m up, well off its ground point) */
+  towerUnder(): Tower | null {
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(this.mouse, this.engine.camera);
+    let best: Tower | null = null, bd = Infinity;
+    for (const t of this.game.world.towers) {
+      const prism = t.recipe.delivery === 'prism';
+      const a = new THREE.Vector3(t.x, t.y + 0.5, t.z), b = new THREE.Vector3(t.x, t.y + (prism ? PRISM_LENS_Y + 0.6 : 5), t.z);
+      const onRay = this.tmpV;
+      const d2 = rc.ray.distanceSqToSegment(a, b, onRay);
+      if (d2 > (prism ? 1.7 : 1.9) ** 2) continue;
+      const along = rc.ray.origin.distanceTo(onRay);
+      if (along < bd) { bd = along; best = t; }
+    }
+    if (best) return best;
+    const id = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
+    return id === null ? null : this.game.world.towerById(id) ?? null;
+  }
+  /** a press here may start a route: on a gun or Prism, with a free hand, once there is a Prism to route to */
+  private routeSource(): number | null {
+    const st = this.ui.state, w = this.game.world;
+    if (st.screen !== 'game' || st.placing !== null || st.arming || st.grafting !== null || !w.towers.some((t) => t.recipe.delivery === 'prism')) return null;
+    this.pick();
+    const t = this.towerUnder();
+    return t && isRoutable(t.recipe.delivery) ? t.id : null;
+  }
+  /** finish the route being drawn on the tower under the cursor; returns false when nothing was decided */
+  private endRoute(dropped = false): boolean {
+    const st = this.ui.state, g = this.game, from = st.routing === null ? null : g.world.towerById(st.routing);
+    if (!from) { st.routing = null; return false; }
+    this.pick();
+    const p = resolvePick(g.world, from, this.towerUnder());
+    const ok = p.kind === 'link' ? g.routeTower(p.src.id, p.lens.id) : p.kind === 'direct' && !dropped ? g.routeTower(from.id, -1) : false; // a shaky click on a tower must not unroute it
+    if (ok) this.sfx.play('zap');
+    return ok;
+  }
+  private dropRoute() { this.endRoute(true); this.ui.state.routing = null; this.ui.render(); }
+  private routeTip = document.createElement('div');
+  /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
+  private updateRouting() {
+    const st = this.ui.state, w = this.game.world, R = this.fx.routes, tip = this.routeTip;
+    if (!tip.id) { tip.id = 'routetip'; tip.className = 'hidden'; this.ui.root.appendChild(tip); }
+    R.selected = st.selected;
+    R.preview = null;
+    let html = '', ok = true;
+    const from = st.screen === 'game' && st.routing !== null ? w.towerById(st.routing) : null;
+    if (st.routing !== null && !from) st.routing = null;
+    if (from) { const d = drawRoute(w, from, this.towerUnder(), this.groundValid ? this.ground : null); R.preview = d.preview; html = d.html; ok = d.ok; }
+    else if (st.screen === 'game' && st.placing !== null && this.groundValid) {
+      const b = this.game.run.blueprints[st.placing], G = this.ground;
+      const d = b && this.game.canPlace(G.x, G.z) ? ghostRoutes(this.game, b, G.x, G.y, G.z) : null;
+      if (d) { R.preview = d.preview; html = d.html; }
+    }
+    tip.classList.toggle('hidden', !html);
+    if (!html) return;
+    if (tip.innerHTML !== html && tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
+    tip.classList.toggle('bad', !ok);
+    const z = this.game.meta.settings.uiScale ?? 1, mx = (this.mouse.x + 1) / 2 * innerWidth, my = (1 - this.mouse.y) / 2 * innerHeight;
+    tip.style.left = Math.min(mx + 20, innerWidth - 300 * z) / z + 'px';
+    tip.style.top = Math.max(8, Math.min(my + 18, innerHeight - 90 * z)) / z + 'px';
   }
 
   /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
@@ -471,6 +560,7 @@ class App {
     const g = this.game, st = this.ui.state;
     if (st.screen !== 'game') return;
     this.pick();
+    if (st.routing !== null) { const t = this.towerUnder(); if (!t || this.endRoute()) st.routing = null; this.ui.render(); return; } // a refused pick stays armed
     // a free hand on a foe inspects it; placing, arming and grafting always come first
     const foe = st.placing === null && !st.arming && st.grafting === null ? this.pickFoe() : -1;
     if (!this.groundValid) { if (foe >= 0) this.inspectFoe(foe); return; }
@@ -666,6 +756,7 @@ class App {
     } else this.towers.showGhost(null, 0, 0, 0, false, 0);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
+    this.updateRouting();
     this.towers.setSelected(st.selected);
     this.towers.showRange(st.selected);
 

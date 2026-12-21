@@ -8,6 +8,8 @@
 "d-mine": "skoll/teller-mine",
 "d-summon": "lorc/imp",
 "d-meteor": "lorc/meteor-impact",
+"d-prism": "lorc/floating-crystal",
+"route": "lorc/divergence",
 "e-fire": "carl-olsen/flame",
 "e-frost": "lorc/snowflake-2",
 "e-lightning": "lorc/lightning-helix",
