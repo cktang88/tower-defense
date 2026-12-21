@@ -23,7 +23,7 @@ export default async (THREE: typeof T) => {
   const engine = { scene, camera, quality: 'low' } as any;
   const horde = new HordeRenderer(engine, { assets: false });
   const a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim);
-  const fx = new ElementFx(engine); horde.elements = fx.units; fx.ghosts.source = (q) => horde.bodySource(q); fx.poseRow = (i) => horde.animator!.rowA[i];
+  const fx = new ElementFx(engine); fx.attach(horde);
   const map = generateMap(1); map.heights = map.heights.map(() => 0); map.bridges = [];
   fx.setWorld(map);
   const f = () => new Float32Array(M), u = () => new Uint8Array(M);

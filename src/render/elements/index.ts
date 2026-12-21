@@ -1,8 +1,9 @@
 // Everything the seven element verbs draw (docs/design/elements.md): the ground they write on (ground.ts, groundfx.ts),
-// the signs on single foes (units.ts, statues.ts), coins (gold.ts), short scenes (moments.ts, ghosts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
+// the signs on single foes (units.ts, statues.ts), coins (gold.ts), worn gear (props.ts), short scenes (moments.ts, ghosts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
 // main.ts owns one ElementFx: beginFrame() before the horde renderer (it reports each foe to `units`), update() after.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
+import type { HordeRenderer } from '../horde';
 import type { World } from '../../sim/world';
 import { VERB } from '../../sim/surface';
 import { heightAt, type MapData } from '../../sim/map';
@@ -15,6 +16,7 @@ import { ElementUnits } from './units';
 import { Moments } from './moments';
 import { Ghosts } from './ghosts';
 import { RENDER_SCALE } from '../horde/scale';
+import { TraitProps } from './props';
 import { GoldFx } from './gold';
 import { Flyers, gemMaterial, shardGeometry } from './flyers';
 
@@ -27,9 +29,9 @@ export class ElementFx {
   readonly gold = new GoldFx(this.group, this.marks, (x, z) => heightAt(this.map, x, z));
   readonly moments = new Moments(this.marks);
   readonly ghosts = new Ghosts(this.group);
-  readonly units = new ElementUnits(this.statues, this.marks, this.gold, this.moments);
-  /** the horde renderer's animation row of a slot, for afterimages */
-  poseRow: ((slot: number) => number) | null = null;
+  readonly props = new TraitProps(this.group);
+  readonly units = new ElementUnits(this.statues, this.marks, this.gold, this.moments, this.props);
+  private poseRow: ((slot: number) => number) | null = null;
   readonly shards = new Flyers(this.group, shardGeometry(), gemMaterial([0.5, 0.85, 1.1], 0.18), 384, 'ice-shards');
   private groundFx: GroundFx | null = null;
   private map!: MapData;
@@ -39,6 +41,13 @@ export class ElementFx {
   constructor(private engine: Engine) {
     this.group.name = 'elements';
     engine.scene.add(this.group);
+  }
+
+  /** connect the horde renderer: it reports every foe it draws, and lends its meshes and poses */
+  attach(h: HordeRenderer) {
+    h.elements = this.units;
+    this.ghosts.source = this.props.source = (t) => h.bodySource(t);
+    this.poseRow = this.props.poseRow = (i) => h.animator?.rowA[i] ?? 0;
   }
 
   setWorld(map: MapData) {
@@ -62,7 +71,7 @@ export class ElementFx {
     }
     this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
-    this.gold.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
+    this.gold.commit(); this.props.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
     this.ms = performance.now() - t0;
   }
 

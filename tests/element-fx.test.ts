@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { generateMap, pathPoint } from '../src/sim/map';
-import { Surface, SURF, SURF_N } from '../src/sim/surface';
+import { Surface, SURF, SURF_N, TRAIT_BY_ID } from '../src/sim/surface';
 import { GroundLayers, FIRE, ICE, BURNT, CORPSE } from '../src/render/elements/ground';
 import { GroundFx } from '../src/render/elements/groundfx';
 import { Statues } from '../src/render/elements/statues';
 import { GoldFx, heapRadius } from '../src/render/elements/gold';
+import { TraitProps, TRAIT_PROPS } from '../src/render/elements/props';
 import { Moments } from '../src/render/elements/moments';
 import { Marks } from '../src/render/elements/marks';
 import { ElementUnits } from '../src/render/elements/units';
@@ -54,7 +55,7 @@ test('a field of fire and ice stays inside the sprite caps and cost little CPU t
 });
 
 test('a statue shows its load, and one that shatters leaves no body', () => {
-  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0), new Moments(mk)), f = () => new Float32Array(4);
+  const G = new THREE.Group(), st = new Statues(G), mk = new Marks(G), un = new ElementUnits(st, mk, new GoldFx(G, mk, () => 0), new Moments(mk), new TraitProps(G)), f = () => new Float32Array(4);
   const v: any = { ePoison: f(), eAir: f(), eY: f(), eFrozen: f(), eStatue: new Uint8Array(4), eIce: f(), eHp: f().fill(100) };
   v.eFrozen.set([3, 3, 0.8, 0]); v.eStatue.set([1, 1, 0, 0]); v.eIce.set([20, 500, 0, 0]);
   un.setClock(0.2); un.beginUnits();
@@ -82,11 +83,25 @@ test('coins fly from the kill to the pile, the heap waits for them, and its size
 });
 
 test('a mass shove or a mass infection draws a handful of big signs, not one per foe', () => {
-  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), un = new ElementUnits(new Statues(G), mk, new GoldFx(G, mk, () => 0), mo);
+  const G = new THREE.Group(), mk = new Marks(G), mo = new Moments(mk), un = new ElementUnits(new Statues(G), mk, new GoldFx(G, mk, () => 0), mo, new TraitProps(G));
   const n = 400, f = () => new Float32Array(n), v: any = { ePoison: f().fill(3), eAir: f(), eY: f(), eFrozen: f(), eShoved: f().fill(0.5), eVx: f().fill(-8), eVz: f() };
   un.beginUnits();
   for (let i = 0; i < n; i++) un.unit(v, i, (i % 20) * 0.8, 0, Math.floor(i / 20) * 0.8, 0, 2.6, 1, 60);
   assert.ok(mo.live.length > 10 && mo.live.length < 160, `${mo.live.length} signs for 400 foes on 16 x 16 m`);
   for (let t = 0; t < 1.2; t += 0.1) mo.update(0.1);
   assert.equal(mo.live.length, 0);
+});
+
+test('every trait wears something that reads at the gameplay camera', () => {
+  assert.equal(TRAIT_PROPS.length, TRAIT_BY_ID.length, 'a prop entry per TRAIT_BY_ID entry');
+  const pr = new TraitProps(new THREE.Group()), pxPerM = 720 / (2 * Math.tan((38 * Math.PI) / 360) * 62), H = 1.1 * 2.48; // a goblin
+  for (let t = 1; t < TRAIT_BY_ID.length; t++) {
+    let px = 0, tris = 0;
+    for (const { def, pool } of pr.pools[t]) {
+      const g = pool.mesh.geometry, b = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute), s = b.getSize(new THREE.Vector3());
+      px = Math.max(px, Math.max(s.x, s.y, s.z) * H * def.size * pxPerM); tris += g.attributes.position.count / 3;
+    }
+    assert.ok(px >= 25, `${TRAIT_BY_ID[t]!.name}: ${px.toFixed(0)} px`);
+    assert.ok(tris < 1100, `${TRAIT_BY_ID[t]!.name}: ${tris} triangles`);
+  }
 });

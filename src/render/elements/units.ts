@@ -6,6 +6,7 @@ import type { Statues } from './statues';
 import { MARK, type Marks } from './marks';
 import type { GoldFx } from './gold';
 import type { Moments } from './moments';
+import type { TraitProps } from './props';
 
 /** sim arrays that World has and the plain HordeView (test fakes, previews) may lack */
 export interface ElementView extends HordeView {
@@ -29,11 +30,11 @@ export class ElementUnits implements UnitSink {
   readonly yaw = new Float32Array(MAX_ENEMIES);
   private nFury = 0; private nGlyph = 0;
   private dt = 0;
-  constructor(private statues: Statues, private marks: Marks, private gold: GoldFx, private moments: Moments) {}
+  constructor(private statues: Statues, private marks: Marks, private gold: GoldFx, private moments: Moments, private props: TraitProps) {}
 
   /** before the horde renderer runs */
   setClock(dt: number) { this.dt = dt; }
-  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); this.nFury = this.nGlyph = 0; }
+  beginUnits() { this.statues.begin(); this.marks.begin(); this.gold.begin(); this.props.begin(); this.nFury = this.nGlyph = 0; }
 
   gone(i: number) { return this.inIce[i] === 1; }
 
@@ -45,6 +46,8 @@ export class ElementUnits implements UnitSink {
       this.statues.add(x, y, z, yaw + i * 1.7, H, R, st, st ? Math.min(1.2, (v.eIce?.[i] ?? 0) / Math.max(1, v.eHp[i])) : 0, v.eFrozen[i], this.iceAge[i]);
     } else this.iceAge[i] = this.inIce[i] = 0;
     this.yaw[i] = yaw;
+    const trait = v.eTrait?.[i] ?? 0;
+    if (trait) this.props.add(trait, i, v.eType[i], x, y, z, yaw, H, R, v.eAnim[i], dist);
     const sick = v.ePoison[i] > 0 ? 1 : 0;
     if (sick !== this.wasSick[i]) { this.wasSick[i] = sick; if (sick && dist < 130) this.moments.infect(x, y, z, H); }
     // thrown by gravity: shoved up the road, or hurled off a ledge

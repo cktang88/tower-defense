@@ -11,7 +11,7 @@ type N = any;
 const { Fn, attribute, vec3, vec4, float, sin, cos, pow, fract, saturate, normalize, dot, abs, varying, cameraPosition, positionWorld } = TSL as N;
 
 /** what HordeRenderer knows about a kind's body */
-export interface BodySource { geom: THREE.BufferGeometry; tex: THREE.Texture; modelHeight: number; height: number; hover: number }
+export interface BodySource { geom: THREE.BufferGeometry; tex: THREE.Texture; modelHeight: number; height: number; hover: number; joints: string[] }
 
 function ghostMaterial(b: BodySource): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSt: N = attribute('iSt', 'vec4');

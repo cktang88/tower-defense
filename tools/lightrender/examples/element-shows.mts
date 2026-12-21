@@ -23,4 +23,10 @@ export const shows: Record<string, (s: Stage) => void> = {
     at(1, () => { ev.push({ t: 'jolt', towerId: 1, x: -13, y: 5, z: 0 }); w.eX[r] = -9; w.eRewound[r] = 1; ev.push({ t: 'rewind', x0: -3.5, y0: 1.2, z0: 0, x1: -9, y1: 1.2, z1: 0 });
       w.eShoved[s] = 0.5; w.eVx[s] = -8; w.ePoison[p] = 3; ev.push({ t: 'guard', x: w.eX[g], y: 1.4, z: 0, x1: 14, y1: 1, z1: 0 }); });
   },
+  /** the eight worn props, on KIND (default: a mix); BACK=1 turns them round */
+  props({ foe, w, every }) {
+    const mix = ['goblin', 'orc', 'skeleton', 'orc', 'skeleton', 'goblin', 'orc', 'skeleton'], back = process.env.BACK ? Math.PI : 0;
+    for (let k = 0; k < 8; k++) foe(process.env.KIND ?? mix[k], (k - 3.5) * Number(process.env.GAP ?? 3), 0, { eTrait: k + 1, yaw: back + 0.45 });
+    every(() => { for (let k = 0; k < 8; k++) w.eAnim[k] += 0.12; });
+  },
 };
