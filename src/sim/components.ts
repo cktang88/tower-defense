@@ -7,7 +7,7 @@ export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
   | 'homing' | 'explosive' | 'growing' | 'overcharge' | 'rapid' | 'giant' | 'lingering' | 'duplicate'
-  | 'shatter' | 'vortex';
+  | 'shatter' | 'vortex' | 'resonator';
 export type TriggerWhen = 'none' | 'hit' | 'kill' | 'crit' | 'timer' | 'shatter';
 export type TriggerWhat = 'recast' | 'nova' | 'singularity' | 'meteor' | 'chain' | 'shards';
 
@@ -70,6 +70,7 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   lingering:  { id: 'lingering',  name: 'Residue',      icon: '♨', cost: 40, rarity: 1, blurb: 'Impacts leave a 3s elemental field: burning ground, ice, venom cloud, static, or a gravity well.' },
   duplicate:  { id: 'duplicate',  name: 'Mitosis',      icon: '⧉', cost: 70, rarity: 2, blurb: 'Familiars split in two when they kill. Projectiles: 25% chance to fire a twin.' },
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of max HP each).' },
+  resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, blurb: 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (stacks). This tower deals 25% less.' },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a miniature black hole that drags the horde in, then flings it.' },
 };
 

@@ -299,3 +299,19 @@ test('act boundary offers a branching road whose oath applies', async () => {
   assert.equal(g.run.road, id);
   if (id === 'bones') assert.ok(g.run.plan.elites >= 3);
 });
+
+test('resonance crystals amplify neighbouring towers', () => {
+  const map = generateMap(5);
+  const w = new World(map, 5);
+  const base: Recipe = { delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' };
+  const a = w.placeTower(base, 0, 0);
+  const d0 = a.stats.damage, r0 = a.stats.rate;
+  w.placeTower({ ...base, mods: ['resonator'] } as Recipe, 6, 0);
+  assert.equal(a.resonance, 1);
+  assert.ok(Math.abs(a.stats.damage - d0 * 1.2) < 1e-6 && Math.abs(a.stats.rate - r0 * 1.1) < 1e-6);
+  const far = w.placeTower(base, 40, 0);
+  assert.equal(far.resonance ?? 0, 0);
+  w.removeTower(w.towers[1].id);
+  assert.equal(a.resonance, 0);
+  assert.ok(Math.abs(a.stats.damage - d0) < 1e-6);
+});

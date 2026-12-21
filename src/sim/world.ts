@@ -956,11 +956,25 @@ export class World implements HordeView {
       targetMode: recipe.delivery === 'meteor' ? 'cluster' : 'first',
     };
     this.towers.push(t);
+    this.recompileAll(); // resonance auras depend on neighbours
     return t;
   }
 
   removeTower(id: number) {
     this.towers = this.towers.filter((t) => t.id !== id);
+    this.recompileAll();
+  }
+
+  /** GemCraft-style amplifiers: Resonance Crystals boost every other tower in range */
+  static readonly RESONANCE_R = 14;
+  private resonance(t: Tower): number {
+    let n = 0;
+    for (const o of this.towers) {
+      if (o === t) continue;
+      const k = o.recipe.mods.filter((m) => m === 'resonator').length;
+      if (k && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 <= World.RESONANCE_R ** 2) n += k;
+    }
+    return n;
   }
 
   recompile(t: Tower) {
@@ -968,6 +982,11 @@ export class World implements HordeView {
     t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
     for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
     for (const id of t.cores ?? []) CORE_BY_ID[id]?.apply(t.stats);
+    const own = t.recipe.mods.filter((m) => m === 'resonator').length;
+    if (own) t.stats.damage *= Math.pow(0.75, own);
+    const res = this.resonance(t);
+    t.resonance = res;
+    if (res) { t.stats.damage *= 1 + 0.2 * res; t.stats.rate *= 1 + 0.1 * res; }
   }
 
   recompileAll() { for (const t of this.towers) this.recompile(t); }

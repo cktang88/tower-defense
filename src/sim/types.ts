@@ -55,6 +55,8 @@ export interface Tower {
   dmgMul?: number; // permanent multiplier (mutation)
   specs?: string[]; // specialisation ids, one per tier
   cores?: string[]; // socketed harvested cores
+  /** number of Resonance Crystals amplifying this tower */
+  resonance?: number;
   targetMode: 'first' | 'strong' | 'cluster' | 'last' | 'close';
 }
 

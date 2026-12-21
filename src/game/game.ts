@@ -376,7 +376,7 @@ export class Game {
     const keep2 = t.recipe.element2;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
     (t as Tower & { invested?: number }).invested = this.invested(t) + Math.max(0, diff);
-    this.world.recompile(t);
+    this.world.recompileAll();
     this.discover(t);
     this.emit();
     return true;
@@ -395,7 +395,7 @@ export class Game {
     a.level = Math.max(a.level, b.level);
     (a as Tower & { invested?: number }).invested = this.invested(a) + this.invested(b);
     this.world.removeTower(bId);
-    this.world.recompile(a);
+    this.world.recompileAll();
     this.discover(a);
     this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic');
     this.emit();
@@ -414,7 +414,7 @@ export class Game {
     t.recipe.mods.push(m);
     t.mutation = MUTATIONS[Math.floor(rnd() * MUTATIONS.length)];
     t.dmgMul = (t.dmgMul ?? 1) * 1.5;
-    this.world.recompile(t);
+    this.world.recompileAll();
     this.toast(`Mutation: ${MODS[m].name} + ${t.mutation}`, 'epic');
     this.emit();
   }
