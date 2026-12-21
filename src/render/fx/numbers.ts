@@ -10,6 +10,9 @@ interface Num {
   age: number; life: number; pop: number; dx: number; text: string; lastAmount: number;
 }
 
+/** screen px at the top kept free of numbers (boss bar, wave header) */
+const BAR_BAND = 150;
+
 const FONT = "'Alegreya Sans SC', 'Alegreya Sans', 'Trebuchet MS', system-ui, sans-serif";
 
 function fmt(n: number): string {
@@ -113,7 +116,10 @@ export class DamageNumbers {
         const mag = Math.min(1.7, 0.85 + Math.log10(1 + n.amount) * 0.17);
         const punch = n.crit ? 1 + n.pop * 0.7 : 1 + n.pop * 0.25;
         const size = (n.crit ? 19 : n.gold ? 15 : 13) * mag * punch * zoomK;
-        const alpha = f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3;
+        // keep the boss-bar band at the top of the screen clear
+        if (sy < BAR_BAND - 30) continue;
+        const band = Math.min(1, (sy - (BAR_BAND - 30)) / 30);
+        const alpha = (f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3) * band;
         ctx.globalAlpha = alpha;
         ctx.font = `${n.crit ? 900 : 800} ${size.toFixed(1)}px ${FONT}`;
         const text = n.crit ? n.text + '!' : n.text;

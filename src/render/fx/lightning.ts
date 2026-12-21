@@ -45,6 +45,9 @@ export class LightningSystem {
   }
 
   /** start an arc; life in seconds */
+  /** global thinning when the screen is busy (set by FxRenderer) */
+  widthMul = 1;
+
   spawn(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: RGB, edge: RGB, width = 1, life = 0.22) {
     const a = this.arcs[this.cursor];
     this.cursor = (this.cursor + 1) % this.arcs.length;
@@ -126,14 +129,14 @@ export class LightningSystem {
       const I = a.gain * fade * 1.3;
       const c = a.col, e = a.edge;
       // glow halo in edge colour, then body
-      this.ribbons.strip(a.main, a.nMain, a.width * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT, a.wMain);
-      this.ribbons.strip(a.main, a.nMain, a.width * 0.9, c[0], c[1], c[2], I, RIB.BOLT, a.wMain);
+      this.ribbons.strip(a.main, a.nMain, a.width * this.widthMul * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT, a.wMain);
+      this.ribbons.strip(a.main, a.nMain, a.width * this.widthMul * 0.9, c[0], c[1], c[2], I, RIB.BOLT, a.wMain);
       for (let b = 0; b < a.brCount; b++) {
-        this.ribbons.strip(a.br[b], a.nBr[b], a.width * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
-        this.ribbons.strip(a.br[b], a.nBr[b], a.width * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
+        this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
+        this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
       }
-      this.sprites.add(a.x1, a.y1, a.z1, a.width * 4.5, c[0], c[1], c[2], I * 1.2, SPR.STAR, 6, 1, a.gain);
-      this.sprites.add(a.x0, a.y0, a.z0, a.width * 2.5, c[0], c[1], c[2], I * 0.7, SPR.GLOW);
+      this.sprites.add(a.x1, a.y1, a.z1, a.width * this.widthMul * 4.5, c[0], c[1], c[2], I * 1.2, SPR.STAR, 6, 1, a.gain);
+      this.sprites.add(a.x0, a.y0, a.z0, a.width * this.widthMul * 2.5, c[0], c[1], c[2], I * 0.7, SPR.GLOW);
     }
   }
 }

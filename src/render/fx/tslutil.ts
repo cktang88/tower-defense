@@ -1,5 +1,11 @@
 // Shared TSL helpers.
-import { clamp, float, max, min } from 'three/tsl';
+import { clamp, float, max, min, uniform } from 'three/tsl';
+
+/**
+ * Global additive budget (set each frame by FxRenderer from on-screen effect load): every additive FX
+ * material multiplies its output by this so a busy screen cannot white out.
+ */
+export const addGain = uniform(1);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type In = any;

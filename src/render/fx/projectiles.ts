@@ -7,7 +7,7 @@ import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
   length, positionLocal, positionWorld, clamp, mx_fractal_noise_float, Fn,
 } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, addGain } from './tslutil';
 import type { Projectile } from '../../sim/types';
 import { LOOK } from './palette';
 import type { ParticlePool } from './particles';
@@ -90,7 +90,7 @@ export class ProjectileRenderer {
         const tip = exp(length(vec3(x, y.sub(0.93).mul(6), 0)).mul(-3)).mul(1.4);
         const col = Cc.xyz;
         const white = mix(col, vec3(1), 0.45);
-        return vec4(white.mul(core.add(tip)).add(col.mul(glow)).mul(Cc.w).mul(ss(1.0, 0.97, y)), 1);
+        return vec4(white.mul(core.add(tip)).add(col.mul(glow)).mul(Cc.w).mul(ss(1.0, 0.97, y)).mul(addGain), 1);
       })();
       const m = new THREE.Mesh(this.tr.geo, mat); m.frustumCulled = false; m.renderOrder = 36;
       this.group.add(m);
@@ -129,7 +129,7 @@ export class ProjectileRenderer {
         // soft silhouette (no polygon outline): bright flame band just inside the limb, calmer centre
         const band = ss(0.0, 0.35, ndv).mul(float(1).sub(ss(0.55, 1.0, ndv).mul(0.5)));
         const c = mix(mix(edgeCol, col, ss(0.1, 0.5, heat)), white, ss(0.6, 1.0, heat)).mul(flame.mul(band).mul(1.5));
-        return vec4(c.mul(Cc.w), 1);
+        return vec4(c.mul(Cc.w).mul(addGain), 1);
       })();
       const m = new THREE.Mesh(this.orb.geo, mat); m.frustumCulled = false; m.renderOrder = 34;
       this.group.add(m);

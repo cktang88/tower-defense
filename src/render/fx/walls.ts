@@ -2,7 +2,7 @@
 // tornado). Scrolling fbm streaks, bright at the base, fading upward.
 import * as THREE from 'three/webgpu';
 import { Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos, mx_fractal_noise_float } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, addGain } from './tslutil';
 
 export const WALL = { SHOCK: 0, PILLAR: 1, VORTEX: 2 } as const;
 
@@ -63,7 +63,7 @@ export class WallPool {
         const env = ss(0.0, 0.1, p).mul(ss(1.0, 0.8, p));
         out.assign(mix(col.mul(0.5), white, n.mul(0.5)).mul(v).mul(env).mul(1.2));
       });
-      return vec4(out.mul(wB.w), 1);
+      return vec4(out.mul(wB.w).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

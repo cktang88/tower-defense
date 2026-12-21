@@ -7,6 +7,7 @@ import type { Engine } from '../engine';
 import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber } from '../../sim/types';
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
+import { addGain } from './tslutil';
 import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
 import { SpritePool, SPR } from './sprites';
@@ -29,8 +30,8 @@ export interface FxFrameInput {
 interface TBurst { active: boolean; x: number; y: number; z: number; r: number; age: number; life: number }
 
 /** On-screen load governor tuning */
-const LOAD_SOFT = 0.06;   // summed screen share of active bursts where new bursts start shrinking
-const LOAD_HARD = 0.22;   // ... where new bursts are reduced to a token (smoke + scorch)
+const LOAD_SOFT = 0.04;   // summed screen share of active bursts where new bursts start shrinking
+const LOAD_HARD = 0.12;   // ... where new bursts are reduced to a token (smoke + scorch)
 const BURST_CAP = 40;     // simultaneous explosions + novas
 const LOCAL_R = 7;        // neighbourhood (m) used to fade repeat bursts from one tower / one spot
 const LOCAL_FREE = 3;     // bursts allowed in a neighbourhood before fading
@@ -115,6 +116,15 @@ export class FxRenderer {
   private camTanH = 0.4; private camAspect = 1.78;
   private hitRate = 0;
   private projV = new THREE.Vector3();
+  private burstLoad = 0;
+  private addCov = 0;       // additive coverage measured while building last frame (flashes, beams)
+  private addCovNext = 0;
+  private gainS = 1;        // smoothed global additive gain
+  /** beams/lightning get thinner as the screen fills */
+  private thin = 1;
+  private lastLeak = -1e9;
+  /** additive sprites allowed per frame (projectile orbs are drawn first, so flashes are what gets dropped) */
+  static readonly SPRITE_CAP = 600;
 
   constructor(private engine: Engine) {
     const low = engine.quality === 'low';
@@ -188,6 +198,15 @@ export class FxRenderer {
     this.muzzleThisFrame = 0;
 
     this.updateLoad(dt);
+    // global additive budget: every additive FX material scales by addGain
+    this.addCov = this.addCovNext; this.addCovNext = 0;
+    this.screenLoad = this.burstLoad + this.addCov;
+    const gT = 1 / (1 + this.screenLoad * 4);
+    this.gainS += (gT - this.gainS) * (gT < this.gainS ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 2));
+    addGain.value = this.gainS;
+    this.thin = Math.max(0.45, 1 / (1 + this.screenLoad * 3));
+    this.lightning.widthMul = this.thin;
+    this.sprites.cap = FxRenderer.SPRITE_CAP;
     this.hitRate = this.hitRate * Math.exp(-dt * 2) + input.numbers.length * (1 - Math.exp(-dt * 2)) / Math.max(dt, 1e-3);
     this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 150;
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
@@ -259,7 +278,7 @@ export class FxRenderer {
       n++;
       load += this.share(b.x, b.y, b.z, b.r) * (1 - b.age / b.life);
     }
-    this.screenLoad = load; this.activeBursts = n;
+    this.burstLoad = load; this.screenLoad = load; this.activeBursts = n;
   }
 
   /**
@@ -320,6 +339,7 @@ export class FxRenderer {
       const e = 1 - Math.pow(1 - k, 3);
       const s = f.s0 + (f.s1 - f.s0) * e;
       const it = f.int * Math.pow(1 - k, 2);
+      if (it > 0.15) this.addCovNext += this.share(f.x, f.y, f.z, s * 0.35) * Math.min(1, it);
       this.sprites.add(f.x, f.y, f.z, s, f.col[0], f.col[1], f.col[2], it, f.shape, f.param, 1, f.param);
     }
     for (const d of this.decals) {
@@ -410,15 +430,23 @@ export class FxRenderer {
       case 'overheat': return this.overheat(e.x, e.y, e.z);
       case 'cast': return this.cast(e);
       case 'leak': {
-        const red: RGB = [1, 0.12, 0.08];
-        this.flash(e.x, e.y + 3, e.z, 4, 16, red, 3, 0.6, SPR.STAR, 6);
-        this.decal(false, e.x, e.y + 0.08, e.z, 12, red, 1.6, 0.8, DGLOW.SHOCK, true);
-        this.wall(e.x, e.y, e.z, 2, 10, 6, red, 1.2, 0.7, WALL.SHOCK);
-        this.burst(this.add, e.x, e.y + 1, e.z, 40, 6, 16, 0.6, 0.4, 0.8, 0.25, 0.05, 10, 2, red, 1.5, ADD.STREAK, 0.04);
-        this.light(e.x, e.y + 4, e.z, red, 3000, 40, 3);
-        this.shake += 0.35 + Math.min(0.5, e.lives * 0.05);
+        this.shake += 0.25 + Math.min(0.35, e.lives * 0.04);
+        if (this.time - this.lastLeak < 0.4) return; // one leak effect per 0.4 s
+        this.lastLeak = this.time;
+        const g = this.admit(e.x, e.y, e.z, 8, 0.6);
+        if (g <= 0.15) return;
+        const red: RGB = [0.85, 0.08, 0.05];
+        const i0 = this.iMul; this.iMul = g;
+        this.flash(e.x, e.y + 2.5, e.z, 2, 7, red, 1.2, 0.3, SPR.STAR, 6);
+        this.decal(false, e.x, e.y + 0.08, e.z, 8, red, 0.9, 0.6, DGLOW.SHOCK, true);
+        this.wall(e.x, e.y, e.z, 1.5, 7, 3, red, 0.4, 0.5, WALL.SHOCK);
+        this.burst(this.add, e.x, e.y + 1, e.z, 12, 5, 12, 0.6, 0.3, 0.6, 0.2, 0.05, 10, 2, red, 1.0, ADD.STREAK, 0.04);
+        this.smoke(e.x, e.y + 0.5, e.z, 4, 1.4, C3, 0.5, 1, 1.6);
+        this.iMul = i0;
+        this.light(e.x, e.y + 3, e.z, red, 400, 15, 4);
         return;
       }
+      case 'quake': return this.quake(e.x, e.y, e.z, e.radius);
       case 'gold': return this.gold(e.x, e.y, e.z, e.amount);
       case 'levelup': {
         const t = this.towerLookup?.(e.towerId);
@@ -694,6 +722,27 @@ export class FxRenderer {
     }
   }
 
+  /** earth slam (golem slam / Earthshatter): crack decal, dust ring, rock chunks. No additive light at all. */
+  private quake(x: number, y: number, z: number, radius: number) {
+    const R = Math.max(2, radius);
+    this.decal(true, x, y + 0.05, z, R * 1.05, [0.035, 0.028, 0.022], 1, 2.2, DDARK.CRACK, true);
+    this.decal(true, x, y + 0.04, z, R * 0.45, C1, 0.7, 2.4, DDARK.SCORCH);
+    // low dust wall: smoke puffs riding outward to the radius
+    const n = Math.round((22 + R * 2.5) * Math.max(0.5, this.m));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + rnd() * 0.25, life = 1.3 + rnd() * 0.6;
+      const k = 2.2, sp = R * (0.85 + rnd() * 0.25) * k / (1 - Math.exp(-k * life));
+      const C = rnd() < 0.5 ? DIRT : C9;
+      this.alpha.emit(x + Math.cos(a) * 0.8, y + 0.3 + rnd() * 0.4, z + Math.sin(a) * 0.8, Math.cos(a) * sp, 0.4 + rnd() * 0.6, Math.sin(a) * sp,
+        life, 0.9 + R * 0.06, 1.8 + R * 0.12, -0.25, k, C[0], C[1], C[2], 0.6, ALPHA.SMOKE);
+    }
+    this.smoke(x, y + 0.4, z, 6, R * 0.25, DIRT, 0.55, 1.2, 1.8);
+    // flying rocks
+    this.burst(this.alpha, x, y + 0.4, z, 12 + R * 2, R * 0.8, R * 2.2, 1.6, 0.9, 1.5, 0.35, 0.25, 24, 0.3, C9, 1, ALPHA.CHUNK, 0, y);
+    this.burst(this.alpha, x, y + 0.3, z, 10 + R, R * 0.5, R * 1.5, 0.8, 0.6, 1.0, 0.18, 0.12, 22, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
+    this.shake += 0.3 + Math.min(0.5, R * 0.03);
+  }
+
   private nova(x: number, y: number, z: number, radius: number, el: ElementId, force = false) {
     const R = Math.max(1, radius);
     const g = force ? 1 : this.admit(x, y, z, R, 0.45);
@@ -811,10 +860,15 @@ export class FxRenderer {
       const b = list[i];
       const L = LOOK[b.element];
       const I = Math.max(0.2, b.intensity);
-      const w = Math.max(0.5, b.width * 2.4) * (0.8 + 0.3 * I);
+      const w = Math.max(0.5, b.width * 2.4) * (0.8 + 0.3 * I) * this.thin;
       // sinuous core + two helix strands twisting round it
       let ax = b.x1 - b.x0, ay = b.y1 - b.y0, az = b.z1 - b.z0;
       const len = Math.hypot(ax, ay, az) || 1; ax /= len; ay /= len; az /= len;
+      {
+        const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, mz = (b.z0 + b.z1) / 2;
+        const sh = this.share(mx, my, mz, 1);
+        if (sh > 0) this.addCovNext += sh * (len * w * 1.2) / Math.PI * Math.min(1, I);
+      }
       let px = -az, py = 0, pz = ax; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
       const qx = ay * pz - az * py, qy = az * px - ax * pz, qz = ax * py - ay * px;
       const N = BEAM_PTS, M = this.beamMain, H1 = this.beamH1, H2 = this.beamH2;

@@ -7,7 +7,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
   normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, mx_noise_float,
 } from 'three/tsl';
-import { ss } from './tslutil';
+import { ss, addGain } from './tslutil';
 
 /** additive pool modes */
 export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4 } as const;
@@ -146,7 +146,7 @@ export class ParticlePool {
       const hot = float(1).sub(f).max(0);
       const col = mix(C.xyz, mix(C.xyz, vec3(1, 1, 1), 0.65), hot.mul(hot).mul(hotMix)).mul(hot.mul(1.5).add(0.6));
       const fade = ss(0.0, 0.03, age).mul(float(1).sub(ss(0.55, 1.0, f)));
-      return vec4(col.mul(shape).mul(edge).mul(fade).mul(C.w), 1);
+      return vec4(col.mul(shape).mul(edge).mul(fade).mul(C.w).mul(addGain), 1);
     })();
     return mat;
   }

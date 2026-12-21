@@ -1,5 +1,5 @@
 // FX showcase: drives fake projectiles / fields / beams / events through FxRenderer.frame().
-// ?scene=all|gatling|orbs|blackhole|frost|poison|beam|meteor  ?t=SECONDS (fast-forward before first render)
+// ?scene=all|gatling|orbs|blackhole|frost|poison|beam|meteor|quake  ?t=SECONDS (fast-forward before first render)
 // ?step=SECONDS (fixed sim step per rendered frame, for slow headless capture)  ?fast=1 (no rollshade/post)
 // ?budget=0|1|2  ?cam=x,y,z,tx,ty,tz
 import * as THREE from 'three/webgpu';
@@ -266,6 +266,18 @@ function meteor(ox: number, oz: number): Scene {
   };
 }
 
+// quake: golem earth slams (quake events) + a leak at the gate
+function quake(ox: number, oz: number): Scene {
+  return {
+    cam: [ox, 30, oz + 30, ox, 0, oz],
+    setup() { spawnHorde(ox, oz, 20, 14, 50); },
+    tick(_t, dt) {
+      every('qk', 2.2, dt, () => events.push({ t: 'quake', x: ox + (Math.random() - 0.5) * 8, y: 0, z: oz + (Math.random() - 0.5) * 6, radius: 7 + Math.random() * 3 }));
+      every('lk', 3.1, dt, () => events.push({ t: 'leak', x: ox + 14, y: 0, z: oz - 6, lives: 18 }));
+    },
+  };
+}
+
 // test grid: every decal kind, sprite shape and particle mode, for isolating shader issues
 function grid(): Scene {
   const fxAny = fx as unknown as Record<string, { add: (...a: number[]) => void; emit: (...a: number[]) => void }>;
@@ -342,7 +354,7 @@ const scenes: Record<string, () => Scene[]> = {
   misc: () => [misc()],
   stress: () => [stress(Number(q.get('n') || 3000))],
   gatling: () => [gatling(0, 0)], orbs: () => [orbs(0, 0)], blackhole: () => [blackhole(0, 0)], frost: () => [frost(0, 0)],
-  poison: () => [poison(0, 0)], beam: () => [beam(0, 0)], meteor: () => [meteor(0, 0)],
+  poison: () => [poison(0, 0)], beam: () => [beam(0, 0)], meteor: () => [meteor(0, 0)], quake: () => [quake(0, 0)],
   all: () => [gatling(-34, -16), orbs(0, -18), blackhole(34, -16), frost(-34, 14), poison(0, 14), meteor(34, 14), beam(0, 40)],
 };
 const active = (scenes[sceneName] ?? scenes.all)();

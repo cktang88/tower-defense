@@ -8,10 +8,10 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
   pow, atan, fract, floor, log, mx_noise_float, mx_fractal_noise_float, positionLocal,
 } from 'three/tsl';
-import { ss, capHDR } from './tslutil';
+import { ss, capHDR, addGain } from './tslutil';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, FROST: 4, STATIC: 5, LAVA: 6, VENOM: 7, VORTEX: 8, SPARKLE: 9 } as const;
-export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3 } as const;
+export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
 
 export class DecalPool {
   readonly mesh: THREE.Mesh;
@@ -162,7 +162,7 @@ export class DecalPool {
         });
         // persistent ground patterns stay under the bloom threshold; only brief impacts (shock, meteor warning) may bloom
         const lim = k.lessThan(1.5).select(float(1.8), float(0.5));
-        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim), 1));
+        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim).mul(addGain), 1));
       } else {
         If(k.lessThan(0.5), () => {
           // scorch: charred, noisy edge, soot rays
@@ -187,7 +187,29 @@ export class DecalPool {
           const d = ss(1.0, 0.1, r);
           out.assign(vec4(col, d.mul(d).mul(0.85)));
         });
-        If(k.greaterThanEqual(2.5), () => {
+        If(k.greaterThanEqual(3.5), () => {
+          // crack: earth-slam radial fissures racing outward + a broken ring and dished crater, embers in the
+          // fissures cool off over the decal's life (progress p). Normal blending only: never additive.
+          const n = mx_fractal_noise_float(vec3(c.mul(3.0), seed.mul(11)), 3, 2.0, 0.5);
+          const N = float(11);
+          const u = a.div(6.2832).mul(N).add(n.mul(0.35)).add(seed.mul(3.7));
+          const cell = floor(u);
+          const hh = fract(sin(cell.mul(78.23).add(seed.mul(31))).mul(43758.5));
+          const dist = abs(fract(u).sub(0.5)).mul(r).mul(6.2832).div(N);
+          const reach = ss(0.0, 0.12, p).mul(hh.mul(0.45).add(0.6));
+          const w = float(0.03).mul(float(1).sub(r.mul(0.7)));
+          const fis = ss(w, w.mul(0.2), dist).mul(ss(reach.add(0.02), reach.sub(0.08), r)).mul(ss(0.04, 0.12, r));
+          const ringR = float(0.32).add(n.mul(0.06));
+          const ring = ss(0.035, 0.008, abs(r.sub(ringR))).mul(ss(0.3, 0.6, hh.add(n)));
+          const crater = ss(0.34, 0.0, r.add(n.mul(0.1))).mul(0.45);
+          const crack = max(fis, ring.mul(ss(0.02, 0.1, p)));
+          const core = ss(w.mul(0.45), 0.0, dist).mul(ss(reach.add(0.02), reach.sub(0.08), r));
+          const heat = float(1).sub(ss(0.0, 0.4, p)).mul(core);
+          const fade = float(1).sub(ss(0.65, 1.0, p));
+          const colr = mix(col, vec3(0.42, 0.11, 0.02), heat.mul(0.8));
+          out.assign(vec4(colr, max(crack.mul(0.95), crater).mul(fade)));
+        });
+        If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {
           // rime: pale frost crust with crystalline edge
           const n = mx_fractal_noise_float(vec3(c.mul(4.0), seed.mul(5)), 3, 2.0, 0.5);
           const d = ss(1.0, 0.6, r.add(n.mul(0.3)));

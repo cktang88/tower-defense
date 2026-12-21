@@ -6,7 +6,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
   cross, sin, cos, length, abs, pow, atan, mx_noise_float, mx_fractal_noise_float,
 } from 'three/tsl';
-import { ss, capHDR } from './tslutil';
+import { ss, capHDR, addGain } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
 
@@ -123,19 +123,22 @@ export class SpritePool {
         out.assign(col.mul(band).mul(ss(1.0, 0.95, r)));
       });
       const corner = shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)).select(float(1), ss(1.0, 0.86, r));
-      return vec4(capHDR(out.mul(sB.w).mul(corner), 2.8), 1);
+      return vec4(capHDR(out.mul(sB.w).mul(corner), 2.8).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 40;
   }
 
+  /** soft per-frame cap (FxRenderer sets it from the additive budget) */
+  cap = Infinity;
+
   begin(time: number) { this.n = 0; this.uTime.value = time; }
 
   /** size: full width (m). aspect: height/width. param: rotation (rad) or ray count for STAR. */
   add(x: number, y: number, z: number, size: number, r: number, g: number, b: number, intensity: number,
     shape: number, param = 0, aspect = 1, seed = 0) {
-    if (this.n >= this.capacity || intensity <= 0.001 || size <= 0) return;
+    if (this.n >= this.capacity || this.n >= this.cap || intensity <= 0.001 || size <= 0) return;
     const i = this.n * 4;
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = size;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
