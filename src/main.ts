@@ -532,6 +532,7 @@ class App {
     // renderers
     const simDt = g.paused ? 0 : dt * g.speed;
     this.horde.update(w, simDt, time);
+    this.fx.shake = Math.max(this.fx.shake, this.horde.takeShake()); // heavy footfalls rumble the camera
     this.towers.sync(w.towers, simDt, time);
     this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
     this.palisades.update(w, time);
