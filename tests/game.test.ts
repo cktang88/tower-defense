@@ -7,6 +7,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage.clear ??= () => { for (const k of Object.keys(store)) delete store[k]; };
 const { Game } = await import('../src/game/game');
 const { TOTAL_WAVES } = await import('../src/sim/waves');
+const { pathPoint } = await import('../src/sim/map');
 
 const SAVE_KEY = 'cataclysm-foundry-run-v1';
 function fresh(seed = 11) {
@@ -99,4 +100,45 @@ test('on the Hollow Road a cleared wave returns to the build phase (once)', () =
   for (let k = 0; k < 20; k++) g.update(0.05);
   assert.equal(g.world.gold, gold, 'the wave is not re-finished every frame');
   assert.equal(g.world.lives, lives);
+});
+
+test('save at the start of a wave and load: the next wave plays out identically', () => {
+  const g = fresh(5);
+  g.world.gold = 5000;
+  const recipes: any[] = [
+    { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'hit', what: 'nova' },
+    { delivery: 'bolt', element: 'lightning', mods: ['chain'], when: 'kill', what: 'chain' },
+    { delivery: 'arc', element: 'frost', mods: [], when: 'kill', what: 'nova' },
+  ];
+  let placed = 0;
+  const P = { x: 0, z: 0, tx: 0, tz: 0 };
+  for (const path of g.map.paths) for (let s = 30; s < path.length - 20 && placed < 12; s += 14) {
+    pathPoint(path, s, P);
+    for (const off of [7, -7, 9, -9]) { const x = P.x - P.tz * off, z = P.z + P.tx * off; if (g.canPlace(x, z) && g.placeTower(recipes[placed % 3], x, z)) { placed++; break; } }
+  }
+  g.world.commandHero(10, 0);
+  for (let wave = 0; wave < 3; wave++) {
+    g.startWave();
+    while (g.run.phase === 'wave') g.update(0.05);
+    if (g.run.phase === 'draft') g.chooseDraft(0);
+    for (let k = 0; k < 7; k++) g.update(0.05); // a little build time
+    for (const t of g.world.towers.slice(0, 2)) g.buyLevel(t.id);
+  }
+  g.sellTower(g.world.towers[1].id);
+  assert.equal(g.run.phase, 'build', `phase ${g.run.phase} wave ${g.run.wave} lives ${g.world.lives}`);
+  g.startWave(); // autosaves the pre-wave state
+  const b = new Game(); b.toast = () => {};
+  assert.ok(b.loadSave());
+  b.startWave();
+  const sig = (q: InstanceType<typeof Game>) => {
+    const w = q.world;
+    let h = 0;
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) h = (h * 31 + Math.round(w.eX[i] * 10) + Math.round(w.eHp[i])) % 1e9;
+    return `${w.stats.kills} ${Math.round(w.gold)} ${w.lives} ${w.aliveCount} ${h} ${w.hero.x.toFixed(2)} ${w.towers.map((t) => `${t.id}:${t.level}:${t.xp}`).join(',')}`;
+  };
+  for (let k = 0; k < 1200 && g.run.phase === 'wave'; k++) {
+    g.update(0.05); b.update(0.05);
+    if (k % 50 === 0) assert.equal(sig(b), sig(g), `diverged after ${(k * 0.05).toFixed(1)} s`);
+  }
+  assert.equal(sig(b), sig(g));
 });

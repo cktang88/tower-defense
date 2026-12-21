@@ -165,6 +165,7 @@ export class Game {
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
       this.world.diff = { hp: lerp1(ad.hp) * (r.road === 'blood' ? 1.25 : 1), speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1), leak: lerp1(ad.leak), adapt: ad.adapt };
     }
+    this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);
     if (r.road === 'ember') this.world.waveGoldMul *= 1.4;
     r.bounty = 0;
@@ -655,7 +656,7 @@ export class Game {
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
-        bounty: r.bounty, greed: r.greed,
+        bounty: r.bounty, greed: r.greed, hitStop: this.hitStop, world: w.snapshot(),
       }));
     } catch { /* ignore */ }
   }
@@ -689,6 +690,8 @@ export class Game {
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
+      if (s.world) w.restore(s.world); // hero, clocks, bridges, tower runtime and ids, soldiers, shots in flight
+      this.hitStop = s.hitStop ?? 0;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       this.meta.runs--; // newRun counted it
       this.emit();

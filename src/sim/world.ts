@@ -2038,6 +2038,55 @@ export class World implements HordeView {
   }
 
   waveActive() { return this.spawnQueue.length > 0 || this.aliveCount > 0; }
+
+  /**
+   * Canonical start of a wave: reseed the sim RNG from (seed, wave) and, with the field clear, reset
+   * the slot allocator. A run loaded from its pre-wave save then plays the wave out exactly as the
+   * original would (the RNG stream and the death-order of free slots are not part of the save).
+   */
+  beginWave(seed: number, wave: number) {
+    this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
+    if (this.aliveCount === 0) {
+      this.free.length = 0;
+      for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
+      this.eDying.fill(0, 0, this.eCount);
+      this.eCount = 0;
+    }
+  }
+
+  /** runtime state a run save needs beyond what the game layer records (see Game.autosave) */
+  snapshot() {
+    return {
+      time: this.time, spawnClock: this.spawnClock, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
+      hero: { ...this.hero },
+      bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
+      towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt })),
+      posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
+      barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
+      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map( // keeps the save well inside localStorage quota(p) => ({ ...p, hit: Array.from(p.hit) })),
+      fields: this.fields.filter((f) => f.active).map((f) => ({ ...f })),
+      pending: this.pending.map((m) => ({ ...m })),
+    };
+  }
+
+  /** apply a snapshot() after the game layer has re-placed towers, barricades and posts in saved order */
+  restore(s: ReturnType<World['snapshot']>) {
+    this.time = s.time; this.spawnClock = s.spawnClock; this.frenzyT = s.frenzyT;
+    Object.assign(this.hero, s.hero);
+    this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
+    this.stats2.bridgesBroken = s.bridgesBroken;
+    s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) Object.assign(t, st); });
+    this.towers = [...this.towers]; // ids changed: invalidate the id lookup
+    this.nextTowerId = s.nextTowerId;
+    s.posts.forEach((sp, k) => { const p = this.posts[k]; if (p) { p.id = sp.id; p.soldiers = sp.soldiers.map((so) => ({ ...so })); } });
+    this.postId = s.postId;
+    s.barricades.forEach((sb, k) => { const b = this.barricades[k]; if (b) Object.assign(b, sb); });
+    this.barricadeId = s.barricadeId; this.smelterId = s.smelterId;
+    this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit) }) as Proj);
+    this.familiarCount = this.projectiles.filter((p) => p.kind === 'familiar').length;
+    this.fields = s.fields.map((f) => ({ ...f }));
+    this.pending = s.pending.map((m) => ({ ...m }));
+  }
 }
 
 const ELEMENT_IDS = Object.keys(ELEMENTS) as ElementId[];
