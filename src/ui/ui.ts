@@ -126,7 +126,9 @@ export class UI {
     const rel = r.relics.map((id) => `<span class="chip" style="color:var(--gold-hi);border-color:#8a6a2a" data-tip="relic:${id}">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('');
     const coreN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
     const coreChip = coreN ? `<span class="chip" style="border-color:#ffcf5a;color:#ffcf5a" title="Harvested elite cores: select a tower to socket them">◈ ${coreN} core${coreN > 1 ? 's' : ''} to socket</span>` : '';
-    this.set('adapt', coreChip + adapt + rel);
+    const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
+    const specChip = specN ? `<span class="chip pulse" style="border-color:#f2c14e;color:#f2c14e" title="Select a glowing tower to choose its specialisation path">✦ ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
+    this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
     const bps = r.blueprints.map((b, i) => {

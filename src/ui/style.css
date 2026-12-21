@@ -247,3 +247,4 @@ i.coin.big { width: 1em; height: 1em; }
 .slot .mv:hover { background: #3a2a1a; }
 .slot-div { display: inline-grid; place-items: center; color: #ffb36a; font-size: 18px; width: 14px; }
 .payload-note { font-size: 13px; color: var(--txt2); margin-top: 6px; line-height: 1.35; }
+.chip.pulse { animation: specpulse 1.6s ease-in-out infinite; }
