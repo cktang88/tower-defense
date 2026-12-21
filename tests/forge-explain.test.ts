@@ -153,7 +153,7 @@ test('no silent duds: on every weapon each modifier either changes the fight or 
 test('every element says in one plain sentence what it does, where to build it and what it cannot do', () => {
   for (const [e, g] of Object.entries(ELEMENT_GUIDE)) {
     assert.ok(g.does.length <= 80, `${e}: "${g.does}" is ${g.does.length} characters`);
-    assert.ok(/^(Build|Aim) it /.test(g.spot) && g.weak.length > 10, e);
+    assert.ok(/^(Build|Aim) (it|one) /.test(g.spot) && g.weak.length > 10, e);
     for (const k of g.kws) assert.ok(KEYWORDS[k], `${e}: ${k}`);
     assert.ok(callouts(R({ element: e as Recipe['element'] })).some((c) => c.title === 'Where to build'), e);
   }
