@@ -55,11 +55,11 @@ export interface Part {
 export const DELIVERIES: Record<DeliveryId, Part & {
   damage: number; rate: number; range: number; speed: number; size: number; aoe: number; lobbed?: boolean;
 }> = {
-  bolt:   { id: 'bolt',   name: 'Gatling Rune',   icon: '⁂', cost: 60,  rarity: 0, damage: 7,   rate: 9,    range: 17, speed: 46, size: 0.16, aoe: 0,   blurb: 'Machine-gun stream of small bolts. Loves on-hit triggers.' },
+  bolt:   { id: 'bolt',   name: 'Gatling Rune',   icon: '⁂', cost: 60,  rarity: 0, damage: 9,   rate: 9,    range: 17, speed: 46, size: 0.16, aoe: 0,   blurb: 'Machine-gun stream of small bolts. Loves on-hit triggers.' },
   cannon: { id: 'cannon', name: 'Siege Orb',      icon: '◉', cost: 90,  rarity: 0, damage: 60,  rate: 0.75, range: 22, speed: 22, size: 0.55, aoe: 3.4, lobbed: true, blurb: 'Lobbed orb that bursts on impact. Split it and it rains smaller orbs.' },
   beam:   { id: 'beam',   name: 'Focus Lens',     icon: '⟋', cost: 110, rarity: 1, damage: 34,  rate: 10,   range: 16, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Continuous beam that ramps up on the same target (damage per second).' },
   arc:    { id: 'arc',    name: 'Tesla Coil',     icon: 'ϟ', cost: 100, rarity: 0, damage: 30,  rate: 2,    range: 14, speed: 0,  size: 0.2,  aoe: 0,   blurb: 'Instant zap that always chains to 4 more enemies, 25% stronger with each of those jumps.' },
-  nova:   { id: 'nova',   name: 'Pulse Obelisk',  icon: '✺', cost: 95,  rarity: 1, damage: 26,  rate: 0.9,  range: 9,  speed: 0,  size: 1,    aoe: 9,   blurb: 'Pulses its element in a ring around itself. Never misses.' },
+  nova:   { id: 'nova',   name: 'Pulse Obelisk',  icon: '✺', cost: 95,  rarity: 1, damage: 32,  rate: 0.9,  range: 9,  speed: 0,  size: 1,    aoe: 9,   blurb: 'Pulses its element in a ring around itself. Never misses.' },
   mine:   { id: 'mine',   name: 'Rune Layer',     icon: '⌖', cost: 80,  rarity: 1, damage: 80,  rate: 0.8,  range: 12, speed: 0,  size: 0.5,  aoe: 3.2, blurb: 'Seeds glyph-mines on the road that detonate under the horde.' },
   summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 26,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Bakes elemental familiars that hunt the horde. Duplicate them…' },
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 140, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor onto the densest cluster in range.' },
