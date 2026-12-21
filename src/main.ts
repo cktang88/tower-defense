@@ -549,6 +549,7 @@ class App {
     I.update(dt);
     const f = I.focus();
     if (this.rig.panned) { this.rig.panned = false; I.follow = false; }
+    this.horde.setCloseUp(f ? I.idx : -1, f ? this.game.world.eType[I.idx] : -1); // the portrait shows its textured close-up model
     if (!f) { this.inspectView.mark(null); this.inspectSerial = 0; return; }
     if (I.follow && f.alive) this.rig.glide = { x: f.x, z: f.z };
     this.inspectView.mark(f, f.tone, heightAt(this.game.map, f.x, f.z));

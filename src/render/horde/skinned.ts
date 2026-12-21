@@ -2,7 +2,7 @@
 // public/assets/models/horde/<kind>.glb, skinned in the vertex shader from the baked bone-matrix
 // animation texture (./anim, owned by the animation pass) and drawn as one instanced mesh per type and LOD.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal } from 'three/tsl';
+import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv } from 'three/tsl';
 import { animSkin } from './anim/skin';
 import { hordeFragment, hordeTime, rotX, rotY, rotZ } from './material';
 import type { AnimSpec } from './spec';
@@ -15,7 +15,7 @@ export interface HordeModel { kind: string; height: number; lods: HordeModelLod[
 const NC: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const ARR: Record<number, any> = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 // glTF attribute name -> three attribute name
-const NAME: Record<string, string> = { POSITION: 'position', NORMAL: 'normal', COLOR_0: 'color', JOINTS_0: 'skinIndex', WEIGHTS_0: 'skinWeight', _MAT: 'mat', _VARIANT: 'variant' };
+const NAME: Record<string, string> = { POSITION: 'position', NORMAL: 'normal', COLOR_0: 'color', JOINTS_0: 'skinIndex', WEIGHTS_0: 'skinWeight', _MAT: 'mat', _VARIANT: 'variant', TEXCOORD_0: 'uv' };
 
 const SIZE: Record<string, number> = { color: 3, mat: 3, variant: 1, skinWeight: 4 };
 const s2l = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -100,6 +100,26 @@ export async function loadHordeModels(kinds: string[], base = './assets/models/h
   return out;
 }
 
+/** Painted maps of a close-up model (tools/monsters/hero.mjs): colour; normal xy + occlusion; roughness, metal, emissive. */
+export interface HeroMaps { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }
+
+/** A close-up model and its maps, loaded only when a monster of that kind is inspected. */
+export interface HeroModel { geom: THREE.BufferGeometry; height: number; maps: HeroMaps }
+
+export async function loadHeroModel(kind: string, base = './assets/models/horde/hero/'): Promise<HeroModel> {
+  const get = async (f: string): Promise<Response> => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+  const map = async (s: string, srgb: boolean): Promise<THREE.Texture> => {
+    const bmp = await createImageBitmap(await (await get(`${kind}_${s}.avif`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const t = new THREE.Texture(bmp);
+    t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    return t;
+  };
+  const [glb, color, normal, orm] = await Promise.all([get(`${kind}.glb`).then((r) => r.arrayBuffer()), map('c', true), map('n', false), map('m', false)]);
+  const m = parseHordeGlb(glb, kind);
+  return { geom: m.lods[0].geom, height: m.height, maps: { color, normal, orm } };
+}
+
 export interface SkinnedMaterialOpts {
   spec: AnimSpec;
   /** geometry-space height of the baked model (glb extras.height) */
@@ -109,6 +129,8 @@ export interface SkinnedMaterialOpts {
   anim: THREE.Texture;
   /** LOD1 skips the second clip (crossfades snap) to halve the texture loads */
   twoClips: boolean;
+  /** close-up models: painted maps instead of vertex colours (the geometry then needs `uv`) */
+  maps?: HeroMaps;
 }
 
 /**
@@ -122,7 +144,9 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
   const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
   const iTint = attribute('iTint', 'vec4') as N, iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
-  const vcol = attribute('color', 'vec3') as N, vmat = attribute('mat', 'vec3') as N, vflag = attribute('variant', 'float') as N;
+  const M = o.maps;
+  const vcol = (M ? texture(M.color, uv()).rgb : attribute('color', 'vec3')) as N, vmat = (M ? texture(M.orm, uv()).rgb : attribute('mat', 'vec3')) as N;
+  const vflag = attribute('variant', 'float') as N;
   const seed = iTint.z, alt = iX.y;
   const molten = floor(iX.z.div(128)).mod(2);
   const kitId = floor(fract(seed.mul(7.31)).mul(4));
@@ -154,6 +178,12 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
   })();
   hordeFragment(mat, { S, H: Hm, WH: o.height, T: hordeTime, iSt, iTint, iElite, iX, vcol, vmat, seed, alt, molten });
+  if (M) {
+    const nt = texture(M.normal, uv()) as N;
+    const xy = nt.xy.mul(2).sub(1);
+    mat.normalNode = normalMap(vec3(xy, float(1).sub(xy.dot(xy)).max(0.02).sqrt()).mul(0.5).add(0.5) as N) as N;
+    mat.aoNode = nt.z;
+  }
   return mat;
 }
 

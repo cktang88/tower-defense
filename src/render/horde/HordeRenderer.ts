@@ -8,7 +8,7 @@ import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
-import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel } from './skinned';
+import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
 import { StatusFx } from './statusfx';
@@ -61,6 +61,10 @@ export class HordeRenderer {
   skinned = false;
   /** per-type LOD pools of the skinned path: skin[t][0] near, skin[t][1] far */
   private skin: InstPool[][] = [];
+  /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
+  private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
+  private closeUpSlot = -1;
+  private anim: { tex: THREE.Texture[] } | null = null;
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
   readonly lodCount = [0, 0];
@@ -157,6 +161,7 @@ export class HordeRenderer {
       tex[t] = anim.textures[src];
     });
     this.animator = new HordeAnimator({ ...anim.manifest, types });
+    this.anim = { tex };
     ENEMY_TYPES.forEach((d, t) => {
       const md = models[d.kind];
       if (!md || !this.sculptKinds.has(d.kind)) { this.skin[t] = []; return; } // procedural body for this type
@@ -179,6 +184,42 @@ export class HordeRenderer {
   }
 
   /**
+   * Draw one unit (the inspected one) with its textured close-up model: -1 for none. The model loads on first use and
+   * the unit keeps its crowd mesh until then, so the rest of the horde never pays for it.
+   */
+  setCloseUp(slot: number, type = -1): void {
+    this.closeUpSlot = slot;
+    if (slot < 0 || !this.skin[type]?.length || this.closeUps.has(type) || typeof createImageBitmap !== 'function') return;
+    this.closeUps.set(type, null);
+    loadHeroModel(ENEMY_TYPES[type].kind).then((m) => this.useCloseUp(type, m)).catch((e) => console.warn('[horde] close-up model unavailable:', e));
+  }
+
+  /** Install a loaded close-up model for a type (setCloseUp does this itself; tools pass one read from disk). */
+  useCloseUp(type: number, m: HeroModel): void {
+    if (!this.anim) return;
+    // each set of maps is ~16 MB on the GPU: keep the last few kinds
+    for (const [t, c] of this.closeUps) {
+      if (this.closeUps.size <= 4) break;
+      if (t === type || !c) continue;
+      this.freeCloseUp(c); this.closeUps.delete(t);
+    }
+    const d = ENEMY_TYPES[type], spec = { ...this.models[type].spec, headK: 1, weaponK: 1 };
+    const pool = new InstPool(m.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: m.height, height: d.height, anim: this.anim.tex[type], twoClips: true, maps: m.maps }), 1);
+    pool.mesh.castShadow = pool.mesh.receiveShadow = this.shadows;
+    pool.mesh.name = `horde-${d.kind}-closeup`;
+    if (spec.ghost) pool.mesh.renderOrder = 2;
+    this.group.add(pool.mesh);
+    pool.commit();
+    this.closeUps.set(type, { pool, maps: m.maps });
+  }
+
+  private freeCloseUp(c: { pool: InstPool; maps: HeroMaps }): void {
+    this.group.remove(c.pool.mesh);
+    (c.pool.mesh.material as THREE.Material).dispose(); c.pool.mesh.geometry.dispose();
+    c.maps.color.dispose(); c.maps.normal.dispose(); c.maps.orm.dispose();
+  }
+
+  /**
    * Camera shake owed to heavy footfalls since the last call (0..~0.5); the game adds it to its shake
    * (e.g. `fx.shake += horde.takeShake()`), scaled down with distance from the camera target.
    */
@@ -194,6 +235,7 @@ export class HordeRenderer {
     const skinned = this.skinned;
     for (const p of this.bodies) p.count = 0;
     for (const l of this.skin) for (const p of l) p.count = 0;
+    for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.ice.count = this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
     this.lodCount[0] = this.lodCount[1] = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
@@ -251,8 +293,9 @@ export class HordeRenderer {
       if (sk) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-        const lod = m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
-        body = this.skin[t][lod];
+        const close = i === this.closeUpSlot ? this.closeUps.get(t) : null;
+        const lod = close || m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
+        body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
       } else body = this.bodies[t];
@@ -334,6 +377,7 @@ export class HordeRenderer {
     this.drawDust(time);
     for (const p of this.bodies) p.commit();
     for (const l of this.skin) for (const p of l) p.commit();
+    for (const c of this.closeUps.values()) c?.pool.commit();
     this.ice.commit(); this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
   }
 
@@ -368,6 +412,8 @@ export class HordeRenderer {
 
   dispose(): void {
     this.engine.scene.remove(this.group);
+    for (const c of this.closeUps.values()) if (c) this.freeCloseUp(c);
+    this.closeUps.clear();
     for (const p of [...this.bodies, ...this.skin.flat(), this.ice, this.shield, this.mound, this.bars, this.blobs, this.dust, this.status.pool]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();
