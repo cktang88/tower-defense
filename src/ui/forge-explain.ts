@@ -8,7 +8,7 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, defaultTarget,
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
-import { compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
+import { CROWD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
 import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES } from '../sim/refraction';
 
@@ -54,8 +54,8 @@ export const KEYWORDS: Record<string, Keyword> = {
   detonate:  { name: 'Detonate',  text: 'Cashes in the burn, venom and bleed still to come: it all lands now ×1.5 (+10% per Curse stack), half splashes 3m. The stacks are gone.' },
   armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy foes subtract from every hit.' },
   elite:     { name: 'Elite',     text: 'Bosses, juggernauts and affixed champions.' },
-  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). Every hit chips 0.5 armour off for good. 4s at full spin overheats: 1s to vent.' },
-  rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, losing 15% per foe passed.' },
+  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×3 over 2s of firing (×2.4 sustained, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats: 1s to vent.' },
+  rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, gaining 15% per foe passed (exploding rails lose 15% instead).' },
   target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
 };
 
@@ -169,14 +169,14 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (half damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more foes` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra foes at once` : `Fires +${b.projectiles - a.projectiles} extra shots in a fan`, kws: [], num: `+${b.projectiles - a.projectiles}` };
     case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more foes before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
-      return { line: `Passes through ${b.pierce - a.pierce} more foes`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
+      return { line: `Passes through ${b.pierce - a.pierce} more foes${b.aoe > 0 ? '' : `, +${CROWD.lance * 100}% damage per foe passed`}; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
     case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more foes before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
-      return { line: `Ricochets to ${b.bounce - a.bounce} more foes after a hit`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
+      return { line: `Ricochets to ${b.bounce - a.bounce} more foes${b.aoe > 0 ? '' : `, +${CROWD.lance * 100}% damage per bounce`}`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more foes`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: 'Shots fly back and hit everything again', kws: [] };
     case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
     case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
-    case 'homing':     return { line: 'Shots hunt the tower\'s chosen foe, then the nearest left', kws: ['homing'] };
+    case 'homing':     return { line: 'Shots hunt the tower\'s chosen foe, then the nearest left; +35% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
     case 'overcharge': return { line: `${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, kws: [], num: pct(b.damage / a.damage - 1) };
@@ -374,7 +374,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   if (works('duplicate')) { clauses.push(d === 'summon' ? 'familiars split in two when they kill' : '25% of shots fire a twin'); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? 'Kill: split' : 'Twin 25%', kw: 'twin', kind: 'bonus' }); }
   if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every foe in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
   if (s.spinup) { clauses.push(`its barrels spin up to ${n1((s.rate * SPIN.max) / SPIN_AVG)} shots/s and spray the crowd, venting after 4s flat out`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kw: 'spin', kind: 'move' }); }
-  if (s.armorPierce > 0) { clauses.push(`ignores armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}${s.execute > 0 ? `, and hits the badly wounded ×${1 + s.execute}` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
+  if (s.armorPierce > 0) { clauses.push(`ignores ${s.armorPierce > 0.99 ? '' : `${Math.round(s.armorPierce * 100)}% of `}armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}${s.execute > 0 ? `, and hits the badly wounded ×${1 + s.execute}` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
   if (s.bleed > 0) { clauses.push('hits make foes bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
   if (s.curse > 0) { clauses.push(`hits curse foes to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
   if (s.catalystEvery > 0) { clauses.push(`every ${s.catalystEvery}th hit detonates its afflictions`); flow.push({ icon: 'm-catalyst', label: `Every ${s.catalystEvery}th: detonate`, kw: 'detonate', kind: 'bonus' }); }

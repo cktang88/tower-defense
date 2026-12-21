@@ -40,13 +40,13 @@ or it's numerically indistinct), **Missing** (no parts express it).
 
 | Archetype | How you build it now | Before → after | What makes it its own thing |
 |---|---|---|---|
-| Sniper | Gatling + Longshot, targeting Elite hunter | Weak → **Strong** | One instant round every couple of seconds that ignores armour and crits elites 40% more often, and hits foes below a third of their health twice as hard. Poor at swarms. |
+| Sniper | Gatling + Longshot, targeting Elite hunter | Weak → **Strong** | One instant round every couple of seconds that ignores armour, takes 8% of its target's full health (2% on bosses), crits elites, finishes the wounded, and carries overkill to the next foe in line. |
 | Machine gun | Gatling + Spin-Up (+ Hasten), targeting Crowd | Weak → **Strong** | Winds up, sprays, chips armour off for every tower, overheats and vents. Poor in short bursts. |
 | Artillery / AoE | Siege Orb + Detonator / Fracture; Tesla + Detonator | **Strong** | Whole crowds per shot. Poor on lone bosses. |
 | DoT | Any weapon + Serrated, Hex or Catalyst, on Ember or Blight | Weak → **Strong** | Ignores armour, runs on after the target leaves range, and can be cashed in. |
 | Seeker / hunter | Any weapon + a target priority; Seeker shots | Weak → **Strong** | Eleven priorities, chosen in the forge. Seeker shots chase the foe the priority chose. |
 | Execute | Target: Execute | Missing → **Strong** | Finishes the wounded, so nothing limps through. |
-| Rail | Gatling + Rail Slug (+ Longshot) | Weak → **Strong** | Everything on one line, out to full range. |
+| Rail | Gatling + Rail Slug (+ Longshot) | Weak → **Strong** | Everything on one line, out to full range, through armour, harder with every foe passed. |
 | Support | Hex, Spin-Up's armour chipping, Resonance Crystal | Weak → **Better** | Curse and lost armour help every other tower. |
 | Control, chain, summoner, economy, trap, beam | as before | **Strong** | Unchanged. |
 
@@ -58,8 +58,8 @@ or it's numerically indistinct), **Missing** (no parts express it).
 | Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
 | Bleed | Serrated | 10 per foe | 12% of the hardest hit per second per stack, ×2.5 while the foe walks | 4 s | any Serrated hit |
 | Curse | Hex | 10 per foe | +6% damage taken from everything per stack | 6 s | any Hex hit |
-| Armour chip | Spin-Up | until no armour is left | 0.5 per hit | for good | - |
-| Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, half of it within 3 m | instant | clears all four |
+| Armour chip | Spin-Up | until no armour is left | 1 per hit | for good | - |
+| Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, all of it again within 3.5 m | instant | clears all four |
 
 - Two towers with Serrated share one pile of 10 stacks, and the harder hitter sets the strength.
 - A beam counts as four hits a second, each a quarter-second of its damage.
@@ -93,7 +93,7 @@ Rerun with `node --import tsx tools/balance/archetypes.mts`.
 
 What the test caught, and what changed:
 - **Machine gun** was worth 0.46: no better than a plain Gatling at twice the price, because armour ate its small
-  rounds. It now loses 15% damage instead of 30%, and every hit chips armour.
+  rounds. It now gains 10% damage instead of losing 30%, and every hit chips armour.
 - **Halo on a Gatling dealt nothing.** The ring flew level with the tower, so it hit rising ground or passed over the
   road. It now follows the ground.
 - **Seeker halved a Gatling's damage.** Shots dropped the chosen target for the nearest foe and missed both.
@@ -109,6 +109,42 @@ What the test caught, and what changed:
 
 `tests/forge-explain.test.ts` now tries every modifier on every weapon. Each one must change the fight or be marked
 "does nothing" in the forge.
+
+### Rivals to Detonator
+
+A design review found that swapping any gun's third modifier for Detonator beat every other choice: a 3 m blast in a
+packed lane hits about 100 foes, and a plain bolt hits one. Detonator keeps all its power. The others now scale with the
+crowd too, each in a way a blast can't:
+
+| Part | What it does that a blast can't |
+|---|---|
+| Lance Tip | A **clean** shot runs through 8 foes, +25% damage for each. Kills cost it nothing. |
+| Ricochet | A clean shot finds 8 foes it has not hit, up to 14 m apart, +25% each. Reaches flyers and stragglers. |
+| Rail Slug | Ignores armour, +15% per foe down the whole line. |
+| Longshot | 8% of the target's full health, and overkill carries on. The only cheap answer to a juggernaut. |
+| Seeker | +35% damage, and never leaves the foe the tower chose. |
+| Familiars | Each bite rakes the pack around it and makes the next bite harder. A kill gives a bite and time back. |
+
+A clean shot is one that doesn't explode. An exploding shot still pierces or bounces 3 times, as before, so taking
+Detonator is now a choice between one big blast and a long clean run.
+
+`node --import tsx tools/balance/lanes.mts` plays twenty kits on six themed lanes with equal gold. One seed per row,
+share of the lane leaked. Harder rows raise the crowd and health until the kits separate:
+
+| Lane | gun+blast | lancer | ricochet | seeker | sniper | rail | mg | doom | hounds | artillery |
+|---|---|---|---|---|---|---|---|---|---|---|
+| tide, hard | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| bone, hard | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 100% | 28% | 0% |
+| wings, hard | 97% | 99% | 0% | 0% | 3% | 21% | 23% | 0% | 95% | 99% |
+| iron, hard | 0% | 45% | 13% | 15% | 0% | 19% | 1% | 7% | 72% | 1% |
+| delve, hard | 0% | 99% | 0% | 9% | 4% | 94% | 48% | 94% | 84% | 0% |
+| boss, hard | 0% | 43% | 43% | 43% | 0% | 77% | 65% | 68% | 43% | 0% |
+| tide, brutal | 0% | 0% | 83% | 54% | 0% | 0% | 83% | 0% | 0% | 0% |
+| bone, brutal | 0% | 81% | 58% | 67% | 1% | 0% | 87% | 100% | 0% | 0% |
+| wings, brutal | 99% | 100% | 92% | 62% | 99% | 99% | 92% | 0% | 75% | 100% |
+| iron, brutal | 1% | 68% | 43% | 76% | 16% | 17% | 86% | 9% | 5% | 7% |
+| delve, brutal | 0% | 100% | 74% | 81% | 70% | 92% | 96% | 99% | 77% | 6% |
+| boss, brutal | 10% | 32% | 32% | 32% | 0% | 39% | 56% | 45% | 32% | 0% |
 
 ### Reading a build on the map
 - **Longshot:** long barrel, brass scope, shoulder stock, hard kick, tracer.

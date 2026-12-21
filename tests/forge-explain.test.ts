@@ -26,8 +26,8 @@ test('sentence and flow carry the compiled numbers', () => {
   const v = R({ mods: ['multishot', 'multishot', 'pierce'] });
   const sv = compileRecipe(v);
   assert.equal(sv.projectiles, 5);
-  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 3 foes\.$/);
-  assert.equal(targetsPerShot(v), 5 * (1 + 3));
+  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 8 foes; ignores 35% of armour\.$/);
+  assert.equal(targetsPerShot(v), 5 * (1 + 8));
 
   const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
   assert.match(explain(c).sentence, /bursts in a 3\.4m blast and splits into 3, and those split again \(12 copies\)/);
