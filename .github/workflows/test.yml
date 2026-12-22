@@ -1,0 +1,29 @@
+# The simulation tests run beside the deploy, not in front of it: they take minutes, and a slow or flaky test
+# should show up as a red cross on the commit without holding back the site.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Finish the running one, keep only the newest waiting: cancelling would mean no run ever completes on a busy day.
+concurrency:
+  group: tests
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm test
