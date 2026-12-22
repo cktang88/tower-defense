@@ -1,21 +1,47 @@
 {
-  "note": "Three plans in plain words (TELL) once more: the player looks at the coming wave, buys nothing its trial calls harmful, and its trial no longer runs away in health.",
+  "note": "Before and after the four rune changes (docs/design/runes.md) on the same seeds and maps: the second rune on a card, five slots, Volley for crowds, Longshot for one enemy. With the slower Siege Orb and the repaired Harpoon Gun.",
   "modes": [
     "synergy-livewire",
     "synergy-shatter",
-    "synergy-rift"
+    "synergy-hunters",
+    "synergy-wildfire",
+    "synergy-lenses",
+    "synergy-plague",
+    "synergy-rift",
+    "synergy-chainreaction"
   ],
   "seeds": [
+    2,
+    3,
     5,
-    7
+    7,
+    11,
+    13,
+    17,
+    19
   ],
   "layouts": [
+    4,
     5,
-    2
+    6,
+    7,
+    0,
+    1,
+    2,
+    3
   ],
   "pair": true,
   "ascension": 0,
   "env": {
     "TELL": "1"
+  },
+  "variants": {
+    "before": {},
+    "after": {
+      "SECOND": "1",
+      "SLOTS": "1",
+      "VOLLEY": "1",
+      "LONGSHOT": "1"
+    }
   }
 }

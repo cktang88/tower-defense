@@ -405,8 +405,12 @@ export class Planner {
       const now = this.asNow(), base = now.length ? this.sure(now) : 0;
       const thumb = steps.map((s) => { const has = this.towers(s.r).reduce((n, t) => n + g.invested(t), 0) / total; return Math.min(2.5, s.r.share / all / Math.max(0.05, has)); });
       // what clearly makes the group worse in the trial (more than the dice do) is not bought, however much the plan wants it
-      const gain = steps.map((s) => (s.cost > w.gold * 1.7 ? -1 : this.sure(s.then(now)) - base));
-      const rate = steps.map((s, k) => (gain[k] < -0.03 ? 0 : (Math.max(0.004, gain[k]) * (0.5 + 0.5 * thumb[k]) + 0.02 * thumb[k]) / Math.max(60, s.cost)));
+      // every step by one slice, the six most promising by a second one
+      const first = now.length ? this.arena(now) : 0, gain = steps.map((s) => (s.cost > w.gold * 1.7 ? -1 : this.arena(s.then(now)) - first));
+      const worth = (k: number) => (gain[k] < -0.03 ? 0 : (Math.max(0.004, gain[k]) * (0.5 + 0.5 * thumb[k]) + 0.02 * thumb[k]) / Math.max(60, steps[k].cost));
+      const near = steps.map((_, k) => k).filter((k) => gain[k] > -0.06 && steps[k].cost <= w.gold * 1.7).sort((a, b) => worth(b) - worth(a)).slice(0, 6);
+      for (const k of near) gain[k] = (gain[k] + first + this.arena(steps[k].then(now), this.hard, undefined, 107)) / 2 - base;
+      const rate = steps.map((_, k) => (near.includes(k) ? worth(k) : 0));
       const order = steps.map((s, k) => ({ s, v: rate[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       if (process.env.WHY === '2') console.log(`   [${r.wave + 1}] gold ${w.gold} base ${base.toFixed(3)} x${this.hard.toFixed(1)}`, steps.map((s, k) => `${s.r.id} ${s.cost} ${'' } ${(rate[k] * 1e4).toFixed(2)} ${s.what}`).join(' | '));
       let pick = order[0]; if (!pick) break;
@@ -417,7 +421,18 @@ export class Planner {
       tell(() => `Buys for ${pick.s.r.id}: ${pick.s.what.replace(/\[([^\]]*)\]/g, (_, m) => ` [${runes(m.split(',').filter(Boolean))}]`)}, ${Math.round(before - w.gold)} gold, ${pts(added)} points${second ? `; next best was ${second.s.r.id} ${second.s.what.split('[')[0].trim()} for ${second.s.cost}` : ''}. ${Math.round(w.gold)} gold left.`);
       if (process.env.WHY) console.log(`  ${r.wave + 1} ${pick.s.r.id} for ${pick.s.cost}, stops ${base.toFixed(2)} at x${this.hard.toFixed(1)}`);
     }
-    this.absorb();
+    this.absorb(); this.aim();
+  }
+  private usual = new Map<number, TargetMode>();
+  /** flyers are the danger: the quick guns shoot at them first, one gun after the other, as long as the trial finds it better; after that wave they go back */
+  private aim() {
+    const ts = this.g.world.towers; for (const [id, m] of this.usual) { const t = ts.find((q) => q.id === id); if (t) t.targetMode = m; } this.usual.clear();
+    if (!ENEMY_TYPES.some((e) => e.flying && this.dread.has(e.kind)) || !ts.length) return;
+    this.tune(); let base = this.sure(this.asNow());
+    for (const t of [...ts].filter((q) => ['bolt', 'arc', 'beam', 'cannon'].includes(q.recipe.delivery) && q.targetMode !== 'air').sort((a, b) => b.level - a.level).slice(0, 6)) {
+      const was = t.targetMode; t.targetMode = 'air'; const v = this.sure(this.asNow());
+      if (v > base + 0.005) { tell(() => `Sets the level ${t.level} ${gun(t.recipe)} to shoot at flyers first, ${pts(v - base)} points.`); this.usual.set(t.id, was); base = v; } else t.targetMode = was;
+    }
   }
   /** late, with every tower grown: a small one goes into a big one when the field shows it is worth it */
   private absorb() {
