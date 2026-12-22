@@ -113,7 +113,7 @@ export class Sfx {
   private mix: GainNode | null = null;
   private reverbIn: GainNode | null = null;
   private musicIn: GainNode | null = null;   // music volume
-  private duck: GainNode | null = null;
+  private duckGain: GainNode | null = null;
   private layer = {} as Record<Layer, GainNode>;
   private heart: GainNode | null = null;
   private sting: GainNode | null = null;
@@ -192,10 +192,10 @@ export class Sfx {
 
     // music bus
     this.musicIn = c.createGain(); this.musicIn.gain.value = this.musicVolume;
-    this.duck = c.createGain();
-    this.musicIn.connect(this.duck).connect(this.mix);
+    this.duckGain = c.createGain();
+    this.musicIn.connect(this.duckGain).connect(this.mix);
     const mSend = c.createGain(); mSend.gain.value = 0.5;
-    this.duck.connect(mSend).connect(this.reverbIn);
+    this.duckGain.connect(mSend).connect(this.reverbIn);
     for (const l of LAYERS) { const g = c.createGain(); g.gain.value = 0; g.connect(this.musicIn); this.layer[l] = g; }
     this.heart = c.createGain(); this.heart.gain.value = 0; this.heart.connect(this.musicIn);
     this.sting = c.createGain(); this.sting.gain.value = 0.5; this.sting.connect(this.musicIn);
@@ -665,13 +665,18 @@ export class Sfx {
     S.heave.frequency.setTargetAtTime(Math.max(0.6, speed / (2 * Math.PI * 1.5)) * 2, t, 0.15); // twice a turn: no boulder is round
   }
 
-  private duckMusic(depth: number, hold: number) {
-    if (!this.duck || !this.ctx) return;
-    const t = this.ctx.currentTime;
-    const p = this.duck.gain;
+  private ducked = { depth: 0, until: 0 };
+  /** The music steps back for something important (a blast, the horns at the start of a wave): by `amount` of its level, 0 to 1, for `seconds`, then it comes back
+   *  by itself. A smaller or shorter one never lifts a deeper one that is still running. */
+  duck(amount: number, seconds: number) {
+    if (!this.duckGain || !this.ctx) return;
+    const t = this.ctx.currentTime, d = this.ducked, on = t < d.until, p = this.duckGain.gain;
+    const depth = on ? Math.max(d.depth, amount) : amount, until = on ? Math.max(d.until, t + seconds) : t + seconds;
+    if (on && depth === d.depth && until === d.until) return;
+    this.ducked = { depth, until };
     p.cancelScheduledValues(t);
-    p.setTargetAtTime(1 - depth, t, 0.02);
-    p.setTargetAtTime(1, t + hold, 0.4);
+    p.setTargetAtTime(1 - Math.min(1, depth), t, seconds > 1.5 ? 0.15 : 0.03);
+    p.setTargetAtTime(1, until, 0.5);
   }
 
   /** global voice budget: true if there is room for another sound lasting `dur` */
@@ -722,7 +727,7 @@ export class Sfx {
       case 'bigboom':
         this.burst(1.2, 0.55, 2400); this.tone('sine', 70, 20, 1.1, 0.5);
         this.tone('sine', 55, 28, 1.4, 0.4); // sub
-        this.duckMusic(0.35, 0.4);
+        this.duck(0.35, 0.4);
         break;
       case 'meteor': // impact: crack, sub boom, rumble tail, debris patter
         this.burst(0.08, 0.5, 6000, 1, 'highpass');
@@ -731,7 +736,7 @@ export class Sfx {
         this.tone('triangle', 110, 35, 0.6, 0.3);
         this.burst(2.4, 0.25, 260, 0.5, 'lowpass', 0.15, 60);
         for (let i = 0; i < 5; i++) this.burst(0.05, 0.06, 2500 + Math.random() * 2000, 3, 'bandpass', 0.25 + Math.random() * 0.6);
-        this.duckMusic(0.5, 0.6);
+        this.duck(0.5, 0.6);
         break;
       case 'whistle': // incoming meteor: falling doppler whistle + roar swelling in
         this.tone('sine', 2400, 500, Math.max(0.3, delay), 0.05);
@@ -748,10 +753,10 @@ export class Sfx {
       case 'horn': // war horn: filtered so it doesn't rasp
         this.hornNoteTo(now, 43, 1.5, 1, this.master); this.hornNoteTo(now + 0.05, 50, 1.4, 0.6, this.master); this.burst(1.5, 0.06, 500); break;
       case 'build': this.burst(0.18, 0.22, 2200); this.tone('square', 220, 180, 0.12, 0.06); this.tone('sine', 140, 60, 0.2, 0.2); break;
-      case 'leak': this.tone('sine', 180, 60, 0.7, 0.35); this.burst(0.5, 0.2, 800); this.duckMusic(0.25, 0.3); break;
+      case 'leak': this.tone('sine', 180, 60, 0.7, 0.35); this.burst(0.5, 0.2, 800); this.duck(0.25, 0.3); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.07, i * 0.07)); break;
-      case 'cataclysm': this.tone('sine', 60, 24, 2, 0.6); this.burst(2, 0.45, 3000, 0.7, 'lowpass', 0, 120); this.swell(0.5, 0.2, 300, 3000, 1); this.duckMusic(0.5, 1); break;
-      case 'thunder': this.burst(0.06, 0.5, 8000, 1, 'highpass'); this.burst(2.2, 0.5, 900, 0.6, 'lowpass', 0.03, 60); this.tone('sine', 55, 25, 1.5, 0.45); this.duckMusic(0.4, 0.8); break;
+      case 'cataclysm': this.tone('sine', 60, 24, 2, 0.6); this.burst(2, 0.45, 3000, 0.7, 'lowpass', 0, 120); this.swell(0.5, 0.2, 300, 3000, 1); this.duck(0.5, 1); break;
+      case 'thunder': this.burst(0.06, 0.5, 8000, 1, 'highpass'); this.burst(2.2, 0.5, 900, 0.6, 'lowpass', 0.03, 60); this.tone('sine', 55, 25, 1.5, 0.45); this.duck(0.4, 0.8); break;
       case 'void': // singularity: whoosh sucked inward, then a deep implosion
         this.swell(0.9, 0.35, 5000, 180, 2);
         this.tone('sine', 420, 40, 1.4, 0.2);
@@ -798,7 +803,7 @@ export class Sfx {
           o.connect(lp).connect(g); o.start(t); o.stop(t + 2.7);
         }
         for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 3200; this.tone('sine', f, f, 0.3, 0.02, 0.12 + i * 0.07 + Math.random() * 0.04); }
-        this.duckMusic(0.45, 1.2);
+        this.duck(0.45, 1.2);
         break;
       }
       case 'pick': this.tone('sine', 150, 50, 0.25, 0.22); this.burst(0.12, 0.12, 1400); this.tone('triangle', 1760, 1760, 0.15, 0.05, 0.08); break;
