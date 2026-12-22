@@ -1047,7 +1047,7 @@ export class App {
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     perf.begin('effects');
-    this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
+    this.fx.frame({ stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.strataBox?.update(simDt);
     this.elements.update(w, g.run.wave, simDt, out.events);
     perf.end();

@@ -13,7 +13,10 @@ import { ENEMY_TYPES } from '../../sim/enemies';
 import { crowd } from '../horde/crowd';
 import { setFxView } from './view';
 import { addGain } from './tslutil';
+import { BoulderFx } from './boulder';
+import type { Stone } from '../../sim/boulder';
 import { HarpoonFx, type FoeAt, type HarpoonEvent } from './harpoon';
+import { STYLE } from '../structures/style';
 import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
 import { SpritePool, SPR } from './sprites';
@@ -31,6 +34,8 @@ import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
 
 export interface FxFrameInput {
   projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
+  /** the boulders on the roads */
+  stones?: readonly Stone[];
   events: FxEvent[]; numbers: DamageNumber[];
   dt: number; time: number;
   /** optional: living boss-class enemies (max 2 used) — fields/bursts over them fade so the boss stays readable */
@@ -62,6 +67,7 @@ const WHITE: RGB = [1, 1, 1];
 const BLOOD = hex(0x6a0c0c);
 const BONE = hex(0xd8ccb0);
 const DIRT = hex(0x4a3e32);
+const DUST = hex(0x8a7a66);
 const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
 const RIME = hex(0xa8c8dc);
@@ -108,6 +114,7 @@ export class FxRenderer {
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
   private spears = new HarpoonFx();
+  private boulders = new BoulderFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
@@ -215,7 +222,7 @@ export class FxRenderer {
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
-    this.group.add(this.area.group, this.routes.mesh, this.spears.group);
+    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -314,6 +321,7 @@ export class FxRenderer {
     }
 
     this.drawTracers(dt);
+    this.stones(input.stones ?? [], dt);
     this.spears.frame(dt, this.gy, this.speared, this.spearTrail, this.spearChain);
     this.updateMeteors(dt);
     // meteors in flight ride along with the projectile list
@@ -361,7 +369,7 @@ export class FxRenderer {
   dispose() {
     this.engine.scene.remove(this.group);
     this.add.dispose(); this.alpha.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
-    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.numbers.dispose();
+    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
 
@@ -586,6 +594,48 @@ export class FxRenderer {
     this.ribbons.strip(P, 9, 0.13, 0.62, 0.66, 0.72, 0.5 * k, RIB.TRAIL);
   };
 
+  // ------------------------------------------------------------------ rolling stones
+  private stoneAcc = 0;
+  /** dust at the foot of every stone, grit thrown up behind it, and what its element does on the way */
+  private stones(list: readonly Stone[], dt: number) {
+    this.boulders.frame(list, this.time);
+    if (!list.length || dt <= 0) return;
+    this.stoneAcc += dt * 30 * Math.max(0.35, this.m) / Math.max(1, list.length / 6);
+    const n = Math.min(3, Math.floor(this.stoneAcc)); this.stoneAcc -= Math.floor(this.stoneAcc);
+    for (let k = 0; k < n; k++) for (const s of list) {
+      if (s.state !== 1 || s.wait > 0) continue;
+      const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), y = s.y - s.r, side = rnd() < 0.5 ? -1 : 1, w = s.r * (0.35 + rnd() * 0.4) * side, v = s.v, big = s.r / 1.5;
+      const x = s.x - fx * s.r * 0.5 + fz * w, z = s.z - fz * s.r * 0.5 - fx * w;
+      this.alpha.emit(x, y + 0.15, z, fz * side * (1 + rnd() * 2) - fx * v * 0.12, 0.7 + rnd() * 1.1, -fx * side * (1 + rnd() * 2) - fz * v * 0.12, 0.7 + rnd() * 0.7, 0.45 * big, (1.1 + v * 0.05) * big, -0.2, 1.8, DUST[0], DUST[1], DUST[2], 0.34, ALPHA.SMOKE);
+      if (rnd() < v / 22) this.alpha.emit(x, y + 0.2, z, fz * side * (1 + rnd() * 3) + fx * v * 0.35, 2.5 + rnd() * 3, -fx * side * (1 + rnd() * 3) + fz * v * 0.35, 0.8, 0.1 + rnd() * 0.12, 0.08, 18, 0.4, DIRT[0], DIRT[1], DIRT[2], 1, ALPHA.CHUNK, 0, y);
+      if (rnd() < 0.55) this.stoneElement(s.element, s.x, s.y, s.z, s.r, y);
+      if (s.element2 && rnd() < 0.3) this.stoneElement(s.element2, s.x, s.y, s.z, s.r, y);
+    }
+  }
+  private stoneElement(el: ElementId, x: number, y: number, z: number, r: number, foot: number) {
+    const L = LOOK[el], a = rnd() * 6.283, h = rnd() * 1.6 - 0.6, c = Math.sqrt(Math.max(0, 1 - h * h)), px = x + Math.cos(a) * c * r, py = y + h * r, pz = z + Math.sin(a) * c * r;
+    if (el === 'fire') this.add.emit(px, py, pz, 0, 2.4 + rnd() * 1.6, 0, 0.3 + rnd() * 0.2, 0.7 * r, 0.2, -4, 2.5, L.body[0], L.body[1], L.body[2], 0.55, ADD.FLAME);
+    else if (el === 'frost') this.alpha.emit(px, foot + 0.3, pz, (rnd() - 0.5) * 2, 0.4, (rnd() - 0.5) * 2, 0.9, 0.5, 1.3, 0, 2, RIME[0], RIME[1], RIME[2], 0.28, ALPHA.MIST);
+    else if (el === 'poison') this.alpha.emit(px, py, pz, 0, 0.8, 0, 0.9, 0.4, 1.2, -0.3, 1.5, L.smoke[0], L.smoke[1], L.smoke[2], 0.4, ALPHA.SMOKE);
+    else if (el === 'lightning') { if (rnd() < 0.3) this.lightning.spawn(px, py, pz, x + (rnd() - 0.5) * 4 * r, foot + 0.1, z + (rnd() - 0.5) * 4 * r, L.body, L.edge, 0.14, 0.12); }
+    else this.add.emit(px, py, pz, (rnd() - 0.5) * 2, 1 + rnd() * 1.5, (rnd() - 0.5) * 2, 0.5, 0.22, 0.04, el === 'gold' ? 8 : -1, 1, L.accent[0], L.accent[1], L.accent[2], 0.9, ADD.STAR);
+  }
+  private stoneAct(e: Extract<FxEvent, { t: 'boulder' }>) {
+    const { x, y, z, r } = e, foot = y - r, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), rock = hex(STYLE[e.element].stone);
+    if (e.at === 'crunch') { // what flies is dust and grit: the bodies tell the rest
+      this.smoke(x + fx * r * 0.8, foot + 0.3, z + fz * r * 0.8, Math.min(3, e.n), 0.8, DUST, 0.36, 1, 0.8);
+      this.cone(this.alpha, x + fx * r, foot + 0.5, z + fz * r, fx * 0.7, 0.8, fz * 0.7, 2 + Math.min(5, e.n), 0.8, 3, 5 + e.v * 0.5, 0.8, 0.14, 0.1, 18, 0.6, DIRT, 1, ALPHA.CHUNK);
+    } else if (e.at === 'thud') {
+      this.smoke(x, foot + 0.2, z, 7, 1.1 * r / 1.5, DUST, 0.45, 0.7, 1.3);
+      this.burst(this.alpha, x, foot + 0.2, z, 9, 2, 6, 0.8, 0.5, 0.9, 0.16, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, foot);
+    } else {
+      const hard = e.at === 'break' ? 1 : 0.45, n = Math.round(26 * hard * r / 1.5);
+      this.smoke(x, foot + 0.6, z, Math.round(9 * hard), 1.5 * r / 1.5, DUST, 0.5, 1.2, 1.5);
+      this.burst(this.alpha, x, y, z, n, 3, (6 + e.v * 0.6) * hard + 2, 0.7, 0.9, 1.7, 0.34 * r / 1.5, 0.26, 17, 0.25, rock, 1, ALPHA.CHUNK, 0, foot);
+      if (e.at === 'break') { this.cone(this.alpha, x, y, z, fx, 0.55, fz, 10, 0.6, 5, 8 + e.v * 0.7, 1.3, 0.42, 0.34, 17, 0.2, rock, 1, ALPHA.CHUNK); this.decal(true, x, foot + 0.05, z, 2.6 * r / 1.5, C9, 0.8, 9, DDARK.CRACK, true); }
+    }
+  }
+
   // ------------------------------------------------------------------ events
   private event(e: FxEvent) {
     switch (e.t) {
@@ -638,6 +688,7 @@ export class FxRenderer {
         return;
       }
       case 'harpoon': return this.spears.add(e, LOOK[e.element].body);
+      case 'boulder': return this.stoneAct(e);
       case 'cast': return this.cast(e);
       case 'leak': {
         this.shaker.jolt(0.25 + Math.min(0.35, e.lives * 0.04));

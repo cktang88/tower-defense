@@ -60,6 +60,8 @@ export class Blend {
   private tick = 0;
   private towers = new Map<number, TowerPose>();
   private walkers = new Map<object, WalkerPose>();
+  /** rolling stones: where each was, and where it really is */
+  private stones = new Map<object, { was: number[]; real: number[]; seen: number }>();
   /** previous step's beams: x0..z1 each, and how many */
   private beams = new Float64Array(6 * 64); private nBeams = 0;
   private beamReal = new Float64Array(6 * 64);
@@ -68,7 +70,7 @@ export class Blend {
 
   /** call before the last step of a frame: remembers where everything stood */
   before(w: World): void {
-    if (w !== this.world) { this.world = w; this.towers.clear(); this.walkers.clear(); }
+    if (w !== this.world) { this.world = w; this.towers.clear(); this.walkers.clear(); this.stones.clear(); }
     const cap = w.eX.length;
     if (this.serial.length !== cap) {
       for (let f = 0; f < FIELDS.length; f++) { this.prev[f] = new Float32Array(cap); this.draw[f] = new Float32Array(cap); }
@@ -87,6 +89,8 @@ export class Blend {
     this.walker(w.hero);
     for (const p of w.posts) for (const so of p.soldiers) this.walker(so);
     if (this.walkers.size > 1) for (const [k, p] of this.walkers) if (p.seen !== this.tick) this.walkers.delete(k);
+    for (const s of w.boulders.stones) { const p = this.stones.get(s); if (p) { p.was = [s.x, s.y, s.z]; p.seen = this.tick; } else this.stones.set(s, { was: [s.x, s.y, s.z], real: [s.x, s.y, s.z], seen: this.tick }); }
+    if (this.stones.size > w.boulders.stones.length) for (const [k, p] of this.stones) if (p.seen !== this.tick) this.stones.delete(k);
     const B = w.beams;
     if (this.beams.length < B.length * 6) { this.beams = new Float64Array(B.length * 12); }
     this.nBeams = B.length;
@@ -127,6 +131,7 @@ export class Blend {
     }
     this.show(w.hero, k);
     for (const p of w.posts) for (const so of p.soldiers) this.show(so, k);
+    for (const s of w.boulders.stones) { const p = this.stones.get(s); if (!p) continue; p.real = [s.x, s.y, s.z]; s.x = p.was[0] * inv + s.x * k; s.y = p.was[1] * inv + s.y * k; s.z = p.was[2] * inv + s.z * k; }
     // shots remember where the step started (px..pz): slide along that, keeping px..pz the same distance behind for the trail
     const P = w.projectiles;
     if (this.shotReal.length < P.length * 6) this.shotReal = new Float64Array(P.length * 12);
@@ -179,6 +184,7 @@ export class Blend {
     for (const t of w.towers) { const p = this.towers.get(t.id); if (p) { t.aimYaw = p.realYaw; t.aimPitch = p.realPitch; t.orbitAngle = p.realOrbit; } }
     this.hide(w.hero);
     for (const p of w.posts) for (const so of p.soldiers) this.hide(so);
+    for (const s of w.boulders.stones) { const p = this.stones.get(s); if (p) { s.x = p.real[0]; s.y = p.real[1]; s.z = p.real[2]; } }
     const P = w.projectiles, R = this.shotReal;
     for (let i = 0; i < P.length; i++) { const p = P[i], o = i * 6; p.x = R[o]; p.y = R[o + 1]; p.z = R[o + 2]; p.px = R[o + 3]; p.py = R[o + 4]; p.pz = R[o + 5]; }
     const B = w.beams, BR = this.beamReal;

@@ -30,6 +30,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'environment/chasm.ts': ['abyss-mist', 'mist-sheets', 'gorge-mist', 'embers'],
   'environment/portals.ts': ['portal'],
   'environment/props.ts': ['brazier-flames', 'light-pools'],
+  'fx/boulder.ts': ['ruts'],
   'fx/decals.ts': ['decals-glow, decals-dark'],
   'fx/fields.ts': ['solid: a ball that fades out towards its limb', 'singularity-disc', 'singularity-streaks'],
   'fx/particles.ts': ['particles-add', 'particles-alpha'],
@@ -105,6 +106,11 @@ export async function sheets(): Promise<Sheet[]> {
       for (const [n, kind] of kinds(list)) for (const f of AGES) for (const s of SEEDS) { p.add(0, 0, 0, 1, ...warm, s > 0.5 ? 2.5 : 1, kind, f, s * 3, s); cells.push(`${n} age ${f}`); }
       p.end(); out.push({ name: `decals-${k}`, obj: name(p.mesh), cells });
     }
+  }
+  { // ---- the rut a boulder leaves
+    const { BoulderFx } = await import('../../src/render/fx/boulder.ts');
+    const B: N = new BoulderFx(), cells: string[] = []; for (const f of AGES) for (const s of SEEDS) { B.press(s * 90, 0, s * 40, 1, 0, 1, 2, 100 - f * 14); cells.push(`rut age ${f}`); }
+    B.frame([], 100); out.push({ name: 'ruts', obj: name(B.ruts), cells });
   }
   { // ---- burning, frozen, venomous ground: alone, and three that overlap
     const { PatchRenderer, GROUND } = await import('../../src/render/fx/patches.ts');
