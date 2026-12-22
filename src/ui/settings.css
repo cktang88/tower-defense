@@ -1,16 +1,32 @@
-/* Settings (src/ui/settings.ts): name on the left, control on the right, one look for each kind of control */
-.panel.su { width: 720px; font-family: 'Alegreya Sans'; }
-.su h3 { margin: 10px 0 2px; font: 700 17px 'Cinzel'; color: var(--gold-hi); text-align: left; }
-.su-row { display: flex; align-items: center; gap: 16px; min-height: 38px; padding: 2px 12px; background: var(--ink); border-bottom: 1px solid #ffffff1c; }
-.su-name { flex: 1; } .su-name b { display: block; font-size: 17px; color: #fff; } .su-name small { display: block; font-size: 14px; line-height: 1.2; color: var(--txt2); }
-.su-pick { display: flex; align-items: center; gap: 10px; flex: none; } .su-pick output { width: 46px; text-align: right; font-size: 16px; font-weight: 700; color: #fff; }
-.seg { display: flex; border-radius: 5px; box-shadow: 0 0 0 1px var(--edge); overflow: hidden; }
-.seg button { min-height: 32px; padding: 0 12px; border: 0; background: #20262c; color: var(--txt); font: 700 15px 'Alegreya Sans'; cursor: pointer; } .seg button + button { box-shadow: -1px 0 0 #ffffff30; }
-.seg button:hover { background: #38414a; } .seg button.on { background: #ffd97a; color: #20140a; }
-.sw { display: flex; align-items: center; gap: 8px; min-width: 96px; min-height: 32px; padding: 0 4px; background: none; border: 0; color: #fff; font: 700 16px 'Alegreya Sans'; cursor: pointer; }
-.sw i { width: 48px; height: 26px; border-radius: 13px; background: #20262c; box-shadow: inset 0 0 0 2px var(--edge); position: relative; } .sw i::after { content: ''; position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 50%; background: var(--edge); }
-.sw.on i { background: #ffd97a; box-shadow: inset 0 0 0 2px #fff3c8; } .sw.on i::after { left: 27px; background: #20140a; }
-.su input[type=range] { width: 260px; height: 28px; accent-color: #ffd97a; cursor: pointer; }
-.su :is(.seg button, .sw, .su-quiet, input):focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
-.su-erase { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; min-height: 38px; font-size: 16px; color: #ffb09a; }
-.su-quiet { min-height: 32px; background: none; border: 0; color: var(--txt2); font: 500 15px 'Alegreya Sans'; text-decoration: underline; cursor: pointer; } .su-quiet:hover { color: #ffb09a; }
+/* Settings (src/ui/settings.ts): a parchment page with the Foundry's own controls let into it (art: tools/ui/bake.py, step levers).
+   Name on the left, control on the right; what has several positions gets the whole width and a notched rail. */
+.modal .panel.su { width: 1080px; max-width: none; font-family: 'Alegreya Sans'; }
+.su h1 { margin: 0; padding: 0; background: none; } .su h1::after { display: none; } .su > .rule { width: 460px; margin: 2px auto 0; }
+.su-page { display: grid; grid-template-columns: 1fr 1fr; gap: 0 52px; position: relative; }
+.su-page::before { content: ''; position: absolute; left: 50%; top: 16px; bottom: 4px; width: 2px; background: linear-gradient(transparent, #6b432299 12%, #6b432299 88%, transparent); }
+.su h3 { margin: 10px 0 2px; font: 700 21px 'Cinzel'; text-align: left; } .su section h3:not(:first-child) { margin-top: 14px; }
+.su-row { display: flex; align-items: center; gap: 14px; min-height: 52px; } .su-row + .su-row { border-top: 1px solid #6b432244; }
+.su-row.wide { display: block; padding: 6px 0 8px; } .su-row.wide .su-name { display: flex; align-items: baseline; gap: 10px; }
+.su-name { flex: 1; min-width: 0; } .su .su-name b { font-size: 19px; color: var(--inkbrown); } .su-name small { display: block; font-size: 16px; line-height: 1.15; color: var(--ink2); }
+.su-pick { display: flex; align-items: center; gap: 8px; flex: none; } .su-pick output { width: 48px; text-align: right; font-size: 18px; font-weight: 800; color: var(--inkbrown); }
+/* the rail: an iron channel, a stud at each notch, the knob on the one that counts */
+.rail { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); width: 100%; }
+.rail::before { content: ''; position: absolute; left: calc(50% / var(--n) - 16px); right: calc(50% / var(--n) - 16px); bottom: 11px; height: 14px; box-sizing: border-box; border: 5px solid transparent; border-image: var(--trough) var(--trough-slice) fill / 5px stretch; }
+.rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; background: none; border: 0; color: var(--ink2); font: 700 17px/1.2 'Alegreya Sans'; cursor: var(--cursor-act); }
+.rail i { width: 36px; height: 36px; background: radial-gradient(circle, #f3d489 0 2px, #a37a30 3px 5px, #1a0f07 6px 7px, transparent 8px); }
+.rail button:hover { color: #8c1d08; } .rail button:hover i { background: radial-gradient(circle, #fff0c0 0 3px, #d9a544 4px 7px, #1a0f07 8px 9px, transparent 10px); }
+.rail button.on { color: #8c1d08; font-weight: 800; } .rail button.on i { background: var(--knob) center / 100% 100%; }
+/* the lever */
+.lever { display: flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; font: 800 18px 'Alegreya Sans'; cursor: var(--cursor-act); }
+.lever i { order: 1; width: 91px; height: 49px; background: var(--lever-off) center / 100% 100%; } .lever.on i { background-image: var(--lever-on); } .lever:hover i { filter: brightness(1.18); }
+.su .lever b { min-width: 30px; text-align: right; color: var(--ink2); } .su .lever.on b { color: #8c1d08; }
+/* the channel */
+.su input[type=range] { -webkit-appearance: none; appearance: none; width: 270px; height: 40px; margin: 0; background: none; cursor: var(--cursor-act); }
+.su input[type=range]::-webkit-slider-runnable-track { height: 18px; box-sizing: border-box; border: 6px solid transparent; border-image: var(--trough) var(--trough-slice) / 6px stretch; background: var(--bar-heat) 0 0 / calc(16px + var(--v) * (100% - 32px)) 100% no-repeat padding-box, #0b0705 padding-box; }
+.su input[type=range]::-moz-range-track { height: 18px; box-sizing: border-box; border: 6px solid transparent; border-image: var(--trough) var(--trough-slice) / 6px stretch; background: var(--bar-heat) 0 0 / calc(16px + var(--v) * (100% - 32px)) 100% no-repeat padding-box, #0b0705 padding-box; }
+.su input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 38px; margin-top: -16px; border: 0; background: var(--knob) center / 100% 100%; }
+.su input[type=range]::-moz-range-thumb { width: 38px; height: 38px; border: 0; border-radius: 0; background: var(--knob) center / 100% 100%; }
+.su input[type=range]:hover { filter: brightness(1.1); }
+.su :is(.rail button, .lever, .su-quiet, input):focus-visible { outline: 3px solid #8c1d08; outline-offset: 1px; border-radius: 4px; }
+.su-erase { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; min-height: 40px; font-size: 18px; font-weight: 700; color: #8c1d08; }
+.su-quiet { min-height: 32px; background: none; border: 0; color: var(--ink2); font: 500 17px 'Alegreya Sans'; text-decoration: underline; text-underline-offset: 3px; cursor: var(--cursor-act); } .su-quiet:hover { color: #8c1d08; }

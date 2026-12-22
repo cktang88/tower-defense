@@ -1405,11 +1405,48 @@ def bake_medals(S=360, R0=90):
         save(f'medal-{lv}', rgb, a2, q=88)
     CSS.append(' '.join(f'--medal-{i}: {css_url(f"medal-{i}")};' for i in range(6)))
 
+def brim(sh, w=9):
+    """1 inside, 0 at the border of the picture: a shadow ends before it."""
+    y, x = np.mgrid[0:sh[0], 0:sh[1]].astype(np.float32); return np.clip((np.minimum(np.minimum(x, sh[1] - 1 - x), np.minimum(y, sh[0] - 1 - y)) - 1) / w, 0, 1)
+
+def bake_levers():
+    """The controls of the settings page: a brass knob with a milled edge and an ember in it, and a throw lever on an iron plate, off (left) and on (right, its lamp lit)."""
+    S = 112; sh = (S, S); c = S / 2
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32); r = np.hypot(x - c + 0.5, y - c + 0.5); ang = np.arctan2(y - c, x - c)
+    edge = 46 + 1.8 * np.cos(ang * 28); body = np.clip(edge - r, 0, 1); cup = np.clip(24 - r, 0, 1)
+    h = bevel(body, 9) * 9 + np.clip(1 - np.abs(r - 33) / 5, 0, 1) * -3 - bevel(cup, 4) * 5 + hammered(S, 30, 5) * 0.8 * (1 - cup)
+    col = shade(mat_bronze(sh, 71) * 1.12, normals(h, 1.5), metal=0.85, rough=0.34, ao=ao_of(h, 4, 0.35), env=0.65)
+    gc, gm = faceted(sh, c, c, 19, 19, '#ff6a1c'); col = lerp(col, hexc('#160a05') * np.ones_like(col), cup[..., None]); col = lerp(col, gc, gm[..., None])
+    fall = np.clip(blur(np.roll(body, 5, 0), 4), 0, 1) * 0.6 * brim(sh)
+    rgb, a = over(np.zeros(sh + (3,), np.float32), fall, col, body); save('knob', np.clip(rgb, 0, 1), a, q=90)
+    CSS.append(f'--knob: {css_url("knob")};')
+    W, H = 208, 112; sh = (H, W); y, x = np.mgrid[0:H, 0:W].astype(np.float32); iron, hm = mat_iron(256, 91); iron = fit(iron, H, W); hm = fit(hm[..., None], H, W)[..., 0]
+    k = 13; plate = svgmask(f'<path fill="#fff" d="M{k + 5} 14H{W - k - 5}L{W - 5} {14 + k}V{H - 14 - k}L{W - k - 5} {H - 14}H{k + 5}L5 {H - 14 - k}V{14 + k}Z"/>', W, H)
+    inner = svgmask(f'<path fill="#fff" d="M{k + 11} 21H{W - k - 11}L{W - 12} {18 + k}V{H - 18 - k}L{W - k - 11} {H - 21}H{k + 11}L12 {H - 18 - k}V{18 + k}Z"/>', W, H)
+    slot = svgmask(f'<rect x="48" y="{H / 2 - 9}" width="{W - 96}" height="18" rx="9" fill="#fff"/>', W, H)
+    riv = np.zeros(sh, np.float32)
+    for cx in (25, W - 25): riv = np.maximum(riv, dome(sh, cx, H / 2, 7.5))
+    for on in (0, 1):
+        s = 1 if on else -1; px, bx = W / 2, W / 2 + s * 44
+        rod = svgmask(f'<path d="M{px} {H / 2}L{bx} {H / 2 - 5}" stroke="#fff" stroke-width="15" stroke-linecap="round"/>', W, H); by = H / 2 - 6; ball = dome(sh, bx, by, 27); bm = np.clip((27 - np.hypot(x - bx, y - by)), 0, 1)
+        h = bevel(plate, 5) * 4 - bevel(inner, 4) * 1.5 + hm * 0.35 * inner - bevel(slot, 5) * 5 + riv * 6
+        alb = lerp(iron, mat_bronze(sh, 73), np.clip(plate - inner + (riv > 0), 0, 1)[..., None]); alb = lerp(alb, hexc('#0b0705') * np.ones_like(alb), slot[..., None])
+        col = shade(alb, normals(h, 1.5), metal=0.8, rough=0.4, ao=ao_of(h, 4, 0.4), env=0.6)
+        if on:  # embers glow in the slot behind the lever
+            g = np.exp(-(((x - px + 26) / 34) ** 2 + ((y - H / 2) / 9) ** 2)); col = col + hexc('#ff7a1e') * (g * slot * 1.2 + blur(g * slot, 7) * 0.5)[..., None]
+        sh1 = np.clip(blur(np.roll(np.roll(np.maximum(rod, bm), 6, 0), 4, 1), 5), 0, 1) * 0.65; col = col * (1 - sh1)[..., None]
+        rc = shade(mat_steel(sh, 75) * 1.05, normals(bevel(rod, 7) * 7, 1.4), metal=0.8, rough=0.3, env=0.7); col = lerp(col, rc, rod[..., None])
+        ba = mat_bronze(sh, 77) * 1.15 if on else mat_steel(sh, 77) * 0.62
+        bc = shade(ba, normals(ball * 24, 1.0), metal=0.85, rough=0.25, env=0.7); col = lerp(col, bc, bm[..., None])
+        fall = np.clip(blur(np.roll(plate, 5, 0), 4), 0, 1) * 0.55 * brim(sh); body = np.maximum(plate, bm)
+        rgb, a = over(np.zeros(sh + (3,), np.float32), fall, col, body); save('lever-on' if on else 'lever-off', np.clip(rgb, 0, 1), a, q=90)
+    CSS.append(f'--lever-on: {css_url("lever-on")}; --lever-off: {css_url("lever-off")};')
+
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'stones': bake_stones, 'forge': bake_forge, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'tileframes': bake_tileframes, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
          'gems': bake_gems, 'medals': bake_medals, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
-         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'keyart': bake_keyart}
+         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'keyart': bake_keyart, 'levers': bake_levers}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():
