@@ -419,7 +419,20 @@ export class App {
     const dom = this.engine.renderer.domElement;
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
+    // fingers: one is the left button, two draw the field nearer or push it away (without this the browser keeps both gestures for itself)
+    dom.style.touchAction = 'none';
+    const fingers = new Map<number, { x: number; y: number }>(), apart = () => { const [a, b] = [...fingers.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
+    const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); };
+    dom.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+    addEventListener('pointermove', (e) => {
+      const f = fingers.get(e.pointerId); if (!f) return;
+      const was = fingers.size === 2 ? apart() : 0;
+      f.x = e.clientX; f.y = e.clientY;
+      if (was) this.rig.zoom(was / apart(), null);
+    });
+    addEventListener('pointerup', lift); addEventListener('pointercancel', (e) => { lift(e); this.drag = null; });
     dom.addEventListener('pointerdown', (e) => {
+      if (fingers.size > 1) { this.drag = null; return; } // a second finger is no click
       this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); this.cx = e.clientX; this.cy = e.clientY; // a tap has no move before it
       this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false, route: e.button === 0 ? this.routeSource() : null };
       this.sfx.unlock();
