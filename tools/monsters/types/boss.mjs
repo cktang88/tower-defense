@@ -32,7 +32,7 @@ export default function boss(opt = {}) {
   const rig = humanoid(L);
   const skin = mat(0x6e2418, { id: 'skin', r: 0.6, name: 'skin', paint: (x, y, z, c) => tint(c, 0x3a2420, smooth(0.2, 0.6, fbm(x * 15, y * 15, z * 15, 2)) * 0.5) });
   // blackened plate with a cold steel sheen on the top planes and rust/soot in the low ones
-  const plate = mat(0x363a44, { id: 'plate',
+  const plate = mat(0x40352a, { id: 'plate',
     r: 0.38, m: 0.4, wear: 1.8, dirt: 0.7, mottle: 0.25, name: 'plate',
     paint: (x, y, z, c) => tint(tint(c, 0x464a54, smooth(0.0, 0.5, noise3(x * 9, y * 9, z * 9)) * 0.6), 0x3a2418, smooth(0.3, 0.7, fbm(x * 20, y * 20, z * 20, 2)) * 0.22),
   });
@@ -46,8 +46,8 @@ export default function boss(opt = {}) {
   const voidM = mat(0x0a0505, { id: 'dark', r: 0.9 });
   const eyeM = mat(0xff6a14, { id: 'eyeM', e: 3, r: 0.4 });
   const mane = mat(0x2c2320, { id: 'fur', r: 0.8, paint: (x, y, z, c) => tint(c, 0x5a4636, smooth(0.1, 0.6, noise3(x * 14, y * 14, z * 14)) * 0.5) });
-  const steel = mat(0x9a9ca2, { id: 'steel', r: 0.35, m: 0.9 });
-  const blademat = mat(0x5a5e66, { id: 'blademat', r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
+  const steel = mat(0x807868, { id: 'steel', r: 0.35, m: 0.9 });
+  const blademat = mat(0x4c463e, { id: 'blademat', r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
 
   const body = new Part('body', { smooth: 40 });
   const P_ = { mat: plate };

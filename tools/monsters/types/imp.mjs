@@ -31,10 +31,10 @@ export default function imp(opt = {}) {
     ],
   };
   const rig = humanoid(L);
-  const skin = mat(0xc0482c, { id: 'skin',
+  const skin = mat(opt.hero ? 0x8e2818 : 0xc0482c, { id: 'skin',
     r: 0.55, name: 'skin', paint: (x, y, z, c) => {
       let o = tint(c, 0x5a160e, smooth(0.0, -0.08, z - 0.3 * (y - 0.6)) * 0.6);
-      o = tint(o, 0xe8a070, smooth(0.04, 0.1, z) * smooth(0.6, 0.75, y) * 0.35);
+      o = tint(o, 0xe8a070, smooth(0.04, 0.1, z) * smooth(0.6, 0.75, y) * (opt.hero ? 0.12 : 0.35));
       o = tint(o, 0x2a0a08, smooth(0.3, 0.08, y) * 0.6);
       o = tint(o, 0x6a1a10, smooth(0.25, 0.65, fbm(x * 30, y * 30, z * 30, 2)) * 0.5);
       // dark tiger-striping across the back, shoulders and thighs; pale belly scales (read at 25-40 px)
@@ -43,9 +43,9 @@ export default function imp(opt = {}) {
       const band = smooth(0.86, 0.8, y) * smooth(0.34, 0.26, Math.abs(x)) * smooth(0.12, 0.04, z - 0.3 * (y - 0.6)); // trunk and thighs, belly front spared
       o = tint(o, 0xd8683a, (1 - stripe) * band * 0.7); // bright hide between the bands (the base was already near-black)
       o = tint(o, 0x120302, stripe * band * 0.95);
-      o = tint(o, 0xe8784a, smooth(0.79, 0.85, y) * smooth(0.13, 0.1, Math.abs(x)) * 0.6); // bright face and horn roots over dark wings: each imp separates in a pack
+      o = tint(o, 0xe8784a, smooth(0.79, 0.85, y) * smooth(0.13, 0.1, Math.abs(x)) * (opt.hero ? 0.12 : 0.6)); // bright face and horn roots over dark wings: each imp separates in a pack
       o = tint(o, 0x3a0e0a, smooth(0.2, 0.36, Math.abs(x)) * smooth(0.7, 0.74, y) * 0.75); // soot to the elbows: the fire in the hands stands out
-      return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
+      return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * (opt.hero ? 0.25 : 0.5));
     },
   });
   const dark = mat(0x1a0806, { id: 'dark', r: 0.8 });

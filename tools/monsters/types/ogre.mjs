@@ -19,14 +19,14 @@ export default function ogre(opt = {}) {
   const Pw = { ...P, sphere: (c, ...r) => P.sphere(W(c), ...r), cap: (a, b, ...r) => P.cap(W(a), W(b), ...r), ell: (c, ...r) => P.ell(W(c), ...r), box: (c, ...r) => P.box(W(c), ...r), torus: (c, ...r) => P.torus(W(c), ...r), plane: (c, ...r) => P.plane(W(c), ...r) };
   const chainW = (pts, ...r) => chain(pts.map(W), ...r);
   const rig = humanoid(L);
-  const skin = mat(0x67603a, { id: 'skin',
+  const skin = mat(0x757030, { id: 'skin',
     r: 0.72, name: 'skin', mottle: 0.2, paint: (x, y, z, c) => {
       // weathered olive hide: bark-dark back and legs, a tanned gut, the light kept for shoulders, brow and knuckles
       const n = fbm(x * 4, y * 4, z * 4, 3), n2 = fbm(x * 2.2 + 7, y * 2.2, z * 2.2, 3), ax = Math.abs(x);
       let o = c;
       o = tint(o, 0x33301f, smooth(0.0, -0.25, z - 0.25 * (y - 2.3)) * 0.6); // darker back and flanks
       o = tint(o, 0x86754f, smooth(1.3, 1.55, y) * smooth(2.0, 1.75, y) * smooth(0.2, 0.45, z) * 0.7); // tanned gut
-      o = tint(o, 0x8a7d42, smooth(2.35, 2.62, y) * smooth(-0.25, 0.1, z) * 0.55); // sun on shoulders, traps and brow
+      o = tint(o, 0xa89a38, smooth(2.35, 2.62, y) * smooth(-0.25, 0.1, z) * 0.55); // sun on shoulders, traps and brow
       o = tint(o, 0x7a4a3a, smooth(0.15, 0.55, n2) * 0.5); // raw, wind-burnt patches
       o = tint(o, 0x3a3a22, smooth(0.05, 0.45, n) * 0.6); // broad moss-dark blotches
       o = tint(o, 0x2c251a, smooth(1.0, 0.15, y) * 0.75); // mud to the knees
@@ -43,17 +43,17 @@ export default function ogre(opt = {}) {
   const tusk = mat(0xe8dcb8, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0xffb020, { id: 'eyeM', e: 2.2, r: 0.3 });
   const nail = mat(0x2c2620, { id: 'nail', r: 0.6 });
-  const iron = mat(0x5c5e64, { id: 'iron', r: 0.5, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
+  const iron = mat(0x58544e, { id: 'iron', r: 0.5, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
   const steel = mat(0x74767c, { id: 'steel', r: 0.45, m: 0.85 });
   // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
-  const forged = mat(0x4a4c52, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
+  const forged = mat(0x46423e, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
   const leather = mat(0x5a3b24, { id: 'leather', r: 0.8 });
   const leatherDk = mat(0x2e1c10, { id: 'leatherDk', r: 0.85 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
   const wood = mat(0x5a3d26, { id: 'wood', r: 0.9, paint: (x, y, z, c) => tint(c, 0x2e1d12, smooth(-0.2, 0.5, noise3(x * 30, y * 2, z * 30)) * 0.7) });
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
   const stone = mat(0x8c867a, { id: 'stone', r: 0.85, paint: (x, y, z, c) => tint(c, 0x55504a, smooth(0.0, 0.6, fbm(x * 8, y * 8, z * 8, 3))) });
-  const hair = mat(0x1a1410, { id: 'hair', r: 0.9 });
+  const hair = mat(0x3a2414, { id: 'hair', r: 0.9 });
 
   const body = new Part('body', { smooth: 40 });
   const warts = { disp: DISP.warts(0.006, 9), dispAmp: 0.008 };
@@ -164,7 +164,7 @@ export default function ogre(opt = {}) {
   plate.pair((s) => chainW(bez(add(gc, [s * 0.25, 0.04, -0.03]), add(gc, [s * 0.44, 0.03, -0.22]), add(gc, [s * 0.44, 0.0, -0.5]), 4), 0.03, 0.03, { ...gb, mat: leatherDk }));
   // a bear pelt slung over the back with its strap: breaks the bare slab the gameplay camera looks down on
   const pelt = new Part('pelt', { smooth: 15, share: 0.6, share1: 0.75 });
-  const bear = mat(0x3a2718, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x6e4c2e, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
+  const bear = mat(0x553620, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x8a6036, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
   const locks = [];
   const outOf = (p, d, lift) => { const n = norm(d); let q = 0; while (q < 1.2 && body.dist(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q) < 0) q += 0.01; return add(p, mul(n, q + lift)); };
   for (const [x, up, w, hh] of [[-0.12, 1, 0.26, 0.3], [0.2, 1.1, 0.25, 0.28], [0.02, 0.35, 0.28, 0.3], [0.1, -0.15, 0.22, 0.28], [-0.3, 0.7, 0.18, 0.24]]) { // from the top of the shoulders down the spine
