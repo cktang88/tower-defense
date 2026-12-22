@@ -127,11 +127,12 @@ function arena(r: Recipe, seconds = 12) {
     if (canBuild(map, P.x + P.tz * off, P.z - P.tx * off)) { spot = { x: P.x + P.tz * off, z: P.z - P.tx * off }; break; }
   }
   const t = w.placeTower(r, spot.x, spot.z);
-  t.hp = t.maxHp = 1e9; if (t.stats.lone) t.targetMode = 'first'; // the toughest first would never kill, and some modifiers only work on a kill
+  t.hp = t.maxHp = 1e9; if (t.recipe.delivery === 'beam') t.targetMode = 'first'; // the toughest first would never kill, and some modifiers only work on a kill
   for (let k = 0; k < 40; k++) {
     const e = w.spawn(ENEMY_INDEX[k % 2 ? 'orc' : 'goblin'], 0, 0, 1, s0 - 16 + k * 0.6);
     w.eHp[e] = w.eMaxHp[e] = k < 26 && k % 4 ? 4000 : 60; w.eSpeed[e] = 0.4;
   }
+  if (r.delivery === 'harpoon') seconds *= 5; // one shot every 4 seconds
   for (let k = 0; k < seconds * 30; k++) { w.tick(1 / 30); w.drain(); }
   return w.stats.damage;
 }

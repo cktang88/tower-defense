@@ -6,7 +6,7 @@ import type { DeliveryId, ModId } from './components';
 export const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
   homing:     { harpoon: 'the harpoon never misses', beam: 'beams never miss', arc: 'zaps are instant', nova: 'pulses hit everything around', mine: 'mines sit still', meteor: 'meteors land on the spot', summon: 'familiars already hunt' },
   pierce:     { cannon: 'lobbed orbs burst on landing', arc: 'zaps hit directly', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
-  bounce:     { cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
+  bounce:     { harpoon: 'the harpoon stays in the enemy', cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
   return:     { harpoon: 'the harpoon stays in the enemy', cannon: 'lobbed orbs burst on landing', beam: 'beams do not fly', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars never come home' },
   orbit:      { harpoon: 'the harpoon strikes at once', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall from the sky', summon: 'familiars roam freely' },
   accelerate: { harpoon: 'the harpoon strikes at once', arc: 'zaps are instant', nova: 'pulses do not fly', mine: 'mines sit still', meteor: 'meteors fall at a fixed speed' },

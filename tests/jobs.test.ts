@@ -27,3 +27,11 @@ test('a crowd: a Focus Lens does less than a third of what a Tesla Coil does', (
   const lens = perGold(LENS, 'swarm', 6);
   assert.ok(lens < coil / 3, `${lens.toFixed(0)} against ${coil.toFixed(0)}`);
 });
+
+test('the Harpoon Gun: near a Focus Lens on one enemy (it hits from twice as far), next to nothing in a crowd', () => {
+  const gun = B('harpoon', 'arcane', ['longshot', 'longshot'], ['sharpshooter']);
+  const boss = perGold(gun, 'boss', 25), lens = perGold(LENS, 'boss', 15), swarm = perGold(gun, 'swarm', 12);
+  assert.ok(boss > 0.6 * lens, `${boss.toFixed(0)} against ${lens.toFixed(0)} on one enemy`);
+  const coil = perGold(B('arc', 'gravity', ['multishot', 'lingering', 'multishot'], ['barrage']), 'swarm', 6);
+  assert.ok(swarm < 0.1 * coil, `${swarm.toFixed(0)} against ${coil.toFixed(0)} in a crowd`);
+});

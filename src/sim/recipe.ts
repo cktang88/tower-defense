@@ -152,9 +152,11 @@ export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rak
 export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
 export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
-/** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
 /** Harpoon Gun: one blow. What the harpoon does while it sticks, what its element does (as a share of the blow), and how much a Longshot adds */
-export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status: 0.05, cast: 0.2, chain: 0.3, scope: 2 };
+export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status: 0.05, embers: 0.01, cast: 0.2, chain: 0.1, splash: 0.03, scope: 2, crit: 0.5 };
+/** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
+export const critOf = (s: { stick: number; critMult: number }) => (s.stick > 0 ? 1 + (s.critMult - 1) * HARPOON.crit : s.critMult);
+/** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
 export const PACK = { alone: 0.5, full: 6 } as const;
 export const packed = (n: number) => (n >= PACK.full ? 1 : PACK.alone + ((1 - PACK.alone) * Math.max(0, n - 1)) / (PACK.full - 1));
 /** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
@@ -278,14 +280,14 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const gun = r.delivery === 'harpoon'; // it is a sniper already: a scope makes it half again as slow, not five times
   if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun ? 0.7 : 3.5) * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
   if (gun) armorPierce = 1;
-  const embers = (gun ? HARPOON.status : r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
+  const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
   if (rail) damage *= CROWD.railDamage;
   if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
   if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= CROWD.seeker;
   const giantslayer = ls * CROWD.giantShare;
   const hitscan = gun || (count('longshot') > 0 && r.delivery === 'bolt');
-  const spinup = count('spinup') > 0;
+  const spinup = count('spinup') > 0 && !gun;
   let spray = 0, shred = 0;
   if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG * (1 + 0.3 * (fade(count('spinup')) - 1)); damage *= 0.9; spray = 0.2 + 0.15 * count('spinup'); shred = count('spinup'); }
   const bleed = fade(count('serrated')) * AFFLICT.bleed;
@@ -335,12 +337,12 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
  * Called by compileRecipe and again by World.recompile once specs, cores and auras are applied.
  */
 export function refreshDps(s: TowerStats, d: DeliveryId) {
-  const critF = 1 + Math.max(0, s.crit) * (s.critMult - 1);
+  const critF = 1 + Math.max(0, s.crit) * (critOf(s) - 1);
   // what the paths feed on, at a steady stream, a foe at two thirds of the range, and the ailments this tower lays itself
   const own = s.elements.filter((e) => e === 'fire' || e === 'frost' || e === 'poison').length + Number(s.bleed > 0) + Number(s.curse > 0);
   const fed = (1 + s.streak * STREAM * s.rate) * (1 + (s.far * s.range * 2) / 3) * (1 + s.ail * own);
   const hit = s.damage * critF * fed;
-  const shots = d === 'nova' ? 1 : s.projectiles;
+  const shots = d === 'nova' ? 1 : s.projectiles, splash = d === 'harpoon' ? HARPOON.splash : CROWD.splash;
   let single: number, rampMax = 1;
   switch (d) {
     case 'beam': {
@@ -358,7 +360,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
     case 'mine': single = PACK.alone * hit * s.rate; break;
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
-      single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - CROWD.splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
+      single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
   }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
   // everything; Bleed holds 10 stacks of 25% of a hit while hits land inside its 4s timer (rooted foe)
@@ -375,7 +377,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const bounce = along(flies ? s.bounce : 0);
   const chain = d === 'nova' ? s.chain * 0.15 : s.chain;
   const split = d === 'arc' ? 0 : s.split;
-  const aoe = d === 'arc' ? s.aoe * ZAP_BLAST : flies || d === 'beam' ? s.aoe * CROWD.splash : s.aoe;
+  const aoe = d === 'arc' ? s.aoe * ZAP_BLAST : flies || d === 'beam' ? s.aoe * splash : s.aoe;
   const pl = s.payload;
   const payloadHits = pl ? (1 + pl.pierce * 0.4 + pl.bounce * 0.3 + pl.chain * 0.3 + pl.aoe * 0.3) * pl.damageMul : 1;
   const spread = (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * s.splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);

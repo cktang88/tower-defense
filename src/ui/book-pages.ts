@@ -17,7 +17,7 @@ import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { AIR_TABLE, AIR_WORD, partAir } from '../sim/air';
 import { GRIP, HOLD_CD, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
-import { AFFLICT, CROWD, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
+import { AFFLICT, CROWD, HARPOON, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
 import { FAN_SHARE, FOCUS, ATTUNED, MAX_LENSES } from '../sim/refraction';
 import { SIGNATURE_SPECS, SPECS, SPEC_LEVELS } from '../sim/specs';
 import { ELEMENT_WORD, VERB } from '../sim/surface';
@@ -149,7 +149,7 @@ export const DEFS: Record<string, Def> = {
     familiar: { ask: 'pet minion creature summon', see: 'part:delivery:summon' },
   }),
   ...def('towers', 'Weapons', {
-    weapon: { says: 'The weapon decides how a tower attacks. Every tower has one.', scene: 't:bolt:fire t:cannon:frost t:arc:lightning', facts: [['d-bolt', `${ALL_DELIVERIES.length}`, 'weapons']], ask: 'kinds types of towers which tower best list', see: 'part:delivery:bolt part:delivery:cannon part:delivery:arc prism' },
+    weapon: { says: 'The weapon decides how a tower attacks. Every tower has one.', scene: 't:bolt:fire t:cannon:frost t:harpoon:lightning', facts: [['d-bolt', `${ALL_DELIVERIES.length}`, 'weapons']], ask: 'kinds types of towers which tower best list', see: 'part:delivery:bolt part:delivery:cannon part:delivery:harpoon prism' },
   }),
   ...def('towers', 'Prisms', {
     prism: { step: 'prism', says: 'It never fires. Other guns shoot through it, and their shots come out stronger, with its element.', scene: 't:bolt:fire > t:prism:frost > f:goblin', facts: [['swords', `+${pct(FOCUS)}`, 'damage'], ['route', 'L', 'or drag from a gun to it']], ask: 'does nothing not shooting mirror connect link lens crystal', see: 'route attuned part:delivery:bolt' },
@@ -182,6 +182,7 @@ export const DEFS: Record<string, Def> = {
     curse: { says: 'A cursed enemy takes more damage from everything.', scene: 'i:m-hex > f:ogre!m-hex', facts: [['m-hex', `+${pct(AFFLICT.curseAmp)}`, 'damage a stack'], ['m-hex', `${AFFLICT.curseMax}`, 'stacks at most'], ['m-hex', s(AFFLICT.curseTime), 'or until the next hit']], ask: 'hex debuff weaken vulnerable', see: 'part:mod:hex stack' },
     stack: { says: 'One layer of Bleed or Curse. Each new hit adds a layer.', ask: 'layers counter number', see: 'bleed curse' },
     detonate: { says: 'All the burn, poison and bleed left in an enemy lands at once.', scene: 'i:m-catalyst > f:ogre!m-catalyst', facts: [['m-catalyst', `×${AFFLICT.catalystMul}`, 'of what was left'], ['x-nova', m(AFFLICT.catalystR), 'around it, half']], ask: 'burst explode status', see: 'part:mod:catalyst burn venom bleed' },
+    harpoon: { says: 'While a harpoon sticks in an enemy, every tower gets through its armour more easily.', scene: 't:harpoon:fire > f:juggernaut', facts: [['d-harpoon', s(HARPOON.stick), 'it sticks'], ['d-harpoon', pct(HARPOON.open), 'of the armour is open'], ['d-harpoon', s(HARPOON.stop), 'the enemy stops']], ask: 'spear pin hold armor armour break boss', see: 'part:delivery:harpoon' },
     pull: { says: 'Throws enemies back up the road, or into the chasm. The heaviest do not move.', scene: 't:cannon:gravity > f:goblin', ask: 'push away toss cannot move ogre', see: 'el:gravity chasm heavy' },
     knockback: { ask: 'push back away', scene: 't:cannon:fire > f:goblin', see: 'pull chasm heavy' },
     rewind: { says: 'Arcane hits send an enemy back to where it stood a moment ago. It keeps its wounds.', scene: 't:bolt:arcane > f:orc', facts: [['e-arcane', `${VERB.rewindEvery}th`, 'hit does it'], ['prev', s(VERB.rewindSec), 'back'], ['e-arcane', 'Once', 'per enemy']], ask: 'time back teleport enemy went backwards', see: 'el:arcane trait:arcane' },
@@ -358,7 +359,7 @@ function build(): Page[] {
     if (cat === 'relic' || cat === 'ks' || cat === 'part') for (const t of termsIn(`${p.says} ${p.more.join(' ')}`)) if (t.startsWith('el:')) p.tags.add(t.slice(3));
     out.push(p);
   }
-  const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
+  const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:harpoon': 'harpoon|boss tower', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
   for (const p of out) if (firsts[p.id]) p.first = firsts[p.id];
   // what works together is found by playing: which exist and when one counts as found comes from the battle itself (sim/combos.ts)
   const list = combos();
