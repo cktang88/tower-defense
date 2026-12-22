@@ -117,7 +117,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
   meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
   harpoon:{ line: 'Strikes the toughest enemy with one huge blow, stops it and opens its armour', kws: ['armor', 'harpoon'] },
-  boulder:{ line: 'Lets a great stone roll along the road, faster downhill; it crushes, throws aside, and breaks on an enemy too heavy to throw', kws: ['area', 'knockback'] },
+  boulder:{ line: 'Sends a huge boulder down the road that hits every enemy in its way and breaks on a heavy enemy', kws: ['area', 'knockback'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
