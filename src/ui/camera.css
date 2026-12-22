@@ -1,6 +1,7 @@
 /* Camera control widget: rotate / zoom / reset, plus a one-line hint so orbiting is discoverable. */
 #camctl { position: fixed; top: 64px; right: 12px; display: flex; gap: 2px; align-items: center; z-index: 5; pointer-events: auto; }
 #camctl.hidden { display: none; }
+body:has(#help .pop) #camctl { display: none; } /* the small menu opens over them */
 #camctl .tog { min-width: 36px; font-size: 18px; line-height: 1; }
-#camctl .hint { margin-right: 6px; padding: 5px 10px; border-radius: 3px; background: rgba(12,9,6,0.72); font: 600 13px 'Cinzel', serif; color: #e8d9b5; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; opacity: 0.85; transition: opacity 1s; }
+#camctl .hint { margin-right: 6px; padding: 5px 10px; border-radius: 3px; background: rgba(12,9,6,0.72); font: 600 15px 'Alegreya Sans'; color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; opacity: 0.85; transition: opacity 1s; }
 #camctl .hint.fade { opacity: 0; }

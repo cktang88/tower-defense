@@ -19,7 +19,7 @@
 /* one bar a road, as long as its host */
 .lanes { margin: 0; font-size: 16px; line-height: 1.15; }
 .lane { display: grid; grid-template-columns: 76px 1fr 40px auto; gap: 0 7px; align-items: center; padding: 2px 0; }
-.lane > b { font-weight: 800; color: #3a1c08; white-space: nowrap; } .lane > b i { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--rc, #a32a1a); box-shadow: 0 0 0 1.5px #2c1a0c; text-align: center; font: 700 11px/18px 'Alegreya Sans'; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
+.lane > b { font-weight: 800; color: #3a1c08; white-space: nowrap; } .lane > b i { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--rc, #a32a1a); box-shadow: 0 0 0 1.5px #2c1a0c; text-align: center; font: 700 13px/18px 'Alegreya Sans'; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
 .lane.road-lit { background: #fff9; box-shadow: 0 0 0 3px #fff9, 0 0 0 5px var(--rc); border-radius: 2px; }
 .lane .host { height: 12px; border-radius: 2px; background: #b89f72; box-shadow: inset 0 0 0 1px #6b4a24; overflow: hidden; } .lane .host i { display: block; height: 100%; background: linear-gradient(#fff3, #0003), var(--rc, #a32a1a); }
 .lane .cnt { text-align: right; font-weight: 800; font-variant-numeric: lining-nums tabular-nums; }
