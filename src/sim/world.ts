@@ -96,7 +96,7 @@ interface PendingMeteor { x: number; z: number; t: number; damage: number; radiu
 interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number; /** counter-trait worn (World.eTrait) */ equip?: number }
 
 export interface RelicFlags {
-  capitalism: boolean; // +1% damage per 10 gold
+  capitalism: boolean; // +1% damage per 40 gold held, at most +50%
   shatterglass: boolean; // frozen deaths always shatter into 2x shards
   plague: boolean; // poison spreads full stacks
   chainReaction: boolean; // explosions 25% chance to echo
@@ -1351,12 +1351,6 @@ export class World implements HordeView {
   // =====================================================================
   // Damage pipeline
   // =====================================================================
-  private elementDamageMul(): number {
-    let m = 1;
-    if (this.relics.capitalism) m *= 1 + this.gold / 1000;
-    return m;
-  }
-
   /** share of the next hit that a shield-wall lets through; hurt() takes it and sets it back to 1 */
   private cover = 1;
   /** share of `element` that skin and gear stop on foe i, before armour */
@@ -1408,6 +1402,7 @@ export class World implements HordeView {
     if (this.eVuln[i] > 0) dmg *= 1.3;
     if (this.eCurse[i] > 0) dmg *= 1 + AFFLICT.curseAmp * this.eCurse[i]; // Hex: +6% per stack, from every source
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
+    if (this.relics.capitalism) dmg *= 1 + Math.min(0.5, this.gold / 4000);
     const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
     if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < phase) { if (W) W.dodged++; return 0; } // phased
     if (W) { W.raw += amount; W.hits++; }

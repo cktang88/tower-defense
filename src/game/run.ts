@@ -16,7 +16,7 @@ export interface RelicDef { id: string; name: string; icon: string; rarity: 0 | 
 export const nextCopy = (w: World, id: string) => { const n = w.relicCopies.get(id) ?? 0; w.relicCopies.set(id, n + 1); return Math.pow(0.5, n); };
 
 export const RELICS: RelicDef[] = [
-  { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: '+1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
+  { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: '+1% damage for every 40 gold you hold, at most +50%.', apply: (w) => { w.relics.capitalism = true; } },
   { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Triggers fire 50% more often, and bonus effects can set each other off 2 steps deeper.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
   { id: 'shatterglass', name: 'Shatterglass Heart', icon: '❆', rarity: 1, blurb: 'Every frozen enemy that dies bursts into 4 frost shards.', apply: (w) => { w.relics.shatterglass = true; } },
   { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'When a poisoned enemy dies, its poison jumps to those nearby at full strength.', apply: (w) => { w.relics.plague = true; } },
