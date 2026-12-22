@@ -23,12 +23,23 @@ export interface Engine {
   setWorld(map: MapData, biome: BiomeId): void;
   render(): void;
   resize(): void;
+  /** draw at this share of the full resolution (the interface is not affected) */
+  setScale(s: number): void;
+  /** is there anything to gain from a smaller scale? (it stops at one pixel per CSS pixel) */
+  canShrink(): boolean;
 }
 
-export async function createEngine(container: HTMLElement): Promise<Engine> {
-  const quality: Quality = flags.fast ? 'low' : (flags.quality as Quality) || 'high';
+/** Most pixels drawn: a 4K screen at full resolution is four times the work of 1080p for a difference nobody sees in play. */
+const MAX_PIXELS: Record<Quality, number> = { low: 2.1e6, high: 3.7e6, ultra: 8.4e6 };
+
+export async function createEngine(container: HTMLElement, wanted: string = 'high'): Promise<Engine> {
+  // three builds of the picture; the settings menu's finer steps move within them (perf/quality.ts)
+  const quality: Quality = flags.fast ? 'low' : flags.quality === 'low' ? 'low' : wanted === 'ultra' ? 'ultra' : 'high';
   const renderer = new THREE.WebGPURenderer({ antialias: quality !== 'low', forceWebGL: flags.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.5 : 1));
+  let scale = 1;
+  // never under one pixel per CSS pixel: thin far things shimmer below that
+  const ratio = () => Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.5 : 1, Math.sqrt(MAX_PIXELS[quality] / (innerWidth * innerHeight))) * scale);
+  renderer.setPixelRatio(ratio());
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -67,7 +78,10 @@ export async function createEngine(container: HTMLElement): Promise<Engine> {
       if (fx) fx.render();
       else renderer.render(scene, camera);
     },
+    canShrink: () => Math.min(devicePixelRatio, quality === 'ultra' ? 2 : 1.5) > 1.05,
+    setScale(s) { scale = s; renderer.setPixelRatio(ratio()); },
     resize() {
+      renderer.setPixelRatio(ratio());
       camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);

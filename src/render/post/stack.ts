@@ -46,6 +46,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private aoNode: N;
+  private aoBlur: N = null; private aoOn = true;
   private u = {
     projInv: null as N, camWorld: null as N, near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), fog: uniform(new THREE.Color(0x9a9488)),
@@ -92,8 +93,12 @@ export class PostStack {
     this.aoNode = aoN;
     const aoDen: N = denoise(aoN.getTextureNode(), depth, null as N, camera);
     aoDen.radius.value = 4;
+    // switched off, the last result stays bound and its strength is 0: no shader changes
+    const run = aoN.updateBefore.bind(aoN);
+    aoN.updateBefore = (f: N) => { if (this.aoOn) run(f); };
     const aoTex: N = rtt(aoDen.r, null, null, { resolutionScale: q.aoScale, depthBuffer: false } as N);
 
+    this.aoBlur = aoTex;
     this.roadTex = new THREE.DataTexture(new Uint16Array(ROAD_TEX_SIZE * ROAD_TEX_SIZE * 2), ROAD_TEX_SIZE, ROAD_TEX_SIZE, THREE.RGFormat, THREE.HalfFloatType);
     this.roadTex.needsUpdate = true;
     const road: N = texture(this.roadTex);
@@ -249,7 +254,7 @@ export class PostStack {
     const f = this.scene.fog as THREE.FogExp2 | null;
     if (f && (f as N).color) u.fog.value.copy(f.color);
     const D = this.debugU, d = this.debug;
-    D.ink.value = d.ink; D.ao.value = d.ao; D.road.value = d.road; D.grade.value = d.grade;
+    D.ink.value = d.ink; D.ao.value = this.aoOn ? d.ao : 0; D.road.value = d.road; D.grade.value = d.grade;
   }
 
   /** render (only used when rollshade's post is not driving the frame) */
@@ -257,6 +262,9 @@ export class PostStack {
     this.prepare();
     this.pipeline?.render();
   }
+
+  /** contact shading on or off, without rebuilding anything */
+  setAO(on: boolean): void { this.aoOn = on; this.aoBlur.autoUpdate = on; }
 
   get ownsFrame(): boolean { return this.pipeline !== null; }
 
