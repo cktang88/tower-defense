@@ -63,3 +63,16 @@ test('at most 8 guard events a tick, and the first explains itself once', () => 
   assert.equal(w.announcements.filter((a: string) => /Shield-wall/.test(a)).length, 1);
   assert.equal(TRAIT_BY_ID[TRAIT_BULWARK]!.name, 'Shield-wall');
 });
+test('a geared foe says it shrugged a hit off: once a second each, six a tick at most, never for its burn', () => {
+  const w = new World(generateMap(3), 3) as any;
+  const ids = Array.from({ length: 20 }, () => w.spawn(ENEMY_INDEX.goblin, 0, 0, 1000, 0, 1)); // wet-hides
+  const plain = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1000);
+  w.countCrowd(0); w.drain();
+  const cues = () => w.drain().events.filter((e: any) => e.t === 'resist').length;
+  w.hurt(plain, 10, 'fire', 0, false, 1); w.hurt(ids[0], 10, 'frost', 0, false, 1); w.hurt(ids[0], 10, 'fire', 0, false, 1, true);
+  assert.equal(cues(), 0);
+  w.hurt(ids[0], 10, 'fire', 0, false, 1); w.hurt(ids[0], 10, 'fire', 0, false, 1);
+  assert.equal(cues(), 1);
+  for (const i of ids) w.hurt(i, 10, 'fire', 0, false, 1);
+  assert.equal(cues(), 5);
+});

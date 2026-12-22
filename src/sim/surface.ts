@@ -54,6 +54,9 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
 };
 
+/** the plain word for each element, for warnings */
+export const ELEMENT_WORD: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Venom', arcane: 'Arcane', gold: 'Gold' };
+
 /** the one trait that answers a delivery, not an element: a tower shield against blasts */
 export const TRAIT_BULWARK = 8;
 /** and one that answers range: a smoking censer */

@@ -90,9 +90,12 @@ Gauss (lightning on an airborne foe slams it down) stays. The old Steam (+30% da
 ## Adaptation: visible counter-units
 
 When one element deals over 40% of a wave's damage, or its verb touches over 40% of the foes, part of the next wave
-arrives **equipped** against it: 30% of one road at first, half at most, always the road where that element worked
+arrives **equipped** against it: a sixth of one road in act 1, 30-40% in act 2, up to half in act 3, always the road where that element worked
 best. One road carries gear against one element, and in act 1 only one kind appears at a time. The preview names them,
-and towers can target Carriers first. An equipped foe takes 85% less damage from the element and ignores its verb.
+and towers can target Carriers first. An equipped foe takes 97% less damage from the element and ignores its verb.
+It was 85%, but late splash overkills a hundredfold: the bots never noticed the gear and one element won outright.
+At 97% a single element dies in acts 2-3 while a mix wins; at 100% it dies by wave 10. The wave panel says so in
+plain words and names an element that works.
 
 | Against | Carrier | What it does |
 |---|---|---|

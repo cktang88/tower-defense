@@ -8,7 +8,7 @@ import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
 import { recipeCost, compileRecipe } from '../sim/recipe';
-import { TRAITS } from '../sim/surface';
+import { ELEMENT_WORD, TRAITS } from '../sim/surface';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
@@ -41,6 +41,8 @@ export interface RunState {
   /** the menace of the wave last won: it widens this draft */
   menacePay: number;
   adapted: ElementId | null;
+  /** the player has been told what counter-gear is */
+  gearSeen?: boolean;
   essence: number;
   elitesKilled: number;
   endless: boolean;
@@ -172,7 +174,7 @@ export class Game {
     // counter-units against whatever the horde has adapted to
     const w = this.world;
     let equipped = false;
-    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0) { equipWave(plan, e, equipShare(w.adaptive[k]), w.equipRoad[k]); equipped = true; } });
+    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0) { equipWave(plan, e, equipShare(w.adaptive[k], plan.act), w.equipRoad[k]); equipped = true; } });
     const menace = this.run?.menace ?? 0;
     provoke(plan, menace, this.dominantGear());
     if (bounty > 0 || c !== 1 || equipped || menace > 0) refreshLanes(plan);
@@ -257,7 +259,11 @@ export class Game {
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     const adapted = adaptResistances(this.world);
     r.adapted = adapted;
-    if (adapted && !silent) this.toast(`The horde adapts: ${TRAITS[adapted].name} foes march next wave`, 'bad', 0);
+    if (adapted && !silent) {
+      // the first gear of a run is the lesson: say it once in full, then leave it to the wave panel
+      const first = !r.gearSeen; r.gearSeen = true;
+      this.toast(first ? `The horde has learnt to fear your ${ELEMENT_WORD[adapted]}. Some now march in ${TRAITS[adapted].name}: ${ELEMENT_WORD[adapted]} barely hurts them. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} foes march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
+    }
     r.menacePay = faced;
     r.essence += faced;
     r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
@@ -752,7 +758,7 @@ export class Game {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
-        adaptive: [...w.adaptive], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
+        gearSeen: r.gearSeen, adaptive: [...w.adaptive], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
@@ -776,7 +782,7 @@ export class Game {
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
-      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
+      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
       r.keystonesTaken = s.keystonesTaken ?? 0; r.ksDry = s.ksDry ?? 0; w.keystonePity = s.ksPity ?? 0;

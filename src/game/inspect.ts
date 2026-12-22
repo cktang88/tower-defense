@@ -102,7 +102,7 @@ export function resistances(w: World, i: number): { el: ElementId; base: number;
   return ALL_ELEMENTS.map((el, k) => {
     if (el === 'arcane') return { el, base: 0, adapt: 0, total: 0 };
     const base = d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
-    return { el, base, adapt, total: Math.min(0.85, base + adapt) };
+    return { el, base, adapt, total: adapt || Math.min(0.85, base) };
   });
 }
 

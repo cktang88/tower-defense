@@ -227,6 +227,8 @@ export class World implements HordeView {
   /** hp damage taken since spawn, its biggest single hit, and the per-element split (index i * 7 + ELEMENT_INDEX) */
   eDmgTaken = new Float32Array(MAX_ENEMIES); eBigHit = new Float32Array(MAX_ENEMIES);
   eDmgEl = new Float32Array(MAX_ENEMIES * 7);
+  /** render cue: world time a foe may next show `resist`, and how many were pushed this tick */
+  private eResistT = new Float32Array(MAX_ENEMIES); private resistFx = 0;
   /** heaviest hitter, Misra-Gries style (one counter): exact when one tower did most of the work */
   eTopTower = new Int32Array(MAX_ENEMIES); eTopW = new Float32Array(MAX_ENEMIES);
   /** warband key (same wave, kind, road and affixes) and the rift (path index) it came through */
@@ -383,7 +385,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHoldTick[i] = -1;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHoldTick[i] = -1; this.eResistT[i] = 0;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -1176,7 +1178,12 @@ export class World implements HordeView {
     let dmg = amount;
     if (element !== 'arcane') {
       // gear has no 85% ceiling: blasts that overkill a hundredfold never noticed one
-      const res = this.eTrait[i] === ELEMENT_INDEX[element] + 1 ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0);
+      const geared = this.eTrait[i] === ELEMENT_INDEX[element] + 1;
+      if (geared && !dot && this.resistFx < 6 && this.time >= this.eResistT[i]) {
+        this.resistFx++; this.eResistT[i] = this.time + 1;
+        this.events.push({ t: 'resist', x: this.eX[i], y: this.eY[i] + def.height * this.eScale[i], z: this.eZ[i], element });
+      }
+      const res = geared ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0);
       dmg *= 1 - res;
       if (!dot && element !== 'lightning') dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1)); // Longshot ignores armour
     }
@@ -1375,7 +1382,7 @@ export class World implements HordeView {
       if (sick && ENEMY_TYPES[this.eType[i]].mass < 8 && !this.off(4)) S.shed(k, this.eDose[i] * VERB.shed, VERB.plagueLife, this.eLastTower[i]);
     }
     this.infected = infected;
-    this.bulwarks = bulwarks; this.guardFx = 0;
+    this.bulwarks = bulwarks; this.guardFx = 0; this.resistFx = 0;
     this.groundLive = statues > 0 || S.active.length > 0;
     this.histClock += dt;
     if (this.histClock >= VERB.rewindSec / (HIST - 1)) {

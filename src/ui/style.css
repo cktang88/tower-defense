@@ -242,6 +242,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .menace { color: #8e1b1b !important; display: flex; gap: 5px; align-items: center; }
 .menace .gi { width: 18px; height: 18px; flex: none; }
 .lane small { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; font-size: 14px; line-height: 1.1; color: #1d4a5a; padding: 0 0 3px; }
+.lane small.gearwarn { color: #8e1b1b; font-size: 15px; padding: 3px 4px; margin: 2px 0; background: rgba(142, 27, 27, 0.12); border-radius: 3px; }
 .lane small .gi { flex: none; width: 16px; height: 16px; }
 .lane em .gi { width: 16px; height: 16px; }
 .foes-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; font-family: 'IM Fell English SC', serif; font-size: 15px; }

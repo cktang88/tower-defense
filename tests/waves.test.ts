@@ -1,13 +1,15 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { flightLines } from '../src/render/fx/flight';
 import { MAX_ASCENSION } from '../src/game/run';
+import { MASTERS } from '../src/game/meta';
+import { ALL_ELEMENTS, type ElementId } from '../src/sim/components';
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 2);
 
@@ -169,5 +171,27 @@ test('Menace: flawless waves call up more heavies in gear, up to a cap per act, 
     assert.equal(b.groups.filter((g) => g.kind === 'boss').length, a.groups.filter((g) => g.kind === 'boss').length);
     const geared = heavies(b).filter((g) => g.equip === 2).reduce((s, g) => s + g.count, 0), extra = count(b) - count(a);
     assert.ok(geared >= extra / 2 && geared <= extra / 2 + heavies(a).length, `half the ${extra} extras in gear: ${geared}`);
+  }
+});
+
+test('gear is learnt on a handful before it can end a run, and there is always something else to build', () => {
+  assert.ok(equipShare(0.1, 1) < 0.16 && equipShare(0.5, 1) <= 0.2, 'act 1 shows it');
+  assert.ok(equipShare(0.1, 2) < equipShare(0.5, 2) && equipShare(0.5, 2) <= 0.4);
+  assert.equal(equipShare(0.5, 3), 0.5);
+  for (const seed of SEEDS) for (const el of ['fire', 'frost', 'lightning'] as const) for (const road of [0, 1, 2]) {
+    const p = planWave(4, seed);
+    equipWave(p, el, equipShare(0.1, 1), road); refreshLanes(p);
+    assert.ok((p.lanes[road].equipped?.count ?? 0) <= 14, `wave 4 seed ${seed}: ${p.lanes[road].equipped?.count} geared foes`);
+  }
+  // every Master starts with an element the gear does not cover, whichever one they lean on
+  for (const m of MASTERS) {
+    const g = new Game();
+    g.newRun(5, { loadout: { master: m.id, pacts: [], keepsakes: [] } });
+    const has = (e: ElementId) => g.run.unlocked.has(`element:${e}`) && !g.run.banned.includes(`element:${e}`);
+    for (const el of ALL_ELEMENTS.filter(has)) {
+      const p = planWave(9, 5, 0, g.map.paths.length);
+      equipWave(p, el, 0.4, 0); refreshLanes(p);
+      for (const l of p.lanes.filter((q) => q.equipped)) assert.ok(answersTo(p, { ...l, theme: null, kind: null }, has).length > 0, `${m.id} leaning on ${el} has no second element`);
+    }
   }
 });

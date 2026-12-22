@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { generateMap } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
+import { VERB } from '../src/sim/surface';
 import { planWave, launchWave } from '../src/sim/waves';
 import { pickEnemy, rayToSegment, kin, damageTaken, resistances, statuses, vitals, notableEnemies, visualSize, type Ray } from '../src/game/inspect';
 
@@ -136,7 +137,7 @@ test('read-outs: resistances include the counter-trait and cap, statuses carry t
   const i = place(w, ENEMY_INDEX.skeleton, 0, 0);
   w.eTrait[i] = 2; // spiked against frost
   const res = resistances(w, i);
-  assert.equal(res.find((r) => r.el === 'frost')!.total, 0.85);
+  assert.equal(res.find((r) => r.el === 'frost')!.total, VERB.traitResist);
   assert.equal(res.find((r) => r.el === 'arcane')!.total, 0);
   w.eBurn[i] = 2; w.eBurnDps[i] = 12; w.eChill[i] = 3; w.eVuln[i] = 1.5;
   const st = statuses(w, i).map((s) => s.id);

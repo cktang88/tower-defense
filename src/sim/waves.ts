@@ -402,8 +402,17 @@ export function equipWave(plan: WavePlan, element: ElementId, share: number, pat
   }
   plan.groups = out;
 }
-/** how much of its road an adapted element's counter-units make up: 30% at first, half at most */
-export const equipShare = (adapted: number) => Math.min(0.5, 0.2 + adapted);
+/**
+ * How much of its road an adapted element's counter-units make up. Act 1 shows the idea on a handful (15%, a fifth at
+ * most), act 2 asks for a second element (30-40%), act 3 insists (35-50%).
+ */
+export const equipShare = (adapted: number, act = 3) => (act <= 1 ? Math.min(0.2, 0.1 + adapted * 0.5) : act === 2 ? Math.min(0.4, 0.2 + adapted) : Math.min(0.5, 0.25 + adapted));
+
+/** what to build beside a geared road: elements you hold that nothing in this wave is geared against, those its theme does not shrug off first */
+export function answersTo(plan: WavePlan, lane: LanePlan, has: (e: ElementId) => boolean): ElementId[] {
+  const geared = new Set(plan.lanes.map((l) => l.equipped?.element)), dull = new Set(laneResists(lane));
+  return ALL_ELEMENTS.filter((e) => has(e) && !geared.has(e) && !dull.has(e) && e !== 'gold').slice(0, 2);
+}
 
 /**
  * The horde adapts to the element that did the most to it last wave: the larger of its share of the damage and its
