@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 
 /** The default gameplay camera: 56° pitch, 120 m away, 50° vertical FOV, 720 px tall. */
 export function gameplayCamera(target = new THREE.Vector3(), dist = 120, pitch = 0.98, yaw = 0, aspect = 16 / 9) {
-  const cam = new THREE.PerspectiveCamera(50, aspect, 0.5, 2000);
+  const cam = new THREE.PerspectiveCamera(38, aspect, 0.5, 2000); // the lens of src/render/engine.ts
   cam.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   return cam;
