@@ -43,6 +43,9 @@ if (mode.startsWith('mono-')) {
 }
 const { Spammer } = await import('./spammer.mts');
 const spam = /^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g, mode) : null;
+// DUMP=<name> keeps the save of every wave (<name>-15.json); FROM=<file> goes on from one, so a late act can be tried alone
+const { readFileSync, writeFileSync } = await import('node:fs');
+if (process.env.FROM) { const s = JSON.parse(readFileSync(process.env.FROM, 'utf8')); Object.assign(store, s.store); if (!g.loadSave()) throw new Error('that save does not load'); if (spam && s.kinds) spam.kinds = s.kinds; }
 if (spam) console.log('KINDS', spam.kinds.map((k) => `${k.d}/${k.e}`).join(' '));
 // candidate spots scored by path coverage
 const { DELIVERIES } = await import('../../src/sim/components');
@@ -119,8 +122,10 @@ function cast() {
   }
 }
 let steps = 0;
+const from = g.run.wave;
 while (steps++ < 5e6) {
   const r = g.run;
+  if (process.env.WAVES && r.phase !== 'wave' && r.wave >= from + Number(process.env.WAVES)) break; // so many waves and no more
   if (r.phase === 'victory' || r.phase === 'defeat') break;
   if (spam && r.phase === 'build' && r.keystoneOffer) { spam.keystone(); continue; }
   if (spam && r.phase === 'draft') { spam.draft(); continue; }
@@ -152,11 +157,12 @@ while (steps++ < 5e6) {
     const tools = mode === 'smart' || !!process.env.TOOLS; // a careful player uses the walls and powers too
     if (tools) walls();
     g.startWave();
+    if (process.env.DUMP) writeFileSync(`${process.env.DUMP}-${r.wave}.json`, JSON.stringify({ store, kinds: spam?.kinds }));
     g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;
     let t = 0;
     let sulk = !!process.env.SANDBAG && g.run.wave > 7 && g.run.wave % Number(process.env.SANDBAG) === 0 && !g.run.plan.boss;
     // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
-    let reach = 0, tick = 0;
+    let reach = 0, tick = 0, arrived = 0, last = 0, who = ''; // when the last enemy had come, when the last ones began to run, and who was in it
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
@@ -165,9 +171,16 @@ while (steps++ < 5e6) {
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
+      if (!arrived && !(g.world as any).spawnQueue.length) arrived = t;
+      if (!last && g.world.run > 0) { last = t; const w = g.world as any, c: Record<string, number> = {}; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { const k = ENEMY_TYPES[w.eType[i]].kind; c[k] = (c[k] ?? 0) + 1; } who = Object.entries(c).map(([k, n]) => `${k}:${n}`).join(','); }
+      if (process.env.TAIL && tick % 400 === 0) { // every 10 s: who is left, how far along, and what holds them
+        const w = g.world as any, k: Record<string, number> = {}; let n = 0, far = 0, ice = 0, stun = 0, air = 0, chill = 0, wall = 0, still = 0;
+        for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { n++; const id = ENEMY_TYPES[w.eType[i]].kind; k[id] = (k[id] ?? 0) + 1; if (w.ePath[i] >= 0) far += w.eS[i] / g.map.paths[w.ePath[i]].length; ice += Number(w.eFrozen[i] > 0); stun += Number(w.eStun[i] > 0); air += Number(w.eAir[i] > 0); chill += w.eChill[i]; still += Number(Math.hypot(w.eVx[i], w.eVz[i]) < 0.8); wall += Number(w.barricades.some((b: any) => (b.x - w.eX[i]) ** 2 + (b.z - w.eZ[i]) ** 2 < 25)); }
+        if (n) console.log(`  w${g.run.wave} ${t.toFixed(0)}s n=${n} run=${w.run.toFixed(2)} along=${(far / n).toFixed(2)} still=${still} frozen=${ice} stunned=${stun} flying=${air} chill=${(chill / n).toFixed(1)} atwall=${wall} walls=${w.barricades.length} ${JSON.stringify(k)}`);
+      }
       if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
-    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
+    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s arrived=${arrived.toFixed(0)} last=${last.toFixed(0)}(${who}) kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
       for (let i=0;i<w.eCount;i++) if (w.eAlive[i]) log.push(`  #${i} type=${w.eType[i]} x=${w.eX[i].toFixed(1)} y=${w.eY[i].toFixed(1)} z=${w.eZ[i].toFixed(1)} hp=${w.eHp[i].toFixed(0)}/${w.eMaxHp[i].toFixed(0)} air=${w.eAir[i]} buried=${w.eBuried[i]} path=${w.ePath[i]} s=${w.eS[i].toFixed(1)} stun=${w.eStun[i].toFixed(1)} held=${w.eHeld[i].toFixed(1)} dying=${w.eDying[i]} speed=${w.eSpeed[i].toFixed(2)} vy=${w.eVy[i].toFixed(2)}`);
       break; }
@@ -184,4 +197,7 @@ console.log(log.join('\n'));
 }
 if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN} torched=${g.world.strata.torched} blown=${g.world.strata.blown} (${g.world.strata.blownHits} hit)`);
 console.log('GOLEM', JSON.stringify((g.world.hero as any).run ?? {}));
+{ // what the Goals count, and the Essence of the run
+  const d = (g as any).tally(g.run.phase === 'victory'); console.log('GOALS', `gold=${Math.round(d.gold)} damage=${(d.damage / 1e6).toFixed(1)}M keystones=${d.keystones} kills=${d.kills} champions=${d.champions} essence=${g.run.essence}`);
+}
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

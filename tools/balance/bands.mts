@@ -15,9 +15,9 @@ const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ?
 for (const d of only as DeliveryId[]) {
   const rnd = mulberry32(5), pick = <T,>(a: readonly T[]) => a[(rnd() * a.length) | 0];
   const pool = ALL_MODS.filter((m) => !INERT[m]?.[d] && m !== 'resonator' && m !== 'shatter'), empty: Recipe = { delivery: d, element, mods: [], when: 'none', what: 'nova' };
-  const bare = [measure({ r: empty, level: 10 }, false, 60, 4), measure({ r: empty, level: 10 }, true, 20, 4)];
+  const bare = [measure({ r: empty, level: 10 }, false, 60, 8), measure({ r: empty, level: 10 }, true, 24, 8)];
   for (const full of [false, true]) for (const crowd of [false, true]) {
-    const score = (b: Build) => measure(b, crowd, crowd ? 8 : 24, 4);
+    const score = (b: Build) => measure(b, crowd, 24, 8);
     let best: Build = { r: { ...empty, mods: Array.from({ length: 7 }, () => pick(pool)) }, level: 10, ...(full ? { specs: [0, 1, 2].map((t) => pick(specsForTier(t, d)).id), cores: [] } : {}) }, v = score(best);
     for (let k = 0; k < tries; k++) {
       const b = structuredClone(best), roll = rnd();

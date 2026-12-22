@@ -38,8 +38,8 @@ const MAX_FAMILIARS = 500;
  * every doubling is worth about a third of that reach. A gun or a beam is made for one enemy at a time and has half the reach.
  */
 const REACH = 3, REACH_ONE = 1.5, SPREAD = 0.5, SPREAD_ONE = 0.2;
-/** the last tenth of a wave marches this much faster */
-const HURRY = 1.8;
+/** when three in ten are left, the rest begin to run: faster the fewer they are, up to this much faster, and slows hold them only half as well. A Warlord speeds up less */
+const HURRY = 1.4, HURRY_AT = 0.3, HURRY_BOSS = 0.2;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
 const BRIDGE_GRACE = 5;
 /** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
@@ -376,7 +376,7 @@ export class World implements HordeView {
   waveDamage = newDmgRecord();
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   /** how many the wave had at its fullest, and whether its last tenth now runs: nobody waits for one ogre */
-  private host = 0; hurry = false;
+  private host = 0; /** 0 while the horde is whole, up to 1 as the last ones run */ run = 0; /** 1 for a horde of a thousand and more; the last of a small wave start later and run less */ private big = 0;
   spawnClock = 0;
   essenceDrops = 0; // elites slain this wave (essence for the meta layer)
   coreDrops: { id: string; x: number; z: number }[] = []; // Keystone finds for the game layer (rare, pity-timed)
@@ -540,8 +540,8 @@ export class World implements HordeView {
       if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
 
       // ---- marching ----
-      const slow = Math.min(0.65, this.eChill[i] * 0.13) * slowFelt(def.kind, aff);
-      let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1) * (this.hurry && def.kind !== 'boss' ? HURRY : 1); // a dragged-down flyer trudges
+      const slow = Math.min(0.65, this.eChill[i] * 0.13) * slowFelt(def.kind, aff) * (def.kind === 'boss' ? 1 : 1 - this.big * this.run / 2);
+      let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1) * (1 + this.run * (def.kind === 'boss' ? HURRY_BOSS * this.big : 0.8 + (HURRY - 0.8) * this.big)); // a dragged-down flyer trudges
       if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
       let tx: number, tz: number;
       if (this.ePath[i] < 0) {
@@ -704,7 +704,7 @@ export class World implements HordeView {
         const fx = b.fx, fz = b.fz;
         const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
         if (Math.abs(u) > WALL_HALF || v < -1.6 || v > 0.4) continue;
-        if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
+        if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * (def.kind === 'boss' ? 1 : 1 + this.big * this.run) * dt; // only ~10 can swing at once
         if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
         b.hitT = 0.15;
         blocked = true;
@@ -3920,7 +3920,10 @@ export class World implements HordeView {
     // spawnQueue is sorted by time DESCENDING so the next order is popped from the end in O(1)
     const q = this.spawnQueue;
     if (q.length) this.host = Math.max(this.host, this.aliveCount + q.length);
-    this.hurry = !q.length && this.host > 0 && this.aliveCount <= Math.max(4, this.host * 0.1);
+    const left = this.host > 0 && !q.length ? this.aliveCount / this.host : 1;
+    this.big = Math.min(1, this.host / 1000);
+    const from = 0.1 + (HURRY_AT - 0.1) * this.big;
+    this.run = left < from ? 1 - left / from : 0;
     if (!q.length && !this.aliveCount) this.host = 0;
     while (q.length && q[q.length - 1].at <= this.spawnClock) {
       const o = q.pop()!;

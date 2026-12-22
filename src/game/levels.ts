@@ -184,8 +184,8 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 1.6, gives: ['frost'] },
       { foes: [['orc', 24, 0, 0, 4, RUNS]], pay: 120, hp: 3.3, gives: ['zero'], mana: 180 },
-      { foes: [['orc', 34, 0, 0, 4, RUNS]], pay: 120, hp: 4.9, mana: 180 },
-      { foes: [['orc', 50, 0, 0, 5, RUNS]], pay: 120, hp: 6, mana: 180 },
+      { foes: [['orc', 34, 0, 0, 4, RUNS]], pay: 120, hp: 5.2, mana: 180 },
+      { foes: [['orc', 50, 0, 0, 5, RUNS]], pay: 120, hp: 6.6, mana: 180 },
     ],
     hints: [
       { when: 'aim:zero', text: 'Click the middle of the crowd.' },

@@ -33,11 +33,13 @@ function gearLine(g: Game, plan: WavePlan, l: WavePlan['lanes'][number], tag: 's
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
+  const big = plan.groups.reduce((n, q) => n + (q.kind === 'juggernaut' ? q.count : 0), 0); // what ends most late runs
+  const heavy = big < 4 ? '' : `<div class="gearwarn">${icon('shield')}<span>${big} juggernauts. <b>Small hits do not get through their armour.</b> Have a tower that hits one enemy hard.</span></div>`;
   const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
-  if (geared) return gearLine(g, plan, geared, 'div');
+  if (geared) return heavy + gearLine(g, plan, geared, 'div');
   const fly = plan.lanes.reduce((s, l) => s + l.fliers, 0), guns = g.world.towers.filter((t) => t.recipe.delivery !== 'prism');
   if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>`;
-  return '';
+  return heavy;
 }
 
 /** `live`: numbers that change without a redraw */

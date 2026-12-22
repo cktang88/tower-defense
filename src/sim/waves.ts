@@ -60,7 +60,7 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Crowds of weak enemies: use chains and blasts.' },
   bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead resist poison and ignore burning roads: blast or shock them.' },
   wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Flyers over the cliffs, nearly fire-proof, out of reach of golem and militia: shock them, or drag them down with gravity.' },
-  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
+  iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.02 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
   // a phalanx: one legionary in four carries a tower shield (TRAIT_BULWARK), so blast towers need a partner here.
   // Bearers must be the kind they cover: a horde of goblins outruns brutes with shields
   wall:  { name: 'Shield-wall',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'A phalanx: blasts from the front die on its shields. Snipe, rail or beam the bearers, or strike from behind.' },
@@ -173,7 +173,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const weightSum = roster.reduce((s, r) => s + r[1], 0);
   const groups: WavePlan['groups'] = [];
   // seconds over which the wave arrives: tight early (a swarm, not a trickle), longer for the big hordes
-  const duration = 16 + Math.min(40, Math.sqrt(total) * 0.8);
+  const duration = 16 + Math.min(n > 14 ? 26 : 40, Math.sqrt(total) * 0.8);
   let elites = 0;
   // the main thrust: one road carries half of the horde, so an evenly spread defence springs a leak
   const main = Math.floor(rnd() * roads);
@@ -183,7 +183,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const pool = (Object.keys(LANE_THEMES) as LaneThemeId[]).filter((id) => LANE_THEMES[id].act <= act && !held.has(id) && ((id !== 'iron' && id !== 'wall') || n >= 5));
   const pick = () => pool[Math.floor(rnd() * pool.length)];
   // surge waves (2nd and 5th of each act) bring well over the curve's bodies; act 3's roads have no room left for it
-  const surge = inAct % 3 === 2 && !boss ? (act >= 3 ? 1.15 : 1.7) : 1;
+  const surge = inAct % 3 === 2 && !boss ? (act >= 3 ? 1 : 1.7) : 1;
   const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
   const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
   const allRoads = laneTheme.map((_, p) => p);
@@ -275,7 +275,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   // the siege column: ogres from act 2, juggernauts from act 3, strung out behind the main thrust. Splash and throws
   // are measured against crowds; these are too heavy to throw and too few to splash, so somebody has to shoot them
   if (n >= 8 && !boss) {
-    const column: [EnemyKind, number][] = [['ogre', Math.round(1 + (n - 8) * 0.7)], ['juggernaut', n >= 13 ? Math.round((n - 10) * 0.35) : 0]];
+    const column: [EnemyKind, number][] = [['ogre', Math.round(1 + (n - 8) * 0.7)], ['juggernaut', n >= 13 ? Math.round((n - 10) * 0.25) : 0]];
     for (const [kind, c] of column) if (c > 0) groups.push({ kind, count: c, affix: 0, path: main, start: duration * 0.3, interval: (duration * 0.5) / c, siege: true });
   }
   // elites: Diablo-style champion packs
@@ -291,10 +291,10 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   }
   if (boss) {
     const bp = Math.floor(rnd() * roads);
-    const at = duration * 0.25;
+    const at = duration * 0.1;
     // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
-    // 40 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
-    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [0.8, 1.4, 3.6][act - 1] });
+    // 30 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [0.8, 1.4, 2.8][act - 1] });
     // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
     // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
     groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });
@@ -317,7 +317,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   for (const p of allRoads) if (laneTheme[p] === 'smoke') shield(p, ['goblin'], 1 / 10, TRAIT_CENSER);
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
   // the slow ones set out early, so that a wave ends with a fight and not with a long wait for them
-  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2) { g.start *= 0.3; g.interval *= 0.6; }
+  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2) { g.start *= 0.15; g.interval *= 0.4; }
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
   const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
@@ -344,7 +344,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
 /**
  * Menace: the horde answers dominance, and pays for it. Each wave cleared without a leak raises it by one, up to the
  * act's cap; it only falls when a wave costs a fifth of the Heart, so leaking on purpose never pays. Each point
- * multiplies the ogres and champions (not juggernauts: 15 lives a leak is a cliff, not a slope) and earns Essence and
+ * multiplies the ogres and champions (not juggernauts: those are a cliff, not a slope) and earns Essence and
  * wider drafts. Bodies, speed and plain
  * hp barely touch a strong build (they feed splash and shatter), and builds differ in power a thousandfold, so no
  * fixed curve can press all of them. Broken combos stay broken; they meet the Warlord's best.

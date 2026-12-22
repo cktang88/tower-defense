@@ -213,3 +213,18 @@ test('gear is learnt on a handful before it can end a run, and there is always s
     }
   }
 });
+
+test('the last three in ten of a wave run, faster the fewer they are, and cold holds them half as well', () => {
+  const pace = (left: number, chill = 0) => {
+    const w = new World(generateMap(3), 3); w.heroEnabled = false;
+    const ids = Array.from({ length: 400 }, (_, k) => w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 20 + k * 0.15));
+    (w as any).host = 1000; // of a thousand
+    for (const i of ids.slice(left)) w.hurt(i, 1e9, 'arcane', 0, false, 0);
+    const i = ids[0]; for (let k = 0; k < 40; k++) { w.eChill[i] = chill; w.tick(1 / 40); }
+    const from = w.eS[i]; for (let k = 0; k < 80; k++) { w.eChill[i] = chill; w.tick(1 / 40); }
+    return (w.eS[i] - from) / 2;
+  };
+  const whole = pace(400), few = pace(100), last = pace(1);
+  assert.ok(few > whole * 1.4 && last > few * 1.2 && last < whole * 2.6, `whole ${whole.toFixed(1)}, 100 left ${few.toFixed(1)}, last ${last.toFixed(1)} m/s`);
+  assert.ok(pace(1, 9) / last > 0.6 && pace(400, 9) / whole < 0.4, `chilled: ${(pace(1, 9) / last).toFixed(2)} of its pace at the end, ${(pace(400, 9) / whole).toFixed(2)} before`);
+});
