@@ -72,7 +72,7 @@ const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
 const RIME = hex(0xa8c8dc);
 const COIN: RGB = [1.0, 0.5, 0.06];
-const METAL = hex(0x6a6664);
+const METAL = hex(0x6a6664), STEEL = hex(0xd8dde4);
 const rnd = Math.random;
 const BEAM_PTS = 48;
 // fixed colours (sRGB intent, converted once)
@@ -317,7 +317,7 @@ export class FxRenderer {
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];
-      this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element);
+      this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element, false, !!n.dull);
     }
 
     this.drawTracers(dt);
@@ -640,6 +640,7 @@ export class FxRenderer {
   private event(e: FxEvent) {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
+      case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
       case 'explode': return this.explode(e.x, e.y, e.z, e.element, e.radius);
       case 'arc': {
         const L = LOOK[e.element];
@@ -753,6 +754,15 @@ export class FxRenderer {
     } else if (!this.hitGate(x, z, crit ? 0.03 : 0.07)) return;
     const i0 = this.iMul; this.iMul = this.loadMul() * (this.bossN ? this.bossDim(x, z, 0) : 1);
     try { this.hitBody(x, y, z, el, size, crit); } finally { this.iMul = i0; }
+  }
+
+  /** a blow on armour. Most of it stopped: a few dull chips and a grey spark. Through it: steel splinters fly and a clean white crack */
+  private onArmour(x: number, y: number, z: number, through: boolean) {
+    if (this.admit(x, y, z, 2, 0.4) <= 0.15) return;
+    if (through) {
+      this.burst(this.alpha, x, y, z, 7, 4, 9, 0.9, 0.4, 0.8, 0.26, 0.12, 20, 1, STEEL, 1, ALPHA.CHUNK, 0, y - 2);
+      this.burst(this.add, x, y, z, 6, 7, 15, 0.5, 0.12, 0.26, 0.13, 0.03, 12, 3, STEEL, 1.5, ADD.STREAK, 0.04);
+    } else this.burst(this.alpha, x, y, z, 4, 2, 5, 0.5, 0.25, 0.45, 0.16, 0.08, 18, 1, METAL, 1, ALPHA.CHUNK, 0, y - 1.5);
   }
 
   private hitBody(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {

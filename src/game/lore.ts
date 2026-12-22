@@ -29,7 +29,7 @@ export const LORE: Record<EnemyKind, Lore> = {
     title: 'Tusk Brute of the Tuskhold',
     line: '“Tusk Brutes wear their armour the way other folk wear grudges: thick, rusted and never taken off.”',
     entry: 'Bred in the Tuskhold war-camps on raw meat and worse philosophy, a Brute learns early that a plate of iron settles most arguments. '
-      + 'Flat armour turns aside every pebble of a machine-gun burst; it is the big, slow, honest blows that get through.',
+      + 'The plate takes its third of every blow, great or small; only lightning, fire and a good sharp point do not care.',
     counsel: 'Few heavy hits beat many light ones. Cannons, beams and arcane ignore what pellets cannot.',
     home: 'tuskhold',
   },

@@ -6,7 +6,7 @@ import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, heroDamage, heroMaxHp, PUNCH, SLAM_REACH, ARMS, GRIP, KIN, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
-import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
+import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
 import { BOULDER_ON } from './components';
 import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach } from './recipe';
@@ -229,6 +229,8 @@ export class World implements HordeView {
   eLastEl = new Uint8Array(MAX_ENEMIES);
   eLastTower = new Int32Array(MAX_ENEMIES);
   eDmgAcc = new Float32Array(MAX_ENEMIES); eDmgT = new Float32Array(MAX_ENEMIES); eDmgCrit = new Uint8Array(MAX_ENEMIES);
+  /** damage armour kept off since the last number: where it is more than what got through, the number is grey */
+  eDmgStop = new Float32Array(MAX_ENEMIES);
   eGoldMul = new Float32Array(MAX_ENEMIES);
   eStuck = new Float32Array(MAX_ENEMIES); // seconds without forward progress (watchdog)
   eBestS = new Float32Array(MAX_ENEMIES);
@@ -273,6 +275,7 @@ export class World implements HordeView {
   eDmgEl = new Float32Array(MAX_ENEMIES * 7);
   /** render cue: world time a foe may next show `resist`, and how many were pushed this tick */
   private eResistT = new Float32Array(MAX_ENEMIES); private resistFx = 0;
+  private eClankT = new Float32Array(MAX_ENEMIES); private clankFx = 0;
   /** heaviest hitter, Misra-Gries style (one counter): exact when one tower did most of the work */
   eTopTower = new Int32Array(MAX_ENEMIES); eTopW = new Float32Array(MAX_ENEMIES);
   /** warband key (same wave, kind, road and affixes) and the rift (path index) it came through */
@@ -457,18 +460,18 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHolds[i] = 0; this.eRested[i] = 0; this.eHoldTick[i] = -1; this.eResistT[i] = 0;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHolds[i] = 0; this.eRested[i] = 0; this.eHoldTick[i] = -1; this.eResistT[i] = 0; this.eClankT[i] = 0;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
     this.eTimer[i] = this.rnd() * 3;
     this.eAffixT[i] = this.eTimer[i];
     this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2) * this.diff.speed;
-    this.eArmor[i] = def.armor * (affix & AFFIX.champion ? 1.5 : 1);
+    this.eArmor[i] = armorShare(def, (affix & AFFIX.champion) !== 0);
     this.eHeld[i] = 0;
     this.eFx[i] = 0;
     this.eLastTower[i] = -1; this.led.clear(i);
-    this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
+    this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0; this.eDmgStop[i] = 0;
     this.eGoldMul[i] = 1;
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0;
@@ -1597,7 +1600,17 @@ export class World implements HordeView {
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
     else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
     const bare = dmg;
-    if (!dot && element !== 'lightning') dmg -= this.eArmor[i] * (this.eHook[i] > 0 ? 1 - this.eOpen[i] : 1) * (tower ? 1 - tower.stats.armorPierce : 1); // Longshot ignores armour, a beam burns through it
+    if (tower && !dot && element !== 'lightning' && this.eArmor[i] > 0) { // Longshot ignores armour, a beam burns through it
+      const stops = this.armorAgainst(i, tower.stats);
+      dmg *= 1 - stops;
+      this.eDmgStop[i] += bare - dmg;
+      // a dull clank where armour takes most of the blow, a clear crack where something got it out of the way
+      const cue = stops >= 0.45 ? 1 : this.eArmor[i] >= 0.3 && stops <= this.eArmor[i] * 0.6 ? 2 : 0;
+      if (cue && this.clankFx < 4 && this.time >= this.eClankT[i]) {
+        this.clankFx++; this.eClankT[i] = this.time + 0.5;
+        this.events.push({ t: 'armour', x: this.eX[i], y: this.hitY(i), z: this.eZ[i], through: cue === 2 });
+      }
+    }
     const least = whole * reach * (1 - MAX_RESIST);
     dmg = Math.max(dmg, least);
     const plain = dmg;
@@ -1661,7 +1674,7 @@ export class World implements HordeView {
     const every = A && A.catalyst ? (s.catalystEvery ? Math.min(s.catalystEvery, A.catalyst) : A.catalyst) : s.catalystEvery;
     if (s.shred > 0 && this.eArmor[i] > 0) { // Spin-Up: rounds chip armour off for good, down to half of what it wore
       const half = this.armorOf(i) * AFFLICT.shredKeep;
-      if (this.eArmor[i] > half) this.eArmor[i] = Math.max(half, this.eArmor[i] - s.shred);
+      if (this.eArmor[i] > half) this.eArmor[i] = Math.max(half, this.eArmor[i] - s.shred * AFFLICT.shred);
     }
     if (bleed > 0) {
       if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
@@ -1682,7 +1695,11 @@ export class World implements HordeView {
   }
 
   /** the armour it marched in with */
-  private armorOf(i: number) { return ENEMY_TYPES[this.eType[i]].armor * (this.eAffix[i] & AFFIX.champion ? 1.5 : 1); }
+  private armorOf(i: number) { return armorShare(ENEMY_TYPES[this.eType[i]], (this.eAffix[i] & AFFIX.champion) !== 0); }
+  /** share of this tower's direct hits that armour stops on foe i, after everything that ignores or opens armour. Spells, the Golem and militia strike past it */
+  armorAgainst(i: number, s: { armorPierce: number }): number { return this.eArmor[i] * (this.eHook[i] > 0 ? 1 - this.eOpen[i] : 1) * (1 - s.armorPierce); }
+  /** the share of this tower's hit that armour lets through */
+  getsThrough(t: Tower, i: number) { return t.recipe.element === 'lightning' || t.recipe.delivery === 'beam' ? 1 : 1 - this.armorAgainst(i, t.stats); }
 
   /** Bleed, Curse and Catalyst on beams: each quarter-second of beam counts as one hit of that much damage */
   private beamAfflict(i: number, t: Tower, hit: number) {
@@ -1833,7 +1850,7 @@ export class World implements HordeView {
       if (sick && ENEMY_TYPES[this.eType[i]].mass < 8 && !this.off(4)) S.shed(k, this.eDose[i] * VERB.shed, VERB.plagueLife, this.eLastTower[i], this.led.venomBy[i]);
     }
     this.infected = infected;
-    this.bulwarks = bulwarks; this.guardFx = 0; this.resistFx = 0;
+    this.bulwarks = bulwarks; this.guardFx = 0; this.resistFx = 0; this.clankFx = 0;
     this.groundLive = statues > 0 || S.active.length > 0;
     this.histClock += dt;
     if (this.histClock >= VERB.rewindSec / (HIST - 1)) {
@@ -2297,7 +2314,7 @@ export class World implements HordeView {
     }
     // flush damage number
     if (this.eDmgAcc[i] > 0 && this.numbers.length < 300) {
-      this.numbers.push({ x, y: y + def.height * this.eScale[i], z, amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element });
+      this.numbers.push({ x, y: y + def.height * this.eScale[i], z, amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], dull: this.eDmgStop[i] > this.eDmgAcc[i], element });
     }
     this.eDmgAcc[i] = 0;
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
@@ -4314,8 +4331,8 @@ export class World implements HordeView {
       if (!this.eAlive[i] || this.eDmgAcc[i] <= 0) continue;
       this.eDmgT[i] += dt;
       if (this.eDmgT[i] >= 0.3) {
-        if (this.numbers.length < 300) this.numbers.push({ x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * this.eScale[i], z: this.eZ[i], amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], element: ELEMENT_IDS[this.eLastEl[i]] });
-        this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0;
+        if (this.numbers.length < 300) this.numbers.push({ x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * this.eScale[i], z: this.eZ[i], amount: this.eDmgAcc[i], crit: !!this.eDmgCrit[i], dull: this.eDmgStop[i] > this.eDmgAcc[i], element: ELEMENT_IDS[this.eLastEl[i]] });
+        this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0; this.eDmgStop[i] = 0;
       }
     }
     if (this.aliveCount > this.stats.maxOnScreen) this.stats.maxOnScreen = this.aliveCount;
@@ -4363,7 +4380,7 @@ export class World implements HordeView {
     for (const [type, path, affix, trait, lord, buried, phase, s, hp, max, shield, x, z, speed, armor, carry] of all) {
       const i = this.spawn(type, Math.max(0, path), affix, 1, s, trait);
       if (i < 0) return;
-      this.eMaxHp[i] = max; this.eHp[i] = Math.max(0.01, hp); this.eShield[i] = shield; this.eX[i] = x; this.eZ[i] = z; this.eSpeed[i] = speed; this.eArmor[i] = armor;
+      this.eMaxHp[i] = max; this.eHp[i] = Math.max(0.01, hp); this.eShield[i] = shield; this.eX[i] = x; this.eZ[i] = z; this.eSpeed[i] = speed; this.eArmor[i] = armor < 1 ? Math.min(this.armorOf(i), armor) : this.armorOf(i); // a save from when armour was a flat number
       this.eBuried[i] = buried; this.ePhase[i] = phase; this.eCarry[i] = carry;
       if (lord) this.lords.add(this.eSerial[i]);
     }

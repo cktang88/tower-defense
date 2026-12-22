@@ -64,10 +64,11 @@ test('damage ledger: totals, per-element split, biggest hit and top tower match 
   const i = place(w, ENEMY_INDEX.ogre, 0, 0);
   w.eHp[i] = w.eMaxHp[i] = 1e6; w.eShield[i] = 0;
   w.inspect(i);
+  const by = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, 0, 60).id; // spells pass armour, towers do not
   let dealt = 0;
-  dealt += w.hurt(i, 300, 'fire', 0, false, 0);
-  dealt += w.hurt(i, 40, 'frost', 0, false, 0);
-  const big = w.hurt(i, 900, 'arcane', 0, false, 0); dealt += big;
+  dealt += w.hurt(i, 300, 'fire', by, false, 0);
+  dealt += w.hurt(i, 40, 'frost', by, false, 0);
+  const big = w.hurt(i, 1800, 'arcane', by, false, 0); dealt += big;
   const d = damageTaken(w, i);
   assert.ok(Math.abs(d.total - dealt) < 1e-3);
   assert.equal(d.byEl[0].el, 'arcane');
@@ -76,7 +77,7 @@ test('damage ledger: totals, per-element split, biggest hit and top tower match 
   assert.ok(d.watch!.raw >= dealt, 'raw damage includes what armour ate');
   const W = d.watch!; assert.ok(W.armour > 0 && W.skin === 0 && W.gear === 0); assert.ok(Math.abs(W.raw - W.armour - dealt) < 1e-3, 'what is missing was stopped by its armour');
   w.eTrait[i] = 1; w.hurt(i, 1000, 'fire', 0, false, 0); assert.ok(W.gear > 0 && W.skin === 0, 'gear against fire is named as gear');
-  // the flat-armour ogre shaved the frost hit: mitigation is visible
+  // the ogre's hide shaved the frost hit: mitigation is visible
   assert.ok(d.byEl.find((e) => e.el === 'frost')!.v < 40);
 });
 

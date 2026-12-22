@@ -14,7 +14,7 @@ import { stoneGeo } from './stone';
 import { evolutionOf, type Evolution } from '../../game/run';
 import { MUZZLE, barrelLength } from '../../sim/muzzles';
 import { PRISM_LENS_Y } from '../../sim/refraction';
-import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type ElementStyle } from './style';
+import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, GUN_STEEL, GUN_BRONZE, GUN_TABLE, type ElementStyle } from './style';
 
 export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
 export interface AnimSpec {
@@ -90,6 +90,11 @@ const runeP = (s: ElementStyle, k = 1): Paint => ({ c: 0x1a1414, r: 0.6, e: 2.2 
 const trimP = (s: ElementStyle): Paint => ({ c: s.trim, r: s.trimRough, m: s.trimMetal, j: 0.05 });
 const ironP: Paint = { c: IRON, r: 0.55, m: 0.85, j: 0.05 };
 const ironHiP: Paint = { c: IRON_HI, r: 0.45, m: 0.9, j: 0.05 };
+/** what the camera sees of a gun from above: pale steel or bronze on an oak table. Little metal, or it mirrors the dark sky and goes black */
+const gunP: Paint = { c: GUN_STEEL, r: 0.5, m: 0.3, j: 0.04 };
+const brassP: Paint = { c: GUN_BRONZE, r: 0.45, m: 0.35, j: 0.04 };
+const gunTrimP = (s: ElementStyle): Paint => ({ ...trimP(s), m: Math.min(0.35, s.trimMetal) });
+const tableP: Paint = { c: GUN_TABLE, r: 0.85, j: 0.12 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
 const stoneP = (s: ElementStyle, alt = false): Paint => ({ c: alt ? s.stone2 : s.stone, r: s.stoneRough, j: 0.1 });
@@ -432,12 +437,12 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     d.headPos.set(0, top + 0.4, 0);
     const H = c.head!, P = c.pitch!, R = c.recoil!, L = barrelLength(MUZZLE.harpoon!, c.r.mods), Y = MUZZLE.harpoon!.tipY;
     // turntable and two tall trunnion plates
-    H.add(cyl(1.02, 1.1, 0.18, 20), T(0, 0.09, 0), ironP);
-    bands(H, 1.06, 0.17, trimP(s), 16);
+    H.add(cyl(1.02, 1.1, 0.18, 20), T(0, 0.09, 0), tableP);
+    bands(H, 1.06, 0.17, gunTrimP(s), 16);
     for (const sx of [-1, 1]) {
       H.add(chamferBox(0.16, 0.95, 0.85, 0.06), T(sx * 0.56, 0.6, 0), ironHiP);
       H.add(chamferBox(0.12, 0.7, 0.3, 0.04), T(sx * 0.58, 0.45, -0.52, 0.5), ironP);
-      H.add(cyl(0.2, 0.2, 0.14, 12), T(sx * 0.68, 0.8, 0, 0, 0, Math.PI / 2), trimP(s));
+      H.add(cyl(0.2, 0.2, 0.14, 12), T(sx * 0.68, 0.8, 0, 0, 0, Math.PI / 2), gunTrimP(s));
     }
     c.headR = 0.85; c.headTop = 1.0; c.headFront = 0.6;
     d.pitchPos.set(0, 0.8, 0);
@@ -445,20 +450,20 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     // cradle the launcher slides in, with the two recoil cylinders
     P.add(chamferBox(0.62, 0.16, 1.7, 0.05), T(0, Y - 0.38, 0.15), ironP);
     for (const sx of [-1, 1]) {
-      tube(P, 0.13, 0.13, -0.55, 0.75, Y - 0.12, ironHiP, 10, sx * 0.4);
-      tube(P, 0.15, 0.15, 0.7, 0.8, Y - 0.12, trimP(s), 10, sx * 0.4);
+      tube(P, 0.13, 0.13, -0.55, 0.75, Y - 0.12, gunP, 10, sx * 0.4);
+      tube(P, 0.15, 0.15, 0.7, 0.8, Y - 0.12, gunTrimP(s), 10, sx * 0.4);
       tube(R, 0.06, 0.06, 0.6, 1.35, Y - 0.12, steelP, 8, sx * 0.4); // the rods run out with the barrel
     }
     // launcher: breech, heavy sleeve, an open jaw whose four fingers hold the harpoon
     const jaw = L - 1.45;
-    R.add(chamferBox(0.62, 0.6, 0.8, 0.1), T(0, Y, -0.45), ironHiP);
-    R.add(chamferBox(0.68, 0.14, 0.5, 0.04), T(0, Y + 0.27, -0.45), trimP(s));
+    R.add(chamferBox(0.62, 0.6, 0.8, 0.1), T(0, Y, -0.45), gunP);
+    R.add(chamferBox(0.68, 0.14, 0.5, 0.04), T(0, Y + 0.27, -0.45), gunTrimP(s));
     tube(R, 0.31, 0.27, -0.1, jaw - 0.35, Y, { ...steelP, h: 0.5 }, 12);
-    for (let z = 0.25; z < jaw - 0.5; z += 0.5) tube(R, 0.34, 0.34, z, z + 0.1, Y, trimP(s), 12);
-    tube(R, 0.3, 0.4, jaw - 0.4, jaw - 0.05, Y, ironP, 12);
-    tube(R, 0.41, 0.41, jaw - 0.08, jaw + 0.02, Y, trimP(s), 12);
+    for (let z = 0.25; z < jaw - 0.5; z += 0.5) tube(R, 0.34, 0.34, z, z + 0.1, Y, gunTrimP(s), 12);
+    tube(R, 0.3, 0.4, jaw - 0.4, jaw - 0.05, Y, gunP, 12);
+    tube(R, 0.41, 0.41, jaw - 0.08, jaw + 0.02, Y, gunTrimP(s), 12);
     tube(R, 0.24, 0.24, jaw, jaw + 0.03, Y, cryP(s, 0.9), 12);
-    for (const [fx, fy] of [[0, 0.33], [0, -0.33], [0.33, 0], [-0.33, 0]]) R.add(chamferBox(0.09, 0.09, 0.42, 0.02), T(fx, Y + fy, jaw + 0.16), ironHiP);
+    for (const [fx, fy] of [[0, 0.33], [0, -0.33], [0.33, 0], [-0.33, 0]]) R.add(chamferBox(0.09, 0.09, 0.42, 0.02), T(fx, Y + fy, jaw + 0.16), gunP);
     // charge vessel on the breech, and the sight on the left shoulder
     P.add(crystal(0.17, 0.5), T(0, Y + 0.38, -0.55), cryP(s));
     R.add(chamferBox(0.1, 0.34, 0.14, 0.02), T(-0.3, Y + 0.4, 0.05), ironP);
@@ -471,7 +476,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const w = new GeoBuilder(c.seed + 96); w.aoBase = -100;
     w.add(cyl(0.3, 0.3, 0.8, 12), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
     for (let k = -3; k <= 3; k++) w.add(torus(0.33, 0.05, 5, 14), T(k * 0.1, 0, 0, 0, Math.PI / 2, 0), k % 2 ? steelP : ironHiP);
-    for (const sx of [-1, 1]) w.add(cog(0.5, 12, 0.1), T(sx * 0.46, 0, 0, 0, Math.PI / 2), trimP(s));
+    for (const sx of [-1, 1]) w.add(cog(0.5, 12, 0.1), T(sx * 0.46, 0, 0, 0, Math.PI / 2), gunTrimP(s));
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; w.add(cyl(0.035, 0.035, 0.34, 6), T(0.62, Math.sin(a) * 0.3, Math.cos(a) * 0.3, 0, 0, Math.PI / 2), { c: GOLD, r: 0.4, m: 0.45 }); }
     d.parts.push({ geo: w.build(), parent: 'pitch', pos: v3(0, Y - 0.12, -1.25), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0, fire: 0, wind: 7 }, shadow: true });
     for (const sx of [-1, 1]) P.add(chamferBox(0.08, 0.3, 0.95, 0.03), T(sx * 0.36, Y - 0.16, -0.95), ironP);
@@ -518,7 +523,7 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     c.bodyR = 1.35; c.bodyTop = top + 0.2;
     d.headPos.set(0, top + 0.25, 0);
     const H = c.head!;
-    H.add(cyl(0.95, 1.0, 0.14, 20), T(0, 0.07, 0), woodDkP);
+    H.add(cyl(0.95, 1.0, 0.14, 20), T(0, 0.07, 0), tableP);
     H.add(torus(0.97, 0.05, 4, 24), T(0, 0.14, 0, Math.PI / 2), ironP);
     for (const sx of [-1, 1]) {
       // cradle cheek: timber with iron straps
@@ -526,15 +531,15 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
       H.add(chamferBox(0.22, 0.4, 0.5, 0.05), T(sx * 0.62, 0.95, 0), woodP);
       H.add(box(0.24, 0.08, 1.27), T(sx * 0.62, 0.25, 0), ironP);
       H.add(box(0.24, 0.8, 0.08), T(sx * 0.62, 0.55, 0.45), ironP);
-      H.add(cyl(0.12, 0.12, 0.26, 10), T(sx * 0.62, 1.05, 0, 0, 0, Math.PI / 2), trimP(s));
+      H.add(cyl(0.12, 0.12, 0.26, 10), T(sx * 0.62, 1.05, 0, 0, 0, Math.PI / 2), gunTrimP(s));
     }
     c.headR = 0.8; c.headTop = 1.2; c.headFront = 0.7;
     d.pitchPos.set(0, 1.05, 0);
     d.pitchBias = 0.55; d.pitchMin = 0.25; d.pitchMax = 1.2;
     const R = c.recoil!;
     // mortar barrel, lathe along +z
-    R.add(lathe([[0, -0.55], [0.32, -0.55], [0.46, -0.42], [0.5, -0.15], [0.46, 0.25], [0.4, 0.6], [0.44, 0.7], [0.5, 0.82], [0.5, 0.9], [0.36, 0.92], [0.33, 0.5], [0.0, 0.45]], 16), T(0, 0, 0, Math.PI / 2), { c: IRON_HI, r: 0.42, m: 0.85, h: 0.8, j: 0.03 });
-    for (const z of [-0.2, 0.25, 0.68]) R.add(torus(z > 0.5 ? 0.46 : 0.49, 0.045, 5, 18), T(0, 0, z), trimP(s));
+    R.add(lathe([[0, -0.55], [0.32, -0.55], [0.46, -0.42], [0.5, -0.15], [0.46, 0.25], [0.4, 0.6], [0.44, 0.7], [0.5, 0.82], [0.5, 0.9], [0.36, 0.92], [0.33, 0.5], [0.0, 0.45]], 16), T(0, 0, 0, Math.PI / 2), { ...brassP, h: 0.8 });
+    for (const z of [-0.2, 0.25, 0.68]) R.add(torus(z > 0.5 ? 0.46 : 0.49, 0.045, 5, 18), T(0, 0, z), gunTrimP(s));
     R.add(cyl(0.08, 0.08, 1.1, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
     R.add(sphere(0.31, 2), T(0, 0, 0.62), { ...cryP(s, 1.2), smooth: true });
     glyph(R, T(0, 0.48, 0.1, -Math.PI / 2 + 0.25), 0.3, c.seed, runeP(s));
@@ -1523,7 +1528,7 @@ function barrelCluster(c: Ctx, parent: ParentId, y: number, z0: number, len: num
     tube(g, r * 0.6, r * 0.6, len - 0.02, len, yy, cryP(s, 1), 8, x);
     if (glowSlots) { const b2 = a + Math.PI / nb; g.add(box(0.05, 0.05, len * 0.8), T(Math.cos(b2) * R, Math.sin(b2) * R, len * 0.45), cryP(s, 1.2)); }
   }
-  for (const f of [0.04, 0.42, 0.86]) tube(g, R + r * 1.25, R + r * 1.25, len * f, len * f + 0.09, 0, f === 0.42 ? trimP(s) : ironP, 14);
+  for (const f of [0.04, 0.42, 0.86]) tube(g, R + r * 1.25, R + r * 1.25, len * f, len * f + 0.09, 0, f === 0.42 ? gunTrimP(s) : ironHiP, 14);
   tube(g, 0.08, 0.08, 0, len - 0.05, 0, ironP, 6);
   c.d.parts.push({ geo: g.build(), parent, pos: v3(0, y, z0), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 0.5, fire, wind: 26 }, shadow: true });
 }
@@ -1533,26 +1538,26 @@ function gunHead(c: Ctx) {
   const s = c.el, d = c.d, H = c.head!, P = c.pitch!, R = c.recoil!;
   const sniper = c.count('longshot'), rail = c.count('rail'), spin = c.count('spinup');
   const L = barrelLength(MUZZLE.bolt!, c.r.mods), Y = 0.2; // the line of fire runs 0.2 above the trunnion
-  H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
-  bands(H, 0.98, 0.15, trimP(s), 16);
+  H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), tableP);
+  bands(H, 0.98, 0.15, gunTrimP(s), 16);
   for (const sx of [-1, 1]) {
     H.add(chamferBox(0.16, 0.8, 0.75, 0.05), T(sx * 0.46, 0.5, 0), ironHiP);
-    H.add(cyl(0.15, 0.15, 0.1, 10), T(sx * 0.57, 0.62, 0, 0, 0, Math.PI / 2), trimP(s));
+    H.add(cyl(0.15, 0.15, 0.1, 10), T(sx * 0.57, 0.62, 0, 0, 0, Math.PI / 2), gunTrimP(s));
   }
   c.headR = 0.75; c.headTop = 0.8; c.headFront = 0.5;
   d.pitchPos.set(0, 0.62, 0);
   P.add(cyl(0.09, 0.09, 1.0, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
   P.add(crystal(0.16, 0.5), T(0, Y + 0.2, -0.62), cryP(s));
   // receiver
-  R.add(chamferBox(0.5, 0.46, 1.15, 0.07), T(0, Y - 0.03, -0.12), ironHiP);
-  R.add(chamferBox(0.54, 0.1, 0.9, 0.03), T(0, Y + 0.2, -0.12), trimP(s));
+  R.add(chamferBox(0.5, 0.46, 1.15, 0.07), T(0, Y - 0.03, -0.12), gunP);
+  R.add(chamferBox(0.54, 0.1, 0.9, 0.03), T(0, Y + 0.2, -0.12), gunTrimP(s));
   if (spin) {
     // rotary cannon: motor drum, barrel cluster, twin ammunition drums
-    tube(R, 0.42, 0.42, 0.36, 0.56, Y, ironP, 14);
-    tube(R, 0.44, 0.44, 0.42, 0.5, Y, trimP(s), 14);
+    tube(R, 0.42, 0.42, 0.36, 0.56, Y, gunP, 14);
+    tube(R, 0.44, 0.44, 0.42, 0.5, Y, gunTrimP(s), 14);
     barrelCluster(c, 'recoil', Y, 0.56, L - 0.56, 0.25, 0.1, 6, rail > 0);
     for (const sx of spin > 1 ? [-1, 1] : [1]) {
-      R.add(cyl(0.36, 0.36, 0.42, 14), T(sx * 0.5, Y - 0.05, -0.38, 0, 0, Math.PI / 2), trimP(s));
+      R.add(cyl(0.36, 0.36, 0.42, 14), T(sx * 0.5, Y - 0.05, -0.38, 0, 0, Math.PI / 2), gunTrimP(s));
       R.add(cyl(0.25, 0.25, 0.46, 12), T(sx * 0.5, Y - 0.05, -0.38, 0, 0, Math.PI / 2), cryP(s, 0.7));
       for (let k = 0; k < 5; k++) R.add(box(0.12, 0.05, 0.07), T(sx * (0.45 - k * 0.06), Y + 0.2 + Math.sin(k / 4 * Math.PI) * 0.12, -0.2 + k * 0.06), { c: GOLD, r: 0.3, m: 1 });
     }
@@ -1562,7 +1567,7 @@ function gunHead(c: Ctx) {
     const z0 = 0.4, len = L - z0;
     for (const sx of [-1, 1]) {
       R.add(chamferBox(0.13, 0.36, len, 0.03), T(sx * 0.2, Y, z0 + len / 2), steelP);
-      R.add(box(0.15, 0.06, len * 0.98), T(sx * 0.2, Y + 0.2, z0 + len / 2), trimP(s));
+      R.add(box(0.15, 0.06, len * 0.98), T(sx * 0.2, Y + 0.2, z0 + len / 2), gunTrimP(s));
     }
     R.add(box(0.2, 0.08, len - 0.06), T(0, Y, z0 + len / 2), cryP(s, 1.5));
     const ny = Math.max(3, Math.round(len / 0.55));
@@ -1573,18 +1578,18 @@ function gunHead(c: Ctx) {
     }
   } else if (!sniper) {
     // hand-cranked look: a drum of barrels in an open jacket, a round magazine on top
-    tube(R, 0.4, 0.4, 0.32, 0.5, Y, ironP, 14);
-    tube(R, 0.42, 0.42, 0.38, 0.45, Y, trimP(s), 14);
+    tube(R, 0.4, 0.4, 0.32, 0.5, Y, gunP, 14);
+    tube(R, 0.42, 0.42, 0.38, 0.45, Y, gunTrimP(s), 14);
     barrelCluster(c, 'recoil', Y, 0.5, L - 0.5, 0.24, 0.095, 6, false, 26);
-    R.add(cyl(0.34, 0.34, 0.2, 14), T(0, Y + 0.42, -0.2), trimP(s));
+    R.add(cyl(0.34, 0.34, 0.2, 14), T(0, Y + 0.42, -0.2), gunTrimP(s));
     R.add(cyl(0.24, 0.24, 0.24, 12), T(0, Y + 0.42, -0.2), cryP(s, 0.8));
     for (const sx of [-1, 1]) R.add(cyl(0.035, 0.035, 0.42, 6), T(sx * 0.2, Y, -0.86, 0.5), ironP); // spade grips
   } else {
     // rifle barrel: tapered, banded, with a slotted muzzle brake
-    tube(R, 0.2, 0.2, 0.4, 0.95, Y, ironHiP);
+    tube(R, 0.2, 0.2, 0.4, 0.95, Y, gunP);
     tube(R, 0.155, 0.115, 0.9, L - 0.38, Y, { ...steelP, h: 0.6 });
-    for (let z = 1.25; z < L - 0.6; z += 0.6) tube(R, 0.17, 0.17, z, z + 0.08, Y, trimP(s));
-    for (let k = 0; k < 3; k++) tube(R, 0.22 - k * 0.012, 0.22 - k * 0.012, L - 0.4 + k * 0.13, L - 0.31 + k * 0.13, Y, k === 1 ? trimP(s) : ironP);
+    for (let z = 1.25; z < L - 0.6; z += 0.6) tube(R, 0.17, 0.17, z, z + 0.08, Y, gunTrimP(s));
+    for (let k = 0; k < 3; k++) tube(R, 0.22 - k * 0.012, 0.22 - k * 0.012, L - 0.4 + k * 0.13, L - 0.31 + k * 0.13, Y, k === 1 ? gunTrimP(s) : ironP);
     tube(R, 0.1, 0.1, L - 0.42, L, Y, cryP(s, 1.2), 8);
     // folded bipod
     for (const sx of [-1, 1]) R.add(cyl(0.03, 0.045, 1.0, 6), T(sx * 0.17, Y - 0.24, L * 0.5, Math.PI / 2 - 0.25, 0, 0), steelP);

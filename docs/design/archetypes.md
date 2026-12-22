@@ -13,10 +13,10 @@ A weapon is for a crowd or for one enemy, never both, and that comes from how it
 
 | Weapon | Job | What makes it weak at the other job |
 |---|---|---|
-| Gatling | many | small rounds that each run through 3 enemies; armour stops most of one |
+| Gatling | many | small rounds that each run through 3 enemies; armour stops its share of each, and few of them ignore it |
 | Siege Orb, Mine Layer, Sky Anchor, Pulse Obelisk | many | a blast is at full strength from 6 enemies on; an enemy alone takes half (`PACK`). The same goes for burning, icy and poisoned ground |
 | Tesla Coil | many | the first enemy takes 35%; the force grows by 15% with each of the four built-in jumps |
-| Familiar Kiln | many | small bites, which armour stops |
+| Familiar Kiln | many | small bites, none of which gets past armour |
 | Focus Lens | one enemy | builds up to ×4 on the enemy it holds and starts cold on the next one; lines, forks, chains and blasts never build up; short reach |
 | Harpoon Gun | one enemy | one blow every 4 seconds at the toughest enemy in a very long reach, straight over the others; what a kill does not need is lost; its element counts for a twentieth |
 
@@ -83,7 +83,7 @@ level 5 with three modifiers, found and measured in the sim:
 | Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
 | Bleed | Serrated | 10 per foe | 8% of the hit that opened it per second per stack, ×1.5 while the foe walks | 4 s | any Serrated hit |
 | Curse | Hex | 10 per foe | +4% damage taken from everything per stack | 6 s | any Hex hit |
-| Armour chip | Spin-Up | until half of its armour is left | 1 per hit | for good | - |
+| Armour chip | Spin-Up | until half of its armour is left | 2% of a hit, per hit | for good | - |
 | Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, all of it again within 3.5 m | instant | clears all four |
 
 - Two towers with Serrated share one pile of 10 stacks; a new wound replaces an old one.

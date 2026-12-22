@@ -16,7 +16,7 @@ import type { StepId } from '../game/stages';
 import { AFFIX } from '../sim/enemies';
 import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
-import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
+import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
 import { AIR_TABLE, AIR_WORD, partAir } from '../sim/air';
 import { GRIP, HOLD_CD, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
@@ -229,8 +229,8 @@ export const DEFS: Record<string, Def> = {
     law: { name: 'Keystone for the whole run', see: 'keystone' },
   }),
   ...def('enemies', 'What protects them', {
-    armour: { first: 'armor|tough', says: 'Armour takes a little off every hit, so many small hits suffer most.', scene: 't:bolt:fire > f:juggernaut!armour', facts: [['armour', '20%', 'of a hit always lands'], ['e-lightning', '0', 'armour against lightning'], ['m-serrated', '0', 'armour against burn, poison, bleed']], see: 'armor el:lightning part:mod:overcharge foe:juggernaut' },
-    resist: { first: 'no damage|tower does no damage|tower stopped hurting|resistance|immune|takes no damage|does no damage', says: 'It resists that element, wears gear against it, or its armour eats small hits. Click it: it shows which.', scene: 'i:e-fire > f:imp!shield', see: 'gear armour ward inspect' },
+    armour: { first: 'armor|tough', says: 'Armour stops a share of every tower hit. Click an enemy to see how much.', scene: 't:bolt:fire > f:juggernaut!armour', facts: [...(['orc', 'ogre', 'juggernaut'] as const).map((k): Fact => ['armour', pct(ENEMY_TYPES[ENEMY_INDEX[k]].armor), ENEMY_TYPES[ENEMY_INDEX[k]].name]), ['e-lightning', '0', 'against lightning, burn, poison']], see: 'armor el:lightning part:mod:pierce foe:juggernaut' },
+    resist: { first: 'no damage|tower does no damage|tower stopped hurting|resistance|immune|takes no damage|does no damage', says: 'It resists that element, wears gear against it, or its armour stops most of a hit. Click it: it shows which.', scene: 'i:e-fire > f:imp!shield', see: 'gear armour ward inspect' },
     gear: { says: 'Lean on one element and some enemies come dressed against it. Use a second element.', scene: 'i:e-fire > f:orc!shield', facts: [['shield', pct(VERB.traitResist), 'less damage from that element']], see: 'resist target trait:fire trait:frost trait:lightning' },
     ward: { first: 'shield|glowing shield|bubble|shields|break shield', says: 'Break it with damage. A shaman renews it for everyone near, so kill the shaman first.', scene: 'f:shaman > f:goblin*2!shield', see: 'foe:shaman affix:2 resist' },
     'trait:wall': { scene: 't:cannon:fire > f:orc!shield', see: 'gear rail' },
@@ -325,7 +325,7 @@ function enemy(k: EnemyKind): Partial<Page> {
   return {
     kind: L.title, sect: 'Who they are', tile: foePic(k), scene: `f:${k}`, home: h.id, tags: new Set([...(d.flying ? ['flies'] : [])]), says: boss ? BOSS_SAYS : says, more: [...(boss ? [dot(d.blurb)] : more), ...(less ? [less] : []), L.entry, `Advice: ${L.counsel}`],
     facts: boss ? [['crown', '66%', 'War Cry: near towers fall silent'], ['crown', '33%', 'Bone Shield: a ward, and wraiths'], ['heart', `${d.lives}`, 'lives if he gets through']]
-      : [['heart', d.hp.toLocaleString('en'), 'health'], ['speed', `${d.speed}`, 'metres a second'], ...(d.armor ? [['armour', `${d.armor}`, 'armour'] as Fact] : []), ['warning', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'} if it gets through`]],
+      : [['heart', d.hp.toLocaleString('en'), 'health'], ['speed', `${d.speed}`, 'metres a second'], ...(d.armor ? [['armour', pct(d.armor), 'of each hit stopped'] as Fact] : []), ['warning', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'} if it gets through`]],
     known: boss ? undefined : (g) => bestiaryRank(k, ever(g)) > 0 || ever(g) > 0 || prog(g.meta).inspected.includes(t) || here(g) > 0 || !!g.run?.plan?.groups.some((x) => x.kind === k), riddle: `Someone from ${h.name} whom you have not met yet.`,
     tally: (g) => (ever(g) + here(g) ? `You have slain ${(ever(g) + here(g)).toLocaleString('en')}.` : ''),
     see: [...(d.flying ? ['flyer'] : []), ...(d.mass >= 6 && !boss ? ['heavy'] : []), ...(d.undead ? ['undead'] : []), ...(d.armor ? ['armour'] : []), ...(k === 'shaman' ? ['ward'] : []), ...(boss ? ['win', 'silent', 'ab:meteorstorm'] : []), 'resist'],

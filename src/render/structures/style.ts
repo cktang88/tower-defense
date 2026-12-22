@@ -60,6 +60,8 @@ export const STYLE: Record<ElementId, ElementStyle> = {
 
 export const IRON = 0x2b2b30;
 export const IRON_HI = 0x4a4a52;
+/** guns seen from above: barrel against turntable at least 3:1 (tests/muzzle.test.ts) */
+export const GUN_STEEL = 0xbcc4d0, GUN_BRONZE = 0xd9a45c, GUN_TABLE = 0x6b4d33;
 export const WOOD = 0x5a3e2a;
 export const WOOD_DK = 0x3f2b1e;
 export const BRONZE = 0xa06a32;

@@ -87,7 +87,7 @@ export const AFFIX_ICON: Record<number, string> = {
   1: 'c-champion', 2: 'c-shielded', 4: 'c-vampiric', 8: 'c-splitter', 16: 'c-hasted', 32: 'c-frozenSoul', 64: 'c-teleporter', 128: 'c-molten',
 };
 export const AFFIX_TEXT: Record<number, string> = {
-  1: 'Three times the health, half as much armour again, and it costs twice the lives at the gate.',
+  1: 'Three times the health, a tenth more of each hit stopped if it wears armour, and it costs twice the lives at the gate.',
   2: 'A ward soaks damage worth a quarter of its health, and comes back every few seconds.',
   4: 'Heals when an enemy dies beside it, by 10% of that enemy’s health.',
   8: 'Bursts into four goblins when it dies.',

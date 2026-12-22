@@ -161,8 +161,8 @@ test('Longshot finishes the wounded: double damage below a third of health', () 
 
 test('machine-gun rounds chip armour off for good', () => {
   const armourLeft = (r: Recipe) => { const x = dotRun(r, false, 4); return x.w.eArmor[x.e]; };
-  assert.equal(armourLeft(R({})), 4, 'a plain gatling leaves an orc its 4 armour');
-  assert.equal(armourLeft(MACHINE_GUN), 2, 'a machine gun strips half of it, and no more');
+  assert.ok(Math.abs(armourLeft(R({})) - 0.35) < 1e-6, 'a plain gatling leaves an orc its armour');
+  assert.ok(Math.abs(armourLeft(MACHINE_GUN) - 0.175) < 1e-6, 'a machine gun strips half of it, and no more');
 });
 
 test('Halo rings follow the ground and Seeker shots stay on the tower\'s chosen foe', () => {

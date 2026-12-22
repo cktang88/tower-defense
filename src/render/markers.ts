@@ -29,14 +29,14 @@ export class MarkerRenderer {
     m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
     const q = positionGeometry.xy, badge = A.w, toCam = cameraPosition.sub(A.xyz), dist = length(toCam);
     const pulse = sin(this.time.mul(2.4).add(B.y)).mul(0.5).add(0.5);
-    // a badge keeps its size on screen when the camera is far; the ring lies on the ground
-    const half = max(B.z, dist.mul(B.z).mul(0.0165));
+    // a badge has one size on screen at every zoom. The ring lies on the ground, and steps back where the camera is so near that it would frame the whole tower
+    const half = dist.mul(B.z).mul(0.0165), near = mix(float(0.18), float(1), smoothstep(26, 48, dist));
     const up = (cameraWorldMatrix as any).element(1).xyz, right = (cameraWorldMatrix as any).element(0).xyz; // eslint-disable-line @typescript-eslint/no-explicit-any
     const flat = A.xyz.add(vec3(q.x, 0, q.y.negate()).mul(B.z)), sign = A.xyz.add(right.mul(q.x).add(up.mul(q.y)).mul(half));
     const p = mix(flat, sign, badge) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     // drawn nearer than it is, on the same spot of the screen: no tower hides a badge, no bump in the ground cuts a ring
     m.positionNode = mix(p, cameraPosition, mix(min(float(1.6).div(dist), 0.2), float(0.8), badge));
-    const vQ = varying(q) as any, vB = varying(vec4(badge, B.x, pulse, B.w)) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const vQ = varying(q) as any, vB = varying(vec4(badge, B.x, pulse, B.w)) as any, vNear = varying(near) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     m.fragmentNode = Fn(() => {
       const w = max(fwidth(vQ.x), fwidth(vQ.y)).toVar(), kind = vB.y, spec = float(1).sub(step(0.5, kind)), quiet = step(1.5, kind), fit = float(1).sub(spec).sub(quiet);
       const on = (d: any) => float(1).sub(smoothstep(w.negate(), w, d)); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,7 +49,7 @@ export class MarkerRenderer {
       // --- ring: spec has four teeth that point in, fit is dashed; both fade to nothing before the border
       const teeth = max(abs(x.sub(abs(vQ.y))).sub(r.sub(0.55).mul(0.55)), max(r.sub(0.8), float(0.55).sub(r))), dash = mix(float(1), step(0.4, fract(atan(vQ.y, vQ.x).div(6.28318).mul(12))), fit);
       const line = max(on(abs(r.sub(0.82)).sub(0.035)).mul(dash), on(teeth).mul(spec)), glow = float(1).sub(smoothstep(0, 0.115, abs(r.sub(0.82)))).mul(0.3).mul(vB.z), under = on(abs(r.sub(0.82)).sub(0.065)).mul(0.5);
-      const isBadge = step(0.5, vB.x), power = mix(mix(float(0.62), float(1), vB.z), mix(float(1), float(0.85), quiet), isBadge);
+      const isBadge = step(0.5, vB.x), power = mix(mix(float(0.62), float(1), vB.z).mul(vNear), mix(float(1), float(0.85), quiet), isBadge);
       const lit = mix(max(line, glow), light, isBadge).mul(power) as any, cover = mix(max(max(line.mul(0.9), under), glow.mul(0.4)), max(dark, light), isBadge).mul(mix(power, float(1), isBadge));
       const c = MEANING, col = mix(vec3(...rgb(c.spec.colour)), vec3(...rgb(c.fit.colour)), fit);
       return vec4((col as any).mul(lit), cover); // eslint-disable-line @typescript-eslint/no-explicit-any

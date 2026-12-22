@@ -7,7 +7,8 @@ import { designTower } from '../src/render/structures/design';
 import { instantiate, animateInst } from '../src/render/structures/towers';
 import { MUZZLE, barrelLength, muzzlePose, newPose } from '../src/sim/muzzles';
 import type { DeliveryId, ModId, Recipe } from '../src/sim/components';
-import { aimError, gameplayCamera } from '../tools/lightrender/metrics.mts';
+import { GUN_BRONZE, GUN_STEEL, GUN_TABLE } from '../src/render/structures/style';
+import { aimError, contrast, gameplayCamera } from '../tools/lightrender/metrics.mts';
 import { World } from '../src/sim/world';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
@@ -164,4 +165,8 @@ test('the archetype silhouettes read at the gameplay camera, and Spin-Up turns, 
   const turn = (wind: number) => { gun.wind = wind; const a0 = p.angle; animateInst(gun, 1 / 60, 0, 0, 0, 0, true); return p.angle - a0; };
   assert.ok(turn(1) > 20 * turn(0), 'full spin is a blur next to idle');
   assert.ok(turn(1) < Math.PI / 6 * 2, 'but under half a brass-steel repeat per frame, so it never appears to run backwards');
+});
+
+test('from above, a gun barrel stands out from its turntable', () => {
+  for (const c of [GUN_STEEL, GUN_BRONZE]) assert.ok(contrast(new THREE.Color(c), new THREE.Color(GUN_TABLE)) >= 3);
 });

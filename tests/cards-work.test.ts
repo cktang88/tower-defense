@@ -36,7 +36,7 @@ function fight(change: (w: World) => void = () => {}, recipes = ALL, after: (w: 
   const s = w.stats;
   return JSON.stringify([w.lives, w.maxLives, s.kills, s.damage, s.shatters, s.triggers, w.gold, ...w.towers.map((t) => t.stats.slots)]);
 }
-const PLAIN = fight(), KILN = [R({ delivery: 'summon', element: 'arcane' })], PLAIN_KILN = fight(undefined, KILN);
+const PLAIN = fight(), KILN = [0, 1].map(() => R({ delivery: 'summon', element: 'arcane' })), PLAIN_KILN = fight(undefined, KILN);
 /** many quick shots that each roll for a bonus cast: one slow tower rolls so rarely that better odds can come out the same */
 const DICE = [0, 1, 2].map(() => R({ element: 'lightning', mods: ['rapid'], when: 'hit', what: 'chain' })), PLAIN_DICE = fight(undefined, DICE);
 /** does it change nothing: for the mixed battery, for familiars left to do their own killing, and for bonus casts? */

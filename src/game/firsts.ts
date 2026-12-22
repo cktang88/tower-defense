@@ -19,7 +19,7 @@ export const FIRSTS: First[] = [
   { id: 'wreck', page: 'silent', text: 'A tower is <b>wrecked</b>. After the wave it stands again.', when: (g) => fights(g) && g.world.towers.some((t) => t.wrecked) },
   { id: 'shaman', page: 'foe:shaman', text: 'A <b>shaman</b> shields everyone around it. Your towers must break through, or reach it.', when: (g) => fights(g) && seen('shaman')(g) },
   { id: 'burrower', page: 'foe:burrower', text: 'A <b>Delve Maw</b> digs in. Towers can only hit it when it comes up.', when: (g) => fights(g) && seen('burrower')(g) },
-  { id: 'armour', page: 'armour', text: '<b>Armour</b> takes a bite out of every hit. Small hits lose most.', when: (g) => fights(g) && seen('ogre')(g) },
+  { id: 'armour', page: 'armour', text: '<b>Armour</b> stops a share of every hit. Lightning and Lance Tip get past it.', when: (g) => fights(g) && seen('ogre')(g) },
   { id: 'wraith', page: 'foe:wraith', text: 'Some shots pass right through a <b>Rime Wraith</b>. Burning never misses it.', when: (g) => fights(g) && seen('wraith')(g) },
   { id: 'furious', page: 'furious', text: `Held too long, an enemy turns <b>Furious</b>: nothing stops it for ${VERB.furyTime} seconds.`, when: (g) => fights(g) && some(g.world, (w, i) => w.eFury[i] > 0) },
   { id: 'fork', page: 'palisade', text: 'The road <b>splits</b>. A barricade on one way sends them down the other.', when: (g) => g.run.phase === 'build' && g.map.forks.length > 0 && open(g, 'barricade') },

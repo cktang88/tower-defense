@@ -247,7 +247,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   const { S, H, T, iSt, iElite, iX, vcol, vmat, seed, alt, molten } = c;
   // ---- fragment
   const lp = positionGeometry as N;
-  const flash = iSt.x, dissolve = iSt.w;
+  const dissolve = iSt.w;
   // statuses are never painted on the body: statusfx.ts and render/elements carry them as sprites and meshes
   const ao = mix(float(0.62), float(1.0), smoothstep(0.0, H * 0.45, lp.y));
   let col: N = vcol.mul(c.closeUp ? 1 : S.tone ?? 1).mul(ao).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
@@ -297,8 +297,8 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   // (gems, fire, cracks, elite aura, status glints, dissolve edge) and is the only part written to the
   // post stack's emissive target.
   let glow: N = vcol.mul(vmat.z).mul(off(64));
-  // hit: a brief warm kick on the silhouette edge only (the impact spark is an FX burst), never an albedo wash
-  let light: N = vec3(1.0, 0.86, 0.68).mul(pow(float(1).sub(ndv), 2).mul(1.3)).mul(flash).mul(off(32));
+  // a hit never lights or tints the skin: under steady fire it stayed white. Sparks, the flinch and the squash show it
+  let light: N = vec3(0);
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));

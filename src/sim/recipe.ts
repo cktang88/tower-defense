@@ -121,7 +121,7 @@ export const SPIN_AVG = (() => {
 export const AFFLICT = {
   bleed: 0.08, bleedMax: 10, bleedTime: 4, bleedMoving: 1.5,
   curseMax: 10, curseTime: 6, curseAmp: 0.04,
-  catalystMul: 1.5, shredKeep: 0.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3.5,
+  catalystMul: 1.5, /** armour each Spin-Up hit chips off, as a share of a hit */ shred: 0.02, shredKeep: 0.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3.5,
 } as const;
 
 /**

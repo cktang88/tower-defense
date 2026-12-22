@@ -57,8 +57,8 @@ export class DamageNumbers {
   static readonly COUNT = 1;
   private q90 = 10; // running 90th-percentile estimate of hit size
 
-  spawn(x: number, y: number, z: number, amount: number, crit: boolean, element: ElementId | null, gold = false) {
-    const css = gold ? '#FFC93C' : element ? pale(LOOK[element].css) : '#E8E0D0';
+  spawn(x: number, y: number, z: number, amount: number, crit: boolean, element: ElementId | null, gold = false, dull = false) {
+    const css = gold ? '#FFC93C' : dull ? '#A3A6AB' : element ? pale(LOOK[element].css) : '#E8E0D0';
     // running p90 of hit sizes (stochastic quantile estimate, multiplicative so it tracks any scale)
     if (!gold) this.q90 *= amount > this.q90 ? 1 + 0.9 * 0.04 : 1 - 0.1 * 0.04;
     if (this.crowded && !gold) return this.add(x, y, z, amount, css);

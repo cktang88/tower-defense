@@ -59,9 +59,9 @@ export const KEYWORDS: Record<string, Keyword> = {
   bleed:     { name: 'Bleed',     text: `Each hit adds a stack (max ${AFFLICT.bleedMax}). Every stack deals ${Math.round(AFFLICT.bleed * 100)}% of the hit per second, ${AFFLICT.bleedMoving}× while the enemy walks. Lasts ${AFFLICT.bleedTime}s; every hit refreshes it.` },
   curse:     { name: 'Curse',     text: `Each stack (max ${AFFLICT.curseMax}) makes the enemy take +${Math.round(AFFLICT.curseAmp * 100)}% damage from every tower, spell and status. Lasts ${AFFLICT.curseTime}s; every hit refreshes it.` },
   detonate:  { name: 'Detonate',  text: `All the burn, poison and bleed an enemy has left lands at once ×${AFFLICT.catalystMul} (+${Math.round(AFFLICT.catalystCurse * 100)}% per Curse stack), and half of it on everything within ${AFFLICT.catalystR}m. That uses up the stacks.` },
-  armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy enemies subtract from every hit.' },
+  armor:     { name: 'Armour pierce', text: 'Ignores an enemy\'s armour, or half of it.' },
   elite:     { name: 'Elite',     text: 'Champions, juggernauts and bosses.' },
-  spin:      { name: 'Spin-up',   text: `Fire rate winds from ×${SPIN.min} to ×${SPIN.max} over ${1 / SPIN.up}s of firing (×${SPIN_AVG.toFixed(1)} on average, which is the number shown). Every hit chips 1 armour off for good. ${SPIN.heatTime}s at full spin overheats, and it stops for ${SPIN.vent}s to cool.` },
+  spin:      { name: 'Spin-up',   text: `Fire rate winds from ×${SPIN.min} to ×${SPIN.max} over ${1 / SPIN.up}s of firing (×${SPIN_AVG.toFixed(1)} on average, which is the number shown). Every hit chips armour off for good, down to half. ${SPIN.heatTime}s at full spin overheats, and it stops for ${SPIN.vent}s to cool.` },
   rail:      { name: 'Rail',      text: `An instant line to full range: every enemy on it is hit, nearest first, and each one keeps ${Math.round(CROWD.keep * 100)}% of the damage for the next.` },
   target:    { name: 'Targeting', text: 'Whom the tower shoots first. Click the tower and press T, or choose Aim under More.' },
 };

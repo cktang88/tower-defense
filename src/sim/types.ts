@@ -146,6 +146,8 @@ export type FxEvent =
   | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
   /** a shield-wall took the brunt of a blast for the foe at x,y,z; x1,y1,z1 is the bearer. Render only, at most 8 a tick */
   /** a geared foe shrugged off a hit of the element it is armed against. Render only: once a second per foe, at most 6 a tick */
+  /** a hit on armour: most of it stopped, or `through` it */
+  | { t: 'armour'; x: number; y: number; z: number; through: boolean }
   | { t: 'resist'; x: number; y: number; z: number; element: ElementId }
   | { t: 'guard'; x: number; y: number; z: number; x1: number; y1: number; z1: number }
   | { t: 'shatter'; x: number; y: number; z: number; scale: number }
@@ -196,4 +198,4 @@ export interface BeamDraw {
 export const PSTYLE = { PIERCE: 1, SPLIT: 2, HOMING: 4, BOUNCE: 8, GIANT: 16, EXPLOSIVE: 32, RAPID: 64 } as const;
 
 /** Floating combat text, aggregated per enemy per ~0.15s by the sim. */
-export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; element: ElementId }
+export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; /** armour stopped more than got through */ dull?: boolean; element: ElementId }

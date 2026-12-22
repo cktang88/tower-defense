@@ -208,6 +208,7 @@ export class App {
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspector.onBook = (id) => this.ui.guide(id);
+    this.inspector.picked = () => { const id = this.ui.state.selected, t = id === null ? undefined : this.game.world.towerById(id); return t && t.recipe.delivery !== 'prism' ? t : null; };
     this.inspectView = new InspectView(this.engine);
     if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
     this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };

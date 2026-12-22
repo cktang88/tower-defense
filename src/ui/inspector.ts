@@ -1,6 +1,7 @@
 // Monster inspector: click a foe to see who it is, what is hurting it, what protects it, who marches with it
 // and where it comes from. Data comes from src/game/inspect.ts (pure) and src/game/lore.ts; the live portrait is
 // drawn by src/render/inspect-view.ts into the transparent .insp-portrait window. main.ts wires input and camera.
+import type { Tower } from '../sim/types';
 import './inspector.css';
 import type { Game } from '../game/game';
 import type { World } from '../sim/world';
@@ -252,7 +253,7 @@ export class Inspector {
       N.speed.classList.toggle('slow', v.speed < v.base - 0.05);
       N.threat.textContent = `${v.threat}`;
       N.gold.textContent = `~${fmt(v.gold)}`;
-      N.armour.textContent = `${Math.round(w.eArmor[i])}`;
+      N.armour.textContent = pct(w.eArmor[i]);
       const ph = bossPhases(w, i);
       if (ph && N.phase) N.phase.innerHTML = `Phase ${ph.phase + 1}/3 · <b>${ph.names[ph.phase]}</b>${ph.next !== null ? ` · ${ph.names[ph.phase + 1]} at ${pct(ph.next)}` : ' · final'}`;
     }
@@ -276,7 +277,7 @@ export class Inspector {
           <span title="Ground speed (chill and stuns apply)">${icon('speed')}<b data-n="speed"></b></span>
           <span title="Lives it costs if it reaches the gate">${icon('heart')}<b data-n="threat"></b></span>
           <span title="Gold bounty when slain">${icon('gold')}<b data-n="gold"></b></span>
-          <span title="Armour: taken off every direct hit (at least 20% always lands)">${icon('armour')}<b data-n="armour"></b></span>
+          <span title="Armour: the share of each tower hit that it stops">${icon('armour')}<b data-n="armour"></b></span>
         </div>
         <div class="insp-status" data-n="status"></div>
         ${this.fallen ? `<div class="insp-slain">${this.w.watch.leaked ? 'Breached' : 'Slain'}</div>` : ''}
@@ -311,6 +312,8 @@ export class Inspector {
     return this.kinHTML();
   }
 
+  /** the tower the player has selected: the armour line says what it gets through */
+  picked?: () => Tower | null;
   private towerName(id: number): string {
     if (id <= 0) return id === 0 ? 'Your spells and the golem' : 'Nothing yet';
     const t = this.w.towerById(id);
@@ -359,7 +362,10 @@ export class Inspector {
       return `<div class="ires f-${r.el} ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.total > 0 ? pct(r.total) : r.total < 0 ? `+${pct(-r.total)}` : 'none'}</b>${ad}</div>`;
     }).join('');
     const notes: string[] = [];
-    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Lightning, Longshot, the Focus Lens, burn, poison and bleed ignore it.`);
+    if (w.eArmor[i] > 0.005) {
+      const t = this.picked?.();
+      notes.push(`${icon('armour')} <b>Armour stops ${pct(w.eArmor[i])} of each hit.</b> Lightning, Longshot, the Focus Lens, burn, poison and bleed ignore it.${t ? ` The tower you picked (${esc(DELIVERIES[t.recipe.delivery].name)}) gets <b>${pct(w.getsThrough(t, i))}</b> through.` : ''}`);
+    }
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);
