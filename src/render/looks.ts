@@ -3,9 +3,9 @@
 import * as THREE from 'three/webgpu';
 import { BANNERS, FINISHES } from '../game/goals';
 import { uFinish } from './structures/materials';
-import { flagMat } from './militia';
+import { dyePost } from './structures/muster';
 
-const BASE = new THREE.Color(BANNERS.oxblood.cloth), MILITIA = flagMat.color.clone(), c = new THREE.Color();
+const BASE = new THREE.Color(BANNERS.oxblood.cloth), c = new THREE.Color();
 interface Dyed { attr: THREE.BufferAttribute; at: number[]; was: Float32Array }
 
 /** the vertices of the fortress painted as banner cloth: the default colour times a shade, rough and not metal */
@@ -43,7 +43,7 @@ export class Looks {
       d.at.forEach((v, i) => d.attr.setXYZ(v, c.r * d.was[i], c.g * d.was[i], c.b * d.was[i]));
       d.attr.needsUpdate = true; n += d.at.length;
     }
-    flagMat.color.copy(worn.banner === 'oxblood' ? MILITIA : c);
+    dyePost(worn.banner === 'oxblood' ? null : c);
     return n;
   }
 }

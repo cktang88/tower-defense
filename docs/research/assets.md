@@ -31,8 +31,7 @@ Also shipped (fetched by `tools/structures-kit.mjs`, baked to vertex colour by `
 | Pack | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | [Castle Kit](https://opengameart.org/content/castle-kit) (OpenGameArt mirror of kenney.nl) | Kenney | CC0 1.0 | bolt ballista, square / hexagonal tower storeys (bolt, beam, meteor), walls, gates, rocks (`k_*` pieces) |
-| [KayKit Character Pack: Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg | CC0 1.0 | militia knights (`public/assets/models/units/knight.glb`, rigged, 10 bundled clips kept) |
-| KayKit Halloween Bits fence, Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | barricade sections, smelter forge, golem hero boulders |
+| KayKit Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | smelter forge, golem hero boulders |
 
 Evaluated but not shipped: Quaternius Animated Monster Pack (CC0, no golem in it); the OpenGameArt golems
 found were CC-BY 3.0 / GPL, so the hero golem is assembled from CC0 kit rocks on the existing rig instead.
@@ -57,6 +56,11 @@ paints vertex colour (material paint, baked AO, cavity dirt, edge wear, top-ligh
 LOD0/LOD1 with meshoptimizer and writes the glb plus the rig json (`tools/monsters/rigs/<kind>.json`, UAL joint
 names, T-pose). The anim bake (`tools/anim/bake.mjs`) retargets the mocap onto that rig. Style references
 (not shipped): Warcraft III Reforged / WoW, Diablo IV, Total War: Warhammer.
+
+The militia are made the same way (`tools/monsters/types/militia.mjs`, CC0): model, moves and clip list in
+`public/assets/models/units/militia.{glb,bin,json}`. `node --import tsx tools/anim/militia.mjs` puts CMU 35_01 and 35_17, Quaternius
+Idle_Shield_Loop and KayKit stab, chop, hit and death on their rig, and places both hands and the weapon itself. The barricade
+(`src/render/structures/palisade.ts`) and the banner post (`muster.ts`) are built in code.
 
 Close-up models (`public/assets/models/horde/hero/`, same sculpts, CC0): `node tools/monsters/hero.mjs [kind]`
 (needs `pip install xatlas numpy Pillow`) adds face detail, decimates to ~16k triangles with extra budget on the head,

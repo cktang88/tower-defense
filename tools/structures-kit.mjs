@@ -20,7 +20,6 @@ const REPOS = {
   hex: 'KayKit-Medieval-Hexagon-Pack-1.0',
   dun: 'KayKit-Dungeon-Remastered-1.0',
   hal: 'KayKit-Halloween-Bits-1.0',
-  adv: 'KayKit-Character-Pack-Adventures-1.0',
 };
 // zip packs (OpenGameArt mirrors of CC0 packs): key -> [dir name, url]
 const ZIPS = {
@@ -31,14 +30,7 @@ const ROOT = {
   dun: 'addons/kaykit_dungeon_remastered/Assets/gltf',
   hal: 'addons/kaykit_halloween_bits/Assets/gltf',
   ken: 'Models/GLB format',
-  adv: 'addons/kaykit_character_pack_adventures/Characters/gltf',
 };
-// rigged characters (skins + bundled CC0 animation clips kept): id -> [pack, path]; out: public/assets/models/units
-export const UNITS = {
-  knight: ['adv', 'Knight.glb'],
-};
-const UNIT_CLIPS = 'Idle,2H_Melee_Idle,Walking_A,Running_A,1H_Melee_Attack_Stab,1H_Melee_Attack_Chop,Block,Hit_A,Death_A,Cheer';
-
 // id -> [pack, path inside the pack's gltf folder]
 export const PIECES = {
   // --- Medieval Hexagon Pack: buildings (blue roofs are re-tinted at runtime per element)
@@ -175,18 +167,3 @@ for (const [id, [pack, rel]] of Object.entries(PIECES)) {
   n++;
 }
 console.log(`${n} pieces -> ${OUT}`);
-
-const UOUT = resolve('public/assets/models/units');
-mkdirSync(UOUT, { recursive: true });
-for (const [id, [pack, rel]] of Object.entries(UNITS)) {
-  if (ONLY.length && !ONLY.includes(id)) continue;
-  const src = join(REPOS[pack], ROOT[pack], rel);
-  if (!existsSync(src)) { console.warn(`missing ${id}: ${src}`); continue; }
-  const out = join(UOUT, `${id}.glb`);
-  sh('npx', ['-y', '@gltf-transform/cli', 'optimize', src, out,
-    '--compress', 'false', '--instance', 'false', '--texture-compress', 'webp', '--texture-size', '512', '--simplify', 'false', '--join', 'false', '--flatten', 'false']);
-  sh('python3', ['-I', 'tools/structures-bake.py', '--keep-anims', UNIT_CLIPS, out]);
-  sh('npx', ['-y', '@gltf-transform/cli', 'prune', out, out]);
-  sh('python3', ['-I', 'tools/structures-bake.py', out]);
-  console.log(`${id.padEnd(18)} ${(statSync(out).size / 1024).toFixed(0).padStart(5)} kB  <- ${rel}`);
-}

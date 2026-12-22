@@ -99,9 +99,9 @@ Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?
 See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel and Alegreya Sans
 (SIL Open Font License, self-hosted via @fontsource). Big spell casts use rollshade (MIT). Tower and fortress
 kit meshes are KayKit packs by Kay Lousberg and the Kenney Castle Kit (CC0; list in docs/research/assets.md).
-Enemy models are original procedural SDF sculpts made for this project (`tools/monsters/`, CC0), each on its own
+Enemy and militia models are original procedural SDF sculpts made for this project (`tools/monsters/`, CC0), each on its own
 adult-proportioned rig.
-Monster animation is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for
+Monster and militia animation is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for
 use; BVH conversion by B. Hahne), KayKit Character Pack: Skeletons (CC0) and the Quaternius Universal Animation
 Library 1 and 2 (CC0); only baked clips are shipped (src/render/horde/anim/README.md).
 UI icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0) by Lorc, Delapouite, Skoll, Guard13007,

@@ -1,10 +1,11 @@
 // Offline retarget + animation pass + bone-matrix bake for the instanced horde.
 //   tools/anim/fetch.sh <folder with the UAL zips>      (once; sources go to tools/anim/.cache, never committed)
 //   node --import tsx tools/anim/bake.mjs [kind ...]
+// The militia, who are no enemies, have their own: tools/anim/militia.mjs
 // Output: public/assets/anim/<kind>.bin (RGBA16F rows, see src/render/horde/anim/README.md) + manifest.json
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Quaternion, Vector3, DataUtils } from 'three';
 import { TYPES, RIGS, LOCO_FRAMES, ONESHOT_FPS } from './config.mjs';
 import { openSource, Target, retargetPose, legIK, transformCanon, lerpCanon } from './lib/rig.mjs';
@@ -80,7 +81,7 @@ function addWorldRot(T, L, i, q) {
   T.setWorldRot(L, W, i, q.clone().multiply(W.q[i]));
 }
 
-function bakeLoco(kind, role, cfg, T) {
+export function bakeLoco(kind, role, cfg, T) {
   const t = ENEMY_INDEX[kind], g = GAIT[t];
   const inplace = cfg.loop === 'inplace';
   const s0 = src(cfg.src);
@@ -293,7 +294,7 @@ function retimeDuty(first, pass, duty, N) {
   return out;
 }
 
-function bakeOneShot(kind, role, cfg, T) {
+export function bakeOneShot(kind, role, cfg, T) {
   const s = src(cfg.src);
   const t0 = cfg.t0 ?? 0, t1 = Math.min(cfg.t1 ?? s.duration, s.duration);
   const dur = Math.max(t1 - t0, 0);
@@ -377,6 +378,7 @@ function bakeFlight(kind, cfg, T, mode) {
 }
 
 // ---------------------------------------------------------------- main
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 const only = process.argv.slice(2);
 const manifest = fs.existsSync(path.join(OUT, 'manifest.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8')) : { version: 1, types: {} };
 manifest.version = 1;
@@ -414,3 +416,4 @@ for (const [kind, cfg] of Object.entries(TYPES)) {
   console.log(`${kind.padEnd(10)} rows ${rows.length} ${(half.byteLength / 1024).toFixed(0)} KB  walk ${w.source} strideN ${w.strideN} duty ${w.dutySrc}->${w.duty} k ${w.kStride} bob ${w.bobK} drift ${w.drift} slip ${w.slip}` + (r !== w ? ` | run ${r.source} strideN ${r.strideN} duty ${r.duty} k ${r.kStride} drift ${r.drift}` : ''));
 }
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest));
+}

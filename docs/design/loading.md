@@ -20,7 +20,7 @@ What the game loads, when, and what it costs. The code is in `src/load/` (steps,
 | When | What |
 |---|---|
 | Behind the title's loading screen | Code, ground pictures of one biome, 12 kit pieces, rocks, the map, the fortress, shaders of everything visible |
-| On the title screen, in idle time | 22 kit pieces for towers, the militia knight, monsters of waves 1 to 5, map thumbnails, effect shaders, card art, Codex pictures, portrait shaders |
+| On the title screen, in idle time | 22 kit pieces for towers, the militia, monsters of waves 1 to 5, map thumbnails, effect shaders, card art, Codex pictures, portrait shaders |
 | Behind a new run's loading screen | The new map, its shaders, monsters of wave 1 if they're missing. Skipped when the map is already standing |
 | During a run | Monster kinds 4 waves ahead, room in the buffers for the coming wave, the next act's land from 3 waves before it |
 | When asked for | Close-up models (3 to 4 MB for each kind), homeland pages |

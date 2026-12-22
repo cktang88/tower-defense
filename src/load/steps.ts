@@ -181,7 +181,7 @@ export function afterTitle(app: App): void {
   const pieces = KIT_BUILD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
   void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); jobs.add('ghosts of what the bar builds', function* () { yield* app.aim.prepare(app.game.world); warmHidden(app); }, { priority: PRI.normal, when: 'calm' }); });
   app.palisades.prepare();
-  jobs.add('militia knight', () => app.militia.loadKnight(), { priority: PRI.normal });
+  jobs.add('militia', () => app.militia.load().then(() => warmHidden(app)), { priority: PRI.normal });
   if (!app.quick) {
     trimSpells(app.engine.fx);
     warmHidden(app);

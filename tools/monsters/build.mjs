@@ -24,6 +24,9 @@ const OUT = process.env.MONSTER_OUT ?? path.join(ROOT, 'public/assets/models/hor
 const RIGS = path.join(HERE, 'rigs');
 export const KINDS = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'wraith', 'juggernaut'];
 
+/** the player's own people: sculpted the same way, kept with the units, animated by tools/anim/militia.mjs */
+export const FRIENDS = ['militia'];
+
 /** opt.hero: the close-up sculpt (extra lids, lips and folds on the face; see hero.mjs) */
 export async function loadType(kind, opt = {}) {
   const mod = await import(pathToFileURL(path.join(HERE, 'types', `${kind}.mjs`)).href);
@@ -245,8 +248,9 @@ export function writeOutputs(kind, res) {
   for (let i = 0; i < n; i++) if (rm[i] >= 0 && out.fat1[i]) for (let c = 0; c < 3; c++) attrs1.POSITION.array[rm[i] * 3 + c] += out.nrm[i * 3 + c] * out.fat1[i];
   const small = (ix, nv) => (nv < 65536 ? Uint16Array.from(ix) : ix);
   // drop LOD0 vertices only LOD1 uses (none in practice: LOD1 is simplified from LOD0)
-  fs.mkdirSync(OUT, { recursive: true });
-  const file = path.join(OUT, `${kind}.glb`);
+  const dir = FRIENDS.includes(kind) ? process.env.MONSTER_OUT ?? path.join(ROOT, 'public/assets/models/units') : OUT;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${kind}.glb`);
   const lod1 = { name: `${kind}_lod1`, attributes: attrs1, indices: small(Uint32Array.from(i1, (i) => rm[i]), n1) };
   writeGlb(file, [
     { name: `${kind}_lod0`, attributes: attrs, indices: small(i0, n) },
@@ -260,7 +264,7 @@ export function writeOutputs(kind, res) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  for (const kind of KINDS) {
+  for (const kind of [...KINDS, ...FRIENDS]) {
     if (want.length && !want.includes(kind)) continue;
     if (!fs.existsSync(path.join(HERE, 'types', `${kind}.mjs`))) { console.log(`${kind}: no sculpt yet`); continue; }
     const res = await buildType(kind);

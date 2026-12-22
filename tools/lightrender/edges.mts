@@ -46,7 +46,6 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'horde/statusfx.ts': ['status'],
   'inspect-view.ts': ['inspect-ring', 'solid: the chevron is cut from triangles'],
   'markers.ts': ['tower-markers'],
-  'militia.ts': ['solid: a health bar is a rectangle'],
   'routes/mesh.ts': ['route-signs'],
   'structures/materials.ts': ['cut out: broken masonry', 'solid: the tower about to be placed', 'range-rings'],
   'structures/particles.ts': ['structure-sprites'],

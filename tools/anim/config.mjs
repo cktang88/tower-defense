@@ -9,10 +9,10 @@ export const CACHE = process.env.ANIM_CACHE ?? path.join(HERE, '.cache');
 const KK = path.join(CACHE, 'kaykit-skeletons/addons/kaykit_character_pack_skeletons/Characters/gltf');
 const UAL1 = path.join(CACHE, 'ual/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb');
 const UAL2 = path.join(CACHE, 'ual/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb');
-const cmu = (t) => ({ kind: 'bvh', file: path.join(CACHE, `cmu/data/${t.split('_')[0].padStart(3, '0')}/${t}.bvh`), credit: `CMU mocap ${t}` });
-const kk = (clip) => ({ kind: 'gltf', file: path.join(KK, 'Skeleton_Minion.glb'), map: 'kaykit', clip, tpose: 'T-Pose', credit: `KayKit ${clip}` });
-const ual1 = (clip) => ({ kind: 'gltf', file: UAL1, map: 'ual', clip, tpose: 'A_TPose', credit: `Quaternius UAL1 ${clip}` });
-const ual2 = (clip) => ({ kind: 'gltf', file: UAL2, map: 'ual', clip, tpose: 'A_TPose', credit: `Quaternius UAL2 ${clip}` });
+export const cmu = (t) => ({ kind: 'bvh', file: path.join(CACHE, `cmu/data/${t.split('_')[0].padStart(3, '0')}/${t}.bvh`), credit: `CMU mocap ${t}` });
+export const kk = (clip) => ({ kind: 'gltf', file: path.join(KK, 'Skeleton_Minion.glb'), map: 'kaykit', clip, tpose: 'T-Pose', credit: `KayKit ${clip}` });
+export const ual1 = (clip) => ({ kind: 'gltf', file: UAL1, map: 'ual', clip, tpose: 'A_TPose', credit: `Quaternius UAL1 ${clip}` });
+export const ual2 = (clip) => ({ kind: 'gltf', file: UAL2, map: 'ual', clip, tpose: 'A_TPose', credit: `Quaternius UAL2 ${clip}` });
 
 /** Bake targets. KayKit Rig_Medium: every KayKit character (Skeletons, Adventurers) shares joints and inverse binds. */
 export const RIGS = {

@@ -1,10 +1,11 @@
 // Barricade and militia beside the game's own foes, in a biome's light and on the colour of its road.
 //   VIEW=wall|front|men|duo|game  BIOME=barrows|frost|inferno  HP=1,0.5,0.1 (barricade health, one frame each)
-//   ACT=idle,march,swing,hurt (militia, one frame each)  DIST=62 (VIEW=game)  FOES=0 leaves the monsters out
+//   ACT=idle,march,swing,on,on,hurt,die (militia, one frame each)  DIST=62 (VIEW=game)  FOES=0 leaves the monsters out
 //   LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/structures-scenes/friends.mts out.png 1280 720
 import type * as T from 'three/webgpu';
 import { useNodeAssets } from './node-assets.mts';
 import { loadHordeAssetsNode } from '../horde/assets-node.mts';
+import { loadMilitiaNode } from './militia-node.mts';
 import { BIOME_GROUND } from '../monsters/biome.mts';
 
 export default async (THREE: typeof T) => {
@@ -32,7 +33,7 @@ export default async (THREE: typeof T) => {
   const engine: any = { scene, camera, quality: 'high' };
 
   const walls = new BarricadeRenderer(engine), men = new M.MilitiaRenderer(engine, false);
-  await (men.loadNode ?? men.loadKnight).call(men);
+  await loadMilitiaNode(); await men.load();
   const so = (x: number, z: number, yaw: number) => ({ x, z, ox: 0, oz: 0, yaw, hp: 100, maxHp: 100, respawn: 0, swing: 0, hitT: 0 });
   const wall = { id: Number(env.ID ?? 1), x: 0, z: 0, yaw: Math.PI, hp: 400, maxHp: 400, hitT: 0, atk: 0 }; // foes come from +z
   // militia in front of the wall's near end, facing the foes on the right
@@ -73,6 +74,8 @@ export default async (THREE: typeof T) => {
     idle: () => step(30),
     march: () => step(40, (k) => S.forEach((s, i) => { const b = 5 * (39 - k) / 30; s.x = home[i].x - Math.sin(s.yaw) * b; s.z = home[i].z - Math.cos(s.yaw) * b; })),
     swing: () => step(Number(env.SWING ?? 7), (k) => S.forEach((s) => { s.swing = Math.max(0, 1 - k / 10); })),
+    on: () => step(Number(env.ON ?? 3)),
+    die: () => step(28, () => S.forEach((s) => { s.respawn = 9; })),
     hurt: () => step(5, () => S.forEach((s) => { s.hitT = 0.15; s.hp = 45; })),
   };
   const frames = env.HP ? env.HP.split(',').map((h) => ({ t: +h, before: () => { wall.hp = 400 * +h; step(6); } })) : (env.ACT ?? 'idle').split(',').map((a, i) => ({ t: i, before: () => { act[a](); } }));

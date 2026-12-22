@@ -1,213 +1,169 @@
-// Foundry militia: armoured spearmen holding a rally point, with a war banner at each post.
+// Foundry militia: spearmen and a halberdier who hold a rally point, and the banner post they muster at.
+// The men are sculpted and animated like the horde (tools/monsters/types/militia.mjs, tools/anim/militia.mjs) and drawn the
+// same way: one instanced draw per level of detail with one material, for every man of every post. The Foundry's blue is in
+// the paint and the cloth; nothing on them glows.
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import { markInk, INK } from './post/ink';
-import type { World, Post } from '../sim/world';
+import type { World, Post, Soldier } from '../sim/world';
 import { heightAt } from '../sim/map';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { loadUnit } from './structures/kit';
+import { InstPool } from './horde/pool';
+import { parseHordeGlb, makeSkinnedMaterial, type HordeModel } from './horde/skinned';
+import { makeAnimTexture } from './horde/anim/skin';
+import { clipRow, type ClipMeta } from './horde/anim/format';
+import { DEFAULT_SPEC } from './horde/spec';
+import { blobMaterial, hpBarMaterial } from './horde/overlays';
+import { postGeometry } from './structures/muster';
+import { structureMaterial, newState } from './structures/materials';
 
-// CC0 KayKit Adventurers knight (rigged, bundled clips) replaces the primitive spearman once loaded.
-let knight: { scene: THREE.Group; clips: THREE.AnimationClip[]; scale: number } | null = null;
-let knightV = 0;
-const KNIGHT_SHOW = new Set(['1H_Sword', 'Badge_Shield', 'Knight_Helmet', 'Knight_Cape', 'Knight_ArmLeft', 'Knight_ArmRight', 'Knight_Body', 'Knight_Head', 'Knight_LegLeft', 'Knight_LegRight']);
-function requestKnight(): Promise<void> {
-  return loadUnit('knight').then((u) => {
-    if (!u || knight) return;
-    u.scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.visible = KNIGHT_SHOW.has(o.name);
-        o.castShadow = true;
-        o.frustumCulled = false; // skinned bounds don't follow the animation
-      }
-    });
-    const box = new THREE.Box3().setFromObject(u.scene);
-    knight = { scene: u.scene, clips: u.clips, scale: 2.5 / Math.max(0.1, box.max.y - box.min.y) };
-    knightV++;
-  });
+/** to the top of the helmet, in metres: eye to eye with an orc */
+export const MILITIA_HEIGHT = 2.95;
+/** the banner stands beside the rally point */
+const BANNER_X = 3.2;
+const NEAR = 75, MEN = 16;
+const SPEC = { ...DEFAULT_SPEC, headK: 1, weaponK: 1, rim: 0xc8d0dc, rimK: 0.22, warmRim: true };
+const SKIN = ['iPos', 'iMot', 'iSt', 'iElite', 'iX', 'iAnim'], OVER = ['iPos', 'iSz'];
+
+type Clip = 'walk' | 'run' | 'idle' | 'rest' | 'attack' | 'chop' | 'hit' | 'death';
+interface Moves { rows: number; width: number; clips: Record<Clip, ClipMeta> }
+/** seconds a move takes; the sim strikes every 0.8 s */
+const LASTS: Partial<Record<Clip, number>> = { attack: 0.76, chop: 0.78, hit: 0.4, death: 0.75 };
+interface Assets { model: HordeModel; moves: Moves; rows: Uint16Array }
+let assets: Assets | null = null, loading: Promise<void> | null = null;
+
+/** the men's files, already fetched (tools read them from disk) */
+export function useMilitia(glb: ArrayBuffer, moves: Moves, rows: Uint16Array): void { assets = { model: parseHordeGlb(glb, 'militia'), moves, rows }; }
+function fetchMilitia(base = './assets/models/units/militia'): Promise<void> {
+  const get = async (ext: string): Promise<Response> => { const r = await fetch(base + ext); if (!r.ok) throw new Error(`militia${ext}: HTTP ${r.status}`); return r; };
+  return (loading ??= Promise.all([get('.glb').then((r) => r.arrayBuffer()), get('.json').then((r) => r.json()), get('.bin').then((r) => r.arrayBuffer())])
+    .then(([g, m, b]) => useMilitia(g, m as Moves, new Uint16Array(b))).catch((e) => { loading = null; console.warn('[militia] model unavailable:', e); }));
+}
+export const militiaReady = (): boolean => !!assets;
+
+/** which gear a man of the post carries (a bit of the sculpt's kit masks): spear, halberd, spear with a pennon */
+const KIT = [0, 1, 2];
+const seedOf = (post: number, k: number): number => (KIT[k % 3] + 0.15 + (((post * 7 + k * 3) % 10) / 10) * 0.7) / 4 / 7.31;
+
+function bannerMesh(): THREE.Mesh {
+  const m = new THREE.Mesh(postGeometry(), structureMaterial());
+  m.name = 'militia-post'; m.castShadow = m.receiveShadow = true;
+  m.userData.st = { ...newState(), outline: 0.25 };
+  markInk(m, INK.ally);
+  return m;
 }
 
-interface KnightRig { mixer: THREE.AnimationMixer; acts: Record<string, THREE.AnimationAction>; cur: string; swing: number; px: number; pz: number }
-function knightMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const body = new THREE.Group();
-  g.add(body);
-  const k = cloneSkinned(knight!.scene) as THREE.Group;
-  k.scale.setScalar(knight!.scale);
-  body.add(k);
-  const mixer = new THREE.AnimationMixer(k);
-  const acts: Record<string, THREE.AnimationAction> = {};
-  for (const c of knight!.clips) acts[c.name] = mixer.clipAction(c);
-  for (const n of ['1H_Melee_Attack_Stab', 'Hit_A']) if (acts[n]) { acts[n].setLoop(THREE.LoopOnce, 1); acts[n].clampWhenFinished = false; }
-  acts.Idle?.play();
-  g.userData.rig = { mixer, acts, cur: 'Idle', swing: 0, px: NaN, pz: NaN } as KnightRig;
-  const bar = new THREE.Group(); bar.name = 'bar'; bar.position.y = 3.0;
-  const bb = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpBack); bb.renderOrder = 10;
-  const bf = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpFill); bf.name = 'fill'; bf.renderOrder = 11; bf.position.z = 0.001;
-  bar.add(bb, bf);
-  g.add(bar);
-  return g;
-}
-/** Cross-fade the rig to clip `name` (one-shot clips restart). */
-function play(r: KnightRig, name: string, fade = 0.15) {
-  const a = r.acts[name];
-  if (!a || r.cur === name) return;
-  a.reset().fadeIn(fade).play();
-  r.acts[r.cur]?.fadeOut(fade);
-  r.cur = name;
-}
-
-const steel = new THREE.MeshStandardMaterial({ color: 0xc2c8d0, roughness: 0.35, metalness: 0.6 });
-const darkSteel = new THREE.MeshStandardMaterial({ color: 0x7a808a, roughness: 0.45, metalness: 0.6 });
-const tabard = new THREE.MeshStandardMaterial({ color: 0x4a7ad0, roughness: 0.8 });
-const leather = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.9 });
-const wood = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 0.9 });
-const gold = new THREE.MeshStandardMaterial({ color: 0xd8a84a, roughness: 0.35, metalness: 0.9, emissive: 0x3a2400 });
-export const flagMat = new THREE.MeshStandardMaterial({ color: 0x4a7ad0, roughness: 0.75, side: THREE.DoubleSide });
-const hpBack = new THREE.MeshBasicMaterial({ color: 0x1a1010, depthTest: false, transparent: true, opacity: 0.8 });
-const hpFill = new THREE.MeshBasicMaterial({ color: 0x6ad05a, depthTest: false });
-
-// soldiers are rendered ~1.35x life size so they read next to scaled-up horde units
-const S = 1.35;
-
-function soldierMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const body = new THREE.Group();
-  g.add(body);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.8, 8), leather); legs.position.y = 0.4;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.75, 8), steel); torso.position.y = 1.15;
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.5), tabard); tab.position.set(0, 1.0, 0.02);
-  const pauldL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), steel); pauldL.position.set(-0.34, 1.48, 0);
-  const pauldR = pauldL.clone(); pauldR.position.x = 0.34;
-  const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.36, 10), darkSteel); helm.position.y = 1.72;
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.36), new THREE.MeshStandardMaterial({ color: 0xb02a22, roughness: 0.8 })); crest.position.y = 1.98;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.05), gold); visor.position.set(0, 1.74, 0.22);
-  body.add(legs, torso, tab, pauldL, pauldR, helm, crest, visor);
-  // shield (left) and spear (right arm group so it can thrust)
-  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 14), tabard);
-  shield.rotation.x = Math.PI / 2; shield.position.set(-0.42, 1.05, 0.25);
-  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), gold); boss.position.set(-0.42, 1.05, 0.3);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 6, 18), steel); rim.position.copy(shield.position);
-  body.add(shield, boss, rim);
-  const arm = new THREE.Group(); arm.name = 'arm'; arm.position.set(0.38, 1.2, 0);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), wood); shaft.rotation.x = Math.PI / 2 - 0.25; shaft.position.z = 0.5;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 6), steel); tip.rotation.x = Math.PI / 2 - 0.25; tip.position.set(0, 0.45, 1.75);
-  arm.add(shaft, tip);
-  body.add(arm);
-  body.traverse((o) => { (o as THREE.Mesh).castShadow = true; });
-  body.scale.setScalar(S);
-  // health pip bar
-  const bar = new THREE.Group(); bar.name = 'bar'; bar.position.y = 3.2;
-  const bb = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpBack); bb.renderOrder = 10;
-  const bf = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.14), hpFill); bf.name = 'fill'; bf.renderOrder = 11; bf.position.z = 0.001;
-  bar.add(bb, bf);
-  g.add(bar);
+/** one man standing at ease, as plain triangles (for the ghost under the cursor) */
+function standing(kit: number): THREE.BufferGeometry {
+  const { model, moves, rows } = assets!, src = model.lods[1].geom, n = src.getAttribute('position').count;
+  const P = src.getAttribute('position'), V = src.getAttribute('variant'), J = src.getAttribute('skinIndex'), W = src.getAttribute('skinWeight');
+  const row = Math.round(clipRow(moves.clips[kit === 1 ? 'rest' : 'idle'], 0)) * moves.width * 4, s = MILITIA_HEIGHT / model.height, out = new Float32Array(n * 3), h = THREE.DataUtils.fromHalfFloat;
+  for (let i = 0; i < n; i++) {
+    const v = V.getX(i);
+    if (v >= 10 && !(((v - 10) >> kit) & 1)) continue;
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    for (let b = 0; b < 4; b++) {
+      const w = W.getComponent(i, b); if (!w) continue;
+      const o = row + J.getComponent(i, b) * 12;
+      for (let r = 0; r < 3; r++) out[i * 3 + r] += w * s * (h(rows[o + r * 4]) * x + h(rows[o + r * 4 + 1]) * y + h(rows[o + r * 4 + 2]) * z + h(rows[o + r * 4 + 3]));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3)); g.setIndex(src.index); g.computeVertexNormals();
   return g;
 }
 
-function bannerMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6), wood); pole.position.y = 2.1;
-  const top = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 6), gold); top.position.y = 4.35;
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), wood); bar.rotation.z = Math.PI / 2; bar.position.set(0.62, 3.95, 0);
-  const geo = new THREE.PlaneGeometry(1.2, 1.7, 6, 6); geo.translate(0.62, 3.1, 0);
-  const flag = new THREE.Mesh(geo, flagMat); flag.name = 'flag';
-  const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.26, 12), gold); emblem.position.set(0.62, 3.25, 0.02);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 0.9 })); base.position.y = 0.15;
-  g.add(pole, top, bar, flag, emblem, base);
-  g.traverse((o) => { (o as THREE.Mesh).castShadow = true; });
-  return g;
-}
-
-/** a post as it stands when raised: its banner and three spearmen, for the ghost under the cursor */
+/** a post as it stands when raised: its banner and its three men, for the ghost under the cursor */
 export function postMesh(): THREE.Group {
   const g = new THREE.Group(), banner = bannerMesh();
   banner.position.x = BANNER_X; g.add(banner);
-  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, m = soldierMesh(); m.getObjectByName('bar')!.visible = false; m.position.set(Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6); g.add(m); }
+  if (assets) for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, m = new THREE.Mesh(standing(KIT[k])); m.position.set(Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6); g.add(m); }
   return g;
 }
-/** the banner stands beside the rally point */
-const BANNER_X = 3.2;
-interface PostView { group: THREE.Group; banner: THREE.Group; soldiers: THREE.Group[]; flagBase: Float32Array }
+
+/** what one man is doing, for the picture only */
+interface Man { x: number; z: number; speed: number; clip: Clip; u: number; from: number; fade: number; swing: number; dead: number; back: number }
+const fresh = (so: Soldier): Man => ({ x: so.x, z: so.z, speed: 0, clip: 'idle', u: Math.random(), from: 0, fade: 1, swing: 0, dead: -1, back: 1 });
 
 export class MilitiaRenderer {
-  private views = new Map<number, PostView>();
-  private knightV = 0;
+  private banners = new Map<number, THREE.Mesh>();
+  private men = new Map<number, Man[]>();
+  private group = new THREE.Group();
+  private pools: { lods: InstPool[]; blobs: InstPool; bars: InstPool } | null = null;
   private lastT = NaN;
-  constructor(private engine: Engine, load = true) { if (load) void requestKnight(); }
-  /** the armoured model; until it is in, a plain spearman stands in */
-  loadKnight(): Promise<void> { return requestKnight(); }
+  constructor(private engine: Engine, load = true) {
+    this.group.name = 'militia';
+    markInk(this.group, INK.ally);
+    engine.scene.add(this.group);
+    if (load) void this.load();
+  }
+  /** fetch the men and make what draws them; until then a post shows its banner */
+  load(): Promise<void> { return (assets ? Promise.resolve() : fetchMilitia()).then(() => { this.make(); }); }
 
-  private build(p: Post): PostView {
-    const group = new THREE.Group();
-    const banner = bannerMesh();
-    group.add(banner);
-    const soldiers = p.soldiers.map(() => { const m = knight ? knightMesh() : soldierMesh(); group.add(m); return m; });
-    markInk(group, INK.ally);
-    this.engine.scene.add(group);
-    const flag = banner.getObjectByName('flag') as THREE.Mesh;
-    const flagBase = Float32Array.from(flag.geometry.attributes.position.array as Float32Array);
-    return { group, banner, soldiers, flagBase };
+  private make(): void {
+    if (this.pools || !assets) return;
+    const { model, moves, rows } = assets, shadows = this.engine.quality !== 'low';
+    const mat = makeSkinnedMaterial({ spec: SPEC, modelHeight: model.height, height: MILITIA_HEIGHT, anim: makeAnimTexture(moves.rows, moves.width, rows), twoClips: true });
+    const lods = model.lods.slice(0, 2).map((l, i) => { const p = new InstPool(l.geom, SKIN, mat, MEN); p.mesh.name = `militia-lod${i}`; p.mesh.castShadow = p.mesh.receiveShadow = shadows; return p; });
+    const bm = blobMaterial(); bm.side = THREE.DoubleSide; bm.forceSinglePass = true;
+    const blobs = new InstPool(new THREE.PlaneGeometry(1, 1), OVER, bm, MEN), bars = new InstPool(new THREE.PlaneGeometry(1, 1), OVER, hpBarMaterial(), MEN);
+    blobs.mesh.renderOrder = 1; bars.mesh.renderOrder = 10; blobs.mesh.name = 'militia-shadows'; bars.mesh.name = 'militia-health';
+    this.pools = { lods, blobs, bars };
+    for (const p of [...lods, blobs, bars]) { p.mesh.visible = false; this.group.add(p.mesh); }
   }
 
-  update(w: World, time: number, camera: THREE.Camera) {
-    const dt = Number.isNaN(this.lastT) ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
-    this.lastT = time;
-    if (this.knightV !== knightV) {
-      // knight arrived: rebuild every post with rigged soldiers
-      this.knightV = knightV;
-      for (const v of this.views.values()) this.engine.scene.remove(v.group);
-      this.views.clear();
+  /** which move, and how far through it */
+  private act(m: Man, so: Soldier, kit: number, dt: number): void {
+    const C = assets!.moves.clips, sp = dt > 0 ? Math.min(8, Math.hypot(so.x - m.x, so.z - m.z) / dt) : m.speed;
+    m.speed += (sp - m.speed) * Math.min(1, dt * 12); m.x = so.x; m.z = so.z;
+    const go = (c: Clip, at = 0): void => { m.from = clipRow(C[m.clip], m.u); m.fade = 0; m.clip = c; m.u = at; };
+    const strike: Clip = kit === 1 ? 'chop' : 'attack', busy = m.clip === strike || m.clip === 'hit';
+    if (so.respawn > 0) { if (m.dead < 0) { m.dead = 0; go('death'); } m.dead += dt; m.back = 0; }
+    else {
+      if (m.dead >= 0) { m.dead = -1; m.back = 0; m.speed = 0; go(kit === 1 ? 'rest' : 'idle'); m.fade = 1; }
+      m.back = Math.min(1, m.back + dt * 2.5);
+      if (so.swing > m.swing + 0.05) go(strike, 0.06);
+      else if (so.hitT > 0 && !busy) go('hit');
+      else if (!busy || m.u >= 1) { const want: Clip = m.speed > 3 ? 'run' : m.speed > 0.5 ? 'walk' : kit === 1 ? 'rest' : 'idle'; if (want !== m.clip) go(want, want === 'walk' || want === 'run' ? (m.clip === 'walk' || m.clip === 'run' ? m.u : 0) : m.u % 1); }
     }
-    const live = new Set<number>();
-    for (const p of w.posts) {
-      live.add(p.id);
-      let v = this.views.get(p.id);
-      if (!v) { v = this.build(p); this.views.set(p.id, v); }
-      // banner sits at the road edge beside the rally point
-      v.banner.position.set(p.x + BANNER_X, heightAt(w.map, p.x + BANNER_X, p.z), p.z);
-      const flag = v.banner.getObjectByName('flag') as THREE.Mesh;
-      const pos = flag.geometry.attributes.position as THREE.BufferAttribute;
-      for (let k = 0; k < pos.count; k++) {
-        const bx = v.flagBase[k * 3], by = v.flagBase[k * 3 + 1];
-        const f = Math.max(0, bx - 0.02);
-        pos.setZ(k, Math.sin(time * 3.2 + bx * 3 + by) * 0.12 * f);
+    m.swing = so.swing;
+    const c = C[m.clip], stride = (c.strideN ?? 0) * MILITIA_HEIGHT;
+    m.u += stride ? (m.speed * dt) / stride : dt / (LASTS[m.clip] ?? c.duration ?? 1);
+    if (c.loop) m.u %= 1;
+    m.fade = Math.min(1, m.fade + dt / 0.14);
+  }
+
+  private post(w: World, p: Post, dt: number, cam: THREE.Vector3): void {
+    let men = this.men.get(p.id);
+    if (!men) this.men.set(p.id, (men = p.soldiers.map(fresh)));
+    p.soldiers.forEach((so, k) => {
+      const m = men![k] ?? (men![k] = fresh(so)), kit = KIT[k % 3], P = this.pools!;
+      this.act(m, so, kit, dt);
+      const gone = m.dead < 0 ? 1 - m.back : Math.max(0, Math.min(1, (m.dead - 1.6) / 0.9));
+      if (gone >= 1) return;
+      const y = heightAt(w.map, so.x, so.z), pool = P.lods[(so.x - cam.x) ** 2 + (y - cam.y) ** 2 + (so.z - cam.z) ** 2 < NEAR * NEAR ? 0 : 1];
+      if (pool.ensure(pool.count)) {
+        const row = clipRow(assets!.moves.clips[m.clip], m.u);
+        pool.data.set([so.x, y, so.z, so.yaw, 0.97 + ((p.id * 5 + k * 7) % 6) / 100, 0, 0, 0, so.hitT > 0 && m.dead < 0 ? 0.22 : 0, seedOf(p.id, k), 0, gone, 0, 0, 0, 0,
+          0, 0, 0, Math.max(0, Math.min(1, (3.5 - y) / 3)), m.fade < 1 ? m.from : row, row, m.fade, 0], pool.count++ * pool.stride);
       }
-      pos.needsUpdate = true;
-      p.soldiers.forEach((so, k) => {
-        const m = v!.soldiers[k];
-        const dead = so.respawn > 0;
-        m.visible = !dead;
-        if (dead) return;
-        m.position.set(so.x, heightAt(w.map, so.x, so.z), so.z);
-        m.rotation.y = so.yaw;
-        const rig = m.userData.rig as KnightRig | undefined;
-        if (rig) {
-          // clip choice: stab on a new swing, flinch on a hit, run when moving, else idle
-          const sp = dt > 0 && !Number.isNaN(rig.px) ? Math.hypot(so.x - rig.px, so.z - rig.pz) / dt : 0;
-          rig.px = so.x; rig.pz = so.z;
-          const busy = (rig.cur === '1H_Melee_Attack_Stab' || rig.cur === 'Hit_A') && rig.acts[rig.cur].isRunning();
-          if (so.swing > 0 && rig.swing <= 0) play(rig, '1H_Melee_Attack_Stab', 0.08);
-          else if (so.hitT > 0 && !busy) play(rig, 'Hit_A', 0.08);
-          else if (!busy) play(rig, sp > 0.6 ? 'Running_A' : 'Idle');
-          rig.swing = so.swing;
-          rig.mixer.update(dt);
-        }
-        const body = m.children[0];
-        body.position.y = Math.abs(Math.sin(time * 9 + k)) * 0.05;
-        body.rotation.z = so.hitT > 0 ? Math.sin(time * 60) * 0.06 : 0;
-        const arm = body.getObjectByName('arm');
-        if (arm) arm.position.z = so.swing > 0 ? Math.sin(so.swing * Math.PI) * 0.7 : 0;
-        if (rig) body.position.y = 0;
-        const bar = m.getObjectByName('bar')!;
-        bar.visible = so.hp < so.maxHp - 1;
-        bar.quaternion.copy(camera.quaternion);
-        bar.quaternion.premultiply(m.quaternion.clone().invert());
-        const fill = bar.getObjectByName('fill')!;
-        const f = Math.max(0.001, so.hp / so.maxHp);
-        fill.scale.x = f; fill.position.x = -(1 - f) / 2;
-      });
+      if (P.blobs.ensure(P.blobs.count)) P.blobs.data.set([so.x, y, so.z, 0, 1.9, 0.75 * (1 - gone), 0, 1], P.blobs.count++ * 8);
+      const f = Math.max(0, so.hp / so.maxHp);
+      if (m.dead < 0 && so.hp < so.maxHp - 1 && P.bars.ensure(P.bars.count)) P.bars.data.set([so.x, y + MILITIA_HEIGHT + 0.45, so.z, f, 1.1, 3, f, 0], P.bars.count++ * 8);
+    });
+  }
+
+  update(w: World, time: number, camera: THREE.Camera): void {
+    const dt = Number.isNaN(this.lastT) ? 0 : Math.min(0.1, Math.max(0, time - this.lastT)), P = this.pools;
+    this.lastT = time;
+    if (!w.posts.length && !this.banners.size) return;
+    if (P) for (const q of [...P.lods, P.blobs, P.bars]) q.count = 0;
+    for (const p of w.posts) {
+      let b = this.banners.get(p.id);
+      if (!b) { b = bannerMesh(); this.banners.set(p.id, b); this.engine.scene.add(b); }
+      b.position.set(p.x + BANNER_X, heightAt(w.map, p.x + BANNER_X, p.z), p.z);
+      if (P) this.post(w, p, dt, camera.position);
     }
-    for (const [id, v] of this.views) if (!live.has(id)) { this.engine.scene.remove(v.group); this.views.delete(id); }
+    if (this.banners.size > w.posts.length) for (const [id, b] of this.banners) if (!w.posts.some((p) => p.id === id)) { this.engine.scene.remove(b); this.banners.delete(id); this.men.delete(id); }
+    if (P) for (const q of [...P.lods, P.blobs, P.bars]) q.commit();
   }
 }

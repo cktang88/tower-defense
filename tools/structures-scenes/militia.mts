@@ -1,15 +1,15 @@
-// Militia post with rigged KayKit knights: idle, mid-stab, hurt.
+// Militia post by itself: idle, mid-strike, hurt.
 import type * as T from 'three/webgpu';
+import { loadMilitiaNode } from './militia-node.mts';
 import { useNodeAssets, stage } from './node-assets.mts';
 export default async (THREE: typeof T) => {
   await useNodeAssets(THREE);
-  const { loadUnit } = await import('../../src/render/structures/kit.ts');
   const { MilitiaRenderer } = await import('../../src/render/militia.ts');
   const { generateMap, heightAt } = await import('../../src/sim/map.ts');
-  await loadUnit('knight'); await new Promise((r) => setTimeout(r, 10));
+  await loadMilitiaNode();
   const scene = stage(THREE, 60);
-  const mr = new MilitiaRenderer({ scene } as any);
-  await new Promise((r) => setTimeout(r, 10));
+  const mr = new MilitiaRenderer({ scene } as any, false);
+  await mr.load();
   const map = generateMap(1);
   const y = heightAt(map, 0, 0); (scene.children[2] as any).position.y = y;
   const so = (x: number, yaw: number) => ({ x, z: 0, yaw, hp: 100, maxHp: 100, respawn: 0, swing: 0, hitT: 0 });

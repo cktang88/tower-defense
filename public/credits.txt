@@ -12,12 +12,12 @@ Cinzel (Natanael Gama), Alegreya Sans (Huerta Tipografica) and IM Fell English i
 (Igino Marini), Pirata One (Rodrigo Fuenzalida, Nicolas Massi).
 
 MODELS AND TEXTURES (CC0 1.0)
-Tower, fortress and militia pieces: KayKit packs by Kay Lousberg (www.kaylousberg.com) and the Castle Kit by Kenney
+Tower and fortress pieces: KayKit packs by Kay Lousberg (www.kaylousberg.com) and the Castle Kit by Kenney
 (kenney.nl). Rocks and PBR scans: Poly Haven (polyhaven.com) and ambientCG (ambientcg.com).
-Monsters: original sculpts made for this game.
+Monsters and militia: original sculpts made for this game.
 
 ANIMATION
-Some monster motion is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; created with
+Some monster and militia motion is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; created with
 funding from NSF EIA-0196217; BVH conversion by B. Hahne). Other clips: KayKit Skeletons (CC0) and the Quaternius
 Universal Animation Library 1 and 2 (CC0).
 

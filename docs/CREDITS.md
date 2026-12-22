@@ -24,7 +24,7 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 ## Structure kit meshes (`src/render/structures/`, `public/assets/models/structures/`)
 
-- **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0, Character Pack: Adventurers 1.0** — CC0 1.0, Kay Lousberg
+- **KayKit Medieval Hexagon Pack 1.0, Dungeon Remastered 1.0, Halloween Bits 1.0** — CC0 1.0, Kay Lousberg
 - **Kenney Castle Kit** — CC0 1.0, Kenney (kenney.nl; fetched from the OpenGameArt mirror)
   (www.kaylousberg.com). Fetched/optimised by `tools/structures-kit.mjs`; piece list in `docs/research/assets.md`.
 - **Poly Haven** Rock Wall 08, Worn Planks, Rusty Metal 02 — CC0 1.0 PBR scans, packed into the structure detail
@@ -35,7 +35,7 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 - **Sculpted horde (all ten types)**: original work for this project, CC0 1.0. Signed-distance sculpts in
   `tools/monsters/types/*.mjs`, polygonised, skinned, painted (AO, cavity, edge wear) and decimated to two LODs by
   `tools/monsters/build.mjs`; each type has its own rig (`tools/monsters/rigs/`) that the mocap bake targets.
-  No third-party meshes or textures are used.
+  No third-party meshes or textures are used. The militia are made the same way.
 - (Retired) KayKit character packs by Kay Lousberg (CC0 1.0) were the previous horde models; their baker
   `tools/horde/bake-models.mjs` now writes outside `public/`. KayKit Skeletons clips are still animation sources.
 

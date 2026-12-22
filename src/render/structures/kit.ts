@@ -152,21 +152,6 @@ export function assetUrl(path: string) {
   return base + path;
 }
 
-/** Load a rigged CC0 unit (public/assets/models/units/<id>.glb: skin + bundled clips), cached. */
-const units = new Map<string, Promise<{ scene: THREE.Group; clips: THREE.AnimationClip[] } | null>>();
-export function loadUnit(id: string) {
-  let p = units.get(id);
-  if (!p) {
-    const loader = new GLTFLoader();
-    const path = `assets/models/units/${id}.glb`;
-    p = (fetchBytes ? fetchBytes(path) : download(assetUrl(path))).then((buf) => loader.parseAsync(buf, ''))
-      .then((g) => ({ scene: g.scene, clips: g.animations }))
-      .catch((e) => { console.warn('[unit] failed', id, e); return null; });
-    units.set(id, p);
-  }
-  return p;
-}
-
 /** One piece: download, parse, flatten. Its slices are a few milliseconds each. */
 export function* kitPieceJob(id: KitId): Generator<unknown, void, any> {
   if (pieces.has(id)) return;

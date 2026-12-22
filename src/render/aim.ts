@@ -11,7 +11,7 @@ import { ghostMaterial, uGhostValid, uTime } from './structures/materials';
 import { kitVersion } from './structures/kit';
 import { smelterMesh, smelterYaw } from './economy';
 import { palisadeMesh } from './barricades';
-import { postMesh } from './militia';
+import { militiaReady, postMesh } from './militia';
 import type { HeroRenderer } from './hero';
 
 /** every solid part of a model as one shape: positions and normals only */
@@ -71,7 +71,7 @@ export class AimRenderer {
 
   private shape(s: Shape, w: World): THREE.BufferGeometry {
     const id = s === 'smelter' ? w.smelterId : s === 'barricade' ? w.barricadeId : 0; // the very one that will stand there
-    const key = `${s}${id}/${kitVersion()}`;
+    const key = `${s}${id}/${kitVersion()}${s === 'post' && militiaReady() ? 'm' : ''}`;
     let g = this.shapes.get(key);
     if (!g) {
       for (const [k, old] of this.shapes) if (k.startsWith(s)) { old.dispose(); this.shapes.delete(k); }

@@ -93,9 +93,10 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const chip = step(ix, iSz.z).mul(float(1).sub(fill));
   const kind = iSz.y;
   const red = mix(vec3(0.75, 0.08, 0.06), vec3(0.95, 0.22, 0.08), smoothstep(0.3, 1.0, u.y));
-  const frame = mix(vec3(0.05, 0.04, 0.04), mix(vec3(0.85, 0.62, 0.18), vec3(1.0, 0.3, 0.15), step(1.5, kind)), step(0.5, kind));
+  const friend = step(2.5, kind);
+  const frame = mix(vec3(0.05, 0.04, 0.04), mix(vec3(0.85, 0.62, 0.18), vec3(1.0, 0.3, 0.15), step(1.5, kind)), step(0.5, kind).sub(friend));
   const bg = vec3(0.12, 0.03, 0.03);
-  const c = mix(frame, mix(mix(bg, vec3(0.95, 0.85, 0.7), chip), red, fill), inner);
+  const c = mix(frame, mix(mix(bg, vec3(0.95, 0.85, 0.7), chip), mix(red, vec3(0.2, 0.68, 0.16), friend), fill), inner);
   m.colorNode = vec4(c as N, 0.95);
   return m;
 }
