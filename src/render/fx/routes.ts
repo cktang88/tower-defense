@@ -9,12 +9,11 @@ import { LOOK, hex, type RGB } from './palette';
 import { PRISM_LENS_Y, isRoutable } from '../../sim/refraction';
 import type { ElementId } from '../../sim/components';
 import type { Tower } from '../../sim/types';
-import type { FlightSeg } from './flight';
 
 export const LINE = { ROUTE: 0, RAY: 1, PREVIEW: 2, SOLID: 3 } as const;
 /** order of the light a lens splits: the same seven hues as the jewels on its ring (structures/design.ts) */
 export const SPECTRUM: RGB[] = [0xff3b30, 0xff9a1f, 0xffe23d, 0x3ee06a, 0x2fc8ff, 0x4a6bff, 0xc04bff].map(hex);
-const OK: RGB = hex(0x8dffb0), BAD: RGB = hex(0xff4a3a), CAND: RGB = hex(0xffe9a8), FLIGHT: RGB = hex(0xff6fa8);
+const OK: RGB = hex(0x8dffb0), BAD: RGB = hex(0xff4a3a), CAND: RGB = hex(0xffe9a8);
 const CAP = 640;
 
 /** What the player is doing with routes this frame (main.ts fills it from the UI state). */
@@ -39,8 +38,6 @@ export class RouteFx {
   /** selected tower: its whole circuit is lit, the rest dims */
   selected: number | null = null;
   preview: RoutePreview | null = null;
-  /** where next wave's fliers will pass (fx/flight.ts), shown while building */
-  flights: FlightSeg[] | null = null;
   budget = 1;
 
   constructor() {
@@ -147,7 +144,6 @@ export class RouteFx {
           LOOK[t.recipe.element].body, LOOK[L.recipe.element].body, I, dead ? 0 : live ? 2.4 : 0.55, LINE.ROUTE);
       }
     }
-    if (this.flights) for (const s of this.flights) this.line(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, 0.3 + 0.35 * s.I, FLIGHT, FLIGHT, 0.4 + 0.9 * s.I, 0.5, LINE.PREVIEW);
     const P = this.preview;
     if (P) {
       for (const l of P.lines) {

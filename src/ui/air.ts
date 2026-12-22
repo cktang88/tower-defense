@@ -43,7 +43,7 @@ export function flyerLines(g: Game, plan: WavePlan): string {
     by.set(c.text, e);
   }
   const build = g.run.phase === 'build';
-  return [...by].map(([text, e]) => `<div class="flyers ${e.level}" title="Flyers ignore the road and fly straight from their rift to the gate${build ? ', along the dashed line' : ''}.${e.none ? '' : ' Counted: towers whose range reaches that line, on the road with the fewest.'}">${airIcon(e.level)}<span>Flyers: ${e.roads.join(', ')}.<b>${esc(least ? text.replace(/^(?=\d)/, 'At least ') : text)}</b>${e.none && build ? ' Build beside the dashed line.' : ''}</span></div>`).join('');
+  return [...by].map(([text, e]) => `<div class="flyers ${e.level}" title="Flyers ignore the road and fly straight from their rift to the gate${build ? ', along the winged arc' : ''}.${e.none ? '' : ' Counted: towers whose range reaches that line, on the road with the fewest.'}">${airIcon(e.level)}<span>Flyers: ${e.roads.join(', ')}.<b>${esc(least ? text.replace(/^(?=\d)/, 'At least ') : text)}</b>${e.none && build ? ' Build beside the winged arc.' : ''}</span></div>`).join('');
 }
 
 /** beside the build ghost: does this blueprint hit flyers, and does this spot reach the path of the ones coming? */

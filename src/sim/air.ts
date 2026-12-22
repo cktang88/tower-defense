@@ -148,7 +148,7 @@ export interface FlyerRoad {
 }
 type FieldTower = Pick<Tower, 'x' | 'z' | 'recipe' | 'stats' | 'link' | 'wrecked'>;
 
-/** does a circle touch the straight flight from this road's rift to the gate? (the dashed line: render/fx/flight.ts) */
+/** does a circle touch the straight flight from this road's rift to the gate? (the winged arc: render/fx/flight.ts) */
 export function nearFlight(map: MapData, path: number, x: number, z: number, reach: number): boolean {
   const road = map.paths[path];
   if (!road) return false;

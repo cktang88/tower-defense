@@ -1,0 +1,6 @@
+/* Names on the map for the route guide (src/render/routes/guide.ts), and its link with the wave panel's road rows */
+#routelabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; display: none; }
+#routelabels.on { display: block; }
+#routelabels > div { position: absolute; left: 0; top: 0; padding: 1px 8px 2px; border-radius: 4px; white-space: nowrap; font-size: 15px; font-weight: 700; color: #fff; background: rgba(8, 13, 20, 0.86); border-bottom: 3px solid var(--road); }
+#routelabels > .rl-air { color: #cfe7ff; border-bottom-style: dotted; }
+[data-road] { cursor: var(--cursor-act); }

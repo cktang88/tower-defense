@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
 import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
-import { layoutJob, type Layout } from './layout';
+import { layoutJob, type BridgeSpan, type Layout } from './layout';
 import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, groundDetail, requestGround } from './terrain';
 import { bakeGround, type BakedGround } from './terrainBake';
 import { buildSky, LAMPS } from './sky';
@@ -47,6 +47,8 @@ export interface EnvironmentHandle {
   spawnPortals: THREE.Vector3[]; // one per map path spawn, for the game to attach effects
   /** extra: hide decorative props (trees, rocks, ruins, grass...) within r metres, e.g. under a new tower */
   clearArea(x: number, z: number, r: number): void;
+  /** the stone bridges as drawn: their arched decks stand a little above the sim's flat strip */
+  bridges: readonly BridgeSpan[];
   /** bridge damage, indexed like map.bridges: broken > 0 = collapsed centre span, crack 0..1 = 1 - hp/max */
   setBridgeState(index: number, broken: number, crack: number): void;
   /** swap the ground for the plain one (render/health.ts) */
@@ -232,7 +234,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
   const handle = {
     group,
     terrain: cur.terrain,
-    spawnPortals: cur.spawnPortals,
+    spawnPortals: cur.spawnPortals, bridges: shared.L.bridges,
     textureReady, landReady: false,
     regrow() { cleared.length = 0; cur.regrow(); },
     get biome() { return curBiome; },

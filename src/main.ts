@@ -4,6 +4,7 @@ import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cinzel/900.css";
 import "./ui/camera.css";
+import "./ui/routes.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
 import { createEngine, type Engine } from './render/engine';
@@ -27,7 +28,7 @@ import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
 import { BarricadeRenderer } from './render/barricades';
-import { flightLines } from './render/fx/flight';
+import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
@@ -166,6 +167,7 @@ export class App {
     () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
+    this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspectView = new InspectView(this.engine);
     if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
@@ -436,6 +438,7 @@ export class App {
       else if (k === 'm') { st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; }
       else if (k === 'b') { st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; }
       else if (k === 'g') { st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; }
+      else if (k === 'p') this.guide.toggle();
       else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
       this.ui.render();
     });
@@ -515,17 +518,24 @@ export class App {
     return ok;
   }
   private dropRoute() { this.endRoute(true); this.ui.state.routing = null; this.ui.render(); }
-  /** the plan the flight lines on screen were drawn for */
-  private flightPlan: WavePlan | null = null;
+  /** which way they will come: arrows on the roads, winged arcs for flyers (render/routes) */
+  guide!: RouteGuide;
+  private guideFrame = { open: false } as GuideFrame;
+  private updateGuide(dt: number) {
+    if (!this.settled || !this.env) return; // its shader is made after the title screen
+    const st = this.ui.state, g = this.game, f = this.guideFrame, s = g.meta.settings;
+    f.map = g.map; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = s.uiScale ?? 1;
+    f.setting = (s.routes ?? 'build') as RouteSetting;
+    f.open = st.screen === 'game' && !homelandOpen();
+    f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
+    this.guide.frame(f);
+  }
   private routeTip = document.createElement('div');
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
   private updateRouting() {
     const st = this.ui.state, w = this.game.world, R = this.fx.routes, tip = this.routeTip;
     if (!tip.id) { tip.id = 'routetip'; tip.className = 'hidden'; this.ui.root.appendChild(tip); }
     R.selected = st.selected;
-    const run = this.game.run, showFlights = st.screen === 'game' && run?.phase === 'build';
-    if (showFlights && (this.flightPlan !== run.plan || !R.flights)) { this.flightPlan = run.plan; R.flights = flightLines(this.game.map, run.plan); }
-    else if (!showFlights) R.flights = null;
     R.preview = null;
     let html = '', ok = true;
     const from = st.screen === 'game' && st.routing !== null ? w.towerById(st.routing) : null;
@@ -819,6 +829,7 @@ export class App {
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();
+    this.updateGuide(real);
     this.towers.setSelected(st.selected);
     this.towers.showRange(st.selected);
 
