@@ -1,5 +1,5 @@
 {
-  "note": "The middle step of the harder horde was won in 2 of 20 games, today's game in five of six. Two steps between them, with about the same enemy health in a wave: harder1 gets it from tougher enemies, companies from twice as many companies on the roads.",
+  "note": "The harder horde in two strengths, both with the new runes (RUNES2) and the four relics that do something: which one does the planning player win 50 to 60% of? plus has bigger companies, more health and a pack of fast burrowers in waves 3 to 6.",
   "modes": [
     "synergy-plague",
     "synergy-shatter",
@@ -34,15 +34,25 @@
     "TELL": "1"
   },
   "variants": {
-    "companies": {
-      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1,\"hp\":[1,1.1,1.25],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5]}"
+    "plus": {
+      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.15,\"hp\":[1,1.2,1.45],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5],\"early\":3}",
+      "CENSER": "1",
+      "PYRE": "1",
+      "TWINS": "1",
+      "ECHO": "1",
+      "RUNES2": "1"
     },
-    "harder1": {
-      "PUSHSET": "{\"on\":true,\"size\":1,\"hp\":[1,1.25,1.5],\"march\":[1,1.05,1.12],\"boss\":[1,1,1.2]}"
+    "companies": {
+      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1,\"hp\":[1,1.1,1.25],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5]}",
+      "CENSER": "1",
+      "PYRE": "1",
+      "TWINS": "1",
+      "ECHO": "1",
+      "RUNES2": "1"
     }
   },
   "github": [
-    "companies",
-    "harder1"
+    "plus",
+    "companies"
   ]
 }
