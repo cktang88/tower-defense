@@ -133,7 +133,9 @@ export function cardGain(kind: CardKind, id: string, foe: Foe, level = 6, seeds 
   const sum = (v: Result[], q: (r: Result) => number) => v.reduce((p, r) => p + q(r), 0);
   return { x: sum(z, (r) => r.lost) / sum(a, (r) => r.lost), own: sum(z, (r) => r.own) / sum(a, (r) => r.own), gold: sum(z, (r) => r.gold) / Math.max(1, sum(a, (r) => r.gold)), way: (sum(z, (r) => r.way) - sum(a, (r) => r.way)) / seeds };
 }
-export const meantFor = (m: ModId, d: DeliveryId): Foe[] => CONTRACTS[m].on?.[d] ?? CONTRACTS[m].against;
+/** a boulder never reaches flyers, and with a barricade right at its foot (`wall`) the cradle lets none go: nothing to compare */
+export const meets = (d: DeliveryId, f: Foe) => d !== 'boulder' || (f !== 'wall' && f !== 'flyers');
+export const meantFor = (m: ModId, d: DeliveryId): Foe[] => (CONTRACTS[m].on?.[d] ?? CONTRACTS[m].against).filter((f) => meets(d, f));
 export interface Verdict { m: ModId; d: DeliveryId; /** gain against those it is for: alone and beside two common runes */ alone: number; beside: number; best: number; other: number; way: number; fails: string[] }
 /** one rune on one weapon against its contract */
 export function judge(rows: Row[], m: ModId, d: DeliveryId): Verdict {
@@ -165,7 +167,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const t0 = Date.now();
       for (const m of ALL_MODS) if (worksOn(m, w) && (!only || only.split(',').includes(m))) for (const e of CONTRACTS[m].elements ?? (['fire', 'arcane'] as ElementId[])) for (const level of levels) for (const company of [false, true])
         for (const foe of ALL_FOES) {
-          if (level !== 5 && !(CONTRACTS[m].on?.[w] ?? CONTRACTS[m].against).includes(foe)) continue; // the other levels: only where it matters
+          if (!meets(w, foe)) continue;
+          if (level !== 5 && !meantFor(m, w).includes(foe)) continue; // the other levels: only where it matters
           rows.push(gain(m, w, e, level, company, foe, CONTRACTS[m].gain === 'group', seeds, hard, base));
         }
       writeFileSync(a, JSON.stringify(rows));
@@ -192,7 +195,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       for (const [k, e] of (Object.keys(ELEMENT_INDEX) as ElementId[]).entries()) console.log('  ', e.padEnd(10), ALL_FOES.map((f) => { const all = t.get(f)!, lost = (v: Result[]) => v.reduce((p, r) => p + r.lost, 0) / 3; const mid = all.map(lost).sort((p, q) => p - q)[3], c = ELEMENT_CONTRACTS[e]; return `${c.against.includes(f) ? '*' : c.not.includes(f) ? '!' : ''}${f} ${(lost(all[k]) / Math.max(1e-6, mid)).toFixed(2)}`; }).join('  '));
     }
   } else if (mode === 'report') {
-    const rows: Row[] = a.split(',').flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))), out: string[] = [];
+    const rows: Row[] = (a.split(',').flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))) as Row[]).filter((r) => meets(r.d, r.foe)), out: string[] = [];
     const ds = WEAPONS.filter((q) => rows.some((r) => r.d === q));
     out.push('# Rune audit', '', 'Written by `tools/balance/contracts.mts`. One tower beside a real road, enemies walking past, the same fight with and without the rune.',
       'A number is how much more of the enemies\u2019 health is lost with the rune: 1.00 = the slot could as well be empty. **Bold** = the enemies its card is for (`tests/rune-contracts.ts`).',
