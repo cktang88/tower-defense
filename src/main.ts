@@ -677,6 +677,15 @@ export class App {
     }
     const { x, z } = this.ground;
     if (foe >= 0 && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) > 1.6 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
+    // a building still in hand never hides what is on the board: a click on a tower or an enemy puts it away and selects that
+    if (st.arming === 'smelter' || st.arming === 'post' || st.arming === 'barricade') {
+      const on = this.towerAt(x, z, 2.4), seen = on === null ? this.pickFoe() : -1;
+      if (on !== null || seen >= 0) {
+        drop(st);
+        if (on !== null) { st.selected = on; this.inspector.close(); this.ui.render(); } else this.inspectFoe(seen);
+        return;
+      }
+    }
     const o = useAt(g, st, x, z, this.rig.keys.has('shift'));
     if (o) {
       if (o.at) this.env?.clearArea?.(o.at.x, o.at.z, o.at.r);
@@ -863,6 +872,9 @@ export class App {
       const r = g.run.blueprints[st.placing];
       const range = g.compile(r).range * (1 + Math.max(0, Math.min(15, this.ground.y - 0.8)) * 0.03);
       this.towers.showGhost(r, this.ground.x, this.ground.y, this.ground.z, g.canPlace(this.ground.x, this.ground.z), range);
+    } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
+      const t = w.towerById(st.moving)!, G = this.ground;
+      this.towers.showGhost(t.recipe, G.x, G.y, G.z, g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), t.stats.range * (1 + Math.max(0, Math.min(15, G.y - 0.8)) * 0.03));
     } else this.towers.showGhost(null, 0, 0, 0, false, 0);
     this.updateAim(over);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
@@ -877,7 +889,7 @@ export class App {
     const simDt = g.paused ? 0 : dt * g.speed;
     this.elements.beginFrame(simDt, time);
     perf.time('horde', () => this.horde.update(w, simDt, time));
-    this.fx.shake = Math.max(this.fx.shake, this.horde.takeShake()); // heavy footfalls rumble the camera
+    this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
     perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
     this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
     this.palisades.update(w, time);

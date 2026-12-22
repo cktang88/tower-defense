@@ -1,6 +1,7 @@
 // Spell VFX renderer for Cataclysm Foundry. Reads the sim's projectiles / fields / beams / FX events each frame
 // and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
+import { Shake } from '../shake';
 import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import { effect, type EffectDef, type ElementName } from 'rollshade';
@@ -92,7 +93,10 @@ const C21 = srgb(0.7, 0.5, 0.35);
 
 export class FxRenderer {
   /** current camera shake amount (0..~2); the camera controller reads it, it decays by itself */
-  shake = 0;
+  private readonly shaker = new Shake();
+  get shake(): number { return this.shaker.value; }
+  /** heavy footfalls and the like, from outside */
+  jolt(amount: number): void { this.shaker.jolt(amount); }
   private group = new THREE.Group();
   private add: ParticlePool; private alpha: ParticlePool; private sprites: SpritePool;
   private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
@@ -333,7 +337,7 @@ export class FxRenderer {
       l.int *= Math.exp(-l.decay * dt);
       l.light.intensity = l.int < 1 ? 0 : l.int;
     }
-    this.shake = Math.max(0, Math.min(2, this.shake) * Math.exp(-dt * 5.5) - dt * 0.02);
+    this.shaker.update(dt);
     if (this.engine.fx) this.engine.fx.update(Math.min(dt, 0.05));
   }
 
@@ -569,7 +573,7 @@ export class FxRenderer {
         const s = e.heavy ? 1.6 : 0.8;
         this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
         this.burst(this.alpha, e.x, e.y + 0.2, e.z, e.heavy ? 8 : 3, 2, 5, 0.8, 0.5, 0.9, 0.12, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, e.y);
-        if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, C20, 0.7, 0.5, DGLOW.SHOCK, true); this.shake += 0.08; }
+        if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, C20, 0.7, 0.5, DGLOW.SHOCK, true); this.shaker.jolt(0.08); }
         return;
       }
       case 'refract': {
@@ -594,7 +598,7 @@ export class FxRenderer {
       }
       case 'cast': return this.cast(e);
       case 'leak': {
-        this.shake += 0.25 + Math.min(0.35, e.lives * 0.04);
+        this.shaker.jolt(0.25 + Math.min(0.35, e.lives * 0.04));
         if (this.time - this.lastLeak < 0.4) return; // one leak effect per 0.4 s
         this.lastLeak = this.time;
         const g = this.admit(e.x, e.y, e.z, 8, 0.6);
@@ -670,7 +674,7 @@ export class FxRenderer {
         this.burst(this.add, x, y, z, n, 2, 6, 0.6, 0.4, 0.7, 0.3, 0.05, 6, 2, L.accent, 1.4, ADD.STAR);
         break;
     }
-    if (crit) this.shake += 0.015;
+    if (crit) this.shaker.jolt(0.015);
   }
 
   /** Explosion; `force` skips the on-screen load governor (Cataclysm casts, meteors, overheat). */
@@ -703,7 +707,7 @@ export class FxRenderer {
     if (R > 2.5 && g > 0.6) this.wall(x, y, z, R * 0.3, R * 1.2, R * 0.5, L.body, 0.45, 0.3, WALL.SHOCK);
     if (el !== 'gravity' && g > 0.7 && this.screenLoad < LOAD_SOFT) this.light(x, y + R * 0.6 + 1, z, L.body, 70 * R * R, R * 3.5, 9);
     if (el !== 'fire' && el !== 'frost') this.burst(this.alpha, x, y + 0.3, z, 3 + R, R * 1.5, R * 4, 1.0, 0.6, 1.1, 0.18, 0.12, 20, 0.6, SOOT, 1, ALPHA.CHUNK, 0, y);
-    this.shake += 0.06 * R;
+    this.shaker.jolt(0.06 * R);
     const nS = 10 + R * 7;
     switch (el) {
       case 'fire': {
@@ -824,7 +828,7 @@ export class FxRenderer {
         this.burst(this.add, x, cy, z, 30, 5, 12, 0.8, 0.3, 0.6, 0.12, 0.03, 14, 1.5, [1, 0.75, 0.4], 2.2, ADD.STREAK, 0.04, y);
         this.burst(this.alpha, x, cy, z, 14, 3, 7, 1, 1, 1.5, 0.45, 0.4, 20, 0.5, C14, 1, ALPHA.CHUNK, 0, y);
         this.smoke(x, cy, z, 6, 1.8, C4, 0.65, 1.4, 2.4);
-        this.shake += 0.15;
+        this.shaker.jolt(0.15);
         break;
       case 'burrower':
         this.burst(this.alpha, x, cy, z, 10, 2, 5, 1, 0.6, 1, 0.24, 0.18, 16, 0.8, C19, 0.95, ALPHA.DROP, 0.05, y);
@@ -840,7 +844,7 @@ export class FxRenderer {
         if (def.kind === 'boss' || def.kind === 'ogre') {
           this.smoke(x, y + 0.5, z, 8, 2.2, DIRT, 0.6, 1, 2.5);
           this.decal(false, x, y + 0.08, z, h * 1.4, C21, 0.7, 0.6, DGLOW.SHOCK, true);
-          this.shake += def.kind === 'boss' ? 1 : 0.2;
+          this.shaker.jolt(def.kind === 'boss' ? 1 : 0.2, def.kind === 'boss');
         }
       }
     }
@@ -859,7 +863,7 @@ export class FxRenderer {
     for (let i = 0; i < Math.round(3 * this.m); i++) this.alpha.emit(x, cy, z, (rnd() - 0.5) * 3, 0.5, (rnd() - 0.5) * 3, 1.4, 0.8 * s, 2 * s, 0, 1.5, 0.2, 0.35, 0.5, 0.25, ALPHA.MIST);
     this.decal(false, x, y + 0.07, z, 2.2 * s, F.body, 1.2, 0.4, DGLOW.SHOCK, true);
     this.decal(true, x, y + 0.05, z, 1.4 * s, RIME, 0.8, 3, DDARK.RIME);
-    this.shake += 0.03;
+    this.shaker.jolt(0.03);
   }
 
   private cuePose = newPose();
@@ -954,7 +958,7 @@ export class FxRenderer {
           this.muzzleElement(x, y, z, dx, dy, dz, el, 1.4 * big);
         } else this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
         this.burst(this.add, x, y, z, 4, 3, 8, 0.6, 0.2, 0.5, 0.14, 0.04, 6, 2, L.accent, 1.2, ADD.EMBER);
-        this.shake += 0.01 * big;
+        this.shaker.jolt(0.01 * big);
         break;
       }
       case 'beam':
@@ -1006,7 +1010,7 @@ export class FxRenderer {
     // flying rocks
     this.burst(this.alpha, x, y + 0.4, z, 12 + R * 2, R * 0.8, R * 2.2, 1.6, 0.9, 1.5, 0.35, 0.25, 24, 0.3, C9, 1, ALPHA.CHUNK, 0, y);
     this.burst(this.alpha, x, y + 0.3, z, 10 + R, R * 0.5, R * 1.5, 0.8, 0.6, 1.0, 0.18, 0.12, 22, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
-    this.shake += 0.3 + Math.min(0.5, R * 0.03);
+    this.shaker.jolt(0.3 + Math.min(0.5, R * 0.03));
   }
 
   private nova(x: number, y: number, z: number, radius: number, el: ElementId, force = false) {
@@ -1052,7 +1056,7 @@ export class FxRenderer {
     if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
     if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
     if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9 * (this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1), L.body, 0.3, 2, DGLOW.VENOM);
-    this.shake += 0.03 * R;
+    this.shaker.jolt(0.03 * R);
   }
 
   /**
@@ -1145,7 +1149,7 @@ export class FxRenderer {
     this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
     this.flash(x, y + 2, z, Math.min(4, R), Math.min(9, R * 2.4), L.body, 1.2, 0.3, SPR.STAR, 8);
     this.light(x, y + 3, z, L.body, 450 * R, R * 6, 4);
-    this.shake += 0.35 + R * 0.06;
+    this.shaker.jolt(0.35 + R * 0.06);
   }
 
   private overheat(x: number, y: number, z: number) {
@@ -1155,7 +1159,7 @@ export class FxRenderer {
     this.burst(this.alpha, x, y + 5, z, 16, 5, 12, 1, 1, 1.6, 0.4, 0.35, 20, 0.4, C11, 1, ALPHA.CHUNK, 0, y);
     this.smoke(x, y + 6, z, 14, 2.2, C3, 0.75, 3, 3.5);
     this.flash(x, y + 5, z, 3, 12, F.core, 3, 0.4, SPR.STAR, 6);
-    this.shake += 0.5;
+    this.shaker.jolt(0.5);
   }
 
   private gold(x: number, y: number, z: number, amount: number, silent = false) {
@@ -1251,7 +1255,7 @@ export class FxRenderer {
         this.rsActive++;
         fx.feel = true;
         let done = false;
-        h.on('hit', (hit) => { this.shake += Math.min(0.4, hit.shake ?? 0.1); });
+        h.on('hit', (hit) => { this.shaker.jolt(Math.min(0.4, hit.shake ?? 0.1)); });
         h.on('end', () => { if (!done) { done = true; this.rsActive--; if (this.rsActive <= 0) fx.feel = false; } });
         return;
       } catch (err) {

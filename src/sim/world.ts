@@ -1945,6 +1945,20 @@ export class World implements HordeView {
     t.aimYaw = Math.atan2(bx - t.x, bz - t.z);
   }
 
+  /** the same tower on another spot: level, parts, cores and records all stay; only its aim and its routes are looked at anew */
+  moveTower(t: Tower, x: number, z: number) {
+    t.x = x; t.z = z; t.y = heightAt(this.map, x, z);
+    t.beamTarget = -1; t.beamRamp = 0; t.firing = 0; t.lensTarget = -1;
+    if (t.recipe.delivery === 'summon') this.faceRoad(t);
+    this.recompileAll(); // resonance and range first: routes depend on them
+    for (const o of this.towers) {
+      const L = (o === t || o.link === t.id) && o.link !== undefined && o.link >= 0 ? this.towerById(o.link) : undefined;
+      if (L && this.routeBlock(o, L) === 'range') o.link = -1;
+    }
+    if (!(t.link !== undefined && t.link >= 0)) this.autoRoute(t);
+    this.recompileAll();
+  }
+
   removeTower(id: number) {
     this.towers = this.towers.filter((t) => t.id !== id);
     this.pruneRoutes();

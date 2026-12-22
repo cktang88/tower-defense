@@ -95,6 +95,9 @@ export function defaultBlueprints(): Recipe[] {
 /** Ascension pressure is absent on wave 1 and full from wave 9: it should test the build, not the first two towers */
 const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
 
+/** selling gives back this share of what was spent, at any time; moving costs this share */
+export const SELL_SHARE = 0.5, MOVE_SHARE = 0.25;
+
 export class Game {
   map!: MapData;
   world!: World;
@@ -457,9 +460,10 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ towers
-  canPlace(x: number, z: number): boolean {
+  /** `moving`: a tower on its way elsewhere does not stand in its own way */
+  canPlace(x: number, z: number, moving = -1): boolean {
     if (!canBuild(this.map, x, z)) return false;
-    for (const t of this.world.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
+    for (const t of this.world.towers) if (t.id !== moving && (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
     for (const m of this.world.smelters) if ((m.x - x) ** 2 + (m.z - z) ** 2 < 4.5 * 4.5) return false;
     return true;
   }
@@ -511,13 +515,39 @@ export class Game {
 
   invested(t: Tower) { return (t as Tower & { invested?: number }).invested ?? recipeCost(t.recipe); }
 
+  /** half of everything spent on it: building, upgrades and new parts */
+  sellValue(t: Tower) { return Math.floor(this.invested(t) * SELL_SHARE); }
+  /** a quarter of what was spent on it; never added to what it is worth */
+  moveCost(t: Tower) { return Math.max(10, Math.round((this.invested(t) * MOVE_SHARE) / 5) * 5); }
+
+  /** null when this tower can be moved now, else the reason in plain words */
+  moveBlock(t: Tower): string | null {
+    if (this.run.phase !== 'build') return 'Towers can only be moved between waves';
+    return this.world.gold < this.moveCost(t) ? `Moving it costs ${this.moveCost(t)} gold` : null;
+  }
+
+  moveTower(id: number, x: number, z: number): boolean {
+    const t = this.world.towerById(id);
+    if (!t) return false;
+    const no = this.moveBlock(t) ?? (this.canPlace(x, z, id) ? null : 'Cannot build there');
+    if (no) { this.toast(no, 'bad'); return false; }
+    this.world.gold -= this.moveCost(t);
+    this.world.moveTower(t, x, z);
+    this.emit();
+    return true;
+  }
+
+  /** Keystones are never lost with their tower: they go back in the satchel, ready for another one */
+  private returnCores(ids: string[] | undefined) { for (const id of ids ?? []) this.run.cores[id] = (this.run.cores[id] ?? 0) + 1; }
+
   sellTower(id: number) {
     const t = this.world.towerById(id);
     if (!t) return;
-    const refund = Math.round(this.invested(t) * (t.wrecked ? 0.25 : this.run.phase === 'wave' ? 0.6 : 0.8));
+    const refund = this.sellValue(t), back = t.cores?.length ?? 0;
+    this.returnCores(t.cores);
     this.world.gold += refund;
     this.world.removeTower(id);
-    this.toast(`Sold for ${refund} gold`, 'info', 0);
+    this.toast(`Sold for ${refund} gold${back ? `. ${back === 1 ? 'Its Keystone is' : 'Both Keystones are'} yours again` : ''}`, 'info', back ? 1 : 0);
     this.emit();
   }
 
@@ -587,6 +617,8 @@ export class Game {
     if (a.recipe.when === 'none' && b.recipe.when !== 'none') { a.recipe.when = b.recipe.when; a.recipe.what = b.recipe.what; }
     a.level = Math.max(a.level, b.level);
     (a as Tower & { invested?: number }).invested = this.invested(a) + this.invested(b);
+    const own = a.cores ?? [], free = Math.max(0, CORE_SLOTS - own.length); // the absorbed tower's Keystones move over while there is room
+    if (b.cores?.length) { a.cores = [...own, ...b.cores.slice(0, free)]; this.returnCores(b.cores.slice(free)); }
     this.world.removeTower(bId);
     this.world.recompileAll();
     this.discover(a);

@@ -129,9 +129,15 @@ export function payloadIndices(r: Recipe): number[] {
   return out;
 }
 
+/** each modifier after the first makes all of them this much dearer: stacking stays possible, and becomes a choice */
+export const MOD_STEP = 0.3;
+/** what n modifiers are multiplied by together; their order never changes the price */
+export const modMul = (n: number): number => 1 + MOD_STEP * Math.max(0, n - 1);
+
 export function recipeCost(r: Recipe): number {
-  let c = DELIVERIES[r.delivery].cost + ELEMENTS[r.element].cost;
-  for (const m of r.mods) c += MODS[m].cost;
+  let c = DELIVERIES[r.delivery].cost + ELEMENTS[r.element].cost, mods = 0;
+  for (const m of r.mods) mods += MODS[m].cost;
+  c += Math.round((mods * modMul(r.mods.length)) / 5) * 5;
   if (r.when !== 'none') c += TRIGGER_WHEN[r.when].cost + TRIGGER_WHAT[r.what].cost;
   return c;
 }

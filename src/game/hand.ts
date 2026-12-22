@@ -12,6 +12,7 @@ export interface Hand {
   arming: PowerId | null;
   grafting: number | null; // source tower id
   routing: number | null; // tower a route is being drawn from
+  moving?: number | null; // tower being carried to a new spot
   /** the tower slot touched last: the Forge opens on it, also when it is too dear to place */
   slot?: number;
   /** the phase tidy() saw last, to notice a wave beginning */
@@ -25,9 +26,10 @@ export interface Outcome {
   at?: { x: number; z: number; r: number };
 }
 
-export const holding = (h: Hand): boolean => h.placing !== null || h.arming !== null || h.grafting !== null || h.routing !== null;
+const w0 = (g: Game, id: number): Tower | undefined => g.world.towerById(id);
+export const holding = (h: Hand): boolean => h.placing !== null || h.arming !== null || h.grafting !== null || h.routing !== null || (h.moving ?? null) !== null;
 /** put down what is held; a selected tower stays selected */
-export function drop(h: Hand): void { h.placing = h.arming = h.grafting = h.routing = null; }
+export function drop(h: Hand): void { h.placing = h.arming = h.grafting = h.routing = h.moving = null; }
 
 export function takeTower(g: Game, h: Hand, i: number): Outcome {
   if (!g.run.blueprints[i]) return { did: 'refused', slot: i, why: '' };
@@ -70,11 +72,24 @@ export function takeGraft(h: Hand): Outcome {
   return { did: had ? 'dropped' : 'took' };
 }
 
+/** pick the selected tower up, to set it down somewhere else */
+export function takeMove(g: Game, h: Hand): Outcome {
+  const t = h.selected === null ? undefined : g.world.towerById(h.selected);
+  if (!t) return { did: 'refused', why: 'Select a tower first, then move it' };
+  const had = h.moving === t.id, why = g.moveBlock(t);
+  if (why && !had) return { did: 'refused', why };
+  drop(h);
+  if (had) return { did: 'dropped' };
+  h.moving = t.id;
+  return { did: 'took' };
+}
+
 /** the hotkeys of the hand; null: not one of them */
 export function handKey(g: Game, h: Hand, k: string): Outcome | null {
   if (k.length !== 1) return null;
   if (k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) return takeTower(g, h, Number(k) - 1);
   if (k === 'l') return takeRoute(g, h);
+  if (k === 'n') return takeMove(g, h);
   const p = POWERS.find((q) => q.key.toLowerCase() === k);
   return p ? takePower(g, h, p.id) : null;
 }
@@ -88,6 +103,7 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
   if (h.selected !== null && !w.towerById(h.selected)) h.selected = null;
   if (h.routing !== null && !w.towerById(h.routing)) h.routing = null;
   if (h.grafting !== null && !w.towerById(h.grafting)) h.grafting = null;
+  if (h.moving != null && !w.towerById(h.moving)) h.moving = null;
   const began = h.phase === 'build' && r.phase === 'wave';
   h.phase = r.phase;
   if (!holding(h)) return null;
@@ -110,6 +126,13 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
     const t: Tower | null = g.placeTower(b, x, z);
     if (t && more && g.world.gold >= recipeCost(b)) h.placing = slot;
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
+  }
+  if (h.moving != null) {
+    const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here');
+    if (!t || why) return { did: 'refused', why };
+    h.moving = null;
+    g.moveTower(t.id, x, z);
+    return { did: 'built', at: { x: t.x, z: t.z, r: 3.2 } };
   }
   const id = h.arming;
   if (!id) return null;

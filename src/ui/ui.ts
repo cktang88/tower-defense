@@ -1,5 +1,5 @@
 import { reloadTo } from '../build';
-import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
+import { drop, takeGraft, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
@@ -87,7 +87,7 @@ export interface UIState extends Hand {
 }
 
 export class UI {
-  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'elements' };
+  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
   private keysOpen = false;
   private slotOf: number | null = null;
@@ -296,10 +296,11 @@ export class UI {
 `}</div>
           <div class="tp-acts">${this.state.grafting === t.id ? '<div class="recipe-line"><b>Click another tower to fuse it into this one…</b></div>' : ''}
             <div class="row"><button class="btn primary ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U)">${t.level >= 10 ? 'Top level' : `Upgrade <i class="coin"></i>${g.levelCost(t)}`}</button>
-            <button class="btn small sell" data-act="sell">Sell ${coin(Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8)))}</button></div>
+            <button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button></div>
             <div class="row">${prism ? act('noop', 'overclock', 'Overclock', 'guns only', 'A Prism never fires, so it cannot overclock', false, true) : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it explodes.', t.overclock)}
             ${act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${act('reforge', 'reforge', 'Reforge', 'new parts', 'Change its parts in the Forge (F)')}
+            ${act('move', 'route', 'Move', coin(g.moveCost(t)), g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.', this.state.moving === t.id, !!g.moveBlock(t))}
             ${act('graft', 'graft', 'Graft', coin(g.graftCost()), 'Fuse another tower into this one', this.state.grafting === t.id)}
             ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : coin(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div></div>`);
       }
@@ -798,6 +799,7 @@ export class UI {
       case 'target': if (st.selected !== null) g.cycleTarget(st.selected); break;
       case 'reforge': if (st.selected !== null) this.openForge({ kind: 'tower', id: st.selected }); break;
       case 'graft': takeGraft(st); break;
+      case 'move': this.tell(takeMove(g, st)); break;
       case 'route': this.tell(takeRoute(g, st)); break;
       case 'unroute': if (st.selected !== null) g.routeTower(st.selected, -1); st.routing = null; break;
       case 'seltower': drop(st); st.selected = Number(arg); break;
