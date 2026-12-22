@@ -138,7 +138,7 @@ function relief(S, cls, m, x, y, z, ts) {
       return u * (0.014 * fbm(X * 1.7, Y * 1.7, Z * 1.7, 2) - 0.01 * scratch(X, Y, Z) * keep(0.05 * u, ts) - 0.01 * pits(X, Y, Z) * keep(0.08 * u, ts)); // beaten plate
     }
     case 'leather': { const w = worley(X * 11, Y * 11, Z * 11); return u * (0.012 * fbm(X * 4, Y * 4, Z * 4, 2) - 0.007 * keep(0.09 * u, ts) * smooth(0.16, 0, w[1] - w[0]) - 0.014 * smooth(0.05, 0, Math.abs(noise3(X * 2.4, Y * 5, Z * 2.4)))); }
-    case 'cloth': { const k = keep(0.06 * u, ts), f = 52; return u * (0.016 * fbm(X * 3.5, Y * 1.4, Z * 3.5, 2) + 0.005 * k * (Math.sin((X + Z * 0.8) * f * 2) * Math.sin(Y * f * 2))); }
+    case 'cloth': { const k = keep(0.06 * u, ts), f = 52; return u * (0.016 * fbm(X * 3.5, Y * 1.4, Z * 3.5, 2) + 0.005 * k * (S.look.weave ?? 1) * (Math.sin((X + Z * 0.8) * f * 2) * Math.sin(Y * f * 2))); }
     case 'hair': { const k = keep(0.045 * u, ts); return u * (0.03 * Math.abs(noise3(X * 9, Y * 2.2, Z * 9)) + 0.014 * k * noise3(X * 24, Y * 4, Z * 24)); }
     case 'wood': return u * (0.014 * noise3(X * 12, Y * 12, Z * 2.2) - 0.02 * smooth(0.06, 0, Math.abs(noise3(X * 6, Y * 6, Z * 1.1 + 3))));
     default: return 0;
@@ -266,9 +266,9 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
     }
     if (bo > 0.02) {
       const crack = smooth(0.045, 0, Math.abs(noise3(X * 2.6 + 11, Y * 1.7, Z * 2.6))) * smooth(-0.1, 0.35, noise3(X * 1.3, Y * 1.3, Z * 1.3 + 4)), g = noise3(X * 13, Y * 3.2, Z * 13);
-      let s = mix(c, mulc(c, [0.72, 0.52, 0.3]), smooth(-0.15, 0.45, fbm(X * 2.2, Y * 2.2, Z * 2.2, 3)) * 0.6); // old yellow stain
-      s = scale(s, 1 + 0.14 * g); s = mulc(s, mix([1, 1, 1], [0.2, 0.13, 0.08], crack * 0.85));
-      c = mix(c, s, bo); const tth = /^(tooth|tusk)$/.test(main.id); s = mix(s, mulc(s, [0.36, 0.26, 0.17]), clamp(cav * 1.5 + (1 - ao) * 0.9, 0, 0.85) * (tth ? 0.35 : 1)); if (tth) s = scale(s, 1.3); c = mix(c, s, bo); // grime between teeth and in every hollow
+      let s = mix(c, mulc(c, S.look.cold ? [0.62, 0.74, 0.84] : [0.72, 0.52, 0.3]), smooth(-0.15, 0.45, fbm(X * 2.2, Y * 2.2, Z * 2.2, 3)) * 0.6); // old yellow stain
+      s = scale(s, 1 + 0.14 * g); s = mulc(s, mix([1, 1, 1], S.look.cold ? [0.14, 0.18, 0.24] : [0.2, 0.13, 0.08], crack * 0.85));
+      c = mix(c, s, bo); const tth = /^(tooth|tusk)$/.test(main.id); s = mix(s, mulc(s, S.look.cold ? [0.26, 0.33, 0.42] : [0.36, 0.26, 0.17]), clamp(cav * 1.5 + (1 - ao) * 0.9, 0, 0.85) * (tth ? 0.35 : 1)); if (tth) s = scale(s, 1.3); c = mix(c, s, bo); // grime between teeth and in every hollow
       rough = rough * (1 - bo) + bo * clamp(rough + 0.12 + 0.12 * g, 0.5, 0.9);
     }
     if (me > 0.02) {
@@ -285,7 +285,7 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
       c = mix(c, s, le); rough = rough * (1 - le) + le * clamp(rough - ridge * 0.25, 0.45, 0.82);
     }
     if (cl > 0.02) {
-      const weave = Math.sin((X + Z * 0.8) * 104) * Math.sin(Y * 104) * keep(0.06 * hr, ts), st = smooth(0.05, 0.5, fbm(X * 1.7, Y * 1.7, Z * 1.7 + 2, 3));
+      const weave = (S.look.weave ?? 1) * Math.sin((X + Z * 0.8) * 104) * Math.sin(Y * 104) * keep(0.06 * hr, ts), st = smooth(0.05, 0.5, fbm(X * 1.7, Y * 1.7, Z * 1.7 + 2, 3));
       let s = scale(c, 1 + 0.13 * weave + 0.25 * fbm(X * 9, Y * 1.5, Z * 9, 2)); s = mulc(s, mix([1, 1, 1], [0.42, 0.38, 0.36], st * 0.6)); s = mix(s, scale(s, 1.7), ridge * 0.8);
       c = mix(c, s, cl);
       if (main.rag) { c[1] = Math.min(c[1], c[0] / 3.4); rough = 0.92; } // stays inside the shader's cloth-palette mask
@@ -300,18 +300,29 @@ export function shadeTexel(S, pi, p0, n0, g, ts) {
     if (we > 0.02) { c = mix(c, scale(c, 0.8 + 0.5 * noise3(X * 8, Y * 8, Z * 8)), we); rough = rough * (1 - we) + we * 0.34; }
     if (main.rag) { c[1] = Math.min(c[1], c[0] / 3.4); rough = 0.92; }
     // hand-painted light: crevices sink into a warm (or cool) dark, planes that turn out catch a lighter, yellower stroke
-    const dk = clamp(cav * bc.dirt * 1.05, 0, 0.8), dt = T.cavCool ? [0.36, 0.31, 0.32] : [0.36, 0.25, 0.21];
+    const dk = clamp(cav * bc.dirt * 1.05, 0, 0.8), dt = S.look.cold ? [0.26, 0.32, 0.42] : T.cavCool ? [0.36, 0.31, 0.32] : [0.36, 0.25, 0.21];
     c = mix(c, mulc(c, dt), dk);
     const lt = clamp(ridge * (0.35 + bc.wear) * (me > 0.5 ? 0.3 : 0.9), 0, 0.6), L = lumi(c);
     c = mix(c, [c[0] * 1.35 + L * 0.35 + 0.025, c[1] * 1.3 + L * 0.3 + 0.02, c[2] * 1.15 + L * 0.2 + 0.012], lt);
     const stroke = 1 + 0.1 * noise3(X * 6 + 2 * noise3(X * 2, Y * 2, Z * 2), Y * 2.2, Z * 6);
-    const aoK = (main.id === 'tooth' || main.id === 'tusk' ? 0.7 : 0.38) + (main.id === 'tooth' || main.id === 'tusk' ? 0.3 : 0.62) * ao, gLo = Math.min(T.gradLo ?? 0.55, 0.45), gHi = Math.max(T.gradHi ?? 1.2, 1.25);
+    const HC = HEAD[S.kind], lit = S.look.cold && bo > 0.5 && Math.hypot(x - HC.c[0], y - HC.c[1], z - HC.c[2]) < hr * 1.1; if (lit) c = scale(c, 1.7); // the skull shows in the depth of its cowl
+    const clean = lit || main.id === 'tooth' || main.id === 'tusk', aoK = (clean ? 0.7 : 0.38) + (clean ? 0.3 : 0.62) * ao, gLo = Math.min(T.gradLo ?? 0.55, 0.45), gHi = Math.max(T.gradHi ?? 1.2, 1.25);
     const k = aoK * stroke * (gLo + (gHi - gLo) * smooth(0.02 * H, (T.gradTop ?? 0.85) * H, y)) * (1 + 0.16 * n[1]);
     c = [c[0] * k * (0.85 + 0.15 * aoK), c[1] * k, c[2] * k * (0.95 + 0.05 * aoK)];
   }
   if (!eye && S.look.pupil === 'none' && !(bc.emis > 0)) for (const q of S.eyes) { // the ember lights its own socket
     const d = Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]) / q.r, f = smooth(2.8, 0.9, d) ** 2 * clamp(0.35 - dot(n, norm([x - q.c[0], y - q.c[1], z - q.c[2]])) * 0.65, 0.1, 1);
     if (f > 0.01) { const hot = scale(q.col, 1 / Math.max(...q.col)); c = mix(c, hot, f * 0.4); em = Math.max(em, f * 0.26); }
+  }
+  // fires burning inside the figure light what stands round them: [x, y, z, radius]
+  if (!(bc.emis > 0)) for (const [fx, fy, fz, fr] of S.look.fires ?? []) {
+    const v = [x - fx, y - fy, z - fz], d = Math.hypot(...v) / fr, f = smooth(2.6, 0.7, d) * clamp(0.55 - dot(nd, norm(v)) * 0.75, 0.05, 1);
+    if (f > 0.01) { c = mix(c, [1, 0.3, 0.05], f * 0.55); em = Math.max(em, f * 0.4); }
+  }
+  // molten cracks in demon hide: thin branching lines, white-gold in the core, scorched at the lips
+  if (S.look.cracks && W('skin') > 0.5) {
+    const q = Math.abs(noise3(X * 1.5 + 0.3 * noise3(X * 5, Y * 5, Z * 5), Y * 1.1, Z * 1.5)), on = smooth(-0.15, 0.2, noise3(X * 0.7 + 3, Y * 0.7, Z * 0.7)), core = smooth(0.035, 0.008, q) * on, lip = smooth(0.13, 0.03, q) * on;
+    c = mix(c, scale(c, 0.25), lip * 0.8); c = mix(c, mix([1, 0.2, 0.02], [1, 0.62, 0.2], smooth(0.4, 1, core)), core); em = Math.max(em, core * 0.85, lip * 0.06);
   }
   return pack(c, nd, n0, g, ao, rough, metal, em);
 }
@@ -332,6 +343,13 @@ export function shadeLock(S, p, n0, g) {
   const h = f(u), sl = clamp((f(u + 0.03) - h) / 0.03, -9, 9) * 0.085;
   const nd = norm([0, 1, 2].map((c) => n0[c] - g.side[c] * sl));
   let c = scale(m.paint ? m.paint(p[0], p[1], p[2], m.c) : m.c, 1 + 0.3 * noise3(id * 1.9, 3.3, 0.5));
+  if (classOf(m) === 'cloth') { // a torn ribbon of shroud: long soft folds, grime in streaks, bleached and thin at the frayed end
+    const fold = (x) => noise3(x * 1.7 + sd, v * 1.1, id * 0.7) + 0.35 * noise3(x * 6 + sd, v * 9, id), h2 = fold(u), sl2 = clamp((fold(u + 0.04) - h2) / 0.04, -6, 6) * 0.16;
+    c = scale(c, (0.74 + 0.45 * h2) * (0.72 + 0.4 * smooth(0, 0.35, v)));
+    c = mix(c, mulc(c, [0.34, 0.4, 0.5]), smooth(0.05, 0.55, noise3(u * 2 + sd, v * 3.1 + 4, id * 1.3)) * 0.65);
+    c = mix(c, scale([0.62, 0.8, 0.95], 0.6), smooth(0.6, 1, v) * 0.4 + 0.25 * smooth(0.75, 1, Math.abs(u)));
+    return pack(c, norm([0, 1, 2].map((q) => n0[q] - g.side[q] * sl2)), n0, g, 0.6 + 0.4 * smooth(0, 0.4, v), 0.86, 0, 0);
+  }
   c = scale(c, (0.72 + 0.42 * h) * (0.5 + 0.8 * smooth(0, 0.65, v)) * (1 - 0.3 * smooth(0.6, 1, Math.abs(u))));
   c = mix(c, mix(scale(c, 1.55), [0.5, 0.4, 0.27], 0.25), smooth(0.55, 1, v) * 0.55 + clamp(h, 0, 1) * 0.15);
   return pack(c, nd, n0, g, 0.45 + 0.55 * smooth(0, 0.5, v), 0.8, 0, 0);

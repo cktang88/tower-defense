@@ -203,8 +203,28 @@ export default function boss(opt = {}) {
   cuirass.pair((s) => P.box([s * 0.105, 1.77, 0.15], [0.1, 0.075, 0.05], eul(-0.15, s * 0.35, s * 0.1), 0.04, { bone: 'spine_02', ...P_, k: 0.035 })); // pectorals
   for (const [y, w] of [[1.6, 0.06], [1.51, 0.055], [1.43, 0.05]]) cuirass.pair((s) => P.box([s * 0.06, y, 0.165 - (1.6 - y) * 0.12], [w, 0.035, 0.03], eul(-0.1, s * 0.3, 0), 0.02, { bone: 'spine_02', ...P_, k: 0.02 })); // abdominal plates
   cuirass.pair((s) => P.sphere([s * 0.3, 1.86, 0.1], 0.016, { bone: 'spine_02', mat: trim })); // two strap rivets only
+  if (opt.hero) { // the breastplate up close: gold hems on the neck and pectorals, a horned skull for his crest, rivets
+    const on = (x, y, lift = 0) => { let z = 0.42; while (z > 0 && cuirass.dist(x, y, z) > 0) z -= 0.002; return [x, y, z + lift]; };
+    const lay = (pts, r, o = {}) => chain(pts.map(([x, y]) => on(x, y, r * 0.35)), r, r, { bone: 'spine_02', mat: trim, k: 0.002, ...o });
+    const arc = (a, b, c, n = 10) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; });
+    const add_ = [];
+    for (const s of [1, -1]) {
+      add_.push(lay(arc([0, 1.845], [s * 0.1, 1.85], [s * 0.225, 1.9]), 0.0105)); // neck hem
+      add_.push(lay(arc([s * 0.045, 1.655], [s * 0.16, 1.655], [s * 0.235, 1.77]), 0.009)); // under the pectoral
+      add_.push(lay(arc([s * 0.235, 1.77], [s * 0.25, 1.84], [s * 0.225, 1.9], 6), 0.009));
+      for (let i = 0; i < 6; i++) { const q = arc([s * 0.06, 1.675], [s * 0.155, 1.675], [s * 0.218, 1.775], 5)[i]; add_.push(P.sphere(on(q[0], q[1], 0.002), 0.0075, { bone: 'spine_02', mat: steel })); }
+      // crest: horns sweeping out and up from the skull, cheekbone, fang
+      add_.push(chain(arc([s * 0.026, 1.79], [s * 0.115, 1.765], [s * 0.125, 1.865], 8).map(([x, y]) => on(x, y, 0.008)), 0.0165, 0.003, { bone: 'spine_02', mat: trim, k: 0.004 }));
+      add_.push(P.cap(on(s * 0.03, 1.752, 0.008), on(s * 0.012, 1.688, 0.008), 0.0125, 0.007, { bone: 'spine_02', mat: trim, k: 0.006 }));
+    }
+    const sk = on(0, 1.765, 0.006);
+    add_.push(P.ell(sk, [0.042, 0.04, 0.026], null, { bone: 'spine_02', mat: trim, k: 0.006 }));
+    for (const s of [1, -1]) add_.push(P.ell(add(sk, [s * 0.0165, -0.006, 0.02]), [0.0115, 0.008, 0.02], eul(0, 0, s * 0.35), { op: 'sub', bone: 'spine_02', mat: ember, k: 0.002 }));
+    for (let i = -1; i <= 1; i++) add_.push(P.cap(on(i * 0.0115, 1.722, 0.014), on(i * 0.0125, 1.694, 0.012), 0.0062, 0.0015, { bone: 'spine_02', mat: steel, k: 0.001 }));
+    cuirass.add(add_);
+  }
   const embers = new Part('embers', { smooth: 0, share: 0.45, share1: 0.3 });
-  embers.pair((s, sd) => { // molten veins in the bare upper-arm hide
+  if (!opt.hero) embers.pair((s, sd) => { // molten veins in the bare upper-arm hide
     const S = mx(L.shoulder, s), E = mx(L.elbow, s);
     const at = (t, o) => add(add(S, mul(sub(E, S), t)), o);
     const Hh = mx(L.hip, s), K = mx(L.knee, s), tk = (t, o) => add(add(Hh, mul(sub(K, Hh), t)), o);
@@ -270,7 +290,7 @@ export default function boss(opt = {}) {
     refHeight: 2.7534, // the body's scale stays: only the head grew
     kind: 'boss', height: 2.5, rig, voxel: 0.006,
     parts, locks,
-    hero: { pupil: 'none', wrinkle: 0, size: 1280, tris: 20000, flame: [2.27, 2.62] }, // close-up maps (hero-paint.mjs)
+    hero: { pupil: 'none', wrinkle: 0, size: 1280, tris: 20000, flame: [2.27, 2.62], cracks: true, fires: [[0, 2.097, 0.205, 0.05]] }, // close-up maps (hero-paint.mjs)
     lod0: 14000, lod1: 2600, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.02, lean: 0.06, wide: 0.08, bobMin: 1.5, strideK: 0.95 } }, // tall straight-legged stride (no sitting crouch)
   };
