@@ -67,7 +67,7 @@ function symbol(q: N, el: N): N {
 function markMaterial(): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSz: N = attribute('iSz', 'vec4'), iDir: N = attribute('iDir', 'vec4'), T: N = elementTime;
   const m = new THREE.NodeMaterial();
-  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   m.blending = THREE.CustomBlending; // premultiplied: alpha 0 adds, alpha 1 covers
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;

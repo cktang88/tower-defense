@@ -191,7 +191,7 @@ export function ringMaterial(color: THREE.Color, opts: { fill?: number; edge?: n
   const uCol = uniform(color);
   const uRadius = uniform(10);
   const uAlpha = uniform(1);
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.blending = THREE.AdditiveBlending;
   const p = positionLocal;
   const d = length(p.xy); // 0..1 in unit space

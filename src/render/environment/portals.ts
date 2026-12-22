@@ -136,7 +136,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   vg.setIndex(vidx);
   vg.computeVertexNormals();
   vg.computeBoundingSphere();
-  const vm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const vm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   vm.fog = false;
   const q: N = uv().sub(0.5).mul(2);
   const r: N = length(q);

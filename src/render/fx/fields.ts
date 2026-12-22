@@ -97,7 +97,7 @@ export class FieldRenderer {
       const H = el(this.uHoles, hi), B = el(this.uHoleB, hi);
       const mat = new THREE.NodeMaterial();
       // alpha-over (not additive): the disc must stay violet/black over lava, snow or grass alike
-      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide;
+      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
       // B.w < 0 (boss under the hole): disc lies flat on the ground, B.w = y offset down to it
       const flat = clamp(B.w.mul(-4), 0, 1);
       const tilt = float(0.32).add(layer.mul(0.22)).add(B.y.mul(0.3)).mul(float(1).sub(flat));
@@ -160,7 +160,7 @@ export class FieldRenderer {
       const w = H.w.mul(0.09).mul(mix(float(0.6), float(1.4), h1));
       {
         const mat = new THREE.NodeMaterial();
-        mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+        mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
         const alive = B.x.greaterThan(0.01);
         mat.positionNode = alive.select(mid.add(dir.mul(c.y.mul(len.add(w)))).add(side.mul(c.x.mul(w))), vec3(0, -999, 0));
         mat.fragmentNode = Fn(() => {

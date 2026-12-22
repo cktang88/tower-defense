@@ -60,7 +60,7 @@ export class InspectView {
 
   constructor(private engine: Engine) {
     // ---- selection marker: double ring with turning ticks (no depth write) ----
-    const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const p = uv().sub(0.5).mul(2);
     const r = length(p);
     const ang = p.y.atan(p.x);
@@ -75,7 +75,7 @@ export class InspectView {
     this.ring.frustumCulled = false;
     // chevron: a flat downward arrow that always faces the camera (billboarded each frame)
     const shape = new THREE.Shape([new THREE.Vector2(-0.5, 0.45), new THREE.Vector2(0, -0.3), new THREE.Vector2(0.5, 0.45), new THREE.Vector2(0.28, 0.45), new THREE.Vector2(0, 0.1), new THREE.Vector2(-0.28, 0.45)]);
-    const chevMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+    const chevMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true });
     chevMat.colorNode = vec4(this.markColor.mul(pulse.mul(1.3)), float(0.95));
     this.chevron = new THREE.Mesh(new THREE.ShapeGeometry(shape), chevMat);
     this.chevron.renderOrder = 6;

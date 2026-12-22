@@ -32,7 +32,7 @@ export const hash01 = (a: number, b: number): number => {
 function spriteMaterial(): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSz: N = attribute('iSz', 'vec4'), T: N = elementTime;
   const m = new THREE.NodeMaterial();
-  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   // premultiplied "over": alpha 0 adds, alpha 1 covers
   m.blending = THREE.CustomBlending;
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;

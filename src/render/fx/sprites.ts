@@ -33,7 +33,7 @@ export class SpritePool {
     this.geo = geo;
     const sA = attribute('sA', 'vec4'), sB = attribute('sB', 'vec4'), sC = attribute('sC', 'vec4');
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     const centre = sA.xyz;
     const toCam = normalize(cameraPosition.sub(centre));
     const right = normalize(cross(vec3(0, 1, 0), toCam));

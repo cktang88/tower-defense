@@ -37,7 +37,7 @@ export class DecalPool {
     this.geo = geo;
     const dA = attribute('dA', 'vec4'), dB = attribute('dB', 'vec4'), dC = attribute('dC', 'vec4');
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -4;
     mat.blending = kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending;
     mat.positionNode = vec3(dA.x.add(positionLocal.x.mul(dA.w)), dA.y, dA.z.add(positionLocal.z.mul(dA.w)));

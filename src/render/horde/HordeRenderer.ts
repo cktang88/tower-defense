@@ -15,6 +15,7 @@ import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
 import { crowd } from './crowd';
 import { ViewCull } from './cull';
+import { WardRings } from './wards';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -100,6 +101,7 @@ export class HordeRenderer {
   /** last frame: foes skipped because no camera could see them */
   culled = 0;
   private readonly cull = new ViewCull();
+  private readonly ward = new WardRings();
   /** last frame: ms spent in the animation state machine */
   animMs = 0;
   /** procedural stand-in bodies made so far, and the one of each type */
@@ -154,7 +156,7 @@ export class HordeRenderer {
       this.jx[i] = (h2 - 0.5) * 0.1; this.jz[i] = (h3 - 0.5) * 0.1; this.jyaw[i] = (h2 - h3) * 0.3; this.jsc[i] = 0.92 + ((hs * 977.3) % 1) * 0.16;
     }
     const blobGeo = new THREE.PlaneGeometry(1, 1);
-    const bm = blobMaterial(); bm.side = THREE.DoubleSide;
+    const bm = blobMaterial(); bm.side = THREE.DoubleSide; bm.forceSinglePass = true;
     this.blobs = new InstPool(blobGeo, OV_ATTRS, bm, 512);
     this.blobs.mesh.renderOrder = 1;
     this.mound = new InstPool(moundGeometry(), OV_ATTRS, moundMaterial(), 64);
@@ -165,6 +167,7 @@ export class HordeRenderer {
     this.bars.mesh.renderOrder = 10;
     this.dust = new InstPool(new THREE.PlaneGeometry(1, 1), OV_ATTRS, dustMaterial(), 64);
     (this.dust.mesh.material as THREE.Material).side = THREE.DoubleSide;
+    (this.dust.mesh.material as THREE.Material).forceSinglePass = true;
     this.dust.mesh.renderOrder = 1;
     for (const p of [this.blobs, this.mound, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
     engine.scene.add(this.group);
@@ -379,6 +382,7 @@ export class HordeRenderer {
     crowd.begin();
     this.elements?.beginUnits(this.engine.camera);
     this.cull.set(this.engine.camera);
+    this.ward.begin();
     this.culled = 0;
     // the portrait looks at the inspected foe from its own camera: whatever stands around it is drawn too
     const q0 = this.closeUpSlot, qx = q0 >= 0 ? v.eX[q0] : 1e9, qz = q0 >= 0 ? v.eZ[q0] : 1e9;
@@ -473,8 +477,8 @@ export class HordeRenderer {
         const bs = R * (hov > 0 ? 1.7 : 2.6);
         B[q + 4] = ring ? bs * 1.45 : bs; B[q + 5] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[q + 6] = ring; B[q + 7] = ring ? 1 / 1.45 : 1;
       }
-      // shaman: one faint aura ring at its ward radius (6 m, see World shaman ward)
-      if (alive && t === SHAMAN && this.blobs.ensure(this.blobs.count)) {
+      // shaman: a faint aura ring at its ward radius (6 m, see World shaman ward); shamans walking together share one
+      if (alive && t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8;
         B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
         B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;

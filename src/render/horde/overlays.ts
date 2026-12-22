@@ -27,7 +27,7 @@ export function shieldGeometry(): THREE.BufferGeometry {
 }
 export function shieldMaterial(): THREE.MeshBasicNodeMaterial {
   const iSz = attribute('iSz', 'vec4') as N;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true });
   m.positionNode = instXform(iSz.x, iSz.y);
   const V = normalize((positionView as N).negate());
   const fres = pow(float(1).sub(abs(dot(normalView, V))), 2.5);

@@ -28,7 +28,7 @@ export class WallPool {
     this.geo = geo;
     const wA = attribute('wA', 'vec4'), wB = attribute('wB', 'vec4'), wC = attribute('wC', 'vec4');
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     const lp = positionLocal;
     // vortex walls twist and pinch toward the bottom
     const isV = wC.z.greaterThan(1.5);

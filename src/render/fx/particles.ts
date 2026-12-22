@@ -98,7 +98,7 @@ export class ParticlePool {
 
   private additiveMaterial() {
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     const v = this.vertex();
     mat.positionNode = v.placed;
     const C = attribute('aC', 'vec4');
@@ -154,7 +154,7 @@ export class ParticlePool {
 
   private alphaMaterial() {
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.NormalBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     const v = this.vertex();
     mat.positionNode = v.placed;
     const C = attribute('aC', 'vec4');

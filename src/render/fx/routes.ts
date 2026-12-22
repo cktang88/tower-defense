@@ -53,7 +53,7 @@ export class RouteFx {
     this.attrs = [mk('lA', this.A), mk('lB', this.B), mk('lC', this.C), mk('lD', this.D)];
     const lA = attribute('lA', 'vec4'), lB = attribute('lB', 'vec4'), lC = attribute('lC', 'vec4'), lD = attribute('lD', 'vec4');
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     // rgb adds, alpha hides what is behind (material.premultipliedAlpha would multiply rgb by alpha once more)
     mat.blending = THREE.CustomBlending; mat.blendEquation = THREE.AddEquation; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     const u = positionGeometry.x, v = positionGeometry.y;

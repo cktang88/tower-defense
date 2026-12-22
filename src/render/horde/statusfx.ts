@@ -43,7 +43,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
   const iPos = attribute('iPos', 'vec4') as N, iSz = attribute('iSz', 'vec4') as N, iDir = attribute('iDir', 'vec4') as N;
   const T = hordeTime as N;
   const m = new THREE.NodeMaterial();
-  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+  m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   // premultiplied "over": alpha 0 adds (fire, sparks, glints), alpha > 0 covers (smoke, drips, debris)
   m.blending = THREE.CustomBlending;
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
@@ -273,6 +273,7 @@ export class StatusFx {
   private heap = new Int32Array(FULL_UNITS); private heapN = 0;
   private fullAt = new Uint32Array(MAX_ENEMIES); private frame = 0;
   private cx = 0; private cz = 0;
+  private readonly pt = [0.5, 0.5, 0.5]; // doubles from the start: V8 then keeps them unboxed
 
   constructor() {
     this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iSz', 'iDir'], statusFxMaterial(), 512);
@@ -355,11 +356,11 @@ export class StatusFx {
     // effects sit on the camera-facing side of the body (the far side would be hidden by the body anyway)
     const camA = Math.atan2(this.cx - x, this.cz - z);
     const body = R * 0.42;
-    let pt = [0, 0, 0];
+    const pt = this.pt;
     const at = (salt: number, hf: number, out = 1.0): number[] => {
       const a = camA + (hash2(i, salt) - 0.5) * 2.9;
       const rr = body * (1 - 0.35 * hf) * out;
-      pt = [x + Math.sin(a) * rr, y + hf * Hh, z + Math.cos(a) * rr];
+      pt[0] = x + Math.sin(a) * rr; pt[1] = y + hf * Hh; pt[2] = z + Math.cos(a) * rr;
       return pt;
     };
     const sd = (salt: number): number => hash2(i * 7 + 3, salt);

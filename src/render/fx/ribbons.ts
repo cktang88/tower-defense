@@ -39,7 +39,7 @@ export class RibbonPool {
     this.geo = geo;
     const rU = attribute('rU', 'vec4'), rC = attribute('rC', 'vec4');
     const mat = new THREE.NodeMaterial();
-    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+    mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     const t = this.uTime;
     mat.fragmentNode = Fn(() => {
       const x = rU.x.toVar(); // -1..1 across

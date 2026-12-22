@@ -86,7 +86,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
       : [{ y: CHASM_FLOOR + 2.5, widen: 2.0, layer: 0 }, { y: CHASM_FLOOR + 6, widen: 3.0, layer: 1 }, { y: CHASM_FLOOR + 10.5, widen: 4.2, layer: 2 },
         { y: CHASM_FLOOR + 15, widen: 5.2, layer: 3 }];
     const g = ribbon(L, map, layers);
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true });
     m.fog = false;
     const auv: N = attribute('aUV', 'vec2');
     const layer: N = attribute('aLayer', 'float');
@@ -112,7 +112,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
   // ---------- non-lava: two slow drifting mist sheets at mid depth (alpha blended, layered parallax)
   if (!S.lava) {
     const g = ribbon(L, map, [{ y: CHASM_FLOOR + 9, widen: 3.2, layer: 0 }, { y: CHASM_FLOOR + 14.5, widen: 4.4, layer: 1 }]);
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     m.fog = false;
     const auv: N = attribute('aUV', 'vec2');
     const layer: N = attribute('aLayer', 'float');

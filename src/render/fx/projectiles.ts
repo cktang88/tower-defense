@@ -79,7 +79,7 @@ export class ProjectileRenderer {
     {
       const H = attribute('tH', 'vec4'), T = attribute('tT', 'vec4'), Cc = attribute('tC', 'vec4');
       const mat = new THREE.NodeMaterial();
-      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide;
+      mat.transparent = true; mat.depthWrite = false; mat.blending = THREE.AdditiveBlending; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
       const head = H.xyz, tail = T.xyz;
       const mid = head.add(tail).mul(0.5);
       const toCam = normalize(cameraPosition.sub(mid));

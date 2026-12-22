@@ -6,6 +6,7 @@ import type { Hero } from '../sim/hero';
 import { mulberry32, valueNoise } from '../sim/rng';
 import { kit, kitReady, loadKit, type KitId } from './structures/kit';
 import { GeoBuilder, T } from './structures/geo';
+import { mergeParts } from './merge';
 import { structureMaterial, newState } from './structures/materials';
 
 // Once the CC0 kit is in, every boulder of the golem becomes a sculpted KayKit rock (stretched to the
@@ -158,6 +159,9 @@ export class HeroRenderer {
       k.m.material = this.kitMat;
       k.m.userData.st = this.kitSt;
     }
+    // 45 little meshes become about a dozen: one per limb and material
+    const own = new Set<THREE.Object3D>([this.core]);
+    for (const limb of [this.body, this.head, this.armL, this.armR, this.legL, this.legR]) mergeParts(limb, own);
   }
 
   update(h: Hero, dt: number, time: number, selected: boolean) {
