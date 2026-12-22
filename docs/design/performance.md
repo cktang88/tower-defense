@@ -53,6 +53,34 @@ Ultra draws up to 4K, the others up to about 1440p.
   tenth of frames spend extra time on. Results are kept in [performance-runs.md](performance-runs.md).
 - In the game: `?perf=1`, then "Copy report".
 
+## What one round of thrift bought (December 2026)
+Wave 19 in `tools/perf/frame.mts` (about 4,840 foes, 27 towers, 500 frames), *cpu* milliseconds a frame. Old and new ran in turns on
+the same busy build machine, two runs each, averaged; "before" is `78df1e9`. Other people's commits of those hours are in "after" too.
+
+| part | before | after |
+|---|---|---|
+| sim tick | 7.4 | 6.0 |
+| horde | 3.4 | 2.7 |
+| towers | 0.8 | 0.8 |
+| spell effects | 3.9 | 2.8 |
+| element effects | 0.6 | 0.5 |
+| environment | 1.3 | 0.6 |
+| **our own work together** | **17.3** | **13.4** |
+| garbage collection | 1.1 | 0.8 |
+
+Garbage fell from about 4,400 to 3,100 KiB a frame. The goal was 7 ms and this is not it: the sim step alone takes 6, spread
+thinly over the crowd's pushing, walking and damage, so what is left there is the worker below, which would bring the rest to about 7.
+
+What helped, and what to keep to:
+- **Give number fields a fraction from the start** (`asFractions`, `src/sim/fmath.ts`). A field that held only whole numbers
+  changes the shape of its object at its first fraction, and every hot function that touched it is thrown away and compiled again.
+- **Keep rare branches out of hot functions**: the first time one runs, the whole compiled function is dropped. Hence the small steps
+  `wear`, `stride`, `tread` ... in `world.ts`.
+- **Fractions handed to a function that is not inlined are garbage**, one object each. In loops over all foes write them into a typed array.
+- **What the eye cannot follow is drawn every other frame**: lamps' pools, ground layers, weather in the air, signs on small foes.
+- `Math.hypot` is slow and makes garbage; effects use `fx/hypot.ts`. The sim keeps its own, because its results must not change by a bit.
+- The interface redraws five times a second (`Game.uiTick`), and only what changed.
+
 ## Next big step for the processor: the sim in a worker, not WebAssembly
 Not built; this is the recommendation. One 1/40 s step with about 9,200 foes costs 10 to 12 ms of processor time on the build
 machine, and it lands whole in two frames of three at 60 fps. At 3x speed there are two steps in every frame.
