@@ -8,7 +8,7 @@ import { Game } from '../../src/game/game';
 import { heightAt, sightFrom } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
 import { AFFIX, ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
-import { DELIVERIES, ELEMENTS, MODS, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
+import { DELIVERIES, ELEMENTS, MODS, SPRING_ON, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
 import { SPEC_BY_ID, pendingSpecTier, specsForTier } from '../../src/sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
 import { recipeCost } from '../../src/sim/recipe';
@@ -55,6 +55,13 @@ export const PLANS: Plan[] = [
       { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 2.5, max: 3 },
       { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 1.5, max: 2 },
     ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
+  ...(SPRING_ON ? [{ id: 'landfall', what: 'Plates throw the crowd back up the road, again and again, through orbs and coils that reach all of it.',
+    roles: [
+      { id: 'orbs', d: 'cannon', e: ['fire', 'lightning'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 4, max: 5 },
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'hex', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 4 },
+      { id: 'plate', d: 'spring', e: ['gravity', 'frost', 'lightning'], mods: ['growing', 'accelerate', 'return', 'homing', 'split'], specs: ['longlever', 'counterweight', 'twinplates'], where: 'hold', share: 1.5, max: 3 },
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' },
+    ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['conductor', 'whetstone'] } as Plan] : []),
   { id: 'wildfire', what: 'Walls stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
     roles: [
       { id: 'fire', d: 'cannon', e: ['fire'], mods: ['lingering', 'explosive', 'split', 'growing', 'explosive', 'catalyst'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 5, max: 5 },

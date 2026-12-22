@@ -99,6 +99,7 @@ function leftFrom(map: MapData, own: number, s0: number, x: number, y: number, z
 
 const bent = (tx: number, tz: number, turn: number) => { const a = (turn * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a); return [-tx * c + tz * s, -tz * c - tx * s] as const; };
 
+const spotAt = (p: Path, path: number, s: number): Spot => { pathPoint(p, s, P); return { path, s, x: P.x, y: roadY(p, s), z: P.z, tx: P.tx, tz: P.tz }; };
 /** the road beside a tower at (x, y, z) where a plate can lie, the nearest first */
 export function plateSpot(map: MapData, x: number, y: number, z: number, range: number, taken: (x: number, y: number, z: number) => boolean): Spot | null {
   let best: Spot | null = null, bd = range;
@@ -109,15 +110,22 @@ export function plateSpot(map: MapData, x: number, y: number, z: number, range: 
       if (d >= bd - 0.01) continue;
       const s = p.cum[k], py = p.y[k], g = heightAt(map, px, pz);
       if (s < PLATE.rift || s > p.length - PLATE.gate || Math.abs(py - y) > PLATE.climb || (p.lvl[k] ? py < g - 1 : g < CHASM_FLOOR + 8) || roofed(map, px, pz, py) || taken(px, py, pz)) continue;
-      pathPoint(p, s, P);
-      bd = d; best = { path: i, s, x: px, y: py, z: pz, tx: P.tx, tz: P.tz };
+      bd = d; best = { path: i, s, x: px, y: py, z: pz, tx: 0, tz: 0 };
     }
   }
-  return best;
+  return best && spotAt(map.paths[best.path], best.path, Math.round(best.s * 2) / 2); // to the half metre a tower remembers, so that what the hand shows is what it does
 }
 /** too little room above it to throw anybody */
 const roofed = (map: MapData, x: number, z: number, y: number) => { const o = overAt(map, x, z); return o === o && o > y + 2; };
 
+/** would it bring somebody nearer who flies shorter, further or from the side of the plate? */
+function helps(map: MapData, at: Spot, dx: number, dz: number, reach: number, left: number): boolean {
+  for (let d = 2; d < reach * 1.2; d += 2) for (let o = -2; o <= 2; o += 2) {
+    const x = at.x + dx * d - dz * o, z = at.z + dz * d + dx * o, y = floorAt(map, x, z, at.y + 1);
+    if (y > CHASM_FLOOR + 8 && leftFrom(map, at.path, at.s, x, y, z) < left - PLATE.gain) return true;
+  }
+  return false;
+}
 /** every way a plate there can throw without helping anybody along, the best first: over an edge, then far back */
 export function waysFrom(map: MapData, at: Spot, reach: number): Throw[] {
   const out: Throw[] = [], left = map.paths[at.path].length - at.s;
@@ -129,6 +137,7 @@ export function waysFrom(map: MapData, at: Spot, reach: number): Throw[] {
     };
     const far = land(1), near = land(3);
     if ((!far.gone && far.back < -PLATE.gain) || (!near.gone && near.back < -PLATE.gain)) continue;
+    if (helps(map, at, dx, dz, reach, left)) continue;
     out.push({ ...at, key: keyOf(at.path, at.s, turn), turn, dx, dz, far, near, score: (far.gone ? 40 : Math.min(38, far.back)) + (near.gone ? 20 : Math.min(18, near.back)) - Math.min(turn, 8 - turn) * 0.1 });
   }
   return out.sort((a, b) => b.score - a.score || a.turn - b.turn);
@@ -197,7 +206,7 @@ export class Plates {
     let at: Spot | null = null, turn = -1;
     if (t.way !== undefined && t.way >= 0) { // it stays where it was laid while the tower can reach it
       const q = spotOf(t.way), p = map.paths[q.path]; turn = q.turn;
-      if (p) { pathPoint(p, q.s, P); if (hypot2(P.x - t.x, P.z - t.z) <= range + 0.5) at = { path: q.path, s: q.s, x: P.x, y: roadY(p, q.s), z: P.z, tx: P.tx, tz: P.tz }; }
+      if (p) { const o = spotAt(p, q.path, q.s); if (hypot2(o.x - t.x, o.z - t.z) <= range + 0.5) at = o; }
     }
     at ??= plateSpot(map, t.x, t.y, t.z, range, (x, y, z) => this.taken(t.id, x, y, z));
     const ways = at ? waysFrom(map, at, reachOf(s)) : [], on = pickThrow(ways, turn);
