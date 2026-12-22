@@ -1,6 +1,7 @@
 // Spell VFX renderer for Cataclysm Foundry. Reads the sim's projectiles / fields / beams / FX events each frame
 // and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
+import { markQuick } from '../post/ink';
 import { Shake } from '../shake';
 import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
@@ -231,7 +232,7 @@ export class FxRenderer {
     const pools = { add: this.add, alpha: this.alpha, sprites: this.sprites, glowDecals: this.glowDecals, ribbons: this.ribbons };
     this.proj = new ProjectileRenderer(pools, 5000);
     this.fields = new FieldRenderer(pools, this.lightning); this.fields.flip = this.flip;
-    this.group.name = 'FxRenderer';
+    this.group.name = 'FxRenderer'; markQuick(this.group, true); // no steadying from one picture to the next: it would smear
     this.add.mesh.name = 'fx-add'; this.alpha.mesh.name = 'fx-alpha'; this.sprites.mesh.name = 'fx-sprites';
     this.glowDecals.mesh.name = 'fx-glowdecals'; this.darkDecals.mesh.name = 'fx-darkdecals'; this.ribbons.mesh.name = 'fx-ribbons';
     this.walls.mesh.name = 'fx-walls'; this.proj.group.name = 'fx-proj'; this.fields.group.name = 'fx-fields';

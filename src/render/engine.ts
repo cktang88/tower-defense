@@ -85,11 +85,13 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
 
   if (post) health.usePlainShading = () => { post!.setAO(false); post!.setAO = () => {}; }; // no contact shading, and the settings can't bring it back
 
+  let drawnAt = 0;
   const engine: Engine = {
     renderer, scene, camera, fx, post, quality, gpuTimer: flags.perf && renderer.hasFeature('timestamp-query'),
     time: { value: 0 },
     setWorld(map, biome) { post?.setWorld(map, biome); },
     render() {
+      if (post) { post.passed = Math.max(0, engine.time.value - drawnAt); drawnAt = engine.time.value; }
       if (post && post.ownsFrame) { post.render(); return; }
       post?.prepare();
       if (fx) fx.render();

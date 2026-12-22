@@ -22,6 +22,7 @@ import { FarShapes, SHADOW_ONLY } from '../far';
 import { buildPortals } from './portals';
 import { breeze } from './wind';
 import { envTime } from './tsl';
+import { markQuick } from '../post/ink';
 import { health } from '../health';
 import { trackSurfaces, releaseSurfaces, surfaceTextures, textureReady } from './surfaces';
 import { runNow } from '../../perf/scheduler';
@@ -260,7 +261,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
  */
 export function* environmentJob(engine: Engine, map: MapData, bake = false): Generator<unknown, EnvironmentHandle, any> {
   const group = new THREE.Group();
-  group.name = 'environment';
+  group.name = 'environment'; markQuick(group, false); // its mist and pools of light stay where the land is
   const shared = yield* sharedJob(map);
   const make = function* (biome: BiomeId, burst: number): Generator<unknown, Built, any> {
     const files = new Set<string>();

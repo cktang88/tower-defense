@@ -3,6 +3,9 @@
 // Prints how much of the crowd's own picture is left: the same foes drawn with and without the effects, each against the same
 // picture without foes. 1 = as if nobody fired. Also how bright they are against what is behind them, and what share of every
 // pixel they touch, faint ones included, stands clear of the ground.
+//   TRAIL=2,5 [SPEED=3]: does the steady pass (post/steady.ts) smear what moves by itself? The camera pans by 2 and 5 pixels a frame; the same
+//   frame is then drawn with and without the pass. For every kind of thing: strength kept (1 = as drawn) and what is left around it that
+//   is not there (0..255 beside its edge, less what plain land shows there).
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
@@ -36,6 +39,7 @@ w.recompileAll();
 map.paths.forEach((q: any, n: number) => { for (let i = 0; i < FOES / 3; i++) w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === kinds[(i * 5 + n) % kinds.length]), n, 0, w.diff.hp, q.cum[heads[n]] - 26 + 32 * ((i * 0.618034) % 1)); });
 const horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome);
 const towers: any = new TowerRenderer(engine), fx: any = new FxRenderer(engine), el: any = new ElementFx(engine); el.attach(horde); el.setWorld(map); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
+const { markInk, INK } = await import('../../src/render/post/ink.ts'); markInk(horde.group, INK.enemy); markInk(towers.group, INK.structure); // as main.ts does
 Math.random = mulberry32(5); // the same sparks every time
 const mid = map.paths[1] ?? map.paths[0], mk = heads[1] ?? heads[0]; let tx = mid.pts[mk * 2], tz = mid.pts[mk * 2 + 1] - 6;
 if (process.env.LR_TARGET) [tx, tz] = process.env.LR_TARGET.split(',').map(Number);
@@ -61,6 +65,29 @@ const lin = (c: number) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.
 const foes: any[] = []; horde.group.traverse((o: any) => { if (o.isMesh && /^horde-(?!status|bars|shield|dust)/.test(o.name)) foes.push(o); });
 const signs: any[] = []; for (const o of [fx.group, el.group, ...horde.group.children.filter((c: any) => /status|sfx/i.test(c.name))]) if (o) signs.push(o);
 const show = (list: any[], on: boolean) => list.forEach((o) => { if (on) { o.visible = o.userData.was; } else { o.userData.was = o.visible; o.visible = false; } });
+if (process.env.TRAIL) {
+  const { heightAt: H0 } = await import('../../src/sim/map.ts'), speed = Number(process.env.SPEED ?? 1);
+  const named = (re: RegExp): any[] => { const o: any[] = []; scene.traverse((x: any) => { if (re.test(x.name) && !o.some((p) => { let q = x.parent; while (q) { if (q === p) return true; q = q.parent; } return false; })) o.push(x); }); return o; };
+  const kinds: [string, any[]][] = [['shots', named(/^fx-proj$/)], ['sparks and glows', named(/^fx-(add|sprites|ribbons)$/)], ['smoke', named(/^fx-(alpha|flip)/)], ['ground effects', [...named(/^fx-(glowdecals|darkdecals|fields|area|walls)$/), el.group]], ['signs on foes', named(/^horde-(status|shield)/)], ['health bars', named(/^horde-bars/)], ['foes', foes], ['tower ghost', []]];
+  for (const d of list) for (const px of process.env.TRAIL.split(',').map(Number)) {
+    const m = px * 2 * d * Math.tan(19 * Math.PI / 180) / H; towers.showGhost(RECIPES[0], tx + 8, H0(map, tx + 8, tz + 14), tz + 14, true, 14); kinds[7][1] = [towers.ghost.root, towers.ghostRing.mesh];
+    const at = tx; engine.post.setSteady(true); let on: any;
+    for (let i = 0; i < 7; i++) { tx = at + (i - 6) * m; look(d); step(speed / 60); engine.time.value += speed / 60; towers.showGhost(RECIPES[0], at + 8 + i * m * 2, H0(map, at + 8, tz + 14), tz + 14, true, 14); engine.render(); await renderer.backend.device?.queue.onSubmittedWorkDone(); }
+    const one = async () => { engine.render(); const px2: any = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H), row = px2.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256, o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(px2.subarray(y * row, y * row + W * 4), y * W * 4); return o; };
+    // the last of the seven once more, one step on, and kept
+    tx = at + m; look(d); step(speed / 60); engine.time.value += speed / 60; on = await one(); engine.post.setSteady(false); const off = await one(); save(on, `z${d}-${px}-on`); save(off, `z${d}-${px}-off`);
+    const lum = (o: any, i: number) => 0.3 * o[i] + 0.59 * o[i + 1] + 0.11 * o[i + 2], any = new Uint8Array(W * H), sig: Float32Array[] = [];
+    for (const [, l] of kinds) { show(l, false); const without = await one(); show(l, true); const e = new Float32Array(W * H); for (let i = 0; i < W * H; i++) { e[i] = lum(off, i * 4) - lum(without, i * 4); if (Math.abs(e[i]) > 6) any[i] = 1; } sig.push(e); }
+    const near = (e: Float32Array, i: number, r: number, t: number) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.abs(e[i + y * W + x] ?? 0) > t) return true; return false; };
+    let land = 0, ln = 0; for (let i = 0; i < W * H; i += 7) if (!any[i]) { land += Math.abs(lum(on, i * 4) - lum(off, i * 4)); ln++; }
+    console.log(`zoom ${d}, ${px} px a frame, speed ${speed}: land differs by ${(land / ln).toFixed(2)}`);
+    kinds.forEach(([name], k) => { const e = sig[k]; let se = 0, ee = 0, n = 0, tr = 0, tn = 0, worst = 0;
+      for (let i = 0; i < W * H; i++) { const df = lum(on, i * 4) - lum(off, i * 4); if (Math.abs(e[i]) > 12) { se += (e[i] + df) * e[i]; ee += e[i] * e[i]; n++; } else if (!any[i] && near(e, i, 5, 25)) { const s = Math.sign(1); tr += Math.abs(df) * s; tn++; worst = Math.max(worst, Math.abs(df)); } }
+      console.log(`  ${name.padEnd(18)} ${String(n).padStart(6)} px  kept ${n ? (se / ee).toFixed(2) : '-'}  beside it ${tn ? (tr / tn - land / ln).toFixed(2) : '-'} worst ${worst.toFixed(0)}`); });
+    tx = at; engine.post.setSteady(true);
+  }
+  process.exit(0);
+}
 for (const d of list) {
   look(d); step(1e-4, false);
   let full: any, noFoes: any; if (!process.env.CALM) { full = await shot(); save(full, `z${d}`); show(foes, false); noFoes = await shot(); show(foes, true); }

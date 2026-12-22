@@ -18,9 +18,9 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import type { FXSystem } from 'rollshade';
 import type { BiomeId, MapData } from '../../sim/map';
-import { maskNode, patchFragmentNodeMRT } from './ink';
+import { maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
-import { steady, type Steady } from './steady';
+import { ACTOR, steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
 
 type N = any;
@@ -45,7 +45,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private near: Contact | null = null; private still!: Steady; private aoOn = true;
+  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), fog: uniform(new THREE.Color(0x9a9488)),
@@ -67,7 +67,7 @@ export class PostStack {
     patchFragmentNodeMRT();
     const P: N = pass(scene, camera);
     const targets: N = mrt({ output, mask: maskNode() });
-    targets.setBlendMode('mask', new THREE.BlendMode(THREE.MaterialBlending));
+    targets.setBlendMode('mask', maskBlend());
     targets.setClearColor('mask', 0x000000, 0);
     P.setMRT(targets);
     // 8 bytes a pixel instead of 24: packed 11/11/10-bit floats for the picture where the card can draw to them, bytes for the mask
@@ -164,12 +164,15 @@ export class PostStack {
       const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
       const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
       // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
-      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), actor);
+      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), max(actor.mul(ACTOR), m.b));
     })();
     const pl = new THREE.RenderPipeline(renderer);
     pl.outputColorTransform = false;
+    // without a blend of its own for the mask, shots and smoke can't say where they are and would smear: then no steady pass
+    const B = renderer.backend as N; this.canSteady = gl ? !!B.drawBuffersIndexedExt : !B.compatibilityMode;
     this.still = steady(rtt(picture, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N), readDepth, gl);
     pl.outputNode = vec4((fxaa(this.still.node) as N).rgb, 1);
+    if (!this.canSteady) this.still.run(false);
     if (feel?.pipeline) {
       feel.pipeline.dispose?.(); feel.loopPipeline?.dispose?.();
       feel.scenePass.dispose?.(); feel.loopScenePass?.dispose?.();
@@ -205,7 +208,7 @@ export class PostStack {
     u.near.value = cam.near; u.far.value = cam.far;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
-    this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y);
+    this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;
     const f = this.scene.fog as THREE.FogExp2 | null;
@@ -224,7 +227,9 @@ export class PostStack {
   setAO(on: boolean): void { this.aoOn = on; this.near?.run(on); }
 
   /** the mix with the last picture that keeps edges from crawling (steady.ts), on or off without rebuilding anything */
-  setSteady(on: boolean): void { this.still.run(on); }
+  setSteady(on: boolean): void { this.still.run(on && this.canSteady); }
+  /** game seconds since the last picture */
+  passed = 0;
 
   get ownsFrame(): boolean { return this.pipeline !== null; }
 }

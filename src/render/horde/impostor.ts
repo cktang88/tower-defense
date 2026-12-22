@@ -138,7 +138,7 @@ export class Impostors {
     m.alphaTest = 0.02;
     m.blending = THREE.CustomBlending; // blends, yet stays with the solid things
     // real glow goes to the bloom target only from the meshes: at this size it would only shimmer
-    const none = mrt({ output, emissive: vec4(0, 0, 0, 1), mask: vec4(inkU, 0, 0, solid) }), setup = (m as N).setup.bind(m);
+    const none = mrt({ output, emissive: vec4(0, 0, 0, 1), mask: vec4((inkU as N).mul(solid), 0, 0, solid) }), setup = (m as N).setup.bind(m);
     (m as N).setup = (b: N) => { (m as N).mrtNode = b.renderer?.getMRT?.() ? none : null; return setup(b); };
     return m;
   }

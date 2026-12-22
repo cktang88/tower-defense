@@ -3,16 +3,22 @@
 //   - No jitter: with the camera at rest the land's weight falls to nothing and the picture is exactly the drawn one, never soft.
 //   - Whatever may have moved by itself (foes, towers: the actor mask, carried in alpha) takes no part when near. From afar a foe
 //     walks less than a pixel a frame, and gets a light mix, also at rest: its outline stops crawling and leaves no trail.
+//     How light depends on how far foes walk between two pictures: at triple speed or on a large screen they get none.
+//   - What moves on its own without a depth (shots, sparks, smoke, rings: the quick mask) takes no part, nor does the place it left.
 //   - The old colour is held within what the neighbours show now, so nothing that is gone can stay behind.
 // One full-screen pass of about eight reads of 4 bytes. off() leaves it out without rebuilding anything.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, clamp, float, max, min, mix, rtt, step, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, float, max, min, mix, rtt, smoothstep, step, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 
 type N = any;
 /** share of the last picture: for land while the camera moves, for far foes */
 export const KEEP = { land: 0.72, actor: 0.5 } as const;
-/** from this camera height to that one foes come into it (m): at 60 frames a second they walk a pixel a frame at the first */
+/** from this camera height to that one foes come into it (m) */
 const FAR = [75, 105] as const;
+/** how fast foes walk (m/s), and by how many pixels a frame their share falls to nothing */
+const WALK = 3, STRIDE = 1.5;
+/** alpha of the picture: up to here an actor, above it something quick */
+export const ACTOR = 0.4;
 
 /** maps (u, v, depth) of this frame to where it was in the last one: x/w, y/w are its u and v. Both run downwards in v */
 export function backInTime(now: THREE.Matrix4, was: THREE.Matrix4, gl: boolean, out = new THREE.Matrix4()): THREE.Matrix4 {
@@ -22,9 +28,9 @@ export function backInTime(now: THREE.Matrix4, was: THREE.Matrix4, gl: boolean, 
   return out.premultiply(new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1));
 }
 
-export interface Steady { node: N; update(camera: THREE.PerspectiveCamera, width: number, height: number): void; run(on: boolean): void }
+export interface Steady { node: N; update(camera: THREE.PerspectiveCamera, width: number, height: number, passed: number): void; run(on: boolean): void }
 
-/** `input`: an rtt() of the finished picture, alpha: how much of an actor is there */
+/** `input`: an rtt() of the finished picture, alpha: actor * ACTOR, or more where something quick is */
 export function steady(input: N, readDepth: (at: N) => N, gl: boolean): Steady {
   const back = uniform(new THREE.Matrix4()), dot1 = uniform(new THREE.Vector2(1, 1)), land = uniform(0), actor = uniform(0);
   const make = (): THREE.RenderTarget => { const t = new THREE.RenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false }); t.texture.name = 'steady'; return t; };
@@ -36,7 +42,8 @@ export function steady(input: N, readDepth: (at: N) => N, gl: boolean): Steady {
       const h: N = read(old, at).toVar(), lo: N = c.rgb.toVar(), hi: N = c.rgb.toVar();
       for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const s: N = read(input, st.add(vec2(x, y).mul(dot1))).rgb.toVar(); lo.assign(min(lo, s)); hi.assign(max(hi, s)); }
       const inside: N = step(max(abs(at.x.sub(0.5)), abs(at.y.sub(0.5))), 0.5);
-      out.assign(mix(out, clamp(h.rgb, lo, hi), (mix as N)(land, actor, clamp(max(c.a, h.a).mul(4), 0, 1)).mul(inside)));
+      const most: N = max(c.a, h.a).toVar();
+      out.assign(mix(out, clamp(h.rgb, lo, hi), (mix as N)(land, actor, clamp(most.mul(4 / ACTOR), 0, 1)).mul(inside).mul(smoothstep(ACTOR, 0.9, most).oneMinus())));
     });
     return vec4(out, c.a);
   })(), null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N);
@@ -50,7 +57,7 @@ export function steady(input: N, readDepth: (at: N) => N, gl: boolean): Steady {
   return {
     node,
     run(b) { on = b; },
-    update(camera, width, height) {
+    update(camera, width, height, passed) {
       if (targets[k].width !== width || targets[k].height !== height) fresh = 2;
       dot1.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
       camera.updateMatrixWorld(); was.copy(now); now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -61,7 +68,8 @@ export function steady(input: N, readDepth: (at: N) => N, gl: boolean): Steady {
       for (const [x, y] of [[0.5, 0.5], [0.1, 0.8]]) { const d = -e[10] + e[14] / far; v.set(x, y, gl ? d * 0.5 + 0.5 : d, 1).applyMatrix4(back.value); px = Math.max(px, Math.hypot((v.x / v.w - x) * width, (v.y / v.w - y) * height)); }
       const jump = px > height * 0.25, slow = Math.min(1, Math.max(0.35, 1.2 - px / 10)); // a cut, not a move; in a fast pan nobody sees an edge crawl, and less of the old keeps it crisp
       land.value = jump ? 0 : Math.max(land.value * 0.75, KEEP.land * slow * Math.min(1, px / 0.08)); if (land.value < 0.02) land.value = 0;
-      actor.value = jump ? 0 : KEEP.actor * slow * Math.min(1, Math.max(0, (far - FAR[0]) / (FAR[1] - FAR[0])));
+      const walk = WALK * passed * height * e[5] / 2 / far; // pixels
+      actor.value = jump ? 0 : KEEP.actor * slow * Math.min(1, Math.max(0, (far - FAR[0]) / (FAR[1] - FAR[0]))) * Math.min(1, Math.max(0, 1.5 - 1.5 * walk / STRIDE));
     },
   };
 }
