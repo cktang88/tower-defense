@@ -77,11 +77,11 @@ export default function imp(opt = {}) {
   body.pair((s) => P.sphere(h([s * 0.035, -0.03, 0.04]), 0.016, { op: 'sub', ...hb, mat: dark, k: 0.012 })); // sunken cheeks
   body.add(P.ell(h([0, -0.035, 0.05]), [0.05, 0.03, 0.045], null, { ...hb, mat: skin, k: 0.015 })); // jaw
   body.add(P.ell(h([0, -0.03, 0.093]), [0.04, 0.007, 0.012], eul(0, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.004 })); // grin
-  for (let i = -2; i <= 2; i++) body.add(chain([h([i * 0.014, -0.022, 0.092 - Math.abs(i) * 0.004]), h([i * 0.014, -0.034, 0.094 - Math.abs(i) * 0.004])], 0.0035, 0.001, { ...hb, mat: horn })); // fangs
+  for (let i = -2; i <= 2; i++) body.add(chain([h([i * 0.014, -0.022, 0.092 - Math.abs(i) * 0.004]), h([i * 0.014, -0.034, 0.094 - Math.abs(i) * 0.004])], 0.0038, 0.001, { ...hb, mat: wingBone })); // fangs
   body.add(chain([h([0, 0.0, 0.075]), h([0, -0.012, 0.1])], 0.009, 0.004, { ...hb, mat: skin, k: 0.006 })); // nose ridge
   body.pair((s) => P.ell(h([s * 0.024, 0.016, 0.068]), [0.014, 0.006, 0.006], eul(0, 0, s * -0.35), { ...hb, mat: eyeM })); // slit eyes
   if (opt.hero) {
-    body.pair((s) => roll([h([s * 0.004, 0.018, 0.086]), h([s * 0.028, 0.036, 0.088]), h([s * 0.056, 0.05, 0.05])], 0.0075, 0.005, { mat: skin, k: 0.005 })); // scowl
+    body.pair((s) => roll([h([s * 0.0, 0.02, 0.085]), h([s * 0.028, 0.036, 0.088]), h([s * 0.056, 0.05, 0.05])], 0.0075, 0.005, { mat: skin, k: 0.009 })); // scowl
     body.pair((s) => P.ell(h([s * 0.024, 0.005, 0.064]), [0.018, 0.0045, 0.01], eul(-0.2, 0, s * -0.25), { ...hb, mat: skin, k: 0.003 })); // lower lids
     body.pair((s) => P.ell(h([s * 0.0075, -0.008, 0.097]), [0.0055, 0.0055, 0.009], null, { ...hb, mat: skin, k: 0.004 }));
     body.pair((s) => P.sphere(h([s * 0.0065, -0.013, 0.104]), 0.0032, { op: 'sub', ...hb, mat: dark, k: 0.002 }));
@@ -99,9 +99,11 @@ export default function imp(opt = {}) {
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.04, palm: 0.022, fing: 0.0065, flen: 0.06, n: 3, grip: 0.45, claw: 0.025 }, { mat: skin, claw }));
   body.pair((s, sd) => leg(s, sd, L, { thigh: 0.035, knee: 0.022, calf: 0.02, ankle: 0.013 }, { mat: skin, k: 0.01, kHip: 0.025 }));
   body.pair((s, sd) => [
-    P.cap(mx(L.ankle, s), mx(L.ball, s), 0.013, 0.012, { bone: `foot_${sd}`, mat: skin, k: 0.008 }),
-    ...[-0.4, 0, 0.4].map((a) => chain([mx(L.ball, s), add(mx(L.ball, s), [s * Math.sin(a) * 0.045, -0.012, Math.cos(a) * 0.045])], 0.008, 0.004, { bone: `ball_${sd}`, mat: skin, k: 0.005 })),
-    ...[-0.4, 0, 0.4].map((a) => chain([add(mx(L.ball, s), [s * Math.sin(a) * 0.045, -0.012, Math.cos(a) * 0.045]), add(mx(L.ball, s), [s * Math.sin(a) * 0.065, -0.018, Math.cos(a) * 0.065])], 0.005, 0.001, { bone: `ball_${sd}`, mat: claw })),
+    // three-toed talons: a stout instep, splayed toes with knuckles, long hooked claws and a spur behind
+    P.cap(mx(L.ankle, s), mx(L.ball, s), 0.0165, 0.019, { bone: `foot_${sd}`, mat: skin, k: 0.01 }),
+    ...[-0.55, 0, 0.55].map((a) => { const b0 = mx(L.ball, s), k1 = add(b0, [s * Math.sin(a) * 0.045, 0.006, Math.cos(a) * 0.045]), t = add(b0, [s * Math.sin(a) * 0.075, -0.012, Math.cos(a) * 0.075]); return chain([b0, k1, t], 0.0135, 0.0095, { bone: `ball_${sd}`, mat: skin, k: 0.006 }); }),
+    ...[-0.55, 0, 0.55].map((a) => { const b0 = mx(L.ball, s), t = add(b0, [s * Math.sin(a) * 0.073, -0.01, Math.cos(a) * 0.073]); return chain([t, add(t, [s * Math.sin(a) * 0.026, 0.002, Math.cos(a) * 0.026]), add(t, [s * Math.sin(a) * 0.045, -0.018, Math.cos(a) * 0.045])], 0.0088, 0.001, { bone: `ball_${sd}`, mat: horn }); }),
+    chain([add(mx(L.ankle, s), [0, -0.004, -0.008]), add(mx(L.ankle, s), [0, -0.012, -0.04])], 0.0085, 0.0012, { bone: `foot_${sd}`, mat: horn, k: 0.003 }),
   ]);
   body.add(P.box([0, 0.44, 0.05], [0.04, 0.05, 0.006], eul(-0.2, 0, 0), 0.004, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.003, 90), dispAmp: 0.003 })); // loin rag
   // ---- whip tail with a spade
