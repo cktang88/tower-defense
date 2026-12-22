@@ -13,7 +13,7 @@ Repeat it: `tools/balance/breaker.sh 0|A|B <folder> 4`, with `DIST=0.667` for tw
 - Hex with Serrated is in 14 of 18 boss sets, on all nine weapons. The two suspects are clear here: Brittle Hex with Serrated is in none, Catalyst in one best set (Focus Lens, swarm) and in no mixed crowd.
 - Never in a best set: Fracture, Ramjet, Seeker, Rail Slug.
 - Crowd weapons on a boss stay under the 60% limit. Closest: arcane Gatling with 59% of the Focus Lens.
-- Over 8 times the bare tower: nine cases, listed below the tables. The fire Kiln is no longer among them (3.2 to 4.3).
+- Over 8 times the bare tower: nine cases, listed below the tables. The fire Kiln is no longer among them (3.2 to 7.9).
 
 | Weapon | Fight | Best set | Paths | Times bare | Per 1000 gold | Best different set | Reaches |
 |---|---|---|---|---|---|---|---|
