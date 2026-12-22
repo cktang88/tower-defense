@@ -63,7 +63,7 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
 const glowOf = (S: BiomeStyle): THREE.Color => new THREE.Color(S.torch).lerp(new THREE.Color(0xffffff), 0.3);
 /** warm light on the ground under a fire: it multiplies what is there, as light does, so grass and stones stay visible in it. lit: x how much of it this corner gets, y which fire */
 export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
-  const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor });
+  const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   pm.fog = false;
   const r: N = length(uv().sub(0.5)).mul(2);
   const lit: N = varying(attribute('lit', 'vec2') as N);

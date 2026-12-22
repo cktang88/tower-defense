@@ -259,9 +259,13 @@ export async function run(only = '', sheet = ''): Promise<Verdict[]> {
     m.depthTest = false; m.side = THREE.DoubleSide; m.polygonOffset = false; m.name = m.name || s.name;
     const scene = new THREE.Scene(); scene.add(s.obj); scene.fogNode = haze(vec3(0.6, 0.55, 0.5), float(0.35));
     const rt = new THREE.RenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false });
+    // light that multiplies the ground is nothing over black: it is drawn over white, and what it changed there counts
+    const times = m.blending === THREE.CustomBlending && m.blendSrc === THREE.DstColorFactor;
+    renderer.setClearColor(times ? 0xffffff : 0x000000, times ? 1 : 0);
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
     const raw = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H) as Float32Array, stride = raw.length === W * H * 4 ? W * 4 : Math.ceil(W / 16) * 64;
     const px = new Float32Array(W * H * 4); for (let y = 0; y < H; y++) px.set(raw.subarray(y * stride, y * stride + W * 4), y * W * 4);
+    if (times) for (let q = 0; q < px.length; q++) px[q] -= 1;
     rt.dispose();
     const add = blendKind(m) === 'add', sides = s.sides ?? 'all', on = (q: string) => sides === 'all' || (Array.isArray(sides) && sides.includes(q as N));
     s.cells.forEach((cell, k) => {
