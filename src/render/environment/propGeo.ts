@@ -298,6 +298,33 @@ export function watchtowerGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry
   return gb.identity().build();
 }
 
+/** Dressed blocks as they left the quarry: a stack on sleepers, one split, wedges still in it. About 4 x 2.6 m, 2.4 m high. */
+export function cutBlocksGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), stone = hex(S.id === 'inferno' ? 0xc79a78 : S.id === 'frost' ? 0x8e929c : 0xa39a86), wood = hex(0x4a3626);
+  for (const x of [-1.3, 0, 1.3]) { gb.color = scaleRGB(wood, 0.8 + rnd() * 0.4); gb.setMatrix(trs(x, 0.02, 0, 0, (rnd() - 0.5) * 0.1, 0)); gb.box(0.12, 0.14, 1.35, 0.03, 0.02, rnd); }
+  for (const [x, y, z, a, b] of [[-0.95, 0.6, -0.55, 0.9, 0.5], [0.95, 0.6, -0.5, 0.92, 0.52], [-0.9, 0.6, 0.6, 0.95, 0.5], [1.0, 0.58, 0.62, 0.8, 0.5], [-0.2, 1.5, -0.3, 0.95, 0.55], [0.3, 1.48, 0.75, 0.7, 0.42], [3.1, 0.3, 0.4, 0.8, 0.5], [2.9, 0.28, -0.9, 0.45, 0.4]]) {
+    gb.color = scaleRGB(stone, 0.78 + rnd() * 0.32); gb.setMatrix(trs(x, y, z, 0, (rnd() - 0.5) * 0.18, 0)); gb.box(a, 0.44, b, 0.05, 0.025, rnd);
+  }
+  return gb.identity().build();
+}
+
+/** Treadwheel crane: a mast on cross beams, a boom reaching out to +z with a block on its rope, a man-high wheel. ~8 m. */
+export function craneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), wood = hex(S.id === 'frost' ? 0x5a4a3c : 0x6b4e33), iron = hex(0x2c2a2a), stone = hex(S.id === 'inferno' ? 0xc79a78 : S.id === 'frost' ? 0x8e929c : 0xa39a86);
+  const beam = (a: [number, number, number], b: [number, number, number], w: number) => { // from a to b
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d), ry = Math.atan2(d[0], d[2]), rx = -Math.asin(d[1] / l);
+    gb.color = scaleRGB(wood, 0.75 + rnd() * 0.4); gb.setMatrix(new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1))); gb.box(w, w, l / 2, 0.03, 0.02, rnd);
+  };
+  beam([-1.9, 0.1, 0], [1.9, 0.1, 0], 0.2); beam([0, 0.12, -2.4], [0, 0.12, 1.6], 0.2); beam([0, -0.5, 0], [0, 6.2, 0], 0.22);
+  for (const [x, z] of [[1.7, 0], [-1.7, 0], [0, -2], [0, 1.4]]) beam([x, 0.2, z], [0, 2.6, 0], 0.11);
+  beam([0, 4.2, -1.5], [0, 7.9, 4.6], 0.17); beam([0, 6.1, 0], [0, 7.2, 3.4], 0.08);
+  gb.color = iron; gb.setMatrix(trs(0, 5.35, 4.55)); gb.box(0.035, 2.45, 0.035, 0.01, 0, rnd); // the rope
+  gb.color = stone; gb.setMatrix(trs(0, 2.5, 4.55, 0, 0.5, 0)); gb.box(0.75, 0.45, 0.5, 0.05, 0.02, rnd);
+  for (const x of [-0.42, 0.42]) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = ((i + 1) / 12) * Math.PI * 2, R = 1.45; beam([x, 1.65 + Math.sin(a) * R, -1.7 + Math.cos(a) * R], [x, 1.65 + Math.sin(b) * R, -1.7 + Math.cos(b) * R], 0.075); if (i % 3 === 0) beam([x, 1.65, -1.7], [x, 1.65 + Math.sin(a) * R, -1.7 + Math.cos(a) * R], 0.05); }
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; beam([-0.42, 1.65 + Math.sin(a) * 1.4, -1.7 + Math.cos(a) * 1.4], [0.42, 1.65 + Math.sin(a) * 1.4, -1.7 + Math.cos(a) * 1.4], 0.045); }
+  return gb.identity().build();
+}
+
 /** Burnt-out cottage, 6 x 4.4 m, door to +z: coursed walls broken off at different heights, one gable still standing, charred rafters. */
 export function cottageGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed), gb = new GeoBuilder(), X = 3, Z = 2.2;

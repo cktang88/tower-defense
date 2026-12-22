@@ -1,9 +1,9 @@
 # Maps with two storeys
 
-Four of the eight battlefields have roads that cross above each other, wind round a mountain, or part and meet again. The Three Roads,
-The Serpent, The Funnel and The Ring stay as they are, and the opening levels keep the old versions of the four (`LayoutDef.classic`).
+Five of the eight battlefields have roads that cross above each other, wind round a mountain or into a pit, or part and meet again. The Three Roads,
+The Serpent and The Ring are flat, and the opening levels keep the old versions of The Crossing, The Coil, The Descent and The Braid (`LayoutDef.classic`).
 
-All four are in the game.
+All five are in the game.
 
 ## What other games teach
 
@@ -34,7 +34,7 @@ In the sketches the rifts are at the top and the gate is at the bottom. A black 
 The Three Roads and The Funnel are the same picture: three bridges side by side on flat ground. The Serpent is flat as well, its folded legs are all it has.
 The Three Roads stays plain on purpose: it is the first siege of every new player, and five opening levels are played on it. So the other two are rebuilt:
 
-- **The Funnel becomes a quarry.** Both hosts start at the rim and wind down two ramps into the pit, one crossing over the way out. You build
+- **The Funnel became [The Quarry](#the-quarry).** Both hosts start at the rim and wind down two ramps into the pit, one crossing over the way out. You build
   on rims and terraces and look down; the pit floor sees everybody, but only for a moment.
 - **The Serpent becomes a road with a gate that swings.** One way through a deep street, one over the ramparts. After every wave the gate opens the other way;
   for gold you swing it back. Every wave you know which way they come, and a tower that sees both is worth two.
@@ -104,6 +104,21 @@ counts bridges as shut (`tools/maps/seen.mts`); in the game the paving opens ove
 
 The first plan was a tunnel: both roads into one hill, a meeting in the dark, one way out. It is gone. In there the player
 would have watched a number over a hill, and no tower could have hit anybody there.
+
+## The Quarry
+
+![The Quarry](maps/quarry.svg)
+
+![The pit: two ramps, the way out under the bridge](../screenshots/map-quarry.jpg)
+
+**Do you build up or down?** The Descent turned inside out: the hosts are in the hole, you stand round it. Each comes down half a turn of ramp, one behind the
+other, they meet on the floor and leave through a cutting, under the east ramp's bridge. High ground makes shots go further, so
+the rim, far from everything, still reaches both ramps; the floor sees everybody, but only as they rush through.
+
+- **A**, the bench in the wall west of the way out, and its twin on the east side: half way up, over the meeting of the two, next to the bridge. Little room.
+- **B**, the rim behind the bridge: the longest reach on the map, over the pit on one side and the bridge over the gorge on the other. Much room.
+- **C**, the floor between the ramps: both hosts pass on three sides, on the same level, good for short arms, fire and ice.
+- **D**, inside the last bend: everything that got through, on flat ground.
 
 ## How it is built
 

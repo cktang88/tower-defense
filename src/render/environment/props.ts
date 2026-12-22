@@ -102,8 +102,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const matStone = propMaterial(S, { grain: 1, instanced: true });
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
+  const matWoodStill = propMaterial(S, { grain: 0.5, coverage: 0.5, instanced: true, rough: 0.9 }); // beams, not twigs: no sway
   const matFoliage = foliageMaterial(S);
-  mats.push(matStone, matWood, matFoliage);
+  mats.push(matStone, matWood, matWoodStill, matFoliage);
   // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
   const matObsidian = propMaterial(S, { instanced: true, rough: 0.55, coverage: 0.5, emberCracks: true, scan: { id: 'Rock023', size: 3.4, contrast: 0.95 } }); // smooth and shiny they looked like plastic cones
   mats.push(matObsidian);
@@ -267,7 +268,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 
   // ---------- The Descent's crag: rock ledges in broken bands, scree at its foot, a fallen watchtower beside the tip (the tip is a building site)
-  const ledges: Inst[] = [], scree: Inst[] = [], watch: Inst[] = [], homes: Inst[] = [];
+  const ledges: Inst[] = [], scree: Inst[] = [], watch: Inst[] = [], homes: Inst[] = [], blocks: Inst[] = [], cranes: Inst[] = [];
   if (map.over && LAYOUTS[map.layout]?.name === 'The Descent') {
     // past the gorge, on the way to the gate: a village the hosts have been through before, and the tower of its chapel on the other side of the road
     const flat = (x: number, z: number, most: number) => { let b = { x, z, k: 1e9 }; for (let r = 0; r <= most; r += 1) for (let a = 0; a < 12; a++) { const u = x + Math.cos(a * 0.5236) * r, v = z + Math.sin(a * 0.5236) * r, k = L.slopeAt(u, v) + r * 0.03 + (L.roadDistAt(u, v) < 8 ? 9 : 0); if (k < b.k) b = { x: u, z: v, k }; } return b; };
@@ -298,6 +299,25 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const w = { x: cx - 5.2, z: cz - 1.5 };
     watch.push({ ...w, y: L.hAt(w.x, w.z) + 0.6, ry: -0.35, s: 1, pad: 1.4 });
     for (let a = 0; a < 7; a++) occupied.push({ x: cx + (a - 3) * 4.4, z: cz, r: 7.5 }); // no bushes or graves on the rock
+  }
+
+  // ---------- The Quarry: cranes at the rim that reach over the edge, cut blocks on the floor and the benches, spoil below the walls
+  if (LAYOUTS[map.layout]?.name === 'The Quarry') {
+    const r3 = mulberry32(seed * 77 + 9), clear = (x: number, z: number, d: number) => L.roadDistAt(x, z) > d && inBoard(x, z) && !nearChasm(x, z);
+    for (const [x0, z0] of [[-19, 22], [35, 74], [-35, 78], [34, 28]]) { // the nearest place to it where one can stand, the boom towards the pit
+      let b: [number, number] | null = null;
+      for (let r = 0; r <= 9 && !b; r += 1.5) for (let a = 0; a < 10 && !b; a++) { const x = x0 + Math.cos(a * 0.628) * r, z = z0 + Math.sin(a * 0.628) * r; if (clear(x, z, 8.5) && L.slopeAt(x, z) < 0.35 && L.hAt(x, z) > 9 && free(x, z, 3)) b = [x, z]; }
+      if (b) { cranes.push(at(b[0], b[1], 1, { ry: Math.atan2(-b[0], 54 - b[1]) + (r3() - 0.5) * 0.3, pad: 0.8 })); occupied.push({ x: b[0], z: b[1], r: 4 }); }
+    }
+    for (let k = 0; k < 400 && blocks.length < 16; k++) {
+      const a = r3() * Math.PI * 2, r = 6 + r3() * 34, x = Math.cos(a) * r * 1.3, z = 54 + Math.sin(a) * r;
+      if (!clear(x, z, 5.6) || L.slopeAt(x, z) > 0.3 || !free(x, z, 2.6)) continue;
+      blocks.push(at(x, z, 0.8 + r3() * 0.35)); occupied.push({ x, z, r: 2.6 });
+    }
+    for (let k = 0; k < 900 && scree.length < 130; k++) {
+      const a = r3() * Math.PI * 2, r = 8 + r3() * 26, x = Math.cos(a) * r * 1.36, z = 54 + Math.sin(a) * r, s = L.slopeAt(x, z);
+      if (s > 0.35 && s < 1.3 && clear(x, z, 4.2)) scree.push({ x, z, y: L.hAt(x, z), ry: r3() * 6.28, s: 0.2 + r3() * r3() * 0.7, sy: 0.8 });
+    }
   }
 
   // ---------- ruins, standing stones, graves (clustered landmarks)
@@ -345,6 +365,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   }
   yield;
   addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
+  yield;
+  addFamily('cut-blocks', G.cutBlocksGeo(S, seed + 36), matStone, blocks);
+  yield;
+  addFamily('cranes', G.craneGeo(S, seed + 37), matWoodStill, cranes);
   yield;
   addFamily('cottages', G.cottageGeo(S, seed + 35), matStone, homes);
   yield;

@@ -8,7 +8,8 @@ import { generateMap, heightAt, LAYOUTS, FORTRESS, CHASM_FLOOR, type MapData } f
 const SPOTS: Record<string, [string, number, number][]> = {
   'The Crossing': [['A', -23, 64], ['B', 1, -41], ['C', -20, -26]],
   'The Coil': [['A', -38, 60], ['B', 25, -24], ['C', 31, -41]],
-  'The Descent': [['A', -17, 50], ['B', 28, 53], ['C', -46, 76], ['D', -5, -33]],
+  'The Descent': [['A', -17, 50], ['B', 31, 48], ['C', -46, 76], ['D', -5, -33]],
+  'The Quarry': [['A', -14, 38], ['B', 16, 21], ['C', 9, 57], ['D', 6, -40]],
   'The Braid': [['A', 0, 48], ['B', 3, -27], ['C', -8, 66]],
 };
 const [out, which, seed] = [process.argv[2] ?? '.', (process.argv[3] ?? '3,4,6,7').split(',').map(Number), +(process.argv[4] ?? 3)];

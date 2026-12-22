@@ -179,7 +179,7 @@ export interface LayoutDef {
   lift?: (x: number, z: number) => number;
   /**
    * Enemy health multiplier that evens out coverage between layouts. Set from the metres of the worst-covered
-   * road inside 16 m of a tower, for the dozen best spots: The Ring ~60, The Funnel ~35, The
+   * road inside 16 m of a tower, for the dozen best spots: The Ring ~60, The Quarry ~45, The
    * Descent between the two, most maps 16-25, The
    * Coil and The Serpent 9-14.
    */
@@ -216,6 +216,19 @@ const WEST_WAY: Pt[] = [[0, 66], [0, 59], [-13, 54], [-28, 50], [-35, 38], [-32,
 const EAST_WAY: Pt[] = [[0, 66], [0, 59], [11, 54, 0], [21, 48, 2.5], [30, 38, 6, 1], [31, 22, 7, 1], [26, 6, 7, 1], [22, -4, 6, 1], [18, -15, 2.5], [14, -28, 0], [5, -39]];
 const KNOT: Pt[] = [[0, -46], [0, -52], [0, -58], [0, -66]];
 
+// The Quarry: a pit with two ramps, each half a turn, one behind the other. The haul road leaves the floor under the second one.
+const PIT = { x: 0, z: 54, wide: 1.36 }, RIM = 14;
+/** half a turn down the pit, clockwise from above, from angle `a0`; it starts to fall at `from` (0..1), and is a bridge between `b0` and `b1` */
+const ramp = (a0: number, from: number, b0 = 2, b1 = 2): Pt[] => Array.from({ length: 9 }, (_, i): Pt => {
+  const f = i / 8, a = ((a0 - 180 * f) * Math.PI) / 180, r = 32 - 12 * f, up = RIM * (1 - Math.max(0, f - from) / (1.3 - from));
+  return f >= b0 && f <= b1 ? [PIT.x + Math.cos(a) * r * PIT.wide, PIT.z + Math.sin(a) * r, up, 1] : [PIT.x + Math.cos(a) * r * PIT.wide, PIT.z + Math.sin(a) * r, up];
+});
+const HAUL: Pt[] = [[0, 43, 0], [0, 32, 0], [0, 20, 0], [-1, 2, 0], [-4, -10], [-16, -15], [-20, -26], [-8, -33], [10, -32], [20, -38], [10, -47], ...GATE];
+const QUARRY: Hill[] = [
+  { x: 0, z: 58, h: RIM, top: 46, foot: 60, squeeze: 0.8 }, { x: PIT.x, z: PIT.z, h: 7, top: 21, foot: 25, squeeze: 1 / PIT.wide }, { x: PIT.x, z: PIT.z, h: 0.3, top: 11, foot: 15, squeeze: 1 / PIT.wide },
+  { x: -13.5, z: 38, h: 7, top: 5, foot: 6, wall: true }, { x: 16, z: 33.5, h: 7, top: 5, foot: 6, squeeze: 0.8, wall: true }, // two benches cut into the wall beside the way out
+];
+
 export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Three Roads',
@@ -239,13 +252,14 @@ export const LAYOUTS: LayoutDef[] = [
     ],
   },
   {
-    name: 'The Funnel',
-    blurb: 'Three bridges, then the hosts pour into one twisting trunk: blasts are at their best here, but nothing else stops them.',
-    jitter: 0.8, hpMul: 1.1,
+    name: 'The Quarry',
+    blurb: 'Two hosts wind down two ramps into one pit. Build on the rim and the terraces: up there every tower reaches further.',
+    rev: 1, jitter: 0.2, hpMul: 1.1, sharedRoad: true, deckHalf: 3.2,
+    hills: QUARRY,
+    chasm: { z0: 3, a1: 3.5 },
     roads: [
-      [[-90, 92], [-66, 74], [-52, 56], [-46, 40], [-44, 16], [-42, -8], [-26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
-      [[90, 92], [66, 74], [52, 56], [46, 40], [44, 16], [42, -8], [26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
-      [[0, 98], [-8, 80], [8, 64], [-2, 48], [0, 38], [0, 16], [-2, -6], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],
+      [[-97, 80, RIM], [-84, 76, RIM], [-68, 68, RIM], ...ramp(180, 0.12), [25, 47], [14, 43, 0], ...HAUL],
+      [[97, 80, RIM], [84, 74, RIM], [68, 64, RIM], ...ramp(360, 0.62, 0.37, 0.63), [-26, 63], [-15, 67], [-4, 63, 0], [0, 54], ...HAUL],
     ],
   },
   {
