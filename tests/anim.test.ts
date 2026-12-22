@@ -149,6 +149,12 @@ test('animator state machine: walk → air → stun → attack → death, flinch
   v.eStun[0] = 0; still[0] = 1; step(40); assert.equal(A.state[0], 3, 'stalled in place → attacking');
   v.eFlash[2] = 1; step(1); assert.ok(A.flinch[2] > 0.8, 'flinch');
   v.eFlash[1] = 1; step(1); assert.ok(A.flinch[1] < 0.5, 'heavy barely flinches');
+  { // steady fire: a light one reels from side to side and comes upright again by itself; an ogre does not
+    let left = 0, right = 0, ogre = 0; const was = A.roll[1];
+    for (let k = 0; k < 90; k++) { if (k % 6 === 0) { v.eFlash[2] = v.eFlash[1] = 1; } else v.eFlash[2] = v.eFlash[1] = 0.5; step(1); left = Math.min(left, A.roll[2]); right = Math.max(right, A.roll[2]); ogre = Math.max(ogre, Math.abs(A.roll[1] - was)); }
+    assert.ok(left < -0.15 && right > 0.15 && left > -0.4 && right < 0.4, `reels ${left} to ${right}`); assert.ok(ogre < 0.1, `ogre ${ogre}`);
+    v.eFlash[2] = 0; step(40); assert.ok(Math.abs(A.roll[2]) < 0.05, 'upright again');
+  }
   v.eAlive[3] = 0; v.eDying[3] = 0.9; step(1); assert.equal(A.state[3], 7, 'dying');
   if (manifest) {
     const d = A.clip(0, 'death')!;

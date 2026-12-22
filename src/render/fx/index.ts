@@ -90,7 +90,7 @@ const POWDER = hex(0x8d857c), VOID = hex(0x3a2a5c), BILE = hex(0x5f8a1c), HUM = 
 /** smoke of burning powder in the sun: near black would be a hole in the picture */
 const REEK = hex(0x565150);
 const COIN: RGB = [1.0, 0.5, 0.06];
-const METAL = hex(0x6a6664), STEEL = hex(0xd8dde4);
+const METAL = hex(0x6a6664), STEEL = hex(0xd8dde4); const SPARK = hex(0xffb04a);
 const rnd = Math.random;
 const BEAM_PTS = 48;
 const HALO_PTS = 33;
@@ -887,7 +887,10 @@ export class FxRenderer {
     if (through) {
       this.burst(this.alpha, x, y, z, 7, 4, 9, 0.9, 0.4, 0.8, 0.26, 0.12, 20, 1, STEEL, 1, ALPHA.CHUNK, 0, y - 2);
       this.burst(this.add, x, y, z, 6, 7, 15, 0.5, 0.12, 0.26, 0.13, 0.03, 12, 3, STEEL, 1.5, ADD.STREAK, 0.04);
-    } else this.burst(this.alpha, x, y, z, 5, 2, 6, 0.6, 0.3, 0.5, 0.26, 0.12, 18, 1, METAL, 1.7, ALPHA.CHUNK, 0, y - 1.5);
+    } else { // it glances off: sparks fly wide and drop
+      this.burst(this.alpha, x, y, z, 5, 2, 6, 0.6, 0.3, 0.5, 0.26, 0.12, 18, 1, METAL, 1.7, ALPHA.CHUNK, 0, y - 1.5);
+      this.burst(this.add, x, y, z, 9, 6, 13, 0.7, 0.16, 0.36, 0.14, 0.03, 22, 2, SPARK, 1.7, ADD.STREAK, 0.045, y - 1.8);
+    }
   }
 
   private hitBody(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
@@ -1691,8 +1694,8 @@ export class FxRenderer {
       this.ribbons.strip(H2, N, w * 0.22, L.accent[0], L.accent[1], L.accent[2], 0.4 * I, RIB.BOLT, T);
       const flick = 0.85 + 0.3 * rnd();
       const onB = this.bossN > 0 && this.bossNear(b.x1, b.z1) ? 0.45 : 1; // keep the boss visible under beam impacts
-      this.sprites.add(b.x1, b.y1, b.z1, w * 3.5 * flick * onB, L.body[0], L.body[1], L.body[2], 0.9 * I * onB, SPR.STAR, 6, 1, rnd());
-      this.sprites.add(b.x1, b.y1, b.z1, w * 5 * onB, L.body[0], L.body[1], L.body[2], 0.2 * I * onB, SPR.GLOW);
+      // no glow over the one it burns: what flies off him shows the heat
+      this.sprites.add(b.x1, b.y1, b.z1, w * 2.6 * flick * onB, L.body[0], L.body[1], L.body[2], 0.9 * I * onB, SPR.STAR, 6, 1, rnd());
       this.sprites.add(b.x0, b.y0, b.z0, w * 2.5, L.body[0], L.body[1], L.body[2], 0.7 * I, SPR.GLOW);
       if (b.src === 0 || b.src === 1) {
         // the lens / emitter crystal blazes while it feeds the beam: a capped star that grows with the ramp
@@ -1700,15 +1703,17 @@ export class FxRenderer {
         this.sprites.add(b.x0, b.y0, b.z0, w * (1.6 + 0.8 * Math.min(2, I)) * pulse, L.core[0], L.core[1], L.core[2], Math.min(1.2, 0.6 * I), SPR.STAR, 4, 1, (this.time * 0.5) % 1);
         if (b.element === 'gravity' || b.element === 'arcane') this.sprites.add(b.x0, b.y0, b.z0, w * 3, L.edge[0], L.edge[1], L.edge[2], 0.5, b.element === 'gravity' ? SPR.LENS : SPR.RING, 0, 1, (this.time * 0.7) % 1);
       }
-      // impact spray
+      // impact spray: a few sparks at first; the longer it burns one spot, the more of them, then smoke, then molten drops that fall and lie glowing
+      const heat = b.src === 0 ? Math.max(0, Math.min(1, (b.intensity - 0.6) / 0.9)) : 0.2, gy = heat > 0.1 ? this.gy?.(b.x1, b.z1) ?? b.y1 - 1 : 0;
       const k = i & 255;
-      this.beamAcc[k] += dt * 50 * I * this.m;
+      this.beamAcc[k] += dt * (20 + 110 * heat) * this.m;
       let dx = b.x0 - b.x1, dy = b.y0 - b.y1, dz = b.z0 - b.z1; const dl = hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       while (this.beamAcc[k] >= 1) {
         this.beamAcc[k] -= 1;
-        const sp = 4 + rnd() * 8;
-        this.add.emit(b.x1, b.y1, b.z1, (dx + (rnd() - 0.5) * 1.6) * sp, (dy + rnd() * 1.2) * sp, (dz + (rnd() - 0.5) * 1.6) * sp, 0.25 + rnd() * 0.2, 0.12, 0.03, 12, 2, L.core[0], L.core[1], L.core[2], 2, ADD.STREAK, 0.035, b.y1 - 2);
-        if (b.element === 'fire' && rnd() < 0.3) this.alpha.emit(b.x1, b.y1, b.z1, 0, 1, 0, 1.2, 0.5, 1.6, -0.5, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.5, ALPHA.SMOKE);
+        const sp = (4 + rnd() * 8) * (0.8 + 0.9 * heat), what = rnd();
+        if (what < 0.05 * heat + (b.element === 'fire' ? 0.07 : 0.03)) { this.alpha.emit(b.x1 + dx * 0.4, b.y1 + 0.4, b.z1 + dz * 0.4, (rnd() - 0.5) * 0.8, 1.6 + 1.6 * heat, (rnd() - 0.5) * 0.8, 0.8 + 0.7 * heat, 0.35 + 0.2 * heat, 1.1 + 1.1 * heat, -0.6, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.3 + 0.35 * heat, ALPHA.SMOKE); continue; }
+        if (heat > 0.35 && what > 1 - 0.3 * heat) { this.add.emit(b.x1 + dx * 0.4, b.y1, b.z1 + dz * 0.4, dx * 3 + (rnd() - 0.5) * 6, 3 + rnd() * 4.5, dz * 3 + (rnd() - 0.5) * 6, 0.8 + rnd() * 0.6, 0.6 + 0.45 * heat, 0.22, 16, 0.4, L.accent[0], L.accent[1], L.accent[2], 1.9, ADD.EMBER, 0, gy + 0.08); continue; }
+        this.add.emit(b.x1, b.y1, b.z1, (dx + (rnd() - 0.5) * 1.6) * sp, (dy + rnd() * 1.2) * sp, (dz + (rnd() - 0.5) * 1.6) * sp, 0.25 + rnd() * 0.25, 0.14 + 0.14 * heat, 0.04, 14, 1.6, L.core[0], L.core[1], L.core[2], 2.2, ADD.STREAK, 0.045 + 0.02 * heat, b.y1 - 2);
       }
       if (b.element === 'lightning' && rnd() < 0.3) this.lightning.spawn(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, L.core, L.edge, w * 0.4, 0.08);
       this.glowDecals.add(b.x1, b.y1 - 0.9, b.z1, w * 2.5, L.body[0], L.body[1], L.body[2], 0.6 * I, DGLOW.GLOW, 0, 0, 0.3);

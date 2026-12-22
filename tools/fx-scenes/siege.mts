@@ -1,7 +1,7 @@
 // One shot into a crowd on the real road: gun, shot, mark, blast, bodies in the air, landing, getting up. A Siege Orb, or GUN=meteor|mine|bolt|beam;
 // the clock starts with the first event of the kind START (muzzle).
 //   LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/fx-scenes/siege.mts out.png 640 360
-// T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  HP=0.5: health of every other goblin, as a share of a hit  LR_BIOME=barrows
+// T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  HP=0.5: health of every other goblin, as a share of a hit  AHEAD=6: metres along the road to look at  LR_BIOME=barrows
 import type * as T from 'three/webgpu';
 export default async (THREE: typeof T) => {
   await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE);
@@ -27,7 +27,7 @@ export default async (THREE: typeof T) => {
     const kind = k === 7 ? 'ogre' : kinds[k % 5], i = w.spawn(ENEMY_INDEX[kind as 'goblin'], 0, 0, 1, Math.max(1, S - 24 + (k / N) * 24)), off = (((k * 7) % 11) / 11) * 5 - 2.5;
     pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : 5000;
   }
-  pathPoint(path, S - 2, P);
+  pathPoint(path, S + Number(process.env.AHEAD ?? -2), P);
   const tx = (P.x * 3 + gun.x) / 4, tz = (P.z * 3 + gun.z) / 4, ty = Math.max(0, heightAt(map, tx, tz)), camera = base.camera as T.PerspectiveCamera;
   camera.fov = 38; camera.aspect = 16 / 9; camera.near = 0.5; camera.far = 900; camera.position.set(tx, ty + Math.sin(0.98) * D, tz + Math.cos(0.98) * D); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   engine.camera = camera; env.clearArea(tx, tz + 5, 17); // no tree may stand in front of the shot

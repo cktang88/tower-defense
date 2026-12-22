@@ -23,11 +23,16 @@ export const MAX_FOOTFALLS = 256;
 const HEAVY_MASS = 8;
 const TAU = Math.PI * 2;
 
+/** how a light foe reels under a hit: how long, how far back and how far aside (radians) */
+export const STAGGER = { secs: 0.42, lean: 0.34, side: 0.24 } as const;
+
 export class HordeAnimator {
   readonly rowA = new Float32Array(MAX_ENEMIES);
   readonly rowB = new Float32Array(MAX_ENEMIES);
   readonly blend = new Float32Array(MAX_ENEMIES);
   readonly flinch = new Float32Array(MAX_ENEMIES);
+  /** a light one that was hit staggers: 1..0 over STAGGER seconds; each new hit in that time does not start it again, so steady fire makes it reel from side to side */
+  private trip = new Float32Array(MAX_ENEMIES); private tripSide = new Int8Array(MAX_ENEMIES);
   readonly yaw = new Float32Array(MAX_ENEMIES);
   readonly pitch = new Float32Array(MAX_ENEMIES);
   readonly roll = new Float32Array(MAX_ENEMIES);
@@ -137,7 +142,7 @@ export class HordeAnimator {
     const atkArr = attack && typeof attack !== 'function' ? attack : null;
     const eStun = v.eStun, eHeld = v.eHeld;
     const { eAlive, eDying, eType, eX, eY, eZ, eYaw, eFlash, eFrozen, eAir, eScale } = v;
-    const { phase, run, rate, acc, live, state, fade, flinch, prevFlash, lod, rowA, rowB, blend } = this;
+    const { phase, run, rate, acc, live, state, fade, flinch, trip, prevFlash, lod, rowA, rowB, blend } = this;
     for (let i = 0; i < n; i++) {
       const alive = eAlive[i] === 1;
       if (!alive && !(eDying[i] > 0)) { live[i] = 0; continue; }
@@ -151,7 +156,7 @@ export class HordeAnimator {
         if (g) continue;
       }
       if (l && alive && this.tHeavy[eType[i]] === 0 && live[i] && state[i] === ROLE.walk && fade[i] === 0 && ((i + frame) & (l === 1 ? 1 : l === 2 ? 3 : 15)) !== 0
-        && eAir[i] === 0 && !(v.eDown !== undefined && v.eDown[i] > 0) && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0)
+        && eAir[i] === 0 && !(v.eDown !== undefined && v.eDown[i] > 0) && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0) && !(trip[i] > 0)
         && !(eStun && eStun[i] > 0) && !(eHeld && eHeld[i] > 0)) {
         acc[i] += dt;
         let p = phase[i] + rate[i] * dt; p -= Math.floor(p); phase[i] = p;
@@ -177,7 +182,7 @@ export class HordeAnimator {
       this.phase[i] = g.desync ? this.seed[i] : 0;
       this.run[i] = 0; this.speed[i] = 0; this.px[i] = eX[i]; this.pz[i] = eZ[i];
       this.yaw[i] = eYaw[i]; this.yawRate[i] = 0; this.fade[i] = 0; this.stTime[i] = 0; this.stall[i] = 0;
-      this.prevFlash[i] = 0; this.flinch[i] = 0; this.dieT[i] = 0; this.dyMax[i] = 0; this.state[i] = ROLE.walk;
+      this.prevFlash[i] = 0; this.flinch[i] = 0; this.trip[i] = 0; this.dieT[i] = 0; this.dyMax[i] = 0; this.state[i] = ROLE.walk;
     }
     const frozen = eFrozen[i] > 0;
     const tdt = frozen ? 0 : dt;
@@ -197,7 +202,10 @@ export class HordeAnimator {
     this.yawRate[i] += (yr - this.yawRate[i]) * Math.min(1, dt * 6);
     // hit flinch: rising edge of the sim's flash
     const fl = eFlash[i];
-    if (alive && fl > this.prevFlash[i] + 0.05) this.flinch[i] = heavy ? 0.35 : 1;
+    if (alive && fl > this.prevFlash[i] + 0.05) {
+      this.flinch[i] = heavy ? 0.35 : 1;
+      if (!heavy && !(this.trip[i] > 0) && this.lod[i] < 2) { this.trip[i] = 1; this.tripSide[i] = this.tripSide[i] ? -this.tripSide[i] : this.seed[i] < 0.5 ? 1 : -1; }
+    }
     this.prevFlash[i] = fl;
     if (this.flinch[i] > 0) this.flinch[i] = Math.max(0, this.flinch[i] - tdt * (heavy ? 3 : 5.5));
 
@@ -264,6 +272,13 @@ export class HordeAnimator {
       this.roll[i] += (want - this.roll[i]) * Math.min(1, tdt * 7);
     } else if (role >= ROLE.air && Math.abs(this.roll[i]) > 0.2) this.roll[i] *= Math.max(0, 1 - tdt * 9);
     else this.roll[i] = rl > 0.2 ? 0.2 : rl < -0.2 ? -0.2 : rl;
+    if (this.trip[i] > 0) { // thrown back by the blow, then over one foot, then upright: only drawn, it walks on as fast as before
+      if (isLoco(role) || role === ROLE.attack) {
+        const u = 1 - this.trip[i], out = Math.sin(Math.PI * Math.sqrt(u));
+        this.pitch[i] += STAGGER.lean * (u < 0.4 ? -out : out * (u - 0.4) * 1.1); this.roll[i] += STAGGER.side * this.tripSide[i] * out;
+      }
+      this.trip[i] = Math.max(0, this.trip[i] - tdt / STAGGER.secs);
+    }
 
     // ---- rows for the shader
     if (!ta) { this.rowA[i] = 0; this.rowB[i] = 0; this.blend[i] = 0; return; }
