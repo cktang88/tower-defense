@@ -2,6 +2,7 @@
 //   smart   best spots on the map, evolutions, specs, relic-first drafts
 //   naive   the same omniscient spots, levelling and relics as smart, but only the six starter blueprints
 //   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
+//   mix     naive's play, but each new tower takes the element the horde is least geared against: a sensible player
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
 // Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage torches the hill the undead would raise most from,
@@ -68,6 +69,7 @@ if (COUNT !== 1 || HEAVIES !== 1) {
 }
 const log: string[] = [];
 // lives lost per enemy kind, this wave and over the run
+const { ELEMENT_INDEX } = await import('../../src/sim/components');
 const { ENEMY_TYPES } = await import('../../src/sim/enemies');
 let lost: Record<string, number> = {};
 const lostAll: Record<string, number> = {};
@@ -116,6 +118,13 @@ while (steps++ < 5e6) {
       // a Prism only bends other towers' shots, and no bot draws routes: as a first buy it is a run with no guns
       const bps = r.blueprints.filter(b => g.recipeUnlocked(b) && b.delivery !== 'prism');
       const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
+      // mix: the starter shapes, but each new tower takes the element the horde is least geared against
+      if (mode === 'mix') {
+        const els = (['fire', 'frost', 'lightning', 'poison', 'arcane', 'gravity'] as const).filter((e) => g.run.unlocked.has(`element:${e}`));
+        const load = (e: (typeof els)[number]) => g.world.adaptive[ELEMENT_INDEX[e]] * 10 + g.world.towers.filter((t) => t.recipe.element === e).length;
+        const el = [...els].sort((x, y) => load(x) - load(y))[0];
+        for (const b of r.blueprints) if (b.delivery !== 'prism') b.element = el;
+      }
       const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
       const cost = recipeCost(bp);
       const lowest = mode === 'novice' ? g.world.towers[Math.floor(dice() * g.world.towers.length)] : [...g.world.towers].sort((a, b) => a.level - b.level)[0];
