@@ -14,7 +14,7 @@ import { GOALS, PAGES as SHORT_TALES } from '../game/goals';
 import { LORE, bestiaryRank, homelandOf } from '../game/lore';
 import type { StepId } from '../game/stages';
 import { AFFIX } from '../sim/enemies';
-import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
+import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
@@ -141,7 +141,7 @@ export const DEFS: Record<string, Def> = {
     report: { first: 'statistics|stats|heatmap', step: 'report', says: 'After each wave it shows what every tower did, best first.', facts: [['swords', 'Y', 'colours the map by damage']], see: 'price' },
   }),
   ...def('towers', 'Make them stronger', {
-    level: { first: 'upgrade|level up|stronger|xp|experience|better tower', step: 'upgrade', says: 'Towers level up by killing, or at once for gold. Each level hits harder.', scene: 't:bolt:fire > i:level', facts: [['swords', `+${pct(LEVEL_DAMAGE)}`, 'damage a level'], ['m-split', '+1', 'modifier slot every second level'], ['spec', SPEC_LEVELS.join(' '), 'choose a path']], see: 'spec modifier price' },
+    level: { first: 'upgrade|level up|stronger|xp|experience|better tower', step: 'upgrade', says: 'Towers level up by killing, or at once for gold. Each level hits harder.', scene: 't:bolt:fire > i:level', facts: [['swords', `+${pct(LEVEL_DAMAGE)}`, 'damage a level'], ['m-split', '+1', `modifier slot ${SLOT_WHEN}`], ['spec', SPEC_LEVELS.join(' '), 'choose a path']], see: 'spec modifier price' },
     spec: { first: 'choose path|path|paths|choose a path|gold ring|yellow ring|specialise|specialize', step: 'spec', says: `At levels ${SPEC_LEVELS.join(', ')} a tower chooses one of three paths. Free. It stays until you change the weapon.`, scene: 't:bolt:fire > i:spec', facts: [['spec', 'Gold ring', 'this tower can choose now']], see: 'level' },
     forge: { step: 'forge', says: 'In the Forge you put a weapon, an element and runes together into your own tower.', scene: 'i:d-cannon + i:e-fire + i:m-chain = t:cannon:fire', facts: [['forge', 'F', 'opens it']], see: 'weapon element modifier trigger blueprint' },
     blueprint: { facts: [['forge', 'F', 'changes one']], see: 'forge build' },
@@ -216,7 +216,7 @@ export const DEFS: Record<string, Def> = {
   ...def('runes', 'How runes work', {
     rune: { also: 'Click a slot in a tower to change or take out its rune. Undo, beside the slots, takes the last change back.', first: 'rune|undo|where did my rune go|take rune out|fit rune|use rune', says: 'A rune is a part you win and fit into towers. It is never used up: fit it in every tower.', scene: 'i:m-pierce > t:bolt:fire', facts: [['greed', 'I', 'shows your runes']], see: 'satchel modifier forge draft' },
     satchel: { first: 'inventory|bag', says: 'Every rune and Keystone you have won. Pick one, then click a tower to put it in.', facts: [['greed', 'I', 'opens it']], see: 'rune keystone' },
-    modifier: { first: 'slots|slot', step: 'modifier', says: 'A modifier changes a tower’s shots: more of them, further, or with a blast.', scene: 'i:m-split i:m-chain i:m-explosive > t:bolt:fire', facts: [['m-split', `${BASE_MOD_SLOTS}`, 'slots to begin with'], ['level', '+1', 'every second level'], ['gold', `+${pct(MOD_STEP)}`, 'price for each after the first']], see: 'rune price level payload' },
+    modifier: { first: 'slots|slot', step: 'modifier', says: 'A modifier changes a tower’s shots: more of them, further, or with a blast.', scene: 'i:m-split i:m-chain i:m-explosive > t:bolt:fire', facts: [['m-split', `${BASE_MOD_SLOTS}`, 'slots to begin with'], ['level', '+1', SLOT_WHEN], ['gold', `+${pct(MOD_STEP)}`, 'price for each after the first']], see: 'rune price level payload' },
     trigger: { step: 'bonus', says: 'A trigger decides when a tower fires its bonus effect for free.', scene: 'i:w-kill > i:x-nova', facts: [['w-kill', `${Object.keys(TRIGGER_WHEN).length - 1}`, 'triggers']], see: 'bonus recursion' },
     bonus: { step: 'bonus', says: 'Something extra that a trigger fires for free, such as a blast or a meteor.', scene: 'i:w-hit > i:x-meteor', facts: [['x-recast', `${Object.keys(TRIGGER_WHAT).length}`, 'effects']], see: 'trigger recursion' },
     recursion: { name: 'Chained effects', facts: [['r-recursion', '3', 'in a row']], see: 'bonus trigger' },

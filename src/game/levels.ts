@@ -3,7 +3,7 @@
 // level never touches the saved run, Essence, the run count or Goals.
 import type { EnemyKind } from '../sim/enemies';
 import type { BiomeId } from '../sim/map';
-import type { Recipe } from '../sim/components';
+import { RUNES, type Recipe } from '../sim/components';
 import type { ComboId } from '../sim/combos';
 import type { StepId } from './stages';
 import type { PowerId } from './powers';
@@ -163,8 +163,8 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 90, 0, 0, 3]], pay: 450, hp: 8 },
       { foes: [['goblin', 120, 0, 0, 5]], pay: 120, hp: 10, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 34 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 35 },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: RUNES.volley ? 31 : 34 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: RUNES.volley ? 32 : 35 },
     ],
     hints: [
       { when: 'seen:anvil', wave: 1, text: 'The barricade gathers them. The orb hits them <b>all at once</b>.' },

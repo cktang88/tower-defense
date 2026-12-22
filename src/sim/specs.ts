@@ -1,8 +1,8 @@
 // Tower specialisations: at levels 3, 6 and 9 the player picks one of two paths per tier
 // (Bloons-style crosspaths): two generic paths that combine with any recipe, plus one signature
 // path per delivery type.
-import type { TowerStats } from './recipe';
-import { BOULDER_ON, type DeliveryId } from './components';
+import { VOLLEY, type TowerStats } from './recipe';
+import { BOULDER_ON, RUNES, type DeliveryId } from './components';
 
 export interface Spec {
   id: string;
@@ -29,8 +29,8 @@ const stream = (pct: number) => `Every shot adds ${pct}% damage to the shots aft
 export const SPECS: Spec[] = [
   { id: 'sharpshooter', tier: 0, name: 'Sharpshooter', icon: '◎', blurb: '+35% range. Hits deal 3% more damage for every metre to the enemy.',
     apply: (s) => { s.range *= 1.35; s.far += 0.03; } },
-  { id: 'barrage', tier: 0, name: 'Barrage', icon: '⁂', blurb: '+10% fire rate. Every extra shot at once makes all of them deal 30% more damage.',
-    apply: (s) => { s.rate *= 1.1; s.salvo += 0.3; } },
+  { id: 'barrage', tier: 0, name: 'Barrage', icon: '⁂', get blurb() { return `+10% fire rate. Every extra shot at once makes all of them deal ${RUNES.volley ? Math.round(100 * VOLLEY.barrage) : 30}% more damage.`; },
+    apply: (s) => { s.rate *= 1.1; s.salvo += RUNES.volley ? VOLLEY.barrage : 0.3; } },
   { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', blurb: '+10% damage and 20% wider explosions. Hits deal 35% more damage for each burn, poison, chill, freeze, bleed and curse on the enemy.',
     apply: (s) => { s.damage *= 1.1; s.aoe *= 1.2; s.ail += 0.35; } },
   { id: 'tempest', tier: 1, name: 'Squall', icon: '≋', blurb: `+20% fire rate. ${stream(0.8)}`,

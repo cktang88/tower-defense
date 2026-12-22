@@ -2,6 +2,13 @@
 // grafted second element) + Modifiers + a Trigger that fires a bonus cast.
 // Every number here feeds `compileRecipe` in recipe.ts; nothing is balanced to be fair.
 
+/**
+ * Rune changes on trial (docs/design/runes.md). All off in the game; SLOTS=1, VOLLEY=1 and LONGSHOT=1 turn them on, each
+ * alone, for tests and balance runs. The texts follow.
+ */
+const trial = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] === '1';
+export const RUNES = { /** five modifier slots at most, not seven */ slots: trial('SLOTS'), /** every shot of a Volley needs its own enemy */ volley: trial('VOLLEY'), /** one enemy takes the full Longshot */ longshot: trial('LONGSHOT') };
+
 export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
 export type ModId =
@@ -81,7 +88,7 @@ export const ELEMENTS: Record<ElementId, Part & { /** what the Field Guide says 
 
 export const MODS: Record<ModId, Part & { slots?: number }> = {
   split:      { id: 'split',      name: 'Fracture',     icon: '✣', cost: 45, rarity: 0, blurb: 'On impact the shot splits into 3 smaller copies (40% damage each) that each hit one enemy. A second Fracture makes the copies split again.' },
-  multishot:  { id: 'multishot',  name: 'Volley',       icon: '⋔', cost: 50, rarity: 0, blurb: '+2 shots at once, in a fan, but every shot deals 30% less damage. Beams fork, and the forks never build up; zaps start on more enemies.' },
+  multishot:  { id: 'multishot',  name: 'Volley',       icon: '⋔', cost: 50, rarity: 0, get blurb() { return RUNES.volley ? '3 shots at once, each at a different enemy, but every shot deals 40% less damage. Beams fork, and the forks never build up.' : '+2 shots at once, in a fan, but every shot deals 30% less damage. Beams fork, and the forks never build up; zaps start on more enemies.'; } },
   pierce:     { id: 'pierce',     name: 'Lance Tip',    icon: '➶', cost: 30, rarity: 0, blurb: 'Runs through +8 enemies, keeping 75% of its damage after each, and ignores half of armour. A kill costs it nothing. Shots that explode pierce only 3. The line behind a beam\'s target takes no build-up.' },
   bounce:     { id: 'bounce',     name: 'Ricochet',     icon: '↯', cost: 35, rarity: 0, blurb: 'Bounces to +8 enemies it has not hit yet, up to 14m away, keeping 75% of its damage after each. Shots that explode bounce only 3 times.' },
   chain:      { id: 'chain',      name: 'Conductor',    icon: '⛓', cost: 45, rarity: 0, blurb: 'Every hit arcs to +2 enemies for 60% damage.' },
@@ -99,7 +106,7 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of full health each).' },
   resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, blurb: 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (a second one adds half as much). This tower deals 25% less.' },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a small black hole that drags enemies in, then throws them.' },
-  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, blurb: 'Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.' },
+  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, get blurb() { return `Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. ${RUNES.longshot ? 'Only one enemy takes the full shot: blasts and jumps deal a fifth of it to the others. ' : ''}The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.`; } },
   rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, blurb: 'Gatling shots become instant rails that hit every enemy on the line out to full range, keeping 75% of their damage after each. +10% damage, ignores half of armour.' },
   spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×2 fire rate over 2s (×1.6 on average), −10% damage. Every hit chips armour off for good, down to half of it. Sprays the crowd around the target. 4s at full spin overheats, and it stops for 1s to cool.' },
   serrated:   { id: 'serrated',   name: 'Serrated Edge', icon: '⟆', cost: 40, rarity: 0, blurb: 'Hits cause Bleed: up to 10 stacks, each 8% of its hit per second for 4s. Bleeds 1.5× faster while the enemy walks.' },
@@ -136,3 +143,7 @@ export const ALL_WHAT = Object.keys(TRIGGER_WHAT) as TriggerWhat[];
 export const ELEMENT_INDEX: Record<ElementId, number> = { fire: 0, frost: 1, lightning: 2, gravity: 3, poison: 4, arcane: 5, gold: 6 };
 
 export const BASE_MOD_SLOTS = 3;
+/** modifier slots a tower has gained by this level */
+export const slotsGained = (level: number) => (RUNES.slots ? Math.min(2, Math.floor((level - 1) / 3)) : Math.floor((level - 1) / 2));
+/** when they come, for the texts */
+export const SLOT_WHEN = RUNES.slots ? 'at levels 4 and 7' : 'every second level';

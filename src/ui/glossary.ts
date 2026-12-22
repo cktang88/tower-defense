@@ -4,7 +4,7 @@
 // when a card uses a word that is neither here nor on its list of plain words.
 // The hover, focus and touch behaviour is ui/gloss-tip.ts.
 import { flags } from '../flags';
-import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, type ElementId } from '../sim/components';
+import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, RUNES, SLOT_WHEN, type ElementId } from '../sim/components';
 import { CORES, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
 import { HOLD_TIME, GRIP, SHATTER_CD, HOLD_CD } from '../sim/hero';
@@ -126,14 +126,14 @@ const HAND: Term[] = [
   t('rune', 'Rune', 'rune|runes', 'Towers', 'forge', C.prize, 'Any part you win and fit into a tower: a Weapon, an Element, a Modifier, a Trigger or a Bonus effect. It is never used up: put it in as many towers as you like. Press I to see yours, or click a slot on a tower.'),
   t('weapon', 'Weapon', 'weapon|weapons', 'Towers', 'd-bolt', C.tower, `The kind of tower: how it attacks. ${list(ALL_DELIVERIES.map((d) => DELIVERIES[d].name))}. Every tower has one.`),
   t('element', 'Element', 'element|elements|elemental', 'Towers', 'e-fire', C.tower, `What a tower's shots are made of, and what they do to enemies and to the ground: ${list([...ALL_ELEMENTS])}. A tower that absorbs another gains a second one.`),
-  t('modifier', 'Modifier', 'modifier|modifiers|modifier slot|modifier slots', 'Towers', 'm-split', C.tower, `A part that changes a tower's shots. A tower starts with ${BASE_MOD_SLOTS} modifier slots and gains one every second level. The same modifier can go in twice, and the order can matter.`),
+  t('modifier', 'Modifier', 'modifier|modifiers|modifier slot|modifier slots', 'Towers', 'm-split', C.tower, `A part that changes a tower's shots. A tower starts with ${BASE_MOD_SLOTS} modifier slots and gains one ${SLOT_WHEN}. The same modifier can go in twice, and the order can matter.`),
   t('trigger', 'Trigger', 'trigger|triggers|on-hit triggers', 'Towers', 'w-kill', C.tower, `Decides when a tower fires its bonus effect: ${list(ALL_WHEN.filter((w) => w !== 'none').map((w) => TRIGGER_WHEN[w].name))}.`),
   t('recursion', 'Steps deeper', 'recursion|steps deeper|set each other off|in a row', 'Towers', 'r-recursion', C.meta, 'A bonus effect can set off another, and so on, up to 3 in a row. Some relics and Keystones allow more.'),
   t('forge', 'Forge', 'Arcane Forge|the Forge|Forge|reforge|forged', 'Towers', 'forge', C.tower, 'Where you put runes together into towers. Press F to change a blueprint, or select a tower and press Reforge to change one that already stands. A new weapon ends the old one’s own paths, and a Keystone that no longer fits goes back to your runes.'),
   t('blueprint', 'Blueprint', 'blueprint|blueprints', 'Towers', 'forge', C.tower, 'One of the tower recipes on your build bar. Change it in the Forge; towers already standing keep the parts they have.'),
   t('evolution', 'Evolution', 'evolution|evolutions|evolve', 'Towers', 'evolution', C.prize, `A named combination of runes. A tower that matches one gets the name and 25% more damage for as long as it matches.`, (l) => `You have found ${l.evolutions} of ${EVOLUTIONS.length}.`),
   t('spec', 'Specialisation', 'specialise|specialisation|specialisations|specialisation path|signature', 'Towers', 'spec', C.tower, `At levels ${list(SPEC_LEVELS.map(String))} a tower picks one lasting improvement out of three. One of the three belongs to its weapon alone.`, (l) => l.canSpecialise ? `${s(l.canSpecialise, 'tower')} can choose now.` : ''),
-  t('level', 'Level', 'level-ups|levelling|level up|level|levels', 'Towers', 'level', C.tower, 'Towers rise through 10 levels, from kills or by paying for an Upgrade. Every level makes them stronger, and every second level adds a modifier slot.'),
+  t('level', 'Level', 'level-ups|levelling|level up|level|levels', 'Towers', 'level', C.tower, `Towers rise through 10 levels, from kills or by paying for an Upgrade. Every level makes them stronger, and ${RUNES.slots ? 'levels 4 and 7 open' : 'every second level adds'} a modifier slot.`),
   t('overclock', 'Overclock', 'overclock|heat|overheat|overheats', 'Towers', 'overclock', C.tower, 'Doubles a tower’s fire rate while its heat climbs. At 100% heat it blows up everything near it and stays silent for 8 seconds. Switch it off to let it cool.'),
   t('satchel', 'Your runes', 'satchel', 'Towers', 'forge', C.prize, 'All the runes and Keystones you have won in this run. Press I to open it, pick one, then click a tower to put it in.'),
   t('graft', 'Absorb', 'absorb|absorbs|absorbed|absorbing', 'Towers · key J', 'absorb', C.tower, 'One tower takes another into itself. It keeps its weapon, gains the other’s element as a second element and as many of its runes as fit. The other tower is gone.', (l) => `Costs ${l.graftCost} gold.`),

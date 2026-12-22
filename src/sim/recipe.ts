@@ -1,6 +1,6 @@
 // Compiles a Recipe into flat numbers the simulation reads every shot.
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, BASE_MOD_SLOTS,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, BASE_MOD_SLOTS, RUNES, slotsGained,
   type Recipe, type ModId, type ElementId, type DeliveryId,
 } from './components';
 
@@ -57,6 +57,12 @@ export interface TowerStats {
   spinup: boolean;
   /** share of a hit that heats the ground: parts that trade fire rate for bigger hits do not light a hotter road */
   embers: number;
+  /** how many of `projectiles` fly only if there is one more enemy for each (Volley) */
+  own: number;
+  /** share of a shot that everyone but one enemy takes from its blasts, jumps and ground (Longshot) */
+  beside: number;
+  /** body burn as a share of the usual: a burn lasts 3 s however slowly the tower fires (Longshot) */
+  heat: number;
   /** made for one enemy: what it sets off when something dies stays small */
   lone: boolean;
   /** Harpoon Gun: seconds a harpoon sticks in an enemy, the share of its armour that is open meanwhile, seconds it stops the enemy */
@@ -150,6 +156,10 @@ export const HOMEWARD = 0.6;
  * and the share of a bite that rakes every other foe within rakeR metres */
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
+/** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */
+export const VOLLEY = { share: 0.6, barrage: 0.15 };
+/** Longshot on trial: what the others take */
+const BESIDE = 0.2;
 /** Gatling: enemies a round runs through by itself (a round that explodes, flies home or came from a Longshot stops in the first) */
 export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
@@ -254,7 +264,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   if (sp) { split = 3; splitDepth = sp + g.extraSplitDepth; }
   const vol = r.delivery === 'nova' ? 0 : count('multishot'); // a pulse has no shots to add
   projectiles += count('multishot') * 2;
-  damage *= (1 + 1.1 * fade(vol)) / (1 + 2 * vol); // Volley: three shots at 70%, five at 53%
+  damage *= (1 + (RUNES.volley ? 3 * VOLLEY.share - 1 : 1.1) * fade(vol)) / (1 + 2 * vol); // Volley: three shots at 70%, five at 53%; on trial 60% and 44%
   // a clean shot runs through (or bounces off) far more foes than one that spends itself in a blast
   const clean = !count('explosive') && !d.lobbed;
   pierce += count('pierce') * (clean ? CROWD.clean : CROWD.blunt);
@@ -318,11 +328,13 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     returns: count('return') > 0, orbit: count('orbit') > 0, accel, homing, growing, lingering, duplicate,
     shatter: count('shatter') > 0, vortexEvery, crit: Math.max(0, Math.min(crit, 0.95)), critMult, knockback,
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
-    slots: BASE_MOD_SLOTS + Math.floor((level - 1) / 2) + g.extraSlots,
+    slots: BASE_MOD_SLOTS + slotsGained(level) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
-    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam', stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
+    own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
+    beside: RUNES.longshot && ls ? BESIDE : 1, heat: RUNES.longshot && !gun ? 1 / (1 + 3.5 * ls) : 1, stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
     weight: 1 + gf, through: Math.round(gi) + (r.element === 'arcane' || r.element2 === 'arcane' ? 1 : 0), blasts: ex,
   };
   if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
@@ -345,7 +357,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const own = s.elements.filter((e) => e === 'fire' || e === 'frost' || e === 'poison').length + Number(s.bleed > 0) + Number(s.curse > 0);
   const fed = (1 + s.streak * STREAM * s.rate) * (1 + (s.far * s.range * 2) / 3) * (1 + s.ail * own);
   const hit = s.damage * critF * fed;
-  const shots = d === 'nova' ? 1 : s.projectiles, splash = d === 'harpoon' ? HARPOON.splash : CROWD.splash;
+  const shots = d === 'nova' ? 1 : s.projectiles, lone = s.projectiles - s.own, splash = d === 'harpoon' ? HARPOON.splash : CROWD.splash;
   let single: number, rampMax = 1;
   switch (d) {
     case 'beam': {
@@ -358,9 +370,9 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
       break;
     }
     case 'nova': single = PACK.alone * hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
-    case 'arc': single = hit * s.rate * (s.projectiles + 0.25 * s.duplicate) * (TESLA.first + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
-    case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
-    case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
+    case 'arc': single = hit * s.rate * (lone + 0.25 * s.duplicate) * ((s.beside < 1 ? 1 : TESLA.first) + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
+    case 'summon': single = hit * s.rate * lone; break; // extra zaps / familiars all reach a lone foe
+    case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (lone - 1)); break; // extra meteors land scattered
     case 'mine': single = PACK.alone * hit * s.rate; break;
     case 'boulder': single = hit * s.rate * (1 + s.accel * 0.25) * s.projectiles * (s.returns ? 1 + HOMEWARD : 1); break; // it breaks on a lone tough one; the burst is mostly wasted
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice

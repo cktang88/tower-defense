@@ -2,7 +2,7 @@
 // the preview shows it, so the figures on the card are the figures the player gets.
 import type { Game } from './game';
 import type { Tower } from '../sim/types';
-import { MODS, type ElementId, type ModId, type Recipe } from '../sim/components';
+import { MODS, RUNES, type ElementId, type ModId, type Recipe } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ELEMENT_WORD } from '../sim/surface';
 import { evolutionOf } from './run';
@@ -15,7 +15,7 @@ export interface Merge {
 }
 /** the tower that comes out when `a` absorbs `b`. Changes neither. */
 export function mergeTowers(a: Tower, b: Tower): Merge {
-  const all = [...a.recipe.mods, ...b.recipe.mods], room = Math.max(a.recipe.mods.length, a.stats.slots + 2), mods = all.slice(0, room), A = a.recipe, B = b.recipe;
+  const all = [...a.recipe.mods, ...b.recipe.mods], room = Math.max(a.recipe.mods.length, a.stats.slots + (RUNES.slots ? 1 : 2)), mods = all.slice(0, room), A = a.recipe, B = b.recipe;
   const recipe: Recipe = { ...A, mods, element2: B.element !== A.element ? B.element : B.element2 ?? A.element2 };
   if (recipe.when === 'none' && B.when !== 'none') { recipe.when = B.when; recipe.what = B.what; }
   const cores: string[] = [], back: string[] = [];

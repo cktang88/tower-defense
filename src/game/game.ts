@@ -877,7 +877,7 @@ export class Game {
   }
 
   graftCost() { return PRICE.absorb; }
-  /** fuse tower b into tower a: a gains b's element as a second element and its modifiers (up to slots+2). */
+  /** fuse tower b into tower a: a gains b's element as a second element and its modifiers (over its slots a little: absorb.ts). */
   graft(aId: number, bId: number): boolean {
     const a = this.world.towerById(aId), b = this.world.towerById(bId);
     if (!a || !b || a === b) return false;
