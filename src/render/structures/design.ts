@@ -99,6 +99,8 @@ const brassP: Paint = { c: GUN_BRONZE, r: 0.45, m: 0.35, j: 0.04 };
 const gunTrimP = (s: ElementStyle): Paint => ({ ...trimP(s), m: Math.min(0.35, s.trimMetal) });
 const tableP: Paint = { c: GUN_TABLE, r: 0.85, j: 0.12 };
 const woodP: Paint = { c: WOOD, r: 0.85, j: 0.18 };
+/** weathered timber: a tall mast that is seen from its shaded side */
+const paleP: Paint = { c: 0xb08a5a, r: 0.85, j: 0.18 }, paleDkP: Paint = { c: 0x8a6640, r: 0.9, j: 0.15 };
 const woodDkP: Paint = { c: WOOD_DK, r: 0.9, j: 0.15 };
 const stoneP = (s: ElementStyle, alt = false): Paint => ({ c: alt ? s.stone2 : s.stone, r: s.stoneRough, j: 0.1 });
 
@@ -494,24 +496,24 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     const leg = Y + 0.1, foot = 1.0, tip = 0.3, lean = Math.atan2(foot - tip, leg);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const m = new THREE.Matrix4().makeTranslation(sx * (foot + tip) / 2, leg / 2, sz * (foot + tip) / 2).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-sz * lean, 0, sx * lean)));
-      H.add(chamferBox(0.34, leg + 0.1, 0.34, 0.05), m, woodP);
+      H.add(chamferBox(0.34, leg + 0.1, 0.34, 0.05), m, paleP);
       H.add(chamferBox(0.5, 0.36, 0.5, 0.05), T(sx * (foot - 0.02), 0.3, sz * (foot - 0.02)), ironHiP);
     }
     for (let k = 1; k <= 4; k++) { // the ledgers and braces between them
       const y = (Y * k) / 4.7, w = foot - (foot - tip) * (y / leg), up = Y / 4.7;
       for (let q = 0; q < 4; q++) {
         const a = q * Math.PI / 2, at = T(Math.sin(a) * w, y, Math.cos(a) * w, 0, a);
-        H.add(chamferBox(w * 2 + 0.3, 0.2, 0.18, 0.03), at, woodDkP);
+        H.add(chamferBox(w * 2 + 0.3, 0.2, 0.18, 0.03), at, paleDkP);
         if (k < 4) H.add(box(0.1, Math.hypot(up, w * 1.7), 0.08), T(Math.sin(a) * w * 0.96, y + up / 2, Math.cos(a) * w * 0.96, 0, a, (q % 2 ? 1 : -1) * Math.atan2(w * 1.7, up)), ironP);
       }
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) H.add(chamferBox(0.44, 0.2, 0.44, 0.04), T(sx * w, y, sz * w), ironP);
     }
     // the head: iron cap, king post for the stays, and the short arm with the counterweight
     H.add(chamferBox(1.0, 0.5, 1.1, 0.1), T(0, Y, 0), ironHiP);
-    H.add(chamferBox(0.36, 2.5, 0.36, 0.06), T(0, Y + 1.2, 0), woodP);
+    H.add(chamferBox(0.36, 2.5, 0.36, 0.06), T(0, Y + 1.2, 0), paleP);
     H.add(cyl(0.3, 0.3, 0.24, 10), T(0, Y + 2.35, 0), trimP(s));
     H.add(crystal(0.2, 0.75), T(0, Y + 2.8, 0), cryP(s));
-    for (const sx of [-1, 1]) H.add(chamferBox(0.2, 0.4, 3.1, 0.05), T(sx * 0.26, Y + 0.02, -1.75, 0.06), woodP);
+    for (const sx of [-1, 1]) H.add(chamferBox(0.2, 0.4, 3.1, 0.05), T(sx * 0.26, Y + 0.02, -1.75, 0.06), paleP);
     const big = 1 + 0.14 * Math.min(2, c.count('giant'));
     H.push(T(0, Y - 0.7, -2.85, 0, 0, 0, big));
     H.add(chamferBox(1.3, 1.2, 1.0, 0.14), T(0, 0, 0), stoneP(s));
@@ -520,10 +522,10 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     H.pop();
     for (const sx of [-1, 1]) { const l = Math.hypot(2.75, 2.2); H.add(cyl(0.05, 0.05, l, 5), T(sx * 0.2, Y + 1.22, -1.4, Math.atan2(2.75, 2.2)), ironP); }
     // the winch at the foot
-    for (const sx of [-1, 1]) H.add(chamferBox(0.2, 1.1, 0.5, 0.05), T(sx * 0.62, 0.65, 1.25), woodDkP);
+    for (const sx of [-1, 1]) H.add(chamferBox(0.2, 1.1, 0.5, 0.05), T(sx * 0.62, 0.65, 1.25), paleDkP);
     c.headR = 1.4; c.headTop = Y + 2.4; c.headFront = 1.2; c.pitch = null; c.recoil = null;
     const w = new GeoBuilder(c.seed + 93); w.aoBase = -100;
-    w.add(cyl(0.3, 0.3, 1.2, 12), T(0, 0, 0, 0, 0, Math.PI / 2), woodP);
+    w.add(cyl(0.3, 0.3, 1.2, 12), T(0, 0, 0, 0, 0, Math.PI / 2), paleP);
     for (let k = -3; k <= 3; k++) w.add(torus(0.33, 0.055, 5, 14), T(k * 0.13, 0, 0, 0, Math.PI / 2, 0), k % 2 ? ironP : ironHiP);
     for (const sx of [-1, 1]) w.add(cog(0.55, 12, 0.1), T(sx * 0.8, 0, 0, 0, Math.PI / 2), trimP(s));
     d.parts.push({ geo: w.build(), parent: 'head', pos: v3(0, 1.1, 1.25), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0.7, fire: 4 }, shadow: true });

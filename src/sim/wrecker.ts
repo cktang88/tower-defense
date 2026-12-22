@@ -13,7 +13,7 @@ import type { World } from './world';
 const GRAVITY = 28;
 export const WRECK = {
   /** the chain, metres; how far from upright it swings, radians, the least that is worth building, and to which it shrinks when something is built beside it; radius of the ball; air under it at the lowest point */
-  chain: 8, wide: 0.9, least: 0.5, tight: 0.3, ball: 1.25, clear: 0.2,
+  chain: 8, wide: 0.9, least: 0.5, tight: 0.2, ball: 1.6, clear: 0.2,
   /** its weight against a goblin's 1; from so heavy a body it loses speed as two balls do, and may bounce back */
   mass: 34, heavy: 6,
   /** share of a full swing the winch puts back in one pass */
@@ -39,8 +39,8 @@ export const WRECK = {
   /** Seeker: metres the boom turns to where most of them are, and how fast */ seek: 4, slew: 3,
   /** Halo: radius of the circle */ ring: 3.6,
   /** Fracture: bodies a pass that send splinters; metres they reach; share of the blow */ chipped: 6, chips: 6, chip: 0.45,
-  /** blasts a pass (Detonator), and their share of the blow */ blasts: 6, blast: 0.5, /** Mitosis: chance that a blow counts twice */ twice: 0.4,
-  /** element left on the ground where it struck first, share of the blow; metres round it */ ground: 0.3, patch: 2.2,
+  /** blasts a pass (Detonator), and their share of the blow */ blasts: 6, blast: 0.75, /** Mitosis: chance that a blow counts twice */ twice: 0.4,
+  /** element left on the ground where it struck first, share of the blow; metres round it */ ground: 0.3, patch: 1.7,
   /** a burn lasts longer than the wait for the next pass */ burn: 0.6,
 } as const;
 

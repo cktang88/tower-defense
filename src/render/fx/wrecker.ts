@@ -13,11 +13,11 @@ import { partMaterial } from './spring';
 import { PAD, rim } from './tslutil';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const { attribute, float, varying, length, positionGeometry, vec3 } = TSL as N;
-const BALLS = 40, LINKS = BALLS * 26, BEAMS = 260, RODS = 160;
+const { uv, attribute, float, varying, length, positionGeometry, vec3 } = TSL as N;
+const BALLS = 40, LINKS = BALLS * 20, BEAMS = 260, RODS = 160;
 /** a link of the chain, metres */
-const LINK = 0.46;
-const wood = { c: 0x86643f, r: 0.88, j: 0.2 }, iron = { c: 0x4d4d53, r: 0.6, m: 0.25, j: 0.06 }, steel = { c: 0x7b7d84, r: 0.45, m: 0.3, j: 0.05 }, cast = { c: 0x3f4046, r: 0.52, m: 0.35, j: 0.05 };
+const LINK = 0.6;
+const wood = { c: 0xb08a5a, r: 0.88, j: 0.2 }, iron = { c: 0x5a5a61, r: 0.6, m: 0.25, j: 0.06 }, steel = { c: 0xa9abb3, r: 0.45, m: 0.3, j: 0.05 }, cast = { c: 0x8d929e, r: 0.5, m: 0.25, j: 0.05 };
 const glow = { c: 0x2a2622, r: 0.6, e: 1, ec: 0xffffff, j: 0 };
 
 /** the ball, radius 1, hanging from (0, 1, 0) */
@@ -25,6 +25,7 @@ export function ballGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder(81); b.aoBase = -100;
   b.add(new THREE.IcosahedronGeometry(0.97, 3), T(0, 0, 0), { ...cast, smooth: true });
   for (const [rx, rz] of [[Math.PI / 2, 0], [0, 0], [0, Math.PI / 2]]) b.add(torus(0.975, 0.075, 5, 28), T(0, 0, 0, rx, rz, 0), iron);
+  for (const y of [-0.34, 0.34]) b.add(torus(Math.sqrt(1 - y * y) * 0.955, 0.05, 5, 28), T(0, y, 0, Math.PI / 2), glow); // two seams that show its element
   for (let i = 0; i < 4; i++) for (const y of [-1, 1]) { // a stud in every field between the bands
     const a = i * Math.PI / 2 + Math.PI / 4, c = 0.577;
     b.add(new THREE.ConeGeometry(0.15, 0.26, 6), new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(a) * c * 1.42, y * c, Math.cos(a) * c * 1.42).multiplyScalar(0.98), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(a) * 1.42 * c, y * c, Math.cos(a) * 1.42 * c).normalize()), new THREE.Vector3(1, 1, 1)), steel);
@@ -37,7 +38,7 @@ export function ballGeo(): THREE.BufferGeometry {
 /** one link, along y, its middle at the origin */
 export function linkGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder(82); b.aoBase = -100;
-  return b.add(torus(0.15, 0.052, 5, 10), T(0, 0, 0, 0, 0, 0, 1, 1.75, 1), { ...steel, smooth: true }).build();
+  return b.add(torus(0.19, 0.078, 5, 9), T(0, 0, 0, 0, 0, 0, 1, 1.75, 1), { ...steel, smooth: true }).build();
 }
 /** a metre of the boom along z from the origin: two timbers, laced with iron */
 export function beamGeo(): THREE.BufferGeometry {
@@ -70,17 +71,36 @@ export function shadeMaterial(): THREE.MeshBasicNodeMaterial {
   m.colorNode = vec3(0.02, 0.018, 0.025); m.opacityNode = k.mul(k).mul(float(3).sub(k.mul(2))).mul(rim(r)).mul(varying(attribute('aShade', 'float')));
   return m;
 }
+/** the streak behind a ball: a strip along the way it came. uv: along (0 at the ball), across; `aStreak`: colour and strength */
+export function streakMaterial(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const s = varying(attribute('aStreak', 'vec4')), u = uv().x, r = uv().y.sub(0.5).abs().mul(2), k = float(0.965).sub(u).max(0);
+  m.colorNode = s.xyz; m.opacityNode = s.w.mul(k.mul(k)).mul(u.sub(0.035).mul(6).clamp(0, 1)).mul(rim(r)).mul(float(1).sub(r.mul(r).mul(0.55)));
+  return m;
+}
+/** seconds the streak reaches back, and pieces it is made of */
+const BACK = 0.62, PIECES = 12;
+export function streakGeo(balls = BALLS): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), n = balls * (PIECES + 1) * 2, u = new Float32Array(n * 2), ix: number[] = [];
+  for (let b = 0; b < balls; b++) for (let k = 0; k <= PIECES; k++) {
+    const v = (b * (PIECES + 1) + k) * 2; u.set([k / PIECES, 0, k / PIECES, 1], v * 2);
+    if (k < PIECES) ix.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('aStreak', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); g.setIndex(ix);
+  return g;
+}
 export const shadeGeo = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 export interface CraneGhost { /** where its ball hangs, in place of out at one end */ a?: number; /** a chain of another length, for a picture */ chain?: number; line: Line; stats: TowerStats; x: number; y: number; z: number; element: ElementId }
 
 export class WreckerFx {
   readonly group = new THREE.Group();
+  readonly streak = new THREE.Mesh(streakGeo(), streakMaterial()); private trails = 0;
   readonly ball: THREE.InstancedMesh; readonly link: THREE.InstancedMesh; readonly beam: THREE.InstancedMesh; readonly yard: THREE.InstancedMesh; readonly block: THREE.InstancedMesh; readonly rod: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh;
   private tint: THREE.InstancedBufferAttribute; private dark: THREE.InstancedBufferAttribute;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Color();
   private basis = new THREE.Matrix4(); private ax = new THREE.Vector3(); private ay = new THREE.Vector3(); private az = new THREE.Vector3();
-  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly up = new THREE.Vector3(0, 1, 0); private readonly white = new THREE.Color(1, 1, 1);
   private n = { ball: 0, link: 0, beam: 0, yard: 0, block: 0, rod: 0, shade: 0 };
   constructor() {
     const g = ballGeo(), sg = shadeGeo();
@@ -89,7 +109,7 @@ export class WreckerFx {
     const plain = partMaterial(null), mk = (n: string, geo: THREE.BufferGeometry, mt: THREE.Material, most: number, shadow = true) => { const o = new THREE.InstancedMesh(geo, mt, most); o.name = n; o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = shadow; this.group.add(o); return o; };
     this.ball = mk('fx-wrecker-balls', g, partMaterial('pTint'), BALLS); this.link = mk('fx-wrecker-links', linkGeo(), plain, LINKS); this.beam = mk('fx-wrecker-booms', beamGeo(), plain, BEAMS);
     this.yard = mk('fx-wrecker-yards', yardGeo(), plain, BALLS); this.block = mk('fx-wrecker-blocks', blockGeo(), plain, BALLS); this.rod = mk('fx-wrecker-stays', rodGeo(), plain, RODS); this.shade = mk('fx-wrecker-shade', sg, shadeMaterial(), BALLS, false);
-    this.shade.renderOrder = 2;
+    this.shade.renderOrder = 2; this.streak.name = 'fx-wrecker-streaks'; this.streak.frustumCulled = false; this.streak.visible = false; this.streak.renderOrder = 3; this.group.add(this.streak);
   }
   private put(o: THREE.InstancedMesh, k: keyof WreckerFx['n'], pos: THREE.Vector3, q: THREE.Quaternion, x: number, y = x, z = x): number {
     const i = this.n[k]; if (i >= o.instanceMatrix.count) return -1;
@@ -108,9 +128,12 @@ export class WreckerFx {
   /** `back`: seconds the drawn moment lies before the last step of the sim; `scale`: of a tower's model */
   frame(w: World, towers: readonly Tower[], ground: (x: number, z: number) => number, back: number, scale: (t: Tower) => number, ghost?: CraneGhost | null) {
     for (const k of Object.keys(this.n) as (keyof WreckerFx['n'])[]) this.n[k] = 0;
+    this.trails = 0;
     for (const t of towers) if (t.recipe.delivery === 'wrecker') { const o = w.wreckers.lineOf(t); if (o) this.crane(o, t.stats, t.x, t.y, t.z, scale(t), t.recipe.element, t, w, ground, back); }
     if (ghost) this.crane(ghost.line, ghost.stats, ghost.x, ghost.y, ghost.z, 1, ghost.element, null, w, ground, 0, ghost.a, ghost.chain);
     for (const k of Object.keys(this.n) as (keyof WreckerFx['n'])[]) { const o = this[k]; o.count = this.n[k]; o.visible = o.count > 0; if (o.count) o.instanceMatrix.needsUpdate = true; }
+    const g = this.streak.geometry; this.streak.visible = this.trails > 0; g.setDrawRange(0, this.trails * PIECES * 6);
+    if (this.trails) { g.attributes.position.needsUpdate = true; g.attributes.aStreak.needsUpdate = true; }
     if (this.n.ball) { this.tint.needsUpdate = true; this.dark.needsUpdate = true; }
   }
   private crane(o: Line, s: TowerStats, tx: number, ty: number, tz: number, scale: number, el: ElementId, t: Tower | null, w: World, ground: (x: number, z: number) => number, back: number, hang = o.wide * 0.75, L = chainOf(s)) {
@@ -140,7 +163,24 @@ export class WreckerFx {
       }
       const g = ground(this.b.x, this.b.z), y = Math.abs(g - o.y) < 2.5 ? g : o.y, up = Math.max(0, this.b.y - r - y);
       if (up < 9) { const j = this.put(this.shade, 'shade', this.p.set(this.b.x, y + 0.12, this.b.z), this.q2.identity(), (r * 2.5 + up * 0.35) * PAD); if (j >= 0) this.dark.setX(j, 0.62 / (1 + up * 0.22)); }
+      if (t && B) this.trail(o, s, t, B, b, L, r, side, lead, back, w, el); // last: it uses the same vectors
     }
   }
-  dispose() { for (const o of [this.ball, this.link, this.beam, this.yard, this.block, this.rod, this.shade]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }
+  /** the way ball b came in the last moments, as a strip that faces the camera's side of the swing: flat across the line, so that it is seen from above */
+  private trail(o: Line, s: TowerStats, t: Tower, B: NonNullable<Tower['balls']>[number], b: number, L: number, r: number, side: number, lead: number, back: number, w: World, el: ElementId) {
+    const share = Math.min(1, Math.abs(B.v) / (Math.PI * s.rate)); if (share < 0.2 || this.trails >= BALLS) return;
+    const P = this.streak.geometry.attributes.position as THREE.BufferAttribute, C = this.streak.geometry.attributes.aStreak as THREE.BufferAttribute, v0 = this.trails++ * (PIECES + 1) * 2, w0 = Math.PI * s.rate, a0 = B.a - B.v * back;
+    this.c.setHex(ELEMENTS[el].color).lerp(this.white, 0.35);
+    let a = a0, v = B.v; const dt = BACK / PIECES, was = B.a;
+    for (let k = 0; k <= PIECES; k++) {
+      let ox = -o.dz, oz = o.dx;
+      if (s.orbit) { B.a = a0 - B.v * dt * k; w.wreckers.where(t, b, this.b as THREE.Vector3); const lx = this.b.x - o.x - o.tx * lead, lz = this.b.z - o.z - o.tz * lead, l = Math.hypot(lx, lz) || 1; ox = lx / l; oz = lz / l; }
+      else { ballAt(o, L, r, a, side, this.b); this.b.x += o.tx * lead; this.b.z += o.tz * lead; v += w0 * w0 * Math.sin(a) * dt; a -= v * dt; }
+      const h = r * (1 - 0.55 * k / PIECES) * PAD, q = v0 + k * 2;
+      P.setXYZ(q, this.b.x - ox * h, this.b.y, this.b.z - oz * h); P.setXYZ(q + 1, this.b.x + ox * h, this.b.y, this.b.z + oz * h);
+      for (const j of [q, q + 1]) C.setXYZW(j, this.c.r, this.c.g, this.c.b, 0.9 * share);
+    }
+    B.a = was;
+  }
+  dispose() { this.streak.geometry.dispose(); (this.streak.material as THREE.Material).dispose(); for (const o of [this.ball, this.link, this.beam, this.yard, this.block, this.rod, this.shade]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }
 }

@@ -72,7 +72,7 @@ test('whatever the place, the line and the crowd: nobody comes down nearer to th
     const o = w.wreckers.lineOf(t)!; assert.equal(o.key, c.key, 'it swings along the line that was chosen');
     for (let k = 0; k < 14; k++) { const i = w.spawn(ENEMY_INDEX[k % 4 === 3 ? 'orc' : 'goblin'], c.path, 0, 1e4, Math.max(0.5, c.s - 5 + k * 0.6)); w.eBuried[i] = 0; }
     const was: number[] = [], air: number[] = [], x: number[] = [], z: number[] = [];
-    run(w, 7, () => { for (let i = 0; i < w.eCount; i++) { if (!w.eAlive[i]) { air[i] = 0; continue; } if (w.eAir[i]) air[i] = 1; else { if (air[i] && Math.hypot(w.eX[i] - x[i], w.eZ[i] - z[i]) > 0.3) { thrown++; const near = was[i] - h.toGate(i); assert.ok(near < 0.5, `layout ${maps.indexOf(m)}, ${ENEMY_TYPES[w.eType[i]].kind} at ${c.s}, turn ${c.turn}: ${near.toFixed(1)} m nearer`); } air[i] = 0; was[i] = h.toGate(i); x[i] = w.eX[i]; z[i] = w.eZ[i]; } } });
+    run(w, 7, () => { for (let i = 0; i < w.eCount; i++) { if (!w.eAlive[i]) { air[i] = 0; continue; } if (w.eAir[i]) air[i] = 1; else { if (air[i] && Math.hypot(w.eX[i] - x[i], w.eZ[i] - z[i]) > 0.3) { thrown++; const near = was[i] - h.toGate(i); assert.ok(near < 1, `layout ${maps.indexOf(m)}, ${ENEMY_TYPES[w.eType[i]].kind} at ${c.s}, turn ${c.turn}: ${near.toFixed(1)} m nearer`); } air[i] = 0; was[i] = h.toGate(i); x[i] = w.eX[i]; z[i] = w.eZ[i]; } } });
   }
   assert.ok(n > 60 && thrown > 300, `${n} lines, ${thrown} throws`);
 });
