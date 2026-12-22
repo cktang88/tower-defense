@@ -11,7 +11,7 @@ import { ASSET_ROOT } from './assets';
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 /** where the places lie on the picture, in percent (tools/homelands/scenes.mts, CAMPAIGN_STOPS) */
-export const PINS: Record<string, [number, number]> = { light: [11.9, 71.5], wings: [23.2, 47.2], shelf: [33.8, 64.1], hand: [43.7, 41.8], siege: [54.8, 62], tide: [62.2, 45.4] };
+export const PINS: Record<string, [number, number]> = { light: [11.9, 71.5], wings: [23.2, 47.2], shelf: [33.8, 64.1], hand: [43.7, 41.8], siege: [54.8, 62], tide: [62.2, 45.4], lean: [70.5, 46], winter: [63.4, 30.6] };
 export const SIEGE_ID = 'siege';
 export const campaign: { at: string; /** the question before everything opens */ sure: boolean } = { at: '', sure: false };
 

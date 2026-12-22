@@ -40,6 +40,7 @@ import { roadName } from '../sim/map';
 import { RELIC_BY_ID, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, CAT_LABEL, partCategory } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
+import { towerName } from '../game/circuit-text';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
 import { howToHTML } from './howto';
@@ -400,7 +401,7 @@ export class UI {
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
     if (over || r.phase === 'draft') this.menu = null;
-    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
+    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
     this.point(tip); // after the modal: it may point at something in the Forge
     const at = this.tipEl; // a price or a cooldown moves on while its explanation is open
@@ -644,6 +645,11 @@ export class UI {
   private newsHTML(): string {
     const g = this.game, id = g.run.opened[0], s = id && STEPS[id];
     if (!s || g.run.phase === 'draft' || this.report.open) return '';
+    if (holding(this.state)) { // the card never lies over the spot to click, and is done once its tool is in hand
+      const st = this.state, held = st.placing === null ? null : g.run.blueprints[st.placing];
+      if (s.use && 'power' in s.use ? st.arming === s.use.power : held && s.card && held.delivery === s.card.delivery && held.element === s.card.element) g.run.opened.shift();
+      return '';
+    }
     const pic = s.card ? towerPic(s.card) : icon(s.ico), can = s.use && !('power' in s.use && g.run.phase === 'wave' && s.use.power === 'smelter');
     return `<div class="unlock slab f-${s.field}"><span class="art">${pic}</span><h3><small>New</small>${esc(s.name)}</h3><p>${esc(s.line)}</p>
       <div class="btnrow">${can ? `<button class="btn small" data-act="news-ok" title="Close this. You can use it whenever you like">Later</button><button class="btn primary small" data-act="news-use" title="Take it in hand and use it now">${esc(s.button ?? 'Use it')}</button>` : '<button class="btn primary small" data-act="news-ok" title="Close this and go on with the battle">Good</button>'}</div></div>`;
@@ -678,7 +684,7 @@ export class UI {
   private refusalTimer = 0;
   /** sounds for what came of a press (main.ts) */
   onOutcome: (o: Outcome) => void = () => {};
-  towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? `${ELEMENTS[b.element].name} ${DELIVERIES[b.delivery].name}` : 'Tower'; }
+  towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? towerName({ recipe: b }) : 'Tower'; }
   /** show what came of a key, a press on the bar or a click on the ground (game/hand.ts) */
   tell(o: Outcome | null): void {
     if (!o) return;

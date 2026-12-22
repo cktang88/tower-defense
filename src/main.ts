@@ -584,7 +584,7 @@ export class App {
   private routeTip = document.createElement('div');
   private tipH = 0; private tipW = 0;
   /** the cursor in pixels, also over the panels (this.mouse only follows it over the battlefield) */
-  private cx = 0; private cy = 0;
+  private cx = innerWidth / 2; private cy = innerHeight / 2; // until the mouse moves, what is in hand is in the middle, like its ghost
   private markAge = 1; private markTime = 0;
   /** marks over towers: looked at five times a second, moved on every frame (they pulse in real time, also while paused) */
   private updateMarkers(real: number) {

@@ -95,7 +95,7 @@ export function smelterPlan(g: Game, cost = g.smelterCost()): SmelterPlan {
   const r = g.run, from = r.phase === 'wave' ? r.wave : r.wave + 1;
   let sum = 0, even = 0;
   // the last battle ends the run: its pay buys nothing
-  for (let n = from; n < (r.endless ? from + 60 : TOTAL_WAVES) && !even; n++) if ((sum += g.smelterIncome(n)) >= cost) even = n;
+  for (let n = from; n < (r.endless ? from + 60 : g.level?.waves.length ?? TOTAL_WAVES) && !even; n++) if ((sum += g.smelterIncome(n)) >= cost) even = n;
   return { next: g.smelterIncome(from), even, inWaves: even ? even - from + 1 : 0 };
 }
 

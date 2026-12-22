@@ -61,7 +61,7 @@ export const ICON: Record<PowerId, string> = { hero: 'golem', hshatter: 'hero-sh
 export function barTip(g: Game, key: string): BarTip | null {
   const w = g.world;
   if (key in POWER) return power(g, key as PowerId);
-  if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every enemy that gets through the gate costs lives. At 0 the run is lost.', when: 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
+  if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every enemy that gets through the gate costs lives. At 0 the run is lost.', when: g.level ? 'Lives do not come back in this battle.' : 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
   if (key === 'mana') return { ico: 'mana', name: 'Mana', what: 'Mana pays for the four spells beside it.', when: 'It fills slowly by itself, faster with every kill.', cost: `${Math.floor(g.run.mana)} of 300 mana` };
   if (/^speed[\d.]/.test(key)) { const v = Number(key.slice(5)); return { ico: v > 1 ? 'early' : 'begin', name: `Speed ${v === 0.5 ? '½' : v}×`, what: v < 1 ? 'The battle runs at half speed.' : v === 1 ? 'The battle runs at normal speed.' : `The battle runs ${v} times as fast.` }; }
   if (key.startsWith('tower')) {

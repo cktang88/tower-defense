@@ -31,7 +31,7 @@ export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
 
 /** the battlefields a run can be fought on: index = RunState.layout, for menus and `newRun(seed, { layout })` */
 /** how near a level's building spot a click must be */
-export const SITE_R = 4.2;
+export const SITE_R = 9;
 export const MAP_LAYOUTS = LAYOUTS.map((l, id) => ({ id, name: l.name, blurb: l.blurb, roads: l.roads.length }));
 
 export interface RunState {
@@ -230,12 +230,13 @@ export class Game {
     for (const b of w.barricades) b.hp = b.maxHp;
     w.repairTowers();
     for (const p of w.posts) for (const so of p.soldiers) { so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; }
-    if (w.smelters.length) { const inc = this.smelterIncome((l.depth ?? 0) + r.wave); for (const m of w.smelters) { m.paid += inc; w.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); } w.gold += inc * w.smelters.length; }
+    if (w.smelters.length) { const inc = this.smelterIncome(); for (const m of w.smelters) { m.paid += inc; w.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); } w.gold += inc * w.smelters.length; }
     if (r.wave >= l.waves.length) { r.phase = 'victory'; this.losses[l.id] = 0; winLevel(this.meta, l, Math.round(w.lives)); return; }
     r.phase = 'build';
     r.plan = this.planFor(this.nextWaveNumber, r.seed);
-    const gives = l.waves[r.wave].gives;
+    const { gives, mana } = l.waves[r.wave];
     if (gives) give(this, gives);
+    r.mana = Math.max(r.mana, mana ?? 0);
   }
 
   /** wave plan with Ascension scaling applied */
@@ -629,10 +630,14 @@ export class Game {
   // ------------------------------------------------------------------ towers
   /** `moving`: a tower on its way elsewhere does not stand in its own way */
   /** the building spot of a level a click here means */
-  siteAt(x: number, z: number): [number, number] | undefined { return this.level?.sites?.filter((s) => Math.hypot(s[0] - x, s[1] - z) < SITE_R).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0]; }
+  siteAt(x: number, z: number): [number, number] | undefined {
+    const l = this.level, first = l && !l.sites && !this.world.towers.length ? l.hints.find((h) => h.when === 'placing')?.spot : undefined; // the glowing spot of the very first tower
+    return (l?.sites ?? (first ? [first] : [])).map((s) => ({ s, d: Math.hypot(s[0] - x, s[1] - z) })).filter((q) => q.d < SITE_R).sort((a, b) => a.d - b.d)[0]?.s;
+  }
   canPlace(x: number, z: number, moving = -1): boolean {
     const sites = this.level?.sites;
     if (sites) { const s = this.siteAt(x, z); return !!s && !this.world.towers.some((t) => t.id !== moving && Math.hypot(t.x - s[0], t.z - s[1]) < 2); }
+    [x, z] = this.siteAt(x, z) ?? [x, z];
     if (!canBuild(this.map, x, z)) return false;
     for (const t of this.world.towers) if (t.id !== moving && (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
     for (const m of this.world.smelters) if ((m.x - x) ** 2 + (m.z - z) ** 2 < 4.5 * 4.5) return false;
@@ -642,7 +647,7 @@ export class Game {
   // ------------------------------------------------------------------ economy
   smelterCost() { return 180 + 120 * this.world.smelters.length; }
   /** what one smelter pays at the end of wave `n` */
-  smelterIncome(n = this.run.wave) { return 25 + 10 * Math.max(1, n); }
+  smelterIncome(n = this.run.wave) { return 25 + 10 * Math.max(1, n + (this.level?.depth ?? 0)); }
   placeSmelter(x: number, z: number): boolean {
     const w = this.world;
     if (pactEffects(this.run.pacts).noSmelter) { this.toast('Cold Furnace pact: smelters cannot be built', 'bad'); return false; }

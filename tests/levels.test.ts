@@ -25,6 +25,11 @@ test('a level is sound: its runes exist, its spots can be built on, it says some
     l.waves.forEach((w, k) => { const p = levelPlan(l, k + 1); assert.equal(p.total, w.foes.reduce((s, f) => s + f[1], 0)); assert.equal(p.lanes.filter((q) => q.main).length, 1); });
   }
 });
+test('the first click of the game counts anywhere near the glowing spot, even on the road', () => {
+  const g = newcomer(); g.newRun(1, { level: 'light' });
+  assert.ok(g.canPlace(2, -31)); const t = g.placeTower(g.run.blueprints[0], 2, -31)!; assert.deepEqual([t.x, t.z], [-4, -26]);
+  assert.ok(!g.canPlace(-2, -28), 'only the first one');
+});
 test('a level never touches the saved run, the run count, Essence or Goals', () => {
   const g = newcomer(); unlockEverything(g.meta); g.newRun(3, { layout: 0 }); g.autosave();
   const saved = JSON.stringify(g.savedWorld()), before = JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0 } });

@@ -27,7 +27,7 @@ export const flags = {
   terrain: q.get('terrain') || '',
   /** ?fresh=1: play as if this were the first visit, without touching what is saved (nothing is saved while it is on) */
   fresh: b('fresh'),
-  skipMenu: b('play') || b('bench') || !!q.get('demo') || b('fast'),
+  skipMenu: b('play') || b('bench') || !!q.get('demo') || (b('fast') && !b('fresh')), // a first visit begins at the title
   speed: Number(q.get('speed') || 1) || 1,
   /** ?procedural=1: keep the procedural horde meshes instead of the sculpted, mocap-driven models */
   procedural: b('procedural'),

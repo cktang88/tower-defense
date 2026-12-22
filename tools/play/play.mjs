@@ -195,5 +195,48 @@ await part('end screen, details, report', async () => {
 });
 await look('end');
 await part('try again', async () => { await press('[data-act="retry"]'); await ready(); await frames(4); const s = await state(); must(s.phase === 'build' && s.wave <= 1 && s.towers === 0, `Trying again leads to "${s.phase}"`); });
+
+// ================================================================================== the opening levels
+/** a click on a place of the battlefield */
+let clicked = '';
+const ground = async (x, z) => { await run(() => new Promise((r) => { let was = '', n = 0; const i = setInterval(() => { const now = JSON.stringify(window.app.engine.camera.position); if (now === was || ++n > 100) { clearInterval(i); r(); } was = now; }, 100); })); const at = await run(([x, z]) => { const a = window.app, v = a.tmpV.set(x, a.rig.ground(x, z), z).project(a.engine.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, z]); await page.mouse.move(...at); await frames(3); clicked = JSON.stringify(await run((at) => { const a = window.app, e = document.elementFromPoint(...at), s = a.ui.state; return { at, on: `${e?.tagName}#${e?.id}.${e?.className}`, ground: a.groundValid && [a.ground.x, a.ground.z], armed: s.arming, aim: a.aimed }; }, at)); await click(at); };
+const rest = async () => { let was = ''; for (let i = 0; i < 40; i++) { await frames(2); const now = await run(() => JSON.stringify(window.app.engine.camera.position)); if (now === was) return; was = now; } };
+const level = () => run(() => window.app.game.run.level);
+const toEnd = async (sec) => { for (let i = 0; i < sec / 10 && (await state()).phase === 'wave'; i++) { await run(() => window.app.advance(10)); await frames(1); } };
+await part('a first visit: Play leads into level 1', async () => {
+  await page.goto(`${url.replace(/\/$/, '')}/?fresh=1&fast=1&plainground=1`);
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 15 * 60e3, polling: 500 }); await draw(false);
+  must((await state()).screen === 'menu', 'A first visit does not start at the title'); await press('[data-act="play"]');
+  await page.waitForFunction(() => window.__ready === true && window.app.ui.state.screen === 'game', null, { timeout: 5 * 60e3, polling: 250 }); must(await level() === 'light', `Play led to ${await level()}`);
+});
+await part('level 1: the first tower, with a click near the glowing spot', async () => {
+  await rest(); await press('[data-act="bp"]'); await ground(-1, -30); must((await state()).towers === 1, 'The first tower was not built');
+});
+await look('level-1');
+await part('level 1: won, with its gift', async () => {
+  await run(() => { const g = window.app.game; g.world.gold = 900; g.placeTower(g.run.blueprints[0], 0, -38); g.world.gold = 300; });
+  for (let w = 1; w <= 3; w++) {
+    if (await has('[data-act="news-ok"]')) await press('[data-act="news-ok"]');
+    await press('[data-act="start"]'); await toEnd(150);
+  }
+  must((await state()).phase === 'victory', `Level 1 ended with "${(await state()).phase}"`);
+});
+await look('level-1-won');
+await part('level 2 opens in the Forge', async () => {
+  await press('[data-act="level-go"]'); await page.waitForFunction(() => window.__ready === true && window.app.game.run.level === 'wings', null, { timeout: 5 * 60e3, polling: 250 }); await frames(3);
+  must((await state()).forge, 'The Forge is not open');
+});
+await look('level-2');
+for (const [id, power, spot] of [['shelf', 'b', [-4, -43]], ['hand', 'g', [32, -19]], ['tide', '', null]]) await part(`level "${id}" and its tool`, async () => {
+  await run((id) => { window.app.ui.state.forge = null; window.app.beginRun({ level: id }); }, id);
+  await page.waitForFunction((id) => window.__ready === true && window.app.game.run.level === id, id, { timeout: 5 * 60e3, polling: 250 }); await rest();
+  await run(() => { const g = window.app.game; g.world.gold = 2000; for (const [x, z] of g.level.sites) g.placeTower(g.run.blueprints[0], x, z); g.world.gold = 400; g.world.lives = g.world.maxLives = 1e6; });
+  for (let w = 0; w < 3 && !(await run(() => window.app.game.run.opened.length)); w++) { await press('[data-act="start"]'); await toEnd(200); }
+  await look(`level-${id}-new`);
+  if (power) { await page.keyboard.press(power); await frames(2); await ground(...spot); must(await run(([p, x]) => { const w = window.app.game.world; return p === 'b' ? w.barricades.length > 0 : Math.abs(w.hero.px - x) < 6; }, [power, spot[0]]), `The tool did nothing: ${clicked}`); }
+  else await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['split'] }); });
+  await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); await run(() => window.app.advance(18));
+  await look(`level-${id}`);
+});
 say('Played through without an error.');
 await end(0);

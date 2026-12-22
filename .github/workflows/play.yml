@@ -31,7 +31,7 @@ jobs:
       - run: npx vite build
       - run: node tools/play/play.mjs --out play-out
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always() # the pictures of the opening levels are worth a look each time
         with:
           name: play-pictures
           path: play-out

@@ -21,6 +21,8 @@ export interface LevelWave {
   hp: number;
   /** opened just before this wave, with its card */
   gives?: StepId[];
+  /** the mana there is at least when it begins */
+  mana?: number;
 }
 /** one line of advice; the first whose condition holds is said */
 export interface LevelHint {
@@ -117,7 +119,7 @@ export const LEVELS: LevelDef[] = [
       { when: 'empty', text: 'Towers can stand only on the <b>glowing spots</b> here.', at: '[data-act="bp"]' },
       { when: 'rich', text: 'One more spot is free. Build on it.', at: '[data-act="bp"]' },
       { when: 'fight', wave: 2, text: 'They run past before your towers can stop them all.' },
-      { when: 'build', wave: 4, text: 'Barricades cost 50 gold. One behind another holds longer.' },
+      { when: 'build', wave: 4, text: 'Another <b>Barricade</b> behind the first holds them longer.' },
     ],
     lost: '<b>Barricades</b> hold them where your towers can shoot them: press <kbd>B</kbd>, then click the road.',
     gives: ['golem'],
@@ -145,7 +147,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'tide', name: 'Goblin Tide', line: 'More goblins than your towers can shoot. Change how they shoot.',
     layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-6, 0], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
-    look: [-2, -30, 92],
+    look: [-2, -22, 98],
     waves: [
       { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 2 },
       { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 5, gives: ['modifier'] },
@@ -160,6 +162,39 @@ export const LEVELS: LevelDef[] = [
     ],
     lost: 'A <b>rune</b> changes how a tower shoots: fit <b>Fracture</b> to every tower. Click a tower, then its empty slot.',
     gives: ['modifier'],
+  },
+  {
+    id: 'lean', name: 'Lean Years', line: 'The dead carry no gold, and the last waves are heavy.',
+    layout: 4, seed: 7, roads: [1], biome: 'barrows', hearts: 20, gold: 420, depth: 9, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning', 'delivery:cannon'), rack: [ORB, STORM],
+    waves: [[20, 7], [26, 11], [34, 16], [44, 22], [56, 32], [80, 50]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
+    hints: [
+      { when: 'aim:smelter', text: 'Click open ground, away from the road. It needs no view.' },
+      { when: 'use:smelter', wave: 1, text: 'A <b>Smelter</b> costs 180 gold now and pays about 130 after every wave. Build it first: press <kbd>K</kbd>.', at: '[data-act="power"][data-arg="smelter"]' },
+      { when: 'empty', text: 'One tower is enough for the first wave. Save the rest.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'You have gold for another tower.', at: '[data-act="bp"]' },
+    ],
+    lost: 'A <b>Smelter</b> in the first wave pays for everything later: press <kbd>K</kbd>, then click open ground.',
+    gives: ['smelter'],
+  },
+  {
+    id: 'winter', name: 'Dead of Winter', line: 'Brutes that run. Stop them before you break them.',
+    layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54], [-4, -26]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
+    look: [1, -42, 72],
+    waves: [
+      { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 4, gives: ['frost'] },
+      { foes: [['orc', 20, 0, 0, 6, RUNS]], pay: 120, hp: 6, gives: ['zero'], mana: 90 },
+      { foes: [['orc', 30, 0, 0, 6, RUNS]], pay: 120, hp: 9, mana: 90 },
+      { foes: [['orc', 46, 0, 0, 7, RUNS]], pay: 120, hp: 11.5, mana: 90 },
+    ],
+    hints: [
+      { when: 'aim:zero', text: 'Click the middle of the crowd.' },
+      { when: 'use:zero', text: 'The mana is there for one <b>Freeze</b>. Press <kbd>V</kbd>, then click the crowd.', at: '[data-act="power"][data-arg="zero"]' },
+      { when: 'empty', text: 'Build on the <b>glowing spots</b>.', at: '[data-act="bp"]' },
+      { when: 'rich', wave: 1, text: 'Build the <b>frost</b> tower: what is frozen blocks the road for the rest.', at: '[data-act="bp"][data-arg="1"]' },
+      { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
+    ],
+    lost: '<b>Frost</b> stops them, and a frozen crowd shatters under a Siege Orb. Freeze (<kbd>V</kbd>) holds everyone for 4 seconds.',
+    gives: ['frost', 'zero'],
   },
 ];
 export const LEVEL_BY_ID: Record<string, LevelDef> = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
