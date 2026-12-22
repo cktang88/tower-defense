@@ -137,6 +137,7 @@ function cast() {
   }
 }
 let steps = 0;
+const heavies = plan ? (await import('./heavies.mts')).watchHeavies(g.world) : null; // what brings down Warlords and Juggernauts
 const from = g.run.wave;
 while (steps++ < 5e6) {
   const r = g.run;
@@ -229,6 +230,7 @@ if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} s
   const w = g.world; let gold = 0; for (const t of w.towers) gold += g.invested(t); const all = w.towers.reduce((n, t) => n + t.damageDealt, 0) || 1;
   console.log('ROW', mode, `seed=${seed} layout=${g.run.layout} asc=${asc} ${g.run.phase === 'victory' ? 'won' : `lost ${g.run.wave}`} lives=${Math.max(0, w.lives)}/${w.maxLives} spent=${gold} idle=${Math.round(w.gold)} towers=${w.towers.length}`, [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 3).map((t) => `${t.recipe.delivery}/${t.recipe.element}${t.level}[${t.recipe.mods.join(',')}] ${((100 * t.damageDealt) / all).toFixed(0)}%`).join(' + '));
 }
+if (heavies) console.log(heavies().join('\n'));
 if (called) console.log('EARLY', called);
 console.log('OWNED', [...g.run.unlocked].filter((k) => k.startsWith('mod:') && !g.run.banned.includes(k)).map((k) => k.slice(4)).join(' '));
 console.log('BUILDS', JSON.stringify(g.world.towers.map((t) => ({ d: t.recipe.delivery, e: t.recipe.element, m: t.recipe.mods, t: t.recipe.when === 'none' ? '' : `${t.recipe.when}>${t.recipe.what}`, s: t.specs ?? [], c: t.cores ?? [], l: t.level, dmg: Math.round(t.damageDealt) }))));

@@ -49,7 +49,7 @@ function read(text, id) {
   const lost = [...text.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
   // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
   const bosses = [...text.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
-  return { ...id, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, owned: (text.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...text.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]), sets: [...text.matchAll(/^SETS (.*)$/gm)].map((m) => m[1].split(' ')) };
+  return { ...id, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, heavy: [...text.matchAll(/^HEAVY (\w+) (.*?) \| biggest blow ([\d.]+)% of its health, (.*), wave (\d+)$/gm)].map((m) => ({ kind: m[1], by: m[2].split(' ').map((x) => x.split(':')).map(([k, v]) => [k.trim(), +v]), blow: +m[3], who: m[4], wave: +m[5] })), owned: (text.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...text.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]), sets: [...text.matchAll(/^SETS (.*)$/gm)].map((m) => m[1].split(' ')) };
 }
 
 function line(r) {
@@ -99,6 +99,14 @@ function table(name, all) {
     for (const r of good) {
       for (const x of r.lost.split(' ')) { const [k, v] = x.split(':'); if (+v) add(by, k, +v); }
       const total = (r.builds ?? []).reduce((n, t) => n + t.dmg, 0) || 1, d = {}; for (const t of r.builds ?? []) d[t.d] = (d[t.d] ?? 0) + t.dmg / total; for (const [k, v] of Object.entries(d)) add(gun, k, v);
+    }
+    for (const kind of ['boss', 'juggernaut']) {
+      out.push('', `${kind} brought down by | plan | biggest single blow, of its full health`, '--- | --- | ---');
+      for (const mode of job.modes) {
+        const hs = all.filter((r) => r.mode === mode).flatMap((r) => (r.heavy ?? []).filter((h) => h.kind === kind)); if (!hs.length) continue;
+        const m = new Map(); for (const h of hs) for (const [k, v] of h.by) m.set(k, (m.get(k) ?? 0) + v / hs.length); const top = hs.sort((x, y) => y.blow - x.blow)[0];
+        out.push([[...m].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(0)}%`).join(', '), mode.replace('synergy-', ''), `${top.blow}% by ${top.who}, wave ${top.wave}`].join(' | '));
+      }
     }
     for (const [what, m] of [['lives taken by (all competent games)', by], ['damage dealt by', gun]]) out.push('', `${what} | share | in how many of ${good.length} games`, '--- | --- | ---', ...[...m].sort((x, y) => y[1][0] - x[1][0]).map(([k, [v, n]]) => `${k} | ${Math.round((100 * v) / sum(m))}% | ${n}`));
   }
