@@ -146,7 +146,7 @@ function hpGrowth(n: number) {
  * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
  * cover each other, so that no single answer clears a road.
  */
-export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
+export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, /** companies a wave on each road */ times: 2, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
 
 /** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
 const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
@@ -297,9 +297,9 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const push = PUSH.on && !first && n >= PUSH.from && n <= TOTAL_WAVES;
   if (push) {
     const size = Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)) * PUSH.size, turn = Math.floor(rnd() * COMPANIES.length);
-    for (let k = 0; k < 2; k++) for (const p of allRoads) for (const q of COMPANIES[(turn + k * roads + p) % COMPANIES.length](size, n)) {
+    for (let k = 0; k < PUSH.times; k++) for (const p of allRoads) for (const q of COMPANIES[(turn + k * roads + p) % COMPANIES.length](size, n)) {
       const count = Math.max(1, Math.round(q.count));
-      groups.push({ kind: q.kind, count, affix: q.affix ?? 0, path: p, start: duration * (k ? 0.75 : 0.25) + q.after, interval: Math.min(0.3, 5 / count), equip: q.equip });
+      groups.push({ kind: q.kind, count, affix: q.affix ?? 0, path: p, start: duration * ((k + 0.5) / PUSH.times) + q.after, interval: Math.min(0.3, 5 / count), equip: q.equip });
     }
   } else if (n >= 4) {
     const squads = Math.min(9, Math.floor((n - 2) / 2));
