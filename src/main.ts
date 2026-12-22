@@ -483,6 +483,10 @@ export class App {
     });
     addEventListener('keyup', (e) => this.rig.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.rig.keys.clear());
+    // closing or reloading the page keeps what was built since the last wave (a wave itself starts over, as ever)
+    const keep = () => { if (!this.busy && this.ui.state.screen === 'game') this.game.autosave(); };
+    addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
   }
 
   /** aim the camera at the densest knot of living enemies (optionally only a given enemy kind index) */

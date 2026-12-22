@@ -19,7 +19,8 @@
 #topbar .plaque { position: absolute; right: calc(100% - 2px); }
 #help { gap: 4px; }
 #help .tog { box-shadow: 0 0 0 1px #0b0a08; min-width: 44px; height: 40px; font-size: 17px; }
-#help .pace { position: absolute; right: 2px; top: 44px; white-space: nowrap; font-size: 14px; color: #ffd48a; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+/* left of the buttons: under them it lay over the tower's and the enemy's panel */
+#help .pace { position: absolute; right: calc(100% + 10px); top: 11px; white-space: nowrap; font-size: 14px; color: #ffd48a; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
 #help .pace:has(b:empty) { display: none; }
 #help .pop.cmenu { width: 292px; top: 48px; max-height: none; padding: 4px; overflow: visible; }
 .cmenu .btn { width: 100%; justify-content: flex-start; min-height: 42px; font-size: 16px; }

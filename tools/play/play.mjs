@@ -117,6 +117,7 @@ await part('menu, battlefield, new run', async () => {
 await part('build three towers', async () => {
   const spots = await run(() => { const g = window.app.game, l = []; for (let z = -20; z < 40 && l.length < 3; z += 4) for (let x = -30; x < 30 && l.length < 3; x += 4) if (g.canPlace(x, z) && l.every((q) => Math.hypot(q[0] - x, q[1] - z) > 8)) l.push([x, z]); return l; });
   for (const [i, s] of spots.entries()) { const at = await aim(s); await page.keyboard.press('1'); await click(at); must((await state()).towers === i + 1, `Tower ${i + 1} was not built`); }
+  must(await run(() => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('cataclysm-foundry-run-v1')).towers.length; }) === 3, 'Closing the page loses what was built since the last wave');
 });
 await part('hover and click a tower', async () => {
   await putAway(); const at = await aim('tower'); await page.mouse.move(...at); await frames(6); await page.mouse.click(...at); await frames(3);
