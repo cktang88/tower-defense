@@ -1,13 +1,47 @@
 {
-  "note": "The smart bot, repaired, on today's game and on the game of commit 7e8259d: is the game harder, or was the bot poor? Each seed on its own map (The Braid and the Crossing have been rebuilt since).",
-  "modes": ["smart"],
-  "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
-  "layouts": [],
+  "note": "Before and after the four rune changes (docs/design/runes.md) on the same seeds and maps: the second rune on a card, five slots, Volley for crowds, Longshot for one enemy.",
+  "modes": [
+    "synergy-livewire",
+    "synergy-shatter",
+    "synergy-hunters",
+    "synergy-wildfire",
+    "synergy-lenses",
+    "synergy-plague",
+    "synergy-rift",
+    "synergy-chainreaction"
+  ],
+  "seeds": [
+    2,
+    3,
+    5,
+    7,
+    11,
+    13,
+    17,
+    19
+  ],
+  "layouts": [
+    4,
+    5,
+    6,
+    7,
+    0,
+    1,
+    2,
+    3
+  ],
+  "pair": true,
   "ascension": 0,
-  "env": {},
+  "env": {
+    "SETS": "13"
+  },
   "variants": {
-    "today": {},
-    "today without the Harpoon Gun": { "BAN": "delivery:harpoon" },
-    "7e8259d": { "_at": "7e8259d3c8c41f81c9e839e924dc2579610285cc" }
+    "before": {},
+    "after": {
+      "SECOND": "1",
+      "SLOTS": "1",
+      "VOLLEY": "1",
+      "LONGSHOT": "1"
+    }
   }
 }
