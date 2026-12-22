@@ -80,6 +80,6 @@ describe('search', () => {
     const g = new Game(), hidden = ALL.filter((p) => !knownTo(p, g));
     for (const p of hidden) assert.ok(!search(p.name, (x) => knownTo(x, g)).slice(0, 3).some((h) => h.p === p), p.name);
   });
-  it('is quick enough for every key press', () => { search('a'); const t = performance.now(); for (let k = 0; k < 20; k++) search('why did my towr stop firng'); assert.ok((performance.now() - t) / 20 < 30); });
+  it('is quick enough for every key press', () => { search('a'); const t = process.cpuUsage(); for (let k = 0; k < 20; k++) search('why did my towr stop firng'); const d = process.cpuUsage(t); assert.ok((d.user + d.system) / 20000 < 20); }); // processor time: other work on the machine does not count
   it('says nothing at all for nonsense', () => assert.deepEqual(search('qqqzzzxx'), []));
 });
