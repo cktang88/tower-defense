@@ -70,7 +70,7 @@ and under both viaducts. Then one bridge, one bend, and the gate. A tower sees o
 
 - **A**, round the crag on top: a handful of seats that see much of the upper turn, and one on its very tip for a tower that shoots far. Whoever
   comes by the west viaduct passes them longest.
-- **B**, the ledge between the turns on the east side: both storeys and both hosts, the best place on the map, with room for two or three towers.
+- **B**, the ledge between the turns on the east side: both storeys and both hosts, the best place on the map, with room for one or two towers.
 - **C**, at the head of the west viaduct: level with those on the bridge, above those who pass under it, and blind to the upper turn's far side.
 - **D**, in the last bend: about half as much road, on flat ground with room for many towers. What gets past it is at the gate.
 - Throw them off the top: it is a fall of up to 16 m. Whoever lives runs back up the mountain first, so it is never a short cut.

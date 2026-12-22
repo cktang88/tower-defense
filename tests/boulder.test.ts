@@ -153,13 +153,13 @@ test('a palisade throws it back, a fallen bridge swallows it', () => {
   }
 });
 test('nobody is stranded: whoever lives through it walks on to the gate', () => {
-  for (const m of maps) {
+  for (const m of maps) { // one whom a fall put ahead runs back up the road first: that is no standing still
     const { w, c } = cradle(R({ element: 'gravity' }), m, (q) => q.length > 25), all = line(w, c, 'orc', 24, 6, 1, 1e4);
     roll(w, 20); w.towers.length = 0;
     for (let k = 0; k < 60 * 8; k++) w.tick(1 / 60);
-    const s0 = all.map((i) => w.eS[i]);
+    const s0 = all.map((i) => w.eS[i]), at = all.map((i) => [w.eX[i], w.eZ[i], w.eBack[i]]);
     for (let k = 0; k < 60 * 12; k++) w.tick(1 / 60);
-    all.forEach((i, k) => { if (w.eAlive[i]) assert.ok(w.eS[i] > s0[k] + 2, `one stands still at ${w.eS[i]}`); });
+    all.forEach((i, k) => { if (w.eAlive[i]) assert.ok(w.eS[i] > s0[k] + 2 || (at[k][2] && Math.hypot(w.eX[i] - at[k][0], w.eZ[i] - at[k][1]) > 5), `one stands still at ${w.eS[i]}`); });
   }
 });
 test('every element does its own thing to the road or the enemies', () => {

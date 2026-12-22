@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world';
 import { compileRecipe, SIEGE } from '../src/sim/recipe';
-import { generateMap, pathPoint, LAYOUTS } from '../src/sim/map';
+import { generateMap, pathPoint, pathSeg, LAYOUTS } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../src/sim/enemies';
 import type { ElementId, ModId, Recipe } from '../src/sim/components';
 
@@ -78,10 +78,10 @@ test('nobody comes down nearer to the gate or off the road: every map, every roa
       thrown++;
       if (!w.eAlive[i]) { fell++; continue; }
       assert.ok(r.high < 7, `${r.high} m up`);
-      const same = w.ePath[i] === road;
+      const same = w.ePath[i] === road && !w.eBack[i], high = m.over !== null && m.paths[road].lvl[pathSeg(m.paths[road], s)] === 1; // knocked off a viaduct it lands beside the road, and one whom that put ahead runs back first (maps3d.test.ts)
       if (same) assert.ok(w.eS[i] <= r.s0 + 1, `layout ${l} road ${road} at ${s}: ${(w.eS[i] - r.s0).toFixed(1)} m on`);
       pathPoint(m.paths[w.ePath[i]], w.eS[i], P);
-      assert.ok(Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]) < 5.5, `layout ${l} road ${road} at ${s}: ${Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]).toFixed(1)} m off the road`);
+      assert.ok(Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]) < (high ? 11 : 5.5), `layout ${l} road ${road} at ${s}: ${Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]).toFixed(1)} m off the road`);
       for (let k = 0; k < 400 && w.eAlive[i] && w.eS[i] < r.s0 + 3; k++) w.tick(1 / 40);
       assert.ok(!w.eAlive[i] || w.eS[i] > r.s0 + 2 || w.ePath[i] !== road, `layout ${l} road ${road} at ${s} off ${off} aside ${aside}: not on its way again`);
     }

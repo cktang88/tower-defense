@@ -599,7 +599,10 @@ export class World implements HordeView {
         const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
         if (ahead < 3 && !(this.ePanic[i] > 0 && this.eBack[i])) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
-        else if (map.over !== null && ahead > 5 && ahead < 9 && this.eShoved[i] <= 0 && this.ePanic[i] <= 0) this.eS[i] = Math.max(0, this.eS[i] - Math.min(ahead - 5, 0.5) * spd * dt);
+        else if (map.over !== null && ahead > 5 && ahead < 9 && this.eShoved[i] <= 0 && this.ePanic[i] <= 0) {
+          const lag = (tx - this.eX[i]) * P.tx + (tz - this.eZ[i]) * P.tz - 5; // along the road only: one who stands beside it is not behind
+          if (lag > 0) this.eS[i] = Math.max(0, this.eS[i] - Math.min(lag, 0.5) * spd * dt);
+        }
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         if (this.strata.on && this.strata.hold(i, def, dt)) continue;
         if (this.eLure[i] >= 0) {
