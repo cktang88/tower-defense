@@ -7,7 +7,7 @@ import { World } from '../src/sim/world';
 import { VERB } from '../src/sim/surface';
 import { ALL_ELEMENTS } from '../src/sim/components';
 import { planWave, launchWave } from '../src/sim/waves';
-import { pickEnemy, rayToSegment, kin, damageTaken, resistances, silence, statuses, vitals, notableEnemies, visualSize, type Ray } from '../src/game/inspect';
+import { pickEnemy, pickTower, rayToSegment, kin, damageTaken, resistances, silence, statuses, vitals, notableEnemies, visualSize, type Ray } from '../src/game/inspect';
 
 const fresh = (seed = 3) => new World(generateMap(seed), seed);
 /** a ray from (ox, oy, oz) through world point (x, y, z) */
@@ -57,6 +57,17 @@ test('pickEnemy: a far goblin is still clickable within ~10 px of slack', () => 
   const v = visualSize(w, i);
   // 150 m away, aim 1.2 m to the side (about 8 px at 720p, 38° fov)
   assert.equal(pickEnemy(w, rayAt(0, 80, 60, v.r + 1.2, v.h * 0.5, -80)), i);
+});
+
+test('pickTower: a click anywhere on a tower finds it, from its foot to its top, and the nearer of two', () => {
+  const w = fresh(), R = (delivery: 'arc' | 'cannon') => ({ delivery, element: 'fire' as const, mods: [], when: 'none' as const, what: 'nova' as const });
+  const a = w.placeTower(R('arc'), 0, 60), b = w.placeTower(R('cannon'), 0, 54);
+  a.y = b.y = 0;
+  const cam = [0, 75, 110] as const;
+  for (const y of [0.5, 2, 4, 5]) assert.equal(pickTower(w.towers, rayAt(...cam, 0, y, 60))?.id, a.id, `height ${y}`);
+  assert.equal(pickTower(w.towers, rayAt(...cam, 0, 4, 54))?.id, b.id);
+  assert.equal(pickTower(w.towers, rayAt(...cam, 4, 0, 60)), null, 'open ground beside it');
+  assert.equal(pickTower(w.towers, rayAt(...cam, 0, 2, 60), 20), null, 'behind a ridge');
 });
 
 test('damage ledger: totals, per-element split, biggest hit and top tower match what was dealt', () => {

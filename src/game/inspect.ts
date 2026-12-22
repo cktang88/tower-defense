@@ -5,6 +5,7 @@ import { ALL_ELEMENTS, type ElementId } from '../sim/components';
 import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
 import { MAX_RESIST, slowFelt, type World } from '../sim/world';
+import { PRISM_LENS_Y } from '../sim/refraction';
 import type { Tower } from '../sim/types';
 
 export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
@@ -73,6 +74,21 @@ export function pickEnemy(w: World, ray: Ray, maxT = Infinity, slack = 0.011): n
     if (d > R) continue;
     const score = (d / R) * pickWeight(w, i);
     if (score < bestScore - 0.08 || (score < bestScore + 0.08 && t < bestT)) { best = i; bestScore = score; bestT = t; }
+  }
+  return best;
+}
+
+/** how much of a tower stands above its foot, for a click on it (a plate lies flat on the road) */
+const bodyTop = (t: Tower) => (t.recipe.delivery === 'prism' ? PRISM_LENS_Y + 0.6 : t.recipe.delivery === 'spring' ? 0.8 : 5);
+/**
+ * The tower whose body the cursor ray goes through, nearest first; null for none. A tower leans over the ground behind it on the
+ * screen, so the ground under the cursor alone finds only its foot. `r` is how far beside its middle still counts.
+ */
+export function pickTower(towers: readonly Tower[], ray: Ray, maxT = Infinity, r = 1.7): Tower | null {
+  let best: Tower | null = null, bestT = Infinity;
+  for (const t of towers) {
+    const h = rayToSegment(ray, t.x, t.y + 0.5, t.y + bodyTop(t), t.z);
+    if (h.d <= r && h.t > 0 && h.t < bestT && h.t <= maxT + r * 2) { best = t; bestT = h.t; }
   }
   return best;
 }

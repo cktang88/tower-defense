@@ -47,7 +47,7 @@ import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
 import { InspectView } from './render/inspect-view';
-import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
+import { pickEnemy, pickTower, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { ghostAir } from './ui/air';
 import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
@@ -60,7 +60,7 @@ import { AimRenderer } from './render/aim';
 import { MarkerRenderer } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID } from './game/levels';
-import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
+import { isRoutable } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
 import { heightReach } from './sim/recipe';
@@ -545,21 +545,10 @@ export class App {
 
   // ---- Refraction Circuits: draw a route by dragging tower to tower, or Route (L) and a click
   /** the tower under the cursor, picked by its whole height (the gem floats 5.6 m up, well off its ground point) */
-  towerUnder(): Tower | null {
-    const rc = new THREE.Raycaster();
-    rc.setFromCamera(this.mouse, this.engine.camera);
-    let best: Tower | null = null, bd = Infinity;
-    for (const t of this.game.world.towers) {
-      const prism = t.recipe.delivery === 'prism';
-      const a = new THREE.Vector3(t.x, t.y + 0.5, t.z), b = new THREE.Vector3(t.x, t.y + (prism ? PRISM_LENS_Y + 0.6 : 5), t.z);
-      const onRay = this.tmpV;
-      const d2 = rc.ray.distanceSqToSegment(a, b, onRay);
-      if (d2 > (prism ? 1.7 : 1.9) ** 2) continue;
-      const along = rc.ray.origin.distanceTo(onRay);
-      if (along < bd) { bd = along; best = t; }
-    }
-    if (best) return best;
-    const id = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
+  towerUnder(reach = 3.2): Tower | null {
+    const t = pickTower(this.game.world.towers, this.mouseRay(), this.groundValid ? this.engine.camera.position.distanceTo(this.ground) : Infinity);
+    if (t) return t;
+    const id = this.groundValid ? this.towerAt(this.ground.x, this.ground.z, reach) : null;
     return id === null ? null : this.game.world.towerById(id) ?? null;
   }
   /** a press here may start a route: on a gun or Prism, with a free hand, once there is a Prism to route to */
@@ -737,19 +726,25 @@ export class App {
     if (this.tipTop !== top) tip.style.top = this.tipTop = top;
   }
 
-  /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
   /** the Field Guide's page about what is under the cursor: a piece of the interface, an enemy, a tower; '' for none */
   private pageUnder(el: Element | null): string {
     const ui = this.ui.pageAt(el); if (ui !== undefined || !this.onField || this.ui.state.screen !== 'game') return ui ?? '';
-    const i = this.pickFoe(); if (i >= 0) return `foe:${ENEMY_TYPES[this.game.world.eType[i]].kind}`;
+    const i = this.pickFoe(); if (i >= 0 && !this.towerHides(i)) return `foe:${ENEMY_TYPES[this.game.world.eType[i]].kind}`;
     const t = this.towerUnder(); return t ? t.recipe.delivery === 'prism' ? 'prism' : `part:delivery:${t.recipe.delivery}` : '';
   }
-  pickFoe(): number {
-    const rc = new THREE.Raycaster();
-    rc.setFromCamera(this.mouse, this.engine.camera);
-    const o = rc.ray.origin, d = rc.ray.direction;
-    const ray: Ray = { ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z };
-    return pickEnemy(this.game.world, ray, this.groundValid ? o.distanceTo(this.ground) : Infinity);
+  /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
+  pickFoe(): number { return pickEnemy(this.game.world, this.mouseRay(), this.groundValid ? this.engine.camera.position.distanceTo(this.ground) : Infinity); }
+  private mouseRay(): Ray {
+    this.caster.setFromCamera(this.mouse, this.engine.camera);
+    const { origin: o, direction: d } = this.caster.ray;
+    return { ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z };
+  }
+  private caster = new THREE.Raycaster();
+  /** both are under the cursor: the tower has it when it stands in front, or when the cursor is on its foot */
+  private towerHides(foe: number): boolean {
+    const t = this.towerUnder(1.8), w = this.game.world, c = this.engine.camera.position;
+    if (!t) return false;
+    return (this.groundValid && this.towerAt(this.ground.x, this.ground.z, 1.8) !== null) || Math.hypot(t.x - c.x, t.y - c.y, t.z - c.z) < Math.hypot(w.eX[foe] - c.x, w.eY[foe] - c.y, w.eZ[foe] - c.z);
   }
 
   inspectFoe(i: number, jump = false) {
@@ -805,15 +800,17 @@ export class App {
     // a free hand on a foe inspects it; placing, arming and grafting always come first
     const foe = holding(st) ? -1 : this.pickFoe();
     if (!this.groundValid) {
-      if (foe >= 0) this.inspectFoe(foe);
+      const t = holding(st) ? null : this.towerUnder();
+      if (foe >= 0 && !this.towerHides(foe)) this.inspectFoe(foe);
+      else if (t) { st.selected = t.id; this.inspector.close(); this.ui.render(); }
       else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'No ground here' }); this.ui.render(); }
       return;
     }
     const { x, z } = this.ground;
-    if (foe >= 0 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
+    if (foe >= 0 && !this.towerHides(foe)) { this.inspectFoe(foe); return; }
     // a building still in hand never hides what is on the board: a click on a tower or an enemy puts it away and selects that
     if (st.arming === 'smelter' || st.arming === 'post' || st.arming === 'barricade' || (st.placing !== null && !g.canPlace(x, z))) {
-      const on = this.towerAt(x, z, 2.4), seen = on === null ? this.pickFoe() : -1;
+      const on = this.towerUnder(2.4)?.id ?? null, seen = on === null ? this.pickFoe() : -1;
       if (on !== null || seen >= 0) {
         drop(st);
         if (on !== null) { st.selected = on; this.inspector.close(); this.ui.render(); } else this.inspectFoe(seen);
@@ -827,7 +824,7 @@ export class App {
       this.ui.render();
       return;
     }
-    const hit = this.towerAt(x, z);
+    const hit = this.towerUnder()?.id ?? null;
     if (g.fresh && !g.fresh.startsWith('delivery:') && hit !== null && !holding(st)) { // a rune in hand goes into the tower
       if (fitRune(g, g.world.towerById(hit)!, g.fresh).why) { runeAct(g, 'fitto', String(hit), null); st.selected = hit; } // it says why; the panel shows the rest
       else { runeAct(g, 'fitto', String(hit), null); this.sfx.play('build'); }
@@ -995,7 +992,7 @@ export class App {
     }
     this.updateAim(over);
     this.updateDecks(real);
-    const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
+    const hov = this.towerUnder()?.id ?? null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();
     this.updateMarkers(real);
