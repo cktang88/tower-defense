@@ -118,7 +118,7 @@
 .insp-kills b { color: var(--gold-hi); }
 .insp-kills .gi { width: 16px; height: 16px; vertical-align: -3px; }
 .insp-home, .best-head { display: flex; align-items: flex-end; gap: 8px; width: 100%; height: 92px; padding: 0 4px; text-align: left; color: var(--bone); filter: drop-shadow(0 2px 4px #000a);
-  border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) / 12px stretch; background: linear-gradient(180deg, transparent 35%, #0a0806e0), var(--art) center 45% / cover padding-box; }
+  border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) / 12px stretch; background: linear-gradient(180deg, transparent 20%, #0a0806f2), var(--art) center 45% / cover padding-box; }
 .insp-home:hover, .best-head:hover { filter: brightness(1.25) drop-shadow(0 0 6px var(--hc)); }
 .insp-home > .gi:first-child, .best-head > .gi { width: 34px; height: 34px; filter: drop-shadow(0 0 6px var(--hc)) drop-shadow(0 1px 3px #000); }
 .insp-home span { flex: 1; display: flex; flex-direction: column; line-height: 1.1; text-shadow: 0 1px 2px #000, 0 0 8px #000; }

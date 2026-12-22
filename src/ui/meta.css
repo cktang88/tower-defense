@@ -9,7 +9,7 @@
 .mt-log.epic { color: var(--gold-hi); } .mt-log.bad { color: #ff9a8a; } .mt-log.good { color: #b8ff9a; }
 
 /* menu: the loadout under New Run */
-.mt-loadout { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
+.mt-loadout { min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
 .mt-loadout .gi { width: 20px; height: 20px; }
 
 
@@ -22,4 +22,4 @@
 .fd-lock { display: flex; gap: 8px; align-items: center; padding: 8px 10px; color: #ffe2a6; background: #3a2c10; border-radius: 6px; } .fd-lock .gi { flex: none; width: 24px; height: 24px; }
 .fd-do { margin-top: 14px; text-align: center; } .fd-do .btn { width: 100%; min-height: 50px; font-size: 18px; } .fd-chosen, .fd-own { color: var(--fel); font-weight: 700; text-align: center; } .fd-poor { color: var(--bad); font-weight: 700; }
 .cx-nav .fd-purse { font-size: 18px; color: var(--txt); } .fd-purse .gi { width: 24px; height: 24px; vertical-align: -6px; } .fd-purse b { font-size: 22px; color: var(--rune); }
-.cx-nav.flat { flex-direction: row; justify-content: center; gap: 4px; margin: 0 0 4px; } .cx-nav.flat button { min-height: 34px; border: 0; border-radius: 6px; padding: 0 18px; }
+.cx-nav.flat { flex-direction: row; justify-content: center; gap: 4px; margin: 0 0 4px; } .cx-nav.flat { position: relative; z-index: 2; } .cx-nav.flat button { min-height: 34px; border: 0; border-radius: 6px; padding: 0 18px; }
