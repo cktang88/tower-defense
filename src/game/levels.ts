@@ -118,10 +118,10 @@ export const LEVELS: LevelDef[] = [
     layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB, BOLT],
     look: [0, -45, 62],
     waves: [
-      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6.3 },
-      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8.4 },
-      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 8.925, gives: ['barricade'] },
-      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 9.45 },
+      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6.7 },
+      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8.9 },
+      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 9.45, gives: ['barricade'] },
+      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 10 },
     ],
     hints: [
       { when: 'aim:barricade', text: 'Click the road where your towers can see it: the <b>glowing spot</b>.', spot: [-4, -43] },
@@ -162,8 +162,8 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 90, 0, 0, 3]], pay: 450, hp: 8 },
       { foes: [['goblin', 120, 0, 0, 5]], pay: 120, hp: 10, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 32 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 37 },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 34 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 35 },
     ],
     hints: [
       { when: 'seen:anvil', wave: 1, text: 'The barricade gathers them. The orb hits them <b>all at once</b>.' },
