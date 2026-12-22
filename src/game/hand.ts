@@ -1,0 +1,128 @@
+// What the player holds: a tower to place, a power to aim, a route or a graft to finish. Never two at once. Keys, the bar
+// and clicks on the ground all come through here (main.ts, ui.ts), so they follow the same rules; no DOM and no renderer.
+import type { Game } from './game';
+import type { Tower } from '../sim/types';
+import { recipeCost } from '../sim/recipe';
+import { isRoutable } from '../sim/refraction';
+import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
+
+export interface Hand {
+  placing: number | null; // blueprint index
+  selected: number | null; // tower id
+  arming: PowerId | null;
+  grafting: number | null; // source tower id
+  routing: number | null; // tower a route is being drawn from
+  /** the tower slot touched last: the Forge opens on it, also when it is too dear to place */
+  slot?: number;
+}
+/** What came of a key, a press or a click. `refused`: nothing happened and nothing was paid; say why beside the bar. */
+export interface Outcome {
+  did: 'took' | 'dropped' | 'built' | 'ordered' | 'cast' | 'used' | 'refused';
+  power?: PowerId; slot?: number; why?: string;
+  /** what was built, to clear trees and rocks from under it */
+  at?: { x: number; z: number; r: number };
+}
+
+export const holding = (h: Hand): boolean => h.placing !== null || h.arming !== null || h.grafting !== null || h.routing !== null;
+/** put down what is held; a selected tower stays selected */
+export function drop(h: Hand): void { h.placing = h.arming = h.grafting = h.routing = null; }
+
+export function takeTower(g: Game, h: Hand, i: number): Outcome {
+  if (!g.run.blueprints[i]) return { did: 'refused', slot: i, why: '' };
+  const had = h.placing === i;
+  h.slot = i;
+  if (had) { drop(h); return { did: 'dropped', slot: i }; }
+  const why = towerWhy(g, i);
+  if (why) return { did: 'refused', slot: i, why };
+  drop(h); h.selected = null; h.placing = i;
+  return { did: 'took', slot: i };
+}
+
+export function takePower(g: Game, h: Hand, id: PowerId): Outcome {
+  const p = POWER[id];
+  if (p.aim && h.arming === id) { drop(h); return { did: 'dropped', power: id }; }
+  const s = powerState(g, id);
+  if (s.kind !== 'ready') return { did: 'refused', power: id, why: s.why };
+  if (!p.aim) { // at once, whatever is in hand stays there
+    const ok = id === 'hhold' ? g.world.heroHold() : g.world.heroShatter();
+    return ok ? { did: 'used', power: id } : { did: 'refused', power: id, why: 'Not ready' };
+  }
+  drop(h); h.selected = null; h.arming = id;
+  return { did: 'took', power: id };
+}
+
+export function takeRoute(g: Game, h: Hand): Outcome {
+  const t = h.selected === null ? undefined : g.world.towerById(h.selected);
+  if (!t) return { did: 'refused', why: 'Select a gun or a Prism first, then route it' };
+  if (!isRoutable(t.recipe.delivery)) return { did: 'refused', why: 'This tower has no shots to route' };
+  const had = h.routing === t.id;
+  drop(h);
+  if (had) return { did: 'dropped' };
+  h.routing = t.id;
+  return { did: 'took' };
+}
+export function takeGraft(h: Hand): Outcome {
+  const had = h.grafting === h.selected;
+  drop(h);
+  if (!had) h.grafting = h.selected;
+  return { did: had ? 'dropped' : 'took' };
+}
+
+/** the hotkeys of the hand; null: not one of them */
+export function handKey(g: Game, h: Hand, k: string): Outcome | null {
+  if (k.length !== 1) return null;
+  if (k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) return takeTower(g, h, Number(k) - 1);
+  if (k === 'l') return takeRoute(g, h);
+  const p = POWERS.find((q) => q.key.toLowerCase() === k);
+  return p ? takePower(g, h, p.id) : null;
+}
+
+/**
+ * The world moved on: put down what can no longer be used, and say why if the player was aiming. Cheap enough for every
+ * redraw of the panels. Things that are merely in the way (a reward, the Forge, a menu) empty the hand without a word.
+ */
+export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
+  const w = g.world, r = g.run;
+  if (h.selected !== null && !w.towerById(h.selected)) h.selected = null;
+  if (h.routing !== null && !w.towerById(h.routing)) h.routing = null;
+  if (h.grafting !== null && !w.towerById(h.grafting)) h.grafting = null;
+  if (!holding(h)) return null;
+  if (covered || (r.phase !== 'build' && r.phase !== 'wave') || r.keystoneOffer) { drop(h); return null; }
+  if (h.placing !== null) { const slot = h.placing, why = towerWhy(g, slot); if (why) { drop(h); return { did: 'refused', slot, why }; } }
+  if (h.arming) {
+    const power = h.arming, s = powerState(g, power);
+    if (s.kind !== 'ready') { drop(h); return { did: 'refused', power, why: r.phase !== 'wave' && s.coin === 'mana' ? 'The wave is over' : s.why }; }
+  }
+  return null;
+}
+
+/** A click on the ground with a tower or a power in hand. A spot that does not work keeps it in hand and costs nothing. */
+export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Outcome | null {
+  if (h.placing !== null) {
+    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z);
+    if (why) return { did: 'refused', slot, why };
+    h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
+    const t: Tower | null = g.placeTower(b, x, z);
+    if (t && g.world.gold >= recipeCost(b)) h.placing = slot; // towers stay in hand while the gold lasts
+    return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
+  }
+  const id = h.arming;
+  if (!id) return null;
+  const s = powerState(g, id);
+  if (s.kind !== 'ready') { drop(h); return { did: 'refused', power: id, why: s.why }; }
+  const a = aimAt(g, id, x, z);
+  if (!a.ok) return { did: 'refused', power: id, why: a.why };
+  h.arming = null;
+  const done = (did: Outcome['did'], ok: boolean, at?: Outcome['at']): Outcome => {
+    if (!ok) { h.arming = id; return { did: 'refused', power: id, why: 'Not here' }; }
+    if (more && POWER[id].many && powerState(g, id).kind === 'ready') h.arming = id;
+    return { did, power: id, at };
+  };
+  switch (id) {
+    case 'smelter': return done('built', g.placeSmelter(a.x, a.z), { x: a.x, z: a.z, r: 4.5 });
+    case 'post': return done('built', g.placePost(a.x, a.z));
+    case 'barricade': return done('built', g.placeBarricade(a.x, a.z));
+    case 'hero': g.world.commandHero(a.x, a.z); return done('ordered', true);
+    default: return done('cast', g.castAbility(g.abilities.find((q) => q.id === id)!, a.x, a.z));
+  }
+}

@@ -2,6 +2,7 @@
 //   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
 // ?s= menu | maps | hud | wave | tower | forge | draft | road | keystone | evo | boss | codex | foundry | settings | help | defeat | victory
 //      | inspect (?kind=boss&itab=wounds|defences|kin|lore) | homeland (?home=warrens|tuskhold|barrow|hellgate|anvilwrack) | codex (?ctab=enemies)
+//      | powers (?hand=smelter|b0  ?poor=1  ?press=tempest)
 //   draft: ?cards=relic:hydra,part:element:frost,relic:whetstone   keystone: ?ks=splinter,echo,hydralaw   ?at=<sec> poses the reveal at that time
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/700.css';
@@ -80,6 +81,18 @@ else {
     r.recap = { essence: 214, heat: 2, unlocked: [{ goal: 'Mad Engineer', rewards: ['Rune: Duplicate', 'Keystone: Stormlaw'] }, { goal: 'Thousand Cuts', rewards: ['Master: The Reaper'] }], next: goals, lore: { title: 'III · The Second Bell', text: 'They rang it once for the living, and once for what came after.' } } as never;
   }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
+  // ?s=powers&hand=smelter|b0  every state of the bar at once; ?poor=1 an empty purse; ?press=<power> a press that is refused
+  if (s === 'powers') {
+    const { takePower, takeTower } = await import('../../src/game/hand');
+    game.startWave(); run(6);
+    w.gold = q.get('poor') ? 60 : 130; r.mana = q.get('poor') ? 40 : 95; w.hero.level = 2;
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eHp[i] = 1e9;
+    w.heroShatter(); run(8); w.heroHold(); r.mana = 100; game.castAbility(game.abilities[3], 0, 0); run(1.5); r.mana = 95;
+    if (q.get('poor')) { w.gold = 40; r.mana = 40; w.hero.respawn = 9; w.hero.hold = 0; }
+    const hd = q.get('hand') ?? 'barricade';
+    ui.tell(/^b\d$/.test(hd) ? takeTower(game, ui.state, Number(hd[1])) : takePower(game, ui.state, hd as 'smelter'));
+    if (q.get('press')) ui.tell(takePower(game, ui.state, q.get('press') as 'smelter'));
+  }
   if (q.get('tip')) setTimeout(() => {
     const el = document.querySelector(q.get('tip')!) as HTMLElement;
     const b = el.getBoundingClientRect();

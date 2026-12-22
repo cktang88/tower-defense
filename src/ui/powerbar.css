@@ -1,0 +1,37 @@
+/* States of a slot in the bottom bar and the tower rack. Each differs in shape and words as well as colour:
+   ready = full colour and a price · in hand = raised, thick bright rim, gold nameplate · running = turning ring and seconds
+   cooling = dark sweep and seconds · too dear = grey, red price with a cross · not now = grey, a word instead of a price. */
+.sock.hb.aim, .sock.bp.sel { z-index: 4; border-image-source: var(--tile-sel); }
+.sock.hb.aim { transform: translateY(-11px); }
+.sock.hb.aim::after, .sock.bp.sel::after { content: ''; position: absolute; inset: -14px; border: 4px solid #ffe682; border-radius: 9px; box-shadow: 0 0 0 2px #1d1300, inset 0 0 0 2px #1d1300, 0 0 18px 4px #ffcf45; pointer-events: none; z-index: 3; }
+.sock.hb.aim::before, .sock.bp.sel::before { filter: brightness(1.25); }
+.slotbox:has(.aim) > small { color: #221502; background: #ffe682; text-shadow: none; border-radius: 3px; padding: 0 6px; margin: 0 -6px; z-index: 5; }
+
+.sock.hb .cost b { font-weight: 800; } .sock.hb .cost > i { display: none; }
+.sock.hb.pay-gold:not(.poor) .cost > .coin, .sock.hb.pay-mana:not(.poor) .cost > .gi { display: inline-block; }
+.sock.hb.nofoot .cost { display: none; } .sock.hb.nofoot:not(.hero) .ico { inset: -6px; }
+.sock.hero:not(.off) .cost, .sock.hero.off .bar { display: none; }
+.sock.off { cursor: not-allowed; } .sock.poor { cursor: not-allowed; }
+.sock.hb.off .cost { color: #d5dee7; font-size: 14px; }
+.slotbox:has(.off, .poor) > small { color: #a9b8c6; }
+.sock.hb .mfill { opacity: 0.55; } .sock.hb.poor .sweep, .sock.hb.off .sweep { display: none; }
+.sock.is-cooling .ico { filter: grayscale(0.6) brightness(0.8); }
+.sock.hb.is-cooling .cost { z-index: 2; }
+
+/* at work: a teal ring that runs down, never the gold rim of a slot in hand */
+.sock.hb .runring { display: none; }
+.sock.hb.running .runring { display: block; position: absolute; inset: -12px; z-index: 2; padding: 6px; border-radius: 12px; background: conic-gradient(#5ff2d6 calc(var(--run) * 360deg), #0b2a2c 0); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+.sock.hb.running .ico { filter: none; } .sock.hb.running .sweep { display: none; }
+.sock.hb.running:not(.poor) .cost { color: #04211d; background: #5ff2d6; }
+.sock.hb.running:not(.poor) .cost > i { display: none !important; }
+
+#handline { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; font-size: 18px; line-height: 1; }
+#handline:empty { display: none; }
+#handline > span { display: block; padding: 9px 16px; border-radius: 6px; color: #fff; background: #0b141deb; box-shadow: 0 0 0 2px #ffe682, 0 3px 10px #000a; }
+#handline b { font-weight: 800; color: #ffe682; margin-right: 4px; }
+#handline > .no { box-shadow: 0 0 0 2px #ff8d78, 0 3px 10px #000a; } #handline > .no b { color: #ffb3a4; }
+.tt-live { margin-top: 5px; font-weight: 700; color: #6ff0d8; }
+
+#routetip.aim { max-width: 330px; padding: 8px 12px; font-size: 16px; background: #0b141df2; border: 2px solid #8dffb0; color: #fff; }
+#routetip.aim.bad { border-color: #ff8d78; color: #ffd9d0; }
+#routetip .coin { width: 15px; height: 15px; vertical-align: -2px; }

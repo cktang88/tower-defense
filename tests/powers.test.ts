@@ -1,0 +1,215 @@
+// The bottom bar's powers, driven through the code the keys, the bar and the clicks use (src/game/hand.ts): only one thing
+// in hand, no gold or mana lost on a refused click, and the preview (src/game/powers.ts) tells what the sim then does.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// the bar's own code imports its stylesheet
+registerHooks({ load: (url, ctx, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx)) });
+
+const store: Record<string, string> = {};
+(globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const { Game } = await import('../src/game/game');
+const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await import('../src/game/powers');
+const { handKey, holding, takePower, takeTower, takeRoute, takeGraft, tidy, useAt } = await import('../src/game/hand');
+const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
+const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
+const { handLine, powerVals, aimLabel } = await import('../src/ui/powerbar');
+type Hand = import('../src/game/hand').Hand;
+type PowerId = import('../src/game/powers').PowerId;
+
+const hand = (): Hand => ({ placing: null, selected: null, arming: null, grafting: null, routing: null });
+const held = (h: Hand) => [h.placing, h.arming, h.grafting, h.routing].filter((v) => v !== null).length;
+function make(gold = 5000, seed = 3) { const g = new Game(); g.newRun(seed); g.world.gold = gold; g.run.mana = 300; return g; }
+function fight(g: InstanceType<typeof Game>) { g.startWave(); g.world.spawnQueue.length = 1; g.world.spawnQueue[0] = { ...g.world.spawnQueue[0], t: 1e9 } as never; return g; }
+/** the first spot on a grid where `ok` holds */
+function spot(g: InstanceType<typeof Game>, ok: (x: number, z: number) => boolean): [number, number] {
+  for (let z = -70; z < 70; z += 1.5) for (let x = -70; x < 70; x += 1.5) if (ok(x, z)) return [x, z];
+  throw new Error('no such spot');
+}
+const good = (g: InstanceType<typeof Game>, id: PowerId) => spot(g, (x, z) => aimAt(g, id, x, z).ok);
+const bad = (g: InstanceType<typeof Game>, id: PowerId) => spot(g, (x, z) => !aimAt(g, id, x, z).ok);
+const purse = (g: InstanceType<typeof Game>) => [g.world.gold, Math.round(g.run.mana)];
+
+test('one thing in hand, whatever is pressed after whatever', () => {
+  const g = fight(make());
+  const t = g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z)))!;
+  const press: ((h: Hand) => unknown)[] = [...'123456kbmgzxcv'].map((k) => (h: Hand) => handKey(g, h, k));
+  press.push((h) => { h.selected = t.id; takeRoute(g, h); }, (h) => { h.selected = t.id; takeGraft(h); });
+  for (const a of press) for (const b of press) { const h = hand(); a(h); b(h); assert.ok(held(h) <= 1, JSON.stringify(h)); }
+});
+
+test('the same key puts it down again; R and H leave the hand alone', () => {
+  const g = fight(make());
+  for (const p of POWERS.filter((q) => q.aim)) {
+    const h = hand();
+    assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'took'); assert.equal(h.arming, p.id);
+    assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'dropped'); assert.equal(holding(h), false);
+  }
+  const h = hand(); handKey(g, h, 'k');
+  assert.equal(handKey(g, h, 'r')!.did, 'used'); assert.equal(handKey(g, h, 'h')!.did, 'used'); assert.equal(h.arming, 'smelter');
+  assert.equal(handKey(g, h, 'r')!.why, 'Ready again in 22 s');
+  assert.ok(powerState(g, 'hhold').run > 0.9, 'Hold runs, and that is not the same as being in hand');
+});
+
+test('what cannot be paid cannot be picked, and says what is missing', () => {
+  const g = fight(make(20)); g.run.mana = 10;
+  for (const p of POWERS.filter((q) => q.aim && q.id !== 'hero')) {
+    const h = hand(), o = takePower(g, h, p.id);
+    assert.equal(o.did, 'refused', p.id); assert.match(o.why!, /^\d+ more (gold|mana) needed$/); assert.equal(holding(h), false);
+    assert.equal(powerState(g, p.id).kind, 'poor');
+  }
+  assert.equal(takePower(g, hand(), 'smelter').why, '160 more gold needed');
+  assert.equal(takeTower(g, hand(), 0).did, 'refused');
+});
+
+test('limits, pacts, a fallen golem and the time between waves each give their reason', () => {
+  const g = make(1e6), h = hand();
+  assert.equal(takePower(g, h, 'zero').why, 'Only during a wave');
+  while (g.world.smelters.length < 4) assert.ok(g.placeSmelter(...good(g, 'smelter')));
+  while (g.world.posts.length < 4) assert.ok(g.placePost(...good(g, 'post')));
+  while (g.world.barricades.length < 6) { const a = aimAt(g, 'barricade', ...good(g, 'barricade')); assert.ok(g.placeBarricade(a.x, a.z)); }
+  for (const id of ['smelter', 'post', 'barricade'] as const) { assert.match(takePower(g, h, id).why!, /^All \d/); assert.equal(powerState(g, id).foot, 'max'); }
+  g.world.hero.respawn = 7.5;
+  for (const id of ['hero', 'hshatter', 'hhold'] as const) assert.equal(takePower(g, h, id).why, 'The Golem reforms in 8 s');
+  const p = make(); p.run.pacts = ['cold'];
+  assert.match(takePower(p, h, 'smelter').why!, /Cold Furnace/);
+  assert.equal(holding(h), false);
+});
+
+test('a click where it does not work costs nothing and keeps it in hand', () => {
+  const g = fight(make());
+  for (const id of ['smelter', 'barricade', 'post'] as const) {
+    const h = hand(); takePower(g, h, id);
+    const before = purse(g), o = useAt(g, h, ...bad(g, id), false)!;
+    assert.equal(o.did, 'refused'); assert.ok(o.why); assert.deepEqual(purse(g), before); assert.equal(h.arming, id);
+  }
+  const h = hand(); takeTower(g, h, 0);
+  const before = purse(g);
+  assert.equal(useAt(g, h, ...spot(g, (x, z) => !g.canPlace(x, z)), false)!.did, 'refused'); assert.deepEqual(purse(g), before); assert.equal(h.placing, 0);
+});
+
+test('a click that works does it once; Shift keeps it in hand while it can be paid', () => {
+  const g = fight(make());
+  g.on(() => assert.equal(tidy(g, h, false), null, 'no complaint while it is being paid'));
+  const h = hand();
+  for (const id of ['smelter', 'barricade', 'post'] as const) {
+    takePower(g, h, id);
+    const cost = powerState(g, id).price, gold = g.world.gold;
+    assert.equal(useAt(g, h, ...good(g, id), true)!.did, 'built'); assert.equal(g.world.gold, gold - cost); assert.equal(h.arming, id);
+    assert.equal(useAt(g, h, ...good(g, id), false)!.did, 'built'); assert.equal(holding(h), false);
+  }
+  g.world.gold = powerState(g, 'smelter').price;
+  takePower(g, h, 'smelter'); useAt(g, h, ...good(g, 'smelter'), true); assert.equal(holding(h), false, 'nothing left to pay with');
+  takePower(g, h, 'tempest'); const mana = g.run.mana; assert.equal(useAt(g, h, 0, 0, true)!.did, 'cast'); assert.equal(g.run.mana, mana - 80); assert.equal(holding(h), false);
+});
+
+test('the world moving on empties the hand, with a reason when the player was aiming', () => {
+  const g = fight(make());
+  const take = (id: PowerId) => { const h = hand(); takePower(g, h, id); return h; };
+  let h = take('zero'); g.run.phase = 'build'; assert.equal(tidy(g, h, false)!.why, 'The wave is over'); assert.equal(holding(h), false);
+  h = take('smelter'); g.startWave(); assert.equal(tidy(g, h, false), null); assert.equal(h.arming, 'smelter', 'building goes on when a wave begins');
+  g.world.gold = 0; assert.match(tidy(g, h, false)!.why!, /more gold needed/); assert.equal(holding(h), false);
+  h = take('hero'); g.world.hero.respawn = 5; assert.match(tidy(g, h, false)!.why!, /reforms/); g.world.hero.respawn = 0;
+  h = take('hero'); assert.equal(tidy(g, h, true), null); assert.equal(holding(h), false, 'the Forge or a menu covers the field');
+  h = take('hero'); g.run.phase = 'draft'; tidy(g, h, false); assert.equal(holding(h), false);
+  g.run.phase = 'defeat'; h = hand(); h.arming = 'hero'; tidy(g, h, false); assert.equal(holding(h), false);
+});
+
+/** foes standing on a grid around (x, z) */
+function crowd(g: InstanceType<typeof Game>, x: number, z: number, half: number, step: number) {
+  const w = g.world, orc = ENEMY_INDEX.orc, out: number[] = [];
+  for (let dx = -half; dx <= half; dx += step) for (let dz = -half; dz <= half; dz += step) {
+    const i = w.spawn(orc, 0, 0);
+    w.eX[i] = x + dx; w.eZ[i] = z + dz; w.eHp[i] = w.eMaxHp[i] = 1e7; w.eShield[i] = 0; w.eStun[i] = 1e6; out.push(i);
+  }
+  (w as unknown as { rebuildGrid(): void }).rebuildGrid();
+  return out;
+}
+test('spells strike exactly the foes inside the ring', () => {
+  for (const id of ['tempest', 'zero', 'singularity', 'hshatter'] as const) {
+    const g = fight(make()), w = g.world, x = w.hero.x, z = w.hero.z, all = crowd(g, x, z, 24, 4.1);
+    const a = aimAt(g, id, x, z), hp = all.map((i) => w.eHp[i]);
+    const inside = all.filter((i) => Math.hypot(w.eX[i] - a.x, w.eZ[i] - a.z) <= a.radius + ENEMY_TYPES[w.eType[i]].radius);
+    assert.ok(inside.length > 10 && inside.length < all.length, `${id}: ${inside.length}`);
+    const h = hand();
+    takePower(g, h, id);
+    if (id !== 'hshatter') assert.equal(useAt(g, h, x, z, false)!.did, 'cast');
+    if (id === 'singularity') (w as unknown as { updateFields(dt: number): void }).updateFields(1 / 30);
+    assert.deepEqual(all.filter((i, k) => w.eHp[i] < hp[k]), inside, id);
+    assert.equal(a.foes, inside.length, id);
+  }
+});
+test('every meteor of a storm lands and blasts inside the ring', () => {
+  const g = fight(make()), h = hand(); takePower(g, h, 'meteorstorm');
+  const a = aimAt(g, 'meteorstorm', 5, 5); useAt(g, h, 5, 5, false);
+  const falls = (g.world as unknown as { pending: { x: number; z: number; radius: number }[] }).pending;
+  assert.equal(falls.length, 12);
+  for (const m of falls) assert.ok(Math.hypot(m.x - 5, m.z - 5) + m.radius <= a.radius + 1e-6);
+  g.world.relics.eventHorizon = true;
+  assert.equal(spellReach(g, g.abilities[1]), 14 * 1.5 * 1.3);
+});
+
+test('previews of what is built agree with the rules everywhere on the map', () => {
+  for (const seed of [3, 8, 21]) {
+    const g = make(1e6, seed), w = g.world;
+    g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z))); g.placeSmelter(...good(g, 'smelter')); g.placePost(...good(g, 'post'));
+    { const a = aimAt(g, 'barricade', ...good(g, 'barricade')); g.placeBarricade(a.x, a.z); }
+    let walls = 0;
+    for (let z = -90; z <= 90; z += 4.7) for (let x = -90; x <= 90; x += 4.7) {
+      const s = aimAt(g, 'smelter', x, z), p = aimAt(g, 'post', x, z), b = aimAt(g, 'barricade', x, z);
+      assert.equal(s.ok, g.canPlace(x, z)); assert.equal(p.ok, w.canPost(x, z)); assert.equal(b.ok, w.canBarricade(b.x, b.z));
+      if (w.canBarricade(x, z)) assert.ok(b.ok, 'the snap never refuses a spot the rules allow');
+      for (const a of [s, p, b]) assert.equal(a.ok, a.why === '');
+      if (b.ok) { walls++; assert.equal(b.yaw, w.roadYaw(b.x, b.z)); }
+    }
+    assert.ok(walls > 5);
+  }
+});
+test('a palisade stands where its ghost stood', () => {
+  const g = make(), h = hand(), at = good(g, 'barricade'), a = aimAt(g, 'barricade', ...at); takePower(g, h, 'barricade'); useAt(g, h, ...at, false);
+  const b = g.world.barricades[0]; assert.deepEqual([b.x, b.z, b.yaw], [a.x, a.z, a.yaw]);
+  const p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(g.map.paths[a.road], 0, p);
+  assert.ok(g.map.paths.some((q) => { for (let s = 0; s < q.length; s++) { pathPoint(q, s, p); if (Math.hypot(p.x - b.x, p.z - b.z) < 0.01) return true; } return false; }), 'on the middle of the road');
+});
+test('the golem ends where the preview says, also when a chasm is in the way', () => {
+  let stopped = 0;
+  for (const seed of [3, 8, 21, 40]) for (const [x, z] of [[-60, -40], [60, 30], [0, -60], [-70, 60], [30, 0]]) {
+    const g = fight(make(5000, seed)), h = hand(), a = aimAt(g, 'hero', x, z), w = g.world;
+    takePower(g, h, 'hero'); assert.equal(useAt(g, h, x, z, false)!.did, 'ordered');
+    for (let k = 0; k < 30 * 40; k++) w.tick(1 / 30);
+    assert.ok(Math.hypot(w.hero.x - a.x, w.hero.z - a.z) < 1.6, `seed ${seed} to ${x},${z}: stands ${Math.hypot(w.hero.x - a.x, w.hero.z - a.z).toFixed(1)} m off`);
+    assert.ok(w.groundH(a.x, a.z) > CHASM_FLOOR + 10);
+    if (a.note) stopped++;
+  }
+  assert.ok(stopped > 0, 'at least one order met a chasm');
+});
+
+test('a smelter pays what its label promised, wave by wave', () => {
+  const g = make(), plan = smelterPlan(g), cost = g.smelterCost();
+  g.placeSmelter(...good(g, 'smelter'));
+  const m = g.world.smelters[0];
+  for (let n = 1; n <= plan.even; n++) {
+    const before = m.paid;
+    g.run.phase = 'build'; const next = smelterPlan(g).next;
+    g.startWave(); (g as unknown as { finishWave(s: boolean): void }).finishWave(true);
+    assert.equal(m.paid - before, next);
+    assert.equal(m.paid >= cost, n === plan.even, `wave ${n}: ${m.paid} of ${cost}`);
+  }
+  g.run.wave = 19; g.run.phase = 'build'; assert.equal(smelterPlan(g).even, 0, 'too late to pay for itself');
+});
+
+test('the bar tells the states apart by more than colour', () => {
+  const g = fight(make(100)); g.run.mana = 85;
+  const h = hand(); takePower(g, h, 'barricade'); g.world.heroHold(); g.world.heroShatter();
+  const v: Record<string, string> = {}; powerVals(g, h, v);
+  assert.match(v['barricade|class'], / aim/); assert.match(v['smelter|class'], /is-poor.* poor/); assert.equal(v['smelter-ft'], '180');
+  assert.match(v['hhold|class'], /running/); assert.doesNotMatch(v['hhold|class'], / aim/); assert.equal(v['hhold-ft'], '6s'); assert.match(v['hshatter|class'], /is-cooling/);
+  assert.match(v['meteorstorm|class'], /poor/); assert.match(v['tempest|class'], /is-ready/);
+  assert.equal(Object.keys(v).filter((k) => k.endsWith('|class') && / aim/.test(v[k])).length, 1);
+  const name = () => 'Fire Cannon';
+  assert.match(handLine(g, h, null, name), /Palisade:<\/b> click a road\. <kbd>Esc<\/kbd> to cancel/);
+  assert.match(handLine(g, h, takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
+  for (const p of POWERS) if (p.aim) assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
+});

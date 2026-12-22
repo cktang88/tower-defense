@@ -179,7 +179,7 @@ export function wantKind(app: App, t: number, priority: number): Task | null {
 export function afterTitle(app: App): void {
   // the player may start building at once: pieces first
   const pieces = KIT_BUILD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
-  void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); });
+  void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); jobs.add('ghosts of what the bar builds', function* () { yield* app.aim.prepare(app.game.world); warmHidden(app); }, { priority: PRI.normal, when: 'calm' }); });
   jobs.add('militia knight', () => app.militia.loadKnight(), { priority: PRI.normal });
   if (!app.quick) {
     trimSpells(app.engine.fx);

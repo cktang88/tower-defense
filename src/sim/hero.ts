@@ -22,6 +22,8 @@ export const HERO_SPAWN = { x: FORTRESS.x, z: FORTRESS.z + FORTRESS.r + 6 };
 export const heroXpNeeded = (lvl: number) => Math.round(400 * Math.pow(1.6, lvl - 1));
 export const heroDamage = (lvl: number) => 70 * Math.pow(1.32, lvl - 1);
 export const heroRadius = (lvl: number) => 4.2 + lvl * 0.25;
+/** how far Earthshatter reaches */
+export const shatterRadius = (lvl: number) => 10 + lvl * 0.4;
 export const heroMaxHp = (lvl: number) => 900 * Math.pow(1.25, lvl - 1);
 
 export function newHero(): Hero {

@@ -42,10 +42,13 @@ import { InspectView } from './render/inspect-view';
 import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { ghostAir } from './ui/air';
+import { aimLabel, placeLabel } from './ui/powerbar';
+import { drop, handKey, holding, takePower, useAt } from './game/hand';
+import { aimAt, type Aim } from './game/powers';
+import { AimRenderer } from './render/aim';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
-import { recipeCost } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
@@ -83,6 +86,7 @@ export class App {
   private frenzyShown = false;
   private extraShake = 0;
   economy!: EconomyRenderer;
+  aim!: AimRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
   sfx = new Sfx();
@@ -155,7 +159,7 @@ export class App {
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.hero = new HeroRenderer(this.engine); },
-    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); },
+    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); },
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
@@ -179,6 +183,7 @@ export class App {
       this.rig.glide = { x: p.x, z: p.z };
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
+    this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
     this.ui.onStart = (o) => this.openRun(o);
     this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
     this.ui.onQuality = (q) => this.quality.set(q);
@@ -211,7 +216,7 @@ export class App {
     g.paused = flags.paused;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';
-    this.ui.state.placing = null; this.ui.state.selected = null;
+    drop(this.ui.state); this.ui.state.selected = null; this.ui.state.slot = 0;
     this.nextSeed = flags.seed || rollSeed();
     this.enterWorld();
     if (this.quick) this.towers.prewarmBlueprints(g.run.blueprints); else blueprints(this);
@@ -377,6 +382,8 @@ export class App {
       this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false, route: e.button === 0 ? this.routeSource() : null };
       this.sfx.unlock();
     });
+    addEventListener('pointermove', (e) => { this.onField = e.target === dom; });
+    this.ui.root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (holding(this.ui.state)) this.cancel(); });
     addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = null;
@@ -412,35 +419,31 @@ export class App {
     }, { passive: true });
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      const k = e.key.toLowerCase();
+      const k = /^Digit\d$/.test(e.code ?? '') ? e.code[5] : e.key.toLowerCase(); // Shift+1 is still 1
       if (homelandOpen()) { if (k === 'escape') hideHomeland(this.game); if (k === ' ' || k === 'tab') e.preventDefault(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // Cmd+C copies, Ctrl+R reloads: neither is an order
       this.rig.keys.add(k);
+      if (e.repeat) { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // a held key moves the view; it does not flick a power on and off
       const g = this.game, st = this.ui.state;
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
       if (g.run.phase === 'draft' && g.run.draft && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
       if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
+      if (g.run.keystoneOffer && ph === 'build' && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       if (st.forge && k !== 'f' && k !== 'escape') return;
-      if (k.length === 1 && k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) { st.placing = st.placing === Number(k) - 1 ? null : Number(k) - 1; st.selected = null; st.arming = null; }
-      else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? 0 }); }
+      const o = handKey(g, st, k);
+      if (o) this.ui.tell(o);
+      else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
-      else if (k === 'escape') { if (st.forge) st.forge = null; else if (st.placing !== null || st.selected !== null || st.arming || st.grafting !== null || st.routing !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
-      else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } }
+      else if (k === 'escape') { if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
-      else if (k === 'l' && st.selected !== null) { const t = g.world.towerById(st.selected); if (t && isRoutable(t.recipe.delivery)) { st.routing = st.routing === t.id ? null : t.id; st.grafting = null; } }
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
-      else if (k === 'r') { if (!g.world.heroShatter()) g.toast('Earthshatter is not ready', 'bad'); }
-      else if (k === 'h') { if (!g.world.heroHold()) g.toast('Hold the Line is not ready', 'bad'); }
-      else if (k === 'k') { st.arming = st.arming === 'smelter' ? null : 'smelter'; st.placing = null; st.selected = null; }
-      else if (k === 'm') { st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; }
-      else if (k === 'b') { st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; }
-      else if (k === 'g') { st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; }
       else if (k === 'p') this.guide.toggle();
-      else if ('zxcv'.includes(k) && k.length === 1) { const a = g.abilities['zxcv'.indexOf(k)]; st.arming = st.arming === a.id ? null : a.id; st.placing = null; }
       this.ui.render();
     });
     addEventListener('keyup', (e) => this.rig.keys.delete(e.key.toLowerCase()));
@@ -477,7 +480,7 @@ export class App {
 
   cancel() {
     const st = this.ui.state;
-    st.placing = null; st.selected = null; st.arming = null; st.grafting = null; st.routing = null;
+    if (holding(st)) drop(st); else st.selected = null; // one step at a time: first what is in hand, then the tower
     this.ui.render();
   }
 
@@ -532,30 +535,51 @@ export class App {
     this.guide.frame(f);
     if (this.guide.visible && !s.routesTold) { s.routesTold = true; saveMeta(g.meta); g.toast('Arrows show the roads the next wave takes. P shows or hides them', 'info', 1, 'routes'); }
   }
+  private tipLeft = ''; private tipTop = '';
   private routeTip = document.createElement('div');
+  /** what the power in hand, or the Golem order under the cursor on the bar, would do; null: nothing to show */
+  aimed: Aim | null = null;
+  private aimAge = 0;
+  /** is the cursor over the battlefield, not over a panel? */
+  private onField = true;
+  /** once a frame. Looks again only when the cursor moved, and a few times a second because foes do */
+  private updateAim(over: boolean) {
+    const st = this.ui.state, id = st.screen !== 'game' ? null : st.arming && over ? st.arming : !this.onField ? this.ui.peek : null;
+    if (!id) { if (this.aimed) this.aim.show(this.game.world, this.aimed = null); return; }
+    const { x, z } = this.ground, a = this.aimed;
+    if (!a || a.id !== id || ++this.aimAge > 12 || !st.arming || x !== this.aimX || z !== this.aimZ) {
+      this.aimAge = 0; this.aimX = x; this.aimZ = z;
+      this.aimed = aimAt(this.game, id, x, z);
+    }
+    this.aim.show(this.game.world, this.aimed);
+  }
+  private aimX = NaN; private aimZ = NaN;
+
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
   private updateRouting() {
     const st = this.ui.state, w = this.game.world, R = this.fx.routes, tip = this.routeTip;
     if (!tip.id) { tip.id = 'routetip'; tip.className = 'hidden'; this.ui.root.appendChild(tip); }
     R.selected = st.selected;
     R.preview = null;
-    let html = '', ok = true;
+    let html = '', ok = true, aim = false;
     const from = st.screen === 'game' && st.routing !== null ? w.towerById(st.routing) : null;
     if (st.routing !== null && !from) st.routing = null;
     if (from) { const d = drawRoute(w, from, this.towerUnder(), this.groundValid ? this.ground : null); R.preview = d.preview; html = d.html; ok = d.ok; }
-    else if (st.screen === 'game' && st.placing !== null && this.groundValid) {
+    else if (st.screen === 'game' && st.placing !== null && this.groundValid && this.onField) {
       const b = this.game.run.blueprints[st.placing], G = this.ground;
       const d = b && this.game.canPlace(G.x, G.z) ? ghostRoutes(this.game, b, G.x, G.y, G.z) : null;
       if (d) { R.preview = d.preview; html = d.html; }
       if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
-    }
+      else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
+    } else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; aim = true; }
     tip.classList.toggle('hidden', !html);
     if (!html) return;
     if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
-    tip.classList.toggle('bad', !ok);
+    tip.classList.toggle('bad', !ok); tip.classList.toggle('aim', aim || (!ok && st.placing !== null));
     const z = this.game.meta.settings.uiScale ?? 1, mx = (this.mouse.x + 1) / 2 * innerWidth, my = (1 - this.mouse.y) / 2 * innerHeight;
-    tip.style.left = Math.min(mx + 20, innerWidth - 300 * z) / z + 'px';
-    tip.style.top = Math.max(8, Math.min(my + 18, innerHeight - 90 * z)) / z + 'px';
+    const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, Math.min(my + 18, innerHeight - 90 * z)) / z) + 'px';
+    if (this.tipLeft !== left) tip.style.left = this.tipLeft = left;
+    if (this.tipTop !== top) tip.style.top = this.tipTop = top;
   }
 
   /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
@@ -615,44 +639,26 @@ export class App {
     this.pick();
     if (st.routing !== null) { const t = this.towerUnder(); if (!t || this.endRoute()) st.routing = null; this.ui.render(); return; } // a refused pick stays armed
     // a free hand on a hill of the dead blows it, whoever stands on it
-    if (st.placing === null && !st.arming && st.grafting === null && this.groundValid && g.blowHill(this.ground.x, this.ground.z)) { this.sfx.play('cataclysm'); this.extraShake = Math.max(this.extraShake, 1); this.ui.render(); return; }
+    if (!holding(st) && this.groundValid && g.blowHill(this.ground.x, this.ground.z)) { this.sfx.play('cataclysm'); this.extraShake = Math.max(this.extraShake, 1); this.ui.render(); return; }
     // a free hand on a foe inspects it; placing, arming and grafting always come first
-    const foe = st.placing === null && !st.arming && st.grafting === null ? this.pickFoe() : -1;
-    if (!this.groundValid) { if (foe >= 0) this.inspectFoe(foe); return; }
+    const foe = holding(st) ? -1 : this.pickFoe();
+    if (!this.groundValid) {
+      if (foe >= 0) this.inspectFoe(foe);
+      else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'Nothing to stand on' }); this.ui.render(); }
+      return;
+    }
     const { x, z } = this.ground;
     if (foe >= 0 && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) > 1.6 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
-    if (st.arming === 'smelter') {
-      if (g.placeSmelter(x, z)) { this.sfx.play('build'); this.env?.clearArea?.(x, z, 4.5); st.arming = null; }
-      this.ui.render();
-      return;
-    }
-    if (st.arming === 'post') {
-      if (g.placePost(x, z)) { this.sfx.play('build'); st.arming = null; }
-      this.ui.render();
-      return;
-    }
-    if (st.arming === 'barricade') {
-      if (g.placeBarricade(x, z)) { this.sfx.play('build'); if (!this.rig.keys.has('shift')) st.arming = null; }
-      this.ui.render();
-      return;
-    }
-    if (st.arming === 'hero') {
-      g.world.commandHero(x, z);
-      st.arming = null;
-      this.sfx.play('build');
+    const o = useAt(g, st, x, z, this.rig.keys.has('shift'));
+    if (o) {
+      if (o.at) this.env?.clearArea?.(o.at.x, o.at.z, o.at.r);
+      this.ui.tell(o);
       this.ui.render();
       return;
     }
     // clicking the golem arms a move order
-    if (st.placing === null && !st.arming && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
-      st.arming = 'hero'; st.selected = null;
-      this.ui.render();
-      return;
-    }
-    if (st.arming) {
-      const a = g.abilities.find((q) => q.id === st.arming)!;
-      if (g.castAbility(a, x, z)) { st.arming = null; this.sfx.play('cataclysm'); }
-      else g.toast(g.run.phase !== 'wave' ? 'Cataclysms can only be cast during a wave' : 'Not enough charge', 'bad');
+    if (st.grafting === null && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
+      this.ui.tell(takePower(g, st, 'hero'));
       this.ui.render();
       return;
     }
@@ -660,14 +666,6 @@ export class App {
     if (st.grafting !== null && hit !== null && hit !== st.grafting) {
       g.graft(st.grafting, hit);
       st.selected = st.grafting; st.grafting = null;
-      this.ui.render();
-      return;
-    }
-    if (st.placing !== null) {
-      const r = g.run.blueprints[st.placing];
-      const t = g.placeTower(r, x, z);
-      if (t) { this.sfx.play('build'); this.env?.clearArea?.(t.x, t.z, 3.2); }
-      if (t && !this.rig.keys.has('shift') && g.world.gold < recipeCost(r)) st.placing = null;
       this.ui.render();
       return;
     }
@@ -826,12 +824,14 @@ export class App {
     this.rig.update(dt);
     this.engine.camera.updateMatrixWorld();
     this.pick();
-    // ghost & hover
-    if (st.placing !== null && this.groundValid) {
+    // ghost & hover: only while the cursor is over the field, not over a panel
+    const over = this.groundValid && this.onField && st.screen === 'game';
+    if (st.placing !== null && over) {
       const r = g.run.blueprints[st.placing];
       const range = g.compile(r).range * (1 + Math.max(0, Math.min(15, this.ground.y - 0.8)) * 0.03);
-      this.towers.showGhost(r, this.ground.x, this.ground.y, this.ground.z, g.canPlace(this.ground.x, this.ground.z) && w.gold >= recipeCost(r), range);
+      this.towers.showGhost(r, this.ground.x, this.ground.y, this.ground.z, g.canPlace(this.ground.x, this.ground.z), range);
     } else this.towers.showGhost(null, 0, 0, 0, false, 0);
+    this.updateAim(over);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();
@@ -849,7 +849,8 @@ export class App {
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);
-    this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
+    if (this.aimed?.id === 'hero') this.hero.pointAt(this.aimed.x, heightAt(g.map, this.aimed.x, this.aimed.z), this.aimed.z);
+    else this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {
       if (MUZZLE[t.recipe.delivery]) continue; // rigged turrets: the sim computes the tip itself (src/sim/muzzles.ts)

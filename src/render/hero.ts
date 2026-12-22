@@ -206,6 +206,9 @@ export class HeroRenderer {
   /** world height under the banner is updated by the caller (it knows the terrain) */
   setFlagGround(y: number) { this.flag.position.y = y; }
 
+  /** while the player aims an order: the banner goes where the Golem would */
+  pointAt(x: number, y: number, z: number) { this.flag.position.set(x, y, z); }
+
   dispose() {
     this.engine.scene.remove(this.group);
     this.engine.scene.remove(this.flag);

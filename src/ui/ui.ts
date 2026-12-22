@@ -1,4 +1,7 @@
 import { reloadTo } from '../build';
+import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, type Hand, type Outcome } from '../game/hand';
+import { type PowerId } from '../game/powers';
+import { CONSOLE, handLine, powerTip, powerVals, towerTipWhy } from './powerbar';
 import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
@@ -23,10 +26,9 @@ import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCo
 import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { mulberry32 } from '../sim/rng';
-import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
-import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines, recipeAirLine, thingAir } from './air';
+import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines, recipeAirLine } from './air';
 import { JOBS, MOD_JOB, foePic, partTile, towerPic } from './art';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 
@@ -38,8 +40,6 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-/** cataclysms: their element's field and a name short enough for the console */
-const SPELL: Record<string, [ElementId, string]> = { meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'] };
 const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
@@ -77,12 +77,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 
 export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger' | 'target';
 
-export interface UIState {
-  placing: number | null; // blueprint index
-  selected: number | null; // tower id
-  arming: string | null; // ability id
-  grafting: number | null; // source tower id
-  routing: number | null; // tower a route is being drawn from (Refraction Circuits)
+export interface UIState extends Hand {
   forge: { open: boolean; recipe: Recipe; target: { kind: 'blueprint'; index: number } | { kind: 'tower'; id: number }; tab?: ForgeTab; preview?: string | null } | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
   codexTab: 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
@@ -186,7 +181,7 @@ export class UI {
       const [name, prop] = k.split('|');
       const n = c.nodes[name];
       if (!n) continue;
-      if (prop) n.style.setProperty(prop, v); else n.textContent = v;
+      if (!prop) n.textContent = v; else if (prop === 'class') n.className = v; else if (prop.startsWith('--')) n.style.setProperty(prop, v); else n.setAttribute(prop, v);
     }
   }
 
@@ -210,6 +205,8 @@ export class UI {
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
+    const fell = tidy(g, this.state, !!this.state.forge);
+    this.tell(fell);
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
@@ -233,15 +230,17 @@ export class UI {
     this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
+    const bpVals: Record<string, string> = { gold: fmt(w.gold) }; // classes are live: a purse going up and down must not redraw a slot under a click
     const bps = r.blueprints.map((b, i) => {
       const cost = recipeCost(b);
       const sel = this.state.placing === i;
       const air = recipeAir(b);
-      return `<div class="bp sock f-${b.element} ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" aria-label="${esc(describeRecipe(b))}, ${cost} gold">
+      bpVals[`bp${i}|class`] = `bp sock f-${b.element} ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}`;
+      return `<div class="bp sock f-${b.element}" data-v="bp${i}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" aria-label="${esc(describeRecipe(b))}, ${cost} gold">
         ${towerPic(b)}<span class="key">${i + 1}</span><span class="el">${icon('e-' + b.element)}</span>${air.level === 'yes' ? '' : `<span class="noair">${airIcon(air.level)}</span>`}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
     this.setLive('blueprints', `<div class="purse" title="Gold">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
-      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Craft and rework towers (F)">${icon('forge')} Forge <kbd>F</kbd></button>`, { gold: fmt(w.gold) });
+      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" title="Craft and rework towers (F)">${icon('forge')} Forge <kbd>F</kbd></button>`, bpVals);
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -332,41 +331,19 @@ export class UI {
 
     // ---------------- abilities
     {
-      const h = w.hero;
-      const dead = h.respawn > 0;
       const vals: Record<string, string> = {};
-      // cooldown sweep, mana fill and cooldown seconds are live values; the socket markup only changes with its state
-      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string; liveFoot?: string; field: string; cls?: string; extra?: string }) => {
-        const v = act + (opts.arg ?? '');
-        vals[`${v}|--cd`] = (opts.cd ?? 0).toFixed(3); vals[`${v}|--fill`] = (opts.fill ?? 0).toFixed(3);
-        if (opts.liveFoot !== undefined) vals[`${v}-ft`] = opts.liveFoot;
-        return `<div class="slotbox"><div class="sock hb f-${opts.field} ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''} ${opts.fill !== undefined && !opts.ready ? 'charge' : ''} ${opts.cls ?? ''}" data-v="${v}" data-act="${act}" aria-label="${esc(name)}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''}>
-          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span>${opts.extra ?? `<span class="cost"${opts.liveFoot !== undefined ? ` data-v="${v}-ft"` : ''}>${foot}</span>`}</div><small>${name}</small></div>`;
-      };
       const mana = Math.floor(r.mana), manaMax = Math.max(...g.abilities.map((a) => a.cost));
-      vals['hero|--hp'] = (h.hp / h.maxHp).toFixed(3);
-      const smN = w.smelters.length, smOk = w.gold >= g.smelterCost() && smN < 4;
-      const heroSocks = [
-        sock('hero', 'G', icon('golem'), 'Golem', '', { field: 'golem', cls: 'hero', off: dead, on: this.state.arming === 'hero', ...(dead ? { liveFoot: `${Math.ceil(h.respawn)}s` } : { extra: '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' }), tip: `Foundry Golem, level ${h.level} (G): then click the ground to move it. It slams nearby foes on the ground; it cannot reach flyers.` }),
-        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { field: 'golem', liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones. Cannot reach flyers.' }),
-        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { field: 'golem', liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s. Flyers ignore it.' }),
-      ].join('');
-      const buildSocks = [
-        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { field: 'build', cls: w.barricades.length < 6 && w.gold < g.barricadeCost() ? 'poor' : '', off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6. Flyers pass over it.' }),
-        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { field: 'build', cls: w.posts.length < 4 && w.gold < g.postCost() ? 'poor' : '', off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4. They cannot reach flyers.' }),
-        sock('smelter', 'K', icon('smelter'), 'Smelter', smN >= 4 ? 'max' : `<i class="coin"></i>${g.smelterCost()}`, { field: 'build', off: !smOk, cls: smN < 4 && !smOk ? 'poor' : '', on: this.state.arming === 'smelter', tip: `Smelter (K): build on open ground; pours +${g.smelterIncome()} gold after every wave. Max 4.` }),
-      ].join('');
-      const abSocks = g.abilities.map((a) => {
-        const frac = Math.min(1, r.mana / a.cost);
-        return sock('ability', a.key, icon('a-' + a.id), SPELL[a.id]?.[1] ?? a.name, frac >= 1 ? '' : `${icon('mana')}${a.cost}`, { field: SPELL[a.id]?.[0] ?? 'arcane', arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
-      }).join('');
+      powerVals(g, this.state, vals);
       const lives = Math.max(0, Math.ceil(w.lives)), lf = Math.max(0, w.lives) / w.maxLives;
-      vals['heartorb|--f'] = lf.toFixed(3); vals.lives = lives >= 1e4 ? `${(lives / 1e3).toFixed(lives >= 1e5 ? 0 : 1)}k` : String(lives);
+      vals['heartorb|--f'] = lf.toFixed(3); vals['heartorb|class'] = `orb heart ${lf < 0.35 ? 'low' : ''}`; vals['lives|class'] = lives >= 1000 ? 'long' : ''; vals.lives = lives >= 1e4 ? `${(lives / 1e3).toFixed(lives >= 1e5 ? 0 : 1)}k` : String(lives);
       vals['manaorb|--f'] = Math.min(1, mana / manaMax).toFixed(3); vals.mana = String(mana);
-      this.setLive('abilities', `
-        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b class="${lives >= 1000 ? 'long' : ''}" data-v="lives"></b><small>Heart</small></div>
-        <div class="console"><div class="grp">${heroSocks}</div><div class="grp">${buildSocks}</div><div class="grp">${abSocks}</div></div>
-        <div class="orb mana" data-v="manaorb" title="Cataclysm charge, earned from kills"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
+      this.setLive('abilities', `<div id="handline" data-v="handline" role="status"></div>
+        <div class="orb heart" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
+        ${CONSOLE}
+        <div class="orb mana" data-v="manaorb" title="Mana for the cataclysms, earned from kills"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
+      const line = handLine(g, this.state, this.refusal, (i) => this.towerName(i));
+      const at = this.liveNodes.abilities.nodes.handline;
+      if (at.dataset.h !== line) { at.dataset.h = line; at.innerHTML = line; }
     }
 
     // ---------------- boss bar
@@ -787,31 +764,25 @@ export class UI {
       case 'keys': this.keysOpen = !this.keysOpen; metaState.chronicle = false; break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
-      case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
+      case 'bp': this.tell(takeTower(g, st, Number(arg))); break;
+      case 'power': this.tell(takePower(g, st, arg as PowerId)); break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
-      case 'smelter': st.arming = st.arming === 'smelter' ? null : 'smelter'; st.placing = null; st.selected = null; break;
-      case 'post': st.arming = st.arming === 'post' ? null : 'post'; st.placing = null; st.selected = null; break;
-      case 'barricade': st.arming = st.arming === 'barricade' ? null : 'barricade'; st.placing = null; st.selected = null; break;
-      case 'hshatter': g.world.heroShatter(); break;
-      case 'hhold': g.world.heroHold(); break;
-      case 'hero': st.arming = st.arming === 'hero' ? null : 'hero'; st.placing = null; st.selected = null; break;
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;
       case 'torch': g.burnRoad(Number(arg)); break;
       case 'greed': g.setGreed(g.run.greed + Number(arg)); break;
-      case 'ability': st.arming = st.arming === arg ? null : arg; st.placing = null; break;
       case 'level': if (st.selected !== null) g.buyLevel(st.selected); break;
       case 'overclock': if (st.selected !== null) g.toggleOverclock(st.selected); break;
       case 'target': if (st.selected !== null) g.cycleTarget(st.selected); break;
       case 'reforge': if (st.selected !== null) this.openForge({ kind: 'tower', id: st.selected }); break;
-      case 'graft': st.grafting = st.grafting === st.selected ? null : st.selected; st.routing = null; break;
-      case 'route': st.routing = st.routing === st.selected ? null : st.selected; st.grafting = null; break;
+      case 'graft': takeGraft(st); break;
+      case 'route': this.tell(takeRoute(g, st)); break;
       case 'unroute': if (st.selected !== null) g.routeTower(st.selected, -1); st.routing = null; break;
-      case 'seltower': st.selected = Number(arg); st.routing = st.grafting = null; break;
+      case 'seltower': drop(st); st.selected = Number(arg); break;
       case 'mutate': if (st.selected !== null) g.mutate(st.selected); break;
-      case 'sell': if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; } break;
+      case 'sell': if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } break;
       case 'draft': g.chooseDraft(Number(arg)); break;
       case 'reroll': g.reroll(); break;
       case 'skipdraft': g.skipDraft(); break;
@@ -846,12 +817,33 @@ export class UI {
       }
       case 'forge-save': {
         const f = st.forge!;
-        if (f.target.kind === 'blueprint') { g.run.blueprints[f.target.index] = { ...f.recipe, mods: [...f.recipe.mods], element2: undefined }; st.placing = f.target.index; st.forge = null; g.autosave(); }
+        if (f.target.kind === 'blueprint') { g.run.blueprints[f.target.index] = { ...f.recipe, mods: [...f.recipe.mods], element2: undefined }; st.forge = null; g.autosave(); drop(st); this.tell(takeTower(g, st, f.target.index)); }
         else if (g.reforge(f.target.id, f.recipe)) st.forge = null;
         break;
       }
     }
     this.render();
+  }
+
+  /** the Golem order under the cursor: main.ts shows its reach around him */
+  peek: PowerId | null = null;
+  /** why the last press did nothing, shown above the bar for a moment */
+  private refusal: Outcome | null = null;
+  private refusalTimer = 0;
+  /** sounds for what came of a press (main.ts) */
+  onOutcome: (o: Outcome) => void = () => {};
+  private towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? `${ELEMENTS[b.element].name} ${DELIVERIES[b.delivery].name}` : 'Tower'; }
+  /** show what came of a key, a press on the bar or a click on the ground (game/hand.ts) */
+  tell(o: Outcome | null): void {
+    if (!o) return;
+    this.onOutcome(o);
+    clearTimeout(this.refusalTimer);
+    this.refusal = o.did === 'refused' && o.why ? o : null;
+    if (this.refusal) {
+      const n = this.root.querySelector<HTMLElement>(o.power ? `[data-arg="${o.power}"]` : `[data-act="bp"][data-arg="${o.slot}"]`);
+      n?.animate?.([0, -5, 5, -3, 3, 0].map((x) => ({ translate: `${x}px 0` })), 260);
+      this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, 2600);
+    }
   }
 
   /** interface size setting: scales every HUD panel and modal */
@@ -904,6 +896,7 @@ export class UI {
       }
     }
     const el = target.closest('[data-tip]') as HTMLElement | null;
+    this.peek = el?.dataset.tip === 'pw:hshatter' ? 'hshatter' : el?.dataset.tip === 'pw:hhold' ? 'hhold' : null;
     const tip = this.els.tip;
     if (!el || el.dataset.tip!.startsWith('kw:')) { tip.classList.add('hidden'); return; } // words: ui/gloss-tip.ts
     const [kind, ...rest] = el.dataset.tip!.split(':');
@@ -917,9 +910,9 @@ export class UI {
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (!html) html = metaTipHTML(this.game, kind, id, tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
-    if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb) + airLine(thingAir(a.id)), 'Click, then click the battlefield.'); }
+    if (kind === 'pw') html = powerTip(this.game, id as PowerId, tt);
     if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
-      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>${airLine(recipeAir(b, s))}`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
+      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>${airLine(recipeAir(b, s))}${towerTipWhy(this.game, Number(id))}`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
     if (!html) { tip.classList.add('hidden'); return; }
     if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');

@@ -16,6 +16,7 @@ import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { flags } from '../flags';
+import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
   RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
@@ -126,6 +127,7 @@ export class Game {
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined);
     this.world = new World(this.map, seed);
     this.world.strata.on = flags.strata;
+    this.casts = {};
     this.run = {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
@@ -460,7 +462,8 @@ export class Game {
 
   // ------------------------------------------------------------------ economy
   smelterCost() { return 180 + 120 * this.world.smelters.length; }
-  smelterIncome() { return 25 + 10 * Math.max(1, this.run.wave); }
+  /** what one smelter pays at the end of wave `n` */
+  smelterIncome(n = this.run.wave) { return 25 + 10 * Math.max(1, n); }
   placeSmelter(x: number, z: number): boolean {
     const w = this.world;
     if (pactEffects(this.run.pacts).noSmelter) { this.toast('Cold Furnace pact: smelters cannot be built', 'bad'); return false; }
@@ -470,7 +473,8 @@ export class Game {
     if (w.gold < cost) { this.toast(`A smelter costs ${cost} gold`, 'bad'); return false; }
     w.gold -= cost;
     w.smelters.push({ id: w.smelterId++, x, z, paid: 0 });
-    this.toast(`Smelter raised: +${this.smelterIncome()} gold after each wave`, 'good', 0);
+    w.events.push({ t: 'land', x, y: heightAt(this.map, x, z), z, heavy: true });
+    this.toast(`Smelter raised: +${this.smelterIncome(this.run.phase === 'wave' ? this.run.wave : this.nextWaveNumber)} gold after this wave, more after each later one`, 'good', 0);
     this.emit();
     return true;
   }
@@ -673,6 +677,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ Cataclysm abilities
+  /** spells still at work, for the bar: when they end (world time) and how long they last */
+  casts: Record<string, { end: number; time: number }> = {};
   castAbility(a: Ability, x: number, z: number): boolean {
     const r = this.run;
     if (r.mana < a.cost || r.phase !== 'wave') return false;
@@ -680,23 +686,25 @@ export class Game {
     const w = this.world;
     const y = heightAt(this.map, x, z);
     const power = 60 + r.wave * 28;
+    const time = { meteorstorm: METEOR_LAST, singularity: COLLAPSE_TIME * (w.relics.eventHorizon ? 1.5 : 1), zero: FREEZE_TIME }[a.id as string];
+    if (time) this.casts[a.id] = { end: w.time + time, time };
     switch (a.id) {
       case 'meteorstorm':
         w.events.push({ t: 'cast', spell: 'meteor', element: 'fire', x0: x, y0: y + 30, z0: z + 10, x1: x, y1: y + 1, z1: z, power: 3 });
-        for (let k = 0; k < 12; k++) {
+        for (let k = 0; k < METEORS; k++) {
           const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * a.radius; // sim rng keeps runs reproducible
           const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
           w.events.push({ t: 'meteorWarn', x: mx, y: heightAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
-          w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, 4.5, 'fire');
+          w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, METEOR_BLAST, 'fire');
         }
         break;
       case 'singularity':
-        w.singularity(x, y + 3.5, z, a.radius, 5, power * 0.8, 0);
+        w.singularity(x, y + 3.5, z, a.radius, COLLAPSE_TIME, power * 0.8, 0);
         w.events.push({ t: 'cast', spell: 'tornado', element: 'gravity', x0: x, y0: y + 20, z0: z, x1: x, y1: y + 1, z1: z, power: 2 });
         break;
       case 'tempest': {
         w.events.push({ t: 'cast', spell: 'storm', element: 'lightning', x0: x, y0: y + 25, z0: z, x1: x, y1: y + 1, z1: z, power: 2 });
-        const hits = w.near(x, z, a.radius).slice(0, 120);
+        const hits = w.near(x, z, spellReach(this, a)).slice(0, TEMPEST_MAX);
         let px = x, py = y + 18, pz = z;
         for (const i of hits) {
           const ny = w.hitY(i);
@@ -709,8 +717,8 @@ export class Game {
       case 'zero': {
         w.events.push({ t: 'nova', x, y: y + 1, z, radius: a.radius, element: 'frost' });
         w.events.push({ t: 'cast', spell: 'nova', element: 'frost', x0: x, y0: y + 1, z0: z, x1: x + 1, y1: y + 1, z1: z, power: 2 });
-        for (const i of w.near(x, z, a.radius).slice()) {
-          if (ENEMY_TYPES[w.eType[i]].kind !== 'boss') w.eFrozen[i] = 4;
+        for (const i of w.near(x, z, spellReach(this, a)).slice()) {
+          if (ENEMY_TYPES[w.eType[i]].kind !== 'boss') w.eFrozen[i] = FREEZE_TIME;
           w.hurt(i, power * 0.4, 'frost', 0, false, 1);
         }
         break;

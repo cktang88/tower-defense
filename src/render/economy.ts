@@ -20,7 +20,9 @@ const molten = new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xff8
 const ember = new THREE.MeshStandardMaterial({ color: 0xff7a2a, emissive: 0xff5a10, emissiveIntensity: 1.8 });
 const goldBar = new THREE.MeshStandardMaterial({ color: 0xe8b84a, roughness: 0.3, metalness: 0.95 });
 
-function smelterMesh(seed: number): THREE.Group {
+/** faces roughly toward the map centre and the fortress */
+export const smelterYaw = (x: number, z: number): number => Math.atan2(-x, -z - 40) + Math.PI;
+export function smelterMesh(seed: number): THREE.Group {
   const g = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
@@ -81,7 +83,7 @@ export class EconomyRenderer {
       if (!v) {
         v = smelterMesh(m.id);
         v.position.set(m.x, heightAt(w.map, m.x, m.z), m.z);
-        v.rotation.y = Math.atan2(-m.x, -m.z - 40) + Math.PI; // face roughly toward the map centre / fortress
+        v.rotation.y = smelterYaw(m.x, m.z);
         this.engine.scene.add(v);
         this.views.set(m.id, v);
       }

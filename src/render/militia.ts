@@ -119,6 +119,15 @@ function bannerMesh(): THREE.Group {
   return g;
 }
 
+/** a post as it stands when raised: its banner and three spearmen, for the ghost under the cursor */
+export function postMesh(): THREE.Group {
+  const g = new THREE.Group(), banner = bannerMesh();
+  banner.position.x = BANNER_X; g.add(banner);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, m = soldierMesh(); m.getObjectByName('bar')!.visible = false; m.position.set(Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6); g.add(m); }
+  return g;
+}
+/** the banner stands beside the rally point */
+const BANNER_X = 3.2;
 interface PostView { group: THREE.Group; banner: THREE.Group; soldiers: THREE.Group[]; flagBase: Float32Array }
 
 export class MilitiaRenderer {
@@ -156,7 +165,7 @@ export class MilitiaRenderer {
       let v = this.views.get(p.id);
       if (!v) { v = this.build(p); this.views.set(p.id, v); }
       // banner sits at the road edge beside the rally point
-      v.banner.position.set(p.x + 3.2, heightAt(w.map, p.x + 3.2, p.z), p.z);
+      v.banner.position.set(p.x + BANNER_X, heightAt(w.map, p.x + BANNER_X, p.z), p.z);
       const flag = v.banner.getObjectByName('flag') as THREE.Mesh;
       const pos = flag.geometry.attributes.position as THREE.BufferAttribute;
       for (let k = 0; k < pos.count; k++) {

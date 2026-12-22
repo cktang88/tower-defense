@@ -46,69 +46,70 @@ function palisadeSection(): THREE.BufferGeometry | null {
 const kitMat = structureMaterial();
 const kitState = newState();
 
-export class BarricadeRenderer {
-  private pals = new Map<number, Pal>();
-  private kitV = -1;
-  constructor(private engine: Engine) { void loadKit(); }
-
-  private build(id: number): Pal {
-    const rnd = mulberry32(id * 977);
-    const group = new THREE.Group();
-    const logs: THREE.Object3D[] = [];
-    const base: Pal['base'] = [];
-    const sec = kitReady() ? palisadeSection() : null;
-    if (sec) {
-      // kit sections, each its own "log" so they still splinter away one by one
-      const n = SEC_N;
-      for (let k = 0; k < n; k++) {
-        const m = new THREE.Mesh(sec, kitMat);
-        m.userData.st = kitState;
-        m.castShadow = m.receiveShadow = true;
-        const log = new THREE.Group();
-        log.add(m);
-        log.position.set((k - (n - 1) / 2) * SEC_W * 0.98, 0, (rnd() - 0.5) * 0.12);
-        const rx = 0.12 + (rnd() - 0.5) * 0.08, rz = (rnd() - 0.5) * 0.06;
-        log.rotation.set(rx, (rnd() - 0.5) * 0.08, rz);
-        base.push({ rx, rz, y: 0 });
-        group.add(log);
-        logs.push(log);
-      }
-    }
-    const n = sec ? 0 : 18;
+/** a palisade as it is when just built: rows of logs along x, spikes toward +z */
+export const palisadeMesh = (id: number): THREE.Group => build(id).group;
+function build(id: number): Pal {
+  const rnd = mulberry32(id * 977);
+  const group = new THREE.Group();
+  const logs: THREE.Object3D[] = [];
+  const base: Pal['base'] = [];
+  const sec = kitReady() ? palisadeSection() : null;
+  if (sec) {
+    // kit sections, each its own "log" so they still splinter away one by one
+    const n = SEC_N;
     for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(sec, kitMat);
+      m.userData.st = kitState;
+      m.castShadow = m.receiveShadow = true;
       const log = new THREE.Group();
-      const shaft = new THREE.Mesh(logGeo, rnd() < 0.3 ? woodDark : wood);
-      const tip = new THREE.Mesh(tipGeo, wood);
-      shaft.castShadow = tip.castShadow = true;
-      log.add(shaft, tip);
-      const x = (k - (n - 1) / 2) * 0.56 + (rnd() - 0.5) * 0.1;
-      log.position.set(x, 0, (rnd() - 0.5) * 0.15);
-      const rx = 0.22 + (rnd() - 0.5) * 0.12, rz = (rnd() - 0.5) * 0.12;
-      log.rotation.set(rx, 0, rz);
-      log.scale.y = 0.8 + rnd() * 0.35;
+      log.add(m);
+      log.position.set((k - (n - 1) / 2) * SEC_W * 0.98, 0, (rnd() - 0.5) * 0.12);
+      const rx = 0.12 + (rnd() - 0.5) * 0.08, rz = (rnd() - 0.5) * 0.06;
+      log.rotation.set(rx, (rnd() - 0.5) * 0.08, rz);
       base.push({ rx, rz, y: 0 });
       group.add(log);
       logs.push(log);
     }
-    for (const y of sec ? [] : [0.7, 1.7]) {
-      const beam = new THREE.Mesh(beamGeo, woodDark);
-      beam.position.set(0, y, 0.25 + y * 0.2);
-      beam.rotation.x = 0.22;
-      beam.castShadow = true;
-      group.add(beam);
-    }
-    // iron spikes facing the horde (+z of the palisade is "toward the enemy")
-    for (let k = 0; k < (sec ? 0 : 9); k++) {
-      const sp = new THREE.Mesh(spikeGeo, iron);
-      sp.position.set((k - 4) * 1.1, 1.2 + (k % 2) * 0.5, -0.2);
-      sp.rotation.y = Math.PI;
-      sp.rotation.x = -0.25;
-      group.add(sp);
-    }
-    markInk(group, INK.structure);
-    this.engine.scene.add(group);
-    return { id, group, logs, base };
   }
+  const n = sec ? 0 : 18;
+  for (let k = 0; k < n; k++) {
+    const log = new THREE.Group();
+    const shaft = new THREE.Mesh(logGeo, rnd() < 0.3 ? woodDark : wood);
+    const tip = new THREE.Mesh(tipGeo, wood);
+    shaft.castShadow = tip.castShadow = true;
+    log.add(shaft, tip);
+    const x = (k - (n - 1) / 2) * 0.56 + (rnd() - 0.5) * 0.1;
+    log.position.set(x, 0, (rnd() - 0.5) * 0.15);
+    const rx = 0.22 + (rnd() - 0.5) * 0.12, rz = (rnd() - 0.5) * 0.12;
+    log.rotation.set(rx, 0, rz);
+    log.scale.y = 0.8 + rnd() * 0.35;
+    base.push({ rx, rz, y: 0 });
+    group.add(log);
+    logs.push(log);
+  }
+  for (const y of sec ? [] : [0.7, 1.7]) {
+    const beam = new THREE.Mesh(beamGeo, woodDark);
+    beam.position.set(0, y, 0.25 + y * 0.2);
+    beam.rotation.x = 0.22;
+    beam.castShadow = true;
+    group.add(beam);
+  }
+  // iron spikes facing the horde (+z of the palisade is "toward the enemy")
+  for (let k = 0; k < (sec ? 0 : 9); k++) {
+    const sp = new THREE.Mesh(spikeGeo, iron);
+    sp.position.set((k - 4) * 1.1, 1.2 + (k % 2) * 0.5, -0.2);
+    sp.rotation.y = Math.PI;
+    sp.rotation.x = -0.25;
+    group.add(sp);
+  }
+  markInk(group, INK.structure);
+  return { id, group, logs, base };
+}
+
+export class BarricadeRenderer {
+  private pals = new Map<number, Pal>();
+  private kitV = -1;
+  constructor(private engine: Engine) { void loadKit(); }
 
   update(w: World, time: number) {
     if (kitReady() && this.kitV !== kitVersion()) {
@@ -121,7 +122,7 @@ export class BarricadeRenderer {
     for (const b of w.barricades) {
       live.add(b.id);
       let p = this.pals.get(b.id);
-      if (!p) { p = this.build(b.id); this.pals.set(b.id, p); }
+      if (!p) { p = build(b.id); this.engine.scene.add(p.group); this.pals.set(b.id, p); }
       const y = heightAt(w.map, b.x, b.z);
       p.group.position.set(b.x, y, b.z);
       // logs span across the road: rotate so the row is perpendicular to the path direction, spikes facing back up the road

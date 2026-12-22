@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
-import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
+import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, shatterRadius, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
@@ -144,6 +144,9 @@ export interface CoinPile { x: number; z: number; value: number; life: number; c
 /** reactions announced in the world where they happen (FxEvent 'reaction') */
 export type ReactionId = 'steam' | 'flashfire' | 'shatter' | 'livewire' | 'grounding';
 
+/** half a palisade's width; how far from their post spearmen follow a foe; how far past its own radius a singularity pulls */
+export const WALL_HALF = 5.2, POST_LEASH = 9, VORTEX_REACH = 1.3;
+
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -262,7 +265,7 @@ export class World implements HordeView {
   hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
   barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number; /** sin/cos(yaw), refreshed each tick */ fx: number; fz: number }[] = [];
-  private barricadeId = 1;
+  barricadeId = 1;
   /** Kingdom Rush-style militia posts: 3 soldiers hold a rally point on the road, fight, and respawn */
   posts: Post[] = [];
   /** economy buildings: Smelters pay gold at the end of each wave */
@@ -668,7 +671,7 @@ export class World implements HordeView {
         const dx = this.eX[i] - b.x, dz = this.eZ[i] - b.z;
         const fx = b.fx, fz = b.fz;
         const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
-        if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
+        if (Math.abs(u) > WALL_HALF || v < -1.6 || v > 0.4) continue;
         if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
         if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
         b.hitT = 0.15;
@@ -868,7 +871,7 @@ export class World implements HordeView {
       so.hp = Math.min(so.maxHp, so.hp + so.maxHp * 0.02 * dt);
       // keep or pick a target near the rally point
       let t = so.target;
-      if (t >= 0 && (!this.eAlive[t] || this.eAir[t] || (this.eX[t] - p.x) ** 2 + (this.eZ[t] - p.z) ** 2 > 9 * 9)) t = -1;
+      if (t >= 0 && (!this.eAlive[t] || this.eAir[t] || (this.eX[t] - p.x) ** 2 + (this.eZ[t] - p.z) ** 2 > POST_LEASH * POST_LEASH)) t = -1;
       if (t < 0) {
         this.near(so.x, so.z, 7);
         let bd = 1e9;
@@ -926,7 +929,7 @@ export class World implements HordeView {
     const h = this.hero;
     if (h.respawn > 0 || h.cdShatter > 0) return false;
     h.cdShatter = SHATTER_CD; h.slamAnim = 1;
-    const R = 10 + h.level * 0.4, dmg = heroDamage(h.level) * 3;
+    const R = shatterRadius(h.level), dmg = heroDamage(h.level) * 3;
     this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
     this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
     this.near(h.x, h.z, R);
@@ -3298,7 +3301,7 @@ export class World implements HordeView {
       const base = ff.dmg ?? (t ? t.stats.damage * 0.5 : 20);
       if (f.kind === 'singularity') {
         const ending = f.life <= 0;
-        this.near(f.x, f.z, f.radius * 1.3);
+        this.near(f.x, f.z, f.radius * VORTEX_REACH);
         const hits = this.takeQuery(); // hurt() -> kill() reuses this.query
         for (const i of hits) {
           const def = ENEMY_TYPES[this.eType[i]];
