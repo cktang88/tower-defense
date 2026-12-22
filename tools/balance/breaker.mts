@@ -105,7 +105,11 @@ export function search(d: DeliveryId, e: any, job: Job, level: number, slots: nu
 /** the leaders of an earlier search on seeds neither the search nor its re-check saw */
 export function repeat(q: any, d: DeliveryId, e: any, job: Job, level: number, slots: number) {
   const seeds = Array.from({ length: job === 'boss' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => 21 + k), on = (m: string) => value(mk(d, e, m ? (m.split('+') as ModId[]) : []), level, job, undefined, undefined, seeds);
-  const top: Row[] = q.top.filter((x: Row) => x.per >= 0.65 * q.top[0].per).map((x: Row) => { const n = on(x.mods); return { ...x, v: n.v, per: (1000 * n.v) / n.gold }; }).sort((a: Row, b: Row) => b.per - a.per), bare = on('');
+  const got = new Map<string, Row>(), full = (rows: Row[]) => { for (const x of rows) if (!got.has(x.mods)) { const n = on(x.mods); got.set(x.mods, { ...x, v: n.v, per: (1000 * n.v) / n.gold }); } return [...got.values()].sort((a, b) => b.per - a.per); };
+  const bare = on(''), old: Row[] = q.rows.length ? q.rows : q.top;
+  let top = full(q.top.filter((x: Row) => x.per >= 0.65 * q.top[0].per)), best = '';
+  // a new best has other sets that are different from it: fetch their leaders from the whole search too, until the best stays
+  for (let k = 0; k < 4 && top[0].mods !== best; k++) { best = top[0].mods; top = full(old.filter((x) => different(x.mods, best, slots)).slice(0, 8)); }
   return { ...q, rows: [], top, other: top.find((x) => different(x.mods, top[0].mods, slots)) ?? q.other, bare: { v: bare.v, per: (1000 * bare.v) / bare.gold } };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
