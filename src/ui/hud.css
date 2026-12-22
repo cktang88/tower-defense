@@ -88,7 +88,10 @@ button.chip { background: none; cursor: var(--cursor-act); }
 #blueprints .forge-go .gi { width: 26px; height: 26px; margin: -4px 0; }
 
 /* ---------------------------------------------------------------- bottom console: Heart, golem, building, cataclysms, mana */
-#abilities { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-end; }
+/* as wide as the full bar from the start, so the Heart stays where it is while the bar fills; alone it sits in the corner */
+#abilities { position: absolute; bottom: 0; left: 50%; width: 1104px; margin-left: -552px; display: flex; align-items: flex-end; pointer-events: none; }
+#abilities > * { pointer-events: auto; }
+#abilities:not(:has(.sock:not(.gone))) { left: 0; margin-left: 0; width: auto; }
 .console { display: flex; align-items: flex-start; gap: 12px; margin: 0 -28px; padding: 0 14px 5px; position: relative; z-index: 1;
   border-style: solid; border-width: 16px 40px 0; border-image: var(--console) var(--console-slice) fill / 20px 40px 0 stretch; }
 .console .grp { display: flex; gap: 6px; }
@@ -122,6 +125,7 @@ button.chip { background: none; cursor: var(--cursor-act); }
 @keyframes heartLow { 50% { filter: brightness(1.5) drop-shadow(0 0 10px #ff3a1a); } }
 
 @container ui (max-width: 1100px) {
+  #abilities { width: 912px; margin-left: -456px; }
   .console { gap: 7px; margin: 0 -30px; padding: 0 4px 4px; border-width: 14px 34px 0; } .console .grp { gap: 3px; } .console .grp + .grp { padding-left: 7px; }
   .sock.hb { width: 54px; height: 54px; } .sock.hb .ico .gi { width: 36px; height: 36px; }
   .orb { width: 92px; height: 92px; margin: 0 16px 14px; } .orb .liq { background-size: 92px 92px; } .orb .housing { inset: -17px; }
