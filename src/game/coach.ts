@@ -7,6 +7,7 @@ import { firstRoads, gentle, open, powerOpen, specTier } from './stages';
 import type { ComboId } from '../sim/combos';
 import type { Meta } from './run';
 import { prog } from './meta';
+import { WAVES_PER_ACT } from '../sim/waves';
 import type { LevelDef, LevelHint } from './levels';
 import { powerState, type PowerId } from './powers';
 
@@ -24,6 +25,7 @@ export const learning = (m: Meta): boolean => m.runs <= RUNS || (prog(m).sieges 
 export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe } | null }): Hint | null {
   const r = g.run, w = g.world;
   if (g.level) return levelCoach(g, h, g.level);
+  const lone = lonely(g, h); if (lone) return lone;
   if (h.routing !== null || !learning(g.meta) || r.wave > 6) return null;
   const build = r.phase === 'build', wave = r.phase === 'wave', won = (id: string) => prog(g.meta).campaign?.[id] !== undefined; // what a level taught is not taught again
   // a spell that is ready in a fight is gone in seconds: it comes before everything else
@@ -39,6 +41,16 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
   if (wave && r.wave === 1 && open(g, 'upgrade') && !won('light')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
   if (build && r.wave >= 1 && open(g, 'forge') && !won('wings')) return { text: 'In the <b>Forge</b> (<kbd>F</kbd>) you choose what a tower shoots.', at: '[data-act="forge-bp"]' };
   return null;
+}
+
+/** said once a run: it stays for the rest of this wave or break, then never again */
+function once(g: Game, id: string): boolean { const now = `${g.run.wave} ${g.run.phase}`; return (g.lines[id] ??= now) === now; }
+/** everything in one tower loses the first waves: said while there is gold for a second one, to anyone who has not yet got past the first act */
+function lonely(g: Game, h: Hand): Hint | null {
+  const r = g.run, w = g.world;
+  if (w.towers.length !== 1 || r.wave > 2 || r.wave === 2 && r.phase !== 'wave' || h.placing !== null || h.arming || h.routing !== null) return null;
+  if (!learning(g.meta) && g.meta.bestWave >= WAVES_PER_ACT || !r.blueprints.some((b) => g.towerPrice(b) <= w.gold)) return null;
+  return once(g, 'second') ? { text: 'You can afford a <b>second tower</b>.', at: '[data-act="bp"]' } : null;
 }
 
 /** a level says the first of its own lines that fits what is happening */

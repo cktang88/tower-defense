@@ -195,7 +195,7 @@ export class Game {
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined, level?.roads);
     this.world = new World(this.map, seed);
     this.world.strata.on = flags.strata;
-    this.casts = {};
+    this.casts = {}; this.lines = {};
     const slow = !everything(this.meta) && !opts.daily; // tools still opening one at a time
     this.run = {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: startParts(this.meta), relics: [],
@@ -996,6 +996,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ Cataclysm abilities
+  /** lines of advice said once a run, and the stretch of it (wave and phase) in which each stays up (coach.ts) */
+  lines: Record<string, string> = {};
   /** spells still at work, for the bar: when they end (world time) and how long they last */
   casts: Record<string, { end: number; time: number }> = {};
   castAbility(a: Ability, x: number, z: number, at?: number): boolean {

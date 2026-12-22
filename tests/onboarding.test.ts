@@ -93,6 +93,17 @@ test('between two waves at most one screen asks for something, and a won weapon 
   }
 });
 
+/** the first open ground */
+const build = (g: G, i = 0) => { for (let x = -30; x < 30; x += 3) for (let z = -40; z < 30; z += 3) if (g.canPlace(x, z)) return g.placeTower(g.run.blueprints[i], x, z); };
+test('one tower and gold for a second: said once, in the first two waves only', () => {
+  const g = fresh(), says = () => /second tower/.test(coach(g, hand())?.text ?? '');
+  assert.ok(!says(), 'not before the first one'); g.world.gold = 500; build(g); assert.ok(says() && says(), 'it stays while it fits');
+  g.world.gold = 5; assert.ok(!says()); g.world.gold = 500; g.startWave(); assert.ok(!says(), 'and not again in the next stretch');
+  g.newRun(4); g.world.gold = 500; build(g); assert.ok(says()); build(g); assert.ok(!says(), 'two stand');
+  g.newRun(5); g.world.gold = 500; build(g); g.run.wave = 2; assert.ok(!says(), 'from the third wave on it is too late to say');
+  g.newRun(6); g.meta.runs = 9; g.meta.bestWave = 12; prog(g.meta).steps = ['all']; g.world.gold = 500; build(g); assert.ok(!says(), 'an old hand knows');
+});
+
 test('the first barricade is free, once', () => {
   const g = fresh(); give(g, ['barricade']);
   assert.ok(powerOpen(g, 'barricade')); assert.equal(g.barricadeCost(), 0);
