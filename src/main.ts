@@ -715,7 +715,7 @@ export class App {
     else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
     if (!html && !holding(st) && this.onField && this.hover !== null && st.screen === 'game' && this.ui.fits) { const t = w.towerById(this.hover); if (t) html = hoverFit(this.game, t); }
     // what is in hand follows the cursor everywhere, so it is never a surprise that a click places something
-    const full = this.groundValid && this.onField, tag = st.screen === 'game' && !merge ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
+    const full = this.groundValid && this.onField, tag = st.screen === 'game' && !merge && (full || !this.ui.tipOpen) ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
     if (merge) aim = true;
     if (tag) { html = full && html ? `${tag}<div class="more">${html}</div>` : tag; aim = true; }
     tip.classList.toggle('mini', !!tag && !full);

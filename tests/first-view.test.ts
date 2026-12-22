@@ -1,0 +1,48 @@
+// A new player looks where the battle starts out (`look` of a level): the first fight has to happen there, not below the edge of the screen.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+const store: Record<string, string> = {};
+(globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const { Game } = await import('../src/game/game');
+const { LEVELS } = await import('../src/game/levels');
+const { enrol, firstView } = await import('../src/game/stages');
+const { STEP } = await import('../src/game/clock');
+const { CameraRig } = await import('../src/render/camera');
+const { heightAt, pathPoint } = await import('../src/sim/map');
+type MapData = import('../src/sim/map').MapData;
+
+/** the camera as a battle starts, at 16:9 */
+function view(map: MapData, at: [number, number, number]) {
+  const rig = new CameraRig(new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900));
+  rig.ground = (x, z) => heightAt(map, x, z); rig.target.set(at[0], 0, at[1]); rig.dist = rig.wantDist = at[2];
+  for (let k = 0; k < 90; k++) rig.update(1 / 60);
+  rig.cam.updateMatrixWorld(); rig.cam.updateProjectionMatrix(); return rig.cam;
+}
+/** share of the first wave that falls in view at 16:9, with towers on the spots the level offers */
+function fallsInView(id: string): { share: number; n: number; towers: number } {
+  const g = new Game(); enrol(g.meta, false); g.newRun(1, { level: id });
+  const l = g.level!, w = g.world, cam = view(g.map, l.look!);
+  const spots = [...l.hints.flatMap((h) => (h.when === 'placing' && h.spot ? [h.spot] : [])), ...(l.sites ?? [])];
+  if (!spots.length) { // open ground: beside the road, a little before the gate, as in the first siege
+    const p = g.map.paths[0].pts, k = Math.floor((p.length / 2) * 0.8), x = p[k * 2], z = p[k * 2 + 1];
+    for (let r = 6; r < 16 && !spots.length; r += 2) for (let a = 0; a < 6.28; a += 0.5) if (g.canPlace(x + Math.cos(a) * r, z + Math.sin(a) * r)) { spots.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); break; }
+  }
+  for (const [k, [x, z]] of spots.entries()) g.placeTower(g.run.blueprints[k % g.run.blueprints.length], x, z);
+  let n = 0, seen = 0; const v = new THREE.Vector3(), push = w.events.push.bind(w.events);
+  w.events.push = (...es) => { for (const e of es) if (e.t === 'death') { v.set(e.x, e.y, e.z).project(cam); n++; if (Math.abs(v.x) < 0.97 && v.y > -0.94 && v.y < 0.86) seen++; } return push(...es); };
+  g.startWave(); for (let t = 0; t < 200 && g.run.phase === 'wave'; t += STEP) g.runSteps(1, STEP);
+  return { share: seen / Math.max(1, n), n, towers: w.towers.length };
+}
+
+test('in every opening battle the first wave falls where the player looks', () => {
+  for (const l of LEVELS) { const r = fallsInView(l.id); assert.ok(r.n > 0 && r.share >= 0.8, `${l.id}: ${Math.round(r.share * 100)}% of ${r.n} fall in view`); }
+});
+
+test('the first siege starts out over the road its first wave takes: from the last bend to where the towers beside it reach', () => {
+  for (let layout = 0; layout < 8; layout++) {
+    const g = new Game(); enrol(g.meta, false); g.newRun(3, { layout }); const at = firstView(g); if (!at) continue;
+    const road = g.map.paths[g.run.plan.lanes.find((q) => q.bodies > 0)!.path], cam = view(g.map, at), q = { x: 0, z: 0, tx: 0, tz: 0 }, v = new THREE.Vector3();
+    for (let d = 30; d <= 58; d += 4) { pathPoint(road, road.length - d, q); v.set(q.x, heightAt(g.map, q.x, q.z), q.z).project(cam); assert.ok(Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95, `layout ${layout}, ${d} m before the gate: ${v.x.toFixed(2)}, ${v.y.toFixed(2)}`); }
+  }
+});

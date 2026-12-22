@@ -151,7 +151,7 @@ export function firstView(g: Game): [number, number, number] | null {
   const lane = gentle(g) && g.run.wave === 0 ? g.run.plan.lanes.find((l) => l.bodies > 0) : undefined, road = lane && g.map.paths[lane.path];
   if (!road) return null;
   const q = pathPoint(road, road.length - 38, { x: 0, z: 0, tx: 0, tz: 0 });
-  return [q.x * 0.5, -43, 66];
+  return [q.x * 0.6, q.z + 4, 74]; // the road a tower there shoots at, not only the ground it stands on (tests/first-view.test.ts)
 }
 export const firstRoads = (wave: number): number => (wave <= 2 ? 1 : wave <= 4 ? 2 : 3);
 /** the tools a first siege hands over before wave n: everything that needs no words, and one that does. Late steps catch up, so nothing is ever skipped */

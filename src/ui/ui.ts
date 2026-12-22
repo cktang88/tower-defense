@@ -846,6 +846,8 @@ export class UI {
     this.tipFor(n, this.mx, this.my);
   }
   private tipWait = 0;
+  /** an explanation is on screen: what is in hand does not lie under it as well */
+  get tipOpen(): boolean { return !this.els.tip.classList.contains('hidden'); }
   /** show the explanation of `el`: after a short rest on it, at once when one is open already; null puts it away */
   private tipFor(el: HTMLElement | null, mx: number, my: number, now = false) {
     const f = this.state.forge;

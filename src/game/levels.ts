@@ -77,7 +77,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'light', name: 'First Light', line: 'Goblins come up the south road. Stop them.', teaches: 'Build and upgrade towers',
     layout: 0, seed: 7, roads: [2], biome: 'barrows', hearts: 20, gold: 200, open: [], parts: P(), rack: [BOLT],
-    look: [0, -42, 68],
+    look: [1, -27, 72],
     waves: [
       { foes: [['goblin', 14, 0, 0, 8]], pay: 60, hp: 1 },
       { foes: [['goblin', 26, 0, 0, 8]], pay: 100, hp: 1 },
@@ -98,7 +98,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'wings', name: 'Black Wings', line: 'Imps fly over your walls, and fire hardly burns them.', teaches: 'Choose what a tower shoots',
     layout: 0, seed: 7, roads: [0, 2], biome: 'barrows', hearts: 20, gold: 190, open: ['upgrade', 'forge', 'lightning'], parts: P('element:lightning'), rack: [BOLT], forge: 'element',
-    look: [0, -43, 66],
+    look: [1, -30, 74],
     waves: [
       { foes: [['goblin', 20, 1, 0, 8]], pay: 100, hp: 1 },
       { foes: [['imp', 14, 0, 0, 8], ['goblin', 10, 1, 0, 8]], pay: 140, hp: 0.7 },
@@ -107,6 +107,7 @@ export const LEVELS: LevelDef[] = [
     hints: [
       { when: 'forge', text: 'Click <b>Lightning</b>. It hits what fire cannot burn.', at: '#modal [data-arg="element:lightning"]' },
       { when: 'forged', text: 'Now take the new tower.', at: '#modal .btn.primary' },
+      { when: 'placing', wave: 1, text: 'Now click open ground beside the <b>road</b>.' },
       { when: 'empty', text: 'Choose a tower. <b>Lightning</b> jumps from enemy to enemy.', at: '[data-act="bp"]' },
       { when: 'rich', wave: 2, text: 'Imps come next. Build a <b>lightning</b> tower near the gate.', at: '[data-act="bp"][data-arg="1"]' },
       { when: 'fight', wave: 2, text: 'Imps shrug off <b>fire</b>. Click one to see what hurts it.' },
@@ -140,7 +141,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'hand', name: 'The Old Mine', line: 'They come far apart, and your lightning dies between them.', teaches: 'Two towers that work together',
     layout: 6, seed: 7, roads: [0], biome: 'barrows', sites: [[-20, -32], [-24, -22], [-32, -36], [-6, -40]], hearts: 20, gold: 300, open: ['upgrade', 'lightning', 'frost', 'tesla'], parts: P('element:lightning', 'element:frost', 'delivery:arc'), rack: [COIL, RIME],
-    look: [-10, -37, 66], show: 'livewire',
+    look: [-15, -31, 72], show: 'livewire',
     waves: [
       { foes: [['goblin', 10, 0, 0, 16], ['skeleton', 4, 0, 0, 16]], pay: 110, hp: 6 },
       { foes: [['goblin', 22, 0, 0, 32], ['skeleton', 8, 0, 0, 32]], pay: 110, hp: 14 },
@@ -218,7 +219,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'fronts', name: 'Three Fronts', line: 'Three roads, and no ground to build on by the eastern one.', teaches: 'Help for a road no tower reaches',
     layout: 0, seed: 7, roads: [0, 1, 2], biome: 'barrows', sites: [[-6, 0], [-6, -8], [-20, -3], [-26, -12]], crystal: [14, -2], hearts: 20, gold: 420, open: ['upgrade', 'cannon', 'lightning'], parts: P('delivery:cannon', 'element:lightning'), rack: [ORB, STORM],
-    look: [-2, -24, 92], show: 'glass',
+    look: [-2, -14, 94], show: 'glass',
     waves: [
       { foes: [['skeleton', 10, 0, 0, 8], ['goblin', 14, 2, 0, 8]], pay: 150, hp: 2 },
       { foes: [['skeleton', 18, 0, 0, 8], ['goblin', 20, 2, 0, 8], ['skeleton', 14, 1, 0, 10]], pay: 170, hp: 1.8, gives: ['militia'] },
@@ -239,7 +240,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'drop', name: 'The Drop', line: 'Too tough to shoot. But they all cross one bridge.', teaches: 'Let the ground do the work',
     layout: 7, seed: 7, roads: [1], biome: 'barrows', sites: [[-8, 0], [8, 34], [-10, -4]], hearts: 20, gold: 420, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
-    look: [0, 17, 74],
+    look: [0, 20, 78],
     waves: [
       { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
       { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 31, gives: ['singularity'], mana: 140 },
@@ -258,7 +259,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'warlord', name: 'The Warlord', line: 'He walks slowly, and one step through the gate is the end. Everything you have, at once.', teaches: 'Beat a Warlord with all you have learnt',
     layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
-    look: [6, -40, 66],
+    look: [4, -30, 77],
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 6 },

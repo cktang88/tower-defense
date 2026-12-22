@@ -5,6 +5,7 @@ import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST,
 import { DELIVERIES } from '../sim/components';
 import { recipeAir, type AirLevel } from '../sim/air';
 import { evolutionOf } from '../game/run';
+import { open } from '../game/stages';
 import { explain } from './forge-explain';
 
 export interface BarTip { ico: string; name: string; key?: string; /** one plain sentence */ what: string; when?: string; cost?: string; /** why it cannot be used now */ no?: string; how?: string }
@@ -65,7 +66,7 @@ export function barTip(g: Game, key: string): BarTip | null {
     const i = Number(key.slice(5)), b = g.run.blueprints[i];
     if (!b) return null;
     const s = g.compile(b);
-    return { ico: 'd-' + b.delivery, name: evolutionOf(b)?.name ?? DELIVERIES[b.delivery].name, key: String(i + 1), what: explain(b).sentence, when: b.delivery === 'prism' ? `Build it near your guns. Reaches ${Math.round(s.range)} m.` : `Reaches ${Math.round(s.range)} m. ${FLY[recipeAir(b, s).level]}`, cost: `${coin(g.towerPrice(b))}. ${g.copyLine(b)}`, no: towerWhy(g, i) || undefined, how: 'Click open ground. F changes how it works.' };
+    return { ico: 'd-' + b.delivery, name: evolutionOf(b)?.name ?? DELIVERIES[b.delivery].name, key: String(i + 1), what: explain(b).sentence, when: b.delivery === 'prism' ? `Build it near your guns. Reaches ${Math.round(s.range)} m.` : `Reaches ${Math.round(s.range)} m. ${FLY[recipeAir(b, s).level]}`, cost: `${coin(g.towerPrice(b))}. ${g.copyLine(b)}`, no: towerWhy(g, i) || undefined, how: `Click open ground.${open(g, 'forge') ? ' F changes how it works.' : ''}` };
   }
   return TOP[key] ?? null;
 }

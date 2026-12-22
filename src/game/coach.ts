@@ -34,6 +34,7 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
     const a = g.abilities.find((q) => powerOpen(g, q.id) && r.mana >= q.cost);
     if (a) return h.arming === a.id ? { text: `<b>${a.name}:</b> click where the crowd is thickest.` } : { text: `You have the mana for <b>${a.name}</b>. Press <kbd>${a.key}</kbd>, then click the crowd.`, at: `[data-arg="${a.id}"]` };
   }
+  if (!w.towers.length && h.placing !== null) return { text: 'Click open ground beside the road with the <b>arrows</b>.' };
   if (!w.towers.length) return { text: 'Choose a <b>tower</b>, then click open ground beside the road with the <b>arrows</b>.', at: '[data-act="bp"]' };
   if (h.placing !== null) return null;
   if (build && r.wave === 0 && !(won('light') && r.plan.lanes.length < 2)) return { text: r.plan.lanes.length > 1 ? 'Build beside another road too, then press <b>Begin wave</b>.' : 'They all come by one road. Build there, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
@@ -87,5 +88,5 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
     }
   };
   const q = l.hints.find(fits);
-  return q ? { text: q.text, at: q.at, spot: q.spot && { x: q.spot[0], z: q.spot[1] } } : null;
+  return q ? { text: q.text, at: q.when === 'empty' && h.placing !== null ? undefined : q.at, spot: q.spot && { x: q.spot[0], z: q.spot[1] } } : null;
 }
