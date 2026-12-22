@@ -184,7 +184,7 @@ export class PatchRenderer {
           col.assign(mix(vec3(0.022, 0.05, 0.005), vec3(0.003, 0.01, 0.002), deep.mul(swell.mul(0.35).add(0.8))));
           col.assign(mix(col, vec3(0.34, 0.46, 0.07).mul(foam.mul(0.8).add(0.3)), froth.mul(0.75)));
           a.assign(mix(float(0.86), float(0.96), deep));
-          g.assign(vec3(0.5, 0.95, 0.03).mul(pow(web, 1.35).mul(0.9).add(lip.mul(0.22))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
+          g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(1.9).add(lip.mul(0.4))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
           g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));

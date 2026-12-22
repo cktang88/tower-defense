@@ -398,7 +398,7 @@ export class StatusFx {
     };
     const sd = (salt: number): number => hash2(i * 7 + 3, salt);
     const big = Hh; // effect counts scale with the rendered height
-    const pk = Hh < 4.5 ? crowd.packed(x, z) : 0, flare = this.flare[i], boom = (0.7 + 0.3 * might) * (1 + 0.8 * flare * flare); // it bursts out when it takes hold
+    const pk = Hh < 4.5 ? crowd.packed(x, z) : 0, flare = this.flare[i], boom = (0.45 + 0.55 * might) * (1 + 0.8 * flare * flare); // it bursts out when it takes hold
     const rich = full || (this.candN < 260 && this.score[i] > 0.02);
 
     // ---- vulnerable / enraged: ground sigils (one sprite: always, at any LOD)

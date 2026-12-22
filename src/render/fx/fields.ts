@@ -332,7 +332,7 @@ export class FieldRenderer {
       const a = rnd() * 6.283, q = R * 0.7 * Math.sqrt(rnd()), v = 0.6 + rnd() * R * 0.8;
       this.pools.alpha.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, Math.cos(a) * v, 4.5 + rnd() * (3 + 2 * might), Math.sin(a) * v, 0.9 + rnd() * 0.4, 0.14 + rnd() * 0.2, 0.08, 13, 0.25, SLIME[0], SLIME[1], SLIME[2], 0.95, ALPHA.DROP, 0.035, y);
     }
-    if (this.flip?.ready) this.flip.add('puff', x, y - 0.2, z, R * (0.55 + 0.25 * k) * (0.75 + 0.25 * might), BILE, 0.75, SLIME, 0, 0.75 + rnd() * 0.25, 0, (rnd() - 0.5) * 0.6);
+    if (this.flip?.ready) this.flip.add('puff', x, y - 0.2, z, R * (0.55 + 0.25 * k) * (0.5 + 0.5 * might), BILE, 0.75, SLIME, 0, 0.75 + rnd() * 0.25, 0, (rnd() - 0.5) * 0.6);
   }
 
   private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
@@ -347,7 +347,7 @@ export class FieldRenderer {
     let px = x + Math.cos(a) * r0, pz = z + Math.sin(a) * r0, py = y; const qx = x + Math.cos(b) * r1, qz = z + Math.sin(b) * r1;
     for (let s = 1; s <= 5; s++) {
       const u = s / 5, j = s < 5 ? 0.5 : 0, nx = x + Math.cos(a) * r0 * (1 - u) + (qx - x) * u + (h(10 + s) - 0.5) * j, nz = z + Math.sin(a) * r0 * (1 - u) + (qz - z) * u + (h(20 + s) - 0.5) * j, ny = y + top * Math.sin(u * Math.PI) ** 0.7 + (h(30 + s) - 0.5) * j;
-      this.put(SFX.ARC, px, py, pz, fract1(seed + s * 0.37), 0.85 * (0.75 + 0.25 * might), 0, on, nx, ny, nz); px = nx; py = ny; pz = nz;
+      this.put(SFX.ARC, px, py, pz, fract1(seed + s * 0.37), 0.85 * (0.5 + 0.5 * might), 0, on, nx, ny, nz); px = nx; py = ny; pz = nz;
     }
     for (let s = 0; s < 3; s++) this.put(SFX.SPARK, qx, y + 0.1, qz, fract1(seed * 3 + s * 0.31), 0.4, 1.2, on, Math.sin(s * 2 + a), 0.8, Math.cos(s * 2 + a));
   }
@@ -378,7 +378,7 @@ export class FieldRenderer {
         st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo, patch: null, env: 0, show: -1 };
         this.state.set(f, st);
         if (f.kind === 'venom') this.gush(f.x, f.y, f.z, f.radius, 1);
-        else if (f.kind === 'burn' && this.flip?.ready) this.flip.add('fire', f.x, f.y - 0.2, f.z, f.radius * 0.95 * (0.7 + 0.3 * might), LOOK.fire.smoke, 0.6, LOOK.fire.body, 1, 1, 0, 0);
+        else if (f.kind === 'burn' && this.flip?.ready) this.flip.add('fire', f.x, f.y - 0.2, f.z, f.radius * 0.95 * (0.45 + 0.55 * might), LOOK.fire.smoke, 0.6, LOOK.fire.body, 1, 1, 0, 0);
         else if (f.kind === 'ice') this.erupt(f.x, f.y, f.z, f.radius * 0.8, Math.round(8 * might), time, P.ground);
       }
       st.lastLife = f.life; st.seen = this.frameNo;
@@ -401,7 +401,7 @@ export class FieldRenderer {
     groundAir.add?.(this.air); this.air.sheets = B < 0.5 ? 2 : 3; this.air.end();
 
     // flames and crystals stand on fixed spots, mostly along the edge
-    const wild = 0.7 + 0.3 * might, F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
+    const wild = 0.45 + 0.55 * might, F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
     const real = flipOn.value > 0.5; // recorded fire moves by itself and has a shape worth its size
     for (const q of sites(kept, GROUND.BURN, 1.5, 0.7, real ? 0.36 : 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
       stand(q);
@@ -421,7 +421,7 @@ export class FieldRenderer {
 
     for (const q of sites(kept, GROUND.VENOM, 0.95, 0.95, 0.62, Math.round(MAX_BUBBLES * 0.7 * Math.max(0.35, B)), this.spots)) {
       stand(q);
-      const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * (0.7 + 0.3 * might);
+      const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * (0.45 + 0.55 * might);
       this.boil.add(BOIL.GROUND, q.x, q.y - 0.06, q.z, r, q.h, huge ? 0.36 : 0.5 + h2 * 0.45, q.env);
       if (h3 < 0.3 * might) this.boil.add(BOIL.RISE, q.x + h2 - 0.5, q.y + 0.4, q.z + h3 - 0.5, 0.09 + 0.12 * h2, h2, 0.3 + h2 * 0.2, q.env, 0, 1, 0, 2.6 + 1.6 * h3);
     }
@@ -498,7 +498,9 @@ export class FieldRenderer {
           });
           break;
         case 'venom':
-          rise(R * 0.22 * might, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35)); // now and then the pool throws up a gout
+          // acid light stands over it in shafts that wander
+          for (let i = 0, n = Math.round(3 + R * 0.6); i < n && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 2.4 + seed * 6 + Math.sin(time * 0.5 + i) * 0.5, r = R * (0.25 + 0.6 * h); this.put(SFX.BEAM, f.x + Math.cos(a) * r, gy, f.z + Math.sin(a) * r, h, R * 0.75, (2 + 1.8 * h) * wild, 0.9 * env, 0.3, 0.72, 0.015); }
+          rise(R * 0.5 * might, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35)); // now and then the pool throws up a gout
           break;
         case 'static': // bolts leap over it from edge to edge
           if (own.under) break;

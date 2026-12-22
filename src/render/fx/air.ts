@@ -27,7 +27,7 @@ const KINDS = 9, SIDE = 200, HALF = SIDE / 2, TILE = 4, TILES = SIDE / TILE;
 const OUT = 1, SPAN = 6, UNIT = 255 / SPAN;
 /** height of the dome over a wide field in metres, how far from the border it is full, how much it heaves; what is not here has no weather */
 const SHAPE: Record<number, [number, number, number]> = {
-  [AIR.BURN]: [3.6, 1.7, 0.6], [AIR.ICE]: [0.9, 1.1, 0.3], [AIR.STATIC]: [3, 1.9, 0.3], [AIR.GRAVITY]: [2.9, 2.8, 0.2], [AIR.VENOM]: [1.8, 1.6, 0.4],
+  [AIR.BURN]: [3.6, 1.7, 0.6], [AIR.ICE]: [0.9, 1.1, 0.3], [AIR.STATIC]: [3, 1.9, 0.3], [AIR.GRAVITY]: [2.9, 2.8, 0.2], [AIR.VENOM]: [2.3, 1.7, 0.55],
   [AIR.ARCANE]: [2.6, 1.6, 0.3], [AIR.GOLD]: [1.5, 1.5, 0.3], [AIR.STEAM]: [3.8, 1.6, 0.8], [AIR.CENSER]: [2.2, 1.6, 0.5],
 };
 /**
@@ -40,7 +40,7 @@ const LOOKS: Look[] = [
   { dark: [0.16, 0.3, 0.44], low: [0.5, 0.66, 0.8], high: [0.85, 0.93, 1], glow: [0.03, 0.1, 0.16], cover: [0.56, 0.4], thin: [0.3, 0.66], flow: 1.5 }, // cold fog that runs off
   { dark: [0.008, 0.012, 0.04], low: [0.05, 0.07, 0.2], high: [0.1, 0.13, 0.3], glow: [0.3, 0.5, 2], cover: [0.42, 0.34], thin: [0.3, 0.66], flow: 0.4 }, // a small storm cloud, lit from inside
   { dark: [0.002, 0, 0.006], low: [0.05, 0.02, 0.11], high: [0.1, 0.05, 0.2], glow: [0.5, 0.16, 1.5], cover: [0.72, 0.4], thin: [0.2, 0.66], flow: -1.7 }, // drawn round and in
-  { dark: [0.006, 0.014, 0.004], low: [0.045, 0.075, 0.022], high: [0.17, 0.22, 0.085], glow: [0.2, 0.42, 0.01], cover: [0.6, 0.5], thin: [0.34, 0.62], flow: 1.8 }, // murky, torn, runs off low: the pool under it is what shines
+  { dark: [0.006, 0.014, 0.004], low: [0.045, 0.075, 0.022], high: [0.17, 0.22, 0.085], glow: [0.62, 1.25, 0.03], cover: [0.6, 0.5], thin: [0.34, 0.62], flow: 1.8 }, // murky, torn, runs off low: the pool under it is what shines
   { dark: [0.03, 0.004, 0.06], low: [0.2, 0.05, 0.32], high: [0.4, 0.14, 0.5], glow: [1, 0.25, 1.6], cover: [0.4, 0.26], thin: [0.35, 0.7], flow: -0.5 },
   { dark: [0.1, 0.045, 0.004], low: [0.55, 0.32, 0.04], high: [0.95, 0.68, 0.18], glow: [1.3, 0.7, 0.08], cover: [0.4, 0.3], thin: [0.3, 0.66], flow: 0.5 },
   { dark: [0.3, 0.36, 0.42], low: [0.7, 0.76, 0.8], high: [0.95, 0.98, 1], glow: [0.03, 0.05, 0.06], cover: [0.55, 0.66], thin: [0.12, 0.45], flow: 1 },

@@ -212,7 +212,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         const r1 = float(1).sub(abs(sn(xz.mul(0.75).add(vec2(T.mul(0.13), l1.y.mul(0.5)))).x)), r2 = float(1).sub(abs(sn(xz.mul(1.1).sub(vec2(T.mul(0.1), T.mul(0.12)))).x));
         const web = pow(saturate(r1.mul(r2)), 9);
         col.assign(mix(col, mix(vec3(0.03, 0.06, 0.006), vec3(0.004, 0.012, 0.003), deep), m.mul(0.96)));
-        emi.addAssign(vec3(0.5, 0.95, 0.03).mul(web.mul(0.6).add(pow(lip, 2).mul(0.3))).mul(m));
+        emi.addAssign(vec3(0.5, 0.95, 0.03).mul(web.mul(1.5).add(pow(lip, 2).mul(0.45))).mul(m));
         rough.assign(mix(rough, float(0.08), m));
         nrm.assign(nrm.add(vec3(l1.y.mul(0.22).add(l2.y.mul(0.22)), 0, l1.x.mul(0.22).add(l2.x.mul(0.22))).mul(m)).normalize());
       });

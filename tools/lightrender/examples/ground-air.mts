@@ -25,9 +25,10 @@ export default async (THREE: typeof T) => {
   const el: any = new ElementFx(engine); el.attach(horde); el.setWorld(map);
   const fx: any = new FxRenderer(engine); fx.groundAt = y; if (fx.flip) fx.flip.ready = true;
   const spots: [number, number, number][] = [[-7, 0, 3.4], [-3, 2, 3], [5.5, -4, 2.8]], fields: any[] = [];
+  const each = Number(process.env.EACH ?? 6);
   if (process.env.FOES !== '0') {
     const put = (k: string, x: number, z: number, yaw: number) => { const n = w.eCount; w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === k), 0, 0, 1e3, 40); w.eX[n] = tx + x; w.eZ[n] = tz + z; w.eY[n] = y(tx + x, tz + z); w.eYaw[n] = yaw; };
-    for (const [sx, sz, r] of spots) for (let i = 0; i < 6; i++) { const b = i * 2.4 + sx, q = r * 0.85 * Math.sqrt((i + 0.5) / 6); put(i === 0 ? 'ogre' : i % 3 === 1 ? 'orc' : i % 3 === 2 ? 'skeleton' : 'goblin', sx + Math.cos(b) * q, sz + Math.sin(b) * q, 0.4 + i * 0.3); }
+    for (const [sx, sz, r] of spots) for (let i = 0; i < each; i++) { const b = i * 2.4 + sx, q = r * 0.85 * Math.sqrt((i + 0.5) / each); put(i === 0 ? 'ogre' : i % 3 === 1 ? 'orc' : i % 3 === 2 ? 'skeleton' : 'goblin', sx + Math.cos(b) * q, sz + Math.sin(b) * q, 0.4 + i * 0.3); }
     for (let i = 0; i < 9; i++) put(i % 2 ? 'goblin' : 'orc', 5 + (i % 3) * 1.7, 5 + Math.floor(i / 3) * 1.6, 0.6); // a pack on sick ground
   }
   const START = 20, STATUS: Record<string, [string, number][]> = { venom: [['ePoison', stack], ['ePoisonT', 3]], burn: [['eBurn', stack * 0.6]], static: [['eShock', 0.5 + stack * 0.2]], ice: [['eChill', stack]], singularity: [['eGrav', 2]], arcane: [], gold: [] };
