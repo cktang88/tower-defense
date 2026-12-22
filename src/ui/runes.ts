@@ -73,10 +73,11 @@ export function trayHTML(g: Game): string {
   const key = g.fresh; if (!key || g.run.phase === 'draft') return '';
   const core = coreOf(key), weapon = key.startsWith('delivery:'), used = runeState.undo?.label === key;
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
-  const room = weapon ? 0 : markedTowers(g).size, name = esc(runeName(key));
-  const say = weapon ? `${name} is a weapon: put it in a blueprint` : !g.world.towers.length ? `Build a tower for ${name} first` : room ? `Put ${name} in a tower` : g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its modifier')) ? `Your towers are full: click one to swap ${name} in` : `None of your towers can take ${name} now`;
+  const room = weapon ? 0 : markedTowers(g).size, name = esc(key.startsWith('element:') ? `the ${runeName(key)} rune` : runeName(key));
+  const full = !room && !weapon && g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its modifier'));
+  const say = weapon ? `${name} is a new weapon` : used ? `${name.replace(/^t/, 'T')} is in` : !g.world.towers.length ? `Build a tower for ${name}` : room ? `Click a tower to put in ${name}` : full ? `Click a tower to swap in ${name}` : `No tower can take ${name} yet`;
   return `<span class="ft-pic" data-tip="${core ? `ks:${core.id}` : `part:${key}`}">${runeTile(key, g.world.towers[0])}</span><b class="ft-say">${say}</b>
-      <span class="btnrow">${undoHTML(g)}${core || (!weapon && !used && room) ? '' : '<button class="btn small" data-act="fitbp">Add to a blueprint</button>'}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Keep for later'}</button></span>`;
+      <span class="btnrow">${used ? undoHTML(g) : ''}${weapon ? '<button class="btn small" data-act="fitbp">Add to a blueprint</button>' : ''}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Later'}</button></span>`;
 }
 
 /** for main.ts: which towers glow, and the label at the cursor over one of them */
