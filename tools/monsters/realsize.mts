@@ -29,6 +29,7 @@ export default async (THREE: typeof T) => {
   const mainCam = new THREE.PerspectiveCamera(); const md = Number(process.env.MAIN ?? 62); mainCam.position.set(0, Math.sin(.98) * md, Math.cos(.98) * md);
   const horde = new HordeRenderer({ scene, camera: process.env.MAIN ? mainCam : camera, quality: 'high' } as any, { assets: false });
   (horde as any).setBiome(biome);
+  if (process.env.FARSIZE) horde.farSize = Number(process.env.FARSIZE); // FARSIZE=99 forces the far-crowd mesh, to look at it up close
   const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
   const a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim);
   const N = MAX_ENEMIES, f32 = () => new Float32Array(N), u8 = () => new Uint8Array(N);
