@@ -206,6 +206,11 @@ export default function juggernaut(opt = {}) {
     P.cap(mx([0.44, 0.86, 0.32], s), mx([0.44, 0.92, 0.44], s), 0.04, 0.008, { bone: `calf_${sd}`, mat: ironDk }),
     ...[-1, 1].map((k) => P.sphere(mx([0.455 + k * 0.15, 0.66, 0.14], s), 0.022, { bone: `calf_${sd}`, mat: brass })),
   ]);
+  if (opt.hero) plates.pair((s, sd) => { // knee cops up close: a banded rim, a raised cross and rivets
+    const c = mx([0.44, 0.86, 0.24], s), Rk = eul(0.2, 0, 0), b0 = { bone: `calf_${sd}`, mat: iron }, on = (u, v, l = 0) => { const w = Math.sqrt(Math.max(0, 1 - u * u - v * v)), q = [u * (0.17 + l), v * (0.16 + l), w * (0.1 + l)]; return add(c, [q[0], Rk[4] * q[1] + Rk[5] * q[2], Rk[7] * q[1] + Rk[8] * q[2]]); };
+    const ring = Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return on(Math.cos(a) * 0.93, Math.sin(a) * 0.93); }), bar = (f) => chain(Array.from({ length: 9 }, (_, i) => f((i / 8 - 0.5) * 1.7)), 0.0125, 0.0125, { ...b0, k: 0.006 });
+    return [chain(ring, 0.019, 0.019, { ...b0, mat: padM, k: 0.004 }), bar((t) => on(t, 0)), bar((t) => on(0, t)), ...Array.from({ length: 10 }, (_, i) => { const a = ((i + 0.5) / 10) * Math.PI * 2; return P.sphere(on(Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.003), 0.0135, { ...b0, mat: brass }); })];
+  });
   // war girth: leather belt with iron rings, chain swag across the belly
   plates.add(P.torus([0, 1.6, -0.2], 1, 0.06, eul(-0.25, 0, 0), { bone: 'pelvis', mat: leather }, [0.54, 0.48]));
   plates.pair((s) => P.torus([s * 0.4, 1.59, 0.18], 1, 0.025, eul(0, s * 0.6, 0), { bone: 'pelvis', mat: iron }, [0.08, 0.08]));
