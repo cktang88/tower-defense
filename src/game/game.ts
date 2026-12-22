@@ -196,7 +196,7 @@ export class Game {
     this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
-    if (this.run.keystoneFinds > 0) this.offerKeystone();
+    if (this.run.keystoneFinds > 0 && !opts.idle) this.offerKeystone(); // a world to look at offers nothing: it would use up a won Keystone's promise to come first
     if (!slow && !level) while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
     if (opts.startWave && opts.startWave > 1) {
       this.run.wave = opts.startWave - 1;

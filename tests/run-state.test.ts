@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
+const { prog } = await import('../src/game/meta');
 type G = InstanceType<typeof Game>;
 
 const fresh = (seed = 5) => { for (const k in store) delete store[k]; const g = new Game(); g.newRun(seed); return g; };
@@ -85,4 +86,13 @@ test('going on after the win does not pay the same Essence again', () => {
   assert.ok(won >= 150);
   g.continueEndless(); g.startWave(); g.world.lives = 0; g.update(0.05);
   assert.equal(g.run.phase, 'defeat'); assert.equal(g.meta.essence, won);
+});
+
+test('the world behind the title and a run coming back use up nothing', () => {
+  const g = fresh(), p = prog(g.meta);
+  p.keepsakes = ['locket']; p.equipped = ['locket']; p.keystones.push('usury'); p.fresh = ['usury']; const seen = [...p.seenKeystones];
+  g.newRun(9, { idle: true });
+  assert.deepEqual(p.fresh, ['usury']); assert.deepEqual(p.seenKeystones, seen);
+  g.newRun(9);
+  assert.ok(g.run.keystoneOffer!.includes('usury')); assert.deepEqual(p.fresh, []);
 });
