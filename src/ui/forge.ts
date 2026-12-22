@@ -88,7 +88,7 @@ export function suggest(g: Game, r: Recipe, tab: ForgeTab): Map<string, string> 
   for (const [cat, ids] of cats) for (const id of ids) {
     const key = partKey(cat, id); if (!g.run.unlocked.has(key)) continue;
     if (g.unseen.has(key) || g.fresh === key) out.set(key, 'New');
-    else if (flyers && r.delivery !== id && partAir('delivery', id, r)?.level === 'yes') out.set(key, 'Hits the flyers coming');
+    else if (flyers && r.delivery !== id && partAir('delivery', id, r)?.level === 'yes') out.set(key, 'Hits flyers');
   }
   return out;
 }

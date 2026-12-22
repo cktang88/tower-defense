@@ -123,6 +123,7 @@
 .fg-cost.bad { color: var(--bad); }
 #forge .btn .coin { margin: 0 2px 0 5px; }
 .fg-pick .fg-cards:not(.c4, .aim, .all) .fg-card { min-height: 92px; } .fg-pick .fg-cards:not(.c4, .aim, .all) .art { width: 64px; height: 64px; } .fg-pick .fg-cards:not(.c4, .aim, .all) .art .tw { width: 64px; height: 64px; }
+.fg-pick .fg-cards:not(.c4, .aim, .all) .t small, .fg-pick .fg-cards:not(.c4, .aim, .all) .c { font-size: 14px; line-height: 1.25; white-space: nowrap; } /* one line each: a second one pushed the name up under the label */
 .fg-find { margin-top: 5px; padding: 3px 9px; } .fg-find > span { width: 34px; height: 34px; } .fg-find > span .gi { width: 28px; height: 28px; } .fg-find > span .tw { width: 32px; height: 32px; }
 .fg-cards.all .fg-card { min-height: 68px; border-width: 10px; } .fg-cards.all .art { width: 58px; height: 58px; } .fg-cards.all .art .tw { width: 58px; height: 58px; } .fg-cards.aim .fg-card { min-height: 55px; }
 

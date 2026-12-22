@@ -33,6 +33,7 @@ test('skin, gear, armour, champions and shield-walls together stop at most 80%, 
     const { w, y, put, t, wall } = field(d);
     for (let type = 0; type < ENEMY_TYPES.length; type++) for (const affix of AFFIXES) for (const gear of GEAR) {
       const i = put(type, 41.5, gear, affix);
+      t.prey = [w.eSerial[i]]; // a harpoon is aimed at it: whoever it was not aimed at shares a small part (World.stray)
       w.eAir[i] = 0; w.eGround[i] = 5; w.eBuried[i] = 0; // flyers too: brought down, where a wall can cover them
       w.countCrowd(0); w.rebuildGrid(); w.drain(); w.guardFx = 0;
       for (const el of ALL_ELEMENTS) for (const how of ['hit', 'dot', 'blast'] as const) {
