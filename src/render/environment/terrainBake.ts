@@ -17,22 +17,34 @@ export interface BakeJob {
   geo: THREE.BufferGeometry; style: BiomeStyle; seed: number; hubs: Hub[];
   /** half the side of the square that is painted, metres */
   half: number;
-  /** pixels along a side of `look`; `form` has half as many */
+  /** pixels along a side of `look`; `form` has half as many. Less on a card that would take seconds over it */
   size: number;
-  tile: number;
+  /** most tiles sent to the card before waiting for it: 1 beside a battle */
+  burst: number;
+}
+/** the whole painting should not take longer than about this, ms */
+const PATIENCE = 2500;
+
+/** when the card has finished everything it was given (no promise if there is no way to tell) */
+function cardDone(r: THREE.WebGPURenderer): Promise<unknown> {
+  const b = r.backend as N;
+  if (b.device?.queue) return b.device.queue.onSubmittedWorkDone();
+  const gl = b.gl as WebGL2RenderingContext | undefined, sync = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!gl || !sync) return Promise.resolve();
+  gl.flush();
+  return new Promise<void>((ok) => { const look = (): void => { if (gl.isContextLost() || gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED) { gl.deleteSync(sync); ok(); } else setTimeout(look, 3); }; setTimeout(look, 0); });
 }
 
-/** Yields between tiles, and a promise while the shader is built. */
+/** Yields promises: while the shader is built, and until the card has caught up after every few tiles, so the page never freezes. */
 export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, BakedGround, any> {
   const r = engine.renderer;
-  const scratch = new THREE.RenderTarget(o.tile, o.tile, { type: THREE.UnsignedByteType, count: 2 });
+  const scratch = new THREE.RenderTarget(256, 256, { type: THREE.UnsignedByteType, count: 2 });
   for (const t of scratch.textures) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }
   const make = (size: number): THREE.RenderTarget => {
     const t = new THREE.RenderTarget(size, size, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     t.texture.anisotropy = 4;
     return t;
   };
-  const look = make(o.size), form = make(o.size / 2);
   // ---- the ground from above
   const g = groundNodes(o.style, o.seed, o.hubs, float(55)), mat = new THREE.MeshBasicNodeMaterial();
   mat.name = 'terrain-paint'; mat.fog = false; mat.blending = THREE.NoBlending;
@@ -40,9 +52,14 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     vec4(g.color.clamp(0, 1).sqrt(), g.road.clamp(0, 1)),
     vec4(g.normal.x.mul(0.5).add(0.5), g.normal.z.mul(0.5).add(0.5), g.heat.sqrt(), (attribute('aMisc', 'vec4') as N).x),
   );
-  const scene = new THREE.Scene(), mesh = new THREE.Mesh(o.geo, mat), n = o.size / o.tile, w = (o.half * 2) / n;
+  const scene = new THREE.Scene(), mesh = new THREE.Mesh(o.geo, mat), aim = (x: number, z: number, n: number): void => {
+    const w = (o.half * 2) / n;
+    cam.left = cam.bottom = -w / 2; cam.right = cam.top = w / 2; cam.updateProjectionMatrix();
+    cam.position.set(-o.half + (x + 0.5) * w, 500, -o.half + (z + 0.5) * w);
+    cam.lookAt(cam.position.x, 0, cam.position.z); cam.updateMatrixWorld();
+  };
   mesh.frustumCulled = false; scene.add(mesh);
-  const cam = new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 1, 900);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900);
   cam.up.set(0, 0, -1);
   // ---- a tile onto its place in the big pictures
   const sheet = new THREE.Scene(), flat = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
@@ -52,7 +69,7 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     (m as N).fragmentNode = texture(t, vec2((uv() as N).x, (uv() as N).y.oneMinus()));
     return m;
   });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(1 / n, 1 / n), copies[0]);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(), copies[0]);
   quad.frustumCulled = false; sheet.add(quad);
   /** use the renderer and leave it as it was */
   const aside = <T>(target: THREE.RenderTarget, clear: boolean, f: () => T): T => {
@@ -60,23 +77,44 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     r.setRenderTarget(target); r.setMRT(null); r.autoClear = clear;
     try { return f(); } finally { r.setRenderTarget(was[0]); r.setMRT(was[1]); r.autoClear = was[2]; }
   };
+  let look: THREE.RenderTarget | null = null, form: THREE.RenderTarget | null = null;
   try {
     yield aside(scratch, true, () => r.compileAsync(scene, cam));
+    // How fast is this card? One tile, one more, then five: the difference leaves out the time it takes to answer at all
+    let size = o.size, tile = 256; const t: number[] = [];
+    for (const many of [1, 1, 5]) {
+      const from = performance.now();
+      for (let k = 0; k < many; k++) { aim(k, k, size / tile); aside(scratch, true, () => r.render(scene, cam)); }
+      yield cardDone(r); t.push(performance.now() - from);
+      if (t[t.length - 1] > 400) { t[1] = 0; t[2] = t[0] * 4; break; } // slow enough to know
+    }
+    const ms = Math.max(0, t[2] - t[1]) / 4;
+    while (ms * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
+    if (ms < 40) scratch.setSize(tile = 512, tile); // big tiles only where a small one was quick
+    look = make(size); form = make(size / 2);
+    const n = size / tile, big = [look, form];
+    quad.scale.set(1 / n, 1 / n, 1);
+    let burst = 1, sent = 0;
     for (let k = 0; k < n * n; k++) {
       const x = k % n, z = Math.floor(k / n);
-      cam.position.set(-o.half + (x + 0.5) * w, 500, -o.half + (z + 0.5) * w);
-      cam.lookAt(cam.position.x, 0, cam.position.z); cam.updateMatrixWorld();
+      aim(x, z, n);
       aside(scratch, true, () => r.render(scene, cam));
       quad.position.set((x + 0.5) / n, 1 - (z + 0.5) / n, 0);
-      [look, form].forEach((t, i) => {
+      big.forEach((t, i) => {
         t.texture.generateMipmaps = k === 0 || k === n * n - 1; // the first time makes room for them, the last time fills them
         quad.material = copies[i];
         aside(t, k === 0, () => r.render(sheet, flat));
       });
-      yield;
+      if (++sent < burst && k < n * n - 1) continue;
+      const t = performance.now();
+      yield cardDone(r);
+      const took = performance.now() - t;
+      burst = took < 16 ? Math.min(o.burst, burst * 2) : took > 60 ? Math.max(1, burst >> 1) : burst; sent = 0;
+      yield; // the loading bar moves
     }
-  } catch (e) { look.dispose(); form.dispose(); throw e; } finally {
+  } catch (e) { look?.dispose(); form?.dispose(); throw e; } finally {
     scratch.dispose(); mat.dispose(); quad.geometry.dispose(); for (const c of copies) c.dispose();
   }
-  return { look: look.texture, form: form.texture, dispose() { look.dispose(); form.dispose(); } };
+  const a = look!, b = form!;
+  return { look: a.texture, form: b.texture, dispose() { a.dispose(); b.dispose(); } };
 }

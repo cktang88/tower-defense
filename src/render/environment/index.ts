@@ -83,7 +83,7 @@ function* sharedJob(map: MapData): Generator<void, Shared> {
 }
 
 /** yields the name of the part it goes on to */
-/** `bake`: tile size for painting the ground ahead, 0: it is worked out live */
+/** `bake`: paint the ground ahead, this many tiles at a time; 0: it is worked out live */
 function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: number, files: Set<string>): Generator<unknown, Omit<Built, 'files'>, any> {
   const S = BIOMES[map.biome] || BIOMES.barrows;
   const objects: THREE.Object3D[] = [];
@@ -102,7 +102,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     try {
       requestGround(S.id);
       for (const t of surfaceTextures(files)) yield textureReady(t);
-      const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, tile: bake };
+      const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, burst: bake };
       baked.push(yield* bakeGround(engine, { ...common, geo: tGeo, half: MAP_HALF, size: 4096 * k }));
       baked.push(yield* bakeGround(engine, { ...common, geo: skirtGeo, half: SKIRT_HALF, size: 2048 * k }));
       tMat = buildBakedMaterial(S, baked[0].look, baked[0].form, MAP_HALF); sMat = buildBakedMaterial(S, baked[1].look, baked[1].form, SKIRT_HALF);
@@ -217,11 +217,11 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
   const group = new THREE.Group();
   group.name = 'environment';
   const shared = yield* sharedJob(map);
-  const make = function* (biome: BiomeId, tile: number): Generator<unknown, Built, any> {
+  const make = function* (biome: BiomeId, burst: number): Generator<unknown, Built, any> {
     const files = new Set<string>();
-    return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared, tile, files), files)), files };
+    return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared, burst, files), files)), files };
   };
-  let cur = yield* make(map.biome, bake ? 1024 : 0), curBiome: BiomeId = map.biome;
+  let cur = yield* make(map.biome, bake ? 8 : 0), curBiome: BiomeId = map.biome;
   let next: { biome: BiomeId; built: Built } | null = null;
   const cleared: [number, number, number][] = [];
   const bridgeState: [number, number][] = [];
@@ -273,7 +273,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
     *prepareJob(b: BiomeId): Generator<unknown, void, any> {
       if (b === curBiome || next?.biome === b) return;
       if (next) { const old = next.built; next = null; old.dispose(); releaseSurfaces([cur.files]); }
-      const built = yield* make(b, bake ? 512 : 0); // small tiles: this runs beside a battle
+      const built = yield* make(b, bake ? 1 : 0); // this runs beside a battle
       if (gone || b === curBiome) built.dispose(); else next = { biome: b, built };
     },
     setBiome(b: BiomeId) {

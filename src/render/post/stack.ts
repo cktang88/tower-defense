@@ -2,16 +2,15 @@
 //
 //   scene pass (MRT: output, mask{ink, lit}; one sample)
 //     -> Ultra only: GTAO (half res, depth-reconstructed normals) -> denoise (half res)
-//     -> HDR composite: AO, background
-//        recession / actor boost, distance haze, actor ink edges
-//     -> rollshade "look" (shockwaves, zoom, chroma) + bloom + finish (flash, impact frames, vignette)
-//     -> ACES (renderOutput) -> display grade (lift / gamma / gain / S-curve) -> FXAA
+//     -> bloom (from a quarter of the resolution down)
+//     -> one pass: shockwaves, zoom and chroma while they last, AO, background recession / actor boost, distance haze, ink
+//        edges, bloom, flash, vignette, ACES, display grade (lift / gamma / gain / S-curve) -> 8 bits
+//     -> FXAA
 //
-// When rollshade's post is available we keep its feel effects by rebuilding its pipelines around
-// our composite (its scene pass is swapped for ours); otherwise we run our own bloom + vignette.
+// rollshade's feel effects keep running: its post object holds their uniforms, and its pipelines are swapped for ours.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step,
+  Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, select,
   pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -45,6 +44,7 @@ const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
 export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
+  private feel: N = null; // rollshade's post, whose clocks we read
   private aoNode: N = null;
   private aoBlur: N = null; private aoOn = true;
   private u = {
@@ -54,7 +54,7 @@ export class PostStack {
     lift: uniform(new THREE.Color()), gamma: uniform(1), gain: uniform(new THREE.Vector3(1, 1, 1)), contrast: uniform(0.2),
     bgSat: uniform(0.8), bgGain: uniform(0.9), actorSat: uniform(1.1), actorGain: uniform(1.08),
     hazeNear: uniform(85), hazeFar: uniform(320), haze: uniform(0.4), ao: uniform(0.85),
-    vignette: uniform(0),
+    waves: uniform(0),
   };
   /** live tuning hook (window.app.engine.post.debug) */
   debug = { ink: 1, ao: 1, grade: 1 };
@@ -101,96 +101,95 @@ export class PostStack {
     this.aoBlur = aoTex;
     const D = this.debugU;
 
-    // ---- HDR composite
-    const composite: N = Fn(() => {
-      const st: N = uv();
-      const d: N = depth.sample(st).r.toVar();
-      const m: N = mask.sample(st).toVar();
-      const actor: N = smoothstep(0.02, 0.25, m.r).toVar();
-      const c: N = color.sample(st).rgb.toVar();
-      const sky: N = step(0.99999, d);
+    // ---- one full-screen pass from the scene to the finished picture, and one more to smooth its edges.
+    // rollshade's own post keeps the clocks of its shockwaves, flashes and so on; only its passes are replaced.
+    const feel: N = (fx as N)?.post, X: N = feel?.waveU ? feel : {
+      waveU: null, zoomAmount: uniform(0), zoomCenter: uniform(new THREE.Vector2(0.5, 0.5)), chroma: uniform(0), frameMode: uniform(0),
+      flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
+    };
+    const glow: N = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
+    glow.setResolutionScale(q.bloomScale);
+    const read = (t: N, at: N): N => t.sample(at).level(0); // allowed inside branches, and there are no smaller levels anyway
+    // (three writes a depth read with a level wrongly for WebGL2, where a plain one is allowed)
+    const gl = !!(renderer.backend as N).isWebGLBackend, readDepth = (at: N): N => (gl ? depth.sample(at) : read(depth, at)).r;
+    const curve = renderer.toneMapping, space = renderer.outputColorSpace; // read now: both are switched off while the passes are built
+    const picture: N = Fn(() => {
+      const st: N = uv().toVar();
+      // every branch here is on a uniform: what is not happening is not worked out
+      if (X.waveU) If(u.waves.greaterThan(0), () => { // shockwaves bend the picture
+        const off: N = vec2(0).toVar();
+        for (let i = 0; i < X.waveData.length; i++) {
+          const w: N = X.waveU.element(i), dv: N = st.sub(w.xy).mul(vec2(X.aspect, 1)), x: N = length(dv).sub(w.z).div(max(w.z.mul(0.35), 0.01));
+          off.addAssign(normalize(dv.add(1e-5)).mul(exp(x.mul(x).negate())).mul(w.w).div(vec2(X.aspect, 1)));
+        }
+        st.subAssign(off);
+      });
+      const c: N = read(color, st).rgb.toVar(), d: N = readDepth(st).toVar(), m: N = read(mask, st).toVar();
+      If(X.zoomAmount.greaterThan(0.002), () => { // a rush towards the blow
+        const dir: N = st.sub(X.zoomCenter);
+        for (let i = 1; i < 8; i++) c.addAssign(read(color, st.sub(dir.mul(X.zoomAmount.mul(i / 7)))).rgb);
+        c.divAssign(8);
+      });
+      If(X.chroma.greaterThan(0.003), () => { // 0.002 is its resting value
+        const ca: N = st.sub(0.5).mul(X.chroma);
+        c.assign(vec3(read(color, st.add(ca)).r, c.g, read(color, st.sub(ca)).b));
+      });
+      const actor: N = smoothstep(0.02, 0.25, m.r).toVar(), land: N = step(d, 0.99999).toVar();
 
       // contact shading, left off things that glow by themselves (brighter than lit ground gets) and unlit draws
       if (aoTex) {
-        const glow: N = smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b)));
-        c.mulAssign(mix(float(1), aoTex.sample(st).r, u.ao.mul(m.g).mul(D.ao).mul(sky.oneMinus()).mul(glow.oneMinus())));
+        const bright: N = smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b)));
+        c.mulAssign(mix(float(1), read(aoTex, st).r, u.ao.mul(m.g).mul(D.ao).mul(land).mul(bright.oneMinus())));
       }
 
-      const dist: N = perspectiveDepthToViewZ(d, u.near, u.far).negate().toVar(), zP: N = dist;
-
-      // ---- readability grade: world recedes, actors pop, road stays clear
-      const lum: N = luma(c);
-      const sat: N = mix(u.bgSat, u.actorSat, actor);
-      const gain: N = mix(u.bgGain, u.actorGain, actor);
-      const graded: N = mix(vec3(lum), c, sat).mul(gain).max(vec3(0));
-      c.assign(mix(c, graded, D.grade.mul(sky.oneMinus())));
+      // ---- readability grade: world recedes, actors pop
+      c.assign(mix(c, mix(vec3(luma(c)), c, mix(u.bgSat, u.actorSat, actor)).mul(mix(u.bgGain, u.actorGain, actor)).max(vec3(0)), D.grade.mul(land)));
 
       // ---- aerial perspective: far ground loses saturation and contrast toward the fog colour
-      const h: N = smoothstep(u.hazeNear, u.hazeFar, dist).mul(u.haze).mul(float(1).sub(actor.mul(0.75))).mul(sky.oneMinus());
-      const lum2: N = luma(c);
-      c.assign(mix(c, mix(vec3(lum2), u.fog.mul(lum2.mul(0.6).add(0.4)), 0.65), h));
+      const dist: N = perspectiveDepthToViewZ(d, u.near, u.far).negate().toVar();
+      const h: N = smoothstep(u.hazeNear, u.hazeFar, dist).mul(u.haze).mul(float(1).sub(actor.mul(0.75))).mul(land), l2: N = luma(c);
+      c.assign(mix(c, mix(vec3(l2), u.fog.mul(l2.mul(0.6).add(0.4)), 0.65), h));
 
       // ---- ink: dark silhouette on the outside of actors (and where an actor overlaps a farther one)
-      const edge: N = float(0).toVar();
-      const offs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
-      for (const [ox, oy] of offs) {
-        const so: N = st.add(u.pixel.mul(vec2(ox, oy)).mul(u.inkPx));
-        const mN: N = mask.sample(so).r;
-        const zN: N = perspectiveDepthToViewZ(depth.sample(so).r, u.near, u.far).negate();
-        const nearer: N = step(zN, zP.sub(zP.mul(0.008).add(0.12)));
-        edge.assign(max(edge, smoothstep(0.02, 0.25, mN).mul(max(actor.oneMinus(), nearer))));
-      }
-      const inkCol: N = vec3(0.004, 0.0035, 0.005);
-      c.assign(mix(c, inkCol, edge.mul(0.82).mul(D.ink)));
-      return vec4(c, 1);
+      const taps: { at: N; m: N }[] = [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]].map(([ox, oy]) => {
+        const at: N = st.add(u.pixel.mul(vec2(ox, oy)).mul(u.inkPx)).toVar();
+        return { at, m: smoothstep(0.02, 0.25, read(mask, at).r).toVar() };
+      });
+      If(taps[0].m.add(taps[1].m).add(taps[2].m).add(taps[3].m).greaterThan(0.01), () => {
+        const edge: N = float(0).toVar(), far: N = dist.sub(dist.mul(0.008).add(0.12)).toVar();
+        for (const t of taps) edge.assign(max(edge, t.m.mul(max(actor.oneMinus(), step(perspectiveDepthToViewZ(readDepth(t.at), u.near, u.far).negate(), far)))));
+        c.assign(mix(c, vec3(0.004, 0.0035, 0.005), edge.mul(0.82).mul(D.ink)));
+      });
+
+      // ---- glow, very bright things held back so they keep their colour, flashes, darker corners
+      const top: N = max(max(c.r, c.g), c.b), over: N = max(top.sub(1.6), 0);
+      c.mulAssign(select(top.greaterThan(1.6), float(1.6).add(over.div(over.div(1.6).add(1))).div(max(top, 1e-4)), float(1)));
+      c.addAssign(glow.rgb.add(X.flashColor.mul(X.flashAmount)));
+      If(X.frameMode.greaterThan(0), () => { // two frames of negative on the heaviest blow
+        const neg: N = vec3(1).sub(clamp(c, 0, 1)).mul(1.4), mono: N = vec3(smoothstep(0.25, 0.4, dot(c, vec3(0.299, 0.587, 0.114)))).mul(2.2);
+        c.assign(mix(neg, mono, step(1.5, float(X.frameMode))));
+      });
+      const p: N = st.sub(0.5);
+      c.mulAssign(float(1).sub(dot(p, p).mul(X.vignette)));
+
+      // ---- tone curve, then lift / gamma / gain (ASC-CDL-like, display space)
+      const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
+      const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
+      // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
+      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), 1);
     })();
-    const hdr: N = rtt(composite, null, null, { type: THREE.HalfFloatType, depthBuffer: false } as N);
-    slim(hdr.value);
-
-    // ---- bloom / feel / tonemap / display grade
-    const display = (hdrSum: N): N => {
-      const toned: N = renderOutput(vec4(hdrSum, 1), renderer.toneMapping, renderer.outputColorSpace);
-      return Fn(() => {
-        const t: N = clamp(toned.rgb, 0, 1).toVar();
-        // lift / gamma / gain (ASC-CDL-like, display space)
-        const lifted: N = t.add(u.lift.mul(t.oneMinus().pow(2)));
-        const g: N = pow(lifted.mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma)));
-        // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
-        const s: N = g.mul(g).mul(vec3(3).sub(g.mul(2)));
-        const outc: N = mix(g, s, u.contrast).toVar();
-        // own vignette (rollshade already vignettes in its finish)
-        const p: N = uv().sub(0.5);
-        outc.mulAssign(float(1).sub(dot(p, p).mul(u.vignette)));
-        const res: N = mix(t, outc, D.grade);
-        return vec4(res, 1);
-      })();
-    };
-    const finalize = (n: N): N => (q.fxaa ? fxaa(rtt(n, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N)) : n);
-
-    const post: N = fx ? (fx as N).post : null;
-    if (post && typeof post.chain === 'function' && typeof post.finish === 'function' && post.pipeline) {
-      // Rebuild rollshade's pipelines around our composite. It only reads getTextureNode('output').
-      const fake = { getTextureNode: () => hdr };
-      const ch: N = post.chain(fake, BLOOM_OPTS);
-      ch.bloom.setResolutionScale(q.bloomScale);
-      post.pipeline.dispose?.(); post.loopPipeline?.dispose?.();
-      post.scenePass.dispose?.(); post.loopScenePass?.dispose?.();
-      post.bloom = ch.bloom; post.loopSceneBloom = ch.bloom; // post.loopBloom stays as the holder of its settings; it is never drawn
-      post.scenePass = P; post.loopScenePass = P;
-      const plain = new THREE.RenderPipeline(renderer);
-      plain.outputColorTransform = false;
-      plain.outputNode = finalize(display(post.finish(ch.compressed.rgb.add(ch.bloom.rgb)).rgb));
-      post.pipeline = plain; post.loopPipeline = plain;
-      post.setLoopBloom?.(post.loopBase);
-    } else {
-      const b: N = bloom(hdr, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
-      (b as N).setResolutionScale(q.bloomScale);
-      this.u.vignette.value = 0.45;
-      const pl = new THREE.RenderPipeline(renderer);
-      pl.outputColorTransform = false;
-      pl.outputNode = finalize(display(hdr.rgb.add(b.rgb)));
-      this.pipeline = pl;
-    }
+    const pl = new THREE.RenderPipeline(renderer);
+    pl.outputColorTransform = false;
+    pl.outputNode = q.fxaa ? fxaa(rtt(picture, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N)) : picture;
+    if (feel?.pipeline) {
+      feel.pipeline.dispose?.(); feel.loopPipeline?.dispose?.();
+      feel.scenePass.dispose?.(); feel.loopScenePass?.dispose?.();
+      feel.bloom = glow; feel.loopSceneBloom = glow; // feel.loopBloom stays as the holder of its settings; it is never drawn
+      feel.scenePass = P; feel.loopScenePass = P;
+      feel.pipeline = pl; feel.loopPipeline = pl;
+      feel.setLoopBloom?.(feel.loopBase);
+      this.feel = feel;
+    } else this.pipeline = pl;
     this.setBiome('barrows');
   }
 
@@ -218,6 +217,7 @@ export class PostStack {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
+    u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;
     const f = this.scene.fog as THREE.FogExp2 | null;
     if (f && (f as N).color) u.fog.value.copy(f.color);
     const D = this.debugU, d = this.debug;

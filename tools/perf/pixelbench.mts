@@ -54,6 +54,7 @@ if (WAVE) {
   extra = () => { t += 1e-4; horde.update(w, 1e-4, t); };
 }
 say('foes, towers, effects');
+for (const v of (engine as any).fx?.post?.waveData ?? []) v.w = 0; // the game's first update does this
 const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType });
 renderer.setRenderTarget(rt);
 const cpu = () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
