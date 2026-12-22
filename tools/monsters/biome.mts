@@ -12,7 +12,7 @@ import { aces } from '../lightrender/aces.mts';
 
 /** The road foes walk on, as players see it (tools/lightrender/road-tone.mts, median of the road). Update it when a road or
  *  the light of a land changes. */
-export const BIOME_ROAD: Record<string, number> = { barrows: 0x756454, frost: 0x5d5f6a, inferno: 0x785e48 };
+export const BIOME_ROAD: Record<string, number> = { barrows: 0x5d4d41, frost: 0x46474e, inferno: 0x5e4a3a };
 /** Unlit ground that comes out of the tone curve in exactly that colour, whatever the sun of the scene is set to. */
 export function roadMaterial(THREE: any, biome: string, exposure: number): any {
   const hex = Number(process.env.GROUND ?? BIOME_ROAD[biome]), want = [hex >> 16, (hex >> 8) & 255, hex & 255], c = [0.05, 0.05, 0.05], o = [0, 0, 0];

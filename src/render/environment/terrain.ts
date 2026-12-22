@@ -249,7 +249,7 @@ function paving(p: N, R: N, tone: N, gapCol: N, wobble: N, pix: N): { c: N; ston
  * where it is lower than the stones: first in the gaps, then in the ruts and over sunken slabs, and over all of them toward the
  * sides, where grass comes in. t: slope (world space)
  */
-function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean, rain: boolean): { c: N; h: N; t: N } {
+function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean, rain: boolean, snowy: boolean): { c: N; h: N; t: N } {
   const q: N = nz(xz, 11.5, 0.25).toVar(), edge: N = q.y, id: N = q.z, id2: N = fract(id.mul(7.31).add(0.17)), id3: N = fract(id.mul(23.7).add(0.61));
   const rut: N = exp(abs(roadD.sub(1.15)).div(0.36).pow(2).negate()).toVar(), side: N = ss(1.75, 3.15, roadD.add(id.sub(0.5).mul(1.0))).toVar();
   const muddy: N = nz(xz, 47, 1.3).x.mul(0.6).add(nz(xz, 12, 0.4).x.mul(0.4)).sub(0.5);
@@ -261,7 +261,7 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
   const soil: N = mix(col(S.roadDark), col(S.road), ss(0.15, 0.7, earth.h).mul(0.8).add(0.2)).mul(earthTone).mul(float(1).sub(rut.mul(0.18)));
   let c: N = mix(stone, soil, mud);
   const wants: N = ss(2.5, 3.5, roadD.add(muddy.mul(1.2))).mul(0.85).max(ss(0.75, 0.2, roadD).mul(ss(-0.08, 0.12, muddy)).mul(0.5)); // between the ruts too, where the road is little used
-  c = c.mul(mix(float(0.7), float(1), side)); // dark where foes walk, so that they stand out; the dusty sides keep the road's course
+  c = c.mul(mix(float(snowy ? 0.8 : 0.7), float(1), side)); // dark where foes walk, so that they stand out; the dusty sides keep the road's course
   c = mix(c, turf.turf.mul(0.85), hblend(wants, earth.h, turf.turfH, 0.14).mul(mud));
   const h: N = max(top, level).toVar();
   // rain stands in the lowest mud, dark at its rim and with some sky in it
@@ -371,16 +371,19 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   rock = rock.mul(ss(0.5, 0.75, lf).mul(ss(1.0, 0.8, lf)).mul(cliff).mul(0.1).add(1));
   // moss in the hollows of the stone, wherever it is not too steep to hold water
   if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(tK.h.mul(0.7).add(0.75)), ss(0.1, 0.3, nz(xz, 9, 1.4).x.sub(0.4).add(ss(0.62, 0.9, nrm.y).mul(0.3)).sub(tK.h.mul(0.45))).mul(0.8));
-  // broken into blocks: some three metres across, half of them split again, each leaning its own way, so the sun picks out faces.
-  // Without them bare slopes were one smooth sheet with fine lines in it, like cloth or planed wood
-  const b1: N = nz(xz.add(vec2(det.sub(0.5), det2.sub(0.5)).mul(0.9)), 27, 0.6).toVar(), b2: N = nz(xz.add(det2.sub(0.5).mul(0.35)), 11, 1.9).toVar();
-  const rnd = (v: N, k: number): N => fract(v.mul(k).add(0.37)), blocky: N = ss(0.08, 0.3, nrm.y).toVar(), split: N = step(0.45, rnd(b1.z, 9.3)).toVar();
-  const joint: N = min(b1.y.mul(1.3), mix(float(1), b2.y, split)).add(tK.h.sub(0.5).mul(flatK).mul(0.06)).toVar();
-  const lean: N = vec2(rnd(b1.z, 7.31), rnd(b1.z, 23.7)).sub(0.5).mul(1.3).add(vec2(rnd(b2.z, 7.31), rnd(b2.z, 23.7)).sub(0.5).mul(split.mul(0.9))).mul(blocky).toVar();
-  const blockTone: N = rnd(b1.z, 41.3).mul(0.34).add(rnd(b2.z, 17.9).mul(split).mul(0.2)).add(0.76).mul(ss(0.02, 0.15, joint).mul(0.62).add(0.38)).mul(ss(0.13, 0.2, joint).mul(ss(0.42, 0.24, joint)).mul(0.22).add(1));
-  rock = rock.mul(mix(vec3(1), mix(vec3(1.05, 1, 0.92), vec3(0.9, 1, 1.12), rnd(b1.z, 57.1)).mul(blockTone), blocky));
-  if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(0.8), ss(0.16, 0.05, joint).mul(ss(0.35, 0.6, rt2.x)).mul(blocky).mul(0.7)); // moss in the joints
-  const worn: N = ss(0, 0.3, joint), bevel: N = paint ? vec3(dFdx(worn).div(dFdx(xz.x)), 0, dFdy(worn).div(dFdy(xz.y))).mul(-0.3).clamp(-0.7, 0.7).mul(blocky) : vec3(0); // every block rounded at its edge
+  // broken into blocks of very different sizes, each leaning its own way, so the sun picks out faces. The faces make the stone, not
+  // the lines between them: those are thin, stop and start, and are missing over wide stretches. Even dark lines all over looked like dried
+  // mud. None on flat ground, where earth lies over the rock
+  const b1: N = nz(xz.add(vec2(det.sub(0.5), det2.sub(0.5)).mul(1.3)), 34, 0.6).toVar(), b2: N = nz(xz.add(det2.sub(0.5).mul(0.35)), 11, 1.9).toVar(), wide: N = nz(xz, 31, 2.7).x.toVar();
+  const rnd = (v: N, k: number): N => fract(v.mul(k).add(0.37)), blocky: N = ss(0.08, 0.3, nrm.y).mul(ss(0.04, 0.14, slope)).toVar();
+  const split: N = ss(-0.04, 0.04, rnd(b1.z, 9.3).add(wide.sub(0.5).mul(2.2)).sub(0.6)).toVar(); // broken small in some places, whole in others
+  const joint: N = min(b1.y.mul(1.3), mix(float(1), b2.y, split)).add(tK.h.sub(0.5).mul(flatK).mul(0.05)).toVar();
+  const open: N = ss(0.38, 0.58, nz(xz, 7, 0.9).x).mul(ss(0.7, 0.45, wide).mul(0.6).add(0.4)).mul(blocky).toVar();
+  const lean: N = vec2(rnd(b1.z, 7.31), rnd(b1.z, 23.7)).sub(0.5).mul(1.7).add(vec2(rnd(b2.z, 7.31), rnd(b2.z, 23.7)).sub(0.5).mul(split.mul(0.9))).mul(blocky).toVar();
+  const blockTone: N = rnd(b1.z, 41.3).mul(0.46).add(rnd(b2.z, 17.9).mul(split).mul(0.3)).add(0.67);
+  rock = rock.mul(mix(vec3(1), mix(vec3(1.05, 1, 0.92), vec3(0.9, 1, 1.12), rnd(b1.z, 57.1)).mul(blockTone), blocky)).mul(ss(0.09, 0.015, joint).mul(open).mul(-0.55).add(1));
+  if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(0.8), ss(0.13, 0.04, joint).mul(ss(0.45, 0.65, rt2.x)).mul(blocky).mul(0.6)); // moss in some joints
+  const worn: N = ss(0, 0.2, joint), bevel: N = paint ? vec3(dFdx(worn).div(dFdx(xz.x)), 0, dFdy(worn).div(dFdy(xz.y))).mul(-0.22).clamp(-0.6, 0.6).mul(open.mul(0.45).add(blocky.mul(0.55))) : vec3(0); // rounded where they stand open
   const band: N = tint;
   // depth darkening into the gorge
   rock = rock.mul(mix(float(1), float(S.lava ? 0.85 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
@@ -395,7 +398,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // crisp edge (~0.5 m ramp, small wobble) that lines up with post's kerb line at roadMask 0.5 (3.4 m)
   const rEdge: N = ss(3.4, 2.9, roadD.add(edgeNoise.mul(0.3))).max(roadMask.mul(ss(2.0, 3.2, roadD).oneMinus()));
   const pix: N = length(fwidth(xz)); // metres per pixel
-  const road = oldRoad(PAVED[S.id] ?? S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows');
+  const road = oldRoad(PAVED[S.id] ?? S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows', S.snow > 0);
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.4)).mul(DD);
   const roadW: N = hblend(rEdge, meadowN.h, road.h, 0.12).mul(float(1).sub(rockAmt.mul(0.85)));
   if (!(S.snow > 0)) albedo = mix(albedo, road.c, roadW);
