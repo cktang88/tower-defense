@@ -1,5 +1,5 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle] [zooms=62] [ages=0.25]
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1] [zooms=62] [ages=0.25]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
 // A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -36,7 +36,7 @@ async function spells(n: number): Promise<void> {
   (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).slice(0, n).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
 }
 async function set(show: string): Promise<void> {
-  if (show === 'battle') { await set('foes'); const was = later; later = (dt, t) => was(dt, t, false); await spells(6); return; } // six spells over foes that suffer nothing
+  if (show.startsWith('battle')) { await set('foes'); const was = later; later = (dt, t) => was(dt, t, false); await spells(show === 'battle1' ? 1 : 6); return; } // spells over foes that suffer nothing
 ev = []; still = { projectiles: [], fields: [], beams: [] };
 if (show === 'bursts') {
   EL.forEach((element, i) => ev.push({ t: 'explode', ...at(i), element, radius: 2.4 }, { t: 'nova', ...at(i + 7), element, radius: 3.2 }, { t: 'hit', ...at(i + 14), element, size: 1.4, crit: i % 2 === 0 }, { t: 'meteorWarn', ...at(i + 21), element, radius: 2.4, delay: 1.2 }));
