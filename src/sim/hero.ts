@@ -28,7 +28,6 @@ export interface Hero {
   think: number; // seconds until he looks around again
   yaw: number;
   hp: number; maxHp: number;
-  kills: number;
   slamCd: number; slamAnim: number; // 0..1 swing
   respawn: number; // >0 while reforming
   walking: boolean;
@@ -63,7 +62,7 @@ export function newHero(): Hero {
   const { x, z } = HERO_SPAWN;
   return {
     x, y: 0, z, tx: x, tz: z, route: [], px: x, pz: z, chase: 0, think: 0, yaw: Math.PI,
-    hp: heroMaxHp(1), maxHp: heroMaxHp(1), kills: 0, slamCd: 0, slamAnim: 0, respawn: 0, walking: false, engaged: 0, cdShatter: 0, cdHold: 0, hold: 0, wallYaw: 0,
+    hp: heroMaxHp(1), maxHp: heroMaxHp(1), slamCd: 0, slamAnim: 0, respawn: 0, walking: false, engaged: 0, cdShatter: 0, cdHold: 0, hold: 0, wallYaw: 0,
     element: 'arcane', round: noDeeds(), run: noDeeds(),
   };
 }

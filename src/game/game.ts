@@ -333,7 +333,7 @@ export class Game {
     return {
       gold: Math.floor(s.goldEarned), kills: s.kills, damage: Math.floor(s.damage), shatters: s.shatters, refractions: s.refractions, fell: s.fellToDeath, combos: s.combos,
       champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords, waves, keystones: r.keystonesTaken,
-      melee: w.hero.kills + w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
+      melee: w.hero.run.kills + w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
       win, ascension: win ? r.ascension : 0, danger: heatOf(r.pacts), master: r.master, layout: String(r.layout), feats: d.feats,
     };
   }
