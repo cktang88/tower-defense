@@ -1,7 +1,8 @@
 // The route guide: which way will they come? Between waves arrows flow along every road the next wave takes, from rift to
 // gate, and flyers get their own winged arc overhead. It decides what is shown and when; plan.ts lays it out, mesh.ts draws.
 //
-//   strength   full while building, gone once the wave has started; P shows or hides it at any time
+//   calm       few, small, slow and faint until a road is pointed at: the guide is there to be looked up, not to be looked at
+//   strength   shown while building, gone once the wave has started; P shows or hides it at any time
 //   the link   the wave panel marks its road rows with data-road="<path>". Hovering such a row (or clicking it, which pins
 //              it) brings out that road, and hovering a road on the map gives its row the class `road-lit`
 import * as THREE from 'three/webgpu';
@@ -14,6 +15,10 @@ import { KIND, planJob, roadsAt, type RoutePlan, type Slot } from './plan';
 import { glyphJob } from './glyphs';
 import { RouteMesh, ROAD_COLOUR, FLYER_COLOUR } from './mesh';
 
+/** strength of a road nobody points at: the most dangerous one, and the others */
+const CALM_MAIN = 0.42, CALM = 0.32;
+/** seconds an arrow takes for one step */
+const BEAT = 3;
 export type RouteSetting = 'build' | 'always' | 'off';
 export interface GuideFrame {
   map: MapData; bridges: readonly BridgeSpan[]; plan: WavePlan; phase: string;
@@ -32,8 +37,8 @@ export function flightSlots(map: MapData, plan: Pick<WavePlan, 'lanes'>): Slot[]
     const a = 0.55 + 0.45 * s.I, first = segs[i - 1]?.road !== s.road, last = segs[i + 1]?.road !== s.road;
     const base = { ax: s.x0, az: s.z0, bx: s.x1, bz: s.z1, adx: dx, adz: dz, bdx: dx, bdz: dz, aa: first ? 0 : a, ba: last ? 0 : a, j: 0, ma: m, mb: m, n: 0 };
     const g0 = heightAt(map, s.x0, s.z0), g1 = heightAt(map, s.x1, s.z1);
-    if (Math.min(g0, g1) > -6) out.push({ ...base, kind: KIND.SHADOW, ay: g0, by: g1, size: 1.8 });
-    out.push({ ...base, kind: KIND.WINGS, ay: s.y0, by: s.y1, size: 1.8 + 0.5 * s.I });
+    if (Math.min(g0, g1) > -6) out.push({ ...base, kind: KIND.SHADOW, ay: g0, by: g1, size: 1.3 });
+    out.push({ ...base, kind: KIND.WINGS, ay: s.y0, by: s.y1, size: 1.3 + 0.3 * s.I });
   });
   return out;
 }
@@ -129,7 +134,7 @@ export class RouteGuide {
     if (art.mesh.visible !== seen) { art.mesh.visible = seen; this.box.classList.toggle('on', seen); if (!seen) this.light(0); }
     if (!seen) return;
 
-    this.flow = (this.flow + o.dt / 1.5) % 6;
+    this.flow = (this.flow + o.dt / BEAT) % 12;
     art.phase.value = this.flow;
     const cam = o.camera, g = art.gain.value;
     g.w = (2 * Math.tan((cam.fov * Math.PI) / 360)) / innerHeight;
@@ -137,8 +142,8 @@ export class RouteGuide {
     const pick = this.hoverRow >= 0 ? 1 << this.hoverRow : this.pinned >= 0 ? 1 << this.pinned : 0;
     this.lookAt -= o.dt;
     if (this.lookAt <= 0) { this.lookAt = 0.1; this.light(o.at && this.laid ? roadsAt(this.laid.plan, o.at.x, o.at.z) : 0); }
-    const mask = (pick || this.litMask) & this.used, some = mask !== 0 && mask !== this.used;
-    for (let r = 0; r < 3; r++) this.want[r] = some ? (mask & (1 << r) ? 1 : 0.16) : r === this.main ? 1 : 0.8;
+    const mask = (pick || this.litMask) & this.used, some = mask !== 0;
+    for (let r = 0; r < 3; r++) this.want[r] = some ? (mask & (1 << r) ? 1 : 0.14) : r === this.main ? CALM_MAIN : CALM;
     const e = 1 - Math.exp(-o.dt * 12);
     g.x += (this.want[0] - g.x) * e; g.y += (this.want[1] - g.y) * e; g.z += (this.want[2] - g.z) * e;
     this.place(cam, g, art.show.value, o.zoom);
@@ -165,7 +170,7 @@ export class RouteGuide {
     const e = cam.matrixWorld.elements, at = e[12] + e[13] * 1.7 + e[14] * 2.3 + e[8] * 911 + e[0] * 577 + w * 3 + h * 7 + zoom * 97;
     const moved = Math.abs(at - this.seenFrom) > 1e-3; if (moved) this.seenFrom = at;
     for (const l of this.labels) {
-      const a = (l.road === 0 ? g.x : l.road === 1 ? g.y : g.z) > 0.5 ? show : show * 0.3, o = a.toFixed(2);
+      const a = (l.road === 0 ? g.x : l.road === 1 ? g.y : g.z) > 0.2 ? show : show * 0.3, o = a.toFixed(2);
       if (l.el.style.opacity !== o) l.el.style.opacity = o;
       if (!moved && l.el.style.transform) continue;
       let off = !this.spot(l, l.k, cam);

@@ -34,10 +34,10 @@ export interface RoutePlan {
 export interface Sample { x: number; y: number; z: number; tx: number; tz: number; road: number; s: number; mask: number; shown: boolean }
 
 const DS = 0.5;
-/** arrows are this far apart */
+/** one step of an arrow along its line. Short, so arrows never cut a corner; the shader shows every second one (mesh.ts) */
 export const SPACING = 4.8;
 /** half width of an arrow; the shader may grow it by GROW for a far camera and CLEAR has room for that */
-export const ARROW = 1.35, GROW = 1.25;
+export const ARROW = 1.05, GROW = 1.25;
 /** centres of arrows going different ways never come closer than this */
 export const CLEAR = 4.1;
 /** closer than this and going the same way is the same road */

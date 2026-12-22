@@ -14,6 +14,6 @@ export default async (THREE: typeof T) => {
   const f = { map, bridges: env.bridges, plan, phase: 'build', setting: 'build', open: true, at: null, camera, dt: 0.5, zoom: 1 } as any;
   g.frame(f); while (jobs.pending.length) { jobs.frame('menu', 100); await new Promise((r) => setTimeout(r, 0)); }
   for (let i = 0; i < 12; i++) g.frame(f);
-  f.dt = Number(process.env.LR_PHASE ?? 0.5) * 1.5; g.frame(f);
+  f.dt = Number(process.env.LR_PHASE ?? 0.5) * 3; g.frame(f);
   return { scene, camera };
 };

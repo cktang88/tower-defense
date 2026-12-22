@@ -14,7 +14,7 @@ const ROOM = 1.12;
 export const ROAD_COLOUR: Record<string, number> = { West: 0xffae1f, South: 0xf4ecda, East: 0xff6242 };
 export const FLYER_COLOUR = 0x86c0ff;
 /** a sign is never narrower than this on screen (half width, CSS pixels) */
-const MIN_PX = 8;
+const MIN_PX = 6;
 const CELL: Record<number, number> = { [KIND.ARROW]: GLYPH.ARROW, [KIND.WINGS]: GLYPH.WINGS, [KIND.SHADOW]: GLYPH.BLOB, [KIND.RIFT]: GLYPH.RIFT, [KIND.GATE]: GLYPH.GATE };
 
 /** the roads of a mask in turn, six places long (so one, two or three roads repeat evenly), as base-4 digits; 3 = none */
@@ -30,7 +30,7 @@ export class RouteMesh {
   private geo = new THREE.InstancedBufferGeometry();
   private arr = [0, 1, 2, 3].map(() => new Float32Array(CAP * 4));
   private attrs: THREE.InstancedBufferAttribute[];
-  /** flow, in arrows passed (0..6, then it starts again) */
+  /** flow, in steps (0..12, then it starts again) */
   readonly phase = uniform(0);
   readonly show = uniform(0);
   /** strength of each road, and metres per pixel at one metre */
@@ -67,7 +67,9 @@ export class RouteMesh {
     mat.positionNode = p0.add(right.mul(q.x.mul(size).mul(ROOM))).add(fwd.mul(q.y.mul(size).mul(ROOM))).add(toCam.div(dist).mul(min(float(0.7), dist.mul(0.006).add(0.12))));
 
     // whose arrow this is: colours travel with the arrows, so the place in the pattern moves back as the flow moves on
-    const place = E.z.sub(floor(this.phase).mul(float(1).sub(isStill))), k = place.sub(floor(place.div(6)).mul(6));
+    const place = E.z.sub(floor(this.phase).mul(float(1).sub(isStill))), k12 = place.sub(floor(place.div(12)).mul(12)), k = floor(k12.div(2).add(0.01));
+    // only every second arrow is drawn: enough to follow a road, and the road stays a road
+    const drawn = max(step(0.5, cell), step(k12.sub(k.mul(2)), 0.5));
     const digit = (code: any, at: any) => { const v = floor(code.div(floor(float(4).pow(at).add(0.5))).add(0.0005)); return v.sub(floor(v.div(4)).mul(4)); };
     const next = floor(E.w.div(4096)), here = E.w.sub(next.mul(4096));
     const look = (d: any) => { const s = (i: number) => float(1).sub(step(0.5, d.sub(i).abs()));
@@ -76,7 +78,7 @@ export class RouteMesh {
     const col = mix(look(digit(here, k)), look(digit(next, k)), f);
     const isAir = step(0.5, cell).mul(step(cell, 1.5)), isShade = step(1.5, cell).mul(step(cell, 2.5));
     const fade = mix(A.w, B.w, f);
-    const vCol = varying(vec4(mix(mix(col.rgb, vec3(...hex(FLYER_COLOUR)), isAir), vec3(0), isShade), col.w.mul(mix(fade, float(1), isStill)).mul(this.show)));
+    const vCol = varying(vec4(mix(mix(col.rgb, vec3(...hex(FLYER_COLOUR)), isAir), vec3(0), isShade), col.w.mul(mix(fade, float(1), isStill)).mul(this.show).mul(drawn)));
     const vQ = varying(q.mul(ROOM)), vCell = varying(vec2(cell.sub(floor(cell.div(CELLS)).mul(CELLS)), floor(cell.div(CELLS))));
     const vShade = varying(isShade), vAir = varying(isAir);
     mat.fragmentNode = Fn(() => {
