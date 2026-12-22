@@ -62,3 +62,12 @@ No files or code were copied; the shaders here are our own.
   [Rock 07](https://polyhaven.com/a/rock_07), [Rock 09](https://polyhaven.com/a/rock_09), [Stone 01](https://polyhaven.com/a/stone_01).
   Simplified to 500–1000 triangles with baked AO by `tools/env-rocks.mjs` into `public/assets/models/env/rocks.glb`
   (geometry only; surfaced at runtime with the Rock023 triplanar scan).
+
+## War horns and drums (`public/assets/warcalls/`)
+
+Changed from the originals (cut, slowed, layered, filtered); details per file in `docs/research/assets.md`.
+
+- "[Dungchen Festival Horns - Bhutan](https://freesound.org/people/RTB45/sounds/192680/)" by RTB45, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- "240815 FR Alphorns in Metzeral" [1](https://freesound.org/people/kevp888/sounds/755354/), [2](https://freesound.org/people/kevp888/sounds/755422/) and [4](https://freesound.org/people/kevp888/sounds/755817/) by kevp888 (Kevin Luce), www.freesound.org, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Low brass: [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), free for any use.
+- Cow horn (craigsmith), shofar (Sonicsheep), hunting horn (kkkdrekkk), from Freesound; drums, timpani and cymbal from VSCO 2 Community Edition and VCSL (Versilian Studios): CC0 1.0.

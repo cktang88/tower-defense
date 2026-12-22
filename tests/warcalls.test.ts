@@ -5,22 +5,22 @@ import { ENEMY_TYPES, type EnemyKind } from '../src/sim/enemies';
 import { LANE_THEMES, planWave, type WavePlan } from '../src/sim/waves';
 import { LEVELS, levelPlan } from '../src/game/levels';
 import { callFor, presence, type Call } from '../src/warcall/plan';
-import { BAR, HIT, HOSTS, LOUD, NEEDS, render, renderAnswer, type Rendered } from '../src/warcall/score';
-import { SR, loudness } from '../src/warcall/synth';
-import { WarCalls } from '../src/warcall/player';
+import { CLIPS, HORNS, HOSTS, SIGN, needs, score, sign, type Clip } from '../src/warcall/score';
+import { SR, loudness, valley } from '../src/warcall/render';
+import { WarCalls, type Made } from '../src/warcall/player';
 
 const KINDS = ENEMY_TYPES.map((d) => d.kind);
 const siege = (seed: number, n: number) => Array.from({ length: n }, (_, i) => planWave(i + 1, seed));
-const call = (host: EnemyKind, o: Partial<Call> = {}): Call => ({ host, second: null, road: 0, road2: 0, bars: 2, size: 0.6, variant: 0, marks: 0, first: true, boss: host === 'boss', seed: 9, ...o });
-/** energy in 0.1 s steps */
-const steps = (r: Rendered) => { const N = SR / 10, e: number[] = []; for (let i = 0; i + N <= r.L.length; i += N) { let s = 0; for (let j = i; j < i + N; j++) s += r.L[j] ** 2 + r.R[j] ** 2; e.push(Math.sqrt(s / N)); } return e; };
+const call = (host: EnemyKind, o: Partial<Call> = {}): Call => ({ host, second: null, road: 0, road2: 0, bars: host === 'boss' ? 5 : 4, size: 0.6, variant: 0, marks: 0, first: true, boss: host === 'boss', seed: 9, ...o });
+const V = [0, 1, 2] as const, file = (n: string) => `public/assets/warcalls/${n}.mp3`;
 
-test('every kind of enemy has three calls and a sign, and every recording they name is there', () => {
-  for (const k of KINDS) { assert.equal(HOSTS[k].calls.length, 3, k); for (const n of NEEDS[k]) assert.ok(fs.existsSync(`public/assets/warcalls/${n}.mp3`), `${k}: ${n}`); }
-  const files = fs.readdirSync('public/assets/warcalls'), used = new Set(Object.values(NEEDS).flat());
-  for (const f of files) assert.ok(used.has(f.replace('.mp3', '')), `${f} is used by nobody`);
-  const kb = files.reduce((s, f) => s + fs.statSync(`public/assets/warcalls/${f}`).size, 0) / 1024;
-  assert.ok(kb < 1024, `${kb.toFixed(0)} kB of recordings`);
+test('only horns and drums, every recording there and used, and small enough to fetch in passing', () => {
+  const files = fs.readdirSync('public/assets/warcalls').map((f) => f.replace('.mp3', '')).sort();
+  assert.deepEqual(files, Object.keys(CLIPS).sort(), 'a voice or a creature among them would show here');
+  const used = new Set<Clip>(KINDS.flatMap((k) => [...V.flatMap((variant) => needs(score(call(k, { variant, size: 1 })))), SIGN[k].clip])); assert.equal(used.size, files.length, files.filter((f) => !used.has(f as Clip)).join());
+  assert.ok(files.reduce((s, f) => s + fs.statSync(file(f)).size, 0) < 1.5 * 1024 * 1024);
+  const credits = fs.readFileSync('docs/research/assets.md', 'utf8'), src = fs.readFileSync('tools/warcalls/bank.py', 'utf8');
+  for (const id of new Set([...src.matchAll(/fs\/(\d+)\.mp3/g)].map((m) => m[1]))) assert.ok(credits.includes(id), `Freesound ${id} has no line in docs/research/assets.md`);
 });
 
 test('the call is that of the wave\'s main host: the theme of a road that carries half the wave, the lord of a boss wave', () => {
@@ -43,54 +43,60 @@ test('the same run gives the same calls; a host that returns plays another and a
   const by = new Map<EnemyKind, Call[]>(); for (const c of all) by.set(c.host, [...(by.get(c.host) ?? []), c]);
   for (const [k, cs] of by) for (let i = 1; i < cs.length; i++) { assert.notEqual(cs[i].variant, cs[i - 1].variant, k); assert.ok(!cs[i].first); }
   assert.ok(all.filter((c) => c.bars <= 3).length >= 6, 'most calls late in a run are short ones');
-  const a = render(call('orc'), {}), b = render(call('orc'), {}); assert.deepEqual(a.L.slice(90000, 91000), b.L.slice(90000, 91000));
+  assert.deepEqual(score(call('orc')), score(call('orc')));
 });
 
-for (const k of KINDS) test(`${k}: heard at once, a heavy blow in the first 2 to 4 s, neither too loud nor too long, no clicks`, () => {
-  for (const variant of [0, 1, 2] as const) {
-    const r = render(call(k, { variant, bars: 3 }), {}), e = steps(r), top = Math.max(...e), lk = loudness(r.L, r.R); // coded parts alone: what plays when no recording has loaded
-    assert.ok(r.L.length / SR <= 5 * BAR + 1 && r.L.length / SR <= r.end + 1, 'length');
-    let p = 0, jump = 0; for (const x of [r.L, r.R]) for (let i = 1; i < x.length; i++) { assert.ok(Number.isFinite(x[i])); p = Math.max(p, Math.abs(x[i])); if (i < 200 || i > x.length - 200) jump = Math.max(jump, Math.abs(x[i] - x[i - 1])); }
-    assert.ok(p <= LOUD.peak + 0.001, `peak ${p}`); assert.ok(jump < 0.05, `starts and ends without a click (${jump})`);
-    assert.ok(lk <= LOUD.large + 0.5 && lk > LOUD.small - 2, `${lk.toFixed(1)} LUFS`);
-    assert.ok(Math.max(...e.slice(0, 3)) > top * 0.04, `variant ${variant} says nothing in its first 0.3 s`);
-    const near = Math.max(...e.slice(HIT * 10, HIT * 10 + 10)), before = e.slice(0, HIT * 10 - 3).reduce((a, b) => a + b, 0) / (HIT * 10 - 3);
-    assert.ok(near > before * 1.5, `variant ${variant}: the blow at ${HIT} s stands out (${(near / before).toFixed(1)}x)`);
-    assert.ok(e[e.length - 1] < top * 0.1, 'dies away');
+for (const k of KINDS) test(`${k}: a horn from afar, an army that comes nearer, one blow, 7 to 15 s`, () => {
+  const heard = new Set<string>();
+  for (const variant of V) for (const bars of [2, 4] as const) {
+    const s = score(call(k, { variant, bars, boss: k === 'boss' })), T = Math.max(...s.hits), before = s.notes.filter((n) => n.t < T - 0.3), at = s.notes.filter((n) => Math.abs(n.t - T) < 0.06);
+    assert.ok(s.end > 6 && s.end < 15 && s.length < 18, `music back at ${s.end.toFixed(1)}, silent at ${s.length.toFixed(1)}`);
+    assert.ok(s.notes[0].t < 0.6, 'heard at once');
+    if (k !== 'burrower') assert.ok(before.some((n) => HORNS.has(n.clip)) && at.some((n) => HORNS.has(n.clip)), 'horns first and last'); else assert.ok(!s.notes.some((n) => HORNS.has(n.clip)), 'the ground has no horn');
+    assert.ok(Math.max(...at.map((n) => n.near)) > s.notes[0].near + 0.3, 'it comes nearer');
+    for (const n of s.notes) assert.ok(n.gain > 0 && n.gain < 2.6 && n.rate > 0.6 && n.rate < 1.45 && n.t >= 0, JSON.stringify(n)); // no recording stretched into a cartoon
+    if (bars === 4) heard.add(JSON.stringify(s.notes.map((n) => [n.clip, n.t.toFixed(1)])));
   }
-  const s = renderAnswer(call(k), {}); assert.ok(s.L.length / SR < 4 && loudness(s.L, s.R) < LOUD.large);
+  assert.equal(heard.size, 3);
+  const small = score(call(k, { size: 0.1, boss: false })), big = score(call(k, { size: 1, boss: false })); assert.ok(big.notes.length > small.notes.length, 'a larger wave has more of everything');
+  assert.ok(sign(call(k)).length < 9.5 && sign(call(k)).notes.filter((n) => HORNS.has(n.clip)).length <= 1);
 });
 
-test('the side a host comes from is heard', () => {
-  const side = (s: number) => { const r = render(call('orc'), {}, s); let l = 0, q = 0; for (let i = 0; i < r.L.length; i++) { l += r.L[i] ** 2; q += r.R[i] ** 2; } return 10 * Math.log10(q / l); };
-  assert.ok(side(1) > 3 && side(-1) < -3);
+test('the valley answers and dies away, both ears alike in strength; loudness is measured as the standard says', () => {
+  const [L, R] = valley(), e = (x: Float32Array, a: number, b: number) => { let s = 0; for (let i = Math.floor(a * SR); i < b * SR; i++) s += x[i] ** 2; return s; };
+  assert.ok(e(L, 0, 1) > 10 * e(L, 2.2, 3.2)); const side = 10 * Math.log10(e(L, 0, 3.2) / e(R, 0, 3.2)); assert.ok(Math.abs(side) < 2, `${side}`);
+  const sine = Float32Array.from({ length: SR * 4 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 997 * i) / SR)); assert.ok(Math.abs(loudness(sine, sine) - -20) < 0.2, `${loudness(sine, sine)}`); // both channels at -20 dBFS peak read -20 LUFS
 });
 
 // ------------------------------------------------------------------ when it plays
-function stage(o: { volume?: number; make?: () => Promise<Rendered | null> } = {}) {
-  const started: number[] = [], stopped: number[] = [], horns: string[] = [], hushes: number[] = []; let made = 0;
+function stage(o: { volume?: number; make?: () => Promise<Made | null> } = {}) {
+  const started: number[] = [], stopped: number[] = [], horns: string[] = [], ducks: [number, number, number][] = []; let made = 0;
   const node = () => ({ gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, pan: { value: 0 }, connect(x: unknown) { return x; }, disconnect() {}, start(_t: number, from: number) { started.push(from); }, stop() { stopped.push(1); }, onended: null, buffer: null });
   const ctx = { currentTime: 0, createGain: node, createStereoPanner: node, createBufferSource: node };
-  const sfx = { ctx, volume: o.volume ?? 0.6, warBus: {}, play: (k: string) => horns.push(k), hush: (t: number) => hushes.push(t) };
-  (globalThis as { AudioBuffer?: unknown }).AudioBuffer = class { duration: number; constructor(q: { length: number }) { this.duration = q.length / SR; } copyToChannel() {} };
-  const calls = new WarCalls(sfx as never, { side: () => 0, beat() {} }, async () => { made++; return o.make ? o.make() : { L: new Float32Array(SR * 10), R: new Float32Array(SR * 10), end: 9, hits: [3] }; });
+  const sfx = { ctx, volume: o.volume ?? 0.6, warBus: {}, called: 0, play: (k: string) => horns.push(k), duck: (a: number, s: number) => ducks.push([ctx.currentTime, a, s]) };
+  const calls = new WarCalls(sfx as never, { side: () => 0, beat() {} }, async () => { made++; return o.make ? o.make() : { buf: { duration: 10 } as AudioBuffer, end: 9, hits: [3] }; });
   const plans = new Map<number, WavePlan>(), planFor = (n: number) => plans.get(n) ?? plans.set(n, planWave(n, 3)).get(n)!;
   const g = { run: { seed: 3, level: null as string | null, phase: 'build', wave: 0, greed: 0, endless: false, plan: planFor(1) }, map: { rifts: 3 }, level: undefined, speed: 1, paused: false, resumed: false, planFor, get nextWaveNumber() { return this.run.wave + 1; } };
-  const go = async (sec: number) => { for (let t = 0; t < sec; t += 0.1) { ctx.currentTime += 0.1; calls.frame(g as never, true, 0.1); await null; await null; await null; await null; } };
+  const go = async (sec: number) => { for (let t = 0; t < sec - 0.01; t += 0.1) { ctx.currentTime += 0.1; calls.frame(g as never, true, 0.1); await null; await null; await null; await null; } };
   const wave = (n: number) => { g.run.phase = 'wave'; g.run.wave = n; g.run.plan = planFor(n); };
-  return { g, go, wave, started, stopped, horns, hushes, made: () => made };
+  return { g, go, wave, started, stopped, horns, ducks, now: () => ctx.currentTime, made: () => made };
 }
-test('it starts within 0.3 s of the wave, the music waits for its end, and an early wave gets the short answer without silencing the music', async () => {
+test('it starts within 0.3 s of the wave and the music steps back until its end', async () => {
   const s = stage(); await s.go(3); assert.equal(s.started.length, 0); assert.equal(s.made(), 2, 'made ahead, while building');
-  s.wave(1); await s.go(0.3); assert.deepEqual(s.started, [0]); assert.equal(s.hushes.length, 1); assert.equal(s.horns.length, 0);
-  await s.go(8); s.wave(2); await s.go(0.4); assert.equal(s.started.length, 2, 'the next one overlaps'); assert.ok(s.hushes.at(-1)! < 12, 'and the band comes back at once');
+  s.wave(1); await s.go(0.3); assert.deepEqual(s.started, [0]); const t0 = s.now(); await s.go(12);
+  const last = s.ducks.at(-1)!; assert.ok(s.ducks[0][1] >= 0.7 && s.ducks[0][0] <= t0); assert.ok(Math.abs(last[0] + last[2] - t0 - 9) < 0.8, 'and is back when the call is over'); assert.equal(s.horns.length, 0, 'the old synthetic horn is gone');
+});
+test('waves called one after another: one full call, one short horn, then nothing until it has been quiet', async () => {
+  const s = stage(); await s.go(3); s.wave(1); await s.go(7); s.wave(2); await s.go(0.4); assert.equal(s.started.length, 2); assert.ok(s.ducks.at(-1)![1] < 0.5, 'the short one lowers the music only a little');
+  await s.go(5); s.wave(3); await s.go(1); s.wave(4); await s.go(1); assert.equal(s.started.length, 2); await s.go(12); s.wave(5); await s.go(1); assert.equal(s.started.length, 3);
 });
 test('a pause holds it and it goes on where it was; a wave won early ends it', async () => {
-  const s = stage(); await s.go(2); s.wave(1); await s.go(4); s.g.paused = true; await s.go(5); assert.equal(s.started.length, 1); assert.equal(s.stopped.length, 1);
+  const s = stage(); await s.go(2); s.wave(1); await s.go(4); s.g.paused = true; await s.go(5); assert.equal(s.started.length, 1); assert.equal(s.stopped.length, 1); const n = s.ducks.length;
+  await s.go(2); assert.equal(s.ducks.length, n, 'the music is free during a pause');
   s.g.paused = false; await s.go(0.3); assert.equal(s.started.length, 2); assert.ok(Math.abs(s.started[1] - 3.9) < 0.3, `${s.started[1]}`);
   s.g.run.phase = 'build'; await s.go(0.2); assert.equal(s.stopped.length, 2);
 });
-test('muted: nothing is loaded, made or played; without a worker the old horn sounds', async () => {
+test('muted: nothing is loaded, made or played; where it cannot be made the wave begins without it', async () => {
   const s = stage({ volume: 0 }); await s.go(3); s.wave(1); await s.go(2); assert.equal(s.made() + s.started.length + s.horns.length, 0);
-  const q = stage({ make: async () => null }); await q.go(2); q.wave(1); await q.go(1); assert.deepEqual(q.horns, ['horn']); assert.equal(q.started.length, 0);
+  const q = stage({ make: async () => null }); await q.go(2); q.wave(1); await q.go(1); assert.equal(q.horns.length + q.started.length, 0);
 });

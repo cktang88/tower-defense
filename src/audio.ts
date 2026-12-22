@@ -97,7 +97,7 @@ const STYLES: Record<MusicState, Style> = {
 
 type Layer = 'pad' | 'choir' | 'drums' | 'bells' | 'lead' | 'arp';
 const LAYERS: readonly Layer[] = ['pad', 'choir', 'drums', 'bells', 'lead', 'arp'];
-/** the loudest call comes out a little under the sting of an arriving boss (measured: tools/warcalls/ingame.mjs) */
+/** the loudest call comes out a little under the sting of an arriving boss (measured: tools/warcalls/render.mts) */
 const WAR_LEVEL = 0.66;
 const LAYER_TRIM: Record<Layer, number> = { pad: 0.14, choir: 0.15, drums: 0.55, bells: 0.15, lead: 0.17, arp: 0.1 };
 
@@ -120,7 +120,8 @@ export class Sfx {
   private sting: GainNode | null = null;
   /** the war calls at the start of a wave (src/warcall): under the effects volume, beside the music */
   warBus: GainNode | null = null;
-  private hushed = 0;
+  /** a war call sounds until then (audio clock): no sting on top of it */
+  called = 0;
   private padFilter: BiquadFilterNode | null = null;
   private choirIn: GainNode | null = null;
   private vibrato: GainNode | null = null;
@@ -264,7 +265,7 @@ export class Sfx {
       const prev = this.want;
       this.want = state;
       const t = this.ctx.currentTime + 0.03;
-      if (state === 'boss' && prev !== 'boss' && t > this.hushed) this.bossSting(t); // his own horn has just announced him
+      if (state === 'boss' && prev !== 'boss' && t > this.called) this.bossSting(t); // his own horns have just announced him
       if (state === 'victory' || state === 'defeat') {
         // stingers don't wait for the bar line: kill the band, play the sting, restart the clock
         for (const l of LAYERS) this.fade(this.layer[l], 0, t, 0.15);
@@ -273,13 +274,6 @@ export class Sfx {
       }
     }
     this.pump();
-  }
-
-  /** the band falls silent and comes back in on a new bar at `until` (audio clock): a war call has the field */
-  hush(until: number) {
-    if (!this.ctx) return;
-    for (const l of LAYERS) this.fade(this.layer[l], 0, this.ctx.currentTime, 0.35);
-    this.hushed = until; this.nextT = until; this.step = 0; this.state = null;
   }
 
   setMusicVolume(v: number) {

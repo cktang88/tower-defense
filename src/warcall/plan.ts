@@ -7,36 +7,19 @@ export interface Call {
   host: EnemyKind; second: EnemyKind | null;
   /** road (path index) of each, for the side it comes from */
   road: number; road2: number;
-  /** bars of 3 seconds until the wave's music takes over */
+  /** how long it may take, 2 the shortest .. 5 a boss */
   bars: 2 | 3 | 4 | 5;
   /** 0 a scouting party .. 1 the whole horde */
   size: number;
   /** which of the host's three calls */
   variant: 0 | 1 | 2;
-  /** strokes of the champions' iron, 0..3 */
+  /** strokes for the champions before the blow, 0..3 */
   marks: number;
   /** this host has not led a wave of this run before */
   first: boolean;
   boss: boolean;
   seed: number;
 }
-
-/** the recordings each host uses; nothing else is loaded */
-export const NEEDS: Record<EnemyKind, string[]> = {
-  goblin: ['bone', 'pot', 'log', 'brake', 'gob1', 'gob2', 'gob3', 'gob4', 'gob5', 'gob6', 'bone1', 'bone2', 'bone3'],
-  orc: ['great', 'drum', 'hide', 'horn', 'grunt1', 'grunt2', 'grunt3', 'grunt4'],
-  skeleton: ['bone', 'drum', 'slap', 'brake', 'clash', 'bone1', 'bone2', 'bone3'],
-  imp: ['bat1', 'bat2', 'bat3'],
-  ogre: ['great', 'drum', 'troll1', 'troll2', 'troll3', 'roar'],
-  burrower: ['roar', 'grind', 'great', 'jaw'],
-  shaman: ['didge', 'bark', 'rattle', 'shake', 'jaw', 'hide', 'log', 'whis1', 'whis2', 'mutter'],
-  wraith: ['gong'],
-  juggernaut: ['tuba', 'low', 'anvil', 'brake', 'great', 'drum'],
-  boss: ['low', 'tuba', 'gong', 'great', 'drum', 'horn', 'anvil', 'grunt1', 'grunt2', 'troll3'],
-};
-
-/** the calls are made and stored at this rate */
-export const SR = 32000;
 
 /** how much one kind stands out beside its number and weight: one shaman matters more than one goblin */
 const NOTICE: Record<EnemyKind, number> = { goblin: 0.75, orc: 1, skeleton: 1, imp: 1.3, burrower: 1.7, wraith: 1.7, shaman: 3, ogre: 9, juggernaut: 14, boss: 1000 };

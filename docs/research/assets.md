@@ -115,18 +115,22 @@ Pack RPG Expansion was the first choice but kenney.nl was unreachable from the b
 
 ## War calls (`public/assets/warcalls/`)
 
-Short mono MP3s cut by `tools/warcalls/bank.sh` (which names the exact file, start and length of each). All CC0 1.0, read on the source
-page on 22 December 2026. Tried and left out: see docs/design/war-calls.md.
+22 short mono MP3s, about 0.45 MB, built by `tools/warcalls/bank.py` (which names the exact file, start, length, pitch and level of every take). Licences read
+on the source pages on 22 December 2026. Freesound files are its public MP3 previews. Each clip is several takes laid over each other, dry; valley and
+distance are added in the game. Nothing here is a voice.
 
-| Source | Author | Licence | Used for |
+| Source | Author | Licence | What was done to it |
 | --- | --- | --- | --- |
-| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios | CC0 1.0 | bass and frame drums, slit drum, gong, anvil, brake drum, cymbal, didgeridoo, shaker, vibraslap, ratchet |
-| [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios | CC0 1.0 | trombone, French horn and tuba notes under the horns |
-| [Goblins Sound Pack](https://opengameart.org/content/goblins-sound-pack) | artisticdude | CC0 1.0 | goblin laughter |
-| [Monster Sound Pack, Volume 1](https://opengameart.org/content/monster-sound-pack-volume-1) | Ogrebane | CC0 1.0 | brute grunts |
-| [80 CC0 creture SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | CC0 1.0 | a brute grunt |
-| [Big scary troll sounds](https://opengameart.org/content/big-scary-troll-sounds) | darsycho | CC0 1.0 | ogres |
-| [CC0 deep monster roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 | CC0 1.0 | ogres, delve maws |
-| [Bones rattle](https://opengameart.org/content/bones-rattle) | congusbongus, from a recording by blukotek | CC0 1.0 | bone legionaries, goblins |
-| [Bat screeches](https://opengameart.org/content/bat-screeches) | AntumDeluge, from a recording by polymorpheva | CC0 1.0 | imps |
-| [Creepy incoherent chanting](https://opengameart.org/content/creepy-incoherent-chanting) | OwlishMedia | CC0 1.0 | the shamans' whispers ("chanting gibberish", so no real language) |
+| [Dungchen Festival Horns, Bhutan](https://freesound.org/people/RTB45/sounds/192680/) (192680) | RTB45 | CC BY 4.0 | `long`, `long2`: four phrases of the monks' long horns, slowed by 15 to 18 % from F to D, two at a time, filtered |
+| Alphorns in Metzeral, [1](https://freesound.org/people/kevp888/sounds/755354/) (755354), [2](https://freesound.org/people/kevp888/sounds/755422/) (755422), [4](https://freesound.org/people/kevp888/sounds/755817/) (755817) | kevp888 (Kevin Luce) | CC BY 4.0 | `alp`: three held fifths of eight players, slowed by 30 % to G and D, laid over each other |
+| [Blowing Note on Cow Horn](https://freesound.org/people/craigsmith/sounds/479998/) (479998) | craigsmith (USC optical effects) | CC0 1.0 | `dry`: slowed to A, with the next two |
+| [Shofar blast, two tone](https://freesound.org/people/Sonicsheep/sounds/479310/) (479310) | Sonicsheep | CC0 1.0 | `ram`, `shrill`, `dry`: slowed to D and A |
+| [Hunting horn in a distance](https://freesound.org/people/kkkdrekkk/sounds/882943/) (882943) | kkkdrekkk | CC0 1.0 | `far`, `shrill`, `dry`: brought to D and A |
+| [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) | University of Iowa Electronic Music Studios (Lawrence Fritts) | "may be downloaded and used for any projects, without restrictions" | `host`, `iron`: fortissimo notes of tenor and bass trombone, horn and tuba, ten players on D and A, held by crossfades, each a little out of tune and time |
+| [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios | CC0 1.0 | great drum, bass drum, tenor drum and timpani in `great`, `war`, `field`, `light`, `timp`, `roll`, `quake`; three to five drums per stroke |
+| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios | CC0 1.0 | bass drum, toms, rope drum, frame drums and cymbal in `great`, `war`, `field`, `light`, `frame`, `quake`, `cym` |
+
+Measured and left out (an audio tagger, YAMNet, heard the wrong thing): single blowing horns slowed by half (392180, 539956, 704440, 856540: "siren"), a conch (78974: "cow", "roar"),
+tuba and bass trombone below D2 in a group ("vehicle", "aircraft"), 1930s film recordings of marching armies (480434, 480656, 480675, 675075: "explosion", "boat", "rain"), stadium crowds (voices).
+Left out for their terms: Buddha Horns (217228, non-commercial), Philharmonia samples (not as single samples), Sonniss (no redistribution of raw files). The outdoor impulse responses
+of OpenAIR were not used because their pages, with the licence of each place, could not be opened; the valley is calculated (`src/warcall/render.ts`).

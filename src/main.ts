@@ -107,7 +107,7 @@ export class App {
   private looks = new Looks();
   rig!: CameraRig;
   sfx = new Sfx();
-  /** each host's own call when a wave begins */
+  /** the horns and drums of the army when a wave begins */
   private calls = new WarCalls(this.sfx, {
     side: (road) => { const p = this.game.map.paths[road % this.game.map.paths.length].spawn, right = this.tmpV.setFromMatrixColumn(this.engine.camera.matrixWorld, 0); return Math.max(-1, Math.min(1, ((p.x - this.rig.target.x) * right.x + (p.z - this.rig.target.z) * right.z) / 60)); },
     beat: (road, k) => { const p = this.game.map.paths[road % this.game.map.paths.length].spawn; this.fx.hillDust(p.x, heightAt(this.game.map, p.x, p.z), p.z, 30 + 90 * k); },
@@ -1023,7 +1023,7 @@ export class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     { let v = 0; if (!g.paused) for (const b of w.boulders.stones) if (b.state === 1 && b.lift < 0.3 && b.v > v) v = b.v; this.sfx.rolling(v); }
-    void this.calls; // silent until the calls made from real horns and drums are in: nobody wants to hear single monsters
+    this.calls.frame(g, st.screen === 'game', real);
     this.music(st.screen === 'menu');
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
     if (g.run.phase === 'wave') {
