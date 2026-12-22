@@ -22,6 +22,65 @@ Today: every switch off. A: slots, Volley and Longshot. B: every rune and elemen
 - **Crowd weapons on a boss**: B keeps the 60% limit, with the arcane Gatling right on it. Today a fire Gatling with Catalyst, Volley and Spin-Up does 98% of the Focus Lens.
 - **The fire Kiln** is down from 16 to 29 times the bare tower to under 8.
 
+## What to change: two rules
+
+1. **Ruin counts elements only**: burn, poison, chill and freeze, no longer bleed and Hex Mark. Ruin adds 35% for each affliction, so Hex and Serrated each counted there on top of what they do themselves.
+2. **A Tesla with Longshot keeps its weak first jump** (35%, as without Longshot). The Longshot switch lifts it today, which makes Longshot alone 7.8 times the bare Tesla on a boss; with the rule it is 2.7.
+
+Cases of 45 where a different set reaches 83%, on two independent sets of seeds:
+
+| | 7 m | bosses (18) | swarms (18) | mixed (9) | two thirds of the range | bosses | swarms | mixed |
+|---|---|---|---|---|---|---|---|---|
+| Today | 26, 25 | 9, 8 | 13, 13 | 4, 4 | 25, 27 | 9, 9 | 13, 15 | 3, 3 |
+| B | 24, 24 | 7, 8 | 9, 8 | 8, 8 | 26, 26 | 8, 8 | 11, 10 | 7, 8 |
+| **B with the two rules** | **31, 32** | 16, 18 | 9, 9 | 6, 5 | **30, 32** | 15, 15 | 10, 10 | 5, 7 |
+| B with five changes | 30, 31 | 14, 16 | 10, 10 | 6, 5 | 30, 32 | 14, 14 | 11, 11 | 5, 7 |
+
+- **How sure:** other seeds move a count by up to two. The gain on bosses is far beyond that. Averaged over all 45 cases the different set gets 3 points closer to the best, and that average alone could still be chance (95% interval about -2 to +8 points against today).
+- Hex with Serrated falls from 13 to 2 best boss sets. No rune is above 40%.
+- Tesla on a boss falls from 53% to 18% of the Focus Lens per gold. The highest crowd weapon stays the arcane Gatling with 60%.
+- Hex Mark stays worth a slot beside three neighbours: 1.26 to 1.90 times the bare tower on a boss.
+
+**What it costs.** The best boss sets do about a third less damage than with B alone, and 43% less than today (Focus Lens with fire 25% less than B, Harpoon Gun 9 to 18%). Swarms and mixed crowds do not change. Boss health needs a look before this goes into the game.
+
+**What it does not fix.** Swarms: 9 of 18 with B against 13 today. That comes from B, not from these two rules.
+
+### Tried on bosses, 7 m
+
+| Change | Bosses of 18 | Highest crowd weapon, share of the Lens |
+|---|---|---|
+| B alone | 7 | 60% |
+| Ruin 25% weaker | 7 | 60% |
+| Hex Mark 4% for others, 1.5% for its own tower | 9 | 71% |
+| Bleed fully under armour | 8 | 60% |
+| both | 7 | 71% |
+| Ruin counts elements only | 14 | 60% |
+| **the same with the Tesla rule** | **16** | 60% |
+| ... and Hex Mark 10% for each kind of weapon, up to 50% | 15 | 71% |
+| ... and bleed 12%, fully under armour | 11 | 60% |
+| ... and both of these | 10 | 71% |
+
+Hex Mark that is weaker for its own tower breaks the 60% limit: the Focus Lens loses its Hex and the Gatling does not need one.
+
+### A use for Fracture, Seeker and Rail Slug
+
+They do not add to the count, so they can wait. Each is a rune's own reason to exist, tried together as the five changes above.
+
+| Rune | Change | Alone, before and after | In best sets |
+|---|---|---|---|
+| Fracture | pieces that find nobody else hit the same heavy enemy again: +50% | boss, arcane: Obelisk 1.33 to 1.80, Kiln 1.03 to 1.54, Orb 1.04 to 1.56 | 0 to 3 of 40 |
+| Seeker | +35% damage, not +10% | swarm: Orb 1.14 to 1.43, Gatling 1.23 to 1.60 | 0 to 1 of 10 |
+| Rail Slug | keeps 92% of its damage after each enemy, not 75% | swarm: Gatling 1.19 to 2.15 | still 0 of 5, but in the best different set of both Gatling swarms |
+
+Stronger versions (Fracture +90%, Seeker +5% for each hit in a row, Rail through all armour) put the arcane Gatling at 73% of the Focus Lens.
+
+**Loophole:** with Seeker all three Volley shots hit a lone boss. Volley alone does 0.6 there, with Seeker 1.64, and Seeker, Longshot, Volley became the best fire Gatling on a boss once Seeker was stronger. Close it before Seeker gets more damage.
+
+### The three changes that matter most, in order
+1. Ruin counts elements only: 7 more boss cases.
+2. The Tesla rule: 2 more, and it restores the rule that crowd weapons are poor against bosses.
+3. Rail Slug keeps 92%: no more cases, but the only one of the three unused runes that gave a weapon a real second plan. The next search should go after swarms, where nothing has been tried.
+
 | | Today | A | B, 7 m | B, two thirds |
 |---|---|---|---|---|
 | Different set at 83% or more | 26 of 45 | 18 of 45 | 24 of 45 | 26 of 45 |

@@ -1,5 +1,5 @@
 // node --import tsx tools/balance/breaker.mts <weapons,> <jobs,> [element] [level] [slots] [out.json]
-// AGAIN=<folder of an earlier run>: no search, its leaders fight once more on many other seeds (slow weapons land few shots per fight). Same switches and DIST as that run!
+// AGAIN=<folder of an earlier run>: no search, its leaders fight once more on many other seeds (slow weapons land few shots per fight). Same switches and DIST as that run! SEED0=61 takes other seeds.
 // DIST=<metres, or a share of the bare weapon's range when 1 or less> between tower and fight; without it 7 m.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
@@ -22,7 +22,7 @@ function place(d: DeliveryId, level: number) {
   }
   throw new Error(`no place ${far} m from the road`);
 }
-export type Job = 'boss' | 'swarm' | 'mixed';
+export type Job = 'boss' | 'swarm' | 'mixed' | 'team';
 export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
 const HP = Number(process.env.HP || 15); // health against wave 1
 // paths for this job: the best on paper out of every pair
@@ -31,15 +31,15 @@ export function paths(r: Recipe, level: number, job: Job) {
   for (let tier = 0; tier < 3 && level >= SPEC_LEVELS[tier]; tier++) sets = sets.flatMap((s) => specsForTier(tier, r.delivery).map((x) => [...s, x.id]));
   let best = sets[0], top = -1;
   for (const ids of sets) { const s = compileRecipe(r, level); for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s); refreshDps(s, r.delivery);
-    const v = job === 'boss' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); if (v > top) { top = v; best = ids; } }
+    const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); if (v > top) { top = v; best = ids; } }
   return best;
 }
-const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
+const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], team: [['juggernaut', 1]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
 function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
   const w = new World(map, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
   let t: any = null;
   if (r) { t = w.placeTower(r, at.x, at.z); t.level = level; t.specs = specs; t.hp = t.maxHp = 1e12; w.recompile(t); }
-  if (job === 'mixed') { // three plain neighbours: runes that help others count
+  if (job === 'mixed' || job === 'team') { // three plain neighbours: runes that help others count
     let n = 0; const kin: [DeliveryId, string][] = [['bolt', 'frost'], ['cannon', 'fire'], ['arc', 'lightning']];
     const near: [number, number][] = [];
     for (let a = 0; a < 24; a++) for (const q of [6, 8]) near.push([at.x + Math.cos(a * 0.26) * q, at.z + Math.sin(a * 0.26) * q]);
@@ -57,16 +57,16 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
     if (k % 5 === 0) for (const q of spots) {
       const alive = q.i >= 0 && w.eAlive[q.i] && w.eSerial[q.i] === q.ser;
       if (!alive) { if (q.back <= 0) q.back = 0.67; else if ((q.back -= 5 * STEP) <= 0) born(q); }
-      else { if (k % 20 === 0) { w.eX[q.i] = q.x; w.eZ[q.i] = q.z; w.eY[q.i] = q.y; w.eAir[q.i] = 0; w.eVx[q.i] = w.eVz[q.i] = w.eVy[q.i] = 0; } if (job === 'boss') w.eHp[q.i] = w.eMaxHp[q.i] * 0.9; }
+      else { if (k % 20 === 0) { w.eX[q.i] = q.x; w.eZ[q.i] = q.z; w.eY[q.i] = q.y; w.eAir[q.i] = 0; w.eVx[q.i] = w.eVz[q.i] = w.eVy[q.i] = 0; } if (job === 'boss' || job === 'team') w.eHp[q.i] = w.eMaxHp[q.i] * 0.9; }
     }
     w.tick(STEP); w.drain();
   }
   return (w.stats.damage - d0) / secs;
 }
 const alone: Record<string, number> = {};
-export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3, seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3]) {
+export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' || job === 'team' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3, seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3]) {
   const specs = paths(r, level, job), at = place(r.delivery, level); let v = 0;
-  for (const s of seeds) { const k = `${at.x},${at.z},${level}${job}${s}${secs}`; if (job === 'mixed' && alone[k] === undefined) alone[k] = fight(at, null, level, job, [], secs, warm, s); v += fight(at, r, level, job, specs, secs, warm, s) - (alone[k] ?? 0); }
+  for (const s of seeds) { const k = `${at.x},${at.z},${level}${job}${s}${secs}`; if ((job === 'mixed' || job === 'team') && alone[k] === undefined) alone[k] = fight(at, null, level, job, [], secs, warm, s); v += fight(at, r, level, job, specs, secs, warm, s) - (alone[k] ?? 0); }
   return { v: v / seeds.length, specs, gold: recipeCost(r) + levelsCost(level) };
 }
 export const mk = (d: DeliveryId, e: any, mods: ModId[]): Recipe => ({ delivery: d, element: e, mods: [...mods].sort((a, b) => ALL_MODS.indexOf(a) - ALL_MODS.indexOf(b)).sort((a, b) => Number(a === 'split') - Number(b === 'split')), when: 'none', what: 'nova' });
@@ -104,7 +104,7 @@ export function search(d: DeliveryId, e: any, job: Job, level: number, slots: nu
 }
 /** the leaders of an earlier search on seeds neither the search nor its re-check saw */
 export function repeat(q: any, d: DeliveryId, e: any, job: Job, level: number, slots: number) {
-  const seeds = Array.from({ length: job === 'boss' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => 21 + k), on = (m: string) => value(mk(d, e, m ? (m.split('+') as ModId[]) : []), level, job, undefined, undefined, seeds);
+  const seeds = Array.from({ length: job === 'boss' || job === 'team' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => +(process.env.SEED0 || 21) + k), on = (m: string) => value(mk(d, e, m ? (m.split('+') as ModId[]) : []), level, job, undefined, undefined, seeds);
   const got = new Map<string, Row>(), full = (rows: Row[]) => { for (const x of rows) if (!got.has(x.mods)) { const n = on(x.mods); got.set(x.mods, { ...x, v: n.v, per: (1000 * n.v) / n.gold }); } return [...got.values()].sort((a, b) => b.per - a.per); };
   const bare = on(''), old: Row[] = q.rows.length ? q.rows : q.top;
   let top = full(q.top.filter((x: Row) => x.per >= 0.65 * q.top[0].per)), best = '';
