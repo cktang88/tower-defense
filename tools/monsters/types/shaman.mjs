@@ -95,7 +95,7 @@ export default function shaman(opt = {}) {
   for (let i = -2; i <= 2; i++) regalia.add(P.cap(h([i * 0.018, 0.035, 0.24 - Math.abs(i) * 0.012]), h([i * 0.018, 0.0, 0.245 - Math.abs(i) * 0.012]), 0.007, 0.002, { ...hb, mat: tusk }));
   regalia.pair((s) => P.ell(h([s * 0.05, 0.12, 0.1]), [0.03, 0.026, 0.03], null, { op: 'sub', ...hb, mat: lips, k: 0.006 })); // sockets
   regalia.pair((s) => P.ell(h([s * 0.012, 0.115, 0.25]), [0.008, 0.012, 0.012], null, { op: 'sub', ...hb, mat: lips, k: 0.003 })); // nostrils
-  regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.34, 0.27, 0.0]), h([s * 0.3, 0.5, -0.16]), 7), 0.042, 0.007, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((x + y + z) * 160), dispAmp: 0.003 })); // horns
+  regalia.pair((s) => chain(bez(h([s * 0.08, 0.13, -0.02]), h([s * 0.34, 0.27, 0.0]), h([s * 0.3, 0.5, -0.16]), 7), 0.042, 0.007, { ...hb, mat: boneM, k: 0.01, disp: (x, y, z) => 0.003 * Math.sin((Math.abs(x) + y + z) * 160), dispAmp: 0.003 })); // horns
   regalia.add(P.ell(h([0, 0.02, -0.12]), [0.13, 0.1, 0.09], eul(0.5, 0, 0), { ...hb, mat: fur, disp: DISP.fur(0.008, 50), dispAmp: 0.008 })); // pelt hood behind the skull
   regalia.add(P.ell([0, 1.44, -0.09], [0.24, 0.11, 0.14], eul(0.4, 0, 0), { bone: 'spine_03', mat: fur, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // pelt over the shoulders
   let locks = [];
