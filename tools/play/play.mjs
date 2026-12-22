@@ -163,6 +163,29 @@ await part('start a wave', async () => {
   await run(() => { const a = window.app; a.advance(16); a.game.paused = true; });
 });
 await look('wave');
+await part('ten blasts at once', async () => {
+  // the recorded fire and smoke have to arrive, unpack and play in a real browser; what they cost is only printed: this machine has no graphics card
+  for (let i = 0; i < 120 && !(await run(() => window.app.fx.flip.ready)); i++) await frames(3);
+  must(await run(() => window.app.fx.flip.ready), 'The pictures of fire and smoke never arrived');
+  const blast = (ready, dist) => run(async ([ready, dist]) => {
+    const a = window.app, w = a.game.world, t = a.rig.target, all = ['fire', 'frost', 'fire', 'gravity', 'lightning', 'fire', 'poison', 'fire', 'arcane', 'gold'];
+    a.fx.flip.ready = ready; a.rig.glide = null; a.rig.wantDist = a.rig.dist = dist; a.game.paused = false;
+    all.forEach((element, i) => { const x = t.x + ((i % 5) - 2) * 8, z = t.z + (i < 5 ? -5 : 6); w.events.push({ t: 'explode', x, y: a.rig.ground(x, z), z, element, radius: 4.2 }); });
+    const from = a.fx.time; await new Promise((r) => { const i = setInterval(() => { if (a.fx.time > from + 0.3) { clearInterval(i); r(); } }, 5); }); a.game.paused = true;
+  }, [ready, dist]);
+  const cost = () => run(async () => { // the dearest shaders, drawn and waited for: with the effects, and without
+    const a = window.app, e = a.engine, gpu = e.renderer.backend, wait = async () => { if (gpu.device?.queue) return gpu.device.queue.onSubmittedWorkDone(); const gl = gpu.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); };
+    const ms = async () => { let best = 1e9; for (let i = 0; i < 3; i++) { await wait(); const t = performance.now(); e.__draw(); await wait(); best = Math.min(best, performance.now() - t); } return Math.round(best); };
+    const on = await ms(); a.fx.group.visible = false; const off = await ms(); a.fx.group.visible = true; return `${on} ms, without effects ${off} ms`;
+  });
+  await run(() => { const a = window.app, w = a.game.world; let i = 0; while (i < w.eCount && !w.eAlive[i]) i++; if (i < w.eCount) { a.rig.target.x = w.eX[i]; a.rig.target.z = w.eZ[i]; } });
+  for (const [ready, dist] of [[false, 62], [true, 62], [true, 120], [true, 200]]) {
+    await blast(ready, dist); if (ready) await look(`blasts-${dist}`);
+    say(`  ten blasts at ${dist} m, ${ready ? 'recorded' : 'drawn the old way'}: ${await cost()}`);
+    await run(() => { window.app.game.paused = false; }); await run(() => new Promise((r) => { const a = window.app, f = a.fx.time, i = setInterval(() => { if (a.fx.time > f + 2.5) { clearInterval(i); r(); } }, 5); }));
+  }
+  await run(() => { window.app.game.paused = true; });
+});
 for (const kind of ['enemy', 'tower']) for (const [key, name] of [['', 'nothing'], ...Object.entries(items)]) await part(`click ${kind === 'enemy' ? 'an enemy' : 'a tower'} with ${name} in hand`, async () => {
   const at = await aim(kind); await page.mouse.move(...at); if (key) { await page.keyboard.press(key); await frames(1); must((await state()).hand !== null, `${name} did not come into the hand`); }
   await click(at); const s = await state();
