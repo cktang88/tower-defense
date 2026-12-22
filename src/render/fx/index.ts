@@ -10,6 +10,7 @@ import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber, Tower } from '
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { crowd } from '../horde/crowd';
+import { setFxView } from './view';
 import { addGain } from './tslutil';
 import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
@@ -265,6 +266,7 @@ export class FxRenderer {
     const { dt, time } = input;
     this.time = time;
     const cam = this.engine.camera;
+    setFxView(cam);
     this.add.begin(time); this.alpha.begin(time); this.sprites.begin(time);
     this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
     this.muzzleThisFrame = 0;
@@ -324,6 +326,8 @@ export class FxRenderer {
     this.debugHook?.();
     this.add.end(); this.alpha.end(); this.sprites.end();
     this.glowDecals.end(); this.darkDecals.end(); this.ribbons.end(); this.walls.end();
+    // a mesh with nothing in it is not handed to the renderer at all
+    for (const g of [this.fields.group, this.proj.group]) for (const o of g.children) { const n = ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined)?.instanceCount; if (n !== undefined && Number.isFinite(n)) o.visible = n > 0; }
     this.numbers.frame(dt, cam);
     for (const l of this.lights) {
       l.int *= Math.exp(-l.decay * dt);

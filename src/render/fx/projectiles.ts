@@ -5,8 +5,8 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
-  length, positionLocal, positionWorld, clamp, mx_fractal_noise_float, Fn, sin, cos,
-} from 'three/tsl';
+  length, positionLocal, positionWorld, clamp, Fn, sin, cos } from 'three/tsl';
+import { fnoise } from './noise';
 import { ss, addGain, capHDR } from './tslutil';
 import type { Projectile } from '../../sim/types';
 import { PSTYLE } from '../../sim/types';
@@ -119,7 +119,7 @@ export class ProjectileRenderer {
       const vdir = V.xyz;
       const speed = length(vdir);
       const back = vdir.div(max(speed, 0.001)).negate();
-      const disp = mx_fractal_noise_float(n0.mul(2.2).add(vec3(seed.mul(9), t.mul(-3.5), seed)), 2, 2.0, 0.5);
+      const disp = fnoise(n0.mul(2.2).add(vec3(seed.mul(9), t.mul(-3.5), seed)), 2, 2.0, 0.5);
       const swell = float(1).add(disp.mul(0.2));
       const behind = max(dot(n0, back), 0);
       const sweep = back.mul(pow(behind, 2).mul(clamp(speed.mul(0.06), 0, 1.6)));
@@ -129,7 +129,7 @@ export class ProjectileRenderer {
         const view = normalize(cameraPosition.sub(positionWorld));
         const ndv = abs(dot(nrm, view));
         const fres = pow(float(1).sub(ndv), 1.6);
-        const n = mx_fractal_noise_float(nrm.mul(3.2).add(vec3(seed.mul(5), t.mul(-4.5), t.mul(0.7))), 3, 2.0, 0.55);
+        const n = fnoise(nrm.mul(3.2).add(vec3(seed.mul(5), t.mul(-4.5), t.mul(0.7))), 3, 2.0, 0.55);
         const flame = ss(-0.25, 0.6, n);
         const col = Cc.xyz;
         const white = mix(col, vec3(1), 0.7);

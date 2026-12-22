@@ -11,6 +11,7 @@
 // status gets one or two cue sprites while the budget lasts, biggest on screen first come first served.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { noise } from '../fx/noise';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import { InstPool } from './pool';
 import { crowd } from './crowd';
@@ -21,7 +22,7 @@ type N = any;
 // TSL typings are loose for this many mixed swizzles: use the untyped namespace
 const {
   Fn, If, attribute, positionGeometry, cameraPosition, uv, vec2, vec3, vec4, float, sin, cos, fract, floor, abs, max, pow, exp,
-  length, atan, normalize, cross, mx_noise_float, mix, step, min,
+  length, atan, normalize, cross, mix, step, min,
 } = TSL as N;
 
 export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, BUBBLE: 7, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16 } as const;
@@ -122,8 +123,8 @@ export function statusFxMaterial(): THREE.NodeMaterial {
     const k = iSz.w.toVar();
     If(isK(SFX.FLAME), () => {
       const y = c.y.add(0.5);
-      const n = mx_noise_float(vec3(c.x.mul(2.6), y.mul(1.8).sub(T.mul(3.0)), seed.mul(17)));
-      const n2 = mx_noise_float(vec3(c.x.mul(6), y.mul(4.5).sub(T.mul(5.5)), seed.mul(5)));
+      const n = noise(vec3(c.x.mul(2.6), y.mul(1.8).sub(T.mul(3.0)), seed.mul(17)));
+      const n2 = noise(vec3(c.x.mul(6), y.mul(4.5).sub(T.mul(5.5)), seed.mul(5)));
       // licking tongue: wide soft base, a wavering, forked tip eaten by scrolling noise
       const wid = mix(float(0.42), float(0.07), pow(y, 0.65));
       const xo = abs(c.x.add(n.mul(0.2).mul(y)));
@@ -141,7 +142,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
     If(isK(SFX.SMOKE, SFX.VAPOUR, SFX.BREATH), () => {
       const isB = isK(SFX.BREATH);
       const ph = isB.select(phase(0.5, 1.3), phase(0.28, 2.1));
-      const n = mx_noise_float(vec3(c.x.mul(3), c.y.mul(3), seed.mul(17).add(T.mul(0.4))));
+      const n = noise(vec3(c.x.mul(3), c.y.mul(3), seed.mul(17).add(T.mul(0.4))));
       const dens = ss(1, 0.1, r.add(n.mul(0.45))).mul(float(1).sub(ph)).mul(ss(0, 0.15, ph));
       const col = isK(SFX.SMOKE).select(vec3(0.06, 0.055, 0.05), isB.select(vec3(0.82, 0.9, 1.0), mix(vec3(0.05, 0.13, 0.01), vec3(0.42, 0.8, 0.07), ss(0.15, 0.75, dens))));
       const amt = isK(SFX.SMOKE).select(float(0.42), isB.select(float(0.6), float(0.72)));
@@ -174,7 +175,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const u = c.y.add(0.5), v = c.x;
       const tq = floor(T.mul(9).add(seed.mul(11)));
       const env = sin(u.mul(Math.PI));
-      const off = mx_noise_float(vec3(u.mul(5), tq.mul(1.7), seed.mul(9))).mul(0.3).add(mx_noise_float(vec3(u.mul(14), tq.mul(2.9), seed.mul(3))).mul(0.1)).mul(env);
+      const off = noise(vec3(u.mul(5), tq.mul(1.7), seed.mul(9))).mul(0.3).add(noise(vec3(u.mul(14), tq.mul(2.9), seed.mul(3))).mul(0.1)).mul(env);
       const d = abs(v.sub(off));
       const core = exp(d.div(0.05).mul(d.div(0.045)).negate());
       const halo = exp(d.div(0.16).mul(d.div(0.16)).negate()).mul(0.35);
@@ -203,8 +204,8 @@ export function statusFxMaterial(): THREE.NodeMaterial {
     });
     If(isK(SFX.SPLAT), () => {
       // on the ground under the foe, steady. prm 0 blood, 1 frost, 2 venom
-      const n = mx_noise_float(vec3(c.x.mul(7), c.y.mul(7), seed.mul(29)));
-      const n2 = mx_noise_float(vec3(c.x.mul(19), c.y.mul(19), seed.mul(11)));
+      const n = noise(vec3(c.x.mul(7), c.y.mul(7), seed.mul(29)));
+      const n2 = noise(vec3(c.x.mul(19), c.y.mul(19), seed.mul(11)));
       const fr = step(0.5, prm).mul(step(prm, 1.5)), ve = step(1.5, prm);
       const m = ss(0.8, 0.62, r.add(n.mul(0.55)).add(n2.mul(0.25).mul(fr)));
       a.assign(m.mul(0.85).mul(k));

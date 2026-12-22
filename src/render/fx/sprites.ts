@@ -4,8 +4,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
-  cross, sin, cos, length, abs, pow, atan, mx_noise_float, mx_fractal_noise_float,
-} from 'three/tsl';
+  cross, sin, cos, length, abs, pow, atan } from 'three/tsl';
+import { fnoise, noise } from './noise';
+import { Cover, seen } from './view';
 import { ss, capHDR, addGain } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
@@ -72,7 +73,7 @@ export class SpritePool {
       If(shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)), () => {
         // flame tongue: scrolling fbm eroding a teardrop, white-yellow root -> body -> dark-red tips
         const y = c.y.add(0.5);
-        const n = mx_fractal_noise_float(vec3(c.x.mul(3.0), y.mul(2.2).sub(t.mul(2.8)), seed.mul(9)), 3, 2.0, 0.5);
+        const n = fnoise(vec3(c.x.mul(3.0), y.mul(2.2).sub(t.mul(2.8)), seed.mul(9)), 3, 2.0, 0.5);
         // teardrop silhouette: round belly near the base, licking tongue toward the top
         const width = mix(float(0.46), float(0.02), pow(y, 0.65)).mul(ss(0.0, 0.18, y).mul(0.4).add(0.6));
         const dx = abs(c.x.add(n.mul(0.22).mul(y)));
@@ -85,7 +86,7 @@ export class SpritePool {
       If(shape.greaterThanEqual(2.5).and(shape.lessThan(3.5)), () => {
         // lensing halo: thin incandescent photon ring + softer warped outer glow + Einstein arcs
         const a = atan(c.y, c.x);
-        const n = mx_noise_float(vec3(cos(a).mul(2.5), sin(a).mul(2.5), t.mul(1.5).add(seed.mul(10))));
+        const n = noise(vec3(cos(a).mul(2.5), sin(a).mul(2.5), t.mul(1.5).add(seed.mul(10))));
         const ring = exp(abs(r.sub(0.5).add(n.mul(0.02))).mul(-60)).mul(2.6);
         const outer = exp(abs(r.sub(0.62).add(n.mul(0.06))).mul(-14)).mul(0.8);
         const arcs = pow(abs(sin(a.add(t.mul(0.8)).add(n))), 6).mul(exp(abs(r.sub(0.75)).mul(-18))).mul(0.9);
@@ -95,7 +96,7 @@ export class SpritePool {
       });
       If(shape.greaterThanEqual(3.5).and(shape.lessThan(4.5)), () => {
         // orb head: turbulent plasma disc with a white-hot centre
-        const n = mx_fractal_noise_float(vec3(c.x.mul(4), c.y.mul(4), t.mul(3).add(seed.mul(7))), 3, 2.0, 0.5);
+        const n = fnoise(vec3(c.x.mul(4), c.y.mul(4), t.mul(3).add(seed.mul(7))), 3, 2.0, 0.5);
         const d = r.add(n.mul(0.25));
         const core = ss(0.55, 0.0, d);
         const halo = exp(r.mul(-3.5)).mul(0.45);
@@ -104,7 +105,7 @@ export class SpritePool {
       If(shape.greaterThanEqual(4.5).and(shape.lessThan(5.5)), () => {
         // spirit: two orbiting motes + glowing heart with flickering corona
         const a = atan(c.y, c.x);
-        const cor = mx_noise_float(vec3(cos(a).mul(2), sin(a).mul(2), t.mul(4).add(seed.mul(5))));
+        const cor = noise(vec3(cos(a).mul(2), sin(a).mul(2), t.mul(4).add(seed.mul(5))));
         const heart = exp(r.mul(r).mul(-28)).mul(2.2);
         const corona = exp(abs(r.sub(0.35).add(cor.mul(0.12))).mul(-14)).mul(0.9);
         const p1 = vec2(cos(t.mul(6).add(seed.mul(9))), sin(t.mul(6).add(seed.mul(9)))).mul(0.32);
@@ -113,7 +114,7 @@ export class SpritePool {
       });
       If(shape.greaterThanEqual(5.5).and(shape.lessThan(6.5)), () => {
         // additive cloud puff
-        const n = mx_fractal_noise_float(vec3(c.x.mul(2.5), c.y.mul(2.5), t.mul(0.4).add(seed.mul(13))), 3, 2.0, 0.5);
+        const n = fnoise(vec3(c.x.mul(2.5), c.y.mul(2.5), t.mul(0.4).add(seed.mul(13))), 3, 2.0, 0.5);
         const dens = ss(1.0, 0.1, r.add(n.mul(0.6)));
         out.assign(col.mul(dens).mul(float(0.6).add(n.mul(0.6))));
       });
@@ -133,12 +134,15 @@ export class SpritePool {
   /** soft per-frame cap (FxRenderer sets it from the additive budget) */
   cap = Infinity;
 
-  begin(time: number) { this.n = 0; this.uTime.value = time; }
+  private cover = new Cover(0.5);
+  begin(time: number) { this.n = 0; this.cover.begin(); this.uTime.value = time; }
 
   /** size: full width (m). aspect: height/width. param: rotation (rad) or ray count for STAR. */
   add(x: number, y: number, z: number, size: number, r: number, g: number, b: number, intensity: number,
     shape: number, param = 0, aspect = 1, seed = 0) {
-    if (this.n >= this.capacity || this.n >= this.cap || intensity <= 0.001 || size <= 0) return;
+    if (this.n >= this.capacity || this.n >= this.cap || intensity <= 0.01 || size <= 0) return;
+    const share = seen(x, y, z, size * 0.5);
+    if (!share || !this.cover.take(share, seed)) return;
     const i = this.n * 4;
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = size;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
@@ -147,7 +151,7 @@ export class SpritePool {
   }
 
   end() {
-    this.geo.instanceCount = this.n;
+    this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
     if (this.n === 0) return;
     if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }

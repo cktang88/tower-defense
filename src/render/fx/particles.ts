@@ -5,8 +5,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
-  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, mx_noise_float,
-} from 'three/tsl';
+  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan } from 'three/tsl';
+import { noise } from './noise';
+import { Cover, seen } from './view';
 import { ss, addGain, capHDR } from './tslutil';
 
 /** additive pool modes */
@@ -15,6 +16,8 @@ export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4 } as const;
 export const ALPHA = { SMOKE: 0, CHUNK: 1, COIN: 2, DROP: 3, MIST: 4 } as const;
 
 const STRIDE = 4;
+/** screens' worth of particle area alive at once */
+const MOST = 0.9;
 
 export class ParticlePool {
   readonly mesh: THREE.Mesh;
@@ -22,8 +25,11 @@ export class ParticlePool {
   private P: Float32Array; private V: Float32Array; private S: Float32Array; private C: Float32Array; private M: Float32Array;
   private attrs: THREE.InstancedBufferAttribute[];
   private cursor = 0;
-  private frameStart = 0;
-  private written = 0;
+  /** slots in use end here: the ring wraps back as soon as its first slot is free again, so only live ones are drawn */
+  private high = 0;
+  private geo: THREE.InstancedBufferGeometry;
+  /** share of the screen all live smoke (or sparks) may cover, from their size and life */
+  private live = 0; private last = 0;
   private now = 0;
   readonly uTime = uniform(0);
   /** live particle budget multiplier (0..1), set by FxRenderer.setBudget */
@@ -40,7 +46,7 @@ export class ParticlePool {
     geo.setIndex(plane.index);
     geo.setAttribute('position', plane.attributes.position);
     geo.setAttribute('uv', plane.attributes.uv);
-    geo.instanceCount = capacity;
+    geo.instanceCount = 0; this.geo = geo;
     const mk = (name: string, arr: Float32Array) => {
       const a = new THREE.InstancedBufferAttribute(arr, 4);
       geo.setAttribute(name, a);
@@ -135,7 +141,7 @@ export class ParticlePool {
       });
       If(mode.greaterThanEqual(3.5), () => {
         // flame lick: noise-eroded teardrop, used for fireball bodies and burning ground
-        const n = mx_noise_float(vec3(c.x.mul(3.2), c.y.mul(2.4).sub(age.mul(2.6)), seed.mul(13)));
+        const n = noise(vec3(c.x.mul(3.2), c.y.mul(2.4).sub(age.mul(2.6)), seed.mul(13)));
         const tear = length(vec2(c.x.mul(2.1), c.y.mul(1.4).add(0.12))).mul(2);
         const body = ss(1.0, 0.25, tear.add(n.mul(0.55)));
         shape.assign(body.mul(1.1));
@@ -167,8 +173,8 @@ export class ParticlePool {
       const fadeIn = ss(0.0, 0.06, age).toVar();
       If(mode.lessThan(0.5), () => {
         // smoke: billowing noise puff, darker underneath, thins as it ages
-        const n = mx_noise_float(vec3(c.x.mul(3.0), c.y.mul(3.0), seed.mul(17).add(age.mul(0.35))));
-        const n2 = mx_noise_float(vec3(c.x.mul(7.0), c.y.mul(7.0), seed.mul(5).sub(age.mul(0.6))));
+        const n = noise(vec3(c.x.mul(3.0), c.y.mul(3.0), seed.mul(17).add(age.mul(0.35))));
+        const n2 = noise(vec3(c.x.mul(7.0), c.y.mul(7.0), seed.mul(5).sub(age.mul(0.6))));
         // radial clamp: noise can pull the threshold below r at the quad corners -> visible square edges
         const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(ss(1.0, 0.8, r));
         const lit = clamp(c.y.mul(0.9).add(0.85).add(n2.mul(0.2)), 0.45, 1.3);
@@ -210,7 +216,7 @@ export class ParticlePool {
       });
       If(mode.greaterThanEqual(3.5), () => {
         // mist / coloured cloud: soft noisy, self-lit
-        const n = mx_noise_float(vec3(c.x.mul(2.4), c.y.mul(2.4), seed.mul(11).add(age.mul(0.5))));
+        const n = noise(vec3(c.x.mul(2.4), c.y.mul(2.4), seed.mul(11).add(age.mul(0.5))));
         const dens = ss(1.0, 0.0, r.add(n.mul(0.5))).mul(ss(1.0, 0.8, r));
         col.assign(C.xyz.mul(float(1.0).add(n.mul(0.4))));
         a.assign(dens.mul(C.w).mul(ss(0.0, 0.2, f)).mul(float(1).sub(ss(0.5, 1.0, f))));
@@ -222,10 +228,9 @@ export class ParticlePool {
 
   /** set the time base for particles born this frame */
   begin(time: number) {
+    this.live *= Math.exp(-Math.max(0, time - this.last) / 0.9); this.last = time;
     this.now = time;
     this.uTime.value = time;
-    this.frameStart = this.cursor;
-    this.written = 0;
   }
 
   /**
@@ -234,6 +239,12 @@ export class ParticlePool {
    */
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number,
     grav: number, drag: number, r: number, g: number, b: number, a: number, mode: number, stretch = 0, floorY = -1e4, delay = 0) {
+    const share = seen(x, y, z, Math.max(s0, s1) * 0.5 + Math.min(4, (Math.abs(vx) + Math.abs(vy) + Math.abs(vz)) * 0.12));
+    if (!share) return;
+    const big = Math.max(s0, s1), body = share * Math.min(1, (big * big) / 4);
+    if (this.live > MOST && body > 1e-5) return; // the screen is full of it
+    this.live += body * Math.min(1, life / 0.9);
+    if (this.cursor > 0 && this.cursor >= this.high && this.free(0)) this.cursor = 0;
     const i = this.cursor * 4;
     const P = this.P, V = this.V, S = this.S, C = this.C, M = this.M;
     P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = this.now + delay;
@@ -241,28 +252,33 @@ export class ParticlePool {
     S[i] = s0; S[i + 1] = s1; S[i + 2] = grav; S[i + 3] = drag;
     C[i] = r; C[i + 1] = g; C[i + 2] = b; C[i + 3] = a;
     M[i] = mode; M[i + 1] = stretch; M[i + 2] = floorY; M[i + 3] = Math.random();
+    this.touch(this.cursor);
     this.cursor = (this.cursor + 1) % this.capacity;
-    this.written++;
+    if (this.cursor > this.high) this.high = this.cursor; else if (this.cursor === 0) this.high = this.capacity;
   }
 
-  /** upload only the ring-buffer slots touched this frame */
+  private free(k: number): boolean { return this.P[k * 4 + 3] + this.V[k * 4 + 3] < this.now; }
+  /** written slots, as up to four runs */
+  private runs: [number, number][] = [];
+  private touch(k: number): void {
+    const r = this.runs[this.runs.length - 1];
+    if (r && r[1] === k) r[1] = k + 1; else this.runs.push([k, k + 1]);
+  }
+
+  /** upload only the slots written since the last upload, and draw only up to the last live one */
   end() {
-    const n = this.written;
-    if (n === 0) return;
+    for (let n = 0; n < 400 && this.high > 0 && this.free(this.high - 1); n++) this.high--;
+    if (this.cursor > this.high) this.cursor = this.high;
+    this.geo.instanceCount = this.high; this.mesh.visible = this.high > 0;
+    if (!this.runs.length) return;
     // ranges accumulate until the renderer uploads them (it clears them), so several sim frames between two
     // renders (fast-forward, hidden tab) still upload everything; too many -> one full upload
     for (const at of this.attrs) {
-      if (n >= this.capacity || at.updateRanges.length > 12) {
-        at.clearUpdateRanges();
-      } else if (this.frameStart + n <= this.capacity) {
-        at.addUpdateRange(this.frameStart * STRIDE, n * STRIDE);
-      } else {
-        const first = this.capacity - this.frameStart;
-        at.addUpdateRange(this.frameStart * STRIDE, first * STRIDE);
-        at.addUpdateRange(0, (n - first) * STRIDE);
-      }
+      if (at.updateRanges.length > 12) at.clearUpdateRanges();
+      else for (const [a, b] of this.runs) at.addUpdateRange(a * STRIDE, (b - a) * STRIDE);
       at.needsUpdate = true;
     }
+    this.runs.length = 0;
   }
 
   dispose() {

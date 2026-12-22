@@ -6,8 +6,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
-  pow, atan, fract, floor, log, mx_noise_float, mx_fractal_noise_float, positionLocal,
-} from 'three/tsl';
+  pow, atan, fract, floor, log, positionLocal } from 'three/tsl';
+import { fnoise, noise } from './noise';
+import { Cover, seen } from './view';
 import { ss, capHDR, addGain } from './tslutil';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, FROST: 4, STATIC: 5, LAVA: 6, VENOM: 7, VORTEX: 8, SPARKLE: 9 } as const;
@@ -24,6 +25,7 @@ export class DecalPool {
 
   constructor(capacity: number, kind: 'glow' | 'dark') {
     this.capacity = capacity;
+    this.cover = new Cover(kind === 'glow' ? 0.45 : 0.35);
     this.A = new Float32Array(capacity * 4); this.B = new Float32Array(capacity * 4); this.Cc = new Float32Array(capacity * 4);
     const plane = new THREE.PlaneGeometry(2, 2);
     plane.rotateX(-Math.PI / 2);
@@ -59,7 +61,7 @@ export class DecalPool {
           // shockwave: torn bright band racing outward, faint dust fill behind it
           const e = float(1).sub(pow(float(1).sub(p), 3));
           const R = e.mul(0.94);
-          const torn = mx_noise_float(vec3(cos(a).mul(3), sin(a).mul(3), seed.mul(7).add(p.mul(2)))).mul(0.5).add(0.6);
+          const torn = noise(vec3(cos(a).mul(3), sin(a).mul(3), seed.mul(7).add(p.mul(2)))).mul(0.5).add(0.6);
           const w = mix(float(0.025), float(0.09), p);
           const band = exp(pow(r.sub(R).div(w), 2).negate()).mul(torn);
           const fill = ss(R, R.mul(0.3), r).mul(ss(0.0, R, r)).mul(0.12);
@@ -83,7 +85,7 @@ export class DecalPool {
         If(k.greaterThanEqual(1.5).and(k.lessThan(2.5)), () => {
           // rune circle: double ring, glyph band, hexagram, ticks
           const ring1 = exp(abs(r.sub(0.92)).mul(-80)).add(exp(abs(r.sub(0.8)).mul(-90)));
-          const glyph = mx_noise_float(vec3(floor(a.mul(24).div(6.283)).add(seed.mul(31)), floor(r.mul(30)), seed));
+          const glyph = noise(vec3(floor(a.mul(24).div(6.283)).add(seed.mul(31)), floor(r.mul(30)), seed));
           const band = ss(0.81, 0.83, r).mul(ss(0.91, 0.89, r)).mul(ss(0.1, 0.4, glyph)).mul(abs(sin(a.mul(24).div(2))).mul(0.8));
           // hexagram: lines of two triangles, distance in polar via max of 3 rotated half-planes
           const tri1 = max(max(c.y.mul(-1), c.x.mul(0.866).add(c.y.mul(0.5))), c.x.mul(-0.866).add(c.y.mul(0.5)));
@@ -95,13 +97,13 @@ export class DecalPool {
           out.assign(vec4(mix(col, white, 0.3).mul(s).mul(ss(1.0, 0.97, r)), 1));
         });
         If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {
-          const n = mx_noise_float(vec3(c.mul(3), t.mul(0.5).add(seed.mul(9))));
+          const n = noise(vec3(c.mul(3), t.mul(0.5).add(seed.mul(9))));
           const g = exp(r.mul(r).mul(-3.2)).mul(float(0.8).add(n.mul(0.4)));
           out.assign(vec4(col.mul(g).mul(ss(1.0, 0.8, r)), 1));
         });
         If(k.greaterThanEqual(3.5).and(k.lessThan(4.5)), () => {
           // frost: ridged crystalline veins radiating from the centre + hex cell glints
-          const n = mx_fractal_noise_float(vec3(c.mul(3.5), seed.mul(5)), 3, 2.1, 0.5);
+          const n = fnoise(vec3(c.mul(3.5), seed.mul(5)), 3, 2.1, 0.5);
           const ridge = pow(float(1).sub(abs(n)), 8);
           const spokes = pow(abs(cos(a.mul(3).add(n.mul(0.8)))), 30).mul(ss(0.9, 0.2, r)).mul(0.8);
           const cellP = c.mul(6);
@@ -114,9 +116,9 @@ export class DecalPool {
         If(k.greaterThanEqual(4.5).and(k.lessThan(5.5)), () => {
           // static: flickering electric veins
           const flick = floor(t.mul(18).add(seed.mul(3)));
-          const n = mx_noise_float(vec3(c.mul(4.0), flick.mul(0.37)));
+          const n = noise(vec3(c.mul(4.0), flick.mul(0.37)));
           const vein = pow(float(1).sub(abs(n)), 22).mul(2.0);
-          const n2 = mx_noise_float(vec3(c.mul(9.0), flick.mul(0.61).add(4)));
+          const n2 = noise(vec3(c.mul(9.0), flick.mul(0.61).add(4)));
           const vein2 = pow(float(1).sub(abs(n2)), 30).mul(1.0);
           const mask = ss(1.0, 0.6, r);
           const glow = exp(r.mul(r).mul(-2.5)).mul(0.12);
@@ -124,7 +126,7 @@ export class DecalPool {
         });
         If(k.greaterThanEqual(5.5).and(k.lessThan(6.5)), () => {
           // lava cracks: glowing fissures in charred ground, breathing
-          const n = mx_fractal_noise_float(vec3(c.mul(2.8), seed.mul(3)), 3, 2.0, 0.5);
+          const n = fnoise(vec3(c.mul(2.8), seed.mul(3)), 3, 2.0, 0.5);
           const crack = pow(float(1).sub(abs(n)), 22);
           const breathe = sin(t.mul(2.2).add(r.mul(6)).add(seed.mul(9))).mul(0.25).add(0.85);
           const mask = ss(1.0, 0.45, r.add(n.mul(0.2)));
@@ -134,8 +136,8 @@ export class DecalPool {
         });
         If(k.greaterThanEqual(6.5).and(k.lessThan(7.5)), () => {
           // venom pool: bubbling cells with bright rims
-          const n = mx_noise_float(vec3(c.mul(5), t.mul(0.7).add(seed.mul(4))));
-          const n2 = mx_noise_float(vec3(c.mul(11), t.mul(1.3)));
+          const n = noise(vec3(c.mul(5), t.mul(0.7).add(seed.mul(4))));
+          const n2 = noise(vec3(c.mul(11), t.mul(1.3)));
           const rim = ss(0.05, 0.0, abs(n.sub(0.15))).mul(0.8);
           const body = ss(-0.2, 0.4, n).mul(0.35);
           const mask = ss(1.0, 0.55, r.add(n2.mul(0.15)));
@@ -145,7 +147,7 @@ export class DecalPool {
           // singularity floor vortex: log-spiral arms dragged inward
           const lr = log(r.add(0.02));
           const arms = pow(sin(a.mul(3).add(lr.mul(5)).add(t.mul(5))).mul(0.5).add(0.5), 5);
-          const n = mx_noise_float(vec3(a.mul(1.5), lr.mul(3).add(t.mul(2)), seed));
+          const n = noise(vec3(a.mul(1.5), lr.mul(3).add(t.mul(2)), seed));
           const mask = ss(1.0, 0.35, r).mul(ss(0.08, 0.3, r));
           const lip = exp(abs(r.sub(0.3)).mul(-25)).mul(0.6);
           out.assign(vec4(col.mul(arms.mul(0.7).add(n.mul(0.25)).add(lip)).mul(mask), 1));
@@ -167,14 +169,14 @@ export class DecalPool {
       } else {
         If(k.lessThan(0.5), () => {
           // scorch: charred, noisy edge, soot rays
-          const n = mx_fractal_noise_float(vec3(c.mul(2.5), seed.mul(7)), 3, 2.0, 0.5);
+          const n = fnoise(vec3(c.mul(2.5), seed.mul(7)), 3, 2.0, 0.5);
           const rays = pow(abs(sin(a.mul(7).add(seed.mul(13)).add(n))), 3).mul(0.25);
           const d = ss(1.0, 0.35, r.add(n.mul(0.35)).sub(rays.mul(r)));
           out.assign(vec4(mix(col, col.mul(0.4), ss(0.5, 0.0, r)), d.mul(0.85)));
         });
         If(k.greaterThanEqual(0.5).and(k.lessThan(1.5)), () => {
           // splat: central blob + satellite droplets
-          const n = mx_noise_float(vec3(c.mul(3.0), seed.mul(9)));
+          const n = noise(vec3(c.mul(3.0), seed.mul(9)));
           const blob = ss(0.55, 0.45, r.add(n.mul(0.25)));
           const sp = c.mul(4.5);
           const id = floor(sp);
@@ -191,7 +193,7 @@ export class DecalPool {
         If(k.greaterThanEqual(3.5), () => {
           // crack: earth-slam radial fissures racing outward + a broken ring and dished crater, embers in the
           // fissures cool off over the decal's life (progress p). Normal blending only: never additive.
-          const n = mx_fractal_noise_float(vec3(c.mul(3.0), seed.mul(11)), 3, 2.0, 0.5);
+          const n = fnoise(vec3(c.mul(3.0), seed.mul(11)), 3, 2.0, 0.5);
           const N = float(11);
           const u = a.div(6.2832).mul(N).add(n.mul(0.35)).add(seed.mul(3.7));
           const cell = floor(u);
@@ -212,7 +214,7 @@ export class DecalPool {
         });
         If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {
           // rime: pale frost crust with crystalline edge
-          const n = mx_fractal_noise_float(vec3(c.mul(4.0), seed.mul(5)), 3, 2.0, 0.5);
+          const n = fnoise(vec3(c.mul(4.0), seed.mul(5)), 3, 2.0, 0.5);
           const d = ss(1.0, 0.6, r.add(n.mul(0.3)));
           const vein = pow(float(1).sub(abs(n)), 6);
           out.assign(vec4(mix(col, vec3(0.9, 0.97, 1), vein.mul(0.6)), d.mul(float(0.08).add(vein.mul(0.35)))));
@@ -226,11 +228,14 @@ export class DecalPool {
     this.mesh.renderOrder = kind === 'glow' ? 6 : 5;
   }
 
-  begin(time: number) { this.n = 0; this.uTime.value = time; }
+  private cover: Cover;
+  begin(time: number) { this.n = 0; this.cover.begin(); this.uTime.value = time; }
 
   add(x: number, y: number, z: number, radius: number, r: number, g: number, b: number, intensity: number,
     kind: number, progress = 0, rot = 0, seed = 0) {
-    if (this.n >= this.capacity || intensity <= 0.001) return;
+    if (this.n >= this.capacity || intensity <= 0.02) return;
+    const share = seen(x, y, z, radius);
+    if (!share || !this.cover.take(share, seed)) return;
     const i = this.n * 4;
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = radius;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
@@ -239,7 +244,7 @@ export class DecalPool {
   }
 
   end() {
-    this.geo.instanceCount = this.n;
+    this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
     if (this.n === 0) return;
     if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }

@@ -2,6 +2,7 @@
 import type { Game } from '../game/game';
 import type { HordeRenderer } from '../render/horde';
 import type { Engine } from '../render/engine';
+import { fxSkipped } from '../render/fx/view';
 import { perf } from './monitor';
 import type { Quality } from './quality';
 import { perfRow } from './readout';
@@ -22,6 +23,7 @@ export function mountRows(o: { game: Game; engine: Engine; horde: HordeRenderer;
     const i = r.info.render, l = horde.lodCount, c = r.domElement;
     return `${game.world.aliveCount} foes (drawn ${l[0]} near, ${l[1]} crowd, ${l[2]} far, ${l[3]} as quads; ${horde.culled} out of view) · ${i.drawCalls} draw calls · ${(i.triangles / 1e6).toFixed(2)}M triangles · ${c.width}x${c.height}`;
   });
+  perfRow(() => `Effect pieces left out: ${fxSkipped.last} (out of view, under 2 px, or over their share of the screen)`);
   perfRow(() => `Quality ${o.quality.governor.label}`);
   perfRow(() => {
     const k = game.clock;

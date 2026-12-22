@@ -8,9 +8,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
-  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionWorld, atan, fract,
-  mx_fractal_noise_float, mx_noise_float, clamp,
-} from 'three/tsl';
+  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionWorld, atan, fract, clamp } from 'three/tsl';
+import { fnoise, noise } from './noise';
+import { seen } from './view';
 import { ss } from './tslutil';
 import type { Field } from '../../sim/types';
 import { LOOK } from './palette';
@@ -65,7 +65,7 @@ export class FieldRenderer {
         const v = normalize(cameraPosition.sub(positionWorld));
         const ndv = clamp(dot(n, v), 0, 1);
         const crisp = ss(0.16, 0.0, ndv);
-        const shimmer = mx_noise_float(n.mul(6).add(vec3(t.mul(3), 0, t.mul(-2.4)))).mul(0.25).add(0.9);
+        const shimmer = noise(n.mul(6).add(vec3(t.mul(3), 0, t.mul(-2.4)))).mul(0.25).add(0.9);
         const rim = mix(body, vec3(1, 0.92, 1), crisp).mul(crisp.mul(2.6)).mul(shimmer);
         const inner = ss(0.5, 0.0, ndv).mul(0.25);
         return vec4(rim.add(edge.mul(inner)).add(vec3(0.004, 0.0, 0.01)), 1);
@@ -113,7 +113,7 @@ export class FieldRenderer {
         const spin = t.mul(2.2);
         const shear = spin.mul(float(1.75).div(float(0.34).add(rN))).sub(rN.mul(6.4));
         const a1 = ang.sub(shear);
-        const f1 = mx_fractal_noise_float(vec3(cos(a1).mul(1.8), sin(a1).mul(1.8), rN.mul(4.4).add(layer.mul(3)).sub(t.mul(0.6))), 3, 2.0, 0.5);
+        const f1 = fnoise(vec3(cos(a1).mul(1.8), sin(a1).mul(1.8), rN.mul(4.4).add(layer.mul(3)).sub(t.mul(0.6))), 3, 2.0, 0.5);
         const band1 = sin(rN.mul(26).add(f1.mul(4.2)).sub(t.mul(2.2))).mul(0.5).add(0.5);
         const band2 = sin(rN.mul(46).add(a1.mul(2))).mul(0.5).add(0.5);
         const fil = pow(band1, 1.6).mul(0.8).add(pow(band2, 2.2).mul(0.4));
@@ -291,7 +291,7 @@ export class FieldRenderer {
       const gy = f.y + 0.05;
       switch (f.kind) {
         case 'singularity': {
-          if (nh >= MAX_HOLES) break;
+          if (nh >= MAX_HOLES || !seen(f.x, f.y + 2, f.z, R * 1.2)) break;
           // horizon radius: a fraction of the pull radius
           const hr = Math.max(0.5, R * 0.2);
           const ease = grow < 1 ? 1 - Math.pow(1 - grow, 3) : 1;

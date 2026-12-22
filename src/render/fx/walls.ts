@@ -1,7 +1,9 @@
 // Open cylinders, immediate mode: expanding nova shock walls, light pillars (level-up, meteor impact column,
 // tornado). Scrolling fbm streaks, bright at the base, fading upward.
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos, mx_fractal_noise_float } from 'three/tsl';
+import { Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos } from 'three/tsl';
+import { fnoise } from './noise';
+import { seen } from './view';
 import { ss, addGain } from './tslutil';
 
 export const WALL = { SHOCK: 0, PILLAR: 1, VORTEX: 2 } as const;
@@ -46,19 +48,19 @@ export class WallPool {
       const white = mix(col, vec3(1), 0.7).toVar();
       const out = vec3(0).toVar();
       If(kind.lessThan(0.5), () => {
-        const n = mx_fractal_noise_float(vec3(u.x.mul(24), h.mul(2).sub(t.mul(3)), wC.w), 2, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(24), h.mul(2).sub(t.mul(3)), wC.w), 2, 2.0, 0.5);
         const streak = ss(-0.2, 0.6, n);
         const v = pow(float(1).sub(h), 2.2).mul(streak.mul(0.8).add(0.3));
         out.assign(mix(col, white, pow(float(1).sub(h), 6)).mul(v).mul(pow(float(1).sub(p), 1.5)).mul(1.6));
       });
       If(kind.greaterThanEqual(0.5).and(wC.z.lessThan(1.5)), () => {
-        const n = mx_fractal_noise_float(vec3(u.x.mul(10), h.mul(3).sub(t.mul(5)), wC.w), 3, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(10), h.mul(3).sub(t.mul(5)), wC.w), 3, 2.0, 0.5);
         const v = ss(-0.3, 0.7, n).mul(ss(1.0, 0.3, h)).mul(ss(0.0, 0.05, h));
         const env = ss(0.0, 0.12, p).mul(ss(1.0, 0.55, p));
         out.assign(mix(col, white, 0.35).mul(v.mul(1.4).add(exp(h.mul(-6)).mul(0.8))).mul(env));
       });
       If(kind.greaterThanEqual(1.5), () => {
-        const n = mx_fractal_noise_float(vec3(u.x.mul(8).add(h.mul(3)), h.mul(4).sub(t.mul(4)), wC.w), 3, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(8).add(h.mul(3)), h.mul(4).sub(t.mul(4)), wC.w), 3, 2.0, 0.5);
         const v = ss(-0.1, 0.6, n).mul(ss(1.0, 0.6, h)).mul(ss(0.0, 0.15, h));
         const env = ss(0.0, 0.1, p).mul(ss(1.0, 0.8, p));
         out.assign(mix(col.mul(0.5), white, n.mul(0.5)).mul(v).mul(env).mul(1.2));
@@ -73,7 +75,7 @@ export class WallPool {
   begin(time: number) { this.n = 0; this.uTime.value = time; }
 
   add(x: number, y: number, z: number, radius: number, height: number, r: number, g: number, b: number, intensity: number, kind: number, progress: number, seed = 0) {
-    if (this.n >= this.capacity) return;
+    if (this.n >= this.capacity || intensity <= 0.01 || !seen(x, y + height * 0.5, z, Math.max(radius, height * 0.5))) return;
     const i = this.n * 4;
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = radius;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
@@ -82,7 +84,7 @@ export class WallPool {
   }
 
   end() {
-    this.geo.instanceCount = this.n;
+    this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
     if (this.n === 0) return;
     if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }

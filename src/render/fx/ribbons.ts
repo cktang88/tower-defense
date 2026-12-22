@@ -4,8 +4,8 @@
 // (c) 2026 mohamedachrefelouafi); here as a single camera-facing strip with a sharp core + wide glow.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow, mx_fractal_noise_float, mx_noise_float,
-} from 'three/tsl';
+  Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow } from 'three/tsl';
+import { fnoise, noise } from './noise';
 import { ss, capHDR, addGain } from './tslutil';
 
 export const RIB = { BOLT: 0, BEAM: 1, TRAIL: 2 } as const;
@@ -59,14 +59,14 @@ export class RibbonPool {
       });
       If(style.greaterThanEqual(0.5).and(style.lessThan(1.5)), () => {
         // beam: scrolling turbulent plasma around a white core with travelling pulses
-        const n = mx_fractal_noise_float(vec3(along.mul(0.35).sub(t.mul(6)), x.mul(1.5), t.mul(0.7)), 3, 2.0, 0.5);
+        const n = fnoise(vec3(along.mul(0.35).sub(t.mul(6)), x.mul(1.5), t.mul(0.7)), 3, 2.0, 0.5);
         const edge = abs(x).add(n.mul(0.35));
         const body = ss(0.95, 0.15, edge);
         // white only on a hairline centre; the core itself stays saturated element colour
         const hair = exp(x.mul(x).mul(-260)).mul(0.9);
         const core = exp(x.mul(x).mul(-28)).mul(1.3);
         const pulse = pow(sin(along.mul(0.9).sub(t.mul(28))).mul(0.5).add(0.5), 6).mul(0.5);
-        const fil = pow(float(1).sub(abs(mx_noise_float(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.7);
+        const fil = pow(float(1).sub(abs(noise(vec3(along.mul(0.8).sub(t.mul(10)), x.mul(4), 3.0)))), 10).mul(0.7);
         const start = ss(0.0, 0.03, frac);
         // brightest at the source and the target, faint across the middle (long beams must not paint the screen)
         const farFade = mix(float(0.2), float(1), max(ss(0.28, 0.0, frac), ss(0.62, 1.0, frac)));
@@ -75,7 +75,7 @@ export class RibbonPool {
       });
       If(style.greaterThanEqual(1.5), () => {
         // trail: fades toward the tail, noisy flame edge
-        const n = mx_noise_float(vec3(along.mul(0.5).add(t.mul(4)), x.mul(2), 1.0));
+        const n = noise(vec3(along.mul(0.5).add(t.mul(4)), x.mul(2), 1.0));
         const edge = abs(x).add(n.mul(0.3)).add(float(1).sub(frac).mul(0.5));
         const body = ss(1.0, 0.2, edge);
         const core = exp(x.mul(x).mul(-30)).mul(pow(frac, 2)).mul(2.0);
@@ -146,7 +146,7 @@ export class RibbonPool {
   }
 
   end() {
-    this.geo.setDrawRange(0, this.ni);
+    this.geo.setDrawRange(0, this.ni); this.mesh.visible = this.ni > 0;
     if (this.nv === 0) return;
     if (!this.ni) return;
     this.posA.clearUpdateRanges(); this.posA.addUpdateRange(0, this.nv * 3); this.posA.needsUpdate = true;
