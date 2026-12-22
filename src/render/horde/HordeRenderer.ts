@@ -397,11 +397,12 @@ export class HordeRenderer {
         B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
         B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
       }
-      // warlord telegraph: red ring stamped on the ground ahead of it
-      if (alive && t === 7 && this.blobs.ensure(this.blobs.count)) {
+      // warlord telegraph: red ring on the ground where its blows land. Only while it swings; shown all march
+      // long it read as a bug and taught players to ignore it
+      if (alive && t === 7 && this.atkW[i] > 0.05 && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8, ah = R * 2.6;
         B[q] = x + Math.sin(yaw) * ah; B[q + 1] = y; B[q + 2] = z + Math.cos(yaw) * ah; B[q + 3] = 0;
-        B[q + 4] = R * 1.7; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
+        B[q + 4] = R * 1.7 * this.atkW[i]; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
       if (!alive) continue;
       if (hov === 0) crowd.add(x, z);
