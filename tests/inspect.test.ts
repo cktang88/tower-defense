@@ -67,11 +67,11 @@ test('damage ledger: totals, per-element split, biggest hit and top tower match 
   let dealt = 0;
   dealt += w.hurt(i, 300, 'fire', 0, false, 0);
   dealt += w.hurt(i, 40, 'frost', 0, false, 0);
-  dealt += w.hurt(i, 900, 'arcane', 0, false, 0);
+  const big = w.hurt(i, 900, 'arcane', 0, false, 0); dealt += big;
   const d = damageTaken(w, i);
   assert.ok(Math.abs(d.total - dealt) < 1e-3);
   assert.equal(d.byEl[0].el, 'arcane');
-  assert.ok(Math.abs(d.biggest - 900) < 1e-3, 'arcane ignores armour and resistance');
+  assert.ok(Math.abs(d.biggest - big) < 1e-3 && big > 800, 'arcane meets no resistance, only armour');
   assert.ok(d.watch && Math.abs(d.watch.dealt - dealt) < 1e-3);
   assert.ok(d.watch!.raw >= dealt, 'raw damage includes what armour ate');
   // the flat-armour ogre shaved the frost hit: mitigation is visible

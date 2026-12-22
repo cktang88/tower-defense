@@ -4049,7 +4049,7 @@ export class World implements HordeView {
   // Triggers (bonus casts) — recursion allowed, bounded by generation + budget
   // =====================================================================
   fireTrigger(t: Tower, x: number, y: number, z: number, gen: number, exclude: number) {
-    if (gen >= 3 + this.relics.recursion) return;
+    if (gen >= 3 + this.relics.recursion || t.stats.trigger.chance <= 0) return; // no chance at all: the Vow of Silence
     const s0 = t.stats.trigger; // a bonus cast rests as long as its card says, however fast the shots land
     if (this.triggerBudget <= 0) return;
     if (s0.when !== 'kill' && s0.when !== 'shatter') { if (this.time < (t.castReady ?? 0)) return; t.castReady = this.time + s0.cd; }

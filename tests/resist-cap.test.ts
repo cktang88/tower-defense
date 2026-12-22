@@ -22,6 +22,7 @@ function field(delivery: (typeof ALL_DELIVERIES)[number]) {
     return i;
   };
   const wall = put(ENEMY_INDEX.orc, 40, TRAIT_BULWARK); put(ENEMY_INDEX.orc, 40.3, 6);
+  for (let k = 0; k < 5; k++) put(ENEMY_INDEX.orc, 37 + k * 0.2, 0); // a blast is at full strength only in a crowd
   const t = w.placeTower({ delivery, element: 'fire', mods: [], when: 'none', what: 'nova' }, 0, 60);
   return { w, y, put, t, wall };
 }
