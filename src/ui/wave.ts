@@ -34,15 +34,15 @@ function gearLine(g: Game, plan: WavePlan, l: WavePlan['lanes'][number], tag: 's
 /** a kind that comes in force within two waves, and how its last ones fared: facts only, the answer is the player's to find */
 export function gatherLine(g: Game, plan: WavePlan): string {
   const q = plan.gathers?.[0]; if (!q) return '';
-  const d = ENEMY_TYPES[ENEMY_INDEX[q.kind]], many = (n: number) => `${n.toLocaleString('en')} ${esc(d.name)}${n === 1 ? '' : 's'}`;
+  const d = ENEMY_TYPES[ENEMY_INDEX[q.kind]]; // no count: Menace and greed can still change it
   let tail = '';
   for (const w of [...g.world.led.waves].reverse()) {
     const f = w.kinds?.find((k) => k[0] === ENEMY_INDEX[q.kind]); if (!f) continue;
-    if (f[3] > 0) tail = ` Of the last ${f[1].toLocaleString('en')}, <b>${f[3].toLocaleString('en')} got through the gate.</b>`;
+    if (f[3] > 0) tail = ` <b>Last time ${f[3].toLocaleString('en')} of ${f[1].toLocaleString('en')} got through the gate.</b>`;
     else if (f[2] >= 85) tail = ' <b>The last ones fell just before the gate.</b>';
     break;
   }
-  return `<div class="gearwarn">${icon('warning')}<span>${many(q.count)} come in wave ${q.wave}. A few march ahead in this one.${tail}</span></div>`;
+  return `<div class="gearwarn">${icon('warning')}<span>Many ${esc(d.name)}s come in wave ${q.wave}, a few already now.${tail}</span></div>`;
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {

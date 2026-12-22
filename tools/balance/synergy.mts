@@ -248,7 +248,7 @@ export class Planner {
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
     if (c.kind === 'ability') return 0.2;
-    if (c.kind === 'road') return c.id === 'forge' ? (process.env.NOFORGE ? 0.6 : 2) : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
+    if (c.kind === 'road') return c.id === 'forge' ? (process.env.NOFORGE || w.lives < 80 ? 0.6 : 2) : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
     if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > 75 && !process.env.NOALTAR ? 0.5 : 0) : 0.1;
     return 0;
   }
