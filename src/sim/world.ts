@@ -375,6 +375,8 @@ export class World implements HordeView {
   private hist = new Float32Array(MAX_ENEMIES * HIST * 3);
   private histAt = 0; private histClock = 0;
   private pending: PendingMeteor[] = [];
+  /** the ward a boss raises at a third of his health, as a share of all of it */
+  bossWard = 0.2;
   /** while a Meteor Storm's blast goes off: a boss has already lost his share to it */
   private spareBoss = false;
   private familiarCount = 0;
@@ -1048,7 +1050,7 @@ export class World implements HordeView {
       this.announcements.push(`☠ ${def.name} roars a War Cry${silenced ? ` — ${silenced} towers silenced!` : '!'}`);
     } else {
       // Bone Shield: a ward of his own and a flock of wraiths
-      this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.2);
+      this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * this.bossWard);
       this.eAffix[i] |= AFFIX.shielded;
       for (let k = 0; k < 6; k++) this.spawn(ENEMY_INDEX.wraith, path, 0, 1 + this.time / 400, Math.max(0, this.eS[i] - 2));
       this.events.push({ t: 'nova', x, y, z, radius: 16, element: 'arcane' });
@@ -4040,6 +4042,7 @@ export class World implements HordeView {
       if (m.share) for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && hypot2(this.eX[i] - m.x, this.eZ[i] - m.z) < m.radius + ENEMY_TYPES[this.eType[i]].radius && !this.apart(i, y, levelAt(this.map, m.x, m.z))) {
         // a boss loses exactly the share, whatever ice or curse is on him, and the blast below passes him by
         const boss = ENEMY_TYPES[this.eType[i]].kind === 'boss', amp = (this.eFrozen[i] > 0 ? 1.5 : 1) * (this.eAir[i] ? 1.25 : 1) * (this.eVuln[i] > 0 ? 1.3 : 1) * (1 + AFFLICT.curseAmp * this.eCurse[i]);
+        this.eShield[i] = 0; // nothing else breaks a ward at one blow
         this.hurt(i, boss ? this.eMaxHp[i] * m.share / amp : Math.max(0, this.eMaxHp[i] * m.share - dmg), m.element, m.towerId, false, m.gen);
       }
       this.spareBoss = !!m.share;

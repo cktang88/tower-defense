@@ -239,8 +239,11 @@ export class Game {
     for (const [x, z] of l.walls ?? []) w.placeBarricade(x, z, this.barricadeHp());
     for (const q of l.stands ?? []) w.placeTower({ ...q.recipe, mods: [...q.recipe.mods] }, q.at[0], q.at[1]);
     w.gold = Math.round(l.gold * (1 + help)); w.lives = w.maxLives = l.hearts;
+    if (l.ward) w.bossWard = l.ward;
     if (l.waves[0].gives) give(this, l.waves[0].gives);
   }
+  /** a boss stands behind his ward */
+  warded(): boolean { const w = this.world; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eShield[i] > 0 && ENEMY_TYPES[w.eType[i]].kind === 'boss') return true; return false; }
   /** a wave of a level is beaten: no spoils, no healing, and what the next one hands over */
   private levelWave(l: LevelDef) {
     const r = this.run, w = this.world;
@@ -1114,6 +1117,7 @@ export class Game {
       this.toast(r.keystoneFinds > 1 ? `${r.keystoneFinds} Keystones found — choose after the wave` : 'Keystone found — choose one after the wave', 'epic', 3, 'keystone');
     }
     r.mana = Math.min(300, r.mana + (kills * 0.12 * (r.plan.thin ?? 1) + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
+    if (this.level?.ward && !this.lines.ward && this.warded()) { this.lines.ward = 'mana'; r.mana = Math.max(r.mana, ABILITIES.find((a) => a.id === 'meteorstorm')!.cost); } // whoever has spent it all can still answer
     if (r.phase === 'wave') {
       r.waveTime += dt;
       this.noticeCombos();

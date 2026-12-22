@@ -29,7 +29,7 @@ export interface LevelWave {
 export interface LevelHint {
   /** said before and during this wave only (1 = the first); missing: always */
   wave?: number;
-  when: 'empty' | 'placing' | 'rich' | /** its own tower may choose a path */ 'spec' | /** a rune is in one tower and not in the next */ 'again' | /** all are smashed, and the free one is spent */ 'gone:barricade' | /** the combination has happened here, or not yet */ `seen:${ComboId}` | `missing:${ComboId}` | /** the crystal's place is free */ 'crystal' | 'build' | 'fight' | 'upgrade' | 'forge' | 'forged' | /** a rune is at hand and a tower without one */ 'plain' | `use:${PowerId}` | `aim:${PowerId}`;
+  when: 'empty' | 'placing' | 'rich' | /** its own tower may choose a path */ 'spec' | /** a rune is in one tower and not in the next */ 'again' | /** all are smashed, and the free one is spent */ 'gone:barricade' | /** the combination has happened here, or not yet */ `seen:${ComboId}` | `missing:${ComboId}` | /** the crystal's place is free */ 'crystal' | /** a boss stands behind his ward */ 'ward' | 'build' | 'fight' | 'upgrade' | 'forge' | 'forged' | /** a rune is at hand and a tower without one */ 'plain' | `use:${PowerId}` | `aim:${PowerId}`;
   text: string;
   at?: string; spot?: [number, number];
 }
@@ -45,6 +45,8 @@ export interface LevelDef {
   /** one more once the Prism is here, and only a Prism fits */
   crystal?: [number, number];
   hearts: number; gold: number; mana?: number;
+  /** the Warlord's ward, as a share of his health (World.bossWard); the first time it is up there is mana to break it */
+  ward?: number;
   /** a smelter pays as if this many waves had been fought before */
   depth?: number;
   open: StepId[]; parts: string[]; rack: Recipe[];
@@ -260,7 +262,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'warlord', name: 'The Warlord', line: 'He walks slowly, and one step through the gate is the end. Everything you have, at once.', teaches: 'Beat a Warlord with all you have learnt',
-    layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
+    layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], ward: 6, hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
     look: [3, -37, 90], from: [95, 94],
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
@@ -268,14 +270,15 @@ export const LEVELS: LevelDef[] = [
       { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 7.7, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
+      { when: 'ward', text: 'No tower gets through his <b>ward</b>. Meteors break it: press <kbd>Z</kbd>, then click him.', at: '[data-act="power"][data-arg="meteorstorm"]' },
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },
-      { when: 'use:meteorstorm', text: 'Keep it for the <b>Warlord</b>. When he is under your towers, press <kbd>Z</kbd>.', at: '[data-act="power"][data-arg="meteorstorm"]' },
+      { when: 'use:meteorstorm', text: 'Meteors hurt the <b>Warlord</b>. Keep one storm for his ward.', at: '[data-act="power"][data-arg="meteorstorm"]' },
       { when: 'empty', text: 'Everything you have learnt is here. Choose what works <b>together</b>.', at: '[data-act="bp"]' },
       { when: 'spec', text: 'A tower with a gold ring can <b>specialise</b>. Click it and choose one of three paths.' },
       { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
-      { when: 'fight', wave: 3, text: 'At each mark on his bar the <b>Warlord</b> does something new.' },
+      { when: 'fight', wave: 3, text: 'At the second mark on his bar the <b>Warlord</b> raises a ward.' },
     ],
-    lost: 'Save the <b>Meteor Storm</b> for the Warlord: press <kbd>Z</kbd> when he stands under your towers, again and again.',
+    lost: 'At the second mark the Warlord raises a <b>ward</b>. Only meteors break it: press <kbd>Z</kbd> and click him.',
     gives: ['meteorstorm', 'keystones', 'slots'],
   },
 ];

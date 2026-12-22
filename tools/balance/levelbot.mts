@@ -66,7 +66,7 @@ export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: n
       if (tick < 1) continue; tick = 0;
       for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eType[i] === BOSS) left = w.eHp[i] / w.eMaxHp[i];
       if (Math.floor(t) % 4 === 0) spend();
-      for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (a.id === 'meteorstorm') { best.m = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eType[i] === BOSS && Math.hypot(w.eX[i], w.eZ[i] + 78) < 45) best = { m: 99, x: w.eX[i], z: w.eZ[i] }; }
+      for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (a.id === 'meteorstorm') { best.m = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eType[i] === BOSS && (w.ePhase[i] >= 2 || (r.mana >= 200 && Math.hypot(w.eX[i], w.eZ[i] + 78) < 45))) best = { m: 99, x: w.eX[i], z: w.eZ[i] }; }
         if (best.m >= 10) { g.castAbility(a, best.x, best.z); casts++; } }
     }
     after.push(Math.max(0, Math.round(w.lives)));
