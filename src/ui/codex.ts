@@ -38,7 +38,7 @@ const RULES: [group: string, name: string, pic: string, kind: string, ...text: s
   ['Towers', 'Forge', art('forge', 'fire'), 'Key F', 'Combine a weapon, an element, modifiers and a trigger with its bonus effect. Everything fits with everything.', 'Some combinations are Evolutions: they get a name and +25% damage.'],
   ['Towers', 'Absorb', art('absorb', 'arcane'), 'Key J', 'One tower takes in another, with its element and runes.'],
   ['Towers', 'Overclock', art('overclock', 'fire'), 'In a tower\'s panel, under More', 'Doubles the fire rate. Heat builds until the tower overheats and stops for a while.'],
-  ['Towers', 'Prism', built('prism', 'arcane'), 'A tower that never fires', 'Drag from a gun to a Prism. The shots take on its element and modifiers and at least +20% damage.', 'A Prism can feed another, up to four in a row.'],
+  ['Towers', 'Prism', built('prism', 'arcane'), 'A tower that never fires', 'Drag from a gun to a Prism. The shots take on its element and modifiers and at least +20% damage.', 'Prisms can feed Prisms, four at most.'],
   ['Rewards', 'Runes', art('greed', 'gold'), 'Key I', 'A rune you win is yours for the whole run. Put it in as many towers as you like.', 'Click a slot in a tower\'s panel to change what is in it.'],
   ['Rewards', 'Keystones', art('core', 'arcane'), 'From champions and bosses', `Strong, with a price. Choose one of three. Some go into one tower, which holds ${CORE_SLOTS}; others rule the whole run.`],
   ['Rewards', 'Greed', art('gold', 'gold'), 'In the wave panel', 'More enemies, more gold. Calling the next wave early pays too.'],

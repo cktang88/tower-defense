@@ -140,7 +140,8 @@ await part('hover everything in the bars', async () => {
 });
 const items = { 1: 'a tower', g: 'the golem', b: 'a barricade', m: 'Militia', k: 'a Smelter', z: 'Meteor Storm', x: 'the black hole', c: 'the storm', v: 'the freeze' };
 await part('start a wave', async () => {
-  await run(() => { const w = window.app.game.world; w.lives = w.maxLives = 1e6; }); await page.mouse.move(480, 200);
+  // the third wave: the first two do not pay in runes (SPOILS in src/game/run.ts)
+  await run(() => { const g = window.app.game, w = g.world; w.lives = w.maxLives = 1e6; g.run.wave = 2; g.run.plan = g.planFor(3, g.run.seed); window.app.ui.render(); }); await page.mouse.move(480, 200);
   await press('[data-act="start"]'); must((await state()).phase === 'wave', 'The wave did not start');
   await run(() => { const a = window.app; a.advance(16); a.game.paused = true; });
 });

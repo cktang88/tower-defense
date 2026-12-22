@@ -54,7 +54,7 @@ export function place(g: { x: number; y: number; z: number }, m: ArrayLike<numbe
 }
 
 /** what the arrows stay clear of */
-const PANELS = '#blueprints, #wavepanel, #towerpanel, #topbar, #help, #bossbar, #fit, #satchel, #say, #stack, #abilities > *, .insp-wrap.open';
+const PANELS = '#blueprints, #wavepanel, #towerpanel, #topbar, #help, #help .pace, #bossbar, #fit, #satchel, #say, #stack, #abilities > *, .insp-wrap.open';
 export class EdgeArrows {
   readonly root = document.createElement('div');
   readonly groups: Group[] = [];
