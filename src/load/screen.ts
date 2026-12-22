@@ -3,7 +3,7 @@
 // smooth while the game builds.
 import { net } from './net';
 
-/** quicker than this and the screen is not worth showing: it would only flash */
+/** length of the fade in and out (index.html has the same number) */
 const FADE_MS = 420;
 
 export class LoadingScreen {

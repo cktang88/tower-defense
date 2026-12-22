@@ -60,6 +60,10 @@ Same page, same options (`?seed=3&quality=low&nofx=1&noshadows=1&post=0`, a tiny
 | Pieces arrive | 2000, twice | The fortress built again from the real pieces |
 | New run | 10 000 to 13 900 | Another fortress and land. New lights and fog made every shader on screen new as well |
 
+![The loading screen while the land is built, with two files missing, near the end on a slow connection, and without the game's code](../screenshots/loading-screen.jpg)
+
+Right: real loads with files blocked on purpose. Left: the same page with the bar and texts set by hand.
+
 ## Limits
 - Code and styles: 860 kB compressed. The build fails above that (`CODE_LIMIT_KB` in `vite.config.ts`).
 - Title models and ground 2700 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
