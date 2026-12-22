@@ -12,14 +12,14 @@ type Kind =
   | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break'
   | 'plate-snap' | 'plate-crash' | 'plate-chip'
   | 'ball-hit' | 'ball-stop' | 'ball-swing'
-  | 'siege' | 'siegehit' | 'slam';
+  | 'siege' | 'siegehit' | 'slam' | 'click' | 'mine';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2, slam: 0.25,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2, slam: 0.25, click: 0.07, mine: 0.09,
 };
 /** sounds that bypass the global voice budget (rare, important) */
 const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
@@ -333,6 +333,14 @@ export class Sfx {
         const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.burst(0.05, 0.05 * v, 700 + Math.random() * 1300, 3, 'bandpass', 0.45 + Math.random() * 0.75);
         break;
       }
+      case 'click': // a boot on a plate: two small dry ticks of steel
+        this.burst(0.012, 0.16, 4200 + r * 500, 9, 'bandpass'); this.tone('square', 1900 + r * 200, 1500, 0.016, 0.03); this.burst(0.012, 0.12, 2700 + r * 400, 9, 'bandpass', 0.055); break;
+      case 'mine': { // short and dry: a crack, a knock in the ground, gone; then a few crumbs
+        const v = 0.55 + 0.45 * rest, p = 0.85 + r * 0.3;
+        this.burst(0.022, 0.42 * v, 4600 * p, 0.8, 'highpass'); this.burst(0.11, 0.42 * v, 1900 * p, 1.1, 'bandpass', 0.004, 420); this.tone('sine', 165 * p, 48, 0.13, 0.34 * v);
+        for (let i = 0; i < 3; i++) this.burst(0.02, 0.05 * v, 1800 + Math.random() * 1800, 5, 'bandpass', 0.28 + Math.random() * 0.35);
+        break;
+      }
       case 'slam': { // a Sky Anchor's stone: no boom that rolls away, one dry blow that stops dead, stone ringing under it, then the crater hisses
         const v = 0.5 + 0.5 * rest, p = 0.9 + r * 0.2;
         this.burst(0.03, 0.5 * v, 6500 * p, 0.8, 'highpass'); this.burst(0.16, 0.6 * v, 1500 * p, 0.9, 'lowpass', 0, 90);
@@ -479,6 +487,7 @@ export class Sfx {
         case 'muzzle': this.play(e.delivery === 'cannon' ? 'siege' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
         case 'arc': this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
         case 'explode':
+          if (e.mine) { this.play('mine'); break; }
           if (e.slam) { this.play(e.slam >= 1 ? 'slam' : 'boom'); break; }
           if (e.siege) { this.play(e.siege >= 0.7 ? 'siegehit' : 'boom'); break; }
           this.play(e.radius >= 5.2 ? 'meteor' : 'boom');
@@ -489,6 +498,7 @@ export class Sfx {
         case 'wrecker': this.play(e.at === 'pass' ? 'ball-swing' : e.force >= 0.55 && e.heavy ? 'ball-stop' : 'ball-hit'); break;
         case 'boulder': this.play(e.at === 'thud' ? 'roll-land' : e.at === 'bump' ? 'roll-knock' : e.at === 'crunch' ? 'roll-crunch' : 'roll-break'); break;
         case 'meteorWarn': this.play('whistle', e.delay); break;
+        case 'click': this.play('click'); break;
         case 'nova': this.play('nova'); break;
         case 'cast':
           if (e.slam) break; // the whistle, then the blow

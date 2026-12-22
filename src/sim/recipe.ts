@@ -198,6 +198,8 @@ export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out
  * a fifth as much) and is burnt; one who stood in it all the time would take `burn` of the blow, which itself keeps `blow`. A piece of a Fracture has `piece` of all this.
  */
 export const SLAM = { fall: 1.4, flat: 0.5, down: 0.9, steady: 1.2, crater: 0.6, stay: 3.5, slow: 0.45, most: 0.8, burn: 0.24, blow: 0.95, piece: 0.5, embers: 2 } as const;
+/** Mine: it clicks, and `fuse` seconds later goes off straight up under whoever stepped on it. Everybody within `step` metres goes up with it, a goblin `high` metres, lies there for `lie` seconds and is not lifted again for `steady` more. Held there they stand closer for the next one: `blow` takes that back. */
+export const MINE = { fuse: 0.25, step: 1, high: 3.4, lie: 0.4, steady: 3, blow: 0.94 } as const;
 /** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
 export const critOf = (s: { stick: number; critMult: number; stack: number }) => (s.stick > 0 ? 1 + ((s.critMult - 1) * HARPOON.crit) / s.stack : s.critMult);
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */

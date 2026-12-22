@@ -7,7 +7,7 @@ import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, RUNES, WANE, FUSE, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
-import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM } from './recipe';
+import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
@@ -817,6 +817,7 @@ export class World implements HordeView {
       this.eY[i] = g;
       this.eAir[i] = 0;
       this.eSpin[i] = 0;
+      const V = hypot2(this.eVx[i], this.eVz[i]) < 0.01 ? MINE : SIEGE; // straight up and down: that was a mine
       this.eVx[i] *= 0.2; this.eVz[i] *= 0.2; this.eVy[i] = 0;
       this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: impact > 14 });
       if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true, this.led.thrower(i, this.led.row(this.eLastTower[i])));
@@ -825,7 +826,7 @@ export class World implements HordeView {
         const road = this.ePath[i], was = this.eS[i], left = this.toGate(i);
         this.resyncPath(i); this.led.shoveBy[i] = 65535; // on its feet again
         if (kick > 0) {
-          this.eKick[i] = this.eTurn[i] = 0; this.eDown[i] = SIEGE.lie; this.eSteady[i] = this.time + SIEGE.lie + SIEGE.steady;
+          this.eKick[i] = this.eTurn[i] = 0; this.eDown[i] = V.lie; this.eSteady[i] = this.time + V.lie + V.steady;
           if (this.ePath[i] === road && this.eS[i] > this.eTossS[i] && this.eS[i] - was < 12) this.eS[i] = this.eTossS[i]; // a bend must not make it a short cut
           this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0;
         }
@@ -3383,9 +3384,13 @@ export class World implements HordeView {
       }
       // ---- mines sit and wait ----
       if (p.kind === 'mine') {
-        if (((p.age * 10) | 0) % 2 === 0) {
+        if (p.target >= 0) { // it has clicked: a moment later it goes off, under the one who stepped on it if he is still near
+          if ((p.retarget -= dt) > 0) continue;
+          const i = p.target, on = this.eAlive[i] === 1 && hypot2(this.eX[i] - p.x, this.eZ[i] - p.z) < 3 && Math.abs(this.eY[i] - p.y) < 3;
+          this.mine = true; p.damage *= MINE.blow; this.impact(p, t, on ? i : -1); this.mine = false; this.killProj(p);
+        } else if (((p.age * 10) | 0) % 2 === 0) {
           this.nearAt(p.x, p.y, p.z, 1.3);
-          if (this.query.length) { this.impact(p, t, this.query[0]); this.killProj(p); }
+          if (this.query.length) { p.target = this.query[0]; p.retarget = MINE.fuse; p.life = Math.max(p.life, p.age + 1); this.events.push({ t: 'click', x: p.x, y: p.y, z: p.z, element: p.element }); }
         }
         continue;
       }
@@ -3725,8 +3730,8 @@ export class World implements HordeView {
   /** returns the enemies caught in the blast */
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
     const rest = aside(this.towerById(towerId));
-    const slam = this.slam; this.slam = 0;
-    this.events.push(slam > 0 ? { t: 'explode', x, y, z, element, radius, slam, stay: SLAM.stay } : this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
+    const slam = this.slam, mine = this.mine; this.slam = 0; this.mine = false;
+    this.events.push(mine ? { t: 'explode', x, y, z, element, radius, mine } : slam > 0 ? { t: 'explode', x, y, z, element, radius, slam, stay: SLAM.stay } : this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
     const by = this.led.row(towerId);
     this.damageBridges(x, z, radius, gen, by);
     const t = this.towerById(towerId);
@@ -3749,6 +3754,7 @@ export class World implements HordeView {
       if (held === 0) { walled++; wallD += dealt; } else if (held > 0) { pulled++; pullD += dealt; puller = held; }
       if (t && t.stats.charge > 0 && this.eAlive[i]) this.charge(i, t.stats.charge);
       if (siege > 0) { if (cover === 1) this.toss(i, x, z, d / radius, siege, element === 'gravity', by); continue; }
+      if (mine && element !== 'gravity' && d <= MINE.step && cover === 1) { this.liftUp(i, by); continue; }
       if (!this.eAlive[i]) continue;
       if (slam > 0 && element !== 'gravity') { if (cover === 1) this.pressFlat(i, d / radius, by); continue; }
       if (element === 'gravity') {
@@ -3966,6 +3972,21 @@ export class World implements HordeView {
     this.led.shove(i, by);
     if (this.eAir[i]) { this.eVy[i] = Math.min(this.eVy[i], -20); this.eVx[i] *= 0.3; this.eVz[i] *= 0.3; this.eKick[i] = 40; this.eTossS[i] = this.eS[i]; return; } // the blow was the harm, not the fall
     this.eDown[i] = SLAM.down; this.eSteady[i] = this.time + SLAM.down + SLAM.steady;
+  }
+  /** the blast that is resolved is a mine's */
+  private mine = false;
+  /** A mine goes off under it: straight up, by weight, and down on the same spot. A body it killed goes the same way. */
+  private liftUp(i: number, by: number) {
+    const def = ENEMY_TYPES[this.eType[i]], alive = this.eAlive[i] === 1;
+    if (this.ePath[i] < 0 || this.eAir[i] || this.eBuried[i] || (!alive && (!(this.eDying[i] > 0) || this.eFrozen[i] > 0))) return;
+    if (alive && (this.time < this.eSteady[i] || def.mass >= 6) && !this.eStatue[i]) return;
+    const chance = ((i * 7919) % 97) / 97 - 0.5, up = Math.sqrt(2 * GRAVITY * MINE.high * (1 + 0.5 * chance)), vy = up / Math.sqrt(Math.max(1, def.mass)), air = (2 * vy) / GRAVITY;
+    if (alive) {
+      const kind = this.eTrait[i] === TRAIT_CHAINED ? 1 - MAX_RESIST : 1;
+      if (!this.fling(i, 1, 0, 0, up, by)) return;
+      this.eKick[i] = vy * kind; this.eTossS[i] = this.eS[i]; this.eTurn[i] = kind < 1 ? 0.01 : (Math.PI * 2 * (i % 2 ? 1 : -1)) / air;
+      this.delay(i, MINE.lie);
+    } else { this.eAir[i] = 1; this.eSpin[i] = 0; this.eVx[i] = this.eVz[i] = 0; this.eVy[i] = vy; this.eTurn[i] = (Math.PI * 2) / air; this.eDying[i] += air; }
   }
   private updateCraters(dt: number) {
     for (let k = this.craters.length - 1; k >= 0; k--) if ((this.craters[k].left -= dt) <= 0) this.craters.splice(k, 1);

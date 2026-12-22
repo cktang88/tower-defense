@@ -762,7 +762,8 @@ export class FxRenderer {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
-      case 'explode': if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
+      case 'click': return this.mineClick(e.x, e.y, e.z, e.element);
+      case 'explode': if (e.mine) return this.mineBlast(e.x, e.y, e.z, e.radius, e.element); if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
       case 'lob': return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
       case 'arc': {
         const L = LOOK[e.element];
@@ -1560,6 +1561,35 @@ export class FxRenderer {
     }
   }
 
+  /** somebody stands on a mine: its rune snaps shut to a point, and a spark jumps */
+  private mineClick(x: number, y: number, z: number, el: ElementId) {
+    if (this.admit(x, y, z, 1.5, 0.3) <= 0.15) return;
+    const L = LOOK[el];
+    this.flash(x, y + 0.3, z, 2.6, 0.3, L.core, 1.5, 0.22, SPR.RING, 0, 0, true);
+    this.burst(this.add, x, y + 0.2, z, 5, 3, 6, 1.4, 0.1, 0.2, 0.12, 0.03, 10, 2, L.accent, 1.5, ADD.STREAK, 0.04);
+  }
+  /** A mine goes off: no ball, a jet. A narrow column of fire and earth straight up, over in a moment, and a small dark hole */
+  private mineBlast(x: number, y: number, z: number, R: number, el: ElementId) {
+    const L = LOOK[el], gy = this.gy?.(x, z) ?? y - 0.8, b = Math.min(1.6, R / 3.2), g = this.admit(x, gy, z, R * 0.8, 0.4), H = 8.5 * b;
+    this.decal(true, x, gy + 0.05, z, R * 0.6, C0, 0.9, 3, DDARK.SCORCH);
+    if (g <= 0.15) return this.smoke(x, gy + 0.5, z, 1, R * 0.4, SOOT, 0.4, 2.5, 0.8);
+    const i0 = this.iMul, m0 = this.m; this.iMul = g * (this.bossN ? this.bossDim(x, z, R) : 1); this.m = m0 * Math.max(0.5, g);
+    try {
+      this.wall(x, gy, z, 0.5 * b, 0.85 * b, H, L.body, 1.5, 0.3, WALL.PILLAR);
+      this.flash(x, gy + 0.8, z, R * 0.55, R * 0.9, L.core, 1.8, 0.09, SPR.GLOW, 0, 0, true);
+      for (let i = 0, n = Math.max(6, Math.round(15 * this.m)); i < n; i++) { // the jet: all at once, the fastest pieces highest
+        const v = (6 + 15 * (i / n)) * Math.sqrt(b), a = rnd() * 6.283, s = 0.35 + rnd() * 0.7, C = i > n * 0.6 ? L.accent : L.body;
+        this.add.emit(x + Math.cos(a) * 0.25, gy + 0.4 + rnd() * 0.5, z + Math.sin(a) * 0.25, Math.cos(a) * s, v, Math.sin(a) * s, 0.4 + rnd() * 0.22, (1.5 - 0.6 * (i / n)) * b, 0.35 * b, 14, 1.2, C[0], C[1], C[2], 1.3 * this.iMul, ADD.FLAME);
+      }
+      for (let i = 0, n = Math.max(6, Math.round(16 * this.m)); i < n; i++) { // earth and stones go up in it and rain down close by
+        const a = rnd() * 6.283, s = 0.4 + rnd() * 1.5, v = 10 + rnd() * 9, c = 0.45 + rnd() * 0.5, big = 0.28 + rnd() * rnd() * 0.6;
+        this.alpha.emit(x, gy + 0.3, z, Math.cos(a) * s, v, Math.sin(a) * s, v / 12 + 0.15, big, big * 0.8, 24, 0, DIRT[0] * c, DIRT[1] * c, DIRT[2] * c, 1, ALPHA.CHUNK, 0, gy);
+      }
+      for (let i = 0; i < 4; i++) this.alpha.emit(x, gy + 0.6 + i * 1.1 * b, z, (rnd() - 0.5) * 0.6, 3.2 - i * 0.3, (rnd() - 0.5) * 0.6, 0.9 + rnd() * 0.4, 0.8 * b, (1.5 + i * 0.25) * b, -0.2, 1.6, L.smoke[0], L.smoke[1], L.smoke[2], 0.6, ALPHA.SMOKE);
+      if (el === 'lightning') this.lightning.spawn(x, gy, z, x + (rnd() - 0.5) * 1.5, gy + H, z, L.core, L.edge, 0.5, 0.16);
+      else if (el === 'frost') this.fields.spear(x, gy, z, R * 1.2, 0.5, 0.08, rnd() * 6.283, this.time, 0.7);
+    } finally { this.iMul = i0; this.m = m0; }
+  }
   /** A Sky Anchor's stone strikes: everything goes flat. One white-hot moment, fire and splinters low over the ground, and a crater whose lip glows while it slows */
   private slamBlast(x: number, y: number, z: number, R: number, el: ElementId, force: number, stay: number) {
     const L = LOOK[el], gy = this.gy?.(x, z) ?? y - 0.5, whole = force >= 1, late = this.time - this.slamAt;

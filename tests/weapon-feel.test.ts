@@ -39,3 +39,19 @@ test('its crater slows whoever walks through it: nobody by more than 80%, a boss
   assert.ok(Math.abs(slow - (1 - SLAM.slow)) < 0.08, `orc at ${slow.toFixed(2)}`);
   assert.ok(iced >= 0.18, `iced at ${iced.toFixed(2)}`); assert.ok(boss > 0.87, `boss at ${boss.toFixed(2)}`);
 });
+
+test('Mine: it clicks, and a moment later throws those on it straight up, and nobody else', () => {
+  const { w, ids } = scene('mine', Array(20).fill('goblin'));
+  let click = -1, blast = -1, high = 0, far = 0; const x0: number[] = [], z0: number[] = [];
+  for (let k = 0; k < 40 * 12 && (blast < 0 || k < blast + 60); k++) {
+    const was = ids.map((i) => [w.eX[i], w.eZ[i], w.eAir[i]]); w.tick(1 / 40);
+    for (const e of w.drain().events) { if (e.t === 'click' && click < 0) click = k; if (e.t === 'explode' && e.mine && blast < 0) blast = k; }
+    ids.forEach((i, n) => {
+      if (!was[n][2]) { x0[i] = was[n][0]; z0[i] = was[n][1]; }
+      if (w.eAir[i]) { high = Math.max(high, w.eVy[i] ** 2 / 56); far = Math.max(far, Math.hypot(w.eX[i] - x0[i], w.eZ[i] - z0[i])); }
+    });
+    if (k === blast) { const up = ids.filter((i) => w.eAir[i]).length; assert.ok(up >= 1 && up <= 12, `${up} thrown`); }
+  }
+  assert.ok(click >= 0 && blast - click >= 8 && blast - click <= 13, `click ${click}, blast ${blast}`);
+  assert.ok(high > 2 && high < 5, `${high.toFixed(1)} m up`); assert.ok(far < 0.6, `${far.toFixed(1)} m aside`);
+});
