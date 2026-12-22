@@ -70,7 +70,7 @@ Same page, same options (`?seed=3&quality=low&nofx=1&noshadows=1&post=0`, a tiny
 Right: real loads with files blocked on purpose. Left: the same page with the bar and texts set by hand.
 
 ## Shaders, before and after (2026-12-22)
-The user saw "Materials, N of 122". Reproduced at normal quality on any browser: 38 from rollshade (all its spells' debris), 34 scenery (11 rocks with one material were 11 shaders), 21 of our own effects, 29 towers, fortress, hero, crowd and loot. They were built one after another, each waiting for the driver.
+The user saw "Materials, N of 122". Reproduced at normal quality on any browser: 38 from rollshade (all its spells' debris), 34 scenery (11 rocks with one material were 11 shaders), 21 of our own effects, 29 towers, fortress, crowd and loot. They were built one after another, each waiting for the driver.
 
 `tools/perf/shaderaudit.mjs`, seed 3, normal quality, small window, software graphics card on 4 shared processors. Counts and bytes are exact, times only compare with each other, and part of the gain is the lamp map and the painted ground.
 

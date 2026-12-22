@@ -31,10 +31,7 @@ Also shipped (fetched by `tools/structures-kit.mjs`, baked to vertex colour by `
 | Pack | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | [Castle Kit](https://opengameart.org/content/castle-kit) (OpenGameArt mirror of kenney.nl) | Kenney | CC0 1.0 | bolt ballista, square / hexagonal tower storeys (bolt, beam, meteor), walls, gates, rocks (`k_*` pieces) |
-| KayKit Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | smelter forge, golem hero boulders |
-
-Evaluated but not shipped: Quaternius Animated Monster Pack (CC0, no golem in it); the OpenGameArt golems
-found were CC-BY 3.0 / GPL, so the hero golem is assembled from CC0 kit rocks on the existing rig instead.
+| KayKit Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | smelter forge, fortress boulders |
 
 ## Horde animation (mocap and clips)
 

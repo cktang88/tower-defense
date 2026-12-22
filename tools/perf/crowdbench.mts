@@ -9,7 +9,7 @@ import { overlaps, density } from '../horde/crowdstats.mts';
 const seed = Number(process.argv[2] ?? 7) || 7, targets = [1000, 5000, 10000, 15000];
 for (const on of [false, true]) {
   const w = new World(generateMap(seed), seed);
-  w.crowd.on = on; w.heroEnabled = false; w.lives = w.maxLives = 1e9; w.lastStandUsed = true; w.diff.hp = 1e4; w.diff.speed = 0.6;
+  w.crowd.on = on; w.lives = w.maxLives = 1e9; w.lastStandUsed = true; w.diff.hp = 1e4; w.diff.speed = 0.6;
   let ms: number[] = [], tick: number[] = [];
   const step = w.crowd.step.bind(w.crowd);
   w.crowd.step = (dt) => { const a = performance.now(); step(dt); ms.push(performance.now() - a); };

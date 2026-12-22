@@ -216,7 +216,7 @@ export class Planner {
   /** the share of a slice of the next wave that these towers stop, 0..1: kinds count by what they would cost at the gate and by their health */
   arena(set: Copy[], hard = this.hard, change?: (w: World) => void, seed = 7): number {
     const g = this.g, plan = g.run.plan, w = new World(g.map, seed + g.run.wave) as any;
-    if ('heroEnabled' in w) w.heroEnabled = false; w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
+    w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
     Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1;
     change?.(w);
     const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; return t; });

@@ -26,7 +26,6 @@ export function lateGame(wave: number, o: { alive?: number; hp?: number; seed?: 
     if (canBuild(map, x, z) && w.towers.every((t) => Math.hypot(t.x - x, t.z - z) > 5)) { const t = w.placeTower(RECIPES[placed % RECIPES.length], x, z); if (t) { t.level = 8; placed++; } }
   }
   w.recompileAll();
-  w.heroEnabled = true;
   w.diff.hp = o.hp ?? 40; w.lives = 1e9; w.maxLives = 1e9; w.lastStandUsed = true;
   const target = wave >= 19 ? o.alive ?? 10000 : 0;
   launchWave(w, planWave(wave, seed));

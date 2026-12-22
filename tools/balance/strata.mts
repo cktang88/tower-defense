@@ -33,7 +33,7 @@ const OPTS: Opt[] = E.FREE ? ['n', 't', 'f9', 'p9', 'tf9', 'tp9'] : ['n', 't', '
 interface State { corpses: number[]; hues: number[] }
 function world(seed: number, wave: number, on: boolean): World {
   const map = generateMap(seed), w = new World(map, seed);
-  w.strata.on = on; w.lives = w.maxLives = 1e9; w.heroEnabled = false;
+  w.strata.on = on; w.lives = w.maxLives = 1e9;
   map.paths.forEach((p, r) => {
     const c = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(p, p.length * ZONES[(seed + r) % ZONES.length], c);
     const spots: { x: number; z: number; d: number }[] = [];

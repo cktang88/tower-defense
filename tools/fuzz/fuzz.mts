@@ -94,9 +94,6 @@ for (let sd = seed0; sd < seed0 + nSeeds; sd++) {
       if (rnd() < 0.01) { const tt = pick(w.towers); if (tt) { const tier = pendingSpecTier(tt.level, tt.specs); if (tier >= 0) { const sp = pick(SPECS.filter((s) => s.tier === tier && (!s.delivery || s.delivery === tt.recipe.delivery))); if (sp) g.chooseSpec(tt.id, sp.id); } } }
       if (rnd() < 0.005) { const tt = pick(w.towers); if (tt) { const c = pick(CORES); g.run.cores[c.id] = 1; g.socketCore(tt.id, c.id); } }
       if (rnd() < 0.01) { g.run.mana = 300; const a = pick(g.abilities); const s = pick(spots); g.castAbility(a, s.x, s.z); }
-      if (rnd() < 0.003) w.heroShatter();
-      if (rnd() < 0.003) w.heroHold();
-      if (rnd() < 0.003) { const s = pick(spots); w.commandHero(s.x, s.z); }
       if (rnd() < 0.002) { const wv = g.run.wave; g.callEarly(); if (g.run.wave !== wv) t = 0; }
       if (process.env.COLLAPSE && rnd() < 0.002 && w.bridgeDown.length) w.collapseBridge(Math.floor(rnd() * w.bridgeDown.length));
       if (rnd() < 0.0005 && !w.lastStandUsed) w.lives = Math.ceil(w.maxLives * 0.35);

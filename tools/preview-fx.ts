@@ -266,7 +266,7 @@ function meteor(ox: number, oz: number): Scene {
   };
 }
 
-// quake: golem earth slams (quake events) + a leak at the gate
+// quake: earth slams (quake events) + a leak at the gate
 function quake(ox: number, oz: number): Scene {
   return {
     cam: [ox, 30, oz + 30, ox, 0, oz],

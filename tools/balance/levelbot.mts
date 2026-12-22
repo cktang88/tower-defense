@@ -41,7 +41,6 @@ export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: n
   const spots0 = () => [...all].sort((a, b) => far(b) - far(a)), far = (q: { x: number; z: number }) => Math.min(...pts.map((p) => { let d = 1e9; for (let k = 0; k < p.length; k += 6) d = Math.min(d, Math.hypot(p[k] - q.x, p[k + 1] - q.z)); return d; }));
   const spend = () => {
     if (can('modifier') && l.id === 'tide') { for (const b of r.blueprints) if (!b.mods.length) b.mods = [RUNE]; for (const t of w.towers) if (!t.recipe.mods.length) g.reforge(t.id, { ...t.recipe, mods: [RUNE] }); }
-    if (can('golem') && powerOpen(g, 'hero')) { const q = pts[weakest()], k = Math.floor((q.length / 2) * 0.8); if (Math.hypot(w.hero.px - q[k * 2], w.hero.pz - q[k * 2 + 1]) > 6) w.commandHero(q[k * 2], q[k * 2 + 1]); }
     if (can('smelter') && l.id === 'lean' && r.wave < 2 && w.smelters.length < 2 && w.gold >= g.smelterCost()) { const q = spots0().find((s) => g.canPlace(s.x, s.z)); if (q) g.placeSmelter(q.x, q.z); }
     if (can('militia') && powerOpen(g, 'post')) for (let c = 0; c < 3 && w.posts.length < 3 && w.gold >= g.postCost(); c++) { const q = pts[weakest()], m = q.length / 2; let ok = false; for (let k = Math.floor(m * (0.8 - 0.1 * w.posts.length)); k > m * 0.3 && !ok; k -= 2) ok = w.canPost(q[k * 2], q[k * 2 + 1]) && g.placePost(q[k * 2], q[k * 2 + 1]); if (!ok) break; }
     if (can('barricade') && w.towers.length >= 2) for (let c = 0; c < 4 && w.barricades.length < 4 && w.gold >= g.barricadeCost(); c++) {
@@ -61,13 +60,11 @@ export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: n
   };
   const after: number[] = []; let t = 0, left = 0;
   while (r.phase === 'build') {
-    if (not === 'golem' && !process.env.IDLE) w.heroEnabled = false; // IDLE=1: he is there, but nobody sends him
     spend(); g.startWave(); let tick = 0;
     while ((r.phase as string) === 'wave' && t < 900) {
       g.runSteps(1, STEP); t += STEP; tick += STEP;
       if (tick < 1) continue; tick = 0;
       for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eType[i] === BOSS) left = w.eHp[i] / w.eMaxHp[i];
-      if (can('golem') && can('slam') && w.hero.engaged > 4) { w.heroShatter(); casts++; }
       if (Math.floor(t) % 4 === 0) spend();
       for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (a.id === 'meteorstorm') { best.m = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eType[i] === BOSS && Math.hypot(w.eX[i], w.eZ[i] + 78) < 45) best = { m: 99, x: w.eX[i], z: w.eZ[i] }; }
         if (best.m >= 10) { g.castAbility(a, best.x, best.z); casts++; } }

@@ -10,7 +10,6 @@ export default async (THREE: typeof T) => {
   const { TowerRenderer } = await import('../../src/render/structures/towers.ts');
   const mods = (process.env.MODS || 'spinup').split(',') as any[];
   const w = new World(generateMap(3), 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
-  w.heroEnabled = false;
   pathPoint(w.map.paths[0], 60, P);
   let spot = { x: P.x + P.tz * 9, z: P.z - P.tx * 9 };
   outer: for (let off = 7; off < 14; off += 0.5) for (const sg of [1, -1]) { const x = P.x - P.tz * off * sg, z = P.z + P.tx * off * sg; if (canBuild(w.map, x, z)) { spot = { x, z }; break outer; } }

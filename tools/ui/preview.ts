@@ -150,10 +150,10 @@ else {
   if (s === 'powers') {
     const { takePower, takeTower } = await import('../../src/game/hand');
     game.startWave(); run(6);
-    w.gold = q.get('poor') ? 60 : 130; r.mana = q.get('poor') ? 40 : 95; w.hero.level = 2;
+    w.gold = q.get('poor') ? 60 : 130; r.mana = q.get('poor') ? 40 : 95;
     for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eHp[i] = 1e9;
-    w.heroShatter(); run(8); w.heroHold(); r.mana = 100; game.castAbility(game.abilities[3], 0, 0); run(1.5); r.mana = 95;
-    if (q.get('poor')) { w.gold = 40; r.mana = 40; w.hero.respawn = 9; w.hero.hold = 0; }
+    run(8); r.mana = 100; game.castAbility(game.abilities[3], 0, 0); run(1.5); r.mana = 95;
+    if (q.get('poor')) { w.gold = 40; r.mana = 40; }
     const hd = q.get('hand') ?? 'barricade';
     ui.tell(/^b\d$/.test(hd) ? takeTower(game, ui.state, Number(hd[1])) : takePower(game, ui.state, hd as 'smelter'));
     if (q.get('press')) ui.tell(takePower(game, ui.state, q.get('press') as 'smelter'));

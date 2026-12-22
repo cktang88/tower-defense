@@ -1,4 +1,4 @@
-// Which kit wins which lane? One road, one theme, equal gold (GOLD, default 600), level LV towers (default 1), wave-10 health, no hero or relics.
+// Which kit wins which lane? One road, one theme, equal gold (GOLD, default 600), level LV towers (default 1), wave-10 health, no relics.
 // Prints the share of the lane that leaked, best kit first; then how often each modifier is in a lane's best kit.
 //   node --import tsx tools/balance/lanes.mts [seed,seed] [crowd multiplier] [themes] [kits]
 //   HP=2 scales health, AT=0.45,0.75 where along the road the towers stand (never judge from one spot: a bridge
@@ -84,7 +84,7 @@ function leak(seed: number, lane: string, r: Recipe, crowd: number, at: number) 
   const plan = g.planFor.bind(g);
   g.planFor = (...a) => { const p = plan(...a); p.groups = L.g.map((q) => { const n = Math.max(1, Math.round(q.n * (q.kind === 'juggernaut' ? 1 : crowd))); return { kind: q.kind, count: n, affix: q.affix ?? 0, equip: q.equip, path: 0, start: 0, interval: 40 / n }; }); p.hpMul *= L.hp * HP; return p; };
   const total = L.g.reduce((s, q) => s + Math.max(1, Math.round(q.n * (q.kind === 'juggernaut' ? 1 : crowd))) * (LIVES[q.kind] ?? 1), 0);
-  w.maxLives = w.lives = 1e9; w.heroEnabled = false;
+  w.maxLives = w.lives = 1e9;
   g.startWave();
   for (let t = 0; g.run.phase === 'wave' && t < 400; t += STEP) g.update(STEP);
   fell.set(r, (fell.get(r) ?? 0) + w.stats.fellToDeath); kills.set(r, (kills.get(r) ?? 0) + w.stats.kills);

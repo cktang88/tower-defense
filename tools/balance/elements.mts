@@ -33,7 +33,7 @@ const R = (delivery: Recipe['delivery'], element: ElementId, mods: Recipe['mods'
 
 function stopped(el: ElementId, theme: string, spots: { x: number; z: number }[], hp: number, verb = true): number {
   const w = new World(map, seed), rnd = mulberry32(99);
-  w.heroEnabled = false; w.waveNo = wave; w.lives = w.maxLives = 1e9;
+  w.waveNo = wave; w.lives = w.maxLives = 1e9;
   w.verbsOff = (verb ? 0 : 1 << ELEMENT_INDEX[el]) | (el === 'gold' ? 0 : 1 << ELEMENT_INDEX.gold);
   [R('bolt', el, ['pierce']), R('arc', el, ['chain']), R('nova', el, []), R('cannon', 'gold', ['giant']), R('cannon', 'gold', ['giant'])]
     .forEach((r, k) => { const t = w.placeTower(r, spots[k].x, spots[k].z); t.level = 6; w.recompile(t); });

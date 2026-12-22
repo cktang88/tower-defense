@@ -5,7 +5,7 @@ visible hitches. That leaves 16.7 ms per frame; the main thread should use 8 ms 
 
 ## The rules
 1. **The battle never depends on the frame rate.** The sim runs in fixed steps of 1/40 s (`src/game/clock.ts`), the same
-   step the balance bot uses. What is drawn is a blend of the last two steps: foes, shots, beams, turrets, golem and
+   step the balance bot uses. What is drawn is a blend of the last two steps: foes, shots, beams, turrets and
    militia from the same moment. Anything that jumped (spawned, rewound, blinked, burrowed) is not blended.
 2. **A slow frame may not make the next one slower.** At most 14 ms of sim per frame. Past that the battle runs slower, the
    speed buttons say so ("running at 2.1x"), and the outcome is unchanged.
@@ -60,7 +60,7 @@ machine, and it lands whole in two frames of three at 60 fps. At 3x speed there 
   step it sends the foe arrays that drawing reads (around 0.5 MB), plus shots, fields, towers and events. GitHub Pages cannot
   set the headers shared memory needs, so buffers are passed back and forth, which is enough. The cost is in the game code:
   10 files outside the sim read or change `world` directly (about 320 places). Those need a read-only copy for drawing and a
-  list of commands for building, selling and hero actions. Drawing already blends the last two steps, so it adds at most one
+  list of commands for building and selling. Drawing already blends the last two steps, so it adds at most one
   step (25 ms) of delay.
 
 Do it only if a speed test shows `sim tick` among the slowest frames' extra time.

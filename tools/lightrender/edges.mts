@@ -41,7 +41,6 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'fx/sprites.ts': ['sprites'],
   'fx/walls.ts': ['walls'],
   'heat.ts': ['tower-heat'],
-  'hero.ts': ['solid: a thin ring of triangles', 'solid: arrowheads on the ground, triangles too'],
   'horde/impostor.ts': ['cut out: the far crowd, cells of its atlas are 2% apart'],
   'horde/material.ts': ['solid: the ghost monster'],
   'horde/overlays.ts': ['solid: the ward bubble', 'solid: a health bar is a rectangle', 'blobs', 'dust'],

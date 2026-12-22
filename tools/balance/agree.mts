@@ -22,7 +22,7 @@ const choices: [string, T[]][] = [['nothing', base],
   ['a new Focus Lens', [...base, { d: 'beam', e: 'arcane', m: ['rapid'], l: 3 }]], ['a new Obelisk', [...base, { d: 'nova', e: 'frost', m: ['rapid'], l: 3 }]], ['one tower less', base.slice(0, -1)]];
 /** the whole wave: the share of it, weighed as the trial weighs, that does not get through */
 function real(ts: T[], hp: number, s = 0): number {
-  const h = make(), w = h.world as World & Record<string, any>; w.lives = w.maxLives = 1e9; if ('heroEnabled' in w) w.heroEnabled = false;
+  const h = make(), w = h.world as World & Record<string, any>; w.lives = w.maxLives = 1e9;
   for (const c of copies(ts)) { const t = w.placeTower(c.recipe as any, c.x, c.z); t.level = c.level; t.specs = c.specs as any; } w.recompileAll();
   h.startWave(); w.diff.hp *= hp * (1 + 0.05 * (s - 1)); /* the dice alone hardly change a wave */ const worth = (k: number) => ENEMY_TYPES[k].lives + Math.sqrt(ENEMY_TYPES[k].hp) / 4; let lost = 0, all = 0;
   const leak = (w as any).leak.bind(w); (w as any).leak = (i: number) => { const f = Math.min(1, w.eHp[i] / w.eMaxHp[i]); lost += worth(w.eType[i]) * (0.5 + 0.5 * f); leak(i); };

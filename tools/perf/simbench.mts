@@ -26,7 +26,6 @@ const RECIPES: Recipe[] = [
 function build() {
   const map = generateMap(seed);
   const w = new World(map, seed);
-  w.heroEnabled = true;
   const spots: { x: number; z: number }[] = [];
   for (const p of map.paths) for (let k = 0; k < p.pts.length / 2; k += 9) {
     const x = p.pts[k * 2], z = p.pts[k * 2 + 1];

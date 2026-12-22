@@ -31,7 +31,7 @@ map.paths.forEach((q: any, n: number) => { for (const off of [7, -7, 10, -10]) f
   const x = q.pts[k * 2] + off, z = q.pts[k * 2 + 1] + off * 0.3; if (!canBuild(map, x, z) || w.towers.some((o: any) => Math.hypot(o.x - x, o.z - z) < 5)) continue;
   const o = w.placeTower(RECIPES[placed % RECIPES.length], x, z); if (o) { o.level = 8; placed++; }
 } });
-w.recompileAll(); w.heroEnabled = true;
+w.recompileAll();
 map.paths.forEach((q: any, n: number) => { for (let i = 0; i < FOES / 3; i++) w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === kinds[(i * 5 + n) % kinds.length]), n, 0, w.diff.hp, q.cum[heads[n]] - 26 + 32 * ((i * 0.618034) % 1)); });
 const horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome);
 const towers: any = new TowerRenderer(engine), fx: any = new FxRenderer(engine), el: any = new ElementFx(engine); el.attach(horde); el.setWorld(map); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);

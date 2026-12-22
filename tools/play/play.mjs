@@ -155,7 +155,7 @@ await part('hover everything in the bars', async () => {
   const at = await run(() => [...document.querySelectorAll('#ui [data-tip]')].map((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width]; }).filter(([x, y, w]) => w && x > 0 && y > 0 && x < innerWidth && y < innerHeight));
   must(at.length > 8, `Only ${at.length} things explain themselves`); for (const [x, y] of at) { await page.mouse.move(x, y); await frames(1); }
 });
-const items = { 1: 'a tower', g: 'the golem', b: 'a barricade', m: 'Militia', k: 'a Smelter', z: 'Meteor Storm', x: 'the black hole', c: 'the storm', v: 'the freeze' };
+const items = { 1: 'a tower', b: 'a barricade', m: 'Militia', k: 'a Smelter', z: 'Meteor Storm', x: 'the black hole', c: 'the storm', v: 'the freeze' };
 await part('start a wave', async () => {
   // the third wave: the first two do not pay in runes (SPOILS in src/game/run.ts)
   await run(() => { const g = window.app.game, w = g.world; w.lives = w.maxLives = 1e6; g.run.wave = 2; g.run.plan = g.planFor(3, g.run.seed); window.app.ui.render(); }); await page.mouse.move(480, 200);

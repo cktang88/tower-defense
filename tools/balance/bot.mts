@@ -44,7 +44,6 @@ const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefin
 const g = new Game();
 if (process.env.FRESH) { (await import('../../src/game/stages')).enrol(g.meta, false); const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12); } // FRESH=1: a first siege after the four battles before it, tools opening one at a time (use with novice)
 g.newRun(seed, { ascension: asc, layout });
-if ('heroEnabled' in g.world) (g.world as any).heroEnabled = false; // the golem is leaving the game: no run may lean on him
 g.toast = () => {};
 if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);

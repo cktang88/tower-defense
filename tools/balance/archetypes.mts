@@ -45,7 +45,7 @@ export const BUILDS: Record<string, Recipe> = {
 
 function run(r: Recipe, scen: string, seed: number) {
   const w = new World(generateMap(seed), seed);
-  w.heroEnabled = false; w.gold = 0; w.lives = w.maxLives = 1e9;
+  w.gold = 0; w.lives = w.maxLives = 1e9;
   const P = { x: 0, z: 0, tx: 0, tz: 0 };
   let n = 0;
   for (let s = 45; s < 300 && n < 4; s += 4) {

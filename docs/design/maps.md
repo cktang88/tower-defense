@@ -21,9 +21,9 @@ Nothing useful turned up in print for Sanctum, Dungeon Defenders, Orcs Must Die,
 - **What lights up is what it hits.** Bridges and tunnels are stone. While you hold a tower, the stretches of road it can hit light up. Hills never block.
 - A blast, an ice field or a chain stays on its storey. Stone lies between.
 - What is thrown off a deck falls on the road below, gets hurt and walks on from there. Between the rims of the gorge it is gone.
-- At a fork every foe picks a way at birth, half each. Bar one way (barricade, golem on Hold, broken bridge) and whoever has not passed the fork takes the other. Bar both and they break through.
+- At a fork every foe picks a way at birth, half each. Bar one way (barricade, broken bridge) and whoever has not passed the fork takes the other. Bar both and they break through.
 - A deck stands at least 8 m clear of the road below, enough for the Abyssal Warlord, and no ramp up to one is steeper than about 17 degrees.
-- Flyers go over everything. The golem uses the ramps like everybody else.
+- Flyers go over everything.
 
 In the sketches the rifts are at the top and the gate is at the bottom. A black outline is a deck, dashes are a tunnel, the red ring is a fork.
 
@@ -56,7 +56,7 @@ south of the gorge. The east road walks straight in, short and undefended.
 
 - **The west way** is wide and low, with the best building ground on the map beside it. Send them all there and your towers work the whole way.
 - **The east way** is a narrow ledge high over the gorge. Whoever is thrown off it is gone. It is the way for gravity.
-- A barricade, the golem on Hold or a broken bridge shuts a way, and the arrows and the words at the fork say so at once.
+- A barricade or a broken bridge shuts a way, and the arrows and the words at the fork say so at once.
 - **C** and **A**, at the fork, catch the whole horde before it parts. **B**, between the two ways where they meet, sees everybody, but late.
 
 Measured with nine plain area towers against wave 15: all nine at B stop 51% with the east way shut, five and four along the west way 53%.

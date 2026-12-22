@@ -52,7 +52,7 @@ Between waves you choose reward cards: runes, relics and Keystones that rewrite 
 
 - Three acts of seven waves, then endless mode
 - Eight road layouts across three lands, with bridges you can bring down
-- A Foundry Golem hero, militia, barricades and four spells
+- Militia, barricades and four spells
 - Ten Ascension levels and a shared Daily Rite
 
 ## Controls
@@ -65,7 +65,7 @@ Between waves you choose reward cards: runes, relics and Keystones that rewrite 
 | **Right-drag** or **Q / E** | Rotate |
 | **Wheel** | Zoom |
 | **Click a monster** | Inspect it |
-| **G**, **B**, **M**, **K** | Move the Golem, build a barricade, militia post or smelter |
+| **B**, **M**, **K** | Build a barricade, militia post or smelter |
 | **Z**, **X**, **C**, **V** | Cast a spell |
 | **Space** | Pause |
 

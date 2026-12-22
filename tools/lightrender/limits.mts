@@ -69,7 +69,6 @@ export async function measure(): Promise<{ uses: Use[]; errors: string[]; THREE:
     ['horde', async () => { const h = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); h.useAssets(a.models, a.anim); }],
     ['elements', async () => { const { ElementFx } = await import('../../src/render/elements/index.ts'); new ElementFx(engine); }],
     ['effects', async () => { const { FxRenderer } = await import('../../src/render/fx/index.ts'); new FxRenderer(engine); }],
-    ['hero', async () => { const { HeroRenderer } = await import('../../src/render/hero.ts'); new HeroRenderer(engine); }],
     ['militia', async () => { const { MilitiaRenderer } = await import('../../src/render/militia.ts'); new MilitiaRenderer(engine, false); }],
     ['barricades', async () => { const { BarricadeRenderer } = await import('../../src/render/barricades.ts'); new BarricadeRenderer(engine); }],
     ['economy', async () => { const { EconomyRenderer } = await import('../../src/render/economy.ts'); new EconomyRenderer(engine); }],

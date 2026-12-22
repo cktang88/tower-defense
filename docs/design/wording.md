@@ -7,7 +7,7 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | Thing | Write | Not |
 |---|---|---|
 | What the Heart loses | lives: "costs 2 lives", "+15 lives" | integrity |
-| What towers, enemies, the golem and barricades lose | health | HP, hit points, structure |
+| What towers, enemies, militia and barricades lose | health | HP, hit points, structure |
 | What pays for spells | mana | Cataclysm charge, charge |
 | Meteor Storm, Collapse, Tempest, Freeze | the four spells | Cataclysms, abilities, Absolute Zero |
 | What marches on you | enemy, enemies; "the horde" for all of them | foe (lore only) |
@@ -33,7 +33,6 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | One tower taking in another | Absorb | Graft |
 | Strong single enemies | champions, with traits; "elites" for champions, juggernauts and bosses | affixes |
 | Your wall | barricade | palisade |
-| The golem's R | Slam | Earthshatter, Shatter |
 | The drop beside a road | chasm | abyss, ledge |
 | What Pacts add | Danger | Heat ("heat" is a tower overheating) |
 

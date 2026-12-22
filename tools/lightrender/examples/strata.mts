@@ -9,7 +9,7 @@ export default async (THREE: typeof T) => {
   const { ENEMY_INDEX, ENEMY_TYPES } = await import('../../../src/sim/enemies.ts');
   const E = process.env, seed = Number(E.SEED ?? 2), at = Number(E.AT ?? 0.55), wave = 20, n = Number(E.N ?? 1300);
   const map = generateMap(seed), w = new World(map, seed), path = Math.min(1, map.paths.length - 1), p = map.paths[path], c = { x: 0, z: 0, tx: 0, tz: 0 };
-  w.strata.on = true; w.heroEnabled = false; w.lives = w.maxLives = 1e9; w.waveNo = wave;
+  w.strata.on = true; w.lives = w.maxLives = 1e9; w.waveNo = wave;
   pathPoint(p, p.length * at, c);
   const R = (delivery: any, element: any, mods: any[]) => ({ delivery, element, mods, when: 'none', what: 'nova' }) as any;
   const kit = [R('cannon', 'arcane', ['explosive']), R('bolt', 'lightning', ['chain']), R('nova', 'arcane', []), R('cannon', 'arcane', ['split']), R('bolt', 'arcane', ['pierce']), R('arc', 'lightning', ['multishot'])];

@@ -53,13 +53,12 @@ const { HordeRenderer } = await import('../../src/render/horde/index.ts');
 const { TowerRenderer, buildFortress } = await import('../../src/render/structures/index.ts');
 const { FxRenderer } = await import('../../src/render/fx/index.ts');
 const { ElementFx } = await import('../../src/render/elements/index.ts');
-const { HeroRenderer } = await import('../../src/render/hero.ts');
 const { BarricadeRenderer } = await import('../../src/render/barricades.ts');
 const { MilitiaRenderer } = await import('../../src/render/militia.ts');
 const { EconomyRenderer } = await import('../../src/render/economy.ts');
 const { buildEnvironment } = await import('../../src/render/environment/index.ts');
 const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
-await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE); // towers and golem in their real models
+await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE); // towers in their real models
 
 const quant = (a: number[], q: number) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))];
 const gcs: number[] = [];
@@ -78,7 +77,7 @@ for (const wave of waves) {
   scene.add(buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z).group);
   const horde = new HordeRenderer(engine, { assets: false });
   const a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim);
-  const towers = new TowerRenderer(engine), hero = new HeroRenderer(engine), pal = new BarricadeRenderer(engine), mil = new MilitiaRenderer(engine), eco = new EconomyRenderer(engine);
+  const towers = new TowerRenderer(engine), pal = new BarricadeRenderer(engine), mil = new MilitiaRenderer(engine), eco = new EconomyRenderer(engine);
   const fx = new FxRenderer(engine), elements = new ElementFx(engine);
   elements.attach(horde); elements.setWorld(map);
   fx.groundAt = (x, z) => heightAt(map, x, z);
@@ -135,7 +134,7 @@ for (const wave of waves) {
     const levels = process.env.STORY ? (horde as any).level.slice() as Uint8Array : null, seen0 = levels ? (horde as any).animator.lod.slice() : null, camWas = camLast.join(); camLast = [camAt[0], camAt[1]]; const built = pipes.n, c0 = clock();
     time('horde (all foes)', () => { elements.beginFrame(dt, t); horde.update(w, dt, t); });
     time('towers', () => towers.sync(w.towers, dt, t));
-    time('hero, walls, militia', () => { hero.update(w.hero, dt, t, false); pal.update(w, t); mil.update(w, t, camera); eco.update(w, t); });
+    time('walls, militia', () => { pal.update(w, t); mil.update(w, t, camera); eco.update(w, t); });
     time('spell effects', () => fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any));
     fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     time('element effects', () => elements.update(w, wave, dt, events));
