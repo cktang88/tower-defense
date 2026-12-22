@@ -166,6 +166,13 @@ export const GATLING = { pierce: 2 } as const;
 export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
 /** Harpoon Gun: one blow. What the harpoon does while it sticks, what its element does (as a share of the blow), and how much a Longshot adds */
 export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status: 0.05, embers: 0.01, cast: 0.2, chain: 0.1, splash: 0.03, scope: 2, crit: 0.5 };
+/**
+ * Siege Orb: one shot is an event. `fastest` shots a second at most (what goes beyond it goes into the damage of the shot). The throw: metres a goblin at the
+ * centre flies up (others by weight), how much of that is gone at the edge, metres outward, how much stronger than that it can get, a fragment's share;
+ * turns a second in the air, seconds they lie there, seconds after that before they can be thrown again; how far from the middle of the road they may land; the shove for what is too
+ * heavy to throw; how much harder one hits a bridge.
+ */
+export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out: 2.4, most: 1.35, fragment: 0.4, turns: 1.3, lie: 0.75, steady: 1.1, verge: 3.6, stagger: 26, crack: 1.6 } as const;
 /** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
 export const critOf = (s: { stick: number; critMult: number }) => (s.stick > 0 ? 1 + (s.critMult - 1) * HARPOON.crit : s.critMult);
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
@@ -292,7 +299,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const gun = r.delivery === 'harpoon', stone = r.delivery === 'boulder'; // it is a sniper already: a scope makes it half again as slow, not five times
   if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun || stone ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun || stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
   if (gun) armorPierce = 1;
-  const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
+  const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : r.delivery === 'cannon' ? SIEGE.embers : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
   if (rail) damage *= CROWD.railDamage;
   if (r.delivery === 'bolt' || r.delivery === 'summon' || stone) armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
@@ -352,6 +359,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
  * Called by compileRecipe and again by World.recompile once specs, cores and auras are applied.
  */
 export function refreshDps(s: TowerStats, d: DeliveryId) {
+  if (d === 'cannon' && s.rate > SIEGE.fastest) { s.damage *= s.rate / SIEGE.fastest; s.rate = SIEGE.fastest; }
   const critF = 1 + Math.max(0, s.crit) * (critOf(s) - 1);
   // what the paths feed on, at a steady stream, a foe at two thirds of the range, and the ailments this tower lays itself
   const own = s.elements.filter((e) => e === 'fire' || e === 'frost' || e === 'poison').length + Number(s.bleed > 0) + Number(s.curse > 0);

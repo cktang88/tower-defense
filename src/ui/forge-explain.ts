@@ -9,7 +9,7 @@ import {
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
 import { INERT } from '../sim/inert';
-import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, type TowerStats } from '../sim/recipe';
+import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, type TowerStats } from '../sim/recipe';
 import { VERB } from '../sim/surface';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
 import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES, RICH, FRESH } from '../sim/refraction';
@@ -37,7 +37,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   payload:   { name: 'Copies only',   text: 'Modifiers placed after the first Fracture only power the copies, at +25%.' },
   area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every enemy inside.' },
   field:     { name: 'Ground',     text: 'Impacts leave burning, icy, poisoned or charged ground for a few seconds.' },
-  knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist.' },
+  knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist. A Siege Orb throws them into the air: the lighter, the higher.' },
   homing:    { name: 'Homing',    text: 'Shots curve onto the enemy the tower picked, then onto the nearest one left.' },
   harpoon:   { name: 'Harpooned', text: 'A harpoon sticks in it: half of its armour is open to every tower, and the blow stops it for a moment.' },
   ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same enemy, up to ×4. Damage per second is shown as start → full.' },
@@ -86,6 +86,8 @@ export interface PartLine { line: string; /** shorter, for a reward card, when t
 const BASE: Recipe = { delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' };
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
+/** a fire rate in words: a slow gun is easier to grasp by the wait between its shots */
+export const rateText = (rate: number) => (rate > 0 && rate < 1 ? `every ${n1(1 / rate)}s` : `${rate.toFixed(rate < 10 ? 1 : 0)}/s`);
 
 /** one element in plain words: what it does, where on the road to build it, and what it cannot do */
 export interface ElementGuide { verb: string; does: string; spot: string; weak: string; kws: string[] }
@@ -109,7 +111,7 @@ export const REACTIONS: { kw: string; els: [ElementId, ElementId]; how: string }
 const ELEMENT_LINE = Object.fromEntries(Object.entries(ELEMENT_GUIDE).map(([e, x]) => [e, { line: x.does, kws: x.kws }])) as Record<ElementId, PartLine>;
 const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   bolt:   { line: 'Sprays small rounds that each run through 3 enemies; armour stops most of it', kws: [] },
-  cannon: { line: 'Lobs a heavy orb that bursts in a crowd; half as strong on an enemy alone', kws: ['area', 'knockback'] },
+  cannon: { line: 'One heavy orb every 3s that throws a crowd into the air; half as strong on an enemy alone', kws: ['area', 'knockback'] },
   beam:   { line: 'Holds a beam on one enemy; damage ramps up and starts again with the next', kws: ['ramp'] },
   arc:    { line: 'Zaps an enemy and chains to 4 more, harder with every jump', kws: ['chain'] },
   nova:   { line: 'Pulses damage in a ring around itself; half as strong on an enemy alone', kws: ['area'] },
@@ -184,7 +186,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
     case 'overcharge': return { line: `${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, kws: [], num: pct(b.damage / a.damage - 1) };
-    case 'rapid':      return { line: `${pct(b.rate / a.rate - 1)} fire rate, ${pct(b.damage / a.damage - 1)} damage`, kws: [], num: pct(b.rate / a.rate - 1) };
+    case 'rapid':      return { line: `${pct(b.rate / a.rate - 1)} fire rate, ${pct(b.damage / a.damage - 1)} damage${d === 'cannon' ? `; never faster than one orb in ${n1(1 / SIEGE.fastest)}s, the rest goes into the damage` : ''}`, kws: [], num: pct(b.rate / a.rate - 1) };
     case 'giant':      return { line: `Huge shots: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate, knocks enemies back`, kws: ['knockback'], num: pct(b.damage / a.damage - 1) };
     case 'lingering':  return { line: `Impacts leave ${b.lingering}s of elemental ground`, kws: ['field'], num: `${b.lingering}s` };
     case 'duplicate':  return { line: d === 'summon' ? 'Familiars split in two when they kill' : '25% chance to fire a twin shot', kws: ['twin'] };
@@ -508,7 +510,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
 export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string {
   if (cat === 'delivery') {
     const x = DELIVERIES[id as DeliveryId];
-    return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
+    return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
   if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];

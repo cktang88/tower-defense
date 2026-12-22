@@ -16,7 +16,7 @@ import { mulberry32 } from '../sim/rng';
 import { surchargeLine } from '../game/fitting';
 import { evolutionOf, partInfo, partKey, randomRecipe, saveMeta, type PartCat } from '../game/run';
 import { jobBadge } from './jobs';
-import { explain, callouts, netStats, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
+import { explain, rateText, callouts, netStats, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { glossed } from './glossary';
 import { airBadge, recipeAirLine } from './air';
 import { JOBS, MOD_JOB, partTile, towerPic } from './art';
@@ -205,7 +205,7 @@ function outHTML(g: Game, f: ForgeState): string {
   };
   const S = next ?? now, prism = show.delivery === 'prism';
   const bars = prism ? '' : `<div class="fg-bars">${bar('Damage per second', 'dps', '#ff8a4a', (v) => Math.log10(1 + v) / 3.5, beam ? `${num(S.dps)} to ${num(S.dps * S.rampMax)}` : num(S.dps))}
-    ${bar('Fire rate', 'rate', '#6fd6ff', (v) => (beam ? 1 : Math.sqrt(v / 25)), beam ? 'Always on' : `${Math.round(S.rate * 100) / 100}/s`)}${bar('Range', 'range', '#9bea72', (v) => v / 45, `${Math.round(S.range)} m`)}</div>`;
+    ${bar('Fire rate', 'rate', '#6fd6ff', (v) => (beam ? 1 : Math.sqrt(v / 25)), beam ? 'Always on' : rateText(S.rate))}${bar('Range', 'range', '#9bea72', (v) => v / 45, `${Math.round(S.range)} m`)}</div>`;
   const order: Record<string, number> = { warn: 0, combo: 1, mult: 2, hint: 3 };
   const calls = callouts(show, compile).filter((c) => c.kind !== 'evo').sort((a, b) => order[a.kind] - order[b.kind]); // the title names the evolution
   const call = (c: (typeof calls)[number]) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${glossed(c.text)}</span></div>`;

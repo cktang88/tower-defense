@@ -30,14 +30,14 @@ test('sentence and flow carry the compiled numbers', () => {
   assert.equal(targetsPerShot(v), 5 * (1 + 10));
 
   const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
-  assert.match(explain(c).sentence, /bursts in a 3\.4m blast and splits into 3, and those split again \(12 copies\)/);
+  assert.match(explain(c).sentence, /bursts in a 4\.2m blast and splits into 3, and those split again \(12 copies\)/);
   assert.match(explain(R({ delivery: 'nova', mods: ['lingering'] })).sentence, /^Pulses fire damage in a 9m ring; each pulse leaves 3s of fire ground\.$/);
 });
 
 test('part one-liners measure their numbers from compileRecipe', () => {
   assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (40% damage)`);
   assert.equal(partLine('mod', 'overcharge').line, '+80% damage, −29% fire rate');
-  assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 3.4→4.8m');
+  assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 4.2→5.9m');
   assert.equal(partTag('mod', 'multishot'), '+2 shots');
   for (const m of ['split', 'chain', 'pierce', 'bounce', 'explosive', 'lingering', 'vortex'] as ModId[]) for (const k of partLine('mod', m).kws) assert.ok(KEYWORDS[k], `${m} keyword ${k} has a definition`);
 });

@@ -57,8 +57,8 @@ test('paper DPS on a lone foe matches the sim, delivery by delivery', () => {
   close(R({}), 'gatling');
   close(R({ mods: ['rapid'] }), 'gatling + hasten');
   close(R({ mods: ['overcharge', 'pierce'] }), 'gatling + overcharge + pierce');
-  close(R({ delivery: 'cannon' }), 'siege orb');
-  close(R({ delivery: 'cannon', mods: ['giant'] }), 'siege orb + colossus');
+  close(R({ delivery: 'cannon' }), 'siege orb', undefined, { secs: 60 }); // one shot every 3 s: a longer look
+  close(R({ delivery: 'cannon', mods: ['giant'] }), 'siege orb + colossus', undefined, { secs: 72 });
   close(R({ delivery: 'arc' }), 'tesla');
   close(R({ delivery: 'arc', mods: ['multishot'] }), 'tesla + volley');
   close(R({ delivery: 'nova' }), 'pulse', undefined, { dist: 7 });
@@ -76,7 +76,7 @@ test('archetype parts: paper DPS on a lone foe matches the sim', () => {
   close(R({ mods: ['hex'] }), 'gatling + hex (curse at cap)', undefined, { warm: 6 });
   close(R({ mods: ['serrated'] }), 'gatling + serrated (bleed, rooted)', undefined, { warm: 6 });
   close(R({ mods: ['longshot', 'serrated', 'hex'] }), 'cursed bleeding sniper', undefined, { warm: 8, secs: 40 });
-  close(R({ delivery: 'cannon', mods: ['spinup'] }), 'spin-up siege orb', undefined, { warm: 4, secs: 36 });
+  close(R({ delivery: 'cannon', mods: ['spinup'] }), 'spin-up siege orb', undefined, { warm: 4, secs: 120 });
   close(R({ mods: ['return'] }), 'boomerang hits a lone foe twice');
   close(R({ mods: ['homing', 'multishot'] }), 'every seeker of a volley reaches a lone foe');
   close(R({ delivery: 'arc', mods: ['explosive'] }), 'tesla + detonator');

@@ -243,7 +243,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
       { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 31, gives: ['singularity'], mana: 140 },
-      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 56, mana: 280 },
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 50, mana: 280 },
       { foes: [['goblin', 80, 0, 0, 12]], pay: 160, hp: 69, mana: 280 },
     ],
     hints: [
@@ -262,7 +262,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 6 },
-      { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 8, gives: ['meteorstorm'], mana: 300 },
+      { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 7.7, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },

@@ -8,7 +8,7 @@ import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
 import { BOULDER_ON } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
@@ -268,6 +268,10 @@ export class World implements HordeView {
   private eNextShove = new Float32Array(MAX_ENEMIES); private eNextPanic = new Float32Array(MAX_ENEMIES);
   /** elements whose verb has acted on this foe (bit = ELEMENT_INDEX) */
   eTouch = new Uint8Array(MAX_ENEMIES);
+  /** Siege Orb throw (World.toss): launch speed (0: not thrown by an orb), turns per second in the air, where on its road it stood, when it can be thrown again */
+  eKick = new Float32Array(MAX_ENEMIES); eTurn = new Float32Array(MAX_ENEMIES); eTossS = new Float32Array(MAX_ENEMIES); eSteady = new Float32Array(MAX_ENEMIES);
+  /** seconds it still lies where an orb threw it, the last part of it getting up */
+  eDown = new Float32Array(MAX_ENEMIES);
   /** the shared delay limit (World.delay): seconds of delay banked lately, and seconds of fury left */
   eDelay = new Float32Array(MAX_ENEMIES); eFury = new Float32Array(MAX_ENEMIES);
   // ---- inspector tallies (read-only for gameplay; one or two writes per hurt) ----
@@ -475,6 +479,7 @@ export class World implements HordeView {
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
+    this.eKick[i] = this.eTurn[i] = this.eDown[i] = this.eSteady[i] = 0;
     this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i);
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = p.road;
     this.spawnVerbs(i, equip);
@@ -499,7 +504,7 @@ export class World implements HordeView {
       if (!this.eAlive[i]) {
         if (this.eDying[i] > 0) {
           this.eDying[i] -= dt;
-          if (BOULDER_ON && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
+          if ((BOULDER_ON || this.eTurn[i] > 0) && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
           if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
           if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
         }
@@ -559,6 +564,7 @@ export class World implements HordeView {
         if (this.eStatue[i]) { this.eStuck[i] = 0; if (this.eFrozen[i] <= 0) this.thaw(i); }
         continue;
       }
+      if (this.eDown[i] > 0) { this.eDown[i] -= dt; this.eVx[i] = this.eVz[i] = 0; continue; }
       if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
 
       // ---- marching ----
@@ -698,7 +704,7 @@ export class World implements HordeView {
     this.eVy[i] -= GRAVITY * dt;
     this.eX[i] = clamp(this.eX[i] + this.eVx[i] * dt, -MAP_HALF + 1, MAP_HALF - 1); this.eZ[i] = clamp(this.eZ[i] + this.eVz[i] * dt, -MAP_HALF + 1, MAP_HALF - 1);
     const was = this.eY[i]; this.eY[i] += this.eVy[i] * dt;
-    this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
+    this.eSpin[i] += dt * (this.eTurn[i] || 6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
     const g = floorAt(this.map, this.eX[i], this.eZ[i], was + 1.5);
     if (this.eY[i] <= g && g > CHASM_FLOOR + 8) { this.eY[i] = g; this.eAir[i] = 0; this.eSpin[i] = 0; this.eVx[i] = this.eVy[i] = this.eVz[i] = 0; this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: false }); }
   }
@@ -707,22 +713,31 @@ export class World implements HordeView {
     this.eX[i] += this.eVx[i] * dt;
     this.eY[i] += this.eVy[i] * dt;
     this.eZ[i] += this.eVz[i] * dt;
-    this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
+    this.eSpin[i] += dt * (this.eTurn[i] || 6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
     this.eX[i] = clamp(this.eX[i], -MAP_HALF + 1, MAP_HALF - 1);
     this.eZ[i] = clamp(this.eZ[i], -MAP_HALF + 1, MAP_HALF - 1);
     const g = this.map.over !== null ? this.fallFloor(i, dt) : this.groundH(this.eX[i], this.eZ[i]);
     // the abyss floor is uneven (up to 4 m above CHASM_FLOOR): landing anywhere on it is the end
     if (this.eY[i] <= CHASM_FLOOR + 1.5 || (g < CHASM_FLOOR + 8 && this.eY[i] <= g)) { this.kill(i, 'gravity', this.eLastTower[i], 0, true, this.led.thrower(i, this.led.row(this.eLastTower[i]))); return; }
     if (this.eY[i] <= g && this.eVy[i] < 0) {
-      const impact = -this.eVy[i];
+      // an orb's throw does no harm by itself: only what it fell further than it was thrown up counts
+      const kick = this.eKick[i], impact = kick > 0 ? Math.sqrt(Math.max(0, this.eVy[i] * this.eVy[i] - kick * kick)) : -this.eVy[i];
       this.eY[i] = g;
       this.eAir[i] = 0;
       this.eSpin[i] = 0;
       this.eVx[i] *= 0.2; this.eVz[i] *= 0.2; this.eVy[i] = 0;
       this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: impact > 14 });
       if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true, this.led.thrower(i, this.led.row(this.eLastTower[i])));
-      if (this.eTouch[i] & 8 && impact > 4 && !this.off(3)) this.crush(i);
-      if (this.eAlive[i]) { this.resyncPath(i); this.led.shoveBy[i] = 65535; } // on its feet again
+      if (this.eTouch[i] & 8 && (impact > 4 || kick > 4) && !this.off(3)) this.crush(i);
+      if (this.eAlive[i]) {
+        const road = this.ePath[i];
+        this.resyncPath(i); this.led.shoveBy[i] = 65535; // on its feet again
+        if (kick > 0) {
+          this.eKick[i] = this.eTurn[i] = 0; this.eDown[i] = SIEGE.lie; this.eSteady[i] = this.time + SIEGE.lie + SIEGE.steady;
+          if (this.ePath[i] === road && this.eS[i] > this.eTossS[i]) this.eS[i] = this.eTossS[i]; // a bend must not make it a short cut
+          this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0;
+        }
+      }
     }
   }
 
@@ -822,14 +837,14 @@ export class World implements HordeView {
   }
 
   /** heavy blasts crack bridges; at 0 hp the span collapses and everything on it falls */
-  private damageBridges(x: number, z: number, radius: number, gen: number, by: number) {
+  private damageBridges(x: number, z: number, radius: number, gen: number, by: number, mul = 1) {
     if (radius < 2.5) return;
     const bs = this.map.bridges;
     for (let b = 0; b < bs.length; b++) {
       if (this.bridgeDown[b] > 0 || this.bridgeGrace[b] > 0) continue;
       const br = bs[b];
       if (hypot2(x - br.x, z - br.z) > br.halfLength + radius) continue;
-      this.bridgeHp[b] -= radius * (gen <= 1 ? 1 : 0.5);
+      this.bridgeHp[b] -= mul * radius * (gen <= 1 ? 1 : 0.5);
       if (this.bridgeHp[b] <= 0) this.collapseBridge(b, by);
     }
   }
@@ -2358,20 +2373,27 @@ export class World implements HordeView {
       let fireRate = rate;
       if (s.spinup) {
         // Spin-Up Barrels: wind up while firing, 4s at full spin overheats, 1s to vent (SPIN in recipe.ts)
-        if ((t.vent ?? 0) > 0) { t.vent = (t.vent ?? 0) - dt; t.spin = SPIN.afterVent; t.lastShot = this.time; }
+        if ((t.vent ?? 0) > 0) { t.vent = (t.vent ?? 0) - dt; t.spin = SPIN.afterVent; if (t.recipe.delivery !== 'cannon') t.lastShot = this.time; }
         else if (this.time - (t.lastShot ?? -9) < 0.6 + SPIN_AVG / (rate * SPIN.min)) { // still firing (even at the slowest wind)
           t.spin = Math.min(1, (t.spin ?? 0) + dt * SPIN.up);
           if (t.spin >= 1 && (t.spinHeat = (t.spinHeat ?? 0) + (dt * 100) / SPIN.heatTime) >= 100) { t.spinHeat = 0; t.vent = SPIN.vent; }
         } else { t.spin = Math.max(0, (t.spin ?? 0) - dt * SPIN.down); t.spinHeat = Math.max(0, (t.spinHeat ?? 0) - dt * 50); }
         fireRate = (rate * spinMul(t.spin ?? 0)) / SPIN_AVG;
-        if ((t.vent ?? 0) > 0) t.cooldown = Math.max(t.cooldown, t.vent ?? 0);
+        if (t.recipe.delivery === 'cannon') fireRate = rate; // so slow a gun winds and vents between two shots: only the average counts
+        else if ((t.vent ?? 0) > 0) t.cooldown = Math.max(t.cooldown, t.vent ?? 0);
       }
       t.cooldown -= tick;
+      // a Siege Orb never becomes a quick gun: what is left over goes into the shot
+      let owed = 1;
+      if (t.recipe.delivery === 'cannon') {
+        if (fireRate > SIEGE.fastest) { owed = fireRate / SIEGE.fastest; fireRate = SIEGE.fastest; }
+        if (this.time - (t.lastShot ?? -9) < 1 / SIEGE.fastest - dt / 2) t.cooldown = Math.max(t.cooldown, 1e-3);
+      }
       const rig = MUZZLE[t.recipe.delivery];
       if (rig) this.trackAim(t, rig, dt, range); // visual traverse between shots; never gates a shot
       if (t.cooldown > 0) continue;
       // Refraction Circuits: a routed tower fires into its Prism whenever the circuit has a target
-      if (t.link !== undefined && t.link >= 0 && t.recipe.delivery !== 'mine' && this.fireRouted(t, rig ?? null, rate, dt)) continue;
+      if (t.link !== undefined && t.link >= 0 && t.recipe.delivery !== 'mine' && this.fireRouted(t, rig ?? null, Math.min(rate, t.recipe.delivery === 'cannon' ? SIEGE.fastest : rate), dt, owed)) continue;
       let target = -1;
       if (t.recipe.delivery === 'mine') {
         // mines go on the road regardless of targets, but only while enemies are around
@@ -2395,7 +2417,7 @@ export class World implements HordeView {
       if (t.murkT === this.time) fireRate *= VERB.murkRate;
       t.cooldown = Math.max(t.cooldown, -dt) + 1 / fireRate; // carry the frame overshoot: fire rate no longer snaps to whole frames
       // one shot a tick at most: a gun faster than that puts the shots it owes into the one it fires
-      this.salvo = Math.max(1, fireRate * dt);
+      this.salvo = Math.max(1, fireRate * dt) * owed;
       this.shotFired(t, 0, rig ? this.mzp : undefined);
       t.lastShot = this.time;
       t.shotCounter++;
@@ -2634,9 +2656,10 @@ export class World implements HordeView {
   }
 
   /** Fire a routed gun (bolt, orb or zap) into its first lens. False when the circuit has no target. */
-  private fireRouted(t: Tower, rig: MuzzleSpec | null, rate: number, dt: number): boolean {
+  private fireRouted(t: Tower, rig: MuzzleSpec | null, rate: number, dt: number, owed = 1): boolean {
     const R = this.routeOf(t);
     if (!R) return false;
+    this.salvo = owed;
     const s = t.stats, L = this.lensPoint(R.first);
     const yaw = Math.atan2(L.x - t.x, L.z - t.z);
     let tip: { x: number; y: number; z: number; dx: number; dy: number; dz: number } | undefined;
@@ -2985,6 +3008,7 @@ export class World implements HordeView {
       const p = this.newProj(t, x, y, z, vx, vy, vz, gen);
       p.damage *= dmgMul;
       p.target = target;
+      if (p.kind === 'orb' && gen === 0 && !s.orbit) { const fx = x + vx * tof, fz = z + vz * tof; this.events.push({ t: 'lob', x: fx, y: floorAt(this.map, fx, fz, ty), z: fz, radius: p.aoe, delay: tof, element: p.element }); }
       // Halo: the shot swings out of the barrel tip onto its ring (radius and height ease from the tip)
       if (s.orbit) { p.orbit = true; p.orbitA = Math.atan2(x - t.x, z - t.z) + k * (Math.PI * 2 / n) + this.rnd(); p.orbitR = Math.max(1.5, hypot2(x - t.x, z - t.z)); p.oy = y; p.life = 6; p.lobbed = false; p.ox = t.x; p.oz = t.z; }
     }
@@ -3310,6 +3334,7 @@ export class World implements HordeView {
       const e2 = p.element2;
       const both = e2 !== undefined && el !== e2;
       if (sting) this.struck = idx;
+      if (p.kind === 'orb') this.siege = (p.gen === 0 ? 1 : SIEGE.fragment) * (1 + 0.1 * Math.max(0, p.knock - 2));
       const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), sting ? d * splash : d, el, t.id, p.gen, p.knock, crit, both);
       this.struck = -1;
       if (sting && this.eAlive[idx]) this.hurt(idx, d * (1 - splash), el, t.id, crit, p.gen);
@@ -3448,15 +3473,16 @@ export class World implements HordeView {
   /** returns the enemies caught in the blast */
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
     const rest = aside(this.towerById(towerId));
-    this.events.push({ t: 'explode', x, y, z, element, radius });
+    this.events.push(this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
     const by = this.led.row(towerId);
-    this.damageBridges(x, z, radius, gen, by);
+    this.damageBridges(x, z, radius, gen, by, this.siege > 0 ? SIEGE.crack : 1);
     const t = this.towerById(towerId);
     this.paintGround(x, y, z, radius, element, dmg * (t?.stats.beside ?? 1), towerId);
     this.nearAt(x, y, z, radius);
     const hits = keepHits ? this.query.slice() : this.takeQuery();
     let walled = 0, wallD = 0, pulled = 0, pullD = 0, puller = 0;
     const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z), one = this.taker(t, hits);
+    const siege = this.siege; this.siege = 0; // blasts this one sets off are not orbs
     if (t) dmg *= packed(hits.length);
     for (const i of hits) {
       if (this.spareBoss && ENEMY_TYPES[this.eType[i]].kind === 'boss') continue;
@@ -3468,6 +3494,7 @@ export class World implements HordeView {
       this.cover = cover; this.share = share;
       const held = this.heldBy(i, by), dealt = this.hurt(i, dmg * fall, element, towerId, crit, gen);
       if (held === 0) { walled++; wallD += dealt; } else if (held > 0) { pulled++; pullD += dealt; puller = held; }
+      if (siege > 0) { if (cover === 1) this.toss(i, x, z, d / radius, siege, element === 'gravity', by); continue; }
       if (!this.eAlive[i]) continue;
       if (element === 'gravity') {
         // implosion: drag inward and up
@@ -3611,6 +3638,53 @@ export class World implements HordeView {
     this.eAir[i] = 1; this.ePanic[i] = 0;
     this.eVx[i] = (dx / d) * out * k; this.eVz[i] = (dz / d) * out * k; this.eVy[i] = up * k;
     return true;
+  }
+
+  /** strength of the orb that is bursting (0: nothing that throws) */
+  private siege = 0;
+  /**
+   * A Siege Orb's throw: up by weight and by how near it stood (`far` 0 at the centre, 1 at the edge), and out to the sides or back up the road, never on
+   * towards the gate. Gravity throws towards the centre instead. A body it killed flies the same way. Who has just got up again cannot be thrown.
+   */
+  private toss(i: number, x: number, z: number, far: number, force: number, inward: boolean, by: number) {
+    const def = ENEMY_TYPES[this.eType[i]], alive = this.eAlive[i] === 1;
+    if (this.ePath[i] < 0) return; // flyers
+    if (def.mass >= 6) { if (alive) this.nudge(i, def, (def.kind === 'boss' ? 0.25 : 1) * SIEGE.stagger * force, by); return; }
+    if (alive ? this.eAir[i] || this.time < this.eSteady[i] : !(this.eDying[i] > 0) || this.eFrozen[i] > 0) return;
+    const chance = ((i * 7919) % 97) / 97 - 0.5, P = this.tmpP, m = Math.sqrt(Math.max(1, def.mass)); // the same for the same foe, so that nothing random moves
+    const up = Math.sqrt(2 * GRAVITY * SIEGE.high * Math.min(SIEGE.most, force) * (1 - SIEGE.edge * clamp(far, 0, 1)) * (1 + 0.16 * chance)), air = (2 * up) / m / GRAVITY;
+    let dx = this.eX[i] - x, dz = this.eZ[i] - z;
+    const d = hypot2(dx, dz);
+    if (d > 0.3) { dx /= d; dz /= d; } else { dx = Math.sin(i * 2.4); dz = Math.cos(i * 2.4); }
+    if (inward) { dx = -dx; dz = -dz; }
+    pathPoint(this.map.paths[this.ePath[i]], this.eS[i], P);
+    // so slow a gun gets a second try at the edge (throwBack had the first)
+    if (inward && alive && !this.off(3)) for (const v of [1, -1]) if (this.dropAt(i, this.eX[i] - P.tz * v * 4, this.eZ[i] + P.tx * v * 4) && this.rnd() < VERB.edgeP) { this.hurl(i, -P.tz * v, P.tx * v, by); return; }
+    const k = this.surface.cell(this.eX[i], this.eZ[i], this.eLvl[i]), ice = alive && k >= 0 && this.surface.kind[k] === SURF.ICE && this.eTrait[i] !== TRAIT_GRIT;
+    if (ice) this.led.combo('blackice', this.surface.by[k], by);
+    let reach = ((inward ? Math.min(d, SIEGE.out) : SIEGE.out) * Math.min(SIEGE.most, force) * (1 + 0.5 * chance)) / m;
+    let on = (dx * P.tx + dz * P.tz) * reach, side = (dz * P.tx - dx * P.tz) * reach;
+    if (on > 0) on *= -0.3; // ahead of the blast: up, and a little back
+    if (ice) on *= VERB.iceKnock;
+    const lane = (this.eZ[i] - P.z) * P.tx - (this.eX[i] - P.x) * P.tz, drop = side !== 0 && this.dropAt(i, this.eX[i] - P.tz * side, this.eZ[i] + P.tx * side);
+    if (!drop) side = clamp(lane + side, Math.min(lane, -SIEGE.verge), Math.max(lane, SIEGE.verge)) - lane;
+    dx = P.tx * on - P.tz * side; dz = P.tz * on + P.tx * side;
+    const to = drop ? 0 : (this.map.over !== null ? floorAt(this.map, this.eX[i] + dx, this.eZ[i] + dz, this.eY[i] + 1) : this.groundH(this.eX[i] + dx, this.eZ[i] + dz)) - this.eY[i];
+    if (!drop && Math.abs(to) > 1.5) dx = dz = 0; // no wall, no lower road
+    reach = hypot2(dx, dz);
+    const vy = up / m, turns = Math.max(1, Math.round(air * SIEGE.turns));
+    if (alive) {
+      const kind = this.eTrait[i] === TRAIT_CHAINED ? 1 - MAX_RESIST : 1;
+      // fling's speeds are a goblin's; the way to go is already in metres here
+      if (!this.fling(i, dx, dz, (reach * m) / air, up, by)) return;
+      if (inward) this.touched(i, 3);
+      this.eKick[i] = vy * kind; this.eTossS[i] = this.eS[i];
+      this.eTurn[i] = kind < 1 ? 0.01 : (turns * Math.PI * 2) / air;
+      this.delay(i, SIEGE.lie - 0.3 + (ice ? reach / Math.max(1, this.eSpeed[i]) : 0)); // lying there counts against the shared limit too
+    } else {
+      this.eAir[i] = 1; this.eSpin[i] = 0; this.eVy[i] = vy; this.eVx[i] = dx / air; this.eVz[i] = dz / air;
+      this.eTurn[i] = (turns * Math.PI * 2) / air; this.eDying[i] += air;
+    }
   }
 
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {

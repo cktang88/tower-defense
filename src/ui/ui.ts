@@ -34,7 +34,7 @@ import { WordTips } from './gloss-tip';
 import { forgeTip, gloss, glossed } from './glossary';
 import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
-import { partLine, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
+import { partLine, rateText, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { roadName } from '../sim/map';
@@ -336,7 +336,7 @@ export class UI {
           <div class="tp-head"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
             ${prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
             ${bar('Damage', '#ff8a4a', (x) => x.damage, BAR[0], fmt(s.damage))}
-            ${bar('Fire rate', '#6fd6ff', (x) => x.rate, BAR[1], `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`)}
+            ${bar('Fire rate', '#6fd6ff', (x) => x.rate, BAR[1], rateText(s.rate))}
             ${bar('Range', '#9bea72', (x) => (x.range * reach) / s.range, BAR[2], `${reach.toFixed(0)} m`)}
             ${heat >= 1 ? `<span>Heat</span><i class="${heat > 80 ? 'hot' : ''}" style="--v:${(heat / 100).toFixed(2)};--bc:#ff6a3a" title="At 100% it overheats and stops"></i><b>${Math.round(heat)}%</b>` : ''}</div>`}</div>
           ${mute ? bad(t.wrecked ? 'wrecked' : 'warning', mute) : ''}
@@ -803,7 +803,7 @@ export class UI {
   private tried = '';
   private showTry(to: string) {
     this.tried = to;
-    const v = to ? to.split(',').map(Number) : [], say = [(x: number) => fmt(x), (x: number) => `${x.toFixed(x < 10 ? 1 : 0)}/s`, (x: number) => `${x.toFixed(0)} m`];
+    const v = to ? to.split(',').map(Number) : [], say = [(x: number) => fmt(x), rateText, (x: number) => `${x.toFixed(0)} m`];
     this.els.towerpanel.querySelectorAll<HTMLElement>('.tp-bars i[data-now]').forEach((i, k) => {
       const b = i.nextElementSibling as HTMLElement, now = Number(i.dataset.now), was = say[k](now);
       if (!v.length || say[k](v[k]) === was) { i.classList.remove('try', 'less'); b.textContent = was; return; }

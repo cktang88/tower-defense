@@ -40,7 +40,7 @@ export const STEPS: Record<StepId, Step> = {
   report: quiet('Report'),
   forge: { name: 'The Forge', ico: 'forge', field: 'fire', line: 'Here you choose what a tower shoots.', use: { forge: 'element' }, button: 'Open the Forge' },
   lightning: { name: 'Lightning', ico: 'e-lightning', field: 'lightning', line: 'It jumps to the next enemy and ignores armour.', use: { card: true }, button: 'Build one', parts: ['element:lightning'], card: tower('bolt', 'lightning') },
-  cannon: { name: 'Siege Orb', ico: 'd-cannon', field: 'fire', line: 'A slow, heavy shot that blasts a whole crowd.', use: { card: true }, button: 'Build one', parts: ['delivery:cannon'], card: tower('cannon', 'fire') },
+  cannon: { name: 'Siege Orb', ico: 'd-cannon', field: 'fire', line: 'One heavy shot every 3 seconds. It throws a whole crowd into the air.', use: { card: true }, button: 'Build one', parts: ['delivery:cannon'], card: tower('cannon', 'fire') },
   tesla: { name: 'Tesla Coil', ico: 'd-arc', field: 'lightning', line: 'Short reach, but every bolt leaps through a crowd.', use: { card: true }, button: 'Build one', parts: ['delivery:arc'], card: tower('arc', 'lightning') },
   harpoon: { name: 'Harpoon Gun', ico: 'd-harpoon', field: 'fire', line: 'One huge blow every 4 seconds for the toughest enemy. Build it before a Warlord comes.', use: { card: true }, button: 'Build one', parts: ['delivery:harpoon'], card: tower('harpoon', 'fire') },
   frost: { name: 'Frost', ico: 'e-frost', field: 'frost', line: 'It slows enemies, then freezes them. A frozen enemy shatters under a heavy blow.', use: { card: true }, button: 'Build one', parts: ['element:frost'], card: tower('cannon', 'frost') },

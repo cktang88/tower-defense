@@ -29,6 +29,8 @@ export interface HordeView {
   // optional render cues (World provides them; test fakes may omit them)
   eVuln?: Float32Array; // seconds left vulnerable (ground sigil)
   ePhase?: Uint8Array; // boss phase 0..2 (1+ enraged: ground aura)
+  eShoved?: Float32Array; // seconds it is still sliding back from a shove (a heavy staggers)
+  eDown?: Float32Array; // seconds it still lies where an orb threw it; over the last RISE of them it gets up
   eShock?: Float32Array; // seconds of shock crackle left (lightning hits)
   eGrav?: Float32Array; // seconds of gravity swirl left (gravity hits / vortex pull)
   eBleedN?: Uint8Array; // Bleed stacks 0..10 (blood drips)
@@ -140,7 +142,10 @@ export interface Field {
 
 export type FxEvent =
   | { t: 'hit'; x: number; y: number; z: number; element: ElementId; size: number; crit: boolean }
-  | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number }
+  /** siege: a Siege Orb burst here, this strong (1: a plain one) */
+  | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number; siege?: number }
+  /** a Siege Orb is on its way: where it will come down, how wide it bursts, and in how many seconds */
+  | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
   | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number }
   | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
