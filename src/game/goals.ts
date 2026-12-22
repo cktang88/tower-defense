@@ -14,6 +14,7 @@ import type { Meta } from './run';
 import { EVOLUTIONS } from './run';
 import { SPRING_ON } from '../sim/components';
 import { COMBO_IDS } from '../sim/combos';
+import { clampDanger, pactPoints, stepOfAscension, stepOfBoth, stepOfPoints } from './danger';
 import type { MetaProg } from './meta';
 
 // ------------------------------------------------------------------------------------------------ what is counted
@@ -21,7 +22,7 @@ import type { MetaProg } from './meta';
 export interface Tally {
   gold: number; kills: number; damage: number; shatters: number; refractions: number; fell: number; combos: number;
   champions: number; warlords: number; waves: number; keystones: number; melee: number; streak: number;
-  win: boolean; ascension: number; danger: number; master: string; layout: string; feats: string[];
+  win: boolean; danger: number; master: string; layout: string; feats: string[];
 }
 const SUMS = ['gold', 'kills', 'fell', 'combos', 'champions', 'warlords', 'waves', 'keystones', 'melee'] as const;
 const BESTS = ['damage', 'shatters', 'refractions', 'streak'] as const;
@@ -30,19 +31,19 @@ type Sum = (typeof SUMS)[number]; type Best = (typeof BESTS)[number];
 /** a lifetime: totals over all runs, the best single run, and the lists some goals ask for */
 export interface Deeds extends Record<Sum | Best, number> {
   wins: number;
-  ascension: number; // highest Ascension won
-  danger: number; // most Danger carried through the first act
+  topWin: number; // highest Danger won at
+  danger: number; // highest Danger the first act was held at: it opens the next (dangerOpen)
   masters: string[]; // held the first act as
   layouts: string[]; // held the first act on
   feats: string[];
 }
 export const blankDeeds = (): Deeds => ({
   gold: 0, kills: 0, fell: 0, combos: 0, champions: 0, warlords: 0, waves: 0, keystones: 0, melee: 0,
-  damage: 0, shatters: 0, refractions: 0, streak: 0, wins: 0, ascension: 0, danger: 0, masters: [], layouts: [], feats: [],
+  damage: 0, shatters: 0, refractions: 0, streak: 0, wins: 0, topWin: 0, danger: 0, masters: [], layouts: [], feats: [],
 });
 export const blankTally = (): Tally => ({
   gold: 0, kills: 0, damage: 0, shatters: 0, refractions: 0, fell: 0, combos: 0, champions: 0, warlords: 0, waves: 0, keystones: 0,
-  melee: 0, streak: 0, win: false, ascension: 0, danger: 0, master: 'engineer', layout: '', feats: [],
+  melee: 0, streak: 0, win: false, danger: 0, master: 'engineer', layout: '', feats: [],
 });
 /** waves in the act a Master, a battlefield or Danger has to hold to count */
 export const ACT_ONE = 7;
@@ -53,7 +54,7 @@ export function withTally(d: Deeds, t: Tally, booked?: Tally | null): Deeds {
   const o: Deeds = { ...d };
   for (const k of SUMS) o[k] += Math.max(0, t[k] - (booked?.[k] ?? 0));
   for (const k of BESTS) o[k] = Math.max(o[k], t[k]);
-  if (t.win && !booked?.win) { o.wins++; o.ascension = Math.max(o.ascension, t.ascension); }
+  if (t.win && !booked?.win) { o.wins++; o.topWin = Math.max(o.topWin, t.danger); }
   if (t.waves >= ACT_ONE) { o.danger = Math.max(o.danger, t.danger); o.masters = add(o.masters, t.master); o.layouts = add(o.layouts, t.layout); }
   o.feats = add(o.feats, ...t.feats);
   return o;
@@ -63,7 +64,7 @@ export function withTally(d: Deeds, t: Tally, booked?: Tally | null): Deeds {
 export type RewardKind = 'part' | 'keystone' | 'master' | 'rule' | 'keepsake' | 'title' | 'banner' | 'finish' | 'page' | 'essence';
 export interface Reward { kind: RewardKind; id: string }
 /** new tools: opened one at a time. Everything else is simply yours */
-export const isTool = (r: Reward) => r.kind === 'part' || r.kind === 'keystone' || r.kind === 'master' || r.kind === 'keepsake' || r.kind === 'rule' && r.id !== 'ascension';
+export const isTool = (r: Reward) => r.kind === 'part' || r.kind === 'keystone' || r.kind === 'master' || r.kind === 'keepsake' || r.kind === 'rule';
 export const rewardKey = (r: Reward) => `${r.kind}:${r.id}`;
 export const rewardOf = (key: string): Reward => { const i = key.indexOf(':'); return { kind: key.slice(0, i) as RewardKind, id: key.slice(i + 1) }; };
 /** a reward in one string: 'part:mod:vortex', 'title:gatekeeper' */
@@ -103,6 +104,7 @@ export const PAGES: Record<string, { title: string; text: string }> = {
   spear: { title: 'Standing Orders for the Militia', text: 'Hold the spear by the wooden end. Stand next to a friend. When the road goes dark with them, remember that you are also standing next to a very large cannon.' },
   unbroken: { title: 'The Quiet Week', text: 'Nothing reached the gate for seven days. The guards found this more frightening than the other thing.' },
   oaths: { title: 'Two Vows', text: 'One vow is a promise. Two vows are an argument, and you are standing in the middle of it.' },
+  morning: { title: 'The Morning After', text: 'The gate stood open and nothing came through it. Somebody swept the road. By noon the sweeping had become an argument about whose turn it was, and that is how we knew we had won.' },
   crowd: { title: 'A Census of the Road', text: 'Goblins: yes. Orcs: yes. Room to fall over: none.' },
 };
 
@@ -156,11 +158,11 @@ export const LADDERS: Goal[] = [
   ladder('masters', 'Many Hands', (n) => `Hold the first act as ${n} different Masters`, 'all', 'icon:swords', 'forge', (d) => d.masters.length,
     [2, 3, 4, 5, 7], 'keystone:purist keepsake:crucible page:masks essence:50 title:manyfaced'),
   ladder('danger', 'Glutton for Ruin', (n) => `Hold the first act at Danger ${n} or more`, 'run', 'icon:road-blood', 'inferno', (d) => d.danger,
-    [1, 3, 5, 8, 11], `${SPRING_ON ? 'part:delivery:spring' : 'essence:20'} rule:keepsakes title:glutton banner:ash title:doomed`),
+    [1, 2, 4, 8, 16], `${SPRING_ON ? 'part:delivery:spring' : 'essence:20'} rule:keepsakes title:glutton banner:ash title:doomed`),
   ladder('wins', 'The Last Wave', (n) => `Win ${n === '1' ? 'a run' : `${n} runs`}`, 'all', 'icon:crown', 'peaks', (d) => d.wins,
-    [1, 2, 4, 8, 16], 'rule:ascension essence:40 title:averter essence:80 finish:gilded'),
-  ladder('ascension', 'The Long Climb', (n) => `Win at Ascension ${n}`, 'run', 'icon:ascension', 'peaks', (d) => d.ascension,
-    [1, 2, 4, 7, 10], 'essence:40 title:climber finish:starmetal essence:100 title:summit'),
+    [1, 2, 4, 8, 16], 'page:morning essence:40 title:averter essence:80 finish:gilded'),
+  ladder('ascension', 'The Long Climb', (n) => `Win at Danger ${n} or more`, 'run', 'icon:ascension', 'peaks', (d) => d.topWin,
+    [1, 2, 4, 8, 16], 'essence:40 title:climber finish:starmetal essence:100 title:summit'),
 ];
 
 const feat = (id: string, name: string, desc: string, pic: Pic, scene: Goal['scene'], reward: string, value?: Goal['value'], mark = 1): Goal =>
@@ -222,7 +224,7 @@ export function owned(m: Meta, p: MetaProg, r: Reward): boolean {
     case 'part': return p.parts.includes(r.id) || m.unlocked.includes(r.id);
     case 'keystone': return p.keystones.includes(r.id);
     case 'master': return p.masters.includes(r.id);
-    case 'rule': return r.id === 'ascension' ? m.ascension > 0 : p.rules.includes(r.id);
+    case 'rule': return p.rules.includes(r.id);
     case 'keepsake': return p.rules.includes(`keepsake:${r.id}`);
     case 'essence': return false;
     default: return p.looks.includes(rewardKey(r));
@@ -236,7 +238,7 @@ function give(m: Meta, p: MetaProg, r: Reward) {
     case 'part': p.parts.push(r.id); p.fresh.push(r.id); break;
     case 'keystone': p.keystones.push(r.id); p.fresh.push(r.id); break;
     case 'master': p.masters.push(r.id); break;
-    case 'rule': if (r.id !== 'ascension') p.rules.push(r.id); break; // Ascension opens by winning (Game.endRun)
+    case 'rule': p.rules.push(r.id); break;
     case 'keepsake': p.rules.push(`keepsake:${r.id}`); break;
     default: p.looks.push(rewardKey(r));
   }
@@ -312,6 +314,7 @@ export function adoptOldSave(m: Meta, p: MetaProg) {
   const d = p.deeds, b = p.best, was = (a: string) => m.achievements.includes(a);
   const wave = Math.max(m.bestWave, b.wave);
   for (const g of p.goals) if (OLD_RULES[g] && !p.rules.includes(OLD_RULES[g])) p.rules.push(OLD_RULES[g]);
+  carryDanger(m, p);
   d.kills = Math.max(d.kills, m.totalKills, b.kills);
   d.gold = Math.max(d.gold, b.gold);
   d.waves = Math.max(d.waves, m.wins * 21, m.wins ? wave : wave - 1, 0);
@@ -321,8 +324,22 @@ export function adoptOldSave(m: Meta, p: MetaProg) {
   d.refractions = Math.max(d.refractions, b.refractions ?? 0);
   d.fell = Math.max(d.fell, was('Mind the Gap') ? 100 : 0);
   d.wins = Math.max(d.wins, m.wins);
-  d.ascension = Math.max(d.ascension, m.ascension - 1); // Ascension n + 1 opens by winning at n
-  if (b.heatWave >= 8) d.danger = Math.max(d.danger, 3);
   if (wave > ACT_ONE) d.masters = add(d.masters, ...p.mastersPlayed);
   settle(m, p, true);
+}
+
+/**
+ * A save from before Danger was one ladder: Ascension (opened by winning) and Pacts (points of Danger) become steps of it.
+ * What was opened or won stays; the better of the two counts. docs/design/danger.md
+ */
+export function carryDanger(m: Meta, p: MetaProg) {
+  if (p.danger !== undefined) return;
+  const d = p.deeds as Deeds & { ascension?: number }, tier = m.ascension ?? 0; // tier n + 1 opened by winning at n
+  d.topWin = Math.max(d.topWin, stepOfAscension(Math.max(d.ascension ?? 0, tier - 1)));
+  d.danger = Math.max(stepOfPoints(Math.max(d.danger, p.best.heatWave >= ACT_ONE + 1 ? 3 : 0)), d.topWin, stepOfAscension(tier) - 1);
+  delete d.ascension;
+  if (tier > 0 && !p.rules.includes('pacts')) { p.rules.push('pacts'); p.waiting = p.waiting.filter((k) => k !== 'rule:pacts'); if (!p.waiting.length) p.openings = 0; }
+  for (const t of [p.open?.tally, p.open?.booked] as ((Tally & { ascension?: number }) | null | undefined)[]) if (t) { t.danger = stepOfBoth(t.ascension, t.danger); delete t.ascension; }
+  if ((p.levels.wins ?? 0) > 0) give(m, p, R('page:morning')); // what the first win gives now
+  p.danger = p.rules.includes('pacts') ? clampDanger(stepOfBoth(m.asc, pactPoints(p.pacts)), Math.max(1, d.danger + 1)) : 0;
 }

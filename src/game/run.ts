@@ -99,10 +99,10 @@ export interface Meta {
   totalKills: number;
   achievements: string[];
   settings: { volume: number; music: number; /** all sound off, the two volumes stay as they are */ mute?: boolean; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the hint about them has been shown */ routesTold?: boolean; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
-  ascension: number; // highest Ascension unlocked
-  asc: number; // selected for the next run
+  /** highest Ascension opened and the one chosen, in saves from before Danger was one ladder: read once by carryDanger (goals.ts) */
+  ascension?: number; asc?: number;
   daily: Record<string, number>; // best wave per daily seed
-  /** goals, unseals, Masters, Pacts, Keepsakes, Chronicle (see game/meta.ts; filled lazily by prog()) */
+  /** goals, unseals, Masters, Danger, Keepsakes, Chronicle (see game/meta.ts; filled lazily by prog()) */
   prog?: import('./meta').MetaProg;
 }
 
@@ -127,7 +127,7 @@ const META_KEY = 'cataclysm-foundry-meta-v1';
 /** a save's fields, without those that hold nothing: they must not replace what a new player starts with */
 export const filled = <T extends object>(o: T | null | undefined): Partial<T> => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== null && v !== undefined)) as Partial<T>;
 export function loadMeta(): Meta {
-  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'auto', uiScale: 1, gfx: 2 }, ascension: 0, asc: 0, daily: {} };
+  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'auto', uiScale: 1, gfx: 2 }, daily: {} };
   try {
     const raw = store.get(META_KEY);
     if (!raw) return base;
@@ -276,34 +276,6 @@ export function randomRecipe(rnd: () => number, unlocked: Set<string>, slots: nu
   return { delivery: pick('delivery', ALL_DELIVERIES), element: pick('element', ALL_ELEMENTS), mods, when, what: pick('what', ALL_WHAT) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Ascension: cumulative difficulty tiers unlocked by winning (Slay-the-Spire / BTD6 CHIMPS style)
-export const ASCENSIONS: { name: string; blurb: string }[] = [
-  { name: 'Thickened Blood', blurb: 'Enemies have +30% health.' },
-  { name: 'Swollen Ranks', blurb: 'Waves are 15% larger.' },
-  { name: 'Empty Coffers', blurb: 'Start with 20% less gold.' },
-  { name: 'Brittle Heart', blurb: 'Enemies that get through cost 50% more lives.' },
-  { name: 'Quickened Horde', blurb: 'Enemies move 10% faster.' },
-  { name: 'Learning Horde', blurb: 'The horde learns your elements twice as fast.' },
-  { name: 'Meagre Rewards', blurb: 'Only 2 reward cards after each wave.' },
-  { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +60% health.' },
-  { name: 'No Interest', blurb: 'The treasury pays no interest.' },
-  { name: 'The Cataclysm', blurb: 'Waves are a further 40% larger, enemies 10% faster and +60% health.' },
-];
-export const MAX_ASCENSION = ASCENSIONS.length;
-export function ascensionDiff(a: number) {
-  return {
-    hp: (a >= 1 ? 1.3 : 1) * (a >= 8 ? 1.6 : 1) * (a >= 10 ? 1.6 : 1),
-    count: (a >= 2 ? 1.15 : 1) * (a >= 10 ? 1.4 : 1),
-    startGold: a >= 3 ? 0.8 : 1,
-    leak: a >= 4 ? 1.5 : 1,
-    speed: (a >= 5 ? 1.1 : 1) * (a >= 10 ? 1.1 : 1),
-    adapt: a >= 6 ? 2 : 1,
-    draftCards: a >= 7 ? -1 : 0,
-    interest: a < 9,
-    essence: 1 + 0.2 * a,
-  };
-}
 /** the same seed for everyone on a given (UTC) day */
 export function dailySeed(d = new Date()) {
   const key = d.toISOString().slice(0, 10);

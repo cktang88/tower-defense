@@ -40,7 +40,7 @@ import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { Looks } from './render/looks';
-import { prog } from './game/meta';
+import { dangerPick, prog } from './game/meta';
 import { EconomyRenderer } from './render/economy';
 import { CameraRig, TILT } from './render/camera';
 import { newerBuild, reloadTo } from './build';
@@ -253,7 +253,7 @@ export class App {
   beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) {
     const g = this.game;
     this.inspector.close(false);
-    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, danger: o.daily ? 0 : dangerPick(g.meta), daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
     g.paused = flags.paused || g.resumed;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';

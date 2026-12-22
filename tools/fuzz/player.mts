@@ -57,7 +57,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
   const quiet = (g: G) => { g.toast = () => {}; return g; };
   let g = quiet(new Game());
   unlockEverything(g.meta);
-  g.newRun(seed * 37 + 2, { layout, startWave: late ? 12 : undefined, loadout: { master: 'engineer', pacts: [], keepsakes: seed % 3 ? [] : ['locket'] } });
+  g.newRun(seed * 37 + 2, { layout, startWave: late ? 12 : undefined, loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } });
   if (seed % 2) for (const [cat, ids] of [['mod', C.ALL_MODS], ['element', C.ALL_ELEMENTS], ['delivery', C.ALL_DELIVERIES], ['when', C.ALL_WHEN], ['what', C.ALL_WHAT]] as const) for (const id of ids) g.run.unlocked.add(`${cat}:${id}`);
   if (seed % 4 === 0) g.world.gold += 3000;
   if (late) g.world.lives = g.world.maxLives = 1e6;

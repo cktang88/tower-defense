@@ -94,35 +94,35 @@ test('meta: goals unseal runes, Keystones and Masters, and survive save/load', (
   assert.equal(p.master, 'engineer');
   assert.ok(!meta.partKnown(m, 'delivery:meteor'), 'Sky Anchor starts sealed');
   m.bestWave = 8; m.evolutions = ['stormgun', 'clustersun'];
-  const recap = meta.recordRun(m, { wave: 8, win: false, heat: 0, master: 'engineer', keystones: 2, laws: 0, tally: { ...meta.blankTally(), waves: 7, warlords: 1, gold: 900, kills: 2000 } }, 40);
+  const recap = meta.recordRun(m, { wave: 8, win: false, danger: 0, master: 'engineer', keystones: 2, laws: 0, tally: { ...meta.blankTally(), waves: 7, warlords: 1, gold: 900, kills: 2000 } }, 40);
   assert.deepEqual(recap.gains.map((u) => u.id).sort(), ['evolutions', 'warlords', 'waves']);
   assert.ok(recap.lore, 'a Chronicle page is revealed');
   assert.equal(recap.next.length, 3);
   for (const k of ['master:pyre', 'rule:pacts', 'part:mod:resonator']) { p.openings = 1; assert.ok(openGift(m, k), k); } // three runs' worth of gifts
   assert.ok(meta.partKnown(m, 'mod:resonator'));
-  assert.ok(meta.pactsOpen(m));
+  assert.equal(meta.dangerOpen(m), 1);
   meta.chooseMaster(m, 'pyre');
-  meta.togglePact(m, 'hide');
+  meta.chooseDanger(m, 5);
   m.essence = 100;
   assert.ok(meta.buyKeepsake(m, 'die'));
   saveMeta(m);
   const back = loadMeta();
   const bp = meta.prog(back);
   assert.equal(bp.master, 'pyre');
-  assert.deepEqual(bp.pacts, ['hide']);
+  assert.equal(bp.danger, 1, 'no further than what is open');
   assert.deepEqual(bp.equipped, ['die']);
   assert.equal(back.essence, 40);
   assert.ok(bp.levels.warlords === 1 && bp.parts.includes('mod:resonator'));
   assert.equal(bp.lore, 1);
 });
 
-test('meta: a Master changes the run (rule, ban, blueprints), Pacts add heat, a Law bans parts mid-run', () => {
+test('meta: a Master changes the run (rule, ban, blueprints), Danger brings its hardships, a Law bans parts mid-run', () => {
   for (const k in store) delete store[k];
   const g = new Game();
   g.toast = () => {};
   const p = meta.prog(g.meta);
-  p.masters.push('pyre'); p.master = 'pyre'; p.rules.push('pacts'); p.pacts = ['hide', 'tithe'];
-  g.newRun(5);
+  p.masters.push('pyre'); p.master = 'pyre'; p.rules.push('pacts'); 
+  g.newRun(5, { danger: 10 });
   assert.equal(g.run.master, 'pyre');
   assert.ok(g.run.relics.includes('pyre') && g.world.relics.pyre);
   assert.ok(!g.run.unlocked.has('element:frost') && g.run.banned.includes('element:frost'));

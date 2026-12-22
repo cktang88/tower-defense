@@ -40,7 +40,7 @@ test('tables: marks climb, every reward exists, nothing is given twice, every se
   for (const p of meta.SEALED_PARTS) assert.ok(seen.has(`part:${p}`), `${p} has no goal`);
   for (const c of CORES) if (c.sealed) assert.ok(seen.has(`keystone:${c.id}`), `${c.id} has no goal`);
   for (const x of meta.MASTERS) if (x.id !== 'engineer') assert.ok(seen.has(`master:${x.id}`), `${x.id} has no goal`);
-  for (const k of ['rule:pacts', 'rule:keepsakes', 'rule:ascension', 'keepsake:crucible']) assert.ok(seen.has(k), k);
+  for (const k of ['rule:pacts', 'rule:keepsakes', 'keepsake:crucible']) assert.ok(seen.has(k), k);
   for (const t in G.TITLES) assert.ok(seen.has(`title:${t}`), `title ${t} cannot be won`);
   for (const t in G.PAGES) assert.ok(seen.has(`page:${t}`), `page ${t} cannot be won`);
   for (const t in G.BANNERS) if (t !== 'oxblood') assert.ok(seen.has(`banner:${t}`), `banner ${t} cannot be won`);
@@ -66,7 +66,7 @@ test('a first loss at wave 8 opens a Master and moves other goals', () => {
   const m = loadMeta(), rc = record(m, { waves: 7, warlords: 1, gold: 1500, kills: 3000, damage: 4e5, champions: 60, keystones: 2, streak: 4 }), p = meta.prog(m);
   assert.deepEqual(rc.gains.map((g) => g.id).sort(), ['warlords', 'waves']);
   assert.ok(p.waiting.includes('master:pyre') && p.waiting.includes('rule:pacts'));
-  assert.ok(!meta.pactsOpen(m)); G.openGift(m, 'rule:pacts'); assert.ok(meta.pactsOpen(m));
+  assert.equal(meta.dangerOpen(m), 0); G.openGift(m, 'rule:pacts'); assert.equal(meta.dangerOpen(m), 1);
 });
 
 test('level V takes many runs: ten wins like the first do not finish a counted ladder', () => {
@@ -91,11 +91,11 @@ test('an old save keeps every unlock, counts what is known, and asks for nothing
   for (const k of prog.parts) assert.ok(meta.partKnown(m, k), k);
   for (const k of prog.keystones) assert.ok(meta.keystonePool(m).includes(k), k);
   assert.deepEqual(p.masters, prog.masters);
-  assert.ok(meta.pactsOpen(m) && p.pacts.includes('hide'));
+  assert.equal(meta.dangerOpen(m), 3); assert.equal(p.danger, 1, 'the Pact it had chosen');
   assert.equal(meta.keepsakeSlots(m), 2); assert.deepEqual(p.equipped, prog.equipped);
   assert.ok(meta.keepsakeAvailable(m, 'crucible'));
   assert.equal(p.master, 'rime'); assert.ok(m.essence >= 7001);
-  assert.equal(p.deeds.kills, 51000); assert.equal(p.deeds.gold, 35900); assert.equal(p.deeds.keystones, 17); assert.equal(p.deeds.waves, 21); assert.equal(p.deeds.warlords, 4); assert.equal(p.deeds.danger, 3);
+  assert.equal(p.deeds.kills, 51000); assert.equal(p.deeds.gold, 35900); assert.equal(p.deeds.keystones, 17); assert.equal(p.deeds.waves, 21); assert.equal(p.deeds.warlords, 4); assert.equal(p.deeds.danger, 2);
   assert.equal(p.levels.wins, 1); assert.equal(p.levels.keystones, 2); assert.equal(p.levels.kills, 1);
   for (const w of p.waiting) assert.ok(!G.owned(m, p, G.rewardOf(w)), `${w} is owned already`);
   const before = JSON.stringify(p.levels), essence = m.essence;

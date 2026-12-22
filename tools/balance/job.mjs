@@ -30,7 +30,7 @@ if (what === 'run') {
     console.log(out.stdout); console.error(out.stderr); const agree = [...out.stdout.matchAll(/^AGREE (.*)$/gm)].map((m) => m[1].split(' | '));
     writeFileSync(dir ?? 'result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree.length ? 0 : 1);
   }
-  const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
+  const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.danger ?? job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
   const at = variants[VARIANT]?._at;
   if (at) for (const git of [['fetch', '--depth', '1', 'origin', at], ['checkout', at, '--', 'src']]) { const q = spawnSync('git', git, { encoding: 'utf8' }); if (q.status) throw new Error(q.stderr); }
@@ -75,7 +75,7 @@ function agreement(rows) {
 }
 
 function table(name, all) {
-  const out = [...(name ? [`\n## ${name} ${JSON.stringify(variants[name])}`] : []), `${job.note ?? ''} (commit ${(process.env.GITHUB_SHA ?? '').slice(0, 7)}, Ascension ${job.ascension ?? 0}, env ${JSON.stringify(job.env ?? {})})`, '',
+  const out = [...(name ? [`\n## ${name} ${JSON.stringify(variants[name])}`] : []), `${job.note ?? ''} (commit ${(process.env.GITHUB_SHA ?? '').slice(0, 7)}, Danger ${job.danger ?? job.ascension ?? 0}, env ${JSON.stringify(job.env ?? {})})`, '',
     'plan | seed | map | result | lives | lives after 7/14 | gold spent | gold left | top three towers | lives lost to | bosses', '--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---', ...all.map(line), '',
     'plan | won | waves lost at | towers, mean level and gold after 6 | after 13 | longest wave', '--- | --- | --- | --- | --- | ---'];
   for (const mode of job.modes) {

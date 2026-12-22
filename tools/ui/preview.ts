@@ -53,8 +53,8 @@ async function goalSave(kind: string) {
     prog(m);
   } else if (kind === 'veteran') {
     const p = prog(m);
-    m.evolutions = Array.from({ length: 10 }, (_, k) => `e${k}`); m.wins = 9; m.ascension = 5; m.essence = 640;
-    p.deeds = { ...p.deeds, waves: 260, gold: 210e3, kills: 410e3, fell: 2100, combos: 9000, champions: 1300, warlords: 24, keystones: 61, melee: 1400, damage: 61e6, shatters: 5200, refractions: 1700, streak: 14, wins: 9, ascension: 4, danger: 5, masters: ['a', 'b', 'c'], layouts: ['1', '2', '3', '4', '5'], feats: ['greed', 'crowd', 'cleanact', 'sevenfold'] };
+    m.evolutions = Array.from({ length: 10 }, (_, k) => `e${k}`); m.wins = 9; m.essence = 640; p.rules.push('pacts'); p.danger = 5;
+    p.deeds = { ...p.deeds, waves: 260, gold: 210e3, kills: 410e3, fell: 2100, combos: 9000, champions: 1300, warlords: 24, keystones: 61, melee: 1400, damage: 61e6, shatters: 5200, refractions: 1700, streak: 14, wins: 9, topWin: 4, danger: 5, masters: ['a', 'b', 'c'], layouts: ['1', '2', '3', '4', '5'], feats: ['greed', 'crowd', 'cleanact', 'sevenfold'] };
     settle(m, p, true); p.openings = 1; p.unseen = ['gold', 'wins'];
   }
 }
@@ -121,8 +121,9 @@ else {
     if (s === 'defeat' && !q.get('none')) w.through = [{ type: 0, path: 0, n: 14, lives: 14 }, { type: 2, path: 0, n: 3, lives: 6 }];
     // ?save= first | old | veteran: whose goals the run is added to
     const { recordRun } = await import('../../src/game/meta');
+    if (q.get('danger')) r.danger = Number(q.get('danger')); // the run's step
     const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);
-    r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', heat: 2, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
+    r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', danger: r.danger, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
     if (q.get('most')) { const { GOALS } = await import('../../src/game/goals'); r.recap.gains = GOALS.map((x) => ({ id: x.id, level: 1, reward: x.rewards[0], tool: false })); } // every goal rises at once: no run can win more
   }
   if (s === 'report') { // a real wave, fought to its end: ?view=damage|value|blueprint  ?which=-1 the whole run  ?heat=1 the legend  ?phase=build

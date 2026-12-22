@@ -1,6 +1,6 @@
 // The Field Guide's pages, as data. Pure (no DOM), so tests/book.test.ts can hold them to the rules: one idea a page, one
 // answer in a sentence or two, a small scene, facts as icon and number, links; at most WORDS words before anything folds.
-// Every glossary term is a page, so every dotted word has one; tables without a dotted word of their own (paths, Pacts,
+// Every glossary term is a page, so every dotted word has one; tables without a dotted word of their own (paths, Danger,
 // Keepsakes, oaths, tales) are added below. Numbers come from the sim and the game's tables, never from here.
 // The search words of a page stand with the page (`ask`), so there is no second list to keep. The screen is ui/book.ts.
 import { flags } from '../flags';
@@ -8,8 +8,9 @@ import { FOR_ONE } from './jobs';
 import type { Game } from '../game/game';
 import { COPY_STEP, INTEREST, INTEREST_MAX, MEND, MOVE_SHARE, PRICE, SELL_SHARE } from '../game/game';
 import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS, METEORS, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_MAX } from '../game/powers';
-import { ABILITIES, ASCENSIONS, EVENTS, EVOLUTIONS, MAX_ASCENSION, RELICS, ROADS } from '../game/run';
-import { HEAT_ESSENCE, KEEPSAKES, LORE as TALES, MASTERS, PACTS, prog, sealedBy } from '../game/meta';
+import { ABILITIES, EVENTS, EVOLUTIONS, RELICS, ROADS } from '../game/run';
+import { DANGER_ESSENCE, LADDER, MAX_DANGER } from '../game/danger';
+import { KEEPSAKES, LORE as TALES, MASTERS, prog, sealedBy } from '../game/meta';
 import { GOALS, PAGES as SHORT_TALES } from '../game/goals';
 import { LORE, bestiaryRank, homelandOf } from '../game/lore';
 import type { StepId } from '../game/stages';
@@ -260,13 +261,11 @@ export const DEFS: Record<string, Def> = {
     'ab:zero': { step: 'zero', says: 'Freezes everyone in the circle. Use it when enemies are about to break through.', facts: [['a-zero', 'V', 'casts it'], ['mana', `${spell('zero').cost}`, 'mana'], ['e-frost', `${FREEZE_TIME}s`, 'frozen'], ['crown', 'Never', 'Warlords']], scene: 'i:a-zero > f:orc*2!e-frost', see: 'cataclysm shatter freeze' },
   }),
   ...def('between', 'Between runs', {
-    foundry: { first: 'foundry|permanent upgrades', see: 'essence master keepsake pact goal' },
-    essence: { says: 'You keep Essence when a run ends, won or lost. Spend it in the Foundry.', scene: 'i:essence > i:foundry', see: 'foundry keepsake pact ascension' },
+    foundry: { first: 'foundry|permanent upgrades', see: 'essence master keepsake heat goal' },
+    essence: { says: 'You keep Essence when a run ends, won or lost. Spend it in the Foundry.', scene: 'i:essence > i:foundry', see: 'foundry keepsake heat' },
     master: { says: 'Your Master decides how a run starts, and has a rule of their own.', facts: [['forge', `${MASTERS.length}`, 'Masters']], see: 'goal foundry' },
     keepsake: { facts: [['dice', `${KEEPSAKES.length}`, 'Keepsakes']], see: 'essence foundry' },
-    pact: { first: 'pacts|what do ascension and pacts do', says: 'A hardship you choose before a run, for more Essence.', facts: [['ascension', `+${pct(HEAT_ESSENCE)}`, 'Essence a point of Danger']], see: 'heat ascension essence' },
-    heat: { facts: [['essence', `+${pct(HEAT_ESSENCE)}`, 'Essence a point']], see: 'pact goal' },
-    ascension: { says: 'Win a run to open a harder one. Each tier adds one more hardship. Stronger enemies come on slowly: they reach full strength in wave 9.', facts: [['ascension', `${MAX_ASCENSION}`, 'tiers'], ['essence', '+20%', 'Essence a tier']], see: 'pact win' },
+    heat: { first: 'difficulty|danger|hard mode|pacts|ascension|play it again but harder', says: 'You choose it with the battlefield. Each step adds one hardship. Hold the first act at your highest Danger to open the next.', facts: [['begin', 'Wave 9', 'enemies reach full strength'], ['ascension', `${MAX_DANGER}`, 'steps'], ['essence', `+${pct(DANGER_ESSENCE)}`, 'Essence a step']], see: 'essence goal win' },
     goal: { first: 'goals|achievements|quests', says: 'Tasks that open new runes, Keystones and Masters. They count even when you lose.', scene: 'i:achievement > i:lock', see: 'unlock sealed' },
     sealed: { see: 'goal unlock' },
     unlock: { first: 'unlock|locked|more towers', says: 'The first battles open the tools one by one. After that, Goals open new runes.', scene: 'i:lock > t:meteor:fire', see: 'goal master sealed' },
@@ -385,11 +384,10 @@ function build(): Page[] {
   out.push(page({ id: 'combos', first: 'combo|combos|combine elements|pairs|synergy|elements together', name: 'Combinations', kind: 'What works together', ch: 'towers', sect: 'Combinations', tile: `<span class="art two f-frost">${gi('e-fire')}${gi('e-frost')}</span>`, scene: 'i:e-fire + i:e-frost = i:help', says: 'What one tower begins, another can finish. The right runes in one tower wake something new. Each find is written here.', facts: [['e-fire', `${list.length - EVOLUTIONS.length}`, 'things towers do together'], ['evolution', `${EVOLUTIONS.length}`, 'Evolutions of one tower']], see: ['evolution', 'element', 'modifier'], ask: 'which elements work together combine combo synergy mix pair two elements best good with reaction' }));
   for (const sp of [...SPECS, ...SIGNATURE_SPECS]) out.push(page({ id: `spec:${sp.id}`, name: sp.name, kind: `Path at level ${SPEC_LEVELS[sp.tier]}`, ch: 'towers', sect: 'Paths', ...told(sp.blurb), tile: tileOf(sp.delivery ? `d-${sp.delivery}` : `s-${sp.id}`, 'gold'), scene: `t:${sp.delivery ?? 'bolt'}:fire > i:${sp.delivery ? 'spec' : `s-${sp.id}`}`,
     facts: [['level', `${SPEC_LEVELS[sp.tier]}`, 'the level that offers it'], ['d-bolt', sp.delivery ? DELIVERIES[sp.delivery].name : 'Any', sp.delivery ? 'only' : 'weapon']], see: ['spec', ...(sp.delivery ? [sp.delivery === 'prism' ? 'prism' : `part:delivery:${sp.delivery}`] : [])] }));
-  for (const x of PACTS) out.push(page({ id: `pact:${x.id}`, name: x.name, kind: 'Pact', ch: 'between', sect: 'Pacts', ...told(x.blurb), tile: tileOf(x.ico, 'fire'), scene: `i:${x.ico}`, facts: [['ascension', `${x.heat}`, 'Danger'], ['essence', `+${pct(HEAT_ESSENCE * x.heat)}`, 'Essence']], see: ['pact'] }));
   for (const x of KEEPSAKES) out.push(page({ id: `keep:${x.id}`, name: x.name, kind: 'Keepsake', ch: 'between', sect: 'Keepsakes', ...told(x.blurb), tile: tileOf(x.ico, 'gold'), scene: `i:${x.ico}`, facts: x.goal ? [] : [['essence', `${x.cost}`, 'Essence, once']], see: ['keepsake'] }));
   for (const [id, x] of Object.entries(ROADS)) out.push(page({ id: `oath:${id}`, name: x.name, kind: 'Oath for an act', ch: 'basics', sect: 'Oaths and bargains', ...told(x.blurb), tile: tileOf(`road-${id}`, 'stone'), scene: `i:road-${id}`, facts: [['begin', `${WAVES_PER_ACT}`, 'waves it binds you']], see: ['road'] }));
   for (const [id, x] of Object.entries(EVENTS)) out.push(page({ id: `event:${id}`, name: x.name, kind: 'Bargain on a card', ch: 'basics', sect: 'Oaths and bargains', ...told(x.blurb), tile: tileOf(`ev-${id}`, 'arcane'), scene: `i:ev-${id}`, see: ['draft'] }));
-  ASCENSIONS.forEach((x, i) => out.push(page({ id: `asc:${i + 1}`, name: x.name, kind: `Ascension ${i + 1}`, ch: 'between', sect: 'Ascension', ...told(x.blurb), tile: tileOf('ascension', 'fire'), scene: 'i:ascension', see: ['ascension'] })));
+  LADDER.forEach((x, i) => out.push(page({ id: `danger:${i + 1}`, name: x.name, kind: `Danger ${i + 1}`, ch: 'between', sect: 'Danger', ...told(x.blurb), tile: tileOf(x.ico, 'fire'), scene: `i:${x.ico}`, see: ['heat'] })));
   TALES.forEach((x, i) => out.push(page({ id: `tale:${i}`, name: x.title, kind: 'The story', ch: 'between', sect: 'Story', ...told(x.text), tile: tileOf('codex', 'gold'), scene: 'i:codex', known: (g) => i < prog(g.meta).lore, riddle: i === TALES.length - 1 ? 'Win a run to read the last page.' : 'One page opens each time a run ends.' })));
   for (const [id, x] of Object.entries(SHORT_TALES)) { const goal = GOALS.find((z) => z.rewards.some((r) => r.kind === 'page' && r.id === id)); out.push(page({ id: `page:${id}`, name: x.title, kind: 'A tale', ch: 'between', sect: 'Story', ...told(x.text), tile: tileOf('help', 'gold'), scene: 'i:help', known: (g) => prog(g.meta).looks.includes(`page:${id}`), riddle: `Won with the goal ${goal?.name ?? ''}.` })); }
   // the pages written by hand explain, so they come first in their section, in the order they were written
@@ -413,7 +411,7 @@ export const SECTS: Record<ChapterId, string[]> = {
   runes: ['How runes work', 'Modifiers', 'Triggers', 'Bonus effects', 'Relics', 'Keystones'],
   enemies: ['Who they are', 'How they behave', 'What protects them', 'Champions'],
   powers: ['What you build', 'Spells'],
-  between: ['Between runs', 'Masters', 'Keepsakes', 'Pacts', 'Ascension', 'Story'],
+  between: ['Between runs', 'Masters', 'Keepsakes', 'Danger', 'Story'],
 };
 const BAR: Record<string, string> = { foes: 'foe', edge: 'routes', purse: 'goldcoin', pause: 'speed', slow: 'speed', speed: 'speed', keys: 'keys', guide: '', chronicle: 'chronicle', menu: 'keys', roads: 'wave', wavetab: 'wave', stone: 'keystone', forge: 'forge', runes: 'satchel', start: 'wave', report: 'report', early: 'early', spec: 'spec', less: 'greed', more: 'greed', cam: 'camera',
   barricade: 'palisade', militia: 'militia', smelter: 'smelter', absorb: 'graft', graft: 'graft', heart: 'integrity', lives: 'integrity', orb: 'mana', mana: 'mana' };

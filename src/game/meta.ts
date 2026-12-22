@@ -1,18 +1,19 @@
 // The meta layer: what a lost run leaves behind. Design notes in docs/research/meta-progression.md.
 //
 // Nothing here is a permanent stat boost. A finished run (win or lose) can:
-//   * complete Foundry Goals, which unseal new runes and Keystones into the pool, Foundry Masters and the Pact board;
+//   * complete Foundry Goals, which unseal new runes and Keystones into the pool, Foundry Masters and Danger;
 //   * reveal the next page of the Foundry Chronicle;
 //   * earn Essence, spent on starting runes and Keepsakes (one equipped per run: a rule, not a number).
 // Before a run the player picks a Master (an alternate start with its own rule and ban), Keepsakes and
-// any number of Pacts of Ruin (heat: harder runs for more Essence and goals that need heat).
+// a step of Danger (danger.ts: harder runs for more Essence, and goals that ask for it).
 import type { Meta } from './run';
 import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS, filled } from './run';
+import { clampDanger, hardRules } from './danger';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
 import { SPRING_ON, type Recipe } from '../sim/components';
 import {
   catchUp,
-  adoptOldSave, blankDeeds, blankTally, giftChoices, goalFor, goalText, GOALS, nearest, settle, standing, withTally, TITLES, BANNERS, FINISHES, PAGES,
+  adoptOldSave, carryDanger, blankDeeds, blankTally, giftChoices, goalFor, goalText, GOALS, nearest, settle, standing, withTally, TITLES, BANNERS, FINISHES, PAGES,
   type Deeds, type Gain, type Reward, type Standing, type Tally,
 } from './goals';
 
@@ -23,7 +24,8 @@ export interface MetaProg {
   masters: string[]; // unlocked
   keepsakes: string[]; // bought
   equipped: string[]; // keepsakes chosen for the next run
-  pacts: string[]; // chosen for the next run
+  danger?: number; // the step chosen for the next run; missing in saves from before the ladder
+  pacts?: string[]; // Pacts chosen, in those saves
   parts: string[]; // sealed runes unsealed into the draft pool
   keystones: string[]; // Keystones unsealed into the pool (beyond the starter set)
   goals: string[]; // goals done before the ladders came (read once by adoptOldSave)
@@ -45,7 +47,7 @@ export interface MetaProg {
   waiting: string[]; // new tools won and not opened yet ('part:mod:vortex')
   openings: number; // how many of them the player may open now
   fresh: string[]; // opened, and to be offered first in the next run
-  rules: string[]; // 'pacts', 'keepsakes' (a second slot), 'keepsake:<id>'
+  rules: string[]; // 'pacts' (Danger is open), 'keepsakes' (a second slot), 'keepsake:<id>'
   looks: string[]; // 'title:<id>', 'banner:<id>', 'finish:<id>', 'page:<id>'
   worn: { title: string; banner: string; finish: string };
   unseen: string[]; // goals that rose since the player last looked at them
@@ -67,7 +69,7 @@ export interface MetaProg {
 
 export function prog(m: Meta): MetaProg {
   const base: MetaProg = {
-    v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], pacts: [], parts: [], keystones: [], goals: [], lore: 0,
+    v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], parts: [], keystones: [], goals: [], lore: 0,
     seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0, refractions: 0 },
     bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
     deeds: blankDeeds(), levels: {}, waiting: [], openings: 0, fresh: [], rules: [], looks: [], worn: { title: '', banner: 'oxblood', finish: 'forged' }, unseen: [], open: null, found: [],
@@ -78,7 +80,8 @@ export function prog(m: Meta): MetaProg {
   mm.prog = mm.prog ? { ...base, ...filled(mm.prog), best: { ...base.best, ...filled(mm.prog.best) }, deeds: { ...base.deeds, ...filled(mm.prog.deeds) }, worn: { ...base.worn, ...filled(mm.prog.worn) } } : base; // fill fields added since the save
   READY.add(mm.prog);
   if (catchUp(m, mm.prog) && !old) mm.prog.openings = Math.max(1, mm.prog.openings);
-  if (old) { adoptOldSave(m, mm.prog); mm.prog.openings = mm.prog.waiting.length ? 1 : 0; }
+  if (!old) carryDanger(m, mm.prog);
+  else { adoptOldSave(m, mm.prog); mm.prog.openings = mm.prog.waiting.length ? 1 : 0; }
   return mm.prog;
 }
 const READY = new WeakSet<MetaProg>();
@@ -134,38 +137,17 @@ export const MASTERS: Master[] = [
 ];
 export const MASTER_BY_ID: Record<string, Master> = Object.fromEntries(MASTERS.map((m) => [m.id, m]));
 
-// ------------------------------------------------------------------------------------------------ pacts (heat)
-export interface Pact { id: string; name: string; ico: string; heat: number; blurb: string }
-export const PACTS: Pact[] = [
-  { id: 'hide', name: 'Iron Hides', ico: 'shield', heat: 1, blurb: 'Enemies have 20% more health.' },
-  { id: 'march', name: 'Forced March', ico: 'speed', heat: 1, blurb: 'Enemies move 10% faster.' },
-  { id: 'brittle', name: 'Cracked Heart', ico: 'heart', heat: 1, blurb: 'The Heart starts with 25 fewer lives.' },
-  { id: 'cold', name: 'Cold Furnace', ico: 'smelter', heat: 1, blurb: 'Smelters cannot be built.' },
-  { id: 'fate', name: 'Fixed Fate', ico: 'reroll', heat: 1, blurb: 'Reward cards cannot be rerolled.' },
-  { id: 'lean', name: 'Lean Rewards', ico: 'treasure', heat: 2, blurb: 'One fewer reward card after each wave.' },
-  { id: 'tithe', name: 'Champion’s Tithe', ico: 'skull', heat: 2, blurb: '2 extra champions every wave (so more Keystones, too).' },
-  { id: 'dim', name: 'Dim Keystones', ico: 'lock', heat: 2, blurb: 'Keystone finds offer two choices instead of three.' },
-];
-export const PACT_BY_ID: Record<string, Pact> = Object.fromEntries(PACTS.map((p) => [p.id, p]));
-export const heatOf = (pacts: string[]) => pacts.reduce((a, id) => a + (PACT_BY_ID[id]?.heat ?? 0), 0);
-/** Essence bonus per point of heat */
-export const HEAT_ESSENCE = 0.15;
+// ------------------------------------------------------------------------------------------------ danger
+/** the highest step the player may choose. A Warlord's fall opens the first; holding the first act at the highest opens the next, won or lost */
+export const dangerOpen = (m: Meta) => { const p = prog(m); return p.rules.includes('pacts') ? clampDanger(Math.max(1, p.deeds.danger + 1)) : 0; };
+/** the step chosen for the next run */
+export const dangerPick = (m: Meta) => clampDanger(prog(m).danger ?? 0, dangerOpen(m));
+export function chooseDanger(m: Meta, n: number) { prog(m).danger = clampDanger(n, dangerOpen(m)); }
 
-export function pactEffects(pacts: string[], keepsakes: string[] = []) {
-  const on = (id: string) => pacts.includes(id);
-  return {
-    hp: on('hide') ? 1.2 : 1,
-    speed: on('march') ? 1.1 : 1,
-    maxLives: on('brittle') ? -25 : 0,
-    noSmelter: on('cold'),
-    noReroll: on('fate'),
-    draftCards: on('lean') ? -1 : 0,
-    bounty: on('tithe') ? 2 : 0,
-    keystoneChoices: (on('dim') ? 2 : 3) + (keepsakes.includes('crucible') ? 1 : 0),
-    flatReroll: keepsakes.includes('die'),
-    scrapMul: keepsakes.includes('scale') ? 2 : 1,
-    roads: keepsakes.includes('map') ? 4 : 3,
-  };
+/** the rules of a run: its hardships and its Keepsakes together */
+export function runRules(run: { hard: readonly string[]; keepsakes: readonly string[] }, ramp = 1) {
+  const h = hardRules(run.hard, ramp), has = (id: string) => run.keepsakes.includes(id);
+  return { ...h, keystoneChoices: 3 + h.choices + (has('crucible') ? 1 : 0), flatReroll: has('die'), scrapMul: has('scale') ? 2 : 1, roads: has('map') ? 4 : 3 };
 }
 
 // ------------------------------------------------------------------------------------------------ keepsakes (Essence sink)
@@ -189,9 +171,8 @@ export function rewardInfo(r: Reward): { name: string; type: string; text: strin
     case 'keystone': { const k = CORE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keystone', text: `${k?.blurb ?? ''} It can now appear in Keystone finds.` }; }
     case 'master': { const k = MASTER_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Master', text: k?.rule ?? '' }; }
     case 'keepsake': { const k = KEEPSAKE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keepsake for sale', text: k?.blurb ?? '' }; }
-    case 'rule': return r.id === 'pacts' ? { name: 'Pacts of Ruin', type: 'New rule', text: 'Choose harder rules for a run and earn more Essence.' }
-      : r.id === 'keepsakes' ? { name: 'Second Keepsake', type: 'New rule', text: 'Take two Keepsakes into a run instead of one.' }
-        : { name: 'Ascension', type: 'New rule', text: 'Win at each Ascension to open a harder one.' };
+    case 'rule': return r.id === 'pacts' ? { name: 'Danger', type: 'New rule', text: 'Choose a harder run before it starts, and earn more Essence.' }
+      : { name: 'Second Keepsake', type: 'New rule', text: 'Take two Keepsakes into a run instead of one.' };
     case 'title': return { name: TITLES[r.id] ?? r.id, type: 'Title', text: 'Worn under your Master’s name.' };
     case 'banner': return { name: BANNERS[r.id]?.name ?? r.id, type: 'Banner', text: 'Flies from the Foundry’s walls and the militia’s posts.' };
     case 'finish': return { name: FINISHES[r.id]?.name ?? r.id, type: 'Tower finish', text: 'New metal on every tower you build. Looks only.' };
@@ -199,7 +180,6 @@ export function rewardInfo(r: Reward): { name: string; type: string; text: strin
     case 'essence': return { name: `${r.id} Essence`, type: 'Essence', text: 'Spend it in the Foundry.' };
   }
 }
-export const pactsOpen = (m: Meta) => prog(m).rules.includes('pacts');
 /** put on a look you own; the plain ones are everybody's */
 export function wear(m: Meta, key: string) {
   const p = prog(m), [kind, id] = key.split(':') as ['title' | 'banner' | 'finish', string];
@@ -221,7 +201,7 @@ export const LORE: { title: string; text: string }[] = [
   { title: 'VIII · Repetition', text: 'You have held this gate before. The scorch marks on the parapet are in your handwriting. The Heart rewinds the day each time it falls, and keeps what you learned.' },
   { title: 'IX · The Rift', text: 'The Infernal Rift is not a place the horde comes from. It is where the Heart sends everything it cannot use.' },
   { title: 'X · The Masters', text: 'The others who held this gate left their tools in the kilns: a Pyrewright’s tongs, a Rimewarden’s glass, an Usurer’s ledger. The Heart lets you pick them up.' },
-  { title: 'XI · Heat', text: 'Every Pact you strike makes the horde stronger and the Heart brighter. It is feeding on the struggle. You suspect it always was.' },
+  { title: 'XI · Danger', text: 'Every hardship you ask for makes the horde stronger and the Heart brighter. It is feeding on the struggle. You suspect it always was.' },
   { title: 'XII · The Twin Warlords', text: 'At the end of the road wait two Warlords wearing the same face. One of them is the engineer who held the gate before you.' },
   { title: 'XIII · Averted', text: 'When the last Warlord falls the Heart goes quiet for the first time in a thousand shifts. Then, very softly, it begins to beat again.' },
 ];
@@ -247,10 +227,12 @@ export function noteHomeland(m: Meta, id: string): boolean {
 }
 
 // ------------------------------------------------------------------------------------------------ run summary
-export interface RunSummary { wave: number; win: boolean; heat: number; master: string; keystones: number; laws: number; tally: Tally; booked?: Tally | null; paid?: string[] }
+export interface RunSummary { wave: number; win: boolean; danger: number; master: string; keystones: number; laws: number; tally: Tally; booked?: Tally | null; paid?: string[] }
 export interface Recap {
   essence: number;
-  heat: number;
+  danger: number;
+  /** the step of Danger this run opened, or 0 */
+  opened: number;
   /** goals that rose, best first */
   gains: Gain[];
   /** where every goal stood before the run, for bars that fill */
@@ -275,13 +257,12 @@ export function bankAbandoned(m: Meta, now: string) { const o = prog(m).open; if
 /** fold a finished run into the meta layer: goals, new tools, lore. Returns the defeat/victory screen recap. */
 export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   const p = prog(m), t = s.tally;
-  const before = Object.fromEntries(GOALS.map((g) => [g.id, g.value(p.deeds, m)]));
+  const open = dangerOpen(m), before = Object.fromEntries(GOALS.map((g) => [g.id, g.value(p.deeds, m)]));
   p.best.wave = Math.max(p.best.wave, s.wave);
   p.best.shatters = Math.max(p.best.shatters, t.shatters);
   p.best.gold = Math.max(p.best.gold, t.gold);
   p.best.kills = Math.max(p.best.kills, t.kills);
   p.best.refractions = Math.max(p.best.refractions ?? 0, t.refractions);
-  if (s.heat >= 3) p.best.heatWave = Math.max(p.best.heatWave, s.wave);
   if (!p.mastersPlayed.includes(s.master)) p.mastersPlayed.push(s.master);
   if (!s.booked) { p.takenKeystones += s.keystones; p.lawsSworn += s.laws; }
   const gains = bank(m, t, s.booked, s.paid);
@@ -289,7 +270,7 @@ export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   let lore: Recap['lore'] = null;
   const cap = s.win ? LORE.length : LORE.length - 1;
   if (p.lore < cap) { lore = LORE[p.lore]; p.lore++; }
-  return { essence, heat: s.heat, gains, before, lore, next: nextGoals(m, 3) };
+  return { essence, danger: s.danger, opened: open && dangerOpen(m) > open ? dangerOpen(m) : 0, gains, before, lore, next: nextGoals(m, 3) };
 }
 
 /** every goal and where it stands, nearest to its next level first */
@@ -298,11 +279,6 @@ export const nextGoals = (m: Meta, n: number) => standings(m).filter((s) => !s.d
 
 // ------------------------------------------------------------------------------------------------ Foundry actions
 export function chooseMaster(m: Meta, id: string) { const p = prog(m); if (p.masters.includes(id)) p.master = id; }
-export function togglePact(m: Meta, id: string) {
-  const p = prog(m);
-  if (!pactsOpen(m) || !PACT_BY_ID[id]) return;
-  p.pacts = p.pacts.includes(id) ? p.pacts.filter((x) => x !== id) : [...p.pacts, id];
-}
 export function keepsakeAvailable(m: Meta, id: string) { const k = KEEPSAKE_BY_ID[id]; return !!k && (!k.goal || prog(m).rules.includes(`keepsake:${id}`)); }
 export function buyKeepsake(m: Meta, id: string): boolean {
   const p = prog(m), k = KEEPSAKE_BY_ID[id];

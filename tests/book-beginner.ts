@@ -24,7 +24,7 @@ export const fresh2: Asked[] = [
   ['im stuck', 'losing tutorial'], ['how does this game work', 'build tutorial win'], ['where is the tutorial again', 'tutorial'], ['why is everything frozen on my screen', 'speed'],
   ['they are too fast', 'chill palisade speed losing'], ['whats the shiny bubble on them', 'ward'], ['how do i see how strong my tower is', 'report inspect level'], ['should i save my coins', 'interest'], ['is it ok to start the next wave now', 'early'],
   ['what do the numbers on the left do', 'build blueprint keys'], ['the bridge broke', 'bridge'], ['monsters digging under the ground', 'foe:burrower buried'], ['ghosts go thru my bullets', 'foe:wraith'], ['give me more slots', 'modifier'],
-  ['it says not enough mana', 'mana'], ['can i play it again but harder', 'ascension pact'], ['where do i put this gem', 'keystone rune socket'], ['wat does level up do', 'level'], ['what hurts skeletons', 'foe:skeleton undead'],
+  ['it says not enough mana', 'mana'], ['can i play it again but harder', 'heat'], ['where do i put this gem', 'keystone rune socket'], ['wat does level up do', 'level'], ['what hurts skeletons', 'foe:skeleton undead'],
 ];
 export const blind: Asked[] = [
   ["how do i make it go faster its so slow", "speed"],
@@ -63,7 +63,7 @@ export const blind: Asked[] = [
   ["green stuff on them that keeps spreading", "venom el:poison"],
   ["what is essense for", "essence unlock goal"],
   ["enemies stopped moving and turned white blue", "freeze chill el:frost ab:zero"],
-  ["is it harder if i keep winning", "menace ascension"],
+  ["is it harder if i keep winning", "menace heat"],
   ["tower that makes little creatures", "part:delivery:summon familiar"],
   ["where can i see which tower did the most", "report"],
   ["cant afford anything what now", "goldcoin smelter price early"],

@@ -116,7 +116,7 @@ test('a Harpoon Gun alone: one line says what it is for, and no starting set lea
   for (const l of LEVELS) crowd(l.rack, l.id);
   for (let n = 0; n <= ALL_STEPS.length; n++) crowd(startRack(ALL_STEPS.slice(0, n)), `a siege after ${n} steps`);
   crowd(startRack(['harpoon']), 'only the Harpoon Gun learnt');
-  wipe(); const g = new Game(); for (const m of MASTERS) { g.newRun(3, { loadout: { master: m.id, pacts: [], keepsakes: [] } }); crowd(g.run.blueprints, m.id); }
+  wipe(); const g = new Game(); for (const m of MASTERS) { g.newRun(3, { loadout: { master: m.id, keepsakes: [] } }); crowd(g.run.blueprints, m.id); }
 });
 
 test('the first barricade is free, once', () => {

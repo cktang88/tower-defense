@@ -1,4 +1,4 @@
-// Nothing written on a card may silently do nothing. Every relic, Keystone, Master, Pact and Keepsake is tried against
+// Nothing written on a card may silently do nothing. Every relic, Keystone, Master, hardship and Keepsake is tried against
 // the same fight or the same run without it, and every number or switch a card sets is tried alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,8 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 import { Game } from '../src/game/game';
 import { RELICS } from '../src/game/run';
-import { KEEPSAKES, MASTERS, PACTS } from '../src/game/meta';
+import { LADDER } from '../src/game/danger';
+import { KEEPSAKES, MASTERS } from '../src/game/meta';
 import { generateMap, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { CORES } from '../src/sim/cores';
@@ -81,7 +82,7 @@ test('every Keystone changes the towers it may go into; every Law, and each thin
   assert.deepEqual(idle, []);
 });
 
-const run = (o: { master?: string; pacts?: string[]; keepsakes?: string[] }) => { const g = new Game(); g.newRun(5, { layout: 0, loadout: { master: 'engineer', pacts: [], keepsakes: [], ...o } }); return g; };
+const run = (o: { master?: string; hard?: string[]; keepsakes?: string[] }) => { const g = new Game(), { hard, ...l } = o; g.newRun(5, { layout: 0, hard, loadout: { master: 'engineer', keepsakes: [], ...l } }); return g; };
 
 test('every Master starts the run as the card says', () => {
   const plain = run({});
@@ -97,26 +98,26 @@ test('every Master starts the run as the card says', () => {
   }
 });
 
-/** what a run offers, one line for each thing a Pact or a Keepsake can touch */
+/** what a run offers, one line for each thing a hardship or a Keepsake can touch */
 function offers(g: Game) {
   const p = g.planFor(9, 5);
-  const o: Record<string, unknown> = { lives: g.world.maxLives, elites: p.elites, reroll: g.canReroll(), finds: g.run.keystoneFinds, runes: g.run.unlocked.size };
+  const o: Record<string, unknown> = { lives: g.world.maxLives, elites: p.elites, bodies: p.total, gold: g.world.gold, adapt: g.world.diff.adapt, leak: g.world.diff.leak, reroll: g.canReroll(), finds: g.run.keystoneFinds, runes: g.run.unlocked.size };
   g.world.gold = 5000;
   const spot = [...Array(4000).keys()].map((k) => [(k % 80) - 40, Math.floor(k / 80) * 2 - 50]).find(([x, z]) => g.canPlace(x, z))!;
   o.smelter = g.placeSmelter(spot[0], spot[1]);
-  g.startWave(); o.hp = g.world.diff.hp; o.speed = g.world.diff.speed;
+  g.run.wave = 9; g.startWave(); o.hp = g.world.diff.hp; o.speed = g.world.diff.speed;
   const end = (wave: number) => { g.run.wave = wave; g.run.phase = 'wave'; g.world.spawnQueue.length = 0; for (let i = 0; i < g.world.eCount; i++) g.world.eAlive[i] = 0; (g.world as any).aliveCount = 0; (g as any).finish?.(); for (let k = 0; k < 200 && g.run.phase === 'wave'; k++) g.update(1 / 40); };
-  end(3); o.cards = g.run.draft?.length; g.run.rerolls = 2; o.price = g.rerollCost();
+  const purse = g.world.gold; end(3); o.interest = g.world.gold - purse; o.cards = g.run.draft?.length; g.run.rerolls = 2; o.price = g.rerollCost();
   const gold = g.world.gold; g.skipDraft(); o.scrap = g.world.gold - gold;
   end(7); o.roads = g.run.draft?.length; g.run.draft = null; g.run.phase = 'build';
   g.run.keystoneFinds = 1; g.run.keystoneOffer = null; (g as any).offerKeystone(); o.choices = g.run.keystoneOffer?.length;
   return o;
 }
-test('every Pact and every Keepsake changes the run', () => {
+test('every hardship and every Keepsake changes the run', () => {
   const plain = offers(run({}));
   for (const [k, v] of Object.entries(plain)) assert.ok(v !== undefined && !Number.isNaN(v), `${k} was not measured`);
   const changed = (o: Parameters<typeof run>[0]) => { const now = offers(run(o)); return Object.keys(plain).filter((k) => now[k] !== plain[k]); };
-  const want: Record<string, string> = { hide: 'hp', march: 'speed', brittle: 'lives', cold: 'smelter', fate: 'reroll', lean: 'cards', tithe: 'elites', dim: 'choices', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
-  for (const p of PACTS) assert.ok(changed({ pacts: [p.id] }).includes(want[p.id]), `${p.name} should change ${want[p.id]}, not ${changed({ pacts: [p.id] })}`);
+  const want: Record<string, string> = { blood: 'hp', ranks: 'bodies', coffers: 'gold', toll: 'leak', quick: 'speed', fate: 'reroll', learning: 'adapt', meagre: 'cards', cold: 'smelter', tithe: 'elites', wrath: 'hp', dim: 'choices', interest: 'interest', brittle: 'lives', flood: 'bodies', cataclysm: 'hp', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
+  for (const p of LADDER) assert.ok(changed({ hard: [p.id] }).includes(want[p.id]), `${p.name} should change ${want[p.id]}, not ${changed({ hard: [p.id] })}`);
   for (const k of KEEPSAKES) assert.ok(changed({ keepsakes: [k.id] }).includes(want[k.id]), `${k.name} should change ${want[k.id]}, not ${changed({ keepsakes: [k.id] })}`);
 });

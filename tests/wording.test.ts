@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import { TERMS, gloss } from '../src/ui/glossary';
-import { ABILITIES, ASCENSIONS, EVENTS, EVOLUTIONS, RELICS, ROADS } from '../src/game/run';
-import { KEEPSAKES, MASTERS, PACTS } from '../src/game/meta';
+import { ABILITIES, EVENTS, EVOLUTIONS, RELICS, ROADS } from '../src/game/run';
+import { LADDER } from '../src/game/danger';
+import { KEEPSAKES, MASTERS } from '../src/game/meta';
 import { ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENTS, MODS, TARGET_MODES, TRIGGER_WHAT, TRIGGER_WHEN } from '../src/sim/components';
 import { GOALS, TITLES } from '../src/game/goals';
 import { POWERS } from '../src/game/powers';
@@ -119,8 +120,8 @@ describe('wording', () => {
     const plain = new Set(fs.readFileSync('tests/plain-words.txt', 'utf8').split(/\s+/).filter(Boolean));
     const texts: string[] = [
       ...[DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, TARGET_MODES].flatMap((t) => Object.values(t).map((p) => p.blurb)),
-      ...RELICS.map((r) => r.blurb), ...CORES.flatMap((k) => [k.blurb, k.price]), ...ABILITIES.map((a) => a.blurb), ...ASCENSIONS.map((a) => a.blurb),
-      ...Object.values(ROADS).map((r) => r.blurb), ...Object.values(EVENTS).map((r) => r.blurb), ...PACTS.map((p) => p.blurb), ...KEEPSAKES.map((k) => k.blurb),
+      ...RELICS.map((r) => r.blurb), ...CORES.flatMap((k) => [k.blurb, k.price]), ...ABILITIES.map((a) => a.blurb), ...LADDER.map((a) => a.blurb),
+      ...Object.values(ROADS).map((r) => r.blurb), ...Object.values(EVENTS).map((r) => r.blurb), ...KEEPSAKES.map((k) => k.blurb),
       ...MASTERS.map((m) => m.rule), ...GOALS.map((g) => g.desc(String(g.marks[0]))), ...[...SPECS, ...SIGNATURE_SPECS].map((s) => s.blurb), ...Object.values(KEYWORDS).map((k) => k.text),
       ...(['delivery', 'element', 'mod', 'when', 'what'] as const).flatMap((c) => Object.keys({ delivery: DELIVERIES, element: ELEMENTS, mod: MODS, when: TRIGGER_WHEN, what: TRIGGER_WHAT }[c]).map((id) => partLine(c, id).line)),
     ];

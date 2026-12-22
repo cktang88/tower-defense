@@ -9,7 +9,7 @@ const base = process.argv[2] || 'http://localhost:5470', out = process.argv[3] |
 const SCREENS = {
   keystone: 's=keystone&ks=splinter,echo,hydralaw&at=9', draft: 's=draft&at=9', 'draft-relics': 's=draft&cards=relic:hydra,part:element:frost,relic:whetstone&at=9', road: 's=road&at=9',
   hud: 's=hud', wave: 's=wave', tower: 's=tower', forge: 's=forge', boss: 's=boss', guide: 's=book', guidelist: 's=book&ch=runes', guidesearch: 's=book&q=how%20do%20i%20hit%20flyers', guidefoe: 's=book&p=foe:boss', guideempty: 's=book&q=qqqzzz', foundry: 's=foundry',
-  settings: 's=settings', menu: 's=menu', maps: 's=maps', defeat: 's=defeat&at=9', victory: 's=victory&at=9', inspect: 's=inspect&kind=boss', defeatmore: 's=defeat&details=1', victorymore: 's=victory&details=1', homeland: 's=homeland&home=hellgate',
+  settings: 's=settings', menu: 's=menu', maps: 's=maps', danger: 's=maps&save=veteran', defeat: 's=defeat&at=9', victory: 's=victory&at=9', inspect: 's=inspect&kind=boss', defeatmore: 's=defeat&details=1', victorymore: 's=victory&details=1', homeland: 's=homeland&home=hellgate',
   goals: 's=foundry&tab=goals&save=veteran', goalsnew: 's=foundry&tab=goals', goalsdone: 's=foundry&tab=goals&save=veteran&done=1', looks: 's=foundry&tab=goals&save=veteran&look=1', goalnews: 's=wave&news=gold&lv=3',
 };
 (async () => {

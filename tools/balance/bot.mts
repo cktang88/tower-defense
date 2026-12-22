@@ -1,7 +1,7 @@
-// Bot players for balance runs:  node --import tsx tools/balance/bot.mts <seed> <mode> [ascension] [layout]
+// Bot players for balance runs:  node --import tsx tools/balance/bot.mts <seed> <mode> [danger] [layout]
 // THE RULE. Two kinds of runs, never mixed:
 //   Competent: `synergy-<plan>`, all plans of PLANS in synergy.mts. The only runs that set difficulty, enemy health, prices and
-//     pacing. At least six seeds before any claim about who wins. Aim at Ascension 0: a good plan wins about 60 to 75%, no plan
+//     pacing. At least six seeds before any claim about who wins. Aim at Danger 0: a good plan wins about 60 to 75%, no plan
 //     over 85%, at least four win often, and good combinations go clearly further than good shopping without them (`smart`).
 //   Meant to be bad: `synergy-<plan>` of BAD, `spam-...`, `duo-...`, `max`, BAN. They only have to show that they do
 //     not last, and why. No number in the game is set by them.
@@ -44,7 +44,7 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game();
 if (process.env.FRESH) { (await import('../../src/game/stages')).enrol(g.meta, false); const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12); } // FRESH=1: a first siege after the four battles before it, tools opening one at a time (use with novice)
-g.newRun(seed, { ascension: asc, layout });
+g.newRun(seed, { danger: asc, ascension: asc, layout } as object); // ascension: for the older versions of the game this bot also plays
 g.toast = () => {};
 if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);

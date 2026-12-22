@@ -65,14 +65,14 @@ test('what cannot be paid cannot be picked, and says what is missing', () => {
   assert.equal(takeTower(g, hand(), 0).did, 'refused');
 });
 
-test('limits, pacts and the time between waves each give their reason', () => {
+test('limits, hardships and the time between waves each give their reason', () => {
   const g = make(1e6), h = hand();
   assert.equal(takePower(g, h, 'zero').why, 'Only during a wave');
   while (g.world.smelters.length < 4) assert.ok(g.placeSmelter(...good(g, 'smelter')));
   while (g.world.posts.length < 4) assert.ok(g.placePost(...good(g, 'post')));
   while (g.world.barricades.length < 6) { const a = aimAt(g, 'barricade', ...good(g, 'barricade')); assert.ok(g.placeBarricade(a.x, a.z)); }
   for (const id of ['smelter', 'post', 'barricade'] as const) { assert.match(takePower(g, h, id).why!, /^All \d/); assert.equal(powerState(g, id).foot, 'max'); }
-  const p = make(); p.run.pacts = ['cold'];
+  const p = make(); p.run.hard = ['cold'];
   assert.match(takePower(p, h, 'smelter').why!, /Cold Furnace/);
   assert.equal(holding(h), false);
 });

@@ -184,7 +184,7 @@ const COMPANIES: ((size: number, n: number) => Squad[])[] = [
 ];
 
 /**
- * Recount the lanes from the plan's groups. Call it after changing `plan.groups` (Ascension counts,
+ * Recount the lanes from the plan's groups. Call it after changing `plan.groups` (the larger waves of Danger,
  * bounties), so the preview never disagrees with what marches.
  */
 export function refreshLanes(plan: WavePlan) {

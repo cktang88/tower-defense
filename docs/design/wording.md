@@ -34,7 +34,7 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | Strong single enemies | champions, with traits; "elites" for champions, juggernauts and bosses | affixes |
 | Your wall | barricade | palisade |
 | The drop beside a road | chasm | abyss, ledge |
-| What Pacts add | Danger | Heat ("heat" is a tower overheating) |
+| How hard a run is, 0 to 16 | Danger; one step of it is a hardship | Heat ("heat" is a tower overheating), Pact, Ascension, difficulty |
 
 An element rune is called by its element everywhere: Fire, not Ember Core. Tower names too: Fire Gatling. The old names are flavour, kept as `lore` in `src/sim/components.ts` and shown only in the Codex.
 

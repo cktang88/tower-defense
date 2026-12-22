@@ -24,7 +24,7 @@ function make(): Entry[] {
 }
 export interface Hit { p: Page; score: number }
 /** when they fit as well, rules and tables come before single cards */
-const weight = (p: Page) => (/^(relic|ks|evo|pact|keep|oath|event|asc|tale|page|spec|master|affix)/.test(p.id) && p.id.includes(':') ? 0.62 : /^part:|^trait:/.test(p.id) ? 0.8 : 1);
+const weight = (p: Page) => (/^(relic|ks|evo|keep|oath|event|danger|tale|page|spec|master|affix)/.test(p.id) && p.id.includes(':') ? 0.62 : /^part:|^trait:/.test(p.id) ? 0.8 : 1);
 export function search(query: string, known: (p: Page) => boolean = () => true, most = 24, skip = ''): Hit[] {
   if (!index || taught !== lore) { taught = lore; count = new Map(); index = make(); }
   const raw = split(query), phrase = raw.join(' ');

@@ -19,7 +19,7 @@ for (let sd = seed0; sd < seed0 + nSeeds; sd++) {
   const rnd = mulberry32(sd * 99991);
   const g = new Game();
   g.toast = () => {};
-  g.newRun(sd + 1, { ascension: Math.floor(rnd() * 4) });
+  g.newRun(sd + 1, { danger: Math.floor(rnd() * 5) });
   g.run.unlocked = new Set(ALL_PART_IDS);
   const w = g.world;
   w.gold = 6000;

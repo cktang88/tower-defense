@@ -1,0 +1,16 @@
+/* the row of Danger over the battlefields (danger.ts): sockets of the game's own bar, embers in the ones taken on */
+.dg { margin: 6px 0 2px; padding: 8px 12px 6px; background: var(--ink); border-radius: 6px; }
+.dg-row { display: flex; align-items: center; gap: 4px; }
+.dg-name { flex: none; width: 134px; font: 700 22px/1 'Cinzel'; color: var(--gold-hi); }
+.sock.dg-step { flex: none; width: 50px; height: 52px; cursor: inherit; --f: #3a4149; --f2: #15181c; }
+.sock.dg-step .ico .gi { width: 28px; height: 28px; }
+.sock.dg-step .cost { height: 16px; font-size: 14px; line-height: 16px; }
+.sock.dg-step.in { --f: #641a0a; --f2: #200503; filter: brightness(1.08) drop-shadow(0 0 4px #ff6a2a99); } .sock.dg-step.in .ico .gi { filter: brightness(1.25); }
+.sock.dg-step.sel { filter: drop-shadow(0 0 6px #ffd45acc) brightness(1.12); }
+.sock.dg-none { --f: #4a6b84; --f2: #14212c; margin-right: 6px; }
+.dg-say { display: flex; align-items: baseline; gap: 7px; min-height: 24px; margin: 7px 0 0; font-size: 18px; line-height: 1.25; }
+.dg-say > b { color: #ffb08a; } .dg-say > span { color: var(--txt2); }
+.dg-say em { font: 800 18px 'Alegreya Sans'; color: var(--rune); white-space: nowrap; } .dg-say em .gi { width: 18px; height: 18px; vertical-align: -3px; } .dg-say em:empty { display: none; }
+.dg-say small { margin-left: auto; font-size: 16px; color: var(--txt2); white-space: nowrap; }
+.mapscreen:has(.dg) .mapimg { height: 148px; } .mapscreen:has(.dg) .mapcard em { top: 116px; } .mapscreen:has(.dg) .mapgrid { gap: 8px 12px; }
+.en-danger { margin: 0 0 8px; font-size: 19px; } .en-danger .gi { width: 24px; height: 24px; vertical-align: -5px; } .en-danger b { color: #ffb08a; }

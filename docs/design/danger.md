@@ -33,3 +33,6 @@ Lost with the board: choosing which hardship. Masters and Keepsakes still shape 
 - Ascension 1 to 10 become Danger 1, 2, 3, 4, 5, 7, 8, 11, 13, 16: the step that holds the same hardships.
 - Danger carried with Pacts (0 to 11) becomes the step at the same mark of the goal: 1, 3, 5, 8, 11 are now 1, 2, 4, 8, 16.
 - The better of the two counts. Goal levels, rewards and everything opened stay. A run under way keeps exactly the hardships it began with.
+- The first win used to open Ascension; now it gives a tale, The Morning After.
+
+Code: `src/game/danger.ts` (steps, rules, old saves), `carryDanger` in `src/game/goals.ts`, the row in `src/ui/danger.ts`. Tests: `tests/danger.test.ts`.

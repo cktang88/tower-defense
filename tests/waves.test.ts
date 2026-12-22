@@ -7,7 +7,7 @@ import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { flightLines } from '../src/render/fx/flight';
-import { MAX_ASCENSION } from '../src/game/run';
+import { MAX_DANGER } from '../src/game/danger';
 import { MASTERS } from '../src/game/meta';
 import { ALL_ELEMENTS, type ElementId } from '../src/sim/components';
 
@@ -137,9 +137,9 @@ test('no siege units before their act', () => {
   }
 });
 
-test('Ascension counts reach the lane preview', () => {
+test('the larger waves of Danger reach the lane preview', () => {
   const g = new Game();
-  g.newRun(5, { ascension: MAX_ASCENSION, layout: 4 });
+  g.newRun(5, { danger: MAX_DANGER, layout: 4 });
   const plan = g.planFor(10, 5);
   assert.equal(plan.lanes.length, g.map.paths.length);
   assert.equal(plan.lanes.reduce((s, l) => s + l.bodies, 0), plan.total);
@@ -203,7 +203,7 @@ test('gear is learnt on a handful before it can end a run, and there is always s
   // every Master starts with an element the gear does not cover, whichever one they lean on
   for (const m of MASTERS) {
     const g = new Game();
-    g.newRun(5, { loadout: { master: m.id, pacts: [], keepsakes: [] } });
+    g.newRun(5, { loadout: { master: m.id, keepsakes: [] } });
     const has = (e: ElementId) => g.run.unlocked.has(`element:${e}`) && !g.run.banned.includes(`element:${e}`);
     for (const el of ALL_ELEMENTS.filter(has)) {
       const p = planWave(9, 5, 0, g.map.paths.length);

@@ -53,7 +53,7 @@ Between waves you choose reward cards: runes, relics and Keystones that rewrite 
 - Three acts of seven waves, then endless mode
 - Eight road layouts across three lands, with bridges you can bring down
 - Militia, barricades and four spells
-- Ten Ascension levels and a shared Daily Rite
+- Danger: sixteen steps of harder runs, one hardship each, and a shared Daily Rite
 
 ## Controls
 
@@ -87,7 +87,7 @@ Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?
 | Path | Contents |
 |---|---|
 | `src/sim/` | Deterministic simulation, independent of rendering: SoA horde for up to 20k enemies, spatial hash, projectiles, fields, recipes, waves, specs, cores, bridges |
-| `src/game/` | Run controller, relics, evolutions, drafts, meta, Ascension, saves |
+| `src/game/` | Run controller, relics, evolutions, drafts, meta, Danger, saves |
 | `src/render/` | three.js WebGPU / TSL renderers: `horde/` (instanced, bone-animated), `structures/`, `fx/`, `environment/` |
 | `src/ui/` | HTML/CSS interface |
 | `src/audio.ts` | Sound effects and the mixer |

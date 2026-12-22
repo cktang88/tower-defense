@@ -17,7 +17,7 @@ for (const d of ALL_DELIVERIES) {
   const lost = new Array(WAVES).fill(0); let n1 = 0;
   for (const seed of seeds) {
     const g = new Game();
-    g.newRun(seed, { loadout: { master: 'engineer', pacts: [], keepsakes: [] } });
+    g.newRun(seed, { loadout: { master: 'engineer', keepsakes: [] } });
     g.toast = () => {};
     const w = g.world; w.maxLives = w.lives = 1e6;
     const spots: { x: number; z: number; s: number }[] = [];

@@ -2,13 +2,13 @@
 // else waits behind Details. Pure strings; ui.ts puts it up, reward.ts counts the numbers up (data-recap, data-count).
 import type { Game } from '../game/game';
 import { TOTAL_WAVES } from '../sim/waves';
-import { MAX_ASCENSION } from '../game/run';
+import { LADDER } from '../game/danger';
 import { ALL_ELEMENTS, MODS, type ElementId } from '../sim/components';
 import { ELEMENT_WORD } from '../sim/surface';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { reportFor, type TowerRow } from '../game/towerstats';
-import { MASTER_BY_ID, prog, rewardInfo } from '../game/meta';
+import { MASTER_BY_ID, dangerOpen, prog, rewardInfo } from '../game/meta';
 import { giftChoices, type Reward } from '../game/goals';
 import { nudge } from '../game/nudge';
 import { goalsEarnedHTML, goalsNextHTML, rewardPic } from './goals';
@@ -68,7 +68,7 @@ function detailsHTML(g: Game, rows: TowerRow[]): string {
       ${els.length ? `<h3>Damage by element</h3>` : ''}<div class="en-strip" aria-hidden="true">${els.map((x) => `<i style="flex:${x.f};background:${ELC[x.e]}"></i>`).join('')}</div>
       <div class="en-legend">${els.slice(0, 5).map((x) => `<span>${icon(`e-${x.e}`)}${ELEMENT_WORD[x.e]} <b>${pc(x.f)}</b></span>`).join('')}</div>${say ? `<p>${say}</p>` : ''}
       <div class="en-facts">${facts.map((f) => `<span>${f[0]} <b>${f[1]}</b></span>`).join('')}</div>
-      <small class="en-seed">${esc(m?.name ?? '')} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.recap?.heat ? ` · Danger ${r.recap.heat}` : ''} · Seed ${r.seed}</small>${lore ? `<div class="en-lore"><b>${esc(lore.title)}</b><p>${esc(lore.text)}</p></div>` : ''}</div>
+      <small class="en-seed">${esc(m?.name ?? '')} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.danger ? ` · Danger ${r.danger}` : ''} · Seed ${r.seed}</small>${lore ? `<div class="en-lore"><b>${esc(lore.title)}</b><p>${esc(lore.text)}</p></div>` : ''}</div>
     <div>${r.recap ? goalsEarnedHTML(g.meta, r.recap) + goalsNextHTML(r.recap) : ''}</div></div>`;
 }
 
@@ -82,11 +82,11 @@ export function endHTML(g: Game, details: boolean): string {
   const hint = win ? '' : nudge(g, rows);
   const foes = who?.foes.length ? `<div class="en-foes">${who.foes.map((f) => `<span>${foePic(f.kind)}<span><b>${f.n.toLocaleString('en')} ${esc(f.n > 1 ? plural(f.name) : f.name)}</b><small>${f.lives} ${f.lives === 1 ? 'life' : 'lives'} lost</small></span></span>`).join('')}</div>` : '';
   const num = (v: string, name: string, count?: number) => `<div><b ${count === undefined ? '' : `data-count="${count}"`}>${v}</b><small>${name}</small></div>`;
-  const up = win && !r.daily && g.meta.ascension > r.ascension && r.ascension < MAX_ASCENSION;
-  const main = win ? (up ? `<button class="btn primary" data-act="nextasc">Next: Ascension ${Math.min(MAX_ASCENSION, g.meta.ascension)}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
+  const up = win && !r.daily && dangerOpen(g.meta) > r.danger;
+  const main = win ? (up ? `<button class="btn primary" data-act="nextdanger">Next: Danger ${r.danger + 1}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
   return `<div class="mt-end ${win ? 'won' : 'lost'} ${details ? 'more' : ''}" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}"><div class="en-in">
     <h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm averted' : 'The Foundry falls'}</h1>
-    ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}
+    ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}${r.recap?.opened ? `<p class="en-danger">${icon('ascension')} <b>Danger ${r.recap.opened} is open.</b> ${esc(LADDER[r.recap.opened - 1].blurb)}</p>` : ''}
     <div class="en-nums">${num(`${r.wave}${win ? '' : `<em> of ${TOTAL_WAVES}</em>`}`, win ? 'waves held' : 'wave reached')}${num(s.kills.toLocaleString('en'), 'enemies killed', s.kills)}${num(big(s.damage), 'damage dealt')}${num(r.essence.toLocaleString('en'), 'Essence earned', r.essence)}</div>
     <div class="en-cards">${bestHTML(g, rows)}${unlocksHTML(g)}</div>`}
     <div class="en-go">${main}<div class="btnrow">${win ? '<button class="btn small" data-act="endless">Keep going: endless</button>' : ''}<button class="btn small" data-act="enddetails" aria-expanded="${details}">${details ? 'Back' : 'Details'}</button>${win && !up ? '' : '<button class="btn small" data-act="newrun">New run</button>'}<button class="btn small" data-act="tomenu">Main menu</button></div></div></div></div>`;

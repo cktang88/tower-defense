@@ -4,7 +4,8 @@ import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
-import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
+import { LADDER, clampDanger, dangerEssence, hardshipsAt, oldHardships, pactPoints, stepOfBoth } from './danger';
+import { prog, MASTER_BY_ID, runRules, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
 import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
@@ -28,7 +29,7 @@ import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, ME
 import {
   RELIC_BY_ID, RELICS, rollDraft, addSeconds, CARDS, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
-  ascensionDiff, ASCENSIONS, MAX_ASCENSION, partInfo } from './run';
+  partInfo } from './run';
 
 export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
 
@@ -65,7 +66,8 @@ export interface RunState {
   waveTime: number;
   callEarlyBonus: number;
   log: { t: number; text: string; kind: 'info' | 'good' | 'bad' | 'epic' }[];
-  ascension: number;
+  /** the step of Danger, and the hardships it brings (danger.ts) */
+  danger: number; hard: string[];
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
   road: string | null; // branching road chosen for the current act
@@ -81,7 +83,6 @@ export interface RunState {
   keystoneOffer: string[] | null; // the 1-of-N choice on screen
   keystonesTaken: number;
   master: string;
-  pacts: string[];
   keepsakes: string[];
   recap: Recap | null; // filled when the run ends
   deed: RunDeeds;
@@ -144,8 +145,8 @@ export function defaultBlueprints(): Recipe[] {
 /** a recipe as one word, to compare two */
 export const recipeWord = (b: Recipe): string => [b.delivery, b.element, [...b.mods].sort().join('+'), b.when, b.when === 'none' ? '' : b.what].join('/');
 
-/** Ascension pressure is absent on wave 1 and full from wave 9: it should test the build, not the first two towers */
-const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
+/** the horde's share of Danger is absent on wave 1 and full from wave 9: it should test the build, not the first two towers */
+const dangerRamp = (n: number) => Math.min(1, (n - 1) / 8);
 
 /** selling gives back this share of what was spent, at any time; moving costs this share */
 export const SELL_SHARE = 0.5, MOVE_SHARE = 0.25;
@@ -186,11 +187,12 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
     this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear(); this.resumed = false;
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
-    if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', pacts: [], keepsakes: [] } }; }
-    const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
+    if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', keepsakes: [] } }; }
+    const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', keepsakes: [...pm.equipped] });
+    const danger = clampDanger(opts.danger ?? 0);
     this.biome = level?.biome ?? 'barrows';
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined, level?.roads);
     this.world = new World(this.map, seed);
@@ -202,16 +204,16 @@ export class Game {
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, owed: [], spoilWave: 0, log: [],
-      ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
+      danger, hard: opts.hard ?? hardshipsAt(danger), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
-      master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
+      master: lo.master, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
     this.met = {}; this.metAt = -99; this.knew = [...prog(this.meta).found]; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
     if (level) this.setLevel(level, opts.help ?? 0);
     else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
-    const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
-    this.world.diff = { hp: ad.hp * this.map.hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
+    const ad = runRules(this.run);
+    this.world.diff = { hp: ad.hp * this.map.hpMul, speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
     if (this.run.keystoneFinds > 0 && !opts.idle) this.offerKeystone(); // a world to look at offers nothing: it would use up a won Keystone's promise to come first
@@ -260,13 +262,14 @@ export class Game {
     r.mana = Math.max(r.mana, mana ?? 0);
   }
 
-  /** wave plan with Ascension scaling applied */
+  /** wave plan with the run's Danger applied */
   planFor(n: number, seed: number, greed = 0) {
     if (this.level) return levelPlan(this.level, n);
     const first = gentle(this), roads = first ? Math.min(this.map.rifts, firstRoads(n)) : this.map.rifts;
     const plan = planWave(n, seed, greed, roads, this.map.sharedRoad, undefined, first);
     if (first && n < 4) { for (const gr of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[gr.kind]].flying) gr.kind = 'goblin'; refreshLanes(plan); }
-    const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
+    const rules = runRules(this.run ?? { hard: [], keepsakes: [] }, dangerRamp(n));
+    const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + rules.bounty;
     if (bounty > 0) {
       const rnd = mulberry32(seed + n * 911);
       const specials = [AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten, AFFIX.shielded];
@@ -277,8 +280,7 @@ export class Game {
       plan.elites += bounty;
       plan.total += bounty;
     }
-    const ramp = ascensionRamp(n);
-    const c = 1 + (ascensionDiff(this.run?.ascension ?? 0).count - 1) * ramp;
+    const c = rules.count;
     if (c !== 1) {
       for (const gr of plan.groups) if (gr.kind !== 'boss' && gr.kind !== 'juggernaut' && gr.count > 1) { const n2 = Math.round(gr.count * c); gr.interval *= gr.count / n2; gr.count = n2; }
       plan.total = plan.groups.reduce((s2, gr) => s2 + gr.count, 0);
@@ -324,10 +326,8 @@ export class Game {
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
     {
-      const ad = ascensionDiff(r.ascension), ramp = ascensionRamp(n);
-      const lerp1 = (v: number) => 1 + (v - 1) * ramp;
-      const pe = pactEffects(r.pacts);
-      this.world.diff = { hp: lerp1(ad.hp) * this.map.hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
+      const ad = runRules(r, dangerRamp(n));
+      this.world.diff = { hp: ad.hp * this.map.hpMul * (r.road === 'blood' ? 1.25 : 1), speed: ad.speed * (r.road === 'ember' ? 1.2 : 1), leak: ad.leak, adapt: ad.adapt };
     }
     this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
     this.noteTowers();
@@ -407,7 +407,7 @@ export class Game {
     this.emit();
   }
 
-  /** elements this run can build with: unlocked and not forbidden by a Master, Law or Pact */
+  /** elements this run can build with: unlocked and not forbidden by a Master or Law */
   usableElements() { const r = this.run; return ALL_ELEMENTS.filter((e) => r.unlocked.has(partKey('element', e)) && !r.banned.includes(partKey('element', e))); }
   /** the horde only gears up against an element while the player holds another one: a run is never lost to a choice the game offered */
   private hasAnswer(e: ElementId) { return this.usableElements().some((x) => x !== e); }
@@ -434,7 +434,7 @@ export class Game {
       gold: Math.floor(s.goldEarned), kills: s.kills, damage: Math.floor(s.damage), shatters: s.shatters, refractions: s.refractions, fell: s.fellToDeath, combos: s.combos,
       champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords + s.warlords, waves, keystones: r.keystonesTaken,
       melee: w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
-      win, ascension: win ? r.ascension : 0, danger: heatOf(r.pacts), master: r.master, layout: String(r.layout), feats: d.feats,
+      win, danger: r.danger, master: r.master, layout: String(r.layout), feats: d.feats,
     };
   }
 
@@ -520,7 +520,7 @@ export class Game {
       this.earn(inc * this.world.smelters.length);
       if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good', 0);
     }
-    const interest = ascensionDiff(r.ascension).interest ? Math.min(INTEREST_MAX, Math.floor(this.world.gold * INTEREST)) : 0;
+    const interest = !runRules(r).noInterest ? Math.min(INTEREST_MAX, Math.floor(this.world.gold * INTEREST)) : 0;
     if (interest > 0 && !silent) { this.earn(interest); this.toast(`Treasury interest +${interest}`, 'good', 0); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
       r.phase = 'victory';
@@ -554,7 +554,7 @@ export class Game {
     while (r.owed.length) {
       const n = r.spoilWave = r.owed.shift()!, spoil = spoilOf(n);
       r.rerolls = 0;
-      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, n, pactEffects(r.pacts, r.keepsakes).roads); return; }
+      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, n, runRules(r).roads); return; }
       if (r.road === 'hollow') { const gg = 40 + n * 12; this.earn(gg); this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); continue; }
       // before Keystones open, their waves pay in cards
       if (open(this, 'drafts') && (spoil === 'relic' || spoil === 'rune' || (spoil === 'keystone' && !open(this, 'keystones')))) { r.phase = 'draft'; r.draft = this.rollSpoils(0); return; }
@@ -645,8 +645,8 @@ export class Game {
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
 
-  rerollCost() { return menaceReroll(this.run.menacePay) && this.run.rerolls === 0 ? 0 : pactEffects(this.run.pacts, this.run.keepsakes).flatReroll ? 25 : 25 * Math.pow(2, this.run.rerolls); }
-  canReroll() { return !pactEffects(this.run.pacts).noReroll; }
+  rerollCost() { return menaceReroll(this.run.menacePay) && this.run.rerolls === 0 ? 0 : runRules(this.run).flatReroll ? 25 : 25 * Math.pow(2, this.run.rerolls); }
+  canReroll() { return !runRules(this.run).noReroll; }
   reroll() {
     const r = this.run;
     const cost = this.rerollCost();
@@ -664,7 +664,7 @@ export class Game {
     for (const k of r.banned) hidden.add(k);
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
     for (const k of closedParts(this)) hidden.add(k);
-    const extra = ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay);
+    const extra = runRules(r).cards + menaceCards(r.menacePay);
     let cards = rollDraft(r.seed, r.spoilWave, hidden, r.relics, rerolls, extra, spoilOf(r.spoilWave));
     if (!open(this, 'crossroads')) { // a first siege: no bargains, and before runes only relics that explain themselves
       const fits = (c: DraftCard) => c.kind !== 'event' && c.kind !== 'ability' && (c.kind !== 'relic' || open(this, 'modifier') || PLAIN_RELICS.includes(c.id));
@@ -684,7 +684,7 @@ export class Game {
     return cards;
   }
   skipDraft() {
-    const g = (60 + this.run.spoilWave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
+    const g = (60 + this.run.spoilWave * 15) * runRules(this.run).scrapMul;
     this.earn(g);
     this.nextSpoil();
     this.toast(`Scrapped the offer for ${g} gold`, 'info', 0);
@@ -717,7 +717,7 @@ export class Game {
   smelterIncome(n = this.run.wave) { return 25 + 10 * Math.max(1, n + (this.level?.depth ?? 0)); }
   placeSmelter(x: number, z: number): boolean {
     const w = this.world;
-    if (pactEffects(this.run.pacts).noSmelter) { this.toast('Cold Furnace pact: smelters cannot be built', 'bad'); return false; }
+    if (runRules(this.run).noSmelter) { this.toast('Cold Furnace: smelters cannot be built', 'bad'); return false; }
     if (w.smelters.length >= 4) { this.toast('At most 4 smelters', 'bad'); return false; }
     if (!this.canPlace(x, z)) { this.toast('Smelters need open buildable ground', 'bad'); return false; }
     const cost = this.smelterCost();
@@ -1184,14 +1184,10 @@ export class Game {
     const r = this.run;
     this.discoverTried();
     const bonus = win ? 50 : 0;
-    const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence * (1 + HEAT_ESSENCE * heatOf(r.pacts));
+    const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * dangerEssence(r.danger);
     const earned = Math.round((r.essence + bonus) * mul);
-    if (win && r.ascension >= this.meta.ascension && r.ascension < MAX_ASCENSION) {
-      this.meta.ascension = r.ascension + 1;
-      this.toast(`Ascension ${r.ascension + 1} unlocked: ${ASCENSIONS[r.ascension].name}`, 'epic', 0);
-    }
     if (r.daily) this.meta.daily[r.daily] = Math.max(this.meta.daily[r.daily] ?? 0, win ? TOTAL_WAVES + 1 : r.wave);
-    if (win && r.ascension >= 5) this.meta.achievements = [...new Set([...this.meta.achievements, 'Ascendant'])];
+    if (win && r.danger >= 5) this.meta.achievements = [...new Set([...this.meta.achievements, 'Ascendant'])];
     this.meta.essence += earned;
     r.essence = earned;
     this.meta.bestWave = Math.max(this.meta.bestWave, r.wave);
@@ -1201,7 +1197,8 @@ export class Game {
     if (win) this.meta.wins++;
     this.unlockAchievements();
     recordBestiary(this.meta, Array.from(this.world.killsByType, (n, k) => n - (d.bookedTypes[k] ?? 0)));
-    r.recap = recordRun(this.meta, { wave: r.wave, win, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, tally: t, booked: d.booked, paid: d.paid }, earned);
+    r.recap = recordRun(this.meta, { wave: r.wave, win, danger: r.danger, master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, tally: t, booked: d.booked, paid: d.paid }, earned);
+    if (r.recap.opened) this.toast(`Danger ${r.recap.opened} is open: ${LADDER[r.recap.opened - 1].name}`, 'epic', 0);
     r.news = [];
     if (win) { d.booked = t; d.bookedTypes = Array.from(this.world.killsByType); }
     siegeOver(this.meta, win);
@@ -1241,10 +1238,10 @@ export class Game {
         barricades: w.barricades.map((b) => ({ x: b.x, y: b.y, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
-        stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
+        stats: w.stats, danger: r.danger, hard: r.hard, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
-        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
+        master: r.master, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
         champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed, owed: r.owed, spoilWave: r.spoilWave, horde: w.aliveCount ? w.saveHorde() : undefined,
       }));
     } catch { /* ignore */ }
@@ -1290,7 +1287,8 @@ export class Game {
       const s = JSON.parse(raw);
       // a hole in these would spread: gold or Essence that is no number stays that way for good
       if (![s.seed, s.wave, s.mana, s.essence, s.gold, s.lives, s.maxLives, s.world ? s.world.time : 0].every(Number.isFinite) || ![s.unlocked, s.relics, s.blueprints, s.towers].every(Array.isArray)) throw new Error('parts missing');
-      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined, idle: true, loadout: { master: s.master ?? 'engineer', pacts: s.pacts ?? [], keepsakes: s.keepsakes ?? [] } });
+      const old = s.danger === undefined; // from before Danger was one ladder
+      this.newRun(s.seed, { danger: old ? stepOfBoth(s.ascension, pactPoints(s.pacts)) : s.danger, hard: old ? oldHardships(s.ascension, s.pacts) : s.hard, daily: s.daily ?? undefined, layout: s.layout ?? undefined, idle: true, loadout: { master: s.master ?? 'engineer', keepsakes: s.keepsakes ?? [] } });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase === 'draft' && s.draft ? 'draft' : 'build'; r.draft = r.phase === 'draft' ? s.draft : null;
@@ -1346,7 +1344,7 @@ export class Game {
     const r = this.run;
     if (r.keystoneFinds <= 0 || r.keystoneOffer) return;
     const rnd = mulberry32(r.seed * 31 + r.wave * 7717 + r.keystonesTaken * 131 + r.keystoneFinds);
-    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { if (CORE_BY_ID[id]?.kind === 'law' && !LAW_WAVES.includes(r.wave)) return false; const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices, this.world.towers.map((t) => t.recipe));
+    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { if (CORE_BY_ID[id]?.kind === 'law' && !LAW_WAVES.includes(r.wave)) return false; const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, runRules(r).keystoneChoices, this.world.towers.map((t) => t.recipe));
     const pm = prog(this.meta);
     const fresh = r.daily ? undefined : pm.fresh.find((x) => CORE_BY_ID[x] && !r.laws.includes(x));
     if (fresh) { pm.fresh = pm.fresh.filter((x) => x !== fresh); if (!r.keystoneOffer.includes(fresh)) r.keystoneOffer[0] = fresh; }
@@ -1408,7 +1406,7 @@ export class Game {
     return out;
   }
 
-  /** Master, Pacts and Keepsakes chosen in the Foundry (run once from newRun) */
+  /** Master, Danger and Keepsakes chosen before the run (run once from newRun) */
   private applyLoadout() {
     const r = this.run, w = this.world;
     const m = MASTER_BY_ID[r.master] ?? MASTER_BY_ID.engineer;
@@ -1417,8 +1415,7 @@ export class Game {
     for (const id of m.relics ?? []) { const rel = RELIC_BY_ID[id]; if (rel) { r.relics.push(id); rel.apply(w); } }
     if (m.gold) w.gold += m.gold;
     if (m.slots) w.bonuses.extraSlots += m.slots;
-    const pe = pactEffects(r.pacts);
-    const dLives = (m.maxLives ?? 0) + pe.maxLives;
+    const dLives = (m.maxLives ?? 0) + runRules(r).lives;
     if (dLives) { w.maxLives += dLives; w.lives = Math.min(w.lives, w.maxLives); }
     if (m.blueprints) {
       const ok = m.blueprints.filter((b) => this.recipeUnlocked(b));

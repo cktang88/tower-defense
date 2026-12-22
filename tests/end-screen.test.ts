@@ -5,6 +5,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
 const { endHTML, unlockWords, whoGotThrough } = await import('../src/ui/end');
+const { prog } = await import('../src/game/meta');
 const { ENEMY_INDEX } = await import('../src/sim/enemies');
 const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -22,10 +23,10 @@ test('defeat: who got through, and Try again is the one orange button; the rest 
   for (const d of [false, true]) assert.deepEqual([...endHTML(g, d).matchAll(/btn primary" data-act="(\w+)"/g)].map((m) => m[1]), ['retry']);
   assert.doesNotMatch(text(h), /Biggest hit|Seed/); assert.match(text(endHTML(g, true)), /Seed 3/);
 });
-test('victory leads on: the next Ascension when one opened, else a new run', () => {
-  const g = new Game(); g.newRun(3); g.run.phase = 'victory'; g.meta.ascension = 1;
-  assert.match(endHTML(g, false), /btn primary" data-act="nextasc">Next: Ascension 1</);
-  g.meta.ascension = g.run.ascension; assert.match(endHTML(g, false), /btn primary" data-act="newrun"/);
+test('victory leads on: the next Danger when one is open, else a new run', () => {
+  const g = new Game(); g.newRun(3); g.run.phase = 'victory'; prog(g.meta).rules.push('pacts');
+  assert.match(endHTML(g, false), /btn primary" data-act="nextdanger">Next: Danger 1</);
+  g.run.danger = 1; assert.match(endHTML(g, false), /btn primary" data-act="newrun"/);
 });
 test('what was won is counted in words', () => {
   assert.equal(unlockWords([{ kind: 'part', id: 'a' }, { kind: 'part', id: 'b' }, { kind: 'master', id: 'c' }] as any), '1 Master and 2 runes');

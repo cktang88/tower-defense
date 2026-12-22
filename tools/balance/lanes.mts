@@ -63,7 +63,7 @@ const GOLD = Number(process.env.GOLD || 600), LEVEL = Number(process.env.LV || 1
 const fell = new Map<Recipe, number>(), kills = new Map<Recipe, number>();
 function leak(seed: number, lane: string, r: Recipe, crowd: number, at: number) {
   const L = LANES[lane], g = new Game();
-  g.newRun(seed, { startWave: 10, loadout: { master: 'engineer', pacts: [], keepsakes: [] } });
+  g.newRun(seed, { startWave: 10, loadout: { master: 'engineer', keepsakes: [] } });
   g.toast = () => {};
   const w = g.world, path = g.map.paths[0], P = { x: 0, z: 0, tx: 0, tz: 0 };
   pathPoint(path, path.length * at, P);

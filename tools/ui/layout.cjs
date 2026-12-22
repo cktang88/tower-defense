@@ -4,7 +4,7 @@
 //   npx vite --port 5470 --strictPort &   then   node tools/ui/layout.cjs [http://localhost:5470] [screen,screen]
 const { chromium } = require('playwright');
 const base = process.argv[2] || 'http://localhost:5470', only = process.argv[3]?.split(',');
-const SCREENS = { hud: 's=hud', cornermenu: 's=wave', wave: 's=wave', tower: 's=tower', boss: 's=boss', inspect: 's=inspect&kind=boss', forge: 's=forge', draft: 's=draft&at=9', settings: 's=settings', menu: 's=menu', maps: 's=maps', guide: 's=book', guidelist: 's=book&ch=towers', guidesearch: 's=book&q=how%20do%20i%20hit%20flyers', guidefoe: 's=book&p=foe:boss', foundry: 's=foundry', goals: 's=foundry&tab=goals&save=veteran', defeat: 's=defeat&at=9', victory: 's=victory&at=9' };
+const SCREENS = { hud: 's=hud', cornermenu: 's=wave', wave: 's=wave', tower: 's=tower', boss: 's=boss', inspect: 's=inspect&kind=boss', forge: 's=forge', draft: 's=draft&at=9', settings: 's=settings', menu: 's=menu', maps: 's=maps', danger: 's=maps&save=veteran', guide: 's=book', guidelist: 's=book&ch=towers', guidesearch: 's=book&q=how%20do%20i%20hit%20flyers', guidefoe: 's=book&p=foe:boss', foundry: 's=foundry', goals: 's=foundry&tab=goals&save=veteran', defeat: 's=defeat&at=9', victory: 's=victory&at=9' };
 (async () => {
   const b = await chromium.launch(); let bad = 0;
   for (const [name, q] of Object.entries(SCREENS)) {

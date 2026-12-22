@@ -1,4 +1,4 @@
-// Meta-layer UI: Keystone choice, the Foundry (Masters, Keepsakes, Pacts, runes, goals), the run recap on the
+// Meta-layer UI: Keystone choice, the Foundry (Masters, Keepsakes, runes, goals), the run recap on the
 // defeat/victory screen, the quiet Chronicle log, rate-limited toasts and compact HUD notices.
 // String rendering with data-act clicks, like ui.ts; ui.ts only hooks these in.
 import './meta.css';
@@ -7,8 +7,8 @@ import type { Game } from '../game/game';
 import { CORE_BY_ID, type Core } from '../sim/cores';
 import { RELIC_BY_ID, partInfo, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
 import {
-  prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, heatOf, HEAT_ESSENCE, keepsakeSlots,
-  pactsOpen, partKnown, sealedBy, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
+  prog, MASTERS, MASTER_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, dangerPick, keepsakeSlots,
+  partKnown, sealedBy, chooseMaster, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
 } from '../game/meta';
 import { saveMeta } from '../game/run';
 import { glossed } from './glossary';
@@ -23,7 +23,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
 const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
 
-export type FoundryTab = 'masters' | 'keepsakes' | 'pacts' | 'runes' | 'goals';
+export type FoundryTab = 'masters' | 'keepsakes' | 'runes' | 'goals';
 export const metaState = { foundryTab: 'masters' as FoundryTab, /** what is open on each tab */ at: {} as Partial<Record<FoundryTab, string>> };
 
 // ================================================================================== Keystones
@@ -65,9 +65,9 @@ export function chronicleHTML(g: Game): string {
 // ================================================================================== menu
 export function menuLoadoutHTML(g: Game): string {
   const p = prog(g.meta), m = MASTER_BY_ID[p.master] ?? MASTERS[0];
-  const heat = heatOf(p.pacts);
+  const danger = dangerPick(g.meta);
   const ks = p.equipped.map((k) => KEEPSAKE_BY_ID[k]?.name).filter(Boolean).join(', ');
-  return `<div class="mt-loadout" data-act="screen" data-arg="foundry" title="Change in The Foundry">${icon(m.ico)} <span><b style="color:${m.color}">${esc(m.name)}</b>${titleHTML(g.meta)}${heat ? ` · Danger ${heat}` : ''}${ks ? ` · ${esc(ks)}` : ''}</span></div>`;
+  return `<div class="mt-loadout" data-act="screen" data-arg="foundry" title="Change in The Foundry">${icon(m.ico)} <span><b style="color:${m.color}">${esc(m.name)}</b>${titleHTML(g.meta)}${danger ? ` · Danger ${danger}` : ''}${ks ? ` · ${esc(ks)}` : ''}</span></div>`;
 }
 
 // ================================================================================== the Foundry
@@ -83,21 +83,19 @@ function wares(g: Game, tab: FoundryTab): Ware[] {
       body: `<div class="fd-rack">${(x.blueprints ?? defaultBlueprints()).map((b) => `<span class="art f-${b.element}" title="${esc(describeRecipe(b))}">${towerPic(b)}</span>`).join('')}</div><p>${glossed(x.rule)}</p>${own ? '' : lock(x.id)}` }; });
   if (tab === 'keepsakes') return KEEPSAKES.map((k) => { const own = p.keepsakes.includes(k.id), on = p.equipped.includes(k.id), can = keepsakeAvailable(m, k.id);
     return { id: k.id, name: k.name, pic: art(k.ico, '#3fa9a0'), sub: 'Keepsake', state: on ? 'on' : own ? 'own' : can ? 'buy' : 'locked', act: own ? 'keepsake' : 'buykeepsake', body: `<p>${glossed(k.blurb)}</p>${own || can ? '' : lock(k.id)}`, ...(own ? { button: on ? 'Leave it here' : 'Take it along' } : price(k.cost)) }; });
-  if (tab === 'pacts') { const can = pactsOpen(m); return PACTS.map((x) => { const on = p.pacts.includes(x.id);
-    return { id: x.id, name: x.name, pic: art(x.ico, '#d2452f'), sub: `${x.heat} Danger, +${Math.round(HEAT_ESSENCE * 100 * x.heat)}% Essence`, state: on ? 'on' : can ? 'own' : 'locked', act: 'pact', button: on ? 'Leave this pact' : 'Take this pact', body: `<p>${glossed(x.blurb)}</p>${can ? '' : `<p class="fd-lock">${icon('lock')} <span>Goal: beat the Abyssal Warlord</span></p>`}` }; }); }
   return ALL_PART_IDS.map((k) => { const x = partInfo(k)!, [c, id] = k.split(':'), own = m.unlocked.includes(k), can = partKnown(m, k);
     return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]}, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? '<p class="fd-own">You start every run with it.</p>' : can ? '<p>Buy it to start every run with it.</p>' : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
 }
 
 export function foundryHTML(g: Game): string {
   const m = g.meta, p = prog(m), tab = metaState.foundryTab;
-  const TABS: Record<FoundryTab, string> = { masters: 'Masters', keepsakes: 'Keepsakes', pacts: 'Pacts', runes: 'Starting runes', goals: 'Goals' };
+  const TABS: Record<FoundryTab, string> = { masters: 'Masters', keepsakes: 'Keepsakes', runes: 'Starting runes', goals: 'Goals' };
   const nav = (Object.keys(TABS) as FoundryTab[]).filter((t) => t !== 'goals' || met(g.meta, 'goals')).map((t) => `<button class="${tab === t ? 'on' : ''}" data-act="ftab" data-arg="${t}">${TABS[t]}</button>`).join('');
   const close = `<button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>`;
 const side = `<div class="cx-nav"><h1>Foundry</h1>${nav}<p class="fd-purse">${icon('essence')} <b>${m.essence}</b> Essence</p></div>`;
   if (tab === 'goals') return `<div class="panel codex foundry" data-screen>${close}${side}${goalsTabHTML(g)}</div>`;
-  const list = wares(g, tab), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list[0], heat = heatOf(p.pacts);
-  const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : tab === 'pacts' ? `A harder run pays more Essence.${heat ? ` Danger ${heat}: ×${(1 + HEAT_ESSENCE * heat).toFixed(2)}.` : ''}` : 'Runes you own from the first wave.';
+  const list = wares(g, tab), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list[0];
+  const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : 'Runes you own from the first wave.';
   const tile = (x: Ware) => `<button class="cx-tile st-${x.state} ${x === at ? 'on' : ''}" data-act="fpick" data-arg="${esc(x.id)}">${x.pic}<span>${esc(x.name.replace(/^The /, ''))}</span>${x.state === 'on' ? `<em class="fd-on">${icon('check')}</em>` : x.state === 'locked' ? `<em>${icon('lock')}</em>` : x.state === 'buy' ? `<em class="fd-cost ${x.poor ? 'poor' : ''}">${icon('essence')}${x.mark}</em>` : ''}</button>`;
   const press = at.state === 'locked' || !at.button ? '' : at.state === 'on' && tab === 'masters' ? `<p class="fd-chosen">${icon('check')} Chosen for your next run</p>`
     : `<button class="btn ${at.state === 'on' ? '' : 'primary'} ${at.state === 'buy' && at.poor ? 'disabled' : ''}" data-act="${at.act}" data-arg="${esc(at.id)}">${at.button}</button>${at.state === 'buy' && at.poor ? `<p class="fd-poor">You have ${m.essence}.</p>` : ''}`;
@@ -117,7 +115,6 @@ export function handleMetaAct(g: Game, act: string, arg: string): boolean {
     case 'ftab': if (metaState.foundryTab === 'goals' && arg !== 'goals' && goalsSeen(m)) saveMeta(m); metaState.foundryTab = arg as FoundryTab; return true;
     case 'fpick': metaState.at[metaState.foundryTab] = arg; return true;
     case 'master': chooseMaster(m, arg); break;
-    case 'pact': togglePact(m, arg); break;
     case 'buykeepsake': buyKeepsake(m, arg); break;
     case 'keepsake': toggleKeepsake(m, arg); break;
     default: return false;
@@ -126,4 +123,4 @@ export function handleMetaAct(g: Game, act: string, arg: string): boolean {
   return true;
 }
 
-export { nextGoals, PACT_BY_ID };
+export { nextGoals };

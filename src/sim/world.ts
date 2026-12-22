@@ -330,7 +330,7 @@ export class World implements HordeView {
   private postId = 1;
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
-  /** Ascension difficulty multipliers (set by the game layer) */
+  /** the run's difficulty multipliers (set by the game layer) */
   diff = { hp: 1, speed: 1, leak: 1, adapt: 1 };
 
   // ---- spatial grid ----

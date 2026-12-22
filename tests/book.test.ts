@@ -59,11 +59,11 @@ const QUESTIONS: [string, string][] = [
   ['why did my tower stop hurting that thing', 'resist'], ['how do i hit flyers', 'flyer'], ['what is menace', 'menace'], ['where did my rune go', 'rune|satchel'], ['how do i turn the camera', 'camera'],
   ['how do i get more gold', 'goldcoin'], ['what is the blue orb for', 'mana'], ['why does the same tower cost more now', 'price'], ['do i get my gold back if i sell', 'sell'], ['why did my tower stop firing', 'silent'],
   ['why do they have a glowing shield, how do i break it', 'ward'], ['what are evolutions and how do i get one', 'evolution'], ['which elements work together', 'combos'], ['where does this keystone go', 'keystone|socket'],
-  ['how many waves until i win', 'win'], ['what does levelling give me, when do i choose a path', 'level'], ['what do ascension and pacts do', 'ascension|pact'], ['is my game saved if i quit', 'save'], ['how do i beat the warlord', 'foe:boss'], ['marks on his bar', 'foe:boss'],
+  ['how many waves until i win', 'win'], ['what does levelling give me, when do i choose a path', 'level'], ['what do ascension and pacts do', 'heat'], ['is my game saved if i quit', 'save'], ['how do i beat the warlord', 'foe:boss'], ['marks on his bar', 'foe:boss'],
   // one or two words, slips and old names
   ['slow', 'chill|el:frost'], ['sell', 'sell'], ['flying', 'flyer'], ['health', 'integrity|mend'], ['money', 'goldcoin'], ['camera', 'camera'], ['rotate', 'camera'], ['armor', 'armour'], ['immune', 'resist|gear'], ['poison', 'el:poison|venom'],
   ['gatlng', 'part:delivery:bolt'], ['barricad', 'palisade'], ['keystne', 'keystone'], ['lightnig', 'el:lightning'], ['satchel', 'satchel'], ['absolute zero', 'ab:zero'], ['reforge', 'forge'], ['merge towers', 'graft'], ['upgrade', 'level'], ['yellow ring', 'spec'],
-  ['pause', 'speed'], ['shortcuts', 'keys'], ['refund', 'sell'], ['fog', 'steam'], ['wall', 'palisade'], ['soldiers', 'militia'], ['black hole', 'blackhole|ab:singularity'], ['cliff', 'chasm'], ['difficulty', 'ascension|pact|heat|menace'], ['boss', 'foe:boss'],
+  ['pause', 'speed'], ['shortcuts', 'keys'], ['refund', 'sell'], ['fog', 'steam'], ['wall', 'palisade'], ['soldiers', 'militia'], ['black hole', 'blackhole|ab:singularity'], ['cliff', 'chasm'], ['difficulty', 'heat|menace'], ['boss', 'foe:boss'],
 ];
 describe('search', () => {
   it('finds the page for every question among the first three', () => {

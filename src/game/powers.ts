@@ -2,7 +2,7 @@
 // what area it would land. The bar, the battlefield preview, the input and the tests all ask here, so they cannot disagree.
 import type { Game } from './game';
 import type { Ability } from './run';
-import { pactEffects } from './meta';
+import { runRules } from './meta';
 import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, canBuild, floorAt, heightAt, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
@@ -61,7 +61,7 @@ export function powerState(g: Game, id: PowerId): PowerState {
     case 'barricade': return w.barricades.length >= MAX_WALLS ? block(`All ${MAX_WALLS} barricades are standing`, 'max') : pay(g.barricadeCost(), 'gold', w.gold);
     case 'post': return w.posts.length >= MAX_POSTS ? block(`All ${MAX_POSTS} militia posts are manned`, 'max') : pay(g.postCost(), 'gold', w.gold);
     case 'smelter':
-      if (pactEffects(r.pacts).noSmelter) return block('Forbidden by the Cold Furnace pact', 'banned');
+      if (runRules(r).noSmelter) return block('Forbidden: Cold Furnace', 'banned');
       return w.smelters.length >= MAX_SMELTERS ? block(`All ${MAX_SMELTERS} smelters are built`, 'max') : pay(g.smelterCost(), 'gold', w.gold);
     case 'absorb':
       if (r.banned.includes('act:graft')) return block('Forbidden by the Purist’s Creed', 'banned');

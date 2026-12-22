@@ -14,15 +14,16 @@ import { MENACE, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
 import { COPY_STEP, INTEREST, INTEREST_MAX, MEND, MOVE_SHARE, SELL_SHARE, type Game } from '../game/game';
 import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS } from '../game/powers';
 import { MOD_STEP } from '../sim/recipe';
-import { ABILITIES, EVOLUTIONS, MAX_ASCENSION, RELICS, metaCost } from '../game/run';
+import { DANGER_ESSENCE, MAX_DANGER } from '../game/danger';
+import { ABILITIES, EVOLUTIONS, RELICS, metaCost } from '../game/run';
 import { AFFIX_ICON, AFFIX_TEXT } from '../game/inspect';
-import { HEAT_ESSENCE, MASTERS, heatOf } from '../game/meta';
+import { MASTERS } from '../game/meta';
 import { KEYWORDS, ELEMENT_GUIDE, partLine } from './forge-explain';
 
 /** what the player has right now: read from the running game by liveOf() */
 export interface Live {
   gold: number; mana: number; manaMax: number; lives: number; maxLives: number; essence: number;
-  greed: number; menace: number; wave: number; act: number; ascension: number; heat: number;
+  greed: number; menace: number; wave: number; act: number; danger: number;
   smelters: number; smelterIncome: number; smelterCost: number; militia: number; militiaCost: number; palisades: number; palisadeCost: number;
   graftCost: number; mutateCost: number; rerollCost: number;
   relics: number; laws: number; keystones: number; evolutions: number; canSpecialise: number;
@@ -222,12 +223,10 @@ const HAND: Term[] = [
   }),
 
   // ---- between runs
-  t('foundry', 'The Foundry', 'The Foundry|Foundry', 'Between runs', 'foundry', C.meta, 'Your home between runs: spend Essence on starting runes and Keepsakes, choose a Master and Pacts.'),
+  t('foundry', 'The Foundry', 'The Foundry|Foundry', 'Between runs', 'foundry', C.meta, 'Your home between runs: spend Essence on starting runes and Keepsakes, choose a Master.'),
   t('master', 'Master', 'Master|Masters|Foundry Masters', 'Between runs', 'forge', C.meta, 'Who leads the run. Each Master starts with other runes and blueprints and has a rule of their own. Won by completing Goals.'),
   t('keepsake', 'Keepsake', 'Keepsake|Keepsakes', 'Between runs', 'dice', C.meta, 'Bought once with Essence, taken into a run: it changes one rule in your favour.'),
-  t('pact', 'Pact', 'Pact|Pacts|Pacts of Ruin|Pact board', 'Between runs', 'ascension', C.meta, `A hardship you choose before a run. Each adds Danger, and each point of Danger pays ${pct(HEAT_ESSENCE)} more Essence.`),
-  t('heat', 'Danger', 'Danger', 'Between runs', 'ascension', C.meta, `How hard your Pacts make the run. Each point pays ${pct(HEAT_ESSENCE)} more Essence, and some Goals ask for it.`, (l) => `This run: ${l.heat}.`),
-  t('ascension', 'Ascension', 'Ascension|Ascensions|Ascension tiers', 'Between runs', 'ascension', C.meta, `${MAX_ASCENSION} harder versions of the game, each adding one more hardship to those before it. Win a run to open the next. Each pays 20% more Essence.`, (l) => l.ascension ? `This run: ${l.ascension}.` : ''),
+  t('heat', 'Danger', 'Danger', 'Between runs', 'ascension', C.meta, `How hard a run is, from 0 to ${MAX_DANGER}. You choose it before the run. Each step adds one hardship and pays ${pct(DANGER_ESSENCE)} more Essence.`, (l) => l.danger ? `This run: ${l.danger}.` : ''),
   t('goal', 'Goal', 'Goal|Goals', 'Between runs', 'achievement', C.meta, 'A task that opens new runes, Keystones, Masters or rules. It counts even when you lose the run.'),
   t('sealed', 'Sealed', 'sealed|unseals|unsealed|unseal', 'Between runs', 'lock', C.meta, 'Not in the game yet: it cannot turn up on a card until you complete its Goal.'),
   t('chronicle', 'Chronicle', 'Chronicle', 'Between runs', 'codex', C.meta, 'The story of the Foundry. One page opens each time a run ends.'),
@@ -328,7 +327,7 @@ export function liveOf(g: Game): Live | null {
   if (!r || !w) return null;
   return {
     gold: w.gold, mana: r.mana, manaMax: 300, lives: w.lives, maxLives: w.maxLives, essence: g.meta.essence,
-    greed: r.greed, menace: r.menace, wave: r.wave, act: g.act, ascension: r.ascension, heat: heatOf(r.pacts),
+    greed: r.greed, menace: r.menace, wave: r.wave, act: g.act, danger: r.danger,
     smelters: w.smelters.length, smelterIncome: g.smelterIncome(), smelterCost: g.smelterCost(), militia: w.posts.length, militiaCost: g.postCost(), palisades: w.barricades.length, palisadeCost: g.barricadeCost(),
     graftCost: g.graftCost(), mutateCost: g.mutateCost(), rerollCost: g.rerollCost(),
     relics: r.relics.length, laws: r.laws.length, keystones: Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), evolutions: g.meta.evolutions.length,

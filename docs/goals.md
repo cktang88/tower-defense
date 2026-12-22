@@ -25,7 +25,7 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | Goal | Counts | I | II | III | IV | V |
 |---|---|---|---|---|---|---|
 | **Hold the Line**: Clear n waves | all runs | 5: The Pyrewright **(tool)** | 25: Sky Anchor **(tool)** | 50: Gatekeeper | 100: Night-Watch Banner | 200: The Wall |
-| **Warlord’s Bane**: Slay n Warlords | all runs | 1: Pacts of Ruin **(tool)** | 5: Singularity **(tool)** | 10: Siege Mentality **(tool)** | 20: Kingslayer | 40: Bloodsteel Towers |
+| **Warlord’s Bane**: Slay n Warlords | all runs | 1: Danger **(tool)** | 5: Singularity **(tool)** | 10: Siege Mentality **(tool)** | 20: Kingslayer | 40: Bloodsteel Towers |
 | **Mad Engineer**: Find n combinations (Evolutions and what towers do together, see `src/game/combos.ts`) | all runs | 1: Resonance Crystal **(tool)** | 3: Mitosis **(tool)** | 6: The Tinkerer **(tool)** | 12: Mad Engineer | all 35: Verdigris Towers |
 | **The Hoard**: Earn n gold | all runs | 12,000: The First Ledger | 30,000: Midas Ingot **(tool)** | 60,000: The Usurer **(tool)** | 125,000: Hoarder | 250,000: Dragon of the Foundry |
 | **Gravedigger**: Slay n enemies | all runs | 25,000: What the Diggers Sing | 60,000: Familiar Kiln **(tool)** | 125,000: Brood Law **(tool)** | 250,000: Gravedigger | 500,000: Bone Banner |
@@ -39,9 +39,9 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | **Not One Step**: Clear n waves in a row without losing a life | best run | 5: 20 Essence | 9: The Quiet Week | 13: 40 Essence | 17: Untouched | 21: Dawnwatch Banner |
 | **Stonebearer**: Take n Keystones | all runs | 5: On the Setting of Keystones | 12: 30 Essence | 25: 40 Essence | 50: Keeper of Keystones | 100: Runesteel Towers |
 | **Many Hands**: Hold the first act as n different Masters | all runs | 2: Purist’s Creed **(tool)** | 3: Keystone Crucible **(tool)** | 4: The Seven Coats | 5: 50 Essence | 7: Many-Faced |
-| **Glutton for Ruin**: Hold the first act at Danger n or more | best run | 1: 20 Essence | 3: Second Keepsake **(tool)** | 5: Glutton for Ruin | 8: Ashen Banner | 11: Gladly Doomed |
-| **The Last Wave**: Win n runs | all runs | 1: Ascension | 2: 40 Essence | 4: Cataclysm’s End | 8: 80 Essence | 16: Gilded Towers |
-| **The Long Climb**: Win at Ascension n | best run | 1: 40 Essence | 2: Climber | 4: Starmetal Towers | 7: 100 Essence | 10: Above the Clouds |
+| **Glutton for Ruin**: Hold the first act at Danger n or more | best run | 1: Spring Plate **(tool)** | 2: Second Keepsake **(tool)** | 4: Glutton for Ruin | 8: Ashen Banner | 16: Gladly Doomed |
+| **The Last Wave**: Win n runs | all runs | 1: The Morning After | 2: 40 Essence | 4: Cataclysm’s End | 8: 80 Essence | 16: Gilded Towers |
+| **The Long Climb**: Win at Danger n or more | best run | 1: 40 Essence | 2: Climber | 4: Starmetal Towers | 8: 100 Essence | 16: Above the Clouds |
 
 ## Feats
 | Feat | What | Gives |

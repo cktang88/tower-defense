@@ -30,6 +30,7 @@ import { forgeAct, forgeHTML, forgeKey, openForge, previewRecipe, unchanged, typ
 import './air.css';
 import { endHTML } from './end';
 import './end.css';
+import './danger.css';
 import './goals.css';
 import { WordTips } from './gloss-tip';
 import { forgeTip, gloss, glossed } from './glossary';
@@ -37,7 +38,9 @@ import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { partLine, rateText, inertReason, whenInertReason, KEYWORDS, together } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
-import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
+import { chooseDanger } from '../game/meta';
+import { dangerHTML } from './danger';
+import { dailySeed, EVENTS, ROADS, saveMeta } from '../game/run';
 import { roadName } from '../sim/map';
 import { RELIC_BY_ID, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, CAT_LABEL, partCategory } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo } from '../sim/waves';
@@ -485,10 +488,6 @@ export class UI {
         ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue <small>Wave ${g.savedWorld()?.wave ?? 1}</small></button>` : ''}
         ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>`}
         ${met(m, 'foundry') ? menuLoadoutHTML(g) : ''}
-        ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
-          <button class="btn small" data-act="asc" data-arg="-1">−</button>
-          <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
-          <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
         ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Ten short battles that show one tool each, all open">${icon('road-ember')} The road <small>${roadSoFar(m)}</small></button>`}
         ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${new Date(daily.key).toLocaleDateString('en', { day: 'numeric', month: 'long', timeZone: 'UTC' })}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
@@ -506,7 +505,7 @@ export class UI {
     const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${ASSET_ROOT}assets/ui/maps/map-${m.id}.webp') 1x, url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
       m.name, MAP_LINES[m.id] ?? '', m.blurb, `${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
     return `<div class="panel mapscreen" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
-      <h1>Choose the Battlefield</h1>
+      <h1>Choose the Battlefield</h1>${dangerHTML(this.game.meta)}
       <div class="mapgrid">${maps}${card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'Let the dice decide', 'The seed picks the battlefield.', '')}</div></div>`;
   }
 
@@ -562,10 +561,10 @@ export class UI {
       case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
       case 'enddetails': this.endDetails = !this.endDetails; break;
-      case 'nextasc': g.meta.asc = g.meta.ascension; st.screen = 'maps'; break;
+      case 'nextdanger': chooseDanger(g.meta, g.run.danger + 1); saveMeta(g.meta); st.screen = 'maps'; break;
       case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined, layout: g.run.daily ? undefined : g.run.layout }); break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
-      case 'asc': g.meta.asc = Math.max(0, Math.min(g.meta.ascension, MAX_ASCENSION, g.meta.asc + Number(arg))); break;
+      case 'danger': chooseDanger(g.meta, Number(arg)); saveMeta(g.meta); break;
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;
       case 'tomenu': this.leave(); break;
       case 'play': if (wonWith(g.meta, LEVELS[0].id) === undefined) { st.screen = 'game'; this.onStart?.({ level: LEVELS[0].id }); } else { campaign.at = ''; this.from = 'menu'; st.screen = 'campaign'; } break;
