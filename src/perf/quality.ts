@@ -3,7 +3,7 @@ import type * as THREE from 'three/webgpu';
 import type { Engine } from '../render/engine';
 import type { FxRenderer } from '../render/fx';
 import type { HordeRenderer } from '../render/horde';
-import { LOD2_SIZE_PER_100M } from '../render/horde/HordeRenderer';
+import { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/HordeRenderer';
 import { perf, HITCH_MS } from './monitor';
 import { Governor, LOAD, PICTURE, ShadowBeat, type QualityId } from './governor';
 
@@ -30,7 +30,7 @@ export class Quality {
     const { engine, horde, fx } = this.o, p = PICTURE[this.governor.picture], l = LOAD[this.governor.load];
     engine.setScale(p.scale);
     engine.post?.setAO(p.ao);
-    horde.farSize = LOD2_SIZE_PER_100M * l.far;
+    horde.farSize = LOD2_SIZE_PER_100M * l.far; horde.quadSize = QUAD_SIZE_PER_100M * l.far;
     fx.detail = l.particles;
   }
 

@@ -21,6 +21,8 @@ export interface UnitSink {
   unit(v: ElementView, i: number, x: number, y: number, z: number, yaw: number, H: number, R: number, dist: number): void;
   /** a live foe out of view: keep track of it without drawing, so coming into view sets nothing off */
   hidden?(v: ElementView, i: number): void;
+  /** does this foe carry a sign that has to show at any distance (gear, loot, fury, rewound, grounded)? */
+  marked?(v: ElementView, i: number): boolean;
   /** a dead foe whose body must not be drawn (it shattered) */
   gone(i: number): boolean;
 }
@@ -60,6 +62,7 @@ export class ElementUnits implements UnitSink {
     for (const [i, c] of this.censers) if (c.f !== this.frame) { this.censers.delete(i); if (!v.eAlive[i]) this.moments.smokeFalls(c.x, c.y, c.z); }
   }
 
+  marked(v: ElementView, i: number): boolean { return (v.eTrait?.[i] ?? 0) > 0 || (v.eCarry?.[i] ?? 0) > 0 || (v.eFury?.[i] ?? 0) > 0 || (v.eRewound?.[i] ?? 0) > 0 || (v.eGround?.[i] ?? 0) > 0; }
   hidden(v: ElementView, i: number): void {
     if (v.eFrozen[i] > 0) { this.iceAge[i] += this.dt; this.inIce[i] = v.eStatue?.[i] && v.eFrozen[i] > 0.12 ? 1 : 0; } else this.iceAge[i] = this.inIce[i] = 0;
     this.yaw[i] = v.eYaw[i];

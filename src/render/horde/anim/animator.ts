@@ -51,7 +51,8 @@ export class HordeAnimator {
   readonly lod = new Uint8Array(MAX_ENEMIES);
 
   private types: (TypeAnim | null)[] = ENEMY_TYPES.map(() => null);
-  private phase = new Float32Array(MAX_ENEMIES);
+  /** place in the walk cycle, 0..1 */
+  readonly phase = new Float32Array(MAX_ENEMIES);
   private run = new Float32Array(MAX_ENEMIES);
   private speed = new Float32Array(MAX_ENEMIES);
   private rate = new Float32Array(MAX_ENEMIES); // cycles/s at the last full update

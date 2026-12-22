@@ -16,6 +16,7 @@ import { StatusFx } from './statusfx';
 import { crowd } from './crowd';
 import { ViewCull } from './cull';
 import { WardRings } from './wards';
+import { Impostors } from './impostor';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -51,8 +52,10 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
 
-/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 24 px tall on a 1080-line screen */
-export const LOD2_SIZE_PER_100M = 1.55;
+/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 38 px tall on a 1080-line screen */
+export const LOD2_SIZE_PER_100M = 2.4;
+/** and one quad instead of a mesh below this: about 31 px (impostor.ts) */
+export const QUAD_SIZE_PER_100M = 2;
 
 /**
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
@@ -95,9 +98,12 @@ export class HordeRenderer {
   private anim: { tex: THREE.Texture[] } | null = null;
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
-  readonly lodCount = [0, 0, 0];
+  readonly lodCount = [0, 0, 0, 0];
   /** where the far mesh takes over (quality settings may raise it) */
   farSize = LOD2_SIZE_PER_100M;
+  quadSize = QUAD_SIZE_PER_100M;
+  /** the zoomed-out crowd: one quad per foe, one draw for all */
+  readonly far = new Impostors();
   /** last frame: foes skipped because no camera could see them */
   culled = 0;
   private readonly cull = new ViewCull();
@@ -169,7 +175,7 @@ export class HordeRenderer {
     (this.dust.mesh.material as THREE.Material).side = THREE.DoubleSide;
     (this.dust.mesh.material as THREE.Material).forceSinglePass = true;
     this.dust.mesh.renderOrder = 1;
-    for (const p of [this.blobs, this.mound, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
+    for (const p of [this.blobs, this.mound, this.shield, this.bars, this.dust, this.status.pool, this.far.pool]) this.group.add(p.mesh);
     engine.scene.add(this.group);
     if (opts.assets !== false && !opts.lazy && typeof fetch === 'function') {
       const kinds = ENEMY_TYPES.map((d) => d.kind).filter((k) => this.sculptKinds.has(k));
@@ -231,6 +237,7 @@ export class HordeRenderer {
       return pool;
     });
     this.skinGeo[t] = md.lods[Math.min(1, md.lods.length - 1)].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
+    if (md.lods.length > 1) this.far.add(t, m, md.lods[1].geom, tex, ta.clips.walk, md.height);
     const body = this.bodyOf[t];
     if (body) { body.count = 0; body.commit(); }
     this.skinned = true;
@@ -362,7 +369,8 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
-    this.lodCount[0] = this.lodCount[1] = this.lodCount[2] = 0;
+    this.lodCount.fill(0);
+    if (typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); this.far.light(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     // gate assault weight (also drives the animator's attack state)
@@ -427,6 +435,25 @@ export class HordeRenderer {
         a[q] = x; a[q + 1] = y; a[q + 2] = z; a[q + 3] = yaw;
         a[q + 4] = m.radius * 0.95 * sc; a[q + 5] = 0; a[q + 6] = this.seed[i] * 20; a[q + 7] = 0;
         continue;
+      }
+
+      // zoomed out: one quad, and only the signs that matter at that size
+      if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
+        const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
+        const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
+        if (Hh * 100 < this.quadSize * dist && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
+          this.lodCount[3]++;
+          an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
+          if (!alive) continue;
+          if (m.spec.hover === 0) crowd.add(x, z);
+          if (t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
+            const B = this.blobs.data, q = this.blobs.count++ * 8;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0; B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
+          }
+          if (st.active(v, i)) st.consider(i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist);
+          if (this.elements) { if (frozen || this.elements.marked?.(v, i)) this.elements.unit(v, i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist); else this.elements.hidden?.(v, i); }
+          continue;
+        }
       }
 
       // body: skinned LOD pick by projected size, else the procedural pool
@@ -517,6 +544,7 @@ export class HordeRenderer {
     for (const p of this.bodies) p.commit();
     for (const l of this.skin) for (const p of l) p.commit();
     for (const c of this.closeUps.values()) c?.pool.commit();
+    this.far.pool.commit();
     this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
   }
 
@@ -552,7 +580,7 @@ export class HordeRenderer {
   dispose(): void {
     this.engine.scene.remove(this.group);
     for (const c of this.closeUps.values()) if (c) this.freeCloseUp(c);
-    this.closeUps.clear();
+    this.closeUps.clear(); this.far.dispose();
     for (const p of [...this.bodies, ...this.skin.flat(), this.shield, this.mound, this.bars, this.blobs, this.dust, this.status.pool]) {
       (p.mesh.material as THREE.Material).dispose();
       p.mesh.geometry.dispose();

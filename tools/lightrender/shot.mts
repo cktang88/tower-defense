@@ -24,13 +24,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 // above 1 clips, and bright greens and reds bleach differently from the game
 const ACES = !!process.env.LR_ACES && process.env.LR_ACES !== '0';
 const rt = new THREE.RenderTarget(W, H, { type: ACES ? THREE.HalfFloatType : THREE.UnsignedByteType });
-const list: { t: number; before?: (t: number) => void }[] = frames ?? [{ t: 0 }];
+const list: { t: number; before?: (t: number, renderer?: unknown) => void }[] = frames ?? [{ t: 0 }];
 const png = new PNG({ width: W * list.length, height: H });
 // render targets hold linear colour (no output transform): encode to sRGB on readback
 const SRGB = new Uint8Array(256).map((_, i) => { const v = i / 255; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
 const t0 = performance.now();
 for (let f = 0; f < list.length; f++) {
-  list[f].before?.(list[f].t);
+  list[f].before?.(list[f].t, renderer);
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
   const px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H) as Uint8Array | Uint16Array;

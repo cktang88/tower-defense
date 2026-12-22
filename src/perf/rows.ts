@@ -20,7 +20,7 @@ export function mountRows(o: { game: Game; engine: Engine; horde: HordeRenderer;
   });
   perfRow(() => {
     const i = r.info.render, l = horde.lodCount, c = r.domElement;
-    return `${game.world.aliveCount} foes (drawn ${l[0]} near, ${l[1]} crowd, ${l[2]} far; ${horde.culled} out of view) · ${i.drawCalls} draw calls · ${(i.triangles / 1e6).toFixed(2)}M triangles · ${c.width}x${c.height}`;
+    return `${game.world.aliveCount} foes (drawn ${l[0]} near, ${l[1]} crowd, ${l[2]} far, ${l[3]} as quads; ${horde.culled} out of view) · ${i.drawCalls} draw calls · ${(i.triangles / 1e6).toFixed(2)}M triangles · ${c.width}x${c.height}`;
   });
   perfRow(() => `Quality ${o.quality.governor.label}`);
   perfRow(() => {

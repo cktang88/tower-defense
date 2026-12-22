@@ -6,7 +6,8 @@
 //   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
 //   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
 //   PIPES=1      names every shader as it is built (after frame 0 each one is a hitch)
-//   DRAWS=1      lists what is drawn
+//   DRAWS=1|2    what is drawn at zoom 62, 120 and 200: draw calls and triangles (SHADOWS=1 adds the shadow pass)
+//   ZOOM=200     holds the camera there instead of flying about
 //   ALLOC=1      lists the top allocation sites          HP=40     foe health multiplier (keeps the crowd up)
 // "cpu" is this thread's own time (the mean to trust on a busy machine); the other columns are wall-clock and include
 // whatever else the machine was doing.
@@ -89,6 +90,14 @@ for (const wave of waves) {
   };
   const s = new Session(); s.connect();
   let t = 0, cam = 0, acc = 0;
+  const camAt = [0, 0];
+  /** hold the camera over the thickest part of the crowd */
+  const aim = (z: number) => {
+    const c = new Map<number, [number, number, number]>(); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { const k = Math.floor(w.eX[i] / 12) * 1000 + Math.floor(w.eZ[i] / 12), q = c.get(k) ?? [0, 0, 0]; q[0]++; q[1] += w.eX[i]; q[2] += w.eZ[i]; c.set(k, q); }
+    let b = [1, 0, 0]; for (const q of c.values()) if (q[0] > b[0]) b = q;
+    const x = b[1] / b[0], z0 = b[2] / b[0]; camAt[0] = x; camAt[1] = z0;
+    camera.position.set(x, 1 + Math.sin(0.98) * z, z0 + Math.cos(0.98) * z); camera.lookAt(x, 1, z0); camera.updateMatrixWorld();
+  };
   const TGT = map.paths[1].pts, dt = 1 / 60;
   const WARM = 60;
   for (let f = -WARM; f < FRAMES; f++) {
@@ -109,6 +118,7 @@ for (const wave of waves) {
     const k = (Math.sin(cam * 0.5) * 0.5 + 0.5) * (TGT.length / 2 - 2) | 0, tx = TGT[k * 2], tz = TGT[k * 2 + 1], dist = 77 + Math.sin(cam * 1.3) * 32, yaw = cam * 0.4;
     camera.position.set(tx + Math.sin(yaw) * Math.cos(0.98) * dist, 1 + Math.sin(0.98) * dist, tz + Math.cos(yaw) * Math.cos(0.98) * dist);
     camera.lookAt(tx, 1, tz); camera.updateMatrixWorld();
+    if (process.env.ZOOM) aim(Number(process.env.ZOOM));
     time('horde (all foes)', () => { elements.beginFrame(dt, t); horde.update(w, dt, t); });
     time('towers', () => towers.sync(w.towers, dt, t));
     time('hero, walls, militia', () => { hero.update(w.hero, dt, t, false); pal.update(w, t); mil.update(w, t, camera); eco.update(w, t); });
@@ -128,11 +138,18 @@ for (const wave of waves) {
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
-  if (process.env.DRAWS) { // what the draw calls are
-    const by = new Map<string, number>(); const f = renderer.backend as any, d = f.draw;
-    f.draw = function (ro: any, info: any) { let o = ro.object, path = o.name || o.type; for (let q = o.parent; q && q.parent; q = q.parent) if (q.name) path = `${q.name}/${path}`; by.set(path, (by.get(path) ?? 0) + 1); return d.call(this, ro, info); };
-    renderer.render(scene, camera); f.draw = d;
-    for (const [k, v] of [...by].sort((x, y) => y[1] - x[1]).slice(0, 60)) console.log(`    ${String(v).padStart(4)} draws  ${k}`);
+  if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom
+    const f = renderer.backend as any, d = f.draw;
+    for (const z of [62, 120, 200]) {
+      const by = new Map<string, [number, number]>(); let writes = up.calls, bytes = up.bytes;
+      aim(z); for (let k = 0; k < 4; k++) { elements.beginFrame(dt, t); horde.update(w, dt, t); elements.update(w, wave, dt, []); env.setShadowFocus(camAt[0], camAt[1], z * 0.9); renderer.render(scene, camera); if (k === 2) { writes = up.calls; bytes = up.bytes; } if (k === 2) f.draw = function (ro: any, info: any) { let path = ro.object.name || ro.object.type; for (let q = ro.object.parent; q && q.parent; q = q.parent) if (q.name) path = `${q.name}/${path}`; if (ro.context.renderTarget?.name === 'shadow' || ro.material.isShadowPassMaterial || ro.camera.isOrthographicCamera) path = `SHADOW ${path}`; const c = by.get(path) ?? [0, 0], p = ro.getDrawParameters(); c[0]++; c[1] += p ? (p.vertexCount / 3) * p.instanceCount : 0; by.set(path, c); return d.call(this, ro, info); }; }
+      f.draw = d;
+      const all = [...by], sum = (l: typeof all) => l.reduce((s, [, c]) => [s[0] + c[0], s[1] + c[1]], [0, 0]), tot = sum(all);
+      console.log(`  ZOOM ${z}: ${tot[0]} draws, ${(tot[1] / 1e6).toFixed(2)}M triangles, ${up.calls - writes} writes, ${((up.bytes - bytes) / 1024).toFixed(0)} KiB; foes ${horde.lodCount.join(' / ')} out of view ${horde.culled}`);
+      const groups = new Map<string, [number, number]>(); for (const [k, c] of all) { const g = k.replace(/^(SHADOW )?([^/]+)\/?.*/, '$1$2'), q = groups.get(g) ?? [0, 0]; q[0] += c[0]; q[1] += c[1]; groups.set(g, q); }
+      for (const [k, c] of [...groups].sort((x, y) => y[1][1] - x[1][1])) console.log(`    ${String(c[0]).padStart(4)} draws ${(c[1] / 1000).toFixed(0).padStart(6)}k  ${k}`);
+      if (process.env.DRAWS === '2') for (const [k, c] of all.sort((x, y) => y[1][1] - x[1][1]).slice(0, 30)) console.log(`       ${String(c[0]).padStart(4)} draws ${(c[1] / 1000).toFixed(0).padStart(6)}k  ${k}`);
+    }
   }
   if (process.env.ALLOC) {
     const { profile } = await s.post('HeapProfiler.stopSampling'); const by = new Map<string, number>(); let all = 0;
