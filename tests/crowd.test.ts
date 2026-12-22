@@ -131,7 +131,7 @@ test('the same seed plays out the same, crowd and all', () => {
 
 test('a step leaves next to nothing for the garbage collector', () => {
   const w = field(true, 3);
-  w.beginWave(3, 19); w.waveNo = 19; launchWave(w, planWave(19, 3)); run(w, 30);
+  w.beginWave(3, 19); w.waveNo = 19; for (const s of [3, 4, 5]) launchWave(w, planWave(19, s)); run(w, 30); // one wave alone no longer packs 3,000
   assert.ok(w.aliveCount > 3000);
   for (let k = 0; k < 200; k++) w.crowd.step(DT); // let it compile
   let least = Infinity; // a collection in between makes a sample negative: skip those

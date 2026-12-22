@@ -20,6 +20,8 @@ export interface WavePlan {
   hpMul: number;
   /** extra hp for ogres and champions: part of the crowd discount handed back */
   heavyMul: number;
+  /** bodies of the full horde each foe stands for (thinOf) */
+  thin: number;
   goldMul: number;
   label: string;
   elites: number;
@@ -88,17 +90,23 @@ const PLURAL: Record<EnemyKind, string> = {
 /** themed lanes by position in the act: 0 = all mixed, 1-2 = that many themed roads, 3 = every road, 'all' = one theme everywhere */
 const LANE_PATTERN: (number | 'all')[] = [0, 1, 2, 0, 'all', 2, 0];
 
-/**
- * Enemy count curve. Act 1 opens as a swarm (~70 bodies at wave 1, ~230 by the first boss), then the
- * curve rejoins the old 1.335x/wave climb ×1.1: ~300 at wave 8, ~1,700 at 14, ~12,800 at 21.
- * Endless keeps growing ×1.25/wave.
- */
-export function waveCount(n: number): number {
+/** the horde the health curve is written for: ×1.335 a wave to ~12,800 bodies at wave 21, ×1.25 beyond */
+function classicCount(n: number): number {
   const early = 1 + Math.max(0, 8 - n) / 7; // ×2.0 at wave 1, fading to ×1 at wave 8
   const base = 36 * Math.pow(1.335, Math.min(n, TOTAL_WAVES) - 1) * Math.max(1.1, early);
-  if (n <= TOTAL_WAVES) return Math.round(base);
-  return Math.round(base * Math.pow(1.25, n - TOTAL_WAVES));
+  return base * Math.pow(1.25, Math.max(0, n - TOTAL_WAVES));
 }
+/**
+ * Enemy count curve. Act 1 opens as a swarm (~70 bodies at wave 1, ~230 by the first boss), climbs ×1.335 a wave to
+ * ~2,250 at wave 15, then ×1.2 to ~6,700 at 21 and ×1.1 in endless. A road holds about 2,400 foes shoulder to
+ * shoulder; past that they only sink into each other, so late hordes grow in health instead (thinOf).
+ */
+export function waveCount(n: number): number {
+  return Math.round(classicCount(Math.min(n, FULL_ROAD)) * Math.pow(1.2, Math.max(0, Math.min(n, TOTAL_WAVES) - FULL_ROAD)) * Math.pow(1.1, Math.max(0, n - TOTAL_WAVES)));
+}
+const FULL_ROAD = 15;
+/** how many bodies of the classic horde each foe of wave n stands for: its share of the health, and of the mana */
+export const thinOf = (n: number) => Math.max(1, classicCount(n) / waveCount(n));
 
 const ROSTER: Record<number, [EnemyKind, number][]> = {
   1: [['goblin', 10], ['orc', 2], ['imp', 1.2], ['skeleton', 2], ['shaman', 0.25]],
@@ -108,7 +116,7 @@ const ROSTER: Record<number, [EnemyKind, number][]> = {
 
 const AFFIX_POOL = [AFFIX.shielded, AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten];
 
-const HEAVY_KEEP = 0.5; // share of the crowd discount (as an exponent) that ogres and champions do not take
+const HEAVY_KEEP = 0.25; // share of the crowd discount (as an exponent) that ogres and champions do not take
 const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
 /**
  * Per-enemy hp growth before the crowd discount: 1.11x/wave through act 1's opening, a steep
@@ -150,11 +158,12 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const inAct = ((n - 1) % WAVES_PER_ACT) + 1;
   const boss = n <= TOTAL_WAVES && inAct === WAVES_PER_ACT;
   let total = Math.round(waveCount(n) * (1 + greed * 0.25));
-  const roster = ROSTER[Math.min(3, act)];
+  // act 3's own heavies join over three waves: all at once they landed on top of the siege column and wave 15 ended sound runs
+  const roster = ROSTER[Math.min(3, act)].map(([k, w]): [EnemyKind, number] => [k, k === 'ogre' || k === 'juggernaut' ? w * Math.min(1, (n - 14) / 3) : w]);
   const weightSum = roster.reduce((s, r) => s + r[1], 0);
   const groups: WavePlan['groups'] = [];
   // seconds over which the wave arrives: tight early (a swarm, not a trickle), longer for the big hordes
-  const duration = 18 + Math.min(70, Math.sqrt(total) * 1.3);
+  const duration = 18 + Math.min(90, Math.sqrt(total) * 1.3);
   let elites = 0;
   // the main thrust: one road carries half of the horde, so an evenly spread defence springs a leak
   const main = Math.floor(rnd() * roads);
@@ -163,8 +172,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   // themed lanes: some roads carry one kind (~90%), the rest the mixed host; waves 1-2 and bosses stay mixed
   const pool = (Object.keys(LANE_THEMES) as LaneThemeId[]).filter((id) => LANE_THEMES[id].act <= act && !held.has(id) && ((id !== 'iron' && id !== 'wall') || n >= 5));
   const pick = () => pool[Math.floor(rnd() * pool.length)];
-  // surge waves (2nd and 5th of each act) bring well over the curve's bodies
-  const surge = inAct % 3 === 2 && !boss ? 1.7 : 1;
+  // surge waves (2nd and 5th of each act) bring well over the curve's bodies; act 3's roads have no room left for it
+  const surge = inAct % 3 === 2 && !boss ? (act >= 3 ? 1.15 : 1.7) : 1;
   const pattern = n <= 2 || boss ? 0 : act >= 2 && inAct === 4 ? 3 : LANE_PATTERN[inAct - 1];
   const laneTheme: (LaneThemeId | null)[] = new Array(roads).fill(null);
   const allRoads = laneTheme.map((_, p) => p);
@@ -201,7 +210,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const tSum = theme ? Object.values(theme.kinds).reduce((a, b) => a + b, 0) : 0;
     const themeHeft = theme ? (Object.entries(theme.kinds) as [EnemyKind, number][]).reduce((s, [k, w]) => s + heft(w, k), 0) / tSum : 1;
     // act 1's sturdier themes run half again as full, or a column of brutes would be a handful of bodies
-    const even = Math.min(1.6, mixedHeft / themeHeft) * (act === 1 && themeHeft > mixedHeft ? 1.5 : 1);
+    const even = Math.min(act >= 3 ? 1.15 : 1.6, mixedHeft / themeHeft) * (act === 1 && themeHeft > mixedHeft ? 1.5 : 1);
     const kinds = new Set<EnemyKind>([...roster.map((r) => r[0]), ...(theme ? (Object.keys(theme.kinds) as EnemyKind[]) : [])]);
     for (const kind of kinds) {
       const rw = (roster.find((r) => r[0] === kind)?.[1] ?? 0) / weightSum;
@@ -299,10 +308,11 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
-  const crowd = Math.pow(waveCount(n) / waveCount(1), 0.42);
-  const hpMul = hpGrowth(n) / crowd;
+  const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
+  const hpMul = (hpGrowth(n) / crowd) * thin;
   // a champion is no crowd: with the full discount (÷8.8 by wave 21) splash meant for goblins killed it too
-  const heavyMul = Math.pow(crowd, HEAVY_KEEP);
+  // and they are as many as ever, so thinning the crowd does not thicken them
+  const heavyMul = Math.pow(crowd, HEAVY_KEEP) / thin;
   // income per wave grows roughly linearly; per-kill gold shrinks as hordes swell
   const baseGold = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
   const goldMul = (110 + n * 34) / Math.max(1, baseGold);
@@ -314,7 +324,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
-  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, goldMul, label, elites, lanes };
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes };
   refreshLanes(plan);
   return plan;
 }
@@ -372,7 +382,7 @@ export function launchWave(world: World, plan: WavePlan) {
     const type = ENEMY_INDEX[g.kind];
     // juggernauts and warlords have their own per-act multiplier instead
     const heavy = g.hpMul === undefined && g.kind !== 'juggernaut' && (g.kind === 'ogre' || (g.affix & AFFIX.champion) !== 0);
-    const hp = (g.hpMul ?? plan.hpMul) * (heavy ? plan.heavyMul : 1) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
+    const hp = (g.hpMul ?? plan.hpMul) * (heavy ? plan.heavyMul : g.kind === 'juggernaut' && g.hpMul === undefined ? 1 / plan.thin : 1) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
     for (let k = 0; k < g.count; k++) {
       orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: hp });
     }

@@ -766,7 +766,7 @@ export class Game {
       r.keystoneFinds++;
       this.toast(r.keystoneFinds > 1 ? `${r.keystoneFinds} Keystones found — choose after the wave` : 'Keystone found — choose one after the wave', 'epic', 3, 'keystone');
     }
-    r.mana = Math.min(300, r.mana + (kills * 0.12 + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
+    r.mana = Math.min(300, r.mana + (kills * 0.12 * (r.plan.thin ?? 1) + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
       if (this.world.lives <= 0) { r.phase = 'defeat'; this.endRun(false); this.emit(); return; }

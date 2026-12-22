@@ -60,7 +60,8 @@ test('wave curve escalates to thousands', () => {
   // act 1 opens as a swarm (~70 bodies), not a trickle, but wave 1 must stay beatable with one tower
   assert.ok(waveCount(1) >= 60 && waveCount(1) < 90);
   assert.ok(waveCount(10) > 300);
-  assert.ok(waveCount(21) > 8000);
+  assert.ok(waveCount(21) > 6000); // a road holds ~2,400 at once: late hordes grow in health
+  for (let n = 2; n <= 30; n++) assert.ok(waveCount(n) > waveCount(n - 1), `wave ${n} is bigger than the last`);
 });
 
 test('towers kill goblins and enemies march to the fortress', () => {
