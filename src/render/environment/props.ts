@@ -88,7 +88,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: S.id === 'frost' ? 0.5 : 0.7, instanced: true, rough: 0.95 });
   mats.push(matStone, matWood, matFoliage);
   // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
-  const matObsidian = propMaterial(S, { grain: 0.25, instanced: true, rough: 0.22, coverage: 0.15, emberCracks: true, metal: 0.1 });
+  const matObsidian = propMaterial(S, { instanced: true, rough: 0.55, coverage: 0.5, emberCracks: true, scan: { id: 'Rock023', size: 3.4, contrast: 0.95 } }); // smooth and shiny they looked like plastic cones
   const matCharred = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.6, instanced: true, rough: 0.9, emberCracks: true });
   mats.push(matObsidian, matCharred);
 
