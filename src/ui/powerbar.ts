@@ -51,7 +51,7 @@ export function handTag(g: Game, h: Hand, towerName: (i: number) => string, full
   const tag = (ico: string, name: string, does: string, price = 0, many = false) => `<div class="inhand">${icon(ico)}<span><b>${esc(name)}</b>${price ? ` <i class="coin"></i>${price}` : ''}${full ? `<br>${does[0].toUpperCase()}${does.slice(1)}, right-click to cancel${many ? '<br><kbd>Shift</kbd> for several' : ''}` : ''}</span></div>`;
   if (h.arming) { const p = POWER[h.arming], s = powerState(g, h.arming); return tag(ICON[h.arming], p.name, p.id === 'absorb' ? 'Click the tower that stays' : p.does, s.coin === 'gold' ? s.price : 0, !!p.many); }
   if (h.grafting !== null) return tag('absorb', 'Absorb', 'Click the tower it takes in', g.graftCost()).replace('to cancel', 'to step back');
-  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), b.delivery === 'boulder' ? 'click open ground, <kbd>T</kbd> to send its boulders another way' : 'click open ground', g.towerPrice(b), true) : ''; }
+  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), b.delivery === 'boulder' ? 'click open ground, <kbd>T</kbd> to send its boulders another way' : b.delivery === 'spring' ? 'click open ground beside a road, <kbd>T</kbd> to turn the way it throws' : 'click open ground', g.towerPrice(b), true) : ''; }
   const m = h.moving != null ? g.world.towerById(h.moving) : undefined;
   if (m) return tag('d-' + m.recipe.delivery, 'Move tower', 'click open ground', g.moveCost(m));
   return '';

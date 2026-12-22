@@ -19,12 +19,12 @@ import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, GUN_STEEL, G
 export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
 export interface AnimSpec {
   /** load: gone after a shot, then slides forward by `amp` until the next one is ready */
-  kind: 'spin' | 'bob' | 'stamp' | 'pulse' | 'load';
+  kind: 'spin' | 'bob' | 'stamp' | 'pulse' | 'load' | 'swing' | 'draw';
   axis?: THREE.Vector3;
   speed?: number; // rad/s (spin) or Hz (bob)
   fire?: number; // extra speed while firing
   amp?: number;
-  /** load: how much higher (or lower) it starts */
+  /** load: how much higher (or lower) it starts; swing: angle about x once loaded (`amp`: after the shot); draw: height once loaded (`amp`: after the shot) */
   rise?: number;
   phase?: number;
   wind?: number; // spin: extra speed at full barrel wind-up (Spin-Up, Tower.spin)
@@ -413,6 +413,66 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     d.parts.push({ geo: g.build(), parent: 'head', pos: v3(0, 0.95 + big, -0.05), anim: { kind: 'load', amp: 2.4, rise: -1.1 }, shadow: true });
     d.muzzle.set(0, 1.2, 2.3); d.muzzleParent = 'head';
     d.crown = v3(0, Y + 0.6, -0.15); d.crownParent = 'head';
+    d.height = c.bodyTop + 4.6; d.footprint = 1.8;
+  },
+  // Spring Plate: the counterweight that drives the plate on the road. A stone in an iron cage hangs high on a great beam; when the plate goes off it
+  // comes down, the other end flies up and tears at the chain. A winch hauls the weight up again.
+  spring(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.8, 4), h = 0.4, top = y0 + h, W = 2.7;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      stoneWall(b, T(Math.sin(a) * W / 2, y0, Math.cos(a) * W / 2, 0, a), { len: W, h, thick: 0.45, courses: 1, stone: s.stone, stone2: s.stone2, faces: 1 });
+      b.add(chamferBox(0.42, h + 0.2, 0.42, 0.08), T(Math.sin(a + Math.PI / 4) * W * 0.7, y0 + h / 2, Math.cos(a + Math.PI / 4) * W * 0.7, 0, a), ironP);
+    }
+    b.add(chamferBox(W + 0.2, 0.14, W + 0.2, 0.05), T(0, top + 0.07, 0), stoneP(s, true));
+    c.bodyR = 1.35; c.bodyTop = top + 0.12;
+    d.headPos.set(0, top + 0.14, 0); d.headScale = 0.9;
+    const H = c.head!, Y = 3.5;
+    H.add(cyl(1.5, 1.6, 0.14, 24), T(0, 0.07, 0), tableP);
+    bands(H, 1.55, 0.12, trimP(s), 18);
+    // two trestles of heavy timber, braced, with the axle in iron shoes on top
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        H.add(chamferBox(0.32, 3.7, 0.34, 0.05), T(sx * 0.98, Y / 2, sz * 0.62, sz * -0.32, 0, sx * 0.04), woodP);
+        H.add(chamferBox(0.42, 0.2, 0.44, 0.04), T(sx * 1.02, 0.5, sz * 1.02, sz * -0.32), ironHiP);
+        H.add(chamferBox(0.4, 0.18, 0.42, 0.04), T(sx * 0.99, 2.0, sz * 0.56, sz * -0.32), ironP);
+      }
+      H.add(chamferBox(0.22, 0.26, 1.6, 0.04), T(sx * 1.0, 1.3, 0), woodDkP);
+      H.add(chamferBox(0.46, 0.56, 0.62, 0.08), T(sx * 0.94, Y, 0), ironP);
+      H.add(cyl(0.24, 0.24, 0.2, 12), T(sx * 1.2, Y, 0, 0, 0, Math.PI / 2), trimP(s));
+    }
+    H.add(cyl(0.13, 0.13, 2.5, 10), T(0, Y, 0, 0, 0, Math.PI / 2), ironHiP);
+    H.add(chamferBox(1.9, 0.26, 0.28, 0.05), T(0, 0.75, -1.02), woodDkP);
+    // the block the chain runs under, at the edge towards the road
+    for (const sx of [-1, 1]) H.add(chamferBox(0.18, 0.7, 0.6, 0.05), T(sx * 0.34, 0.35, 2.05), ironP);
+    H.add(chamferBox(0.9, 0.24, 1.5, 0.05), T(0, 0.1, 1.6), woodDkP);
+    H.add(cyl(0.26, 0.26, 0.4, 12), T(0, 0.52, 2.1, 0, 0, Math.PI / 2), ironHiP);
+    c.headR = 1.4; c.headTop = Y + 0.5; c.headFront = 1.2; c.pitch = null; c.recoil = null;
+    // the beam with its weight, cocked: weight up, nose down
+    const g = new GeoBuilder(c.seed + 91); g.aoBase = -100;
+    const big = 1 + 0.16 * Math.min(2, c.count('giant'));
+    g.add(chamferBox(0.5, 0.56, 4.5, 0.08), T(0, 0, 0.35), woodP);
+    for (const z of [-1.6, -0.5, 0.5, 1.5, 2.35]) g.add(chamferBox(0.6, 0.66, 0.2, 0.04), T(0, 0, z), z === 2.35 ? trimP(s) : ironP);
+    g.add(chamferBox(0.36, 0.3, 0.5, 0.05), T(0, -0.05, 2.7), ironHiP);
+    g.push(T(0, -0.12, -2.35, 0, 0, 0, big));
+    g.add(chamferBox(1.36, 1.24, 1.16, 0.16), T(0, 0, 0), stoneP(s));
+    for (const sx of [-1, 1]) { g.add(chamferBox(0.14, 1.36, 1.28, 0.03), T(sx * 0.42, 0, 0), ironP); glyph(g, T(sx * 0.7, 0, 0, 0, sx * Math.PI / 2), 0.36, c.seed + 5 + sx, runeP(s, 1.2)); }
+    for (const y of [-1, 1]) g.add(chamferBox(1.5, 0.14, 1.28, 0.03), T(0, y * 0.5, 0), ironHiP);
+    glyph(g, T(0, 0, -0.61, 0, Math.PI), 0.4, c.seed + 9, runeP(s, 1.3));
+    g.pop();
+    d.parts.push({ geo: g.build(), parent: 'head', pos: v3(0, Y, 0), anim: { kind: 'swing', rise: 0.5, amp: -0.52 }, shadow: true });
+    const rope = new GeoBuilder(c.seed + 92); rope.aoBase = -100;
+    for (const sx of [-1, 1]) rope.add(cyl(0.05, 0.05, 1, 6), T(sx * 0.09, 0.5, 0), { c: 0x8d8474, r: 0.8, m: 0.2 });
+    d.parts.push({ geo: rope.build(), parent: 'head', pos: v3(0, 0.55, 2.3), anim: { kind: 'draw', rise: 1.5, amp: 4.05 } });
+    const w = new GeoBuilder(c.seed + 93); w.aoBase = -100;
+    w.add(cyl(0.3, 0.3, 1.4, 12), T(0, 0, 0, 0, 0, Math.PI / 2), woodP);
+    for (let k = -4; k <= 4; k++) w.add(torus(0.33, 0.05, 5, 14), T(k * 0.12, 0, 0, 0, Math.PI / 2, 0), k % 2 ? ironP : ironHiP);
+    for (const sx of [-1, 1]) w.add(cog(0.55, 12, 0.1), T(sx * 0.8, 0, 0, 0, Math.PI / 2), trimP(s));
+    d.parts.push({ geo: w.build(), parent: 'head', pos: v3(0, 1.0, -0.1), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0, fire: -8, wind: 3 }, shadow: true });
+    for (const sx of [-1, 1]) H.add(crystal(0.12, 0.5), T(sx * 0.94, Y + 0.24, 0), cryP(s, 0.9));
+    d.muzzle.set(0, 0.6, 2.2); d.muzzleParent = 'head';
+    d.crown = v3(0, Y + 0.7, 0); d.crownParent = 'head';
     d.height = c.bodyTop + 4.6; d.footprint = 1.8;
   },
   // Harpoon Gun: a round keep under one long steel launcher with the barbed harpoon lying ready in it. Two recoil
@@ -1724,6 +1784,9 @@ function kitDress(c: Ctx) {
       prop('weaponrack', Math.PI * 0.62, { h: 0.85 });
       prop('crate', -Math.PI * 0.6, { h: 0.5 });
       prop('barrel', Math.PI * 0.95, { h: 0.6 });
+      break;
+    case 'spring':
+      prop('crate', Math.PI * 0.72, { h: 0.55 }); prop('barrel', -Math.PI * 0.7, { h: 0.6 });
       break;
     case 'boulder':
       for (let i = 0; i < 4; i++) prop('boulder', Math.PI * 0.8 + i * 0.24, { w: 0.5 + (i % 2) * 0.2, rr: fr + 0.4 + (i % 2) * 0.25 });

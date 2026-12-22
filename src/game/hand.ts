@@ -3,8 +3,11 @@
 import type { Game } from './game';
 import type { Tower } from '../sim/types';
 import { isRoutable } from '../sim/refraction';
+import { heightAt } from '../sim/map';
+import { heightReach } from '../sim/recipe';
 import { open, powerOpen } from './stages';
 import { pick, type Course } from '../sim/boulder';
+import { halfOf, nextTurn, pickThrow, reachOf, type Plate, type Throw } from '../sim/spring';
 import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
 
 export interface Hand {
@@ -110,8 +113,17 @@ export function handWays(g: Game, h: Hand, x: number, y: number, z: number): { a
   const s = m ? m.stats : g.compile(r), all = w.boulders.waysAt(-1, x, y, z, s.range, s.speed, s.accel);
   return { all, on: pick(all, h.way ?? m?.way) };
 }
-/** T with a cradle in the hand: the next way from there. False when it is not one, or there is only one way. */
+/** the ways a Spring Plate in the hand could throw from (x, y, z), the one it would take, and the plate itself; null: no such tower in the hand */
+export function handThrow(g: Game, h: Hand, x: number, y: number, z: number): { all: Throw[]; on: Throw | null; reach: number; plate: Plate | null } | null {
+  const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
+  if (r?.delivery !== 'spring') return null;
+  const s = m ? m.stats : g.compile(r), reach = reachOf(s), all = w.plates.waysAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'spring'), reach), on = pickThrow(all, h.way ?? m?.way);
+  return { all, on, reach, plate: on && { ...on, half: halfOf(s), rise: 0 } };
+}
+/** T with a cradle or a plate in the hand: the next way from there. False when it is not one, or there is only one way. */
 export function turnWay(g: Game, h: Hand, x: number, y: number, z: number): boolean {
+  const p = handThrow(g, h, x, y, z);
+  if (p) { const n = nextTurn(p.all, p.on); if (!n) return false; h.way = n.key; return true; }
   const l = handWays(g, h, x, y, z);
   if (!l?.on || l.all.length < 2) return false;
   h.way = l.all[(l.all.indexOf(l.on) + 1) % l.all.length].key;
@@ -154,20 +166,23 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
 /** A click on the ground with a tower or a power in hand. A spot that does not work keeps it in hand and costs nothing. */
 export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?: number): Outcome | null {
   if (h.placing !== null) {
-    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z);
+    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z) || (handThrow(g, h, x, heightAt(g.map, x, z), z)?.on === null ? 'No free road beside it for the plate' : '');
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
     if (t && b.delivery === 'boulder') t.way = handWays(g, { ...h, placing: slot }, t.x, t.y, t.z)?.on?.key;
+    if (t && b.delivery === 'spring') { t.way = handThrow(g, { ...h, placing: slot }, t.x, t.y, t.z)?.on?.key ?? -1; g.world.plates.waysOf(t); }
     if (t && more && g.world.gold >= g.towerPrice(b)) h.placing = slot;
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
   if (h.moving != null) {
     const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here');
     if (!t || why) return { did: 'refused', why };
+    const at = handThrow(g, h, x, heightAt(g.map, x, z), z)?.on as { key?: number } | null | undefined;
     h.moving = null;
     g.moveTower(t.id, x, z);
-    if (h.way !== undefined) t.way = h.way;
+    if (t.recipe.delivery === 'spring') { t.way = at?.key ?? -1; g.world.plates.waysOf(t); }
+    else if (h.way !== undefined) t.way = h.way;
     return { did: 'built', at: { x: t.x, z: t.z, r: 3.2 } };
   }
   const id = h.arming;

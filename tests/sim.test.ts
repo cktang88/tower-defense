@@ -5,7 +5,7 @@ import { generateMap, canBuild, heightAt, FORTRESS, pathPoint as require_pathPoi
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { planWave, launchWave, adaptResistances, waveCount } from '../src/sim/waves';
-import type { Recipe } from '../src/sim/components';
+import { ALL_DELIVERIES, type Recipe } from '../src/sim/components';
 
 function findSpots(world: World, n: number) {
   const spots: { x: number; z: number }[] = [];
@@ -311,7 +311,7 @@ test('every delivery has its own signature path at each tier', async () => {
       assert.notEqual(JSON.stringify(s), before, `${sig.id} changes stats`);
     }
   }
-  assert.equal(SIGNATURE_SPECS.length, 33);
+  assert.equal(SIGNATURE_SPECS.length, 3 * (ALL_DELIVERIES.length + 1)); // the Prism has two at each tier
   // a Prism has two paths of its own at each tier and none of the generic ones, which would do nothing for it
   for (const tier of [0, 1, 2]) assert.deepEqual(specsForTier(tier, 'prism').map((o) => o.delivery), ['prism', 'prism']);
 });

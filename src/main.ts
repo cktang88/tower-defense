@@ -32,6 +32,9 @@ import { saveMeta } from './game/run';
 import { Heatmap, heatMarkers } from './render/heat';
 import { reportFor, lastWave } from './game/towerstats';
 import { ReachRenderer } from './render/routes/reach';
+import { ArcRenderer } from './render/routes/arc';
+import { reachOf, type Plate } from './sim/spring';
+import type { ElementId } from './sim/components';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
@@ -50,7 +53,7 @@ import { ghostAir } from './ui/air';
 import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
 import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
-import { drop, handKey, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
+import { drop, handKey, handThrow, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { AimRenderer } from './render/aim';
@@ -198,7 +201,7 @@ export class App {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
-    this.reach = new ReachRenderer(this.engine.scene);
+    this.reach = new ReachRenderer(this.engine.scene); this.arc = new ArcRenderer(this.engine.scene);
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspector.onBook = (id) => this.ui.guide(id);
@@ -345,7 +348,7 @@ export class App {
     w.gold = 1e6;
     for (const k of ['delivery', 'element', 'mod', 'when', 'what']) void k;
     const all = new Set<string>();
-    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'boulder', 'prism']) all.add('delivery:' + id);
+    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'boulder', 'spring', 'prism']) all.add('delivery:' + id);
     for (const id of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']) all.add('element:' + id);
     for (const id of ['split', 'multishot', 'pierce', 'bounce', 'chain', 'return', 'orbit', 'accelerate', 'homing', 'explosive', 'growing', 'overcharge', 'rapid', 'giant', 'lingering', 'duplicate', 'shatter', 'vortex']) all.add('mod:' + id);
     for (const id of ['none', 'hit', 'kill', 'crit', 'timer', 'shatter']) all.add('when:' + id);
@@ -488,7 +491,7 @@ export class App {
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && turnWay(g, st, this.ground.x, this.ground.y, this.ground.z)) { /* the lit road turns */ }
-      else if (k === 't' && st.selected !== null && (open(g, 'aim') || g.world.towerById(st.selected)?.recipe.delivery === 'boulder')) g.cycleTarget(st.selected);
+      else if (k === 't' && st.selected !== null && (open(g, 'aim') || ['boulder', 'spring'].includes(g.world.towerById(st.selected)?.recipe.delivery ?? ''))) g.cycleTarget(st.selected);
       else if (k === 'u' && open(g, 'upgrade') && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
       else if (k === 'y') this.ui.report.toggleHeat();
@@ -581,7 +584,9 @@ export class App {
   /** which way they will come: arrows on the roads, winged arcs for flyers (render/routes) */
   guide!: RouteGuide;
   /** the stretches of road a tower in the hand would hit (render/routes/reach.ts) */
-  private reach!: ReachRenderer;
+  private reach!: ReachRenderer; private arc!: ArcRenderer;
+  private plateGhost: { plates: Plate[]; x: number; y: number; z: number; element: ElementId } | null = null;
+  private platesOf = (t: Tower) => this.game.world.plates.platesOf(t);
   /** a deck goes see-through while foes are under it and nobody is on it, so the horde is never lost from sight */
   private decks: number[] = []; private deckGoal: number[] = []; private deckHold: number[] = []; private deckLook = 0;
   private updateDecks(dt: number) {
@@ -970,17 +975,24 @@ export class App {
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
       const gy = at ? heightAt(g.map, gx, gz) : this.ground.y;
       this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz), range);
-      this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
+      this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) && r.delivery !== 'spring' ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
       const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
       this.towers.showGhost(t.recipe, G.x, G.y, G.z, free, range);
-      this.reach.show(g.map, this.env?.bridges ?? [], free ? G : null, range, handWays(g, st, G.x, G.y, G.z) ?? undefined);
+      this.reach.show(g.map, this.env?.bridges ?? [], free && t.recipe.delivery !== 'spring' ? G : null, range, handWays(g, st, G.x, G.y, G.z) ?? undefined);
     } else if (st.selected !== null && w.towerById(st.selected)?.recipe.delivery === 'boulder') { // the road of the cradle that is looked at
       const t = w.towerById(st.selected)!, B = w.boulders;
       this.towers.showGhost(null, 0, 0, 0, false, 0);
       this.reach.show(g.map, this.env?.bridges ?? [], t, t.stats.range, { all: B.waysOf(t), on: B.courseOf(t) });
     } else { this.towers.showGhost(null, 0, 0, 0, false, 0); this.reach.show(g.map, [], null); }
+    { // the arc of a Spring Plate in the hand, or of the one that is looked at
+      const G = this.ground, at = st.placing !== null && over ? g.siteAt(G.x, G.z) : null, x = at?.[0] ?? G.x, z = at?.[1] ?? G.z, y = at ? heightAt(g.map, x, z) : G.y;
+      const held = (st.placing !== null && over && g.canPlace(x, z)) || (st.moving != null && this.groundValid && g.canPlace(x, z, st.moving)) ? handThrow(g, st, x, y, z) : null, t = held || st.placing !== null || st.moving != null || st.selected === null ? undefined : w.towerById(st.selected);
+      const own = t?.recipe.delivery === 'spring' ? t : undefined, el = st.placing !== null ? g.run.blueprints[st.placing]?.element : own?.recipe.element ?? (st.moving != null ? w.towerById(st.moving)?.recipe.element : undefined);
+      this.arc.show(g.map, (a, b) => heightAt(g.map, a, b), held?.on ?? (own ? w.plates.throwOf(own) : null), held?.reach ?? (own ? reachOf(own.stats) : 0));
+      this.plateGhost = held?.plate ? { plates: [held.plate], x, y, z, element: el ?? 'fire' } : null;
+    }
     this.updateAim(over);
     this.updateDecks(real);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
@@ -1042,7 +1054,7 @@ export class App {
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     perf.begin('effects');
-    this.fx.frame({ stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
+    this.fx.frame({ platesOf: this.platesOf, ghost: this.plateGhost, stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.strataBox?.update(simDt);
     this.elements.update(w, g.run.wave, simDt, out.events);
     perf.end();

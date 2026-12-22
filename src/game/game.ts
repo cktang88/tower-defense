@@ -992,6 +992,7 @@ export class Game {
   cycleTarget(id: number) {
     const t = this.world.towerById(id);
     if (!t) return;
+    if (t.recipe.delivery === 'spring') { if (!this.world.plates.turnTo(t)) this.toast('It can only throw one way from here'); this.emit(); return; }
     if (t.recipe.delivery === 'boulder') { if (!this.world.boulders.turnTo(t)) this.toast('Its boulders can only go one way from here'); this.emit(); return; }
     t.targetMode = ALL_TARGETS[(ALL_TARGETS.indexOf(t.targetMode) + 1) % ALL_TARGETS.length];
     this.emit();

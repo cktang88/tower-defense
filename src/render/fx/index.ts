@@ -14,6 +14,8 @@ import { crowd } from '../horde/crowd';
 import { setFxView } from './view';
 import { addGain } from './tslutil';
 import { BoulderFx } from './boulder';
+import { PlateFx } from './spring';
+import type { Plate } from '../../sim/spring';
 import type { Stone } from '../../sim/boulder';
 import { HarpoonFx, type FoeAt, type HarpoonEvent } from './harpoon';
 import { STYLE } from '../structures/style';
@@ -38,6 +40,8 @@ export interface FxFrameInput {
   projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
   /** the boulders on the roads */
   stones?: readonly Stone[];
+  /** the plates of a Spring Plate on the road, and those of the one in the hand */
+  platesOf?: (t: Tower) => readonly Plate[]; ghost?: { plates: readonly Plate[]; x: number; y: number; z: number; element: ElementId } | null;
   events: FxEvent[]; numbers: DamageNumber[];
   dt: number; time: number;
   /** optional: living boss-class enemies (max 2 used) — fields/bursts over them fade so the boss stays readable */
@@ -68,7 +72,8 @@ interface TLight { light: Lamp; int: number; decay: number }
 const WHITE: RGB = [1, 1, 1];
 const BLOOD = hex(0x6a0c0c);
 const BONE = hex(0xd8ccb0);
-const DIRT = hex(0x4a3e32);
+const FLAT = () => 0;
+const DIRT = hex(0x4a3e32), SPLINTER = hex(0x7a5a3a);
 const WHITEHOT: RGB = [1, 0.72, 0.36];
 const DUST = hex(0x8a7a66), NONE: RGB = [0, 0, 0];
 const ICE: RGB = [0.3, 0.55, 0.8];
@@ -123,6 +128,7 @@ export class FxRenderer {
   private area: AreaTowerFx;
   private spears = new HarpoonFx();
   private boulders = new BoulderFx();
+  private plates = new PlateFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
@@ -230,7 +236,7 @@ export class FxRenderer {
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
-    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group);
+    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh, this.flip.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -331,6 +337,7 @@ export class FxRenderer {
 
     this.drawTracers(dt);
     this.stones(input.stones ?? [], dt);
+    if (input.platesOf) this.plates.frame(input.towers ?? [], input.platesOf, this.gy ?? FLAT, this.time, input.ghost);
     this.spears.frame(dt, this.gy, this.speared, this.spearTrail, this.spearChain);
     this.updateMeteors(dt);
     // meteors in flight ride along with the projectile list
@@ -378,7 +385,7 @@ export class FxRenderer {
   dispose() {
     this.engine.scene.remove(this.group);
     this.add.dispose(); this.alpha.dispose(); this.flip.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
-    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.numbers.dispose();
+    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
 
@@ -705,6 +712,27 @@ export class FxRenderer {
     }
   }
 
+  // ------------------------------------------------------------------ plates that throw
+  private plateAct(e: Extract<FxEvent, { t: 'spring' }>) {
+    const { x, y, z, r } = e, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), L = LOOK[e.element];
+    if (e.at === 'snap') { // it slams up: dust from under the free end, grit and splinters after the bodies
+      this.plates.snap(e.id, e.plate, this.time);
+      const bx = x - fx * r, bz = z - fz * r;
+      if (!this.dust(bx, y, bz, 2.1, DUST, 0.95)) this.smoke(bx, y + 0.3, bz, 7, 1.2, DUST, 0.45, 0.8, 1.2);
+      else for (const v of [-1, 1]) this.flip.add('puff', x + fz * r * v, y, z - fx * r * v, 1.25, DUST, 0.8, NONE, 0, 0.85, 0.03, v * 0.3);
+      this.cone(this.alpha, x, y + 0.6, z, fx * 0.55, 1, fz * 0.55, 22, 0.5, 7, 15, 1.3, 0.24, 0.16, 20, 0.3, DIRT, 1, ALPHA.CHUNK);
+      this.cone(this.alpha, x, y + 0.6, z, fx * 0.4, 1, fz * 0.4, 9, 0.6, 5, 11, 1.4, 0.34, 0.1, 18, 0.3, SPLINTER, 1, ALPHA.CHUNK);
+      this.cone(this.add, x, y + 0.8, z, fx * 0.5, 1, fz * 0.5, 10, 0.5, 6, 13, 0.7, 0.2, 0.03, 9, 1.2, L.accent, 1.3, ADD.STREAK, 0.05);
+      this.decal(false, x, y + 0.1, z, r * 1.7, L.body, 0.5, 0.35, DGLOW.SHOCK, true);
+      this.light(x, y + 1.6, z, L.body, 55, 10, 6); // the camera keeps still: the bodies are the show
+    } else if (e.at === 'crash') { // World sends the dust of the landing itself; this is what it does to those it falls on
+      if (!e.n) return;
+      this.flash(x, y + 0.7, z, 0.6 * r + 0.4, 2 + r, L.body, 1.1, 0.14, SPR.STAR, 5);
+      this.cone(this.alpha, x, y + 0.5, z, fx * 0.7, 0.9, fz * 0.7, 3 + 2 * e.n, 0.8, 3, 7, 0.9, 0.16, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK);
+      this.decal(false, x, y + 0.07, z, 1.6 + r, L.body, 0.55, 0.3, DGLOW.SHOCK, true);
+    } else this.cone(this.alpha, x, y, z, fx, 0.35, fz, 2, 0.15, 14, 19, 0.45, 0.3, 0.12, 14, 0.2, SPLINTER, 1, ALPHA.CHUNK);
+  }
+
   // ------------------------------------------------------------------ events
   private event(e: FxEvent) {
     switch (e.t) {
@@ -759,6 +787,7 @@ export class FxRenderer {
       }
       case 'harpoon': return this.spears.add(e, LOOK[e.element].body);
       case 'boulder': return this.stoneAct(e);
+      case 'spring': return this.plateAct(e);
       case 'cast': return this.cast(e);
       case 'leak': {
         this.shaker.jolt(0.25 + Math.min(0.35, e.lives * 0.04));

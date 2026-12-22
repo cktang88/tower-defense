@@ -139,6 +139,13 @@ export class UI {
     const text = `${on.dir < 0 ? 'Up the road, to meet them' : 'Down the road, after them'}: <b>${Math.round(on.length)} m</b>`;
     return `<div class="circuit"><div class="ct-words">${text}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Send its boulders another way (T). The road they will take is lit.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
   }
+  /** a Spring Plate: which way it throws, and the button that turns it */
+  private throwHTML(t: Tower): string {
+    const B = this.game.world.plates, all = B.waysOf(t), on = B.throwOf(t);
+    if (!on) return `<div class="tp-warn">${icon('warning')} No free road here for its plate</div>`;
+    const what = (l: typeof on.far) => (l.gone ? '<b>into the chasm</b>' : l.back > 1 ? `<b>${Math.round(l.back)} m</b> back` : 'off the road');
+    return `<div class="circuit"><div class="ct-words">Throws small enemies ${what(on.far)}, Tusk Brutes ${what(on.near)}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Turn the way it throws (T). The arc shows where they come down.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
+  }
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = specTier(this.game, t);
@@ -353,10 +360,10 @@ export class UI {
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
           ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>Free. It stays with this weapon.</small></div>${this.specHTML(t)}` : ''}
           ${choose ? '' : open(g, 'report') ? doingHTML(g, t) : ''}
-          ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
+          ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : t.recipe.delivery === 'spring' ? this.throwHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
-            ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
             ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}

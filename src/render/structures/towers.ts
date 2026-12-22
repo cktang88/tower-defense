@@ -13,7 +13,7 @@ import { hashStr } from './geo';
 import { jobs, PRI } from '../../perf/scheduler';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 
-interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; selOnly: boolean; wreckOnly: boolean }
+interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; /** swing, draw: where it is now */ load?: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
   design: TowerDesign;
   root: THREE.Group;
@@ -161,6 +161,13 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
         p.obj.position.y = p.p0.y + Math.sin(time * 1.3 + p.angle) * 0.06;
         break;
       }
+      case 'swing': case 'draw': { // down in one blow, up again as the winch turns; it trembles where it stops
+        const a0 = a.amp ?? 0, a1 = a.rise ?? 0, f = inst.load * inst.load * (3 - 2 * inst.load), to = a0 + (a1 - a0) * f;
+        p.load = p.load === undefined ? to : p.load + (to - p.load) * (1 - Math.exp(-dt * 24));
+        if (a.kind === 'draw') p.obj.scale.y = Math.max(0.1, p.load);
+        else p.obj.rotation.x = p.load + 0.09 * firing * firing * Math.sin(time * 44);
+        break;
+      }
       case 'load': {
         const f = Math.max(0, (inst.load - 0.3) / 0.7);
         p.obj.visible = f > 0;
@@ -190,7 +197,7 @@ export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly str
   g.userData.update = (dt: number, time: number) => {
     uTime.value = time;
     { const c = time % 7; inst.wind = c < 2 ? c / 2 : c < 6 ? 1 : 7 - c; inst.st.heat = d0.steam.length ? 0.7 * Math.max(0, c < 6 ? (c - 2) / 4 : 7 - c) : 0; } // Spin-Up: wind up, hold, vent
-    if (recipe.delivery === 'harpoon' || recipe.delivery === 'boulder') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
+    if (recipe.delivery === 'harpoon' || recipe.delivery === 'boulder' || recipe.delivery === 'spring') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
     animateInst(inst, dt, time, Math.sin(time * 0.6) * 0.9, 0.15 + Math.sin(time * 0.9) * 0.15, Math.max(0, Math.sin(time * 3)) ** 8, true);
   };
   return g;
@@ -292,7 +299,7 @@ export class TowerRenderer {
       // Spin-Up: the barrels glow with spin heat, stay red while they vent, and coast to a crawl
       st.heat = Math.min(1, Math.max(0, t.heat / 100, (t.spinHeat ?? 0) / 145, venting ? 0.7 * Math.min(1, t.vent!) : 0));
       if (t.stats.spinup) inst.wind += ((venting ? 0 : t.spin ?? 0) - inst.wind) * Math.min(1, dt * (venting ? 5 : 8));
-      if (t.recipe.delivery === 'harpoon' || t.recipe.delivery === 'boulder') { // the winch turns until the next one lies ready
+      if (t.recipe.delivery === 'harpoon' || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring') { // the winch turns until the next one lies ready
         inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
         inst.wind += ((inst.load < 1 && !t.disabled ? 1 : 0) - inst.wind) * Math.min(1, dt * 6);
       }

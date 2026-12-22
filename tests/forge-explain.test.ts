@@ -132,6 +132,7 @@ function arena(r: Recipe, seconds = 12) {
     w.eHp[e] = w.eMaxHp[e] = k < 26 && k % 4 ? 4000 : 60; w.eSpeed[e] = 0.4;
   }
   if (r.delivery === 'boulder') { seconds *= 3; const e = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, s0 - 18); w.eHp[e] = w.eMaxHp[e] = 4e4; w.eSpeed[e] = 0.4; } // one every 9 seconds, and some modifiers only work on who is too heavy to throw
+  if (r.delivery === 'spring') seconds *= 6; // one throw every 7 seconds, and some modifiers only work on every fourth
   if (r.delivery === 'harpoon') seconds *= 5; // one shot every 4 seconds
   for (let k = 0; k < seconds * 30; k++) { w.tick(1 / 30); w.drain(); }
   return w.stats.damage;

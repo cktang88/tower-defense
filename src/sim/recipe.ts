@@ -301,11 +301,11 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   bigger(0.8 * oc); damage *= 1 - 0.1 * ra; rate *= (1 + 0.4 * ra) / (1 + 0.4 * oc * slow);
   const gi = count('giant');
   const gf = fade(gi);
-  size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; if (r.delivery !== 'boulder') speed *= Math.pow(0.7, gf); knockback += 2 * gi;
+  size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; if (r.delivery !== 'boulder' && r.delivery !== 'spring') speed *= Math.pow(0.7, gf); knockback += 2 * gi;
   const ex = RUNES.detonator && (r.delivery === 'arc' || r.delivery === 'summon') ? 0 : count('explosive'); // on trial it is nothing for them (INERT)
   const blows = aoe > 0; // it explodes without a Detonator
   if (ex) { aoe = blows ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator && blows ? 1 : 0.85; }
-  const ram = RUNES.ramjet && r.delivery !== 'boulder', ramFar = ram && ['bolt', 'cannon', 'beam', 'summon'].includes(r.delivery) ? (r.delivery === 'beam' ? TRIAL.farBeam : TRIAL.far) * fade(count('accelerate')) : 0;
+  const ram = RUNES.ramjet && r.delivery !== 'boulder' && r.delivery !== 'spring', ramFar = ram && ['bolt', 'cannon', 'beam', 'summon'].includes(r.delivery) ? (r.delivery === 'beam' ? TRIAL.farBeam : TRIAL.far) * fade(count('accelerate')) : 0;
   const accel = ram && (r.delivery === 'beam' || r.delivery === 'cannon') ? 0 : count('accelerate') * 1.2;
   const homing = count('homing') * 5;
   const growing = 1 + fade(count('growing'));
@@ -317,8 +317,8 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let armorPierce = 0, eliteCrit = 0;
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
-  const stone = r.delivery === 'boulder'; // it is a sniper already: a scope makes it half again as slow, not five times
-  if (ls) { range *= 1 + 0.5 * ls; bigger((gun || stone ? HARPOON.scope - 1 : 4) * ls); rate /= 1 + (gun ? 0 : stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
+  const stone = r.delivery === 'boulder' || r.delivery === 'spring'; // it is a sniper already: a scope makes it half again as slow, not five times
+  if (ls) { range *= 1 + 0.5 * ls; bigger((gun || stone ? HARPOON.scope - 1 : 4) * ls); rate /= 1 + (gun ? 0 : stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : r.delivery === 'spring' ? 1 + 0.4 * ls : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
   if (gun) armorPierce = 1;
   const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : r.delivery === 'cannon' ? SIEGE.embers : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
@@ -362,7 +362,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
     stack, armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
     charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex && blows ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? TRIAL.skip : 0, ram: ramFar,
-    own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
+    own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && r.delivery !== 'spring' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
     beside: RUNES.longshot && ls ? BESIDE : 1, heat: RUNES.longshot && !gun ? 1 / (1 + 3.5 * ls) : 1, stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
     weight: 1 + gf, through: Math.round(gi) + (r.element === 'arcane' || r.element2 === 'arcane' ? 1 : 0), blasts: ex,
   };
@@ -405,6 +405,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (lone - 1)); break; // extra meteors land scattered
     case 'mine': single = PACK.alone * hit * s.rate; break;
     case 'boulder': single = hit * s.rate * (1 + s.accel * 0.25) * s.projectiles * (s.returns ? 1 + HOMEWARD : 1); break; // it breaks on a lone tough one; the burst is mostly wasted
+    case 'spring': single = hit * s.rate * (s.returns ? 1 + HOMEWARD : 1); break; // a lone one is on one plate at a time
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
       single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + twin() * s.duplicate);
   }
@@ -430,7 +431,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
   const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + twin() * s.duplicate : 1;
   s.dpsSingle = single;
-  s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
+  s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' || d === 'spring' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;
 }
 

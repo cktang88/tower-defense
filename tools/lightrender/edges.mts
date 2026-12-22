@@ -52,6 +52,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'markers.ts': ['tower-markers'],
   'routes/mesh.ts': ['route-signs'],
   'routes/reach.ts': ['solid: a strip along the road, its two sides fade out'],
+  'routes/arc.ts': ['solid: a tube, and a low wall of light that fades out at its top'],
   'environment/decks.ts': ['solid: the shadow round a wall, laid as a strip whose outer row has no cover'],
   'structures/materials.ts': ['cut out: broken masonry', 'solid: the tower about to be placed', 'range-rings'],
   'structures/particles.ts': ['structure-sprites'],

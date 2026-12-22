@@ -17,7 +17,7 @@ export const RUNES = { /** five modifier slots at most, not seven */ slots: tria
   /** gravity crushes a heavy enemy with the crowd around it */ crush: trial('CRUSH'), /** a Seeker's orb goes for the thick of the crowd */ seeker: trial('SEEKER'),
   /** a Halo on a Focus Lens is a ring of light beside its beam */ halo: trial('HALO') };
 
-export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'prism';
+export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'spring' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
@@ -81,6 +81,7 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 190, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor down on the thickest crowd in range. An enemy caught alone takes half the blast.' },
   harpoon:{ id: 'harpoon',name: 'Harpoon Gun',    icon: '➳', cost: 120, rarity: 0, damage: 440, rate: 0.5, range: 32, speed: 90, size: 0.5,  aoe: 0,   blurb: 'Takes aim at the toughest enemy it can reach and hits it with one huge harpoon every 2s, straight through armour. A tough enemy is stopped for a moment, and its armour counts only half for every tower while the harpoon sticks in it (6s). Wasted on small enemies.' },
   boulder:{ id: 'boulder',name: 'Boulder Cradle', icon: '●', cost: 110, rarity: 1, damage: 200, rate: 0.11, range: 13, speed: 11,  size: 1.5,  aoe: 3.2, blurb: 'Sends a huge boulder down the road every 9s. The faster it is, the more damage it deals. Every enemy it hits makes it slower, small ones fly out of its way, and it breaks on a heavy one.' },
+  spring: { id: 'spring', name: 'Spring Plate',   icon: '◪', cost: 100, rarity: 1, damage: 80,  rate: 0.14, range: 11, speed: 13,  size: 1,    aoe: 2.4, blurb: 'Lays a plate on the road beside it. When enough enemies stand on it, it throws them high and far, the way you turned it; whoever they fall on is hurt too. Small ones fly furthest, ogres only hop. The more stand on it, the shorter the throw. Loads for 7s.' },
   // Refraction Circuits (src/sim/refraction.ts): never fires; bends the shots of towers routed into it
   prism:  { id: 'prism',  name: 'Prism',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Send the shots of a Gatling, Siege Orb, Tesla, Focus Lens or Harpoon Gun through it: they take its element and modifiers, gain +20% damage and fly on to the Prism\'s target or the next Prism.' },
 };
@@ -143,7 +144,9 @@ export const TRIGGER_WHAT: Record<TriggerWhat, Part> = {
 
 /** Boulder Cradle on trial: in the game only with ?boulder=1, in tools and tests with BOULDER=1 */
 export const BOULDER_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BOULDER === '1' || (typeof location !== 'undefined' && /[?&]boulder=1/.test(location.search ?? ''));
-export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => BOULDER_ON || d !== 'boulder');
+/** Spring Plate on trial: only with ?spring=1, in tools and tests with SPRING=1 */
+export const SPRING_ON = trial('SPRING') || (typeof location !== 'undefined' && /[?&]spring=1/.test(location.search ?? ''));
+export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => (BOULDER_ON || d !== 'boulder') && (SPRING_ON || d !== 'spring'));
 export const ALL_ELEMENTS = Object.keys(ELEMENTS) as ElementId[];
 export const ALL_MODS = Object.keys(MODS) as ModId[];
 export const ALL_WHEN = Object.keys(TRIGGER_WHEN) as TriggerWhen[];

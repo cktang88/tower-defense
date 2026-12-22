@@ -18,6 +18,7 @@ import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, apply
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
 import { Boulders } from './boulder';
+import { Plates } from './spring';
 import { Crowd } from './crowd';
 import { INERT } from './inert';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
@@ -357,6 +358,8 @@ export class World implements HordeView {
   strata!: Strata;
   /** stones rolling along the roads (src/sim/boulder.ts) */
   boulders!: Boulders;
+  /** plates that throw whoever stands on them (src/sim/spring.ts) */
+  plates!: Plates;
   /** foes as solid bodies (src/sim/crowd.ts); crowd.on = false lets them overlap */
   crowd!: Crowd;
   /** infected foes alive now */
@@ -427,7 +430,7 @@ export class World implements HordeView {
     this.surface = new Surface(map);
     this.led = new Ledger(map.paths.length);
     this.strata = new Strata(this, MAX_ENEMIES);
-    this.boulders = new Boulders(this, MAX_ENEMIES);
+    this.boulders = new Boulders(this, MAX_ENEMIES); this.plates = new Plates(this, MAX_ENEMIES);
     this.crowd = new Crowd(this);
     this.shut = new Uint8Array(map.paths.length);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
@@ -489,7 +492,7 @@ export class World implements HordeView {
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0; this.eCharge[i] = 0; this.eLimp[i] = 0; this.eRansom[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
     this.eKick[i] = this.eTurn[i] = this.eDown[i] = this.eSteady[i] = 0;
-    this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i);
+    this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i); this.plates.fresh(i);
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = p.road;
     this.spawnVerbs(i, equip);
     if (i >= this.eCount) this.eCount = i + 1;
@@ -757,6 +760,7 @@ export class World implements HordeView {
         const won = left - this.toGate(i);
         if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
       }
+      this.plates.landed(i);
     }
   }
 
@@ -2261,7 +2265,7 @@ export class World implements HordeView {
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
-      way: recipe.delivery === 'boulder' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
+      way: recipe.delivery === 'boulder' || recipe.delivery === 'spring' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
     };
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
@@ -2455,6 +2459,11 @@ export class World implements HordeView {
       if (t.recipe.delivery === 'boulder') {
         t.cooldown = Math.max(0, t.cooldown - tick);
         if (this.boulders.ready(t, tick)) t.cooldown = 1 / rate;
+        continue;
+      }
+      if (t.recipe.delivery === 'spring') {
+        t.cooldown = Math.max(0, t.cooldown - tick);
+        t.cooldown = this.plates.ready(t, dt, 1 / rate) || t.cooldown;
         continue;
       }
       let fireRate = rate;
@@ -4205,6 +4214,7 @@ export class World implements HordeView {
           this.events.push({ t: 'harpoon', towerId: t.id, x0: x, y0: y + 0.5, z0: z, x1: this.eX[j], y1: this.hitY(j), z1: this.eZ[j], element: t.recipe.element, size: s.size * 0.7, i: j, serial: this.eSerial[j], stick: 2 });
           this.directHit(t, j, s.damage * 0.6 * Math.pow(0.8, gen), ng, x, y, z);
         } else if (d === 'boulder') this.boulders.recast(t, x, y, z, dmg * 0.6, ng);
+        else if (d === 'spring') this.plates.recast(t, x, y, z, dmg * 0.6, ng);
         else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
         else if (d === 'nova') this.nova(t, x, y, z, s.aoe * 0.6, dmg * 0.6, ng);
         else if (d === 'mine') {
@@ -4289,7 +4299,7 @@ export class World implements HordeView {
     if (this.posts.length) this.updatePosts(dt);
     this.updateTowers(dt);
     this.led.clock(this.towers, this.aliveCount, dt);
-    this.boulders.update(dt);
+    this.boulders.update(dt); this.plates.update(dt);
     this.updateProjectiles(dt);
     this.updateFields(dt);
     this.updatePending(dt);
@@ -4329,7 +4339,7 @@ export class World implements HordeView {
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
-      this.crowd.reset(); this.boulders.reset();
+      this.crowd.reset(); this.boulders.reset(); this.plates.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);

@@ -91,7 +91,7 @@ export interface Tower {
   joltAt?: number;
   bank?: number;
   targetMode: TargetMode;
-  /** Boulder Cradle: the way its stones take (Course.key); -1 the best there is */
+  /** Boulder Cradle: the way its stones take (Course.key); Spring Plate: where its plate lies and how it is turned (Throw.key); -1 the best there is */
   way?: number;
   /** Boulder Cradle: seconds a loaded stone has waited for more of them to come along */
   held?: number;
@@ -192,6 +192,8 @@ export type FxEvent =
   | { t: 'harpoon'; towerId: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; size: number; i: number; serial: number; stick: number }
   /** a rolling stone: lands on the road, crushes `n` at once, breaks on something, or comes to rest (src/sim/boulder.ts). r its radius, v its speed */
   | { t: 'boulder'; at: 'thud' | 'bump' | 'crunch' | 'break' | 'spent'; id: number; x: number; y: number; z: number; r: number; v: number; yaw: number; n: number; element: ElementId }
+  /** a Spring Plate slams up under `n` bodies, one of them comes down on `n` others, or a splinter flies (src/sim/spring.ts); r half the plate, or the body's radius */
+  | { t: 'spring'; at: 'snap' | 'crash' | 'chip'; id: number; plate: number; x: number; y: number; z: number; r: number; yaw: number; n: number; element: ElementId }
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */
