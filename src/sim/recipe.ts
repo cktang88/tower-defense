@@ -170,7 +170,7 @@ export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 export const VOLLEY = { share: 0.6, barrage: 0.15 };
 /** Longshot on trial: what the others take */
 const BESIDE = 0.2;
-/** Gatling: enemies a round runs through by itself (a round that explodes, flies home or came from a Longshot stops in the first) */
+/** Gatling: enemies a round runs through by itself (a Longshot's round stops in the first it does not kill) */
 export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
 export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
@@ -288,7 +288,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   // a clean shot runs through (or bounces off) far more foes than one that spends itself in a blast
   const clean = !count('explosive') && !d.lobbed;
   pierce += count('pierce') * (clean ? CROWD.clean : CROWD.blunt);
-  if (r.delivery === 'bolt' && clean && !count('longshot') && !count('return')) pierce += GATLING.pierce;
+  if (r.delivery === 'bolt' && !count('longshot')) pierce += GATLING.pierce;
   bounce += count('bounce') * (clean ? CROWD.clean : CROWD.blunt);
   chain += count('chain') * 2;
   const oc = fade(count('overcharge')), ra = fade(count('rapid'));

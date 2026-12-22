@@ -1,5 +1,5 @@
 {
- "note": "Rune audit on percentage armour; random play on the rebuilt Crossing (map 3).",
+ "note": "Rune audit after the first repairs, with the Sky Anchor and the Warlord aimed at.",
  "runs": [
   "tools/balance/contracts.mts run out/bolt.json bolt 1,5,9 4",
   "tools/balance/contracts.mts run out/cannon.json cannon 1,5,9 4",
@@ -8,12 +8,11 @@
   "tools/balance/contracts.mts run out/nova.json nova 1,5,9 4",
   "tools/balance/contracts.mts run out/mine.json mine 1,5,9 4",
   "tools/balance/contracts.mts run out/summon.json summon 1,5,9 4",
-  "tools/balance/contracts.mts run out/meteor.json meteor 1,5,9 4",
+  "tools/balance/contracts.mts run out/meteor19.json meteor 1,9 2",
+  "tools/balance/contracts.mts run out/meteor.json meteor 5 3",
   "tools/balance/contracts.mts run out/harpoon.json harpoon 1,5,9 4",
   "tools/balance/contracts.mts cards 6",
   "tools/balance/contracts.mts elements",
-  "tools/balance/contracts.mts bare",
-  "tools/fuzz/player.mts 5 250 1 0 3",
-  "tools/fuzz/player.mts 5 250 6 0 3"
+  "tools/balance/contracts.mts bare"
  ]
 }

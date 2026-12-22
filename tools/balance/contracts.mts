@@ -79,7 +79,7 @@ export function fight(b: Build, foe: Foe, hpMul: number, seed: number, near = fa
   }
   if (F.wall) { pathPoint(path, at.s, P); w.placeBarricade(P.x, P.z, 1e9); }
   const s0 = mine.map(([i]) => w.eS[i]), secs = F.groups[0][0] === 'imp' ? (reach * 3.4 + column) / slow : Math.min(50, (1.1 * (end - head) + column) / slow);
-  for (let k = 0; k < secs / STEP; k++) { w.tick(STEP); w.drain(); }
+  for (let k = 0; k < secs / STEP; k++) { for (const q of w.towers) { q.hp = q.maxHp = 1e12; if (q.wrecked) { q.wrecked = false; q.disabled = 0; } } w.tick(STEP); w.drain(); } // a heavy one that walks by may not flatten the tower
   let had = 0, left = 0, killed = 0, way = 0;
   mine.forEach(([i, serial, hp], k) => {
     had += hp;

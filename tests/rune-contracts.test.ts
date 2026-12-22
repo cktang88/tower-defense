@@ -3,11 +3,16 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_ELEMENTS, ALL_MODS } from '../src/sim/components';
+import { ALL_ELEMENTS, ALL_MODS, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
+import { compileRecipe } from '../src/sim/recipe';
+import { generateMap, pathPoint } from '../src/sim/map';
+import { World } from '../src/sim/world';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { gain, worksOn } from '../tools/balance/contracts.mts';
 import { SPEC_BY_ID } from '../src/sim/specs';
 import { CORES } from '../src/sim/cores';
 import { RELICS } from '../src/game/run';
-import { CONTRACTS } from './rune-contracts';
+import { CONTRACTS, type Foe } from './rune-contracts';
 import { CORE_CONTRACTS, ELEMENT_CONTRACTS, PATH_CONTRACTS, RELIC_CONTRACTS } from './card-contracts';
 
 test('nothing can be chosen whose promise is not written down', () => {
@@ -16,4 +21,33 @@ test('nothing can be chosen whose promise is not written down', () => {
     assert.deepEqual(Object.keys(book).filter((id) => !trial.includes(id)).sort(), [...ids].sort());
     for (const [id, c] of Object.entries(book)) assert.ok(c.promise && (c.against.length > 0 || ('why' in c && c.why)), `${id}: against whom?`);
   }
+});
+
+const gained = (m: ModId, d: DeliveryId, e: ElementId, foe: Foe) => gain(m, d, e, 5, false, foe, false, 3, new Map(), new Map()).x;
+
+test('Catalyst never makes poison weaker, not even on what lives long', () => {
+  for (const d of ['bolt', 'cannon'] as const) for (const foe of ['juggernaut', 'ogres', 'swarm'] as const) { const x = gained('catalyst', d, 'poison', foe); assert.ok(x > 1.03, `${d} against ${foe}: x${x.toFixed(2)}`); }
+});
+
+test('a Gatling keeps running through two enemies, whatever its rounds do besides; only a Longshot stops in the first', () => {
+  for (const m of ALL_MODS) if (worksOn(m, 'bolt')) {
+    const s = compileRecipe({ delivery: 'bolt', element: 'arcane', mods: [m], when: 'none', what: 'nova' });
+    assert.ok(m === 'longshot' ? s.pierce === 0 : s.pierce >= 2, `${m}: ${s.pierce}`);
+  }
+});
+
+test('a Boomerang comes home through the enemy it has already run through', () => {
+  for (const foe of ['juggernaut', 'brutes'] as const) { const x = gained('return', 'bolt', 'arcane', foe); assert.ok(x > 1.2, `against ${foe}: x${x.toFixed(2)}`); }
+});
+
+test('Halo strikes the same enemy again on every lap', () => {
+  const w = new World(generateMap(3), 3) as any, P = { x: 0, z: 0, tx: 0, tz: 0 };
+  pathPoint(w.map.paths[0], 60, P);
+  const t = w.placeTower({ delivery: 'bolt', element: 'arcane', mods: ['orbit'], when: 'none', what: 'nova' }, P.x + P.tz * 7, P.z - P.tx * 7);
+  const i = w.spawn(ENEMY_INDEX.juggernaut, 0, 0, 1e6, 60); w.eSpeed[i] = 0;
+  while (w.projectiles.length < 1) w.tick(1 / 40);
+  t.stats.rate = 0; t.cooldown = 1e9;
+  let hits = 0; const hurt = w.hurt.bind(w); w.hurt = (...a: any[]) => { hits++; return hurt(...a); };
+  for (let k = 0; k < 280; k++) w.tick(1 / 40);
+  assert.ok(hits >= 2, `one shot struck ${hits} times in its six seconds`);
 });
