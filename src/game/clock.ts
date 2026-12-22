@@ -1,4 +1,4 @@
-// The sim runs in fixed steps of 1/40 s (the balance bot's step), whatever the frame rate, so the same seed and orders give
+// The sim runs in fixed steps of 1/40 s (tools/balance/bot.mts steps with it too), whatever the frame rate, so the same seed and orders give
 // the same battle on every computer. Frames fall between steps, so what is drawn is a blend of the last two.
 //
 // StepClock says how many steps a frame owes. Blend swaps the blended positions into the World while the renderers read it

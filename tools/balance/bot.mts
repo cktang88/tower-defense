@@ -17,6 +17,7 @@ const store: Record<string,string> = {};
 (globalThis as any).performance ??= { now: () => Date.now() };
 const { Game } = await import('../../src/game/game');
 const { LANE_THEMES } = await import('../../src/sim/waves');
+const { STEP } = await import('../../src/game/clock'); // the game's own step: at 1/20 s runs came out easier than real play
 const { recipeCost } = await import('../../src/sim/recipe');
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
@@ -149,10 +150,10 @@ while (steps++ < 5e6) {
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
-      g.update(0.05); t += 0.05;
+      g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
-      if (++tick % 10 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
+      if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
     const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
