@@ -173,11 +173,12 @@ export default function juggernaut(opt = {}) {
   // riveted plates on the shoulders and flanks: domed iron plates pressed onto the hide, a dark forged rim and a
   // rivet ring, all in their own part (a conforming |dist| shell shredded under decimation)
   const bolted = new Part('bolted', { smooth: 8, share: 1.0, share1: 0.5 });
+  const padM = mat(0x8c929c, { id: 'iron', r: 0.42, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.45) }); // pale steel with a brass rim: dark discs read as cow spots from above
   const boltPlate = (c0, dir, a, b, roll, bone) => {
     const d = norm(dir), c = add(onSkin(c0, d), mul(d, -0.03));
     const R = frameY(d, [Math.cos(roll), 0, Math.sin(roll)]);
     const t1 = [R[0], R[3], R[6]], t2 = [R[2], R[5], R[8]];
-    const out = [P.ell(c, [a, 0.075, b], R, { bone, mat: iron, disp: DISP.flesh(0.006, 3), dispAmp: 0.006 })];
+    const out = [P.torus(add(c, mul(d, 0.02)), 1, 0.03, R, { bone, mat: brass }, [a * 0.97, b * 0.97]), P.ell(c, [a, 0.075, b], R, { bone, mat: padM, disp: DISP.flesh(0.006, 3), dispAmp: 0.006 })];
     for (let k = 0; k < 8; k++) {
       const an = (k / 8) * Math.PI * 2, u = Math.cos(an) * 0.8, v = Math.sin(an) * 0.8;
       const lift = 0.075 * Math.sqrt(Math.max(0, 1 - u * u - v * v));
@@ -218,6 +219,7 @@ export default function juggernaut(opt = {}) {
   return {
     kind: 'juggernaut', height: 4.2, rig, voxel: 0.011,
     parts: [body, plates, bolted, loin],
+    refHeight: 3.3111,
     hero: { pupil: 'none', wrinkle: 0, tris: 18000 }, // close-up maps (hero-paint.mjs)
     lod0: 9500, lod1: 1300, gradLo: 0.6, gradTop: 0.85,
     anim: { walk: { crouch: 0.04, lean: 0.3 } },
