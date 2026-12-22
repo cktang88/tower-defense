@@ -64,7 +64,7 @@ const LOCAL_FREE = 3;     // bursts allowed in a neighbourhood before fading
 type CastSpell = Extract<FxEvent, { t: 'cast' }>['spell'];
 
 interface TFlash { active: boolean; x: number; y: number; z: number; s0: number; s1: number; col: RGB; int: number; life: number; age: number; shape: number; param: number }
-interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean }
+interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean; turn: number }
 interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
 interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number }
 interface TLight { light: Lamp; int: number; decay: number }
@@ -244,7 +244,7 @@ export class FxRenderer {
     this.numbers = new DamageNumbers(container);
 
     for (let i = 0; i < 600; i++) this.flashes.push({ active: false, x: 0, y: 0, z: 0, s0: 0, s1: 0, col: WHITE, int: 0, life: 1, age: 0, shape: 0, param: 0 });
-    for (let i = 0; i < 400; i++) this.decals.push({ active: false, dark: false, x: 0, y: 0, z: 0, r: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, rot: 0, seed: 0, progress: false });
+    for (let i = 0; i < 400; i++) this.decals.push({ active: false, dark: false, x: 0, y: 0, z: 0, r: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, rot: 0, seed: 0, progress: false, turn: 0 });
     for (let i = 0; i < 80; i++) this.wallsT.push({ active: false, x: 0, y: 0, z: 0, r0: 0, r1: 1, h: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, seed: 0 });
     for (let i = 0; i < 64; i++) {
       this.meteors.push({
@@ -446,11 +446,11 @@ export class FxRenderer {
     f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = -wait; f.shape = shape; f.param = param;
   }
 
-  private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28) {
+  private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28, turn = 0) {
     // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
-    if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && o.r >= r * 0.8 && Math.hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
+    if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && Math.hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
-    d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.seed = rnd();
+    d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.turn = turn; d.seed = rnd();
   }
 
   private wall(x: number, y: number, z: number, r0: number, r1: number, h: number, col: RGB, int: number, life: number, kind: number) {
@@ -499,7 +499,7 @@ export class FxRenderer {
       else {
         const fade = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
         const grow = Math.min(1, d.age / 0.12);
-        pool.add(d.x, d.y, d.z, d.r * (0.6 + 0.4 * grow), d.col[0], d.col[1], d.col[2], d.int * fade, d.kind, 0, d.rot + d.age * 0.4, d.seed);
+        pool.add(d.x, d.y, d.z, d.r * (0.6 + 0.4 * grow), d.col[0], d.col[1], d.col[2], d.int * fade, d.kind, 0, d.rot + d.age * (d.turn || 0.4), d.seed);
       }
     }
     for (const w of this.wallsT) {
@@ -966,7 +966,7 @@ export class FxRenderer {
           }
           this.fields.erupt(x, y, z, R * 0.8, Math.round(4 + R), this.time, this.gy);
         } else this.fields.erupt(x, y, z, R, Math.round((7 + R * 2.2) * Math.max(0.5, this.m)), this.time, this.gy);
-        const mist = this.dust(x, y, z, R * 0.76, FROSTFOG, 0.8, 1.35);
+        const mist = this.dust(x, y, z, R * 0.7, FROSTFOG, 0.8, 1.35);
         if (mist && !onBoss) this.flash(x, y + R * 0.3, z, R * 2.2, R * 1.2, L.core, 1.6, 0.22, SPR.STAR, 6);
         this.burst(this.alpha, x, y + 0.3, z, nS * (mist ? 0.7 : 1), R * 2, R * 6, 1.2, 0.7, 1.4, 0.42, 0.26, 20, 0.8, ICE, 1.15, ALPHA.CHUNK, 0, y);
         this.burst(this.add, x, y + 0.3, z, nS, R * 3, R * 7, 0.4, 0.3, 0.6, 0.3, 0.03, 4, 3, L.core, 1.0, ADD.STAR);
@@ -1033,13 +1033,13 @@ export class FxRenderer {
         break;
       }
       case 'poison': {
-        this.burst(this.alpha, x, y + 0.5, z, nS * 1.3, R * 1.5, R * 4.5, 1.6, 0.7, 1.3, 0.38, 0.24, 14, 0.8, C17, 0.95, ALPHA.DROP, 0.05, y);
+        this.burst(this.alpha, x, y + 0.5, z, nS * (rec ? 0.4 : 1.3), R * 1.5, R * 4.5, 1.6, 0.7, 1.3, 0.38, 0.24, 14, 0.8, C17, 0.95, ALPHA.DROP, 0.07, y);
         // a cloud that swells slowly and hangs, where fire bursts
         if (rec) {
           // a splash, not a cloud: a low wave runs out and a crown of heavy drops stands up over it
           this.flip.add('dust', x, y, z, R * 0.92, BILE, onBoss ? 0.5 : 0.95, L.body, 0.5, 1.4 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3);
-          const n = Math.round((10 + R * 2.5) * Math.max(0.5, this.m));
-          for (let i = 0; i < n; i++) { const a = (i + rnd() * 0.5) / n * 6.283, v = R * (0.9 + rnd() * 0.7), late = i % 3 === 0 ? 0.18 + rnd() * 0.2 : 0; this.alpha.emit(x + Math.cos(a) * R * 0.2, y + 0.2, z + Math.sin(a) * R * 0.2, Math.cos(a) * v, 6 + rnd() * 5 + R * 0.4, Math.sin(a) * v, 0.9 + rnd() * 0.3, 0.45 + rnd() * 0.5, 0.4, 18, 0.2, 0.1, 0.38, 0.02, 1, ALPHA.DROP, 0.02, y, late); }
+          const n = Math.round((6 + R * 1.6) * Math.max(0.5, this.m));
+          for (let i = 0; i < n; i++) { const a = (i + rnd() * 0.5) / n * 6.283, v = R * (0.9 + rnd() * 0.7), late = i % 3 === 0 ? 0.18 + rnd() * 0.2 : 0; this.alpha.emit(x + Math.cos(a) * R * 0.2, y + 0.2, z + Math.sin(a) * R * 0.2, Math.cos(a) * v, 6 + rnd() * 5 + R * 0.4, Math.sin(a) * v, 0.9 + rnd() * 0.3, 0.3 + rnd() ** 2 * 1.1, 0.25, 18, 0.2, 0.1, 0.38, 0.02, 1, ALPHA.DROP, 0.075, y, late); }
         }
         else for (let i = 0; i < Math.round((4 + R) * this.m); i++) {
           const a = rnd() * 6.283, r = R * rnd() * 0.7;
@@ -1058,13 +1058,21 @@ export class FxRenderer {
             const a = rnd() * 6.283, wait = rnd() * 0.16, t = T - wait * 0.4, C = i % 3 ? L.body : [0.35, 0.85, 1], q = R * (0.8 + rnd() * 0.25), v = q / t;
             this.add.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, (-Math.cos(a) - Math.sin(a) * 0.5 * turn) * v, (top - y) / t, (-Math.sin(a) + Math.cos(a) * 0.5 * turn) * v, t, 0.45, 0.2, 0, 0.01, C[0], C[1], C[2], 1.5 * this.iMul, i % 2 ? ADD.STREAK : ADD.STAR, i % 2 ? 0.12 : 0, -1e4, wait);
           }
-          if (!onBoss) { const ray = rnd() * 6.283; this.flash(x, top, z, R * 1.2, R * 3.6, L.body, 2, 0.32, SPR.STAR, 6, T); this.flash(x, top, z, R * 1.4, R * 0.5, L.core, 1.8, 0.25, SPR.GLOW, ray, T); }
+          if (!onBoss) { const ray = rnd() * 6.283; this.flash(x, top, z, R * 1.1, R * 3, L.body, 1.2, 0.3, SPR.STAR, 6, T); this.flash(x, top, z, R * 0.9, R * 0.4, L.core, 0.9, 0.25, SPR.GLOW, ray, T); }
           for (let i = 0; i < Math.round(nS * 0.7 * this.m); i++) { const a = rnd() * 6.283, v = R * (2 + rnd() * 4); this.add.emit(x, top, z, Math.cos(a) * v, (rnd() - 0.2) * R * 2.5, Math.sin(a) * v, 0.5 + rnd() * 0.4, 0.42, 0.06, 4, 2.2, i % 3 ? L.accent[0] : 0.35, i % 3 ? L.accent[1] : 0.85, i % 3 ? L.accent[2] : 1, 1.2 * this.iMul, ADD.STAR, 0, -1e4, T); }
         }
-        this.burst(this.add, x, y + 0.5, z, nS, R * 2, R * 6, 0.6, 0.4, 0.9, 0.35, 0.05, 3, 2.5, L.body, 1.1, ADD.STAR);
-        this.burst(this.add, x, y + 0.5, z, nS * 0.7, R * 3, R * 7, 0.4, 0.3, 0.7, 0.14, 0.03, 4, 2.5, L.accent, 1.1, ADD.STREAK, 0.04);
+        this.burst(this.add, x, y + 0.5, z, nS * (rec ? 0.3 : 1), R * 2, R * 6, 0.6, 0.4, 0.9, 0.35, 0.05, 3, 2.5, L.body, 1.1, ADD.STAR);
+        this.burst(this.add, x, y + 0.5, z, nS * (rec ? 0.3 : 0.7), R * 3, R * 7, 0.4, 0.3, 0.7, 0.14, 0.03, 4, 2.5, L.accent, 1.1, ADD.STREAK, 0.04);
         this.burst(this.add, x, y + 0.5, z, nS * 0.4, R * 2, R * 5, 0.6, 0.3, 0.7, 0.3, 0.05, 3, 2.5, [0.4, 0.9, 1], 1.0, ADD.STAR);
-        this.decal(false, x, gy, z, R * 1.15, L.body, rec ? 1.7 : 1.0, rec ? 1 : 1.2, DGLOW.RUNE);
+        if (rec) { // two circles, one on the ground and one in the air, turning against each other over a dark middle
+          const spin = rnd() < 0.5 ? 1 : -1;
+          this.decal(true, x, gy - 0.02, z, R * 0.42, [0.012, 0.002, 0.03], 1, 0.95, DDARK.VOID);
+          this.decal(false, x, gy, z, R * 1.0, L.body, 1.5, 0.95, DGLOW.RUNE, false, rnd() * 6.28, spin * 1.6);
+          this.decal(false, x, y + R * 0.75, z, R * 0.58, L.accent, 1.5, 0.75, DGLOW.RUNE, false, rnd() * 6.28, spin * -3);
+          for (let i = 0; i < Math.round((6 + R) * Math.max(0.6, this.m)); i++) { const a = rnd() * 6.283, q = R * (0.45 + rnd() * 0.55), C = i % 4 ? L.body : [0.35, 0.85, 1]; this.add.emit(x + Math.cos(a) * q, y + 0.3, z + Math.sin(a) * q, 0, R * (0.8 + rnd() * 0.9), 0, 0.6 + rnd() * 0.45, 0.95 + rnd() * 0.5, 0.7, 0, 0.4, C[0], C[1], C[2], 1.6 * this.iMul, ADD.RUNE, 0.001, -1e4, rnd() * 0.3); }
+          // the strike: a column of light from the lower circle through the upper one
+          if (!onBoss) for (let i = 0; i < 2; i++) this.add.emit(x, y + R * 0.9, z, 0, 4, 0, 0.34, R * (i ? 0.2 : 0.55), R * 0.05, 0, 0.01, i ? 1 : L.body[0], i ? 0.85 : L.body[1], i ? 1 : L.body[2], (i ? 1.5 : 0.8) * this.iMul, ADD.STREAK, R * (i ? 1.1 : 0.45), -1e4, 0.36);
+        } else this.decal(false, x, gy, z, R * 1.15, L.body, 1, 1.2, DGLOW.RUNE);
         break;
       }
       case 'gold': {

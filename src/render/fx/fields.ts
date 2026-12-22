@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
-  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup, refract, reflect } from 'three/tsl';
+  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup, refract, reflect, floor } from 'three/tsl';
 import { crowd } from '../horde/crowd';
 import { crowdSun } from '../horde/crowdlight';
 import { fnoise, noise } from './noise';
@@ -293,9 +293,13 @@ export class FieldRenderer {
         const deep = vec3(0.05, 0.22, 0.4), clear = vec3(...fr.body).mul(0.62);
         const c = mix(deep, clear, clamp(inside.mul(inside).mul(0.75).add(day.mul(0.4)).add(through.mul(0.5)), 0, 1)).toVar();
         c.addAssign(vec3(0.75, 0.92, 1).mul(fres.mul(0.55).add(pow(clamp(dot(reflect(v.negate(), n), sun), 0, 1), 24).mul(1.1)))); // sky on its edges, a glint of the sun
-        c.mulAssign(day.mul(0.75).add(clamp(n.y, 0, 1).mul(0.35)).add(0.38)); // one side in the light, one in the shade
-        c.assign(mix(c, vec3(0.86, 0.96, 1.05), ss(0.6, 0.98, g.y.add(p1.mul(0.1))).mul(0.8))); // white at the tip
-        const rime = ss(0.34, 0.0, g.y.add(p2.mul(0.16))); // white where it broke through the ground
+        // one side in the light, one in the shade, and no two facets alike: a spear all of one blue looks cut from paper
+        const around = atan(g.z, g.x).div(1.0472).add(6.001), lot = fract(sin(floor(around).mul(37.7).add(floor(g.y.add(0.34)).mul(17.3)).add(floor(seedV.mul(91)))).mul(437.5));
+        c.mulAssign(day.mul(1.05).add(clamp(n.y, 0, 1).mul(0.25)).add(0.12).mul(lot.mul(0.9).add(0.5)));
+        c.assign(mix(c, vec3(0.012, 0.055, 0.1).add(vec3(0.2, 0.5, 0.62).mul(pow(p2, 5).mul(0.5))), ss(0.62, 0.1, g.y).mul(0.72))); // clear at the root: one sees into its dark
+        c.assign(mix(c, vec3(0.95, 1.05, 1.12).mul(lot.mul(0.35).add(0.75)), ss(0.6, 0.95, g.y.add(p1.mul(0.12))))); // white at the tip
+        c.addAssign(vec3(0.7, 0.95, 1.1).mul(ss(0.84, 0.97, abs(fract(around).sub(0.5)).mul(2))).mul(ss(0.05, 0.4, g.y)).mul(0.75)); // light runs along its edges
+        const rime = ss(0.13, 0.0, g.y.add(p2.mul(0.08))); // white where it broke through the ground
         return vec4(mix(c, vec3(0.55, 0.68, 0.78).mul(day.mul(0.7).add(0.45)), rime.mul(0.7)), 1);
       })();
       const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7;
@@ -319,7 +323,12 @@ export class FieldRenderer {
     for (const c of this.spikes) {
       const t = now - c.born, left = c.life - t;
       if (left <= 0) { // it breaks: splinters where it stood
-        if (Math.random() < 0.6 * this.budget) for (let i = 0; i < 2; i++) this.pools.alpha.emit(c.x + Math.sin(c.lean) * c.s * 0.3, c.y + c.s * 0.4, c.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 4, 0.6, c.s * 0.16, c.s * 0.1, 20, 0.6, 0.45, 0.68, 0.85, 1, ALPHA.CHUNK, 0, c.y);
+        const long = c.girth !== undefined, rnd = Math.random; // a long one bursts along its whole length, and glitters
+        if (long || rnd() < 0.6 * this.budget) for (let i = 0, n = long ? Math.round(3 + 5 * this.budget) : 2; i < n; i++) {
+          const h = c.s * (long ? 0.15 + 0.75 * rnd() : 0.4), q = Math.sin(c.lean) * h, px = c.x + Math.cos(c.yaw) * q, pz = c.z + Math.sin(c.yaw) * q, py = c.y + Math.cos(c.lean) * h, d = c.s * (long ? 0.05 + rnd() * 0.07 : 0.16), w = 0.4 + rnd() * 0.5;
+          this.pools.alpha.emit(px, py, pz, (rnd() - 0.5) * 6, 1 + rnd() * 4, (rnd() - 0.5) * 6, 0.6 + rnd() * 0.3, d, d * 0.7, 20, 0.6, 0.12 + 0.45 * w, 0.36 + 0.42 * w, 0.58 + 0.34 * w, 1, ALPHA.CHUNK, long ? 0.09 : 0, c.y);
+          if (long && i % 3 === 0) this.pools.add.emit(px, py, pz, (rnd() - 0.5) * 3, 1 + rnd() * 2, (rnd() - 0.5) * 3, 0.3 + rnd() * 0.25, 0.7, 0.1, 6, 1, 0.6, 0.9, 1, 1.2, ADD.STAR);
+        }
         continue;
       }
       this.spikes[w++] = c;

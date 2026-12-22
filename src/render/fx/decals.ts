@@ -100,8 +100,9 @@ export class DecalPool {
           const hex = exp(abs(tri1.sub(0.39)).mul(-90)).add(exp(abs(tri2.sub(0.39)).mul(-90))).mul(ss(0.8, 0.75, r));
           const core = exp(abs(r.sub(0.25)).mul(-60)).mul(0.8);
           const glow = exp(r.mul(-2.5)).mul(0.15);
-          const s = ring1.mul(1.3).add(band).add(hex.mul(0.9)).add(core).add(glow);
-          out.assign(vec4(mix(col, white, 0.3).mul(s).mul(ss(1.0, 0.97, r)), 1));
+          // a white-hot rim, letters that light up one after the other, and a figure that stays in the shade of both
+          const lap = pow(sin(a.add(t.mul(5)).add(seed.mul(9))).mul(0.5).add(0.5), 3), s = band.mul(lap.mul(1.8).add(0.5)).add(hex.mul(lap.mul(0.5).add(0.35))).add(core).add(glow.mul(ss(0.2, 0.7, r)));
+          out.assign(vec4(mix(col, white, 0.75).mul(ring1).mul(lap.mul(0.8).add(0.8)).add(col.mul(s)).mul(ss(1.0, 0.97, r)), 1));
         });
         If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {
           const n = noise(vec3(c.mul(3), t.mul(0.5).add(seed.mul(9))));

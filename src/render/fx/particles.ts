@@ -6,13 +6,13 @@ import { crowd } from '../horde/crowd';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
-  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, renderGroup } from 'three/tsl';
+  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, renderGroup, fract, step } from 'three/tsl';
 import { noise } from './noise';
 import { Cover, seen } from './view';
-import { ss, addGain, capHDR, rim } from './tslutil';
+import { ss, addGain, capHDR, rim, hem } from './tslutil';
 
 /** additive pool modes */
-export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4 } as const;
+export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4, RUNE: 5 } as const;
 /** alpha pool modes */
 export const ALPHA = { SMOKE: 0, CHUNK: 1, COIN: 2, DROP: 3, MIST: 4 } as const;
 
@@ -140,7 +140,15 @@ export class ParticlePool {
         shape.assign(rays.add(exp(r.mul(r).mul(-40)).mul(1.5)).add(exp(r.mul(-7)).mul(0.25)));
         hotMix.assign(0.6);
       });
-      If(mode.greaterThanEqual(3.5), () => {
+      If(mode.greaterThanEqual(4.5), () => {
+        // a letter nobody can read: a stem, two strokes that branch off it at a height of their own, sometimes a bar
+        const s1 = fract(seed.mul(71.3)), s2 = fract(seed.mul(137.7)), s3 = fract(seed.mul(293.3)), x = c.x.mul(2), y = c.y.mul(2), u = x.mul(step(0.5, s3).mul(2).sub(1));
+        const line = (d: any, on: any): any => exp(d.mul(d).mul(-190)).mul(on), arm = ss(-0.03, 0.03, u).mul(ss(0.48, 0.42, u)), bar = ss(0.48, 0.42, abs(x)); // eslint-disable-line @typescript-eslint/no-explicit-any
+        const ink = line(x, ss(0.78, 0.7, abs(y))).add(line(y.sub(u.mul(0.9)).sub(s1.mul(0.4)).mul(0.75), arm)).add(line(y.add(u.mul(s2.mul(1.6).sub(0.8))).add(s1.mul(0.5)).mul(0.8), arm)).add(line(y.sub(s2).add(0.5), bar.mul(step(0.55, s2))));
+        shape.assign(ink.min(1.2).mul(1.7).add(exp(r.mul(r).mul(-6)).mul(0.16)));
+        hotMix.assign(0.8);
+      });
+      If(mode.greaterThanEqual(3.5).and(mode.lessThan(4.5)), () => {
         // flame lick: noise-eroded teardrop, used for fireball bodies and burning ground
         const n = noise(vec3(c.x.mul(3.2), c.y.mul(2.4).sub(age.mul(2.6)), seed.mul(13)));
         const tear = length(vec2(c.x.mul(2.1), c.y.mul(1.4).add(0.12))).mul(2);
@@ -209,10 +217,15 @@ export class ParticlePool {
       });
       If(mode.greaterThanEqual(2.5).and(mode.lessThan(3.5)), () => {
         // drop: glossy liquid blob (blood, ichor, venom)
-        const d = length(vec2(c.x.mul(2), c.y.mul(2)));
-        const inside = ss(0.94, 0.58, d);
-        const spec = exp(length(c.sub(vec2(-0.12, 0.18))).mul(-30)).mul(0.9);
-        col.assign(C.xyz.mul(float(0.8).add(c.y)).add(spec));
+        // (round at the head, drawn out thin behind; every one bulges in its own way)
+        const wob = sin(c.y.mul(9).add(seed.mul(40))).mul(0.05).mul(seed.add(0.4)), slim = mix(float(2.6), float(1.2), ss(-0.42, 0.24, c.y));
+        const d = length(vec2(c.x.add(wob).mul(2).mul(slim), c.y.sub(0.06).mul(2.15)));
+        const inside = ss(0.94, 0.7, d).mul(hem(r.min(1)));
+        const spec = exp(length(c.sub(vec2(-0.1, 0.2))).mul(-34)).mul(0.9);
+        // venom is nearly black and only its edge glows acid, like the pools it comes from
+        const venom = step(C.x.mul(1.4), C.y).mul(step(C.z.mul(2), C.y));
+        const body = C.xyz.mul(float(0.8).add(c.y)), shade = clamp(c.y.mul(0.9).sub(c.x.mul(1.6)).add(0.45), 0.06, 1), slime = vec3(0.02, 0.06, 0.005).add(vec3(0.46, 0.93, 0.03).mul(pow(ss(0.2, 0.95, d), 2)).mul(shade));
+        col.assign(mix(body, slime, venom).add(spec));
         a.assign(inside.mul(C.w).mul(float(1).sub(ss(0.7, 1.0, f))));
       });
       If(mode.greaterThanEqual(3.5), () => {
