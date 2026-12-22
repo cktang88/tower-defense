@@ -31,7 +31,7 @@ import './end.css';
 import './goals.css';
 import { WordTips } from './gloss-tip';
 import { gloss, glossed } from './glossary';
-import { showHomeland, PAUSE_KEY } from './inspector';
+import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { partLine, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
@@ -45,6 +45,8 @@ import { ASSET_ROOT } from './assets';
 import { howToHTML } from './howto';
 import { codexHTML, codexAt, type Chapter } from './codex';
 import './codex.css';
+import './settings.css';
+import { settingsHTML, settingsState, onSlide } from './settings';
 import './howto.css';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
@@ -188,6 +190,7 @@ export class UI {
       e.stopPropagation();
       if (n.tagName !== 'BUTTON') { e.preventDefault(); n.click(); }
     });
+    for (const ev of ['input', 'change'] as const) root.addEventListener(ev, (e) => onSlide(e, this.game.meta));
     root.addEventListener('mousemove', (e) => this.onHover(e));
     this.words = new WordTips(root, () => this.game);
     root.addEventListener('mouseleave', () => this.tipFor(null, 0, 0));
@@ -411,7 +414,7 @@ export class UI {
     if (st.screen === 'menu') html = this.menuHTML();
     else if (st.screen === 'codex') html = codexHTML(g, st.codexTab);
     else if (st.screen === 'foundry') html = foundryHTML(g);
-    else if (st.screen === 'settings') html = this.settingsHTML();
+    else if (st.screen === 'settings') html = settingsHTML(this.game.meta, QUALITY_TEXT, campaign.sure);
     else if (st.screen === 'help') html = this.helpHTML();
     else if (st.screen === 'maps') html = this.mapsHTML();
     else if (st.screen === 'campaign') html = campaignHTML(g);
@@ -470,25 +473,6 @@ export class UI {
   }
 
   private helpHTML() { return howToHTML(ASSET_ROOT); }
-
-  private settingsHTML() {
-    const s = this.game.meta.settings;
-    return `<div class="panel" data-screen style="width:680px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
-      <h1>Settings</h1>
-      <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${QUALITIES.map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}" title="${QUALITY_TEXT[q]}">${q}</button>`).join('')}</div></div>
-      <div class="set-note">${QUALITY_TEXT[s.quality as QualityId] ?? ''}</div>
-      ${everything(this.game.meta) ? '' : `<div class="set-row">Tools<div class="btnrow">${campaign.sure ? '<span>Open every tool and the Long Siege?</span><button class="btn small primary" data-act="open-all">Yes</button><button class="btn small" data-act="open-ask">No</button>' : '<button class="btn small" data-act="open-ask">Unlock everything</button>'}</div></div>`}
-      <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
-      <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
-      <div class="set-row"><span title="The Forge asks one question at a time. Off: it opens on all five parts">Forge step by step</span><div class="btnrow"><button class="btn small ${(s as { forgeFree?: boolean }).forgeFree ? '' : 'on'}" data-act="toggle" data-arg="forgeFree">${(s as { forgeFree?: boolean }).forgeFree ? 'Off' : 'On'}</button></div></div>
-      <div class="set-row"><span title="The battle stops while you look at an enemy">Pause while inspecting</span><div class="btnrow"><button class="btn small ${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'on' : ''}" data-act="toggle" data-arg="${PAUSE_KEY}">${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'On' : 'Off'}</button></div></div>
-      <div class="set-row"><span title="Arrows along the roads the next wave takes. P shows or hides them at any time">Enemy routes</span><div class="btnrow">${([['build', 'While building'], ['always', 'Always'], ['off', 'Off']] as const).map(([v, t]) => `<button class="btn small ${(s.routes ?? 'build') === v ? 'on' : ''}" data-act="routes" data-arg="${v}">${t}</button>`).join('')}</div></div>
-      <div class="set-row">Volume<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
-      <div class="set-row">Music<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
-      <div class="set-row">Interface size<div class="btnrow">${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
-      
-      <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
-  }
 
   private draftHTML() {
     const g = this.game, r = g.run;
@@ -554,7 +538,7 @@ export class UI {
       case 'siege-go': if (met(g.meta, 'maps')) { this.from = 'menu'; st.screen = 'maps'; } else { st.screen = 'game'; this.onStart?.({ layout: 0 }); } break;
       case 'open-ask': campaign.sure = !campaign.sure; break;
       case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
-      case 'screen': if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
+      case 'screen': settingsState.erase = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
       case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
       case 'codextab': st.codexTab = arg as Chapter; break;
       case 'codexpick': codexAt[st.codexTab] = arg; break;
@@ -563,10 +547,8 @@ export class UI {
       case 'homeland': showHomeland(arg, g); break;
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
       case 'routes': g.meta.settings.routes = arg; this.saveSettings(); break;
-      case 'volume': g.meta.settings.volume = Number(arg); this.saveSettings(); break;
-      case 'music': g.meta.settings.music = Number(arg); this.saveSettings(); break;
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
-      case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
+      case 'wipe': if (arg === 'yes') { localStorage.clear(); location.reload(); } else { settingsState.erase = arg !== 'no'; this.render(); } break;
       case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
       case 'wavetab': this.waveOpen = !this.waveOpen; break;
       case 'keys': case 'chronicle': this.menu = act; break;

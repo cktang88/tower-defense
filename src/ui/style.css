@@ -197,9 +197,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .codex-item small { color: var(--txt2); font-size: 14px; }
 
 /* settings */
-.set-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; margin: 6px 0; font-family: 'Cinzel'; font-size: 15px; color: var(--bone); }
-.set-row .btnrow { margin: 0; }
-.set-note { margin: -2px 0 10px 158px; font-size: 13px; line-height: 1.35; color: #bfae8a; min-height: 2.7em; }
 
 /* defeat / victory scroll */
 .end-title { font-family: 'Pirata One', 'Cinzel', serif !important; font-size: 52px !important; letter-spacing: 0.03em !important; font-weight: 400 !important; }
