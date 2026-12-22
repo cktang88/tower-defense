@@ -14,6 +14,7 @@ const { Game } = await import('../src/game/game');
 const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await import('../src/game/powers');
 const { handKey, holding, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
+const { SHATTER_CD } = await import('../src/sim/hero');
 const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
 const { handLine, handTag, powerVals, aimLabel } = await import('../src/ui/powerbar');
 type Hand = import('../src/game/hand').Hand;
@@ -49,7 +50,7 @@ test('the same key puts it down again; R and H leave the hand alone', () => {
   }
   const h = hand(); handKey(g, h, 'k');
   assert.equal(handKey(g, h, 'r')!.did, 'used'); assert.equal(handKey(g, h, 'h')!.did, 'used'); assert.equal(h.arming, 'smelter');
-  assert.equal(handKey(g, h, 'r')!.why, 'Ready again in 22 s');
+  assert.equal(handKey(g, h, 'r')!.why, `Ready again in ${SHATTER_CD} s`);
   assert.ok(powerState(g, 'hhold').run > 0.9, 'Hold runs, and that is not the same as being in hand');
 });
 
