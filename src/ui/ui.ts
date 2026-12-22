@@ -36,6 +36,8 @@ import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceRe
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
+import { howToHTML, rulesHTML } from './howto';
+import './howto.css';
 import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
 import { Summary, doingHTML, toggleDoing } from './summary';
@@ -87,7 +89,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 export interface UIState extends Hand {
   forge: ForgeState | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
-  codexTab: 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
+  codexTab: 'rules' | 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
 /** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
@@ -490,32 +492,7 @@ export class UI {
       <div class="mapgrid">${maps}${card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'Let the dice decide', 'The seed picks the battlefield.', '')}</div></div>`;
   }
 
-  private helpHTML() {
-    return gloss(`<div class="panel parch" data-screen style="width:780px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
-      <h1>How to Play</h1>
-      <p class="lore">You are the last engineer of the Cataclysm Foundry. Three roads, one Heart, and a horde that grows by the thousand.</p>
-      <ul style="line-height:1.6">
-        <li><b>Blueprints</b> (left) are tower recipes. Pick one and click open ground to build. Higher ground = more range (+3%/m).</li>
-        <li><b>Arcane Forge (F)</b>: combine a <b>Weapon</b> (Gatling, Siege Orb, Focus Lens, Tesla Coil, Pulse Obelisk, mines, familiars or meteors), an <b>Element</b>, <b>Modifiers</b> (split, chain, pierce and many more) and a <b>Trigger</b> that fires a <b>Bonus effect</b>. No combination is off limits.</li>
-        <li><b>Runes</b> you win are yours for the whole run: put each in as many towers as you like. Right after a win, click a marked tower. Later, click a slot on any tower, or open your satchel (<b>I</b>).</li>
-        <li>Some combinations are <b>Evolutions</b>, such as Stormgun or Cluster Sun: they get a name, +25% damage and a page in the Codex.</li>
-        <li><b>Prism</b>: it never fires. Guns shoot through it, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
-        <li>Towers <b>level up</b> from kills. <b>Overclock</b> doubles fire rate, but heat builds until the tower overheats and stops. <b>Absorb (J)</b> lets one tower take in another, with its element and runes. <b>Mutate</b> adds a random modifier, 50% damage and a strange habit.</li>
-        <li>After each wave you choose one <b>reward card</b>: a rune, a relic, gold, lives or mana. The horde <b>adapts</b>: rely on one element and part of one road arrives wearing gear against it. The wave preview names the gear; set a tower to shoot <b>Gear wearers</b> first, or use another element there.</li>
-        <li><b>Elements</b> change the battlefield, not just the damage: ${ALL_ELEMENTS.map((e) => `<b>${esc(ELEMENT_WORD[e].charAt(0).toUpperCase() + ELEMENT_WORD[e].slice(1))}</b> (${esc(ELEMENTS[e].name)}) ${esc(ELEMENT_GUIDE[e].does.charAt(0).toLowerCase() + ELEMENT_GUIDE[e].does.slice(1))}`).join('; ')}. See the Codex for where to build each.</li>
-        <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the chasm (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
-        <li><b>Last Stand</b>: once per run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15s.</li>
-        <li><b>Smelters (K)</b>: build on open ground; each pours gold after every wave (more each wave). Max 4.</li>
-        <li><b>Militia (M)</b>: click a road to post three spearmen who hold the line and return after falling.</li>
-        <li><b>Barricades (B)</b>: click a road to build a spiked wall. Enemies must break through it while your towers fire. Walls mend between waves; each one costs more.</li>
-        <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. some <b>go into one tower</b> (two per tower), others <b>rule the whole run</b>, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
-        <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills give <b>mana</b>, which pays for your four <b>spells</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
-        <li><b>Click a monster</b> to see what hurts it, what it resists, who marches with it and where it comes from. <b>Tab</b> walks through the elites.</li>
-        <li><b>Flyers</b> (imps and wraiths) ignore the road and fly straight at the gate, along the winged arc shown between waves.${airTableHTML()}</li>
-        <li>Throw enemies into the <b>chasm</b> for double gold. An enemy held up for too long turns <b>Furious</b> and cannot be stopped for ${VERB.furyTime}s.</li>
-        <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
-      </ul></div>`);
-  }
+  private helpHTML() { return howToHTML(ASSET_ROOT); }
 
   private settingsHTML() {
     const s = this.game.meta.settings;
@@ -538,6 +515,7 @@ export class UI {
   private codexHTML() {
     const g = this.game, m = g.meta, tab = this.state.codexTab;
     let body = '';
+    if (tab === 'rules') body = rulesHTML();
     if (tab === 'elements') body = elementsCodexHTML();
     if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${icon(k ? 'evolution' : 'lock')} ${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? glossed(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
     if (tab === 'enemies') body = bestiaryHTML(g)
@@ -551,7 +529,7 @@ export class UI {
     if ((META_CODEX_TABS as readonly string[]).includes(tab)) body = codexBodyHTML(g, tab);
     return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Codex</h1>
-      <div class="tabs">${(['elements', 'evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
+      <div class="tabs">${(['rules', 'elements', 'evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
       <div class="codex-grid" style="max-height:62vh;overflow:auto">${body}</div></div>`;
   }
 
@@ -612,6 +590,7 @@ export class UI {
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;
       case 'tomenu': case 'menu': st.screen = 'menu'; this.onMenu?.(); break;
       case 'screen': st.screen = arg as UIState['screen']; break;
+      case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
       case 'codextab': st.codexTab = arg as UIState['codexTab']; break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;
