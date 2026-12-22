@@ -3,7 +3,7 @@
 // that the knuckles hang at knee height. Iron plate strapped to one shoulder, chain + skull trophies, red loin rag,
 // tree-trunk club with iron bands (or a stone maul).
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, norm, sub, mul } from './_kit.mjs';
+import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, norm, sub, mul, shag, ellRoots } from './_kit.mjs';
 
 export default function ogre(opt = {}) {
   const L = {
@@ -80,6 +80,7 @@ export default function ogre(opt = {}) {
   body.pair((s) => chainW(bez(h([s * 0.09, -0.14, 0.22]), h([s * 0.1, -0.06, 0.26]), h([s * 0.13, 0.0, 0.22]), 3), 0.025, 0.007, { ...hb, mat: tusk, k: 0.006 })); // tusks
   body.pair((s) => eye(W(h([s * 0.075, 0.025, 0.17])), 0.019, { bone: 'Head', socket: lips, eye: eyeM }));
   if (opt.hero) {
+    body.add(P.ell(W(h([0, 0.082, 0.165])), [0.05, 0.03, 0.045], null, { ...hb, mat: skin, k: 0.03 })); // the notch between the brows is a crease, not a hole
     body.pair((s) => lids(W(h([s * 0.075, 0.025, 0.17])), 0.019, s, { mat: skin, tilt: 0.2 }));
     body.pair((s) => roll([W(h([s * 0.012, 0.062, 0.215])), W(h([s * 0.08, 0.085, 0.235])), W(h([s * 0.17, 0.08, 0.14]))], 0.024, 0.015, { mat: skin, k: 0.018 }));
     body.pair((s) => P.ell(W(h([s * 0.05, -0.035, 0.235])), [0.026, 0.024, 0.03], null, { ...hb, mat: skin, k: 0.014 }));
@@ -139,9 +140,12 @@ export default function ogre(opt = {}) {
   // a bear pelt slung over the back with its strap: breaks the bare slab the gameplay camera looks down on
   const pelt = new Part('pelt', { smooth: 15, share: 0.6, share1: 0.75 });
   const bear = mat(0x241710, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x4e3420, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
+  const locks = [];
   const outOf = (p, d, lift) => { const n = norm(d); let q = 0; while (q < 1.2 && body.dist(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q) < 0) q += 0.01; return add(p, mul(n, q + lift)); };
   for (const [x, up, w, hh] of [[-0.12, 1, 0.26, 0.3], [0.2, 1.1, 0.25, 0.28], [0.02, 0.35, 0.28, 0.3], [0.1, -0.15, 0.22, 0.28], [-0.3, 0.7, 0.18, 0.24]]) { // from the top of the shoulders down the spine
-    const d = norm([x * 0.9, up, -0.3]); pelt.add(P.ell(outOf([x * 0.7, 2.18, 0.08], d, 0.0), [w, 0.075, hh], frameY(d, [0, -0.6, -1]), { bone: up > 0.2 ? 'spine_03' : 'spine_02', mat: bear, k: 0.07, disp: DISP.fur(0.018, 22), dispAmp: 0.018 }));
+    const d = norm([x * 0.9, up, -0.3]), c = outOf([x * 0.7, 2.18, 0.08], d, 0.0), Rp = frameY(d, [0, -0.6, -1]);
+    if (opt.hero) locks.push(...shag(ellRoots(c, [w, 0.075, hh], Rp, 5, 15, 0.21, { hi: 0.95, lo: 0.05 }), 0.05, { bone: up > 0.2 ? 'spine_03' : 'spine_02', mat: bear }));
+    pelt.add(P.ell(c, [w, 0.075, hh], Rp, { bone: up > 0.2 ? 'spine_03' : 'spine_02', mat: bear, k: 0.07, disp: DISP.fur(0.018, 22), dispAmp: 0.018 }));
   }
   gear.add(chain(Array.from({ length: 9 }, (_, i) => { const t = i / 8, x = -0.5 + t * 0.98; return outOf([x * 0.55, 2.3 - t * 0.6, 0], [x * 0.9, 1.1 - t * 1.1, -1], 0.06); }), 0.045, 0.045, { bone: 'spine_02', mat: leatherDk, k: 0.01 }));
   gear.add(Pw.box([0, 2.35, 0.0], [0.75, 0.05, 0.03], frameY([0.75, -0.66, 0.0], [0, 0, 1]), 0.015, { bone: 'spine_02', mat: leatherDk, k: 0 }));
@@ -181,8 +185,8 @@ export default function ogre(opt = {}) {
   maul.add(P.box(add(G, [0, 0, 1.15]), [0.08, 0.215, 0.215], null, 0.01, { bone: 'hand_r', mat: leatherDk, kit: 0b1000 }));
   return {
     kind: 'ogre', height: 3.8, rig, voxel: 0.011,
-    parts: [body, gear, loin, club, maul, pelt],
-    hero: { pupil: 'round', warts: 0.22, flush: 0x9a4a34 }, // close-up maps (hero-paint.mjs)
+    parts: [body, gear, loin, club, maul, pelt], locks,
+    hero: { pupil: 'round', warts: 0.22, size: 1280, flush: 0x9a4a34 }, // close-up maps (hero-paint.mjs)
     lod0: 8500, lod1: 1000, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.06, lean: 0.2 } },
   };
