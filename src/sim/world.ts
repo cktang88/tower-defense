@@ -656,7 +656,6 @@ export class World implements HordeView {
         const fx = b.fx, fz = b.fz;
         const v = dx * fx + dz * fz, u = dx * fz - dz * fx;
         if (Math.abs(u) > 5.2 || v < -1.6 || v > 0.4) continue;
-        if (this.strata.on && this.strata.overtopped(this.ePath[i], this.eS[i])) continue; // up the pile and over
         if (b.atk++ < 10) b.hp -= Math.min(4, def.mass) * (3 + this.waveNo * 0.5) * dt; // only ~10 can swing at once
         if (v > -0.6) { this.eX[i] -= fx * 0.6 * dt * 4; this.eZ[i] -= fz * 0.6 * dt * 4; } // can't pass through
         b.hitT = 0.15;
@@ -1854,7 +1853,7 @@ export class World implements HordeView {
       }
     }
     if (!fell) this.surface.bury(this.surface.cell(x, z), def.mass, this.strata.on ? 0 : undefined);
-    if (!fell && this.strata.on && !def.flying) this.strata.bury(i, def.mass);
+    if (!fell && this.strata.on && !def.flying) this.strata.bury(i, def.mass, element);
     if (affix & AFFIX.splitter && this.ePath[i] >= 0) {
       // the splitlings carry their parent's burn and venom (read first: spawn() may reuse slot i)
       const pp = this.ePath[i], ps = this.eS[i], pb = this.eBurn[i], pbd = this.eBurnDps[i];
@@ -3085,6 +3084,39 @@ export class World implements HordeView {
     return hits;
   }
 
+  /**
+   * Corpse Strata: a hill of the dead goes up under the horde. `share` is the part of its own max hp a foe in a crush at
+   * the crest loses. The element does what it always does: burns, entombs, infects, throws, rewinds. Returns foes hit.
+   */
+  hillBlast(at: { x: number; z: number; tx: number; tz: number }, radius: number, share: number, element: ElementId, B: { rim: number; alone: number; crush: number; heavy: number; boss: number }): number {
+    const { x, z, tx, tz } = at, y = heightAt(this.map, x, z), S = this.surface;
+    this.events.push({ t: 'explode', x, y: y + 1.5, z, element, radius });
+    this.events.push({ t: 'land', x, y, z, heavy: true });
+    this.near(x, z, radius);
+    const hits = this.takeQuery();
+    let n = 0, mean = 0;
+    for (const i of hits) {
+      if (!this.eAlive[i] || this.aloft(i)) continue;
+      const def = ENEMY_TYPES[this.eType[i]], d = hypot2(this.eX[i] - x, this.eZ[i] - z), near = 1 - (1 - B.rim) * clamp(d / radius, 0, 1);
+      const k = S.cell(this.eX[i], this.eZ[i]), tight = B.alone + (1 - B.alone) * Math.min(1, (k >= 0 ? S.crowd[k] : 1) / B.crush);
+      const dmg = this.eMaxHp[i] * share * near * tight * (def.kind === 'boss' ? B.boss : def.mass >= 6 ? B.heavy : 1);
+      n++; mean += dmg;
+      if (this.eStatue[i]) { this.shatterStatue(i, -1, 1); continue; }
+      this.hurt(i, dmg, element, -1, false, 5);
+      if (!this.eAlive[i]) continue;
+      this.applyStatus(i, element, dmg * 0.25, element === 'frost' ? 5 : 1);
+      if (!this.eAlive[i] || def.mass >= 6 || this.eStatue[i] || this.eTrait[i] === TRAIT_CHAINED) continue;
+      // thrown back the way it came, and outward: off the road's edge if there is one
+      const u = (this.eX[i] - x) * -tz + (this.eZ[i] - z) * tx, v = (5 + 8 * near + (i % 5) * 0.5) * (element === 'gravity' ? 1.6 : 1), side = clamp(u * 0.8, -4, 4) * (element === 'gravity' ? 2 : 1);
+      this.eAir[i] = 1; this.eVy[i] = 4 + 4 * near + (i % 4) * 0.5;
+      this.eVx[i] = -tx * v - tz * side; this.eVz[i] = -tz * v + tx * side;
+      this.eShoved[i] = 2; this.eStun[i] = Math.max(this.eStun[i], 0.8);
+    }
+    this.dropQuery();
+    if (n) this.paintGround(x, y, z, radius * 0.7, element, (mean / n) * 0.25, -1);
+    return n;
+  }
+
   // ---- shield-wall (TRAIT_BULWARK) ----
   /** living bearers this tick, and `guard` events pushed this tick */
   private bulwarks = 0;
@@ -3604,7 +3636,7 @@ export class World implements HordeView {
   /** runtime state a run save needs beyond what the game layer records (see Game.autosave) */
   snapshot() {
     return {
-      corpses: this.strata.on ? this.surface.saveCorpses() : [],
+      corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       time: this.time, spawnClock: this.spawnClock, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       hero: { ...this.hero },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
@@ -3620,7 +3652,7 @@ export class World implements HordeView {
 
   /** apply a snapshot() after the game layer has re-placed towers, barricades and posts in saved order */
   restore(s: ReturnType<World['snapshot']>) {
-    this.surface.loadCorpses(s.corpses ?? []);
+    this.surface.loadCorpses(s.corpses ?? []); this.strata.hueLoad(s.corpseHues ?? []); this.strata.torches = s.torches ?? this.strata.torches;
     this.time = s.time; this.spawnClock = s.spawnClock; this.frenzyT = s.frenzyT;
     Object.assign(this.hero, s.hero);
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];

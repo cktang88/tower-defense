@@ -263,6 +263,7 @@ export class Game {
     r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
+    this.world.strata.endWave();
     r.greed = 0;
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);

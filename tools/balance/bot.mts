@@ -4,8 +4,8 @@
 //   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
-// Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage burns the piles on roads the undead
-// march next, and any that have crept within 65 m of the gate
+// Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage torches the hill the undead would raise most from,
+// and blows any hill just before it bursts
 // Env: HP=1.3 multiplies the horde's hp, SPEED its pace, COUNT its bodies, HEAVIES its ogres, juggernauts and champions (how close to the edge was that run?).
 //      SANDBAG=3 throws every third wave (a fifth of the lives) to keep Menace down; it should never do better.
 //      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
@@ -15,6 +15,7 @@ const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
 (globalThis as any).performance ??= { now: () => Date.now() };
 const { Game } = await import('../../src/game/game');
+const { LANE_THEMES } = await import('../../src/sim/waves');
 const { recipeCost } = await import('../../src/sim/recipe');
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
@@ -126,7 +127,10 @@ while (steps++ < 5e6) {
       else break;
     }
     const livesBefore = g.world.lives; lost = {};
-    if (process.env.PILES === 'manage') for (const l of g.run.plan.lanes) g.world.strata.burnAll(l.path, l.theme === 'bone' || l.theme === 'hex' ? Infinity : 65);
+    if (process.env.PILES === 'manage') { // the torch goes to the undead road whose hill would raise the most
+      const S = g.world.strata, n = (h: { path: number }) => { const l = g.run.plan.lanes[h.path]; return l && l.theme && LANE_THEMES[l.theme].cls === 'undead' ? S.willRaise(h.path, g.nextWaveNumber, l.bodies - l.fliers) * 100 : 0; };
+      const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h);
+    }
     g.startWave();
     g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;
     let t = 0;
@@ -137,6 +141,7 @@ while (steps++ < 5e6) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
       g.update(0.05); t += 0.05;
+      if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
       if (++tick % 10 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
@@ -155,5 +160,5 @@ console.log(log.join('\n'));
   for (const t of w.towers) { const k = `${t.recipe.delivery}/${t.recipe.element}[${t.recipe.mods.join(',')}]${t.recipe.when !== 'none' ? `${t.recipe.when}>${t.recipe.what}` : ''}`; const v = by.get(k) ?? [0, 0]; v[0]++; v[1] += (t as any).damageDealt ?? 0; by.set(k, v); }
   for (const [k, [n, d]] of [...by].sort((x, y) => y[1][1] - x[1][1])) console.log('TOWERS', n, k, ((100 * d) / tot).toFixed(0) + '%');
 }
-if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN}`);
+if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN} torched=${g.world.strata.torched} blown=${g.world.strata.blown} (${g.world.strata.blownHits} hit)`);
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

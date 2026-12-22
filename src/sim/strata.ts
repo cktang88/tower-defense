@@ -1,9 +1,12 @@
-// Corpse Strata (docs/design/new-dimension.md): the dead pile up, the pile holds the horde back, then it bursts.
+// Corpse Strata (docs/design/new-dimension.md): your kills build a dam, and you choose when it breaks.
+// The dead pile into a hill, the hill holds the horde, and when its time is up it bursts and they flood through. Before
+// that you may blow it into the crowd packed against it. On an undead road the hill gets up and marches instead.
 // PROTOTYPE: off by default (World.strata.on). Mass lives in Surface.corpse, one byte per 2 m cell; this file owns the
 // rules that read it. Everything is integer mass and fixed order, with no random rolls.
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyDef } from './enemies';
 import { pathPoint } from './map';
 import { CORPSE_UNIT, SURF } from './surface';
+import { ALL_ELEMENTS, ELEMENT_INDEX, type ElementId } from './components';
 import type { World } from './world';
 
 // tuning runs only: override a number from the environment (removed once the gate passes)
@@ -14,28 +17,35 @@ export const STRATA = {
   mound: 1.2, barrow: 3,
   /** seconds a low and a full Barrow hold the horde */
   holdLow: 4 * T('HOLD', 1), holdFull: 8 * T('HOLD', 1),
-  /** no dam within this many metres of the gate or of a palisade: there a pile is only a ramp */
+  /** no dam within this many metres of the gate or of a palisade: there a hill holds nobody */
   clear: 30,
-  /** after a burst: share that stays, share that lands `creep` stations nearer the gate; the rest is trampled away */
-  keep: T('KEEP', 0.35), carry: 0.4, creep: 5,
-  /** between waves: a quarter rots, the rest slumps this many stations toward the gate */
-  decay: 0.25, slump: T('SLUMP', 6),
-  /** burning eats this much mass a second from a cell: a full one takes about 15 s of fire */
+  /** after a burst: share that stays, share that slides `creep` stations down the road over `slide` seconds; the rest is trampled away */
+  keep: T('KEEP', 0.35), carry: 0.4, creep: 5, slide: 0.7,
+  /** between waves a quarter rots */
+  decay: 0.25,
+  /** torches a wave, shared by every road: burn one hill between waves */
+  torches: T('TORCHES', 1),
+  /** blowing a hill: reach (m) at no and full height, share of its own max hp a foe at the crest loses at no and full height,
+   *  what is left of that at the rim, for a foe standing alone rather than in a crush of `crush`, and for heavies and bosses */
+  blast: { r0: 7, r1: 14, dmg0: T('BLOW0', 0.35), dmg1: T('BLOW1', 1.1), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
+  /** fire eats this much mass a second from a cell */
   burn: T('BURN', 10),
   /** bodies shoulder to shoulder in each 0.9 m of a packed column */
   pack: 14,
   /** the break travels back through the crowd at this speed (m/s); within `toss` metres it throws, beyond that they flood through at `flood` times their pace */
   breakV: 18, toss: 11, flood: 1.7, floodTime: 3.5,
   /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it: nothing in act 1, half in act 2 */
-  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? 0.07 : 0.14), raiseEvery: 0.25,
+  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? T('RAISE', 0.07) : 2 * T('RAISE', 0.07)), raiseEvery: 0.25,
   /** mass a whole road's dead leave behind in one wave, however many marched: later waves are longer, so they build more */
-  roadMass: (wave: number) => 900 + 300 * wave,
+  roadMass: (wave: number) => (900 + 300 * wave) * T('MASS', 1),
   /** bodies tumble onto the tallest heap within this many stations, so a kill zone builds one hill and not a carpet */
   gather: 5,
   /** one body never leaves more than this (bosses, and early waves of a few big foes) */
   bodyCap: 70,
 } as const;
 
+/** one hill: stations k0..k1 with its crest at k, `h` metres high */
+export interface Hill { path: number; k: number; k0: number; k1: number; s: number; h: number }
 export interface Dam { id: number; path: number; k: number; s: number; h: number; hold: number; t: number; held: number }
 
 export class Strata {
@@ -43,14 +53,22 @@ export class Strata {
   dams: Dam[] = [];
   /** units per half unit of enemy mass, set per wave so every wave builds a comparable pile */
   scale = 1;
-  bursts = 0; surged = 0; raisedN = 0; biggest = 0;
+  bursts = 0; surged = 0; raisedN = 0; biggest = 0; blown = 0; blownHits = 0; torched = 0;
+  /** torches left before the next wave */
+  torches: number = STRATA.torches;
+  /** roads whose host this wave is undead: only they raise what lies there */
+  undead: boolean[] = [];
+  /** element of the last body laid in each cell: a blown hill goes up in the element most of it died to */
+  readonly hue: Uint8Array;
+  /** parts of a burst hill still sliding down the road */
+  private slides: { path: number; k: number; j: number; m: number; left: number; at: number }[] = [];
   /** which dam holds each foe (0: none), and whether a pile raised it (no gold, no body) */
   private mark: Int32Array;
   raised: Uint8Array;
   /** seconds of flood left: a burst dam's crowd runs at `flood` speed */
   rush: Float32Array;
   /** foes a burst is about to throw: the break runs back through the crowd from the crest */
-  private wave: { i: number; serial: number; at: number; gap: number }[] = [];
+  private wave: { i: number; serial: number; at: number; gap: number; f: number }[] = [];
   private now = 0;
   private st: Int32Array[] = []; // four cells per station, -1 padded
   private cool: Float32Array[] = [];
@@ -59,7 +77,7 @@ export class Strata {
   private wake: { path: number; k: number; hpMul: number }[] = [];
 
   constructor(private w: World, cap: number) {
-    this.mark = new Int32Array(cap); this.raised = new Uint8Array(cap); this.rush = new Float32Array(cap);
+    this.hue = new Uint8Array(w.surface.corpse.length); this.mark = new Int32Array(cap); this.raised = new Uint8Array(cap); this.rush = new Float32Array(cap);
     const p = { x: 0, z: 0, tx: 0, tz: 0 };
     for (const path of w.map.paths) {
       const n = Math.floor(path.length / STRATA.step), a = new Int32Array(n * 4).fill(-1);
@@ -79,23 +97,100 @@ export class Strata {
   /** the host marching this wave: bodies' mass and count per road, so a wave of 60 and one of 6,000 both build */
   beginWave(wave: number, orders: { type: number; path: number }[]) {
     if (!this.on) return;
-    const mass = this.st.map(() => 0); this.hosts = this.st.map(() => 0);
-    for (const o of orders) { const d = ENEMY_TYPES[o.type]; if (d.flying) continue; mass[o.path % mass.length] += d.mass / CORPSE_UNIT; this.hosts[o.path % mass.length]++; }
-    this.waveNo = wave;
-    this.scale = STRATA.roadMass(wave) / Math.max(1, ...mass);
-    // the wave between: a quarter rots away and the rest slumps toward the gate
-    const C = this.w.surface.corpse, next = new Uint16Array(C.length);
-    for (let k = 0; k < C.length; k++) next[k] = Math.floor(C[k] * (1 - STRATA.decay));
-    C.fill(0);
-    for (const a of this.st) for (let k = a.length / 4 - 1; k >= 0; k--) for (let j = 0; j < 4; j++) {
-      const c = a[k * 4 + j]; if (c < 0 || !next[c]) continue;
-      const t = a[Math.min(a.length / 4 - 1, k + STRATA.slump) * 4 + j], m = next[c]; next[c] = 0;
-      this.add(t >= 0 ? t : c, m);
+    const n = this.st.length, mass = this.st.map(() => 0), dead = this.st.map(() => 0); this.hosts = this.st.map(() => 0);
+    for (const o of orders) {
+      const d = ENEMY_TYPES[o.type], p = o.path % n;
+      if (d.flying) continue;
+      mass[p] += d.mass / CORPSE_UNIT; this.hosts[p]++; if (raiser(d)) dead[p]++;
     }
-    for (let k = 0; k < C.length; k++) if (next[k]) this.add(k, next[k]);
-    this.dams.length = 0; this.wave.length = 0; this.mark.fill(0); this.frac = 0; this.clock = 0;
+    this.waveNo = wave;
+    this.undead = dead.map((d, p) => d > 0 && d >= this.hosts[p] * 0.5);
+    this.scale = STRATA.roadMass(wave) / Math.max(1, ...mass);
+    this.frac = 0; this.clock = 0;
+    if (this.w.aliveCount) return; // called early: the hills on the road still hold
+    this.dams.length = 0; this.wave.length = 0; this.slides.length = 0; this.mark.fill(0);
     for (const c of this.cool) c.fill(0);
   }
+
+  /** the road is quiet: a quarter rots away, and there is a new torch */
+  endWave() {
+    if (!this.on) return;
+    const C = this.w.surface.corpse;
+    for (let k = 0; k < C.length; k++) if (C[k]) C[k] = Math.floor(C[k] * (1 - STRATA.decay));
+    this.torches = STRATA.torches;
+  }
+
+  /** every hill on a road (or on all of them): stretches over a tenth full with a crest of at least a mound */
+  hills(path = -1): Hill[] {
+    const out: Hill[] = [];
+    for (let p = path < 0 ? 0 : path; p < (path < 0 ? this.st.length : path + 1); p++) {
+      const N = this.st[p].length / 4;
+      for (let k = 0; k < N; k++) {
+        if (this.sum(p, k) < STRATA.full * 0.1) continue;
+        const k0 = k; let best = k, h = 0;
+        for (; k < N && this.sum(p, k) >= STRATA.full * 0.1; k++) { const q = this.height(p, k); if (q > h) { h = q; best = k; } }
+        if (h >= STRATA.mound) out.push({ path: p, k: best, k0, k1: k - 1, s: (best + 0.5) * STRATA.step, h });
+      }
+    }
+    return out;
+  }
+  /** the hill nearest to a point on the ground, within `r` metres of its crest */
+  hillNear(x: number, z: number, r = 8): Hill | null {
+    const p = { x: 0, z: 0, tx: 0, tz: 0 };
+    let best: Hill | null = null, bd = r * r;
+    for (const h of this.hills()) { pathPoint(this.w.map.paths[h.path], h.s, p); const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = h; } }
+    return best;
+  }
+
+  /** about how many skeletons a road's hills would raise for an undead host of this size */
+  willRaise(path: number, wave: number, host: number): number {
+    const cost = this.raiseCost(wave, host);
+    if (cost === Infinity) return 0;
+    let n = 0;
+    for (let k = 0; k < this.st[path].length / 4; k++) { const m = this.sum(path, k); if (m >= STRATA.full * 0.2) n += Math.floor(m / cost); }
+    return n;
+  }
+  private raiseCost(wave: number, host: number) { const r = STRATA.raise(wave); return r > 0 ? (3 * STRATA.full) / Math.max(4, r * (host || 20)) : Infinity; }
+
+  /** between waves: burn one hill to the ground. One torch a wave, whatever the number of roads */
+  torch(h: Hill): boolean {
+    if (!this.on || this.torches <= 0 || this.w.waveActive()) return false;
+    this.torches--; this.torched++;
+    const a = this.st[h.path], C = this.w.surface.corpse;
+    for (let k = h.k0 * 4; k < h.k1 * 4 + 4; k++) if (a[k] >= 0) C[a[k]] = 0;
+    return true;
+  }
+
+  /**
+   * During a wave: blow the hill into whoever stands near it. The higher the hill and the tighter they are packed, the
+   * harder it hits; light foes are thrown back up the road. It goes up in the element most of its dead died to.
+   */
+  blow(h: Hill): boolean {
+    const w = this.w;
+    if (!this.on || !w.waveActive()) return false;
+    const a = this.st[h.path], C = w.surface.corpse, tally = new Float64Array(8), f = h.h / STRATA.maxH, B = STRATA.blast;
+    const p = { x: 0, z: 0, tx: 0, tz: 0 };
+    pathPoint(w.map.paths[h.path], h.s, p);
+    for (let k = h.k0; k <= h.k1; k++) for (let j = 0; j < 4; j++) {
+      const c = a[k * 4 + j]; if (c < 0) continue;
+      tally[this.hue[c]] += C[c]; C[c] = Math.floor(C[c] * B.rubble);
+    }
+    let el = 0; for (let e = 1; e < ALL_ELEMENTS.length; e++) if (tally[e] > tally[el]) el = e;
+    for (let q = this.dams.length - 1; q >= 0; q--) {
+      const d = this.dams[q];
+      if (d.path !== h.path || d.k < h.k0 - 1 || d.k > h.k1 + 1) continue;
+      for (let i = 0; i < w.eCount; i++) if (this.mark[i] === d.id) this.mark[i] = 0; // the road is open: whoever lives marches on
+      this.dams.splice(q, 1);
+    }
+    for (let k = Math.max(0, h.k - 6); k <= Math.min(a.length / 4 - 1, h.k + 6); k++) this.cool[h.path][k] = 8;
+    this.blown++;
+    this.blownHits += w.hillBlast(p, B.r0 + (B.r1 - B.r0) * f, B.dmg0 + (B.dmg1 - B.dmg0) * f, ALL_ELEMENTS[el], B);
+    return true;
+  }
+
+  hueSave(): number[] { const C = this.w.surface.corpse, out: number[] = []; for (let c = 0; c < C.length; c++) if (C[c]) out.push(this.hue[c]); return out; }
+  /** after loadCorpses: hues in the same cell order */
+  hueLoad(a: number[]) { const C = this.w.surface.corpse; for (let c = 0, q = 0; c < C.length; c++) if (C[c]) this.hue[c] = a[q++] ?? 0; }
 
   private add(c: number, m: number) { const C = this.w.surface.corpse; C[c] = Math.min(255, C[c] + m); }
 
@@ -110,7 +205,7 @@ export class Strata {
   }
 
   /** a foe died on the road: its body goes to the top of the nearest heap, or starts one where it fell */
-  bury(i: number, mass: number) {
+  bury(i: number, mass: number, element: ElementId) {
     const n = this.units(i, mass), path = this.w.ePath[i];
     if (!n || path < 0) return;
     const a = this.st[path], N = a.length / 4, C = this.w.surface.corpse, k0 = Math.max(0, Math.min(N - 1, Math.floor(this.w.eS[i] / STRATA.step)));
@@ -119,7 +214,7 @@ export class Strata {
     if (best >= STRATA.full) k += k0 < k ? -1 : k0 > k ? 1 : 0; // the top is full: it widens toward where they are dying
     let c = -1, low = 256;
     for (let j = 0; j < 4; j++) { const t = a[k * 4 + j]; if (t >= 0 && C[t] < low) { low = C[t]; c = t; } }
-    if (c >= 0) this.add(c, n);
+    if (c >= 0) { this.add(c, n); this.hue[c] = ELEMENT_INDEX[element]; }
   }
 
   private sum(path: number, k: number): number {
@@ -144,24 +239,16 @@ export class Strata {
     return false;
   }
 
-  /** a palisade with a pile as tall as itself against it no longer stops anyone */
-  overtopped(path: number, s: number) { return path >= 0 && this.heightAt(path, s) >= 2.2; }
-
   /** Per walker, per tick, before it moves. True: the pile holds it still this tick. */
   hold(i: number, def: EnemyDef, dt: number): boolean {
     const w = this.w, path = w.ePath[i], s = w.eS[i], m = this.mark[i];
     if (w.eBuried[i]) return false;
-    if (this.rush[i] <= 0 && s > w.map.paths[path].length - STRATA.clear && this.heightAt(path, s) >= STRATA.mound) this.rush[i] = 0.3; // down the ramp
-    if (def.kind === 'skeleton' || def.kind === 'shaman') {
+    if (this.undead[path] && raiser(def)) {
       const k = Math.floor(s / STRATA.step);
       if (!this.raised[i] && STRATA.raise(this.waveNo) > 0 && this.sum(path, k) >= STRATA.full * 0.2 && !this.wake.some((q) => q.path === path && q.k === k)) this.wake.push({ path, k, hpMul: w.eMaxHp[i] / (def.hp * w.diff.hp * (w.eAffix[i] & 1 ? 3 : 1)) });
-      return false; // the undead walk over their own kind
+      return false; // a legion walks over its own kind and calls it up
     }
-    if (def.mass >= 6) { // heavies plough: the pile goes ahead of them
-      const k = Math.floor(s / STRATA.step), a = this.st[path], C = w.surface.corpse;
-      if (k >= 0 && (k + 2) * 4 < a.length) for (let j = 0; j < 4; j++) { const c = a[k * 4 + j], t = a[(k + 1) * 4 + j]; if (c >= 0 && t >= 0 && c !== t && C[c] > 40) { const mv = Math.min(C[c] - 40, 255 - C[t]); C[c] -= mv; C[t] += mv; } }
-      return false;
-    }
+    if (def.mass >= 6) return false; // heavies wade through
     if (m && !this.dams.some((d) => d.id === m)) { w.eVx[i] *= 0.6; w.eVz[i] *= 0.6; w.eStuck[i] = 0; return true; } // the break has not reached it yet
     for (const d of this.dams) {
       if (d.path !== path) continue;
@@ -169,7 +256,8 @@ export class Strata {
       if (!mine && (gap < 0 || gap > 1.2 + (d.held / STRATA.pack) * 0.9)) continue;
       if (!w.delay(i, dt)) { this.mark[i] = 0; return false; } // out of patience: over the top at once
       if (!mine) { this.mark[i] = d.id; d.held++; }
-      w.eVx[i] *= 0.6; w.eVz[i] *= 0.6; w.eStuck[i] = 0; w.eAnim[i] += dt * 1.5;
+      w.eVx[i] *= 0.6; w.eVz[i] *= 0.6; w.eStuck[i] = 0;
+      if (d.hold - d.t > 0.6) w.eAnim[i] += dt * 1.5; // just before it goes they stop shoving: a short silence
       return true;
     }
     return false;
@@ -181,7 +269,7 @@ export class Strata {
     for (let i = 0; i < w.eCount; i++) {
       if (!w.eAlive[i] || this.mark[i] !== d.id) continue;
       const gap = Math.max(0, d.s - w.eS[i]);
-      this.wave.push({ i, serial: w.eSerial[i], at: this.now + gap / STRATA.breakV, gap });
+      this.wave.push({ i, serial: w.eSerial[i], at: this.now + gap / STRATA.breakV, gap, f: Math.min(1, 0.45 + d.held / 90) });
       n++;
     }
     const a = this.st[d.path], C = w.surface.corpse, N = a.length / 4;
@@ -190,23 +278,23 @@ export class Strata {
     while (k0 > 0 && d.k - k0 < 4 && this.height(d.path, k0 - 1) >= STRATA.mound) k0--;
     while (k1 < N - 1 && k1 - d.k < 9 && this.height(d.path, k1 + 1) >= STRATA.mound) k1++;
     for (let k = k1; k >= k0; k--) for (let j = 0; j < 4; j++) {
-      const c = a[k * 4 + j]; if (c < 0) continue;
-      const m = C[c], t = a[Math.min(N - 1, k + STRATA.creep) * 4 + j];
-      C[c] = Math.floor(m * STRATA.keep);
-      if (t >= 0) this.add(t, Math.floor(m * STRATA.carry));
+      const c = a[k * 4 + j]; if (c < 0 || !C[c]) continue;
+      const m = C[c], go = Math.floor(m * STRATA.carry);
+      C[c] = Math.floor(m * STRATA.keep) + go;
+      if (go > 0) this.slides.push({ path: d.path, k, j, m: go, left: STRATA.creep, at: this.now + STRATA.slide / STRATA.creep });
     }
     // nothing dams this stretch again until the flood is through
     for (let k = Math.max(0, d.k - 6); k <= Math.min(N - 1, d.k + 6); k++) this.cool[d.path][k] = 8;
     this.bursts++; this.surged += n; this.biggest = Math.max(this.biggest, n);
   }
 
-  /** one foe is let go: near the crest it is thrown and tumbles for a second, further back it floods through */
-  private release(i: number, gap: number) {
+  /** one foe is let go: near the crest it is thrown and tumbles for a second, further back it floods through. A bigger crowd breaks through harder */
+  private release(i: number, gap: number, force: number) {
     const w = this.w, p = { x: 0, z: 0, tx: 0, tz: 0 };
     this.mark[i] = 0;
     this.rush[i] = STRATA.floodTime;
-    if (gap > STRATA.toss || w.ePath[i] < 0) return;
-    const f = 1 - gap / STRATA.toss, j = (i * 7) % 8;
+    if (gap > STRATA.toss * force || w.ePath[i] < 0) return;
+    const f = (1 - gap / (STRATA.toss * force)) * force, j = (i * 7) % 8;
     pathPoint(w.map.paths[w.ePath[i]], w.eS[i] + 2, p);
     const v = 5 + 6 * f + j * 0.35, side = (((i * 5) % 9) - 4) * 0.35;
     w.eAir[i] = 1; w.eVy[i] = 3.5 + 3.5 * f + (j % 4) * 0.5;
@@ -221,9 +309,24 @@ export class Strata {
       let q = 0;
       for (const o of this.wave) {
         if (this.w.eSerial[o.i] !== o.serial || !this.w.eAlive[o.i]) continue;
-        if (o.at <= this.now) this.release(o.i, o.gap); else this.wave[q++] = o;
+        if (o.at <= this.now) this.release(o.i, o.gap, o.f); else this.wave[q++] = o;
       }
       this.wave.length = q;
+    }
+    if (this.slides.length) { // the landslide: a station every slide/creep seconds, furthest part first
+      const C = this.w.surface.corpse;
+      let q = 0;
+      for (const o of this.slides) {
+        while (o.left > 0 && o.at <= this.now) {
+          const a = this.st[o.path], c = a[o.k * 4 + o.j], t = o.k * 4 + 7 < a.length ? a[o.k * 4 + 4 + o.j] : -1;
+          if (t < 0) { o.left = 0; break; }
+          const mv = Math.min(o.m, C[c], 255 - C[t]);
+          if (t !== c && mv > 0) { C[c] -= mv; C[t] += mv; this.hue[t] = this.hue[c]; o.m = mv; }
+          o.k++; o.left--; o.at += STRATA.slide / STRATA.creep;
+        }
+        if (o.left > 0) this.slides[q++] = o;
+      }
+      this.slides.length = q;
     }
     for (let q = this.dams.length - 1; q >= 0; q--) {
       const d = this.dams[q];
@@ -244,7 +347,7 @@ export class Strata {
           const c = a[k * 4 + j]; if (c < 0 || C[c] <= 200) continue;
           let best = -1, low = C[c] - 20;
           for (const t of [a[k * 4 + ((j + 1) & 3)], a[k * 4 + ((j + 3) & 3)], a[(k - 1) * 4 + j], a[(k + 1) * 4 + j]]) if (t >= 0 && t !== c && C[t] < low) { low = C[t]; best = t; }
-          if (best >= 0) { const mv = (C[c] - low) >> 1; C[c] -= mv; C[best] += mv; }
+          if (best >= 0) { const mv = (C[c] - low) >> 1; C[c] -= mv; C[best] += mv; this.hue[best] = this.hue[c]; }
         }
       }
       for (let k = 1; k < N - 1; k++) {
@@ -257,7 +360,7 @@ export class Strata {
     }
     // the undead call up what lies in the piles they reach
     for (const q of this.wake) {
-      const cost = (3 * STRATA.full) / Math.max(4, STRATA.raise(this.waveNo) * (this.hosts[q.path] || 20));
+      const cost = this.raiseCost(this.waveNo, this.hosts[q.path]);
       const a = this.st[q.path];
       let left = this.sum(q.path, q.k);
       while (left >= cost) {
@@ -273,12 +376,6 @@ export class Strata {
   }
 
   private holdFor(h: number) { return STRATA.holdLow + (STRATA.holdFull - STRATA.holdLow) * Math.max(0, (h - STRATA.barrow) / (STRATA.maxH - STRATA.barrow)); }
-
-  /** burn the piles on a road (every road: -1), or only those within `last` metres of the gate */
-  burnAll(path = -1, last = Infinity) {
-    const C = this.w.surface.corpse;
-    if (path < 0) { C.fill(0); return; }
-    const a = this.st[path], from = Math.max(0, Math.floor(a.length / 4 - last / STRATA.step));
-    for (let k = from * 4; k < a.length; k++) if (a[k] >= 0) C[a[k]] = 0;
-  }
 }
+
+const raiser = (d: EnemyDef) => d.kind === 'skeleton' || d.kind === 'shaman';
