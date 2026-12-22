@@ -1287,6 +1287,13 @@ export class World implements HordeView {
     this.eS[i] = best;
   }
 
+  /** how much of its way to the gate it has behind it, 0..1 (a flyer's way is the straight line) */
+  private wayGone(i: number): number {
+    const on = this.ePath[i] >= 0, p = this.map.paths[on ? this.ePath[i] : this.eRift[i]] ?? this.map.paths[0];
+    if (on) return Math.min(1, this.eS[i] / p.length);
+    const n = p.pts.length, gx = p.pts[n - 2], gz = p.pts[n - 1];
+    return Math.max(0, 1 - Math.hypot(this.eX[i] - gx, this.eZ[i] - gz) / Math.max(1, Math.hypot(p.pts[0] - gx, p.pts[1] - gz)));
+  }
   private leakFrac = 0;
   private leak(i: number) {
     const def = ENEMY_TYPES[this.eType[i]];
@@ -1294,7 +1301,7 @@ export class World implements HordeView {
     const owed = def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak + this.leakFrac, lives = Math.floor(owed + 1e-6);
     this.leakFrac = Math.max(0, owed - lives);
     this.lives -= lives;
-    this.stats.leaked++; this.led.leaked(this.ePath[i]);
+    this.stats.leaked++; this.led.leaked(this.ePath[i]); this.led.fate(this.eType[i], 1, true);
     const road = this.ePath[i] < 0 ? -1 : this.eRift[i], by = this.through.find((q) => q.type === this.eType[i] && q.path === road);
     if (by) { by.n++; by.lives += lives; } else this.through.push({ type: this.eType[i], path: road, n: 1, lives });
     if (this.eSerial[i] === this.watch.serial) this.watch.leaked = lives;
@@ -2218,7 +2225,7 @@ export class World implements HordeView {
   private kill(i: number, element: ElementId, towerId: number, gen: number, fell: boolean, by = this.led.row(towerId)) {
     const L = this.led;
     if (fell) L.hit(by, 3, Math.max(0, this.eHp[i]), HEAVY[this.eType[i]] ? 2 : this.eAffix[i] !== 0 ? 1 : 0); // the drop takes whatever health it had left
-    L.count(by, COL.kills); L.died(this.ePath[i], this.eS[i]);
+    L.count(by, COL.kills); L.died(this.ePath[i], this.eS[i]); L.fate(this.eType[i], this.wayGone(i), false);
     const burnBy = L.burnBy[i], venomBy = L.venomBy[i];
     { const k = ENEMY_TYPES[this.eType[i]].kind; if ((k === 'boss' || k === 'juggernaut') && this.bossKills.length < 64) this.bossKills.push(this.eSerial[i]); }
     const def = ENEMY_TYPES[this.eType[i]];

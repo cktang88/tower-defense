@@ -27,6 +27,8 @@ export interface WavePlan {
   elites: number;
   /** what marches down each road (index = path), for the wave preview: a theme or the mixed host */
   lanes: LanePlan[];
+  /** kinds that come in force in the next two waves; their scouts are in this one */
+  gathers?: Gathering[];
 }
 
 /** one road's share of a wave: its theme (null = the mixed host) and a headline such as "400 imps" */
@@ -142,7 +144,29 @@ function hpGrowth(n: number) {
  * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
  * cover each other, so that no single answer clears a road.
  */
-export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1] };
+export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
+
+/** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
+const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
+export interface Gathering { kind: EnemyKind; count: number; wave: number; path: number }
+/** what wave n is mostly about, if that is one of the dangerous kinds: a quarter of all it could cost, heavies counted threefold for their armour */
+function force(n: number, seed: number, greed: number, roads: number, byWave: boolean): Gathering | null {
+  if (n < 6 || n > TOTAL_WAVES) return null;
+  const p = planWave(n, seed, greed, roads, byWave, HELD_THEMES, false, false), of = (g: WavePlan['groups'][number]) => { const d = ENEMY_TYPES[ENEMY_INDEX[g.kind]]; return g.hpMul === undefined ? g.count * d.lives * (d.speed < 2.2 ? 3 : 1) : 0; };
+  let best: Gathering | null = null, top = Math.max(25, p.groups.reduce((s, g) => s + of(g), 0) * 0.25);
+  for (const kind of GATHER) {
+    const mine = p.groups.filter((g) => g.kind === kind && g.hpMul === undefined), v = mine.reduce((s, g) => s + of(g), 0);
+    if (v >= top) { top = v; best = { kind, count: mine.reduce((s, g) => s + g.count, 0), wave: n, path: mine.sort((a, b) => b.count - a.count)[0].path }; }
+  }
+  return best;
+}
+/** a kind that comes in force in wave n and did not in the two before */
+export function gathering(n: number, seed: number, greed = 0, roads = 3, byWave = false): Gathering | null {
+  const q = force(n, seed, greed, roads, byWave);
+  return q && force(n - 1, seed, greed, roads, byWave)?.kind !== q.kind && force(n - 2, seed, greed, roads, byWave)?.kind !== q.kind ? q : null;
+}
+/** lives a wave's scouts cost if all of them get through */
+const SCOUTS = 10;
 type Squad = { kind: EnemyKind; count: number; /** seconds after the company's own moment */ after: number; affix?: number; equip?: number };
 const COMPANIES: ((size: number, n: number) => Squad[])[] = [
   // shamans walk behind ogres and shield them: kill the small one behind the big one
@@ -181,7 +205,7 @@ export function refreshLanes(plan: WavePlan) {
  * `roads`: how many roads the map has (Coil and Descent have two). `byWave`: the hosts share one road for
  * most of the march (The Ring), so a wave takes one theme everywhere instead of one per road.
  */
-export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false, held = HELD_THEMES, /** a player's first siege */ first = false): WavePlan {
+export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false, held = HELD_THEMES, /** a player's first siege */ first = false, /** with the scouts of the next two waves */ ahead = PUSH.scouts && !first): WavePlan {
   const rnd = mulberry32(seed * 131 + n * 977);
   const act = Math.min(4, Math.ceil(n / WAVES_PER_ACT));
   const inAct = ((n - 1) % WAVES_PER_ACT) + 1;
@@ -342,8 +366,19 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   for (const p of allRoads) if (laneTheme[p] === 'wall') shield(p, ['skeleton'], 1 / 4);
   for (const p of allRoads) if (laneTheme[p] === 'smoke') shield(p, ['goblin'], 1 / 10, TRAIT_CENSER);
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
+  // scouts: two waves long, a few of a kind that gathers march ahead of it, packed tight, so a gap shows before it is deep
+  const gathers: Gathering[] = [];
+  if (ahead) for (const m of [n + 1, n + 2]) {
+    const q = gathering(m, seed, greed, roads, byWave);
+    if (!q || gathers.some((o) => o.kind === q.kind)) continue;
+    gathers.push(q);
+    const count = Math.ceil(SCOUTS / ENEMY_TYPES[ENEMY_INDEX[q.kind]].lives);
+    groups.push({ kind: q.kind, count, affix: 0, path: q.path, start: duration * 0.5, interval: 0.25 });
+  }
+  // a kind in force takes half a minute to arrive: a gap costs lives slowly enough to do something about it
+  if (PUSH.spread && !first) for (const g of groups) if (GATHER.includes(g.kind) && g.count >= 8 && !g.affix && g.interval * g.count < 28 && ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed >= 2.2) { g.interval = 28 / g.count; g.start = Math.min(g.start, duration * 0.25); }
   // the slow ones set out early, so that a wave ends with a fight and not with a long wait for them
-  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2 && !(push && g.kind === 'ogre' && !g.siege && !g.affix)) { g.start *= 0.15; g.interval *= 0.4; }
+  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2 && !(push && g.kind === 'ogre' && !g.siege && !g.affix)) { g.start *= 0.15; g.interval *= PUSH.spread && !first ? 0.7 : 0.4; }
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
   const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
@@ -362,7 +397,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
-  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes };
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, ...(gathers.length ? { gathers } : {}) };
   refreshLanes(plan);
   return plan;
 }

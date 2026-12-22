@@ -27,7 +27,9 @@ const NONE = 65535;
 /** what a row was, for reports: a sold tower is remembered by its last recipe */
 export interface RowInfo { id: number; recipe: Recipe; spent: number; x: number; z: number; level: number; evolution?: string; gone?: 'sold' | 'fused' }
 /** one finished wave: `rows[r]` holds COLS numbers, or nothing when that tower had not been built */
-export interface WaveRecord { wave: number; rows: (number[] | null)[]; spent: number[]; foe: number[]; roads: number[][]; /** what towers did together, most damage first */ combos?: ComboCount[]; /** those the player had never seen before */ fresh?: ComboId[] }
+export interface WaveRecord { wave: number; rows: (number[] | null)[]; spent: number[]; foe: number[]; roads: number[][]; /** how far each kind got */ kinds?: KindFate[]; /** what towers did together, most damage first */ combos?: ComboCount[]; /** those the player had never seen before */ fresh?: ComboId[] }
+/** [kind (ENEMY_INDEX), how many came to an end, how far they got on average in % of the way, how many of them went through the gate] */
+export type KindFate = [number, number, number, number];
 export interface LedgerSave { v: 1; from: number; info: (RowInfo | null)[]; past: number[]; waves: WaveRecord[] }
 
 /** metres of road in one bucket of the "where they died" count */
@@ -155,6 +157,9 @@ export class Ledger {
   /** who threw this body, or else `row` */
   thrower(i: number, row: number) { const s = this.shoveBy[i]; return s === NONE ? row : s; }
 
+  /** how far enemies of each kind got: how many fell, the sum of their shares of the way to the gate, how many went through */
+  readonly fateN = new Float64Array(16); private fateFar = new Float64Array(16); private fateOut = new Float64Array(16);
+  fate(type: number, share: number, through: boolean) { this.fateN[type]++; this.fateFar[type] += share; if (through) this.fateOut[type]++; }
   died(path: number, s: number) { if (path >= 0) this.roads[path][Math.max(0, Math.min(ROAD_BINS - 1, (s / ROAD_BIN) | 0))]++; }
   leaked(path: number) { if (path >= 0) this.roads[path][ROAD_BINS]++; }
 
@@ -190,12 +195,14 @@ export class Ledger {
       for (let c = 0; c < COLS; c++) { const v = this.cur[o + c]; this.past[o + c] += v; any += v; row.push(round(v)); }
       rows.push(any > 0 ? row : null);
     }
-    this.waves.push({ wave, rows, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, n)), roads: this.roads.map((r) => trim(r)), combos: this.combos() });
+    this.waves.push({ wave, rows, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, n)), roads: this.roads.map((r) => trim(r)), combos: this.combos(), kinds: this.fates() });
     if (this.waves.length > KEEP) this.waves.shift();
     this.cur.fill(0); this.prev.fill(0); this.foe.fill(0); this.foeW.fill(0);
     this.comboN.fill(0); this.comboD.fill(0); this.comboSet.fill(0); this.comboHit.fill(0); this.comboW.fill(0);
     for (const r of this.roads) r.fill(0);
+    this.fateN.fill(0); this.fateFar.fill(0); this.fateOut.fill(0);
   }
+  private fates(): KindFate[] { return Array.from(this.fateN, (n, k): KindFate => [k, n, Math.round((100 * this.fateFar[k]) / Math.max(1, n)), this.fateOut[k]]).filter((q) => q[1] > 0); }
   /** the wave being fought, in the shape of a finished one (allocates: for panels, not for ticks) */
   live(wave: number, towers: readonly Tower[]): WaveRecord {
     const help = resonanceHelp(this.cur, towers, (id) => this.row(id));

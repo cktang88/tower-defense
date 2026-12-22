@@ -1,7 +1,7 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId, PUSH } from '../src/sim/waves';
+import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId, PUSH, gathering } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -242,4 +242,20 @@ test('companies: twice a wave every road sends one at the same moment, never on 
       assert.equal(p.lanes.reduce((s, l) => s + l.bodies, 0), p.total);
     }
   } finally { PUSH.on = false; }
+});
+
+test('scouts: a kind that comes in force is announced two waves ahead, and never on a first siege', () => {
+  PUSH.scouts = true;
+  try {
+    let told = 0;
+    for (const seed of [2, 5, 11, 13]) for (let n = 6; n <= TOTAL_WAVES; n++) {
+      const q = gathering(n, seed); if (!q) continue;
+      const early = planWave(n - 2, seed), soon = planWave(n - 1, seed);
+      assert.ok(soon.gathers?.some((o) => o.kind === q.kind), `seed ${seed} wave ${n}: ${q.kind}`);
+      assert.ok(early.gathers?.some((o) => o.kind === q.kind));
+      assert.equal(planWave(n - 1, seed, 0, 3, false, undefined, true).gathers, undefined);
+      told++;
+    }
+    assert.ok(told > 10 && told < 40, `${told}`);
+  } finally { PUSH.scouts = false; }
 });

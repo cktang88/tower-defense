@@ -31,15 +31,29 @@ function gearLine(g: Game, plan: WavePlan, l: WavePlan['lanes'][number], tag: 's
   const { element: el, count } = l.equipped!, use = answers(g, plan, l);
   return `<${tag} class="gearwarn" data-tip="kw:trait:${el}">${icon(`e-${el}`)}<span>${count.toLocaleString('en')} in ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Find another element.'}</span></${tag}>`;
 }
+/** a kind that comes in force within two waves, and how its last ones fared: facts only, the answer is the player's to find */
+export function gatherLine(g: Game, plan: WavePlan): string {
+  const q = plan.gathers?.[0]; if (!q) return '';
+  const d = ENEMY_TYPES[ENEMY_INDEX[q.kind]], many = (n: number) => `${n.toLocaleString('en')} ${esc(d.name)}${n === 1 ? '' : 's'}`;
+  let tail = '';
+  for (const w of [...g.world.led.waves].reverse()) {
+    const f = w.kinds?.find((k) => k[0] === ENEMY_INDEX[q.kind]); if (!f) continue;
+    if (f[3] > 0) tail = ` Of the last ${f[1].toLocaleString('en')}, <b>${f[3].toLocaleString('en')} got through the gate.</b>`;
+    else if (f[2] >= 85) tail = ' <b>The last ones fell just before the gate.</b>';
+    break;
+  }
+  return `<div class="gearwarn">${icon('warning')}<span>${many(q.count)} come in wave ${q.wave}. A few march ahead in this one.${tail}</span></div>`;
+}
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
   const big = plan.groups.reduce((n, q) => n + (q.kind === 'juggernaut' ? q.count : 0), 0); // what ends most late runs
   const heavy = big < 4 ? '' : `<div class="gearwarn">${icon('shield')}<span>${big} juggernauts. <b>Small hits do not get through their armour.</b> Have a tower that hits one enemy hard.</span></div>`;
   const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
-  if (geared) return heavy + gearLine(g, plan, geared, 'div');
+  const soon = gatherLine(g, plan);
+  if (geared) return heavy + gearLine(g, plan, geared, 'div') + soon;
   const fly = plan.lanes.reduce((s, l) => s + l.fliers, 0), guns = g.world.towers.filter((t) => t.recipe.delivery !== 'prism');
-  if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>`;
-  return heavy;
+  if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>${soon}`;
+  return heavy + soon;
 }
 
 /** `live`: numbers that change without a redraw */

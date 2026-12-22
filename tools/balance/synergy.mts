@@ -5,6 +5,7 @@
 //   What the group does together is measured, not added up from paper: arena() marches a slice of the next wave past the
 //   towers as they stand (cold, curses, walls and all) and counts what is left of it.
 import type { Game } from '../../src/game/game';
+import { heightAt, sightFrom } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { DELIVERIES, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
@@ -23,7 +24,7 @@ export interface Role {
   specs: string[]; where: Where; /** part of the gold this job gets, against the others */ share: number; /** towers of it at most */ max: number;
   target?: TargetMode; when?: TriggerWhen; what?: TriggerWhat;
 }
-export interface Plan { id: string; what: string; roles: Role[]; keystones?: string[]; relics?: string[]; /** Smelters it builds */ smelters?: number; /** Master it plays, if that one is open */ master?: string }
+export interface Plan { id: string; what: string; roles: Role[]; keystones?: string[]; relics?: string[]; /** Smelters it builds */ smelters?: number; /** a bad plan played as written: runes and paths are never tried out */ fixed?: boolean; /** Master it plays, if that one is open */ master?: string }
 
 export const PLANS: Plan[] = [
   { id: 'livewire', what: 'Cold ground holds and chills the road; lightning runs through the chilled without losing strength.',
@@ -89,7 +90,7 @@ export const PLANS: Plan[] = [
 export const BAD: Plan[] = [
   { id: 'allcrowd', what: 'Livewire, shatter and gravity at their best and nothing that hurts one big enemy: should end at a boss.',
     roles: PLANS.filter((p) => p.id === 'livewire' || p.id === 'shatter').flatMap((p) => p.roles).filter((r, k, all) => r.d !== 'beam' && r.d !== 'bolt' && all.findIndex((q) => q.d === r.d && q.e[0] === r.e[0]) === k), keystones: ['conduit', 'glacier'], relics: ['conductor', 'shatterglass'] },
-  { id: 'clash', what: 'Fire melts the ice the frost needs, the paths feed on what the runes never make.',
+  { id: 'clash', fixed: true, what: 'Fire melts the ice the frost needs, the paths feed on what the runes never make.',
     roles: [
       { id: 'cold', d: 'cannon', e: ['frost'], mods: ['rapid', 'rapid', 'rapid'], specs: ['barrage', 'tempest', 'siegebreaker'], where: 'gun', share: 1, max: 6 },
       { id: 'fire', d: 'bolt', e: ['fire'], mods: ['explosive', 'chain', 'split'], specs: ['sharpshooter', 'ricochet', 'apotheosis'], where: 'gun', share: 1, max: 6 },
@@ -175,7 +176,16 @@ export class Planner {
         if (r.where === 'feed') s = 30 - away; else if (r.where !== 'far') s *= 1 - away / 60;
         if (s > 0) out.push({ x, z, s });
       }
-      this.spots.set(key, out.sort((a, b) => b.s - a.s));
+      out.sort((a, b) => b.s - a.s);
+      if (g.map.over !== null && r.where !== 'feed') { // a deck hides the road below it: count again what the best places really see
+        for (const q of out.slice(0, 150)) {
+          const see = sightFrom(g.map, q.x, heightAt(g.map, q.x, q.z), q.z, reach); let all = 0, on = 0;
+          g.map.paths.forEach((p, i) => { for (let k = 0; k < p.pts.length / 2; k += 3) if ((p.pts[k * 2] - q.x) ** 2 + (p.pts[k * 2 + 1] - q.z) ** 2 < reach * reach) { all++; on += see[i][k]; } });
+          q.s *= on / Math.max(1, all);
+        }
+        out.splice(0, out.length, ...out.slice(0, 150).sort((a, b) => b.s - a.s), ...out.slice(150));
+      }
+      this.spots.set(key, out);
     }
     return this.spots.get(key)!.find((s) => g.canPlace(s.x, s.z));
   }
@@ -192,9 +202,11 @@ export class Planner {
     set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
     w.recompileAll();
     for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
-    const total = plan.groups.reduce((n, q) => n + q.count, 0), M = this.plan.roles.some((r) => r.d === 'prism') ? 40 : 70, c = this.ground();
+    const total = plan.groups.reduce((n, q) => n + q.count, 0), slow = this.plan.roles.some((r) => r.d === 'prism'), M = slow ? 30 : 70 /* bent shots are many */, c = this.ground();
     const kinds = new Map<string, { kind: number; path: number; equip: number; affix: number; n: number; hp: number }>();
     for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: q.hpMul ?? plan.hpMul }; o.n += q.count; kinds.set(k, o); }
+    // what gathers for the next waves counts too, as far as the panel tells: kind, number and road
+    for (const q of plan.gathers ?? []) { const k = `${q.kind}/${q.path}/soon`; kinds.set(k, { kind: ENEMY_INDEX[q.kind], path: q.path, equip: 0, affix: 0, n: q.count * 0.35, hp: plan.hpMul }); }
     const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
     const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
     const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
@@ -206,7 +218,7 @@ export class Planner {
         out.push({ i, full: w.eHp[i], v: ((o.n / n) * (def.lives + Math.sqrt(def.hp) / 4)), s: w.eSerial[i] });
       }
     }
-    for (let k = 0; k < 40 * 22; k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
+    for (let k = 0; k < 40 * (slow ? 16 : 22); k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
     let got = 0, all = 0;
     for (const o of out) { all += o.v; const lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
     return got / all;
@@ -235,8 +247,8 @@ export class Planner {
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
     if (c.kind === 'ability') return 0.2;
-    if (c.kind === 'road') return c.id === 'forge' ? 2 : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
-    if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > 75 ? 0.5 : 0) : 0.1;
+    if (c.kind === 'road') return c.id === 'forge' ? (process.env.NOFORGE ? 0.6 : 2) : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
+    if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > 75 && !process.env.NOALTAR ? 0.5 : 0) : 0.1;
     return 0;
   }
   draft() {
@@ -274,6 +286,7 @@ export class Planner {
   }
   /** the path that does most here for this tower; the plan's own unless another is clearly better */
   private path(t: Tower, r: Role, tier: number): string {
+    if (this.plan.fixed) return r.specs[tier];
     const now = this.asNow(), at = this.g.world.towers.indexOf(t); this.tune();
     const open = SPECS.filter((s) => s.tier === tier && (!s.delivery || s.delivery === t.recipe.delivery));
     let best = r.specs[tier], top = -1;
@@ -313,7 +326,7 @@ export class Planner {
     // a Smelter pays for itself in about four waves: early, once the first towers stand
     const smelt = () => { if (r.wave >= 1 && r.wave <= 8 && w.smelters.length < Math.min(this.plan.smelters ?? 2, r.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60) { for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (Math.hypot(x - this.ground().x, z - this.ground().z) > 30 && g.canPlace(x, z) && g.placeSmelter(x, z)) return; } };
     smelt();
-    this.tryRunes();
+    if (!this.plan.fixed) this.tryRunes();
     // every purchase by trial against the next wave: what the group gains for its price, with a thumb on the scale for the plan's shares
     const all = this.plan.roles.reduce((n, q) => n + q.share, 0);
     for (let guard = 0; guard < 30; guard++) {
