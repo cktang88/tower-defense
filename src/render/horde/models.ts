@@ -388,7 +388,7 @@ function ogre(): ModelDef {
     b.add(xf(sp, [g[0] + lp.x, g[1] + lp.y, g[2] + lp.z]), M.iron, W);
   }
   b.add(xf(torus(0.2, 0.035, 4, 10), [0, 0.55, 0], [P / 2, 0, 0]).applyMatrix4(new THREE.Matrix4().makeRotationX(0.75)).translate(g[0], g[1], g[2]), M.iron, W);
-  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xffc78a, headK: 1.1, weaponK: 1.15, atkHz: 0.6, rimK: 0.6, tone: 1.14 }) };
+  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xffc78a, headK: 1.1, weaponK: 1.15, atkHz: 0.6, rimK: 0.6, tone: 1.34 }) };
 }
 
 // ================================================================== DELVE MAW (burrower: armoured worm + umber-hulk front)

@@ -26,6 +26,7 @@ export default function ogre(opt = {}) {
       o = tint(o, 0x4a3c36, smooth(0.7, 0.2, y) * 0.55); // dark shins and feet
       o = tint(o, 0xcbbcaa, smooth(0.15, 0.4, z) * smooth(1.8, 2.2, y) * 0.4); // lit chest shelf
       o = tint(o, 0x8e8270, smooth(1.55, 1.75, y) * smooth(2.1, 1.85, y) * smooth(0.2, 0.45, z) * 0.6); // pale gut
+      o = tint(o, 0x4e3826, smooth(0.05, -0.3, z - 0.35 * (y - 2.1)) * smooth(1.4, 1.75, y) * smooth(0.6, 0.35, Math.abs(x)) * 0.6); // weathered dark back between light shoulders
       o = tint(o, 0x6e5a50, smooth(0.25, 0.65, fbm(x * 4, y * 4, z * 4, 3)) * 0.4); // blotches
       return o;
     },
@@ -135,6 +136,14 @@ export default function ogre(opt = {}) {
   }
   gear.add(Pw.ell([-0.88, 2.74, 0.06], [0.28, 0.12, 0.32], eul(0, 0, 0.65), { bone: 'clavicle_r', mat: iron, k: 0.01 }));
   for (let i = 0; i < 5; i++) gear.add(Pw.sphere([-0.48 - i * 0.1, 3.0 - i * 0.04 - (i > 2 ? 0.05 : 0), 0.38], 0.025, { bone: 'clavicle_r', mat: steel }));
+  // a bear pelt slung over the back with its strap: breaks the bare slab the gameplay camera looks down on
+  const pelt = new Part('pelt', { smooth: 15, share: 0.6, share1: 0.75 });
+  const bear = mat(0x241710, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x4e3420, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
+  const outOf = (p, d, lift) => { const n = norm(d); let q = 0; while (q < 1.2 && body.dist(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q) < 0) q += 0.01; return add(p, mul(n, q + lift)); };
+  for (const [x, up, w, hh] of [[-0.12, 1, 0.26, 0.3], [0.2, 1.1, 0.25, 0.28], [0.02, 0.35, 0.28, 0.3], [0.1, -0.15, 0.22, 0.28], [-0.3, 0.7, 0.18, 0.24]]) { // from the top of the shoulders down the spine
+    const d = norm([x * 0.9, up, -0.3]); pelt.add(P.ell(outOf([x * 0.7, 2.18, 0.08], d, 0.0), [w, 0.075, hh], frameY(d, [0, -0.6, -1]), { bone: up > 0.2 ? 'spine_03' : 'spine_02', mat: bear, k: 0.07, disp: DISP.fur(0.018, 22), dispAmp: 0.018 }));
+  }
+  gear.add(chain(Array.from({ length: 9 }, (_, i) => { const t = i / 8, x = -0.5 + t * 0.98; return outOf([x * 0.55, 2.3 - t * 0.6, 0], [x * 0.9, 1.1 - t * 1.1, -1], 0.06); }), 0.045, 0.045, { bone: 'spine_02', mat: leatherDk, k: 0.01 }));
   gear.add(Pw.box([0, 2.35, 0.0], [0.75, 0.05, 0.03], frameY([0.75, -0.66, 0.0], [0, 0, 1]), 0.015, { bone: 'spine_02', mat: leatherDk, k: 0 }));
   gear.add(Pw.torus([-0.72, 2.86, 0.06], 1, 0.035, eul(0, 0, 0.35), { bone: 'clavicle_r', mat: leatherDk }, [0.35, 0.35])); // rolled rim
   // chain bandolier with skull trophies on the other diagonal
@@ -172,7 +181,7 @@ export default function ogre(opt = {}) {
   maul.add(P.box(add(G, [0, 0, 1.15]), [0.08, 0.215, 0.215], null, 0.01, { bone: 'hand_r', mat: leatherDk, kit: 0b1000 }));
   return {
     kind: 'ogre', height: 3.8, rig, voxel: 0.011,
-    parts: [body, gear, loin, club, maul],
+    parts: [body, gear, loin, club, maul, pelt],
     hero: { pupil: 'round', warts: 0.22, flush: 0x9a4a34 }, // close-up maps (hero-paint.mjs)
     lod0: 8500, lod1: 1000, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.06, lean: 0.2 } },
