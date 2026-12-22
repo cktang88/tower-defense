@@ -5,7 +5,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
 import { World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
-import { ENEMY_INDEX } from '../../src/sim/enemies';
+import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { compileRecipe, recipeCost, settle, refreshDps, SPIN_AVG } from '../../src/sim/recipe';
 import { ALL_MODS, type ModId, type Recipe, type DeliveryId } from '../../src/sim/components';
 import { specsForTier, SPEC_LEVELS, SPEC_BY_ID } from '../../src/sim/specs';
@@ -24,16 +24,15 @@ function place(d: DeliveryId, level: number) {
 }
 export type Job = 'boss' | 'swarm' | 'mixed' | 'team';
 export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
-const HP = Number(process.env.HP || 15); // health against wave 1
-// paths for this job: the best on paper out of every pair
-export function paths(r: Recipe, level: number, job: Job) {
+const HP = Number(process.env.HP || (process.env.WALK ? 60 : 15)); // health against wave 1
+// paths for this job, out of every pair: the best on paper first
+export function ranked(r: Recipe, level: number, job: Job): string[][] {
   let sets: string[][] = [[]];
   for (let tier = 0; tier < 3 && level >= SPEC_LEVELS[tier]; tier++) sets = sets.flatMap((s) => specsForTier(tier, r.delivery).map((x) => [...s, x.id]));
-  let best = sets[0], top = -1;
-  for (const ids of sets) { const s = compileRecipe(r, level); for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s); refreshDps(s, r.delivery);
-    const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); if (v > top) { top = v; best = ids; } }
-  return best;
+  return sets.map((ids) => { const s = compileRecipe(r, level); for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s); refreshDps(s, r.delivery);
+    const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); return { ids, v }; }).sort((a, b) => b.v - a.v).map((x) => x.ids);
 }
+export const paths = (r: Recipe, level: number, job: Job) => process.env.PATHS ? process.env.PATHS.split(',') : ranked(r, level, job)[0];
 const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], team: [['juggernaut', 1]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
 function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
   const w = new World(map, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -51,10 +50,21 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
   const list = FOES[job].flatMap(([k, n]) => Array<string>(n).fill(k)), n = list.length;
   const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0; q.i = i; q.x = w.eX[i]; q.z = w.eZ[i]; q.y = w.eY[i]; q.ser = w.eSerial[i]; };
   list.forEach((k, j) => { const h = (j * 37) % n; const q = { type: (ENEMY_INDEX as any)[k], s: n === 1 ? mid + 3 : mid - 9 + (18 * h) / n, off: n === 1 ? 0 : (((h * 7) % 11) / 11) * 5 - 2.5, i: -1, back: 0, x: 0, z: 0, y: 0, ser: 0 }; born(q); spots.push(q); });
-  let d0 = 0;
+  let d0 = 0, due = 0;
+  // WALK=1: a boss walks past again and again, a swarm marches past as thick as it otherwise stands; who is past the tower leaves unharmed, who is slowed stays under fire longer
+  const walk = !!process.env.WALK && (job === 'swarm' || job === 'boss'), herd = job === 'swarm', FROM = mid - 20, TO = mid + (herd ? 40 : 20), line = new Map<number, number>();
+  if (walk) for (const q of spots) if (q.i >= 0) w.release(q.i);
   for (let k = 0; k < (warm + secs) / STEP; k++) {
     if (k === Math.round(warm / STEP)) d0 = w.stats.damage;
-    if (k % 5 === 0) for (const q of spots) {
+    if (walk) {
+      const pace = ENEMY_TYPES[(ENEMY_INDEX as any).goblin].speed;
+      if (!herd) { // a boss walks past again and again
+        if (!line.size) { const i = w.spawn((ENEMY_INDEX as any).juggernaut, 0, 0, HP, FROM); if (i >= 0) line.set(i, w.eSerial[i]); }
+        for (const i of line.keys()) w.eHp[i] = w.eMaxHp[i] * 0.9;
+      } else if (k === 0) for (let s = FROM; s < TO; s += 18 / 70) { const i = w.spawn((ENEMY_INDEX as any).goblin, 0, 0, HP, s); if (i >= 0) line.set(i, w.eSerial[i]); }
+      if (herd) for (due += (STEP * pace * 70) / 18; due >= 1; due--) { const i = w.spawn((ENEMY_INDEX as any).goblin, 0, 0, HP, FROM); if (i >= 0) line.set(i, w.eSerial[i]); }
+      for (const [i, ser] of line) if (!w.eAlive[i] || w.eSerial[i] !== ser) line.delete(i); else if (w.eS[i] > TO) { w.release(i); line.delete(i); }
+    } else if (k % 5 === 0) for (const q of spots) {
       const alive = q.i >= 0 && w.eAlive[q.i] && w.eSerial[q.i] === q.ser;
       if (!alive) { if (q.back <= 0) q.back = 0.67; else if ((q.back -= 5 * STEP) <= 0) born(q); }
       else { if (k % 20 === 0) { w.eX[q.i] = q.x; w.eZ[q.i] = q.z; w.eY[q.i] = q.y; w.eAir[q.i] = 0; w.eVx[q.i] = w.eVz[q.i] = w.eVy[q.i] = 0; } if (job === 'boss' || job === 'team') w.eHp[q.i] = w.eMaxHp[q.i] * 0.9; }
@@ -64,8 +74,8 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
   return (w.stats.damage - d0) / secs;
 }
 const alone: Record<string, number> = {};
-export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' || job === 'team' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3, seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3]) {
-  const specs = paths(r, level, job), at = place(r.delivery, level); let v = 0;
+export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' && process.env.WALK ? 44 : job === 'boss' || job === 'team' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3, seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3], specs = paths(r, level, job)) {
+  const at = place(r.delivery, level); let v = 0;
   for (const s of seeds) { const k = `${at.x},${at.z},${level}${job}${s}${secs}`; if ((job === 'mixed' || job === 'team') && alone[k] === undefined) alone[k] = fight(at, null, level, job, [], secs, warm, s); v += fight(at, r, level, job, specs, secs, warm, s) - (alone[k] ?? 0); }
   return { v: v / seeds.length, specs, gold: recipeCost(r) + levelsCost(level) };
 }
@@ -104,8 +114,14 @@ export function search(d: DeliveryId, e: any, job: Job, level: number, slots: nu
 }
 /** the leaders of an earlier search on seeds neither the search nor its re-check saw */
 export function repeat(q: any, d: DeliveryId, e: any, job: Job, level: number, slots: number) {
-  const seeds = Array.from({ length: job === 'boss' || job === 'team' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => +(process.env.SEED0 || 21) + k), on = (m: string) => value(mk(d, e, m ? (m.split('+') as ModId[]) : []), level, job, undefined, undefined, seeds);
-  const got = new Map<string, Row>(), full = (rows: Row[]) => { for (const x of rows) if (!got.has(x.mods)) { const n = on(x.mods); got.set(x.mods, { ...x, v: n.v, per: (1000 * n.v) / n.gold }); } return [...got.values()].sort((a, b) => b.per - a.per); };
+  const seeds = Array.from({ length: job === 'boss' || job === 'team' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => +(process.env.SEED0 || 21) + k), on = (m: string) => {
+    // the paper is wrong about a path now and then, by up to 70%: its best four fight for it, on seeds of their own
+    const x = mk(d, e, m ? (m.split('+') as ModId[]) : []), go = (sd: number[], s: string[]) => value(x, level, job, undefined, undefined, sd, s);
+    let best = [] as string[], top = -1;
+    for (const s of ranked(x, level, job).slice(0, 4)) { const v = go(job === 'boss' ? [91, 92] : [91], s).v; if (v > top) { top = v; best = s; } }
+    return go(seeds, best);
+  };
+  const got = new Map<string, Row>(), full = (rows: Row[]) => { for (const x of rows) if (!got.has(x.mods)) { const n = on(x.mods); got.set(x.mods, { ...x, v: n.v, per: (1000 * n.v) / n.gold, specs: n.specs.join(',') }); } return [...got.values()].sort((a, b) => b.per - a.per); };
   const bare = on(''), old: Row[] = q.rows.length ? q.rows : q.top;
   let top = full(q.top.filter((x: Row) => x.per >= 0.65 * q.top[0].per)), best = '';
   // a new best has other sets that are different from it: fetch their leaders from the whole search too, until the best stays
