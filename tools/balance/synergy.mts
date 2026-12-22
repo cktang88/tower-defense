@@ -255,8 +255,9 @@ export class Planner {
   }
   /** two slices, for a choice that stays */
   private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
-  /** make the slice hard enough that the towers stop about half of it: only then do better ones show */
-  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } }
+  /** make the slice hard enough that the towers stop about half of it: only then do better ones show.
+   *  Bounded: throws into the gorge and hits that take a share of the full health do not care how much health there is */
+  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(1e4, this.hard)); }
 
   // ------------------------------------------------------------------ cards
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
