@@ -65,4 +65,8 @@
   --tile-sel: image-set(url("/assets/ui/tile-sel.webp") 1x, url("/assets/ui/tile-sel@2x.webp") 2x); --tile-slice: 20.833%;
   --tile-ready: image-set(url("/assets/ui/tile-ready.webp") 1x, url("/assets/ui/tile-ready@2x.webp") 2x); --tile-slice: 20.833%;
   --foes: image-set(url("/assets/ui/foes.webp") 1x, url("/assets/ui/foes@2x.webp") 2x);
+  --stone: image-set(url("/assets/ui/stone.webp") 1x, url("/assets/ui/stone@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
+  --stone-hover: image-set(url("/assets/ui/stone-hover.webp") 1x, url("/assets/ui/stone-hover@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
+  --stone-sel: image-set(url("/assets/ui/stone-sel.webp") 1x, url("/assets/ui/stone-sel@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
+  --forge-stage: image-set(url("/assets/ui/forge-stage.webp") 1x, url("/assets/ui/forge-stage@2x.webp") 2x);
 }

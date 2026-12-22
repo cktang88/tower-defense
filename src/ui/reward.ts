@@ -7,7 +7,7 @@ import type { UiSting } from '../audio';
 
 export type Tier = 0 | 1 | 2 | 3;
 export const TIER_NAME = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
-export const TIER_COL = ['#b8c6d4', '#6f9cff', '#c070ff', '#ffc040'] as const;
+export const TIER_COL = ['#c4b8a4', '#6f9cff', '#c070ff', '#ffc040'] as const;
 
 export interface RewardCard {
   tier: Tier;

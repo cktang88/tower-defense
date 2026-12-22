@@ -7,7 +7,7 @@ import { PNG } from 'pngjs';
 import fs from 'node:fs';
 
 installGlobals();
-const [dir = '/tmp/towers', ds, es] = process.argv.slice(2), S = 320;
+const [dir = '/tmp/towers', ds, es] = process.argv.slice(2), S = Number(process.env.SIZE ?? 320);
 fs.mkdirSync(dir, { recursive: true });
 const THREE = await import('three/webgpu');
 const { useNodeAssets } = await import('../structures-scenes/node-assets.mts');
@@ -27,7 +27,7 @@ const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 200);
 // what to frame, as a share of the tower's height: the weapon, with enough of the body to stand on
 const FROM: Record<string, number> = { beam: 0.56, arc: 0.36, nova: 0.6, mine: 0.12, summon: 0.06, meteor: 0.5, prism: 0.42 };
 const YAW: Record<string, number> = { bolt: 1.2, 'bolt-long': 1.2, 'bolt-spin': 1.1, cannon: 0.95, beam: 0.9 };
-const CAP: Record<string, number> = { nova: 9.3, meteor: 8.05 }; // some elements float a crown up there
+const CAP: Record<string, number> = { nova: 8.8, meteor: 7.95 }; // some elements float a crown up there
 const half = THREE.DataUtils.fromHalfFloat, c = [0, 0, 0];
 // guns are framed by the gun alone (the stone base would fill the slot); the gatling's two long shapes get their own picture
 const GUN = new Set(['bolt', 'bolt-long', 'bolt-spin', 'cannon']);
@@ -36,7 +36,7 @@ for (const d of [...ALL_DELIVERIES, ...Object.keys(EXTRA)] as string[]) for (con
   if ((ds && !ds.split(',').includes(d)) || (es && !es.split(',').includes(e))) continue;
   const inst = instantiate(designTower({ delivery: d.split('-')[0], element: e, mods: EXTRA[d] ?? [], when: 'none', what: 'nova' } as never, 4), undefined, false), t = inst.root, gun = GUN.has(d);
   inst.st.lv = 0.05; scene.add(t); t.rotation.y = YAW[d] ?? 0.6; animateInst(inst, 1 / 30, 0.6, 0, d === 'cannon' ? 0.5 : d === 'bolt-long' ? 0.42 : 0.14, 0, true);
-  sky.intensity = gun ? 4.5 : 1.5; // gun metal is dark, and has no pale stone beside it
+  sky.intensity = d === 'bolt' ? 1.1 : gun ? 4.5 : 1.5; // gun metal is dark, and has no pale stone beside it
   if (gun) for (const c of t.children) if (c !== inst.head) c.visible = false;
   t.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(gun ? inst.head! : t), h = Math.min(CAP[d] ?? 1e9, b.max.y - b.min.y), top = b.min.y + h, y0 = b.min.y + h * (gun ? 0 : FROM[d] ?? 0.3), sz = Math.max(top - y0, gun ? (b.max.x - b.min.x) * 1.2 : 0.62 * Math.min(b.max.x - b.min.x, b.max.z - b.min.z));

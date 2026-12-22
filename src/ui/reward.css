@@ -1,6 +1,6 @@
 /* Reward cards (src/ui/reward.ts). The art is baked (tools/ui/bake.py: card-full-r*, card-r*, card-back, scene-*, crest,
    foil, burn-*, rays); this file only lays it out and moves it: transforms, masks and blend modes over the bitmaps. */
-:root { --t0: #b8c6d4; --t1: #6f9cff; --t2: #c070ff; --t3: #ffc040; } /* on the root: ghost copies live outside #ui */
+:root { --t0: #c4b8a4; --t1: #6f9cff; --t2: #c070ff; --t3: #ffc040; } /* on the root: ghost copies live outside #ui */
 
 /* the stage: no dialog box, the offer floats over a darkened battlefield */
 .modal:has(> .rw-panel) { overflow: clip; background: radial-gradient(80% 90% at 50% 52%, #0a121cd8 0%, #060b12f4 70%, #03060afb 100%); }

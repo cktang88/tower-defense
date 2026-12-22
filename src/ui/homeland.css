@@ -28,7 +28,7 @@
 .hl-name small { font: 700 14px 'Cinzel', serif; letter-spacing: 0.14em; color: #efe0ba; text-shadow: 0 1px 2px #000, 0 0 10px #000, 0 0 4px #000; }
 .hl-name h1 { font: 400 60px/1.02 'Pirata One', 'Cinzel', serif; letter-spacing: 0.02em; color: var(--hc); text-shadow: 0 2px 0 #000, 0 3px 6px #000, 0 0 26px #000, 0 0 60px color-mix(in srgb, var(--hc) 45%, transparent); }
 .hl-page { position: absolute; right: 18px; top: 14px; width: 372px; max-height: calc(100cqh - 28px); display: flex; flex-direction: column; gap: 10px; padding: 0 2px; }
-.hl-text { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; font-size: 16px; line-height: 1.38; color: #e2d5b6; }
+.hl-text { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; font-size: 16px; line-height: 1.38; color: #e2d5b6; }
 .hl-text p { margin: 0 0 9px; }
 .hl-text p.first::first-letter { float: left; font: 400 50px/0.86 'Pirata One', serif; color: var(--hc); padding: 3px 7px 0 0; text-shadow: 0 2px 0 #000; }
 .hl-motto { font-size: 18px !important; line-height: 1.25; color: #f0dca8 !important; padding-top: 10px; background: var(--divider) center top / 100% 7px no-repeat; margin: 0 !important; }

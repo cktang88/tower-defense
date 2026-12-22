@@ -16,7 +16,7 @@
 /* the Foundry */
 .mt-ess { font-family: 'Cinzel'; font-size: 18px; color: var(--rune); margin-left: 10px; display: inline-flex; gap: 4px; align-items: center; }
 .mt-ess .gi { width: 22px; height: 22px; }
-.mt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
+.mt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 .mt-item { display: flex; gap: 10px; align-items: flex-start; padding: 2px 4px; font-size: 15px; line-height: 1.35; cursor: pointer;
   border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; }
 .mt-item:hover { filter: brightness(1.12); }
@@ -37,7 +37,7 @@
 .mt-heat { color: #ff7a4a !important; letter-spacing: 2px; }
 
 /* goals: name, progress bar, rewards */
-.mt-goals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 14px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
+.mt-goals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 14px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 .mt-goal { padding: 4px 2px; }
 .mt-gh { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .mt-gh b { font-family: 'Cinzel'; color: var(--gold-hi); display: inline-flex; gap: 4px; align-items: center; }
@@ -79,7 +79,7 @@
 .mt-end .mt-gh { flex-wrap: nowrap; white-space: nowrap; } .mt-end .mt-gh small { overflow: hidden; text-overflow: ellipsis; }
 .mt-end .mt-rw { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
 .mt-end .analytics { margin: 4px 0; }
-.modal .panel.mt-end { max-height: calc(100 * var(--vh, 1vh) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #d8c7a0; }
+.modal .panel.mt-end { max-height: calc(100 * var(--vh, 1vh) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 
 /* headline numbers, then the crest and rays of a won run */
 .mt-hero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 4px; }
