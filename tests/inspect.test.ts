@@ -5,8 +5,9 @@ import { generateMap } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { VERB } from '../src/sim/surface';
+import { ALL_ELEMENTS } from '../src/sim/components';
 import { planWave, launchWave } from '../src/sim/waves';
-import { pickEnemy, rayToSegment, kin, damageTaken, resistances, statuses, vitals, notableEnemies, visualSize, type Ray } from '../src/game/inspect';
+import { pickEnemy, rayToSegment, kin, damageTaken, resistances, silence, statuses, vitals, notableEnemies, visualSize, type Ray } from '../src/game/inspect';
 
 const fresh = (seed = 3) => new World(generateMap(seed), seed);
 /** a ray from (ox, oy, oz) through world point (x, y, z) */
@@ -145,4 +146,23 @@ test('read-outs: resistances include the counter-trait and cap, statuses carry t
   const v = vitals(w, i);
   assert.ok(v.speed < v.base, 'chill slows');
   assert.equal(v.threat, ENEMY_TYPES[ENEMY_INDEX.skeleton].lives);
+});
+
+test('the page of an enemy shows what the sim does, for every element, kind and gear', () => {
+  const w = fresh(); w.gold = 0;
+  for (let type = 0; type < ENEMY_TYPES.length; type++) for (let gear = 0; gear <= ALL_ELEMENTS.length; gear++) for (let k = 0; k < ALL_ELEMENTS.length; k++) {
+    const i = place(w, type, 0, 0); w.eTrait[i] = gear; w.eHp[i] = 1e6; w.eShield[i] = 0; w.eAir[i] = 0;
+    const r = resistances(w, i)[k];
+    const got = w.hurt(i, 100, r.el, 0, false, 1, true);
+    assert.ok(Math.abs(got - 100 * (1 - r.total)) < 0.5, `${ENEMY_TYPES[type].kind}, gear ${gear}, ${r.el}: takes ${got}, the page says ${r.total}`);
+    w.eAlive[i] = 0;
+  }
+});
+
+test('a silent tower says why, and for how long only when that ends by itself', () => {
+  const w = fresh(), t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, 0, 0);
+  assert.equal(silence(t), '');
+  t.disabled = 8; t.hush = 'heat'; assert.equal(silence(t), 'Overheated: silent for 8s');
+  t.disabled = 3.5; t.hush = 'cry'; assert.equal(silence(t), 'Silenced by a War Cry: silent for 4s');
+  t.wrecked = true; t.disabled = 1e9; assert.match(silence(t), /^Wrecked: [^0-9]*$/);
 });

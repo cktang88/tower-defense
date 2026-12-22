@@ -1222,7 +1222,7 @@ export class World implements HordeView {
     if (phase === 1) {
       // War Cry: silences nearby towers and quickens the march
       let silenced = 0;
-      for (const t of this.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 22 * 22) { t.disabled = Math.max(t.disabled, 3.5); silenced++; }
+      for (const t of this.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 22 * 22) { if (t.disabled < 3.5) { t.disabled = 3.5; t.hush = 'cry'; } silenced++; }
       this.eSpeed[i] *= 1.35;
       const kind = def.kind === 'boss' ? ENEMY_INDEX.ogre : ENEMY_INDEX.burrower;
       for (let k = 0; k < 4; k++) this.spawn(kind, path, AFFIX.hasted, 1 + this.time / 400, Math.max(0, this.eS[i] - 3 - k));
@@ -1358,7 +1358,7 @@ export class World implements HordeView {
   /** share of the next hit that a shield-wall lets through; hurt() takes it and sets it back to 1 */
   private cover = 1;
   /** share of `element` that skin and gear stop on foe i, before armour */
-  private soakOf(i: number, element: ElementId): number {
+  soakOf(i: number, element: ElementId): number {
     if (this.eTrait[i] === ELEMENT_INDEX[element] + 1) return VERB.traitResist;
     return element === 'arcane' ? 0 : ENEMY_TYPES[this.eType[i]].resist[element] ?? 0; // Arcane passes every skin
   }
@@ -2879,7 +2879,7 @@ export class World implements HordeView {
       t.heat += (100 / 9) / Math.max(0.5, t.stats.rate * 2);
       if (t.heat >= 100) {
         t.heat = 0;
-        t.disabled = 8;
+        t.disabled = 8; t.hush = 'heat';
         t.overclock = false;
         this.events.push({ t: 'overheat', towerId: t.id, x: t.x, y: t.y + t.muzzleY, z: t.z });
         this.explode(t.x, t.y + 2, t.z, 7, t.stats.damage * 8 + 200, t.recipe.element, t.id, 3, 6, false);

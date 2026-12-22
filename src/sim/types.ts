@@ -74,6 +74,8 @@ export interface Tower {
   hp?: number;
   maxHp?: number;
   wrecked?: boolean;
+  /** why it is silent while `disabled` runs: it overheated, or a War Cry. Read only then */
+  hush?: 'heat' | 'cry';
   hitT?: number;
   /** Refraction Circuits (src/sim/refraction.ts): id of the Prism this tower is routed into (-1 / undefined: fires directly) */
   link?: number;

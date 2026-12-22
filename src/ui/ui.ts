@@ -2,6 +2,7 @@ import { reloadTo } from '../build';
 import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { powerState, type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
+import { silence } from '../game/inspect';
 import { CONSOLE, handLine, powerVals } from './powerbar';
 import { barTip, barTipHTML } from './bartips';
 import { type QualityId } from '../perf/governor';
@@ -323,7 +324,7 @@ export class UI {
         const more = this.more && !runeState.slot, choose = tier >= 0 && !more && !runeState.slot;
         const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"><span>${t.level >= 10 ? 'Top level' : 'Next level'}</span></i>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
-        const drawn = this.last.towerpanel;
+        const drawn = this.last.towerpanel, mute = silence(t);
         this.set('towerpanel', `<h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
           ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
           <div class="tp-head"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
@@ -332,8 +333,8 @@ export class UI {
             ${bar('Fire rate', '#6fd6ff', (x) => x.rate, BAR[1], `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`)}
             ${bar('Range', '#9bea72', (x) => (x.range * reach) / s.range, BAR[2], `${reach.toFixed(0)} m`)}
             ${heat >= 1 ? `<span>Heat</span><i class="${heat > 80 ? 'hot' : ''}" style="--v:${(heat / 100).toFixed(2)};--bc:#ff6a3a" title="At 100% it overheats and stops"></i><b>${Math.round(heat)}%</b>` : ''}</div>`}</div>
-          ${t.disabled > 0 ? bad('warning', `Overheated: silent for ${t.disabled.toFixed(0)}s`) : s.spinup && (t.vent ?? 0) > 0 ? bad('warning', 'Overheated: its barrels are cooling') : ''}
-          ${t.wrecked ? bad('wrecked', 'Wrecked: silent until the golems rebuild it after this wave') : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="tp-gauges"><div><span>Health <b>${Math.ceil(t.hp)}/${t.maxHp}</b></span><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div></div></div>` : ''}
+          ${mute ? bad(t.wrecked ? 'wrecked' : 'warning', mute) : ''}
+          ${t.wrecked ? '' : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="tp-gauges"><div><span>Health <b>${Math.ceil(t.hp)}/${t.maxHp}</b></span><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div></div></div>` : ''}
           ${t.blindT !== undefined && w.time - t.blindT < 1 ? bad('warning', `Holding fire: censer smoke hides enemies beyond ${VERB.fogSight} m`) : t.murkT !== undefined && w.time - t.murkT < 1 ? bad('warning', 'Searching through censer smoke: fires much slower') : ''}
           ${socketRowHTML(g, t)}
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `

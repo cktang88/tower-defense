@@ -335,12 +335,12 @@ export class Inspector {
     const w = this.w, i = this.idx, d = ENEMY_TYPES[this.type];
     const res = resistances(w, i);
     const grid = res.map((r) => {
-      const cls = r.el === 'arcane' ? 'pierce' : r.total >= 0.5 ? 'hi' : r.total > 0 ? 'mid' : r.total < 0 ? 'weak' : 'none';
+      const cls = r.el === 'arcane' && !r.total ? 'pierce' : r.total >= 0.5 ? 'hi' : r.total > 0 ? 'mid' : r.total < 0 ? 'weak' : 'none';
       const ad = r.adapt > 0.001 ? `<em title="Adaptive: the horde learned from your last waves">+${pct(r.adapt)}</em>` : '';
-      return `<div class="ires f-${r.el} ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.total > 0 && r.el !== 'arcane' ? pct(r.total) : r.total < 0 ? `+${pct(-r.total)}` : 'none'}</b>${ad}</div>`;
+      return `<div class="ires f-${r.el} ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.total > 0 ? pct(r.total) : r.total < 0 ? `+${pct(-r.total)}` : 'none'}</b>${ad}</div>`;
     }).join('');
     const notes: string[] = [];
-    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Lightning, Longshot, Rail, burn, poison and bleed ignore it.`);
+    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Lightning, arcane, Longshot, Rail, burn, poison and bleed ignore it.`);
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);

@@ -5,6 +5,7 @@ import { ALL_ELEMENTS, type ElementId } from '../sim/components';
 import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
 import { MAX_RESIST, slowFelt, type World } from '../sim/world';
+import type { Tower } from '../sim/types';
 
 export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
 
@@ -100,9 +101,16 @@ export const AFFIX_TEXT: Record<number, string> = {
 export function resistances(w: World, i: number): { el: ElementId; base: number; adapt: number; total: number }[] {
   const d = ENEMY_TYPES[w.eType[i]];
   return ALL_ELEMENTS.map((el, k) => {
-    const base = el === 'arcane' ? 0 : d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
-    return { el, base, adapt, total: Math.min(MAX_RESIST, 1 - (1 - base) * (1 - adapt)) };
+    const base = el === 'arcane' ? 0 : d.resist[el] ?? 0, total = Math.min(MAX_RESIST, w.soakOf(i, el)); // the very number hurt() uses: gear takes the place of the skin
+    return { el, base, adapt: w.eTrait[i] === k + 1 ? total - base : 0, total };
   });
+}
+
+/** why a tower does not fire, in one sentence; '' when it does. The time stands there only when it ends by itself */
+export function silence(t: Tower): string {
+  if (t.wrecked) return 'Wrecked: silent until the golems rebuild it after this wave';
+  if (t.disabled > 0) return `${t.hush === 'heat' ? 'Overheated' : 'Silenced by a War Cry'}: silent for ${Math.ceil(t.disabled)}s`;
+  return t.stats.spinup && (t.vent ?? 0) > 0 ? 'Overheated: its barrels are cooling' : '';
 }
 
 export interface Status { id: string; name: string; icon: string; t: number; detail: string; tone: 'bad' | 'good' }
