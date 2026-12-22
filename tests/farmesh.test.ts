@@ -33,11 +33,26 @@ test('spears and axes keep their shaft in the crowd: a whole bar in both crowd m
     const mark = (lod: number) => { const c = j.accessors[j.meshes[lod].primitives[0].attributes._VARIANT], w = j.bufferViews[c.bufferView]; return (i: number) => b[bin + (w.byteOffset ?? 0) + (c.byteOffset ?? 0) + i * (w.byteStride ?? 4) + 1]; };
     for (const [name, lod] of [['near', 1], ['far', 2]] as const) {
       const { geom } = m.lods[lod], p = geom.attributes.position, ix = geom.index!, bar = mark(lod), bars = new Set<number>();
-      for (let i = 0; i < ix.count; i++) if (bar(ix.getX(i))) bars.add(ix.getX(i));
+      for (let i = 0; i < ix.count; i++) if (bar(ix.getX(i)) === 1) bars.add(ix.getX(i));
       assert.equal(bars.size, 8, `${kind} ${name}: ${bars.size} bar corners`);
       const q = [...bars].map((i) => new Vector3().fromBufferAttribute(p, i)), d = q.slice(1).map((r) => r.distanceTo(q[0])).sort((x, y) => x - y);
       assert.ok(d[0] * scale * PX > 1.4, `${kind} ${name}: ${(d[0] * scale * PX).toFixed(2)} px wide`);
       assert.ok(d[6] > long, `${kind} ${name}: ${d[6].toFixed(2)} long`);
+    }
+  }
+});
+
+// A simplified blade became a flat pale slab across the body: blades are exact plates (P.blade), marked 2, and dark but for the cutting edge.
+test('blades keep their outline and their dark iron in both crowd meshes', () => {
+  for (const [kind, kits] of [['goblin', [1, 4]], ['orc', [1, 8]], ['skeleton', [1, 8]]] as const) {
+    const b = fs.readFileSync(`public/assets/models/horde/${kind}.glb`), m = parseHordeGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, kind);
+    const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), bin = 28 + b.readUInt32LE(12);
+    for (const lod of [1, 2]) for (const bit of kits) {
+      const { geom } = m.lods[lod], c = j.accessors[j.meshes[lod].primitives[0].attributes._VARIANT], w = j.bufferViews[c.bufferView], at = bin + (w.byteOffset ?? 0) + (c.byteOffset ?? 0), corners = new Set<number>();
+      for (let t = 0; t < geom.index!.count; t++) { const i = geom.index!.getX(t), o = at + i * (w.byteStride ?? 4); if (b[o + 1] === 2 && ((b[o] - 10) & bit)) corners.add(i); }
+      assert.ok(corners.size >= 12, `${kind} lod${lod} kit ${bit}: ${corners.size} blade corners`);
+      const col = geom.attributes.color, sum = [...corners].reduce((s, i) => s + (col.getX(i) + col.getY(i) + col.getZ(i)) / 3, 0) / corners.size;
+      assert.ok(sum < 0.4, `${kind} lod${lod} kit ${bit}: blade value ${sum.toFixed(2)}`);
     }
   }
 });

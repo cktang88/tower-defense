@@ -11,7 +11,7 @@ import { readGlb, writeGlb } from '../horde/glb.mjs';
 
 const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 /** share of the crowd mesh's triangles that are kept, and the fewest a kind is cut to */
-export const FAR = { share: 0.34, least: 150, kinds: { burrower: 0.68, goblin: 0.32, skeleton: 0.32 } }; // kinds: at a third the burrower loses all six legs
+export const FAR = { share: 0.34, least: 150, kinds: { burrower: 0.68, goblin: 0.31, orc: 0.33, boss: 0.31, skeleton: 0.32 } }; // kinds: at a third the burrower loses all six legs
 
 const extent = (pos, ix) => [0, 1, 2].map((c) => { let a = Infinity, b = -Infinity; for (const i of ix) { const v = pos[i * 3 + c]; if (v < a) a = v; if (v > b) b = v; } return b - a; });
 

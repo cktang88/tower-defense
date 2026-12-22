@@ -24,7 +24,7 @@ export default function goblin(opt = {}) {
       o = tint(o, 0xc2ad68, front * 0.75);
       // dark olive back stripe and shoulders from above
       const back = smooth(0.0, -0.08, z - 0.6 * (y - 0.62));
-      o = tint(o, 0x3c4620, back * 0.5);
+      o = tint(o, opt.hero ? 0x3c4620 : 0x2c3216, back * (opt.hero ? 0.5 : 0.85));
       // extremities darken (hands, feet), ears / nose flush red-brown
       const ext = Math.max(smooth(0.45, 0.62, Math.abs(x)), smooth(0.14, 0.04, y));
       o = tint(o, 0x4a4a22, ext * 0.55);
@@ -55,6 +55,7 @@ export default function goblin(opt = {}) {
   const leatherDk = mat(0x352214, { id: 'leatherDk', r: 0.85 });
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6, wear: 0.4 });
   const rust = mat(0x6d4a30, { id: 'rust', r: 0.7, m: 0.55, paint: (x, y, z, c) => tint(c, 0x8a8c94, smooth(0.1, 0.5, fbm(x * 40, y * 40, z * 40, 2)) * 0.6) });
+  const rustDk = mat(0x3e2c22, { id: 'rust', r: 0.75, m: 0.5, wear: 0.15 }), honed = mat(0x6e6660, { id: 'honed', r: 0.5, m: 0.6, wear: 0.15 }); // blades: dark iron, only the cutting edge worn bare
   const wood = mat(0x4a3424, { id: 'wood', r: 0.85 });
   const ash = mat(0x9c7c50, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
 
@@ -143,12 +144,11 @@ export default function goblin(opt = {}) {
   const G = [-(L.wrist[0] + 0.07 * 0.85), L.wrist[1] - 0.009, L.wrist[2]];
   const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.45, -Math.PI / 2] } });
   cleaverP.add(P.cap(add(G, [0, 0, -0.07]), add(G, [0, 0, 0.06]), 0.011, 0.01, { bone: 'hand_r', mat: wood, kit: 0b0011 }));
-  cleaverP.add(P.box(add(G, [0, 0.025, 0.2]), [0.007, 0.05, 0.14], eul(0.1, 0, 0), 0.003, { bone: 'hand_r', mat: rust, kit: 0b0011 }));
-  cleaverP.add(P.plane(add(G, [0, 0.05, 0.33]), [0, 0.5, 0.86], { op: 'int', bone: 'hand_r' }));
-  for (let i = 0; i < 3; i++) cleaverP.add(P.sphere(add(G, [0, 0.058, 0.12 + i * 0.07]), 0.01, { op: 'sub', bone: 'hand_r' }));
+  // chipped butcher's cleaver: a hooked tip, a belly towards the honed side, dark rusty iron
+  cleaverP.add(P.blade(G, [[-0.014, 0.05], [-0.024, 0.3], [0.014, 0.39, 1], [0.088, 0.24, 1], [0.05, 0.08]], [0.012, 0.2], 0.009, 'x', { bone: 'hand_r', mat: rustDk, edge: honed, kit: 0b0011 }));
   const spear = new Part('spear', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.75, 0] } });
   spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.015, 0.014, { bone: 'hand_r', mat: ash, kit: 0b0100, bar: 0.033 }));
-  spear.add(P.cap(add(G, [0, 0, 0.42]), add(G, [0, 0, 0.6]), 0.03, 0.003, { bone: 'hand_r', mat: rust, kit: 0b0100 }));
+  spear.add(P.blade(G, [[-0.016, 0.41], [-0.036, 0.47, 1], [0, 0.62, 1], [0.036, 0.47, 1], [0.016, 0.41]], [0, 0.48], 0.012, 'y', { bone: 'hand_r', mat: rustDk, edge: honed, kit: 0b0100 }));
   spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.018, 0.018]));
   const club = new Part('club', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.5, -Math.PI / 2] } });
   club.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0.03, 0.3]), 0.012, 0.03, { bone: 'hand_r', mat: wood, kit: 0b1000, disp: DISP.stone(0.004, 40), dispAmp: 0.004 }));
@@ -158,9 +158,9 @@ export default function goblin(opt = {}) {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
     refHeight: 0.9983,
-    mass: { y: [0.5, 0.82], z: 0.45, top: 1.3, bottom: 0.5, tint: [0xd2cf72, 0.55], gear: 0.6, body: /^(skin|skinDk|earIn|tooth|bone)$/ },
+    mass: { y: [0.62, 0.92], z: 0.45, top: 1.25, bottom: 0.3, tint: [0xc4bc5c, 0.5], gear: 0.6, body: /^(skin|skinDk|earIn|tooth|bone)$/ },
     hero: { pupil: 'slit', flush: 0x9a3a24, eyePitch: -0.15 },
-    lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
+    lod0: 4200, lod1: 505, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
     anim: { walk: { strideK: 0.66 }, run: { strideK: 0.66 } }, // short skittering steps
   };
 }

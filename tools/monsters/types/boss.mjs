@@ -47,7 +47,7 @@ export default function boss(opt = {}) {
   const eyeM = mat(0xff6a14, { id: 'eyeM', e: 3, r: 0.4 });
   const mane = mat(0x2c2320, { id: 'fur', r: 0.8, paint: (x, y, z, c) => tint(c, 0x5a4636, smooth(0.1, 0.6, noise3(x * 14, y * 14, z * 14)) * 0.5) });
   const steel = mat(0x807868, { id: 'steel', r: 0.35, m: 0.9 });
-  const blademat = mat(0x4c463e, { id: 'blademat', r: 0.3, m: 0.8, wear: 2, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
+  const blademat = mat(opt.hero ? 0x4c463e : 0x262220, { id: 'blademat', r: 0.4, m: 0.8, wear: opt.hero ? 2 : 0.3, dirt: 0.5, paint: (x, y, z, c) => tint(c, 0x2a1c18, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5) });
 
   const body = new Part('body', { smooth: 40 });
   const P_ = { mat: plate };

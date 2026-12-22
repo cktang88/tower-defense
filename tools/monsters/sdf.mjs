@@ -168,6 +168,7 @@ export function hexLin(h) {
  *   disp   displacement fn(x,y,z) -> metres (positive = inward); dispAmp bounds it
  *   kit    instance kit mask (1..15): shown only on instances whose kit bit is set
  *   bar    (caps) a thin shaft: decimation breaks it, so both crowd meshes get a plain four-sided bar this wide instead
+ *   P.blade / Part crowd: thin plates with an exact outline, which both crowd meshes keep corner by corner (build.mjs, addBars)
  *   matK   colour blend radius when it should differ from k (sharp paint line on a soft shape)
  */
 function prim(kind, dist, bounds, o) {
@@ -175,6 +176,9 @@ function prim(kind, dist, bounds, o) {
   return { kind, dist, bounds, bone: o.bone ?? 'pelvis', mat: o.mat ?? null, k: o.k ?? 0, op: o.op ?? 'add', disp: o.disp ?? null, dispAmp: o.dispAmp ?? 0, kit: o.kit ?? 0, matK: o.matK, bar: o.bar ?? 0 };
 }
 const bS = (c, r) => [c[0] - r, c[1] - r, c[2] - r, c[0] + r, c[1] + r, c[2] + r];
+
+/** An exact plate for the crowd meshes: outline corners (one material each) and its two middles, front and back. */
+export const plate = (pts, hubs, mats, hubMat, o) => ({ pts, hubs, mats, hubMat, bone: o.bone, kit: o.kit ?? 0 });
 
 export const P = {
   sphere: (c, r, o = {}) => prim('sphere', (x, y, z) => Math.hypot(x - c[0], y - c[1], z - c[2]) - r, bS(c, r), o),
@@ -215,6 +219,24 @@ export const P = {
       const q = (Math.hypot(dx / sq[0], dz / sq[1]) - Rr) * s;
       return Math.hypot(q, dy) - r;
     }, bS(c, m), o);
+  },
+  /** thin blade with the outline pts ([across, along, honed?] from c, star-shaped around hub [across, along]), flat in the
+   *  XZ plane (flat 'y') or the YZ plane (flat 'x'), half as thick as th at its rim. o.edge: material of the honed corners */
+  blade: (c, pts, hub, th, flat, o = {}) => {
+    const at = (w, l, n) => (flat === 'y' ? [c[0] + w, c[1] + n, c[2] + l] : [c[0] + n, c[1] + w, c[2] + l]), W = pts.map((p) => p[0]), Z = pts.map((p) => p[1]);
+    const lo = at(Math.min(...W), Math.min(...Z), -th), hi = at(Math.max(...W), Math.max(...Z), th);
+    const q = prim('fn', (x, y, z) => {
+      const w = flat === 'y' ? x - c[0] : y - c[1], n = flat === 'y' ? y - c[1] : x - c[0], l = z - c[2];
+      let d = Infinity, inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [ax, ay] = pts[i], ex = pts[j][0] - ax, ey = pts[j][1] - ay, t = clamp(((w - ax) * ex + (l - ay) * ey) / (ex * ex + ey * ey), 0, 1);
+        d = Math.min(d, Math.hypot(w - ax - ex * t, l - ay - ey * t));
+        if (ay > l !== pts[j][1] > l && w < (ex * (l - ay)) / ey + ax) inside = !inside;
+      }
+      return Math.max(inside ? -d : d, Math.abs(n) - th * (inside ? 0.5 + 0.5 * Math.min(1, d / (th * 3)) : 0.5));
+    }, [...lo, ...hi], o);
+    q.plate = plate(pts.map(([w, l]) => at(w, l, 0)), [at(...hub, th), at(...hub, -th)], pts.map((p) => (p[2] && o.edge) || o.mat), o.mat, o);
+    return q;
   },
   /** half-space: inside where dot(p - c, n) < 0. Use op:'int' to clip, 'sub' to carve. */
   plane: (c, n, o = {}) => { const nn = norm(n); return prim('plane', (x, y, z) => (x - c[0]) * nn[0] + (y - c[1]) * nn[1] + (z - c[2]) * nn[2], [-1e3, -1e3, -1e3, 1e3, 1e3, 1e3], o); },

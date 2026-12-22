@@ -52,7 +52,7 @@ export default function ogre(opt = {}) {
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
   const wood = mat(0x5a3d26, { id: 'wood', r: 0.9, paint: (x, y, z, c) => tint(c, 0x2e1d12, smooth(-0.2, 0.5, noise3(x * 30, y * 2, z * 30)) * 0.7) });
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
-  const stone = mat(0x8c867a, { id: 'stone', r: 0.85, paint: (x, y, z, c) => tint(c, 0x55504a, smooth(0.0, 0.6, fbm(x * 8, y * 8, z * 8, 3))) });
+  const stone = mat(0x544c40, { id: 'stone', r: 0.85, wear: 0.4, paint: (x, y, z, c) => tint(c, 0x2c2620, smooth(0.0, 0.6, fbm(x * 8, y * 8, z * 8, 3))) });
   const hair = mat(0x3a2414, { id: 'hair', r: 0.9 });
 
   const body = new Part('body', { smooth: 40 });

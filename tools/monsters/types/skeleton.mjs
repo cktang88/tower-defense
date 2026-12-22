@@ -35,6 +35,7 @@ export default function skeleton(opt = {}) {
   const wood = mat(0x5a3d26, { id: 'wood', r: 0.85 });
   const ash = mat(0x9c7c50, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.8, wear: 0.6 });
+  const steelDk = mat(0x46423e, { id: 'steel', r: 0.55, m: 0.6, wear: 0.15, paint: (x, y, z, c) => tint(c, 0x5a3018, smooth(0.0, 0.5, fbm(x * 14, y * 14, z * 14, 2)) * 0.6) }), honed = mat(0x8a8680, { id: 'honed', r: 0.45, m: 0.7, wear: 0.15 });
   const b = (bone) => ({ bone, mat: boneM });
 
   const body = new Part('body', { fat1: 0.013, share1: 1.25, smooth: 25 });
@@ -139,7 +140,7 @@ export default function skeleton(opt = {}) {
     const ln = Math.abs(Math.abs(z) - 0.12) < 0.012 || Math.abs(Math.abs(x - 0.6) - 0.2) < 0.012; // painted wing lines
     return tint(tint(c, 0xe0b050, ln ? 0.8 : 0), 0x5a0c0a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.35);
   } });
-  const rimM = mat(0xf0e4c0, { id: 'bone', r: 0.55, wear: 0.4, dirt: 0.4 }); // pale rim: the deep red board reads off it and off every road
+  const rimM = opt.hero ? mat(0xf0e4c0, { id: 'bone', r: 0.55, wear: 0.4, dirt: 0.4 }) : mat(0x6e5a34, { id: 'bone', r: 0.55, wear: 0.2, dirt: 0.4 }); // tarnished brass: in the far mesh a pale rim smeared over the whole board as a white slab
   const shield = new Part('shield', { smooth: 0, share: 0.55, share1: 0.9 });
   const sc = (x, y, z) => Math.hypot(y - 1.5 + 0.3, z) - 0.3; // radial offset from the curved board (axis along X): deep curve
   shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z)) - 0.016, Math.abs(x - 0.6) - 0.3, Math.abs(z) - 0.21),
@@ -155,16 +156,11 @@ export default function skeleton(opt = {}) {
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.008, L.wrist[2]];
   const spear = new Part('spear', { smooth: 0, share: 0.4, pose: { pivot: G, rot: [0, 0.78, 0] } });
   spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: ash, kit: 0b0111, bar: 0.066 }));
-  spear.add(P.fn((x, y, z) => {
-    const px = x - G[0], py = y - G[1], pz = z - G[2] - 1.15;
-    const w = 0.035 * Math.sin(Math.min(1, Math.max(0, pz / 0.28)) * Math.PI) ** 0.7;
-    return Math.max(Math.abs(px) - w, Math.abs(py) - 0.006 - w * 0.12, -pz, pz - 0.3);
-  }, [G[0] - 0.05, G[1] - 0.02, G[2] + 1.12, G[0] + 0.05, G[1] + 0.02, G[2] + 1.47], { bone: 'hand_r', mat: steel, kit: 0b0111 }));
+  spear.add(P.blade(G, [[-0.03, 1.13], [-0.05, 1.24, 1], [0, 1.48, 1], [0.05, 1.24, 1], [0.03, 1.13]], [0, 1.26], 0.014, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b0111 }));
   const gladius = new Part('gladius', { smooth: 0, share: 0.3, pose: { pivot: G, rot: [0, 0.6, 0] } });
   gladius.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0, 0.06]), 0.014, 0.014, { bone: 'hand_r', mat: wood, kit: 0b1000 }));
   gladius.add(P.box(add(G, [0, 0, 0.075]), [0.04, 0.015, 0.012], null, 0.006, { bone: 'hand_r', mat: brass, kit: 0b1000 }));
-  gladius.add(P.box(add(G, [0, 0, 0.33]), [0.026, 0.005, 0.25], null, 0.003, { bone: 'hand_r', mat: steel, kit: 0b1000 }));
-  gladius.add(P.plane(add(G, [0, 0, 0.58]), [0, 0, 1], { op: 'int', bone: 'hand_r' }));
+  gladius.add(P.blade(G, [[-0.028, 0.08], [-0.03, 0.46, 1], [0, 0.6, 1], [0.03, 0.46, 1], [0.028, 0.08]], [0, 0.4], 0.008, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b1000 }));
   return {
     kind: 'skeleton', height: 1.75, rig, voxel: 0.0032,
     parts: [body, ribs, helm, crest, cloth, shield, spear, gladius],

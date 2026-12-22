@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { farMesh } from './far.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
-import { fbm, clamp, smooth, eul, mv, hexLin, sub, frameY } from './sdf.mjs';
+import { fbm, clamp, smooth, eul, mv, hexLin, sub, norm, frameY } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -61,8 +61,9 @@ export function denseParts(T, kind, voxel) {
 
 /** Append the four-sided bars of a part's `bar` shafts to its dense mesh. Returns { from: first bar vertex, idx, on(v) } or null. */
 function addBars(p) {
-  const bars = p.part.prims.filter((q) => q.bar); if (!bars.length) return null;
-  const rest = p.part.prims.filter((q) => !q.bar && q.op === 'add'), from = p.m.pos.length / 3, dense = p.m.pos, pos = [], nrm = [], idx = [], W = [];
+  const bars = p.part.prims.filter((q) => q.bar), blades = p.part.prims.filter((q) => q.plate), plates = [...blades.map((q) => q.plate), ...(p.part.o.crowd ?? [])];
+  if (!bars.length && !plates.length) return null;
+  const rest = p.part.prims.filter((q) => !q.bar && !q.plate && q.op === 'add'), from = p.m.pos.length / 3, dense = p.m.pos, pos = [], nrm = [], idx = [], W = [];
   for (const q of bars) {
     const [a, b] = q.axis, R = frameY(sub(b, a), [0.3, 1, 0.2]), o = from + pos.length / 3, h = (q.bar / 2) * Math.SQRT2;
     for (const e of [a, b]) for (let i = 0; i < 4; i++) {
@@ -73,6 +74,19 @@ function addBars(p) {
     }
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; idx.push(o + i, o + 4 + i, o + 4 + j, o + i, o + 4 + j, o + j); }
   }
+  const first = from + pos.length / 3; // plates start here: a fan round each middle, front and back
+  for (const q of plates) {
+    const n = norm(sub(q.hubs[0], q.hubs[1])), mid = q.hubs[0].map((v, c) => (v + q.hubs[1][c]) / 2), N = q.pts.length;
+    q.hubs.forEach((hub, side) => {
+      const o = from + pos.length / 3, s = side ? -1 : 1;
+      [hub, ...q.pts].forEach((v, i) => {
+        const out = i ? norm(sub(v, mid)) : [0, 0, 0]; pos.push(...v); nrm.push(...norm(n.map((x, c) => x * s + out[c] * 0.35)));
+        p.A.push({ bones: new Map([[q.bone, 1]]), mats: new Map([[i ? q.mats[i - 1] : q.hubMat, 1]]), kit: q.kit });
+        for (const name of p.boneNames) W.push(name === q.bone ? 1 : 0);
+      });
+      for (let i = 0; i < N; i++) idx.push(o, o + 1 + i, o + 1 + ((i + 1) % N));
+    });
+  }
   p.m.pos = Float32Array.from([...p.m.pos, ...pos]); p.m.nrm = Float32Array.from([...p.m.nrm, ...nrm]); p.W = Float32Array.from([...p.W, ...W]);
   // front faces look away from the axis
   for (let t = 0; t < idx.length; t += 3) {
@@ -81,7 +95,8 @@ function addBars(p) {
     if (f[0] * n[0] + f[1] * n[1] + f[2] * n[2] < 0) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];
   }
   const near = (list, v) => Math.min(...list.map((q) => q.dist(dense[v * 3], dense[v * 3 + 1], dense[v * 3 + 2])));
-  return { from, idx, on: (v) => near(bars, v) < (rest.length ? near(rest, v) : 1e9) };
+  if (p.part.o.crowd) return { from, first, idx, on: () => true };
+  return { from, first, idx, on: (v) => near([...bars, ...blades], v) < (rest.length ? near(rest, v) : 1e9) };
 }
 
 /** Build one type: returns { lod0: {pos,nrm,col,mat,joints,weights,variant,idx}, lod1idx, rig, height, stats } */
@@ -119,14 +134,14 @@ export async function buildType(kind, opt = {}) {
     const t0 = Math.max(24, Math.round((T.lod0 * wts[pi]) / wsum)), bar = bars[pi], t1 = Math.max(12, Math.round((T.lod1 * wts1[pi]) / wsum1) - (bar ? bar.idx.length / 3 : 0));
     const s0 = MeshoptSimplifier.simplifyWithAttributes(p.m.idx, p.m.pos, 3, attr, 6, [0.4, 0.4, 0.4, 0.6, 0.6, 0.6], null, t0 * 3, 1.0, [])[0];
     const src1 = bar ? s0.filter((_, i) => { const t = i - (i % 3); return !(bar.on(s0[t]) && bar.on(s0[t + 1]) && bar.on(s0[t + 2])); }) : s0; // the crowd meshes leave the shaft out
-    let s1 = MeshoptSimplifier.simplifyWithAttributes(src1, p.m.pos, 3, attr, 6, [0.1, 0.1, 0.1, 0.15, 0.15, 0.15], null, t1 * 3, 1.0, [])[0];
+    let s1 = !src1.length ? src1 : MeshoptSimplifier.simplifyWithAttributes(src1, p.m.pos, 3, attr, 6, [0.1, 0.1, 0.1, 0.15, 0.15, 0.15], null, Math.min(t1 * 3, src1.length), 1.0, [])[0];
     // guard: a LOD1 that lost most of the part's extent (meshopt can collapse thin regions) falls back to sloppy
     const ext = (ix) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of ix) for (let c = 0; c < 3; c++) { const v = p.m.pos[i * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; } return b[4] - b[1] + b[3] - b[0]; };
     const area = (ix) => { let a = 0; for (let t = 0; t < ix.length; t += 3) { const A = ix[t] * 3, B = ix[t + 1] * 3, C = ix[t + 2] * 3; const ux = p.m.pos[B] - p.m.pos[A], uy = p.m.pos[B + 1] - p.m.pos[A + 1], uz = p.m.pos[B + 2] - p.m.pos[A + 2], vx = p.m.pos[C] - p.m.pos[A], vy = p.m.pos[C + 1] - p.m.pos[A + 1], vz = p.m.pos[C + 2] - p.m.pos[A + 2]; a += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5; } return a; };
     const a0 = area(src1);
-    if (area(s1) < a0 * 0.75 || ext(s1) < ext(src1) * 0.85) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, t1 * 3, 1.0)[0];
+    if (src1.length && (area(s1) < a0 * 0.75 || ext(s1) < ext(src1) * 0.85)) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, Math.min(t1 * 3, src1.length), 1.0)[0];
     if (process.env.LODDBG) console.log(p.part.name, 'area', (area(s1) / a0).toFixed(2));
-    if (s1.length / 3 > t1 * 1.3) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, t1 * 3, 1.0)[0];
+    if (s1.length / 3 > t1 * 1.3) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, Math.min(t1 * 3, src1.length), 1.0)[0];
     for (const i of s0) L0.push(i + o);
     for (const i of s1) L1.push(i + o);
     if (bar) for (const i of bar.idx) L1.push(i + o);
@@ -225,7 +240,7 @@ export async function buildType(kind, opt = {}) {
       out.joints[k * 4 + q] = j; out.weights[k * 4 + q] = s > 0 ? w / s : (q === 0 ? 1 : 0);
     }
     out.variant[k] = a.kit ? 10 + a.kit : 0;
-    const isBar = bars[owner[v]] && lv >= bars[owner[v]].from; if (isBar) out.bar[k] = 1;
+    const isBar = bars[owner[v]] && lv >= bars[owner[v]].from; if (isBar) out.bar[k] = lv >= bars[owner[v]].first ? 2 : 1;
     out.fat1[k] = isBar ? 0 : p.part.o.fat1 ?? 0; // thin parts are drawn thicker on the crowd LOD, or they break into dots
     // posed parts (weapons angled in the fist): sculpted straight, painted in place, then rotated about the grip
     const pose = p.part.o.pose;

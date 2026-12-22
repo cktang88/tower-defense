@@ -2,7 +2,7 @@
 // massive forearms and fists, heavy brow, underbite with tusks. Asymmetric armour: one big spiked pauldron
 // with a fur collar, leather harness, iron bracers, red war-kilt (team cloth); two-handed axe or cleaver + shield.
 import { humanoid } from '../rig.mjs';
-import { P, Part, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, shag } from './_kit.mjs';
+import { P, Part, plate, mat, arm, hand, leg, foot, eye, ear, chain, bez, add, eul, frameY, DISP, fbm, noise3, smooth, tint, tatter, mx, lids, roll, teeth, shag } from './_kit.mjs';
 
 export default function orc(opt = {}) {
   const L = {
@@ -43,6 +43,8 @@ export default function orc(opt = {}) {
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.85, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.25, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.6) });
 
+  const steelDk = mat(0x3c3835, { id: 'steel', r: 0.5, m: 0.7, wear: 0.15, paint: (x, y, z, c) => tint(c, 0x4e2c1a, smooth(0.1, 0.5, fbm(x * 12, y * 12, z * 12, 2)) * 0.6) }), honed = mat(0x84807c, { id: 'honed', r: 0.4, m: 0.75, wear: 0.15 }); // blades: dark forged iron, only the cutting edge worn bare
+  const woodDk = mat(0x6a4426, { id: 'wood', r: 0.85, wear: 0.2 });
   const body = new Part('body', { smooth: 40 });
   const k = 0.04;
   // pelvis / waist (narrow relative to the shoulders), lats flare into a wide ribcage
@@ -198,21 +200,13 @@ export default function orc(opt = {}) {
   axe.add(P.cap(add(G, [0, 0, -0.35]), add(G, [0, 0, 0.75]), 0.022, 0.02, { bone: 'hand_r', mat: ash, kit: 0b0111, bar: 0.056 }));
   axe.add(P.torus(add(G, [0, 0, 0.58]), 1, 0.012, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0111 }, [0.026, 0.026]));
   // bearded crescent blade at the head; blade toward +X of the right hand (= up when the arm hangs)
-  axe.add(P.fn((x, y, z) => {
-    const px = x - G[0], py = y - G[1], pz = z - (G[2] + 0.62);
-    const r = Math.hypot(px - 0.05, pz) - 0.21; // outer arc
-    const slab = Math.abs(py) - 0.014 + 0.01 * Math.min(1, Math.max(0, (Math.hypot(px, pz) - 0.08) / 0.15));
-    const half = -px + 0.015;
-    const inner = 0.13 - Math.hypot(px - 0.21, pz + 0.12); // carve the beard curve below
-    const inner2 = 0.13 - Math.hypot(px - 0.21, pz - 0.14);
-    return Math.max(r, slab, half, inner, inner2);
-  }, [G[0] - 0.05, G[1] - 0.05, G[2] + 0.35, G[0] + 0.3, G[1] + 0.05, G[2] + 0.9], { bone: 'hand_r', mat: steel, kit: 0b0111 }));
+  axe.add(P.blade(G, [[-0.015, 0.7], [-0.015, 0.54], [0.09, 0.5], [0.2, 0.37, 1], [0.268, 0.6, 1], [0.18, 0.87, 1], [0.1, 0.72]], [0.06, 0.61], 0.022, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b0111 }));
   axe.add(chain([add(G, [-0.01, 0, 0.62]), add(G, [-0.15, 0, 0.6])], 0.03, 0.004, { bone: 'hand_r', mat: iron, kit: 0b0111 }));
   const cleaver = new Part('cleaver', { smooth: 0, share: 0.4 });
   cleaver.add(P.cap(add(G, [0, 0, -0.12]), add(G, [0, 0, 0.12]), 0.024, 0.022, { bone: 'hand_r', mat: wood, kit: 0b1000 }));
-  cleaver.add(P.box(add(G, [0.06, 0, 0.45]), [0.1, 0.01, 0.3], null, 0.006, { bone: 'hand_r', mat: steel, kit: 0b1000 }));
-  cleaver.add(P.plane(add(G, [0.16, 0, 0.75]), [0.55, 0, 0.83], { op: 'int', bone: 'hand_r' }));
-  const shield = new Part('shield', { smooth: 0, share: 0.4 });
+  cleaver.add(P.blade(G, [[-0.03, 0.12], [-0.04, 0.7], [0.05, 0.8, 1], [0.172, 0.5, 1], [0.13, 0.26, 1], [0.05, 0.13]], [0.03, 0.45], 0.016, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b1000 }));
+  const ring = [...Array(8)].map((_, i) => [0.68 + Math.cos((i + 0.5) * Math.PI / 4) * 0.34, 1.52, Math.sin((i + 0.5) * Math.PI / 4) * 0.34]); // in the crowd: an eight-cornered board with an iron rim, rising to its boss
+  const shield = new Part('shield', { smooth: 0, share: 0.4, crowd: [plate(ring, [[0.68, 1.6, 0], [0.68, 1.5, 0]], ring.map((_, i) => (i % 2 ? honed : woodDk)), woodDk, { bone: 'lowerarm_l', kit: 0b1000 })] });
   // round shield strapped to the outer forearm (back of the arm faces +Y in the T-pose)
   shield.add(P.cap([0.68, 1.5, 0.0], [0.68, 1.54, 0.0], 0.33, 0.3, { bone: 'lowerarm_l', mat: wood, kit: 0b1000, disp: DISP.hide(0.004, 30), dispAmp: 0.004 }));
   shield.add(P.torus([0.68, 1.52, 0.0], 1, 0.025, null, { bone: 'lowerarm_l', mat: iron, kit: 0b1000 }, [0.32, 0.32]));
@@ -221,6 +215,6 @@ export default function orc(opt = {}) {
     kind: 'orc', height: 1.9, rig, voxel: 0.0055,
     parts: [body, gear, harness, gear2, kilt, axe, cleaver, shield], locks,
     hero: { pupil: 'round', flush: 0x7a3a28, size: 1280 }, // close-up maps (hero-paint.mjs)
-    lod0: 7200, lod1: 650, gradLo: 0.55, gradTop: 0.9,
+    lod0: 7200, lod1: 600, gradLo: 0.55, gradTop: 0.9,
   };
 }
