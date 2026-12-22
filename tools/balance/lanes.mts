@@ -4,6 +4,9 @@
 //   HP=2 scales health, AT=0.45,0.75 where along the road the towers stand (never judge from one spot: a bridge
 //   lets a blast throw the lane into the chasm)
 // Pass: no modifier in the best kit on more than 40% of the lanes, and every archetype best somewhere.
+// Runs at the game's own step (src/game/clock.ts, 1/40 s). Tables published before 22 December used 1/20 s, which
+// widened piercing shots and starved guns firing faster than 20 a second: do not compare them with new ones.
+import { STEP } from '../../src/game/clock';
 import { Game } from '../../src/game/game';
 import { recipeCost } from '../../src/sim/recipe';
 import { pathPoint } from '../../src/sim/map';
@@ -83,7 +86,7 @@ function leak(seed: number, lane: string, r: Recipe, crowd: number, at: number) 
   const total = L.g.reduce((s, q) => s + Math.max(1, Math.round(q.n * (q.kind === 'juggernaut' ? 1 : crowd))) * (LIVES[q.kind] ?? 1), 0);
   w.maxLives = w.lives = 1e9; w.heroEnabled = false;
   g.startWave();
-  for (let t = 0; g.run.phase === 'wave' && t < 400; t += 0.05) g.update(0.05);
+  for (let t = 0; g.run.phase === 'wave' && t < 400; t += STEP) g.update(STEP);
   fell.set(r, (fell.get(r) ?? 0) + w.stats.fellToDeath); kills.set(r, (kills.get(r) ?? 0) + w.stats.kills);
   return (100 * (1e9 - w.lives)) / total;
 }

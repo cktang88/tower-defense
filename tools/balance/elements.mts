@@ -4,6 +4,9 @@
 // how often each element is the best and among the worst two. Each lane's health is tuned until an average pick stops
 // about half of it, so every cell asks a real question.
 //   node --import tsx tools/balance/elements.mts [seed=3] [wave=12]      LANE=tide,iron limits the lanes; COMPARE=1 adds what each lane loses without the pick's verb
+// Runs at the game's own step (src/game/clock.ts, 1/40 s). Tables published before 22 December used 1/20 s, which
+// widened piercing shots and starved guns firing faster than 20 a second: do not compare them with new ones.
+import { STEP } from '../../src/game/clock';
 import { generateMap, pathPoint, canBuild } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
 import { LANE_THEMES, planWave } from '../../src/sim/waves';
@@ -47,7 +50,7 @@ function stopped(el: ElementId, theme: string, spots: { x: number; z: number }[]
   }
   w.spawnQueue.reverse();
   let t = 0;
-  while (w.waveActive() && t < 400) { w.tick(0.05); w.drain(); t += 0.05; }
+  while (w.waveActive() && t < 400) { w.tick(STEP); w.drain(); t += STEP; }
   return 1 - (1e9 - w.lives) / worth;
 }
 

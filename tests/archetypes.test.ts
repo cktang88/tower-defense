@@ -241,3 +241,19 @@ test('Tesla: the four built-in jumps grow in any element; every jump after them 
   same(volt.slice(0, 5), [100, 125, 150, 175, 200]);
   for (let k = 5; k < volt.length; k++) assert.ok(volt[k] <= volt[k - 1] + 1e-9, 'crowd jumps never grow');
 });
+
+test('a piercing round clears the same lane however long the tick is', () => {
+  // foes standing at growing distances off a straight line of fire: which does the round reach?
+  const reach = (dt: number) => {
+    const w = new World(generateMap(3), 3) as any;
+    const t = w.placeTower({ delivery: 'bolt', element: 'arcane', mods: ['pierce', 'pierce'], when: 'none', what: 'nova' }, 0, 40);
+    const y = t.y + 25, ids = Array.from({ length: 12 }, (_, k) => { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1e6); w.eX[i] = 6 + k * 1.3; w.eZ[i] = 40 + 0.2 * k; w.eY[i] = y - w.hitY(i) + w.eY[i]; return i; });
+    w.rebuildGrid();
+    const p = w.newProj(t, 1, y, 40, t.stats.speed, 0, 0, 0); p.pierce = 99;
+    for (let k = 0; k < 0.6 / dt; k++) w.updateProjectiles(dt);
+    return ids.filter((i) => w.eHp[i] < w.eMaxHp[i]).length;
+  };
+  const a = reach(1 / 20), b = reach(1 / 40), c = reach(1 / 120);
+  assert.ok(b > 3 && b < 12, `${b} of 12`);
+  assert.deepEqual([a, c], [b, b]);
+});

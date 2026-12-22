@@ -28,6 +28,8 @@ const VENOM_CAP_FLAT = 20, VENOM_CAP_SHARE = 0.15;
 const GRID_N = Math.ceil((MAP_HALF * 2) / GRID_CELL) + 1;
 const GRAVITY = 28;
 const MAX_PROJECTILES = 6000;
+/** half the lane a piercing round clears beyond its own body, m */
+const SWEEP_SIDE = 0.8;
 const MAX_FIELDS = 400;
 const MAX_FAMILIARS = 500;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
@@ -2872,12 +2874,18 @@ export class World implements HordeView {
       // a piercing round sweeps the stretch it just flew and may run several foes through in one tick; others
       // test the point they reached
       const sweeps = p.pierce > 0 && p.kind !== 'familiar' && !p.orbit;
-      const half = sweeps ? Math.min(1.2, hypot2(p.x - p.px, p.z - p.pz) / 2) : 0;
-      const rad = 0.35 + p.size * 0.6 * grow, qx = sweeps ? (p.x + p.px) / 2 : p.x, qz = sweeps ? (p.z + p.pz) / 2 : p.z;
+      const flown = sweeps ? hypot2(p.x - p.px, p.z - p.pz) : 0, ux = flown > 0 ? (p.x - p.px) / flown : 0, uz = flown > 0 ? (p.z - p.pz) / flown : 0;
+      const half = flown / 2;
+      // the lane a piercing round clears is SWEEP_SIDE wider than its own body, however long the tick was
+      const rad = 0.35 + p.size * 0.6 * grow + (sweeps ? SWEEP_SIDE : 0), qx = sweeps ? (p.x + p.px) / 2 : p.x, qz = sweeps ? (p.z + p.pz) / 2 : p.z;
       for (let again = sweeps ? 6 : 1; again > 0 && p.active; again--) {
       this.near(qx, qz, rad + half);
       let hitIdx = -1;
       for (const i of this.query) {
+        if (sweeps) {
+          const rx = this.eX[i] - qx, rz = this.eZ[i] - qz, a = clamp(rx * ux + rz * uz, -half, half);
+          if ((rx - ux * a) ** 2 + (rz - uz * a) ** 2 > rad * rad) continue;
+        }
         if (Math.abs(this.hitY(i) - p.y) > ENEMY_TYPES[this.eType[i]].height * this.eScale[i] * 0.7 + rad) continue;
         let seen = false;
         for (let k = 0; k < Math.min(p.hitN, p.hit.length); k++) if (p.hit[k] === i) { seen = true; break; }

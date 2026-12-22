@@ -1,6 +1,9 @@
 // The opening, before any parts: which bare tower holds waves 1 to 4 on the starting purse?
 // Real waves at real prices; whatever the kit's one tower costs, as many as the money buys, upgrades never bought.
 //   node --import tsx tools/balance/opening.mts [seeds] [element]      WAVES=7 HERO=0 without the hero
+// Runs at the game's own step (src/game/clock.ts, 1/40 s). Tables published before 22 December used 1/20 s, which
+// widened piercing shots and starved guns firing faster than 20 a second: do not compare them with new ones.
+import { STEP } from '../../src/game/clock';
 import { Game } from '../../src/game/game';
 import { recipeCost } from '../../src/sim/recipe';
 import { ALL_DELIVERIES, type Recipe } from '../../src/sim/components';
@@ -31,7 +34,7 @@ for (const d of ALL_DELIVERIES) {
       if (k === 0) n1 += w.towers.length;
       (g.run as any).draft = null; (g.run as any).keystoneOffer = null; g.run.phase = 'build';
       g.startWave();
-      for (let t = 0; g.run.phase === 'wave' && t < 300; t += 0.05) g.update(0.05);
+      for (let t = 0; g.run.phase === 'wave' && t < 300; t += STEP) g.update(STEP);
       lost[k] += 1e6 - w.lives;
     }
   }
