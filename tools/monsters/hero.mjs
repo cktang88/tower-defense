@@ -86,19 +86,21 @@ async function heroMesh(kind, tris, size) {
   // fur locks: curved double-sided strips, 5 stations of left / ridge / right
   const lock = new Array(owner.length * 3).fill(0), LOCKS = parts.length;
   for (const k of T.locks ?? []) {
-    const [a, b, c] = k.pts, st = [];
-    for (let s = 0; s <= 4; s++) {
-      const t = s / 4, u = 1 - t, q = [0, 1, 2], P = q.map((i) => u * u * a[i] + 2 * u * t * b[i] + t * t * c[i]), D = norm(q.map((i) => 2 * u * (b[i] - a[i]) + 2 * t * (c[i] - b[i])));
-      const n0 = norm(q.map((i) => k.n[i] - D[i] * (k.n[0] * D[0] + k.n[1] * D[1] + k.n[2] * D[2]))), S = cross(D, n0), w = k.w * [0.85, 1.05, 0.95, 0.62, 0.07][s];
-      st.push([-1, 0, 1].map((e) => ({ p: q.map((i) => P[i] + S[i] * w * e + n0[i] * w * (e ? 0 : 0.42)), n: norm(q.map((i) => n0[i] + S[i] * e * 0.75)), l: [e, t] })));
-    }
+    // stations: a quadratic curve through three points (fur), or a ready path of { p, n, w, bones: [[name, weight]] } (cloth)
+    const q = [0, 1, 2], n5 = [0.85, 1.05, 0.95, 0.62, 0.07];
+    const path = k.path ?? n5.map((wk, s) => { const t = s / 4, u = 1 - t, [a, b, c] = k.pts; return { p: q.map((i) => u * u * a[i] + 2 * u * t * b[i] + t * t * c[i]), n: k.n, w: k.w * wk, bones: [[k.bone, 1]] }; });
+    const L = path.length - 1, st = path.map((e, s) => {
+      const D = norm(q.map((i) => path[Math.min(L, s + 1)].p[i] - path[Math.max(0, s - 1)].p[i])), dn = e.n[0] * D[0] + e.n[1] * D[1] + e.n[2] * D[2], n0 = norm(q.map((i) => e.n[i] - D[i] * dn)), S = cross(D, n0);
+      const row = [-1, 0, 1].map((x) => ({ p: q.map((i) => e.p[i] + S[i] * e.w * x + n0[i] * e.w * (x ? 0 : k.path ? 0.25 : 0.42)), n: norm(q.map((i) => n0[i] + S[i] * x * 0.75)), l: [x, s / L] }));
+      row.bones = e.bones; return row;
+    });
     for (const side of [1, -1]) {
       const base = owner.length;
       for (const row of st) for (const v of row) {
-        pos.push(...v.p); nrm.push(...v.n.map((x) => x * side)); owner.push(LOCKS); variant.push(0); joints.push(jointIndex.get(k.bone), 0, 0, 0); weights.push(1, 0, 0, 0);
+        pos.push(...v.p); nrm.push(...v.n.map((x) => x * side)); owner.push(LOCKS); variant.push(0); for (let z = 0; z < 4; z++) { joints.push(row.bones[z] ? jointIndex.get(row.bones[z][0]) : 0); weights.push(row.bones[z]?.[1] ?? 0); }
         lock.push(v.l[0], v.l[1], k.seed + 1);
       }
-      for (let s = 0; s < 4; s++) for (let e = 0; e < 2; e++) {
+      for (let s = 0; s < L; s++) for (let e = 0; e < 2; e++) {
         const A = base + s * 3 + e, B = A + 1, C = A + 3, E = A + 4;
         for (const t of [[A, C, B], [B, C, E]]) {
           // wind each face to its normal
