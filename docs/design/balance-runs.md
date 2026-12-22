@@ -4,6 +4,19 @@ Whole games played by the planning player (`tools/balance/synergy.mts`): it pick
 
 **Target:** this player wins 50 to 60% over all maps, and between 35 and 75% on each. Nine of ten games survive act I, and most losses come in waves 12 to 21. The median win has 25 to 45 lives left. No wave in acts II and III is free. Boss fights last 25 to 45 s in mid-game and 60 to 90 s in wave 21.
 
+## 23 games on commit 229e527: "plus", with the first RUNES2
+
+GitHub run 51194616084, stopped after 23 of 48 games because the new runes changed once more (1eeb130). Like "companies", but companies 15% bigger, health ×1 / 1.2 / 1.45, and a pack of fast burrowers in waves 3 to 6. The four relics that do something were on. The Siege Orb, the Spring Plate and the Boulder Cradle were new as well, so the difference to "companies" is not the horde's alone.
+
+**Won: 15 of 23, 65% (45-81).** Plague 6 of 8, shatter 5 of 8, rift 3 of 5, livewire 1 of 2; focus and hunters had not been played. The median win had 58 lives left.
+
+| lost in wave | 11 | 17 | 18 | 20 | 21 |
+|--|--|--|--|--|--|
+| games | 1 | 1 | 1 | 1 | 4 |
+
+- **Ogres and burrowers take the lives**, in wave 18 (12 on average) and wave 21 (15).
+- **Boss fights, median:** 21 s in wave 7, 14 s in wave 14, 42 s in wave 21. The last two are too short.
+
 ## 28 games on commit 25f0dc8: "companies", with the old runes
 
 GitHub run 51184203471, stopped after 28 of 48 games because the new runes (`RUNES2`) were ready and go live with the harder horde. Four companies a wave on each road from wave 8, health ×1 / 1.1 / 1.25 by act, bosses ×1 / 1.15 / 1.5, walkers 5% and 12% faster in acts II and III.
