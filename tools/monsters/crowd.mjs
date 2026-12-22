@@ -13,6 +13,9 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) =>
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 
+/** a kit bit nobody carries: it marks what a recipe made, so that the next dressing takes all of it off again */
+const OWN = 64;
+
 /** collects shapes; `at(name)` is a joint's place in the bind pose */
 export class Crowd {
   constructor(joints, far) { this.j = joints; this.far = far; this.v = []; this.ix = []; this.opt = {}; }
@@ -20,7 +23,7 @@ export class Crowd {
   bone(name) { const i = this.j.findIndex((q) => q.name === name); if (i < 0) throw new Error(`no joint ${name}`); return i; }
   /** settings of the next shapes: rough, metal, glow, kit (bit mask) */
   set(o) { this.opt = o; return this; }
-  vert(p, n, bone, hex, k = 1) { const o = this.opt; this.v.push({ p, n: unit(n), b: this.bone(bone), c: rgb(hex).map((c) => Math.min(255, Math.round(c * k))), m: [o.rough ?? 0.7, o.metal ?? 0, o.glow ? 1 : 0], kit: o.kit ? 10 + o.kit : 0 }); return this.v.length - 1; }
+  vert(p, n, bone, hex, k = 1) { const o = this.opt; this.v.push({ p, n: unit(n), b: this.bone(bone), c: rgb(hex).map((c) => Math.min(255, Math.round(c * k))), m: [o.rough ?? 0.7, o.metal ?? 0, o.glow ? 1 : 0], kit: o.kit ? 10 + (o.kit | OWN) : 0 }); return this.v.length - 1; }
   /** a triangle turned to face the way its corners' normals do */
   tri(a, b, c) { const V = this.v, f = cross(sub(V[b].p, V[a].p), sub(V[c].p, V[a].p)); if (Math.hypot(...f) < 1e-9) return; const s = dot(f, V[a].n) + dot(f, V[b].n) + dot(f, V[c].n); this.ix.push(...(s >= 0 ? [a, b, c] : [a, c, b])); }
   /** rings along a path: { p, r: [wide, deep], bone, hex, k }; `up` is where the first corner points; ends close unless open */
@@ -61,7 +64,7 @@ export async function dress(kind, mesh, joints, far, again = false) {
   const recipe = await own(kind);
   if (!recipe) return mesh;
   const A = mesh.attributes, kit = A._VARIANT.array, kn = N[A._VARIANT.type], keep = [], ix = mesh.indices, mine = new Set(recipe.kits ?? []);
-  for (let t = 0; t < ix.length; t += 3) { const k = kit[ix[t] * kn]; if (k >= 10 && !mine.has(k - 10)) keep.push(ix[t], ix[t + 1], ix[t + 2]); }
+  for (let t = 0; t < ix.length; t += 3) { const k = kit[ix[t] * kn]; if (k >= 10 && !((k - 10) & OWN) && !mine.has(k - 10)) keep.push(ix[t], ix[t + 1], ix[t + 2]); }
   const c = new Crowd(joints, far); recipe.default(c);
   const map = new Map(); for (const i of keep) if (!map.has(i)) map.set(i, map.size);
   const n = map.size + c.v.length, attributes = {};

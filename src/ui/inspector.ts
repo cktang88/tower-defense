@@ -1,6 +1,7 @@
 // Monster inspector: click a foe to see who it is, what is hurting it, what protects it, who marches with it
 // and where it comes from. Data comes from src/game/inspect.ts (pure) and src/game/lore.ts; the live portrait is
 // drawn by src/render/inspect-view.ts into the transparent .insp-portrait window. main.ts wires input and camera.
+import { drawnX, drawnZ } from '../render/horde/place';
 import type { Tower } from '../sim/types';
 import './inspector.css';
 import type { Game } from '../game/game';
@@ -143,7 +144,7 @@ export class Inspector {
     if (this.idx < 0) return null;
     const w = this.w, i = this.idx;
     const alive = !this.fallen && w.eAlive[i] === 1 && w.eSerial[i] === this.serial;
-    if (alive) this.last = { x: w.eX[i], y: w.eY[i], z: w.eZ[i], yaw: w.eYaw[i] };
+    if (alive) this.last = { x: drawnX(w, i), y: w.eY[i], z: drawnZ(w, i), yaw: w.eYaw[i] };
     const v = visualSize(w, alive ? i : -1, this.type);
     const kind = ENEMY_TYPES[this.type].kind;
     const tone = !alive ? 3 : kind === 'boss' || kind === 'juggernaut' ? 2 : alive && w.eAffix[i] ? 1 : 0;

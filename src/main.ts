@@ -60,6 +60,7 @@ import { drop, handKey, handLine, handThrow, handWays, holding, stepBack, takePo
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { AimRenderer } from './render/aim';
+import { drawnX, drawnZ } from './render/horde/place';
 import { lieOn, MarkerRenderer } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID } from './game/levels';
@@ -196,7 +197,7 @@ export class App {
     this.fx.foeAt = (i, serial, o) => {
       const w = this.game.world;
       if (!w.eAlive[i] || (serial >= 0 && w.eSerial[i] !== serial)) return false;
-      const d = ENEMY_TYPES[w.eType[i]]; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = d.radius * w.eScale[i] * 0.7;
+      const d = ENEMY_TYPES[w.eType[i]]; o.x = drawnX(w, i); o.y = w.hitY(i); o.z = drawnZ(w, i); o.r = d.radius * w.eScale[i] * 0.7;
       return true;
     };
     this.fx.groundAt = (x, z) => floorAt(this.game.map, x, z); // familiar hounds walk on the ground

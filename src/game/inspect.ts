@@ -4,6 +4,7 @@ import { ENEMY_TYPES, AFFIX, AFFIX_NAMES } from '../sim/enemies';
 import { ALL_ELEMENTS, type ElementId } from '../sim/components';
 import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
+import { drawnX, drawnZ } from '../render/horde/place';
 import { MAX_RESIST, slowFelt, type World } from '../sim/world';
 import { PRISM_LENS_Y } from '../sim/refraction';
 import type { Tower } from '../sim/types';
@@ -62,13 +63,13 @@ export function pickEnemy(w: World, ray: Ray, maxT = Infinity, slack = 0.011): n
     const v = visualSize(w, i);
     const y0 = w.eY[i] + v.lift;
     // cheap reject: distance of the unit's centre from the ray line, before the segment maths
-    const cx = w.eX[i] - ray.ox, cy = y0 + v.h * 0.5 - ray.oy, cz = w.eZ[i] - ray.oz;
+    const px = drawnX(w, i), pz = drawnZ(w, i), cx = px - ray.ox, cy = y0 + v.h * 0.5 - ray.oy, cz = pz - ray.oz;
     const tc = cx * ray.dx + cy * ray.dy + cz * ray.dz;
     if (tc < 0) continue;
     const reach = v.r + v.h * 0.5 + tc * slack + 1;
     const qx = cx - ray.dx * tc, qy = cy - ray.dy * tc, qz = cz - ray.dz * tc;
     if (qx * qx + qy * qy + qz * qz > reach * reach) continue;
-    const { d, t } = rayToSegment(ray, w.eX[i], y0 + v.r * 0.3, y0 + Math.max(v.r * 0.3, v.h - v.r * 0.4), w.eZ[i]);
+    const { d, t } = rayToSegment(ray, px, y0 + v.r * 0.3, y0 + Math.max(v.r * 0.3, v.h - v.r * 0.4), pz);
     if (t > maxT + v.r * 2) continue;
     const R = Math.max(0.45, v.r * 0.9) + t * slack;
     if (d > R) continue;

@@ -1,6 +1,6 @@
 // The orc of the crowd: a broad green brute. From above: dark fur over the shoulders, iron on the left one, a bare green
 // skull with a black topknot pushed forward, thick green arms, a red cloth at the belt.
-const SKIN = 0x52722b, SKIN_DK = 0x3c5721, FUR = 0x3b2c20, FUR_LT = 0x6a5238, IRON = 0x44464c, IRON_LT = 0x64666b, TROUSER = 0x2c241d, RAG = 0x8a2413, BELT = 0x7a5230, HAIR = 0x17120f, TUSK = 0xe0d2a6;
+const SKIN = 0x64863a, SKIN_DK = 0x466428, FUR = 0x3b2c20, FUR_LT = 0x6a5238, IRON = 0x44464c, IRON_LT = 0x64666b, TROUSER = 0x2c241d, RAG = 0x8a2413, BELT = 0x7a5230, HAIR = 0x17120f, TUSK = 0xe0d2a6;
 
 export default function orc(c) {
   const far = c.far, n = far ? 3 : 6, m = far ? 6 : 8;

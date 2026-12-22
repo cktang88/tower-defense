@@ -13,6 +13,7 @@ import { InstPool } from './pool';
 import { loadHordeModels, parseHordeGlb, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, makeAnimTexture, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
+import { BIG_TYPES, drawnX, drawnZ, isHeavy, slotHash } from './place';
 import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
 import { crowd } from './crowd';
@@ -49,9 +50,7 @@ for (let f = 1; f < 256; f++) {
   ELITE_RGB[f * 3] = r / n; ELITE_RGB[f * 3 + 1] = g / n; ELITE_RGB[f * 3 + 2] = b / n;
 }
 
-const BIG_TYPES = new Set(['ogre', 'boss', 'juggernaut']);
 const SHAMAN = ENEMY_TYPES.findIndex((d) => d.kind === 'shaman');
-const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
@@ -80,9 +79,6 @@ export const FACE_CENTRE: Record<string, readonly [number, number, number]> = {
   burrower: [0, 0.6, 0.6], shaman: [0, 1.6, 0.27], boss: [0, 2.12, 0.13], wraith: [0, 1.62, 0.16], juggernaut: [0, 2.14, 1.05],
 };
 interface HeadJoint { c: readonly [number, number, number]; joint: number; width: number; data: Uint16Array; k: number; modelHeight: number }
-
-/** how far the small kinds are drawn off their place, in body radii from side to side; the heavy ones an eighth of that */
-const STRAY = 1.7;
 
 export class HordeRenderer {
   readonly group = new THREE.Group();
@@ -139,8 +135,6 @@ export class HordeRenderer {
   private prevAlive = new Uint8Array(MAX_ENEMIES);
   private seed = new Float32Array(MAX_ENEMIES);
   // per-slot render jitter (precomputed from the slot hash)
-  private jx = new Float32Array(MAX_ENEMIES);
-  private jz = new Float32Array(MAX_ENEMIES);
   private jyaw = new Float32Array(MAX_ENEMIES);
   private jsc = new Float32Array(MAX_ENEMIES);
   private atkW = new Float32Array(MAX_ENEMIES);
@@ -170,13 +164,13 @@ export class HordeRenderer {
     const shadows = (this.shadows = engine.quality !== 'low');
     for (let t = 0; t < MODEL_COUNT; t++) {
       this.isBig.push(BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
-      this.isHeavy.push((ENEMY_TYPES[t]?.mass ?? 0) >= 8 || BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
+      this.isHeavy.push(isHeavy[t] ?? false);
       if (!opts.lazy) this.standIn(t);
     }
     for (let i = 0; i < MAX_ENEMIES; i++) {
-      const hs = (this.seed[i] = hash(i)), h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
-      // render-only: ±10% scale, ±10° heading, and a step out of line, so that a column is no grid (× type radius; the sim keeps bodies apart: src/sim/crowd.ts)
-      this.jx[i] = (h2 - 0.5) * STRAY; this.jz[i] = (h3 - 0.5) * STRAY; this.jyaw[i] = (((hs * 331.7) % 1) - 0.5) * 0.35; this.jsc[i] = 0.9 + ((hs * 977.3) % 1) * 0.2;
+      const hs = (this.seed[i] = slotHash(i));
+      // render-only: ±10% scale, ±10° heading; and a step out of line: see place.ts
+      this.jyaw[i] = (((hs * 331.7) % 1) - 0.5) * 0.35; this.jsc[i] = 0.9 + ((hs * 977.3) % 1) * 0.2;
     }
     const blobGeo = new THREE.PlaneGeometry(1, 1);
     const bm = blobMaterial(); bm.side = THREE.DoubleSide; bm.forceSinglePass = true;
@@ -450,8 +444,8 @@ export class HordeRenderer {
         if (alive) this.elements?.hidden?.(v, i);
         continue;
       }
-      const jr = m.radius, jo = this.isHeavy[t] ? jr * 0.12 : jr;
-      const x = v.eX[i] + this.jx[i] * jo, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jo;
+      const jr = m.radius;
+      const x = drawnX(v, i), y = v.eY[i], z = drawnZ(v, i);
       const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
       const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));

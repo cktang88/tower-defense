@@ -247,7 +247,7 @@ export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N;
 export function goblinSkin(col: N, seed: N): N {
   const olive = smoothstep(1.8, 2.8, col.g.div(max(col.b, 0.002))).mul(smoothstep(0.6, 0.8, col.g.div(max(col.r, 0.002))));
   const i = floor(fract(seed.mul(41.3)).mul(5));
-  const f = mix(mix(mix(vec3(1, 1, 1), vec3(0.45, 0.72, 0.8), step(0.5, i)), mix(vec3(1.4, 0.85, 0.8), vec3(0.8, 0.68, 2.3), step(2.5, i)), step(1.5, i)), vec3(0.85, 0.48, 0.62), step(3.5, i));
+  const f = mix(mix(mix(vec3(1, 1, 1), vec3(0.66, 0.78, 0.95), step(0.5, i)), mix(vec3(1.12, 0.84, 0.85), vec3(0.86, 0.8, 1.6), step(2.5, i)), step(1.5, i)), vec3(0.92, 0.62, 0.8), step(3.5, i));
   return col.mul(mix(vec3(1, 1, 1), f, olive));
 }
 /** which gear an individual carries: a kit number. Four in equal parts, or the kind's own shares (spec.kits, rising to 1) */
@@ -258,7 +258,7 @@ export function kitOf(S: AnimSpec, seed: N): N {
 /** Red rags in four dyes, one per individual. */
 export function ragDye(col: N, vcol: N, vmat: N, seed: N): N {
   const rag = step(0.84, vmat.x).mul(step(vcol.g.mul(3.0), vcol.r)).mul(float(1).sub(step(0.5, vmat.z))), i = floor(fract(seed.mul(3.17)).mul(4));
-  const f = mix(mix(vec3(1, 1, 1), vec3(1.35, 6.5, 2.0), step(0.5, i)), mix(vec3(0.55, 0.6, 1.6), vec3(0.75, 2.6, 3.2), step(2.5, i)), step(1.5, i));
+  const f = mix(mix(vec3(1, 1, 1), vec3(0.95, 3.2, 1.6), step(0.5, i)), mix(vec3(0.55, 0.6, 1.6), vec3(0.6, 2.2, 2.8), step(2.5, i)), step(1.5, i));
   return col.mul(mix(vec3(1, 1, 1), f, rag));
 }
 
@@ -324,7 +324,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (!c.closeUp) light = light.add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
   if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
   // its big tilted plates all count as "edge", so the edge light turned dark iron to chalk: it keeps a hairline of it
-  if (S.dim && !c.closeUp) light = light.mul(smoothstep(0.35, 0.85, float(1).sub(ndv)));
+  if (S.dim && !c.closeUp) light = light.mul(smoothstep(0.35, 0.85, float(1).sub(ndv))).add(vec3(0.05, 0.054, 0.062).mul(pow(saturate((normalWorld as N).y), 2)).mul(far)); // ... and a sheen on what faces the sky
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
   if (!S.ghost && !S.dim) light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));

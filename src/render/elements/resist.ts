@@ -9,6 +9,7 @@ import type { FxEvent } from '../../sim/types';
 import type { ElementId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { RENDER_SCALE } from '../horde/scale';
+import { drawnX, drawnZ } from '../horde/place';
 import { ELEMENT_INDEX, LOOK } from '../fx/palette';
 import { MARK, type Marks } from './marks';
 
@@ -34,7 +35,8 @@ export class Resists {
   get live() { let n = 0; for (const c of this.cues) if (c.t < LIFE) n++; return n; }
 
   private open(x: number, y: number, z: number, cam: THREE.Camera): boolean {
-    for (const c of this.cues) if (c.t < LIFE && (c.x - x) ** 2 + (c.z - z) ** 2 < ROOM * ROOM) return false;
+    // both are drawn up to half a metre off the place the sim names (horde/place.ts)
+    for (const c of this.cues) if (c.t < LIFE && (c.x - x) ** 2 + (c.z - z) ** 2 < (ROOM + 1.1) ** 2) return false;
     if (cam.position.distanceToSquared(this.v.set(x, y, z)) > FAR * FAR) return false;
     this.v.project(cam);
     return Math.abs(this.v.x) < 0.95 && Math.abs(this.v.y) < 0.92 && this.v.z < 1;
@@ -53,7 +55,7 @@ export class Resists {
     for (const c of this.cues) {
       if (c.t >= LIFE) continue;
       const i = c.foe;
-      if (i >= 0 && w.eAlive[i] && w.eSerial[i] === c.serial) { c.x = w.eX[i]; c.y = w.eY[i] + top(w, i); c.z = w.eZ[i]; } // walks with its foe
+      if (i >= 0 && w.eAlive[i] && w.eSerial[i] === c.serial) { c.x = drawnX(w, i); c.y = w.eY[i] + top(w, i); c.z = drawnZ(w, i); } // walks with its foe
       const s = 3.5 * Math.min(1.6, Math.max(0.5, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) / 62));
       this.marks.add(MARK.RESIST, c.x, c.y + s * 0.38, c.z, c.el, s, s, 1, c.r, c.g, c.b, c.t / LIFE);
     }

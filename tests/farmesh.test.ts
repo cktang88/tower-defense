@@ -8,7 +8,7 @@ import { Vector3 } from 'three/webgpu';
 
 // the most of the crowd mesh a far mesh may keep; two rare kinds need more: six thin legs, and a staff longer than its owner
 // (kinds with a body built by hand, tools/monsters/crowd/, count triangles instead: their crowd mesh is already lean)
-const MOST: Record<string, number> = { shaman: 0.55 }, BUILT: Record<string, [number, number]> = { goblin: [520, 265], orc: [520, 265], skeleton: [520, 265], burrower: [520, 300], ogre: [520, 290] };
+const MOST: Record<string, number> = {}, BUILT: Record<string, [number, number]> = { goblin: [520, 265], orc: [520, 265], skeleton: [520, 265], burrower: [520, 300], ogre: [520, 290], imp: [520, 265], shaman: [520, 265] };
 
 test('every kind carries a far-crowd mesh: a fraction of the triangles, the same size, kits kept apart, one strong joint', () => {
   for (const { kind } of ENEMY_TYPES) {
