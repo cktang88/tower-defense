@@ -4,20 +4,18 @@
 import './powerbar.css';
 import type { Game } from '../game/game';
 import type { ElementId } from '../sim/components';
-import { POWER, POWERS, powerState, smelterPlan, towerWhy, roadNews, buildWhy, type Aim, type PowerId } from '../game/powers';
+import { POWER, POWERS, powerState, smelterPlan, roadNews, buildWhy, type Aim, type PowerId } from '../game/powers';
 import { type Hand, type Outcome } from '../game/hand';
-import { HOLD_TIME } from '../sim/hero';
-import { thingAir, airLine } from './air';
+import { ICON } from './bartips';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
-const LOOK: Record<PowerId, [field: ElementId | 'golem' | 'build', icon: string, short: string]> = {
-  hero: ['golem', 'golem', 'Golem'], hshatter: ['golem', 'hero-shatter', 'Shatter'], hhold: ['golem', 'hero-hold', 'Hold'],
-  barricade: ['build', 'palisade', 'Palisade'], post: ['build', 'militia', 'Militia'], smelter: ['build', 'smelter', 'Smelter'],
-  meteorstorm: ['fire', 'a-meteorstorm', 'Meteors'], singularity: ['gravity', 'a-singularity', 'Collapse'], tempest: ['lightning', 'a-tempest', 'Tempest'], zero: ['frost', 'a-zero', 'Freeze'],
+const LOOK: Record<PowerId, [field: ElementId | 'golem' | 'build', short: string]> = {
+  hero: ['golem', 'Golem'], hshatter: ['golem', 'Shatter'], hhold: ['golem', 'Hold'], barricade: ['build', 'Palisade'], post: ['build', 'Militia'], smelter: ['build', 'Smelter'],
+  meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'],
 };
 
-const slot = (id: PowerId) => { const p = POWER[id], [field, ico, short] = LOOK[id]; return `<div class="slotbox"><div class="sock hb f-${field}" data-v="${id}" data-act="power" data-arg="${id}" data-tip="pw:${id}" aria-label="${p.name}">
-  <i class="mfill"></i><i class="sweep"></i><i class="runring"></i><span class="key">${p.key}</span><span class="ico">${icon(ico)}</span>${id === 'hero' ? '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' : ''}<span class="cost"><i class="coin"></i>${icon('mana')}<b data-v="${id}-ft"></b></span></div><small>${short}</small></div>`; };
+const slot = (id: PowerId) => { const p = POWER[id], [field, short] = LOOK[id]; return `<div class="slotbox"><div class="sock hb f-${field}" data-v="${id}" data-act="power" data-arg="${id}" data-tip="bar:${id}" aria-label="${p.name}">
+  <i class="mfill"></i><i class="sweep"></i><i class="runring"></i><span class="key">${p.key}</span><span class="ico">${icon(ICON[id])}</span>${id === 'hero' ? '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' : ''}<span class="cost"><i class="coin"></i>${icon('mana')}<b data-v="${id}-ft"></b></span></div><small>${short}</small></div>`; };
 const group = (ids: PowerId[]) => `<div class="grp">${ids.map(slot).join('')}</div>`;
 /** static markup of the console between the two orbs */
 export const CONSOLE = `<div class="console">${group(POWERS.slice(0, 3).map((p) => p.id))}${group(POWERS.slice(3, 6).map((p) => p.id))}${group(POWERS.slice(6).map((p) => p.id))}</div>`;
@@ -49,24 +47,6 @@ export function handLine(g: Game, h: Hand, no: Outcome | null, towerName: (i: nu
   if (h.grafting !== null) return say('Graft', 'click the tower to fuse into this one');
   return '';
 }
-
-/** tooltip of a slot: what it does, then what stands in the way */
-export function powerTip(g: Game, id: PowerId, tt: (ico: string, name: string, rar: number, type: string, body: string, foot?: string) => string): string {
-  const s = powerState(g, id), p = POWER[id], h = g.world.hero, a = g.abilities.find((q) => q.id === id), sp = smelterPlan(g);
-  const body: Record<string, string> = {
-    hero: 'Walks where you send it and slams foes on the ground. It cannot reach flyers.',
-    hshatter: 'A huge slam around the Golem: light foes fly into the air, heavy ones are stunned. Cannot reach flyers.',
-    hhold: `Foes near the Golem turn on it for ${HOLD_TIME} seconds, and it takes 70% less damage. Flyers ignore it.`,
-    barricade: 'Blocks a road: foes must batter it down. Repaired after each wave. Flyers pass over it.',
-    post: 'Three spearmen hold a road. The fallen return after 10 seconds. They cannot reach flyers.',
-    smelter: `Pours <b>+${sp.next} gold</b> after this wave, and 10 more after each later one. ${sp.even ? `Paid for itself after wave ${sp.even}.` : 'Too late in this run to pay for itself.'}`,
-  };
-  const kind = a ? `Cataclysm · ${a.cost} mana` : s.price ? `<i class="coin"></i>${s.price} gold` : id === 'hero' ? `Foundry Golem, level ${h.level}` : 'Golem order';
-  const state = s.run > 0 ? `<div class="tt-live">Active: ${Math.ceil(s.secs)} s left</div>` : '';
-  const no = s.why ? `<div class="tt-warn">${icon('warning')} ${esc(s.why)}</div>` : '';
-  return tt(icon(LOOK[id][1]), `${p.name} (${p.key})`, a ? 1 : 0, kind, (a ? esc(a.blurb) + airLine(thingAir(a.id)) : body[id]) + state + no, s.why ? '' : p.aim ? `Then ${p.does}.` : 'Works at once, around the Golem.');
-}
-export const towerTipWhy = (g: Game, i: number): string => { const why = towerWhy(g, i); return why ? `<div class="tt-warn">${icon('warning')} ${why}</div>` : ''; };
 
 const no = (why: string) => `${icon('close')} <b>${esc(why)}</b>`;
 /** the label at the cursor while a power is aimed */

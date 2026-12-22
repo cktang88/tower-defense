@@ -30,8 +30,13 @@
 #handline > span { display: block; padding: 9px 16px; border-radius: 6px; color: #fff; background: #0b141deb; box-shadow: 0 0 0 2px #ffe682, 0 3px 10px #000a; }
 #handline b { font-weight: 800; color: #ffe682; margin-right: 4px; }
 #handline > .no { box-shadow: 0 0 0 2px #ff8d78, 0 3px 10px #000a; } #handline > .no b { color: #ffb3a4; }
-.tt-live { margin-top: 5px; font-weight: 700; color: #6ff0d8; }
 
 #routetip.aim { max-width: 330px; padding: 8px 12px; font-size: 16px; background: #0b141df2; border: 2px solid #8dffb0; color: #fff; }
 #routetip.aim.bad { border-color: #ff8d78; color: #ffd9d0; }
 #routetip .coin { width: 15px; height: 15px; vertical-align: -2px; }
+
+/* what is this? the same four short lines for everything in the battle view (bartips.ts) */
+.bt { width: 290px; font-size: 16px; line-height: 1.25; color: #fff; }
+.bt-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; } .bt-head b { flex: 1; font: 700 18px/1.1 'Cinzel'; color: var(--gold-hi); } .bt-head .gi { width: 30px; height: 30px; }
+.bt-when { color: #c6d4e1; margin-top: 3px; } .bt-how { color: #ffe682; margin-top: 3px; }
+.bt-cost { font-weight: 700; margin-top: 5px; } .bt-cost .coin { width: 15px; height: 15px; vertical-align: -2px; margin-right: 3px; } .bt-cost.no { color: #ff9c8c; }

@@ -88,7 +88,7 @@ export function chronicleHTML(g: Game): string {
   if (!r) return '';
   const open = metaState.chronicle;
   const rows = open ? r.log.slice(-14).reverse().map((e) => `<div class="mt-log ${e.kind}"><small>W${e.t}</small> ${esc(stripGlyph(e.text))}</div>`).join('') : '';
-  return `<button class="tog ${open ? 'on' : ''}" data-act="chronicle" title="What happened this run" aria-label="Chronicle">${icon('codex')}</button>${open ? `<div class="pop slab">${rows || '<i class="lore">Nothing yet.</i>'}</div>` : ''}`;
+  return `<button class="tog ${open ? 'on' : ''}" data-act="chronicle" data-tip="bar:chronicle" aria-label="Chronicle">${icon('codex')}</button>${open ? `<div class="pop slab">${rows || '<i class="lore">Nothing yet.</i>'}</div>` : ''}`;
 }
 
 // ================================================================================== menu

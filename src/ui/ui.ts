@@ -1,7 +1,8 @@
 import { reloadTo } from '../build';
 import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, type Hand, type Outcome } from '../game/hand';
 import { type PowerId } from '../game/powers';
-import { CONSOLE, handLine, powerTip, powerVals, towerTipWhy } from './powerbar';
+import { CONSOLE, handLine, powerVals } from './powerbar';
+import { barTip, barTipHTML } from './bartips';
 import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
@@ -145,8 +146,10 @@ export class UI {
       if (n.tagName !== 'BUTTON') { e.preventDefault(); n.click(); }
     });
     root.addEventListener('mousemove', (e) => this.onHover(e));
-    root.addEventListener('mouseleave', () => this.els.tip.classList.add('hidden'));
     this.words = new WordTips(root, () => this.game);
+    root.addEventListener('mouseleave', () => this.tipFor(null, 0, 0));
+    root.addEventListener('focusin', (e) => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-tip^="bar:"]'); if (n?.matches(':focus-visible')) { const b = n.getBoundingClientRect(); this.tipFor(n, b.left, b.top, true); } });
+    root.addEventListener('focusout', () => this.tipFor(null, 0, 0));
     this.fx = new RewardFX(root);
     this.fx.settings = () => game.meta.settings;
     game.on(() => this.render());
@@ -212,13 +215,13 @@ export class UI {
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
     const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Next';
     this.setLive('topbar', `
-      <div class="plaque foes" title="Foes on the field and still coming">${icon('skull')}<b data-v="foes"></b></div>
+      <div class="plaque foes" data-tip="bar:foes">${icon('skull')}<b data-v="foes"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
         <div class="wn">Wave ${r.phase === 'build' ? g.nextWaveNumber : r.wave}${r.endless ? '' : `<small> of ${TOTAL_WAVES}</small>`}</div>
         <div class="wl2">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>
       <div id="speed">
-        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)" aria-label="Pause">${icon('pause')}</button>
-        ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" title="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
+        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button>
+        ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" data-tip="bar:speed${s}" aria-label="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
         <span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>
       </div>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '', foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
@@ -236,11 +239,11 @@ export class UI {
       const sel = this.state.placing === i;
       const air = recipeAir(b);
       bpVals[`bp${i}|class`] = `bp sock f-${b.element} ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}`;
-      return `<div class="bp sock f-${b.element}" data-v="bp${i}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" aria-label="${esc(describeRecipe(b))}, ${cost} gold">
+      return `<div class="bp sock f-${b.element}" data-v="bp${i}" data-act="bp" data-arg="${i}" data-tip="bar:tower${i}" aria-label="${esc(describeRecipe(b))}, ${cost} gold">
         ${towerPic(b)}<span class="key">${i + 1}</span><span class="el">${icon('e-' + b.element)}</span>${air.level === 'yes' ? '' : `<span class="noair">${airIcon(air.level)}</span>`}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
-    this.setLive('blueprints', `<div class="purse" title="Gold">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
-      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" title="Craft and rework towers (F)">${icon('forge')} Forge <kbd>F</kbd></button>`, bpVals);
+    this.setLive('blueprints', `<div class="purse" data-tip="bar:purse">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
+      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>`, bpVals);
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -318,16 +321,16 @@ export class UI {
     this.show('wavepanel', this.state.selected === null && !over);
     const waveName = (n: number) => `Wave ${n}${plan.label.startsWith('Wave') ? '' : `: ${esc(plan.label)}`}`;
     this.setLive('wavepanel', inWave ? `
-      <button class="wp-tab" data-act="wavetab" title="${this.waveOpen ? 'Fold' : 'Who is coming, and from where'}"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${this.waveOpen ? '▼' : '▲'}</i></button>
+      <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${this.waveOpen ? '▼' : '▲'}</i></button>
       ${this.waveOpen ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
-      ${w.spawnQueue.length ? '' : `<button class="btn primary" data-act="early" title="Pays extra gold for calling it early">${icon('early')} Call next wave</button>`}`
+      ${w.spawnQueue.length ? '' : `<button class="btn primary" data-act="early" data-tip="bar:early">${icon('early')} Call next wave</button>`}`
       : `
       <div class="wp-head"><h3>Next: ${waveName(g.nextWaveNumber)}</h3><span>${plan.total.toLocaleString()} foes${plan.elites ? ` · ${plan.elites} elite` : ''}</span></div>
       <div class="foes-list">${foes}</div>
       ${lanes}
       ${r.menace > 0 ? `<div class="menace" title="Clearing a wave without a leak raises Menace; it falls only when a wave costs a fifth of the Heart. The extra heavies wear gear against the element the horde fears most.">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th draft card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : ''}
-      <div class="greed">Greed<span class="step"><button class="btn small" data-act="greed" data-arg="-1" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% foes<br>+${r.greed * 50}% gold` : 'More foes, more gold'}</small></div>
-      <button class="btn primary" data-act="start" title="Begin the wave (Enter)">${icon('begin')} Begin wave</button>`, { queue: fmt(w.spawnQueue.length) });
+      <div class="greed">Greed<span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% foes<br>+${r.greed * 50}% gold` : 'More foes, more gold'}</small></div>
+      <button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button>`, { queue: fmt(w.spawnQueue.length) });
 
     // ---------------- abilities
     {
@@ -338,9 +341,9 @@ export class UI {
       vals['heartorb|--f'] = lf.toFixed(3); vals['heartorb|class'] = `orb heart ${lf < 0.35 ? 'low' : ''}`; vals['lives|class'] = lives >= 1000 ? 'long' : ''; vals.lives = lives >= 1e4 ? `${(lives / 1e3).toFixed(lives >= 1e5 ? 0 : 1)}k` : String(lives);
       vals['manaorb|--f'] = Math.min(1, mana / manaMax).toFixed(3); vals.mana = String(mana);
       this.setLive('abilities', `<div id="handline" data-v="handline" role="status"></div>
-        <div class="orb heart" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
+        <div class="orb heart" data-v="heartorb" data-tip="bar:heart" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
         ${CONSOLE}
-        <div class="orb mana" data-v="manaorb" title="Mana for the cataclysms, earned from kills"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
+        <div class="orb mana" data-v="manaorb" data-tip="bar:mana" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
       const line = handLine(g, this.state, this.refusal, (i) => this.towerName(i));
       const at = this.liveNodes.abilities.nodes.handline;
       if (at.dataset.h !== line) { at.dataset.h = line; at.innerHTML = line; }
@@ -382,8 +385,10 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="parch">${tut}</div>` : '');
 
-    this.set('help', `<button class="tog ${this.keysOpen ? 'on' : ''}" data-act="keys" title="Keys" aria-label="Keys">${icon('help')}</button>${chronicleHTML(g)}<button class="tog" data-act="menu" title="Menu (Esc)" aria-label="Menu">${icon('menu')}</button>${this.keysOpen ? `<div class="pop slab"><dl class="keys">${KEY_HELP.map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>` : ''}`);
+    this.set('help', `<button class="tog ${this.keysOpen ? 'on' : ''}" data-act="keys" data-tip="bar:keys" aria-label="Keys">${icon('help')}</button>${chronicleHTML(g)}<button class="tog" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.keysOpen ? `<div class="pop slab"><dl class="keys">${KEY_HELP.map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>` : ''}`);
     this.renderModal();
+    const at = this.tipEl; // a price or a cooldown moves on while its explanation is open
+    if (at?.dataset.tip?.startsWith('bar:') && !this.els.tip.classList.contains('hidden')) { const t = at.isConnected ? barTip(g, at.dataset.tip.slice(4)) : null, h = t ? barTipHTML(t) : ''; if (!h) this.tipFor(null, 0, 0); else if (h !== this.last.tip) this.els.tip.innerHTML = this.last.tip = h; }
   }
 
   // =================================================================== modals
@@ -895,10 +900,22 @@ export class UI {
         target = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null) ?? target;
       }
     }
-    const el = target.closest('[data-tip]') as HTMLElement | null;
-    this.peek = el?.dataset.tip === 'pw:hshatter' ? 'hshatter' : el?.dataset.tip === 'pw:hhold' ? 'hhold' : null;
+    this.tipFor(target.closest('[data-tip]') as HTMLElement | null, e.clientX, e.clientY);
+  }
+  private tipEl: HTMLElement | null = null;
+  private tipWait = 0;
+  /** show the explanation of `el`: after a short rest on it, at once when one is open already; null puts it away */
+  private tipFor(el: HTMLElement | null, mx: number, my: number, now = false) {
+    const f = this.state.forge;
+    this.peek = el?.dataset.tip === 'bar:hshatter' ? 'hshatter' : el?.dataset.tip === 'bar:hhold' ? 'hhold' : null;
     const tip = this.els.tip;
-    if (!el || el.dataset.tip!.startsWith('kw:')) { tip.classList.add('hidden'); return; } // words: ui/gloss-tip.ts
+    if (!el || el.dataset.tip!.startsWith('kw:')) { // words: ui/gloss-tip.ts
+      clearTimeout(this.tipWait); this.tipEl = null; tip.classList.add('hidden'); return; }
+    if (tip.classList.contains('hidden') && !now && !f?.open) {
+      if (this.tipEl !== el) { this.tipEl = el; clearTimeout(this.tipWait); this.tipWait = window.setTimeout(() => { if (this.tipEl === el && el.isConnected) this.tipFor(el, mx, my, true); }, 150); }
+      return;
+    }
+    this.tipEl = el;
     const [kind, ...rest] = el.dataset.tip!.split(':');
     const id = rest.join(':');
     let html = '';
@@ -910,16 +927,21 @@ export class UI {
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (!html) html = metaTipHTML(this.game, kind, id, tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
-    if (kind === 'pw') html = powerTip(this.game, id as PowerId, tt);
-    if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
-      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>${airLine(recipeAir(b, s))}${towerTipWhy(this.game, Number(id))}`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
+    if (kind === 'bar') { const t = barTip(this.game, id); if (t) html = barTipHTML(t); }
     if (!html) { tip.classList.add('hidden'); return; }
     if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');
     const z = this.game.meta.settings.uiScale ?? 1; // #ui is zoomed: layout px = screen px / z
     const tw = tip.offsetWidth * z, th = tip.offsetHeight * z;
-    let x = e.clientX + 18 + tw > innerWidth ? e.clientX - 12 - tw : e.clientX + 18;
-    let y = Math.max(4, Math.min(innerHeight - th - 4, e.clientY + 14));
+    let x = mx + 18 + tw > innerWidth ? mx - 12 - tw : mx + 18;
+    let y = Math.max(4, Math.min(innerHeight - th - 4, my + 14));
+    if (kind === 'bar') { // beside what it explains, never on it: above the bar, under the top row, right of the towers
+      const b = el.getBoundingClientRect(), mid = Math.max(6, Math.min(innerWidth - tw - 6, (b.left + b.right - tw) / 2));
+      if (b.bottom > innerHeight - 160 * z) { const line = this.root.querySelector('#handline')?.getBoundingClientRect(); x = mid; y = (line?.height ? Math.min(line.top, b.top) : b.top - 14) - th - 4; }
+      else if (b.top < 70 * z && b.left > 200 * z) { x = mid; y = b.bottom + 8; }
+      else { x = b.right + 12 + tw > innerWidth ? b.left - 12 - tw : b.right + 12; y = Math.min(b.top, innerHeight - th - 6); }
+      y = Math.max(4, y);
+    }
     const out = f?.open ? this.root.querySelector('.fg-out') : null;
     if (out && !el.closest('.fg-out')) {
       // forge: anchor under (or over) the hovered rune and keep clear of "What this tower does", so the live deltas stay visible
