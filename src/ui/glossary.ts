@@ -88,7 +88,7 @@ const KW: Record<string, [string, string, string]> = {
   elite: ['elite|elites', 'crown', C.foe],
   spin: ['spin-up|full spin|at full spin|at full spin overheats', 'm-spinup', C.shot],
   rail: ['rail|rails', 'm-rail', C.shot],
-  target: ['Target|Targeting', 'target', C.tower],
+  target: ['Aim|Targeting', 'target', C.tower],
 };
 const STATUS = new Set(['burn', 'chill', 'freeze', 'stun', 'venom', 'bleed', 'curse', 'furious']);
 const REACTION = new Set(['shatter', 'steam', 'gauss', 'flashfire', 'livewire', 'grounding', 'jolt', 'rewind', 'pull', 'gold']);

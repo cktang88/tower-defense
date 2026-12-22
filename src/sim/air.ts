@@ -135,7 +135,7 @@ export const THING_AIR = {
 
 /** the short table shown in the Codex and How to Play */
 export const AIR_TABLE: Record<AirLevel, string> = {
-  yes: 'Every way of attacking and every spell. Set a tower\'s Target to Flyers to shoot them first. Gravity also drags them down.',
+  yes: 'Every way of attacking and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
   part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Fire, frost, poison and gold hit flyers, but what they leave on the road does not.`,
   no: `The golem, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
 };
