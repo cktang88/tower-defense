@@ -56,11 +56,23 @@ test('nothing is held for good, whatever is thrown at it at once: every enemy ke
       if (!w.eAlive[i]) return;
       w.eHp[i] = w.eMaxHp[i]; if (w.eStatue[i]) w.eIce[i] = 0;
       frost(w, i); w.applyStatus(i, 'lightning', 1);
-      if (heavy) { w.applyStatus(i, 'gravity', 1); w.addField('singularity', 'gravity', w.eX[i], w.eY[i], w.eZ[i], 5, 1, 0); if (w.fields.length > 3) w.fields.splice(0, w.fields.length - 3); }
+      if (heavy) w.applyStatus(i, 'gravity', 1);
+      { w.addField('singularity', 'gravity', w.eX[i], w.eY[i], w.eZ[i], 5, 1, 0); if (w.fields.length > 3) w.fields.splice(0, w.fields.length - 3); }
       if (w.eS[i] > best + 0.2) { best = w.eS[i]; longest = Math.max(longest, since); since = 0; } else since += 1 / 40;
     });
     if (!w.eAlive[i] || best > far - 5) continue; // through the gate
     assert.ok(Math.max(longest, since) < 25 && best - S0 > 5, `${kind}: ${(best - S0).toFixed(1)} m in a minute, stuck for ${Math.max(longest, since).toFixed(1)} s`);
     void p;
   }
+});
+
+test('one black hole holds a light enemy to its end; hole after hole does not', () => {
+  const caught = (sec: number, chain: boolean) => {
+    const { w, i } = scene('goblin'), x = w.eX[i], z = w.eZ[i]; let held = 0, freed = 0;
+    w.singularity(x, 0, z, 9, 7.5, 0, 0); // the longest there is: Collapse with the relic that lengthens it
+    run(w, sec, (t) => { w.eHp[i] = w.eMaxHp[i]; if (chain && Math.round(t * 40) % 40 === 0) w.singularity(x, 0, z, 9, 7.5, 0, 0); if (w.eFury[i] > 0) freed++; else if (w.eAir[i]) held = t; });
+    return { held, freed };
+  };
+  const one = caught(7.4, false); assert.ok(one.held > 7.2 && !one.freed, JSON.stringify(one));
+  assert.ok(caught(20, true).freed > 40);
 });

@@ -3802,7 +3802,7 @@ export class World implements HordeView {
           const d = hypot2(dx, dz) || 0.01;
           if (ending) {
             // FLING: hurl everything outward and upward
-            if (def.mass < 6) {
+            if (def.mass < 6 && this.eFury[i] <= 0) {
               const sp = (14 + this.rnd() * 8) / Math.sqrt(def.mass);
               this.led.shove(i, by);
               this.eAir[i] = 1;
@@ -3824,6 +3824,9 @@ export class World implements HordeView {
             }
             continue;
           }
+          // the shared limit counts every second in the hole's grip: one hole holds to its end, hole after hole does not
+          if (this.eFury[i] > 0) continue;
+          if (d < f.radius * 0.45 && this.eHoldTick[i] !== this.time) { this.eHoldTick[i] = this.time; if (!this.delay(i, dt)) continue; } // once a tick, however many holes pull
           const pull = (16 / def.mass) * dt;
           if (d < f.radius * 0.45) {
             // caught: lifted into orbit around the core, stunned
