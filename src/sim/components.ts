@@ -2,7 +2,7 @@
 // grafted second element) + Modifiers + a Trigger that fires a bonus cast.
 // Every number here feeds `compileRecipe` in recipe.ts; nothing is balanced to be fair.
 
-export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'prism';
+export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
@@ -64,6 +64,7 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 22,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Makes familiars: small creatures of its element that hunt enemies.' },
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 190, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor down on the thickest crowd in range. An enemy caught alone takes half the blast.' },
   harpoon:{ id: 'harpoon',name: 'Harpoon Gun',    icon: '➳', cost: 120, rarity: 0, damage: 850, rate: 0.25, range: 32, speed: 90, size: 0.5,  aoe: 0,   blurb: 'Takes aim at the toughest enemy it can reach and hits it with one huge harpoon every 4s, straight through armour. A tough enemy is stopped for a moment, and its armour counts only half for every tower while the harpoon sticks in it (6s). Wasted on small enemies.' },
+  boulder:{ id: 'boulder',name: 'Boulder Cradle', icon: '●', cost: 110, rarity: 1, damage: 200, rate: 0.11, range: 13, speed: 9,  size: 1.5,  aoe: 3.2, blurb: 'Lets a great stone roll along the road every 9s. Faster downhill, and the faster it goes the harder it hits. It crushes small enemies, throws bigger ones aside, slows with every body, and breaks on an enemy too heavy to throw.' },
   // Refraction Circuits (src/sim/refraction.ts): never fires; bends the shots of towers routed into it
   prism:  { id: 'prism',  name: 'Prism',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Send the shots of a Gatling, Siege Orb, Tesla, Focus Lens or Harpoon Gun through it: they take its element and modifiers, gain +20% damage and fly on to the Prism\'s target or the next Prism.' },
 };
@@ -124,7 +125,9 @@ export const TRIGGER_WHAT: Record<TriggerWhat, Part> = {
   shards:      { id: 'shards',      name: 'Shard Ring',  icon: '✶', cost: 30, rarity: 0, blurb: '8 shards burst outwards in a ring.' },
 };
 
-export const ALL_DELIVERIES = Object.keys(DELIVERIES) as DeliveryId[];
+/** Boulder Cradle on trial: in the game only with ?boulder=1, in tools and tests with BOULDER=1 */
+export const BOULDER_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BOULDER === '1' || (typeof location !== 'undefined' && /[?&]boulder=1/.test(location.search ?? ''));
+export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => BOULDER_ON || d !== 'boulder');
 export const ALL_ELEMENTS = Object.keys(ELEMENTS) as ElementId[];
 export const ALL_MODS = Object.keys(MODS) as ModId[];
 export const ALL_WHEN = Object.keys(TRIGGER_WHEN) as TriggerWhen[];

@@ -89,6 +89,10 @@ export interface Tower {
   joltAt?: number;
   bank?: number;
   targetMode: TargetMode;
+  /** Boulder Cradle: the way its stones take (Course.key); -1 the best there is */
+  way?: number;
+  /** Boulder Cradle: seconds a loaded stone has waited for more of them to come along */
+  held?: number;
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
@@ -177,6 +181,8 @@ export type FxEvent =
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */
   /** a harpoon leaves the barrel and sticks in enemy `i` (while its serial is still `serial`) for `stick` seconds */
   | { t: 'harpoon'; towerId: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; size: number; i: number; serial: number; stick: number }
+  /** a rolling stone: lands on the road, crushes `n` at once, breaks on something, or comes to rest (src/sim/boulder.ts). r its radius, v its speed */
+  | { t: 'boulder'; at: 'thud' | 'crunch' | 'break' | 'spent'; id: number; x: number; y: number; z: number; r: number; v: number; yaw: number; n: number; element: ElementId }
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */

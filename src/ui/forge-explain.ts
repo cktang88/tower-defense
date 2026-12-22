@@ -117,6 +117,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
   meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
   harpoon:{ line: 'Strikes the toughest enemy with one huge blow, stops it and opens its armour', kws: ['armor', 'harpoon'] },
+  boulder:{ line: 'Lets a great stone roll along the road, faster downhill; it crushes, throws aside, and breaks on an enemy too heavy to throw', kws: ['area', 'knockback'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
@@ -299,7 +300,7 @@ export interface FlowStep { icon: string; label: string; kw?: string; kind: 'fir
 
 const FIRE_VERB: Record<DeliveryId, [string, string]> = {
   bolt: ['Fires', 'bolt'], cannon: ['Lobs', 'orb'], beam: ['Beams', 'beam'], arc: ['Zaps', 'zap'],
-  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], harpoon: ['Shoots', 'harpoon'], prism: ['Bends', 'shot'],
+  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], harpoon: ['Shoots', 'harpoon'], boulder: ['Rolls', 'boulder'], prism: ['Bends', 'shot'],
 };
 const ELEMENT_ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
 const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : w.endsWith('s') ? `${w}es` : `${w}s`}`;

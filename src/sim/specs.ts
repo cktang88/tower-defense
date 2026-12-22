@@ -72,6 +72,9 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('harpoon', 0, 'barbs', 'Barbs', '⋔', 'The harpoon sticks for 10s and opens three quarters of the armour. +10% damage.', (s) => { s.stick = 10; s.open = 0.75; s.damage *= 1.1; }),
   SIG('harpoon', 1, 'winch', 'Winch', '⚙', 'Loads 25% faster and stops tough enemies twice as long.', (s) => { s.rate *= 1.25; s.stop *= 2; }),
   SIG('harpoon', 2, 'whaler', 'Whaler', '♆', '+25% damage, and double damage to enemies below a third of their health.', (s) => { s.damage *= 1.25; s.execute += 1; }),
+  SIG('boulder', 0, 'longchute', 'Long Chute', '◣', 'Stones start 30% faster. What a stone hits takes damage by its speed.', (s) => { s.speed *= 1.3; }),
+  SIG('boulder', 1, 'ironbound', 'Iron Bands', '⬤', 'Bodies slow the stone half as much, and it survives the first enemy too heavy to throw.', (s) => { s.weight *= 2; s.through += 1; }),
+  SIG('boulder', 2, 'landslide', 'Landslide', '⛰', 'A second stone follows every stone, and both deal 15% more damage for every second between two of them.', (s) => { s.projectiles += 1; s.slow += 0.15; }),
   // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
   SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength copy for a second enemy.', () => {}),
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),

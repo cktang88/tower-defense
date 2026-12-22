@@ -10,6 +10,7 @@ import {
   stoneRing, stoneWall, shingleRoof, pyramidRoof, crenelRing, corbelRing, glyph, runeBand, banner, chain,
   cog, hashStr, rng, v3, type Paint,
 } from './geo';
+import { stoneGeo } from './stone';
 import { evolutionOf, type Evolution } from '../../game/run';
 import { MUZZLE, barrelLength } from '../../sim/muzzles';
 import { PRISM_LENS_Y } from '../../sim/refraction';
@@ -23,6 +24,8 @@ export interface AnimSpec {
   speed?: number; // rad/s (spin) or Hz (bob)
   fire?: number; // extra speed while firing
   amp?: number;
+  /** load: how much higher (or lower) it starts */
+  rise?: number;
   phase?: number;
   wind?: number; // spin: extra speed at full barrel wind-up (Spin-Up, Tower.spin)
 }
@@ -340,6 +343,73 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     gunHead(c);
   },
 
+  // Boulder Cradle: a squat stone mount, and on it a turntable with a sloping bed of beams. The great stone sits high in a timber
+  // frame, held by an iron-shod chock; behind it a winch and a chain over the crossbeam haul up the next one.
+  boulder(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.75, 4);
+    const h = 0.55, top = y0 + h, W = 2.6;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      stoneWall(b, T(Math.sin(a) * W / 2, y0, Math.cos(a) * W / 2, 0, a), { len: W, h, thick: 0.5, courses: 2, stone: s.stone, stone2: s.stone2, faces: 1 });
+      b.add(chamferBox(0.42, h + 0.25, 0.42, 0.08), T(Math.sin(a + Math.PI / 4) * W * 0.7, y0 + h / 2, Math.cos(a + Math.PI / 4) * W * 0.7, 0, a), ironP);
+    }
+    b.add(chamferBox(W + 0.3, 0.14, W + 0.3, 0.05), T(0, top + 0.07, 0), stoneP(s, true));
+    c.bodyR = 1.35; c.bodyTop = top + 0.12;
+    d.headPos.set(0, top + 0.14, 0); d.headScale = 0.86;
+    const H = c.head!, tilt = 0.2;
+    H.add(cyl(1.5, 1.6, 0.16, 24), T(0, 0.08, 0), ironP);
+    bands(H, 1.55, 0.14, trimP(s), 18);
+    // the bed: two great beams sloping to the lip, sleepers across, iron rails the stone runs on
+    H.push(T(0, 0.62, 0.1, tilt));
+    for (const sx of [-1, 1]) {
+      H.add(chamferBox(0.34, 0.4, 4.3, 0.06), T(sx * 0.82, 0, 0.15), woodP);
+      H.add(box(0.12, 0.08, 4.25), T(sx * 0.7, 0.23, 0.15), ironHiP);
+      for (const z of [-1.7, -0.6, 0.6, 1.8]) H.add(chamferBox(0.42, 0.48, 0.16, 0.03), T(sx * 0.82, 0, z), ironP);
+      H.add(chamferBox(0.38, 0.5, 0.3, 0.06), T(sx * 0.82, 0.05, 2.28), trimP(s)); // shoes at the lip
+    }
+    for (let z = -1.7; z <= 2; z += 0.62) H.add(chamferBox(1.5, 0.16, 0.24, 0.04), T(0, -0.12, z), c.rnd() < 0.5 ? woodP : woodDkP);
+    // the chock and its lever
+    H.add(chamferBox(1.2, 0.44, 0.34, 0.06), T(0, 0.32, 1.32, -0.35), woodDkP);
+    H.add(box(1.24, 0.1, 0.38), T(0, 0.52, 1.26, -0.35), ironHiP);
+    H.pop();
+    H.add(cyl(0.07, 0.07, 1.6, 8), T(1.24, 1.05, 1.35, 0.45, 0, -0.25), ironHiP);
+    H.add(sphere(0.13, 8), T(1.43, 1.76, 1.7), trimP(s));
+    // legs under the high end
+    for (const sx of [-1, 1]) H.add(chamferBox(0.3, 0.95, 0.34, 0.05), T(sx * 0.82, 0.5, -1.55, -0.12), woodDkP);
+    // the frame: two leaning trestles, a crossbeam with the pulley
+    const Y = 3.75;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) H.add(chamferBox(0.28, 3.95, 0.28, 0.05), T(sx * 1.46, 1.9, -0.15 + sz * 0.62, sz * -0.3, 0, sx * 0.07), woodP);
+      H.add(chamferBox(0.2, 0.24, 1.5, 0.04), T(sx * 1.5, 1.35, -0.15), woodDkP);
+      H.add(chamferBox(0.36, 0.4, 0.44, 0.06), T(sx * 1.36, Y, -0.15), ironP);
+      for (const sz of [-1, 1]) H.add(chamferBox(0.36, 0.16, 0.36, 0.03), T(sx * 1.52, 0.42, -0.15 + sz * 1.05, sz * -0.3), ironHiP);
+    }
+    H.add(chamferBox(3.3, 0.34, 0.36, 0.06), T(0, Y + 0.12, -0.15), woodP);
+    for (const x of [-0.75, 0.75]) H.add(box(0.12, 0.4, 0.42), T(x, Y + 0.12, -0.15), ironP);
+    H.add(cyl(0.3, 0.3, 0.14, 14), T(0, Y - 0.2, -0.15, 0, 0, Math.PI / 2), ironHiP);
+    H.add(torus(0.3, 0.05, 5, 16), T(0, Y - 0.2, -0.15, 0, Math.PI / 2), trimP(s));
+    for (const [a, z, y] of [[-0.45, -2.15, 1.35], [0.05, -0.55, 2.95]] as const) chain(H, v3(0, Y - 0.25 + a * 0.1, z < -1 ? -0.42 : 0.12), v3(0, y, z), 0.05, 0.13, ironHiP);
+    // winch housing behind, a charm of the element on the crossbeam
+    for (const sx of [-1, 1]) H.add(chamferBox(0.14, 1.1, 0.7, 0.04), T(sx * 0.72, 1.05, -2.15), woodDkP);
+    H.add(crystal(0.2, 0.75), T(0, Y + 0.28, -0.15), cryP(s));
+    for (const sx of [-1, 1]) H.add(crystal(0.1, 0.4), T(sx * 1.36, Y + 0.18, -0.15), cryP(s, 0.8));
+    c.headR = 1.5; c.headTop = Y + 0.3; c.headFront = 1.6; c.pitch = null; c.recoil = null;
+    const w = new GeoBuilder(c.seed + 96); w.aoBase = -100;
+    w.add(cyl(0.34, 0.34, 1.2, 12), T(0, 0, 0, 0, 0, Math.PI / 2), woodP);
+    for (let k = -4; k <= 4; k++) w.add(torus(0.37, 0.05, 5, 14), T(k * 0.1, 0, 0, 0, Math.PI / 2, 0), k % 2 ? ironP : ironHiP);
+    for (const sx of [-1, 1]) { w.add(cog(0.55, 12, 0.1), T(sx * 0.9, 0, 0, 0, Math.PI / 2), trimP(s)); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; w.add(cyl(0.045, 0.045, 0.62, 6), T(sx * 1.0, Math.sin(a) * 0.3, Math.cos(a) * 0.3, a), woodP); } }
+    d.parts.push({ geo: w.build(), parent: 'head', pos: v3(0, 1.35, -2.15), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0, fire: 0, wind: 4 }, shadow: true });
+    // the stone itself: gone when it rolls, then hauled up the bed from behind
+    const g = new GeoBuilder(c.seed + 95); g.aoBase = -100;
+    const big = 1.36 * Math.min(1.25, Math.sqrt(1 + 0.6 * c.count('giant')));
+    g.add(stoneGeo(3), T(0, 0, 0, c.rnd() * 6, c.rnd() * 6, 0, big), { ...stoneP(s), r: 0.95, j: 0.03, vc: true, smooth: true });
+    for (let k = 0; k < 9; k++) { const y = 1 - (2 * k + 1) / 9, r = Math.sqrt(1 - y * y), a = k * 2.4 + 0.5; glyph(g, new THREE.Matrix4().makeBasis(v3(-Math.sin(a), 0, Math.cos(a)), v3(-Math.cos(a) * y, r, -Math.sin(a) * y), v3(Math.cos(a) * r, y, Math.sin(a) * r)).setPosition(Math.cos(a) * r * big * 0.985, y * big * 0.985, Math.sin(a) * r * big * 0.985), 0.42, c.seed + k, runeP(s, 0.8)); }
+    d.parts.push({ geo: g.build(), parent: 'head', pos: v3(0, 0.95 + big, -0.05), anim: { kind: 'load', amp: 2.4, rise: -1.1 }, shadow: true });
+    d.muzzle.set(0, 1.2, 2.3); d.muzzleParent = 'head';
+    d.crown = v3(0, Y + 0.6, -0.15); d.crownParent = 'head';
+    d.height = c.bodyTop + 4.6; d.footprint = 1.8;
+  },
   // Harpoon Gun: a round keep under one long steel launcher with the barbed harpoon lying ready in it. Two recoil
   // cylinders, a chain winch behind, a sight on the shoulder: a single heavy barrel where the Gatling has six short ones.
   harpoon(c) {
@@ -1649,6 +1719,9 @@ function kitDress(c: Ctx) {
       prop('weaponrack', Math.PI * 0.62, { h: 0.85 });
       prop('crate', -Math.PI * 0.6, { h: 0.5 });
       prop('barrel', Math.PI * 0.95, { h: 0.6 });
+      break;
+    case 'boulder':
+      for (let i = 0; i < 4; i++) prop('boulder', Math.PI * 0.8 + i * 0.24, { w: 0.5 + (i % 2) * 0.2, rr: fr + 0.4 + (i % 2) * 0.25 });
       break;
     case 'harpoon':
       prop('weaponrack', Math.PI * 0.62, { h: 1.0 });

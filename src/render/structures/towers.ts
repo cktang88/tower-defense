@@ -165,6 +165,7 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
         const f = Math.max(0, (inst.load - 0.3) / 0.7);
         p.obj.visible = f > 0;
         p.obj.position.z = p.p0.z - (a.amp ?? 1) * (1 - f) * (1 - f);
+        if (a.rise) p.obj.position.y = p.p0.y + a.rise * (1 - f) * (1 - f);
         break;
       }
       case 'stamp': {
@@ -189,7 +190,7 @@ export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly str
   g.userData.update = (dt: number, time: number) => {
     uTime.value = time;
     { const c = time % 7; inst.wind = c < 2 ? c / 2 : c < 6 ? 1 : 7 - c; inst.st.heat = d0.steam.length ? 0.7 * Math.max(0, c < 6 ? (c - 2) / 4 : 7 - c) : 0; } // Spin-Up: wind up, hold, vent
-    if (recipe.delivery === 'harpoon') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
+    if (recipe.delivery === 'harpoon' || recipe.delivery === 'boulder') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
     animateInst(inst, dt, time, Math.sin(time * 0.6) * 0.9, 0.15 + Math.sin(time * 0.9) * 0.15, Math.max(0, Math.sin(time * 3)) ** 8, true);
   };
   return g;
@@ -291,7 +292,7 @@ export class TowerRenderer {
       // Spin-Up: the barrels glow with spin heat, stay red while they vent, and coast to a crawl
       st.heat = Math.min(1, Math.max(0, t.heat / 100, (t.spinHeat ?? 0) / 145, venting ? 0.7 * Math.min(1, t.vent!) : 0));
       if (t.stats.spinup) inst.wind += ((venting ? 0 : t.spin ?? 0) - inst.wind) * Math.min(1, dt * (venting ? 5 : 8));
-      if (t.recipe.delivery === 'harpoon') { // the winch turns until the next harpoon lies ready
+      if (t.recipe.delivery === 'harpoon' || t.recipe.delivery === 'boulder') { // the winch turns until the next one lies ready
         inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
         inst.wind += ((inst.load < 1 && !t.disabled ? 1 : 0) - inst.wind) * Math.min(1, dt * 6);
       }

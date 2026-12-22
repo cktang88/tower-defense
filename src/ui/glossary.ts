@@ -237,7 +237,7 @@ const HAND: Term[] = [
 // ------------------------------------------------------------------------------------------------ everything with a proper name
 const dot = (x: string) => (/[.!?…]$/.test(x) ? x : `${x}.`);
 const named: Term[] = [
-  ...ALL_DELIVERIES.filter((d) => d !== 'prism').map((d) => t(`part:delivery:${d}`, DELIVERIES[d].name, { bolt: 'Gatlings', cannon: 'Siege Orbs', beam: 'Focus Lenses', arc: 'Tesla|Tesla Coils', nova: 'Pulse Obelisks', mine: 'mine|mines', summon: 'Kiln|Familiar Kilns', meteor: 'Sky Anchors', harpoon: 'Harpoon Guns', prism: '' }[d] + `|${DELIVERIES[d].name}`, 'Weapon', `d-${d}`, C.tower, dot(DELIVERIES[d].blurb))),
+  ...ALL_DELIVERIES.filter((d) => d !== 'prism').map((d) => t(`part:delivery:${d}`, DELIVERIES[d].name, { bolt: 'Gatlings', cannon: 'Siege Orbs', beam: 'Focus Lenses', arc: 'Tesla|Tesla Coils', nova: 'Pulse Obelisks', mine: 'mine|mines', summon: 'Kiln|Familiar Kilns', meteor: 'Sky Anchors', harpoon: 'Harpoon Guns', boulder: 'Boulder Cradles', prism: '' }[d] + `|${DELIVERIES[d].name}`, 'Weapon', `d-${d}`, C.tower, dot(DELIVERIES[d].blurb))),
   ...ALL_MODS.map((m) => t(`part:mod:${m}`, MODS[m].name, m === 'serrated' ? `${MODS[m].name}|Serrated` : m === 'longshot' ? `${MODS[m].name}|Longshot` : MODS[m].name, 'Modifier', `m-${m}`, C.shot, dot(partLine('mod', m).line))),
   ...ALL_WHEN.filter((w) => w !== 'none').map((w) => t(`part:when:${w}`, TRIGGER_WHEN[w].name, TRIGGER_WHEN[w].name, 'Trigger', `w-${w}`, C.tower, dot(partLine('when', w).line))),
   ...ALL_WHAT.map((x) => t(`part:what:${x}`, TRIGGER_WHAT[x].name, x === 'nova' ? 'Nova|novas' : TRIGGER_WHAT[x].name, 'Bonus effect', `x-${x}`, C.meta, dot(partLine('what', x).line))),

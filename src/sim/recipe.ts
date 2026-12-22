@@ -61,6 +61,8 @@ export interface TowerStats {
   lone: boolean;
   /** Harpoon Gun: seconds a harpoon sticks in an enemy, the share of its armour that is open meanwhile, seconds it stops the enemy */
   stick: number; open: number; stop: number;
+  /** Boulder Cradle: how hard the stone is to slow (1 = usual), how many enemies too heavy to throw it survives, and 1 when it also blasts as it rolls */
+  weight: number; through: number; blasts: number;
   /** armour each hit chips off the foe for good (Spin-Up) */
   shred: number;
   /** share of shots that spray onto a foe beside the target (Spin-Up) */
@@ -277,17 +279,17 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let armorPierce = 0, eliteCrit = 0;
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
-  const gun = r.delivery === 'harpoon'; // it is a sniper already: a scope makes it half again as slow, not five times
-  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun ? 0.7 : 3.5) * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
+  const gun = r.delivery === 'harpoon', stone = r.delivery === 'boulder'; // it is a sniper already: a scope makes it half again as slow, not five times
+  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun || stone ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun || stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
   if (gun) armorPierce = 1;
   const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
   if (rail) damage *= CROWD.railDamage;
-  if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
+  if (r.delivery === 'bolt' || r.delivery === 'summon' || stone) armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
   if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= CROWD.seeker;
   const giantslayer = ls * CROWD.giantShare;
   const hitscan = gun || (count('longshot') > 0 && r.delivery === 'bolt');
-  const spinup = count('spinup') > 0 && !gun;
+  const spinup = count('spinup') > 0 && !gun && !stone;
   let spray = 0, shred = 0;
   if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG * (1 + 0.3 * (fade(count('spinup')) - 1)); damage *= 0.9; spray = 0.2 + 0.15 * count('spinup'); shred = count('spinup'); }
   const bleed = fade(count('serrated')) * AFFLICT.bleed;
@@ -321,6 +323,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
     armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam', stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
+    weight: 1 + gf, through: Math.round(gi) + (r.element === 'arcane' || r.element2 === 'arcane' ? 1 : 0), blasts: ex,
   };
   if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
   refreshDps(s, r.delivery);
@@ -359,6 +362,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
     case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
     case 'mine': single = PACK.alone * hit * s.rate; break;
+    case 'boulder': single = hit * s.rate * (1 + s.accel * 0.25) * s.projectiles * (s.returns ? 1 + HOMEWARD : 1); break; // it breaks on a lone tough one; the burst is mostly wasted
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
       single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
   }
@@ -371,7 +375,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * perHit : 0;
   single = (single + bleedDps) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
-  const flies = d === 'bolt' || d === 'summon' || d === 'harpoon';
+  const flies = d === 'bolt' || d === 'summon' || d === 'harpoon' || d === 'boulder';
   const along = (n: number) => (n > 0 && d !== 'summon' ? (s.keep * (1 - Math.pow(s.keep, n))) / (1 - s.keep) : n); // foes down the line, each struck softer
   const pierce = along((flies || d === 'beam' ? s.pierce : 0) + (s.rail > 0 ? 8 : 0)); // a rail line meets ~8 more foes in a crowd
   const bounce = along(flies ? s.bounce : 0);
@@ -384,7 +388,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
   const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + 0.25 * s.duplicate : 1;
   s.dpsSingle = single;
-  s.dps = Math.max(single, (perSec * shots * spread * twins + bleedDps) * curseF);
+  s.dps = Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;
 }
 

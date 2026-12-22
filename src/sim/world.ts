@@ -8,6 +8,7 @@ import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, h
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
+import { BOULDER_ON } from './components';
 import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
@@ -17,6 +18,7 @@ import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type 
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
+import { Boulders } from './boulder';
 import { Crowd } from './crowd';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
@@ -338,6 +340,8 @@ export class World implements HordeView {
   surface: Surface;
   /** Corpse Strata prototype (src/sim/strata.ts): off unless switched on */
   strata!: Strata;
+  /** stones rolling along the roads (src/sim/boulder.ts) */
+  boulders!: Boulders;
   /** foes as solid bodies (src/sim/crowd.ts); crowd.on = false lets them overlap */
   crowd!: Crowd;
   /** infected foes alive now */
@@ -408,6 +412,7 @@ export class World implements HordeView {
     this.surface = new Surface(map);
     this.led = new Ledger(map.paths.length);
     this.strata = new Strata(this, MAX_ENEMIES);
+    this.boulders = new Boulders(this, MAX_ENEMIES);
     this.crowd = new Crowd(this);
     this.shut = new Uint8Array(map.paths.length);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
@@ -468,7 +473,7 @@ export class World implements HordeView {
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
-    this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i);
+    this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i);
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = p.road;
     this.spawnVerbs(i, equip);
     if (i >= this.eCount) this.eCount = i + 1;
@@ -492,6 +497,7 @@ export class World implements HordeView {
       if (!this.eAlive[i]) {
         if (this.eDying[i] > 0) {
           this.eDying[i] -= dt;
+          if (BOULDER_ON && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
           if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
           if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
         }
@@ -686,6 +692,15 @@ export class World implements HordeView {
     }
   }
 
+  /** who died in the air falls on in its arc and lies where it lands; nothing in the sim reads it */
+  private corpseFalls(i: number, dt: number) {
+    this.eVy[i] -= GRAVITY * dt;
+    this.eX[i] = clamp(this.eX[i] + this.eVx[i] * dt, -MAP_HALF + 1, MAP_HALF - 1); this.eZ[i] = clamp(this.eZ[i] + this.eVz[i] * dt, -MAP_HALF + 1, MAP_HALF - 1);
+    const was = this.eY[i]; this.eY[i] += this.eVy[i] * dt;
+    this.eSpin[i] += dt * (6 + hypot2(this.eVx[i], this.eVz[i]) * 0.4);
+    const g = floorAt(this.map, this.eX[i], this.eZ[i], was + 1.5);
+    if (this.eY[i] <= g && g > CHASM_FLOOR + 8) { this.eY[i] = g; this.eAir[i] = 0; this.eSpin[i] = 0; this.eVx[i] = this.eVy[i] = this.eVz[i] = 0; this.events.push({ t: 'land', x: this.eX[i], y: g, z: this.eZ[i], heavy: false }); }
+  }
   private enemyAirborne(i: number, dt: number) {
     this.eVy[i] -= GRAVITY * dt;
     this.eX[i] += this.eVx[i] * dt;
@@ -2366,7 +2381,7 @@ export class World implements HordeView {
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
-      link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
+      way: recipe.delivery === 'boulder' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
     };
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
@@ -2561,6 +2576,11 @@ export class World implements HordeView {
           this.nearAt(t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1));
           if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); t.shotCounter++; this.cataclysm(t, -1, s.damage); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
         }
+        continue;
+      }
+      if (t.recipe.delivery === 'boulder') {
+        t.cooldown = Math.max(0, t.cooldown - tick);
+        if (this.boulders.ready(t, tick)) t.cooldown = 1 / rate;
         continue;
       }
       let fireRate = rate;
@@ -4187,7 +4207,8 @@ export class World implements HordeView {
           if (j < 0) return;
           this.events.push({ t: 'harpoon', towerId: t.id, x0: x, y0: y + 0.5, z0: z, x1: this.eX[j], y1: this.hitY(j), z1: this.eZ[j], element: t.recipe.element, size: s.size * 0.7, i: j, serial: this.eSerial[j], stick: 2 });
           this.directHit(t, j, s.damage * 0.6 * Math.pow(0.8, gen), ng, x, y, z);
-        } else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
+        } else if (d === 'boulder') this.boulders.recast(t, x, y, z, dmg * 0.6, ng);
+        else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
         else if (d === 'nova') this.nova(t, x, y, z, s.aoe * 0.6, dmg * 0.6, ng);
         else if (d === 'mine') {
           const p = this.newProj(t, x, floorAt(this.map, x, z, y) + 0.15, z, 0, 0, 0, ng); p.kind = 'mine'; p.life = 20;
@@ -4273,6 +4294,7 @@ export class World implements HordeView {
     if (this.posts.length) this.updatePosts(dt);
     this.updateTowers(dt);
     this.led.clock(this.towers, this.aliveCount, dt);
+    this.boulders.update(dt);
     this.updateProjectiles(dt);
     this.updateFields(dt);
     this.updatePending(dt);
@@ -4312,7 +4334,7 @@ export class World implements HordeView {
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
-      this.crowd.reset();
+      this.crowd.reset(); this.boulders.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
@@ -4347,13 +4369,13 @@ export class World implements HordeView {
       hero: { ...this.hero, route: [...this.hero.route], round: { ...this.hero.round }, run: { ...this.hero.run } },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, stream: t.stream, dealt: t.dealt, lensTarget: t.lensTarget })),
+        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, stream: t.stream, dealt: t.dealt, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
       projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map((p) => ({ ...p, hit: Array.from(p.hit) })),
       fields: this.fields.filter((f) => f.active).map((f) => ({ ...f })),
-      pending: this.pending.map((m) => ({ ...m })),
+      pending: this.pending.map((m) => ({ ...m })), stones: this.boulders.save(),
     };
   }
 
@@ -4374,7 +4396,7 @@ export class World implements HordeView {
     this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit) }) as Proj);
     this.familiarCount = this.projectiles.filter((p) => p.kind === 'familiar').length;
     this.fields = s.fields.map((f) => ({ ...f }));
-    this.pending = s.pending.map((m) => ({ ...m }));
+    this.pending = s.pending.map((m) => ({ ...m })); this.boulders.load(s.stones ?? []);
   }
 }
 

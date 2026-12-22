@@ -1,0 +1,412 @@
+// Boulder Cradle: a tower lets a great stone down onto the road beside it. The stone follows the road: faster downhill, tired uphill, slowed
+// by every body it meets by that body's mass. It crushes who is under it, throws the rest aside (World.fling), and breaks on whoever is too
+// heavy to throw. Which way it will go is worked out by the same physics before anything is paid for (`courses`).
+import { ENEMY_TYPES } from './enemies';
+import { CHASM_FLOOR, LEVEL_GAP, heightAt, overAt, pathPoint, pathSeg, type MapData, type Path } from './map';
+import { hypot2 } from './fmath';
+import { HOMEWARD, critOf } from './recipe';
+import type { ElementId } from './components';
+import type { FxEvent, Tower } from './types';
+import type { World } from './world';
+
+export const ROLL = {
+  /** pull of a slope, what a level road takes off a second, and drag by the square of the speed; the fastest it can go, and where it gives up */
+  pull: 20, flat: 0.35, drag: 0.003, max: 26, spent: 2.6,
+  /** metres after which it has worn itself down */
+  worn: 130,
+  /** its weight against a goblin's 1: every body takes its share of the speed */
+  weight: 70,
+  /** down the chute, m/s; metres above the tower's foot it starts from; seconds between two stones of one release */
+  chute: 9, lip: 2.6, gap: 0.55,
+  /** a stone cannot be lifted onto a road more than this far above the cradle's foot */
+  climb: 2.5,
+  /** metres of road before the gate, and after a rift, where it goes no further */
+  gate: 14, rift: 3,
+  /** bodies on its way that let it go at once, and how long it waits for them once anybody is there */
+  crew: 6, patience: 2.4,
+  /** the least and the most its speed can make of a blow */
+  soft: 0.35, hard: 2.6,
+  /** wounds one blow leaves on who lives through it (Serrated Edge, Hex) */
+  wounds: 3,
+  /** the break-up: share of the blow */
+  burst: 0.6,
+  /** fire or ice the stone leaves, as a share of its blow; metres between two marks */
+  trail: 0.1, mark: 1.3,
+  /** frost: growth a metre, and the most it grows to */
+  snow: 0.012, snowMax: 1.7,
+  /** a burn lasts three seconds however long the wait for the next stone was: so much of the usual one */
+  burn: 0.3,
+  /** gravity: metres to each side it drags light enemies in from */
+  drag2: 3.5,
+} as const;
+
+/** one way a stone can take from a spot: along route `path` from arc length s in direction dir (1 to the gate, -1 up against the horde) */
+export interface Course { /** what the tower remembers of it: road, direction and where it starts (pick) */ key: number; path: number; s: number; dir: 1 | -1; /** where it comes to rest on an empty road, if nobody is in the way */ end: number; length: number; score: number; x: number; z: number; y: number }
+
+const P = { x: 0, z: 0, tx: 0, tz: 0 };
+/** how often a second a loaded cradle looks along its road */
+const LOOKS = 5;
+/** height of the road at arc length s */
+export function roadY(p: Path, s: number): number {
+  const k = pathSeg(p, s), n = p.y.length, j = Math.min(n - 1, k + 1), d = p.cum[j] - p.cum[k] || 1;
+  return p.y[k] + (p.y[j] - p.y[k]) * Math.min(1, Math.max(0, (s - p.cum[k]) / d));
+}
+/** the slope a stone feels there: metres up for every metre on, over its own length */
+const rise = (p: Path, s: number, dir: number) => (roadY(p, s + dir * 2.5) - roadY(p, s - dir * 2.5)) / 5;
+/** speed after dt on an empty road: the one place this is decided, for the stone and for the lit road alike */
+export function rolled(p: Path, s: number, dir: number, v: number, dt: number, accel = 0): number {
+  return Math.min(ROLL.max, v + (-ROLL.pull * rise(p, s, dir) - ROLL.flat - ROLL.drag * v * v + accel) * dt);
+}
+/** how fast an ordinary stone leaves the chute: what order the ways come in must not change when a tower grows */
+const USUAL = 9;
+const over = (p: Path, s: number, dir: number) => (dir > 0 ? s >= p.length - ROLL.gate : s <= ROLL.rift);
+/** how far a stone gets on an empty road */
+export function runOut(p: Path, s0: number, dir: 1 | -1, v0: number, accel = 0, stop?: (s: number) => boolean): { end: number; pace: number } {
+  let s = s0, v = v0, t = 0;
+  while (v > ROLL.spent && !over(p, s, dir) && Math.abs(s - s0) < ROLL.worn && t < 60 && !stop?.(s)) { v = rolled(p, s, dir, v, 1 / 20, accel); s += dir * v * (1 / 20); t += 1 / 20; }
+  return { end: Math.min(p.length, Math.max(0, s)), pace: t > 0 ? Math.abs(s - s0) / t : 0 };
+}
+
+/**
+ * Every way a stone can take from a cradle at (x, y, z) that reaches `range` metres to the road, the best first: far, fast, and against
+ * the horde rather than after it. Roads that share the ground count once, roads that part give one course each.
+ */
+export function courses(map: MapData, x: number, y: number, z: number, range: number, v0: number, accel = 0, stop?: (p: Path, s: number) => boolean): Course[] {
+  const out: (Course & { mx: number; mz: number; ex: number; ez: number })[] = [];
+  for (const p of map.paths) {
+    let best = -1, bd = 1e9;
+    const close = () => { if (best < 0) return; const s = p.cum[best]; best = -1; bd = 1e9; for (const dir of [-1, 1] as const) add(p, s, dir); };
+    for (let k = 0; k < p.y.length; k++) {
+      const px = p.pts[k * 2], pz = p.pts[k * 2 + 1], d = hypot2(px - x, pz - z), g = heightAt(map, px, pz);
+      const ok = d <= range && p.y[k] <= y + ROLL.climb && g > CHASM_FLOOR + 8 && !(p.lvl[k] && p.y[k] < g - 1) && !roofed(map, px, pz, p.y[k], y);
+      if (!ok) close(); else if (d < bd) { bd = d; best = k; }
+    }
+    close();
+  }
+  function add(p: Path, s: number, dir: 1 | -1) {
+    if (over(p, s, dir)) return;
+    const usual = runOut(p, s, dir, USUAL);
+    if (Math.abs(usual.end - s) < 8) return;
+    const { end } = runOut(p, s, dir, v0, accel, stop && ((q) => stop(p, q))), length = Math.abs(end - s);
+    pathPoint(p, s, P); const x0 = P.x, z0 = P.z;
+    pathPoint(p, (s + usual.end) / 2, P); const mx = P.x, mz = P.z;
+    pathPoint(p, usual.end, P);
+    const c = { key: (p.id * 2 + (dir > 0 ? 1 : 0)) * 1000 + Math.round(s), path: p.id, s, dir, end, length, score: Math.abs(usual.end - s) * usual.pace * (dir < 0 ? 1.15 : 1), x: x0, z: z0, y: roadY(p, s), mx, mz, ex: P.x, ez: P.z };
+    if (!out.some((o) => hypot2(o.x - c.x, o.z - c.z) < 2 && hypot2(o.mx - mx, o.mz - mz) < 2.5 && hypot2(o.ex - P.x, o.ez - P.z) < 3)) out.push(c);
+  }
+  return out.sort((a, b) => b.score - a.score || a.path - b.path);
+}
+/** the way a tower was told to take; the best one if it was told nothing, or if that way is gone */
+export function pick(l: readonly Course[], way = -1): Course | null {
+  let best: Course | null = null;
+  if (way >= 0) for (const c of l) if (Math.floor(c.key / 1000) === Math.floor(way / 1000) && (!best || Math.abs(c.key - way) < Math.abs(best.key - way))) best = c;
+  return best ?? l[0] ?? null;
+}
+/** a deck lies between the cradle and that piece of road */
+const roofed = (map: MapData, x: number, z: number, roadY: number, y: number) => { const o = overAt(map, x, z); return o === o && o > roadY + 2 && y > o - 1; };
+
+export interface Stone {
+  /** serial number; enemies remember the last one that hit them, and the pieces of one stone share it */
+  id: number; mark: number; towerId: number;
+  path: number; s: number; dir: 1 | -1;
+  /** metres off the middle of the road, and its radius */
+  u: number; r: number; r0: number;
+  v: number; x: number; y: number; z: number;
+  /** the way it moves (how it turns while it rolls is the renderer's business: fx/boulder.ts) */
+  yaw: number;
+  /** 0 on the chute, 1 rolling, 2 falling into the gorge */
+  state: 0 | 1 | 2;
+  /** seconds until it starts (the second stone of a release), then seconds on the chute */
+  wait: number; t: number;
+  /** where it started: chute top, and the spot on the road */
+  sx: number; sy: number; sz: number; s0: number;
+  vy: number; age: number; gen: number; went: number; dmg: number; weight: number;
+  element: ElementId; element2?: ElementId;
+  through: number; bounce: number; back: boolean; homing: boolean;
+  /** which of a release it is; Longshot: the toughest enemy so far, by its health when met */
+  nth: number; prey: number;
+  marked: number; crunchT: number; bodies: number; hole: boolean; split: number;
+}
+
+/** what the stones need of the World that is nobody else's business */
+interface Host {
+  /** Longshot (RUNES.longshot): the share of the next hit that lands */ share: number;
+  cover: number;
+  rnd: () => number;
+  eArcN: Uint8Array;
+  afflict(i: number, t: Tower, hit: number): void;
+  takeQuery(): number[]; dropQuery(): void; nearAt(x: number, y: number, z: number, r: number): number[];
+  applyStatus(i: number, el: ElementId, dmg: number, by: number, power?: number): void;
+  isElite(i: number): boolean;
+  paintGround(x: number, y: number, z: number, r: number, el: ElementId, dmg: number, owner: number): void;
+  addField(kind: string, el: ElementId, x: number, y: number, z: number, r: number, life: number, towerId: number): unknown;
+  shotFired(t: Tower, gen: number): void;
+  cataclysm(t: Tower, i: number, hit: number): void;
+}
+
+export class Boulders {
+  stones: Stone[] = [];
+  private next = 1;
+  /** per enemy: the last stone that hit it */
+  private mark: Int32Array;
+  private seen = new Map<number, { key: string; list: Course[] }>();
+  private h: Host;
+  constructor(private w: World, max: number) { this.mark = new Int32Array(max); this.h = w as unknown as Host; }
+
+  /** a new enemy in slot i */
+  fresh(i: number) { this.mark[i] = 0; }
+
+  /** the ways its stone can take from where the tower stands now: palisades and fallen bridges end them */
+  waysOf(t: Tower): Course[] {
+    const w = this.w, range = w.effectiveRange(t), key = `${t.x},${t.z},${range.toFixed(1)},${t.stats.speed.toFixed(1)},${t.stats.accel},${w.barricades.length},${w.anyBridgeDown ? w.bridgeDown.map((b) => (b > 0 ? 1 : 0)).join('') : ''}`;
+    let e = this.seen.get(t.id);
+    if (!e || e.key !== key) this.seen.set(t.id, e = { key, list: courses(w.map, t.x, t.y, t.z, range, t.stats.speed, t.stats.accel, (p, s) => this.ends(p, s)) });
+    return e.list;
+  }
+  courseOf(t: Tower): Course | null { return pick(this.waysOf(t), t.way); }
+  /** the next way for its stones; false when there is only one */
+  turnTo(t: Tower): boolean {
+    const l = this.waysOf(t), c = this.courseOf(t);
+    if (!c || l.length < 2) return false;
+    t.way = l[(l.indexOf(c) + 1) % l.length].key;
+    return true;
+  }
+  /** a wall across the road there, or no road at all */
+  private ends(p: Path, s: number): boolean {
+    pathPoint(p, s, P);
+    if (!p.lvl[pathSeg(p, s)] && this.w.groundH(P.x, P.z) < CHASM_FLOOR + 8) return true;
+    return this.walled(P.x, roadY(p, s), P.z, 1);
+  }
+  private walled(x: number, y: number, z: number, r: number): boolean {
+    for (const b of this.w.barricades) if (Math.abs(b.y - y) < LEVEL_GAP && Math.abs((x - b.x) * Math.sin(b.yaw) + (z - b.z) * Math.cos(b.yaw)) < r && hypot2(x - b.x, z - b.z) < 5.5) return true;
+    return false;
+  }
+
+  /** a cradle at work: once its next stone is ready it lets it go when enough of them are on its way, or somebody has been there long enough */
+  ready(t: Tower, dt: number): boolean {
+    const w = this.w;
+    if (Math.floor(w.time * LOOKS) === Math.floor((w.time - dt) * LOOKS)) return false;
+    const c = this.courseOf(t);
+    if (!c) return false;
+    t.aimYaw = Math.atan2(c.x - t.x, c.z - t.z); // the cradle turns its lip to where the stone will land
+    if (t.cooldown > 0) return false;
+    const p = w.map.paths[c.path], far = Math.min(c.length, 55);
+    let n = 0, first = -1;
+    for (let d = 3; d <= far; d += 5) {
+      pathPoint(p, c.s + c.dir * d, P);
+      for (const i of w.nearAt(P.x, roadY(p, c.s + c.dir * d) + 1, P.z, 3)) if (!w.aloft(i) && !w.eBuried[i]) { n++; if (first < 0) first = i; }
+      if (n >= ROLL.crew) break;
+    }
+    if (!n) { t.held = 0; return false; }
+    if (n < ROLL.crew && (t.held = (t.held ?? 0) + 1 / LOOKS) < ROLL.patience) return false;
+    t.held = 0;
+    this.release(t, c, first);
+    return true;
+  }
+
+  private release(t: Tower, c: Course, first: number) {
+    const s = t.stats, h = this.h, w = this.w;
+    h.shotFired(t, 0);
+    t.lastShot = w.time; t.shotCounter++;
+    h.cataclysm(t, first, s.damage);
+    const n = s.projectiles + (s.duplicate && h.rnd() < 0.25 * s.duplicate ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const st = this.make(t, c.path, c.s, c.dir, s.damage, 0);
+      st.nth = Math.min(k, s.projectiles - 1); st.wait = k * ROLL.gap; if (n > 1) st.r = st.r0 *= 0.85;
+      st.hole = k === 0 && s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
+    }
+  }
+  private make(t: Tower, path: number, s0: number, dir: 1 | -1, dmg: number, gen: number): Stone {
+    const s = t.stats, r = 1.5 * Math.sqrt(s.size / 1.5), id = this.next++;
+    const st: Stone = {
+      id, mark: id, towerId: t.id, path, s: s0, dir, u: 0, r, r0: r, v: s.speed, x: t.x, y: t.y + ROLL.lip, z: t.z, yaw: 0, state: 0, wait: 0, t: 0,
+      sx: t.x, sy: t.y + ROLL.lip, sz: t.z, s0, vy: 0, age: 0, gen, went: 0, dmg, weight: ROLL.weight * s.weight * (1 + 0.25 * s.pierce),
+      element: t.recipe.element, element2: t.recipe.element2, through: s.through, bounce: Math.ceil(s.bounce / 3), back: s.returns, homing: s.homing > 0,
+      nth: 0, prey: 0, marked: 0, crunchT: 0, bodies: 0, hole: false, split: s.split > 0 ? s.splitDepth : 0,
+    };
+    this.stones.push(st);
+    return st;
+  }
+
+  /** the bonus cast Recast: a smaller stone from that spot, on along the tower's own course */
+  recast(t: Tower, x: number, y: number, z: number, dmg: number, gen: number) {
+    const c = this.courseOf(t);
+    if (!c || this.stones.length > 120) return;
+    const p = this.w.map.paths[c.path];
+    let best = -1, bd = 25;
+    for (let k = 0; k < p.y.length; k++) { const d = (p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 + (Math.abs(p.y[k] - y) > 4 ? 99 : 0); if (d < bd) { bd = d; best = k; } }
+    if (best < 0) return;
+    const st = this.make(t, c.path, p.cum[best], c.dir, dmg, gen);
+    st.state = 1; st.r = st.r0 *= 0.6; st.weight *= 0.4; st.split = 0; st.back = false;
+    this.place(st, p);
+  }
+
+  private place(st: Stone, p: Path) {
+    // the road is drawn with corners: across it, it looks a little ahead and behind, or it would jump sideways in every one
+    pathPoint(p, st.s - 1.5, P); const x0 = P.x, z0 = P.z;
+    pathPoint(p, st.s + 1.5, P); let tx = P.x - x0, tz = P.z - z0; const d = hypot2(tx, tz) || 1; tx /= d; tz /= d;
+    pathPoint(p, st.s, P);
+    st.x = P.x - tz * st.u; st.z = P.z + tx * st.u; st.y = roadY(p, st.s) + st.r;
+    st.yaw = Math.atan2(tx * st.dir, tz * st.dir);
+  }
+
+  update(dt: number) {
+    if (!this.stones.length) return;
+    const w = this.w, n0 = this.stones.length;
+    for (let k = 0; k < n0; k++) {
+      const st = this.stones[k], t = w.towerById(st.towerId);
+      if (st.wait > 0) { st.wait -= dt; continue; }
+      if (!t) { this.shed(st, 'spent'); continue; } // sold: its stones crumble
+      st.age += dt;
+      if (st.state === 0) this.slide(st, dt); else if (st.state === 2) this.fall(st, dt); else this.rollOn(st, t, dt);
+    }
+    this.stones = this.stones.filter((s) => s.id > 0);
+  }
+  /** down the chute onto the road */
+  private slide(st: Stone, dt: number) {
+    const p = this.w.map.paths[st.path];
+    st.t += dt;
+    pathPoint(p, st.s0, P);
+    const dx = P.x - st.sx, dz = P.z - st.sz, y1 = roadY(p, st.s0) + st.r, all = Math.max(0.35, hypot2(dx, dz) / ROLL.chute), f = Math.min(1, st.t / all), g = f * f * (0.5 + 0.5 * f);
+    st.x = st.sx + dx * g; st.z = st.sz + dz * g; st.y = st.sy + (y1 - st.sy) * f * f;
+    st.yaw = Math.atan2(dx, dz);
+    if (f >= 1) { st.state = 1; this.place(st, p); this.say('thud', st); }
+  }
+  private fall(st: Stone, dt: number) {
+    st.vy -= 28 * dt; st.y += st.vy * dt; st.x += Math.sin(st.yaw) * st.v * dt; st.z += Math.cos(st.yaw) * st.v * dt;
+    if (st.y < CHASM_FLOOR + 2) st.id = -1;
+  }
+
+  private rollOn(st: Stone, t: Tower, dt: number) {
+    const w = this.w, h = this.h, s = t.stats, p = w.map.paths[st.path];
+    st.v = rolled(p, st.s, st.dir, st.v, dt, s.accel);
+    const step = st.v * dt;
+    st.s += st.dir * step; st.went += step;
+    // it swings wide in a bend; a Seeker rolls at them from side to side
+    pathPoint(p, st.s, P); const tx = P.tx, tz = P.tz;
+    pathPoint(p, st.s + st.dir * 4, P);
+    let want = Math.max(-1, Math.min(1, (P.tx * tz - P.tz * tx) * st.v * -0.18 * st.dir));
+    if (st.homing) {
+      let far = 1e9; // the next one it has not met, whichever side it walks on
+      for (const i of w.nearAt(P.x, st.y, P.z, 4)) {
+        if (w.aloft(i) || this.mark[i] === st.mark || w.eBuried[i]) continue;
+        const dx = w.eX[i] - st.x, dz = w.eZ[i] - st.z, on = (dx * tx + dz * tz) * st.dir;
+        if (on > 0 && on < far) { far = on; want = Math.max(-2.4, Math.min(2.4, (w.eX[i] - P.x) * -P.tz + (w.eZ[i] - P.z) * P.tx)); }
+      }
+    }
+    const turn = (st.homing ? 7 : 3) * dt;
+    st.u += Math.max(-turn, Math.min(turn, want - st.u));
+    this.place(st, p);
+    // it grows: snow on an ice stone, Swell on any
+    const snow = st.element === 'frost' || st.element2 === 'frost' ? Math.min(ROLL.snowMax, 1 + ROLL.snow * st.went) : 1, swell = s.growing > 1 ? Math.min(s.growing, 1 + st.age * 0.3) : 1, big = snow * swell;
+    st.r = Math.min(2.6, st.r0 * Math.sqrt(big));
+    st.y = roadY(p, st.s) + st.r;
+    if (!p.lvl[pathSeg(p, st.s)] && w.groundH(st.x, st.z) < CHASM_FLOOR + 8) { st.state = 2; st.vy = 0; this.say('spent', st); return; } // the bridge is gone
+    // what it leaves on the road
+    if (st.went - st.marked >= ROLL.mark) {
+      st.marked = st.went;
+      h.paintGround(st.x, st.y - st.r, st.z, 1.2, st.element, st.dmg * ROLL.trail, t.id);
+      if (st.element2) h.paintGround(st.x, st.y - st.r, st.z, 1.2, st.element2, st.dmg * ROLL.trail * 0.5, t.id);
+      if (s.lingering > 0 && st.gen === 0 && Math.floor(st.went / 6) !== Math.floor((st.went - ROLL.mark) / 6)) this.residue(st, t);
+      if (s.blasts && st.gen === 0 && Math.floor(st.went / 6) !== Math.floor((st.went - ROLL.mark) / 6)) w.explode(st.x, st.y, st.z, s.aoe, st.dmg * 0.6, st.element, t.id, 1, 0, false);
+    }
+    if (st.element === 'gravity' || st.element2 === 'gravity') this.dragIn(st, dt);
+    if (this.strike(st, t, big)) return;
+    if (st.id < 0) return;
+    const home = st.back && st.gen > 0 && (st.dir > 0 ? st.s >= st.s0 : st.s <= st.s0);
+    if (this.walled(st.x, st.y, st.z, st.r)) this.shatter(st, t);
+    else if (home) this.shed(st, 'spent');
+    else if (st.v < ROLL.spent || st.went > ROLL.worn || over(p, st.s, st.dir)) { if (!this.turn(st)) this.over(st, t); }
+  }
+
+  /** everything it touches this tick; true when it broke */
+  private strike(st: Stone, t: Tower, big: number): boolean {
+    const w = this.w, h = this.h, s = t.stats, by = w.led.row(t.id);
+    w.nearAt(st.x, st.y, st.z, st.r);
+    const hits = h.takeQuery(), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
+    const rest = (s as { beside?: number }).beside ?? 1;
+    let crushed = 0, arcs = 0, broke = false;
+    for (const i of hits) {
+      if (this.mark[i] === st.mark || !w.eAlive[i] || w.aloft(i) || w.eBuried[i] || (w.eAir[i] && w.eY[i] > st.y)) continue;
+      this.mark[i] = st.mark;
+      const def = ENEMY_TYPES[w.eType[i]], heavy = def.mass >= 6, dx = w.eX[i] - st.x, dz = w.eZ[i] - st.z, side = dx * fz - dz * fx;
+      const crit = h.rnd() < s.crit + (s.eliteCrit > 0 && h.isElite(i) ? s.eliteCrit : 0);
+      const pace = Math.max(ROLL.soft, Math.min(ROLL.hard, st.v / 9)) * big;
+      // Longshot: the toughest one it has met takes the blow, the others a share
+      let share = 1;
+      if (rest < 1) { if (st.nth === 0 && w.eMaxHp[i] > st.prey) st.prey = w.eMaxHp[i]; else share = rest; }
+      const blow = st.dmg * pace * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i], under = Math.abs(side) < st.r * 0.55;
+      w.eLastTower[i] = t.id;
+      if (st.element === 'arcane') h.eArcN[i] = 99; // one blow of a stone is all it takes
+      const back = w.eRewound[i];
+      h.applyStatus(i, st.element, blow * share, by, st.element === 'fire' ? ROLL.burn : 1);
+      if (st.element2) h.applyStatus(i, st.element2, blow * share * 0.5, by, st.element2 === 'fire' ? ROLL.burn : 1);
+      // beside it: off the road with them, dead or alive. Under it: crushed, and thrown only if that was not enough
+      const throwIt = () => back === w.eRewound[i] && w.fling(i, fx * 0.75 + fz * Math.sign(side || (i & 1 ? 1 : -1)) * 0.8, fz * 0.75 - fx * Math.sign(side || (i & 1 ? 1 : -1)) * 0.8, 4 + st.v * 0.75 + s.knockback, 5 + st.v * 0.42 + s.knockback * 0.5, by);
+      if (!under && !heavy) throwIt();
+      if (rest < 1) h.share = share;
+      w.hurt(i, blow, st.element, t.id, crit, st.gen);
+      const dead = !w.eAlive[i];
+      if (!dead && (s.bleed > 0 || s.curse > 0)) for (let k = 1; k < ROLL.wounds; k++) h.afflict(i, t, blow * share);
+      if (!dead && (under || heavy)) throwIt();
+      st.bodies++; crushed++;
+      if (s.chain > 0 && arcs++ < 2) w.chainFrom(t, x, y, z, i, s.chain, blow * share * s.chainFalloff, st.element, st.gen + 1);
+      const wh = s.trigger.when;
+      if ((wh === 'hit' && h.rnd() < s.trigger.chance) || (wh === 'crit' && crit)) w.fireTrigger(t, x, y, z, st.gen, i);
+      if (!heavy) st.v *= (st.weight * big) / (st.weight * big + def.mass);
+      else if (dead) st.v *= 0.6;
+      else if (st.through > 0) { st.through--; st.v *= 0.6; }
+      else if (st.bounce > 0) { st.bounce--; this.reverse(st, 0.75, i); break; }
+      else { if (!this.turn(st, i)) { this.shatter(st, t); broke = true; } break; }
+      if (st.id < 0) break;
+    }
+    h.dropQuery();
+    if (crushed && w.time >= st.crunchT) { st.crunchT = w.time + 0.09; this.say('crunch', st, crushed); }
+    return broke;
+  }
+  /** rolls back the way it came, and meets everybody anew */
+  private reverse(st: Stone, keep: number, off = -1) { st.went = 0; st.marked = 0; st.dir = st.dir > 0 ? -1 : 1; st.v *= keep; st.mark = this.next++; if (off >= 0) this.mark[off] = st.mark; }
+  /** Boomerang: instead of ending it comes home, once */
+  private turn(st: Stone, off = -1): boolean {
+    if (!st.back || st.gen > 0) return false;
+    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, 7); st.dmg *= HOMEWARD;
+    return true;
+  }
+  /** came to a stop, or to the end of its road */
+  private over(st: Stone, t: Tower) { if (st.split > 0 || st.hole) this.shatter(st, t); else { if (t.stats.lingering > 0) this.residue(st, t); this.shed(st, 'spent'); } }
+  /** broke on something: its pieces do a last bit of damage all round, and Fracture sends three on */
+  private shatter(st: Stone, t: Tower) {
+    const w = this.w, s = t.stats, pace = Math.max(0.6, Math.min(1.6, st.v / 9));
+    if (st.id < 0) return;
+    this.shed(st, 'break');
+    w.explode(st.x, st.y - st.r + 0.6, st.z, s.aoe * (st.r / 1.5), st.dmg * ROLL.burst * pace, st.element, t.id, st.gen + 1, 2 + s.knockback, false);
+    if (s.lingering > 0) this.residue(st, t);
+    if (st.hole) w.singularity(st.x, st.y + 1, st.z, 5.5, 3, st.dmg * 0.35, t.id);
+    if (st.split > 0 && st.gen < 4) for (let k = -1; k <= 1; k++) {
+      const c = this.make(t, st.path, st.s, st.dir, st.dmg * 0.4, st.gen + 1);
+      c.state = 1; c.s0 = st.s0; c.r = c.r0 = st.r0 * 0.55; c.weight = st.weight * 0.35; c.u = Math.max(-1.9, Math.min(1.9, st.u + k * 1.5)); c.v = Math.max(6, st.v * 0.85); c.mark = st.mark; c.split = st.split - 1; c.back = false; c.through = 1;
+      this.place(c, w.map.paths[st.path]);
+    }
+  }
+  private residue(st: Stone, t: Tower) {
+    const el = st.element, kind = ({ fire: 'burn', frost: 'ice', poison: 'venom', lightning: 'static', gravity: 'singularity', gold: 'gold', arcane: 'arcane' } as const)[el];
+    this.h.addField(kind, el, st.x, st.y - st.r + 0.2, st.z, 2.8, t.stats.lingering, t.id);
+  }
+  private dragIn(st: Stone, dt: number) {
+    const w = this.w, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
+    for (const i of w.nearAt(st.x + fx * 1.5, st.y, st.z + fz * 1.5, st.r + ROLL.drag2)) {
+      if (this.mark[i] === st.mark || w.eAir[i] || w.eBuried[i] || w.aloft(i) || w.eStatue[i] || ENEMY_TYPES[w.eType[i]].mass >= 6) continue;
+      const side = (w.eX[i] - st.x) * fz - (w.eZ[i] - st.z) * fx, k = Math.max(-1, Math.min(1, side)) * 5 * dt;
+      w.eX[i] -= fz * k; w.eZ[i] += fx * k;
+    }
+  }
+  private shed(st: Stone, at: 'break' | 'spent') { if (st.id < 0) return; this.say(at, st); st.id = -1; }
+  private say(at: Extract<FxEvent, { t: 'boulder' }>['at'], st: Stone, n = 1) {
+    this.w.events.push({ t: 'boulder', at, id: st.id, x: st.x, y: st.y, z: st.z, r: st.r, v: st.v, yaw: st.yaw, n, element: st.element });
+  }
+
+  save() { return this.stones.map((s) => ({ ...s })); }
+  load(all: Stone[]) { this.stones = all.map((s) => ({ ...s })); this.next = 1 + all.reduce((m, s) => Math.max(m, s.id, s.mark), 0); this.mark.fill(0); this.seen.clear(); }
+  /** a clean start of a wave: nothing here depends on what was seen before */
+  reset() { this.next = 1; this.mark.fill(0); this.seen.clear(); this.stones.length = 0; }
+}
