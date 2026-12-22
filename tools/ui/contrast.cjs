@@ -7,7 +7,7 @@ const base = process.argv[2] || 'http://localhost:5470', out = process.argv[3] |
 const SCREENS = {
   keystone: 's=keystone&ks=splinter,echo,hydralaw&at=9', draft: 's=draft&at=9', 'draft-relics': 's=draft&cards=relic:hydra,part:element:frost,relic:whetstone&at=9', road: 's=road&at=9',
   hud: 's=hud', wave: 's=wave', tower: 's=tower', forge: 's=forge', boss: 's=boss', codex: 's=codex', enemies: 's=codex&ctab=enemies', foundry: 's=foundry',
-  settings: 's=settings', help: 's=help', menu: 's=menu', maps: 's=maps', defeat: 's=defeat&at=9', victory: 's=victory&at=9', inspect: 's=inspect&kind=boss&itab=lore', homeland: 's=homeland&home=hellgate',
+  settings: 's=settings', help: 's=help', menu: 's=menu', maps: 's=maps', defeat: 's=defeat&at=9', victory: 's=victory&at=9', inspect: 's=inspect&kind=boss&itab=lore', defeatmore: 's=defeat&details=1', victorymore: 's=victory&details=1', homeland: 's=homeland&home=hellgate',
   goals: 's=foundry&tab=goals&save=veteran', goalsnew: 's=foundry&tab=goals', goalsdone: 's=foundry&tab=goals&save=veteran&done=1', looks: 's=foundry&tab=goals&save=veteran&look=1', goalnews: 's=wave&news=gold&lv=3',
 };
 (async () => {

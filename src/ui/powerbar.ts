@@ -40,24 +40,19 @@ export function powerVals(g: Game, h: Hand, vals: Record<string, string>): void 
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const nameOf = (o: { power?: PowerId; slot?: number }, towerName: (i: number) => string) => (o.power ? POWER[o.power].name : o.slot !== undefined ? towerName(o.slot) : '');
-/** the line above the bar: what is in hand and what to do with it, or for a moment why a press did nothing */
-export function handLine(g: Game, h: Hand, no: Outcome | null, towerName: (i: number) => string): string {
-  if (no?.why) { const n = nameOf(no, towerName); return `<span class="no">✕ ${n ? `<b>${esc(n)}:</b> ` : ''}${esc(no.why)}</span>`; }
-  const say = (name: string, does: string, extra = '') => `<span class="yes"><b>${esc(name)}:</b> ${does}. Right-click to cancel${extra}</span>`;
-  if (h.arming) { const p = POWER[h.arming]; return say(p.name, p.does, p.many ? ', <kbd>Shift</kbd> for several' : ''); }
-  if (h.placing !== null) return say(towerName(h.placing), 'click open ground', ', <kbd>Shift</kbd> for several');
-  if (h.routing !== null) return say('Route', g.world.towerById(h.routing)?.recipe.delivery === 'prism' ? 'click a gun or the next Prism' : 'click a Prism');
-  if (h.grafting !== null) return say('Absorb', 'click the tower it takes in').replace('to cancel', 'to step back');
-  return '';
+/** the line above the bar: for a moment, why a press did nothing. What is in hand is said at the cursor, and only there */
+export function handLine(no: Outcome | null, towerName: (i: number) => string): string {
+  if (!no?.why) return '';
+  const n = nameOf(no, towerName); return `<span class="no">✕ ${n ? `<b>${esc(n)}:</b> ` : ''}${esc(no.why)}</span>`;
 }
 
 const no = (why: string) => `${icon('close')} <b>${esc(why)}</b>`;
 /** what is in hand, at the cursor wherever it goes: its picture, and over the field also what to do with it */
 export function handTag(g: Game, h: Hand, towerName: (i: number) => string, full: boolean): string {
-  const tag = (ico: string, name: string, does: string, price = 0) => `<div class="inhand">${icon(ico)}<span><b>${esc(name)}</b>${price ? ` <i class="coin"></i>${price}` : ''}${full ? `<br>${does[0].toUpperCase()}${does.slice(1)}, right-click to cancel` : ''}</span></div>`;
-  if (h.arming) { const p = POWER[h.arming], s = powerState(g, h.arming); return tag(ICON[h.arming], p.name, p.id === 'absorb' ? 'Click the tower that stays' : p.does, s.coin === 'gold' ? s.price : 0); }
+  const tag = (ico: string, name: string, does: string, price = 0, many = false) => `<div class="inhand">${icon(ico)}<span><b>${esc(name)}</b>${price ? ` <i class="coin"></i>${price}` : ''}${full ? `<br>${does[0].toUpperCase()}${does.slice(1)}, right-click to cancel${many ? '<br><kbd>Shift</kbd> for several' : ''}` : ''}</span></div>`;
+  if (h.arming) { const p = POWER[h.arming], s = powerState(g, h.arming); return tag(ICON[h.arming], p.name, p.id === 'absorb' ? 'Click the tower that stays' : p.does, s.coin === 'gold' ? s.price : 0, !!p.many); }
   if (h.grafting !== null) return tag('absorb', 'Absorb', 'Click the tower it takes in', g.graftCost()).replace('to cancel', 'to step back');
-  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), 'click open ground', g.towerPrice(b)) : ''; }
+  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), 'click open ground', g.towerPrice(b), true) : ''; }
   const m = h.moving != null ? g.world.towerById(h.moving) : undefined;
   if (m) return tag('d-' + m.recipe.delivery, 'Move tower', 'click open ground', g.moveCost(m));
   return '';

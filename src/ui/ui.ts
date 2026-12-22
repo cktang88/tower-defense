@@ -288,7 +288,7 @@ export class UI {
         const act = (id: string, ico: string, name: string, foot: string, tip: string, on = false, off = false) => `<button class="tp-act ${on ? 'on' : ''} ${off ? 'disabled' : ''}" data-act="${id}" title="${esc(tip)}">${icon(ico)}<b>${esc(name)}</b><small>${foot}</small></button>`;
         const heat = s.spinup && (t.vent ?? 0) > 0 ? 100 : Math.max(t.heat, s.spinup ? t.spinHeat ?? 0 : 0), coin = (n: number) => `<i class="coin"></i>${n}`, pay = (n: number) => (w.gold < n ? `<span class="cant">${icon('lock')}${coin(n)}</span>` : coin(n));
         const more = this.more && !runeState.slot, choose = tier >= 0 && !more && !runeState.slot;
-        const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"></i>`;
+        const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"><span>${t.level >= 10 ? 'Top level' : 'Next level'}</span></i>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
         const drawn = this.last.towerpanel;
         this.set('towerpanel', `<h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
@@ -377,7 +377,7 @@ export class UI {
         <div class="orb heart" data-v="heartorb" data-tip="bar:heart" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
         ${CONSOLE}
         <div class="orb mana" data-v="manaorb" data-tip="bar:mana" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
-      const line = handLine(g, this.state, this.refusal, (i) => this.towerName(i));
+      const line = handLine(this.refusal, (i) => this.towerName(i));
       const at = this.liveNodes.abilities.nodes.handline;
       if (at.dataset.h !== line) { at.dataset.h = line; at.innerHTML = line; }
     }

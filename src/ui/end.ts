@@ -58,12 +58,12 @@ function detailsHTML(g: Game, rows: TowerRow[]): string {
   const s = g.world.stats, r = g.run, total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
   const els = ALL_ELEMENTS.map((e) => ({ e, f: s.damageByElement[e] / total })).filter((x) => x.f > 0).sort((a, b) => b.f - a.f);
   const top = Math.max(1, rows[0]?.dealt ?? 1);
-  const list = rows.filter((t) => t.dealt > 0).slice(0, 5).map((t) => `<div class="en-row"><span class="art f-${t.info.recipe.element}">${towerPic(t.info.recipe)}</span><span><b>${label(t)}</b> <small>level ${g.world.towerById(t.id)?.level ?? 1}</small><i class="en-bar"><i style="width:${(t.dealt / top) * 100}%"></i></i></span><b>${big(t.dealt)}</b></div>`).join('');
+  const list = rows.filter((t) => t.dealt > 0).slice(0, 3).map((t) => `<div class="en-row"><span class="art f-${t.info.recipe.element}">${towerPic(t.info.recipe)}</span><span><b>${label(t)}</b> <small>level ${g.world.towerById(t.id)?.level ?? 1}</small><i class="en-bar"><i style="width:${(t.dealt / top) * 100}%"></i></i></span><b>${big(t.dealt)}</b></div>`).join('');
   const facts = ([['Biggest hit', big(s.biggestHit), s.biggestHit], ['Thrown into the chasm', big(s.fellToDeath), s.fellToDeath], ['Frozen, then shattered', big(s.shatters), s.shatters], ['Bridges broken', big(g.world.stats2.bridgesBroken), g.world.stats2.bridgesBroken], ['Gold earned', big(s.goldEarned), s.goldEarned]] as const).filter((f) => f[2] > 0).slice(0, 4);
   const say = els[0]?.f >= 0.7 ? `Nearly all of it was ${ELEMENT_WORD[els[0].e].toLowerCase()}. Enemies bring gear against an element you lean on.` : '';
   const m = MASTER_BY_ID[r.master], lore = r.recap?.lore;
   return `<div class="en-details"><div>
-      <h3>Towers by damage</h3>${list || '<p>No tower dealt damage.</p>'}${g.world.led.waves.length ? '<button class="btn small" data-act="rp-open" data-arg="-1">All towers, wave by wave</button>' : ''}
+      <h3>Towers by damage</h3>${list || '<p>No tower dealt damage.</p>'}${g.world.led.waves.length ? '<button class="btn small" data-act="rp-open" data-arg="-1">See every tower, wave by wave</button>' : ''}
       <h3>Damage by element</h3><div class="en-strip" aria-hidden="true">${els.map((x) => `<i style="flex:${x.f};background:${ELC[x.e]}"></i>`).join('')}</div>
       <div class="en-legend">${els.slice(0, 5).map((x) => `<span>${icon(`e-${x.e}`)}${ELEMENT_WORD[x.e]} <b>${pc(x.f)}</b></span>`).join('')}</div>${say ? `<p>${say}</p>` : ''}
       <div class="en-facts">${facts.map((f) => `<span>${f[0]} <b>${f[1]}</b></span>`).join('')}</div>

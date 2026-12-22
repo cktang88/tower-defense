@@ -107,6 +107,7 @@ else {
     const { recordRun } = await import('../../src/game/meta');
     const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);
     r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', heat: 2, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
+    if (q.get('most')) { const { GOALS } = await import('../../src/game/goals'); r.recap.gains = GOALS.map((x) => ({ id: x.id, level: 1, reward: x.rewards[0], tool: false })); } // every goal rises at once: no run can win more
   }
   if (s === 'report') { // a real wave, fought to its end: ?view=damage|value|blueprint  ?which=-1 the whole run  ?heat=1 the legend  ?phase=build
     game.newRun(3, { startWave: 4 }); ui.render(); build(14); w0().towers.forEach((t, i) => { t.level = 3 + (i % 4); game.world.recompile(t); });

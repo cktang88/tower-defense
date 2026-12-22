@@ -230,8 +230,8 @@ test('the bar tells the states apart by more than colour', () => {
   assert.match(v['meteorstorm|class'], /poor/); assert.match(v['tempest|class'], /is-ready/);
   assert.equal(Object.keys(v).filter((k) => k.endsWith('|class') && / aim/.test(v[k])).length, 1);
   const name = () => 'Fire Cannon';
-  assert.match(handLine(g, h, null, name), /Barricade:<\/b> click a road\. Right-click to cancel/);
-  assert.match(handLine(g, h, takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
+  assert.equal(handLine(null, name), '', 'what is in hand is said once, at the cursor');
+  assert.match(handLine(takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
   for (const p of POWERS) if (p.aim && p.id !== 'absorb') assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
 });
 

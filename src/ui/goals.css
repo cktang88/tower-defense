@@ -86,7 +86,7 @@
 .gm-end { color: #3a1f10; } .gm-end > h3 { margin: 6px 0 4px; }
 .gm-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; }
 .gm-won { display: grid; justify-items: center; align-content: end; padding: 0 6px 8px; text-align: center; background: radial-gradient(80% 60% at 50% 30%, #5b4228, #1d1511 85%); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #8a6d40; }
-.gm-won.first { background: radial-gradient(80% 60% at 50% 30%, #a05a14, #2c160a 85%); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #ffca62, 0 0 14px #ff9a2a66; }
+.gm-won.first { background: radial-gradient(80% 60% at 50% 30%, #7a430f, #2c160a 85%); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #ffca62, 0 0 14px #ff9a2a66; }
 .gm-won .gm-med { --d: 112px; margin: -16px 0 -18px; } .gm-won.first .gm-med { --d: 128px; margin: -18px 0 -19px; }
 .gm-won b, .gm-next b { display: block; font: 700 15px/1.15 'Cinzel', serif; color: #ffe3a3; } .gm-won small { font-size: 14px; line-height: 1.15; color: #ecdcb8; }
 .gm-pay { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 7px; font-size: 15px; line-height: 1.05; font-weight: 700; text-align: left; color: #fff0d0; } .gm-pay .gm-rw { width: 30px; height: 30px; }

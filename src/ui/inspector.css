@@ -29,9 +29,10 @@
 .insp-x { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; padding: 0; background: none; border: none; z-index: 3; }
 .insp-x .gi { width: 22px; height: 22px; }
 .insp-x:hover { filter: brightness(1.4); }
-.insp-hp { position: relative; height: 16px; margin: 2px 0 3px; }
+.insp-hp { position: relative; height: 22px; margin: 2px 0 3px; }
 .insp-hp > div { background-image: var(--bar-blood); }
 .insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 12px/12px 'Cinzel'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
+.insp-hp span { inset: 0 auto 0 50%; transform: translateX(-50%); padding: 0 9px; font: 700 14px/16px 'Alegreya Sans'; color: #fff; background: #120505e6; border-radius: 3px; }
 .insp-hp .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #000a; border-left: 1px solid #ffd9a088; }
 .insp-ward { position: relative; height: 12px; margin: 0 0 3px; }
 .insp-ward > div { background-image: var(--bar-mana); }

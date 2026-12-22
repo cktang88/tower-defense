@@ -64,19 +64,19 @@
 .spec-title { font-size: 17px; font-weight: 800; color: var(--gold-hi); margin: 0 0 2px; line-height: 1.1; display: flex; align-items: center; gap: 5px; }
 .spec-pick { margin: 0 0 8px; }
 /* three paths, three colours, three shapes */
-.spec-card { --pc: #2f78c4; --pd: #10294a; position: relative; display: grid; grid-template-columns: 48px 1fr; column-gap: 10px; align-items: center; width: 100%; min-height: 46px; margin: 3px 0; padding: 1px 8px; text-align: left; cursor: var(--cursor-act); color: var(--txt); font: inherit;
-  border: 0; border-radius: 6px; background: linear-gradient(90deg, var(--pc), var(--pd) 42%); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pc) 60%, #fff); }
+.spec-card { --pc: #2f78c4; --pd: #10294a; position: relative; display: grid; grid-template-columns: 48px 1fr; column-gap: 10px; align-items: center; width: 100%; min-height: 46px; margin: 0 0 3px; padding: 3px 8px; text-align: left; cursor: var(--cursor-act); color: var(--txt); font: inherit;
+  border: 0; border-radius: 6px; background: linear-gradient(90deg, var(--pc) 18px, var(--pd) 58px); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pc) 60%, #fff); }
 .spec-card:nth-of-type(2) { --pc: #b8621a; --pd: #42200a; } .spec-card.sig { --pc: #8a44cc; --pd: #2f1250; }
 .spec-card:hover { filter: brightness(1.2); }
 .spec-card .sp-ico { grid-row: 1 / 3; width: 42px; height: 42px; display: grid; place-items: center; background: #080d14cc; border-radius: 50%; } .spec-card .sp-ico .gi { width: 36px; height: 36px; }
 .spec-card:nth-of-type(2) .sp-ico { border-radius: 6px; } .spec-card.sig .sp-ico { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); width: 56px; height: 56px; margin: -4px; } .spec-card.sig .sp-ico .gi { width: 30px; height: 30px; }
 .spec-card b { font-size: 17px; font-weight: 800; line-height: 1.1; } .spec-card em { font-style: normal; font-size: 14px; color: #ecd6ff; }
-.spec-card small { font-size: 15px; line-height: 1.1; color: #eef3f8; text-wrap: balance; }
+.spec-card small { font-size: 15px; line-height: 1.1; color: #eef3f8; }
 .tp-acts { flex: none; padding-top: 6px; margin-top: 3px; border-top: 1px solid #9a9d9f77; }
 .tp-acts .row { display: flex; gap: 6px; align-items: center; } .tp-acts .btn.primary { flex: 1; min-height: 38px; font-size: 17px; } .tp-acts .sell { min-height: 34px; }
 .tp-acts .up { width: 100%; min-height: 40px; font-size: 18px; } .tp-acts .three { display: grid; grid-template-columns: 1fr 1fr 0.8fr; gap: 6px; margin-top: 6px; } .tp-acts .three .btn { min-height: 34px; margin: 0; padding-left: 4px; padding-right: 4px; font-size: 15px; white-space: nowrap; }
 .tp-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 2px 0 7px; } .tp-tiles.one { grid-template-columns: 1fr; margin: 6px 0 0; } .tp-tiles.one .tp-act { flex-direction: row; justify-content: center; gap: 6px; min-height: 28px; }
-.tp-xp { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 7px; background: #05080d; border-radius: 3px; overflow: hidden; } .tp-xp::before { content: ''; display: block; height: 100%; width: calc(var(--v) * 100%); background: #aab4ff; }
+.tp-xp { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 17px; background: #05080d; border-radius: 3px; overflow: hidden; } .tp-xp::before { content: ''; display: block; height: 100%; width: calc(var(--v) * 100%); background: #4b52b8; } .tp-xp span { position: absolute; inset: 0; font: 700 14px/16px 'Alegreya Sans'; text-align: center; color: #fff; }
 .tp-ask { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 0 5px; } .tp-ask b { font: 700 19px/1.1 'Cinzel'; color: var(--gold-hi); } .tp-ask small { font-size: 16px; color: var(--txt); }
 .tp-bars > i.try::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--v) * 100%); width: calc((var(--t) - var(--v)) * 100%); background: repeating-linear-gradient(90deg, #fff 0 3px, var(--bc) 3px 6px); border-radius: 0 2px 2px 0; }
 .tp-bars > i.try.less::after { left: calc(var(--t) * 100%); width: calc((var(--v) - var(--t)) * 100%); background: repeating-linear-gradient(90deg, #1a1012 0 3px, #ff8f7c 3px 6px); }
