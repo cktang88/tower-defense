@@ -13,4 +13,3 @@
 .air-table td { padding: 2px 0; }
 .parch .air-table th { color: #1d4a5a; } .parch .air-table th.part { color: #7a4a00; } .parch .air-table th.no { color: #8e1b1b; }
 .parch .air-table th .gi { filter: brightness(0.6) saturate(1.5); }
-.codex-item.wide { grid-column: 1 / -1; }

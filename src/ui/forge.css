@@ -44,7 +44,6 @@
 
 .fg-body { display: grid; grid-template-columns: minmax(0, 1fr) 452px; grid-template-rows: minmax(0, 1fr); gap: 14px; height: 324px; }
 .fg-pick { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.fg-hint { flex: none; font-size: 16px; font-weight: 700; color: #f3e4c8; min-height: 24px; margin-bottom: 3px; text-shadow: 0 1px 2px #000; }
 .fg-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 1px 4px 0 1px; scrollbar-width: thin; scrollbar-color: #b5a894 #17130f; }
 .fg-cards { display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0, 1fr)); } .fg-cards.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 /* runestones */

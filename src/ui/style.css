@@ -99,7 +99,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .bar { height: 12px; margin: 3px 0 8px; border-style: solid; border-width: 3px; border-image: var(--trough) var(--trough-slice) fill / 3px stretch; }
 .bar > div { height: 100%; background: var(--bar-hp) center / 100% 100%; transition: width 0.3s; }
 .xpbar > div { background-image: var(--bar-xp); }
-.heatbar > div { background-image: var(--bar-heat); }
 .hpbar > div { background-image: var(--bar-hp); }
 .hpbar { margin: 3px 0 2px; }
 
@@ -191,12 +190,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 /* codex, foundry */
 .tabs { display: flex; gap: 4px; margin: 8px 0 12px; justify-content: center; }
 .tabs .btn { text-transform: capitalize; }
-.codex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
-.codex-item { padding: 2px 4px; font-size: 15px; line-height: 1.35; border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; }
-.codex-item.unknown { filter: brightness(0.55); }
-.codex-item b { font-family: 'Cinzel'; color: var(--gold-hi); display: inline-flex; gap: 5px; align-items: center; }
-.codex-item b .gi { width: 24px; height: 24px; }
-.codex-item small { color: var(--txt2); font-size: 14px; }
 
 /* settings */
 

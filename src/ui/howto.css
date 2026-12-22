@@ -14,7 +14,5 @@
 .ht-to { font: 800 26px 'Alegreya Sans'; color: #fff; text-shadow: 0 1px 3px #000; }
 .ht-card { display: grid; place-items: center; width: 84px; height: 116px; background: #1a2230; border: 3px solid #8fb4ff; border-radius: 8px; box-shadow: 0 3px 8px #0009; rotate: -5deg; } .ht-card .gi { width: 60px; height: 60px; }
 .ht-4 > .gi { width: 58px; height: 58px; } .ht-4 .tw { margin-left: -6px; }
-.ht-rules { margin: 0; padding: 14px 22px 14px 36px; line-height: 1.5; } .ht-rules li { margin-bottom: 9px; }
-.ht-rules b { font-weight: 700; font-family: 'Alegreya Sans'; font-size: inherit; letter-spacing: 0; color: var(--gold-hi); }
 .howto .btnrow { justify-content: center; }
 .ht-4 .tw { width: 108px; height: 108px; } .ht-4 { gap: 2px; } .ht-2 .tw { margin-left: 0; }

@@ -1,6 +1,6 @@
 // The Codex: chapters on the left, pictures in the middle, one entry large on the right. What you have not met is a black shape.
 import type { Game } from '../game/game';
-import { CORES } from '../sim/cores';
+import { CORES, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES } from '../sim/enemies';
 import { ALL_ELEMENTS, ELEMENTS } from '../sim/components';
 import { ELEMENT_WORD, TRAITS, VERB } from '../sim/surface';
@@ -13,8 +13,9 @@ import { homelandThumb } from './homeland';
 import { airBadge, airTableHTML } from './air';
 import { partAir } from '../sim/air';
 import { glossed } from './glossary';
-import { foePic, partTile } from './art';
-import { rulesHTML } from './howto';
+import { foePic, partTile, towerPic } from './art';
+import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS } from '../game/powers';
+import { SPEC_LEVELS } from '../sim/specs';
 
 export const CHAPTERS = { rules: 'Rules', elements: 'Elements', runes: 'Weapons and runes', evolutions: 'Evolutions', enemies: 'Enemies', relics: 'Relics', keystones: 'Keystones', masters: 'Masters', story: 'Story' };
 export type Chapter = keyof typeof CHAPTERS;
@@ -29,9 +30,33 @@ const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1), p = (x: strin
 const row = (label: string, x: string) => `<p><b>${label}</b> ${glossed(x)}</p>`;
 const GROUP: Record<string, string> = { delivery: 'Weapons', element: 'Elements', mod: 'Modifiers', when: 'Triggers', what: 'Bonus effects' };
 
+/** the rules, one thing a page: group, name, picture, one line, and two or three short sentences */
+const built = (delivery: string, element: string) => `<span class="art f-${element}">${towerPic({ delivery, element })}</span>`;
+const RULES: [group: string, name: string, pic: string, kind: string, ...text: string[]][] = [
+  ['Towers', 'Build', built('bolt', 'fire'), 'Your blueprints, on the left', 'Pick a blueprint and click open ground.', 'High ground sees further: 3% more range for each metre.'],
+  ['Towers', 'Level up', art('level', 'gold'), 'From kills, or for gold', 'Towers grow with every kill. Gold buys the next level at once.', `At levels ${SPEC_LEVELS.join(', ')} a tower specialises: pick one of three.`],
+  ['Towers', 'Forge', art('forge', 'fire'), 'Key F', 'Combine a weapon, an element, modifiers and a trigger with its bonus effect. Everything fits with everything.', 'Some combinations are Evolutions: they get a name and +25% damage.'],
+  ['Towers', 'Absorb', art('absorb', 'arcane'), 'Key J', 'One tower takes in another, with its element and runes.'],
+  ['Towers', 'Overclock', art('overclock', 'fire'), 'In a tower\'s panel, under More', 'Doubles the fire rate. Heat builds until the tower overheats and stops for a while.'],
+  ['Towers', 'Prism', built('prism', 'arcane'), 'A tower that never fires', 'Drag from a gun to a Prism. The shots take on its element and modifiers and at least +20% damage.', 'A Prism can feed another, up to four in a row.'],
+  ['Rewards', 'Runes', art('greed', 'gold'), 'Key I', 'A rune you win is yours for the whole run. Put it in as many towers as you like.', 'Click a slot in a tower\'s panel to change what is in it.'],
+  ['Rewards', 'Keystones', art('core', 'arcane'), 'From champions and bosses', `Strong, with a price. Choose one of three. Some go into one tower, which holds ${CORE_SLOTS}; others rule the whole run.`],
+  ['Rewards', 'Greed', art('gold', 'gold'), 'In the wave panel', 'More enemies, more gold. Calling the next wave early pays too.'],
+  ['Your tools', 'Barricades', art('palisade', 'poison'), 'Key B', `Enemies must break through before they walk on. They mend between waves. At most ${MAX_WALLS}.`],
+  ['Your tools', 'Militia', art('militia', 'poison'), 'Key M', `Three spearmen hold the road, and return after falling. At most ${MAX_POSTS} posts.`],
+  ['Your tools', 'Smelters', art('smelter', 'gold'), 'Key K', `Each pays gold after every wave, a little more each time. At most ${MAX_SMELTERS}.`],
+  ['Your tools', 'Spells', art('a-meteorstorm', 'frost'), 'Keys Z, X, C and V', 'Kills give mana, and mana pays for spells.'],
+  ['Enemies', 'Know them', art('inspect', 'frost'), 'Click an enemy', 'See what hurts it, what it resists and who walks with it. Tab goes from one strong enemy to the next.'],
+  ['Enemies', 'They adapt', art('shield', 'golem'), 'Gear', 'Lean on one element and some of them come wearing gear against it. The wave panel warns you: use another element there.'],
+  ['Enemies', 'The chasm', art('ev-bounty', 'gravity'), 'Double gold', 'Throw enemies in for double gold.', 'Big blasts break the bridges. The horde waits at the edge until a bridge is rebuilt.'],
+  ['The run', 'The Heart', art('heart', 'fire'), 'Your lives', 'Enemies that reach the gate cost lives.', 'Once a run, when it first falls to 35%, it erupts: enemies near the gate are stunned and all towers fire 60% faster for 15s.'],
+  ['The run', 'The way to win', art('crown', 'gold'), '21 waves in three acts', 'Beat the Abyssal Warlord in wave 21. Then you may go on without end.'],
+];
+
 function entries(g: Game, ch: Chapter): Entry[] {
   const m = g.meta, q = prog(m);
   switch (ch) {
+    case 'rules': return RULES.map(([group, name, pic, kind, ...text]) => ({ id: name, group, name, pic, known: true, kind, body: text.map(p).join('') }));
     case 'elements': return [
       ...ALL_ELEMENTS.map((e) => ({ id: e, group: 'Elements', name: ELEMENT_WORD[e], pic: art(`e-${e}`, e), known: true, kind: `Rune: ${ELEMENTS[e].lore}`, body: p(`${ELEMENT_GUIDE[e].does}.`) + row('Where to build:', ELEMENT_GUIDE[e].spot) + row('Weak spot:', ELEMENT_GUIDE[e].weak) })),
       ...REACTIONS.map((r) => ({ id: r.kw, group: 'Two together', name: KEYWORDS[r.kw].name, pic: `<span class="art two f-${r.els[0]}">${icon(`e-${r.els[0]}`)}${icon(`e-${r.els[1]}`)}</span>`, known: true, kind: r.how, body: p(KEYWORDS[r.kw].text) })),
@@ -61,8 +86,7 @@ export function codexHTML(g: Game, ch: Chapter): string {
   const list = entries(g, ch), at = list.find((e) => e.id === codexAt[ch]) ?? list.find((e) => e.known) ?? list[0], known = list.filter((e) => e.known).length;
   let group = '';
   const tiles = list.map((e) => { const head = e.group && e.group !== group ? `<h3>${esc(group = e.group)}</h3>` : ''; return `${head}<button class="cx-tile ${e.known ? '' : 'unknown'} ${e === at ? 'on' : ''}" data-act="codexpick" data-arg="${esc(e.id)}" aria-label="${e.known ? esc(e.name) : 'Not found yet'}">${e.pic}<span>${e.known ? esc(e.name) : '?'}</span></button>`; }).join('');
-  const body = ch === 'rules' ? `<div class="cx-rules">${rulesHTML()}</div>`
-    : `<div class="cx-list">${tiles}</div>${at ? `<div class="cx-one ${at.known ? '' : 'unknown'}"><div class="cx-pic">${at.pic}</div><h2>${at.known ? esc(at.name) : 'Not found yet'}</h2><small>${esc(at.known ? at.kind : ch === 'enemies' ? at.group! : '')}</small>${at.body}</div>` : ''}`;
+  const body = `<div class="cx-list">${tiles}</div>${at ? `<div class="cx-one ${at.known ? '' : 'unknown'}"><div class="cx-pic">${at.pic}</div><h2>${at.known ? esc(at.name) : 'Not found yet'}</h2><small>${esc(at.known ? at.kind : ch === 'enemies' ? at.group! : '')}</small>${at.body}</div>` : ''}`;
   return `<div class="panel codex" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
     <div class="cx-nav"><h1>Codex</h1>${nav}${list.length && known < list.length ? `<p>${known} of ${list.length} found</p>` : ''}</div>${body}</div>`;
 }

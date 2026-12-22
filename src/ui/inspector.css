@@ -138,9 +138,8 @@
 .best-head b { flex: 1; text-shadow: 0 1px 2px #000, 0 0 8px #000; font-family: 'Cinzel'; font-size: 17px; color: #fff1d6; }
 .best-head small { font-family: 'Cinzel'; font-size: 13px; color: var(--txt2); display: inline-flex; align-items: center; gap: 2px; }
 .best-head small .gi { width: 14px; height: 14px; }
-.codex-item.best .lore { font-size: 15px; margin: 2px 0; }
 .best-counsel { color: #d8e8c0; font-size: 14px; }
-.best-counsel .gi, .best-kills .gi, .codex-item.best small .gi { width: 15px; height: 15px; vertical-align: -3px; }
+.best-counsel .gi, .best-kills .gi { width: 15px; height: 15px; vertical-align: -3px; }
 .modal .tabs { flex-wrap: wrap; }
 /* the wave plate yields its corner while a foe is under the glass */
 #ui.inspecting #wavepanel { display: none; }
