@@ -4,7 +4,7 @@ import { health } from '../health';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
-  clamp, length, select, fwidth, cameraPosition, atan, cameraViewMatrix, vec4, dot, uniform, output, texture, If,
+  clamp, length, select, fwidth, cameraPosition, atan, cameraViewMatrix, vec4, dot, uniform, output, texture, If, fract, step,
 } from 'three/tsl';
 import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
@@ -212,6 +212,28 @@ export interface GroundNodes {
 }
 
 /**
+ * Round paving: courses of dressed stones about a middle, every stone its own shade, with mortar between, a pale kerb of long
+ * stones and a darker course every third. `p` metres from the middle, `R` the outside. stone: 0 in the gaps, 1 on a stone.
+ */
+function paving(p: N, R: N, tone: N, gapCol: N, wobble: N, pix: N): { c: N; stone: N } {
+  const W = 1.12, HUB = 1.5, h1 = (v: N): N => fract(sin(v).mul(43758.5453));
+  const r: N = length(p), kerb: N = step(R.sub(0.95), r), body: N = R.sub(0.95).sub(HUB), rows: N = max(body.div(W).round(), 1), w: N = body.div(rows);
+  const row: N = select(kerb.greaterThan(0.5), rows, r.sub(HUB).div(w).floor().max(-1)), inner: N = select(row.lessThan(0), float(0), HUB_ROW(row, HUB, w));
+  const wide: N = select(row.lessThan(0), float(HUB), select(kerb.greaterThan(0.5), float(0.95), w)), mid: N = inner.add(wide.mul(0.5));
+  const n: N = select(row.lessThan(0), float(6), mid.mul(6.2832).div(mix(float(1.55), float(2.3), kerb)).round().max(6));
+  const a: N = atan(p.y, p.x).div(6.2832).add(0.5).mul(n).add(h1(row.mul(12.9).add(3.1))), cell: N = a.floor().mod(n), f: N = fract(a);
+  const id: N = h1(cell.mul(78.233).add(row.mul(37.719)).add(1.7)), id2: N = h1(id.mul(91.7).add(0.3));
+  const along: N = min(f, float(1).sub(f)).mul(r.mul(6.2832).div(n)), across: N = min(r.sub(inner), inner.add(wide).sub(r));
+  const edge: N = min(along, across).add(wobble.sub(0.5).mul(0.07)).toVar(), soft: N = pix.mul(0.8).max(0.03);
+  const stone: N = smoothstep(float(0.06).sub(soft), float(0.06).add(soft), edge);
+  const course: N = float(1).sub(step(0.5, abs(row.mod(3).sub(1)))).mul(float(1).sub(kerb)).mul(0.24); // every third course is darker
+  const shade: N = id.mul(0.42).add(0.66).sub(course).add(kerb.mul(0.24)).mul(ss(0.05, 0.32, edge).mul(0.22).add(0.78)); // worn round at the edges
+  const hue: N = mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 0.99, 1.07), id2);
+  return { c: mix(gapCol, tone.mul(shade).mul(hue), stone), stone };
+}
+const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
+
+/**
  * What the ground is made of, worked out from scratch: some sixty texture reads. `camDist` stands in for the distance to the
  * camera when the ground is baked (terrainBake.ts). Everything is world-space so there are no UV seams anywhere.
  */
@@ -372,13 +394,12 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
 
   // ---- fortress courtyard flagstones
   const fd: N = length(xz.sub(vec2(FORTRESS.x, FORTRESS.z)));
-  const court: N = ss(FORTRESS.r + 1.0, FORTRESS.r - 1.0, fd.add(det.sub(0.5).mul(2))).mul(ss(0.75, 0.9, nrm.y));
-  const flag: N = nz(xz, 15, 0.6);
-  const flagCol: N = mix(col(S.roadDark).mul(0.5), col(S.cobble).mul(flag.z.mul(0.35).add(0.8)).mul(det2.mul(0.2).add(0.85)), ss(0.04, 0.12, flag.y));
-  // kerb ring of darker dressed stone around the courtyard
-  const kerb: N = ss(FORTRESS.r - 2.6, FORTRESS.r - 1.8, fd).mul(ss(FORTRESS.r - 0.6, FORTRESS.r - 1.2, fd));
-  const kerbCol: N = col(S.cobble).mul(0.62).mul(ss(0.04, 0.12, nz(vec2(atan(xz.y.sub(FORTRESS.z), xz.x.sub(FORTRESS.x)).mul(FORTRESS.r * 0.5), fd), 6).y).mul(0.5).add(0.5));
-  albedo = mix(albedo, mix(flagCol, kerbCol, kerb), court);
+  const court: N = ss(FORTRESS.r - 0.45, FORTRESS.r - 0.7, fd.add(edgeNoise.mul(0.15))).mul(ss(0.75, 0.9, nrm.y));
+  const stoneTone: N = col(S.cobble).mul(ratio(sRock, tK.c, 0.45)).mul(det2.mul(0.25).add(0.85));
+  // earth trodden over the stones here and there: it belongs to the roads that meet on it
+  const trodden: N = ss(0.52, 0.78, nz(xz, 13, 1.1).x.add(det2.sub(0.5).mul(0.35))).mul(0.6);
+  const laid = paving(xz.sub(vec2(FORTRESS.x, FORTRESS.z)), float(FORTRESS.r - 0.6), stoneTone, col(S.roadDark).mul(0.45), det, pix);
+  albedo = mix(albedo, mix(laid.c, packed.mul(0.85), trodden), court);
 
   // ---- snow, ash, peaks
   const snowY = S.id === 'frost' ? 16 : S.id === 'barrows' ? 52 : 999;
@@ -411,11 +432,14 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // ---- junction plazas (crossroads, merges, loop crossings, the Ring's island top): flagstones + kerb ring
   let plaza: N = float(0);
   if (hubs.length) {
-    let hubD: N = float(1e3);
-    for (const hb of hubs) hubD = hubD.min(length(xz.sub(vec2(hb.x, hb.z))).sub(hb.r));
-    plaza = ss(0.45, -0.45, hubD.add(edgeNoise.mul(0.4))).mul(ss(0.6, 0.8, nrm.y)).mul(float(1).sub(court));
-    const hubKerb: N = ss(-1.5, -1.0, hubD).mul(ss(0.0, -0.4, hubD));
-    let pc: N = mix(flagCol, col(S.cobble).mul(0.6).mul(DR), hubKerb.mul(0.85));
+    // the nearest one: xy how far from its middle, z its radius
+    let near: N = vec3(1e3, 1e3, 0);
+    for (const hb of hubs) { const q: N = vec3(xz.sub(vec2(hb.x, hb.z)), hb.r); near = select(length(q.xy).sub(q.z).lessThan(length(near.xy).sub(near.z)), q, near); }
+    near = near.toVar();
+    const hubD: N = length(near.xy).sub(near.z);
+    plaza = ss(0.12, -0.12, hubD.add(edgeNoise.mul(0.12))).mul(ss(0.6, 0.8, nrm.y)).mul(float(1).sub(court));
+    let pc: N = paving(near.xy, near.z, stoneTone, col(S.roadDark).mul(0.45), det, pix).c;
+    pc = mix(pc, packed.mul(0.85), trodden);
     if (S.snow > 0) pc = mix(pc, snowCol, ss(0.55, 0.8, det2).mul(0.35));
     albedo = mix(albedo, pc, plaza);
   }
@@ -433,7 +457,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
   const hRoad: N = dome.mul(0.07).add(cobGap.mul(0.03)).mul(cobbleHere).mul(cobSharp).sub(rut.mul(0.08));
   const hGround: N = det.mul(0.05).add(grain.mul(0.02));
-  const hFlag: N = ss(0.04, 0.12, flag.y).mul(0.05);
+  const hFlag: N = laid.stone.mul(0.05);
   let h: N = mix(hGround, hRock, rockAmt);
   h = mix(h, hRoad, rEdge);
   h = mix(h, hFlag, court.max(plaza));
@@ -443,6 +467,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const tn = (t: N): N => vec3(t.x, 0, t.y.negate()).mul(flatK);
   let dn: N = mix(tn(tG.t), tn(tD.t), dirtMask.clamp(0, 1));
   dn = mix(dn, tn(tR.t).mul(1.4), roadW);
+  dn = mix(dn, tn(tK.dn.xz.mul(vec2(1, -1))).mul(0.7), court.max(plaza)); // flagstones: rock, not the road's setts
   dn = mix(dn, tK.dn, rockAmt);
   dn = mix(dn, tn(tS.t).mul(0.6), snowAmt);
   const nStr: N = float(1).sub(pixW.sub(0.03).div(0.12).clamp(0, 1).mul(0.7)).mul(float(1).sub(ss(40, 140, camDist).mul(0.6)));
@@ -480,7 +505,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
     emi = emi.add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
   }
   void seed; void select; void min; void max; void smoothstep;
-  return { color: frameRoad(m.colorNode, roadMask, roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut };
+  return { color: frameRoad(m.colorNode, roadMask.max(plaza), roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut };
 }
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -508,7 +533,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const E = applyGroundLayers({ color: g.color, rough: g.rough, emissive: g.emissive, normal: g.normal, road: g.road });
   m.colorNode = E.color; m.roughnessNode = E.rough; m.emissiveNode = E.emissive; m.metalnessNode = float(0);
   m.normalNode = (cameraViewMatrix as N).mul(vec4(E.normal, 0)).xyz.normalize();
-  m.outputNode = roadLine((attribute('aMisc', 'vec4') as N).x, style.id);
+  m.outputNode = roadLine(g.road, style.id);
   return m;
 }
 
