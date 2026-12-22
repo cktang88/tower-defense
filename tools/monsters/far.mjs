@@ -29,18 +29,19 @@ export function farMesh(name, attributes, indices) {
   for (const [k, b] of bars) if (!groups.has(k)) out.push(...b);
   for (const [kitId, ix] of groups) {
     const bar = bars.get(kitId) ?? [];
-    const src = Uint32Array.from(ix), size = extent(pos, src), fits = (r) => extent(pos, r).every((e, c) => e > size[c] * 0.92 || size[c] < 0.1);
+    const src = Uint32Array.from(ix), size = extent(pos, src);
     // the sloppy pass picks any vertex near by, so it only gets to see this kit's own
     const ids = [...new Set(src)], at = new Map(ids.map((v, i) => [v, i])), own = src.map((v) => at.get(v)), ownPos = new Float32Array(ids.length * 3);
     ids.forEach((v, i) => { for (let c = 0; c < 3; c++) ownPos[i * 3 + c] = pos[v * 3 + c]; });
-    let share = 1, r;
-    for (let k = 0; k < 5; k++, share *= 1.25) { // a spike or wing tip lost? spend a little more on it
+    let share = 1, best = null;
+    const keeps = (r) => { const e = extent(pos, r); return Math.min(...e.map((v, c) => (size[c] < 0.1 ? 1 : v / size[c]))); };
+    for (let k = 0; k < 5 && !(best?.fit > 0.9); k++, share *= 1.25) { // a spike or wing tip lost? spend a little more on it
       const want = Math.min(ix.length / 3, Math.max(6, Math.round((target * share * (src.length + bar.length)) / indices.length) - bar.length / 3)) * 3;
-      r = MeshoptSimplifier.simplifyWithAttributes(src, pos, 3, attr, 6, [0.05, 0.05, 0.05, 0.25, 0.25, 0.25], null, want, 1.0, [])[0];
-      if (r.length <= want * 1.25 && fits(r)) break;
-      r = MeshoptSimplifier.simplifySloppy(own, ownPos, 3, null, want, 1.0)[0].map((i) => ids[i]); // many small closed pieces: merge them
-      if (fits(r)) break;
+      const tries = [MeshoptSimplifier.simplifyWithAttributes(src, pos, 3, attr, 6, [0.05, 0.05, 0.05, 0.25, 0.25, 0.25], null, want, 1.0, [])[0]];
+      if (tries[0].length > want * 1.25 || keeps(tries[0]) <= 0.9) tries.push(MeshoptSimplifier.simplifySloppy(own, ownPos, 3, null, want, 1.0)[0].map((i) => ids[i])); // many small closed pieces: merge them
+      for (const r of tries) { const fit = keeps(r); if (r.length <= want * 1.25 && (!best || fit > best.fit + 0.05)) best = { r, fit }; } // 5 % more of its size, or the extra triangles are wasted
     }
+    const r = best?.r ?? src;
     for (const i of r) out.push(i);
     out.push(...bar);
   }
