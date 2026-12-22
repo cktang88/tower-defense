@@ -24,10 +24,11 @@ test('win a rune, click a tower: two clicks, the shown price is taken and the re
   assert.equal(g.fresh, 'mod:explosive', 'the game remembers what was just won, so the UI can offer to fit it');
   const [best] = F.towersFor(g, g.fresh!);
   assert.equal(best.t, t);
-  assert.equal(best.fit.cost, MODS.explosive.cost + 15);
+  const price = recipeCost({ ...t.recipe, mods: ['pierce', 'explosive'] } as any) - recipeCost(t.recipe) + 15; // the price rule lives in recipeCost alone
+  assert.equal(best.fit.cost, price);
   F.applyFit(g, best.t, best.fit); // click 2: the tower
   assert.deepEqual(t.recipe.mods, ['pierce', 'explosive']);
-  assert.equal(g.world.gold, 1000 - MODS.explosive.cost - 15);
+  assert.equal(g.world.gold, 1000 - price);
 });
 
 test('the sockets: fill the empty one, swap a filled one, take one out; each at the price it showed', () => {
@@ -95,4 +96,11 @@ test('Keystones take the same road: only towers they fit, never one with both so
   assert.equal(F.towersFor(g, 'core:overdrive').length, 1);
   F.applyFit(g, t, F.fitRune(g, t, 'core:overdrive')); F.applyFit(g, t, F.fitRune(g, t, 'core:overdrive'));
   assert.equal(t.cores!.length, 2); assert.match(F.fitRune(g, t, 'core:overdrive').why, /full/);
+});
+
+test('the surcharge line follows recipeCost, whatever the rule is', () => {
+  const r = { delivery: 'bolt', element: 'fire', mods: ['split', 'chain'], when: 'none', what: 'nova' } as any;
+  const base = recipeCost({ ...r, mods: [] }), withOne = recipeCost({ ...r, mods: ['split', 'chain', 'pierce'] });
+  const list = [...r.mods, 'pierce'].reduce((n: number, m: string) => n + MODS[m as 'pierce'].cost, 0);
+  assert.ok(Math.abs(list * (1 + F.nextSurcharge(r) / 100) - (withOne - base)) <= list * 0.03 + 5);
 });

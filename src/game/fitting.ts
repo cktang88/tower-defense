@@ -121,6 +121,12 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
 export function towersFor(g: Game, key: string): { t: Tower; fit: Fit }[] {
   return g.world.towers.map((t) => ({ t, fit: fitRune(g, t, key) })).filter((x) => !x.fit.why).sort((a, b) => score(b.fit) - score(a.fit));
 }
+/** what fitting a rune would take today, cheapest and dearest tower; null when no tower can use it */
+export function fitPrices(g: Game, key: string): [number, number] | null {
+  const had = g.run.unlocked.has(key); if (!had) g.run.unlocked.add(key);
+  const c = towersFor(g, key).map((x) => x.fit.cost); if (!had) g.run.unlocked.delete(key);
+  return c.length ? [Math.min(...c), Math.max(...c)] : null;
+}
 /** towers with this rune in them now */
 export function usersOf(g: Game, key: string): number {
   const [cat, id] = key.split(':');
@@ -147,3 +153,11 @@ export function undoFit(g: Game, u: Undo): boolean {
   return true;
 }
 export const modName = (m: ModId) => MODS[m].name;
+
+/** how much dearer the next modifier makes all of a recipe's modifiers, in percent of their list price.
+ *  Read back from recipeCost, which alone knows the rule, so this is 0 while there is no surcharge. */
+export function nextSurcharge(r: Recipe): number {
+  const base = recipeCost({ ...r, mods: [] }); let paid = 0, list = 0; // over every modifier, so rounding to whole prices evens out
+  for (const m of ALL_MODS) { const mods = [...r.mods, m]; paid += recipeCost({ ...r, mods }) - base; for (const x of mods) list += MODS[x].cost; }
+  return Math.round((paid / list - 1) * 20) * 5;
+}

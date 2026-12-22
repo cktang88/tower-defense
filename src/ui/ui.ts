@@ -8,7 +8,7 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { cardFitHTML, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
+import { cardFitHTML, cardPrice, markedTowers, surchargeLine, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
@@ -517,7 +517,7 @@ export class UI {
     if (tab === 'enemies') body = bestiaryHTML(g)
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
     if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${icon('r-' + r.id)} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
-    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small> ${airBadge(partAir(k.split(':')[0], k.split(':')[1]))}<br>${esc(p.blurb)}</div>`; }).join('');
+    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]}</small> ${airBadge(partAir(k.split(':')[0], k.split(':')[1]))}<br>${esc(p.blurb)}</div>`; }).join('');
     if (tab === 'achievements') {
       const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
       body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${icon('achievement')} ${a}</b></div>`).join('');
@@ -540,7 +540,7 @@ export class UI {
         const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return g.meta.evolutions.includes(e.id) && (src.includes(`'${pid}'`) || src.includes(`"${pid}"`)); }).slice(0, 2);
         const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${esc(e.name)}</b>`).join(' / ')}</div>` : '';
         return { ...base, tier: p.rarity as Tier, type: `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: cat === 'delivery' ? towerPic({ delivery: id, element: r.blueprints[0]?.element ?? 'fire' }) : partIcon(c.id), fly: '#blueprints',
-          accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: p.cost ? `${p.cost} gold per tower` : undefined,
+          accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: cardPrice(g, c.id),
           chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
@@ -645,12 +645,14 @@ export class UI {
     </div>`;
 
     // ---- the parts you own for the open step; what is still locked folds into one row of dark shapes
+    // what it would add to this recipe now, never a list price: recipeCost alone knows the rules
+    const extraCost = (cat: PartCat, id: string) => { const n = this.previewRecipe(r, `${cat}:${id}`); if (!n) return ''; const d = recipeCost(n) - cost; return d ? `<i class="coin"></i>${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''; };
     const has = (cat: PartCat, id: string) => un.has(partKey(cat, id));
     const card = (cat: PartCat, id: string, sel: boolean, extra = '') => {
       const p = partInfo(partKey(cat, id))!, air = partAir(cat, id, r);
       const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
       return `<div class="fg-card ${sel ? 'sel' : ''} ${dead ? 'dead' : ''}" data-act="pick" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${cat}:${id}">
-        ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : `${esc(partTag(cat, id, r.delivery))}`}</small>${dead ? '' : `<span class="c">${p.cost ? `<i class="coin"></i>${p.cost}` : ''}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}</div>`;
+        ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : `${esc(partTag(cat, id, r.delivery))}`}</small>${dead ? '' : `<span class="c">${extraCost(cat, id)}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}</div>`;
     };
     const find = (cat: PartCat, ids: readonly string[]) => {
       const no = ids.filter((id) => !has(cat, id));
@@ -671,7 +673,7 @@ export class UI {
     }
     if (tab === 'target') cards = grid(ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"><span class="art f-golem tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${AIM_WORDS[m]}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</small></span></div>`; }).join(''), 'aim');
     const out = this.forgeOutHTML(r, f.preview ?? null, compile); // sets forgeBadge
-    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: r.mods.includes('split') ? 'Whatever comes after Fracture powers its copies, so the order matters.' : 'Hover to preview, click to add.', trigger: 'When this happens…', target: 'Who it shoots first. Free, and you can change it later.' }[tab];
+    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: r.mods.includes('split') ? 'Whatever comes after Fracture powers its copies, so the order matters.' : surchargeLine(r) || 'Hover to preview, click to add.', trigger: 'When this happens…', target: 'Who it shoots first. Free, and you can change it later.' }[tab];
 
     return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)" aria-label="Close">${icon('close')}</button>
       <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tgt}</span></div>
@@ -912,7 +914,7 @@ export class UI {
     const pay = slot >= 0 && payloadIndices(r).includes(slot);
     const kws = pl.kws.map((k) => KEYWORDS[k]).filter(Boolean).map((k) => `<div class="tt-kw"><b>${esc(k.name)}</b> ${esc(k.text)}</div>`).join('');
     return `<div class="tt-head r${p.rarity}">${partIcon(key)}<span>${esc(p.name)}</span></div>
-      <div class="tt-type">${CAT_LABEL[partCategory(key)]} · ${RAR_NAME[p.rarity]}${p.cost ? ` · <i class="coin"></i>${p.cost}` : ''}</div><i class="rule"></i>
+      <div class="tt-type">${CAT_LABEL[partCategory(key)]} · ${RAR_NAME[p.rarity]}</div><i class="rule"></i>
       <div class="tt-line">${esc(pl.line)}.</div>
       ${dead ? `<div class="tt-warn">${icon('warning')} Does nothing on ${esc(DELIVERIES[r.delivery].name)}: ${esc(dead)}.</div>` : ''}
       ${airLine(partAir(cat, id, r))}
@@ -953,7 +955,7 @@ export class UI {
     let html = '';
     const tt = (ico: string, name: string, rar: number, type: string, body: string, foot = '') =>
       `<div class="tt-head r${rar}">${ico}<span>${esc(name)}</span></div><div class="tt-type">${type}</div><i class="rule"></i><div class="tt-body">${body}</div>${foot ? `<div class="tt-foot">${foot}</div>` : ''}`;
-    if (kind === 'part') { const p = partInfo(id); if (p) html = f?.open ? this.partTipHTML(id) : tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb), p.cost ? `<i class="coin"></i>${p.cost} gold per use` : ''); }
+    if (kind === 'part') { const p = partInfo(id); if (p) html = f?.open ? this.partTipHTML(id) : tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'slot' && f?.open) { const m = f.recipe.mods[Number(id)]; if (m) html = this.partTipHTML('mod:' + m, Number(id)); }
     if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;

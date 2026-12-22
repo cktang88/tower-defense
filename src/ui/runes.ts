@@ -6,7 +6,7 @@ import type { Tower } from '../sim/types';
 import { MODS, ELEMENTS, type ModId } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { partInfo } from '../game/run';
-import { applyFit, fitRune, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
+import { applyFit, fitPrices, fitRune, nextSurcharge, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
 import { towerName } from '../game/circuit-text';
 import { partLine, partTag } from './forge-explain';
 import { partTile, towerPic } from './art';
@@ -56,10 +56,11 @@ export function pickerHTML(g: Game, t: Tower): string | null {
   if (slot.startsWith('mod') && Number(slot.slice(4)) >= slotsOf(t)) { runeState.slot = null; return null; }
   const out = takeOut(g, t, slot), all = optionsFor(g, t, slot), ok = all.filter((f) => !f.why), rest = all.filter((f) => f.why);
   const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'when it casts' : slot === 'what' ? 'a bonus spell' : 'a rune';
+  const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
   const row = (f: Fit) => `<button class="pk ${f.dps < 0.99 && !f.evolution ? 'worse' : ''}" data-act="fitin" data-arg="${slot}|${f.key}" ${g.world.gold < f.cost ? 'disabled' : ''}>${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b> ${deltaHTML(f)}<small>${esc(effect(f.key, t))}${f.key.startsWith('what:') && t.recipe.when === 'none' && f.recipe ? `, ${esc(partInfo(`when:${f.recipe.when}`)!.name.toLowerCase())}` : ''}</small></span>${priceHTML(g, f)}</button>`;
   return `<div class="pk-head"><b>Choose ${what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Back</button></div>
     ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none" ${g.world.gold < out.cost ? 'disabled' : ''}><span class="art f-golem">${icon('close')}</span><span><b>Take it out</b> ${deltaHTML(out)}<small>You keep the rune: it is yours for the run.</small></span>${priceHTML(g, out)}</button>` : ''}
-    ${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
+    ${line ? `<p class="pk-note">${line}</p>` : ''}${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
     ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to socket. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}`;
 }
 
@@ -106,6 +107,16 @@ export function satchelHTML(g: Game): string {
     <div class="st-body">${group('Keystones to socket', cores)}${group('Modifiers', of('mod'))}${group('Elements', of('element'))}${group('Bonus spells', of('when', 'what'))}${group('Weapons, for blueprints', of('delivery'))}</div>`;
 }
 
+/** the one line about stacking modifiers; empty while the next one costs nothing extra */
+export function surchargeLine(r: Tower['recipe']): string {
+  const n = nextSurcharge(r);
+  return n > 0 ? `Each modifier makes the next one cost more. With one more, all cost ${n}% extra.` : '';
+}
+/** the gold a won rune takes to put to use, as charged today; nothing when no tower could take it */
+export function cardPrice(g: Game, key: string): string | undefined {
+  const c = key.startsWith('delivery:') ? null : fitPrices(g, key);
+  return c ? `${c[0]}${c[1] > c[0] ? ` to ${c[1]}` : ''} gold to fit in a tower` : undefined;
+}
 /** how many of the towers that stand could take a card's rune now, for the reward screen */
 export function cardFitHTML(g: Game, key: string): string {
   if (key.startsWith('delivery:') || !g.world.towers.length) return '';
