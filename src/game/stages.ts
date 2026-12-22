@@ -19,7 +19,7 @@ export type StepId =
 export type StepUse = { power: PowerId } | { card: true } | { forge: 'delivery' | 'element' | 'mod' | 'trigger' };
 export interface Step {
   name: string;
-  /** baked icon (ui/icons.css) and the colour field behind it (ui/hud.css .f-*) */
+  /** baked icon (ui/icon-names.ts) and the colour field behind it (ui/hud.css .f-*) */
   ico: string; field: string;
   /** one sentence a new player understands. Empty: it opens without a word */
   line: string;

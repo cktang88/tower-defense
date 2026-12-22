@@ -1,9 +1,8 @@
 /* Cataclysm Foundry: forged dark-fantasy UI.
    Every surface is a baked bitmap from tools/ui/bake.py (see skin.css): 9-slice frames via border-image,
-   tiled iron / leather / stone, sockets, orbs, banner, rails, buttons and game-icons.net glyphs (icons.css).
+   tiled iron / leather / stone, sockets, orbs, banner, rails, buttons and game-icons.net glyphs (icon-names.ts).
    This sheet only lays them out, sets type and swaps bitmaps for states. Palette: docs/research/art-bible.md. */
 @import './skin.css';
-@import './icons.css';
 @import './hud.css';
 @import './panels.css';
 @import './forge.css';

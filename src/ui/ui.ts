@@ -42,6 +42,7 @@ import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceRe
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { towerName } from '../game/circuit-text';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
+import { ICON_NAMES } from './icon-names';
 import { ASSET_ROOT } from './assets';
 import { howToHTML } from './howto';
 import { codexHTML, codexAt, type Chapter } from './codex';
@@ -59,7 +60,7 @@ import { Summary, doingHTML, toggleDoing } from './summary';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
-/** A baked game-icons.net glyph (public/assets/ui/icons, styles in icons.css). */
+/** A baked game-icons.net glyph (public/assets/ui/icons). */
 export const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
 /** Icon for a rune key such as 'delivery:bolt'. */
 const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(`${PART_PREFIX[c]}-${id}`); };
@@ -167,6 +168,9 @@ export class UI {
 
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
+    const glyphs = document.createElement('style'), size = devicePixelRatio > 1 ? '@2x' : ''; // 170 rules out of a list of names: 4 kB less to download
+    glyphs.textContent = ICON_NAMES.map((n) => `.gi-${n}{background-image:url("${ASSET_ROOT}assets/ui/icons/${n}${size}.webp")}`).join('');
+    document.head?.appendChild(glyphs);
     this.root = root;
     const ids = ['say', 'topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap

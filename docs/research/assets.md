@@ -93,7 +93,7 @@ Grab3D creatures (labelled CC0, but 800k-poly AI-style meshes) were rejected.
 ## UI skin and icons
 
 `RESVG_DIR=<dir with @resvg/resvg-js> python3 tools/ui/bake.py` bakes everything under `public/assets/ui/` (1x and
-2x WebP) and generates `src/ui/skin.css` (bitmap variables and 9-slice insets) and `src/ui/icons.css`. The skin is lit
+2x WebP) and generates `src/ui/skin.css` (bitmap variables and 9-slice insets) and `src/ui/icon-names.ts`. The skin is lit
 offline in numpy: height maps for bevels, rivets, hammer dimples and filigree become normals, and a top-left key light
 gives diffuse, specular and a fake environment reflection over albedo and normal maps from the scans below. Kenney's UI
 Pack RPG Expansion was the first choice but kenney.nl was unreachable from the build machine, so every frame is baked here.
