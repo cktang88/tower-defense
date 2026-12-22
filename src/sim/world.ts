@@ -1187,17 +1187,17 @@ export class World implements HordeView {
       return 0;
     }
     let dmg = amount;
+    const geared = this.eTrait[i] === ELEMENT_INDEX[element] + 1;
+    if (geared && !dot && this.resistFx < 6 && this.time >= this.eResistT[i]) {
+      this.resistFx++; this.eResistT[i] = this.time + 1;
+      this.events.push({ t: 'resist', x: this.eX[i], y: this.eY[i] + def.height * this.eScale[i], z: this.eZ[i], element });
+    }
     if (element !== 'arcane') {
       // gear has no 85% ceiling: blasts that overkill a hundredfold never noticed one
-      const geared = this.eTrait[i] === ELEMENT_INDEX[element] + 1;
-      if (geared && !dot && this.resistFx < 6 && this.time >= this.eResistT[i]) {
-        this.resistFx++; this.eResistT[i] = this.time + 1;
-        this.events.push({ t: 'resist', x: this.eX[i], y: this.eY[i] + def.height * this.eScale[i], z: this.eZ[i], element });
-      }
-      const res = geared ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0);
-      dmg *= 1 - res;
+      dmg *= 1 - (geared ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0));
       if (!dot && element !== 'lightning') dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1)); // Longshot ignores armour
-    }
+    } else if (geared) dmg *= 1 - VERB.traitResist; // Arcane breaks every rule but time: its wounds close on an Anchored foe...
+    else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
     if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute; // Longshot finishes the wounded
@@ -1383,6 +1383,7 @@ export class World implements HordeView {
       const p = this.ePath[i], sick = this.ePoison[i] > 0;
       if (p >= 0) this.laneCrowd[p]++;
       if (this.eTrait[i] === TRAIT_BULWARK) bulwarks++;
+      else if (this.eTrait[i] === TRAIT_ANCHORED) S.anchor(this.eX[i], this.eZ[i], VERB.guardR);
       else if (this.eTrait[i] === TRAIT_CENSER && !this.eBuried[i]) S.censer(this.eX[i], this.eZ[i], VERB.smokeR);
       if (sick) infected++;
       if (this.eAir[i] || this.eBuried[i] || this.aloft(i)) { this.eCell[i] = -1; continue; }

@@ -100,7 +100,7 @@ export const AFFIX_TEXT: Record<number, string> = {
 export function resistances(w: World, i: number): { el: ElementId; base: number; adapt: number; total: number }[] {
   const d = ENEMY_TYPES[w.eType[i]];
   return ALL_ELEMENTS.map((el, k) => {
-    if (el === 'arcane') return { el, base: 0, adapt: 0, total: 0 };
+    if (el === 'arcane') { const adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0; return { el, base: 0, adapt, total: adapt }; }
     const base = d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
     return { el, base, adapt, total: adapt || Math.min(0.85, base) };
   });

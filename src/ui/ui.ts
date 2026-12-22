@@ -896,6 +896,6 @@ function elementsCodexHTML(): string {
   const item = (ico: string, name: string, small: string, body: string) => `<div class="codex-item"><b>${ico} ${esc(name)}</b> <small>${esc(small)}</small><br>${body}</div>`;
   return ALL_ELEMENTS.map((e) => { const x = ELEMENT_GUIDE[e]; return item(icon('e-' + e), ELEMENTS[e].name, x.verb, `${esc(x.does)}.<br><b>Where:</b> ${esc(x.spot)}<br><b>Weak spot:</b> ${esc(x.weak)}`); }).join('')
     + REACTIONS.map((q) => item(icon('e-' + q.els[0]) + icon('e-' + q.els[1]), KEYWORDS[q.kw].name, q.how, esc(KEYWORDS[q.kw].text))).join('')
-    + ALL_ELEMENTS.map((e) => item(icon('e-' + e), TRAITS[e].name, `Counters ${ELEMENTS[e].name}`, `${e === 'arcane' ? '' : `Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. `}${esc(sentence(TRAITS[e].text))}.`)).join('')
+    + ALL_ELEMENTS.map((e) => item(icon('e-' + e), TRAITS[e].name, `Counters ${ELEMENTS[e].name}`, `Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. ${esc(sentence(TRAITS[e].text))}.`)).join('')
     + item(icon('warning'), KEYWORDS.furious.name, 'Every foe', esc(KEYWORDS.furious.text));
 }

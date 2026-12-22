@@ -38,7 +38,7 @@ export const VERB = {
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
-  traitResist: 0.97, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
+  traitResist: 0.97, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4, anchorSoak: 0.4,
   // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
   delayMax: 8, delayWindow: 20, furyTime: 4,
 } as const;
@@ -50,7 +50,7 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   lightning: { name: 'Insulated', text: 'ends any chain that reaches it' },
   gravity: { name: 'Chained', text: `cannot be shoved, but thrown off a ledge it drags everyone within ${VERB.dragR}m down with it` },
   poison: { name: 'Plague doctor', text: `cures the sickest foe within ${VERB.cureR}m every ${VERB.cureEvery}s` },
-  arcane: { name: 'Anchored', text: `it and every foe within ${VERB.guardR}m cannot be rewound` },
+  arcane: { name: 'Anchored', text: `time closes Arcane wounds on it, and most of those on foes within ${VERB.guardR}m; none of them can be rewound` },
   gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
 };
 
@@ -105,17 +105,25 @@ export class Surface {
   /** censer smoke: the tick (World.countCrowd) a cell was last smoked; nothing to clear when the bearer dies */
   smoke = new Uint32Array(CELLS);
   smokeTick = 1;
+  /** ground held still by an Anchored foe, stamped like the smoke */
+  still = new Uint32Array(CELLS);
+  stillCells = 0;
   smokeCells = 0;
   /** a new tick: last tick's smoke is gone */
-  airOut() { this.smokeTick++; this.smokeCells = 0; }
+  airOut() { this.smokeTick++; this.smokeCells = 0; this.stillCells = 0; }
   /** smoke the cells within r metres of a point */
-  censer(x: number, z: number, r: number) {
+  censer(x: number, z: number, r: number) { this.smokeCells += this.stamp(this.smoke, x, z, r); }
+  /** hold still the cells within r metres of an Anchored foe */
+  anchor(x: number, z: number, r: number) { this.stillCells += this.stamp(this.still, x, z, r); }
+  private stamp(on: Uint32Array, x: number, z: number, r: number) {
+    let fresh = 0;
     const n = Math.ceil(r / SURF_CELL);
     for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
       if ((dx * dx + dz * dz) * SURF_CELL * SURF_CELL > r * r) continue;
       const k = this.cell(x + dx * SURF_CELL, z + dz * SURF_CELL);
-      if (k >= 0 && this.smoke[k] !== this.smokeTick) { this.smoke[k] = this.smokeTick; this.smokeCells++; }
+      if (k >= 0 && on[k] !== this.smokeTick) { on[k] = this.smokeTick; fresh++; }
     }
+    return fresh;
   }
   /** nothing further than VERB.fogSight can see into this cell */
   murky(k: number) { return this.fog[k] > 0 || this.smoke[k] === this.smokeTick; }

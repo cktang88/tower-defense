@@ -76,3 +76,15 @@ test('a geared foe says it shrugged a hit off: once a second each, six a tick at
   for (const i of ids) w.hurt(i, 10, 'fire', 0, false, 1);
   assert.equal(cues(), 5);
 });
+test('Anchored: Arcane wounds close on it and mostly on those beside it, until the anchor falls', () => {
+  const w = new World(generateMap(3), 3) as any, put = (x: number, equip: number) => { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1000, 0, equip); w.eX[i] = x; w.eZ[i] = 40; return i; };
+  const anchor = put(0, 6), near = put(2.5, 0), far = put(12, 0);
+  w.countCrowd(0);
+  const loss = (i: number, el: string) => { const h = w.eHp[i]; w.hurt(i, 100, el, 0, false, 1); return h - w.eHp[i]; };
+  const full = loss(far, 'arcane');
+  assert.ok(Math.abs(loss(anchor, 'arcane') / full - (1 - VERB.traitResist)) < 0.01);
+  assert.ok(Math.abs(loss(near, 'arcane') / full - VERB.anchorSoak) < 0.01);
+  assert.ok(loss(anchor, 'fire') > full * 0.9 && loss(near, 'fire') > full * 0.9, 'another element breaks it');
+  w.kill(anchor, 'fire', 0, 0, false); w.countCrowd(0);
+  assert.ok(Math.abs(loss(near, 'arcane') / full - 1) < 0.01);
+});

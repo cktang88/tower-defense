@@ -104,7 +104,7 @@ plain words and names an element that works.
 | Lightning | Insulated | ends the chain |
 | Venom | Plague doctor | cures the sickest foe within 4 m every 3 s |
 | Gravity | Chained | cannot be shoved, but thrown off a ledge it drags everyone within 3 m along |
-| Arcane | Anchored | it and all foes within 4 m cannot be rewound |
+| Arcane | Anchored | time closes Arcane wounds on it, and 60% of those on foes within 4 m; none of them can be rewound. Arcane ignores resistance and armour, so without this it was the one element that won alone |
 | Gold | Tithe-taker | pockets a whole pile without breaking step |
 
 ## Shared rules
