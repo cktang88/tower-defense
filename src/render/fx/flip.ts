@@ -3,6 +3,7 @@
 // light the smoke would catch from the right, above and the front (a.rgb) and from the left, below and behind (b.rgb), how much
 // it covers (a.a) and how hot it is (b.a). So the act's own sun lights the smoke, and the heat is coloured here, per element.
 // A third, small picture says how everything moves until the next frame, which makes 36 frames look like 120.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { jobs, PRI } from '../../perf/scheduler';
@@ -148,7 +149,7 @@ export class FlipPool {
   swell(name: FlipName, x: number, z: number, near: number): boolean {
     const [P, S, , , , T] = this.arrays;
     for (let i = 0; i < this.high; i++) { const o = i * 4;
-      if (Math.floor(T[o + 3]) !== NAMES.indexOf(name) || this.now - P[o + 3] > 0.25 || this.free(i) || Math.hypot(P[o] - x, P[o + 2] - z) > S[o] * near) continue;
+      if (Math.floor(T[o + 3]) !== NAMES.indexOf(name) || this.now - P[o + 3] > 0.25 || this.free(i) || hypot(P[o] - x, P[o + 2] - z) > S[o] * near) continue;
       if (S[o] < FLIPS[name].view * 6.5) { S[o] *= 1.12; this.dirty = true; } return true;
     }
     return false;

@@ -9,6 +9,7 @@
 // Level of detail: the FULL_UNITS units that are biggest on screen get the full set, with the sprite count
 // scaled by the unit's height (a warlord gets more flame points, not bigger ones). Every other unit with a
 // status gets one or two cue sprites while the budget lasts, biggest on screen first come first served.
+import { hypot } from '../fx/hypot';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { noise } from '../fx/noise';
@@ -309,9 +310,10 @@ export class StatusFx {
   readonly rime = new Float32Array(MAX_ENEMIES);
   /** last frame: units given the full set / a cue sprite, sprites written */
   readonly stats = { full: 0, cue: 0, sprites: 0, ms: 0 };
-  private px = new Float32Array(MAX_ENEMIES); private py = new Float32Array(MAX_ENEMIES); private pz = new Float32Array(MAX_ENEMIES);
-  private ph = new Float32Array(MAX_ENEMIES); private pr = new Float32Array(MAX_ENEMIES); private yawA = new Float32Array(MAX_ENEMIES);
-  private score = new Float32Array(MAX_ENEMIES);
+  /** of each unit with a status: x, y (feet + hover), z, rendered height and radius, yaw, and its height over its distance */
+  readonly px = new Float32Array(MAX_ENEMIES); readonly py = new Float32Array(MAX_ENEMIES); readonly pz = new Float32Array(MAX_ENEMIES);
+  readonly ph = new Float32Array(MAX_ENEMIES); readonly pr = new Float32Array(MAX_ENEMIES); readonly yawA = new Float32Array(MAX_ENEMIES);
+  readonly score = new Float32Array(MAX_ENEMIES);
   private cand = new Int32Array(MAX_ENEMIES); private candN = 0;
   private heap = new Int32Array(FULL_UNITS); private heapN = 0;
   private fullAt = new Uint32Array(MAX_ENEMIES); private frame = 0;
@@ -350,8 +352,11 @@ export class StatusFx {
 
   /** a live unit with a status: x, y (feet + hover), z, yaw, rendered height and radius, camera distance */
   consider(i: number, x: number, y: number, z: number, yaw: number, Hh: number, R: number, dist: number): void {
-    this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.yawA[i] = yaw; this.ph[i] = Hh; this.pr[i] = R;
-    const s = (this.score[i] = Hh / Math.max(1, dist));
+    this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.yawA[i] = yaw; this.ph[i] = Hh; this.pr[i] = R; this.score[i] = Hh / Math.max(1, dist); this.take(i);
+  }
+  /** the same for the loop over all foes, which has written px .. score itself: eight fractions as arguments would each be boxed */
+  take(i: number): void {
+    const s = this.score[i];
     this.cand[this.candN++] = i;
     // min-heap of the FULL_UNITS biggest-on-screen units
     const H = this.heap, sc = this.score;
@@ -371,9 +376,26 @@ export class StatusFx {
     }
   }
 
+  /** the signs of the small ones as they were drawn last, in both pools, and their share of the screen */
+  private kept = [new Float32Array(0), new Float32Array(0)]; private keptN = [0, 0]; private keptShare = 0; private keptAt = -1;
+  private keep(k: number, p: InstPool, from: number): void {
+    const n = p.count - from, s = p.stride; if (this.kept[k].length < n * s) this.kept[k] = new Float32Array(p.cap * s);
+    this.kept[k].set(p.data.subarray(from * s, p.count * s)); this.keptN[k] = n;
+  }
+  private again(k: number, p: InstPool): void {
+    const n = this.keptN[k], s = p.stride; if (!n || !p.ensure(p.count + n - 1)) return;
+    p.data.set(this.kept[k].subarray(0, n * s), p.count * s); p.count += n;
+  }
+
   end(v: HordeView, time: number): void {
     const t0 = performance.now();
     for (let k = 0; k < this.heapN; k++) { this.fullAt[this.heap[k]] = this.frame; this.emit(v, this.heap[k], time, true); this.stats.full++; } // the big ones never lose out to the cap
+    const P = this.pool, Q = this.boil.pool;
+    // the small ones are written every other frame and shown twice: in a sixtieth of a second none of them walks a pixel
+    if (this.candN > 150 && time > this.keptAt && time - this.keptAt < 0.025) {
+      this.again(0, P); this.again(1, Q); this.cover.also(this.keptShare); this.keptAt = -1; this.done(t0); return;
+    }
+    const from = P.count, fromQ = Q.count, asked = this.cover.asked;
     // more foes than cues: an even, stable sample of the whole lane carries them, not whoever spawned first
     const share = (CUE_UNITS * 0.95) / Math.max(CUE_UNITS * 0.95, this.candN - this.heapN);
     for (let c = 0; c < this.candN; c++) {
@@ -381,6 +403,10 @@ export class StatusFx {
       if (this.fullAt[i] === this.frame || hash2(i, 3) > share) continue;
       if (this.stats.cue < CUE_UNITS && this.score[i] > 0.015 && this.pool.count < SPRITE_CAP - 64) { this.emit(v, i, time, false); this.stats.cue++; }
     }
+    if (this.candN > 150) { this.keep(0, P, from); this.keep(1, Q, fromQ); this.keptShare = this.cover.asked - asked; this.keptAt = time; } else this.keptAt = -1;
+    this.done(t0);
+  }
+  private done(t0: number): void {
     this.stats.sprites = this.pool.count;
     this.pool.commit(); this.boil.end();
     if (this.boil.pool.count) this.pool.mesh.visible = true;
@@ -389,7 +415,7 @@ export class StatusFx {
 
   private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
     // together they may cover a third of the picture, a twentieth when hundreds are sick; past that the large pieces thin out, but every foe that stands loose keeps one
-    if (WIDE.has(kind)) { const s = seen(x, y, z, Math.sqrt((w * (kind === SFX.ARC ? Math.hypot(dx - x, dy - y, dz - z) : h || w)) / Math.PI)); if (s === 0) return; if (this.first) this.first = false; else if (!this.cover.take(s, seed)) return; }
+    if (WIDE.has(kind)) { const s = seen(x, y, z, Math.sqrt((w * (kind === SFX.ARC ? hypot(dx - x, dy - y, dz - z) : h || w)) / Math.PI)); if (s === 0) return; if (this.first) this.first = false; else if (!this.cover.take(s, seed)) return; }
     const n = this.pool.count;
     if (n >= SPRITE_CAP || !this.pool.ensure(n)) return;
     this.pool.count++;
@@ -456,8 +482,8 @@ export class StatusFx {
         for (let g = 0; g < cn; g++) {
           const hf = full ? 0.1 + 0.86 * rime * ((g + hash2(i, 140 + g)) / cn) : 0.1 + 0.15 * g;
           at(150 + g, hf, 1.05);
-          let dx = pt[0] - x, dz = pt[2] - z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-          const lift = 0.55 + 0.9 * hash2(i, 170 + g), q = 1 / Math.hypot(1, lift), ls = cl * (0.7 + 0.6 * hash2(i, 190 + g));
+          let dx = pt[0] - x, dz = pt[2] - z; const dl = hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+          const lift = 0.55 + 0.9 * hash2(i, 170 + g), q = 1 / hypot(1, lift), ls = cl * (0.7 + 0.6 * hash2(i, 190 + g));
           this.put(SFX.CRYSTAL, pt[0], pt[1], pt[2], sd(150 + g), cw, ls, 1, dx * q, lift * q, dz * q);
         }
         this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(200), Math.max(mn * 2, R * (1.5 + 1.1 * rime)), 0, 0.9, 0, 0, 0, 1);
@@ -496,7 +522,7 @@ export class StatusFx {
       const near = this.score[i] > 0.02, n = Math.round((full ? Math.min(12, 4 + big) : near && rich ? 2 : 1) * wild);
       for (let d = 0; d < n; d++) {
         const h = hash2(i, 430 + d), hf = 0.18 + 0.78 * ((d + hash2(i, 440 + d)) / n); at(430 + d, hf, 1.0);
-        const dx = pt[0] - x, dz = pt[2] - z, q = 1 / (Math.hypot(dx, dz) || 1), r = Math.max(mn * 0.3, (0.15 + Hh * 0.045) * (0.6 + 0.8 * h)) * (0.7 + 0.3 * wild) * (1 + 0.6 * flare) * (h > 0.85 ? 1.5 : 1);
+        const dx = pt[0] - x, dz = pt[2] - z, q = 1 / (hypot(dx, dz) || 1), r = Math.max(mn * 0.3, (0.15 + Hh * 0.045) * (0.6 + 0.8 * h)) * (0.7 + 0.3 * wild) * (1 + 0.6 * flare) * (h > 0.85 ? 1.5 : 1);
         if (r * 2 < mn * 1.7) this.put(SFX.BUBBLE, pt[0] + dx * q * r * 0.5, pt[1] + r * 0.4, pt[2] + dz * q * r * 0.5, sd(430 + d), r, 0.55 + 0.6 * h, 1, dx * q * r * 0.4, r * 0.4, dz * q * r * 0.4);
         else this.boil.add(BOIL.SKIN, pt[0], pt[1], pt[2], r, sd(430 + d), 0.55 + 0.6 * h, 1, dx * q * 0.8, 0.6, dz * q * 0.8);
       }

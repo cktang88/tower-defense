@@ -1,6 +1,7 @@
 // Ground that burns, freezes, poisons, crackles or pulls. However many patches lie on top of each other, the ground looks as if
 // there were one: each spot is drawn by exactly one of them, as strongly as the strongest there, with a pattern that belongs to
 // the world and an edge that runs round all of them together. The land shows through; what stands on it stays brighter than it.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, attribute, cameraPosition, cos, float, floor, fract, int, length, log, max, mix, normalize, positionLocal, pow, sin, textureLoad, ivec2, vertexIndex, instanceIndex,
@@ -57,7 +58,7 @@ export function mergePatches(all: Patch[]): Patch[] {
   }
   if (kept.length > MAX_PATCHES) { kept.sort((a, b) => Number(b.hurts) - Number(a.hurts) || b.r * b.env - a.r * a.env); kept.length = MAX_PATCHES; }
   kept.forEach((p, i) => { p.slot = i; });
-  const depth = (p: Patch, q: Patch): number => p.r + q.r - Math.hypot(p.x - q.x, p.z - q.z);
+  const depth = (p: Patch, q: Patch): number => p.r + q.r - hypot(p.x - q.x, p.z - q.z);
   for (const p of kept) {
     p.near = kept.filter((q) => q !== p && q.kind === p.kind && depth(p, q) > 0);
     if (p.near.length > NEAR_EACH) p.near = p.near.sort((a, b) => depth(p, b) - depth(p, a)).slice(0, NEAR_EACH);
@@ -69,8 +70,8 @@ export function mergePatches(all: Patch[]): Patch[] {
 export function owns(p: Patch, x: number, z: number): boolean { return !p.under && holds(p, x, z) && !p.near.some((q) => q.slot < p.slot && holds(q, x, z)); }
 /** metres to the edge of the merged ground, from inside */
 export function depthIn(p: Patch, x: number, z: number): number {
-  let d = p.r - Math.hypot(x - p.x, z - p.z);
-  for (const q of p.near) d = Math.max(d, q.r - Math.hypot(x - q.x, z - q.z));
+  let d = p.r - hypot(x - p.x, z - p.z);
+  for (const q of p.near) d = Math.max(d, q.r - hypot(x - q.x, z - q.z));
   return d;
 }
 
@@ -98,9 +99,9 @@ export function sites(kept: Patch[], kind: number, cell: number, edge: number, i
 /** leaves out the triangles that lie wholly outside the circle: a fifth of the square, drawn for nothing */
 function trim(g: THREE.BufferGeometry): void {
   const p = g.attributes.position, idx: number[] = [], far = (a: number, b: number): number => { // nearest point of an edge to the middle
-    const ax = p.getX(a), az = p.getZ(a), dx = p.getX(b) - ax, dz = p.getZ(b) - az, u = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * u, az + dz * u);
+    const ax = p.getX(a), az = p.getZ(a), dx = p.getX(b) - ax, dz = p.getZ(b) - az, u = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz))); return hypot(ax + dx * u, az + dz * u);
   };
-  const tri = (a: number, b: number, c: number): void => { const cx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, cz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3; if (Math.min(far(a, b), far(b, c), far(c, a)) * 1.08 < 1 || Math.hypot(cx, cz) < 0.5) idx.push(a, b, c); };
+  const tri = (a: number, b: number, c: number): void => { const cx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, cz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3; if (Math.min(far(a, b), far(b, c), far(c, a)) * 1.08 < 1 || hypot(cx, cz) < 0.5) idx.push(a, b, c); };
   for (let j = 0; j < GRID - 1; j++) for (let i = 0; i < GRID - 1; i++) {
     const a = j * GRID + i, b = a + 1, c = a + GRID, d = c + 1, m = (GRID - 2) / 2;
     if ((i - m) * (j - m) > 0) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); } // the diagonal lies across the way out
@@ -236,7 +237,7 @@ export class PatchRenderer {
   /** a mark that a blast leaves for a while */
   stamp(kind: number, x: number, y: number, z: number, r: number, int: number, life: number): void {
     for (const s of this.stamps) { // the next blast on the same place refreshes it
-      const p = s.patch; if (p.kind !== kind || Math.hypot(p.x - x, p.z - z) > p.r * 0.35 || p.r < r * 0.8) continue;
+      const p = s.patch; if (p.kind !== kind || hypot(p.x - x, p.z - z) > p.r * 0.35 || p.r < r * 0.8) continue;
       s.age = Math.min(s.age, 0.1); s.life = Math.max(s.life, life); s.int = Math.max(s.int, int); return;
     }
     if (this.stamps.length >= 48) this.stamps.shift();

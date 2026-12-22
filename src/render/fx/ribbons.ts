@@ -19,6 +19,8 @@ export class RibbonPool {
   private nv = 0; private ni = 0;
   readonly uTime = uniform(0).setGroup(renderGroup);
   private cam = new THREE.Vector3();
+  /** metres from the start to each point of the strip in hand */
+  private run = new Float64Array(512);
 
   constructor(maxVerts: number) {
     this.maxVerts = maxVerts;
@@ -97,47 +99,32 @@ export class RibbonPool {
    * Append a strip through `n` points (xyz packed in `pts`). width: full width (m) at each point is
    * width * (widths ? widths[i] : 1).
    */
-  strip(pts: Float32Array, n: number, width: number, r: number, g: number, b: number, intensity: number, style: number,
+  strip(pts: Float32Array, n: number, width: number, r: number, g: number, b0: number, intensity: number, style: number,
     widths?: Float32Array) {
-    if (n < 2 || this.nv + n * 2 > this.maxVerts) return;
+    if (n < 2 || this.nv + n * 2 > this.maxVerts || n > this.run.length) return;
     const P = this.pos, U = this.ru, C = this.rc, I = this.idx;
     const cx = this.cam.x, cy = this.cam.y, cz = this.cam.z;
-    let along = 0;
-    let totalLen = 0;
-    for (let i = 1; i < n; i++) {
-      const dx = pts[i * 3] - pts[i * 3 - 3], dy = pts[i * 3 + 1] - pts[i * 3 - 2], dz = pts[i * 3 + 2] - pts[i * 3 - 1];
-      totalLen += Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const D = this.run; let total = 0; D[0] = 0;
+    for (let i = 1, k = 3; i < n; i++, k += 3) {
+      const dx = pts[k] - pts[k - 3], dy = pts[k + 1] - pts[k - 2], dz = pts[k + 2] - pts[k - 1];
+      total += Math.sqrt(dx * dx + dy * dy + dz * dz); D[i] = total;
     }
-    if (totalLen < 1e-4) return;
-    const base = this.nv; let ox = 0, oy = 0, oz = 0;
-    for (let i = 0; i < n; i++) {
-      const px = pts[i * 3], py = pts[i * 3 + 1], pz = pts[i * 3 + 2];
-      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
-      let tx = pts[i1 * 3] - pts[i0 * 3], ty = pts[i1 * 3 + 1] - pts[i0 * 3 + 1], tz = pts[i1 * 3 + 2] - pts[i0 * 3 + 2];
-      const tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      if (i > 0) {
-        const dx = px - pts[i * 3 - 3], dy = py - pts[i * 3 - 2], dz = pz - pts[i * 3 - 1];
-        along += Math.sqrt(dx * dx + dy * dy + dz * dz);
-      }
-      let vx = cx - px, vy = cy - py, vz = cz - pz;
-      const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1; vx /= vl; vy /= vl; vz /= vl;
+    if (total < 1e-4) return;
+    const base = this.nv, half = 0.5 * width; let ox = 0, oy = 0, oz = 0, q = base * 3, w = base * 4;
+    for (let i = 0, k = 0; i < n; i++, k += 3) {
+      const px = pts[k], py = pts[k + 1], pz = pts[k + 2], a = i > 0 ? k - 3 : k, b = i < n - 1 ? k + 3 : k;
+      const tx = pts[b] - pts[a], ty = pts[b + 1] - pts[a + 1], tz = pts[b + 2] - pts[a + 2], vx = cx - px, vy = cy - py, vz = cz - pz;
       // side = tangent x view
       let sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx;
-      const sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
-      const hw = 0.5 * width * (widths ? widths[i] : 1);
       // where a bolt doubles back its side would flip over, and the strip fold into a blade
-      const over = sx * ox + sy * oy + sz * oz < 0 ? -1 : 1; ox = sx = over * sx / sl; oy = sy = over * sy / sl; oz = sz = over * sz / sl;
-      sx *= hw; sy *= hw; sz *= hw;
-      const v = this.nv;
-      P[v * 3] = px - sx; P[v * 3 + 1] = py - sy; P[v * 3 + 2] = pz - sz;
-      P[v * 3 + 3] = px + sx; P[v * 3 + 4] = py + sy; P[v * 3 + 5] = pz + sz;
-      const frac = along / totalLen;
-      U[v * 4] = -1; U[v * 4 + 1] = along; U[v * 4 + 2] = frac; U[v * 4 + 3] = style;
-      U[v * 4 + 4] = 1; U[v * 4 + 5] = along; U[v * 4 + 6] = frac; U[v * 4 + 7] = style;
-      C[v * 4] = r; C[v * 4 + 1] = g; C[v * 4 + 2] = b; C[v * 4 + 3] = intensity;
-      C[v * 4 + 4] = r; C[v * 4 + 5] = g; C[v * 4 + 6] = b; C[v * 4 + 7] = intensity;
-      this.nv += 2;
+      const over = (sx * ox + sy * oy + sz * oz < 0 ? -1 : 1) / (Math.sqrt(sx * sx + sy * sy + sz * sz) || 1); ox = sx *= over; oy = sy *= over; oz = sz *= over;
+      const hw = widths ? half * widths[i] : half; sx *= hw; sy *= hw; sz *= hw;
+      P[q] = px - sx; P[q + 1] = py - sy; P[q + 2] = pz - sz; P[q + 3] = px + sx; P[q + 4] = py + sy; P[q + 5] = pz + sz; q += 6;
+      const along = D[i], frac = along / total;
+      U[w] = -1; U[w + 1] = along; U[w + 2] = frac; U[w + 3] = style; U[w + 4] = 1; U[w + 5] = along; U[w + 6] = frac; U[w + 7] = style;
+      C[w] = r; C[w + 1] = g; C[w + 2] = b0; C[w + 3] = intensity; C[w + 4] = r; C[w + 5] = g; C[w + 6] = b0; C[w + 7] = intensity; w += 8;
     }
+    this.nv += n * 2;
     for (let i = 0; i < n - 1; i++) {
       const a = base + i * 2;
       const k = this.ni;

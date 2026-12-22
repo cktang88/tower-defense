@@ -2,6 +2,7 @@
 // shell (instanced icosphere, TSL fbm, swept back along velocity like a comet) + plasma head sprite + ember /
 // smoke trail particles. Shards: instanced crystal spikes aimed along velocity. Familiars: element wisps (the
 // hounds are in areafx.ts). Mines: lobbed from the launcher lip, then a blinking rune. Lightning bolts also get a flickering jagged ribbon.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
@@ -239,14 +240,14 @@ export class ProjectileRenderer {
       if (!p.active) continue;
       const L = LOOK[p.element];
       const L2 = p.element2 ? LOOK[p.element2] : L;
-      const sp = Math.hypot(p.vx, p.vy, p.vz);
+      const sp = hypot(p.vx, p.vy, p.vz);
       const seed = (i * 0.618) % 1;
       if (p.kind === 'bolt') {
         if (this.trN >= this.trCap) continue;
         const w = Math.max(p.size * 3.2, 0.5);
         // tail: previous position, pushed back so the streak reads at speed
         let dx = p.x - p.px, dy = p.y - p.py, dz = p.z - p.pz;
-        let dl = Math.hypot(dx, dy, dz);
+        let dl = hypot(dx, dy, dz);
         if (dl < 1e-3) { dx = p.vx; dy = p.vy; dz = p.vz; dl = sp || 1; }
         const trail = Math.min(Math.max(sp * 0.07, 1.2), 4.5) * (0.6 + Math.min(p.size, 1) * 1.2);
         const k = 4 * this.trN;
@@ -268,7 +269,7 @@ export class ProjectileRenderer {
         }
         if (st & PSTYLE.SPLIT && this.trN + 2 <= this.trCap) {
           // Fracture: a forked head, two prongs splaying ahead of the shaft
-          let sx = uz, sz = -ux; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+          let sx = uz, sz = -ux; const sl = hypot(sx, sz) || 1; sx /= sl; sz /= sl;
           const fl = Math.max(0.5, trail * 0.3);
           for (const sg of [-1, 1]) {
             const q = 4 * this.trN;
@@ -330,7 +331,7 @@ export class ProjectileRenderer {
           const st = p.style!;
           const q = 4 * this.hlN;
           // tumble forward: axis = velocity x up
-          let ax = p.vz, az = -p.vx; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+          let ax = p.vz, az = -p.vx; const al = hypot(ax, az) || 1; ax /= al; az /= al;
           const splits = (st & (PSTYLE.SPLIT | PSTYLE.EXPLOSIVE)) !== 0;
           // Fracture / Detonator shells crack open on the way down: seams widen and blaze before they burst
           const crack = splits ? Math.min(1, Math.max(0, -p.vy / 12)) : 0;
@@ -358,7 +359,7 @@ export class ProjectileRenderer {
           sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.0, SPR.LENS, 0, 1, seed);
           // inward streaks: things fall into it
           if (Math.random() < 0.9 * tb) {
-            const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1, al = Math.hypot(ax, ay, az) || 1;
+            const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1, al = hypot(ax, ay, az) || 1;
             const r = R * 3.5, life = 0.25;
             const spd = r / life * 1.2;
             add.emit(p.x + ax / al * r, p.y + ay / al * r, p.z + az / al * r, -ax / al * spd + p.vx, -ay / al * spd + p.vy, -az / al * spd + p.vz, life, 0.12, 0.03, 0, 0.5, L.edge[0], L.edge[1], L.edge[2], 1.3, ADD.STREAK, 0.04);

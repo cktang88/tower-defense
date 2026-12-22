@@ -1,6 +1,7 @@
 // Where next wave's flyers will pass. They leave the rift and cut straight to the gate, ignoring the road, so a
 // defence that covers every bend can still have nothing under them. One smooth arc per road that brings flyers, high
 // enough to clear every hill; render/routes draws it as winged signs in the air with their shadows on the ground.
+import { hypot } from './hypot';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { FORTRESS, floorAt, roadAt, type MapData } from '../../sim/map';
 import type { WavePlan } from '../../sim/waves';
@@ -17,7 +18,7 @@ export function flightLines(map: MapData, plan: Pick<WavePlan, 'lanes'>): Flight
     const road = map.paths[l.path];
     if (!road || !l.fliers) continue;
     const I = l.fliers >= l.bodies * 0.5 ? 1 : 0.45;
-    const { x, z } = road.spawn, d = Math.hypot(gx - x, gz - z), n = Math.floor((d - FORTRESS.r) / STEP), F = (n * STEP) / d;
+    const { x, z } = road.spawn, d = hypot(gx - x, gz - z), n = Math.floor((d - FORTRESS.r) / STEP), F = (n * STEP) / d;
     const ground = (f: number) => Math.max(floorAt(map, x + (gx - x) * f, z + (gz - z) * f), 0.5);
     // the lowest arc that keeps the flyers' own height above both ends and clears every hill on the way
     const y0 = ground(0.03) + ALT, y1 = ground(F) + ALT, bow = (f: number) => Math.sin((Math.PI * Math.min(f, F)) / F);

@@ -1,6 +1,7 @@
 // The plates of the Spring Plate on the road: an iron-shod timber plate on a hinge, two steel coils under its free end that stand up when it goes off,
 // the bed it lies in, and the timber channel with the chain that joins it to its tower. Every part is one instanced mesh for all plates.
 // Dust and splinters go through the shared particle pools (FxRenderer.plateAct).
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Plate } from '../../sim/spring';
@@ -134,7 +135,7 @@ export class PlateFx {
       }
     };
     const link = (x: number, y: number, z: number, p: Plate) => {
-      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, from = 1.2, to = d - p.half * 1.08, len = to - from, k = Math.max(1, Math.round(len));
+      const dx = p.x - x, dz = p.z - z, d = hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, from = 1.2, to = d - p.half * 1.08, len = to - from, k = Math.max(1, Math.round(len));
       if (len < 0.4) return;
       const high = (f: number) => { const g = ground(x + ux * f, z + uz * f), l = y + (p.y - y) * (f / d); return Math.max(l - 1.5, Math.abs(g - l) < 1.5 ? g : l) + 0.04; };
       for (let i = 0; i < k && r < RAILS; i++) {

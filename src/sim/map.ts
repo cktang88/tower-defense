@@ -647,6 +647,19 @@ export function pathPoint(p: Path, s: number, out: { x: number; z: number; tx: n
  * Gives bit-identical results to pathPoint; skips the binary search when the walker is
  * still on (or just past) its previous segment. Returns the segment index to pass next time.
  */
+/** pathPointHint for the loop over all foes: reads the distance from T[4] and writes x, z, tx, tz to T[0..3], so that no number is boxed on the way */
+export function pathAt(p: Path, T: Float64Array, hint: number): number {
+  const cum = p.cum, n = cum.length, pts = p.pts, s = clamp(T[4], 0, p.length);
+  let lo = -1;
+  if (hint >= 0 && hint <= n - 2 && cum[hint] <= s) {
+    if (hint === n - 2 || cum[hint + 1] > s) lo = hint;
+    else if (hint + 1 === n - 2 || (hint + 2 <= n - 2 && cum[hint + 2] > s)) lo = hint + 1;
+  }
+  if (lo < 0) { lo = 0; let hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= s) lo = mid; else hi = mid; } }
+  const at = lo * 2, ax = pts[at], az = pts[at + 1], dx = pts[at + 2] - ax, dz = pts[at + 3] - az, t = (s - cum[lo]) / (cum[lo + 1] - cum[lo] || 1), tl = hypot2(dx, dz) || 1;
+  T[0] = ax + dx * t; T[1] = az + dz * t; T[2] = dx / tl; T[3] = dz / tl;
+  return lo;
+}
 export function pathPointHint(p: Path, s: number, out: { x: number; z: number; tx: number; tz: number }, hint: number): number {
   const cum = p.cum, n = cum.length;
   s = clamp(s, 0, p.length);

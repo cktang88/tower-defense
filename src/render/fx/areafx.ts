@@ -8,6 +8,7 @@
 // - mods on any of them: orbit = crystals circling the crown, vortex = a dark swirling core.
 // Emitter points come from src/sim/muzzles-area.ts. All additive sprites go through the shared pools
 // (addGain budget, sprite cap); boss proximity dims them like every other burst.
+import { hypot } from './hypot';
 import { roomFor } from '../instances';
 import * as THREE from 'three/webgpu';
 import type { Projectile, Tower } from '../../sim/types';
@@ -130,7 +131,7 @@ export class AreaTowerFx {
       const S0 = Math.max(0.9, p.size * 2.4) * (giant ? 0.85 : 1); // Colossus already doubles p.size
       const n = twins ? 2 : 1;
       const yaw = Math.atan2(p.vx, p.vz);
-      const sp = Math.hypot(p.vx, p.vz);
+      const sp = hypot(p.vx, p.vz);
       const gy = this.ground ? this.ground(p.x, p.z) : p.y - 1;
       // step out of the door: grow from the doorway over the first 0.3 s
       const emerge = Math.min(1, 0.35 + p.age / 0.3 * 0.65);

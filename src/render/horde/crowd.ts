@@ -7,6 +7,8 @@ export class CrowdGrid {
   private k(x: number, z: number) { return Math.min(N - 1, Math.max(0, Math.floor((z + HALF) / CELL))) * N + Math.min(N - 1, Math.max(0, Math.floor((x + HALF) / CELL))); }
   begin() { const t = this.last; this.last = this.cur; this.cur = t; t.fill(0); }
   add(x: number, z: number) { this.cur[this.k(x, z)]++; }
+  /** the one whose place starts at A[o] */
+  addFrom(A: Float32Array, o: number) { this.cur[this.k(A[o], A[o + 2])]++; }
   /** foes in this spot's 4 x 4 m cell last frame, itself included */
   at(x: number, z: number) { return this.last[this.k(x, z)]; }
   /** the same, reaching over cell borders: the most crowded of the four corners 2 m away */

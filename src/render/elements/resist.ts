@@ -4,6 +4,7 @@
 //
 // The sim may send six a tick. A lane needs a handful to make the point, so a cue starts at most every START_GAP
 // seconds, picked at random from what is in view, with ROOM metres round it, and never more than RESIST_CAP at once.
+import { hypot } from '../fx/hypot';
 import * as THREE from 'three/webgpu';
 import type { FxEvent } from '../../sim/types';
 import type { ElementId } from '../../sim/components';
@@ -56,7 +57,7 @@ export class Resists {
       if (c.t >= LIFE) continue;
       const i = c.foe;
       if (i >= 0 && w.eAlive[i] && w.eSerial[i] === c.serial) { c.x = drawnX(w, i); c.y = w.eY[i] + top(w, i); c.z = drawnZ(w, i); } // walks with its foe
-      const s = 3.5 * Math.min(1.6, Math.max(0.5, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) / 62));
+      const s = 3.5 * Math.min(1.6, Math.max(0.5, hypot(c.x - p.x, c.y - p.y, c.z - p.z) / 62));
       this.marks.add(MARK.RESIST, c.x, c.y + s * 0.38, c.z, c.el, s, s, 1, c.r, c.g, c.b, c.t / LIFE);
     }
   }

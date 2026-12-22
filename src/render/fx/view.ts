@@ -1,5 +1,6 @@
 // What of an effect is worth drawing: in view, larger than a pixel or two, and within the share of the screen that its layer
 // may cover. Shared by all effect pools; FxRenderer sets the camera once a frame.
+import { hypot } from './hypot';
 import type * as THREE from 'three/webgpu';
 import { ViewCull } from '../horde/cull';
 
@@ -28,7 +29,7 @@ export function seen(x: number, y: number, z: number, r: number): number {
 }
 
 /** height on screen of something s metres tall, in pixels of a 720 line picture */
-export function tall(x: number, y: number, z: number, s: number): number { return on ? (s * k * 360) / Math.max(1, Math.hypot(x - cx, y - cy, z - cz)) : 999; }
+export function tall(x: number, y: number, z: number, s: number): number { return on ? (s * k * 360) / Math.max(1, hypot(x - cx, y - cy, z - cz)) : 999; }
 
 /**
  * A layer's share of the screen. When last frame asked for more than `cap` screens, pieces are left out by their own seed,
@@ -38,6 +39,9 @@ export class Cover {
   private want = 0; private keep = 1;
   constructor(public cap: number) {}
   begin(): void { const k0 = this.want > this.cap ? this.cap / this.want : 1; this.keep += (k0 - this.keep) * (k0 < this.keep ? 0.5 : 0.05); this.want = 0; }
+  /** share asked for so far this frame; and more of it, for pieces that are shown again as they were */
+  get asked(): number { return this.want; }
+  also(share: number): void { this.want += share; }
   /** false: over budget */
   take(share: number, seed: number): boolean {
     this.want += share;

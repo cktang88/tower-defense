@@ -9,7 +9,7 @@ import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './ene
 import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
-import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
+import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathAt, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, type MuzzleSpec } from './muzzles';
@@ -431,7 +431,7 @@ export class World implements HordeView {
   constructor(map: MapData, seed = 1) {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
-    asFractions(this as unknown as Record<string, number>, 'time', 'gold', 'spawnClock', 'histClock', 'coinScan', 'leadX', 'leadZ', 'steer', 'cover', 'share', 'lump', 'siege', 'waveGoldMul', 'goalX', 'goalZ');
+    asFractions(this as unknown as Record<string, number>, 'time', 'gold', 'spawnClock', 'histClock', 'coinScan', 'leadX', 'leadZ', 'steer', 'cover', 'share', 'lump', 'siege', 'waveGoldMul');
     asFractions(this.stats, 'damage', 'biggestHit', 'goldEarned');
     this.surface = new Surface(map);
     this.led = new Ledger(map.paths.length);
@@ -608,7 +608,7 @@ export class World implements HordeView {
   }
 
   private stride(i: number, def: (typeof ENEMY_TYPES)[number], dt: number) {
-    const map = this.map, P = this.tmpP;
+    const map = this.map, T = this.lane;
     const { eAnim, eBack, eChill, eGround, eLane, eLimp, eLure, ePanic, ePath, eS, eSegA, eShoved, eSpeed, eVx, eVz, eX, eYaw, eZ } = this;
     const aff = this.eAffix[i], slow = Math.min(0.65, eChill[i] * 0.13) * slowFelt(def.kind, aff) * (def.kind === 'boss' ? 1 : 1 - this.big * this.run / 2);
     let spd = eSpeed[i] * (1 - slow) * (eGround[i] > 0 ? 0.5 : 1) * (eLimp[i] > 0 ? 1 - TRIAL.limp * slowFelt(def.kind, aff) : 1) * (1 + this.run * (def.kind === 'boss' ? HURRY_BOSS * this.big : 0.8 + (HURRY - 0.8) * this.big)); // a dragged-down flyer trudges
@@ -618,28 +618,28 @@ export class World implements HordeView {
       tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
     } else {
       const p = map.paths[ePath[i]];
-      eSegA[i] = pathPointHint(p, eS[i] + 3.5, P, eSegA[i]);
-      tx = P.x - P.tz * eLane[i];
-      tz = P.z + P.tx * eLane[i];
+      T[4] = eS[i] + 3.5; eSegA[i] = pathAt(p, T, eSegA[i]);
+      tx = T[0] - T[3] * eLane[i];
+      tz = T[1] + T[2] * eLane[i];
       // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
       const ahead = hypot2(tx - eX[i], tz - eZ[i]);
       if (ahead < 3 && !(ePanic[i] > 0 && eBack[i])) eS[i] = Math.min(p.length, eS[i] + 3.5 - ahead);
       // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
       else if (map.over !== null && ahead > 5 && ahead < 9 && eShoved[i] <= 0 && ePanic[i] <= 0) {
-        const lag = (tx - eX[i]) * P.tx + (tz - eZ[i]) * P.tz - 5; // along the road only: one who stands beside it is not behind
+        const lag = (tx - eX[i]) * T[2] + (tz - eZ[i]) * T[3] - 5; // along the road only: one who stands beside it is not behind
         if (lag > 0) eS[i] = Math.max(0, eS[i] - Math.min(lag, 0.5) * spd * dt);
       }
       if (this.barricades.length > 0 || this.posts.length > 0 || this.anyBridgeDown || this.strata.on || (def.mass >= 8 && this.towers.length > 0) || eLure[i] >= 0 || ePanic[i] > 0) {
-        this.goalX = tx; this.goalZ = tz;
+        T[5] = tx; T[6] = tz;
         if (this.waylaid(i, def, dt, p)) return;
-        tx = this.goalX; tz = this.goalZ;
+        tx = T[5]; tz = T[6];
       }
     }
     let dx = tx - eX[i], dz = tz - eZ[i];
     const dl = hypot2(dx, dz) || 1;
     dx /= dl; dz /= dl;
     this.steer = 5;
-    if (this.groundLive) spd *= this.groundMarch(i, def, dt, dx, dz);
+    if (this.groundLive) { T[5] = dx; T[6] = dz; this.groundMarch(i, def, dt); spd *= T[7]; }
     const k = Math.min(1, dt * this.steer);
     eVx[i] += (dx * spd - eVx[i]) * k;
     eVz[i] += (dz * spd - eVz[i]) * k;
@@ -653,30 +653,33 @@ export class World implements HordeView {
       while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; // the short way round
       eYaw[i] += d * Math.min(1, dt * 8);
     }
-    if (ePath[i] < 0) this.glide(i, def, dt); else this.tread(i, dt, mx, mz, moved);
+    if (ePath[i] < 0) this.glide(i, def, dt); else { T[5] = mx; T[6] = mz; T[7] = moved; this.tread(i, dt); }
   }
 
-  /** where a foe on the road wants to go, changed by what happens to it on the way */
-  private goalX = 0; private goalZ = 0;
+  /**
+   * Numbers handed from one part of a foe's step to the next; as arguments each would be boxed, thousands of times a step.
+   * 0..3: a place on its road and the way the road runs there, 4: metres along it, 5 and 6: where it wants to go, the way it goes, or how far it went, 7: a factor or a length
+   */
+  private readonly lane = new Float64Array(8);
   /** what may hold a foe up or lead it off its road; true: it goes nowhere this step */
   private waylaid(i: number, def: (typeof ENEMY_TYPES)[number], dt: number, p: MapData['paths'][number]): boolean {
-    const P = this.tmpP;
+    const P = this.tmpP, T = this.lane;
     const { eBuried, eLure, ePanic, eS, eStuck, eVx, eVz, eX, eZ } = this;
     if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !eBuried[i] && this.enemyBlocked(i, def, dt)) return true;
     if (this.strata.on && this.strata.hold(i, def, dt)) return true;
     if (eLure[i] >= 0) {
       const at = this.chaseCoins(i, dt);
       if (at === 2) return true; // looting
-      if (at === 1) { const pl = this.piles[eLure[i]]; this.goalX = pl.x; this.goalZ = pl.z; eStuck[i] = 0; }
+      if (at === 1) { const pl = this.piles[eLure[i]]; T[5] = pl.x; T[6] = pl.z; eStuck[i] = 0; }
     } else if (ePanic[i] > 0) {
       // bolt back the way it came, off to one side
       ePanic[i] -= dt; eStuck[i] = 0;
       pathPoint(p, Math.max(0, eS[i] - 3), P);
       const side = i & 1 ? 3 : -3;
-      this.goalX = P.x - P.tz * side; this.goalZ = P.z + P.tx * side;
+      T[5] = P.x - P.tz * side; T[6] = P.z + P.tx * side;
     }
     if (this.anyBridgeDown) {
-      const bt = this.bridgeAt(this.goalX, this.goalZ);
+      const bt = this.bridgeAt(T[5], T[6]);
       if (bt >= 0 && this.bridgeDown[bt] > 0 && this.bridgeAt(eX[i], eZ[i]) < 0) {
         // the span ahead is gone: mill about at the edge (horde compression)
         eVx[i] *= 0.8; eVz[i] *= 0.8; eStuck[i] = 0;
@@ -699,12 +702,12 @@ export class World implements HordeView {
     if (hypot2(eX[i] - FORTRESS.x, eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); }
   }
 
-  private tread(i: number, dt: number, mx: number, mz: number, moved: number) {
-    const map = this.map, P = this.tmpP;
+  private tread(i: number, dt: number) {
+    const map = this.map, T = this.lane, moved = T[7];
     const { eAir, eBack, eBestS, eLane, eLvl, ePanic, ePath, eS, eSegB, eShoved, eStuck, eVy, eX, eY, eZ } = this;
     const p = map.paths[ePath[i]];
-    eSegB[i] = pathPointHint(p, eS[i], P, eSegB[i]);
-    const on = Math.max(eShoved[i] > 0 || ePanic[i] > 0 ? -moved : -0.5 * moved, mx * P.tx + mz * P.tz);
+    T[4] = eS[i]; eSegB[i] = pathAt(p, T, eSegB[i]);
+    const on = Math.max(eShoved[i] > 0 || ePanic[i] > 0 ? -moved : -0.5 * moved, T[5] * T[2] + T[6] * T[3]);
     eS[i] = Math.max(0, eS[i] + (ePanic[i] > 0 && eBack[i] ? Math.min(0, on) : on));
     if (eShoved[i] > 0) { eShoved[i] -= dt; eStuck[i] = 0; }
     if ((eShoved[i] > 0 || ePanic[i] > 0) && eS[i] < eBestS[i]) eBestS[i] = eS[i];
@@ -1811,20 +1814,21 @@ export class World implements HordeView {
   private fearless(i: number, def: (typeof ENEMY_TYPES)[number]) { return def.mass >= 6 || this.eTrait[i] === TRAIT_WET || !!def.undead; }
 
   /** how the ground changes the march: momentum on ice, groping in fog, balking at fire, squeezing past statues */
-  private groundMarch(i: number, def: (typeof ENEMY_TYPES)[number], dt: number, dx: number, dz: number): number {
+  private groundMarch(i: number, def: (typeof ENEMY_TYPES)[number], dt: number): void {
+    const T = this.lane, dx = T[5], dz = T[6]; T[7] = 1;
     const k = this.eCell[i];
-    if (k < 0) return 1;
+    if (k < 0) return;
     const S = this.surface;
     let mul = 1;
     if (S.fog[k] > 0) mul *= VERB.fogSpeed;
     if (S.kind[k] === SURF.ICE && this.eTrait[i] !== TRAIT_GRIT) { this.steer = def.mass >= 8 ? 3 : 5 * VERB.iceSteer; this.touched(i, 1); }
     const a = S.cell(this.eX[i] + dx * 1.6, this.eZ[i] + dz * 1.6, this.eLvl[i]);
-    if (a < 0 || a === k) { if (this.eNerve[i] > 0) this.eNerve[i] -= dt * 0.5; return mul; }
+    if (a < 0 || a === k) { if (this.eNerve[i] > 0) this.eNerve[i] -= dt * 0.5; T[7] = mul; return; }
     if (S.kind[a] === SURF.FIRE && S.kind[k] !== SURF.FIRE && this.eBurn[i] <= 0 && !this.fearless(i, def)) {
       // stop at the fire line until nerve runs out; the more bodies press behind, the sooner that is
       if (this.eNerve[i] < VERB.nerve / (1 + VERB.press * S.crowd[k]) && this.delay(i, dt)) {
         this.eNerve[i] += dt; this.eStuck[i] = 0; this.touched(i, 0);
-        return 0;
+        T[7] = 0; return;
       }
     } else if (this.eNerve[i] > 0) this.eNerve[i] -= dt * 0.5;
     if (S.statues[a] > 0 && def.mass < 8 && this.ePath[i] >= 0) {
@@ -1833,11 +1837,11 @@ export class World implements HordeView {
       const l = S.cell(ax + rx, az + rz), r = S.cell(ax - rx, az - rz);
       const bl = l < 0 || S.pit[l] > 0 || S.statues[l] > 0 || this.eLane[i] > 2.9, br = r < 0 || S.pit[r] > 0 || S.statues[r] > 0 || this.eLane[i] < -2.9;
       this.eStuck[i] = 0; this.touched(i, 1);
-      if (bl && br) return this.delay(i, dt) ? mul * 0.12 : mul; // walled off: creep
+      if (bl && br) { T[7] = this.delay(i, dt) ? mul * 0.12 : mul; return; } // walled off: creep
       this.eLane[i] = clamp(this.eLane[i] + (bl ? -1 : br ? 1 : this.eLane[i] >= 0 ? 1 : -1) * 4 * dt, -3.2, 3.2);
       mul *= 0.45;
     }
-    return mul;
+    T[7] = mul;
   }
 
   /** a hit marks the cell under its target */

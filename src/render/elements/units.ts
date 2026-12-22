@@ -1,5 +1,6 @@
 // The signs the element verbs hang on single foes. HordeRenderer calls unit() for every live foe it draws, with the
 // exact place, height and yaw it drew it at, so nothing here can drift off a body.
+import { hypot } from '../fx/hypot';
 import type * as THREE from 'three/webgpu';
 import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import { TRAIT_CENSER } from '../../sim/surface';
@@ -88,7 +89,7 @@ export class ElementUnits implements UnitSink {
     const vx = v.eVx?.[i] ?? 0, vz = v.eVz?.[i] ?? 0, thrown = (v.eShoved?.[i] ?? 0) > 0 || (v.eAir[i] && (v.eGrav?.[i] ?? 0) > 0) ? 1 : 0;
     if (thrown !== this.wasShoved[i]) {
       this.wasShoved[i] = thrown;
-      const sp = Math.hypot(vx, vz);
+      const sp = hypot(vx, vz);
       if (thrown && sp > 2 && dist < 130) this.moments.shove(x, y, z, vx / sp, vz / sp, R);
     }
     const mn = dist * 0.0145; // about 13 px at 720p

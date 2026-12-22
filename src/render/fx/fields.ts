@@ -5,6 +5,7 @@
 // (HorizonMaterials.js: photon ring, accretion disc shear/bands, infall streaks; MIT, (c) 2026
 // mohamedachrefelouafi), rewritten in TSL for instancing.
 // Other fields (burn, ice, venom, static, arcane, gold) are composed from the shared pools.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
@@ -409,7 +410,7 @@ export class FieldRenderer {
       // it swells up as it breaks out, then settles
       this.air.disc(KIND[f.kind], f.x, y, f.z, st.patch.r, Math.min(1, f.life / 0.7), 1 + 0.95 * Math.max(0, 1 - (f.maxLife - f.life) / 0.7) + 0.5 * st.pile);
       if (hole || f.kind === 'arcane') { // black holes and rune circles: of several on one place, one is shown
-        const twin = this.shown.some((o) => o.kind === f.kind && o.radius >= R * 0.8 && Math.hypot(o.x - f.x, o.z - f.z) < R * 0.6);
+        const twin = this.shown.some((o) => o.kind === f.kind && o.radius >= R * 0.8 && hypot(o.x - f.x, o.z - f.z) < R * 0.6);
         if (!twin) this.shown.push(f);
         st.show = st.show < 0 ? (twin ? 0 : 1) : Math.max(0, Math.min(1, st.show + (twin ? -4 : 4) * dt));
       }
@@ -473,7 +474,7 @@ export class FieldRenderer {
       };
       // where two kinds of ground meet, something happens between them
       if (f.kind === 'burn' && this.flip?.ready && Math.random() < dt * (this.many ? 0.4 : 2.2) * B) for (const o of fields) {
-        const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? Math.hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
+        const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
         const u = R / (R + o.radius) + (Math.random() - 0.5) * 0.3, x = f.x + (o.x - f.x) * u, z = f.z + (o.z - f.z) * u, s = Math.min(R, o.radius);
         if (o.kind === 'venom') { this.flip.add('fire', x, gy - 0.2, z, s * 0.9 * wild, BILE, 0.5, [0.5, 1, 0.08], 1, 1.1, 0, (Math.random() - 0.5) * 0.4); this.gush(x, gy, z, s * 0.6, 0.3); } // the vapour catches fire, green
         else this.flip.add('puff', x, gy - 0.1, z, s * 1.1 * wild, [0.8, 0.86, 0.9], 0.85, [0.1, 0.12, 0.14], 0, 0.9, 0, (Math.random() - 0.5) * 0.5); // steam shoots up

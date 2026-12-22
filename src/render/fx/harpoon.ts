@@ -1,5 +1,6 @@
 // Harpoons in flight and stuck in their mark. The blow itself is instant in the sim (World.railShot); what flies here
 // takes a tenth of a second and then rides along in the enemy for as long as its armour lies open.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import type { FxEvent } from '../../sim/types';
 import type { RGB } from './palette';
@@ -43,7 +44,7 @@ export class HarpoonFx {
 
   add(e: HarpoonEvent, col: RGB) {
     if (this.list.length >= MOST) this.list.shift();
-    const l = Math.hypot(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) || 1, o = this.out, at = !!this.foeAt?.(e.i, e.serial, o);
+    const l = hypot(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) || 1, o = this.out, at = !!this.foeAt?.(e.i, e.serial, o);
     this.list.push({ on: at, e, age: 0, fly: Math.min(0.14, 0.03 + l / 300), landed: false, loose: -1, ox: at ? e.x1 - o.x : 0, oy: at ? e.y1 - o.y : 0, oz: at ? e.z1 - o.z : 0,
       x: e.x0, y: e.y0, z: e.z0, dx: (e.x1 - e.x0) / l, dy: (e.y1 - e.y0) / l, dz: (e.z1 - e.z0) / l, r: at ? o.r : 0, col });
   }

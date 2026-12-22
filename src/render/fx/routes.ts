@@ -2,6 +2,7 @@
 // light running down them, the spectral fan thrown off a gem when a shot bends, and the preview line while the
 // player drags a route. One instanced draw call of camera-facing strips. Premultiplied blending: the core adds
 // light like the other FX, but a dark rim underneath keeps the line readable on snow, where additive light vanishes.
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import { renderGroup, Fn, attribute, uniform, vec3, vec4, float, exp, mix, max, cameraPosition, normalize, cross, length, abs, pow, fract, positionGeometry, varying } from 'three/tsl';
 import { ss, addGain, rim } from './tslutil';
@@ -108,10 +109,10 @@ export class RouteFx {
     const last = this.lastFlash.get(id);
     if (last !== undefined && time >= last && time - last < (this.budget < 0.5 ? 0.3 : 0.13)) return false;
     this.lastFlash.set(id, time);
-    const ol = Math.hypot(ox, oy, oz) || 1, il = Math.hypot(ix, iy, iz) || 1;
+    const ol = hypot(ox, oy, oz) || 1, il = hypot(ix, iy, iz) || 1;
     const dx = ox / ol, dy = oy / ol, dz = oz / ol;
     // fan in the plane of the way out and the horizontal
-    let sx = -dz, sz = dx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+    let sx = -dz, sz = dx; const sl = hypot(sx, sz) || 1; sx /= sl; sz /= sl;
     const n = this.budget < 0.5 ? 3 : SPECTRUM.length;
     for (let i = 0; i < n; i++) {
       const h = n === 3 ? i * 3 : i;
@@ -138,7 +139,7 @@ export class RouteFx {
         const I = dead ? 0.18 : (lit ? (lit.has(t.id) ? 1.25 : 0.3) : live ? 0.85 : 0.6);
         const y0 = t.y + (prism ? PRISM_LENS_Y : t.muzzleY);
         // start just outside the source's own crown so the line leaves the tower, and end on the gem's near face
-        const dx = L.x - t.x, dy = L.y + PRISM_LENS_Y - y0, dz = L.z - t.z, d = Math.hypot(dx, dy, dz) || 1;
+        const dx = L.x - t.x, dy = L.y + PRISM_LENS_Y - y0, dz = L.z - t.z, d = hypot(dx, dy, dz) || 1;
         const s = Math.min(1.1, d * 0.2) / d, e = Math.min(0.5, d * 0.1) / d;
         this.line(t.x + dx * s, y0 + dy * s, t.z + dz * s, L.x - dx * e, L.y + PRISM_LENS_Y - dy * e, L.z - dz * e, 0.2,
           LOOK[t.recipe.element].body, LOOK[L.recipe.element].body, I, dead ? 0 : live ? 2.4 : 0.55, LINE.ROUTE);

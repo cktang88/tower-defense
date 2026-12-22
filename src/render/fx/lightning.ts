@@ -2,6 +2,7 @@
 // re-rolled every ~50 ms with a random flicker gain, drawn as camera-facing ribbons with a razor core.
 // Branching approach inspired by VFXPlayground2Gen2ThreeJS "Tempest Crown" Lichtenberg growth (MIT,
 // (c) 2026 mohamedachrefelouafi).
+import { hypot } from './hypot';
 import { crowd } from '../horde/crowd';
 import type { RibbonPool } from './ribbons';
 import { RIB } from './ribbons';
@@ -69,12 +70,12 @@ export class LightningSystem {
 
   private build(a: Arc) {
     const dx = a.x1 - a.x0, dy = a.y1 - a.y0, dz = a.z1 - a.z0;
-    const len = Math.hypot(dx, dy, dz) || 1;
+    const len = hypot(dx, dy, dz) || 1;
     const segs = len > 10 ? 32 : len > 4 ? 16 : 8;
     const n = segs + 1;
     const P = a.main;
     // perpendicular basis
-    let px = -dz, py = 0, pz = dx; let pl = Math.hypot(px, py, pz);
+    let px = -dz, py = 0, pz = dx; let pl = hypot(px, py, pz);
     if (pl < 1e-3) { px = 1; py = 0; pz = 0; pl = 1; }
     px /= pl; pz /= pl;
     const qx = (dy * pz - dz * py) / len, qy = (dz * px - dx * pz) / len, qz = (dx * py - dy * px) / len;
@@ -108,7 +109,7 @@ export class LightningSystem {
       // direction: forward + sideways kick
       const s1 = (Math.random() - 0.5) * 1.6, s2 = (Math.random() - 0.5) * 1.6;
       let ux = dx / len + px * s1 + qx * s2, uy = dy / len + py * s1 + qy * s2 - 0.2, uz = dz / len + pz * s1 + qz * s2;
-      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const ul = hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
       const sl = bl / (BP - 1);
       for (let k = 0; k < BP; k++) {
         B[k * 3] = bx; B[k * 3 + 1] = by; B[k * 3 + 2] = bz;

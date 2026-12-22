@@ -1,6 +1,7 @@
 // The short scenes of the verbs: a tower drinking a jolt, a foe torn back in time, a shove, a fresh infection, a caught
 // blow. Each is one to four marks that live well under a second. A new scene next to a fresh one of the same kind is
 // dropped (`gap`), so a mass shove draws a handful of big waves and not two hundred small ones.
+import { hypot } from '../fx/hypot';
 import { MARK, type Marks } from './marks';
 
 interface Moment { kind: number; x: number; y: number; z: number; seed: number; w: number; h: number; k: number; dx: number; dy: number; dz: number; life: number; t: number; grow: number; vx: number; vy: number; vz: number }
@@ -29,7 +30,7 @@ export class Moments {
   }
   /** from where it was struck, back along the road to where it stood */
   rewind(x0: number, y0: number, z0: number, g0: number, x1: number, y1: number, z1: number, g1: number) {
-    const far = Math.hypot(x1 - x0, z1 - z0);
+    const far = hypot(x1 - x0, z1 - z0);
     this.add(MARK.LINK, x0, y0, z0, 0.65, Math.min(3, far * 0.18), 0.75, { dx: x1, dy: y1, dz: z1 });
     this.add(MARK.DIAL, x1, g1 + 0.12, z1, 5.2, 0, 0.95);
     this.add(MARK.DIAL, x0, g0 + 0.11, z0, 4.6, 0, 0.5, { grow: -3.4, k: 0.8 });

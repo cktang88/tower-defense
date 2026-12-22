@@ -1,5 +1,6 @@
 // The stones of the Boulder Cradle on their way: one mesh for all stones, one for the ruts they press into the road.
 // Dust, chips and flames go through the shared particle pools (FxRenderer.stones).
+import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Stone } from '../../sim/boulder';
@@ -20,7 +21,7 @@ const EARTH = srgb(0.17, 0.13, 0.1);
 const axle = new THREE.Vector3(), turn = new THREE.Quaternion();
 /** turns a stone of radius r that moved by dx, dz: about the axle across its way, by the ground it covered, so it never slides */
 export function rollBy(q: THREE.Quaternion, dx: number, dz: number, r: number): void {
-  const d = Math.hypot(dx, dz);
+  const d = hypot(dx, dz);
   if (d > 1e-5 && d < 6) q.premultiply(turn.setFromAxisAngle(axle.set(dz / d, 0, -dx / d), d / r)).normalize();
 }
 
@@ -118,7 +119,7 @@ export class BoulderFx {
       const y = s.y - s.r;
       if (s.lift > 0.4) { l.rut = false; continue; } // in the air it presses nothing
       if (!l.rut) { l.rut = true; l.x = s.x; l.z = s.z; }
-      else { const dx = s.x - l.x, dz = s.z - l.z, d = Math.hypot(dx, dz); if (d >= EACH) { this.press((s.x + l.x) / 2, y, (s.z + l.z) / 2, s.r * 0.95, dx / d, dz / d, d + 2.2, time); l.x = s.x; l.z = s.z; } }
+      else { const dx = s.x - l.x, dz = s.z - l.z, d = hypot(dx, dz); if (d >= EACH) { this.press((s.x + l.x) / 2, y, (s.z + l.z) / 2, s.r * 0.95, dx / d, dz / d, d + 2.2, time); l.x = s.x; l.z = s.z; } }
     }
     for (const id of this.last.keys()) if (!stones.some((s) => s.id === id)) this.last.delete(id);
     for (; on < UNDER && this.rA[on * 4 + 3] !== 0; on++) { this.rA[on * 4 + 3] = 0; this.rB[on * 4 + 2] = 0; for (const a of this.rutAttrs) a.needsUpdate = true; } // no stone, no shadow

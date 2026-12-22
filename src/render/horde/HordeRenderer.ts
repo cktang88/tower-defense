@@ -5,7 +5,7 @@ import type { HordeView } from '../../sim/types';
 import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX, DEATH_WINDOW } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
-import { packLean } from './lean';
+import { leanInto } from './lean';
 import { land } from '../fx/land';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
@@ -472,17 +472,17 @@ export class HordeRenderer {
           this.lodCount[3]++; this.level[i] = 3;
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
           if (!alive) continue;
-          if (m.spec.hover === 0) crowd.add(x, z);
+          if (m.spec.hover === 0) crowd.addFrom(F, f);
           // it stands on a shadow, a wider one from high up: dark under light is what the eye finds first in a far crowd
           if (this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8, hv = m.spec.hover > 0, wide = 1 + 0.35 * Math.min(1, Math.max(0, (dist - 75) / 60));
-            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = jr * sc * (hv ? 1.5 : 2.2) * wide; B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; leanInto(land.map, B, q); B[q + 4] = jr * sc * (hv ? 1.5 : 2.2) * wide; B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
           }
           if (t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8;
-            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; leanInto(land.map, B, q); B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
           }
-          if (st.active(v, i)) st.consider(i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist);
+          if (st.active(v, i)) { st.px[i] = x; st.py[i] = y + m.spec.hover; st.pz[i] = z; st.yawA[i] = yaw; st.ph[i] = Hh; st.pr[i] = jr * sc; st.score[i] = Hh / Math.max(1, dist); st.take(i); }
           if (this.elements) { if (frozen || this.elements.marked?.(v, i)) this.elements.unit(v, i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist); else this.elements.hidden?.(v, i); }
           continue;
         }
@@ -531,7 +531,7 @@ export class HordeRenderer {
       // contact blob
       if (dissolve < 0.9 && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8;
-        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z);
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; leanInto(land.map, B, q);
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
         const ring = !alive ? 0 : t === 7 ? 2 : hov > 0 ? 0 : (aff & AFFIX.champion) ? 1 : (aff & AFFIX.molten) ? 4 : (aff & AFFIX.vampiric) ? 6
           : (aff & AFFIX.frozenSoul) ? 5 : (aff & AFFIX.hasted) ? 7 : 0;
@@ -541,7 +541,7 @@ export class HordeRenderer {
       // shaman: a faint aura ring at its ward radius (6 m, see World shaman ward); shamans walking together share one
       if (alive && t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8;
-        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z);
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; leanInto(land.map, B, q);
         B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
       }
       // warlord telegraph: red ring on the ground where its blows land. Only while it swings; shown all march
@@ -552,10 +552,10 @@ export class HordeRenderer {
         B[q + 4] = R * 1.7 * this.atkW[i]; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
       if (!alive) continue;
-      if (hov === 0) crowd.add(x, z);
+      if (hov === 0) crowd.addFrom(A, o);
       if (st.active(v, i)) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
-        st.consider(i, x, y + hov, z, yaw, Hh, R, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz));
+        st.px[i] = x; st.py[i] = y + hov; st.pz[i] = z; st.yawA[i] = yaw; st.ph[i] = Hh; st.pr[i] = R; st.score[i] = Hh / Math.max(1, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz)); st.take(i);
       }
       this.elements?.unit(v, i, x, y + hov, z, yaw, Hh, R, Math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2));
       if (v.eShield[i] > 0 && (aff & AFFIX.shielded) && this.shield.ensure(this.shield.count)) {

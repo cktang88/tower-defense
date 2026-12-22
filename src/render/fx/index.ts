@@ -2,6 +2,7 @@
 // and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
 import { markQuick } from '../post/ink';
+import { hypot } from './hypot';
 import { Shake } from '../shake';
 import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
@@ -215,7 +216,7 @@ export class FxRenderer {
   private bossDim = (x: number, z: number, r: number) => {
     let k = 1;
     for (let i = 0; i < this.bossN; i++) {
-      const d = Math.hypot(x - this.bossD[i * 4], z - this.bossD[i * 4 + 1]);
+      const d = hypot(x - this.bossD[i * 4], z - this.bossD[i * 4 + 1]);
       const lim = this.bossD[i * 4 + 2] + 2 + r;
       if (d < lim + 3) k = Math.min(k, d <= lim ? 0.35 : 0.35 + 0.65 * (d - lim) / 3);
     }
@@ -403,7 +404,7 @@ export class FxRenderer {
     const cam = this.engine.camera, c = cam.position;
     const v = this.projV.set(x, y, z).project(cam);
     if (v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) return 0; // off-screen bursts cost nothing
-    const d = Math.max(4, Math.hypot(x - c.x, y - c.y, z - c.z));
+    const d = Math.max(4, hypot(x - c.x, y - c.y, z - c.z));
     const rr = Math.min(1, r / (d * this.camTanH)); // radius in half-screen-heights
     return (Math.PI * rr * rr) / (4 * this.camAspect);
   }
@@ -457,7 +458,7 @@ export class FxRenderer {
 
   private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28, turn = 0) {
     // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
-    if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && Math.hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
+    if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
     d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.turn = turn; d.seed = rnd();
   }
@@ -529,8 +530,8 @@ export class FxRenderer {
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
       let dx = rnd() * 2 - 1, dy = rnd() * 2 - 1, dz = rnd() * 2 - 1;
-      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy = dy / l * flat + up; dz /= l;
-      const l2 = Math.hypot(dx, dy, dz) || 1;
+      const l = hypot(dx, dy, dz) || 1; dx /= l; dy = dy / l * flat + up; dz /= l;
+      const l2 = hypot(dx, dy, dz) || 1;
       const sp = sLo + (sHi - sLo) * Math.pow(rnd(), 1.5);
       const k = sp / l2;
       pool.emit(x, y, z, dx * k, dy * k, dz * k, lifeLo + (lifeHi - lifeLo) * rnd(), s0 * (0.6 + 0.8 * rnd()), s1, grav, drag,
@@ -555,7 +556,7 @@ export class FxRenderer {
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
       let dx = rnd() * 2 - 1, dy = rnd() * 2 - 1, dz = rnd() * 2 - 1;
-      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      const l = hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
       const r = r0 * (0.7 + rnd() * 0.5), life = 0.22 + rnd() * 0.12, k = 3;
       const sp = r * k / (1 - Math.exp(-k * life));
       this.add.emit(x + dx * r, y + dy * r, z + dz * r, -dx * sp, -dy * sp, -dz * sp, life, 0.14, 0.04, 0, k, col[0], col[1], col[2], 1.4, ADD.STREAK, 0.05);
@@ -795,7 +796,7 @@ export class FxRenderer {
         const L = LOOK[e.element];
         this.flash(e.x, e.y, e.z, 1.4, 3.6, L.body, 1.7, 0.2, SPR.STAR, 6);
         if (e.element !== e.from) this.flash(e.x, e.y, e.z, 0.8, 3.2, L.accent, 1.1, 0.26, SPR.RING);
-        const l = Math.hypot(e.ox, e.oy, e.oz) || 1;
+        const l = hypot(e.ox, e.oy, e.oz) || 1;
         if (this.level < 2) this.cone(this.add, e.x, e.y, e.z, e.ox / l, e.oy / l, e.oz / l, 4, 0.5, 5, 12, 0.28, 0.16, 0.03, 2, 3, L.body, 1.3, ADD.STREAK, 0.04);
         this.light(e.x, e.y, e.z, L.body, 45, 9, 9);
         return;
@@ -1307,7 +1308,7 @@ export class FxRenderer {
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
       const jx = dx + (rnd() - 0.5) * spread * 2, jy = dy + (rnd() - 0.5) * spread * 2, jz = dz + (rnd() - 0.5) * spread * 2;
-      const l = Math.hypot(jx, jy, jz) || 1, sp = sLo + (sHi - sLo) * rnd();
+      const l = hypot(jx, jy, jz) || 1, sp = sLo + (sHi - sLo) * rnd();
       pool.emit(x, y, z, jx / l * sp, jy / l * sp, jz / l * sp, life * (0.7 + 0.6 * rnd()), s0, s1, grav, drag, col[0], col[1], col[2], pool === this.add ? a * this.iMul : a, mode, stretch);
     }
   }
@@ -1350,7 +1351,7 @@ export class FxRenderer {
           this.smoke(x + dx * 1.2, y + dy * 1.2, z + dz * 1.2, 8, 1.5 * big, PALE, 0.6, 1.2, 2.1); this.smoke(x + dx * 3, y + dy * 3, z + dz * 3, 5, 1.1 * big, PALE, 0.45, 1, 1.7);
           // mortar blast: forward cone of fire, then a smoke ring rolling off the muzzle
           this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.3, 6, 12, 0.22, 0.45 * big, 0.1, -1, 4, L.accent, 1.3, ADD.FLAME);
-          let px = -dz, pz = dx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+          let px = -dz, pz = dx; const pl = hypot(px, pz) || 1; px /= pl; pz /= pl;
           const qx = dy * pz, qy = dz * px - dx * pz, qz = -dy * px; // second ring axis (dir x p)
           const smokeC = el === 'fire' ? L.smoke : C10, puff = this.flip.ready && this.flip.add('puff', x + dx * 0.9 * big, y + (dy * 0.9 - 0.3) * big, z + dz * 0.9 * big, 1.05 * big, POWDER, 0.7, NONE, 0, 1.3, 0.03, (rnd() - 0.5) * 2);
           const n = puff ? 0 : Math.round(10 * Math.max(0.5, this.m));
@@ -1533,7 +1534,7 @@ export class FxRenderer {
         const sx = m.sx, sy = m.sy, sz = m.sz;
         // fall: accelerating straight down the streak; hop: a split fragment arcing out of the crater
         const e = m.hop ? tf : tf * tf;
-        const hopY = m.hop ? 4 * tf * (1 - tf) * (3 + Math.hypot(m.x - sx, m.z - sz) * 0.5) : 0;
+        const hopY = m.hop ? 4 * tf * (1 - tf) * (3 + hypot(m.x - sx, m.z - sz) * 0.5) : 0;
         const p = m.proj;
         p.px = p.x; p.py = p.y; p.pz = p.z;
         p.x = sx + (m.x - sx) * e; p.y = sy + (m.y + m.proj.size - sy) * e + hopY; p.z = sz + (m.z - sz) * e;
@@ -1600,13 +1601,13 @@ export class FxRenderer {
       const w = Math.max(0.4, b.width * 1.8) * (0.8 + 0.3 * I) * this.thin;
       // sinuous core + two helix strands twisting round it
       let ax = b.x1 - b.x0, ay = b.y1 - b.y0, az = b.z1 - b.z0;
-      const len = Math.hypot(ax, ay, az) || 1; ax /= len; ay /= len; az /= len;
+      const len = hypot(ax, ay, az) || 1; ax /= len; ay /= len; az /= len;
       {
         const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, mz = (b.z0 + b.z1) / 2;
         const sh = this.share(mx, my, mz, 1);
         if (sh > 0) this.addCovNext += sh * (len * w * 1.2) / Math.PI * Math.min(1, I);
       }
-      let px = -az, py = 0, pz = ax; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+      let px = -az, py = 0, pz = ax; const pl = hypot(px, pz) || 1; px /= pl; pz /= pl;
       const qx = ay * pz - az * py, qy = az * px - ax * pz, qz = ax * py - ay * px;
       const N = BEAM_PTS, M = this.beamMain, H1 = this.beamH1, H2 = this.beamH2;
       const t = this.time;
@@ -1641,7 +1642,7 @@ export class FxRenderer {
       // impact spray
       const k = i & 255;
       this.beamAcc[k] += dt * 50 * I * this.m;
-      let dx = b.x0 - b.x1, dy = b.y0 - b.y1, dz = b.z0 - b.z1; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      let dx = b.x0 - b.x1, dy = b.y0 - b.y1, dz = b.z0 - b.z1; const dl = hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       while (this.beamAcc[k] >= 1) {
         this.beamAcc[k] -= 1;
         const sp = 4 + rnd() * 8;
