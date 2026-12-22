@@ -144,3 +144,4 @@
 .modal .tabs { flex-wrap: wrap; }
 /* the wave plate yields its corner while a foe is under the glass */
 #ui.inspecting #wavepanel { display: none; }
+@container ui (max-height: 620px) { .insp-wrap { zoom: 0.86; } .insp-portrait { height: 116px; } .insp-vitals { top: 16px; } .insp-vitals .gi { width: 19px; height: 19px; } .insp-body { min-height: 0; max-height: 216px; } .insp-foot .tog { height: 40px; } }
