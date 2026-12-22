@@ -83,6 +83,7 @@ else {
   if (q.get('tip')) setTimeout(() => {
     const el = document.querySelector(q.get('tip')!) as HTMLElement;
     const b = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 }));
     el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 }));
   }, 300);
 }

@@ -1,0 +1,21 @@
+/* Words that explain themselves (src/ui/glossary.ts marks them, src/ui/gloss-tip.ts shows them). The mark is a dotted
+   line in the text's own colour, so it reads wherever the text does: dark plate, slate panel or parchment. */
+.gl { cursor: help; text-decoration: underline dotted color-mix(in srgb, currentColor 70%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-skip-ink: none; border-radius: 3px; }
+.gl:hover, .gl.open { background: #ffffff24; text-decoration-color: currentColor; text-decoration-style: solid; }
+.gl:focus-visible { outline-width: 2px; outline-offset: 1px; box-shadow: none; }
+
+/* the tooltip: the same slab as every other one, a little lighter in structure */
+.wt { position: fixed; z-index: 70; width: max-content; max-width: 300px; padding: 0 2px; font-size: 16px; line-height: 1.32; color: var(--txt, #f6efdf); user-select: none; pointer-events: auto; cursor: default;
+  background: #0f1924; border: 1px solid #5c7288; border-left: 4px solid var(--wc, #8fc4ff); border-radius: 8px; padding: 9px 13px 10px; box-shadow: 0 8px 26px #000c; animation: wt-in 0.09s ease-out; }
+.wt.hidden { display: none; }
+.wt.sub { z-index: 71; }
+.wt.many { max-width: 340px; }
+.wt-h { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; line-height: 1.1; color: #fff; }
+.wt-h .gi { width: 26px; height: 26px; }
+.wt-h small { margin-left: auto; padding-left: 14px; font-size: 14px; font-weight: 500; color: #b9c6d2; white-space: nowrap; }
+.wt p { margin: 5px 0 0; }
+.wt .now { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffffff22; font-weight: 700; color: #ffdc86; }
+.wt.many .one + .one { margin-top: 8px; padding-top: 8px; border-top: 1px solid #ffffff22; }
+.wt.many .wt-h { font-size: 16px; } .wt.many .wt-h .gi { width: 20px; height: 20px; } .wt.many .one { font-size: 15px; }
+@keyframes wt-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .wt { animation: none; } }

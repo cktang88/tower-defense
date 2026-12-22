@@ -11,6 +11,8 @@ import {
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
+import { WordTips } from './gloss-tip';
+import { gloss } from './glossary';
 import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, ELEMENT_GUIDE, REACTIONS, type NetStats } from './forge-explain';
@@ -108,6 +110,8 @@ export class UI {
 
   /** reward-screen juice: reveals, hover tilt, the pick, particles (ui/reward.ts) */
   fx: RewardFX;
+  /** words that explain themselves: ui/glossary.ts marks them, ui/gloss-tip.ts shows them */
+  private words: WordTips;
   private evoSeen = -1;
   private els: Record<string, HTMLElement> = {};
   private champions: { key: string; towers: Tower[] } = { key: '', towers: [] };
@@ -147,6 +151,7 @@ export class UI {
     });
     root.addEventListener('mousemove', (e) => this.onHover(e));
     root.addEventListener('mouseleave', () => this.els.tip.classList.add('hidden'));
+    this.words = new WordTips(root, () => this.game);
     this.fx = new RewardFX(root);
     this.fx.settings = () => game.meta.settings;
     game.on(() => this.render());
@@ -424,6 +429,7 @@ export class UI {
     if (this.evoSeen >= 0 && evos.length > this.evoSeen && st.screen === 'game') for (const id of evos.slice(this.evoSeen)) { const v = EVOLUTIONS.find((e) => e.id === id); if (v) this.fx.evolution(v.name, v.blurb); }
     this.evoSeen = evos.length;
     this.fx.scan();
+    this.words.sync();
   }
 
   /** a newer release is out: its commit (build.ts) */
@@ -899,7 +905,7 @@ export class UI {
     }
     const el = target.closest('[data-tip]') as HTMLElement | null;
     const tip = this.els.tip;
-    if (!el) { tip.classList.add('hidden'); return; }
+    if (!el || el.dataset.tip!.startsWith('kw:')) { tip.classList.add('hidden'); return; } // words: ui/gloss-tip.ts
     const [kind, ...rest] = el.dataset.tip!.split(':');
     const id = rest.join(':');
     let html = '';
@@ -907,7 +913,6 @@ export class UI {
       `<div class="tt-head r${rar}">${ico}<span>${esc(name)}</span></div><div class="tt-type">${type}</div><i class="rule"></i><div class="tt-body">${body}</div>${foot ? `<div class="tt-foot">${foot}</div>` : ''}`;
     if (kind === 'part') { const p = partInfo(id); if (p) html = f?.open ? this.partTipHTML(id) : tt(partIcon(id), p.name, p.rarity, `${CAT_LABEL[partCategory(id)]} rune · ${RAR_NAME[p.rarity]}`, esc(p.blurb), p.cost ? `<i class="coin"></i>${p.cost} gold per use` : ''); }
     if (kind === 'slot' && f?.open) { const m = f.recipe.mods[Number(id)]; if (m) html = this.partTipHTML('mod:' + m, Number(id)); }
-    if (kind === 'kw') { const k = KEYWORDS[id]; if (k) html = `<div class="tt-head r0"><span>${esc(k.name)}</span></div><div class="tt-type">Keyword</div><i class="rule"></i><div class="tt-body">${esc(k.text)}</div>`; }
     if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (!html) html = metaTipHTML(this.game, kind, id, tt);

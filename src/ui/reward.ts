@@ -4,6 +4,7 @@
 // fx.scan() after every render. All particles go to one canvas whose loop runs only while something is alive.
 import './reward.css';
 import type { UiSting } from '../audio';
+import { gloss } from './glossary';
 
 export type Tier = 0 | 1 | 2 | 3;
 export const TIER_NAME = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
@@ -31,6 +32,7 @@ const numbers = (html: string) => html.replace(/(^|\s|\()([+−×-]?\d[\d.,]*(?:
 const gi = (n: string) => `<i class="gi gi-${n}"></i>`;
 
 export function rewardCardHTML(c: RewardCard, i: number): string {
+  const seen = new Set((c.chips ?? []).map((k) => k.tip.replace('kw:', ''))); // a word is marked once a card, and not when a chip explains it
   const chips = c.chips?.length ? `<div class="rw-chips">${c.chips.map((k) => `<span class="rw-kw" data-tip="${esc(k.tip)}">${esc(k.label)}</span>`).join('')}</div>` : '';
   const short = !c.price && !c.chips?.length && c.gain.length < 60;
   return `<div class="rw-card r${c.tier} sc-${c.scene ?? 'forge'}" data-act="${c.act}" data-arg="${c.arg}" data-fly="${esc(c.fly ?? '#adapt')}" style="--n:${i};${c.accent && c.tier < 3 ? `--acc:${c.accent}` : ''}">
@@ -41,10 +43,10 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
       <i class="rw-frame"></i><i class="rw-foil"></i><i class="rw-shine"></i>
       <h3 class="rw-name ${c.name.length > 17 ? 'long' : ''}">${esc(c.name)}</h3>
       <div class="rw-body ${short ? 'short' : ''}">
-        <div class="rw-type">${esc(c.type)}</div>
-        <div class="rw-gain">${gi('level')}<span>${numbers(esc(c.gain))}</span></div>
-        ${c.price ? `<div class="rw-price">${gi('warning')}<span>${numbers(esc(c.price))}</span></div>` : ''}
-        ${c.extra ?? ''}${chips}
+        <div class="rw-type">${gloss(esc(c.type), { seen })}</div>
+        <div class="rw-gain">${gi('level')}<span>${gloss(numbers(esc(c.gain)), { seen })}</span></div>
+        ${c.price ? `<div class="rw-price">${gi('warning')}<span>${gloss(numbers(esc(c.price)), { seen })}</span></div>` : ''}
+        ${gloss(c.extra ?? '', { seen })}${chips}
       </div>
       <div class="rw-rar">${esc(c.rarity ?? TIER_NAME[c.tier])}</div>
       <i class="rw-glare"></i>
