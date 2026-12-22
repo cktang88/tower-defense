@@ -184,8 +184,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const order = [main, ...allRoads.filter((p) => p !== main)];
     const taken = new Set<LaneClass>();
     for (const p of order.slice(0, pattern as number)) {
-      // fliers ignore the road, so before wave 5 they come as the side show, never the main thrust
-      const left = pool.filter((id) => !taken.has(LANE_THEMES[id].cls) && !(id === 'wings' && p === main && n < 5));
+      // fliers ignore the road, so in act 1 they come as the side show, never the main thrust
+      const left = pool.filter((id) => !taken.has(LANE_THEMES[id].cls) && !(id === 'wings' && p === main && act === 1));
       const t = left[Math.floor(rnd() * left.length)];
       laneTheme[p] = t; taken.add(LANE_THEMES[t].cls);
     }
@@ -256,7 +256,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   // the siege column: ogres from act 2, juggernauts from act 3, strung out behind the main thrust. Splash and throws
   // are measured against crowds; these are too heavy to throw and too few to splash, so somebody has to shoot them
   if (n >= 8 && !boss) {
-    const column: [EnemyKind, number][] = [['ogre', Math.round(1 + (n - 8) * 0.9)], ['juggernaut', n >= 13 ? Math.round((n - 10) * 0.35) : 0]];
+    const column: [EnemyKind, number][] = [['ogre', Math.round(1 + (n - 8) * 0.7)], ['juggernaut', n >= 13 ? Math.round((n - 10) * 0.35) : 0]];
     for (const [kind, c] of column) if (c > 0) groups.push({ kind, count: c, affix: 0, path: main, start: duration * 0.3, interval: (duration * 0.5) / c, siege: true });
   }
   // elites: Diablo-style champion packs
