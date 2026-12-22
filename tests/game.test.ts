@@ -142,3 +142,21 @@ test('save at the start of a wave and load: the next wave plays out identically'
   }
   assert.equal(sig(b), sig(g));
 });
+
+test('a save from before a battlefield was rebuilt still loads: its towers step off the new roads, walls that stood on them are paid back', async () => {
+  const { LAYOUTS, canBuild } = await import('../src/sim/map');
+  for (let layout = 0; layout < LAYOUTS.length; layout++) if (LAYOUTS[layout].rev) {
+    localStorage.removeItem(SAVE_KEY);
+    const g = new Game(); g.toast = () => {}; g.newRun(5, { layout }); g.world.gold = 500; g.autosave();
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY)!), p = g.map.paths[0], at = { x: 0, z: 0, tx: 0, tz: 0 };
+    s.rev = 0; s.towers = [];
+    for (const d of [60, 62, 120, 180]) { pathPoint(p, d, at); s.towers.push({ recipe: { delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, x: at.x, z: at.z, level: 3, xp: 0, kills: 7, specs: [] }); }
+    s.barricades = [{ x: 90, z: -90, hp: 100 }];
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    const b = new Game(), said: string[] = []; b.toast = (t: string) => { said.push(t); };
+    assert.ok(b.loadSave(), LAYOUTS[layout].name);
+    assert.equal(b.world.towers.length, 4); assert.ok(b.world.towers.every((t) => t.level === 3 && canBuild(b.map, t.x, t.z)), 'on open ground');
+    for (const t of b.world.towers) for (const o of b.world.towers) if (o !== t) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) > 3.5);
+    assert.equal(b.world.barricades.length, 0); assert.ok(b.world.gold > 500); assert.ok(said.some((t) => /rebuilt/.test(t)));
+  }
+});
