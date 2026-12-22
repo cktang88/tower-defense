@@ -45,7 +45,7 @@ export interface LevelDef {
   /** one more once the Prism is here, and only a Prism fits */
   crystal?: [number, number];
   hearts: number; gold: number; mana?: number;
-  /** the Warlord's ward, as a share of his health (World.bossWard); the first time it is up there is mana to break it */
+  /** the Warlord's ward, as a share of his health (World.bossWard), at most 4: nobody shrugs off more than 80%; the first time it is up there is mana to break it */
   ward?: number;
   /** a smelter pays as if this many waves had been fought before */
   depth?: number;
@@ -262,7 +262,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'warlord', name: 'The Warlord', line: 'He walks slowly, and one step through the gate is the end. Everything you have, at once.', teaches: 'Beat a Warlord with all you have learnt',
-    layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], ward: 6, hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
+    layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], ward: 4, hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
     look: [3, -37, 90], from: [95, 94],
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
@@ -270,7 +270,7 @@ export const LEVELS: LevelDef[] = [
       { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 7.7, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
-      { when: 'ward', text: 'No tower gets through his <b>ward</b>. Meteors break it: press <kbd>Z</kbd>, then click him.', at: '[data-act="power"][data-arg="meteorstorm"]' },
+      { when: 'ward', text: 'His <b>ward</b> soaks up nearly everything. Meteors break it at once: press <kbd>Z</kbd>, then click him.', at: '[data-act="power"][data-arg="meteorstorm"]' },
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },
       { when: 'use:meteorstorm', text: 'Meteors hurt the <b>Warlord</b>. Keep one storm for his ward.', at: '[data-act="power"][data-arg="meteorstorm"]' },
       { when: 'empty', text: 'Everything you have learnt is here. Choose what works <b>together</b>.', at: '[data-act="bp"]' },
@@ -278,7 +278,7 @@ export const LEVELS: LevelDef[] = [
       { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
       { when: 'fight', wave: 3, text: 'At the second mark on his bar the <b>Warlord</b> raises a ward.' },
     ],
-    lost: 'At the second mark the Warlord raises a <b>ward</b>. Only meteors break it: press <kbd>Z</kbd> and click him.',
+    lost: 'At the second mark the Warlord raises a <b>ward</b> that soaks up nearly everything. Meteors break it at once: press <kbd>Z</kbd> and click him.',
     gives: ['meteorstorm', 'keystones', 'slots'],
   },
 ];

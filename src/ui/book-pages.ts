@@ -232,7 +232,7 @@ export const DEFS: Record<string, Def> = {
     armour: { first: 'armor|tough', says: 'Armour stops a share of every tower hit. Click an enemy to see how much.', scene: 't:bolt:fire > f:juggernaut!armour', facts: [...(['orc', 'ogre', 'juggernaut'] as const).map((k): Fact => ['armour', pct(ENEMY_TYPES[ENEMY_INDEX[k]].armor), ENEMY_TYPES[ENEMY_INDEX[k]].name]), ['e-lightning', '0', 'against lightning, burn, poison']], see: 'armor el:lightning part:mod:pierce foe:juggernaut' },
     resist: { first: 'no damage|tower does no damage|tower stopped hurting|resistance|immune|takes no damage|does no damage', says: 'It resists that element, wears gear against it, or its armour stops most of a hit. Click it: it shows which.', scene: 'i:e-fire > f:imp!shield', see: 'gear armour ward inspect' },
     gear: { says: 'Lean on one element and some enemies come dressed against it. Use a second element.', scene: 'i:e-fire > f:orc!shield', facts: [['shield', pct(VERB.traitResist), 'less damage from that element']], see: 'resist target trait:fire trait:frost trait:lightning' },
-    ward: { first: 'shield|glowing shield|bubble|shields|break shield', says: 'Break it with damage. A shaman renews it for everyone near, so kill the shaman first.', scene: 'f:shaman > f:goblin*2!shield', see: 'foe:shaman affix:2 resist' },
+    ward: { first: 'shield|glowing shield|bubble|shields|break shield', says: 'Break it with damage, or at once with meteors. A shaman renews it for everyone near, so kill the shaman first.', scene: 'f:shaman > f:goblin*2!shield', see: 'foe:shaman ab:meteorstorm affix:2 resist' },
     'trait:wall': { scene: 't:cannon:fire > f:orc!shield', see: 'gear rail' },
     'trait:smoke': { scene: 't:beam:fire > f:orc!warning', see: 'gear silent' },
   }),

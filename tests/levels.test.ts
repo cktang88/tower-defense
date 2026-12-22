@@ -85,14 +85,14 @@ test('the Warlord falls to more than one combination, and lightning or frost alo
   assert.ok(!beats(['harpoon:fire'], alone), 'Harpoon Guns alone');
   for (const el of ['lightning', 'frost']) assert.ok(!beats([`bolt:${el}`], alone), el);
 });
-test('the Warlord raises a ward no tower gets through; one meteor breaks it, and there is mana for that', () => {
+test('the Warlord raises a ward that soaks up at most 80%; one meteor breaks it, and there is mana for that', () => {
   const g = newcomer(); unlockEverything(g.meta); g.newRun(1, { level: 'warlord' }); const w = g.world;
   g.world.gold = 1e5; g.placeTower(g.run.blueprints[0], -8, -30); g.run.wave = 2; g.run.steps.push('meteorstorm'); g.run.plan = g.planFor(3, 1); g.startWave();
-  const ward = () => /No tower gets through/.test(coach(g, hand())?.text ?? '');
+  const ward = () => /soaks up/.test(coach(g, hand())?.text ?? '');
   let i = -1; for (let k = 0; k < 900 && i < 0; k++) { g.runSteps(6, STEP); for (let e = 0; e < w.eCount; e++) if (w.eAlive[e] && w.eType[e] === ENEMY_INDEX.boss) i = e; }
   assert.ok(i >= 0); assert.ok(!g.warded()); g.run.mana = 0;
   w.eHp[i] = w.eMaxHp[i] * 0.3; for (let k = 0; k < 20 && !g.warded(); k++) g.runSteps(1, STEP);
-  assert.ok(w.eShield[i] > w.eMaxHp[i] * 5); g.runSteps(1, STEP); assert.ok(g.run.mana >= 100); assert.ok(ward());
+  assert.ok(w.eShield[i] > w.eMaxHp[i] * 3 && w.eShield[i] <= w.eMaxHp[i] * 4); g.runSteps(1, STEP); assert.ok(g.run.mana >= 100); assert.ok(ward());
   g.castAbility(ABILITIES.find((a) => a.id === 'meteorstorm')!, w.eX[i], w.eZ[i]);
   for (let k = 0; k < 400 && g.warded(); k++) g.runSteps(1, STEP);
   assert.ok(!g.warded(), 'broken'); assert.ok(!ward()); g.run.mana = 0; for (let k = 0; k < 10; k++) g.runSteps(1, STEP); assert.ok(g.run.mana < 100, 'given once');
