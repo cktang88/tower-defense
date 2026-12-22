@@ -2,6 +2,7 @@
 // the same fight with and without the rune:
 //   node --import tsx tools/balance/contracts.mts run <out.json> [weapons] [levels] [seeds] [runes]     measure (slow: minutes a weapon)
 //   node --import tsx tools/balance/contracts.mts report <in.json,...> [out.md]                 the table, and what fails its contract
+//   node --import tsx tools/balance/contracts.mts bare tests/bare-towers.json                    what plain towers deal: write it anew after a change that was meant
 //   node --import tsx tools/balance/contracts.mts one <weapon> <rune> [element] [level]         one rune against every enemy
 import { readFileSync, writeFileSync } from 'node:fs';
 import { World } from '../../src/sim/world';
@@ -97,7 +98,9 @@ export function toughness(b: Build, foe: Foe, near: boolean, dies = false, aim =
   }
   return m;
 }
-export const worksOn = (m: ModId, d: DeliveryId) => d !== 'prism' && !INERT[m]?.[d];
+/** the prism has no shot of its own, and the Spring Plate lies on the road and has tests of its role (tests/spring.test.ts) */
+export const WEAPONS = ALL_DELIVERIES.filter((d) => d !== 'prism' && d !== 'spring');
+export const worksOn = (m: ModId, d: DeliveryId) => WEAPONS.includes(d) && !INERT[m]?.[d];
 /** two runes everybody has: many small hits */
 export const COMPANY = (d: DeliveryId, m: ModId): ModId[] => (d === 'nova' || d === 'harpoon' ? ['rapid', 'giant'] : m === 'rapid' ? ['multishot', 'multishot'] : ['rapid', 'multishot']);
 export interface Row { m: ModId; d: DeliveryId; e: ElementId; level: number; company: boolean; foe: Foe; near: boolean; x: number; own: number; hp: number; way: number; kills: number; sd: number }
@@ -144,6 +147,11 @@ export function judge(rows: Row[], m: ModId, d: DeliveryId): Verdict {
   if (geo([alone, beside]) < other * 0.95) fails.push('better against everybody else');
   return { m, d, alone, beside, best, other, way, fails };
 }
+/** what a plain level 1 tower deals in one passage: weapon, enemy, element. tests/bare-towers.test.ts holds these to tests/bare-towers.json */
+export type Bare = Record<string, Partial<Record<Foe, Partial<Record<ElementId, number>>>>>;
+export const bareTower = (d: DeliveryId, foe: 'swarm' | 'juggernaut', e: ElementId) => Math.round([1, 2, 3, 4].reduce((p, k) => p + fight({ d, e, mods: [], level: 1 }, foe, foe === 'swarm' ? 20 : 4, 11 + k).own, 0) / 4);
+export const BARE_FOES = ['swarm', 'juggernaut'] as const;
+
 const n2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : '');
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -152,7 +160,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const company of [false, true]) for (const near of [false, true])
       console.log(`${company ? 'with two' : 'alone'}${near ? ', beside three towers' : ''}`.padEnd(32), ALL_FOES.map((f) => { const g = gain(b as ModId, a as DeliveryId, (c ?? 'fire') as ElementId, Number(d ?? 5), company, f, near, 3, hard, base); return `${f} x${g.x.toFixed(2)}`; }).join('  '));
   } else if (mode === 'run') {
-    const ds = (b && b !== 'all' ? b.split(',') : ALL_DELIVERIES.filter((q) => q !== 'prism')) as DeliveryId[], levels = (c ?? '5').split(',').map(Number), seeds = Number(d ?? 2), rows: Row[] = [];
+    const ds = (b && b !== 'all' ? b.split(',') : WEAPONS) as DeliveryId[], levels = (c ?? '5').split(',').map(Number), seeds = Number(d ?? 2), rows: Row[] = [];
     for (const w of ds) {
       const t0 = Date.now();
       for (const m of ALL_MODS) if (worksOn(m, w) && (!only || only.split(',').includes(m))) for (const e of CONTRACTS[m].elements ?? (['fire', 'arcane'] as ElementId[])) for (const level of levels) for (const company of [false, true])
@@ -170,18 +178,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.log(kind.padEnd(6), id.padEnd(14), v.map(({ f, g }) => `${f} x${g.x.toFixed(2)}${k.gain === 'gold' ? ` gold x${g.gold.toFixed(2)}` : k.gain === 'hold' ? ` way ${g.way.toFixed(1)}m` : ''}`).join('  '));
     }
   } else if (mode === 'bare') { // damage of the plain tower in one passage, every weapon with every element: nothing should be far off its neighbours
-    const es = Object.keys(ELEMENT_INDEX) as ElementId[], foes: Foe[] = ['swarm', 'juggernaut'];
-    console.log('weapon'.padEnd(10), foes.map((f) => f.padEnd(9) + es.map((e) => e.padStart(10)).join('')).join('   '));
-    for (const w of ALL_DELIVERIES) if (w !== 'prism') console.log(w.padEnd(10), foes.map((f) => ' '.repeat(9) + es.map((e) => String(Math.round([1, 2, 3].reduce((p, k) => p + fight({ d: w, e, mods: [], level: 1 }, f, f === 'swarm' ? 8 : 1, 11 + k).own, 0) / 3)).padStart(10)).join('')).join('   '));
+    const es = Object.keys(ELEMENT_INDEX) as ElementId[], out: Bare = {};
+    console.log('weapon'.padEnd(10), BARE_FOES.map((f) => f.padEnd(10) + es.map((e) => e.padStart(10)).join('')).join('   '));
+    for (const w of WEAPONS) {
+      out[w] = Object.fromEntries(BARE_FOES.map((f) => [f, Object.fromEntries(es.map((e) => [e, bareTower(w, f, e)]))]));
+      console.log(w.padEnd(10), BARE_FOES.map((f) => ' '.repeat(10) + es.map((e) => String(out[w][f]![e]).padStart(10)).join('')).join('   '));
+    }
+    if (a) writeFileSync(a, '{\n' + Object.entries(out).map(([w, v]) => `"${w}": ${JSON.stringify(v)}`).join(',\n') + '\n}\n');
   } else if (mode === 'elements') { // each element on each weapon: health lost against the middle of all seven
-    for (const w of ALL_DELIVERIES) if (w !== 'prism') {
+    for (const w of WEAPONS) {
       console.log(w); const t = new Map<Foe, Result[][]>();
       for (const f of ALL_FOES) { const hp = toughness({ d: w, e: 'arcane', mods: [], level: 5 }, f, false); t.set(f, (Object.keys(ELEMENT_INDEX) as ElementId[]).map((e) => [1, 2, 3].map((k) => fight({ d: w, e, mods: [], level: 5 }, f, hp, 11 + k)))); }
       for (const [k, e] of (Object.keys(ELEMENT_INDEX) as ElementId[]).entries()) console.log('  ', e.padEnd(10), ALL_FOES.map((f) => { const all = t.get(f)!, lost = (v: Result[]) => v.reduce((p, r) => p + r.lost, 0) / 3; const mid = all.map(lost).sort((p, q) => p - q)[3], c = ELEMENT_CONTRACTS[e]; return `${c.against.includes(f) ? '*' : c.not.includes(f) ? '!' : ''}${f} ${(lost(all[k]) / Math.max(1e-6, mid)).toFixed(2)}`; }).join('  '));
     }
   } else if (mode === 'report') {
     const rows: Row[] = a.split(',').flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))), out: string[] = [];
-    const ds = ALL_DELIVERIES.filter((q) => rows.some((r) => r.d === q));
+    const ds = WEAPONS.filter((q) => rows.some((r) => r.d === q));
     out.push('# Rune audit', '', 'Written by `tools/balance/contracts.mts`. One tower beside a real road, enemies walking past, the same fight with and without the rune.',
       'A number is how much more of the enemies\u2019 health is lost with the rune: 1.00 = the slot could as well be empty. **Bold** = the enemies its card is for (`tests/rune-contracts.ts`).',
       'Hex and Resonance are measured with three plain towers beside them, the whole group counted.', '',

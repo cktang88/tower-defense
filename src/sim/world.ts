@@ -1579,15 +1579,15 @@ export class World implements HordeView {
     this.eBurn[i] = 0; this.eBleedN[i] = 0; this.eBleedT[i] = 0; this.eBleedPer[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
     // seconds of venom in one blow count towards the tower's limit (spread) as the seconds would have, or the blow would be worth less than they
     const rot = venom ? this.ePaid[i] * this.ePaidT[i] : 0;
-    const weight = t.stats.lone ? 0 : (left - rot + (rot * PLAGUE_COUNTS) / (Math.max(1, this.ePaidT[i]) * (RUNES.catalyst ? TRIAL.kind * kinds : AFFLICT.catalystMul))) / left;
+    const weight = (left - rot + (rot * (t.stats.lone ? 1 : PLAGUE_COUNTS)) / (Math.max(1, this.ePaidT[i]) * (RUNES.catalyst ? TRIAL.kind * kinds : AFFLICT.catalystMul))) / left;
     const x = this.eX[i], y = this.hitY(i), z = this.eZ[i], el = t.recipe.element;
     this.events.push({ t: 'explode', x, y, z, element: el, radius: AFFLICT.catalystR });
     this.nearAt(x, y, z, AFFLICT.catalystR);
     const hits = this.takeQuery();
+    this.lump = weight; // first the one it is for, then whoever stands beside it: the limit thins what comes last
+    const dealt = this.hurt(i, burst, el, t.id, true, 6, true);
     for (const j of hits) if (j !== i) { this.lump = weight; this.hurt(j, burst * AFFLICT.catalystSplash, el, t.id, false, 6, true); }
     this.dropQuery();
-    this.lump = weight;
-    const dealt = this.hurt(i, burst, el, t.id, true, 6, true);
     this.lump = 0;
     if (from >= 0) this.led.combo('cashin', from, this.led.row(t.id), dealt);
     return true;
@@ -3307,8 +3307,10 @@ export class World implements HordeView {
       // ---- motion ----
       const grow = p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1;
       if (p.orbit) {
-        // the ring breathes between 24% and 60% of the range, so it sweeps the disc instead of one thin circle
-        const want = this.effectiveRange(t) * (0.42 + 0.18 * Math.sin(p.age * 2.1 + p.ox));
+        // the ring runs through the enemy the tower aims at, close to the ground, and breathes a little to catch its neighbours;
+        // with nobody there it sweeps the disc between 24% and 60% of the range
+        const reach = this.effectiveRange(t), prey = t.aimTarget ?? -1, on = prey >= 0 && this.eAlive[prey] === 1 && !ENEMY_TYPES[this.eType[prey]].flying, sway = Math.sin(p.age * 2.1 + p.ox);
+        const want = on ? clamp(hypot2(this.eX[prey] - p.ox, this.eZ[prey] - p.oz) + sway * 0.8, 1.5, reach) : reach * (0.42 + 0.18 * sway);
         p.orbitR += Math.max(-dt * 8, Math.min(dt * 8, want - p.orbitR));
         const turn = dt * (14 / Math.max(2, p.orbitR)) * (1 + p.accel * p.age * 0.3);
         p.orbitA += turn;
@@ -3517,16 +3519,23 @@ export class World implements HordeView {
     }
     if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, p.gen, idx);
     if (t.stats.trigger.when === 'hit' && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, p.gen, idx);
-    if (p.dupe && p.kind === 'familiar' && idx >= 0 && (RUNES.mitosis ? p.gen === 0 && p.hitN === 2 : !this.eAlive[idx]) && this.familiarCount < MAX_FAMILIARS) {
-      const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, RUNES.mitosis ? p.gen + 1 : p.gen); // on trial its twin does not split again
-      c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
+    const spent = t.stats.beside < 1 && p.pierce <= 0; // a Longshot's familiar on its last bite has none to share
+    if (p.dupe > 0 && p.kind === 'familiar' && idx >= 0 && !spent && (RUNES.mitosis ? p.gen === 0 && p.hitN === 2 : !this.eAlive[idx]) && this.familiarCount < MAX_FAMILIARS) {
+      const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, RUNES.mitosis ? p.gen + 1 : p.gen);
+      this.pup(c, p, t);
       this.familiarCount++;
     }
-    if (this.relics.twinSouls && !RUNES.twins && p.kind === 'familiar' && idx >= 0 && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS && this.rnd() < 0.5) {
+    if (this.relics.twinSouls && !RUNES.twins && p.dupe >= 0 && p.kind === 'familiar' && idx >= 0 && !spent && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS && this.rnd() < 0.5) {
       const c = this.newProj(t, x, y, z, p.vz, 3, -p.vx, p.gen);
-      c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
+      this.pup(c, p, t);
       this.familiarCount++;
     }
+  }
+
+  /** a familiar split off another, which does not split again itself: when everything it bites dies, two became hundreds. Under a Longshot (`beside`) it shares what bites are left */
+  private pup(c: Proj, p: Proj, t: Tower) {
+    c.kind = 'familiar'; c.life = 10; c.homing = 8;
+    c.pierce = t.stats.beside < 1 ? p.pierce - 1 : 6; c.prey = p.prey; c.preyHp = p.preyHp; c.dupe = -1;
   }
 
   private directHit(t: Tower, idx: number, dmg: number, gen: number, fx: number, fy: number, fz: number, crit = this.rnd() < t.stats.crit, element: ElementId = t.recipe.element, chain = t.stats.chain) {

@@ -24,7 +24,7 @@ const ALL: Foe[] = ['swarm', 'brutes', 'juggernaut', 'boss'];
 export const CONTRACTS: Record<ModId, Contract> = {
   split:      { promise: 'The shot breaks into 3 pieces that hit others near the one it struck.', against: CROWDS, gain: 'own' },
   multishot:  { promise: 'More shots at once: more enemies hit in a crowd.', against: CROWDS, gain: 'own' },
-  pierce:     { promise: 'Runs through a line of enemies and ignores half of armour.', against: ['wall', ...ARMOURED], gain: 'own' },
+  pierce:     { promise: 'Runs through a line of enemies and ignores half of armour.', against: ['wall', ...ARMOURED], gain: 'own', on: { harpoon: ['swarm', 'undead', 'flyers'] } }, // a harpoon ignores all armour already
   bounce:     { promise: 'Jumps on to more enemies nearby, also when they stand apart.', against: CROWDS, gain: 'own' },
   chain:      { promise: 'Every hit arcs to 2 more enemies.', against: CROWDS, gain: 'own' },
   return:     { promise: 'The shot hits again on its way home.', against: ['juggernaut', 'boss', 'swarm'], gain: 'own' },

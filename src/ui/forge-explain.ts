@@ -197,13 +197,13 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more enemies` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra enemies at once${b.own > a.own ? `; each zap hits ${pct(b.damage / a.damage - 1)}` : ''}`  : `Fires +${b.projectiles - a.projectiles} extra shots${b.own > a.own ? ', each at a different enemy' : ' in a fan'}; each shot hits ${pct(b.damage / a.damage - 1)}`, kws: [], num: `+${b.projectiles - a.projectiles}` };
-    case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more enemies before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
+    case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more enemies before they fade, and ignore ${CROWD.lancePierce * 100}% of armour`, kws: [], num: `+${b.pierce - a.pierce}` };
       return { line: `Passes through ${b.pierce - a.pierce} more enemies, keeping ${Math.round(b.keep * 100)}% of its damage after each; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
     case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more enemies before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
       return { line: `Ricochets to ${b.bounce - a.bounce} more enemies, keeping ${Math.round(b.keep * 100)}% of its damage after each`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more enemies`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: `Shots fly back and hit everything again for ${Math.round(HOMEWARD * 100)}% damage`, kws: [] };
-    case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : 'Shots circle the tower for 6s', kws: [] };
+    case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : 'Shots circle the tower for 6s, out where its target is', kws: [] };
     case 'accelerate': return { line: RUNES.ramjet && d !== 'boulder' ? 'Hits land harder the further from the tower' : d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' && !RUNES.ramjet ? ['ramp'] : [] };
     case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +10% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };

@@ -1,6 +1,7 @@
 {
- "note": "Rune audit after the first repairs, with the Sky Anchor and the Warlord aimed at.",
+ "note": "Rune audit for docs/design/rune-audit.md after the repairs to Catalyst, Halo and split-off familiars; and the simple bot on four seeds.",
  "runs": [
+  "tools/balance/contracts.mts run out/boulder.json boulder 1,5,9 4",
   "tools/balance/contracts.mts run out/bolt.json bolt 1,5,9 4",
   "tools/balance/contracts.mts run out/cannon.json cannon 1,5,9 4",
   "tools/balance/contracts.mts run out/beam.json beam 1,5,9 4",
@@ -13,6 +14,10 @@
   "tools/balance/contracts.mts run out/harpoon.json harpoon 1,5,9 4",
   "tools/balance/contracts.mts cards 6",
   "tools/balance/contracts.mts elements",
-  "tools/balance/contracts.mts bare"
+  "tools/balance/contracts.mts bare",
+  "tools/balance/bot.mts 2 smart",
+  "tools/balance/bot.mts 4 smart",
+  "tools/balance/bot.mts 6 smart",
+  "tools/balance/bot.mts 8 smart"
  ]
 }

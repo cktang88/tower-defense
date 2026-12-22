@@ -1,0 +1,11 @@
+{
+"bolt": {"swarm":{"fire":10289,"frost":3114,"lightning":7634,"gravity":11634,"poison":16367,"arcane":5661,"gold":1917},"juggernaut":{"fire":1398,"frost":675,"lightning":2716,"gravity":1133,"poison":8693,"arcane":1602,"gold":545}},
+"cannon": {"swarm":{"fire":12489,"frost":4522,"lightning":7447,"gravity":12392,"poison":15633,"arcane":9400,"gold":4288},"juggernaut":{"fire":3506,"frost":177,"lightning":883,"gravity":327,"poison":3773,"arcane":541,"gold":175}},
+"beam": {"swarm":{"fire":4816,"frost":1464,"lightning":3205,"gravity":3407,"poison":5608,"arcane":2524,"gold":1394},"juggernaut":{"fire":5740,"frost":4972,"lightning":5281,"gravity":6126,"poison":7336,"arcane":6782,"gold":3798}},
+"arc": {"swarm":{"fire":9148,"frost":2519,"lightning":3796,"gravity":5962,"poison":10843,"arcane":5421,"gold":1810},"juggernaut":{"fire":701,"frost":136,"lightning":551,"gravity":220,"poison":1770,"arcane":335,"gold":106}},
+"nova": {"swarm":{"fire":11293,"frost":5115,"lightning":5486,"gravity":9499,"poison":9683,"arcane":12869,"gold":4346},"juggernaut":{"fire":1316,"frost":141,"lightning":591,"gravity":226,"poison":1313,"arcane":356,"gold":112}},
+"mine": {"swarm":{"fire":14900,"frost":2944,"lightning":3987,"gravity":12522,"poison":12766,"arcane":6035,"gold":3050},"juggernaut":{"fire":3572,"frost":205,"lightning":891,"gravity":353,"poison":2500,"arcane":555,"gold":171}},
+"summon": {"swarm":{"fire":4974,"frost":2229,"lightning":2830,"gravity":3346,"poison":5173,"arcane":4282,"gold":1800},"juggernaut":{"fire":1209,"frost":71,"lightning":347,"gravity":139,"poison":1333,"arcane":220,"gold":68}},
+"meteor": {"swarm":{"fire":23811,"frost":11292,"lightning":12322,"gravity":19214,"poison":24721,"arcane":18859,"gold":7532},"juggernaut":{"fire":9182,"frost":226,"lightning":1144,"gravity":438,"poison":5099,"arcane":725,"gold":230}},
+"harpoon": {"swarm":{"fire":6977,"frost":4149,"lightning":5166,"gravity":4968,"poison":4082,"arcane":5212,"gold":3526},"juggernaut":{"fire":9917,"frost":6480,"lightning":9999,"gravity":11764,"poison":8888,"arcane":15207,"gold":6562}}
+}
