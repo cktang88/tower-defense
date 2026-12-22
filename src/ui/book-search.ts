@@ -62,7 +62,8 @@ export function search(query: string, known: (p: Page) => boolean = () => true, 
     const sense = mean.get(e.p.id) ?? 0, exact = asked && e.first.has(asked);
     if (!got && !sense && !exact) continue;
     score = score * (0.35 + 0.65 * (got / Math.max(1, asks.length))) * weight(e.p) + sense * 2.4 + (exact ? 150 : 0);
-    if (e.name === phrase) score += 60; else if (e.name.startsWith(phrase)) score += 14 * weight(e.p);
+    if (e.name === phrase) score += 170; // its own name goes before the obvious word for another page
+    else if (e.name.startsWith(phrase)) score += 14 * weight(e.p);
     out.push({ p: e.p, score });
   }
   out.sort((a, b) => b.score - a.score);

@@ -82,6 +82,11 @@ describe('search', () => {
     const miss = ALL.filter((p) => !search(p.name).slice(0, 3).some((h) => h.p.name === p.name)).map((p) => p.name);
     assert.deepEqual(miss, []);
   });
+  it('puts a weapon, rune, element or monster first when its own name is typed', () => {
+    const things = ALL.filter((p) => /^(part|el|foe):|^(prism|palisade|smelter|militia|harpoon)$/.test(p.id)), wrong = things.filter((p) => search(p.name)[0]?.p.name !== p.name).map((p) => `${p.name}: ${search(p.name)[0]?.p.id}`);
+    assert.ok(things.length > 60); assert.deepEqual(wrong, []);
+    for (const [q, want] of [['boulder', 'part:delivery:meteor'], ['Spring', 'part:delivery:spring'], ['trampoline', 'part:delivery:spring'], ['ghosts', 'foe:wraith'], ['worm', 'foe:burrower']]) assert.equal(search(q)[0]?.p.id, want, q);
+  });
   it('answers a beginner in their own words: the right page comes first for at least 95 in 100, and for all the judge asked', () => {
     const wrong = (set: [string, string][]) => set.filter(([q, want]) => !want.split(' ').includes(search(q)[0]?.p.id ?? '')).map(([q, want]) => `${q}: ${search(q)[0]?.p.id}, not ${want}`);
     assert.deepEqual(wrong(judge), []);

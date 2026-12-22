@@ -14,7 +14,7 @@ import { GOALS, PAGES as SHORT_TALES } from '../game/goals';
 import { LORE, bestiaryRank, homelandOf } from '../game/lore';
 import type { StepId } from '../game/stages';
 import { AFFIX } from '../sim/enemies';
-import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, RUNES, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
+import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, BOULDER_ON, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, RUNES, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
@@ -360,8 +360,20 @@ function build(): Page[] {
     if (cat === 'relic' || cat === 'ks' || cat === 'part') for (const t of termsIn(`${p.says} ${p.more.join(' ')}`)) if (t.startsWith('el:')) p.tags.add(t.slice(3));
     out.push(p);
   }
-  const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:boulder': 'boulder|rock', 'part:delivery:spring': 'spring|springboard|catapult|trap door|flip|plate', 'part:delivery:harpoon': 'harpoon|boss tower', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
-  for (const p of out) if (firsts[p.id]) p.first = firsts[p.id];
+  // the obvious words for a thing, each on one page only: whoever types one of them gets that page first
+  const firsts: Record<string, string> = {
+    'part:delivery:bolt': 'gatling|minigun|machine gun|rapid fire|gun', 'part:delivery:cannon': 'mortar|cannon|artillery|bomb|bombs|splash tower', 'part:delivery:beam': 'lens|laser|beam|ray', 'part:delivery:arc': 'tesla|coil|zap|chain tower',
+    'part:delivery:nova': 'pulse|obelisk|pillar|ring tower', 'part:delivery:mine': 'mines|mine|trap|traps|land mine', 'part:delivery:summon': 'kiln|pet|pets|golem|summoner', 'part:delivery:meteor': `anchor|meteor tower|sky|meteors${BOULDER_ON ? '' : '|boulder|boulders|rock|rocks|rolling stone'}`,
+    'part:delivery:harpoon': 'harpoon|boss tower|spear|crossbow|ballista', 'part:delivery:boulder': 'cradle|boulder|boulders|rock|rocks|rolling stone', 'part:delivery:spring': 'spring|springs|springboard|catapult|trap door|flip|plate|trampoline|launch pad',
+    prism: 'mirror|crystal|glass', smelter: 'gold mine|bank|farm', militia: 'soldiers|army|troops|men', palisade: 'wall|walls|block|fence|barricades',
+    'el:frost': 'frost|ice|cold', 'el:fire': 'fire', 'el:lightning': 'electric|electricity', 'el:gravity': 'pull', 'el:poison': 'poison', 'el:gold': 'midas',
+    'part:mod:multishot': 'multishot|more shots', 'part:mod:pierce': 'lance', 'part:mod:orbit': 'orbit', 'part:mod:explosive': 'explosive|explode', 'part:mod:giant': 'giant shot',
+    'part:mod:longshot': 'sniper|longshot|scope', 'part:mod:vortex': 'vortex', 'part:mod:duplicate': 'duplicate', 'part:mod:resonator': 'resonator',
+    'foe:goblin': 'goblin|goblins', 'foe:orc': 'orc|orcs|brute|brutes', 'foe:skeleton': 'skeleton|skeletons|bones', 'foe:imp': 'imp|imps|bat|bats|demon|demons', 'foe:ogre': 'ogre|ogres|giant|giants|troll', 'foe:shaman': 'shaman|shamans|healer|healers|witch',
+    'foe:burrower': 'burrower|burrowers|worm|worms|digger|mole', 'foe:wraith': 'wraith|wraiths|ghost|ghosts', 'foe:juggernaut': 'juggernaut|juggernauts|tank|ram', 'foe:boss': 'boss|warlord|beat the warlord|last boss|dragon',
+    settings: 'mute', camera: 'pinch|drag|scroll', keys: 'enter|enter key',
+  };
+  for (const p of out) if (firsts[p.id]) p.first = [...new Set([...p.first.split('|').filter(Boolean), ...firsts[p.id].split('|')])].join('|');
   // what works together is found by playing: which exist and when one counts as found comes from the battle itself (sim/combos.ts)
   const list = combos();
   for (const c of list) {
