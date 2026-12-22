@@ -1,5 +1,5 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,foes] [zooms=62] [ages=0.25]
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes] [zooms=62] [ages=0.25]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
 // A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -45,8 +45,8 @@ if (show === 'bursts') {
     still.beams.push({ x0: c.x - 3, y0: c.y + 3, z0: c.z, x1: c.x + 3, y1: c.y + 1, z1: c.z + 1, width: 0.4, element, intensity: 1, src: 0 });
     ev.push({ t: 'arc', x0: e.x - 3, y0: e.y + 3, z0: e.z, x1: e.x + 3, y1: e.y + 1, z1: e.z, element }, { t: 'muzzle', towerId: 1, x: e.x, y: e.y + 2, z: e.z + 2, element, delivery: 'cannon', dx: 1, dy: 0, dz: 0, size: 1.4 });
   });
-} else if (show === 'spells') {
-  (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
+} else if (show.startsWith('spell')) { // spells: all six at once; spell: one
+  (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).slice(0, show === 'spell' ? 1 : 6).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
 } else { // the same foes with and without what afflicts them
   const { HordeRenderer } = await import('../../src/render/horde/index.ts'), { ElementFx } = await import('../../src/render/elements/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
   if (foes) { foes(); return; }
@@ -79,7 +79,7 @@ for (const zoom of zooms.split(',')) for (const show of what.split(',')) {
   step(1 / 60, show === 'foes' ? [] : ev, true);
   for (const age of ages.split(',')) {
     for (; gone < Number(age) - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
-    const full = await shot(show === 'spells' ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
+    const full = await shot(show.startsWith('spell') ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
     for (let i = 0; i < n; i++) { q.data[i] = i % 4 === 3 ? 255 : full[i]; q.data[n + i] = i % 4 === 3 ? 255 : Math.min(255, Math.abs(full[i] - empty[i]) * 20); }
     fs.writeFileSync(`${out}-${show}-${zoom}-${age}.png`, PNG.sync.write(q)); say(`${out}-${show}-${zoom}-${age}.png`);
   }

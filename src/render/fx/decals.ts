@@ -48,7 +48,7 @@ export class DecalPool {
     const room = kind === 'glow' ? dC.x.lessThan(2.5).select(float(PAD), float(1)) : float(1), size = dA.w.mul(room);
     const px = positionLocal.x.mul(size), pz = positionLocal.z.mul(size), at = vec3(dA.x.add(px), dA.y.add(px.mul(dT.x)).add(pz.mul(dT.y)), dA.z.add(pz));
     // brief rings and warnings are drawn a metre nearer than they are, on the same spot of the screen: small bumps do not cut them
-    const near = kind === 'glow' ? dC.x.lessThan(1.5).select(float(1), float(0.25)) : float(0.15);
+    const near = kind === 'glow' ? dC.x.lessThan(1.5).select(float(1), float(0.5)) : float(0.35);
     mat.positionNode = at.add(normalize(cameraPosition.sub(at)).mul(near));
     const t = this.uTime;
     mat.fragmentNode = Fn(() => {
