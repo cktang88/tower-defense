@@ -25,6 +25,7 @@ export interface GuideFrame {
   setting: RouteSetting; /** the board is what the player looks at (no menu, Forge or draft over it) */ open: boolean;
   /** ground point under a free cursor, or null */ at: { x: number; y: number; z: number } | null;
   /** ways round a fork that are closed (World.shut) */ shut: Uint8Array;
+  /** the gates can be swung now (Game.swingGates), at a price */ gate?: { cost: number; swung: boolean; swing: () => void } | null;
   camera: THREE.PerspectiveCamera; dt: number; /** interface size */ zoom: number;
 }
 /** `at`: the places it may stand (x, y, z each); it takes the first that is well in view and stays while that one is */
@@ -107,6 +108,7 @@ export class RouteGuide {
     const open = f.routes.filter((k) => !o.shut[k]).length;
     for (const k of f.routes) {
       const p = o.map.paths[k], s = f.s + 26, seg = pathSeg(p, s);
+      if (o.map.gates && o.gate && o.shut[k] && open > 0) { add('rl-fork rl-gate', o.gate.swung ? 'Shut. Swing back' : `Shut. Send them this way: ${o.gate.cost} gold`, 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road); this.labels[this.labels.length - 1].el.onclick = o.gate.swing; continue; }
       add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? 'Blocked: nobody comes' : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road);
     }
   }
@@ -132,7 +134,7 @@ export class RouteGuide {
     if (o.phase !== this.phase) { this.phase = o.phase; this.flipped = false; this.pinned = -1; }
     const base = o.setting === 'always' || (o.setting === 'build' && o.phase === 'build');
     const on = this.on = o.open && (o.phase === 'build' || o.phase === 'wave') && base !== this.flipped;
-    const shut = o.map.forks.length ? o.shut.join('') : '';
+    const shut = o.map.forks.length ? o.shut.join('') + (o.gate ? o.gate.cost + (o.gate.swung ? 'b' : 'a') : '') : '';
     if (on && (this.shownFor !== o.plan || this.map !== o.map || this.shut !== shut)) {
       this.shownFor = o.plan; this.shut = shut;
       if (this.map !== o.map) { this.map = o.map; this.ready = false; if (this.art) this.art.show.value = 0; }

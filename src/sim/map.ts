@@ -53,6 +53,8 @@ export interface MapData {
   /** how many roads (rifts) there are: paths[0 .. rifts - 1] */
   rifts: number;
   forks: Fork[];
+  /** a gate stands in each way round the forks, one of them shut (World.gate) */
+  gates: boolean;
   /** null on maps where no road crosses above or below another */
   over: Over | null;
   /** of the layout as it was built (an opening level may play an older version of it) */
@@ -165,6 +167,8 @@ export interface LayoutDef {
   roads: Pt[][];
   /** other ways round for a road: the same control points up to the fork and after the join, its own between. They count as one road */
   forks?: { road: number; way: Pt[] }[];
+  /** a gate stands in each way round the fork; one is shut at a time (World.gate) */
+  gates?: boolean;
   /** half width of this map's decks; missing: DECK_HALF */
   deckHalf?: number;
   /** flat-topped knolls to build on, metres above the road bed; a road is cut through them */
@@ -229,6 +233,11 @@ const QUARRY: Hill[] = [
   { x: -13.5, z: 38, h: 7, top: 5, foot: 6, wall: true }, { x: 16, z: 33.5, h: 7, top: 5, foot: 6, squeeze: 0.8, wall: true }, // two benches cut into the wall beside the way out
 ];
 
+// The Two Gates: three rifts, one road, and behind a gatehouse two ways that cross each other twice, a street below and a rampart above
+const HOSTS: Pt[][] = [[[-95, 70], [-76, 74], [-52, 84], [-28, 84], [-9, 78]], [[0, 98], [3, 90], [1, 82]], [[95, 70], [76, 74], [52, 84], [28, 84], [9, 78]]];
+const LOW_WAY: Pt[] = [[0, 72], [0, 65], [-11, 58], [-26, 53], [-33, 43, 0], [-29, 31, -1.5], [-16, 26, -3], [0, 27, -3], [15, 27, -1.5], [23, 20, 0], [25, 4], [24, -10], [14, -20, -1.5], [-2, -20, -3], [-18, -21, -1.5], [-28, -29, 0], [-25, -40], [-11, -46], [0, -52], [0, -58], [0, -66]];
+const HIGH_WAY: Pt[] = [[0, 72], [0, 65], [11, 58, 0], [30, 56, 2], [39, 47, 4], [31, 38, 6], [19, 38, 7.5], [8, 37, 7.5, 1], [-2, 29, 7.5, 1], [-10, 19, 7.5, 1], [-14, 6, 7.5, 1], [-13, -8, 7.5, 1], [-7, -18, 7.5, 1], [2, -27, 7, 1], [13, -29, 5.5], [25, -33, 3], [26, -42, 1], [14, -48, 0], [0, -52], [0, -58], [0, -66]];
+
 export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Three Roads',
@@ -241,15 +250,12 @@ export const LAYOUTS: LayoutDef[] = [
     ],
   },
   {
-    name: 'The Serpent',
-    blurb: 'One long road snakes in deep S-bends from rim to gate; short mountain flanks punish an all-in centre.',
-    jitter: 0.6, hpMul: 0.95,
-    roads: [
-      [[-94, 56], [-82, 40], [-74, 40], [-70, 16], [-72, -6], [-64, -26], [-50, -42], [-24, -48], ...GATE],
-      [[94, 56], [82, 40], [74, 40], [70, 16], [72, -6], [64, -26], [50, -42], [24, -48], ...GATE],
-      [[0, 98], [-6, 90], [-40, 86], [-52, 76], [-40, 68], [0, 70], [40, 68], [52, 58], [40, 50], [10, 48], [-4, 40],
-        [-6, 16], [-4, -8], [12, -14], [36, -16], [42, -24], [32, -32], [-8, -32], [-16, -38], [-10, -45], ...GATE],
-    ],
+    name: 'The Two Gates',
+    blurb: 'One gate stands open, the other is shut, and after every wave they change over. Build where a tower sees both ways.',
+    rev: 1, jitter: 0.2, hpMul: 0.95, sharedRoad: true, deckHalf: 3, gates: true, chasm: { z0: 4, a1: 3 },
+    hills: [{ x: -12, z: 42, h: 7, top: 6, foot: 11, squeeze: 0.8 }, { x: 4, z: -8, h: 7, top: 6, foot: 11 }, { x: -9, z: -32, h: 5, top: 5, foot: 9, squeeze: 0.8 }, { x: 38, z: 27, h: 7, top: 5, foot: 9 }],
+    roads: HOSTS.map((h) => [...h, ...LOW_WAY]),
+    forks: HOSTS.map((h, road) => ({ road, way: [...h, ...HIGH_WAY] })),
   },
   {
     name: 'The Quarry',
@@ -357,7 +363,7 @@ const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.le
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
-  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
+  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, gates: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
   // a smooth per-seed domain warp: shared control points warp identically, so merged trunks stay merged;
   // spawns and the gate approach stay put
@@ -474,7 +480,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;
-  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
+  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
   for (const p of paths) for (let i = 0; i < p.y.length; i++) if (!p.lvl[i]) p.y[i] = heightAt(map, p.pts[i * 2], p.pts[i * 2 + 1]);
   return map;
 }

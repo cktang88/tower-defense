@@ -39,7 +39,7 @@ const TOP: Record<string, BarTip> = {
 function power(g: Game, id: PowerId): BarTip {
   const s = powerState(g, id), p = POWER[id], w = g.world, sp = smelterPlan(g);
   const by: Record<PowerId, [what: string, when: string]> = {
-    barricade: ['A wall across a road that enemies must break down.', `${g.map.forks.length ? 'Where the road forks, one way shut sends the horde down the other. ' : ''}Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
+    barricade: ['A wall across a road that enemies must break down.', `${g.map.gates ? 'It does not open the shut gate: they break through. ' : g.map.forks.length ? 'Where the road forks, one way shut sends the horde down the other. ' : ''}Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
     absorb: ['One tower takes another into itself, with its element and its runes.', 'You see what you gain and lose before you pay.'],

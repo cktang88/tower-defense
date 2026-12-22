@@ -216,6 +216,7 @@ const HAND: Term[] = [
   t('trait:smoke', CENSER_TRAIT.name, 'Censer-bearer|Censer-bearers|censer|censers|smoke|Smoke', 'Gear against far guns', 'warning', C.foe, `An enemy that ${CENSER_TRAIT.text}.`),
   ...(flags.strata ? [t('torch', 'Torch', 'torch|hill of the dead', 'The field', 'e-fire', C.build, 'The dead pile up on the road and slow the living, but legions of undead rise from them. One torch a wave: burn a road clean before the wave, or blow up one hill during it.')] : []),
   t('fork', 'Forked roads', '', 'The field', 'route', C.build, 'Where a road forks, close one way with a barricade and the horde takes the other. Close both, and they break through.'),
+  t('twogates', 'The two gates', '', 'The field', 'route', C.build, 'One way is open, the other shut. After every wave they change over. Between waves you can swing them once more for gold.'),
   t('laststand', 'Last Stand', 'Last Stand', 'The run', 'heart', C.heart, 'Once a run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15 seconds.'),
   ...ENEMY_TYPES.map((d): Term => {
     const w: Record<EnemyKind, string> = { goblin: 'goblin|goblins', orc: 'brute|brutes', skeleton: 'skeleton|skeletons|legionary|legionaries|legion', imp: 'imp|imps', ogre: 'ogre|ogres', burrower: 'burrower|burrowers', shaman: 'shaman|shamans', boss: 'boss|bosses|Warlord|Warlords|Abyssal Warlords', wraith: 'wraith|wraiths', juggernaut: 'juggernaut|juggernauts' };

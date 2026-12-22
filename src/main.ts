@@ -632,6 +632,7 @@ export class App {
     if (!this.settled || !this.env) return; // its shader is made after the title screen
     const st = this.ui.state, g = this.game, f = this.guideFrame, s = g.meta.settings;
     f.map = g.map; f.shut = g.world.shut; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = uiZoom(s);
+    f.gate = g.run.phase === 'build' && g.world.gate >= 0 ? { cost: g.gateCost(), swung: !!g.run.swung, swing: () => this.game.swingGates() } : null;
     f.setting = (s.routes ?? 'build') as RouteSetting;
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
@@ -1024,6 +1025,7 @@ export class App {
     }
     this.updateAim(over);
     this.updateDecks(real);
+    this.env?.setGate(this.game.world.gate);
     const hov = this.towerUnder()?.id ?? null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();

@@ -1290,6 +1290,9 @@ export class World implements HordeView {
   // ---- forks ----
   /** per route: 1 while its way round the fork is closed by a barricade or a fallen bridge */
   shut: Uint8Array;
+  /** on a map with gates: which way round the forks is shut by its gate (index into Fork.routes), -1 without gates */
+  gate = -1;
+  setGate(k: number) { this.gate = this.map.gates ? k : -1; this.closeRoutes(); }
   /** does something of radius r at (x, z) stand across this way round the fork? y NaN: whatever the storey */
   private onWay(f: Fork, k: number, x: number, z: number, y: number, r: number): boolean {
     const m = this.map, p = m.paths[k], end = k === f.routes[0] ? f.s + f.join : p.length - (m.paths[f.routes[0]].length - f.s - f.join);
@@ -1304,6 +1307,7 @@ export class World implements HordeView {
   private closeRoutes() {
     const m = this.map;
     this.shut.fill(0);
+    if (this.gate >= 0) for (const f of m.forks) this.shut[f.routes[this.gate]] = 1;
     for (const f of m.forks) for (const k of f.routes) {
       const crosses = (x: number, z: number, y: number, r: number) => this.onWay(f, k, x, z, y, r);
       if (this.barricades.some((b) => crosses(b.x, b.z, b.y, 3))
@@ -1325,8 +1329,8 @@ export class World implements HordeView {
     if (this.shut[k] === 0) return;
     for (const f of this.map.forks) {
       if (this.eS[i] > f.s || this.eS[i] < f.s - 12 || !f.routes.includes(k)) continue;
-      const to = f.routes.find((r) => this.shut[r] === 0);
-      if (to === undefined) continue;
+      const to = f.routes.find((r) => this.shut[r] === 0) ?? (this.gate >= 0 ? f.routes[1 - this.gate] : undefined); // a shut gate holds, a wall or a gap does not
+      if (to === undefined || to === k) continue;
       this.ePath[i] = to; this.eSegA[i] = this.eSegB[i] = pathSeg(this.map.paths[to], this.eS[i]);
       return;
     }

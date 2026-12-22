@@ -41,6 +41,8 @@ export const MAP_LAYOUTS = LAYOUTS.map((l, id) => ({ id, name: l.name, blurb: l.
 export interface RunState {
   seed: number;
   layout: number; // index into MAP_LAYOUTS (defaults to the seed's own layout)
+  /** the gates were swung by hand since the last wave (Game.swingGates) */
+  swung?: boolean;
   wave: number; // waves completed
   phase: Phase;
   unlocked: Set<string>;
@@ -196,6 +198,7 @@ export class Game {
     this.biome = level?.biome ?? 'barrows';
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined, level?.roads);
     this.world = new World(this.map, seed);
+    this.world.setGate(1);
     this.world.strata.on = flags.strata;
     this.casts = {}; this.lines = {};
     const slow = !everything(this.meta) && !opts.daily; // tools still opening one at a time
@@ -537,6 +540,7 @@ export class Game {
       this.world.surface.setBiome(this.map, this.biome);
       this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic', 2);
     }
+    this.turnGates();
     r.owed.push(r.wave);
     if (!silent) this.nextSpoil();
     if (spoilOf(r.wave) === 'keystone' && !r.level && open(this, 'keystones')) r.keystoneFinds++; // also when the next wave was called early
@@ -956,6 +960,19 @@ export class Game {
     this.emit();
     return true;
   }
+  /** after every wave the gates change over by themselves (maps with `gates`) */
+  private turnGates() { const w = this.world; if (w.gate >= 0) { w.setGate(1 - w.gate); this.run.swung = false; } }
+  /** what it costs to swing them once more before the next wave; swinging back is free and gives the gold back */
+  gateCost() { return Math.round((40 + 8 * this.nextWaveNumber) / 5) * 5; }
+  swingGates(): boolean {
+    const w = this.world, r = this.run, c = this.gateCost();
+    if (w.gate < 0 || r.phase !== 'build') return false;
+    if (!r.swung && w.gold < c) { this.toast('Not enough gold', 'bad'); return false; }
+    if (r.swung) w.gold += c; else w.gold -= c;
+    r.swung = !r.swung; w.setGate(1 - w.gate);
+    this.emit();
+    return true;
+  }
   barricadeCost() { return this.gift('barricade') ? 0 : PRICE.barricade[0] + PRICE.barricade[1] * this.world.barricades.length; }
   barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
   placeBarricade(x: number, z: number, y?: number): boolean {
@@ -1243,7 +1260,7 @@ export class Game {
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
-        champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed, owed: r.owed, spoilWave: r.spoilWave, horde: w.aliveCount ? w.saveHorde() : undefined,
+        champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed, owed: r.owed, spoilWave: r.spoilWave, gate: w.gate, swung: r.swung, horde: w.aliveCount ? w.saveHorde() : undefined,
       }));
     } catch { /* ignore */ }
   }
@@ -1272,6 +1289,7 @@ export class Game {
     const keep = (list: { x: number; z: number }[] = [], kept: unknown[] = [], ok: (x: number, z: number) => boolean, pay: number) => {
       for (let k = list.length - 1; k >= 0; k--) if (!ok(list[k].x, list[k].z)) { list.splice(k, 1); kept.splice(k, 1); w.gold += pay; moved++; }
     };
+    for (const h of s.horde ?? []) if (h[1] >= this.map.paths.length) h[1] %= this.map.rifts; // from a road that is no more
     keep(s.barricades, s.world?.barricades, (x, z) => w.canBarricade(x, z), PRICE.barricade[0] + PRICE.barricade[1]);
     keep(s.posts, s.world?.posts, (x, z) => w.canPost(x, z), PRICE.post[0] + PRICE.post[1]);
     if (s.world) {
@@ -1327,6 +1345,7 @@ export class Game {
       w.led.load(s.world?.ledger, w.towers, s.wave);
       if (!s.world?.ledger) for (const t of w.towers) w.led.spend(t.id, this.invested(t));
       this.hitStop = s.hitStop ?? 0;
+      w.setGate(s.gate >= 0 ? s.gate : 1); r.swung = !!s.swung;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       r.opened = []; r.free = s.free ?? [];
       if (s.horde?.length) { w.loadHorde(s.horde); this.startWave(); this.resumed = true; } // left after calling a wave early: straight back into it

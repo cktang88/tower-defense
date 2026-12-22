@@ -63,6 +63,7 @@ export default async (THREE: typeof T, given?: any) => { // `given`: a real engi
   // LR_TERRAIN=full: the ground worked out live, as tools that hand over no renderer always get it
   const bake = !!given?.renderer && process.env.LR_TERRAIN !== 'full';
   const env = bake ? await (await import('../../../src/perf/scheduler.ts')).runAsync((await import('../../../src/render/environment/index.ts')).environmentJob(engine, map, true)) : buildEnvironment(engine, map);
+  if (map.gates) env.setGate(Number(process.env.LR_GATE ?? 1)); // which way is shut (The Two Gates)
   if (bake) env.enter();
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry

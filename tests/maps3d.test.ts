@@ -151,10 +151,12 @@ test('no fall is a short cut: thrown onto a stretch nearer to the gate, they run
       while (w.eAlive[i] && w.eAir[i]) { w.tick(1 / 30); w.drain(); }
       if (!w.eAlive[i]) continue; // into the gorge
       seen++; const won = from - left(); if (won <= 3) continue;
-      short++; const t0 = w.time, there = left(), x = w.eX[i], z = w.eZ[i]; let moved = 0, still = 0;
-      while (w.eAlive[i] && left() > there - 1 && w.time - t0 < 90) { w.tick(1 / 30); w.drain(); moved = Math.max(moved, Math.hypot(w.eX[i] - x, w.eZ[i] - z)); if (moved < 1) still++; }
+      // what counts is when it reaches the gate: on its way back, between two roads, it is counted now to one and now to the other
+      short++; const t0 = w.time, x = w.eX[i], z = w.eZ[i], speed = w.eSpeed[i]; let moved = 0, still = 0;
+      while (w.eAlive[i] && w.time - t0 < 150) { w.tick(1 / 30); w.drain(); moved = Math.max(moved, Math.hypot(w.eX[i] - x, w.eZ[i] - z)); if (moved < 1) still++; }
       assert.ok(still < 90, `${l}: stood still for ${(still / 30).toFixed(1)} s`);
-      assert.ok(w.time - t0 > (0.9 * won) / w.eSpeed[i], `${l} road ${p.id} at ${p.cum[k].toFixed(0)}: ${won.toFixed(0)} m won, back after ${(w.time - t0).toFixed(1)} s`);
+      const late = w.time - t0 - from / speed; assert.ok(!w.eAlive[i], 'never got there');
+      assert.ok(late > -2 - (0.1 * won) / speed, `${l} road ${p.id} at ${p.cum[k].toFixed(0)}: ${won.toFixed(0)} m won, at the gate ${(-late).toFixed(1)} s early`);
     }
   }
   assert.ok(seen > 20 && short > 0, `${seen} falls, ${short} of them ahead`);
