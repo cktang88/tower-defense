@@ -14,12 +14,12 @@ import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ELEMENT_WORD, TRAITS } from '../sim/surface';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
-import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
+import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { flags } from '../flags';
 import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
-import { PLAIN_RELICS, closedParts, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
+import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
@@ -242,8 +242,9 @@ export class Game {
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
     if (this.level) return levelPlan(this.level, n);
-    const roads = this.map.paths.length;
+    const first = gentle(this), roads = first ? Math.min(this.map.paths.length, firstRoads(n)) : this.map.paths.length;
     const plan = planWave(n, seed, greed, roads, LAYOUTS[this.map.layout].sharedRoad);
+    if (first && n < 4) { for (const gr of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[gr.kind]].flying) gr.kind = 'goblin'; refreshLanes(plan); }
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
     if (bounty > 0) {
       const rnd = mulberry32(seed + n * 911);
@@ -449,7 +450,7 @@ export class Game {
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     this.noteWave();
-    r.opened = []; siegeSteps(this, r.wave + 1); noticeSteps(this, true);
+    siegeSteps(this, r.wave + 1); noticeSteps(this, true);
     let adapted = adaptResistances(this.world);
     if (!open(this, 'gear')) { this.world.adaptive.fill(0); adapted = null; }
     r.adapted = adapted;

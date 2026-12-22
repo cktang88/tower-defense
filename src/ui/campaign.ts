@@ -34,12 +34,14 @@ export function campaignHTML(g: Game): string {
     return `<button class="cp-pin ${state} ${id === at ? 'on' : ''} ${here ? 'here' : ''} ${id === SIEGE_ID ? 'big' : ''}" style="left:${PINS[id][0]}%;top:${PINS[id][1]}%" data-act="${ok ? 'stop' : 'stop-no'}" data-arg="${id}" ${ok ? '' : 'aria-disabled="true"'} aria-label="${id === SIEGE_ID ? '' : `Level ${LEVELS.indexOf(q) + 1}, `}${esc(name)}${ok ? (state === 'won' ? ', won' : '') : ', still closed'}">
       <i class="coin">${!ok ? icon('lock') : id === SIEGE_ID ? icon('swords') : `<b>${LEVELS.indexOf(q) + 1}</b>`}${q && bell(m, q) ? '<em title="Won with three quarters of your lives"></em>' : ''}</i><span>${esc(name)}</span></button>`;
   };
+  // the siege asks for every tool: until the levels before it are won, the next one is the better choice, never the only one
+  const next = nextLevel(m), first = !everything(m) && next && LEVELS.indexOf(next) <= SIEGE_AFTER ? next : undefined, early = !!first && LEVELS.indexOf(first) < SIEGE_AFTER;
   const gift = l ? STEPS[l.gives[0]] : null, best = l ? wonWith(m, l.id) : undefined;
   const card = l ? `<h2><small>Level ${LEVELS.indexOf(l) + 1}</small>${esc(l.name)}</h2><p>${esc(l.line)}</p>
       ${best !== undefined ? `<div class="cp-best">${icon('shield')} Won with ${best} of ${l.hearts} lives</div>` : `<div class="cp-gift">${art(l.gives[0])}<span><small>Win it to get</small><b>${esc(gift!.name)}</b></span></div>`}
       <button class="btn primary" data-act="level-go" data-arg="${l.id}" autofocus>${best !== undefined ? 'Play again' : 'Play'}</button>`
-    : `<h2><small>21 waves</small>The Long Siege</h2><p>The whole horde, three lands and three Warlords. You will lose some sieges. Each one teaches you something.</p>
-      ${g.hasSave() ? '<button class="btn primary" data-act="continue" autofocus>Continue</button>' : ''}<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="siege-go">Begin a new siege</button>`;
+    : `<h2><small>21 waves</small>The Long Siege</h2><p>The whole horde, three lands and three Warlords. ${early ? `<b>${esc(first!.name)}</b> is shorter, and winning it gives you a new tool: ${esc(STEPS[first!.gives[0]].name)}.` : 'You will lose some sieges. Each one teaches you something.'}</p>
+      ${g.hasSave() ? '<button class="btn primary" data-act="continue" autofocus>Continue</button>' : ''}${first ? `<button class="btn ${early && !g.hasSave() ? 'primary' : ''}" data-act="stop" data-arg="${first.id}">${esc(first.name)} first</button>` : ''}<button class="btn ${g.hasSave() || early ? '' : 'primary'}" data-act="siege-go">Begin a new siege</button>`;
   const all = everything(m) ? '' : campaign.sure
     ? `<div class="cp-all ask"><span>Open every tool and the Long Siege at once?</span><button class="btn small primary" data-act="open-all">Yes, open everything</button><button class="btn small" data-act="open-ask">No</button></div>`
     : `<div class="cp-all"><span>Played this before?</span><button class="btn small" data-act="open-ask">Unlock everything</button></div>`;

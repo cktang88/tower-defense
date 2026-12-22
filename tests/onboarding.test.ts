@@ -90,3 +90,11 @@ test('a spell that can be cast comes before every other hint', () => {
   const g = fresh(); give(g, ['zero']); g.startWave(); g.run.mana = 100;
   assert.match(coach(g, hand())!.text, /Freeze|Zero|mana/); g.run.cast = true; assert.doesNotMatch(coach(g, hand())?.text ?? '', /mana/);
 });
+
+test('a newcomer\'s first siege comes by one road and without flyers; the others open over the first waves', () => {
+  const g = fresh(); g.newRun(3, { layout: 0 });
+  const roads = (q: typeof g, n: number) => new Set(q.planFor(n, 3).groups.map((x) => x.path)).size;
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => roads(g, n)), [1, 1, 2, 2, 3]);
+  for (const n of [1, 2, 3]) assert.ok(g.planFor(n, 3).lanes.every((l) => !l.fliers), `wave ${n} flies`);
+  unlockEverything(g.meta); assert.equal(roads(g, 1), 3);
+});

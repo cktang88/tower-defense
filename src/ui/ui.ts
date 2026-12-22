@@ -1,6 +1,6 @@
 import { reloadTo } from '../build';
 import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
-import { type PowerId } from '../game/powers';
+import { powerState, type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
 import { barTip, barTipHTML } from './bartips';
@@ -14,7 +14,7 @@ import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundry
 import { wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
-import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type StepId, unlockEverything} from '../game/stages';
+import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything} from '../game/stages';
 import { LEVELS, wonWith } from '../game/levels';
 import { campaign, campaignHTML, levelEndHTML, stepStop } from './campaign';
 import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
@@ -559,7 +559,7 @@ export class UI {
       case 'stone': this.stone = !this.stone; drop(st); break;
       case 'wavemore': this.waveMore = !this.waveMore; break;
       case 'nextspeed': g.speed = g.speed >= 3 || g.speed < 1 ? 1 : g.speed + 1; g.paused = false; break;
-      case 'news-ok': g.run.opened.shift(); break;
+      case 'news-ok': this.readNews(); break;
       case 'news-use': this.useNews(); break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
@@ -642,20 +642,30 @@ export class UI {
   }
 
   /** the card for something that has just opened */
+  /** the break in which a "New" card was last read */
+  private newsRead: { run: object; wave: number } | null = null;
+  private readNews() { const r = this.game.run; this.newsRead = { run: r, wave: r.wave }; return r.opened.shift(); }
+  /** what the card's button would cost now, if that is more gold than there is */
+  private newsShort(s: Step): number {
+    const g = this.game, u = s.use; if (!u || 'forge' in u) return 0;
+    const cost = 'card' in u ? g.towerPrice(s.card!) : powerState(g, u.power).kind === 'poor' ? powerState(g, u.power).price : 0;
+    return cost > g.world.gold ? cost : 0;
+  }
   private newsHTML(): string {
     const g = this.game, id = g.run.opened[0], s = id && STEPS[id];
-    if (!s || g.run.phase === 'draft' || this.report.open) return '';
+    // never over a fight, and one a break: the next waits for the next one
+    if (!s || g.run.phase !== 'build' || this.report.open || this.newsRead?.run === g.run && this.newsRead.wave === g.run.wave) return '';
     if (holding(this.state)) { // the card never lies over the spot to click, and is done once its tool is in hand
       const st = this.state, held = st.placing === null ? null : g.run.blueprints[st.placing];
-      if (s.use && 'power' in s.use ? st.arming === s.use.power : held && s.card && held.delivery === s.card.delivery && held.element === s.card.element) g.run.opened.shift();
+      if (s.use && 'power' in s.use ? st.arming === s.use.power : held && s.card && held.delivery === s.card.delivery && held.element === s.card.element) this.readNews();
       return '';
     }
-    const pic = s.card ? towerPic(s.card) : icon(s.ico), can = s.use && !('power' in s.use && g.run.phase === 'wave' && s.use.power === 'smelter');
+    const pic = s.card ? towerPic(s.card) : icon(s.ico), can = !!s.use, short = this.newsShort(s);
     return `<div class="unlock slab f-${s.field}"><span class="art">${pic}</span><h3><small>New</small>${esc(s.name)}</h3><p>${esc(s.line)}</p>
-      <div class="btnrow">${can ? `<button class="btn small" data-act="news-ok" title="Close this. You can use it whenever you like">Later</button><button class="btn primary small" data-act="news-use" title="Take it in hand and use it now">${esc(s.button ?? 'Use it')}</button>` : '<button class="btn primary small" data-act="news-ok" title="Close this and go on with the battle">Good</button>'}</div></div>`;
+      <div class="btnrow">${can ? `<button class="btn small" data-act="news-ok" title="Close this. You can use it whenever you like">Later</button><button class="btn primary small" data-act="news-use" ${short ? `disabled title="It costs ${short.toLocaleString('en')} gold. You have ${Math.floor(g.world.gold).toLocaleString('en')}"` : 'title="Take it in hand and use it now"'}>${esc(s.button ?? 'Use it')}${short ? `, ${short.toLocaleString('en')} gold` : ''}</button>` : '<button class="btn primary small" data-act="news-ok" title="Close this and go on with the battle">Good</button>'}</div></div>`;
   }
   private useNews() {
-    const g = this.game, st = this.state, id = g.run.opened.shift(), s = id && STEPS[id];
+    const g = this.game, st = this.state, id = this.readNews(), s = id && STEPS[id];
     if (!s?.use) return;
     if ('power' in s.use) this.tell(takePower(g, st, s.use.power));
     else if ('card' in s.use) { const i = g.run.blueprints.findIndex((b) => b.delivery === s.card!.delivery && b.element === s.card!.element); if (i >= 0) this.tell(takeTower(g, st, i)); }

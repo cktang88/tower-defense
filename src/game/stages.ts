@@ -144,6 +144,9 @@ export function give(g: Game, ids: readonly StepId[]): StepId[] {
   }
   return fresh;
 }
+/** a siege of one who has not opened everything begins on one road and without flyers, and the horde finds the others in the first waves */
+export const gentle = (g: Game): boolean => !!g.run && !g.run.level && !g.run.daily && !everything(g.meta);
+export const firstRoads = (wave: number): number => (wave <= 2 ? 1 : wave <= 4 ? 2 : 3);
 /** the tools a first siege hands over before wave n. Late steps catch up, so nothing is ever skipped */
 export function siegeSteps(g: Game, n: number): void {
   if (g.run.level || g.run.daily || everything(g.meta)) return;
