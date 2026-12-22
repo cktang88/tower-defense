@@ -3,8 +3,9 @@
 import { Lamp, LampField, useLampField } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, fog, abs,
+  float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
 } from 'three/tsl';
+import { haze } from '../haze';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, type N } from './tsl';
@@ -88,7 +89,7 @@ function rigFor(engine: Engine): LightRig {
     total = float(1).sub(float(1).sub(total).mul(float(1).sub(bandAmt)));
   }
   const fcol2: N = mix(fcol, U.far, ss(-5, 70, edgeOut).mul(0.75).mul(float(1).sub(ss(-2, -10, py))));
-  (scene as any).fogNode = fog(fcol2, total);
+  (scene as any).fogNode = haze(fcol2, total);
   const rig = { sun, hemi, lamps, points, fog: U };
   rigs.set(scene, rig);
   return rig;
