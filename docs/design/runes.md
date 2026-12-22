@@ -45,16 +45,16 @@ Each number is the damage with the rune over the damage without it: alone / besi
 
 | Switch | What the rune does now | Best when | before | after |
 |---|---|---|---|---|
-| `DETONATOR` | +6% damage for every further enemy in the blast, up to +50%; no penalty | enemies stand close together | Orb 1.02/1.02, Obelisk 0.96/0.95, Mine 1.01/0.96, Kiln 0.87/1.00, Tesla 0.99/0.97, Gatling 0.81/0.96, Lens 1.15/0.95 | 1.36/1.45, 1.43/1.40, 1.30/1.37, 1.23/1.33, 1.19/1.21, 1.13/1.32, 1.35/1.14 |
-| `CONDUCTOR` | who it hits by an arc or a blast takes 25% more from every tower for 4 s | many towers fire at one crowd | Orb 1.07/1.04, Obelisk 1.00/1.02, Mine 1.05/1.04, Kiln 1.08/1.07, Tesla 1.18/1.15, Gatling 1.36/1.50, Lens 1.35/1.12 | 1.21/1.26, 1.19/1.19, 1.16/1.22, 1.27/1.27, 1.37/1.40, 1.57/1.70, 1.45/1.20 |
+| `DETONATOR` | +6% damage for every further enemy in the blast, up to +50%; no penalty | enemies stand close together | Orb 0.98/0.97, Obelisk 0.96/0.95, Mine 1.01/0.96, Kiln 0.87/1.00, Tesla 0.99/0.97, Gatling 0.81/0.96, Lens 1.15/0.95 | 1.32/1.39, 1.43/1.40, 1.30/1.37, 1.23/1.33, 1.19/1.21, 1.13/1.32, 1.35/1.14 |
+| `CONDUCTOR` | who it hits by an arc or a blast takes 25% more from every tower for 4 s | many towers fire at one crowd | Orb 1.03/1.03, Obelisk 1.00/1.02, Mine 1.05/1.04, Kiln 1.08/1.07, Tesla 1.18/1.15, Gatling 1.36/1.50, Lens 1.35/1.12 | 1.09/1.19, 1.19/1.19, 1.16/1.22, 1.27/1.27, 1.37/1.40, 1.57/1.70, 1.45/1.20 |
 | `FRACTURE` | who a piece hits walks half as fast for 2 s | the crowd must stay in range longer | way 1 to 6 | way 7 to 33 (see below) |
 | `RICOCHET` | keeps 80% a bounce, and that is not thinned out | loose groups | Gatling 1.15/1.22, Kiln 1.10/1.10 | 1.24/1.33, 1.26/1.27 |
-| `MITOSIS` | half the shots come twice and count as shots; familiars split after two hits | the enemies are too tough for a familiar to kill | Orb 1.14/1.13, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.33/1.23, 1.35/1.13, 1.27/1.29, 1.41/1.40 |
-| `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.08/1.08, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.26/1.26, 1.20/1.20, 1.21/1.17 |
+| `MITOSIS` | half the shots come twice and count as shots; familiars split after two hits | the enemies are too tough for a familiar to kill | Orb 1.15/1.06, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.36/1.19, 1.35/1.13, 1.27/1.29, 1.41/1.40 |
+| `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.15/1.02, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.31/1.21, 1.20/1.20, 1.21/1.17 |
 
-Fracture keeps its damage (Orb 1.08/1.09, Mine 1.22/1.18, Obelisk 1.02/1.00, Kiln 1.12/1.13, Gatling 1.38/1.55, Lens 1.60/1.23). "Way" is how much less far the crowd gets, as `contracts.mts` counts it. On the Obelisk, where it is weakest, it is still close to nothing. These were measured before arcs stopped making enemies limp, which only matters together with Conductor.
+Fracture keeps its damage (Orb 0.97/1.02, Mine 1.22/1.18, Obelisk 1.02/1.00, Kiln 1.12/1.13, Gatling 1.38/1.55, Lens 1.60/1.23). "Way" is how much less far the crowd gets, as `contracts.mts` counts it. On the Obelisk, where it is weakest, it is still close to nothing. These were measured before arcs stopped making enemies limp, which only matters together with Conductor.
 
-The Orb's figures are from before it fired every 3 seconds; they need another run.
+The Orb was measured again after it began to fire every 3 seconds. It hits rarely now, so a mark of 4 seconds helps it little by itself.
 
 Conductor has a mark that helps every tower, so its own figure is the lower bound.
 
@@ -70,7 +70,7 @@ Damage to one juggernaut by a tower without runes, before and after, three seeds
 
 | | fire | poison | frost | lightning | gravity | arcane | gold |
 |---|---|---|---|---|---|---|---|
-| Siege Orb | 3974 to 2296 | 2192 to 1672 | 182 to 351 | 828 | 316 | 496 to 1213 | 164 |
+| Siege Orb | 2348 to 1900 | 1913 to 1671 | 159 to 307 | 771 | 287 | 485 to 1195 | 152 |
 | Gatling | 1178 to 978 | 5278 to 3749 | 666 to 1287 | 1807 | 955 | 1294 to 2493 | 445 |
 | Tesla Coil | 583 to 420 | 1341 to 908 | 122 to 236 | 465 | 188 | 281 to 707 | 88 |
 
