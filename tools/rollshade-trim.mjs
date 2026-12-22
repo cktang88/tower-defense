@@ -1,6 +1,7 @@
 // rollshade ships 46 moves, its standing loops and its status effects in one file of 500 kB. The game casts seven of the moves
 // (CastSpell in src/render/fx/index.ts) in seven elements. vite.config.ts runs this over the library at build time, and what no
-// table names any more is then left out of the download: 117 kB compressed become about 60. Nothing changes in what is drawn.
+// table names any more is then left out of the download: 117 kB compressed become about 60. What runs standing loops and status effects goes with them.
+// Nothing changes in what is drawn.
 // It throws when the file no longer looks as expected (an update of the library), so nothing is cut by accident.
 export const MOVES = ['meteor', 'nova', 'beam', 'tornado', 'storm', 'explosion', 'pillar'];
 export const ELEMENTS = ['fire', 'ice', 'thunder', 'light', 'dark', 'poison', 'arcane'];
@@ -32,5 +33,19 @@ export function trimRollshade(src) {
   s = only(s, 'RANGES', MOVES).src;
   for (const t of ['ELEMENT_FX', 'WEATHER']) s = only(s, t, ELEMENTS).src;
   for (const t of ['STATUSES', 'FIXTURES', 'MOVES']) s = only(s, t, []).src;
+  // with no status and no standing loop left in the tables, asking for one can only fail: what would run them goes too
+  const none = (what) => `\t\tthrow new Error('rollshade: ${what} are left out of this build (tools/rollshade-trim.mjs)');`;
+  s = method(s, 'loop(name, at, options = {})', none('loops')); s = method(s, 'status(target, name, options = {})', none('status effects'));
+  s = method(s, 'async prewarmStatus(', none('status effects'));
+  const runs = '\n\tstatuses = new StatusManager(this);\n';
+  if (!s.includes(runs)) throw new Error('rollshade-trim: no status manager');
+  s = s.replace(runs, '\n\tstatuses = { count: 0, update() {}, clear() {}, of: () => [] };\n');
   return s;
+}
+
+/** the one method whose line starts with `head`, given another body */
+function method(src, head, body) {
+  const from = src.indexOf(`\n\t${head}`), open = src.indexOf('{\n', from), end = src.indexOf('\n\t}\n', from);
+  if (from < 0 || end < open || src.indexOf(`\n\t${head}`, end) >= 0) throw new Error(`rollshade-trim: no single method ${head}`);
+  return src.slice(0, open + 2) + body + src.slice(end);
 }
