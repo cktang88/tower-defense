@@ -26,7 +26,7 @@ import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, notice
 import type { PowerId } from './powers';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
-  RELIC_BY_ID, RELICS, rollDraft, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
+  RELIC_BY_ID, RELICS, rollDraft, addSeconds, CARDS, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
   ascensionDiff, ASCENSIONS, MAX_ASCENSION, partInfo } from './run';
 
@@ -569,7 +569,11 @@ export class Game {
     const c = r.draft?.[i];
     if (!c) return;
     switch (c.kind) {
-      case 'part': r.unlocked.add(c.id); this.fresh = c.id; this.unseen.add(c.id); this.toast(`New rune: ${partInfo(c.id)?.name ?? c.id}`, 'good', 0); break;
+      case 'part': {
+        const won = c.also ? [c.id, c.also] : [c.id];
+        for (const k of won) { r.unlocked.add(k); this.unseen.add(k); }
+        this.fresh = c.id; this.toast(`New rune${c.also ? 's' : ''}: ${won.map((k) => partInfo(k)?.name ?? k).join(' and ')}`, 'good', 0); break;
+      }
       case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
       case 'gold': this.earn(c.amount); break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
@@ -656,6 +660,7 @@ export class Game {
     // a rune just opened by a goal is in the first draft that can hold it
     const pm = prog(this.meta), k = rerolls || r.daily ? undefined : pm.fresh.find((x) => x.includes(':') && !hidden.has(x));
     if (k) { pm.fresh = pm.fresh.filter((x) => x !== k); if (!cards.some((c) => c.kind === 'part' && c.id === k)) cards[0] = { kind: 'part', id: k }; }
+    if (CARDS.second && open(this, 'modifier')) addSeconds(cards, r.seed, r.spoilWave, rerolls, hidden, r.unlocked);
     return cards;
   }
   skipDraft() {

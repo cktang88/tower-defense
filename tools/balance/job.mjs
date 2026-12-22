@@ -4,8 +4,10 @@
 //   node tools/balance/job.mjs list          the runs, as a job matrix
 //   node tools/balance/job.mjs run           plays the run in $MODE $SEED $LAYOUT and writes result.json
 //   node tools/balance/job.mjs table <dir>   one table of every result.json below <dir>
+//   node tools/balance/job.mjs logs <dir>    the same from saved job logs named <mode>_<seed>_<map>_<variant>.txt, while a batch still runs
 import { readFileSync, writeFileSync, readdirSync, statSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+const { INERT } = ['table', 'logs'].includes(process.argv[2]) ? await import('../../src/sim/inert.ts') : { INERT: {} };
 const job = JSON.parse(readFileSync(new URL('./job.json', import.meta.url), 'utf8')), [what, dir] = process.argv.slice(2);
 
 const variants = job.variants ?? { '': {} };
@@ -23,16 +25,21 @@ if (what === 'run') {
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
   const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: 35 * 60e3, maxBuffer: 1e8 });
   console.log(out.stdout); console.error(out.stderr);
-  const row = out.stdout.split('\n').find((l) => l.startsWith('ROW ')) ?? '', get = (k) => new RegExp(`${k}=(\\S+)`).exec(row)?.[1] ?? '';
-  const waves = [...out.stdout.matchAll(/ w(\d+) towers=(\d+) lvl=([\d.]+) gold=(\d+) lives (\S+)->(\S+) .*? reach=([\d.]+) t=(\d+)s([^\n]*)/g)].map((m) => ({ wave: +m[1], towers: +m[2], level: +m[3], gold: +m[4], lives: Math.max(0, +m[6]), reach: +m[7], sec: +m[8], lost: [...(m[9].split(' LOST ')[1] ?? '').matchAll(/:(\d+)/g)].reduce((n, x) => n + +x[1], 0) }));
-  const builds = JSON.parse(out.stdout.split('\n').find((l) => l.startsWith('BUILDS '))?.slice(7) ?? '[]');
-  const lost = [...out.stdout.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
-  // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
-  const bosses = [...out.stdout.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
-  const r = { variant: VARIANT, mode: MODE, seed: +SEED, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, owned: (out.stdout.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...out.stdout.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]) };
+  const r = read(out.stdout, { variant: VARIANT, mode: MODE, seed: +SEED });
   writeFileSync('result.json', JSON.stringify(r));
   console.log('RESULT LINE', line(r));
   if (r.result === 'no result') process.exit(1);
+}
+
+/** what a run printed, as the row of a table */
+function read(text, id) {
+  const row = text.split('\n').find((l) => l.startsWith('ROW ')) ?? '', get = (k) => new RegExp(`${k}=(\\S+)`).exec(row)?.[1] ?? '';
+  const waves = [...text.matchAll(/ w(\d+) towers=(\d+) lvl=([\d.]+) gold=(\d+) lives (\S+)->(\S+) .*? reach=([\d.]+) t=(\d+)s([^\n]*)/g)].map((m) => ({ wave: +m[1], towers: +m[2], level: +m[3], gold: +m[4], lives: Math.max(0, +m[6]), reach: +m[7], sec: +m[8], lost: [...(m[9].split(' LOST ')[1] ?? '').matchAll(/:(\d+)/g)].reduce((n, x) => n + +x[1], 0) }));
+  const builds = JSON.parse(text.split('\n').find((l) => l.startsWith('BUILDS '))?.slice(7) ?? '[]');
+  const lost = [...text.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
+  // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
+  const bosses = [...text.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
+  return { ...id, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, owned: (text.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...text.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]), sets: [...text.matchAll(/^SETS (.*)$/gm)].map((m) => m[1].split(' ')) };
 }
 
 function line(r) {
@@ -40,9 +47,9 @@ function line(r) {
   return [...(r.variant ? [r.variant] : []), r.mode.replace('synergy-', ''), r.seed, r.layout, r.result === 'won' ? 'won' : `lost ${r.result}`, r.lives, `${at(7)}/${at(14)}`, r.spent, r.idle, r.top, r.lost, r.bosses ?? ''].join(' | ');
 }
 
-if (what === 'table') {
+if (what === 'table' || what === 'logs') {
   const files = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : f === 'result.json' ? [p] : []; });
-  const every = files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8'))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
+  const every = (what === 'logs' ? readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const [mode, seed, , ...variant] = f.slice(0, -4).split('_'); return read(readFileSync(`${dir}/${f}`, 'utf8'), { mode, seed: +seed, variant: variant.join('_') }); }).filter((r) => r.result !== 'no result') : files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8')))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
   for (const name of Object.keys(variants)) table(name, every.filter((r) => (r.variant ?? '') === name));
 }
 
@@ -66,9 +73,18 @@ function table(name, all) {
   out.push('', `front of each wave, all competent runs (mean / share of runs in which it was close): ${Array.from({ length: 21 }, (_, k) => { const ws = good.map((r) => r.waves.find((w) => w.wave === k + 1)).filter(Boolean); return ws.length ? `${k + 1}: ${(ws.reduce((n, w) => n + w.reach, 0) / ws.length).toFixed(2)}/${Math.round((100 * ws.filter(close).length) / ws.length)}%` : ''; }).join('  ')}`);
   // what winning runs are made of
   const wins = good.filter((r) => r.result === 'won' && r.builds?.length);
-  if (wins.length) { // runes by who had them: a rune nobody drew says nothing about the rune
-    const ids = [...new Set(wins.flatMap((r) => r.owned ?? []))].map((m) => { const own = wins.filter((r) => r.owned.includes(m)), tw = own.flatMap((r) => r.builds); return [m, own.length / wins.length, tw.filter((t) => t.m.includes(m)).length / Math.max(1, tw.length)]; });
-    out.push('', 'rune | owned in winning runs | on towers of the runs that owned it', '--- | --- | ---', ...ids.sort((a, b) => b[2] - a[2]).map(([m, a, b]) => `${m} | ${Math.round(100 * a)}% | ${Math.round(100 * b)}%`));
+  if (wins.length) { // choice, not presence: a rune counts only in runs that owned it and on weapons it does something on
+    const pc = (x) => `${Math.round(100 * x)}%`, all = wins.flatMap((r) => r.builds.map((t) => ({ ...t, own: r.owned ?? [] }))), works = (m, d) => !INERT[m]?.[d], mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+    const ids = [...new Set(wins.flatMap((r) => r.owned ?? []))].map((m) => { const can = all.filter((t) => t.own.includes(m) && works(m, t.d)); return [m, wins.filter((r) => r.owned.includes(m)).length, can.length, can.filter((t) => t.m.includes(m)).length / Math.max(1, can.length)]; });
+    out.push('', `winning runs own ${mean(wins.map((r) => (r.owned ?? []).length)).toFixed(1)} different runes; their towers hold ${mean(all.map((t) => t.m.length)).toFixed(1)} (${mean(all.map((t) => new Set(t.m).size)).toFixed(1)} different) at level ${mean(all.map((t) => t.l)).toFixed(1)}, of ${mean(all.map((t) => t.own.filter((m) => works(m, t.d)).length)).toFixed(1)} that work on them`,
+      '', 'rune | winning runs that owned it | their towers it works on | chosen on', '--- | --- | --- | ---', ...ids.sort((a, b) => b[3] - a[3]).map(([m, a, n, b]) => `${m} | ${a} of ${wins.length} | ${n} | ${pc(b)}`));
+    const weapons = [...new Set(all.map((t) => t.d))].map((d) => { const ts = all.filter((t) => t.d === d), use = [...new Set(ts.flatMap((t) => t.own))].filter((m) => works(m, d)).map((m) => { const can = ts.filter((t) => t.own.includes(m)); return [m, can.length, can.filter((t) => t.m.includes(m)).length / can.length]; }).filter(([, n]) => n >= 5).sort((a, b) => b[2] - a[2]); return [d, ts.length, use]; }).sort((a, b) => b[1] - a[1]);
+    out.push('', 'weapon | towers | chosen most when owned (at least 5 towers)', '--- | --- | ---', ...weapons.map(([d, n, use]) => `${d} | ${n} | ${use.slice(0, 5).map(([m, , x]) => `${m} ${pc(x)}`).join(', ')}`));
+  }
+  const sets = good.flatMap((r) => r.sets ?? []); // [weapon, runes to choose from, slots, bare, best set, its worth, best other set, its worth]
+  if (sets.length) {
+    const share = (x) => (x[7] - x[3]) / (x[5] - x[3]), ok = sets.filter((x) => x[5] - x[3] > 0.02), by = [...new Set(ok.map((x) => x[0]))];
+    out.push('', 'weapon | cases | the best set that shares at most one rune adds, of what the best adds (median) | cases in which it adds 83% or more', '--- | --- | --- | ---', ...['ALL', ...by].map((d) => { const v = ok.filter((x) => d === 'ALL' || x[0] === d).map(share).sort((a, b) => a - b); return `${d} | ${v.length} | ${Math.round(100 * v[Math.floor(v.length / 2)])}% | ${v.filter((x) => x >= 0.83).length}`; }));
   }
   if (wins.length) for (const [what, pick] of [['rune', (t) => [...new Set(t.m)]], ['weapon', (t) => [t.d]], ['element', (t) => [t.e]], ['path', (t) => t.s], ['trigger', (t) => (t.t ? [t.t] : [])], ['Keystone', (t) => t.c]]) {
     const n = new Map(), dmg = new Map(), tw = new Map();

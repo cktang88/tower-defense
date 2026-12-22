@@ -125,7 +125,7 @@ export class Planner {
   private tryRunes() {
     const g = this.g, all = [...g.run.unlocked].filter((k) => k.startsWith('mod:') && this.has(k)).map((k) => k.slice(4) as ModId), key = `${all.length}/${Math.floor((g.run.wave + 1) / 5)}`;
     if (key === this.tried || g.run.wave < 3) return; this.tried = key;
-    this.tune(); const now = this.asNow();
+    this.tune(); this.compareSets(); const now = this.asNow();
     for (const r of this.plan.roles) {
       const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t) continue;
       const at = g.world.towers.indexOf(t), can = all.filter((m) => !INERT[m]?.[t.recipe.delivery]), put = (q: ModId[], m: ModId) => (m === 'split' ? [...q, m] : [...q.filter((x) => x !== 'split'), m, ...q.filter((x) => x === 'split')]);
@@ -142,6 +142,22 @@ export class Planner {
       }
       this.runes.set(r, [...out, ...[...v].sort((a, b) => b[1] - a[1]).map(([m]) => m).filter((m) => !out.includes(m))]);
       if (process.env.WHY) console.log(`  ${g.run.wave + 1} runes of ${r.id}: has ${have.join(',') || 'none'}, then ${this.runes.get(r)!.slice(have.length, have.length + 4).join(',')}`);
+    }
+  }
+  /** once, after wave SETS (none: never): the best full set for the best tower of each job, and the best one that shares at most one rune with it.
+   *  Two ways to build a weapon are a choice only when the second comes close */
+  private compared = false;
+  private compareSets() {
+    if (!process.env.SETS || this.compared || this.g.run.wave < Number(process.env.SETS)) return; this.compared = true;
+    const all = [...this.g.run.unlocked].filter((k) => k.startsWith('mod:') && this.has(k)).map((k) => k.slice(4) as ModId), now = this.asNow();
+    for (const r of this.plan.roles) {
+      const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t) continue;
+      const at = this.g.world.towers.indexOf(t), can = all.filter((m) => !INERT[m]?.[t.recipe.delivery]), n = Math.min(t.stats.slots, 5), empty = this.arena(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: [] } } : c)));
+      const fill = (not: ModId[]) => { let q: ModId[] = [], v = empty; while (q.length < n) { let best: ModId | null = null, top = -1;
+        for (const m of can) { if (q.includes(m) || (not.includes(m) && q.some((x) => not.includes(x)))) continue; const s = this.arena(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: [...q, m] } } : c))); if (s > top) { top = s; best = m; } }
+        if (!best) break; q = [...q, best]; v = top; } return { q, v }; };
+      const a = fill([]), b = fill(a.q);
+      console.log(`SETS ${t.recipe.delivery} ${can.length} ${n} ${empty.toFixed(3)} ${a.q.join(',')} ${a.v.toFixed(3)} ${b.q.join(',')} ${b.v.toFixed(3)}`);
     }
   }
   private roleOf = new Map<number, Role>();
@@ -219,15 +235,18 @@ export class Planner {
         out.push({ i, full: w.eHp[i], v: ((o.n / n) * (def.lives + Math.sqrt(def.hp) / 4)), s: w.eSerial[i] });
       }
     }
+    const gone = new Map<number, number>(), leak = w.leak.bind(w); // through the gate, with this share of their health: not stopped, though no longer there
+    w.leak = (i: number) => { gone.set(w.eSerial[i], w.eHp[i]); leak(i); };
     for (let k = 0; k < 40 * (slow ? 16 : 22); k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
     let got = 0, all = 0;
-    for (const o of out) { all += o.v; const lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
+    for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
+    if (!Number.isFinite(got / all)) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
     return got / all;
   }
   /** two slices, for a choice that stays */
   private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
   /** make the slice hard enough that the towers stop about half of it: only then do better ones show */
-  private tune() { for (let k = 0; k < 6; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } }
+  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } }
 
   // ------------------------------------------------------------------ cards
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
@@ -244,7 +263,7 @@ export class Planner {
   }
   private score(c: any): number {
     const r = this.g.run, w = this.g.world;
-    if (c.kind === 'part') return this.has(c.id) ? 0 : this.wish(c.id);
+    if (c.kind === 'part') return (this.has(c.id) ? 0 : this.wish(c.id)) + (c.also ? 0.6 * this.wish(c.also) : 0);
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
     if (c.kind === 'ability') return 0.2;

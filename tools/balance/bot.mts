@@ -34,6 +34,7 @@ const { PUSH } = await import('../../src/sim/waves'); // trial runs of wave chan
 if (process.env.PUSHES) { PUSH.on = process.env.PUSHES !== '0'; PUSH.size = Number(process.env.PUSHES); }
 if (process.env.SCOUTS) PUSH.scouts = true; // a few of a kind that gathers, two waves ahead
 if (process.env.SPREAD) PUSH.spread = true; // no kind arrives as one block
+if (process.env.SECOND) (await import('../../src/game/run')).CARDS.second = true; // a rune card brings a second rune
 if (process.env.ACTHP) PUSH.hp = process.env.ACTHP.split(',').map(Number);
 const { STEP } = await import('../../src/game/clock'); // the game's own step: at 1/20 s runs came out easier than real play
 const price = (r: any): number => g.towerPrice(r);

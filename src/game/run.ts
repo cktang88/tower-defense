@@ -5,6 +5,7 @@ import {
   type Recipe, type ModId, type ElementId,
 } from '../sim/components';
 import type { World } from '../sim/world';
+import { INERT } from '../sim/inert';
 import { mulberry32, shuffle } from '../sim/rng';
 
 // ---------------------------------------------------------------------------------------------
@@ -186,7 +187,7 @@ export const CHAMPION_KEYSTONE: readonly number[] = [13, 20];
 export const LAW_WAVES: readonly number[] = [8, 15];
 
 export type DraftCard =
-  | { kind: 'part'; id: string }
+  | { kind: 'part'; id: string; /** a modifier that comes with it (CARDS.second) */ also?: string }
   | { kind: 'relic'; id: string }
   | { kind: 'gold'; amount: number }
   | { kind: 'integrity'; amount: number }
@@ -217,6 +218,20 @@ export const EVENTS: Record<string, { name: string; icon: string; blurb: string;
   tithe: { name: 'Forge Tithe', icon: '⚒', blurb: 'Pay half your gold. Every tower gains +1 level.', color: '#ff9a4a' },
   pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more enemies, +150% gold). Gain 100 mana.', color: '#c46bff' },
 };
+
+/** on trial in balance runs only (tools/balance/bot.mts SECOND=1): every rune card brings a second rune */
+export const CARDS = { second: false };
+/** gives every rune card its second rune: a modifier nobody holds or offers yet that does something on a weapon you own */
+export function addSeconds(cards: DraftCard[], seed: number, wave: number, rerolls: number, hidden: Set<string>, owned: Set<string>) {
+  const rnd = mulberry32(seed * 11 + wave * 197 + rerolls * 23), guns = ALL_DELIVERIES.filter((d) => owned.has(partKey('delivery', d))), used = new Set(cards.map((c) => (c.kind === 'part' ? c.id : '')));
+  for (const c of cards) {
+    if (c.kind !== 'part') continue;
+    const pool = ALL_MODS.filter((m) => { const k = partKey('mod', m); return !hidden.has(k) && !used.has(k) && guns.some((d) => !INERT[m]?.[d]); }), weight = (m: ModId) => [10, 6, 3, 1][MODS[m].rarity] * (1 + wave * 0.04 * MODS[m].rarity);
+    let roll = rnd() * pool.reduce((s, m) => s + weight(m), 0);
+    const m = pool.find((x) => (roll -= weight(x)) <= 0) ?? pool[pool.length - 1];
+    if (m) { c.also = partKey('mod', m); used.add(c.also); }
+  }
+}
 
 export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0, only?: Spoil): DraftCard[] {
   const rnd = mulberry32(seed * 7 + wave * 131 + rerolls * 17);

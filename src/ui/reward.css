@@ -59,6 +59,7 @@
 .rw-gain { color: #c2f7a4; } .rw-price { color: #ffd9cf; }
 .rw-body.short .rw-gain { font-size: 20px; line-height: 1.2; }
 .rw-gain .gi, .rw-price .gi { display: inline-block; width: 18px; height: 18px; margin-right: 5px; vertical-align: -3px; }
+.rw-also { font-size: 16px; line-height: 1.2; color: var(--gold-hi); } .rw-also .gi { display: inline-block; width: 20px; height: 20px; margin: 0 4px 0 2px; vertical-align: -5px; }
 .rw-price .gi { filter: saturate(1.5) brightness(1.35); }
 .rw-body .evo-hint { font-size: 14px; color: var(--gold-hi); justify-content: center; display: flex; flex-wrap: wrap; gap: 0 3px; align-items: center; }
 .rw-body .evo-hint .gi { width: 16px; height: 16px; }
