@@ -112,8 +112,6 @@ const RELIC: Record<string, number> = { glasscannon: 1.5, whetstone: 1.3, clockw
 export class Planner {
   spots = new Map<string, Spot[]>();
   private centre: Spot | null = null;
-  /** a setting of the trial: 0 = few enemies made tough, 1 = as many as it takes at their real health, between = both */
-  crowd = Number(process.env.CROWD ?? 0);
   /** what the wave before us would do to the towers as they stand: the share of the lives each kind would take, when it is more than a quarter in all */
   private dread = new Map<string, number>(); private looked = -1;
   private hard = 1;
@@ -245,17 +243,8 @@ export class Planner {
     const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
     const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
     const later: { t: number; o: (typeof everyone)[number]; hp: number; v: number }[] = [];
-    type Line = { o: (typeof everyone)[number]; hp: number; v: number; /** still to come */ wait: number; on: number };
-    const lines: Line[] = [], body = new Map<number, Line>(); let every = 0;
-    const step = (q: Line, s: number) => { const i = w.spawn(q.o.kind, q.o.path, 0, q.hp, s, q.o.equip); q.wait--; if (i >= 0) { out.push({ i, full: w.eHp[i], v: q.v, s: w.eSerial[i] }); body.set(w.eSerial[i], q); q.on++; } };
     for (const o of everyone) {
       const def = ENEMY_TYPES[o.kind], n = Math.max(1, Math.round((M * o.n) / total)), dread = 1 + 4 * (this.dread.get(def.kind) ?? 0);
-      if (this.crowd) { // as many as really come in this time, one stepping in for the other as they fall; tough towers meet more of them and tougher ones
-        const few = def.kind === 'juggernaut' || def.kind === 'boss' || def.kind === 'ogre', much = few ? 1 : hard ** this.crowd, all = Math.max(1, Math.round(o.n * 0.4 * much)), bodies = Math.min(all, n), v = (o.n / all) * (def.lives + Math.sqrt(def.hp) / 4) * dread;
-        const line = { o, hp: o.hp * hard / much, v, wait: all, on: 0 }; lines.push(line); every += all * v;
-        for (let k = 0; k < bodies; k++) { const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1); step(line, Math.max(2, start[o.path] - at * 0.3)); }
-        continue;
-      }
       for (let k = 0; k < n; k++) {
         const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1);
         const hp = o.hp * hard, v = (o.n / n) * (def.lives + Math.sqrt(def.hp) / 4) * dread;
@@ -270,15 +259,9 @@ export class Planner {
     for (let k = 0; k < 40 * (this.stream + (slow ? Math.min(16, this.after) : this.after)); k++) {
       for (; next < later.length && later[next].t <= k / 40; next++) { const q = later[next], i = w.spawn(q.o.kind, q.o.path, 0, q.hp, start[q.o.path], q.o.equip); if (i >= 0) out.push({ i, full: w.eHp[i], v: q.v, s: w.eSerial[i] }); }
       w.tick(1 / 40); w.drain();
-      if (lines.length && k % 2 === 0) { // the next of its kind takes the place of one that is gone, from the back
-        for (const q of lines) q.on = 0;
-        const still = out.filter((e) => w.eAlive[e.i] && w.eSerial[e.i] === e.s); for (const e of still) body.get(e.s)!.on++;
-        for (const q of lines) { const n = Math.max(1, Math.round((M * q.o.n) / total)); for (let j = 0; j < 2 && q.wait > 0 && q.on < n; j++) step(q, start[q.o.path] + 0.4 * j); }
-      }
-      if (!w.aliveCount && next >= later.length && !lines.some((q) => q.wait > 0)) break; }
+      if (!w.aliveCount && next >= later.length) break; }
     let got = 0, all = 0;
     for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined && !process.env.OLDTRIAL /* as it was until 22 December: through the gate counted as stopped */ ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
-    if (lines.length) all = every; // who has not come yet was not stopped
     if (!Number.isFinite(got / all) && !process.env.OLDTRIAL) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
     return got / all;
   }
@@ -287,8 +270,8 @@ export class Planner {
   /** two slices, for a purchase */
   private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
   /** make the slice hard enough that the towers stop about half of it: only then do better ones show.
-   *  Bounded: throws into the gorge and hits that take a share of the full health do not care how much health there is */
-  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(1e4, this.hard)); }
+   *  Bounded: bursting ice and falls take a share of the full health however much there is. Much above the limit only they would count, and no other tower would seem worth buying */
+  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(300, this.hard)); }
 
   /** the wave panel read by someone who knows the game: the coming wave played once, whole, against the towers as they stand */
   look() {

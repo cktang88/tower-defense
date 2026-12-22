@@ -41,7 +41,7 @@ const played = choices.map(([, ts]) => [0, 1, 2].map((s) => real(ts, hp, s))), t
 /** settings of the trial to compare: slices, and the fields of Planner of the same name */
 const SETTINGS = JSON.parse(process.env.SETTINGS ?? '[{}]') as { slices?: number }[], judged: number[][] = [];
 for (const q of SETTINGS) {
-  const { slices = 2, ...set } = q, was = { size: p.size, stream: p.stream, after: p.after, crowd: p.crowd }, t0 = Date.now(); Object.assign(p, set); p.hard = 1; p.tune();
+  const { slices = 2, ...set } = q, was = { size: p.size, stream: p.stream, after: p.after }, t0 = Date.now(); Object.assign(p, set); p.hard = 1; p.tune();
   const v = choices.map(([, ts]) => mean([7, 107, 207, 307].slice(0, slices).map((s) => p.arena(copies(ts), p.hard, undefined, s)))); judged.push(v); Object.assign(p, was);
   console.log(`AGREE ${JSON.stringify(q)} | ${map} | ${wave} | ${corr(v, truth).toFixed(2)} | ${most.toFixed(2)} | ${v[0].toFixed(2)} at x${p.hard.toFixed(1)} | ${truth[0].toFixed(2)} at x${hp.toFixed(1)} | ${((Date.now() - t0) / choices.length / slices).toFixed(0)}`);
 }
