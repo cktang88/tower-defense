@@ -1,5 +1,6 @@
 // "Go to his village": a full-screen visit to a monster's homeland. Three painted layers of a baked 3D set
 // (tools/homelands) slide against each other with the pointer, embers or snow drift through, and its people wait below.
+import { ASSET_ROOT } from './assets';
 import './homeland.css';
 import type { Game } from '../game/game';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
@@ -12,11 +13,10 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export const KIND_ICON: Record<EnemyKind, string> = {
   goblin: 'skull', orc: 'armour', skeleton: 'skull', imp: 'e-fire', ogre: 'golem', burrower: 'h-warrens', shaman: 'c-shielded', boss: 'crown', wraith: 'e-frost', juggernaut: 'h-anvilwrack',
 };
-const BASE = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-const art = (id: string, layer: string) => `url('${BASE}assets/ui/homelands/${id}-${layer}.webp')`;
+const art = (id: string, layer: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}-${layer}.webp')`;
 
 /** small flat picture for the Codex and the Lore tab */
-export const homelandThumb = (id: string) => `url('${BASE}assets/ui/homelands/${id}.webp')`;
+export const homelandThumb = (id: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}.webp')`;
 
 /** what drifts through the air: colour, count, fall (+) or rise (-) and sideways drift in screen heights per second */
 const AIR: Record<HomelandId, { c: string; n: number; vy: number; vx: number; size: number; glow: boolean }> = {
@@ -79,7 +79,7 @@ export function showHomeland(id: HomelandId | string, game: Game) {
   void el.offsetWidth; // replay the arrival on every trip
   el.classList.add('open');
   // the rift opens once the picture is ready, never onto a half-loaded one
-  const page = el.firstElementChild, ready = Promise.all(['bg', 'mid', 'fg'].map((l) => { const i = new Image(); i.src = `${BASE}assets/ui/homelands/${H.art}-${l}.webp`; return i.decode().catch(() => {}); }));
+  const page = el.firstElementChild, ready = Promise.all(['bg', 'mid', 'fg'].map((l) => { const i = new Image(); i.src = `${ASSET_ROOT}assets/ui/homelands/${H.art}-${l}.webp`; return i.decode().catch(() => {}); }));
   Promise.race([ready, new Promise((done) => setTimeout(done, 4000))]).then(() => { if (el!.firstElementChild === page) el!.classList.add('here'); });
   cancelAnimationFrame(raf);
   drift(H.id);

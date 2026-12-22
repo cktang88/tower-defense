@@ -21,6 +21,7 @@ import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } 
 import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
+import { ASSET_ROOT } from './assets';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
 /** A baked game-icons.net glyph (public/assets/ui/icons, styles in icons.css). */
@@ -416,7 +417,7 @@ export class UI {
         <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
-      <div class="foot">Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length}</div>
+      <div class="foot">Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length} · <a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
     </div></div>`;
   }
 
@@ -424,7 +425,7 @@ export class UI {
   private mapsHTML() {
     const card = (arg: string, img: string, name: string, blurb: string, roads: string) =>
       `<div class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(blurb)}"><div class="thumb">${img}</div><h3>${esc(name)}</h3><p>${esc(blurb)}</p><div class="roads">${roads}</div></div>`;
-    const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${import.meta.env.BASE_URL}assets/ui/maps/map-${m.id}.webp') 1x, url('${import.meta.env.BASE_URL}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
+    const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${ASSET_ROOT}assets/ui/maps/map-${m.id}.webp') 1x, url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
       m.name, m.blurb, `${icon('militia')} ${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
     const rnd = card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'The seed picks the battlefield.', `${icon('reroll')} any`);
     return `<div class="panel" data-screen style="width:1080px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
