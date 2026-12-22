@@ -1,6 +1,6 @@
 // Keeps the frame rate steady by trading picture detail, never the battle: it does not touch the sim, the number of foes, or
 // their size and colours. Two ladders, because the graphics card and the processor run out for different reasons:
-//   picture  how often shadows are redrawn, contact shading and, last of all, resolution (never under 0.7 pixels per CSS pixel)
+//   picture  how often shadows are redrawn, contact shading, at the very end the pass that keeps edges from crawling (post/steady.ts) and, last of all, resolution (never under 0.7 pixels per CSS pixel)
 //   load     effect particles, and how early the crowd switches to its far mesh
 // Nothing on the ladders rebuilds a shader (that would be a stutter of its own): only sizes, rates and counts change.
 //
@@ -12,13 +12,13 @@ export const QUALITIES: readonly QualityId[] = ['auto', 'low', 'medium', 'high',
 
 /** rung 0 is the full picture. Resolution goes last: fewer pixels make thin, far things shimmer. */
 export const PICTURE = [
-  { scale: 1, ao: true, shadowEvery: 1 },
-  { scale: 1, ao: true, shadowEvery: 2 },
-  { scale: 1, ao: false, shadowEvery: 2 }, // contact shading is the first thing to go: it is extra, the rest is the picture itself
-  { scale: 1, ao: false, shadowEvery: 3 },
-  { scale: 1, ao: false, shadowEvery: 5 },
-  { scale: 0.85, ao: false, shadowEvery: 5 },
-  { scale: 0.7, ao: false, shadowEvery: 6 },
+  { scale: 1, ao: true, steady: true, shadowEvery: 1 },
+  { scale: 1, ao: true, steady: true, shadowEvery: 2 },
+  { scale: 1, ao: false, steady: true, shadowEvery: 2 }, // contact shading is the first thing to go: it is extra, the rest is the picture itself
+  { scale: 1, ao: false, steady: true, shadowEvery: 3 },
+  { scale: 1, ao: false, steady: true, shadowEvery: 5 },
+  { scale: 0.85, ao: false, steady: true, shadowEvery: 5 },
+  { scale: 0.7, ao: false, steady: false, shadowEvery: 6 },
 ] as const;
 /** the deepest rung that still draws every pixel */
 const FULL_RES = 4;

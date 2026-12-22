@@ -29,7 +29,7 @@ export class Quality {
   private apply(): void {
     const { engine, horde, fx } = this.o, p = PICTURE[this.governor.picture], l = LOAD[this.governor.load];
     engine.setScale(p.scale);
-    engine.post?.setAO(p.ao);
+    engine.post?.setAO(p.ao); engine.post?.setSteady(p.steady);
     horde.farSize = LOD2_SIZE_PER_100M * l.far; horde.quadSize = QUAD_SIZE_PER_100M * l.far;
     fx.detail = l.particles;
   }

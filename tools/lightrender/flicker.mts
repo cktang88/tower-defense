@@ -2,10 +2,12 @@
 //   node --import tsx tools/lightrender/flicker.mts [views=62,120,150/0.4] [out-prefix]
 // A 1080p view (a W x H part of it is drawn) is moved by fractions of a pixel. Each picture is lightly blurred, moved back and compared:
 // whatever still changes is shimmer. Printed per kind of thing: mean and worst-twentieth change, in steps of 0..255.
-// A perfectly smoothed picture gives about 0.3. W=960 H=540  Q=high|ultra|low  LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  FOES=400
-// STEPS=5  LIST=1 names what is in the scene  OFF=x,y the part that is drawn (0..1)  Q_URL='...' the page's own switches  SAY=1
+// Under 1 nobody notices; above 3 it is what a player calls flicker. W=960 H=540  Q=high|ultra|low  LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  FOES=400
+// STEPS=6 frames compared, after WARM=5  LIST=1 names what is in the scene  OFF=x,y the part that is drawn (0..1)  Q_URL='...' the page's own switches  SAY=1
+// TRY='engine.post.debug.ink=0;;engine.post.debug.ink=1' measures once after each of these
+// SERVE=file keeps the scene up for more (see the end)
 // MASKS=dir keeps which pixels belong to which kind of thing between runs (fewer pictures to draw, and the same pixels compared before and after)
-// <out>-<view>.png: the picture; <out>-<view>-shimmer.png: the change x8.
+// <out>-<view>.png: the picture; <out>-<view>-moving.png: the last frame of the creep; <out>-<view>-shimmer.png: the change x8.
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
@@ -44,17 +46,24 @@ camera.aspect = FW / FH;
 const look = (d: number, p = 0.98, yaw = 0) => { camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); env.update(0.016, 4); fortress.update(0, 4, 1); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); };
 const move = (dx: number, dy: number) => { camera.setViewOffset(FW, FH, (FW - W) * offX + dx, (FH - H) * offY + dy, W, H); camera.updateProjectionMatrix(); };
 const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType }); renderer.setRenderTarget(rt);
-const shot = async (n = 1) => {
+const shot = async (n = 1) => { const t0 = performance.now(); try { return await shot1(n); } finally { say(`picture ${((performance.now() - t0) / 1000).toFixed(1)} s`); } };
+const shot1 = async (n: number) => {
   let px: any; for (let i = 0; i < n; i++) { engine.render(); px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); }
   const row = px.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256, o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(px.subarray(y * row, y * row + W * 4), y * W * 4); return o;
 };
 const save = (name: string, f: (i: number) => [number, number, number]) => { const im = new PNG({ width: W, height: H }); for (let i = 0; i < W * H; i++) { const c = f(i); im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; } fs.writeFileSync(`${out}-${name}.png`, PNG.sync.write(im)); };
-/** brightness as shown, smoothed 1-2-1 both ways */
-const soft = (o: Uint8Array): Float32Array => {
-  const L = new Float32Array(W * H), r = new Float32Array(W * H), q = new Float32Array(W * H);
+/** border left out: the camera creeps this far at most */
+const EDGE = 12;
+/** brightness as shown, moved right and down by (fx, fy) of a pixel with a cubic, after smoothing 1-4-6-4-1 both ways: finer than that the move itself would show up as shimmer */
+const soft = (o: Uint8Array, mx: number, my: number): Float32Array => {
+  const ix = Math.floor(mx), iy = Math.floor(my), fx = mx - ix, fy = my - iy;
+  const cubic = (f: number) => [((-f + 2) * f - 1) * f / 2, ((3 * f - 5) * f * f + 2) / 2, ((-3 * f + 4) * f + 1) * f / 2, (f - 1) * f * f / 2], blur = [1, 4, 6, 4, 1];
+  /** the smoothing and the move in one: 8 taps, from 4 before to 3 after */
+  const taps = (f: number) => { const c = cubic(1 - f), k = new Array(8).fill(0); blur.forEach((b, i) => c.forEach((v, j) => { k[i + j] += (b / 16) * v; })); return k; };
+  const kx = taps(fx), ky = taps(fy), L = new Float32Array(W * H), r = new Float32Array(W * H), q = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) L[i] = 0.2126 * o[i * 4] + 0.7152 * o[i * 4 + 1] + 0.0722 * o[i * 4 + 2];
-  for (let y = 0; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; r[i] = (L[i - 1] + 2 * L[i] + L[i + 1]) / 4; }
-  for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) { const i = y * W + x; q[i] = (r[i - W] + 2 * r[i] + r[i + W]) / 4; }
+  for (let y = 0; y < H; y++) for (let x = EDGE; x < W - EDGE; x++) { let v = 0; for (let k = 0; k < 8; k++) v += L[y * W + x + k - 4 - ix] * kx[k]; r[y * W + x] = v; }
+  for (let y = EDGE; y < H - EDGE; y++) for (let x = EDGE; x < W - EDGE; x++) { let v = 0; for (let k = 0; k < 8; k++) v += r[(y + k - 4 - iy) * W + x] * ky[k]; q[y * W + x] = v; }
   return q;
 };
 /** what each kind of thing is called in the scene */
@@ -62,23 +71,23 @@ const KINDS: [string, RegExp][] = [
   ['grass', /^grass$/], ['trees, bushes', /^(pines|oaks|dead-trees|bushes)/], ['rocks', /^(boulders|rock-clusters|gorge-spikes|edge-stones)/], ['ruins, fences', /^(ruin-walls|pillars|standing-stones|graves|fences|braziers|portal-gates)$/],
   ['fortress', /^fortress$/], ['bridges', /^bridges$/], ['towers', /^towers?$/], ['foes', /^horde$/], ['mountains', /^terrain-skirt$/], ['ground', /^terrain$/],
 ];
-const STEPS = Number(process.env.STEPS ?? 5);
-for (const view of views.split(',')) {
-  const [d, p, yaw] = view.split('/').map(Number); look(d, p, yaw); move(0, 0);
+const STEPS = Number(process.env.STEPS ?? 6), WARM = Number(process.env.WARM ?? 5), TRY = (process.env.TRY ?? '').split(';;'), later = Object.getPrototypeOf(async () => {}).constructor, sun = scene.getObjectByName('sun');
+const lab = { shot, look, move, W, H, out, keep: (name: string, o: Uint8Array) => save(name, (i) => [o[i * 4], o[i * 4 + 1], o[i * 4 + 2]]), walk(dt: number) { w.tick(dt); w.drain(); t += dt; horde.update(w, dt, t); } };
+let no = 0;
+async function measure(view: string, code: string, tag: string): Promise<void> {
+  if (code) { console.log(`-- ${code.slice(0, 200)}`); await new later('engine', 'THREE', 'horde', 'towers', 'env', 'say', 'w', 'lab', code)(engine, THREE, horde, towers, env, console.log, w, lab); }
+  const [d, p, yaw] = view.split('/').map(Number); look(d, p, yaw); move(0, 0); sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
   t += 1e-4; horde.update(w, 1e-4, t);
   const base = await shot(3); say(`view ${view}`);
   const n = W * H, sum = new Float32Array(n), sq = new Float32Array(n);
-  for (let s = 0; s < STEPS; s++) {
-    const fx = (s + 0.5) / STEPS, fy = (((s * 2 + 1) % STEPS) + 0.5) / STEPS; move(fx, fy);
-    const q = soft(await shot()); // the picture moved left and up by (fx, fy): look for each spot there
-    for (let y = 2; y < H - 3; y++) for (let x = 2; x < W - 3; x++) {
-      const X = x - 1, Y = y - 1, u = 1 - fx, v = 1 - fy, i = Y * W + X, c = (q[i] * (1 - u) + q[i + 1] * u) * (1 - v) + (q[i + W] * (1 - u) + q[i + W + 1] * u) * v, k = y * W + x;
-      sum[k] += c; sq[k] += c * c;
-    }
+  for (let s = -WARM; s < STEPS; s++) { // a creeping camera: a third of a pixel a frame, slanting
+    const fx = (s + WARM) * 0.37, fy = (s + WARM) * 0.23; move(fx, fy);
+    if (s < 0) { await shot(); continue; }
+    const raw = await shot(), q = soft(raw, fx, fy); if (out && s === STEPS - 1) save(`${tag}-moving`, (i) => [raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2]]); for (let k = 0; k < n; k++) { sum[k] += q[k]; sq[k] += q[k] * q[k]; }
   }
   move(0, 0);
   const dev = new Float32Array(n); for (let i = 0; i < n; i++) dev[i] = Math.sqrt(Math.max(0, sq[i] / STEPS - (sum[i] / STEPS) ** 2));
-  const say1 = (name: string, on: (i: number) => boolean) => { const v: number[] = []; for (let y = 3; y < H - 4; y++) for (let x = 3; x < W - 4; x++) { const i = y * W + x; if (on(i)) v.push(dev[i]); } if (v.length < 60) return; v.sort((a, b) => a - b); console.log(`${view.padEnd(9)} ${name.padEnd(13)} ${(v.length / n * 100).toFixed(1).padStart(5)}%  mean ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2).padStart(5)}  p95 ${v[Math.floor(v.length * 0.95)].toFixed(1).padStart(5)}`); };
+  const say1 = (name: string, on: (i: number) => boolean) => { const v: number[] = []; for (let y = EDGE; y < H - EDGE; y++) for (let x = EDGE; x < W - EDGE; x++) { const i = y * W + x; if (on(i)) v.push(dev[i]); } if (v.length < 60) return; v.sort((a, b) => a - b); console.log(`${view.padEnd(9)} ${name.padEnd(13)} ${(v.length / n * 100).toFixed(1).padStart(5)}%  mean ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2).padStart(5)}  p95 ${v[Math.floor(v.length * 0.95)].toFixed(1).padStart(5)}`); };
   say1('everything', () => true);
   // whose pixels: what changes when the thing is left out
   if (!process.env.QUICK) for (const [name, re] of KINDS) {
@@ -90,6 +99,14 @@ for (const view of views.split(',')) {
     if (key) fs.writeFileSync(key, own);
     say1(name, (i) => own[i] > 0);
   }
-  if (out) { save(view.replace(/\//g, '_'), (i) => [base[i * 4], base[i * 4 + 1], base[i * 4 + 2]]); save(`${view.replace(/\//g, '_')}-shimmer`, (i) => { const v = Math.min(255, dev[i] * 8); return [v, v, v]; }); }
+    if (out) { save(tag, (i) => [base[i * 4], base[i * 4 + 1], base[i * 4 + 2]]); save(`${tag}-shimmer`, (i) => { const v = Math.min(255, dev[i] * 8); return [v, v, v]; }); }
+}
+for (const view of views.split(',')) for (const code of TRY) await measure(view, code, view.replace(/\//g, '_') + (TRY.length > 1 ? `-${no++}` : ''));
+// SERVE=file: stays up; whenever the file appears, its first line is a view, the rest is run and measured, and the file goes away ('run': only run)
+for (const f = process.env.SERVE; f;) {
+  if (!fs.existsSync(f)) { await new Promise((r) => setTimeout(r, 200)); continue; }
+  const [view, ...code] = fs.readFileSync(f, 'utf8').split('\n'); if (view === 'quit') { fs.unlinkSync(f); break; }
+  if (view === 'run') { await new later('engine', 'THREE', 'horde', 'say', 'w', 'lab', code.join('\n'))(engine, THREE, horde, console.log, w, lab).catch((e: any) => console.log(String(e?.stack ?? e))); console.log('== done'); fs.unlinkSync(f); continue; }
+  await measure(view, code.join('\n'), `s${no++}`).catch((e) => console.log(String(e?.stack ?? e))); console.log('== done'); fs.unlinkSync(f);
 }
 process.exit(0);

@@ -5,6 +5,7 @@
 //     -> bloom (from a quarter of the resolution down)
 //     -> one pass: shockwaves and chroma while they last, AO, background recession / actor boost, distance haze, ink
 //        edges, bloom, flash, vignette, ACES, display grade (lift / gamma / gain / S-curve) -> 8 bits
+//     -> one pass that mixes in the last picture while the camera moves (steady.ts)
 //     -> FXAA
 //
 // rollshade's feel effects keep running: its post object holds their uniforms, and its pipelines are swapped for ours.
@@ -19,6 +20,7 @@ import type { FXSystem } from 'rollshade';
 import type { BiomeId, MapData } from '../../sim/map';
 import { maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
+import { steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
 
 type N = any;
@@ -27,12 +29,11 @@ export interface PostQuality {
   aoScale: number; // size of the contact shading's pictures
   aoSamples: number; // 0: no contact shading, and none of its passes
   bloomScale: number; // size of the largest bloom level against the screen
-  fxaa: boolean;
 }
 
 export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
-  high: { aoScale: 0.25, aoSamples: 16, bloomScale: 0.25, fxaa: true },
-  ultra: { aoScale: 0.5, aoSamples: 16, bloomScale: 0.5, fxaa: true },
+  high: { aoScale: 0.25, aoSamples: 16, bloomScale: 0.25 },
+  ultra: { aoScale: 0.5, aoSamples: 16, bloomScale: 0.5 },
 };
 
 const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, threshold: 0.85 };
@@ -44,7 +45,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private near: Contact | null = null; private aoOn = true;
+  private near: Contact | null = null; private still!: Steady; private aoOn = true;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), fog: uniform(new THREE.Color(0x9a9488)),
@@ -89,6 +90,16 @@ export class PostStack {
     };
     const glow: N = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
     glow.setResolutionScale(q.bloomScale);
+    // the glow's first picture is a quarter of the size: all sixteen pixels under each of its own are read. three reads the middle
+    // four, so the halo of a small lamp flared and went out as the camera crept
+    glow.highPassFn = ({ input, threshold, smoothWidth }: N): N => Fn(() => {
+      const sum: N = vec3(0).toVar(), step4 = 0.25 / q.bloomScale;
+      for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const c: N = input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb.toVar();
+        sum.addAssign(c.mul(smoothstep(threshold, threshold.add(smoothWidth), dot(c, vec3(0.2126, 0.7152, 0.0722)))));
+      }
+      return vec4(sum.mul(0.25), 1);
+    })();
     const read = (t: N, at: N): N => t.sample(at).level(0); // allowed inside branches, and there are no smaller levels anyway
     // (three writes a depth read with a level wrongly for WebGL2, where a plain one is allowed)
     const gl = !!(renderer.backend as N).isWebGLBackend, readDepth = (at: N): N => (gl ? depth.sample(at) : read(depth, at)).r;
@@ -153,11 +164,12 @@ export class PostStack {
       const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
       const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
       // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
-      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), 1);
+      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), actor);
     })();
     const pl = new THREE.RenderPipeline(renderer);
     pl.outputColorTransform = false;
-    pl.outputNode = q.fxaa ? fxaa(rtt(picture, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N)) : picture;
+    this.still = steady(rtt(picture, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N), readDepth, gl);
+    pl.outputNode = vec4((fxaa(this.still.node) as N).rgb, 1);
     if (feel?.pipeline) {
       feel.pipeline.dispose?.(); feel.loopPipeline?.dispose?.();
       feel.scenePass.dispose?.(); feel.loopScenePass?.dispose?.();
@@ -193,7 +205,7 @@ export class PostStack {
     u.near.value = cam.near; u.far.value = cam.far;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
-    this.near?.update(cam, size.x, size.y);
+    this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;
     const f = this.scene.fog as THREE.FogExp2 | null;
@@ -210,6 +222,9 @@ export class PostStack {
 
   /** contact shading on or off, without rebuilding anything */
   setAO(on: boolean): void { this.aoOn = on; this.near?.run(on); }
+
+  /** the mix with the last picture that keeps edges from crawling (steady.ts), on or off without rebuilding anything */
+  setSteady(on: boolean): void { this.still.run(on); }
 
   get ownsFrame(): boolean { return this.pipeline !== null; }
 }

@@ -24,7 +24,7 @@ function inkOf(o: THREE.Object3D | null | undefined): number {
 }
 
 /** per-draw uniform: walks up to the nearest tagged ancestor (a handful of parents, per object, per frame) */
-const inkU: N = (uniform(0) as N).onObjectUpdate((frame: N) => inkOf(frame.object));
+export const inkU: N = (uniform(0) as N).onObjectUpdate((frame: N) => inkOf(frame.object));
 
 /**
  * MRT value node for the `mask` attachment: (ink, lit, 0, 0) for opaque materials and vec4(0) for

@@ -13,6 +13,7 @@ import { clipRow, type ClipMeta } from './anim/format';
 import { crowdEdge, hordeRimK, rotX, rotY } from './material';
 import { crowdLit } from './crowdlight';
 import type { ModelDef } from './models';
+import { inkU } from '../post/ink';
 
 type N = any;
 const { Fn, attribute, atan, cameraPosition, dot, float, floor, fract, length, max, mix, mrt, normalize, output, positionGeometry, pow, saturate, step, smoothstep, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as N;
@@ -24,6 +25,9 @@ const BW = CELL * YAWS, BH = CELL * PHASES * PITCH.length, W = BW * COLS, H = BH
 const FAR_KINDS = ['goblin', 'orc', 'skeleton', 'imp', 'burrower', 'shaman', 'wraith', 'ogre'];
 /** body heights each one's cell is wide: room for weapons, wings and legs, and no more */
 const SPAN = [1.25, 1.3, 1.47, 1.6, 2.95, 1.6, 1.5, 1.45];
+
+/** a pixel covered less than this is left alone */
+export const CUT = 0.12;
 
 interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number }
 
@@ -42,7 +46,7 @@ export class Impostors {
   constructor() {
     this.cam.position.z = 100;
     this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iFar'], this.material(), 10240);
-    this.pool.mesh.name = 'horde-far';
+    this.pool.mesh.name = 'horde-far'; this.pool.mesh.renderOrder = 101; // after the sky (100)
   }
 
   /** a kind's model has arrived: bake it when the renderer next has a moment */
@@ -121,10 +125,15 @@ export class Impostors {
     const root = A.rgb.mul(inv), base = root.mul(root).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
     const edge = pow(float(1).sub(saturate(nv.z)), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
     m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y)), 1);
-    m.opacityNode = cover.mul(float(1).sub(varying(gone)));
-    m.alphaTest = 0.42;
+    // The smaller copies of the picture know how much of a pixel a foe covers. Its outline is mixed in by that much instead of
+    // being cut out hard: thin arms and weapons keep their weight and nothing crawls. Drawn after the land and the sky, with depth
+    // and without sorting: where two foes overlap, a half-covered pixel shows the land for one of them, which nobody can see.
+    const solid = smoothstep(CUT, 0.62, cover.mul(float(1).sub(varying(gone))));
+    m.opacityNode = solid;
+    m.alphaTest = 0.02;
+    m.blending = THREE.CustomBlending; // blends, yet stays with the solid things
     // real glow goes to the bloom target only from the meshes: at this size it would only shimmer
-    const none = mrt({ output, emissive: vec4(0, 0, 0, 1) }), setup = (m as N).setup.bind(m);
+    const none = mrt({ output, emissive: vec4(0, 0, 0, 1), mask: vec4(inkU, 0, 0, solid) }), setup = (m as N).setup.bind(m);
     (m as N).setup = (b: N) => { (m as N).mrtNode = b.renderer?.getMRT?.() ? none : null; return setup(b); };
     return m;
   }

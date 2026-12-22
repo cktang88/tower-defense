@@ -22,7 +22,7 @@ test('no foe reaches the border of its cell in the crowd picture: it would be cu
   h.far.dispose(); r.dispose(); r.backend.device.destroy(); // an open device keeps the process alive
   let drawn = 0; const cut = new Set<string>();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (px[y * row + x * 4 + 3] <= 107) continue; // the game cuts at 0.42
+    if (px[y * row + x * 4 + 3] <= 107) continue; // less than that is a faint edge
     drawn++; const i = x % C, j = y % C;
     if (i === 0 || j === 0 || i === C - 1 || j === C - 1) { const c = Math.floor(x / C), l = Math.floor((H - 1 - y) / C); cut.add(`kind ${Math.floor(l / 20) * 4 + Math.floor(c / 16)}, heading ${c % 16}, row ${l % 20}`); } // read back upside down
   }
