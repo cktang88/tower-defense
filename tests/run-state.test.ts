@@ -177,3 +177,28 @@ test('damage counts what enemies lost, not what was left over', () => {
   w.hurt(i, 1e6, 'arcane', 0, false, 0);
   assert.ok(Math.abs(w.stats.damage - hp) < 1e-3 && Math.abs(w.stats.damageByElement.arcane - hp) < 1e-3, `${w.stats.damage} of ${hp}`);
 });
+
+const { GOALS, LADDERS, FEATS, blankDeeds, FEAT } = await import('../src/game/goals');
+test('every total counts each run once, through reloads, an abandoned run, a win, endless play and a defeat', () => {
+  let g = fresh(9); g.meta.evolutions = []; const sums = { ...blankDeeds() } as any, KEYS = ['gold', 'kills', 'fell', 'combos', 'champions', 'warlords', 'waves', 'melee'] as const, best = { damage: 0, shatters: 0 };
+  const reload = () => { g.autosave(); const h = new Game(); assert.ok(h.loadSave()); g = h; };
+  const wave = (n: number) => { while (g.run.phase === 'draft') { if (g.run.draft![0].kind === 'road') g.chooseDraft(0); else g.skipDraft(); } if (g.run.keystoneOffer) g.chooseKeystone(-1); at(g, n); for (let k = 0; k < 40; k++) g.update(0.05); g.world.hero.run.kills += 3; clear(g); };
+  const end = () => { const t = g.tally(); for (const k of KEYS) sums[k] += t[k]; best.damage = Math.max(best.damage, t.damage); best.shatters = Math.max(best.shatters, t.shatters); };
+  wave(1); reload(); wave(2); reload(); reload(); end(); // then abandoned for another run
+  g.newRun(10); wave(1); reload();
+  wave(21); assert.equal(g.run.phase, 'victory'); g.continueEndless(); reload(); wave(22); reload(); wave(23);
+  while (g.run.phase === 'draft') g.skipDraft(); g.startWave(); g.world.lives = 0; g.update(0.05); assert.equal(g.run.phase, 'defeat'); end();
+  const d = prog(g.meta).deeds as any;
+  for (const k of KEYS) assert.ok(Math.abs(d[k] - sums[k]) <= 3, `${k}: ${d[k]} counted, ${sums[k]} done`);
+  assert.equal(d.wins, 1); assert.ok(d.damage >= best.damage - 1 && d.damage <= best.damage + 1);
+  assert.deepEqual([LADDERS.length, FEATS.length, new Set(GOALS.map((q) => q.id)).size], [18, 12, 30]);
+});
+
+test('One Trade and The Few also see the towers built while a wave runs', () => {
+  const g = fresh(9), w = g.world; w.gold = 1e6;
+  at(g, 14); let n = 0;
+  for (let x = -70; x < 70 && n <= FEAT.few; x += 5) for (let z = -70; z < 70 && n <= FEAT.few; z += 5) if (g.canPlace(x, z)) { g.placeTower({ delivery: n ? 'bolt' : 'arc', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z); n++; }
+  for (const t of [...w.towers]) g.sellTower(t.id);
+  clear(g);
+  assert.deepEqual([...g.run.deed.weapons].sort(), ['arc', 'bolt']); assert.ok(!g.run.deed.feats.includes('few'));
+});

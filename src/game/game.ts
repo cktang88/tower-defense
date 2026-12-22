@@ -1194,6 +1194,8 @@ export class Game {
     const ph = this.run?.phase;
     // a finished run is never resumable; mid-wave the last save (taken as the wave began) stands
     if (this.run?.level || !ph || ph === 'victory' || ph === 'defeat' || ph === 'wave' || ph === 'menu') return;
+    const kept = prog(this.meta).open; // interest and spoils come after the wave was noted: a run left now still counts them
+    if (kept?.run === this.run.deed.id) { kept.tally = { ...this.tally(), feats: [...this.run.deed.feats] }; saveMeta(this.meta); }
     try {
       const r = this.run, w = this.world;
       store.set(SAVE_KEY, JSON.stringify({
