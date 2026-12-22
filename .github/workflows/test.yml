@@ -26,4 +26,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --legacy-peer-deps
+      - run: pip install --break-system-packages Pillow # the lightrender tests decode the kit textures with it
       - run: npm test
