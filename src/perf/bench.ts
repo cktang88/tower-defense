@@ -112,7 +112,6 @@ export async function runBench(app: App): Promise<void> {
     const ratio = r.getPixelRatio();
     const post = E.post as N;
     const switches: [string, () => () => void][] = [
-      ['anything at all (an empty frame)', () => swap(app, 'frame', () => { r.setRenderTarget(null); r.clear(); })],
       ['crowd', () => { const a = hide(() => [app.horde.group])(), b = swap(app.horde as N, 'update', () => {}); return () => { a(); b(); }; }],
       ['spell effects', () => { const a = hide(() => find('FxRenderer'))(), b = swap(app.fx as N, 'frame', () => {}); return () => { a(); b(); }; }],
       ['element effects', () => { const a = hide(() => [...find('elements'), ...find('element-ground')])(), b = swap(app.elements as N, 'update', () => {}); return () => { a(); b(); }; }],
