@@ -126,6 +126,7 @@ await part('hover and click a tower', async () => {
 await part('put a rune in it', async () => {
   await run(() => { const g = window.app.game, t = g.world.towers[0]; g.world.gold = 5000; for (const m of ['multishot', 'pierce', 'chain', 'rapid']) g.run.unlocked.add(`mod:${m}`); t.level = Math.max(t.level, 4); window.app.ui.render(); });
   const before = await run(() => JSON.stringify(window.app.game.world.towers[0].recipe)); await frames(2);
+  if (await has('[data-act="spec"]')) { await press('[data-act="spec"]'); await frames(2); } // a path to choose comes before the runes
   await press('[data-act="slot"][data-arg^="mod"]'); await press('[data-act="fitin"]:not(.take)');
   must(await run(() => JSON.stringify(window.app.game.world.towers[0].recipe)) !== before, 'The rune did not go into the tower');
   await press('[data-act="more"]'); await putAway();
