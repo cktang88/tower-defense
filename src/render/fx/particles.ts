@@ -221,6 +221,8 @@ export class ParticlePool {
         col.assign(C.xyz.mul(float(1.0).add(n.mul(0.4))));
         a.assign(dens.mul(C.w).mul(ss(0.0, 0.2, f)).mul(float(1).sub(ss(0.5, 1.0, f))));
       });
+      // nothing reaches the border of its square: a cut-off edge reads as a see-through box
+      a.mulAssign(ss(1, 0.76, max(abs(c.x), abs(c.y)).mul(2)));
       return vec4(col, a);
     })();
     return mat;

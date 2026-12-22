@@ -128,7 +128,8 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       // licking tongue: wide soft base, a wavering, forked tip eaten by scrolling noise
       const wid = mix(float(0.42), float(0.07), pow(y, 0.65));
       const xo = abs(c.x.add(n.mul(0.2).mul(y)));
-      const shape = ss(wid, wid.mul(0.15), xo.add(n2.mul(0.08))).mul(ss(0, 0.22, y)).mul(ss(1.02, 0.5, y.add(n2.mul(0.3)).add(n.mul(0.2))));
+      const foot = ss(1, 0.35, length(vec2(c.x.div(0.4), max(float(0.3).sub(y), 0).div(0.3)))); // a rounded base, not a block
+      const shape = foot.mul(ss(wid, wid.mul(0.15), xo.add(n2.mul(0.08)))).mul(ss(0, 0.22, y)).mul(ss(1.02, 0.5, y.add(n2.mul(0.3)).add(n.mul(0.2))));
       const heat = shape.mul(float(1).sub(y.mul(0.75)));
       const col = mix(mix(vec3(0.7, 0.1, 0.02), vec3(1.7, 0.5, 0.06), ss(0.08, 0.45, heat)), vec3(2.0, 1.45, 0.55), ss(0.5, 0.9, heat));
       rgb.assign(col.mul(shape).mul(k).mul(addGain));
@@ -255,7 +256,9 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       a.assign(halo.mul(k));
       rgb.assign(mix(vec3(2.1, 0.75, 0.12), vec3(2.6, 0.22, 0.08), enr).mul(glow).mul(k).mul(addGain).add(vec3(0.02, 0.01, 0.01).mul(a)));
     });
-    return vec4(rgb, a);
+    // whatever the noise does, nothing reaches the border of its square: a cut-off edge reads as a see-through box
+    const rim = ss(1, 0.76, max(abs(c.x), abs(c.y)).mul(2));
+    return vec4(rgb.mul(rim), a.mul(rim));
   })();
   return m;
 }
