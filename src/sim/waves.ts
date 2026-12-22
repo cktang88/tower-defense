@@ -337,7 +337,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
  * hp barely touch a strong build (they feed splash and shatter), and builds differ in power a thousandfold, so no
  * fixed curve can press all of them. Broken combos stay broken; they meet the Warlord's best.
  */
-export const MENACE = { on: true, from: 5, caps: [2, 5, 8, 12], step: 1.2, fallAt: 0.2, card: 3, reroll: 6 };
+export const MENACE = { on: true, from: 5, caps: [2, 4, 6, 10], step: 1.2, fallAt: 0.2, card: 3, reroll: 6 };
 export const menaceMul = (menace: number) => Math.pow(MENACE.step, menace);
 /** what the menace of the wave just won adds to its draft: one more card, then a free reroll */
 export const menaceCards = (menace: number) => (menace >= MENACE.card ? 1 : 0);

@@ -153,10 +153,10 @@ test("the layout's hp multiplier survives into the wave", () => {
 });
 
 test('Menace: flawless waves call up more heavies in gear, up to a cap per act, and the purse stays put', () => {
-  assert.equal(nextMenace(4, 9, 0, 0, 100), MENACE.on ? 5 : 0);
+  assert.equal(nextMenace(4, 9, 0, 0, 100), MENACE.on ? 4 : 0);
   MENACE.on = true;
   for (let n = 1; n < MENACE.from; n++) assert.equal(nextMenace(0, n, 0, 0, 100), 0, 'the opening is never held against anyone');
-  assert.equal(nextMenace(4, 9, 0, 0, 100), 5);
+  assert.equal(nextMenace(3, 9, 0, 0, 100), 4);
   assert.equal(nextMenace(4, 9, 6, 19, 100), 4, 'a leak alone does not lower it');
   assert.equal(nextMenace(4, 9, 9, 30, 100), 3, 'and a disaster lowers it by one');
   for (const [act, last] of [[0, 6], [1, 13], [2, 20], [3, 40]]) assert.equal(nextMenace(12, last - 1, 0, 0, 100), MENACE.caps[act], `act ${act + 1} cap`);
