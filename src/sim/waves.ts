@@ -146,7 +146,7 @@ function hpGrowth(n: number) {
  * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
  * cover each other, so that no single answer clears a road.
  */
-export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, /** companies a wave on each road */ times: 2, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
+export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, /** companies a wave on each road */ times: 2, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** a pack of fast burrowers in waves 3 to 6, this many times the usual size */ early: 0, /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
 
 /** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
 const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
@@ -325,6 +325,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
       }
     }
   }
+  // a pack of fast burrowers, halfway through, on a road other than the main thrust: until wave 7 nothing asked for a second look
+  if (PUSH.early && !first && n >= 3 && n <= 6) groups.push({ kind: 'burrower', count: Math.round((n - 1) * PUSH.early), affix: AFFIX.hasted, path: (main + 1) % roads, start: duration * 0.5, interval: 0.12 });
   // the siege column: ogres from act 2, juggernauts from act 3, strung out behind the main thrust. Splash and throws
   // are measured against crowds; these are too heavy to throw and too few to splash, so somebody has to shoot them
   if (n >= 8 && !boss) {
