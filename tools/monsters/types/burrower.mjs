@@ -87,9 +87,9 @@ export default function burrower() {
       P.cap(E, W, 0.05, 0.04, { bone: la, mat: chitin, k: 0.015 }),
       ...[0.3, 0.55, 0.8].map((t) => chain([lerp3(E, W, t), add(lerp3(E, W, t), [-s * 0.06, 0.02, 0])], 0.014, 0.003, { bone: la, mat: bladeM })), // inner spines
     ];
-    // blade: a flat crescent from the wrist, curving up when the arm hangs and leaning well away from the body: raised like open sickles either side of the face
+    // blade: a flat crescent from the wrist, curving up when the arm hangs and leaning far out from the body: raised like open sickles either side of the face
     out.push(P.fn((x, y, z) => {
-      const qx = (x - W[0]) * -s, qy = y - W[1], pz = z - W[2] + 0.27, px = qx * 0.68 + qy * 0.733, py = qy * 0.68 - qx * 0.733;
+      const qx = (x - W[0]) * -s, qy = y - W[1], pz = z - W[2] + 0.27, px = qx * 0.45 + qy * 0.893, py = qy * 0.45 - qx * 0.893;
       const R = 0.38, cx = 0.0, cz = R * 0.55;
       const r = Math.hypot(px - cx, pz - cz * 0 + 0) ; // distance in the blade plane (x-z)
       const ring = Math.abs(Math.hypot(px - 0.0, pz - 0.0 + 0) - 0) ;
@@ -101,7 +101,7 @@ export default function burrower() {
       // concave inner edge is the cutting edge: thick ridged spine along the outer curve, ground thin to the inner edge
       const th = 0.007 + 0.03 * smooth(0.0, 0.06, -inner) * (0.6 + 0.4 * smooth(0.0, 0.02, -arc));
       return Math.max(arc, inner, half, end, Math.abs(py) - th);
-    }, [Math.min(W[0], W[0] - s * 0.6) - 0.05, W[1] - 0.05, W[2] - 0.72, Math.max(W[0], W[0] - s * 0.6) + 0.05, W[1] + 0.5, W[2] + 0.2], { bone: hb, mat: bladeM }));
+    }, [Math.min(W[0], W[0] - s * 0.6) - 0.05, W[1] - 0.05, W[2] - 0.72, Math.max(W[0], W[0] - s * 0.6) + 0.05, W[1] + 0.6, W[2] + 0.2], { bone: hb, mat: bladeM }));
     return out;
   });
   return {
