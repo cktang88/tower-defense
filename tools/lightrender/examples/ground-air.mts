@@ -36,7 +36,7 @@ export default async (THREE: typeof T) => {
   } else if (process.env.FOES !== '0') {
     const put = (k: string, x: number, z: number, yaw: number) => { const n = w.eCount; w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === k), 0, 0, 1e3, 40); w.eX[n] = tx + x; w.eZ[n] = tz + z; w.eY[n] = y(tx + x, tz + z); w.eYaw[n] = yaw; };
     for (const [sx, sz, r] of spots) for (let i = 0; i < each; i++) { const b = i * 2.4 + sx, q = r * 0.85 * Math.sqrt((i + 0.5) / each); put(i === 0 ? 'ogre' : i % 3 === 1 ? 'orc' : i % 3 === 2 ? 'skeleton' : 'goblin', sx + Math.cos(b) * q, sz + Math.sin(b) * q, 0.4 + i * 0.3); }
-    for (let i = 0; i < 9; i++) put(i % 2 ? 'goblin' : 'orc', 5 + (i % 3) * 1.7, 5 + Math.floor(i / 3) * 1.6, 0.6); // a pack on sick ground
+    for (let i = 0; i < 9; i++) put(i % 2 ? 'goblin' : 'orc', 6.7 + Math.cos(i * 2.4) * Math.sqrt(i) * 0.95, 6.6 + Math.sin(i * 2.4) * Math.sqrt(i) * 0.9, 0.6); // a pack on sick ground
   }
   const START = 20, STATUS: Record<string, [string, number][]> = { venom: [['ePoison', stack], ['ePoisonT', 3]], burn: [['eBurn', stack * 0.6]], static: [['eShock', 0.5 + stack * 0.2]], ice: [['eChill', stack]], singularity: [['eGrav', 2]], arcane: [], gold: [] };
   let t = START - 1;

@@ -22,7 +22,7 @@ import type { Bend } from '../fx/air';
 type N = any;
 // TSL typings are too loose for this many mixed swizzles: use the untyped namespace
 const {
-  Fn, If, uniform, texture, vec2, vec3, vec4, mat4, float, mix, abs, sin, pow, exp, max, length, fwidth, log2, dot, saturate, mat2, fract, floor,
+  Fn, If, uniform, texture, vec2, vec3, vec4, mat4, float, mix, abs, sin, pow, exp, max, min, length, fwidth, log2, dot, saturate, mat2, fract, floor,
   cameraPosition, positionWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix,
 } = TSL as N;
 const CELLS = SURF_N * SURF_N;
@@ -207,7 +207,9 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
       If(sick.greaterThan(0.01), () => {
         const sn = (p: N): N => texture(fxNoiseTexture(), p.div(16)).level(0).mul(2).sub(1);
         const l1 = sn(xz.mul(0.62).add(vec2(T.mul(0.05), T.mul(-0.03)))).toVar(), l2 = sn(xz.mul(1.5).sub(vec2(T.mul(0.06), T.mul(0.04)))).toVar();
-        const l0 = sn(xz.mul(0.26).add(4)).x, v = sick.add(l0.mul(0.34).add(l1.x.mul(0.26)).add(l2.x.mul(0.08)).mul(ss(0.02, 0.25, sick))).toVar(), m = ss(0.24, 0.29, v).mul(up).toVar(), deep = ss(0.3, 0.7, v).toVar();
+        // the shore wanders a good metre off the cells, so that a block of them has no corners
+        const l0 = sn(xz.mul(0.26).add(4)).toVar(), way = l0.yz.mul(1.5).add(l1.yz.mul(0.7)), pool = min(smoothGrid(texA, xz.add(way).add(MAP_HALF).div((MAP_HALF * 2) / SURF_N)).w, sick.mul(1.6)).toVar();
+        const v = pool.add(l0.x.mul(0.34).add(l1.x.mul(0.26)).add(l2.x.mul(0.08)).mul(ss(0.02, 0.25, pool))).toVar(), m = ss(0.24, 0.29, v).mul(up).toVar(), deep = ss(0.3, 0.7, v).toVar();
         const lip = ss(0.24, 0.3, v).mul(ss(0.42, 0.32, v)); // it stands a little proud of the ground: a fat, bright lip
         const r1 = float(1).sub(abs(sn(xz.mul(0.75).add(vec2(T.mul(0.13), l1.y.mul(0.5)))).x)), r2 = float(1).sub(abs(sn(xz.mul(1.1).sub(vec2(T.mul(0.1), T.mul(0.12)))).x));
         const web = pow(saturate(r1.mul(r2)), 9);
