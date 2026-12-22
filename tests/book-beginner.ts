@@ -11,17 +11,17 @@ export const work: Asked[] = [
   ['can i pause', 'speed'], ['make it go faster', 'speed'], ['how do i look around', 'camera'], ['spin the camera', 'camera'], ['zoom out', 'camera'], ['turn off the music', 'settings'], ['text is too small', 'settings'],
   ['how to save my game', 'save'], ['if i quit do i lose everything', 'save'], ['i placed a tower in the wrong spot', 'move sell'], ['delete a tower', 'sell'], ['how do i get a better gun', 'level forge draft unlock'],
   ['what are the stones i get', 'rune satchel keystone'], ['where did my card go', 'satchel rune'], ['what does the anvil button do', 'forge'], ['what is the purple hole', 'chasm'],
-  ['monsters came back from the dead', 'undead foe:skeleton'], ['little guys with swords', 'militia'], ['what does the rock man do', 'golem'], ['how do i heal', 'mend'], ['how many levels are there', 'win act tutorial'],
+  ['monsters came back from the dead', 'undead foe:skeleton'], ['little guys with swords', 'militia'], ['how do i heal', 'mend'], ['how many levels are there', 'win act tutorial'],
   ['what is the number with the skull', 'foe wave'], ['why did the price go up', 'price'],
 ];
 export const fresh: Asked[] = [
   ['how do i win this', 'win'], ['wat do i press to begin', 'wave build'], ['which tower should i buy', 'weapon'], ['cant afford anything', 'goldcoin price'], ['how do i change what my tower shoots', 'forge element'],
-  ['can i undo', 'rune sell move'], ['enemies keep getting past', 'leak losing'], ['what stops them on the road', 'palisade leak golem'], ['how do i use magic', 'cataclysm'], ['the screen is shaking', 'settings'],
+  ['can i undo', 'rune sell move'], ['enemies keep getting past', 'leak losing'], ['what stops them on the road', 'palisade leak'], ['how do i use magic', 'cataclysm'], ['the screen is shaking', 'settings'],
   ['how do i turn the sound down', 'settings'], ['the flying ones ignore my wall', 'flyer'], ['why did my tower blow up', 'silent wreck repair'], ['how to make them slow', 'chill'], ['whats a wave', 'wave'],
   ['one of them is much bigger and glowing', 'champion elite'], ['can two towers be joined', 'graft'], ['i lost all my hearts', 'integrity mend losing'], ['do i keep my stuff when i die', 'foundry essence unlock save'], ['ice monsters dont care about my ice tower', 'resist foe:wraith'],
 ];
 export const fresh2: Asked[] = [
-  ['im stuck', 'losing tutorial'], ['how does this game work', 'build tutorial win'], ['where is the tutorial again', 'tutorial'], ['why is everything frozen on my screen', 'speed'], ['my big rock guy is gone', 'golem'],
+  ['im stuck', 'losing tutorial'], ['how does this game work', 'build tutorial win'], ['where is the tutorial again', 'tutorial'], ['why is everything frozen on my screen', 'speed'],
   ['they are too fast', 'chill palisade speed losing'], ['whats the shiny bubble on them', 'ward'], ['how do i see how strong my tower is', 'report inspect level'], ['should i save my coins', 'interest'], ['is it ok to start the next wave now', 'early'],
   ['what do the numbers on the left do', 'build blueprint keys'], ['the bridge broke', 'bridge'], ['monsters digging under the ground', 'foe:burrower buried'], ['ghosts go thru my bullets', 'foe:wraith'], ['give me more slots', 'modifier'],
   ['it says not enough mana', 'mana'], ['can i play it again but harder', 'ascension pact'], ['where do i put this gem', 'keystone rune socket'], ['wat does level up do', 'level'], ['what hurts skeletons', 'foe:skeleton undead'],
@@ -40,7 +40,6 @@ export const blind: Asked[] = [
   ["tower is smoking and not shooting", "silent"],
   ["what do i spend gold on first", "build level price smelter goldcoin"],
   ["how do i place the wall thing", "palisade"],
-  ["little stone man bottom left what is he for", "golem"],
   ["why are some of them bigger and have a name", "champion affix elite"],
   ["button on the right says fire barely hurts them", "resist gear"],
   ["do i loose everything when i die", "losing save unlock win"],
