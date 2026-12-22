@@ -9,7 +9,7 @@
 .panel.rw-panel::before, .panel.rw-panel::after { display: none; }
 body:has(.rw-panel) #camctl { display: none; } /* no camera buttons over the cards */
 .rw-panel h1 { font-size: 34px; margin-bottom: 0; }
-.rw-panel .lore { margin: 4px 0 0; }
+.rw-panel .lore { margin: 4px 0 0; color: #efe4c8; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 12px #000; } .rw-panel .lore b { color: #ffe9a8; }
 .rw-panel .btnrow { margin-top: 34px; }
 
 .rw-cards { display: flex; gap: 34px; justify-content: center; margin: 74px 0 0; isolation: isolate; }
@@ -51,11 +51,15 @@ body:has(.rw-panel) #camctl { display: none; } /* no camera buttons over the car
 .modal .rw-card h3.rw-name { font-size: 18px; color: #fff3da; } .modal .rw-card h3.rw-name.long { font-size: 15.5px; }
 .modal .rw-card.r3 h3.rw-name { color: #ffe9a8; }
 .rw-body { position: absolute; left: 24px; right: 24px; top: 241px; height: 164px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+/* the words sit on a dark plate, so no rarity's colour shows through behind them (red on the legendary's red was unreadable) */
+.rw-body { isolation: isolate; }
+.rw-body::before { content: ''; position: absolute; inset: -2px -14px; z-index: -1; border-radius: 6px; background: #0a0608; opacity: 0.86; box-shadow: 0 0 10px 6px #0a0608; }
 .rw-type { font-family: 'Cinzel'; font-size: 12px; letter-spacing: 0.12em; color: color-mix(in srgb, var(--tc) 55%, #e8dcc0); text-transform: uppercase; line-height: 1.1; white-space: nowrap; }
-.rw-gain, .rw-price { font-size: 16px; line-height: 1.2; text-shadow: 0 1px 2px #000, 0 0 3px #000; text-wrap: balance; }
-.rw-gain { color: #c2f7a4; } .rw-price { color: #ffa594; }
+.rw-gain, .rw-price { font-size: 17px; line-height: 1.2; text-shadow: 0 1px 2px #000; text-wrap: balance; }
+.rw-gain { color: #c2f7a4; } .rw-price { color: #ffd9cf; }
 .rw-body.short .rw-gain { font-size: 20px; line-height: 1.2; }
 .rw-gain .gi, .rw-price .gi { display: inline-block; width: 18px; height: 18px; margin-right: 5px; vertical-align: -3px; }
+.rw-price .gi { filter: saturate(1.5) brightness(1.35); }
 .rw-gain .gi { filter: hue-rotate(60deg) saturate(1.4) brightness(1.5); }
 .rw-body .evo-hint { font-size: 14px; color: var(--gold-hi); justify-content: center; display: flex; flex-wrap: wrap; gap: 0 3px; align-items: center; }
 .rw-body .evo-hint .gi { width: 16px; height: 16px; }
