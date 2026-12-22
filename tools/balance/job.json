@@ -1,6 +1,9 @@
 {
-  "note": "Fourth table: each change alone against the game as it is (base). Player fixed: it now compares the weapon paths too. Every seed on another map than in the second table.",
+  "note": "Fifth table, checks of the player itself: does its trial agree with real waves, and does the repaired player beat the old one on the same seeds. No golem.",
   "modes": [
+    "agree-5",
+    "agree-10",
+    "agree-15",
     "synergy-livewire",
     "synergy-shatter",
     "synergy-hunters",
@@ -31,18 +34,9 @@
   "ascension": 0,
   "env": {},
   "variants": {
-    "base": {},
-    "companies": {
-      "PUSHES": "1"
-    },
-    "scouts": {
-      "SCOUTS": "1"
-    },
-    "spread": {
-      "SPREAD": "1"
-    },
-    "early": {
-      "EARLY": "turn"
+    "repaired": {},
+    "old": {
+      "OLDTRIAL": "1"
     }
   }
 }

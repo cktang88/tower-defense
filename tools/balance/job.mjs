@@ -1,5 +1,5 @@
 // Balance runs on GitHub (.github/workflows/balance.yml), asked for in tools/balance/job.json:
-//   modes (bot.mts), seeds, ascension, layouts (empty: each seed's own map), env (BAN, GOLEM, HP, WAVES, ...).
+//   modes (bot.mts), seeds, ascension, layouts (empty: each seed's own map), env (BAN, HP, WAVES, ...).
 //   variants { name: env }: the whole batch once per name, to compare a change with what is; _shift n moves each seed n maps on (pair)
 //   node tools/balance/job.mjs list          the runs, as a job matrix
 //   node tools/balance/job.mjs run           plays the run in $MODE $SEED $LAYOUT and writes result.json
@@ -15,12 +15,18 @@ const variants = job.variants ?? { '': {} };
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
   const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
+  const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if (include[k].mode.startsWith('agree-') && include[k].variant !== first) include.splice(k, 1); // does the trial agree with the real wave: no variants
   if (include.length > 256) throw new Error(`${include.length} runs: GitHub takes 256 at most`);
   console.log(`matrix=${JSON.stringify({ include })}`);
 }
 
 if (what === 'run') {
   const { MODE, SEED, LAYOUT, VARIANT = '' } = process.env;
+  if (MODE.startsWith('agree-')) {
+    const out = spawnSync('node', ['--import', 'tsx', 'tools/balance/agree.mts', String(Number(LAYOUT)), MODE.slice(6), String(Number(SEED))], { encoding: 'utf8', timeout: 35 * 60e3 });
+    console.log(out.stdout); console.error(out.stderr); const agree = /^AGREE (.*)$/m.exec(out.stdout)?.[1];
+    writeFileSync('result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree ? 0 : 1);
+  }
   const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
   const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: 35 * 60e3, maxBuffer: 1e8 });
@@ -50,7 +56,8 @@ function line(r) {
 if (what === 'table' || what === 'logs') {
   const files = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : f === 'result.json' ? [p] : []; });
   const every = (what === 'logs' ? readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const [mode, seed, , ...variant] = f.slice(0, -4).split('_'); return read(readFileSync(`${dir}/${f}`, 'utf8'), { mode, seed: +seed, variant: variant.join('_') }); }).filter((r) => r.result !== 'no result') : files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8')))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
-  for (const name of Object.keys(variants)) table(name, every.filter((r) => (r.variant ?? '') === name));
+  const agree = every.filter((r) => r.agree); if (agree.length) { const t = ['', 'map | wave | trial against real wave, rank correlation over 22 choices | with 4 slices | with twice the enemies | with both | one real wave against two others | health of trial | of real', '--- | --- | --- | --- | --- | --- | --- | --- | ---', ...agree.map((r) => r.agree).sort()].join('\n'); console.log(t); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${t}\n`); }
+  for (const name of Object.keys(variants)) table(name, every.filter((r) => !r.agree && (r.variant ?? '') === name));
 }
 
 function table(name, all) {

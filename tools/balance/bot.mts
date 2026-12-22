@@ -3,7 +3,7 @@
 //   Competent: `synergy-<plan>`, all plans of PLANS in synergy.mts. The only runs that set difficulty, enemy health, prices and
 //     pacing. At least six seeds before any claim about who wins. Aim at Ascension 0: a good plan wins about 60 to 75%, no plan
 //     over 85%, at least four win often, and good combinations go clearly further than good shopping without them (`smart`).
-//   Meant to be bad: `synergy-<plan>` of BAD, `spam-...`, `duo-...`, `max`, BAN and GOLEM=off. They only have to show that they do
+//   Meant to be bad: `synergy-<plan>` of BAD, `spam-...`, `duo-...`, `max`, BAN. They only have to show that they do
 //     not last, and why. No number in the game is set by them.
 // Whole batches are played by GitHub: change tools/balance/job.json on main (.github/workflows/balance.yml, job.mjs).
 //   smart   a good shopper without a plan: the three best different pairings it owns, by paper damage. For comparison only.
@@ -22,7 +22,6 @@
 //      SANDBAG=3 throws every third wave (a fifth of the lives) to keep Menace down; it should never do better.
 //      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
 //      PLACE=bridge builds batteries at the bridges instead of on the best-covered ground.
-//      GOLEM=off|alone|active: without the golem, never touched, or played by hand (golem-hands.ts); default: alone.
 //      KINDS=arc/lightning,cannon/gravity,beam/arcane with smart: these towers and no others (all crowd weapons against a mix).
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
@@ -45,8 +44,7 @@ const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefin
 const g = new Game();
 if (process.env.FRESH) (await import('../../src/game/stages')).enrol(g.meta, false); // FRESH=1: a first visit, tools opening one at a time (use with novice)
 g.newRun(seed, { ascension: asc, layout });
-if (process.env.GOLEM === 'off') g.world.heroEnabled = false;
-const { drive } = await import('./golem-hands');
+if ('heroEnabled' in g.world) (g.world as any).heroEnabled = false; // the golem is leaving the game: no run may lean on him
 g.toast = () => {};
 if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);
@@ -194,7 +192,6 @@ while (steps++ < 5e6) {
         log.push(` w${g.run.wave} towers=${w.towers.length} lvl=${(w.towers.reduce((a, q) => a + q.level, 0) / Math.max(1, w.towers.length)).toFixed(1)} gold=${Math.round(w.gold)} lives ${livesBefore}->${w.lives} max=${w.maxLives} menace=${g.run.menace} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s called${L.length ? ' LOST ' + L.map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
         plan.build(); g.callEarly(); called++; peak = 0; t = 0; reach = 0; arrived = 0; last = 0; livesBefore = w.lives; lost = {};
       } }
-      if (plan || process.env.GOLEM === 'active') drive(g.world, STEP);
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
@@ -231,7 +228,6 @@ if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} s
 if (called) console.log('EARLY', called);
 console.log('OWNED', [...g.run.unlocked].filter((k) => k.startsWith('mod:') && !g.run.banned.includes(k)).map((k) => k.slice(4)).join(' '));
 console.log('BUILDS', JSON.stringify(g.world.towers.map((t) => ({ d: t.recipe.delivery, e: t.recipe.element, m: t.recipe.mods, t: t.recipe.when === 'none' ? '' : `${t.recipe.when}>${t.recipe.what}`, s: t.specs ?? [], c: t.cores ?? [], l: t.level, dmg: Math.round(t.damageDealt) }))));
-console.log('GOLEM', JSON.stringify((g.world.hero as any).run ?? {}));
 { // what the Goals count, and the Essence of the run
   const d = (g as any).tally(g.run.phase === 'victory'); console.log('GOALS', `gold=${Math.round(d.gold)} damage=${(d.damage / 1e6).toFixed(1)}M keystones=${d.keystones} kills=${d.kills} champions=${d.champions} essence=${g.run.essence}`);
 }

@@ -1,6 +1,6 @@
 // The competent player: the one difficulty, enemy health, prices and pacing are set against (bot.mts, mode `synergy-<plan>`).
 // Someone who knows the game: a plan from the first wave, towers with different jobs around one killing ground, cards and
-// Keystones picked for that plan, the next wave read before it comes, walls, powers and the golem used, spare gold put to work.
+// Keystones picked for that plan, the next wave read before it comes, walls and powers used, spare gold put to work.
 // It sees only what a player sees: its own towers, the cards on the table, and the preview of the next wave.
 //   What the group does together is measured, not added up from paper: arena() marches a slice of the next wave past the
 //   towers as they stand (cold, curses, walls and all) and counts what is left of it.
@@ -48,7 +48,7 @@ export const PLANS: Plan[] = [
       { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
       { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
     ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
-  { id: 'wildfire', what: 'Walls and the golem stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
+  { id: 'wildfire', what: 'Walls stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
     roles: [
       { id: 'fire', d: 'cannon', e: ['fire'], mods: ['lingering', 'explosive', 'split', 'growing', 'explosive', 'catalyst'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 5, max: 5 },
       { id: 'stream', d: 'bolt', e: ['fire'], mods: ['rapid', 'spinup', 'serrated', 'pierce', 'catalyst', 'multishot'], specs: ['beltfed', 'ruin', 'steelstorm'], where: 'gun', share: 2, max: 3 },
@@ -107,6 +107,8 @@ export class Planner {
   spots = new Map<string, Spot[]>();
   private centre: Spot | null = null;
   private hard = 1;
+  /** how many enemies a trial holds, against the usual (agree.mts) */
+  size = 1;
   constructor(private g: Game, readonly plan: Plan) {}
   private has = (k: string) => this.g.run.unlocked.has(k) && !this.g.run.banned.includes(k);
   private el(r: Role): ElementId | undefined { return r.e.find((e) => this.has(`element:${e}`)) ?? (['lightning', 'frost', 'fire', 'arcane'] as ElementId[]).find((e) => this.has(`element:${e}`)); }
@@ -212,14 +214,14 @@ export class Planner {
   /** the share of a slice of the next wave that these towers stop, 0..1: kinds count by what they would cost at the gate and by their health */
   arena(set: Copy[], hard = this.hard, change?: (w: World) => void, seed = 7): number {
     const g = this.g, plan = g.run.plan, w = new World(g.map, seed + g.run.wave) as any;
-    w.heroEnabled = false; w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
+    if ('heroEnabled' in w) w.heroEnabled = false; w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
     Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1;
     change?.(w);
     const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; return t; });
     set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
     w.recompileAll();
     for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
-    const total = plan.groups.reduce((n, q) => n + q.count, 0), slow = this.plan.roles.some((r) => r.d === 'prism'), M = slow ? 30 : 70 /* bent shots are many */, c = this.ground();
+    const total = plan.groups.reduce((n, q) => n + q.count, 0), slow = this.plan.roles.some((r) => r.d === 'prism'), M = (slow ? 30 : 70) * this.size /* bent shots are many */, c = this.ground();
     const kinds = new Map<string, { kind: number; path: number; equip: number; affix: number; n: number; hp: number }>();
     for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: q.hpMul ?? plan.hpMul }; o.n += q.count; kinds.set(k, o); }
     // what gathers for the next waves counts too, as far as the panel tells: kind, number and road
@@ -239,8 +241,8 @@ export class Planner {
     w.leak = (i: number) => { gone.set(w.eSerial[i], w.eHp[i]); leak(i); };
     for (let k = 0; k < 40 * (slow ? 16 : 22); k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
     let got = 0, all = 0;
-    for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
-    if (!Number.isFinite(got / all)) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
+    for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined && !process.env.OLDTRIAL /* as it was until 22 December: through the gate counted as stopped */ ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
+    if (!Number.isFinite(got / all) && !process.env.OLDTRIAL) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
     return got / all;
   }
   /** two slices, for a choice that stays */
