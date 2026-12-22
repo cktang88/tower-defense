@@ -704,13 +704,14 @@ export class Game {
   /** fixed steps and what is drawn between them (clock.ts) */
   readonly clock = new StepClock();
   readonly blend = new Blend();
+  /** `lateBy`: how much longer the frame really took than the `realDt` the game animates by */
   /** one drawn frame: as many fixed sim steps as it owes, so results never depend on the frame rate or the game speed */
-  frame(realDt: number) {
+  frame(realDt: number, lateBy = 0) {
     this.blend.end(); // only if the last frame failed half way
     if (!this.live()) return;
     const slow = this.hitStop > 0 ? 0.12 : 1;
     if (this.hitStop > 0) this.hitStop -= realDt;
-    const steps = this.clock.owe(realDt, this.speed * slow);
+    const steps = this.clock.owe(realDt + lateBy, this.speed * slow);
     for (let s = 0; s < steps && this.live(); s++) {
       if (s === steps - 1) this.blend.before(this.world);
       const t0 = performance.now();

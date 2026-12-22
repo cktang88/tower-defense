@@ -25,6 +25,8 @@ export class PerfMonitor {
   where: () => string = () => '';
   /** last frame's own time per part, ms */
   parts = new Map<string, number>();
+  /** the same, averaged over the last second or so */
+  readonly mean = new Map<string, number>();
   readonly hitches: Hitch[] = [];
   worst: Hitch | null = null;
   frames = 0;
@@ -55,6 +57,8 @@ export class PerfMonitor {
     const now = this.now(), t0 = this.t0;
     this.open.length = 0;
     this.t0 = now;
+    for (const [k, m] of this.mean) this.mean.set(k, m * 0.97 + (this.cur.get(k) ?? 0) * 0.03);
+    for (const [k, ms] of this.cur) if (!this.mean.has(k)) this.mean.set(k, ms * 0.03);
     const done = this.cur; this.cur = this.parts; this.parts = done; this.cur.clear();
     if (t0 < 0) return;
     const gap = now - t0, i = this.frames++ % this.gaps.length;

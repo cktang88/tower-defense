@@ -18,15 +18,20 @@ export class StepClock {
   cost = 0;
   /** seconds of battle dropped so far because the computer could not keep up */
   dropped = 0;
+  /** battle time delivered / asked for over the last couple of seconds: below 1 the battle runs slow */
+  pace = 1;
   /** where this frame falls between the last two steps, 0..1 */
   get alpha(): number { return Math.min(1, this.acc / STEP); }
-  /** steps owed for a frame of `dt` battle seconds (already scaled by game speed) */
+  /** steps owed for a frame of `realDt` seconds at this game speed */
   owe(realDt: number, speed: number): number {
+    const lost0 = this.dropped;
+    if (realDt > MAX_FRAME) this.dropped += (realDt - MAX_FRAME) * speed;
     this.acc += Math.min(realDt, MAX_FRAME) * speed;
     let n = Math.floor(this.acc / STEP + 1e-6);
     const cap = Math.max(1, Math.min(Math.ceil((MAX_FRAME * speed) / STEP), this.cost > 0 ? Math.floor(MAX_SIM_MS / this.cost) : 99));
     this.acc = Math.max(0, this.acc - n * STEP);
     if (n > cap) { this.dropped += (n - cap) * STEP; n = cap; }
+    if (realDt > 0 && speed > 0) this.pace += (1 - (this.dropped - lost0) / (realDt * speed) - this.pace) * Math.min(1, realDt / 1.5);
     return n;
   }
   /** report what a step took */

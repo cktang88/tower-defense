@@ -58,7 +58,9 @@ test('steps depend on battle time, not on the frame rate, and a slow machine nev
   const c = new StepClock();
   for (let k = 0; k < 60; k++) c.took(9); // 9 ms steps: never two in a frame
   for (let k = 0; k < 60; k++) assert.ok(c.owe(0.25, 3) <= 1);
-  assert.ok(c.dropped > 0 && c.alpha <= 1);
+  assert.ok(c.dropped > 0 && c.alpha <= 1 && c.pace < 0.2, `pace ${c.pace}`);
+  const ok = new StepClock(); for (let k = 0; k < 120; k++) ok.owe(1 / 60, 2);
+  assert.equal(ok.pace, 1);
 });
 
 test('the same run played at 30, 60 and 144 fps ends the same', () => {

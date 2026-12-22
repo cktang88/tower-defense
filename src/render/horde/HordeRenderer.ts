@@ -91,7 +91,7 @@ export class HordeRenderer {
   private anim: { tex: THREE.Texture[] } | null = null;
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
-  readonly lodCount = [0, 0];
+  readonly lodCount = [0, 0, 0];
   /** last frame: foes skipped because no camera could see them */
   culled = 0;
   private readonly cull = new ViewCull();
@@ -346,7 +346,7 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
-    this.lodCount[0] = this.lodCount[1] = 0;
+    this.lodCount[0] = this.lodCount[1] = this.lodCount[2] = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     // gate assault weight (also drives the animator's attack state)

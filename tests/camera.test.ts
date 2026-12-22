@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { CameraRig } from '../src/render/camera';
+import { generateMap, heightAt } from '../src/sim/map';
+
+const rig = (seed = 3) => { const c = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900), r = new CameraRig(c), m = generateMap(seed); r.ground = (x, z) => heightAt(m, x, z); r.target.set(0, 0, 0); r.dist = r.wantDist = 62; return r; };
+/** 1.2 s of play: pan and turn for 0.6 s, zoom in at a point, glide away */
+const play = (fps: number) => {
+  const r = rig();
+  for (let k = 0; k < fps; k++) r.update(1 / fps);
+  const at = (t: number, f: () => void) => events.push([t, f]), events: [number, () => void][] = [];
+  at(0, () => { r.keys.add('w'); r.keys.add('q'); }); at(0.6, () => { r.keys.clear(); r.zoom(0.7, { x: 10, z: 5 }); }); at(1.6, () => { r.glide = { x: -20, z: 20 }; });
+  for (let k = 0; k < fps * 2.6; k++) { while (events.length && events[0][0] <= k / fps + 1e-9) events.shift()![1](); r.update(1 / fps); }
+  return r;
+};
+
+test('the same input moves the camera the same way at 30, 60 and 144 fps', () => {
+  const a = play(60);
+  for (const fps of [30, 144]) { const b = play(fps); assert.ok(a.cam.position.distanceTo(b.cam.position) < 0.6, `${fps} fps ends ${a.cam.position.distanceTo(b.cam.position).toFixed(2)} m away`); }
+});
+
+test('panning over ridges and past the fortress never jerks', () => {
+  let worst = 0;
+  for (const seed of [3, 5, 9]) for (const key of ['w', 'a', 's', 'd']) {
+    const r = rig(seed), v = new THREE.Vector3(), last = new THREE.Vector3(), step = new THREE.Vector3(), prev = new THREE.Vector3();
+    for (let k = 0; k < 60; k++) r.update(1 / 60);
+    r.keys.add(key); r.keys.add('e'); last.copy(r.cam.position);
+    for (let k = 0; k < 240; k++) {
+      r.update(1 / 60); step.copy(r.cam.position).sub(last); last.copy(r.cam.position);
+      if (k) { const jerk = v.copy(step).sub(prev).length(); worst = Math.max(worst, jerk); }
+      prev.copy(step);
+      assert.ok(r.cam.position.y > r.ground!(r.cam.position.x, r.cam.position.z) + 2.5, 'inside a hill');
+    }
+  }
+  assert.ok(worst < 0.7, `speed changed by ${worst.toFixed(2)} m in one frame`);
+});
+
+test('zooming in keeps the point under the cursor in place', () => {
+  const r = rig(); for (let k = 0; k < 120; k++) r.update(1 / 60);
+  r.ground = null; const y = r.target.y; // flat, so only the zoom moves the view
+  const P = new THREE.Vector3(8, y, 6), s = () => { r.cam.updateMatrixWorld(); return P.clone().project(r.cam); }, a = s();
+  r.zoom(0.75, P);
+  for (let k = 0; k < 90; k++) { r.update(1 / 60); const b = s(); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.02); }
+  assert.ok(Math.abs(r.dist - 46.5) < 0.1);
+});

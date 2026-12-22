@@ -15,6 +15,8 @@ export interface Engine {
   /** readability post stack: AO, ink, road framing, grade, haze (null in ?fast=1 / ?post=0) */
   post: PostStack | null;
   quality: Quality;
+  /** ?perf=1 and the browser can time the graphics card */
+  gpuTimer: boolean;
   /** world time in seconds, advanced by the game loop (paused when the game is paused) */
   time: { value: number };
   /** tell post about the battlefield (road mask) and the biome (grade); call on world build and act change */
@@ -25,7 +27,7 @@ export interface Engine {
 
 export async function createEngine(container: HTMLElement): Promise<Engine> {
   const quality: Quality = flags.fast ? 'low' : (flags.quality as Quality) || 'high';
-  const renderer = new THREE.WebGPURenderer({ antialias: quality !== 'low', forceWebGL: flags.webgl, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ antialias: quality !== 'low', forceWebGL: flags.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.5 : 1));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -56,7 +58,7 @@ export async function createEngine(container: HTMLElement): Promise<Engine> {
   }
 
   const engine: Engine = {
-    renderer, scene, camera, fx, post, quality,
+    renderer, scene, camera, fx, post, quality, gpuTimer: flags.perf && renderer.hasFeature('timestamp-query'),
     time: { value: 0 },
     setWorld(map, biome) { post?.setWorld(map, biome); },
     render() {

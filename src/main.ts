@@ -23,6 +23,7 @@ import { flightLines } from './render/fx/flight';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
+import { CameraRig } from './render/camera';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
@@ -40,100 +41,9 @@ import { ENEMY_INDEX } from './sim/enemies';
 import { jobs, type Mode } from './perf/scheduler';
 import { perf } from './perf/monitor';
 import { mountPerf } from './perf/readout';
+import { mountRows } from './perf/rows';
 
 declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
-
-class CameraRig {
-  target = new THREE.Vector3(0, 0, -20);
-  yaw = 0; // radians around Y; 0 = looking toward -z from +z side
-  pitch = 0.98; // ~56°
-  dist = 120;
-  wantDist = 120;
-  keys = new Set<string>();
-  shake = 0;
-  /** terrain height sampler: keeps the look-at point on the ground and the camera above ridges */
-  ground: ((x: number, z: number) => number) | null = null;
-  private lift = 0;
-  /** animated yaw target for the rotate buttons (null = free) */
-  yawGoal: number | null = null;
-  /** where the camera is gliding to (inspector jumps and follow); any manual pan cancels it */
-  glide: { x: number; z: number } | null = null;
-  /** a pan by key or drag this frame: the inspector drops its follow */
-  panned = false;
-  /** look-at height above the ground (title screen raises it to frame the spires) */
-  yOff = 0;
-  constructor(public cam: THREE.PerspectiveCamera) {}
-  /** extra pitch needed so no ridge between target and camera blocks the view */
-  private clearance(p: number): boolean {
-    if (!this.ground) return true;
-    const cy = Math.sin(p) * this.dist, ch = Math.cos(p) * this.dist;
-    for (let k = 1; k <= 16; k++) {
-      const f = k / 16;
-      const x = this.target.x + Math.sin(this.yaw) * ch * f, z = this.target.z + Math.cos(this.yaw) * ch * f;
-      const y = this.target.y + cy * f;
-      if (this.ground(x, z) + 4 > y) return false;
-      // the fortress keep and spires rise ~30 m: never look through them
-      const fd = (x - FORTRESS.x) ** 2 + (z - FORTRESS.z) ** 2;
-      if (fd < (FORTRESS.r + 6) ** 2 && y < FORTRESS.h + 32) return false;
-    }
-    return true;
-  }
-  update(dt: number) {
-    const sp = (this.dist * 0.9 + 20) * dt;
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    let mx = 0, mz = 0;
-    if (this.keys.has('w') || this.keys.has('arrowup')) { mx -= fx; mz -= fz; }
-    if (this.keys.has('s') || this.keys.has('arrowdown')) { mx += fx; mz += fz; }
-    if (this.keys.has('a') || this.keys.has('arrowleft')) { mx -= fz; mz += fx; }
-    if (this.keys.has('d') || this.keys.has('arrowright')) { mx += fz; mz -= fx; }
-    if (mx || mz) { this.glide = null; this.panned = true; }
-    if (this.glide) {
-      const k = 1 - Math.exp(-dt * 5), g = this.glide;
-      this.target.x += (g.x - this.target.x) * k; this.target.z += (g.z - this.target.z) * k;
-      if (Math.hypot(g.x - this.target.x, g.z - this.target.z) < 0.05) this.glide = null;
-    }
-    if (this.keys.has('q')) { this.yaw += dt * 1.6; this.yawGoal = null; }
-    if (this.keys.has('e')) { this.yaw -= dt * 1.6; this.yawGoal = null; }
-    if (this.yawGoal !== null) {
-      const d = this.yawGoal - this.yaw;
-      this.yaw += d * Math.min(1, dt * 7);
-      if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; }
-    }
-    this.target.x = THREE.MathUtils.clamp(this.target.x + mx * sp, -MAP_HALF + 10, MAP_HALF - 10);
-    this.target.z = THREE.MathUtils.clamp(this.target.z + mz * sp, -MAP_HALF + 10, MAP_HALF - 10);
-    if (!Number.isFinite(this.target.x + this.target.z + this.dist + this.yaw + this.pitch)) { this.target.set(0, 0, -10); this.dist = this.wantDist = 85; this.yaw = 0; this.pitch = 0.98; }
-    this.dist += (this.wantDist - this.dist) * Math.min(1, dt * 8);
-    if (this.ground) {
-      const gy = Math.max(-4, this.ground(this.target.x, this.target.z)) + this.yOff;
-      this.target.y += (gy - this.target.y) * Math.min(1, dt * 4);
-      let need = 0;
-      while (need < 0.9 && !this.clearance(Math.min(1.45, this.pitch + need))) need += 0.05;
-      this.lift += (need - this.lift) * Math.min(1, dt * (need > this.lift ? 6 : 1.5));
-    }
-    const p = Math.min(1.45, this.pitch + this.lift);
-    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.dist);
-    this.cam.position.copy(this.target).add(off);
-    // hard floor: never let the near plane slice into a ridge (map-edge mountains behind spawns)
-    if (this.ground) {
-      // hard floor under the camera and a little around it (the near plane is wide at low pitch)
-      const cx = this.cam.position.x, cz = this.cam.position.z;
-      let gy = this.ground(cx, cz);
-      for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) gy = Math.max(gy, this.ground(cx + ox, cz + oz));
-      gy += 7;
-      if (this.cam.position.y < gy) this.cam.position.y = gy;
-      // ...and never inside the fortress silhouette
-      const fd = Math.hypot(cx - FORTRESS.x, cz - FORTRESS.z);
-      if (fd < FORTRESS.r + 8) this.cam.position.y = Math.max(this.cam.position.y, FORTRESS.h + 36);
-    }
-    this.cam.lookAt(this.target);
-    if (this.shake > 0.001) {
-      const s = this.shake * 0.6;
-      this.cam.position.x += (Math.random() - 0.5) * s;
-      this.cam.position.y += (Math.random() - 0.5) * s;
-      this.cam.position.z += (Math.random() - 0.5) * s;
-    }
-  }
-}
 
 class App {
   engine!: Engine;
@@ -210,7 +120,7 @@ class App {
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
     perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
-    if (flags.perf) mountPerf();
+    if (flags.perf) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde }); }
     window.game = this.game;
     window.app = this;
     // a background world for the main menu
@@ -389,13 +299,9 @@ class App {
       }
     });
     dom.addEventListener('wheel', (e) => {
-      const before = this.rig.wantDist;
-      this.rig.wantDist = THREE.MathUtils.clamp(before * (1 + Math.sign(e.deltaY) * 0.12), 24, 200);
-      // zoom toward the cursor: slide the target a share of the way to the ground point under it
-      if (e.deltaY < 0 && this.rig.wantDist < before) {
-        this.pick(); const hit = this.groundValid ? this.ground : null;
-        if (hit) { const k = 1 - this.rig.wantDist / before; this.rig.target.x += (hit.x - this.rig.target.x) * k; this.rig.target.z += (hit.z - this.rig.target.z) * k; }
-      }
+      const f = 1 + Math.sign(e.deltaY) * 0.12;
+      if (f < 1) this.pick(); // zoom toward the cursor
+      this.rig.zoom(f, f < 1 && this.groundValid ? this.ground : null);
     }, { passive: true });
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
@@ -740,8 +646,8 @@ class App {
       switch (b.dataset.cam) {
         case 'left': r.yawGoal = base + step; break;
         case 'right': r.yawGoal = base - step; break;
-        case 'in': r.wantDist = THREE.MathUtils.clamp(r.wantDist * 0.8, 24, 200); break;
-        case 'out': r.wantDist = THREE.MathUtils.clamp(r.wantDist * 1.25, 24, 200); break;
+        case 'in': r.zoom(0.8); break;
+        case 'out': r.zoom(1.25); break;
         case 'reset': r.yawGoal = Math.round(r.yaw / (2 * Math.PI)) * 2 * Math.PI; r.pitch = 0.98; r.wantDist = 85; break;
       }
       fadeHint();
@@ -762,11 +668,11 @@ class App {
 
   private drawFrame(ms: number) {
     this.clock.update(ms);
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const real = this.clock.getDelta(), dt = Math.min(0.05, real);
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
     this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
-    if (running) perf.time('sim', () => g.frame(dt));
+    if (running) perf.time('sim', () => g.frame(dt, Math.min(1, real - dt)));
     g.blend.begin(w, g.clock.alpha); // from here to blend.end() everything reads the battlefield as it is drawn, between two sim steps
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
@@ -786,6 +692,10 @@ class App {
       if (g.run.phase === 'defeat') this.ui.banner('The Heart Has Fallen');
       this.lastPhase = g.run.phase;
     }
+    // the camera moves first, so everything below (picking, culling, detail, what faces the camera) uses this frame's view
+    this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
+    this.rig.update(dt);
+    this.engine.camera.updateMatrixWorld();
     this.pick();
     // ghost & hover
     if (st.placing !== null && this.groundValid) {
@@ -857,9 +767,7 @@ class App {
     if (setBridge) for (let b = 0; b < w.bridgeDown.length; b++) setBridge.call(this.env, b, w.bridgeDown[b], 1 - w.bridgeHp[b] / w.bridgeMax[b]);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
-    this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
     this.updateInspector(dt);
-    this.rig.update(dt);
     this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     perf.time('render', () => this.engine.render());
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));

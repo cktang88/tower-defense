@@ -12,7 +12,7 @@ const stats = (): string => {
   if (!n) return 'waiting for frames';
   const g = Array.from(perf.gaps.subarray(0, n)).sort((a, b) => a - b);
   const mean = g.reduce((a, b) => a + b, 0) / n;
-  return `${(1000 / mean).toFixed(0)} fps · typical ${g[n >> 1].toFixed(1)} ms · slowest 1% ${g[Math.min(n - 1, Math.floor(n * 0.99))].toFixed(0)} ms`;
+  return `${(1000 / mean).toFixed(0)} fps (1% low ${(1000 / g[Math.min(n - 1, Math.floor(n * 0.99))]).toFixed(0)}) · frame typical ${g[n >> 1].toFixed(1)} ms, 95% under ${g[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(1)}, worst ${g[n - 1].toFixed(0)}`;
 };
 
 export function report(): string {
