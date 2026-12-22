@@ -31,3 +31,22 @@ test('the last wave cannot be called away from: the siege is won when both Warlo
   g.continueEndless(); g.startWave(); g.world.spawnQueue.length = 0;
   assert.ok(g.canCallEarly(), 'endless waves can be');
 });
+
+test('a Warlord counts as slain when it dies: not when it walks through the gate, and also when the next wave was called over it', () => {
+  const g = fresh(), w = g.world;
+  const bossOnly = (n: number) => { at(g, n); w.spawnQueue = w.spawnQueue.filter((o) => o.type === 7 || o.lord); allIn(g); };
+  bossOnly(7);
+  for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) (w as any).leak(i);
+  while (g.run.phase === 'wave') g.update(0.05);
+  assert.equal(g.tally().warlords, 0, 'it got through');
+  g.run.phase = 'build'; g.run.draft = null;
+  bossOnly(14); // act 2 ends with a juggernaut
+  assert.equal(w.aliveCount, 1);
+  g.callEarly();
+  assert.equal(g.run.wave, 15); assert.equal(g.tally().warlords, 0, 'it still walks');
+  clear(g);
+  assert.equal(g.tally().warlords, 1);
+  g.run.phase = 'build'; g.run.draft = null;
+  bossOnly(21); clear(g);
+  assert.equal(g.tally().warlords, 3);
+});

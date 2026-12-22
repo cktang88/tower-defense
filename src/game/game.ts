@@ -99,7 +99,7 @@ export type GoalNews = { kind: 'goal'; id: string; level: number } | { kind: 'gi
 /** what this run has done that the World does not count; read by tally() */
 export interface RunDeeds {
   id: string; // tells this run from one that was left without an end
-  spells: number; early: number; warlords: number;
+  spells: number; early: number; warlords: number; // from saves made before World.stats counted them
   streak: number; bestStreak: number; // waves in a row without a life lost
   actLost: number; // lives lost since the act began
   weapons: string[]; mostTowers: number;
@@ -396,7 +396,7 @@ export class Game {
     const r = this.run, w = this.world, s = w.stats, d = r.deed;
     return {
       gold: Math.floor(s.goldEarned), kills: s.kills, damage: Math.floor(s.damage), shatters: s.shatters, refractions: s.refractions, fell: s.fellToDeath, combos: s.combos,
-      champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords, waves, keystones: r.keystonesTaken,
+      champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords + s.warlords, waves, keystones: r.keystonesTaken,
       melee: w.hero.run.kills + w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
       win, ascension: win ? r.ascension : 0, danger: heatOf(r.pacts), master: r.master, layout: String(r.layout), feats: d.feats,
     };
@@ -421,7 +421,6 @@ export class Game {
     d.streak = lost ? 0 : d.streak + 1;
     d.bestStreak = Math.max(d.bestStreak, d.streak);
     d.actLost += lost;
-    if (r.plan.boss) d.warlords += Math.max(1, r.plan.groups.reduce((a, q) => a + (q.kind === 'boss' ? q.count : 0), 0));
     this.feat('barehands', win && d.spells === 0);
     this.feat('onetrade', win && d.weapons.length === 1);
     this.feat('thread', win && w.lives <= FEAT.thread);

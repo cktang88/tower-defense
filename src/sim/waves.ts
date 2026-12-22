@@ -396,7 +396,7 @@ export function launchWave(world: World, plan: WavePlan) {
     const heavy = g.hpMul === undefined && g.kind !== 'juggernaut' && (g.kind === 'ogre' || (g.affix & AFFIX.champion) !== 0);
     const hp = (g.hpMul ?? plan.hpMul) * (heavy ? plan.heavyMul : g.kind === 'juggernaut' && g.hpMul === undefined ? 1 / plan.thin : 1) * (g.kind === 'boss' || g.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
     for (let k = 0; k < g.count; k++) {
-      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: hp });
+      orders.push({ type, affix: g.affix, path: g.path, equip: g.equip, at: world.spawnClock + g.start + k * g.interval, hpMul: hp, ...(plan.boss && g.kind === 'juggernaut' && g.hpMul !== undefined ? { lord: true } : {}) });
     }
   }
   for (const o of orders) world.spawnQueue.push(o);

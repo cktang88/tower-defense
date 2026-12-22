@@ -93,7 +93,7 @@ export interface Proj extends Projectile {
 }
 
 interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number; /** at least this share of the full health of everything it hits */ share?: number }
-interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number; /** counter-trait worn (World.eTrait) */ equip?: number }
+interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number; /** counter-trait worn (World.eTrait) */ equip?: number; /** the one its act ends with */ lord?: boolean }
 
 export interface RelicFlags {
   capitalism: boolean; // +1% damage per 40 gold held, at most +50%
@@ -126,6 +126,8 @@ export interface RunStats {
   shatters: number;
   triggers: number;
   combos: number;
+  /** act bosses and Warlords slain; one that reaches the Heart is not */
+  warlords: number;
   goldEarned: number;
   /** shots bent through Prism Lenses (Refraction Circuits) */
   refractions: number;
@@ -198,6 +200,8 @@ export class World implements HordeView {
   private serialNext = 1;
   /** serials of bosses/juggernauts killed since the renderer last drained it */
   bossKills: number[] = [];
+  /** serials of act bosses that are no Warlord by kind (act 2 ends with a juggernaut) */
+  private lords = new Set<number>();
   eBuried = new Uint8Array(MAX_ENEMIES);
   eDying = new Float32Array(MAX_ENEMIES);
   eS = new Float32Array(MAX_ENEMIES); // progress along path
@@ -368,7 +372,7 @@ export class World implements HordeView {
   /** share of the last wave's damage each element did: near 1, the next wave wears gear on every road (waves.ts equipHorde) */
   lean = new Float32Array(7);
   adaptive = new Float32Array(7); // extra resistance per element from adaptive waves
-  stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, goldEarned: 0, refractions: 0 };
+  stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, warlords: 0, goldEarned: 0, refractions: 0 };
   waveDamage = newDmgRecord();
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   /** how many the wave had at its fullest, and whether its last tenth now runs: nobody waits for one ogre */
@@ -2027,6 +2031,7 @@ export class World implements HordeView {
     this.verbKill = false;
     const champion = this.eAffix[i] !== 0;
     this.killsByType[this.eType[i]]++;
+    if (ENEMY_TYPES[this.eType[i]].kind === 'boss' || this.lords.delete(this.eSerial[i])) this.stats.warlords++;
     if (this.eGolem[i] > 0) this.golemSaved(i, def, towerId === 0, fell);
     if (this.eSerial[i] === this.watch.serial) { const W = this.watch; W.killedBy = towerId; W.killEl = element; W.fell = fell; W.diedAt = this.time; }
     // gold
@@ -3920,7 +3925,9 @@ export class World implements HordeView {
     while (q.length && q[q.length - 1].at <= this.spawnClock) {
       const o = q.pop()!;
       this.spawnGroupCur = 1 + ((this.waveNo * 977 + o.type * 131 + o.path * 31 + o.affix * 7) % 65535);
-      if (this.spawn(o.type, o.path, o.affix, o.hpMul, 0, o.equip) < 0) { o.at += 0.25; q.push(o); this.spawnGroupCur = 0; break; }
+      const i = this.spawn(o.type, o.path, o.affix, o.hpMul, 0, o.equip);
+      if (i < 0) { o.at += 0.25; q.push(o); this.spawnGroupCur = 0; break; }
+      if (o.lord) this.lords.add(this.eSerial[i]);
     }
     this.spawnGroupCur = 0;
     this.rebuildGrid();
