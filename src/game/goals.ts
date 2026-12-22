@@ -12,7 +12,7 @@
 //     player opens one after a run, and the next comes after wave 3 of the next one.
 import type { Meta } from './run';
 import { EVOLUTIONS } from './run';
-import { BOULDER_ON } from '../sim/components';
+import { BOULDER_ON, SPRING_ON } from '../sim/components';
 import { COMBO_IDS } from '../sim/combos';
 import type { MetaProg } from './meta';
 
@@ -156,7 +156,7 @@ export const LADDERS: Goal[] = [
   ladder('masters', 'Many Hands', (n) => `Hold the first act as ${n} different Masters`, 'all', 'icon:swords', 'forge', (d) => d.masters.length,
     [2, 3, 4, 5, 7], 'keystone:purist keepsake:crucible page:masks essence:50 title:manyfaced'),
   ladder('danger', 'Glutton for Ruin', (n) => `Hold the first act at Danger ${n} or more`, 'run', 'icon:road-blood', 'inferno', (d) => d.danger,
-    [1, 3, 5, 8, 11], 'essence:20 rule:keepsakes title:glutton banner:ash title:doomed'),
+    [1, 3, 5, 8, 11], `${SPRING_ON ? 'part:delivery:spring' : 'essence:20'} rule:keepsakes title:glutton banner:ash title:doomed`),
   ladder('wins', 'The Last Wave', (n) => `Win ${n === '1' ? 'a run' : `${n} runs`}`, 'all', 'icon:crown', 'peaks', (d) => d.wins,
     [1, 2, 4, 8, 16], 'rule:ascension essence:40 title:averter essence:80 finish:gilded'),
   ladder('ascension', 'The Long Climb', (n) => `Win at Ascension ${n}`, 'run', 'icon:ascension', 'peaks', (d) => d.ascension,

@@ -13,7 +13,8 @@ import type { FxEvent } from './sim/types';
 type Kind =
   | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'horn' | 'build' | 'leak' | 'levelup'
   | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist' | 'clank' | 'harpoon'
-  | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break';
+  | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break'
+  | 'plate-snap' | 'plate-crash' | 'plate-chip';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
@@ -22,7 +23,7 @@ export type MusicState = 'menu' | 'build' | 'wave' | 'boss' | 'victory' | 'defea
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, horn: 2, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06,
 };
 /** sounds that bypass the global voice budget (rare, important) */
 const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, horn: true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
@@ -701,6 +702,17 @@ export class Sfx {
         this.burst(0.05, 0.5, 5200, 1, 'highpass'); this.burst(0.9, 0.55, 2000, 0.8, 'lowpass', 0.01, 90); this.tone('sine', 74, 26, 1, 0.55); this.tone('triangle', 160, 48, 0.35, 0.22);
         for (let i = 0; i < 9; i++) { const d = 0.18 + Math.random() * 0.9; this.burst(0.06, 0.17 * (1.1 - d), 500 + Math.random() * 1200, 2, 'bandpass', d); }
         break;
+      case 'plate-snap': // the pawl lets go, the counterweight drops, timber slams against iron, and the chain runs out after it
+        this.burst(0.025, 0.2, 3100, 5, 'bandpass'); this.tone('square', 640, 410, 0.03, 0.035);
+        this.tone('sine', 118, 34, 0.42, 0.5, 0.03); this.burst(0.13, 0.42, 620, 1.4, 'bandpass', 0.03); this.tone('triangle', 196 + r * 20, 88, 0.12, 0.2, 0.03);
+        this.burst(0.5, 0.13, 1700, 0.8, 'lowpass', 0.05, 200);
+        for (let i = 0; i < 8; i++) this.burst(0.022, 0.09 - i * 0.008, 2300 + Math.random() * 1500, 6, 'bandpass', 0.09 + i * 0.038 + Math.random() * 0.012);
+        break;
+      case 'plate-crash': // a body in armour comes down
+        this.tone('sine', 104 + r * 26, 42, 0.17, 0.26); this.burst(0.09, 0.2, 820 + r * 300);
+        for (let i = 0; i < 3; i++) this.burst(0.03, 0.05, 1700 + Math.random() * 1700, 5, 'bandpass', 0.02 + Math.random() * 0.12);
+        break;
+      case 'plate-chip': this.burst(0.035, 0.12, 2100 + r * 900, 3, 'bandpass'); this.tone('triangle', 380 + r * 90, 210, 0.05, 0.05); break;
       case 'zap': this.burst(0.12, 0.16, 6000, 4, 'bandpass'); this.tone('sawtooth', 1400 + r * 400, 300, 0.1, 0.03); break;
       case 'crackle': // chain lightning: a fistful of random high clicks + a buzzy zap
         for (let i = 0; i < 6; i++) this.burst(0.02 + Math.random() * 0.03, 0.12 + Math.random() * 0.1, 3000 + Math.random() * 6000, 6, 'bandpass', Math.random() * 0.14);
@@ -808,6 +820,7 @@ export class Sfx {
           if (e.radius > 9) this.play('bigboom');
           if (e.element === 'gravity' && e.radius > 4) this.play('void');
           break;
+        case 'spring': this.play(e.at === 'snap' ? 'plate-snap' : e.at === 'crash' ? 'plate-crash' : 'plate-chip'); break;
         case 'boulder': this.play(e.at === 'thud' ? 'roll-land' : e.at === 'bump' ? 'roll-knock' : e.at === 'crunch' ? 'roll-crunch' : 'roll-break'); break;
         case 'meteorWarn': this.play('whistle', e.delay); break;
         case 'nova': this.play('nova'); break;

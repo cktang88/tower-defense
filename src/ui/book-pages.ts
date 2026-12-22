@@ -282,7 +282,7 @@ const ASK: Record<string, string> = {
   split: 'break fragments copies', multishot: 'more shots spread shotgun several', pierce: 'through line', bounce: 'jump between', chain: 'arc jump', return: 'come back', orbit: 'circle around', accelerate: 'faster shots', homing: 'follow aim never miss', explosive: 'blast splash aoe', growing: 'bigger', overcharge: 'more damage slower', rapid: 'faster fire rate attack speed', giant: 'big large', lingering: 'ground puddle', duplicate: 'double twice', shatter: 'burst shards', resonator: 'aura support buff', vortex: 'black hole suck', longshot: 'sniper long range far', rail: 'laser line', spinup: 'minigun machine gun', serrated: 'bleed', hex: 'curse weaken', catalyst: 'burst status',
 };
 const EL_ACT: Record<ElementId, string> = { fire: 'cannon', frost: 'arc', lightning: 'arc', gravity: 'cannon', poison: 'mine', arcane: 'bolt', gold: 'bolt' };
-const CROWDED = new Set(['cannon', 'arc', 'nova', 'mine', 'meteor', 'boulder']);
+const CROWDED = new Set(['cannon', 'arc', 'nova', 'mine', 'meteor', 'boulder', 'spring']);
 
 // ------------------------------------------------------------------------------------------------ pages made from the tables
 const RARITY = ['Common', 'Rare', 'Epic', 'Legendary'], RAR_FIELD = ['stone', 'frost', 'arcane', 'gold'];
@@ -360,7 +360,7 @@ function build(): Page[] {
     if (cat === 'relic' || cat === 'ks' || cat === 'part') for (const t of termsIn(`${p.says} ${p.more.join(' ')}`)) if (t.startsWith('el:')) p.tags.add(t.slice(3));
     out.push(p);
   }
-  const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:boulder': 'boulder|rock', 'part:delivery:harpoon': 'harpoon|boss tower', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
+  const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:boulder': 'boulder|rock', 'part:delivery:spring': 'spring|springboard|catapult|trap door|flip|plate', 'part:delivery:harpoon': 'harpoon|boss tower', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
   for (const p of out) if (firsts[p.id]) p.first = firsts[p.id];
   // what works together is found by playing: which exist and when one counts as found comes from the battle itself (sim/combos.ts)
   const list = combos();

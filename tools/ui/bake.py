@@ -1241,7 +1241,7 @@ def cell_edge(cell, foot=0):
 def bake_portraits(cell=128):
     """Tower pictures rendered by tools/ui/towers.mts (TOWERS=<its folder>), outlined and packed: one column a weapon, one row an element."""
     src = os.environ.get('TOWERS', '/tmp/towers')
-    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin', 'harpoon', 'boulder']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
+    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin', 'harpoon', 'boulder', 'spring']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
     W, H = cell * len(D), cell * len(E)
     rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32); pad = 6
     for i, d in enumerate(D):
