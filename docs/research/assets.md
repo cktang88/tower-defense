@@ -171,3 +171,9 @@ Whether they are registered with YouTube's Content ID is unknown.
 | [False Overseer](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/false-overseer/) | Juggernaut | all |
 | [Betrayal](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/betrayal/) | Warlord | 0:00 to 2:13 |
 | [New Beginnings](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/new-beginnings-2/) | campaign map, Forge; after victory (from 1:40) | all |
+
+## Shader ideas, no files taken (22 December 2026)
+
+[norio/three-gtvbao](https://github.com/norio/three-gtvbao) and [gokayfem/glsl-studies](https://github.com/gokayfem/glsl-studies), both MIT:
+what each gave is in [CREDITS.md](../CREDITS.md). [lovisdotio/living-trees](https://github.com/lovisdotio/living-trees) has no licence: looked at,
+nothing copied. The wind (`src/render/environment/wind.ts`) is our own.
