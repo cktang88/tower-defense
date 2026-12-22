@@ -222,7 +222,7 @@ export const LEVELS: LevelDef[] = [
       { foes: [['skeleton', 10, 0, 0, 8], ['goblin', 14, 2, 0, 8]], pay: 150, hp: 2 },
       { foes: [['skeleton', 18, 0, 0, 8], ['goblin', 20, 2, 0, 8], ['skeleton', 14, 1, 0, 10]], pay: 170, hp: 1.8, gives: ['militia'] },
       { foes: [['skeleton', 26, 0, 0, 8], ['goblin', 30, 2, 0, 8], ['skeleton', 20, 1, 0, 14]], pay: 170, hp: 1.5, gives: ['prism'] },
-      { foes: [['orc', 12, 0, 0, 8], ['skeleton', 34, 2, 0, 8], ['skeleton', 28, 1, 0, 16]], pay: 170, hp: 6.4 },
+      { foes: [['orc', 12, 0, 0, 8], ['skeleton', 34, 2, 0, 8], ['skeleton', 28, 1, 0, 16]], pay: 170, hp: 7 },
     ],
     hints: [
       { when: 'aim:post', text: 'Click the <b>east road</b>, where no tower reaches.', spot: [31, -3] },

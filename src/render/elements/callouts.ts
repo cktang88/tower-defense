@@ -35,8 +35,9 @@ export class LabelGate {
 export class Callouts {
   readonly gate = new LabelGate();
   readonly mesh: THREE.Mesh;
-  private uPos: N = uniform(new THREE.Vector3()); private uRow: N = uniform(0); private uAge: N = uniform(1); private uTint: N = uniform(new THREE.Vector3(1, 1, 1));
-  private age = LABEL_LIFE;
+  private uPos: N = uniform(new THREE.Vector3()); private uRow: N = uniform(0); private uAge: N = uniform(1); private uTint: N = uniform(new THREE.Vector3(1, 1, 1)); private uBig: N = uniform(1);
+  private age = LABEL_LIFE; private life = LABEL_LIFE;
+  private read = new Set<Reaction>();
   private lastFx: Record<string, number> = {};
   private ready = false;
   private atlas = new THREE.Texture();
@@ -46,15 +47,15 @@ export class Callouts {
     m.transparent = true; m.depthTest = false; m.depthWrite = false;
     m.vertexNode = Fn(() => {
       const mv = cameraViewMatrix.mul(vec4(this.uPos.add(vec3(0, this.uAge.mul(1.6), 0)), 1));
-      // about 26 px high at 720p at any zoom, a little more up close; a quick pop, then still
-      const h = clamp(mv.z.negate().mul(0.032), 0.7, 3.2).mul(mix(float(1.5), float(1), ss(0, 0.1, this.uAge)));
-      return cameraProjectionMatrix.mul(vec4(mv.xy.add(positionGeometry.xy.mul(vec2(h.mul(512 / 96), h))), mv.z, 1));
+      // it stands clear above the damage numbers, which rise from the same spot; about 26 px high at 720p at any zoom, a little more up close; a quick pop, then still
+      const h = clamp(mv.z.negate().mul(0.032), 0.7, 3.2).mul(mix(float(1.5), float(1), ss(0, 0.1, this.uAge))).mul(this.uBig);
+      return cameraProjectionMatrix.mul(vec4(mv.xy.add(positionGeometry.xy.mul(vec2(h.mul(512 / 96), h))).add(vec2(0, h.mul(2.6))), mv.z, 1));
     })();
     const t: N = texture(this.atlas, vec2(uv().x, uv().y.add(float(LABELS.length - 1).sub(this.uRow)).div(LABELS.length)));
     const fade = ss(0, 0.05, this.uAge).mul(ss(1, 0.75, this.uAge));
     m.fragmentNode = vec4(mix(vec3(0.02, 0.015, 0.03), this.uTint.mul(uv().y.mul(0.35).add(0.8)), t.x), max(t.x, t.y.mul(0.85)).mul(fade));
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
-    this.mesh.name = 'reaction-label'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 40; this.mesh.visible = false;
+    this.mesh.name = 'reaction-label'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.visible = false;
     scene.add(this.mesh);
     if (typeof createImageBitmap === 'function') new THREE.TextureLoader().load('./assets/ui/callouts.png', (q) => this.useAtlas(q), undefined, () => console.warn('[elements] reaction labels unavailable'));
   }
@@ -69,6 +70,8 @@ export class Callouts {
   reaction(name: Reaction, x: number, y: number, z: number, ground: number, now: number) {
     if (now - (this.lastFx[name] ?? -9) >= 0.5) { this.lastFx[name] = now; this.effect(name, x, y, z, ground + 0.13); }
     if (!this.ready || !this.gate.allow(name, now)) return;
+    // the first time it is a third larger and stays twice as long: this is where the word is learnt
+    const first = !this.read.has(name); this.read.add(name); this.life = first ? LABEL_LIFE * 2 : LABEL_LIFE; this.uBig.value = first ? 1.35 : 1;
     this.age = 0;
     this.uPos.value.set(x, Math.max(y, ground) + 3, z); this.uRow.value = LABELS.indexOf(name); this.uTint.value.set(...TINT[name]);
   }
@@ -96,7 +99,7 @@ export class Callouts {
 
   update(dt: number) {
     this.age += dt;
-    this.mesh.visible = this.age < LABEL_LIFE;
-    this.uAge.value = Math.min(1, this.age / LABEL_LIFE);
+    this.mesh.visible = this.age < this.life;
+    this.uAge.value = Math.min(1, this.age / this.life);
   }
 }

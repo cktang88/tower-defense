@@ -62,11 +62,11 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
       case 'again': return open(g, 'modifier') && idle && w.towers.some((t) => t.recipe.mods.length) && w.towers.some((t) => !t.recipe.mods.length);
       case 'spec': return idle && w.towers.some((t) => specTier(g, t) >= 0);
       case 'hold': return !build && powerOpen(g, 'hhold') && w.hero.cdShatter > 0 && w.hero.engaged >= 4 && powerState(g, 'hhold').kind === 'ready';
-      case 'seen': return g.met[pair] !== undefined;
+      case 'seen': return g.met[pair] === r.wave && w.time - g.metAt < 12 && !g.knew.includes(pair); // told once, right after it was done
       case 'missing': return build && r.wave > 0 && g.met[pair] === undefined && idle && w.gold >= cheapest;
       case 'crystal': return build && powerOpen(g, 'post') && open(g, 'prism') && !!l.crystal && idle && w.gold >= cheapest && g.canPlace(l.crystal[0], l.crystal[1]);
       case 'build': return build && h.placing === null && !h.arming;
-      case 'fight': return !build;
+      case 'fight': return !build && !(l.show && (g.met[l.show] !== undefined || g.knew.includes(l.show))); // nothing to look out for any more
       case 'use': return h.arming !== id && unused(id) && powerState(g, id).kind === 'ready';
       case 'aim': return h.arming === id;
       case 'crowd': return powerOpen(g, 'hshatter') && w.hero.engaged >= 6 && powerState(g, 'hshatter').kind === 'ready';

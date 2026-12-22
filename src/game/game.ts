@@ -201,7 +201,7 @@ export class Game {
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
-    this.met = {}; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
+    this.met = {}; this.metAt = -99; this.knew = [...prog(this.meta).found]; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
     if (level) this.setLevel(level, opts.help ?? 0);
     else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
     const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
@@ -1060,6 +1060,10 @@ export class Game {
   found: { id: ComboId; at: number } | null = null;
   /** when each combination first happened in this run, by wave */
   met: Partial<Record<ComboId, number>> = {};
+  /** when this level's own combination first happened (world time) */
+  metAt = -99;
+  /** what was found before this run began: a level does not explain it again */
+  knew: readonly string[] = [];
   private newCombos: ComboId[] = [];
   /** seconds of slow motion left: a level shows a combination once, slowly */
   private slowFor = 0;
@@ -1069,7 +1073,7 @@ export class Game {
     for (let k = 0; k < COMBO_IDS.length; k++) {
       if (!n[k]) continue;
       const id = COMBO_IDS[k];
-      if (this.met[id] === undefined) { this.met[id] = this.run.wave; if (this.level?.show === id) this.slowFor = 3; }
+      if (this.met[id] === undefined) { this.met[id] = this.run.wave; if (this.level?.show === id) { this.slowFor = 3; this.metAt = this.world.time; } }
       if (!ended && n[k] < (ONCE.includes(id) || show === id ? 1 : 3)) continue; // a stray spark is no discovery yet
       if ((show && show !== id && !p.found.includes(show)) || p.found.includes(id) || (this.newCombos.length && (this.run.level || !open(this, 'report') || this.meta.settings.quietReport))) continue;
       if (!this.newCombos.length) this.found = { id, at: -1 };

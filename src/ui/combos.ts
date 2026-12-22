@@ -30,13 +30,19 @@ export function togetherHTML(rec: Pick<WaveRecord, 'combos' | 'fresh'> | undefin
 // ------------------------------------------------------------------------------------------------ the guide's "Combinations"
 export interface Combo { id: string; name: string; group: string; pic: string; /** the picture at the top of its page, in the words of ui/book.ts */ scene: string; found: (m: Meta) => boolean; says: string; facts?: [string, string, string][]; see?: string[]; more?: string; words?: string; riddle: string }
 const partsOf = (r: Recipe): string => [`delivery:${r.delivery}`, `element:${r.element}`, ...(r.element2 ? [`element:${r.element2}`] : []), ...r.mods.map((m) => `mod:${m}`), ...(r.when === 'none' ? [] : [`when:${r.when}`, `what:${r.what}`])].map((k) => partInfo(k)!.name).join(' + ');
+/** the kinds of combination: sections of the guide, each with its own count */
+export const KINDS = ['Held, then struck', 'Thrown into the air', 'On the ground', 'Weakened first', 'Towers helping towers', 'Evolutions'] as const;
+const KIND: Record<ComboId, (typeof KINDS)[number]> = {
+  shatter: KINDS[0], anvil: KINDS[0], packed: KINDS[0], bait: KINDS[0], midair: KINDS[1], gauss: KINDS[1], grounding: KINDS[1], steam: KINDS[2], flashfire: KINDS[2], livewire: KINDS[2], blackice: KINDS[2],
+  marked: KINDS[3], ailing: KINDS[3], cashin: KINDS[3], glass: KINDS[4], tune: KINDS[4], jolt: KINDS[4],
+};
 /** the ones the game already explains by a keyword keep that address */
 const KEYWORD = new Set<ComboId>(['steam', 'flashfire', 'shatter', 'livewire', 'grounding', 'gauss', 'jolt']);
 export const pageOf = (id: ComboId): string => (KEYWORD.has(id) ? id : `combo:${id}`);
 export function combos(): Combo[] {
   const found = (id: string) => (m: Meta) => comboFound(m).includes(id), art = (h: Half) => `i:${h.includes('/') ? h.split('/')[0] : `e-${h}`}`;
   return [
-    ...COMBO_IDS.map((id): Combo => { const t = COMBO_TEXT[id]; return { id: pageOf(id), name: t.name, group: 'Between towers', pic: tile(id), scene: `${art(t.halves[0])} + ${art(t.halves[1])} = f:goblin`, found: found(id), says: t.says, facts: t.facts, see: t.see?.map((s) => pageOf(s as ComboId)), words: t.words, riddle: t.riddle }; }),
-    ...EVOLUTIONS.map((e): Combo => { const t = EVO_TEXT[e.id]; return { id: `evo:${e.id}`, name: e.name, group: 'In one tower: Evolutions', pic: `<span class="art f-${t.ex.element}">${towerPic(t.ex)}</span>`, scene: '', found: found(`evo:${e.id}`), says: e.blurb, facts: [['evolution', '+25%', 'damage while the runes stay together']], more: `One way to build it: ${partsOf(t.ex)}.`, riddle: t.riddle }; }),
+    ...COMBO_IDS.map((id): Combo => { const t = COMBO_TEXT[id]; return { id: pageOf(id), name: t.name, group: KIND[id], pic: tile(id), scene: `${art(t.halves[0])} + ${art(t.halves[1])} = f:goblin`, found: found(id), says: t.says, facts: t.facts, see: t.see?.map((s) => pageOf(s as ComboId)), words: t.words, riddle: t.riddle }; }),
+    ...EVOLUTIONS.map((e): Combo => { const t = EVO_TEXT[e.id]; return { id: `evo:${e.id}`, name: e.name, group: 'Evolutions', pic: `<span class="art f-${t.ex.element}">${towerPic(t.ex)}</span>`, scene: '', found: found(`evo:${e.id}`), says: e.blurb, facts: [['evolution', '+25%', 'damage while the runes stay together']], more: `One way to build it: ${partsOf(t.ex)}.`, riddle: t.riddle }; }),
   ];
 }

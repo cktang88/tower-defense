@@ -65,6 +65,12 @@ test('the three lessons: seen on the first wave, a wrong partner does less, and 
   assert.ok(told('winter', { rack: ['cannon:lightning'] }).win); assert.ok(!told('winter', { rack: ['bolt:fire'] }).win); assert.ok(!told('winter', { rack: ['bolt:frost'] }).win);
   assert.ok(!told('fronts', { no: ['prism'] }).win, 'spearmen alone'); assert.ok(!told('fronts', { no: ['militia'] }).win, 'a Prism alone');
 });
+test('once done, a lesson is not told again: not later in the wave, and not on the next try', () => {
+  const g = newcomer(), say = () => coach(g, hand())?.text ?? '';
+  const watch = () => { const heard: string[] = []; g.placeTower(g.run.blueprints[2], 8, -36); g.world.gold = 0; g.startWave(); while (g.run.phase === 'wave') { g.runSteps(6, STEP); const t = say(); if (t && g.run.phase === 'wave' && heard[heard.length - 1] !== t) heard.push(t); } return heard; };
+  g.newRun(1, { level: 'winter' }); const one = watch(); assert.equal(one.length, 2, one.join(' | ')); assert.match(one[0], /Watch/); assert.match(one[1], /breaks/); assert.ok(prog(g.meta).found.includes('shatter'));
+  g.newRun(1, { level: 'winter' }); assert.deepEqual(watch(), []);
+});
 test('the Warlord falls to more than one combination, and to no lone kind of tower', () => {
   const plain = ['barricade', 'golem', 'slam'];
   assert.ok(told('warlord', { rack: ['cannon:fire', 'bolt:frost'], no: plain }, 2).win, 'ice and blasts'); assert.ok(told('warlord', { rack: ['bolt:fire'], no: ['golem', 'slam'] }).win, 'a wall and fire');

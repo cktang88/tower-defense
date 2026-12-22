@@ -24,7 +24,7 @@ import { ELEMENT_WORD, VERB } from '../sim/surface';
 import { MENACE, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
 import { ELEMENT_GUIDE, REACTIONS } from './forge-explain';
 import { TERMS, termsIn } from './glossary';
-import { combos } from './combos';
+import { KINDS, combos } from './combos';
 import { JOBS, MOD_JOB, foePic, partTile, towerPic } from './art';
 
 /** words a page may show before anything is folded: the answer and the facts */
@@ -363,9 +363,9 @@ function build(): Page[] {
   const list = combos();
   for (const c of list) {
     let p = out.find((q) => q.id === c.id);
-    if (!p) out.push(p = page({ id: c.id, name: c.name, kind: c.group, ch: 'towers', sect: 'Combinations', tile: c.pic, scene: c.scene, says: c.says, facts: c.facts ?? [], see: ['combos', ...(c.see ?? [])], ask: c.words ?? '' }));
+    if (!p) out.push(p = page({ id: c.id, name: c.name, kind: 'Combination', ch: 'towers', sect: c.group, tile: c.pic, scene: c.scene, says: c.says, facts: c.facts ?? [], see: ['combos', ...(c.see ?? [])], ask: c.words ?? '' }));
     if (c.id.startsWith('evo:')) { p.tile = c.pic; p.more = [...p.more, c.more!]; }
-    p.known = (g) => c.found(g.meta); p.riddle = c.riddle;
+    p.sect = c.group; p.known = (g) => c.found(g.meta); p.riddle = c.riddle;
   }
   out.push(page({ id: 'combos', first: 'combo|combos|combine elements|pairs|synergy|elements together', name: 'Combinations', kind: 'What works together', ch: 'towers', sect: 'Combinations', tile: `<span class="art two f-frost">${gi('e-fire')}${gi('e-frost')}</span>`, scene: 'i:e-fire + i:e-frost = i:help', says: 'What one tower begins, another can finish. The right runes in one tower wake something new. Each find is written here.', facts: [['e-fire', `${list.length - EVOLUTIONS.length}`, 'things towers do together'], ['evolution', `${EVOLUTIONS.length}`, 'Evolutions of one tower']], see: ['evolution', 'element', 'modifier'], ask: 'which elements work together combine combo synergy mix pair two elements best good with reaction' }));
   for (const sp of [...SPECS, ...SIGNATURE_SPECS]) out.push(page({ id: `spec:${sp.id}`, name: sp.name, kind: `Path at level ${SPEC_LEVELS[sp.tier]}`, ch: 'towers', sect: 'Paths', ...told(sp.blurb), tile: tileOf(sp.delivery ? `d-${sp.delivery}` : `s-${sp.id}`, 'gold'), scene: `t:${sp.delivery ?? 'bolt'}:fire > i:${sp.delivery ? 'spec' : `s-${sp.id}`}`,
@@ -394,7 +394,7 @@ export const knownTo = (p: Page, g: Game): boolean => !p.known || p.known(g);
 /** the order of the sections in each chapter */
 export const SECTS: Record<ChapterId, string[]> = {
   basics: ['The battle', 'Gold and mana', 'The field', 'Controls', 'Oaths and bargains'],
-  towers: ['Weapons', 'Elements', 'Make them stronger', 'Combinations', 'Paths', 'What hits do', 'Prisms'],
+  towers: ['Weapons', 'Elements', 'Make them stronger', 'Combinations', ...KINDS, 'Paths', 'What hits do', 'Prisms'],
   runes: ['How runes work', 'Modifiers', 'Triggers', 'Bonus effects', 'Relics', 'Keystones'],
   enemies: ['Who they are', 'How they behave', 'What protects them', 'Champions'],
   powers: ['The Golem', 'What you build', 'Spells'],
