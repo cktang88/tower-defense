@@ -20,11 +20,11 @@ export const HEAT = 1.6, MOVE = 0.125;
 
 /**
  * How hot the recorded fire is, 0 to about 1.2, at x (-0.5..0.5 across) and y (0 the root, 1 the tip of the highest tongue). No two seeds
- * burn alike. Call it outside of any If(): it needs to know how large it is on screen.
+ * burn alike. `sheet`: a wall of fire about twice as wide as it is tall, burning along its whole root. Call it outside of any If(): it needs to know how large it is on screen.
  */
-export function flameHeat(x: N, y: N, seed: N, time: N): N {
-  const f = FLIPS.fire, s = fract(float(seed).mul(7.13)), at = floor(mod(time.mul(f.frames / f.life * 0.9).add(s.mul(f.frames)), f.frames)), row = floor(at.add(0.5).div(f.cols));
-  const p = vec2(float(0.5).add(x.mul(mix(-1, 1, step(0.5, fract(s.mul(13.7))))).mul(0.6)), float(1 - f.ground + 0.07).sub(y.mul(1.01 - f.ground))).toVar(), cell = f.cell;
+export function flameHeat(x: N, y: N, seed: N, time: N, name: 'fire' | 'sheet' = 'fire'): N {
+  const f = FLIPS[name], wide = name === 'sheet' ? 0.96 : 0.6, tall = name === 'sheet' ? 0.62 : 1.01 - f.ground, s = fract(float(seed).mul(7.13)), at = floor(mod(time.mul(f.frames / f.life * 0.9).add(s.mul(f.frames)), f.frames)), row = floor(at.add(0.5).div(f.cols));
+  const p = vec2(float(0.5).add(x.mul(mix(-1, 1, step(0.5, fract(s.mul(13.7))))).mul(wide)), float(1 - f.ground + 0.07).sub(y.mul(tall))).toVar(), cell = f.cell;
   const h = flipPics[1].sample(vec2(f.x, f.y).add(vec2(at.sub(row.mul(f.cols)), row).add(p.clamp(0.02, 0.98)).mul(cell))).grad(dFdx(p).mul(cell), dFdy(p).mul(cell)).w;
   return h.mul(h).mul(HEAT);
 }

@@ -16,6 +16,7 @@ PAGE, HEAT, MOVE, SHRINK = 2048, 1.6, 0.125, 4
 BOOKS = {
     'blast': dict(cols=6, cell=192, at=(0, 0), grid=96),
     'fire': dict(cols=7, cell=128, at=(1152, 0), grid=64),
+    'sheet': dict(cols=4, cell=128, at=(1536, 1152), grid=80),
     'puff': dict(cols=7, cell=128, at=(1152, 640), grid=64),
     'dust': dict(cols=8, cell=192, at=(0, 1152), grid=96),
 }

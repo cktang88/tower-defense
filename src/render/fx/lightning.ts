@@ -138,8 +138,10 @@ export class LightningSystem {
         this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
         this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
       }
-      this.sprites.add(a.x1, a.y1, a.z1, a.width * this.widthMul * 3.4, c[0], c[1], c[2], I * 1.1, SPR.GLOW, 0, 1, a.gain);
-      this.sprites.add(a.x0, a.y0, a.z0, a.width * this.widthMul * 2.5, c[0], c[1], c[2], I * 0.7, SPR.GLOW);
+      // thin arcs end in a point, only a thick one in a glare; it sits a little up, or the ground would cut it straight across
+      const g = a.width * this.widthMul, s1 = g * (a.width > 0.8 ? 3 : 1.5), s0 = g * (a.width > 0.8 ? 2.5 : 1.2);
+      this.sprites.add(a.x1, a.y1 + s1 * 0.3, a.z1, s1, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * 1.1, SPR.GLOW, 0, 1, a.gain);
+      this.sprites.add(a.x0, a.y0 + s0 * 0.3, a.z0, s0, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * 0.7, SPR.GLOW);
     }
   }
 }

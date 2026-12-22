@@ -203,7 +203,7 @@ export class ParticlePool {
         const inside = ss(0.94, 0.82, d);
         const rimDark = ss(0.58, 0.76, d).mul(0.45);
         const face = float(0.95).add(c.y.mul(0.9)).sub(rimDark);
-        const glint = pow(max(cos(ph), 0), 30).mul(2.5);
+        const glint = ss(0.16, 0.0, abs(c.x.add(c.y.mul(0.6)).sub(sin(ph).mul(0.9)))).mul(w).mul(1.5); // a bar of light sweeps over the face as it turns; the whole face at once was a white dot
         col.assign(C.xyz.mul(face).add(vec3(1, 0.95, 0.75).mul(glint)));
         a.assign(inside.mul(float(1).sub(ss(0.8, 1.0, f))));
       });

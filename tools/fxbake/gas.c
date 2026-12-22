@@ -231,6 +231,13 @@ static void fireSource(V p, f t, f dt, V vel, f *s, V *push, f *grow) {
   f hot = clampf(0.62f + 1.5f * gn(v3(p.x * 6, 9 + t * 4.2f, p.z * 6)), 0, 1.4f);
   s[FUEL] = fmaxf(s[FUEL], 1.15f * m * hot); s[TEMP] = fmaxf(s[TEMP], 1.6f * m * hot); s[SMOKE] = fmaxf(s[SMOKE], 0.1f * m); push->y += 5 * m * dt;
 }
+/** the same fire along a line, three units wide: uneven tongues that join into one blaze */
+static void sheetSource(V p, f t, f dt, V vel, f *s, V *push, f *grow) {
+  f n = gn(v3(p.x * 2.3f + 5, t * 1.7f, p.z * 3)), m = sst(1.45f, 1.15f, fabsf(p.x) + 0.25f * n) * sst(0.3f, 0.08f, fabsf(p.z + 0.12f * gn(v3(p.x * 1.7f, 3, t * 0.6f))) + 0.12f * n) * sst(0.2f, 0.02f, p.y);
+  if (m <= 0) return;
+  f hot = clampf(0.72f + 1.7f * gn(v3(p.x * 2.6f, 9 + t * 2.6f, p.z * 4)), 0.12f, 1.5f);
+  s[FUEL] = fmaxf(s[FUEL], 1.2f * m * hot); s[TEMP] = fmaxf(s[TEMP], 1.6f * m * hot); s[SMOKE] = fmaxf(s[SMOKE], 0.1f * m); push->y += 4.5f * m * hot * dt;
+}
 /** earth thrown up in a ring by something heavy coming down */
 static void dustSource(V p, f t, f dt, V vel, f *s, V *push, f *grow) {
   if (t > 0.06f || p.y > 0.34f) return;
@@ -254,6 +261,10 @@ static void pick(const char *name) {
   if (!strcmp(name, "fire")) {
     G.buoyancy = 4.6f; G.weight = 0; G.vorticity = 7; G.turbulence = 3.2f; G.turbFreq = 3; G.damping = 0.4f; G.burnRate = 4; G.heat = 2.6f; G.soot = 0.12f; G.expansion = 0.6f; G.cooling = 1.1f; G.coolingLinear = 1.15f; G.insulation = 0; G.smokeFade = 1.5f; G.windRate = 0; G.maxSpeed = 5;
     Scene c = {1.9f, 2.5f, 2.3f, 0.86f, 35, 1.2f, 1, 60, 7, 0.55f, 1.7f, 0.22f, 0.5f, 0.5f, 0.3f, 2.4f, 0.75f, 3.2f, 2.5f, 0.75f, fireSource, NULL, 1.1f, 7, 0.55f}; S = c; return;
+  }
+  if (!strcmp(name, "sheet")) {
+    G.buoyancy = 4.2f; G.weight = 0; G.vorticity = 7; G.turbulence = 3.2f; G.turbFreq = 2.4f; G.damping = 0.5f; G.burnRate = 4; G.heat = 2.4f; G.soot = 0.12f; G.expansion = 0.5f; G.cooling = 1.2f; G.coolingLinear = 1.3f; G.insulation = 0; G.smokeFade = 1.5f; G.windRate = 0; G.maxSpeed = 5;
+    Scene c = {3.8f, 2.6f, 3.5f, 1.25f, 35, 1.2f, 1, 60, 7, 0.55f, 1.4f, 0.22f, 0.5f, 0.5f, 0.3f, 2.4f, 0.75f, 3.2f, 2.5f, 0.75f, sheetSource, NULL, 1.1f, 7, 0.55f}; S = c; return;
   }
   if (!strcmp(name, "dust")) {
     G.buoyancy = 0.4f; G.weight = 0.25f; G.turbulence = 1.8f; G.damping = 1.1f; G.windX = 0.15f; G.windRate = 0.5f;
