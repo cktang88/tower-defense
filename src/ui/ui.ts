@@ -441,20 +441,20 @@ export class UI {
         ${this.newBuild ? `<button class="btn" data-act="reload">New version, reload</button>` : ''}
         ${!everything(m) ? `<button class="btn primary" data-act="play">${icon('continue')} ${wonWith(m, LEVELS[0].id) === undefined ? 'Play' : 'The road'}</button>` : ''}
         ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
-        ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
-        <button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
+        ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>`}
         ${met(m, 'foundry') ? menuLoadoutHTML(g) : ''}
         ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
           <button class="btn small" data-act="asc" data-arg="-1">−</button>
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
           <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
+        ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
         ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
         ${!met(m, 'codex') ? '' : `<button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>`}
         <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
-      <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
+      <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
     </div></div>`;
   }
 

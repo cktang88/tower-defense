@@ -1326,13 +1326,17 @@ def bake_keyart(W=1600, H=900):
         for _ in range(n): c = glow(c, rng.uniform(0, W), H * (1 - rng.random() ** up), rng.uniform(1.5, 4.5), col, rng.uniform(0.4, 1.0))
         return c
     foe = lambda k, w: layer(os.path.join(F, f'{k}.png'), w); tow = lambda k, w: layer(os.path.join(T, f'{k}.png'), w)
-    # title: the Foundry's towers hold the ridge while the horde comes up the road. The left third stays dark for the menu
-    c = bg('anvilwrack', False) * 0.62; c = c * (1 - np.clip((y - 520) / 380, 0, 1) * 0.55)[..., None]
-    for k, w, cx, base in (('arc-lightning', 420, 830, 560), ('cannon-fire', 440, 1120, 520), ('prism-frost', 430, 1420, 570)): c = put(c, tow(k, w), cx, base, 1.15, rim='#ffc27a', fade=0.3)
-    c = bolt(c, (838, 190), (1010, 610), '#7f9bff', 3.2, 16, 3); c = bolt(c, (838, 190), (760, 640), '#7f9bff', 2.4, 14, 5); c = bolt(c, (1424, 250), (1230, 600), '#5fd8ff', 4); c = glow(c, 1190, 330, 70, '#ff9a2e', 1.0); c = glow(c, 1010, 630, 130, '#8aa0ff', 0.55); c = glow(c, 1240, 620, 120, '#7fe0ff', 0.45)
-    for k, w, cx, base, l in (('imp', 440, 640, 940, .85), ('wraith', 480, 1500, 960, .85), ('skeleton', 470, 830, 950, .9), ('orc', 600, 1400, 1010, .95), ('boss', 860, 1110, 1000, 1.05), ('goblin', 480, 880, 1040, 1.05)): c = put(c, foe(k, w), cx, base, l, rim='#ff8a3a')
-    c = sparks(c, 70, '#ff9a3a', 4); c = c * (1 - 0.88 * np.clip(1 - (x - 380) / 420, 0, 1))[..., None] * (1 - np.clip((y - 780) / 120, 0, 1) * 0.6)[..., None]
+    # title: the campaign map's own valley in daylight, the towers on the ridge and the horde at the front. The left third stays dark for the menu
+    v = Image.open(os.path.join(OUT, 'campaign@2x.webp')).convert('RGB'); k = v.width / 1280
+    c = Z(v.crop(tuple(int(q * k) for q in (430, 150, 1070, 510))).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)))
+    c = c * lerp(hexc('#dfe9ff'), hexc('#fff2d0'), np.clip(y / H, 0, 1)[..., None]) * 0.85
+    c = glow(c, 1180, 60, 520, '#ffe6a8', 0.14)  # low sun behind the towers
+    for k, w, cx, base in (('arc-lightning', 420, 830, 580), ('cannon-fire', 440, 1120, 540), ('prism-frost', 430, 1420, 590)): c = put(c, tow(k, w), cx, base, 1.25, rim='#fff0c8', fade=0.3)
+    c = bolt(c, (838, 210), (1010, 630), '#5f80ff', 3.2, 16, 3); c = bolt(c, (838, 210), (740, 660), '#5f80ff', 2.4, 14, 5); c = bolt(c, (1424, 270), (1230, 620), '#3fc0ff', 4); c = glow(c, 1190, 350, 60, '#ff9a2e', 0.8); c = glow(c, 1010, 650, 110, '#8aa0ff', 0.6)
+    for k, w, cx, base, l in (('imp', 440, 640, 940, .95), ('wraith', 480, 1500, 960, .95), ('skeleton', 470, 830, 950, 1), ('orc', 600, 1400, 1010, 1.05), ('boss', 860, 1110, 1000, 1.15), ('goblin', 480, 880, 1040, 1.15)): c = put(c, foe(k, w), cx, base, l, rim='#ffe2a0')
+    c = c * (1 - 0.9 * np.clip(1 - (x - 330) / 400, 0, 1))[..., None] * (1 - np.clip((y - 800) / 100, 0, 1) * 0.5)[..., None]
     save('art-title', np.clip(c, 0, 1), q=74)
+    if 'title' in os.environ.get('ART', ''): return
     # defeat: cold ash, the Warlord over dead towers
     c = bg('hellgate', False); g = c.mean(-1, keepdims=True); c = lerp(g, c, 0.12) * hexc('#a8bdd6') * 0.95
     for k, w, cx, base in (('cannon-frost', 380, 330, 560), ('arc-frost', 360, 1290, 540)): c = put(c, tow(k, w).rotate(9 if cx < 800 else -12, Image.BICUBIC), cx, base, 0.8, '#9fb2c6', '#8fa4bc', 0.85, 0.3)
