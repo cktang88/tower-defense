@@ -8,9 +8,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { over, type Use } from '../tools/lightrender/limits.mts';
 
-/** known and reported; delete a line when it is fixed. GTAO reads the depth of an antialiased scene, which WebGPU cannot do */
-const KNOWN = /GTAO|renderContext_|textureGather|getComputedStyle/;
-
 test('no material exceeds the limits every browser guarantees, and none is refused', () => {
   // in a process of its own: the device keeps Node from ending
   const out = path.join(os.tmpdir(), `limits-${process.pid}.json`);
@@ -19,7 +16,7 @@ test('no material exceeds the limits every browser guarantees, and none is refus
   fs.unlinkSync(out);
   assert.ok(uses.some((u) => u.label.startsWith('renderPipeline_terrain_')) && uses.some((u) => u.label.includes('terrain-plain')) && uses.length > 100, `only ${uses.length} shaders were built`);
   assert.deepEqual(uses.flatMap(over), []);
-  assert.deepEqual(errors.filter((e) => !KNOWN.test(e)), []);
+  assert.deepEqual(errors, []);
   // the ground has to stay far from the edge: a lamp or a second shadow map adds textures to every material
   for (const u of uses) if (u.label.includes('terrain-plain')) assert.ok(u.textures <= 8, `${u.label}: ${u.textures}`);
 });

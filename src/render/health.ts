@@ -157,7 +157,7 @@ class Health {
     if (this.leaving) return;
     if (mem.step >= 2) { this.tell('Your browser could not draw this world'); return; }
     if (flags.bench) return; // the speed test is never interrupted: it reports what went wrong instead
-    mem.step = Math.max(mem.step, this.onWebgl ? 1 : 0) + 1; mem.why = why.slice(0, 300); mem.since = Date.now();
+    mem.step = Math.max(mem.step, this.onWebgl ? 1 : 0) + 1; mem.why = why.slice(0, 300); mem.since = Date.now(); mem.plain = false; // the other path may well draw the full ground
     this.reload();
   }
   private reload(): void {
@@ -200,6 +200,7 @@ class Health {
         for (let x = 0; x < W; x += 4) {
           n++;
           if (half(m[x * 4 + 1], m) > 0.5 && half(m[x * 4], m) < 0.1) lit++;
+          if (o.length < W * 4) continue; // packed colours
           const v = half(o[x * 4], o) + half(o[x * 4 + 1], o) + half(o[x * 4 + 2], o);
           if (!Number.isFinite(v)) broken++;
         }

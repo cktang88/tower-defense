@@ -23,6 +23,7 @@ export async function measure(): Promise<{ uses: Use[]; errors: string[]; THREE:
   installGlobals();
   const store: Record<string, string> = {};
   (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  (globalThis as any).getComputedStyle ??= () => ({ getPropertyValue: () => '' });
   const gpu = create(['backend=null']), adapter = (await gpu.requestAdapter())!, device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('core-features-and-limits' as never) ? ['core-features-and-limits' as never] : [] });
   const uses: Use[] = [], errors: string[] = [], D = device as any;
   const entries = new Map<any, any[]>(), groups = new Map<any, any[]>(), code = new Map<any, string>();
@@ -50,7 +51,7 @@ export async function measure(): Promise<{ uses: Use[]; errors: string[]; THREE:
   THREE.setConsoleFunction((type: string, message: string, ...rest: unknown[]) => { if (type === 'error') errors.push([message, ...rest.filter((x) => typeof x === 'string')].join(' ')); });
   const canvas: any = fakeCanvas(640, 360);
   canvas.getContext = () => ({ configure() {}, unconfigure() {}, getCurrentTexture: () => D.createTexture({ size: [640, 360], format: 'bgra8unorm', usage: 0x17 }) });
-  const renderer = new THREE.WebGPURenderer({ canvas, device, antialias: true });
+  const renderer = new THREE.WebGPURenderer({ canvas, device, antialias: false });
   renderer.shadowMap.enabled = true; renderer.setSize(640, 360, false);
   await renderer.init();
 
@@ -74,7 +75,7 @@ export async function measure(): Promise<{ uses: Use[]; errors: string[]; THREE:
     ['economy', async () => { const { EconomyRenderer } = await import('../../src/render/economy.ts'); new EconomyRenderer(engine); }],
   ];
   for (const [name, make] of parts) try { await make(); } catch (e) { errors.push(`could not build ${name}: ${(e as Error).message}`); }
-  const post = new PostStack(renderer, scene, camera, POST_QUALITY.high, null);
+  const post = new PostStack(renderer, scene, camera, POST_QUALITY.ultra, null);
   let env: any = null;
   for (const biome of ['barrows', 'frost', 'inferno'] as const) {
     const next: any = buildEnvironment(engine, generateMap(3, biome));
