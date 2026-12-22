@@ -35,7 +35,7 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | **Bent Light**: Bend n shots through Prisms in one run | best run | 1,500: The Lenswright **(tool)** | 4,000: Law of Refraction **(tool)** | 10,000: The Lenswright’s Apology | 20,000: Lenswright’s Banner | 40,000: Bender of Light |
 | **Mind the Gap**: Throw n enemies into the chasm | all runs | 500: Event Horizon **(tool)** | 1,500: The Voidwright **(tool)** | 3,000: Horizon Shard **(tool)** | 6,000: The Ledge | 12,000: Chasm Banner |
 | **Perfect Storm**: Slay n enemies while three effects hold them | all runs | 750: Burning, Frozen, Struck by Lightning | 2,500: Infinite Regress **(tool)** | 5,000: Homeward Seal **(tool)** | 10,000: Stormcaller | 20,000: Silvered Towers |
-| **Shield Wall**: Slay n enemies with the militia | all runs | 500: Standing Orders for the Militia | 1,500: Sergeant | 3,000: 40 Essence | 6,000: Gravemoss Banner | 12,000: Captain of the Gate |
+| **Shield Wall**: Slay n enemies with the militia | all runs | 100: Standing Orders for the Militia | 300: Sergeant | 800: 40 Essence | 2,000: Gravemoss Banner | 4,000: Captain of the Gate |
 | **Not One Step**: Clear n waves in a row without losing a life | best run | 5: 20 Essence | 9: The Quiet Week | 13: 40 Essence | 17: Untouched | 21: Dawnwatch Banner |
 | **Stonebearer**: Take n Keystones | all runs | 5: On the Setting of Keystones | 12: 30 Essence | 25: 40 Essence | 50: Keeper of Keystones | 100: Runesteel Towers |
 | **Many Hands**: Hold the first act as n different Masters | all runs | 2: Purist’s Creed **(tool)** | 3: Keystone Crucible **(tool)** | 4: The Seven Coats | 5: 50 Essence | 7: Many-Faced |

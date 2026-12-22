@@ -147,7 +147,7 @@ export const LADDERS: Goal[] = [
   ladder('combos', 'Perfect Storm', (n) => `Slay ${n} enemies while three effects hold them`, 'all', 'icon:evolution', 'rift', (d) => d.combos,
     [750, 2500, 5000, 10e3, 20e3], 'page:elements keystone:regress keystone:homeward title:storm finish:silver'),
   ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the militia`, 'all', 'icon:militia', 'forge', (d) => d.melee,
-    [500, 1500, 3000, 6000, 12000], 'page:spear title:sergeant essence:40 banner:moss title:captain'),
+    [100, 300, 800, 2000, 4000], 'page:spear title:sergeant essence:40 banner:moss title:captain'),
   ladder('streak', 'Not One Step', (n) => `Clear ${n} waves in a row without losing a life`, 'run', 'icon:heart', 'frost', (d) => d.streak,
     [5, 9, 13, 17, 21], 'essence:20 page:unbroken essence:40 title:untouched banner:dawn'),
   ladder('keystones', 'Stonebearer', (n) => `Take ${n} Keystones`, 'all', 'icon:core', 'rift', (d) => d.keystones,

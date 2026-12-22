@@ -1,4 +1,4 @@
-// Every small light in the world (braziers, gates, the fortress heart, the hero, spell flashes) in one texture.
+// Every small light in the world (braziers, gates, the fortress heart, spell flashes) in one texture.
 //
 // A real point light costs every lit pixel on screen a full lighting calculation, whether it is near or not, and the scene
 // had fourteen. Lamps are painted into a map of the board instead (1.6 m a texel, on the processor, only where they reach),
