@@ -78,6 +78,8 @@ if (process.env.PLACE === 'bridge' && g.map.bridges.length) {
   for (let k = 0; k < Math.max(...near.map((a) => a.length)); k++) for (const a of near) if (a[k] && !mixed.includes(a[k])) mixed.push(a[k]);
   spots.splice(0, spots.length, ...mixed, ...spots.filter((p) => !mixed.includes(p)));
 }
+/** beside a road the arrows run along: even a novice sees those (a first siege opens its roads one after another) */
+const onRoute = (s: { x: number; z: number }) => g.run.plan.lanes.some((l) => { const q = g.map.paths[l.path].pts; if (l.bodies > l.fliers) for (let k = 0; k < q.length; k += 4) if ((q[k] - s.x) ** 2 + (q[k + 1] - s.z) ** 2 < 81) return true; return false; });
 const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1);
 if (COUNT !== 1 || HEAVIES !== 1) {
   const planFor = g.planFor.bind(g);
@@ -137,7 +139,7 @@ while (steps++ < 5e6) {
       const lowest = mode === 'novice' ? g.world.towers[Math.floor(dice() * g.world.towers.length)] : [...g.world.towers].sort((a, b) => a.level - b.level)[0];
       const wantTower = g.world.towers.length < 4 + r.wave * 0.6 || !lowest || g.levelCost(lowest) > cost * 1.5;
       if (wantTower && g.world.gold >= cost) {
-        const sp = spots.find(s => g.canPlace(s.x, s.z)); if (!sp) break;
+        const sp = (mode === 'novice' ? spots.find((s) => onRoute(s) && g.canPlace(s.x, s.z)) : undefined) ?? spots.find(s => g.canPlace(s.x, s.z)); if (!sp) break;
         g.placeTower(bp, sp.x, sp.z);
       } else if (lowest && g.world.gold >= g.levelCost(lowest) && lowest.level < 10) g.buyLevel(lowest.id);
       else break;

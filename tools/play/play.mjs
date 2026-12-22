@@ -231,7 +231,7 @@ await part('level 2 opens in the Forge', async () => {
 await look('level-2');
 /** each later level with its tool in hand: [level, key, where, on which wave's battle the spell falls, what must have happened] */
 const TOOLS = [
-  ['shelf', 'b', [-4, -43], false, (w) => w.barricades.length > 0], ['hand', 'g', [28, -30], false, (w) => Math.abs(w.hero.px - 28) < 6], ['tide', '', null, false, null],
+  ['shelf', 'b', [-4, -43], false, (w) => w.barricades.length > 0], ['hand', 'g', [22, -38], false, (w) => Math.abs(w.hero.px - 22) < 6], ['tide', '', null, false, null],
   ['lean', 'k', [30, -38], false, (w) => w.smelters.length > 0], ['winter', 'v', [-2, -46], true, null], ['fronts', 'm', [31, -3], false, (w) => w.posts.length > 0], ['drop', 'x', [1, 18], true, null], ['warlord', 'z', [8, -40], true, null],
 ];
 for (const [id, power, spot, spell, did] of TOOLS) await part(`level "${id}" and its tool`, async () => {

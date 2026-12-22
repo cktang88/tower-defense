@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Hand } from './hand';
 import type { Recipe } from '../sim/components';
-import { open, powerOpen } from './stages';
+import { firstRoads, gentle, open, powerOpen } from './stages';
 import type { Meta } from './run';
 import { prog } from './meta';
 import type { LevelDef, LevelHint } from './levels';
@@ -34,6 +34,7 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
   if (h.placing !== null) return w.towers.length < 2 ? { text: 'Click open ground beside a road. From <b>high ground</b> a tower reaches further.' } : null;
   if (!w.towers.length) return { text: 'Choose a <b>tower</b>, then click open ground beside the road with the <b>arrows</b>.', at: '[data-act="bp"]' };
   if (build && r.wave === 0) return { text: r.plan.lanes.length > 1 ? 'Build beside another road too, then press <b>Begin wave</b>.' : 'They all come by one road. Build there, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
+  if (build && gentle(g) && firstRoads(r.wave + 1) > firstRoads(r.wave)) return { text: `The horde has found <b>another road</b>. Follow the new arrows and build there too.` };
   if (r.wave > 3) return null;
   if (wave && r.wave === 1 && open(g, 'upgrade')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
   if (build && r.wave >= 1 && open(g, 'forge')) return { text: 'In the <b>Forge</b> (<kbd>F</kbd>) you choose what a tower shoots.', at: '[data-act="forge-bp"]' };
