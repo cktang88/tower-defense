@@ -50,7 +50,7 @@ const other = (f: Field) => (f.side > 0.2 ? -0.7 : f.side < -0.2 ? 0.7 : 0.6);
 export const HOSTS: Record<EnemyKind, Host> = {
   // light drums at a run and one shrill horn
   goblin(f, v, p) {
-    const T = 5.2 + 2 * p, bpm = [152, 160, 144][v];
+    const T = 5.6 + 2 * p, bpm = [152, 160, 144][v];
     if (v === 2) f.put('shrill', 1.6, 0.6, 0.35); else f.put('shrill', 0, 0.55, 0.3);
     if (v === 1) f.put('shrill', 1.7, 0.5, 0.35, other(f), 1 / FOURTH * 1.0); if (v === 2) f.put('shrill', 3.2, 0.55, 0.5, other(f), TONE);
     f.drums('light', 'light2', ['X.xxX.xxX.xxXxxx', 'XxxxX.x.XxxxX.xx', 'X..xX..xX..xX.xx'][v], bpm, v === 2 ? 0 : 1.4, T, 0.35, 1.5, 0.25, 0.95);
@@ -60,7 +60,7 @@ export const HOSTS: Record<EnemyKind, Host> = {
   // drums as tall as a man, at walking pace, and the long horns
   orc(f, v, p) {
     const T = 5.9 + 2.5 * p, bpm = [66, 72, 60][v];
-    f.put(v === 1 ? 'long2' : 'long', v === 2 ? 1.2 : 0, 0.75, 0.3); f.put(v === 1 ? 'long' : 'long2', v === 2 ? 4.2 : 3.4, 0.7, 0.4, other(f), v === 0 ? 1 : TONE);
+    f.put('long', v === 2 ? 1.2 : 0, 0.75, 0.3); f.put(v === 1 ? 'long' : 'long2', v === 2 ? 4.2 : 3.4, 0.7, 0.4, other(f), v === 0 ? 1 : TONE);
     f.drums('great', 'great2', ['X.......X.....x.', 'X.....x.X.......', 'X.......X...x...'][v], bpm, v === 2 ? 0 : 2.6, T - 0.4, 0.3, 0.9, 0.15, 0.85);
     f.drums('war', 'war2', ['....x.......x.xx', '...x..x....x..x.', '......x.......xx'][v], bpm, T * 0.5, T - 0.2, 0.25, 0.7, 0.3, 0.85);
     f.put('host', T, 0.75, 0.75).put('long', T, 0.6, 0.8); return T;
@@ -85,7 +85,7 @@ export const HOSTS: Record<EnemyKind, Host> = {
     const T = 6.2 + 2.4 * p, gap = [2.6, 2.3, 2.9][v];
     f.put(v === 1 ? 'long2' : 'long', v === 2 ? 0.4 : 0, 0.8, 0.35, undefined, DOWN);
     for (let t = T - 0.15 * gap - gap, i = 0; t > 0.6; t -= gap, i++) { const k = 1 - i * 0.24; f.put(i % 2 ? 'great' : 'great2', t, 0.9 * k, 0.85 * k, undefined, 0.86); f.hits.push(t); if (v !== 0) f.put('great', t + (v === 1 ? 0.34 : 0.5), 0.45 * k, 0.8 * k, undefined, 0.9); }
-    f.put(v === 1 ? 'long' : 'long2', T, 0.8, 0.8, undefined, DOWN).put('host', T, 0.6, 0.7, undefined, DOWN); return T;
+    f.put('long2', T, 0.8, 0.8, undefined, DOWN).put('host', T, 0.6, 0.7); return T;
   },
   // no horn: the ground shakes
   burrower(f, v, p) {
@@ -101,7 +101,7 @@ export const HOSTS: Record<EnemyKind, Host> = {
     f.put('ram', v === 1 ? 2.2 : 0, 0.6, 0.3); f.put('ram', v === 1 ? 4.6 : 3.2, 0.55, 0.45, other(f), [1 / FOURTH, TONE, 1 / FOURTH][v]);
     f.drums('frame', 'frame2', ['X..x..x.X..xx.x.', 'X...x.x.X.x.x...', 'X.xX.xX.xX.xX.x.'][v], bpm, v === 1 ? 0 : 1.6, T - 0.1, 0.35, 1, 0.2, 0.9);
     f.drums('great2', 'great', 'X...............', bpm, T * 0.4, T - 0.8, 0.3, 0.55, 0.2, 0.7);
-    f.put('ram', T, 0.55, 0.75).put('long2', T, 0.6, 0.6); return T;
+    f.put('ram', T, 0.55, 0.75).put('alp', T, 0.6, 0.6); return T;
   },
   // a horn that sinks, a gong of a drum, and the valley
   wraith(f, v, p) {
@@ -120,7 +120,7 @@ export const HOSTS: Record<EnemyKind, Host> = {
   // all of it: a horn, the answer, the whole host, the roll, nothing at all, and the strike
   boss(f, v, p) {
     const T = 9.6 + 0.6 * p, o = other(f), bpm = [66, 72, 60][v];
-    f.put('long', 0, 0.8, 0.25); f.put(['alp', 'long2', 'ram'][v] as Clip, 2.8, 0.65, 0.35, o); f.put('host', 4.2, 0.55, 0.45); f.put('long2', 4, 0.6, 0.5, -o, v === 1 ? 1 : TONE);
+    f.put('long', 0, 0.8, 0.25); f.put(['alp', 'long2', 'ram'][v] as Clip, 2.8, 0.65, 0.35, o); f.put('host', 4.2, 0.55, 0.45); f.put('long2', 4, 0.6, 0.5, -o, v === 0 ? TONE : 1);
     f.drums('great', 'great2', ['X.......X.....x.', 'X.....x.X.......', 'X.......X...x...'][v], bpm, 3.4, T - 1.9, 0.3, 1, 0.15, 0.85); f.drums('war', 'war2', ['x.x.x.xxx.x.xxxx', 'x..xx.x.x..xx.xx', 'x.xxx.x.x.xxx.xx'][v], bpm, 5, T - 1.9, 0.2, 1, 0.25, 0.85);
     f.put('roll', T - 6, 0.9, 0.6).put('cym', T - 6.6, 0.35, 0.5); f.put('iron', T - 4.4, 0.6, 0.7, o, TONE);
     f.put('host', T, 0.95, 1).put('iron', T, 0.7, 1, -o).put('long', T, 0.7, 0.9).put('alp', T + 0.05, 0.4, 0.7, o); return T;
@@ -136,7 +136,7 @@ export const SIGN: Record<EnemyKind, { clip: Clip; rate: number; gain: number }>
 export function score(c: Call, side = 0, side2 = 0): Score {
   const size = c.boss ? 1 : c.size, f = new Field(c.seed ^ 0x5bd1, side, size), T = HOSTS[c.host](f, c.variant, PACE[c.bars]);
   if (c.second && !c.boss) { const s = SIGN[c.second]; f.put(s.clip, T * 0.56, s.gain * 0.75, 0.4, side2 ? side2 * 0.8 : other(f), s.rate); } // the other force answers from its road
-  if (size > 0.55 && c.host !== 'burrower' && c.host !== 'imp' && c.host !== 'wraith') f.put('host', T, 0.35 + 0.4 * size, 0.6, -side * 0.5, c.host === 'ogre' ? DOWN : 1); // the bigger the horde, the more throats
+  if (size > 0.55 && c.host !== 'burrower' && c.host !== 'imp' && c.host !== 'wraith' && c.host !== 'goblin') f.put('host', T, 0.35 + 0.4 * size, 0.6, -side * 0.5); // the bigger the horde, the more throats
   for (let i = 0; i < c.marks; i++) f.put('timp', T - 0.26 * (c.marks - i), 0.5 + 0.1 * i, 0.8, 0.1); // champions: one, two or three strokes before the blow
   f.strike(T, c.host === 'wraith' || c.host === 'imp' ? 0.55 : 1);
   if (c.host === 'goblin') f.put('war', T + 0.2, 0.6, 0.9, 0.2, 1.1).put('war2', T + 0.4, 0.7, 0.9, -0.2, 1.1);

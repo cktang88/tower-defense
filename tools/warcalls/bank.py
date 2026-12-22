@@ -102,7 +102,7 @@ def cresc(x, a, b, pts): return ends(env(x[int(a * SR):int(b * SR)], pts), 0.02,
 CLIPS = {
     # ---- horns. Ten low brass players on an open fifth; the long horns of a Bhutanese festival; eight alphorns; single old horns
     'host': lambda: section([(TT, 'D3', 'D3', 1), (TT, 'Eb3', 'D3', .9), (TT, 'Db3', 'D3', .8), (TT, 'A2', 'A2', .8), (BT, 'A2', 'A2', .7), (BT, 'D2', 'D2', .7), (BT, 'Eb2', 'D2', .6), (TU, 'D2', 'D2', .6), (HN, 'D3', 'D3', .8), (HN, 'A2', 'A2', .7)], 4.8, .7),
-    'iron': lambda: section([(BT, 'D2', 'D2', 1), (BT, 'Eb2', 'D2', .8), (BT, 'A2', 'A2', .8), (TT, 'A2', 'A2', .7), (TT, 'D3', 'D3', .7), (HN, 'D2', 'D2', .8), (HN, 'A2', 'A2', .8), (HN, 'D3', 'D3', .8), (TU, 'D2', 'D2', .8), (TU, 'A1', 'A1', .6)], 2.3, .45),
+    'iron': lambda: section([(TT, 'A2', 'A2', .9), (TT, 'D3', 'D3', 1), (HN, 'D3', 'D3', .9), (HN, 'A2', 'A2', .7), (BT, 'D3', 'D3', .9)], 2.3, .45),
     'long': lambda: filt(takes([(LONG, 27.2, 33.1, 86.1, D2, 0, 1), (LONG, 8.25, 12.8, 86.1, D2 * 1.003, .12, .8)], 5.3), 40, 7000),
     'long2': lambda: filt(takes([(LONG, 145.5, 149.5, 89.6, D2, 0, .8), (LONG, 123.72, 128.25, 86.1, D2 * .998, .07, 1)], 4.9), 40, 7000),
     'alp': lambda: filt(takes([(ALP1, 81.0, 84.0, 279.0, HZ['G2'] * 2, 0, 1), (ALP2, 18.6, 21.9, 279.0, HZ['G2'] * 2.004, .12, .9), (ALP3, 52.0, 55.2, 279.0, HZ['G2'] * 1.997, .2, .9)], 4.2), 60, 6000),

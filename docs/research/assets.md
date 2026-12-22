@@ -115,7 +115,7 @@ Pack RPG Expansion was the first choice but kenney.nl was unreachable from the b
 
 ## War calls (`public/assets/warcalls/`)
 
-22 short mono MP3s, about 0.45 MB, built by `tools/warcalls/bank.py` (which names the exact file, start, length, pitch and level of every take). Licences read
+23 short mono MP3s, about 0.53 MB, built by `tools/warcalls/bank.py` (which names the exact file, start, length, pitch and level of every take). Licences read
 on the source pages on 22 December 2026. Freesound files are its public MP3 previews. Each clip is several takes laid over each other, dry; valley and
 distance are added in the game. Nothing here is a voice.
 
@@ -128,10 +128,10 @@ distance are added in the game. Nothing here is a voice.
 | [Hunting horn in a distance](https://freesound.org/people/kkkdrekkk/sounds/882943/) (882943) | kkkdrekkk | CC0 1.0 | `far`, `shrill`, `dry`: brought to D and A |
 | [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) | University of Iowa Electronic Music Studios (Lawrence Fritts) | "may be downloaded and used for any projects, without restrictions" | `host`, `iron`: fortissimo notes of tenor and bass trombone, horn and tuba, ten players on D and A, held by crossfades, each a little out of tune and time |
 | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios | CC0 1.0 | great drum, bass drum, tenor drum and timpani in `great`, `war`, `field`, `light`, `timp`, `roll`, `quake`; three to five drums per stroke |
-| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios | CC0 1.0 | bass drum, toms, rope drum, frame drums and cymbal in `great`, `war`, `field`, `light`, `frame`, `quake`, `cym` |
+| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios | CC0 1.0 | bass drum, toms, rope drum, frame drums and cymbal in `war`, `field`, `light`, `frame`, `quake`, `cym` |
 
 Measured and left out (an audio tagger, YAMNet, heard the wrong thing): single blowing horns slowed by half (392180, 539956, 704440, 856540: "siren"), a conch (78974: "cow", "roar"),
-tuba and bass trombone below D2 in a group ("vehicle", "aircraft"), 1930s film recordings of marching armies (480434, 480656, 480675, 675075: "explosion", "boat", "rain"), stadium crowds (voices).
+tuba and bass trombone at D2 and below in a group ("vehicle", "aircraft"), 1930s film recordings of marching armies (480434, 480656, 480675, 675075: "explosion", "boat", "rain"), stadium crowds (voices).
 Left out for their terms: Buddha Horns (217228, non-commercial), Philharmonia samples (not as single samples), Sonniss (no redistribution of raw files). The outdoor impulse responses
 of OpenAIR were not used because their pages, with the licence of each place, could not be opened; the valley is calculated (`src/warcall/render.ts`).
 

@@ -27,4 +27,6 @@ Horns stay on D, G, A and C, bare fifths without a third, so they sit with any m
 `player.ts` starts, holds and ends it, and has the music step back with `Sfx.duck`. It follows the effects volume; at zero nothing is loaded. If the recordings cannot be had, the wave begins without a call.
 
 **Check without ears.** `node --import tsx tools/warcalls/render.mts <dir>` writes every call as the game makes it, alone and through the game's bus. What decided: loudness, peak, onsets, pitch, and
-an audio tagger (YAMNet), which has to hear brass and drums and never a siren, a cow, a car or a burp. `tools/warcalls/bank.py` builds the recordings from the raw files.
+an audio tagger (YAMNet), which has to hear brass and drums. On the final calls it hears no animal, burp, scream or
+speech. For a moment it may put "vehicle", "foghorn" or "siren" at 0.1 to 0.2; the untouched recordings of real horns give it "foghorn" up to 0.7 and "siren" 0.2. Clips and notes well above that
+range in the wrong class were rebuilt (low brass at D2: "vehicle" 0.6; the second long-horn phrase on its own: "chant" 0.4). Nobody has judged it by ear yet. `tools/warcalls/bank.py` builds the recordings from the raw files.
