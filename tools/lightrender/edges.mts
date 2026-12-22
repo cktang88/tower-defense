@@ -32,6 +32,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'environment/props.ts': ['brazier-flames', 'light-pools'],
   'fx/boulder.ts': ['ruts'],
   'fx/decals.ts': ['decals-glow, decals-dark'],
+  'fx/flip.ts': ['flipbooks'],
   'fx/fields.ts': ['solid: a ball that fades out towards its limb', 'singularity-disc', 'singularity-streaks'],
   'fx/particles.ts': ['particles-add', 'particles-alpha'],
   'fx/patches.ts': ['ground-patches'],
@@ -97,6 +98,14 @@ export async function sheets(): Promise<Sheet[]> {
     const p = new SpritePool(256), cells: string[] = []; p.begin(T);
     for (const [n, k] of kinds(SPR)) for (const s of [...SEEDS, 0.31]) for (const I of [1, 3]) { p.add(0, 0, 0, 1, ...warm, I, k, k === SPR.STAR ? 4 + Math.round(s * 4) : s, 1, s); cells.push(`${n} x${I}`); }
     p.end(); out.push({ name: 'sprites', obj: name(p.mesh), cells });
+  }
+  { // ---- simulated fire and smoke: with pictures that are full to the rim, the material alone has to end them
+    const { FlipPool } = await import('../../src/render/fx/flip.ts'), { FLIPS } = await import('../../src/render/fx/flips.ts');
+    const p = new FlipPool(), cells: string[] = []; p.begin(0);
+    p.use([[200, 200, 200, 255], [200, 200, 200, 255], [255, 0, 128, 255]].map((c) => new THREE.DataTexture(new Uint8Array(c), 1, 1)));
+    for (const n of Object.keys(FLIPS) as (keyof typeof FLIPS)[]) for (const f of [0.02, ...AGES]) for (const turn of [0, 0.2, -0.2]) { p.add(n, 0, 0, 0, 1, [0.3, 0.3, 0.3], 1, warm, 1, 1, 1 - f * FLIPS[n].life, turn); cells.push(`${n} age ${f}`); }
+    p.begin(1); p.end(); const uv5 = positionGeometry.xy.add(0.5);
+    out.push({ name: 'flipbooks', obj: name(p.mesh), cells, corner: uv5 });
   }
   { // ---- decals
     const { DecalPool, DGLOW, DDARK } = await import('../../src/render/fx/decals.ts');

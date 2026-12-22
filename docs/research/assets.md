@@ -33,6 +33,11 @@ Also shipped (fetched by `tools/structures-kit.mjs`, baked to vertex colour by `
 | [Castle Kit](https://opengameart.org/content/castle-kit) (OpenGameArt mirror of kenney.nl) | Kenney | CC0 1.0 | bolt ballista, square / hexagonal tower storeys (bolt, beam, meteor), walls, gates, rocks (`k_*` pieces) |
 | KayKit Medieval Hexagon blacksmith and rocks | Kay Lousberg | CC0 1.0 | smelter forge, fortress boulders |
 
+## Fire and smoke (`public/assets/textures/fx/`)
+
+`flip-a.avif`, `flip-b.avif`, `flip-m.avif` are made by `tools/fxbake/bake.py` (nothing downloaded): a gas simulation adapted from
+[VFX Forge](https://github.com/kevintngo/vfx-forge) (MIT, © 2026 Kevin Ngo; notice in `tools/fxbake/gas.c`), recorded from the game's camera.
+
 ## Horde animation (mocap and clips)
 
 Baked by `tools/anim/bake.mjs` into `public/assets/anim/` (bone-matrix textures). Raw sources are fetched into the

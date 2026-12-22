@@ -13,6 +13,8 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 - **spell-vfx-pack** — MIT, © 2026 Techartist. Closed-form "age formula" GPU particles (drag + gravity, no
   simulation), camera-facing glow cores with halos and star rays, torn shockwave rings.
   Used in `particles.ts`, `sprites.ts`, `decals.ts`.
+- **VFX Forge** (https://github.com/kevintngo/vfx-forge) — MIT, © 2026 Kevin Ngo. `tools/fxbake/gas.c` adapts its gas and fire
+  solver, volume marching and explosion recipe; the flipbooks in `public/assets/textures/fx/` are recorded with it.
 - **rollshade** 0.6 — MIT, © 2026 tsuyatt (npm dependency). Big cinematic casts (`cast` events) are played through
   `engine.fx`; includes psrdnoise (MIT, Stefan Gustavson and Ian McEwan).
 - **tslfx** — MIT, © 2024 Verekia. Reference for TSL shape/SDF patterns.

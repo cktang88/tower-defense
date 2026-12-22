@@ -183,6 +183,7 @@ export function afterTitle(app: App): void {
   void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); jobs.add('ghosts of what the bar builds', function* () { yield* app.aim.prepare(app.game.world); warmHidden(app); }, { priority: PRI.normal, when: 'calm' }); });
   app.palisades.prepare();
   jobs.add('militia', () => app.militia.load().then(() => warmHidden(app)), { priority: PRI.normal });
+  app.fx.flip.load(app.engine.quality === 'low', app.quick ? undefined : (t) => app.warmer.upload(t));
   if (!app.quick) {
     trimSpells(app.engine.fx);
     warmHidden(app);

@@ -1,0 +1,157 @@
+// Simulated fire and smoke, played back: tools/fxbake runs a gas simulation offline and records it from the game's camera into
+// flipbooks. One sprite carries what used to be thirty overlapping ones. Two pictures of one layout hold, per pixel: how much
+// light the smoke would catch from the right, above and the front (a.rgb) and from the left, below and behind (b.rgb), how much
+// it covers (a.a) and how hot it is (b.a). So the act's own sun lights the smoke, and the heat is coloured here, per element.
+// A third, small picture says how everything moves until the next frame, which makes 36 frames look like 120.
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { jobs, PRI } from '../../perf/scheduler';
+import { fetchBytes } from '../../load/net';
+import { crowdSun } from '../horde/crowdlight';
+import { addGain, capHDR, pane } from './tslutil';
+import { landHeight, land } from './land';
+import { seen } from './view';
+import { FLIPS, type FlipName } from './flips';
+
+type N = any;
+const { Fn, attribute, cameraPosition, clamp, cross, dot, float, floor, fract, length, max, min, mix, mod, normalize, pow, renderGroup, step, sin, cos, texture, uniform, uv, varying, vec2, vec3, vec4 } = TSL as N;
+const STRIDE = 4, CAPACITY = 192;
+const ART = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/fx/`;
+
+const blank = (r: number, g: number, b: number, a: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
+
+export class FlipPool {
+  readonly mesh: THREE.Mesh;
+  private geo = new THREE.InstancedBufferGeometry();
+  private arrays: Float32Array[]; private attrs: THREE.InstancedBufferAttribute[];
+  private cursor = 0; private high = 0; private now = 0; private dirty = false;
+  private uTime = uniform(0).setGroup(renderGroup);
+  private pics: N[] = [texture(blank(128, 128, 128, 0)), texture(blank(128, 128, 128, 0)), texture(blank(128, 128, 128, 255))];
+  /** the pictures are in; until then the caller draws its effect the old way */
+  ready = false;
+
+  constructor() {
+    const plane = new THREE.PlaneGeometry(1, 1, 1, 2), geo = this.geo;
+    geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv); geo.instanceCount = 0;
+    // fP: place, birth. fS: size, life, turn, lift off the ground. fC: colour of the smoke, how thick. fG: colour of the glow, how strong. fF: corner of the family in the picture, cell, mirrored. fT: columns, frames, power, line of the ground
+    this.arrays = ['fP', 'fS', 'fC', 'fG', 'fF', 'fT'].map(() => new Float32Array(CAPACITY * STRIDE));
+    this.attrs = ['fP', 'fS', 'fC', 'fG', 'fF', 'fT'].map((n, i) => { const a = new THREE.InstancedBufferAttribute(this.arrays[i], 4); geo.setAttribute(n, a); return a; });
+    for (let i = 0; i < CAPACITY; i++) { this.arrays[0][i * 4 + 3] = -1e6; this.arrays[1][i * 4 + 1] = 1; }
+    this.mesh = new THREE.Mesh(geo, this.material());
+    this.mesh.name = 'fx-flipbooks'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 24; this.mesh.visible = false;
+  }
+
+  private material(): THREE.NodeMaterial {
+    const mat = new THREE.NodeMaterial();
+    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
+    mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    mat.blendSrcAlpha = THREE.OneFactor; mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    const P = attribute('fP', 'vec4'), S = attribute('fS', 'vec4'), C = attribute('fC', 'vec4'), G = attribute('fG', 'vec4'), F = attribute('fF', 'vec4'), T = attribute('fT', 'vec4');
+    const age = this.uTime.sub(P.w), k = clamp(age.div(S.y), 0, 1), alive = step(0, age).mul(step(age, S.y));
+    const toCam = normalize(cameraPosition.sub(P.xyz)), right = normalize(cross(vec3(0, 1, 0), toCam)), up = cross(toCam, right);
+    // three rows of corners; the middle one lies on the line of the ground (T.w: its height in the picture)
+    // (no select() here: three would work out shared values inside one of its branches, and leave them empty in the other)
+    const row = uv().y, v = step(0.75, row).add(step(0.25, row).mul(step(row, 0.75)).mul(T.w)), cx = uv().x.sub(0.5), cy = v.sub(T.w);
+    const ca = cos(S.z), sa = sin(S.z), qx = cx.mul(ca).sub(cy.mul(sa)), qy = cx.mul(sa).add(cy.mul(ca));
+    const flat = P.xyz.add(right.mul(qx.mul(S.x))).add(up.mul(qy.mul(S.x)));
+    // The picture keeps its place on screen but leans into the scene: what is below the middle lies on the ground, what is above
+    // stands upright. So a foe on the near side stands in front of the fire instead of vanishing in it, and no hill cuts through.
+    const ray = flat.sub(cameraPosition), out = vec3(toCam.x, 0, toCam.z), way = max(dot(out, out), 0.02), lift = S.w;
+    const stand = dot(P.xyz.sub(cameraPosition), out).div(min(dot(ray, out), way.mul(-0.5)));
+    const ground = P.y.add(lift).sub(cameraPosition.y).div(min(ray.y, -0.5));
+    const lean: N = clamp(mix(ground, stand, step(0.25, row)), 0.75, 1.06), put: N = cameraPosition.add(ray.mul(lean));
+    // a slope that rises towards the camera: come nearer until the piece is clear of it
+    const over = clamp(landHeight(put.x, put.z).add(lift.mul(0.5)).sub(put.y), 0, S.x.mul(0.25)), near = lean.sub(over.mul(1.2).div(max(length(ray), 1)));
+    mat.positionNode = mix(vec3(0, -9999, 0), cameraPosition.add(ray.mul(near)), alive);
+
+    const flatV = (n: N): N => varying(n);
+    // T.z: how the pictures are spaced in time; negative: a fire that burns on, one round takes that many seconds
+    const on = step(T.z, 0), round = fract(age.div(max(T.z.negate(), 0.01))).mul(T.y), once = clamp(pow(k, float(1).div(max(T.z, 0.01))).mul(T.y).sub(0.5), 0, T.y.sub(1));
+    const at = mix(once, round, on), f0 = min(floor(at), T.y.sub(1)), f1 = mix(min(f0.add(1), T.y.sub(1)), mod(f0.add(1), T.y), on);
+    const burn = mix(1, clamp(min(age, S.y.sub(age)).mul(4), 0, 1), on);
+    const cell = (f: N): N => { const r = floor(f.add(0.5).div(T.x)); return vec2(f.sub(r.mul(T.x)), r); };
+    const cells = flatV(vec4(cell(f0), cell(f1))), frame = flatV(vec4(F.xy, F.z, at.sub(f0)));
+    // times `near` and divided by it again per pixel: leaning the piece must not bend the picture on it
+    const c = flatV(vec3(cx.mul(F.w).add(0.5), float(1).sub(v), 1).mul(near));
+    // the sun as the picture sees it; a mirrored picture swaps left and right
+    const sun: N = crowdSun.dir, d0 = vec3(dot(sun, right), dot(sun, up), dot(sun, toCam)), d = vec3(d0.x.mul(ca).add(d0.y.mul(sa)).mul(F.w), d0.y.mul(ca).sub(d0.x.mul(sa)), d0.z);
+    const pos = flatV(pow(max(d, 0), vec3(2))), neg = flatV(pow(max(d.negate(), 0), vec3(2)));
+    const smoke = flatV(vec4(C.xyz, C.w.mul(burn))), glow = flatV(vec4(G.xyz, G.w.mul(burn)));
+    const [A, B, M] = this.pics;
+    mat.fragmentNode = Fn(() => {
+      const q = c.xy.div(c.z).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
+      const spot = (r: N, w: N): N => frame.xy.add(r.add(clamp(w, 0.004, 0.996)).mul(cs));
+      const m0 = M.sample(spot(cells.xy, in_)).xy.sub(128 / 255).mul(2), m1 = M.sample(spot(cells.zw, in_)).xy.sub(128 / 255).mul(2);
+      const u0 = spot(cells.xy, q.sub(m0.mul(t).mul(MOVE))).toVar(), u1 = spot(cells.zw, q.add(m1.mul(t.oneMinus()).mul(MOVE))).toVar();
+      const a0 = A.sample(u0).toVar(), a1 = A.sample(u1).toVar(), b0 = B.sample(u0).toVar(), b1 = B.sample(u1).toVar();
+      const w0 = a0.w.mul(t.oneMinus()), w1 = a1.w.mul(t), cover = w0.add(w1).toVar(), s = float(1).div(max(cover, 0.001));
+      const lp = a0.xyz.mul(w0).add(a1.xyz.mul(w1)).mul(s).toVar(), ln = b0.xyz.mul(w0).add(b1.xyz.mul(w1)).mul(s).toVar();
+      const h0 = mix(b0.w, b1.w, t), heat = h0.mul(h0).mul(HEAT).mul(glow.w).toVar(), edge = pane(q.sub(0.5));
+      const lit = crowdSun.sun.mul(dot(lp, pos).add(dot(ln, neg))), air = mix(crowdSun.earth, crowdSun.sky, clamp(lp.y.mul(1.15), 0, 1)).mul(dot(lp.add(ln), vec3(0.166)).mul(0.75).add(0.25));
+      const body = smoke.xyz.mul(lit.mul(1.25).add(air)).mul(1 / Math.PI);
+      // from a deep glow in the folds over the element's own colour to a pale heart
+      const h2 = heat.mul(heat), heart = pow(glow.xyz, vec3(0.56)), fire = mix(glow.xyz.mul(glow.xyz.add(0.12)), glow.xyz, clamp(heat.mul(2), 0, 1)).mul(heat).mul(1.5).add(heart.mul(h2.mul(1.9)));
+      const o = min(cover.mul(smoke.w), 1).mul(edge);
+      return vec4(body.mul(o).add(capHDR(fire.mul(edge), 2.4).mul(addGain)), o);
+    })();
+    return mat;
+  }
+
+  /** fetched and unpacked behind the game, and never during a fight; `small`: a quarter of the memory */
+  load(small: boolean, upload?: (t: THREE.Texture) => void): void {
+    if (typeof createImageBitmap !== 'function') return;
+    jobs.add('effects: fire and smoke', (async () => {
+      const got = await Promise.all(['a', 'b', 'm'].map(async (n, i) => {
+        const blob = new Blob([await fetchBytes(`${ART}flip-${n}.avif`)], { type: 'image/avif' });
+        const o: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+        if (small && i < 2) { o.resizeWidth = o.resizeHeight = 1024; o.resizeQuality = 'medium'; }
+        return createImageBitmap(blob, o);
+      }));
+      const tex = got.map((b) => { const t = new THREE.Texture(b as unknown as HTMLImageElement); t.flipY = false; return t; });
+      for (const t of tex) await jobs.add('effects: to the card', () => { this.dress(t); upload?.(t); }, { priority: PRI.normal, when: 'calm', lane: 'gpu' }).done;
+      this.use(tex);
+    }), { priority: PRI.normal, lane: 'art' });
+  }
+  private dress(t: THREE.Texture): void {
+    t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.name = 'fx-flipbook'; t.needsUpdate = true;
+  }
+  /** the three pictures, ready to draw (tools hand them in directly) */
+  use(tex: THREE.Texture[]): void { tex.forEach((t, i) => { if (!t.version) this.dress(t); this.pics[i].value = t; }); this.ready = true; }
+
+  begin(time: number): void { this.now = time; this.uTime.value = time; }
+
+  /**
+   * One flipbook. `size`: metres one unit of the simulation is worth (a blast's radius). `smoke` and `thick`: colour of the smoke and how much
+   * it covers; `glow` and `hot`: colour of the fire and how bright. A fire that burns on (`fire`) is told by `life` for how many seconds.
+   */
+  add(name: FlipName, x: number, y: number, z: number, size: number, smoke: readonly number[], thick: number, glow: readonly number[], hot: number, speed = 1, delay = 0, turn = 0, life = 0): boolean {
+    const f = FLIPS[name], w = f.view * size;
+    if (!seen(x, y + f.look * size, z, w * 0.5)) return false;
+    let i = this.cursor;
+    if (i > 0 && this.free(0)) i = 0; else if (!this.free(i)) for (let n = 0; n < CAPACITY && !this.free(i); n++) i = (i + 1) % CAPACITY;
+    this.cursor = (i + 1) % CAPACITY; if (i >= this.high) this.high = i + 1;
+    const o = i * 4, [P, S, C, G, F, T] = this.arrays;
+    P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = this.now + delay;
+    S[o] = w; S[o + 1] = f.loop ? life : f.life / speed; S[o + 2] = turn; S[o + 3] = land.map ? Math.min(1.2, 0.12 * size + 0.15) : 0.15;
+    C[o] = smoke[0]; C[o + 1] = smoke[1]; C[o + 2] = smoke[2]; C[o + 3] = thick;
+    G[o] = glow[0]; G[o + 1] = glow[1]; G[o + 2] = glow[2]; G[o + 3] = hot;
+    F[o] = f.x; F[o + 1] = f.y; F[o + 2] = f.cell; F[o + 3] = Math.random() < 0.5 ? -1 : 1;
+    T[o] = f.cols; T[o + 1] = f.frames; T[o + 2] = f.loop ? -f.life / speed : f.power; T[o + 3] = f.ground;
+    this.dirty = true;
+    return true;
+  }
+  private free(i: number): boolean { return this.arrays[0][i * 4 + 3] + this.arrays[1][i * 4 + 1] < this.now; }
+
+  end(): void {
+    while (this.high > 0 && this.free(this.high - 1)) this.high--;
+    this.geo.instanceCount = this.high; this.mesh.visible = this.high > 0;
+    if (this.dirty) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.high) * STRIDE); a.needsUpdate = true; }
+    this.dirty = false;
+  }
+  dispose(): void { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); for (const p of this.pics) p.value.dispose(); }
+}
+
+/** the brightest heat and the furthest movement the pictures can hold (tools/fxbake/bake.py) */
+const HEAT = 1.6, MOVE = 0.125;
+/** half a pixel of the picture of movement */
+const MOVE_TEXEL = 0.5 / 512;

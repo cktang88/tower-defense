@@ -24,6 +24,7 @@ import { DecalPool, DGLOW, DDARK } from './decals';
 import { RibbonPool, RIB } from './ribbons';
 import { WallPool, WALL } from './walls';
 import { LightningSystem } from './lightning';
+import { FlipPool } from './flip';
 import { ProjectileRenderer } from './projectiles';
 import { FieldRenderer } from './fields';
 import { GROUND } from './patches';
@@ -71,6 +72,8 @@ const DUST = hex(0x8a7a66);
 const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
 const RIME = hex(0xa8c8dc);
+/** smoke of burning powder in the sun: near black would be a hole in the picture */
+const REEK = hex(0x565150);
 const COIN: RGB = [1.0, 0.5, 0.06];
 const METAL = hex(0x6a6664), STEEL = hex(0xd8dde4);
 const rnd = Math.random;
@@ -110,6 +113,8 @@ export class FxRenderer {
   private group = new THREE.Group();
   private add: ParticlePool; private alpha: ParticlePool; private sprites: SpritePool;
   private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
+  /** simulated fire and smoke (fx/flip.ts) */
+  readonly flip = new FlipPool();
   private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
@@ -223,7 +228,7 @@ export class FxRenderer {
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
     this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group);
-    this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
+    this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh, this.flip.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
     const container = engine.renderer.domElement.parentElement ?? document.body;
@@ -287,7 +292,7 @@ export class FxRenderer {
     this.time = time;
     const cam = this.engine.camera;
     setFxView(cam);
-    this.add.begin(time); this.alpha.begin(time); this.sprites.begin(time);
+    this.add.begin(time); this.alpha.begin(time); this.flip.begin(time); this.sprites.begin(time);
     this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
     this.muzzleThisFrame = 0;
 
@@ -346,7 +351,7 @@ export class FxRenderer {
     this.updateTimed(dt);
 
     this.debugHook?.();
-    this.add.end(); this.alpha.end(); this.sprites.end();
+    this.add.end(); this.alpha.end(); this.flip.end(); this.sprites.end();
     this.glowDecals.end(); this.darkDecals.end(); this.ribbons.end(); this.walls.end();
     // a mesh with nothing in it is not handed to the renderer at all
     for (const g of [this.fields.group, this.proj.group]) for (const o of g.children) { const n = ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined)?.instanceCount; if (n !== undefined && Number.isFinite(n)) o.visible = n > 0; }
@@ -368,7 +373,7 @@ export class FxRenderer {
 
   dispose() {
     this.engine.scene.remove(this.group);
-    this.add.dispose(); this.alpha.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
+    this.add.dispose(); this.alpha.dispose(); this.flip.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
     this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
@@ -816,7 +821,9 @@ export class FxRenderer {
     const gy = y + 0.06;
     // universal: hot flash, shockwave ring, sparks
     // bright core is brief (<0.15 s); smoke + dark debris carry the rest so the ground stays readable
-    if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
+    const ball = el === 'fire' && this.flip.ready; // a simulated fireball brings its own heart and smoke
+    if (ball) this.flash(x, y + R * 0.3, z, R * 0.8, R * 1.7, L.body, 0.8, 0.09, SPR.GLOW);
+    else if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
       this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
       this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.body, 0.9, 0.07, SPR.GLOW);
     }
@@ -828,8 +835,10 @@ export class FxRenderer {
     const nS = 10 + R * 7;
     switch (el) {
       case 'fire': {
-        // fireball: rolling flame licks + glow balls, then dark smoke column, embers, scorch
-        for (let i = 0; i < Math.round((5 + R * 2.5) * this.m); i++) {
+        // the fireball folds into dark smoke and drifts off (fx/flip.ts); until its pictures are in: licks of flame and puffs
+        const pk = crowd.thin(x, z), ig = Math.min(1, this.iMul);
+        if (ball) this.flip.add('blast', x, y, z, R * (0.85 + rnd() * 0.1), REEK, 0.95 - 0.25 * pk, L.body, 0.55 + 0.45 * ig, 1 + 0.35 * pk + rnd() * 0.12, 0, (rnd() - 0.5) * 0.24);
+        else for (let i = 0; i < Math.round((5 + R * 2.5) * this.m); i++) {
           // licking tongues: mostly upward, spread over the blast footprint
           const a = rnd() * 6.283, rr = R * Math.sqrt(rnd()) * 0.7, sp = R * (0.3 + rnd() * 0.5);
           const C = rnd() < 0.15 ? L.accent : rnd() < 0.7 ? L.body : L.edge;
@@ -838,7 +847,7 @@ export class FxRenderer {
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.3, R * 2, R * 5, 0.9, 0.5, 1.2, 0.14, 0.04, 9, 1.2, L.accent, 1.0, ADD.EMBER, 0, y);
         this.burst(this.add, x, y + 0.3, z, nS * 0.12, R * 4, R * 8, 0.5, 0.2, 0.4, 0.12, 0.04, 12, 2.5, L.accent, 0.8, ADD.STREAK, 0.04);
-        this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
+        if (!ball) this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
         this.decal(true, x, gy, z, R * 1.1, C1, 0.5, 3, DDARK.SCORCH);
         this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * 0.9, 0.7, 1.6);

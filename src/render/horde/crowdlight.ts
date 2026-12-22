@@ -11,6 +11,9 @@ const { uniform, max, dot, mix, float, smoothstep, vec3 } = TSL as N;
 const sunDir = uniform(new THREE.Vector3(0, 1, 0)), sunCol = uniform(new THREE.Color()), backDir = uniform(new THREE.Vector3(0, 1, 0)), backCol = uniform(new THREE.Color());
 const sky = uniform(new THREE.Color()), earth = uniform(new THREE.Color());
 
+/** the same sun and sky for smoke (fx/flip.ts) */
+export const crowdSun = { dir: sunDir, sun: sunCol, sky, earth };
+
 /** colour of a surface `base` facing `n` (world), readability lift included; the counterpart of hordeFragment() */
 export function crowdLit(base: N, n: N): N {
   const dark = float(1).sub(smoothstep(0.2, 0.6, dot(base, vec3(0.2126, 0.7152, 0.0722)))).mul(0.85).add(0.15);

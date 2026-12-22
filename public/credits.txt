@@ -28,6 +28,7 @@ trazzz123, congusbongus (from blukotek), polymorpheva and OwlishMedia.
 
 CODE (MIT)
 three.js, (c) 2010-2026 three.js authors
+VFX Forge, (c) 2026 Kevin Ngo (https://github.com/kevintngo/vfx-forge): the gas simulation behind the pictures of fire and smoke
 rollshade, (c) 2026 tsuyatt
 psrdnoise, (c) 2021 Stefan Gustavson and Ian McEwan
 Effect techniques adapted from VFX Shots 2 ((c) 2026 mohamedachrefelouafi), spell-vfx-pack ((c) 2026 Techartist)
