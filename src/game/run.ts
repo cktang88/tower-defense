@@ -2,7 +2,7 @@
 import { flags } from '../flags';
 import {
   ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT,
-  type Recipe, type ModId, type ElementId,
+  RUNES, type Recipe, type ModId, type ElementId,
 } from '../sim/components';
 import type { World } from '../sim/world';
 import { INERT } from '../sim/inert';
@@ -20,12 +20,12 @@ export const RELICS: RelicDef[] = [
   { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: '+1% damage for every 40 gold you hold, at most +50%.', apply: (w) => { w.relics.capitalism = true; } },
   { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Triggers fire 50% more often, and bonus effects can set each other off 2 steps deeper.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
   { id: 'shatterglass', name: 'Shatterglass Heart', icon: '❆', rarity: 1, blurb: 'Every frozen enemy that dies bursts into 4 frost shards.', apply: (w) => { w.relics.shatterglass = true; } },
-  { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'When a poisoned enemy dies, its poison jumps to those nearby at full strength.', apply: (w) => { w.relics.plague = true; } },
+  { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, get blurb() { return RUNES.censer ? 'A poisoned enemy bursts when it dies: the six enemies nearest to it lose a third of its full health.' : 'When a poisoned enemy dies, its poison jumps to those nearby at full strength.'; }, apply: (w) => { w.relics.plague = true; } },
   { id: 'chainreaction', name: 'Volatile Reagents', icon: '✹', rarity: 2, blurb: 'Explosions have a 25% chance to explode again.', apply: (w) => { w.relics.chainReaction = true; } },
-  { id: 'twinsouls', name: 'Twin Souls', icon: '♊', rarity: 2, blurb: 'Familiars that kill have a 50% chance to split in two.', apply: (w) => { w.relics.twinSouls = true; } },
+  { id: 'twinsouls', name: 'Twin Souls', icon: '♊', rarity: 2, get blurb() { return RUNES.twins ? 'Familiars leave the Kiln two at a time.' : 'Familiars that kill have a 50% chance to split in two.'; }, apply: (w) => { w.relics.twinSouls = true; } },
   { id: 'kinetic', name: 'Kinetic Battery', icon: '⇶', rarity: 1, blurb: 'Shots that speed up (Ramjet) gain twice the damage from it.', apply: (w) => { w.relics.kineticBattery = true; } },
   { id: 'horizon', name: 'Singularity Glass', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
-  { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, blurb: 'Burning enemies ignite everything within 5m when they die.', apply: (w) => { w.relics.pyre = true; } },
+  { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, get blurb() { return RUNES.pyre ? 'Burning lasts until the enemy dies. Then it ignites everything within 5m.' : 'Burning enemies ignite everything within 5m when they die.'; }, apply: (w) => { w.relics.pyre = true; } },
   { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+60% gold from every kill.', apply: (w) => { w.relics.midas = true; } },
   { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: '+20% range on every tower. Another one adds half as much.', apply: (w) => { w.bonuses.rangeMul *= 1 + 0.2 * nextCopy(w, 'leyline'); } },
   { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: '+25% damage on every tower. Another one adds half as much.', apply: (w) => { w.bonuses.damageMul *= 1 + 0.25 * nextCopy(w, 'whetstone'); } },

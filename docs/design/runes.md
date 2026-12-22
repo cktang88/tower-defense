@@ -52,7 +52,7 @@ Each number is the damage with the rune over the damage without it: alone / besi
 | `MITOSIS` | half the shots come twice and count as shots; a familiar splits once, after two hits | the enemies are too tough for a familiar to kill | Orb 1.15/1.06, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.36/1.19, 1.35/1.13, 1.27/1.29, 1.32/1.18 |
 | `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.15/1.02, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.31/1.21, 1.20/1.20, 1.21/1.17 |
 | `RAMJET` | a hit gains with the square of its distance from the tower, at the end of the range +130%, on a Focus Lens +260%; nothing else | the tower stands far from the road | Lens 1.68/1.62, Gatling 1.17/1.22, Orb 1.27/1.33, Kiln 1.32/1.48 | Lens 1.40/1.30. At +100%: Gatling 1.19/1.24, Orb 1.09/1.12, Kiln 1.14/1.12 |
-| `HALO` | a Focus Lens keeps its beam, and a ring of light burns the three nearest enemies within 8 m | the tower stands close to the road | Lens 0.84/0.69 | 1.37/1.10 |
+| `HALO` | a Focus Lens keeps its beam, and a wheel of light round its head burns the three nearest enemies within 8 m | the tower stands close to the road | Lens 0.84/0.69 | 1.37/1.10 |
 | `CATALYST` | bursts only an enemy with two of burn, poison and bleed; x1.5 for two, x2.25 for three | several afflictions meet on one enemy | alone, fire and arcane: Gatling 1.51/1.64, Orb 1.21/1.32 | alone: 1.00 on purpose; with fire and Serrated as before |
 | `SEEKER` | an orb lands where most enemies are, within 8 m of the one picked | enemies come in clumps | Orb 1.00/1.15 | 1.11/1.27 |
 
@@ -61,6 +61,16 @@ Fracture keeps its damage (Orb 0.97/1.02, Mine 1.22/1.18, Obelisk 1.02/1.00, Kil
 The Orb was measured again after it began to fire every 3 seconds. It hits rarely now, so a mark of 4 seconds helps it little by itself.
 
 Conductor has a mark that helps every tower, so its own figure is the lower bound.
+
+### Three relics and a Keystone that did almost nothing
+One tower at level 6 of the kind the card is for, with the card over without it, two seeds. All switched off.
+
+| Switch | Card | What it does now | before | after |
+|---|---|---|---|---|
+| `CENSER` | Plague Censer | whoever dies poisoned bursts: a third of its full health to each of the six nearest within 3.5 m. The crowd limit does not count it. What the burst itself kills does not burst again: with that, a dense swarm went up all at once (1.56) | swarm 1.00, brutes 1.00, ogres 1.03 | 1.24, 1.27, 1.18 |
+| `PYRE` | Eternal Pyre | a fire never goes out before the enemy is dead; then it leaps 5 m as before | swarm 1.02, undead 1.02, boss 1.00 | 1.08, 1.20, 1.22 |
+| `TWINS` | Twin Souls | every familiar leaves its Kiln with a twin; no more splitting on a kill | swarm 1.06, undead 1.03, boss 1.42 | 1.30, 1.59, 1.50 |
+| `ECHO` | Echo Chamber (Keystone) | as today, and bonus effects hit twice as hard | swarm 1.16, undead 1.10, boss 0.85 | 1.56, 1.42, 0.99 |
 
 ### Elements against armour
 | Switch | Change |

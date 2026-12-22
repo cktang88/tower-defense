@@ -61,6 +61,8 @@ export interface Tower {
   murkT?: number;
   firing: number; // 0..1 recoil/flash pulse, decays
   orbitAngle: number;
+  /** Halo on a Focus Lens: the enemies its ring of light burns this tick (drawn by FxRenderer.halo) */
+  ringOn?: number[];
   shotCounter: number;
   timer: number;
   beamTarget: number; // enemy index or -1

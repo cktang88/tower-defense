@@ -32,7 +32,7 @@ export interface TowerStats {
   critMult: number;
   knockback: number;
   lobbed: boolean;
-  trigger: { when: Recipe['when']; what: Recipe['what']; chance: number; cd: number };
+  trigger: { when: Recipe['when']; what: Recipe['what']; chance: number; cd: number; /** Echo Chamber on trial: times the damage of a bonus effect */ mul?: number };
   cost: number;
   slots: number;
   elements: ElementId[];
@@ -167,7 +167,7 @@ export const HOMEWARD = 0.6;
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
 /** Runes on trial (RUNES in components.ts): what they do beyond the crowd limit of World.spread */
-export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.25, gap: 0.5, far: 1.3, farBeam: 2.6, ring: 8, ringPart: 0.7, ringMost: 3, kind: 0.75, crush: 0.1, crushMax: 1.5, thick: 8, ransom: 0.1, ransomPay: 0.05 };
+export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.25, gap: 0.5, far: 1.3, farBeam: 2.6, ring: 8, ringPart: 0.7, ringMost: 3, kind: 0.75, crush: 0.1, crushMax: 1.5, thick: 8, ransom: 0.1, ransomPay: 0.05, burst: 1 / 3, burstN: 6, burstR: 3.5, echo: 2 };
 /** chance of a Mitosis twin */
 export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 /** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */

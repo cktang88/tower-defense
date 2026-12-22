@@ -1,5 +1,6 @@
 // One projectile tower firing at a few stand-in enemies: sim + tower model + FX, no browser.
 //   D=bolt EL=fire MODS=pierce,split node --import tsx tools/lightrender/shot.mts tools/fx-scenes/firing.mts out.png 640 480
+// ZOOM=62 looks from the game's camera at that distance instead (YAW turns it).
 // FOE=juggernaut picks the enemy. Frames are a strip in time (T, seconds of sim, comma list). Enemies are plain capsules (the horde is not loaded).
 import type * as T from 'three/webgpu';
 import { useNodeAssets, stage } from '../structures-scenes/node-assets.mts';
@@ -12,6 +13,7 @@ export default async (THREE: typeof T) => {
   const { designTower } = await import('../../src/render/structures/design.ts');
   const { uTime } = await import('../../src/render/structures/materials.ts');
   const { FxRenderer } = await import('../../src/render/fx/index.ts');
+  const { gameplayCamera } = await import('../lightrender/metrics.mts');
   const { MUZZLE } = await import('../../src/sim/muzzles.ts');
   const d = (process.env.D || 'bolt') as any, el = (process.env.EL || 'fire') as any;
   const mods = (process.env.MODS || '').split(',').filter(Boolean) as any[];
@@ -78,6 +80,7 @@ export default async (THREE: typeof T) => {
     const D = Number(process.env.CAM || 1);
     camera.position.set(t.x - ux * 7 * D + uz * 9 * D, t.y + 8 * D, t.z - uz * 7 * D - ux * 9 * D);
     camera.lookAt(t.x + ux * fl * 0.45, t.y + 3, t.z + uz * fl * 0.45); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+    if (process.env.ZOOM) camera.copy(gameplayCamera(new THREE.Vector3(t.x + ux * 3, t.y + 1, t.z + uz * 3), Number(process.env.ZOOM), 0.98, Number(process.env.YAW || 0), Number(process.env.ASPECT || 4 / 3)));
     if (process.env.LR_DEBUG) console.log("tower", t.x.toFixed(1), t.y.toFixed(1), t.z.toFixed(1), "foe0", ex.toFixed(1), w.eY[0].toFixed(1), ez.toFixed(1), "cam", camera.position.toArray().map((n) => n.toFixed(1)).join(), "aim", t.aimYaw.toFixed(2), t.aimPitch.toFixed(2), "projs", w.projectiles.filter((p) => p.active).length);
   };
   return { scene, camera, frames: times.map((tt) => ({ t: tt, before: () => step(tt) })) };

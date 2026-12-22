@@ -34,7 +34,7 @@ import { GROUND } from './patches';
 import { DamageNumbers } from './numbers';
 import { AreaTowerFx } from './areafx';
 import { emitterWorld, meteorSkyOrigin } from '../../sim/muzzles-area';
-import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
+import { MUZZLE, muzzlePose, newPose, nearestComet, ringCentre, ringPoint, cometAngle, RING_COMETS } from '../../sim/muzzles';
 
 export interface FxFrameInput {
   projectiles: Projectile[]; fields: Field[]; beams: BeamDraw[];
@@ -86,6 +86,7 @@ const COIN: RGB = [1.0, 0.5, 0.06];
 const METAL = hex(0x6a6664), STEEL = hex(0xd8dde4);
 const rnd = Math.random;
 const BEAM_PTS = 48;
+const HALO_PTS = 33;
 // fixed colours (sRGB intent, converted once)
 const C0 = srgb(0.03, 0.025, 0.02);
 const C1 = srgb(0.04, 0.03, 0.03);
@@ -1171,12 +1172,14 @@ export class FxRenderer {
   private cuePose = newPose();
   private foe = { x: 0, y: 0, z: 0, r: 0 };
   /** tower-side cues: the tesla prong crackles as it charges, a mortar barrel smokes after a shot */
+  private haloPts = new Float32Array(HALO_PTS * 3); private haloTaper = new Float32Array(HALO_PTS); private haloAt = { x: 0, y: 0, z: 0 };
   private towerCues(towers: readonly Tower[], dt: number) {
     if (this.level >= 2) return;
     const P = this.cuePose;
     for (const t of towers) {
       if (t.disabled > 0 || t.wrecked) continue;
       const d = t.recipe.delivery;
+      if (t.stats.ring > 0) this.halo(t, dt);
       if (d === 'harpoon') { // the last second before the shot: a hair-thin line and a glint in the sight
         const left = t.cooldown / (t.overclock ? 2 : 1), on = t.aimTarget ?? -1, F = this.foe;
         if (on < 0 || left > 1 || left < -0.2 || !this.spears.foeAt?.(on, -1, F)) continue;
@@ -1208,6 +1211,33 @@ export class FxRenderer {
         muzzlePose(rig, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, P);
         this.alpha.emit(P.x, P.y, P.z, P.dx * 0.5, 0.9, P.dz * 0.5, 1.4, 0.3, 0.9, -0.3, 1.2, C10[0], C10[1], C10[2], 0.35, ALPHA.SMOKE);
       }
+    }
+  }
+
+  /** Halo on a Focus Lens: a tilted wheel of light turns round its head, three comets chasing each other; what it burns, it burns with sparks thrown off the wheel */
+  private halo(t: Tower, dt: number) {
+    const P = ringCentre(t), L = LOOK[t.recipe.element], on = t.ringOn ?? [], hot = on.length > 0 ? 1 : 0, Q = this.haloAt;
+    const B = this.haloPts, W = this.haloTaper, N = HALO_PTS;
+    const at = (a: number, k: number) => { ringPoint(t, P, a, Q); B[k * 3] = Q.x; B[k * 3 + 1] = Q.y; B[k * 3 + 2] = Q.z; };
+    for (let k = 0; k < N; k++) at((k / (N - 1)) * Math.PI * 2, k);
+    this.ribbons.strip(B, N, 1.1, L.body[0], L.body[1], L.body[2], 0.26 + 0.14 * hot, RIB.BOLT);
+    for (let c = 0; c < RING_COMETS; c++) {
+      const head = cometAngle(t, c);
+      for (let k = 0; k < N; k++) { const f = k / (N - 1); at(head - (1 - f) * 1.9, k); W[k] = (0.25 + 0.75 * f) * Math.min(1, (1 - f) * 7 + 0.04); }
+      this.ribbons.strip(B, N, 1.7, L.body[0], L.body[1], L.body[2], 1.2 + 0.7 * hot, RIB.TRAIL, W);
+      this.ribbons.strip(B, N, 0.8, L.accent[0], L.accent[1], L.accent[2], 0.8 + 0.4 * hot, RIB.TRAIL, W);
+      at(head, 0); const x = B[0], y = B[1], z = B[2];
+      this.sprites.add(x, y, z, 2.6 + 0.6 * hot, L.body[0], L.body[1], L.body[2], 0.75 + 0.35 * hot, SPR.GLOW);
+      this.sprites.add(x, y, z, 1.0 + 0.3 * hot, L.body[0], L.body[1], L.body[2], 0.9, SPR.STAR, 4, 1, (this.time * 0.4) % 1);
+      if (rnd() < dt * 9 * this.m) this.add.emit(x, y, z, (x - P.px) * 0.5, 0.6 + rnd(), (z - P.pz) * 0.5, 0.7, 0.22, 0.04, -0.4, 1, L.body[0], L.body[1], L.body[2], 1.2, ADD.STAR);
+    }
+    for (const i of on) { // what it burns takes its sparks from the nearest comet
+      const F = this.foe, life = 0.28;
+      if (!this.spears.foeAt?.(i, -1, F)) continue;
+      nearestComet(t, F.x, F.y, F.z, Q);
+      this.sprites.add(F.x, F.y, F.z, 1.6 * (0.85 + 0.3 * rnd()), L.body[0], L.body[1], L.body[2], 0.8, SPR.STAR, 6, 1, rnd());
+      for (let n = dt * 34 * this.m; n > rnd(); n--) this.add.emit(Q.x, Q.y, Q.z, (F.x - Q.x) / life + (rnd() - 0.5) * 3, (F.y - Q.y) / life + (rnd() - 0.5) * 3, (F.z - Q.z) / life + (rnd() - 0.5) * 3,
+        life, 0.3, 0.12, 0, 0, L.body[0], L.body[1], L.body[2], 2, ADD.STREAK, 0.05);
     }
   }
 

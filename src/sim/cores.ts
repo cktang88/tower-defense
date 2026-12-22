@@ -6,8 +6,8 @@
 //   * Sockets go into one tower (two sockets per tower) and change how that recipe behaves.
 //   * Laws bind the whole run: a rule change paid for by forbidding a Delivery, Element, Trigger or action.
 // Think Path of Exile keystones and Slay the Spire boss relics, not +5%. Nothing here is balanced to be fair.
-import { compileRecipe, type TowerStats } from './recipe';
-import type { Recipe } from './components';
+import { compileRecipe, TRIAL, type TowerStats } from './recipe';
+import { RUNES, type Recipe } from './components';
 import { AFFIX } from './enemies';
 import { INERT } from './inert';
 
@@ -76,9 +76,9 @@ export const CORES: Core[] = [
     fits: (r) => armed(r) && r.mods.length <= 1, fitsText: 'Towers with one modifier or none',
     apply: (s, r) => { if (r.mods.length <= 1) { s.damage *= 3; s.size *= 1.5; } else s.damage *= 0.8; } },
   { id: 'echo', kind: 'socket', name: 'Echo Chamber', ico: 'w-hit', icon: '✦', color: '#c58bff', rarity: 2,
-    blurb: 'Bonus effects fire three times as often, and are ready again 70% sooner.', price: 'The main shot deals 20% less.',
+    get blurb() { return RUNES.echo ? 'Bonus effects fire three times as often, hit twice as hard, and are ready again 70% sooner.' : 'Bonus effects fire three times as often, and are ready again 70% sooner.'; }, price: 'The main shot deals 20% less.',
     fits: (r) => armed(r) && r.when !== 'none', fitsText: 'Towers with a Trigger',
-    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 3); s.trigger.cd *= 0.3; s.damage *= 0.8; } },
+    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 3); s.trigger.cd *= 0.3; s.damage *= 0.8; if (RUNES.echo) s.trigger.mul = TRIAL.echo / 0.8; } },
   { id: 'pyreheart', kind: 'socket', name: 'Pyre Heart', ico: 'e-fire', icon: '🜂', color: '#ff7a2a', rarity: 1,
     blurb: 'Impacts leave 4s of burning ground; blasts 50% wider.', price: 'Fires 10% slower.',
     fits: (r) => armed(r) && el(r, 'fire'), fitsText: 'Fire towers only',
@@ -110,7 +110,7 @@ export const CORES: Core[] = [
     bans: ['element:fire'], turns: ['element:fire', 'element:frost'], swear: (w) => { w.relics.shatterglass = true; },
     apply: (s, r) => { if (el(r, 'frost')) s.shatter = true; } },
   { id: 'pyrelaw', kind: 'law', name: 'Oath of the Pyre', ico: 'r-pyre', icon: '🜂', color: '#ff7a2a', rarity: 2,
-    blurb: 'Burning deaths ignite everything within 5m; fire towers deal +30%.', price: 'The Frost rune is forbidden: your frost towers turn to fire.',
+    get blurb() { return RUNES.pyre ? 'Burning lasts until the enemy dies, then it ignites everything within 5m; fire towers deal +30%.' : 'Burning deaths ignite everything within 5m; fire towers deal +30%.'; }, price: 'The Frost rune is forbidden: your frost towers turn to fire.',
     bans: ['element:frost'], turns: ['element:frost', 'element:fire'], swear: (w) => { w.relics.pyre = true; },
     apply: (s, r) => { if (el(r, 'fire')) s.damage *= 1.3; } },
   { id: 'silence', kind: 'law', name: 'Vow of Silence', ico: 'w-none', icon: '·', color: '#e8dcc0', rarity: 3,
@@ -131,7 +131,7 @@ export const CORES: Core[] = [
     bans: ['act:graft'],
     apply: (s, r) => { if (!r.element2) s.damage *= 1.3; } },
   { id: 'broodlaw', kind: 'law', name: 'Brood Law', ico: 'd-summon', icon: '♞', color: '#9be36a', rarity: 3, sealed: true,
-    blurb: 'Familiars that kill may split in two; every Kiln makes one more familiar.', price: 'Focus Lenses are forbidden: the ones you own become Familiar Kilns.',
+    get blurb() { return RUNES.twins ? 'Familiars leave the Kiln two at a time; every Kiln makes one more familiar.' : 'Familiars that kill may split in two; every Kiln makes one more familiar.'; }, price: 'Focus Lenses are forbidden: the ones you own become Familiar Kilns.',
     bans: ['delivery:beam'], turns: ['delivery:beam', 'delivery:summon'], swear: (w) => { w.relics.twinSouls = true; },
     apply: (s, r) => { if (r.delivery === 'summon') { s.projectiles += 1; s.duplicate += 1; } } },
   { id: 'stormlaw', kind: 'law', name: 'Storm Covenant', ico: 'r-conductor', icon: 'ϟ', color: '#a8b8ff', rarity: 2, sealed: true,

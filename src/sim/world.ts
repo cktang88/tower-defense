@@ -13,7 +13,7 @@ import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type 
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
-import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
+import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
@@ -530,7 +530,7 @@ export class World implements HordeView {
 
       // ---- damage over time ----
       if (this.eBurn[i] > 0) {
-        this.eBurn[i] -= dt;
+        if (!(RUNES.pyre && this.relics.pyre)) this.eBurn[i] -= dt; // Eternal Pyre on trial: it never goes out
         this.hurt(i, this.eBurnDps[i] * dt * this.seep(i, this.led.burnBy[i]), 'fire', this.ownerOf(i, this.led.burnBy[i]), false, 9, true, this.led.burnBy[i]);
         if (!this.eAlive[i]) continue;
       }
@@ -1407,6 +1407,7 @@ export class World implements HordeView {
   hurt(i: number, amount: number, element: ElementId, towerId: number, crit: boolean, gen: number, dot = false, by = this.led.row(towerId)): number {
     const beside = this.share, cover = this.cover;
     this.cover = this.share = 1;
+    const burst = this.bursting; this.bursting = false;
     if (RUNES.ramjet && towerId > 0) amount *= this.ram(towerId, i, dot);
     const whole = (amount *= beside);
     if (!this.eAlive[i] || amount <= 0) return 0;
@@ -1422,7 +1423,7 @@ export class World implements HordeView {
     }
     const counts = this.lump || (dot && element === 'poison' && tower && !tower.stats.lone ? PLAGUE_COUNTS : 1);
     this.lump = 0;
-    const reach = tower ? this.spread(tower, (amount * counts) / beside) * this.fed(tower, i) : 1;
+    const reach = tower && !burst ? this.spread(tower, (amount * counts) / beside) * this.fed(tower, i) : 1;
     let dmg = amount * reach;
     const geared = this.eTrait[i] === k + 1, aimed = amount < hp ? amount : hp;
     L.aimed(by, aimed);
@@ -2219,6 +2220,14 @@ export class World implements HordeView {
         if (this.relics.plague) this.ePoison[j] = Math.max(this.ePoison[j], Math.min(this.venomCap(j), grown)); // full strength: as strong as it had grown, not as it began
       }
     }
+    if (venom > 0 && RUNES.censer && this.relics.plague && gen < 12) { // Plague Censer on trial: it bursts onto the six nearest. What the burst itself kills (gen 12) does not burst again, or a dense crowd would go up all at once
+      this.events.push({ t: 'explode', x, y: y + 0.6, z, element: 'poison', radius: TRIAL.burstR });
+      this.nearAt(x, y, z, TRIAL.burstR);
+      const near = this.takeQuery(), far = (j: number) => (this.eX[j] - x) ** 2 + (this.eZ[j] - z) ** 2;
+      near.sort((a, b) => far(a) - far(b) || a - b);
+      for (const j of near.slice(0, TRIAL.burstN)) if (this.eAlive[j]) { this.bursting = true; this.hurt(j, maxHp * TRIAL.burst, 'poison', towerId, false, 12, true, venomBy); }
+      this.dropQuery();
+    }
     if (!fell) this.surface.bury(this.surface.cell(x, z, this.eLvl[i]), def.mass, this.strata.on ? 0 : undefined);
     if (!fell && this.strata.on && !def.flying) this.strata.bury(i, def.mass, element);
     if (affix & AFFIX.splitter && this.ePath[i] >= 0) {
@@ -2426,7 +2435,7 @@ export class World implements HordeView {
       { // the tower's own output over its last two shots (at least a second), and what it has really dealt in that time (spread)
         const q = t.stats, fast = (t.overclock ? 2 : 1) * (this.frenzyT > 0 ? 1.6 : 1) * (t.bank! > 0 ? 2 : 1), beam = t.recipe.delivery === 'beam';
         const span = beam ? 1 : Math.max(1, 2 / Math.max(0.05, q.rate));
-        t.force = q.damage * Math.max(1, q.rate * span) * fast * (beam ? 0.1 * (1 + t.beamRamp) : 1) * (1 + q.crit * (critOf(q) - 1)) * (beam || t.recipe.delivery === 'nova' ? 1 : (q.projectiles + (RUNES.mitosis && !INERT.duplicate?.[t.recipe.delivery] ? twin() * q.duplicate : 0)) * (t.recipe.delivery === 'summon' ? FAMILIAR.bites / 10 : 1));
+        t.force = q.damage * Math.max(1, q.rate * span) * fast * (beam ? 0.1 * (1 + t.beamRamp) : 1) * (1 + q.crit * (critOf(q) - 1)) * (beam || t.recipe.delivery === 'nova' ? 1 : (q.projectiles + (RUNES.mitosis && !INERT.duplicate?.[t.recipe.delivery] ? twin() * q.duplicate : 0)) * (t.recipe.delivery === 'summon' ? (FAMILIAR.bites / 10) * (RUNES.twins && this.relics.twinSouls ? 2 : 1) : 1));
         if (t.dealt) t.dealt *= 1 - dt / span;
       }
       if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; continue; }
@@ -2587,7 +2596,7 @@ export class World implements HordeView {
         case 'summon': {
           // familiars step out of the kennel door (muzzles-area.ts) in a small fan, then hunt
           const door = emitterWorld(t, this.tmpE);
-          for (let k = 0; k < shots; k++) {
+          for (let k = 0; k < shots * (RUNES.twins && this.relics.twinSouls ? 2 : 1); k++) { // Twin Souls on trial: each with a twin
             if (this.familiarCount >= MAX_FAMILIARS) break;
             const a = t.aimYaw + (this.rnd() - 0.5) * 2 * SUMMON_EXIT_FAN;
             const sp = Math.min(s.speed, SUMMON_EXIT_SPEED);
@@ -2945,6 +2954,7 @@ export class World implements HordeView {
     const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35);
     let px = lp.x, py = lp.y, pz = lp.z;
     const { c, fan } = this.throughLenses(R, t.recipe.element, t.recipe.element2, tick, px, py, pz);
+    if (s.ring > 0) { nearestComet(t, L0.x, L0.y, L0.z, lp); px = lp.x; py = lp.y; pz = lp.z; }
     let el = t.recipe.element;
     for (const L of R.lenses) {
       const q = this.lensPoint(L);
@@ -2987,6 +2997,8 @@ export class World implements HordeView {
    * jump to, splash, burn or call down; past that more spread still adds, but never in full, so parts that spread a shot
    * over a crowd do not multiply without end. Paths (`fed`, settle) lift the hit itself and are never thinned.
    */
+  /** Plague Censer on trial: a dead enemy's own burst is not the tower's output, so the crowd limit does not count it; for the next hurt() only */
+  private bursting = false;
   private spread(t: Tower, amount: number): number {
     const own = t.force ?? 0;
     if (own <= 0) return 1;
@@ -3510,7 +3522,7 @@ export class World implements HordeView {
       c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
       this.familiarCount++;
     }
-    if (this.relics.twinSouls && p.kind === 'familiar' && idx >= 0 && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS && this.rnd() < 0.5) {
+    if (this.relics.twinSouls && !RUNES.twins && p.kind === 'familiar' && idx >= 0 && !this.eAlive[idx] && this.familiarCount < MAX_FAMILIARS && this.rnd() < 0.5) {
       const c = this.newProj(t, x, y, z, p.vz, 3, -p.vx, p.gen);
       c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
       this.familiarCount++;
@@ -4049,22 +4061,20 @@ export class World implements HordeView {
     this.cataclysm(t, i, hit);
   }
   /** Halo on a Focus Lens, on trial: a ring of light round the tower burns the nearest enemies, beside the beam and without its build-up */
-  private ringOfLight(t: Tower, dt: number, dps: number, tick: boolean, glow: number) {
-    const s = t.stats, r = s.ring, n = 10, el = t.recipe.element, y = t.y + 1.4;
-    t.orbitAngle += dt * 1.6;
+  private ringOfLight(t: Tower, dt: number, dps: number, tick: boolean) {
+    const r = t.stats.ring, el = t.recipe.element;
+    t.orbitAngle += dt * 1.7;
     this.nearAt(t.x, t.y, t.z, r);
     const hits = this.takeQuery(), far = (i: number) => (this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2;
     hits.sort((a, b) => far(a) - far(b) || a - b);
     if (hits.length > TRIAL.ringMost) hits.length = TRIAL.ringMost; // a Focus Lens is not a crowd weapon
+    const on = t.ringOn ??= []; on.length = 0;
     for (const i of hits) {
+      on.push(i);
       this.hurt(i, dps * dt * TRIAL.ringPart, el, t.id, false, 1, true);
       if (tick && this.eAlive[i]) this.applyStatus(i, el, dps * 0.25 * TRIAL.ringPart, this.led.row(t.id));
     }
     this.dropQuery();
-    if (hits.length) for (let k = 0; k < n; k++) { // seen only while it burns somebody
-      const a = t.orbitAngle + (k * Math.PI * 2) / n, b = a + (Math.PI * 2) / n;
-      this.beams.push({ x0: t.x + Math.sin(a) * r, y0: y, z0: t.z + Math.cos(a) * r, x1: t.x + Math.sin(b) * r, y1: y, z1: t.z + Math.cos(b) * r, width: s.size * 0.7, element: el, intensity: 0.7 * glow, src: 2 });
-    }
   }
   private updateBeam(t: Tower, dt: number, range: number, rate: number) {
     const s = t.stats;
@@ -4095,7 +4105,7 @@ export class World implements HordeView {
       t.firing = 0.6;
       return;
     }
-    if (s.ring > 0) this.ringOfLight(t, dt, dps, tick, glow);
+    if (s.ring > 0) this.ringOfLight(t, dt, dps, tick);
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
     if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t)) {
@@ -4114,7 +4124,6 @@ export class World implements HordeView {
     t.aimPitch = turnToward(t.aimPitch, clampPitch(rig, pitchToward(rig, t.level, mods, Math.max(0.5, hypot2(tx - lp.px, tz - lp.pz)), ty - lp.py)), 2 * rig.pitchRate * dt);
     muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp);
     t.muzzleY = lp.y - t.y;
-    const lx = lp.x, ly = lp.y, lz = lp.z;
     t.firing = 0.5;
     t.stream = (t.stream ?? 0) + rate * dt;
     if (t.overclock && tick) this.shotFired(t, 1);
@@ -4126,7 +4135,8 @@ export class World implements HordeView {
       ex = mx + ((tx - mx) / d) * range; ez = mz + ((tz - mz) / d) * range; ey = ty;
       this.lineDamage(t, mx, mz, ex, ez, 1, dps * dt * BEAM_LINE, tick, dt); // the build-up belongs to the one it holds
     }
-    this.beams.push({ x0: lx, y0: ly, z0: lz, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
+    if (s.ring > 0) nearestComet(t, tx, ty, tz, lp); // with a Halo the beam leaves its ring
+    this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
     if (tick) {
       if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp, this.led.row(t.id));
@@ -4152,6 +4162,7 @@ export class World implements HordeView {
         if (n <= volley) {
           const side = (n & 1 ? 1 : -1) * rig.twinX * (1 + ((n - 1) >> 1) * 0.6);
           muzzlePose(rig, t.level, mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, lp, side);
+          if (s.ring > 0) nearestComet(t, fx, fy, fz, lp);
           this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: fx, y1: fy, z1: fz, width: w * 0.7, element: t.recipe.element, intensity: 0.8 * glow, src: 1 });
         } else this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 * glow, src: 2 });
         const part = n <= volley ? 1 : 0.5; // a Volley's beams are whole ones that never build up, a Fracture's are halves
@@ -4202,7 +4213,7 @@ export class World implements HordeView {
     this.triggerBudget--;
     this.stats.triggers++;
     const s = t.stats;
-    const dmg = s.damage * Math.pow(0.8, gen) * (t.recipe.delivery === 'beam' ? 2.5 : s.stick ? HARPOON.cast : 1);
+    const dmg = s.damage * Math.pow(0.8, gen) * (t.recipe.delivery === 'beam' ? 2.5 : s.stick ? HARPOON.cast : 1) * (s.trigger.mul ?? 1);
     const ng = gen + 1;
     switch (s.trigger.what) {
       case 'recast': {

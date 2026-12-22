@@ -107,3 +107,28 @@ export function turnToward(cur: number, want: number, maxStep: number) {
   d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
   return Math.abs(d) <= maxStep ? want : cur + Math.sign(d) * maxStep;
 }
+
+// ---- Halo on a Focus Lens (RUNES.halo): a tilted ring of light round the lens, with three comets chasing each other on it. Its beam and its
+// sparks leave the comet nearest to what they hit, so the sim and the renderer both ask here where the comets are.
+export const RING_COMETS = 3;
+export const ringRadius = (level: number) => 2.5 + 0.12 * clampLv(level);
+type RingTower = { id: number; level: number; x: number; y: number; z: number; orbitAngle: number; recipe: { mods: readonly ModId[] } };
+const ringPose = newPose();
+/** the lens in the middle of the ring; ringPoint() counts from there */
+export const ringCentre = (t: RingTower): MuzzlePose => muzzlePose(MUZZLE.beam!, t.level, t.recipe.mods, t.x, t.y, t.z, 0, 0, ringPose);
+/** the point of the ring at compass angle `a` (`c`: ringCentre) */
+export function ringPoint(t: RingTower, c: MuzzlePose, a: number, out: { x: number; y: number; z: number }): void {
+  const r = ringRadius(t.level);
+  out.x = c.px + Math.sin(a) * r; out.y = c.py + 0.35 + Math.sin(a - t.orbitAngle * 0.3 - t.id) * r * 0.2; out.z = c.pz + Math.cos(a) * r;
+}
+export const cometAngle = (t: RingTower, k: number) => t.orbitAngle + t.id + (k * Math.PI * 2) / RING_COMETS;
+/** which comet is nearest to a point; `out` is where it is */
+export function nearestComet(t: RingTower, x: number, y: number, z: number, out: { x: number; y: number; z: number }): number {
+  const c = ringCentre(t); let best = 0, top = Infinity;
+  for (let k = 0; k <= RING_COMETS; k++) {
+    ringPoint(t, c, cometAngle(t, k < RING_COMETS ? k : best), out);
+    const d = (out.x - x) ** 2 + (out.y - y) ** 2 + (out.z - z) ** 2;
+    if (k < RING_COMETS && d < top) { top = d; best = k; }
+  }
+  return best;
+}

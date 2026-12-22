@@ -7,6 +7,7 @@ import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe } from '../src/sim/recipe';
 import { RUNES, MODS, slotsGained, ALL_DELIVERIES, ALL_ELEMENTS, type DeliveryId, type ModId, type Recipe } from '../src/sim/components';
 import { INERT } from '../src/sim/inert';
+import { cometAngle, ringCentre, ringPoint, RING_COMETS } from '../src/sim/muzzles';
 
 const was = { ...RUNES };
 const on = (k: keyof typeof RUNES, f: () => void) => { RUNES[k] = true; try { f(); } finally { RUNES[k] = was[k]; } };
@@ -53,7 +54,7 @@ test('The cards tell what the switches do', () => {
 });
 
 /** what an armoured row loses to one tower, with a switch off and on */
-const both = (k: keyof typeof RUNES, f: () => number) => { RUNES[k] = false; try { const off = f(); RUNES[k] = true; return [off, f()]; } finally { RUNES[k] = was[k]; } };
+const both = <T>(k: keyof typeof RUNES, f: () => T) => { RUNES[k] = false; try { const off = f(); RUNES[k] = true; return [off, f()]; } finally { RUNES[k] = was[k]; } };
 
 test('Detonator, Mitosis and Ricochet do more to a crowd with their switch on', () => {
   for (const [k, m, d] of [['detonator', 'explosive', 'nova'], ['detonator', 'explosive', 'cannon'], ['mitosis', 'duplicate', 'summon'], ['ricochet', 'bounce', 'bolt']] as [keyof typeof RUNES, ModId, DeliveryId][]) {
@@ -108,6 +109,21 @@ test('Halo on a Focus Lens burns what comes near the tower, and the beam still h
   assert.ok(now === 13 && off < 10, `${off} ${now}`);
 });
 
+test('The ring of light names whom it burns and leaves no bare beams behind', () => {
+  on('halo', () => { const w = marked(R('beam', ['orbit']), 0, 5); for (let j = 0; j < 30; j++) { w.tick(1 / 30); w.drain(); } assert.equal(w.towers[0].ringOn.length, 3); assert.equal(w.beams.length, 1); });
+});
+
+test('With a Halo every beam starts at a comet of the ring, the one nearest to what it hits', () => {
+  on('halo', () => { for (const mods of [['orbit'], ['orbit', 'multishot']] as ModId[][]) { const w = marked(R('beam', mods), 0, 5), t = w.towers[0], seen = new Set<number>(), q = { x: 0, y: 0, z: 0 };
+    for (let j = 0; j < 240; j++) { w.tick(1 / 30); w.drain(); t.hp = t.maxHp; const c = ringCentre(t);
+      for (const b of w.beams) if (b.src !== 2) {
+        const far = Array.from({ length: RING_COMETS }, (_, k) => { ringPoint(t, c, cometAngle(t, k), q); return { off: Math.hypot(b.x0 - q.x, b.y0 - q.y, b.z0 - q.z), to: Math.hypot(b.x1 - q.x, b.y1 - q.y, b.z1 - q.z) }; });
+        const k = far.findIndex((f) => f.off < 1e-6); seen.add(k);
+        assert.ok(k >= 0 && far.every((f) => f.to >= far[k].to - 1e-6), `${mods} ${JSON.stringify(far)}`);
+      } }
+    assert.equal(seen.size, RING_COMETS); } }); // they take turns as the ring turns
+});
+
 test('Detonator on trial is marked as nothing on a Tesla Coil and a Kiln, and is nothing', () => {
   on('detonator', () => { for (const d of ['arc', 'summon'] as DeliveryId[]) { const a = compileRecipe(R(d, ['explosive']), 5), b = compileRecipe(R(d, []), 5); assert.deepEqual([a.aoe, a.damage, a.bulk], [b.aoe, b.damage, b.bulk], d); } });
   if (was.detonator) assert.ok(INERT.explosive?.arc && INERT.explosive?.summon);
@@ -149,4 +165,27 @@ test('A tower without runes does the same with every switch on, whatever its wea
     for (const k of TRIED) RUNES[k] = true;
     try { assert.deepEqual(losses(r, 9, 6), before, `${d} ${element}`); } finally { Object.assign(RUNES, was); }
   }
+});
+
+test('Plague Censer: whoever dies poisoned bursts, onto six at most, and the burst does not run on by itself', () => {
+  const [off, now] = both('censer', () => { const w = marked(R('bolt', []), 0, 0); w.relics.plague = true;
+    const ids = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 90 + k * 0.3); w.eMaxHp[i] = 100; w.eHp[i] = k < 2 ? 20 : 100; w.eArmor[i] = 0; return i; });
+    w.rebuildGrid(); w.envenom(ids[0], 1, 0); w.hurt(ids[0], 1000, 'poison', 0, false, 0); return [ids.filter((i) => !w.eAlive[i]).length, ids.filter((i) => i !== ids[1] && w.eAlive[i] && w.eHp[i] < 100).length].join(); });
+  assert.deepEqual([off, now], ['1,0', '2,5']);
+});
+
+test('Eternal Pyre: a fire once lit does not go out', () => {
+  const [off, now] = both('pyre', () => { const w = marked(R('cannon', []), 0, 1); w.towers.length = 0; w.relics.pyre = true; w.eBurn[0] = 2; w.eBurnDps[0] = 10; for (let j = 0; j < 300; j++) { w.tick(1 / 30); w.drain(); } return 1e6 - w.eHp[0]; });
+  assert.ok(off < 20 && now > 70, `${off} ${now}`);
+});
+
+test('Twin Souls: familiars leave the Kiln in pairs', () => {
+  const [off, now] = both('twins', () => { const w = marked(R('summon', [])); w.relics.twinSouls = true; let n = 0; for (let j = 0; j < 90 && !n; j++) { w.tick(1 / 30); w.drain(); n = w.familiarCount; } return n; });
+  assert.deepEqual([off, now], [1, 2]);
+});
+
+test('Echo Chamber: a bonus effect hits twice as hard as without it, the main shot 20% less', () => {
+  const r: Recipe = { ...R('bolt', []), when: 'hit' }, make = () => { const w = marked(r, 0, 1), t = w.towers[0]; t.cores = ['echo']; w.recompile(t); w.triggerBudget = 9; let got = 0; w.explode = (...a: any[]) => { got = a[4]; }; w.fireTrigger(t, 0, 0, 0, 0, -1); return got; };
+  const [off, now] = both('echo', make);
+  assert.ok(Math.abs(now / off - 2 / 0.8) < 0.01, `${off} ${now}`);
 });

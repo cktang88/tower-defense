@@ -15,7 +15,9 @@ export const RUNES = { /** five modifier slots at most, not seven */ slots: tria
   /** cold makes armour brittle */ brittle: trial('BRITTLE'), /** critical hits of Arcane find the gap in armour */ gap: trial('GAP'), /** gold shakes coins out of big enemies again and again */ ransom: trial('RANSOM'),
   /** a Ramjet's hits gain with the distance from the tower, nothing else */ ramjet: trial('RAMJET'), /** a Catalyst wants several afflictions at once */ catalyst: trial('CATALYST'),
   /** gravity crushes a heavy enemy with the crowd around it */ crush: trial('CRUSH'), /** a Seeker's orb goes for the thick of the crowd */ seeker: trial('SEEKER'),
-  /** a Halo on a Focus Lens is a ring of light beside its beam */ halo: trial('HALO') };
+  /** a Halo on a Focus Lens is a ring of light beside its beam */ halo: trial('HALO'),
+  /** relics and a Keystone. Plague Censer: whoever dies poisoned bursts */ censer: trial('CENSER'), /** Eternal Pyre: fires never go out */ pyre: trial('PYRE'),
+  /** Twin Souls: familiars come in pairs */ twins: trial('TWINS'), /** Echo Chamber: bonus effects hit twice as hard as well */ echo: trial('ECHO') };
 
 export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'spring' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
