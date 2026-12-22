@@ -150,17 +150,20 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .modal ul { font-size: 15px; }
 
 /* main menu */
-.modal:has(> #menu) { background: none; }
-#menu { background: var(--vignette) 30% center / 170% 150% no-repeat; place-items: center start !important; padding-left: 6vw; }
-#menu .logo { font-family: 'Pirata One', 'Cinzel', serif; font-size: 92px; text-align: center; color: #ffd27a; letter-spacing: 0.04em; line-height: 0.9;
-  text-shadow: 0 0 40px #ff5a1a, 0 0 4px #ffb04a, 0 5px 0 #2a0a00; }
-#menu .sub { text-align: center; font-family: 'IM Fell English', serif; font-style: italic; font-size: 20px; color: var(--parch); margin: 12px 0 8px; text-shadow: 0 1px 3px #000; }
-#menu .menu-plate { width: 360px; margin: 10px auto 0; }
-#menu .col { display: flex; flex-direction: column; gap: 4px; }
-#menu .col .btn { font-size: 18px; min-height: 48px; justify-content: flex-start; padding-left: 12px; }
-#menu .col .btn .gi { width: 26px; height: 26px; }
-#menu .col .btn small { font-family: 'Alegreya Sans'; font-weight: 400; font-size: 14px; color: var(--txt2); margin-left: auto; }
-#menu .foot { text-align: center; color: var(--bone); font-size: 15px; margin-top: 14px; text-shadow: 0 1px 3px #000, 0 0 6px #000; max-width: 460px; }
+/* the title: a painting, one big button, and the rest as plain lines */
+.modal:has(> #menu) { background: #0b0806; }
+#menu { background: linear-gradient(90deg, #0b0806 8%, #0b0806b0 30%, transparent 52%), var(--art-title) 70% center / cover no-repeat; place-items: center start !important; padding-left: 5vw; }
+#menu .logo { font-family: 'Pirata One', 'Cinzel', serif; font-size: 100px; color: #ffd27a; letter-spacing: 0.03em; line-height: 0.86; text-shadow: 0 3px 0 #4a1c04, 0 0 26px #ff7a1e88, 0 5px 16px #000; }
+#menu .sub { font-size: 20px; font-weight: 600; color: #fff; margin: 14px 0 12px; max-width: 420px; line-height: 1.25; }
+#menu .menu-plate { width: 380px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+#menu .col { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+#menu .col .btn { min-height: 44px; padding: 0 14px; font: 700 22px 'Cinzel'; color: var(--txt); text-shadow: 0 1px 3px #000; background: none; border: 0; border-left: 4px solid transparent; justify-content: flex-start; }
+#menu .col .btn:hover, #menu .col .btn:focus-visible { color: var(--gold-hi); border-left-color: var(--goldel); background: linear-gradient(90deg, #ffffff24, transparent); filter: none; }
+#menu .col .btn .gi { width: 28px; height: 28px; }
+#menu .col .btn.primary { width: 100%; min-height: 72px; margin-bottom: 8px; justify-content: center; font-size: 28px; color: #fff; border: 18px solid transparent; border-image: var(--btn-primary) var(--btn-slice) fill / 18px stretch; padding: 0; }
+#menu .col .btn.primary:hover, #menu .col .btn.primary:focus-visible { border-image-source: var(--btn-primary-hover); background: none; } #menu .col .btn.primary .gi { width: 36px; height: 36px; }
+#menu .col .btn small { font: 600 16px 'Alegreya Sans'; color: var(--txt2); margin-left: 10px; }
+#menu .foot { color: var(--txt2); font-size: 15px; margin-top: 16px; text-shadow: 0 1px 3px #000; max-width: 440px; }
 #menu .foot a { color: inherit; pointer-events: auto; }
 .asc-row { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 15px; color: var(--bone); padding: 2px 0; }
 .asc-row b { color: #ff6a5a; font-family: 'Cinzel'; }
