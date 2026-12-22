@@ -10,7 +10,7 @@ import { GLYPH, CELLS, RANGE } from './glyphs';
 const CAP = 768;
 /** by where the rift is: gold, bone, coral. Warm, so nothing here looks like ice, poison or a Prism's light; apart in brightness too */
 export const ROAD_COLOUR: Record<string, number> = { West: 0xffae1f, South: 0xf4ecda, East: 0xff6242 };
-export const FLYER_COLOUR = 0xb9dcff;
+export const FLYER_COLOUR = 0x86c0ff;
 /** a sign is never narrower than this on screen (half width, CSS pixels) */
 const MIN_PX = 8;
 const CELL: Record<number, number> = { [KIND.ARROW]: GLYPH.ARROW, [KIND.WINGS]: GLYPH.WINGS, [KIND.SHADOW]: GLYPH.BLOB, [KIND.RIFT]: GLYPH.RIFT, [KIND.GATE]: GLYPH.GATE };
@@ -76,19 +76,19 @@ export class RouteMesh {
     const fade = mix(A.w, B.w, f);
     const vCol = varying(vec4(mix(mix(col.rgb, vec3(...hex(FLYER_COLOUR)), isAir), vec3(0), isShade), col.w.mul(mix(fade, float(1), isStill)).mul(this.show)));
     const vQ = varying(q), vCell = varying(vec2(cell.sub(floor(cell.div(CELLS)).mul(CELLS)), floor(cell.div(CELLS))));
-    const vShade = varying(isShade);
+    const vShade = varying(isShade), vAir = varying(isAir);
     mat.fragmentNode = Fn(() => {
       const uv = vCell.add(vQ.mul(0.5).add(0.5).clamp(0.02, 0.98)).div(CELLS);
       const d = texture(glyphs, uv).r.sub(0.5).mul(2 * RANGE).toVar();
       const w = max(fwidth(vQ.x), fwidth(vQ.y)).mul(0.6).toVar();
-      const body = ss(w.negate(), w, d), edge = ss(w.negate(), w, d.add(w.mul(0.8).add(0.11)));
+      const body = ss(w.negate(), w, d), edge = ss(w.negate(), w, d.add(w.mul(0.8).add(vAir.mul(0.05)).add(0.11)));
       const glow = exp(min(d, 0).mul(9)).mul(ss(-0.45, -0.15, d)).mul(float(1).sub(body)).mul(0.22);
       // brighter at the tip than at the tail: direction reads even in a still picture
       const lit = mix(0.62, 1.12, ss(-0.7, 0.6, vQ.y));
       const a = vCol.w;
       const soft = ss(-0.35, 0.7, d).mul(0.42);
       return select(vShade.greaterThan(0.5), vec4(0, 0, 0, soft.mul(a)),
-        vec4(vCol.rgb.mul(body.mul(lit).add(glow)).mul(a), max(body.mul(0.96), edge.mul(0.72)).mul(a)));
+        vec4(vCol.rgb.mul(body.mul(lit).add(glow)).mul(a), max(body.mul(0.96), edge.mul(vAir.mul(0.2).add(0.72))).mul(a)));
     })();
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false; this.mesh.visible = false;

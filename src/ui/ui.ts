@@ -38,7 +38,7 @@ const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
 /** cataclysms: their element's field and a name short enough for the console */
 const SPELL: Record<string, [ElementId, string]> = { meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'] };
-const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
+const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Foes march 20% faster'],
@@ -305,8 +305,8 @@ export class UI {
     const most = Math.max(1, ...plan.lanes.map((l) => l.bodies)), FROM: Record<string, string> = { West: '◀', East: '▶', South: '▼' };
     const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
       const resists = laneResists(l), road = g.map.paths[l.path];
-      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
-      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString()}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
+      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the winged arc.` : ''}`;
+      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" data-road="${l.path}" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString()}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
         ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
         ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
     }).join('')}${flyerLines(g, plan)}</div>`;
@@ -390,7 +390,7 @@ export class UI {
     let tut = '';
     if (g.meta.runs <= 2 && r.wave <= 3) {
       if (!w.towers.length) tut = 'I. Pick a <b>tower</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
-      else if (r.phase === 'build' && r.wave === 0) tut = 'II. Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
+      else if (r.phase === 'build' && r.wave === 0) tut = 'II. Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). The arrows show the way they will come: <kbd>P</kbd> hides them.';
       else if (r.phase === 'wave' && r.wave === 1) tut = 'III. Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
       else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
       else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = 'V. Kills charge <b>Cataclysms</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
@@ -486,7 +486,7 @@ export class UI {
         <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
         <li><b>Click a monster</b> to look it in the eye: what hurts it, what it shrugs off, who marches with it, and the way to its homeland. <b>Tab</b> walks through the elites.</li>
-        <li><b>Flyers</b> (imps and wraiths) ignore the road and fly straight at the gate, along the dashed line shown between waves.${airTableHTML()}</li>
+        <li><b>Flyers</b> (imps and wraiths) ignore the road and fly straight at the gate, along the winged arc shown between waves.${airTableHTML()}</li>
         <li>Throw foes into the <b>chasm</b> for double gold. A foe held up for too long turns <b>Furious</b> and cannot be stopped for ${VERB.furyTime}s.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
       </ul></div>`;
@@ -501,6 +501,7 @@ export class UI {
       <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
       <div class="set-row"><span title="Open a foe's page and the battle holds its breath">Pause while inspecting</span><div class="btnrow"><button class="btn small ${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'on' : ''}" data-act="toggle" data-arg="${PAUSE_KEY}">${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'On' : 'Off'}</button></div></div>
+      <div class="set-row"><span title="Arrows along the roads the next wave takes. P shows or hides them at any time">Enemy routes</span><div class="btnrow">${([['build', 'While building'], ['always', 'Always'], ['off', 'Off']] as const).map(([v, t]) => `<button class="btn small ${(s.routes ?? 'build') === v ? 'on' : ''}" data-act="routes" data-arg="${v}">${t}</button>`).join('')}</div></div>
       <div class="set-row">Volume<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Music<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Interface size<div class="btnrow">${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
@@ -770,6 +771,7 @@ export class UI {
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;
       case 'homeland': showHomeland(arg, g); break;
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
+      case 'routes': g.meta.settings.routes = arg; this.saveSettings(); break;
       case 'volume': g.meta.settings.volume = Number(arg); this.saveSettings(); break;
       case 'music': g.meta.settings.music = Number(arg); this.saveSettings(); break;
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;

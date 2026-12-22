@@ -28,6 +28,7 @@ import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
 import { BarricadeRenderer } from './render/barricades';
+import { saveMeta } from './game/run';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
@@ -529,6 +530,7 @@ export class App {
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
     this.guide.frame(f);
+    if (this.guide.visible && !s.routesTold) { s.routesTold = true; saveMeta(g.meta); g.toast('Arrows show the roads the next wave takes. P shows or hides them', 'info', 1, 'routes'); }
   }
   private routeTip = document.createElement('div');
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */

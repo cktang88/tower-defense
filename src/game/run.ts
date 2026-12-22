@@ -93,7 +93,7 @@ export interface Meta {
   wins: number;
   totalKills: number;
   achievements: string[];
-  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
+  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the hint about them has been shown */ routesTold?: boolean; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
   ascension: number; // highest Ascension unlocked
   asc: number; // selected for the next run
   daily: Record<string, number>; // best wave per daily seed
