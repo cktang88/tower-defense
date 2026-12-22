@@ -62,3 +62,12 @@ test('each battlefield keeps its own record; an older save knows only where the 
   lose(g, 21, true); assert.equal(mapRecord(g.meta, 2), 'Won'); lose(g, 21, true, 3); lose(g, 21, true, 1); assert.equal(mapRecord(g.meta, 2), 'Won at Danger 3');
   const old = JSON.parse(JSON.stringify(g.meta)); delete old.prog.maps; assert.equal(mapRecord(old, 2), 'First act held');
 });
+test('every gift has one line of its own that fits its card', async () => {
+  const { GIFT_LINE } = await import('../src/game/gifts'), { GOALS, isTool } = await import('../src/game/goals');
+  for (const r of GOALS.flatMap((x) => x.rewards).filter(isTool)) { const l = GIFT_LINE[rewardKey(r)]; assert.ok(l && l.length <= 60, `${rewardKey(r)}: ${l}`); }
+});
+test('Try again keeps the land and brings another horde and other cards, also from a save', () => {
+  const g = new Game(); g.newRun(3, { layout: 1 }); const land = JSON.stringify(g.map.paths), plan = JSON.stringify(g.run.plan);
+  g.newRun(8, { layout: 1, land: 3 }); assert.equal(JSON.stringify(g.map.paths), land); assert.notEqual(JSON.stringify(g.run.plan), plan); assert.equal(g.run.seed, 8);
+  g.autosave(); assert.equal(g.savedWorld()?.seed, 3); const h = new Game(); assert.ok(h.loadSave()); assert.equal(JSON.stringify(h.map.paths), land); assert.equal(h.run.seed, 8);
+});

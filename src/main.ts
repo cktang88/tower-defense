@@ -240,11 +240,11 @@ export class App {
   }
 
   /** a run asked for from the menus: behind the loading screen, unless its map is the one standing there already */
-  private async openRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) {
+  private async openRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; land?: number; level?: string; help?: number }) {
     if (this.busy) return;
     if (!o.continue && o.seed === undefined && !o.daily) o = { ...o, seed: this.nextSeed };
     const lv = o.level ? LEVEL_BY_ID[o.level] : undefined;
-    const at: { seed: number; layout?: number; biome: string; roads?: number[] } | null = lv ?? (o.continue ? this.game.savedWorld() : { seed: o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' });
+    const at: { seed: number; layout?: number; biome: string; roads?: number[] } | null = lv ?? (o.continue ? this.game.savedWorld() : { seed: o.land ?? o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' });
     if (!this.quick && at && this.standing !== worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome, at.roads)) {
       this.busy = true;
       await this.screen.open(); // covered first: making the run's map takes a moment too
@@ -253,10 +253,10 @@ export class App {
     this.beginRun(o);
   }
 
-  beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) {
+  beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; land?: number; level?: string; help?: number }) {
     const g = this.game;
     this.inspector.close(false);
-    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, danger: o.daily ? 0 : dangerPick(g.meta), daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, danger: o.daily ? 0 : dangerPick(g.meta), daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout, land: o.land });
     g.paused = flags.paused || g.resumed;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';

@@ -191,14 +191,14 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** the seed of the land, when it is not the run's own: Try again keeps the land that stands */ land?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
     this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear(); this.resumed = false;
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
     if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', keepsakes: [] } }; }
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', keepsakes: [...pm.equipped] });
     const danger = clampDanger(opts.danger ?? 0);
     this.biome = level?.biome ?? 'barrows';
-    this.map = generateMap(seed, this.biome, opts.layout ?? undefined, level?.roads);
+    this.map = generateMap(opts.land ?? seed, this.biome, opts.layout ?? undefined, level?.roads);
     this.world = new World(this.map, seed);
     this.world.setGate(1);
     this.world.strata.on = flags.strata;
@@ -1269,7 +1269,7 @@ export class Game {
     try {
       const r = this.run, w = this.world;
       store.set(SAVE_KEY, JSON.stringify({
-        v: 1, seed: r.seed, layout: r.layout, rev: this.map.rev, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
+        v: 1, seed: r.seed, land: this.map.seed, layout: r.layout, rev: this.map.rev, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         gearSeen: r.gearSeen, adaptive: [...w.adaptive], lean: [...w.lean], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, way: t.way, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
@@ -1287,7 +1287,7 @@ export class Game {
 
   /** where the saved run is being fought, without loading it: the title screen shows that place */
   savedWorld(): { seed: number; layout?: number; biome: BiomeId; /** the wave it goes on with */ wave: number } | null {
-    try { const s = JSON.parse(store.get(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows', wave: (s.wave ?? 0) + 1 } : null; } catch { return null; }
+    try { const s = JSON.parse(store.get(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: Number.isFinite(s.land) ? s.land : s.seed, layout: s.layout, biome: s.biome ?? 'barrows', wave: (s.wave ?? 0) + 1 } : null; } catch { return null; }
   }
 
   hasSave() { try { return !!store.get(SAVE_KEY); } catch { return false; } }
@@ -1327,7 +1327,7 @@ export class Game {
       // a hole in these would spread: gold or Essence that is no number stays that way for good
       if (![s.seed, s.wave, s.mana, s.essence, s.gold, s.lives, s.maxLives, s.world ? s.world.time : 0].every(Number.isFinite) || ![s.unlocked, s.relics, s.blueprints, s.towers].every(Array.isArray)) throw new Error('parts missing');
       const old = s.danger === undefined; // from before Danger was one ladder
-      this.newRun(s.seed, { danger: old ? stepOfBoth(s.ascension, pactPoints(s.pacts)) : s.danger, hard: old ? oldHardships(s.ascension, s.pacts) : s.hard, daily: s.daily ?? undefined, layout: s.layout ?? undefined, idle: true, loadout: { master: s.master ?? 'engineer', keepsakes: s.keepsakes ?? [] } });
+      this.newRun(s.seed, { danger: old ? stepOfBoth(s.ascension, pactPoints(s.pacts)) : s.danger, hard: old ? oldHardships(s.ascension, s.pacts) : s.hard, daily: s.daily ?? undefined, layout: s.layout ?? undefined, land: Number.isFinite(s.land) ? s.land : undefined, idle: true, loadout: { master: s.master ?? 'engineer', keepsakes: s.keepsakes ?? [] } });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase === 'draft' && s.draft ? 'draft' : 'build'; r.draft = r.phase === 'draft' ? s.draft : null;

@@ -189,7 +189,7 @@ export class UI {
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
-  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) => void;
+  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string; layout?: number; land?: number; level?: string; help?: number }) => void;
   onMenu?: () => void;
 
   constructor(game: Game, root: HTMLElement) {
@@ -568,7 +568,7 @@ export class UI {
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
       case 'enddetails': this.endDetails = !this.endDetails; break;
       case 'nextdanger': chooseDanger(g.meta, g.run.danger + 1); saveMeta(g.meta); st.screen = 'maps'; break;
-      case 'retry': st.screen = 'game'; this.onStart?.(g.run.daily ? { seed: g.run.seed, daily: g.run.daily } : { layout: g.run.layout }); break; // the same battlefield, but a new horde and new cards
+      case 'retry': st.screen = 'game'; this.onStart?.(g.run.daily ? { seed: g.run.seed, daily: g.run.daily } : { layout: g.run.layout, land: g.map.seed }); break; // the same land, so it stands at once, but a new horde and new cards
       case 'keepsakes': metaState.foundryTab = 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'danger': chooseDanger(g.meta, Number(arg)); saveMeta(g.meta); break;

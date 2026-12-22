@@ -166,10 +166,11 @@ export const KEEPSAKE_BY_ID: Record<string, Keepsake> = Object.fromEntries(KEEPS
 export const keepsakeSlots = (m: Meta) => (prog(m).rules.includes('keepsakes') ? 2 : 1);
 
 // ------------------------------------------------------------------------------------------------ rewards of goals (the goals: goals.ts)
+const PART_WORD: Record<string, string> = { delivery: 'New weapon', element: 'New element', mod: 'New modifier', when: 'New trigger', what: 'New bonus effect' };
 /** a reward's name and what it does, for its picture's tooltip */
 export function rewardInfo(r: Reward): { name: string; type: string; text: string } {
   switch (r.kind) {
-    case 'part': { const p = partInfo(r.id); return { name: p?.name ?? r.id, type: 'New rune', text: `${p?.blurb ?? ''} It can now appear in rewards.` }; }
+    case 'part': { const p = partInfo(r.id); return { name: p?.name ?? r.id, type: PART_WORD[r.id.split(':')[0]] ?? 'New rune', text: `${p?.blurb ?? ''} It can now appear in rewards.` }; }
     case 'keystone': { const k = CORE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keystone', text: `${k?.blurb ?? ''} It can now appear in Keystone finds.` }; }
     case 'master': { const k = MASTER_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Master', text: k?.rule ?? '' }; }
     case 'keepsake': { const k = KEEPSAKE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keepsake for sale', text: k?.blurb ?? '' }; }

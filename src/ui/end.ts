@@ -10,6 +10,7 @@ import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { reportFor, type TowerRow } from '../game/towerstats';
 import { MASTER_BY_ID, dangerOpen, dangerPick, keepsakeInReach, prog, rewardInfo } from '../game/meta';
 import { met } from '../game/stages';
+import { GIFT_LINE } from '../game/gifts';
 import { giftChoices, rewardKey, rewardOf, type Reward } from '../game/goals';
 import { nudge } from '../game/nudge';
 import { goalState, goalsEarnedHTML, goalsNextHTML, rewardPic } from './goals';
@@ -49,7 +50,8 @@ function giftCardHTML(g: Game): string {
     const r = rewardOf(goalState.got), x = rewardInfo(r), plays = p.master === r.id;
     return `<div class="en-card en-won en-got"><span class="en-best">${rewardPic(r)}</span><div><small>${esc(x.type)}</small><b>${esc(x.name)}</b><span>${what(r)}</span>${r.kind === 'master' ? `<button class="btn small ${plays ? 'on' : ''}" data-act="master" data-arg="${esc(r.id)}" ${plays ? 'disabled' : ''}>${plays ? 'Plays your next run' : 'Use in the next run'}</button>` : r.kind === 'part' || r.kind === 'keystone' ? '<span class="en-soon">Comes up early in your next run</span>' : ''}</div></div>`;
   }
-  return c.length ? `<div class="en-card en-gift"><b>${c.length === 1 ? 'You won a gift' : 'You won a gift. Which one first?'}</b><div>${c.map((r) => `<button data-act="gift" data-arg="${esc(rewardKey(r))}">${rewardPic(r)}<span><small>${esc(rewardInfo(r).type)}</small><b>${esc(rewardInfo(r).name)}</b><span>${what(r)}</span></span></button>`).join('')}</div></div>` : '';
+  const n = p.waiting.length, count = ['', 'a gift', 'two gifts', 'three gifts'][n] ?? `${n} gifts`;
+  return c.length ? `<div class="en-card en-gift"><b>You won ${count}</b>${n > 1 ? '<small>Pick one to try first. The rest come in your next runs.</small>' : ''}<div>${c.map((r) => `<button data-act="gift" data-arg="${esc(rewardKey(r))}">${rewardPic(r)}<span><small>${esc(rewardInfo(r).type)}</small><b>${esc(rewardInfo(r).name)}</b><span>${esc(GIFT_LINE[rewardKey(r)] ?? '')}</span></span></button>`).join('')}</div></div>` : '';
 }
 function unlocksHTML(g: Game): string {
   const card = giftCardHTML(g); if (card) return card;
@@ -94,7 +96,7 @@ export function endHTML(g: Game, details: boolean): string {
   const foes = who?.foes.length ? `<div class="en-foes">${who.foes.map((f) => `<span>${foePic(f.kind)}<span><b>${f.n.toLocaleString('en')} ${esc(f.n > 1 ? plural(f.name) : f.name)}</b><small>${f.lives} ${f.lives === 1 ? 'life' : 'lives'} lost</small></span></span>`).join('')}</div>` : '';
   const num = (v: string, name: string, count?: number, more = '') => `<div><b ${count === undefined ? '' : `data-count="${count}"`}>${v}</b><small>${name}</small>${more}</div>`;
   const was = r.recap?.was, record = (now: number, before = 0) => (!before ? '' : now > before ? `<small class="en-rec">Your best yet, was ${before.toLocaleString('en')}</small>` : `<small class="en-was">Your best: ${before.toLocaleString('en')}</small>`);
-  const buy = met(g.meta, 'foundry') && keepsakeInReach(g.meta) ? '<button class="en-buy" data-act="keepsakes">Buy a Keepsake</button>' : '';
+  const buy = met(g.meta, 'foundry') && keepsakeInReach(g.meta) ? '<button class="btn small en-buy" data-act="keepsakes">Buy a Keepsake</button>' : '';
   const next = r.daily ? `Daily Rite, ${esc(MASTER_BY_ID[r.master]?.name ?? '')}` : [esc(LAYOUT_NAMES[r.layout] ?? ''), esc(MASTER_BY_ID[prog(g.meta).master]?.name ?? ''), dangerPick(g.meta) ? `Danger ${dangerPick(g.meta)}` : ''].filter(Boolean).join(' · ');
   const up = win && !r.daily && dangerOpen(g.meta) > r.danger;
   const main = win ? (up ? `<button class="btn primary" data-act="nextdanger">Next: Danger ${r.danger + 1}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
