@@ -3,6 +3,7 @@
 // (forge-explain.ts KEYWORDS), so an explanation cannot drift from what the game does; tests/glossary.test.ts fails
 // when a card uses a word that is neither here nor on its list of plain words.
 // The hover, focus and touch behaviour is ui/gloss-tip.ts.
+import { flags } from '../flags';
 import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, type ElementId } from '../sim/components';
 import { CORES, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
@@ -128,7 +129,7 @@ const HAND: Term[] = [
   t('modifier', 'Modifier', 'modifier|modifiers|modifier slot|modifier slots', 'Towers', 'm-split', C.tower, `A part that changes a tower's shots. A tower starts with ${BASE_MOD_SLOTS} modifier slots and gains one every second level. The same modifier can go in twice, and the order can matter.`),
   t('trigger', 'Trigger', 'trigger|triggers|on-hit triggers', 'Towers', 'w-kill', C.tower, `Decides when a tower fires its bonus effect: ${list(ALL_WHEN.filter((w) => w !== 'none').map((w) => TRIGGER_WHEN[w].name))}.`),
   t('recursion', 'Steps deeper', 'recursion|steps deeper|set each other off|in a row', 'Towers', 'r-recursion', C.meta, 'A bonus effect can set off another, and so on, up to 3 in a row. Some relics and Keystones allow more.'),
-  t('forge', 'Forge', 'Arcane Forge|the Forge|Forge|reforge|forged', 'Towers', 'forge', C.tower, 'Where you put runes together into towers. Press F to change a blueprint, or select a tower and press Reforge to change one that already stands.'),
+  t('forge', 'Forge', 'Arcane Forge|the Forge|Forge|reforge|forged', 'Towers', 'forge', C.tower, 'Where you put runes together into towers. Press F to change a blueprint, or select a tower and press Reforge to change one that already stands. A new weapon ends the old one’s own paths, and a Keystone that no longer fits goes back to your runes.'),
   t('blueprint', 'Blueprint', 'blueprint|blueprints', 'Towers', 'forge', C.tower, 'One of the tower recipes on your build bar. Change it in the Forge; towers already standing keep the parts they have.'),
   t('evolution', 'Evolution', 'evolution|evolutions|evolve', 'Towers', 'evolution', C.prize, `A named combination of runes. A tower that matches one gets the name and 25% more damage for as long as it matches.`, (l) => `You have found ${l.evolutions} of ${EVOLUTIONS.length}.`),
   t('spec', 'Specialisation', 'specialise|specialisation|specialisations|specialisation path|signature', 'Towers', 'spec', C.tower, `At levels ${list(SPEC_LEVELS.map(String))} a tower picks one lasting improvement out of three. One of the three belongs to its weapon alone.`, (l) => l.canSpecialise ? `${s(l.canSpecialise, 'tower')} can choose now.` : ''),
@@ -183,6 +184,9 @@ const HAND: Term[] = [
   t('silent', 'Why a tower stops', '', 'Towers', 'warning', C.hurt, 'A tower falls silent when it overheats (8 seconds), when a Warlord roars near it (3.5 seconds), or when enemies wreck it (until the wave ends). It also holds fire while smoke or steam hides the enemy. Click it: its panel says why.'),
   t('price', 'What a tower costs', '', 'Towers', 'gold', C.money, `The weapon, the element and every modifier add to the price. Each modifier after the first makes all of them ${pct(MOD_STEP)} dearer, and each tower of the same kind you own makes the next ${pct(COPY_STEP)} dearer.`),
   t('camera', 'Move the view', '', 'Controls', 'inspect', C.plain, 'Drag the ground to move, turn the wheel to zoom, and drag with the right button to turn and tilt. The view never moves by itself.'),
+  t('losing', 'When you keep losing', '', 'Basics', 'heart', C.heart, 'Few strong towers beat many weak ones. Upgrade, hold the horde under your towers, and bring a second element.'),
+  t('tutorial', 'First battles', '', 'Basics', 'road-ember', C.plain, 'Short battles that show one tool each. Find them on the title screen, and play any of them again.'),
+  t('settings', 'Settings', '', 'Controls', 'settings', C.plain, 'Picture, sound and the size of the interface. Open the menu at the top right, then Settings.'),
   t('keys', 'Keys', '', 'Controls', 'help', C.plain, 'Every key and mouse control of the game.'),
   t('speed', 'Pause and speed', '', 'Controls', 'pause', C.plain, 'Space pauses the battle. You can still build and give orders. The button beside it runs the battle two or three times as fast.'),
   t('save', 'Save and leave', '', 'Controls', 'continue', C.plain, 'A siege saves by itself between waves. Leave when you like: Continue on the title screen takes you back. A wave you leave halfway starts again. The first battles are not saved: a level you leave starts from its first wave.'),
@@ -213,7 +217,8 @@ const HAND: Term[] = [
   ...ALL_ELEMENTS.map((e) => t(`trait:${e}`, TRAITS[e].name, `${TRAITS[e].name}|${TRAITS[e].name}s`, `Gear against ${cap(e)}`, `e-${e}`, C.foe, `An enemy in this gear ${TRAITS[e].text}.`)),
   t('trait:wall', TRAIT_BY_ID[TRAIT_BULWARK]!.name, 'Shield-wall|shield-bearer|shield-bearers|tower shield|tower shields|phalanx', 'Gear against blasts', 'shield', C.foe, `Some enemies carry tower shields: ${TRAIT_BY_ID[TRAIT_BULWARK]!.text}. Hit them from behind, or with rails, beams or single strong shots.`),
   t('trait:smoke', CENSER_TRAIT.name, 'Censer-bearer|Censer-bearers|censer|censers|smoke|Smoke', 'Gear against far guns', 'warning', C.foe, `An enemy that ${CENSER_TRAIT.text}.`),
-  t('torch', 'Torch', 'torch|hill of the dead', 'The field', 'e-fire', C.build, 'The dead pile up on the road and slow the living, but legions of undead rise from them. One torch a wave: burn a road clean before the wave, or blow up one hill during it.'),
+  ...(flags.strata ? [t('torch', 'Torch', 'torch|hill of the dead', 'The field', 'e-fire', C.build, 'The dead pile up on the road and slow the living, but legions of undead rise from them. One torch a wave: burn a road clean before the wave, or blow up one hill during it.')] : []),
+  t('fork', 'Forked roads', '', 'The field', 'route', C.build, 'Where a road forks, close one way with a barricade and the horde takes the other. Close both, and they break through.'),
   t('laststand', 'Last Stand', 'Last Stand', 'The run', 'heart', C.heart, 'Once a run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15 seconds.'),
   ...ENEMY_TYPES.map((d): Term => {
     const w: Record<EnemyKind, string> = { goblin: 'goblin|goblins', orc: 'brute|brutes', skeleton: 'skeleton|skeletons|legionary|legionaries|legion', imp: 'imp|imps', ogre: 'ogre|ogres', burrower: 'burrower|burrowers', shaman: 'shaman|shamans', boss: 'boss|bosses|Warlord|Warlords|Abyssal Warlords', wraith: 'wraith|wraiths', juggernaut: 'juggernaut|juggernauts' };

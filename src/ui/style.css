@@ -198,10 +198,21 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 
 /* ---------------------------------------------------------------- small screens (the HUD's own rules are in hud.css) */
-@container ui (max-height: 760px) or (max-width: 1100px) { #towerpanel { top: 50px; } }
+@container ui (max-height: 860px) or (max-width: 1100px) { #towerpanel { top: 50px; } }
 /* the console spans most of a narrow screen: the war council sits above the mana orb */
-@container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px); } }
-@container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
+@container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px - var(--under)); } }
+@container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84 - var(--under)); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
+
+/* between waves a tower's panel ends above Begin wave, which stays where it always is */
+#towerpanel { --under: 0px; } #towerpanel.above { --under: 56px; }
+#wavepanel.slim { width: 372px; right: 10px; padding: 0; border: 0; background: none; box-shadow: none; filter: none; } #wavepanel.slim::before, #wavepanel.slim::after { display: none; } #wavepanel.slim .btn.primary { margin: 0; }
+/* a path to choose: wide enough that all three show whole */
+#towerpanel:has(.tp-ask) { width: 452px; }
+@container ui (max-height: 620px) { #towerpanel:has(.tp-ask) { width: 428px; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head { display: block; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head > .art { display: none; }
+  #towerpanel:has(.tp-ask, .tp-body.open) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; }
+  .spec-card { grid-template-columns: 34px 1fr; padding: 1px 8px 2px 4px; margin-bottom: 2px; } .spec-card .sp-ico, .spec-card.sig .sp-ico { width: 34px; height: 34px; margin: 0; } .spec-card .sp-ico .gi { width: 28px; height: 28px; } .spec-card.sig .sp-ico .gi { width: 20px; height: 20px; } .spec-pick { margin: 0; }
+  #towerpanel:has(.tp-ask) .tp-acts .btn { min-height: 34px; } #towerpanel.above { --under: 50px; } }
+.tp-acts.one { display: flex; gap: 6px; } .tp-acts.one .up { flex: 1; } .tp-acts.one .row { margin: 0; width: 92px; }
 
 /* run start: the picture is the button */
 .mapscreen { width: 1220px; }

@@ -4,6 +4,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, DEFS, SECTS, STEPS_SIX, TROUBLES, WORDS, knownTo, pageOf, pages, tipPage, wordsIn } from '../src/ui/book-pages';
 import { search } from '../src/ui/book-search';
+import { askedList } from '../src/ui/book-asked';
+import { blind, fresh, fresh2, judge, work } from './book-beginner';
 import { TERM, TERMS } from '../src/ui/glossary';
 import { ICON_NAMES } from '../src/ui/icon-names';
 import { KEY_HELP } from '../src/ui/keys';
@@ -76,6 +78,13 @@ describe('search', () => {
     const miss = ALL.filter((p) => !search(p.name).slice(0, 3).some((h) => h.p.name === p.name)).map((p) => p.name);
     assert.deepEqual(miss, []);
   });
+  it('answers a beginner in their own words: the right page comes first for at least 95 in 100, and for all the judge asked', () => {
+    const wrong = (set: [string, string][]) => set.filter(([q, want]) => !want.split(' ').includes(search(q)[0]?.p.id ?? '')).map(([q, want]) => `${q}: ${search(q)[0]?.p.id}, not ${want}`);
+    assert.deepEqual(wrong(judge), []);
+    const all = [...work, ...fresh, ...fresh2, ...blind], miss = wrong(all);
+    assert.ok(miss.length <= all.length * 0.05, miss.join('\n'));
+  });
+  it('lists no page that has examples of questions but does not exist', () => assert.deepEqual(askedList().filter((x) => !pageOf(x.page)).map((x) => x.page), []));
   it('gives nothing away about what has not been found', () => {
     const g = new Game(), hidden = ALL.filter((p) => !knownTo(p, g));
     for (const p of hidden) assert.ok(!search(p.name, (x) => knownTo(x, g)).slice(0, 3).some((h) => h.p === p), p.name);

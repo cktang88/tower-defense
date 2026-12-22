@@ -12,7 +12,7 @@ import type { Tower } from '../sim/types';
 import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
-import { wavePanelHTML } from './wave';
+import { BEGIN, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
 import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything, named, news } from '../game/stages';
@@ -143,7 +143,7 @@ export class UI {
     }
     const reach = this.game.world.effectiveRange(t) / t.stats.range || 1;
     const tries = (sp: { id: string }) => { const c = this.game.world.withPath(t, sp.id); return ` data-try="${c.damage},${c.rate},${c.range * reach}"`; };
-    return have + `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery).map((sp) =>
+    return `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery).map((sp) =>
       `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
@@ -331,7 +331,7 @@ export class UI {
         const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"><span>${t.level >= 10 ? 'Top level' : 'Next level'}</span></i>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
         const drawn = this.last.towerpanel, mute = silence(t);
-        this.set('towerpanel', `<h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
+        this.set('towerpanel', `<button class="btn small close" data-act="unselect" title="Close (Esc)" aria-label="Close">${icon('close')}</button><h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
           ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
           <div class="tp-head"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
             ${prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
@@ -342,9 +342,9 @@ export class UI {
           ${mute ? bad(t.wrecked ? 'wrecked' : 'warning', mute) : ''}
           ${t.wrecked ? '' : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="tp-gauges"><div><span>Health <b>${Math.ceil(t.hp)}/${t.maxHp}</b></span><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div></div></div>` : ''}
           ${t.blindT !== undefined && w.time - t.blindT < 1 ? bad('warning', `Holding fire: censer smoke hides enemies beyond ${VERB.fogSight} m`) : t.murkT !== undefined && w.time - t.murkT < 1 ? bad('warning', 'Searching through censer smoke: fires much slower') : ''}
-          ${socketRowHTML(g, t)}
+          ${choose ? '' : socketRowHTML(g, t)}
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
-          ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>It is free, and for good.</small></div>${this.specHTML(t)}` : ''}
+          ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>Free. It stays with this weapon.</small></div>${this.specHTML(t)}` : ''}
           ${choose ? '' : open(g, 'report') ? doingHTML(g, t) : ''}
           ${routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
@@ -358,19 +358,21 @@ export class UI {
           ${t.mutation ? `<div class="recipe-line"><b>${icon('mutation')} ${esc(t.mutation)}</b></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}`}
 `}</div>
-          <div class="tp-acts">
+          <div class="tp-acts ${choose ? 'one' : ''}">
             <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
-            <div class="row three">${!open(g, 'move') ? '' : `<button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>`}
-            <button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>
-            ${!open(g, 'forge') && !open(g, 'aim') && !open(g, 'overclock') ? '' : `<button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button>`}</div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
+            <div class="row three">${choose || !open(g, 'move') ? '' : `<button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>`}
+            ${choose ? '' : `<button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>`}
+            ${!choose && !open(g, 'forge') && !open(g, 'aim') && !open(g, 'overclock') ? '' : `<button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button>`}</div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
         if (this.tried && drawn !== this.last.towerpanel) this.showTry(this.tried);
       }
     }
 
     // ---------------- wave panel
     const wp = wavePanelHTML(g, { more: this.waveMore, tab: this.waveOpen });
-    this.show('wavepanel', !!wp.html && this.state.selected === null && !over && !this.report.holds);
-    this.setLive('wavepanel', wp.html, wp.live);
+    const beside = this.state.selected !== null && r.phase === 'build'; // a tower's panel leaves the button that goes on in sight
+    this.show('wavepanel', !!wp.html && (this.state.selected === null || beside) && !over && !this.report.holds);
+    this.els.wavepanel.classList.toggle('slim', beside); this.els.towerpanel.classList.toggle('above', beside);
+    if (beside) this.setLive('wavepanel', BEGIN, {}); else this.setLive('wavepanel', wp.html, wp.live);
 
     // ---------------- abilities
     {
@@ -597,6 +599,7 @@ export class UI {
       case 'seltower': drop(st); st.selected = Number(arg); break;
       case 'more': this.more = !this.more || !!runeState.slot; runeState.slot = null; break;
       case 'mutate': if (st.selected !== null) g.mutate(st.selected); break;
+      case 'unselect': st.selected = null; drop(st); break;
       case 'sell': if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } break;
       case 'draft': g.chooseDraft(Number(arg)); break;
       case 'reroll': g.reroll(); break;

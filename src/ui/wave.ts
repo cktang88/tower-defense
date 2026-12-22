@@ -64,6 +64,7 @@ export function waveWarning(g: Game, plan: WavePlan): string {
 }
 
 /** `live`: numbers that change without a redraw */
+export const BEGIN = `<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button>`;
 export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { html: string; live: Record<string, string> } {
   const r = g.run, w = g.world, plan = r.plan, inWave = r.phase === 'wave';
   const counts = new Map<string, number>();
@@ -97,5 +98,5 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
     ${waveWarning(g, plan)}${stone}${todoHTML(g)}
-    <div class="ts-go">${w.led.waves.length && open(g, 'report') ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button></div></div>` };
+    <div class="ts-go">${w.led.waves.length && open(g, 'report') ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
 }

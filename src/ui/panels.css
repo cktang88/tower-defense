@@ -43,11 +43,12 @@
 #wavepanel .btn.primary { width: 100%; min-height: 46px; font-size: 18px; margin-top: 7px; }
 
 /* ---------------------------------------------------------------- tower plate: header, scrolling middle, buttons that never leave */
-#towerpanel { position: absolute; right: 10px; top: 100px; width: 372px; padding: 0; display: flex; flex-direction: column; max-height: calc(100cqh - 260px); }
+#towerpanel { position: absolute; right: 10px; top: 100px; width: 372px; padding: 0; display: flex; flex-direction: column; max-height: calc(100cqh - 260px - var(--under)); }
 .tp-head { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 9px; }
 .tp-head > .art { width: 88px; height: 88px; overflow: visible; } .tp-head > .art .tw { width: 87px; height: 87px; background-image: url("/assets/ui/towers@2x.webp"); }
 .tp-lv { position: absolute; left: -4px; top: -4px; min-width: 28px; height: 28px; padding: 0 5px; font: 800 18px/28px 'Alegreya Sans'; text-align: center; color: #221502; background: var(--gold-hi); border-radius: 5px; box-shadow: 0 0 0 2px #05080d; }
-#towerpanel h2 { font-size: 18px; line-height: 1.1; letter-spacing: 0.02em; color: var(--gold-hi); margin-bottom: 5px; }
+#towerpanel > .close { top: -8px; right: -6px; min-width: 34px; }
+#towerpanel h2 { padding-right: 34px; font-size: 18px; line-height: 1.1; letter-spacing: 0.02em; color: var(--gold-hi); margin-bottom: 5px; }
 #towerpanel .evo { color: #ffc48a; font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 4px; } #towerpanel .evo .gi { width: 20px; height: 20px; }
 .tp-mods { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0; font-size: 15px; font-weight: 700; } .tp-mods > span { display: inline-flex; align-items: center; gap: 5px; } .tp-mods .art { width: 27px; height: 27px; border-radius: 4px; } .tp-mods .art .gi { width: 22px; height: 22px; }
 .tp-body { flex: 1; min-height: 0; overflow-y: auto; margin-top: 5px; padding-right: 3px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; font-size: 16px; }
