@@ -298,6 +298,38 @@ export function watchtowerGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry
   return gb.identity().build();
 }
 
+/** Burnt-out cottage, 6 x 4.4 m, door to +z: coursed walls broken off at different heights, one gable still standing, charred rafters. */
+export function cottageGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), X = 3, Z = 2.2;
+  const stone = hex(S.id === 'inferno' ? 0xc08f6e : S.id === 'frost' ? 0x7e828c : 0x8f8674), damp = scaleRGB(stone, 0.6), coal = hex(0x241d18);
+  const walls: [number, number, number, number, (u: number) => number][] = [ // from x, z to x, z, and how high it stands along the way
+    [-X, Z, X, Z, (u) => 1.5 + 0.5 * Math.sin(u * 9 + seed) - u * 0.6], [X, Z, X, -Z, (u) => 0.9 + 1.2 * u], [X, -Z, -X, -Z, (u) => 2.1 + 0.45 * Math.sin(u * 7 + seed * 2)], [-X, -Z, -X, Z, (u) => 2.4 + 1.9 * (1 - Math.abs(u * 2 - 1))],
+  ];
+  for (const [ax, az, bx, bz, top] of walls) {
+    const len = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax);
+    for (let y = -1.2, row = 0; y < 4.4; row++) {
+      const h = 0.36 + rnd() * 0.08;
+      for (let q = row % 2 ? -0.35 : 0; q < len; ) {
+        const l = Math.min(0.55 + rnd() * 0.5, len - q + 0.2), u = (q + l / 2) / len; q += l;
+        if (y + h > top(u) + (rnd() - 0.5) * 0.35) continue;
+        if (az === Z && bz === Z && Math.abs(u - 0.42) < 0.11 && y < 1.7 && y > -0.2) continue; // the door
+        if (az === -Z && bz === -Z && Math.abs(u - 0.6) < 0.09 && y > 0.7 && y < 1.6) continue; // a window
+        gb.color = scaleRGB(mixRGB(damp, stone, Math.min(1, 0.4 + Math.max(0, y) / 2)), 0.8 + rnd() * 0.3);
+        gb.setMatrix(trs(ax + (bx - ax) * u, y + h / 2, az + (bz - az) * u, 0, ry + (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.04));
+        gb.box(l / 2 - 0.02, h / 2 - 0.015, 0.27 + rnd() * 0.04, 0.04, 0.025, rnd);
+      }
+      y += h;
+    }
+  }
+  for (const [x, z, y, ry, tilt, len] of [[-1.3, -0.2, 2.5, 1.45, 0.42, 2.5], [0.3, 0.1, 1.5, 1.7, 0.75, 2.4], [1.2, -0.4, 0.5, 0.5, 0.18, 2.1], [-2.6, 0, 3.7, 0, -0.35, 1.5]]) {
+    gb.color = scaleRGB(coal, 0.8 + rnd() * 0.5); gb.setMatrix(trs(x, y, z, 0, ry, tilt)); gb.box(len, 0.11, 0.11, 0.03, 0.02, rnd);
+  }
+  for (let i = 0; i < 12; i++) { // rubble, most of it where the walls are gone
+    gb.color = scaleRGB(stone, 0.65 + rnd() * 0.35); gb.setMatrix(trs(1.2 + (rnd() - 0.4) * 4.2, 0.02, (rnd() - 0.4) * 5, rnd(), rnd() * 6, rnd())); gb.box(0.22 + rnd() * 0.2, 0.16, 0.2, 0.05, 0.05, rnd);
+  }
+  return gb.identity().build();
+}
+
 /** Broken gothic pillar on a plinth. ~4 m. */
 export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);

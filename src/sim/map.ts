@@ -156,7 +156,7 @@ const GATE: Pt[] = [[0, -50], [0, -58], [0, -66]];
 export interface ChasmShape { z0: number; a1: number; f1: number; phase: number; a2: number; f2: number; w0: number; wVar: number }
 
 /** `h` below 0: an arm of the gorge. Flat up to `top` metres from its middle, gone at `foot`; `squeeze` below 1 makes it longer from east to west */
-export interface Hill { x: number; z: number; h: number; top: number; foot: number; squeeze?: number }
+export interface Hill { x: number; z: number; h: number; top: number; foot: number; squeeze?: number; /** a bastion: walled up right beside the road instead of sloping down to it */ wall?: boolean }
 export interface LayoutDef {
   name: string;
   /** one-line tactical identity for menus */
@@ -204,6 +204,11 @@ const wound = (f: number): Pt => {
 };
 const WOUND: Pt[] = [...Array.from({ length: 14 }, (_, i) => wound(i / 13)), [41, 36, 0], [39, 14], [35, -12, 0], [21, -22], [-2, -21], [-18, -27], [-20, -39], [-9, -46], ...GATE];
 const TOP = PEAK.top;
+/** the crag on it: three broken terraces, none right above the other, and the bastion on the east side between the two turns */
+const CROWN: Hill[] = [
+  { x: 0, z: 47, h: TOP + 4.5, top: 9.6, foot: 12.2, squeeze: 0.64 }, { x: 3, z: 48, h: TOP + 9, top: 5.6, foot: 7.4, squeeze: 0.62 }, { x: -1.5, z: 46.8, h: TOP + 13.5, top: 2.7, foot: 4.4, squeeze: 0.62 },
+  { x: 31.7, z: 47, h: TOP - 0.5, top: 5.2, foot: 7, squeeze: 1.1, wall: true },
+];
 
 // The Braid: three rifts, one road, two ways round the ravine
 const STRANDS: Pt[][] = [[[-92, 90], [-70, 80], [-46, 82], [-24, 80], [-8, 74]], [[0, 98], [8, 88], [2, 80]], [[92, 90], [70, 80], [46, 82], [24, 80], [8, 74]]];
@@ -296,10 +301,10 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Descent',
     blurb: 'Both hosts cross to a mountain top on viaducts, then wind down round it together, under their own bridges.',
-    rev: 1, jitter: 0.25, hpMul: 1.2, sharedRoad: true, deckHalf: 3.2,
+    rev: 2, jitter: 0.25, hpMul: 1.25, sharedRoad: true, deckHalf: 3.2,
     // the mountain and the two shoulders the viaducts spring from; a knoll in the last bend
     // low ground first between the camera and the lowest turn
-    hills: [{ x: 0, z: 88, h: 2, top: 15, foot: 28, squeeze: 0.45 }, { x: PEAK.x, z: PEAK.z, h: TOP + 1, top: 6, foot: 34, squeeze: 1 / PEAK.wide }, { x: PEAK.x, z: PEAK.z - 1, h: TOP + 15, top: 1.5, foot: 13, squeeze: 0.62 }, { x: -67, z: 78, h: TOP, top: 14, foot: 27 }, { x: 67, z: 80, h: TOP, top: 14, foot: 27 }, { x: 53, z: 57, h: 6, top: 6, foot: 13 }, { x: -6, z: -33, h: 3, top: 5, foot: 10 }],
+    hills: [{ x: 0, z: 88, h: 2, top: 15, foot: 28, squeeze: 0.45 }, { x: PEAK.x, z: PEAK.z, h: TOP + 1, top: 6, foot: 34, squeeze: 1 / PEAK.wide }, ...CROWN, { x: -67, z: 78, h: TOP, top: 14, foot: 27 }, { x: 67, z: 80, h: TOP, top: 14, foot: 27 }, { x: 53, z: 57, h: 6, top: 6, foot: 13 }, { x: -6, z: -33, h: 3, top: 5, foot: 10 }],
     chasm: { z0: 4, a1: 3.5 },
     roads: [
       [[-97, 84, TOP], [-84, 83, TOP], [-68, 78, TOP], [-50, 69, TOP, 1], [-40, 64, TOP, 1], [-29, 59.5, TOP, 1], [-23, 59, TOP, 1], [-16, 61, TOP], [-7, 64, TOP], [5, 64, TOP], [13, 61.5, TOP], ...WOUND],
@@ -415,7 +420,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     const base = 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + up;
     const terr = Math.floor(h / 3.2) * 3.2;
     h = lerp(h, terr + smoothstep(0.6, 1, (h - terr) / 3.2) * 3.2, 0.75);
-    for (const q of def.hills ?? []) if (q.h > 0) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
+    for (const q of def.hills ?? []) if (q.h > 0 && !q.wall) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
     // edges rise into mountains that frame the board
     const edge = Math.max(Math.abs(x), Math.abs(z));
     h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
@@ -435,6 +440,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
       const bank = smoothstep(3.2, 13, d);
       if (fd > FORTRESS.r - 3) h = lerp(roadH, Math.max(h, roadH), bank);
     }
+    for (const q of def.hills ?? []) if (q.wall) h = lerp(h, base + q.h, (1 - smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z))) * smoothstep(3.8, 5, d));
     roadMask[k] = 1 - smoothstep(2.6, 4.2, d);
     // the chasm: a jagged gorge across the board; roads cross on bridges
     const cz = chasmZ(x);

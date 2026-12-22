@@ -17,7 +17,7 @@ export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (o
 const FAR = 88;
 const MARGIN = 11;
 
-interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; at: Float32Array | null }
+interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; cells?: number; at: Float32Array | null }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
@@ -41,23 +41,23 @@ export class SceneryCull {
   /** instances drawn / known (stats) */
   readonly count = { drawn: 0, all: 0 };
 
-  add(mesh: Scattered, o: { thin?: boolean } = {}): void {
+  add(mesh: Scattered, o: { thin?: boolean; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number } = {}): void {
     const n = shownOf(mesh);
     this.fam.push({
       mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
-      ...this.shapes(shapeOf(mesh), n), thin: !!o.thin, at: null,
+      ...this.shapes(shapeOf(mesh), n, o.cells), thin: !!o.thin, cells: o.cells, at: null,
     });
     mesh.frustumCulled = false; // its instances are
   }
-  private shapes(g: THREE.BufferGeometry, n: number): Pick<Family, 'r' | 'near' | 'far'> {
+  private shapes(g: THREE.BufferGeometry, n: number, cells?: number): Pick<Family, 'r' | 'near' | 'far'> {
     g.computeBoundingSphere();
     const s = g.boundingSphere!, tris = (g.index?.count ?? g.attributes.position.count) / 3;
-    return { r: s.center.length() + s.radius, near: g, far: tris > 150 && tris * n > 12000 ? coarse(g) : null };
+    return { r: s.center.length() + s.radius, near: g, far: tris > 150 && tris * n > 12000 ? coarse(g, cells) : null };
   }
   /** a family got its real shape after it was added (rocks that were still downloading) */
   reshape(mesh: Scattered, g: THREE.BufferGeometry): void {
     const f = this.fam.find((q) => q.mesh === mesh);
-    if (f) { f.far?.dispose(); Object.assign(f, this.shapes(g, f.matrix.length / 16)); this.dirty = true; }
+    if (f) { f.far?.dispose(); Object.assign(f, this.shapes(g, f.matrix.length / 16, f.cells)); this.dirty = true; }
   }
   /** a family's matrices, to edit (clearArea, regrow); call touch() after */
   matrices(mesh: Scattered): Float32Array | null { return this.fam.find((f) => f.mesh === mesh)?.matrix ?? null; }

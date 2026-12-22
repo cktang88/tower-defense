@@ -43,7 +43,7 @@ export interface PropsResult {
 /** the ground under what stands on it: how far (metres, at size 1), which kind, how much of it */
 const GROUND_UNDER: [RegExp, number, number, number][] = [
   [/^(pines|oaks|dead-pines|dead-trees|bleached-trees)/, 4.2, LITTER, 0.72], [/^bushes/, 1.8, LITTER, 0.55], [/^(boulders|rock-clusters)/, 2.2, STONES, 0.6],
-  [/^braziers/, 2.2, WORN, 0.95], [/^ruin-walls/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
+  [/^braziers/, 2.2, WORN, 0.95], [/^(ruin-walls|cottages)/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
 ];
 
 interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number; /** how far it reaches to both sides along its x, and round that line, where one point won't do for clearArea */ wide?: number; pad?: number }
@@ -267,8 +267,18 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 
   // ---------- The Descent's crag: rock ledges in broken bands, scree at its foot, a fallen watchtower beside the tip (the tip is a building site)
-  const ledges: Inst[] = [], scree: Inst[] = [], watch: Inst[] = [];
+  const ledges: Inst[] = [], scree: Inst[] = [], watch: Inst[] = [], homes: Inst[] = [];
   if (map.over && LAYOUTS[map.layout]?.name === 'The Descent') {
+    // past the gorge, on the way to the gate: a village the hosts have been through before, and the tower of its chapel on the other side of the road
+    const flat = (x: number, z: number, most: number) => { let b = { x, z, k: 1e9 }; for (let r = 0; r <= most; r += 1) for (let a = 0; a < 12; a++) { const u = x + Math.cos(a * 0.5236) * r, v = z + Math.sin(a * 0.5236) * r, k = L.slopeAt(u, v) + r * 0.03 + (L.roadDistAt(u, v) < 8 ? 9 : 0); if (k < b.k) b = { x: u, z: v, k }; } return b; };
+    const v0 = flat(-45, -36, 6), r1 = mulberry32(seed * 57 + 3);
+    for (const [dx, dz] of [[-11, 5], [-1, 9], [9, 6], [12, -5], [1, -9], [-10, -7], [-22, -1], [-3, -20], [-19, 12]]) {
+      const q = flat(v0.x + dx, v0.z + dz, 3), s = 0.95 + r1() * 0.3;
+      if (L.roadDistAt(q.x, q.z) < 9 || q.k > 0.9 || !free(q.x, q.z, 4)) continue;
+      homes.push({ x: q.x, z: q.z, y: L.hAt(q.x, q.z), ry: Math.atan2(v0.x - q.x, v0.z - q.z) + (r1() - 0.5) * 0.5, s, wide: 2 * s, pad: 1.8 }); occupied.push({ x: q.x, z: q.z, r: 4 });
+    }
+    occupied.push({ x: v0.x, z: v0.z, r: 5 });
+    const ch = flat(44, -30, 8); watch.push({ x: ch.x, z: ch.z, y: L.hAt(ch.x, ch.z), ry: 0.5, s: 1.1, pad: 1.4 }); occupied.push({ x: ch.x, z: ch.z, r: 6 });
     const r2 = mulberry32(seed * 91 + 5), cx = 0, cz = 47, tip = L.hAt(cx, cz), out = (a: number, y: number) => { // where the slope passes height y, going out at angle a
       let r = 1; while (r < 24 && L.hAt(cx + Math.cos(a) * r, cz + Math.sin(a) * r) > y) r += 0.25;
       return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r };
@@ -336,6 +346,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   yield;
   addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
   yield;
+  addFamily('cottages', G.cottageGeo(S, seed + 35), matStone, homes);
+  yield;
   addFamily('watchtower', G.watchtowerGeo(S, seed + 34), matStone, watch);
   yield;
   addFamily('pillars', G.pillarGeo(S, seed + 31), matStone, pillars);
@@ -345,7 +357,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
 
   // people come to these places: a footpath leads to each from the nearest road
-  for (const [i, p] of [...ruins, ...graves, ...stones.filter((_, k) => k % 7 === 0)].entries()) pathToRoad(cover, L, p.x, p.z, seed + i);
+  for (const [i, p] of [...ruins, ...homes.slice(0, 3), ...graves, ...stones.filter((_, k) => k % 7 === 0)].entries()) pathToRoad(cover, L, p.x, p.z, seed + i);
 
   // ---------- trees
   const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
@@ -579,7 +591,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass' }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass', cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
