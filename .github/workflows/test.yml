@@ -26,6 +26,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --legacy-peer-deps
-      # system-wide on purpose: the texture tests run `python3 -I`, which ignores packages in the user folder
-      - run: sudo apt-get install -y --no-install-recommends python3-pil
+      # a software graphics driver for the tests that render; Python packages system-wide on purpose: the texture tests run `python3 -I`, which ignores packages in the user folder
+      - run: sudo apt-get install -y --no-install-recommends python3-pil python3-numpy libvulkan1 mesa-vulkan-drivers
       - run: npm test
