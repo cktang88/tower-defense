@@ -12,14 +12,14 @@ type Kind =
   | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break'
   | 'plate-snap' | 'plate-crash' | 'plate-chip'
   | 'ball-hit' | 'ball-stop' | 'ball-swing'
-  | 'siege' | 'siegehit' | 'slam' | 'click' | 'mine';
+  | 'siege' | 'siegehit' | 'slam' | 'click' | 'mine' | 'gatling' | 'kiln';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2, slam: 0.25, click: 0.07, mine: 0.09,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2, slam: 0.25, click: 0.07, mine: 0.09, gatling: 0.07, kiln: 0.16,
 };
 /** sounds that bypass the global voice budget (rare, important) */
 const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
@@ -282,6 +282,26 @@ export class Sfx {
     S.heave.frequency.setTargetAtTime(Math.max(0.6, speed / (2 * Math.PI * 1.5)) * 2, t, 0.15); // twice a turn: no boulder is round
   }
 
+  private ray: { gain: GainNode; tones: OscillatorNode[]; open: BiquadFilterNode; hiss: GainNode; beat: OscillatorNode } | null = null; private rayAt = 0;
+  /** the hottest Focus Lens, 0 (none burns) to 1 (fully built up): a low hum that climbs an octave and a half and opens up while it stays on one enemy, with the hiss of what it melts. One hum, however many burn */
+  lens(heat: number) {
+    if (Math.abs(heat - this.rayAt) < 0.02 && (heat > 0 || this.rayAt === 0) || !this.ctx || !this.master) return;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.ray) {
+      const open = c.createBiquadFilter(), sway = c.createGain(), beat = c.createOscillator(), depth = c.createGain(), s = c.createBufferSource(), band = c.createBiquadFilter(), hiss = c.createGain(), gain = c.createGain();
+      open.type = 'lowpass'; open.Q.value = 2.5; open.frequency.value = 200; band.type = 'bandpass'; band.frequency.value = 3100; band.Q.value = 0.9; hiss.gain.value = 0; gain.gain.value = 0;
+      sway.gain.value = 0.8; depth.gain.value = 0.2; beat.frequency.value = 5; beat.connect(depth).connect(sway.gain);
+      const tones = [1, 1.006, 2.004].map((k, i) => { const o = c.createOscillator(), a = c.createGain(); o.type = i === 2 ? 'triangle' : 'sawtooth'; o.frequency.value = 62 * k; a.gain.value = i === 2 ? 0.5 : 0.3; o.connect(a).connect(open); o.start(); return o; });
+      s.buffer = this.noise; s.loop = true; s.connect(band).connect(hiss).connect(sway); open.connect(sway).connect(gain).connect(this.master); s.start(0, 0.4); beat.start();
+      this.ray = { gain, tones, open, hiss, beat };
+    }
+    this.rayAt = heat;
+    const R = this.ray, f = 62 * Math.pow(2, 1.5 * heat);
+    R.gain.gain.setTargetAtTime(heat > 0 ? 0.045 + 0.04 * heat : 0, t, heat > 0 ? 0.08 : 0.18);
+    R.tones.forEach((o, i) => o.frequency.setTargetAtTime(f * [1, 1.006, 2.004][i], t, 0.12));
+    R.open.frequency.setTargetAtTime(210 + 1500 * heat * heat, t, 0.12); R.hiss.gain.setTargetAtTime(0.1 + 0.5 * heat * heat, t, 0.12); R.beat.frequency.setTargetAtTime(5 + 13 * heat, t, 0.12);
+  }
+
   private ducked = { depth: 0, until: 0 };
   /** The music steps back for something important (a blast, the horns at the start of a wave): by `amount` of its level, 0 to 1, for `seconds`, then it comes back
    *  by itself. A smaller or shorter one never lifts a deeper one that is still running. */
@@ -333,8 +353,18 @@ export class Sfx {
         const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.burst(0.05, 0.05 * v, 700 + Math.random() * 1300, 3, 'bandpass', 0.45 + Math.random() * 0.75);
         break;
       }
+      case 'gatling': { // one shot of the rattle: a dry snap, a short knock behind it and the bolt of the gun going back. Steady fire is softer than the first shot
+        const v = 0.5 + 0.5 * rest, p = 0.92 + r * 0.16;
+        this.burst(0.018, 0.17 * v, 3400 * p, 0.7, 'highpass'); this.burst(0.06, 0.2 * v, 1250 * p, 1, 'lowpass', 0, 260); this.tone('sine', 172 * p, 66, 0.065, 0.17 * v);
+        this.burst(0.01, 0.045 * v, 5200 * p, 6, 'bandpass', 0.04); break;
+      }
+      case 'kiln': { // the door of the oven claps open, a breath of fire, and something small and alive hops out
+        const v = 0.6 + 0.4 * rest, p = 0.9 + r * 0.2;
+        this.tone('triangle', 235 * p, 128, 0.1, 0.17 * v); this.burst(0.05, 0.16 * v, 950 * p, 5, 'bandpass'); this.swell(0.42, 0.17 * v, 260 * p, 1150 * p, 0.8, 0.02);
+        this.tone('sine', 430 * p, 790 * p, 0.1, 0.05 * v, 0.16); this.tone('sine', 610 * p, 980 * p, 0.09, 0.04 * v, 0.27); break;
+      }
       case 'click': // a boot on a plate: two small dry ticks of steel
-        this.burst(0.012, 0.16, 4200 + r * 500, 9, 'bandpass'); this.tone('square', 1900 + r * 200, 1500, 0.016, 0.03); this.burst(0.012, 0.12, 2700 + r * 400, 9, 'bandpass', 0.055); break;
+        this.burst(0.016, 0.7, 4200 + r * 500, 5, 'bandpass'); this.tone('square', 1900 + r * 200, 1500, 0.02, 0.07); this.burst(0.016, 0.55, 2700 + r * 400, 5, 'bandpass', 0.055); break;
       case 'mine': { // short and dry: a crack, a knock in the ground, gone; then a few crumbs
         const v = 0.55 + 0.45 * rest, p = 0.85 + r * 0.3;
         this.burst(0.022, 0.42 * v, 4600 * p, 0.8, 'highpass'); this.burst(0.11, 0.42 * v, 1900 * p, 1.1, 'bandpass', 0.004, 420); this.tone('sine', 165 * p, 48, 0.13, 0.34 * v);
@@ -402,10 +432,14 @@ export class Sfx {
         for (let i = 0; i < 5; i++) this.burst(0.05, 0.06, 2500 + Math.random() * 2000, 3, 'bandpass', 0.25 + Math.random() * 0.6);
         this.duck(0.5, 0.6);
         break;
-      case 'whistle': // incoming meteor: falling doppler whistle + roar swelling in
-        this.tone('sine', 2400, 500, Math.max(0.3, delay), 0.05);
-        this.swell(Math.max(0.3, delay), 0.25, 400, 1800, 0.8);
+      case 'whistle': { // incoming meteor: a falling whistle that grows louder until it strikes, and a roar swelling in under it
+        const c = this.ctx, d = Math.max(0.3, delay), g = c.createGain(), o = c.createOscillator(), shake = c.createOscillator(), wide = c.createGain();
+        o.frequency.setValueAtTime(2300 + r * 250, now); o.frequency.exponentialRampToValueAtTime(520, now + d); shake.frequency.value = 7; wide.gain.value = 18; shake.connect(wide).connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.018, now + d * 0.12); g.gain.exponentialRampToValueAtTime(0.06, now + d * 0.93); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+        o.connect(g).connect(this.master); o.start(now); shake.start(now); o.stop(now + d + 0.02); shake.stop(now + d + 0.02);
+        this.swell(d, 0.25, 400, 1800, 0.8);
         break;
+      }
       case 'shatter': // frost shatter: glassy tinkle of random high partials + crunch
         this.burst(0.2, 0.18, 7000, 2, 'highpass');
         for (let i = 0; i < 5; i++) {
@@ -484,7 +518,7 @@ export class Sfx {
     this.setVolume(volume);
     for (const e of events) {
       switch (e.t) {
-        case 'muzzle': this.play(e.delivery === 'cannon' ? 'siege' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
+        case 'muzzle': this.play(e.delivery === 'cannon' ? 'siege' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : e.delivery === 'bolt' ? 'gatling' : e.delivery === 'summon' ? 'kiln' : 'bolt'); break;
         case 'arc': this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
         case 'explode':
           if (e.mine) { this.play('mine'); break; }

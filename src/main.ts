@@ -1056,6 +1056,7 @@ export class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.mute ? 0 : g.meta.settings.volume);
     { let v = 0; if (!g.paused) for (const b of w.boulders.stones) if (b.state === 1 && b.lift < 0.3 && b.v > v) v = b.v; this.sfx.rolling(v); }
+    { let h = 0; if (!g.paused) for (const t of w.towers) if (t.recipe.delivery === 'beam' && t.beamTarget >= 0 && t.beamRamp > 0) h = Math.max(h, 0.05 + 0.95 * Math.min(1, t.beamRamp / 3)); this.sfx.lens(h); }
     this.calls.frame(g, st.screen === 'game', real);
     this.music();
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
