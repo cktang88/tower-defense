@@ -7,7 +7,7 @@ import type { WavePlan } from '../../sim/waves';
 
 export interface FlightSeg { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; road: number; /** 1 = a flyer host, 0.45 = a few among a mixed one */ I: number }
 
-const STEP = 17, SWING = 4.5;
+const STEP = 8.5, SWING = 4.5;
 const ALT = ENEMY_TYPES.find((d) => d.kind === 'imp')!.alt!;
 
 export function flightLines(map: MapData, plan: Pick<WavePlan, 'lanes'>): FlightSeg[] {

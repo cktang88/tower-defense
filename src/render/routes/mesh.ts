@@ -68,8 +68,8 @@ export class RouteMesh {
 
     // whose arrow this is: colours travel with the arrows, so the place in the pattern moves back as the flow moves on
     const place = E.z.sub(floor(this.phase).mul(float(1).sub(isStill))), k12 = place.sub(floor(place.div(12)).mul(12)), k = floor(k12.div(2).add(0.01));
-    // only every second arrow is drawn: enough to follow a road, and the road stays a road
-    const drawn = max(step(0.5, cell), step(k12.sub(k.mul(2)), 0.5));
+    // only every second arrow and wing is drawn: enough to follow a road, and the road stays a road
+    const drawn = max(step(2.5, cell), step(k12.sub(k.mul(2)), 0.5));
     const digit = (code: any, at: any) => { const v = floor(code.div(floor(float(4).pow(at).add(0.5))).add(0.0005)); return v.sub(floor(v.div(4)).mul(4)); };
     const next = floor(E.w.div(4096)), here = E.w.sub(next.mul(4096));
     const look = (d: any) => { const s = (i: number) => float(1).sub(step(0.5, d.sub(i).abs()));

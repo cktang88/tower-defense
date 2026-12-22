@@ -35,7 +35,7 @@ export function flightSlots(map: MapData, plan: Pick<WavePlan, 'lanes'>): Slot[]
   segs.forEach((s, i) => {
     const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0) || 1, dx = (s.x1 - s.x0) / len, dz = (s.z1 - s.z0) / len, m = 1 << s.road;
     const a = 0.55 + 0.45 * s.I, first = segs[i - 1]?.road !== s.road, last = segs[i + 1]?.road !== s.road;
-    const base = { ax: s.x0, az: s.z0, bx: s.x1, bz: s.z1, adx: dx, adz: dz, bdx: dx, bdz: dz, aa: first ? 0 : a, ba: last ? 0 : a, j: 0, ma: m, mb: m, n: 0 };
+    const base = { ax: s.x0, az: s.z0, bx: s.x1, bz: s.z1, adx: dx, adz: dz, bdx: dx, bdz: dz, aa: first ? 0 : a, ba: last ? 0 : a, j: i, ma: m, mb: m, n: 0 };
     const g0 = heightAt(map, s.x0, s.z0), g1 = heightAt(map, s.x1, s.z1);
     if (Math.min(g0, g1) > -6) out.push({ ...base, kind: KIND.SHADOW, ay: g0, by: g1, size: 1.3 });
     out.push({ ...base, kind: KIND.WINGS, ay: s.y0, by: s.y1, size: 1.3 + 0.3 * s.I });
