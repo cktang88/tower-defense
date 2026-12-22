@@ -3,6 +3,7 @@
 // zoom. The set is only rebuilt when the camera has moved a couple of metres; a margin covers the way there and long shadows.
 import * as THREE from 'three/webgpu';
 import { ScatterMesh } from '../instances';
+import { clustered } from '../far';
 
 /** what can be culled: three's own, or ours that share a shader */
 export type Scattered = THREE.InstancedMesh | ScatterMesh;
@@ -20,35 +21,9 @@ interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array |
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
-  const p = g.attributes.position as THREE.BufferAttribute, n = p.count, ix = g.index;
-  if (Object.values(g.attributes).some((a) => (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute)) return null;
   g.computeBoundingBox();
-  const b = g.boundingBox!, size = b.getSize(new THREE.Vector3()), h = Math.max(size.x, size.y, size.z) / cells || 1;
-  const first = new Map<number, number>(), to = new Uint32Array(n), nrm = g.attributes.normal as THREE.BufferAttribute | undefined;
-  for (let i = 0; i < n; i++) {
-    // facing is part of the key, so thin leaves keep both sides
-    const face = nrm ? (nrm.getX(i) > 0 ? 1 : 0) + (nrm.getY(i) > 0 ? 2 : 0) + (nrm.getZ(i) > 0 ? 4 : 0) : 0;
-    const k = ((Math.round((p.getX(i) - b.min.x) / h) * 64 + Math.round((p.getY(i) - b.min.y) / h)) * 64 + Math.round((p.getZ(i) - b.min.z) / h)) * 8 + face;
-    const f = first.get(k); if (f === undefined) { first.set(k, i); to[i] = i; } else to[i] = f;
-  }
-  const out: number[] = [], seen = new Set<string>(), cnt = ix ? ix.count : n, at = (i: number): number => to[ix ? ix.getX(i) : i];
-  for (let t = 0; t < cnt; t += 3) {
-    const a = at(t), c = at(t + 1), d = at(t + 2);
-    if (a === c || c === d || a === d) continue;
-    const key = [a, c, d].sort((x, y) => x - y).join(); if (seen.has(key)) continue;
-    seen.add(key); out.push(a, c, d);
-  }
-  if (out.length > cnt * 0.6 || out.length < 24) return null;
-  const f = new THREE.BufferGeometry(), slot = new Map<number, number>(), keep: number[] = [];
-  const idx = out.map((v) => { let s = slot.get(v); if (s === undefined) { slot.set(v, (s = keep.length)); keep.push(v); } return s; });
-  const list = ix ? keep : out; // stay indexed or not, like the original: the shader pipeline is shared
-  for (const [name, a0] of Object.entries(g.attributes)) {
-    const a = a0 as THREE.BufferAttribute, S = a.itemSize, arr = new (a.array.constructor as new (n: number) => Float32Array)(list.length * S);
-    list.forEach((v, i) => { for (let c = 0; c < S; c++) arr[i * S + c] = a.array[v * S + c]; });
-    f.setAttribute(name, new THREE.BufferAttribute(arr, S, a.normalized));
-  }
-  if (ix) f.setIndex(idx);
-  return f;
+  const size = g.boundingBox!.getSize(new THREE.Vector3());
+  return clustered(g, Math.max(size.x, size.y, size.z) / cells || 1);
 }
 
 export class SceneryCull {

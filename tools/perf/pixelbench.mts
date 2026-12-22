@@ -1,7 +1,7 @@
 // What a pixel costs: the real engine (createEngine: scene pass, post, shadows) drawing the real battlefield in plain Node.
 //   node --import tsx tools/perf/pixelbench.mts [zooms=62,120,200] [out.png]     W=320 H=180  LR_BIOME=barrows|frost|inferno  LR_SEED=3
-//   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     SHADOWS=1  is the picture the same with every shadow drawn?
-//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part   MASK=1  the scene pass's targets
+//   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     FULL=1  also without the simpler shapes (out-full.png)     SHADOWS=1  is the picture the same with every shadow drawn?
+//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
@@ -26,12 +26,13 @@ const { buildFortress, TowerRenderer } = await import('../../src/render/structur
 await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE);
 const engine = await createEngine(g.document.body, process.env.Q ?? 'high');
 const { renderer, scene, camera } = engine as any;
+Object.defineProperty(renderer.domElement, 'height', { get: () => 1102, set() {} }); // shapes are chosen as in a window of this height
 process.env.LR_BIOME = biome;
 const say = (s: string) => console.error(`[${(performance.now() / 1000).toFixed(0)} s] ${s}`);
 say('engine');
 const base = await ((await import('../lightrender/examples/environment.mts')).default as any)(THREE, engine);
 const { env, map } = base;
-scene.add(buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z).group);
+const fortress = buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z); scene.add(fortress.group);
 engine.setWorld(map, biome as any);
 let extra = () => {};
 say('battlefield');
@@ -65,11 +66,17 @@ async function cost(n = 2): Promise<number> { // lowest of n: garbage collection
   for (let i = 0; i < n; i++) { const c = cpu(); engine.render(); await finish(); best = Math.min(best, cpu() - c); }
   return best;
 }
+const full = out && process.env.FULL ? new PNG({ width: W * zooms.length, height: H }) : null;
+const keep = (to: PNG, z: number, px: Uint8Array): void => {
+  const stride = px.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * stride + x * 4, q = (y * W * zooms.length + z * W + x) * 4; for (let k = 0; k < 3; k++) to.data[q + k] = px[o + k]; to.data[q + 3] = 255; }
+};
 const png = out ? new PNG({ width: W * zooms.length, height: H }) : null;
 const at = (process.env.LR_TARGET ?? '0,5').split(',').map(Number);
 for (let z = 0; z < zooms.length; z++) {
   const [d, p = 0.98, yaw = 0, tx = at[0], tz = at[1]] = views[z], ty = Math.max(0, heightAt(map, tx, tz));
   camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + 1.6 + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty + 1.6, tz); camera.updateMatrixWorld();
+  fortress.update(0, 4, 1);
   for (let k = 0; k < 130; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); // past the first views, which draw every shadow once
   env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); extra();
   for (let i = 0; i < 2; i++) { engine.render(); await finish(); await new Promise((r) => setTimeout(r, 30)); }
@@ -92,22 +99,26 @@ for (let z = 0; z < zooms.length; z++) {
     line += `\n    ${was.filter((v) => !v).length} of ${heavy.length} heavy things cast no shadow; with every shadow ${n} colour values differ, at most by ${most}`;
   }
   console.log(line);
-  if (png) {
-    engine.render(); const px = await finish(), stride = px.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * stride + x * 4, q = (y * W * zooms.length + z * W + x) * 4; for (let k = 0; k < 3; k++) png.data[q + k] = px[o + k]; png.data[q + 3] = 255; }
+  const triangles = (list: number): string => {
+    const by = new Map<string, [number, number]>(), f = renderer.backend, d = f.draw;
+    f.draw = function (ro: any, info: any) { const o = ro.object, g = o.geometry, n = (g?.index?.count ?? g?.attributes.position?.count ?? 0) / 3 * (o.count ?? (g?.isInstancedBufferGeometry ? g.instanceCount : 1)), k = `${ro.camera?.isOrthographicCamera ? 'shadow' : 'scene '} ${o.name || o.parent?.name || o.material?.name || o.type}`, b = by.get(k) ?? [0, 0]; b[0]++; b[1] += Number.isFinite(n) ? n : 0; by.set(k, b); return d.call(this, ro, info); };
+    engine.render(); f.draw = d; let all = 0; for (const v of by.values()) all += v[1];
+    return `${[...by.values()].reduce((a, v) => a + v[0], 0)} draws, ${(all / 1e6).toFixed(2)}M triangles` + [...by].sort((x, y) => y[1][1] - x[1][1]).slice(0, list).map(([k, v]) => `\n  ${String(v[0]).padStart(4)} ${(v[1] / 1000).toFixed(0).padStart(6)}k ${k}`).join('');
+  };
+  if (process.env.DRAWS) console.log(triangles(Number(process.env.DRAWS) > 1 ? Number(process.env.DRAWS) : 40));
+  if (process.env.FULL) { // the same view without the simpler shapes of render/far.ts
+    const back: (() => void)[] = [];
+    scene.traverse((o: any) => { if (!o.name.endsWith('-far')) return; const m = o.parent, was = [o.layers.mask, o.castShadow, m.layers.mask, m.castShadow]; o.layers.mask = 2; o.castShadow = false; m.layers.mask = 1; m.castShadow = was[1]; back.push(() => { o.layers.mask = was[0]; o.castShadow = was[1]; m.layers.mask = was[2]; m.castShadow = was[3]; }); });
+    engine.render(); await finish(); const t = await cost();
+    console.log(`    with every shape in full: ${t.toFixed(0)} cpu ms, ${triangles(0)}`); if (full) keep(full, z, (engine.render(), await finish())); for (const f of back) f();
   }
+  if (png) keep(png, z, (engine.render(), await finish()));
 }
 if (process.env.MASK) { // what the scene pass left behind, averaged over the middle row
   const t = (engine as any).post.scenePass.renderTarget;
   for (let k = 0; k < t.textures.length; k++) { const a: any = await renderer.readRenderTargetPixelsAsync(t, 0, H >> 1, W, 1, k); const m = [0, 0, 0, 0]; for (let i = 0; i < W * 4; i++) m[i & 3] += a[i] / W; console.log('attachment', k, t.textures[k].name, a.constructor.name, a.length, m.map((v) => v.toFixed(3)).join(' ')); }
 }
-if (process.env.DRAWS) { // every draw of one frame
-  const by = new Map<string, [number, number]>(), f = renderer.backend, d = f.draw;
-  f.draw = function (ro: any, info: any) { const o = ro.object, g = o.geometry, n = (g?.index?.count ?? g?.attributes.position?.count ?? 0) / 3 * (o.count ?? (g?.isInstancedBufferGeometry ? g.instanceCount : 1)), k = `${ro.camera?.isOrthographicCamera ? 'shadow' : 'scene '} ${o.name || o.parent?.name || o.material?.name || o.type}`, b = by.get(k) ?? [0, 0]; b[0]++; b[1] += Number.isFinite(n) ? n : 0; by.set(k, b); return d.call(this, ro, info); };
-  engine.render(); f.draw = d; let all = 0; for (const v of by.values()) all += v[1];
-  console.log(`${[...by.values()].reduce((a, v) => a + v[0], 0)} draws, ${(all / 1e6).toFixed(2)}M triangles`);
-  for (const [k, v] of [...by].sort((x, y) => y[1][1] - x[1][1]).slice(0, 40)) console.log(`  ${String(v[0]).padStart(4)} ${(v[1] / 1000).toFixed(0).padStart(6)}k ${k}`);
-}
 if (process.env.LIGHTS) { const l: string[] = []; scene.traverse((o: any) => { if (o.isLight) l.push(o.type); }); console.log('lights', l.join(' ')); }
 if (png) fs.writeFileSync(out!, PNG.sync.write(png));
+if (full) fs.writeFileSync(out!.replace('.png', '-full.png'), PNG.sync.write(full));
 process.exit(0);

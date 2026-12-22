@@ -6,6 +6,7 @@ import {
   float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
 } from 'three/tsl';
 import { haze } from '../haze';
+import { SHADOW_ONLY } from '../far';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, type N } from './tsl';
@@ -51,6 +52,7 @@ function rigFor(engine: Engine): LightRig {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.18;
   sun.shadow.radius = 4;
+  sun.shadow.camera.layers.enable(SHADOW_ONLY); // simpler shapes stand in for the big ones
   const hemi = new THREE.HemisphereLight(), lamps = new LampField();
   useLampField(engine.renderer);
   const points = Array.from({ length: LAMPS }, () => new Lamp(0xffffff, 0, 16, 1.6));

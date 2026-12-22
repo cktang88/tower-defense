@@ -16,6 +16,7 @@ import { propMaterial } from './propMat';
 import { layElementsOnDeck } from '../elements/ground';
 import { applyBridgeDamage } from './bridgeDamage';
 import { propsJob } from './props';
+import { FarShapes } from '../far';
 import { buildPortals } from './portals';
 import { envTime } from './tsl';
 import { health } from '../health';
@@ -147,7 +148,10 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   bridgeMesh.name = 'bridges';
   bridgeMesh.castShadow = bridgeMesh.receiveShadow = true;
   objects.push(bridgeMesh);
-  disposers.push(() => { bridges.geo.dispose(); stoneMat.dispose(); bridgeMat.dispose(); });
+  const bridgeFar = new FarShapes(0.3);
+  yield* bridgeFar.addJob(bridgeMesh);
+  updaters.push(() => bridgeFar.look(engine.camera, engine.renderer.domElement?.height || 1080));
+  disposers.push(() => { bridgeFar.dispose(); bridges.geo.dispose(); stoneMat.dispose(); bridgeMat.dispose(); });
 
   // spawn gates (3 real lights) + props (remaining light budget)
   yield 'Rift gates';

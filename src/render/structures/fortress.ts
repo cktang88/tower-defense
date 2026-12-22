@@ -16,6 +16,7 @@ import {
 } from './geo';
 import { structureMaterial, uTime, newState } from './materials';
 import { SpritePool } from './particles';
+import { FarShapes } from '../far';
 import { loadKit, kitAdd, kitReady, kitWorldVersion, kit, type KitId } from './kit';
 import { runNow } from '../../perf/scheduler';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
@@ -934,6 +935,9 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
   const intact1 = yield* mk(B.i1), broken1 = yield* mk(B.b1, false);
   const intact2 = yield* mk(B.i2), broken2 = yield* mk(B.b2, false);
   yield;
+  // 240k triangles, twice with its shadow: far away and in the shadow map a third of them will do
+  const far = new FarShapes(0.3), shaped = [statics, intact1, broken1, intact2, broken2];
+  for (const m of shaped) yield* far.addJob(m);
   /** Rebuild the masonry from kit tiles and swap the geometry of the five masonry meshes in place. */
   const rebuildWithKit = () => {
     const n = [fires.length, beacons.length, stage2Beacons.length, chimneys.length];
@@ -943,7 +947,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     try { runNow(buildMasonry()); } finally { KIT_ON = false; }
     fires.length = n[0]; beacons.length = n[1]; stage2Beacons.length = n[2]; chimneys.length = n[3];
     for (const [m, g] of [[statics, B.s], [intact1, B.i1], [broken1, B.b1], [intact2, B.i2], [broken2, B.b2]] as const) {
-      m.geometry.dispose(); m.geometry = g.build();
+      far.drop(m); m.geometry.dispose(); m.geometry = g.build(); far.add(m);
     }
   };
 
@@ -953,7 +957,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
   let kitV = kitted ? kitWorldVersion() : -1;
   let kitMeshes: THREE.Mesh[] = [];
   const dressKit = () => {
-    for (const m of kitMeshes) { group.remove(m); m.geometry.dispose(); }
+    for (const m of kitMeshes) { far.drop(m); group.remove(m); m.geometry.dispose(); }
     const KS = mkB(71), K1 = mkB(72), K2 = mkB(73);
     // courtyard life: barrels, crates, kegs and a weapon rack inside the gate; a forge by the keep
     const props: [Parameters<typeof kitAdd>[1], number, number, number, number][] = [
@@ -984,7 +988,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       const m = new THREE.Mesh(g.build(), mat);
       m.userData.st = st;
       m.castShadow = shadows; m.receiveShadow = shadows;
-      group.add(m);
+      group.add(m); far.add(m);
       return m;
     };
     kitMeshes = [mkK(KS), mkK(K1), mkK(K2)];
@@ -1071,6 +1075,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
   const gate = new THREE.Vector3(x, y - 4.9, z + (11.5 / SCALE + 2.0 + 0.72 * 12) * SCALE);
 
   const update = (dt: number, time: number, livesFrac: number) => {
+    if (engine.camera) far.look(engine.camera, engine.renderer.domElement?.height || 1080);
     uTime.value = time;
     const lf = Math.max(0, Math.min(1, livesFrac));
     uLives.value = lf;
