@@ -4,7 +4,7 @@
 //   node --import tsx tools/balance/contracts.mts report <in.json,...> [out.md]                 the table, and what fails its contract
 //   node --import tsx tools/balance/contracts.mts bare tests/bare-towers.json                    what plain towers deal: write it anew after a change that was meant
 //   node --import tsx tools/balance/contracts.mts one <weapon> <rune> [element] [level]         one rune against every enemy
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
 import { AFFIX, ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../../src/sim/enemies';
@@ -204,7 +204,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const m of ALL_MODS) out.push(`| ${MODS[m].name} | ` + ds.map((q) => { if (!worksOn(m, q)) return '\u2013'; const v = judge(rows, m, q); if (v.fails.length) bad.push(v); return `${n2(v.alone)} / ${n2(v.beside)}`; }).join(' | ') + ' |');
     out.push('', '## What breaks its promise', '', '| Rune | Weapon | Fault | Alone | Beside two | Everybody else | Metres walked |', '|---|---|---|---|---|---|---|');
     for (const v of bad.sort((p, q) => Math.min(p.alone, p.beside) - Math.min(q.alone, q.beside))) out.push(`| ${MODS[v.m].name} | ${DELIVERIES[v.d].name} | ${v.fails.join('; ')} | ${n2(v.alone)} | ${n2(v.beside)} | ${n2(v.other)} | ${v.way.toFixed(1)} |`);
-    const text = out.join('\n') + '\n';
+    // written by hand, kept when the tables are written anew
+    const kept = b && existsSync(b) ? readFileSync(b, 'utf8').split('\n## Notes\n')[1] : undefined;
+    const text = out.join('\n') + '\n' + (kept ? '\n## Notes\n' + kept : '');
     if (b) writeFileSync(b, text); else console.log(text);
   }
 }
