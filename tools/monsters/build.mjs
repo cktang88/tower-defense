@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { farMesh } from './far.mjs';
+import { dress } from './crowd.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
 import { fbm, clamp, smooth, eul, mv, hexLin, sub, norm, frameY } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
@@ -272,7 +273,7 @@ export function baseColour(a, x, y, z) {
   return { col: [r / ws, g / ws, b / ws], rough: rough / ws, metal: metal / ws, emis: e, wear: wear / ws, dirt: dirt / ws, mottle: mottle / ws };
 }
 
-export function writeOutputs(kind, res) {
+export async function writeOutputs(kind, res) {
   const { out, i0, i1, rig, height, T } = res;
   const n = out.pos.length / 3;
   const u8n = (a) => Uint8Array.from(a, (x) => Math.round(Math.min(1, Math.max(0, x)) * 255));
@@ -300,9 +301,9 @@ export function writeOutputs(kind, res) {
   const lod1 = { name: `${kind}_lod1`, attributes: attrs1, indices: small(Uint32Array.from(i1, (i) => rm[i]), n1) };
   writeGlb(file, [
     { name: `${kind}_lod0`, attributes: attrs, indices: small(i0, n) },
-    lod1,
-    farMesh(`${kind}_lod2`, lod1.attributes, lod1.indices), // the far crowd: see far.mjs
-  ], { colorEncoding: 'srgb', kind, rig: `sculpt_${kind}`, joints: rig.length, height: +height.toFixed(4), sources: [`tools/monsters/types/${kind}.mjs (procedural SDF sculpt, CC0)`] });
+    await dress(kind, lod1, rig, false), // a body built by hand, where the kind has one: see crowd.mjs
+    await dress(kind, farMesh(`${kind}_lod2`, lod1.attributes, lod1.indices), rig, true), // the far crowd: see far.mjs
+  ], { colorEncoding: 'srgb', dressed: true, kind, rig: `sculpt_${kind}`, joints: rig.length, height: +height.toFixed(4), sources: [`tools/monsters/types/${kind}.mjs (procedural SDF sculpt, CC0)`] });
   fs.mkdirSync(RIGS, { recursive: true });
   fs.writeFileSync(path.join(RIGS, `${kind}.json`), JSON.stringify({ kind, height: +height.toFixed(4), joints: rig, anim: T.anim ?? {} }, null, 0) + '\n');
   return file;
@@ -317,7 +318,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (want.length && !want.includes(kind)) continue;
     if (!fs.existsSync(path.join(HERE, 'types', `${kind}.mjs`))) { console.log(`${kind}: no sculpt yet`); continue; }
     const res = await buildType(kind);
-    const file = writeOutputs(kind, res);
+    const file = await writeOutputs(kind, res);
     const s = res.stats;
     console.log(`${kind.padEnd(10)} dense ${String(s.dense).padStart(7)} -> lod0 ${String(s.lod0).padStart(6)} lod1 ${String(s.lod1).padStart(5)} tris | ${s.verts} verts | h ${s.height.toFixed(3)} | ${(fs.statSync(file).size / 1024).toFixed(0)} KB | ${(s.ms / 1000).toFixed(1)} s`);
   }

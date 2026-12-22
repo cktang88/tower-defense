@@ -87,7 +87,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
   const T = hordeTime as N;
 
   const seed = iSt.y;
-  const kitId = floor(fract(seed.mul(7.31)).mul(4)); // gear kit (see ModelBuilder kit variants)
+  const kitId = kitOf(S, seed); // gear kit (see ModelBuilder kit variants)
   const atkW = iX.x, alt = iX.y, aff = iX.z;
   const molten = floor(aff.div(128)).mod(2);
   const flinch = iSt.x.mul(iSt.x).mul(float(1).sub(iSt.w)); // hit flash doubles as flinch impulse
@@ -242,13 +242,18 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
 /** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
 export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
 
-/** Goblins are born in four skins (painted olive, moss, clay, ash): a factor per individual, only where the paint is olive, so
+/** Goblins are born in five skins (painted olive, moss, ochre, grey-green, rust): a factor per individual, only where the paint is olive, so
  *  blades, bone, leather and rags keep theirs. Paint, not a state: it never changes in a foe's life. */
 export function goblinSkin(col: N, seed: N): N {
   const olive = smoothstep(1.8, 2.8, col.g.div(max(col.b, 0.002))).mul(smoothstep(0.6, 0.8, col.g.div(max(col.r, 0.002))));
-  const i = floor(fract(seed.mul(41.3)).mul(4));
-  const f = mix(mix(vec3(1, 1, 1), vec3(0.42, 0.68, 0.62), step(0.5, i)), mix(vec3(0.85, 0.5, 0.62), vec3(0.62, 0.66, 1.9), step(2.5, i)), step(1.5, i));
+  const i = floor(fract(seed.mul(41.3)).mul(5));
+  const f = mix(mix(mix(vec3(1, 1, 1), vec3(0.45, 0.72, 0.8), step(0.5, i)), mix(vec3(1.4, 0.85, 0.8), vec3(0.8, 0.68, 2.3), step(2.5, i)), step(1.5, i)), vec3(0.85, 0.48, 0.62), step(3.5, i));
   return col.mul(mix(vec3(1, 1, 1), f, olive));
+}
+/** which gear an individual carries: a kit number. Four in equal parts, or the kind's own shares (spec.kits, rising to 1) */
+export function kitOf(S: AnimSpec, seed: N): N {
+  const u = fract(seed.mul(7.31));
+  return S.kits ? S.kits.slice(0, -1).reduce((k: N, cut) => k.add(step(cut, u)), float(0)) : floor(u.mul(4));
 }
 /** Red rags in four dyes, one per individual. */
 export function ragDye(col: N, vcol: N, vmat: N, seed: N): N {

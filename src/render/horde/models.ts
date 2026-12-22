@@ -121,7 +121,7 @@ function goblin(): ModelDef {
     b.add(xf(cone(0.03, 0.12, 4), [BP[0], 2.26, BP[2] - 0.14]), M.iron);
   });
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ skins: true, hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ skins: true, kits: [0.26, 0.48, 0.7, 0.85, 0.964, 1], hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)

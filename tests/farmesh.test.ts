@@ -7,14 +7,15 @@ import { RENDER_SCALE } from '../src/render/horde/scale';
 import { Vector3 } from 'three/webgpu';
 
 // the most of the crowd mesh a far mesh may keep; two rare kinds need more: six thin legs, and a staff longer than its owner
-const MOST: Record<string, number> = { burrower: 0.75, shaman: 0.55 };
+// (kinds with a body built by hand, tools/monsters/crowd/, count triangles instead: their crowd mesh is already lean)
+const MOST: Record<string, number> = { shaman: 0.55 }, BUILT: Record<string, [number, number]> = { goblin: [520, 265], orc: [520, 265], skeleton: [520, 265], burrower: [520, 300], ogre: [520, 290] };
 
 test('every kind carries a far-crowd mesh: a fraction of the triangles, the same size, kits kept apart, one strong joint', () => {
   for (const { kind } of ENEMY_TYPES) {
     const b = fs.readFileSync(`public/assets/models/horde/${kind}.glb`), m = parseHordeGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, kind);
     assert.equal(m.lods.length, 3, `${kind}: run node tools/monsters/far.mjs`);
     const [, mid, far] = m.lods;
-    assert.ok(far.tris < mid.tris * (MOST[kind] ?? 0.45), `${kind}: ${far.tris} of ${mid.tris} tris`);
+    const built = BUILT[kind]; assert.ok(built ? mid.tris <= built[0] && far.tris <= built[1] : far.tris < mid.tris * (MOST[kind] ?? 0.45), `${kind}: ${far.tris} of ${mid.tris} tris`);
     const top = (g: typeof far.geom) => { let y = 0; const p = g.attributes.position; for (let i = 0; i < p.count; i++) y = Math.max(y, p.getY(i)); return y; };
     assert.ok(Math.abs(top(far.geom) / top(mid.geom) - 1) < 0.1, `${kind}: height ${top(far.geom)} vs ${top(mid.geom)}`);
     const ix = far.geom.index!, kit = far.geom.attributes.variant, w = far.geom.attributes.skinWeight;

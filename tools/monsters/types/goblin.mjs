@@ -15,7 +15,8 @@ export default function goblin(opt = {}) {
   const rig = humanoid(L);
   // ---- materials
   const skinC = hexLin(0xa6aa52);
-  const skin = mat(0xa6aa52, { id: 'skin',
+  const jerkinC = hexLin(opt.hero ? 0x46301f : 0x3a291c);
+  const skin = mat(opt.hero ? 0xa6aa52 : 0x83983a, { id: 'skin',
     r: 0.62, name: 'skin', paint: (x, y, z, c) => {
       // paler ochre belly and inner limbs, darker olive back, dark mottled blotches
       let o = c;
@@ -32,6 +33,8 @@ export default function goblin(opt = {}) {
       o = tint(o, 0xd2c472, smooth(0.0, 0.06, z - 0.6 * (y - 0.62) + 0.04) * smooth(0.7, 0.85, y) * 0.35); // sunlit yellow shoulders
       const flush = Math.max(smooth(0.13, 0.2, Math.abs(x)) * smooth(0.9, 0.95, y), smooth(0.35, 0.38, z) * smooth(0.86, 0.9, y));
       o = tint(o, 0x8a4a32, flush * 0.6);
+      // a jerkin of dark leather, laced down the front, frayed at the shoulder and below the belt
+      const cut = 0.015 * noise3(x * 30, y * 30, z * 30), jerkin = smooth(0.185, 0.17, Math.abs(x) + cut) * smooth(0.5, 0.515, y + cut) * smooth(0.875, 0.86, y + 0.4 * Math.max(0, z - 0.1) + cut) * (1 - smooth(0.034, 0.024, Math.abs(x) + cut) * smooth(0.05, 0.07, z - 0.6 * (y - 0.6)));
       // blotches
       const bl = smooth(0.15, 0.5, fbm(x * 24, y * 24, z * 24, 2));
       o = tint(o, 0x2c3614, bl * 0.75);
@@ -41,7 +44,7 @@ export default function goblin(opt = {}) {
       const belly = smooth(0.03, 0.08, z - 0.6 * (y - 0.6)) * smooth(0.58, 0.64, y) * smooth(0.74, 0.68, y);
       o = tint(o, 0x24200e, Math.max(limb * 0.55, belly * 0.5) * smooth(0.0, 0.4, fbm(x * 7 + 1, y * 7, z * 7, 2) + 0.25));
       o = tint(o, 0xdcd27e, smooth(0.15, 0.22, z) * smooth(0.84, 0.89, y) * smooth(0.12, 0.08, Math.abs(x)) * 0.5); // light head against the dark back: each goblin separates in a pack
-      return o;
+      return jerkin > 0 ? lerpC(o, tint(jerkinC, 0x1c120b, smooth(0.1, 0.5, fbm(x * 22, y * 22, z * 22, 2)) * 0.6), jerkin) : o;
     },
   });
   const skinDk = mat(0x55602c, { id: 'skinDk', r: 0.65 });
@@ -142,25 +145,37 @@ export default function goblin(opt = {}) {
 
   // ---- weapons in the right fist (grip axis along Z through the fist): kit bits pick one per instance
   const G = [-(L.wrist[0] + 0.07 * 0.85), L.wrist[1] - 0.009, L.wrist[2]];
-  const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.45, -Math.PI / 2] } });
+  const cleaverP = new Part('cleaver', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [-0.2, 0.73, 0] } });
   cleaverP.add(P.cap(add(G, [0, 0, -0.07]), add(G, [0, 0, 0.06]), 0.011, 0.01, { bone: 'hand_r', mat: wood, kit: 0b0011 }));
   // chipped butcher's cleaver: a hooked tip, a belly towards the honed side, dark rusty iron
   cleaverP.add(P.blade(G, [[-0.014, 0.05], [-0.024, 0.3], [0.014, 0.39, 1], [0.088, 0.24, 1], [0.05, 0.08]], [0.012, 0.2], 0.009, 'x', { bone: 'hand_r', mat: rustDk, edge: honed, kit: 0b0011 }));
-  const spear = new Part('spear', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.75, 0] } });
+  const spear = new Part('spear', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [-0.2, 0.73, 0] } });
   spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.015, 0.014, { bone: 'hand_r', mat: ash, kit: 0b0100, bar: 0.033 }));
   spear.add(P.blade(G, [[-0.016, 0.41], [-0.036, 0.47, 1], [0, 0.62, 1], [0.036, 0.47, 1], [0.016, 0.41]], [0, 0.48], 0.012, 'y', { bone: 'hand_r', mat: rustDk, edge: honed, kit: 0b0100 }));
   spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.018, 0.018]));
-  const club = new Part('club', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.5, -Math.PI / 2] } });
+  const club = new Part('club', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [-0.2, 0.73, 0] } });
   club.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0.03, 0.3]), 0.012, 0.03, { bone: 'hand_r', mat: wood, kit: 0b1000, disp: DISP.stone(0.004, 40), dispAmp: 0.004 }));
   for (let i = 0; i < 4; i++) club.add(chain([add(G, [Math.cos(i * 1.6) * 0.03, 0.03 + Math.sin(i * 1.6) * 0.03, 0.24 + i * 0.015]), add(G, [Math.cos(i * 1.6) * 0.06, 0.03 + Math.sin(i * 1.6) * 0.06, 0.25 + i * 0.015])], 0.006, 0.001, { bone: 'hand_r', mat: rust, kit: 0b1000 }));
+  // the rarer kits: a plank shield on the left arm beside the cleaver, a torch, the band's banner
+  const F = [L.wrist[0] - 0.1, L.wrist[1], L.wrist[2]], shield = new Part('shield', { smooth: 0, share: 0.05, pose: { pivot: F, rot: [0.1, 0, 0.55] } });
+  shield.add(P.ell(add(F, [0, 0.075, 0]), [0.17, 0.022, 0.17], null, { bone: 'lowerarm_l', mat: mat(0x6a4a2c, { id: 'plank', r: 0.8, paint: (x, y, z, c) => (x > F[0] ? hexLin(0x74200f) : tint(c, 0x2a1a0e, smooth(0.8, 1, Math.abs(Math.sin(z * 48))) * 0.8)) }), kit: 0b000010 }));
+  shield.add(P.ell(add(F, [0, 0.095, 0]), [0.045, 0.03, 0.045], null, { bone: 'lowerarm_l', mat: honed, kit: 0b000010 }));
+  const held = { pivot: G, rot: [-0.2, 0.73, 0] }, torch = new Part('torch', { smooth: 0, share: 0.05, pose: held }), flame = mat(0xffa030, { id: 'flame', e: 2, r: 0.5 });
+  torch.add(P.cap(add(G, [0, 0, -0.1]), add(G, [0, 0, 0.36]), 0.013, 0.017, { bone: 'hand_r', mat: wood, kit: 0b010000 }));
+  torch.add(P.cap(add(G, [0, 0, 0.33]), add(G, [0, 0, 0.41]), 0.03, 0.034, { bone: 'hand_r', mat: leatherDk, kit: 0b010000 }));
+  for (const [x, y, z, r] of [[0, 0, 0.6, 0.03], [0.03, 0.015, 0.53, 0.02], [-0.03, 0.01, 0.51, 0.02]]) torch.add(chain([add(G, [x * 0.5, y * 0.5, 0.43]), add(G, [x, y, z])], r, 0.003, { bone: 'hand_r', mat: flame, kit: 0b010000 }));
+  const banner = new Part('banner', { smooth: 0, share: 0.05, pose: held });
+  banner.add(P.cap(add(G, [0, 0, -0.3]), add(G, [0, 0, 1.25]), 0.013, 0.011, { bone: 'hand_r', mat: ash, kit: 0b100000 }));
+  banner.add(P.box(add(G, [0.2, 0, 0.92]), [0.2, 0.006, 0.28], null, 0.004, { bone: 'hand_r', mat: rag, kit: 0b100000, disp: DISP.folds(0.008, 24), dispAmp: 0.008 }));
+  banner.add(P.box(add(G, [0.36, 0, 0.62]), [0.13, 0.05, 0.13], eul(0, 0.7, 0), 0.004, { op: 'sub', bone: 'hand_r', kit: 0b100000 })); // torn corner
 
   return {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
-    parts: [body, gear, cloth, cape, cleaverP, spear, club],
+    parts: [body, gear, cloth, cape, cleaverP, spear, club, shield, torch, banner],
     refHeight: 0.9983,
-    mass: { y: [0.62, 0.92], z: 0.45, top: 1.25, bottom: 0.3, tint: [0xc4bc5c, 0.5], gear: 0.6, body: /^(skin|skinDk|earIn|tooth|bone)$/ },
+    mass: { y: [0.62, 0.92], z: 0.45, top: 1.1, bottom: 0.5, tint: [0x83983a, 0], gear: 0.9, body: /^(skin|skinDk|earIn|tooth|bone)$/ },
     hero: { pupil: 'slit', flush: 0x9a3a24, eyePitch: -0.15 },
-    lod0: 4200, lod1: 505, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
+    lod0: 3000, lod1: 505, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
     anim: { walk: { strideK: 0.66 }, run: { strideK: 0.66 } }, // short skittering steps
   };
 }

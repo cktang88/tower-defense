@@ -81,6 +81,9 @@ export const FACE_CENTRE: Record<string, readonly [number, number, number]> = {
 };
 interface HeadJoint { c: readonly [number, number, number]; joint: number; width: number; data: Uint16Array; k: number; modelHeight: number }
 
+/** how far the small kinds are drawn off their place, in body radii from side to side; the heavy ones an eighth of that */
+const STRAY = 1.7;
+
 export class HordeRenderer {
   readonly group = new THREE.Group();
   /** debug handle: scales all horde emissive (1 = normal) */
@@ -172,8 +175,8 @@ export class HordeRenderer {
     }
     for (let i = 0; i < MAX_ENEMIES; i++) {
       const hs = (this.seed[i] = hash(i)), h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
-      // render-only jitter: ±8% scale, ±0.15 rad yaw, a hair of offset (× type radius; the sim keeps bodies apart: src/sim/crowd.ts)
-      this.jx[i] = (h2 - 0.5) * 0.1; this.jz[i] = (h3 - 0.5) * 0.1; this.jyaw[i] = (h2 - h3) * 0.3; this.jsc[i] = 0.92 + ((hs * 977.3) % 1) * 0.16;
+      // render-only: ±10% scale, ±10° heading, and a step out of line, so that a column is no grid (× type radius; the sim keeps bodies apart: src/sim/crowd.ts)
+      this.jx[i] = (h2 - 0.5) * STRAY; this.jz[i] = (h3 - 0.5) * STRAY; this.jyaw[i] = (((hs * 331.7) % 1) - 0.5) * 0.35; this.jsc[i] = 0.9 + ((hs * 977.3) % 1) * 0.2;
     }
     const blobGeo = new THREE.PlaneGeometry(1, 1);
     const bm = blobMaterial(); bm.side = THREE.DoubleSide; bm.forceSinglePass = true;
@@ -447,8 +450,8 @@ export class HordeRenderer {
         if (alive) this.elements?.hidden?.(v, i);
         continue;
       }
-      const jr = m.radius;
-      const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
+      const jr = m.radius, jo = this.isHeavy[t] ? jr * 0.12 : jr;
+      const x = v.eX[i] + this.jx[i] * jo, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jo;
       const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
       const sc = (v.eScale[i] || 1) * m.spec.boost * this.jsc[i]; // render-only boost: hit logic uses eScale
       const dissolve = alive ? 0 : 1 - Math.min(1, dying / (this.dyMax[i] || 1));

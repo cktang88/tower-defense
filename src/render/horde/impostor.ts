@@ -24,7 +24,7 @@ const BW = CELL * YAWS, BH = CELL * PHASES * PITCH.length, W = BW * COLS, H = BH
 /** kinds that are drawn as quads when far; the big ones stay meshes, they are never that small */
 const FAR_KINDS = ['goblin', 'orc', 'skeleton', 'imp', 'burrower', 'shaman', 'wraith', 'ogre'];
 /** body heights each one's cell is wide: room for weapons, wings and legs, and no more */
-const SPAN = [1.25, 1.3, 1.47, 1.6, 2.95, 1.6, 1.5, 1.45];
+const SPAN = [1.42, 1.3, 1.47, 1.6, 2.95, 1.6, 1.5, 1.45];
 
 /** a pixel covered less than this is left alone */
 export const CUT = 0.12;

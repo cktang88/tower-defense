@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
 import { animSkin, animSkinFar } from './anim/skin';
-import { crowdEdge, goblinSkin, hordeFragment, ragDye, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
+import { crowdEdge, goblinSkin, hordeFragment, kitOf, ragDye, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
 import { crowdLit } from './crowdlight';
 import type { AnimSpec } from './spec';
 
@@ -154,7 +154,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
   const vflag = attribute('variant', 'float') as N;
   const seed = iSt.y, alt = iX.y;
   const molten = floor(iX.z.div(128)).mod(2);
-  const kitId = floor(fract(seed.mul(7.31)).mul(4));
+  const kitId = kitOf(S, seed);
   const sk = o.far ? animSkinFar(o.anim) : animSkin(o.anim, 'iAnim', o.twoClips);
 
   const lit = o.cheap ? (varyingProperty('vec3', 'vCrowd') as N) : null;
