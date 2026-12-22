@@ -1,6 +1,6 @@
 // Every shader built behind the loading screen: which object, what it cost to write and to compile, and which ones are the same.
 //   npx vite build --minify false --outDir <dist> && npx vite preview --outDir <dist> --port 4391 --strictPort &
-//   node tools/perf/shaderaudit.mjs "http://localhost:4391/?seed=3" [--gl] [--json out.json] [--shot out.png]
+//   node tools/perf/shaderaudit.mjs "http://localhost:4391/?seed=3" [--gl] [--json out.json] [--idle seconds] [--shot out.png]
 // Uses the browser's WebGPU on a software graphics card (--gl: WebGL2). Counts, bytes and script time are real; compile times are not a real card's.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -45,6 +45,8 @@ await p.addInitScript(() => {
 const t0 = Date.now(); await p.goto(process.argv[2]);
 await p.waitForFunction(() => window.__ready === true, null, { timeout: 900000 });
 const A = await p.evaluate(() => ({ ...window.__audit, ready: performance.now(), steps: window.app.loadTimes.steps, gpu: !!window.app.engine.renderer.backend.isWebGPUBackend }));
+// --idle 60: what is still built in the background in that many seconds on the title screen
+if (arg('idle')) { const n = A.builds.length; await p.waitForTimeout(+arg('idle') * 1000); const L = await p.evaluate((n) => window.__audit.builds.slice(n), n); A.later = L; if (has('list')) for (const q of L) console.log('later', Math.round(q.at), q.how, 'c' + q.ctx, q.mat, q.path); }
 if (arg('shot')) { await p.setViewportSize({ width: +arg('sw', 1280), height: +arg('sh', 720) }); await p.waitForTimeout(3000); await p.screenshot({ path: arg('shot'), timeout: 300000 }); }
 await b.close();
 if (arg('json')) writeFileSync(arg('json'), JSON.stringify(A, null, 1));
@@ -53,5 +55,6 @@ if (has('list')) for (const q of [...B].sort((a, c) => (a.same < c.same ? -1 : 1
 console.log(A.gpu ? 'WebGPU' : 'WebGL2', `ready after ${Math.round(A.ready)} ms (page), ${Date.now() - t0} ms`);
 console.log(`shaders written ${B.length} (${B.filter((q) => q.how === 'ahead').length} ahead, ${B.filter((q) => q.how === 'in frame').length} in a frame, ${B.filter((q) => q.shadow).length} shadow), ${uniq('raw')} different texts, ${uniq('same')} different programs, ${uniq('sameF')} different fragment programs`);
 console.log(`text ${(B.reduce((a, q) => a + q.v + q.f, 0) / 1024).toFixed(0)} kB, writing ${Math.round(B.reduce((a, q) => a + q.ms, 0))} ms, pipelines ${A.pipes.length}: ${Math.round(A.pipes.reduce((a, q) => a + q.js, 0))} ms script, ${Math.round(A.pipes.reduce((a, q) => a + q.wall, 0))} ms summed`);
+if (A.later) { const L = A.later, by = {}; for (const q of L) { const k = q.path.split('/').slice(0, 2).join('/'); by[k] = (by[k] ?? 0) + 1; } console.log(`on the title screen: ${L.length} more (${L.filter((q) => q.how === 'in frame').length} in a frame), ${(L.reduce((a, q) => a + (q.v ?? 0) + (q.f ?? 0), 0) / 1024).toFixed(0)} kB, ${Math.round(L.reduce((a, q) => a + q.ms, 0))} ms:`, JSON.stringify(by)); }
 for (const s of A.steps) console.log(`  ${s.id}: ${Math.round(s.ms)} ms, longest slice ${Math.round(s.worst)} ms, ${s.slices} slices`);
 console.log(`tasks over 50 ms: ${A.long.length}, longest ${Math.round(Math.max(0, ...A.long.map((q) => q[1])))} ms`);

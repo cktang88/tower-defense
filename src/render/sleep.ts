@@ -25,6 +25,7 @@ export class Sleeper {
   frame(hold: boolean): void {
     if (++this.age >= RESCAN) this.scan();
     for (const o of this.pools) {
+      if (!o.visible) continue; // hidden by its owner: nothing is waiting to see it
       const was = this.asleep.get(o), none = empty(o), wait = !none && hold && !this.seen.has(o) && !this.warmer.isWritten(o);
       if (wait && !this.warmer.isReady(o)) this.hurry(o);
       if (none || wait) { if (was === undefined) { this.asleep.set(o, o.layers.mask); o.layers.mask = 0; } continue; }

@@ -22,6 +22,7 @@ import { fortressJob } from '../render/structures';
 import { KIT_WORLD, KIT_BUILD, kitPieceJob, kitArrived } from '../render/structures/kit';
 import { designTower } from '../render/structures/design';
 import { markInk, INK } from '../render/post/ink';
+import { METEOR, SPELL_BAR, prewarmSpells, trimSpells } from '../render/fx/spells';
 import { preloadArt } from './art';
 import { say, about, part, type Step } from './loader';
 
@@ -63,7 +64,7 @@ export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boo
 }
 
 /** a new run on another map: the fortress, the pieces and the effects are there already */
-export const runSteps = (app: App): Step[] => [...landSteps(app), monsterStep(app), ...lastSteps(app, 2600)];
+export const runSteps = (app: App): Step[] => [...landSteps(app), monsterStep(app), ...lastSteps(app, 1200)];
 
 function landSteps(app: App): Step[] {
   let next: EnvironmentHandle;
@@ -79,10 +80,12 @@ function landSteps(app: App): Step[] {
         send = yield r.value instanceof Promise ? r.value : about(++n, 310, part);
       }
     } },
-    { id: 'ground', cost: 250, label: 'Shaping the land', *run() {
+    { id: 'ground', cost: 900, label: 'Shaping the land', *run() {
       const t = next.warmables().textures;
       for (let i = 0; i < t.length; i++) { yield next.textureReady(t[i]); app.warmer.upload(t[i]); yield say(i + 1, t.length, 'Ground pictures'); }
       app.showWorld(next);
+      // written now, so the graphics driver builds the land while the fortress goes up
+      if (!app.quick) { emptyFrame(app); yield; yield* writeAll(app, app.warmer.pending(app.engine.scene, false), IN_FLIGHT, () => part(1, 1, 'Ground, trees and rocks')); }
     } },
   ];
 }
@@ -96,13 +99,11 @@ function monsterStep(app: App): Step {
   } };
 }
 
-function lastSteps(app: App, shaders = 4500): Step[] {
+function lastSteps(app: App, shaders = 2200): Step[] {
   return [
     { id: 'shaders', cost: shaders, label: 'Painting the world', *run() {
       if (app.quick) return;
-      app.sleeper.frame(false); // before the veil, which works through the same layers
-      const restore = veil(app);
-      try { app.prime(); app.engine.render(); } finally { restore(); } // an empty frame: the lens itself, and the state the scene is drawn with
+      emptyFrame(app);
       yield;
       const list = app.warmer.pending(app.engine.scene, false);
       const text = visited.yes ? 'Preparing materials for your graphics card' : 'Preparing materials for your graphics card. The first visit takes longest';
@@ -124,6 +125,12 @@ function veil(app: App): () => void {
   const was: [THREE.Object3D, number][] = [];
   app.engine.scene.traverse((o) => { if ((o as Drawn).material) { was.push([o, o.layers.mask]); o.layers.mask = 0; } });
   return () => { for (const [o, m] of was) o.layers.mask = m; };
+}
+/** draw nothing once: builds the lens itself, and tells the warmer in what state the scene is really drawn (render/warm.ts) */
+function emptyFrame(app: App): void {
+  app.sleeper.frame(false); // before the veil, which works through the same layers
+  const restore = veil(app);
+  try { app.prime(); app.engine.render(); } finally { restore(); }
 }
 /** draw the scene a few objects more at a time, so shapes, shadows and uploads are not all paid for in one frame */
 function* unveil(app: App): Generator<unknown, void> {
@@ -175,6 +182,7 @@ export function afterTitle(app: App): void {
   void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); });
   jobs.add('militia knight', () => app.militia.loadKnight(), { priority: PRI.normal });
   if (!app.quick) {
+    trimSpells(app.engine.fx);
     warmHidden(app);
     spellShaders(app);
     jobs.add('portrait lens', () => app.warmCloseUps(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });
@@ -200,17 +208,26 @@ function spellShaders(app: App): void {
   const rs = app.engine.fx as unknown as { compile?: (roots: THREE.Object3D[]) => Promise<void> } | null;
   if (!rs) return;
   if (app.engine.post) rs.compile = async (roots) => {
-    // out of sight until they are ready, or the next frame would build all 276 of them at once
+    // out of sight until they are ready, or the next frame would build all of them at once
     const shown: THREE.Object3D[] = [], list = roots.flatMap((q) => app.warmer.pending(q, false));
     for (const q of roots) q.traverse((o) => { if ((o as Drawn).material && o.visible) { shown.push(o); o.visible = false; } });
     await Promise.all(list.map((o) => jobs.add('shader: spells', () => app.warmer.warm(o), { priority: PRI.idle, when: 'calm' }).done));
     for (const o of shown) o.visible = true; // rollshade puts them away itself, before the next frame
   };
-  jobs.add('spell shaders', () => app.fx.prewarm(), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+  jobs.add('spell shaders', () => prewarmSpells(rs, SPELL_BAR), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
 }
 
+const meteors = new Set<string>();
+function meteorShaders(app: App): void {
+  // a tower that calls meteors needs a few more spell meshes, by its element
+  if (app.engine.fx && !app.quick) for (const r of app.game.run.blueprints) if ((r.delivery === 'meteor' || (r.when !== 'none' && r.what === 'meteor')) && !meteors.has(r.element)) {
+    meteors.add(r.element);
+    jobs.add(`shaders of a ${r.element} meteor`, () => prewarmSpells(app.engine.fx, METEOR(r.element)), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+  }
+}
 /** the level-1 look of the blueprints in hand, so the first ghost under the cursor does not stall */
 export function blueprints(app: App): void {
+  meteorShaders(app);
   for (const r of app.game.run.blueprints) jobs.add('tower design', () => { designTower(r, 1); }, { priority: PRI.soon, when: 'calm' });
 }
 
@@ -221,6 +238,7 @@ export function planAhead(app: App): void {
   if (!r) return;
   if (planned !== r.plan) {
     planned = r.plan;
+    meteorShaders(app);
     for (const t of kindsOf(app, 0)) wantKind(app, t, PRI.now);
     // bosses, splitters and shamans call in others that are not in any plan
     for (const t of [ENEMY_INDEX.goblin, ...(r.plan.boss ? [ENEMY_INDEX.wraith] : [])]) wantKind(app, t, PRI.soon);
