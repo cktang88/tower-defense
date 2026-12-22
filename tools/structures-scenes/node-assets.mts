@@ -9,7 +9,7 @@ import type * as T from 'three/webgpu';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 export async function useNodeAssets(THREE: typeof T) {
-  const { setKitFetch, loadKit } = await import('../../src/render/structures/kit.ts');
+  const { setKitFetch, loadKit, KIT_IDS } = await import('../../src/render/structures/kit.ts');
   const { setDetailTexture } = await import('../../src/render/structures/materials.ts');
   setKitFetch(async (p) => { const b = fs.readFileSync(path.join(ROOT, 'public', p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
   const src = path.join(ROOT, 'public/assets/textures/structures/detail.webp');
@@ -20,7 +20,7 @@ export async function useNodeAssets(THREE: typeof T) {
   tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   setDetailTexture(tex);
-  await loadKit();
+  await loadKit(KIT_IDS);
 }
 
 /** Lit stage like the game's: hemisphere + warm sun, dark ground. */

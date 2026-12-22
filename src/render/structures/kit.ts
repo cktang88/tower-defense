@@ -11,6 +11,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { T, type GeoBuilder } from './geo';
+import { fetchBytes as download } from '../../load/net';
+import { runAsync } from '../../perf/scheduler';
 
 export const KIT_IDS = [
   'castle', 'tower_a', 'tower_b', 'tower_base', 'tower_catapult', 'blacksmith', 'mine', 'barracks', 'church', 'archery', 'well', 'windmill',
@@ -26,11 +28,22 @@ export const KIT_IDS = [
 ] as const;
 export type KitId = (typeof KIT_IDS)[number];
 
+/** Pieces the fortress and the hero are made of: needed before the title screen shows. */
+export const KIT_WORLD: readonly KitId[] = ['barrel', 'crate', 'weaponrack', 'stone_pile', 'rock_a', 'rock_b', 'rock_c', 'd_wall', 'd_wall_half', 'd_rubble', 'd_rubble_half', 'd_keg'];
+/** Pieces towers, forges and palisades use: needed before the player can build. */
+export const KIT_BUILD: readonly KitId[] = [
+  'tower_b', 'tower_base', 'blacksmith', 'mine', 'scaffolding', 'boulder', 'flag', 'd_torch', 'd_chest', 'h_shrine', 'h_crypt', 'h_arch_gate', 'h_pillar', 'h_lantern', 'h_post_skull', 'h_fence',
+  'k_ballista', 'k_sq_base', 'k_sq_mid', 'k_sq_mid_win', 'k_sq_mid_door', 'k_sq_top',
+];
+/* The rest of KIT_IDS is drawn by nothing in the game (tests/loading.test.ts checks), so it is never downloaded. */
+
 export interface KitPiece { geo: THREE.BufferGeometry; box: THREE.Box3; size: THREE.Vector3 }
 
 const pieces = new Map<string, KitPiece>();
 let version = 0;
 let loading: Promise<void> | null = null;
+let worldVersion = 0;
+let managed = false;
 let baseOverride: string | null = null;
 /** Override the asset base URL (pages that don't live at the site root, e.g. tools/). */
 export function setKitBase(url: string) { baseOverride = url; }
@@ -40,7 +53,9 @@ export function setKitFetch(fn: (path: string) => Promise<ArrayBuffer>) { fetchB
 
 /** Bumps when kit pieces become available (designs cache on it). */
 export function kitVersion() { return version; }
-export function kitReady() { return pieces.size > 0; }
+/** the same for the pieces the fortress uses, so the arrival of the others does not rebuild it */
+export function kitWorldVersion() { return worldVersion; }
+export function kitReady() { return version > 0; }
 export function kit(id: KitId): KitPiece | null { return pieces.get(id) ?? null; }
 
 type Img = { width: number; height: number };
@@ -144,7 +159,7 @@ export function loadUnit(id: string) {
   if (!p) {
     const loader = new GLTFLoader();
     const path = `assets/models/units/${id}.glb`;
-    p = (fetchBytes ? fetchBytes(path).then((buf) => loader.parseAsync(buf, '')) : loader.loadAsync(assetUrl(path)))
+    p = (fetchBytes ? fetchBytes(path) : download(assetUrl(path))).then((buf) => loader.parseAsync(buf, ''))
       .then((g) => ({ scene: g.scene, clips: g.animations }))
       .catch((e) => { console.warn('[unit] failed', id, e); return null; });
     units.set(id, p);
@@ -152,23 +167,30 @@ export function loadUnit(id: string) {
   return p;
 }
 
-/** Start loading every kit piece (idempotent). Resolves when all are in (failures are skipped). */
-export function loadKit(): Promise<void> {
-  if (loading) return loading;
-  const loader = new GLTFLoader();
-  const get = (id: string) => {
+/** One piece: download, parse, flatten. Its slices are a few milliseconds each. */
+export function* kitPieceJob(id: KitId): Generator<unknown, void, any> {
+  if (pieces.has(id)) return;
+  try {
     const path = `assets/models/structures/${id}.glb`;
-    return fetchBytes ? fetchBytes(path).then((buf) => loader.parseAsync(buf, '')) : loader.loadAsync(assetUrl(path));
-  };
-  loading = Promise.all(KIT_IDS.map((id) => get(id).then((gltf) => {
+    const buf: ArrayBuffer = yield fetchBytes ? fetchBytes(path) : download(assetUrl(path));
+    const gltf: { scene: THREE.Group } = yield new GLTFLoader().parseAsync(buf, '');
     const geo = flatten(gltf.scene);
+    yield;
     if (STONEIFY.test(id)) stoneify(geo);
     const box = geo.boundingBox!.clone();
     pieces.set(id, { geo, box, size: box.getSize(new THREE.Vector3()) });
-  }).catch((e) => { console.warn('[kit] failed', id, e); }))).then(() => {
-    version++;
-  });
-  return loading;
+  } catch (e) { console.warn('[kit] failed', id, e); }
+}
+/** Tell the renderers that a set of pieces is in (they rebuild what was drawn with stand-ins). */
+export function kitArrived(set: 'world' | 'build') { version++; if (set === 'world') worldVersion++; }
+
+/** The game loads the kit itself, in steps (src/load): the renderers' own requests then do nothing. */
+export function manageKit() { managed = true; }
+
+/** Start loading every kit piece the game draws (idempotent). Resolves when all are in (failures are skipped). */
+export function loadKit(ids: readonly KitId[] = [...KIT_WORLD, ...KIT_BUILD]): Promise<void> {
+  if (managed) return Promise.resolve();
+  return (loading ??= Promise.all(ids.map((id) => runAsync(kitPieceJob(id)))).then(() => kitArrived('world')));
 }
 
 /** Merge kit piece `id` into builder `b`, base on y, centred on (x, z), yaw `ry`; scaled so its height is

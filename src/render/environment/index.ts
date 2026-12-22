@@ -1,26 +1,41 @@
 // Battlefield environment: terrain, gorge + abyss, bridges, roads, props, portals, sky, lights and fog.
 // Usage: const env = buildEnvironment(engine, map); scene already contains env.group; call env.update(dt, t).
+// The game builds it in slices (environmentJob) and calls env.enter() when it is ready to be seen. Only the biome being
+// played exists; env.prepareJob() builds the next act's beside it, and setBiome() then swaps them in one frame.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { BiomeId, MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
-import { computeLayout } from './layout';
-import { buildTerrainGeometry, buildSkirtGeometry, buildTerrainMaterial, fillRoadMask } from './terrain';
-import { buildSky } from './sky';
+import { layoutJob, type Layout } from './layout';
+import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, fillRoadMask } from './terrain';
+import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
-import { buildBridgesGeometry } from './bridges';
+import { bridgesJob } from './bridges';
 import { propMaterial } from './propMat';
 import { layElementsOnDeck } from '../elements/ground';
 import { applyBridgeDamage } from './bridgeDamage';
-import { buildProps } from './props';
+import { propsJob } from './props';
 import { buildPortals } from './portals';
 import { envTime } from './tsl';
+import { trackSurfaces, releaseSurfaces, surfaceTextures } from './surfaces';
+import { runNow } from '../../perf/scheduler';
 
 export interface EnvironmentHandle {
   group: THREE.Group;
   terrain: THREE.Mesh; // raycast target for tower placement
   update(dt: number, time: number): void;
-  setBiome(b: BiomeId): void; // runtime switch (rebuilds the environment)
+  setBiome(b: BiomeId): void; // runtime switch: swaps in the prepared world, or builds it on the spot
+  readonly biome: BiomeId;
+  /** the biome built and waiting beside the one on screen */
+  readonly prepared: BiomeId | null;
+  /** build another biome of this map in slices, without showing it */
+  prepareJob(b: BiomeId): Generator<unknown, void, any>;
+  /** what a warm-up has to draw or upload before a world is shown: the prepared one, else the one on screen */
+  warmables(): { objects: THREE.Object3D[]; textures: THREE.Texture[] };
+  /** put a world made by environmentJob into the scene */
+  enter(): void;
+  /** take it out and free its geometry, shaders and pictures (pictures `next` also uses are kept) */
+  leave(next?: EnvironmentHandle): void;
   spawnPortals: THREE.Vector3[]; // one per map path spawn, for the game to attach effects
   /** extra: hide decorative props (trees, rocks, ruins, grass...) within r metres, e.g. under a new tower */
   clearArea(x: number, z: number, r: number): void;
@@ -40,11 +55,21 @@ interface Built {
   setBridgeState: (i: number, broken: number, crack: number) => void;
   setShadowFocus: (x: number, z: number, r: number) => void;
   dispose: () => void;
+  activate: () => void;
+  files: Set<string>;
 }
 
-function build(engine: Engine, map: MapData): Built {
+/** what every biome of one map shares */
+interface Shared { L: Layout; tGeo: THREE.BufferGeometry }
+function* sharedJob(map: MapData): Generator<void, Shared> {
+  const L = yield* layoutJob(map);
+  const tGeo = buildTerrainGeometry(L);
+  fillRoadMask(tGeo, map);
+  return { L, tGeo };
+}
+
+function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator<void, Omit<Built, 'files'>> {
   const S = BIOMES[map.biome] || BIOMES.barrows;
-  const L = computeLayout(map);
   const objects: THREE.Object3D[] = [];
   const disposers: (() => void)[] = [];
   const updaters: ((dt: number, t: number) => void)[] = [];
@@ -52,30 +77,32 @@ function build(engine: Engine, map: MapData): Built {
   const simState: [number, number][] = [];
 
   // terrain
-  const tGeo = buildTerrainGeometry(L);
-  fillRoadMask(tGeo, map);
+  yield;
   const tMat = buildTerrainMaterial(S, map.seed, L.hubs);
   const terrain = new THREE.Mesh(tGeo, tMat);
   terrain.name = 'terrain';
   terrain.receiveShadow = true;
   terrain.castShadow = true;
   objects.push(terrain);
-  const skirt = new THREE.Mesh(buildSkirtGeometry(L, map, S), tMat);
+  yield;
+  const skirt = new THREE.Mesh(yield* skirtJob(L, map, S), tMat);
   skirt.name = 'terrain-skirt';
   skirt.receiveShadow = true;
   objects.push(skirt);
-  disposers.push(() => { tGeo.dispose(); skirt.geometry.dispose(); tMat.dispose(); });
+  disposers.push(() => { skirt.geometry.dispose(); tMat.dispose(); });
 
   // gorge
+  yield;
   const chasm = buildChasm(L, map, S);
   objects.push(...chasm.objects);
   disposers.push(() => chasm.dispose());
 
+  yield;
   // bridges
   // dressed stone (bridges, spawn gates): modelled colours carry a triplanar rock scan, no flat 'box' faces
   const stoneScan = { id: 'Rock023' as const, size: 1.8, contrast: 0.75 };
   const stoneMat = propMaterial(S, { grain: 1, coverage: 0.35, scan: stoneScan }); // light dusting: full snow caps read as white boxes from above
-  const bridges = buildBridgesGeometry(L, S, map.seed);
+  const bridges = yield* bridgesJob(L, S, map.seed);
   const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8, scan: stoneScan });
   const damage = applyBridgeDamage(bridgeMat, S);
   layElementsOnDeck(bridgeMat);
@@ -86,30 +113,43 @@ function build(engine: Engine, map: MapData): Built {
   disposers.push(() => { bridges.geo.dispose(); stoneMat.dispose(); bridgeMat.dispose(); });
 
   // spawn gates (3 real lights) + props (remaining light budget)
+  yield;
   const portals = buildPortals(L, map, S);
   const gateMesh = new THREE.Mesh(portals.stoneGeo, stoneMat);
   gateMesh.name = 'portal-gates';
   gateMesh.castShadow = gateMesh.receiveShadow = true;
-  objects.push(gateMesh, ...portals.objects, ...portals.lights);
+  objects.push(gateMesh, ...portals.objects);
   disposers.push(() => portals.dispose());
   const shadows = engine.renderer.shadowMap.enabled;
-  const props = buildProps(L, map, S, bridges.lanterns, shadows, Math.max(0, 8 - portals.lights.length));
+  yield;
+  const props = yield* propsJob(L, map, S, bridges.lanterns, shadows, Math.max(0, LAMPS - portals.lights.length));
   objects.push(...props.objects);
   disposers.push(() => props.dispose());
   updaters.push((dt, t) => props.update(dt, t));
   clearers.push((x, z, r) => props.clearArea(x, z, r));
 
+  yield;
   // sky, lights, fog
   const sky = buildSky(engine, S);
   objects.push(sky.group);
   disposers.push(() => sky.dispose());
   updaters.push(() => sky.update(engine.camera));
 
+  // the scene's lamp slots play this world's gates and braziers
+  const lamps = [...portals.lights, ...props.lights];
+  const place = () => sky.lights.forEach((slot, i) => {
+    const l = lamps[i];
+    if (!l) { slot.intensity = 0; return; }
+    slot.position.copy(l.position); slot.color.copy(l.color); slot.distance = l.distance; slot.decay = l.decay; slot.intensity = l.intensity;
+  });
+  updaters.push(() => sky.lights.forEach((slot, i) => { slot.intensity = lamps[i]?.intensity ?? 0; }));
+
   const spawnPortals = portals.positions;
 
   return {
     objects, terrain, spawnPortals,
     setShadowFocus: sky.setShadowFocus,
+    activate() { sky.activate(); place(); },
     update(dt, t) { for (const u of updaters) u(dt, t); },
     clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },
     setBridgeState: (i, b, c) => {
@@ -126,44 +166,79 @@ function build(engine: Engine, map: MapData): Built {
 }
 
 export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandle {
+  const env = runNow(environmentJob(engine, map));
+  env.enter();
+  return env;
+}
+
+/** The world of `map` in slices. Nothing changes on screen until enter(). */
+export function* environmentJob(engine: Engine, map: MapData): Generator<unknown, EnvironmentHandle, any> {
   const group = new THREE.Group();
   group.name = 'environment';
-  engine.scene.add(group);
-  let cur = build(engine, map);
-  let curBiome: BiomeId = map.biome;
+  const shared = yield* sharedJob(map);
+  const make = function* (biome: BiomeId): Generator<unknown, Built, any> {
+    const files = new Set<string>();
+    return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared), files)), files };
+  };
+  let cur = yield* make(map.biome), curBiome: BiomeId = map.biome;
+  let next: { biome: BiomeId; built: Built } | null = null;
   const cleared: [number, number, number][] = [];
   const bridgeState: [number, number][] = [];
   let shadowFocus: [number, number, number] | null = null;
-  group.add(...cur.objects);
-  const handle: EnvironmentHandle = {
+  // GPU disposal waits: the renderer / post chain may still reference last frame's draws
+  const later = (f: () => void) => { const t = setTimeout(f, 3000) as unknown as { unref?: () => void }; t.unref?.(); };
+  let gone = false;
+  const handle = {
     group,
     terrain: cur.terrain,
     spawnPortals: cur.spawnPortals,
-    update(dt, time) {
+    get biome() { return curBiome; },
+    get prepared() { return next?.biome ?? null; },
+    warmables() { const b = next?.built ?? cur; return { objects: b.objects, textures: surfaceTextures(b.files) }; },
+    enter() { group.add(...cur.objects); engine.scene.add(group); cur.activate(); if (shadowFocus) cur.setShadowFocus(...shadowFocus); },
+    leave(to?: EnvironmentHandle) {
+      gone = true;
+      engine.scene.remove(group);
+      const all = next ? [cur, next.built] : [cur];
+      const keep = (to as unknown as { files?: () => Set<string>[] } | undefined)?.files?.() ?? [];
+      later(() => { for (const b of all) b.dispose(); shared.tGeo.dispose(); });
+      releaseSurfaces(keep);
+    },
+    files: () => (next ? [cur.files, next.built.files] : [cur.files]),
+    update(dt: number, time: number) {
       envTime.value = time;
       cur.update(dt, time);
     },
-    clearArea(x, z, r) {
+    clearArea(x: number, z: number, r: number) {
       cleared.push([x, z, r]);
       cur.clearArea(x, z, r);
     },
-    setBridgeState(i, broken, crack) {
+    setBridgeState(i: number, broken: number, crack: number) {
       bridgeState[i] = [broken, crack];
       cur.setBridgeState(i, broken, crack);
     },
-    setShadowFocus(x, z, r) {
+    setShadowFocus(x: number, z: number, r: number) {
       shadowFocus = [x, z, r];
       cur.setShadowFocus(x, z, r);
     },
-    setBiome(b) {
+    *prepareJob(b: BiomeId): Generator<unknown, void, any> {
+      if (b === curBiome || next?.biome === b) return;
+      if (next) { const old = next.built; next = null; old.dispose(); releaseSurfaces([cur.files]); }
+      const built = yield* make(b);
+      if (gone || b === curBiome) built.dispose(); else next = { biome: b, built };
+    },
+    setBiome(b: BiomeId) {
       if (b === curBiome) return; // main.ts calls this right after building with the same biome
+      const built = next?.biome === b ? next.built : runNow(make(b));
+      const old = [cur, ...(next && next.biome !== b ? [next.built] : [])];
+      next = null;
       curBiome = b;
       group.remove(...cur.objects);
-      // defer GPU disposal: the renderer / post chain may still reference last frame's draws
-      const old = cur;
-      setTimeout(() => old.dispose(), 3000);
-      cur = build(engine, { ...map, biome: b });
+      later(() => { for (const o of old) o.dispose(); });
+      cur = built;
+      releaseSurfaces([cur.files]);
       group.add(...cur.objects);
+      cur.activate();
       handle.terrain = cur.terrain;
       handle.spawnPortals = cur.spawnPortals;
       for (const [x, z, r] of cleared) cur.clearArea(x, z, r);

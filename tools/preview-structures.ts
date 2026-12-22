@@ -144,7 +144,7 @@ async function main() {
     (window as unknown as { __fortress: unknown }).__fortress = fortress;
   }
   // ?kit=1 (any view): wait for the CC0 kit pieces before building
-  if (q.get('kit') === '1' || view === 'kit') await loadKit();
+  if (q.get('kit') === '1' || view === 'kit') await loadKit(KIT_IDS);
   if (view === 'kit') {
     // contact sheet of every kit piece, 8 per row, each scaled to ~4 m
     const b = new GeoBuilder(1);

@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
+import { runNow } from '../../perf/scheduler';
 import type { Layout, Hub } from './layout';
 import type { BiomeStyle } from './biomes';
 import { nz, col, bumpNormal, envTime, ss, type N } from './tsl';
@@ -67,7 +68,9 @@ export function fillRoadMask(g: THREE.BufferGeometry, map: MapData) {
 }
 
 /** Distant mountains beyond the board so the world never ends at the board edge. */
-export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): THREE.BufferGeometry {
+export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): THREE.BufferGeometry { return runNow(skirtJob(L, map, style)); }
+
+export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator<void, THREE.BufferGeometry> {
   const EXT = 460, STEP = 5;
   const n = Math.round((EXT * 2) / STEP) + 1;
   const pos: number[] = [], nor: number[] = [], misc: number[] = [];
@@ -113,8 +116,8 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     return out < 0 ? base - 0.6 : h;
   };
   const H: number[] = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H.push(hfun(-EXT + i * STEP, -EXT + j * STEP));
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  for (let j = 0; j < n; j++) { if (j % 8 === 7) yield; for (let i = 0; i < n; i++) H.push(hfun(-EXT + i * STEP, -EXT + j * STEP)); }
+  for (let j = 0; j < n; j++) { if (j % 24 === 23) yield; for (let i = 0; i < n; i++) {
     const x = -EXT + i * STEP, z = -EXT + j * STEP;
     const h = H[j * n + i];
     pos.push(x, h, z);
@@ -123,7 +126,8 @@ export function buildSkirtGeometry(L: Layout, map: MapData, style: BiomeStyle): 
     const v = new THREE.Vector3(hl - hr, 2 * STEP, hd - hu).normalize();
     nor.push(v.x, v.y, v.z);
     misc.push(0, 60, 0, 0);
-  }
+  } }
+  yield;
   const idx: number[] = [];
   const inner = MAP_HALF - 8;
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
@@ -194,7 +198,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   };
   const SS = SETS[S.id] ?? SETS.barrows;
   const sGround: Surf = surf(...SS.ground), sDirt: Surf = surf(...SS.dirt), sRoad: Surf = surf(...SS.road);
-  const sRock: Surf = surf(...SS.rock), sSnow: Surf = surf(...SS.snow);
+  const sRock: Surf = surf(...SS.rock);
   const camDistE: N = length(cameraPosition.sub(P));
   const ratio = (sf: Surf, c: N, contrast: number | N): N => {
     const m = MEAN[sf.id];
@@ -205,6 +209,8 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const tR = planar(sRoad, xz);
   const tK = triplanar(sRock, P, nrm);
   const hasSnow = S.snow > 0 || S.peakSnow > 0;
+  // the inferno has no snow anywhere: its shader only wants the palette entry, so the picture is not fetched
+  const sSnow: Surf = hasSnow ? surf(...SS.snow) : ({ id: SS.snow[0], size: SS.snow[1] } as Surf);
   const tS = hasSnow ? planar1(sSnow, xz) : { c: vec3(MEAN.Snow006[0], MEAN.Snow006[1], MEAN.Snow006[2]), t: vec2(0, 0), h: float(0.5) };
   // the surroundings stay low-contrast so actors and the road pop; the road keeps its full scan contrast
   // planar (top-down) scans stretch into vertical streaks on steep faces: fade them to flat there

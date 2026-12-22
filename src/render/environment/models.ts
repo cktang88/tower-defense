@@ -2,12 +2,16 @@
 // Geometry only: POSITION, NORMAL and baked AO in COLOR_0; surfaces come from the triplanar rock scan.
 // Every shape is normalised: centred, bottom at y = 0, largest horizontal half-extent = 1.
 import * as THREE from 'three/webgpu';
+import { fetchBytes } from '../../load/net';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type RockShapes = Map<string, THREE.BufferGeometry>;
 
 const URL_ROCKS = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/models/env/rocks.glb`;
 let rocks: Promise<RockShapes> | null = null;
+let loaded: RockShapes | null = null;
+/** the shapes if they are in already */
+export const rockShapesNow = (): RockShapes | null => loaded;
 
 async function parse(buf: ArrayBuffer): Promise<RockShapes> {
   const gltf = await new GLTFLoader().parseAsync(buf, '');
@@ -34,9 +38,9 @@ export function provideRockShapes(buf: ArrayBuffer) {
 export function rockShapes(): Promise<RockShapes> {
   if (!rocks && typeof location === 'undefined') rocks = Promise.resolve(new Map()); // Node tests: procedural stand-ins
   if (!rocks) {
-    rocks = fetch(URL_ROCKS)
-      .then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); })
+    rocks = fetchBytes(URL_ROCKS)
       .then(parse)
+      .then((m) => (loaded = m))
       .catch((e) => { console.warn('env rock shapes failed', e); return new Map() as RockShapes; });
   }
   return rocks;

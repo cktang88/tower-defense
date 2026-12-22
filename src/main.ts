@@ -264,16 +264,18 @@ class App {
 
   buildWorld() {
     const g = this.game;
-    if (this.env) { this.engine.scene.remove(this.env.group); }
-    if (this.fortress) this.engine.scene.remove(this.fortress.group);
-    this.env = buildEnvironment(this.engine, g.map);
+    // built for the biome being played (a saved run may be in a later act), and the old world is freed
+    const old = this.env;
+    this.env = buildEnvironment(this.engine, { ...g.map, biome: g.biome });
+    old?.leave(this.env);
     this.elements.setWorld(g.map);
     { const map = g.map; this.rig.ground = (x, z) => heightAt(map, x, z); }
-    this.env.setBiome(g.biome); this.horde.setBiome(g.biome);
+    this.horde.setBiome(g.biome);
     this.lastBiome = g.biome;
-    this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
-    this.engine.scene.add(this.fortress.group);
-    markInk(this.fortress.group, INK.structure);
+    if (!this.fortress) { // the same one stands in every run
+      this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
+      markInk(this.fortress.group, INK.structure);
+    }
     this.engine.setWorld(g.map, g.biome);
   }
 

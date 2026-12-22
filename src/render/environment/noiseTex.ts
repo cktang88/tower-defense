@@ -6,6 +6,7 @@
 //   B: worley cell id (random per stone)
 //   A: ridged high-frequency fbm (cracks, grain)
 import * as THREE from 'three/webgpu';
+import { runNow } from '../../perf/scheduler';
 
 const SIZE = 512;
 let cached: THREE.DataTexture | null = null;
@@ -40,7 +41,10 @@ function fbmP(x: number, y: number, period: number, oct: number, seed: number, r
   return s / norm;
 }
 
-export function getNoiseTexture(): THREE.DataTexture {
+export function getNoiseTexture(): THREE.DataTexture { return cached ?? runNow(noiseJob()); }
+
+/** Bake the texture in slices of a few rows; the loading screen runs this before anything asks for the texture. */
+export function* noiseJob(): Generator<void, THREE.DataTexture> {
   if (cached) return cached;
   // half-float: 8-bit quantisation shows up as stair-steps in bump derivatives and strata iso-lines
   const data = new Uint16Array(SIZE * SIZE * 4);
@@ -50,7 +54,7 @@ export function getNoiseTexture(): THREE.DataTexture {
   for (let cy = 0; cy < CELLS; cy++) for (let cx = 0; cx < CELLS; cx++) {
     pts.push(cx + 0.15 + hashI(cx, cy, 7) * 0.7, cy + 0.15 + hashI(cx, cy, 9) * 0.7);
   }
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < SIZE; y++) { if (y % 8 === 7) yield; for (let x = 0; x < SIZE; x++) {
     const u = x / SIZE, v = y / SIZE;
     const r = fbmP(u * 8, v * 8, 8, 6, 1);
     const a = fbmP(u * 16, v * 16, 16, 4, 5, true);
@@ -72,7 +76,8 @@ export function getNoiseTexture(): THREE.DataTexture {
     data[i + 1] = h(edge);
     data[i + 2] = h(id);
     data[i + 3] = h(a);
-  }
+  } }
+  if (cached) return cached; // somebody could not wait
   const tex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;

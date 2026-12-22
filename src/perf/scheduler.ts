@@ -170,5 +170,15 @@ export function runNow<T>(g: Generator<unknown, T, any>): T {
   }
 }
 
+/** Run a sliced job from start to end without a frame budget, waiting for its promises (tools, and code without a game loop). */
+export async function runAsync<T>(g: Generator<unknown, T, any>): Promise<T> {
+  let v: unknown, r = g.next();
+  while (!r.done) {
+    if (isPromise(r.value)) { try { v = await r.value; } catch (e) { r = g.throw(e); continue; } } else v = undefined;
+    r = g.next(v);
+  }
+  return r.value;
+}
+
 /** The game's shared queue. */
 export const jobs = new Scheduler(undefined, (name, ms) => perf.add(`job: ${name}`, ms));

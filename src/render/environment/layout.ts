@@ -2,6 +2,7 @@
 import { GRID, CELL, MAP_HALF, CHASM_FLOOR, FORTRESS, LAYOUTS, heightAt, type MapData } from '../../sim/map';
 const LAYOUT_NAME = (m: MapData) => LAYOUTS[m.layout]?.name;
 import { fbm, smoothstep, lerp, clamp } from '../../sim/rng';
+import { runNow } from '../../perf/scheduler';
 
 export interface BridgeSpan {
   x: number; z: number;
@@ -31,7 +32,10 @@ export interface Layout {
   slopeAt: (x: number, z: number) => number; // |grad h|
 }
 
-export function computeLayout(map: MapData): Layout {
+export function computeLayout(map: MapData): Layout { return runNow(layoutJob(map)); }
+
+/** The same in slices. It depends on the map alone, so every biome of a run shares one. */
+export function* layoutJob(map: MapData): Generator<void, Layout> {
   const N = GRID + 1;
   const seed = map.seed;
   const chasmHalfWidth = map.chasmHalfWidth;
@@ -48,6 +52,7 @@ export function computeLayout(map: MapData): Layout {
   for (const p of map.paths) {
     const n = p.pts.length / 2;
     for (let i = 0; i < n; i++) {
+      if (i % 24 === 23) yield;
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
       const R = 30;
       const gx0 = Math.max(0, Math.floor((px - R + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.ceil((px + R + MAP_HALF) / CELL));
@@ -104,6 +109,7 @@ export function computeLayout(map: MapData): Layout {
   // --- render heights: carve the earthen strip under each bridge
   const heights = new Float32Array(map.heights);
   for (const br of bridges) {
+    yield;
     for (let gz = 0; gz <= GRID; gz++) for (let gx = 0; gx <= GRID; gx++) {
       const x = gx * CELL - MAP_HALF, z = gz * CELL - MAP_HALF;
       const rx = x - br.x, rz = z - br.z;
@@ -148,20 +154,23 @@ export function computeLayout(map: MapData): Layout {
     }
     return out;
   };
+  yield;
   const b1 = blur(heights, 3), b2 = blur(heights, 10);
   const cavity = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) cavity[i] = clamp((b1[i] - heights[i]) * 0.6 + (b2[i] - heights[i]) * 0.25, -4, 4);
 
   // --- wetness near the gorge
   const wet = new Float32Array(N * N);
-  for (let gz = 0; gz <= GRID; gz++) for (let gx = 0; gx <= GRID; gx++) {
+  for (let gz = 0; gz <= GRID; gz++) { if (gz % 20 === 0) yield; for (let gx = 0; gx <= GRID; gx++) {
     const x = gx * CELL - MAP_HALF, z = gz * CELL - MAP_HALF;
     if (Math.abs(x) > 99) continue;
     const d = Math.abs(z - map.chasmZ(x)) - chasmHalfWidth(x);
     wet[gz * N + gx] = 1 - smoothstep(-1, 9 + fbm(x * 0.1, z * 0.1, seed + 4) * 6, d);
-  }
+  } }
 
+  yield;
   const hubs = findHubs(map);
+  yield;
   // The Ring: the walled hill top is paved (centre mirrors the 'The Ring' lift in sim/map.ts)
   if (map.layout >= 0 && map.paths.length && LAYOUT_NAME(map) === 'The Ring') hubs.push({ x: 14, z: -30, r: 5.6 });
   const hubsOk = hubs.filter((h) => chasmDepth(h.x, h.z) < 0.01 && Math.abs(h.z - map.chasmZ(h.x)) > chasmHalfWidth(h.x) + h.r);

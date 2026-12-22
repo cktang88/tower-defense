@@ -15,7 +15,8 @@ import {
 } from './geo';
 import { structureMaterial, uTime, newState } from './materials';
 import { SpritePool } from './particles';
-import { loadKit, kitAdd, kitReady, kitVersion, kit, type KitId } from './kit';
+import { loadKit, kitAdd, kitReady, kitWorldVersion, kit, type KitId } from './kit';
+import { runNow } from '../../perf/scheduler';
 import { IRON, IRON_HI, WOOD, WOOD_DK } from './style';
 
 // weathered, desaturated stone: cool grey for the outer works, warmer ochre-grey for the keep
@@ -321,7 +322,10 @@ export interface Fortress {
   gate: THREE.Vector3;
 }
 
-export function buildFortress(engine: Engine, x: number, y: number, z: number): Fortress {
+export function buildFortress(engine: Engine, x: number, y: number, z: number): Fortress { return runNow(fortressJob(engine, x, y, z)); }
+
+/** The same, in slices (perf/scheduler.ts). It is added to the scene by the last one. With the kit already in, the masonry is built once. */
+export function* fortressJob(engine: Engine, x: number, y: number, z: number): Generator<void, Fortress> {
   const group = new THREE.Group();
   group.name = 'fortress';
   group.position.set(x, y, z);
@@ -335,11 +339,12 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   const stage2Beacons: THREE.Vector3[] = []; // beacons that die with the stage-2 collapse
   const chimneys: THREE.Vector3[] = [];
 
-  // The masonry is built twice: procedurally at once, then again from CC0 kit tiles (KayKit dungeon
-  // walls on the curtain and tower faces) when the kit has loaded. Same dimensions, so fire spots,
+  // Without the kit the masonry is built twice: procedurally at once, then again from CC0 kit tiles (KayKit
+  // dungeon walls on the curtain and tower faces) when the kit has loaded. Same dimensions, so fire spots,
   // beacons and chimneys recorded by the first pass stay valid; the rerun's records are dropped.
   let PY = 0;
-  const buildMasonry = () => {
+  const buildMasonry = function* (): Generator<void, void> {
+    yield;
     // ---------------- ground works: courtyard paving, molten channels, rubble apron, road
     for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
       if (Math.abs(i) < 5 && Math.abs(j) < 5) continue; // under the keep
@@ -347,6 +352,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       const shade = b.r();
       b.add(chamferBox(w * 1.05, 0.14, w, 0.05), T(i * 1.05 + (b.r() - 0.5) * 0.05, 0.05 + b.r() * 0.04, j * 1.05, (b.r() - 0.5) * 0.03, (b.r() - 0.5) * 0.06), { c: shade < 0.4 ? 0x5f5a52 : shade < 0.8 ? 0x524e48 : 0x48443e, r: 0.92, j: 0.14 });
     }
+    yield;
     // molten channels from the forges to the keep
     for (const sx of [-1, 1]) {
       for (let k = 0; k < 6; k++) b.add(box(0.28, 0.06, 0.9), T(sx * 5.3, 0.14, -5.0 + k * 0.95), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
@@ -358,6 +364,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       const s = 0.2 + b.r() * 0.5;
       b.add(chamferBox(s * 1.3, s * 0.8, s, 0.06), T(Math.sin(a) * rr, s * 0.25, Math.cos(a) * rr, b.r(), b.r() * 3, b.r()), rubP(0.2 + b.r() * 0.8));
     }
+    yield;
     // impaled stakes on the glacis (grim)
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + 0.1;
@@ -366,6 +373,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       b.add(cone(0.09, 1.3, 4), T(Math.sin(a) * rr, 0.5, Math.cos(a) * rr, Math.cos(a) * 0.55, 0, -Math.sin(a) * 0.55), woodDkP);
     }
 
+    yield;
     // ---------------- curtain walls (gate gap on +z); runs are split where damage happens
     const curtain = (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' | 'breach2' }[]) => {
       b.push(m); B.i1.push(m); B.b1.push(m); B.i2.push(m); B.b2.push(m);
@@ -400,11 +408,16 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     const L = HALF - 1.5;
     // stage 2 blows a breach through the gate-facing curtain beside the left gate tower
     curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6, dmg: 'breach2' }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
+    yield;
     fires.push({ p: v3(-6.0, 1.4, HALF + 1.6), stage: 2, size: 3.5 });
     curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: -1.5 }, { x0: -1.5, x1: L, dmg: 'merlons1' }]);
+    yield;
     curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: 2.0, dmg: 'merlons1' }, { x0: 2.0, x1: L }]);
+    yield;
     curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
+    yield;
     fires.push({ p: v3(-HALF, 1.6, 2.6), stage: 1, size: 5 }, { p: v3(5.8, WALL_H + 1.0, HALF), stage: 1, size: 3 });
+    yield;
     // buttresses on the outer faces of the curtain
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2;
@@ -415,6 +428,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
         buttress(b, T(px, 0, pz, 0, a), WALL_H - 0.6, 1.4, 0.8);
       }
     }
+    yield;
     // long war banners hanging from the curtain parapet
     for (let i = 1; i < 4; i++) {
       const a = i * Math.PI / 2;
@@ -426,6 +440,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     }
     banner(b, T(-6.2, WALL_H + 0.3, HALF + WALL_T / 2 + 0.4), { w: 1.0, h: 3.6, ...bannerOpts });
 
+    yield;
     // ---------------- octagonal flanking towers
     const flankTower = (sx: number, sz: number, mode: 'spire' | 'beacon', dmg: 'collapse2' | 'snap2' | null) => {
       const cx = sx * HALF, cz = sz * HALF;
@@ -531,10 +546,15 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       b.pop();
     };
     flankTower(1, 1, 'beacon', 'collapse2');
+    yield;
     flankTower(-1, 1, 'beacon', 'collapse2');
+    yield;
     flankTower(1, -1, 'spire', null);
+    yield;
     flankTower(-1, -1, 'spire', 'snap2');
+    yield;
 
+    yield;
     // ---------------- gatehouse: twin square towers with pyramid spires, pointed arch, iron-banded doors
     const GZ = HALF;
     const GS = 3.6, GYS = 3.2; // arch span / springing height
@@ -650,6 +670,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       b.add(chamferBox(1.1, 1.3, 0.15, 0.05), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.0), ironP);
       b.add(octa(0.32), T(0, GYS + GS * 0.87 + 1.6, GZ + 2.1, 0, 0, 0, 1, 1.4, 0.3), { c: 0x2a1406, e: 3, ec: HEART });
     }
+    yield;
     // ---------------- cliff approach: the plateau ends ~5 m above the road just past the gate
     // (FORTRESS.h=6 vs road ≈1.1 at local z≈11.5). A buttressed bastion face retains the cliff,
     // a corbelled balcony carries the lowered drawbridge, and twin stair flights run down to the road.
@@ -690,6 +711,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       banner(b, T(sx * 6.4, -0.4, CLIFF + 0.25), { w: 1.1, h: 3.4, ...bannerOpts });
     }
 
+    yield;
     // ---------------- the keep
     const K = 4.2, KH = 15;
     b.add(chamferBox(K * 2 + 1.4, 1.2, K * 2 + 1.4, 0.12), T(0, 0.6, 0), sP(2, true));
@@ -724,6 +746,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       for (const bx of [-K + 0.25, K - 0.25]) buttress(b, T(bx, 1.0, 0), 10.5, 1.3, 0.65, true);
       b.pop();
     }
+    yield;
     // flying buttresses on the flanks: free-standing piers with pinnacles, arched flyers to the keep wall
     for (const sx of [-1, 1]) for (const fz of [-2.4, 2.4]) {
       const px = sx * (K + 3.1);
@@ -745,6 +768,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       }
     }
     b.add(chamferBox(K * 2 + 0.6, 0.4, K * 2 + 0.6, 0.05), T(0, KH + 0.2, 0), sP(1, true));
+    yield;
     // keep top: corbels, parapet, merlons
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2;
@@ -754,6 +778,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       merlons(b, -K - 0.7, K + 0.7, 0.8, 0.2, 1.0);
       b.pop();
     }
+    yield;
     // corner turrets of the keep: corbelled octagonal bartizans with needle spires
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
@@ -777,6 +802,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     }
     fires.push({ p: v3(2.6, KH + 0.9, 2.6), stage: 2, size: 3 });
 
+    yield;
     // ---------------- reactor pedestal on the keep roof
     PY = KH + 0.4;
     b.add(lathe([[2.5, 0], [2.5, 0.4], [2.1, 0.6], [1.8, 1.2], [1.45, 1.4], [1.65, 1.6], [1.25, 1.7], [0.2, 1.7]], 8), T(0, PY, 0, 0, Math.PI / 8), sP(1, true));
@@ -797,6 +823,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       b.pop();
     }
 
+    yield;
     // ---------------- the forges: furnace houses with towering brick chimneys (back of the courtyard)
     for (const sx of [-1, 1]) {
       const fx = sx * 5.4, fz = -6.6;
@@ -846,6 +873,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
       beacons.push(v3(fx, 0.5, fz + 1.4));
     }
 
+    yield;
     // ---------------- courtyard dressing: well, barrels, crates, ore carts, braziers
     for (let i = 0; i < 14; i++) {
       const px = (b.r() < 0.5 ? -1 : 1) * (5.4 + b.r() * 2.4), pz = -2.5 + b.r() * 9;
@@ -870,7 +898,12 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     b.pop();
     for (const [bx, bz] of [[-5.5, 5.2], [5.5, 5.2]] as const) beacons.push(brazier(b, bx, 0.1, bz, 1));
   };
-  buildMasonry();
+  const kitted = kitReady();
+  KIT_ON = kitted;
+  try {
+    // other code never runs with KIT_ON set: it is cleared for the pause between slices
+    for (const g = buildMasonry(); !g.next().done;) { KIT_ON = false; yield; KIT_ON = kitted; }
+  } finally { KIT_ON = false; }
 
   // ---------------- meshes
   const mat = structureMaterial();
@@ -885,15 +918,20 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     group.add(m);
     return m;
   };
+  yield;
   const statics = mk(B.s);
-  const intact1 = mk(B.i1), broken1 = mk(B.b1, false), intact2 = mk(B.i2), broken2 = mk(B.b2, false);
+  yield;
+  const intact1 = mk(B.i1), broken1 = mk(B.b1, false);
+  yield;
+  const intact2 = mk(B.i2), broken2 = mk(B.b2, false);
+  yield;
   /** Rebuild the masonry from kit tiles and swap the geometry of the five masonry meshes in place. */
   const rebuildWithKit = () => {
     const n = [fires.length, beacons.length, stage2Beacons.length, chimneys.length];
     B = { s: mkB(7), i1: mkB(31), b1: mkB(32), i2: mkB(33), b2: mkB(34) };
     b = B.s;
     KIT_ON = true;
-    try { buildMasonry(); } finally { KIT_ON = false; }
+    try { runNow(buildMasonry()); } finally { KIT_ON = false; }
     fires.length = n[0]; beacons.length = n[1]; stage2Beacons.length = n[2]; chimneys.length = n[3];
     for (const [m, g] of [[statics, B.s], [intact1, B.i1], [broken1, B.b1], [intact2, B.i2], [broken2, B.b2]] as const) {
       m.geometry.dispose(); m.geometry = g.build();
@@ -903,7 +941,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
   // ---------------- CC0 kit dressing (KayKit): courtyard props, kit rubble in the breaches and at the
   // collapsed towers. Built once the kit has loaded: three extra meshes (static, stage-1, stage-2).
   void loadKit();
-  let kitV = -1;
+  let kitV = kitted ? kitWorldVersion() : -1;
   let kitMeshes: THREE.Mesh[] = [];
   const dressKit = () => {
     for (const m of kitMeshes) { group.remove(m); m.geometry.dispose(); }
@@ -942,6 +980,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     };
     kitMeshes = [mkK(KS), mkK(K1), mkK(K2)];
   };
+  if (kitted) { dressKit(); yield; }
 
   // ---------------- Foundry Heart (own material: pulse, veins, cracks, damage flicker)
   const uLives = uniform(1);
@@ -1030,7 +1069,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     uDmg.value = dmg;
     st.dmg = Math.min(1, Math.max(0, dmg - 0.3) * 1.6); // scorch + cracks spread over the masonry
     const stage = dmg > 0.67 ? 2 : dmg > 0.34 ? 1 : 0;
-    if (kitReady() && kitVersion() !== kitV) { kitV = kitVersion(); rebuildWithKit(); dressKit(); }
+    if (kitReady() && kitWorldVersion() !== kitV) { kitV = kitWorldVersion(); rebuildWithKit(); dressKit(); }
     if (kitMeshes.length) { kitMeshes[1].visible = stage >= 1; kitMeshes[2].visible = stage >= 2; }
     intact1.visible = stage < 1; broken1.visible = stage >= 1;
     intact2.visible = stage < 2; broken2.visible = stage >= 2;
@@ -1104,7 +1143,7 @@ export function buildFortress(engine: Engine, x: number, y: number, z: number): 
     smoke.update(dt);
   };
   // pre-simulate a few seconds so chimney plumes and beacon fires exist on the first frame
-  for (let k = 0; k <= 140; k++) update(k ? 0.05 : 0, k * 0.05, 1);
+  for (let k = 0; k <= 140; k++) { if (k % 20 === 0) yield; update(k ? 0.05 : 0, k * 0.05, 1); }
   engine.scene.add(group);
   return { group, update, gate };
 }

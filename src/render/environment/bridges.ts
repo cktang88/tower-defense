@@ -3,13 +3,17 @@
 import * as THREE from 'three/webgpu';
 import { CHASM_FLOOR } from '../../sim/map';
 import { mulberry32 } from '../../sim/rng';
+import { runNow } from '../../perf/scheduler';
 import type { Layout, BridgeSpan } from './layout';
 import type { BiomeStyle } from './biomes';
 import { GeoBuilder, hex, mixRGB, scaleRGB, type RGB } from './geo';
 
 export interface LanternSpot { pos: THREE.Vector3 }
 
-export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { geo: THREE.BufferGeometry; lanterns: THREE.Vector3[] } {
+export interface Bridges { geo: THREE.BufferGeometry; lanterns: THREE.Vector3[] }
+export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): Bridges { return runNow(bridgesJob(L, S, seed)); }
+
+export function* bridgesJob(L: Layout, S: BiomeStyle, seed: number): Generator<void, Bridges> {
   const gb = new GeoBuilder();
   const lanterns: THREE.Vector3[] = [];
   const rnd = mulberry32(seed * 7 + 3);
@@ -62,6 +66,7 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
     // rows of varying length, each split into flagstones of varying width (ragged, never a grid);
     // every stone gets its own tone (hash-like jitter between stone / trim / dark, occasional odd stone)
     for (let t = t0, row = 0; t < t1; row++) {
+      if (row % 3 === 2) yield;
       const rl = Math.min(t1 - t, 0.85 + rnd() * 0.75);
       const tc = t + rl / 2, y = br.deckY(tc);
       gb.color = sc(stoneDark);
@@ -108,6 +113,7 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
     }
     for (const [a, b] of spans) {
       const n = Math.max(6, Math.round((b - a) * 1.6));
+      yield;
       for (let i = 0; i < n; i++) {
         const ta = a + ((i + 0.5) / n) * (b - a);
         const ya = archY(ta);
@@ -121,6 +127,7 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
 
     // ---- piers into the abyss, tapered with stepped footings
     for (const pt of pierT) {
+      yield;
       const yTop = archY(pt + pierHalf + 0.2) + 0.2;
       const ground = Math.min(groundAt(pt, 0), CHASM_FLOOR + 1);
       let y = yTop;
@@ -164,6 +171,7 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
     const gapAt = tm + (rnd() - 0.5) * len * 0.5;
     const gapSide = rnd() < 0.5 ? -1 : 1;
     for (const side of [-1, 1]) {
+      yield;
       const s = side * (W + 0.35);
       for (let t = t0 + 0.4; t < t1 - 0.4; t += 1.1) {
         const tc = t + 0.55;
@@ -226,7 +234,9 @@ export function buildBridgesGeometry(L: Layout, S: BiomeStyle, seed: number): { 
     ranges.push([vStart, gb.vertexCount]);
   }
   gb.identity();
+  yield;
   const geo = gb.build();
+  yield;
   // per-vertex (bridge index, normalised position along the span) for damage / collapse in the shader
   const pos = geo.getAttribute('position');
   const ab = new Float32Array(pos.count * 2);

@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, vec2, vec3, float, mix, dot, normalize, abs, pow, mat2 } from 'three/tsl';
 import { nz, ss, type N } from './tsl';
+import { fetchBytes } from '../../load/net';
 
 export type SetId =
   | 'Ground037' | 'Grass004' | 'Ground067' | 'Rock023' | 'PavingStones070'
@@ -26,12 +27,36 @@ export const MEAN: Record<SetId, [number, number, number]> = {
 
 const BASE = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/env/`;
 const cache = new Map<string, THREE.Texture>();
-const pending: Promise<unknown>[] = [];
+let pending: Promise<unknown>[] = [];
+/** files loaded here (not handed over by a tool), which release() may free */
+const owned = new Set<string>();
+/** every file a biome asked for, in order (tests: a run on one biome must not ask for another's) */
+export const surfaceLog: string[] = [];
+/** the files used by the world being built: its builder sets this around each of its slices */
+let user: Set<string> | null = null;
+export function* trackSurfaces<T>(job: Generator<unknown, T, any>, files: Set<string>): Generator<unknown, T, any> {
+  let send: unknown;
+  for (;;) {
+    user = files;
+    let r: IteratorResult<unknown, T>;
+    try { r = job.next(send); } finally { user = null; }
+    if (r.done) return r.value;
+    send = yield r.value;
+  }
+}
+/** Free the pictures no world in `inUse` needs. */
+export function releaseSurfaces(inUse: Set<string>[]) {
+  for (const f of [...owned]) if (!inUse.some((s) => s.has(f))) { cache.get(f)?.dispose(); cache.delete(f); owned.delete(f); }
+}
+/** the loaded pictures of a world, for uploading them ahead of the first draw */
+export const surfaceTextures = (files: Set<string>): THREE.Texture[] => [...files].map((f) => cache.get(f)).filter((t): t is THREE.Texture => !!t);
 
 function load(file: string, srgb: boolean): THREE.Texture {
   const key = file;
+  if (user) user.add(key);
   let t = cache.get(key);
   if (t) return t;
+  surfaceLog.push(file);
   // placeholder: neutral mid value / flat normal until the image arrives (never black)
   const cv = (typeof document !== 'undefined' ? document.createElement('canvas') : {}) as HTMLCanvasElement;
   if (typeof cv.getContext !== 'function' || !cv.getContext('2d')) {
@@ -55,10 +80,12 @@ function load(file: string, srgb: boolean): THREE.Texture {
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   cache.set(key, tex);
-  const p = new THREE.ImageBitmapLoader()
-    .setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-    .loadAsync(BASE + file)
+  owned.add(key);
+  // decoded off the main thread; the flat stand-in above shows until then
+  const p = fetchBytes(BASE + file)
+    .then((buf) => createImageBitmap(new Blob([buf], { type: 'image/webp' }), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
     .then((bmp) => {
+      if (cache.get(key) !== tex) { bmp.close(); return; } // the world that wanted it is gone
       tex.image = bmp;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
@@ -80,7 +107,8 @@ export function provideSurface(file: string, tex: THREE.Texture) {
 
 /** resolves once every surface texture requested so far has loaded */
 export function surfacesReady(): Promise<void> {
-  return Promise.all(pending).then(() => undefined);
+  const p = pending; pending = [];
+  return Promise.all(p).then(() => undefined);
 }
 
 export interface Surf {

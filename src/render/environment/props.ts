@@ -7,11 +7,12 @@ import {
 } from 'three/tsl';
 import { FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
+import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
 import type { BiomeStyle } from './biomes';
 import { propMaterial } from './propMat';
-import { rockShapes, type RockShapes } from './models';
+import { rockShapes, rockShapesNow, type RockShapes } from './models';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as G from './propGeo';
 import { col, envTime, ss, nz, type N } from './tsl';
@@ -28,7 +29,10 @@ export interface PropsResult {
 interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number }
 
 
-export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): PropsResult {
+export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): PropsResult { return runNow(propsJob(L, map, S, lanterns, shadows, MAX_LIGHTS)); }
+
+/** The same in slices: a family of props, or a few hundred tries at placing one, at a time. */
+export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): Generator<void, PropsResult> {
   const seed = map.seed;
   const rnd = mulberry32(seed * 131 + 17);
   const objects: THREE.Object3D[] = [];
@@ -109,9 +113,10 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
 
   // merge two variant geometries into one for a single draw call (instances pick via rotation only)
   const density = (x: number, z: number, s: number, o: number) => fbm(x * s, z * s, seed + o, 3);
-  const pickN = (n: number, tries: number, accept: (x: number, z: number) => Inst | null, r: number) => {
+  const pickN = function* (n: number, tries: number, accept: (x: number, z: number) => Inst | null, r: number): Generator<void, Inst[]> {
     const out: Inst[] = [];
     for (let i = 0; i < tries && out.length < n; i++) {
+      if (i % 600 === 599) yield;
       const x = (rnd() * 2 - 1) * MAP_HALF, z = (rnd() * 2 - 1) * MAP_HALF;
       if (!free(x, z, r)) continue;
       const p = accept(x, z);
@@ -128,6 +133,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const n = p.pts.length / 2;
     let lastBrazier = -30, side = 1;
     for (let i = 2; i < n - 2; i++) {
+      if (i % 40 === 39) yield;
       const x = p.pts[i * 2], z = p.pts[i * 2 + 1];
       const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1];
       const tl = Math.hypot(tx, tz) || 1;
@@ -176,8 +182,11 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   // on snow the kerb stones keep only a dusting so they line the packed road crisply
   const matEdge = S.snow > 0 ? propMaterial(S, { grain: 1, instanced: true, coverage: 0.25 }) : matStone;
   if (matEdge !== matStone) mats.push(matEdge);
+  yield;
   addFamily('edge-stones', G.edgeStoneGeo(S, seed), matEdge, edges, false);
+  yield;
   addFamily('fences', G.fenceGeo(S, seed + 1), matWood, fences);
+  yield;
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 
   // ---------- ruins, standing stones, graves (clustered landmarks)
@@ -223,9 +232,13 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     occupied.push({ x: c.x, z: c.z, r: 3 });
     graves.push(at(c.x, c.z, 0.9 + rnd() * 0.3, { ry: rnd() * 0.6 }));
   }
+  yield;
   addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
+  yield;
   addFamily('pillars', G.pillarGeo(S, seed + 31), matStone, pillars);
+  yield;
   addFamily('standing-stones', G.standingStoneGeo(S, seed + 32), matStone, stones);
+  yield;
   addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
 
   // ---------- trees
@@ -240,20 +253,31 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     return at(x, z, 0.62 + rnd() * 0.3 + edge * 0.08, { tilt: (rnd() - 0.5) * 0.08 });
   };
   if (S.id === 'barrows') {
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(300, 30000, treeAccept(10), 1.8));
-    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, pickN(70, 9000, treeAccept(9), 2.6));
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : treeAccept(6.5)(x, z)), 1.0));
+    yield;
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(300, 30000, treeAccept(10), 1.8));
+    yield;
+    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, yield* pickN(70, 9000, treeAccept(9), 2.6));
+    yield;
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8), 2.2));
+    yield;
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : treeAccept(6.5)(x, z)), 1.0));
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, pickN(420, 30000, treeAccept(10), 1.8));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(70, 5000, treeAccept(8), 2.0));
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, pickN(40, 5000, treeAccept(8), 2.2));
-    addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
+    yield;
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(420, 30000, treeAccept(10), 1.8));
+    yield;
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 5000, treeAccept(8), 2.0));
+    yield;
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8), 2.2));
+    yield;
+    addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, yield* pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
-    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matCharred, pickN(140, 14000, treeAccept(8), 2.2));
-    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, pickN(90, 6000, treeAccept(8), 2.0));
+    yield;
+    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matCharred, yield* pickN(140, 14000, treeAccept(8), 2.2));
+    yield;
+    addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, yield* pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
+    yield;
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 6000, treeAccept(8), 2.0));
   }
 
   // ---------- rocks
@@ -269,7 +293,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
   const scanned = (name: string, list: Inst[], seedOff: number, cluster: boolean, build: (sh: RockShapes) => THREE.BufferGeometry | null) => {
     const mesh = addFamily(name, G.boulderGeo(S, seed + seedOff, cluster), matRock, list);
     if (!mesh) return;
-    rockShapes().then((sh) => {
+    const use = (sh: RockShapes) => {
       if (disposed || !sh.size) return;
       const g = build(sh);
       if (!g) return;
@@ -278,7 +302,9 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       geos.push(g);
       old.dispose();
       mesh.computeBoundingSphere();
-    });
+    };
+    const now = rockShapesNow();
+    if (now) use(now); else void rockShapes().then(use);
   };
   // bake a variant: scale to the procedural blob's footprint and sink the base into the ground
   const shape = (sh: RockShapes, id: string, sx: number, sy: number, dx = 0, dz = 0, ry = 0, sink = 0.18) => {
@@ -289,13 +315,15 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     return g;
   };
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
-  const boulderList = pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
-  BOULDERS.forEach((id, j) => {
+  const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
+  for (const [j, id] of BOULDERS.entries()) {
+    yield;
     const sub = boulderList.filter((_, i) => i % BOULDERS.length === j);
     scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
-  });
-  const clusterList = pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5);
+  }
+  const clusterList = yield* pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5);
   for (let j = 0; j < 3; j++) {
+    yield;
     scanned(`rock-clusters-${j}`, clusterList.filter((_, i) => i % 3 === j), 21 + j * 7, true, (sh) => {
       const r = mulberry32(seed * 7 + j);
       const ids = ['mossy_1', 'mossy_2', 'mossy_3', 'mossy_5', 'mossy_6', 'rock09', 'stone', 'rock07', 'boulder'];
@@ -328,6 +356,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
 
     }
   }
+  yield;
   addFamily('gorge-spikes', G.spikeGeo(S, seed + 22, 'rock'), matStone, spikes);
 
   // ---------- grass tufts (lots, tiny, swaying)
@@ -337,6 +366,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const colors: number[] = [];
     const ca = new THREE.Color(S.tuftA), cb = new THREE.Color(S.tuftB), tmp = new THREE.Color();
     for (let i = 0; i < want * 3 && list.length < want; i++) {
+      if (i % 2000 === 1999) yield;
       const x = (rnd() * 2 - 1) * (MAP_HALF - 3), z = (rnd() * 2 - 1) * (MAP_HALF - 3);
       if (L.roadDistAt(x, z) < 3.4 || fortressDist(x, z) < FORTRESS.r || nearChasm(x, z, 0.5) || L.slopeAt(x, z) > 0.55) continue;
       const g = density(x, z, 0.06, 41);
@@ -359,6 +389,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
     const wv: N = sin(envTime.mul(2.6).add(ph)).mul(gust).add(sin(envTime.mul(5.1).add(ph.mul(2.3))).mul(0.2));
     m.positionNode = p.add(vec3(wv.mul(0.16), 0, wv.mul(0.08)).mul(sw.mul(sw)));
     mats.push(m);
+    yield;
     const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);
     if (mesh) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
@@ -452,8 +483,7 @@ export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THR
       const l = new THREE.PointLight(S.torch, 26 * c.w, 16, 1.6);
       l.position.copy(c.p).add(new THREE.Vector3(0, 0.5, 0));
       l.castShadow = false;
-      lights.push(l);
-      objects.push(l);
+      lights.push(l); // a description: the scene's lamp slots (sky.ts) take its place, colour and flicker
     }
   }
 

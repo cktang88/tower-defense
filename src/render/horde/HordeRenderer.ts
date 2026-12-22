@@ -8,9 +8,10 @@ import { FORTRESS } from '../../sim/map';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
-import { loadHordeModels, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
-import { HordeAnimator, loadHordeAnim, type AnimManifest, type LoadedAnim } from './anim';
+import { loadHordeModels, parseHordeGlb, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
+import { HordeAnimator, loadHordeAnim, makeAnimTexture, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
+import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
 import { crowd } from './crowd';
 import type { UnitSink } from '../elements/units';
@@ -72,7 +73,7 @@ export class HordeRenderer {
   /** true once the CC0 character models + baked animation are loaded (procedural meshes until then) */
   skinned = false;
   /** per-type LOD pools of the skinned path: skin[t][0] near, skin[t][1] far */
-  private skin: InstPool[][] = [];
+  private skin: InstPool[][] = ENEMY_TYPES.map(() => []);
   /** textured close-up models by type: null while loading or unavailable (setCloseUp) */
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
   private skinGeo: THREE.BufferGeometry[] = []; private skinH: number[] = []; private skinJ: string[][] = [];
@@ -89,7 +90,9 @@ export class HordeRenderer {
   readonly lodCount = [0, 0];
   /** last frame: ms spent in the animation state machine */
   animMs = 0;
+  /** procedural stand-in bodies made so far, and the one of each type */
   private bodies: InstPool[] = [];
+  private bodyOf: (InstPool | undefined)[] = [];
   private models: ModelDef[] = [];
   private shield: InstPool;
   private mound: InstPool;
@@ -124,22 +127,14 @@ export class HordeRenderer {
   /** types drawn with their sculpted, mocap-skinned model; the rest keep the procedural mesh in the same horde */
   sculptKinds: Set<string>;
 
-  constructor(private engine: Engine, opts: { assets?: boolean; sculpt?: Iterable<string> } = {}) {
+  constructor(private engine: Engine, opts: { assets?: boolean; sculpt?: Iterable<string>; /** build and load nothing until kindJob() or the first foe of a type asks */ lazy?: boolean } = {}) {
     this.sculptKinds = new Set(opts.sculpt ?? SCULPT_DEFAULT);
     this.group.name = 'horde';
     const shadows = (this.shadows = engine.quality !== 'low');
     for (let t = 0; t < MODEL_COUNT; t++) {
-      const m = getModel(t);
-      this.models.push(m);
-      const pool = new InstPool(m.geom, BODY_ATTRS, makeTypeMaterial({ spec: m.spec, height: m.height }), t === 7 ? 4 : 256);
-      pool.mesh.castShadow = shadows;
-      pool.mesh.receiveShadow = shadows;
-      pool.mesh.name = `horde-${ENEMY_TYPES[t]?.kind ?? t}`;
-      if (m.spec.ghost) pool.mesh.renderOrder = 2;
-      this.bodies.push(pool);
-      this.group.add(pool.mesh);
       this.isBig.push(BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
       this.isHeavy.push((ENEMY_TYPES[t]?.mass ?? 0) >= 8 || BIG_TYPES.has(ENEMY_TYPES[t]?.kind ?? ''));
+      if (!opts.lazy) this.standIn(t);
     }
     for (let i = 0; i < MAX_ENEMIES; i++) {
       const hs = (this.seed[i] = hash(i)), h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
@@ -161,7 +156,7 @@ export class HordeRenderer {
     this.dust.mesh.renderOrder = 1;
     for (const p of [this.blobs, this.mound, this.shield, this.bars, this.dust, this.status.pool]) this.group.add(p.mesh);
     engine.scene.add(this.group);
-    if (opts.assets !== false && typeof fetch === 'function') {
+    if (opts.assets !== false && !opts.lazy && typeof fetch === 'function') {
       const kinds = ENEMY_TYPES.map((d) => d.kind).filter((k) => this.sculptKinds.has(k));
       if (kinds.length) Promise.all([loadHordeModels(kinds), loadHordeAnim()])
         .then(([models, anim]) => this.useAssets(models, anim))
@@ -169,45 +164,98 @@ export class HordeRenderer {
     }
   }
 
+  /** the procedural mesh of a type: drawn until its sculpted model is in, or for good if that can't be had */
+  private standIn(t: number): InstPool {
+    const m = this.model(t);
+    const pool = new InstPool(m.geom, BODY_ATTRS, makeTypeMaterial({ spec: m.spec, height: m.height }), t === 7 ? 4 : 256);
+    pool.mesh.castShadow = this.shadows;
+    pool.mesh.receiveShadow = this.shadows;
+    pool.mesh.name = `horde-${ENEMY_TYPES[t]?.kind ?? t}`;
+    pool.mesh.visible = false;
+    if (m.spec.ghost) pool.mesh.renderOrder = 2;
+    this.bodies.push(pool); this.bodyOf[t] = pool;
+    this.group.add(pool.mesh);
+    return pool;
+  }
+  private model(t: number): ModelDef { return (this.models[t] ??= getModel(t)); }
+
   /** Switch to the CC0 character models (tools/horde/bake-models.mjs) driven by the baked animation. */
   useAssets(models: Record<string, HordeModel>, anim: LoadedAnim): void {
+    this.useManifest(anim.manifest);
+    ENEMY_TYPES.forEach((d, t) => { const md = models[d.kind]; if (md && this.sculptKinds.has(d.kind)) this.useKind(t, md, anim.textures[animSourceFor(anim.manifest.types, d.kind)]); });
+  }
+
+  /** the timing tables of every type's clips; the clips themselves come with useKind() */
+  useManifest(manifest: AnimManifest): void {
     const types: AnimManifest['types'] = {};
-    const tex: THREE.Texture[] = [];
-    ENEMY_TYPES.forEach((d, t) => {
-      const src = animSourceFor(anim.manifest.types, d.kind);
-      types[d.kind] = anim.manifest.types[src];
-      tex[t] = anim.textures[src];
-    });
-    this.animator = new HordeAnimator({ ...anim.manifest, types });
-    this.anim = { tex };
-    ENEMY_TYPES.forEach((d, t) => {
-      const md = models[d.kind];
-      if (!md || !this.sculptKinds.has(d.kind)) { this.skin[t] = []; return; } // procedural body for this type
-      const ta = types[d.kind], joint = ta.jointNames?.indexOf('Head') ?? -1;
-      this.heads[t] = joint < 0 ? null : { c: FACE_CENTRE[d.kind], joint, width: ta.width, data: (tex[t].image as { data: Uint16Array }).data, k: d.height / md.height, modelHeight: md.height };
-      // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
-      const spec = { ...this.models[t].spec, headK: 1, weaponK: 1 };
-      const lods = md.lods.map((l, li) => {
-        const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex[t], twoClips: li === 0 }), t === 7 ? 4 : 256);
-        pool.mesh.castShadow = this.shadows && li === 0;
-        pool.mesh.receiveShadow = this.shadows;
-        pool.mesh.name = `horde-${d.kind}-lod${li}`;
-        if (spec.ghost) pool.mesh.renderOrder = 2;
-        this.group.add(pool.mesh);
-        return pool;
-      });
-      this.skin[t] = lods;
-      this.skinGeo[t] = md.lods[md.lods.length - 1].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
-    });
+    for (const d of ENEMY_TYPES) types[d.kind] = manifest.types[animSourceFor(manifest.types, d.kind)];
+    this.animTypes = types;
+    this.animator = new HordeAnimator({ ...manifest, types });
+    this.anim = { tex: [] };
     for (let i = 0; i < MAX_ENEMIES; i++) this.animator.sizeJitter[i] = this.jsc[i];
-    for (let t = 0; t < this.bodies.length; t++) if (this.skin[t]?.length) { this.bodies[t].count = 0; this.bodies[t].commit(); }
+  }
+  private animTypes: AnimManifest['types'] = {};
+
+  /** Draw a type with its sculpted model from now on. */
+  useKind(t: number, md: HordeModel, tex: THREE.Texture): void {
+    if (!this.anim || this.skin[t].length) return;
+    const d = ENEMY_TYPES[t], m = this.model(t);
+    this.anim.tex[t] = tex;
+    const ta = this.animTypes[d.kind], joint = ta.jointNames?.indexOf('Head') ?? -1;
+    this.heads[t] = joint < 0 ? null : { c: FACE_CENTRE[d.kind], joint, width: ta.width, data: (tex.image as { data: Uint16Array }).data, k: d.height / md.height, modelHeight: md.height };
+    // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
+    const spec = { ...m.spec, headK: 1, weaponK: 1 };
+    this.skin[t] = md.lods.map((l, li) => {
+      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0 }), t === 7 ? 4 : 256);
+      pool.mesh.castShadow = this.shadows && li === 0;
+      pool.mesh.receiveShadow = this.shadows;
+      pool.mesh.name = `horde-${d.kind}-lod${li}`;
+      pool.mesh.visible = false;
+      if (spec.ghost) pool.mesh.renderOrder = 2;
+      this.group.add(pool.mesh);
+      return pool;
+    });
+    this.skinGeo[t] = md.lods[md.lods.length - 1].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
+    const body = this.bodyOf[t];
+    if (body) { body.count = 0; body.commit(); }
     this.skinned = true;
+  }
+
+  /** has the sculpted model of a type arrived? */
+  hasKind(t: number): boolean { return this.skin[t].length > 0; }
+  private kindJobs = new Set<number>();
+  private manifest: Promise<AnimManifest> | null = null;
+
+  /**
+   * Load one type in slices: its model and clips, then its shaders (`warm`, when given) before it is first drawn.
+   * Until it has run, foes of that type are drawn with the procedural stand-in. Safe to ask for twice.
+   */
+  *kindJob(t: number, warm?: (mesh: THREE.Mesh) => Promise<unknown>): Generator<unknown, void, any> {
+    if (this.hasKind(t) || this.kindJobs.has(t)) return;
+    const kind = ENEMY_TYPES[t].kind;
+    if (!this.sculptKinds.has(kind)) { if (!this.bodyOf[t]) { const p = this.standIn(t); if (warm) yield warm(p.mesh); } return; }
+    this.kindJobs.add(t);
+    try {
+      const manifest: AnimManifest = yield (this.manifest ??= fetchBytes('./assets/anim/manifest.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as AnimManifest));
+      const src = animSourceFor(manifest.types, kind), ta = manifest.types[src];
+      const [glb, clips]: ArrayBuffer[] = yield Promise.all([fetchBytes(`./assets/models/horde/${kind}.glb`), fetchBytes(`./assets/anim/${ta.bin}`)]);
+      if (!this.animator) { this.useManifest(manifest); yield; }
+      const md = parseHordeGlb(glb, kind);
+      yield;
+      this.model(t);
+      yield;
+      this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
+      if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
+    } catch (e) {
+      this.kindJobs.delete(t); this.manifest = null; // asked again before the next wave that needs it
+      console.warn(`[horde] ${kind}: model unavailable, keeping the stand-in:`, e);
+    }
   }
 
   /** the crowd mesh, animation and size of a kind, for afterimages (render/elements/ghosts.ts) */
   bodySource(t: number): BodySource | null {
     const m = this.models[t];
-    return this.anim && this.skin[t]?.length ? { geom: this.skinGeo[t], tex: this.anim.tex[t], modelHeight: this.skinH[t], height: ENEMY_TYPES[t].height, hover: m.spec.hover, joints: this.skinJ[t] } : null;
+    return m && this.anim && this.skin[t]?.length ? { geom: this.skinGeo[t], tex: this.anim.tex[t], modelHeight: this.skinH[t], height: ENEMY_TYPES[t].height, hover: m.spec.hover, joints: this.skinJ[t] } : null;
   }
 
   /**
@@ -322,8 +370,8 @@ export class HordeRenderer {
         if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
       }
       const t = v.eType[i];
-      const m = this.models[t];
-      if (!m) continue;
+      if (!ENEMY_TYPES[t]) continue;
+      const m = this.model(t);
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
       if (alive) st.step(v, i, dt);
@@ -357,7 +405,7 @@ export class HordeRenderer {
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
-      } else body = this.bodies[t];
+      } else body = this.bodyOf[t] ?? this.standIn(t);
       const k = body.count;
       if (!body.ensure(k)) continue;
       body.count++;
