@@ -54,10 +54,10 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
 
-/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 70 px tall on a 1080-line screen */
-export const LOD2_SIZE_PER_100M = 4.4;
+/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 52 px tall on a 1080-line screen */
+export const LOD2_SIZE_PER_100M = 3.3;
 /** most foes drawn as full, crowd and far meshes at once: about 300,000 triangles however many are on screen */
-const LEVEL_CAP = [16, 80, 400];
+const LEVEL_CAP = [16, 160, 400];
 /** and one quad instead of a mesh below this: about 44 px (impostor.ts) */
 export const QUAD_SIZE_PER_100M = 2.8;
 

@@ -186,7 +186,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
       const base = vcol.mul(S.tone ?? 1).mul(foot).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
       const v = normalize((cameraPosition as N).sub(at)), edge = float(1).sub(saturate(abs(dot(n, v)))).toVar() as N;
       // edge light in the kind's colour, a flash when hit, the affix colour on elites; its own glow stays on
-      const rim = (color(S.rim) as N).mul(pow(edge, 3).mul(S.rimK * 0.55)).mul(hordeRimK as N).add(vec3(1, 0.86, 0.68).mul(pow(edge, 2).mul(1.3)).mul(iSt.x)).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));
+      const rim = (color(S.rim) as N).mul(pow(edge, 4).mul(S.rimK * 0.16)).mul(hordeRimK as N).add(vec3(1, 0.86, 0.68).mul(pow(edge, 2).mul(1.3)).mul(iSt.x)).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));
       lit.assign(mix(crowdLit(base, n).add(rim), vcol, step(0.5, vmat.z)));
     } else normalLocal.assign(n);
     return at;
