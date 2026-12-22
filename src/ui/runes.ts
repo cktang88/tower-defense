@@ -86,6 +86,7 @@ export function markedTowers(g: Game): Set<number> {
 }
 let label = { key: '', html: '' };
 export function hoverFit(g: Game, t: Tower): string {
+  if (!g.fresh) return ''; // no won rune is waiting for a tower
   const key = `${g.fresh}|${t.id}|${t.level}|${JSON.stringify(t.recipe)}|${Math.round(g.world.gold)}`;
   if (label.key !== key) {
     const f = fitRune(g, t, g.fresh!), [c, id] = g.fresh!.split(':'), core = coreOf(g.fresh!), what = [f.evolution ? `Becomes ${f.evolution}` : '', core ? '' : partTag(c, id, t.recipe.delivery), ...changes(g, t, f)].filter(Boolean).map(esc);

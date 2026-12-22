@@ -70,3 +70,10 @@ test('nothing that floats over the battlefield swallows a click: panels take the
   assert.doesNotMatch(css, /^#ui > \* \{[^}]*pointer-events/m); assert.match(css, /:where\(#ui > \*\) \{ pointer-events: auto/);
   for (const q of ['#stack', '#routetip', '#handline', '#banner', '\\.tip']) assert.match(css, new RegExp(`^${q} \\{[^}]*pointer-events: none`, 'm'), q);
 });
+
+test('resting the mouse on a tower works when no won rune is waiting', async () => {
+  const { hoverFit } = await import('../src/ui/runes.ts');
+  const g = new Game(); g.toast = () => {}; g.newRun(3); g.world.gold = 5000; g.fresh = null;
+  let t; for (let x = -30; x < 30 && !t; x += 3) for (let z = -30; z < 30 && !t; z += 3) if (g.canPlace(x, z)) t = g.placeTower(g.run.blueprints[0], x, z);
+  assert.equal(hoverFit(g, g.world.towers[0]), '');
+});
