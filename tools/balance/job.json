@@ -1,5 +1,5 @@
 {
-  "note": "The harder horde in two strengths, both with the new runes (RUNES2) and the four relics that do something: which one does the planning player win 50 to 60% of? plus has bigger companies, more health and a pack of fast burrowers in waves 3 to 6.",
+  "note": "The next strength of the harder horde above plus, with the final RUNES2: does the planning player win 50 to 60% of it?",
   "modes": [
     "synergy-plague",
     "synergy-shatter",
@@ -34,16 +34,8 @@
     "TELL": "1"
   },
   "variants": {
-    "plus": {
-      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.15,\"hp\":[1,1.2,1.45],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5],\"early\":3}",
-      "CENSER": "1",
-      "PYRE": "1",
-      "TWINS": "1",
-      "ECHO": "1",
-      "RUNES2": "1"
-    },
-    "companies": {
-      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1,\"hp\":[1,1.1,1.25],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5]}",
+    "strong": {
+      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.25,\"hp\":[1,1.35,1.7],\"march\":[1,1.05,1.12],\"boss\":[1,1.9,2.1],\"early\":3}",
       "CENSER": "1",
       "PYRE": "1",
       "TWINS": "1",
@@ -52,7 +44,6 @@
     }
   },
   "github": [
-    "plus",
-    "companies"
+    "strong"
   ]
 }
