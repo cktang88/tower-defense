@@ -28,9 +28,7 @@
 .ts-sub { height: 28px; } .ts-sub .ts-rank { font-size: 14px; color: var(--txt2); }
 .ts-rest { min-height: 20px; margin-top: 4px; font-size: 14px; color: var(--txt2); text-align: center; }
 .ts-none { text-align: center; padding: 60px 0; }
-.ts-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-.ts-check { margin-right: auto; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--txt); font: 500 15px 'Alegreya Sans', sans-serif; padding: 6px; }
-.ts-check i { width: 20px; height: 20px; display: grid; place-items: center; font-style: normal; background: var(--ink); border-radius: 3px; box-shadow: inset 0 0 0 2px var(--edge); }
+.ts-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; justify-content: flex-end; }
 .ts-line { display: flex; justify-content: space-between; gap: 24px; }
 .ts-legend { position: absolute; left: calc(50% - 70px); bottom: 112px; transform: translateX(-50%); font-size: 15px; white-space: nowrap; }
 .ts-legend > div { display: flex; align-items: center; justify-content: center; gap: 8px; } .ts-legend span b { color: var(--gold-hi); }

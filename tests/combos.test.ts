@@ -69,18 +69,19 @@ test('one tower alone is no combination of two', () => {
     try { assert.equal(fight(id).met[id], undefined, id); } finally { SET[id] = keep; }
   }
 });
-test('it is noticed once, one name a wave, and the rest is new in the report', () => {
+test('it is noticed once, one name a wave, and the others wait', () => {
   for (const k in store) delete store[k];
   const g = fight('livewire'), p = prog(g.meta);
   while (g.run.phase === 'wave' && !g.found) g.runSteps(1, STEP); // a stray spark is not yet a find
   const first = g.found!.id;
   while (g.run.phase === 'wave') g.runSteps(1, STEP);
   const rec = g.world.led.waves[g.world.led.waves.length - 1];
-  assert.equal(rec.fresh![0], first); assert.equal(g.found!.id, first, 'only the first is announced');
-  assert.deepEqual([...p.found].sort(), [...rec.fresh!].sort()); assert.ok(p.found.includes('livewire'));
+  assert.deepEqual(rec.fresh, [first]); assert.equal(g.found!.id, first, 'only the first is announced');
+  assert.deepEqual([...p.found].sort(), [...rec.fresh!].sort());
   assert.equal(new Set(p.found).size, p.found.length);
   const told = togetherHTML(rec, String, p.found); assert.match(told, /New/); assert.ok(told.includes(COMBO_TEXT[first].name));
-  const had = p.found.length; fight('livewire', g); assert.equal(g.found, null); assert.equal(p.found.length, had, 'and never again');
+  for (let k = 0; k < 6; k++) { const had = [...p.found]; g.found = null; fight('livewire', g); const f = (g.found as { id: string } | null)?.id; assert.ok(p.found.length <= had.length + 1); if (f) assert.ok(!had.includes(f as never), 'never the same twice'); }
+  assert.ok(p.found.includes('livewire'));
 });
 test('the message shows once for a few seconds, below a warning and above a tip', () => {
   const g = fight('shatter'), say = (now: number, o = {}) => speak(g, now, { reading: false, busy: false, refusal: '', card: '', tip: 'Build', plaque: () => '', ...o });

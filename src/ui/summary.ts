@@ -1,4 +1,4 @@
-// What every tower did: the popup after each wave, "How it's doing" on the tower panel, and the legend of the heatmap.
+// What every tower did: the report behind a button (it never opens by itself: a reward already asks for attention there), "How it's doing" on the tower panel, and the legend of the heatmap.
 // The figures come from game/towerstats.ts. ui.ts only calls in here: render, act, tip, and `holds` for the reward cards.
 import './summary.css';
 import type { Game } from '../game/game';
@@ -44,7 +44,7 @@ export class Summary {
   private unfolded = '';
   private el = document.createElement('div');
   private html = '';
-  private seen: { led: unknown; wave: number } = { led: null, wave: 0 };
+  private seen: unknown = null;
   private cache: { key: string; rep: Report | null } = { key: '', rep: null };
   /** main.ts: select the tower and glide the camera to it */
   onTower: (id: number) => void = () => {};
@@ -52,7 +52,6 @@ export class Summary {
 
   /** the reward cards stay away while the report is read */
   get holds(): boolean { return this.g.run?.phase === 'draft' && (this.open || this.peek); }
-  private get quiet(): boolean { return !!this.g.meta.settings.quietReport; }
   private get over(): boolean { const p = this.g.run?.phase; return p === 'victory' || p === 'defeat'; }
   /** the heatmap is for building, not for fighting */
   get heatOn(): boolean { const p = this.g.run?.phase; return this.heat && !this.open && (p === 'build' || (p === 'draft' && this.peek)) && lastWave(this.g) > 0; }
@@ -62,18 +61,14 @@ export class Summary {
     this.heat = !this.heat;
   }
 
-  /** opens by itself when a wave has just ended; a loaded or a new run starts quietly */
+  /** what is open closes when a fight or another run begins */
   private watch(): void {
-    const led = this.g.world?.led, wave = lastWave(this.g), p = this.g.run?.phase;
-    if (led !== this.seen.led) { this.seen = { led, wave }; this.open = this.peek = this.heat = false; return; }
+    const led = this.g.world?.led, p = this.g.run?.phase;
+    if (led !== this.seen) { this.seen = led; this.open = this.peek = this.heat = false; return; }
     if (p !== 'draft') this.peek = false;
-    if (p === 'wave') { this.open = false; return; } // a wave called early goes on into the next: no report between
-    if (wave === this.seen.wave) return;
-    this.seen.wave = wave;
-    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length && open(this.g, 'report')) this.show(wave);
+    if (p === 'wave') this.open = false;
   }
-  /** a run begins or comes back: its past waves are no news */
-  begin(): void { this.seen = { led: this.g.world.led, wave: lastWave(this.g) }; this.open = this.peek = this.heat = false; }
+  begin(): void { this.seen = this.g.world.led; this.open = this.peek = this.heat = false; }
   show(which = lastWave(this.g)): void { this.open = true; this.which = which; this.view = 'damage'; this.unfolded = ''; }
   close(): void { this.open = false; }
   /** Enter, Escape or Space; every other key is held back while it is open. False: not mine */
@@ -139,8 +134,7 @@ export class Summary {
       <div class="ts-title">${step(-1, 'Earlier wave')}<h1>${run ? 'The whole run' : `Wave ${this.which}`}</h1>${step(1, 'Later wave')}<button class="btn small ${run ? 'on' : ''}" data-act="rp-run">Whole run</button></div>
       ${top}<div class="ts-tabs">${tab('damage', 'Damage')}${tab('value', 'Damage per gold', PER_GOLD)}${tab('blueprint', 'By blueprint', 'Towers with the same parts, added up. A tower you changed counts as what it is now.')}</div>
       ${body}
-      <div class="ts-foot"><button class="ts-check" data-act="toggle" data-arg="quietReport" role="checkbox" aria-checked="${this.quiet}"><i>${this.quiet ? '✓' : ''}</i>Don't show automatically</button>
-        ${this.over ? '' : `<button class="btn" data-act="rp-map">Show on the map</button>`}<button class="btn primary" data-act="rp-close">Continue <kbd>Enter</kbd></button></div></div>`;
+      <div class="ts-foot">${this.over ? '' : `<button class="btn" data-act="rp-map">Show on the map</button>`}<button class="btn primary" data-act="rp-close">Continue <kbd>Enter</kbd></button></div></div>`;
   }
 
   private head(cols: string[]): string { return `<div class="ts-row ts-cols"><span></span><span></span>${cols.map((c) => `<span>${c}</span>`).join('')}</div>`; }

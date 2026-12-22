@@ -81,6 +81,18 @@ test('a card goes once its tool is used or named, and one with a button comes fi
   g.startWave(); assert.deepEqual(g.run.opened, []);
 });
 
+test('between two waves at most one screen asks for something, and a won weapon asks nothing', () => {
+  const g = fresh(); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12);
+  g.newRun(3, { layout: 0 }); g.placeTower(g.run.blueprints[0], 0, 0);
+  for (let n = 1; n <= 8; n++) {
+    clear(g); let screens = 0;
+    if (n === 3) g.run.draft![0] = { kind: 'part', id: 'delivery:beam' };
+    while (g.run.phase === 'draft') { screens++; g.chooseDraft(0); }
+    assert.ok(screens <= 1, `after wave ${n}: ${screens}`); assert.ok(g.run.opened.filter((id) => id !== 'spec').length <= 1, `after wave ${n}: ${g.run.opened}`);
+    if (n === 3) { assert.equal(g.fresh, null); assert.ok(g.run.blueprints.some((b) => b.delivery === 'beam')); }
+  }
+});
+
 test('the first barricade is free, once', () => {
   const g = fresh(); give(g, ['barricade']);
   assert.ok(powerOpen(g, 'barricade')); assert.equal(g.barricadeCost(), 0);

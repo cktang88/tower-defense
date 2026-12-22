@@ -572,6 +572,11 @@ export class Game {
       case 'part': {
         const won = c.also ? [c.id, c.also] : [c.id];
         for (const k of won) { r.unlocked.add(k); this.unseen.add(k); }
+        const [cat, id] = c.id.split(':');
+        if (cat === 'delivery') { // a weapon asks nothing: it stands ready to build, or waits in the Forge when the rack is full
+          const room = r.blueprints.length < 6; if (room) r.blueprints.push({ delivery: id as Recipe['delivery'], element: this.usableElements()[0] ?? 'fire', mods: [], when: 'none', what: 'nova' });
+          this.toast(`New weapon: ${partInfo(c.id)!.name}. ${room ? 'It is ready to build' : 'Build it in the Forge'}`, 'good', 0); break;
+        }
         this.fresh = c.id; this.toast(`New rune${c.also ? 's' : ''}: ${won.map((k) => partInfo(k)?.name ?? k).join(' and ')}`, 'good', 0); break;
       }
       case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
@@ -1116,7 +1121,7 @@ export class Game {
   private newCombos: ComboId[] = [];
   /** seconds of slow motion left: a level shows a combination once, slowly */
   private slowFor = 0;
-  /** what the ledger counted since the last look. One name a wave in the battle; the rest are new in the report, or wait for their next time when no report comes */
+  /** what the ledger counted since the last look. One name a wave; the others wait for the next time they happen */
   private noticeCombos(ended = false) {
     const n = this.world.led.comboN, p = prog(this.meta), show = this.level?.show; // a lesson names its own combination before any other
     for (let k = 0; k < COMBO_IDS.length; k++) {
@@ -1124,8 +1129,8 @@ export class Game {
       const id = COMBO_IDS[k];
       if (this.met[id] === undefined) { this.met[id] = this.run.wave; if (this.level?.show === id) { this.slowFor = 3; this.metAt = this.world.time; } }
       if (!ended && n[k] < (ONCE.includes(id) || show === id ? 1 : 3)) continue; // a stray spark is no discovery yet
-      if ((show && show !== id && !p.found.includes(show)) || p.found.includes(id) || (this.newCombos.length && (this.run.level || !open(this, 'report') || this.meta.settings.quietReport))) continue;
-      if (!this.newCombos.length) this.found = { id, at: -1 };
+      if ((show && show !== id && !p.found.includes(show)) || p.found.includes(id) || this.newCombos.length) continue;
+      this.found = { id, at: -1 };
       this.newCombos.push(id); p.found.push(id); saveMeta(this.meta);
       this.toast(`Combination found: ${COMBO_TEXT[id].name}`, 'epic', 0); // the Chronicle only
     }

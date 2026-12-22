@@ -120,7 +120,8 @@ export function cardPrice(g: Game, key: string): string | undefined {
 }
 /** how many of the towers that stand could take a card's rune now, for the reward screen */
 export function cardFitHTML(g: Game, key: string): string {
-  if (key.startsWith('delivery:') || !g.world.towers.length) return '';
+  if (key.startsWith('delivery:')) return `<div class="rw-fit">${icon('check')} ${g.run.blueprints.length < 6 ? 'Ready to build at once' : 'Build it in the Forge'}</div>`;
+  if (!g.world.towers.length) return '';
   const had = g.run.unlocked.has(key); if (!had) g.run.unlocked.add(key);
   const n = towersFor(g, key).length, all = g.world.towers.length;
   if (!had) g.run.unlocked.delete(key);

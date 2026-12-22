@@ -182,9 +182,10 @@ await part('the wave ends', async () => {
 });
 await look('reward');
 await part('read the tower report', async () => {
-  must(await run(() => window.app.ui.report.open), 'The tower report did not open by itself');
+  must(!(await run(() => window.app.ui.report.open)), 'The tower report opened by itself, on top of the reward');
+  await press('.rw-panel [data-act="rp-open"]'); must(await run(() => window.app.ui.report.open), 'The report did not open');
   for (const b of await run(() => [...document.querySelectorAll('[data-act="rp-view"]')].map((e) => e.dataset.arg))) await press(`[data-act="rp-view"][data-arg="${b}"]`);
-  await press('[data-act="rp-run"], [data-act="rp-wave"]');
+  await press('[data-act="rp-run"], [data-act="rp-wave"]'); await press('[data-act="rp-close"]');
 });
 await part('leave at the reward cards and come back', async () => {
   for (let i = 0; i < 3 && !(await has('.cmenu [data-act="tomenu"]')); i++) { await page.keyboard.press('Escape'); await frames(2); }
@@ -198,7 +199,7 @@ await part('leave at the reward cards and come back', async () => {
 });
 await part('win a rune', async () => {
   await run(() => { const a = window.app; a.game.run.draft[0] = { kind: 'part', id: 'mod:homing' }; a.ui.render(); });
-  for (let i = 0; i < 40 && (await state()).phase === 'draft'; i++) { // the report leads to the cards; the first click on cards still being dealt turns them all up
+  for (let i = 0; i < 40 && (await state()).phase === 'draft'; i++) { // the first click on cards still being dealt turns them all up
     const next = ['.rw-card', '[data-act="keystone"]', '[data-act="rp-reward"]', '[data-act="rp-close"]'];
     for (const sel of next) if (await has(sel)) { await press(sel); break; }
     await frames(8);
