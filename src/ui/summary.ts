@@ -71,6 +71,8 @@ export class Summary {
     this.seen.wave = wave;
     if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length && open(this.g, 'report')) this.show(wave);
   }
+  /** a run begins or comes back: its past waves are no news */
+  begin(): void { this.seen = { led: this.g.world.led, wave: lastWave(this.g) }; this.open = this.peek = this.heat = false; }
   show(which = lastWave(this.g)): void { this.open = true; this.which = which; this.view = 'damage'; this.unfolded = ''; }
   close(): void { this.open = false; }
   /** Enter, Escape or Space; every other key is held back while it is open. False: not mine */

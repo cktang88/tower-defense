@@ -134,6 +134,14 @@ await part('open the Forge, look around, close it', async () => {
   for (let i = 0; i < 3 && await has('[data-act="forge-next"]'); i++) await press('[data-act="forge-next"]');
   await press('[data-act="forge-close"]'); must(!(await state()).forge, 'The Forge did not close');
 });
+await part('panels and tooltips make way', async () => {
+  await putAway(); await click(await aim('tower')); await page.keyboard.press('i'); await frames(2);
+  must((await state()).tower === null && await has('#satchel .st'), 'The runes lie over the tower panel');
+  await click(await aim('tower', 0, true)); must((await state()).tower !== null && !(await has('#satchel .st')), 'The tower panel lies over the runes');
+  await page.keyboard.press('f'); await frames(3); const at = await free('#modal [data-tip^="part:"]'), said = () => run(() => { const e = document.querySelector('#tip'); return e.classList.contains('hidden') ? '' : e.textContent; });
+  await page.mouse.move(...at); for (let i = 0; i < 40 && !(await said()); i++) await frames(2);
+  const was = await said(); must(was, 'A rune in the Forge does not explain itself'); await page.keyboard.press('f'); await frames(2); must(await said() !== was, 'The tooltip of a rune outlives the Forge'); await putAway();
+});
 await part('hover everything in the bars', async () => {
   const at = await run(() => [...document.querySelectorAll('#ui [data-tip]')].map((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width]; }).filter(([x, y, w]) => w && x > 0 && y > 0 && x < innerWidth && y < innerHeight));
   must(at.length > 8, `Only ${at.length} things explain themselves`); for (const [x, y] of at) { await page.mouse.move(x, y); await frames(1); }
@@ -168,6 +176,11 @@ await part('read the tower report', async () => {
   must(await run(() => window.app.ui.report.open), 'The tower report did not open by itself');
   for (const b of await run(() => [...document.querySelectorAll('[data-act="rp-view"]')].map((e) => e.dataset.arg))) await press(`[data-act="rp-view"][data-arg="${b}"]`);
   await press('[data-act="rp-run"], [data-act="rp-wave"]');
+});
+await part('leave at the reward cards and come back', async () => {
+  for (let i = 0; i < 3 && (await state()).screen === 'game'; i++) { await page.keyboard.press('Escape'); await frames(2); }
+  await press('[data-act="continue"]'); await ready(); await frames(4);
+  must((await state()).phase === 'draft' && !(await run(() => window.app.ui.report.open)), 'A run that comes back opens an old report');
 });
 await part('win a rune', async () => {
   await run(() => { const a = window.app; a.game.run.draft[0] = { kind: 'part', id: 'mod:homing' }; a.ui.render(); });

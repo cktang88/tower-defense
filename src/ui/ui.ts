@@ -10,7 +10,7 @@ import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML } from './goals';
-import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
+import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
 import { wavePanelHTML } from './wave';
 import './coach.css';
@@ -268,12 +268,12 @@ export class UI {
     for (const id of ['topbar', 'say', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     this.report.render(inGame);
-    if (!inGame) { this.point(null); this.show('bossbar', false); this.renderModal(); return; }
+    if (!inGame) { this.point(null); this.show('bossbar', false); this.renderModal(); this.keepTip(); return; }
     const w = g.world, r = g.run;
     if (!r.keystoneOffer || r.phase !== 'build') this.stone = false;
     const fell = tidy(g, this.state, !!this.state.forge || this.stone);
     this.tell(fell);
-    if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; runeState.slot = null; this.more = false; } // an open slot belongs to its tower
+    if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; runeState.slot = null; this.more = false; if (this.slotOf !== null) closeSatchel(g); } // an open slot belongs to its tower
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
@@ -414,6 +414,7 @@ export class UI {
     this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog" data-act="guide" data-tip="bar:guide" aria-label="Codex">${icon('codex')}</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
     this.point(tip); // after the modal: it may point at something in the Forge
+    this.keepTip();
     const at = this.tipEl; // a price or a cooldown moves on while its explanation is open
     if (at?.dataset.tip?.startsWith('bar:') && !this.els.tip.classList.contains('hidden')) { const t = at.isConnected ? barTip(g, at.dataset.tip.slice(4)) : null, h = t ? barTipHTML(t) : ''; if (!h) this.tipFor(null, 0, 0); else if (h !== this.last.tip) this.els.tip.innerHTML = this.last.tip = h; }
   }
@@ -634,7 +635,12 @@ export class UI {
   /** arrow keys on the campaign map; false: not there */
   campaignKey(k: string): boolean { if (this.state.screen !== 'campaign' || !k.startsWith('arrow')) return false; stepStop(this.game.meta, k === 'arrowright' || k === 'arrowup' ? 1 : -1); this.render(); return true; }
   /** a level has just begun: one of them begins in the Forge */
-  levelBegun() { const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); } }
+  levelBegun() {
+    // nothing of the last battle stays on the screen, and its undo must not pay out in this one
+    Object.assign(runeState, { slot: null, satchel: false, undo: null });
+    this.more = this.endDetails = this.stone = false; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
+    const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); }
+  }
   toggleMenu(open = !this.menu) {
     if (open === !!this.menu) return;
     this.menu = open ? 'main' : null;
@@ -784,6 +790,7 @@ export class UI {
   }
 
   private onHover(e: MouseEvent) {
+    this.mx = e.clientX; this.my = e.clientY;
     const to = (e.target as HTMLElement).closest<HTMLElement>('#towerpanel [data-try]')?.dataset.try ?? '';
     if (to !== this.tried) this.showTry(to);
     const f = this.state.forge;
@@ -800,6 +807,14 @@ export class UI {
     this.tipFor(target.closest('[data-tip]') as HTMLElement | null, e.clientX, e.clientY);
   }
   private tipEl: HTMLElement | null = null;
+  private mx = 0; private my = 0;
+  /** after a redraw: what an open tooltip explains may be a new element under a cursor that never moved, or gone */
+  private keepTip() {
+    const el = this.tipEl;
+    if (!el || this.els.tip.classList.contains('hidden') || (el.isConnected && el.getClientRects().length)) return;
+    const n = document.elementFromPoint(this.mx, this.my)?.closest<HTMLElement>('[data-tip]') ?? null;
+    this.tipFor(n, this.mx, this.my);
+  }
   private tipWait = 0;
   /** show the explanation of `el`: after a short rest on it, at once when one is open already; null puts it away */
   private tipFor(el: HTMLElement | null, mx: number, my: number, now = false) {

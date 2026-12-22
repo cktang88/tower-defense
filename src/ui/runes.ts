@@ -19,6 +19,9 @@ const coreOf = (key: string) => (key.startsWith('core:') ? CORE_BY_ID[key.slice(
 /** what is open; the towers a tray offers are worked out once per change, never per frame */
 export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null };
 
+/** put away and looked through: nothing in it is new any more */
+export function closeSatchel(g: Game): void { if (runeState.satchel) { runeState.satchel = false; g.unseen.clear(); } }
+
 export const runeName = (key: string) => coreOf(key)?.name ?? partInfo(key)?.name ?? key;
 export function runeTile(key: string, t?: Tower): string {
   const k = coreOf(key); if (k) return `<span class="art f-when">${icon(k.ico)}</span>`;
@@ -147,8 +150,8 @@ export function runeAct(g: Game, act: string, arg: string, selected: number | nu
     }
     case 'unfit': if (s.undo && undoFit(g, s.undo)) s.undo = null; return true;
     case 'fitlater': g.fresh = null; return true;
-    case 'satchel': s.satchel = !s.satchel; if (!s.satchel) g.unseen.clear(); return true;
-    case 'take': g.fresh = arg; s.satchel = false; g.unseen.clear(); return true;
+    case 'satchel': if (s.satchel) closeSatchel(g); else s.satchel = true; return true;
+    case 'take': g.fresh = arg; closeSatchel(g); return true;
   }
   return false;
 }

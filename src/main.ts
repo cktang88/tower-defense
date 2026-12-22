@@ -7,7 +7,7 @@ import "./ui/routes.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
 import { fitRune } from './game/fitting';
-import { hoverFit, runeAct, runeState } from './ui/runes';
+import { closeSatchel, hoverFit, runeAct, runeState } from './ui/runes';
 import { createEngine, type Engine } from './render/engine';
 import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
@@ -419,6 +419,7 @@ export class App {
     });
     dom.addEventListener('pointermove', (e) => {
       this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      if (!e.buttons) this.drag = null; // let go outside the window, or in another one: the view must not follow the bare cursor
       const d = this.drag;
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -464,7 +465,7 @@ export class App {
       const o = handKey(g, st, k);
       if (o) this.ui.tell(o);
       else if (k === 'f' && open(g, 'forge')) { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
-      else if (k === 'i' && open(g, 'forge')) { drop(st); runeAct(g, 'satchel', '', null); }
+      else if (k === 'i' && open(g, 'forge')) { drop(st); runeAct(g, 'satchel', '', null); if (runeState.satchel) { st.selected = null; this.inspector.close(); } } // they would lie over each other
       else if (k === 'tab' && (g.fresh || runeState.satchel || st.selected !== null)) { if (this.ui.focusPanel()) e.preventDefault(); return; } // walk the open panel's buttons
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
@@ -514,7 +515,7 @@ export class App {
     const st = this.ui.state;
     if (holding(st)) stepBack(st); // one step at a time: first what is in hand, then the open slot, the runes, the tower
     else if (runeState.slot) runeState.slot = null;
-    else if (runeState.satchel) runeState.satchel = false;
+    else if (runeState.satchel) closeSatchel(this.game);
     else if (this.game.fresh) this.game.fresh = null; // keep it for later
     else st.selected = null;
     this.ui.render();
@@ -695,7 +696,7 @@ export class App {
 
   inspectFoe(i: number, jump = false) {
     const st = this.ui.state, w = this.game.world;
-    st.selected = null; st.grafting = null;
+    st.selected = null; st.grafting = null; closeSatchel(this.game);
     this.inspector.inspect(i);
     if (jump) { this.rig.glide = { x: w.eX[i], z: w.eZ[i] }; this.rig.wantDist = Math.min(this.rig.wantDist, 58); }
     this.ui.render();
