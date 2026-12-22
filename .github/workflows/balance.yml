@@ -29,10 +29,10 @@ jobs:
   play:
     needs: list
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 190
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 12 # leaves places for Tests, Play and Deploy
       matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.mode }} ${{ matrix.seed }} ${{ matrix.layout }} ${{ matrix.variant }}
     steps:
