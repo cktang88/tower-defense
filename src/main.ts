@@ -577,6 +577,7 @@ export class App {
   private updateDecks(dt: number) {
     const spans = this.env?.deckSpans, w = this.game.world;
     if (!spans?.length) return;
+    dt = Math.min(dt, 0.1); // a slow picture must not eat up the hold
     if ((this.deckLook -= dt) <= 0) {
       this.deckLook = 0.15;
       spans.forEach((s, i) => {
