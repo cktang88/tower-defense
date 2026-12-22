@@ -16,6 +16,7 @@ import { MAP_HALF, CHASM_FLOOR } from '../../sim/map';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss } from '../fx/tslutil';
 import { hex } from '../fx/palette';
+import type { Bend } from '../fx/air';
 
 type N = any;
 // TSL typings are too loose for this many mixed swizzles: use the untyped namespace
@@ -124,6 +125,30 @@ function smoothGrid(tex: THREE.Texture, g: N): N {
   return at(a.x, a.y).mul(s0.x).add(at(b.x, a.y).mul(s1.x)).mul(s0.y).add(at(a.x, b.y).mul(s0.x).add(at(b.x, b.y).mul(s1.x)).mul(s1.y));
 }
 
+/** where every metre of the board looks in the grid: `warp` of the ground shader below, worked out once on the CPU for what floats above it */
+let bent: Bend | null = null;
+export function groundBend(): Bend {
+  if (bent) return bent;
+  const tex = getNoiseTexture(), D = tex.image.data as Uint16Array, W = tex.image.width, half = THREE.DataUtils.fromHalfFloat, S = 200;
+  const nz = (x: number, z: number, s: number, rot: number, c: number): number => {
+    const co = Math.cos(rot), si = Math.sin(rot), u = ((co * x + si * z) / s) * W - 0.5, v = ((co * z - si * x) / s) * W - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    const at = (p: number, q: number): number => half(D[(((q % W) + W) % W * W + ((p % W) + W) % W) * 4 + c]);
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  };
+  const x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const f = j * S + i, px = i + 0.5 - MAP_HALF, pz = j + 0.5 - MAP_HALF;
+    x[f] = (px + (nz(px, pz, 13, 0.4, 0) + nz(px, pz, 4.6, 1.1, 3) * 0.5 - 0.75) * 5.2 + MAP_HALF) / 2;
+    z[f] = (pz + (nz(px + 7.7, pz + 3.1, 13, 2, 0) + nz(px, pz, 4.6, 1.1, 0) * 0.5 - 0.75) * 5.2 + MAP_HALF) / 2;
+    const cx = Math.floor(x[f]), cz = Math.floor(z[f]); cell[f] = cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N ? -1 : cz * SURF_N + cx;
+    if (cell[f] >= 0) from[cell[f] + 1]++;
+  }
+  for (let k = 0; k < CELLS; k++) from[k + 1] += from[k];
+  const list = new Uint32Array(from[CELLS]), at = from.slice();
+  for (let f = 0; f < S * S; f++) if (cell[f] >= 0) list[at[cell[f]]++] = f;
+  return (bent = { x, z, from, list });
+}
+
 export interface GroundIn {
   /** ground colour, roughness, emissive and world normal before the elements touch it */
   color: N; rough: N; emissive: N; normal: N;
@@ -174,18 +199,16 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.35, 1.1, heat)).mul(heat).mul(0.95));
       });
 
-      // ---- plague: a rotten, wet film with acid veins and slow blisters
+      // ---- plague: a boiling pool like the towers' (fx/patches.ts): moving light on its bed, a wet shine, foam along the shore
       If(A.w.greaterThan(0.01), () => {
-        const m = mask(A.w).toVar();
-        const cell = nz(xz.add(vec2(T.mul(0.05), T.mul(0.03))), 7.4, 1.4).toVar();
-        const rot = mix(c3(0x241a1c), c3(0x5d6a12), ss(0.3, 0.75, cell.y.mul(0.6).add(mid.x.mul(0.5))));
-        const vein = ss(0.2, 0.03, cell.y), rim = ss(0.17, 0.25, ragged(A.w)).mul(ss(0.5, 0.28, ragged(A.w))).mul(up);
-        col.assign(mix(col, rot, m.mul(mix(float(0.86), float(0.74), rd))));
-        col.assign(mix(col, c3(0xb4d61e), max(vein.mul(0.55), rim.mul(0.6)).mul(m)));
-        const breathe = sin(T.mul(1.3).add(cell.z.mul(6.3))).mul(0.25).add(0.75);
-        emi.addAssign(vec3(0.34, 0.5, 0.02).mul(vein.mul(0.5).add(rim.mul(0.45))).mul(m).mul(breathe));
-        rough.assign(mix(rough, float(0.28), m));
-        nrm.assign(nrm.add(vec3(mid.x.sub(0.5), 0, mid.w.sub(0.5)).mul(0.7).mul(m)).normalize());
+        const m = mask(A.w).toVar(), v = ragged(A.w).toVar(), deep = ss(0.25, 0.75, v).toVar();
+        const r1 = float(1).sub(abs(nz(xz.add(vec2(T.mul(0.31), T.mul(0.17))), 8.3, 1.4).x.sub(0.5).mul(3.2))), r2 = float(1).sub(abs(nz(xz.sub(vec2(T.mul(0.23), T.mul(-0.28))), 6.1, 0.5).x.sub(0.5).mul(3.2)));
+        const web = pow(saturate(r1).mul(saturate(r2)), 6), foam = nz(xz, 2.1).y, froth = ss(0.42, 0.24, v).mul(ss(0.12, 0.5, foam));
+        const pool = mix(vec3(0.05, 0.095, 0.006), vec3(0.012, 0.034, 0.003), deep);
+        col.assign(mix(col, mix(pool, vec3(0.4, 0.5, 0.15).mul(foam.mul(0.8).add(0.3)), froth.mul(0.8)), m.mul(mix(float(0.92), float(0.8), rd))));
+        emi.addAssign(vec3(0.42, 0.78, 0.05).mul(web).mul(deep.mul(0.6).add(0.25)).mul(m));
+        rough.assign(mix(rough, float(0.16), m));
+        nrm.assign(nrm.add(vec3(r1.sub(r2), 0, mid.w.sub(0.5)).mul(0.35).mul(m)).normalize());
       });
 
       // ---- water: a dark, rippling sheet that holds the sky

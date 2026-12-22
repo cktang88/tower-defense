@@ -30,6 +30,8 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'environment/chasm.ts': ['abyss-mist', 'mist-sheets', 'gorge-mist', 'embers'],
   'environment/portals.ts': ['portal'],
   'environment/props.ts': ['brazier-flames', 'light-pools'],
+  'fx/air.ts': ['solid: sheets of tiles that go on in the next tile; tests/ground-air.test.ts checks that one lies wherever something shows'],
+  'fx/boil.ts': ['solid: balls and drops'],
   'fx/boulder.ts': ['ruts'],
   'fx/decals.ts': ['decals-glow, decals-dark'],
   'fx/flip.ts': ['flipbooks'],

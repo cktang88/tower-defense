@@ -221,7 +221,7 @@ export class FxRenderer {
     this.lightning = new LightningSystem(this.ribbons, this.sprites, this.add, 200);
     const pools = { add: this.add, alpha: this.alpha, sprites: this.sprites, glowDecals: this.glowDecals, ribbons: this.ribbons };
     this.proj = new ProjectileRenderer(pools, 5000);
-    this.fields = new FieldRenderer(pools, this.lightning);
+    this.fields = new FieldRenderer(pools, this.lightning); this.fields.flip = this.flip;
     this.group.name = 'FxRenderer';
     this.add.mesh.name = 'fx-add'; this.alpha.mesh.name = 'fx-alpha'; this.sprites.mesh.name = 'fx-sprites';
     this.glowDecals.mesh.name = 'fx-glowdecals'; this.darkDecals.mesh.name = 'fx-darkdecals'; this.ribbons.mesh.name = 'fx-ribbons';

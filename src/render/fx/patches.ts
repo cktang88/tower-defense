@@ -4,13 +4,15 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, attribute, cameraPosition, cos, float, floor, fract, int, length, log, max, mix, normalize, positionLocal, pow, sin, textureLoad, ivec2, vertexIndex, instanceIndex,
-  uniform, uniformArray, varying, vec2, vec3, vec4, atan, renderGroup } from 'three/tsl';
+  uniform, uniformArray, varying, vec2, vec3, vec4, atan, renderGroup, texture } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { LOOK } from './palette';
 import { seen } from './view';
+import { getNoiseTexture } from '../environment/noiseTex';
 import { ss, capHDR, addGain } from './tslutil';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const tex = texture as N;
 
 export const GROUND = { BURN: 0, ICE: 1, STATIC: 2, GRAVITY: 3, VENOM: 4, ARCANE: 5, GOLD: 6 } as const;
 const KINDS = 7;
@@ -173,14 +175,14 @@ export class PatchRenderer {
           col.assign(mix(vec3(0.003, 0.0005, 0.009), vec3(0.06, 0.03, 0.12), arm));
           a.assign(ss(1.05, 0.25, r).mul(0.5).add(0.28).add(arm.mul(0.15)));
           g.assign(C.mul(pow(arm, 3)).mul(ss(0.15, 0.95, r).mul(0.32).add(0.05)));
-        }).ElseIf(k.equal(4), () => { // a wet film with a thick lip; bubbles swell and burst
-          const cell = w.mul(1.25), id = (floor as N)(cell), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5)), h2 = fract(h.mul(57.3)), life = fract(t.mul(h2.mul(0.25).add(0.2)).add(h));
-          const q = fract(cell).sub(vec2(h2.mul(0.4).add(0.3), fract(h.mul(91.7)).mul(0.4).add(0.3))) as N, rad = life.mul(0.2).add(0.05), rr = length(q).div(rad), alive = ss(1, 0.93, life).mul(ss(0.44, 0.45, h));
-          const bub = ss(1.05, 0.9, rr).mul(alive), shell = ss(0.55, 0.95, rr).mul(bub), spot = ss(0.32, 0.12, length(q.div(rad).add(vec2(0.35, 0.4)))).mul(bub);
-          const wet = ss(0.3, 0.62, relief.add(low.mul(0.12)));
-          col.assign(mix(vec3(0.012, 0.035, 0.004), vec3(0.045, 0.12, 0.008), ss(-0.4, 0.5, n.add(fine.mul(0.3)))).add(vec3(0.05, 0.14, 0.012).mul(band.mul(0.55).add(shell))));
-          a.assign(ss(-0.45, 0.35, n.add(fine.mul(0.35))).mul(0.4).add(0.38).add(bub.mul(0.2)).add(band.mul(0.1)));
-          g.assign(vec3(0.75, 1, 0.55).mul(wet.mul(0.16).add(spot.mul(0.6))));
+        }).ElseIf(k.equal(4), () => { // a deep, boiling pool: moving light on its bed, a wet shine, foam of small bubbles along the shore
+          const deep = ss(0, 1.5, he) as N, r1 = float(1).sub(abs(noise(vec3(w.mul(0.95).add(n.mul(0.35)), t.mul(0.21))))) as N, r2 = float(1).sub(abs(noise(vec3(w.mul(1.45).sub(n.mul(0.3)), t.mul(-0.17).add(4))))) as N;
+          const web = pow(r1.mul(r2), 7) as N, swell = fnoise(vec3(w.mul(0.8), t.mul(0.33))) as N, slope = swell.sub(fnoise(vec3((w as N).add(vec2(-0.16, -0.12)).mul(0.8), t.mul(0.33)))) as N;
+          const foam = (tex(getNoiseTexture(), w.div(2.1)) as N).level(0).y.toVar(), froth = ss(0.62, 0.12, he.add(n.mul(0.22))).mul(ss(-0.02, 0.05, he)).mul(ss(0.12, 0.5, foam)) as N;
+          col.assign(mix(vec3(0.055, 0.1, 0.006), vec3(0.012, 0.034, 0.003), deep.mul(swell.mul(0.35).add(0.75))).add(vec3(0.05, 0.085, 0.004).mul(slope.mul(4).clamp(-0.6, 1.5).add(0.5))));
+          col.assign(mix(col, vec3(0.42, 0.52, 0.16).mul(foam.mul(0.8).add(0.3)), froth.mul(0.85)));
+          a.assign(mix(float(0.72), float(0.93), deep).add(froth.mul(0.1)));
+          g.assign(vec3(0.42, 0.78, 0.05).mul(web).mul(deep.mul(0.6).add(0.25)).add(vec3(0.8, 0.95, 0.6).mul(pow(ss(0.02, 0.4, slope), 3).mul(0.5))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
           g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));
@@ -190,7 +192,7 @@ export class PatchRenderer {
           g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
         // a mark that does no harm thins out softly instead
-        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.86);
+        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.92);
         out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;

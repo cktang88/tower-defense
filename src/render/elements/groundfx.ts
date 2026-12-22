@@ -1,5 +1,5 @@
-// What stands on the element ground: flames, steam, plague fumes and blisters (one instanced sprite draw) and ice
-// crystals (one instanced mesh draw). Reads the eased cells of GroundLayers, so sprites grow and die with the ground
+// What stands on the element ground: flames and steam (one instanced sprite draw), ice crystals and the bubbles of sick
+// ground (one instanced mesh draw each); its vapour is fx/air.ts. Reads the eased cells of GroundLayers, so sprites grow and die with the ground
 // under them. Cells outside the view cost one multiply-add test; past the caps every n-th cell is skipped by a stable
 // hash, so a field of 5,000 burning cells thins out evenly instead of losing one side.
 import * as THREE from 'three/webgpu';
@@ -12,7 +12,9 @@ import { ModelBuilder, shard, xf } from '../horde/geo';
 import { crowd } from '../horde/crowd';
 import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, rim, pane } from '../fx/tslutil';
-import { elementTime, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
+import { AIR, groundAir } from '../fx/air';
+import { BOIL, BoilPool } from '../fx/boil';
+import { elementTime, ground, groundBend, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
 
 type N = any;
 const {
@@ -20,9 +22,9 @@ const {
   normalize, cross, mix, texture, dot, saturate, normalView, positionView, cameraWorldMatrix,
 } = TSL as N;
 
-export const G = { FLAME: 0, STEAM: 1, FUME: 2, BLISTER: 3 } as const;
+export const G = { FLAME: 0, STEAM: 1 } as const;
 /** cells drawn per kind before thinning */
-const CAP = { fire: 520, fog: 260, plague: 360, ice: 420 };
+const CAP = { fire: 520, fog: 260, plague: 70, ice: 420 };
 
 export const hash01 = (a: number, b: number): number => {
   let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
@@ -49,16 +51,12 @@ export function spriteMaterial(): THREE.NodeMaterial {
       const y = c.y.add(0.5), up = normalize(vec3(0, 0.55, 0).add(cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz));
       const flick = sin(T.mul(7).add(seed.mul(40))).mul(0.1).add(sin(T.mul(17).add(seed.mul(13))).mul(0.05)).add(0.95);
       out.assign(P.add(cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.mul(c.x.mul(w))).add(up.mul(y.mul(h).mul(flick))));
-    }).ElseIf(kind.lessThan(2.5), () => {
-      const ph = fract(T.mul(kind.lessThan(1.5).select(float(0.22), float(0.3))).add(seed));
+    }).Else(() => {
+      const ph = fract(T.mul(0.22).add(seed));
       const ctr = P.add(vec3(sin(seed.mul(20).add(ph.mul(2.5))).mul(0.5), ph.mul(h), cos(seed.mul(17).add(ph.mul(2))).mul(0.5)));
       const a = seed.mul(6.28).add(ph.mul(seed.sub(0.5)).mul(1.6)), s = w.mul(ph.mul(0.7).add(0.65));
       const x = c.x.mul(cos(a)).sub(c.y.mul(sin(a))), y = c.x.mul(sin(a)).add(c.y.mul(cos(a)));
       out.assign(ctr.add(R.mul(x.mul(s))).add(U.mul(y.mul(s))));
-    }).Else(() => {
-      const ph = fract(T.mul(0.55).add(seed.mul(7.3)));
-      const s = w.mul(ss(0, 0.75, ph).mul(0.8).add(0.2));
-      out.assign(P.add(toCam.mul(0.15)).add(R.mul(c.x.mul(s))).add(U.mul(c.y.add(0.25).mul(s))));
     });
     return out;
   })();
@@ -84,28 +82,14 @@ export function spriteMaterial(): THREE.NodeMaterial {
       const col = mix(mix(vec3(0.5, 0.03, 0.005), vec3(1.55, 0.36, 0.03), ss(0.12, 0.5, heat)), vec3(1.9, 1.25, 0.4), ss(0.6, 0.98, heat));
       rgb.assign(col.mul(body).mul(k).mul(addGain));
       a.assign(ss(0.1, 0.6, body).mul(0.7).mul(k));
-    }).ElseIf(kind.lessThan(2.5), () => {
-      const steam = kind.lessThan(1.5);
-      const ph = fract(T.mul(steam.select(float(0.22), float(0.3))).add(seed)).toVar();
+    }).Else(() => {
+      const ph = fract(T.mul(0.22).add(seed)).toVar();
       const r = length(c).mul(2).toVar();
       const n = nz(c.mul(0.3).add(vec2(seed.mul(5.1), seed.mul(2.3).add(T.mul(0.012))))).toVar();
       const d = ss(1.0, 0.15, r.add(n.x.sub(0.5).mul(1.5))).mul(rim(r)).mul(ss(0, 0.2, ph)).mul(ss(1, 0.55, ph)).toVar();
       const lit = saturate(c.y.mul(0.9).add(0.55).add(n.x.sub(0.5)));
-      const white = mix(vec3(0.3, 0.38, 0.46), vec3(0.95, 0.98, 1.0), lit), sour = mix(vec3(0.05, 0.07, 0.005), vec3(0.5, 0.62, 0.05), lit);
-      a.assign(d.mul(steam.select(float(0.6), float(0.5))).mul(k));
-      rgb.assign(steam.select(white, sour).mul(a));
-    }).Else(() => {
-      // a blister swells, shines and bursts into a ring of drops
-      const ph = fract(T.mul(0.55).add(seed.mul(7.3))).toVar();
-      const r = length(c).mul(2).toVar();
-      const swell = ss(0.76, 0.72, ph), pop = float(1).sub(swell);
-      const ball = ss(0.8, 0.7, r).mul(swell);
-      const hl = exp(length(c.sub(vec2(-0.12, 0.14))).mul(length(c.sub(vec2(-0.12, 0.14)))).mul(-90));
-      const rr = ss(0.72, 1, ph).mul(0.5).add(0.4);
-      const drops = exp(abs(r.sub(rr)).mul(-22)).mul(ss(0.2, 0.7, abs(sin(TSL.atan(c.y, c.x).mul(4).add(seed.mul(9)))))).mul(pop).mul(ss(1, 0.86, ph));
-      const col = mix(vec3(0.4, 0.55, 0.03), vec3(0.09, 0.12, 0.01), ss(0.15, 0.7, r)).add(vec3(0.6, 0.75, 0.2).mul(hl)).add(vec3(0.2, 0.28, 0.02).mul(ss(0.55, 0.72, r)));
-      a.assign(max(ball, drops).mul(k));
-      rgb.assign(mix(col, vec3(0.6, 0.85, 0.05), pop).mul(a));
+      a.assign(d.mul(0.6).mul(k));
+      rgb.assign(mix(vec3(0.3, 0.38, 0.46), vec3(0.95, 0.98, 1.0), lit).mul(a));
     });
     return vec4(rgb, a).mul(pane(c));
   })();
@@ -138,6 +122,8 @@ export class GroundFx {
   readonly crystals = new InstPool(crystalCluster(), ['iPos', 'iSz'], iceMeshMaterial(), 256);
   /** ground height per cell, looked up once */
   private y = new Float32Array(SURF_N * SURF_N).fill(NaN);
+  /** bubbles on sick ground */
+  readonly boil = new BoilPool(elementTime, 'element-boil', 140);
   private vp = new THREE.Matrix4();
   private n = [0, 0, 0, 0];
   ms = 0;
@@ -145,10 +131,14 @@ export class GroundFx {
   constructor(scene: THREE.Scene, private map: MapData) {
     this.group.name = 'element-ground';
     this.sprites.mesh.renderOrder = 5;
-    this.group.add(this.sprites.mesh, this.crystals.mesh);
+    this.group.add(this.sprites.mesh, this.crystals.mesh, this.boil.pool.mesh);
+    groundAir.add = (a) => a.cells(AIR.VENOM, ground.v[PLAGUE], SURF_N, ground.live, (k) => this.floor(k), groundBend());
     scene.add(this.group);
   }
   setMap(map: MapData) { this.map = map; this.y.fill(NaN); }
+
+  /** height of the floor in a cell */
+  private floor(k: number): number { const y = this.y[k]; return y === y ? y : (this.y[k] = floorAt(this.map, cellX(k % SURF_N), cellX((k / SURF_N) | 0))); }
 
   private put(p: InstPool, x: number, y: number, z: number, s: number, w: number, h: number, kind: number, k: number) {
     const n = p.count;
@@ -161,7 +151,7 @@ export class GroundFx {
   update(g: GroundLayers, cam: THREE.PerspectiveCamera) {
     const t0 = performance.now();
     const S = this.sprites, C = this.crystals, F = g.v[FIRE], I = g.v[ICE], Q = g.v[PLAGUE], M = g.v[FOG];
-    S.count = C.count = 0;
+    S.count = C.count = 0; this.boil.begin();
     const e = this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
     // thin out by last frame's visible counts: stable while the picture is
     const keep = [CAP.fire, CAP.fog, CAP.plague, CAP.ice].map((c, i) => c / Math.max(c, this.n[i]));
@@ -170,8 +160,7 @@ export class GroundFx {
       const f = F[k], ic = I[k], q = Q[k], fog = M[k];
       if (f + ic + q + fog <= 0.02) continue;
       const cx = cellX(k % SURF_N), cz = cellX((k / SURF_N) | 0);
-      let y = this.y[k];
-      if (y !== y) y = this.y[k] = floorAt(this.map, cx, cz);
+      const y = this.floor(k);
       if (y < CHASM_FLOOR + 8) continue;
       const w = e[3] * cx + e[7] * y + e[11] * cz + e[15];
       if (w < 1 || Math.abs(e[0] * cx + e[4] * y + e[8] * cz + e[12]) > w * 1.1 + 6 || Math.abs(e[1] * cx + e[5] * y + e[9] * cz + e[13]) > w * 1.1 + 6) continue;
@@ -191,13 +180,15 @@ export class GroundFx {
       if (q > 0.02) {
         this.n[2]++;
         if (pick < keep[2]) {
-          this.put(S, jx, y + 0.05, jz, h, 0.5 + h2 * 0.45, 0, G.BLISTER, q);
-          if (h3 > 0.62 + 0.3 * pk) this.put(S, cx, y + 0.3, cz, h2 * 3, 2.2 + h * 1.1, 1.6, G.FUME, q);
+          const r = (0.2 + 0.28 * h2) * Math.sqrt(q);
+          this.boil.add(BOIL.GROUND, jx, y - 0.06, jz, h3 > 0.85 ? r * 1.8 : r, h, h3 > 0.85 ? 0.36 : 0.5 + h2 * 0.4, q);
+          if (h3 < 0.55) this.boil.add(BOIL.GROUND, cx - (h - 0.5) * 1.8, y - 0.06, cz - (h2 - 0.5) * 1.8, r * 0.7, h2, 0.6 + h * 0.4, q);
+          if (h3 < 0.25) this.boil.add(BOIL.RISE, jx, y + 0.4, jz, 0.09 + 0.1 * h2, h, 0.3 + h2 * 0.2, q, 0, 1, 0, 2.8);
         }
       }
       if (ic > 0.02 && h3 > 0.55) { this.n[3]++; if (pick < keep[3]) { const s = (0.55 + h2 * 0.75) * ic; this.put(C, jx, y - 0.05, jz, h * 6.28, s * 1.15, s, 0, h); } }
     }
-    S.commit(); C.commit();
+    S.commit(); C.commit(); this.boil.end();
     this.ms = performance.now() - t0;
   }
   dispose(scene: THREE.Scene) { scene.remove(this.group); }

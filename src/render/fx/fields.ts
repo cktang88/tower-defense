@@ -23,6 +23,10 @@ import { SPR } from './sprites';
 import { DGLOW } from './decals';
 import { GROUND, PatchRenderer, owns, sites, type Patch, type Site } from './patches';
 import type { LightningSystem } from './lightning';
+import { Air, groundAir } from './air';
+import { BOIL, BoilPool } from './boil';
+import type { FlipPool } from './flip';
+import { might } from './might';
 
 const MAX_HOLES = 16;
 const STREAKS = 140; // per hole
@@ -31,7 +35,9 @@ const ROCKS = 22; // per hole
 interface FieldState { seed: number; lastLife: number; acc: number; arcT: number; seen: number; patch: Patch | null; env: number; show: number }
 const KIND: Record<Field['kind'], number> = { burn: GROUND.BURN, ice: GROUND.ICE, static: GROUND.STATIC, singularity: GROUND.GRAVITY, venom: GROUND.VENOM, arcane: GROUND.ARCANE, gold: GROUND.GOLD };
 /** flames and crystals on the whole battlefield, however much of it burns or freezes */
-export const MAX_FLAMES = 48, MAX_CRYSTALS = 120;
+export const MAX_FLAMES = 48, MAX_CRYSTALS = 120, MAX_BUBBLES = 180;
+/** sour vapour thrown up from poisoned ground, and its drops */
+const BILE = [0.42, 0.5, 0.08], SLIME = [0.3, 0.52, 0.03];
 
 export class FieldRenderer {
   readonly group = new THREE.Group();
@@ -52,11 +58,15 @@ export class FieldRenderer {
   bossDim: ((x: number, z: number, r: number) => number) | null = null;
 
   readonly patches = new PatchRenderer();
+  /** the domes of weather over all of it, and the bubbles of poisoned ground */
+  readonly air = new Air();
+  readonly boil = new BoilPool(this.uTime, 'fx-boil', MAX_BUBBLES);
+  flip: FlipPool | null = null;
   private spots: Site[] = [];
   private shown: Field[] = [];
 
   constructor(private pools: FxPools, private lightning: LightningSystem) {
-    this.group.add(this.patches.mesh);
+    this.group.add(this.patches.mesh, this.boil.pool.mesh, this.air.pool.mesh);
     for (let i = 0; i < MAX_HOLES; i++) { this.holes.push(new THREE.Vector4(0, -999, 0, 0)); this.holeB.push(new THREE.Vector4()); }
     this.uHoles = uniformArray(this.holes, 'vec4');
     this.uHoleB = uniformArray(this.holeB, 'vec4');
@@ -283,10 +293,10 @@ export class FieldRenderer {
   }
 
   /** crystals that burst out of the ground, lean away from the middle and break after a moment */
-  erupt(x: number, y: number, z: number, R: number, n: number, now: number, ground?: ((x: number, z: number) => number) | null): void {
+  erupt(x: number, y: number, z: number, R: number, n: number, now: number, ground?: ((x: number, z: number) => number) | null, upright = 0): void {
     for (let i = 0; i < n && this.spikes.length < 140; i++) {
-      const u = Math.sqrt((i + 0.4) / n), a = i * 2.39996 + Math.random() * 0.5, r = R * u * 0.8, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = ground ? ground(px, pz) : y;
-      this.spikes.push({ x: px, y: Math.abs(h - y) < 2.5 ? h : y, z: pz, s: R * (0.62 - 0.36 * u) * (0.75 + Math.random() * 0.5), lean: 0.12 + u * 0.75, yaw: a, born: now + u * 0.09, life: 0.75 + Math.random() * 0.45, k: Math.random() });
+      const u = Math.sqrt((i + 0.4) / n), a = i * 2.39996 + Math.random() * 0.5, r = R * u * 0.8 * (1 - 0.6 * upright), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = ground ? ground(px, pz) : y;
+      this.spikes.push({ x: px, y: Math.abs(h - y) < 2.5 ? h : y, z: pz, s: R * (0.62 - 0.36 * u) * (0.75 + Math.random() * 0.5), lean: (0.12 + u * 0.75) * (1 - upright), yaw: a, born: now + u * 0.09, life: 0.75 + Math.random() * 0.45, k: Math.random() });
     }
   }
   private drawSpikes(now: number): void {
@@ -306,6 +316,16 @@ export class FieldRenderer {
     this.spikes.length = w;
   }
 
+  /** the pool breaks open: slime flies, sour vapour rolls up */
+  private gush(x: number, y: number, z: number, R: number, k: number): void {
+    const n = Math.round((4 + 14 * k) * might * Math.max(0.4, this.budget)), rnd = Math.random;
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * 6.283, q = R * 0.7 * Math.sqrt(rnd()), v = 0.6 + rnd() * R * 0.8;
+      this.pools.alpha.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, Math.cos(a) * v, 4.5 + rnd() * (3 + 2 * might), Math.sin(a) * v, 0.9 + rnd() * 0.4, 0.14 + rnd() * 0.2, 0.08, 13, 0.25, SLIME[0], SLIME[1], SLIME[2], 0.95, ALPHA.DROP, 0.035, y);
+    }
+    if (this.flip?.ready) this.flip.add('puff', x, y - 0.2, z, R * (0.55 + 0.25 * k) * (0.75 + 0.25 * might), BILE, 0.75, SLIME, 0, 0.75 + rnd() * 0.25, 0, (rnd() - 0.5) * 0.6);
+  }
+
   private wrap(src: THREE.BufferGeometry) {
     const g = new THREE.InstancedBufferGeometry();
     if (src.index) g.setIndex(src.index);
@@ -323,7 +343,7 @@ export class FieldRenderer {
     let nh = 0;
     this.crN = 0;
     const B = this.budget, P = this.patches;
-    P.begin(time, dt);
+    P.begin(time, dt); this.air.begin(time); this.boil.begin();
     this.shown.length = 0;
     for (const f of fields) {
       if (!f.active) continue;
@@ -331,6 +351,7 @@ export class FieldRenderer {
       if (!st || f.life > st.lastLife + 0.05) {
         st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo, patch: null, env: 0, show: -1 };
         this.state.set(f, st);
+        if (f.kind === 'venom') this.gush(f.x, f.y, f.z, f.radius, 1);
       }
       st.lastLife = f.life; st.seen = this.frameNo;
       const R = f.radius, grow = Math.min(1, (f.maxLife - f.life) / 0.35), hole = f.kind === 'singularity';
@@ -340,6 +361,8 @@ export class FieldRenderer {
       const y = hole && P.ground ? P.ground(f.x, f.z) : f.y;
       st.patch = P.add(KIND[f.kind], f.x, y + 0.05, f.z, R * (1 - (1 - grow) ** 3), st.env, st.patch);
       st.env *= grow;
+      // it swells up as it breaks out, then settles
+      this.air.disc(KIND[f.kind], f.x, y, f.z, st.patch.r, Math.min(1, f.life / 0.7), 1 + 0.95 * Math.max(0, 1 - (f.maxLife - f.life) / 0.7));
       if (hole || f.kind === 'arcane') { // black holes and rune circles: of several on one place, one is shown
         const twin = this.shown.some((o) => o.kind === f.kind && o.radius >= R * 0.8 && Math.hypot(o.x - f.x, o.z - f.z) < R * 0.6);
         if (!twin) this.shown.push(f);
@@ -347,6 +370,7 @@ export class FieldRenderer {
       }
     }
     const kept = P.merge();
+    groundAir.add?.(this.air); this.air.sheets = B < 0.5 ? 2 : 3; this.air.end();
 
     // flames and crystals stand on fixed spots, mostly along the edge
     const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
@@ -364,6 +388,14 @@ export class FieldRenderer {
       this.crB[k] = (h2 - 0.5) * 0.9; this.crB[k + 1] = q.h * 6.283; this.crB[k + 2] = 0.8; this.crB[k + 3] = q.h;
       this.crN++;
     }
+
+    for (const q of sites(kept, GROUND.VENOM, 0.95, 0.95, 0.62, Math.round(MAX_BUBBLES * 0.7 * Math.max(0.35, B)), this.spots)) {
+      stand(q);
+      const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * (0.7 + 0.3 * might);
+      this.boil.add(BOIL.GROUND, q.x, q.y - 0.06, q.z, r, q.h, huge ? 0.36 : 0.5 + h2 * 0.45, q.env);
+      if (h3 < 0.3 * might) this.boil.add(BOIL.RISE, q.x + h2 - 0.5, q.y + 0.4, q.z + h3 - 0.5, 0.09 + 0.12 * h2, h2, 0.3 + h2 * 0.2, q.env, 0, 1, 0, 2.6 + 1.6 * h3);
+    }
+    this.boil.end();
 
     for (let fi = 0; fi < fields.length; fi++) {
       const f = fields[fi];
@@ -418,10 +450,7 @@ export class FieldRenderer {
           });
           break;
         case 'venom':
-          rise(R * 1.8, 0.95, (x, z) => {
-            if (Math.random() < 0.4) alpha.emit(x, gy + 0.2, z, (Math.random() - 0.5) * 0.6, 0.15, (Math.random() - 0.5) * 0.6, 2.2, 0.7, 1.5, 0, 0.6, 0.09, 0.22, 0.02, 0.08, ALPHA.MIST);
-            else add.emit(x, gy + 0.1, z, 0, 0.8 + Math.random(), 0, 0.7, 0.16, 0.26, 0, 1, L.core[0], L.core[1], L.core[2], 0.8, ADD.GLOW);
-          });
+          rise(R * 0.22 * might, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35)); // now and then the pool throws up a gout
           break;
         case 'static': {
           st.arcT -= dt;

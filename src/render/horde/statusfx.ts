@@ -18,15 +18,19 @@ import { crowd } from './crowd';
 import { hordeTime } from './material';
 import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
+import { puffTexture } from '../fx/puffs';
+import { BOIL, BoilPool } from '../fx/boil';
+import { might } from '../fx/might';
+import { crowdSun } from './crowdlight';
 
 type N = any;
 // TSL typings are loose for this many mixed swizzles: use the untyped namespace
 const {
   Fn, If, attribute, positionGeometry, cameraPosition, uv, vec2, vec3, vec4, float, sin, cos, fract, floor, abs, max, pow, exp,
-  length, atan, normalize, cross, mix, step, min,
+  length, atan, normalize, cross, mix, step, min, texture, dot, clamp,
 } = TSL as N;
 
-export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, BUBBLE: 7, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16 } as const;
+export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16 } as const;
 
 /** units that get the full effect set (biggest on screen first) */
 export const FULL_UNITS = 40;
@@ -34,6 +38,8 @@ export const FULL_UNITS = 40;
 export const CUE_UNITS = 640;
 /** hard cap on status sprites per frame */
 export const SPRITE_CAP = 3072;
+/** bubbles swelling out of poisoned bodies */
+export const BUBBLE_CAP = 320;
 
 const hash2 = (a: number, b: number): number => {
   let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
@@ -78,14 +84,14 @@ export function statusFxMaterial(): THREE.NodeMaterial {
     });
     If(isK(SFX.SMOKE, SFX.VAPOUR), () => {
       const ph = phase(0.28, 2.1);
-      const ctr = P.add(vec3(sin(seed.mul(20).add(ph.mul(3))).mul(0.25).mul(h), ph.mul(h), cos(seed.mul(17).add(ph.mul(2))).mul(0.2).mul(h)));
+      const ctr = P.add(vec3(sin(seed.mul(20).add(ph.mul(3))).mul(0.25).mul(h), ph.mul(h), cos(seed.mul(17).add(ph.mul(2))).mul(0.2).mul(h))).add(D.mul(ph)); // left behind by whoever walks
       out.assign(bb(ctr, w.mul(ph.mul(1.2).add(0.5))));
     });
     If(isK(SFX.BREATH), () => {
       const ph = phase(0.5, 1.3);
       out.assign(bb(P.add(D.mul(ph.mul(h))).add(vec3(0, ph.mul(h).mul(0.25), 0)), w.mul(ph.mul(1.3).add(0.35))));
     });
-    If(isK(SFX.GLINT, SFX.BUBBLE, SFX.HEX), () => { out.assign(bb(P.add(toCam.mul(w.mul(0.3))), w)); });
+    If(isK(SFX.GLINT, SFX.HEX), () => { out.assign(bb(P.add(toCam.mul(w.mul(0.3))), w)); });
     If(isK(SFX.DRIP, SFX.BLOOD), () => {
       const ph = phase(0.7, 2.9);
       const fall = max(ph.sub(0.3), 0).div(0.7);
@@ -143,15 +149,23 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const fl = sin(T.mul(21).add(seed.mul(60))).mul(0.3).add(0.75);
       rgb.assign(vec3(2.2, 0.75, 0.12).mul(exp(r.mul(r).mul(-28)).mul(1.2).add(exp(r.mul(-7)).mul(0.12))).mul(sin(ph.mul(Math.PI))).mul(fl).mul(k).mul(addGain));
     });
-    If(isK(SFX.SMOKE, SFX.VAPOUR, SFX.BREATH), () => {
+    If(isK(SFX.VAPOUR), () => { // a lit, heavy billow (fx/puffs.ts)
+      const ph = phase(0.28, 2.1), an = seed.mul(6.283), ca = cos(an), sa = sin(an), qv = vec2(c.x.mul(ca).sub(c.y.mul(sa)), c.x.mul(sa).add(c.y.mul(ca)));
+      const t4 = texture(puffTexture(), qv.mul(0.33).add(vec2(seed.mul(5.1), seed.mul(3.7).add(T.mul(0.03))))).level(2).toVar();
+      const gx = t4.y.sub(0.5).mul(ca).add(t4.z.sub(0.5).mul(sa)), gy = t4.z.sub(0.5).mul(ca).sub(t4.y.sub(0.5).mul(sa));
+      const ball = t4.x.mul(0.55).add(ss(1, 0, r).mul(0.75)), dens = ss(0.42, 0.72, ball).mul(ss(1, 0.6, r)).mul(ss(1, 0.45, ph)).mul(ss(0, 0.12, ph));
+      const n = normalize(vec3(c.x.mul(1.5).sub(gx.mul(2)), c.y.mul(1.5).sub(gy.mul(2)).add(0.35), 0.8)), sun: N = crowdSun.dir, day = clamp(n.x.mul(sun.x).add(n.y.mul(sun.y)).mul(0.7).add(0.35), 0, 1), fold = ss(0.15, 0.7, t4.x);
+      const lamp = crowdSun.sun.mul(day.mul(1.1)).add(mix(crowdSun.earth, crowdSun.sky, n.y.mul(0.5).add(0.5))).mul(fold.mul(0.6).add(0.4)).div(Math.PI);
+      a.assign(dens.mul(0.72).mul(k));
+      rgb.assign(mix(vec3(0.03, 0.1, 0.004), vec3(0.5, 0.66, 0.06), fold).mul(lamp).mul(a));
+    });
+    If(isK(SFX.SMOKE, SFX.BREATH), () => {
       const isB = isK(SFX.BREATH);
       const ph = isB.select(phase(0.5, 1.3), phase(0.28, 2.1));
       const n = noise(vec3(c.x.mul(3), c.y.mul(3), seed.mul(17).add(T.mul(0.4))));
       const dens = ss(1, 0.1, r.add(n.mul(0.45))).mul(float(1).sub(ph)).mul(ss(0, 0.15, ph));
-      const col = isK(SFX.SMOKE).select(vec3(0.06, 0.055, 0.05), isB.select(vec3(0.82, 0.9, 1.0), mix(vec3(0.05, 0.13, 0.01), vec3(0.42, 0.8, 0.07), ss(0.15, 0.75, dens))));
-      const amt = isK(SFX.SMOKE).select(float(0.42), isB.select(float(0.6), float(0.72)));
-      a.assign(dens.mul(amt).mul(k));
-      rgb.assign(col.mul(a));
+      a.assign(dens.mul(isB.select(float(0.6), float(0.42))).mul(k));
+      rgb.assign(isB.select(vec3(0.82, 0.9, 1.0), vec3(0.06, 0.055, 0.05)).mul(a));
     });
     If(isK(SFX.GLINT), () => {
       const tw = pow(max(sin(T.mul(7).add(seed.mul(60))), 0), 6);
@@ -166,14 +180,6 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const hl = exp(length(c.sub(vec2(-0.1, 0.05))).mul(length(c.sub(vec2(-0.1, 0.05)))).mul(-120));
       a.assign(inside.mul(0.92).mul(ss(1, 0.9, ph)).mul(k));
       rgb.assign(mix(vec3(0.2, 0.5, 0.04), vec3(0.85, 0.015, 0.02), blood).add(hl.mul(0.8)).mul(a).add(mix(vec3(0.05, 0.16, 0), vec3(0.14, 0, 0), blood).mul(inside)));
-    });
-    If(isK(SFX.BUBBLE), () => {
-      const ph = phase(0.9, 4.3);
-      const rr = ph.mul(0.7).add(0.2);
-      const ring = exp(r.sub(rr).div(0.09).mul(r.sub(rr).div(0.09)).negate());
-      const fill = ss(rr, rr.sub(0.15), r).mul(0.3);
-      a.assign(ring.mul(0.85).add(fill).mul(ss(1, 0.88, ph)).mul(k));
-      rgb.assign(vec3(0.32, 0.75, 0.08).mul(a).add(vec3(0.1, 0.3, 0.02).mul(ring).mul(k)));
     });
     If(isK(SFX.ARC), () => {
       const u = c.y.add(0.5), v = c.x;
@@ -268,6 +274,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
 /** Per-frame builder: the horde renderer calls begin(), consider() for each unit with a status, then end(). */
 export class StatusFx {
   readonly pool: InstPool;
+  readonly boil = new BoilPool(hordeTime, 'horde-boil', BUBBLE_CAP);
   /** rime height (0..1) per slot: follows the chill stacks with a little lag */
   readonly rime = new Float32Array(MAX_ENEMIES);
   /** last frame: units given the full set / a cue sprite, sprites written */
@@ -285,6 +292,7 @@ export class StatusFx {
     this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iSz', 'iDir'], statusFxMaterial(), 512);
     this.pool.mesh.name = 'horde-status-fx';
     this.pool.mesh.renderOrder = 6;
+    this.pool.mesh.add(this.boil.pool.mesh); // goes wherever the sprites go
   }
 
   /** a slot was (re)spawned */
@@ -303,7 +311,7 @@ export class StatusFx {
   }
 
   begin(camX: number, camZ: number): void {
-    this.candN = 0; this.heapN = 0; this.frame++; this.pool.count = 0;
+    this.candN = 0; this.heapN = 0; this.frame++; this.pool.count = 0; this.boil.begin();
     this.cx = camX; this.cz = camZ;
     this.stats.full = this.stats.cue = 0;
   }
@@ -342,7 +350,8 @@ export class StatusFx {
       if (this.stats.cue < CUE_UNITS && this.score[i] > 0.015 && this.pool.count < SPRITE_CAP - 64) { this.emit(v, i, time, false); this.stats.cue++; }
     }
     this.stats.sprites = this.pool.count;
-    this.pool.commit();
+    this.pool.commit(); this.boil.end();
+    if (this.boil.pool.count) this.pool.mesh.visible = true;
     this.stats.ms = performance.now() - t0;
   }
 
@@ -449,20 +458,20 @@ export class StatusFx {
       }
     }
 
-    // ---- poison: drips falling to the ground, bubbles, a faint vapour
-    const poison = Math.min(1, v.ePoison[i] / 5);
+    // ---- poison: the body boils. Thick bubbles swell out of it and burst, slime runs down, sour vapour rolls up over it
     if (v.ePoison[i] > 0) {
-      const k = 0.5 + poison * 0.5;
-      const n = full ? Math.max(3, Math.min(9, Math.round(2 + big * 0.9))) : 1;
+      const sick = v.ePoison[i], lv = Math.min(1, sick / 5), wild = Math.min(1.6, 0.75 + sick * 0.07) * (0.6 + 0.4 * might), k = 0.6 + lv * 0.4;
+      const near = this.score[i] > 0.02, n = Math.round((full ? Math.min(16, 4 + big * 1.5) : near ? 3 : 1) * wild);
       for (let d = 0; d < n; d++) {
-        at(400 + d, 0.3 + 0.4 * hash2(i, 410 + d), 1.1);
-        this.put(SFX.DRIP, pt[0], pt[1], pt[2], sd(400 + d), Math.max(mn * 0.5, 0.18 + Hh * 0.025), pt[1] - v.eY[i], k);
-        if (full) { at(430 + d, 0.15 + 0.6 * hash2(i, 440 + d), 1.12); this.put(SFX.BUBBLE, pt[0], pt[1], pt[2], sd(430 + d), Math.max(mn * 0.6, 0.26 + Hh * 0.05), 0, k); }
+        const h = hash2(i, 430 + d), hf = 0.18 + 0.78 * ((d + hash2(i, 440 + d)) / n); at(430 + d, hf, 1.0);
+        const dx = pt[0] - x, dz = pt[2] - z, q = 1 / (Math.hypot(dx, dz) || 1), r = Math.max(mn * 0.3, (0.15 + Hh * 0.045) * (0.6 + 0.8 * h)) * (0.7 + 0.3 * wild) * (h > 0.85 ? 1.5 : 1);
+        this.boil.add(BOIL.SKIN, pt[0], pt[1], pt[2], r, sd(430 + d), 0.55 + 0.6 * h, 1, dx * q * 0.8, 0.6, dz * q * 0.8);
       }
-      // a sour plume off the back and head, and slime pooling at the feet
-      const nv = full ? Math.max(2, Math.min(6, Math.round(1.5 + big * 0.5))) : 1;
-      for (let d = 0; d < nv; d++) { at(460 + d, 0.45 + 0.5 * hash2(i, 470 + d), 1.0); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460 + d), Math.max(mn * 1.3, 0.55 + Hh * 0.14), 0.5 + Hh * 0.35, k); }
-      this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(480), Math.max(mn * 2, R * (1.5 + 0.8 * poison)), 0, 0.9, 0, 0, 0, 2);
+      for (let d = 0, m = full ? 3 : 1; d < m; d++) { at(400 + d, 0.3 + 0.35 * hash2(i, 410 + d), 1.1); this.put(SFX.DRIP, pt[0], pt[1], pt[2], sd(400 + d), Math.max(mn * 0.5, 0.2 + Hh * 0.03), pt[1] - v.eY[i], k); }
+      // in a crowd every third one carries the cloud of its neighbours, and a wider one
+      const share = crowd.share(x, z, 3), nv = full ? Math.min(5, Math.round(1 + big * 0.4)) : 1, w = (0.9 + Hh * 0.28) * (1 + 0.45 * (1 - share)) * (0.7 + 0.3 * wild);
+      if (Hh > 4.5 || hash2(i, 459) < share) for (let d = 0; d < nv; d++) { at(460 + d, 0.35 + 0.4 * hash2(i, 470 + d), 0.8); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460 + d), Math.max(mn * 1.6, w), 1 + Hh * 0.5 * wild, k, -Math.sin(yaw) * 1.6, 0, -Math.cos(yaw) * 1.6); }
+      this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(480), Math.max(mn * 2, R * (1.5 + 0.8 * lv)), 0, 0.9, 0, 0, 0, 2);
     }
 
     // ---- bleed: dark drops running off the wounds, one more for every two stacks
