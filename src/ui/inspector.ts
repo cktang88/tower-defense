@@ -49,7 +49,7 @@ export class Inspector {
   private bodyHTML = '';
   private headKey = '';
   private nodes: Record<string, HTMLElement> = {};
-  private weFroze = false;
+  weFroze = false;
   private closeTimer = 0;
 
   /** camera hooks for main.ts */

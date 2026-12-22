@@ -1,64 +1,57 @@
-// Audio preview: live buttons for each music state, plus an offline renderer used by scripts/audio-test.mjs.
-import { Sfx, type MusicState } from '../src/audio';
+// Sound preview: live buttons for each scene of the soundtrack, plus an offline renderer used by scripts/audio-test.mjs.
+import { Sfx } from '../src/audio';
+import { CUES, at, part, type PartId, type Scene } from '../src/music/pieces';
+import { SLICE } from '../src/music/stream';
 import type { FxEvent } from '../src/sim/types';
 
-declare global { interface Window { __ready?: boolean; __render?: typeof render; __wav?: (s: Float32Array[], sr: number) => string } }
+declare global { interface Window { __ready?: boolean; __render?: typeof render; __gapless?: typeof gapless } }
 
-type Plan = { state: MusicState; intensity?: number; lives?: number; at: number }[];
-
-/** Render `seconds` of the music + optional SFX storm offline, advancing in 1/30 s "frames" like the game loop. */
-async function render(plan: Plan, seconds: number, storm = 0, wav = false) {
-  const sr = 44100, ctx = new OfflineAudioContext(2, Math.floor(sr * seconds), sr);
-  const sfx = new Sfx();
-  sfx.attach(ctx);
-  sfx.setMusicVolume(0.6);
-  const errors: string[] = [];
-  const frame = 1 / 30;
-  const evs: FxEvent[] = [];
-  const kinds: FxEvent['t'][] = ['muzzle', 'arc', 'explode', 'death', 'shatter', 'gold', 'meteorWarn', 'cast', 'nova'];
-  for (let f = 1; f * frame < seconds - 0.1; f++) {
-    const t = f * frame;
-    ctx.suspend(t).then(() => {
-      try {
-        let cur = plan[0];
-        for (const p of plan) if (p.at <= t) cur = p;
-        sfx.setMusic(cur.state, cur.intensity ?? 0, cur.lives ?? 1);
-        evs.length = 0;
-        for (let i = 0; i < storm; i++) {
-          const k = kinds[i % kinds.length];
-          const base = { x: 0, y: 0, z: 0, element: (['fire', 'frost', 'lightning', 'gravity'] as const)[i % 4] };
-          if (k === 'muzzle') evs.push({ t: k, towerId: 1, delivery: (['bolt', 'cannon', 'arc', 'meteor'] as const)[i % 4], ...base });
-          else if (k === 'arc') evs.push({ t: k, x0: 0, y0: 0, z0: 0, x1: 1, y1: 1, z1: 1, element: 'lightning' });
-          else if (k === 'explode') evs.push({ t: k, radius: [3, 6, 10][i % 3], ...base });
-          else if (k === 'death') evs.push({ t: k, type: 0, scale: 1, ...base });
-          else if (k === 'shatter') evs.push({ t: k, x: 0, y: 0, z: 0, scale: 1 });
-          else if (k === 'gold') evs.push({ t: k, x: 0, y: 0, z: 0, amount: 1 });
-          else if (k === 'meteorWarn') evs.push({ t: k, radius: 5, delay: 0.8, ...base });
-          else if (k === 'cast' && Math.random() < 0.02) evs.push({ t: k, spell: 'meteor', element: 'fire', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, power: 1 });
-          else if (k === 'nova') evs.push({ t: k, radius: 9, ...base });
-        }
-        sfx.consume(evs, 0.6);
-      } catch (e) { errors.push(String((e as Error)?.stack || e)); }
-      ctx.resume();
-    });
+const breath = (ms: number) => new Promise((f) => setTimeout(f, ms));
+/** what a fight sends to the sound in one frame */
+function storm(n: number): FxEvent[] {
+  const kinds: FxEvent['t'][] = ['muzzle', 'arc', 'explode', 'death', 'shatter', 'gold', 'nova'], evs: FxEvent[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = kinds[i % kinds.length], base = { x: 0, y: 0, z: 0, element: (['fire', 'frost', 'lightning', 'gravity'] as const)[i % 4] };
+    if (k === 'muzzle') evs.push({ t: k, towerId: 1, delivery: (['bolt', 'cannon', 'arc', 'meteor'] as const)[i % 4], ...base });
+    else if (k === 'arc') evs.push({ t: k, x0: 0, y0: 0, z0: 0, x1: 1, y1: 1, z1: 1, element: 'lightning' });
+    else if (k === 'explode') evs.push({ t: k, radius: [3, 4, 6][i % 3], ...base });
+    else if (k === 'death') evs.push({ t: k, type: 0, scale: 1, ...base });
+    else if (k === 'shatter') evs.push({ t: k, x: 0, y: 0, z: 0, scale: 1 });
+    else if (k === 'gold') evs.push({ t: k, x: 0, y: 0, z: 0, amount: 1 });
+    else if (k === 'nova') evs.push({ t: k, radius: 9, ...base });
   }
-  // initial frame
-  sfx.setMusic(plan[0].state, plan[0].intensity ?? 0, plan[0].lives ?? 1);
-  const t0 = performance.now();
+  return evs;
+}
+type Step = { at: number; scene?: Scene; quiet?: boolean; veiled?: boolean };
+/** `seconds` of the game's sound, offline: the scenes of `plan`, and `shots` events per tick over it (`mute`: without the music) */
+async function render(plan: Step[], seconds: number, shots = 0, mute = false) {
+  const sr = 44100, ctx = new OfflineAudioContext(2, sr * seconds, sr), sfx = new Sfx(), errors: string[] = [], tick = 0.25;
+  sfx.setMusicVolume(mute ? 0 : 0.6); sfx.attach(ctx);
+  let scene: Scene = plan[0].scene!, veiled = false, i = 0;
+  const step = async (t: number) => {
+    try {
+      for (; i < plan.length && plan[i].at <= t; i++) { const p = plan[i]; scene = p.scene ?? scene; veiled = p.veiled ?? veiled; if (p.quiet !== undefined) sfx.music.setQuiet(p.quiet); }
+      sfx.music.set(scene, null, veiled); sfx.pump(); if (shots) sfx.consume(storm(shots), 0.6);
+      await breath(25);
+    } catch (e) { errors.push(String((e as Error)?.stack || e)); }
+  };
+  sfx.music.prepare(scene); await breath(1500); await step(0); await breath(800); await step(0);
+  for (let t = tick; t < seconds - 0.1; t += tick) void ctx.suspend(t).then(() => step(t)).then(() => ctx.resume());
   const buf = await ctx.startRendering();
-  const ms = performance.now() - t0;
-  const chans = [buf.getChannelData(0), buf.getChannelData(1)];
-  let peak = 0, sum = 0;
-  const win = Math.floor(sr * 0.5), rmsWin: number[] = [];
-  let ws = 0;
-  for (let i = 0; i < buf.length; i++) {
-    const v = (chans[0][i] + chans[1][i]) * 0.5;
-    const a = Math.max(Math.abs(chans[0][i]), Math.abs(chans[1][i]));
-    if (a > peak) peak = a;
-    sum += v * v; ws += v * v;
-    if ((i + 1) % win === 0) { rmsWin.push(Math.sqrt(ws / win)); ws = 0; }
+  return { log: sfx.music.log, errors, wav: toWav([buf.getChannelData(0), buf.getChannelData(1)], sr) };
+}
+
+/** the stream of eight-second stretches against the same file decoded whole: the loudest difference, 0..1 */
+async function gapless(id: PartId, seconds: number) {
+  const { Stream, RUNUP } = await import('../src/music/stream'), url = `/assets/music/${part(id).file}.mp3`, sr = 44100, ctx = new OfflineAudioContext(2, sr * seconds, sr);
+  const whole = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()), s = new Stream(url); await s.loaded;
+  let worst = 0; const seams: number[] = [];
+  for (let k = 0; (k + 1) * SLICE < seconds; k++) {
+    const b = (await s.slice(k, ctx))!, from = Math.round((k * SLICE - RUNUP) * sr), x = b.getChannelData(0), y = whole.getChannelData(0); let d = 0;
+    for (let n = Math.round((RUNUP + (k ? 0 : 0.055)) * sr); n < Math.round((RUNUP + SLICE + 0.01) * sr); n++) d = Math.max(d, Math.abs(x[n] - y[from + n]));
+    seams.push(+d.toFixed(5)); worst = Math.max(worst, d);
   }
-  return { peak, rms: Math.sqrt(sum / buf.length), minWinRms: Math.min(...rmsWin.slice(2)), rmsWin: rmsWin.map((x) => +x.toFixed(3)), ms, errors, wav: wav ? toWav(chans, sr) : '' };
+  return { worst, seams, length: [whole.duration, s.length] };
 }
 
 function toWav(ch: Float32Array[], sr: number) {
@@ -74,21 +67,17 @@ function toWav(ch: Float32Array[], sr: number) {
   return btoa(s);
 }
 
-window.__render = render;
+window.__render = render; window.__gapless = gapless;
 
 // live controls
-const live = new Sfx();
-const ui = document.getElementById('ui')!;
-let state: MusicState = 'menu', intensity = 0, lives = 1;
-for (const s of ['menu', 'build', 'wave', 'boss', 'victory', 'defeat'] as MusicState[]) {
-  const b = document.createElement('button'); b.textContent = s; b.onclick = () => { live.unlock(); state = s; }; ui.append(b);
-}
-const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '1'; r.step = '0.01'; r.value = '0';
-r.oninput = () => (intensity = +r.value); ui.append(' intensity ', r);
-const lv = document.createElement('button'); lv.textContent = 'low lives'; lv.onclick = () => (lives = lives < 1 ? 1 : 0.15); ui.append(lv);
-for (const k of ['meteor', 'void', 'crackle', 'shatter', 'thunder', 'bigboom'] as const) {
-  const b = document.createElement('button'); b.textContent = k; b.onclick = () => { live.unlock(); live.play(k); }; ui.append(b);
-}
-const tickLive = () => { live.setMusic(state, intensity, lives); requestAnimationFrame(tickLive); };
-requestAnimationFrame(tickLive);
+const live = new Sfx(), ui = document.getElementById('ui')!, says = document.getElementById('log')!;
+let scene: Scene = 'title', veiled = false, quiet = false;
+const button = (name: string, f: () => void) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { live.unlock(); f(); }; ui.append(b); };
+for (const s of Object.keys(CUES) as Scene[]) button(s, () => { scene = s; });
+button('cards on the table', () => { veiled = !veiled; }); button('pause', () => { quiet = !quiet; }); button('duck', () => live.duck(0.6, 2));
+for (const k of ['meteor', 'void', 'crackle', 'shatter', 'thunder', 'bigboom'] as const) button(k, () => live.play(k));
+setInterval(() => {
+  live.music.set(scene, null, veiled); live.music.setQuiet(quiet); const n = live.music.now;
+  says.textContent = n ? `${n.part} ${n.pos.toFixed(1)} s of ${at(part(n.part).file, part(n.part).end).toFixed(1)}  (${n.scene})` : 'silence';
+}, 200);
 window.__ready = true;

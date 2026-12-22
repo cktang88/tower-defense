@@ -67,7 +67,8 @@ import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex }
 import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
-import { Sfx, type MusicState } from './audio';
+import { Sfx } from './audio';
+import { sceneOf } from './music/director';
 import { WarCalls } from './warcall/player';
 import { ENEMY_INDEX } from './sim/enemies';
 import { jobs, PRI, budgetFor, type Mode } from './perf/scheduler';
@@ -513,6 +514,11 @@ export class App {
     });
     addEventListener('keyup', (e) => this.rig.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.rig.keys.clear());
+    // the picture may stand still while the page is away, so the music is told at once
+    const front = (yes: boolean) => { this.away = !yes; if (this.settled) this.music(); };
+    addEventListener('blur', () => front(false)); addEventListener('focus', () => front(true));
+    addEventListener('pointerdown', () => front(true), { capture: true });
+    document.addEventListener('visibilitychange', () => front(!document.hidden));
     // closing or reloading the page keeps what was built since the last wave (a wave itself starts over, as ever)
     const keep = () => { if (!this.busy && this.ui.state.screen === 'game') this.game.autosave(); };
     addEventListener('pagehide', keep);
@@ -897,26 +903,30 @@ export class App {
   private seeThrough(x: number, z: number): boolean { return !!this.env?.deckSpans?.some((s, i) => (this.decks[i] ?? 0) > 0.5 && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r); }
 
   // ------------------------------------------------------------------ music
-  private bossAlive = false;
+  /** the boss that walks: looked for a few times a second */
+  private bossWalks: 'boss' | 'juggernaut' | null = null;
   private bossScan = 0;
-  music(menu: boolean) {
-    const g = this.game, w = g.world, r = g.run;
-    let state: MusicState = 'build';
-    if (menu || !r) state = 'menu';
-    else if (r.phase === 'victory' || r.phase === 'defeat') state = r.phase;
-    else if (r.phase === 'wave') {
-      if (r.plan.boss || this.bossAlive) {
-        if (++this.bossScan % 15 === 0) { // a boss/juggernaut is walking: scan a few times a second
-          const B = ENEMY_INDEX.boss, J = ENEMY_INDEX.juggernaut;
-          let found = false;
-          for (let i = 0; i < w.eCount && !found; i++) found = w.eAlive[i] === 1 && (w.eType[i] === B || w.eType[i] === J);
-          this.bossAlive = found;
-        }
-      } else this.bossAlive = false;
-      state = this.bossAlive ? 'boss' : 'wave';
-    } else this.bossAlive = false;
-    this.sfx.setMusicVolume(g.meta.settings.music ?? 0.6);
-    this.sfx.setMusic(state, Math.min(1, w.aliveCount / 2000), Math.max(0, w.lives) / w.maxLives);
+  private waveLives = 0;
+  /** the page is hidden, or another window is in front */
+  private away = false;
+  /** tells the music what is on the screen (src/music/director.ts decides what that means) */
+  private music() {
+    const g = this.game, w = g.world, r = g.run, st = this.ui.state, S = g.meta.settings, inGame = st.screen === 'game';
+    if (r?.phase !== 'wave') { this.bossWalks = null; this.waveLives = w.lives; }
+    else if ((r.plan.boss || this.bossWalks) && ++this.bossScan % 15 === 0) {
+      const B = ENEMY_INDEX.boss, J = ENEMY_INDEX.juggernaut; this.bossWalks = null;
+      for (let i = 0; i < w.eCount && this.bossWalks !== 'boss'; i++) if (w.eAlive[i] === 1) { if (w.eType[i] === B) this.bossWalks = 'boss'; else if (w.eType[i] === J) this.bossWalks = 'juggernaut'; }
+    }
+    const M = this.sfx.music, vol = S.mute ? 0 : S.music ?? 0.6, looking = this.inspector.weFroze;
+    const scene = sceneOf({
+      screen: r || !inGame ? st.screen : 'menu', book: this.ui.book.open, forge: !!st.forge, phase: r?.phase ?? 'build', biome: g.biome, boss: this.bossWalks,
+      alive: w.aliveCount, coming: w.spawnQueue.length, total: r?.plan.total ?? 0, lost: (this.waveLives - w.lives) / w.maxLives,
+    }, M.director.scene);
+    M.set(scene, r?.plan.boss ? (r.plan.groups.some((q) => q.kind === 'boss') ? 'warlord' : 'boss') : null, inGame && (r?.phase === 'draft' || looking || this.ui.book.open),
+      r?.phase !== 'wave' ? null : w.lives < w.maxLives * 0.3 ? 'defeat' : r.wave === (g.level?.waves.length ?? 21) ? 'victory' : null);
+    M.setQuiet(vol <= 0 || this.away || (inGame && g.paused && !looking && r?.phase !== 'victory' && r?.phase !== 'defeat'));
+    this.sfx.setMusicVolume(vol);
+    this.sfx.setLives(inGame && !g.paused && (r?.phase === 'wave' || r?.phase === 'build') ? w.lives / w.maxLives : 1);
   }
 
   // ------------------------------------------------------------------ frame
@@ -1032,10 +1042,10 @@ export class App {
       if (m) t.muzzleY = Math.max(1.5, m.y - t.y);
     }
     const out = w.drain();
-    this.sfx.consume(out.events, g.meta.settings.volume);
+    this.sfx.consume(out.events, g.meta.settings.mute ? 0 : g.meta.settings.volume);
     { let v = 0; if (!g.paused) for (const b of w.boulders.stones) if (b.state === 1 && b.lift < 0.3 && b.v > v) v = b.v; this.sfx.rolling(v); }
     this.calls.frame(g, st.screen === 'game', real);
-    this.music(st.screen === 'menu');
+    this.music();
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
     if (g.run.phase === 'wave') {
       const cam = this.engine.camera;
@@ -1088,7 +1098,7 @@ export class App {
       window.__ready = true;
       void this.screen.close();
       perf.reset();
-      if (!this.settled) { this.settled = true; afterTitle(this); } else warmHidden(this);
+      if (!this.settled) { this.settled = true; afterTitle(this); this.music(); setTimeout(() => this.sfx.music.prepare(), 1500); } else warmHidden(this);
     }
   }
 }

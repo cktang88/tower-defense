@@ -110,7 +110,7 @@ export class WarCalls {
   /** the music steps back a little at a time, so that it returns by itself when a call is held or ended */
   private duck(p: Playing) {
     const t = this.sfx.ctx!.currentTime, left = p.zero + p.r.end - t; if (left < 0.4 || t - this.ducked < 0.8) return;
-    this.ducked = t; this.sfx.duck(p.full ? 0.8 : 0.4, Math.min(1.6, left)); if (p.full) this.sfx.called = t + left;
+    this.ducked = t; this.sfx.duck(p.full ? 0.8 : 0.4, Math.min(1.6, left));
   }
   private beats(p: Playing) { const t = this.sfx.ctx!.currentTime - p.zero; while (p.beat < p.r.hits.length && p.r.hits[p.beat] <= t) { if (t - p.r.hits[p.beat] < 0.2) this.world.beat(p.road, (p.full ? 1 : 0.5) * (0.4 + 0.6 * p.size)); p.beat++; } }
 }

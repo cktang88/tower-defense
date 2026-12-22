@@ -134,3 +134,25 @@ Measured and left out (an audio tagger, YAMNet, heard the wrong thing): single b
 tuba and bass trombone below D2 in a group ("vehicle", "aircraft"), 1930s film recordings of marching armies (480434, 480656, 480675, 675075: "explosion", "boat", "rain"), stadium crowds (voices).
 Left out for their terms: Buddha Horns (217228, non-commercial), Philharmonia samples (not as single samples), Sonniss (no redistribution of raw files). The outdoor impulse responses
 of OpenAIR were not used because their pages, with the licence of each place, could not be opened; the valley is calculated (`src/warcall/render.ts`).
+
+## Music (`public/assets/music/`)
+
+Twelve pieces by Lennart Hassels, from [Musica Immortalium I](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/) and
+[II](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/), all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), read on
+the source pages on 22 December 2026. Shortened and looped, loudness adjusted by `tools/music/bake.py`; what plays when is in `src/music/pieces.ts`.
+Whether they are registered with YouTube's Content ID is unknown.
+
+| Piece | Used for | Kept |
+| --- | --- | --- |
+| [Musica Immortalium](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/musica-immortalium/) | title | 0:00 to 3:15 |
+| [These Forlorn Lands](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/these-forlorn-lands/) | building, Barrows | all |
+| [Ancestries & Origins](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/ancestries-origins/) | building, Frost; Field Guide | all |
+| [The Iron Vow](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/the-iron-vow/) | building, Frost; defeat (from 2:07) | all, evened out |
+| [The Broken](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/the-broken/) | wave, a crowd on the field | 0:15 to 3:22 |
+| [Safe Haven](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/safe-haven/) | victory | from 2:24 |
+| [The Ragged Coast](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/the-ragged-coast/) | building, Barrows | 0:00 to 2:55, evened out |
+| [Caravan](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/caravan/) | building, canyon | 0:00 to 3:16 |
+| [Ancient Monolith](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/ancient-monolith/) | wave (from 0:50); the last enemies (the calm beginning) | 0:00 to 0:48 and 0:50 to 3:47, two files |
+| [False Overseer](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/false-overseer/) | Juggernaut | all |
+| [Betrayal](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/betrayal/) | Warlord | 0:00 to 2:13 |
+| [New Beginnings](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/new-beginnings-2/) | campaign map, Forge; after victory (from 1:40) | all |

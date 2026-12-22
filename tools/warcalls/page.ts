@@ -20,7 +20,7 @@ const alone = async (c: Call, short: boolean) => { const { s, b } = await call(c
 async function ingame(c: Call, short: boolean, volume = 0.6, music = 0.6) {
   const { s, b } = await call(c, short), sec = Math.ceil(b.duration + 5), ctx = new OfflineAudioContext(2, 44100 * sec, 44100), sfx = new Sfx(); sfx.volume = volume; sfx.musicVolume = music; sfx.attach(ctx);
   const src = ctx.createBufferSource(); src.buffer = b; src.connect(sfx.warBus!); src.start(3);
-  for (let f = 1; f / 20 < sec - 0.1; f++) ctx.suspend(f / 20).then(() => { const t = f / 20, on = t >= 3; if (on && t < 3 + s.end - 0.4 && Math.round((t - 3) * 20) % 16 === 0) { sfx.duck(short ? 0.4 : 0.8, Math.min(1.6, 3 + s.end - t)); sfx.called = 3 + s.end; } if (music > 0) sfx.setMusic(on ? (c.boss ? 'boss' : 'wave') : 'build', on ? 0.2 : 0); ctx.resume(); });
-  if (music > 0) sfx.setMusic('build', 0); return { ...wav(await ctx.startRendering()), end: s.end, hits: s.hits };
+  for (let f = 1; f / 20 < sec - 0.1; f++) ctx.suspend(f / 20).then(() => { const t = f / 20, on = t >= 3; if (on && t < 3 + s.end - 0.4 && Math.round((t - 3) * 20) % 16 === 0) { sfx.duck(short ? 0.4 : 0.8, Math.min(1.6, 3 + s.end - t)); } if (music > 0) { sfx.music.set(on ? (c.boss ? 'warlord' : 'light') : 'barrows'); sfx.pump(); } ctx.resume(); });
+  if (music > 0) { sfx.music.set('barrows'); sfx.pump(); } return { ...wav(await ctx.startRendering()), end: s.end, hits: s.hits };
 }
 Object.assign(window, { __alone: alone, __ingame: ingame, __ready: true });

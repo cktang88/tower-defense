@@ -1,6 +1,6 @@
 # Music for the game: what works, what we tried, what to use
 
-Checked on 22 December 2026. Nothing in the game has changed yet.
+Checked on 22 December 2026. **Soundtrack A was chosen by ear and is in the game**: [section 10](#10-in-the-game) says how. Sections 1 to 9 are the research before that.
 
 **Short version.** Two complete soundtracks can be used, each by a single composer under CC BY 4.0. **A** is orchestral fantasy by Lennart Hassels (12 tracks, 38 minutes, about 27 MB). **B** sounds like a classic console adventure, by Visager (17 tracks, 38 minutes, about 27 MB), and nearly all of it comes with ready-made loops. A fits our dark, painted world better. B fits the moments better, because it was written as music for a game. Before either goes in, a person has to listen, and the composer should confirm in writing that the music is not registered in Content ID.
 
@@ -692,3 +692,32 @@ The second remedy is free as well: **let our own coded wave music carry the firs
 5. **New Beginnings, 1:38 to 2:08, straight after winning a run.** Does it feel earned, or merely pleasant?
 
 **How much rests on measurement I trust.** Firm: licences, drums before the title's tune, major or minor, the faulty files, loudness curves, loop matches of 0.94 and more, the repeats (given the assumed lengths). Fairly firm: the figures of Musica Immortalium, Ancestries, False Overseer, New Beginnings, Betrayal, Dark Sanctum, Inside the Tower and Ice Cave. Weak: every "no tune found", all of The Broken and Safe Haven, leaps in B. Not measured at all: whether any of it is moving, comic, cheap or annoying. Those words in the scores are guesses until someone has answered the five questions.
+
+## 10. In the game
+
+`src/music/pieces.ts` holds the cuts, loops, loudness and which piece belongs to which moment. `director.ts` decides (pure, tested in `tests/music.test.ts`), `player.ts` and `stream.ts` play, `tools/music/bake.py` makes the files.
+
+**Tempos.** Every piece keeps one tempo from bar 1 at 0:00, so all cuts lie on bar lines. The tags of the files are right except for two.
+
+| Piece | Tempo, beats | Loop, in bars (match of the sound, 1 = same) |
+|---|---|---|
+| Musica Immortalium | 105, 3 | 112 to 18 (0.80) |
+| These Forlorn Lands | 92, 4 | none: to its end, then The Ragged Coast |
+| The Ragged Coast | 110, 4 | none: to bar 78, then These Forlorn Lands |
+| Ancestries & Origins | 92, 3 | none: to its end, then The Iron Vow |
+| The Iron Vow | 136, 4 | none: to bar 72, then Ancestries; bar 72 to the end is the defeat |
+| Caravan | 88, 4 | 70 to 14 (0.98) |
+| Ancient Monolith | 115, 4 | 107 to 44 (0.70); the calm beginning 20 to 2 (0.69) |
+| The Broken | 140, 4 | 116 to 12 (0.78) |
+| False Overseer | 105, 4 (tag says 110) | 41 to 17 (0.40, blended over almost a bar) |
+| Betrayal | 132, 4 (tag says 110) | 71 to 23 (0.86) |
+| New Beginnings | 115, 4 | 59 to 5 (0.77); after a victory 59 to 32 (0.70) |
+| Safe Haven | 120, 4 | none: bar 72 to the end, once |
+
+**Rules.** A scene stays at least 20 seconds; title, bosses, victory and defeat come at once. Everything changes on a bar line, with 1 to 3 seconds of crossfade. Building and wave pieces go on where they stopped, on the last phrase of four bars.
+
+**Files.** MP3 without a bit reservoir: each frame stands alone, so any eight seconds can be decoded by themselves, off the main thread, and joined to the sample. Measured against the whole file: no difference. About 9 MB of unpacked sound at a time instead of 60. Plain `<audio>` streaming was not used because it cannot loop or start to the sample.
+
+**Loudness**, measured with `scripts/audio-test.mjs`: see the cues in `pieces.ts`. A browser's compressor adds 3.9 dB of its own; `src/audio.ts` takes them off.
+
+**Content ID** is still unanswered: whether the pieces are registered with YouTube is not known.

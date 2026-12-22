@@ -19,6 +19,16 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
   `engine.fx`; includes psrdnoise (MIT, Stefan Gustavson and Ian McEwan).
 - **tslfx** — MIT, © 2024 Verekia. Reference for TSL shape/SDF patterns.
 
+## Music (`public/assets/music/`, `src/music/`)
+
+Music by **Lennart Hassels**, [freemusicarchive.org/music/lennart-hassels](https://freemusicarchive.org/music/lennart-hassels/), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shortened and looped, loudness adjusted (`tools/music/bake.py`).
+
+- From *Musica Immortalium I*: [Musica Immortalium](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/musica-immortalium/), [These Forlorn Lands](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/these-forlorn-lands/), [Ancestries & Origins](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/ancestries-origins/), [The Iron Vow](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/the-iron-vow/), [The Broken](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/the-broken/), [Safe Haven](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-i/safe-haven/)
+- From *Musica Immortalium II*: [The Ragged Coast](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/the-ragged-coast/), [Caravan](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/caravan/), [Ancient Monolith](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/ancient-monolith/), [False Overseer](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/false-overseer/), [Betrayal](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/betrayal/), [New Beginnings](https://freemusicarchive.org/music/lennart-hassels/musica-immortalium-ii/new-beginnings-2/)
+
+Nobody has confirmed whether the pieces are registered with YouTube's Content ID, so a video of the game could be claimed.
+
 ## Fonts
 
 - **Cinzel** (Natanael Gama), **Alegreya Sans** (Huerta Tipográfica), **IM Fell English italic** (Igino Marini) —

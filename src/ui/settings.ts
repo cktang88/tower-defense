@@ -25,6 +25,7 @@ export function settingsHTML(meta: Meta, text: Record<QualityId, string>, sure =
     ${row('Screen shake', flip('shake', s.shake, 'Screen shake'))}
     ${row('Damage numbers', flip('numbers', s.numbers, 'Damage numbers'))}
     <h3>Sound</h3>
+    ${row('Sound', flip('mute', !s.mute, 'Sound'))}
     ${row('Effects', slide('volume', s.volume, 'Volume of the effects'))}
     ${row('Music', slide('music', s.music ?? 0.6, 'Volume of the music'))}
     <h3>Play</h3>

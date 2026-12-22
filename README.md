@@ -90,7 +90,8 @@ Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?
 | `src/game/` | Run controller, relics, evolutions, drafts, meta, Ascension, saves |
 | `src/render/` | three.js WebGPU / TSL renderers: `horde/` (instanced, bone-animated), `structures/`, `fx/`, `environment/` |
 | `src/ui/` | HTML/CSS interface |
-| `src/audio.ts` | Procedural adaptive score and sound effects |
+| `src/audio.ts` | Sound effects and the mixer |
+| `src/music/` | The soundtrack: which piece when, and streaming it without gaps |
 | `tools/` | Per-module preview pages and `balance/bot.mts`, a headless bot that plays full runs |
 | `docs/` | Brief, research notes, art bible, credits, screenshots |
 
@@ -109,6 +110,10 @@ Library 1 and 2 (CC0); only baked clips are shipped (src/render/horde/anim/READM
 The hosts' war calls (`src/warcall`, docs/design/war-calls.md) are mostly synthesised; the recordings in them are CC0, from Versilian
 Studios' VCSL and VSCO 2 CE and from OpenGameArt (artisticdude, Ogrebane, rubberduck, darsycho, trazzz123, congusbongus,
 blukotek, polymorpheva, OwlishMedia; list in docs/research/assets.md).
+Music by [Lennart Hassels](https://freemusicarchive.org/music/lennart-hassels/), from "Musica Immortalium I" and "II"
+(Musica Immortalium, These Forlorn Lands, Ancestries & Origins, The Iron Vow, The Broken, Safe Haven, The Ragged Coast, Caravan,
+Ancient Monolith, False Overseer, Betrayal, New Beginnings), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+shortened and looped, loudness adjusted.
 UI icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0) by Lorc, Delapouite, Skoll, Guard13007,
 Willdabeast, Sbed, Carl Olsen and Caro Asercion, plus Zeromancer (CC0), recoloured and embossed by
 `tools/ui/bake.py`. The UI skin bitmaps are baked by the same script from ambientCG scans (CC0). Display fonts

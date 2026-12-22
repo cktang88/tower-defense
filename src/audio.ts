@@ -1,105 +1,36 @@
-// Procedural sound: every effect and every note of music is synthesised with WebAudio (no audio files).
+// The game's sound. Every effect is synthesised with WebAudio; the music is recorded and lives in src/music.
 //
-//  SFX   — rate-limited per category plus a global voice budget so ten-thousand-goblin waves don't clip.
-//  Music — an adaptive dark-fantasy score: detuned-saw string pads through a breathing lowpass, a formant
-//          "choir", taiko war drums, tolling bells, a D Phrygian / harmonic-minor motif and sparse plucked
-//          arpeggios, all sent through a procedurally generated convolution hall.
-//          States: menu / build / wave / boss / victory / defeat. Changes land on bar boundaries and the
-//          layers crossfade; boss arrival, victory and defeat fire immediate stingers. A heartbeat layer
-//          creeps in when the Foundry Heart is below 25 %.
-//  Master — glue compressor → volume → brick-wall limiter → soft clipper (peak can never exceed ~0.88).
+//  SFX    — rate-limited per category plus a global voice budget so ten-thousand-goblin waves don't clip.
+//  Music  — twelve orchestral pieces, streamed (src/music/player.ts); duck() makes them step back for a blast or a horn.
+//  Master — effects: glue compressor → level; music joins behind it → brick-wall limiter → soft clipper (peak can never exceed ~0.88).
+import { Music } from './music/player';
 import type { FxEvent } from './sim/types';
 
 type Kind =
-  | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'horn' | 'build' | 'leak' | 'levelup'
+  | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'build' | 'leak' | 'levelup'
   | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist' | 'clank' | 'harpoon'
   | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break'
   | 'plate-snap' | 'plate-crash' | 'plate-chip';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
-export type MusicState = 'menu' | 'build' | 'wave' | 'boss' | 'victory' | 'defeat';
-
 const GAP: Record<Kind, number> = {
-  bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, horn: 2, build: 0.1,
+  bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
   crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06,
 };
 /** sounds that bypass the global voice budget (rare, important) */
-const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, horn: true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
+const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
-// ------------------------------------------------------------------ score data
-type Chord = readonly number[]; // midi: [bass, n1, n2, n3]
-const Dm: Chord = [38, 50, 53, 57], Eb: Chord = [39, 51, 55, 58], C: Chord = [36, 48, 52, 55], Bb: Chord = [34, 50, 53, 58];
-const Gm: Chord = [43, 50, 55, 58], A: Chord = [33, 49, 52, 57], D: Chord = [38, 50, 54, 57], G: Chord = [43, 50, 55, 59];
-const Dlow: Chord = [26, 38, 45, 50];
-
-/** [step (16ths), midi, duration in steps] over a two-bar phrase */
-type Motif = readonly (readonly [number, number, number])[];
-const LAMENT: Motif = [[0, 62, 6], [6, 63, 2], [8, 62, 4], [12, 60, 4], [16, 58, 6], [22, 57, 2], [24, 57, 8]];
-const RISE: Motif = [[0, 57, 4], [4, 58, 4], [8, 61, 4], [12, 62, 8], [20, 65, 4], [24, 63, 4], [28, 62, 4]];
-const WAR: Motif = [[0, 50, 3], [3, 51, 3], [6, 50, 2], [8, 45, 6], [14, 49, 2], [16, 50, 8], [24, 53, 4], [28, 51, 4]];
-const WAR2: Motif = [[0, 57, 2], [2, 58, 2], [4, 57, 4], [8, 53, 4], [12, 51, 4], [16, 50, 12]];
-const TRIUMPH: Motif = [[0, 62, 4], [4, 66, 4], [8, 69, 8], [16, 74, 16]];
-
-/** drum hit: [step, kind, min intensity] — 'X' heavy taiko, 'x' taiko, 't' tom, 'r' rim */
-type Hit = readonly [number, 'X' | 'x' | 't' | 'r', number];
-const WAVE_KIT: Hit[] = [
-  [0, 'X', 0], [8, 'x', 0], [6, 'x', 0.3], [11, 'x', 0.55], [14, 't', 0.3], [15, 't', 0.45], [12, 't', 0.7], [3, 'x', 0.8],
-  ...[2, 6, 10, 14].map((s) => [s, 'r', 0.5] as Hit), ...[1, 5, 9, 13].map((s) => [s, 'r', 0.85] as Hit),
-];
-const BOSS_KIT: Hit[] = [
-  [0, 'X', 0], [2, 'x', 0], [3, 'X', 0], [6, 'x', 0], [8, 'X', 0], [10, 'x', 0], [11, 'X', 0], [13, 't', 0], [14, 't', 0], [15, 't', 0],
-  ...[1, 4, 5, 7, 9, 12].map((s) => [s, 'r', 0] as Hit),
-];
-const MENU_KIT: Hit[] = [[0, 'x', 0]];
-
-interface Style {
-  tempo: readonly [number, number];   // bpm at intensity 0 / 1
-  prog: readonly Chord[];
-  chordBars: number;
-  pad: number; choir: number; drums: number; bells: number; lead: number; arp: number;
-  cutoff: readonly [number, number];  // pad lowpass at intensity 0 / 1
-  bellEvery: number; bellNote: number;
-  leadEvery: number; motifs: readonly Motif[]; horn: boolean;
-  kit: readonly Hit[] | null; drumEvery: number;
-  arpDensity: readonly [number, number];
-}
-
-const STYLES: Record<MusicState, Style> = {
-  menu: {
-    tempo: [56, 56], prog: [Dm, Bb, Gm, A], chordBars: 2, pad: 0.9, choir: 0.55, drums: 0.5, bells: 0.8, lead: 0.7, arp: 0.5,
-    cutoff: [850, 850], bellEvery: 4, bellNote: 50, leadEvery: 4, motifs: [LAMENT, RISE], horn: false, kit: MENU_KIT, drumEvery: 2, arpDensity: [0.12, 0.12],
-  },
-  build: {
-    tempo: [62, 62], prog: [Dm, Eb, Dm, C], chordBars: 2, pad: 0.7, choir: 0.2, drums: 0, bells: 0.65, lead: 0.6, arp: 0.6,
-    cutoff: [950, 950], bellEvery: 4, bellNote: 57, leadEvery: 4, motifs: [LAMENT, RISE], horn: false, kit: null, drumEvery: 1, arpDensity: [0.18, 0.18],
-  },
-  wave: {
-    tempo: [80, 98], prog: [Dm, Bb, C, A, Dm, Eb, Dm, A], chordBars: 1, pad: 0.75, choir: 0.3, drums: 1, bells: 0.5, lead: 0.7, arp: 0.7,
-    cutoff: [800, 2000], bellEvery: 8, bellNote: 50, leadEvery: 2, motifs: [WAR, RISE, WAR2, LAMENT], horn: true, kit: WAVE_KIT, drumEvery: 1, arpDensity: [0.15, 0.55],
-  },
-  boss: {
-    tempo: [108, 116], prog: [Dm, Eb, Dm, A, Bb, Eb, Gm, A], chordBars: 1, pad: 0.85, choir: 1, drums: 1.15, bells: 0.8, lead: 0.9, arp: 0.6,
-    cutoff: [1500, 2600], bellEvery: 2, bellNote: 45, leadEvery: 2, motifs: [WAR, WAR2], horn: true, kit: BOSS_KIT, drumEvery: 1, arpDensity: [0.5, 0.7],
-  },
-  victory: {
-    tempo: [64, 64], prog: [D, G, D, A], chordBars: 2, pad: 0.8, choir: 0.6, drums: 0, bells: 0.7, lead: 0.6, arp: 0.5,
-    cutoff: [1100, 1100], bellEvery: 4, bellNote: 62, leadEvery: 8, motifs: [TRIUMPH], horn: false, kit: null, drumEvery: 1, arpDensity: [0.2, 0.2],
-  },
-  defeat: {
-    tempo: [48, 48], prog: [Dlow, Eb, Dlow, Bb], chordBars: 2, pad: 0.7, choir: 0.45, drums: 0, bells: 0.6, lead: 0, arp: 0,
-    cutoff: [420, 420], bellEvery: 4, bellNote: 38, leadEvery: 8, motifs: [LAMENT], horn: false, kit: null, drumEvery: 1, arpDensity: [0, 0],
-  },
-};
-
-type Layer = 'pad' | 'choir' | 'drums' | 'bells' | 'lead' | 'arp';
-const LAYERS: readonly Layer[] = ['pad', 'choir', 'drums', 'bells', 'lead', 'arp'];
-/** the loudest call comes out a little under the sting of an arriving boss (measured: tools/warcalls/render.mts) */
+/** how loud the war calls are beside the effects (measured: tools/warcalls/render.mts) */
 const WAR_LEVEL = 0.66;
-const LAYER_TRIM: Record<Layer, number> = { pad: 0.14, choir: 0.15, drums: 0.55, bells: 0.15, lead: 0.17, arp: 0.1 };
+/** At 0.6, where the slider stands at first, a piece has the loudness of its cue (src/music/pieces.ts). 0.638: the limiter behind it adds
+ *  3.9 dB to everything (a browser's compressor makes up for its own ceiling; measured with scripts/audio-test.mjs). */
+const musicGain = (v: number) => 0.638 * (v / 0.6) ** 1.5;
+/** loudness of the effects with the slider where it stands at first (0.6) */
+const LEVEL = 0.6;
 
 export class Sfx {
   ctx: BaseAudioContext | null = null;
@@ -110,41 +41,24 @@ export class Sfx {
   volume = 0.6;
   musicVolume = 0.6;
 
-  private out: GainNode | null = null;       // master volume
+  /** the effects' slider, over effects and horns alike */
+  private level: GainNode | null = null;
   private mix: GainNode | null = null;
   private reverbIn: GainNode | null = null;
   private musicIn: GainNode | null = null;   // music volume
   private duckGain: GainNode | null = null;
-  private layer = {} as Record<Layer, GainNode>;
   private heart: GainNode | null = null;
-  private sting: GainNode | null = null;
+  readonly music = new Music((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/');
   /** the war calls at the start of a wave (src/warcall): under the effects volume, beside the music */
   warBus: GainNode | null = null;
-  /** a war call sounds until then (audio clock): no sting on top of it */
-  called = 0;
-  private padFilter: BiquadFilterNode | null = null;
-  private choirIn: GainNode | null = null;
-  private vibrato: GainNode | null = null;
   private voiceEnd = new Float64Array(56);
   private timer = 0;
 
-  // music sequencer state
-  private state: MusicState | null = null;
-  private want: MusicState = 'menu';
-  private intensity = 0;
-  private wantIntensity = 0;
-  private lives = 1;
-  private nextT = 0;
-  private stepDur = 0.25;
-  private step = 0;
-  private bar = 0;
-  private chord = 0;
-  private motif = 0;
-  private seed = 12345;
+  private lives = 1; private nextBeat = 0;
 
   // ------------------------------------------------------------------ setup
   unlock() {
-    if (this.ctx) { if (this.ctx instanceof AudioContext && this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx instanceof AudioContext && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {}); return; }
     try {
       this.attach(new AudioContext({ latencyHint: 'playback' }));
       this.timer = window.setInterval(() => this.pump(), 120);
@@ -160,11 +74,11 @@ export class Sfx {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    // master chain: mix → glue comp → volume → limiter → soft clip → out
+    // master chain: effects × slider → glue comp → level → limiter → soft clip → out
     this.mix = c.createGain();
     const glue = c.createDynamicsCompressor();
     glue.threshold.value = -20; glue.knee.value = 12; glue.ratio.value = 3; glue.attack.value = 0.01; glue.release.value = 0.25;
-    this.out = c.createGain(); this.out.gain.value = this.volume;
+    const out = c.createGain(); out.gain.value = LEVEL;
     const lim = c.createDynamicsCompressor();
     lim.threshold.value = -7; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
     const clip = c.createWaveShaper();
@@ -175,60 +89,29 @@ export class Sfx {
     }
     clip.curve = curve;
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 30; hp.Q.value = 0.6;
-    this.mix.connect(hp).connect(glue).connect(this.out).connect(lim).connect(clip).connect(c.destination);
+    this.mix.connect(hp).connect(glue).connect(out).connect(lim).connect(clip).connect(c.destination);
+
+    this.level = c.createGain(); this.level.gain.value = this.volume / LEVEL; this.level.connect(this.mix);
 
     // hall reverb (procedural impulse response)
     const verb = c.createConvolver();
     verb.buffer = this.impulse(3.6);
     this.reverbIn = c.createGain(); this.reverbIn.gain.value = 1;
     const verbOut = c.createGain(); verbOut.gain.value = 0.55;
-    this.reverbIn.connect(verb).connect(verbOut).connect(this.mix);
+    this.reverbIn.connect(verb).connect(verbOut).connect(this.level);
 
     // SFX bus
     this.master = c.createGain(); this.master.gain.value = 0.55;
-    this.master.connect(this.mix);
+    this.master.connect(this.level);
     const sfxSend = c.createGain(); sfxSend.gain.value = 0.12;
     this.master.connect(sfxSend).connect(this.reverbIn);
 
-    this.warBus = c.createGain(); this.warBus.gain.value = WAR_LEVEL; this.warBus.connect(this.mix);
+    this.warBus = c.createGain(); this.warBus.gain.value = WAR_LEVEL; this.warBus.connect(this.level);
 
-    // music bus
-    this.musicIn = c.createGain(); this.musicIn.gain.value = this.musicVolume;
-    this.duckGain = c.createGain();
-    this.musicIn.connect(this.duckGain).connect(this.mix);
-    const mSend = c.createGain(); mSend.gain.value = 0.5;
-    this.duckGain.connect(mSend).connect(this.reverbIn);
-    for (const l of LAYERS) { const g = c.createGain(); g.gain.value = 0; g.connect(this.musicIn); this.layer[l] = g; }
-    this.heart = c.createGain(); this.heart.gain.value = 0; this.heart.connect(this.musicIn);
-    this.sting = c.createGain(); this.sting.gain.value = 0.5; this.sting.connect(this.musicIn);
-
-    // pads: shared breathing lowpass
-    this.padFilter = c.createBiquadFilter();
-    this.padFilter.type = 'lowpass'; this.padFilter.frequency.value = 700; this.padFilter.Q.value = 0.8;
-    const lfo = c.createOscillator(), lg = c.createGain();
-    lfo.frequency.value = 0.07; lg.gain.value = 260;
-    lfo.connect(lg).connect(this.padFilter.frequency); lfo.start();
-    this.padFilter.connect(this.layer.pad);
-
-    // choir: saw voices through a dark "oh/ah" formant bank, slowly morphing
-    this.choirIn = c.createGain();
-    const fm = c.createOscillator(), fmg = c.createGain();
-    fm.frequency.value = 0.05; fmg.gain.value = 140; fm.connect(fmg); fm.start();
-    for (const [f, q, g] of [[480, 5, 1.6], [880, 7, 0.9], [2500, 9, 0.35]] as const) {
-      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
-      if (f < 1000) fmg.connect(bp.frequency);
-      const gg = c.createGain(); gg.gain.value = g;
-      this.choirIn.connect(bp).connect(gg).connect(this.layer.choir);
-    }
-    const body = c.createBiquadFilter(); body.type = 'lowpass'; body.frequency.value = 300;
-    const bodyG = c.createGain(); bodyG.gain.value = 0.25;
-    this.choirIn.connect(body).connect(bodyG).connect(this.layer.choir);
-    // shared vibrato (cents) for choir & lead
-    const vib = c.createOscillator(); vib.frequency.value = 5.1;
-    this.vibrato = c.createGain(); this.vibrato.gain.value = 9;
-    vib.connect(this.vibrato); vib.start();
-
-    this.nextT = c.currentTime + 0.1;
+    // music: behind the glue, so that a blast makes it step back only as far as duck() says
+    this.duckGain = c.createGain(); this.musicIn = c.createGain(); this.musicIn.gain.value = musicGain(this.musicVolume);
+    this.duckGain.connect(this.musicIn).connect(lim); this.music.attach(c, this.duckGain);
+    this.heart = c.createGain(); this.heart.gain.value = 0.35; this.heart.connect(this.level);
   }
 
   /** stereo exponentially decaying noise that darkens over time — a stone hall */
@@ -255,173 +138,34 @@ export class Sfx {
     this.ctx = null;
   }
 
-  // ------------------------------------------------------------------ public music API
-  /** Call every frame; cheap when nothing changed. intensity 0..1, lives = fraction of max lives. */
-  setMusic(state: MusicState, intensity = 0, lives = 1) {
-    if (!this.ctx) return;
-    this.wantIntensity = intensity < 0 ? 0 : intensity > 1 ? 1 : intensity;
-    this.lives = lives;
-    if (state !== this.want) {
-      const prev = this.want;
-      this.want = state;
-      const t = this.ctx.currentTime + 0.03;
-      if (state === 'boss' && prev !== 'boss' && t > this.called) this.bossSting(t); // his own horns have just announced him
-      if (state === 'victory' || state === 'defeat') {
-        // stingers don't wait for the bar line: kill the band, play the sting, restart the clock
-        for (const l of LAYERS) this.fade(this.layer[l], 0, t, 0.15);
-        if (state === 'victory') this.victorySting(t); else this.defeatSting(t);
-        this.nextT = t + 2.6; this.step = 0;
-      }
-    }
-    this.pump();
-  }
+  // ------------------------------------------------------------------ music
 
   setMusicVolume(v: number) {
     if (v === this.musicVolume) return;
     this.musicVolume = v;
-    if (this.musicIn && this.ctx) this.musicIn.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+    if (this.musicIn && this.ctx) this.musicIn.gain.setTargetAtTime(musicGain(v), this.ctx.currentTime, 0.1);
   }
 
-  /** schedule notes up to a short horizon ahead of the audio clock */
+  /** the Heart beats aloud while less than a quarter of its lives is left; 1 when nothing is at stake */
+  setLives(share: number) { this.lives = share; }
+
+  /** a few times a second, off a timer of its own: the music, and the heartbeat ahead of the clock */
   pump() {
-    const c = this.ctx;
-    if (!c || this.musicVolume <= 0 && this.state !== null) return;
-    const now = c.currentTime;
-    if (this.nextT < now) { this.nextT = now + 0.05; this.step = 0; } // stalled (tab hidden): resync on a fresh bar
-    // ease intensity toward target so drums build up rather than jump
-    this.intensity += (this.wantIntensity - this.intensity) * 0.02;
-    const horizon = now + 0.3;
-    while (this.nextT < horizon) {
-      this.tick(this.nextT);
-      this.nextT += this.stepDur;
-      this.step = (this.step + 1) & 15;
-    }
-  }
-
-  private rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
-
-  private fade(g: GainNode, v: number, t: number, tc: number) {
-    g.gain.cancelScheduledValues(t);
-    g.gain.setTargetAtTime(v, t, tc);
-  }
-
-  private tick(t: number) {
-    const s = this.step;
-    if (s === 0) this.barStart(t);
-    const st = STYLES[this.state!];
-    const I = this.intensity;
-    // drums
-    if (st.kit && st.drums > 0 && this.bar % st.drumEvery === 0) {
-      const di = this.state === 'boss' ? 1 : I;
-      for (const [hs, k, min] of st.kit) if (hs === s && di >= min) this.drum(k, t, this.state === 'boss');
-    }
-    // arpeggio
-    if (st.arp > 0 && (s & 1) === 0) {
-      const dens = st.arpDensity[0] + (st.arpDensity[1] - st.arpDensity[0]) * I;
-      if (this.rnd() < dens) {
-        const ch = st.prog[this.chord % st.prog.length];
-        const n = ch[1 + Math.floor(this.rnd() * 3)] + 12 + (this.rnd() < 0.25 ? 12 : 0);
-        this.pluck(t, n, 0.5 + this.rnd() * 0.5);
-      }
-    }
-    // heartbeat when the Heart is failing
-    if ((s & 3) === 0 && this.lives < 0.25 && this.lives > 0 && this.state !== 'menu' && this.state !== 'victory' && this.state !== 'defeat') {
-      const v = 0.5 + (0.25 - this.lives) * 2;
-      this.heartbeat(t, Math.min(1, v));
-    }
-  }
-
-  private barStart(t: number) {
-    this.bar++;
-    // state change only on the bar line → crossfade
-    if (this.state !== this.want) {
-      const first = this.state === null;
-      this.state = this.want;
-      this.bar = 0; this.chord = -1;
-      const st = STYLES[this.state];
-      for (const l of LAYERS) this.fade(this.layer[l], st[l] * LAYER_TRIM[l], t, first ? 0.4 : 0.9);
-    }
-    const st = STYLES[this.state!];
-    const I = this.intensity;
-    // tempo follows intensity, only at bar lines
-    const bpm = st.tempo[0] + (st.tempo[1] - st.tempo[0]) * I;
-    this.stepDur = 60 / bpm / 4;
-    const barLen = this.stepDur * 16;
-    // layer levels breathe with intensity in battle
-    if (this.state === 'wave') {
-      this.layer.drums.gain.setTargetAtTime(st.drums * LAYER_TRIM.drums * (0.55 + 0.45 * I), t, 0.8);
-      this.layer.choir.gain.setTargetAtTime(st.choir * LAYER_TRIM.choir * (0.4 + 1.2 * I), t, 1.2);
-    }
-    this.padFilter!.frequency.setTargetAtTime(st.cutoff[0] + (st.cutoff[1] - st.cutoff[0]) * I, t, 1.5);
-    this.heart!.gain.setTargetAtTime(this.lives < 0.25 && this.lives > 0 ? 0.6 : 0, t, 0.5);
-
-    // harmony
-    if (this.bar % st.chordBars === 0) {
-      this.chord++;
-      const ch = st.prog[this.chord % st.prog.length];
-      const dur = barLen * st.chordBars;
-      if (st.pad > 0) this.pad(t, ch, dur);
-      if (st.choir > 0) this.choir(t, ch, dur);
-    }
-    if (st.bells > 0 && this.bar % st.bellEvery === 0) this.bell(t, st.bellNote, 1);
-    if (this.state === 'boss' && this.bar % 2 === 1) this.bell(t + barLen * 0.5, st.bellNote + 7, 0.5);
-    // melody — sparse in calm, every phrase in battle; skip some phrases so it never nags
-    if (st.lead > 0 && this.bar % st.leadEvery === 0 && (this.state === 'boss' || this.rnd() < 0.75)) {
-      const m = st.motifs[this.motif++ % st.motifs.length];
-      for (const [ms, note, md] of m) {
-        const nt = t + ms * this.stepDur;
-        if (st.horn) this.hornNote(nt, note, md * this.stepDur, this.state === 'boss' ? 1 : 0.7 + 0.3 * I);
-        else this.flute(nt, note, md * this.stepDur);
-      }
-    }
+    const c = this.ctx; if (!c) return;
+    this.music.pump();
+    if (!(this.lives > 0 && this.lives < 0.25) || this.volume <= 0) return;
+    if (this.nextBeat < c.currentTime) this.nextBeat = c.currentTime + 0.05;
+    if (this.nextBeat < c.currentTime + 0.3) { this.heartbeat(this.nextBeat, Math.min(1, 0.5 + (0.25 - this.lives) * 2)); this.nextBeat += 1 - (0.25 - this.lives); }
   }
 
   // ------------------------------------------------------------------ instruments
-  private pad(t: number, ch: Chord, dur: number) {
-    const c = this.ctx!, end = t + dur;
-    for (let i = 0; i < ch.length; i++) {
-      const f = mtof(ch[i]);
-      const g = c.createGain();
-      const lvl = i === 0 ? 0.4 : 0.34;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(lvl, t + Math.min(1.6, dur * 0.4));
-      g.gain.setValueAtTime(lvl, end);
-      g.gain.exponentialRampToValueAtTime(0.0001, end + 2.2);
-      g.connect(this.padFilter!);
-      for (const det of [-8, 7]) {
-        const o = c.createOscillator();
-        o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det + (this.rnd() - 0.5) * 4;
-        o.connect(g); o.start(t); o.stop(end + 2.3);
-      }
-    }
-  }
-
-  private choir(t: number, ch: Chord, dur: number) {
-    const c = this.ctx!, end = t + dur;
-    for (let i = 1; i < ch.length; i++) {
-      const f = mtof(ch[i] + (this.state === 'boss' || this.state === 'defeat' ? 0 : 12));
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.3, t + Math.min(1.8, dur * 0.5));
-      g.gain.setValueAtTime(0.3, end);
-      g.gain.exponentialRampToValueAtTime(0.0001, end + 2.5);
-      g.connect(this.choirIn!);
-      for (const det of [-13, 0, 12]) {
-        const o = c.createOscillator();
-        o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
-        this.vibrato!.connect(o.detune);
-        o.connect(g); o.start(t); o.stop(end + 2.6);
-      }
-    }
-  }
-
   /** tolling bell: inharmonic additive partials with long decays */
-  private bell(t: number, midi: number, vel: number, dest: AudioNode = this.layer.bells) {
+  private bell(t: number, midi: number, vel: number, dest: AudioNode) {
     const c = this.ctx!, f = mtof(midi);
     const parts = [[0.5, 0.7, 7], [1, 1, 5], [1.19, 0.45, 3.5], [1.5, 0.35, 3], [2, 0.3, 2.4], [2.52, 0.18, 1.8], [2.67, 0.16, 1.5], [3.01, 0.1, 1.1], [4.07, 0.06, 0.7]] as const;
     for (const [r, a, d] of parts) {
       const o = c.createOscillator(), g = c.createGain();
-      o.frequency.value = f * r * (1 + (this.rnd() - 0.5) * 0.002);
+      o.frequency.value = f * r * (1 + (Math.random() - 0.5) * 0.002);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(a * vel * 0.35, t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, t + d);
@@ -429,74 +173,6 @@ export class Sfx {
     }
     // strike transient
     this.noiseHit(t, 0.05, 0.12 * vel, 3000, 'bandpass', 2, dest);
-  }
-
-  private flute(t: number, midi: number, dur: number) {
-    const c = this.ctx!, f = mtof(midi), end = t + Math.max(0.2, dur);
-    const g = c.createGain(), lp = c.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 1800;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.35, t + 0.09);
-    g.gain.setValueAtTime(0.3, end - 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.6);
-    for (const [type, mul, amp] of [['triangle', 1, 1], ['sine', 2, 0.18]] as const) {
-      const o = c.createOscillator(), og = c.createGain();
-      o.type = type; o.frequency.value = f * mul; og.gain.value = amp;
-      this.vibrato!.connect(o.detune);
-      o.connect(og).connect(lp); o.start(t); o.stop(end + 0.7);
-    }
-    this.noiseHit(t, 0.12, 0.05, 2200, 'bandpass', 1.2, lp); // breath
-    lp.connect(g).connect(this.layer.lead);
-  }
-
-  /** low brass / cello section: filtered detuned saws with a swelling filter envelope */
-  private hornNote(t: number, midi: number, dur: number, vel: number) {
-    const c = this.ctx!, end = t + Math.max(0.15, dur);
-    const g = c.createGain(), lp = c.createBiquadFilter();
-    lp.type = 'lowpass'; lp.Q.value = 1.5;
-    lp.frequency.setValueAtTime(250, t);
-    lp.frequency.linearRampToValueAtTime(700 + 900 * vel, t + 0.12);
-    lp.frequency.setTargetAtTime(500 + 400 * vel, t + 0.15, 0.3);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.32 * vel, t + 0.06);
-    g.gain.setValueAtTime(0.28 * vel, end);
-    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.5);
-    for (const [m, det] of [[midi, -6], [midi, 6], [midi + 12, 0]] as const) {
-      const o = c.createOscillator();
-      o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
-      o.connect(lp); o.start(t); o.stop(end + 0.6);
-    }
-    lp.connect(g).connect(this.layer.lead);
-  }
-
-  private pluck(t: number, midi: number, vel: number) {
-    const c = this.ctx!, f = mtof(midi);
-    const g = c.createGain(), lp = c.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(500, t + 0.4);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.4 * vel, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-    for (const [type, mul, det] of [['triangle', 1, 0], ['sawtooth', 1, 5], ['sine', 2, 0]] as const) {
-      const o = c.createOscillator();
-      o.type = type; o.frequency.value = f * mul; o.detune.value = det;
-      o.connect(lp); o.start(t); o.stop(t + 1);
-    }
-    lp.connect(g).connect(this.layer.arp);
-  }
-
-  /** taiko: pitched sine body + skin noise; heavy hits add a sub tail */
-  private drum(k: 'X' | 'x' | 't' | 'r', t: number, boss: boolean, dest: AudioNode = this.layer.drums, vel = 1) {
-    const c = this.ctx!;
-    if (k === 'r') { this.noiseHit(t, 0.05, 0.14 * vel, 2400, 'bandpass', 3, dest); return; }
-    const [f0, f1, dec, amp] = k === 'X' ? [120, 46, boss ? 0.9 : 0.75, 1] : k === 'x' ? [140, 62, 0.45, 0.6] : [230, 150, 0.3, 0.45];
-    const o = c.createOscillator(), g = c.createGain();
-    o.frequency.setValueAtTime(f0 * (1 + (this.rnd() - 0.5) * 0.04), t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dec * 0.5);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(amp * vel, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
-    o.connect(g).connect(dest); o.start(t); o.stop(t + dec + 0.05);
-    this.noiseHit(t, k === 'X' ? 0.12 : 0.07, (k === 'X' ? 0.5 : 0.3) * amp * vel, k === 't' ? 1400 : 700, 'lowpass', 1, dest);
   }
 
   private heartbeat(t: number, v: number) {
@@ -520,61 +196,6 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(fl).connect(g).connect(dest);
     s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
-  }
-
-  // ------------------------------------------------------------------ stingers
-  bossSting(t = this.ctx ? this.ctx.currentTime + 0.03 : 0) {
-    if (!this.ctx) return;
-    const d = this.sting!;
-    this.drum('X', t, true, d, 1.2);
-    this.sub(t, 1.8, 0.9, d);
-    this.bell(t, 38, 1.3, d);
-    this.bell(t + 0.02, 51, 0.6, d);
-    // dissonant brass stab D + Eb, then a choir cluster swell
-    for (const m of [38, 50, 51]) this.hornNoteTo(t, m, 1.3, 1, d);
-    const c = this.ctx, g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 1.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 4);
-    g.connect(this.choirIn!);
-    for (const m of [62, 63, 69]) {
-      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m);
-      this.vibrato!.connect(o.detune); o.connect(g); o.start(t); o.stop(t + 4.1);
-    }
-    this.layer.choir.gain.setTargetAtTime(LAYER_TRIM.choir, t, 0.2);
-    for (let i = 0; i < 6; i++) this.drum('x', t + 1.4 + i * 0.11, true, d, 0.4 + i * 0.12);
-  }
-
-  private victorySting(t: number) {
-    const d = this.sting!;
-    this.sub(t, 1.2, 0.5, d);
-    for (let i = 0; i < 10; i++) this.drum('x', t + i * 0.07, false, d, 0.25 + i * 0.07);
-    this.drum('X', t + 0.75, false, d, 1);
-    [62, 66, 69, 74].forEach((m, i) => this.hornNoteTo(t + 0.75 + i * 0.28, m - 12, 1.6 - i * 0.2, 0.9, d));
-    this.bell(t + 0.75, 62, 1, d); this.bell(t + 1.6, 69, 0.8, d);
-    for (const m of [50, 54, 57]) this.hornNoteTo(t + 1.6, m, 2.6, 0.45, d);
-  }
-
-  private defeatSting(t: number) {
-    const d = this.sting!;
-    this.drum('X', t, true, d, 1.2);
-    this.sub(t, 2.5, 1, d);
-    this.bell(t, 33, 1.4, d);
-    this.bell(t + 1.4, 32, 1, d);
-    [57, 53, 51, 50].forEach((m, i) => this.hornNoteTo(t + 0.3 + i * 0.5, m - 12, 0.6, 0.7 - i * 0.08, d));
-  }
-
-  private hornNoteTo(t: number, midi: number, dur: number, vel: number, dest: AudioNode) {
-    const c = this.ctx!, end = t + dur;
-    const g = c.createGain(), lp = c.createBiquadFilter();
-    lp.type = 'lowpass'; lp.Q.value = 2;
-    lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(1600 * vel, t + 0.08); lp.frequency.setTargetAtTime(600, t + 0.1, 0.4);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.22 * vel, t + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.6);
-    for (const det of [-9, 0, 9]) {
-      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(midi); o.detune.value = det;
-      o.connect(lp); o.start(t); o.stop(end + 0.7);
-    }
-    lp.connect(g).connect(dest);
   }
 
   /** sub-bass boom: a falling sine you feel more than hear */
@@ -740,8 +361,6 @@ export class Sfx {
         }
         break;
       case 'gold': this.tone('triangle', 1320, 1320, 0.08, 0.05); this.tone('triangle', 1760, 1760, 0.12, 0.04, 0.06); break;
-      case 'horn': // war horn: filtered so it doesn't rasp
-        this.hornNoteTo(now, 43, 1.5, 1, this.master); this.hornNoteTo(now + 0.05, 50, 1.4, 0.6, this.master); this.burst(1.5, 0.06, 500); break;
       case 'build': this.burst(0.18, 0.22, 2200); this.tone('square', 220, 180, 0.12, 0.06); this.tone('sine', 140, 60, 0.2, 0.2); break;
       case 'leak': this.tone('sine', 180, 60, 0.7, 0.35); this.burst(0.5, 0.2, 800); this.duck(0.25, 0.3); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.07, i * 0.07)); break;
@@ -802,9 +421,14 @@ export class Sfx {
     }
   }
 
+  setVolume(v: number) {
+    if (v === this.volume) return;
+    this.volume = v; if (this.level && this.ctx) this.level.gain.setTargetAtTime(v / LEVEL, this.ctx.currentTime, 0.05);
+  }
+
   consume(events: FxEvent[], volume: number) {
     if (!this.ctx || !this.master) return;
-    if (volume !== this.volume) { this.volume = volume; this.out!.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.05); }
+    this.setVolume(volume);
     for (const e of events) {
       switch (e.t) {
         case 'muzzle': this.play(e.delivery === 'cannon' ? 'cannon' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
