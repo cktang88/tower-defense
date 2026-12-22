@@ -24,7 +24,7 @@ These are from before the cut to about 6 Keystones a run and the change against 
 |---|---|---|---|---|---|---|
 | **Hold the Line**: Clear n waves | all runs | 5: The Pyrewright **(tool)** | 25: Sky Anchor **(tool)** | 50: Gatekeeper | 100: Night-Watch Banner | 200: The Wall |
 | **Warlord’s Bane**: Slay n Warlords | all runs | 1: Pacts of Ruin **(tool)** | 5: Singularity **(tool)** | 10: Siege Mentality **(tool)** | 20: Kingslayer | 40: Bloodsteel Towers |
-| **Mad Engineer**: Find n combinations (Evolutions and what towers do together, see `src/game/combos.ts`) | all runs | 1: Resonance Crystal **(tool)** | 3: Mitosis **(tool)** | 6: The Tinkerer **(tool)** | 12: Mad Engineer | all 35: Verdigris Towers |
+| **Mad Engineer**: Discover n Evolutions | all runs | 2: Resonance Crystal **(tool)** | 5: Mitosis **(tool)** | 9: The Tinkerer **(tool)** | 13: Mad Engineer | 18: Verdigris Towers |
 | **The Hoard**: Earn n gold | all runs | 12,000: The First Ledger | 30,000: Midas Ingot **(tool)** | 60,000: The Usurer **(tool)** | 125,000: Hoarder | 250,000: Dragon of the Foundry |
 | **Gravedigger**: Slay n enemies | all runs | 25,000: What the Diggers Sing | 60,000: Familiar Kiln **(tool)** | 125,000: Brood Law **(tool)** | 250,000: Gravedigger | 500,000: Bone Banner |
 | **Headhunter**: Slay n champions | all runs | 1,000: A Notice, Nailed to the Gate | 2,500: Gambler’s Eye **(tool)** | 5,000: Usurer’s Ring **(tool)** | 10,000: Headhunter | 20,000: Cloth-of-Gold Banner |

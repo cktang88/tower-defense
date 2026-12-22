@@ -3,8 +3,7 @@
 import type { Game } from './game';
 import type { Hand } from './hand';
 import type { Recipe } from '../sim/components';
-import { firstRoads, gentle, open, powerOpen, specTier } from './stages';
-import type { ComboId } from '../sim/combos';
+import { firstRoads, gentle, open, powerOpen } from './stages';
 import type { Meta } from './run';
 import { prog } from './meta';
 import type { LevelDef, LevelHint } from './levels';
@@ -26,7 +25,7 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
   const r = g.run, w = g.world;
   if (g.level) return levelCoach(g, h, g.level);
   if (h.routing !== null || !learning(g.meta) || r.wave > 6) return null;
-  const build = r.phase === 'build', wave = r.phase === 'wave', won = (id: string) => prog(g.meta).campaign?.[id] !== undefined; // what a level taught is not taught again
+  const build = r.phase === 'build', wave = r.phase === 'wave';
   // a spell that is ready in a fight is gone in seconds: it comes before everything else
   if (wave && !r.cast) {
     const a = g.abilities.find((q) => powerOpen(g, q.id) && r.mana >= q.cost);
@@ -37,8 +36,8 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
   if (build && r.wave === 0) return { text: r.plan.lanes.length > 1 ? 'Build beside another road too, then press <b>Begin wave</b>.' : 'They all come by one road. Build there, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
   if (build && gentle(g) && firstRoads(r.wave + 1) > firstRoads(r.wave)) return { text: `The horde has found <b>another road</b>. Follow the new arrows and build there too.` };
   if (r.wave > 3) return null;
-  if (wave && r.wave === 1 && open(g, 'upgrade') && !won('light')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
-  if (build && r.wave >= 1 && open(g, 'forge') && !won('wings')) return { text: 'In the <b>Forge</b> (<kbd>F</kbd>) you choose what a tower shoots.', at: '[data-act="forge-bp"]' };
+  if (wave && r.wave === 1 && open(g, 'upgrade')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
+  if (build && r.wave >= 1 && open(g, 'forge')) return { text: 'In the <b>Forge</b> (<kbd>F</kbd>) you choose what a tower shoots.', at: '[data-act="forge-bp"]' };
   return null;
 }
 
@@ -50,21 +49,15 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
   const unused = (id: PowerId) => powerOpen(g, id) && (id === 'barricade' ? !w.barricades.length : id === 'post' ? !w.posts.length : id === 'smelter' ? !w.smelters.length : id === 'hero' ? Math.hypot(w.hero.px - HERO_SPAWN.x, w.hero.pz - HERO_SPAWN.z) < 4 : !r.cast);
   const fits = (q: LevelHint): boolean => {
     if (q.wave !== undefined && q.wave !== wave) return false;
-    const [what, id] = q.when.split(':') as [string, PowerId], pair = id as unknown as ComboId, idle = h.selected === null && h.placing === null && !h.forge?.open;
+    const [what, id] = q.when.split(':') as [string, PowerId];
     switch (what) {
       case 'forge': return !!h.forge?.open && !w.towers.length && h.forge.recipe.element === 'fire';
       case 'forged': return !!h.forge?.open && !w.towers.length && h.forge.recipe.element !== 'fire';
       case 'placing': return h.placing !== null;
       case 'empty': return !w.towers.length;
-      case 'rich': return build && h.placing === null && !h.arming && w.gold >= cheapest && w.towers.length < (g.sites ? g.sites.length + (l.stands?.length ?? 0) : 4);
+      case 'rich': return build && h.placing === null && !h.arming && w.gold >= cheapest && w.towers.length < (l.sites?.length ?? 4);
       case 'upgrade': return !r.bought && open(g, 'upgrade') && h.selected === null && h.placing === null && w.towers.some((t) => w.gold >= g.levelCost(t));
       case 'plain': return open(g, 'modifier') && !h.forge?.open && h.selected === null && h.placing === null && w.towers.some((t) => !t.recipe.mods.length);
-      case 'again': return open(g, 'modifier') && idle && w.towers.some((t) => t.recipe.mods.length) && w.towers.some((t) => !t.recipe.mods.length);
-      case 'spec': return idle && w.towers.some((t) => specTier(g, t) >= 0);
-      case 'hold': return !build && powerOpen(g, 'hhold') && w.hero.cdShatter > 0 && w.hero.engaged >= 4 && powerState(g, 'hhold').kind === 'ready';
-      case 'seen': return g.met[pair] !== undefined;
-      case 'missing': return build && r.wave > 0 && g.met[pair] === undefined && idle && w.gold >= cheapest;
-      case 'crystal': return build && powerOpen(g, 'post') && open(g, 'prism') && !!l.crystal && idle && w.gold >= cheapest && g.canPlace(l.crystal[0], l.crystal[1]);
       case 'build': return build && h.placing === null && !h.arming;
       case 'fight': return !build;
       case 'use': return h.arming !== id && unused(id) && powerState(g, id).kind === 'ready';

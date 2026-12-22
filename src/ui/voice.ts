@@ -1,15 +1,14 @@
 // One message at a time over the battlefield, in one place. Every source hands its words to speak(), which lets the most
-// important one through: something to do or an answer to a click > a warning > a combination just found > a tip for learners > news. The rest wait,
+// important one through: something to do or an answer to a click > a warning > a tip for learners > news. The rest wait,
 // and what lasts (a tower to specialise, a Keystone to place) is a row above Begin wave instead (todoHTML).
 import type { Game } from '../game/game';
 import { specTier } from '../game/stages';
 import { urgent, type Toast } from '../game/notify';
-import { foundHTML } from './combos';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-export type Voice = 'act' | 'warn' | 'found' | 'tip' | 'news';
+export type Voice = 'act' | 'warn' | 'tip' | 'news';
 export interface Said { by: Voice; html: string }
 export interface Sources {
   /** the report, the reward, the Forge or a menu is open: silence, and nothing waiting grows old */
@@ -25,8 +24,6 @@ export interface Sources {
   plaque: () => string;
 }
 
-/** how long a new combination keeps the field */
-export const FOUND_MS = 6000;
 const line = (t: Toast): Said => {
   const by: Voice = t.tier === 'feedback' ? 'act' : urgent(t) ? 'warn' : 'news';
   return { by, html: `<div class="say ${by} ${t.kind}">${t.kind === 'bad' ? icon('warning') : t.kind === 'epic' ? icon('evolution') : ''}<span>${esc(t.text.replace(/^[^\p{L}\p{N}“"]+/u, ''))}${t.count > 1 ? ` <b>×${t.count}</b>` : ''}</span></div>` };
@@ -43,18 +40,7 @@ export function speak(g: Game, now: number, s: Sources): Said | null {
   if (s.busy) return null;
   if (s.card) return { by: 'act', html: s.card };
   const t = n.visible[0];
-  if (t && urgent(t)) return line(t);
-  if (g.found) { // once, for a few seconds from when it is first drawn
-    if (g.found.at < 0) g.found.at = now;
-    if (now - g.found.at < FOUND_MS) return { by: 'found', html: foundHTML(g.found.id) };
-    g.found = null;
-  }
-  if (g.first && !s.tip) {
-    if (g.first.at < 0) g.first.at = now;
-    if (now - g.first.at < FOUND_MS) return { by: 'tip', html: `<button class="say tip" data-act="book" data-arg="${g.first.page}"><span>${g.first.text}</span></button>` };
-    g.first = null;
-  }
-  if (t && !s.tip) return line(t);
+  if (t && (urgent(t) || !s.tip)) return line(t);
   if (s.tip) return { by: 'tip', html: `<div class="say tip"><span>${s.tip}</span></div>` };
   const p = s.plaque();
   return p ? { by: 'news', html: p } : null;

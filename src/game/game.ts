@@ -18,9 +18,6 @@ import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { flags } from '../flags';
-import { COMBO_IDS, type ComboId } from '../sim/combos';
-import { firstMeeting } from './firsts';
-import { COMBO_TEXT } from './combos';
 import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
@@ -154,8 +151,6 @@ export const COPY_STEP = 0.1;
 /** the smith's fee for any rework */
 export const REFORGE_FEE = 15;
 
-/** combinations that hit a whole crowd at once: the first one is worth a name */
-const ONCE: ComboId[] = ['shatter', 'flashfire', 'grounding', 'anvil', 'packed'];
 export class Game {
   map!: MapData;
   world!: World;
@@ -201,7 +196,6 @@ export class Game {
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
-    this.met = {}; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
     if (level) this.setLevel(level, opts.help ?? 0);
     else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
     const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
@@ -231,8 +225,6 @@ export class Game {
     const r = this.run, w = this.world;
     r.level = l.id; r.steps = [...l.open]; r.unlocked = new Set(l.parts); r.mana = l.mana ?? 0;
     r.blueprints = l.rack.map((b) => ({ ...b, mods: [...b.mods] }));
-    for (const [x, z] of l.walls ?? []) w.placeBarricade(x, z, this.barricadeHp());
-    for (const q of l.stands ?? []) w.placeTower({ ...q.recipe, mods: [...q.recipe.mods] }, q.at[0], q.at[1]);
     w.gold = Math.round(l.gold * (1 + help)); w.lives = w.maxLives = l.hearts;
     if (l.waves[0].gives) give(this, l.waves[0].gives);
   }
@@ -465,7 +457,7 @@ export class Game {
 
   private finishWave(silent = false) {
     const r = this.run;
-    this.closeBook();
+    this.world.led.close(r.wave, this.world.towers);
     if (this.level) { this.levelWave(this.level); return; }
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
@@ -655,15 +647,13 @@ export class Game {
 
   // ------------------------------------------------------------------ towers
   /** `moving`: a tower on its way elsewhere does not stand in its own way */
-  /** the only places a tower can stand in this level; undefined: anywhere */
-  get sites(): [number, number][] | undefined { const l = this.level; return l?.crystal && open(this, 'prism') ? [...l.sites!, l.crystal] : l?.sites; }
   /** the building spot of a level a click here means */
   siteAt(x: number, z: number): [number, number] | undefined {
     const l = this.level, first = l && !l.sites && !this.world.towers.length ? l.hints.find((h) => h.when === 'placing')?.spot : undefined; // the glowing spot of the very first tower
-    return (this.sites ?? (first ? [first] : [])).map((s) => ({ s, d: Math.hypot(s[0] - x, s[1] - z) })).filter((q) => q.d < SITE_R).sort((a, b) => a.d - b.d)[0]?.s;
+    return (l?.sites ?? (first ? [first] : [])).map((s) => ({ s, d: Math.hypot(s[0] - x, s[1] - z) })).filter((q) => q.d < SITE_R).sort((a, b) => a.d - b.d)[0]?.s;
   }
   canPlace(x: number, z: number, moving = -1): boolean {
-    const sites = this.sites;
+    const sites = this.level?.sites;
     if (sites) { const s = this.siteAt(x, z); return !!s && !this.world.towers.some((t) => t.id !== moving && Math.hypot(t.x - s[0], t.z - s[1]) < 2); }
     [x, z] = this.siteAt(x, z) ?? [x, z];
     if (!canBuild(this.map, x, z)) return false;
@@ -709,7 +699,6 @@ export class Game {
     if (this.world.gold < cost) { this.toast('Not enough gold', 'bad'); return null; }
     if (!this.canPlace(x, z)) { this.toast(this.level?.sites ? 'Build on a glowing spot' : 'Cannot build there', 'bad'); return null; }
     [x, z] = this.siteAt(x, z) ?? [x, z];
-    if (this.level?.crystal && recipe.delivery !== 'prism' && x === this.level.crystal[0] && z === this.level.crystal[1]) { this.toast('Only a Prism fits here', 'bad'); return null; }
     this.world.gold -= cost;
     const t = this.world.placeTower(recipe, x, z);
     (t as Tower & { invested?: number }).invested = cost;
@@ -1016,8 +1005,8 @@ export class Game {
   frame(realDt: number, lateBy = 0) {
     this.blend.end(); // only if the last frame failed half way
     if (!this.live()) return;
-    const slow = this.hitStop > 0 ? 0.12 : this.slowFor > 0 ? 0.3 : 1;
-    if (this.hitStop > 0) this.hitStop -= realDt; else if (this.slowFor > 0) this.slowFor -= realDt;
+    const slow = this.hitStop > 0 ? 0.12 : 1;
+    if (this.hitStop > 0) this.hitStop -= realDt;
     const steps = this.clock.owe(realDt + lateBy, this.speed * slow);
     for (let s = 0; s < steps && this.live(); s++) {
       if (s === steps - 1) this.blend.before(this.world);
@@ -1046,8 +1035,7 @@ export class Game {
     r.mana = Math.min(300, r.mana + (kills * 0.12 * (r.plan.thin ?? 1) + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
-      this.noticeCombos();
-      if (this.world.lives <= 0) { r.phase = 'defeat'; this.closeBook(); if (r.level) this.losses[r.level] = (this.losses[r.level] ?? 0) + 1; else this.endRun(false); this.emit(); return; }
+      if (this.world.lives <= 0) { r.phase = 'defeat'; this.world.led.close(r.wave, this.world.towers); if (r.level) this.losses[r.level] = (this.losses[r.level] ?? 0) + 1; else this.endRun(false); this.emit(); return; }
       if (!this.world.waveActive()) {
         this.toast(`Wave ${r.wave} cleared`, 'good', 0);
         this.finishWave();
@@ -1056,50 +1044,12 @@ export class Game {
     }
   }
 
-  /** a combination seen for the first time: its name goes into the message slot once (ui/voice.ts). `at`: when it was first drawn */
-  found: { id: ComboId; at: number } | null = null;
-  /** when each combination first happened in this run, by wave */
-  met: Partial<Record<ComboId, number>> = {};
-  private newCombos: ComboId[] = [];
-  /** seconds of slow motion left: a level shows a combination once, slowly */
-  private slowFor = 0;
-  /** what the ledger counted since the last look. One name a wave in the battle; the rest are new in the report, or wait for their next time when no report comes */
-  private noticeCombos(ended = false) {
-    const n = this.world.led.comboN, p = prog(this.meta), show = this.level?.show; // a lesson names its own combination before any other
-    for (let k = 0; k < COMBO_IDS.length; k++) {
-      if (!n[k]) continue;
-      const id = COMBO_IDS[k];
-      if (this.met[id] === undefined) { this.met[id] = this.run.wave; if (this.level?.show === id) this.slowFor = 3; }
-      if (!ended && n[k] < (ONCE.includes(id) || show === id ? 1 : 3)) continue; // a stray spark is no discovery yet
-      if ((show && show !== id && !p.found.includes(show)) || p.found.includes(id) || (this.newCombos.length && (this.run.level || !open(this, 'report') || this.meta.settings.quietReport))) continue;
-      if (!this.newCombos.length) this.found = { id, at: -1 };
-      this.newCombos.push(id); p.found.push(id); saveMeta(this.meta);
-      this.toast(`Combination found: ${COMBO_TEXT[id].name}`, 'epic', 0); // the Chronicle only
-    }
-  }
-  private closeBook() {
-    this.noticeCombos(true);
-    const L = this.world.led;
-    L.close(this.run.wave, this.world.towers);
-    if (this.newCombos.length) L.waves[L.waves.length - 1].fresh = this.newCombos;
-    this.newCombos = [];
-  }
-
-  /** something met for the first time ever: one line, one a wave (game/firsts.ts) */
-  first: { text: string; page: string; at: number } | null = null;
-  private firstWave = -1;
-  private meet() {
-    if (this.first || this.found || this.firstWave === this.run.wave) return;
-    const f = firstMeeting(this); if (!f) return;
-    this.first = { text: f.text, page: f.page, at: -1 }; this.firstWave = this.run.wave; saveMeta(this.meta);
-  }
-
   /** the panels refresh five times a second */
   private uiTick(realDt: number) {
     this.uiClock += realDt;
     this.goalClock += realDt;
     if (this.goalClock > 2) { this.goalClock = 0; if (this.run.phase === 'wave') this.announceGoals(); }
-    if (this.uiClock > 0.2) { this.uiClock = 0; this.meet(); this.emit(); }
+    if (this.uiClock > 0.2) { this.uiClock = 0; this.emit(); }
   }
 
   private endRun(win: boolean) {

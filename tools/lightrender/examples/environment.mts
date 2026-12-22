@@ -30,11 +30,16 @@ print(im.width, im.height)`, path.join(TEX, file), tmp]).toString().trim().split
   return t;
 }
 
+/** hand the ground its scans */
+export async function surfaces(THREE: typeof T): Promise<void> {
+  const { provideSurface } = await import('../../../src/render/environment/surfaces.ts');
+  for (const f of fs.readdirSync(TEX)) if (f.endsWith('.webp')) provideSurface(f, decode(THREE, f, f.endsWith('_c.webp')));
+}
+
 export default async (THREE: typeof T, given?: any) => { // `given`: a real engine (tools/perf/pixelbench.mts)
   const biome = (process.env.LR_BIOME || 'barrows') as 'barrows' | 'frost' | 'inferno';
   const seed = Number(process.env.LR_SEED || 3);
-  const { provideSurface } = await import('../../../src/render/environment/surfaces.ts');
-  for (const f of fs.readdirSync(TEX)) if (f.endsWith('.webp')) provideSurface(f, decode(THREE, f, f.endsWith('_c.webp')));
+  await surfaces(THREE);
   const { provideRockShapes, rockShapes } = await import('../../../src/render/environment/models.ts');
   const glb = fs.readFileSync(new URL('../../../public/assets/models/env/rocks.glb', import.meta.url));
   provideRockShapes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength));

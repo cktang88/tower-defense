@@ -32,7 +32,7 @@ describe('pages', () => {
   });
   it('rules are always readable; only finds are hidden, and each has a riddle', () => {
     const g = new Game();
-    for (const p of ALL) if (!knownTo(p, g)) { assert.ok(p.riddle, p.id); assert.match(p.id, /^(foe|ks|evo|master|tale|page|combo):|^(shatter|steam|flashfire|livewire|grounding|gauss|jolt)$/, p.id); }
+    for (const p of ALL) if (!knownTo(p, g)) { assert.ok(p.riddle, p.id); assert.match(p.id, /^(foe|ks|evo|master|tale|page|combo):/, p.id); }
   });
   it('an enemy of the coming wave is met: the wave panel names it already', () => {
     const g = new Game(); g.newRun(3);

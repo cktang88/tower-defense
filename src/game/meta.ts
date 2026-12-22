@@ -58,10 +58,6 @@ export interface MetaProg {
   sieges?: number;
   /** levels won, and the most lives left in one (game/levels.ts) */
   campaign?: Record<string, number>;
-  /** combinations between towers seen to happen (sim/combos.ts); Evolutions are in Meta.evolutions */
-  found: string[];
-  /** first-meeting lines already told (game/firsts.ts) */
-  firsts?: string[];
 }
 
 export function prog(m: Meta): MetaProg {
@@ -69,7 +65,7 @@ export function prog(m: Meta): MetaProg {
     v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], pacts: [], parts: [], keystones: [], goals: [], lore: 0,
     seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0, refractions: 0 },
     bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
-    deeds: blankDeeds(), levels: {}, waiting: [], openings: 0, fresh: [], rules: [], looks: [], worn: { title: '', banner: 'oxblood', finish: 'forged' }, unseen: [], open: null, found: [],
+    deeds: blankDeeds(), levels: {}, waiting: [], openings: 0, fresh: [], rules: [], looks: [], worn: { title: '', banner: 'oxblood', finish: 'forged' }, unseen: [], open: null,
   };
   const mm = m as Meta & { prog?: MetaProg };
   if (mm.prog && READY.has(mm.prog)) return mm.prog;

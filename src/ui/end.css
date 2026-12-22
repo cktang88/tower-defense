@@ -8,7 +8,6 @@
 .mt-end h1.end-title { margin: 0; padding: 0; background: none; font: 900 52px/1 'Cinzel'; letter-spacing: 0.02em; color: #ffe3a3; text-shadow: 0 0 34px #ff8a1e, 0 3px 0 #000, 0 0 8px #000; }
 .mt-end h1.end-title.fall { color: #f2e9dc; text-shadow: 0 0 30px #c0281a, 0 3px 0 #000, 0 0 8px #000; } .mt-end.more h1.end-title { font-size: 32px; }
 .mt-end p.en-say { margin: 8px 0 0; font-size: 20px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
-.mt-end p.en-nudge { margin: 10px auto 0; max-width: 640px; font-size: 18px; line-height: 1.35; font-style: italic; color: #ffe3a3; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 .en-foes { display: flex; justify-content: center; gap: 28px; margin-top: 8px; } .en-foes > span { display: flex; align-items: center; gap: 9px; text-align: left; } .en-foes .fp { width: 56px; height: 56px; }
 .en-foes b { display: block; font-size: 19px; line-height: 1.1; color: #fff; } .en-foes small { font-size: 16px; color: #ffb3a4; }
 .en-nums { display: flex; justify-content: center; margin: 14px 0; } .en-nums > div { min-width: 190px; padding: 0 22px; } .en-nums > div + div { border-left: 1px solid #b99a62; }

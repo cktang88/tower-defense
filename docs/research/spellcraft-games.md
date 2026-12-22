@@ -254,15 +254,3 @@ Format: **Name** [status] — precise rule. Default numbers are starting values 
 
 **Where we can beat them:** (1) 3D verticality (lift, fling, fall damage, meteors from the sky) that the 2D field lacks; (2) TD *placement* combined with Noita-grade *spell programming* (no competitor does both); (3) evolutions that emerge from free-form recipes rather than fixed 2-ingredient pairs.
 **To avoid "just a demo":** ship the codex, the meta tree, enrage/battle traits and at least 12 named evolutions, all with a hard projectile budget and ICDs, so broken builds stay at 60 fps.
-
----
-
-## 10. How others teach combinations without listing them
-
-- **Magicka** teaches a handful of spells and leaves the rest to trying; finding one is the reward, and pages in the world name it afterwards.
-- **Divinity: Original Sin 2** puts the two halves in the same room (oil beside a torch), so the first reaction happens almost by itself.
-- **Into the Breach** and **Opus Magnum** hand over few pieces and a problem that no single piece solves; there is more than one answer.
-- **Slay the Spire** never says which cards suit each other, but always offers three, and the fight answers at once.
-- **Noita** explains nothing and loses many players there: a find that is not named is not remembered.
-
-What we took: three levels in three kinds (Goblin Tide: gather, then strike; Dead of Winter: prepare, then break; Three Fronts: where things stand), each seen, done, then found alone; the Warlord accepts any combination; a find gets its name once, then a page; what is not found yet is a riddle that names no rune and no tower.

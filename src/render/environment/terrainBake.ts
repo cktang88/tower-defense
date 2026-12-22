@@ -1,20 +1,31 @@
 // The ground, painted once per map. Working it out takes some sixty texture reads a pixel (terrain.ts, groundNodes), and it
 // covers most of the screen, so that is done one time, looking straight down, into two pictures of the whole map:
 //   look   rgb: colour (its square root), a: how much road or plaza
-//   form   rg: world normal x and z, b: lava heat (square root), a: road mask
+//   form   rg: world normal x and z, b: 0..0.5 bare ground (no grass), 0.5..1 lava heat (square root), a: road mask
+// and once per land the grain that is laid over it close up: three small tiles, rg: slope, b: brightness against the
+// surroundings (0.4 = the same), a: height, or for `earth` the brightness of the road's stones
 // Tiles go through a small scratch target, so one shader writes both and nothing holds up a frame for long.
 import * as THREE from 'three/webgpu';
-import { attribute, float, outputStruct, texture, uv, vec2, vec4 } from 'three/tsl';
+import { attribute, dot, float, outputStruct, select, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import type { Hub } from './layout';
-import { groundNodes } from './terrain';
+import { groundNodes, SETS } from './terrain';
+import { MEAN, surf, type SetId } from './surfaces';
 import type { N } from './tsl';
 
-export interface BakedGround { look: THREE.Texture; form: THREE.Texture; dispose(): void }
+export interface Grain { turf: THREE.Texture; earth: THREE.Texture; rock: THREE.Texture; dispose(): void }
+export interface BakedGround { look: THREE.Texture; form: THREE.Texture; grain: Grain; dispose(): void }
+/** for tools that look at one place on a slow machine: paint only this square, and wait as long as it takes */
+export const paintOnly: { at: { x: number; z: number; half: number; size: number } | null } = { at: null };
 
 export interface BakeJob {
   geo: THREE.BufferGeometry; style: BiomeStyle; seed: number; hubs: Hub[];
+  /** where each ground belongs (cover.ts); none for the far mountains */
+  cover?: THREE.Texture;
+  grain: Grain;
+  /** the middle of the square that is painted */
+  x?: number; z?: number;
   /** half the side of the square that is painted, metres */
   half: number;
   /** pixels along a side of `look`; `form` has half as many. Less on a card that would take seconds over it */
@@ -46,16 +57,16 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     return t;
   };
   // ---- the ground from above
-  const g = groundNodes(o.style, o.seed, o.hubs, float(55)), mat = new THREE.MeshBasicNodeMaterial();
+  const g = groundNodes(o.style, o.seed, o.hubs, float(55), o.cover, true), mat = new THREE.MeshBasicNodeMaterial();
   mat.name = 'terrain-paint'; mat.fog = false; mat.blending = THREE.NoBlending;
   (mat as N).fragmentNode = outputStruct(
     vec4(g.color.clamp(0, 1).sqrt(), g.road.clamp(0, 1)),
-    vec4(g.normal.x.mul(0.5).add(0.5), g.normal.z.mul(0.5).add(0.5), g.heat.sqrt(), (attribute('aMisc', 'vec4') as N).x),
+    vec4(g.normal.x.mul(0.5).add(0.5), g.normal.z.mul(0.5).add(0.5), select(g.heat.greaterThan(0.002), g.heat.sqrt().mul(0.5).add(0.5), g.bare.mul(0.5)), (attribute('aMisc', 'vec4') as N).x),
   );
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(o.geo, mat), aim = (x: number, z: number, n: number): void => {
     const w = (o.half * 2) / n;
     cam.left = cam.bottom = -w / 2; cam.right = cam.top = w / 2; cam.updateProjectionMatrix();
-    cam.position.set(-o.half + (x + 0.5) * w, 500, -o.half + (z + 0.5) * w);
+    cam.position.set((o.x ?? 0) - o.half + (x + 0.5) * w, 500, (o.z ?? 0) - o.half + (z + 0.5) * w);
     cam.lookAt(cam.position.x, 0, cam.position.z); cam.updateMatrixWorld();
   };
   mesh.frustumCulled = false; scene.add(mesh);
@@ -93,7 +104,7 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
       if (ms > 25 || tile === 512) break;
       tile *= 2; scratch.setSize(tile, tile);
     }
-    while (ms * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
+    while (!paintOnly.at && ms * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
     look = make(size); form = make(size / 2);
     const n = size / tile, big = [look, form];
     quad.scale.set(1 / n, 1 / n, 1);
@@ -119,5 +130,32 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     scratch.dispose(); mat.dispose(); quad.geometry.dispose(); for (const c of copies) c.dispose();
   }
   const a = look!, b = form!;
-  return { look: a.texture, form: b.texture, dispose() { a.dispose(); b.dispose(); } };
+  return { look: a.texture, form: b.texture, grain: o.grain, dispose() { a.dispose(); b.dispose(); } };
+}
+
+/** the grain of a land's ground, rock and road, from its scans */
+export function bakeGrain(engine: Engine, biome: string): Grain {
+  const r = engine.renderer, SS = SETS[biome] ?? SETS.barrows, L = vec3(0.2126, 0.7152, 0.0722), at: N = vec2((uv() as N).x, (uv() as N).y.oneMinus());
+  const light = (id: SetId, lod: number): N => dot((texture(surf(id, 1).c, at) as N).level(lod).rgb, L);
+  /** against the mean of the 10 cm around it: what is coarser is in the painting already */
+  const fine = (id: SetId): N => { let m: N = float(0); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) m = m.add(dot((texture(surf(id, 1).c, at.add(vec2(x, y).div(64))) as N).level(5).rgb, L)); return light(id, 0).div(m.mul(0.25)).mul(0.4); };
+  const mean = (id: SetId): number => MEAN[id][0] * 0.2126 + MEAN[id][1] * 0.7152 + MEAN[id][2] * 0.0722;
+  const form = (id: SetId): N => (texture(surf(id, 1).n, at) as N).level(0);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry()), sheet = new THREE.Scene(), flat = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, -1, 1);
+  quad.frustumCulled = false; sheet.add(quad);
+  const made: THREE.RenderTarget[] = [], draw = (node: N): THREE.Texture => {
+    const t = new THREE.RenderTarget(1024, 1024, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    made.push(t); t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping; t.texture.anisotropy = 4;
+    const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
+    m.fog = false; m.blending = THREE.NoBlending; (m as N).fragmentNode = node; quad.material = m;
+    const was = [r.getRenderTarget(), r.getMRT()] as const;
+    r.setRenderTarget(t); r.setMRT(null);
+    try { r.render(sheet, flat); } finally { r.setRenderTarget(was[0]); r.setMRT(was[1]); m.dispose(); }
+    return t.texture;
+  };
+  const g = form(SS.ground[0]), e = form(SS.dirt[0]), k = form(SS.rock[0]);
+  const turf = draw(vec4(g.xy, fine(SS.ground[0]), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
+  const rock = draw(vec4(k.xy, light(SS.rock[0], 0).div(mean(SS.rock[0])).mul(0.4), k.z));
+  quad.geometry.dispose();
+  return { turf, earth, rock, dispose() { for (const t of made) t.dispose(); } };
 }

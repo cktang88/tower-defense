@@ -4,18 +4,19 @@
 // and sampled in world space (metres per tile from the scan's physical size), with a cheap
 // two-scale anti-tiling blend and triplanar projection for cliffs.
 import * as THREE from 'three/webgpu';
-import { texture, vec2, vec3, float, mix, dot, normalize, abs, pow, mat2 } from 'three/tsl';
+import { texture, vec2, vec3, float, mix, dot, normalize, abs, pow, mat2, step, sin, cos, fract, dFdx, dFdy } from 'three/tsl';
 import { nz, ss, type N } from './tsl';
 import { fetchBytes } from '../../load/net';
 
 export type SetId =
   | 'Ground037' | 'Grass004' | 'Ground067' | 'Rock023' | 'PavingStones070'
-  | 'PavingStones115B' | 'Snow006' | 'Gravel040' | 'Ground103';
+  | 'PavingStones115B' | 'Snow006' | 'Gravel040' | 'Gravel040s' | 'Ground103';
 
 /** measured linear mean colour of each packed scan (tools/pack-surfaces.py --mean) */
 export const MEAN: Record<SetId, [number, number, number]> = {
   Grass004: [0.0888, 0.1155, 0.0197],
   Gravel040: [0.1094, 0.1109, 0.0926],
+  Gravel040s: [0.1094, 0.1109, 0.0926],
   Ground037: [0.3105, 0.2873, 0.0937],
   Ground067: [0.1696, 0.1029, 0.0457],
   Ground103: [0.1279, 0.0902, 0.0515],
@@ -25,6 +26,8 @@ export const MEAN: Record<SetId, [number, number, number]> = {
   Snow006: [0.5595, 0.5688, 0.5705],
 };
 
+/** half as large: seen only in the painting of the ground, 5 cm a dot */
+const SMALL = new Set(['Ground037', 'Gravel040s']);
 const BASE = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/env/`;
 const cache = new Map<string, THREE.Texture>();
 let pending: Promise<unknown>[] = [];
@@ -65,14 +68,14 @@ function load(file: string, srgb: boolean): THREE.Texture {
   if (typeof cv.getContext !== 'function' || !cv.getContext('2d')) {
     // no DOM canvas (headless Node renders): flat placeholder, callers should provideSurface() first
     const d = new THREE.DataTexture(new Uint8Array(srgb ? [118, 112, 100, 255] : [128, 128, 128, 255]), 1, 1);
-    d.wrapS = d.wrapT = THREE.RepeatWrapping;
+    d.wrapS = d.wrapT = THREE.RepeatWrapping; d.minFilter = d.magFilter = THREE.LinearFilter;
     d.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     d.needsUpdate = true;
     cache.set(key, d);
     return d;
   }
   // same size as the packed file: three allocates immutable storage on first upload
-  const sz = srgb ? 1024 : 512;
+  const sz = (srgb ? 1024 : 512) / (SMALL.has(file.split('_')[0]) ? 2 : 1);
   cv.width = cv.height = sz;
   const g2 = cv.getContext('2d')!;
   g2.fillStyle = srgb ? 'rgb(118,112,100)' : 'rgb(128,128,128)';
@@ -157,6 +160,28 @@ export function planar(s: Surf, p: N, mixField?: N): Sample {
   const nn: N = mix(n1, n2, k);
   // rotate the second sample's tangent frame back is skipped: the blend is soft and the relief isotropic
   return { c, t: nn.xy.mul(2).sub(1), h: nn.z };
+}
+
+/**
+ * A scan laid down in hexagons, each shifted and turned its own way, so it never repeats (after Mikkelsen, "Practical Real-Time
+ * Hex-Tiling", JCGT 2022: weights to the 7th power and by brightness keep the contrast in the seams). Six reads: for the painting.
+ */
+export function hexTile(s: Surf, p: N, seed = 0): Sample {
+  const st: N = p.div(s.size).toVar(), dx: N = dFdx(st).toVar(), dy: N = dFdy(st).toVar(), q: N = st.mul(1.6);
+  const g: N = vec2(q.x.sub(q.y.mul(0.57735)), q.y.mul(1.1547)).toVar(), b: N = g.floor(), f: N = g.fract();
+  const k: N = float(1).sub(f.x).sub(f.y), up: N = step(k, 0), s2: N = up.mul(2).sub(1);
+  const w: N[] = [k.negate().mul(s2), up.sub(f.y.mul(s2)), up.sub(f.x.mul(s2))], v: N[] = [b.add(up), b.add(vec2(up, up.oneMinus())), b.add(vec2(up.oneMinus(), up))];
+  let c: N = vec3(0), t: N = vec2(0), h: N = float(0), sum: N = float(0);
+  for (let i = 0; i < 3; i++) {
+    const id: N = v[i].add(seed * 17.3), r: N = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+    const a: N = r.z.mul(6.2832), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), turn = (u: N): N => vec2(ca.mul(u.x).sub(sa.mul(u.y)), sa.mul(u.x).add(ca.mul(u.y)));
+    const at: N = turn(st).add(r.xy), gx: N = turn(dx), gy: N = turn(dy);
+    const C: N = (texture(s.c, at) as N).grad(gx, gy).rgb.toVar(), H: N = (texture(s.n, at) as N).grad(gx, gy).toVar(), n: N = H.xy.mul(2).sub(1);
+    const m: N = pow(w[i].max(0), float(7)).mul(dot(C, vec3(0.2126, 0.7152, 0.0722)).div(MEAN[s.id][1]).clamp(0, 2).mul(0.6).add(0.4)).toVar();
+    c = c.add(C.mul(m)); h = h.add(H.z.mul(m)); sum = sum.add(m);
+    t = t.add(vec2(ca.mul(n.x).sub(sa.mul(n.y)), sa.mul(n.x).add(ca.mul(n.y))).mul(m)); // its slope, turned back
+  }
+  return { c: c.div(sum).toVar(), t: t.div(sum).toVar(), h: h.div(sum).toVar() };
 }
 
 /** single lookup (no anti-tiling) for cheap distant / secondary layers */

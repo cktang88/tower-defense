@@ -47,7 +47,7 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
   [Ground067](https://ambientcg.com/a/Ground067), [Ground103](https://ambientcg.com/a/Ground103),
   [Gravel040](https://ambientcg.com/a/Gravel040), [Rock023](https://ambientcg.com/a/Rock023),
   [PavingStones070](https://ambientcg.com/a/PavingStones070), [PavingStones115B](https://ambientcg.com/a/PavingStones115B),
-  [Snow006](https://ambientcg.com/a/Snow006). Scans are used as detail ratios over the biome palette.
+  [Snow006](https://ambientcg.com/a/Snow006). Ground037 and Gravel040s (a copy of Gravel040) are half that size: they are seen only in the painting of the ground. Scans are used as detail ratios over the biome palette.
 - **Poly Haven** CC0 1.0 photoscanned rocks — [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01),
   [Boulder 01](https://polyhaven.com/a/boulder_01), [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02),
   [Rock 07](https://polyhaven.com/a/rock_07), [Rock 09](https://polyhaven.com/a/rock_09), [Stone 01](https://polyhaven.com/a/stone_01).

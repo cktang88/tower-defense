@@ -8,7 +8,8 @@ import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type BridgeSpan, type Layout } from './layout';
 import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, shadowGround, groundDetail, requestGround } from './terrain';
-import { bakeGround, type BakedGround } from './terrainBake';
+import { bakeGrain, bakeGround, paintOnly, type BakedGround } from './terrainBake';
+import { coverJob } from './cover';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
 import { bridgesJob } from './bridges';
@@ -98,39 +99,6 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   // terrain
   yield 'Hills and roads';
   const skirtGeo = yield* skirtJob(L, map, S);
-  let tMat: THREE.Material | null = null, sMat: THREE.Material | null = null;
-  if (bake && !health.plainGround) {
-    yield 'Painting the ground';
-    const baked: BakedGround[] = [];
-    try {
-      requestGround(S.id);
-      for (const t of surfaceTextures(files)) yield textureReady(t);
-      const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, burst: bake };
-      baked.push(yield* bakeGround(engine, { ...common, geo: tGeo, half: MAP_HALF, size: 4096 * k }));
-      baked.push(yield* bakeGround(engine, { ...common, geo: skirtGeo, half: SKIRT_HALF, size: 2048 * k }));
-      tMat = buildBakedMaterial(S, baked[0].look, baked[0].form, MAP_HALF); sMat = buildBakedMaterial(S, baked[1].look, baked[1].form, SKIRT_HALF);
-      disposers.push(() => { for (const b of baked) b.dispose(); });
-    } catch (e) {
-      console.warn('[terrain] could not be baked, so it is drawn live', e);
-      for (const b of baked) b.dispose();
-    }
-  }
-  tMat ??= buildTerrainMaterial(S, map.seed, L.hubs); sMat ??= tMat;
-  const terrain = new THREE.Mesh(tGeo, tMat);
-  terrain.renderOrder = 50; // after everything that stands on it, so the ground they hide costs nothing
-  terrain.name = 'terrain';
-  terrain.receiveShadow = true;
-  const low = new THREE.Mesh(shadowGround(L, tGeo), tMat);
-  low.name = 'terrain-far'; low.castShadow = low.receiveShadow = true; low.layers.set(SHADOW_ONLY); low.renderOrder = 50;
-  terrain.add(low);
-  objects.push(terrain);
-  const skirt = new THREE.Mesh(skirtGeo, sMat);
-  skirt.renderOrder = 60;
-  skirt.name = 'terrain-skirt';
-  skirt.receiveShadow = true;
-  objects.push(skirt);
-  disposers.push(() => { low.geometry.dispose(); skirt.geometry.dispose(); tMat.dispose(); sMat.dispose(); });
-
   // gorge
   yield 'The gorge';
   const chasm = buildChasm(L, map, S);
@@ -165,11 +133,50 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   disposers.push(() => portals.dispose());
   const shadows = engine.renderer.shadowMap.enabled;
   yield 'Trees, rocks and ruins';
-  const props = yield* propsJob(L, map, S, bridges.lanterns, shadows, Math.max(0, LAMPS - portals.lights.length));
+  const cover = yield* coverJob(L, map);
+  const props = yield* propsJob(L, map, S, bridges.lanterns, shadows, Math.max(0, LAMPS - portals.lights.length), cover);
+  cover.done();
   objects.push(...props.objects);
-  disposers.push(() => props.dispose());
+  disposers.push(() => { props.dispose(); cover.tex.dispose(); });
   updaters.push((dt, t) => { props.update(dt, t); props.see(engine.camera); });
   clearers.push((x, z, r) => props.clearArea(x, z, r));
+
+  // the ground, now that what stands on it is known
+  let tMat: THREE.Material | null = null, sMat: THREE.Material | null = null;
+  if (bake && !health.plainGround) {
+    yield 'Painting the ground';
+    const baked: BakedGround[] = [];
+    try {
+      requestGround(S.id);
+      for (const t of surfaceTextures(files)) yield textureReady(t);
+      const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, burst: bake };
+      const grain = bakeGrain(engine, S.id), only = paintOnly.at;
+      disposers.push(() => { for (const b of baked) b.dispose(); grain.dispose(); });
+      baked.push(yield* bakeGround(engine, { ...common, grain, cover: cover.tex, geo: tGeo, half: MAP_HALF, size: 4096 * k, ...only }));
+      baked.push(yield* bakeGround(engine, { ...common, grain, geo: skirtGeo, half: SKIRT_HALF, size: only ? 512 : 2048 * k }));
+      tMat = buildBakedMaterial(S, baked[0], only?.half ?? MAP_HALF, only?.x, only?.z); sMat = buildBakedMaterial(S, baked[1], SKIRT_HALF);
+      props.growOn(baked[0], only?.half ?? MAP_HALF, only?.x, only?.z);
+    } catch (e) {
+      console.warn('[terrain] could not be baked, so it is drawn live', e);
+      tMat = sMat = null;
+    }
+  }
+  tMat ??= buildTerrainMaterial(S, map.seed, L.hubs, cover.tex); sMat ??= tMat;
+  const terrain = new THREE.Mesh(tGeo, tMat);
+  terrain.renderOrder = 50; // after everything that stands on it, so the ground they hide costs nothing
+  terrain.name = 'terrain';
+  terrain.receiveShadow = true;
+  const low = new THREE.Mesh(shadowGround(L, tGeo), tMat);
+  low.name = 'terrain-far'; low.castShadow = low.receiveShadow = true; low.layers.set(SHADOW_ONLY); low.renderOrder = 50;
+  terrain.add(low);
+  objects.push(terrain);
+  const skirt = new THREE.Mesh(skirtGeo, sMat);
+  skirt.renderOrder = 60;
+  skirt.name = 'terrain-skirt';
+  skirt.receiveShadow = true;
+  objects.push(skirt);
+  disposers.push(() => { low.geometry.dispose(); skirt.geometry.dispose(); tMat.dispose(); sMat.dispose(); });
+
 
   yield 'Sky and weather';
   // sky, lights, fog

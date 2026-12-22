@@ -4,13 +4,14 @@ import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
-  vertexColor, cameraPosition, varying, positionWorld, instanceColor, cameraViewMatrix,
+  vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
 import { FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
+import { Cover, pathToRoad, LITTER, LUSH, STONES, WORN } from './cover';
 import type { BiomeStyle } from './biomes';
 import { SceneryCull, setShape, shapeOf, type Scattered } from './cull';
 import { ScatterMesh, roomFor, roomy } from '../instances';
@@ -25,6 +26,8 @@ export interface PropsResult {
   objects: THREE.Object3D[];
   lights: Lamp[];
   clearArea(x: number, z: number, r: number): void;
+  /** the grass takes the colour of the painted ground it stands on: a square of half-size `half` about x, z */
+  growOn(g: { look: THREE.Texture; form: THREE.Texture }, half: number, x?: number, z?: number): void;
   /** undo every clearArea */
   regrow(): void;
   /** draw only what this camera can see */
@@ -33,6 +36,12 @@ export interface PropsResult {
   dispose(): void;
   drawCalls: number;
 }
+
+/** the ground under what stands on it: how far (metres, at size 1), which kind, how much of it */
+const GROUND_UNDER: [RegExp, number, number, number][] = [
+  [/^(pines|oaks|dead-pines|dead-trees|charred-trees)/, 4.2, LITTER, 0.72], [/^bushes/, 1.8, LITTER, 0.55], [/^(boulders|rock-clusters)/, 2.2, STONES, 0.6],
+  [/^braziers/, 2.2, WORN, 0.95], [/^ruin-walls/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
+];
 
 interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number }
 
@@ -77,7 +86,7 @@ export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
 export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): PropsResult { return runNow(propsJob(L, map, S, lanterns, shadows, MAX_LIGHTS)); }
 
 /** The same in slices: a family of props, or a few hundred tries at placing one, at a time. */
-export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): Generator<void, PropsResult> {
+export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5, cover = new Cover()): Generator<void, PropsResult> {
   const seed = map.seed;
   const rnd = mulberry32(seed * 131 + 17);
   const objects: THREE.Object3D[] = [];
@@ -155,6 +164,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     objects.push(mesh);
     geos.push(geo);
     registry.push({ mesh, list });
+    // what stands here changes the ground round it
+    const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
+    if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
     return mesh;
   };
 
@@ -288,6 +300,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   yield;
   addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
 
+  // people come to these places: a footpath leads to each from the nearest road
+  for (const [i, p] of [...ruins, ...graves, ...stones.filter((_, k) => k % 7 === 0)].entries()) pathToRoad(cover, L, p.x, p.z, seed + i);
+
   // ---------- trees
   const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
     if (!okGround(x, z, minD, 0.9)) return null;
@@ -407,31 +422,27 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   yield;
   addFamily('gorge-spikes', G.spikeGeo(S, seed + 22, 'rock'), matStone, spikes);
 
-  // ---------- grass tufts (lots, tiny, swaying)
+  // ---------- grass tufts (lots, tiny, swaying). They have no colour of their own: each takes that of the painting where it stands
+  const dab = (v: number[]): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
+  const mean = new THREE.Color(S.tuftA).lerp(new THREE.Color(S.tuftB), 0.3), blank = [dab([mean.r, mean.g, mean.b].map((v) => Math.sqrt(v * 0.7) * 255).concat(0)), dab([128, 128, 0, 0])];
+  const lookAt: N = texture(blank[0]), formAt: N = texture(blank[1]), square: N = uniform(new THREE.Vector3(0, 0, MAP_HALF));
   {
     const want = S.snow > 0 ? 0 : Math.round(26000 * S.tuftDensity);
     const list: Inst[] = [];
-    const colors: number[] = [];
-    const ca = new THREE.Color(S.tuftA), cb = new THREE.Color(S.tuftB), tmp = new THREE.Color();
-    for (let i = 0; i < want * 3 && list.length < want; i++) {
+    for (let i = 0; i < want * 6 && list.length < want; i++) {
       if (i % 2000 === 1999) yield;
       const x = (rnd() * 2 - 1) * (MAP_HALF - 3), z = (rnd() * 2 - 1) * (MAP_HALF - 3);
-      if (L.roadDistAt(x, z) < 3.4 || fortressDist(x, z) < FORTRESS.r || nearChasm(x, z, 0.5) || L.slopeAt(x, z) > 0.55) continue;
-      const g = density(x, z, 0.06, 41);
-      if (rnd() > ss01(0.3, 0.6, g) * 0.9 + 0.1) continue;
-      list.push({ x, y: L.hAt(x, z) - 0.03, z, ry: rnd() * 6.28, s: 0.7 + rnd() * 0.8 });
-      tmp.copy(ca).lerp(cb, rnd() * 0.8 + density(x, z, 0.02, 9) * 0.3);
-      colors.push(tmp.r, tmp.g, tmp.b);
+      if (L.roadDistAt(x, z) < 3.4 || fortressDist(x, z) < FORTRESS.r || nearChasm(x, z, 0.5) || L.slopeAt(x, z) > 0.5) continue;
+      // none on bare ground, most along its edge and in lush hollows, a loose cover elsewhere
+      const bare = Math.max(cover.at(x, z, WORN), cover.at(x, z, STONES), cover.at(x, z, LITTER) * 0.75), seam = Math.min(1, bare * 4) * (1 - ss01(0.4, 0.62, bare));
+      if (bare > 0.6 || rnd() > 0.16 + 0.75 * seam + 0.3 * cover.at(x, z, LUSH) + 0.2 * ss01(0.45, 0.7, density(x, z, 0.09, 41))) continue;
+      list.push({ x, y: L.hAt(x, z) - 0.03, z, ry: rnd() * 6.28, s: 0.55 + rnd() * 0.75 + seam * 0.15 });
     }
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-    const vc: N = vertexColor();
-    const ic: N = instanceColor;
-    const varN: N = nz(positionWorld.xz, 23).x;
-    m.colorNode = ic.mul(vc).mul(varN.mul(0.4).add(0.8));
-    m.roughnessNode = float(0.9);
-    m.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
-    const sw: N = attribute('aSway', 'float');
-    const p: N = positionLocal;
+    const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+    const sw: N = attribute('aSway', 'float'), p: N = positionLocal, on: N = p.xz.sub(square.xy).div(square.z.mul(2)).add(0.5);
+    const under: N = varying(lookAt.sample(on).level(1.5).rgb), lie: N = (varying(formAt.sample(on).level(1).xy) as N).mul(2).sub(1);
+    m.colorNode = mix(under.mul(under), vec3(mean.r, mean.g, mean.b).mul(0.55), 0.3).mul(vertexColor()); // some green of its own, for those that lean out over earth and stone
+    m.normalNode = cameraViewMatrix.mul(vec4(vec3(lie.x, float(1).sub(dot(lie, lie)).max(0.01).sqrt(), lie.y).normalize(), 0)).xyz.normalize(); // lit like the ground
     const ph: N = p.x.mul(0.35).add(p.z.mul(0.27));
     const gust: N = sin(envTime.mul(0.8).add(p.x.mul(0.05)).add(p.z.mul(0.03))).mul(0.5).add(0.6);
     const wv: N = sin(envTime.mul(2.6).add(ph)).mul(gust).add(sin(envTime.mul(5.1).add(ph.mul(2.3))).mul(0.2));
@@ -439,10 +450,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     mats.push(m);
     yield;
     const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);
-    if (mesh) {
-      (mesh as THREE.InstancedMesh).instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
-      mesh.receiveShadow = true;
-    }
+    if (mesh) mesh.receiveShadow = true;
   }
 
   // ---------- flames (sprites) over braziers, warm light pools on the ground
@@ -519,6 +527,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
+    growOn(g, half, x = 0, z = 0) { lookAt.value = g.look; formAt.value = g.form; square.value.set(x, z, half); },
     clearArea(x, z, r) {
       for (const { mesh, list } of registry) {
         let changed = false;

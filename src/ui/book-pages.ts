@@ -24,7 +24,6 @@ import { ELEMENT_WORD, VERB } from '../sim/surface';
 import { MENACE, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
 import { ELEMENT_GUIDE, REACTIONS } from './forge-explain';
 import { TERMS, termsIn } from './glossary';
-import { combos } from './combos';
 import { JOBS, MOD_JOB, foePic, partTile, towerPic } from './art';
 
 /** words a page may show before anything is folded: the answer and the facts */
@@ -359,15 +358,7 @@ function build(): Page[] {
   }
   const firsts: Record<string, string> = { 'foe:boss': 'boss|warlord|beat the warlord|last boss', 'part:delivery:mine': 'mines|mine|trap|traps', 'part:delivery:bolt': 'minigun|machine gun|gatling', 'part:delivery:cannon': 'mortar|cannon|artillery', 'part:delivery:beam': 'laser|beam', 'part:delivery:arc': 'tesla', 'part:mod:longshot': 'sniper|longshot', 'el:frost': 'frost|ice', 'el:fire': 'fire', 'el:poison': 'poison', 'el:gold': 'midas', 'foe:skeleton': 'skeleton|skeletons', 'foe:ogre': 'ogre|ogres', 'foe:shaman': 'shaman|shamans' };
   for (const p of out) if (firsts[p.id]) p.first = firsts[p.id];
-  // what works together is found by playing: which exist and when one counts as found comes from the battle itself (sim/combos.ts)
-  const list = combos();
-  for (const c of list) {
-    let p = out.find((q) => q.id === c.id);
-    if (!p) out.push(p = page({ id: c.id, name: c.name, kind: c.group, ch: 'towers', sect: 'Combinations', tile: c.pic, scene: c.scene, says: c.says, facts: c.facts ?? [], see: ['combos', ...(c.see ?? [])], ask: c.words ?? '' }));
-    if (c.id.startsWith('evo:')) { p.tile = c.pic; p.more = [...p.more, c.more!]; }
-    p.known = (g) => c.found(g.meta); p.riddle = c.riddle;
-  }
-  out.push(page({ id: 'combos', first: 'combo|combos|combine elements|pairs|synergy|elements together', name: 'Combinations', kind: 'What works together', ch: 'towers', sect: 'Combinations', tile: `<span class="art two f-frost">${gi('e-fire')}${gi('e-frost')}</span>`, scene: 'i:e-fire + i:e-frost = i:help', says: 'What one tower begins, another can finish. The right runes in one tower wake something new. Each find is written here.', facts: [['e-fire', `${list.length - EVOLUTIONS.length}`, 'things towers do together'], ['evolution', `${EVOLUTIONS.length}`, 'Evolutions of one tower']], see: ['evolution', 'element', 'modifier'], ask: 'which elements work together combine combo synergy mix pair two elements best good with reaction' }));
+  out.push(page({ id: 'combos', first: 'combo|combos|combine elements|pairs|synergy|elements together', name: 'Combinations', kind: 'What works together', ch: 'towers', sect: 'Combinations', tile: `<span class="art two f-frost">${gi('e-fire')}${gi('e-frost')}</span>`, scene: 'i:e-fire + i:e-frost = i:help', says: 'Two elements on one enemy can do something new. So can the right parts in one tower. Try them out.', facts: [['e-fire', `${REACTIONS.length}`, 'pairs of elements'], ['evolution', `${EVOLUTIONS.length}`, 'Evolutions of a tower']], see: REACTIONS.map((r) => r.kw), ask: 'which elements work together combine combo synergy mix pair two elements best good with reaction' }));
   for (const sp of [...SPECS, ...SIGNATURE_SPECS]) out.push(page({ id: `spec:${sp.id}`, name: sp.name, kind: `Path at level ${SPEC_LEVELS[sp.tier]}`, ch: 'towers', sect: 'Paths', ...told(sp.blurb), tile: tileOf(sp.delivery ? `d-${sp.delivery}` : `s-${sp.id}`, 'gold'), scene: `t:${sp.delivery ?? 'bolt'}:fire > i:${sp.delivery ? 'spec' : `s-${sp.id}`}`,
     facts: [['level', `${SPEC_LEVELS[sp.tier]}`, 'the level that offers it'], ['d-bolt', sp.delivery ? DELIVERIES[sp.delivery].name : 'Any', sp.delivery ? 'only' : 'weapon']], see: ['spec', ...(sp.delivery ? [sp.delivery === 'prism' ? 'prism' : `part:delivery:${sp.delivery}`] : [])] }));
   for (const x of PACTS) out.push(page({ id: `pact:${x.id}`, name: x.name, kind: 'Pact', ch: 'between', sect: 'Pacts', ...told(x.blurb), tile: tileOf(x.ico, 'fire'), scene: `i:${x.ico}`, facts: [['ascension', `${x.heat}`, 'Danger'], ['essence', `+${pct(HEAT_ESSENCE * x.heat)}`, 'Essence']], see: ['pact'] }));
@@ -378,7 +369,7 @@ function build(): Page[] {
   TALES.forEach((x, i) => out.push(page({ id: `tale:${i}`, name: x.title, kind: 'The story', ch: 'between', sect: 'Story', ...told(x.text), tile: tileOf('codex', 'gold'), scene: 'i:codex', known: (g) => i < prog(g.meta).lore, riddle: i === TALES.length - 1 ? 'Win a run to read the last page.' : 'One page opens each time a run ends.' })));
   for (const [id, x] of Object.entries(SHORT_TALES)) { const goal = GOALS.find((z) => z.rewards.some((r) => r.kind === 'page' && r.id === id)); out.push(page({ id: `page:${id}`, name: x.title, kind: 'A tale', ch: 'between', sect: 'Story', ...told(x.text), tile: tileOf('help', 'gold'), scene: 'i:help', known: (g) => prog(g.meta).looks.includes(`page:${id}`), riddle: `Won with the goal ${goal?.name ?? ''}.` })); }
   // the pages written by hand explain, so they come first in their section, in the order they were written
-  const order = Object.keys(DEFS), at = (p: Page) => { const k = order.indexOf(p.id); return p.id === 'combos' ? order.indexOf('shatter') - 0.5 : k < 0 ? 999 : k; };
+  const order = Object.keys(DEFS), at = (p: Page) => { const k = order.indexOf(p.id); return k < 0 ? 999 : k; };
   out.sort((a, b) => at(a) - at(b));
   // links: the ones written down, then the words the page itself uses
   const ids = new Set(out.map((p) => p.id));

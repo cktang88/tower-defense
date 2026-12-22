@@ -35,12 +35,12 @@ test('the first click of the game counts anywhere near the glowing spot, even on
 });
 test('a level never touches the saved run, the run count, Essence or Goals', () => {
   const g = newcomer(); unlockEverything(g.meta); g.newRun(3, { layout: 0 }); g.autosave();
-  const saved = JSON.stringify(g.savedWorld()), before = JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0, found: 0 } });
+  const saved = JSON.stringify(g.savedWorld()), before = JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0 } });
   g.newRun(1, { level: 'light' });
   for (const [x, z] of [[-4, -26], [0, -38]]) g.placeTower(g.run.blueprints[0], x, z);
   while (g.run.phase === 'build') { g.startWave(); for (let t = 0; t < 200 && (g.run.phase as string) === 'wave'; t += STEP) g.runSteps(1, STEP); g.autosave(); }
   assert.equal(g.run.phase, 'victory'); assert.ok(prog(g.meta).campaign!.light >= 15);
-  assert.equal(JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0, found: 0 } }), before); assert.equal(JSON.stringify(g.savedWorld()), saved);
+  assert.equal(JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0 } }), before); assert.equal(JSON.stringify(g.savedWorld()), saved);
 });
 test('one level opens the next, the fourth opens the Long Siege, and what they gave is there', () => {
   const g = newcomer(), m = g.meta;
@@ -56,17 +56,5 @@ test('in a level only its own tools exist, whatever the player has', () => {
 });
 test('the tool decides the level', () => {
   for (const l of LEVELS) assert.ok(playLevel(l, 1, { tool: true }).win, `${l.id} with its tool`);
-  for (const l of LEVELS.slice(1, -1)) assert.ok(!playLevel(l, 1, { tool: false }).win, `${l.id} without`); // the Warlord asks for any combination instead
-});
-/** a level played with only these towers, or without these tools */
-const told = (id: string, o: { rack?: string[]; no?: string[] }, dice = 1) => playLevel(LEVELS.find((l) => l.id === id)!, dice, { tool: true, ...o });
-test('the three lessons: seen on the first wave, a wrong partner does less, and neither half is enough alone', () => {
-  for (const id of ['tide', 'winter']) assert.ok(LEVELS.find((l) => l.id === id)!.show, id);
-  assert.ok(told('winter', { rack: ['cannon:lightning'] }).win); assert.ok(!told('winter', { rack: ['bolt:fire'] }).win); assert.ok(!told('winter', { rack: ['bolt:frost'] }).win);
-  assert.ok(!told('fronts', { no: ['prism'] }).win, 'spearmen alone'); assert.ok(!told('fronts', { no: ['militia'] }).win, 'a Prism alone');
-});
-test('the Warlord falls to more than one combination, and to no lone kind of tower', () => {
-  const plain = ['barricade', 'golem', 'slam'];
-  assert.ok(told('warlord', { rack: ['cannon:fire', 'bolt:frost'], no: plain }, 2).win, 'ice and blasts'); assert.ok(told('warlord', { rack: ['bolt:fire'], no: ['golem', 'slam'] }).win, 'a wall and fire');
-  assert.ok(!told('warlord', { rack: ['bolt:fire'], no: plain }).win); assert.ok(!told('warlord', { rack: ['bolt:lightning'], no: plain }).win);
+  for (const l of LEVELS.slice(1)) assert.ok(!playLevel(l, 1, { tool: false }).win, `${l.id} without`);
 });
