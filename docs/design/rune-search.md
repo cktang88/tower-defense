@@ -1,5 +1,12 @@
 # Rune search: which sets a min-maxer would build
 
+> **Being corrected.** The numbers below are from commit a11bc96. Do not build on these:
+> - **Bosses with the two rules (16 to 18) and with five changes (14 to 16) are too high.** The search picked tower paths with a formula that did not know the new Ruin rule. RUNES2 on main, which does, reaches 11 of 18.
+> - **RUNES2 does not keep the 60% limit.** A fire Gatling with Catalyst, Serrated and Spin-Up does 81% of the Focus Lens on a boss.
+> - Kiln, Halo and Focus Lens changed in f63e097. Kiln swarms are weaker now, Halo on a boss much stronger.
+>
+> A new run that measures the paths is under way.
+
 One tower at level 6 with three runes, 45 cases: nine weapons, against one juggernaut and a swarm (fire and arcane) and a mixed crowd (fire). A search tries about 200 to 350 sets a case and ranks them by damage per gold. "Different" means at least two of the three runes differ. All runs use the rules of commit a11bc96.
 
 **How sure is it.** A search on few seeds crowns lucky sets. So the leaders of every run fought again on seeds the search never saw: 12 for a boss, 6 for a swarm, 4 for a mixed crowd. All tables show those numbers. The first pass had said 25, 23, 28 and 30 of 45; do not quote those. Many cases sit close to 83%, so a difference of two or three cases between runs is noise.
