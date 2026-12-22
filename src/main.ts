@@ -501,6 +501,7 @@ export class App {
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter' && this.inspector.open && this.inspector.enter()) { e.preventDefault(); return; } // into the enemy's window; Tab and Enter go on from there
+      else if (k === 'enter' && holding(st)) this.click(); // what is in hand goes where the cursor is, or in the middle of the view without a mouse
       else if (k === 'enter') this.ui.begin();
       else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
