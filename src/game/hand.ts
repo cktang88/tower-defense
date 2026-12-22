@@ -14,6 +14,8 @@ export interface Hand {
   routing: number | null; // tower a route is being drawn from
   /** the tower slot touched last: the Forge opens on it, also when it is too dear to place */
   slot?: number;
+  /** the phase tidy() saw last, to notice a wave beginning */
+  phase?: string;
 }
 /** What came of a key, a press or a click. `refused`: nothing happened and nothing was paid; say why beside the bar. */
 export interface Outcome {
@@ -86,8 +88,11 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
   if (h.selected !== null && !w.towerById(h.selected)) h.selected = null;
   if (h.routing !== null && !w.towerById(h.routing)) h.routing = null;
   if (h.grafting !== null && !w.towerById(h.grafting)) h.grafting = null;
+  const began = h.phase === 'build' && r.phase === 'wave';
+  h.phase = r.phase;
   if (!holding(h)) return null;
-  if (covered || (r.phase !== 'build' && r.phase !== 'wave') || r.keystoneOffer) { drop(h); return null; }
+  // the battle needs a free hand: a click on a foe or a tower must look at it
+  if (began || covered || (r.phase !== 'build' && r.phase !== 'wave') || r.keystoneOffer) { drop(h); return null; }
   if (h.placing !== null) { const slot = h.placing, why = towerWhy(g, slot); if (why) { drop(h); return { did: 'refused', slot, why }; } }
   if (h.arming) {
     const power = h.arming, s = powerState(g, power);
@@ -103,7 +108,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
-    if (t && g.world.gold >= recipeCost(b)) h.placing = slot; // towers stay in hand while the gold lasts
+    if (t && more && g.world.gold >= recipeCost(b)) h.placing = slot;
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
   const id = h.arming;

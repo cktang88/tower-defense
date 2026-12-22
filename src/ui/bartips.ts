@@ -15,34 +15,34 @@ const coin = (n: number) => `<i class="coin"></i>${n.toLocaleString('en')} gold`
 const FLY: Record<AirLevel, string> = { yes: 'Hits flyers.', part: 'Hits flyers only in part.', no: 'Cannot hit flyers.' };
 
 const TOP: Record<string, BarTip> = {
-  foes: { ico: 'skull', name: 'Foes', what: 'How many foes are on the field or still to come.' },
+  foes: { ico: 'skull', name: 'Enemies', what: 'How many enemies are on the field or still to come.' },
   purse: { ico: 'gold', name: 'Gold', what: 'Gold pays for towers, upgrades and buildings.', when: 'Every kill earns some. Smelters earn more after each wave.' },
   pause: { ico: 'pause', name: 'Pause', key: 'Space', what: 'Stops the battle while you think.', when: 'You can still build and give orders.' },
   keys: { ico: 'help', name: 'Keys', what: 'Lists every key and mouse control.' },
   chronicle: { ico: 'codex', name: 'Chronicle', what: 'Shows what has happened in this run.' },
   menu: { ico: 'menu', name: 'Menu', key: 'Esc', what: 'Pauses, saves and returns to the title screen.' },
   forge: { ico: 'forge', name: 'Forge', key: 'F', what: 'Change how the towers in these slots work.', when: 'Best between waves, after you win a new rune.' },
-  start: { ico: 'begin', name: 'Begin wave', key: 'Enter', what: 'Lets the next wave of foes march.', when: 'Build first: there is no hurry.' },
+  start: { ico: 'begin', name: 'Begin wave', key: 'Enter', what: 'Lets the next wave of enemies march.', when: 'Build first: there is no hurry.' },
   early: { ico: 'early', name: 'Call next wave', what: 'Starts the next wave now, and pays you extra gold for it.', when: 'Only when your towers are holding easily.' },
   wavetab: { ico: 'skull', name: 'This wave', what: 'Shows or hides who is coming, and on which road.' },
   spec: { ico: 'spec', name: 'Towers can specialise', what: 'Towers with a gold ring have earned a free choice of a stronger form.', how: 'Click to go to the next one.' },
-  less: { ico: 'gold', name: 'Less greed', what: 'Fewer foes in the next wave, and less gold.' },
-  more: { ico: 'gold', name: 'More greed', what: 'More foes in the next wave, and more gold for beating them.', when: 'Only when you are winning easily.' },
+  less: { ico: 'gold', name: 'Less greed', what: 'Fewer enemies in the next wave, and less gold.' },
+  more: { ico: 'gold', name: 'More greed', what: 'More enemies in the next wave, and more gold for beating them.', when: 'Only when you are winning easily.' },
 };
 
 function power(g: Game, id: PowerId): BarTip {
   const s = powerState(g, id), p = POWER[id], h = g.world.hero, w = g.world, sp = smelterPlan(g);
   const by: Record<PowerId, [what: string, when: string]> = {
-    hero: ['A stone giant that walks where you send it and fights there.', `Put it where foes slip past your towers. Health ${Math.ceil(Math.max(0, h.hp)).toLocaleString('en')} of ${Math.round(h.maxHp).toLocaleString('en')}, level ${h.level}.`],
-    hshatter: ['The Golem slams the ground: light foes fly up, heavy ones are stunned.', 'Use it when foes crowd around the Golem. Cannot hit flyers.'],
-    hhold: [`Foes near the Golem attack it for ${HOLD_TIME} seconds, and it takes 70% less damage.`, 'Use it to stop a rush at the gate. Flyers ignore it.'],
-    barricade: ['A wall across a road that foes must break down.', `Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
+    hero: ['A stone giant that walks where you send it and fights there.', `Put it where enemies slip past your towers. Health ${Math.ceil(Math.max(0, h.hp)).toLocaleString('en')} of ${Math.round(h.maxHp).toLocaleString('en')}, level ${h.level}.`],
+    hshatter: ['Hits the ground hard: light enemies fly up, heavy ones are stunned.', 'Use it when enemies crowd around the Golem. Cannot hit flyers.'],
+    hhold: [`Enemies near the Golem attack it for ${HOLD_TIME} seconds, and it takes 70% less damage.`, 'Use it to stop a rush at the gate. Flyers ignore it.'],
+    barricade: ['A wall across a road that enemies must break down.', `Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
     meteorstorm: [`${METEORS} meteors fall on the area you pick, within ${Math.round(METEOR_LAST)} seconds.`, 'Best on a crowd that is slow or held. Hits flyers.'],
-    singularity: [`A black hole pulls foes in for ${COLLAPSE_TIME} seconds, then throws them away.`, 'Best on a crowd near your towers. Hits flyers.'],
-    tempest: [`Lightning strikes up to ${TEMPEST_MAX} foes at once.`, 'Best on the biggest crowd. Hits flyers.'],
-    zero: [`Freezes every foe in the area for ${FREEZE_TIME} seconds.`, 'Best when foes are about to break through. Bosses do not freeze.'],
+    singularity: [`A black hole pulls enemies in for ${COLLAPSE_TIME} seconds, then throws them away.`, 'Best on a crowd near your towers. Hits flyers.'],
+    tempest: [`Lightning strikes up to ${TEMPEST_MAX} enemies at once.`, 'Best on the biggest crowd. Hits flyers.'],
+    zero: [`Freezes every enemy in the area for ${FREEZE_TIME} seconds.`, 'Best when enemies are about to break through. Bosses do not freeze.'],
   };
   const [what, when] = by[id];
   const cost = s.price ? (s.coin === 'gold' ? coin(s.price) : `${s.price} mana`) : id === 'hshatter' ? `Free, every ${SHATTER_CD} seconds` : id === 'hhold' ? `Free, every ${HOLD_CD} seconds` : id === 'hero' ? 'Free' : undefined;
@@ -55,7 +55,7 @@ export const ICON: Record<PowerId, string> = { hero: 'golem', hshatter: 'hero-sh
 export function barTip(g: Game, key: string): BarTip | null {
   const w = g.world;
   if (key in POWER) return power(g, key as PowerId);
-  if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every foe that gets through the gate costs lives. At 0 the run is lost.', when: 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
+  if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every enemy that gets through the gate costs lives. At 0 the run is lost.', when: 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
   if (key === 'mana') return { ico: 'mana', name: 'Mana', what: 'Mana pays for the four spells beside it.', when: 'It fills slowly by itself, faster with every kill.', cost: `${Math.floor(g.run.mana)} of 300 mana` };
   if (key.startsWith('speed')) { const v = Number(key.slice(5)); return { ico: v > 1 ? 'early' : 'begin', name: `Speed ${v === 0.5 ? '½' : v}×`, what: v < 1 ? 'The battle runs at half speed.' : v === 1 ? 'The battle runs at normal speed.' : `The battle runs ${v} times as fast.` }; }
   if (key.startsWith('tower')) {

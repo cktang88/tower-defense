@@ -15,7 +15,7 @@ const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await impo
 const { handKey, holding, takePower, takeTower, takeRoute, takeGraft, tidy, useAt } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
 const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
-const { handLine, powerVals, aimLabel } = await import('../src/ui/powerbar');
+const { handLine, handTag, powerVals, aimLabel } = await import('../src/ui/powerbar');
 type Hand = import('../src/game/hand').Hand;
 type PowerId = import('../src/game/powers').PowerId;
 
@@ -108,13 +108,34 @@ test('a click that works does it once; Shift keeps it in hand while it can be pa
 test('the world moving on empties the hand, with a reason when the player was aiming', () => {
   const g = fight(make());
   const take = (id: PowerId) => { const h = hand(); takePower(g, h, id); return h; };
-  let h = take('zero'); g.run.phase = 'build'; assert.equal(tidy(g, h, false)!.why, 'The wave is over'); assert.equal(holding(h), false);
-  h = take('smelter'); g.startWave(); assert.equal(tidy(g, h, false), null); assert.equal(h.arming, 'smelter', 'building goes on when a wave begins');
+  let h = take('zero'); tidy(g, h, false); g.run.phase = 'build'; assert.equal(tidy(g, h, false)!.why, 'The wave is over'); assert.equal(holding(h), false);
+  h = take('smelter'); tidy(g, h, false); g.startWave(); assert.equal(tidy(g, h, false), null); assert.equal(holding(h), false, 'a wave begins: the hand is free to look at foes and towers'); h = take('smelter'); assert.equal(tidy(g, h, false), null); assert.equal(h.arming, 'smelter', 'taken during the wave it stays');
   g.world.gold = 0; assert.match(tidy(g, h, false)!.why!, /more gold needed/); assert.equal(holding(h), false);
   h = take('hero'); g.world.hero.respawn = 5; assert.match(tidy(g, h, false)!.why!, /reforms/); g.world.hero.respawn = 0;
   h = take('hero'); assert.equal(tidy(g, h, true), null); assert.equal(holding(h), false, 'the Forge or a menu covers the field');
   h = take('hero'); g.run.phase = 'draft'; tidy(g, h, false); assert.equal(holding(h), false);
   g.run.phase = 'defeat'; h = hand(); h.arming = 'hero'; tidy(g, h, false); assert.equal(holding(h), false);
+});
+
+test('what is in hand is named at the cursor, over the field with what to do, and one tower is placed a time', () => {
+  const g = make(), h = hand(), name = () => 'Ember Bolt';
+  assert.equal(handTag(g, h, name, true), '');
+  for (const p of POWERS.filter((q) => q.aim)) {
+    const full = handTag(fight(g), { ...hand(), arming: p.id }, name, true);
+    assert.ok(full.includes(p.name) && full.includes('gi-') && full.includes(`${p.does}, right-click to cancel`), p.id);
+    assert.ok(!handTag(g, { ...hand(), arming: p.id }, name, false).includes('right-click'), 'over the interface only what it is');
+  }
+  g.world.gold = 5000; takeTower(g, h, 0);
+  assert.match(handTag(g, h, name, true), /Ember Bolt.*click open ground, right-click to cancel/);
+  assert.equal(useAt(g, h, ...spot(g, (x, z) => g.canPlace(x, z)), true)!.did, 'built'); assert.equal(h.placing, 0, 'Shift keeps it');
+  assert.equal(useAt(g, h, ...spot(g, (x, z) => g.canPlace(x, z)), false)!.did, 'built'); assert.equal(holding(h), false);
+});
+
+test('why it cannot stand there is two or three words', () => {
+  const g = make(), seen = new Set<string>();
+  g.world.placeBarricade(...good(g, 'barricade'));
+  for (let x = -100; x <= 100; x += 4) for (let z = -100; z <= 100; z += 4) for (const id of ['smelter', 'barricade', 'post'] as const) { const a = aimAt(g, id, x, z); if (!a.ok) seen.add(a.why); }
+  assert.ok(seen.size > 4); for (const why of seen) assert.ok(why.split(' ').length <= 3, why);
 });
 
 /** foes standing on a grid around (x, z) */
@@ -209,7 +230,7 @@ test('the bar tells the states apart by more than colour', () => {
   assert.match(v['meteorstorm|class'], /poor/); assert.match(v['tempest|class'], /is-ready/);
   assert.equal(Object.keys(v).filter((k) => k.endsWith('|class') && / aim/.test(v[k])).length, 1);
   const name = () => 'Fire Cannon';
-  assert.match(handLine(g, h, null, name), /Palisade:<\/b> click a road\. <kbd>Esc<\/kbd> to cancel/);
+  assert.match(handLine(g, h, null, name), /Barricade:<\/b> click a road\. Right-click to cancel/);
   assert.match(handLine(g, h, takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
   for (const p of POWERS) if (p.aim) assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
 });

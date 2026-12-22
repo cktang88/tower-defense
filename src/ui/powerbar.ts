@@ -6,11 +6,12 @@ import type { Game } from '../game/game';
 import type { ElementId } from '../sim/components';
 import { POWER, POWERS, powerState, smelterPlan, roadNews, buildWhy, type Aim, type PowerId } from '../game/powers';
 import { type Hand, type Outcome } from '../game/hand';
+import { recipeCost } from '../sim/recipe';
 import { ICON } from './bartips';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const LOOK: Record<PowerId, [field: ElementId | 'golem' | 'build', short: string]> = {
-  hero: ['golem', 'Golem'], hshatter: ['golem', 'Shatter'], hhold: ['golem', 'Hold'], barricade: ['build', 'Palisade'], post: ['build', 'Militia'], smelter: ['build', 'Smelter'],
+  hero: ['golem', 'Golem'], hshatter: ['golem', 'Slam'], hhold: ['golem', 'Hold'], barricade: ['build', 'Barricade'], post: ['build', 'Militia'], smelter: ['build', 'Smelter'],
   meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'],
 };
 
@@ -40,33 +41,39 @@ const nameOf = (o: { power?: PowerId; slot?: number }, towerName: (i: number) =>
 /** the line above the bar: what is in hand and what to do with it, or for a moment why a press did nothing */
 export function handLine(g: Game, h: Hand, no: Outcome | null, towerName: (i: number) => string): string {
   if (no?.why) { const n = nameOf(no, towerName); return `<span class="no">✕ ${n ? `<b>${esc(n)}:</b> ` : ''}${esc(no.why)}</span>`; }
-  const say = (name: string, does: string, extra = '') => `<span class="yes"><b>${esc(name)}:</b> ${does}. <kbd>Esc</kbd> to cancel${extra}</span>`;
+  const say = (name: string, does: string, extra = '') => `<span class="yes"><b>${esc(name)}:</b> ${does}. Right-click to cancel${extra}</span>`;
   if (h.arming) { const p = POWER[h.arming]; return say(p.name, p.does, p.many ? ', <kbd>Shift</kbd> for several' : ''); }
-  if (h.placing !== null) return say(towerName(h.placing), 'click open ground');
+  if (h.placing !== null) return say(towerName(h.placing), 'click open ground', ', <kbd>Shift</kbd> for several');
   if (h.routing !== null) return say('Route', g.world.towerById(h.routing)?.recipe.delivery === 'prism' ? 'click a gun or the next Prism' : 'click a Prism');
   if (h.grafting !== null) return say('Graft', 'click the tower to fuse into this one');
   return '';
 }
 
 const no = (why: string) => `${icon('close')} <b>${esc(why)}</b>`;
-/** the label at the cursor while a power is aimed */
+/** what is in hand, at the cursor wherever it goes: its picture, and over the field also what to do with it */
+export function handTag(g: Game, h: Hand, towerName: (i: number) => string, full: boolean): string {
+  const tag = (ico: string, name: string, does: string, price = 0) => `<div class="inhand">${icon(ico)}<span><b>${esc(name)}</b>${price ? ` <i class="coin"></i>${price}` : ''}${full ? `<br>${does}, right-click to cancel` : ''}</span></div>`;
+  if (h.arming) { const p = POWER[h.arming], s = powerState(g, h.arming); return tag(ICON[h.arming], p.name, p.does, s.coin === 'gold' ? s.price : 0); }
+  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), 'click open ground', recipeCost(b)) : ''; }
+  return '';
+}
+/** under it, while a power is aimed: what a click here would do, or why it would not */
 export function aimLabel(g: Game, a: Aim): string {
-  const name = (extra: string) => `<b>${POWER[a.id].name}</b>${extra}`, price = `<i class="coin"></i>${powerState(g, a.id).price}`;
-  const foes = `<b>${a.foes.toLocaleString('en')}</b> ${a.foes === 1 ? 'foe' : 'foes'} in reach`;
+  if (!a.ok) return no(a.why);
+  const foes = `<b>${a.foes.toLocaleString('en')}</b> ${a.foes === 1 ? 'enemy' : 'enemies'} in reach`;
   switch (a.id) {
     case 'smelter': {
       const s = smelterPlan(g);
-      return `${a.ok ? name(` ${price}`) : no(a.why)}<br>+${s.next} gold after this wave, rising by 10 a wave<br>${s.even ? `Paid for itself in ${s.inWaves} waves, after wave ${s.even}` : 'Will not pay for itself before the run ends'}`;
+      return `+${s.next} gold after this wave, rising by 10 a wave<br>${s.even ? `Paid for itself in ${s.inWaves} waves, after wave ${s.even}` : 'Will not pay for itself before the run ends'}`;
     }
     case 'barricade': {
-      if (!a.ok) return no(a.why);
       const r = roadNews(g, a.road);
-      return `${name(` ${price}`)}<br>Blocks the ${esc(r.name)} road, ${r.foes.toLocaleString('en')} foes on foot this wave<br>Holds ${g.barricadeHp().toLocaleString('en')} damage`;
+      return `Blocks the ${esc(r.name)} road, ${r.foes.toLocaleString('en')} enemies on foot this wave<br>Holds ${g.barricadeHp().toLocaleString('en')} damage`;
     }
-    case 'post': return a.ok ? `${name(` ${price}`)}<br>3 spearmen fight inside the ring<br>${g.postHp().toLocaleString('en')} health and ${g.postDmg()} a stab each` : no(a.why);
-    case 'hero': return `${name(' goes here')}<br>${a.note ? `${icon('warning')} ${a.note}` : 'The ring is the reach of Earthshatter'}`;
-    case 'meteorstorm': return `${name('')}<br>${a.foes ? `${foes}: 12 meteors fall at random` : a.note}`;
-    default: return `${name('')}<br>${a.foes ? foes : a.note}`;
+    case 'post': return `3 spearmen fight inside the ring<br>${g.postHp().toLocaleString('en')} health and ${g.postDmg()} a stab each`;
+    case 'hero': return a.note ? `${icon('warning')} ${a.note}` : 'The ring is the reach of its Slam';
+    case 'meteorstorm': return a.foes ? `${foes}: 12 meteors fall at random` : a.note;
+    default: return a.foes ? foes : a.note;
   }
 }
 /** and while a tower is placed: only why it cannot stand there */

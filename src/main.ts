@@ -42,7 +42,7 @@ import { InspectView } from './render/inspect-view';
 import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { ghostAir } from './ui/air';
-import { aimLabel, placeLabel } from './ui/powerbar';
+import { aimLabel, handTag, placeLabel } from './ui/powerbar';
 import { drop, handKey, holding, takePower, useAt } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { AimRenderer } from './render/aim';
@@ -162,7 +162,7 @@ export class App {
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.hero = new HeroRenderer(this.engine); },
-    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
+    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine, this.hero); this.markers = new MarkerRenderer(this.engine.scene); },
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
@@ -586,13 +586,17 @@ export class App {
       if (d) { R.preview = d.preview; html = d.html; }
       if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
       else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
-    } else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; aim = true; }
+    } else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
+    // what is in hand follows the cursor everywhere, so it is never a surprise that a click places something
+    const full = this.groundValid && this.onField, tag = st.screen === 'game' ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
+    if (tag) { html = full && html ? `${tag}<div class="more">${html}</div>` : tag; aim = true; }
+    tip.classList.toggle('mini', !!tag && !full);
     tip.classList.toggle('hidden', !html);
     if (!html) return;
     if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
-    tip.classList.toggle('bad', !ok); tip.classList.toggle('aim', aim || (!ok && st.placing !== null));
+    tip.classList.toggle('bad', !ok); tip.classList.toggle('aim', aim);
     const z = this.game.meta.settings.uiScale ?? 1, mx = (this.mouse.x + 1) / 2 * innerWidth, my = (1 - this.mouse.y) / 2 * innerHeight;
-    const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, Math.min(my + 18, innerHeight - 90 * z)) / z) + 'px';
+    const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, tag && !full ? my - 58 * z : Math.min(my + 18, innerHeight - 150 * z)) / z) + 'px';
     if (this.tipLeft !== left) tip.style.left = this.tipLeft = left;
     if (this.tipTop !== top) tip.style.top = this.tipTop = top;
   }
@@ -659,7 +663,7 @@ export class App {
     const foe = holding(st) ? -1 : this.pickFoe();
     if (!this.groundValid) {
       if (foe >= 0) this.inspectFoe(foe);
-      else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'Nothing to stand on' }); this.ui.render(); }
+      else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'No ground here' }); this.ui.render(); }
       return;
     }
     const { x, z } = this.ground;

@@ -15,9 +15,9 @@ export interface Power { id: PowerId; key: string; name: string; /** needs a cli
 
 export const POWERS: Power[] = [
   { id: 'hero', key: 'G', name: 'Golem', aim: true, does: 'click where it should stand' },
-  { id: 'hshatter', key: 'R', name: 'Shatter', aim: false, does: '' },
+  { id: 'hshatter', key: 'R', name: 'Slam', aim: false, does: '' },
   { id: 'hhold', key: 'H', name: 'Hold', aim: false, does: '' },
-  { id: 'barricade', key: 'B', name: 'Palisade', aim: true, does: 'click a road', many: true },
+  { id: 'barricade', key: 'B', name: 'Barricade', aim: true, does: 'click a road', many: true },
   { id: 'post', key: 'M', name: 'Militia', aim: true, does: 'click a road', many: true },
   { id: 'smelter', key: 'K', name: 'Smelter', aim: true, does: 'click open ground', many: true },
   { id: 'meteorstorm', key: 'Z', name: 'Meteor Storm', aim: true, does: 'click the horde' },
@@ -67,7 +67,7 @@ export function powerState(g: Game, id: PowerId): PowerState {
       if (left > 0) { s.kind = 'cooling'; s.cd = left / (id === 'hshatter' ? SHATTER_CD : HOLD_CD); s.foot = `${Math.ceil(left)}s`; s.why = `Ready again in ${Math.ceil(left)} s`; }
       return s;
     }
-    case 'barricade': return w.barricades.length >= MAX_WALLS ? block(`All ${MAX_WALLS} palisades are standing`, 'max') : pay(g.barricadeCost(), 'gold', w.gold);
+    case 'barricade': return w.barricades.length >= MAX_WALLS ? block(`All ${MAX_WALLS} barricades are standing`, 'max') : pay(g.barricadeCost(), 'gold', w.gold);
     case 'post': return w.posts.length >= MAX_POSTS ? block(`All ${MAX_POSTS} militia posts are manned`, 'max') : pay(g.postCost(), 'gold', w.gold);
     case 'smelter':
       if (pactEffects(r.pacts).noSmelter) return block('Forbidden by the Cold Furnace pact', 'banned');
@@ -106,7 +106,7 @@ export function spellReach(g: Game, a: Ability): number {
 export interface Aim {
   id: PowerId;
   ok: boolean;
-  /** why not, '' when it would work */
+  /** why not in two words, '' when it would work */
   why: string;
   /** where it lands, which is not always where the cursor is (a palisade snaps to the middle of its road) */
   x: number; z: number; yaw: number;
@@ -124,12 +124,12 @@ export interface Aim {
 export function buildWhy(g: Game, x: number, z: number): string {
   if (g.canPlace(x, z)) return '';
   if (!canBuild(g.map, x, z)) {
-    if (Math.abs(x) > 88 || Math.abs(z) > 88) return 'Too close to the edge of the land';
-    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return 'Too close to the fortress';
-    for (let a = 0; a < 6; a++) if (roadAt(g.map, x + Math.cos(a) * 1.6, z + Math.sin(a) * 1.6) > 0.2) return 'Not on a road';
-    return heightAt(g.map, x, z) < CHASM_FLOOR + 10 ? 'Nothing to stand on' : 'Too steep here';
+    if (Math.abs(x) > 88 || Math.abs(z) > 88) return 'Map edge';
+    if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return 'Near fortress';
+    for (let a = 0; a < 6; a++) if (roadAt(g.map, x + Math.cos(a) * 1.6, z + Math.sin(a) * 1.6) > 0.2) return 'On road';
+    return heightAt(g.map, x, z) < CHASM_FLOOR + 10 ? 'Over chasm' : 'Too steep';
   }
-  return g.world.towers.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) ? 'Too close to a tower' : 'Too close to a smelter';
+  return g.world.towers.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) ? 'Near tower' : 'Near smelter';
 }
 
 const P = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -148,13 +148,13 @@ function nearestRoad(g: Game, x: number, z: number): { road: number; x: number; 
 
 function roadWhy(g: Game, x: number, z: number, wall: boolean): string {
   const w = g.world;
-  if (roadAt(g.map, x, z) < 0.5) return 'Only on a road';
-  if (w.bridgeAt(x, z) >= 0) return 'Not on a bridge';
-  if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return 'Too close to the gate';
+  if (roadAt(g.map, x, z) < 0.5) return 'Needs road';
+  if (w.bridgeAt(x, z) >= 0) return 'On bridge';
+  if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return 'Near gate';
   if (wall) {
-    if (w.barricades.some((b) => Math.hypot(b.x - x, b.z - z) < 8)) return 'Too close to another palisade';
-    if (w.roadYaw(x, z) === null) return 'Not where roads meet';
-  } else if (w.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 10)) return 'Too close to another post';
+    if (w.barricades.some((b) => Math.hypot(b.x - x, b.z - z) < 8)) return 'Near barricade';
+    if (w.roadYaw(x, z) === null) return 'Road junction';
+  } else if (w.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 10)) return 'Near militia';
   return 'Not here';
 }
 

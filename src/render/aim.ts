@@ -12,14 +12,15 @@ import { kitVersion } from './structures/kit';
 import { smelterMesh, smelterYaw } from './economy';
 import { palisadeMesh } from './barricades';
 import { postMesh } from './militia';
+import type { HeroRenderer } from './hero';
 
 /** every solid part of a model as one shape: positions and normals only */
 function flat(root: THREE.Object3D): THREE.BufferGeometry {
   root.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
-  root.traverseVisible((o) => {
+  root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.userData.noGhost) return;
     const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, g = new THREE.BufferGeometry();
     for (const k of ['position', 'normal']) { const a = src.getAttribute(k), out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(out, 3)); }
     parts.push(g.applyMatrix4(m.matrixWorld));
@@ -47,8 +48,8 @@ function groundRing() {
   return { mesh, pos, uCol, uR };
 }
 
-type Shape = 'smelter' | 'barricade' | 'post';
-const SHAPES: Shape[] = ['smelter', 'barricade', 'post'];
+type Shape = 'smelter' | 'barricade' | 'post' | 'hero';
+const SHAPES: Shape[] = ['smelter', 'barricade', 'post', 'hero'];
 const OK = new THREE.Color(0.3, 1, 0.5), BAD = new THREE.Color(1, 0.16, 0.08);
 
 export class AimRenderer {
@@ -57,7 +58,7 @@ export class AimRenderer {
   private ghost: THREE.Mesh;
   private shapes = new Map<string, THREE.BufferGeometry>();
   private was = { x: NaN, z: NaN, r: 0 };
-  constructor(engine: Engine) {
+  constructor(engine: Engine, private hero?: HeroRenderer) {
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), ghostMaterial());
     this.ghost.name = 'aim-ghost'; this.ghost.renderOrder = 8; this.ghost.visible = false;
     this.group.name = 'aim';
@@ -73,11 +74,14 @@ export class AimRenderer {
     let g = this.shapes.get(key);
     if (!g) {
       for (const [k, old] of this.shapes) if (k.startsWith(s)) { old.dispose(); this.shapes.delete(k); }
-      g = flat(s === 'smelter' ? smelterMesh(id) : s === 'barricade' ? palisadeMesh(id) : postMesh());
+      g = flat(s === 'smelter' ? smelterMesh(id) : s === 'barricade' ? palisadeMesh(id) : s === 'hero' ? this.golem() : postMesh());
       this.shapes.set(key, g);
     }
     return g;
   }
+
+  /** the golem as it stands, without where it stands */
+  private golem(): THREE.Object3D { const o = new THREE.Group(); for (const c of this.hero?.group.children ?? []) o.add(c.clone()); return o; }
 
   /** once a frame with what is aimed, or null */
   show(w: World, a: Aim | null): void {
@@ -90,7 +94,7 @@ export class AimRenderer {
       if (!this.ghost.parent) this.group.add(this.ghost);
       this.ghost.geometry = this.shape(s, w);
       this.ghost.position.set(a.x, heightAt(w.map, a.x, a.z), a.z);
-      this.ghost.rotation.y = s === 'smelter' ? smelterYaw(a.x, a.z) : s === 'barricade' ? a.yaw + Math.PI : 0;
+      this.ghost.rotation.y = s === 'smelter' ? smelterYaw(a.x, a.z) : s === 'barricade' ? a.yaw + Math.PI : s === 'hero' ? Math.atan2(a.x - w.hero.x, a.z - w.hero.z) : 0;
       uGhostValid.value = a.ok ? 1 : 0;
     }
     if (a.radius > 0) {

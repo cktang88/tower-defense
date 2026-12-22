@@ -132,6 +132,7 @@ export class HeroRenderer {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.75, 40), ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.12;
+    this.ring.userData.noGhost = true;
     this.group.add(this.ring);
     // rally banner
     this.flag = new THREE.Group();

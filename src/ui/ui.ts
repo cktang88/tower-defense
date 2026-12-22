@@ -843,7 +843,7 @@ export class UI {
   private refusalTimer = 0;
   /** sounds for what came of a press (main.ts) */
   onOutcome: (o: Outcome) => void = () => {};
-  private towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? `${ELEMENTS[b.element].name} ${DELIVERIES[b.delivery].name}` : 'Tower'; }
+  towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? `${ELEMENTS[b.element].name} ${DELIVERIES[b.delivery].name}` : 'Tower'; }
   /** show what came of a key, a press on the bar or a click on the ground (game/hand.ts) */
   tell(o: Outcome | null): void {
     if (!o) return;
