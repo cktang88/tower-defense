@@ -32,7 +32,7 @@ function instGeo(src: THREE.BufferGeometry, capacity: number, names: string[]) {
   const attrs: THREE.InstancedBufferAttribute[] = [];
   for (const n of names) {
     const arr = new Float32Array(capacity * 4);
-    const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage);
+    const a = new THREE.InstancedBufferAttribute(arr, 4);
     geo.setAttribute(n, a); arrays.push(arr); attrs.push(a);
   }
   return { geo, arrays, attrs };
@@ -40,7 +40,7 @@ function instGeo(src: THREE.BufferGeometry, capacity: number, names: string[]) {
 
 function flush(attrs: THREE.InstancedBufferAttribute[], n: number) {
   if (n === 0) return;
-  for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
+  if (n) for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
 }
 
 export interface FxPools {

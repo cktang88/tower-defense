@@ -11,6 +11,8 @@ import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
 import type { BiomeStyle } from './biomes';
+import { SceneryCull } from './cull';
+import { roomFor, roomy } from '../instances';
 import { propMaterial } from './propMat';
 import { rockShapes, rockShapesNow, type RockShapes } from './models';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -23,6 +25,8 @@ export interface PropsResult {
   clearArea(x: number, z: number, r: number): void;
   /** undo every clearArea */
   regrow(): void;
+  /** draw only what this camera can see */
+  see(camera: THREE.Camera): void;
   update(dt: number, t: number): void;
   dispose(): void;
   drawCalls: number;
@@ -94,8 +98,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const addFamily = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], cast = true) => {
     list = clearOfRoad(name, geo, list);
     if (!list.length) { geo.dispose(); return; }
-    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const mesh = roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length);
     mesh.name = name;
+    // every one a little lighter or darker (by its own number, so it keeps its shade when others are culled)
+    if (name !== 'grass') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3).map((_, i) => { const h = Math.sin((Math.floor(i / 3) + 13.7) * 12.9898) * 43758.5453; return 0.87 + 0.25 * (h - Math.floor(h)); }), 3);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     list.forEach((p, i) => {
       e.set(p.tilt ?? 0, p.ry, (p.tilt ?? 0) * 0.6, 'YXZ');
@@ -444,7 +450,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.0)).mul(0.5).mul(pfl), 1);
     pm.polygonOffset = true;
     pm.polygonOffsetFactor = -4;
-    const pools = new THREE.InstancedMesh(pg, pm, all.length);
+    const pools = roomy(new THREE.InstancedMesh(pg, pm, roomFor(all.length)), all.length);
     const m4 = new THREE.Matrix4();
     all.forEach((v, i) => {
       const s = i < fireSpots.length ? 13 : 8;
@@ -504,7 +510,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof THREE.PointLight)).length;
   const base = lights.map((l) => l.intensity);
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const cull = new SceneryCull();
+  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass' }); yield; }
   const whole = new Map<THREE.InstancedMesh, Float32Array>();
   return {
     objects, lights, drawCalls,
@@ -512,12 +519,13 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       for (const { mesh, list } of registry) {
         let changed = false;
         list.forEach((p, i) => {
-          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { if (!whole.has(mesh)) whole.set(mesh, (mesh.instanceMatrix.array as Float32Array).slice()); mesh.setMatrixAt(i, zero); changed = true; }
+          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { const M = cull.matrices(mesh)!; if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; }
         });
-        if (changed) mesh.instanceMatrix.needsUpdate = true;
+        if (changed) cull.touch();
       }
     },
-    regrow() { for (const [m, a] of whole) { (m.instanceMatrix.array as Float32Array).set(a); m.instanceMatrix.needsUpdate = true; } whole.clear(); },
+    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); cull.touch(); },
+    see(camera) { cull.update(camera); },
     update(_dt, t) {
       lights.forEach((l, i) => {
         l.intensity = base[i] * (0.82 + 0.12 * Math.sin(t * 9.3 + i * 1.7) + 0.06 * Math.sin(t * 23.1 + i * 3.1));
@@ -525,6 +533,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     },
     dispose() {
       disposed = true;
+      cull.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const l of lights) l.dispose();

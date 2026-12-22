@@ -27,10 +27,10 @@ export class RibbonPool {
     this.rc = new Float32Array(maxVerts * 4);
     this.idx = new Uint32Array(maxVerts * 3);
     const geo = new THREE.BufferGeometry();
-    this.posA = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.ruA = new THREE.BufferAttribute(this.ru, 4).setUsage(THREE.DynamicDrawUsage);
-    this.rcA = new THREE.BufferAttribute(this.rc, 4).setUsage(THREE.DynamicDrawUsage);
-    this.idxA = new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage);
+    this.posA = new THREE.BufferAttribute(this.pos, 3);
+    this.ruA = new THREE.BufferAttribute(this.ru, 4);
+    this.rcA = new THREE.BufferAttribute(this.rc, 4);
+    this.idxA = new THREE.BufferAttribute(this.idx, 1);
     geo.setAttribute('position', this.posA);
     geo.setAttribute('rU', this.ruA);
     geo.setAttribute('rC', this.rcA);
@@ -148,6 +148,7 @@ export class RibbonPool {
   end() {
     this.geo.setDrawRange(0, this.ni);
     if (this.nv === 0) return;
+    if (!this.ni) return;
     this.posA.clearUpdateRanges(); this.posA.addUpdateRange(0, this.nv * 3); this.posA.needsUpdate = true;
     this.ruA.clearUpdateRanges(); this.ruA.addUpdateRange(0, this.nv * 4); this.ruA.needsUpdate = true;
     this.rcA.clearUpdateRanges(); this.rcA.addUpdateRange(0, this.nv * 4); this.rcA.needsUpdate = true;

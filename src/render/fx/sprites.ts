@@ -27,7 +27,7 @@ export class SpritePool {
     geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
     geo.instanceCount = 0;
     const mk = (name: string, arr: Float32Array) => {
-      const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a;
+      const a = new THREE.InstancedBufferAttribute(arr, 4); geo.setAttribute(name, a); return a;
     };
     this.attrs = [mk('sA', this.A), mk('sB', this.B), mk('sC', this.Cc)];
     this.geo = geo;
@@ -149,7 +149,7 @@ export class SpritePool {
   end() {
     this.geo.instanceCount = this.n;
     if (this.n === 0) return;
-    for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
+    if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }
 
   get count() { return this.n; }

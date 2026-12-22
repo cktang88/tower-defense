@@ -102,6 +102,7 @@ export class HordeRenderer {
   /** where the far mesh takes over (quality settings may raise it) */
   farSize = LOD2_SIZE_PER_100M;
   quadSize = QUAD_SIZE_PER_100M;
+  private thrift = 0;
   /** the zoomed-out crowd: one quad per foe, one draw for all */
   readonly far = new Impostors();
   /** last frame: foes skipped because no camera could see them */
@@ -369,6 +370,10 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
+    // a packed screen spends less on each foe, so the whole crowd costs about the same (eased: the switch never jumps)
+    const seen = this.lodCount[0] + this.lodCount[1] + this.lodCount[2] + this.lodCount[3];
+    this.thrift += (Math.max(0, Math.min(1, (seen - 700) / 2000)) - this.thrift) * 0.04;
+    const farSize = this.farSize * (1 + 0.7 * this.thrift), quadSize = this.quadSize * (1 + 0.2 * this.thrift);
     this.lodCount.fill(0);
     if (typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); this.far.light(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
@@ -441,7 +446,7 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if (Hh * 100 < this.quadSize * dist && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
+        if (Hh * 100 < quadSize * dist && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
           this.lodCount[3]++;
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
           if (!alive) continue;
@@ -466,7 +471,7 @@ export class HordeRenderer {
         // the friends beside the inspected unit share its portrait: full mesh for them too
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
         const size = m.height * sc * 100;
-        const lod = beside || i === this.closeUpSlot || size > LOD0_SIZE_PER_100M * dist ? 0 : size > this.farSize * dist || this.skin[t].length < 3 ? 1 : 2;
+        const lod = beside || i === this.closeUpSlot || size > LOD0_SIZE_PER_100M * dist ? 0 : size > farSize * dist || this.skin[t].length < 3 ? 1 : 2;
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames

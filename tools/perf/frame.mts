@@ -31,11 +31,12 @@ installGlobals();
 const waves = (process.argv[2] ?? '9,15,19').split(',').map(Number), FRAMES = Number(process.argv[3] ?? 120);
 const TARGET = Number(process.env.ALIVE ?? 10000), HPK = Number(process.env.HP ?? 40), W = 640, H = 360;
 
-const up = { bytes: 0, calls: 0 }, pipes = { n: 0, at: '' };
+const up = { bytes: 0, calls: 0, tag: '', by: null as Map<string, [number, number]> | null }, pipes = { n: 0, at: '' };
 {
   const q = (globalThis as any).GPUQueue.prototype, wb = q.writeBuffer;
   q.writeBuffer = function (b: unknown, bo: number, d: any, off?: number, n?: number) {
     up.bytes += n !== undefined ? n * (d.BYTES_PER_ELEMENT ?? 1) : d.byteLength - (off ?? 0) * (d.BYTES_PER_ELEMENT ?? 1); up.calls++;
+    if (up.by) { const l = up.tag || 'buffer', sz = n !== undefined ? n * (d.BYTES_PER_ELEMENT ?? 1) : d.byteLength, c = up.by.get(l) ?? [0, 0]; c[0]++; c[1] += sz; up.by.set(l, c); }
     return wb.apply(this, arguments);
   };
   const D = (globalThis as any).GPUDevice.prototype;
@@ -139,13 +140,20 @@ for (const wave of waves) {
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
   if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom
-    const f = renderer.backend as any, d = f.draw;
+    const f = renderer.backend as any, d = f.draw, ua = f.updateAttribute, ub = f.updateBinding;
+    let who = ''; const owner = new Map<unknown, string>();
+    scene.traverse((o: any) => { if (o.geometry) for (const [k, a] of Object.entries<any>(o.geometry.attributes)) owner.set(a.data ?? a, `${o.name || o.parent?.name}.${k}`); if (o.instanceMatrix) owner.set(o.instanceMatrix, `${o.name}.matrix`); });
+    const wro = renderer as any, rd = wro._renderObjectDirect; wro._renderObjectDirect = function (o: any, ...a: any[]) { who = o.name || o.parent?.name || o.type; return rd.call(this, o, ...a); };
+    f.updateAttribute = function (a: any) { const q = a.data ?? a; if (up.by) up.tag = `attribute ${owner.get(q) ?? `? of ${who}`} (${(q.array.byteLength / 1024).toFixed(0)} KiB whole)`; ua.call(this, a); up.tag = ''; };
+    f.updateBinding = function (b: any) { up.tag = `uniforms ${b.name} ${b.groupNode?.name ?? ''} ${b.byteLength > 4096 ? `of ${who}` : ''}`; ub.call(this, b); up.tag = ''; };
     for (const z of [62, 120, 200]) {
       const by = new Map<string, [number, number]>(); let writes = up.calls, bytes = up.bytes;
-      aim(z); for (let k = 0; k < 4; k++) { elements.beginFrame(dt, t); horde.update(w, dt, t); elements.update(w, wave, dt, []); env.setShadowFocus(camAt[0], camAt[1], z * 0.9); renderer.render(scene, camera); if (k === 2) { writes = up.calls; bytes = up.bytes; } if (k === 2) f.draw = function (ro: any, info: any) { let path = ro.object.name || ro.object.type; for (let q = ro.object.parent; q && q.parent; q = q.parent) if (q.name) path = `${q.name}/${path}`; if (ro.context.renderTarget?.name === 'shadow' || ro.material.isShadowPassMaterial || ro.camera.isOrthographicCamera) path = `SHADOW ${path}`; const c = by.get(path) ?? [0, 0], p = ro.getDrawParameters(); c[0]++; c[1] += p ? (p.vertexCount / 3) * p.instanceCount : 0; by.set(path, c); return d.call(this, ro, info); }; }
+      aim(z); for (let k = 0; k < 4; k++) { elements.beginFrame(dt, t); horde.update(w, dt, t); elements.update(w, wave, dt, []); env.update(dt, t); env.setShadowFocus(camAt[0], camAt[1], z * 0.9); up.by = k === 3 ? new Map() : null; renderer.render(scene, camera); if (k === 2) { writes = up.calls; bytes = up.bytes; } if (k === 2) f.draw = function (ro: any, info: any) { let path = ro.object.name || ro.object.type; for (let q = ro.object.parent; q && q.parent; q = q.parent) if (q.name) path = `${q.name}/${path}`; if (ro.context.renderTarget?.name === 'shadow' || ro.material.isShadowPassMaterial || ro.camera.isOrthographicCamera) path = `SHADOW ${path}`; const c = by.get(path) ?? [0, 0], p = ro.getDrawParameters(); c[0]++; c[1] += p ? (p.vertexCount / 3) * p.instanceCount : 0; by.set(path, c); return d.call(this, ro, info); }; }
       f.draw = d;
       const all = [...by], sum = (l: typeof all) => l.reduce((s, [, c]) => [s[0] + c[0], s[1] + c[1]], [0, 0]), tot = sum(all);
       console.log(`  ZOOM ${z}: ${tot[0]} draws, ${(tot[1] / 1e6).toFixed(2)}M triangles, ${up.calls - writes} writes, ${((up.bytes - bytes) / 1024).toFixed(0)} KiB; foes ${horde.lodCount.join(' / ')} out of view ${horde.culled}`);
+      if (process.env.DRAWS === '2') for (const [k, c] of [...up.by!].sort((x, y) => y[1][1] - x[1][1]).slice(0, 24)) console.log(`       ${String(c[0]).padStart(4)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
+      up.by = null;
       const groups = new Map<string, [number, number]>(); for (const [k, c] of all) { const g = k.replace(/^(SHADOW )?([^/]+)\/?.*/, '$1$2'), q = groups.get(g) ?? [0, 0]; q[0] += c[0]; q[1] += c[1]; groups.set(g, q); }
       for (const [k, c] of [...groups].sort((x, y) => y[1][1] - x[1][1])) console.log(`    ${String(c[0]).padStart(4)} draws ${(c[1] / 1000).toFixed(0).padStart(6)}k  ${k}`);
       if (process.env.DRAWS === '2') for (const [k, c] of all.sort((x, y) => y[1][1] - x[1][1]).slice(0, 30)) console.log(`       ${String(c[0]).padStart(4)} draws ${(c[1] / 1000).toFixed(0).padStart(6)}k  ${k}`);

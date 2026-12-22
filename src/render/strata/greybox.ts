@@ -36,7 +36,6 @@ export class StrataGreybox {
     this.pos = new THREE.BufferAttribute(new Float32Array(xyz), 3); this.heat = new THREE.BufferAttribute(new Float32Array(xyz.length / 3), 1);
     // beside a bridge the ground is far below: the hill's foot stays near the deck
     this.base = Float32Array.from({ length: xyz.length / 3 }, (_, i) => Math.max(xyz[i * 3 + 1], xyz[(Math.floor(i / ACROSS) * ACROSS + (ACROSS >> 1)) * 3 + 1] - 1.2));
-    this.pos.setUsage(THREE.DynamicDrawUsage); this.heat.setUsage(THREE.DynamicDrawUsage);
     G.setAttribute('position', this.pos); G.setAttribute('heat', this.heat); G.setIndex(index); G.computeVertexNormals();
     const M = new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide });
     const heat: N = attribute('heat', 'float'), cell: N = mx_worley_noise_vec2(positionWorld.mul(0.75));

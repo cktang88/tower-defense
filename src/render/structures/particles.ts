@@ -38,8 +38,8 @@ export class SpritePool {
     this.vel = new Float32Array(n * 4);
     this.life = new Float32Array(n * 2);
     this.base = new Float32Array(n * 4);
-    this.posAttr = new THREE.InstancedBufferAttribute(this.pos, 4).setUsage(THREE.DynamicDrawUsage);
-    this.colAttr = new THREE.InstancedBufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage);
+    this.posAttr = new THREE.InstancedBufferAttribute(this.pos, 4);
+    this.colAttr = new THREE.InstancedBufferAttribute(this.col, 4);
     const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
     if (additive) m.blending = THREE.AdditiveBlending;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

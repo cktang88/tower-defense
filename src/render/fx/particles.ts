@@ -43,7 +43,6 @@ export class ParticlePool {
     geo.instanceCount = capacity;
     const mk = (name: string, arr: Float32Array) => {
       const a = new THREE.InstancedBufferAttribute(arr, 4);
-      a.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute(name, a);
       return a;
     };

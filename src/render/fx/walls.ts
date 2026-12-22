@@ -22,7 +22,7 @@ export class WallPool {
     geo.setIndex(cyl.index); geo.setAttribute('position', cyl.attributes.position); geo.setAttribute('uv', cyl.attributes.uv);
     geo.instanceCount = 0;
     const mk = (name: string, arr: Float32Array) => {
-      const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a;
+      const a = new THREE.InstancedBufferAttribute(arr, 4); geo.setAttribute(name, a); return a;
     };
     this.attrs = [mk('wA', this.A), mk('wB', this.B), mk('wC', this.Cc)];
     this.geo = geo;
@@ -84,7 +84,7 @@ export class WallPool {
   end() {
     this.geo.instanceCount = this.n;
     if (this.n === 0) return;
-    for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
+    if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }
 
   dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }

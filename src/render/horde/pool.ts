@@ -32,7 +32,6 @@ export class InstPool {
     arr.set(this.data.subarray(0, Math.min(this.data.length, arr.length)));
     this.data = arr;
     this.ib = new THREE.InstancedInterleavedBuffer(arr, this.stride, 1);
-    this.ib.setUsage(THREE.DynamicDrawUsage);
     this.names.forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.ib, 4, i * 4)));
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 300);

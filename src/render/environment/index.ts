@@ -133,7 +133,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator
   const props = yield* propsJob(L, map, S, bridges.lanterns, shadows, Math.max(0, LAMPS - portals.lights.length));
   objects.push(...props.objects);
   disposers.push(() => props.dispose());
-  updaters.push((dt, t) => props.update(dt, t));
+  updaters.push((dt, t) => { props.update(dt, t); props.see(engine.camera); });
   clearers.push((x, z, r) => props.clearArea(x, z, r));
 
   yield 'Sky and weather';

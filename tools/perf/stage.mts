@@ -1,6 +1,7 @@
 // The late-game battle both benchmarks measure: 30 towers covering every element against a real wave, foes tough enough that
 // the crowd stands. Wave 19 (and later) is topped up to `alive` foes on the board; earlier waves run to their natural peak.
 import { generateMap, canBuild } from '../../src/sim/map.ts';
+import { ENEMY_TYPES } from '../../src/sim/enemies.ts';
 import { World } from '../../src/sim/world.ts';
 import { planWave, launchWave } from '../../src/sim/waves.ts';
 
@@ -29,9 +30,13 @@ export function lateGame(wave: number, o: { alive?: number; hp?: number; seed?: 
   w.diff.hp = o.hp ?? 40; w.lives = 1e9; w.maxLives = 1e9; w.lastStandUsed = true;
   const target = wave >= 19 ? o.alive ?? 10000 : 0;
   launchWave(w, planWave(wave, seed));
-  for (let k = 0; k < 6000 && (target ? w.aliveCount < target : w.spawnQueue.length > 0); k++) {
-    if (target && !w.spawnQueue.length) launchWave(w, planWave(wave, seed));
-    w.tick(1 / 40); w.drain();
+  // the real wave marches for a minute, then the board is filled along the roads to the number asked for
+  for (let k = 0; k < (target ? 1200 : 6000) && (target ? w.aliveCount < target : w.spawnQueue.length > 0); k++) { w.tick(1 / 40); w.drain(); }
+  const kinds = [['skeleton', 0.42], ['goblin', 0.68], ['orc', 0.86], ['imp', 0.91], ['wraith', 0.94], ['shaman', 0.96], ['burrower', 0.98], ['ogre', 0.998], ['juggernaut', 1]] as const;
+  for (let i = 0; w.aliveCount < target; i++) {
+    const u = (i * 0.618034) % 1, kind = kinds.find((s) => u < s[1])![0], path = i % map.paths.length;
+    if (w.spawn(ENEMY_TYPES.findIndex((d) => d.kind === kind), path, 0, w.diff.hp, map.paths[path].length * (0.04 + 0.8 * ((i * 0.7548777) % 1))) < 0) break;
   }
+  for (let k = 0; k < 40; k++) { w.tick(1 / 40); w.drain(); }
   return { map, w, placed };
 }

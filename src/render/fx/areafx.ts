@@ -8,6 +8,7 @@
 // - mods on any of them: orbit = crystals circling the crown, vortex = a dark swirling core.
 // Emitter points come from src/sim/muzzles-area.ts. All additive sprites go through the shared pools
 // (addGain budget, sprite cap); boss proximity dims them like every other burst.
+import { roomFor } from '../instances';
 import * as THREE from 'three/webgpu';
 import type { Projectile, Tower } from '../../sim/types';
 import type { ElementId } from '../../sim/components';
@@ -94,12 +95,11 @@ export class AreaTowerFx {
     const g = houndGeometry();
     const lit = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0.05 });
     const glowM = new THREE.MeshBasicNodeMaterial();
-    this.body = new THREE.InstancedMesh(g.body, lit, MAX_HOUNDS);
-    this.legs = new THREE.InstancedMesh(g.leg, lit, MAX_HOUNDS * 4);
-    this.glow = new THREE.InstancedMesh(g.glow, glowM, MAX_HOUNDS);
+    this.body = new THREE.InstancedMesh(g.body, lit, roomFor(MAX_HOUNDS));
+    this.legs = new THREE.InstancedMesh(g.leg, lit, roomFor(MAX_HOUNDS * 4));
+    this.glow = new THREE.InstancedMesh(g.glow, glowM, roomFor(MAX_HOUNDS));
     for (const m of [this.body, this.legs, this.glow]) {
       m.count = 0; m.frustumCulled = false; m.castShadow = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, new THREE.Color(1, 1, 1));
       this.group.add(m);
     }
@@ -171,8 +171,12 @@ export class AreaTowerFx {
       sprites.add(p.x, gy + 0.6 * S0, p.z, S0 * 2.4, L0(p.element)[0], L0(p.element)[1], L0(p.element)[2], 0.22, SPR.GLOW);
       if (rnd() < 0.25 * this.budget * dt * 30) alpha.emit(p.x, gy + 0.1, p.z, -p.vx * 0.1, 0.4, -p.vz * 0.1, 0.6, 0.25 * S0, 0.7 * S0, -0.2, 2, 0.32, 0.27, 0.2, 0.35, ALPHA.SMOKE);
     }
-    for (const m of [this.body, this.glow]) { m.count = nb; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    this.legs.count = nl; this.legs.instanceMatrix.needsUpdate = true; if (this.legs.instanceColor) this.legs.instanceColor.needsUpdate = true;
+    for (const [m, n] of [[this.body, nb], [this.glow, nb], [this.legs, nl]] as const) {
+      m.count = n; m.visible = n > 0;
+      if (!n) continue;
+      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true; }
+    }
 
     // ---- per-tower states
     if (towers) for (const t of towers) {

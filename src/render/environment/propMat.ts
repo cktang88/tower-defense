@@ -2,7 +2,7 @@
 // world-space grain, moss / snow / ash on upward faces, flickering emissive attribute, optional wind sway.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, instanceIndex, hash, fwidth,
+  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth,
 } from 'three/tsl';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
@@ -40,7 +40,6 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     c = o.scan.tint !== undefined ? col(o.scan.tint).mul(detail).mul(vc.pow(vec3(1.3))) : vc.mul(detail);
     scanDn = t.dn;
   }
-  if (o.instanced) c = c.mul(hash(instanceIndex.toFloat().add(13.7)).mul(0.25).add(0.87));
   const up: N = ss(0.35, 0.85, n.y.add(g1.sub(0.5).mul(0.6)));
   const cov = o.coverage ?? 1;
   if (S.snow > 0 || S.peakSnow > 0.9) {

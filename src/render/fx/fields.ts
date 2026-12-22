@@ -225,8 +225,8 @@ export class FieldRenderer {
       geo.setAttribute('position', cni.attributes.position); geo.setAttribute('normal', cni.attributes.normal);
       geo.instanceCount = 0;
       this.crA = new Float32Array(cap * 4); this.crB = new Float32Array(cap * 4);
-      const a1 = new THREE.InstancedBufferAttribute(this.crA, 4).setUsage(THREE.DynamicDrawUsage);
-      const a2 = new THREE.InstancedBufferAttribute(this.crB, 4).setUsage(THREE.DynamicDrawUsage);
+      const a1 = new THREE.InstancedBufferAttribute(this.crA, 4);
+      const a2 = new THREE.InstancedBufferAttribute(this.crB, 4);
       geo.setAttribute('cA', a1); geo.setAttribute('cB', a2);
       this.crAttrs = [a1, a2];
       this.crystalGeo = geo;
