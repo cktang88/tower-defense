@@ -147,7 +147,7 @@ export function applyFit(g: Game, t: Tower, f: Fit): Undo | null {
 export function undoFit(g: Game, u: Undo): boolean {
   const t = g.world.towerById(u.id);
   if (!t || g.run.phase !== 'build' || g.run.wave !== u.wave) return false;
-  g.world.gold += u.paid; t.recipe = u.recipe; t.targetMode = u.targetMode;
+  g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.targetMode = u.targetMode;
   (t as Tower & { invested?: number }).invested = u.invested; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
   g.world.pruneRoutes(); g.world.recompileAll(); g.emit();
   return true;

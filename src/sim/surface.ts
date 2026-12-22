@@ -79,6 +79,8 @@ export class Surface {
   power = new Float32Array(CELLS);
   /** tower that last wrote the cell (damage credit) */
   owner = new Int32Array(CELLS);
+  /** the ledger rows (src/sim/ledger.ts) that earn what this fire or plague does, and the one painting now */
+  by = new Uint16Array(CELLS); plagueBy = new Uint16Array(CELLS); src = 0;
   /** fire: how many cells it has crept from the hit, and seconds it still counts as freshly lit (panics foes) */
   private gen = new Uint8Array(CELLS);
   /** fire: bodies burnt in this blaze (each makes it hotter, VERB.feed) */
@@ -164,7 +166,7 @@ export class Surface {
   private touch(k: number) { if (!this.on[k]) { this.on[k] = 1; this.active.push(k); } }
   private set(k: number, kind: SurfKind, life: number, power: number, owner: number) {
     if (this.kind[k] !== kind) this.version++;
-    this.kind[k] = kind; this.life[k] = life; this.power[k] = power; this.owner[k] = owner;
+    this.kind[k] = kind; this.life[k] = life; this.power[k] = power; this.owner[k] = owner; this.by[k] = this.src;
     this.touch(k);
   }
 
@@ -181,7 +183,7 @@ export class Surface {
     if (sick) { dps = Math.max(dps, this.plague[k]); this.plague[k] = 0; this.plagueT[k] = 0; gen = 0; }
     const fuelled = sick || this.fuel[k] > 0.05;
     const life = fuelled ? VERB.fireLife : VERB.fireSpentLife;
-    if (kd === SURF.FIRE) { this.life[k] = Math.max(this.life[k], life); if (dps > this.power[k]) { this.power[k] = dps; this.owner[k] = owner; } }
+    if (kd === SURF.FIRE) { this.life[k] = Math.max(this.life[k], life); if (dps > this.power[k]) { this.power[k] = dps; this.owner[k] = owner; this.by[k] = this.src; } }
     else { this.set(k, SURF.FIRE, life, dps, owner); this.fed[k] = 0; if (fuelled) this.fresh[k] = 0.3; this.gen[k] = gen; }
     this.fuel[k] = 0; this.spent = true;
     return sick ? 'flash' : '';
@@ -215,10 +217,10 @@ export class Surface {
     }
   }
 
-  shed(k: number, dps: number, life: number, owner: number) {
+  shed(k: number, dps: number, life: number, owner: number, by = 0) {
     if (k < 0 || dps <= 0 || this.pit[k] || this.kind[k] === SURF.FIRE) return;
     if (this.plagueT[k] <= 0) { this.plague[k] = 0; this.version++; }
-    if (dps > this.plague[k]) { this.plague[k] = dps; this.plagueOwner[k] = owner; }
+    if (dps > this.plague[k]) { this.plague[k] = dps; this.plagueOwner[k] = owner; this.plagueBy[k] = by; }
     if (life > this.plagueT[k]) this.plagueT[k] = life;
     this.touch(k);
   }
@@ -267,6 +269,7 @@ export class Surface {
           if (nx < 0 || nz < 0 || nx >= SURF_N || nz >= SURF_N) continue;
           const j = nz * SURF_N + nx;
           if (this.kind[j] !== SURF.NONE) continue;
+          this.src = this.by[k];
           if (this.plagueT[j] > 0) { if (this.fresh[k] <= 0.15) this.ignite(j, this.power[k], this.owner[k]); }
           else if (g < VERB.fireGens && this.fuel[j] > 0.05 && rnd() < this.fuel[j] * VERB.fireSpreadP) this.ignite(j, this.power[k] * VERB.fireKeep, this.owner[k], g + 1);
         }

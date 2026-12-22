@@ -382,6 +382,7 @@ export class Game {
 
   private finishWave(silent = false) {
     const r = this.run;
+    this.world.led.close(r.wave, this.world.towers);
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     this.noteWave();
@@ -587,6 +588,7 @@ export class Game {
     this.world.gold -= cost;
     const t = this.world.placeTower(recipe, x, z);
     (t as Tower & { invested?: number }).invested = cost;
+    this.world.led.spend(t.id, cost);
     this.discover(t);
     this.emit();
     return t;
@@ -625,6 +627,7 @@ export class Game {
     const no = this.moveBlock(t) ?? (this.canPlace(x, z, id) ? null : 'Cannot build there');
     if (no) { this.toast(no, 'bad'); return false; }
     this.world.gold -= this.moveCost(t);
+    this.world.led.spend(id, this.moveCost(t));
     this.world.moveTower(t, x, z);
     this.emit();
     return true;
@@ -652,6 +655,7 @@ export class Game {
     if (this.world.gold < c) return;
     this.world.gold -= c;
     (t as Tower & { invested?: number }).invested = this.invested(t) + c;
+    this.world.led.spend(t.id, c);
     t.level++;
     this.world.recompile(t);
     this.discover(t);
@@ -667,6 +671,7 @@ export class Game {
     if (this.world.gold < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
     this.world.gold -= cost;
     if (diff < 0) this.world.gold += Math.round(-diff * 0.5);
+    this.world.led.spend(id, cost - (diff < 0 ? Math.round(-diff * 0.5) : 0));
     const keep2 = t.recipe.element2, redelivered = recipe.delivery !== t.recipe.delivery;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
     if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
@@ -713,6 +718,7 @@ export class Game {
     const own = a.cores ?? [], free = Math.max(0, CORE_SLOTS - own.length); // the absorbed tower's Keystones move over while there is room
     if (b.cores?.length) { a.cores = [...own, ...b.cores.slice(0, free)]; this.returnCores(b.cores.slice(free)); }
     this.world.removeTower(bId);
+    this.world.led.fuse(aId, bId, this.graftCost());
     this.world.recompileAll();
     this.discover(a);
     this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic', 0);
@@ -726,6 +732,7 @@ export class Game {
     if (!t || t.mutation) return;
     if (this.world.gold < this.mutateCost()) { this.toast('Mutation needs 150 gold', 'bad'); return; }
     this.world.gold -= this.mutateCost();
+    this.world.led.spend(id, this.mutateCost());
     const rnd = mulberry32(this.run.seed + id * 31 + this.run.wave);
     const extra = ALL_MODS.filter((m) => this.run.unlocked.has(partKey('mod', m)) || MODS[m].rarity >= 2);
     const m = extra[Math.floor(rnd() * extra.length)];
@@ -848,7 +855,7 @@ export class Game {
         w.events.push({ t: 'nova', x, y: y + 1, z, radius: a.radius, element: 'frost' });
         w.events.push({ t: 'cast', spell: 'nova', element: 'frost', x0: x, y0: y + 1, z0: z, x1: x + 1, y1: y + 1, z1: z, power: 2 });
         for (const i of w.near(x, z, spellReach(this, a)).slice()) {
-          if (ENEMY_TYPES[w.eType[i]].kind !== 'boss') w.eFrozen[i] = FREEZE_TIME;
+          if (ENEMY_TYPES[w.eType[i]].kind !== 'boss') { w.eFrozen[i] = FREEZE_TIME; w.led.iceBy[i] = 0; }
           w.hurt(i, power * 0.4, 'frost', 0, false, 1);
         }
         break;
@@ -907,7 +914,7 @@ export class Game {
     r.mana = Math.min(300, r.mana + (kills * 0.12 * (r.plan.thin ?? 1) + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
-      if (this.world.lives <= 0) { r.phase = 'defeat'; this.endRun(false); this.emit(); return; }
+      if (this.world.lives <= 0) { r.phase = 'defeat'; this.world.led.close(r.wave, this.world.towers); this.endRun(false); this.emit(); return; }
       if (!this.world.waveActive()) {
         this.toast(`Wave ${r.wave} cleared`, 'good', 0);
         this.finishWave();
@@ -1031,6 +1038,8 @@ export class Game {
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
       if (s.world) w.restore(s.world); // hero, clocks, bridges, tower runtime and ids, soldiers, shots in flight
+      w.led.load(s.world?.ledger, w.towers, s.wave);
+      if (!s.world?.ledger) for (const t of w.towers) w.led.spend(t.id, this.invested(t));
       this.hitStop = s.hitStop ?? 0;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       this.meta.runs--; // newRun counted it
