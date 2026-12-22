@@ -1,21 +1,58 @@
 {
-  "note": "One run each in plain words (lines that begin with TELL), to read and find odd decisions.",
+  "note": "Which trial sees a crowd as it is: few tough enemies (crowd 0) against as many as really come at their real health (crowd 1), judged against whole real waves. Chosen on maps 0 to 3, checked on 4 to 7. New seeds.",
   "modes": [
-    "synergy-livewire",
-    "synergy-shatter",
-    "synergy-rift"
+    "agree-5",
+    "agree-10",
+    "agree-15"
   ],
   "seeds": [
-    5,
-    7
+    31,
+    37,
+    41,
+    43,
+    47,
+    53,
+    59,
+    61
   ],
   "layouts": [
+    0,
+    1,
+    2,
+    3,
+    4,
     5,
-    2
+    6,
+    7
   ],
   "pair": true,
   "ascension": 0,
-  "env": {
-    "TELL": "1"
-  }
+  "env": {},
+  "settings": [
+    {
+      "slices": 4
+    },
+    {
+      "slices": 4,
+      "crowd": 0.5
+    },
+    {
+      "slices": 4,
+      "crowd": 0.7
+    },
+    {
+      "slices": 4,
+      "crowd": 1
+    },
+    {
+      "slices": 4,
+      "crowd": 0.7,
+      "size": 2
+    },
+    {
+      "slices": 4,
+      "crowd": 1,
+      "size": 2
+    }
+  ]
 }

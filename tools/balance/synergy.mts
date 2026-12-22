@@ -4,10 +4,10 @@
 // It sees only what a player sees: its own towers, the cards on the table, and the preview of the next wave.
 //   What the group does together is measured, not added up from paper: arena() marches a slice of the next wave past the
 //   towers as they stand (cold, curses, walls and all) and counts what is left of it.
-import type { Game } from '../../src/game/game';
+import { Game } from '../../src/game/game';
 import { heightAt, sightFrom } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
-import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
+import { AFFIX, ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { DELIVERIES, ELEMENTS, MODS, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
 import { SPEC_BY_ID, pendingSpecTier, specsForTier } from '../../src/sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
@@ -112,6 +112,10 @@ const RELIC: Record<string, number> = { glasscannon: 1.5, whetstone: 1.3, clockw
 export class Planner {
   spots = new Map<string, Spot[]>();
   private centre: Spot | null = null;
+  /** a setting of the trial: 0 = few enemies made tough, 1 = as many as it takes at their real health, between = both */
+  crowd = Number(process.env.CROWD ?? 0);
+  /** what the wave before us would do to the towers as they stand: the share of the lives each kind would take, when it is more than a quarter in all */
+  private dread = new Map<string, number>(); private looked = -1;
   private hard = 1;
   /** how many enemies a trial holds, against the usual (agree.mts) */
   size = 1;
@@ -231,19 +235,30 @@ export class Planner {
     w.recompileAll();
     for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
     const total = plan.groups.reduce((n, q) => n + q.count, 0), slow = this.plan.roles.some((r) => r.d === 'prism'), M = (slow ? 30 : 70) * this.size /* bent shots are many */, c = this.ground();
+    // health as launchWave() gives it: ogres and champions, juggernauts and warlords each have a factor of their own
+    const health = (q: (typeof plan.groups)[number]) => (q.hpMul ?? plan.hpMul) * (q.hpMul !== undefined ? 1 : q.kind === 'juggernaut' ? 1 / plan.thin : q.kind === 'ogre' || (q.affix & AFFIX.champion) ? plan.heavyMul : 1) * (q.kind === 'boss' || q.kind === 'juggernaut' ? 1 + (plan.act - 1) * 1.5 : 1);
     const kinds = new Map<string, { kind: number; path: number; equip: number; affix: number; n: number; hp: number }>();
-    for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: q.hpMul ?? plan.hpMul }; o.n += q.count; kinds.set(k, o); }
+    for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: health(q) }; o.n += q.count; kinds.set(k, o); }
     // what gathers for the next waves counts too, as far as the panel tells: kind, number and road
     for (const q of plan.gathers ?? []) { const k = `${q.kind}/${q.path}/soon`; kinds.set(k, { kind: ENEMY_INDEX[q.kind], path: q.path, equip: 0, affix: 0, n: q.count * 0.35, hp: plan.hpMul }); }
     const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
     const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
     const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
     const later: { t: number; o: (typeof everyone)[number]; hp: number; v: number }[] = [];
+    type Line = { o: (typeof everyone)[number]; hp: number; v: number; /** still to come */ wait: number; on: number };
+    const lines: Line[] = [], body = new Map<number, Line>(); let every = 0;
+    const step = (q: Line, s: number) => { const i = w.spawn(q.o.kind, q.o.path, 0, q.hp, s, q.o.equip); q.wait--; if (i >= 0) { out.push({ i, full: w.eHp[i], v: q.v, s: w.eSerial[i] }); body.set(w.eSerial[i], q); q.on++; } };
     for (const o of everyone) {
-      const def = ENEMY_TYPES[o.kind], n = Math.max(1, Math.round((M * o.n) / total)), heavy = def.kind === 'juggernaut' || def.kind === 'boss';
+      const def = ENEMY_TYPES[o.kind], n = Math.max(1, Math.round((M * o.n) / total)), dread = 1 + 4 * (this.dread.get(def.kind) ?? 0);
+      if (this.crowd) { // as many as really come in this time, one stepping in for the other as they fall; tough towers meet more of them and tougher ones
+        const few = def.kind === 'juggernaut' || def.kind === 'boss' || def.kind === 'ogre', much = few ? 1 : hard ** this.crowd, all = Math.max(1, Math.round(o.n * 0.4 * much)), bodies = Math.min(all, n), v = (o.n / all) * (def.lives + Math.sqrt(def.hp) / 4) * dread;
+        const line = { o, hp: o.hp * hard / much, v, wait: all, on: 0 }; lines.push(line); every += all * v;
+        for (let k = 0; k < bodies; k++) { const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1); step(line, Math.max(2, start[o.path] - at * 0.3)); }
+        continue;
+      }
       for (let k = 0; k < n; k++) {
         const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1);
-        const hp = o.hp * hard * (heavy ? 1 + (plan.act - 1) * 1.5 : 1), v = (o.n / n) * (def.lives + Math.sqrt(def.hp) / 4);
+        const hp = o.hp * hard, v = (o.n / n) * (def.lives + Math.sqrt(def.hp) / 4) * dread;
         if (this.stream) { later.push({ t: ((k + 0.5) / n) * this.stream, o, hp, v }); continue; } // every kind comes evenly over the whole time
         const i = w.spawn(o.kind, o.path, 0, hp, Math.max(2, start[o.path] - at * 0.3), o.equip); if (i < 0) continue;
         out.push({ i, full: w.eHp[i], v, s: w.eSerial[i] });
@@ -254,9 +269,16 @@ export class Planner {
     later.sort((a, b) => a.t - b.t); let next = 0;
     for (let k = 0; k < 40 * (this.stream + (slow ? Math.min(16, this.after) : this.after)); k++) {
       for (; next < later.length && later[next].t <= k / 40; next++) { const q = later[next], i = w.spawn(q.o.kind, q.o.path, 0, q.hp, start[q.o.path], q.o.equip); if (i >= 0) out.push({ i, full: w.eHp[i], v: q.v, s: w.eSerial[i] }); }
-      w.tick(1 / 40); w.drain(); if (!w.aliveCount && next >= later.length) break; }
+      w.tick(1 / 40); w.drain();
+      if (lines.length && k % 2 === 0) { // the next of its kind takes the place of one that is gone, from the back
+        for (const q of lines) q.on = 0;
+        const still = out.filter((e) => w.eAlive[e.i] && w.eSerial[e.i] === e.s); for (const e of still) body.get(e.s)!.on++;
+        for (const q of lines) { const n = Math.max(1, Math.round((M * q.o.n) / total)); for (let j = 0; j < 2 && q.wait > 0 && q.on < n; j++) step(q, start[q.o.path] + 0.4 * j); }
+      }
+      if (!w.aliveCount && next >= later.length && !lines.some((q) => q.wait > 0)) break; }
     let got = 0, all = 0;
     for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined && !process.env.OLDTRIAL /* as it was until 22 December: through the gate counted as stopped */ ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
+    if (lines.length) all = every; // who has not come yet was not stopped
     if (!Number.isFinite(got / all) && !process.env.OLDTRIAL) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
     return got / all;
   }
@@ -267,6 +289,22 @@ export class Planner {
   /** make the slice hard enough that the towers stop about half of it: only then do better ones show.
    *  Bounded: throws into the gorge and hits that take a share of the full health do not care how much health there is */
   private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(1e4, this.hard)); }
+
+  /** the wave panel read by someone who knows the game: the coming wave played once, whole, against the towers as they stand */
+  look() {
+    const g = this.g, r = g.run, n = r.wave + 1; if (this.looked === n || process.env.NOLOOK || !g.world.towers.length) return; this.looked = n; this.dread.clear();
+    const was = (globalThis as any).localStorage, m = new Map<string, string>(); // a copy of the run by way of its save; nothing of it is kept
+    (globalThis as any).localStorage = { getItem: (k: string) => m.get(k) ?? was.getItem(k), setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+    try {
+      g.autosave(); const h = new Game(); if (!h.loadSave()) throw new Error('look: no copy of the run');
+      const w = h.world as any, lost = new Map<string, number>(), leak = w.leak.bind(w); h.run.phase = 'build'; h.run.draft = null; w.lives = w.maxLives = 1e9;
+      w.leak = (i: number) => { const k = ENEMY_TYPES[w.eType[i]].kind, b = w.lives; leak(i); lost.set(k, (lost.get(k) ?? 0) + b - w.lives); };
+      h.startWave(); for (let t = 0; t < 200 && h.run.phase === 'wave'; t += 1 / 40) { h.update(1 / 40); w.drain(); }
+      const all = [...lost.values()].reduce((a, b) => a + b, 0), share = all / g.world.lives;
+      if (share > 0.25) for (const [k, v] of lost) if (v > 0) this.dread.set(k, v / all);
+      tell(() => `Looks at wave ${n}: as things stand it would take ${Math.round(all)} of ${g.world.lives} lives${all ? ` (${[...lost].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')})` : ''}.${this.dread.size ? ' Buys against these first, and takes no card that costs lives.' : ''}`);
+    } finally { (globalThis as any).localStorage = was; }
+  }
 
   // ------------------------------------------------------------------ cards
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
@@ -283,6 +321,7 @@ export class Planner {
   }
   private score(c: any): number {
     const r = this.g.run, w = this.g.world;
+    if (this.dread.size && ((c.kind === 'road' && c.id === 'forge') || (c.kind === 'event' && c.id === 'altar') || (c.kind === 'relic' && c.id === 'glasscannon'))) return -1;
     if (c.kind === 'part') return (this.has(c.id) ? 0 : this.wish(c.id)) + (c.also ? 0.6 * this.wish(c.also) : 0);
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
@@ -292,6 +331,7 @@ export class Planner {
     return 0;
   }
   draft() {
+    this.look();
     const g = this.g, r = g.run, top = () => Math.max(...r.draft!.map((c) => this.score(c)));
     while (top() < 0.45 && g.canReroll() && g.rerollCost() <= 50 && g.world.gold > g.rerollCost() * 4) { g.reroll(); }
     let best = 0; r.draft!.forEach((c, i) => { if (this.score(c) > this.score(r.draft![best])) best = i; });
@@ -367,7 +407,7 @@ export class Planner {
   build() {
     const g = this.g, w = g.world, r = g.run;
     for (const t of w.towers) if (!this.roleOf.has(t.id)) { const role = this.plan.roles.find((q) => q.d === t.recipe.delivery); if (role) this.roleOf.set(t.id, role); }
-    this.care();
+    this.look(); this.care();
     // a Smelter pays for itself in about four waves: early, once the first towers stand
     const smelt = () => { if (r.wave >= 1 && r.wave <= 8 && w.smelters.length < Math.min(this.plan.smelters ?? 2, r.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60) { for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (Math.hypot(x - this.ground().x, z - this.ground().z) > 30 && g.canPlace(x, z) && g.placeSmelter(x, z)) return; } };
     smelt();

@@ -19,7 +19,9 @@ const choices: [string, T[]][] = [['nothing', base],
   ...(['multishot', 'explosive', 'overcharge', 'serrated'].map((m) => [`Tesla + ${m}`, edit(1, { m: ['chain', m] })]) as [string, T[]][]),
   ...(['multishot', 'overcharge', 'split', 'hex'].map((m) => [`Gatling + ${m}`, edit(2, { m: ['pierce', m] })]) as [string, T[]][]),
   ['Siege Orb to level 9', edit(0, { l: 9 })], ['Tesla to level 9', edit(1, { l: 9 })], ['Gatling to level 9', edit(2, { l: 9 })],
-  ['a new Focus Lens', [...base, { d: 'beam', e: 'arcane', m: ['rapid'], l: 3 }]], ['a new Obelisk', [...base, { d: 'nova', e: 'frost', m: ['rapid'], l: 3 }]], ['one tower less', base.slice(0, -1)]];
+  ['a new Focus Lens', [...base, { d: 'beam', e: 'arcane', m: ['rapid'], l: 3 }]], ['a new Obelisk', [...base, { d: 'nova', e: 'frost', m: ['rapid'], l: 3 }]], ['one tower less', base.slice(0, -1)],
+  // few heavy blows against a crowd: what a trial with few, tough enemies flatters
+  ['a new Harpoon Gun', [...base, { d: 'harpoon', e: 'arcane', m: ['rapid'], l: 3 }]], ['a Harpoon Gun with runes', [...base, { d: 'harpoon', e: 'arcane', m: ['rapid', 'multishot', 'chain', 'split'], l: 6 }]], ['a new Gatling', [...base, { d: 'bolt', e: 'fire', m: ['rapid'], l: 3 }]]];
 /** the whole wave: the share of it, weighed as the trial weighs, that does not get through */
 function real(ts: T[], hp: number, s = 0): number {
   const h = make(), w = h.world as World & Record<string, any>; w.lives = w.maxLives = 1e9;
@@ -39,8 +41,8 @@ const played = choices.map(([, ts]) => [0, 1, 2].map((s) => real(ts, hp, s))), t
 /** settings of the trial to compare: slices, and the fields of Planner of the same name */
 const SETTINGS = JSON.parse(process.env.SETTINGS ?? '[{}]') as { slices?: number }[], judged: number[][] = [];
 for (const q of SETTINGS) {
-  const { slices = 2, ...set } = q, was = { size: p.size, stream: p.stream, after: p.after }, t0 = Date.now(); Object.assign(p, set); p.hard = 1; p.tune();
+  const { slices = 2, ...set } = q, was = { size: p.size, stream: p.stream, after: p.after, crowd: p.crowd }, t0 = Date.now(); Object.assign(p, set); p.hard = 1; p.tune();
   const v = choices.map(([, ts]) => mean([7, 107, 207, 307].slice(0, slices).map((s) => p.arena(copies(ts), p.hard, undefined, s)))); judged.push(v); Object.assign(p, was);
-  console.log(`AGREE ${JSON.stringify(q)} | ${map} | ${wave} | ${corr(v, truth).toFixed(2)} | ${most.toFixed(2)} | ${v[0].toFixed(2)} at x${p.hard.toFixed(1)} | ${truth[0].toFixed(2)} at x${hp.toFixed(1)} | ${((Date.now() - t0) / 22 / slices).toFixed(0)}`);
+  console.log(`AGREE ${JSON.stringify(q)} | ${map} | ${wave} | ${corr(v, truth).toFixed(2)} | ${most.toFixed(2)} | ${v[0].toFixed(2)} at x${p.hard.toFixed(1)} | ${truth[0].toFixed(2)} at x${hp.toFixed(1)} | ${((Date.now() - t0) / choices.length / slices).toFixed(0)}`);
 }
 choices.map(([name], k) => ({ name, k })).sort((a, b) => truth[b.k] - truth[a.k]).forEach(({ name, k }) => console.log(`${name.padEnd(26)} real ${truth[k].toFixed(3)} (${played[k].map((x) => x.toFixed(2)).join(' ')})  trials ${judged.map((v) => v[k].toFixed(3)).join(' ')}`));
