@@ -62,6 +62,29 @@ export function buildTerrainGeometry(L: Layout): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * The ground as the sun's shadow map draws it: a quarter of the triangles. Each corner is as low as the lowest ground around
+ * it, so this shape lies on or under the real one everywhere and the ground never shades itself in blotches.
+ */
+export function shadowGround(L: Layout, g: THREE.BufferGeometry, every = 2): THREE.BufferGeometry {
+  const n = GRID / every + 1, N = L.N, H = L.heights, f = new THREE.BufferGeometry(), idx = new Uint32Array((n - 1) ** 2 * 6);
+  // the same attributes as the full ground, so the same shader
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const S = a.itemSize, out = new Float32Array(n * n * S);
+    for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) for (let c = 0; c < S; c++) out[(z * n + x) * S + c] = a.array[(z * every * N + x * every) * S + c];
+    if (name === 'position') for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+      let low = Infinity;
+      for (let dz = 1 - every; dz < every; dz++) for (let dx = 1 - every; dx < every; dx++) low = Math.min(low, H[cl(z * every + dz, 0, GRID) * N + cl(x * every + dx, 0, GRID)]);
+      out[(z * n + x) * 3 + 1] = low;
+    }
+    f.setAttribute(name, new THREE.BufferAttribute(out, S));
+  }
+  let o = 0;
+  for (let z = 0; z < n - 1; z++) for (let x = 0; x < n - 1; x++) { const a = z * n + x, b = a + 1, c = a + n, d = c + 1; idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
+  f.setIndex(new THREE.BufferAttribute(idx, 1));
+  return f;
+}
+
 export function fillRoadMask(g: THREE.BufferGeometry, map: MapData) {
   const misc = g.getAttribute('aMisc') as THREE.BufferAttribute;
   const arr = misc.array as Float32Array;

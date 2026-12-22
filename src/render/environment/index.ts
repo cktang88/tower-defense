@@ -7,7 +7,7 @@ import type { Engine } from '../engine';
 import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type BridgeSpan, type Layout } from './layout';
-import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, groundDetail, requestGround } from './terrain';
+import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, shadowGround, groundDetail, requestGround } from './terrain';
 import { bakeGround, type BakedGround } from './terrainBake';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
@@ -16,7 +16,7 @@ import { propMaterial } from './propMat';
 import { layElementsOnDeck } from '../elements/ground';
 import { applyBridgeDamage } from './bridgeDamage';
 import { propsJob } from './props';
-import { FarShapes } from '../far';
+import { FarShapes, SHADOW_ONLY } from '../far';
 import { buildPortals } from './portals';
 import { envTime } from './tsl';
 import { health } from '../health';
@@ -120,14 +120,16 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   terrain.renderOrder = 50; // after everything that stands on it, so the ground they hide costs nothing
   terrain.name = 'terrain';
   terrain.receiveShadow = true;
-  terrain.castShadow = true;
+  const low = new THREE.Mesh(shadowGround(L, tGeo), tMat);
+  low.name = 'terrain-far'; low.castShadow = low.receiveShadow = true; low.layers.set(SHADOW_ONLY); low.renderOrder = 50;
+  terrain.add(low);
   objects.push(terrain);
   const skirt = new THREE.Mesh(skirtGeo, sMat);
   skirt.renderOrder = 60;
   skirt.name = 'terrain-skirt';
   skirt.receiveShadow = true;
   objects.push(skirt);
-  disposers.push(() => { skirt.geometry.dispose(); tMat.dispose(); sMat.dispose(); });
+  disposers.push(() => { low.geometry.dispose(); skirt.geometry.dispose(); tMat.dispose(); sMat.dispose(); });
 
   // gorge
   yield 'The gorge';
