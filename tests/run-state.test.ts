@@ -77,3 +77,12 @@ test('a run that is closed and continued keeps its champions, kills by kind, sto
   b.skipDraft();
   assert.equal(reload().run.phase, 'build', 'gold taken instead of a card stays taken');
 });
+
+test('going on after the win does not pay the same Essence again', () => {
+  const g = fresh(); g.run.essence = 100;
+  at(g, 21); clear(g);
+  assert.equal(g.run.phase, 'victory'); const won = g.meta.essence;
+  assert.ok(won >= 150);
+  g.continueEndless(); g.startWave(); g.world.lives = 0; g.update(0.05);
+  assert.equal(g.run.phase, 'defeat'); assert.equal(g.meta.essence, won);
+});

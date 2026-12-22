@@ -522,6 +522,7 @@ export class Game {
 
   continueEndless() {
     this.run.endless = true;
+    this.run.essence = 0; // paid out with the win: only what comes now is still owed
     this.run.phase = 'build';
     this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed);
     this.emit();
