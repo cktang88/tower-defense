@@ -29,6 +29,7 @@ function change(now: number, was: number | undefined): string {
   return Math.abs(d) < 0.05 ? '<span class="ts-ch">same</span>' : `<span class="ts-ch ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${d > 9.99 ? '×' + Math.round(now / was) : Math.round(Math.abs(d) * 100) + '%'}</span>`;
 }
 
+const BACK = '<button class="btn primary" data-act="rp-reward">Choose your reward <kbd>Enter</kbd></button>';
 export class Summary {
   open = false;
   /** the player went to look at a tower or the map before choosing a reward: the cards wait behind a button */
@@ -105,7 +106,7 @@ export class Summary {
     if (inGame) this.watch(); else this.open = this.peek = false;
     let html = '';
     if (inGame && this.open) html = this.popup();
-    else if (inGame) html = (this.heatOn ? this.legend() : '') + (this.holds ? `<button class="btn primary ts-back" data-act="rp-reward">Choose your reward <kbd>Enter</kbd></button>` : '');
+    else if (inGame) html = this.heatOn ? this.legend() : this.holds ? `<div class="ts-legend">${BACK}</div>` : '';
     if (html === this.html) return;
     this.html = html;
     const at = this.el.querySelector('.ts-list')?.scrollTop ?? 0;
@@ -173,7 +174,7 @@ export class Summary {
   // ---------------------------------------------------------------- the heatmap
   private legend(): string {
     const by = (v: HeatBy, name: string) => `<button class="btn small ${this.heatBy === v ? 'on' : ''}" data-act="rp-heatby" data-arg="${v}">${name}</button>`;
-    return `<div class="ts-legend slab"><div><b>What your towers did in wave ${lastWave(this.g)}</b>${by('damage', 'Damage')}${by('value', 'Per gold')}<button class="btn small" data-act="rp-heat" aria-label="Close the heatmap">${icon('close')}</button></div>
+    return `<div class="ts-legend slab"><div><b>What your towers did in wave ${lastWave(this.g)}</b>${by('damage', 'Damage')}${by('value', 'Per gold')}${this.holds ? BACK : `<button class="btn small" data-act="rp-heat" aria-label="Close the heatmap">${icon('close')}</button>`}</div>
       <div><span>least</span><i style="background:${HEAT_CSS}"></i><span>most</span><span>${this.heatBy === 'damage' ? '<b>%</b> share of all damage' : '<b>#1</b> is the best value'}</span><span class="ts-dead"><u></u>enemies died here</span></div></div>`;
   }
 }

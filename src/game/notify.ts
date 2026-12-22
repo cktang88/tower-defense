@@ -5,9 +5,10 @@
 //   0 log       never toasted: routine bookkeeping (wave cleared, interest, the relic you just clicked)
 //   1 info      toasted only if the budget allows within a moment; otherwise just logged
 //   2 major     decision-relevant: queued and shown at most one per TOAST_GAP_MS, merged with repeats
-//   3 critical  boss beats, a Keystone found, an evolution: skips the queue gap (still max MAX_VISIBLE)
+//   3 critical  boss beats, a Keystone found, an evolution: skips the queue gap and takes the place of lesser news
 //   'feedback'  the answer to a player's own click ("Not enough gold"): shown at once, replaces the last one
 //
+// One is on screen at a time (ui/voice.ts decides whether it may speak at all).
 // Repeats merge by key: three bridges collapsing inside a few seconds is one toast reading "×3".
 
 export type ToastKind = 'info' | 'good' | 'bad' | 'epic';
@@ -16,7 +17,9 @@ export type Tier = 0 | 1 | 2 | 3 | 'feedback';
 export interface Toast { text: string; kind: ToastKind; t: number; count: number; key: string; tier: Tier }
 
 export const TOAST_GAP_MS = 2000;
-export const MAX_VISIBLE = 3;
+export const MAX_VISIBLE = 1;
+/** kept for after a pause; the rest is in the Chronicle */
+const MAX_QUEUE = 4;
 export const TOAST_LIFE_MS = 4500;
 const FEEDBACK_LIFE_MS = 2600;
 const INFO_PATIENCE_MS = 1500; // an info toast that cannot show this soon is dropped to the log
@@ -30,6 +33,7 @@ export class Notifier {
   visible: Toast[] = [];
   queue: Toast[] = [];
   private lastShown = -1e9;
+  private at = 0;
   private keyShown = new Map<string, number>();
   /** total toasts actually put on screen (merges do not count) */
   shown = 0;
@@ -49,44 +53,47 @@ export class Notifier {
       return;
     }
     this.queue.push(toast);
-    this.queue.sort((a, b) => rank(b.tier) - rank(a.tier) || a.t - b.t);
-    this.pump(now);
+    this.queue.sort((a, b) => rank(b) - rank(a) || a.t - b.t);
+    this.queue.length = Math.min(this.queue.length, MAX_QUEUE);
   }
 
-  /** expire old toasts and promote queued ones under the rate limit; returns what is on screen */
-  pump(now: number): Toast[] {
+  /** something else has the field: what is shown or waiting does not grow older. An answer to a click still goes by */
+  hold(now: number): void {
+    const dt = Math.max(0, now - this.at); this.at = now;
+    for (const t of [...this.visible, ...this.queue]) if (t.tier !== 'feedback') t.t = Math.min(now, t.t + dt);
+    this.visible = this.visible.filter((v) => v.tier !== 'feedback' || now - v.t < FEEDBACK_LIFE_MS);
+  }
+
+  /** expire old toasts and promote a queued one under the rate limit; returns what is on screen.
+   *  `onlyUrgent`: a tip is showing, so plain news waits its moment and then stays in the Chronicle */
+  pump(now: number, onlyUrgent = false): Toast[] {
+    this.at = now;
     this.visible = this.visible.filter((v) => now - v.t < (v.tier === 'feedback' ? FEEDBACK_LIFE_MS : TOAST_LIFE_MS));
     this.queue = this.queue.filter((q) => now - q.t < (q.tier === 1 ? INFO_PATIENCE_MS : MAJOR_PATIENCE_MS));
-    while (this.queue.length) {
-      const next = this.queue[0];
-      const critical = next.tier === 3;
-      if (!critical && now - this.lastShown < TOAST_GAP_MS) break;
-      if (this.visible.length >= MAX_VISIBLE) {
-        if (!critical) break;
-        // a critical toast evicts the oldest, least important one
-        const victim = [...this.visible].sort((a, b) => rank(a.tier) - rank(b.tier) || a.t - b.t)[0];
-        if (rank(victim.tier) >= 3) break;
-        this.visible = this.visible.filter((v) => v !== victim);
-      }
-      this.queue.shift();
-      this.show(next, now, true);
-    }
+    const next = this.queue[0], cur = this.visible[0];
+    if (!next || (onlyUrgent && !urgent(next))) return this.visible;
+    if (next.tier !== 3 && now - this.lastShown < TOAST_GAP_MS) return this.visible;
+    if (cur && !(urgent(next) && rank(next) > rank(cur))) return this.visible;
+    this.queue.shift();
+    this.show(next, now, true);
     return this.visible;
   }
 
   private show(t: Toast, now: number, rated: boolean) {
     t.t = now;
     this.keyShown.set(t.key, now);
-    this.visible.push(t);
-    if (this.visible.length > MAX_VISIBLE) this.visible.shift();
+    const cut = this.visible[0]; if (cut && t.tier === 'feedback' && urgent(cut) && cut.tier !== 'feedback') this.queue.unshift(cut); // the warning comes back after the answer
+    this.visible = [t];
     if (rated) this.lastShown = now;
     this.shown++;
   }
 
-  clear() { this.visible = []; this.queue = []; this.keyShown.clear(); this.lastShown = -1e9; }
+  clear() { this.visible = []; this.queue = []; this.keyShown.clear(); this.lastShown = -1e9; this.at = 0; }
 }
 
-const rank = (t: Tier) => (t === 'feedback' ? 2.5 : t);
+const rank = (t: Toast): number => (t.tier === 'feedback' ? 4 : t.tier < 3 && t.kind === 'bad' ? 2.5 : t.tier);
+/** a warning or a great moment: it may interrupt a tip */
+export const urgent = (t: Toast): boolean => rank(t) > 2;
 
 /** Tiers for the free-text announcements the simulation pushes (world.announcements). */
 const WORLD_RULES: { re: RegExp; tier: Tier; key: string; kind: ToastKind }[] = [

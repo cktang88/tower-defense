@@ -58,7 +58,7 @@ test('Keystone offers: distinct, from the pool, at most one Law, never a Law alr
   for (const k of CORES) assert.ok(k.price.length > 8, `${k.id} has a price`);
 });
 
-test('toasts: at most one new toast per gap, three on screen, repeats merge into a count', () => {
+test('toasts: at most one new toast per gap, one on screen, repeats merge into a count', () => {
   const n = new Notifier();
   for (let k = 0; k < 10; k++) n.push(`event ${k}`, 'epic', 2, 0 + k * 10);
   assert.equal(n.pump(100).length, 1, 'ten major notices in 100 ms: one shows, the rest queue');
@@ -68,7 +68,7 @@ test('toasts: at most one new toast per gap, three on screen, repeats merge into
   assert.ok(n.shown <= 1 + 5, `shown ${n.shown}`);
   const m = new Notifier();
   for (let k = 0; k < 5; k++) m.push('A bridge collapses!', 'bad', 2, 1000 + k, 'bridge');
-  assert.equal(m.visible.length, 1);
+  assert.equal(m.pump(1010).length, 1);
   assert.equal(m.visible[0].count, 5, 'five collapses read ×5');
   // log-tier notices never toast; critical ones skip the gap
   const c = new Notifier();
@@ -76,13 +76,13 @@ test('toasts: at most one new toast per gap, three on screen, repeats merge into
   assert.equal(c.pump(0).length, 0);
   c.push('first', 'epic', 2, 0);
   c.push('Keystone found', 'epic', 3, 10, 'keystone');
-  assert.equal(c.pump(20).length, 2);
+  assert.deepEqual(c.pump(20).map((t) => t.key), ['keystone'], 'the great moment takes the place of the news');
 });
 
 test('toasts: a key that already showed stays quiet for its cooldown; feedback replaces feedback', () => {
   const n = new Notifier();
   n.push('War Cry!', 'bad', classifyAnnouncement('☠ Siege Juggernaut roars a War Cry!').tier, 0, 'warcry');
-  n.pump(6000); // expired from screen
+  assert.equal(n.pump(0).length, 1); n.pump(6000); // expired from screen
   n.push('War Cry!', 'bad', 2, 7000, 'warcry');
   assert.equal(n.pump(7000).length, 0, 'second juggernaut roar inside the cooldown is log-only');
   n.push('Not enough gold', 'bad', 'feedback', 8000);
