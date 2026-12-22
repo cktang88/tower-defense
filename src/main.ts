@@ -437,7 +437,7 @@ export class App {
       const ph = g.run.phase;
       if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
       if (g.run.keystoneOffer && ph === 'build' && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
-      if (st.forge && k !== 'f' && k !== 'escape') return;
+      if (st.forge && k !== 'f' && k !== 'escape') { if (this.ui.forgeKey(k)) e.preventDefault(); return; }
       const o = handKey(g, st, k);
       if (o) this.ui.tell(o);
       else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }

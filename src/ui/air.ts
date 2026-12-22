@@ -1,6 +1,5 @@
 // "Can it hit flyers?" in the interface: the badge, the lines and the table. The answers come from src/sim/air.ts.
 // Three icons, always with words: a wing (hits flyers), a crossed wing (ground only), a wing over a line (partly).
-import './air.css';
 import { AIR_SHORT, AIR_TABLE, AIR_WORD, THING_AIR, airReach, coverAll, coverText, flyerRoads, nearFlight, recipeAir, type Air, type AirLevel } from '../sim/air';
 import { ALL_MODS, MODS, type Recipe } from '../sim/components';
 import { compileRecipe, type TowerStats } from '../sim/recipe';

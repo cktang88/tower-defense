@@ -161,3 +161,8 @@ export function nextSurcharge(r: Recipe): number {
   for (const m of ALL_MODS) { const mods = [...r.mods, m]; paid += recipeCost({ ...r, mods }) - base; for (const x of mods) list += MODS[x].cost; }
   return Math.round((paid / list - 1) * 20) * 5;
 }
+/** the one line about stacking modifiers; empty while the next one costs nothing extra */
+export function surchargeLine(r: Recipe): string {
+  const n = nextSurcharge(r);
+  return n > 0 ? `Each modifier makes the next one cost more. With one more, all cost ${n}% extra.` : '';
+}

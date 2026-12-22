@@ -6,7 +6,7 @@ import type { Tower } from '../sim/types';
 import { MODS, ELEMENTS, type ModId } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { partInfo } from '../game/run';
-import { applyFit, fitPrices, fitRune, nextSurcharge, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
+import { applyFit, fitPrices, fitRune, surchargeLine, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
 import { towerName } from '../game/circuit-text';
 import { partLine, partTag } from './forge-explain';
 import { partTile, towerPic } from './art';
@@ -107,11 +107,6 @@ export function satchelHTML(g: Game): string {
     <div class="st-body">${group('Keystones to place', cores)}${group('Modifiers', of('mod'))}${group('Elements', of('element'))}${group('Triggers', of('when'))}${group('Bonus effects', of('what'))}${group('Weapons, for blueprints', of('delivery'))}</div>`;
 }
 
-/** the one line about stacking modifiers; empty while the next one costs nothing extra */
-export function surchargeLine(r: Tower['recipe']): string {
-  const n = nextSurcharge(r);
-  return n > 0 ? `Each modifier makes the next one cost more. With one more, all cost ${n}% extra.` : '';
-}
 /** the gold a won rune takes to put to use, as charged today; nothing when no tower could take it */
 export function cardPrice(g: Game, key: string): string | undefined {
   const c = key.startsWith('delivery:') ? null : fitPrices(g, key);

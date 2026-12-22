@@ -70,7 +70,7 @@ else {
     if (q.get('unlock')) r.unlocked = new Set((await import('../../src/game/run')).ALL_PART_IDS);
     if (q.get('recipe')) r.blueprints[0] = { ...r.blueprints[0], ...JSON.parse(q.get('recipe')!) };
     ui.openForge({ kind: 'blueprint', index: 0 });
-    if (q.get('tab')) ui.state.forge!.tab = q.get('tab') as 'mod';
+    const F = ui.state.forge!; if (q.get('tab')) { F.tab = q.get('tab') as 'mod'; if (q.get('free')) { F.walk = false; F.reach = 9; } } if (q.get('nums')) F.nums = true;
   }
   if (s === 'draft') { r.wave = 4; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollDraft(3, 4, r.unlocked, r.relics, 0); }
   if (s === 'draft' && q.get('cards')) r.draft = q.get('cards')!.split(',').map((c) => { const [kind, ...id] = c.split(':'); return { kind, id: id.join(':'), amount: 300 } as never; });
