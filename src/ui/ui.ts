@@ -855,7 +855,7 @@ export class UI {
   /** T: the next aim, and the panel opens far enough to say which (a Boulder Cradle shows its way there anyway) */
   turnAim(): void {
     const t = this.state.selected === null ? undefined : this.game.world.towerById(this.state.selected); if (!t || t.recipe.delivery === 'prism' || t.recipe.delivery === 'nova') return;
-    if (t.recipe.delivery !== 'boulder') this.more = true;
+    if (t.recipe.delivery !== 'boulder' && t.recipe.delivery !== 'spring') this.more = true;
     this.game.cycleTarget(t.id);
   }
   private tipWait = 0;
