@@ -1015,7 +1015,7 @@ export class App {
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
     { let v = 0; if (!g.paused) for (const b of w.boulders.stones) if (b.state === 1 && b.lift < 0.3 && b.v > v) v = b.v; this.sfx.rolling(v); }
-    this.calls.frame(g, st.screen === 'game', real);
+    void this.calls; // silent until the calls made from real horns and drums are in: nobody wants to hear single monsters
     this.music(st.screen === 'menu');
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
     if (g.run.phase === 'wave') {
