@@ -65,6 +65,8 @@ Measured with nine plain area towers against wave 15: all nine at B stop 51% wit
 
 ![The Descent](maps/descent.svg)
 
+![Wave 11 on the upper turn: both viaducts, the turn below them, and the bridge to the gate](../screenshots/map-descent.jpg)
+
 **How high up do you stand?** Both hosts come over viaducts to a mountain top, meet there, and wind down round it as one, once round
 and under both viaducts. Then one bridge, one bend, and the gate. A tower sees one storey well or two storeys in part, never all of it.
 
