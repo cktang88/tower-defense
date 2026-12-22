@@ -106,7 +106,7 @@ test('a road carrying gear against an element says so', () => {
 });
 
 test('no early wave is mostly fliers', () => {
-  for (const seed of SEEDS) for (const [roads, byWave] of [[2, false], [3, false], [3, true]] as const) for (let n = 1; n <= 4; n++) {
+  for (const seed of SEEDS) for (const [roads, byWave] of [[2, false], [3, false], [3, true]] as const) for (let n = 1; n <= 5; n++) {
     const p = planWave(n, seed, 0, roads, byWave), f = p.lanes.reduce((s, l) => s + l.fliers, 0);
     assert.ok(f <= p.total * 0.5, `wave ${n} seed ${seed}: ${f} of ${p.total} fly`);
   }
@@ -171,6 +171,21 @@ test('Menace: flawless waves call up more heavies in gear, up to a cap per act, 
     assert.equal(b.groups.filter((g) => g.kind === 'boss').length, a.groups.filter((g) => g.kind === 'boss').length);
     const geared = heavies(b).filter((g) => g.equip === 2).reduce((s, g) => s + g.count, 0), extra = count(b) - count(a);
     assert.ok(geared >= extra / 2 && geared <= extra / 2 + heavies(a).length, `half the ${extra} extras in gear: ${geared}`);
+  }
+});
+
+test('one element left by bans: no gear against it, and every draft offers a second', () => {
+  const g = new Game() as any;
+  for (let seed = 2; seed < 14; seed++) {
+    g.newRun(seed, { layout: 0 });
+    for (const e of ['fire', 'frost']) { g.run.unlocked.delete(`element:${e}`); g.run.banned.push(`element:${e}`); }
+    assert.deepEqual(g.usableElements(), ['lightning']);
+    g.world.adaptive[ALL_ELEMENTS.indexOf('lightning')] = 0.5; g.run.menace = 5; g.run.wave = 10;
+    assert.ok(g.planFor(11, seed).groups.every((q: any) => q.equip !== ALL_ELEMENTS.indexOf('lightning') + 1), 'no gear without an answer');
+    const cards = g.rollSpoils(0), offer = cards.find((c: any) => c.kind === 'part' && c.id.startsWith('element:'));
+    assert.ok(offer && !g.run.banned.includes(offer.id), `seed ${seed}: ${JSON.stringify(cards)}`);
+    g.run.unlocked.add(offer.id);
+    assert.ok(g.planFor(11, seed).groups.some((q: any) => q.equip === ALL_ELEMENTS.indexOf('lightning') + 1), 'and with one, the gear returns');
   }
 });
 

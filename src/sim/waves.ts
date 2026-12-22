@@ -171,7 +171,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   if (pattern === 'all' && roads > 1 && !byWave) pool.splice(0, pool.length, ...pool.filter((id) => id !== 'wall' && id !== 'smoke')); // never on every road
   if (pattern === 'all' || (pattern && (byWave || roads === 1))) {
     let t = pick();
-    while (t === 'wings' && n < 5) t = pick(); // no all-flier wave before there is a defence to answer it
+    while (t === 'wings' && act === 1) t = pick(); // no all-flier wave before there is a defence to answer it
     laneTheme.fill(t);
   }
   else if (pattern === 3) {

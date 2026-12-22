@@ -175,7 +175,7 @@ export class Game {
     // counter-units against whatever the horde has adapted to
     const w = this.world;
     let equipped = false;
-    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0) { equipWave(plan, e, equipShare(w.adaptive[k], plan.act), w.equipRoad[k]); equipped = true; } });
+    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0 && this.hasAnswer(e)) { equipWave(plan, e, equipShare(w.adaptive[k], plan.act), w.equipRoad[k]); equipped = true; } });
     const menace = this.run?.menace ?? 0;
     provoke(plan, menace, this.dominantGear());
     if (bounty > 0 || c !== 1 || equipped || menace > 0) refreshLanes(plan);
@@ -243,11 +243,16 @@ export class Game {
     this.emit();
   }
 
+  /** elements this run can build with: unlocked and not forbidden by a Master, Law or Pact */
+  usableElements() { const r = this.run; return ALL_ELEMENTS.filter((e) => r.unlocked.has(partKey('element', e)) && !r.banned.includes(partKey('element', e))); }
+  /** the horde only gears up against an element while the player holds another one: a run is never lost to a choice the game offered */
+  private hasAnswer(e: ElementId) { return this.usableElements().some((x) => x !== e); }
+
   /** gear (World.eTrait) against the element the horde has adapted to most, 0 = none yet */
   private dominantGear() {
     const a = this.world?.adaptive;
     let best = 0;
-    if (a) for (let k = 1; k <= ALL_ELEMENTS.length; k++) if (a[k - 1] > (best ? a[best - 1] : 0)) best = k;
+    if (a) for (let k = 1; k <= ALL_ELEMENTS.length; k++) if (a[k - 1] > (best ? a[best - 1] : 0) && this.hasAnswer(ALL_ELEMENTS[k - 1])) best = k;
     return best;
   }
 
@@ -397,7 +402,13 @@ export class Game {
     const hidden = new Set(r.unlocked);
     for (const k of r.banned) hidden.add(k);
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
-    return rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay));
+    const cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay));
+    // down to one element (Laws and Masters can forbid the rest): every draft offers a second until one is taken
+    if (this.usableElements().length < 2 && !cards.some((c) => c.kind === 'part' && c.id.startsWith('element:'))) {
+      const next = ALL_ELEMENTS.map((e) => partKey('element', e)).filter((k) => !hidden.has(k));
+      if (next.length) cards[cards.length - 1] = { kind: 'part', id: next[(r.seed + r.wave) % next.length] };
+    }
+    return cards;
   }
   skipDraft() {
     const g = (60 + this.run.wave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
