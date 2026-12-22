@@ -127,8 +127,8 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   // sun disk (behind clouds)
   sky = sky.add(col(S.sunDisk).mul(ss(0.9985, 0.9995, sd)).mul(float(1).sub(cloud)).mul(6));
   if (S.id === 'inferno') {
-    // embers glow from below on the cloud undersides
-    sky = sky.add(col(0xff4010).mul(ss(0.35, 0.0, y)).mul(0.35));
+    // a little of the lava's gold low in the sky
+    sky = sky.add(col(0xffb050).mul(ss(0.3, 0.0, y)).mul(0.12));
   }
   mat.colorNode = sky;
   const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), mat);

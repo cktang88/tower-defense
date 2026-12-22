@@ -51,10 +51,9 @@ export const GRADES: Record<BiomeId, GradeStyle> = {
     roadLift: 0, roadShoulder: 0.22, roadLine: 0.5, roadLineColor: 0x1a2030,
   },
   inferno: {
-    ...base, shadow: 0x140608, lift: 0.012, gain: [1.03, 0.99, 0.96], bgSat: 0.82, bgGain: 0.86,
-    // dark basalt: lift the road more and draw a warm ash kerb instead of a black one
-    roadLift: 0.24, roadShoulder: 0.25, roadLine: 0.45, roadLineColor: 0x8a5a3a,
-    hazeNear: 70, hazeFar: 280,
+    ...base, gain: [1.0, 1.0, 1.0], bgSat: 0.9, bgGain: 0.95,
+    // as in the Barrows: a dark road between pale worn stones
+    roadLift: 0, roadLine: 0.3, roadLineColor: 0xb09470,
   },
 };
 

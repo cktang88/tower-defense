@@ -209,7 +209,7 @@ export function bushGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const base = hex(S.id === 'inferno' ? 0x3a3230 : S.id === 'frost' ? 0x6a707a : 0x7a7466);
+  const base = hex(S.id === 'inferno' ? 0x9b785e : S.id === 'frost' ? 0x6a707a : 0x7a7466);
   const n = cluster ? 4 : 1;
   for (let i = 0; i < n; i++) {
     gb.color = scaleRGB(base, 0.8 + rnd() * 0.35);
@@ -220,7 +220,7 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
   return gb.identity().build();
 }
 
-/** Jagged rock spike / shard (gorge walls, obsidian in inferno, ice in frost). Height ~5. */
+/** Jagged rock spike / shard (gorge walls, sun-baked sandstone in inferno, ice in frost). Height ~5. */
 export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' | 'ice'): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
@@ -229,10 +229,10 @@ export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' 
     const h = (i === 0 ? 5 : 1.8 + rnd() * 2.6);
     const r = h * (kind === 'ice' ? 0.16 : 0.24);
     const seg = kind === 'ice' ? 6 : kind === 'obsidian' ? 7 : 5;
-    if (kind === 'obsidian') gb.color = scaleRGB(hex(0x1e1820), 0.8 + rnd() * 0.5);
+    if (kind === 'obsidian') gb.color = scaleRGB(hex(0xa8764e), 0.8 + rnd() * 0.45);
     else if (kind === 'ice') gb.color = mixRGB(hex(0x9fd8f0), hex(0xd8f4ff), rnd());
-    else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x3a302c : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
-    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xff3a10), rnd() < 0.5 ? 0.3 : 0.08) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.08) : [0, 0, 0];
+    else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x9b7356 : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
+    gb.emissive = kind === 'obsidian' ? scaleRGB(hex(0xffa030), rnd() < 0.3 ? 0.08 : 0) : kind === 'ice' ? scaleRGB(hex(0x6fe8ff), 0.08) : [0, 0, 0];
     const ox = i === 0 ? 0 : (rnd() - 0.5) * 2.4, oz = i === 0 ? 0 : (rnd() - 0.5) * 2.4;
     gb.setMatrix(trs(ox, -0.5, oz, (rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5));
     const ph = rnd() * 9;
@@ -247,7 +247,7 @@ export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' 
 export function standingStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x3a3236 : S.id === 'frost' ? 0x6a7280 : 0x6e6a60);
+  const stone = hex(S.id === 'inferno' ? 0x9b786a : S.id === 'frost' ? 0x6a7280 : 0x6e6a60);
   gb.color = stone;
   gb.setMatrix(trs(0, 1.6, 0, 0.04, 0, 0.03));
   gb.box(0.7, 2.0, 0.42, 0.14, 0.06, rnd, 0.72);
@@ -282,8 +282,8 @@ export function standingStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeome
 export function ruinWallGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x4a3e3a : S.id === 'frost' ? 0x7e828c : 0x8a8272);
-  const damp = hex(S.id === 'inferno' ? 0x2e2624 : S.id === 'frost' ? 0x5a606c : 0x5a6048);
+  const stone = hex(S.id === 'inferno' ? 0xc08f6e : S.id === 'frost' ? 0x7e828c : 0x8a8272);
+  const damp = hex(S.id === 'inferno' ? 0x7b5b46 : S.id === 'frost' ? 0x5a606c : 0x5a6048);
   const LEN = 3.6;
   // arch opening: pointed, centred slightly off-middle
   const ax = (rnd() - 0.5) * 1.2, aw = 0.95 + rnd() * 0.3, ah = 2.3 + rnd() * 0.5;
@@ -368,7 +368,7 @@ export function ruinWallGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x4e4240 : S.id === 'frost' ? 0x8a8e98 : 0x968e7c);
+  const stone = hex(S.id === 'inferno' ? 0xbd8e71 : S.id === 'frost' ? 0x8a8e98 : 0x968e7c);
   gb.color = scaleRGB(stone, 0.85);
   gb.box(0.95, 0.3, 0.95, 0.08, 0.02, rnd);
   gb.setMatrix(trs(0, 0.45, 0));
@@ -390,7 +390,7 @@ export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x3e3634 : S.id === 'frost' ? 0x7a7e88 : 0x7e7a6e);
+  const stone = hex(S.id === 'inferno' ? 0xa68166 : S.id === 'frost' ? 0x7a7e88 : 0x7e7a6e);
   for (let i = 0; i < 6; i++) {
     const gx = (i % 3) * 1.6 - 1.6 + (rnd() - 0.5) * 0.4, gz = Math.floor(i / 3) * 2.0 - 1 + (rnd() - 0.5) * 0.4;
     const lean = (rnd() - 0.5) * 0.35, lean2 = (rnd() - 0.5) * 0.2;
@@ -412,7 +412,7 @@ export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
       gb.box(0.45, 0.1, 0.9, 0.05, 0.02, rnd);
     }
     // grave mound
-    gb.color = hex(S.id === 'frost' ? 0xd8dee8 : S.id === 'inferno' ? 0x2a2220 : 0x3e3424);
+    gb.color = hex(S.id === 'frost' ? 0xd8dee8 : S.id === 'inferno' ? 0x70513e : 0x3e3424);
     gb.setMatrix(trs(gx, -0.05, gz + 0.8, 0, 0, 0, [0.45, 0.2, 0.75]));
     gb.blob(1, 0, 0.1, rnd, 1);
   }
@@ -423,7 +423,7 @@ export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function fenceGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const wood = hex(S.id === 'inferno' ? 0x2a1e18 : 0x5a4430);
+  const wood = hex(S.id === 'inferno' ? 0x70482f : 0x5a4430);
   for (const px of [-2, 0, 2]) {
     gb.color = scaleRGB(wood, 0.8 + rnd() * 0.3);
     gb.setMatrix(trs(px, 0.55, 0, (rnd() - 0.5) * 0.12, rnd(), (rnd() - 0.5) * 0.12));
@@ -444,7 +444,7 @@ export function fenceGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function brazierGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x3a302c : 0x6e6a62);
+  const stone = hex(S.id === 'inferno' ? 0x9b7356 : 0x6e6a62);
   gb.color = stone;
   gb.box(0.42, 0.25, 0.42, 0.06, 0.02, rnd);
   gb.setMatrix(trs(0, 0.55, 0));
@@ -470,7 +470,7 @@ export function brazierGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function edgeStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  gb.color = hex(S.id === 'inferno' ? 0x5a4e48 : S.id === 'frost' ? 0x8a8e96 : 0x9a917e);
+  gb.color = hex(S.id === 'inferno' ? 0xbd926e : S.id === 'frost' ? 0x8a8e96 : 0x9a917e);
   gb.setMatrix(trs(0, 0.06, 0, 0, 0, 0));
   gb.box(0.32, 0.17, 0.22, 0.06, 0.03, rnd);
   return gb.identity().build();
@@ -511,7 +511,7 @@ export function tuftGeo(seed: number): THREE.BufferGeometry {
 export function ringWallGeo(S: BiomeStyle, seed: number, cx: number, cz: number, R: number, hAt: (x: number, z: number) => number, gateAng: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x50443f : S.id === 'frost' ? 0x8c909a : 0x9a917e);
+  const stone = hex(S.id === 'inferno' ? 0xbf916e : S.id === 'frost' ? 0x8c909a : 0x9a917e);
   const SEG = 30, H = 1.7;
   const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
   const breach = [rnd() * 6.28, rnd() * 6.28];

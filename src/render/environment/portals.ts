@@ -20,8 +20,8 @@ export interface PortalParts {
 export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalParts {
   const rnd = mulberry32(map.seed * 17 + 5);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x3a302e : S.id === 'frost' ? 0x6a707c : 0x5e5a52);
-  const stoneHi = hex(S.id === 'inferno' ? 0x54443e : S.id === 'frost' ? 0x8e94a0 : 0x7e786c);
+  const stone = hex(S.id === 'inferno' ? 0x9b735a : S.id === 'frost' ? 0x6a707c : 0x5e5a52);
+  const stoneHi = hex(S.id === 'inferno' ? 0xc58e6a : S.id === 'frost' ? 0x8e94a0 : 0x7e786c);
   const rune = scaleRGB(hex(S.portalA), 3.5);
   const positions: THREE.Vector3[] = [];
   const lights: Lamp[] = [];

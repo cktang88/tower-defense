@@ -327,7 +327,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   // ---------- rocks
   // photoscanned rocks (Poly Haven CC0, tools/env-rocks.mjs): a few shape families, triplanar rock scan,
   // baked AO in the vertex colour. The procedural blob stands in until the GLB arrives.
-  const rockTint = S.id === 'inferno' ? 0x463c38 : S.id === 'frost' ? 0x7a808a : 0x8a8474;
+  const rockTint = S.id === 'inferno' ? 0xbc906e : S.id === 'frost' ? 0x7a808a : 0x8a8474;
   const matRock = propMaterial(S, {
     instanced: true, rough: S.id === 'inferno' ? 0.7 : 0.88, coverage: 1.1,
     scan: { id: 'Rock023', size: 2.6, tint: rockTint, contrast: S.id === 'inferno' ? 0.7 : 0.9 },
