@@ -1,0 +1,51 @@
+# Balance runs
+
+Whole games played by the planning player (`tools/balance/synergy.mts`): it picks fitting parts on purpose, tries its next steps on a copy of the siege, and has no permanent upgrades. Newest first. Ranges are 95% (Wilson). Per map and per plan there are only eight games or fewer, so read those rows as hints.
+
+**Target:** this player wins 50 to 60% over all maps, and between 35 and 75% on each. Nine of ten games survive act I, and most losses come in waves 12 to 21. The median win has 25 to 45 lives left. No wave in acts II and III is free. Boss fights last 25 to 45 s in mid-game and 60 to 90 s in wave 21.
+
+## 128 games on commit 48cd6b7: today's game, and the four rune changes
+
+GitHub run 51148376980. Eight plans, eight seeds, each game once as it was ("before") and once with `SECOND`, `SLOTS`, `VOLLEY` and `LONGSHOT` ("after").
+
+**The table has a gap.** 115 games are in. The other 13 were cut off at 35 minutes or were still playing on 22 December. The cut-off games are mostly long ones.
+
+| | before | after |
+|---|---|---|
+| **all** | **49 of 58, 84% (73-92)** | **47 of 57, 82% (71-90)** |
+| without The Coil | 48 of 50, 96% | 47 of 49, 96% |
+| chainreaction | 8 of 8 | 5 of 6 |
+| hunters | 7 of 8 | 7 of 8 |
+| lenses | 2 of 4 | 4 of 5 |
+| livewire | 5 of 7 | 5 of 7 |
+| plague | 6 of 7 | 7 of 8 |
+| rift | 7 of 8 | 7 of 8 |
+| shatter | 7 of 8 | 6 of 8 |
+| wildfire | 7 of 8 | 6 of 7 |
+| Three Roads | 7 of 7 | 8 of 8 |
+| Serpent | 7 of 7 | 7 of 7 |
+| Funnel | 7 of 7 | 6 of 6 |
+| Crossing | 7 of 7 | 6 of 6 |
+| The Coil | 1 of 8 | 0 of 8 |
+| The Ring | 8 of 8 | 7 of 8 |
+| The Descent | 6 of 8 | 7 of 8 |
+| The Braid | 6 of 6 | 6 of 6 |
+
+What it says:
+
+- **The game is too easy.** Off The Coil it is nearly always won, with 70 lives left at the median.
+- **The four rune changes show no difference.** Of 53 pairs, 42 were won both ways, 8 lost both ways, 2 won only before and 1 only after. With this many wins a difference could hardly show, so this does not prove that they do nothing.
+- **The Coil was the player's fault.** It built 40 m from the flight line of one road, so flyers passed out of reach. Since 689668f it avoids such ground. The Coil's row above says nothing about the map.
+- **Quiet waves:** 5, 6, 11, 19 and 20 cost less than one life on average before the change.
+- **Bosses fall about 70% of the way along the road.** The boss of wave 7 got through in 4 of 58 games before and 1 of 57 after. No boss of wave 21 did. Lengths of the fights were not recorded yet.
+
+Average lives lost per wave ("before", all maps):
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 |
+|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|
+| 1.4 | 1.1 | 3.4 | 0.4 | 0 | 0 | 6.2 | 2.4 | 3.7 | 1.6 | 0.3 | 0.7 | 1.0 | 4.5 | 1.6 | 3.3 | 2.0 | 0.9 | 0 | 0.3 | 2.5 |
+
+Limits of this batch:
+
+- Each map was played on one seed only, so a map's row is also that seed's row.
+- The player chose rune cards from fixed lists. Which runes it used says nothing about the variety of runes.
