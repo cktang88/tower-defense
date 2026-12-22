@@ -41,15 +41,16 @@ test('the sockets: fill the empty one, swap a filled one, take one out; each at 
   go(F.takeOut(g, t, 'mod:0')); assert.deepEqual(t.recipe.mods, ['rapid']);
 });
 
-test('options are only what you own, best first, and what cannot go in says why', () => {
+test('options are only what you own, in a fixed order, and what cannot go in says why', () => {
   const { g, t } = withTower({ delivery: 'arc', mods: [] });
   for (const m of ['rapid', 'pierce', 'explosive', 'homing', 'giant']) g.run.unlocked.add(`mod:${m}`);
   const o = F.optionsFor(g, t, 'mod:0');
   assert.ok(o.every((f) => g.run.unlocked.has(f.key)));
   assert.ok(o.some((f) => f.why), 'something has no effect on a Tesla Coil');
   assert.ok(o.findIndex((f) => f.why) >= o.filter((f) => !f.why).length, 'those come last');
-  const full = F.optionsFor(g, t, 'mod:0').filter((f) => !f.why);
-  assert.ok(full[0].reach >= full[full.length - 1].reach);
+  // the order never says which is best: another tower, with other numbers, lists them the same way
+  const keys = (d: string) => F.optionsFor(g, Object.assign(t, { recipe: { ...t.recipe, delivery: d } }), 'mod:0').filter((f) => !f.why).map((f) => f.key), a = keys('bolt'), b = keys('cannon');
+  assert.deepEqual(a.filter((k) => b.includes(k)), b.filter((k) => a.includes(k)));
 });
 
 test('trying a rune on changes nothing, and the promised damage is what you get', () => {
@@ -66,12 +67,17 @@ test('a rune that makes the tower weaker is known to', () => {
   assert.ok(F.fitRune(g, t, 'mod:resonator').dps < 0.99);
 });
 
-test('a full tower gives up the modifier that costs it least', () => {
+test('a full tower is not marked: the player says which modifier goes', () => {
   const { g, t } = withTower({ mods: ['pierce', 'homing', 'rapid'] });
   assert.equal(t.stats.slots, compileRecipe(t.recipe, 1, g.world.bonuses).slots);
   g.run.unlocked.add('mod:multishot');
-  const f = F.fitRune(g, t, 'mod:multishot');
-  assert.ok(f.out && f.recipe!.mods.length === 3 && !f.recipe!.mods.includes(f.out));
+  assert.match(F.fitRune(g, t, 'mod:multishot').why, /slots are full/); assert.equal(F.towersFor(g, 'mod:multishot').length, 0);
+  const f = F.optionsFor(g, t, 'mod:1').find((x) => x.key === 'mod:multishot')!; assert.equal(f.out, 'homing'); assert.ok(f.next!.damage > 0);
+});
+
+test('a swap needs only the gold it really takes', () => {
+  const { g, t } = withTower({ mods: ['rapid'] }), f = F.takeOut(g, t, 'mod:0')!, due = f.cost - f.back;
+  g.world.gold = Math.max(0, due); assert.ok(F.applyFit(g, t, f)); assert.equal(g.world.gold, Math.max(0, due) - due);
 });
 
 test('a bonus spell needs both halves, and says so', () => {

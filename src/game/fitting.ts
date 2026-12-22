@@ -3,7 +3,8 @@
 // and the satchel (src/ui/runes.ts) draw it.
 import { ALL_ELEMENTS, ALL_MODS, ALL_WHAT, ALL_WHEN, DELIVERIES, MODS, type ElementId, type ModId, type Recipe, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { recipeCost } from '../sim/recipe';
-import { evolutionOf } from './run';
+import { evolutionOf, partInfo } from './run';
+import { JOBS, MOD_JOB } from '../ui/art';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { inertReason, netStats, whenInertReason } from '../ui/forge-explain';
 import type { Tower } from '../sim/types';
@@ -19,6 +20,8 @@ export interface Fit {
   cost: number; back: number;
   /** damage a second after / before, and the same counting every foe a shot reaches */
   dps: number; reach: number;
+  /** damage a hit, attacks a second and range with it in, for the panel's bars */
+  next?: { damage: number; rate: number; range: number };
   /** why it cannot go in; empty when it can */
   why: string;
   /** a full tower gives up this modifier for it */
@@ -42,8 +45,8 @@ const power = (r: Recipe, s: Tower['stats']) => { const n = netStats(r, () => s)
 export const price = (g: Game, t: Tower, to: Recipe) => ({ cost: g.reforgePrice(t, to), back: g.reforgeBack(t, to) });
 
 function weigh(g: Game, t: Tower, key: string, r: Recipe, out: ModId | null = null): Fit {
-  const a = power(t.recipe, t.stats), b = power(r, tryOn(g, t, r)), evo = evolutionOf(r);
-  return { key, recipe: r, ...price(g, t, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
+  const s = tryOn(g, t, r), a = power(t.recipe, t.stats), b = power(r, s), evo = evolutionOf(r);
+  return { key, recipe: r, ...price(g, t, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, next: { damage: s.damage, rate: s.rate, range: s.range * (g.world.effectiveRange(t) / t.stats.range || 1) }, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
 }
 const no = (key: string, why: string): Fit => ({ key, recipe: null, cost: 0, back: 0, dps: 1, reach: 1, why, out: null, evolution: null });
 /** more damage first; between equals, more foes hit; what does nothing or cannot go in, last */
@@ -78,12 +81,16 @@ function withTrigger(g: Game, t: Tower, key: string, n: Recipe): Fit {
   return bestOf(whens.map((x) => weigh(g, t, key, x))) ?? no(key, 'Needs a Trigger rune first, such as On Kill');
 }
 
-/** everything you own for a slot, best first; what cannot go in comes last and says why */
+/** by kind, then rarity: a list that never says which part is best. Finding that out is the player's */
+const place = (key: string) => { const [cat, id] = key.split(':'); return cat === 'mod' ? JOBS.findIndex(([j]) => j === MOD_JOB[id as ModId]) * 10 + MODS[id as ModId].rarity : partInfo(key)?.rarity ?? 0; };
+const inOrder = (a: Fit, b: Fit) => Number(!!a.why) - Number(!!b.why) || place(a.key) - place(b.key);
+
+/** everything you own for a slot, always in the same order; what cannot go in comes last and says why */
 export function optionsFor(g: Game, t: Tower, slot: Slot): Fit[] {
-  if (slot === 'core') return Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]?.kind === 'socket').map((id) => fitRune(g, t, `core:${id}`)).sort((a, b) => score(b) - score(a));
+  if (slot === 'core') return Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]?.kind === 'socket').map((id) => fitRune(g, t, `core:${id}`)).sort(inOrder);
   const keys = slot === 'element' ? ALL_ELEMENTS.map((e) => `element:${e}`)
     : slot === 'when' ? ALL_WHEN.filter((w) => w !== 'none').map((w) => `when:${w}`) : slot === 'what' ? ALL_WHAT.map((w) => `what:${w}`) : ALL_MODS.map((m) => `mod:${m}`);
-  return keys.filter((k) => usable(g, k)).map((k) => fitInSlot(g, t, slot, k)).filter((f) => !f.why.startsWith('Already')).sort((a, b) => score(b) - score(a));
+  return keys.filter((k) => usable(g, k)).map((k) => fitInSlot(g, t, slot, k)).filter((f) => !f.why.startsWith('Already')).sort(inOrder);
 }
 
 /** emptying a filled slot */
@@ -95,7 +102,7 @@ export function takeOut(g: Game, t: Tower, slot: Slot): Fit | null {
   return i < r.mods.length ? weigh(g, t, 'none', { ...r, mods: r.mods.filter((_, k) => k !== i) }, r.mods[i]) : null;
 }
 
-/** the best way to put a rune or Keystone into a tower: an empty slot if there is one, else in place of the least useful modifier */
+/** putting a rune or Keystone into a tower that has room for it. A full tower asks the player which part to give up */
 export function fitRune(g: Game, t: Tower, key: string): Fit {
   const [cat, id] = key.split(':'), r = t.recipe;
   if (cat === 'core') {
@@ -110,13 +117,12 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
   if (cat === 'when' || cat === 'what') return fitInSlot(g, t, cat, key);
   if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t)) return no(key, 'Already in, and its slots are full');
   if (r.mods.length < slotsOf(t)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
-  const swaps = r.mods.map((_, i) => fitInSlot(g, t, `mod:${i}`, key));
-  return bestOf(swaps) ?? swaps[0];
+  return no(key, 'Its modifier slots are full. Choose one to swap');
 }
 
-/** every tower that could take it, best first */
+/** every tower with room for it */
 export function towersFor(g: Game, key: string): { t: Tower; fit: Fit }[] {
-  return g.world.towers.map((t) => ({ t, fit: fitRune(g, t, key) })).filter((x) => !x.fit.why).sort((a, b) => score(b.fit) - score(a.fit));
+  return g.world.towers.map((t) => ({ t, fit: fitRune(g, t, key) })).filter((x) => !x.fit.why);
 }
 /** what fitting a rune would take today, cheapest and dearest tower; null when no tower can use it */
 export function fitPrices(g: Game, key: string): [number, number] | null {

@@ -87,6 +87,9 @@ export interface UIState extends Hand {
   codexTab: 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
+/** how far the damage, speed and range bars fill */
+const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];
+
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
@@ -105,8 +108,10 @@ export class UI {
       const next = SPEC_LEVELS[chosen.length];
       return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
     }
+    const reach = this.game.world.effectiveRange(t) / t.stats.range || 1;
+    const tries = (sp: { apply: (s: Tower['stats']) => void }) => { const c = structuredClone(t.stats); sp.apply(c); return ` data-try="${c.damage},${c.rate},${c.range * reach}"`; };
     return have + `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery).map((sp) =>
-      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(sp.blurb)}</small></button>`).join('')}</div>`;
+      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
   /** reward-screen juice: reveals, hover tilt, the pick, particles (ui/reward.ts) */
@@ -222,7 +227,7 @@ export class UI {
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
-    const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Next';
+    const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Get ready';
     this.setLive('topbar', `
       <div class="plaque foes" data-tip="bar:foes">${icon('skull')}<b data-v="foes"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
@@ -270,38 +275,39 @@ export class UI {
         const need = w.xpNeeded(t.level);
         const prism = t.recipe.delivery === 'prism', reach = w.effectiveRange(t), short = (e: ElementId) => ELEMENTS[e].name.split(' ')[0];
         // where each waiting path would take a bar: a tick in the path's own colour
-        const tier = pendingSpecTier(t.level, t.specs), paths = tier < 0 ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => { const c = structuredClone(s); sp.apply(c); return c; });
+        const tier = pendingSpecTier(t.level, t.specs), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => { const c = structuredClone(s); sp.apply(c); return c; });
         const bar = (label: string, colour: string, of: (x: typeof s) => number, frac: (v: number) => number, value: string) => {
           const at = (v: number) => Math.max(0.02, Math.min(1, frac(v))).toFixed(3), v0 = of(s);
-          return `<span>${label}</span><i style="--v:${at(v0)};--bc:${colour}">${paths.map((c, k) => Math.abs(of(c) / v0 - 1) > 0.005 ? `<u class="p${k}" style="--v:${at(of(c))}"></u>` : '').join('')}</i><b>${value}</b>`;
+          return `<span>${label}</span><i data-now="${v0}" style="--v:${at(v0)};--bc:${colour}">${paths.map((c, k) => Math.abs(of(c) / v0 - 1) > 0.005 ? `<u class="p${k}" style="--v:${at(of(c))}"></u>` : '').join('')}</i><b>${value}</b>`;
         };
         const act = (id: string, ico: string, name: string, foot: string, tip: string, on = false, off = false) => `<button class="tp-act ${on ? 'on' : ''} ${off ? 'disabled' : ''}" data-act="${id}" title="${esc(tip)}">${icon(ico)}<b>${esc(name)}</b><small>${foot}</small></button>`;
-        const heat = s.spinup && (t.vent ?? 0) > 0 ? 100 : Math.max(t.heat, s.spinup ? t.spinHeat ?? 0 : 0), coin = (n: number) => `<i class="coin"></i>${n}`;
+        const heat = s.spinup && (t.vent ?? 0) > 0 ? 100 : Math.max(t.heat, s.spinup ? t.spinHeat ?? 0 : 0), coin = (n: number) => `<i class="coin"></i>${n}`, pay = (n: number) => (w.gold < n ? `<span class="cant">${icon('lock')}${coin(n)}</span>` : coin(n));
         const more = this.more && !runeState.slot, choose = tier >= 0 && !more && !runeState.slot;
         const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"></i>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
+        const drawn = this.last.towerpanel;
         this.set('towerpanel', `<h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
           ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
-          <div class="tp-head ${choose ? 'small' : ''}"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
-            ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>Level ${SPEC_LEVELS[(t.specs ?? []).length]} reached. It is free, and for good.</small></div>` : prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
-            ${bar('Damage', '#ff8a4a', (x) => x.damage, (v) => Math.log10(1 + v) / 3.5, fmt(s.damage))}
-            ${bar('Fire rate', '#6fd6ff', (x) => x.rate, (v) => Math.sqrt(v / 25), `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`)}
-            ${bar('Range', '#9bea72', (x) => x.range, (v) => (v * reach / s.range) / 45, `${reach.toFixed(0)} m`)}
+          <div class="tp-head"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
+            ${prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
+            ${bar('Damage', '#ff8a4a', (x) => x.damage, BAR[0], fmt(s.damage))}
+            ${bar('Fire rate', '#6fd6ff', (x) => x.rate, BAR[1], `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`)}
+            ${bar('Range', '#9bea72', (x) => (x.range * reach) / s.range, BAR[2], `${reach.toFixed(0)} m`)}
             ${heat >= 1 ? `<span>Heat</span><i class="${heat > 80 ? 'hot' : ''}" style="--v:${(heat / 100).toFixed(2)};--bc:#ff6a3a" title="At 100% it overheats and stops"></i><b>${Math.round(heat)}%</b>` : ''}</div>`}</div>
           ${t.disabled > 0 ? bad('warning', `Overheated: silent for ${t.disabled.toFixed(0)}s`) : s.spinup && (t.vent ?? 0) > 0 ? bad('warning', 'Overheated: its barrels are cooling') : ''}
           ${t.wrecked ? bad('wrecked', 'Wrecked: silent until the golems rebuild it after this wave') : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="tp-gauges"><div><span>Health <b>${Math.ceil(t.hp)}/${t.maxHp}</b></span><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div></div></div>` : ''}
           ${t.blindT !== undefined && w.time - t.blindT < 1 ? bad('warning', `Holding fire: censer smoke hides enemies beyond ${VERB.fogSight} m`) : t.murkT !== undefined && w.time - t.murkT < 1 ? bad('warning', 'Searching through censer smoke: fires much slower') : ''}
           ${socketRowHTML(g, t)}
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
-          ${choose ? this.specHTML(t) : ''}
-          ${doingHTML(g, t)}
+          ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>It is free, and for good.</small></div>${this.specHTML(t)}` : ''}
+          ${choose ? '' : doingHTML(g, t)}
           ${routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
             ${prism ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
-            ${act('graft', 'graft', 'Absorb', coin(g.graftCost()), 'Take another tower into this one', this.state.grafting === t.id)}
-            ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : coin(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
+            ${act('graft', 'graft', 'Absorb', pay(g.graftCost()), 'Take another tower into this one', this.state.grafting === t.id)}
+            ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
           ${prism ? '' : `<div class="tp-facts"><span>Damage per second <b>${dpsText(s)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
@@ -309,10 +315,11 @@ export class UI {
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}`}
 `}</div>
           <div class="tp-acts">${this.state.grafting === t.id ? '<div class="recipe-line"><b>Click another tower to fuse it into this one…</b></div>' : ''}
-            <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${coin(g.levelCost(t))}`}</button>
-            <div class="row three"><button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">Move ${coin(g.moveCost(t))}</button>
+            <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
+            <div class="row three"><button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>
             <button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>
             <button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button></div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
+        if (this.tried && drawn !== this.last.towerpanel) this.showTry(this.tried);
       }
     }
 
@@ -685,7 +692,7 @@ export class UI {
         st.forge!.walk = false; st.forge!.tab = c === 'when' || c === 'what' ? 'trigger' : c as 'mod';
         break;
       }
-      default: if (st.forge && forgeAct(g, st.forge, act, arg)) break; if (!runeAct(g, act, arg, st.selected)) handleMetaAct(g, act, arg); else if (act === 'take' || act === 'satchel') { st.placing = null; if (act === 'take') st.selected = null; } break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
+      default: if (st.forge && forgeAct(g, st.forge, act, arg)) break; if (!runeAct(g, act, arg, st.selected)) handleMetaAct(g, act, arg); else if (act === 'take' || act === 'satchel') { st.placing = null; if (act === 'take' || runeState.satchel) st.selected = null; } break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-save': {
         const f = st.forge!;
         if (f.target.kind === 'blueprint') { g.run.blueprints[f.target.index] = { ...f.recipe, mods: [...f.recipe.mods], element2: undefined }; st.forge = null; g.autosave(); drop(st); this.tell(takeTower(g, st, f.target.index)); }
@@ -766,7 +773,22 @@ export class UI {
       ${kws}<div class="tt-foot">${esc(p.blurb)}${slot >= 0 ? '<br>Click to remove.' : ''}</div>`;
   }
 
+  /** resting on a rune or a path: the tower's own bars run on to where it would take them. Touches only what is there */
+  private tried = '';
+  private showTry(to: string) {
+    this.tried = to;
+    const v = to ? to.split(',').map(Number) : [], say = [(x: number) => fmt(x), (x: number) => `${x.toFixed(x < 10 ? 1 : 0)}/s`, (x: number) => `${x.toFixed(0)} m`];
+    this.els.towerpanel.querySelectorAll<HTMLElement>('.tp-bars i[data-now]').forEach((i, k) => {
+      const b = i.nextElementSibling as HTMLElement, now = Number(i.dataset.now), was = say[k](now);
+      if (!v.length || say[k](v[k]) === was) { i.classList.remove('try', 'less'); b.textContent = was; return; }
+      i.classList.add('try'); i.classList.toggle('less', v[k] < now); i.style.setProperty('--t', String(Math.max(0.02, Math.min(1, BAR[k](v[k])))));
+      b.innerHTML = `${was.replace(/[^0-9.kMB]+$/, '')} → <span class="${v[k] < now ? 'less' : 'more'}">${say[k](v[k])}</span>`;
+    });
+  }
+
   private onHover(e: MouseEvent) {
+    const to = (e.target as HTMLElement).closest<HTMLElement>('#towerpanel [data-try]')?.dataset.try ?? '';
+    if (to !== this.tried) this.showTry(to);
     const f = this.state.forge;
     let target = e.target as HTMLElement;
     if (f?.open) {

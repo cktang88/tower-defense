@@ -3,45 +3,45 @@
 import './runes.css';
 import type { Game } from '../game/game';
 import type { Tower } from '../sim/types';
-import { MODS, ELEMENTS, type ModId } from '../sim/components';
+import { MODS, ELEMENTS } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { partInfo } from '../game/run';
 import { applyFit, fitPrices, fitRune, surchargeLine, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
-import { towerName } from '../game/circuit-text';
-import { partLine, partTag } from './forge-explain';
-import { partTile, towerPic } from './art';
+import { partTag } from './forge-explain';
+import { partTile } from './art';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
-const coin = (n: number) => `<i class="coin"></i>${n}`;
+const coin = (n: number | string) => `<i class="coin"></i>${n}`;
 const coreOf = (key: string) => (key.startsWith('core:') ? CORE_BY_ID[key.slice(5)] : undefined);
 
 /** what is open; the towers a tray offers are worked out once per change, never per frame */
-export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null, ruleTold: false };
+export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null };
 
 export const runeName = (key: string) => coreOf(key)?.name ?? partInfo(key)?.name ?? key;
 export function runeTile(key: string, t?: Tower): string {
   const k = coreOf(key); if (k) return `<span class="art f-when">${icon(k.ico)}</span>`;
   const [c, id] = key.split(':'); return partTile(c, id, t?.recipe.element);
 }
-const effect = (key: string, t?: Tower): string => { const k = coreOf(key); if (k) return `${k.blurb} ${k.price}`; const [c, id] = key.split(':'); return partLine(c, id, t?.recipe.delivery).line; };
 
-/** the honest answer: what this does to the tower's damage */
-export function deltaHTML(f: Fit): string {
-  if (f.key.startsWith('core:')) return '';
-  const p = Math.round((f.dps - 1) * 100), evo = f.evolution ? `<b class="dl evo">Becomes ${esc(f.evolution)}</b>` : '';
-  if (p >= 1) return `${evo}<b class="dl up">▲ ${p}% damage${f.reach / f.dps < 0.98 ? ', fewer enemies' : ''}</b>`;
-  if (p <= -1) return `${evo}<b class="dl down">▼ ${-p}% damage${f.reach > 1.02 ? `, hits ×${f.reach / f.dps >= 10 ? 'many' : (f.reach / f.dps).toFixed(1).replace(/\.0$/, '')} enemies` : ''}</b>`;
-  return `${evo}<b class="dl">${f.reach > 1.02 ? `hits ×${f.reach >= 10 ? 'many' : f.reach.toFixed(1).replace(/\.0$/, '')} enemies` : 'same damage'}</b>`;
+const num = (v: number) => (v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
+/** what changes, as numbers and never as a verdict: "Damage 13 → 18" */
+export function changes(g: Game, t: Tower, f: Fit): string[] {
+  if (!f.next || t.recipe.delivery === 'prism') return [];
+  return ([['Damage', t.stats.damage, f.next.damage, ''], ['Fire rate', t.stats.rate, f.next.rate, '/s'], ['Range', g.world.effectiveRange(t), f.next.range, ' m']] as const)
+    .filter(([, a, b, u]) => num(a) + u !== num(b) + u).map(([n, a, b, u]) => `${n} ${num(a)} → ${num(b)}${u}`);
 }
-const priceHTML = (g: Game, f: Fit) => f.key.startsWith('core:') ? '<span class="pr">free</span>'
-  : `<span class="pr ${g.world.gold < f.cost ? 'no' : ''}">${g.world.gold < f.cost ? '✕ ' : ''}${coin(f.cost)}${f.back ? ` <small>${f.back} back</small>` : ''}</span>`;
+/** for ui.ts: the bars show this while the pointer rests on it */
+const tryAttr = (f: Fit) => (f.next ? ` data-try="${f.next.damage},${f.next.rate},${f.next.range}"` : '');
+/** one number: what you pay, or in green what comes back */
+const priceHTML = (g: Game, f: Fit) => { const n = f.cost - f.back, no = g.world.gold < n;
+  return f.key.startsWith('core:') || !n ? '<span class="pr">free</span>' : `<span class="pr ${no ? 'no' : n < 0 ? 'gain' : ''}" ${no ? 'title="Not enough gold"' : ''}>${no ? icon('lock') : ''}${coin(n < 0 ? `+${-n}` : n)}</span>`; };
 
 // ================================================================================== sockets on the tower panel
 export function socketRowHTML(g: Game, t: Tower): string {
   const r = t.recipe, n = slotsOf(t), prism = r.delivery === 'prism', open = runeState.slot;
   const so = (slot: Slot, inner: string, title: string, full: boolean, act = 'slot') => `<button class="so ${full ? 'full' : ''} ${open === slot ? 'on' : ''}" data-act="${act}" data-arg="${slot}" title="${esc(title)}" aria-label="${esc(title)}">${inner}</button>`;
-  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: click to put a rune in', false)).join('');
+  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a modifier', false)).join('');
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
   return `<div class="tp-socks ${n > 4 ? 'two' : n > 3 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
@@ -50,34 +50,31 @@ export function socketRowHTML(g: Game, t: Tower): string {
 
 const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && g.run.phase === 'build' && g.run.wave === u.wave && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was, at no cost">Undo, ${coin(u.paid)} back</button>` : ''; };
 
-/** what you own for the open socket, best first; null when no socket is open */
+/** what you own for the open socket, in a fixed order; null when no socket is open */
 export function pickerHTML(g: Game, t: Tower): string | null {
   const slot = runeState.slot; if (!slot) return null;
   if (slot.startsWith('mod') && Number(slot.slice(4)) >= slotsOf(t)) { runeState.slot = null; return null; }
   const out = takeOut(g, t, slot), all = optionsFor(g, t, slot), ok = all.filter((f) => !f.why), rest = all.filter((f) => f.why);
-  const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a rune';
+  const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a modifier';
   const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
-  const row = (f: Fit) => `<button class="pk ${f.dps < 0.99 && !f.evolution ? 'worse' : ''}" data-act="fitin" data-arg="${slot}|${f.key}" ${g.world.gold < f.cost ? 'disabled' : ''}>${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b> ${deltaHTML(f)}<small>${esc(effect(f.key, t))}${f.key.startsWith('what:') && t.recipe.when === 'none' && f.recipe ? `, ${esc(partInfo(`when:${f.recipe.when}`)!.name.toLowerCase())}` : ''}</small></span>${priceHTML(g, f)}</button>`;
+  const say = (f: Fit) => { const k = coreOf(f.key); if (k) return `${k.blurb} ${k.price}`; const [c, id] = f.key.split(':'); return `${partTag(c, id, t.recipe.delivery)}${c === 'what' && t.recipe.when === 'none' && f.recipe ? `, ${partInfo(`when:${f.recipe.when}`)!.name.toLowerCase()}` : ''}`; };
+  const row = (f: Fit) => `<button class="pk" data-act="fitin" data-arg="${slot}|${f.key}"${tryAttr(f)} data-tip="${coreOf(f.key) ? `ks:${f.key.slice(5)}` : `part:${f.key}`}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
   return `<div class="pk-head"><b>Choose ${what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Back</button></div>
-    ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none" ${g.world.gold < out.cost ? 'disabled' : ''}><span class="art f-golem">${icon('close')}</span><span><b>Take it out</b> ${deltaHTML(out)}<small>You keep the rune: it is yours for the run.</small></span>${priceHTML(g, out)}</button>` : ''}
+    ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none"${tryAttr(out)}><span class="art f-golem">${icon('close')}</span><span><b>Take it out</b><small>You keep it for other towers.</small></span>${priceHTML(g, out)}</button>` : ''}
     ${line ? `<p class="pk-note">${line}</p>` : ''}${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
     ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to place. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}`;
 }
 
 // ================================================================================== "Fit it now?"
-/** the towers a won rune could go into, as buttons; the same towers are lit on the ground (main.ts) */
+/** one line while a won rune waits for its tower. Every tower with room is marked on the ground; none is called best */
 export function trayHTML(g: Game): string {
   const key = g.fresh; if (!key || g.run.phase === 'draft' || g.run.keystoneOffer) return '';
-  const core = coreOf(key), weapon = key.startsWith('delivery:'), all = weapon ? [] : towersFor(g, key), used = runeState.undo?.label === key;
+  const core = coreOf(key), weapon = key.startsWith('delivery:'), used = runeState.undo?.label === key;
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
-  const pct = (f: Fit) => { const p = Math.round((f.dps - 1) * 100); return f.evolution ? '<b class="dl evo">Evolves</b>' : p >= 1 ? `<b class="dl up">▲ ${p}%</b>` : p <= -1 ? `<b class="dl down">▼ ${-p}%</b>` : '<b class="dl">Same</b>'; };
-  const card = ({ t, fit }: { t: Tower; fit: Fit }) => { const say = `${towerName(t)}, level ${t.level}${fit.out ? `, replaces ${MODS[fit.out].name}` : ''}, ${fit.cost} gold`; return `<button class="ft" data-act="fitto" data-arg="${t.id}" data-hot="${t.id}" title="${esc(say)}" aria-label="${esc(say)}" ${g.world.gold < fit.cost ? 'disabled' : ''}><span class="art f-${t.recipe.element}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span></span><span>${core ? '' : pct(fit)}${priceHTML(g, fit)}</span></button>`; };
-  const first = all[0]?.t ?? g.world.towers[0];
-  const why = weapon ? 'A weapon is for new towers: put it in a blueprint.' : !g.world.towers.length ? 'Build a tower first.' : all.length ? '' : `None of your towers can take it now. ${esc(fitRune(g, g.world.towers[0], key).why)}.`;
-  const tell = why || (runeState.ruleTold ? esc(effect(key, first)) : core ? 'It goes into one tower and stays there.' : 'It is yours for the whole run: use it in as many towers as you like.');
-  return `${runeTile(key, first)}<div class="ft-say"><b>${why ? esc(runeName(key)) : `Fit ${esc(runeName(key))}: click a marked tower`}</b><small>${tell}</small>
-      <span class="btnrow"><button class="btn small" data-act="fitlater">${used ? 'Done' : 'Keep for later'}</button>${core || (!weapon && !used && all.length) ? '' : '<button class="btn small" data-act="fitbp">Add to a blueprint</button>'}${undoHTML(g)}</span></div>
-    ${all.length ? `<div class="ft-row">${all.slice(0, 4).map(card).join('')}</div>` : ''}`;
+  const room = weapon ? 0 : markedTowers(g).size, name = esc(runeName(key));
+  const say = weapon ? `${name} is a weapon: put it in a blueprint` : !g.world.towers.length ? `Build a tower for ${name} first` : room ? `Put ${name} in a tower` : g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its modifier')) ? `Your towers are full: click one to swap ${name} in` : `None of your towers can take ${name} now`;
+  return `<span class="ft-pic" data-tip="${core ? `ks:${core.id}` : `part:${key}`}">${runeTile(key, g.world.towers[0])}</span><b class="ft-say">${say}</b>
+      <span class="btnrow">${undoHTML(g)}${core || (!weapon && !used && room) ? '' : '<button class="btn small" data-act="fitbp">Add to a blueprint</button>'}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Keep for later'}</button></span>`;
 }
 
 /** for main.ts: which towers glow, and the label at the cursor over one of them */
@@ -90,7 +87,10 @@ export function markedTowers(g: Game): Set<number> {
 let label = { key: '', html: '' };
 export function hoverFit(g: Game, t: Tower): string {
   const key = `${g.fresh}|${t.id}|${t.level}|${JSON.stringify(t.recipe)}|${Math.round(g.world.gold)}`;
-  if (label.key !== key) { const f = fitRune(g, t, g.fresh!); label = { key, html: f.why ? `${esc(runeName(g.fresh!))}: ${esc(f.why)}` : `<b>Click to fit ${esc(runeName(g.fresh!))}</b><br>${deltaHTML(f)} ${priceHTML(g, f)}${f.out ? `<br>replaces ${esc(MODS[f.out as ModId].name)}` : ''}` }; }
+  if (label.key !== key) {
+    const f = fitRune(g, t, g.fresh!), [c, id] = g.fresh!.split(':'), core = coreOf(g.fresh!), what = [f.evolution ? `Becomes ${f.evolution}` : '', core ? '' : partTag(c, id, t.recipe.delivery), ...changes(g, t, f)].filter(Boolean).map(esc);
+    label = { key, html: f.why ? `${esc(f.why)}` : `<b>Put ${esc(runeName(g.fresh!))} in</b> ${priceHTML(g, f)}${what.length ? `<br>${what.join('<br>')}` : ''}` };
+  }
   return label.html;
 }
 
@@ -98,13 +98,12 @@ export function hoverFit(g: Game, t: Tower): string {
 export const satchelCount = (g: Game) => g.run.unlocked.size + Object.values(g.run.cores).reduce((a, b) => a + b, 0);
 export function satchelHTML(g: Game): string {
   const row = (key: string) => { const [c, id] = key.split(':'), core = coreOf(key), n = usersOf(g, key);
-    return `<button class="st ${g.unseen.has(key) ? 'new' : ''}" data-act="take" data-arg="${key}" data-tip="${core ? `ks:${id}` : `part:${key}`}">${runeTile(key)}<span><b>${esc(runeName(key))}</b><small>${core ? `${g.run.cores[id]} to place` : esc(partTag(c, id))}</small><small class="use">${n ? `in ${n} tower${n > 1 ? 's' : ''}` : 'not in use'}</small></span>${g.unseen.has(key) ? '<em>New</em>' : ''}</button>`; };
-  const fresh = (a: string, b: string) => Number(g.unseen.has(b)) - Number(g.unseen.has(a));
-  const keys = [...g.run.unlocked].filter((k) => partInfo(k) && k !== 'when:none' && !g.run.banned.includes(k)), of = (...cs: string[]) => keys.filter((k) => cs.includes(k.split(':')[0])).sort(fresh);
-  const cores = Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]).map((id) => `core:${id}`);
-  const group = (name: string, list: string[]) => (list.length ? `<h3>${name}</h3><div class="st-grid">${list.map(row).join('')}</div>` : '');
+    return `<button class="st ${g.unseen.has(key) ? 'new' : ''}" data-act="take" data-arg="${key}" data-tip="${core ? `ks:${id}` : `part:${key}`}">${runeTile(key)}<span><b>${esc(runeName(key))}</b><small>${core ? `${g.run.cores[id]} to place` : esc(partTag(c, id))}</small></span>${g.unseen.has(key) ? '<em>New</em>' : n ? `<i class="n" title="In ${n} tower${n > 1 ? 's' : ''}" aria-label="in ${n} towers">${n}</i>` : ''}</button>`; };
+  const keys = [...g.run.unlocked].filter((k) => partInfo(k) && k !== 'when:none' && !g.run.banned.includes(k)), of = (c: string) => keys.filter((k) => k.startsWith(`${c}:`) && !g.unseen.has(k));
+  const now = [...Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]).map((id) => `core:${id}`), ...keys.filter((k) => g.unseen.has(k))];
+  const group = (name: string, list: string[], open: boolean) => (list.length ? `<details ${open ? 'open' : ''}><summary>${name} <small>${list.length}</small></summary><div class="st-grid">${list.map(row).join('')}</div></details>` : '');
   return `<div class="st-head"><b>Your runes</b><small>Pick one, then click a tower.</small><button class="btn small" data-act="satchel" aria-label="Close">${icon('close')}</button></div>
-    <div class="st-body">${group('Keystones to place', cores)}${group('Modifiers', of('mod'))}${group('Elements', of('element'))}${group('Triggers', of('when'))}${group('Bonus effects', of('what'))}${group('Weapons, for blueprints', of('delivery'))}</div>`;
+    <div class="st-body">${now.length ? `<h3>Waiting for a tower</h3><div class="st-grid big">${now.map(row).join('')}</div>` : ''}${group('Modifiers', of('mod'), true)}${group('Elements', of('element'), !now.length)}${group('Triggers', of('when'), false)}${group('Bonus effects', of('what'), false)}${group('Weapons, for blueprints', of('delivery'), false)}</div>`;
 }
 
 /** the gold a won rune takes to put to use, as charged today; nothing when no tower could take it */
@@ -131,19 +130,19 @@ export function runeAct(g: Game, act: string, arg: string, selected: number | nu
     case 'fitin': {
       const t = selected === null ? undefined : g.world.towerById(selected), [slot, key] = arg.split('|') as [Slot, string];
       const f = t && (key === 'none' ? takeOut(g, t, slot) : optionsFor(g, t, slot).find((x) => x.key === key));
-      if (t && f && !f.why) { put(t, f); s.slot = null; if (g.fresh === key) g.fresh = null; }
+      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad'); return true; } put(t, f); s.slot = null; if (g.fresh === key) g.fresh = null; }
       return true;
     }
     case 'fitto': {
       const t = g.world.towerById(Number(arg)); if (!t || !g.fresh) return true;
       const f = fitRune(g, t, g.fresh);
-      if (f.why) g.toast(`${runeName(g.fresh)}: ${f.why}`, 'bad');
-      else if (g.world.gold < f.cost) g.toast(`Fitting it costs ${f.cost} gold`, 'bad');
-      else { put(t, f); s.ruleTold = true; }
+      if (f.why) g.toast(f.why, 'bad');
+      else if (g.world.gold < f.cost - f.back) g.toast(`It costs ${f.cost - f.back} gold`, 'bad');
+      else put(t, f);
       return true;
     }
     case 'unfit': if (s.undo && undoFit(g, s.undo)) s.undo = null; return true;
-    case 'fitlater': g.fresh = null; s.ruleTold = true; return true;
+    case 'fitlater': g.fresh = null; return true;
     case 'satchel': s.satchel = !s.satchel; if (!s.satchel) g.unseen.clear(); return true;
     case 'take': g.fresh = arg; s.satchel = false; g.unseen.clear(); return true;
   }

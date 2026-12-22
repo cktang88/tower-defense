@@ -13,21 +13,16 @@ button.so:hover { box-shadow: 0 0 0 2px #fff, 0 0 8px #ffd45a; } .so.on { box-sh
 .pk { width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 0 0 4px; padding: 4px 7px 4px 5px; text-align: left; font: inherit; font-size: 16px; line-height: 1.12; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
 button.pk:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); }
 .pk .art { width: 40px; height: 40px; } .pk .art .gi { width: 33px; height: 33px; } .pk b { font-weight: 800; } .pk small { display: block; font-size: 15px; color: #e4dccd; }
-.pk.cannot { background: none; box-shadow: none; } .pk.cannot .art { filter: grayscale(1) brightness(0.7); } .pk.cannot small { color: #ffb8aa; } .pk:disabled .art, .ft:disabled .art { filter: grayscale(0.7) brightness(0.75); }
+.pk.cannot { background: none; box-shadow: none; } .pk.cannot .art { filter: grayscale(1) brightness(0.7); } .pk.cannot small { color: #ffb8aa; } .pk:has(.pr.no) .art { filter: grayscale(0.7) brightness(0.75); }
 .pk-none { padding: 8px; font-size: 16px; color: var(--txt2); }
 .dl { font-size: 15px; font-weight: 800; color: #d5dde5; white-space: nowrap; } .dl.up { color: var(--fel); } .dl.down { color: var(--bad); } .dl.evo { color: #ffc48a; margin-right: 6px; }
-.pr { font-size: 17px; font-weight: 800; color: var(--goldel); text-align: right; white-space: nowrap; } .pr.no { color: var(--bad); } .pr small { font-size: 14px; color: var(--txt2); }
+.pr { font-size: 17px; font-weight: 800; color: var(--goldel); text-align: right; white-space: nowrap; } .pr.no, .cant { color: var(--bad); } .pr.gain { color: var(--fel); } .pr .gi-lock, .cant .gi-lock { width: 16px; height: 16px; margin-right: 3px; vertical-align: -2px; } .cant { display: inline-flex; align-items: center; gap: 3px; } .pr small { font-size: 14px; color: var(--txt2); }
 
 /* "Fit it now?": over the console, never over the wave panel or the roads' middle */
 #fit { position: absolute; left: 200px; right: 376px; bottom: 112px; margin: 0 auto; width: max-content; max-width: 704px; display: flex; align-items: center; gap: 10px; padding: 0 2px; border-width: 14px; border-image-width: 14px; z-index: 4; animation: tin 0.25s ease-out; }
 #fit:empty, #fit.hidden { display: none; }
-#fit > .art { flex: none; width: 58px; height: 58px; } #fit > .art .gi { width: 48px; height: 48px; }
-.ft-say { max-width: 316px; } .ft-say > b { display: block; font: 700 18px/1.15 'Cinzel'; color: var(--gold-hi); } .ft-say small { display: block; font-size: 16px; line-height: 1.15; color: var(--txt); }
-#fit .btnrow { justify-content: flex-start; margin: 5px 0 0; }
-.ft-row { flex: none; display: flex; gap: 5px; }
-.ft { width: 72px; padding: 3px 2px; display: grid; justify-items: center; gap: 1px; font: inherit; line-height: 1.1; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
-.ft:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); } .ft .art { width: 54px; height: 50px; overflow: visible; } .ft .art .tw { width: 52px; height: 50px; }
-.ft .tp-lv { left: -7px; top: -2px; min-width: 20px; height: 20px; font-size: 14px; line-height: 20px; padding: 0 3px; } .ft > span:last-child > * { display: block; margin: 0; text-align: center; }
+.ft-pic { flex: none; } .ft-pic .art { width: 46px; height: 46px; } .ft-pic .art .gi { width: 38px; height: 38px; } .ft-say { font: 700 18px/1.15 'Cinzel'; color: var(--gold-hi); }
+#fit .btnrow { flex-wrap: nowrap; margin: 0; } #fit .btn { white-space: nowrap; }
 
 /* the satchel, beside the tower bar */
 .bag { position: relative; width: 100%; } .bag em { position: absolute; right: -8px; top: -14px; min-width: 22px; padding: 0 5px; font: 800 15px/22px 'Alegreya Sans'; font-style: normal; color: #221502; background: var(--gold-hi); border-radius: 11px; }
@@ -35,10 +30,13 @@ button.pk:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2p
 #satchel:empty { display: none; }
 .st-head { display: flex; align-items: center; gap: 10px; padding-bottom: 5px; } .st-head b { font: 700 20px 'Cinzel'; color: var(--gold-hi); } .st-head small { flex: 1; white-space: nowrap; font-size: 16px; color: var(--txt); }
 .st-body { overflow-y: auto; min-height: 0; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; } .st-body h3 { margin: 7px 0 4px; font: 800 16px 'Alegreya Sans'; letter-spacing: 0; color: var(--gold-hi); }
+.st-body summary { margin: 6px 0 4px; padding: 5px 8px; font: 800 16px 'Alegreya Sans'; color: var(--gold-hi); background: #0f1114; border-radius: 5px; cursor: pointer; } .st-body summary small { color: var(--txt2); }
+.st-grid.big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .big .st { grid-template-columns: 58px minmax(0, 1fr); } .big .st .art { width: 58px; height: 58px; } .big .st .art .gi { width: 48px; height: 48px; } .big .st b { font-size: 17px; } .big .st small { font-size: 16px; }
+.st .n { position: absolute; right: 3px; top: 3px; min-width: 18px; font: 800 14px/18px 'Alegreya Sans'; text-align: center; color: var(--txt2); }
 .st-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .st { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 7px; align-items: center; padding: 4px; text-align: left; font: inherit; line-height: 1.05; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
 .st:hover { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); } .st .art { width: 42px; height: 42px; } .st .art .gi { width: 35px; height: 35px; } .st .art .tw { width: 41px; height: 41px; }
-.st b { display: block; font-size: 15px; font-weight: 800; } .st small { display: block; font-size: 14px; color: #e4dccd; } .st .use { color: var(--txt2); }
+.st b { display: block; font-size: 15px; font-weight: 800; } .st small { display: block; font-size: 14px; color: #e4dccd; }
 .st.new { box-shadow: inset 0 0 0 2px var(--gold-hi); } .st em { position: absolute; right: 0; top: 0; padding: 0 6px; font: 800 14px/18px 'Alegreya Sans'; font-style: normal; color: #221502; background: var(--gold-hi); border-radius: 0 6px 0 6px; }
 
 .rw-fit { font-size: 15px; font-weight: 700; color: #fff; } .rw-fit .gi { width: 16px; height: 16px; vertical-align: -3px; } .rw-fit.none { color: #ffc9be; }

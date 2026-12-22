@@ -684,7 +684,7 @@ export class Game {
     const t = this.world.towerById(id);
     if (!t) return false;
     const cost = this.reforgePrice(t, recipe), back = this.reforgeBack(t, recipe);
-    if (this.world.gold < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
+    if (this.world.gold + back < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
     // half the parts taken off come back, and come off what a sale pays: buying, reworking and selling never earns
     this.world.gold += back - cost;
     this.world.led.spend(id, cost - back);
