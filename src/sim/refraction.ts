@@ -39,13 +39,13 @@ export type RouteBlock = 'source' | 'self' | 'target' | 'loop' | 'depth' | 'rang
 
 /** modifiers that do nothing inside a lens, and why (the forge shows these as warnings) */
 export const LENS_INERT: Partial<Record<ModId, string>> = {
-  orbit: 'a refracted shot leaves at once; it cannot circle the lens',
-  return: 'refracted shots do not fly home',
-  shatter: 'kills belong to the source tower, not the lens',
-  vortex: 'a lens counts no shots of its own',
+  orbit: 'a bent shot leaves at once; it cannot circle the Prism',
+  return: 'bent shots do not fly home',
+  shatter: 'kills belong to the source tower, not the Prism',
+  vortex: 'a Prism counts no shots of its own',
   longshot: 'range and scope belong to the gun: put it on the source tower',
   rail: 'a bent shot is no longer one straight line: put it on a tower that fires directly',
-  spinup: 'a lens has no barrels: put it on the source tower',
+  spinup: 'a Prism has no barrels: put it on the source tower',
 };
 
 /** What one lens does to every shot that passes through it (compiled from the Prism's recipe and level). */
@@ -143,22 +143,22 @@ export function circuit(element: ElementId, lenses: Recipe[], level = 1, law = f
 /** One plain-English line for what a lens does to a shot ("+frost · Fracture fans it ×3 · +20% Focus"). */
 export function lensLine(r: Recipe, level = 1, law = false): string {
   const L = lensOf(r, level, law);
-  const bits: string[] = [`turns shots ${r.element === 'poison' ? 'venom' : r.element}`];
-  if (L.fan > 1) bits.push(`fans each into ${L.fan}`);
-  if (L.explosive) bits.push('makes them explode');
-  if (L.pierce) bits.push(`+${L.pierce} pierce`);
-  if (L.bounce) bits.push(`+${L.bounce} bounces`);
-  if (L.chain) bits.push(`+${L.chain} chain`);
-  if (L.homing) bits.push('homing');
-  if (L.lingering) bits.push(`${L.lingering}s field`);
-  if (L.accel) bits.push('accelerating');
-  if (L.bleed) bits.push('makes them bleed');
-  if (L.curse) bits.push(`+${L.curse} curse a hit`);
-  if (L.catalyst) bits.push(`every ${L.catalyst}th hit detonates its burns and bleeds`);
-  if (L.growing > 1) bits.push(`grow ×${L.growing}`);
-  if (L.speedMul > 1) bits.push(`${Math.round((L.speedMul - 1) * 100)}% faster`);
-  if (L.twin) bits.push(`${Math.round(L.twin * 100)}% twin`);
+  const bits: string[] = [`turns ${r.element}`];
+  if (L.fan > 1) bits.push(`splits into ${L.fan}`);
+  if (L.explosive) bits.push('explodes');
+  if (L.pierce) bits.push(`pierces ${L.pierce} more`);
+  if (L.bounce) bits.push(`bounces ${L.bounce} more times`);
+  if (L.chain) bits.push(`chains to ${L.chain} more`);
+  if (L.homing) bits.push('seeks enemies');
+  if (L.lingering) bits.push(`leaves ground of its element for ${L.lingering}s`);
+  if (L.accel) bits.push('speeds up');
+  if (L.bleed) bits.push('makes enemies bleed');
+  if (L.curse) bits.push(`adds ${L.curse} Curse a hit`);
+  if (L.catalyst) bits.push(`every ${L.catalyst}th hit detonates burns, poison and bleeds`);
+  if (L.growing > 1) bits.push(`grows up to ×${L.growing}`);
+  if (L.speedMul > 1) bits.push(`flies ${Math.round((L.speedMul - 1) * 100)}% faster`);
+  if (L.twin) bits.push(`has a ${Math.round(L.twin * 100)}% chance of a copy`);
   const dm = L.damageMul;
-  bits.push(`+${Math.round((L.focus * dm - 1) * 100)}% damage (+${Math.round((L.attuned * dm - 1) * 100)}% on ${r.element} shots)`);
+  bits.push(`deals +${Math.round((L.focus * dm - 1) * 100)}% damage (+${Math.round((L.attuned * dm - 1) * 100)}% on ${r.element} shots)`);
   return bits.join(', ');
 }

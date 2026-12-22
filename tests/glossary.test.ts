@@ -25,7 +25,7 @@ function balanced(h: string) {
 
 describe('marking words', () => {
   it('marks whole words, the longest first, once per text', () => {
-    assert.deepEqual(termsIn('Bonus casts burst; every bonus cast bursts'), ['bonus']);
+    assert.deepEqual(termsIn('Bonus effects fire; every bonus effect fires'), ['bonus']);
     assert.ok(!gloss('ventilate the chainsaw').includes('gl'));
     assert.equal(gloss('frozen, frozen, frozen').match(/class="gl"/g)!.length, 1);
   });

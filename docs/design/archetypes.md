@@ -21,7 +21,7 @@ or it's numerically indistinct), **Missing** (no parts express it).
 | Summoner | Familiar Kiln, Mitosis, The Pack / Brood / Alpha | **Strong** | Hunting familiars that multiply. |
 | Support / aura | Resonance Crystal | **Weak** | One part (+20 % dmg, +10 % rate to neighbours). Nothing that debuffs foes for the other towers. |
 | Economy | Midas Ingot, Market Crash, gold relics | **Strong** | Double bounty, damage grows with hoard. |
-| Trap / mine | Rune Layer (+ Cluster Mines, Minefield) | **Strong** | Road mines, cluster bomblets. |
+| Trap / mine | Mine Layer (+ Cluster Mines, Minefield) | **Strong** | Road mines, cluster bomblets. |
 | Beam | Focus Lens (ramp), Lighthouse (Halo), Railgun evolution | **Strong** | Ramping single target, sweeping lighthouse, pierce line. |
 | Rail / line pierce | Focus Lens + Lance Tip (beam pierce line) | **Weak** | Only beams draw lines; bolts pierce 3 foes in whatever order they happen to meet them. |
 | Execute | none | **Missing** | No part rewards finishing low-HP foes. |
@@ -88,7 +88,7 @@ Rerun with `node --import tsx tools/balance/archetypes.mts`.
 | Plague field | blight Pulse: Residue, Serrated | 88% | 80% | 40% | 22% | 210 | 0.90 |
 | Seeker swarm | arcane Gatling: Seeker, Volley → Fastest | 78% | 100% | 96% | 71% | 180 | 1.59 |
 | Hounds | ember Familiar Kiln: Mitosis, Serrated | 99% | 96% | 60% | 35% | 270 | 0.89 |
-| Mine layer | ember Rune Layer: Detonator, Fracture | 98% | 88% | 45% | 26% | 205 | 1.04 |
+| Mine layer | ember Mine Layer: Detonator, Fracture | 98% | 88% | 45% | 26% | 205 | 1.04 |
 | Lighthouse | ember Focus Lens: Halo, Volley | 96% | 70% | 35% | 19% | 245 | 0.74 |
 | Focus lens | arcane Focus Lens: Ramjet, Lance Tip | 100% | 100% | 100% | 78% | 215 | 1.45 |
 | Sky hammer | ember Sky Anchor: Detonator, Catalyst | 100% | 100% | 82% | 40% | 290 | 0.92 |

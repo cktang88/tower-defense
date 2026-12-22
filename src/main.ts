@@ -206,7 +206,7 @@ export class App {
     this.ui.onQuality = (q) => this.quality.set(q);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
-    perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
+    perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} enemies, ${this.game.world.towers.length} towers`; };
     if (flags.perf && !flags.bench) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde, quality: this.quality }); }
     window.game = this.game;
     window.app = this;
@@ -954,7 +954,7 @@ export class App {
       }
     }
     // rising edge (was frenzyT > 14.9: at 3x speed a slow frame eats more than 0.1 s and the banner/hit-stop never fired)
-    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower frenzied for 15 seconds', 'boss'); }
+    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower fires much faster for 15 seconds', 'boss'); }
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();

@@ -796,7 +796,7 @@ export class World implements HordeView {
       this.events.push({ t: 'explode', x: ex, y, z: ez, element: k % 2 ? 'fire' : 'gravity', radius: 5 });
       this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
     }
-    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} foes plunge into the abyss` : ''} — the horde must wait for repairs`);
+    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} enemies fall into the chasm` : ''}. The horde must wait for repairs`);
   }
 
   canBarricade(x: number, z: number): boolean {
@@ -839,7 +839,7 @@ export class World implements HordeView {
     t.wrecked = true; t.hp = 0; t.disabled = 1e9; t.overclock = false;
     this.events.push({ t: 'explode', x: t.x, y: t.y + 3, z: t.z, element: 'fire', radius: 4 });
     this.events.push({ t: 'land', x: t.x, y: t.y, z: t.z, heavy: true });
-    this.announcements.push('⚠ A tower has been wrecked by the siege! It will be rebuilt after the wave');
+    this.announcements.push('⚠ A tower has been wrecked! It will be rebuilt after the wave');
   }
   /** golems rebuild wrecked towers between waves */
   repairTowers() {
@@ -929,7 +929,7 @@ export class World implements HordeView {
       if (!this.eAir[i] && def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 9 + this.rnd() * 5; this.led.shoveBy[i] = 0; this.eVx[i] = (this.eX[i] - fx) * 0.5; this.eVz[i] = (this.eZ[i] - fz) * 0.5; }
     }
     this.dropQuery();
-    this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers frenzied for 15s');
+    this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers fire much faster for 15s');
   }
 
   /** Earthshatter: a huge slam that launches light foes skyward and stuns the rest */
@@ -3245,7 +3245,7 @@ export class World implements HordeView {
         const b = W[w], h = ENEMY_TYPES[this.eType[b]].height * 0.6;
         this.events.push({ t: 'guard', x: this.eX[i], y: this.eY[i] + ENEMY_TYPES[this.eType[i]].height * 0.6, z: this.eZ[i], x1: W[w + 1], y1: this.eY[b] + h, z1: W[w + 2] });
       }
-      if (!this.wallSeen) { this.wallSeen = true; this.announcements.push('⛨ Shield-wall! It soaks blasts for the foes behind it. Snipe, pierce or beam the bearers, or land the blast behind them'); }
+      if (!this.wallSeen) { this.wallSeen = true; this.announcements.push('⛨ Shield-wall! It soaks blasts for the enemies behind it. Use shots that pierce, beams or snipers, or land the blast behind it'); }
       return VERB.wallSoak;
     }
     return 1;

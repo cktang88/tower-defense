@@ -316,6 +316,6 @@ export function describeRecipe(r: Recipe): string {
   const d = DELIVERIES[r.delivery].name.toLowerCase();
   const e = r.element + (r.element2 ? `+${r.element2}` : '');
   const mods = r.mods.length ? r.mods.map((m) => MODS[m].name.toLowerCase()).join(', ') : 'no modifiers';
-  const trig = r.when === 'none' ? '' : ` Bonus cast: ${TRIGGER_WHAT[r.what].name} ${TRIGGER_WHEN[r.when].name.toLowerCase()}.`;
+  const trig = r.when === 'none' ? '' : ` Bonus effect: ${TRIGGER_WHAT[r.what].name} ${TRIGGER_WHEN[r.when].name.toLowerCase()}.`;
   return `A ${e} ${d} with ${mods}.${trig}`;
 }

@@ -37,7 +37,7 @@ const ELEMENT_AIR: Record<ElementId, Air & { ground?: string }> = {
   frost: { ...part('Its hits chill and freeze flyers. The ice on the road does not touch them.'), ground: 'the ice on the road' },
   lightning: yes('Hits flyers and jumps between them.'),
   gravity: yes(`Hits flyers and drags them down for ${VERB.groundTime}s, where everything can reach them.`),
-  poison: { ...part('Its hits infect flyers. Plague on the road does not, and Rime Wraiths are immune.'), ground: 'the plague on the road' },
+  poison: { ...part('Its hits poison flyers. Poison on the road does not, and Rime Wraiths are immune.'), ground: 'the poison on the road' },
   arcane: yes('Hits flyers and sends them back too.'),
   gold: { ...part('Hits flyers and pays its bounty. They never land for coins.'), ground: 'the coins' },
 };
@@ -51,7 +51,7 @@ function deliveryAir(d: DeliveryId): Air {
     case 'cannon': case 'meteor': return yes('It lands on the ground below, and the blast reaches flyers.');
     case 'summon': return yes('Familiars leap at flyers too.');
     case 'nova': return yes('The pulse reaches flyers overhead.');
-    default: return yes('Aims at flyers like any other foe.');
+    default: return yes('Aims at flyers like any other enemy.');
   }
 }
 function modAir(m: ModId, r: Recipe): Air {
@@ -70,7 +70,7 @@ function modAir(m: ModId, r: Recipe): Air {
     return up === els.length ? yes(r.element === 'gravity' ? 'The gravity well pulls flyers in.' : 'The static arcs up at flyers.')
       : up ? part('Only some of the ground it leaves reaches flyers.') : no('The ground it leaves passes under flyers, until gravity drags them down.');
   }
-  return yes('Works on flyers like on any other foe.');
+  return yes('Works on flyers like on any other enemy.');
 }
 const whenAir = (w: TriggerWhen): Air => yes(w === 'shatter' ? 'Flyers freeze too, so killing a frozen one fires it.' : w === 'timer' ? 'It goes off among flyers too.' : 'Hits on flyers fire it too.');
 const whatAir = (x: TriggerWhat): Air => (x === 'shards' ? part('The shards reach flyers only when they burst beside one. On a kill they start from the ground.') : yes(x === 'recast' ? 'The new shot can aim at flyers.' : 'It reaches flyers in its area.'));
@@ -127,17 +127,17 @@ export const THING_AIR = {
   singularity: yes('Pulls flyers in as well.'),
   tempest: yes('Its lightning hits flyers.'),
   zero: yes('Freezes flyers in the air.'),
-  golem: no('It slams foes on the ground, and flyers only once gravity has dragged them down.'),
-  militia: no('Spearmen fight foes on the ground, and flyers only once gravity has dragged them down.'),
+  golem: no('It slams enemies on the ground, and flyers only once gravity has dragged them down.'),
+  militia: no('Spearmen fight enemies on the ground, and flyers only once gravity has dragged them down.'),
   palisade: no('Flyers pass over it.'),
-  laststand: no('It throws back foes on the road. Flyers at the gate are spared.'),
+  laststand: no('It throws back enemies on the road. Flyers at the gate are spared.'),
 } satisfies Record<string, Air>;
 
 /** the short table shown in the Codex and How to Play */
 export const AIR_TABLE: Record<AirLevel, string> = {
   yes: 'Every way of attacking and every spell. Set a tower\'s Target to Flyers to shoot them first. Gravity also drags them down.',
-  part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Ember, Rime, Blight and Midas hit flyers, but what they leave on the road does not.`,
-  no: `The golem, militia, palisades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
+  part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Fire, frost, poison and gold hit flyers, but what they leave on the road does not.`,
+  no: `The golem, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
 };
 
 // ------------------------------------------------------------------------------------- a wave's flyers against the defence

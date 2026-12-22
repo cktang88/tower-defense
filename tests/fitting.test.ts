@@ -78,7 +78,7 @@ test('a bonus spell needs both halves, and says so', () => {
   const { g, t } = withTower();
   for (const k of [...g.run.unlocked]) if (k.startsWith('when:') || k.startsWith('what:')) g.run.unlocked.delete(k);
   g.run.unlocked.add('what:meteor');
-  assert.match(F.fitRune(g, t, 'what:meteor').why, /trigger/);
+  assert.match(F.fitRune(g, t, 'what:meteor').why, /Trigger/);
   g.run.unlocked.add('when:kill');
   assert.equal(F.fitRune(g, t, 'what:meteor').recipe!.when, 'kill');
 });

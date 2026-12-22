@@ -60,7 +60,7 @@ export function fitInSlot(g: Game, t: Tower, slot: Slot, key: string): Fit {
     if (cat === 'what' && r.when === 'none') return withTrigger(g, t, key, n);
     if (cat === 'when' && id !== 'none' && r.when === 'none') { // a trigger needs a spell: take the best one owned
       const best = bestOf(ALL_WHAT.filter((w) => usable(g, `what:${w}`)).map((w) => weigh(g, t, key, { ...n, what: w })));
-      if (!best) return no(key, 'Needs a spell rune to cast');
+      if (!best) return no(key, 'Needs a Bonus effect rune first');
       const inert = whenInertReason(best.recipe!); return inert ? no(key, `Does nothing on ${weapon}: ${inert}`) : best;
     }
     if (recipeCost(n) === recipeCost(r) && n.when === r.when && n.what === r.what) return no(key, 'Already in');
@@ -75,7 +75,7 @@ export function fitInSlot(g: Game, t: Tower, slot: Slot, key: string): Fit {
 }
 function withTrigger(g: Game, t: Tower, key: string, n: Recipe): Fit {
   const whens = ALL_WHEN.filter((w) => w !== 'none' && usable(g, `when:${w}`)).map((w) => ({ ...n, when: w })).filter((x) => !whenInertReason(x));
-  return bestOf(whens.map((x) => weigh(g, t, key, x))) ?? no(key, 'Needs a trigger rune first, such as On Kill');
+  return bestOf(whens.map((x) => weigh(g, t, key, x))) ?? no(key, 'Needs a Trigger rune first, such as On Kill');
 }
 
 /** everything you own for a slot, best first; what cannot go in comes last and says why */
@@ -101,7 +101,7 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
   if (cat === 'core') {
     const k = CORE_BY_ID[id];
     if (!k || !(g.run.cores[id] > 0)) return no(key, 'None left');
-    if ((t.cores?.length ?? 0) >= CORE_SLOTS) return no(key, 'Both its Keystone sockets are full');
+    if ((t.cores?.length ?? 0) >= CORE_SLOTS) return no(key, 'Both its Keystone slots are full');
     if (k.fits && !k.fits(r)) return no(key, k.fitsText ?? 'Does not fit this tower');
     return { ...no(key, ''), recipe: null };
   }

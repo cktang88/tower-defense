@@ -14,7 +14,7 @@ const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', ligh
 /** short enough for a column */
 export const num = (n: number): string => (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'k' : n > 0 && n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString('en'));
 export const pct = (x: number): string => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
-const PER_GOLD = 'Damage for every gold you spent on it: building, upgrades, reforging and grafts. What it really cost you, not list prices.';
+const PER_GOLD = 'Damage for every gold you spent on it: building, upgrades, reforging and absorbing. What it really cost you, not list prices.';
 
 export type View = 'damage' | 'value' | 'blueprint';
 export type HeatBy = 'damage' | 'value';

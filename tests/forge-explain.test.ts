@@ -18,15 +18,15 @@ test('sentence and flow carry the compiled numbers', () => {
   const e = explain(r);
   // lightning +1 chain; Conductor sits after Fracture so it rides in the payload
   assert.equal(s.chain, 1);
-  assert.match(e.sentence, /^Fires a lightning bolt that chains to 1 more foe and splits into 3/);
+  assert.match(e.sentence, /^Fires a lightning bolt that chains to 1 more enemy and splits into 3/);
   assert.match(e.sentence, /copies carry Conductor/);
-  assert.match(e.sentence, /on every kill, casts a lightning nova\.$/);
+  assert.match(e.sentence, /on every kill, fires a lightning nova\.$/);
   assert.deepEqual(e.flow.map((f) => f.label), ['Fire', 'Hit', 'Chain 1', 'Split ×3', 'Copies: Conductor', 'On Kill', 'Nova']);
 
   const v = R({ mods: ['multishot', 'multishot', 'pierce'] });
   const sv = compileRecipe(v);
   assert.equal(sv.projectiles, 5);
-  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 8 foes; ignores 50% of armour\.$/);
+  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 8 enemies; ignores 50% of armour\.$/);
   assert.equal(targetsPerShot(v), 5 * (1 + 8));
 
   const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
@@ -72,7 +72,7 @@ test('combos and warnings', () => {
   assert.ok(titles(R({ delivery: 'beam', mods: ['homing'] })).includes('Seeker does nothing'));
   assert.ok(!titles(R({ delivery: 'cannon', mods: ['chain'] })).includes('Conductor does nothing'), 'blasts chain');
   assert.ok(!titles(R({ delivery: 'arc', when: 'hit', what: 'nova' })).some((t) => /never fires/.test(t)), 'zaps roll On Hit');
-  assert.ok(titles(R({ when: 'shatter', what: 'nova' })).includes('Needs frozen foes'));
+  assert.ok(titles(R({ when: 'shatter', what: 'nova' })).includes('Needs frozen enemies'));
   assert.ok(titles(R({ mods: ['multishot', 'split'] })).some((t) => /3 shots × 3 copies/.test(t)));
   assert.ok(titles(R({ element: 'lightning' })).includes('Next: Stormgun'));
 });

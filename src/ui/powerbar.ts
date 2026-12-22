@@ -44,7 +44,7 @@ export function handLine(g: Game, h: Hand, no: Outcome | null, towerName: (i: nu
   if (h.arming) { const p = POWER[h.arming]; return say(p.name, p.does, p.many ? ', <kbd>Shift</kbd> for several' : ''); }
   if (h.placing !== null) return say(towerName(h.placing), 'click open ground', ', <kbd>Shift</kbd> for several');
   if (h.routing !== null) return say('Route', g.world.towerById(h.routing)?.recipe.delivery === 'prism' ? 'click a gun or the next Prism' : 'click a Prism');
-  if (h.grafting !== null) return say('Graft', 'click the tower to fuse into this one');
+  if (h.grafting !== null) return say('Absorb', 'click the tower to fuse into this one');
   return '';
 }
 

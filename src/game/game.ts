@@ -94,7 +94,7 @@ const newDeeds = (): RunDeeds => ({ id: Math.random().toString(36).slice(2, 10),
 const MUTATIONS = [
   'Wild Magic: element shifts every shot',
   'Feral Aim: fires at random enemies, +50% damage',
-  'Unstable Core: +60% damage, 5% chance per shot to self-overheat',
+  'Unstable Core: +60% damage, 5% chance per shot to overheat',
   'Echoing: every hit has 10% to repeat',
   'Hungry: gains +1% damage per kill (permanent)',
 ];
@@ -395,7 +395,7 @@ export class Game {
     if (adapted && !silent) {
       // the first gear of a run is the lesson: say it once in full, then leave it to the wave panel
       const first = !r.gearSeen; r.gearSeen = true;
-      this.toast(first ? `The horde has learnt to fear your ${ELEMENT_WORD[adapted]}. Some now march in ${TRAITS[adapted].name}: ${ELEMENT_WORD[adapted]} barely hurts them. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} foes march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
+      this.toast(first ? `The horde has learnt to fear your ${ELEMENT_WORD[adapted]}. Some now march in ${TRAITS[adapted].name}: ${ELEMENT_WORD[adapted]} barely hurts them. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} enemies march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
     }
     r.menacePay = faced;
     r.essence += faced;
@@ -436,7 +436,7 @@ export class Game {
       const actEnd = r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES;
       r.rerolls = 0;
       if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
-      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road offers no spoils: +${gg} gold`, 'info'); }
+      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); }
       else { r.phase = 'draft'; r.draft = this.rollSpoils(0); }
       // Keystone pity: a run never goes more than KEYSTONE_DRY_WAVES waves without a find
       if (this.world.keystonesThisWave > 0) r.ksDry = 0;
@@ -515,7 +515,7 @@ export class Game {
         this.toast('The Forge accepts the tithe: every tower +1 level', 'epic', 0);
         break;
       }
-      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: the horde swells', 'bad', 0); break;
+      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: more enemies next wave', 'bad', 0); break;
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
@@ -723,8 +723,8 @@ export class Game {
   graft(aId: number, bId: number): boolean {
     const a = this.world.towerById(aId), b = this.world.towerById(bId);
     if (!a || !b || a === b) return false;
-    if (this.run.banned.includes('act:graft')) { this.toast('Purist’s Creed: grafting is forbidden', 'bad'); return false; }
-    if (this.world.gold < this.graftCost()) { this.toast('Grafting needs 120 gold', 'bad'); return false; }
+    if (this.run.banned.includes('act:graft')) { this.toast('Purist’s Creed: towers cannot absorb others', 'bad'); return false; }
+    if (this.world.gold < this.graftCost()) { this.toast(`Absorbing needs ${this.graftCost()} gold`, 'bad'); return false; }
     this.world.gold -= this.graftCost();
     const mods = [...a.recipe.mods, ...b.recipe.mods].slice(0, a.stats.slots + 2) as ModId[];
     a.recipe = { ...a.recipe, element2: b.recipe.element !== a.recipe.element ? b.recipe.element : b.recipe.element2, mods };
@@ -737,7 +737,7 @@ export class Game {
     this.world.led.fuse(aId, bId, this.graftCost());
     this.world.recompileAll();
     this.discover(a);
-    this.toast(`Grafted! ${a.recipe.element}+${a.recipe.element2 ?? ''} hybrid`, 'epic', 0);
+    this.toast(`Absorbed! The tower now has ${a.recipe.element}${a.recipe.element2 ? ` and ${a.recipe.element2}` : ''}`, 'epic', 0);
     this.emit();
     return true;
   }
@@ -1116,7 +1116,7 @@ export class Game {
         r.blueprints = r.blueprints.map((b) => this.sanitize(b));
         w.recompileAll();
         for (const t of w.towers) this.discover(t);
-        this.toast(`Law sworn: ${ks.name}`, 'epic', 0);
+        this.toast(`New rule for this run: ${ks.name}`, 'epic', 0);
       }
     }
     if (r.keystoneFinds > 0) this.offerKeystone();

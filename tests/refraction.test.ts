@@ -30,7 +30,7 @@ test('a lens re-elements the shot, keeps the old element second, and focuses it'
   const k = circuit('fire', [P('frost'), P('poison', ['split'])]);
   assert.equal(k.carrier.element, 'poison'); assert.equal(k.carrier.element2, 'frost');
   assert.equal(k.copies, 3);
-  assert.match(lensLine(P('frost', ['split'])), /turns shots frost, fans each into 3/);
+  assert.match(lensLine(P('frost', ['split'])), /turns frost, splits into 3/);
   // the Law of Refraction doubles Focus
   assert.ok(Math.abs(lensOf(P('fire'), 1, true).focus - (1 + 2 * FOCUS)) < 1e-9);
 });

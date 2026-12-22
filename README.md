@@ -8,7 +8,7 @@ A 3D roguelike horde tower defense that runs in your browser. Finding broken com
 
 ![The Hellgate of Ash, home of the Abyssal Warlord](docs/screenshots/inspector-homeland-hellgate.jpg)
 
-![A wave of goblins on the Frostbitten Wastes, with venom spreading along the road](docs/screenshots/element-game-wave9.jpg)
+![A wave of goblins on the Frostbitten Wastes, with poison spreading along the road](docs/screenshots/element-game-wave9.jpg)
 
 ## Forge your own towers
 
@@ -16,7 +16,7 @@ Pick a delivery, an element, a stack of modifiers and a trigger. The Forge tells
 
 ![The Arcane Forge building a Stormgun](docs/screenshots/ui-forge-after.png)
 
-Snipers, machine guns, artillery, damage over time, summons, and towers that hunt only elites or flyers are all buildable. **Prism Lenses** go further: route a gun through one and every shot comes out changed, bent toward foes the gun could never reach.
+Snipers, machine guns, artillery, damage over time, summons, and towers that hunt only elites or flyers are all buildable. **Prisms** go further: route a gun through one and every shot comes out changed, bent toward enemies the gun could never reach.
 
 ![A fire Gatling routed through two Prisms](docs/screenshots/novel-circuit.png)
 
@@ -25,9 +25,9 @@ Snipers, machine guns, artillery, damage over time, summons, and towers that hun
 | Element | What it does to the horde |
 |---|---|
 | **Fire** | They stop at the flames until the crowd behind shoves them through |
-| **Frost** | Icy roads make them overshoot bends, and frozen foes become statues that block the way |
+| **Frost** | Icy roads make them overshoot bends, and frozen enemies become statues that block the way |
 | **Lightning** | Jumps further in a crowd and reloads the towers it passes |
-| **Venom** | Spreads from foe to foe through the pack and keeps growing |
+| **Poison** | Spreads from enemy to enemy through the pack and keeps growing |
 | **Gravity** | Throws them back, off ledges and into each other |
 | **Arcane** | Sends a foe back to where it stood a few seconds ago |
 | **Gold** | Scatters coins they cannot resist leaving the road for |
@@ -38,7 +38,7 @@ Lean on one element and part of the horde turns up in gear made to stop it. The 
 
 ## Know your enemy
 
-Click any monster for a live close-up, what has hurt it, what it shrugs off, its friends and its story. Then visit its home.
+Click any monster for a live close-up, what has hurt it, what it resists, its friends and its story. Then visit its home.
 
 ![All ten monsters up close](docs/screenshots/monsters-closeups.jpg)
 
@@ -46,13 +46,13 @@ Click any monster for a live close-up, what has hurt it, what it shrugs off, its
 
 ## Every run is different
 
-Between waves you draft runes, relics and Keystones that rewrite the rules, then choose which road to take into the next act. Losing unlocks new options for next time, not bigger numbers.
+Between waves you choose reward cards: runes, relics and Keystones that rewrite the rules, then choose which road to take into the next act. Losing unlocks new options for next time, not bigger numbers.
 
 ![A legendary Keystone reveal](docs/screenshots/reward-full-build.png)
 
 - Three acts of seven waves, then endless mode
 - Eight road layouts across three lands, with bridges you can bring down
-- A Foundry Golem hero, militia, palisades and four Cataclysm spells
+- A Foundry Golem hero, militia, barricades and four spells
 - Ten Ascension levels and a shared Daily Rite
 
 ## Controls
@@ -65,8 +65,8 @@ Between waves you draft runes, relics and Keystones that rewrite the rules, then
 | **Right-drag** or **Q / E** | Rotate |
 | **Wheel** | Zoom |
 | **Click a monster** | Inspect it |
-| **G**, **B**, **M**, **K** | Move the Golem, build a palisade, militia post or smelter |
-| **Z**, **X**, **C**, **V** | Cast a Cataclysm |
+| **G**, **B**, **M**, **K** | Move the Golem, build a barricade, militia post or smelter |
+| **Z**, **X**, **C**, **V** | Cast a spell |
 | **Space** | Pause |
 
 It uses WebGPU where the browser has it and falls back to WebGL2, so a recent desktop Chrome or Edge is the best choice. If it runs slowly, pick a lower quality in Settings, or add [`?fast=1`](https://cktang88.github.io/tower-defense/?fast=1) to the address.

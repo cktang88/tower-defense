@@ -6,12 +6,14 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget,
   type TargetMode, type Recipe, type ElementId, type ModId,
 } from '../sim/components';
+import { ELEMENT_WORD } from '../sim/surface';
 import { payloadIndices } from '../sim/recipe';
 import { partAir, recipeAir } from '../sim/air';
 import { mulberry32 } from '../sim/rng';
 import { surchargeLine } from '../game/fitting';
 import { evolutionOf, partInfo, partKey, randomRecipe, saveMeta, type PartCat } from '../game/run';
 import { explain, callouts, netStats, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
+import { glossed } from './glossary';
 import { airBadge, recipeAirLine } from './air';
 import { JOBS, MOD_JOB, partTile, towerPic } from './art';
 
@@ -110,7 +112,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   }).join('');
   const body: Record<ForgeTab, () => [string, string]> = {
     delivery: () => [ring(`delivery:${r.delivery}`), DELIVERIES[r.delivery].name],
-    element: () => [ring(`element:${r.element}`) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">${icon('e-' + r.element2)}</div>` : ''), ELEMENTS[r.element].name],
+    element: () => [ring(`element:${r.element}`) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">${icon('e-' + r.element2)}</div>` : ''), ELEMENT_WORD[r.element]],
     mod: () => [modSlots(), `${r.mods.length} of ${slots}`],
     trigger: () => [r.when === 'none' ? '<div class="ring"><span class="hole">+</span></div>' : ring(`when:${r.when}`, 's') + ring(`what:${r.what}`, 's'), r.when === 'none' ? 'None' : `${TRIGGER_WHAT[r.what].name} ${TRIGGER_WHEN[r.when].name.toLowerCase()}`],
     target: () => [`<div class="ring"><span class="art f-golem tm">${TARGET_MODES[aim].icon}</span></div>`, TARGET_MODES[aim].name],
@@ -196,7 +198,7 @@ function outHTML(g: Game, f: ForgeState): string {
     ${bar('Shots per second', 'rate', '#6fd6ff', (v) => (beam ? 1 : Math.sqrt(v / 25)), beam ? 'Always on' : `${Math.round(S.rate * 100) / 100}`)}${bar('Range', 'range', '#9bea72', (v) => v / 45, `${Math.round(S.range)} m`)}</div>`;
   const order: Record<string, number> = { warn: 0, combo: 1, mult: 2, hint: 3 };
   const calls = callouts(show, compile).filter((c) => c.kind !== 'evo').sort((a, b) => order[a.kind] - order[b.kind]); // the title names the evolution
-  const call = (c: (typeof calls)[number]) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${esc(c.text)}</span></div>`;
+  const call = (c: (typeof calls)[number]) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${glossed(c.text)}</span></div>`;
   const name = key ? (() => { const [c, id] = key!.split(':'); return c === 'unmod' ? `Without ${MODS[r.mods[Number(id)]].name}` : `With ${partInfo(key!)?.name ?? id}`; })() : '';
   const badge = pr ? `<span class="fg-prev">${esc(name)}</span>` : full ? '<span class="fg-prev full">Slots are full: click one above to free it</span>' : '';
   const stat = (label: string, k: keyof NetStats, text: (v: number) => string, better: 1 | -1 = 1, tip = '') => { const [cls, d] = delta(k, better); return `<div class="fg-stat ${cls}" ${tip ? `data-tip="kw:${tip}"` : ''}><span>${label}</span><b>${text(S[k] as number)}${d}</b></div>`; };
@@ -206,7 +208,7 @@ function outHTML(g: Game, f: ForgeState): string {
   const most = f.nums ? 1 : calls[0]?.kind === 'hint' ? 1 : 2, more = calls.slice(most);
   return `<div class="fg-title">${evo ? `<span data-tip="evo:${evo.id}"><b class="evo">${esc(evo.name)}</b> <small>+25% damage</small></span>` : esc(DELIVERIES[show.delivery].name)}${badge}</div>
     <div class="fg-tags"><span style="color:${ELC[show.element]}">${icon('e-' + show.element)} ${ELEMENTS[show.element].name}${show.element2 ? ` + ${ELEMENTS[show.element2].name}` : ''}</span>${S.statuses.map((k) => (KEYWORDS[k] ? `<span class="kw" data-tip="kw:${k}">${esc(KEYWORDS[k].name)}</span>` : '')).join('')}</div>
-    <div class="fg-sentence">${esc(ex.sentence)}</div>${recipeAirLine(show, compile, (k) => g.run.unlocked.has(k))}${bars}${all}
+    <div class="fg-sentence">${glossed(ex.sentence)}</div>${recipeAirLine(show, compile, (k) => g.run.unlocked.has(k))}${bars}${all}
     <div class="fg-calls">${calls.slice(0, most).map(call).join('')}${f.nums && more.length ? `<div class="fg-more" data-tip="calls:${more.map((c) => `${c.title}: ${c.text}`).join('|')}">+${more.length} more: ${esc(more.map((c) => c.title).join(', '))}</div>` : ''}</div>
     <div class="fg-links"><button data-act="forge-nums">${f.nums ? 'Fewer numbers' : 'All numbers'}</button><button data-act="forge-random">Surprise me</button>${r.mods.length ? '<button data-act="forge-clear">Clear modifiers</button>' : ''}</div>`;
 }

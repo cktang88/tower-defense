@@ -12,27 +12,27 @@ import { mulberry32, shuffle } from '../sim/rng';
 export interface RelicDef { id: string; name: string; icon: string; rarity: 0 | 1 | 2 | 3; blurb: string; apply(w: World): void }
 
 export const RELICS: RelicDef[] = [
-  { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: 'Capitalism becomes a weapon: +1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
-  { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Bonus casts may recurse 2 generations deeper. Trigger chance x1.5.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
+  { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: '+1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
+  { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Triggers fire 50% more often, and bonus effects can set each other off 2 steps deeper.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
   { id: 'shatterglass', name: 'Shatterglass Heart', icon: '❆', rarity: 1, blurb: 'Every frozen enemy that dies bursts into 4 frost shards.', apply: (w) => { w.relics.shatterglass = true; } },
-  { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'Venom jumps to neighbours at full strength on death.', apply: (w) => { w.relics.plague = true; } },
-  { id: 'chainreaction', name: 'Volatile Reagents', icon: '✹', rarity: 2, blurb: 'Explosions have a 25% chance to echo into another explosion.', apply: (w) => { w.relics.chainReaction = true; } },
+  { id: 'plague', name: 'Plague Censer', icon: '☣', rarity: 1, blurb: 'When a poisoned enemy dies, its poison jumps to those nearby at full strength.', apply: (w) => { w.relics.plague = true; } },
+  { id: 'chainreaction', name: 'Volatile Reagents', icon: '✹', rarity: 2, blurb: 'Explosions have a 25% chance to explode again.', apply: (w) => { w.relics.chainReaction = true; } },
   { id: 'twinsouls', name: 'Twin Souls', icon: '♊', rarity: 2, blurb: 'Familiars that kill have a 50% chance to split in two.', apply: (w) => { w.relics.twinSouls = true; } },
-  { id: 'kinetic', name: 'Kinetic Battery', icon: '⇶', rarity: 1, blurb: 'Accelerating shots gain twice the damage from speed.', apply: (w) => { w.relics.kineticBattery = true; } },
-  { id: 'horizon', name: 'Event Horizon Lens', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
+  { id: 'kinetic', name: 'Kinetic Battery', icon: '⇶', rarity: 1, blurb: 'Shots that speed up (Ramjet) gain twice the damage from it.', apply: (w) => { w.relics.kineticBattery = true; } },
+  { id: 'horizon', name: 'Singularity Glass', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
   { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, blurb: 'Burning enemies ignite everything within 5m when they die.', apply: (w) => { w.relics.pyre = true; } },
   { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+60% gold from every kill.', apply: (w) => { w.relics.midas = true; } },
-  { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: 'All towers +20% range.', apply: (w) => { w.bonuses.rangeMul *= 1.2; } },
-  { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: 'All towers +25% damage.', apply: (w) => { w.bonuses.damageMul *= 1.25; } },
-  { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: 'All towers +20% fire rate.', apply: (w) => { w.bonuses.rateMul *= 1.2; } },
+  { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: '+20% range on every tower.', apply: (w) => { w.bonuses.rangeMul *= 1.2; } },
+  { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: '+25% damage on every tower.', apply: (w) => { w.bonuses.damageMul *= 1.25; } },
+  { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: '+20% fire rate on every tower.', apply: (w) => { w.bonuses.rateMul *= 1.2; } },
   { id: 'conductor', name: 'Storm Conductor', icon: 'ϟ', rarity: 1, blurb: 'Every chain jumps to 2 more enemies.', apply: (w) => { w.bonuses.extraChain += 2; } },
-  { id: 'sunder', name: 'Sundering Rounds', icon: '➶', rarity: 1, blurb: 'Everything pierces 2 more enemies.', apply: (w) => { w.bonuses.extraPierce += 2; } },
-  { id: 'hydra', name: 'Hydra Core', icon: '✣', rarity: 3, blurb: 'Fractured shots split one more time.', apply: (w) => { w.bonuses.extraSplitDepth += 1; } },
-  { id: 'overgrowth', name: 'Overgrowth Rune', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
-  { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
-  { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: 'Enemies have +25% HP. Towers +40% damage. Essence x1.5.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.4; } },
-  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+70% damage, but the Foundry Heart loses 30 max integrity.', apply: (w) => { w.bonuses.damageMul *= 1.7; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
-  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: 'Restore 30 integrity and +20 max integrity.', apply: (w) => { w.maxLives += 20; w.lives = Math.min(w.maxLives, w.lives + 30); } },
+  { id: 'sunder', name: 'Sundering Rounds', icon: '➶', rarity: 1, blurb: 'All shots pierce 2 more enemies.', apply: (w) => { w.bonuses.extraPierce += 2; } },
+  { id: 'hydra', name: 'Hydra Core', icon: '✣', rarity: 3, blurb: 'Shots that split do it one more time.', apply: (w) => { w.bonuses.extraSplitDepth += 1; } },
+  { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
+  { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical hit chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
+  { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+40% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.4; } },
+  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+70% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.7; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
+  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+30 lives now, and the Heart can hold 20 more.', apply: (w) => { w.maxLives += 20; w.lives = Math.min(w.maxLives, w.lives + 30); } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
 
@@ -46,22 +46,22 @@ const el = (r: Recipe, e: ElementId) => r.element === e || r.element2 === e;
 export const EVOLUTIONS: Evolution[] = [
   { id: 'stormgun', name: 'Stormgun', blurb: 'A gatling that fires lightning: the army becomes one circuit.', match: (r) => r.delivery === 'bolt' && el(r, 'lightning') && (has(r, 'chain') || has(r, 'bounce')) },
   { id: 'clustersun', name: 'Cluster Sun', blurb: 'Flaming orbs that burst into smaller flaming orbs that burst again.', match: (r) => r.delivery === 'cannon' && el(r, 'fire') && r.mods.filter((m) => m === 'split').length >= 2 },
-  { id: 'eventhorizon', name: 'Event Horizon', blurb: 'Black holes that stun, lift and fling the horde.', match: (r) => el(r, 'gravity') && (has(r, 'vortex') || (r.when !== 'none' && r.what === 'singularity')) },
+  { id: 'eventhorizon', name: 'Event Horizon', blurb: 'Black holes that stun, lift and throw the horde.', match: (r) => el(r, 'gravity') && (has(r, 'vortex') || (r.when !== 'none' && r.what === 'singularity')) },
   { id: 'shatterstorm', name: 'Shatterstorm', blurb: 'Frozen enemies become cascading fragmentation bombs.', match: (r) => el(r, 'frost') && has(r, 'shatter') && (has(r, 'explosive') || r.delivery === 'cannon' || r.delivery === 'nova') },
-  { id: 'plagueengine', name: 'Plague Engine', blurb: 'A self-spreading venom economy.', match: (r) => el(r, 'poison') && has(r, 'lingering') && (r.delivery === 'nova' || r.delivery === 'mine' || has(r, 'split')) },
+  { id: 'plagueengine', name: 'Plague Engine', blurb: 'Poison that spreads itself across the horde.', match: (r) => el(r, 'poison') && has(r, 'lingering') && (r.delivery === 'nova' || r.delivery === 'mine' || has(r, 'split')) },
   { id: 'lighthouse', name: 'Lighthouse of Ruin', blurb: 'A rotating death laser sweeping the battlefield.', match: (r) => r.delivery === 'beam' && has(r, 'orbit') },
   { id: 'hydrakiln', name: 'Hydra Kiln', blurb: 'An exponentially growing army of familiars.', match: (r) => r.delivery === 'summon' && has(r, 'duplicate') },
   { id: 'capitalcannon', name: 'Market Crash', blurb: 'Capitalism, delivered ballistically.', match: (r) => el(r, 'gold') && (r.delivery === 'cannon' || r.delivery === 'meteor') },
   { id: 'armageddon', name: 'Armageddon Engine', blurb: 'Meteors that call more meteors.', match: (r) => r.delivery === 'meteor' && (has(r, 'split') || r.what === 'meteor') && r.when !== 'none' },
   { id: 'railgun', name: 'Railgun', blurb: 'A piercing beam that ramps to absurdity.', match: (r) => r.delivery === 'beam' && has(r, 'pierce') && has(r, 'accelerate') },
   { id: 'boomerang', name: 'Boomerang Bastion', blurb: 'Shots that never stop coming back.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'return') && has(r, 'pierce') },
-  { id: 'prismlance', name: 'Prism Lance', blurb: 'Arcane crits that cast more crits.', match: (r) => el(r, 'arcane') && r.when === 'crit' },
+  { id: 'prismlance', name: 'Prism Lance', blurb: 'Critical hits that fire more critical hits.', match: (r) => el(r, 'arcane') && r.when === 'crit' },
   { id: 'spectral', name: 'Spectral Engine', blurb: 'A Prism that splits every shot into a volley of changed ones.', match: (r) => r.delivery === 'prism' && has(r, 'split') && new Set(r.mods).size >= 2 },
   { id: 'halo', name: 'Halo of Blades', blurb: 'Orbiting shots that grind the horde to paste.', match: (r) => (r.delivery === 'bolt' || r.delivery === 'cannon') && has(r, 'orbit') && (has(r, 'multishot') || has(r, 'growing')) },
   { id: 'tesla', name: 'Tesla Cathedral', blurb: 'Arcs that chain into arcs that chain into arcs.', match: (r) => r.delivery === 'arc' && r.when === 'kill' && (r.what === 'chain' || r.what === 'recast') },
   { id: 'firestorm', name: 'Firestorm Obelisk', blurb: 'Pulses of fire that leave burning ground and explode on kill.', match: (r) => r.delivery === 'nova' && el(r, 'fire') && (has(r, 'lingering') || r.what === 'nova') },
-  { id: 'steam', name: 'Steamworks', blurb: 'Grafted fire and frost: scalding steam.', match: (r) => el(r, 'fire') && el(r, 'frost') },
-  { id: 'railstorm', name: 'Gauss Tempest', blurb: 'Grafted gravity and lightning: enemies are railgunned into the sky.', match: (r) => el(r, 'gravity') && el(r, 'lightning') },
+  { id: 'steam', name: 'Steamworks', blurb: 'Fire and frost in one tower: scalding steam.', match: (r) => el(r, 'fire') && el(r, 'frost') },
+  { id: 'railstorm', name: 'Gauss Tempest', blurb: 'Gravity and lightning in one tower: enemies are shot into the sky.', match: (r) => el(r, 'gravity') && el(r, 'lightning') },
 ];
 
 export function evolutionOf(r: Recipe): Evolution | null {
@@ -75,7 +75,7 @@ export function evolutionOf(r: Recipe): Evolution | null {
 export interface Ability { id: 'meteorstorm' | 'singularity' | 'tempest' | 'zero'; name: string; icon: string; cost: number; radius: number; blurb: string; key: string }
 export const ABILITIES: Ability[] = [
   { id: 'meteorstorm', name: 'Meteor Storm', icon: '☄', cost: 100, radius: 12, key: 'Z', blurb: 'Rain 12 meteors on the target area.' },
-  { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'Tear open a colossal black hole for 5s, then fling everything.' },
+  { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'A huge black hole pulls everything in for 5s, then throws it.' },
   { id: 'tempest', name: 'Tempest', icon: 'ϟ', cost: 80, radius: 18, key: 'C', blurb: 'Lightning chains through up to 120 enemies.' },
   { id: 'zero', name: 'Absolute Zero', icon: '❄', cost: 90, radius: 16, key: 'V', blurb: 'Freeze everything in the area solid.' },
 ];
@@ -137,7 +137,7 @@ type PartLike = { name: string; icon: string; rarity: number; blurb: string; cos
 const TABLES: Record<PartCat, Record<string, PartLike>> = {
   delivery: DELIVERIES, element: ELEMENTS, mod: MODS, when: TRIGGER_WHEN, what: TRIGGER_WHAT,
 };
-export const CAT_LABEL: Record<PartCat, string> = { delivery: 'Delivery', element: 'Element', mod: 'Modifier', when: 'Trigger', what: 'Bonus Cast' };
+export const CAT_LABEL: Record<PartCat, string> = { delivery: 'Weapon', element: 'Element', mod: 'Modifier', when: 'Trigger', what: 'Bonus effect' };
 
 export function partInfo(key: string): PartLike | undefined {
   const [cat, id] = key.split(':') as [PartCat, string];
@@ -167,11 +167,11 @@ export type DraftCard =
 
 /** Branching roads chosen at each act boundary: a standing risk/reward oath for the whole next act */
 export const ROADS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
-  ember: { name: 'Road of Embers', icon: '🔥', blurb: 'All act: foes march 20% faster, but every kill pays 40% more gold.', color: '#ff7a3a' },
-  bones: { name: 'The Ossuary Road', icon: '☠', blurb: 'All act: 3 champions join every wave. Harvest their Cores.', color: '#e8dcc0' },
-  forge: { name: 'The Forgefire Road', icon: '⚒', blurb: 'Lose 15 integrity now. All act: tower level-ups cost 35% less.', color: '#ffb04a' },
-  hollow: { name: 'The Hollow Road', icon: '✧', blurb: 'Take 2 relics now. All act: no spoils after waves (a little gold instead).', color: '#9fb8ff' },
-  blood: { name: 'The Blood Road', icon: '🩸', blurb: 'All act: foes have 25% more HP, but Cataclysms charge twice as fast.', color: '#ff3a4a' },
+  ember: { name: 'Road of Embers', icon: '🔥', blurb: 'All act: enemies march 20% faster, but every kill pays 40% more gold.', color: '#ff7a3a' },
+  bones: { name: 'The Ossuary Road', icon: '☠', blurb: 'All act: 3 champions join every wave. Each can drop a Keystone.', color: '#e8dcc0' },
+  forge: { name: 'The Forgefire Road', icon: '⚒', blurb: 'Costs 15 lives now. All act: tower level-ups cost 35% less.', color: '#ffb04a' },
+  hollow: { name: 'The Hollow Road', icon: '✧', blurb: 'Take 2 relics now. All act: no reward cards after waves (a little gold instead).', color: '#9fb8ff' },
+  blood: { name: 'The Blood Road', icon: '🩸', blurb: 'All act: enemies have 25% more health, but kills give twice the mana.', color: '#ff3a4a' },
 };
 
 export function rollRoads(seed: number, wave: number, n = 3): DraftCard[] {
@@ -183,10 +183,10 @@ export function rollRoads(seed: number, wave: number, n = 3): DraftCard[] {
 
 /** Crossroads events: risk/reward bargains that sometimes appear among the spoils */
 export const EVENTS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
-  altar: { name: 'Blood Altar', icon: '🩸', blurb: 'Bleed 20 integrity into the altar. Receive a random Epic or Legendary relic.', color: '#ff3a4a' },
-  bounty: { name: 'Elite Bounty', icon: '☠', blurb: 'Next wave brings 6 extra champions with rare affixes. Each drops a harvestable Core.', color: '#ffcf5a' },
+  altar: { name: 'Blood Altar', icon: '🩸', blurb: 'Costs 20 lives. Take a random Epic or Legendary relic.', color: '#ff3a4a' },
+  bounty: { name: 'Elite Bounty', icon: '☠', blurb: 'Next wave brings 6 extra champions with rare traits. Each can drop a Keystone.', color: '#ffcf5a' },
   tithe: { name: 'Forge Tithe', icon: '⚒', blurb: 'Pay half your gold. Every tower gains +1 level.', color: '#ff9a4a' },
-  pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more foes, +150% gold). Gain 100 Cataclysm charge.', color: '#c46bff' },
+  pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more enemies, +150% gold). Gain 100 mana.', color: '#c46bff' },
 };
 
 export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0): DraftCard[] {
@@ -238,10 +238,10 @@ export const ASCENSIONS: { name: string; blurb: string }[] = [
   { name: 'Thickened Blood', blurb: 'Enemies have +30% health.' },
   { name: 'Swollen Ranks', blurb: 'Waves are 15% larger.' },
   { name: 'Empty Coffers', blurb: 'Start with 20% less gold.' },
-  { name: 'Brittle Heart', blurb: 'Leaks cost 50% more integrity.' },
-  { name: 'Forced March', blurb: 'Enemies move 10% faster.' },
-  { name: 'Learning Horde', blurb: 'The horde adapts twice as fast (and up to 60%).' },
-  { name: 'Meagre Spoils', blurb: 'Drafts offer only 2 choices.' },
+  { name: 'Brittle Heart', blurb: 'Enemies that get through cost 50% more lives.' },
+  { name: 'Quickened Horde', blurb: 'Enemies move 10% faster.' },
+  { name: 'Learning Horde', blurb: 'The horde learns your elements twice as fast (up to 60% resistance).' },
+  { name: 'Meagre Rewards', blurb: 'Only 2 reward cards after each wave.' },
   { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +60% health.' },
   { name: 'No Interest', blurb: 'The treasury pays no interest.' },
   { name: 'The Cataclysm', blurb: 'Waves are a further 40% larger, enemies 10% faster and +60% health.' },

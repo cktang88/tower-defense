@@ -45,17 +45,17 @@ export const VERB = {
 
 /** what the horde wears against each element once it has adapted (World.eTrait = ELEMENT_INDEX + 1) */
 export const TRAITS: Record<ElementId, { name: string; text: string }> = {
-  fire: { name: 'Wet-hide', text: 'fears no fire and puts out the flames it walks on' },
-  frost: { name: 'Grit-boots', text: 'cannot be entombed and leaves grit that melts your ice' },
+  fire: { name: 'Wet hide', text: 'is not stopped by fire and puts out the flames it walks on' },
+  frost: { name: 'Grit boots', text: 'cannot be frozen, and leaves grit that melts your ice' },
   lightning: { name: 'Insulated', text: 'ends any chain that reaches it' },
-  gravity: { name: 'Chained', text: `cannot be shoved, but thrown off a ledge it drags everyone within ${VERB.dragR}m down with it` },
-  poison: { name: 'Plague doctor', text: `cures the sickest foe within ${VERB.cureR}m every ${VERB.cureEvery}s` },
-  arcane: { name: 'Anchored', text: `time closes Arcane wounds on it, and most of those on foes within ${VERB.guardR}m; none of them can be rewound` },
-  gold: { name: 'Tithe-taker', text: 'pockets a whole coin pile without breaking step' },
+  gravity: { name: 'Chained', text: `cannot be knocked back, but if it falls into the chasm it drags everyone within ${VERB.dragR}m down with it` },
+  poison: { name: 'Plague doctor', text: `cures the sickest enemy within ${VERB.cureR}m every ${VERB.cureEvery}s` },
+  arcane: { name: 'Anchored', text: `heals the arcane damage it takes, and most of what enemies take within ${VERB.guardR}m; none of them can be rewound` },
+  gold: { name: 'Coin-taker', text: 'takes a whole coin pile without slowing down' },
 };
 
 /** the plain word for each element, for warnings */
-export const ELEMENT_WORD: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Venom', arcane: 'Arcane', gold: 'Gold' };
+export const ELEMENT_WORD: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Poison', arcane: 'Arcane', gold: 'Gold' };
 
 /** the one trait that answers a delivery, not an element: a tower shield against blasts */
 export const TRAIT_BULWARK = 8;
@@ -65,7 +65,7 @@ export const TRAIT_CENSER = 9;
 export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away; a far gun that still finds someone fires much slower, until the bearer dies` };
 /** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK, 9 = TRAIT_CENSER) */
 export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
-  { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }, CENSER_TRAIT];
+  { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the enemies behind it, and cannot throw them' }, CENSER_TRAIT];
 
 /** how well each biome's open ground burns (0..1); the trodden road burns alike everywhere (VERB.roadFuel) */
 const FUEL: Record<BiomeId, number> = { barrows: 0.7, inferno: 0.45, frost: 0.12 };

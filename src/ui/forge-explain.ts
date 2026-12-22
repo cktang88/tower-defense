@@ -21,47 +21,47 @@ const plain: Compile = (r) => compileRecipe(r);
 export interface Keyword { name: string; text: string }
 /** keyword chips: hover shows the definition (Slay the Spire-style glossary) */
 export const KEYWORDS: Record<string, Keyword> = {
-  burn:      { name: 'Burn',      text: `The hit sets the foe and the ground alight. Foes stop at a line of flames for up to ${VERB.nerve}s (less when a crowd pushes from behind). Any caught when fresh ground catches fire run back. Each foe that dies in the flames makes them hotter.` },
-  chill:     { name: 'Chill',     text: 'Slows the foe and turns the ground to ice: foes slide wide on bends and knockback throws them three times as far. 5 Chills Freeze the foe.' },
+  burn:      { name: 'Burn',      text: `The hit sets the enemy and the ground alight. Enemies stop at a line of flames for up to ${VERB.nerve}s (less when a crowd pushes from behind). Any caught when fresh ground catches fire run back. Each enemy that dies in the flames makes them hotter.` },
+  chill:     { name: 'Chill',     text: 'Slows the enemy and turns the ground to ice: enemies slide wide on bends and knockback throws them three times as far. 5 Chills Freeze the enemy.' },
   freeze:    { name: 'Freeze',    text: `Frozen for ${VERB.statueTime}s as a statue that blocks the road. Damage dealt to it is stored in the ice and lands when it thaws. Ogres and juggernauts only freeze for 0.8s, bosses never.` },
-  shatter:   { name: 'Shatter',   text: `Knockback, a blast or gravity breaks a statue: it dies and bursts for ${Math.round(VERB.shatterShare * 100)}% of its max health plus all the damage stored in its ice.` },
-  stun:      { name: 'Stun',      text: 'Stops the foe for an instant (0.1s). Heavy foes barely notice.' },
-  venom:     { name: 'Venom',     text: `Damage every second that lasts until the foe dies and grows to ${VERB.incubateMax}× as it marches. Foes standing together infect each other. Undead are immune; ogres, juggernauts and bosses shake it off in 5s.` },
-  pull:      { name: 'Throw',     text: 'Shoves foes back up the road, or over the edge beside a drop. Foes it throws hurt whatever they land on. Ogres, juggernauts and bosses do not move.' },
-  crit:      { name: 'Crit',      text: 'A critical hit deals extra damage (×2, or ×3 with Arcane). Base chance 8%.' },
-  gold:      { name: 'Coins',     text: `The first gold hit shakes coins out of a foe, and gold kills drop the rest. Living foes leave the road to loot them, and take 30% more damage while they stoop. Kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
-  pierce:    { name: 'Pierce',    text: 'The shot passes through this many foes before it stops.' },
-  bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other foe.' },
-  chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby foes for 60% damage (less each jump).' },
+  shatter:   { name: 'Shatter',   text: `Knockback, a blast or gravity breaks a statue: it dies and bursts for ${Math.round(VERB.shatterShare * 100)}% of its full health plus all the damage stored in its ice.` },
+  stun:      { name: 'Stun',      text: 'Stops the enemy for an instant (0.1s). Heavy enemies barely notice.' },
+  venom:     { name: 'Poison',     text: `Damage every second that lasts until the enemy dies and grows to ${VERB.incubateMax}× as it marches. Enemies standing together infect each other. Undead are immune; ogres, juggernauts and bosses shake it off in 5s.` },
+  pull:      { name: 'Throw',     text: 'Throws enemies back up the road, or into the chasm beside it. Enemies it throws hurt whatever they land on. Ogres, juggernauts and bosses do not move.' },
+  crit:      { name: 'Critical hit',      text: 'A critical hit deals extra damage (×2, or ×3 with Arcane). Base chance 8%.' },
+  gold:      { name: 'Coins',     text: `The first gold hit shakes coins out of an enemy, and gold kills drop the rest. Living enemies leave the road to loot them, and take 30% more damage while they pick them up. Kill a looter to get half back. What nobody takes in ${VERB.pileLife}s is yours. Damage also grows +1% for every 25 gold you hold.` },
+  pierce:    { name: 'Pierce',    text: 'The shot passes through this many enemies before it stops.' },
+  bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other enemy.' },
+  chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby enemies for 60% damage (less each jump).' },
   split:     { name: 'Split',     text: 'On impact the shot breaks into smaller copies with half damage.' },
-  payload:   { name: 'Payload',   text: 'Modifiers placed after the first Fracture only power the fragments, at +25%.' },
-  area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every foe inside.' },
-  field:     { name: 'Field',     text: 'Impacts leave elemental ground that keeps hurting foes for a few seconds.' },
-  knockback: { name: 'Knockback', text: 'Shoves foes back along the road. Heavy foes resist.' },
-  homing:    { name: 'Homing',    text: 'Shots curve onto the foe the tower picked, then onto the nearest one left.' },
-  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same foe, up to ×4. Beam DPS reads start → fully ramped.' },
+  payload:   { name: 'Copies only',   text: 'Modifiers placed after the first Fracture only power the copies, at +25%.' },
+  area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every enemy inside.' },
+  field:     { name: 'Ground',     text: 'Impacts leave burning, icy, poisoned or charged ground for a few seconds.' },
+  knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist.' },
+  homing:    { name: 'Homing',    text: 'Shots curve onto the enemy the tower picked, then onto the nearest one left.' },
+  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same enemy, up to ×4. Damage per second is shown as start → full.' },
   twin:      { name: 'Twin',      text: 'Sometimes fires a second, identical shot.' },
-  blackhole: { name: 'Black hole', text: 'A small singularity that sucks foes together, then flings them.' },
-  bonus:     { name: 'Bonus cast', text: 'An extra spell the trigger fires for free. Bonus casts can trigger more casts, up to 3 deep.' },
-  aura:      { name: 'Aura',      text: 'Buffs other towers near this one.' },
-  refract:   { name: 'Refract',   text: `A shot routed into a Prism Lens flies to the lens, takes its element (keeping its old one as a second element), gains +${Math.round(FOCUS * 100)}% damage (+${Math.round(ATTUNED * 100)}% if the elements match) and the lens's modifiers, then flies on to the lens's target.` },
+  blackhole: { name: 'Black hole', text: 'Pulls enemies together, then throws them.' },
+  bonus:     { name: 'Bonus effect', text: 'Something extra the trigger fires for free. Bonus effects can set off more of them, up to 3 in a row.' },
+  aura:      { name: 'Aura',      text: 'Makes other towers near this one stronger.' },
+  refract:   { name: 'Bend',   text: `A shot sent through a Prism takes its element (keeping its old one as a second element), gains +${Math.round(FOCUS * 100)}% damage (+${Math.round(ATTUNED * 100)}% if the elements match) and the Prism's modifiers, then flies on to the Prism's target.` },
   route:     { name: 'Route',     text: `Click Route on a Gatling, Siege Orb, Tesla or Focus Lens, then click a Prism in its range. A Prism can route into another Prism, up to ${MAX_LENSES} deep. With no target at the end of the route, the tower fires directly.` },
-  fan:       { name: 'Fan',       text: `A lens with Fracture or Volley splits each refracted shot into copies (${Math.round(FAN_SHARE * 100)}% damage each) aimed at different foes.` },
-  steam:     { name: 'Steam',     text: `Fire on ice, or frost on fire, makes ${VERB.fogTime}s of fog. Foes inside are wet and slowed, but towers more than ${VERB.fogSight}m away cannot see them.` },
-  gauss:     { name: 'Gauss',     text: 'Lightning on an airborne foe slams it down for +80% bonus damage.' },
-  flashfire: { name: 'Flashfire', text: 'Fire on infected ground races along the plague and burns as hot as the venom was.' },
-  livewire:  { name: 'Live Wire', text: `Lightning on a wet or chilled foe loses no damage and jumps ${VERB.wireHop}m instead of ${VERB.hop}m.` },
-  grounding: { name: 'Grounding', text: `Gravity drags a flyer down to walk for ${VERB.groundTime}s, where fire, ice and plague can reach it. Over the chasm it falls to its death.` },
+  fan:       { name: 'Split copies',       text: `A Prism with Fracture or Volley splits each bent shot into copies (${Math.round(FAN_SHARE * 100)}% damage each) aimed at different enemies.` },
+  steam:     { name: 'Steam',     text: `Fire on ice, or frost on fire, makes ${VERB.fogTime}s of fog. Enemies inside are wet and slowed, but towers more than ${VERB.fogSight}m away cannot see them.` },
+  gauss:     { name: 'Gauss',     text: 'Lightning on an airborne enemy slams it down for +80% bonus damage.' },
+  flashfire: { name: 'Flashfire', text: 'Fire on poisoned ground races along it and burns as hot as the poison was.' },
+  livewire:  { name: 'Live Wire', text: `Lightning on a wet or chilled enemy loses no damage and jumps ${VERB.wireHop}m instead of ${VERB.hop}m.` },
+  grounding: { name: 'Grounding', text: `Gravity drags a flyer down to walk for ${VERB.groundTime}s, where burning, icy and poisoned ground can reach it. Over the chasm it falls to its death.` },
   jolt:      { name: 'Jolt',      text: `When a lightning chain passes within ${VERB.joltR}m of another tower, that tower works twice as fast for ${VERB.joltBank}s. Each tower once a second.` },
-  rewind:    { name: 'Rewind',    text: `The ${VERB.rewindEvery}th arcane hit sends a foe back to where it stood ${VERB.rewindSec}s ago. It keeps its wounds. Once per foe.` },
-  furious:   { name: 'Furious',   text: `A foe held up for ${VERB.delayMax}s within ${VERB.delayWindow}s turns Furious for ${VERB.furyTime}s: nothing can stop or push it.` },
-  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 25% of the hardest hit per second, 2.5× while the foe walks. Lasts 4s; every hit refreshes it.' },
-  curse:     { name: 'Curse',     text: 'Each stack (max 10) makes the foe take +6% damage from every tower, spell and status. Lasts 6s; every hit refreshes it.' },
-  detonate:  { name: 'Detonate',  text: 'Cashes in the burn, venom and bleed still to come: it all lands now ×1.5 (+10% per Curse stack), half splashes 3m. The stacks are gone.' },
-  armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy foes subtract from every hit.' },
-  elite:     { name: 'Elite',     text: 'Bosses, juggernauts and affixed champions.' },
-  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×4 over 2s of firing (×3.2 sustained, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats: 1s to vent.' },
-  rail:      { name: 'Rail',      text: 'An instant line to full range: every foe on it is hit, nearest first, gaining 15% per foe passed (exploding rails lose 15% instead).' },
+  rewind:    { name: 'Rewind',    text: `The ${VERB.rewindEvery}th arcane hit sends an enemy back to where it stood ${VERB.rewindSec}s ago. It keeps its wounds. Once per enemy.` },
+  furious:   { name: 'Furious',   text: `An enemy held up for ${VERB.delayMax}s within ${VERB.delayWindow}s turns Furious for ${VERB.furyTime}s: nothing can stop or push it.` },
+  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 25% of the hardest hit per second, 2.5× while the enemy walks. Lasts 4s; every hit refreshes it.' },
+  curse:     { name: 'Curse',     text: 'Each stack (max 10) makes the enemy take +6% damage from every tower, spell and status. Lasts 6s; every hit refreshes it.' },
+  detonate:  { name: 'Detonate',  text: 'All the burn, poison and bleed an enemy has left lands at once ×1.5 (+10% per Curse stack), on everything within 3.5m too. That uses up the stacks.' },
+  armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy enemies subtract from every hit.' },
+  elite:     { name: 'Elite',     text: 'Champions, juggernauts and bosses.' },
+  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×4 over 2s of firing (×3.2 on average, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats, and it stops for 1s to cool.' },
+  rail:      { name: 'Rail',      text: 'An instant line to full range: every enemy on it is hit, nearest first, gaining 15% per enemy passed (exploding rails lose 15% instead).' },
   target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
 };
 
@@ -76,7 +76,7 @@ export function inertReason(r: Recipe, m: ModId, s: TowerStats = plain(r)): stri
   return why ?? null;
 }
 export function whenInertReason(r: Recipe): string | null {
-  if (r.delivery === 'prism' && r.when !== 'none') return 'a lens fires no shot of its own (the source tower\'s trigger still fires)';
+  if (r.delivery === 'prism' && r.when !== 'none') return 'a Prism fires no shot of its own (the tower that feeds it keeps its trigger)';
   return INERT_WHEN[r.when]?.[r.delivery] ?? null;
 }
 
@@ -89,28 +89,28 @@ const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
 /** one element in plain words: what it does, where on the road to build it, and what it cannot do */
 export interface ElementGuide { verb: string; does: string; spot: string; weak: string; kws: string[] }
 export const ELEMENT_GUIDE: Record<ElementId, ElementGuide> = {
-  fire: { verb: 'Ignite', does: 'Sets the ground alight: foes stop at the flames or run back from them', spot: 'Aim it at a stretch of road your other towers already cover, so foes stop under fire.', weak: 'Flyers pass over it. Undead and heavies walk through it. Bridges have nothing to burn.', kws: ['burn'] },
-  frost: { verb: 'Entomb', does: 'Ices the road and freezes foes into statues that block it', spot: 'Build it at a bend or a chasm edge, beside a tower with blasts or knockback.', weak: 'Statues need a blast, knockback or gravity to break. Flyers never touch the ice.', kws: ['chill', 'freeze', 'shatter'] },
-  lightning: { verb: 'Conduct', does: 'Chains further in crowds, ignores armour and speeds up towers it passes', spot: 'Build it between the road and your other towers.', weak: 'A thin line of foes: it jumps only 5m.', kws: ['chain', 'jolt', 'stun'] },
-  poison: { verb: 'Infect', does: 'Spreads from foe to foe and grows while they live', spot: 'Build it far up the road, near where foes appear, so the venom has time to grow.', weak: 'Undead are immune. Ogres, juggernauts and bosses shake it off.', kws: ['venom'] },
-  gravity: { verb: 'Throw', does: 'Throws foes back up the road, off ledges and out of the air', spot: 'Build it beside a bridge or a chasm edge.', weak: 'Ogres, juggernauts and bosses do not move.', kws: ['pull', 'knockback'] },
-  arcane: { verb: 'Rewind', does: 'Sends each foe back 4s once; crits hit ×3', spot: 'Build it near the gate, so foes walk past your towers a second time.', weak: 'Slow at clearing big crowds.', kws: ['rewind', 'crit'] },
-  gold: { verb: 'Tempt', does: 'Shakes coins out of foes that lure others off the road', spot: 'Build one beside a strong gun, well before the gate: it pays for your other towers and gathers foes for them.', weak: 'It stops little by itself, and nothing at the gate. Undead and heavies ignore coins. Looters who get through rob your vault.', kws: ['gold'] },
+  fire: { verb: 'Ignite', does: 'Sets the ground alight: enemies stop at the flames or run back from them', spot: 'Aim it at a stretch of road your other towers already cover, so enemies stop under fire.', weak: 'Flyers pass over it. Undead and heavy enemies walk through it. Bridges have nothing to burn.', kws: ['burn'] },
+  frost: { verb: 'Freeze', does: 'Ices the road and freezes enemies into statues that block it', spot: 'Build it at a bend or a chasm edge, beside a tower with blasts or knockback.', weak: 'Statues need a blast, knockback or gravity to break. Flyers never touch the ice.', kws: ['chill', 'freeze', 'shatter'] },
+  lightning: { verb: 'Conduct', does: 'Chains further in crowds, ignores armour and speeds up towers it passes', spot: 'Build it between the road and your other towers.', weak: 'A thin line of enemies: it jumps only 5m.', kws: ['chain', 'jolt', 'stun'] },
+  poison: { verb: 'Poison', does: 'Spreads from enemy to enemy and grows while they live', spot: 'Build it far up the road, near where enemies appear, so the poison has time to grow.', weak: 'Undead are immune. Ogres, juggernauts and bosses shake it off.', kws: ['venom'] },
+  gravity: { verb: 'Throw', does: 'Throws enemies back up the road, into the chasm and out of the air', spot: 'Build it beside a bridge or a chasm edge.', weak: 'Ogres, juggernauts and bosses do not move.', kws: ['pull', 'knockback'] },
+  arcane: { verb: 'Rewind', does: 'Sends each enemy back 4s once; critical hits deal ×3 damage', spot: 'Build it near the gate, so enemies walk past your towers a second time.', weak: 'Slow at clearing big crowds.', kws: ['rewind', 'crit'] },
+  gold: { verb: 'Tempt', does: 'Shakes coins out of enemies that lure others off the road', spot: 'Build one beside a strong gun, well before the gate: it pays for your other towers and gathers enemies for them.', weak: 'It stops little by itself, and nothing at the gate. Undead and heavy enemies ignore coins. Looters who get through rob your vault.', kws: ['gold'] },
 };
 /** the five reactions, in the order the Codex lists them (texts in KEYWORDS) */
 export const REACTIONS: { kw: string; els: [ElementId, ElementId]; how: string }[] = [
   { kw: 'steam', els: ['fire', 'frost'], how: 'Fire + ice' },
-  { kw: 'flashfire', els: ['fire', 'poison'], how: 'Fire + infected ground' },
+  { kw: 'flashfire', els: ['fire', 'poison'], how: 'Fire + poisoned ground' },
   { kw: 'shatter', els: ['frost', 'gravity'], how: 'Frost + any knockback' },
-  { kw: 'livewire', els: ['lightning', 'frost'], how: 'Lightning + wet or chilled foes' },
+  { kw: 'livewire', els: ['lightning', 'frost'], how: 'Lightning + wet or chilled enemies' },
   { kw: 'grounding', els: ['gravity', 'fire'], how: 'Gravity + flyers' },
 ];
 const ELEMENT_LINE = Object.fromEntries(Object.entries(ELEMENT_GUIDE).map(([e, x]) => [e, { line: x.does, kws: x.kws }])) as Record<ElementId, PartLine>;
 const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   bolt:   { line: 'Sprays a fast stream of small bolts', kws: [] },
   cannon: { line: 'Lobs a heavy orb that bursts on landing', kws: ['area', 'knockback'] },
-  beam:   { line: 'Holds a beam on one foe; damage ramps up', kws: ['ramp'] },
-  arc:    { line: 'Instantly zaps a foe and chains to 2 more', kws: ['chain'] },
+  beam:   { line: 'Holds a beam on one enemy; damage ramps up', kws: ['ramp'] },
+  arc:    { line: 'Instantly zaps an enemy and chains to 4 more', kws: ['chain'] },
   nova:   { line: 'Pulses damage in a ring around itself', kws: ['area'] },
   mine:   { line: 'Drops mines on the road that blow up', kws: ['area'] },
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
@@ -118,45 +118,45 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
-  none:    { line: 'No bonus cast', kws: [] },
-  hit:     { line: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits fire the bonus cast`, kws: ['bonus'] },
-  kill:    { line: 'Every kill fires the bonus cast', kws: ['bonus'] },
-  crit:    { line: 'Every critical hit fires the bonus cast', kws: ['bonus', 'crit'] },
-  timer:   { line: `Fires the bonus cast every ${TRIGGER_WHEN.timer.cd}s at the biggest crowd`, kws: ['bonus'] },
-  shatter: { line: 'Each frozen foe it kills fires the bonus cast', kws: ['bonus', 'freeze', 'shatter'] },
+  none:    { line: 'No bonus effect', kws: [] },
+  hit:     { line: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits fire the bonus effect`, kws: ['bonus'] },
+  kill:    { line: 'Every kill fires the bonus effect', kws: ['bonus'] },
+  crit:    { line: 'Every critical hit fires the bonus effect', kws: ['bonus', 'crit'] },
+  timer:   { line: `Fires the bonus effect every ${TRIGGER_WHEN.timer.cd}s at the biggest crowd`, kws: ['bonus'] },
+  shatter: { line: 'Each frozen enemy it kills fires the bonus effect', kws: ['bonus', 'freeze', 'shatter'] },
 };
 const WHAT_LINE: Record<TriggerWhat, PartLine> = {
   recast:      { line: "Fires this tower's own shot again from there", kws: [] },
   nova:        { line: 'A 4m blast of the tower\'s element', kws: ['area'] },
   singularity: { line: 'Opens a black hole for 2.5s', kws: ['blackhole'] },
   meteor:      { line: 'Drops a meteor (×3 damage) after 0.6s', kws: ['area'] },
-  chain:       { line: 'Lightning arcs through 5 foes', kws: ['chain'] },
+  chain:       { line: 'Lightning arcs through 5 enemies', kws: ['chain'] },
   shards:      { line: 'Bursts a ring of 8 shards outward', kws: [] },
 };
 
 /** What a modifier does inside a Prism Lens (src/sim/refraction.ts applyLens), measured from lensOf. */
 function lensModLine(m: ModId): PartLine {
   const why = LENS_INERT[m];
-  if (why) return { line: `Does nothing in a lens: ${why}`, kws: [] };
+  if (why) return { line: `Does nothing in a Prism: ${why}`, kws: [] };
   const L = lensOf({ ...BASE, delivery: 'prism', mods: [m] });
   switch (m) {
-    case 'split': return { line: `Fans each refracted shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each) at different foes`, kws: ['fan'], num: `×${L.fan}` };
-    case 'multishot': return { line: `Fans each refracted shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each)`, kws: ['fan'], num: `×${L.fan}` };
-    case 'overcharge': case 'giant': return { line: `Refracted shots deal ${pct(L.damageMul - 1)}${m === 'giant' ? ', grow ×2 and knock foes back' : ''}`, kws: m === 'giant' ? ['knockback'] : [], num: pct(L.damageMul - 1) };
-    case 'rapid': return { line: `Refracted shots fly ${pct(L.speedMul - 1)} faster`, kws: [] };
-    case 'explosive': return { line: 'Refracted shots explode (3m, or bigger blasts)', kws: ['area'], num: '3m' };
-    case 'pierce': return { line: `Refracted shots pierce ${L.pierce} more foes`, kws: ['pierce'], num: `+${L.pierce}` };
-    case 'bounce': return { line: `Refracted shots bounce ${L.bounce} more times`, kws: ['bounce'], num: `+${L.bounce}` };
-    case 'chain': return { line: `Refracted hits arc to ${L.chain} more foes`, kws: ['chain'], num: `+${L.chain}` };
-    case 'homing': return { line: 'Refracted shots curve into foes', kws: ['homing'] };
-    case 'lingering': return { line: `Refracted impacts leave ${L.lingering}s of ground`, kws: ['field'], num: `${L.lingering}s` };
-    case 'accelerate': return { line: 'Refracted shots speed up and hit harder (lobbed shells just land harder)', kws: [] };
-    case 'growing': return { line: `Refracted shots grow up to ×${L.growing}`, kws: [], num: `×${L.growing}` };
-    case 'serrated': return { line: `Refracted hits bleed: ${Math.round(L.bleed * 100)}% of the hit a second, stacking`, kws: ['bleed'] };
-    case 'hex': return { line: `Refracted hits lay ${L.curse} curse: +6% damage taken each`, kws: ['curse'] };
-    case 'catalyst': return { line: `Every ${L.catalyst}th refracted hit detonates its burns, venom and bleeds`, kws: ['detonate'] };
-    case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of refracted shots gain a full-strength twin`, kws: ['twin'] };
-    case 'resonator': return { line: 'Towers within 14m: +20% damage, +10% rate (refracted shots: +20% Focus)', kws: ['aura'] };
+    case 'split': return { line: `Fans each bent shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each) at different enemies`, kws: ['fan'], num: `×${L.fan}` };
+    case 'multishot': return { line: `Fans each bent shot into ${L.fan} (${Math.round(FAN_SHARE * 100)}% each)`, kws: ['fan'], num: `×${L.fan}` };
+    case 'overcharge': case 'giant': return { line: `Bent shots deal ${pct(L.damageMul - 1)}${m === 'giant' ? ', grow ×2 and knock enemies back' : ''}`, kws: m === 'giant' ? ['knockback'] : [], num: pct(L.damageMul - 1) };
+    case 'rapid': return { line: `Bent shots fly ${pct(L.speedMul - 1)} faster`, kws: [] };
+    case 'explosive': return { line: 'Bent shots explode (3m, or bigger blasts)', kws: ['area'], num: '3m' };
+    case 'pierce': return { line: `Bent shots pierce ${L.pierce} more enemies`, kws: ['pierce'], num: `+${L.pierce}` };
+    case 'bounce': return { line: `Bent shots bounce ${L.bounce} more times`, kws: ['bounce'], num: `+${L.bounce}` };
+    case 'chain': return { line: `Bent hits arc to ${L.chain} more enemies`, kws: ['chain'], num: `+${L.chain}` };
+    case 'homing': return { line: 'Bent shots curve into enemies', kws: ['homing'] };
+    case 'lingering': return { line: `Bent impacts leave ${L.lingering}s of ground`, kws: ['field'], num: `${L.lingering}s` };
+    case 'accelerate': return { line: 'Bent shots speed up and hit harder (lobbed shells just land harder)', kws: [] };
+    case 'growing': return { line: `Bent shots grow up to ×${L.growing}`, kws: [], num: `×${L.growing}` };
+    case 'serrated': return { line: `Bent hits bleed: ${Math.round(L.bleed * 100)}% of the hit a second, stacking`, kws: ['bleed'] };
+    case 'hex': return { line: `Bent hits lay ${L.curse} curse: +6% damage taken each`, kws: ['curse'] };
+    case 'catalyst': return { line: `Every ${L.catalyst}th bent hit detonates its burns, poison and bleeds`, kws: ['detonate'] };
+    case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of bent shots gain a full-strength twin`, kws: ['twin'] };
+    case 'resonator': return { line: 'Towers within 14m: +20% damage, +10% fire rate (bent shots: +20% damage)', kws: ['aura'] };
     default: return { line: MODS[m].blurb, kws: [] };
   }
 }
@@ -168,32 +168,32 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   const a = plain(r0), b = plain(r1);
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (half damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
-    case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more foes` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra foes at once` : `Fires +${b.projectiles - a.projectiles} extra shots in a fan`, kws: [], num: `+${b.projectiles - a.projectiles}` };
-    case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more foes before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
-      return { line: `Passes through ${b.pierce - a.pierce} more foes${b.aoe > 0 ? '' : `, +${Math.round(CROWD.lance * 100)}% damage per foe passed and +${Math.round(CROWD.lanceRun * 100)}% per metre flown`}; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
-    case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more foes before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
-      return { line: `Ricochets to ${b.bounce - a.bounce} more foes${b.aoe > 0 ? '' : `, +${CROWD.bounce * 100}% damage per bounce`}`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
-    case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more foes`, kws: ['chain'], num: `+${b.chain - a.chain}` };
+    case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more enemies` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra enemies at once` : `Fires +${b.projectiles - a.projectiles} extra shots in a fan`, kws: [], num: `+${b.projectiles - a.projectiles}` };
+    case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more enemies before they fade`, kws: [], num: `+${b.pierce - a.pierce}` };
+      return { line: `Passes through ${b.pierce - a.pierce} more enemies${b.aoe > 0 ? '' : `, +${Math.round(CROWD.lance * 100)}% damage per enemy passed and +${Math.round(CROWD.lanceRun * 100)}% per metre flown`}; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
+    case 'bounce':     if (d === 'summon') return { line: `Familiars bite ${b.bounce - a.bounce} more enemies before they fade`, kws: [], num: `+${b.bounce - a.bounce}` };
+      return { line: `Ricochets to ${b.bounce - a.bounce} more enemies${b.aoe > 0 ? '' : `, +${CROWD.bounce * 100}% damage per bounce`}`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
+    case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more enemies`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: 'Shots fly back and hit everything again', kws: [] };
     case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
     case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
-    case 'homing':     return { line: 'Shots hunt the tower\'s chosen foe, then the nearest left; +35% damage', kws: ['homing'] };
+    case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +35% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
     case 'overcharge': return { line: `${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, kws: [], num: pct(b.damage / a.damage - 1) };
     case 'rapid':      return { line: `${pct(b.rate / a.rate - 1)} fire rate, ${pct(b.damage / a.damage - 1)} damage`, kws: [], num: pct(b.rate / a.rate - 1) };
-    case 'giant':      return { line: `Huge shots: ${pct(b.damage / a.damage - 1)} damage, knocks foes back`, kws: ['knockback'], num: pct(b.damage / a.damage - 1) };
+    case 'giant':      return { line: `Huge shots: ${pct(b.damage / a.damage - 1)} damage, knocks enemies back`, kws: ['knockback'], num: pct(b.damage / a.damage - 1) };
     case 'lingering':  return { line: `Impacts leave ${b.lingering}s of elemental ground`, kws: ['field'], num: `${b.lingering}s` };
     case 'duplicate':  return { line: d === 'summon' ? 'Familiars split in two when they kill' : '25% chance to fire a twin shot', kws: ['twin'] };
-    case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of max HP)', kws: ['shatter'] };
-    case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% rate. This one −25%', kws: ['aura'] };
+    case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of full health)', kws: ['shatter'] };
+    case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% fire rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
-    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every foe it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% crit on elites, ×2 on foes below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
-    case 'rail':       return { line: 'Bolts become instant rails through every foe in line', kws: ['rail'] };
-    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} rate sustained, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
-    case 'serrated':   return { line: 'Hits make foes Bleed, faster while they walk', kws: ['bleed'] };
+    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'rail':       return { line: 'Bolts become instant rails through every enemy in line', kws: ['rail'] };
+    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
+    case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };
     case 'hex':        return { line: `Hits Curse: +${Math.round(100 * 0.06)}% damage taken per stack, up to +60%`, kws: ['curse'] };
-    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the foe's burn, venom and bleed at once`, kws: ['detonate'] };
+    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the enemy's burn, poison and bleed at once`, kws: ['detonate'] };
   }
 }
 
@@ -299,7 +299,7 @@ const FIRE_VERB: Record<DeliveryId, [string, string]> = {
   nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], prism: ['Bends', 'shot'],
 };
 const ELEMENT_ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : w.endsWith('s') ? 'es' : 's'}`;
+const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : w.endsWith('s') ? `${w}es` : `${w}s`}`;
 
 export interface Explanation { sentence: string; flow: FlowStep[]; stats: TowerStats }
 
@@ -310,8 +310,8 @@ function explainLens(r: Recipe, s: TowerStats): Explanation {
   const flow: FlowStep[] = [{ icon: 'd-prism', label: 'Routed shot in', kw: 'route', kind: 'fire' }, { icon: 'e-' + r.element, label: `Becomes ${ELEMENT_ADJ[r.element]}`, kw: 'refract', kind: 'move' }];
   for (const m of [...new Set(live)]) flow.push({ icon: 'm-' + m, label: MODS[m].name, kw: m === 'split' || m === 'multishot' ? 'fan' : undefined, kind: m === 'split' || m === 'multishot' ? 'spread' : 'hit' });
   flow.push({ icon: 'level', label: `Focus ${pct(L.focus * L.damageMul - 1)}`, kind: 'hit' });
-  flow.push({ icon: 'target', label: L.fan > 1 ? `Out ×${L.fan} to foes` : 'Out to its target', kind: 'end' });
-  const sentence = `Never fires. Every shot routed into it ${lensLine(r)}, then flies on to this lens's target (${n1(s.range)}m) or the next Prism.`;
+  flow.push({ icon: 'target', label: L.fan > 1 ? `Out ×${L.fan} to enemies` : 'Out to its target', kind: 'end' });
+  const sentence = `Never fires. Every shot sent through it ${lensLine(r)}, then flies on to this Prism's target (${n1(s.range)}m) or the next Prism.`;
   return { sentence, flow, stats: s };
 }
 
@@ -337,8 +337,8 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   const a1 = (w: string) => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
   let head: string;
   if (d === 'nova') head = `Pulses ${what} damage in a ${n1(s.aoe)}m ring`;
-  else if (d === 'arc') head = `Zaps ${n > 1 ? `${n} foes` : 'a foe'} with ${what}`;
-  else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on a foe, ramping up`;
+  else if (d === 'arc') head = `Zaps ${n > 1 ? `${n} enemies` : 'an enemy'} with ${what}`;
+  else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on an enemy, ramping up`;
   else head = `${verb} ${n > 1 ? `${n} ${what} ${noun}s` : a1(`${what} ${noun}`)}${orbit ? ' that circle the tower' : ''}`;
   flow.unshift({ icon: 'd-' + d, label: d === 'nova' ? `Pulse ${n1(s.aoe)}m` : `${verb.replace(/s$/, '')}${n > 1 ? ` ×${n}` : ''}`, kind: 'fire' });
   clauses.push(head);
@@ -348,13 +348,13 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   const blast = s.aoe > 0 && d !== 'nova' && !inertReason(r, 'explosive', s);
   flow.push({ icon: 'e-' + r.element, label: blast ? `Blast ${n1(s.aoe)}m` : 'Hit', kw: blast ? 'area' : ELEMENT_LINE[r.element].kws[0], kind: 'hit' });
   if (blast) hitParts.push(`bursts in a ${n1(s.aoe)}m blast`);
-  if (s.pierce > 0 && !INERT.pierce?.[d]) { hitParts.push(d === 'beam' ? 'burns through every foe in line' : `pierces ${plural(Math.round(s.pierce), 'foe')}`); flow.push({ icon: 'm-pierce', label: d === 'beam' ? 'Pierce line' : `Pierce ${Math.round(s.pierce)}`, kw: 'pierce', kind: 'spread' }); }
+  if (s.pierce > 0 && !INERT.pierce?.[d]) { hitParts.push(d === 'beam' ? 'burns through every enemy in line' : `pierces ${plural(Math.round(s.pierce), 'enemy')}`); flow.push({ icon: 'm-pierce', label: d === 'beam' ? 'Pierce line' : `Pierce ${Math.round(s.pierce)}`, kw: 'pierce', kind: 'spread' }); }
   if (s.bounce > 0 && !INERT.bounce?.[d]) { hitParts.push(`bounces ${Math.round(s.bounce)} times`); flow.push({ icon: 'm-bounce', label: `Bounce ${Math.round(s.bounce)}`, kw: 'bounce', kind: 'spread' }); }
-  if (chain > 0) { hitParts.push(d === 'nova' ? `sometimes arcs to ${plural(chain, 'more foe')}` : `chains to ${plural(chain, 'more foe')}`); flow.push({ icon: 'm-chain', label: `Chain ${chain}`, kw: 'chain', kind: 'spread' }); }
+  if (chain > 0) { hitParts.push(d === 'nova' ? `sometimes arcs to ${plural(chain, 'more enemy')}` : `chains to ${plural(chain, 'more enemy')}`); flow.push({ icon: 'm-chain', label: `Chain ${chain}`, kw: 'chain', kind: 'spread' }); }
   let payloadClause = '';
   if (s.split > 0 && !inertReason(r, 'split', s)) {
     const total = Array.from({ length: s.splitDepth }, (_, k) => Math.pow(s.split, k + 1)).reduce((a, b) => a + b, 0);
-    hitParts.push(d === 'beam' ? `forks to ${s.split * s.splitDepth} more foes` : d === 'nova' ? `throws ${s.split * 2 * s.splitDepth} shards` : `splits into ${s.split}${s.splitDepth > 1 ? `, and those split again (${total} copies)` : ''}`);
+    hitParts.push(d === 'beam' ? `forks to ${s.split * s.splitDepth} more enemies` : d === 'nova' ? `throws ${s.split * 2 * s.splitDepth} shards` : `splits into ${s.split}${s.splitDepth > 1 ? `, and those split again (${total} copies)` : ''}`);
     flow.push({ icon: 'm-split', label: s.splitDepth > 1 ? `Split ×${s.split}, ${s.splitDepth} deep` : `Split ×${s.split}`, kw: 'split', kind: 'spread' });
     if (s.payload) {
       const names = s.payload.mods.map((m) => MODS[m].name);
@@ -363,7 +363,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
     }
   }
   if (works('return')) { hitParts.push('flies back for a second pass'); flow.push({ icon: 'm-return', label: 'Return', kind: 'spread' }); }
-  if (s.lingering > 0 && !inertReason(r, 'lingering', s)) { hitParts.push(`leaves ${s.lingering}s of ${ELEMENT_ADJ[r.element]} ground`); flow.push({ icon: 'm-lingering', label: `Field ${s.lingering}s`, kw: 'field', kind: 'spread' }); }
+  if (s.lingering > 0 && !inertReason(r, 'lingering', s)) { hitParts.push(`leaves ${s.lingering}s of ${ELEMENT_ADJ[r.element]} ground`); flow.push({ icon: 'm-lingering', label: `Ground ${s.lingering}s`, kw: 'field', kind: 'spread' }); }
   if (hitParts.length) {
     if (n > 1 || d === 'nova' || d === 'arc' || (d === 'beam' && orbit)) clauses.push(`each ${d === 'arc' ? 'zap' : noun} ${joinAnd(hitParts)}`);
     else clauses[0] += ` that ${joinAnd(hitParts)}`;
@@ -373,17 +373,17 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   // 4. extras
   if (works('vortex')) { clauses.push(`every ${s.vortexEvery}th ${d === 'beam' ? 'burst' : noun} becomes a black hole`); flow.push({ icon: 'm-vortex', label: `Every ${s.vortexEvery}th: black hole`, kw: 'blackhole', kind: 'bonus' }); }
   if (works('duplicate')) { clauses.push(d === 'summon' ? 'familiars split in two when they kill' : '25% of shots fire a twin'); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? 'Kill: split' : 'Twin 25%', kw: 'twin', kind: 'bonus' }); }
-  if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every foe in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
+  if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every enemy in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
   if (s.spinup) { clauses.push(`its barrels spin up to ${n1((s.rate * SPIN.max) / SPIN_AVG)} shots/s and spray the crowd, venting after 4s flat out`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kw: 'spin', kind: 'move' }); }
-  if (s.armorPierce > 0) { clauses.push(`ignores ${s.armorPierce > 0.99 ? '' : `${Math.round(s.armorPierce * 100)}% of `}armour${s.eliteCrit > 0 ? ` and crits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}${s.execute > 0 ? `, and hits the badly wounded ×${1 + s.execute}` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
-  if (s.bleed > 0) { clauses.push('hits make foes bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
-  if (s.curse > 0) { clauses.push(`hits curse foes to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
+  if (s.armorPierce > 0) { clauses.push(`ignores ${s.armorPierce > 0.99 ? '' : `${Math.round(s.armorPierce * 100)}% of `}armour${s.eliteCrit > 0 ? ` and critical hits elites ${Math.round(Math.min(0.95, s.crit + s.eliteCrit) * 100)}% of the time` : ''}${s.execute > 0 ? `, and hits the badly wounded ×${1 + s.execute}` : ''}`); flow.push({ icon: 'm-longshot', label: 'Armour pierce', kw: 'armor', kind: 'hit' }); }
+  if (s.bleed > 0) { clauses.push('hits make enemies bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
+  if (s.curse > 0) { clauses.push(`hits curse enemies to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
   if (s.catalystEvery > 0) { clauses.push(`every ${s.catalystEvery}th hit detonates its afflictions`); flow.push({ icon: 'm-catalyst', label: `Every ${s.catalystEvery}th: detonate`, kw: 'detonate', kind: 'bonus' }); }
   if (r.mods.includes('shatter')) { clauses.push('its kills burst into 6 shards'); flow.push({ icon: 'm-shatter', label: 'Kill: 6 shards', kw: 'shatter', kind: 'end' }); }
   if (r.when !== 'none' && !whenInertReason(r)) {
     const w = TRIGGER_WHEN[r.when], x = TRIGGER_WHAT[r.what];
-    const whenTxt: Record<TriggerWhen, string> = { none: '', hit: `on ${Math.round(s.trigger.chance * 100)}% of hits`, kill: 'on every kill', crit: 'on every crit', timer: `every ${s.trigger.cd}s`, shatter: 'when a frozen foe dies' };
-    const whatTxt: Record<TriggerWhat, string> = { recast: 'fires again from there', nova: `casts a ${ELEMENT_ADJ[r.element]} nova`, singularity: 'opens a black hole', meteor: 'drops a meteor', chain: 'lashes lightning through 5 foes', shards: 'bursts a ring of shards' };
+    const whenTxt: Record<TriggerWhen, string> = { none: '', hit: `on ${Math.round(s.trigger.chance * 100)}% of hits`, kill: 'on every kill', crit: 'on every critical hit', timer: `every ${s.trigger.cd}s`, shatter: 'when a frozen enemy dies' };
+    const whatTxt: Record<TriggerWhat, string> = { recast: 'fires again from there', nova: `fires a ${ELEMENT_ADJ[r.element]} nova`, singularity: 'opens a black hole', meteor: 'drops a meteor', chain: 'lashes lightning through 5 enemies', shards: 'bursts a ring of shards' };
     clauses.push(`${whenTxt[r.when]}, ${whatTxt[r.what]}`);
     flow.push({ icon: 'w-' + r.when, label: w.name, kw: 'bonus', kind: 'bonus' });
     flow.push({ icon: 'x-' + r.what, label: x.name, kind: 'bonus' });
@@ -394,9 +394,9 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   return { sentence, flow, stats: s };
 }
 const TARGET_AIM: Record<TargetMode, string> = {
-  first: 'the foe furthest along', last: 'the tail of the horde', strong: 'the healthiest foe', weak: 'the most wounded foe',
-  elite: 'elites and bosses', air: 'flyers', fast: 'the fastest foe', cluster: 'the thickest crowd',
-  fortress: 'whatever is nearest the Heart', afflicted: 'the most afflicted foe', close: 'the nearest foe', carrier: 'foes equipped against your elements',
+  first: 'the enemy furthest along', last: 'the tail of the horde', strong: 'the healthiest enemy', weak: 'the most wounded enemy',
+  elite: 'elites and bosses', air: 'flyers', fast: 'the fastest enemy', cluster: 'the thickest crowd',
+  fortress: 'whatever is nearest the Heart', afflicted: 'the enemy with the most burns, poison and curses', close: 'the nearest enemy', carrier: 'enemies wearing gear against your elements',
 };
 const joinAnd = (xs: string[]) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 
@@ -413,12 +413,12 @@ function elementsInPlay(r: Recipe): Set<ElementId> {
 
 function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
   const L = lensOf(r);
-  out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it routes into the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
-  if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every refracted shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
+  out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it feeds the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
+  if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every bent shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
   out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different modifier earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most modifiers first.`, icon: 'route', kw: 'route' });
-  out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost lens to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
-  r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism Lens: ${why}.`, icon: 'm-' + m, mod: i }); });
-  if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A lens fires no shot of its own. The source tower\'s trigger still fires on every refracted hit.', icon: 'w-' + r.when });
+  out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost Prism to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
+  r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism: ${why}.`, icon: 'm-' + m, mod: i }); });
+  if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A Prism fires no shot of its own. The tower that feeds it keeps its trigger on every bent hit.', icon: 'w-' + r.when });
   return out;
 }
 
@@ -432,13 +432,13 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   // where to build it, then the reactions its elements can set off by themselves
   out.push({ kind: 'hint', title: 'Where to build', text: ELEMENT_GUIDE[r.element].spot, icon: 'e-' + r.element, kw: ELEMENT_GUIDE[r.element].kws[0] });
   const E = elementsInPlay(r), force = s.knockback > 0 || E.has('gravity');
-  if (E.has('fire') && E.has('frost')) out.push({ kind: 'combo', title: 'Steam', text: 'Fire on ice makes fog that wets and slows foes.', icon: 'e-frost', kw: 'steam' });
-  if (E.has('fire') && E.has('poison')) out.push({ kind: 'combo', title: 'Flashfire', text: 'Fire races along infected ground.', icon: 'e-fire', kw: 'flashfire' });
-  if (E.has('frost') && force) out.push({ kind: 'combo', title: 'Shatter', text: 'It freezes foes and breaks them itself.', icon: 'w-shatter', kw: 'shatter' });
+  if (E.has('fire') && E.has('frost')) out.push({ kind: 'combo', title: 'Steam', text: 'Fire on ice makes fog that wets and slows enemies.', icon: 'e-frost', kw: 'steam' });
+  if (E.has('fire') && E.has('poison')) out.push({ kind: 'combo', title: 'Flashfire', text: 'Fire races along poisoned ground.', icon: 'e-fire', kw: 'flashfire' });
+  if (E.has('frost') && force) out.push({ kind: 'combo', title: 'Shatter', text: 'It freezes enemies and breaks them itself.', icon: 'w-shatter', kw: 'shatter' });
   else if (E.has('frost')) out.push({ kind: 'hint', title: 'Needs a hammer', text: 'Pair it with a Siege Orb, Colossus or gravity tower to shatter its statues.', icon: 'w-shatter', kw: 'shatter' });
-  if (E.has('lightning') && E.has('frost')) out.push({ kind: 'combo', title: 'Live Wire', text: 'Chilled foes carry its lightning twice as far.', icon: 'e-lightning', kw: 'livewire' });
-  if (E.has('gravity') && (E.has('fire') || E.has('frost') || E.has('poison'))) out.push({ kind: 'combo', title: 'Grounding', text: 'Gravity drags flyers down onto its burning, icy or infected ground.', icon: 'e-gravity', kw: 'grounding' });
-  if (E.has('lightning') && E.has('gravity')) out.push({ kind: 'combo', title: 'Gauss', text: 'Gravity lifts foes, lightning slams them down for +80%.', icon: 'e-lightning', kw: 'gauss' });
+  if (E.has('lightning') && E.has('frost')) out.push({ kind: 'combo', title: 'Live Wire', text: 'Chilled enemies carry its lightning twice as far.', icon: 'e-lightning', kw: 'livewire' });
+  if (E.has('gravity') && (E.has('fire') || E.has('frost') || E.has('poison'))) out.push({ kind: 'combo', title: 'Grounding', text: 'Gravity drags flyers down onto its burning, icy or poisoned ground.', icon: 'e-gravity', kw: 'grounding' });
+  if (E.has('lightning') && E.has('gravity')) out.push({ kind: 'combo', title: 'Gauss', text: 'Gravity lifts enemies, lightning slams them down for +80%.', icon: 'e-lightning', kw: 'gauss' });
 
   // multipliers
   const works = (m: ModId) => r.mods.includes(m) && !inertReason(r, m, s);
@@ -446,24 +446,24 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   if (s.split && !inertReason(r, 'split', s)) {
     let copies = 0, layer = 1;
     for (let k = 0; k < s.splitDepth; k++) { layer *= s.split; copies += layer; }
-    if (shots > 1 && r.delivery !== 'beam') out.push({ kind: 'mult', title: `${shots} shots × ${copies} copies`, text: `Every shot splits, so one volley throws up to ${shots * (1 + copies)} projectiles.`, icon: 'm-split', kw: 'split' });
+    if (shots > 1 && r.delivery !== 'beam') out.push({ kind: 'mult', title: `${shots} shots × ${copies} copies`, text: `Every shot splits, so one volley throws up to ${shots * (1 + copies)} shots.`, icon: 'm-split', kw: 'split' });
     else if (s.splitDepth > 1) out.push({ kind: 'mult', title: `Split ×${s.split}, ${s.splitDepth} deep`, text: `Copies split again: ${copies} copies from one shot.`, icon: 'm-split', kw: 'split' });
     if (s.payload) out.push({ kind: 'mult', title: 'Payload armed', text: `Copies carry ${s.payload.mods.map((m) => MODS[m].name).join(', ')} at +25%.`, icon: 'm-' + s.payload.mods[0], kw: 'payload' });
     else if (r.delivery !== 'beam') out.push({ kind: 'hint', title: 'Arm the copies', text: 'Modifiers placed after Fracture power the copies at +25%.', icon: 'm-split', kw: 'payload' });
   }
   const chain = s.chain;
-  if (chain > 0 && shots > 1 && (r.delivery === 'bolt' || r.delivery === 'arc' || r.delivery === 'summon')) out.push({ kind: 'mult', title: `${shots} shots × ${chain} jump${chain === 1 ? '' : 's'}`, text: `Every shot chains: up to ${Math.round(targetsPerShot(r, s))} foes per volley.`, icon: 'm-chain', kw: 'chain' });
+  if (chain > 0 && shots > 1 && (r.delivery === 'bolt' || r.delivery === 'arc' || r.delivery === 'summon')) out.push({ kind: 'mult', title: `${shots} shots × ${chain} jump${chain === 1 ? '' : 's'}`, text: `Every shot chains: up to ${Math.round(targetsPerShot(r, s))} enemies per volley.`, icon: 'm-chain', kw: 'chain' });
   const st = netStats(r, compile);
-  if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus casts/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
-  if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen foes it kills throw 6 frost shards.', icon: 'm-shatter', kw: 'shatter' });
-  if (s.catalystEvery > 0 && !(E.has('fire') || E.has('poison') || s.bleed > 0)) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst cashes in burn, venom and bleed. Add Ember, Blight or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
+  if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus effects/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
+  if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen enemies it kills throw 6 frost shards.', icon: 'm-shatter', kw: 'shatter' });
+  if (s.catalystEvery > 0 && !(E.has('fire') || E.has('poison') || s.bleed > 0)) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst needs burn, poison or bleed. Add fire, poison or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.catalystEvery > 0 && s.bleed > 0) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });
   if (s.rail > 0 && s.armorPierce > 0) out.push({ kind: 'combo', title: 'Gauss rifle', text: 'An armour-piercing rail through the whole line.', icon: 'm-rail', kw: 'rail' });
   if (s.bleed > 0 && s.bounce > 0 && r.delivery === 'bolt') out.push({ kind: 'combo', title: 'Red rain', text: 'Every bounce opens a fresh wound: one shot sets a whole crowd bleeding, and they bleed faster the more they run.', icon: 'm-serrated' });
-  if (s.giantslayer > 0 && s.pierce > 0 && s.hitscan) out.push({ kind: 'combo', title: 'Skewer', text: `One round takes ${Math.round(s.giantslayer * 100)}% of the full health of every foe on its line.`, icon: 'm-longshot' });
+  if (s.giantslayer > 0 && s.pierce > 0 && s.hitscan) out.push({ kind: 'combo', title: 'Skewer', text: `One round takes ${Math.round(s.giantslayer * 100)}% of the full health of every enemy on its line.`, icon: 'm-longshot' });
   if (s.spinup && r.mods.includes('longshot')) out.push({ kind: 'hint', title: 'Mixed signals', text: 'Longshot slows the barrels that Spin-Up speeds up; both still work.', icon: 'm-spinup' });
-  if (E.has('arcane') && r.when === 'crit' && !whenInertReason(r)) out.push({ kind: 'combo', title: 'Crit engine', text: `${Math.round(s.crit * 100)}% crit chance feeds On Crit.`, icon: 'e-arcane', kw: 'crit' });
+  if (E.has('arcane') && r.when === 'crit' && !whenInertReason(r)) out.push({ kind: 'combo', title: 'Critical hits feed the trigger', text: `${Math.round(s.crit * 100)}% critical hit chance feeds On Critical Hit.`, icon: 'e-arcane', kw: 'crit' });
 
   // warnings: parts that do nothing here
   r.mods.forEach((m, i) => {
@@ -472,7 +472,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   });
   const wi = whenInertReason(r);
   if (wi) out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: `On ${DELIVERIES[r.delivery].name}: ${wi}.`, icon: 'w-' + r.when });
-  if (r.when === 'shatter' && !E.has('frost')) out.push({ kind: 'warn', title: 'Needs frozen foes', text: 'On Shatter only fires when a frozen foe dies. Add Frost, or freeze them with another tower.', icon: 'w-shatter', kw: 'freeze' });
+  if (r.when === 'shatter' && !E.has('frost')) out.push({ kind: 'warn', title: 'Needs frozen enemies', text: 'On Shatter only fires when a frozen enemy dies. Add Frost, or freeze them with another tower.', icon: 'w-shatter', kw: 'freeze' });
   if (r.mods.filter((m) => m === 'resonator').length && r.mods.length === 1) out.push({ kind: 'hint', title: 'Support tower', text: 'Resonance buffs neighbours; place it among your best towers.', icon: 'm-resonator', kw: 'aura' });
 
   // one step from an evolution
@@ -489,7 +489,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
   for (const m of Object.keys(MODS) as ModId[]) tries.push([{ ...r, mods: [...r.mods, m] }, `Add ${MODS[m].name}`]);
   for (const e of Object.keys(ELEMENTS) as ElementId[]) if (e !== r.element) tries.push([{ ...r, element: e }, `Switch to ${ELEMENTS[e].name}`]);
   for (const w of Object.keys(TRIGGER_WHEN) as TriggerWhen[]) if (w !== 'none' && w !== r.when) tries.push([{ ...r, when: w }, `Trigger ${TRIGGER_WHEN[w].name}`]);
-  for (const x of Object.keys(TRIGGER_WHAT) as TriggerWhat[]) if (x !== r.what) tries.push([{ ...r, what: x, when: r.when === 'none' ? 'kill' : r.when }, `Bonus cast ${TRIGGER_WHAT[x].name}`]);
+  for (const x of Object.keys(TRIGGER_WHAT) as TriggerWhat[]) if (x !== r.what) tries.push([{ ...r, what: x, when: r.when === 'none' ? 'kill' : r.when }, `Bonus effect ${TRIGGER_WHAT[x].name}`]);
   for (const ev of EVOLUTIONS) {
     if (ev.id === 'steam' || ev.id === 'railstorm') continue; // grafts, not forge picks
     const hit = tries.find(([t]) => ev.match(t));
@@ -505,9 +505,9 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     const x = DELIVERIES[id as DeliveryId];
     return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
-  if (cat === 'element') return ({ fire: 'Stops foes', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws foes', poison: 'Spreads · grows', arcane: 'Sends back · crits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
-  if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every crit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];
-  if (cat === 'what') return ({ recast: 'Shoot again', nova: '4m blast', singularity: 'Black hole', meteor: 'Meteor ×3', chain: 'Arc 5 foes', shards: '8 shards' } as Record<TriggerWhat, string>)[id as TriggerWhat];
+  if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
+  if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];
+  if (cat === 'what') return ({ recast: 'Shoot again', nova: '4m blast', singularity: 'Black hole', meteor: 'Meteor ×3', chain: 'Arc 5 enemies', shards: '8 shards' } as Record<TriggerWhat, string>)[id as TriggerWhat];
   const m = id as ModId;
   const r0: Recipe = { ...BASE, delivery: d }, a = plain(r0), b = plain({ ...r0, mods: [m] });
   switch (m) {
@@ -519,18 +519,18 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'return': return 'Flies back';
     case 'orbit': return d === 'beam' ? 'Sweeping beam' : 'Circles tower';
     case 'accelerate': return d === 'beam' ? 'Ramp ×3 faster' : 'Speeds up';
-    case 'homing': return 'Seeks foes';
+    case 'homing': return 'Seeks enemies';
     case 'explosive': return a.aoe ? `Blast ×${n1(b.aoe / a.aoe)}` : `Blast ${n1(b.aoe)}m`;
     case 'growing': return `Grows ×${b.growing}`;
-    case 'overcharge': return `${pct(b.damage / a.damage - 1)} dmg, slower`;
+    case 'overcharge': return `${pct(b.damage / a.damage - 1)} damage, slower`;
     case 'rapid': return `${pct(b.rate / a.rate - 1)} rate, weaker`;
-    case 'giant': return `${pct(b.damage / a.damage - 1)} dmg · knock`;
-    case 'lingering': return `Field ${b.lingering}s`;
+    case 'giant': return `${pct(b.damage / a.damage - 1)} damage · knock`;
+    case 'lingering': return `Ground ${b.lingering}s`;
     case 'duplicate': return d === 'summon' ? 'Pets multiply' : 'Twin 25%';
     case 'shatter': return 'Kill: 6 shards';
-    case 'resonator': return 'Aura +20% dmg';
+    case 'resonator': return 'Aura +20% damage';
     case 'vortex': return `${b.vortexEvery}th shot: hole`;
-    case 'longshot': return `Sniper ×${n1(b.damage / a.damage)} dmg`;
+    case 'longshot': return `Sniper ×${n1(b.damage / a.damage)} damage`;
     case 'rail': return 'Rail line';
     case 'spinup': return `Spin-up ×${n1(b.rate / a.rate)} rate`;
     case 'serrated': return 'Bleed';

@@ -116,10 +116,10 @@ export function lensStatsHTML(g: Game, t: Tower): string {
   const pct = (m: number) => `+${Math.round((m * L.damageMul - 1) * 100)}%`;
   const own = ADJ[t.recipe.element];
   return `<span>Shots become</span><span>${icon('e-' + t.recipe.element)} ${own}</span>
-    <span>Focus</span><span title="Extra damage for every shot that passes through">${pct(L.focus)}</span>
-    <span>Attuned</span><span title="For shots that are already ${own}">${pct(L.attuned)}</span>
+    <span>Extra damage</span><span title="Extra damage for every shot that passes through">${pct(L.focus)}</span>
+    <span>Same element</span><span title="For shots that are already ${own}">${pct(L.attuned)}</span>
     ${L.fan > 1 ? `<span>Fan</span><span title="Each copy carries ${Math.round(FAN_SHARE * 100)}% of the damage">${L.fan} copies</span>` : ''}
-    <span>Circuit DPS</span><span title="Paper DPS of every gun that fires through this Prism">${Math.round(dps).toLocaleString()}</span>
+    <span>Damage per second</span><span title="Damage per second of every gun that fires through this Prism">${Math.round(dps).toLocaleString()}</span>
     <span>Shots bent</span><span>${(t.refracts ?? 0).toLocaleString()}</span>`;
 }
 
@@ -129,5 +129,5 @@ export function circuitHint(g: Game, placing: Recipe | null): string {
   if (placing?.delivery === 'prism' && !prisms.length) return 'A <b>Prism</b> never fires: it <b>bends</b> the shots of nearby guns, gives them its element and hits harder. Place it so the light-lines reach your guns.';
   if (!prisms.length) return '';
   if (!w.towers.some((t) => t.link !== undefined && t.link >= 0)) return 'Your Prism is idle. <b>Drag from a gun to the Prism</b>, or build a gun within reach of it.';
-  return 'Your gun now fires <b>through the Prism</b>, even at foes it could not reach. <b>Drag from any gun to a Prism</b> to change the route.';
+  return 'Your gun now fires <b>through the Prism</b>, even at enemies it could not reach. <b>Drag from any gun to a Prism</b> to change the route.';
 }

@@ -11,7 +11,7 @@ export const towerPic = (r: { delivery: string; element: string; mods?: readonly
 export const foePic = (k: EnemyKind): string => `<i class="fp k-${k}"></i>`;
 
 /** modifiers grouped by the job they do: the forge sorts by it, and the field behind the icon shows it */
-export const JOBS = [['reach', 'Hit more foes'], ['path', 'Bend the shot'], ['area', 'Blast and ground'], ['power', 'Hit harder, faster']] as const;
+export const JOBS = [['reach', 'Hit more enemies'], ['path', 'Bend the shot'], ['area', 'Blast and ground'], ['power', 'Hit harder, faster']] as const;
 export type Job = (typeof JOBS)[number][0];
 export const MOD_JOB: Record<ModId, Job> = {
   split: 'reach', multishot: 'reach', pierce: 'reach', bounce: 'reach', chain: 'reach', duplicate: 'reach',

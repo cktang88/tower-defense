@@ -45,7 +45,7 @@ export function socketRowHTML(g: Game, t: Tower): string {
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
   return `<div class="tp-socks ${n > 4 ? 'two' : n > 3 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
-    <div><small>Runes ${r.mods.length} of ${n}</small><span>${mods}</span></div>${prism ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}<div><small>${n > 3 && n < 5 ? 'Stones' : 'Keystones'}</small><span>${cores}</span></div></div>`;
+    <div><small>Modifiers ${r.mods.length} of ${n}</small><span>${mods}</span></div>${prism ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}<div><small>Keystones</small><span>${cores}</span></div></div>`;
 }
 
 const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && g.run.phase === 'build' && g.run.wave === u.wave && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was, at no cost">Undo, ${coin(u.paid)} back</button>` : ''; };

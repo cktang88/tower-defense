@@ -153,7 +153,7 @@ export const LAYOUTS: LayoutDef[] = [
   },
   {
     name: 'The Funnel',
-    blurb: 'Three bridges, then the hosts pour into one twisting trunk: splash damage paradise, but nothing else stops them.',
+    blurb: 'Three bridges, then the hosts pour into one twisting trunk: blasts are at their best here, but nothing else stops them.',
     jitter: 0.8, hpMul: 1.1,
     roads: [
       [[-90, 92], [-66, 74], [-52, 56], [-46, 40], [-44, 16], [-42, -8], [-26, -14], [-6, -16], [14, -22], [22, -32], [8, -40], ...GATE],

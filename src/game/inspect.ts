@@ -86,13 +86,13 @@ export const AFFIX_ICON: Record<number, string> = {
   1: 'c-champion', 2: 'c-shielded', 4: 'c-vampiric', 8: 'c-splitter', 16: 'c-hasted', 32: 'c-frozenSoul', 64: 'c-teleporter', 128: 'c-molten',
 };
 export const AFFIX_TEXT: Record<number, string> = {
-  1: 'Triple health, half again the armour, twice the toll at the gate.',
-  2: 'A ward worth a quarter of its health, renewed every few seconds.',
-  4: 'Heals 10% of a fallen ally’s health when they die beside it.',
+  1: 'Three times the health, half as much armour again, and it costs twice the lives at the gate.',
+  2: 'A ward soaks damage worth a quarter of its health, and comes back every few seconds.',
+  4: 'Heals when an enemy dies beside it, by 10% of that enemy’s health.',
   8: 'Bursts into four goblins when it dies.',
   16: 'Moves 60% faster.',
   32: 'Cannot be chilled, slowed or frozen.',
-  64: 'Blinks nine metres up the road every few seconds.',
+  64: 'Jumps 9m along the road every few seconds.',
   128: 'Bursts into flame when it dies.',
 };
 
@@ -112,26 +112,26 @@ export function statuses(w: World, i: number): Status[] {
   const out: Status[] = [];
   const fx = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
   if (w.eBurn[i] > 0) out.push({ id: 'burn', name: 'Burning', icon: 'e-fire', t: w.eBurn[i], detail: `${fx(w.eBurnDps[i])}/s`, tone: 'good' });
-  if (w.ePoisonT[i] > 0 && w.ePoison[i] > 0) out.push({ id: 'poison', name: 'Envenomed', icon: 'e-poison', t: w.ePoisonT[i], detail: `${fx(w.ePoison[i])}/s`, tone: 'good' });
-  if (w.eFrozen[i] > 0) out.push({ id: 'frozen', name: 'Frozen', icon: 'w-shatter', t: w.eFrozen[i], detail: w.eStatue[i] ? 'blocks the road' : '+50% dmg', tone: 'good' });
-  else if (w.eChill[i] > 0.05) out.push({ id: 'chill', name: 'Chilled', icon: 'e-frost', t: w.eChill[i] / 0.7, detail: `-${Math.round(Math.min(0.65, w.eChill[i] * 0.13) * 100)}% speed`, tone: 'good' });
+  if (w.ePoisonT[i] > 0 && w.ePoison[i] > 0) out.push({ id: 'poison', name: 'Poisoned', icon: 'e-poison', t: w.ePoisonT[i], detail: `${fx(w.ePoison[i])}/s`, tone: 'good' });
+  if (w.eFrozen[i] > 0) out.push({ id: 'frozen', name: 'Frozen', icon: 'w-shatter', t: w.eFrozen[i], detail: w.eStatue[i] ? 'blocks the road' : '+50% damage', tone: 'good' });
+  else if (w.eChill[i] > 0.05) out.push({ id: 'chill', name: 'Chilled', icon: 'e-frost', t: w.eChill[i] / 0.7, detail: `−${Math.round(Math.min(0.65, w.eChill[i] * 0.13) * 100)}% speed`, tone: 'good' });
   if (w.eStun[i] > 0) out.push({ id: 'stun', name: 'Stunned', icon: 'e-lightning', t: w.eStun[i], detail: 'cannot move', tone: 'good' });
   else if (w.eShock[i] > 0) out.push({ id: 'shock', name: 'Shocked', icon: 'e-lightning', t: w.eShock[i], detail: 'jolted', tone: 'good' });
-  if (w.eVuln[i] > 0) out.push({ id: 'vuln', name: 'Vulnerable', icon: 'target', t: w.eVuln[i], detail: '+30% dmg', tone: 'good' });
+  if (w.eVuln[i] > 0) out.push({ id: 'vuln', name: 'Vulnerable', icon: 'target', t: w.eVuln[i], detail: '+30% damage', tone: 'good' });
   if (w.eGrav[i] > 0) out.push({ id: 'grav', name: 'Gravity-bound', icon: 'e-gravity', t: w.eGrav[i], detail: 'pulled', tone: 'good' });
   if (w.eHeld[i] > 0) out.push({ id: 'held', name: 'Held', icon: 'x-singularity', t: 0, detail: `${fx(w.eHeld[i])}s pinned`, tone: 'good' });
-  if (w.eAir[i]) out.push({ id: 'air', name: 'Airborne', icon: 'm-giant', t: 0, detail: '+25% dmg', tone: 'good' });
+  if (w.eAir[i]) out.push({ id: 'air', name: 'Airborne', icon: 'm-giant', t: 0, detail: '+25% damage', tone: 'good' });
   if (w.eGoldMul[i] > 1.01) out.push({ id: 'gilt', name: 'Gilded', icon: 'e-gold', t: 0, detail: `×${w.eGoldMul[i].toFixed(1)} bounty`, tone: 'good' });
-  if (w.eStatue[i]) out.push({ id: 'statue', name: 'Entombed', icon: 'w-shatter', t: w.eFrozen[i], detail: `ice holds ${fx(w.eIce[i])}`, tone: 'good' });
-  if (w.eWet[i] > 0) out.push({ id: 'wet', name: 'Wet', icon: 'e-frost', t: w.eWet[i], detail: 'conducts', tone: 'good' });
-  if (w.eGround[i] > 0) out.push({ id: 'grounded', name: 'Grounded', icon: 'e-gravity', t: w.eGround[i], detail: 'walks', tone: 'good' });
+  if (w.eStatue[i]) out.push({ id: 'statue', name: 'Statue', icon: 'w-shatter', t: w.eFrozen[i], detail: `ice holds ${fx(w.eIce[i])}`, tone: 'good' });
+  if (w.eWet[i] > 0) out.push({ id: 'wet', name: 'Wet', icon: 'e-frost', t: w.eWet[i], detail: 'lightning jumps further', tone: 'good' });
+  if (w.eGround[i] > 0) out.push({ id: 'grounded', name: 'Grounded', icon: 'e-gravity', t: w.eGround[i], detail: 'cannot fly', tone: 'good' });
   if (w.eRewound[i]) out.push({ id: 'rewound', name: 'Rewound', icon: 'e-arcane', t: 0, detail: 'once only', tone: 'bad' });
   if (w.eCarry[i] > 0) out.push({ id: 'loot', name: 'Looter', icon: 'gold', t: 0, detail: `carries ${fx(w.eCarry[i])}`, tone: 'bad' });
   if (w.eFury[i] > 0) out.push({ id: 'fury', name: 'Furious', icon: 'warning', t: w.eFury[i], detail: 'cannot be delayed', tone: 'bad' });
   const T = TRAIT_BY_ID[w.eTrait[i]];
   if (T) { out.push({ id: 'trait', name: T.name, icon: 'warning', t: 0, detail: T.text, tone: 'bad' }); }
   if (w.eShield[i] > 0) out.push({ id: 'ward', name: 'Warded', icon: 'shield', t: 0, detail: `${Math.round(w.eShield[i])} ward`, tone: 'bad' });
-  if (w.eBuried[i]) out.push({ id: 'buried', name: 'Burrowed', icon: 'warning', t: 0, detail: 'untargetable', tone: 'bad' });
+  if (w.eBuried[i]) out.push({ id: 'buried', name: 'Burrowed', icon: 'warning', t: 0, detail: 'cannot be hit', tone: 'bad' });
   return out;
 }
 

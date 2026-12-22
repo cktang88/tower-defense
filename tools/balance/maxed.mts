@@ -55,7 +55,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (mode === 'steps') {
     console.log('step'.padEnd(46), 'one'.padStart(7), ''.padStart(7), 'crowd'.padStart(8));
     const mods: ModId[] = [], b: Build = { r: R({ element: 'frost' }), level: 1 };
-    let was = row('Gatling Rune, frost (the plainest)', b);
+    let was = row('Gatling, frost (the plainest)', b);
     b.r = R({}); was = row('+ gravity instead', b, was);
     for (const m of (process.argv[3] ?? 'spinup,rail,rapid,rapid,rapid,pierce,multishot').split(',') as ModId[]) { mods.push(m); b.r = R({ mods: [...mods] }); was = row(`+ ${m}`, b, was); }
     for (const l of [4, 7, 10]) { b.level = l; was = row(`level ${l}`, b, was); }

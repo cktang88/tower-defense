@@ -137,7 +137,7 @@ test('advice: idle, resisted and knocked-out towers get a reason; helpers are ne
   c[row(3) + COL.busy] = 40; c[row(3) + COL.down] = 50;
   c[row(4)] = 30; c[row(4) + COL.slowed] = 400; c[row(0) + COL.kills] = 500;
   const rep = reportOf(w.led.info, w.led.live(1, w.towers)), of = (k: number) => rep.rows.find((r) => r.id === T[k].id)!;
-  assert.match(adviceFor(of(1), rep).text, /^Idle 80%/); assert.match(adviceFor(of(2), rep, ['fire', 'frost']).text, /Wet-hide.*try frost/); assert.match(adviceFor(of(3), rep).text, /Out of action for 50%/);
+  assert.match(adviceFor(of(1), rep).text, /^Idle 80%/); assert.match(adviceFor(of(2), rep, ['fire', 'frost']).text, /Wet hide.*try frost/); assert.match(adviceFor(of(3), rep).text, /Out of action for 50%/);
   assert.equal(adviceFor(of(4), rep).bad, false);
   const h = headline(rep); assert.equal(h.best!.id, T[0].id); assert.equal(h.tip!.tower.id, T[1].id);
   const gs = groupsOf(rep, [R('cannon', 'fire')]); assert.equal(gs[0].rows.length, 2); assert.equal(gs[0].slot, 0); assert.equal(gs.length, 5);

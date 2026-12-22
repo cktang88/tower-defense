@@ -19,3 +19,5 @@
 .wt.many .wt-h { font-size: 16px; } .wt.many .wt-h .gi { width: 20px; height: 20px; } .wt.many .one { font-size: 15px; }
 @keyframes wt-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .wt { animation: none; } }
+/* notices let clicks through to the battlefield, except on their underlined words */
+.toast .gl, #tutorial .gl { pointer-events: auto; }

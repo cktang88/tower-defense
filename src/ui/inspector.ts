@@ -11,6 +11,7 @@ import { prog, noteInspected } from '../game/meta';
 import { KIND_ICON, showHomeland, homelandThumb } from './homeland';
 export { showHomeland, hideHomeland, homelandOpen } from './homeland';
 import { saveMeta } from '../game/run';
+import { gloss, glossed } from './glossary';
 import {
   affixTitles, AFFIX_ICON, AFFIX_TEXT, resistances, statuses, vitals, damageTaken, kin, bossPhases, visualSize,
 } from '../game/inspect';
@@ -19,7 +20,7 @@ const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + c
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
 const pct = (f: number) => `${Math.round(f * 100)}%`;
-const EL_NAME: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Storm', gravity: 'Gravity', poison: 'Venom', arcane: 'Arcane', gold: 'Gold' };
+const EL_NAME: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Poison', arcane: 'Arcane', gold: 'Gold' };
 const plural = (n: string) => (n.endsWith('y') ? n.slice(0, -1) + 'ies' : n + 's');
 
 export type InspectTab = 'wounds' | 'defences' | 'kin' | 'lore';
@@ -251,9 +252,9 @@ export class Inspector {
         <div class="insp-fallback">${icon(KIND_ICON[kind])}</div>
         <div class="insp-vitals">
           <span title="Ground speed (chill and stuns apply)">${icon('speed')}<b data-n="speed"></b></span>
-          <span title="Heart integrity it costs if it reaches the gate">${icon('heart')}<b data-n="threat"></b></span>
+          <span title="Lives it costs if it reaches the gate">${icon('heart')}<b data-n="threat"></b></span>
           <span title="Gold bounty when slain">${icon('gold')}<b data-n="gold"></b></span>
-          <span title="Flat armour: shaved off every direct hit (at least 20% always lands)">${icon('armour')}<b data-n="armour"></b></span>
+          <span title="Armour: taken off every direct hit (at least 20% always lands)">${icon('armour')}<b data-n="armour"></b></span>
         </div>
         <div class="insp-status" data-n="status"></div>
         ${this.fallen ? `<div class="insp-slain">${this.w.watch.leaked ? 'Breached' : 'Slain'}</div>` : ''}
@@ -290,7 +291,7 @@ export class Inspector {
   }
 
   private towerName(id: number): string {
-    if (id <= 0) return id === 0 ? 'Cataclysms and the golem' : 'Nothing yet';
+    if (id <= 0) return id === 0 ? 'Your spells and the golem' : 'Nothing yet';
     const t = this.w.towerById(id);
     if (!t) return 'A tower since sold';
     return `${EL_NAME[t.recipe.element]} ${DELIVERIES[t.recipe.delivery]?.name ?? t.recipe.delivery} <small>#${t.id}</small>`;
@@ -306,7 +307,7 @@ export class Inspector {
     const max = alive ? w.eMaxHp[i] : 0;
     let out = '';
     if (!alive && W) {
-      const how = W.leaked ? `It reached the Heart and tore away <b>${W.leaked}</b> integrity.`
+      const how = W.leaked ? `It reached the Heart and cost you <b>${W.leaked}</b> ${W.leaked === 1 ? 'life' : 'lives'}.`
         : W.fell ? 'It fell into the chasm. Gravity sends its regards.'
           : `Slain by <b>${this.towerName(W.killedBy)}</b>${W.killEl ? ` with ${icon('e-' + W.killEl)}${EL_NAME[W.killEl as ElementId]}` : ''}.`;
       out += `<p class="insp-epitaph">${how}</p>`;
@@ -339,15 +340,15 @@ export class Inspector {
       return `<div class="ires ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.el === 'arcane' ? '—' : pct(r.total)}</b>${ad}</div>`;
     }).join('');
     const notes: string[] = [];
-    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: shaved off every direct hit; damage over time ignores it, and at least a fifth of any hit lands.`);
+    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: taken off every direct hit. Burn, poison and bleed ignore it, and at least a fifth of any hit always lands.`);
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
-    if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: untargetable while underground.`);
+    if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);
     if (d.mass >= 6) notes.push(`${icon('e-gravity')} <b>Massive</b>: too heavy to be lifted or thrown.`);
     if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: cannot be chilled or frozen.`);
     for (const bit of Object.values(AFFIX)) if (w.eAffix[i] & bit && bit !== AFFIX.frozenSoul) notes.push(`${icon(AFFIX_ICON[bit])} <b>${esc(affixTitles(bit)[0])}</b>: ${esc(AFFIX_TEXT[bit])}`);
-    const adapt = res.some((r) => r.adapt > 0.001) ? '<p class="insp-note">Highlighted bonuses are <b>adaptive</b>: the horde hardens against whatever you leaned on last wave.</p>' : '';
-    return `<div class="insp-res">${grid}</div>${adapt}<div class="insp-notes">${notes.map((n) => `<div>${n}</div>`).join('')}</div>`;
+    const adapt = res.some((r) => r.adapt > 0.001) ? '<p class="insp-note">Highlighted bonuses are <b>adaptive</b>: the horde grows resistant to the elements you used most last wave.</p>' : '';
+    return `<div class="insp-res">${grid}</div>${adapt}<div class="insp-notes">${notes.map((n) => `<div>${gloss(n)}</div>`).join('')}</div>`;
   }
 
   private kinHTML(): string {
@@ -377,7 +378,7 @@ function loreHTML(kind: EnemyKind, lifetime: number, thisRun: number): string {
   const next = steps.find((s) => s > total);
   return `<p class="lore insp-line">${esc(L.line)}</p>
     <p class="insp-entry">${esc(L.entry)}</p>
-    ${rank >= 2 ? `<p class="insp-counsel">${icon('spec')} <b>Counsel:</b> ${esc(L.counsel)}</p>` : `<p class="insp-counsel sealed">${icon('lock')} Counsel unlocks after ${steps[1].toLocaleString()} kills of its kind.</p>`}
+    ${rank >= 2 ? `<p class="insp-counsel">${icon('spec')} <b>Counsel:</b> ${glossed(L.counsel)}</p>` : `<p class="insp-counsel sealed">${icon('lock')} Counsel unlocks after ${steps[1].toLocaleString()} kills of its kind.</p>`}
     <div class="insp-kills">${icon('skull')} Slain: <b>${total.toLocaleString()}</b> <small>(${thisRun.toLocaleString()} this run)</small>${next ? ` · next rank at ${next.toLocaleString()}` : ' · <b>Mastered</b>'}</div>
     <button class="insp-home" data-ia="homeland" style="--hc:${H.color};--art:${homelandThumb(H.id)}">${icon('h-' + H.id)}<span><small>Homeland</small><b>${esc(H.name)}</b></span>${icon('next')}</button>`;
 }
@@ -392,13 +393,13 @@ export function bestiaryHTML(game: Game): string {
       const t = ENEMY_TYPES.findIndex((d) => d.kind === k), d = ENEMY_TYPES[t], L = LORE[k];
       const n = (p.bestiary[t] ?? 0) + (game.world?.killsByType?.[t] ?? 0);
       const rank = bestiaryRank(k, n);
-      if (rank === 0 && !p.inspected.includes(t)) return `<div class="codex-item unknown"><b>${icon('lock')} Unknown foe</b><br><small>Slay one to learn its name.</small></div>`;
+      if (rank === 0 && !p.inspected.includes(t)) return `<div class="codex-item unknown"><b>${icon('lock')} Unknown enemy</b><br><small>Slay one to learn its name.</small></div>`;
       const res = Object.entries(d.resist).map(([e, v]) => `${icon('e-' + e)}${pct(v ?? 0)}`).join(' ') || 'no resistances';
       return `<div class="codex-item best"><b>${icon(KIND_ICON[k])} ${esc(d.name)}</b> <small>${esc(L.title)}</small>
         <div class="lore">${esc(L.line)}</div>
         ${rank >= 1 ? `<div>${esc(L.entry)}</div>` : ''}
         <small>${d.hp} hp · ${d.speed} m/s · armour ${d.armor} · ${res}${d.flying ? ' · flying' : ''}${d.burrows ? ' · burrows' : ''}</small>
-        ${rank >= 2 ? `<div class="best-counsel">${icon('spec')} ${esc(L.counsel)}</div>` : ''}
+        ${rank >= 2 ? `<div class="best-counsel">${icon('spec')} ${glossed(L.counsel)}</div>` : ''}
         <small class="best-kills">${icon('skull')} ${n.toLocaleString()} slain · ${['Unseen', ...BESTIARY_RANKS.map((r) => r.name)][rank]}</small></div>`;
     }).join('');
     return `<div class="best-home" style="--hc:${H.color}"><button class="best-head" style="--art:${homelandThumb(h)}" data-act="homeland" data-arg="${h}">${icon('h-' + h)}<b>${esc(H.name)}</b><small>${visited ? 'Visit again' : 'Visit'} ${icon('next')}</small></button>${entries}</div>`;
