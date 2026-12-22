@@ -191,7 +191,8 @@ export class UI {
         <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">${icon('pause')}</button>
         ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" title="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
         <button class="tog" data-act="menu" title="Menu (Esc)">${icon('menu')}</button>
-      </div>`, { gold: fmt(w.gold), foes: fmt(w.aliveCount + w.spawnQueue.length) });
+        <span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>
+      </div>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '', gold: fmt(w.gold), foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} foes</span>` : '').join('');
