@@ -32,28 +32,28 @@ export const PLANS: Plan[] = [
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'multishot', 'overcharge', 'hex'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 5, max: 6 },
       { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex', 'explosive', 'growing'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 2, max: 3 },
       { id: 'lance', d: 'bolt', e: ['lightning'], mods: ['longshot', 'overcharge', 'pierce', 'rail', 'homing'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 2, max: 3, target: 'elite' },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['conduit', 'gambler', 'glacier'], relics: ['conductor', 'eye', 'leyline'] },
   { id: 'shatter', what: 'Frost turns the horde into statues that store every blow; heavy blasts break them, and each one bursts.',
     roles: [
       { id: 'breaker', d: 'cannon', e: ['lightning', 'arcane', 'gravity'], mods: ['explosive', 'giant', 'overcharge', 'split', 'explosive', 'growing'], specs: ['heavyshot', 'ruin', 'siegebreaker'], where: 'gun', share: 5, max: 6 },
       { id: 'cold', d: 'arc', e: ['frost'], mods: ['multishot', 'chain', 'rapid', 'multishot', 'chain', 'hex'], specs: ['overvolt', 'conductor', 'thunderhead'], where: 'hold', share: 3, max: 3 },
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 1.5, max: 2 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['glacier', 'gambler', 'farsight'], relics: ['shatterglass', 'chainreaction'] },
   { id: 'hunters', what: 'Coils curse everything they touch; snipers shoot the cursed, the strongest first; orbs clear the crowd.',
     roles: [
       { id: 'mark', d: 'arc', e: ['lightning', 'frost'], mods: ['hex', 'multishot', 'chain', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
       { id: 'sniper', d: 'bolt', e: ['arcane', 'lightning'], mods: ['longshot', 'overcharge', 'rail', 'pierce', 'overcharge', 'homing'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 3, max: 5, target: 'elite' },
       { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
   { id: 'wildfire', what: 'Walls stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
     roles: [
       { id: 'fire', d: 'cannon', e: ['fire'], mods: ['lingering', 'explosive', 'split', 'growing', 'explosive', 'catalyst'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 5, max: 5 },
       { id: 'stream', d: 'bolt', e: ['fire'], mods: ['rapid', 'spinup', 'serrated', 'pierce', 'catalyst', 'multishot'], specs: ['beltfed', 'ruin', 'steelstorm'], where: 'gun', share: 2, max: 3 },
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['pyreheart', 'gambler', 'overdrive'], relics: ['pyre', 'chainreaction'] },
   { id: 'lenses', what: 'Guns fire through Prisms: a first one full of modifiers, a second of the other element.',
     roles: [
@@ -61,35 +61,35 @@ export const PLANS: Plan[] = [
       { id: 'glass', d: 'prism', e: ['lightning'], mods: ['explosive', 'chain', 'multishot', 'overcharge', 'split', 'hex'], specs: ['longfocus', 'choir', 'whitelight'], where: 'feed', share: 2.5, max: 2 },
       { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 1.5, max: 2 },
       { id: 'coil', d: 'arc', e: ['frost'], mods: ['multishot', 'chain', 'rapid', 'hex'], specs: ['overvolt', 'conductor', 'thunderhead'], where: 'hold', share: 1, max: 1 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['lenslaw', 'overdrive', 'gambler'], relics: ['clockwork', 'eye'] },
   { id: 'plague', what: 'Poison set early on a long road grows as it walks; fire waits further down and burns what is infected; lightning for the undead.',
     roles: [
       { id: 'infect', d: 'arc', e: ['poison'], mods: ['multishot', 'chain', 'serrated', 'hex', 'rapid', 'multishot'], specs: ['overvolt', 'ruin', 'thunderhead'], where: 'far', share: 3, max: 3 },
       { id: 'fire', d: 'cannon', e: ['fire'], mods: ['explosive', 'catalyst', 'split', 'lingering', 'explosive'], specs: ['heavyshot', 'ruin', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 4 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['conduit', 'gambler', 'pyreheart'], relics: ['plague', 'conductor'] },
   { id: 'rift', what: 'Gravity throws the horde back into the crowd and over the edge; mines and orbs wait where it lands.',
     roles: [
       { id: 'throw', d: 'cannon', e: ['gravity', 'frost'], mods: ['explosive', 'giant', 'rapid', 'split', 'vortex'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 4, max: 4 },
       { id: 'mines', d: 'mine', e: ['fire', 'lightning'], mods: ['explosive', 'split', 'rapid', 'overcharge', 'explosive'], specs: ['shapedcharge', 'clustermine', 'minefield'], where: 'hold', share: 2, max: 3 },
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['gambler', 'horizon', 'conduit'], relics: ['horizon', 'chainreaction'] },
   { id: 'chainreaction', what: 'Every kill sets off a blast that kills again: crowds go up like powder, a sniper takes what does not.',
     roles: [
       { id: 'spark', d: 'arc', e: ['lightning', 'fire'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'overcharge'], specs: ['barrage', 'conductor', 'apotheosis'], where: 'gun', share: 4, max: 5, when: 'kill', what: 'nova' },
       { id: 'powder', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4, when: 'kill', what: 'nova' },
       { id: 'lance', d: 'bolt', e: ['frost', 'lightning'], mods: ['longshot', 'overcharge', 'pierce', 'rail'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 2, max: 3, target: 'elite' },
-      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+      { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['echo', 'gambler', 'regress'], relics: ['recursion', 'chainreaction'] },
 ];
 
 /** plans that ought to fail, and where: played only to show that they do */
 export const BAD: Plan[] = [
   { id: 'allcrowd', what: 'Livewire, shatter and gravity at their best and nothing that hurts one big enemy: should end at a boss.',
-    roles: PLANS.filter((p) => p.id === 'livewire' || p.id === 'shatter').flatMap((p) => p.roles).filter((r, k, all) => r.d !== 'beam' && r.d !== 'bolt' && all.findIndex((q) => q.d === r.d && q.e[0] === r.e[0]) === k), keystones: ['conduit', 'glacier'], relics: ['conductor', 'shatterglass'] },
+    roles: PLANS.filter((p) => p.id === 'livewire' || p.id === 'shatter').flatMap((p) => p.roles).filter((r, k, all) => r.d !== 'beam' && r.d !== 'bolt' && r.d !== 'harpoon' && all.findIndex((q) => q.d === r.d && q.e[0] === r.e[0]) === k), keystones: ['conduit', 'glacier'], relics: ['conductor', 'shatterglass'] },
   { id: 'clash', fixed: true, what: 'Fire melts the ice the frost needs, the paths feed on what the runes never make.',
     roles: [
       { id: 'cold', d: 'cannon', e: ['frost'], mods: ['rapid', 'rapid', 'rapid'], specs: ['barrage', 'tempest', 'siegebreaker'], where: 'gun', share: 1, max: 6 },
