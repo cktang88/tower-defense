@@ -90,7 +90,7 @@ On WebGL2 the count and text are the same (32, 1.7 MB) and writing fell from 28 
 Keeping what three generates between visits was looked at and dropped: what it caches holds live buffers and textures, and depends on the browser and card. Browsers may keep compiled shaders themselves.
 
 ## Limits
-- Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later.
+- Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later. rollshade's 39 spells and three elements the game never casts are cut at build time (`tools/rollshade-trim.mjs`); a new spell or element must be added to its lists, and a test says so.
 - Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
 
 ## Tools

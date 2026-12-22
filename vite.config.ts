@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { execSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
+import { trimRollshade } from './tools/rollshade-trim.mjs';
 
 // Inline lygia's `#include "…"` directives so GLSL chunks can be imported as strings:
 //   import snoise from 'lygia/generative/snoise.glsl';
@@ -22,6 +23,9 @@ function lygiaInclude(): Plugin {
     },
   };
 }
+
+/** leaves rollshade's unused spells out of the download */
+const rollshadeTrim = (): Plugin => ({ name: 'rollshade-trim', apply: 'build', transform: (code, id) => (/rollshade[\\/]index\.js$/.test(id.split('?')[0]) ? { code: trimRollshade(code), map: null } : null) });
 
 // The loading screen counts the game's code as it downloads: the page is told each file's size (src/boot.ts, window.__code).
 // Over the goal the build only warns (on GitHub as a note on the run): a few kB too many must never hold back a fix. Far over it, something went into the first download by mistake, and the build stops.
@@ -52,7 +56,7 @@ const versionFile = (): Plugin => ({ name: 'version-file', generateBundle() { th
 export default defineConfig(({ command }) => ({
   base: './',
   define: command === 'build' ? { __BUILD__: JSON.stringify(BUILD) } : {},
-  plugins: [lygiaInclude(), codeSizes(), versionFile()],
+  plugins: [lygiaInclude(), rollshadeTrim(), codeSizes(), versionFile()],
   server: { host: true },
   build: {
     target: 'es2022', chunkSizeWarningLimit: 2000,

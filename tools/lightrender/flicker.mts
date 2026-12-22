@@ -1,0 +1,95 @@
+// How much does the picture shimmer when the camera creeps? The real engine and battlefield in plain Node.
+//   node --import tsx tools/lightrender/flicker.mts [views=62,120,150/0.4] [out-prefix]
+// A 1080p view (a W x H part of it is drawn) is moved by fractions of a pixel. Each picture is lightly blurred, moved back and compared:
+// whatever still changes is shimmer. Printed per kind of thing: mean and worst-twentieth change, in steps of 0..255.
+// A perfectly smoothed picture gives about 0.3. W=960 H=540  Q=high|ultra|low  LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  FOES=400
+// STEPS=5  LIST=1 names what is in the scene  OFF=x,y the part that is drawn (0..1)  Q_URL='...' the page's own switches  SAY=1
+// MASKS=dir keeps which pixels belong to which kind of thing between runs (fewer pictures to draw, and the same pixels compared before and after)
+// <out>-<view>.png: the picture; <out>-<view>-shimmer.png: the change x8.
+import { installGlobals, fakeCanvas } from './env.mts';
+import { PNG } from 'pngjs';
+import fs from 'node:fs';
+const W = Number(process.env.W ?? 960), H = Number(process.env.H ?? 540), FW = 1920, FH = 1080, [views = '62,120,150/0.4', out] = process.argv.slice(2);
+installGlobals(); const g = globalThis as any;
+const say = (s: string) => { if (process.env.SAY) console.error(`[${(performance.now() / 1000).toFixed(0)} s] ${s}`); };
+{
+  const ctx2d = new Proxy({}, { get: (o: any, k) => (k in o ? o[k] : () => ({ width: 0 })), set: (o: any, k, v) => { o[k] = v; return true; } });
+  const mk = () => ({ ...fakeCanvas(W, H), style: {}, getContext: (k: string) => (k === '2d' ? ctx2d : null), appendChild() {}, remove() {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }) });
+  g.document.createElement = mk; g.document.createElementNS = mk; g.document.body = mk(); g.getComputedStyle = () => ({ position: 'relative' });
+  g.location = { search: `?${process.env.Q_URL ?? ''}`, href: 'http://localhost/' }; g.innerWidth = W; g.innerHeight = H; g.devicePixelRatio = 1;
+}
+const biome = (process.env.LR_BIOME ??= 'barrows') as 'barrows', FOES = Number(process.env.FOES ?? 400);
+let rs = 7; Math.random = () => ((rs = (rs * 16807) % 2147483647) / 2147483647); // the same picture every time
+const THREE: any = await import('three/webgpu'), { createEngine } = await import('../../src/render/engine.ts'), { heightAt, FORTRESS, canBuild } = await import('../../src/sim/map.ts');
+const { buildFortress, TowerRenderer } = await import('../../src/render/structures/index.ts'); await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE);
+const engine: any = await createEngine(g.document.body, process.env.Q ?? 'high'), { renderer, scene, camera } = engine;
+Object.defineProperty(renderer.domElement, 'height', { get: () => FH, set() {} }); // shapes are chosen as in the whole window
+const { env, map } = await ((await import('./examples/environment.mts')).default as any)(THREE, engine);
+const fortress = buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z); scene.add(fortress.group); engine.setWorld(map, biome);
+say('battlefield');
+const { RECIPES } = await import('../perf/stage.mts'), { World } = await import('../../src/sim/world.ts'), { ENEMY_TYPES } = await import('../../src/sim/enemies.ts'), { HordeRenderer } = await import('../../src/render/horde/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
+const w: any = new World(map, 3), kinds = ['goblin', 'skeleton', 'goblin', 'orc', 'skeleton', 'goblin', 'shaman', 'skeleton', 'orc', 'imp', 'goblin', 'ogre'];
+w.lives = w.maxLives = 1e9; let placed = 0;
+for (const off of [7, -7]) for (const p of map.paths) for (let k = 4; k < p.pts.length / 2 && placed < 24; k += 9) { const x = p.pts[k * 2] + off, z = p.pts[k * 2 + 1] + off * 0.5; if (canBuild(map, x, z) && w.towers.every((o: any) => Math.hypot(o.x - x, o.z - z) > 6)) { const o = w.placeTower(RECIPES[placed % RECIPES.length], x, z); if (o) { o.level = 8; placed++; } } }
+for (let i = 0; i < FOES; i++) { const n = i % map.paths.length; w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === kinds[(i * 5 + n) % kinds.length]), n, 0, 40, map.paths[n].length * (0.1 + 0.85 * ((i * 0.618034) % 1))); }
+const horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome);
+const towers: any = new TowerRenderer(engine); let t = 10;
+for (let i = 0; i < 30; i++) { t += 1 / 40; horde.update(w, 1 / 40, t); towers.sync(w.towers, 1 / 40, t); }
+say('foes and towers');
+for (const v of engine.fx?.post?.waveData ?? []) v.w = 0;
+if (process.env.LIST) { const seen = new Map<string, number>(); scene.traverse((o: any) => { if (o.isMesh) { let p = o, s = ''; while (p && p !== scene) { s = `${p.name || p.type}/${s}`; p = p.parent; } s = s.replace(/\d+/g, '#'); seen.set(s, (seen.get(s) ?? 0) + 1); } }); for (const [s, n] of seen) console.log(n, s); }
+
+const [tx, tz] = (process.env.LR_TARGET ?? '0,5').split(',').map(Number), ty = Math.max(0, heightAt(map, tx, tz)), [offX, offY] = (process.env.OFF ?? '0.5,0.5').split(',').map(Number);
+camera.aspect = FW / FH;
+const look = (d: number, p = 0.98, yaw = 0) => { camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); env.update(0.016, 4); fortress.update(0, 4, 1); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); };
+const move = (dx: number, dy: number) => { camera.setViewOffset(FW, FH, (FW - W) * offX + dx, (FH - H) * offY + dy, W, H); camera.updateProjectionMatrix(); };
+const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType }); renderer.setRenderTarget(rt);
+const shot = async (n = 1) => {
+  let px: any; for (let i = 0; i < n; i++) { engine.render(); px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); }
+  const row = px.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256, o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(px.subarray(y * row, y * row + W * 4), y * W * 4); return o;
+};
+const save = (name: string, f: (i: number) => [number, number, number]) => { const im = new PNG({ width: W, height: H }); for (let i = 0; i < W * H; i++) { const c = f(i); im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; } fs.writeFileSync(`${out}-${name}.png`, PNG.sync.write(im)); };
+/** brightness as shown, smoothed 1-2-1 both ways */
+const soft = (o: Uint8Array): Float32Array => {
+  const L = new Float32Array(W * H), r = new Float32Array(W * H), q = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) L[i] = 0.2126 * o[i * 4] + 0.7152 * o[i * 4 + 1] + 0.0722 * o[i * 4 + 2];
+  for (let y = 0; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; r[i] = (L[i - 1] + 2 * L[i] + L[i + 1]) / 4; }
+  for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) { const i = y * W + x; q[i] = (r[i - W] + 2 * r[i] + r[i + W]) / 4; }
+  return q;
+};
+/** what each kind of thing is called in the scene */
+const KINDS: [string, RegExp][] = [
+  ['grass', /^grass$/], ['trees, bushes', /^(pines|oaks|dead-trees|bushes)/], ['rocks', /^(boulders|rock-clusters|gorge-spikes|edge-stones)/], ['ruins, fences', /^(ruin-walls|pillars|standing-stones|graves|fences|braziers|portal-gates)$/],
+  ['fortress', /^fortress$/], ['bridges', /^bridges$/], ['towers', /^towers?$/], ['foes', /^horde$/], ['mountains', /^terrain-skirt$/], ['ground', /^terrain$/],
+];
+const STEPS = Number(process.env.STEPS ?? 5);
+for (const view of views.split(',')) {
+  const [d, p, yaw] = view.split('/').map(Number); look(d, p, yaw); move(0, 0);
+  t += 1e-4; horde.update(w, 1e-4, t);
+  const base = await shot(3); say(`view ${view}`);
+  const n = W * H, sum = new Float32Array(n), sq = new Float32Array(n);
+  for (let s = 0; s < STEPS; s++) {
+    const fx = (s + 0.5) / STEPS, fy = (((s * 2 + 1) % STEPS) + 0.5) / STEPS; move(fx, fy);
+    const q = soft(await shot()); // the picture moved left and up by (fx, fy): look for each spot there
+    for (let y = 2; y < H - 3; y++) for (let x = 2; x < W - 3; x++) {
+      const X = x - 1, Y = y - 1, u = 1 - fx, v = 1 - fy, i = Y * W + X, c = (q[i] * (1 - u) + q[i + 1] * u) * (1 - v) + (q[i + W] * (1 - u) + q[i + W + 1] * u) * v, k = y * W + x;
+      sum[k] += c; sq[k] += c * c;
+    }
+  }
+  move(0, 0);
+  const dev = new Float32Array(n); for (let i = 0; i < n; i++) dev[i] = Math.sqrt(Math.max(0, sq[i] / STEPS - (sum[i] / STEPS) ** 2));
+  const say1 = (name: string, on: (i: number) => boolean) => { const v: number[] = []; for (let y = 3; y < H - 4; y++) for (let x = 3; x < W - 4; x++) { const i = y * W + x; if (on(i)) v.push(dev[i]); } if (v.length < 60) return; v.sort((a, b) => a - b); console.log(`${view.padEnd(9)} ${name.padEnd(13)} ${(v.length / n * 100).toFixed(1).padStart(5)}%  mean ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2).padStart(5)}  p95 ${v[Math.floor(v.length * 0.95)].toFixed(1).padStart(5)}`); };
+  say1('everything', () => true);
+  // whose pixels: what changes when the thing is left out
+  if (!process.env.QUICK) for (const [name, re] of KINDS) {
+    const key = process.env.MASKS && `${process.env.MASKS}/${[biome, W, H, tx, tz, offX, offY, view, name].join('_').replace(/[^\w.-]/g, '-')}.bin`;
+    if (key && fs.existsSync(key)) { const m = fs.readFileSync(key); if (m.length) say1(name, (i) => m[i] > 0); continue; }
+    const off: any[] = []; scene.traverse((o: any) => { if (re.test(o.name)) o.traverse((x: any) => off.push([x, x.layers.mask])); }); if (!off.length) { if (key) fs.writeFileSync(key, ''); continue; }
+    for (const [o] of off) o.layers.mask = 0; const bare = await shot(); for (const [o, m] of off) o.layers.mask = m;
+    const own = new Uint8Array(n); for (let i = 0; i < n; i++) own[i] = Math.abs(base[i * 4] - bare[i * 4]) + Math.abs(base[i * 4 + 1] - bare[i * 4 + 1]) + Math.abs(base[i * 4 + 2] - bare[i * 4 + 2]) > 24 ? 1 : 0;
+    if (key) fs.writeFileSync(key, own);
+    say1(name, (i) => own[i] > 0);
+  }
+  if (out) { save(view.replace(/\//g, '_'), (i) => [base[i * 4], base[i * 4 + 1], base[i * 4 + 2]]); save(`${view.replace(/\//g, '_')}-shimmer`, (i) => { const v = Math.min(255, dev[i] * 8); return [v, v, v]; }); }
+}
+process.exit(0);

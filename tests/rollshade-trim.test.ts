@@ -1,0 +1,25 @@
+// The build leaves rollshade's unused spells out of the download (tools/rollshade-trim.mjs). What the game casts must stay whole.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ELEMENTS, MOVES, trimRollshade } from '../tools/rollshade-trim.mjs';
+import { ROLLSHADE_ELEMENT } from '../src/render/fx/palette';
+
+const src = fs.readFileSync(new URL('../node_modules/rollshade/index.js', import.meta.url), 'utf8'), cut = trimRollshade(src);
+
+test('every spell the sim can cast, in every element, is still in the download', () => {
+  const types = fs.readFileSync(new URL('../src/sim/types.ts', import.meta.url), 'utf8');
+  const spells = [.../t: 'cast'; spell: ([^;]+);/.exec(types)![1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  assert.ok(spells.length >= 6);
+  assert.deepEqual(spells.filter((s) => !MOVES.includes(s)), []);
+  assert.deepEqual(Object.values(ROLLSHADE_ELEMENT).filter((e) => !ELEMENTS.includes(e)), []);
+  for (const m of MOVES) assert.ok(cut.includes(`\n${m}.defaults = {`) && cut.includes(`\nfunction ${m}(ctx, p) {`), m);
+});
+
+test('only entries of tables are cut: nothing is added or changed, and a different library stops the build', () => {
+  const lines = cut.split('\n'), all = src.split('\n'); let k = 0;
+  for (const l of lines) { if (!l) continue; while (k < all.length && all[k] !== l) k++; assert.ok(k++ < all.length, `not in the original, or out of order: ${l}`); }
+  assert.ok(cut.length < src.length * 0.93);
+  assert.throws(() => trimRollshade(src.replace('\nvar RANGES = {', '\nvar LIMITS = {')));
+  assert.throws(() => trimRollshade(src.replace('\n\ttornado,', '')));
+});
