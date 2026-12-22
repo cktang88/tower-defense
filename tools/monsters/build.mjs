@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { farMesh } from './far.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
 import { fbm, clamp, smooth, eul, mv, hexLin } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
@@ -246,9 +247,11 @@ export function writeOutputs(kind, res) {
   // drop LOD0 vertices only LOD1 uses (none in practice: LOD1 is simplified from LOD0)
   fs.mkdirSync(OUT, { recursive: true });
   const file = path.join(OUT, `${kind}.glb`);
+  const lod1 = { name: `${kind}_lod1`, attributes: attrs1, indices: small(Uint32Array.from(i1, (i) => rm[i]), n1) };
   writeGlb(file, [
     { name: `${kind}_lod0`, attributes: attrs, indices: small(i0, n) },
-    { name: `${kind}_lod1`, attributes: attrs1, indices: small(Uint32Array.from(i1, (i) => rm[i]), n1) },
+    lod1,
+    farMesh(`${kind}_lod2`, lod1.attributes, lod1.indices), // the far crowd: see far.mjs
   ], { colorEncoding: 'srgb', kind, rig: `sculpt_${kind}`, joints: rig.length, height: +height.toFixed(4), sources: [`tools/monsters/types/${kind}.mjs (procedural SDF sculpt, CC0)`] });
   fs.mkdirSync(RIGS, { recursive: true });
   fs.writeFileSync(path.join(RIGS, `${kind}.json`), JSON.stringify({ kind, height: +height.toFixed(4), joints: rig, anim: T.anim ?? {} }, null, 0) + '\n');

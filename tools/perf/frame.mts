@@ -6,6 +6,8 @@
 //   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
 //   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
 //   ALLOC=1      lists the top allocation sites          HP=40     foe health multiplier (keeps the crowd up)
+// "cpu" is this thread's own time (the mean to trust on a busy machine); the other columns are wall-clock and include
+// whatever else the machine was doing.
 // "calibration" is a fixed loop timed between frames: divide by it when two runs were made on a differently loaded machine.
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
 import { PerformanceObserver } from 'node:perf_hooks';
@@ -77,11 +79,15 @@ for (const wave of waves) {
   renderer.setRenderTarget(rt);
   const parts = new Map<string, number[]>(), totals: number[] = [], calls: number[] = [], tris: number[] = [], cal: number[] = [];
   let rec = false, sum = 0;
-  const time = (k: string, f: () => void) => { const t = performance.now(); f(); const d = performance.now() - t; sum += d; if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); } };
+  const cpu = new Map<string, number>(), clock = () => { const c = (process as any).threadCpuUsage(); return (c.user + c.system) / 1000; };
+  const time = (k: string, f: () => void) => {
+    const c = clock(), t = performance.now(); f(); const d = performance.now() - t; sum += d;
+    if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); cpu.set(k, (cpu.get(k) ?? 0) + clock() - c); }
+  };
   const s = new Session(); s.connect();
   let t = 0, cam = 0, acc = 0;
   const TGT = map.paths[1].pts, dt = 1 / 60;
-  const WARM = 20;
+  const WARM = 60;
   for (let f = -WARM; f < FRAMES; f++) {
     if (f === 0) {
       (globalThis as any).gc?.(); await new Promise((r) => setTimeout(r, 20));
@@ -115,8 +121,8 @@ for (const wave of waves) {
   const n = FRAMES;
   console.log(`\nWAVE ${wave}: ${w.aliveCount} foes, ${placed} towers, ${w.projectiles.length} projectiles, ${w.fields.length} fields, ${FRAMES} frames, calibration ${quant(cal, 0.5).toFixed(2)} ms`);
   console.log(`  draw calls ${quant(calls, 0.5)} (max ${Math.max(...calls)})  triangles ${(quant(tris, 0.5) / 1e6).toFixed(2)}M  uploads ${(up.bytes / n / 1024).toFixed(0)} KiB/frame in ${(up.calls / n).toFixed(0)} writes  pipelines built mid-run ${pipes.n}  textures ${((renderer.info.memory as any).texturesSize / 1048576 || 0).toFixed(0)} MB (${renderer.info.memory.textures})`);
-  console.log(`  ${'part'.padEnd(22)}${['mean', 'p50', 'p95', 'p99', 'worst'].map((x) => x.padStart(8)).join('')}`);
-  const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
+  console.log(`  ${'part'.padEnd(22)}${['cpu', 'mean', 'p50', 'p95', 'p99', 'worst'].map((x) => x.padStart(8)).join('')}`);
+  const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
   if (process.env.ALLOC) {

@@ -50,6 +50,9 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
 
+/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 24 px tall on a 1080-line screen */
+export const LOD2_SIZE_PER_100M = 1.55;
+
 /**
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
  * ?sculpt=all or ?sculpt=goblin,orc,... overrides it (see main.ts).
@@ -92,6 +95,8 @@ export class HordeRenderer {
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
   readonly lodCount = [0, 0, 0];
+  /** where the far mesh takes over (quality settings may raise it) */
+  farSize = LOD2_SIZE_PER_100M;
   /** last frame: foes skipped because no camera could see them */
   culled = 0;
   private readonly cull = new ViewCull();
@@ -213,7 +218,7 @@ export class HordeRenderer {
     // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
     const spec = { ...m.spec, headK: 1, weaponK: 1 };
     this.skin[t] = md.lods.map((l, li) => {
-      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0 }), t === 7 ? 4 : 256);
+      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2 }), t === 7 ? 4 : 256);
       pool.mesh.castShadow = this.shadows && li === 0;
       pool.mesh.receiveShadow = this.shadows;
       pool.mesh.name = `horde-${d.kind}-lod${li}`;
@@ -222,7 +227,7 @@ export class HordeRenderer {
       this.group.add(pool.mesh);
       return pool;
     });
-    this.skinGeo[t] = md.lods[md.lods.length - 1].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
+    this.skinGeo[t] = md.lods[Math.min(1, md.lods.length - 1)].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
     const body = this.bodyOf[t];
     if (body) { body.count = 0; body.commit(); }
     this.skinned = true;
@@ -421,7 +426,8 @@ export class HordeRenderer {
         const close = i === this.closeUpSlot ? this.closeUps.get(t) : null;
         // the friends beside the inspected unit share its portrait: full mesh for them too
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
-        const lod = beside || i === this.closeUpSlot || m.height * sc * 100 > LOD0_SIZE_PER_100M * dist ? 0 : 1;
+        const size = m.height * sc * 100;
+        const lod = beside || i === this.closeUpSlot || size > LOD0_SIZE_PER_100M * dist ? 0 : size > this.farSize * dist || this.skin[t].length < 3 ? 1 : 2;
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames

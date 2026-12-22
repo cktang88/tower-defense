@@ -3,7 +3,7 @@
 // animation texture (./anim, owned by the animation pass) and drawn as one instanced mesh per type and LOD.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv } from 'three/tsl';
-import { animSkin } from './anim/skin';
+import { animSkin, animSkinFar } from './anim/skin';
 import { hordeFragment, hordeTime, rotX, rotY, rotZ } from './material';
 import type { AnimSpec } from './spec';
 
@@ -129,6 +129,8 @@ export interface SkinnedMaterialOpts {
   anim: THREE.Texture;
   /** LOD1 skips the second clip (crossfades snap) to halve the texture loads */
   twoClips: boolean;
+  /** LOD2, the far crowd: one joint per vertex, nearest frame */
+  far?: boolean;
   /** close-up models: painted maps instead of vertex colours (the geometry then needs `uv`) */
   maps?: HeroMaps;
 }
@@ -150,7 +152,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
   const seed = iSt.y, alt = iX.y;
   const molten = floor(iX.z.div(128)).mod(2);
   const kitId = floor(fract(seed.mul(7.31)).mul(4));
-  const sk = animSkin(o.anim, 'iAnim', o.twoClips);
+  const sk = o.far ? animSkinFar(o.anim) : animSkin(o.anim, 'iAnim', o.twoClips);
 
   mat.positionNode = Fn(() => {
     let p: N = sk.position;

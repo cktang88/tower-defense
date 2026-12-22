@@ -25,6 +25,17 @@ export function makeAnimTexture(rows: number, width: number, data: Uint16Array):
  * Cost per vertex: 4 weights × (1 or 2 clips) × 2 frames × 3 texel loads. With `twoClips = false` clip B is
  * ignored (snap crossfades) and the cost halves.
  */
+/**
+ * The far crowd's skinning: the vertex follows its strongest joint (kept first by tools/monsters/far.mjs) at the nearest
+ * baked frame of clip A. 3 texel loads per vertex instead of 24.
+ */
+export function animSkinFar(tex: THREE.Texture, animAttr = 'iAnim'): { position: N; normal: N } {
+  const T: N = texture(tex), y = int(floor((attribute(animAttr, 'vec4') as N).x.add(0.5))).toVar(), x = int((attribute('skinIndex', 'uvec4') as N).x).mul(3).toVar();
+  const R0 = T.load(ivec2(x, y)).toVar(), R1 = T.load(ivec2(x.add(1), y)).toVar(), R2 = T.load(ivec2(x.add(2), y)).toVar();
+  const p = vec4(attribute('position', 'vec3'), 1), n: N = attribute('normal', 'vec3');
+  return { position: vec3(R0.dot(p), R1.dot(p), R2.dot(p)), normal: vec3(R0.xyz.dot(n), R1.xyz.dot(n), R2.xyz.dot(n)).normalize() };
+}
+
 export function animSkin(tex: THREE.Texture, animAttr = 'iAnim', twoClips = true): { position: N; normal: N; rows: [N, N, N] } {
   const T: N = texture(tex);
   const sIdx: N = attribute('skinIndex', 'uvec4');
