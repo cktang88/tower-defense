@@ -23,7 +23,7 @@ export interface Hero {
   x: number; y: number; z: number;
   tx: number; tz: number; // where he is walking to
   route: number[]; // the way there: [x, z, x, z...], empty when he stands
-  px: number; pz: number; // his post: where he was last sent (the gate until then)
+  px: number; pz: number; py?: number; // his post: where he was last sent (the gate until then); py: the height of it, where roads run above each other
   chase: number; // serial of the enemy he left his post for, 0 when none
   think: number; // seconds until he looks around again
   yaw: number;

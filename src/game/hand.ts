@@ -139,7 +139,7 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
 }
 
 /** A click on the ground with a tower or a power in hand. A spot that does not work keeps it in hand and costs nothing. */
-export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Outcome | null {
+export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?: number): Outcome | null {
   if (h.placing !== null) {
     const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z);
     if (why) return { did: 'refused', slot, why };
@@ -159,7 +159,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
   if (!id || id === 'absorb') return null;
   const s = powerState(g, id);
   if (s.kind !== 'ready') { drop(h); return { did: 'refused', power: id, why: s.why }; }
-  const a = aimAt(g, id, x, z);
+  const a = aimAt(g, id, x, z, y);
   if (!a.ok) return { did: 'refused', power: id, why: a.why };
   h.arming = null;
   const done = (did: Outcome['did'], ok: boolean, at?: Outcome['at']): Outcome => {
@@ -169,9 +169,9 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
   };
   switch (id) {
     case 'smelter': return done('built', g.placeSmelter(a.x, a.z), { x: a.x, z: a.z, r: 4.5 });
-    case 'post': return done('built', g.placePost(a.x, a.z));
-    case 'barricade': return done('built', g.placeBarricade(a.x, a.z));
-    case 'hero': g.world.commandHero(a.x, a.z); return done('ordered', true);
-    default: return done('cast', g.castAbility(g.abilities.find((q) => q.id === id)!, a.x, a.z));
+    case 'post': return done('built', g.placePost(a.x, a.z, a.y));
+    case 'barricade': return done('built', g.placeBarricade(a.x, a.z, a.y));
+    case 'hero': g.world.commandHero(a.x, a.z, a.y); return done('ordered', true);
+    default: return done('cast', g.castAbility(g.abilities.find((q) => q.id === id)!, a.x, a.z, a.y));
   }
 }

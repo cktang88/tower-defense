@@ -59,7 +59,7 @@ import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID } from './game/levels';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
-import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
+import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
 import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
@@ -183,7 +183,7 @@ export class App {
     if (!this.quick) { this.elements.warm = 0; this.elements.ghosts.auto = false; } // load/steps.ts builds these shaders one by one
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
-    this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground
+    this.fx.groundAt = (x, z) => floorAt(this.game.map, x, z); // familiar hounds walk on the ground
     },
     () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);
@@ -637,14 +637,14 @@ export class App {
   private updateAim(over: boolean) {
     const st = this.ui.state, id = st.screen !== 'game' ? null : st.arming && over ? st.arming : !this.onField ? this.ui.peek : null;
     if (!id) { if (this.aimed) this.aim.show(this.game.world, this.aimed = null); return; }
-    const { x, z } = this.ground, a = this.aimed;
-    if (!a || a.id !== id || ++this.aimAge > 12 || !st.arming || x !== this.aimX || z !== this.aimZ) {
-      this.aimAge = 0; this.aimX = x; this.aimZ = z;
-      this.aimed = aimAt(this.game, id, x, z);
+    const { x, y, z } = this.ground, a = this.aimed;
+    if (!a || a.id !== id || ++this.aimAge > 12 || !st.arming || x !== this.aimX || z !== this.aimZ || Math.abs(y - this.aimY) > 1) {
+      this.aimAge = 0; this.aimX = x; this.aimY = y; this.aimZ = z;
+      this.aimed = aimAt(this.game, id, x, z, this.ground.y);
     }
     this.aim.show(this.game.world, this.aimed);
   }
-  private aimX = NaN; private aimZ = NaN;
+  private aimX = NaN; private aimY = 0; private aimZ = NaN;
 
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
   private updateRouting() {
@@ -739,7 +739,7 @@ export class App {
     this.horde.setCloseUp(body, body < 0 ? -1 : this.game.world.eType[body]);
     if (!f) { this.inspectView.mark(null); this.inspectSerial = 0; return; }
     if (I.follow && f.alive) this.rig.glide = { x: f.x, z: f.z };
-    this.inspectView.mark(f, f.tone, heightAt(this.game.map, f.x, f.z));
+    this.inspectView.mark(f, f.tone, floorAt(this.game.map, f.x, f.z, f.y));
     this.inspectView.aim(f, dt, this.inspectSerial !== I.serial, this.horde.closeUpHead);
     this.inspectSerial = I.serial;
   }
@@ -770,7 +770,7 @@ export class App {
         return;
       }
     }
-    const o = useAt(g, st, x, z, this.rig.keys.has('shift'));
+    const o = useAt(g, st, x, z, this.rig.keys.has('shift'), this.ground.y);
     if (o) {
       if (o.at) this.env?.clearArea?.(o.at.x, o.at.z, o.at.r);
       this.ui.tell(o);
@@ -817,6 +817,10 @@ export class App {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (Math.abs(x) > MAP_HALF || Math.abs(z) > MAP_HALF) { if (y < -30) break; continue; }
       const h = heightAt(map, x, z);
+      if (map.over !== null) { // the top of a deck is there to click on too
+        const q = overAt(map, x, z);
+        if (q > h + 1 && y <= q && y > q - 1.5) { const f = (q - y) / d.y; this.ground.set(x + d.x * f, q, z + d.z * f); this.groundValid = true; return; }
+      }
       const above = y > h;
       if (!above && prevAbove) {
         // refine
@@ -951,8 +955,8 @@ export class App {
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);
-    if (this.aimed?.id === 'hero') this.hero.pointAt(this.aimed.x, heightAt(g.map, this.aimed.x, this.aimed.z), this.aimed.z);
-    else this.hero.setFlagGround(heightAt(g.map, w.hero.tx, w.hero.tz));
+    if (this.aimed?.id === 'hero') this.hero.pointAt(this.aimed.x, this.aimed.y, this.aimed.z);
+    else this.hero.setFlagGround(w.foot(w.hero.tx, w.hero.tz, w.hero.py ?? w.hero.y));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {
       if (MUZZLE[t.recipe.delivery]) continue; // rigged turrets: the sim computes the tip itself (src/sim/muzzles.ts)

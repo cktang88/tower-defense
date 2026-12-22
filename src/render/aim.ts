@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Engine } from './engine';
 import type { World } from '../sim/world';
 import type { Aim } from '../game/powers';
-import { heightAt } from '../sim/map';
+import { floorAt } from '../sim/map';
 import { ghostMaterial, uGhostValid, uTime } from './structures/materials';
 import { kitVersion } from './structures/kit';
 import { smelterMesh, smelterYaw } from './economy';
@@ -58,7 +58,7 @@ export class AimRenderer {
   private ring = groundRing();
   private ghost: THREE.Mesh;
   private shapes = new Map<string, THREE.BufferGeometry>();
-  private was = { x: NaN, z: NaN, r: 0 };
+  private was = { x: NaN, y: 0, z: NaN, r: 0 };
   constructor(engine: Engine, private hero?: HeroRenderer) {
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), ghostMaterial());
     this.ghost.name = 'aim-ghost'; this.ghost.renderOrder = 8; this.ghost.visible = false;
@@ -94,21 +94,21 @@ export class AimRenderer {
       const s = a.id as Shape;
       if (!this.ghost.parent) this.group.add(this.ghost);
       this.ghost.geometry = this.shape(s, w);
-      this.ghost.position.set(a.x, heightAt(w.map, a.x, a.z), a.z);
+      this.ghost.position.set(a.x, a.y, a.z);
       this.ghost.rotation.y = s === 'smelter' ? smelterYaw(a.x, a.z) : s === 'barricade' ? a.yaw + Math.PI : s === 'hero' ? Math.atan2(a.x - w.hero.x, a.z - w.hero.z) : 0;
       uGhostValid.value = a.ok ? 1 : 0;
     }
     if (a.radius > 0) {
       this.ring.uCol.value.copy(a.ok ? OK : BAD);
       this.ring.uR.value = a.radius;
-      if (this.was.x !== a.x || this.was.z !== a.z || this.was.r !== a.radius) { this.drape(w, a.x, a.z, a.radius); this.was = { x: a.x, z: a.z, r: a.radius }; }
+      if (this.was.x !== a.x || this.was.z !== a.z || this.was.r !== a.radius || this.was.y !== a.y) { this.drape(w, a.x, a.y, a.z, a.radius); this.was = { x: a.x, y: a.y, z: a.z, r: a.radius }; }
     }
   }
-  private drape(w: World, x: number, z: number, r: number): void {
-    const p = this.ring.pos, y0 = heightAt(w.map, x, z), low = -Math.min(5, r * 0.6);
+  private drape(w: World, x: number, y0: number, z: number, r: number): void {
+    const p = this.ring.pos, low = -Math.min(5, r * 0.6);
     this.ring.mesh.position.set(x, y0 + 0.3, z); this.ring.mesh.scale.set(r, 1, r);
     // over a chasm the ring stays level with the spot aimed at
-    for (let i = 0; i < p.length; i += 3) p[i + 1] = Math.max(low, heightAt(w.map, x + p[i] * r, z + p[i + 2] * r) - y0);
+    for (let i = 0; i < p.length; i += 3) p[i + 1] = Math.max(low, floorAt(w.map, x + p[i] * r, z + p[i + 2] * r, y0 + 2) - y0);
     this.ring.mesh.geometry.attributes.position.needsUpdate = true;
   }
 }

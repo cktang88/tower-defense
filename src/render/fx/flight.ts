@@ -2,7 +2,7 @@
 // defence that covers every bend can still have nothing under them. One smooth arc per road that brings flyers, high
 // enough to clear every hill; render/routes draws it as winged signs in the air with their shadows on the ground.
 import { ENEMY_TYPES } from '../../sim/enemies';
-import { FORTRESS, heightAt, roadAt, type MapData } from '../../sim/map';
+import { FORTRESS, floorAt, roadAt, type MapData } from '../../sim/map';
 import type { WavePlan } from '../../sim/waves';
 
 export interface FlightSeg { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; road: number; /** 1 = a flyer host, 0.45 = a few among a mixed one */ I: number }
@@ -18,7 +18,7 @@ export function flightLines(map: MapData, plan: Pick<WavePlan, 'lanes'>): Flight
     if (!road || !l.fliers) continue;
     const I = l.fliers >= l.bodies * 0.5 ? 1 : 0.45;
     const { x, z } = road.spawn, d = Math.hypot(gx - x, gz - z), n = Math.floor((d - FORTRESS.r) / STEP), F = (n * STEP) / d;
-    const ground = (f: number) => Math.max(heightAt(map, x + (gx - x) * f, z + (gz - z) * f), 0.5);
+    const ground = (f: number) => Math.max(floorAt(map, x + (gx - x) * f, z + (gz - z) * f), 0.5);
     // the lowest arc that keeps the flyers' own height above both ends and clears every hill on the way
     const y0 = ground(0.03) + ALT, y1 = ground(F) + ALT, bow = (f: number) => Math.sin((Math.PI * Math.min(f, F)) / F);
     let H = d * 0.05;

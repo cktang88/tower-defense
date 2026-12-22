@@ -6,7 +6,6 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import { markInk, INK } from './post/ink';
 import type { World, Post, Soldier } from '../sim/world';
-import { heightAt } from '../sim/map';
 import { packLean } from './horde/lean';
 import { InstPool } from './horde/pool';
 import { parseHordeGlb, makeSkinnedMaterial, type HordeModel } from './horde/skinned';
@@ -141,7 +140,7 @@ export class MilitiaRenderer {
       this.act(m, so, kit, dt);
       const gone = m.dead < 0 ? 1 - m.back : Math.max(0, Math.min(1, (m.dead - 1.6) / 0.9));
       if (gone >= 1) return;
-      const y = heightAt(w.map, so.x, so.z), pool = P.lods[(so.x - cam.x) ** 2 + (y - cam.y) ** 2 + (so.z - cam.z) ** 2 < NEAR * NEAR ? 0 : 1];
+      const y = w.foot(so.x, so.z, p.y), pool = P.lods[(so.x - cam.x) ** 2 + (y - cam.y) ** 2 + (so.z - cam.z) ** 2 < NEAR * NEAR ? 0 : 1];
       if (pool.ensure(pool.count)) {
         const row = clipRow(assets!.moves.clips[m.clip], m.u);
         pool.data.set([so.x, y, so.z, so.yaw, 0.97 + ((p.id * 5 + k * 7) % 6) / 100, 0, 0, 0, so.hitT > 0 && m.dead < 0 ? 0.22 : 0, seedOf(p.id, k), 0, gone, 0, 0, 0, 0,
@@ -161,7 +160,7 @@ export class MilitiaRenderer {
     for (const p of w.posts) {
       let b = this.banners.get(p.id);
       if (!b) { b = bannerMesh(); this.banners.set(p.id, b); this.engine.scene.add(b); }
-      b.position.set(p.x + BANNER_X, heightAt(w.map, p.x + BANNER_X, p.z), p.z);
+      b.position.set(p.x + BANNER_X, w.foot(p.x + BANNER_X, p.z, p.y), p.z);
       if (P) this.post(w, p, dt, camera.position);
     }
     if (this.banners.size > w.posts.length) for (const [id, b] of this.banners) if (!w.posts.some((p) => p.id === id)) { this.engine.scene.remove(b); this.banners.delete(id); this.men.delete(id); }

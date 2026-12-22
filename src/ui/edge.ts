@@ -19,7 +19,7 @@ export function unseen(w: World, m: ArrayLike<number>, roads: number): Group[] {
     const kinds = new Map<number, number>(), knots = new Map<number, { n: number; x: number; y: number; z: number }>();
     let n = 0, seen = false;
     for (let i = 0; i < w.eCount && !seen; i++) {
-      if (!w.eAlive[i] || w.ePath[i] !== road) continue;
+      if (!w.eAlive[i] || (w.ePath[i] < 0 ? -1 : w.eRift[i]) !== road) continue;
       const x = w.eX[i], y = w.eY[i], z = w.eZ[i], q = m[3] * x + m[7] * y + m[11] * z + m[15];
       const v = (m[1] * x + m[5] * y + m[9] * z + m[13]) / q;
       if (q > 0 && Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) < q * 0.97 && v < 0.95 && v > LOW) { seen = true; break; }
@@ -65,7 +65,7 @@ export class EdgeArrows {
   frame(dt: number, on: boolean, g: Game, matrix: () => ArrayLike<number>): void {
     if ((this.age += dt) < 0.25) return;
     this.age = 0;
-    const m = matrix(), z = g.meta.settings.uiScale ?? 1, all = on ? unseen(g.world, m, g.map.paths.length) : [];
+    const m = matrix(), z = g.meta.settings.uiScale ?? 1, all = on ? unseen(g.world, m, g.map.rifts) : [];
     // gone at once, back only after half a second: a straggler walking along the edge must not make it flicker
     for (const k of this.gone.keys()) if (!all.some((q) => q.road === k)) this.gone.delete(k);
     for (const q of all) this.gone.set(q.road, (this.gone.get(q.road) ?? 0) + 1);

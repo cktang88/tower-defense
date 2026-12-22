@@ -62,7 +62,7 @@ export class GoldFx {
   /** drawn size of each pile slot, easing to its worth; and the value seen last frame */
   private size: number[] = []; private had: number[] = []; private wait: number[] = [];
 
-  constructor(scene: THREE.Object3D, private marks: Marks, private groundAt: (x: number, z: number) => number) {
+  constructor(scene: THREE.Object3D, private marks: Marks) {
     this.heaps = new InstPool(heapGeometry(), ['iPos', 'iSz'], heapMaterial(), 48);
     this.sacks = new InstPool(sackGeometry(), ['iPos', 'iSz'], heapMaterial(), 128);
     this.heaps.mesh.name = 'coin-heaps'; this.sacks.mesh.name = 'loot-sacks';
@@ -113,14 +113,14 @@ export class GoldFx {
         // new or growing: find the kill it came from and throw the coins across
         let best: Extract<FxEvent, { t: 'death' }> | null = null, bd = 8 * 8;
         for (const e of evs) if (e.t === 'death') { const d = (e.x - q.x) ** 2 + (e.z - q.z) ** 2; if (d < bd) { bd = d; best = e; } }
-        const y = this.groundAt(q.x, q.z);
+        const y = q.y;
         if (best) { this.throwCoins(best.x, best.y + 1.2, best.z, q.x, y, q.z, Math.min(12, 4 + Math.round((q.value - had) / 6)), heapRadius(q.value) * 0.6); if (had <= 0) this.wait[p] = 0.5; }
       }
       this.had[p] = q.value;
       if (q.value <= 0) { this.size[p] = 0; continue; }
       if ((this.wait[p] ?? 0) > 0) { this.wait[p] -= dt; this.size[p] = 0; continue; } // still in the air
       const goal = heapRadius(q.value), s = (this.size[p] = (this.size[p] ?? 0) + (goal - (this.size[p] ?? 0)) * Math.min(1, dt * 9));
-      const y = this.groundAt(q.x, q.z), n = H.count;
+      const y = q.y, n = H.count;
       if (!H.ensure(n)) break;
       H.count++;
       const A = H.data, o = n * 8;

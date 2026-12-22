@@ -154,7 +154,7 @@ function* unveil(app: App): Generator<unknown, void> {
 /** the kinds in the wave `ahead` waves from now (0: the one being fought or prepared), most numerous first */
 export function kindsOf(app: App, ahead: number): number[] {
   const g = app.game, r = g.run, count = new Map<number, number>();
-  const plan = ahead === 0 ? r.plan : g.level ? levelPlan(g.level, (r.phase === 'wave' ? r.wave : r.wave + 1) + ahead) : planWave((r.phase === 'wave' ? r.wave : r.wave + 1) + ahead, r.seed, 0, g.map.paths.length, LAYOUTS[g.map.layout].sharedRoad);
+  const plan = ahead === 0 ? r.plan : g.level ? levelPlan(g.level, (r.phase === 'wave' ? r.wave : r.wave + 1) + ahead) : planWave((r.phase === 'wave' ? r.wave : r.wave + 1) + ahead, r.seed, 0, g.map.rifts, LAYOUTS[g.map.layout].sharedRoad);
   for (const q of plan.groups) { const t = ENEMY_INDEX[q.kind]; count.set(t, (count.get(t) ?? 0) + q.count); }
   return [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t);
 }

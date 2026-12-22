@@ -12,11 +12,32 @@ export const FORTRESS = { x: 0, z: -78, r: 15, h: 6 };
 
 export interface Path {
   id: number;
+  /** the rift it comes from: several routes of one road share it (LayoutDef.forks) */
+  road: number;
   pts: Float32Array; // x,z pairs sampled every ~1m
+  y: Float32Array; // height of the road surface at each point
+  /** 1 where the road runs on the second storey: on a deck over the ground, or in a tunnel under it (MapData.over); else 0 */
+  lvl: Uint8Array;
   cum: Float32Array; // cumulative length at each point
   length: number;
   spawn: { x: number; z: number };
 }
+
+/** The second storey: road decks standing over the ground and tunnels running under it, on the same grid as the heights. */
+export interface Over {
+  /** surface height of the nearest deck or tunnel floor; meaningless where d > 4 */
+  y: Float32Array;
+  /** metres to its edge, negative inside, 99 where there is none near */
+  d: Float32Array;
+  decks: Deck[];
+}
+/** one unbroken stretch of second storey, for whoever builds it in stone: x, z, y triplets about a metre apart, a little of the ordinary road at both ends included */
+export interface Deck { tunnel: boolean; pts: number[] }
+/** where a road splits: at arc length s of route routes[0] foes may still change to the other; `join` metres on, both are one road again */
+export interface Fork { road: number; routes: number[]; s: number; join: number; x: number; z: number }
+
+/** half the width of a deck, parapets left out; how thick its stone is; levels further apart than LEVEL_GAP have stone between them */
+export const DECK_HALF = 3.6, DECK_THICK = 1.2, LEVEL_GAP = 3;
 
 export type BiomeId = 'barrows' | 'frost' | 'inferno';
 
@@ -27,7 +48,15 @@ export interface MapData {
   /** which of the layout's roads exist, for a level that needs fewer (game/levels.ts); missing: all */
   roads?: number[];
   heights: Float32Array; // (GRID+1)^2
+  /** every route: first one for each road, then the other ways round the forks */
   paths: Path[];
+  /** how many roads (rifts) there are: paths[0 .. rifts - 1] */
+  rifts: number;
+  forks: Fork[];
+  /** null on maps where no road crosses above or below another */
+  over: Over | null;
+  /** of the layout as it was built (an opening level may play an older version of it) */
+  hpMul: number; sharedRoad: boolean; rev: number;
   roadMask: Float32Array; // (GRID+1)^2, 1 on the road
   chasmZ: (x: number) => number;
   /** gorge half-width at x (metres); with `chasm` the renderer mirrors the gorge exactly */
@@ -38,7 +67,7 @@ export interface MapData {
 }
 
 // Catmull-Rom through control points, resampled at ~1m spacing
-function samplePath(ctrl: [number, number][]): { pts: Float32Array; cum: Float32Array; length: number } {
+function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; length: number; rise: Float32Array | null; lvl: Uint8Array } {
   const raw: number[] = [];
   const P = (i: number) => ctrl[clamp(i, 0, ctrl.length - 1)];
   for (let i = 0; i < ctrl.length - 1; i++) {
@@ -54,22 +83,34 @@ function samplePath(ctrl: [number, number][]): { pts: Float32Array; cum: Float32
   const last = ctrl[ctrl.length - 1];
   raw.push(last[0], last[1]);
   // resample at 1m
-  const out: number[] = [raw[0], raw[1]];
+  const out: number[] = [raw[0], raw[1]], from = [0];
   let acc = 0;
   for (let i = 2; i < raw.length; i += 2) {
     const dx = raw[i] - out[out.length - 2], dz = raw[i + 1] - out[out.length - 1];
     const d = hypot2(dx, dz);
     acc = d;
-    if (acc >= 1 || i === raw.length - 2) out.push(raw[i], raw[i + 1]);
+    if (acc >= 1 || i === raw.length - 2) { out.push(raw[i], raw[i + 1]); from.push(i / 80); }
   }
   const pts = new Float32Array(out);
   const n = pts.length / 2;
   const cum = new Float32Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + hypot2(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
-  return { pts, cum, length: cum[n - 1] };
+  // heights: straight between the control points that name one, with the kinks rounded off
+  const lvl = new Uint8Array(n);
+  let rise: Float32Array | null = null;
+  if (ctrl.some((c) => c.length > 2)) {
+    const ks: [number, number][] = [];
+    ctrl.forEach((c, i) => { if (c[2] !== undefined) { let k = from.findIndex((f) => f >= i); if (k < 0) k = n - 1; ks.push([cum[k], c[2]]); } });
+    const at = (q: number) => { let j = 0; while (j < ks.length - 1 && ks[j + 1][0] < q) j++; const a = ks[j], b = ks[Math.min(ks.length - 1, j + 1)]; return lerp(a[1], b[1], clamp((q - a[0]) / (b[0] - a[0] || 1), 0, 1)); };
+    rise = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let q = 0; for (let k = -6; k <= 6; k++) q += at(cum[i] + k); rise[i] = q / 13; }
+    for (let i = 0; i < n; i++) { const a = Math.min(ctrl.length - 2, Math.floor(from[i])); lvl[i] = ctrl[a][3] && ctrl[a + 1][3] ? 1 : 0; }
+  }
+  return { pts, cum, length: cum[n - 1], rise, lvl };
 }
 
-type Pt = [number, number];
+/** x, z, then for roads that leave the ground: metres above the ordinary road bed, and 1 where it is on a deck or in a tunnel (both ends of the stretch) */
+type Pt = [x: number, z: number, rise?: number, storey?: 0 | 1];
 
 /** points on a circle around (cx, cz): angles in degrees, x = cx + r cos a, z = cz + r sin a (decreasing a = clockwise seen from above, +z up) */
 function arc(cx: number, cz: number, r: number, a0: number, a1: number, step = 30): Pt[] {
@@ -111,6 +152,14 @@ export interface LayoutDef {
   blurb: string;
   /** control polylines, spawn first, gate last (Catmull-Rom through them) */
   roads: Pt[][];
+  /** other ways round for a road: the same control points up to the fork and after the join, its own between. They count as one road */
+  forks?: { road: number; way: Pt[] }[];
+  /** the ground is at least this high here (metres above the road bed); the road is cut or bored through it */
+  hill?: (x: number, z: number) => number;
+  /** counts up when the layout is rebuilt, so that a run saved before can be helped onto the new ground (Game.loadSave) */
+  rev?: number;
+  /** the version of this map the opening levels were made on (they ask for single roads) */
+  classic?: Pick<LayoutDef, 'roads' | 'jitter' | 'hpMul' | 'lift' | 'sharedRoad'>;
   /** domain-warp amplitude multiplier for per-seed variety (1 = the classic ±5 m) */
   jitter: number;
   /** extra ground height (a mountainside, a hill) added to terrain and road bed alike */
@@ -225,20 +274,26 @@ const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.le
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
-  const def = LAYOUTS[layout];
+  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, hill: undefined, lift: undefined, sharedRoad: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
   // a smooth per-seed domain warp: shared control points warp identically, so merged trunks stay merged;
   // spawns and the gate approach stay put
-  const warp = ([x, z]: Pt, i: number, n: number): Pt => {
-    if (i === 0 || i === n - 1) return [x, z];
+  const warp = ([x, z, ...up]: Pt, i: number, n: number): Pt => {
+    if (i === 0 || i === n - 1) return [x, z, ...up];
     const k = def.jitter * smoothstep(-50, -38, z) * (1 - smoothstep(90, 97, Math.max(Math.abs(x), Math.abs(z))));
-    return [x + (fbm(x * 0.05, z * 0.05, seed) - 0.5) * 10 * k, z + (fbm(z * 0.05, x * 0.05, seed + 9) - 0.5) * 6 * k];
+    return [x + (fbm(x * 0.05, z * 0.05, seed) - 0.5) * 10 * k, z + (fbm(z * 0.05, x * 0.05, seed + 9) - 0.5) * 6 * k, ...up];
   };
-  const paths: Path[] = (roads ? roads.map((k) => def.roads[k]) : def.roads).map((ctrl, id) => {
+  const ways = (roads ? roads.map((k) => def.roads[k]) : def.roads).map((ctrl, road) => ({ ctrl, road }));
+  const rifts = ways.length;
+  for (const f of def.forks ?? []) ways.push({ ctrl: f.way, road: f.road });
+  const risen: (Float32Array | null)[] = [];
+  const paths: Path[] = ways.map(({ ctrl, road }, id) => {
     const warped = ctrl.map((p, i) => warp(p, i, ctrl.length));
-    const s = samplePath(warped);
-    return { id, ...s, spawn: { x: warped[0][0], z: warped[0][1] } };
+    const { rise, ...s } = samplePath(warped);
+    risen.push(rise);
+    return { id, road, ...s, y: new Float32Array(s.cum.length), spawn: { x: warped[0][0], z: warped[0][1] } };
   });
+  const storeys = risen.some((r) => r !== null);
 
   const chasm: ChasmShape = { z0: 14, a1: 7, f1: 0.045, a2: 2.5, f2: 0.11, w0: 6.5, wVar: 4, ...def.chasm, phase: seed };
   const chasmZ = (x: number) => chasm.z0 + Math.sin(x * chasm.f1 + chasm.phase) * chasm.a1 + Math.sin(x * chasm.f2) * chasm.a2;
@@ -249,9 +304,15 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
 
   // distance-to-road field (brute force over path samples, coarse grid then exact near)
   const roadDist = new Float32Array(N * N).fill(1e9);
+  // on maps with a second storey: how far the bed is raised here and how wide its banks are, from the road points around, the nearest first
+  const wSum = new Float64Array(storeys ? N * N : 0), wRise = new Float64Array(wSum.length), wBank = new Float64Array(wSum.length);
   for (const p of paths) {
-    const n = p.pts.length / 2;
+    const n = p.pts.length / 2, rise = risen[p.id];
+    // a road runs straight up to the rock face of its tunnel
+    const mouth = (i: number) => { for (let k = Math.max(0, i - 9); k <= Math.min(n - 1, i + 9); k++) if (p.lvl[k] && rise![k] < 3) return true; return false; };
     for (let i = 0; i < n; i++) {
+      if (p.lvl[i]) continue; // leaves the ground alone
+      const up = rise ? rise[i] : 0, wide = rise && mouth(i) ? 6 : 13;
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
       const gx0 = Math.max(0, Math.floor((px - 18 + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.ceil((px + 18 + MAP_HALF) / CELL));
       const gz0 = Math.max(0, Math.floor((pz - 18 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.ceil((pz + 18 + MAP_HALF) / CELL));
@@ -260,6 +321,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
         const d = hypot2(wx - px, wz - pz);
         const k = gz * N + gx;
         if (d < roadDist[k]) roadDist[k] = d;
+        if (storeys) { const w = Math.exp(-1.5 * d); wSum[k] += w; wRise[k] += w * up; wBank[k] += w * wide; }
       }
     }
   }
@@ -288,6 +350,8 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     const ridge = 1 - Math.abs(fbm(x * 0.03 + 40, z * 0.03, seed + 3, 4) * 2 - 1);
     const up = lift(x, z);
     let h = n1 * 16 + ridge * ridge * 9 - 6 + up;
+    const base = 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + up;
+    if (def.hill) h = Math.max(h, base + def.hill(x, z));
     const terr = Math.floor(h / 3.2) * 3.2;
     h = lerp(h, terr + smoothstep(0.6, 1, (h - terr) / 3.2) * 3.2, 0.75);
     // edges rise into mountains that frame the board
@@ -298,9 +362,17 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     h = lerp(FORTRESS.h, h, smoothstep(FORTRESS.r, FORTRESS.r + 10, fd));
     // carve the road valley: flat road bed, banks blend to the hills
     const d = roadDist[k];
-    const roadH = Math.min(h, 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + up);
-    const bank = smoothstep(3.2, 13, d);
-    if (fd > FORTRESS.r - 3) h = lerp(roadH, Math.max(h, roadH), bank);
+    let roadH = Math.min(h, base);
+    if (storeys && wSum[k] > 0) {
+      const rise = wRise[k] / wSum[k];
+      roadH = lerp(roadH, base + rise, smoothstep(0.1, 0.8, Math.abs(rise)));
+      // cut into the hill, or an embankment falling away at about 45 degrees
+      const bank = h > roadH ? smoothstep(3.4, wBank[k] / wSum[k], d) : smoothstep(4.2, 4.2 + Math.max(4, 1.6 * (roadH - h)), d);
+      if (fd > FORTRESS.r - 3) h = lerp(roadH, h, bank);
+    } else {
+      const bank = smoothstep(3.2, 13, d);
+      if (fd > FORTRESS.r - 3) h = lerp(roadH, Math.max(h, roadH), bank);
+    }
     roadMask[k] = 1 - smoothstep(2.6, 4.2, d);
     // the chasm: a jagged gorge across the board; roads cross on bridges
     const cz = chasmZ(x);
@@ -314,7 +386,95 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     }
     heights[k] = h;
   }
-  return { seed, biome, layout, roads, heights, paths, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
+  const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights) : null;
+  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
+  for (const p of paths) for (let i = 0; i < p.y.length; i++) if (!p.lvl[i]) p.y[i] = heightAt(map, p.pts[i * 2], p.pts[i * 2 + 1]);
+  return map;
+}
+
+/** lays the decks and tunnel floors on the grid; fills in Path.y where the road is on them */
+function raiseStorey(paths: Path[], risen: (Float32Array | null)[], base: (x: number, z: number) => number, heights: Float32Array): Over | null {
+  const N = GRID + 1, y = new Float32Array(N * N), d = new Float32Array(N * N).fill(99), w = new Float64Array(N * N), wy = new Float64Array(N * N), decks: Deck[] = [], bare = new Uint8Array(N * N);
+  for (const p of paths) {
+    const rise = risen[p.id], n = p.lvl.length;
+    if (!rise) continue;
+    for (let i = 0; i < n; i++) if (p.lvl[i]) p.y[i] = base(p.pts[i * 2], p.pts[i * 2 + 1]) + rise[i];
+    for (let a = 0; a < n; a++) {
+      if (!p.lvl[a]) continue;
+      let b = a;
+      while (b + 1 < n && p.lvl[b + 1]) b++;
+      const pts: number[] = [], tunnel = rise[(a + b) >> 1] < 3;
+      for (let i = Math.max(0, a - 4); i <= Math.min(n - 1, b + 4); i++) {
+        const px = p.pts[i * 2], pz = p.pts[i * 2 + 1], py = base(px, pz) + rise[i];
+        pts.push(px, pz, py);
+        const gx0 = Math.max(0, Math.ceil((px - 9 + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.floor((px + 9 + MAP_HALF) / CELL));
+        const gz0 = Math.max(0, Math.ceil((pz - 9 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.floor((pz + 9 + MAP_HALF) / CELL));
+        for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+          const q = hypot2(gx * CELL - MAP_HALF - px, gz * CELL - MAP_HALF - pz), k = gz * N + gx, v = Math.exp(-1.5 * q);
+          if (q - DECK_HALF < d[k]) { d[k] = q - DECK_HALF; bare[k] = !tunnel && p.lvl[i] ? 1 : 0; }
+          w[k] += v; wy[k] += v * py;
+        }
+      }
+      // routes that share a stretch share its stone
+      if (!decks.some((o) => hypot2(o.pts[0] - pts[0], o.pts[1] - pts[1]) < 1 && Math.abs(o.pts.length - pts.length) < 9)) decks.push({ tunnel, pts });
+      a = b;
+    }
+  }
+  if (!decks.length) return null;
+  for (let k = 0; k < y.length; k++) if (w[k] > 0) {
+    y[k] = wy[k] / w[k];
+    if (bare[k] && d[k] < 1.5) heights[k] = Math.min(heights[k], y[k] - 0.3); // no knoll comes up through a deck
+  }
+  return { y, d, decks };
+}
+
+/** where the routes of one road part and meet again */
+function findForks(paths: Path[], rifts: number): Fork[] {
+  const out: Fork[] = [];
+  for (const b of paths.slice(rifts)) {
+    const a = paths[b.road], na = a.cum.length, nb = b.cum.length, n = Math.min(na, nb);
+    let k = 0, j = 1;
+    while (k < n && hypot2(a.pts[k * 2] - b.pts[k * 2], a.pts[k * 2 + 1] - b.pts[k * 2 + 1]) < 0.35) k++;
+    while (j < n && hypot2(a.pts[(na - j) * 2] - b.pts[(nb - j) * 2], a.pts[(na - j) * 2 + 1] - b.pts[(nb - j) * 2 + 1]) < 1.2) j++;
+    k = Math.max(0, k - 1);
+    out.push({ road: b.road, routes: [a.id, b.id], s: a.cum[k], join: a.cum[na - j] - a.cum[k], x: a.pts[k * 2], z: a.pts[k * 2 + 1] });
+  }
+  return out;
+}
+
+const bilinear = (H: Float32Array, x: number, z: number): number => {
+  const fx = clamp((x + MAP_HALF) / CELL, 0, GRID - 0.0001), fz = clamp((z + MAP_HALF) / CELL, 0, GRID - 0.0001);
+  const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, k = iz * (GRID + 1) + ix;
+  return lerp(lerp(H[k], H[k + 1], tx), lerp(H[k + GRID + 1], H[k + GRID + 2], tx), tz);
+};
+
+/** metres to the edge of the deck or tunnel at (x, z): negative inside it, up to 99 with none near */
+export function overEdge(map: MapData, x: number, z: number): number { return map.over ? bilinear(map.over.d, x, z) : 99; }
+
+/** surface of the second storey at (x, z): the deck standing here or the tunnel floor under here; NaN where there is neither */
+export function overAt(map: MapData, x: number, z: number): number {
+  return map.over && bilinear(map.over.d, x, z) <= 0 ? bilinear(map.over.y, x, z) : NaN;
+}
+
+/**
+ * The surface under a point: the one helper for everything that stands, lies, falls or bursts. Of the ground and the deck (or
+ * tunnel floor) at the same place it is the highest that is not above y; without y, the one the sky sees.
+ */
+export function floorAt(map: MapData, x: number, z: number, y = 1e9): number {
+  const g = heightAt(map, x, z);
+  if (map.over === null) return g;
+  const o = overAt(map, x, z);
+  if (o !== o) return g;
+  return y > Math.max(g, o) - 1.5 ? Math.max(g, o) : Math.min(g, o);
+}
+
+/** 1 when the surface under this point belongs to the second storey (a deck, or a tunnel floor), as Path.lvl */
+export function levelAt(map: MapData, x: number, z: number, y = 1e9): 0 | 1 {
+  if (map.over === null) return 0;
+  const o = overAt(map, x, z);
+  if (o !== o) return 0;
+  const g = heightAt(map, x, z);
+  return (y > Math.max(g, o) - 1.5) === (o > g) ? 1 : 0;
 }
 
 export function heightAt(map: MapData, x: number, z: number): number {
@@ -330,13 +490,48 @@ export function roadAt(map: MapData, x: number, z: number): number {
   return map.roadMask[fz * (GRID + 1) + fx];
 }
 
-/** Ground height including bridge decks (the heightfield already keeps the road strip up). */
-export function groundAt(map: MapData, x: number, z: number): number {
-  return heightAt(map, x, z);
+/** Is there road to put a wall or a post on, on the storey this height belongs to? Not in a tunnel */
+export function roadHere(map: MapData, x: number, z: number, y = 1e9): boolean {
+  if (levelAt(map, x, z, y) === 0) return roadAt(map, x, z) >= 0.5;
+  return overAt(map, x, z) > heightAt(map, x, z) - 0.5 && overEdge(map, x, z) < -0.6;
 }
 
 export function isChasm(map: MapData, x: number, z: number): boolean {
   return heightAt(map, x, z) < CHASM_FLOOR + 8;
+}
+
+/** the point of a road at or before arc length s */
+export function pathSeg(p: Path, s: number): number {
+  let lo = 0, hi = p.cum.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (p.cum[mid] <= s) lo = mid; else hi = mid; }
+  return lo;
+}
+
+/**
+ * What a tower at (x, y, z) can hit, per route and road point: 1 where no stone of a deck lies between, 0 in tunnels. The build
+ * preview lights up the same points, so the rule for the player is short: what lights up is what it hits. Hills never block.
+ */
+export function sightFrom(map: MapData, x: number, y: number, z: number, reach = 1e9): Uint8Array[] {
+  const y0 = y + 5.2;
+  return map.paths.map((p) => {
+    const on = new Uint8Array(p.y.length);
+    for (let k = 0; k < on.length; k++) {
+      const x1 = p.pts[k * 2], z1 = p.pts[k * 2 + 1], y1 = p.y[k] + 1.2;
+      if (p.lvl[k] && y1 < heightAt(map, x1, z1) - 1) continue;
+      const len = hypot2(x1 - x, z1 - z), n = Math.min(90, Math.ceil(len / 0.8));
+      if (len > reach) continue;
+      let side = 0, clear = 1;
+      for (let j = 0; j <= n && clear; j++) {
+        const f = j / n, px = x + (x1 - x) * f, pz = z + (z1 - z) * f, py = y0 + (y1 - y0) * f, o = overAt(map, px, pz);
+        if (o !== o || o < heightAt(map, px, pz) + 1.5) { side = 0; continue; }
+        const now = py > o ? 1 : py < o - DECK_THICK ? -1 : 0;
+        if (now === 0 || (side !== 0 && now !== side)) clear = 0;
+        side = now;
+      }
+      on[k] = clear;
+    }
+    return on;
+  });
 }
 
 /** Position and tangent along a path at arc length s (clamped). */
@@ -396,6 +591,8 @@ export function canBuild(map: MapData, x: number, z: number): boolean {
   if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
   const h = heightAt(map, x, z);
   if (h < CHASM_FLOOR + 10) return false;
+  // not under a deck, hard against it or in a tunnel's mouth; on the hill above a tunnel, yes
+  if (map.over !== null && overEdge(map, x, z) < 2 && bilinear(map.over.y, x, z) > h - 3) return false;
   for (let a = 0; a < 6; a++) {
     const ox = Math.cos(a) * 1.6, oz = Math.sin(a) * 1.6;
     if (roadAt(map, x + ox, z + oz) > 0.2) return false;

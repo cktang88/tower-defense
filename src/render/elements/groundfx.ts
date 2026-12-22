@@ -4,7 +4,7 @@
 // hash, so a field of 5,000 burning cells thins out evenly instead of losing one side.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { heightAt, CHASM_FLOOR, type MapData } from '../../sim/map';
+import { floorAt, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { SURF_N, cellX } from '../../sim/surface';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
@@ -169,7 +169,7 @@ export class GroundFx {
       if (f + ic + q + fog <= 0.02) continue;
       const cx = cellX(k % SURF_N), cz = cellX((k / SURF_N) | 0);
       let y = this.y[k];
-      if (y !== y) y = this.y[k] = heightAt(this.map, cx, cz);
+      if (y !== y) y = this.y[k] = floorAt(this.map, cx, cz);
       if (y < CHASM_FLOOR + 8) continue;
       const w = e[3] * cx + e[7] * y + e[11] * cz + e[15];
       if (w < 1 || Math.abs(e[0] * cx + e[4] * y + e[8] * cz + e[12]) > w * 1.1 + 6 || Math.abs(e[1] * cx + e[5] * y + e[9] * cz + e[13]) > w * 1.1 + 6) continue;

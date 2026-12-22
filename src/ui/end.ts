@@ -28,7 +28,7 @@ export function whoGotThrough(g: Game): { foes: { kind: EnemyKind; name: string;
     roads.set(q.path, (roads.get(q.path) ?? 0) + q.lives); all += q.lives;
   }
   const top = [...roads].sort((a, b) => b[1] - a[1])[0], path = top && top[1] > all * 0.6 ? g.map.paths[top[0]] : undefined;
-  return { foes: [...by].map(([t, b]) => ({ kind: ENEMY_TYPES[t].kind, name: ENEMY_TYPES[t].name, ...b })).sort((a, b) => b.lives - a.lives || b.n - a.n).slice(0, 3), road: path && g.map.paths.length > 1 ? roadName(path) : '' };
+  return { foes: [...by].map(([t, b]) => ({ kind: ENEMY_TYPES[t].kind, name: ENEMY_TYPES[t].name, ...b })).sort((a, b) => b.lives - a.lives || b.n - a.n).slice(0, 3), road: path && g.map.rifts > 1 ? roadName(path) : '' };
 }
 
 const KIND: Partial<Record<Reward['kind'], [string, string]>> = { part: ['rune', 'runes'], keystone: ['Keystone', 'Keystones'], master: ['Master', 'Masters'], keepsake: ['Keepsake', 'Keepsakes'], rule: ['new rule', 'new rules'], title: ['title', 'titles'], banner: ['banner', 'banners'], finish: ['tower metal', 'tower metals'], page: ['Codex page', 'Codex pages'], essence: ['Essence prize', 'Essence prizes'] };

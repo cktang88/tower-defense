@@ -4,7 +4,7 @@ import type { Game } from './game';
 import type { Ability } from './run';
 import { pactEffects } from './meta';
 import { HOLD_CD, HOLD_RADIUS, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
-import { CHASM_FLOOR, FORTRESS, MAP_HALF, canBuild, heightAt, pathPoint, roadAt, roadName } from '../sim/map';
+import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, MAP_HALF, canBuild, floorAt, heightAt, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
 
@@ -115,6 +115,8 @@ export interface Aim {
   why: string;
   /** where it lands, which is not always where the cursor is (a palisade snaps to the middle of its road) */
   x: number; z: number; yaw: number;
+  /** height of the ground or deck it lands on: roads can run above each other */
+  y: number;
   /** reach drawn on the ground, 0: none */
   radius: number;
   /** foes in reach now, -1: does not matter */
@@ -140,54 +142,54 @@ export function buildWhy(g: Game, x: number, z: number): string {
 
 const P = { x: 0, z: 0, tx: 0, tz: 0 };
 /** nearest point on a road's middle line */
-function nearestRoad(g: Game, x: number, z: number): { road: number; x: number; z: number; d: number } {
+function nearestRoad(g: Game, x: number, z: number, y: number): { road: number; x: number; z: number; d: number } {
   const out = { road: -1, x, z, d: Infinity };
   g.map.paths.forEach((p, i) => {
     for (let s = 0; s < p.length; s += 1) {
       pathPoint(p, s, P);
       const d = Math.hypot(P.x - x, P.z - z);
-      if (d < out.d) { out.d = d; out.x = P.x; out.z = P.z; out.road = i; }
+      if (d < out.d && (g.map.over === null || Math.abs(p.y[pathSeg(p, s)] - y) < LEVEL_GAP)) { out.d = d; out.x = P.x; out.z = P.z; out.road = i; }
     }
   });
   return out;
 }
 
-function roadWhy(g: Game, x: number, z: number, wall: boolean): string {
+function roadWhy(g: Game, x: number, z: number, y: number, wall: boolean): string {
   const w = g.world;
-  if (roadAt(g.map, x, z) < 0.5) return 'Needs road';
+  if (!roadHere(g.map, x, z, y)) return 'Needs road';
   if (w.bridgeAt(x, z) >= 0) return 'On bridge';
   if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 4) return 'Near gate';
   if (wall) {
     if (w.barricades.some((b) => Math.hypot(b.x - x, b.z - z) < 8)) return 'Near barricade';
-    if (w.roadYaw(x, z) === null) return 'Road junction';
+    if (w.roadYaw(x, z, y) === null) return 'Road junction';
   } else if (w.posts.some((p) => Math.hypot(p.x - x, p.z - z) < 10)) return 'Near militia';
   return 'Not here';
 }
 
-/** what a click at (x, z) with this power would do. Free of side effects. */
-export function aimAt(g: Game, id: PowerId, x: number, z: number): Aim {
-  const w = g.world;
-  const a: Aim = { id, ok: true, why: '', x, z, yaw: 0, radius: 0, foes: -1, note: '', road: -1 };
+/** what a click at (x, z) with this power would do; `at`: the height clicked, where roads run above each other. Free of side effects. */
+export function aimAt(g: Game, id: PowerId, x: number, z: number, at?: number): Aim {
+  const w = g.world, y = floorAt(g.map, x, z, at);
+  const a: Aim = { id, ok: true, why: '', x, y, z, yaw: 0, radius: 0, foes: -1, note: '', road: -1 };
   switch (id) {
     case 'absorb': break; // works on towers, not on ground: hand.ts useOn
     case 'smelter': a.why = buildWhy(g, x, z); a.radius = SMELTER_R; break;
     case 'barricade': {
-      const near = nearestRoad(g, x, z);
+      const near = nearestRoad(g, x, z, y);
       a.road = near.road;
       // anywhere on the road puts it across the middle, so nobody walks round the end
-      if (near.d < WALL_HALF && w.canBarricade(near.x, near.z)) { a.x = near.x; a.z = near.z; }
-      else if (!w.canBarricade(x, z)) a.why = roadWhy(g, x, z, true);
-      a.yaw = w.roadYaw(a.x, a.z) ?? 0;
+      if (near.d < WALL_HALF && w.canBarricade(near.x, near.z, y + 1)) { a.x = near.x; a.z = near.z; a.y = floorAt(g.map, a.x, a.z, y + 1); }
+      else if (!w.canBarricade(x, z, y)) a.why = roadWhy(g, x, z, y, true);
+      a.yaw = w.roadYaw(a.x, a.z, a.y) ?? 0;
       break;
     }
-    case 'post': if (!w.canPost(x, z)) a.why = roadWhy(g, x, z, false); a.radius = POST_LEASH; a.road = nearestRoad(g, x, z).road; break;
+    case 'post': if (!w.canPost(x, z, y)) a.why = roadWhy(g, x, z, y, false); a.radius = POST_LEASH; a.road = nearestRoad(g, x, z, y).road; break;
     case 'hero': {
-      const [tx, tz, whole] = heroPath(g, x, z);
-      a.x = tx; a.z = tz; a.radius = SLAM_REACH;
+      const [tx, tz, whole] = heroPath(g, x, z, y);
+      a.x = tx; a.z = tz; a.y = floorAt(g.map, tx, tz, whole ? y + 1 : w.hero.y + 1); a.radius = SLAM_REACH;
       if (!whole) a.note = 'No way across the chasm: he stops here';
       break;
     }
-    case 'hshatter': case 'hhold': a.x = w.hero.x; a.z = w.hero.z; a.radius = id === 'hhold' ? HOLD_RADIUS : SLAM_REACH; a.foes = groundFoes(g, a.x, a.z, a.radius); break;
+    case 'hshatter': case 'hhold': a.x = w.hero.x; a.y = w.hero.y; a.z = w.hero.z; a.radius = id === 'hhold' ? HOLD_RADIUS : SLAM_REACH; a.foes = groundFoes(g, a.x, a.y, a.z, a.radius); break;
     default: {
       a.radius = spellReach(g, g.abilities.find((q) => q.id === id)!);
       a.foes = w.near(x, z, a.radius).length;
@@ -198,16 +200,17 @@ export function aimAt(g: Game, id: PowerId, x: number, z: number): Aim {
   a.ok = !a.why;
   return a;
 }
-function groundFoes(g: Game, x: number, z: number, r: number): number {
+function groundFoes(g: Game, x: number, y: number, z: number, r: number): number {
   let n = 0;
-  for (const i of g.world.near(x, z, r)) if (!g.world.eAir[i] && !g.world.aloft(i)) n++;
+  for (const i of g.world.nearAt(x, y, z, r)) if (!g.world.eAir[i] && !g.world.aloft(i)) n++;
   return n;
 }
 /** the golem walks straight, or by road and bridge round a chasm; where there is no way at all he stops at the edge */
-function heroPath(g: Game, x: number, z: number): [number, number, boolean] {
+function heroPath(g: Game, x: number, z: number, y: number): [number, number, boolean] {
   const h = g.world.hero, lim = MAP_HALF - 4;
   const tx = Math.max(-lim, Math.min(lim, x)), tz = Math.max(-lim, Math.min(lim, z)), dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
-  if (g.world.golemRoute(tx, tz)) return [tx, tz, true];
+  if (g.world.golemRoute(tx, tz, y)) return [tx, tz, true];
+  if (g.map.over !== null) return [h.x, h.z, false]; // no way up there or down there from where he stands
   for (let s = 0.5; s < d; s += 0.5) if (g.world.groundH(h.x + (dx / d) * s, h.z + (dz / d) * s) <= CHASM_FLOOR + 10) { const b = Math.max(0, s - 0.75); return [h.x + (dx / d) * b, h.z + (dz / d) * b, false]; }
   return d > 0 && g.world.groundH(tx, tz) <= CHASM_FLOOR + 10 ? [h.x, h.z, false] : [tx, tz, true];
 }

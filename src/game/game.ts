@@ -8,7 +8,7 @@ import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, pa
 import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
-import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
+import { generateMap, heightAt, floorAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
 import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
@@ -190,7 +190,7 @@ export class Game {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: startParts(this.meta), relics: [],
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
-      plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
+      plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
@@ -199,7 +199,7 @@ export class Game {
     if (level) this.setLevel(level, opts.help ?? 0);
     else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
     const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
-    this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
+    this.world.diff = { hp: ad.hp * this.map.hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
     if (this.run.keystoneFinds > 0 && !opts.idle) this.offerKeystone(); // a world to look at offers nothing: it would use up a won Keystone's promise to come first
@@ -247,8 +247,8 @@ export class Game {
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
     if (this.level) return levelPlan(this.level, n);
-    const first = gentle(this), roads = first ? Math.min(this.map.paths.length, firstRoads(n)) : this.map.paths.length;
-    const plan = planWave(n, seed, greed, roads, LAYOUTS[this.map.layout].sharedRoad);
+    const first = gentle(this), roads = first ? Math.min(this.map.rifts, firstRoads(n)) : this.map.rifts;
+    const plan = planWave(n, seed, greed, roads, this.map.sharedRoad);
     if (first && n < 4) { for (const gr of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[gr.kind]].flying) gr.kind = 'goblin'; refreshLanes(plan); }
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
     if (bounty > 0) {
@@ -310,7 +310,7 @@ export class Game {
       const ad = ascensionDiff(r.ascension), ramp = ascensionRamp(n);
       const lerp1 = (v: number) => 1 + (v - 1) * ramp;
       const pe = pactEffects(r.pacts);
-      this.world.diff = { hp: lerp1(ad.hp) * LAYOUTS[this.map.layout].hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
+      this.world.diff = { hp: lerp1(ad.hp) * this.map.hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
     }
     this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
     this.noteTowers();
@@ -866,26 +866,26 @@ export class Game {
   postCost() { return this.gift('post') ? 0 : PRICE.post[0] + PRICE.post[1] * this.world.posts.length; }
   postHp() { return Math.round(220 * (1 + this.nextWaveNumber * 0.22)); }
   postDmg() { return Math.round(26 * (1 + this.nextWaveNumber * 0.18)); }
-  placePost(x: number, z: number): boolean {
+  placePost(x: number, z: number, y?: number): boolean {
     const w = this.world;
-    if (!w.canPost(x, z)) { this.toast(w.posts.length >= 4 ? 'At most 4 militia posts' : 'Militia hold a road, away from bridges, the gate and other posts', 'bad'); return false; }
+    if (!w.canPost(x, z, y)) { this.toast(w.posts.length >= 4 ? 'At most 4 militia posts' : 'Militia hold a road, away from bridges, the gate and other posts', 'bad'); return false; }
     const cost = this.postCost();
     if (w.gold < cost) { this.toast(`A militia post costs ${cost} gold`, 'bad'); return false; }
     this.spend('post', cost);
-    w.placePost(x, z, this.postHp(), this.postDmg());
+    w.placePost(x, z, this.postHp(), this.postDmg(), y);
     this.toast('Militia muster on the road', 'good', 0);
     this.emit();
     return true;
   }
   barricadeCost() { return this.gift('barricade') ? 0 : PRICE.barricade[0] + PRICE.barricade[1] * this.world.barricades.length; }
   barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
-  placeBarricade(x: number, z: number): boolean {
+  placeBarricade(x: number, z: number, y?: number): boolean {
     const w = this.world;
-    if (!w.canBarricade(x, z)) { this.toast(w.barricades.length >= 6 ? 'At most 6 barricades' : 'Barricades go on a road, away from bridges, the gate and each other', 'bad'); return false; }
+    if (!w.canBarricade(x, z, y)) { this.toast(w.barricades.length >= 6 ? 'At most 6 barricades' : 'Barricades go on a road, away from bridges, the gate and each other', 'bad'); return false; }
     const c = this.barricadeCost();
     if (w.gold < c) { this.toast('Not enough gold', 'bad'); return false; }
     this.spend('barricade', c);
-    w.placeBarricade(x, z, this.barricadeHp());
+    w.placeBarricade(x, z, this.barricadeHp(), y);
     this.emit();
     return true;
   }
@@ -934,14 +934,14 @@ export class Game {
   // ------------------------------------------------------------------ Cataclysm abilities
   /** spells still at work, for the bar: when they end (world time) and how long they last */
   casts: Record<string, { end: number; time: number }> = {};
-  castAbility(a: Ability, x: number, z: number): boolean {
+  castAbility(a: Ability, x: number, z: number, at?: number): boolean {
     const r = this.run;
     if (r.mana < a.cost || r.phase !== 'wave') return false;
     r.mana -= a.cost;
     r.deed.spells++;
     r.cast = true;
     const w = this.world;
-    const y = heightAt(this.map, x, z);
+    const y = floorAt(this.map, x, z, at);
     const power = 60 + r.wave * 28;
     const time = { meteorstorm: METEOR_LAST, singularity: COLLAPSE_TIME * (w.relics.eventHorizon ? 1.5 : 1), zero: FREEZE_TIME }[a.id as string];
     if (time) this.casts[a.id] = { end: w.time + time, time };
@@ -951,7 +951,7 @@ export class Game {
         for (let k = 0; k < METEORS; k++) {
           const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * a.radius; // sim rng keeps runs reproducible
           const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
-          w.events.push({ t: 'meteorWarn', x: mx, y: heightAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
+          w.events.push({ t: 'meteorWarn', x: mx, y: floorAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
           w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, METEOR_BLAST, 'fire', 0, 1, METEOR_SHARE);
         }
         break;
@@ -1103,13 +1103,13 @@ export class Game {
     try {
       const r = this.run, w = this.world;
       store.set(SAVE_KEY, JSON.stringify({
-        v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
+        v: 1, seed: r.seed, layout: r.layout, rev: this.map.rev, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         gearSeen: r.gearSeen, adaptive: [...w.adaptive], lean: [...w.lean], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
-        barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
+        barricades: w.barricades.map((b) => ({ x: b.x, y: b.y, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
-        posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
+        posts: w.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
@@ -1125,6 +1125,33 @@ export class Game {
   }
 
   hasSave() { try { return !!store.get(SAVE_KEY); } catch { return false; } }
+
+  /** a save from before its map was rebuilt: what no longer stands on good ground moves to the nearest that is, walls and posts off the road are paid back */
+  private newGround(s: Record<string, any>) {
+    const w = this.world, put: { x: number; z: number; d: number }[] = [];
+    let moved = 0;
+    const settle = (t: { x: number; z: number }, gap: number) => {
+      const ok = (x: number, z: number) => canBuild(this.map, x, z) && !put.some((q) => Math.hypot(q.x - x, q.z - z) < (gap + q.d) / 2);
+      if (!ok(t.x, t.z)) for (let r = 1; r < 90; r++) {
+        const n = Math.ceil(r * 5), a = Array.from({ length: n }, (_, k) => [t.x + Math.cos((k / n) * 6.2832) * r, t.z + Math.sin((k / n) * 6.2832) * r]).find(([x, z]) => ok(x, z));
+        if (a) { t.x = a[0]; t.z = a[1]; moved++; break; }
+      }
+      put.push({ x: t.x, z: t.z, d: gap });
+    };
+    for (const t of s.towers) settle(t, 3.7);
+    for (const m of s.smelters ?? []) settle(m, 5.3);
+    const keep = (list: { x: number; z: number }[] = [], kept: unknown[] = [], ok: (x: number, z: number) => boolean, pay: number) => {
+      for (let k = list.length - 1; k >= 0; k--) if (!ok(list[k].x, list[k].z)) { list.splice(k, 1); kept.splice(k, 1); w.gold += pay; moved++; }
+    };
+    keep(s.barricades, s.world?.barricades, (x, z) => w.canBarricade(x, z), PRICE.barricade[0] + PRICE.barricade[1]);
+    keep(s.posts, s.world?.posts, (x, z) => w.canPost(x, z), PRICE.post[0] + PRICE.post[1]);
+    if (s.world) {
+      const now = w.snapshot();
+      Object.assign(s.world, { projectiles: [], fields: [], pending: [], corpses: [], corpseHues: [], bridgeHp: now.bridgeHp, bridgeMax: now.bridgeMax, bridgeDown: now.bridgeDown, bridgeGrace: now.bridgeGrace });
+      Object.assign(s.world.hero, { x: now.hero.x, y: now.hero.y, z: now.hero.z, px: now.hero.px, pz: now.hero.pz, tx: now.hero.tx, tz: now.hero.tz, route: [] });
+    }
+    if (moved) this.toast('This battlefield was rebuilt: your towers moved to the nearest free ground', 'info', 0);
+  }
 
   loadSave(): boolean {
     try {
@@ -1151,6 +1178,7 @@ export class Game {
       Object.assign(w.stats, s.stats);
       r.elitesKilled = s.champions ?? 0; r.rerolls = s.rerolls ?? 0; r.handed = s.handed ?? r.handed;
       w.killsByType.set(s.killsByType ?? r.deed.bookedTypes); // an older save: at least what was booked when the run was won
+      if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
         t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
@@ -1160,8 +1188,8 @@ export class Game {
         if (tt.wrecked) { t.wrecked = true; t.hp = 0; t.disabled = 1e9; }
         this.discover(t);
       }
-      for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp);
-      for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg);
+      for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp, b.y);
+      for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg, p.y);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
       if (s.world) w.restore(s.world); // hero, clocks, bridges, tower runtime and ids, soldiers, shots in flight
       w.led.load(s.world?.ledger, w.towers, s.wave);

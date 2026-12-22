@@ -29,7 +29,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const vpos: number[] = [], vuv: number[] = [], vidx: number[] = [];
   const R = 3.4, CY = 4.1, HALF = 4.9;
 
-  for (const p of map.paths) {
+  for (const p of map.paths.slice(0, map.rifts)) {
     // tangent at the start, gate sits a few metres inside the board
     const n = p.pts.length / 2;
     const k = Math.min(n - 1, 6);

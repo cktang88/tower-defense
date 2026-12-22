@@ -6,7 +6,6 @@ import { jobs, PRI } from '../perf/scheduler';
 import type { Engine } from './engine';
 import { markInk, INK } from './post/ink';
 import type { World } from '../sim/world';
-import { heightAt } from '../sim/map';
 
 /** beyond this the plain version is drawn (metres from the camera) */
 const FAR = 95;
@@ -49,7 +48,7 @@ export class BarricadeRenderer {
     const cam = this.engine.camera?.position;
     for (const b of w.barricades) {
       let p = this.pals.get(b.id);
-      const f = Math.min(1, Math.max(0, b.hp / b.maxHp)), stage = stageAt(f), y = heightAt(w.map, b.x, b.z);
+      const f = Math.min(1, Math.max(0, b.hp / b.maxHp)), stage = stageAt(f), y = b.y;
       if (!p) {
         const mesh = palisadeMesh(b.id), st = mesh.userData.st as StructState;
         if (stage) mesh.geometry = geometry(b.id % VARIANTS, stage, false);

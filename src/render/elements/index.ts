@@ -7,7 +7,7 @@ import type { Engine } from '../engine';
 import type { HordeRenderer } from '../horde';
 import type { World } from '../../sim/world';
 import { VERB } from '../../sim/surface';
-import { heightAt, type MapData } from '../../sim/map';
+import { floorAt, type MapData } from '../../sim/map';
 import type { FxEvent } from '../../sim/types';
 import { ground, elementTime } from './ground';
 import { GroundFx } from './groundfx';
@@ -29,7 +29,7 @@ export class ElementFx {
   readonly group = new THREE.Group();
   readonly marks = new Marks(this.group);
   readonly statues = new Statues(this.group);
-  readonly gold = new GoldFx(this.group, this.marks, (x, z) => heightAt(this.map, x, z));
+  readonly gold = new GoldFx(this.group, this.marks);
   readonly moments = new Moments(this.marks);
   readonly resists = new Resists(this.marks);
   readonly callouts = new Callouts(this.group, this.moments);
@@ -73,7 +73,7 @@ export class ElementFx {
       if (e.t === 'shatter' && bursts < 24) this.shatter(e.x, e.y, e.z, e.scale, bursts++ < 6 ? 20 : 5);
       else if (e.t === 'jolt') { const t = w.towers.find((q) => q.id === e.towerId); this.moments.jolt(e.x, e.y, e.z, t ? t.y : e.y - 4); }
       else if (e.t === 'rewind' && back++ < 8) this.rewind(w, e.x0, e.y0, e.z0, e.x1, e.y1, e.z1);
-      else if (e.t === 'reaction') this.callouts.reaction(e.name, e.x, e.y, e.z, heightAt(this.map, e.x, e.z), elementTime.value);
+      else if (e.t === 'reaction') this.callouts.reaction(e.name, e.x, e.y, e.z, floorAt(this.map, e.x, e.z, e.y), elementTime.value);
       else if (e.t === 'guard') this.moments.guard(e.x, e.y, e.z);
     }
     this.resists.update(w, dt, events, this.engine.camera);
@@ -96,14 +96,14 @@ export class ElementFx {
     // the event names no foe: it is the nearest rewound one to where it was put
     let best = -1, bd = 9;
     for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eRewound[i]) { const d = (w.eX[i] - x1) ** 2 + (w.eZ[i] - z1) ** 2; if (d < bd) { bd = d; best = i; } }
-    const g0 = heightAt(this.map, x0, z0), g1 = heightAt(this.map, x1, z1);
+    const g0 = floorAt(this.map, x0, z0, y0), g1 = floorAt(this.map, x1, z1, y1);
     this.moments.rewind(x0, y0, z0, g0, x1, y1, z1, g1);
     if (best >= 0) this.ghosts.add(w.eType[best], x0, g0, z0, this.units.yaw[best], (w.eScale[best] || 1) * (RENDER_SCALE[w.eType[best]] ?? 1), this.poseRow?.(best) ?? 0);
   }
 
   /** the ice breaks from the top down and the pieces reach the 3 m the burst hurts */
   private shatter(x: number, y: number, z: number, H: number, n: number) {
-    const s = Math.min(1.6, 0.6 + H * 0.2), floor = heightAt(this.map, x, z) + 0.05;
+    const s = Math.min(1.6, 0.6 + H * 0.2), floor = floorAt(this.map, x, z, y) + 0.05;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + rnd() * 0.8, sp = 2.2 + rnd() * 3.4, up = 3 + rnd() * 5;
       this.shards.emit(x + Math.sin(a) * 0.4, y + H * (0.15 + 0.8 * rnd()), z + Math.cos(a) * 0.4, Math.sin(a) * sp, up, Math.cos(a) * sp, 1.0 + rnd() * 0.7, s * (0.5 + rnd() * 0.8), floor, rnd(), 1.4);

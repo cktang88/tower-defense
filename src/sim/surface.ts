@@ -1,7 +1,7 @@
 // The ground the elements write on (docs/design/elements.md): a coarse 2 m grid with separate layers for the
 // surface (fire, ice, water), static fuel baked from the biome, plague, fog, and per-tick counts of bodies and
 // statues. Pure and deterministic: the only randomness is the World's rnd, passed in.
-import { MAP_HALF, type MapData, type BiomeId, heightAt, roadAt, CHASM_FLOOR } from './map';
+import { MAP_HALF, type MapData, type BiomeId, heightAt, roadAt, overAt, CHASM_FLOOR } from './map';
 import { ALL_ELEMENTS, type ElementId } from './components';
 
 export const SURF_CELL = 2;
@@ -115,15 +115,15 @@ export class Surface {
   /** a new tick: last tick's smoke is gone */
   airOut() { this.smokeTick++; this.smokeCells = 0; this.stillCells = 0; }
   /** smoke the cells within r metres of a point */
-  censer(x: number, z: number, r: number) { this.smokeCells += this.stamp(this.smoke, x, z, r); }
+  censer(x: number, z: number, r: number, lvl = 0) { this.smokeCells += this.stamp(this.smoke, x, z, r, lvl); }
   /** hold still the cells within r metres of an Anchored foe */
-  anchor(x: number, z: number, r: number) { this.stillCells += this.stamp(this.still, x, z, r); }
-  private stamp(on: Uint32Array, x: number, z: number, r: number) {
+  anchor(x: number, z: number, r: number, lvl = 0) { this.stillCells += this.stamp(this.still, x, z, r, lvl); }
+  private stamp(on: Uint32Array, x: number, z: number, r: number, lvl: number) {
     let fresh = 0;
     const n = Math.ceil(r / SURF_CELL);
     for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
       if ((dx * dx + dz * dz) * SURF_CELL * SURF_CELL > r * r) continue;
-      const k = this.cell(x + dx * SURF_CELL, z + dz * SURF_CELL);
+      const k = this.cell(x + dx * SURF_CELL, z + dz * SURF_CELL, lvl);
       if (k >= 0 && on[k] !== this.smokeTick) { on[k] = this.smokeTick; fresh++; }
     }
     return fresh;
@@ -156,12 +156,23 @@ export class Surface {
         if (k >= 0) this.fuel0[k] = 0;
       }
     }
+    this.own = null;
+    if (map.over) { // a cell under a deck belongs to the deck, and stone has nothing that burns
+      this.own = new Uint8Array(CELLS);
+      for (let k = 0; k < CELLS; k++) { const x = cellX(k % SURF_N), z = cellX((k / SURF_N) | 0); if (overAt(map, x, z) > heightAt(map, x, z) + 0.5) { this.own[k] = 1; this.fuel0[k] = 0; } }
+    }
     this.fuel.set(this.fuel0);
   }
 
-  cell(x: number, z: number): number {
+  /** the storey each cell belongs to, null where there is only one: nothing lies on the ground under a deck, or on the floor of a tunnel */
+  own: Uint8Array | null = null;
+
+  /** the cell at (x, z), -1 off the board; with a storey, only if the cell belongs to it */
+  cell(x: number, z: number, lvl = -1): number {
     const cx = Math.floor((x + MAP_HALF) / SURF_CELL), cz = Math.floor((z + MAP_HALF) / SURF_CELL);
-    return cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N ? -1 : cz * SURF_N + cx;
+    if (cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N) return -1;
+    const k = cz * SURF_N + cx;
+    return lvl >= 0 && this.own !== null && this.own[k] !== lvl ? -1 : k;
   }
 
   private touch(k: number) { if (!this.on[k]) { this.on[k] = 1; this.active.push(k); } }
@@ -269,7 +280,7 @@ export class Surface {
           const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = cz + (d === 2 ? 1 : d === 3 ? -1 : 0);
           if (nx < 0 || nz < 0 || nx >= SURF_N || nz >= SURF_N) continue;
           const j = nz * SURF_N + nx;
-          if (this.kind[j] !== SURF.NONE) continue;
+          if (this.kind[j] !== SURF.NONE || (this.own !== null && this.own[j] !== this.own[k])) continue;
           this.src = this.by[k];
           if (this.plagueT[j] > 0) { if (this.fresh[k] <= 0.15) this.ignite(j, this.power[k], this.owner[k]); }
           else if (g < VERB.fireGens && this.fuel[j] > 0.05 && rnd() < this.fuel[j] * VERB.fireSpreadP) this.ignite(j, this.power[k] * VERB.fireKeep, this.owner[k], g + 1);
