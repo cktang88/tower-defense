@@ -58,7 +58,7 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
 export const TRAIT_BULWARK = 8;
 /** and one that answers range: a smoking censer */
 export const TRAIT_CENSER = 9;
-/** TRAIT_CENSER's entry (drawn by render/elements; the balance agent releases its theme, HELD_THEMES) */
+/** TRAIT_CENSER's entry (drawn by render/elements) */
 export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away, until it dies` };
 /** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK, 9 = TRAIT_CENSER) */
 export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),

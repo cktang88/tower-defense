@@ -5,6 +5,8 @@ import { World } from '../src/sim/world';
 import { generateMap, heightAt } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { TRAIT_CENSER, VERB } from '../src/sim/surface';
+import { planWave, launchWave } from '../src/sim/waves';
+import { pathPoint } from '../src/sim/map';
 
 function scene(censer: boolean) {
   const w = new World(generateMap(3), 3) as any, X = 0, Z = 40;
@@ -53,4 +55,29 @@ test('a tower that holds its fire because of smoke says so', () => {
   w.rebuildGrid();
   assert.equal(w.pickTarget(t, 17), -1);
   assert.equal(t.blindT, w.time);
+});
+test('in a real Smoke Host wave guns lose part of their work, and a far one says when it is blind', () => {
+  const map = generateMap(3, 'barrows', 0);
+  // the first Smoke Host any seed brings
+  let plan: ReturnType<typeof planWave> | undefined;
+  for (let s = 2; s < 40 && !plan; s++) for (let n = 9; n <= 13 && !plan; n++) { const p = planWave(n, s, 0, 3); if (p.lanes.some((l) => l.censers > 0)) plan = p; }
+  assert.ok(plan, 'the theme is in real waves');
+  const road = plan!.lanes.find((l) => l.censers > 0)!.path;
+  plan!.groups = plan!.groups.filter((g) => g.path === road);
+  const clear = { ...plan!, groups: plan!.groups.map((g) => ({ ...g, equip: undefined })) };
+  const blind = (off: number, p = plan!) => {
+    const w = new World(map, 3) as any, P = { x: 0, z: 0, tx: 0, tz: 0 };
+    w.heroEnabled = false; w.lastStandUsed = true; w.lives = 1e9;
+    pathPoint(map.paths[road], map.paths[road].length * 0.4, P);
+    const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, P.x - P.tz * off, P.z + P.tx * off);
+    launchWave(w, p);
+    let held = 0;
+    for (let k = 0; k < 60 * 20; k++) { w.tick(1 / 20); w.drain(); if (t.blindT === w.time) held++; }
+    return { held, dealt: t.damageDealt };
+  };
+  const far = blind(14), near = blind(5), farClear = blind(14, clear), nearClear = blind(5, clear);
+  assert.ok(far.held > 0, 'the far gun reports it is blind');
+  assert.equal(farClear.held, 0);
+  const kept = (a: { dealt: number }, b: { dealt: number }) => a.dealt / b.dealt;
+for (const [name, k] of [['far', kept(far, farClear)], ['near', kept(near, nearClear)]] as const) assert.ok(k > 0.4 && k < 0.95, `smoke hurts the ${name} gun without shutting it off: keeps ${k.toFixed(2)}`);
 });

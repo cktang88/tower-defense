@@ -63,13 +63,13 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // Bearers must be the kind they cover: a horde of goblins outruns brutes with shields
   wall:  { name: 'Shield-wall',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'A phalanx: blasts from the front die on its shields. Snipe, rail or beam the bearers, or strike from behind.' },
   // one goblin in ten swings a censer (TRAIT_CENSER): the wall's twin, it punishes range as the wall punishes blasts
-  smoke: { name: 'Smoke Host',      act: 2, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Towers further than 8 m cannot see into the smoke: guns by the road, pulses, mines and familiars. Kill a bearer and its smoke is gone.' },
+  smoke: { name: 'Smoke Host',      act: 2, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Towers further than 8 m cannot see into the smoke: use pulses, mines or familiars. Kill a bearer and its smoke is gone.' },
   delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
   rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead fliers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
-/** themes built but kept out of real waves. Smoke Host waits for its smoke to be drawn: towers that hold fire for no visible reason read as a bug */
-export const HELD_THEMES: ReadonlySet<LaneThemeId> = new Set<LaneThemeId>(['smoke']);
+/** themes built but kept out of real waves until they are drawn: a rule nobody can see reads as a bug */
+export const HELD_THEMES: ReadonlySet<LaneThemeId> = new Set<LaneThemeId>();
 /** elements the bulk of a themed road shrugs off (>= 40% resistance), for the preview's "wrong tool here" icons */
 export function laneResists(l: LanePlan): ElementId[] {
   if (!l.theme) return [];
