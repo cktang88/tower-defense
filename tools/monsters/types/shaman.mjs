@@ -86,7 +86,7 @@ export default function shaman(opt = {}) {
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.035, instep: 0.03, ball: 0.034, toes: 2, toe: 0.02, tl: 0.07, splay: 0.4 }, { mat: skin, claw: lips }));
 
   // ---- regalia: wolf-skull headdress + pelt, necklaces, bracers, robe skirt
-  const regalia = new Part('regalia', { smooth: 15 });
+  const regalia = new Part('regalia', { smooth: 15, share: 1.6, share1: 0.45 });
   // great horned beast skull worn as a hood: cranium over the head, long toothed snout jutting over the brow,
   // deep sockets, thick ridged horns sweeping up and back, and the beast's pelt hanging from it down the back
   regalia.add(P.ell(h([0, 0.09, -0.01]), [0.12, 0.075, 0.13], eul(-0.2, 0, 0), { ...hb, mat: boneM, k: 0.01 })); // cranium
@@ -149,8 +149,9 @@ export default function shaman(opt = {}) {
   return {
     kind: 'shaman', height: 1.6, rig, voxel: 0.0034,
     parts: [body, regalia, runes, charms, robe, staff], locks,
+    refHeight: 2.1125,
     hero: { pupil: 'slit', flush: 0x5a3450 }, // close-up maps (hero-paint.mjs)
     lod0: 5200, lod1: 760, gradLo: 0.55, gradTop: 0.9,
-    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
+    anim: { attack: { sweep: 2.35 }, walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.1, lean: 0.25 } }, // slow stooped stalk
   };
 }

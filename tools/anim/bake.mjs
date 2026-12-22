@@ -312,6 +312,12 @@ function bakeOneShot(kind, role, cfg, T) {
       frames.push(retargetPose(T, s.tpose, lerpCanon(b, sp, cfg.amp)));
     } else frames.push(retargetPose(T, s.tpose, sp));
   }
+  // cfg.sweep (rad): the weapon hand turns over about the side axis through the middle of the clip, so a staff held
+  // butt-first swings overhead and points its head at the target, then returns
+  if (cfg.sweep) {
+    const hr = T.names.indexOf('hand_r'), e = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    frames.forEach((L, i) => { const u = i / N; addWorldRot(T, L, hr, new Quaternion().setFromAxisAngle(X, cfg.sweep * e(0.04, 0.34, u) * e(0.98, 0.66, u))); });
+  }
   const W = frames.map((L) => T.fk(L));
   return { frames: W, meta: { role, loop: !!cfg.loop, frames: N + 1, duration: +(dur / (cfg.rate ?? 1)).toFixed(3), source: s.name, credit: cfg.src.credit } };
 }
