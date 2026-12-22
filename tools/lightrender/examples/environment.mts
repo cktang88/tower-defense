@@ -30,7 +30,7 @@ print(im.width, im.height)`, path.join(TEX, file), tmp]).toString().trim().split
   return t;
 }
 
-export default async (THREE: typeof T) => {
+export default async (THREE: typeof T, given?: any) => { // `given`: a real engine (tools/perf/pixelbench.mts)
   const biome = (process.env.LR_BIOME || 'barrows') as 'barrows' | 'frost' | 'inferno';
   const seed = Number(process.env.LR_SEED || 3);
   const { provideSurface } = await import('../../../src/render/environment/surfaces.ts');
@@ -53,7 +53,7 @@ export default async (THREE: typeof T) => {
     camera = gameplayCamera(new THREE.Vector3(tg[0], 0, tg[1]), Number(process.env.LR_DIST || 60)) as T.PerspectiveCamera;
   }
   camera.updateMatrixWorld();
-  const engine = { scene, camera, quality: 'low', renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
+  const engine = given?.renderer ? given : { scene, camera, quality: 'low', renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
   const map = generateMap(seed, biome, process.env.LR_LAYOUT !== undefined ? Number(process.env.LR_LAYOUT) : undefined);
   const env = buildEnvironment(engine, map);
   await rockShapes();

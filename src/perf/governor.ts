@@ -1,6 +1,6 @@
 // Keeps the frame rate steady by trading picture detail, never the battle: it does not touch the sim, the number of foes, or
 // their size and colours. Two ladders, because the graphics card and the processor run out for different reasons:
-//   picture  how often shadows are redrawn, contact shading and, last of all, resolution (never under one pixel per CSS pixel)
+//   picture  how often shadows are redrawn, contact shading and, last of all, resolution (never under 0.7 pixels per CSS pixel)
 //   load     effect particles, and how early the crowd switches to its far mesh
 // Nothing on the ladders rebuilds a shader (that would be a stutter of its own): only sizes, rates and counts change.
 //

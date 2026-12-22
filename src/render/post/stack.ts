@@ -1,8 +1,8 @@
 // The readability post stack (WebGPU + WebGL2 via TSL):
 //
-//   scene pass (MRT: output, emissive, mask{ink, lit})
-//     -> GTAO (half res, depth-reconstructed normals) -> denoise (half res)
-//     -> HDR composite: AO on reflected light (emissive excluded), road framing, background
+//   scene pass (MRT: output, mask{ink, lit}; one sample)
+//     -> Ultra only: GTAO (half res, depth-reconstructed normals) -> denoise (half res)
+//     -> HDR composite: AO, road framing, background
 //        recession / actor boost, distance haze, actor ink edges
 //     -> rollshade "look" (shockwaves, zoom, chroma) + bloom + finish (flash, impact frames, vignette)
 //     -> ACES (renderOutput) -> display grade (lift / gamma / gain / S-curve) -> FXAA
@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, uv, uniform, mix, max, min, abs, smoothstep, clamp, dot, pow, step,
-  pass, mrt, output, emissive, rtt, renderOutput, getViewPosition, perspectiveDepthToViewZ, texture, fwidth,
+  pass, mrt, output, rtt, renderOutput, getViewPosition, perspectiveDepthToViewZ, texture, fwidth,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
@@ -28,13 +28,14 @@ type N = any;
 
 export interface PostQuality {
   aoScale: number; // GTAO resolution scale
-  aoSamples: number;
+  aoSamples: number; // 0: no contact shading, and none of its passes
+  bloomScale: number; // size of the largest bloom level against the screen
   fxaa: boolean;
 }
 
 export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
-  high: { aoScale: 0.5, aoSamples: 12, fxaa: true },
-  ultra: { aoScale: 1, aoSamples: 16, fxaa: true },
+  high: { aoScale: 0.5, aoSamples: 0, bloomScale: 0.25, fxaa: true },
+  ultra: { aoScale: 0.5, aoSamples: 16, bloomScale: 0.5, fxaa: true },
 };
 
 const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, threshold: 0.85 };
@@ -45,7 +46,7 @@ const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
 export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
-  private aoNode: N;
+  private aoNode: N = null;
   private aoBlur: N = null; private aoOn = true;
   private u = {
     projInv: null as N, camWorld: null as N, near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
@@ -73,31 +74,37 @@ export class PostStack {
     // ---- scene pass with the actor mask
     patchFragmentNodeMRT();
     const P: N = pass(scene, camera);
-    const targets: N = mrt({ output, emissive, mask: maskNode() });
+    const targets: N = mrt({ output, mask: maskNode() });
     targets.setBlendMode('mask', new THREE.BlendMode(THREE.MaterialBlending));
     targets.setClearColor('mask', 0x000000, 0);
     P.setMRT(targets);
+    // 8 bytes a pixel instead of 24: packed 11/11/10-bit floats for the picture where the card can draw to them, bytes for the mask
+    // (the internal format only: with an RGB texture three writes three channels, and blending wants the fourth)
+    const slim = (t: THREE.Texture): void => { if (renderer.hasFeature('rg11b10ufloat-renderable')) (t as N).internalFormat = 'rg11b10ufloat'; };
+    slim(P.renderTarget.texture);
+    P.getTexture('mask').type = THREE.UnsignedByteType;
     this.scenePass = P;
     const color: N = P.getTextureNode('output');
-    const emis: N = P.getTextureNode('emissive');
     const mask: N = P.getTextureNode('mask');
     const depth: N = P.getTextureNode('depth');
 
     // ---- GTAO + denoise at reduced resolution
-    const aoN: N = ao(depth, null as N, camera);
-    aoN.resolutionScale = q.aoScale;
-    aoN.samples.value = q.aoSamples;
-    aoN.radius.value = 1.6; // metres: unit-to-tower scale contact; camera sits 40-70 m away
-    aoN.thickness.value = 2.0;
-    aoN.scale.value = 1.15;
-    this.aoNode = aoN;
-    const aoDen: N = denoise(aoN.getTextureNode(), depth, null as N, camera);
-    aoDen.radius.value = 4;
-    // switched off, the last result stays bound and its strength is 0: no shader changes
-    const run = aoN.updateBefore.bind(aoN);
-    aoN.updateBefore = (f: N) => { if (this.aoOn) run(f); };
-    const aoTex: N = rtt(aoDen.r, null, null, { resolutionScale: q.aoScale, depthBuffer: false } as N);
-
+    let aoTex: N = null;
+    if (q.aoSamples) {
+      const aoN: N = ao(depth, null as N, camera);
+      aoN.resolutionScale = q.aoScale;
+      aoN.samples.value = q.aoSamples;
+      aoN.radius.value = 1.6; // metres: unit-to-tower scale contact; camera sits 40-70 m away
+      aoN.thickness.value = 2.0;
+      aoN.scale.value = 1.15;
+      this.aoNode = aoN;
+      const aoDen: N = denoise(aoN.getTextureNode(), depth, null as N, camera);
+      aoDen.radius.value = 4;
+      // switched off, the last result stays bound and its strength is 0: no shader changes
+      const run = aoN.updateBefore.bind(aoN);
+      aoN.updateBefore = (f: N) => { if (this.aoOn) run(f); };
+      aoTex = rtt(aoDen.r, null, null, { resolutionScale: q.aoScale, depthBuffer: false } as N);
+    }
     this.aoBlur = aoTex;
     this.roadTex = new THREE.DataTexture(new Uint16Array(ROAD_TEX_SIZE * ROAD_TEX_SIZE * 2), ROAD_TEX_SIZE, ROAD_TEX_SIZE, THREE.RGFormat, THREE.HalfFloatType);
     this.roadTex.needsUpdate = true;
@@ -111,13 +118,13 @@ export class PostStack {
       const m: N = mask.sample(st).toVar();
       const actor: N = smoothstep(0.02, 0.25, m.r).toVar();
       const c: N = color.sample(st).rgb.toVar();
-      const e: N = emis.sample(st).rgb;
       const sky: N = step(0.99999, d);
 
-      // AO darkens reflected light only: emissive (crystals, eyes, lava) and unlit draws are untouched
-      const occ: N = aoTex.sample(st).r;
-      const aoF: N = mix(float(1), occ, u.ao.mul(m.g).mul(D.ao).mul(sky.oneMinus()));
-      c.assign(max(c.sub(e), vec3(0)).mul(aoF).add(min(e, c)));
+      // contact shading, left off things that glow by themselves (brighter than lit ground gets) and unlit draws
+      if (aoTex) {
+        const glow: N = smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b)));
+        c.mulAssign(mix(float(1), aoTex.sample(st).r, u.ao.mul(m.g).mul(D.ao).mul(sky.oneMinus()).mul(glow.oneMinus())));
+      }
 
       // world position of the pixel
       const vp: N = getViewPosition(st, d, u.projInv).toVar();
@@ -169,6 +176,7 @@ export class PostStack {
       return vec4(c, 1);
     })();
     const hdr: N = rtt(composite, null, null, { type: THREE.HalfFloatType, depthBuffer: false } as N);
+    slim(hdr.value);
 
     // ---- bloom / feel / tonemap / display grade
     const display = (hdrSum: N): N => {
@@ -188,28 +196,26 @@ export class PostStack {
         return vec4(res, 1);
       })();
     };
-    const finalize = (n: N): N => (q.fxaa ? fxaa(n) : n);
+    const finalize = (n: N): N => (q.fxaa ? fxaa(rtt(n, null, null, { type: THREE.UnsignedByteType, depthBuffer: false } as N)) : n);
 
     const post: N = fx ? (fx as N).post : null;
     if (post && typeof post.chain === 'function' && typeof post.finish === 'function' && post.pipeline) {
       // Rebuild rollshade's pipelines around our composite. It only reads getTextureNode('output').
       const fake = { getTextureNode: () => hdr };
       const ch: N = post.chain(fake, BLOOM_OPTS);
-      const loopBloom: N = bloom(P.getTextureNode('emissive'), 0, 0.5, 0);
+      ch.bloom.setResolutionScale(q.bloomScale);
       post.pipeline.dispose?.(); post.loopPipeline?.dispose?.();
       post.scenePass.dispose?.(); post.loopScenePass?.dispose?.();
-      post.bloom = ch.bloom; post.loopSceneBloom = ch.bloom; post.loopBloom = loopBloom;
+      post.bloom = ch.bloom; post.loopSceneBloom = ch.bloom; // post.loopBloom stays as the holder of its settings; it is never drawn
       post.scenePass = P; post.loopScenePass = P;
       const plain = new THREE.RenderPipeline(renderer);
       plain.outputColorTransform = false;
       plain.outputNode = finalize(display(post.finish(ch.compressed.rgb.add(ch.bloom.rgb)).rgb));
-      const looped = new THREE.RenderPipeline(renderer);
-      looped.outputColorTransform = false;
-      looped.outputNode = finalize(display(post.finish(ch.compressed.rgb.add(ch.bloom.rgb).add(loopBloom.rgb)).rgb));
-      post.pipeline = plain; post.loopPipeline = looped;
+      post.pipeline = plain; post.loopPipeline = plain;
       post.setLoopBloom?.(post.loopBase);
     } else {
       const b: N = bloom(hdr, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
+      (b as N).setResolutionScale(q.bloomScale);
       this.u.vignette.value = 0.45;
       const pl = new THREE.RenderPipeline(renderer);
       pl.outputColorTransform = false;
@@ -264,7 +270,7 @@ export class PostStack {
   }
 
   /** contact shading on or off, without rebuilding anything */
-  setAO(on: boolean): void { this.aoOn = on; this.aoBlur.autoUpdate = on; }
+  setAO(on: boolean): void { this.aoOn = on; if (this.aoBlur) this.aoBlur.autoUpdate = on; }
 
   get ownsFrame(): boolean { return this.pipeline !== null; }
 

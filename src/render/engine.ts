@@ -27,20 +27,30 @@ export interface Engine {
   setScale(s: number): void;
   /** more parts ?bench=1 can switch off: a name, and a function that switches it off and returns the way back */
   benchSwitches?: [string, () => () => void][];
-  /** is there anything to gain from a smaller scale? (it stops at one pixel per CSS pixel) */
+  /** is there anything to gain from a smaller scale? (it stops at 0.7 pixels per CSS pixel) */
   canShrink(): boolean;
 }
 
 /** Most pixels drawn: a 4K screen at full resolution is four times the work of 1080p for a difference nobody sees in play. */
-const MAX_PIXELS: Record<Quality, number> = { low: 2.1e6, high: 3.7e6, ultra: 8.4e6 };
+const MAX_PIXELS: Record<Quality, number> = { low: 2.1e6, high: 2.1e6, ultra: 8.4e6 };
+
+/** fewest pixels per CSS pixel */
+const MIN_RATIO = 0.7;
 
 export async function createEngine(container: HTMLElement, wanted: string = 'high'): Promise<Engine> {
   // three builds of the picture; the settings menu's finer steps move within them (perf/quality.ts)
   const quality: Quality = flags.fast ? 'low' : flags.quality === 'low' ? 'low' : wanted === 'ultra' ? 'ultra' : 'high';
-  const renderer = new THREE.WebGPURenderer({ antialias: quality !== 'low', forceWebGL: flags.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
+  // no multisampling: four samples in every target cost more memory traffic than anything else in the frame, and contact
+  // shading cannot read a multisampled depth. Edges are smoothed by the last post pass; Ultra also draws up to 2x2 pixels.
+  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: flags.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
   let scale = 1;
-  // never under one pixel per CSS pixel: thin far things shimmer below that
-  const ratio = () => Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.5 : 1, Math.sqrt(MAX_PIXELS[quality] / (innerWidth * innerHeight))) * scale);
+  /** the sharpest picture this build draws: at least one pixel per CSS pixel, unless the window is larger than about 1440p */
+  const full = () => {
+    const area = innerWidth * innerHeight, cap = quality === 'ultra' ? 2 : quality === 'high' ? 1.5 : 1;
+    return Math.min(devicePixelRatio, cap, Math.max(Math.sqrt(MAX_PIXELS[quality] / area), Math.min(1, Math.sqrt(4e6 / area))));
+  };
+  /** the governor's last rungs go below one pixel per CSS pixel; the browser smooths the enlarged picture */
+  const ratio = () => Math.max(Math.min(MIN_RATIO, full()), full() * scale);
   renderer.setPixelRatio(ratio());
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -80,7 +90,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
       if (fx) fx.render();
       else renderer.render(scene, camera);
     },
-    canShrink: () => Math.min(devicePixelRatio, quality === 'ultra' ? 2 : 1.5) > 1.05,
+    canShrink: () => full() > MIN_RATIO * 1.05,
     setScale(s) { scale = s; renderer.setPixelRatio(ratio()); },
     resize() {
       renderer.setPixelRatio(ratio());
