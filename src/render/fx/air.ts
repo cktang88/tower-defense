@@ -21,12 +21,31 @@ type N = any;
 const { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, fract, fwidth, length, log2, max, mix, normalize, positionGeometry, pow, texture, uniform, uniformArray, varying, varyingProperty, vec2, vec3, vec4, renderGroup } = TSL as N;
 
 /** the first seven are GROUND of patches.ts */
-export const AIR = { BURN: 0, ICE: 1, STATIC: 2, GRAVITY: 3, VENOM: 4, ARCANE: 5, GOLD: 6, STEAM: 7 } as const;
-const KINDS = 8, SIDE = 200, HALF = SIDE / 2, TILE = 4, TILES = SIDE / TILE;
+export const AIR = { BURN: 0, ICE: 1, STATIC: 2, GRAVITY: 3, VENOM: 4, ARCANE: 5, GOLD: 6, STEAM: 7, CENSER: 8 } as const;
+const KINDS = 9, SIDE = 200, HALF = SIDE / 2, TILE = 4, TILES = SIDE / TILE;
 /** metres the picture can tell apart: from 1 m outside to 5 m inside */
 const OUT = 1, SPAN = 6, UNIT = 255 / SPAN;
 /** height of the dome over a wide field in metres, how far from the border it is full, how much it heaves; what is not here has no weather */
-const SHAPE: Record<number, [number, number, number]> = { [AIR.VENOM]: [2.5, 2.2, 0.5] };
+const SHAPE: Record<number, [number, number, number]> = {
+  [AIR.BURN]: [3.6, 1.7, 0.6], [AIR.ICE]: [1.15, 1.1, 0.35], [AIR.STATIC]: [3, 1.9, 0.3], [AIR.GRAVITY]: [2.9, 2.8, 0.2], [AIR.VENOM]: [2.5, 2.2, 0.5],
+  [AIR.ARCANE]: [2.6, 1.6, 0.3], [AIR.GOLD]: [1.5, 1.5, 0.3], [AIR.STEAM]: [3.8, 1.6, 0.8], [AIR.CENSER]: [2.2, 1.6, 0.5],
+};
+/**
+ * What the billows are made of. dark: in the folds, low and high: the lit side near the ground and on top, glow: light that comes through them from
+ * below. cover: how much the lowest and the highest sheet hide. thin: how torn those two are, 0 closed .. 1 shreds. flow: outwards, below 0 inwards and round.
+ */
+interface Look { dark: number[]; low: number[]; high: number[]; glow: number[]; cover: [number, number]; thin: [number, number]; flow: number }
+const LOOKS: Look[] = [
+  { dark: [0.006, 0.004, 0.004], low: [0.12, 0.06, 0.03], high: [0.1, 0.092, 0.088], glow: [2.2, 0.5, 0.05], cover: [0.3, 0.62], thin: [0.3, 0.72], flow: 0.7 }, // smoke over the flames, embers under it
+  { dark: [0.16, 0.3, 0.44], low: [0.5, 0.66, 0.8], high: [0.85, 0.93, 1], glow: [0.03, 0.1, 0.16], cover: [0.66, 0.5], thin: [0.1, 0.62], flow: 1.5 }, // cold fog that runs off
+  { dark: [0.008, 0.012, 0.04], low: [0.05, 0.07, 0.2], high: [0.1, 0.13, 0.3], glow: [0.3, 0.5, 2], cover: [0.42, 0.34], thin: [0.3, 0.66], flow: 0.4 }, // a small storm cloud, lit from inside
+  { dark: [0.002, 0, 0.006], low: [0.05, 0.02, 0.11], high: [0.1, 0.05, 0.2], glow: [0.5, 0.16, 1.5], cover: [0.72, 0.4], thin: [0.2, 0.66], flow: -1.7 }, // drawn round and in
+  { dark: [0.02, 0.085, 0.004], low: [0.26, 0.5, 0.03], high: [0.62, 0.74, 0.1], glow: [0.2, 0.46, 0.015], cover: [0.7, 0.62], thin: [0.06, 0.6], flow: 0.9 }, // sour, heavy
+  { dark: [0.03, 0.004, 0.06], low: [0.2, 0.05, 0.32], high: [0.4, 0.14, 0.5], glow: [1, 0.25, 1.6], cover: [0.4, 0.26], thin: [0.35, 0.7], flow: -0.5 },
+  { dark: [0.1, 0.045, 0.004], low: [0.55, 0.32, 0.04], high: [0.95, 0.68, 0.18], glow: [1.3, 0.7, 0.08], cover: [0.4, 0.3], thin: [0.3, 0.66], flow: 0.5 },
+  { dark: [0.3, 0.36, 0.42], low: [0.7, 0.76, 0.8], high: [0.95, 0.98, 1], glow: [0.03, 0.05, 0.06], cover: [0.55, 0.66], thin: [0.12, 0.45], flow: 1 },
+  { dark: [0.05, 0.04, 0.06], low: [0.3, 0.27, 0.32], high: [0.55, 0.5, 0.55], glow: [0.1, 0.04, 0.12], cover: [0.6, 0.6], thin: [0.15, 0.5], flow: 0.6 },
+];
 /** per metre of the board: the place it looks at in the 2 m grid; per cell: the metres that look at it */
 export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; list: Uint32Array }
 /** the element ground adds its cells here, once it is there (elements/groundfx.ts) */
@@ -41,7 +60,7 @@ export class Air {
   private uTime = uniform(0).setGroup(renderGroup);
   private touched: number[] = []; private wasEmpty = true;
   private tileOn = new Uint8Array(TILES * TILES * KINDS); private tiles: number[] = []; private tileY = new Float32Array(TILES * TILES * KINDS);
-  private F = new Float32Array(2);
+  private F = new Float32Array(2); private shown: number[] = [];
   /** sheets drawn: 3, or 2 when the card is slow or the board is full */
   sheets = 3;
 
@@ -107,9 +126,9 @@ export class Air {
     const p = this.pool; p.count = 0;
     if (this.touched.length || !this.wasEmpty) this.pic.needsUpdate = true;
     this.wasEmpty = !this.touched.length;
-    const S = this.tiles, shown: number[] = [];
+    const S = this.tiles, shown = this.shown; shown.length = 0;
     for (const k of S) { const x = (k % TILES) * TILE - HALF, z = (Math.floor(k / TILES) % TILES) * TILE - HALF; if (seen(x + 2, this.tileY[k], z + 2, 4)) shown.push(k); }
-    const n = this.sheets;
+    const n = shown.length > 330 ? 2 : this.sheets; // half the board under it: a sheet less
     for (let s = 3 - n; s < 3; s++) for (const k of shown) { // all of the lowest sheet first
       if (!p.ensure(p.count)) break;
       const D = p.data, o = p.count++ * 8;
@@ -122,6 +141,8 @@ export class Air {
   private material(): THREE.NodeMaterial {
     const A: N = attribute('aA', 'vec4'), B: N = attribute('aB', 'vec4'), t: N = this.uTime;
     const shapes: N = uniformArray(Array.from({ length: KINDS }, (_, k) => new THREE.Vector3(...(SHAPE[k] ?? [0, 1, 0]))), 'vec3');
+    const col3 = (k: 'dark' | 'low' | 'high' | 'glow'): N => uniformArray(LOOKS.map((l) => new THREE.Vector3(...(l[k] as [number, number, number]))), 'vec3');
+    const DARK = col3('dark'), LOW = col3('low'), HIGH = col3('high'), GLOW = col3('glow'), HOW: N = uniformArray(LOOKS.map((l) => new THREE.Vector4(l.cover[0], l.cover[1], l.thin[0], l.thin[1])), 'vec4'), FLOW: N = uniformArray(LOOKS.map((l) => l.flow), 'float');
     const nz = (p: N): N => texture(fxNoiseTexture(), p.div(16)).level(float(0)).mul(2).sub(1);
     /** x: metres inside, y: strength */
     const read = (w: N, kind: N): N => texture(this.pic, vec2(w.x.add(HALF).div(SIDE), clamp(w.y.add(HALF), 0.5, SIDE - 0.5).add(kind.mul(SIDE)).div(SIDE * KINDS))).level(float(0)).xy.mul(vec2(SPAN, 2)).sub(vec2(OUT, 0));
@@ -150,20 +171,20 @@ export class Air {
         // two copies that take turns, each carried outwards from the middle: the stuff pours over the border for ever
         const a0 = fract(t.mul(0.24)), b0 = fract(a0.add(0.5)), turn = abs(a0.mul(2).sub(1)), wind = vec2(t.mul(0.045), t.mul(-0.03)), foot = pix;
         const puff = (p: N, size: number): N => texture(puffTexture(), p.div(size)).level(max(log2(foot.mul(256 / size)).add(0.6), 0.8));
-        const p = w.add(lay.mul(vec2(3.7, 1.9))).add(wind).toVar(), o = vF.mul(0.9).toVar();
+        const p = w.add(lay.mul(vec2(3.7, 1.9))).add(wind).toVar(), K: N = kindF.add(0.5).toInt().toVar(), how: N = HOW.element(K).toVar(), fl: N = FLOW.element(K).toVar(), o = vF.mul(fl).add(vec2(vF.y.negate(), vF.x).mul(fl.min(0).mul(1.2))).toVar();
         const big = mix(puff(p.sub(o.mul(a0)), 8.7), puff(p.sub(o.mul(b0)).add(vec2(2.3, 3.9)), 8.7), turn).toVar();
         const small = puff(p.mul(1.13).sub(o.mul(0.4)).add(vec2(t.mul(0.13), t.mul(0.21))), 4.3).toVar();
         const h = big.x.mul(0.76).add(small.x.mul(0.24)).toVar();
         const nb = normalize(vec3(nn.x.mul(0.8).sub(big.y.sub(0.5).mul(2.4)).sub(small.y.sub(0.5).mul(0.6)), 0.75, nn.z.mul(0.8).sub(big.z.sub(0.5).mul(2.4)).sub(small.z.sub(0.5).mul(0.6)))).toVar();
         const fold = ss(0.1, 0.7, h).toVar(), day = clamp(dot(nb, sun).mul(0.75).add(0.25), 0, 1).mul(fold.mul(0.75).add(0.25)).toVar();
-        // poison: heavy yellow-green billows, dark in the folds, a sour glow from the pool where they are thin
-        const th = mix(float(0.06), float(0.6), lay), dens = ss(th, th.add(0.22), h.mul(0.6).add(big.w.mul(0.4))).toVar();
+        // lit billows, dark in the folds, with light from the ground where they are thin
+        const th = mix(how.z, how.w, lay), dens = ss(th, th.add(0.22), h.mul(0.6).add(big.w.mul(0.4))).toVar();
         const hem = mix(ss(-0.75, 0.35, d.add(h.mul(0.7)).sub(0.3)), ss(0, 1, d.add(h.mul(0.8)).sub(0.45)), ss(0.2, 0.6, lay)).mul(ss(-0.85, -0.6, d)).toVar();
         const slant = ss(0.02, 0.4, dot(nn, V)); // no hard outline where the sheet turns away
-        const a = dens.mul(hem).mul(mix(float(0.7), float(0.62), lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).min(0.92).toVar();
+        const a = dens.mul(hem).mul(mix(how.x, how.y, lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).min(0.92).toVar();
         const light = crowdSun.sun.mul(day.mul(1.15)).add(mix(crowdSun.earth, crowdSun.sky, nb.y.mul(0.5).add(0.5)).mul(fold.mul(0.7).add(0.3))).div(Math.PI);
-        const col = mix(vec3(0.02, 0.085, 0.004), mix(vec3(0.26, 0.5, 0.03), vec3(0.62, 0.74, 0.1), lay), fold).mul(light).add(vec3(0.1, 0.2, 0.004).mul(fold.oneMinus()).mul(0.6));
-        const glow = vec3(0.2, 0.46, 0.015).mul(ss(0.55, 0.2, h)).mul(ss(0.5, 0.15, lay)).mul(ss(0, 1, d)).mul(0.5);
+        const col = mix(DARK.element(K), mix(LOW.element(K), HIGH.element(K), lay), fold).mul(light).add(GLOW.element(K).mul(fold.oneMinus()).mul(0.28));
+        const glow = GLOW.element(K).mul(ss(0.55, 0.2, h)).mul(ss(0.5, 0.15, lay)).mul(ss(0, 1, d)).mul(0.5);
         out.assign(vec4(col.mul(a).add(glow.mul(addGain).mul(hem).mul(wild)), a));
       });
       return out;

@@ -14,7 +14,7 @@ import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, rim, pane } from '../fx/tslutil';
 import { AIR, groundAir } from '../fx/air';
 import { BOIL, BoilPool } from '../fx/boil';
-import { elementTime, ground, groundBend, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
+import { elementTime, ground, groundBend, FIRE, ICE, PLAGUE, FOG, SMOKE, type GroundLayers } from './ground';
 
 type N = any;
 const {
@@ -23,8 +23,10 @@ const {
 } = TSL as N;
 
 export const G = { FLAME: 0, STEAM: 1 } as const;
+/** the weather over each layer of the ground */
+const WEATHER = [[AIR.BURN, FIRE], [AIR.ICE, ICE], [AIR.VENOM, PLAGUE], [AIR.STEAM, FOG], [AIR.CENSER, SMOKE]] as const;
 /** cells drawn per kind before thinning */
-const CAP = { fire: 520, fog: 260, plague: 70, ice: 420 };
+const CAP = { fire: 520, fog: 90, plague: 70, ice: 420 };
 
 export const hash01 = (a: number, b: number): number => {
   let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
@@ -132,7 +134,7 @@ export class GroundFx {
     this.group.name = 'element-ground';
     this.sprites.mesh.renderOrder = 5;
     this.group.add(this.sprites.mesh, this.crystals.mesh, this.boil.pool.mesh);
-    groundAir.add = (a) => a.cells(AIR.VENOM, ground.v[PLAGUE], SURF_N, ground.live, (k) => this.floor(k), groundBend());
+    groundAir.add = (a) => { for (const [kind, layer] of WEATHER) if (ground.live.length) a.cells(kind, ground.v[layer], SURF_N, ground.live, (k) => this.floor(k), groundBend()); };
     scene.add(this.group);
   }
   setMap(map: MapData) { this.map = map; this.y.fill(NaN); }
@@ -176,7 +178,7 @@ export class GroundFx {
           if (keep[0] >= 1 && h2 > 0.35 && pk < 0.4) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.3 * s, 1.3 * s, G.FLAME, kf);
         }
       }
-      if (fog > 0.02) { this.n[1]++; if (pick < keep[1] * room) this.put(S, jx, y + 0.4, jz, h * 3 + h3, (4.2 + h2 * 1.6) * (0.55 + 0.45 * room), 2.6 - 1.6 * pk, G.STEAM, fog * (1 - 0.6 * pk)); }
+      if (fog > 0.02) { this.n[1]++; if (pick < keep[1] * room) this.put(S, jx, y + 0.4, jz, h * 3 + h3, (3 + h2 * 1.2) * (0.55 + 0.45 * room), 4.4 - 1.6 * pk, G.STEAM, fog * (1 - 0.6 * pk)); }
       if (q > 0.02) {
         this.n[2]++;
         if (pick < keep[2]) {

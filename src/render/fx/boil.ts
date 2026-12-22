@@ -16,17 +16,17 @@ export const BOIL = { GROUND: 0, RISE: 1, SKIN: 2 } as const;
 /** share of its life at which a bubble bursts */
 export const POP = 0.7;
 
-/** a ball, a crown of five points and five drops: part 0, 1, 2 */
-export function boilGeometry(): THREE.BufferGeometry {
-  const pos: number[] = [], part: number[] = [], idx: number[] = [], ball = new THREE.SphereGeometry(1, 11, 7);
+/** a ball, a crown of five points and five drops: part 0, 1, 2. small: no crown and three drops, for bubbles on a body */
+export function boilGeometry(small = false): THREE.BufferGeometry {
+  const pos: number[] = [], part: number[] = [], idx: number[] = [], ball = small ? new THREE.SphereGeometry(1, 8, 5) : new THREE.SphereGeometry(1, 11, 7);
   for (let i = 0; i < ball.attributes.position.count; i++) { pos.push(ball.attributes.position.getX(i), ball.attributes.position.getY(i), ball.attributes.position.getZ(i)); part.push(0, 0, 0, 0); }
   idx.push(...(ball.index!.array as unknown as number[]));
   let n = pos.length / 3; const P = 10; // the crown: a low wall whose upper row rises in five rounded points
-  for (let i = 0; i < P * 2; i++) for (const up of [0, 1]) { const a = (i / (P * 2)) * Math.PI * 2, tip = 0.3 + 0.7 * Math.cos((i / 4) * Math.PI) ** 4; pos.push(Math.cos(a), up, Math.sin(a)); part.push(1, 0, up, tip * (0.7 + 0.3 * Math.sin(i * 5.1))); }
-  for (let i = 0; i < P * 2; i++) { const a = n + i * 2, b = n + ((i + 1) % (P * 2)) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  if (!small) for (let i = 0; i < P * 2; i++) for (const up of [0, 1]) { const a = (i / (P * 2)) * Math.PI * 2, tip = 0.3 + 0.7 * Math.cos((i / 4) * Math.PI) ** 4; pos.push(Math.cos(a), up, Math.sin(a)); part.push(1, 0, up, tip * (0.7 + 0.3 * Math.sin(i * 5.1))); }
+  if (!small) for (let i = 0; i < P * 2; i++) { const a = n + i * 2, b = n + ((i + 1) % (P * 2)) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   n = pos.length / 3;
-  const O = new THREE.SphereGeometry(1, 5, 4), op = O.attributes.position, oi = O.index!.array;
-  for (let k = 0; k < 5; k++) { for (let i = 0; i < op.count; i++) { pos.push(op.getX(i), op.getY(i), op.getZ(i)); part.push(2, k * 1.2566 + (k % 3) * 0.35, 0, ((k * 0.618 + 0.21) % 1)); } for (let i = 0; i < oi.length; i++) idx.push(n + k * op.count + oi[i]); }
+  const O = small ? new THREE.SphereGeometry(1, 4, 3) : new THREE.SphereGeometry(1, 5, 4), op = O.attributes.position, oi = O.index!.array;
+  for (let k = 0; k < (small ? 3 : 5); k++) { for (let i = 0; i < op.count; i++) { pos.push(op.getX(i), op.getY(i), op.getZ(i)); part.push(2, k * 1.2566 + (k % 3) * 0.35, 0, ((k * 0.618 + 0.21) % 1)); } for (let i = 0; i < oi.length; i++) idx.push(n + k * op.count + oi[i]); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(part, 4)); g.setIndex(idx);
   return g;
@@ -86,8 +86,8 @@ export function boilMaterial(time: N): THREE.NodeMaterial {
 
 export class BoilPool {
   readonly pool: InstPool;
-  constructor(time: N, name: string, private cap: number) {
-    this.pool = new InstPool(boilGeometry(), ['iA', 'iB', 'iC'], boilMaterial(time), 64);
+  constructor(time: N, name: string, private cap: number, small = false) {
+    this.pool = new InstPool(boilGeometry(small), ['iA', 'iB', 'iC'], boilMaterial(time), 64);
     this.pool.mesh.name = name; this.pool.mesh.renderOrder = 13; this.pool.mesh.visible = false;
   }
   begin(): void { this.pool.count = 0; }
