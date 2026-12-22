@@ -1102,15 +1102,16 @@ export class World implements HordeView {
     let el: ElementId = 'arcane', kd = KIN * KIN;
     for (const t of this.towers) { const d = (t.x - h.x) ** 2 + (t.z - h.z) ** 2; if (d < kd && !t.wrecked) { kd = d; el = t.recipe.element; } }
     h.element = el;
-    if (h.chase < 0 || h.engaged || h.hold > 0) return;
+    if (h.chase < 0 || h.hold > 0 || this.gripBig) return; // he leaves small fry for someone at the gate, never a big one
     const free = h.px === HERO_SPAWN.x && h.pz === HERO_SPAWN.z; // never sent anywhere: he walks out to meet them
+    if (free && h.engaged) return;
     let who = -1, left = free ? 90 : 34;
     for (let i = 0; i < this.eCount; i++) {
       if (!this.eAlive[i] || this.ePath[i] < 0 || this.eAir[i]) continue;
       const l = this.map.paths[this.ePath[i]].length - this.eS[i];
       if (l < left) { left = l; who = i; }
     }
-    if (who < 0) { h.chase = 0; this.golemGo(h.px, h.pz); return; }
+    if (who < 0) { if (h.engaged) return; h.chase = 0; this.golemGo(h.px, h.pz); return; }
     const k = this.ePath[who], p = this.map.paths[k], s0 = this.eS[who];
     if (!h.walking && !(free && h.z === h.pz) && this.standX === h.x && this.standZ === h.z && this.stand[k]?.on && this.stand[k].s > s0) return; // it is coming to him
     const v = Math.max(0.5, this.eSpeed[who]);
