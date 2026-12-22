@@ -282,12 +282,12 @@ export class UI {
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
-    const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Get ready';
+    const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label.split(' · ')[0])) : 'Get ready'; // a mixed wave has up to three names: one fits the banner
     this.setLive('topbar', `
       <div class="plaque foes" data-tip="bar:foes">${icon('skull')}<b data-v="foes"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
         <div class="wn">Wave ${Math.min(r.phase === 'build' ? g.nextWaveNumber : r.wave, g.level?.waves.length ?? 1e9)}${r.endless ? '' : `<small> of ${g.level?.waves.length ?? TOTAL_WAVES}</small>`}</div>
-        <div class="wl2">${g.level ? esc(g.level.name) + '</div></div></div>' : `Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>`}`, { foes: fmt(w.aliveCount + w.spawnQueue.length) });
+        <div class="wl2"${r.phase === 'wave' && r.plan.label.includes(' · ') ? ` title="${esc(r.plan.label)}"` : ''}>${g.level ? esc(g.level.name) + '</div></div></div>' : `Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>`}`, { foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
     // ---------------- blueprints
