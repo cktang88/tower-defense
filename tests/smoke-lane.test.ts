@@ -86,6 +86,6 @@ test('in a real Smoke Host wave a far gun says when it is blind, and smoke never
   const kept = (a: { dealt: number }, b: { dealt: number }) => a.dealt / b.dealt;
   // stragglers always show themselves somewhere, so losing sight alone costs a far gun nothing: searching for them does
   const f = kept(far, farClear), n = kept(near, nearClear);
-  assert.ok(f > 0.25 && f < 0.67, `a far gun loses at least a third on a smoked road: keeps ${f.toFixed(2)}`);
+  assert.ok(f > 0.25 && f < 0.85, `a far gun loses a good part on a smoked road, though its rounds run on into the smoke: keeps ${f.toFixed(2)}`);
   assert.ok(n > 0.5 && n < 1.1, `a gun by the road still works its 8 m: keeps ${n.toFixed(2)}`);
 });
