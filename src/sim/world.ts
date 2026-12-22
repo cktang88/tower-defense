@@ -3791,6 +3791,24 @@ export class World implements HordeView {
     if (imp > 3.5) { this.eAir[i] = 1; this.eVy[i] = imp * 0.9; }
   }
 
+  /**
+   * Throws a body into the air, for anything that strikes hard enough (an orb's blast, a rolling stone). `out` and `up` are the speeds in m/s a
+   * goblin gets, away along (dx, dz); a heavier body gets less, by the root of its mass. What is too heavy to throw gives a step, ice breaks, and who has
+   * been held up too long stays on its feet. Returns true when it left the ground: it falls, lands, gets hurt and walks on by the rules in enemyAirborne.
+   */
+  fling(i: number, dx: number, dz: number, out: number, up: number, by: number): boolean {
+    if (!this.eAlive[i] || this.eAir[i] || this.eBuried[i] || this.aloft(i)) return false;
+    if (this.eStatue[i]) { this.shatterStatue(i, this.eLastTower[i], 1, by); return false; }
+    const def = ENEMY_TYPES[this.eType[i]];
+    if (def.mass >= 6) { this.nudge(i, def, out, by); return false; }
+    const k = (this.eTrait[i] === TRAIT_CHAINED ? 1 - MAX_RESIST : 1) / Math.sqrt(Math.max(1, def.mass)), d = hypot2(dx, dz) || 1;
+    if (!this.delay(i, (2 * up * k) / GRAVITY + 0.3)) return false; // the time in the air, and getting up
+    this.led.shove(i, by);
+    this.eAir[i] = 1; this.ePanic[i] = 0;
+    this.eVx[i] = (dx / d) * out * k; this.eVz[i] = (dz / d) * out * k; this.eVy[i] = up * k;
+    return true;
+  }
+
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
     // a tower's own pulse (gen 0 at its base) is drawn from the obelisk crystal down to its foot
     const own = gen === 0 && x === t.x && z === t.z;
