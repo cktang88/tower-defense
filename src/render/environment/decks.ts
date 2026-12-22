@@ -201,6 +201,18 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
       for (let i = 0; i < 11; i++) { const r = ring((i + 0.5) / 11, w + 0.6); gb.color = scaleRGB(sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.4)), shade); put(gb, q, r.s, m.y + r.y, 0, 0, r.a); gb.box(0.72, 0.6, 0.56, 0.05, 0.02, rnd); }
     }
     // the face: cut stones round the arch, a wall above with battlements, two lanterns
+    // seen from above it is a squat tower set into the slope, not a pipe: a paved roof and two side walls round the vault
+    for (let k = -4.4; k < MOUTH.out - 0.6; k += 1.15) for (let s = -w - 1.5, n = 0; s < w + 1.5; n++) {
+      const wd = Math.min(w + 1.5 - s, 0.9 + rnd() * 0.8), q = o(k + 0.57);
+      gb.color = sc(scaleRGB(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.4), 0.62), 0.45); put(gb, q, s + wd / 2, m.y + MOUTH.crown + 1.1 + (rnd() - 0.5) * 0.08); gb.box(wd / 2 - 0.03, 0.22, 0.55, 0.05, 0.02, rnd); s += wd;
+    }
+    for (const side of [-1, 1]) for (let y = -0.8, c = 0; y < MOUTH.crown + 0.9; y += 0.95, c++) for (let k = -4.4 + (c % 2) * 0.5; k < MOUTH.out - 0.6; k += 1.5) {
+      gb.color = sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.5), 0.3); put(gb, o(k + 0.75), side * (w + 1.45), m.y + y + 0.47); gb.box(0.3, 0.45, 0.73, 0.06, 0.02, rnd);
+    }
+    // and a back wall down into the slope, so that no light falls out where the hill is lower than the roof
+    for (let y = 4.2, c = 0; y < MOUTH.crown + 0.9; y += 0.95, c++) for (let s = -w - 1.6 + (c % 2) * 0.5; s < w + 1.5; s += 1.4) {
+      gb.color = sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.5), 0.3); put(gb, o(-4.5), s + 0.7, m.y + y + 0.47); gb.box(0.68, 0.45, 0.3, 0.06, 0.02, rnd);
+    }
     const f = o(MOUTH.out);
     for (let i = 0; i < 13; i++) { const r = ring((i + 0.5) / 13, w + 0.75), key = i === 6; gb.color = sc(i % 2 ? trim : mixRGB(trim, stone, 0.5), 0.15); put(gb, f, r.s, m.y + r.y, 0, 0, r.a); gb.box(0.62, key ? 1.15 : 0.85, key ? 0.75 : 0.55, 0.08, 0.02, rnd); }
     for (const side of [-1, 1]) {

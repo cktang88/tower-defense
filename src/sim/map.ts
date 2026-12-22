@@ -193,6 +193,10 @@ export interface LayoutDef {
 const DESCENT: Pt[] = [[-99, 86], [-84, 86], [-44, 86], ...arc(-36, 78, 8, 90, -90, 45), [-50, 70], [-68, 70],
   ...arc(-76, 62, 8, 90, 270, 45), [-58, 54], [-42, 54], ...arc(-40, 46, 8, 90, 0, 45), [-32, 38], [-30, 16], [-30, -8], [-32, -24], [-20, -40], ...GATE];
 
+// the same mountainside, but the two roads go into one hill south of the gorge and meet in the dark
+const BORED: Pt[] = [...DESCENT.slice(0, DESCENT.findIndex((p) => p[1] === -8)).map(([x, z]): Pt => [x, z, 0]), [-30, -6, 0], [-25, -14, -0.5, 1], [-14, -18, -1, 1], [-5, -21, -1, 1],
+  [0, -26, -1, 1], [0, -35, -0.5, 1], [6, -41, 0], [4, -47], ...GATE.slice(1)];
+
 // The Braid: three rifts, one road, two ways round the ravine
 const STRANDS: Pt[][] = [[[-92, 90], [-70, 80], [-46, 82], [-24, 80], [-8, 74]], [[0, 98], [8, 88], [2, 80]], [[92, 90], [70, 80], [46, 82], [24, 80], [8, 74]]];
 const WEST_WAY: Pt[] = [[0, 66], [0, 59], [-13, 54], [-28, 50], [-35, 38], [-32, 16], [-34, -3], [-28, -18], [-15, -29], [-5, -39]];
@@ -308,6 +312,26 @@ export const LAYOUTS: LayoutDef[] = [
     },
   },
 ];
+
+/** The Descent with its tunnel. Switched off: put it in place of the one in LAYOUTS once the hill has been looked at in the game */
+export const DESCENT_BORED: LayoutDef = {
+  name: 'The Descent',
+  blurb: 'Two roads zig-zag down a mountainside into one hill. They meet inside it, in the dark, and come out together.',
+  rev: 1, jitter: 0.4, hpMul: 1,
+  lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
+  hills: [{ x: 0, z: -20, h: 10.5, top: 8.5, foot: 16, squeeze: 0.75 }],
+  roads: [
+    BORED,
+    BORED.map(([x, z, ...up], i): Pt => [i < BORED.length - 5 ? -x : x, z, ...up]),
+  ],
+  classic: {
+    jitter: 0.4, hpMul: 1, lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
+    roads: [
+      DESCENT,
+      DESCENT.map(([x, z]): Pt => [-x, z]),
+    ],
+  },
+};
 /** where a road's rift opens, as seen by the default camera (looking north at the gate) */
 export const roadName = (p: Path): string => (p.spawn.x < -40 ? 'West' : p.spawn.x > 40 ? 'East' : 'South');
 export const LAYOUT_NAMES = LAYOUTS.map((l) => l.name);
