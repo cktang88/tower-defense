@@ -89,6 +89,7 @@ export class App {
   private stepped = false;
   elements!: ElementFx;
   hero!: HeroRenderer;
+  private landY = (x: number, z: number) => this.game.world.groundH(x, z);
   palisades!: BarricadeRenderer;
   militia!: MilitiaRenderer;
   /** boss spawn serial -> time first noticed (or -1 once its intro card has played) */
@@ -945,7 +946,7 @@ export class App {
     perf.time('horde', () => this.horde.update(w, simDt, time));
     this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
     perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
-    this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
+    this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero', this.landY);
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);

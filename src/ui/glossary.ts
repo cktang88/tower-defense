@@ -6,7 +6,7 @@
 import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, type ElementId } from '../sim/components';
 import { CORES, CORE_SLOTS, KEYSTONE_DRY_WAVES } from '../sim/cores';
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
-import { HOLD_TIME, SHATTER_CD, HOLD_CD } from '../sim/hero';
+import { HOLD_TIME, GRIP, SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { FOCUS, ATTUNED } from '../sim/refraction';
 import { SPEC_LEVELS, pendingSpecTier } from '../sim/specs';
 import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
@@ -23,7 +23,7 @@ export interface Live {
   greed: number; menace: number; wave: number; act: number; ascension: number; heat: number;
   smelters: number; smelterIncome: number; smelterCost: number; militia: number; militiaCost: number; palisades: number; palisadeCost: number;
   graftCost: number; mutateCost: number; rerollCost: number;
-  relics: number; laws: number; keystones: number; evolutions: number; golem: number; canSpecialise: number;
+  relics: number; laws: number; keystones: number; evolutions: number; golem: string; canSpecialise: number;
   adapted: ElementId | null;
 }
 export interface Term {
@@ -162,9 +162,9 @@ const HAND: Term[] = [
   t('rarity', 'Rarity', 'Common|Rare|Epic|Legendary', 'Prize', 'star', C.prize, 'How rare a card is: Common, Rare, Epic or Legendary. Rarer cards change more, and turn up more often in later waves.'),
 
   // ---- things you build on the field
-  t('golem', 'Foundry Golem', 'golem|golems|Foundry Golem', 'Your forces', 'golem', C.build, `Your walking champion. Press G, then click the ground to send it. It slams enemies on the ground but cannot reach flyers. If it falls, it comes back at the gate.`, (l) => `Level ${l.golem}.`),
-  t('earthshatter', 'Slam', 'Slam', 'Golem · key R', 'hero-shatter', C.build, `The golem's great slam: light enemies fly into the air, heavy ones are stunned. Ready again after ${SHATTER_CD}s.`),
-  t('hold', 'Hold the Line', 'Hold the Line|taunt', 'Golem · key H', 'hero-hold', C.build, `Nearby enemies turn on the golem, which takes 70% less damage for ${HOLD_TIME}s. Ready again after ${HOLD_CD}s. Flyers ignore it.`),
+  t('golem', 'Foundry Golem', 'golem|golems|Foundry Golem', 'Your forces', 'golem', C.build, `Towers cannot move; he can. Press G, then click a road: he stops every big enemy there, and ${GRIP} small ones at a time. When an enemy slips past, he goes after it, then walks back. His fists take the element of the nearest tower. Flyers pass him by. If he falls, he comes back at the gate.`, (l) => l.golem),
+  t('earthshatter', 'Slam', 'Slam', 'Golem · key R', 'hero-shatter', C.build, `The golem throws everything around him back up the road, or off a ledge where there is one, with his element on it. Ready again after ${SHATTER_CD}s.`),
+  t('hold', 'Hold the Line', 'Hold the Line', 'Golem · key H', 'hero-hold', C.build, `The golem closes the whole road where he stands: for ${HOLD_TIME}s nobody on foot gets past, and he takes 70% less damage. Ready again after ${HOLD_CD}s.`),
   t('militia', 'Militia', 'militia|militia post|militia posts|spearmen', 'Your forces · key M', 'militia', C.build, 'Three spearmen who hold a spot on the road. They come back 10 seconds after falling and heal between waves. At most 4 posts. They cannot reach flyers.', (l) => `${l.militia} of 4 posted.${l.militia < 4 ? ` The next costs ${l.militiaCost} gold.` : ''}`),
   t('palisade', 'Barricade', 'barricade|barricades', 'Your forces · key B', 'palisade', C.build, 'A spiked wall across a road. Enemies have to break it down while your towers fire. It is mended after each wave. At most 6. Flyers pass over it.', (l) => `${l.palisades} of 6 built.${l.palisades < 6 ? ` The next costs ${l.palisadeCost} gold.` : ''}`),
   t('smelter', 'Smelter', 'smelter|smelters', 'Your forces · key K', 'smelter', C.build, 'A furnace on open ground that pays gold after every wave you clear, a little more each wave. At most 4.', (l) => `${l.smelters} of 4 built, ${l.smelterIncome} gold each.${l.smelters < 4 ? ` The next costs ${l.smelterCost} gold.` : ''}`),
@@ -307,7 +307,7 @@ export function liveOf(g: Game): Live | null {
     greed: r.greed, menace: r.menace, wave: r.wave, act: g.act, ascension: r.ascension, heat: heatOf(r.pacts),
     smelters: w.smelters.length, smelterIncome: g.smelterIncome(), smelterCost: g.smelterCost(), militia: w.posts.length, militiaCost: g.postCost(), palisades: w.barricades.length, palisadeCost: g.barricadeCost(),
     graftCost: g.graftCost(), mutateCost: g.mutateCost(), rerollCost: g.rerollCost(),
-    relics: r.relics.length, laws: r.laws.length, keystones: Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), evolutions: g.meta.evolutions.length, golem: w.hero.level,
+    relics: r.relics.length, laws: r.laws.length, keystones: Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), evolutions: g.meta.evolutions.length, golem: `${w.hero.element === 'arcane' ? 'No tower near him: bare stone fists.' : `Now: ${w.hero.element}, from the tower beside him.`} This run he held ${w.hero.run.held.toLocaleString('en')} enemies and saved ${w.hero.run.saved.toLocaleString('en')} lives.`,
     canSpecialise: w.towers.filter((t) => pendingSpecTier(t.level, t.specs) >= 0).length, adapted: r.adapted,
   };
 }

@@ -4,10 +4,12 @@ import { Lamp } from './lamps';
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import type { Hero } from '../sim/hero';
+import type { ElementId } from '../sim/components';
 import { mulberry32, valueNoise } from '../sim/rng';
 import { kit, kitReady, loadKit, type KitId } from './structures/kit';
 import { GeoBuilder, T } from './structures/geo';
 import { mergeParts } from './merge';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { structureMaterial, newState } from './structures/materials';
 
 // Once the CC0 kit is in, every boulder of the golem becomes a sculpted KayKit rock (stretched to the
@@ -41,6 +43,36 @@ function rockGeo(r: number, seed: number, squash = [1, 1, 1]): THREE.BufferGeome
   return ng;
 }
 
+/** What the element of the nearest tower looks like on him: matter growing on shoulders and fists, never a tint over the body. */
+const GROWTH: Record<ElementId, { spikes: boolean; color: number; rough: number; metal: number; glow: number } | null> = {
+  arcane: null,
+  fire: { spikes: false, color: 0x1c0f0b, rough: 0.95, metal: 0, glow: 0x6e1a02 }, // live coals
+  frost: { spikes: true, color: 0xb9dcea, rough: 0.12, metal: 0, glow: 0x0a1c26 }, // ice
+  poison: { spikes: false, color: 0x34481c, rough: 1, metal: 0, glow: 0 }, // moss
+  lightning: { spikes: true, color: 0xb87333, rough: 0.35, metal: 0.45, glow: 0 }, // copper rods
+  gravity: { spikes: true, color: 0x241a33, rough: 0.1, metal: 0.3, glow: 0x0a0418 }, // obsidian
+  gold: { spikes: false, color: 0xd9a32c, rough: 0.3, metal: 0.5, glow: 0 }, // nuggets
+};
+/** a clump of `n` shards or lumps growing up and outward from a boulder of radius r */
+function growth(spikes: boolean, n: number, r: number, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), parts: THREE.BufferGeometry[] = [], up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
+  if (!spikes) n *= 2;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + rnd() * 0.7, tilt = k % 3 === 0 ? 0.2 : 0.5 + rnd() * 0.6, size = 0.7 + rnd() * 0.6;
+    d.set(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt));
+    const g = spikes ? new THREE.CylinderGeometry(0, 0.17 * size, 1.05 * size, 5).toNonIndexed().translate(0, 0.42 * size, 0) : new THREE.IcosahedronGeometry(0.21 * size, 0).scale(1, 0.6, 1);
+    g.deleteAttribute('uv');
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d)).translate(d.x * r, d.y * r * 0.85, d.z * r);
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  return mergeGeometries(parts, false)!;
+}
+/** the wall of Hold the Line: slabs across the road, a gap in the middle for the golem */
+const SLABS = [-5.2, -4.1, -2.9, -1.9, 1.9, 2.9, 4.1, 5.2];
+
+const TRAIL = 80, M = new THREE.Matrix4();
+
 export class HeroRenderer {
   group = new THREE.Group();
   private body = new THREE.Group();
@@ -59,6 +91,13 @@ export class HeroRenderer {
   private alpha = 1;
   private kitted = false;
   private rocks: { m: THREE.Mesh; r: number; seed: number; squash: number[]; dark: boolean }[] = [];
+  private grown: THREE.Mesh[] = [];
+  private growMat = new THREE.MeshStandardMaterial({ flatShading: true });
+  private element: ElementId = 'arcane';
+  private spread = 0; // 0..1 arms out, holding
+  private wall = new THREE.Group();
+  private wallUp = 0;
+  private trail: THREE.InstancedMesh;
   private kitMat = structureMaterial();
   private kitSt = newState();
 
@@ -125,6 +164,12 @@ export class HeroRenderer {
       leg.position.set(s * 0.6, 1.5, 0);
       this.body.add(leg);
     }
+    for (const [parent, x, y, z, n, r] of [[this.body, -1.45, 4.1, -0.05, 7, 0.62], [this.body, 1.45, 4.1, -0.05, 7, 0.62], [this.armL, 0, -2.55, 0.15, 6, 0.5], [this.armR, 0, -2.55, 0.15, 6, 0.5]] as const) {
+      const seed = this.grown.length * 31 + 7, fist = parent !== this.body;
+      const m = add(parent, growth(false, n, r, seed), this.growMat, x, y, z, fist ? Math.PI : 0);
+      m.userData.shapes = [m.geometry, growth(true, n, r, seed)]; m.visible = false; m.userData.noGhost = true;
+      this.grown.push(m);
+    }
     this.group.add(this.body);
     this.body.scale.setScalar(1.05);
     // selection / command ring on the ground
@@ -147,6 +192,14 @@ export class HeroRenderer {
       this.body.add(this.light);
     }
     engine.scene.add(this.group);
+    SLABS.forEach((x, k) => { const m = add(this.wall, rock(1, 40 + k, [0.75, 1.5 + (k % 3) * 0.25, 0.6]), stone, x, 0, ((k * 7) % 3) * 0.25 - 0.25, 0, k, (k % 2 ? 1 : -1) * 0.09); m.userData.x = x; });
+    this.wall.visible = false; this.wall.name = 'golem-wall';
+    engine.scene.add(this.wall);
+    // where he is going, whoever sent him: arrowheads on the ground from his feet to the banner
+    const tip = new THREE.Shape([new THREE.Vector2(-0.55, -0.4), new THREE.Vector2(0, 0.55), new THREE.Vector2(0.55, -0.4), new THREE.Vector2(0, -0.1)]);
+    this.trail = new THREE.InstancedMesh(new THREE.ShapeGeometry(tip).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }), TRAIL);
+    this.trail.name = 'golem-trail'; this.trail.frustumCulled = false; this.trail.visible = false; this.trail.count = 0;
+    engine.scene.add(this.trail);
     void loadKit();
   }
 
@@ -162,12 +215,23 @@ export class HeroRenderer {
       k.m.userData.st = this.kitSt;
     }
     // 45 little meshes become about a dozen: one per limb and material
-    const own = new Set<THREE.Object3D>([this.core]);
+    const own = new Set<THREE.Object3D>([this.core, ...this.grown]);
     for (const limb of [this.body, this.head, this.armL, this.armR, this.legL, this.legR]) mergeParts(limb, own);
   }
 
-  update(h: Hero, dt: number, time: number, selected: boolean) {
+  private wear(el: ElementId) {
+    this.element = el;
+    const g = GROWTH[el];
+    for (const m of this.grown) { m.visible = !!g; if (g) m.geometry = m.userData.shapes[g.spikes ? 1 : 0]; }
+    if (!g) return;
+    this.growMat.color.set(g.color); this.growMat.emissive.set(g.glow); this.growMat.roughness = g.rough; this.growMat.metalness = g.metal;
+  }
+
+  /** `ground`: height of the land, for the wall and the way he is taking */
+  update(h: Hero, dt: number, time: number, selected: boolean, ground: (x: number, z: number) => number = () => h.y) {
     if (!this.kitted && kitReady()) this.applyKit();
+    if (h.element !== this.element) this.wear(h.element);
+    this.showWall(h, dt, ground); this.showWay(h, ground);
     const dead = h.respawn > 0;
     // crumble / reform: sink into the ground and fade the core
     this.alpha += ((dead ? 0 : 1) - this.alpha) * Math.min(1, dt * 3);
@@ -186,9 +250,14 @@ export class HeroRenderer {
     const s = h.slamAnim; // 1 → 0
     const raise = s > 0.55 ? (1 - s) / 0.45 : s / 0.55; // up then down
     const slamA = -raise * 2.6;
+    // holding: arms out to both sides, leaning into the crowd; wider still for Hold the Line
+    const out = dead || h.walking ? 0 : h.hold > 0 ? 1.15 : h.engaged > 0 ? 0.8 : 0;
+    this.spread += (out - this.spread) * Math.min(1, dt * 7);
+    const arms = this.spread * (1 - raise * 0.7);
+    this.armL.rotation.z = -arms; this.armR.rotation.z = arms;
     this.armL.rotation.x = slamA - sw * 0.45 + (1 - w) * Math.sin(time * 1.3) * 0.05;
     this.armR.rotation.x = slamA + sw * 0.45 + (1 - w) * Math.sin(time * 1.3 + 1) * 0.05;
-    this.body.rotation.x = s > 0 && s < 0.55 ? 0.25 * (s / 0.55) : 0;
+    this.body.rotation.x = (s > 0 && s < 0.55 ? 0.25 * (s / 0.55) : 0) + this.spread * 0.12;
     this.head.rotation.y = Math.sin(time * 0.7) * 0.25 * (1 - w);
     // molten heart pulses with health
     const hpF = h.hp / h.maxHp;
@@ -204,6 +273,32 @@ export class HeroRenderer {
     this.flag.position.y = h.y + (away ? 0 : -0.5);
   }
 
+  private showWall(h: Hero, dt: number, ground: (x: number, z: number) => number) {
+    const up = h.hold > 0.35 && h.respawn <= 0;
+    if (up && this.wallUp < 0.01) {
+      this.wall.position.set(h.x, 0, h.z); this.wall.rotation.y = h.wallYaw;
+      const c = Math.cos(h.wallYaw), s = Math.sin(h.wallYaw);
+      // each slab stands on the land under it; none hangs beside a bridge
+      for (const m of this.wall.children) { const x = m.userData.x as number, y = ground(h.x + x * c, h.z - x * s); m.visible = Math.abs(y - h.y) < 3; m.userData.y = y; }
+    }
+    this.wallUp = up ? Math.min(1, this.wallUp + dt * 5) : Math.max(0, this.wallUp - dt * 2.5);
+    this.wall.visible = this.wallUp > 0;
+    if (this.wall.visible) for (const m of this.wall.children) m.position.y = (m.userData.y as number) + 0.9 - (1 - this.wallUp) * 3.4;
+  }
+
+  private showWay(h: Hero, ground: (x: number, z: number) => number) {
+    // measured back from the banner, so the arrowheads stay put while he walks over them
+    let n = 0, x = h.tx, z = h.tz, to = 1.5;
+    if (h.respawn <= 0) for (let k = h.route.length - 4; k >= -2 && n < TRAIL; k -= 2) {
+      const ax = k < 0 ? h.x : h.route[k], az = k < 0 ? h.z : h.route[k + 1], d = Math.hypot(ax - x, az - z), end = k < 0 ? d - 2 : d;
+      if (d > 0.01) M.makeRotationY(Math.atan2(x - ax, z - az));
+      for (; to < end && n < TRAIL; to += 2.2) { const px = x + ((ax - x) / d) * to, pz = z + ((az - z) / d) * to; M.setPosition(px, ground(px, pz) + 0.35, pz); this.trail.setMatrixAt(n++, M); }
+      to -= d; x = ax; z = az;
+    }
+    this.trail.visible = n > 0; this.trail.count = n;
+    if (n) this.trail.instanceMatrix.needsUpdate = true;
+  }
+
   /** world height under the banner is updated by the caller (it knows the terrain) */
   setFlagGround(y: number) { this.flag.position.y = y; }
 
@@ -212,6 +307,6 @@ export class HeroRenderer {
 
   dispose() {
     this.engine.scene.remove(this.group);
-    this.engine.scene.remove(this.flag);
+    this.engine.scene.remove(this.flag, this.wall, this.trail);
   }
 }

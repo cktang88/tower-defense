@@ -13,6 +13,7 @@
 //      SANDBAG=3 throws every third wave (a fifth of the lives) to keep Menace down; it should never do better.
 //      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
 //      PLACE=bridge builds batteries at the bridges instead of on the best-covered ground.
+//      GOLEM=off|alone|active: without the golem, never touched, or played by hand (golem-hands.ts); default: alone.
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
@@ -26,6 +27,8 @@ const asc = Number(process.argv[4] || 0);
 // optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game(); g.newRun(seed, { ascension: asc, layout });
+if (process.env.GOLEM === 'off') g.world.heroEnabled = false;
+const { drive } = await import('./golem-hands');
 g.toast = () => {};
 if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);
@@ -160,6 +163,7 @@ while (steps++ < 5e6) {
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
+      if (process.env.GOLEM === 'active') drive(g.world, STEP);
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
@@ -181,4 +185,5 @@ console.log(log.join('\n'));
   for (const [k, [n, d]] of [...by].sort((x, y) => y[1][1] - x[1][1])) console.log('TOWERS', n, k, ((100 * d) / tot).toFixed(0) + '%');
 }
 if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN} torched=${g.world.strata.torched} blown=${g.world.strata.blown} (${g.world.strata.blownHits} hit)`);
+console.log('GOLEM', JSON.stringify((g.world.hero as any).run ?? {}));
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Ability } from './run';
 import { pactEffects } from './meta';
-import { HOLD_CD, HOLD_RADIUS, HOLD_TIME, SHATTER_CD, shatterRadius } from '../sim/hero';
+import { HOLD_CD, HOLD_RADIUS, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
 import { CHASM_FLOOR, FORTRESS, MAP_HALF, canBuild, heightAt, pathPoint, roadAt, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
@@ -180,11 +180,11 @@ export function aimAt(g: Game, id: PowerId, x: number, z: number): Aim {
     case 'post': if (!w.canPost(x, z)) a.why = roadWhy(g, x, z, false); a.radius = POST_LEASH; a.road = nearestRoad(g, x, z).road; break;
     case 'hero': {
       const [tx, tz, whole] = heroPath(g, x, z);
-      a.x = tx; a.z = tz; a.radius = shatterRadius(w.hero.level);
-      if (!whole) a.note = 'The chasm is in the way: it stops here';
+      a.x = tx; a.z = tz; a.radius = SLAM_REACH;
+      if (!whole) a.note = 'No way across the chasm: he stops here';
       break;
     }
-    case 'hshatter': case 'hhold': a.x = w.hero.x; a.z = w.hero.z; a.radius = id === 'hhold' ? HOLD_RADIUS : shatterRadius(w.hero.level); a.foes = groundFoes(g, a.x, a.z, a.radius); break;
+    case 'hshatter': case 'hhold': a.x = w.hero.x; a.z = w.hero.z; a.radius = id === 'hhold' ? HOLD_RADIUS : SLAM_REACH; a.foes = groundFoes(g, a.x, a.z, a.radius); break;
     default: {
       a.radius = spellReach(g, g.abilities.find((q) => q.id === id)!);
       a.foes = w.near(x, z, a.radius).length;
@@ -200,10 +200,11 @@ function groundFoes(g: Game, x: number, z: number, r: number): number {
   for (const i of g.world.near(x, z, r)) if (!g.world.eAir[i] && !g.world.aloft(i)) n++;
   return n;
 }
-/** the golem walks in a straight line and stops at a chasm: where an order to (x, z) really takes it */
+/** the golem walks straight, or by road and bridge round a chasm; where there is no way at all he stops at the edge */
 function heroPath(g: Game, x: number, z: number): [number, number, boolean] {
   const h = g.world.hero, lim = MAP_HALF - 4;
   const tx = Math.max(-lim, Math.min(lim, x)), tz = Math.max(-lim, Math.min(lim, z)), dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
+  if (g.world.golemRoute(tx, tz)) return [tx, tz, true];
   for (let s = 0.5; s < d; s += 0.5) if (g.world.groundH(h.x + (dx / d) * s, h.z + (dz / d) * s) <= CHASM_FLOOR + 10) { const b = Math.max(0, s - 0.75); return [h.x + (dx / d) * b, h.z + (dz / d) * b, false]; }
   return d > 0 && g.world.groundH(tx, tz) <= CHASM_FLOOR + 10 ? [h.x, h.z, false] : [tx, tz, true];
 }

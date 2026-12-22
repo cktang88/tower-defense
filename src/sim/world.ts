@@ -3,7 +3,7 @@
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID } from './specs';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
-import { type Hero, newHero, HERO_SPAWN, heroXpNeeded, heroDamage, heroRadius, heroMaxHp, shatterRadius, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
+import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, heroDamage, heroMaxHp, PUNCH, SLAM_REACH, ARMS, GRIP, KIN, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
@@ -217,6 +217,8 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
+  /** metres of road the golem has cost it, by standing in its way or throwing it */
+  eGolem = new Float32Array(MAX_ENEMIES);
   ePanic = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
@@ -525,15 +527,7 @@ export class World implements HordeView {
         if (ahead < 3) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         if (this.strata.on && this.strata.hold(i, def, dt)) continue;
-        const hh = this.hero;
-        if (hh.hold > 0 && hh.respawn <= 0) {
-          const hd = (this.eX[i] - hh.x) ** 2 + (this.eZ[i] - hh.z) ** 2;
-          if (hd < HOLD_RADIUS * HOLD_RADIUS) {
-            // taunted: crowd the golem instead of marching on
-            if (hd < 2.2 * 2.2) { this.eVx[i] *= 0.7; this.eVz[i] *= 0.7; this.eStuck[i] = 0; continue; }
-            tx = hh.x; tz = hh.z; this.eStuck[i] = 0;
-          }
-        }
+        if (this.heroEnabled && this.golemStops(i, def, dt)) continue;
         if (this.eLure[i] >= 0) {
           const at = this.chaseCoins(i, dt);
           if (at === 2) continue; // looting
@@ -906,11 +900,13 @@ export class World implements HordeView {
     }
   }
 
-  /** order the golem to a rally point */
+  /** send the golem to guard a spot */
   commandHero(x: number, z: number) {
     const h = this.hero;
     if (h.respawn > 0) return;
-    h.tx = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.tz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
+    h.px = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.pz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
+    h.tx = h.px; h.tz = h.pz; h.route = this.golemRoute(h.px, h.pz) ?? []; // no way there: he walks up to the edge
+    h.chase = -1; // on the player's word: nothing turns him aside before he is there
   }
 
   /** Last Stand: the wounded Heart erupts once per run, hurling back every foe at the gate
@@ -934,112 +930,255 @@ export class World implements HordeView {
     this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers fire much faster for 15s');
   }
 
-  /** Earthshatter: a huge slam that launches light foes skyward and stuns the rest */
+  // ---- the golem ----
+  private gripN = 0; private gripBig = 0; private gripPain = 0; // who fights him this tick, and how hard
+  /** per road: does it run past where he stands, and which way (refreshed when he comes to a stop) */
+  private stand: { on: boolean; s: number; tx: number; tz: number }[] = [];
+  private standX = NaN; private standZ = NaN;
+  private deed(k: keyof GolemDeeds, n = 1) { this.hero.round[k] += n; this.hero.run[k] += n; }
+
+  private takeStand() {
+    const h = this.hero, P = this.tmpP;
+    this.standX = h.x; this.standZ = h.z; this.stand.length = 0;
+    for (const p of this.map.paths) {
+      const r = { on: false, s: 0, tx: 0, tz: 0 };
+      let bd = WALL_HALF * WALL_HALF;
+      for (let s = 0; s < p.length; s += 1) {
+        pathPoint(p, s, P);
+        const d = (P.x - h.x) ** 2 + (P.z - h.z) ** 2;
+        if (d < bd) { bd = d; r.on = true; r.s = s; r.tx = P.tx; r.tz = P.tz; }
+      }
+      this.stand.push(r);
+    }
+  }
+
+  /** he stands in this enemy's way: true when it stops to fight him this tick */
+  private golemStops(i: number, def: (typeof ENEMY_TYPES)[number], dt: number): boolean {
+    const h = this.hero;
+    if (h.respawn > 0 || h.walking) return false;
+    if (h.x !== this.standX || h.z !== this.standZ) this.takeStand();
+    const r = this.stand[this.ePath[i]];
+    if (!r || !r.on) return false;
+    const dx = this.eX[i] - h.x, dz = this.eZ[i] - h.z, v = dx * r.tx + dz * r.tz, u = Math.abs(dx * r.tz - dz * r.tx);
+    if (v < -1.8 - def.radius || v > 0.6 || u > HOLD_RADIUS) return false;
+    const big = def.mass >= 8;
+    if (big) { this.gripBig++; this.gripPain += Math.min(20, def.mass) * (4 + this.waveNo * 0.8); }
+    else {
+      if (h.hold <= 0 && (u > ARMS || this.gripN >= GRIP)) return false;
+      if (this.gripN++ < 10) this.gripPain += Math.min(4, def.mass) * (3 + this.waveNo * 0.5); // only ~10 can swing at once
+    }
+    if (this.eBuried[i]) { this.eBuried[i] = 0; this.eTimer[i] = 4; } // he stamps tunnellers out of the ground
+    if (v > -0.9) { this.eX[i] -= r.tx * 2.4 * dt; this.eZ[i] -= r.tz * 2.4 * dt; }
+    this.golemCost(i, this.eSpeed[i] * dt);
+    this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2;
+    return true;
+  }
+  private golemCost(i: number, metres: number) {
+    if (this.eGolem[i] === 0) this.deed('held');
+    this.eGolem[i] += metres;
+  }
+  /** it died: would it have been through the gate already without him? */
+  private golemSaved(i: number, def: (typeof ENEMY_TYPES)[number], thrown: boolean) {
+    if (thrown) this.deed('fell');
+    const p = this.ePath[i];
+    if (p >= 0 && this.map.paths[p].length - this.eS[i] < this.eGolem[i]) this.deed('saved', Math.max(1, Math.round(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak)));
+  }
+
+  /** through the air, back the way it came or over a ledge beside the road; the Warlord only slides */
+  private golemThrow(i: number, def: (typeof ENEMY_TYPES)[number], back: number) {
+    const p = this.map.paths[this.ePath[i]], P = this.tmpP, x = this.eX[i], z = this.eZ[i];
+    pathPoint(p, this.eS[i], P);
+    const tx = P.tx, tz = P.tz;
+    this.eLastTower[i] = 0; this.led.shoveBy[i] = 0; this.eStuck[i] = 0; this.ePanic[i] = 0; this.eShoved[i] = 2; this.touched(i, 3);
+    const boss = def.kind === 'boss';
+    if (!boss) for (const side of [1, -1]) {
+      const ox = -tz * side, oz = tx * side;
+      if (this.groundH(x + ox * 4.5, z + oz * 4.5) >= CHASM_FLOOR + 8) continue;
+      this.golemCost(i, 1);
+      this.eAir[i] = 1; this.eVy[i] = 7; this.eVx[i] = ox * 10; this.eVz[i] = oz * 10;
+      return;
+    }
+    if (boss) { this.eVx[i] = -tx * 11; this.eVz[i] = -tz * 11; this.eShoved[i] = 1; this.golemCost(i, 6); return; }
+    const vy = def.mass >= 8 ? 8 : 10 + this.rnd() * 3, air = (2 * vy) / GRAVITY, far = Math.min(this.eS[i], (def.mass >= 8 ? 0.7 : 1) * back + this.rnd() * 3);
+    pathPoint(p, this.eS[i] - far, P);
+    this.golemCost(i, far);
+    this.eAir[i] = 1; this.eVy[i] = vy;
+    this.eVx[i] = (P.x - P.tz * this.eLane[i] - x) / air; this.eVz[i] = (P.z + P.tx * this.eLane[i] - z) / air;
+    this.eBestS[i] = this.eS[i] - far;
+  }
+
+  /** Slam: everything on the ground around him flies back up its road, or off a ledge, with his element on it */
   heroShatter(): boolean {
     const h = this.hero;
     if (h.respawn > 0 || h.cdShatter > 0) return false;
-    h.cdShatter = SHATTER_CD; h.slamAnim = 1;
-    const R = shatterRadius(h.level), dmg = heroDamage(h.level) * 3;
-    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
+    h.cdShatter = SHATTER_CD; h.slamAnim = 1; h.slamCd = 1.3;
+    const el = h.element, dmg = heroDamage(this.waveNo) * 3;
+    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: SLAM_REACH });
     this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
-    this.near(h.x, h.z, R);
-    const hitsHS = this.takeQuery();
-    for (const i of hitsHS) {
-      if (this.eAir[i] || this.aloft(i)) continue;
-      const before = this.eAlive[i];
-      this.hurt(i, dmg, 'arcane', 0, false, 1);
-      if (before && !this.eAlive[i]) { h.kills++; continue; }
+    if (el !== 'arcane') this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: SLAM_REACH, element: el });
+    this.paintGround(h.x, h.y, h.z, SLAM_REACH * 0.6, el, dmg, 0);
+    this.near(h.x, h.z, SLAM_REACH);
+    const hits = this.takeQuery();
+    for (const i of hits) {
+      if (this.eAir[i] || this.aloft(i) || !this.eAlive[i]) continue;
       const def = ENEMY_TYPES[this.eType[i]];
-      if (def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 11 + this.rnd() * 5; this.led.shoveBy[i] = 0; this.eVx[i] = (this.eX[i] - h.x) * 0.4; this.eVz[i] = (this.eZ[i] - h.z) * 0.4; }
-      else this.eStun[i] = Math.max(this.eStun[i], 2.5);
+      this.hurt(i, dmg, el, 0, false, 1);
+      if (this.eAlive[i]) this.applyStatus(i, el, dmg, 0, 5);
+      if (!this.eAlive[i]) { this.deed('kills'); continue; }
+      if (this.eStatue[i]) continue; // frozen solid: it stands in the way of the rest
+      if (el === 'lightning') this.eStun[i] = Math.max(this.eStun[i], def.kind === 'boss' ? 0 : 2);
+      if (this.eAir[i] || this.ePath[i] < 0) continue;
+      this.deed('thrown');
+      this.golemThrow(i, def, el === 'gravity' ? 20 : 12);
     }
     this.dropQuery();
     return true;
   }
 
-  /** Hold the Line: taunt every ground foe nearby into melee with the golem, which takes 70% less damage */
+  /** Hold the Line: a wall of stone from edge to edge; nobody on foot gets past him, and he takes 70% less damage */
   heroHold(): boolean {
     const h = this.hero;
     if (h.respawn > 0 || h.cdHold > 0) return false;
     h.cdHold = HOLD_CD; h.hold = HOLD_TIME;
-    this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: HOLD_RADIUS, element: 'gold' });
+    h.tx = h.x; h.tz = h.z; h.route = []; h.walking = false; // he digs in where he is
+    this.takeStand();
+    const road = this.stand.find((r) => r.on);
+    if (road) h.yaw = Math.atan2(-road.tx, -road.tz);
+    h.wallYaw = h.yaw;
+    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: HOLD_RADIUS });
     return true;
   }
 
-  private updateHero(dt: number) {
+  /** a straight walk that does not end in the chasm */
+  private canWalk(x0: number, z0: number, x: number, z: number): boolean {
+    const dx = x - x0, dz = z - z0, n = Math.ceil(hypot2(dx, dz));
+    for (let k = 1; k <= n; k++) if (this.groundH(x0 + (dx * k) / n, z0 + (dz * k) / n) <= CHASM_FLOOR + 10) return false;
+    return true;
+  }
+  /** his way to a spot as [x, z, x, z...]: straight when he can, else along the roads and over their bridges; null when there is none */
+  golemRoute(x: number, z: number): number[] | null {
+    const h = this.hero, P = this.tmpP;
+    if (this.canWalk(h.x, h.z, x, z)) return [x, z];
+    const paths = this.map.paths;
+    /** where on a road one can step on or off it from here */
+    const join = (px: number, pz: number) => paths.map((p) => {
+      let best = -1, bd = 25 * 25;
+      for (let s = 0; s < p.length; s += 2) { pathPoint(p, s, P); const d = (P.x - px) ** 2 + (P.z - pz) ** 2; if (d < bd) { bd = d; best = s; } }
+      if (best >= 0) { pathPoint(p, best, P); if (!this.canWalk(px, pz, P.x, P.z)) best = -1; }
+      return best;
+    });
+    const from = join(h.x, h.z), to = join(x, z);
+    let cost = 1e9, a = -1, b = -1;
+    for (let i = 0; i < paths.length; i++) for (let j = 0; j < paths.length; j++) {
+      if (from[i] < 0 || to[j] < 0) continue;
+      const c = i === j ? Math.abs(from[i] - to[j]) : paths[i].length - from[i] + paths[j].length - to[j]; // all roads meet at the gate
+      if (c < cost) { cost = c; a = i; b = j; }
+    }
+    if (a < 0) return null;
+    const out: number[] = [];
+    let cx = h.x, cz = h.z;
+    const leg = (p: (typeof paths)[number], s0: number, s1: number) => {
+      const n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / 3));
+      for (let k = 0; k <= n; k++) { pathPoint(p, s0 + ((s1 - s0) * k) / n, P); if (!this.canWalk(cx, cz, P.x, P.z)) return false; cx = P.x; cz = P.z; out.push(cx, cz); }
+      return true;
+    };
+    if (a === b ? !leg(paths[a], from[a], to[a]) : !leg(paths[a], from[a], paths[a].length - 2) || !leg(paths[b], paths[b].length - 2, to[b])) return null; // a bridge is down
+    out.push(x, z);
+    return out;
+  }
+  /** set off for a spot, or stay when there is no way to it (a bridge is down) */
+  private golemGo(x: number, z: number) {
     const h = this.hero;
+    if (h.tx === x && h.tz === z && h.route.length) return;
+    if (hypot2(x - h.x, z - h.z) < 0.4) { h.route.length = 0; return; }
+    const r = this.golemRoute(x, z);
+    if (r) { h.route = r; h.tx = x; h.tz = z; } else { h.route = []; h.tx = h.x; h.tz = h.z; }
+  }
+
+  /** left alone: whoever is closest to the gate with nobody in its way gets the golem; then back to his post */
+  private golemThink() {
+    const h = this.hero, P = this.tmpP;
+    let el: ElementId = 'arcane', kd = KIN * KIN;
+    for (const t of this.towers) { const d = (t.x - h.x) ** 2 + (t.z - h.z) ** 2; if (d < kd && !t.wrecked) { kd = d; el = t.recipe.element; } }
+    h.element = el;
+    if (h.chase < 0 || h.engaged || h.hold > 0) return;
+    let who = -1, left = 34;
+    for (let i = 0; i < this.eCount; i++) {
+      if (!this.eAlive[i] || this.ePath[i] < 0 || this.eAir[i]) continue;
+      const l = this.map.paths[this.ePath[i]].length - this.eS[i];
+      if (l < left) { left = l; who = i; }
+    }
+    if (who < 0) { h.chase = 0; this.golemGo(h.px, h.pz); return; }
+    const k = this.ePath[who], p = this.map.paths[k], s0 = this.eS[who];
+    if (!h.walking && this.standX === h.x && this.standZ === h.z && this.stand[k]?.on && this.stand[k].s > s0) return; // it is coming to him
+    const v = Math.max(0.5, this.eSpeed[who]);
+    for (let s = s0 + 3; s < p.length - 2; s += 2) {
+      pathPoint(p, s, P);
+      if (hypot2(P.x - h.x, P.z - h.z) / HERO_SPEED > (s - s0) / v - 0.2) continue;
+      const x = P.x, z = P.z;
+      if (!this.canWalk(h.x, h.z, x, z)) continue;
+      h.chase = this.eSerial[who]; h.tx = x; h.tz = z; h.route = [x, z];
+      return;
+    }
+  }
+
+  private updateHero(dt: number) {
+    const h = this.hero, P = this.tmpP;
     h.cdShatter = Math.max(0, h.cdShatter - dt);
     h.cdHold = Math.max(0, h.cdHold - dt);
     h.hold = Math.max(0, h.hold - dt);
+    h.engaged = 0;
+    const mx = heroMaxHp(this.waveNo);
+    if (h.maxHp !== mx) { h.hp = (h.hp / h.maxHp) * mx; h.maxHp = mx; }
     if (h.respawn > 0) {
       h.respawn -= dt;
       if (h.respawn <= 0) {
-        h.respawn = 0; h.x = h.tx = HERO_SPAWN.x; h.z = h.tz = HERO_SPAWN.z; h.hp = h.maxHp;
+        h.respawn = 0; h.x = HERO_SPAWN.x; h.z = HERO_SPAWN.z; h.tx = h.x; h.tz = h.z; h.route = []; h.chase = 0; h.think = 0; h.hp = h.maxHp;
         this.announcements.push('The Foundry Golem reforms at the gate');
       }
       return;
     }
+    if ((h.think -= dt) <= 0) { h.think = 0.4; h.engaged = this.gripN + this.gripBig; this.golemThink(); }
     // walk (terrain-aware, avoids the abyss)
-    const dx = h.tx - h.x, dz = h.tz - h.z, d = hypot2(dx, dz);
-    h.walking = d > 0.8;
+    const R = h.route;
+    while (R.length && hypot2(R[0] - h.x, R[1] - h.z) <= 0.4) R.splice(0, 2);
+    h.walking = R.length > 0;
     if (h.walking) {
-      const sp = Math.min(d, 7.5 * dt);
+      const dx = R[0] - h.x, dz = R[1] - h.z, d = hypot2(dx, dz), sp = Math.min(d, HERO_SPEED * dt);
       const nx = h.x + (dx / d) * sp, nz = h.z + (dz / d) * sp;
-      if (this.groundH(nx, nz) > CHASM_FLOOR + 10) { h.x = nx; h.z = nz; } else { h.tx = h.x; h.tz = h.z; }
+      if (this.groundH(nx, nz) > CHASM_FLOOR + 10) { h.x = nx; h.z = nz; } else { R.length = 0; h.tx = h.x; h.tz = h.z; if (h.chase < 0) { h.px = h.x; h.pz = h.z; } }
       h.yaw = Math.atan2(dx, dz);
-    }
+    } else if (h.chase < 0) h.chase = 0;
     h.y = this.groundH(h.x, h.z);
-    // melee pressure from adjacent enemies
-    this.near(h.x, h.z, 2.8);
-    let pressure = 0;
-    for (const i of this.query) if (!this.eAir[i] && !this.aloft(i)) pressure += Math.min(4, ENEMY_TYPES[this.eType[i]].mass);
-    h.engaged = this.query.length;
-    if (pressure > 0) h.hp -= pressure * (3 + this.time * 0.004) * dt * (h.hold > 0 ? 0.3 : 1);
-    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.03 * dt);
+    if (h.y <= CHASM_FLOOR + 10) h.hp = -1e9; // the bridge under him fell
+    h.engaged = this.gripN + this.gripBig;
+    if (this.gripPain > 0) h.hp -= this.gripPain * dt * (h.hold > 0 ? 0.3 : 1);
+    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.04 * dt);
     if (h.hp <= 0) {
-      h.hp = 0; h.respawn = 16;
+      h.hp = 0; h.respawn = 16; h.hold = 0; h.walking = false;
       this.events.push({ t: 'explode', x: h.x, y: h.y + 1, z: h.z, element: 'fire', radius: 4 });
       this.announcements.push('☠ The Foundry Golem has crumbled! Reforming in 16s');
       return;
     }
-    // slam
+    // his fists: a blow every 1.3 s at whoever is in reach, light ones are knocked back up the road
     h.slamAnim = Math.max(0, h.slamAnim - dt * 2.5);
     h.slamCd -= dt;
-    const R = heroRadius(h.level);
-    if (h.slamCd <= 0) {
-      this.near(h.x, h.z, R);
-      const hits = this.query.filter((i) => !this.eAir[i] && !this.aloft(i));
-      if (hits.length) {
-        h.slamCd = 1.3; h.slamAnim = 1;
-        if (!h.walking) {
-          const t = hits[0];
-          h.yaw = Math.atan2(this.eX[t] - h.x, this.eZ[t] - h.z);
-        }
-        const dmg = heroDamage(h.level);
-        this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: R });
-        this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
-        let dealt = 0;
-        for (const i of hits) {
-          const before = this.eAlive[i];
-          const k = this.hurt(i, dmg, 'arcane', 0, false, 1);
-          dealt += k || dmg;
-          if (before && !this.eAlive[i]) h.kills++;
-          else if (this.eAlive[i]) {
-            // knock-up: light foes fly (and may tumble into the abyss)
-            const def = ENEMY_TYPES[this.eType[i]];
-            if (def.mass < 6) { this.knock(i, this.eX[i] - h.x, this.eZ[i] - h.z, 3.2, 0); }
-            this.eStun[i] = Math.max(this.eStun[i], 0.4);
-          }
-        }
-        h.xp += dealt * 0.1;
-        while (h.level < 10 && h.xp >= heroXpNeeded(h.level)) {
-          h.xp -= heroXpNeeded(h.level);
-          h.level++;
-          const f = h.hp / h.maxHp;
-          h.maxHp = heroMaxHp(h.level); h.hp = h.maxHp * Math.min(1, f + 0.3);
-          this.announcements.push(`The Foundry Golem reaches level ${h.level}`);
-        }
-      }
+    if (h.slamCd > 0) return;
+    this.near(h.x, h.z, PUNCH);
+    const hits = this.query.filter((i) => !this.eAir[i] && !this.aloft(i) && !this.eStatue[i]);
+    if (!hits.length) return;
+    h.slamCd = 1.3; h.slamAnim = 1;
+    if (!h.walking) h.yaw = Math.atan2(this.eX[hits[0]] - h.x, this.eZ[hits[0]] - h.z);
+    const dmg = heroDamage(this.waveNo);
+    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: PUNCH });
+    this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
+    for (const i of hits) {
+      if (!this.eAlive[i]) continue;
+      this.hurt(i, dmg, h.element, 0, false, 1);
+      if (this.eAlive[i]) this.applyStatus(i, h.element, dmg, 0);
+      if (!this.eAlive[i]) { this.deed('kills'); continue; }
+      if (this.ePath[i] >= 0) { pathPoint(this.map.paths[this.ePath[i]], this.eS[i], P); this.knock(i, -P.tx, -P.tz, 3.2, 0); }
+      this.eStun[i] = Math.max(this.eStun[i], 0.4);
     }
   }
 
@@ -1392,7 +1531,7 @@ export class World implements HordeView {
   private spawnVerbs(i: number, equip: number) {
     this.waveBodies++;
     this.eTrait[i] = equip;
-    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
+    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.eGolem[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
     this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
@@ -1842,6 +1981,7 @@ export class World implements HordeView {
     this.verbKill = false;
     const champion = this.eAffix[i] !== 0;
     this.killsByType[this.eType[i]]++;
+    if (this.eGolem[i] > 0) this.golemSaved(i, def, towerId === 0 && fell);
     if (this.eSerial[i] === this.watch.serial) { const W = this.watch; W.killedBy = towerId; W.killEl = element; W.fell = fell; W.diedAt = this.time; }
     // gold
     const base = def.gold * this.waveGoldMul;
@@ -3678,6 +3818,7 @@ export class World implements HordeView {
     this.countCrowd(dt);
     for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
+    this.gripN = this.gripBig = this.gripPain = 0;
     this.updateEnemies(dt);
     this.crowd.step(dt);
     this.rebuildGrid();
@@ -3722,7 +3863,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystonesThisWave = 0; this.leakFrac = 0; this.through = [];
+    this.keystonesThisWave = 0; this.leakFrac = 0; this.through = []; this.hero.round = noDeeds();
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
@@ -3741,7 +3882,7 @@ export class World implements HordeView {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
       time: this.time, spawnClock: this.spawnClock, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
-      hero: { ...this.hero },
+      hero: { ...this.hero, route: [...this.hero.route], round: { ...this.hero.round }, run: { ...this.hero.run } },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
@@ -3757,7 +3898,7 @@ export class World implements HordeView {
   restore(s: ReturnType<World['snapshot']>) {
     this.surface.loadCorpses(s.corpses ?? []); this.strata.hueLoad(s.corpseHues ?? []); this.strata.torches = s.torches ?? this.strata.torches;
     this.time = s.time; this.spawnClock = s.spawnClock; this.frenzyT = s.frenzyT;
-    Object.assign(this.hero, s.hero);
+    Object.assign(this.hero, s.hero); this.hero.route = [...(s.hero.route ?? [])]; this.hero.round = { ...noDeeds(), ...s.hero.round }; this.hero.run = { ...noDeeds(), ...s.hero.run };
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
     this.stats2.bridgesBroken = s.bridgesBroken;
     s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) Object.assign(t, st); });

@@ -18,7 +18,7 @@ const LOOK: Record<PowerId, [field: ElementId | 'golem' | 'build', short: string
 };
 
 const slot = (id: PowerId) => { const p = POWER[id], [field, short] = LOOK[id]; return `<div class="slotbox"><div class="sock hb f-${field}" data-v="${id}" data-act="power" data-arg="${id}" data-tip="bar:${id}" aria-label="${p.name}">
-  <i class="mfill"></i><i class="sweep"></i><i class="runring"></i><span class="key">${p.key}</span><span class="ico">${icon(ICON[id])}</span>${id === 'hero' ? '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' : ''}<span class="cost"><i class="coin"></i>${icon('mana')}<b data-v="${id}-ft"></b></span></div><small>${short}</small></div>`; };
+  <i class="mfill"></i><i class="sweep"></i><i class="runring"></i><span class="key">${p.key}</span><span class="ico">${icon(ICON[id])}</span>${id === 'hero' ? '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' : ''}<span class="cost"><i class="coin"></i>${icon('mana')}<b data-v="${id}-ft"></b></span></div><small${id === 'hero' ? ' data-v="hero-cap"' : ''}>${short}</small></div>`; };
 const group = (ids: PowerId[]) => `<div class="grp">${ids.map(slot).join('')}</div>`;
 /** static markup of the console between the two orbs */
 export const CONSOLE = `<div class="console">${group(POWERS.slice(0, 3).map((p) => p.id))}${group(POWERS.slice(3, 7).map((p) => p.id))}${group(POWERS.slice(7).map((p) => p.id))}</div>`;
@@ -27,6 +27,7 @@ export const CONSOLE = `<div class="console">${group(POWERS.slice(0, 3).map((p) 
 export function powerVals(g: Game, h: Hand, vals: Record<string, string>): void {
   const hero = g.world.hero;
   vals['hero|--hp'] = Math.max(0, hero.hp / hero.maxHp).toFixed(3);
+  vals['hero-cap'] = hero.round.held ? `${hero.round.held.toLocaleString('en')} held` : LOOK.hero[1]; // this round's work, live
   for (const p of POWERS) {
     const s = powerState(g, p.id), aim = h.arming === p.id || (p.id === 'absorb' && h.grafting !== null), running = s.run > 0;
     const foot = running && s.kind !== 'poor' ? `${Math.ceil(s.secs)}s` : s.foot || (s.price ? String(s.price) : '');

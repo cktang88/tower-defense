@@ -3,7 +3,7 @@
 import type { Game } from '../game/game';
 import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_MAX, MAX_WALLS, MAX_POSTS, MAX_SMELTERS, type PowerId } from '../game/powers';
 import { HOLD_CD, HOLD_TIME, SHATTER_CD } from '../sim/hero';
-import { DELIVERIES } from '../sim/components';
+import { DELIVERIES, ELEMENTS } from '../sim/components';
 import { recipeAir, type AirLevel } from '../sim/air';
 import { evolutionOf } from '../game/run';
 import { explain } from './forge-explain';
@@ -34,9 +34,9 @@ const TOP: Record<string, BarTip> = {
 function power(g: Game, id: PowerId): BarTip {
   const s = powerState(g, id), p = POWER[id], h = g.world.hero, w = g.world, sp = smelterPlan(g);
   const by: Record<PowerId, [what: string, when: string]> = {
-    hero: ['A stone giant that walks where you send it and fights there.', `Put it where enemies slip past your towers. Health ${Math.ceil(Math.max(0, h.hp)).toLocaleString('en')} of ${Math.round(h.maxHp).toLocaleString('en')}, level ${h.level}.`],
-    hshatter: ['Hits the ground hard: light enemies fly up, heavy ones are stunned.', 'Use it when enemies crowd around the Golem. Cannot hit flyers.'],
-    hhold: [`Enemies near the Golem attack it for ${HOLD_TIME} seconds, and it takes 70% less damage.`, 'Use it to stop a rush at the gate. Flyers ignore it.'],
+    hero: ['Stands in the road, stops big enemies, and chases whoever slips past.', `${h.element === 'arcane' ? 'Beside a tower, his fists take its element.' : `His fists carry ${ELEMENTS[h.element].name}, from the tower beside him.`}${h.round.saved ? ` Lives saved this round: ${h.round.saved.toLocaleString('en')}.` : ''}`],
+    hshatter: ['Throws every enemy around the Golem back up the road, big ones too.', 'Stand him beside a drop and they go over the edge. Cannot hit flyers.'],
+    hhold: [`Closes the whole road for ${HOLD_TIME} seconds: nobody on foot gets past the Golem.`, 'Use it to pile enemies up under your towers. Flyers ignore it.'],
     barricade: ['A wall across a road that enemies must break down.', `Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
