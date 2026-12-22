@@ -159,8 +159,7 @@ await part('one tower absorbs another', async () => {
   must((await state()).towers === n - 1, 'The towers did not merge');
 });
 await part('the wave ends', async () => {
-  // wave 1 pays no cards, wave 3 pays a rune (SPOILS in src/game/run.ts)
-  await run(() => { const a = window.app; a.game.paused = false; a.game.run.wave = 3; }); await putAway(); await page.mouse.move(480, 200);
+  await run(() => { const a = window.app; a.game.paused = false; }); await putAway(); await page.mouse.move(480, 200);
   for (let i = 0; i < 60 && (await state()).phase === 'wave'; i++) { await run(() => window.app.advance(10)); await frames(1); }
   must((await state()).phase === 'draft', `After the wave the game is at "${(await state()).phase}"`);
 });

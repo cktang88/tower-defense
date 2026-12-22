@@ -173,9 +173,9 @@ export const ALL_PART_IDS: string[] = [
  */
 export type Spoil = 'relic' | 'rune' | 'keystone' | 'road';
 export const SPOILS: Readonly<Record<number, Spoil>> = {
-  2: 'relic', 3: 'rune', 4: 'rune', 5: 'keystone', 6: 'relic', 7: 'road',
+  1: 'rune', 2: 'relic', 3: 'rune', 4: 'rune', 5: 'keystone', 6: 'relic', 7: 'road',
   8: 'keystone', 9: 'rune', 10: 'relic', 11: 'keystone', 12: 'rune', 13: 'relic', 14: 'road',
-  15: 'keystone', 16: 'rune', 17: 'relic', 18: 'keystone', 19: 'rune', 20: 'relic',
+  15: 'keystone', 16: 'rune', 17: 'relic', 18: 'keystone', 20: 'relic',
 };
 /** beyond the last act the same three take turns */
 export const spoilOf = (wave: number): Spoil | undefined => (wave <= 21 ? SPOILS[wave] : (['rune', 'relic', 'keystone'] as const)[wave % 3]);
