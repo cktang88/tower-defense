@@ -51,7 +51,9 @@ page = await browser.newPage({ viewport: { width: 960, height: 540 } }); page.se
 page.on('pageerror', (e) => errors.push(e));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(new Error(`console: ${m.text()}`, { cause: m.location() })); });
 page.on('crash', () => fail(new Error('The page crashed')));
-await page.addInitScript(() => { Error.stackTraceLimit = 30; });
+await page.addInitScript(() => { // the same luck, so the same run, every time
+  Error.stackTraceLimit = 30; let a = 3; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+});
 
 const run = (f, a) => page.evaluate(f, a);
 /** three whole frames went by, and nothing was thrown in them */
@@ -63,14 +65,16 @@ async function frames(n = 3, ms = 60000) {
 const draw = (on) => run((on) => { const e = window.app.engine; e.__draw ??= e.render; e.render = on ? e.__draw : () => {}; }, on);
 /** draw for real, and keep the picture */
 async function look(name) { await draw(true); await frames(2, 180000); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180000 }); await draw(false); await frames(1); }
-const state = () => run(() => { const a = window.app, s = a.ui.state, g = a.game, w = g.world; return { hand: s.placing ?? s.arming ?? s.moving ?? s.grafting ?? null, tower: s.selected, foe: a.inspector.open, phase: g.run.phase, wave: g.run.wave, towers: w.towers.length, forge: !!s.forge, screen: s.screen }; });
+const state = () => run(() => { const a = window.app, s = a.ui.state, g = a.game, w = g.world ?? { towers: [] }; return { hand: s.placing ?? s.arming ?? s.moving ?? s.grafting ?? null, tower: s.selected, foe: a.inspector.open, phase: g.run?.phase, wave: g.run?.wave, towers: w.towers.length, forge: !!s.forge, screen: s.screen }; });
 async function part(name, f) { step = name; const t = Date.now(); await f(); await frames(2); say(`${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
-/** the first one that can really be clicked: visible, and nothing else on top of it */
+/** the first one that can really be clicked: visible, and nothing else on top of it. A cover may still be fading out, so it gets a few seconds */
+const free = (sel) => run((sel) => { for (const e of document.querySelectorAll(sel)) { const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; if (b.width && e.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; }, sel);
 async function press(sel) {
-  const at = await run((sel) => { for (const e of document.querySelectorAll(sel)) { const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; if (b.width && e.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; }, sel);
-  must(at, `Nothing to click for ${sel}`); await page.mouse.move(...at); await frames(1); await page.mouse.click(...at); await frames(2);
+  let at = null; for (const t = Date.now(); !(at = await free(sel)) && Date.now() - t < 15000;) await frames(2);
+  if (!at) throw new Error(`Nothing to click for ${sel}; the middle of the screen is ${await run(() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return `${e?.tagName}#${e?.id}.${e?.className}`; })}`);
+  await page.mouse.move(...at); await frames(1); await page.mouse.click(...at); await frames(2);
 }
-const has = (sel) => run((sel) => [...document.querySelectorAll(sel)].some((e) => { const b = e.getBoundingClientRect(); return b.width && e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }), sel);
+const has = async (sel) => !!(await free(sel));
 
 /** clears hands and panels (unless `keep`), brings the thing into view, waits until the camera stands still, and says where on the screen it is */
 async function aim(kind, n = 0, keep = false) {
@@ -99,11 +103,16 @@ async function putAway() { for (let i = 0; i < 6; i++) { const s = await state()
 const click = async (at) => { await page.mouse.move(...at); await frames(2); await page.mouse.click(...at); await frames(3); };
 
 // ================================================================================== the route
-await part('open the game and start a run', async () => {
-  await page.goto(`${url.replace(/\/$/, '')}/?seed=3&fast=1&plainground=1`);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 15 * 60e3, polling: 500 });
-  await page.screenshot({ path: join(out, 'start.png'), timeout: 180000 }); await draw(false);
-  must((await state()).screen === 'game', 'The run did not start');
+const ready = () => page.waitForFunction(() => window.__ready === true, null, { timeout: 15 * 60e3, polling: 250 });
+await part('open the game', async () => {
+  await page.goto(`${url.replace(/\/$/, '')}/?seed=3&fast=1&plainground=1`); await ready(); await page.screenshot({ path: join(out, 'start.png'), timeout: 180000 }); await draw(false);
+  // a player who has every tool, not a first evening
+  await run(() => { const a = window.app; a.game.meta.runs = 5; for (const v of Object.values(a.game.meta)) if (v && Array.isArray(v.steps)) v.steps = ['all']; a.ui.render(); });
+});
+await part('menu, battlefield, new run', async () => {
+  await press('[data-act="menu"]'); await press('[data-act="newrun"]'); await press('[data-act="startmap"]'); // ?fast=1 starts in a run, past the menu
+  await ready(); await frames(4);
+  const s = await state(); must(s.screen === 'game' && s.phase === 'build', 'The run did not start');
 });
 await part('build three towers', async () => {
   const spots = await run(() => { const g = window.app.game, l = []; for (let z = -20; z < 40 && l.length < 3; z += 4) for (let x = -30; x < 30 && l.length < 3; x += 4) if (g.canPlace(x, z) && l.every((q) => Math.hypot(q[0] - x, q[1] - z) > 8)) l.push([x, z]); return l; });
@@ -159,7 +168,8 @@ await part('read the tower report', async () => {
   for (const b of await run(() => [...document.querySelectorAll('[data-act="rp-view"]')].map((e) => e.dataset.arg))) await press(`[data-act="rp-view"][data-arg="${b}"]`);
   await press('[data-act="rp-run"], [data-act="rp-wave"]');
 });
-await part('take a reward card', async () => {
+await part('win a rune', async () => {
+  await run(() => { const a = window.app; a.game.run.draft[0] = { kind: 'part', id: 'mod:homing' }; a.ui.render(); });
   for (let i = 0; i < 40 && (await state()).phase === 'draft'; i++) { // the report leads to the cards; the first click on cards still being dealt turns them all up
     const next = ['.rw-card', '[data-act="keystone"]', '[data-act="rp-reward"]', '[data-act="rp-close"]'];
     for (const sel of next) if (await has(sel)) { await press(sel); break; }
@@ -167,10 +177,23 @@ await part('take a reward card', async () => {
   }
   must((await state()).phase === 'build', 'No card led on to the next build time');
 });
-await part('hover a tower while the new rune waits, then start the next wave', async () => {
-  const at = await aim('tower'); await page.mouse.move(...at); await frames(6); if (await has('[data-act="fitlater"]')) await press('[data-act="fitlater"]');
-  await page.mouse.move(480, 200); await press('[data-act="start"]'); await run(() => window.app.advance(5)); must((await state()).phase === 'wave', 'The second wave did not start');
+await part('put the won rune in a tower that glows, by a click', async () => {
+  const n = await run(() => { const a = window.app; return a.game.world.towers.findIndex((t) => a.ui.fits?.has(t.id)); }); must(n >= 0, 'No tower is marked for the new rune');
+  const at = await aim('tower', n); await page.mouse.move(...at); await frames(6); await page.mouse.click(...at); await frames(3);
+  must(await run((n) => window.app.game.world.towers[n].recipe.mods.includes('homing'), n), 'The rune is not in the tower that was clicked');
 });
-await look('second-wave');
+await part('lose the next wave', async () => {
+  await run(() => { const a = window.app, g = a.game; g.fresh = null; a.ui.state.selected = null; a.ui.state.placing = null; g.world.lives = 1; for (const t of [...g.world.towers]) g.sellTower(t.id); a.ui.render(); });
+  await page.mouse.move(480, 200); await press('[data-act="start"]'); must((await state()).phase === 'wave', 'The second wave did not start');
+  await run(() => { const w = window.app.game.world; w.lives = 1; }); for (let i = 0; i < 60 && (await state()).phase === 'wave'; i++) { await run(() => window.app.advance(10)); await frames(1); }
+  must((await state()).phase === 'defeat', `Without towers and with one life left the game is at "${(await state()).phase}"`);
+});
+await part('end screen, details, report', async () => {
+  for (let i = 0; i < 60 && !(await has('[data-act="enddetails"]')); i++) await frames(5);
+  await press('[data-act="enddetails"]'); await press('[data-act="rp-open"]'); must(await run(() => window.app.ui.report.open), 'The report did not open');
+  await page.keyboard.press('Escape'); await frames(3); must(await has('[data-act="retry"]'), 'Escape does not lead back to the end screen');
+});
+await look('end');
+await part('try again', async () => { await press('[data-act="retry"]'); await ready(); await frames(4); const s = await state(); must(s.phase === 'build' && s.wave <= 1 && s.towers === 0, `Trying again leads to "${s.phase}"`); });
 say('Played through without an error.');
 await end(0);
