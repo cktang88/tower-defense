@@ -39,6 +39,8 @@ export class PerfMonitor {
   private work = 0;
   constructor(private now: () => number = () => performance.now()) {}
 
+  /** the frame being measured now (or just finished): own time per part */
+  get current(): ReadonlyMap<string, number> { return this.cur; }
   begin(name: string): void { this.open.push({ name, t: this.now(), child: 0 }); }
   end(): void {
     const s = this.open.pop();
@@ -57,7 +59,7 @@ export class PerfMonitor {
     const now = this.now(), t0 = this.t0;
     this.open.length = 0;
     this.t0 = now;
-    for (const [k, m] of this.mean) this.mean.set(k, m * 0.97 + (this.cur.get(k) ?? 0) * 0.03);
+    for (const [k, m] of this.mean) { const v = m * 0.97 + (this.cur.get(k) ?? 0) * 0.03; if (v < 0.002) this.mean.delete(k); else this.mean.set(k, v); }
     for (const [k, ms] of this.cur) if (!this.mean.has(k)) this.mean.set(k, ms * 0.03);
     const done = this.cur; this.cur = this.parts; this.parts = done; this.cur.clear();
     if (t0 < 0) return;
@@ -78,7 +80,7 @@ export class PerfMonitor {
   /** the time until the next frame is not a stutter (the tab was hidden, a loading screen was up) */
   skip(): void { this.t0 = -1; }
   /** forget every stutter so far */
-  reset(): void { this.skip(); this.hitches.length = 0; this.worst = null; }
+  reset(): void { this.skip(); this.hitches.length = 0; this.mean.clear(); this.worst = null; }
 }
 
 export const perf = new PerfMonitor();

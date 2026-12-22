@@ -68,7 +68,7 @@ export class App {
   fx!: FxRenderer;
   /** picture settings: the chosen one, and Auto's search for a steady frame rate */
   quality!: Quality;
-  private get wanted(): QualityId { const q = (flags.quality || this.game.meta.settings.quality) as QualityId; return QUALITIES.includes(q) ? q : 'auto'; }
+  private get wanted(): QualityId { if (flags.bench) return 'high'; const q = (flags.quality || this.game.meta.settings.quality) as QualityId; return QUALITIES.includes(q) ? q : 'auto'; }
   /** did the sim advance in this frame? */
   private stepped = false;
   elements!: ElementFx;
@@ -127,6 +127,7 @@ export class App {
     else { this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150; }
     this.ui.render();
     this.engine.renderer.setAnimationLoop((t) => this.frame(t));
+    if (flags.bench) void import('./perf/bench').then((m) => m.runBench(this));
   }
 
   /** everything that draws, one constructor at a time (load/steps.ts) */
@@ -169,7 +170,7 @@ export class App {
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
     perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
-    if (flags.perf) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde, quality: this.quality }); }
+    if (flags.perf && !flags.bench) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde, quality: this.quality }); }
     window.game = this.game;
     window.app = this;
     } ];

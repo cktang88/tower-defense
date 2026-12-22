@@ -7,11 +7,13 @@ const b = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
 export const flags = {
   fast: b('fast'),
   /** ?perf=1: on-screen readout of the worst frame and what caused it (perf/readout.ts) */
-  perf: b('perf'),
+  perf: b('perf') || b('bench'),
+  /** ?bench=1: the game measures itself and shows results to copy (perf/bench.ts) */
+  bench: b('bench'),
   quality: q.get('quality') || '',
-  seed: Number(q.get('seed') || 0) || 0,
+  seed: Number(q.get('seed') || 0) || (b('bench') ? 3 : 0),
   layout: q.get('layout') !== null && Number.isFinite(Number(q.get('layout'))) ? Number(q.get('layout')) : undefined,
-  wave: Number(q.get('wave') || 0) || 0,
+  wave: Number(q.get('wave') || 0) || (b('bench') ? 19 : 0),
   demo: q.get('demo') || '',
   biome: q.get('biome') || '',
   webgl: b('webgl'),
@@ -21,7 +23,7 @@ export const flags = {
   /** ?strata=1: the Corpse Strata prototype, in grey boxes (docs/design/new-dimension.md) */
   strata: b('strata'),
   cam: q.get('cam') || '',
-  skipMenu: b('play') || !!q.get('demo') || b('fast'),
+  skipMenu: b('play') || b('bench') || !!q.get('demo') || b('fast'),
   speed: Number(q.get('speed') || 1) || 1,
   /** ?procedural=1: keep the procedural horde meshes instead of the sculpted, mocap-driven models */
   procedural: b('procedural'),

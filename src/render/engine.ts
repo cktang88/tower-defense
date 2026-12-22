@@ -25,6 +25,8 @@ export interface Engine {
   resize(): void;
   /** draw at this share of the full resolution (the interface is not affected) */
   setScale(s: number): void;
+  /** more parts ?bench=1 can switch off: a name, and a function that switches it off and returns the way back */
+  benchSwitches?: [string, () => () => void][];
   /** is there anything to gain from a smaller scale? (it stops at one pixel per CSS pixel) */
   canShrink(): boolean;
 }
