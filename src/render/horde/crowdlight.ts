@@ -1,0 +1,36 @@
+// The crowd's own cheap light: one sun, the back light, sky and ground, added up directly instead of through three's full lit
+// material with its lamps, shadow lookups and reflections. Quads (impostor.ts) and crowd meshes (skinned.ts) share it, so a
+// foe does not change brightness when it changes from one to the other.
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { hordeFill, hordeValue } from './material';
+
+type N = any;
+const { uniform, max, dot, mix, float, smoothstep, vec3 } = TSL as N;
+
+const sunDir = uniform(new THREE.Vector3(0, 1, 0)), sunCol = uniform(new THREE.Color()), backDir = uniform(new THREE.Vector3(0, 1, 0)), backCol = uniform(new THREE.Color());
+const sky = uniform(new THREE.Color()), earth = uniform(new THREE.Color());
+
+/** colour of a surface `base` facing `n` (world), readability lift included; the counterpart of hordeFragment() */
+export function crowdLit(base: N, n: N): N {
+  const dark = float(1).sub(smoothstep(0.2, 0.6, dot(base, vec3(0.2126, 0.7152, 0.0722)))).mul(0.85).add(0.15);
+  const body = base.mul(mix(float(1), hordeValue, dark));
+  const E = sunCol.mul(max(dot(n, sunDir), 0)).add(backCol.mul(max(dot(n, backDir), 0))).add(mix(earth, sky, n.y.mul(0.5).add(0.5)));
+  return body.mul(E).mul(0.88 / Math.PI).add(body.mul(dark).mul(hordeFill));
+}
+
+let rig: { scene: THREE.Scene; sun: THREE.DirectionalLight | null; back: THREE.DirectionalLight | null; hemi: THREE.HemisphereLight | null } | null = null;
+/** once a frame: copy the scene's sun, back light and sky */
+export function updateCrowdLight(scene: THREE.Scene): void {
+  if (!rig || rig.scene !== scene) {
+    const r = { scene, sun: null as THREE.DirectionalLight | null, back: null as THREE.DirectionalLight | null, hemi: null as THREE.HemisphereLight | null };
+    scene.traverse((o: N) => { if (o.isHemisphereLight) r.hemi ??= o; else if (o.isDirectionalLight) { if (!r.sun && (o.name === 'sun' || o.castShadow)) r.sun = o; else r.back ??= o; } });
+    if (!r.sun) { r.sun = r.back; r.back = null; }
+    if (!r.sun && !r.hemi) return; // not lit yet
+    rig = r;
+  }
+  const set = (d: N, c: N, l: THREE.DirectionalLight): void => { d.value.copy(l.position).sub(l.target.position).normalize(); c.value.copy(l.color).multiplyScalar(l.intensity); };
+  if (rig.sun) set(sunDir, sunCol, rig.sun);
+  if (rig.back) set(backDir, backCol, rig.back);
+  if (rig.hemi) { sky.value.copy(rig.hemi.color).multiplyScalar(rig.hemi.intensity); earth.value.copy(rig.hemi.groundColor).multiplyScalar(rig.hemi.intensity); }
+}

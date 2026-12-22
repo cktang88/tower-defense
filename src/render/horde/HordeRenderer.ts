@@ -17,6 +17,7 @@ import { crowd } from './crowd';
 import { ViewCull } from './cull';
 import { WardRings } from './wards';
 import { Impostors } from './impostor';
+import { updateCrowdLight } from './crowdlight';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -52,10 +53,12 @@ const hash = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca
 /** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
 const LOD0_SIZE_PER_100M = 5.5;
 
-/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 38 px tall on a 1080-line screen */
-export const LOD2_SIZE_PER_100M = 2.4;
-/** and one quad instead of a mesh below this: about 31 px (impostor.ts) */
-export const QUAD_SIZE_PER_100M = 2;
+/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 70 px tall on a 1080-line screen */
+export const LOD2_SIZE_PER_100M = 4.4;
+/** most foes drawn as full, crowd and far meshes at once: about 300,000 triangles however many are on screen */
+const LEVEL_CAP = [16, 80, 400];
+/** and one quad instead of a mesh below this: about 44 px (impostor.ts) */
+export const QUAD_SIZE_PER_100M = 2.8;
 
 /**
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
@@ -102,7 +105,10 @@ export class HordeRenderer {
   /** where the far mesh takes over (quality settings may raise it) */
   farSize = LOD2_SIZE_PER_100M;
   quadSize = QUAD_SIZE_PER_100M;
-  private thrift = 0;
+  /** how much larger than usual a foe must be for each level, to keep its cap */
+  private strict = [1, 1, 1];
+  /** the level each foe was drawn at last (3 = quad) */
+  private level = new Uint8Array(MAX_ENEMIES).fill(3);
   /** the zoomed-out crowd: one quad per foe, one draw for all */
   readonly far = new Impostors();
   /** last frame: foes skipped because no camera could see them */
@@ -228,7 +234,7 @@ export class HordeRenderer {
     // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
     const spec = { ...m.spec, headK: 1, weaponK: 1 };
     this.skin[t] = md.lods.map((l, li) => {
-      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2 }), t === 7 ? 4 : 256);
+      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t] }), t === 7 ? 4 : 256);
       pool.mesh.castShadow = this.shadows && li === 0;
       pool.mesh.receiveShadow = this.shadows;
       pool.mesh.name = `horde-${d.kind}-lod${li}`;
@@ -370,12 +376,15 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
-    // a packed screen spends less on each foe, so the whole crowd costs about the same (eased: the switch never jumps)
-    const seen = this.lodCount[0] + this.lodCount[1] + this.lodCount[2] + this.lodCount[3];
-    this.thrift += (Math.max(0, Math.min(1, (seen - 700) / 2000)) - this.thrift) * 0.04;
-    const farSize = this.farSize * (1 + 0.7 * this.thrift), quadSize = this.quadSize * (1 + 0.2 * this.thrift);
+    // caps: when more foes want a richer level than it has room for, the size it starts at rises, so the nearest keep it
+    // and the rest drop a level. Eased, and with hysteresis per foe, so nobody flickers between two levels
+    for (let l = 0; l < 3; l++) {
+      const c = this.lodCount[l], cap = LEVEL_CAP[l];
+      this.strict[l] = Math.min(12, Math.max(1, this.strict[l] * (c > cap ? 1 + Math.min(0.25, (c / cap - 1) * 0.25) : c < cap * 0.75 ? 0.985 : 1)));
+    }
+    const nearSize = LOD0_SIZE_PER_100M * this.strict[0], midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
-    if (typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); this.far.light(this.engine.scene); this.far.begin();
+    if (typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     // gate assault weight (also drives the animator's attack state)
@@ -446,11 +455,16 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if (Hh * 100 < quadSize * dist && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
-          this.lodCount[3]++;
+        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
+          this.lodCount[3]++; this.level[i] = 3;
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
           if (!alive) continue;
           if (m.spec.hover === 0) crowd.add(x, z);
+          // near enough to see its feet: it stands on a shadow
+          if (Hh * 100 > 1.7 * dist && this.blobs.ensure(this.blobs.count)) {
+            const B = this.blobs.data, q = this.blobs.count++ * 8, hv = m.spec.hover > 0;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0; B[q + 4] = jr * sc * (hv ? 1.5 : 2.2); B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
+          }
           if (t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8;
             B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0; B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
@@ -471,7 +485,9 @@ export class HordeRenderer {
         // the friends beside the inspected unit share its portrait: full mesh for them too
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
         const size = m.height * sc * 100;
-        const lod = beside || i === this.closeUpSlot || size > LOD0_SIZE_PER_100M * dist ? 0 : size > farSize * dist || this.skin[t].length < 3 ? 1 : 2;
+        const was = this.level[i], up = (l: number): number => (was <= l ? 0.96 : 1.04); // 8% between coming and going
+        const lod = beside || i === this.closeUpSlot || size > nearSize * dist * up(0) ? 0 : size > midSize * dist * up(1) || this.skin[t].length < 3 ? 1 : 2;
+        this.level[i] = lod;
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames

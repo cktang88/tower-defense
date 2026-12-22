@@ -15,7 +15,7 @@ export default async (THREE: typeof T) => {
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0, 10); cam.position.z = 5;
     const m = new THREE.MeshBasicNodeMaterial(); const { texture, uv, vec2 } = (await import('three/tsl')) as any; const a = texture(h.far.colour.texture, uv()); m.colorNode = a.rgb.mul(a.rgb);
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m)); void vec2;
-    return { scene, camera: cam, frames: [{ t: 0, before: show(99, 2.4) }] };
+    return { scene, camera: cam, frames: [{ t: 0, before: show(99, 3.4) }] };
   }
-  return { scene: s.scene, camera: s.camera, frames: [{ t: 0, before: show(0, 1.55) }, { t: 1, before: show(2, 2.4) }] };
+  return { scene: s.scene, camera: s.camera, frames: [{ t: 0, before: show(0, 1.55) }, { t: 1, before: show(Number(process.env.QUAD ?? 2.8), 4.4) }] };
 };

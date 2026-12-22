@@ -2,9 +2,10 @@
 // public/assets/models/horde/<kind>.glb, skinned in the vertex shader from the baked bone-matrix
 // animation texture (./anim, owned by the animation pass) and drawn as one instanced mesh per type and LOD.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv } from 'three/tsl';
+import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
 import { animSkin, animSkinFar } from './anim/skin';
-import { hordeFragment, hordeTime, rotX, rotY, rotZ } from './material';
+import { hordeFragment, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
+import { crowdLit } from './crowdlight';
 import type { AnimSpec } from './spec';
 
 type N = any;
@@ -131,6 +132,8 @@ export interface SkinnedMaterialOpts {
   twoClips: boolean;
   /** LOD2, the far crowd: one joint per vertex, nearest frame */
   far?: boolean;
+  /** the crowd meshes: lit at the vertices by crowdlight.ts, one colour to interpolate, nothing to look up per pixel */
+  cheap?: boolean;
   /** close-up models: painted maps instead of vertex colours (the geometry then needs `uv`) */
   maps?: HeroMaps;
 }
@@ -140,10 +143,10 @@ export interface SkinnedMaterialOpts {
  *  iMot  = scale, tumble angle, body pitch (rad, + forward), body roll (rad, lean into turns)
  *  iAnim = anim row A, row B, blend, flinch (see ./anim/skin.ts and HordeAnimator)
  */
-export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardNodeMaterial {
+export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial {
   const S = o.spec, Hm = o.modelHeight;
   const k = o.height / Hm;
-  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
+  const mat = (o.cheap ? new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide }) : new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide })) as THREE.MeshStandardNodeMaterial;
   const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
   const iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
   const M = o.maps;
@@ -154,6 +157,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
   const kitId = floor(fract(seed.mul(7.31)).mul(4));
   const sk = o.far ? animSkinFar(o.anim) : animSkin(o.anim, 'iAnim', o.twoClips);
 
+  const lit = o.cheap ? (varyingProperty('vec3', 'vCrowd') as N) : null;
   mat.positionNode = Fn(() => {
     let p: N = sk.position;
     let n: N = sk.normal;
@@ -167,7 +171,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     // hit: a slight squash (the renderer caps the kick on heavies, so a warlord only shudders)
     const sq = iSt.x.mul(0.05);
     p = vec3(p.x.mul(float(1).add(sq.mul(0.5))), p.y.mul(float(1).sub(sq)), p.z.mul(float(1).add(sq.mul(0.5))));
-    const scl = iMot.x.mul(k);
+    const scl = (lit ? iMot.x.mul(float(1).sub(iSt.w.mul(iSt.w).mul(iSt.w).mul(0.9))) : iMot.x).mul(k); // the cheap mesh has no noise to dissolve in: it shrinks
     p = p.mul(scl);
     // whole-body lean about the feet (animator pitch / roll), airborne tumble about the middle
     p = rotX(p, iMot.z); n = rotX(n, iMot.z);
@@ -176,9 +180,23 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.MeshStandardN
     p = rotX(p.sub(mid), iMot.y).add(mid); n = rotX(n, iMot.y);
     p = rotY(p, iPos.w); n = rotY(n, iPos.w);
     const sink = iSt.w.mul(iSt.w).mul(Hm * 0.25).mul(scl);
-    normalLocal.assign(n);
-    return vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p);
+    const at = vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p).toVar() as N;
+    if (lit) {
+      const y = (positionGeometry as N).y, foot = mix(float(0.62), float(1), smoothstep(0, Hm * 0.45, y));
+      const base = vcol.mul(S.tone ?? 1).mul(foot).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
+      const v = normalize((cameraPosition as N).sub(at)), edge = float(1).sub(saturate(abs(dot(n, v)))).toVar() as N;
+      // edge light in the kind's colour, a flash when hit, the affix colour on elites; its own glow stays on
+      const rim = (color(S.rim) as N).mul(pow(edge, 3).mul(S.rimK * 0.55)).mul(hordeRimK as N).add(vec3(1, 0.86, 0.68).mul(pow(edge, 2).mul(1.3)).mul(iSt.x)).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));
+      lit.assign(mix(crowdLit(base, n).add(rim), vcol, step(0.5, vmat.z)));
+    } else normalLocal.assign(n);
+    return at;
   })();
+  if (lit) {
+    mat.colorNode = vec4(lit, 1);
+    const none = mrt({ output, emissive: vec4(0, 0, 0, 1) }), setup = (mat as N).setup.bind(mat);
+    (mat as N).setup = (b: N) => { (mat as N).mrtNode = b.renderer?.getMRT?.() ? none : null; return setup(b); };
+    return mat;
+  }
   hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M });
   if (M) {
     const nt = texture(M.normal, uv()) as N;
