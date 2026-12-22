@@ -6,7 +6,7 @@ import type * as T from 'three/webgpu';
 import { useNodeAssets } from './node-assets.mts';
 import { loadHordeAssetsNode } from '../horde/assets-node.mts';
 import { loadMilitiaNode } from './militia-node.mts';
-import { BIOME_GROUND } from '../monsters/biome.mts';
+import { roadMaterial } from '../monsters/biome.mts';
 
 export default async (THREE: typeof T) => {
   await useNodeAssets(THREE);
@@ -26,7 +26,7 @@ export default async (THREE: typeof T) => {
   sun.position.set(Math.sin(B.sunAzimuth) * Math.cos(B.sunElevation), Math.sin(B.sunElevation), Math.cos(B.sunAzimuth) * Math.cos(B.sunElevation)).multiplyScalar(50);
   if (env.SUN) sun.position.set(...(env.SUN.split(',').map(Number) as [number, number, number]));
   const back = new THREE.DirectionalLight(B.backColor, B.backIntensity); back.position.set(-sun.position.x, 20, -sun.position.z); scene.add(sun, back);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: BIOME_GROUND[biome], roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), roadMaterial(THREE, biome, Number(process.env.LR_EXPOSURE ?? 1)));
   ground.rotation.x = -Math.PI / 2; ground.position.y = 1; scene.add(ground);
   const map: any = { heights: new Float32Array(1 << 20).fill(1), size: MAP_HALF };
   const camera = new THREE.PerspectiveCamera(38, Number(env.ASPECT ?? 16 / 9), 0.3, 900);

@@ -39,6 +39,7 @@ export default function orc(opt = {}) {
   const leatherDk = mat(0x2e1c10, { id: 'leatherDk', r: 0.85 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 9, y * 20, z * 9, 2))) });
   const wood = mat(0x4a3020, { id: 'wood', r: 0.85 });
+  const ash = mat(0x9c7c50, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6 });
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.85, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.25, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.6) });
 
@@ -194,7 +195,7 @@ export default function orc(opt = {}) {
   // ---- weapons (right fist grips along +Z)
   const G = [-(L.wrist[0] + 0.115 * 0.85), L.wrist[1] - 0.02, L.wrist[2]];
   const axe = new Part('axe', { smooth: 0, share: 0.5, pose: { pivot: G, rot: [0, 0.3, 0] } });
-  axe.add(P.cap(add(G, [0, 0, -0.35]), add(G, [0, 0, 0.75]), 0.022, 0.02, { bone: 'hand_r', mat: wood, kit: 0b0111 }));
+  axe.add(P.cap(add(G, [0, 0, -0.35]), add(G, [0, 0, 0.75]), 0.022, 0.02, { bone: 'hand_r', mat: ash, kit: 0b0111, bar: 0.056 }));
   axe.add(P.torus(add(G, [0, 0, 0.58]), 1, 0.012, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0111 }, [0.026, 0.026]));
   // bearded crescent blade at the head; blade toward +X of the right hand (= up when the arm hangs)
   axe.add(P.fn((x, y, z) => {

@@ -33,6 +33,7 @@ export default function skeleton(opt = {}) {
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
   const leather = mat(0x4a3020, { id: 'leather', r: 0.85 });
   const wood = mat(0x5a3d26, { id: 'wood', r: 0.85 });
+  const ash = mat(0x9c7c50, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.8, wear: 0.6 });
   const b = (bone) => ({ bone, mat: boneM });
 
@@ -153,7 +154,7 @@ export default function skeleton(opt = {}) {
   shield.add(P.ell([0.6, 1.512, 0.0], [0.09, 0.02, 0.09], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111, k: 0.01 })); // boss plate
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.008, L.wrist[2]];
   const spear = new Part('spear', { smooth: 0, share: 0.4, pose: { pivot: G, rot: [0, 0.78, 0] } });
-  spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: wood, kit: 0b0111 }));
+  spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: ash, kit: 0b0111, bar: 0.066 }));
   spear.add(P.fn((x, y, z) => {
     const px = x - G[0], py = y - G[1], pz = z - G[2] - 1.15;
     const w = 0.035 * Math.sin(Math.min(1, Math.max(0, pz / 0.28)) * Math.PI) ** 0.7;

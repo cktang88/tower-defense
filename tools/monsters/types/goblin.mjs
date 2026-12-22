@@ -56,6 +56,7 @@ export default function goblin(opt = {}) {
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6, wear: 0.4 });
   const rust = mat(0x6d4a30, { id: 'rust', r: 0.7, m: 0.55, paint: (x, y, z, c) => tint(c, 0x8a8c94, smooth(0.1, 0.5, fbm(x * 40, y * 40, z * 40, 2)) * 0.6) });
   const wood = mat(0x4a3424, { id: 'wood', r: 0.85 });
+  const ash = mat(0x9c7c50, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
 
   const k = 0.022;
   const body = new Part('body', { smooth: 40 });
@@ -146,7 +147,7 @@ export default function goblin(opt = {}) {
   cleaverP.add(P.plane(add(G, [0, 0.05, 0.33]), [0, 0.5, 0.86], { op: 'int', bone: 'hand_r' }));
   for (let i = 0; i < 3; i++) cleaverP.add(P.sphere(add(G, [0, 0.058, 0.12 + i * 0.07]), 0.01, { op: 'sub', bone: 'hand_r' }));
   const spear = new Part('spear', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.75, 0] } });
-  spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.015, 0.014, { bone: 'hand_r', mat: wood, kit: 0b0100 }));
+  spear.add(P.cap(add(G, [0, 0, -0.32]), add(G, [0, 0, 0.42]), 0.015, 0.014, { bone: 'hand_r', mat: ash, kit: 0b0100, bar: 0.033 }));
   spear.add(P.cap(add(G, [0, 0, 0.42]), add(G, [0, 0, 0.6]), 0.03, 0.003, { bone: 'hand_r', mat: rust, kit: 0b0100 }));
   spear.add(P.torus(add(G, [0, 0, 0.41]), 1, 0.006, eul(Math.PI / 2, 0, 0), { bone: 'hand_r', mat: leatherDk, kit: 0b0100 }, [0.018, 0.018]));
   const club = new Part('club', { smooth: 0, share: 0.35, pose: { pivot: G, rot: [0, 0.5, -Math.PI / 2] } });

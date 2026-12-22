@@ -11,7 +11,7 @@ import { readGlb, writeGlb } from '../horde/glb.mjs';
 
 const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 /** share of the crowd mesh's triangles that are kept, and the fewest a kind is cut to */
-export const FAR = { share: 0.34, least: 150, kinds: { burrower: 0.68 } }; // kinds: at a third the burrower loses all six legs
+export const FAR = { share: 0.34, least: 150, kinds: { burrower: 0.68, goblin: 0.32, skeleton: 0.32 } }; // kinds: at a third the burrower loses all six legs
 
 const extent = (pos, ix) => [0, 1, 2].map((c) => { let a = Infinity, b = -Infinity; for (const i of ix) { const v = pos[i * 3 + c]; if (v < a) a = v; if (v > b) b = v; } return b - a; });
 
@@ -21,23 +21,28 @@ export function farMesh(name, attributes, indices) {
   const cn = N[attributes.COLOR_0.type], kit = attributes._VARIANT.array, kn = N[attributes._VARIANT.type];
   const attr = new Float32Array(nv * 6);
   for (let v = 0; v < nv; v++) for (let c = 0; c < 3; c++) { attr[v * 6 + c] = nrm[v * 3 + c]; attr[v * 6 + 3 + c] = col[v * cn + c] / 255; }
-  const groups = new Map();
-  for (let t = 0; t < indices.length; t += 3) { const k = kit[indices[t] * kn]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(indices[t], indices[t + 1], indices[t + 2]); }
+  const groups = new Map(), bars = new Map(); // bars: shafts build.mjs replaced (variant.y), kept whole and paid for by their kit
+  for (let t = 0; t < indices.length; t += 3) {
+    if (kn > 1 && kit[indices[t] * kn + 1]) { const k = kit[indices[t] * kn]; if (!bars.has(k)) bars.set(k, []); bars.get(k).push(indices[t], indices[t + 1], indices[t + 2]); continue; }
+    const k = kit[indices[t] * kn]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(indices[t], indices[t + 1], indices[t + 2]); }
   const total = indices.length / 3, target = Math.max(FAR.least, total * (FAR.kinds[name.split('_')[0]] ?? FAR.share)), out = [];
-  for (const ix of groups.values()) {
+  for (const [k, b] of bars) if (!groups.has(k)) out.push(...b);
+  for (const [kitId, ix] of groups) {
+    const bar = bars.get(kitId) ?? [];
     const src = Uint32Array.from(ix), size = extent(pos, src), fits = (r) => extent(pos, r).every((e, c) => e > size[c] * 0.92 || size[c] < 0.1);
     // the sloppy pass picks any vertex near by, so it only gets to see this kit's own
     const ids = [...new Set(src)], at = new Map(ids.map((v, i) => [v, i])), own = src.map((v) => at.get(v)), ownPos = new Float32Array(ids.length * 3);
     ids.forEach((v, i) => { for (let c = 0; c < 3; c++) ownPos[i * 3 + c] = pos[v * 3 + c]; });
     let share = 1, r;
     for (let k = 0; k < 5; k++, share *= 1.25) { // a spike or wing tip lost? spend a little more on it
-      const want = Math.min(ix.length / 3, Math.max(6, Math.round((target * share * src.length) / indices.length))) * 3;
+      const want = Math.min(ix.length / 3, Math.max(6, Math.round((target * share * (src.length + bar.length)) / indices.length) - bar.length / 3)) * 3;
       r = MeshoptSimplifier.simplifyWithAttributes(src, pos, 3, attr, 6, [0.05, 0.05, 0.05, 0.25, 0.25, 0.25], null, want, 1.0, [])[0];
       if (r.length <= want * 1.25 && fits(r)) break;
       r = MeshoptSimplifier.simplifySloppy(own, ownPos, 3, null, want, 1.0)[0].map((i) => ids[i]); // many small closed pieces: merge them
       if (fits(r)) break;
     }
     for (const i of r) out.push(i);
+    out.push(...bar);
   }
   const map = new Int32Array(nv).fill(-1); let n = 0;
   for (const i of out) if (map[i] < 0) map[i] = n++;

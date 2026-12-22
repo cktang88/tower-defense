@@ -8,10 +8,19 @@
 import type * as T from 'three/webgpu';
 import fs from 'node:fs';
 import path from 'node:path';
+import { aces } from '../lightrender/aces.mts';
 
-/** The road foes walk on, as an albedo that renders in this scene to the colour measured on the real one
- *  (tools/lightrender/road-tone.mts: Barrows L 0.055, Frost 0.055, Inferno 0.049). Update it when a road changes. */
-export const BIOME_GROUND: Record<string, number> = { barrows: 0x5b4e40, frost: 0x565c64, inferno: 0x785248 };
+/** The road foes walk on, as players see it (tools/lightrender/road-tone.mts, median of the road). Update it when a road or
+ *  the light of a land changes. */
+export const BIOME_ROAD: Record<string, number> = { barrows: 0x524331, frost: 0x32353d, inferno: 0x564331 };
+/** Unlit ground that comes out of the tone curve in exactly that colour, whatever the sun of the scene is set to. */
+export function roadMaterial(THREE: any, biome: string, exposure: number): any {
+  const hex = Number(process.env.GROUND ?? BIOME_ROAD[biome]), want = [hex >> 16, (hex >> 8) & 255, hex & 255], c = [0.05, 0.05, 0.05], o = [0, 0, 0];
+  const lin = (v: number): number => ((v / 255 + 0.055) / 1.055) ** 2.4;
+  if (process.env.LR_ACES === '0') return new THREE.MeshBasicNodeMaterial({ color: hex });
+  for (let k = 0; k < 60; k++) { aces(c[0], c[1], c[2], exposure, o); for (let i = 0; i < 3; i++) c[i] *= Math.sqrt(lin(want[i]) / Math.max(1e-4, lin(o[i]))); }
+  const m = new THREE.MeshBasicNodeMaterial(); m.color.setRGB(c[0], c[1], c[2]); return m;
+}
 
 export default async (THREE: typeof T, TSL: any) => {
   const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -45,7 +54,7 @@ export default async (THREE: typeof T, TSL: any) => {
   scene.add(sun);
   const back = new THREE.DirectionalLight(B.backColor, B.backIntensity * ex);
   back.position.set(-sun.position.x, 20, -sun.position.z); scene.add(back);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: Number(process.env.GROUND ?? BIOME_GROUND[biome]), roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), roadMaterial(THREE, biome, Number(process.env.LR_EXPOSURE)));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const man = JSON.parse(fs.readFileSync(path.join(animDir, 'manifest.json'), 'utf8'));
   const inst: { ib: any; data: Float32Array; c: any; u: number; y: number }[] = [];

@@ -14,11 +14,12 @@ export default function wraith(opt = {}) {
   };
   const rig = humanoid(L);
   // pale ice shroud: cold blue shadow in the folds and at the core, frost-white toward the tips and the hood
-  const robe = mat(opt.hero ? 0x5f8fc0 : 0xc4d6e4, { id: 'robe',
+  const robe = mat(opt.hero ? 0x5f8fc0 : 0x86a6c0, { id: 'robe',
     r: 0.85, name: 'robe', paint: (x, y, z, c) => {
       const core = smooth(0.3, 0.05, Math.hypot(x, z * 1.3)) * smooth(0.6, 1.2, y) * smooth(1.55, 1.3, y);
-      let o = tint(c, 0x5a7894, core * 0.6 + smooth(0.25, 0.7, fbm(x * 8, y * 14, z * 8, 2)) * 0.35);
-      return tint(o, 0xa8c4da, smooth(0.7, 0.2, y) * 0.4); // frosted tips, kept mid-value so the fuller hem holds on snow
+      let o = tint(c, 0x486682, core * 0.6 + smooth(0.0, 0.5, fbm(x * 8, y * 14, z * 8, 2)) * 0.6);
+      o = tint(o, 0xe4f2fa, smooth(1.5, 1.72, y) * 0.6); // rime on the cowl: the head is the brightest part
+      return tint(o, 0xa8c4da, smooth(0.7, 0.2, y) * 0.5); // frosted tips, kept mid-value so the fuller hem holds on snow
     },
   });
   const dark = mat(0x05080c, { id: 'dark', r: 1 });
@@ -156,6 +157,7 @@ export default function wraith(opt = {}) {
     kind: 'wraith', height: 1.8, rig, voxel: 0.0045,
     parts: opt.hero ? [body] : [body, shroud], locks,
     hero: { pupil: 'none', wrinkle: 0, weave: 0, cold: true, tris: 15000 }, // close-up maps (hero-paint.mjs)
+    refHeight: 1.9219, // the baked clips know this height
     lod0: 7200, lod1: 1350, gradLo: 0.5, gradTop: 0.9,
     anim: { float: { legs: 0.4, knee: 0.22, reach: 1.3, spread: -0.15, trail: 0.2, sway: 0.09 } },
   };

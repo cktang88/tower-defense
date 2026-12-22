@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Quaternion, Vector3, DataUtils } from 'three';
+import { Matrix4, Quaternion, Vector3, DataUtils } from 'three';
 import { TYPES, RIGS, LOCO_FRAMES, ONESHOT_FPS } from './config.mjs';
 import { openSource, Target, retargetPose, legIK, transformCanon, lerpCanon } from './lib/rig.mjs';
 import { GAIT, targetStrideN } from '../../src/render/horde/anim/gait.ts';
@@ -324,32 +324,48 @@ export function bakeOneShot(kind, role, cfg, T) {
 }
 
 /** Flight / float cycles for flyers on the humanoid rig: wings = arms, legs trail, procedural with authored curves. */
-function bakeFlight(kind, cfg, T, mode) {
-  const s = src(cfg.base);
+/** The pose a kind already carries in its baked idle (row `start`): lets a flight be re-baked without the animation sources. */
+function bakedPose(kind, T, clip) {
+  const b = fs.readFileSync(path.join(OUT, `${kind}.bin`)), h = new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2), J = T.skin.joints.length, L = T.restPose(), W = [];
+  T.skin.joints.forEach((ni, j) => {
+    const v = Array.from(h.subarray((clip.start * J + j) * 12, (clip.start * J + j + 1) * 12), DataUtils.fromHalfFloat);
+    W[ni] = new Matrix4().set(...v, 0, 0, 0, 1).multiply(T.skin.ibm[j].clone().invert());
+  });
+  for (const i of T.order) { const pa = T.g.nodes[i].parent; (pa < 0 ? W[i] : W[pa].clone().invert().multiply(W[i])).decompose(L.T[i], L.R[i], L.S[i]); }
+  return L;
+}
+
+function bakeFlight(kind, cfg, T, mode, base) {
+  const s = base ? null : src(cfg.base);
   const N = LOCO_FRAMES;
   const frames = [];
   const sh = { L: T.idx.armL, R: T.idx.armR }, th = { L: T.idx.thighL, R: T.idx.thighR }, kn = { L: T.idx.shinL, R: T.idx.shinR };
   for (let i = 0; i <= N; i++) {
     const u = i / N;
-    const L = retargetPose(T, s.tpose, s.pose(0));
+    const L = base ? { T: base.T.map((v) => v.clone()), R: base.R.map((q) => q.clone()), S: base.S.map((v) => v.clone()) } : retargetPose(T, s.tpose, s.pose(0));
     if (mode === 'fly') {
+      const wl = T.names.indexOf('wing_l'), wr = T.names.indexOf('wing_r'), winged = wl >= 0 && wr >= 0;
       // downstroke takes `down` of the cycle: stroke angle +wing (up) → −wing (down), asymmetric
       const d = cfg.down;
       const st = u < d ? Math.cos(Math.PI * u / d) : -Math.cos(Math.PI * (u - d) / (1 - d));
       for (const sd of ['L', 'R']) {
         const sgn = sd === 'L' ? 1 : -1;
-        addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, -sgn * st * cfg.wing).multiply(new Quaternion().setFromAxisAngle(Y, sgn * 0.35)));
+        if (!winged) addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, -sgn * st * cfg.wing).multiply(new Quaternion().setFromAxisAngle(Y, sgn * 0.35)));
         addWorldRot(T, L, th[sd], new Quaternion().setFromAxisAngle(X, cfg.legs + 0.12 * Math.sin(2 * Math.PI * (u + 0.25))) /* + = trail behind */);
         addWorldRot(T, L, kn[sd], new Quaternion().setFromAxisAngle(X, 0.4));
       }
       addWorldRot(T, L, T.idx.hips, new Quaternion().setFromAxisAngle(X, cfg.pitch + 0.06 * st));
-      // sculpted flyers with real wing bones: the wings take the stroke, the arms reach forward (claws / fire)
-      const wl = T.names.indexOf('wing_l'), wr = T.names.indexOf('wing_r');
-      if (wl >= 0 && wr >= 0) {
+      // sculpted flyers with real wing bones: the wings take the stroke alone; the arms hold the fire out to the sides and
+      // forward (upper arm and forearm aimed in body space, riding a little against the wingbeat)
+      if (winged) {
         for (const [sd, wi] of [['L', wl], ['R', wr]]) {
           const sgn = sd === 'L' ? 1 : -1;
-          addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(Zv, sgn * st * cfg.wing).invert()); // undo the arm stroke
-          addWorldRot(T, L, sh[sd], new Quaternion().setFromAxisAngle(X, -0.7 + 0.1 * st).multiply(new Quaternion().setFromAxisAngle(Zv, sgn * 0.9)));
+          const fore = sd === 'L' ? T.idx.foreL : T.idx.foreR, hand = sd === 'L' ? T.idx.handL : T.idx.handR;
+          for (const [i, j, d] of [[sh[sd], fore, cfg.upper], [fore, hand, cfg.fore]]) {
+            const W = T.fk(L), aim = new Vector3(sgn * d[0], d[1] + 0.1 * st, d[2]).normalize();
+            T.setWorldRot(L, W, i, new Quaternion().setFromUnitVectors(W.p[j].clone().sub(W.p[i]).normalize(), aim).multiply(W.q[i]));
+          }
+          L.R[hand].copy(T.rest.R[hand]);
           addWorldRot(T, L, wi, new Quaternion().setFromAxisAngle(Zv, -sgn * (st * (st < 0 ? cfg.wingUp ?? cfg.wing : cfg.wing) * 0.9 + (cfg.wingBias ?? 0))).multiply(new Quaternion().setFromAxisAngle(Y, sgn * -0.25)));
         }
       }
@@ -374,18 +390,27 @@ function bakeFlight(kind, cfg, T, mode) {
     }
     frames.push(L);
   }
-  return { frames: frames.map((L) => T.fk(L)), meta: { role: 'walk', loop: true, frames: N + 1, cycle: true, source: `procedural ${mode} over ${s.name}`, credit: cfg.base.credit, strideN: 0, footfalls: [] } };
+  return { frames: frames.map((L) => T.fk(L)), meta: { role: 'walk', loop: true, frames: N + 1, cycle: true, source: `procedural ${mode} over ${s ? s.name : cfg.base.clip}`, credit: cfg.base.credit, strideN: 0, footfalls: [] } };
 }
 
 // ---------------------------------------------------------------- main
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-const only = process.argv.slice(2);
+// --flight re-bakes only the flight cycle of the named kinds, over the hover pose already baked in their idle: needs no animation sources
+const flight = process.argv.includes('--flight'), only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const manifest = fs.existsSync(path.join(OUT, 'manifest.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8')) : { version: 1, types: {} };
 manifest.version = 1;
 manifest.format = 'rgba16f rows: width = joints*3 texels (rows of the 3x4 skin matrix jointWorld*inverseBind), one texture row per frame';
 for (const [kind, cfg] of Object.entries(TYPES)) {
   if (only.length && !only.includes(kind)) continue;
   const T = target(cfg.rig);
+  if (flight) {
+    if (!cfg.fly) continue;
+    const m = manifest.types[kind], w = m.clips.walk, J = T.skin.joints.length, f = path.join(OUT, m.bin), b = fs.readFileSync(f), h = new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2);
+    const { frames } = bakeFlight(kind, cfg.fly, T, 'fly', bakedPose(kind, T, m.clips.idle));
+    if (frames.length !== w.frames) throw new Error(`${kind}: ${frames.length} frames, the baked cycle has ${w.frames}`);
+    frames.forEach((W, i) => T.skinRows(W).forEach((v, k) => { h[(w.start + i) * J * 12 + k] = DataUtils.toHalfFloat(v); }));
+    fs.writeFileSync(f, b); console.log(`${kind}: flight re-baked`); continue;
+  }
   const clips = {};
   const rows = [];
   const add = (name, res) => {
@@ -415,5 +440,5 @@ for (const [kind, cfg] of Object.entries(TYPES)) {
   const w = clips.walk, r = clips.run;
   console.log(`${kind.padEnd(10)} rows ${rows.length} ${(half.byteLength / 1024).toFixed(0)} KB  walk ${w.source} strideN ${w.strideN} duty ${w.dutySrc}->${w.duty} k ${w.kStride} bob ${w.bobK} drift ${w.drift} slip ${w.slip}` + (r !== w ? ` | run ${r.source} strideN ${r.strideN} duty ${r.duty} k ${r.kStride} drift ${r.drift}` : ''));
 }
-fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest));
+if (!flight) fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest));
 }

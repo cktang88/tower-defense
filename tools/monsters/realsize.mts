@@ -13,7 +13,7 @@ export default async (THREE: typeof T) => {
   const { portraitPose } = await import('../../src/render/inspect-view.ts');
   const { visualSize } = await import('../../src/game/inspect.ts');
   const { BIOMES } = await import('../../src/render/environment/biomes.ts');
-  const { BIOME_GROUND } = await import('./biome.mts');
+  const { roadMaterial } = await import('./biome.mts');
   const biome = process.env.BIOME ?? 'barrows', B: any = (BIOMES as any)[biome];
   process.env.LR_ACES ??= '1'; process.env.LR_EXPOSURE ??= String(B.exposure); // the game's tone mapping (read by shot.mts afterwards)
   const ROAD = 1; // roads sit at y = 1: HordeRenderer lifts units on low ground a little
@@ -23,7 +23,7 @@ export default async (THREE: typeof T) => {
   const sun = new THREE.DirectionalLight(B.sunColor, B.sunIntensity);
   sun.position.set(Math.sin(B.sunAzimuth) * Math.cos(B.sunElevation), Math.sin(B.sunElevation), Math.cos(B.sunAzimuth) * Math.cos(B.sunElevation)).multiplyScalar(50); scene.add(sun);
   const back = new THREE.DirectionalLight(B.backColor, B.backIntensity); back.position.set(-sun.position.x, 20, -sun.position.z); scene.add(back);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: BIOME_GROUND[biome], roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), roadMaterial(THREE, biome, Number(process.env.LR_EXPOSURE ?? 1)));
   ground.rotation.x = -Math.PI / 2; ground.position.y = ROAD; scene.add(ground);
   const camera = new THREE.PerspectiveCamera(mode === 'size' ? 38 : 30, mode === 'size' ? 16 / 9 : 1, 0.1, 900);
   const mainCam = new THREE.PerspectiveCamera(); const md = Number(process.env.MAIN ?? 62); mainCam.position.set(0, Math.sin(.98) * md, Math.cos(.98) * md);

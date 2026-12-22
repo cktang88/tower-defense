@@ -1,4 +1,4 @@
-// Ogre (3.8 m): slate-skinned brute, gorilla-heavy. Hunched mountain of shoulder and trapezius with the small,
+// Ogre (3.8 m): olive, weather-beaten brute, gorilla-heavy. Hunched mountain of shoulder and trapezius with the small,
 // low-browed head slung forward under it, barrel chest over a hanging gut, short bowed legs (~40 %), arms long enough
 // that the knuckles hang at knee height. Iron plate strapped to one shoulder, chain + skull trophies, red loin rag,
 // tree-trunk club with iron bands (or a stone maul).
@@ -19,16 +19,23 @@ export default function ogre(opt = {}) {
   const Pw = { ...P, sphere: (c, ...r) => P.sphere(W(c), ...r), cap: (a, b, ...r) => P.cap(W(a), W(b), ...r), ell: (c, ...r) => P.ell(W(c), ...r), box: (c, ...r) => P.box(W(c), ...r), torus: (c, ...r) => P.torus(W(c), ...r), plane: (c, ...r) => P.plane(W(c), ...r) };
   const chainW = (pts, ...r) => chain(pts.map(W), ...r);
   const rig = humanoid(L);
-  const skin = mat(0xa88e6c, { id: 'skin',
-    r: 0.62, name: 'skin', paint: (x, y, z, c) => {
+  const skin = mat(0x67603a, { id: 'skin',
+    r: 0.72, name: 'skin', mottle: 0.2, paint: (x, y, z, c) => {
+      // weathered olive hide: bark-dark back and legs, a tanned gut, the light kept for shoulders, brow and knuckles
+      const n = fbm(x * 4, y * 4, z * 4, 3), n2 = fbm(x * 2.2 + 7, y * 2.2, z * 2.2, 3), ax = Math.abs(x);
       let o = c;
-      o = tint(o, 0x6a5a52, smooth(0.0, -0.25, z - 0.25 * (y - 2.3)) * 0.55); // darker back and flanks
-      o = tint(o, 0x4a3c36, smooth(0.7, 0.2, y) * 0.55); // dark shins and feet
-      o = tint(o, 0xcbbcaa, smooth(0.15, 0.4, z) * smooth(1.8, 2.2, y) * 0.4); // lit chest shelf
-      o = tint(o, 0x8e8270, smooth(1.55, 1.75, y) * smooth(2.1, 1.85, y) * smooth(0.2, 0.45, z) * 0.6); // pale gut
-      o = tint(o, 0x4e3826, smooth(0.05, -0.3, z - 0.35 * (y - 2.1)) * smooth(1.4, 1.75, y) * smooth(0.6, 0.35, Math.abs(x)) * 0.6); // weathered dark back between light shoulders
-      o = tint(o, 0x6e5a50, smooth(0.25, 0.65, fbm(x * 4, y * 4, z * 4, 3)) * 0.4); // blotches
-      return o;
+      o = tint(o, 0x33301f, smooth(0.0, -0.25, z - 0.25 * (y - 2.3)) * 0.6); // darker back and flanks
+      o = tint(o, 0x86754f, smooth(1.3, 1.55, y) * smooth(2.0, 1.75, y) * smooth(0.2, 0.45, z) * 0.7); // tanned gut
+      o = tint(o, 0x8a7d42, smooth(2.35, 2.62, y) * smooth(-0.25, 0.1, z) * 0.55); // sun on shoulders, traps and brow
+      o = tint(o, 0x7a4a3a, smooth(0.15, 0.55, n2) * 0.5); // raw, wind-burnt patches
+      o = tint(o, 0x3a3a22, smooth(0.05, 0.45, n) * 0.6); // broad moss-dark blotches
+      o = tint(o, 0x2c251a, smooth(1.0, 0.15, y) * 0.75); // mud to the knees
+      o = tint(o, 0x2e281c, smooth(1.55, 2.05, ax) * smooth(0.0, 0.4, n + 0.25) * 0.65); // filthy forearms and fists
+      // long healed cuts: three across the gut, two over each shoulder and forearm, pale and pink
+      const cut = (u, v, w) => smooth(w, w * 0.35, Math.abs(u + 0.03 * Math.sin(v * 9))) * smooth(0.05, 0.12, Math.abs(((v * 1.3 + 9) % 1) - 0.0));
+      const gut = z > 0.3 && ax < 0.38 && y < 2.1 && y > 1.35 ? Math.max(cut(y - 1.72 - 0.45 * x, x, 0.028), cut(y - 1.55 - 0.5 * x, x + 0.3, 0.022)) : 0;
+      const arm = ax > 0.45 && ax < 1.75 ? Math.max(cut(x - 0.95 + 0.5 * z, z, 0.03), cut(x + 0.72 - 0.6 * z, z, 0.03), cut(x - 1.5 - 0.4 * z, z, 0.026)) : 0;
+      return tint(o, 0xb07a62, Math.max(gut, arm) * 0.75);
     },
   });
   const earIn = mat(0x8a5a44, { id: 'earIn', r: 0.7 });
@@ -36,10 +43,10 @@ export default function ogre(opt = {}) {
   const tusk = mat(0xe8dcb8, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0xffb020, { id: 'eyeM', e: 2.2, r: 0.3 });
   const nail = mat(0x2c2620, { id: 'nail', r: 0.6 });
-  const iron = mat(0x80848c, { id: 'iron', r: 0.4, m: 0.8, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
-  const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.85 });
+  const iron = mat(0x5c5e64, { id: 'iron', r: 0.5, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
+  const steel = mat(0x74767c, { id: 'steel', r: 0.45, m: 0.85 });
   // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
-  const forged = mat(0x5a5c60, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
+  const forged = mat(0x4a4c52, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)
   const leather = mat(0x5a3b24, { id: 'leather', r: 0.8 });
   const leatherDk = mat(0x2e1c10, { id: 'leatherDk', r: 0.85 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.25, 0.7, fbm(x * 4, y * 9, z * 4, 2))) });
@@ -68,8 +75,8 @@ export default function ogre(opt = {}) {
   const hb = { bone: 'Head' };
   const hc = [0, 2.98, 0.5];
   const h = (p) => add(hc, p);
-  body.add(Pw.ell(h([0, 0.08, -0.04]), [0.19, 0.18, 0.21], eul(-0.4, 0, 0), { ...hb, mat: skin, k: 0.06 })); // low sloped cranium
-  body.pair((s) => Pw.ell(h([s * 0.098, 0.082, 0.135]), [0.092, 0.046, 0.066], eul(0.2, s * 0.42, s * 0.12), { ...hb, mat: skin, k: 0.045, ...warts })); // brow: two heavy lobes with a notch between, running back into the temples
+  body.add(Pw.ell(h([0, 0.06, -0.05]), [0.18, 0.14, 0.22], eul(-0.45, 0, 0), { ...hb, mat: skin, k: 0.06 })); // low sloped cranium
+  body.pair((s) => Pw.ell(h([s * 0.098, 0.082, 0.135]), [0.112, 0.05, 0.078], eul(0.2, s * 0.42, s * 0.2), { ...hb, mat: skin, k: 0.045, ...warts })); // brow: two heavy lobes with a notch between, running back into the temples
   body.add(Pw.sphere(h([0, 0.04, 0.2]), 0.045, { op: 'sub', ...hb, mat: lips, k: 0.03 }));
   body.pair((s) => Pw.ell(h([s * 0.12, -0.02, 0.13]), [0.07, 0.06, 0.07], null, { ...hb, mat: skin, k: 0.04 })); // cheeks
   body.add(Pw.ell(h([0, -0.02, 0.2]), [0.065, 0.06, 0.06], eul(0.4, 0, 0), { ...hb, mat: skin, k: 0.03, ...warts })); // broad pug nose
@@ -77,7 +84,7 @@ export default function ogre(opt = {}) {
   body.add(Pw.ell(h([0, -0.17, 0.12]), [0.22, 0.11, 0.15], eul(-0.15, 0, 0), { ...hb, mat: skin, k: 0.05 })); // massive jaw
   body.pair((s) => Pw.ell(h([s * 0.17, -0.12, 0.0]), [0.07, 0.11, 0.09], null, { ...hb, mat: skin, k: 0.06 })); // jowls
   body.add(Pw.ell(h([0, -0.11, 0.25]), [0.12, 0.012, 0.04], null, { op: 'sub', ...hb, mat: lips, k: 0.012 })); // mouth
-  body.pair((s) => chainW(bez(h([s * 0.09, -0.14, 0.22]), h([s * 0.1, -0.06, 0.26]), h([s * 0.13, 0.0, 0.22]), 3), 0.025, 0.007, { ...hb, mat: tusk, k: 0.006 })); // tusks
+  body.pair((s) => chainW(bez(h([s * 0.095, -0.15, 0.22]), h([s * 0.15, -0.09, 0.3]), h([s * 0.165, 0.05, 0.25]), 4), 0.036, 0.006, { ...hb, mat: tusk, k: 0.006 })); // tusks
   body.pair((s) => eye(W(h([s * 0.075, 0.025, 0.17])), 0.019, { bone: 'Head', socket: lips, eye: eyeM }));
   if (opt.hero) {
     body.add(P.ell(W(h([0, 0.082, 0.165])), [0.05, 0.03, 0.045], null, { ...hb, mat: skin, k: 0.03 })); // the notch between the brows is a crease, not a hole
@@ -90,13 +97,16 @@ export default function ogre(opt = {}) {
     body.add(roll([W(h([-0.13, -0.095, 0.17])), W(h([0, -0.075, 0.3])), W(h([0.13, -0.095, 0.17]))], 0.014, 0.014, { mat: skin, k: 0.01 }));
     body.add(roll([W(h([-0.135, -0.118, 0.17])), W(h([0, -0.15, 0.31])), W(h([0.135, -0.118, 0.17]))], 0.021, 0.021, { mat: skin, k: 0.012 }));
     body.add(teeth(W(h([0, -0.125, 0.235])), 7, 0.07, 0.03, 0.03, 0.0095, { mat: tusk }));
-    body.add(roll([W(h([-0.12, -0.235, 0.14])), W(h([0, -0.275, 0.23])), W(h([0.12, -0.235, 0.14]))], 0.028, 0.028, { mat: skin, k: 0.03 })); // double chin
   }
   body.pair((s) => ear(W(h([s * 0.17, 0.02, -0.02])), [s, 0.0, -0.5], 0.12, 0.05, 0.015, { bone: 'Head', mat: skin, inner: earIn, up: [0, 1, 0], k: 0.02 }));
-  body.add(chainW(bez(h([0, 0.2, 0.02]), h([0, 0.22, -0.15]), h([0, 0.0, -0.3]), 4), 0.05, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy topknot
+  body.add(chainW(bez(h([0, 0.17, -0.12]), h([0, 0.24, -0.26]), h([0, 0.02, -0.38]), 4), 0.065, 0.03, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.006, 60), dispAmp: 0.006 })); // greasy mane from under the cap
+  // black beard: a wedge of hair off the jaw in three clumps, the middle one bound with an iron ring
+  body.add(chainW(bez(h([0, -0.21, 0.19]), h([0, -0.33, 0.27]), h([0, -0.52, 0.24]), 4), 0.085, 0.022, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.008, 55), dispAmp: 0.008 }));
+  body.pair((s) => chainW(bez(h([s * 0.13, -0.17, 0.12]), h([s * 0.17, -0.3, 0.2]), h([s * 0.1, -0.42, 0.24]), 4), 0.068, 0.018, { ...hb, mat: hair, k: 0.03, disp: DISP.fur(0.008, 55), dispAmp: 0.008 }));
+  body.add(Pw.torus(h([0, -0.42, 0.262]), 1, 0.014, eul(0.1, 0, 0), { ...hb, mat: iron }, [0.045, 0.045]));
   // ---- limbs: gorilla arms with Popeye forearms, huge fists, short pillar legs
   if (opt.hero) { // three old cuts healed proud across the bare left shoulder
-    const scar = mat(0xc49a80, { id: 'skinDk', r: 0.5 });
+    const scar = mat(0xa8745e, { id: 'skinDk', r: 0.5 });
     const on = (x, y, z) => { const c = W([0.62, 2.72, 0.06]), d = norm(sub(W([x, y, z]), c)); let q = 0; while (q < 0.8 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q - 0.002)); };
     for (const k of [0, 1, 2]) body.add(chain(Array.from({ length: 7 }, (_, i) => on(0.52 + i * 0.05 + k * 0.05, 2.98 - i * 0.055 + k * 0.012, 0.3 + k * 0.075 - i * 0.012)), 0.0085, 0.006, { bone: 'clavicle_l', mat: scar, k: 0.012 }));
   }
@@ -137,9 +147,24 @@ export default function ogre(opt = {}) {
   }
   gear.add(Pw.ell([-0.88, 2.74, 0.06], [0.28, 0.12, 0.32], eul(0, 0, 0.65), { bone: 'clavicle_r', mat: iron, k: 0.01 }));
   for (let i = 0; i < 5; i++) gear.add(Pw.sphere([-0.48 - i * 0.1, 3.0 - i * 0.04 - (i > 2 ? 0.05 : 0), 0.38], 0.025, { bone: 'clavicle_r', mat: steel }));
+  // iron cap hammered onto the skull: a dome with a rolled rim, a ridge and a nose bar, one horn whole and one snapped off
+  const cap = new Part('cap', { smooth: 8, share: 0.9, share1: 0.9 }), cb = { bone: 'Head' };
+  cap.add(Pw.ell(h([0, 0.115, -0.05]), [0.2, 0.135, 0.225], eul(-0.35, 0, 0), { ...cb, mat: forged }));
+  cap.add(Pw.box(h([0, -0.02, 0.0]), [0.4, 0.085, 0.4], eul(-0.35, 0, 0), 0.01, { op: 'sub', ...cb, mat: forged }));
+  cap.add(Pw.torus(h([0, 0.09, -0.045]), 1, 0.017, eul(-0.35, 0, 0), { ...cb, mat: iron }, [0.198, 0.222]));
+  cap.add(chainW(bez(h([0, 0.13, 0.165]), h([0, 0.29, 0.02]), h([0, 0.2, -0.24]), 6), 0.02, 0.02, { ...cb, mat: iron, k: 0.01 }));
+  cap.add(chainW([h([0, 0.15, 0.165]), h([0, 0.075, 0.235]), h([0, 0.02, 0.262])], 0.022, 0.017, { ...cb, mat: iron, k: 0.006 }));
+  cap.add(chainW(bez(h([0.17, 0.13, -0.06]), h([0.36, 0.17, -0.06]), h([0.34, 0.38, 0.0]), 5), 0.055, 0.008, { ...cb, mat: tusk, k: 0.01 }));
+  cap.add(chainW([h([-0.17, 0.13, -0.06]), h([-0.255, 0.155, -0.06])], 0.055, 0.045, { ...cb, mat: tusk, k: 0.01 }));
+  // gut plate: a round iron boss strapped over the belly, the mark of the clan's biggest eater
+  const plate = new Part('gutplate', { smooth: 8, share: 0.9, share1: 0.9 }), Rg = eul(1.35, 0, 0), gc = [0, 1.8, 0.545], gb = { bone: 'spine_01' };
+  plate.add(Pw.ell(gc, [0.27, 0.085, 0.27], Rg, { ...gb, mat: forged }), Pw.torus(gc, 1, 0.028, Rg, { ...gb, mat: iron }, [0.27, 0.27]));
+  plate.add(chainW([add(gc, [0, 0.0, 0.06]), add(gc, [0, 0.02, 0.2])], 0.055, 0.006, { ...gb, mat: steel, k: 0.02 }));
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.39; plate.add(Pw.sphere(add(gc, [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.05 - Math.sin(a) * 0.04]), 0.02, { ...gb, mat: steel })); }
+  plate.pair((s) => chainW(bez(add(gc, [s * 0.25, 0.04, -0.03]), add(gc, [s * 0.44, 0.03, -0.22]), add(gc, [s * 0.44, 0.0, -0.5]), 4), 0.03, 0.03, { ...gb, mat: leatherDk }));
   // a bear pelt slung over the back with its strap: breaks the bare slab the gameplay camera looks down on
   const pelt = new Part('pelt', { smooth: 15, share: 0.6, share1: 0.75 });
-  const bear = mat(0x241710, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x4e3420, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
+  const bear = mat(0x3a2718, { id: 'fur', r: 0.8, wear: 0, paint: (x, y, z, c) => tint(c, 0x6e4c2e, smooth(0.0, 0.6, noise3(x * 12, y * 5, z * 12)) * 0.5) });
   const locks = [];
   const outOf = (p, d, lift) => { const n = norm(d); let q = 0; while (q < 1.2 && body.dist(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q) < 0) q += 0.01; return add(p, mul(n, q + lift)); };
   for (const [x, up, w, hh] of [[-0.12, 1, 0.26, 0.3], [0.2, 1.1, 0.25, 0.28], [0.02, 0.35, 0.28, 0.3], [0.1, -0.15, 0.22, 0.28], [-0.3, 0.7, 0.18, 0.24]]) { // from the top of the shoulders down the spine
@@ -185,8 +210,9 @@ export default function ogre(opt = {}) {
   maul.add(P.box(add(G, [0, 0, 1.15]), [0.08, 0.215, 0.215], null, 0.01, { bone: 'hand_r', mat: leatherDk, kit: 0b1000 }));
   return {
     kind: 'ogre', height: 3.8, rig, voxel: 0.011,
-    parts: [body, gear, loin, club, maul, pelt], locks,
+    parts: [body, gear, cap, plate, loin, club, maul, pelt], locks,
     hero: { pupil: 'round', warts: 0.22, size: 1280, flush: 0x9a4a34 }, // close-up maps (hero-paint.mjs)
+    refHeight: 2.9923, // the baked clips know this height
     lod0: 8500, lod1: 1000, gradLo: 0.55, gradTop: 0.9,
     anim: { walk: { crouch: 0.06, lean: 0.2 } },
   };

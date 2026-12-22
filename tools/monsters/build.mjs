@@ -10,12 +10,14 @@
 // light-shoulders gradient and noise mottling. Output layout matches tools/horde/bake-models.mjs, so
 // src/render/horde/skinned.ts loads it unchanged; joint indices follow the rig json (= anim manifest order).
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { farMesh } from './far.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
-import { fbm, clamp, smooth, eul, mv, hexLin } from './sdf.mjs';
+import { fbm, clamp, smooth, eul, mv, hexLin, sub, frameY } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +59,31 @@ export function denseParts(T, kind, voxel) {
   return parts;
 }
 
+/** Append the four-sided bars of a part's `bar` shafts to its dense mesh. Returns { from: first bar vertex, idx, on(v) } or null. */
+function addBars(p) {
+  const bars = p.part.prims.filter((q) => q.bar); if (!bars.length) return null;
+  const rest = p.part.prims.filter((q) => !q.bar && q.op === 'add'), from = p.m.pos.length / 3, dense = p.m.pos, pos = [], nrm = [], idx = [], W = [];
+  for (const q of bars) {
+    const [a, b] = q.axis, R = frameY(sub(b, a), [0.3, 1, 0.2]), o = from + pos.length / 3, h = (q.bar / 2) * Math.SQRT2;
+    for (const e of [a, b]) for (let i = 0; i < 4; i++) {
+      const u = Math.cos((i * Math.PI) / 2), v = Math.sin((i * Math.PI) / 2), n = [0, 1, 2].map((c) => R[c * 3] * u + R[c * 3 + 2] * v);
+      pos.push(...n.map((x, c) => e[c] + x * h)); nrm.push(...n);
+      p.A.push({ bones: new Map([[q.bone, 1]]), mats: new Map([[q.mat, 1]]), kit: q.kit });
+      for (const name of p.boneNames) W.push(name === q.bone ? 1 : 0);
+    }
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; idx.push(o + i, o + 4 + i, o + 4 + j, o + i, o + 4 + j, o + j); }
+  }
+  p.m.pos = Float32Array.from([...p.m.pos, ...pos]); p.m.nrm = Float32Array.from([...p.m.nrm, ...nrm]); p.W = Float32Array.from([...p.W, ...W]);
+  // front faces look away from the axis
+  for (let t = 0; t < idx.length; t += 3) {
+    const [A, B, C] = [0, 1, 2].map((k) => [0, 1, 2].map((c) => p.m.pos[idx[t + k] * 3 + c])), u = sub(B, A), v = sub(C, A);
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], n = [0, 1, 2].map((c) => p.m.nrm[idx[t] * 3 + c] + p.m.nrm[idx[t + 1] * 3 + c] + p.m.nrm[idx[t + 2] * 3 + c]);
+    if (f[0] * n[0] + f[1] * n[1] + f[2] * n[2] < 0) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];
+  }
+  const near = (list, v) => Math.min(...list.map((q) => q.dist(dense[v * 3], dense[v * 3 + 1], dense[v * 3 + 2])));
+  return { from, idx, on: (v) => near(bars, v) < (rest.length ? near(rest, v) : 1e9) };
+}
+
 /** Build one type: returns { lod0: {pos,nrm,col,mat,joints,weights,variant,idx}, lod1idx, rig, height, stats } */
 export async function buildType(kind, opt = {}) {
   const t0 = performance.now();
@@ -74,6 +101,7 @@ export async function buildType(kind, opt = {}) {
   // LOD1 is the crowd LOD: the body silhouette gets most of it, gear and (mutually exclusive) kit weapons less
   const wts1 = parts.map((p, i) => Math.pow(p.m.idx.length / 3, 0.85) * (p.part.o.share1 ?? (i === 0 ? 1 : 0.45 * (p.part.o.share ?? 1))));
   const wsum1 = wts1.reduce((x, y) => x + y, 0);
+  const bars = parts.map(addBars);
   let NV = 0;
   const offs = parts.map((p) => { const o = NV; NV += p.m.pos.length / 3; return o; });
   const pos = new Float32Array(NV * 3), nrm = new Float32Array(NV * 3);
@@ -88,18 +116,20 @@ export async function buildType(kind, opt = {}) {
       const c = baseColour(p.A[v], p.m.pos[v * 3], p.m.pos[v * 3 + 1], p.m.pos[v * 3 + 2]).col;
       for (let q = 0; q < 3; q++) { attr[v * 6 + q] = p.m.nrm[v * 3 + q]; attr[v * 6 + 3 + q] = Math.sqrt(c[q]); }
     }
-    const t0 = Math.max(24, Math.round((T.lod0 * wts[pi]) / wsum)), t1 = Math.max(12, Math.round((T.lod1 * wts1[pi]) / wsum1));
+    const t0 = Math.max(24, Math.round((T.lod0 * wts[pi]) / wsum)), bar = bars[pi], t1 = Math.max(12, Math.round((T.lod1 * wts1[pi]) / wsum1) - (bar ? bar.idx.length / 3 : 0));
     const s0 = MeshoptSimplifier.simplifyWithAttributes(p.m.idx, p.m.pos, 3, attr, 6, [0.4, 0.4, 0.4, 0.6, 0.6, 0.6], null, t0 * 3, 1.0, [])[0];
-    let s1 = MeshoptSimplifier.simplifyWithAttributes(s0, p.m.pos, 3, attr, 6, [0.1, 0.1, 0.1, 0.15, 0.15, 0.15], null, t1 * 3, 1.0, [])[0];
+    const src1 = bar ? s0.filter((_, i) => { const t = i - (i % 3); return !(bar.on(s0[t]) && bar.on(s0[t + 1]) && bar.on(s0[t + 2])); }) : s0; // the crowd meshes leave the shaft out
+    let s1 = MeshoptSimplifier.simplifyWithAttributes(src1, p.m.pos, 3, attr, 6, [0.1, 0.1, 0.1, 0.15, 0.15, 0.15], null, t1 * 3, 1.0, [])[0];
     // guard: a LOD1 that lost most of the part's extent (meshopt can collapse thin regions) falls back to sloppy
     const ext = (ix) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of ix) for (let c = 0; c < 3; c++) { const v = p.m.pos[i * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; } return b[4] - b[1] + b[3] - b[0]; };
     const area = (ix) => { let a = 0; for (let t = 0; t < ix.length; t += 3) { const A = ix[t] * 3, B = ix[t + 1] * 3, C = ix[t + 2] * 3; const ux = p.m.pos[B] - p.m.pos[A], uy = p.m.pos[B + 1] - p.m.pos[A + 1], uz = p.m.pos[B + 2] - p.m.pos[A + 2], vx = p.m.pos[C] - p.m.pos[A], vy = p.m.pos[C + 1] - p.m.pos[A + 1], vz = p.m.pos[C + 2] - p.m.pos[A + 2]; a += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5; } return a; };
-    const a0 = area(s0);
-    if (area(s1) < a0 * 0.75 || ext(s1) < ext(s0) * 0.85) s1 = MeshoptSimplifier.simplifySloppy(s0, p.m.pos, 3, null, t1 * 3, 1.0)[0];
+    const a0 = area(src1);
+    if (area(s1) < a0 * 0.75 || ext(s1) < ext(src1) * 0.85) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, t1 * 3, 1.0)[0];
     if (process.env.LODDBG) console.log(p.part.name, 'area', (area(s1) / a0).toFixed(2));
-    if (s1.length / 3 > t1 * 1.3) s1 = MeshoptSimplifier.simplifySloppy(s0, p.m.pos, 3, null, t1 * 3, 1.0)[0];
+    if (s1.length / 3 > t1 * 1.3) s1 = MeshoptSimplifier.simplifySloppy(src1, p.m.pos, 3, null, t1 * 3, 1.0)[0];
     for (const i of s0) L0.push(i + o);
     for (const i of s1) L1.push(i + o);
+    if (bar) for (const i of bar.idx) L1.push(i + o);
     if (process.env.LODDBG) console.log(p.part.name, "dense", p.m.idx.length / 3, "t0", t0, "s0", s0.length / 3, "t1", t1, "s1", s1.length / 3);
   });
   const lod0 = Uint32Array.from(L0), lod1 = Uint32Array.from(L1);
@@ -114,7 +144,7 @@ export async function buildType(kind, opt = {}) {
   const field = (x, y, z) => { let d = 1e9; for (const p of parts) d = Math.min(d, p.part.dist(x, y, z)); return d; };
   const out = {
     pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), col: new Float32Array(n * 3), mat: new Float32Array(n * 3),
-    joints: new Uint8Array(n * 4), weights: new Float32Array(n * 4), variant: new Float32Array(n), fat1: new Float32Array(n),
+    joints: new Uint8Array(n * 4), weights: new Float32Array(n * 4), variant: new Float32Array(n), fat1: new Float32Array(n), bar: new Uint8Array(n),
   };
   for (let k = 0; k < n; k++) {
     const v = keep[k], p = parts[owner[v]], lv = local[v];
@@ -195,7 +225,8 @@ export async function buildType(kind, opt = {}) {
       out.joints[k * 4 + q] = j; out.weights[k * 4 + q] = s > 0 ? w / s : (q === 0 ? 1 : 0);
     }
     out.variant[k] = a.kit ? 10 + a.kit : 0;
-    out.fat1[k] = p.part.o.fat1 ?? 0; // thin parts are drawn thicker on the crowd LOD, or they break into dots
+    const isBar = bars[owner[v]] && lv >= bars[owner[v]].from; if (isBar) out.bar[k] = 1;
+    out.fat1[k] = isBar ? 0 : p.part.o.fat1 ?? 0; // thin parts are drawn thicker on the crowd LOD, or they break into dots
     // posed parts (weapons angled in the fist): sculpted straight, painted in place, then rotated about the grip
     const pose = p.part.o.pose;
     if (pose) {
@@ -238,7 +269,7 @@ export function writeOutputs(kind, res) {
     POSITION: { array: out.pos, type: 'VEC3' }, NORMAL: { array: out.nrm, type: 'VEC3' },
     COLOR_0: { array: pad4(u8n(Array.from(out.col, lin2srgb)), 3), type: 'VEC4', normalized: true },
     JOINTS_0: { array: out.joints, type: 'VEC4' }, WEIGHTS_0: { array: w8, type: 'VEC4', normalized: true },
-    _MAT: { array: pad4(u8n(out.mat), 3), type: 'VEC4', normalized: true }, _VARIANT: { array: pad4(Uint8Array.from(out.variant), 1), type: 'VEC4' },
+    _MAT: { array: pad4(u8n(out.mat), 3), type: 'VEC4', normalized: true }, _VARIANT: { array: Uint8Array.from({ length: n * 4 }, (_, i) => (i % 4 === 0 ? out.variant[i >> 2] : i % 4 === 1 ? out.bar[i >> 2] : 0)), type: 'VEC4' }, // y marks a bar: the far mesh keeps it whole
   };
   // LOD1 gets its own compact vertex set
   const rm = new Int32Array(n).fill(-1); let n1 = 0;
@@ -264,7 +295,10 @@ export function writeOutputs(kind, res) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  for (const kind of [...KINDS, ...FRIENDS]) {
+  if (want.length !== 1) { // one process per kind, four at a time
+    const todo = [...KINDS, ...FRIENDS].filter((k) => !want.length || want.includes(k)), run = promisify(execFile);
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let k; (k = todo.shift());) process.stdout.write((await run(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), k])).stdout); }));
+  } else for (const kind of [...KINDS, ...FRIENDS]) {
     if (want.length && !want.includes(kind)) continue;
     if (!fs.existsSync(path.join(HERE, 'types', `${kind}.mjs`))) { console.log(`${kind}: no sculpt yet`); continue; }
     const res = await buildType(kind);

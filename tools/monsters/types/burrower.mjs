@@ -22,10 +22,17 @@ export default function burrower() {
   };
   L.extra = ['f', 'm', 'r'].flatMap((k) => [['l', 1], ['r', -1]].flatMap(([sd, s]) => [{ name: `leg_${k}_${sd}`, parent: LEG[k].on, pos: mx(LEG[k].hip, s) }, { name: `shin_${k}_${sd}`, parent: `leg_${k}_${sd}`, pos: mx(LEG[k].knee, s) }]));
   const rig = humanoid(L);
-  // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
-  const chitin = mat(0x8fa4bc, { id: 'chitin',
+  // black-blue shell like a stag beetle: near-black below and in the seams, dust and rust on the plates, lichen-pale crowns
+  const chitin = mat(0x55647a, { id: 'chitin',
     r: 0.3, m: 0.15, wear: 2.4, dirt: 1.8, mottle: 0.2, name: 'chitin', // bright edge sheen on the plate rims, dark seams between
-    paint: (x, y, z, c) => tint(tint(tint(c, 0x263246, smooth(0.6, 0.35, y) * 0.7), 0xdce6f0, smooth(0.72, 0.85, y) * 0.4), 0x223044, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.35 * smooth(0.5, 0.62, y)),
+    paint: (x, y, z, c) => {
+      const ax = Math.abs(x), n = fbm(x * 9, y * 9, z * 9, 3), top = smooth(0.6, 0.74, y) * smooth(0.36, 0.2, ax);
+      let o = tint(c, 0x161c28, smooth(0.62, 0.36, y) * 0.8);
+      o = tint(o, 0x8c4a26, smooth(0.0, 0.4, n) * 0.6 * smooth(0.45, 0.65, y)); // rust-brown clouds over the plates
+      o = tint(o, 0xc2ae84, top * smooth(-0.1, 0.35, fbm(x * 16 + 3, y * 16, z * 16, 2)) * 0.75); // dust caked on the crown
+      o = tint(o, 0x10141e, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.6 * smooth(0.5, 0.62, y) * smooth(0.36, 0.28, ax)); // seams between the segments
+      return tint(o, 0x9fb0c0, smooth(0.36, 0.44, ax) * smooth(0.6, 0.8, y) * 0.5); // the raised knees catch the light
+    },
   });
   const belly = mat(0xb06038, { id: 'belly', r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
   const bladeM = mat(0xd8d0c0, { id: 'bladeM', r: 0.35, wear: 1, dirt: 0.6, paint: (x, y, z, c) => tint(c, 0x6a5a4a, smooth(0.6, 0.9, y) * 0.0 + smooth(0.2, 0.6, fbm(x * 30, y * 30, z * 30, 2)) * 0.3) });

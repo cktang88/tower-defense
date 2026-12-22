@@ -43,7 +43,8 @@ export default function imp(opt = {}) {
       const band = smooth(0.86, 0.8, y) * smooth(0.34, 0.26, Math.abs(x)) * smooth(0.12, 0.04, z - 0.3 * (y - 0.6)); // trunk and thighs, belly front spared
       o = tint(o, 0xd8683a, (1 - stripe) * band * 0.7); // bright hide between the bands (the base was already near-black)
       o = tint(o, 0x120302, stripe * band * 0.95);
-      o = tint(o, 0xffa468, smooth(0.8, 0.86, y) * smooth(0.13, 0.1, Math.abs(x)) * 0.55); // bright scalp and horn roots over dark wings: each imp separates in a pack
+      o = tint(o, 0xe8784a, smooth(0.79, 0.85, y) * smooth(0.13, 0.1, Math.abs(x)) * 0.6); // bright face and horn roots over dark wings: each imp separates in a pack
+      o = tint(o, 0x3a0e0a, smooth(0.2, 0.36, Math.abs(x)) * smooth(0.7, 0.74, y) * 0.75); // soot to the elbows: the fire in the hands stands out
       return tint(o, 0xf0b080, smooth(0.05, 0.1, z) * smooth(0.5, 0.58, y) * smooth(0.74, 0.66, y) * Math.max(0, Math.sin(y * 120)) * 0.5);
     },
   });
@@ -53,7 +54,7 @@ export default function imp(opt = {}) {
   const eyeM = mat(0xffe040, { id: 'eyeM', e: 2.6, r: 0.3 });
   const claw = mat(0x1c1410, { id: 'claw', r: 0.4 });
   const wingBone = mat(0xcfae86, { id: 'wingBone', r: 0.55, wear: 0.5, paint: (x, y, z, c) => tint(c, 0x6a4a34, smooth(0.25, 0.05, Math.abs(x) - 0.3) * 0.5) });
-  const membrane = mat(0x2c0c14, { id: 'membrane', r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x1e0810, smooth(0.6, 0.2, Math.abs(x)) * 0.5), 0x6a2020, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.2) });
+  const membrane = mat(0x6e2620, { id: 'membrane', r: 0.7, paint: (x, y, z, c) => tint(tint(c, 0x240a10, smooth(0.42, 0.1, Math.abs(x)) * 0.75), 0xa84a2c, smooth(-0.1, 0.5, fbm(x * 12, y * 12, z * 12, 2)) * 0.45) });
   const fire = mat(0xffa030, { id: 'fire', e: 3, r: 0.3 });
   const fireCore = mat(0xfff0a0, { id: 'fireCore', e: 3, r: 0.3 });
   const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true });
@@ -64,18 +65,19 @@ export default function imp(opt = {}) {
   body.add(P.cap([0, 0.52, -0.01], [0, 0.62, 0.015], 0.04, 0.045, { bone: 'spine_01', mat: skin, k: 0.02 }));
   body.add(P.ell([0, 0.67, 0.035], [0.075, 0.07, 0.06], eul(0.4, 0, 0), { bone: 'spine_02', mat: skin, k: 0.02 }));
   for (let i = 0; i < 4; i++) body.pair((s) => chain(bez([s * 0.02, 0.7 - i * 0.025, 0.09], [s * 0.07, 0.69 - i * 0.025, 0.06], [s * 0.065, 0.68 - i * 0.025, 0.0], 3), 0.006, 0.005, { bone: 'spine_02', mat: skin, k: 0.006 }));
-  body.add(P.ell([0, 0.735, 0.05], [0.09, 0.04, 0.055], null, { bone: 'spine_03', mat: skin, k: 0.02 }));
+  body.add(P.ell([0, 0.735, 0.05], [0.105, 0.042, 0.058], null, { bone: 'spine_03', mat: skin, k: 0.02 }));
   body.pair((s) => P.box([s * 0.045, 0.71, -0.01], [0.035, 0.045, 0.008], eul(0.5, s * -0.3, 0), 0.008, { bone: 'spine_03', mat: skin, k: 0.01 }));
   for (let i = 0; i < 6; i++) body.add(P.sphere([0, 0.52 + i * 0.045, -0.045 + i * 0.012], 0.01, { bone: i < 2 ? 'spine_01' : i < 4 ? 'spine_02' : 'spine_03', mat: skin, k: 0.008 }));
   body.add(P.cap([0, 0.74, 0.07], [0, 0.79, 0.12], 0.025, 0.022, { bone: 'neck_01', mat: skin, k: 0.015 }));
   // ---- head (~0.27 m with horns excluded): gaunt skull, sunken cheeks, wide fanged grin, slit eyes
   const hb = { bone: 'Head' }, hc = [0, 0.86, 0.15];
   const h = (p) => add(hc, p);
-  body.add(P.ell(h([0, 0.03, -0.01]), [0.065, 0.07, 0.075], eul(-0.3, 0, 0), { ...hb, mat: skin, k: 0.02 }));
-  body.add(P.ell(h([0, 0.035, 0.055]), [0.06, 0.016, 0.025], eul(0.25, 0, 0), { ...hb, mat: skin, k: 0.01 })); // brow
-  body.pair((s) => P.ell(h([s * 0.04, -0.005, 0.05]), [0.02, 0.016, 0.022], null, { ...hb, mat: skin, k: 0.01 })); // cheekbones
-  body.pair((s) => P.sphere(h([s * 0.035, -0.03, 0.04]), 0.016, { op: 'sub', ...hb, mat: dark, k: 0.012 })); // sunken cheeks
-  body.add(P.ell(h([0, -0.035, 0.05]), [0.05, 0.03, 0.045], null, { ...hb, mat: skin, k: 0.015 })); // jaw
+  body.add(P.ell(h([0, 0.022, -0.02]), [0.058, 0.05, 0.085], eul(-0.35, 0, 0), { ...hb, mat: skin, k: 0.02 }));
+  body.add(P.ell(h([0, 0.036, 0.05]), [0.03, 0.018, 0.034], eul(0.45, 0, 0), { ...hb, mat: skin, k: 0.012 })); // brow, running into the snout
+  body.pair((s) => P.ell(h([s * 0.036, 0.04, 0.045]), [0.036, 0.013, 0.026], eul(0.3, s * 0.35, s * 0.42), { ...hb, mat: skin, k: 0.008 })); // two brow blades rising to the horns
+  body.pair((s) => P.ell(h([s * 0.048, -0.004, 0.036]), [0.02, 0.013, 0.028], null, { ...hb, mat: skin, k: 0.01 })); // cheekbones
+  body.pair((s) => P.sphere(h([s * 0.05, -0.034, 0.036]), 0.021, { op: 'sub', ...hb, mat: dark, k: 0.012 })); // sunken cheeks
+  body.add(P.ell(h([0, -0.036, 0.056]), [0.037, 0.026, 0.052], eul(0.12, 0, 0), { ...hb, mat: skin, k: 0.015 })); // narrow muzzle and jaw
   body.add(P.ell(h([0, -0.03, 0.093]), [0.04, 0.007, 0.012], eul(0, 0, 0), { op: 'sub', ...hb, mat: dark, k: 0.004 })); // grin
   for (let i = -2; i <= 2; i++) body.add(chain([h([i * 0.014, -0.022, 0.092 - Math.abs(i) * 0.004]), h([i * 0.014, -0.034, 0.094 - Math.abs(i) * 0.004])], 0.0038, 0.001, { ...hb, mat: wingBone })); // fangs
   body.add(chain([h([0, 0.0, 0.075]), h([0, -0.012, 0.1])], 0.009, 0.004, { ...hb, mat: skin, k: 0.006 })); // nose ridge
@@ -92,12 +94,17 @@ export default function imp(opt = {}) {
     for (let i = 0; i < 5; i++) body.add(P.cap(h([0, 0.05 + i * 0.012, 0.072 - i * 0.014]), h([0, 0.062 + i * 0.013, 0.074 - i * 0.017]), 0.0055 - i * 0.0004, 0.0015, { ...hb, mat: horn, k: 0.003 })); // brow spines
     body.add(chain([h([0, -0.06, 0.08]), h([0, -0.082, 0.092])], 0.009, 0.002, { ...hb, mat: skin, k: 0.008 })); // barbed chin
   }
-  body.pair((s) => chain(bez(h([s * 0.04, 0.07, 0.0]), h([s * 0.1, 0.14, -0.04]), h([s * 0.08, 0.22, -0.14]), 6), 0.016, 0.002, { ...hb, mat: horn, k: 0.006, disp: (x, y, z) => 0.0012 * Math.sin(y * 300), dispAmp: 0.0012 }));
-  body.pair((s) => chain(bez(h([s * 0.06, 0.0, -0.01]), h([s * 0.11, 0.01, -0.03]), h([s * 0.14, 0.03, -0.05]), 3), 0.012, 0.002, { ...hb, mat: skin, k: 0.006 })); // pointed ears
+  body.pair((s) => chain(bez(h([s * 0.038, 0.055, 0.01]), h([s * 0.13, 0.13, 0.0]), h([s * 0.085, 0.22, -0.14]), 7), 0.025, 0.002, { ...hb, mat: horn, k: 0.006, disp: (x, y, z) => 0.0012 * Math.sin(y * 300), dispAmp: 0.0012 }));
+  body.pair((s) => chain(bez(h([s * 0.055, 0.0, -0.015]), h([s * 0.11, 0.0, -0.05]), h([s * 0.155, 0.04, -0.1]), 3), 0.017, 0.002, { ...hb, mat: skin, k: 0.006 })); // pointed ears
   // ---- limbs: wiry arms, clawed hands; digitigrade legs (long raised hock)
-  body.pair((s, sd) => arm(s, sd, L, { delt: 0.025, upper: 0.018, fore: 0.02, wrist: 0.013 }, { mat: skin, k: 0.01, kTorso: 0.02 }));
-  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.04, palm: 0.022, fing: 0.0065, flen: 0.06, n: 3, grip: 0.45, claw: 0.025 }, { mat: skin, claw }));
-  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.035, knee: 0.022, calf: 0.02, ankle: 0.013 }, { mat: skin, k: 0.01, kHip: 0.025 }));
+  body.pair((s, sd) => arm(s, sd, L, { delt: 0.034, upper: 0.023, fore: 0.028, wrist: 0.016 }, { mat: skin, k: 0.01, kTorso: 0.02 }));
+  body.pair((s, sd) => [ // bone spurs: two on the shoulder, one off the elbow
+    chain([[s * 0.09, 0.775, 0.03], [s * 0.115, 0.825, 0.0], [s * 0.12, 0.86, -0.045]], 0.015, 0.0015, { bone: `clavicle_${sd}`, mat: horn, k: 0.005 }),
+    chain([[s * 0.125, 0.77, 0.045], [s * 0.155, 0.805, 0.025], [s * 0.165, 0.83, -0.005]], 0.012, 0.0015, { bone: `upperarm_${sd}`, mat: horn, k: 0.005 }),
+    chain([[s * 0.27, 0.76, 0.03], [s * 0.255, 0.77, -0.02], [s * 0.225, 0.785, -0.06]], 0.0135, 0.0015, { bone: `lowerarm_${sd}`, mat: horn, k: 0.005 }),
+  ]);
+  body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.045, palm: 0.028, fing: 0.0085, flen: 0.07, n: 3, grip: 0.45, claw: 0.038 }, { mat: skin, claw }));
+  body.pair((s, sd) => leg(s, sd, L, { thigh: 0.042, knee: 0.023, calf: 0.023, ankle: 0.013 }, { mat: skin, k: 0.01, kHip: 0.025 }));
   body.pair((s, sd) => [
     // three-toed talons: a stout instep, splayed toes with knuckles, long hooked claws and a spur behind
     P.cap(mx(L.ankle, s), mx(L.ball, s), 0.0165, 0.019, { bone: `foot_${sd}`, mat: skin, k: 0.01 }),
@@ -169,10 +176,10 @@ const w = 0.046 * clamp((pz + 0.09) / 0.115, 0, 1); // arrowhead: point behind, 
   return {
     kind: 'imp', height: 1.0, rig, voxel: 0.0026,
     parts: [body, tail, flames, wing],
-    mass: { y: [0.42, 0.66], z: 0.3, top: 1.3, bottom: 0.45, tint: [0xf6b248, 0.6], gear: 0.75, body: /^(skin|horn)$/ },
+    mass: { y: [0.42, 0.66], z: 0.3, top: 1.3, bottom: 0.45, tint: [0xe47038, 0.5], gear: 0.75, body: /^(skin|horn)$/ },
     refHeight: 1.0788,
     hero: { pupil: 'none', wrinkle: 0.7, flush: 0x6a1410 },
     lod0: 4800, lod1: 600, gradLo: 0.55, gradTop: 0.9,
-    anim: { fly: { wing: 0.85, wingUp: 0.3, wingBias: 0.4 } }, // full downstroke, short upstroke: the wings never rise above the head as edge-on boards // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
+    anim: { fly: { wing: 0.85, wingUp: 0.3, wingBias: 0.4, upper: [1, -0.35, 0.25], fore: [0.45, 0.12, 1] } }, // full downstroke, short upstroke: the wings never rise above the head as edge-on boards // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
   };
 }

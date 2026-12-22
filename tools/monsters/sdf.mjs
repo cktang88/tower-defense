@@ -167,11 +167,12 @@ export function hexLin(h) {
  *   op     'add' (default) | 'sub' | 'int'
  *   disp   displacement fn(x,y,z) -> metres (positive = inward); dispAmp bounds it
  *   kit    instance kit mask (1..15): shown only on instances whose kit bit is set
+ *   bar    (caps) a thin shaft: decimation breaks it, so both crowd meshes get a plain four-sided bar this wide instead
  *   matK   colour blend radius when it should differ from k (sharp paint line on a soft shape)
  */
 function prim(kind, dist, bounds, o) {
   if (o.op && o.op !== 'add' && o.disp && !o.dispAmp) o.dispAmp = 0.02;
-  return { kind, dist, bounds, bone: o.bone ?? 'pelvis', mat: o.mat ?? null, k: o.k ?? 0, op: o.op ?? 'add', disp: o.disp ?? null, dispAmp: o.dispAmp ?? 0, kit: o.kit ?? 0, matK: o.matK };
+  return { kind, dist, bounds, bone: o.bone ?? 'pelvis', mat: o.mat ?? null, k: o.k ?? 0, op: o.op ?? 'add', disp: o.disp ?? null, dispAmp: o.dispAmp ?? 0, kit: o.kit ?? 0, matK: o.matK, bar: o.bar ?? 0 };
 }
 const bS = (c, r) => [c[0] - r, c[1] - r, c[2] - r, c[0] + r, c[1] + r, c[2] + r];
 
@@ -183,8 +184,10 @@ export const P = {
     if (Math.abs(ra - rb) >= L * 0.98) { if (ra > rb) rb = ra - L * 0.98; else ra = rb - L * 0.98; }
     const ba = sub(b, a), l2 = dot(ba, ba), rr = ra - rb, a2 = l2 - rr * rr, il2 = 1 / l2;
     const r = Math.max(ra, rb);
-    return prim('cap', (x, y, z) => roundCone(x, y, z, a, b, ra, rb, ba, l2, rr, a2, il2),
+    const q = prim('cap', (x, y, z) => roundCone(x, y, z, a, b, ra, rb, ba, l2, rr, a2, il2),
       [Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.min(a[2], b[2]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r, Math.max(a[2], b[2]) + r], o);
+    if (q.bar) q.axis = [a, b];
+    return q;
   },
   /** ellipsoid at c, radii r, rotation R (from eul / frameY) */
   ell: (c, r, R = null, o = {}) => {
