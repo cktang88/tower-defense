@@ -4,7 +4,7 @@ import { ENEMY_TYPES, AFFIX, AFFIX_NAMES } from '../sim/enemies';
 import { ALL_ELEMENTS, type ElementId } from '../sim/components';
 import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
-import { MAX_RESIST, type World } from '../sim/world';
+import { MAX_RESIST, slowFelt, type World } from '../sim/world';
 
 export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
 
@@ -137,7 +137,7 @@ export function statuses(w: World, i: number): Status[] {
 /** Current ground speed (chill applied), lives it costs at the gate, and a bounty estimate. */
 export function vitals(w: World, i: number): { speed: number; base: number; threat: number; gold: number } {
   const d = ENEMY_TYPES[w.eType[i]];
-  const slow = Math.min(0.65, w.eChill[i] * 0.13) * (w.eAffix[i] & AFFIX.frozenSoul ? 1 - MAX_RESIST : 1);
+  const slow = Math.min(0.65, w.eChill[i] * 0.13) * slowFelt(ENEMY_TYPES[w.eType[i]].kind, w.eAffix[i]);
   const halted = w.eFrozen[i] > 0 || w.eStun[i] > 0;
   const threat = Math.ceil(d.lives * (w.eAffix[i] & AFFIX.champion ? 2 : 1) * w.diff.leak);
   const base = d.gold * w.waveGoldMul;

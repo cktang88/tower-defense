@@ -154,6 +154,8 @@ export type ReactionId = 'steam' | 'flashfire' | 'shatter' | 'livewire' | 'groun
 /** half a palisade's width; how far from their post spearmen follow a foe; how far past its own radius a singularity pulls */
 /** the one ceiling: skin, gear, armour, cover and phasing together never stop more than this share of a hit (tests/resist-cap.test.ts) */
 export const MAX_RESIST = 0.8;
+/** share of a slow an enemy feels: a Frozen Soul a fifth, the Warlord two fifths, so that no battery of frost ever parks him */
+export const slowFelt = (kind: string, affix: number) => (affix & AFFIX.frozenSoul ? 1 - MAX_RESIST : kind === 'boss' ? 0.4 : 1);
 export const WALL_HALF = 5.2, POST_LEASH = 9, VORTEX_REACH = 1.3;
 
 export class World implements HordeView {
@@ -519,7 +521,7 @@ export class World implements HordeView {
       if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
 
       // ---- marching ----
-      const slow = Math.min(0.65, this.eChill[i] * 0.13) * (aff & AFFIX.frozenSoul ? 1 - MAX_RESIST : 1);
+      const slow = Math.min(0.65, this.eChill[i] * 0.13) * slowFelt(def.kind, aff);
       let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1); // a dragged-down flyer trudges
       if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
       let tx: number, tz: number;
@@ -3572,7 +3574,7 @@ export class World implements HordeView {
             if (this.time >= this.eNextHold[i]) {
               this.eStun[i] = Math.max(this.eStun[i], 0.05);
               if (this.eHoldTick[i] !== this.time) { this.eHoldTick[i] = this.time; this.eHeld[i] += dt; }
-              if (this.eHeld[i] >= HEAVY_HOLD * this.holdFade(i)) { this.eHeld[i] = 0; this.eNextHold[i] = this.time + HEAVY_BREAK; this.held(i, HEAVY_BREAK); }
+              if (this.eHeld[i] >= HEAVY_HOLD * (def.kind === 'boss' ? 1 - MAX_RESIST : 1) * this.holdFade(i)) { this.eHeld[i] = 0; this.eNextHold[i] = this.time + HEAVY_BREAK; this.held(i, HEAVY_BREAK); }
             }
             continue;
           }
