@@ -51,6 +51,8 @@ async function goalSave(kind: string) {
     m.prog = { goals: ['reach4', 'reach8', 'law1', 'hoard', 'graves', 'reach12', 'reach15', 'victory', 'keystone4', 'shatter'], best: { wave: 21, shatters: 478, gold: 35900, heatWave: 0, kills: 44992, refractions: 0 }, takenKeystones: 17, lawsSworn: 2, mastersPlayed: ['engineer'],
       parts: ['delivery:meteor', 'element:gold', 'delivery:summon', 'mod:vortex', 'what:singularity', 'when:shatter'], keystones: ['siegelaw', 'horizon', 'gambler', 'regress', 'purist', 'usury', 'broodlaw'], masters: ['engineer', 'pyre', 'rime', 'usurer', 'voidwright', 'tinker'] } as never;
     prog(m);
+  } else if (kind === 'danger') { const p = prog(m); m.wins = 1; p.rules.push('pacts'); // ?open=<step> ?pick=<step>
+    p.deeds.danger = Number(q.get('open') ?? 1) - 1; p.danger = Number(q.get('pick') ?? 0);
   } else if (kind === 'veteran') {
     const p = prog(m);
     m.evolutions = Array.from({ length: 10 }, (_, k) => `e${k}`); m.wins = 9; m.essence = 640; p.rules.push('pacts'); p.danger = 5;

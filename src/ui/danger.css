@@ -1,16 +1,21 @@
-/* the row of Danger over the battlefields (danger.ts): sockets of the game's own bar, embers in the ones taken on */
-.dg { margin: 6px 0 2px; padding: 8px 12px 6px; background: var(--ink); border-radius: 6px; }
-.dg-row { display: flex; align-items: center; gap: 4px; }
-.dg-name { flex: none; width: 134px; font: 700 22px/1 'Cinzel'; color: var(--gold-hi); }
-.sock.dg-step { flex: none; width: 50px; height: 52px; cursor: inherit; --f: #3a4149; --f2: #15181c; }
-.sock.dg-step .ico .gi { width: 28px; height: 28px; }
+/* Danger over the battlefields (danger.ts): the step in large figures, the game's own sockets, embers in the ones taken on */
+.dg { display: grid; grid-template-columns: 318px minmax(0, 1fr); gap: 3px 18px; align-items: center; min-height: 116px; margin: 6px 0 2px; padding: 7px 14px 7px 10px; background: var(--ink); border-radius: 6px; }
+.dg-at { grid-row: 1 / 4; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dg-at > div { text-align: center; } .dg-at b { display: block; font: 700 32px/1.05 'Cinzel'; color: var(--gold-hi); white-space: nowrap; }
+.dg-at small { font: 800 19px/1.2 'Alegreya Sans'; color: var(--rune); white-space: nowrap; } .dg-at small .gi { width: 19px; height: 19px; vertical-align: -3px; }
+.dg-go { flex: none; width: 50px; min-height: 50px; font: 700 28px/1 'Alegreya Sans'; }
+.dg-steps { display: flex; gap: 4px; }
+.sock.dg-step { flex: 0 1 46px; min-width: 0; width: 46px; height: 48px; border-width: 9px; cursor: inherit; --f: #4a5661; --f2: #181d22; }
+.sock.dg-step .ico .gi { width: 25px; height: 25px; }
 .sock.dg-step .cost { height: 16px; font-size: 14px; line-height: 16px; }
 .sock.dg-step.in { --f: #641a0a; --f2: #200503; filter: brightness(1.08) drop-shadow(0 0 4px #ff6a2a99); } .sock.dg-step.in .ico .gi { filter: brightness(1.25); }
 .sock.dg-step.sel { filter: drop-shadow(0 0 6px #ffd45acc) brightness(1.12); }
-.sock.dg-none { --f: #4a6b84; --f2: #14212c; margin-right: 6px; }
-.dg-say { display: flex; align-items: baseline; gap: 7px; min-height: 24px; margin: 7px 0 0; font-size: 18px; line-height: 1.25; }
-.dg-say > b { color: #ffb08a; } .dg-say > span { color: var(--txt2); }
-.dg-say em { font: 800 18px 'Alegreya Sans'; color: var(--rune); white-space: nowrap; } .dg-say em .gi { width: 18px; height: 18px; vertical-align: -3px; } .dg-say em:empty { display: none; }
-.dg-say small { margin-left: auto; font-size: 16px; color: var(--txt2); white-space: nowrap; }
-.mapscreen:has(.dg) .mapimg { height: 148px; } .mapscreen:has(.dg) .mapcard em { top: 116px; } .mapscreen:has(.dg) .mapgrid { gap: 8px 12px; }
+.dg p { grid-column: 2; display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 19px; line-height: 1.2; color: #fff; }
+.dg p b { flex: none; width: 68px; color: #ffb08a; } .dg p i:not(.gi) { font: 800 18px 'Alegreya Sans'; color: var(--rune); margin-left: 6px; white-space: nowrap; } .dg p em { font-style: normal; color: var(--txt2); } .dg p.next, .dg p.next b { color: var(--txt2); } .dg p b .gi { width: 17px; height: 17px; vertical-align: -2px; }
+.mapscreen:has(.dg) .mapimg { height: 142px; } .mapscreen:has(.dg) .mapcard em { top: 110px; } .mapscreen:has(.dg) .mapgrid { gap: 8px 12px; }
+/* a phone held sideways: no headline, flatter pictures, and everything drawn a quarter larger for it */
+@media (max-height: 480px) {
+  .modal > .mapscreen:has(.dg) { zoom: calc(var(--mz, 1) * 1.26); max-height: none; padding: 0 8px; } .mapscreen:has(.dg) > h1 { position: absolute; clip-path: inset(50%); }
+  .mapscreen .dg { margin-top: 0; padding-right: 64px; } .mapscreen:has(.dg) .mapimg { height: 92px; } .mapscreen:has(.dg) .mapcard em { top: 60px; }
+}
 .en-danger { margin: 0 0 8px; font-size: 19px; } .en-danger .gi { width: 24px; height: 24px; vertical-align: -5px; } .en-danger b { color: #ffb08a; }

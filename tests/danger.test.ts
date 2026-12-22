@@ -43,7 +43,7 @@ test('steps open one a run, by holding the first act at the highest one, won or 
   assert.equal(run(m, 1, 7).opened, 2); assert.equal(run(m, 1, 21, true).opened, 0, 'below the highest step nothing opens');
   for (let n = 2; n <= 16; n++) assert.equal(run(m, n, 7).opened, n < 16 ? n + 1 : 0);
   assert.equal(meta.dangerOpen(m), 16);
-  assert.equal((dangerHTML(m).match(/data-act="danger"/g) ?? []).length, 17);
+  assert.equal((dangerHTML(m).match(/dg-step /g) ?? []).length, 17);
 });
 
 test('holding the first act at Danger 1 wins the Spring Plate; both goals double', () => {

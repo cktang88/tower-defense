@@ -8,7 +8,7 @@
 .mt-log.epic { color: var(--gold-hi); } .mt-log.bad { color: #ff9a8a; } .mt-log.good { color: #b8ff9a; }
 
 /* menu: the loadout under New Run */
-.mt-loadout { min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
+.mt-loadout { min-height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
 .mt-loadout .gi { width: 20px; height: 20px; }
 
 
