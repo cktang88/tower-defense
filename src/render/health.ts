@@ -52,7 +52,7 @@ export function verdict(label: string, s: { step: number; plain: boolean; failed
   const worse: Verdict = s.step < 2 ? 'step' : 'message';
   if (/terrain/.test(label)) return s.plain ? worse : 'ground';
   // contact shading: refused, its target stays black and everything lit would be drawn almost black
-  if (/GTAO/i.test(label)) return 'shading';
+  if (/ContactShading/i.test(label)) return 'shading';
   // the full-screen passes: without one of them there is no picture at all
   if (/RenderPipeline|PostProcessing|RTT|Bloom|FXAA|Output|Scene_?Pass/i.test(label)) return worse;
   return s.failed >= 4 ? worse : 'note';

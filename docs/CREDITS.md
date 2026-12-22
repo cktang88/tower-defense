@@ -39,6 +39,13 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 - (Retired) KayKit character packs by Kay Lousberg (CC0 1.0) were the previous horde models; their baker
   `tools/horde/bake-models.mjs` now writes outside `public/`. KayKit Skeletons clips are still animation sources.
 
+## Ideas from other people's shaders
+
+No files or code were copied; the shaders here are our own.
+
+- [norio/three-gtvbao](https://github.com/norio/three-gtvbao) (MIT): contact shading that keeps the distance beside the result and reads it back by depth (`src/render/post/contact.ts`). The sampling follows McGuire, Mara and Luebke, "Scalable Ambient Obscurance" (2012).
+- [gokayfem/glsl-studies](https://github.com/gokayfem/glsl-studies) (MIT): what makes lake ice look deep, and a snow crust that glitters (`src/render/environment/terrain.ts`, `terrainBake.ts`).
+
 ## Battlefield terrain surfaces (`src/render/environment/`, `public/assets/textures/env/`)
 
 - **ambientCG** (Lennart Demes), CC0 1.0 PBR scans, 1K-JPG sources packed by `tools/pack-surfaces.py` into

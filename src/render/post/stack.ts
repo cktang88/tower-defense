@@ -1,7 +1,7 @@
 // The readability post stack (WebGPU + WebGL2 via TSL):
 //
 //   scene pass (MRT: output, mask{ink, lit}; one sample)
-//     -> Ultra only: GTAO (half res, depth-reconstructed normals) -> denoise (half res)
+//     -> Ultra only: contact shading from the depth picture, at half size (contact.ts)
 //     -> bloom (from a quarter of the resolution down)
 //     -> one pass: shockwaves and chroma while they last, AO, background recession / actor boost, distance haze, ink
 //        edges, bloom, flash, vignette, ACES, display grade (lift / gamma / gain / S-curve) -> 8 bits
@@ -13,19 +13,18 @@ import {
   Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, select,
   pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ
 } from 'three/tsl';
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import type { FXSystem } from 'rollshade';
 import type { BiomeId, MapData } from '../../sim/map';
 import { maskNode, patchFragmentNodeMRT } from './ink';
+import { contact, type Contact } from './contact';
 import { GRADES, type GradeStyle } from './grade';
 
 type N = any;
 
 export interface PostQuality {
-  aoScale: number; // GTAO resolution scale
+  aoScale: number; // size of the contact shading's pictures
   aoSamples: number; // 0: no contact shading, and none of its passes
   bloomScale: number; // size of the largest bloom level against the screen
   fxaa: boolean;
@@ -45,8 +44,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private aoNode: N = null;
-  private aoBlur: N = null; private aoOn = true;
+  private near: Contact | null = null; private aoOn = true;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), fog: uniform(new THREE.Color(0x9a9488)),
@@ -81,24 +79,6 @@ export class PostStack {
     const mask: N = P.getTextureNode('mask');
     const depth: N = P.getTextureNode('depth');
 
-    // ---- GTAO + denoise at reduced resolution
-    let aoTex: N = null;
-    if (q.aoSamples) {
-      const aoN: N = ao(depth, null as N, camera);
-      aoN.resolutionScale = q.aoScale;
-      aoN.samples.value = q.aoSamples;
-      aoN.radius.value = 1.6; // metres: unit-to-tower scale contact; camera sits 40-70 m away
-      aoN.thickness.value = 2.0;
-      aoN.scale.value = 1.15;
-      this.aoNode = aoN;
-      const aoDen: N = denoise(aoN.getTextureNode(), depth, null as N, camera);
-      aoDen.radius.value = 4;
-      // switched off, the last result stays bound and its strength is 0: no shader changes
-      const run = aoN.updateBefore.bind(aoN);
-      aoN.updateBefore = (f: N) => { if (this.aoOn) run(f); };
-      aoTex = rtt(aoDen.r, null, null, { resolutionScale: q.aoScale, depthBuffer: false } as N);
-    }
-    this.aoBlur = aoTex;
     const D = this.debugU;
 
     // ---- one full-screen pass from the scene to the finished picture, and one more to smooth its edges.
@@ -112,6 +92,7 @@ export class PostStack {
     const read = (t: N, at: N): N => t.sample(at).level(0); // allowed inside branches, and there are no smaller levels anyway
     // (three writes a depth read with a level wrongly for WebGL2, where a plain one is allowed)
     const gl = !!(renderer.backend as N).isWebGLBackend, readDepth = (at: N): N => (gl ? depth.sample(at) : read(depth, at)).r;
+    const near = this.near = q.aoSamples ? contact(readDepth, q.aoScale) : null; // contact shading
     const curve = renderer.toneMapping, space = renderer.outputColorSpace; // read now: both are switched off while the passes are built
     const picture: N = Fn(() => {
       const st: N = uv().toVar();
@@ -133,9 +114,9 @@ export class PostStack {
       const actor: N = smoothstep(0.02, 0.25, m.r).toVar(), land: N = step(d, 0.99999).toVar();
 
       // contact shading, left off things that glow by themselves (brighter than lit ground gets) and unlit draws
-      if (aoTex) {
+      if (near) {
         const bright: N = smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b)));
-        c.mulAssign(mix(float(1), read(aoTex, st).r, u.ao.mul(m.g).mul(D.ao).mul(land).mul(bright.oneMinus())));
+        c.mulAssign(mix(float(1), near.at(st, perspectiveDepthToViewZ(d, u.near, u.far).negate()), u.ao.mul(m.g).mul(D.ao).mul(land).mul(bright.oneMinus())));
       }
 
       // ---- readability grade: world recedes, actors pop
@@ -212,6 +193,7 @@ export class PostStack {
     u.near.value = cam.near; u.far.value = cam.far;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
+    this.near?.update(cam, size.x, size.y);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;
     const f = this.scene.fog as THREE.FogExp2 | null;
@@ -227,9 +209,7 @@ export class PostStack {
   }
 
   /** contact shading on or off, without rebuilding anything */
-  setAO(on: boolean): void { this.aoOn = on; if (this.aoBlur) this.aoBlur.autoUpdate = on; }
+  setAO(on: boolean): void { this.aoOn = on; this.near?.run(on); }
 
   get ownsFrame(): boolean { return this.pipeline !== null; }
-
-  get ao(): N { return this.aoNode; }
 }
