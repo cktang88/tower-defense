@@ -3,3 +3,4 @@ dist
 *.log
 tools/horde/.kaykit-out/
 tools/monsters/_scratch/
+play-out/

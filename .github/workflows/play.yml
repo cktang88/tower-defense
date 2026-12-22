@@ -1,0 +1,38 @@
+# Plays a short piece of the real game with a mouse and keyboard, and fails on the first page or console error:
+# a frame that throws, or something invisible over the battlefield, gets past every unit test.
+# Beside the deploy, not in front of it, like test.yml.
+name: Play
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm install --no-save --legacy-peer-deps playwright@1.63.0
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx vite build
+      - run: node tools/play/play.mjs --out play-out
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: play-pictures
+          path: play-out
+          if-no-files-found: ignore
