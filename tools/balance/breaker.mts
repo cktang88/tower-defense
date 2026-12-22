@@ -15,7 +15,10 @@ const DIST = Number(process.env.DIST || 7), spotsAt = new Map<number, { x: numbe
 function place(d: DeliveryId, level: number) {
   const far = DIST <= 1 ? DIST * compileRecipe(mk(d, 'fire', []), level).range : DIST, had = spotsAt.get(far); if (had) return had;
   const p = { x: 0, z: 0, tx: 0, tz: 0 };
-  for (let s = 40; s < path.length - 40; s += 2) { pathPoint(path, s, p); for (const k of [1, -1]) { const x = p.x - p.tz * far * k, z = p.z + p.tx * far * k; if (canBuild(map, x, z) && Math.abs(heightAt(map, x, z) - heightAt(map, p.x, p.z)) < 2) { const at = { x, z, s }; spotsAt.set(far, at); return at; } } }
+  for (const turn of [0, 0.35, -0.35, 0.7, -0.7]) for (let s = 40; s < path.length - 40; s += 2) { // straight out from the road, or at a slant when nothing is free there
+    pathPoint(path, s, p); const c = Math.cos(turn), q = Math.sin(turn), nx = -p.tz * c - p.tx * q, nz = p.tx * c - p.tz * q;
+    for (const k of [1, -1]) { const x = p.x + nx * far * k, z = p.z + nz * far * k; if (canBuild(map, x, z) && Math.abs(heightAt(map, x, z) - heightAt(map, p.x, p.z)) < 2) { const at = { x, z, s }; spotsAt.set(far, at); return at; } }
+  }
   throw new Error(`no place ${far} m from the road`);
 }
 export type Job = 'boss' | 'swarm' | 'mixed';
