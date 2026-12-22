@@ -631,7 +631,7 @@ export class UI {
     if (this.menu === 'keys') return `<div class="pop slab"><dl class="keys">${KEY_HELP.filter(([, , id]) => !id || open(g, id)).map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>`;
     const row = (act: string, arg: string, ico: string, name: string, tip: string, k = '') => `<button class="btn" data-act="${act}" data-arg="${arg}" title="${tip}">${icon(ico)} ${name}${k ? `<span class="k">${k}</span>` : ''}</button>`;
     const cam = ([['left', '⟲', 'Turn the view to the left (Q)'], ['right', '⟳', 'Turn the view to the right (E)'], ['level', '◣', 'Look along the ground from low down (Page Down)'], ['above', '▣', 'Look down on it from above (Page Up)'], ['in', '+', 'Move the view closer (mouse wheel)'], ['out', '−', 'Move the view further away (mouse wheel)'], ['reset', '⌂', 'Put the view back where it started']] as const).map(([a, t, tip]) => `<button class="tog" data-act="cam" data-arg="${a}" title="${tip}" aria-label="${tip}">${t}</button>`).join('');
-    return `<div class="pop slab gm">${row('menu', '', 'continue', 'Continue', 'Close the menu and go on fighting', 'Esc')}
+    return `<div class="pop slab cmenu">${row('menu', '', 'continue', 'Continue', 'Close the menu and go on fighting', 'Esc')}
       ${row('speed', '0.5', 'early', 'Half speed', 'Run the battle at half speed until you change it', g.speed < 1 ? 'on' : '')}
       ${row('keys', '', 'help', 'Keys', 'Every key and mouse control of the game')}
       ${row('chronicle', '', 'codex', 'What happened', 'The last things that happened in this battle')}

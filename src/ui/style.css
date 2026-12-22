@@ -209,7 +209,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 @container ui (max-height: 760px) or (max-width: 1100px) { #towerpanel { top: 50px; } }
 /* the console spans most of a narrow screen: the war council sits above the mana orb */
 @container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px); } }
-@container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84); } #wavepanel { zoom: 0.84; bottom: 148px; } }
+@container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
 
 /* run start: the picture is the button */
 .mapscreen { width: 1220px; }

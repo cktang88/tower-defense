@@ -21,12 +21,13 @@
 #help .tog { min-width: 44px; height: 40px; font-size: 17px; }
 #help .pace { position: absolute; right: 2px; top: 44px; white-space: nowrap; font-size: 14px; color: #ffd48a; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
 #help .pace:has(b:empty) { display: none; }
-#help .pop.gm { width: 292px; top: 48px; padding: 4px; overflow: visible; }
-.gm .btn { width: 100%; justify-content: flex-start; min-height: 42px; font-size: 16px; }
-.gm .btn .gi { width: 24px; height: 24px; }
-.gm .btn .k { margin-left: auto; color: var(--txt2); font: 700 14px 'Alegreya Sans', sans-serif; }
-.gm .view { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 2px 0 6px; } .gm .view .tog { min-width: 0; width: 100%; height: 36px; padding: 0; overflow: hidden; } #help .gm .view .tog { min-width: 0; }
-.gm h4 { margin: 4px 4px 0; font: 700 15px 'Alegreya Sans', sans-serif; color: var(--txt2); }
+#help .pop.cmenu { width: 292px; top: 48px; max-height: none; padding: 4px; overflow: visible; }
+.cmenu .btn { width: 100%; justify-content: flex-start; min-height: 42px; font-size: 16px; }
+.cmenu .btn .gi { width: 24px; height: 24px; }
+.cmenu .btn .k { margin-left: auto; color: var(--txt2); font: 700 14px 'Alegreya Sans', sans-serif; }
+.cmenu .view { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 2px 0 6px; } .cmenu .view .tog { min-width: 0; width: 100%; height: 36px; padding: 0; overflow: hidden; } #help .cmenu .view .tog { min-width: 0; }
+@container ui (max-height: 620px) { .cmenu .btn { min-height: 34px; font-size: 15px; } .cmenu .view .tog { height: 32px; } }
+.cmenu h4 { margin: 4px 4px 0; font: 700 15px 'Alegreya Sans', sans-serif; color: var(--txt2); }
 
 /* something new: what it is, one sentence, one thing to do with it */
 .unlock { position: relative; pointer-events: auto; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 14px; align-items: center; width: 500px; padding: 4px 6px; animation: newin 0.45s cubic-bezier(.3, 1.5, .5, 1); }
