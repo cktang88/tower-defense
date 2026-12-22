@@ -175,6 +175,9 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   if (d === 'prism') return lensModLine(m);
   const r0 = { ...BASE, delivery: d }, r1 = { ...r0, mods: [m] };
   const a = plain(r0), b = plain(r1);
+  // a Harpoon Gun is for one tough enemy: a rune that spreads its harpoon spreads the opening in the armour, hardly any damage
+  const open = d === 'harpoon' ? { split: `the ${b.split} nearest enemies`, multishot: `${b.projectiles - a.projectiles} more tough enemies`, pierce: `${b.pierce - a.pierce} more enemies behind it`, chain: `${b.chain - a.chain} more enemies`, explosive: `everyone within ${n1(b.aoe)}m` }[m as string] : undefined;
+  if (open) return { line: `Also opens the armour of ${open}; they take little damage`, kws: ['harpoon'] };
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more enemies` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra enemies at once${b.own > a.own ? `; each zap hits ${pct(b.damage / a.damage - 1)}` : ''}`  : `Fires +${b.projectiles - a.projectiles} extra shots${b.own > a.own ? ', each at a different enemy' : ' in a fan'}; each shot hits ${pct(b.damage / a.damage - 1)}`, kws: [], num: `+${b.projectiles - a.projectiles}` };
@@ -349,7 +352,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   if (d === 'nova') head = `Pulses ${what} damage in a ${n1(s.aoe)}m ring`;
   else if (d === 'arc') head = `Zaps ${n > 1 ? `${n} enemies` : 'an enemy'} with ${what}`;
   else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on an enemy, ramping up`;
-  else if (d === 'harpoon') head = `Shoots ${n > 1 ? `${n} huge ${what} harpoons, each at another tough enemy,` : `one huge ${what} harpoon at its target`}`;
+  else if (d === 'harpoon') head = `Shoots ${n > 1 ? `${n} huge ${what} harpoons, each at another tough enemy` : `one huge ${what} harpoon at its target`}`;
   else head = `${verb} ${n > 1 ? `${n} ${what} ${noun}s` : a1(`${what} ${noun}`)}${orbit ? ' that circle the tower' : ''}`;
   flow.unshift({ icon: 'd-' + d, label: d === 'nova' ? `Pulse ${n1(s.aoe)}m` : `${verb.replace(/s$/, '')}${n > 1 ? ` ×${n}` : ''}`, kind: 'fire' });
   clauses.push(head);
@@ -380,6 +383,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
     else clauses[0] += ` that ${joinAnd(hitParts)}`;
   }
   if (payloadClause) clauses.push(payloadClause);
+  if (d === 'harpoon' && (n > 1 || chain > 0 || blast || s.pierce > 0 || s.split > 0)) clauses.push('everybody but its target takes little damage, but their armour opens too');
 
   // 4. extras
   if (works('vortex')) { clauses.push(`every ${s.vortexEvery}th ${d === 'beam' ? 'burst' : noun} becomes a black hole`); flow.push({ icon: 'm-vortex', label: `Every ${s.vortexEvery}th: black hole`, kw: 'blackhole', kind: 'bonus' }); }

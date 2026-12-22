@@ -98,6 +98,8 @@ export interface Tower {
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
+  /** Harpoon Gun: the enemies its last harpoons were aimed at (serials, newest first), and what is left of the damage one harpoon does to everybody else together */
+  prey?: number[]; stray?: number;
   /** its own output over the last two shots, and the damage it has really dealt in that time (World.spread) */
   force?: number; dealt?: number;
   /** world time from which its trigger may cast again */

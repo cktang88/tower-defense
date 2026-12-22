@@ -18,11 +18,13 @@ A weapon is for a crowd or for one enemy, never both, and that comes from how it
 | Tesla Coil | many | the first enemy takes 35%; the force grows by 15% with each of the four built-in jumps |
 | Familiar Kiln | many | small bites, none of which gets past armour |
 | Focus Lens | one enemy | builds up to ×4 on the enemy it holds and starts cold on the next one; lines, forks, chains and blasts never build up; short reach |
-| Harpoon Gun | one enemy | one blow every 4 seconds at the toughest enemy in a very long reach, straight over the others; what a kill does not need is lost; its element counts for a twentieth |
+| Harpoon Gun | one enemy | one blow every 2 seconds at the toughest enemy in a very long reach, straight over the others; what a kill does not need is lost; its element counts for a twentieth |
 
 The two are not the same tool. The Lens does more once it has built up, but has to stand by the road and keep its enemy in reach. The
 Harpoon Gun reaches far and hits at once, stops the enemy for a moment and halves its armour for everybody while the harpoon sticks (6s),
 so it makes crowd weapons better against the same enemy (`HARPOON` in recipe.ts).
+Whoever its harpoon was not aimed at shares half a harpoon's damage at most, all together, whatever brought it there (`World.stray`);
+runes that spread a shot pass on the opened armour instead. `tests/jobs.test.ts` tries every pair of runes.
 
 Paths and modifiers may bend a crowd weapon towards bosses (a Longshot Gatling is the best of them), at the price of most of its
 work against a crowd and never up to a weapon made for it. The measure is damage a second for 1000 gold, best build of each at

@@ -6,7 +6,8 @@
 // Every weapon is shown twice: the parts found for `boss` and the parts found for `swarm` (one modifier at a time, each tried in the sim).
 import { World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
-import { ENEMY_INDEX } from '../../src/sim/enemies';
+import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
+import type { EnemyKind } from '../../src/sim/enemies';
 import { recipeCost } from '../../src/sim/recipe';
 import { ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, type DeliveryId, type ElementId, type ModId, type Recipe } from '../../src/sim/components';
 import { specsForTier, SPEC_LEVELS } from '../../src/sim/specs';
@@ -55,21 +56,21 @@ export function measure(b: Build | Build[], job: 'boss' | 'swarm', secs = 40, wa
   void ts;
   return took / secs;
 }
-/** damage a second to goblins of this health walking past, twelve a second, mean of two maps. At 1500 most of them outlive the walk: what burns on or spreads shows here */
-export function walk(b: Build, hp = 1500, secs = 20): number {
+/** damage a second to goblins of this health walking past, twelve a second, mean of two maps; `kinds` take turns, each with its own share of health. At 1500 most of them outlive the walk: what burns on or spreads shows here */
+export function walk(b: Build, hp = 1500, secs = 20, kinds: readonly EnemyKind[] = ['goblin'], seeds: readonly number[] = [3, 7], flow = 12): number {
   let sum = 0;
-  for (const seed of [3, 7]) {
+  for (const seed of seeds) {
     const m = generateMap(seed), w = new World(m, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; let t: any, s0 = 0;
     for (let s = 50; !t && s < 140; s += 2) for (const o of [7, -7, 8, -8]) { pathPoint(m.paths[0], s, p); const x = p.x + p.tz * o, z = p.z - p.tx * o; if (canBuild(m, x, z)) { t = w.placeTower(b.r, x, z); s0 = s; break; } }
     t.level = b.level; t.specs = b.specs; t.cores = b.cores; t.hp = t.maxHp = 1e12; w.recompile(t);
-    for (let k = 0, due = 0; k < secs / STEP; k++) {
-      for (due += 12 * STEP; due >= 1; due--) { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, s0 - 26); if (i >= 0) w.eMaxHp[i] = w.eHp[i] = hp; }
+    for (let k = 0, due = 0, n = 0; k < secs / STEP; k++) {
+      for (due += flow * STEP; due >= 1; due--) { const kind = kinds[n++ % kinds.length], i = w.spawn(ENEMY_INDEX[kind], 0, 0, 1, s0 - 26); if (i >= 0) w.eMaxHp[i] = w.eHp[i] = hp * (ENEMY_TYPES[ENEMY_INDEX[kind]].hp / ENEMY_TYPES[ENEMY_INDEX.goblin].hp); }
       w.tick(STEP); w.drain();
       for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eS[i] > s0 + 26) { w.eAlive[i] = 0; w.aliveCount--; w.free.push(i); }
     }
     sum += w.stats.damage / secs;
   }
-  return sum / 2;
+  return sum / seeds.length;
 }
 export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
 export const goldOf = (b: Build) => recipeCost(b.r) + levelsCost(b.level);

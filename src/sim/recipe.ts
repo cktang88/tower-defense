@@ -65,6 +65,8 @@ export interface TowerStats {
   own: number;
   /** share of a shot that everyone but one enemy takes from its blasts, jumps and ground (Longshot) */
   beside: number;
+  /** Harpoon Gun: how many times its plain blow it deals. Whatever makes the blow bigger adds to this; 1 on every other weapon */
+  stack: number;
   /** body burn as a share of the usual: a burn lasts 3 s however slowly the tower fires (Longshot) */
   heat: number;
   /** made for one enemy: what it sets off when something dies stays small */
@@ -172,8 +174,10 @@ const BESIDE = 0.2;
 export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
 export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
-/** Harpoon Gun: one blow. What the harpoon does while it sticks, what its element does (as a share of the blow), and how much a Longshot adds */
-export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status: 0.05, embers: 0.01, cast: 0.2, chain: 0.1, splash: 0.03, scope: 2, crit: 0.5 };
+/** Harpoon Gun: one blow. What the harpoon does while it sticks, what its element does (as a share of the blow), and how much a Longshot adds.
+ *  What makes the blow bigger adds up and never multiplies (`stack`: a boss must not fall to one or two harpoons), and in return runes for bigger shots do not slow it down.
+ *  `stray`: whoever it was not aimed at shares this much of a harpoon, all together, whatever runes brought it to them (World.stray); their armour opens instead */
+export const HARPOON = { stick: 6, open: 0.5, stop: 0.5, bossStop: 0.35, status: 0.05, embers: 0.01, cast: 0.2, chain: 0.1, splash: 0.03, scope: 2, crit: 0.5, stray: 0.5, volley: 0.85 };
 /**
  * Siege Orb: one shot is an event. `fastest` shots a second at most (what goes beyond it goes into the damage of the shot). The throw: metres a goblin at the
  * centre flies up (others by weight), how much of that is gone at the edge, metres outward, how much stronger than that it can get, a fragment's share;
@@ -182,7 +186,7 @@ export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status:
  */
 export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out: 2.4, most: 1.35, fragment: 0.4, turns: 1.3, lie: 0.75, steady: 1.1, verge: 3.6, stagger: 26, crack: 1.6 } as const;
 /** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
-export const critOf = (s: { stick: number; critMult: number }) => (s.stick > 0 ? 1 + (s.critMult - 1) * HARPOON.crit : s.critMult);
+export const critOf = (s: { stick: number; critMult: number; stack: number }) => (s.stick > 0 ? 1 + ((s.critMult - 1) * HARPOON.crit) / s.stack : s.critMult);
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
 export const PACK = { alone: 0.5, full: 6 } as const;
 export const packed = (n: number) => (n >= PACK.full ? 1 : PACK.alone + ((1 - PACK.alone) * Math.max(0, n - 1)) / (PACK.full - 1));
@@ -279,7 +283,8 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   if (sp) { split = 3; splitDepth = sp + g.extraSplitDepth; }
   const vol = r.delivery === 'nova' ? 0 : count('multishot'); // a pulse has no shots to add
   projectiles += count('multishot') * 2;
-  damage *= (1 + (RUNES.volley ? 3 * VOLLEY.share - 1 : 1.1) * fade(vol)) / (1 + 2 * vol); // Volley: three shots at 70%, five at 53%; on trial 60% and 44%
+  if (r.delivery === 'harpoon') damage *= HARPOON.volley ** vol; // its extra harpoons open armour and hurt next to nobody (World.stray): they may not cost what real shots do
+  else damage *= (1 + (RUNES.volley ? 3 * VOLLEY.share - 1 : 1.1) * fade(vol)) / (1 + 2 * vol); // Volley: three shots at 70%, five at 53%; on trial 60% and 44%
   // a clean shot runs through (or bounces off) far more foes than one that spends itself in a blast
   const clean = !count('explosive') && !d.lobbed;
   pierce += count('pierce') * (clean ? CROWD.clean : CROWD.blunt);
@@ -287,10 +292,12 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   bounce += count('bounce') * (clean ? CROWD.clean : CROWD.blunt);
   chain += count('chain') * 2;
   const oc = fade(count('overcharge')), ra = fade(count('rapid'));
-  damage *= (1 + 0.8 * oc) * (1 - 0.1 * ra); rate *= (1 + 0.4 * ra) / (1 + 0.4 * oc);
+  const gun = r.delivery === 'harpoon', slow = gun ? 0 : 1, bigger = (by: number) => { if (gun) { damage *= (stack + by) / stack; stack += by; } else damage *= 1 + by; };
+  let stack = 1;
+  bigger(0.8 * oc); damage *= 1 - 0.1 * ra; rate *= (1 + 0.4 * ra) / (1 + 0.4 * oc * slow);
   const gi = count('giant');
   const gf = fade(gi);
-  size *= 1 + gf; aoe *= 1 + 0.35 * gf; damage *= 1 + 0.4 * gf; rate /= 1 + 0.2 * gf; speed *= Math.pow(0.7, gf); knockback += 2 * gi;
+  size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; speed *= Math.pow(0.7, gf); knockback += 2 * gi;
   const ex = count('explosive');
   if (ex) { aoe = aoe > 0 ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator ? 1 : 0.85; }
   const accel = count('accelerate') * 1.2;
@@ -304,8 +311,8 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let armorPierce = 0, eliteCrit = 0;
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
-  const gun = r.delivery === 'harpoon', stone = r.delivery === 'boulder'; // it is a sniper already: a scope makes it half again as slow, not five times
-  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun || stone ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun || stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
+  const stone = r.delivery === 'boulder'; // it is a sniper already: a scope makes it half again as slow, not five times
+  if (ls) { range *= 1 + 0.5 * ls; bigger((gun || stone ? HARPOON.scope - 1 : 4) * ls); rate /= 1 + (gun ? 0 : stone ? 0.7 : 3.5) * ls; speed *= r.delivery === 'boulder' ? 1 : 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
   if (gun) armorPierce = 1;
   const embers = (gun ? HARPOON.embers : r.delivery === 'beam' ? 0.12 : r.delivery === 'cannon' ? SIEGE.embers : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
@@ -347,7 +354,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
-    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
+    stack, armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
     charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? TRIAL.skip : 0,
     own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
     beside: RUNES.longshot && ls ? BESIDE : 1, heat: RUNES.longshot && !gun ? 1 / (1 + 3.5 * ls) : 1, stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
@@ -417,7 +424,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
   const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + twin() * s.duplicate : 1;
   s.dpsSingle = single;
-  s.dps = Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
+  s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;
 }
 

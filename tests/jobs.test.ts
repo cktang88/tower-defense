@@ -2,7 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
-import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
+import { ALL_MODS, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
+import { World } from '../src/sim/world';
+import { generateMap, pathPoint } from '../src/sim/map';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { HARPOON } from '../src/sim/recipe';
+import { INERT } from '../src/sim/inert';
 
 const B = (delivery: DeliveryId, element: ElementId, mods: ModId[], specs: string[]): Build => ({ r: { delivery, element, mods, when: 'none', what: 'nova' }, level: 5, specs });
 const perGold = (b: Build, job: 'boss' | 'swarm', secs: number) => (1000 * measure(b, job, secs, 5)) / goldOf(b);
@@ -55,5 +60,62 @@ test('a crowd that will not die (1500 health): poison grows on it, but is not th
   for (const d of ['bolt', 'summon'] as const) { // with runes that suit it: no worse than the middle of the others
     const mods: ModId[] = ['lingering', 'multishot'], rest = (['fire', 'frost', 'lightning', 'gravity', 'arcane', 'gold'] as const).map((e) => on(d, e, mods)).sort((a, b) => a - b), poison = on(d, 'poison', mods), middle = (rest[2] + rest[3]) / 2;
     assert.ok(poison > 0.95 * middle, `${d} with runes: ${poison.toFixed(0)} against ${middle.toFixed(0)}`);
+  }
+});
+
+// with runes that spread a shot the Harpoon Gun once did as much to a crowd as a Gatling, and two thirds of all damage in whole runs
+test('no pair of runes, and no whole set, makes a crowd weapon of the Harpoon Gun', () => {
+  const MIX = ['goblin', 'imp', 'orc', 'goblin'] as const, crowd = (b: Build) => (1000 * walk(b, 250, 5, MIX, [3], 20)) / goldOf(b);
+  const coil = crowd(B('arc', 'gravity', ['multishot', 'lingering'], ['sharpshooter'])), gatling = crowd(B('bolt', 'gravity', ['multishot', 'chain'], ['sharpshooter'])), best = Math.max(coil, gatling);
+  const mods = ALL_MODS.filter((m) => !INERT[m]?.harpoon), over: string[] = [];
+  const check = (b: Build) => { const v = crowd(b); if (v > best / 4) over.push(`${b.r.mods.join('+')} ${v.toFixed(0)}`); };
+  for (let a = 0; a < mods.length; a++) for (let c = a; c < mods.length; c++) check(B('harpoon', 'arcane', [mods[a], mods[c]], ['sharpshooter']));
+  check({ ...B('harpoon', 'arcane', ['rapid', 'chain', 'multishot', 'pierce', 'split', 'multishot', 'explosive'], ['sharpshooter', 'winch', 'whaler']), level: 10, cores: ['overdrive', 'splinter'] }); // the gun that won a run by itself
+  assert.deepEqual(over, [], `more than a quarter of ${best.toFixed(0)}`);
+});
+
+test('what a harpoon was not aimed at takes little, but every tower gets through its armour more easily', () => {
+  const w = new World(generateMap(3), 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(w.map.paths[0], 60, p);
+  const t = w.placeTower({ delivery: 'harpoon', element: 'arcane', mods: ['chain', 'explosive'], when: 'none', what: 'nova' }, p.x + p.tz * 7, p.z - p.tx * 7);
+  const foes = [0, 1, 2].map((k) => { const i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, 60 + k * 1.5); w.eMaxHp[i] = w.eHp[i] = k ? 1e5 : 2e5; w.eSpeed[i] = 0; return i; });
+  const shut = w.armorAgainst(foes[1], { armorPierce: 0 });
+  for (let k = 0; k < 300 && !(w.eHp[foes[0]] < 2e5); k++) { w.tick(1 / 30); w.drain(); }
+  const aimed = 2e5 - w.eHp[foes[0]], rest = 2e5 - w.eHp[foes[1]] - w.eHp[foes[2]];
+  assert.ok(aimed > 0 && rest > 0 && rest <= HARPOON.stray * t.stats.damage + 1, `${aimed} and ${rest}`);
+  assert.ok(w.armorAgainst(foes[1], { armorPierce: 0 }) < 0.6 * shut, 'opened');
+});
+
+test('one enemy, the other way round: no pair of runes brings a crowd weapon near the two weapons for it', () => {
+  const lens = perGold(LENS, 'boss', 15), gun = perGold(B('harpoon', 'arcane', ['rapid', 'longshot', 'hex'], ['sharpshooter']), 'boss', 25), over: string[] = [];
+  assert.ok(gun > 0.8 * lens, `the Harpoon Gun is level with a Focus Lens, from twice as far: ${gun.toFixed(0)} against ${lens.toFixed(0)}`);
+  for (const [d, spec, els] of [['bolt', 'sharpshooter', ['arcane']], ['cannon', 'heavyshot', ['fire']], ['arc', 'sharpshooter', ['poison']]] as const) {
+    const mods = ALL_MODS.filter((m) => !INERT[m]?.[d]);
+    for (const e of els) for (let a = 0; a < mods.length; a++) for (let c = a; c < mods.length; c++) { const v = perGold(B(d, e, [mods[a], mods[c]], [spec]), 'boss', 6); if (v > 0.6 * lens) over.push(`${d} ${mods[a]}+${mods[c]} ${v.toFixed(0)}`); }
+  }
+  assert.deepEqual(over, [], `more than 60% of a Focus Lens (${lens.toFixed(0)})`);
+});
+
+test('a boss takes many harpoons: what makes the blow bigger adds up and never multiplies', () => {
+  const HP = { boss: 42900, juggernaut: 53200 }; // the Warlord of wave 7, the Juggernaut of wave 14
+  for (const [kind, least, level, mods, specs] of [
+    ['boss', 8, 5, ['longshot', 'overcharge', 'hex'], ['sharpshooter']],
+    ['juggernaut', 9, 7, ['longshot', 'rapid', 'hex'], ['sharpshooter', 'winch']],
+    ['juggernaut', 10, 8, ['rapid', 'giant', 'hex', 'multishot', 'hex', 'overcharge'], ['sharpshooter', 'winch']],
+  ] as const) {
+    const m = generateMap(3), w = new World(m, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(m.paths[0], 60, p);
+    const t = w.placeTower({ delivery: 'harpoon', element: 'arcane', mods: [...mods], when: 'none', what: 'nova' }, p.x + p.tz * 16, p.z - p.tx * 16); t.level = level; t.specs = [...specs]; t.hp = t.maxHp = 1e12; w.recompile(t);
+    const need: number[] = [];
+    for (let n = 0; n < 9; n++) {
+      const i = w.spawn(ENEMY_INDEX[kind], 0, 0, 1, 60), x = w.eX[i], z = w.eZ[i]; w.eMaxHp[i] = w.eHp[i] = HP[kind]; w.eSpeed[i] = 0;
+      let hits = 0, last = HP[kind];
+      for (let f = 0; f < 6000 && w.eAlive[i]; f++) {
+        w.tick(1 / 30); w.drain(); w.eX[i] = x; w.eZ[i] = z;
+        const now = w.eAlive[i] ? w.eHp[i] : 0; if (last - now > HP[kind] * 0.01) hits++; last = now;
+        for (let j = 0; j < w.eCount; j++) if (j !== i && w.eAlive[j]) { w.eAlive[j] = 0; w.aliveCount--; w.free.push(j); } // whoever he calls
+      }
+      need.push(hits);
+    }
+    const usual = need.sort((a, b) => a - b)[4];
+    assert.ok(usual >= least && usual < 40, `${kind}, ${mods.join('+')}: ${usual} harpoons`);
   }
 });

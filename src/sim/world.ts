@@ -1396,7 +1396,7 @@ export class World implements HordeView {
     const phase = Math.min(0.3, 1 - least / dmg); // a wraith dodges less of what it already resists
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
-    if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute; // Longshot finishes the wounded
+    if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute / tower.stats.stack; // Longshot finishes the wounded
     if (this.eVuln[i] > 0) dmg *= 1.3;
     if (this.eCharge[i] > 0) dmg *= 1 + this.eChargeBy[i]; // Conductor: whoever an arc reached
     if (this.eCurse[i] > 0) dmg *= 1 + AFFLICT.curseAmp * this.eCurse[i]; // Hex: +6% per stack, from every source
@@ -1414,6 +1414,7 @@ export class World implements HordeView {
       if (dmg <= 0) return 0;
     }
     if (!(dmg < 1e30)) dmg = this.eHp[i]; // a broken combo may kill anything, but never turn the damage ledger into Infinity / NaN
+    if (tower && tower.stats.stick > 0) dmg = this.stray(tower, i, dmg, dot);
     this.eHp[i] = hp - dmg;
     const dealt = dmg < hp ? dmg : hp; // overkill hurts nobody
     L.hit(by, k, dealt, HEAVY[this.eType[i]] ? 2 : this.eAffix[i] !== 0 ? 1 : 0);
@@ -2252,6 +2253,7 @@ export class World implements HordeView {
 
   recompile(t: Tower) {
     t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
+    const plain = t.stats.damage;
     t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
     const reach = t.stats.range;
     for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
@@ -2276,6 +2278,7 @@ export class World implements HordeView {
       L.damageMul *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1) * (res ? 1 + 0.2 * res : 1);
       this.lensCache.set(t.id, L);
     }
+    if (t.stats.stick > 0 && t.stats.damage > plain) { const s = t.stats, more = s.damage / plain - 1; s.damage = plain * (1 + more / s.stack); s.stack += more; } // paths and Keystones add to the blow like runes do
     settle(t.stats);
     refreshDps(t.stats, t.recipe.delivery); // paper DPS after specs, cores and auras
   }
@@ -2448,6 +2451,7 @@ export class World implements HordeView {
       t.lastShot = this.time;
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
+      if (s.stick > 0) { t.stray = HARPOON.stray * s.damage; if (target >= 0) t.prey = [this.eSerial[target], ...(t.prey ?? [])].slice(0, 6); }
       this.cataclysm(t, target, s.damage);
       const mates = s.own > 0 ? this.mates(t, target >= 0 ? target : this.pickTarget(t, range), range) : NO_HITS, shots = s.projectiles - s.own + mates.length; // Volley: its shots come first, then those of the paths
       switch (t.recipe.delivery) {
@@ -2923,7 +2927,7 @@ export class World implements HordeView {
   /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
   private fed(t: Tower, i: number): number {
     const s = t.stats;
-    return (s.far ? 1 + s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) : 1) * (s.ail ? 1 + s.ail * this.afflictions(i) : 1) * (s.streak ? 1 + s.streak * (t.stream ?? 0) : 1);
+    return (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
   }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
@@ -3127,13 +3131,28 @@ export class World implements HordeView {
       m.push(best);
     }
   }
+  /**
+   * A Harpoon Gun is for one tough enemy. Whoever its last harpoon was not aimed at takes from one small pot, whatever
+   * brought the damage there: Volley, Conductor, Fracture, a blast, burning ground. What reaches them does open their armour.
+   */
+  private stray(t: Tower, i: number, dmg: number, dot: boolean): number {
+    const at = t.prey?.indexOf(this.eSerial[i]) ?? -1;
+    if (dot ? at >= 0 : at === 0) return dmg; // what burns or bleeds on in an earlier mark is still its own
+    if (!dot) this.pryOpen(t, i);
+    const got = Math.min(dmg, t.stray ?? 0);
+    t.stray = (t.stray ?? 0) - got;
+    return got;
+  }
+  private pryOpen(t: Tower, i: number) {
+    this.eOpen[i] = this.eHook[i] > 0 ? Math.max(this.eOpen[i], t.stats.open) : t.stats.open;
+    this.eHook[i] = Math.max(this.eHook[i], t.stats.stick);
+  }
   /** a harpoon sticks: the enemy stops for a moment and part of its armour lies open to every tower */
   private spear(t: Tower, i: number) {
     const s = t.stats;
     if (!this.eAlive[i]) return;
     const boss = ENEMY_TYPES[this.eType[i]].kind === 'boss';
-    this.eOpen[i] = this.eHook[i] > 0 ? Math.max(this.eOpen[i], s.open) : s.open;
-    this.eHook[i] = Math.max(this.eHook[i], s.stick);
+    this.pryOpen(t, i);
     const secs = s.stop * (boss ? HARPOON.bossStop : 1);
     if (this.eStatue[i] || this.eAir[i] || this.eStun[i] >= secs || !this.delay(i, secs)) return;
     this.eStun[i] = secs;
@@ -3427,8 +3446,8 @@ export class World implements HordeView {
     const x = this.eX[idx], y = this.hitY(idx), z = this.eZ[idx];
     this.events.push({ t: 'hit', x, y, z, element, size: t.stats.size, crit });
     this.eLastTower[idx] = t.id; // the ground its element marks is this tower's
-    // one harpoon carries the element of many shots: five shots' worth of cold, but not a fire five times as hot
-    const el = t.stats.stick ? HARPOON.status : 1, cold = t.stats.stick ? 5 : 1;
+    // one harpoon carries the element of many shots: three shots' worth of cold, but not a fire three times as hot
+    const el = t.stats.stick ? HARPOON.status : 1, cold = t.stats.stick ? 3 : 1;
     this.applyStatus(idx, element, d * el, this.led.row(t.id), element === 'frost' ? cold : 1);
     if (t.recipe.element2) this.applyStatus(idx, t.recipe.element2, d * 0.5 * el, this.led.row(t.id), t.recipe.element2 === 'frost' ? cold : 1);
     // never more than the round itself: a share of a boss's health would outdo every weapon made for bosses
@@ -4259,7 +4278,7 @@ export class World implements HordeView {
       time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, stream: t.stream, dealt: t.dealt, lensTarget: t.lensTarget })),
+        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
