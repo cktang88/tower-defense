@@ -1368,11 +1368,11 @@ def bake_medals(S=360, R0=90):
         back = np.zeros(sh, np.float32)
         if lv in (2, 3): stamp(back, glyph('lorc/laurels.svg', 318), c, c + 14)
         if lv == 4:
-            for sx in (-1, 1): stamp(back, glyph('lorc/bat-wing.svg', 176, sx > 0), c + sx * 98, c - 38)
+            for sx in (-1, 1): stamp(back, glyph('lorc/bat-wing.svg', 160, sx > 0), c + sx * 91, c - 38)
         if lv == 5:
             sun = svgmask(''.join(f'<path d="M{c-15} {c} L{c} {c-(172 if i % 2 else 146)} L{c+15} {c}Z" fill="#fff" transform="rotate({i * 360 / 24} {c} {c})"/>' for i in range(24)), S, S)
             rgb, a = lay(rgb, a, sun, bevel(sun, 6) * 6, 3, 951)
-            for sx in (-1, 1): stamp(back, glyph('lorc/feathered-wing.svg', 184, sx > 0), c + sx * 88, c - 34)
+            for sx in (-1, 1): stamp(back, glyph('lorc/feathered-wing.svg', 166, sx > 0), c + sx * 85, c - 34)
         if back.any(): rgb, a = lay(rgb, a, back, bevel(back, 5) * 6, t, 960 + lv)
         ring = np.clip(circ(R0 + 24) - hole, 0, 1)
         lip = np.clip(circ(R0 + 7) - hole, 0, 1)
@@ -1397,6 +1397,7 @@ def bake_medals(S=360, R0=90):
         keep = 1 - hole
         inner = np.clip(1 - np.abs(np.hypot(x - c, y - c) - R0 + 5) / 9, 0, 1) * hole * 0.75  # the picture sits below the ring
         a2 = a * keep; rgb, a2 = over(rgb, a2, np.zeros_like(rgb), inner)
+        s = np.minimum(np.minimum(x, S - 1 - x), np.minimum(y, S - 1 - y)); a2 = a2 * np.clip((s - 2) / 9, 0, 1) ** 1.5  # the shadow fades before the border
         save(f'medal-{lv}', rgb, a2, q=88)
     CSS.append(' '.join(f'--medal-{i}: {css_url(f"medal-{i}")};' for i in range(6)))
 
