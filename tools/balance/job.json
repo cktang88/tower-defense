@@ -1,6 +1,6 @@
 {
-  "note": "The first table: eight plans, six seeds, Ascension 0. Before the Harpoon and the new weapon jobs.",
-  "modes": ["synergy-livewire", "synergy-shatter", "synergy-hunters", "synergy-wildfire", "synergy-lenses", "synergy-plague", "synergy-rift", "synergy-chainreaction"],
+  "note": "Second table, with the weapon jobs of 236d0aa: the eight plans, the good shopper, and four that ought to fail.",
+  "modes": ["synergy-livewire", "synergy-shatter", "synergy-hunters", "synergy-wildfire", "synergy-lenses", "synergy-plague", "synergy-rift", "synergy-chainreaction", "smart", "synergy-allcrowd", "synergy-clash", "synergy-hoard", "spam-bolt-arcane"],
   "seeds": [2, 3, 7, 11, 13, 17],
   "ascension": 0,
   "layouts": [],
