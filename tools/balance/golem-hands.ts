@@ -19,6 +19,7 @@ export function drive(world: World, dt: number) {
     if ((w.eX[i] - h.x) ** 2 + (w.eZ[i] - h.z) ** 2 < 64) { near++; if (ENEMY_TYPES[w.eType[i]].mass >= 8) heavy++; }
   }
   if (near >= 10 || heavy) { if (!w.heroShatter() && (near >= 14 || heavy)) w.heroHold(); }
+  if (process.env.HANDS === 'skills') return; // only the two skills; where to stand is left to him
   if (w.time < moveAt || last < 40 || h.engaged) return;
   const road = press.indexOf(Math.max(...press));
   if (!press[road]) return;

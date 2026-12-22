@@ -1104,8 +1104,7 @@ export class World implements HordeView {
     h.element = el;
     if (h.chase < 0 || h.hold > 0 || this.gripBig) return; // he leaves small fry for someone at the gate, never a big one
     const free = h.px === HERO_SPAWN.x && h.pz === HERO_SPAWN.z; // never sent anywhere: he walks out to meet them
-    if (free && h.engaged) return;
-    let who = -1, left = free ? 90 : 34;
+    let who = -1, left = h.engaged ? 34 : 90;
     for (let i = 0; i < this.eCount; i++) {
       if (!this.eAlive[i] || this.ePath[i] < 0 || this.eAir[i]) continue;
       const l = this.map.paths[this.ePath[i]].length - this.eS[i];

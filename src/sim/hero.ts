@@ -40,7 +40,7 @@ export interface Hero {
   round: GolemDeeds; // this wave (kept until the next one starts)
   run: GolemDeeds; // the whole run
 }
-export const SHATTER_CD = 22, HOLD_CD = 30, HOLD_TIME = 6;
+export const SHATTER_CD = 16, HOLD_CD = 24, HOLD_TIME = 6;
 /** Hold the Line closes the road this far to either side of him */
 export const HOLD_RADIUS = 5.5;
 export const HERO_SPEED = 8.5;
