@@ -1,0 +1,132 @@
+// Whole-frame CPU benchmark in plain Node (three/webgpu on Dawn + SwiftShader, no browser).
+// A late-game base (30 towers covering every element) against real waves 9, 15 and 19, wave 19 topped up to 10,000 foes on
+// the board, while the camera pans, zooms and turns. Reports per part: mean, p50, p95, p99 and worst ms, plus draw calls,
+// triangles, upload bytes, texture memory, bytes allocated per frame and garbage-collection pauses.
+// GPU time under SwiftShader means nothing and is not reported.
+//   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
+//   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
+//   ALLOC=1      lists the top allocation sites          HP=40     foe health multiplier (keeps the crowd up)
+// "calibration" is a fixed loop timed between frames: divide by it when two runs were made on a differently loaded machine.
+import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
+import { PerformanceObserver } from 'node:perf_hooks';
+import { Session } from 'node:inspector/promises';
+import fs from 'node:fs';
+installGlobals();
+{
+  const g = globalThis as any;
+  const ctx2d = new Proxy({}, { get: (o: any, k) => (k in o ? o[k] : () => ({ width: 0 })), set: (o: any, k, v) => { o[k] = v; return true; } });
+  const mk = () => ({ ...fakeCanvas(), style: {}, getContext: () => ctx2d, appendChild() {}, remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) });
+  g.document.createElement = mk; g.document.body = mk();
+  g.getComputedStyle = () => ({ position: 'relative' });
+  const warn = console.warn, err = console.error; // texture files cannot be fetched here
+  console.warn = (...a: unknown[]) => { if (!/fetch|scan|texture|URL/i.test(String(a[0]) + String(a[1]))) warn(...a); };
+  console.error = (...a: unknown[]) => { if (!/fetch|URL|texture/i.test(String(a[0]) + String(a[1]))) err(...a); };
+  process.on('unhandledRejection', () => {});
+}
+const waves = (process.argv[2] ?? '9,15,19').split(',').map(Number), FRAMES = Number(process.argv[3] ?? 120);
+const TARGET = Number(process.env.ALIVE ?? 10000), HPK = Number(process.env.HP ?? 40), W = 640, H = 360;
+
+const up = { bytes: 0, calls: 0 }, pipes = { n: 0 };
+{
+  const q = (globalThis as any).GPUQueue.prototype, wb = q.writeBuffer;
+  q.writeBuffer = function (b: unknown, bo: number, d: any, off?: number, n?: number) {
+    up.bytes += n !== undefined ? n * (d.BYTES_PER_ELEMENT ?? 1) : d.byteLength - (off ?? 0) * (d.BYTES_PER_ELEMENT ?? 1); up.calls++;
+    return wb.apply(this, arguments);
+  };
+  const D = (globalThis as any).GPUDevice.prototype;
+  for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const f = D[k]; D[k] = function () { pipes.n++; return f.apply(this, arguments); }; }
+}
+
+const THREE = await import('three/webgpu');
+const { heightAt, FORTRESS } = await import('../../src/sim/map.ts');
+const { lateGame } = await import('./stage.mts');
+const { HordeRenderer } = await import('../../src/render/horde/index.ts');
+const { TowerRenderer, buildFortress } = await import('../../src/render/structures/index.ts');
+const { FxRenderer } = await import('../../src/render/fx/index.ts');
+const { ElementFx } = await import('../../src/render/elements/index.ts');
+const { HeroRenderer } = await import('../../src/render/hero.ts');
+const { BarricadeRenderer } = await import('../../src/render/barricades.ts');
+const { MilitiaRenderer } = await import('../../src/render/militia.ts');
+const { EconomyRenderer } = await import('../../src/render/economy.ts');
+const { buildEnvironment } = await import('../../src/render/environment/index.ts');
+const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
+
+const quant = (a: number[], q: number) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))];
+const gcs: number[] = [];
+new PerformanceObserver((l) => { for (const e of l.getEntries()) gcs.push(e.duration); }).observe({ entryTypes: ['gc'] });
+const calibrate = () => { const t = performance.now(); let s = 0; for (let i = 0; i < 400000; i++) s += Math.sqrt(i) * 1e-9; if (s < 0) console.log(s); return performance.now() - t; };
+
+for (const wave of waves) {
+  const { map, w, placed } = lateGame(wave, { alive: TARGET, hp: HPK });
+  const renderer = new THREE.WebGPURenderer({ canvas: fakeCanvas(W, H), antialias: false });
+  await renderer.init();
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = process.env.SHADOWS === '1';
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, W / H, 0.5, 900);
+  const engine = { renderer, scene, camera, fx: null, post: null, quality: process.env.SHADOWS === '1' ? 'high' : 'low', time: { value: 0 }, setWorld() {}, render() {}, resize() {} } as any;
+  const env = buildEnvironment(engine, map);
+  scene.add(buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z).group);
+  const horde = new HordeRenderer(engine, { assets: false });
+  const a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim);
+  const towers = new TowerRenderer(engine), hero = new HeroRenderer(engine), pal = new BarricadeRenderer(engine), mil = new MilitiaRenderer(engine), eco = new EconomyRenderer(engine);
+  const fx = new FxRenderer(engine), elements = new ElementFx(engine);
+  elements.attach(horde); elements.setWorld(map);
+  fx.groundAt = (x, z) => heightAt(map, x, z);
+
+  const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType });
+  renderer.setRenderTarget(rt);
+  const parts = new Map<string, number[]>(), totals: number[] = [], calls: number[] = [], tris: number[] = [], cal: number[] = [];
+  let rec = false, sum = 0;
+  const time = (k: string, f: () => void) => { const t = performance.now(); f(); const d = performance.now() - t; sum += d; if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); } };
+  const s = new Session(); s.connect();
+  let t = 0, cam = 0, acc = 0;
+  const TGT = map.paths[1].pts, dt = 1 / 60;
+  const WARM = 20;
+  for (let f = -WARM; f < FRAMES; f++) {
+    if (f === 0) {
+      (globalThis as any).gc?.(); await new Promise((r) => setTimeout(r, 20));
+      rec = true; up.bytes = up.calls = pipes.n = 0; gcs.length = 0;
+      if (process.env.PROF) { await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval', { interval: 500 }); await s.post('Profiler.start'); }
+      if (process.env.ALLOC) await s.post('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } as any);
+    }
+    t += dt; sum = 0;
+    cal.push(calibrate());
+    // the game's fixed step: a sim tick on two frames of three
+    acc += dt;
+    if (acc >= 0.025) { acc -= 0.025; time('sim tick', () => w.tick(1 / 40)); }
+    const { events, numbers } = w.drain();
+    // pan along the middle road, zoom 45..110, slow turn
+    cam += dt;
+    const k = (Math.sin(cam * 0.5) * 0.5 + 0.5) * (TGT.length / 2 - 2) | 0, tx = TGT[k * 2], tz = TGT[k * 2 + 1], dist = 77 + Math.sin(cam * 1.3) * 32, yaw = cam * 0.4;
+    camera.position.set(tx + Math.sin(yaw) * Math.cos(0.98) * dist, 1 + Math.sin(0.98) * dist, tz + Math.cos(yaw) * Math.cos(0.98) * dist);
+    camera.lookAt(tx, 1, tz); camera.updateMatrixWorld();
+    time('horde (all foes)', () => { elements.beginFrame(dt, t); horde.update(w, dt, t); });
+    time('towers', () => towers.sync(w.towers, dt, t));
+    time('hero, walls, militia', () => { hero.update(w.hero, dt, t, false); pal.update(w, t); mil.update(w, t, camera); eco.update(w, t); });
+    time('spell effects', () => fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any));
+    fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
+    time('element effects', () => elements.update(w, wave, dt, events));
+    time('environment', () => { env.update(dt, t); env.setShadowFocus(tx, tz, 80); });
+    time('render submission', () => renderer.render(scene, camera));
+    if (rec) { totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  if (process.env.PROF) fs.writeFileSync(`${process.env.PROF}-${wave}.cpuprofile`, JSON.stringify((await s.post('Profiler.stop')).profile));
+  const n = FRAMES;
+  console.log(`\nWAVE ${wave}: ${w.aliveCount} foes, ${placed} towers, ${w.projectiles.length} projectiles, ${w.fields.length} fields, ${FRAMES} frames, calibration ${quant(cal, 0.5).toFixed(2)} ms`);
+  console.log(`  draw calls ${quant(calls, 0.5)} (max ${Math.max(...calls)})  triangles ${(quant(tris, 0.5) / 1e6).toFixed(2)}M  uploads ${(up.bytes / n / 1024).toFixed(0)} KiB/frame in ${(up.calls / n).toFixed(0)} writes  pipelines built mid-run ${pipes.n}  textures ${((renderer.info.memory as any).texturesSize / 1048576 || 0).toFixed(0)} MB (${renderer.info.memory.textures})`);
+  console.log(`  ${'part'.padEnd(22)}${['mean', 'p50', 'p95', 'p99', 'worst'].map((x) => x.padStart(8)).join('')}`);
+  const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
+  for (const [k, b] of parts) row(k, b);
+  row('FRAME', totals);
+  if (process.env.ALLOC) {
+    const { profile } = await s.post('HeapProfiler.stopSampling'); const by = new Map<string, number>(); let all = 0;
+    const walk = (x: any) => { if (x.selfSize) { const c = x.callFrame, id = `${c.functionName || '(anon)'} ${c.url.split('/').slice(-2).join('/')}:${c.lineNumber + 1}`; by.set(id, (by.get(id) ?? 0) + x.selfSize); all += x.selfSize; } x.children.forEach(walk); };
+    walk(profile.head);
+    console.log(`  allocated ${(all / n / 1024).toFixed(0)} KiB/frame`);
+    for (const [k, v] of [...by].sort((x, y) => y[1] - x[1]).slice(0, 25)) console.log(`    ${(v / n / 1024).toFixed(1).padStart(7)} KiB  ${k}`);
+  }
+  console.log(`  garbage collection: ${gcs.length} pauses, ${(gcs.reduce((x, y) => x + y, 0) / n).toFixed(2)} ms/frame, longest ${Math.max(0, ...gcs).toFixed(1)} ms`);
+  s.disconnect();
+}
+process.exit(0);

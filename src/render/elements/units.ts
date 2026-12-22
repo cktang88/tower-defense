@@ -19,6 +19,8 @@ export interface UnitSink {
   beginUnits(cam: THREE.Camera): void;
   /** y: feet including hover; H, R: rendered height and radius; dist: to the camera */
   unit(v: ElementView, i: number, x: number, y: number, z: number, yaw: number, H: number, R: number, dist: number): void;
+  /** a live foe out of view: keep track of it without drawing, so coming into view sets nothing off */
+  hidden?(v: ElementView, i: number): void;
   /** a dead foe whose body must not be drawn (it shattered) */
   gone(i: number): boolean;
 }
@@ -56,6 +58,13 @@ export class ElementUnits implements UnitSink {
   /** after the horde: smoke whose bearer is gone falls in on itself */
   endUnits(v: ElementView) {
     for (const [i, c] of this.censers) if (c.f !== this.frame) { this.censers.delete(i); if (!v.eAlive[i]) this.moments.smokeFalls(c.x, c.y, c.z); }
+  }
+
+  hidden(v: ElementView, i: number): void {
+    if (v.eFrozen[i] > 0) { this.iceAge[i] += this.dt; this.inIce[i] = v.eStatue?.[i] && v.eFrozen[i] > 0.12 ? 1 : 0; } else this.iceAge[i] = this.inIce[i] = 0;
+    this.yaw[i] = v.eYaw[i];
+    this.wasSick[i] = v.ePoison[i] > 0 ? 1 : 0;
+    this.wasShoved[i] = (v.eShoved?.[i] ?? 0) > 0 || (v.eAir[i] && (v.eGrav?.[i] ?? 0) > 0) ? 1 : 0;
   }
 
   gone(i: number) { return this.inIce[i] === 1; }

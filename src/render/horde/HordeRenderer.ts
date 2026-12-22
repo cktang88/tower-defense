@@ -14,6 +14,7 @@ import { RENDER_SCALE } from './scale';
 import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
 import { crowd } from './crowd';
+import { ViewCull } from './cull';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -55,6 +56,9 @@ const LOD0_SIZE_PER_100M = 5.5;
  */
 export const SCULPT_DEFAULT: readonly string[] = ['goblin', 'orc', 'skeleton', 'imp', 'ogre', 'burrower', 'shaman', 'boss', 'juggernaut', 'wraith'];
 
+/** the inspected foe's portrait shows this much of the field around it (squared metres) */
+const PORTRAIT_VIEW2 = 40 * 40;
+
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 
 /** Middle of each sculpt's face in bind space (HEAD in tools/monsters/hero-paint.mjs; tests/portrait.test.ts keeps them equal). */
@@ -88,6 +92,9 @@ export class HordeRenderer {
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
   readonly lodCount = [0, 0];
+  /** last frame: foes skipped because no camera could see them */
+  culled = 0;
+  private readonly cull = new ViewCull();
   /** last frame: ms spent in the animation state machine */
   animMs = 0;
   /** procedural stand-in bodies made so far, and the one of each type */
@@ -358,6 +365,10 @@ export class HordeRenderer {
     st.begin(cx, cz);
     crowd.begin();
     this.elements?.beginUnits(this.engine.camera);
+    this.cull.set(this.engine.camera);
+    this.culled = 0;
+    // the portrait looks at the inspected foe from its own camera: whatever stands around it is drawn too
+    const q0 = this.closeUpSlot, qx = q0 >= 0 ? v.eX[q0] : 1e9, qz = q0 >= 0 ? v.eZ[q0] : 1e9;
     for (let i = 0; i < n; i++) {
       const alive = v.eAlive[i] === 1;
       const dying = v.eDying[i];
@@ -375,6 +386,15 @@ export class HordeRenderer {
       const frozen = v.eFrozen[i] > 0;
       if (alive && !frozen) this.clock[i] += dt;
       if (alive) st.step(v, i, dt);
+      // nobody can see it: no instance, no shadow, no signs, and the animator lets it coast
+      const wx = v.eX[i], wz = v.eZ[i];
+      if (this.cull.hidden(wx, v.eY[i] + 1, wz, 3.5 + m.height * 1.5) && (wx - qx) * (wx - qx) + (wz - qz) * (wz - qz) > PORTRAIT_VIEW2) {
+        this.culled++;
+        if (an) an.lod[i] = 3;
+        this.prevFlash[i] = v.eFlash[i];
+        if (alive) this.elements?.hidden?.(v, i);
+        continue;
+      }
       const jr = m.radius;
       const x = v.eX[i] + this.jx[i] * jr, y = v.eY[i], z = v.eZ[i] + this.jz[i] * jr;
       const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];

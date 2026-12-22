@@ -44,7 +44,7 @@ export class HordeAnimator {
   readonly sizeJitter = new Float32Array(MAX_ENEMIES).fill(1);
   /**
    * Update-rate LOD per slot, filled by the renderer (read on the next update): 0 = every frame,
-   * 1 = every 2nd frame, 2 = every 4th (staggered by slot). On skipped frames a walking unit only advances its
+   * 1 = every 2nd frame, 2 = every 4th (staggered by slot), 3 = out of view: every 16th, whatever it is doing. On skipped frames a walking unit only advances its
    * cycle phase at its last rate (feet stay planted); the state machine, speed and yaw catch up on its next full
    * update with the accumulated dt. Spawns, deaths, hits, throws and stuns always get a full update.
    */
@@ -138,7 +138,12 @@ export class HordeAnimator {
       if (!alive && !(eDying[i] > 0)) { live[i] = 0; continue; }
       // ---- cheap path: a far / low-detail walker between its staggered full updates
       const l = lod[i];
-      if (l && alive && this.tHeavy[eType[i]] === 0 && live[i] && state[i] === ROLE.walk && fade[i] === 0 && ((i + frame) & (l === 1 ? 1 : 3)) !== 0
+      if (l === 3 && alive && live[i] && this.tHeavy[eType[i]] === 0 && ((i + frame) & 15) !== 0) {
+        acc[i] += dt;
+        const p = phase[i] + rate[i] * dt; phase[i] = p - Math.floor(p);
+        continue;
+      }
+      if (l && alive && this.tHeavy[eType[i]] === 0 && live[i] && state[i] === ROLE.walk && fade[i] === 0 && ((i + frame) & (l === 1 ? 1 : l === 2 ? 3 : 15)) !== 0
         && eAir[i] === 0 && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0)
         && !(eStun && eStun[i] > 0) && !(eHeld && eHeld[i] > 0)) {
         acc[i] += dt;
