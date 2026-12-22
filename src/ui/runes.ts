@@ -7,7 +7,7 @@ import type { Tower } from '../sim/types';
 import { MODS, ELEMENTS } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { partInfo } from '../game/run';
-import { applyFit, fitPrices, fitRune, surchargeLine, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
+import { applyFit, canUndo, fitPrices, fitRune, surchargeLine, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
 import { partTag } from './forge-explain';
 import { partTile } from './art';
 
@@ -50,7 +50,7 @@ export function socketRowHTML(g: Game, t: Tower): string {
     ${n ? `<div><small>Modifiers ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
 }
 
-const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && g.run.phase === 'build' && g.run.wave === u.wave && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was, at no cost">Undo, ${coin(u.paid)} back</button>` : ''; };
+const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && canUndo(g, u) && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was">Undo, ${u.paid < 0 ? `pay ${coin(-u.paid)}` : `${coin(u.paid)} back`}</button>` : ''; };
 
 /** what you own for the open socket, in a fixed order; null when no socket is open */
 export function pickerHTML(g: Game, t: Tower): string | null {

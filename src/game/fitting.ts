@@ -138,22 +138,27 @@ export function usersOf(g: Game, key: string): number {
   return g.world.towers.filter((t) => { const r = t.recipe; return cat === 'mod' ? r.mods.includes(id as ModId) : cat === 'element' ? r.element === id || r.element2 === id : cat === 'delivery' ? r.delivery === id : cat === 'when' ? r.when === id : cat === 'what' ? r.when !== 'none' && r.what === id : (t.cores ?? []).includes(id); }).length;
 }
 
-export interface Undo { id: number; wave: number; recipe: Recipe; paid: number; invested: number; link: number; targetMode: Tower['targetMode']; label: string }
+export interface Undo { id: number; wave: number; recipe: Recipe; /** its recipe once fitted: anything done to it since ends the undo */ made: string; paid: number; /** what the change added to its worth */ added: number; link: number; targetMode: Tower['targetMode']; label: string }
 /** pay and fit. Hands back what undoes it, or null when it did not happen. */
 export function applyFit(g: Game, t: Tower, f: Fit): Undo | null {
   if (f.why) return null;
   if (f.key.startsWith('core:')) { g.socketCore(t.id, f.key.slice(5)); return null; } // Keystones are free and stay in
-  const gold = g.world.gold, u = { id: t.id, wave: g.run.wave, recipe: t.recipe, invested: g.invested(t), link: t.link ?? -1, targetMode: t.targetMode };
+  const gold = g.world.gold, worth = g.invested(t), u = { id: t.id, wave: g.run.wave, recipe: t.recipe, link: t.link ?? -1, targetMode: t.targetMode };
   if (!f.recipe || !g.reforge(t.id, f.recipe)) return null;
   t.targetMode = u.targetMode; // who it aims at is its own business
-  return { ...u, paid: gold - g.world.gold, label: f.key };
+  return { ...u, made: JSON.stringify(t.recipe), paid: gold - g.world.gold, added: g.invested(t) - worth, label: f.key };
+}
+/** not once the tower was changed again, nor when the gold its old parts gave back is spent */
+export function canUndo(g: Game, u: Undo): boolean {
+  const t = g.world.towerById(u.id);
+  return !!t && g.run.phase === 'build' && g.run.wave === u.wave && g.world.gold + u.paid >= 0 && JSON.stringify(t.recipe) === u.made;
 }
 /** take the last change back for the full price, while the same build phase lasts */
 export function undoFit(g: Game, u: Undo): boolean {
   const t = g.world.towerById(u.id);
-  if (!t || g.run.phase !== 'build' || g.run.wave !== u.wave) return false;
+  if (!t || !canUndo(g, u)) return false;
   g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.targetMode = u.targetMode;
-  (t as Tower & { invested?: number }).invested = u.invested; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
+  (t as Tower & { invested?: number }).invested = g.invested(t) - u.added; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
   g.world.pruneRoutes(); g.world.recompileAll(); g.emit();
   return true;
 }

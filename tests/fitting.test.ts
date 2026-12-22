@@ -97,6 +97,19 @@ test('undo gives everything back while the build phase lasts, not after', () => 
   assert.equal(F.undoFit(g, v), false);
 });
 
+test('undo never leaves a debt, a tower worth less than was paid, or an older recipe', () => {
+  const { g, t } = withTower({ mods: ['split', 'chain'] }); g.run.unlocked.add('mod:rapid');
+  const u = F.applyFit(g, t, F.takeOut(g, t, 'mod:0')!)!; // gives gold back
+  assert.ok(u.paid < 0);
+  g.world.gold = 0; assert.equal(F.undoFit(g, u), false); assert.equal(g.world.gold, 0);
+  g.world.gold = 1000;
+  const v = F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!, before = g.invested(t), c = g.levelCost(t);
+  g.buyLevel(t.id); assert.ok(F.undoFit(g, v)); assert.equal(g.invested(t), before - v.added + c, 'the level bought in between is still paid for');
+  const x = F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!;
+  g.mutate(t.id); const mods = t.recipe.mods.length;
+  assert.equal(F.undoFit(g, x), false); assert.equal(t.recipe.mods.length, mods, 'the mutation is not taken with it');
+});
+
 test('Keystones take the same road: only towers they fit, never one with both sockets full', () => {
   const { g, t } = withTower(); g.run.cores = { overdrive: 3 } as any;
   assert.equal(F.towersFor(g, 'core:overdrive').length, 1);
