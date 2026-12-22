@@ -52,6 +52,8 @@ import './settings.css';
 import { settingsHTML, settingsState, onSlide } from './settings';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
+import './turn.css';
+import { uiZoom, upright } from './scale';
 import './combos.css';
 import './edge.css';
 import { EdgeArrows } from './edge';
@@ -205,6 +207,7 @@ export class UI {
     }
     this.report = new Summary(game, root);
     this.ring.id = 'coachring'; this.ring.className = 'hidden'; root.appendChild(this.ring);
+    this.turn.id = 'turn'; this.turn.innerHTML = '<div><i></i><h2><span class="hand">Turn your phone sideways</span><span class="wide">Make the window wider</span></h2>The battlefield needs the room.</div>'; root.appendChild(this.turn);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     for (const ev of ['pointerdown', 'click', 'contextmenu']) window.addEventListener(ev, (e) => this.menuShield(e), true);
@@ -730,7 +733,7 @@ export class UI {
     const n = h?.at ? [...this.root.querySelectorAll<HTMLElement>(h.at)].find((e) => e.getBoundingClientRect().width > 0) : null;
     this.ring.classList.toggle('hidden', !n);
     if (!n) return;
-    const b = n.getBoundingClientRect(), z = this.game.meta.settings.uiScale ?? 1, s = this.ring.style;
+    const b = n.getBoundingClientRect(), z = uiZoom(this.game.meta.settings), s = this.ring.style;
     s.left = `${(b.left - 7) / z}px`; s.top = `${(b.top - 7) / z}px`; s.width = `${(b.width + 14) / z}px`; s.height = `${(b.height + 14) / z}px`;
     this.ring.classList.toggle('over', !!n.closest('.modal'));
   }
@@ -776,11 +779,14 @@ export class UI {
     return false;
   }
 
+  private turn = document.createElement('div');
   /** interface size setting: scales every HUD panel and modal */
   applyScale() {
-    const z = this.game.meta.settings.uiScale ?? 1;
+    const z = uiZoom(this.game.meta.settings);
     const st = this.root.style as CSSStyleDeclaration & { zoom: string };
-    st.zoom = String(z);
+    st.zoom = String(z); st.setProperty('--z', String(z));
+    const up = upright(); this.turn.classList.toggle('on', up);
+    if (up && this.state.screen === 'game' && this.game.run?.phase === 'wave') this.game.paused = true; // nobody is watching the gate
     // keep the zoomed layer exactly screen-sized
     st.width = `${100 / z}vw`; st.height = `${100 / z}vh`;
     st.setProperty('--vh', `${window.innerHeight / 100 / z}px`); // vh-based panel heights stay screen-relative under zoom
@@ -888,7 +894,7 @@ export class UI {
     if (!html) { tip.classList.add('hidden'); return; }
     if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');
-    const z = this.game.meta.settings.uiScale ?? 1; // #ui is zoomed: layout px = screen px / z
+    const z = uiZoom(this.game.meta.settings); // #ui is zoomed: layout px = screen px / z
     const tw = tip.offsetWidth * z, th = tip.offsetHeight * z;
     let x = mx + 18 + tw > innerWidth ? mx - 12 - tw : mx + 18;
     let y = Math.max(4, Math.min(innerHeight - th - 4, my + 14));

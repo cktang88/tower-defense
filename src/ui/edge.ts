@@ -1,5 +1,6 @@
 // Arrows at the edge of the screen: one for each road whose enemies are all out of view, with how many they are and who
 // most of them are. A click glides the camera there; it never moves by itself. Counted four times a second.
+import { uiZoom } from './scale';
 import type { Game } from '../game/game';
 import type { World } from '../sim/world';
 import { ENEMY_TYPES } from '../sim/enemies';
@@ -65,7 +66,7 @@ export class EdgeArrows {
   frame(dt: number, on: boolean, g: Game, matrix: () => ArrayLike<number>): void {
     if ((this.age += dt) < 0.25) return;
     this.age = 0;
-    const m = matrix(), z = g.meta.settings.uiScale ?? 1, all = on ? unseen(g.world, m, g.map.rifts) : [];
+    const m = matrix(), z = uiZoom(g.meta.settings), all = on ? unseen(g.world, m, g.map.rifts) : [];
     // gone at once, back only after half a second: a straggler walking along the edge must not make it flicker
     for (const k of this.gone.keys()) if (!all.some((q) => q.road === k)) this.gone.delete(k);
     for (const q of all) this.gone.set(q.road, (this.gone.get(q.road) ?? 0) + 1);

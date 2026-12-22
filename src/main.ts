@@ -1,3 +1,4 @@
+import { uiZoom } from './ui/scale';
 import "./ui/style.css";
 // self-hosted OFL fonts (no CDN needed)
 import "@fontsource/cinzel/500.css";
@@ -606,7 +607,7 @@ export class App {
   private updateGuide(dt: number) {
     if (!this.settled || !this.env) return; // its shader is made after the title screen
     const st = this.ui.state, g = this.game, f = this.guideFrame, s = g.meta.settings;
-    f.map = g.map; f.shut = g.world.shut; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = s.uiScale ?? 1;
+    f.map = g.map; f.shut = g.world.shut; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = uiZoom(s);
     f.setting = (s.routes ?? 'build') as RouteSetting;
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
@@ -715,7 +716,7 @@ export class App {
     if (!html) return;
     if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; this.tipH = tip.offsetHeight; this.tipW = tip.offsetWidth; }
     tip.classList.toggle('bad', !ok); tip.classList.toggle('aim', aim);
-    const z = this.game.meta.settings.uiScale ?? 1, at = merge ? w.towerById(this.absorb!.eat!) : undefined;
+    const z = uiZoom(this.game.meta.settings), at = merge ? w.towerById(this.absorb!.eat!) : undefined;
     let mx = this.cx, my = this.cy;
     if (at) { // the card stands beside the tower it is about, on the side with room, clear of the bar
       const v = this.tmpV.set(at.x, at.y + 3, at.z).project(this.engine.camera), x = (v.x + 1) / 2 * innerWidth;

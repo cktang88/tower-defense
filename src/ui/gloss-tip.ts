@@ -1,6 +1,7 @@
 // Hover, keyboard and touch for the words glossary.ts marks (and the older keyword chips: anything with data-tip="kw:").
 // One tooltip beside the card or paragraph being read, one more for a word inside that tooltip, and nothing deeper.
 // Event driven: no timers or listeners do any work while no word is under the pointer.
+import { uiZoom } from './scale';
 import './gloss.css';
 import type { Game } from '../game/game';
 import { TERM, liveOf, placeTip, termHTML, type Box } from './glossary';
@@ -97,7 +98,7 @@ export class WordTips {
     // the first reading surface that leaves room beside it; else the word's own block
     let read: Element = word.closest(READING) ?? word.parentElement!;
     const wide = word.closest('#towerpanel, #wavepanel, #inspector'); if (wide) read = wide;
-    const z = this.game().meta.settings.uiScale ?? 1; // #ui is zoomed: layout px = screen px / z
+    const z = uiZoom(this.game().meta.settings); // #ui is zoomed: layout px = screen px / z
     const box = read.getBoundingClientRect(), p = placeTip(at, box, tip.offsetWidth * z, tip.offsetHeight * z, W, H);
     tip.style.left = `${p.x / z}px`; tip.style.top = `${p.y / z}px`;
   }
