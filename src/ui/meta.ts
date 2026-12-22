@@ -94,14 +94,15 @@ export function foundryHTML(g: Game): string {
   const TABS: Record<FoundryTab, string> = { masters: 'Masters', keepsakes: 'Keepsakes', pacts: 'Pacts', runes: 'Starting runes', goals: 'Goals' };
   const nav = (Object.keys(TABS) as FoundryTab[]).filter((t) => t !== 'goals' || met(g.meta, 'goals')).map((t) => `<button class="${tab === t ? 'on' : ''}" data-act="ftab" data-arg="${t}">${TABS[t]}</button>`).join('');
   const close = `<button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>`;
-  if (tab === 'goals') return `<div class="panel fd-goals" data-screen style="width:1250px">${close}<h1>The Foundry</h1><div class="cx-nav flat">${nav}</div>${goalsTabHTML(g)}</div>`;
+const side = `<div class="cx-nav"><h1>Foundry</h1>${nav}<p class="fd-purse">${icon('essence')} <b>${m.essence}</b> Essence</p></div>`;
+  if (tab === 'goals') return `<div class="panel codex foundry" data-screen>${close}${side}${goalsTabHTML(g)}</div>`;
   const list = wares(g, tab), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list[0], heat = heatOf(p.pacts);
   const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : tab === 'pacts' ? `A harder run pays more Essence.${heat ? ` Danger ${heat}: ×${(1 + HEAT_ESSENCE * heat).toFixed(2)}.` : ''}` : 'Runes you own from the first wave.';
   const tile = (x: Ware) => `<button class="cx-tile st-${x.state} ${x === at ? 'on' : ''}" data-act="fpick" data-arg="${esc(x.id)}">${x.pic}<span>${esc(x.name.replace(/^The /, ''))}</span>${x.state === 'on' ? `<em class="fd-on">${icon('check')}</em>` : x.state === 'locked' ? `<em>${icon('lock')}</em>` : x.state === 'buy' ? `<em class="fd-cost ${x.poor ? 'poor' : ''}">${icon('essence')}${x.mark}</em>` : ''}</button>`;
   const press = at.state === 'locked' || !at.button ? '' : at.state === 'on' && tab === 'masters' ? `<p class="fd-chosen">${icon('check')} Chosen for your next run</p>`
     : `<button class="btn ${at.state === 'on' ? '' : 'primary'} ${at.state === 'buy' && at.poor ? 'disabled' : ''}" data-act="${at.act}" data-arg="${esc(at.id)}">${at.button}</button>${at.state === 'buy' && at.poor ? `<p class="fd-poor">You have ${m.essence}.</p>` : ''}`;
   return `<div class="panel codex foundry" data-screen>${close}
-    <div class="cx-nav"><h1>Foundry</h1>${nav}<p class="fd-purse">${icon('essence')} <b>${m.essence}</b> Essence</p></div>
+    ${side}
     <div class="cx-list ${tab === 'runes' ? '' : 'big'}"><h3>${note}</h3>${list.map(tile).join('')}</div>
     <div class="cx-one"><div class="cx-pic ${at.state === 'locked' ? 'dim' : ''}">${at.pic}</div><h2>${esc(at.name)}</h2><small>${esc(at.sub)}</small>${at.body}<div class="fd-do">${press}</div></div></div>`;
 }

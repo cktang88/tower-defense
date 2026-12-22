@@ -62,9 +62,10 @@ async function goalSave(kind: string) {
 
 ui.state.screen = 'game';
 if (q.get('tab') && s === 'foundry') (await import('../../src/ui/meta')).metaState.foundryTab = q.get('tab') as 'goals';
-if (q.get('look')) (await import('../../src/ui/goals')).goalState.wardrobe = true;
+if (q.get('look')) (await import('../../src/ui/goals')).goalState.fold = 'looks';
 if (q.get('sel')) (await import('../../src/ui/goals')).goalState.sel = q.get('sel')!;
-if (q.get('done')) (await import('../../src/ui/goals')).goalState.finished = true;
+if (q.get('fold') && s === 'foundry') (await import('../../src/ui/goals')).goalState.fold = q.get('fold') as 'more';
+if (q.get('done')) (await import('../../src/ui/goals')).goalState.fold = 'done';
 if (s === 'menu') ui.state.screen = 'menu';
 else if (s === 'plain') {}
 // ?s=campaign&won=light,wings   ?s=level&level=shelf&at=2 (waves behind it) &end=win|lost|lost2 &do=<js with game, ui>

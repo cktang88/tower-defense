@@ -17,7 +17,8 @@ import type { EnemyKind } from '../sim/enemies';
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-export const goalState = { sel: '', finished: false, wardrobe: false };
+type Fold = '' | 'more' | 'feats' | 'done' | 'looks';
+export const goalState = { sel: '', fold: '' as Fold };
 
 // ------------------------------------------------------------------------------------------------ pictures
 function goalPic(g: Goal): string {
@@ -29,7 +30,6 @@ export function medal(g: Goal, level: number, cls = ''): string {
   const rank = isLadder(g) ? level : level ? 3 : 0;
   return `<span class="gm-med m${rank} ${cls}">${goalPic(g)}<i class="gm-ring"></i></span>`;
 }
-const pips = (g: Goal, level: number) => isLadder(g) ? `<span class="gm-pips">${NUMERAL.map((_, k) => `<i class="${k < level ? `on m${k + 1}` : ''}"></i>`).join('')}</span>` : '';
 
 /** what a goal pays, as a picture; its name is in the tooltip */
 export function rewardPic(r: Reward, cls = ''): string {
@@ -66,10 +66,10 @@ const count = (s: Standing) => {
 };
 const bar = (s: Standing, from?: number) => `<span class="gm-bar"><i style="--to:${(s.f * 100).toFixed(1)}%${from !== undefined ? `;--was:${(from * 100).toFixed(1)}%` : ''}"></i><b>${count(s)}</b></span>`;
 
+/** one of the few shown at once: the medal, what to do, how far it is, and what it pays */
 function plaque(s: Standing, sel: boolean, fresh: boolean): string {
   const g = s.goal;
-  return `<button class="gm-p ${sel ? 'sel' : ''} ${fresh ? 'fresh' : ''} ${s.done ? 'done' : ''}" data-act="goal" data-arg="${g.id}" aria-label="${esc(`${g.name}, level ${s.level} of 5. ${goalText(g, s.level)}. ${count(s)}`)}">
-    ${medal(g, s.level)}${s.done ? '' : rewardPic(g.rewards[s.level], 'next')}${pips(g, s.level)}<span class="gm-n">${esc(g.name)}</span>${bar(s)}</button>`;
+  return `<button class="gm-p ${sel ? 'sel' : ''}" data-act="goal" data-arg="${g.id}">${medal(g, s.level, 'md')}<span><b>${esc(g.name)} ${NUMERAL[s.level]}${fresh ? '<em>New</em>' : ''}</b><small>${esc(goalText(g, s.level))}</small>${bar(s)}</span>${rewardPic(g.rewards[s.level])}</button>`;
 }
 
 function detail(s: Standing, m: Meta, short = false): string {
@@ -101,18 +101,19 @@ function wardrobe(m: Meta): string {
   }).join('');
 }
 
+const NEAR = 3;
+/** the list and the chosen goal, for foundryHTML's columns: the few nearest first, the rest folded, one fold open at a time */
 export function goalsTabHTML(g: Game): string {
-  const m = g.meta, p = prog(m), all = standings(m);
-  const ladders = all.filter((s) => isLadder(s.goal)), done = ladders.filter((s) => s.done), open = ladders.filter((s) => !s.done);
-  const feats = GOALS.filter((q) => !isLadder(q)).map((q) => all.find((s) => s.goal === q)!);
-  const shown = goalState.finished && done.length ? done : open.length ? open : done;
-  const sel = all.find((s) => s.goal.id === goalState.sel) ?? shown[0];
-  const wall = `<div class="gm-wall">${shown.map((s) => plaque(s, s === sel, p.unseen.includes(s.goal.id))).join('')}</div>
-    <div class="gm-feats"><h3>Feats <small>${feats.filter((s) => s.done).length} of ${feats.length}</small></h3>${feats.map((s) => `<button class="gm-f ${s.done ? 'done' : ''} ${s === sel ? 'sel' : ''}" data-act="goal" data-arg="${s.goal.id}" data-tip="goal:${s.goal.id}" aria-label="${esc(s.goal.name)}">${medal(s.goal, s.level, 'sm')}</button>`).join('')}</div>`;
-  const side = goalState.wardrobe ? wardrobe(m) : `${giftHTML(m)}${detail(sel, m, giftChoices(p).length > 0)}`;
-  return `<div class="gm"><div>${wall}</div><aside class="gm-side">${side}<div class="gm-foot">
-      ${done.length ? `<button class="btn small" data-act="goalsdone">${goalState.finished ? 'Goals under way' : `Finished (${done.length})`}</button>` : ''}
-      <button class="btn small ${goalState.wardrobe ? 'on' : ''}" data-act="wardrobe">${goalState.wardrobe ? 'Back to goals' : 'Looks'}</button></div></aside></div>`;
+  const m = g.meta, p = prog(m), all = standings(m), ladders = all.filter((s) => isLadder(s.goal)), feats = all.filter((s) => !isLadder(s.goal)).sort((a, b) => Number(b.done) - Number(a.done));
+  const done = ladders.filter((s) => s.done), open = ladders.filter((s) => !s.done), near = open.slice(0, NEAR), { fold } = goalState;
+  const sel = all.find((s) => s.goal.id === goalState.sel) ?? near[0] ?? done[0];
+  const tile = (s: Standing) => `<button class="cx-tile ${s === sel ? 'on' : ''}" data-act="goal" data-arg="${s.goal.id}">${medal(s.goal, s.level, 'md')}<span>${esc(s.goal.name)}</span>${s.done ? '' : `<small>${count(s)}</small>`}${p.unseen.includes(s.goal.id) ? '<em>New</em>' : ''}</button>`;
+  const foldRow = (id: Fold, name: string, n: string) => `<button class="gm-fold" data-act="goalfold" data-arg="${id}" aria-expanded="${fold === id}"><i>${fold === id ? '▼' : '▶'}</i>${name}<small>${n}</small></button>`;
+  const folds: [Fold, string, string, Standing[]][] = [['more', 'More goals', `${open.length - near.length}`, open.slice(NEAR)], ['feats', 'Feats', `${feats.filter((s) => s.done).length} of ${feats.length}`, feats], ['done', 'Finished', `${done.length}`, done], ['looks', 'Titles, banners and metals', '', []]];
+  const list = folds.map(([id, name, n, xs]) => (id !== 'looks' && !xs.length ? '' : `${foldRow(id, name, n)}${fold !== id ? '' : id === 'looks' ? `<div class="gm-looks">${wardrobe(m)}</div>` : `<div class="gm-tiles">${xs.map(tile).join('')}</div>`}`)).join('');
+  const first = !near.length ? '' : fold ? foldRow('', 'Nearly there', `${near.length}`) : `<h3>Nearly there</h3>${near.map((s) => plaque(s, s === sel, p.unseen.includes(s.goal.id))).join('')}`;
+  return `<div class="cx-list gm-list">${first}${list}</div>
+    <div class="cx-one gm-side">${giftHTML(m)}${detail(sel, m, giftChoices(p).length > 0)}</div>`;
 }
 
 // ------------------------------------------------------------------------------------------------ the end of a run
@@ -164,9 +165,8 @@ export function goalsSeen(m: Meta) { const p = prog(m); if (!p.unseen.length) re
 /** true when the click was ours; the caller saves */
 export function handleGoalAct(m: Meta, act: string, arg: string): boolean {
   switch (act) {
-    case 'goal': goalState.sel = arg; goalState.wardrobe = false; return true;
-    case 'goalsdone': goalState.finished = !goalState.finished; goalState.sel = ''; return true;
-    case 'wardrobe': goalState.wardrobe = !goalState.wardrobe; return true;
+    case 'goal': goalState.sel = arg; return true;
+    case 'goalfold': goalState.fold = goalState.fold === arg ? '' : arg as Fold; return true;
     case 'wear': wear(m, arg); return true;
     case 'gift': openGift(m, arg); return true;
   }

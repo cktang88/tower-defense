@@ -23,36 +23,27 @@
 .gm-dark:has(.gm-flag)::before { content: ''; position: absolute; left: 14%; right: 14%; top: 5%; height: 7%; border-radius: 3px; background: linear-gradient(#ffe9a8, #8a6420); z-index: 1; }
 .gm-finish::after { content: ''; position: absolute; inset: 0; background: var(--metal); mix-blend-mode: color; opacity: .9; }
 
-/* pips and bar */
-.gm-pips { display: flex; justify-content: center; gap: 5px; height: 12px; }
-.gm-pips i { width: 11px; height: 11px; transform: rotate(45deg); background: #17140f; box-shadow: 0 0 0 1px #6d604a, inset 0 1px 2px #000; }
-.gm-pips i.on { box-shadow: 0 0 0 1px #20150a, inset 0 1px 0 #fff9, 0 0 5px var(--pip); background: var(--pip); }
-.gm-pips .m1, .gm-num.m1 { --pip: #d68a4c; } .gm-pips .m2, .gm-num.m2 { --pip: #c3d0de; } .gm-pips .m3, .gm-num.m3 { --pip: #f5c33b; } .gm-pips .m4, .gm-num.m4 { --pip: #c18bff; } .gm-pips .m5, .gm-num.m5 { --pip: #ff9a2e; }
+/* the metal of each level, and the bar */
+.gm-num.m1 { --pip: #d68a4c; } .gm-num.m2 { --pip: #c3d0de; } .gm-num.m3 { --pip: #f5c33b; } .gm-num.m4 { --pip: #c18bff; } .gm-num.m5 { --pip: #ff9a2e; }
 .gm-bar { position: relative; display: block; width: 100%; height: 20px; background: #0b0a0b; box-shadow: inset 0 0 0 1px #6d5a3a, inset 0 2px 5px #000; }
 .gm-bar i { position: absolute; left: 2px; top: 2px; bottom: 2px; width: calc(var(--to) - 4px); background: linear-gradient(#94540f, #6c3408 55%, #502405); box-shadow: inset 0 1px 0 #ffc77a99; }
 .gm-bar b { position: relative; display: block; text-align: center; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff4dc; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
 
-/* the wall */
-.panel:has(> .gm) > .tabs { margin: 2px 0 10px; } .panel:has(> .gm) > h1 { padding-bottom: 8px; margin-bottom: 2px; }
-.gm { display: grid; grid-template-columns: minmax(0, 1fr) 306px; gap: 12px; }
-.gm > div { min-width: 0; }
-.gm-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
-.gm-p { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: end; gap: 3px; height: 141px; padding: 0 9px 7px; border: 0; color: inherit; font: inherit; cursor: pointer;
-  background: radial-gradient(80% 60% at 50% 34%, #4a3a2a, #1d1713 80%); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #6b5537, inset 0 0 26px #000c, 0 2px 5px #000a; }
-.gm-p .gm-med { --d: 116px; margin: -14px 0 -18px -44px; justify-self: center; }
-.gm-p:hover, .gm-p:focus-visible { background: radial-gradient(80% 60% at 50% 34%, #6a5030, #241a13 85%); outline: none; }
-.gm-p.sel { box-shadow: inset 0 0 0 1px #000, inset 0 0 0 3px #f0bf5a, inset 0 0 26px #000c, 0 0 12px #ffb04a77; }
-.gm-p .next { position: absolute; right: 9px; top: 34px; width: 34px; height: 34px; }
-.gm-n { font: 700 14px/17px 'Cinzel', serif; color: #ffe3a3; white-space: nowrap; letter-spacing: -.3px; text-shadow: 0 1px 2px #000; }
-.gm-p.fresh::before { content: 'New'; position: absolute; right: 5px; top: 7px; z-index: 1; padding: 0 5px; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff; background: #a3271a; box-shadow: 0 0 0 1px #ffb27a; }
-.gm-feats { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 0 10px; height: 62px; background: linear-gradient(90deg, #1d1713, #33281e 50%, #1d1713); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #6b5537, inset 0 0 20px #000a; }
-.gm-feats h3 { margin: 0; line-height: 1.1; } .gm-feats h3 small { display: block; font: 500 14px 'Alegreya Sans', sans-serif; color: #e4d3b0; }
-.gm-f { border: 0; padding: 0; background: none; cursor: pointer; } .gm-f .gm-med { --d: 84px; margin: -14px -13px; }
-.gm-f:hover, .gm-f:focus-visible, .gm-f.sel { filter: drop-shadow(0 0 5px #ffcf6a); outline: none; }
+/* the list: the nearest few as rows, the rest behind folds */
+.gm-med.md { --d: 104px; }
+.cx-list.gm-list { display: block; padding: 4px 12px 12px; }
+.gm-p { width: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr) 46px; gap: 4px 14px; align-items: center; margin-bottom: 6px; padding: 6px 16px 6px 4px; text-align: left; font: inherit; color: var(--txt); background: #ffffff0f; border: 0; border-radius: 6px; cursor: pointer; }
+.gm-p .gm-med { margin: -6px 0 -6px -4px; } .gm-p .gm-rw { width: 46px; height: 46px; }
+.gm-p b { display: block; font-size: 18px; font-family: 'Alegreya Sans', sans-serif; color: var(--gold-hi); } .gm-p small { display: block; margin: 1px 0 6px; font-size: 16px; line-height: 1.2; } .gm-p .gm-bar b { font-size: 15px; color: #fff4dc; }
+.gm-p:hover { background: #ffffff1f; } .gm-p.sel, .gm-list .cx-tile.on { box-shadow: 0 0 0 2px var(--goldel); border-color: transparent; }
+.gm-p em, .gm-tiles em { padding: 0 6px; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff; background: #a3271a; border-radius: 3px; } .gm-p em { margin-left: 8px; }
+.gm-fold { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 4px; padding: 0 12px; font: 700 17px 'Alegreya Sans', sans-serif; color: var(--txt); background: #ffffff0f; border: 0; border-radius: 6px; cursor: pointer; }
+.gm-fold:hover { background: #ffffff1f; } .gm-fold i { width: 16px; font-style: normal; font-size: 14px; color: var(--gold-hi); } .gm-fold small { margin-left: auto; font-size: 16px; color: var(--txt2); }
+.gm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px 0; } .gm-tiles small { font-size: 15px; color: var(--txt2); }
+.gm-looks { padding: 6px 12px; } .gm-looks h3 { margin: 8px 0 6px; } .gm-looks h3 small { font: 500 15px 'Alegreya Sans', sans-serif; color: var(--txt2); }
 
 /* the chosen goal */
-.gm-side { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px; background: linear-gradient(#2a211a, #17120e); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #8a6d40, inset 0 0 30px #000a; }
-.gm-head { display: flex; align-items: center; gap: 4px; margin: -8px 0 2px -16px; } .gm-head .gm-med { margin: -14px -14px -14px -8px; } .gm-head h2 { margin: 0; font-size: 19px; line-height: 1.1; } .gm-head p { margin: 4px 0 2px; font-size: 16px; line-height: 1.2; color: #f3e6cc; } .gm-head small { font-size: 14px; color: #cdb994; }
+.gm-head { display: flex; align-items: center; gap: 4px; margin: -8px 0 2px -12px; } .gm-head .gm-med { margin: -14px -14px -14px -8px; } .gm-side .gm-head h2 { margin: 0; text-align: left; font-size: 19px; line-height: 1.1; } .gm-head p { margin: 4px 0 2px; font-size: 16px; line-height: 1.2; color: #f3e6cc; } .gm-head small { font-size: 14px; color: #cdb994; }
 .gm-due { margin: 6px 0 0; font-size: 14px !important; color: #ffd98a; }
 .gm-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .gm-steps li { display: flex; align-items: center; gap: 11px; padding: 5px 8px 5px 6px; color: #d9c7a4; background: #0005; }
@@ -61,7 +52,6 @@
 .gm-steps .gm-rw { width: 34px; height: 34px; } .gm-steps li:not(.won, .now) .gm-rw { filter: saturate(.7) brightness(.8); }
 .gm-num { flex: none; width: 30px; font: 900 17px 'Cinzel', serif; font-style: normal; text-align: center; color: var(--pip); text-shadow: 0 1px 2px #000; } .gm-num .gi { width: 24px; height: 24px; }
 .gm-steps .won .gm-rw::after { content: ''; position: absolute; right: -7px; bottom: -6px; width: 19px; height: 19px; background: url("/assets/ui/icons/check@2x.webp") center / contain; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
-.gm-foot { display: flex; gap: 6px; justify-content: center; margin-top: auto; padding-top: 8px; }
 
 /* gifts to open */
 .gm-gift { margin: 0 0 12px; padding: 8px 10px; text-align: center; background: radial-gradient(90% 130% at 50% 0, #a0560f, #44200a); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #ffca62, 0 0 14px #ff9a2a55; }
@@ -72,7 +62,6 @@
 .gm-gift.later { padding: 6px 10px; background: #0005; box-shadow: inset 0 0 0 1px #8a6d40; }
 
 /* looks to wear */
-.gm-side > h3 { margin: 4px 0 6px; } .gm-side > h3 small { font: 500 14px 'Alegreya Sans', sans-serif; color: #cdb994; }
 .gm-wear { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 10px; } .gm-wear button { border: 0; padding: 4px; background: #0005; cursor: pointer; color: #f3e6cc; } .gm-wear .txt { padding: 4px 10px; font: 700 15px 'Alegreya Sans', sans-serif; }
 .gm-wear .on { background: #7a4a14; box-shadow: 0 0 0 2px #ffcf6a; } .gm-title { margin-left: 6px; font-style: italic; font-size: 14px; color: #ffd98a; }
 
