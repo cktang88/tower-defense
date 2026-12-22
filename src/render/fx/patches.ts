@@ -95,7 +95,7 @@ interface Stamp { patch: Patch; life: number; age: number; int: number }
 
 /** how the land under a patch is stained: linear colour, and how much of the land it hides */
 const STAIN: [number, number, number, number][] = [
-  [0.008, 0.005, 0.004, 0.72], [0.006, 0.016, 0.036, 0.7], [0.005, 0.006, 0.018, 0.7], [0.004, 0, 0.012, 0.7], [0.004, 0.012, 0.002, 0.7], [0.008, 0.003, 0.016, 0.62], [0.03, 0.018, 0.004, 0.5],
+  [0.008, 0.005, 0.004, 0.62], [0.006, 0.016, 0.036, 0.58], [0.005, 0.006, 0.018, 0.56], [0.004, 0, 0.012, 0.58], [0.004, 0.012, 0.002, 0.56], [0.008, 0.003, 0.016, 0.5], [0.03, 0.018, 0.004, 0.4],
 ];
 const LINE: readonly (readonly number[])[] = [LOOK.fire.body, LOOK.frost.body, LOOK.lightning.accent, LOOK.gravity.edge, LOOK.poison.body, LOOK.arcane.body, LOOK.gold.body];
 
@@ -144,7 +144,7 @@ export class PatchRenderer {
         const k = b.x.add(0.5).toInt().toVar(), S = stain.element(k), C = line.element(k).toVar(), g = vec3(0).toVar(), n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.21), 7.7)).toVar();
         const cracks = (sharp: number, share: N) => pow(float(1).sub(abs(n)), sharp).mul(share);
         If(k.equal(0), () => { // charred earth, a few glowing fissures that breathe
-          g.assign(C.mul(cracks(34, ss(-0.15, 0.35, low))).mul(sin(t.mul(1.7).add(low.mul(9))).mul(0.2).add(0.6)));
+          g.assign(C.mul(cracks(42, ss(-0.1, 0.45, low))).mul(sin(t.mul(1.7).add(low.mul(9))).mul(0.2).add(0.6)));
         }).ElseIf(k.equal(1), () => { // dark ice with pale flaws
           g.assign(mix(C, vec3(1), 0.4).mul(cracks(26, ss(-0.3, 0.4, low).mul(0.32))));
         }).ElseIf(k.equal(2), () => { // sparks jump over it
@@ -197,10 +197,10 @@ export class PatchRenderer {
     if (this.stamps.length >= 48) this.stamps.shift();
     this.stamps.push({ patch: { kind, x, y, z, r, env: 0, hurts: false, under: false, slot: 0, near: [] }, life, age: 0, int });
   }
-  /** follows the land up and gently down; over a chasm or beside a bridge it stays level */
+  /** follows the land up and down; over a chasm or beside a bridge it stays level */
   private lay(p: Patch): void {
     const h = new Float32Array(GRID * GRID), g = this.ground, e = (p.r * 1.08 * 2) / (GRID - 1);
-    if (g) for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) { const d = g(p.x - p.r * 1.08 + i * e, p.z - p.r * 1.08 + j * e) + 0.05 - p.y; h[j * GRID + i] = d < -1.5 - p.r * 0.35 ? 0 : Math.min(d, 3); }
+    if (g) for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) { const d = g(p.x - p.r * 1.08 + i * e, p.z - p.r * 1.08 + j * e) + 0.05 - p.y; h[j * GRID + i] = d < -5 ? 0 : Math.min(d, 5); }
     p.land = h; p.landR = p.r;
   }
   merge(): Patch[] { return (this.kept = mergePatches(this.list)); }
