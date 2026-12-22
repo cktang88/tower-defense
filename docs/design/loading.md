@@ -10,6 +10,11 @@ What the game loads, when, and what it costs. The code is in `src/load/` (steps,
 5. **What isn't here yet has a stand-in.** Plain monster bodies, plain masonry, a flat ground colour, the inspector's glyph.
 6. **The set of lights and the fog node never change** (`sky.ts`). three rebuilds every shader on screen when they do. Lamps are 8 fixed slots.
 
+7. **Shaders: written one by one, compiled side by side.** Writing one is JavaScript; the graphics driver then works on up to 24 at once (`write`, `room` in `warm.ts`). The land's are written before the fortress is built, so the two overlap.
+8. **One material, one shader.** three writes a shader for every `InstancedMesh`, even with the same material. Use `ScatterMesh` with a `placed()` material (`src/render/instances.ts`) for shapes that share one. `tests/shader-count.test.ts` fails above 36 before the title.
+9. **A pool with nothing in it is not drawn and not built** (`src/render/sleep.ts`). It gets its shader on the title screen, or stays hidden until it is ready.
+10. **Players see what is being made, not internals.** No counts of shaders or slices.
+
 ## When things load
 
 | When | What |
@@ -64,6 +69,26 @@ Same page, same options (`?seed=3&quality=low&nofx=1&noshadows=1&post=0`, a tiny
 
 Right: real loads with files blocked on purpose. Left: the same page with the bar and texts set by hand.
 
+## Shaders, before and after (2026-12-22)
+The user saw "Materials, N of 122". Reproduced at normal quality on any browser: 38 from rollshade (all its spells' debris), 34 scenery (11 rocks with one material were 11 shaders), 21 of our own effects, 29 towers, fortress, hero, crowd and loot. They were built one after another, each waiting for the driver.
+
+`tools/perf/shaderaudit.mjs`, seed 3, normal quality, small window, software graphics card on 4 shared processors. Counts and bytes are exact, times only compare with each other, and part of the gain is the lamp map and the painted ground.
+
+| WebGPU | Before | After |
+|---|---|---|
+| Shaders built ahead of the title | 122 | 32 |
+| Built inside a frame (shadows, lens, ground) | 49 | 31 |
+| Shader text | 8.3 MB | 1.8 MB |
+| Script time writing them | 8.3 s | 1.1 s |
+| Shader step | 52 s | 1.9 s |
+| Longest slice of that step | 1213 ms | 8 ms (82 ms in the ground step) |
+| Title shown after | 60 s | 7 s |
+| Built later, on the title screen | 308 | 205 |
+
+On WebGL2 the count and text are the same (32, 1.7 MB) and writing fell from 28 s to 3 s. Total time there is software drawing and says nothing.
+
+Keeping what three generates between visits was looked at and dropped: what it caches holds live buffers and textures, and depends on the browser and card. Browsers may keep compiled shaders themselves.
+
 ## Limits
 - Code and styles: 860 kB compressed. The build fails above that (`CODE_LIMIT_KB` in `vite.config.ts`).
 - Title models and ground 2700 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
@@ -72,4 +97,5 @@ Right: real loads with files blocked on purpose. Left: the same page with the ba
 - `?perf=1` shows the worst frame and what caused it, and has a button that copies a report.
 - `node tools/perf/loadtrace.mjs <url> [--play] [--waves n] [--acts] [--runs n] [--kbps n] [--shots dir]` gives the timeline.
 - `node tools/perf/shaderlog.mjs <url> --play` lists the shaders that held up a frame.
+- `node tools/perf/shaderaudit.mjs <url> [--list] [--gl] [--idle 60]` lists every shader before the title on real browser WebGPU without a graphics card, with cost and duplicates. `drawaudit.mjs` does the same for the draws in a frame at two zooms.
 - `node --import tsx tools/perf/loadbench.mts` gives processor time per job without a browser.
