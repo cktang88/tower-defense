@@ -110,7 +110,7 @@ await part('open the game', async () => {
   await run(() => { const a = window.app; a.game.meta.runs = 5; for (const v of Object.values(a.game.meta)) if (v && Array.isArray(v.steps)) v.steps = ['all']; a.ui.render(); });
 });
 await part('menu, battlefield, new run', async () => {
-  await press('[data-act="menu"]'); await press('[data-act="newrun"]'); await press('[data-act="startmap"]'); // ?fast=1 starts in a run, past the menu
+  await press('[data-act="menu"]'); await press('[data-act="tomenu"]'); await press('[data-act="newrun"]'); await press('[data-act="startmap"]'); // ?fast=1 starts in a run, past the menu
   await ready(); await frames(4);
   const s = await state(); must(s.screen === 'game' && s.phase === 'build', 'The run did not start');
 });
