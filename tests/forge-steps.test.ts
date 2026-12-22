@@ -5,7 +5,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
 const F = await import('../src/ui/forge');
-const game = () => { const g = new Game(); g.newRun({ seed: 3 } as any); g.world.gold = 5000; return g; };
+const game = () => { const g = new Game(); g.newRun(3); g.world.gold = 5000; return g; };
 const primary = (html: string) => [...html.matchAll(/class="btn primary"[^>]*>(.*?)<\/button>/gs)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
 function spot(g: InstanceType<typeof Game>): [number, number] { for (let x = -40; x < 40; x += 3) for (let z = -40; z < 40; z += 3) if (g.canPlace(x, z)) return [x, z]; throw new Error('no room'); }
 

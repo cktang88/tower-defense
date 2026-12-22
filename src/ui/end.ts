@@ -1,0 +1,91 @@
+// The end of a run. First page: what happened, four numbers, the best tower, what was won, one orange button. Everything
+// else waits behind Details. Pure strings; ui.ts puts it up, reward.ts counts the numbers up (data-recap, data-count).
+import type { Game } from '../game/game';
+import { TOTAL_WAVES } from '../sim/waves';
+import { MAX_ASCENSION } from '../game/run';
+import { ALL_ELEMENTS, MODS, type ElementId } from '../sim/components';
+import { ELEMENT_WORD } from '../sim/surface';
+import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
+import { LAYOUT_NAMES, roadName } from '../sim/map';
+import { reportFor, type TowerRow } from '../game/towerstats';
+import { MASTER_BY_ID, prog, rewardInfo } from '../game/meta';
+import { giftChoices, type Reward } from '../game/goals';
+import { goalsEarnedHTML, goalsNextHTML, rewardPic } from './goals';
+import { foePic, partTile, towerPic } from './art';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const plural = (s: string) => (s.endsWith('y') ? `${s.slice(0, -1)}ies` : `${s}s`);
+const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
+const big = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(0)}k` : Math.round(n).toLocaleString('en'));
+const pc = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
+const ELC: Record<ElementId, string> = { fire: '#ff8a3a', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#a88aff', poison: '#8ce03c', arcane: '#d98bff', gold: '#ffc93c' };
+
+/** who got through in the last wave, the dearest kinds first, and the road most of them took (empty when it was no one road) */
+export function whoGotThrough(g: Game): { foes: { kind: EnemyKind; name: string; n: number; lives: number }[]; road: string } {
+  const by = new Map<number, { n: number; lives: number }>(), roads = new Map<number, number>(); let all = 0;
+  for (const q of g.world.through) {
+    const b = by.get(q.type) ?? { n: 0, lives: 0 }; b.n += q.n; b.lives += q.lives; by.set(q.type, b);
+    roads.set(q.path, (roads.get(q.path) ?? 0) + q.lives); all += q.lives;
+  }
+  const top = [...roads].sort((a, b) => b[1] - a[1])[0], path = top && top[1] > all * 0.6 ? g.map.paths[top[0]] : undefined;
+  return { foes: [...by].map(([t, b]) => ({ kind: ENEMY_TYPES[t].kind, name: ENEMY_TYPES[t].name, ...b })).sort((a, b) => b.lives - a.lives || b.n - a.n).slice(0, 3), road: path && g.map.paths.length > 1 ? roadName(path) : '' };
+}
+
+const KIND: Partial<Record<Reward['kind'], [string, string]>> = { part: ['rune', 'runes'], keystone: ['Keystone', 'Keystones'], master: ['Master', 'Masters'], keepsake: ['Keepsake', 'Keepsakes'], rule: ['new rule', 'new rules'], title: ['title', 'titles'], banner: ['banner', 'banners'], finish: ['tower metal', 'tower metals'], page: ['Codex page', 'Codex pages'], essence: ['Essence prize', 'Essence prizes'] };
+/** the best thing first: what changes the next run most */
+const WORTH: Reward['kind'][] = ['master', 'keystone', 'part', 'rule', 'keepsake', 'finish', 'banner', 'title', 'page', 'essence'];
+export function unlockWords(rs: readonly Reward[]): string {
+  const xs = WORTH.map((k) => [k, rs.filter((r) => r.kind === k).length] as const).filter(([, n]) => n);
+  const say = xs.slice(0, 3).map(([k, n]) => `${n} ${KIND[k]?.[n > 1 ? 1 : 0] ?? k}`), rest = xs.slice(3).reduce((a, [, n]) => a + n, 0);
+  if (rest) say.push(`${rest} more`);
+  return say.length < 2 ? say.join('') : `${say.slice(0, -1).join(', ')} and ${say[say.length - 1]}`;
+}
+function unlocksHTML(g: Game): string {
+  const rs = (g.run.recap?.gains ?? []).map((w) => w.reward).sort((a, b) => WORTH.indexOf(a.kind) - WORTH.indexOf(b.kind)), gift = giftChoices(prog(g.meta)).length > 0;
+  if (!rs.length && !gift) { const n = g.run.recap?.next[0]; return n ? `<div class="en-card"><small>Closest goal</small><b>${esc(n.goal.name)}</b><span class="en-bar"><i style="width:${Math.round(n.f * 100)}%"></i></span><span>${Math.min(n.cur, n.max).toLocaleString('en')} of ${n.max.toLocaleString('en')}</span></div>` : ''; }
+  const most = gift ? 5 : 9, first = rs[0], x = first && rewardInfo(first);
+  return `<div class="en-card en-won">${first ? `<span class="en-best">${rewardPic(first)}</span><div><small>You unlocked ${esc(unlockWords(rs))}</small><b>${esc(x.name)}</b><span class="en-rest">${rs.slice(1, most).map((r, i) => rewardPic(r).replace('<span ', `<span style="--i:${i}" `)).join('')}${rs.length > most ? `<em>+${rs.length - most}</em>` : ''}</span></div>` : ''}${gift ? `<button class="btn small" data-act="enddetails">${icon('treasure')} Open gift</button>` : ''}</div>`;
+}
+
+const label = (t: TowerRow) => `${esc(t.name)}`;
+function bestHTML(g: Game, rows: TowerRow[]): string {
+  const t = rows[0]; if (!t || t.dealt <= 0) return '';
+  const r = t.info.recipe, level = g.world.towerById(t.id)?.level;
+  return `<div class="en-card en-tower"><span class="art f-${r.element}">${towerPic(r)}</span><div><small>Your best tower</small><b>${label(t)}</b><span>${level ? `Level ${level}, ` : ''}${pc(t.share)} of all damage</span><span class="en-parts">${r.mods.slice(0, 6).map((m) => `<span title="${esc(MODS[m].name)}">${partTile('mod', m)}</span>`).join('')}</span></div></div>`;
+}
+
+function detailsHTML(g: Game, rows: TowerRow[]): string {
+  const s = g.world.stats, r = g.run, total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
+  const els = ALL_ELEMENTS.map((e) => ({ e, f: s.damageByElement[e] / total })).filter((x) => x.f > 0).sort((a, b) => b.f - a.f);
+  const top = Math.max(1, rows[0]?.dealt ?? 1);
+  const list = rows.filter((t) => t.dealt > 0).slice(0, 5).map((t) => `<div class="en-row"><span class="art f-${t.info.recipe.element}">${towerPic(t.info.recipe)}</span><span><b>${label(t)}</b> <small>level ${g.world.towerById(t.id)?.level ?? 1}</small><i class="en-bar"><i style="width:${(t.dealt / top) * 100}%"></i></i></span><b>${big(t.dealt)}</b></div>`).join('');
+  const facts = ([['Biggest hit', big(s.biggestHit), s.biggestHit], ['Thrown into the chasm', big(s.fellToDeath), s.fellToDeath], ['Frozen, then shattered', big(s.shatters), s.shatters], ['Bridges broken', big(g.world.stats2.bridgesBroken), g.world.stats2.bridgesBroken], ['Gold earned', big(s.goldEarned), s.goldEarned]] as const).filter((f) => f[2] > 0).slice(0, 4);
+  const say = els[0]?.f >= 0.7 ? `Nearly all of it was ${ELEMENT_WORD[els[0].e].toLowerCase()}. Enemies bring gear against an element you lean on.` : '';
+  const m = MASTER_BY_ID[r.master], lore = r.recap?.lore;
+  return `<div class="en-details"><div>
+      <h3>Towers by damage</h3>${list || '<p>No tower dealt damage.</p>'}${g.world.led.waves.length ? '<button class="btn small" data-act="rp-open" data-arg="-1">All towers, wave by wave</button>' : ''}
+      <h3>Damage by element</h3><div class="en-strip" aria-hidden="true">${els.map((x) => `<i style="flex:${x.f};background:${ELC[x.e]}"></i>`).join('')}</div>
+      <div class="en-legend">${els.slice(0, 5).map((x) => `<span>${icon(`e-${x.e}`)}${ELEMENT_WORD[x.e]} <b>${pc(x.f)}</b></span>`).join('')}</div>${say ? `<p>${say}</p>` : ''}
+      <div class="en-facts">${facts.map((f) => `<span>${f[0]} <b>${f[1]}</b></span>`).join('')}</div>
+      <small class="en-seed">${esc(m?.name ?? '')} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.recap?.heat ? ` · Danger ${r.recap.heat}` : ''} · Seed ${r.seed}</small>${lore ? `<div class="en-lore"><b>${esc(lore.title)}</b><p>${esc(lore.text)}</p></div>` : ''}</div>
+    <div>${r.recap ? goalsEarnedHTML(g.meta, r.recap) + goalsNextHTML(r.recap) : ''}</div></div>`;
+}
+
+let kept = { key: '', rows: [] as TowerRow[] };
+/** the ranking of a finished run cannot change, so it is worked out once */
+function ranked(g: Game): TowerRow[] { const key = `${g.run.seed}|${g.run.wave}|${g.run.phase}|${g.world.towers.length}`; if (kept.key !== key) kept = { key, rows: reportFor(g, -1)?.rows ?? [] }; return kept.rows; }
+
+export function endHTML(g: Game, details: boolean): string {
+  const r = g.run, s = g.world.stats, win = r.phase === 'victory', rows = ranked(g), who = win ? null : whoGotThrough(g);
+  const say = win ? `You held the Foundry for all ${TOTAL_WAVES} waves.` : who!.foes.length ? `These got through in wave ${r.wave}${who!.road ? `, mostly on the ${who!.road} road` : ''}` : `The gate fell in wave ${r.wave}.`;
+  const foes = who?.foes.length ? `<div class="en-foes">${who.foes.map((f) => `<span>${foePic(f.kind)}<span><b>${f.n.toLocaleString('en')} ${esc(f.n > 1 ? plural(f.name) : f.name)}</b><small>${f.lives} ${f.lives === 1 ? 'life' : 'lives'} lost</small></span></span>`).join('')}</div>` : '';
+  const num = (v: string, name: string, count?: number) => `<div><b ${count === undefined ? '' : `data-count="${count}"`}>${v}</b><small>${name}</small></div>`;
+  const up = win && !r.daily && g.meta.ascension > r.ascension && r.ascension < MAX_ASCENSION;
+  const main = win ? (up ? `<button class="btn primary" data-act="nextasc">Next: Ascension ${Math.min(MAX_ASCENSION, g.meta.ascension)}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
+  return `<div class="mt-end ${win ? 'won' : 'lost'} ${details ? 'more' : ''}" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}"><div class="en-in">
+    <h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm averted' : 'The Foundry falls'}</h1>
+    ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}
+    <div class="en-nums">${num(`${r.wave}${win ? '' : `<em> of ${TOTAL_WAVES}</em>`}`, win ? 'waves held' : 'wave reached')}${num(s.kills.toLocaleString('en'), 'enemies killed', s.kills)}${num(big(s.damage), 'damage dealt')}${num(r.essence.toLocaleString('en'), 'Essence earned', r.essence)}</div>
+    <div class="en-cards">${bestHTML(g, rows)}${unlocksHTML(g)}</div>`}
+    <div class="en-go">${main}<div class="btnrow">${win ? '<button class="btn small" data-act="endless">Keep going: endless</button>' : ''}<button class="btn small" data-act="enddetails" aria-expanded="${details}">${details ? 'Back' : 'Details'}</button>${win && !up ? '' : '<button class="btn small" data-act="newrun">New run</button>'}<button class="btn small" data-act="tomenu">Main menu</button></div></div></div></div>`;
+}

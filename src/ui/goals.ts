@@ -1,7 +1,6 @@
 // Goals as things on a wall: medallions, their next prize, the gift the player opens, the plaque during a run and the
 // part of the end screen that says what was won. Tables and rules: src/game/goals.ts. Styles: goals.css; the metal rings
 // are baked by tools/ui/bake.py (medals).
-import './goals.css';
 import type { Game } from '../game/game';
 import type { Meta } from '../game/run';
 import { partCategory } from '../game/run';

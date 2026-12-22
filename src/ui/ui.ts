@@ -8,9 +8,9 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { goalPlaqueHTML, goalsNextHTML } from './goals';
+import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -20,6 +20,9 @@ import {
 import { describeRecipe, payloadIndices } from '../sim/recipe';
 import { forgeAct, forgeHTML, forgeKey, openForge, previewRecipe, unchanged, type ForgeState } from './forge';
 import './air.css';
+import { endHTML } from './end';
+import './end.css';
+import './goals.css';
 import { WordTips } from './gloss-tip';
 import { gloss, glossed } from './glossary';
 import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
@@ -27,7 +30,7 @@ import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward'
 import { partLine, inertReason, whenInertReason, KEYWORDS, ELEMENT_GUIDE, REACTIONS } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
-import { LAYOUT_NAMES, roadName } from '../sim/map';
+import { roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
@@ -97,6 +100,8 @@ export class UI {
   private slotOf: number | null = null;
   /** the tower panel shows everything, not just the short view */
   private more = false;
+  /** the end screen's second page */
+  private endDetails = false;
   /** during a battle the war council folds to one line */
   private waveOpen = false;
 
@@ -432,7 +437,7 @@ export class UI {
     else if (st.screen === 'maps') html = this.mapsHTML();
     else if (this.report.holds) html = ''; // the reward cards wait until the report is read
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
-    else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = this.endHTML();
+    else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = endHTML(g, this.endDetails);
     else if (g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = forgeHTML(g, st.forge);
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
@@ -581,42 +586,6 @@ export class UI {
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button></div></div>`;
   }
 
-  private endHTML() {
-    const g = this.game, r = g.run, s = g.world.stats;
-    const win = r.phase === 'victory';
-    return `<div class="panel parch mt-end" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}" style="width:1080px">${win ? '<i class="mt-crest"></i>' : ''}<h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm Averted' : 'The Foundry Falls'}</h1>
-      <p class="lore" style="text-align:center">${win ? 'The Warlords are ash. The Foundry endures… for now.' : `The horde broke through on wave ${r.wave}.`}</p>
-      <div class="mt-hero">
-        <div>${icon('shield')}<b>${r.wave}</b><small>${r.wave === 1 ? 'Wave survived' : 'Waves survived'}</small></div>
-        <div>${icon('skull')}<b data-count="${s.kills}">${s.kills.toLocaleString()}</b><small>Enemies slain</small></div>
-        <div>${icon('swords')}<b>${fmt(s.damage)}</b><small>Damage dealt</small></div>
-        <div>${icon('essence')}<b data-count="${r.essence}">${r.essence}</b><small>Essence earned</small></div>
-      </div>
-      <div class="mt-body"><div>
-      <div class="endstats">
-        <span>Biggest hit</span><span>${fmt(s.biggestHit)}</span>
-        <span>Most alive at once</span><span>${s.maxOnScreen.toLocaleString()}</span>
-        <span>Thrown into the chasm</span><span>${s.fellToDeath.toLocaleString()}</span>
-        <span>Shatters</span><span>${s.shatters.toLocaleString()}</span>
-        <span>Bonus effects</span><span>${s.triggers.toLocaleString()}</span>
-        <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
-        <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
-        <span>Relics</span><span>${r.relics.length}</span>
-      </div>
-      ${this.analyticsHTML()}${goalsNextHTML(r.recap)}</div>
-      ${recapHTML(g)}</div>
-      <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">${icon('reroll')} Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
-  }
-
-  private analyticsHTML() {
-    const g = this.game, s = g.world.stats, r = g.run, tRows = this.report.champions();
-    const total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
-    const els = ALL_ELEMENTS.filter((e) => s.damageByElement[e] > 0).map((e) => `<div title="${e} ${Math.round((s.damageByElement[e] / total) * 100)}%" style="flex:${s.damageByElement[e]};background:${ELC[e]}"></div>`).join('');
-    return `<div class="analytics"><h3>Champions of the Foundry</h3>${tRows}
-      <h3>Damage by element</h3><div class="el-strip">${els}</div>
-      <div class="an-meta">Seed ${r.seed} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.daily ? ` · Daily Rite ${r.daily}` : ''} · Gold earned ${fmt(s.goldEarned)}</div></div>`;
-  }
-
   // ------------------------------------------------------------------ forge (ui/forge.ts)
   openForge(target: ForgeState['target']) { this.state.forge = openForge(this.game, target); this.render(); }
   /** a key inside the Forge; false when it means nothing there */
@@ -634,6 +603,8 @@ export class UI {
       case 'doing': toggleDoing(); break;
       case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
+      case 'enddetails': this.endDetails = !this.endDetails; break;
+      case 'nextasc': g.meta.asc = g.meta.ascension; st.screen = 'maps'; break;
       case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined, layout: g.run.daily ? undefined : g.run.layout }); break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'asc': g.meta.asc = Math.max(0, Math.min(g.meta.ascension, MAX_ASCENSION, g.meta.asc + Number(arg))); break;

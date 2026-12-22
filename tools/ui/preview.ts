@@ -99,7 +99,10 @@ else {
     Object.assign(w.stats, { kills: 24821, damage: 8.4e6, biggestHit: 91240, maxOnScreen: 1180, fellToDeath: 742, shatters: 390, triggers: 5120, combos: 260, goldEarned: 18400 });
     ['fire', 'frost', 'lightning', 'arcane', 'poison'].forEach((e, i) => { w.stats.damageByElement[e as 'fire'] = [4, 1.9, 1.3, 0.8, 0.4][i] * 1e6; });
     w.towers.forEach((t, i) => { t.damageDealt = 3.1e6 / (i + 1); t.level = 9 - i; });
+    w.towers.forEach((t, i) => w.led.hit(w.led.row(t.id), ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'].indexOf(t.recipe.element), 3.1e6 / (i + 1), 0));
+    if (q.get('details')) (ui as unknown as { endDetails: boolean }).endDetails = true;
     r.relics.push('whetstone', 'hydra');
+    if (s === 'defeat' && !q.get('none')) w.through = [{ type: 0, path: 0, n: 14, lives: 14 }, { type: 2, path: 0, n: 3, lives: 6 }];
     // ?save= first | old | veteran: whose goals the run is added to
     const { recordRun } = await import('../../src/game/meta');
     const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);

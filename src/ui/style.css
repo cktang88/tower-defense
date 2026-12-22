@@ -211,20 +211,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .set-note { margin: -2px 0 10px 158px; font-size: 13px; line-height: 1.35; color: #bfae8a; min-height: 2.7em; }
 
 /* defeat / victory scroll */
-.endstats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 24px; font-size: 16px; margin: 12px 0; font-family: 'Alegreya Sans', sans-serif; }
-.endstats span:nth-child(even) { text-align: right; color: #6a1a08; font-family: 'Cinzel'; font-weight: 700; }
 .end-title { font-family: 'Pirata One', 'Cinzel', serif !important; font-size: 52px !important; letter-spacing: 0.03em !important; font-weight: 400 !important; }
-.end-title.fall { color: #8e1b1b !important; }
-.analytics { margin: 10px 0; }
-.analytics h3 { font-size: 15px; margin: 8px 0 4px; }
-.an-row { display: grid; grid-template-columns: 220px 1fr 74px; gap: 8px; align-items: center; font-size: 15px; margin: 2px 0; }
-.an-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 3px; }
-.an-row .gi { width: 18px; height: 18px; }
-.an-row b { text-align: right; font-family: 'Cinzel'; }
-.an-bar, .el-strip { height: 14px; border-style: solid; border-width: 3px; border-image: var(--trough) var(--trough-slice) fill / 3px stretch; }
-.an-bar div { height: 100%; }
-.el-strip { display: flex; height: 16px; }
-.an-meta { font-size: 14px; margin-top: 6px; text-align: center; font-family: 'Alegreya Sans', sans-serif; }
 
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 

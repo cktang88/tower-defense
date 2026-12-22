@@ -11,7 +11,7 @@ import {
 } from '../game/meta';
 import { saveMeta } from '../game/run';
 import { gloss, glossed } from './glossary';
-import { goalsTabHTML, goalsEarnedHTML, goalTip, handleGoalAct, goalsSeen, pagesHTML, titleHTML } from './goals';
+import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen, pagesHTML, titleHTML } from './goals';
 import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
 
 const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
@@ -136,19 +136,6 @@ export function foundryHTML(g: Game): string {
     <h1>${icon('foundry')} The Foundry <small class="mt-ess">${icon('essence')} ${m.essence}</small></h1>
     <div class="tabs">${tabs}</div>
     ${intro ? `<p class="lore" style="text-align:center">${gloss(intro)}</p>` : ''}${body}</div>`;
-}
-
-// ================================================================================== run recap (defeat / victory)
-export function recapHTML(g: Game): string {
-  const r = g.run, rc = r.recap;
-  if (!rc) return '';
-  const m = MASTER_BY_ID[r.master];
-  const lore = rc.lore ? `<div class="mt-lore"><b>${esc(rc.lore.title)}</b><p class="lore">${esc(rc.lore.text)}</p></div>` : '';
-  const ks = r.keystonesTaken ? ` · ${r.keystonesTaken} Keystone${r.keystonesTaken > 1 ? 's' : ''}` : '';
-  return `<div class="mt-recap">
-    <h3>The Foundry remembers</h3>
-    <div class="mt-sum">${icon('essence')} <b>+${rc.essence}</b> Essence${rc.heat ? ` (Danger ${rc.heat}: ×${(1 + HEAT_ESSENCE * rc.heat).toFixed(2)})` : ''} · ${esc(m?.name ?? '')}${ks} · Total ${icon('essence')} ${g.meta.essence}</div>
-    ${goalsEarnedHTML(g.meta, rc)}${lore}</div>`;
 }
 
 // ================================================================================== codex tabs

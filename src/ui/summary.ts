@@ -158,18 +158,6 @@ export class Summary {
     }).join('')}</div></div>`;
   }
 
-  /** the end screen's top five over the whole run, and the way to the rest */
-  champions(): string {
-    const L = this.g.world.led, key = `end|${L.waves.length}|${this.g.run.seed}|${this.g.world.towers.length}`;
-    if (this.last.key !== key) {
-      const rep = reportFor(this.g, -1), top = rep?.rows[0]?.dealt || 1;
-      this.last = { key, html: !rep?.rows.length ? '<i>No towers stood.</i>' : rep.rows.slice(0, 5).map((t) => `<div class="an-row"><span>${t.rank === 1 ? icon('crown') : ''}${esc(t.name)} <small>Level ${t.info.level}</small></span>
-      <div class="an-bar"><div style="width:${((t.dealt / top) * 100).toFixed(1)}%;background:${ELC[t.info.recipe.element]}"></div></div><b>${num(t.dealt)}</b></div>`).join('') + '<button class="btn small" data-act="rp-open" data-arg="-1">All towers, wave by wave</button>' };
-    }
-    return this.last.html;
-  }
-  private last = { key: '', html: '' };
-
   /** the tooltip on a row */
   tip(id: number, tt: Tip): string {
     const rep = this.report(), t = rep?.rows.find((q) => q.id === id);

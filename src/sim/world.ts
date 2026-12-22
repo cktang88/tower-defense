@@ -265,6 +265,8 @@ export class World implements HordeView {
   /** seconds a freshly rebuilt span ignores blasts, so the waiting horde can actually cross */
   bridgeGrace: number[] = [];
   stats2 = { bridgesBroken: 0 };
+  /** who reached the gate in this wave: kind, road, how many, lives lost. Only read by the end screen, never by the sim */
+  through: { type: number; path: number; n: number; lives: number }[] = [];
   hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
   barricades: { id: number; x: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number; /** sin/cos(yaw), refreshed each tick */ fx: number; fz: number }[] = [];
@@ -1090,6 +1092,8 @@ export class World implements HordeView {
     this.leakFrac = Math.max(0, owed - lives);
     this.lives -= lives;
     this.stats.leaked++; this.led.leaked(this.ePath[i]);
+    const by = this.through.find((q) => q.type === this.eType[i] && q.path === this.ePath[i]);
+    if (by) { by.n++; by.lives += lives; } else this.through.push({ type: this.eType[i], path: this.ePath[i], n: 1, lives });
     if (this.eSerial[i] === this.watch.serial) this.watch.leaked = lives;
     if (this.eCarry[i] > 0) this.robbed(i);
     this.events.push({ t: 'leak', x: this.eX[i], y: this.eY[i], z: this.eZ[i], lives });
@@ -3718,7 +3722,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystonesThisWave = 0; this.leakFrac = 0;
+    this.keystonesThisWave = 0; this.leakFrac = 0; this.through = [];
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
