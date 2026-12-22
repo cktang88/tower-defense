@@ -36,6 +36,8 @@ Settings: Auto (default), Low, Medium, High, Ultra. `src/perf/governor.ts` holds
 shading and, last, resolution, never under one pixel per CSS pixel) and *load* (particles, far-mesh distance). Auto steps down after two seconds of missed frames, and up
 only after a long steady stretch, one rung as a trial; a failed trial doubles the wait before the next. Where it settles is
 remembered for the next visit. It never touches the sim, the number of foes, or their size and colours.
+Edges are kept still by `src/render/post/steady.ts` (High and Ultra): the last picture, found again by depth, is mixed into this one
+while the camera moves. It is one cheap pass and two targets of the picture's size; only the last picture rung goes without.
 Ultra draws up to 4K, the others up to about 1440p.
 
 ## Measuring
@@ -44,6 +46,8 @@ Ultra draws up to 4K, the others up to about 1440p.
   `DRAWS=1` lists draw calls, `ALLOC=1` lists garbage, `PROF=file` writes a profile for `tools/perf/top.mjs`.
 - `node --import tsx tools/perf/latesim.mts 19 200`: one sim step in the same battle, with a hash of the outcome.
 - `STORY=1 ... frame.mts 19 325`: 600 foes at once, a boss, 2,000 deaths at once and a fast zoom, with the worst frame of each.
+- `node --import tsx tools/lightrender/flicker.mts 62,120,120/0.5 out`: how much each part of the picture (grass, bridges, foes ...)
+  shimmers under a slowly creeping camera, 0 to 255. Under 1 is calm. Compare runs of the same tool version only.
 - `?bench=1` in the game: the speed test for a real computer. It prints its build, reloads once if a newer one is out, freezes
   the battle while it switches parts off, compares each part with the frames just before and after, and lists what the slowest
   tenth of frames spend extra time on. Results are kept in [performance-runs.md](performance-runs.md).

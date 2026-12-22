@@ -1,7 +1,8 @@
 // Can the foes be seen while everything shoots at them? 170 foes on the bridges under 18 towers through the real engine, in plain Node.
-//   W=1280 H=720 LR_BIOME=frost node --import tsx tools/lightrender/crowd.mts <out-prefix> [zooms=62,110]   TOWERS=18  FOES=170  HP=30  SECONDS=3
+//   W=1280 H=720 LR_BIOME=frost node --import tsx tools/lightrender/crowd.mts <out-prefix> [zooms=62,110]   TOWERS=18  FOES=170  HP=30  SECONDS=3  CALM=1 (the foes against the bare ground only: 2 pictures a zoom, not 4)
 // Prints how much of the crowd's own picture is left: the same foes drawn with and without the effects, each against the same
-// picture without foes. 1 = as if nobody fired. Also how bright they are against what is behind them.
+// picture without foes. 1 = as if nobody fired. Also how bright they are against what is behind them, and what share of every
+// pixel they touch, faint ones included, stands clear of the ground.
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
@@ -62,12 +63,11 @@ const signs: any[] = []; for (const o of [fx.group, el.group, ...horde.group.chi
 const show = (list: any[], on: boolean) => list.forEach((o) => { if (on) { o.visible = o.userData.was; } else { o.userData.was = o.visible; o.visible = false; } });
 for (const d of list) {
   look(d); step(1e-4, false);
-  const full = await shot(); save(full, `z${d}`);
-  show(foes, false); const noFoes = await shot(); show(foes, true);
-  show(signs, false); const calm = await shot(); save(calm, `z${d}-calm`); show(foes, false); const bare = await shot(); show(foes, true); show(signs, true);
-  let body = 0, left = 0, hid = 0, cr = 0, cr0 = 0;
+  let full: any, noFoes: any; if (!process.env.CALM) { full = await shot(); save(full, `z${d}`); show(foes, false); noFoes = await shot(); show(foes, true); }
+  show(signs, false); const calm = await shot(); save(calm, `z${d}-calm`); show(foes, false); const bare = await shot(); show(foes, true); show(signs, true); full ??= calm; noFoes ??= bare;
+  let body = 0, left = 0, hid = 0, cr = 0, cr0 = 0, any = 0, clear = 0;
   const dif = (a: Uint8Array, b: Uint8Array, i: number) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]), C = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  for (let i = 0; i < W * H * 4; i += 4) { const own = dif(calm, bare, i); if (own < 45) continue; body++; if (dif(full, calm, i) > 90) hid++; left += Math.min(1, dif(full, noFoes, i) / own); cr += C(L(full, i), L(noFoes, i)); cr0 += C(L(calm, i), L(bare, i)); }
-  console.log(`zoom ${d}: foes cover ${(body / W / H * 100).toFixed(2)}% of the picture, ${(left / body * 100).toFixed(0)}% of them left under the effects, ${(hid / body * 100).toFixed(0)}% painted over; contrast ${(cr / body).toFixed(2)} (calm ${(cr0 / body).toFixed(2)})`);
+  for (let i = 0; i < W * H * 4; i += 4) { const own = dif(calm, bare, i); if (own > 9) { any++; if (C(L(calm, i), L(bare, i)) >= 1.6) clear++; } if (own < 45) continue; body++; if (dif(full, calm, i) > 90) hid++; left += Math.min(1, dif(full, noFoes, i) / own); cr += C(L(full, i), L(noFoes, i)); cr0 += C(L(calm, i), L(bare, i)); }
+  console.log(`zoom ${d}: foes cover ${(body / W / H * 100).toFixed(2)}% of the picture, ${(left / body * 100).toFixed(0)}% of them left under the effects, ${(hid / body * 100).toFixed(0)}% painted over; contrast ${(cr / body).toFixed(2)} (calm ${(cr0 / body).toFixed(2)}); ${(clear / any * 100).toFixed(0)}% of all they touch stands 1.6:1 off the ground when calm`);
 }
 process.exit(0);

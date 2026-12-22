@@ -38,7 +38,8 @@ scene pass, MRT: output | emissive | mask(ink, lit)
       aerial perspective: 85–320 m, toward scene.fog.color, actors only 25%
       ink: 8-tap silhouette on the outside of actors and on near-over-far actor overlaps
   → rollshade look (shockwaves, zoom, chroma) + bloom 0.55 / 0.35 / thr 0.85 + finish (flash, impact frames, vignette)
-  → ACES → display grade (lift tinted to the biome shadow colour, gain, S-curve 0.18) → FXAA
+  → ACES → display grade (lift tinted to the biome shadow colour, gain, S-curve 0.18)
+  → steady (last picture by depth, clamped to its neighbours; foes only from afar) → FXAA
 ```
 
 - **Actor mask.** `markInk(object, weight)` tags a subtree; enemies are 1.0, allies 0.85, structures 0.7. A per-draw uniform writes the weight into the `mask` attachment. Transparent materials write `vec4(0)`, and under MaterialBlending that leaves the attachment unchanged, so smoke never erases an actor. Terrain and props have no ink, so the ground gets no noisy lines (super-shot fades its ink with distance for the same reason).

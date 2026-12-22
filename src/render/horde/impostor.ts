@@ -29,6 +29,9 @@ const SPAN = [1.25, 1.3, 1.47, 1.6, 2.95, 1.6, 1.5, 1.45];
 /** a pixel covered less than this is left alone */
 export const CUT = 0.12;
 
+/** from 75 to 135 m: how much bigger the small kinds get, and how much stronger the light from behind them */
+const GROW = 0.18, BACK = 0.9;
+
 interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number }
 
 export class Impostors {
@@ -110,7 +113,8 @@ export class Impostors {
     const m = new THREE.MeshBasicNodeMaterial(), iPos = attribute('iPos', 'vec4') as N, iFar = attribute('iFar', 'vec4') as N, P = positionGeometry as N;
     const toCam = (cameraPosition as N).sub(iPos.xyz), flat = length(toCam.xz), f = normalize(toCam);
     const right = normalize(vec3(toCam.z, 0, toCam.x.negate())), up = vec3(f.y.mul(f.x).div(flat.div(length(toCam))).negate(), flat.div(length(toCam)), f.y.mul(f.z).div(flat.div(length(toCam))).negate());
-    const size = iFar.x, slot = floor(iFar.y), gone = fract(iFar.y), wide = size.mul((uniformArray(SPAN, 'float') as N).element(slot.toInt()));
+    // seen from high up a small foe is a few pixels: there it is drawn a little bigger, and light from behind outlines it more (far below)
+    const afar = smoothstep(75, 135, length(toCam)) as N, size = iFar.x.mul(afar.mul(saturate(float(3.4).sub(iFar.x).div(1.4))).mul(GROW).add(1)), slot = floor(iFar.y), gone = fract(iFar.y), wide = size.mul((uniformArray(SPAN, 'float') as N).element(slot.toInt()));
     m.positionNode = iPos.xyz.add(vec3(0, size.mul(0.5).sub(gone.mul(gone).mul(size).mul(0.4)), 0)).add(right.mul(P.x.mul(wide))).add(up.mul(P.y.mul(wide)));
     // which cell: heading as seen from the camera, moment of the walk, camera height
     const TAU = Math.PI * 2, rel = fract(iPos.w.sub(atan(toCam.x, toCam.z)).div(TAU).add(0.5 / YAWS)), yaw = floor(rel.mul(YAWS)), ph = floor(fract(iFar.z).mul(PHASES));
@@ -124,7 +128,8 @@ export class Impostors {
     const nw = normalize(R.mul(nv.x).add(U.mul(nv.y)).add(F.mul(nv.z)).add(vec3(0, 1e-4, 0)));
     const root = A.rgb.mul(inv), base = root.mul(root).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
     const edge = pow(float(1).sub(saturate(nv.z)), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
-    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y)), 1);
+    const hue = (base as N).div(max(max(base.x, base.y), max(base.z, 0.02))); // the extra light from behind wears the foe's own colour: white would bleach it
+    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y).mul(hue.mul(varying(afar)).mul(BACK).add(1))), 1);
     // The smaller copies of the picture know how much of a pixel a foe covers. Its outline is mixed in by that much instead of
     // being cut out hard: thin arms and weapons keep their weight and nothing crawls. Drawn after the land and the sky, with depth
     // and without sorting: where two foes overlap, a half-covered pixel shows the land for one of them, which nobody can see.

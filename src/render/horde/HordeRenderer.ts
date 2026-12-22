@@ -476,10 +476,10 @@ export class HordeRenderer {
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
           if (!alive) continue;
           if (m.spec.hover === 0) crowd.add(x, z);
-          // near enough to see its feet: it stands on a shadow
-          if (Hh * 100 > 1.7 * dist && this.blobs.ensure(this.blobs.count)) {
-            const B = this.blobs.data, q = this.blobs.count++ * 8, hv = m.spec.hover > 0;
-            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = jr * sc * (hv ? 1.5 : 2.2); B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
+          // it stands on a shadow, a wider one from high up: dark under light is what the eye finds first in a far crowd
+          if (this.blobs.ensure(this.blobs.count)) {
+            const B = this.blobs.data, q = this.blobs.count++ * 8, hv = m.spec.hover > 0, wide = 1 + 0.35 * Math.min(1, Math.max(0, (dist - 75) / 60));
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = jr * sc * (hv ? 1.5 : 2.2) * wide; B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
           }
           if (t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8;
