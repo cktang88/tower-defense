@@ -3,8 +3,8 @@
 // the world and an edge that runs round all of them together. The land shows through; what stands on it stays brighter than it.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, attribute, cameraPosition, exp, float, floor, fract, int, length, log, max, mix, normalize, positionLocal, pow, sin, textureLoad, ivec2, vertexIndex, instanceIndex,
-  uniform, uniformArray, varying, vec3, vec4, atan, renderGroup } from 'three/tsl';
+  Break, Fn, If, Loop, abs, attribute, cameraPosition, cos, float, floor, fract, int, length, log, max, mix, normalize, positionLocal, pow, sin, textureLoad, ivec2, vertexIndex, instanceIndex,
+  uniform, uniformArray, varying, vec2, vec3, vec4, atan, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { LOOK } from './palette';
 import { seen } from './view';
@@ -93,10 +93,6 @@ export function sites(kept: Patch[], kind: number, cell: number, edge: number, i
 
 interface Stamp { patch: Patch; life: number; age: number; int: number }
 
-/** how the land under a patch is stained: linear colour, and how much of the land it hides */
-const STAIN: [number, number, number, number][] = [
-  [0.008, 0.005, 0.004, 0.62], [0.006, 0.016, 0.036, 0.58], [0.005, 0.006, 0.018, 0.56], [0.004, 0, 0.012, 0.58], [0.004, 0.012, 0.002, 0.56], [0.008, 0.003, 0.016, 0.5], [0.03, 0.018, 0.004, 0.4],
-];
 const LINE: readonly (readonly number[])[] = [LOOK.fire.body, LOOK.frost.body, LOOK.lightning.accent, LOOK.gravity.edge, LOOK.poison.body, LOOK.arcane.body, LOOK.gold.body];
 
 export class PatchRenderer {
@@ -126,46 +122,76 @@ export class PatchRenderer {
     const l = (positionLocal as N).xz.mul(A.w).mul(1.08), at = vec3(A.x.add(l.x), A.y.add((textureLoad as N)(this.lands, (ivec2 as N)(vertexIndex, instanceIndex)).x), A.z.add(l.y));
     mat.positionNode = at.add(normalize((cameraPosition as N).sub(at)).mul(0.4)); // small bumps do not cut it
     const w = varying(at.xz) as N, me = varying(A) as N, b = varying(B) as N;
-    const stain = uniformArray(STAIN.map((s) => new THREE.Vector4(...s)), 'vec4') as N, line = uniformArray(LINE.map((c) => new THREE.Vector3(c[0], c[1], c[2])), 'vec3') as N;
+    const line = uniformArray(LINE.map((c) => new THREE.Vector3(c[0], c[1], c[2])), 'vec3') as N;
     mat.fragmentNode = Fn(() => {
       const c = w.sub(me.xz), own = me.w.sub(length(c)).toVar(), out = vec4(0).toVar(), env = abs(b.y);
       // metres inside the merged ground; the same for the part that does harm; how strong here
       const d = own.toVar(), harm = b.y.greaterThan(0).select(own, float(-1)).toVar(), M = env.mul(ss(0, 0.3, own)).toVar(), mine = own.greaterThan(0).toVar();
+      const hub = vec4(me.xz, me.w, 1).mul(max(own, 0).pow(2)).toVar() as N; // the middle of all that pull here
       const start = b.z.add(0.5).toInt(), count = b.w.add(0.5).toInt();
-      Loop({ start: int(0), end: count, type: 'int', condition: '<' } as N, ({ i }: N) => {
+      If(mine, () => { Loop({ start: int(0), end: count, type: 'int', condition: '<' } as N, ({ i }: N) => {
         const q = near.element(start.add(i)).toVar(), e = abs(q.z).sub(length(w.sub(q.xy))).toVar(); // radius below zero: that one comes first
         If(e.greaterThan(0), () => {
-          If(q.z.lessThan(0), () => { mine.assign(false); });
-          d.assign(max(d, e)); M.assign(max(M, abs(q.w).mul(ss(0, 0.3, e))));
+          If(q.z.lessThan(0), () => { mine.assign(false); Break(); }); // another one draws this spot
+          hub.addAssign(vec4(q.xy, abs(q.z), 1).mul(e.mul(e))); d.assign(max(d, e)); M.assign(max(M, abs(q.w).mul(ss(0, 0.3, e))));
           If(q.w.greaterThan(0), () => { harm.assign(max(harm, e)); });
         });
-      });
+      }); });
       If(mine.and(M.greaterThan(0.01)), () => {
-        const k = b.x.add(0.5).toInt().toVar(), S = stain.element(k), C = line.element(k).toVar(), g = vec3(0).toVar(), n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.21), 7.7)).toVar();
-        const cracks = (sharp: number, share: N) => pow(float(1).sub(abs(n)), sharp).mul(share);
-        If(k.equal(0), () => { // charred earth, a few glowing fissures that breathe
-          g.assign(C.mul(cracks(42, ss(-0.1, 0.45, low))).mul(sin(t.mul(1.7).add(low.mul(9))).mul(0.2).add(0.6)));
-        }).ElseIf(k.equal(1), () => { // dark ice with pale flaws
-          g.assign(mix(C, vec3(1), 0.4).mul(cracks(26, ss(-0.3, 0.4, low).mul(0.32))));
-        }).ElseIf(k.equal(2), () => { // sparks jump over it
-          const f = floor(t.mul(14)), v = abs(fnoise(vec3(w.mul(0.7), f.mul(0.37))));
-          g.assign(C.mul(pow(float(1).sub(v), 30)).mul(ss(0.0, 0.5, noise(vec3(w.mul(0.3), f.mul(0.71))))).mul(0.9));
-        }).ElseIf(k.equal(3), () => { // arms dragged inward
-          const r = length(c).div(me.w).add(0.03), arms = pow(sin((atan(c.y, c.x) as N).mul(3).add(log(r).mul(5)).add(t.mul(3))).mul(0.5).add(0.5), 7);
-          g.assign(C.mul(arms).mul(ss(1, 0.4, r)).mul(ss(0.1, 0.35, r)).mul(0.28));
-        }).ElseIf(k.equal(4), () => { // a film with slow bubbles
-          const v = noise(vec3(w.mul(1.1), t.mul(0.25)));
-          g.assign(C.mul(ss(0.07, 0, abs(v.sub(0.42)))).mul(0.3));
-        }).ElseIf(k.equal(5), () => { g.assign(C.mul(cracks(30, float(0.22)))); }).Else(() => { // glints
-          const p = w.mul(1.6), id = (floor as N)(p), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5));
-          g.assign(C.mul(ss(0.16, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 14)).mul(0.9));
+        const k = b.x.add(0.5).toInt().toVar(), C = line.element(k).toVar(), g = vec3(0).toVar();
+        const n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.23), 7.7)).toVar(), fine = fnoise(vec3(w.mul(2.1), 1.3)).toVar();
+        // no drawn line: the stuff itself ends raggedly, never outside the circle that counts, at most half a metre inside it
+        const eat = fine.mul(0.17).add(n.mul(0.12)).add(0.25), de = d.sub(eat).toVar(), he = harm.sub(eat).toVar();
+        const band = ss(0, 0.08, he).mul(ss(0.75, 0.1, he)).toVar(), wideBand = ss(0, 0.1, he).mul(ss(1.9, 0.2, he)).toVar();
+        const relief = fine.sub(fnoise(vec3(w.add(vec2(-0.07, -0.05)).mul(2.1), 1.3))).toVar(); // lit from one side, so it is a surface
+        const ridge = float(1).sub(abs(n)).toVar(), col = vec3(0).toVar(), a = float(0.6).toVar();
+        If(k.equal(0), () => { // charred clods with grey ash on top; embers eat outward along the border and die down behind it
+          col.assign(mix(vec3(0.008, 0.005, 0.004), vec3(0.075, 0.066, 0.06), ss(0.05, 0.6, fine.add(low.mul(0.5)))).mul(relief.mul(1.6).add(1).clamp(0.3, 1.8)));
+          a.assign(mix(float(0.62), float(0.8), ss(0.3, -0.4, low)));
+          const beat = sin(t.mul(1.9).add(low.mul(11)).add(n.mul(5))).mul(0.25).add(0.75);
+          g.assign(mix(vec3(0.75, 0.07, 0.008), C.mul(1.1), ss(0, 0.45, fine.add(0.1))).mul(ss(-0.12, 0.3, fine.add(n.mul(0.5)))).mul(band).mul(beat));
+          g.addAssign(C.mul(pow(ridge, 40)).mul(wideBand.mul(0.75).add(ss(0.1, 0.5, low).mul(0.25))).mul(beat));
+        }).ElseIf(k.equal(1), () => { // clear dark ice, white with rime toward the border, frost ferns grown over it
+          const cell = w.mul(0.52) as N, id = (floor as N)(cell), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5)), q0 = (fract(cell) as N).sub(0.5), an = h.mul(6.283);
+          const ca = (cos as N)(an), sa = (sin as N)(an), q = (vec2 as N)(q0.x.mul(ca).sub(q0.y.mul(sa)), q0.x.mul(sa).add(q0.y.mul(ca))), y = q.y.add(0.42) as N, side = abs(q.x) as N;
+          const reach = float(0.3).mul(float(1).sub(y.div(0.8))).max(0), inside = ss(0, 0.05, y).mul(ss(reach.add(0.012), reach.sub(0.02), side));
+          const barb = abs(fract(y.sub(side.mul(0.8)).mul(11)).sub(0.5)), fern = max(ss(0.02, 0.006, side), ss(0.2, 0.05, barb).mul(0.75)).mul(inside);
+          const rime = max(wideBand.mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.35));
+          const white = max(rime, fern.mul(0.75)).clamp(0, 1);
+          col.assign(mix(vec3(0.006, 0.02, 0.04), vec3(0.2, 0.29, 0.36), white).mul(relief.mul(0.7).add(1).clamp(0.5, 1.5)));
+          a.assign(mix(float(0.55), float(0.85), white));
+          g.assign(vec3(0.5, 0.75, 0.9).mul(ss(0.35, 0.6, relief)).mul(0.3));
+        }).ElseIf(k.equal(2), () => { // scorched where bolts ran, and the current still crawls along those tracks
+          const f = floor(t.mul(12)), run = ss(0.05, 0.4, noise(vec3(w.mul(0.45), f.mul(0.71)))), track = pow(ridge, 34), twig = pow(float(1).sub(abs(fine)), 26).mul(ss(0.55, 0.9, ridge));
+          col.assign(vec3(0.012, 0.012, 0.022).mul(relief.add(1)));
+          a.assign(ss(0.35, 0.95, ridge).mul(0.4).add(0.36).add(band.mul(0.1)));
+          g.assign(mix(C, vec3(1), 0.3).mul(track.add(twig.mul(0.7))).mul(run.mul(0.85).add(0.12)));
+          g.addAssign(C.mul(pow(float(1).sub(abs(fine)), 18)).mul(band).mul(run.mul(0.6).add(0.25)));
+        }).ElseIf(k.equal(3), () => { // the land is dragged round and inward, darkest in the middle
+          const o = (w as N).sub((hub as N).xy.div((hub as N).w)) as N, r = length(o).div(hub.z.div(hub.w)), an = (atan as N)(o.y, o.x), lr = (log as N)(r.add(0.05)), turn = an.add(lr.mul(2.3)).add(t.mul(0.5));
+          const streak = fnoise(vec3((cos as N)(turn).mul(2.1), (sin as N)(turn).mul(2.1).add(lr.mul(0.7)), 4.2)), arm = ss(0.05, 0.75, streak);
+          col.assign(mix(vec3(0.003, 0.0005, 0.009), vec3(0.06, 0.03, 0.12), arm));
+          a.assign(ss(1.05, 0.25, r).mul(0.5).add(0.28).add(arm.mul(0.15)));
+          g.assign(C.mul(pow(arm, 3)).mul(ss(0.15, 0.95, r).mul(0.32).add(0.05)));
+        }).ElseIf(k.equal(4), () => { // a wet film with a thick lip; bubbles swell and burst
+          const cell = w.mul(1.25), id = (floor as N)(cell), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5)), h2 = fract(h.mul(57.3)), life = fract(t.mul(h2.mul(0.25).add(0.2)).add(h));
+          const q = fract(cell).sub(vec2(h2.mul(0.4).add(0.3), fract(h.mul(91.7)).mul(0.4).add(0.3))) as N, rad = life.mul(0.2).add(0.05), rr = length(q).div(rad), alive = ss(1, 0.93, life).mul(ss(0.44, 0.45, h));
+          const bub = ss(1.05, 0.9, rr).mul(alive), shell = ss(0.55, 0.95, rr).mul(bub), spot = ss(0.32, 0.12, length(q.div(rad).add(vec2(0.35, 0.4)))).mul(bub);
+          const wet = ss(0.3, 0.62, relief.add(low.mul(0.12)));
+          col.assign(mix(vec3(0.012, 0.035, 0.004), vec3(0.045, 0.12, 0.008), ss(-0.4, 0.5, n.add(fine.mul(0.3)))).add(vec3(0.05, 0.14, 0.012).mul(band.mul(0.55).add(shell))));
+          a.assign(ss(-0.45, 0.35, n.add(fine.mul(0.35))).mul(0.4).add(0.38).add(bub.mul(0.2)).add(band.mul(0.1)));
+          g.assign(vec3(0.75, 1, 0.55).mul(wet.mul(0.16).add(spot.mul(0.6))));
+        }).ElseIf(k.equal(5), () => { // dust that settles in lines
+          col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
+          g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));
+        }).Else(() => { // gold dust, thicker at the border, and glints
+          const p = w.mul(2.2), id = (floor as N)(p), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5)), dust = ss(0, 0.5, fine.add(band.mul(0.5)));
+          col.assign(mix(vec3(0.03, 0.018, 0.004), vec3(0.3, 0.17, 0.03), dust).mul(relief.add(1).clamp(0.5, 1.6))); a.assign(dust.mul(0.4).add(0.25));
+          g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
-        // where it hurts: a thin line on the very edge, and a breath of its colour just inside
-        const torn = noise(vec3(w.mul(1.3), t.mul(0.35))), wide = torn.mul(0.12).add(0.3); // uneven, or it is a circle of a selection
-        const rimLine = ss(0, 0.07, harm).mul(ss(wide, wide.mul(0.35), harm)).mul(ss(-0.55, 0.5, torn).mul(0.75).add(0.25));
-        g.addAssign(C.mul(rimLine.mul(0.7).add(harm.greaterThan(0).select(exp(harm.mul(-1.7)).mul(0.1), float(0)))));
-        const a = S.w.mul(n.mul(0.18).add(0.95)).mul(ss(0, 0.55, d)).mul(M).min(0.8);
-        out.assign(vec4(S.xyz.mul(a).add(capHDR(g, 0.7).mul(max(addGain as N, 0.5)).mul(M)), a));
+        // a mark that does no harm thins out softly instead
+        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.86);
+        out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;
     })();
