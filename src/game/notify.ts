@@ -88,6 +88,9 @@ export class Notifier {
     this.shown++;
   }
 
+  /** what it said is no longer so */
+  drop(key: string) { if (this.visible.some((v) => v.key === key)) this.visible = this.visible.filter((v) => v.key !== key); }
+
   clear() { this.visible = []; this.queue = []; this.keyShown.clear(); this.lastShown = -1e9; this.at = 0; }
 }
 

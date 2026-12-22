@@ -69,7 +69,25 @@ export class Inspector {
       e.preventDefault();
       this.act(b.dataset.ia!, b.dataset.arg ?? '');
     });
-    this.el.addEventListener('click', (e) => e.stopPropagation());
+    this.el.addEventListener('click', (e) => { // no pointer: Enter or Space on a button
+      e.stopPropagation();
+      const b = e.detail ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-ia]');
+      if (b) this.act(b.dataset.ia!, b.dataset.arg ?? '');
+    });
+    this.el.addEventListener('keydown', (e) => { if (['Enter', ' ', 'Tab'].includes(e.key) && (e.target as HTMLElement).matches(':focus-visible')) e.stopPropagation(); });
+  }
+
+  /** the keyboard goes into the window; false when it is there already */
+  enter(): boolean {
+    if (this.el.contains(document.activeElement)) return false;
+    this.el.querySelector<HTMLElement>('.insp-tabs [data-ia]')?.focus({ focusVisible: true } as FocusOptions);
+    return true;
+  }
+  /** a redraw keeps the keyboard on the button it was on */
+  private redraw(el: HTMLElement, html: string) {
+    const was = document.activeElement as HTMLElement | null, at = was && el.contains(was) ? was.dataset : null;
+    el.innerHTML = html;
+    if (at?.ia) (el.querySelector<HTMLElement>(`[data-ia="${at.ia}"]${at.arg ? `[data-arg="${CSS.escape(at.arg)}"]` : ''}:not(:disabled)`) ?? el.querySelector<HTMLElement>('[data-ia]'))?.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
   }
 
   get open() { return this.idx >= 0; }
@@ -96,6 +114,7 @@ export class Inspector {
   close(resume = true) {
     if (this.idx < 0) return;
     this.idx = -1; this.serial = 0; this.follow = false;
+    if (this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     this.w.inspect(-1);
     if (this.weFroze) { if (resume) this.game.paused = false; this.weFroze = false; }
     this.el.classList.remove('open');
@@ -201,7 +220,7 @@ export class Inspector {
     const key = `${this.serial}|${this.fallen}|${alive ? w.eAffix[i] : 0}|${pauseSetting(this.game)}|${this.follow}|${this.tab}`;
     if (key !== this.headKey) {
       this.headKey = key;
-      this.el.innerHTML = this.skeleton(d.kind, alive ? w.eAffix[i] : 0);
+      this.redraw(this.el, this.skeleton(d.kind, alive ? w.eAffix[i] : 0));
       this.nodes = {};
       this.el.querySelectorAll<HTMLElement>('[data-n]').forEach((n) => { this.nodes[n.dataset.n!] = n; });
       this.bodyHTML = '';
@@ -238,7 +257,7 @@ export class Inspector {
       if (ph && N.phase) N.phase.innerHTML = `Phase ${ph.phase + 1}/3 · <b>${ph.names[ph.phase]}</b>${ph.next !== null ? ` · ${ph.names[ph.phase + 1]} at ${pct(ph.next)}` : ' · final'}`;
     }
     const body = this.bodyFor(alive);
-    if (body !== this.bodyHTML) { this.bodyHTML = body; N.body.innerHTML = body; }
+    if (body !== this.bodyHTML) { this.bodyHTML = body; this.redraw(N.body, body); }
   }
 
   private skeleton(kind: EnemyKind, affix: number) {

@@ -457,11 +457,11 @@ export class App {
       if (this.ui.campaignKey(k)) { this.rig.keys.delete(k); return; }
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { this.ui.back(); this.ui.render(); } return; }
       if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }
+      if (this.ui.menuOpen && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // nothing behind the menu hears a key
       if (g.run.phase === 'draft' && g.run.draft && !this.ui.report.holds && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
-      if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
-      if (this.ui.menuOpen && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
+      if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { if (ph === 'draft') this.ui.toggleMenu(); else { st.forge = null; st.screen = 'menu'; g.paused = true; } this.ui.render(); } return; }
       if (this.ui.stone && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       if (st.forge && k !== 'f' && k !== 'escape') { if (this.ui.forgeKey(k)) e.preventDefault(); return; }
       const o = handKey(g, st, k);
@@ -471,6 +471,7 @@ export class App {
       else if (k === 'tab' && (g.fresh || runeState.satchel || st.selected !== null)) { if (this.ui.focusPanel()) e.preventDefault(); return; } // walk the open panel's buttons
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
+      else if (k === 'enter' && this.inspector.open && this.inspector.enter()) { e.preventDefault(); return; } // into the enemy's window; Tab and Enter go on from there
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
       else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }

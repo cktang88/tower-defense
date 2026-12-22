@@ -131,20 +131,20 @@ export function cardFitHTML(g: Game, key: string): string {
 /** returns true when the click was ours */
 export function runeAct(g: Game, act: string, arg: string, selected: number | null): boolean {
   const s = runeState;
-  const put = (t: Tower, f: Fit) => { s.undo = applyFit(g, t, f) ?? s.undo; g.world.events.push({ t: 'levelup', towerId: t.id }); };
+  const put = (t: Tower, f: Fit) => { s.undo = applyFit(g, t, f) ?? s.undo; g.world.events.push({ t: 'levelup', towerId: t.id }); g.notifier.drop('runecost'); };
   switch (act) {
     case 'slot': s.slot = (arg && s.slot !== arg ? arg : null) as Slot | null; return true;
     case 'fitin': {
       const t = selected === null ? undefined : g.world.towerById(selected), [slot, key] = arg.split('|') as [Slot, string];
       const f = t && (key === 'none' ? takeOut(g, t, slot) : optionsFor(g, t, slot).find((x) => x.key === key));
-      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad'); return true; } put(t, f); s.slot = null; if (g.fresh === key) g.fresh = null; }
+      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad', undefined, 'runecost'); return true; } put(t, f); s.slot = null; if (g.fresh === key) g.fresh = null; }
       return true;
     }
     case 'fitto': {
       const t = g.world.towerById(Number(arg)); if (!t || !g.fresh) return true;
       const f = fitRune(g, t, g.fresh);
       if (f.why) g.toast(f.why, 'bad');
-      else if (g.world.gold < f.cost - f.back) g.toast(`It costs ${f.cost - f.back} gold`, 'bad');
+      else if (g.world.gold < f.cost - f.back) g.toast(`It costs ${f.cost - f.back} gold`, 'bad', undefined, 'runecost');
       else put(t, f);
       return true;
     }

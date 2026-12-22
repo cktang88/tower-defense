@@ -54,6 +54,7 @@
 
 /* keys, the run's log and the menu: one corner */
 #help { position: absolute; right: 10px; top: 9px; display: flex; gap: 2px; z-index: 7; }
+#help:has(.pop) { z-index: 55; } /* the open menu lies over the reward cards too */
 #help .pop { position: absolute; right: 0; top: 42px; width: 372px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; padding: 2px 8px; font-size: 16px; line-height: 1.3; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 
 /* ---------------------------------------------------------------- top-centre column under the ribbon */

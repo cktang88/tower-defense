@@ -192,6 +192,7 @@ export class UI {
     this.ring.id = 'coachring'; this.ring.className = 'hidden'; root.appendChild(this.ring);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
+    for (const ev of ['pointerdown', 'click', 'contextmenu']) window.addEventListener(ev, (e) => this.menuShield(e), true);
     root.addEventListener('click', (e) => {
       const b = document.activeElement; // a button clicked with the mouse lets go of the keyboard, or Space would press it again instead of pausing
       if (e.detail && b instanceof HTMLButtonElement && root.contains(b)) b.blur();
@@ -415,7 +416,8 @@ export class UI {
     this.set('say', said?.html ?? ''); this.show('say', !!said);
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
-    if (over || r.phase === 'draft') this.menu = null;
+    if (over) this.menu = null;
+    if (!g.fresh) g.notifier.drop('runecost'); // fitted or put away: its price is no longer news
     this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog" data-act="book" data-tip="bar:guide" aria-label="Field Guide">${icon('codex')}</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
     this.point(tip); // after the modal: it may point at something in the Forge
@@ -572,7 +574,7 @@ export class UI {
       case 'news-ok': this.readNews(); break;
       case 'news-use': this.useNews(); break;
       case 'pause': g.paused = !g.paused; break;
-      case 'speed': g.speed = Number(arg); g.paused = false; break;
+      case 'speed': g.speed = Number(arg); if (this.menu) this.wasPaused = false; else g.paused = false; break; // the open menu holds the battle
       case 'bp': this.tell(takeTower(g, st, Number(arg))); break;
       case 'nextspec': { const t = g.world.towerById(nextSpec(g, st.selected) ?? -1); if (t) { drop(st); st.selected = t.id; this.onGlide(t.x, t.z); } break; }
       case 'power': this.tell(takePower(g, st, arg as PowerId)); break;
@@ -622,7 +624,7 @@ export class UI {
 
   /** the Field Guide lies over whatever is on the screen and changes none of it */
   book!: Book;
-  guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); if (this.menu) this.toggleMenu(false); this.book.show(id); }
+  guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); this.book.show(id); }
   /** the page about a thing of the interface, if there is one */
   pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? tipPage(n.dataset.tip!) : undefined; }
   /** the screen a page was opened from: its close button and Esc go back there */
@@ -644,6 +646,17 @@ export class UI {
     if (open) { this.wasPaused = this.game.paused; this.game.paused = true; drop(this.state); } else this.game.paused = this.wasPaused;
   }
   get menuOpen() { return !!this.menu; }
+  /** with the corner menu open a press anywhere else closes it and does nothing more */
+  private closing = false;
+  private menuShield(e: Event) {
+    if (e.type === 'pointerdown') this.closing = false;
+    if (!this.closing) {
+      if (!this.menu || this.state.screen !== 'game' || this.book.open || (e.target as Element).closest?.('#help .pop')) return;
+      this.closing = true; this.toggleMenu(false); this.render();
+    }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === 'click') this.closing = false;
+  }
   /** camera buttons of the menu (main.ts) */
   onCam: (what: string) => void = () => {};
   private menuPopHTML(): string {

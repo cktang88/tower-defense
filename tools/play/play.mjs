@@ -186,8 +186,13 @@ await part('read the tower report', async () => {
   await press('[data-act="rp-run"], [data-act="rp-wave"]');
 });
 await part('leave at the reward cards and come back', async () => {
-  for (let i = 0; i < 3 && (await state()).screen === 'game'; i++) { await page.keyboard.press('Escape'); await frames(2); }
-  await press('[data-act="continue"]'); await ready(); await frames(4);
+  for (let i = 0; i < 3 && !(await has('.cmenu [data-act="tomenu"]')); i++) { await page.keyboard.press('Escape'); await frames(2); }
+  must((await state()).screen === 'game' && (await state()).phase === 'draft', 'Escape at the reward cards does not open the menu over them');
+  await page.mouse.click(...await run(() => { const b = document.querySelector('.rw-card').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })); await frames(2);
+  must((await state()).phase === 'draft' && !(await has('.cmenu')), 'A click beside the open menu takes a card');
+  await page.keyboard.press('Escape'); await press('.cmenu [data-act="book"]'); await page.keyboard.press('F1'); await frames(2);
+  must(await has('.cmenu') && await run(() => window.app.game.paused), 'The Field Guide does not lead back to the open menu');
+  await press('.cmenu [data-act="tomenu"]'); await press('[data-act="continue"]'); await ready(); await frames(4);
   must((await state()).phase === 'draft' && !(await run(() => window.app.ui.report.open)), 'A run that comes back opens an old report');
 });
 await part('win a rune', async () => {

@@ -49,3 +49,29 @@ test('Keystones come back when their tower is sold, and are kept or returned whe
   g.sellTower(t.id);
   assert.deepEqual([g.run.cores.k1, g.run.cores.k2, g.run.cores.k3], [1, 1, 1]);
 });
+test('sold, moved or absorbed at the very moment a wave begins or ends, the books stay straight', () => {
+  for (const what of ['sell', 'move', 'absorb'] as const) for (const when of ['begins', 'ends'] as const) for (const side of ['before', 'after'] as const) {
+    const { g, spots, t } = setup(), w = g.world, b = g.placeTower(g.run.blueprints[1], ...spots[1])!, name = `${what} just ${side} the wave ${when}`;
+    const act = () => {
+      const gold = w.gold, x = t.x, z = t.z;
+      if (what === 'sell') { const v = g.sellValue(t); g.sellTower(t.id); assert.equal(w.gold - gold, v, name); g.sellTower(t.id); assert.equal(w.gold - gold, v, `${name}, twice`); }
+      else if (what === 'move') { const may = g.run.phase === 'build', fee = g.moveCost(t); assert.equal(g.moveTower(t.id, ...spots[2]), may, name); assert.equal(gold - w.gold, may ? fee : 0, name); assert.equal(t.x !== x || t.z !== z, may, name); }
+      else { assert.equal(g.graft(t.id, b.id), true, name); assert.equal(g.graft(t.id, b.id), false, `${name}, twice`); }
+    };
+    if (when === 'begins') { if (side === 'before') act(); g.startWave(); if (side === 'after') act(); }
+    else {
+      g.startWave(); w.spawnQueue.length = 0; w.lives = w.maxLives = 1e6;
+      for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eHp[i] = 0.001;
+      if (side === 'before') act();
+      for (let k = 0; k < 9000 && g.run.phase === 'wave'; k++) { g.update(1 / 40); w.spawnQueue.length = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eHp[i] = 0.001; }
+      assert.notEqual(g.run.phase, 'wave', `${name}: the wave never ends`);
+      if (side === 'after') act();
+    }
+    for (let k = 0; k < 80; k++) g.update(1 / 40);
+    assert.equal(w.towers.length, what === 'move' ? 2 : 1, name); assert.ok(Number.isFinite(w.gold) && w.gold >= 0, name);
+  }
+});
+test('the price of a rune goes from the screen as soon as it no longer matters', () => {
+  const n = new Game().notifier;
+  n.push('It costs 105 gold', 'bad', 'feedback', 0, 'runecost'); assert.equal(n.pump(10).length, 1); n.drop('runecost'); assert.equal(n.pump(20).length, 0);
+});
