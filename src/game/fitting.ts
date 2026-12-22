@@ -1,0 +1,149 @@
+// Putting what you have won into towers that already stand, without the Forge: which runes and Keystones fit which tower,
+// the exact price (Game.reforge's), and what the change does to its damage. No DOM: the panel, the "Fit it now?" step
+// and the satchel (src/ui/runes.ts) draw it.
+import { ALL_ELEMENTS, ALL_MODS, ALL_WHAT, ALL_WHEN, DELIVERIES, MODS, type ElementId, type ModId, type Recipe, type TriggerWhat, type TriggerWhen } from '../sim/components';
+import { recipeCost } from '../sim/recipe';
+import { evolutionOf } from './run';
+import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
+import { inertReason, netStats, whenInertReason } from '../ui/forge-explain';
+import type { Tower } from '../sim/types';
+import type { Game } from './game';
+
+/** a place on a tower: modifier number i, the element, the bonus spell's two halves, or a Keystone socket */
+export type Slot = `mod:${number}` | 'element' | 'when' | 'what' | 'core';
+export interface Fit {
+  /** the part, 'mod:split', or 'none' to empty the slot; a Keystone is 'core:<id>' */
+  key: string;
+  recipe: Recipe | null;
+  /** gold it takes now, Game.reforge's own price; what comes back when the new recipe is cheaper */
+  cost: number; back: number;
+  /** damage a second after / before, and the same counting every foe a shot reaches */
+  dps: number; reach: number;
+  /** why it cannot go in; empty when it can */
+  why: string;
+  /** a full tower gives up this modifier for it */
+  out: ModId | null;
+  evolution: string | null;
+}
+
+export const slotsOf = (t: Tower) => Math.max(t.stats.slots, t.recipe.mods.length);
+const usable = (g: Game, key: string) => g.run.unlocked.has(key) && !g.run.banned.includes(key);
+
+/** what a tower would do with another recipe, through its own level, paths, Keystones and neighbours */
+function tryOn(g: Game, t: Tower, r: Recipe) {
+  const w = g.world, was = t.recipe, evo = t.evolution;
+  t.recipe = r; t.evolution = evolutionOf(r)?.name; w.recompile(t);
+  const s = t.stats;
+  t.recipe = was; t.evolution = evo; w.recompile(t);
+  return s;
+}
+const power = (r: Recipe, s: Tower['stats']) => { const n = netStats(r, () => s), hit = Number.isFinite(n.targets) ? Math.max(1, n.targets) : 12; return { dps: s.dps * (1 + (s.rampMax - 1) / 2), reach: s.dps * (1 + (s.rampMax - 1) / 2) * hit }; };
+
+export function price(from: Recipe, to: Recipe): { cost: number; back: number } {
+  const diff = recipeCost(to) - recipeCost(from);
+  return { cost: Math.max(0, diff) + 15, back: diff < 0 ? Math.round(-diff * 0.5) : 0 };
+}
+
+function weigh(g: Game, t: Tower, key: string, r: Recipe, out: ModId | null = null): Fit {
+  const a = power(t.recipe, t.stats), b = power(r, tryOn(g, t, r)), evo = evolutionOf(r);
+  return { key, recipe: r, ...price(t.recipe, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
+}
+const no = (key: string, why: string): Fit => ({ key, recipe: null, cost: 0, back: 0, dps: 1, reach: 1, why, out: null, evolution: null });
+/** more damage first; between equals, more foes hit; what does nothing or cannot go in, last */
+const score = (f: Fit) => (f.why ? -1e6 : (f.evolution ? 1 : 0) + Math.log2(Math.max(0.01, f.reach)) + 0.25 * Math.log2(Math.max(0.01, f.dps)));
+
+const bestOf = (fits: Fit[]) => fits.filter((f) => !f.why).sort((a, b) => score(b) - score(a))[0];
+
+/** one part in one named slot */
+export function fitInSlot(g: Game, t: Tower, slot: Slot, key: string): Fit {
+  const [cat, id] = key.split(':'), r = t.recipe, weapon = DELIVERIES[r.delivery].name;
+  if (slot === 'element') return r.element === id ? no(key, 'Already its element') : weigh(g, t, key, { ...r, element: id as ElementId });
+  if (slot === 'when' || slot === 'what') {
+    const n: Recipe = cat === 'when' ? { ...r, when: id as TriggerWhen } : { ...r, what: id as TriggerWhat };
+    if (cat === 'what' && r.when === 'none') return withTrigger(g, t, key, n);
+    if (cat === 'when' && id !== 'none' && r.when === 'none') { // a trigger needs a spell: take the best one owned
+      const best = bestOf(ALL_WHAT.filter((w) => usable(g, `what:${w}`)).map((w) => weigh(g, t, key, { ...n, what: w })));
+      if (!best) return no(key, 'Needs a spell rune to cast');
+      const inert = whenInertReason(best.recipe!); return inert ? no(key, `Does nothing on ${weapon}: ${inert}`) : best;
+    }
+    if (recipeCost(n) === recipeCost(r) && n.when === r.when && n.what === r.what) return no(key, 'Already in');
+    const inert = whenInertReason(n);
+    return inert ? no(key, `Does nothing on ${weapon}: ${inert}`) : weigh(g, t, key, n);
+  }
+  const i = Number(slot.split(':')[1]), mods = [...r.mods];
+  if (mods[i] === id) return no(key, 'Already here');
+  mods[Math.min(i, mods.length)] = id as ModId;
+  const n = { ...r, mods }, inert = inertReason(n, id as ModId);
+  return inert ? no(key, `Does nothing on ${weapon}: ${inert}`) : weigh(g, t, key, n, r.mods[i] ?? null);
+}
+function withTrigger(g: Game, t: Tower, key: string, n: Recipe): Fit {
+  const whens = ALL_WHEN.filter((w) => w !== 'none' && usable(g, `when:${w}`)).map((w) => ({ ...n, when: w })).filter((x) => !whenInertReason(x));
+  return bestOf(whens.map((x) => weigh(g, t, key, x))) ?? no(key, 'Needs a trigger rune first, such as On Kill');
+}
+
+/** everything you own for a slot, best first; what cannot go in comes last and says why */
+export function optionsFor(g: Game, t: Tower, slot: Slot): Fit[] {
+  if (slot === 'core') return Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]?.kind === 'socket').map((id) => fitRune(g, t, `core:${id}`)).sort((a, b) => score(b) - score(a));
+  const keys = slot === 'element' ? ALL_ELEMENTS.map((e) => `element:${e}`)
+    : slot === 'when' ? ALL_WHEN.filter((w) => w !== 'none').map((w) => `when:${w}`) : slot === 'what' ? ALL_WHAT.map((w) => `what:${w}`) : ALL_MODS.map((m) => `mod:${m}`);
+  return keys.filter((k) => usable(g, k)).map((k) => fitInSlot(g, t, slot, k)).filter((f) => !f.why.startsWith('Already')).sort((a, b) => score(b) - score(a));
+}
+
+/** emptying a filled slot */
+export function takeOut(g: Game, t: Tower, slot: Slot): Fit | null {
+  const r = t.recipe;
+  if (slot === 'when' || slot === 'what') return r.when === 'none' ? null : weigh(g, t, 'none', { ...r, when: 'none' });
+  if (!slot.startsWith('mod')) return null;
+  const i = Number(slot.split(':')[1]);
+  return i < r.mods.length ? weigh(g, t, 'none', { ...r, mods: r.mods.filter((_, k) => k !== i) }, r.mods[i]) : null;
+}
+
+/** the best way to put a rune or Keystone into a tower: an empty slot if there is one, else in place of the least useful modifier */
+export function fitRune(g: Game, t: Tower, key: string): Fit {
+  const [cat, id] = key.split(':'), r = t.recipe;
+  if (cat === 'core') {
+    const k = CORE_BY_ID[id];
+    if (!k || !(g.run.cores[id] > 0)) return no(key, 'None left');
+    if ((t.cores?.length ?? 0) >= CORE_SLOTS) return no(key, 'Both its Keystone sockets are full');
+    if (k.fits && !k.fits(r)) return no(key, k.fitsText ?? 'Does not fit this tower');
+    return { ...no(key, ''), recipe: null };
+  }
+  if (cat === 'delivery') return no(key, 'A weapon is for new towers: put it in a blueprint');
+  if (cat === 'element') return fitInSlot(g, t, 'element', key);
+  if (cat === 'when' || cat === 'what') return fitInSlot(g, t, cat, key);
+  if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t)) return no(key, 'Already in, and its slots are full');
+  if (r.mods.length < slotsOf(t)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
+  const swaps = r.mods.map((_, i) => fitInSlot(g, t, `mod:${i}`, key));
+  return bestOf(swaps) ?? swaps[0];
+}
+
+/** every tower that could take it, best first */
+export function towersFor(g: Game, key: string): { t: Tower; fit: Fit }[] {
+  return g.world.towers.map((t) => ({ t, fit: fitRune(g, t, key) })).filter((x) => !x.fit.why).sort((a, b) => score(b.fit) - score(a.fit));
+}
+/** towers with this rune in them now */
+export function usersOf(g: Game, key: string): number {
+  const [cat, id] = key.split(':');
+  return g.world.towers.filter((t) => { const r = t.recipe; return cat === 'mod' ? r.mods.includes(id as ModId) : cat === 'element' ? r.element === id || r.element2 === id : cat === 'delivery' ? r.delivery === id : cat === 'when' ? r.when === id : cat === 'what' ? r.when !== 'none' && r.what === id : (t.cores ?? []).includes(id); }).length;
+}
+
+export interface Undo { id: number; wave: number; recipe: Recipe; paid: number; invested: number; link: number; targetMode: Tower['targetMode']; label: string }
+/** pay and fit. Hands back what undoes it, or null when it did not happen. */
+export function applyFit(g: Game, t: Tower, f: Fit): Undo | null {
+  if (f.why) return null;
+  if (f.key.startsWith('core:')) { g.socketCore(t.id, f.key.slice(5)); return null; } // Keystones are free and stay in
+  const gold = g.world.gold, u = { id: t.id, wave: g.run.wave, recipe: t.recipe, invested: g.invested(t), link: t.link ?? -1, targetMode: t.targetMode };
+  if (!f.recipe || !g.reforge(t.id, f.recipe)) return null;
+  t.targetMode = u.targetMode; // who it aims at is its own business
+  return { ...u, paid: gold - g.world.gold, label: f.key };
+}
+/** take the last change back for the full price, while the same build phase lasts */
+export function undoFit(g: Game, u: Undo): boolean {
+  const t = g.world.towerById(u.id);
+  if (!t || g.run.phase !== 'build' || g.run.wave !== u.wave) return false;
+  g.world.gold += u.paid; t.recipe = u.recipe; t.targetMode = u.targetMode;
+  (t as Tower & { invested?: number }).invested = u.invested; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
+  g.world.pruneRoutes(); g.world.recompileAll(); g.emit();
+  return true;
+}
+export const modName = (m: ModId) => MODS[m].name;

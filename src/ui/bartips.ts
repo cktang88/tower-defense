@@ -22,6 +22,7 @@ const TOP: Record<string, BarTip> = {
   chronicle: { ico: 'codex', name: 'Chronicle', what: 'Shows what has happened in this run.' },
   menu: { ico: 'menu', name: 'Menu', key: 'Esc', what: 'Pauses, saves and returns to the title screen.' },
   forge: { ico: 'forge', name: 'Forge', key: 'F', what: 'Change how the towers in these slots work.', when: 'Best between waves, after you win a new rune.' },
+  runes: { ico: 'greed', name: 'Runes', key: 'I', what: 'Every rune you own, and which towers use it.', when: 'Pick one, then click a tower to put it in. A rune is never used up.' },
   start: { ico: 'begin', name: 'Begin wave', key: 'Enter', what: 'Lets the next wave of enemies march.', when: 'Build first: there is no hurry.' },
   early: { ico: 'early', name: 'Call next wave', what: 'Starts the next wave now, and pays you extra gold for it.', when: 'Only when your towers are holding easily.' },
   wavetab: { ico: 'skull', name: 'This wave', what: 'Shows or hides who is coming, and on which road.' },

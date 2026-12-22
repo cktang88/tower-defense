@@ -1,5 +1,5 @@
 import { reloadTo } from '../build';
-import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, type Hand, type Outcome } from '../game/hand';
+import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
@@ -8,7 +8,8 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, socketsHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
+import { cardFitHTML, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -89,9 +90,9 @@ export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
   private keysOpen = false;
+  private slotOf: number | null = null;
   /** during a battle the war council folds to one line */
   private waveOpen = false;
-  private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
@@ -121,7 +122,7 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
     const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts'];
     const stack = document.createElement('div');
@@ -130,7 +131,7 @@ export class UI {
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
-      if (['blueprints', 'towerpanel'].includes(id)) el.className = 'panel';
+      if (['blueprints', 'towerpanel', 'fit', 'satchel'].includes(id)) el.className = 'panel';
       if (id === 'wavepanel') el.className = 'panel parch';
       if (id === 'tip') el.className = 'panel tip hidden';
       if (id === 'bossbar') el.className = 'hidden';
@@ -205,12 +206,13 @@ export class UI {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
-    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help']) this.show(id, inGame && !(over && id !== 'topbar'));
+    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
     const fell = tidy(g, this.state, !!this.state.forge);
     this.tell(fell);
+    if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; runeState.slot = null; } // an open slot belongs to its tower
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
@@ -244,7 +246,14 @@ export class UI {
         ${towerPic(b)}<span class="key">${i + 1}</span><span class="el">${icon('e-' + b.element)}</span>${air.level === 'yes' ? '' : `<span class="noair">${airIcon(air.level)}</span>`}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
     this.setLive('blueprints', `<div class="purse" data-tip="bar:purse">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
-      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>`, bpVals);
+      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>
+      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`, bpVals);
+
+    // ---------------- runes: where a won one goes, and the satchel
+    const free = this.state.forge === null && !holding(this.state);
+    this.set('fit', free && !runeState.satchel ? trayHTML(g) : '');
+    this.set('satchel', free && runeState.satchel ? satchelHTML(g) : '');
+    this.fits = free && this.state.screen === 'game' ? markedTowers(g) : null;
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -262,6 +271,7 @@ export class UI {
         };
         const act = (id: string, ico: string, name: string, foot: string, tip: string, on = false, off = false) => `<button class="tp-act ${on ? 'on' : ''} ${off ? 'disabled' : ''}" data-act="${id}" title="${esc(tip)}">${icon(ico)}<b>${esc(name)}</b><small>${foot}</small></button>`;
         const heat = s.spinup && (t.vent ?? 0) > 0 ? 100 : Math.max(t.heat, s.spinup ? t.spinHeat ?? 0 : 0), coin = (n: number) => `<i class="coin"></i>${n}`;
+        const xpRow = `<span>Level up</span><i style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)};--bc:#8f9cff" title="Experience to the next level"></i><b>${t.level >= 10 ? 'top' : `${Math.floor(t.xp)}/${need}`}</b>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
         this.set('towerpanel', `<h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
           ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
@@ -270,20 +280,20 @@ export class UI {
             ${bar('Damage', '#ff8a4a', (x) => x.damage, (v) => Math.log10(1 + v) / 3.5, fmt(s.damage))}
             ${bar('Speed', '#6fd6ff', (x) => x.rate, (v) => Math.sqrt(v / 25), `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`)}
             ${bar('Range', '#9bea72', (x) => x.range, (v) => (v * reach / s.range) / 45, `${reach.toFixed(0)} m`)}
-            <span class="tp-dps">Damage a second <b>${dpsText(s)}</b></span></div>`}</div>
-          <div class="tp-gauges"><div title="Experience to the next level"><span>${t.level >= 10 ? 'Top level' : `XP <b>${Math.floor(t.xp)}/${need}</b>`}</span><div class="bar xpbar"><div style="width:${t.level >= 10 ? 100 : Math.min(100, (t.xp / need) * 100)}%"></div></div></div>
-            ${prism ? '' : `<div title="At 100% it overheats and stops"><span>Heat <b>${Math.round(heat)}%</b></span><div class="bar heatbar"><div style="width:${heat}%"></div></div></div>`}</div>
+            ${xpRow}<span>Heat</span><i class="${heat > 80 ? 'hot' : ''}" style="--v:${(heat / 100).toFixed(2)};--bc:#ff6a3a" title="At 100% it overheats and stops"></i><b>${Math.round(heat)}%</b></div>`}</div>
+          ${prism ? `<div class="tp-bars" style="margin-top:5px">${xpRow}</div>` : ''}
           ${t.disabled > 0 ? bad('warning', `Overheated: silent for ${t.disabled.toFixed(0)}s`) : s.spinup && (t.vent ?? 0) > 0 ? bad('warning', 'Venting: its barrels are cooling') : ''}
           ${t.wrecked ? bad('wrecked', 'Wrecked: silent until the golems rebuild it after this wave') : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="tp-gauges"><div><span>Structure <b>${Math.ceil(t.hp)}/${t.maxHp}</b></span><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div></div></div>` : ''}
           ${t.blindT !== undefined && w.time - t.blindT < 1 ? bad('warning', `Holding fire: censer smoke hides foes beyond ${VERB.fogSight} m`) : t.murkT !== undefined && w.time - t.murkT < 1 ? bad('warning', 'Searching through censer smoke: fires much slower') : ''}
-          <div class="tp-body">
+          ${socketRowHTML(g, t)}
+          <div class="tp-body">${pickerHTML(g, t) ?? `
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
           ${routeHTML(g, t, this.state.routing === t.id)}
-          ${prism ? '' : `<div class="tp-facts"><span>Kills <b>${fmt(t.kills)}</b></span><span>Dealt <b>${fmt(t.damageDealt)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
+          ${prism ? '' : `<div class="tp-facts"><span>Damage a second <b>${dpsText(s)}</b></span><span>Kills <b>${fmt(t.kills)}</b></span><span>Dealt <b>${fmt(t.damageDealt)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
           ${t.mutation ? `<div class="recipe-line"><b>${icon('mutation')} ${esc(t.mutation)}</b></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}
-          ${this.coreHTML(t)}</div>
+`}</div>
           <div class="tp-acts">${this.state.grafting === t.id ? '<div class="recipe-line"><b>Click another tower to fuse it into this one…</b></div>' : ''}
             <div class="row"><button class="btn primary ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U)">${t.level >= 10 ? 'Top level' : `Upgrade <i class="coin"></i>${g.levelCost(t)}`}</button>
             <button class="btn small sell" data-act="sell">Sell ${coin(Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8)))}</button></div>
@@ -462,6 +472,7 @@ export class UI {
       <ul style="line-height:1.6">
         <li><b>Blueprints</b> (left) are tower recipes. Pick one and click open ground to build. Higher ground = more range (+3%/m).</li>
         <li><b>Arcane Forge (F)</b>: combine a <b>Delivery</b> (gatling, siege orb, beam, tesla, pulse, mines, familiars, meteor), an <b>Element</b>, <b>Modifiers</b> (split, chain, orbit, return, vortex…) and a <b>Trigger</b> that fires a <b>Bonus Cast</b>. Nothing is balanced. Break the game.</li>
+        <li><b>Runes</b> you win are yours for the whole run: put each in as many towers as you like. Right after a win, click a glowing tower. Later, click a socket on any tower, or open your satchel (<b>I</b>).</li>
         <li>Certain combinations are <b>Evolutions</b> (e.g. Stormgun, Cluster Sun, Event Horizon, Lighthouse of Ruin) that gain +25% damage and a codex entry.</li>
         <li><b>Prism Lens</b>: it never fires. Guns routed into it shoot at the crystal, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
@@ -530,7 +541,7 @@ export class UI {
         const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${esc(e.name)}</b>`).join(' / ')}</div>` : '';
         return { ...base, tier: p.rarity as Tier, type: `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: cat === 'delivery' ? towerPic({ delivery: id, element: r.blueprints[0]?.element ?? 'fire' }) : partIcon(c.id), fly: '#blueprints',
           accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: p.cost ? `${p.cost} gold per tower` : undefined,
-          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: airTag(partAir(cat, id, r.blueprints[0])) + extra };
+          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
       if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#blueprints .purse' };
@@ -744,7 +755,7 @@ export class UI {
     const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
     if (!el) return;
     const act = el.dataset.act!, arg = el.dataset.arg ?? '';
-    const g = this.game, st = this.state;
+    const g = this.game, st = this.state, r0 = g.run?.blueprints ?? [];
     e.stopPropagation();
     switch (act) {
       case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
@@ -796,7 +807,15 @@ export class UI {
       case 'endless': g.continueEndless(); break;
       case 'forge-close': st.forge = null; break;
       case 'chronicle': this.keysOpen = false; // falls through: one of the two pages is open at a time
-      default: handleMetaAct(g, act, arg); break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
+      case 'fitbp': { // the rune goes into a new-tower recipe: open the Forge with it already seated
+        const key = g.fresh; g.fresh = null; if (!key) break;
+        const i = Math.max(0, r0.findIndex((b) => g.compile(b).slots > b.mods.length)), [c, id] = key.split(':');
+        this.openForge({ kind: 'blueprint', index: st.placing ?? i });
+        const n = this.previewRecipe(st.forge!.recipe, `${c}:${id}`); if (n) st.forge!.recipe = n;
+        st.forge!.tab = c === 'when' || c === 'what' ? 'trigger' : c as ForgeTab;
+        break;
+      }
+      default: if (!runeAct(g, act, arg, st.selected)) handleMetaAct(g, act, arg); else if (act === 'take' || act === 'satchel') { st.placing = null; if (act === 'take') st.selected = null; } break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-tab': st.forge!.tab = arg as ForgeTab; st.forge!.preview = null; break;
       case 'forge-target': st.forge!.recipe.target = arg as TargetMode; break;
       case 'pick': {
@@ -855,6 +874,13 @@ export class UI {
       n?.animate?.([0, -5, 5, -3, 3, 0].map((x) => ({ translate: `${x}px 0` })), 260);
       this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, 2600);
     }
+  }
+
+  /** Tab, from the battlefield into whatever panel is open; false when the focus is already in the interface */
+  focusPanel(): boolean {
+    if (this.root.contains(document.activeElement)) return false;
+    for (const id of ['satchel', 'fit', 'towerpanel']) { const b = this.els[id].querySelector<HTMLElement>('.pk:not(:disabled), .ft:not(:disabled), .st, button:not(.close)'); if (b && this.els[id].offsetParent !== null) { b.focus({ focusVisible: true } as FocusOptions); return true; } }
+    return false;
   }
 
   /** interface size setting: scales every HUD panel and modal */

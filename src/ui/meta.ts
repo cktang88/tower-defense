@@ -3,8 +3,7 @@
 // String rendering with data-act clicks, like ui.ts; ui.ts only hooks these in.
 import './meta.css';
 import type { Game } from '../game/game';
-import type { Tower } from '../sim/types';
-import { CORES, CORE_BY_ID, CORE_SLOTS, type Core } from '../sim/cores';
+import { CORES, CORE_BY_ID, type Core } from '../sim/cores';
 import { RELIC_BY_ID, partInfo, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
 import {
   prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, GOALS, LORE, heatOf, HEAT_ESSENCE, keepsakeSlots,
@@ -36,7 +35,7 @@ export function noticeChipsHTML(g: Game): string {
   const ksN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
   const offer = r.keystoneOffer ? `<span class="chip pulse remind" style="color:#ffcf5a" title="A Keystone choice is waiting">${icon('core')} Keystone: choose one</span>`
     : r.keystoneFinds > 0 ? `<span class="chip remind" style="color:#ffcf5a" title="You will choose after the wave">${icon('core')} ${r.keystoneFinds} Keystone${r.keystoneFinds > 1 ? 's' : ''} found</span>` : '';
-  const sock = ksN ? `<span class="chip remind" style="color:#ffcf5a" title="Select a tower to socket it">${icon('core')} ${ksN} to socket</span>` : '';
+  const sock = ksN ? `<button class="chip remind" style="color:#ffcf5a" data-act="satchel" title="Open your satchel to socket them">${icon('core')} ${ksN} to socket</button>` : '';
   const laws = r.laws.length ? `<span class="chip" style="color:#ffb3f7" data-tip="laws:">${icon('r-recursion')} ${r.laws.length} Law${r.laws.length > 1 ? 's' : ''}</span>` : '';
   const rel = r.relics.length ? `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relics:">${icon('r-' + r.relics[r.relics.length - 1])} ${r.relics.length} relic${r.relics.length > 1 ? 's' : ''}</span>` : '';
   return offer + sock + laws + rel;
@@ -58,20 +57,6 @@ export function keystoneModalHTML(g: Game): string {
     <p class="lore" style="text-align:center">Torn from a champion as it fell. Choose one: <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run.${more}</p>
     ${rewardCardsHTML(cards, `k${r.wave}:${r.keystoneFinds}:${r.keystoneOffer.join(',')}`)}
     <div class="btnrow" style="justify-content:center"><button class="btn" data-act="keystone" data-arg="-1">${icon('essence')} Melt it for 6 Essence</button></div></div>`;
-}
-
-/** the two Keystone sockets in the tower panel, with the satchel to socket from */
-export function socketsHTML(g: Game, t: Tower): string {
-  const r = g.run;
-  const have = (t.cores ?? []).map((id) => CORE_BY_ID[id]).filter(Boolean);
-  const slots = Array.from({ length: CORE_SLOTS }, (_, k) => have[k]
-    ? `<span class="core-slot full" data-tip="ks:${have[k].id}">${icon(have[k].ico)}</span>`
-    : '<span class="core-slot" title="Empty Keystone socket"></span>').join('');
-  const inv = have.length < CORE_SLOTS ? CORES.filter((c) => c.kind === 'socket' && (r.cores[c.id] ?? 0) > 0).map((c) => {
-    const ok = !c.fits || c.fits(t.recipe);
-    return `<button class="core-btn ${ok ? '' : 'disabled'}" data-act="core" data-arg="${c.id}" style="color:${c.color}" data-tip="ks:${c.id}">${icon(c.ico)}<small>×${r.cores[c.id]}</small></button>`;
-  }).join('') : '';
-  return `<div class="cores"><span class="lbl">Keystones</span>${slots}${inv ? `<span class="lbl">socket:</span>${inv}` : ''}</div>`;
 }
 
 // ================================================================================== tooltips

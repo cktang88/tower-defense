@@ -1,0 +1,98 @@
+// A won rune goes straight into a tower that already stands: right price, right recipe, honest comparison, undo.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const store: Record<string, string> = {};
+(globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+(globalThis as any).localStorage.clear ??= () => { for (const k of Object.keys(store)) delete store[k]; };
+const { Game } = await import('../src/game/game');
+const F = await import('../src/game/fitting');
+const { MODS } = await import('../src/sim/components');
+const { compileRecipe, recipeCost } = await import('../src/sim/recipe');
+
+function withTower(recipe: Record<string, unknown> = {}) {
+  const g = new Game(); g.newRun(11); g.world.gold = 2000;
+  const r = { delivery: 'bolt', element: 'fire', mods: ['pierce'], when: 'none', what: 'nova', ...recipe } as any;
+  for (let x = -40; x < 40; x += 3) for (let z = -40; z < 40; z += 3) if (g.canPlace(x, z)) { const t = g.placeTower(r, x, z); if (t) { g.world.gold = 1000; return { g, t }; } }
+  throw new Error('no ground');
+}
+
+test('win a rune, click a tower: two clicks, the shown price is taken and the recipe changes', () => {
+  const { g, t } = withTower();
+  g.run.unlocked.delete('mod:explosive'); g.run.phase = 'draft'; g.run.draft = [{ kind: 'part', id: 'mod:explosive' }] as any;
+  g.chooseDraft(0); // click 1: the card
+  assert.equal(g.fresh, 'mod:explosive', 'the game remembers what was just won, so the UI can offer to fit it');
+  const [best] = F.towersFor(g, g.fresh!);
+  assert.equal(best.t, t);
+  assert.equal(best.fit.cost, MODS.explosive.cost + 15);
+  F.applyFit(g, best.t, best.fit); // click 2: the tower
+  assert.deepEqual(t.recipe.mods, ['pierce', 'explosive']);
+  assert.equal(g.world.gold, 1000 - MODS.explosive.cost - 15);
+});
+
+test('the sockets: fill the empty one, swap a filled one, take one out; each at the price it showed', () => {
+  const { g, t } = withTower();
+  g.run.unlocked.add('mod:rapid'); g.run.unlocked.add('mod:multishot');
+  const go = (f: any) => { const gold = g.world.gold; assert.ok(F.applyFit(g, t, f)); assert.equal(g.world.gold, gold - f.cost + f.back); };
+  assert.equal(F.slotsOf(t), t.stats.slots);
+  go(F.optionsFor(g, t, 'mod:1').find((f) => f.key === 'mod:rapid')); assert.deepEqual(t.recipe.mods, ['pierce', 'rapid']);
+  go(F.fitInSlot(g, t, 'mod:0', 'mod:multishot')); assert.deepEqual(t.recipe.mods, ['multishot', 'rapid']);
+  go(F.takeOut(g, t, 'mod:0')); assert.deepEqual(t.recipe.mods, ['rapid']);
+});
+
+test('options are only what you own, best first, and what cannot go in says why', () => {
+  const { g, t } = withTower({ delivery: 'arc', mods: [] });
+  for (const m of ['rapid', 'pierce', 'explosive', 'homing', 'giant']) g.run.unlocked.add(`mod:${m}`);
+  const o = F.optionsFor(g, t, 'mod:0');
+  assert.ok(o.every((f) => g.run.unlocked.has(f.key)));
+  assert.ok(o.some((f) => f.why), 'something has no effect on a Tesla Coil');
+  assert.ok(o.findIndex((f) => f.why) >= o.filter((f) => !f.why).length, 'those come last');
+  const full = F.optionsFor(g, t, 'mod:0').filter((f) => !f.why);
+  assert.ok(full[0].reach >= full[full.length - 1].reach);
+});
+
+test('trying a rune on changes nothing, and the promised damage is what you get', () => {
+  const { g, t } = withTower();
+  g.run.unlocked.add('mod:rapid');
+  const before = JSON.stringify([t.recipe, t.stats, g.world.gold]), f = F.fitRune(g, t, 'mod:rapid');
+  assert.equal(JSON.stringify([t.recipe, t.stats, g.world.gold]), before);
+  const dps = t.stats.dps; F.applyFit(g, t, f);
+  assert.ok(Math.abs(t.stats.dps / dps - f.dps) < 1e-6);
+});
+
+test('a rune that makes the tower weaker is known to', () => {
+  const { g, t } = withTower(); g.run.unlocked.add('mod:resonator');
+  assert.ok(F.fitRune(g, t, 'mod:resonator').dps < 0.99);
+});
+
+test('a full tower gives up the modifier that costs it least', () => {
+  const { g, t } = withTower({ mods: ['pierce', 'homing', 'rapid'] });
+  assert.equal(t.stats.slots, compileRecipe(t.recipe, 1, g.world.bonuses).slots);
+  g.run.unlocked.add('mod:multishot');
+  const f = F.fitRune(g, t, 'mod:multishot');
+  assert.ok(f.out && f.recipe!.mods.length === 3 && !f.recipe!.mods.includes(f.out));
+});
+
+test('a bonus spell needs both halves, and says so', () => {
+  const { g, t } = withTower();
+  for (const k of [...g.run.unlocked]) if (k.startsWith('when:') || k.startsWith('what:')) g.run.unlocked.delete(k);
+  g.run.unlocked.add('what:meteor');
+  assert.match(F.fitRune(g, t, 'what:meteor').why, /trigger/);
+  g.run.unlocked.add('when:kill');
+  assert.equal(F.fitRune(g, t, 'what:meteor').recipe!.when, 'kill');
+});
+
+test('undo gives everything back while the build phase lasts, not after', () => {
+  const { g, t } = withTower(); g.run.unlocked.add('mod:rapid');
+  const was = recipeCost(t.recipe), u = F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!;
+  assert.ok(F.undoFit(g, u)); assert.equal(g.world.gold, 1000); assert.equal(recipeCost(t.recipe), was); assert.equal(g.invested(t), was);
+  const v = F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!; g.startWave();
+  assert.equal(F.undoFit(g, v), false);
+});
+
+test('Keystones take the same road: only towers they fit, never one with both sockets full', () => {
+  const { g, t } = withTower(); g.run.cores = { overdrive: 3 } as any;
+  assert.equal(F.towersFor(g, 'core:overdrive').length, 1);
+  F.applyFit(g, t, F.fitRune(g, t, 'core:overdrive')); F.applyFit(g, t, F.fitRune(g, t, 'core:overdrive'));
+  assert.equal(t.cores!.length, 2); assert.match(F.fitRune(g, t, 'core:overdrive').why, /full/);
+});

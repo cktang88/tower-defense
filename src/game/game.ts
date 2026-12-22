@@ -20,8 +20,7 @@ import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_LAST, METEORS, TEMPEST
 import {
   RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
-  ascensionDiff, ASCENSIONS, MAX_ASCENSION,
-} from './run';
+  ascensionDiff, ASCENSIONS, MAX_ASCENSION, partInfo } from './run';
 
 export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
 
@@ -120,7 +119,7 @@ export class Game {
   }
 
   newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
-    this.notifier.clear();
+    this.notifier.clear(); this.fresh = null; this.unseen.clear();
     const pm = prog(this.meta);
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
     this.biome = 'barrows';
@@ -204,6 +203,7 @@ export class Game {
 
   // ------------------------------------------------------------------ waves
   startWave() {
+    this.fresh = null; // the offer to fit a rune does not follow you into battle; the satchel does
     const r = this.run;
     if (r.phase !== 'build' && r.phase !== 'wave') return;
     // the pre-wave state is the save point: quitting mid-wave replays this wave rather than skipping it
@@ -360,12 +360,16 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ drafts
+  /** the rune or Keystone just won, offered to the towers that stand ("Fit it now?"); null once fitted or put off */
+  fresh: string | null = null;
+  /** won this run and not looked at in the satchel yet */
+  unseen = new Set<string>();
   chooseDraft(i: number) {
     const r = this.run;
     const c = r.draft?.[i];
     if (!c) return;
     switch (c.kind) {
-      case 'part': r.unlocked.add(c.id); this.toast(`New rune: ${c.id.split(':')[1]}`, 'good', 0); break;
+      case 'part': r.unlocked.add(c.id); this.fresh = c.id; this.unseen.add(c.id); this.toast(`New rune: ${partInfo(c.id)?.name ?? c.id}`, 'good', 0); break;
       case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
       case 'gold': this.world.gold += c.amount; break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
@@ -930,7 +934,7 @@ export class Game {
     if (!ks) { r.essence += 6; this.toast('The Keystone melts into Essence', 'info', 0); }
     else {
       r.keystonesTaken++;
-      if (ks.kind === 'socket') { r.cores[id!] = (r.cores[id!] ?? 0) + 1; this.toast(`${ks.name}: select a tower to socket it`, 'good', 1, 'socket-hint'); }
+      if (ks.kind === 'socket') { r.cores[id!] = (r.cores[id!] ?? 0) + 1; this.fresh = `core:${id}`; this.unseen.add(this.fresh); }
       else {
         r.laws.push(ks.id);
         w.laws = [...r.laws];

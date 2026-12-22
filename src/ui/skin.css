@@ -69,4 +69,5 @@
   --stone-hover: image-set(url("/assets/ui/stone-hover.webp") 1x, url("/assets/ui/stone-hover@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
   --stone-sel: image-set(url("/assets/ui/stone-sel.webp") 1x, url("/assets/ui/stone-sel@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
   --forge-stage: image-set(url("/assets/ui/forge-stage.webp") 1x, url("/assets/ui/forge-stage@2x.webp") 2x);
+  --art-title: image-set(url("/assets/ui/art-title.webp") 1x, url("/assets/ui/art-title@2x.webp") 2x); --art-defeat: image-set(url("/assets/ui/art-defeat.webp") 1x, url("/assets/ui/art-defeat@2x.webp") 2x); --art-victory: image-set(url("/assets/ui/art-victory.webp") 1x, url("/assets/ui/art-victory@2x.webp") 2x);
 }

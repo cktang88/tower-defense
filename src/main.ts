@@ -7,6 +7,8 @@ import "./ui/camera.css";
 import "./ui/routes.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
+import { fitRune } from './game/fitting';
+import { hoverFit, runeAct, runeState } from './ui/runes';
 import { createEngine, type Engine } from './render/engine';
 import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
@@ -439,10 +441,12 @@ export class App {
       const o = handKey(g, st, k);
       if (o) this.ui.tell(o);
       else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
+      else if (k === 'i') { drop(st); runeAct(g, 'satchel', '', null); }
+      else if (k === 'tab' && (g.fresh || runeState.satchel || st.selected !== null)) { if (this.ui.focusPanel()) e.preventDefault(); return; } // walk the open panel's buttons
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
-      else if (k === 'escape') { if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'escape') { if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
@@ -484,7 +488,11 @@ export class App {
 
   cancel() {
     const st = this.ui.state;
-    if (holding(st)) drop(st); else st.selected = null; // one step at a time: first what is in hand, then the tower
+    if (holding(st)) drop(st); // one step at a time: first what is in hand, then the open slot, the runes, the tower
+    else if (runeState.slot) runeState.slot = null;
+    else if (runeState.satchel) runeState.satchel = false;
+    else if (this.game.fresh) this.game.fresh = null; // keep it for later
+    else st.selected = null;
     this.ui.render();
   }
 
@@ -587,6 +595,7 @@ export class App {
       if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
       else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
     } else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
+    if (!html && !holding(st) && this.onField && this.hover !== null && st.screen === 'game' && this.ui.fits) { const t = w.towerById(this.hover); if (t) html = hoverFit(this.game, t); }
     // what is in hand follows the cursor everywhere, so it is never a surprise that a click places something
     const full = this.groundValid && this.onField, tag = st.screen === 'game' ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
     if (tag) { html = full && html ? `${tag}<div class="more">${html}</div>` : tag; aim = true; }
@@ -682,6 +691,11 @@ export class App {
       return;
     }
     const hit = this.towerAt(x, z);
+    if (g.fresh && !g.fresh.startsWith('delivery:') && hit !== null && !holding(st)) { // a rune in hand goes into the tower
+      if (fitRune(g, g.world.towerById(hit)!, g.fresh).why) { runeAct(g, 'fitto', String(hit), null); st.selected = hit; } // it says why; the panel shows the rest
+      else { runeAct(g, 'fitto', String(hit), null); this.sfx.play('build'); }
+      this.ui.render(); return;
+    }
     if (st.grafting !== null && hit !== null && hit !== st.grafting) {
       g.graft(st.grafting, hit);
       st.selected = st.grafting; st.grafting = null;

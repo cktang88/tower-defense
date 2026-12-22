@@ -44,7 +44,7 @@ else {
   build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;
   if (s === 'wave' || s === 'tower' || s === 'boss' || s === 'defeat') { game.startWave(); run(s === 'defeat' ? 1 : 12); }
-  if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; ui.state.selected = t.id; r.cores = { champion: 1, molten: 2 }; }
+  if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; w.recompile(t); ui.state.selected = t.id; r.cores = { splinter: 1, overdrive: 2 }; }
   if (s === 'forge') {
     // ?unlock=1 shows every rune; ?recipe=<json> and ?tab= set up a specific forge state
     if (q.get('unlock')) r.unlocked = new Set((await import('../../src/game/run')).ALL_PART_IDS);
@@ -93,6 +93,10 @@ else {
     ui.tell(/^b\d$/.test(hd) ? takeTower(game, ui.state, Number(hd[1])) : takePower(game, ui.state, hd as 'smelter'));
     if (q.get('press')) ui.tell(takePower(game, ui.state, q.get('press') as 'smelter'));
   }
+  // ?fresh=mod:explosive the rune in hand · ?slot=mod:1 an open socket · ?bag=1 the satchel
+  for (const k of (q.get('own') ?? '').split(',').filter(Boolean)) r.unlocked.add(k);
+  if (q.get('fresh')) { r.unlocked.add(q.get('fresh')!); game.fresh = q.get('fresh'); game.unseen.add(q.get('fresh')!); }
+  if (q.get('slot') || q.get('bag')) { const R = (await import('../../src/ui/runes')).runeState; ui.render(); R.slot = q.get('slot') as never; R.satchel = !!q.get('bag'); }
   if (q.get('tip')) setTimeout(() => {
     const el = document.querySelector(q.get('tip')!) as HTMLElement;
     const b = el.getBoundingClientRect();
