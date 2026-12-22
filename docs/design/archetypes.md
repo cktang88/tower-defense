@@ -18,6 +18,7 @@ A weapon is for a crowd or for one enemy, never both, and that comes from how it
 | Tesla Coil | many | the first enemy takes 35%; the force grows by 15% with each of the four built-in jumps |
 | Boulder Cradle | many | one boulder every 9 seconds: whoever it meets, it hits once; an enemy too heavy to throw stops it. How good it is depends on the road it is given: far, downhill, full |
 | Spring Plate | many | one throw every 7 seconds for whoever stands on the plate: the light ones lose the most road, an ogre a hop, a Warlord next to nothing. How good it is depends on the way it is turned |
+| Wrecking Ball | many | one pass every 2 seconds along a line that stays where it is: everybody in it is struck once a pass and thrown a few metres off the road. An ogre stops the ball, and one body alone gets one blow a pass |
 | Familiar Kiln | many | small bites, none of which gets past armour |
 | Focus Lens | one enemy | builds up to ×4 on the enemy it holds and starts cold on the next one; lines, forks, chains and blasts never build up; short reach |
 | Harpoon Gun | one enemy | one blow every 2 seconds at the toughest enemy in a very long reach, straight over the others; what a kill does not need is lost; its element counts for a twentieth |

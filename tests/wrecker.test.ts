@@ -111,7 +111,7 @@ test('runes do on it what the cards say', () => {
   const base = work([]);
   assert.equal(work(['multishot']).most, 3);
   for (const m of ['split', 'chain', 'growing', 'explosive', 'giant', 'overcharge', 'return', 'accelerate'] as ModId[]) assert.ok(work([m]).dealt > 1.03 * base.dealt, `${m}: ${(work([m]).dealt / base.dealt).toFixed(2)}`);
-  assert.ok(work(['lingering']).fields > base.fields); assert.ok(work(['vortex']).holes > 0 && base.holes === 0);
+  assert.ok(work(['lingering']).fields > base.fields); assert.ok(work(['vortex'], 'goblin', 120).holes > 0 && base.holes === 0);
   const ogres = (mods: ModId[]) => { const { w, t, o } = crane(R({ mods })); put(w, o, 'ogre'); run(w, 20); return t.damageDealt; };
   assert.ok(ogres(['bounce']) > 1.2 * ogres([]), 'Ricochet pays on heavy ones');
   const { w, t, o } = crane(R({ mods: ['orbit'] })), xs: number[] = [], at = { x: 0, y: 0, z: 0 };

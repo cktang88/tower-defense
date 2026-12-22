@@ -33,6 +33,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'fx/air.ts': ['solid: sheets of tiles that go on in the next tile; tests/ground-air.test.ts checks that one lies wherever something shows'],
   'fx/boil.ts': ['solid: balls and drops'],
   'fx/boulder.ts': ['ruts'],
+  'fx/wrecker.ts': ['wrecker-shade'],
   'fx/decals.ts': ['decals-glow, decals-dark'],
   'fx/flip.ts': ['flipbooks'],
   'fx/fields.ts': ['solid: a ball that fades out towards its limb', 'singularity-disc', 'singularity-streaks'],
@@ -122,6 +123,11 @@ export async function sheets(): Promise<Sheet[]> {
     const { BoulderFx } = await import('../../src/render/fx/boulder.ts');
     const B: N = new BoulderFx(), cells: string[] = []; for (const f of AGES) for (const s of SEEDS) { B.press(s * 90, 0, s * 40, 1, 0, 1, 2, 100 - f * 14); cells.push(`rut age ${f}`); }
     B.frame([], 100); out.push({ name: 'ruts', obj: name(B.ruts), cells });
+  }
+  { // ---- the shade under a wrecking ball
+    const { shadeMaterial, shadeGeo } = await import('../../src/render/fx/wrecker.ts'), S = [0.15, 0.35, 0.62], g = shadeGeo(), o = new THREE.InstancedMesh(g, shadeMaterial(), S.length);
+    g.setAttribute('aShade', new THREE.InstancedBufferAttribute(new Float32Array(S), 1)); S.forEach((_, i) => o.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * 9, 0, 0)));
+    out.push({ name: 'wrecker-shade', obj: name(o), cells: S.map((v) => `shade ${v}`) });
   }
   { // ---- burning, frozen, venomous ground: alone, and three that overlap
     const { PatchRenderer, GROUND } = await import('../../src/render/fx/patches.ts');

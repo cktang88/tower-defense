@@ -33,7 +33,7 @@ export const WRECK = {
   /** metres of road left out at a rift and before the gate; metres the road may lie above or below the tower */
   rift: 4, gate: 12, climb: 4,
   /** Swell: gain with every pass; from a heavy one it loses so much of it */ swell: 0.12, burst: 0.5,
-  /** Ramjet: gain in width of the swing for every point */ ram: 0.25,
+  /** Ramjet: gain in width of the swing for every point, and in the blow */ ram: 0.25, rush: 0.16,
   /** Lance Tip: how much less every body takes, for each enemy it would run through */ lance: 0.12,
   /** Ricochet: speed it springs back with from a heavy one, and the extra blow */ spring: 0.8, kick: 0.35,
   /** Seeker: metres the boom turns to where most of them are, and how fast */ seek: 4, slew: 3,
@@ -293,7 +293,7 @@ export class Wreckers {
     }
     const x = w.eX[i], y = w.eY[i], z = w.eZ[i];
     const homeward = s.returns && b.pass % 2 === 1 ? 1 + 2 * HOMEWARD : 1;
-    let hit = plain || s.damage * Math.min(WRECK.hard, Math.max(0.3, quick)) * homeward * b.big * (s.beside < 1 && !first ? s.beside : 1) * (heavy && s.bounce > 0 ? 1 + WRECK.kick : 1);
+    let hit = plain || s.damage * Math.min(WRECK.hard, Math.max(0.3, quick)) * homeward * b.big * (1 + WRECK.rush * s.accel) * (s.beside < 1 && !first ? s.beside : 1) * (heavy && s.bounce > 0 ? 1 + WRECK.kick : 1);
     w.eLastTower[i] = t.id;
     if (gen === 0 && s.duplicate && h.rnd() < WRECK.twice * s.duplicate) hit *= 2;
     // who stands beside its middle glances off to that side

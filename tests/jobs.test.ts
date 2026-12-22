@@ -72,6 +72,16 @@ test('the Spring Plate: a helper for a crowd, weaker by itself than a Siege Orb,
   }
 });
 
+test('the Wrecking Ball: a helper for a crowd, weaker by itself than a Siege Orb, and next to nothing on one tough enemy whatever runes it carries', () => {
+  const bare = (d: DeliveryId, secs: number) => perGold({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 }, 'swarm', secs);
+  const orb = bare('cannon', 18), ball = bare('wrecker', 22), lens = perGold(LENS, 'boss', 15);
+  assert.ok(ball > 0.15 * orb && ball < 0.8 * orb, `${ball.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
+  for (const mods of [['bounce', 'longshot', 'serrated'], ['giant', 'return', 'serrated'], ['multishot', 'serrated', 'hex'], ['bounce', 'bounce', 'serrated']] as ModId[][]) for (const spec of ['flywheel', 'sharpshooter']) {
+    const v = perGold(B('wrecker', 'arcane', mods, [spec]), 'boss', 25);
+    assert.ok(v > 0 && v < 0.2 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+  }
+});
+
 test('the Harpoon Gun: near a Focus Lens on one enemy (it hits from twice as far), next to nothing in a crowd', () => {
   const gun = B('harpoon', 'arcane', ['longshot', 'longshot'], ['sharpshooter']);
   const boss = perGold(gun, 'boss', 25), lens = perGold(LENS, 'boss', 15), swarm = perGold(gun, 'swarm', 12);

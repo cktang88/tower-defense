@@ -72,7 +72,7 @@ export function shadeMaterial(): THREE.MeshBasicNodeMaterial {
 }
 export const shadeGeo = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-export interface CraneGhost { line: Line; stats: TowerStats; x: number; y: number; z: number; element: ElementId }
+export interface CraneGhost { /** where its ball hangs, in place of out at one end */ a?: number; /** a chain of another length, for a picture */ chain?: number; line: Line; stats: TowerStats; x: number; y: number; z: number; element: ElementId }
 
 export class WreckerFx {
   readonly group = new THREE.Group();
@@ -109,12 +109,12 @@ export class WreckerFx {
   frame(w: World, towers: readonly Tower[], ground: (x: number, z: number) => number, back: number, scale: (t: Tower) => number, ghost?: CraneGhost | null) {
     for (const k of Object.keys(this.n) as (keyof WreckerFx['n'])[]) this.n[k] = 0;
     for (const t of towers) if (t.recipe.delivery === 'wrecker') { const o = w.wreckers.lineOf(t); if (o) this.crane(o, t.stats, t.x, t.y, t.z, scale(t), t.recipe.element, t, w, ground, back); }
-    if (ghost) this.crane(ghost.line, ghost.stats, ghost.x, ghost.y, ghost.z, 1, ghost.element, null, w, ground, 0);
+    if (ghost) this.crane(ghost.line, ghost.stats, ghost.x, ghost.y, ghost.z, 1, ghost.element, null, w, ground, 0, ghost.a, ghost.chain);
     for (const k of Object.keys(this.n) as (keyof WreckerFx['n'])[]) { const o = this[k]; o.count = this.n[k]; o.visible = o.count > 0; if (o.count) o.instanceMatrix.needsUpdate = true; }
     if (this.n.ball) { this.tint.needsUpdate = true; this.dark.needsUpdate = true; }
   }
-  private crane(o: Line, s: TowerStats, tx: number, ty: number, tz: number, scale: number, el: ElementId, t: Tower | null, w: World, ground: (x: number, z: number) => number, back: number) {
-    const n = Math.min(7, s.projectiles), L = chainOf(s), r0 = ballOf(s), lead = t?.lead ?? 0, high = o.y + WRECK.clear + r0 + L, px = o.x + o.tx * lead, pz = o.z + o.tz * lead;
+  private crane(o: Line, s: TowerStats, tx: number, ty: number, tz: number, scale: number, el: ElementId, t: Tower | null, w: World, ground: (x: number, z: number) => number, back: number, hang = o.wide * 0.75, L = chainOf(s)) {
+    const n = Math.min(7, s.projectiles), r0 = ballOf(s), lead = t?.lead ?? 0, high = o.y + WRECK.clear + r0 + L, px = o.x + o.tx * lead, pz = o.z + o.tz * lead;
     const hx = tx, hy = ty + MAST * scale, hz = tz, dx = px - hx, dy = high + 0.75 - hy, dz = pz - hz, l = Math.hypot(dx, dy, dz), k = Math.max(1, Math.round(l));
     for (let i = 0; i < k; i++) this.put(this.beam, 'beam', this.p.set(hx + (dx * i) / k, hy + (dy * i) / k, hz + (dz * i) / k), this.along(dx, dy, dz), 1, 1, l / k);
     const top = hy + 2.3 * scale;
@@ -124,7 +124,7 @@ export class WreckerFx {
       const side = sideOf(b, n), x = px - o.dz * side, z = pz + o.dx * side, B = t?.balls?.[b], r = B ? r0 * w.wreckers.grown(t!, B) : r0;
       this.put(this.block, 'block', this.p.set(x, high + 0.1, z), this.along(o.dx, 0, o.dz), 1);
       if (s.orbit && t && B) { const v = B.v; B.a -= v * back; w.wreckers.where(t, b, this.b as THREE.Vector3); B.a += v * back; }
-      else { ballAt(o, L, r, B ? B.a - B.v * back : o.wide * (b % 2 ? -0.75 : 0.75), side, this.b); this.b.x += o.tx * lead; this.b.z += o.tz * lead; }
+      else { ballAt(o, L, r, B ? B.a - B.v * back : b % 2 ? -hang : hang, side, this.b); this.b.x += o.tx * lead; this.b.z += o.tz * lead; }
       // the chain, from the block to the ring of the ball
       const cx = this.b.x - x, cy = this.b.y - high, cz = this.b.z - z, len = Math.hypot(cx, cy, cz), links = Math.max(3, Math.round((len - r * 1.2) / LINK));
       this.a.set(-cx / len, -cy / len, -cz / len);

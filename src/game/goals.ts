@@ -12,7 +12,7 @@
 //     player opens one after a run, and the next comes after wave 3 of the next one.
 import type { Meta } from './run';
 import { EVOLUTIONS } from './run';
-import { SPRING_ON } from '../sim/components';
+import { SPRING_ON, WRECKER_ON } from '../sim/components';
 import { COMBO_IDS } from '../sim/combos';
 import { clampDanger, pactPoints, stepOfAscension, stepOfBoth, stepOfPoints } from './danger';
 import type { MetaProg } from './meta';
@@ -154,7 +154,7 @@ export const LADDERS: Goal[] = [
   ladder('streak', 'Not One Step', (n) => `Clear ${n} waves in a row without losing a life`, 'run', 'icon:heart', 'frost', (d) => d.streak,
     [5, 9, 13, 17, 21], `part:delivery:boulder page:unbroken essence:40 title:untouched banner:dawn`),
   ladder('keystones', 'Stonebearer', (n) => `Take ${n} Keystones`, 'all', 'icon:core', 'rift', (d) => d.keystones,
-    [5, 12, 25, 50, 100], 'page:sockets essence:30 essence:40 title:collector finish:runesteel'),
+    [5, 12, 25, 50, 100], WRECKER_ON ? 'page:sockets part:delivery:wrecker essence:40 title:collector finish:runesteel' : 'page:sockets essence:30 essence:40 title:collector finish:runesteel'),
   ladder('masters', 'Many Hands', (n) => `Hold the first act as ${n} different Masters`, 'all', 'icon:swords', 'forge', (d) => d.masters.length,
     [2, 3, 4, 5, 7], 'keystone:purist keepsake:crucible page:masks essence:50 title:manyfaced'),
   ladder('danger', 'Glutton for Ruin', (n) => `Hold the first act at Danger ${n} or more`, 'run', 'icon:road-blood', 'inferno', (d) => d.danger,
