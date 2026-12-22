@@ -506,6 +506,8 @@ export class TowerRenderer {
 
   setSelected(id: number | null): void { this.selected = id; }
   setHover(id: number | null): void { this.hover = id; }
+  /** how high a tower stands, for what floats above it */
+  topOf(id: number): number { return this.insts.get(id)?.design.height ?? 5; }
   showRange(id: number | null): void { this.rangeId = id; }
 
   showGhost(recipe: Recipe | null, x: number, y: number, z: number, valid: boolean, range: number): void {

@@ -213,3 +213,18 @@ test('the bar tells the states apart by more than colour', () => {
   assert.match(handLine(g, h, takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
   for (const p of POWERS) if (p.aim) assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
 });
+
+const { towerMarkers, nextSpec, MEANING } = await import('../src/game/markers');
+test('marks: the strongest meaning, one a tower, the quiet one only between waves or under the cursor', () => {
+  const g = make(1e6), ids: number[] = [];
+  for (let k = 0; k < 4; k++) ids.push(g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z)))!.id);
+  const t = (k: number) => g.world.towerById(ids[k])!;
+  t(0).level = 3; t(1).level = 3; t(2).level = 10; t(2).specs = ['a', 'b', 'c'];
+  const v = { fits: new Set([ids[1]]), hover: null as number | null, busy: false }, seen = () => towerMarkers(g, v).map((m) => m.meaning);
+  assert.deepEqual(seen(), ['spec', 'fit', 'level'], 'the finished tower has none');
+  g.run.phase = 'wave'; assert.deepEqual(seen(), ['spec', 'fit']);
+  v.hover = ids[3]; assert.deepEqual(seen(), ['spec', 'fit', 'level']);
+  g.world.gold = 0; assert.deepEqual(seen(), ['spec', 'fit']);
+  assert.equal(nextSpec(g, null), ids[0]); assert.equal(nextSpec(g, ids[0]), ids[1]); assert.equal(nextSpec(g, ids[1]), ids[0]);
+  assert.equal(new Set(Object.values(MEANING).map((m) => m.shape)).size, 3);
+});

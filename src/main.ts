@@ -46,6 +46,8 @@ import { aimLabel, placeLabel } from './ui/powerbar';
 import { drop, handKey, holding, takePower, useAt } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { AimRenderer } from './render/aim';
+import { MarkerRenderer } from './render/markers';
+import { towerMarkers } from './game/markers';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
@@ -87,6 +89,7 @@ export class App {
   private extraShake = 0;
   economy!: EconomyRenderer;
   aim!: AimRenderer;
+  markers!: MarkerRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
   rig!: CameraRig;
   sfx = new Sfx();
@@ -159,7 +162,7 @@ export class App {
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.hero = new HeroRenderer(this.engine); },
-    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); },
+    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
@@ -183,6 +186,7 @@ export class App {
       this.rig.glide = { x: p.x, z: p.z };
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
+    this.ui.onGlide = (x, z) => { this.rig.glide = { x, z }; };
     this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
     this.ui.onStart = (o) => this.openRun(o);
     this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
@@ -537,6 +541,17 @@ export class App {
   }
   private tipLeft = ''; private tipTop = '';
   private routeTip = document.createElement('div');
+  private markAge = 1; private markTime = 0;
+  /** marks over towers: looked at five times a second, moved on every frame (they pulse in real time, also while paused) */
+  private updateMarkers(real: number) {
+    const st = this.ui.state;
+    this.markers.frame(this.markTime += real);
+    if ((this.markAge += real) < 0.2) return;
+    this.markAge = 0;
+    const w = this.game.world;
+    this.markers.set(st.screen !== 'game' ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
+  }
+
   /** what the power in hand, or the Golem order under the cursor on the bar, would do; null: nothing to show */
   aimed: Aim | null = null;
   private aimAge = 0;
@@ -835,6 +850,7 @@ export class App {
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();
+    this.updateMarkers(real);
     this.updateGuide(real);
     this.towers.setSelected(st.selected);
     this.towers.showRange(st.selected);

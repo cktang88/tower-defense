@@ -22,6 +22,8 @@ const { HeroRenderer } = await import('../src/render/hero');
 const { MilitiaRenderer } = await import('../src/render/militia');
 const { EconomyRenderer } = await import('../src/render/economy');
 const { BarricadeRenderer } = await import('../src/render/barricades');
+const { AimRenderer } = await import('../src/render/aim');
+const { MarkerRenderer } = await import('../src/render/markers');
 const { FxRenderer } = await import('../src/render/fx');
 const { ElementFx } = await import('../src/render/elements');
 
@@ -35,7 +37,7 @@ for (const biome of ['barrows', 'frost', 'inferno'] as const) test(`shaders befo
   buildEnvironment(engine, generateMap(3, biome));
   scene.add(buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z).group);
   new HordeRenderer(engine, { lazy: true }); new TowerRenderer(engine); new HeroRenderer(engine); new BarricadeRenderer(engine);
-  new MilitiaRenderer(engine, false); new EconomyRenderer(engine); new FxRenderer(engine); new ElementFx(engine);
+  new MilitiaRenderer(engine, false); new EconomyRenderer(engine); new AimRenderer(engine); new MarkerRenderer(scene); new FxRenderer(engine); new ElementFx(engine);
   const warmer = new Warmer(engine), list = warmer.pending(scene, false);
   const name = (o: any): string => (!o || o === scene ? '' : `${name(o.parent)}/${o.name || o.type}`); // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.ok(list.length > 15, 'the scene was built');

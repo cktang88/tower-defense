@@ -1,6 +1,7 @@
 import { reloadTo } from '../build';
 import { drop, takeGraft, takePower, takeRoute, takeTower, tidy, type Hand, type Outcome } from '../game/hand';
 import { type PowerId } from '../game/powers';
+import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
 import { barTip, barTipHTML } from './bartips';
 import { QUALITIES, type QualityId } from '../perf/governor';
@@ -229,7 +230,7 @@ export class UI {
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} foes</span>` : '').join('');
     const coreChip = noticeChipsHTML(g), rel = ''; // Keystones, Laws and relics fold into counters (ui/meta.ts)
     const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
-    const specChip = specN ? `<span class="chip pulse remind" style="color:#f2c14e" title="Select a glowing tower to choose its specialisation path">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
+    const specChip = specN ? `<span class="chip pulse remind" data-act="nextspec" data-tip="bar:spec" style="color:var(--gold-hi)">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
 
     // ---------------- blueprints
@@ -770,6 +771,7 @@ export class UI {
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': this.tell(takeTower(g, st, Number(arg))); break;
+      case 'nextspec': { const t = g.world.towerById(nextSpec(g, st.selected) ?? -1); if (t) { drop(st); st.selected = t.id; this.onGlide(t.x, t.z); } break; }
       case 'power': this.tell(takePower(g, st, arg as PowerId)); break;
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
@@ -830,6 +832,10 @@ export class UI {
     this.render();
   }
 
+  /** towers a rune just won would help: marked on the battlefield while set (game/markers.ts) */
+  fits: ReadonlySet<number> | null = null;
+  /** move the view to a spot (main.ts) */
+  onGlide: (x: number, z: number) => void = () => {};
   /** the Golem order under the cursor: main.ts shows its reach around him */
   peek: PowerId | null = null;
   /** why the last press did nothing, shown above the bar for a moment */

@@ -25,6 +25,7 @@ const TOP: Record<string, BarTip> = {
   start: { ico: 'begin', name: 'Begin wave', key: 'Enter', what: 'Lets the next wave of foes march.', when: 'Build first: there is no hurry.' },
   early: { ico: 'early', name: 'Call next wave', what: 'Starts the next wave now, and pays you extra gold for it.', when: 'Only when your towers are holding easily.' },
   wavetab: { ico: 'skull', name: 'This wave', what: 'Shows or hides who is coming, and on which road.' },
+  spec: { ico: 'spec', name: 'Towers can specialise', what: 'Towers with a gold ring have earned a free choice of a stronger form.', how: 'Click to go to the next one.' },
   less: { ico: 'gold', name: 'Less greed', what: 'Fewer foes in the next wave, and less gold.' },
   more: { ico: 'gold', name: 'More greed', what: 'More foes in the next wave, and more gold for beating them.', when: 'Only when you are winning easily.' },
 };
