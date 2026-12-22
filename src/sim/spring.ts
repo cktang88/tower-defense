@@ -128,8 +128,15 @@ function helps(map: MapData, at: Spot, dx: number, dz: number, reach: number, le
   }
   return false;
 }
-/** every way a plate there can throw without helping anybody along, the best first: over an edge, then far back */
-export function waysFrom(map: MapData, at: Spot, reach: number): Throw[] {
+/** every way a plate there can throw without helping anybody along, the best first: over an edge, then far back. Looked up once per spot and reach, as the hand asks every frame */
+export function waysFrom(map: MapData, at: Spot, reach: number): readonly Throw[] {
+  let m = known.get(map); if (!m) known.set(map, m = new Map());
+  const key = `${at.path},${at.s},${reach.toFixed(3)}`; let l = m.get(key);
+  if (!l) { if (m.size > 3000) m.clear(); m.set(key, l = throwsFrom(map, at, reach)); }
+  return l;
+}
+const known = new WeakMap<MapData, Map<string, readonly Throw[]>>();
+function throwsFrom(map: MapData, at: Spot, reach: number): Throw[] {
   const out: Throw[] = [], left = map.paths[at.path].length - at.s;
   for (let turn = 0; turn < 8; turn++) {
     const [dx, dz] = bent(at.tx, at.tz, turn);
@@ -155,7 +162,7 @@ export function layPlates(map: MapData, on: Throw, s: TowerStats, taken: (x: num
     if (k && (q < PLATE.rift || q > p.length - PLATE.gate)) continue;
     const at = k ? spotAt(p, on.path, q) : on;
     if (k && (floorAt(map, at.x, at.z, at.y + 1) < at.y - 2 || roofed(map, at.x, at.z, at.y) || taken(at.x, at.y, at.z))) continue;
-    const c = k ? waysFrom(map, at, reach).sort((a, b) => off(a) - off(b) || b.score - a.score)[0] : on;
+    const c = k ? [...waysFrom(map, at, reach)].sort((a, b) => off(a) - off(b) || b.score - a.score)[0] : on;
     if (!c) continue;
     throws.push(c); plates.push({ x: at.x, y: at.y, z: at.z, tx: at.tx, tz: at.tz, dx: c.dx, dz: c.dz, half, rise: (roadY(p, q + half) - roadY(p, q - half)) / (2 * half) });
   }
@@ -187,7 +194,7 @@ export class Plates {
   /** per enemy: the tower whose throw it is in, the damage its fall deals, bounces left, how often a bonus cast has been passed on */
   private from: Int32Array; private blow: Float32Array; private hops: Uint8Array; private gen: Uint8Array;
   private marked = new Map<number, { t: number; hole: boolean }>();
-  private seen = new Map<number, { key: string; ways: Throw[]; plates: Plate[]; throws: Throw[] }>();
+  private seen = new Map<number, { on: Throw | null; ways: readonly Throw[]; plates: Plate[]; throws: Throw[] }>();
   private h: Host;
   constructor(private w: World, max: number) {
     this.from = new Int32Array(max); this.blow = new Float32Array(max); this.hops = new Uint8Array(max); this.gen = new Uint8Array(max);
@@ -199,14 +206,17 @@ export class Plates {
 
   // ---- where the plate lies and how it is turned ----
   /** the ways a plate can be turned beside a spot that has no tower yet, or beside one that is about to be moved there (`id`) */
-  waysAt(id: number, x: number, y: number, z: number, range: number, reach: number): Throw[] {
+  waysAt(id: number, x: number, y: number, z: number, range: number, reach: number): readonly Throw[] {
     const at = plateSpot(this.w.map, x, y, z, range, (px, py, pz) => this.taken(id, px, py, pz));
     return at ? waysFrom(this.w.map, at, reach) : [];
   }
-  private taken(id: number, x: number, y: number, z: number): boolean {
+  /** all the plates of a tower in the hand that would throw like `on`: as they will lie, clear of palisades and of other plates */
+  row(id: number, on: Throw, s: TowerStats) { return layPlates(this.w.map, on, s, (x, y, z) => this.taken(id, x, y, z, id >= 0)); }
+  /** does something lie there? `side`: what is asked for is a second plate of tower `id`, which gives way to those of older towers and to every first plate */
+  private taken(id: number, x: number, y: number, z: number, side = false): boolean {
     for (const o of this.w.towers) {
       if (o.recipe.delivery !== 'spring' || o.id === id || o.way === undefined || o.way < 0) continue;
-      if (this.seen.get(o.id)?.plates.some((q) => hypot2(q.x - x, q.z - z) < PLATE.apart - 0.4 && Math.abs(q.y - y) < LEVEL_GAP)) return true;
+      if ((!side || o.id < id) && this.seen.get(o.id)?.plates.some((q) => hypot2(q.x - x, q.z - z) < PLATE.apart - 0.4 && Math.abs(q.y - y) < LEVEL_GAP)) return true;
       const q = spotOf(o.way), p = this.w.map.paths[q.path];
       if (!p) continue;
       pathPoint(p, q.s, P);
@@ -215,29 +225,49 @@ export class Plates {
     for (const b of this.w.barricades) if (hypot2(b.x - x, b.z - z) < 4 && Math.abs(b.y - y) < LEVEL_GAP) return true;
     return false;
   }
+  /** what decides where every plate lies, in one number: towers that have one, their reach, and the palisades */
+  private lie(): number {
+    let h = 7;
+    const add = (v: number) => { h = (Math.imul(h, 31) + Math.round(v * 16)) | 0; };
+    for (const t of this.w.towers) if (t.recipe.delivery === 'spring') { add(t.id); add(t.x); add(t.z); add(t.way ?? -2); add(reachOf(t.stats)); add(t.stats.projectiles); add(t.stats.size); }
+    for (const b of this.w.barricades) { add(b.id); add(b.x); add(b.z); }
+    return h;
+  }
+  private laid: number | null = null;
+  /** Lays all plates anew when a tower, a rune or a palisade has changed: first every tower's own, then the rows of Volley from the oldest tower on. It
+   *  must not matter in what order things came to be: a run that is loaded has the same plates as before. */
   private look(t: Tower) {
-    const s = t.stats, key = `${t.x},${t.z},${t.way},${reachOf(s).toFixed(1)},${s.projectiles},${s.size.toFixed(2)}`;
-    let e = this.seen.get(t.id);
-    if (e && e.key === key) return e;
-    const range = this.w.effectiveRange(t), map = this.w.map;
+    if (this.laid !== this.lie() || !this.seen.has(t.id)) {
+      const all = this.w.towers.filter((o) => o.recipe.delivery === 'spring' || o === t).sort((a, b) => a.id - b.id), on = new Map<number, ReturnType<Plates['main']>>();
+      this.seen.clear();
+      for (const o of all) on.set(o.id, this.main(o));
+      for (const o of all) {
+        const m = on.get(o.id)!;
+        this.seen.set(o.id, { ...m, ...(m.on ? layPlates(this.w.map, m.on, o.stats, (x, y, z) => this.taken(o.id, x, y, z, true)) : { plates: [], throws: [] }) });
+        if (m.on) o.aimYaw = Math.atan2(m.on.x - o.x, m.on.z - o.z);
+      }
+      this.laid = this.lie();
+    }
+    return this.seen.get(t.id)!;
+  }
+  /** its first plate: it stays where it was laid while the tower can reach it */
+  private main(t: Tower) {
+    const s = t.stats, range = this.w.effectiveRange(t), map = this.w.map;
     let at: Spot | null = null, turn = -1;
-    if (t.way !== undefined && t.way >= 0) { // it stays where it was laid while the tower can reach it
+    if (t.way !== undefined && t.way >= 0) {
       const q = spotOf(t.way), p = map.paths[q.path]; turn = q.turn;
       if (p) { const o = spotAt(p, q.path, q.s); if (hypot2(o.x - t.x, o.z - t.z) <= range + 0.5) at = o; }
     }
     at ??= plateSpot(map, t.x, t.y, t.z, range, (x, y, z) => this.taken(t.id, x, y, z));
     const ways = at ? waysFrom(map, at, reachOf(s)) : [], on = pickThrow(ways, turn);
     t.way = on ? on.key : -1;
-    e = { key: `${t.x},${t.z},${t.way},${reachOf(s).toFixed(1)},${s.projectiles},${s.size.toFixed(2)}`, ways, ...(on ? layPlates(map, on, s, (x, y, z) => this.taken(t.id, x, y, z)) : { plates: [], throws: [] }) };
-    this.seen.set(t.id, e);
-    if (on) t.aimYaw = Math.atan2(on.x - t.x, on.z - t.z);
-    return e;
+    return { on, ways };
   }
-  waysOf(t: Tower): Throw[] { return this.look(t).ways; }
+  waysOf(t: Tower): readonly Throw[] { return this.look(t).ways; }
   platesOf(t: Tower): Plate[] { return this.look(t).plates; }
   /** how each of them throws */
   throwsOf(t: Tower): Throw[] { return this.look(t).throws; }
-  throwOf(t: Tower): Throw | null { return pickThrow(this.look(t).ways, t.way); }
+  throwOf(t: Tower): Throw | null { return this.look(t).on; }
   /** turns it to the next way round; false when there is only one */
   turnTo(t: Tower): boolean { const n = nextTurn(this.waysOf(t), this.throwOf(t)); if (!n) return false; t.way = n.key; this.look(t); return true; }
 
@@ -277,7 +307,7 @@ export class Plates {
     if (!due.length) return;
     this.snaps = this.snaps.filter((s) => s.wait > 0);
     for (const s of due) {
-      const t = this.w.towerById(s.towerId), p = t && this.platesOf(t)[s.plate];
+      const t = this.w.towerById(s.towerId), p = t?.recipe.delivery === 'spring' ? this.platesOf(t)[s.plate] : undefined; // sold or reforged meanwhile: nothing left to snap
       if (!t || !p) continue;
       const on = this.on(p);
       this.w.events.push({ t: 'spring', at: 'snap', id: t.id, plate: s.plate, x: p.x, y: p.y, z: p.z, r: p.half, yaw: Math.atan2(p.dx, p.dz), n: on.length, element: t.recipe.element });

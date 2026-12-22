@@ -7,7 +7,7 @@ import { heightAt } from '../sim/map';
 import { heightReach, type TowerStats } from '../sim/recipe';
 import { open, powerOpen } from './stages';
 import { pick, type Course } from '../sim/boulder';
-import { layPlates, nextTurn, pickThrow, reachOf, type Plate, type Throw } from '../sim/spring';
+import { nextTurn, pickThrow, reachOf, type Plate, type Throw } from '../sim/spring';
 import { nextLine, pickLine, type Line } from '../sim/wrecker';
 import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
 
@@ -115,11 +115,11 @@ export function handWays(g: Game, h: Hand, x: number, y: number, z: number): { a
   return { all, on: pick(all, h.way ?? m?.way) };
 }
 /** the ways a Spring Plate in the hand could throw from (x, y, z), the one it would take, and the plate itself; null: no such tower in the hand */
-export function handThrow(g: Game, h: Hand, x: number, y: number, z: number): { all: Throw[]; on: Throw | null; reach: number; plates: Plate[]; throws: Throw[] } | null {
+export function handThrow(g: Game, h: Hand, x: number, y: number, z: number): { all: readonly Throw[]; on: Throw | null; reach: number; plates: Plate[]; throws: Throw[] } | null {
   const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
   if (r?.delivery !== 'spring') return null;
   const s = m ? m.stats : g.compile(r), reach = reachOf(s), all = w.plates.waysAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'spring'), reach), on = pickThrow(all, h.way ?? m?.way);
-  return { all, on, reach, ...(on ? layPlates(w.map, on, s) : { plates: [], throws: [] }) };
+  return { all, on, reach, ...(on ? w.plates.row(m ? m.id : -1, on, s) : { plates: [], throws: [] }) };
 }
 /** the lines a Wrecking Ball in the hand could swing along from (x, y, z), and the one it would take; null: no such tower in the hand */
 export function handLine(g: Game, h: Hand, x: number, y: number, z: number): { all: Line[]; on: Line | null; stats: TowerStats } | null {
