@@ -9,6 +9,8 @@ const { Game } = await import('../src/game/game');
 const F = await import('../src/game/fitting');
 const { MODS } = await import('../src/sim/components');
 const { compileRecipe, recipeCost } = await import('../src/sim/recipe');
+const { SPECS, SIGNATURE_SPECS, pendingSpecTier } = await import('../src/sim/specs');
+const { CORES } = await import('../src/sim/cores');
 
 function withTower(recipe: Record<string, unknown> = {}) {
   const g = new Game(); g.newRun(11); g.world.gold = 2000;
@@ -122,4 +124,20 @@ test('the surcharge line follows recipeCost, whatever the rule is', () => {
   const base = recipeCost({ ...r, mods: [] }), withOne = recipeCost({ ...r, mods: ['split', 'chain', 'pierce'] });
   const list = [...r.mods, 'pierce'].reduce((n: number, m: string) => n + MODS[m as 'pierce'].cost, 0);
   assert.ok(Math.abs(list * (1 + F.nextSurcharge(r) / 100) - (withOne - base)) <= list * 0.03 + 5);
+});
+
+test('a new weapon keeps no path and no Keystone of the old one, and Undo brings both back', () => {
+  const { g, t } = withTower({ mods: [] }); g.world.gold = 5000; t.level = 6;
+  const sig = SIGNATURE_SPECS.find((s) => s.delivery === 'bolt' && s.tier === 0)!, plain = SPECS.find((s) => s.tier === 1)!, only = CORES.find((c) => c.fits && c.kind === 'socket' && c.fits(t.recipe) && !c.fits({ ...t.recipe, delivery: 'arc' }))!;
+  g.chooseSpec(t.id, sig.id); g.chooseSpec(t.id, plain.id); g.run.cores[only.id] = 1; g.socketCore(t.id, only.id);
+  g.reforge(t.id, { ...t.recipe, delivery: 'arc' });
+  assert.deepEqual([t.specs, t.cores, g.run.cores[only.id]], [[plain.id], [], 1]);
+  assert.equal(pendingSpecTier(t.level, t.specs), 0, 'the lost path may be chosen again, the other stays');
+  // the same through one slot: a fire Keystone leaves with the fire
+  let b!: typeof t; for (let x = -40; x < 40 && !b; x += 3) for (let z = -40; z < 40 && !b; z += 3) if (g.canPlace(x, z)) b = g.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z)!;
+  const fire = CORES.find((c) => c.kind === 'socket' && c.fits && c.fits(b.recipe) && !c.fits({ ...b.recipe, element: 'frost' }))!;
+  g.run.cores[fire.id] = 1; g.socketCore(b.id, fire.id); g.run.unlocked.add('element:frost');
+  const f = F.fitInSlot(g, b, 'element', 'element:frost'), u = F.applyFit(g, b, f)!;
+  assert.deepEqual([b.cores, g.run.cores[fire.id]], [[], 1]); assert.ok(Math.abs(b.stats.damage - f.next!.damage) < 1e-9, 'the card already said so');
+  assert.ok(F.undoFit(g, u)); assert.deepEqual([b.cores, g.run.cores[fire.id]], [[fire.id], 0]);
 });

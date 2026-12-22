@@ -82,6 +82,8 @@ export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ..
 export const specsForTier = (tier: number, delivery?: DeliveryId) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];
 /** the tier the tower may pick now, or -1 */
 export function pendingSpecTier(level: number, specs: string[] | undefined): number {
-  const n = specs?.length ?? 0;
-  return n < SPEC_LEVELS.length && level >= SPEC_LEVELS[n] ? n : -1;
+  const n = SPEC_LEVELS.findIndex((_, tier) => !specs?.some((id) => SPEC_BY_ID[id]?.tier === tier)); // a path can be lost with the weapon it belongs to, so not simply how many there are
+  return n >= 0 && level >= SPEC_LEVELS[n] ? n : -1;
 }
+/** can a tower with this weapon use this path? */
+export const specFits = (id: string, delivery: DeliveryId) => { const s = SPEC_BY_ID[id]; return !!s && (s.delivery ? s.delivery === delivery : delivery !== 'prism'); };

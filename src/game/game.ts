@@ -1,5 +1,5 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
-import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
+import { SPEC_BY_ID, pendingSpecTier, specFits } from '../sim/specs';
 import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
@@ -69,6 +69,10 @@ export interface RunState {
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
   road: string | null; // branching road chosen for the current act
+  /** waves whose spoils are still to come, oldest first: a wave called away from pays them at the next break */
+  owed: number[];
+  /** the wave the cards on the table are for */
+  spoilWave: number;
   bounty: number; // extra champions promised for the next wave (Elite Bounty)
   // ---- Keystones and the meta loadout
   laws: string[]; // sworn Keystone Laws
@@ -181,7 +185,7 @@ export class Game {
   }
 
   newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
-    this.notifier.clear(); this.fresh = null; this.unseen.clear();
+    this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear();
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
     if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', pacts: [], keepsakes: [] } }; }
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
@@ -195,7 +199,7 @@ export class Game {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: startParts(this.meta), relics: [],
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
-      plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
+      plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, owed: [], spoilWave: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
@@ -371,11 +375,12 @@ export class Game {
   callEarly() {
     if (!this.canCallEarly()) return;
     const bonus = this.earlyGold;
-    this.world.gold += bonus;
+    this.earn(bonus);
     this.run.mana = Math.min(300, this.run.mana + 15);
     this.toast(`Called early: +${bonus} gold`, 'good', 1, 'early');
     this.run.deed.early++;
     this.finishWave(true);
+    this.run.phase = 'build'; // so that this moment is saved, with whoever is still on the road
     this.startWave();
   }
 
@@ -419,7 +424,7 @@ export class Game {
 
   private feat(id: string, on: boolean) { const f = this.run.deed.feats; if (on && !f.includes(id)) f.push(id); }
 
-  /** the towers a wave begins with */
+  /** the towers that fight a wave: those it begins with, and those built or changed in it */
   private noteTowers() {
     const d = this.run.deed, ts = this.world.towers;
     for (const t of ts) if (t.recipe.delivery !== 'prism' && !d.weapons.includes(t.recipe.delivery)) d.weapons.push(t.recipe.delivery);
@@ -469,6 +474,7 @@ export class Game {
     if (this.level) { this.levelWave(this.level); return; }
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
+    this.discoverTried();
     this.noteWave();
     siegeSteps(this, r.wave + 1); noticeSteps(this, true);
     let adapted = adaptResistances(this.world);
@@ -494,11 +500,11 @@ export class Game {
     if (this.world.smelters.length) {
       const inc = this.smelterIncome();
       for (const m of this.world.smelters) { m.paid += inc; this.world.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); }
-      this.world.gold += inc * this.world.smelters.length;
+      this.earn(inc * this.world.smelters.length);
       if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good', 0);
     }
     const interest = ascensionDiff(r.ascension).interest ? Math.min(INTEREST_MAX, Math.floor(this.world.gold * INTEREST)) : 0;
-    if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good', 0); }
+    if (interest > 0 && !silent) { this.earn(interest); this.toast(`Treasury interest +${interest}`, 'good', 0); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
       r.phase = 'victory';
       this.endRun(true);
@@ -514,23 +520,29 @@ export class Game {
       this.world.surface.setBiome(this.map, this.biome);
       this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic', 2);
     }
-    if (!silent) {
-      r.rerolls = 0;
-      const spoil = spoilOf(r.wave);
-      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
-      else {
-        const hollow = r.road === 'hollow';
-        if (hollow) { const gg = 40 + r.wave * 12; this.world.gold += gg; this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); }
-        // before Keystones open, their waves pay in cards
-        const cards = !hollow && open(this, 'drafts') && (spoil === 'relic' || spoil === 'rune' || (spoil === 'keystone' && !open(this, 'keystones')));
-        r.phase = cards ? 'draft' : 'build'; r.draft = cards ? this.rollSpoils(0) : null;
-      }
-    }
+    r.owed.push(r.wave);
+    if (!silent) this.nextSpoil();
     if (spoilOf(r.wave) === 'keystone' && !r.level && open(this, 'keystones')) r.keystoneFinds++; // also when the next wave was called early
     if (!silent && r.keystoneFinds > 0 && !r.keystoneOffer) this.offerKeystone();
     r.plan = this.planFor(this.nextWaveNumber, r.seed);
     this.autosave();
   }
+
+  /** lay out the oldest spoils still owed, or go on building when there are none */
+  private nextSpoil() {
+    const r = this.run;
+    r.phase = 'build'; r.draft = null;
+    while (r.owed.length) {
+      const n = r.spoilWave = r.owed.shift()!, spoil = spoilOf(n);
+      r.rerolls = 0;
+      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, n, pactEffects(r.pacts, r.keepsakes).roads); return; }
+      if (r.road === 'hollow') { const gg = 40 + n * 12; this.earn(gg); this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); continue; }
+      // before Keystones open, their waves pay in cards
+      if (open(this, 'drafts') && (spoil === 'relic' || spoil === 'rune' || (spoil === 'keystone' && !open(this, 'keystones')))) { r.phase = 'draft'; r.draft = this.rollSpoils(0); return; }
+    }
+  }
+  /** gold won, not gold got back: it counts for The Hoard */
+  private earn(n: number) { this.world.gold += n; this.world.stats.goldEarned += n; }
 
   /** seconds of near-frozen time (boss kills) */
   hitStop = 0;
@@ -538,7 +550,7 @@ export class Game {
   continueEndless() {
     this.run.endless = true;
     this.run.essence = 0; // paid out with the win: only what comes now is still owed
-    this.run.phase = 'build';
+    this.nextSpoil();
     this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed);
     this.emit();
   }
@@ -555,14 +567,13 @@ export class Game {
     switch (c.kind) {
       case 'part': r.unlocked.add(c.id); this.fresh = c.id; this.unseen.add(c.id); this.toast(`New rune: ${partInfo(c.id)?.name ?? c.id}`, 'good', 0); break;
       case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
-      case 'gold': this.world.gold += c.amount; break;
+      case 'gold': this.earn(c.amount); break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
       case 'ability': r.mana = Math.min(300, r.mana + c.amount); break;
       case 'event': this.resolveEvent(c.id); break;
       case 'road': this.takeRoad(c.id); break;
     }
-    r.draft = null;
-    r.phase = 'build';
+    this.nextSpoil();
     this.autosave();
     this.emit();
   }
@@ -572,7 +583,7 @@ export class Game {
     r.road = id;
     if (id === 'forge') w.lives = Math.max(1, w.lives - 15);
     if (id === 'hollow') {
-      const rnd = mulberry32(r.seed + r.wave * 313);
+      const rnd = mulberry32(r.seed + r.spoilWave * 313);
       for (let k = 0; k < 2; k++) {
         const pool = RELICS.filter((x) => !r.relics.includes(x.id));
         const rel = pool[Math.floor(rnd() * pool.length)];
@@ -590,7 +601,7 @@ export class Game {
       case 'altar': {
         w.lives = Math.max(1, w.lives - 20);
         const pool = RELICS.filter((x) => x.rarity >= 2 && !r.relics.includes(x.id));
-        const rel = pool[Math.floor(mulberry32(r.seed + r.wave * 77)() * pool.length)];
+        const rel = pool[Math.floor(mulberry32(r.seed + r.spoilWave * 77)() * pool.length)];
         if (rel) { r.relics.push(rel.id); rel.apply(w); w.recompileAll(); this.toast(`The altar drinks deep. Relic: ${rel.name}`, 'epic'); }
         break;
       }
@@ -626,17 +637,17 @@ export class Game {
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
     for (const k of closedParts(this)) hidden.add(k);
     const extra = ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay);
-    let cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, extra, spoilOf(r.wave));
+    let cards = rollDraft(r.seed, r.spoilWave, hidden, r.relics, rerolls, extra, spoilOf(r.spoilWave));
     if (!open(this, 'crossroads')) { // a first siege: no bargains, and before runes only relics that explain themselves
       const fits = (c: DraftCard) => c.kind !== 'event' && c.kind !== 'ability' && (c.kind !== 'relic' || open(this, 'modifier') || PLAIN_RELICS.includes(c.id));
       const key = (c: DraftCard) => c.kind + ('id' in c ? c.id : ''), want = cards.length, out: DraftCard[] = [];
-      for (let k = 0; k < 40 && out.length < want; k++) for (const c of k ? rollDraft(r.seed + k * 1009, r.wave, hidden, r.relics, rerolls, extra, spoilOf(r.wave)) : cards) if (out.length < want && fits(c) && !out.some((o) => key(o) === key(c))) out.push(c);
+      for (let k = 0; k < 40 && out.length < want; k++) for (const c of k ? rollDraft(r.seed + k * 1009, r.spoilWave, hidden, r.relics, rerolls, extra, spoilOf(r.spoilWave)) : cards) if (out.length < want && fits(c) && !out.some((o) => key(o) === key(c))) out.push(c);
       cards = out;
     }
     // down to one element (Laws and Masters can forbid the rest): every draft offers a second until one is taken
     if (this.usableElements().length < 2 && !cards.some((c) => c.kind === 'part' && c.id.startsWith('element:'))) {
       const next = ALL_ELEMENTS.map((e) => partKey('element', e)).filter((k) => !hidden.has(k));
-      if (next.length) cards[cards.length - 1] = { kind: 'part', id: next[(r.seed + r.wave) % next.length] };
+      if (next.length) cards[cards.length - 1] = { kind: 'part', id: next[(r.seed + r.spoilWave) % next.length] };
     }
     // a rune just opened by a goal is in the first draft that can hold it
     const pm = prog(this.meta), k = rerolls || r.daily ? undefined : pm.fresh.find((x) => x.includes(':') && !hidden.has(x));
@@ -644,10 +655,9 @@ export class Game {
     return cards;
   }
   skipDraft() {
-    const g = (60 + this.run.wave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
-    this.world.gold += g;
-    this.run.draft = null;
-    this.run.phase = 'build';
+    const g = (60 + this.run.spoilWave * 15) * pactEffects(this.run.pacts, this.run.keepsakes).scrapMul;
+    this.earn(g);
+    this.nextSpoil();
     this.toast(`Scrapped the offer for ${g} gold`, 'info', 0);
     this.autosave();
     this.emit();
@@ -715,6 +725,7 @@ export class Game {
     (t as Tower & { invested?: number }).invested = cost;
     this.world.led.spend(t.id, cost);
     this.discover(t);
+    if (this.run.phase === 'wave') this.noteTowers(); // it fights in this wave too
     this.emit();
     return t;
   }
@@ -724,13 +735,37 @@ export class Game {
     const had = t.evolution;
     t.evolution = evo?.name;
     if (had !== t.evolution) this.world.recompile(t);
-    if (evo) {
-      if (!this.run.level && !this.meta.evolutions.includes(evo.id) && !this.run.handed.includes(recipeWord(t.recipe))) {
-        this.meta.evolutions.push(evo.id);
-        saveMeta(this.meta);
-        this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 0); // Chronicle only: the UI gives it a full-screen moment
-      }
+    this.untried.delete(t.id);
+    if (evo && !this.run.level && !this.meta.evolutions.includes(evo.id) && !this.run.handed.includes(recipeWord(t.recipe))) this.untried.set(t.id, this.work(t));
+  }
+  /** towers that match an Evolution nobody has seen yet, and the work they had done by then: it is discovered once such a tower has fought */
+  private untried = new Map<number, number>();
+  private work(t: Tower) { return t.damageDealt + (t.refracts ?? 0); }
+  private discoverTried() {
+    for (const [id, was] of this.untried) {
+      const t = this.world.towerById(id), evo = t && evolutionOf(t.recipe);
+      if (!evo || this.meta.evolutions.includes(evo.id)) { this.untried.delete(id); continue; }
+      if (this.work(t) <= was) continue;
+      this.untried.delete(id);
+      this.meta.evolutions.push(evo.id);
+      saveMeta(this.meta);
+      this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 0); // Chronicle only: the UI gives it a full-screen moment
     }
+  }
+
+  /** the paths and Keystones a tower can still use with this recipe; `back` go to the satchel */
+  keeps(t: Tower, r: Recipe): { specs?: string[]; cores?: string[]; back: string[]; gone: string[] } {
+    const fits = (id: string) => CORE_BY_ID[id]?.fits?.(r) !== false, stays = (id: string) => specFits(id, r.delivery);
+    return { specs: t.specs?.filter(stays), cores: t.cores?.filter(fits), back: (t.cores ?? []).filter((id) => !fits(id)), gone: (t.specs ?? []).filter((id) => !stays(id)) };
+  }
+  /** after a tower's recipe changed: what no longer fits comes out, and a lost path may be chosen again */
+  private refit(t: Tower) {
+    const k = this.keeps(t, t.recipe);
+    if (!k.back.length && !k.gone.length) return;
+    t.specs = k.specs; t.cores = k.cores;
+    this.returnCores(k.back);
+    if (k.back.length) this.toast(`${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} no longer fits and is back in your satchel`, 'info', 1);
+    if (k.gone.length) this.toast(`${k.gone.map((id) => SPEC_BY_ID[id]?.name ?? id).join(' and ')} belonged to the old weapon. Choose a new path`, 'info', 1);
   }
 
   invested(t: Tower) { return (t as Tower & { invested?: number }).invested ?? recipeCost(t.recipe); }
@@ -804,8 +839,10 @@ export class Game {
     if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
     (t as Tower & { invested?: number }).invested = Math.max(0, this.invested(t) + cost - REFORGE_FEE - back);
     if (redelivered) { t.link = -1; this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
+    this.refit(t);
     this.world.recompileAll();
     this.discover(t);
+    if (this.run.phase === 'wave') this.noteTowers();
     this.emit();
     return true;
   }
@@ -839,7 +876,7 @@ export class Game {
     this.world.gold -= this.graftCost();
     const m = mergeTowers(a, b); // the same figures as the preview (game/absorb.ts)
     a.recipe = m.recipe; a.level = m.level;
-    if (m.cores.length) a.cores = m.cores;
+    a.cores = m.cores;
     this.returnCores(m.back);
     (a as Tower & { invested?: number }).invested = this.invested(a) + this.invested(b);
     this.world.removeTower(bId);
@@ -865,7 +902,9 @@ export class Game {
     t.recipe.mods.push(m);
     t.mutation = MUTATIONS[Math.floor(rnd() * MUTATIONS.length)];
     t.dmgMul = (t.dmgMul ?? 1) * 1.5;
+    this.refit(t);
     this.world.recompileAll();
+    this.discover(t);
     this.toast(`Mutation: ${MODS[m].name} + ${t.mutation}`, 'epic');
     this.emit();
   }
@@ -921,7 +960,7 @@ export class Game {
     const t = this.world.towerById(id);
     const sp = SPEC_BY_ID[specId];
     if (!t || !sp || pendingSpecTier(t.level, t.specs) !== sp.tier || (sp.delivery && sp.delivery !== t.recipe.delivery)) return;
-    t.specs = [...(t.specs ?? []), specId];
+    t.specs = [...(t.specs ?? []), specId].sort((a, b) => (SPEC_BY_ID[a]?.tier ?? 0) - (SPEC_BY_ID[b]?.tier ?? 0));
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
     this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic', 0);
@@ -1103,11 +1142,12 @@ export class Game {
     this.uiClock += realDt;
     this.goalClock += realDt;
     if (this.goalClock > 2) { this.goalClock = 0; if (this.run.phase === 'wave') this.announceGoals(); }
-    if (this.uiClock > 0.2) { this.uiClock = 0; this.meet(); this.emit(); }
+    if (this.uiClock > 0.2) { this.uiClock = 0; if (this.untried.size) this.discoverTried(); this.meet(); this.emit(); }
   }
 
   private endRun(win: boolean) {
     const r = this.run;
+    this.discoverTried();
     const bonus = win ? 50 : 0;
     const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence * (1 + HEAT_ESSENCE * heatOf(r.pacts));
     const earned = Math.round((r.essence + bonus) * mul);
@@ -1168,7 +1208,7 @@ export class Game {
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
-        champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed,
+        champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed, owed: r.owed, spoilWave: r.spoilWave, horde: w.aliveCount ? w.saveHorde() : undefined,
       }));
     } catch { /* ignore */ }
   }
@@ -1232,7 +1272,7 @@ export class Game {
       this.biome = s.biome;
       w.surface.setBiome(this.map, this.biome);
       Object.assign(w.stats, s.stats);
-      r.elitesKilled = s.champions ?? 0; r.rerolls = s.rerolls ?? 0; r.handed = s.handed ?? r.handed;
+      r.elitesKilled = s.champions ?? 0; r.rerolls = s.rerolls ?? 0; r.owed = s.owed ?? []; r.spoilWave = s.spoilWave ?? s.wave; r.handed = s.handed ?? r.handed;
       w.killsByType.set(s.killsByType ?? r.deed.bookedTypes); // an older save: at least what was booked when the run was won
       if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
       for (const tt of s.towers) {
@@ -1242,6 +1282,7 @@ export class Game {
         w.recompile(t);
         if (tt.hp !== undefined) { t.maxHp = w.towerMaxHp(t); t.hp = tt.hp; }
         if (tt.wrecked) { t.wrecked = true; t.hp = 0; t.disabled = 1e9; }
+        this.refit(t); w.recompile(t); // a save from when what did not fit stayed in
         this.discover(t);
       }
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp, b.y);
@@ -1253,6 +1294,7 @@ export class Game {
       this.hitStop = s.hitStop ?? 0;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       r.opened = []; r.free = s.free ?? [];
+      if (s.horde?.length) { w.loadHorde(s.horde); this.startWave(); } // left after calling a wave early: straight back into it
       this.emit();
       return true;
     } catch (e) {
@@ -1303,6 +1345,7 @@ export class Game {
             const moved = next.delivery !== t.recipe.delivery;
             t.recipe = next;
             if (moved) { t.link = -1; w.pruneRoutes(); w.autoRoute(t); }
+            this.refit(t);
             w.events.push({ t: 'levelup', towerId: t.id });
           }
           r.blueprints = r.blueprints.map((b) => turnRecipe(ks, b));

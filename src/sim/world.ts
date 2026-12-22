@@ -1597,13 +1597,13 @@ export class World implements HordeView {
     if (!dot) this.eFlash[i] = 1;
     this.eLastTower[i] = towerId;
     this.eLastEl[i] = ELEMENT_INDEX[element];
-    this.stats.damage += dmg;
-    this.stats.damageByElement[element] += dmg;
+    this.stats.damage += dealt;
+    this.stats.damageByElement[element] += dealt;
     this.waveDamage[element] += dmg;
     if (dmg > this.stats.biggestHit) this.stats.biggestHit = dmg;
-    if (tower) tower.damageDealt += dmg;
+    if (tower) tower.damageDealt += dealt;
     this.eDmgAcc[i] += dmg;
-    this.tally(i, dmg, element, towerId, W);
+    this.tally(i, dealt, element, towerId, W);
     if (crit) this.eDmgCrit[i] = 1;
     if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false, by);
     else if (!dot && tower !== undefined && (tower.stats.shred > 0 || tower.stats.bleed > 0 || tower.stats.curse > 0 || tower.stats.catalystEvery > 0 || this.lensAff !== null)) this.afflict(i, tower, amount);
@@ -1750,7 +1750,6 @@ export class World implements HordeView {
     this.led.combo(name, set, by, dealt);
     if (this.time < (this.calloutAt[name] ?? 0)) return;
     this.calloutAt[name] = this.time + 0.7;
-    this.stats.combos++;
     this.events.push({ t: 'reaction', name, x, y, z });
   }
   /** an element's verb acted on this foe: the horde adapts to what touches it, not only to what hurts it */
@@ -4242,6 +4241,23 @@ export class World implements HordeView {
   }
 
   /** runtime state a run save needs beyond what the game layer records (see Game.autosave) */
+  /** everyone still on the field, for a save taken as the next wave is called on top of this one. What burns or slows them is not kept */
+  saveHorde(): number[][] {
+    const out: number[][] = [];
+    for (let i = 0; i < this.eCount; i++) if (this.eAlive[i]) out.push([this.eType[i], this.ePath[i], this.eAffix[i], this.eTrait[i], Number(this.lords.has(this.eSerial[i])), this.eBuried[i], this.ePhase[i],
+      ...[this.eS[i], this.eHp[i], this.eMaxHp[i], this.eShield[i], this.eX[i], this.eZ[i], this.eSpeed[i], this.eArmor[i], this.eCarry[i]].map((v) => Math.round(v * 100) / 100)]);
+    return out;
+  }
+  loadHorde(all: number[][]) {
+    for (const [type, path, affix, trait, lord, buried, phase, s, hp, max, shield, x, z, speed, armor, carry] of all) {
+      const i = this.spawn(type, Math.max(0, path), affix, 1, s, trait);
+      if (i < 0) return;
+      this.eMaxHp[i] = max; this.eHp[i] = Math.max(0.01, hp); this.eShield[i] = shield; this.eX[i] = x; this.eZ[i] = z; this.eSpeed[i] = speed; this.eArmor[i] = armor;
+      this.eBuried[i] = buried; this.ePhase[i] = phase; this.eCarry[i] = carry;
+      if (lord) this.lords.add(this.eSerial[i]);
+    }
+  }
+
   snapshot() {
     return {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,

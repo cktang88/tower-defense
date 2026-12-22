@@ -36,10 +36,10 @@ const usable = (g: Game, key: string) => g.run.unlocked.has(key) && !g.run.banne
 
 /** what a tower would do with another recipe, through its own level, paths, Keystones and neighbours */
 function tryOn(g: Game, t: Tower, r: Recipe) {
-  const w = g.world, was = t.recipe, evo = t.evolution;
-  t.recipe = r; t.evolution = evolutionOf(r)?.name; w.recompile(t);
+  const w = g.world, was = t.recipe, evo = t.evolution, { specs, cores } = t;
+  t.recipe = r; ({ specs: t.specs, cores: t.cores } = g.keeps(t, r)); t.evolution = evolutionOf(r)?.name; w.recompile(t);
   const s = t.stats;
-  t.recipe = was; t.evolution = evo; w.recompile(t);
+  t.recipe = was; t.evolution = evo; t.specs = specs; t.cores = cores; w.recompile(t);
   return s;
 }
 const power = (r: Recipe, s: Tower['stats']) => { const n = netStats(r, () => s), hit = Number.isFinite(n.targets) ? Math.max(1, n.targets) : 12; return { dps: s.dps * (1 + (s.rampMax - 1) / 2), reach: s.dps * (1 + (s.rampMax - 1) / 2) * hit }; };
@@ -138,26 +138,28 @@ export function usersOf(g: Game, key: string): number {
   return g.world.towers.filter((t) => { const r = t.recipe; return cat === 'mod' ? r.mods.includes(id as ModId) : cat === 'element' ? r.element === id || r.element2 === id : cat === 'delivery' ? r.delivery === id : cat === 'when' ? r.when === id : cat === 'what' ? r.when !== 'none' && r.what === id : (t.cores ?? []).includes(id); }).length;
 }
 
-export interface Undo { id: number; wave: number; recipe: Recipe; /** its recipe once fitted: anything done to it since ends the undo */ made: string; paid: number; /** what the change added to its worth */ added: number; link: number; targetMode: Tower['targetMode']; label: string }
+export interface Undo { id: number; wave: number; recipe: Recipe; /** what it was once fitted: anything done to it since ends the undo */ made: string; /** its paths and Keystones before, and the Keystones the change sent to the satchel */ specs?: string[]; cores?: string[]; back: string[]; paid: number; /** what the change added to its worth */ added: number; link: number; targetMode: Tower['targetMode']; label: string }
 /** pay and fit. Hands back what undoes it, or null when it did not happen. */
 export function applyFit(g: Game, t: Tower, f: Fit): Undo | null {
   if (f.why) return null;
   if (f.key.startsWith('core:')) { g.socketCore(t.id, f.key.slice(5)); return null; } // Keystones are free and stay in
-  const gold = g.world.gold, worth = g.invested(t), u = { id: t.id, wave: g.run.wave, recipe: t.recipe, link: t.link ?? -1, targetMode: t.targetMode };
+  const gold = g.world.gold, worth = g.invested(t), u = { specs: t.specs, cores: t.cores, back: f.recipe ? g.keeps(t, f.recipe).back : [], id: t.id, wave: g.run.wave, recipe: t.recipe, link: t.link ?? -1, targetMode: t.targetMode };
   if (!f.recipe || !g.reforge(t.id, f.recipe)) return null;
   t.targetMode = u.targetMode; // who it aims at is its own business
-  return { ...u, made: JSON.stringify(t.recipe), paid: gold - g.world.gold, added: g.invested(t) - worth, label: f.key };
+  return { ...u, made: state(t), paid: gold - g.world.gold, added: g.invested(t) - worth, label: f.key };
 }
-/** not once the tower was changed again, nor when the gold its old parts gave back is spent */
+const state = (t: Tower) => JSON.stringify([t.recipe, t.specs ?? [], t.cores ?? []]);
+/** not once the tower was changed again, a Keystone it lost sits in another, nor when the gold its old parts gave back is spent */
 export function canUndo(g: Game, u: Undo): boolean {
   const t = g.world.towerById(u.id);
-  return !!t && g.run.phase === 'build' && g.run.wave === u.wave && g.world.gold + u.paid >= 0 && JSON.stringify(t.recipe) === u.made;
+  return !!t && g.run.phase === 'build' && g.run.wave === u.wave && g.world.gold + u.paid >= 0 && state(t) === u.made && u.back.every((id) => (g.run.cores[id] ?? 0) >= u.back.filter((x) => x === id).length);
 }
 /** take the last change back for the full price, while the same build phase lasts */
 export function undoFit(g: Game, u: Undo): boolean {
   const t = g.world.towerById(u.id);
   if (!t || !canUndo(g, u)) return false;
-  g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.targetMode = u.targetMode;
+  g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.targetMode = u.targetMode; t.specs = u.specs; t.cores = u.cores;
+  for (const id of u.back) g.run.cores[id]--;
   (t as Tower & { invested?: number }).invested = g.invested(t) - u.added; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
   g.world.pruneRoutes(); g.world.recompileAll(); g.emit();
   return true;

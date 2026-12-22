@@ -145,7 +145,7 @@ export const LADDERS: Goal[] = [
   ladder('chasm', 'Mind the Gap', (n) => `Throw ${n} enemies into the chasm`, 'all', 'icon:e-gravity', 'peaks', (d) => d.fell,
     [500, 1500, 3000, 6000, 12000], 'part:mod:vortex master:voidwright keystone:horizon title:ledge banner:void'),
   ladder('combos', 'Perfect Storm', (n) => `Slay ${n} enemies while three effects hold them`, 'all', 'icon:evolution', 'rift', (d) => d.combos,
-    [1500, 5000, 10e3, 20e3, 40e3], 'page:elements keystone:regress keystone:homeward title:storm finish:silver'),
+    [750, 2500, 5000, 10e3, 20e3], 'page:elements keystone:regress keystone:homeward title:storm finish:silver'),
   ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the Golem and the militia`, 'all', 'icon:golem', 'forge', (d) => d.melee,
     [500, 1500, 3000, 6000, 12000], 'page:spear title:sergeant essence:40 banner:moss title:captain'),
   ladder('streak', 'Not One Step', (n) => `Clear ${n} waves in a row without losing a life`, 'run', 'icon:heart', 'frost', (d) => d.streak,

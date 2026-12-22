@@ -509,13 +509,13 @@ export class UI {
       if (c.kind === 'ability') return { ...base, tier: 0, type: 'Power', name: 'Mana', ico: icon('power'), accent: '#5fe1ff', gain: `+${c.amount} mana for your spells`, rarity: 'Boon', fly: '.orb.mana' };
       if (c.kind === 'event') { const e = EVENTS[c.id], sp = EVENT_SPLIT[c.id]; return { ...base, tier: 2, type: 'Crossroads', scene: 'peaks', name: e.name, ico: icon('ev-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Bargain' }; }
       const e = ROADS[c.id], sp = ROAD_SPLIT[c.id];
-      return { ...base, tier: 2, type: 'Oath for the whole act', scene: r.wave > 7 ? 'inferno' : 'frost', name: e.name, ico: icon('road-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Oath', fly: '#wavebox' };
+      return { ...base, tier: 2, type: 'Oath for the whole act', scene: r.spoilWave > 7 ? 'inferno' : 'frost', name: e.name, ico: icon('road-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Oath', fly: '#wavebox' };
     });
-    const html = rewardCardsHTML(cards, `d${r.wave}:${r.draft!.map((c) => JSON.stringify(c)).join(',')}`);
-    if (r.draft?.[0]?.kind === 'road') return `<div class="panel rw-panel" data-screen><h1>The Road to Act ${r.wave / 7 + 1}</h1>
+    const html = rewardCardsHTML(cards, `d${r.spoilWave}:${r.draft!.map((c) => JSON.stringify(c)).join(',')}`);
+    if (r.draft?.[0]?.kind === 'road') return `<div class="panel rw-panel" data-screen><h1>The Road to Act ${r.spoilWave / 7 + 1}</h1>
       <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act.</p>
       ${html}</div>`;
-    return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.wave}</h1>
+    return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.spoilWave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button></div></div>`;

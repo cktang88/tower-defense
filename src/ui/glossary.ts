@@ -174,8 +174,8 @@ const HAND: Term[] = [
 
   // ---- things to do, which no card names: pages of the Field Guide (ui/book-pages.ts), never marked in a text
   t('build', 'Build a tower', '', 'Basics', 'd-bolt', C.tower, 'Pick a tower on the left, or press its number. Then click open ground beside a road. High ground sees further.'),
-  t('win', 'The way to win', '', 'The run', 'crown', C.prize, `Survive ${TOTAL_WAVES} waves in three acts, and beat the Abyssal Warlord in the last. After that you may go on without end.`),
-  t('early', 'Call the next wave', '', 'The run', 'early', C.money, 'Once a whole wave has arrived, you may start the next one on top of it. It pays gold at once. The wave you skip gives no reward cards.'),
+  t('win', 'The way to win', '', 'The run', 'crown', C.prize, `Survive ${TOTAL_WAVES} waves in three acts, and beat both Abyssal Warlords in the last. After that you may go on without end.`),
+  t('early', 'Call the next wave', '', 'The run', 'early', C.money, 'Once a whole wave has arrived, you may start the next one on top of it. It pays gold at once. The reward cards wait for the next break, but this wave pays no interest.'),
   t('mend', 'Heal the Heart', '', 'The run', 'repair', C.heart, `The Heart wins back ${MEND} lives after every wave, never more than it can hold. A Heart Mortar reward card gives more lives, and room for 10 more.`),
   t('sell', 'Sell a tower', '', 'Towers', 'sell', C.money, `Click the tower, then Sell. You get back ${pct(SELL_SHARE)} of everything you spent on it. Its Keystones come back to you, and its runes were always yours.`),
   t('move', 'Move a tower', '', 'Towers', 'follow', C.tower, `Between waves, click the tower, then Move. It costs ${pct(MOVE_SHARE)} of everything you spent on it. It keeps its level and its runes.`),
@@ -195,7 +195,7 @@ const HAND: Term[] = [
   // ---- the field and the horde
   t('foe', 'Enemy', 'horde', 'The horde', 'skull', C.foe, 'Everything that marches on the Foundry Heart: from goblins by the thousand to the Abyssal Warlords. Click one to see what hurts it.'),
   t('wave', 'Wave', 'wave|waves', 'The run', 'begin', C.plain, `One attack by the horde. A run is ${TOTAL_WAVES} waves; after that you may go on for as long as you last.`, (l) => l.wave ? `This is wave ${l.wave}.` : ''),
-  t('act', 'Act', 'act|acts', 'The run', 'codex', C.plain, `${WAVES_PER_ACT} waves in one land. Each act ends with an Abyssal Warlord and a choice of road.`, (l) => `You are in act ${l.act}.`),
+  t('act', 'Act', 'act|acts', 'The run', 'codex', C.plain, `${WAVES_PER_ACT} waves in one land. Each act ends with a boss: a Warlord, then a great Juggernaut, then two Warlords.`, (l) => `You are in act ${l.act}.`),
   t('road', 'Road', 'oath|Oath', 'The run', 'road-hollow', C.meta, `Chosen at the end of an act. It gives one thing and costs another for the next ${WAVES_PER_ACT} waves.`),
   t('gate', 'Gate', 'gate|gates', 'The field', 'shield', C.build, 'Where the roads end. Enemies that reach it hurt the Foundry Heart.'),
   t('chasm', 'Chasm', 'chasm|chasm edge|chasm edges', 'The field', 'warning', C.build, 'A drop beside the roads and under the bridges. Enemies pushed over it die at once and pay double gold.'),

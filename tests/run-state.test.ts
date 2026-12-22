@@ -126,3 +126,54 @@ test('a damaged save is refused or mended, never half loaded', (t) => {
   store[META] = JSON.stringify({ ...m, essence: null });
   assert.equal(new Game().meta.essence, 0);
 });
+
+const { spoilOf } = await import('../src/game/run');
+test('a wave called away from still pays its road, its cards and its Hollow gold at the next break; only the interest is gone', () => {
+  const g = fresh(3), w = g.world, toasts: string[] = []; g.toast = (t: string) => { toasts.push(t); };
+  at(g, 6); w.gold = 1000; allIn(g);
+  const seen: string[] = [], gold = w.gold, bonus = g.earlyGold;
+  g.callEarly(); assert.equal(g.run.wave, 7); assert.equal(w.gold, gold + bonus, 'no interest');
+  allIn(g); g.callEarly(); assert.equal(g.run.wave, 8);
+  clear(g);
+  while (g.run.phase === 'draft') {
+    seen.push(`${g.run.spoilWave}:${g.run.draft![0].kind === 'road' ? 'road' : 'cards'}`);
+    // a reload at any of them goes on with the rest
+    const h = new Game(); assert.ok(h.loadSave()); assert.deepEqual([h.run.draft, h.run.owed, h.run.spoilWave], [g.run.draft, g.run.owed, g.run.spoilWave]);
+    if (g.run.draft![0].kind === 'road') g.chooseDraft(0); else g.skipDraft();
+  }
+  assert.deepEqual(seen, [6, 7, 8].filter((n) => spoilOf(n) !== 'keystone').map((n) => `${n}:${spoilOf(n) === 'road' ? 'road' : 'cards'}`));
+  assert.ok(g.run.road, 'the oath of the act was offered'); assert.deepEqual([g.run.phase, g.run.owed], ['build', []]);
+});
+
+test('closing the page after calling early loses neither the waves won nor the enemies still on the road', () => {
+  const g = fresh(3), w = g.world;
+  at(g, 9); allIn(g);
+  const hurt = w.eAlive.findIndex((a, i) => a && !w.eBuried[i]); w.hurt(hurt, 5, 'arcane', 0, false, 0);
+  g.callEarly();
+  const h = new Game(); assert.ok(h.loadSave());
+  assert.deepEqual([h.run.phase, h.run.wave, h.world.aliveCount, h.world.spawnQueue.length], ['wave', 10, w.aliveCount, w.spawnQueue.length]);
+  const who = (q: G) => { const n = [0, 0, 0, 0]; for (let i = 0; i < q.world.eCount; i++) if (q.world.eAlive[i]) [q.world.eType[i], q.world.eAffix[i], q.world.eHp[i], q.world.eS[i]].forEach((v, k) => { n[k] += v; }); return n; };
+  const same = (q: G) => who(q).forEach((v, k) => assert.ok(Math.abs(v - who(g)[k]) <= 0.01 * w.aliveCount, `${who(q)} is not ${who(g)}`));
+  same(h);
+  const k = new Game(); assert.ok(k.loadSave(), 'and closing it again'); same(k);
+  clear(h); assert.notEqual(h.run.phase, 'wave');
+});
+
+test('an Evolution is discovered once a tower with it has fought, not by fitting and undoing', () => {
+  const g = fresh(3), steam = { delivery: 'arc', element: 'lightning', mods: [], when: 'kill', what: 'chain' } as const, had = g.meta.evolutions.length;
+  g.world.gold = 5000;
+  let t: ReturnType<G['placeTower']> = null; const p = g.map.paths[0].pts;
+  for (let k = 40; k < 200 && !t; k += 4) for (const d of [6, 8, -6, -8]) t ??= g.canPlace(p[k * 2] + d, p[k * 2 + 1]) ? g.placeTower({ ...steam, mods: [] }, p[k * 2] + d, p[k * 2 + 1]) : null;
+  assert.ok(t!.evolution, 'it has its name and its power at once');
+  for (let k = 0; k < 40; k++) g.update(0.05);
+  assert.equal(g.meta.evolutions.length, had);
+  at(g, 3); for (let k = 0; k < 1200 && !t!.damageDealt; k++) g.update(0.05);
+  for (let k = 0; k < 8; k++) g.update(0.05);
+  assert.equal(g.meta.evolutions.length, had + 1);
+});
+
+test('damage counts what enemies lost, not what was left over', () => {
+  const g = fresh(), w = g.world, i = w.spawn(0, 0, 0, 1, 20), hp = w.eHp[i]; w.eShield[i] = 0;
+  w.hurt(i, 1e6, 'arcane', 0, false, 0);
+  assert.ok(Math.abs(w.stats.damage - hp) < 1e-3 && Math.abs(w.stats.damageByElement.arcane - hp) < 1e-3, `${w.stats.damage} of ${hp}`);
+});

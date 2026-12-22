@@ -16,6 +16,11 @@ const { POWERS } = await import('../../src/game/powers');
 const { mulberry32 } = await import('../../src/sim/rng');
 const { SPEC_BY_ID, pendingSpecTier } = await import('../../src/sim/specs');
 const C = await import('../../src/sim/components');
+const { LAYOUTS } = await import('../../src/sim/map');
+// a ninth map with all a road can do: a fork, and a deck that another road runs under
+const GATE: [number, number][] = [[0, -50], [0, -58], [0, -66]], IN: [number, number][] = [[-80, 98], [-74, 88], [-68, 78], [-60, 68]], OUT: [number, number][] = [[-20, -18], [-14, -28], [-8, -36], ...GATE];
+LAYOUTS.push({ name: 'Fuzz', blurb: '', jitter: 0, hpMul: 1, forks: [{ road: 0, way: [...IN, [-56, 40], [-50, 15], [-36, -6], ...OUT] }],
+  roads: [[...IN, [-30, 50], [0, 40], [18, 32, 6, 1], [32, 18, 6, 1], [20, 4, 6, 1], [0, 0], ...OUT], [[80, 98], [60, 70], [44, 40], [24, 18], [10, 12], [14, -12], [6, -38], ...GATE]] });
 type G = InstanceType<typeof Game>;
 type Step = { error?: string };
 
@@ -34,7 +39,7 @@ function sign(g: G) {
     phase: r.phase, wave: r.wave, gold: w.gold, lives: [w.lives, w.maxLives], mana: r.mana, essence: r.essence, leaked: w.stats.leaked, tally: g.tally(), kinds: Array.from(w.killsByType),
     towers: w.towers.map((t) => [t.id, t.x, t.z, t.level, t.xp, t.kills, t.recipe, t.specs ?? [], t.cores ?? [], t.stats.damage, t.stats.rate, t.stats.range, t.link ?? -1, t.targetMode, g.invested(t), t.charge ?? 0]),
     stones: stones(g), barricades: w.barricades.map((b) => [b.x, b.z, b.hp]), posts: w.posts.length, smelters: w.smelters.length,
-    greed: r.greed, menace: r.menace, rerolls: r.rerolls, road: r.road, plan: [r.plan.total, r.plan.label], draft: r.draft, offer: r.keystoneOffer, finds: r.keystoneFinds, runes: [...r.unlocked].sort(), laws: r.laws, relics: r.relics,
+    greed: r.greed, menace: r.menace, rerolls: r.rerolls, road: r.road, plan: [r.plan.total, r.plan.label], draft: r.draft, owed: r.owed, spoils: r.spoilWave, offer: r.keystoneOffer, finds: r.keystoneFinds, runes: [...r.unlocked].sort(), laws: r.laws, relics: r.relics,
   });
 }
 /** the paths of numbers that are no number */
@@ -52,7 +57,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
   const quiet = (g: G) => { g.toast = () => {}; return g; };
   let g = quiet(new Game());
   unlockEverything(g.meta);
-  g.newRun(seed * 37 + 2, { layout: seed % 8, startWave: late ? 12 : undefined, loadout: { master: 'engineer', pacts: [], keepsakes: seed % 3 ? [] : ['locket'] } });
+  g.newRun(seed * 37 + 2, { layout: seed % LAYOUTS.length, startWave: late ? 12 : undefined, loadout: { master: 'engineer', pacts: [], keepsakes: seed % 3 ? [] : ['locket'] } });
   if (seed % 2) for (const [cat, ids] of [['mod', C.ALL_MODS], ['element', C.ALL_ELEMENTS], ['delivery', C.ALL_DELIVERIES], ['when', C.ALL_WHEN], ['what', C.ALL_WHAT]] as const) for (const id of ids) g.run.unlocked.add(`${cat}:${id}`);
   if (seed % 4 === 0) g.world.gold += 3000;
   if (late) g.world.lives = g.world.maxLives = 1e6;

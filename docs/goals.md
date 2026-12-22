@@ -18,6 +18,8 @@ Tables: `src/game/goals.ts`. Tests: `tests/goals.test.ts`. Pictures: `bake.py me
 
 Earlier bot wins: 28 to 1,047 thrown into the chasm (4,905 with only gravity), up to 8,779 shatters with frost.
 These are from before the cut to about 6 Keystones a run and the change against single-element play.
+Until December 2026 Combos also counted the reaction callouts, about as many again as the kills, and Damage counted overkill
+(about a tenth). Neither does now, so the marks of Perfect Storm were halved. Gold now includes smelters, interest and spoils.
 
 ## Ladders
 | Goal | Counts | I | II | III | IV | V |
@@ -32,7 +34,7 @@ These are from before the cut to about 6 Keystones a run and the change against 
 | **Brittle Season**: Shatter n frozen enemies in one run | best run | 1,000: On Shatter **(tool)** | 2,000: The Rimewarden **(tool)** | 4,000: Glass Season | 8,000: Frostbound Banner | 16,000: Winter Itself |
 | **Bent Light**: Bend n shots through Prisms in one run | best run | 1,500: The Lenswright **(tool)** | 4,000: Law of Refraction **(tool)** | 10,000: The Lenswright’s Apology | 20,000: Lenswright’s Banner | 40,000: Bender of Light |
 | **Mind the Gap**: Throw n enemies into the chasm | all runs | 500: Event Horizon **(tool)** | 1,500: The Voidwright **(tool)** | 3,000: Horizon Shard **(tool)** | 6,000: The Ledge | 12,000: Chasm Banner |
-| **Perfect Storm**: Slay n enemies while three effects hold them | all runs | 1,500: Burning, Frozen, Struck by Lightning | 5,000: Infinite Regress **(tool)** | 10,000: Homeward Seal **(tool)** | 20,000: Stormcaller | 40,000: Silvered Towers |
+| **Perfect Storm**: Slay n enemies while three effects hold them | all runs | 750: Burning, Frozen, Struck by Lightning | 2,500: Infinite Regress **(tool)** | 5,000: Homeward Seal **(tool)** | 10,000: Stormcaller | 20,000: Silvered Towers |
 | **Shield Wall**: Slay n enemies with the Golem and the militia | all runs | 500: Standing Orders for the Militia | 1,500: Sergeant | 3,000: 40 Essence | 6,000: Gravemoss Banner | 12,000: Captain of the Gate |
 | **Not One Step**: Clear n waves in a row without losing a life | best run | 5: 20 Essence | 9: The Quiet Week | 13: 40 Essence | 17: Untouched | 21: Dawnwatch Banner |
 | **Stonebearer**: Take n Keystones | all runs | 5: On the Setting of Keystones | 12: 30 Essence | 25: 40 Essence | 50: Keeper of Keystones | 100: Runesteel Towers |

@@ -2,6 +2,8 @@
 // pick moves on by itself. A tower that stands, or a click on a later step, skips the walk. The rules and prices are the
 // sim's (towerPrice, reforgePrice); this file draws the page and answers its clicks and keys. No DOM here: ui.ts puts it up.
 import type { Game } from '../game/game';
+import { SPEC_BY_ID } from '../sim/specs';
+import { CORE_BY_ID } from '../sim/cores';
 import { open, slotCap } from '../game/stages';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget,
@@ -169,12 +171,15 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const save = (cls: string) => `<button class="btn ${cls}" data-act="forge-save" ${tower && poor ? 'disabled' : ''} title="${esc(g.copyLine(r))}">${same ? 'Done' : `${verb} ${poor ? `<span class="cant">${icon('lock')}${coin(price)}</span>` : coin(price)}`}</button>`;
   const go = next ? `${at >= 1 ? save('') : ''}<button class="btn primary" data-act="forge-next">${empty ? `Skip to ${STEP[next].label}` : `Next: ${STEP[next].label}`}</button>` : save('primary');
   const back = f.walk ? at > 0 : tab !== 'all';
+  // a standing tower: what the new recipe has no use for
+  const stands = f.target.kind === 'tower' ? g.world.towerById(f.target.id) : undefined, k = stands && g.keeps(stands, r);
+  const lost = !k ? '' : [k.back.length ? `${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} will go back to your satchel.` : '', k.gone.length ? `It loses ${k.gone.map((id) => SPEC_BY_ID[id].name).join(' and ')} and chooses a new path.` : ''].filter(Boolean).join(' ');
   return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button>
     <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tower ? 'Changing a tower' : `Tower ${(f.target as { index: number }).index + 1}`}</span></div>
     ${pipe}
     <div class="fg-body"><div class="fg-pick">${ask}${cards}</div><div class="fg-out">${outHTML(g, f)}</div></div>
     <div class="btnrow forge-actions">${back ? `<button class="btn" data-act="forge-back">${f.walk ? 'Back' : 'All parts'}</button>` : ''}
-      <span class="fg-help">${tab === 'mod' && r.mods.length ? 'Click a modifier above to take it out.' : ''}</span>${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
+      <span class="fg-help">${esc(lost) || (tab === 'mod' && r.mods.length ? 'Click a modifier above to take it out.' : '')}</span>${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
   </div>`;
 }
 

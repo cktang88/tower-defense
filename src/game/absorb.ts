@@ -18,9 +18,11 @@ export function mergeTowers(a: Tower, b: Tower): Merge {
   const all = [...a.recipe.mods, ...b.recipe.mods], room = Math.max(a.recipe.mods.length, a.stats.slots + 2), mods = all.slice(0, room), A = a.recipe, B = b.recipe;
   const recipe: Recipe = { ...A, mods, element2: B.element !== A.element ? B.element : B.element2 ?? A.element2 };
   if (recipe.when === 'none' && B.when !== 'none') { recipe.when = B.when; recipe.what = B.what; }
-  const cores = [...(a.cores ?? [])], back: string[] = [];
+  const cores: string[] = [], back: string[] = [];
+  for (const id of a.cores ?? []) if (CORE_BY_ID[id]?.fits?.(recipe) !== false) cores.push(id); else back.push(id); // what it takes in can turn its own Keystone out
+  const own = cores.length;
   for (const id of b.cores ?? []) if (cores.length < CORE_SLOTS && CORE_BY_ID[id]?.fits?.(recipe) !== false) cores.push(id); else back.push(id);
-  return { recipe, level: Math.max(a.level, b.level), cores, back, stones: cores.length - (a.cores?.length ?? 0), gained: mods.slice(A.mods.length), lost: all.slice(room) };
+  return { recipe, level: Math.max(a.level, b.level), cores, back, stones: cores.length - own, gained: mods.slice(A.mods.length), lost: all.slice(room) };
 }
 
 export interface Figures { damage: number; dps: number; rate: number; range: number; level: number }
@@ -36,7 +38,7 @@ export function previewAbsorb(g: Game, aId: number, bId: number): Absorption | n
   const w = g.world, a = w.towerById(aId), b = w.towerById(bId);
   if (!a || !b || a === b) return null;
   const merge = mergeTowers(a, b), evolution = evolutionOf(merge.recipe)?.name;
-  const t: Tower = { ...a, recipe: merge.recipe, level: merge.level, cores: merge.cores.length ? merge.cores : a.cores, evolution, link: a.link === bId ? -1 : a.link };
+  const t: Tower = { ...a, recipe: merge.recipe, level: merge.level, cores: merge.cores, evolution, link: a.link === bId ? -1 : a.link };
   // the real rules, on a field where the two are one already
   const real = w.towers;
   try { w.towers = real.filter((o) => o !== b).map((o) => (o === a ? t : o)); w.recompile(t); } finally { w.towers = real; }

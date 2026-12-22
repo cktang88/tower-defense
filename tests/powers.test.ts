@@ -34,6 +34,7 @@ const good = (g: InstanceType<typeof Game>, id: PowerId) => spot(g, (x, z) => ai
 const bad = (g: InstanceType<typeof Game>, id: PowerId) => spot(g, (x, z) => !aimAt(g, id, x, z).ok);
 const purse = (g: InstanceType<typeof Game>) => [g.world.gold, Math.round(g.run.mana)];
 
+const { SPECS } = await import('../src/sim/specs');
 test('one thing in hand, whatever is pressed after whatever', () => {
   const g = fight(make());
   const t = g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z)))!;
@@ -243,7 +244,7 @@ test('marks: the strongest meaning, one a tower, the quiet one only between wave
   const g = make(1e6), ids: number[] = [];
   for (let k = 0; k < 4; k++) ids.push(g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z)))!.id);
   const t = (k: number) => g.world.towerById(ids[k])!;
-  t(0).level = 3; t(1).level = 3; t(2).level = 10; t(2).specs = ['a', 'b', 'c'];
+  t(0).level = 3; t(1).level = 3; t(2).level = 10; t(2).specs = [0, 1, 2].map((tier) => SPECS.find((q) => q.tier === tier)!.id);
   const v = { fits: new Set([ids[1]]), hover: null as number | null, busy: false }, seen = () => towerMarkers(g, v).map((m) => m.meaning);
   assert.deepEqual(seen(), ['spec', 'fit', 'level'], 'the finished tower has none');
   g.run.phase = 'wave'; assert.deepEqual(seen(), ['spec', 'fit']);
