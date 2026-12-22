@@ -47,6 +47,13 @@ test('resolution goes last, and not at all where a pixel is already a CSS pixel'
   assert.equal(PICTURE[h.picture].scale, 1); assert.equal(h.load, LOAD.length - 1);
 });
 
+test('contact shading is the first thing a slow graphics card loses', () => {
+  const g = new Governor('auto'), first = PICTURE[g.picture]; let next: (typeof PICTURE)[number] | null = null;
+  g.onChange = () => { next ??= PICTURE[g.picture]; };
+  play(g, 40, () => ({ gpu: 60, cpu: 5 }));
+  assert.ok(first.ao); assert.deepEqual(next, { ...first, ao: false });
+});
+
 test('a chosen quality is left alone', () => {
   const g = new Governor('high'); assert.equal(play(g, 30, () => ({ gpu: 60, cpu: 5 })), 0);
   assert.ok(LOAD.length && PICTURE.every((p, i) => !i || p.scale <= PICTURE[i - 1].scale));

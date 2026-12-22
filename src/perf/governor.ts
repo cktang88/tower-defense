@@ -14,7 +14,7 @@ export const QUALITIES: readonly QualityId[] = ['auto', 'low', 'medium', 'high',
 export const PICTURE = [
   { scale: 1, ao: true, shadowEvery: 1 },
   { scale: 1, ao: true, shadowEvery: 2 },
-  { scale: 1, ao: true, shadowEvery: 3 },
+  { scale: 1, ao: false, shadowEvery: 2 }, // contact shading is the first thing to go: it is extra, the rest is the picture itself
   { scale: 1, ao: false, shadowEvery: 3 },
   { scale: 1, ao: false, shadowEvery: 5 },
   { scale: 0.85, ao: false, shadowEvery: 5 },
