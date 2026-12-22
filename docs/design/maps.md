@@ -3,7 +3,7 @@
 Four of the eight battlefields get roads that cross above each other, go through a hill, or part and meet again. The Three Roads,
 The Serpent, The Funnel and The Ring stay as they are, and the opening levels keep the old versions of the four (`LayoutDef.classic`).
 
-In the game: The Coil and The Braid. Still to come: The Crossing, The Descent.
+In the game: The Coil, The Braid and The Crossing. Still to come: The Descent.
 
 ## What other games teach
 
@@ -55,7 +55,7 @@ south of the gorge. The east road walks straight in, short and undefended.
 **Which way do you want them?** Three hosts become one road, which parts at the gorge and meets again just before the gate. Half go each way.
 
 - **The west way** is wide and low, with the best building ground on the map beside it. Send them all there and your towers work the whole way.
-- **The east way** is a narrow ledge high over the gorge. There is little room to build, but whoever is thrown off it is gone. It is the way for gravity.
+- **The east way** is a narrow ledge high over the gorge. Whoever is thrown off it is gone. It is the way for gravity.
 - A barricade, the golem on Hold or a broken bridge shuts a way, and the arrows and the words at the fork say so at once.
 - **C** and **A**, at the fork, catch the whole horde before it parts. **B**, between the two ways where they meet, sees everybody, but late.
 

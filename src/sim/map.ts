@@ -233,13 +233,22 @@ export const LAYOUTS: LayoutDef[] = [
   },
   {
     name: 'The Crossing',
-    blurb: 'Two roads braid over each other at two crossroads; a tower on a crossing hits both hosts twice.',
-    jitter: 0.6, hpMul: 1,
+    blurb: 'Two roads change places twice, one on a viaduct, the other through the gate beneath it.',
+    rev: 1, jitter: 0.4, hpMul: 1,
+    // a knoll at deck height on each side of both crossings
+    hills: [{ x: 6, z: 80, h: 7, top: 6, foot: 14 }, { x: -4, z: 44, h: 6.5, top: 6, foot: 13 }, { x: 5, z: -11, h: 5.5, top: 4.5, foot: 11 }, { x: 0, z: -42, h: 2, top: 4, foot: 10 }],
     roads: [
-      [[-92, 92], [-64, 84], [-30, 72], [0, 62], [26, 52], [38, 40], [36, 16], [36, -6], [20, -18], [0, -26], [-20, -34], [-26, -44], [-10, -46], ...GATE],
-      [[92, 92], [64, 84], [30, 72], [0, 62], [-26, 52], [-38, 40], [-36, 16], [-36, -6], [-20, -18], [0, -26], [20, -34], [26, -44], [10, -46], ...GATE],
-      [[0, 98], [-2, 84], [0, 62], [2, 48], [0, 40], [0, 16], [0, -8], [0, -26], [0, -40], ...GATE],
+      [[-92, 92], [-66, 85, 0], [-36, 76, 4], [-19, 69, 6.6, 1], [0, 62, 6.6, 1], [19, 55, 6.6, 1], [32, 47, 3], [41, 36, 0], [40, 16], [41, -8, 0], [28, -17, -2.5], [12, -23, -4], [0, -28, -4], [-13, -34, -3], [-27, -40, 0], [-22, -48], [-10, -49], ...GATE],
+      [[92, 92], [66, 85, 0], [36, 76, -1], [14, 67, -3], [0, 62, -3], [-14, 57, -3], [-32, 48, 0], [-41, 36, 0], [-40, 16], [-42, -7, 0], [-31, -15, 3], [-16, -21, 5.6, 1], [0, -28, 5.6, 1], [15, -35, 5.6, 1], [28, -41, 3], [23, -49, 0.8], [10, -50, 0], ...GATE],
     ],
+    classic: {
+      jitter: 0.6, hpMul: 1,
+      roads: [
+        [[-92, 92], [-64, 84], [-30, 72], [0, 62], [26, 52], [38, 40], [36, 16], [36, -6], [20, -18], [0, -26], [-20, -34], [-26, -44], [-10, -46], ...GATE],
+        [[92, 92], [64, 84], [30, 72], [0, 62], [-26, 52], [-38, 40], [-36, 16], [-36, -6], [-20, -18], [0, -26], [20, -34], [26, -44], [10, -46], ...GATE],
+        [[0, 98], [-2, 84], [0, 62], [2, 48], [0, 40], [0, 16], [0, -8], [0, -26], [0, -40], ...GATE],
+      ],
+    },
   },
   {
     name: 'The Coil',
@@ -420,7 +429,10 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
       else roadMask[k] = 1;
     }
     // an arm of the gorge: only roads on the ground keep it away, a deck stands in it
-    for (const q of def.hills ?? []) if (q.h < 0) h = lerp(h, Math.min(h, CHASM_FLOOR + fbm(x * 0.2, z * 0.2, seed) * 4), (1 - smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z))) * smoothstep(5, 9, d));
+    for (const q of def.hills ?? []) {
+      const arm = q.h < 0 && d > 5 ? (1 - smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z))) * smoothstep(5, 9, d) : 0;
+      if (arm > 0) h = lerp(h, Math.min(h, CHASM_FLOOR + fbm(x * 0.2, z * 0.2, seed) * 4), arm);
+    }
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;
