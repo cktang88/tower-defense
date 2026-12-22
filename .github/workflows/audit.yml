@@ -1,0 +1,57 @@
+# Slow measurements, on GitHub instead of on somebody's machine: starts only when tools/balance/audit.json changes on main.
+# One job for each line of "runs" (the arguments of `node --import tsx`); what it printed and wrote to out/ is kept as an artifact. It holds nothing back.
+name: Audit
+
+on:
+  push:
+    branches: [main]
+    paths: [tools/balance/audit.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit
+  cancel-in-progress: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.list.outputs.runs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: node -e "console.log('runs=' + JSON.stringify(JSON.parse(require('fs').readFileSync('tools/balance/audit.json', 'utf8')).runs))" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        run: ${{ fromJSON(needs.list.outputs.runs) }}
+    name: ${{ matrix.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - shell: bash
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          node --import tsx $RUN 2>&1 | tee out/log.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: audit-${{ strategy.job-index }}
+          path: out
+          retention-days: 14
