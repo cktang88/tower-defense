@@ -104,7 +104,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .hpbar { margin: 3px 0 2px; }
 
 /* ---------------------------------------------------------------- boss bar on a horned iron rail */
-#bossbar { width: 46cqw; min-width: 420px; text-align: center; padding: 0 4px;
+#bossbar { width: min(46cqw, calc(100cqw - 780px)); min-width: 420px; text-align: center; padding: 0 4px;
   border-style: solid; border-width: 17px 48px; border-image: var(--rail) var(--rail-slice) fill / 17px 48px stretch; }
 #bossbar .nm { font-family: 'Cinzel'; font-weight: 700; color: #ffc0a8; text-shadow: 0 1px 2px #000, 0 0 8px #000; font-size: 16px; line-height: 1.2; letter-spacing: 0.12em; display: flex; align-items: center; justify-content: center; gap: 6px; margin: -8px 0 2px; }
 #bossbar .nm .gi { width: 20px; height: 20px; }
@@ -186,9 +186,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 /* codex, foundry */
 .tabs { display: flex; gap: 4px; margin: 8px 0 12px; justify-content: center; }
 .tabs .btn { text-transform: capitalize; }
-.meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; padding: 8px 8px 0 0; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
-.meta-grid .rune small { font-size: 14px; }
-.meta-grid .rune.sel { border-image-source: var(--btn-down); color: var(--txt2); }
 .codex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 .codex-item { padding: 2px 4px; font-size: 15px; line-height: 1.35; border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; }
 .codex-item.unknown { filter: brightness(0.55); }
