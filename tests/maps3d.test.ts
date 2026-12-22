@@ -5,6 +5,7 @@ import { generateMap, canBuild, floorAt, heightAt, levelAt, overAt, pathPoint, p
 import { World } from '../src/sim/world';
 import { ENEMY_TYPES, ENEMY_INDEX } from '../src/sim/enemies';
 import { planWave, launchWave } from '../src/sim/waves';
+import { METEOR_BLAST, METEORS } from '../src/game/powers';
 
 const L = Object.fromEntries(LAYOUTS.map((l, i) => [l.name, i]));
 const NEW = LAYOUTS.flatMap((l, i) => (l.rev ? [i] : [])), SEEDS = [3, 11, 42];
@@ -130,4 +131,32 @@ test('off the high ledge of The Braid it goes into the gorge', () => {
   const w = new World(m, 3); const i = put(w, 'orc', [p.id, p.cum[k]]); pathPoint(p, p.cum[k], xz);
   w.eAir[i] = 1; w.eVy[i] = 4; w.eVx[i] = -xz.tz * 13; w.eVz[i] = xz.tx * 13; run(w, 6);
   assert.equal(w.eAlive[i], 0); assert.equal(w.stats.fellToDeath, 1);
+});
+
+test('towers only scratch a bridge; a cast of Meteors on it brings it down', () => {
+  const m = map(BRAID), w = new World(m, 3), br = m.bridges[0], blast = (id: number, n: number, r: number) => { for (let k = 0; k < n; k++) w.explode(br.x, 0, br.z, r, 0, 'fire', id, 1, 0, false); };
+  let at: { x: number; z: number } | null = null; for (let x = -60; x < 60 && !at; x += 3) for (let z = -40; z < 60 && !at; z += 3) if (canBuild(m, x, z)) at = { x, z };
+  const t = w.placeTower({ delivery: 'cannon', element: 'fire', mods: [], when: 'none', what: 'nova' }, at!.x, at!.z)!;
+  blast(t.id, 200, 5); assert.equal(w.bridgeDown[0], 0, 'two hundred orbs'); assert.ok(w.bridgeHp[0] < w.bridgeMax[0]);
+  w.mendBridges(); assert.equal(w.bridgeHp[0], w.bridgeMax[0], 'whole again for the next wave');
+  blast(0, METEORS, METEOR_BLAST); assert.ok(w.bridgeDown[0] > 0, 'the power');
+});
+
+test('no fall is a short cut: thrown onto a stretch nearer to the gate, they run back up the road and are no earlier', () => {
+  let short = 0, seen = 0;
+  for (const l of NEW) for (const p of map(l).paths) for (let k = 4; k < p.lvl.length - 4; k += 5) {
+    if (!p.lvl[k]) continue;
+    for (const side of [-1, 1]) {
+      const w = new World(map(l), 3), i = put(w, 'orc', [p.id, p.cum[k]]), left = (): number => w.map.paths[w.ePath[i]].length - w.eS[i], from = left(), P = pathPoint(p, p.cum[k], { x: 0, z: 0, tx: 0, tz: 0 });
+      w.eHp[i] = w.eMaxHp[i] = 1e6; w.eAir[i] = 1; w.eVy[i] = 7; w.eVx[i] = -P.tz * side * 9; w.eVz[i] = P.tx * side * 9;
+      while (w.eAlive[i] && w.eAir[i]) { w.tick(1 / 30); w.drain(); }
+      if (!w.eAlive[i]) continue; // into the gorge
+      seen++; const won = from - left(); if (won <= 3) continue;
+      short++; const t0 = w.time, there = left(), x = w.eX[i], z = w.eZ[i]; let moved = 0, still = 0;
+      while (w.eAlive[i] && left() > there - 1 && w.time - t0 < 90) { w.tick(1 / 30); w.drain(); moved = Math.max(moved, Math.hypot(w.eX[i] - x, w.eZ[i] - z)); if (moved < 1) still++; }
+      assert.ok(still < 90, `${l}: stood still for ${(still / 30).toFixed(1)} s`);
+      assert.ok(w.time - t0 > (0.9 * won) / w.eSpeed[i], `${l} road ${p.id} at ${p.cum[k].toFixed(0)}: ${won.toFixed(0)} m won, back after ${(w.time - t0).toFixed(1)} s`);
+    }
+  }
+  assert.ok(seen > 20 && short > 0, `${seen} falls, ${short} of them ahead`);
 });

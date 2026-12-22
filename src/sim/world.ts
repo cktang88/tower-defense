@@ -47,6 +47,10 @@ const PLAGUE_COUNTS = 0.5;
 const HURRY = 1.4, HURRY_AT = 0.3, HURRY_BOSS = 0.2;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
 const BRIDGE_GRACE = 5;
+/** how hard a blast hits a bridge, by whose it is: towers only scratch it, a power of the player's aimed at it brings it down. Breaking one is a decision */
+const BRIDGE_CRACK = { tower: 0.04, power: 2.5 };
+/** a throw that leaves a foe this much nearer to the gate, in metres, sends it running back */
+const GAINED = 3;
 /** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
 const HEAVY_HOLD = 4, HEAVY_BREAK = 2.5;
 /** each freeze or pin in a row lasts half as long as the one before, until the foe has had this many free seconds */
@@ -258,7 +262,7 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
-  ePanic = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
+  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
   /** venom received (dps); the infection grows to incubateMax times this inside a living host */
@@ -590,7 +594,7 @@ export class World implements HordeView {
         tz = P.z + P.tx * this.eLane[i];
         // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
         const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
-        if (ahead < 3) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
+        if (ahead < 3 && !(this.ePanic[i] > 0 && this.eBack[i])) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         if (this.strata.on && this.strata.hold(i, def, dt)) continue;
         if (this.eLure[i] >= 0) {
@@ -644,7 +648,8 @@ export class World implements HordeView {
       } else {
         const p = map.paths[this.ePath[i]];
         this.eSegB[i] = pathPointHint(p, this.eS[i], P, this.eSegB[i]);
-        this.eS[i] = Math.max(0, this.eS[i] + Math.max(this.eShoved[i] > 0 || this.ePanic[i] > 0 ? -moved : -0.5 * moved, mx * P.tx + mz * P.tz));
+        const on = Math.max(this.eShoved[i] > 0 || this.ePanic[i] > 0 ? -moved : -0.5 * moved, mx * P.tx + mz * P.tz);
+        this.eS[i] = Math.max(0, this.eS[i] + (this.ePanic[i] > 0 && this.eBack[i] ? Math.min(0, on) : on));
         if (this.eShoved[i] > 0) { this.eShoved[i] -= dt; this.eStuck[i] = 0; }
         if ((this.eShoved[i] > 0 || this.ePanic[i] > 0) && this.eS[i] < this.eBestS[i]) this.eBestS[i] = this.eS[i];
         if (map.over !== null) this.eLvl[i] = p.lvl[this.eSegB[i]];
@@ -739,13 +744,16 @@ export class World implements HordeView {
       if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true, this.led.thrower(i, this.led.row(this.eLastTower[i])));
       if (this.eTouch[i] & 8 && (impact > 4 || kick > 4) && !this.off(3)) this.crush(i);
       if (this.eAlive[i]) {
-        const road = this.ePath[i];
+        const road = this.ePath[i], was = this.eS[i], left = this.toGate(i);
         this.resyncPath(i); this.led.shoveBy[i] = 65535; // on its feet again
         if (kick > 0) {
           this.eKick[i] = this.eTurn[i] = 0; this.eDown[i] = SIEGE.lie; this.eSteady[i] = this.time + SIEGE.lie + SIEGE.steady;
-          if (this.ePath[i] === road && this.eS[i] > this.eTossS[i]) this.eS[i] = this.eTossS[i]; // a bend must not make it a short cut
+          if (this.ePath[i] === road && this.eS[i] > this.eTossS[i] && this.eS[i] - was < 12) this.eS[i] = this.eTossS[i]; // a bend must not make it a short cut
           this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0;
         }
+        // a fall onto a stretch nearer to the gate is no short cut either: it runs back up the road first, and is as late as if it had walked
+        const won = left - this.toGate(i);
+        if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], (won / 2 + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
       }
     }
   }
@@ -845,9 +853,12 @@ export class World implements HordeView {
     return heightAt(this.map, x, z);
   }
 
+  /** between waves: what still stands is whole again, so that scratches never add up to a broken bridge */
+  mendBridges() { for (let b = 0; b < this.bridgeHp.length; b++) if (this.bridgeDown[b] <= 0) this.bridgeHp[b] = this.bridgeMax[b]; }
   /** heavy blasts crack bridges; at 0 hp the span collapses and everything on it falls */
-  private damageBridges(x: number, z: number, radius: number, gen: number, by: number, mul = 1) {
+  private damageBridges(x: number, z: number, radius: number, gen: number, by: number) {
     if (radius < 2.5) return;
+    const mul = by > 0 ? BRIDGE_CRACK.tower : BRIDGE_CRACK.power;
     const bs = this.map.bridges;
     for (let b = 0; b < bs.length; b++) {
       if (this.bridgeDown[b] > 0 || this.bridgeGrace[b] > 0) continue;
@@ -1053,6 +1064,8 @@ export class World implements HordeView {
     this.eS[i] = best;
   }
 
+  /** metres of road a foe on foot has left to the gate */
+  private toGate(i: number): number { return this.ePath[i] < 0 ? 0 : this.map.paths[this.ePath[i]].length - this.eS[i]; }
   /** how much of its way to the gate it has behind it, 0..1 (a flyer's way is the straight line) */
   private wayGone(i: number): number {
     const on = this.ePath[i] >= 0, p = this.map.paths[on ? this.ePath[i] : this.eRift[i]] ?? this.map.paths[0];
@@ -1623,7 +1636,7 @@ export class World implements HordeView {
   private spawnVerbs(i: number, equip: number) {
     this.waveBodies++;
     this.eTrait[i] = equip;
-    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
+    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eBack[i] = 0; this.eNerve[i] = 0;
     this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0; this.ePaidT[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
@@ -1681,7 +1694,7 @@ export class World implements HordeView {
     else if (S.kind[k] === SURF.FIRE) {
       if (trait === TRAIT_WET) { S.douse(k); return; }
       if (S.fresh[k] > 0 && this.ePath[i] >= 0 && this.time >= this.eNextPanic[i] && !this.fearless(i, def) && this.delay(i, VERB.panicTime)) {
-        this.eNextPanic[i] = this.time + VERB.panicCd; this.ePanic[i] = VERB.panicTime;
+        this.eNextPanic[i] = this.time + VERB.panicCd; this.ePanic[i] = VERB.panicTime; this.eBack[i] = 0;
       }
       if (this.eBurn[i] < 1) this.eBurn[i] = 1;
       const heat = S.heat(k);
@@ -3547,7 +3560,7 @@ export class World implements HordeView {
     const rest = aside(this.towerById(towerId));
     this.events.push(this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
     const by = this.led.row(towerId);
-    this.damageBridges(x, z, radius, gen, by, this.siege > 0 ? SIEGE.crack : 1);
+    this.damageBridges(x, z, radius, gen, by);
     const t = this.towerById(towerId);
     this.paintGround(x, y, z, radius, element, dmg * (t?.stats.beside ?? 1), towerId);
     this.nearAt(x, y, z, radius);

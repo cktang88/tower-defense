@@ -497,6 +497,7 @@ export class Game {
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + MEND);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // mended between waves
+    this.world.mendBridges();
     this.world.repairTowers();
     for (const p of this.world.posts) { const hp = this.postHp(); for (const so of p.soldiers) { so.maxHp = Math.max(so.maxHp, hp); so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; } p.dmg = Math.max(p.dmg, this.postDmg()); }
     if (this.world.smelters.length) {
