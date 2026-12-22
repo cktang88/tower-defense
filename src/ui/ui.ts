@@ -51,6 +51,8 @@ import { settingsHTML, settingsState, onSlide } from './settings';
 import './howto.css';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
+import './edge.css';
+import { EdgeArrows } from './edge';
 import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
 import { Summary, doingHTML, toggleDoing } from './summary';
@@ -150,6 +152,8 @@ export class UI {
   private words: WordTips;
   /** what every tower did: the popup after a wave and the heatmap (ui/summary.ts) */
   report: Summary;
+  /** where unseen enemies are (ui/edge.ts); main.ts gives it the camera */
+  edge: EdgeArrows;
   /** the hint on screen: main.ts marks its spot or tower on the ground */
   hint: Hint | null = null;
   private ring = document.createElement('div');
@@ -169,6 +173,7 @@ export class UI {
     const STACKED = ['bossbar', 'say'];
     const stack = document.createElement('div');
     stack.id = 'stack';
+    this.edge = new EdgeArrows(root);
     root.appendChild(stack);
     for (const id of ids) {
       const el = document.createElement('div');
@@ -571,6 +576,7 @@ export class UI {
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;
+      case 'edge': { const q = this.edge.at(Number(arg)); if (q) this.onGlide(q.x, q.z); break; }
       case 'torch': g.burnRoad(Number(arg)); break;
       case 'greed': g.setGreed(g.run.greed + Number(arg)); break;
       case 'level': if (st.selected !== null) g.buyLevel(st.selected); break;

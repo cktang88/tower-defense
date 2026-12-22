@@ -570,6 +570,7 @@ export class App {
     this.guide.frame(f);
     if (this.guide.visible && !s.routesTold) { s.routesTold = true; saveMeta(g.meta); g.toast('Arrows show the roads the next wave takes. P shows or hides them', 'info', 1, 'routes'); }
   }
+  private viewProj = new THREE.Matrix4();
   private tipLeft = ''; private tipTop = '';
   /** the towers coloured by how much they did in the last wave (ui/summary.ts switches it) */
   private heatmap!: Heatmap;
@@ -925,6 +926,7 @@ export class App {
     this.updateMarkers(real);
     this.updateGuide(real);
     this.updateHeat(real);
+    this.ui.edge.frame(real, st.screen === 'game' && g.run?.phase === 'wave' && !st.forge && !homelandOpen(), g, () => this.viewProj.multiplyMatrices(this.engine.camera.projectionMatrix, this.engine.camera.matrixWorldInverse).elements);
     this.towers.setSelected(st.selected);
     this.towers.showRange(st.selected);
 

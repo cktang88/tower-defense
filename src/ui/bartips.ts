@@ -15,6 +15,7 @@ const FLY: Record<AirLevel, string> = { yes: 'Hits flyers.', part: 'Hits flyers 
 
 const TOP: Record<string, BarTip> = {
   foes: { ico: 'skull', name: 'Enemies', what: 'How many enemies are on the field or still to come.' },
+  edge: { ico: 'skull', name: 'Out of view', what: 'All the enemies on this road are off the screen, on this side.', how: 'Click to look at them.' },
   purse: { ico: 'gold', name: 'Gold', what: 'Gold pays for towers, upgrades and buildings.', when: 'Every kill earns some. Smelters earn more after each wave.' },
   pause: { ico: 'pause', name: 'Pause', key: 'Space', what: 'Stops the battle while you think.', when: 'You can still build and give orders.' },
   keys: { ico: 'help', name: 'Keys', what: 'Lists every key and mouse control.' },
