@@ -15,15 +15,11 @@
 .fg-cards.c3.all .fg-card { min-height: 0; border-top-width: 3px; border-bottom-width: 3px; }
 .fg-cards.c3.all .fg-card .t { line-height: 1; }
 .fg-cards.c2.all .fg-card { min-height: 54px; }
-/* build bar: over the foot of the tower's icon, or beside the key where the sockets are small */
-.sock.bp .air { position: absolute; left: 7px; bottom: 18px; gap: 0; font-size: 14px; line-height: 1; text-shadow: 0 1px 1px #000, 0 0 3px #000, 0 0 5px #000; }
-.sock.bp .air .gi { width: 14px; height: 14px; }
-@container ui (max-width: 1640px) { .sock.bp .air { left: auto; right: 6px; top: 6px; bottom: auto; } }
 /* wave panel on parchment: darker ink */
-.lanes .flyers { display: flex; gap: 4px; align-items: flex-start; font-size: 15px; line-height: 1.15; padding: 3px 4px; margin: 2px 0; border-radius: 3px; color: #1d4a5a; background: rgba(29, 74, 90, 0.1); }
-.lanes .flyers.part { color: #7a4a00; background: rgba(122, 74, 0, 0.12); } .lanes .flyers.no { color: #8e1b1b; background: rgba(142, 27, 27, 0.12); }
+.lanes .flyers { display: flex; gap: 4px; align-items: flex-start; font-size: 15px; line-height: 1.15; padding: 3px 4px; margin: 2px 0; border-radius: 3px; color: #0d3444; background: rgba(29, 74, 90, 0.12); }
+.lanes .flyers.part { color: #5a3300; background: rgba(122, 74, 0, 0.12); } .lanes .flyers.no { color: #7a1010; background: rgba(142, 27, 27, 0.12); }
 .lanes .flyers b { color: inherit; }
-.lanes .flyers .gi { flex: none; width: 18px; height: 18px; filter: brightness(0.55) saturate(1.6); }
+.lanes .flyers .gi { flex: none; width: 18px; height: 18px; filter: brightness(0.5) saturate(1.8); }
 .air-tag { justify-content: center; font-size: 15px; }
 /* the table */
 .air-table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.3; }

@@ -13,7 +13,7 @@ interface Num {
 /** screen px at the top kept free of numbers (boss bar, wave header) */
 const BAR_BAND = 150;
 
-const FONT = "'Alegreya Sans SC', 'Alegreya Sans', 'Trebuchet MS', system-ui, sans-serif";
+const FONT = "'Alegreya Sans', 'Alegreya Sans', 'Trebuchet MS', system-ui, sans-serif";
 
 function fmt(n: number): string {
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M';

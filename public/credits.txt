@@ -8,7 +8,7 @@ Carl Olsen and Caro Asercion, under CC BY 3.0 (https://creativecommons.org/licen
 Changes: recoloured, embossed and resized. One icon by Zeromancer is CC0.
 
 FONTS (SIL Open Font License 1.1, https://openfontlicense.org)
-Cinzel (Natanael Gama), Alegreya Sans SC (Huerta Tipografica), IM Fell English SC and IM Fell English italic
+Cinzel (Natanael Gama), Alegreya Sans (Huerta Tipografica) and IM Fell English italic
 (Igino Marini), Pirata One (Rodrigo Fuenzalida, Nicolas Massi).
 
 MODELS AND TEXTURES (CC0 1.0)

@@ -59,4 +59,9 @@
   --scene-rift: image-set(url("/assets/ui/scene-rift.webp") 1x, url("/assets/ui/scene-rift@2x.webp") 2x);
   --scene-frost: image-set(url("/assets/ui/scene-frost.webp") 1x, url("/assets/ui/scene-frost@2x.webp") 2x);
   --scene-inferno: image-set(url("/assets/ui/scene-inferno.webp") 1x, url("/assets/ui/scene-inferno@2x.webp") 2x);
+  --towers: image-set(url("/assets/ui/towers.webp") 1x, url("/assets/ui/towers@2x.webp") 2x);
+  --tile: image-set(url("/assets/ui/tile.webp") 1x, url("/assets/ui/tile@2x.webp") 2x); --tile-slice: 20.833%;
+  --tile-hover: image-set(url("/assets/ui/tile-hover.webp") 1x, url("/assets/ui/tile-hover@2x.webp") 2x); --tile-slice: 20.833%;
+  --tile-sel: image-set(url("/assets/ui/tile-sel.webp") 1x, url("/assets/ui/tile-sel@2x.webp") 2x); --tile-slice: 20.833%;
+  --tile-ready: image-set(url("/assets/ui/tile-ready.webp") 1x, url("/assets/ui/tile-ready@2x.webp") 2x); --tile-slice: 20.833%;
 }

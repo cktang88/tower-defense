@@ -3,7 +3,7 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, socketsHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct } from './meta';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, socketsHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -35,6 +35,11 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
+/** the game's own model of a weapon in an element (public/assets/ui/towers.webp, tools/ui/towers.mts) */
+const towerPic = (r: { delivery: string; element: string }) => `<i class="tw d-${r.delivery} te-${r.element}"></i>`;
+/** cataclysms: their element's field and a name short enough for the console */
+const SPELL: Record<string, [ElementId, string]> = { meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'] };
+const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Foes march 20% faster'],
@@ -59,7 +64,7 @@ const QUALITY_TEXT: Record<QualityId, string> = {
   ultra: 'Every shadow in every frame, and up to 4K. Needs a strong graphics card, and a restart of the game.',
 };
 const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic: 'evolution' };
-const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
+const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#b394ff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString();
 /** paper DPS; beams read start → fully ramped on one foe */
@@ -81,6 +86,7 @@ export interface UIState {
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
+  private keysOpen = false;
   private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
   private specHTML(t: Tower) {
@@ -109,7 +115,7 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'heropanel', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
     const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts'];
     const stack = document.createElement('div');
@@ -118,14 +124,13 @@ export class UI {
     for (const id of ids) {
       const el = document.createElement('div');
       el.id = id;
-      if (['blueprints', 'towerpanel', 'heropanel', 'help'].includes(id)) el.className = 'panel';
+      if (['blueprints', 'towerpanel'].includes(id)) el.className = 'panel';
       if (id === 'wavepanel') el.className = 'panel parch';
       if (id === 'tip') el.className = 'panel tip hidden';
       if (id === 'bossbar') el.className = 'hidden';
       (STACKED.includes(id) ? stack : root).appendChild(el);
       this.els[id] = el;
     }
-    this.els.chronicle = root.appendChild(Object.assign(document.createElement('div'), { id: 'chronicle' })); // quiet run log (ui/meta.ts)
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
@@ -181,29 +186,24 @@ export class UI {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
-    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'heropanel', 'help']) this.show(id, inGame && !(over && id !== 'topbar'));
+    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
-    this.show('chronicle', inGame && !over);
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
-    this.set('chronicle', chronicleHTML(g));
     const w = g.world, r = g.run;
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
     const label = over ? (r.phase === 'victory' ? 'Victorious' : 'Fallen') : r.phase === 'wave' ? (r.plan.label.startsWith('Wave') ? 'Under assault' : esc(r.plan.label)) : 'Preparing';
     this.setLive('topbar', `
-      <div class="plaque gold" title="Gold">${icon('gold')}<b data-v="gold"></b></div>
+      <div class="plaque foes" title="Foes on the field and still coming">${icon('skull')}<b data-v="foes"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
-        <div class="wl">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]}${r.road ? ` · <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div>
         <div class="wn">Wave ${r.wave}${r.endless ? '' : `<small> of ${TOTAL_WAVES}</small>`}</div>
-        <div class="wl2">${label}</div></div></div>
-      <div class="plaque foes" title="Enemies on the field and still coming">${icon('skull')}<b data-v="foes"></b></div>
+        <div class="wl2">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>
       <div id="speed">
-        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">${icon('pause')}</button>
+        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)" aria-label="Pause">${icon('pause')}</button>
         ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" title="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
-        <button class="tog" data-act="menu" title="Menu (Esc)">${icon('menu')}</button>
         <span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>
-      </div>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '', gold: fmt(w.gold), foes: fmt(w.aliveCount + w.spawnQueue.length) });
+      </div>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '', foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} foes</span>` : '').join('');
@@ -216,16 +216,12 @@ export class UI {
     const bps = r.blueprints.map((b, i) => {
       const cost = recipeCost(b);
       const sel = this.state.placing === i;
-      return `<div class="bp sock ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" style="--el:${ELC[b.element]}">
-        <span class="key">${i + 1}</span><span class="ico">${icon('d-' + b.delivery)}</span>
-        <span class="mods">${[...new Set(b.mods)].slice(0, 3).map((m) => icon('m-' + m)).join('')}</span>${airBadge(recipeAir(b))}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
+      const air = recipeAir(b);
+      return `<div class="bp sock f-${b.element} ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" aria-label="${esc(describeRecipe(b))}, ${cost} gold">
+        ${towerPic(b)}<span class="key">${i + 1}</span><span class="el">${icon('e-' + b.element)}</span>${air.level === 'yes' ? '' : `<span class="noair">${airIcon(air.level)}</span>`}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
-    const smOk = w.gold >= this.game.smelterCost() && w.smelters.length < 4;
-    this.set('blueprints', `<div class="rack-title">The Forge</div><div class="rack">${bps}</div>
-      <div class="rack tools">
-        <div class="sock tool" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Arcane Forge (F): craft and rework blueprints"><span class="key">F</span><span class="ico">${icon('forge')}</span><span class="cost">Forge</span></div>
-        <div class="sock tool ${this.state.arming === 'smelter' ? 'sel' : ''} ${smOk ? '' : 'poor'}" data-act="smelter" title="Smelter (K): build on open ground; pours +${this.game.smelterIncome()} gold after every wave. Max 4."><span class="key">K</span><span class="ico">${icon('smelter')}</span><span class="cost">${w.smelters.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.smelterCost()}`}</span></div>
-      </div>`);
+    this.setLive('blueprints', `<div class="purse" title="Gold">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
+      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? 0}" title="Craft and rework towers (F)">${icon('forge')} Forge <kbd>F</kbd></button>`, { gold: fmt(w.gold) });
 
     // ---------------- tower panel
     if (this.state.selected !== null) {
@@ -316,38 +312,38 @@ export class UI {
     {
       const h = w.hero;
       const dead = h.respawn > 0;
-      this.setLive('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes on the ground; it cannot reach flyers.">
-        <div class="hero-ico">${icon('golem')}</div>
-        <div class="hero-info"><div class="hero-nm">Foundry Golem <small>${h.level}</small></div>
-        ${dead ? `<div class="hero-dead">Reforming… <span data-v="respawn"></span>s</div>` : `<div class="bar hpbar"><div data-v="hp" style="width:calc(var(--hp) * 100%)"></div></div>`}
-        <div class="hero-sub">${this.state.arming === 'hero' ? 'Click the ground to send it' : `<kbd>G</kbd> move · <span data-v="kills"></span> slain`}</div></div></div>`,
-        { respawn: String(Math.ceil(h.respawn)), 'hp|--hp': (h.hp / h.maxHp).toFixed(3), kills: fmt(h.kills) });
       const vals: Record<string, string> = {};
       // cooldown sweep, mana fill and cooldown seconds are live values; the socket markup only changes with its state
-      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string; liveFoot?: string }) => {
+      const sock = (act: string, key: string, ico: string, name: string, foot: string, opts: { cd?: number; off?: boolean; on?: boolean; tip?: string; fill?: number; ready?: boolean; arg?: string; dtip?: string; liveFoot?: string; field: string; cls?: string; extra?: string }) => {
         const v = act + (opts.arg ?? '');
         vals[`${v}|--cd`] = (opts.cd ?? 0).toFixed(3); vals[`${v}|--fill`] = (opts.fill ?? 0).toFixed(3);
         if (opts.liveFoot !== undefined) vals[`${v}-ft`] = opts.liveFoot;
-        return `<div class="sock hb ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''}" data-v="${v}" data-act="${act}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''}>
-          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span><span class="nm">${name}</span><span class="cost"${opts.liveFoot !== undefined ? ` data-v="${v}-ft"` : ''}>${foot}</span></div>`;
+        return `<div class="slotbox"><div class="sock hb f-${opts.field} ${opts.off ? 'off' : ''} ${opts.on ? 'on' : ''} ${opts.ready ? 'ready' : ''} ${opts.fill !== undefined && !opts.ready ? 'charge' : ''} ${opts.cls ?? ''}" data-v="${v}" data-act="${act}" aria-label="${esc(name)}"${opts.arg ? ` data-arg="${opts.arg}"` : ''}${opts.dtip ? ` data-tip="${opts.dtip}"` : ''}${opts.tip ? ` title="${esc(opts.tip)}"` : ''}>
+          ${opts.fill !== undefined ? '<i class="mfill"></i>' : ''}<i class="sweep"></i><span class="key">${key}</span><span class="ico">${ico}</span>${opts.extra ?? `<span class="cost"${opts.liveFoot !== undefined ? ` data-v="${v}-ft"` : ''}>${foot}</span>`}</div><small>${name}</small></div>`;
       };
       const mana = Math.floor(r.mana), manaMax = Math.max(...g.abilities.map((a) => a.cost));
+      vals['hero|--hp'] = (h.hp / h.maxHp).toFixed(3);
+      const smN = w.smelters.length, smOk = w.gold >= g.smelterCost() && smN < 4;
       const heroSocks = [
-        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones. Cannot reach flyers.' }),
-        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s. Flyers ignore it.' }),
-        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6. Flyers pass over it.' }),
-        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4. They cannot reach flyers.' }),
+        sock('hero', 'G', icon('golem'), 'Golem', '', { field: 'golem', cls: 'hero', off: dead, on: this.state.arming === 'hero', ...(dead ? { liveFoot: `${Math.ceil(h.respawn)}s` } : { extra: '<div class="bar hpbar"><div style="width:calc(var(--hp) * 100%)"></div></div>' }), tip: `Foundry Golem, level ${h.level} (G): then click the ground to move it. It slams nearby foes on the ground; it cannot reach flyers.` }),
+        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { field: 'golem', liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones. Cannot reach flyers.' }),
+        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { field: 'golem', liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s. Flyers ignore it.' }),
+      ].join('');
+      const buildSocks = [
+        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { field: 'build', cls: w.barricades.length < 6 && w.gold < g.barricadeCost() ? 'poor' : '', off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6. Flyers pass over it.' }),
+        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { field: 'build', cls: w.posts.length < 4 && w.gold < g.postCost() ? 'poor' : '', off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4. They cannot reach flyers.' }),
+        sock('smelter', 'K', icon('smelter'), 'Smelter', smN >= 4 ? 'max' : `<i class="coin"></i>${g.smelterCost()}`, { field: 'build', off: !smOk, cls: smN < 4 && !smOk ? 'poor' : '', on: this.state.arming === 'smelter', tip: `Smelter (K): build on open ground; pours +${g.smelterIncome()} gold after every wave. Max 4.` }),
       ].join('');
       const abSocks = g.abilities.map((a) => {
         const frac = Math.min(1, r.mana / a.cost);
-        return sock('ability', a.key, icon('a-' + a.id), a.name, frac >= 1 ? '' : `${a.cost}`, { arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
+        return sock('ability', a.key, icon('a-' + a.id), SPELL[a.id]?.[1] ?? a.name, frac >= 1 ? '' : `${icon('mana')}${a.cost}`, { field: SPELL[a.id]?.[0] ?? 'arcane', arg: a.id, dtip: `ab:${a.id}`, fill: frac, ready: frac >= 1, on: this.state.arming === a.id });
       }).join('');
       const lives = Math.max(0, Math.ceil(w.lives)), lf = Math.max(0, w.lives) / w.maxLives;
-      vals['heartorb|--f'] = lf.toFixed(3); vals.lives = String(lives);
+      vals['heartorb|--f'] = lf.toFixed(3); vals.lives = lives >= 1e4 ? `${(lives / 1e3).toFixed(lives >= 1e5 ? 0 : 1)}k` : String(lives);
       vals['manaorb|--f'] = Math.min(1, mana / manaMax).toFixed(3); vals.mana = String(mana);
       this.setLive('abilities', `
-        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
-        <div class="console"><div class="grp">${heroSocks}</div><i class="sep"></i><div class="grp">${abSocks}</div></div>
+        <div class="orb heart ${lf < 0.35 ? 'low' : ''}" data-v="heartorb" title="Foundry Heart: integrity of ${w.maxLives}"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b class="${lives >= 1000 ? 'long' : ''}" data-v="lives"></b><small>Heart</small></div>
+        <div class="console"><div class="grp">${heroSocks}</div><div class="grp">${buildSocks}</div><div class="grp">${abSocks}</div></div>
         <div class="orb mana" data-v="manaorb" title="Cataclysm charge, earned from kills"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
     }
 
@@ -376,7 +372,7 @@ export class UI {
     // ---------------- contextual tutorial (first runs only)
     let tut = '';
     if (g.meta.runs <= 2 && r.wave <= 3) {
-      if (!w.towers.length) tut = 'I. Pick a <b>blueprint</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
+      if (!w.towers.length) tut = 'I. Pick a <b>tower</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
       else if (r.phase === 'build' && r.wave === 0) tut = 'II. Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). Enemies come from the three portals.';
       else if (r.phase === 'wave' && r.wave === 1) tut = 'III. Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
       else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: delivery + element + modifiers + trigger. Try Cannon + Fire + Fracture ×2.';
@@ -387,7 +383,7 @@ export class UI {
     this.show('tutorial', !!tut);
     this.set('tutorial', tut ? `<div class="parch">${tut}</div>` : '');
 
-    this.set('help', `<span class="hk">${icon('help')} Keys</span><span class="keys"><kbd>LMB</kbd> place/select · <kbd>LMB drag</kbd>/<kbd>WASD</kbd> pan · <kbd>RMB drag</kbd> orbit &amp; tilt · <kbd>Q E</kbd> rotate · <kbd>Wheel</kbd> zoom to cursor · <kbd>1-6</kbd> blueprints · <kbd>F</kbd> forge · <kbd>L</kbd> or drag gun to Prism: route · <kbd>G</kbd> golem · <kbd>B</kbd> palisade · <kbd>M</kbd> militia · <kbd>K</kbd> smelter · <kbd>Space</kbd> pause</span>`);
+    this.set('help', `<button class="tog ${this.keysOpen ? 'on' : ''}" data-act="keys" title="Keys" aria-label="Keys">${icon('help')}</button>${chronicleHTML(g)}<button class="tog" data-act="menu" title="Menu (Esc)" aria-label="Menu">${icon('menu')}</button>${this.keysOpen ? `<div class="pop slab"><dl class="keys">${KEY_HELP.map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>` : ''}`);
     this.renderModal();
   }
 
@@ -530,7 +526,7 @@ export class UI {
           chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
-      if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#topbar .plaque.gold' };
+      if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#blueprints .purse' };
       if (c.kind === 'integrity') return { ...base, tier: 0, type: 'Repair', name: 'Heart Mortar', ico: icon('repair'), accent: '#ff6a5a', gain: `+${c.amount} integrity now and +10 max`, rarity: 'Boon', fly: '.orb.heart' };
       if (c.kind === 'ability') return { ...base, tier: 0, type: 'Power', name: 'Cataclysm Charge', ico: icon('power'), accent: '#5fe1ff', gain: `+${c.amount} charge for your Cataclysm spells`, rarity: 'Boon', fly: '.orb.mana' };
       if (c.kind === 'event') { const e = EVENTS[c.id], sp = EVENT_SPLIT[c.id]; return { ...base, tier: 2, type: 'Crossroads', scene: 'peaks', name: e.name, ico: icon('ev-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Bargain' }; }
@@ -760,6 +756,7 @@ export class UI {
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
       case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
       case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
+      case 'keys': this.keysOpen = !this.keysOpen; metaState.chronicle = false; break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;
@@ -792,6 +789,7 @@ export class UI {
       case 'skipdraft': g.skipDraft(); break;
       case 'endless': g.continueEndless(); break;
       case 'forge-close': st.forge = null; break;
+      case 'chronicle': this.keysOpen = false; // falls through: one of the two pages is open at a time
       default: handleMetaAct(g, act, arg); break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-tab': st.forge!.tab = arg as ForgeTab; st.forge!.preview = null; break;
       case 'forge-target': st.forge!.recipe.target = arg as TargetMode; break;

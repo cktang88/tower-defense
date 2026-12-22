@@ -1,7 +1,7 @@
 /* Monster inspector (src/ui/inspector.ts): a portrait medallion over an iron name plate, and an iron body with
    tabs. The portrait window is left transparent: the live close-up is drawn into the canvas underneath it. */
 #ui {
-  --el-fire: #ff7a1e; --el-frost: #7fd8ff; --el-lightning: #a8b8ff; --el-gravity: #8a5cff; --el-poison: #8ce03c; --el-arcane: #c46bff; --el-gold: #ffc93c;
+  --el-fire: #ff7a1e; --el-frost: #7fd8ff; --el-lightning: #a8b8ff; --el-gravity: #b394ff; --el-poison: #8ce03c; --el-arcane: #c46bff; --el-gold: #ffc93c;
 }
 .insp-wrap { position: absolute; right: 10px; top: 108px; width: 372px; display: flex; flex-direction: column; gap: 0; z-index: 4;
   opacity: 0; transform: translateX(28px); transition: opacity 0.22s ease-out, transform 0.26s cubic-bezier(.2,.9,.3,1.2); pointer-events: none; }
@@ -101,7 +101,7 @@
 .insp-kinhead b { font-size: 20px; color: var(--gold-hi); }
 .insp-sub { margin: 6px 0 2px; font-family: 'Cinzel'; font-size: 13px; color: #e0b464; display: flex; gap: 4px; align-items: center; }
 .insp-sub .gi { width: 16px; height: 16px; }
-.ikin { display: flex; align-items: center; gap: 5px; width: 100%; height: 28px; margin: 1px 0; padding: 0 6px; font: 400 14px 'Alegreya Sans SC', sans-serif; color: var(--bone); text-align: left; background: none;
+.ikin { display: flex; align-items: center; gap: 5px; width: 100%; height: 28px; margin: 1px 0; padding: 0 6px; font: 400 14px 'Alegreya Sans', sans-serif; color: var(--bone); text-align: left; background: none;
   border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; }
 .ikin:hover { border-image-source: var(--btn-hover); color: #fff3da; }
 .ikin.elite span { color: #ffd76a; }

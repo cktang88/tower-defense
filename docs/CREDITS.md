@@ -19,7 +19,7 @@ Techniques adapted (rewritten in TSL for instancing; no files copied verbatim):
 
 ## Fonts
 
-- **Cinzel** (Natanael Gama), **Alegreya Sans SC** (Huerta Tipográfica), **IM Fell English SC** (Igino Marini) —
+- **Cinzel** (Natanael Gama), **Alegreya Sans** (Huerta Tipográfica), **IM Fell English italic** (Igino Marini) —
   SIL Open Font License 1.1, bundled via the `@fontsource/*` npm packages.
 
 ## Structure kit meshes (`src/render/structures/`, `public/assets/models/structures/`)

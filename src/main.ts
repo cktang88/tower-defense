@@ -3,9 +3,6 @@ import "./ui/style.css";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cinzel/900.css";
-import "@fontsource/alegreya-sans-sc/400.css";
-import "@fontsource/alegreya-sans-sc/700.css";
-import "@fontsource/im-fell-english-sc/400.css";
 import "./ui/camera.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';

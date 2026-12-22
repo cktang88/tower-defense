@@ -13,6 +13,7 @@ const held: HTMLImageElement[] = [];
 
 export function preloadArt(maps = 8): void {
   const x = devicePixelRatio > 1 ? '@2x' : '', one = (name: string, src: string, priority: number): void => { jobs.add(`picture: ${name}`, () => load(src), { priority, lane: 'art' }); };
+  one('towers', `${BASE}assets/ui/towers${x}.webp`, PRI.normal); // the build bar's pictures
   for (let i = 0; i < maps; i++) one(`map ${i}`, `${BASE}assets/ui/maps/map-${i}${x}.webp`, PRI.normal);
   for (const c of CARDS) one(c, `${BASE}assets/ui/${c}${x}.webp`, PRI.idle);
   for (const h of HOMES) one(h, `${BASE}assets/ui/homelands/${h}.webp`, PRI.idle + 5);

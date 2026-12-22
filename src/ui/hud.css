@@ -1,0 +1,136 @@
+/* The battle HUD: wave ribbon, tower bar, console, notices. Three levels, told apart by brightness and hue:
+   the world, slate panels (--panel), near-black wells (--ink). Colour belongs to what sits in a slot: its field says
+   which element or job it is, the picture says what it does. See docs/design/ui.md. */
+
+/* ---------------------------------------------------------------- a slot: field, picture, key tab, price strip */
+.f-fire { --f: #e0561c; --f2: #7d1f08; --e: #ffb070; } .f-frost { --f: #1f93cc; --f2: #0b3f6e; --e: #9fe6ff; }
+.f-lightning { --f: #5570ee; --f2: #202a86; --e: #c3ccff; } .f-gravity { --f: #7a45d6; --f2: #331481; --e: #c5a8ff; }
+.f-poison { --f: #4b9a24; --f2: #1a5216; --e: #b6f07c; } .f-arcane { --f: #c33cb4; --f2: #67136d; --e: #ffa8f4; }
+.f-gold { --f: #c48a0c; --f2: #6d4600; --e: #ffdf7a; }
+.f-golem { --f: #5b7893; --f2: #22364a; --e: #c9dcec; } .f-build { --f: #37866f; --f2: #12453d; --e: #9be6cf; }
+.tw { display: block; background: var(--towers) calc(var(--tx) * 12.5%) calc(var(--ty) * 16.6667%) / 900% 700% no-repeat; }
+.d-bolt { --tx: 0; } .d-cannon { --tx: 1; } .d-beam { --tx: 2; } .d-arc { --tx: 3; } .d-nova { --tx: 4; } .d-mine { --tx: 5; } .d-summon { --tx: 6; } .d-meteor { --tx: 7; } .d-prism { --tx: 8; }
+.te-fire { --ty: 0; } .te-frost { --ty: 1; } .te-lightning { --ty: 2; } .te-gravity { --ty: 3; } .te-poison { --ty: 4; } .te-arcane { --ty: 5; } .te-gold { --ty: 6; }
+
+.sock { position: relative; isolation: isolate; width: 64px; height: 64px; padding: 0; font: inherit; color: var(--bone); background: none; border: 10px solid transparent; border-image: var(--tile) var(--tile-slice) fill / 10px stretch; }
+.sock::before { content: ''; position: absolute; inset: -9px; z-index: -1; background: radial-gradient(circle at 50% 36%, var(--f, #46586b), var(--f2, #1a2632) 78%);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+.sock:hover { border-image-source: var(--tile-hover); } .sock:hover::before { filter: brightness(1.2); }
+.sock.sel, .sock.on { border-image-source: var(--tile-sel); filter: drop-shadow(0 0 6px #ffd45acc); }
+.sock.ready { border-image-source: var(--tile-ready); }
+.sock .ico { position: absolute; inset: -4px -4px 10px; display: grid; place-items: center; }
+.sock .ico .gi { width: 40px; height: 40px; }
+/* the hotkey has its own dark corner; it never lies on the picture */
+.sock .key { position: absolute; top: -8px; left: -8px; z-index: 2; min-width: 17px; height: 17px; padding: 0 3px; font: 800 14px/17px 'Alegreya Sans', sans-serif; text-align: center; color: #fff; background: var(--ink); border-radius: 0 0 6px 0; }
+.sock .cost { position: absolute; left: -8px; right: -8px; bottom: -8px; z-index: 1; height: 19px; font: 800 16px/19px 'Alegreya Sans', sans-serif; text-align: center; color: #fff; background: #070c12ee; white-space: nowrap; }
+.sock .cost:empty { display: none; }
+.sock .cost i.coin, .sock .cost .gi { width: 15px; height: 15px; vertical-align: -2px; margin-right: 2px; }
+/* too poor: grey picture, red price and a cross, so it never rests on colour alone */
+.sock.poor::before, .sock.off::before { filter: grayscale(0.85) brightness(0.55); }
+.sock.poor .ico, .sock.off .ico { filter: grayscale(0.7) brightness(0.72); }
+.sock.poor .cost { color: #ff9c8c; } .sock.poor .cost i.coin { display: none; } .sock.poor .cost::before { content: '✕ '; font-size: 12px; }
+
+/* ---------------------------------------------------------------- top: foes, the wave ribbon, speed */
+#topbar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; }
+.plaque { margin-top: 8px; height: 38px; min-width: 124px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 2px;
+  border-style: solid; border-width: 0 26px; border-image: var(--plaque-l) var(--plaque-slice) fill / 0 26px stretch; }
+.plaque .gi { width: 28px; height: 28px; margin: -4px 0; }
+.plaque b { font-family: 'Cinzel'; font-weight: 700; font-size: 20px; color: var(--txt); text-shadow: var(--num-shadow); }
+#wavebox { position: relative; width: 222px; margin: 0 -6px; z-index: 1; }
+#wavebox .rod { position: absolute; top: 1px; left: -10px; right: -10px; height: 14px; z-index: 2; border-style: solid; border-width: 0 14px; border-image: var(--rod) 0 6.7% fill / 0 14px stretch; }
+#wavebox .cloth { margin-top: 6px; text-align: center; border-style: solid; border-width: 11px 16px 25px; border-image: var(--banner) var(--banner-slice) fill / 14px 16px 32px stretch; }
+#wavebox .wn { font-family: 'Pirata One', 'Cinzel', serif; font-size: 27px; color: #ffe9b0; text-shadow: 0 2px 0 #1a0402, 0 0 10px #000; line-height: 1; white-space: nowrap; letter-spacing: 0.02em; }
+#wavebox .wn small { font: 700 15px 'Alegreya Sans', sans-serif; letter-spacing: 0; color: #ffe2bd; }
+#wavebox .wl2 { font-size: 15px; font-weight: 700; line-height: 1.1; color: #ffe2bd; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+#wavebox .wl2 .gi { width: 18px; height: 18px; }
+#speed { position: relative; margin: 9px 0 0 12px; display: flex; gap: 2px; }
+#speed .pace { position: absolute; right: 2px; top: 40px; white-space: nowrap; font-size: 14px; color: #ffd48a; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+#speed .pace:has(b:empty) { display: none; }
+.tog { min-width: 36px; height: 36px; font: 700 16px 'Alegreya Sans', sans-serif; color: var(--txt); background: none; padding: 0;
+  display: inline-grid; place-items: center; border-style: solid; border-width: 10px; border-image: var(--btn) var(--btn-slice) fill / 10px stretch; text-shadow: 0 1px 2px #000; }
+.tog:hover { border-image-source: var(--btn-hover); color: #fff; }
+.tog.on { border-image-source: var(--btn-on); color: #fff; }
+.tog .gi { width: 20px; height: 20px; margin: -4px; }
+
+/* keys, the run's log and the menu: one corner */
+#help { position: absolute; right: 10px; top: 9px; display: flex; gap: 2px; z-index: 7; }
+#help .pop { position: absolute; right: 0; top: 42px; width: 372px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; padding: 2px 8px; font-size: 16px; line-height: 1.3; scrollbar-width: thin; scrollbar-color: #7189a0 #0a1119; }
+#help .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; margin: 0; }
+#help .keys dt { justify-self: end; white-space: nowrap; } #help .keys dd { margin: 0; }
+
+/* ---------------------------------------------------------------- top-centre column under the ribbon */
+#stack { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 4; }
+#stack > * { pointer-events: auto; }
+#stack > #toasts, #stack > #tutorial { pointer-events: none; }
+#tutorial { order: 0; } #bossbar { order: 1; } #adapt { order: 2; } #toasts { order: 3; }
+#adapt { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 780px; }
+#adapt.below-boss .remind { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; padding: 0 6px 0 8px; height: 30px; text-shadow: 0 1px 2px #000;
+  border-style: solid; border-width: 0 10px 0 12px; border-image: var(--notice) 0 10% 0 10% fill / 0 10px 0 12px stretch; }
+.chip .gi { width: 22px; height: 22px; }
+.chip.pulse { animation: noticePulse 1.8s ease-in-out infinite; }
+@keyframes noticePulse { 50% { filter: brightness(1.35) drop-shadow(0 0 6px #f2c14e88); } }
+
+/* ---------------------------------------------------------------- towers: purse, six pictures, the forge */
+#blueprints { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; padding: 0; border-width: 14px; border-image-width: 14px; }
+.purse { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; margin: -2px 0 0; background: var(--ink); border-radius: 4px; box-shadow: inset 0 1px 4px #000, 0 1px 0 #ffffff14; }
+.purse .gi { width: 27px; height: 27px; }
+.purse b { font: 800 22px/1 'Alegreya Sans', sans-serif; color: var(--goldel); font-variant-numeric: lining-nums tabular-nums; }
+.rack { display: grid; grid-template-columns: repeat(2, 74px); gap: 6px 5px; }
+.sock.bp { width: 74px; height: 80px; }
+.sock.bp .tw { position: absolute; left: 50%; bottom: 10px; width: 66px; height: 66px; margin-left: -33px; pointer-events: none; }
+.sock.bp .el { position: absolute; right: -8px; top: -8px; z-index: 2; width: 23px; height: 23px; display: grid; place-items: center; background: var(--ink); border-radius: 0 0 0 8px; }
+.sock.bp .el .gi { width: 19px; height: 19px; }
+.sock.bp .noair { position: absolute; left: -7px; bottom: 13px; z-index: 2; width: 21px; height: 21px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+.sock.bp .noair .gi { width: 17px; height: 17px; }
+.sock.bp.poor .tw { filter: grayscale(0.8) brightness(0.62); } .sock.bp.poor .el { filter: grayscale(0.5) brightness(0.8); }
+.sock.evo .cost::after { content: ''; display: inline-block; width: 15px; height: 15px; margin-left: 2px; vertical-align: -2px; background: var(--gi-evo) center / contain no-repeat; }
+:root { --gi-evo: image-set(url("/assets/ui/icons/evolution.webp") 1x, url("/assets/ui/icons/evolution@2x.webp") 2x); }
+#blueprints .forge-go { width: 100%; min-height: 40px; font-size: 16px; }
+#blueprints .forge-go .gi { width: 26px; height: 26px; margin: -4px 0; }
+
+/* ---------------------------------------------------------------- bottom console: Heart, golem, building, cataclysms, mana */
+#abilities { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-end; }
+.console { display: flex; align-items: flex-start; gap: 12px; margin: 0 -28px; padding: 0 14px 5px; position: relative; z-index: 1;
+  border-style: solid; border-width: 16px 40px 0; border-image: var(--console) var(--console-slice) fill / 20px 40px 0 stretch; }
+.console .grp { display: flex; gap: 6px; }
+.console .grp + .grp { padding-left: 12px; box-shadow: -1px 0 0 #7189a066, -2px 0 0 #000; }
+.slotbox { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.slotbox > small { font-size: 14px; font-weight: 700; line-height: 1.15; color: var(--txt); white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.sock.hb { width: 60px; height: 60px; }
+.sock.hb .ico { inset: -6px -6px 6px; } .sock.hb:has(.cost:empty) .ico { inset: -6px; }
+.sock.hb .ico .gi { width: 42px; height: 42px; }
+.sock.hb .key { background: var(--ink); }
+.sock.hb .sweep { position: absolute; inset: -5px; background: conic-gradient(#000000c8 calc(var(--cd) * 360deg), transparent 0); pointer-events: none; }
+.sock.hb .mfill { position: absolute; left: -8px; right: -8px; bottom: -8px; height: calc(var(--fill) * 76px); max-height: calc(100% + 16px); background: radial-gradient(circle at 50% 36%, var(--f), var(--f2) 90%); z-index: -1; pointer-events: none; }
+.sock.charge::before { filter: grayscale(0.55) brightness(0.45); }
+.sock.charge .cost { color: #bfeaff; }
+.sock.hb.ready { filter: drop-shadow(0 0 7px #5fe9ffaa); }
+.sock.hero .bar { position: absolute; left: -7px; right: -7px; bottom: -7px; margin: 0; height: 13px; }
+.orb { position: relative; width: 110px; height: 110px; flex: none; z-index: 2; display: grid; place-items: center; align-content: center; margin: 0 19px 17px; }
+.orb .well { position: absolute; inset: 0; background: var(--orb-empty) center / 100% 100%; }
+.orb .liq { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--f) * 100%); transition: height 0.4s ease-out; background: center bottom / 110px 110px no-repeat; }
+.orb.heart .liq { background-image: var(--orb-liq-heart); }
+.orb.mana .liq { background-image: var(--orb-liq-mana); }
+.orb .glass { position: absolute; inset: 0; background: var(--orb-glass) center / 100% 100%; pointer-events: none; }
+.orb .housing { position: absolute; inset: -20px; background: var(--orb-housing) center / 100% 100%; pointer-events: none; }
+/* the reading sits on its own dark pool, whatever the liquid is doing behind it */
+.orb::after { content: ''; position: absolute; inset: 24% 12%; background: radial-gradient(closest-side, #03070dcc 45%, transparent); }
+.orb b, .orb small { position: relative; z-index: 1; color: #fff; text-shadow: 0 1px 2px #000, 0 0 5px #000; line-height: 1; }
+.orb b { font-family: 'Cinzel'; font-weight: 900; font-size: 25px; } .orb b.long { font-size: 19px; }
+.orb small { font-size: 15px; font-weight: 700; margin-top: 3px; }
+.orb .notch { position: absolute; left: 10px; right: 10px; bottom: calc(var(--n) * 100%); height: 0; border-top: 1px dashed #c8f6ff77; }
+.orb.heart.low .housing { animation: heartLow 1s ease-in-out infinite; }
+@keyframes heartLow { 50% { filter: brightness(1.5) drop-shadow(0 0 10px #ff3a1a); } }
+
+@container ui (max-width: 1100px) {
+  .console { gap: 7px; margin: 0 -30px; padding: 0 4px 4px; border-width: 14px 34px 0; } .console .grp { gap: 3px; } .console .grp + .grp { padding-left: 7px; }
+  .sock.hb { width: 54px; height: 54px; } .sock.hb .ico .gi { width: 36px; height: 36px; }
+  .orb { width: 92px; height: 92px; margin: 0 16px 14px; } .orb .liq { background-size: 92px 92px; } .orb .housing { inset: -17px; }
+}
+@container ui (max-height: 620px) { /* 720p at 130% */
+  .rack { grid-template-columns: repeat(2, 64px); gap: 4px; }
+  .sock.bp { width: 64px; height: 68px; } .sock.bp .tw { width: 54px; height: 54px; margin-left: -27px; }
+  #blueprints { gap: 4px; } #stack { top: 80px; }
+  .toast { max-width: 440px; }
+}
