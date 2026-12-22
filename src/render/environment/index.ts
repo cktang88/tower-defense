@@ -4,10 +4,11 @@
 // played exists; env.prepareJob() builds the next act's beside it, and setBiome() then swaps them in one frame.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
-import { heightAt, type BiomeId, type MapData } from '../../sim/map';
+import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type Layout } from './layout';
-import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, fillRoadMask } from './terrain';
+import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, groundDetail, requestGround } from './terrain';
+import { bakeGround, type BakedGround } from './terrainBake';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
 import { bridgesJob } from './bridges';
@@ -17,6 +18,7 @@ import { applyBridgeDamage } from './bridgeDamage';
 import { propsJob } from './props';
 import { buildPortals } from './portals';
 import { envTime } from './tsl';
+import { health } from '../health';
 import { trackSurfaces, releaseSurfaces, surfaceTextures, textureReady } from './surfaces';
 import { runNow } from '../../perf/scheduler';
 
@@ -68,6 +70,9 @@ interface Built {
   files: Set<string>;
 }
 
+/** half the side of the far mountains' square (skirtJob) */
+const SKIRT_HALF = 460;
+
 /** what every biome of one map shares */
 interface Shared { L: Layout; tGeo: THREE.BufferGeometry }
 function* sharedJob(map: MapData): Generator<void, Shared> {
@@ -78,7 +83,8 @@ function* sharedJob(map: MapData): Generator<void, Shared> {
 }
 
 /** yields the name of the part it goes on to */
-function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator<string | void, Omit<Built, 'files'>> {
+/** `bake`: tile size for painting the ground ahead, 0: it is worked out live */
+function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: number, files: Set<string>): Generator<unknown, Omit<Built, 'files'>, any> {
   const S = BIOMES[map.biome] || BIOMES.barrows;
   const objects: THREE.Object3D[] = [];
   const disposers: (() => void)[] = [];
@@ -88,18 +94,37 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator
 
   // terrain
   yield 'Hills and roads';
-  const tMat = buildTerrainMaterial(S, map.seed, L.hubs);
+  const skirtGeo = yield* skirtJob(L, map, S);
+  let tMat: THREE.Material | null = null, sMat: THREE.Material | null = null;
+  if (bake && !health.plainGround) {
+    yield 'Painting the ground';
+    const baked: BakedGround[] = [];
+    try {
+      requestGround(S.id);
+      for (const t of surfaceTextures(files)) yield textureReady(t);
+      const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, tile: bake };
+      baked.push(yield* bakeGround(engine, { ...common, geo: tGeo, half: MAP_HALF, size: 4096 * k }));
+      baked.push(yield* bakeGround(engine, { ...common, geo: skirtGeo, half: SKIRT_HALF, size: 2048 * k }));
+      tMat = buildBakedMaterial(S, baked[0].look, baked[0].form, MAP_HALF); sMat = buildBakedMaterial(S, baked[1].look, baked[1].form, SKIRT_HALF);
+      disposers.push(() => { for (const b of baked) b.dispose(); });
+    } catch (e) {
+      console.warn('[terrain] could not be baked, so it is drawn live', e);
+      for (const b of baked) b.dispose();
+    }
+  }
+  tMat ??= buildTerrainMaterial(S, map.seed, L.hubs); sMat ??= tMat;
   const terrain = new THREE.Mesh(tGeo, tMat);
+  terrain.renderOrder = 50; // after everything that stands on it, so the ground they hide costs nothing
   terrain.name = 'terrain';
   terrain.receiveShadow = true;
   terrain.castShadow = true;
   objects.push(terrain);
-  yield 'Far mountains';
-  const skirt = new THREE.Mesh(yield* skirtJob(L, map, S), tMat);
+  const skirt = new THREE.Mesh(skirtGeo, sMat);
+  skirt.renderOrder = 60;
   skirt.name = 'terrain-skirt';
   skirt.receiveShadow = true;
   objects.push(skirt);
-  disposers.push(() => { skirt.geometry.dispose(); tMat.dispose(); });
+  disposers.push(() => { skirt.geometry.dispose(); tMat.dispose(); sMat.dispose(); });
 
   // gorge
   yield 'The gorge';
@@ -144,6 +169,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator
   objects.push(sky.group);
   disposers.push(() => sky.dispose());
   updaters.push(() => sky.update(engine.camera));
+  updaters.push(() => { const c = engine.camera.position; groundDetail.value = Math.max(0, Math.min(1, (75 - (c.y - Math.max(-4, heightAt(map, c.x, c.z)))) / 35)); });
 
   // the scene's lamp slots play this world's gates and braziers
   const lamps = [...portals.lights, ...props.lights];
@@ -183,16 +209,19 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
   return env;
 }
 
-/** The world of `map` in slices. Nothing changes on screen until enter(). */
-export function* environmentJob(engine: Engine, map: MapData): Generator<unknown, EnvironmentHandle, any> {
+/**
+ * The world of `map` in slices. Nothing changes on screen until enter(). `bake`: paint the ground once (terrainBake.ts)
+ * instead of working it out for every pixel of every frame; the job then yields promises too.
+ */
+export function* environmentJob(engine: Engine, map: MapData, bake = false): Generator<unknown, EnvironmentHandle, any> {
   const group = new THREE.Group();
   group.name = 'environment';
   const shared = yield* sharedJob(map);
-  const make = function* (biome: BiomeId): Generator<unknown, Built, any> {
+  const make = function* (biome: BiomeId, tile: number): Generator<unknown, Built, any> {
     const files = new Set<string>();
-    return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared), files)), files };
+    return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared, tile, files), files)), files };
   };
-  let cur = yield* make(map.biome), curBiome: BiomeId = map.biome;
+  let cur = yield* make(map.biome, bake ? 1024 : 0), curBiome: BiomeId = map.biome;
   let next: { biome: BiomeId; built: Built } | null = null;
   const cleared: [number, number, number][] = [];
   const bridgeState: [number, number][] = [];
@@ -244,12 +273,12 @@ export function* environmentJob(engine: Engine, map: MapData): Generator<unknown
     *prepareJob(b: BiomeId): Generator<unknown, void, any> {
       if (b === curBiome || next?.biome === b) return;
       if (next) { const old = next.built; next = null; old.dispose(); releaseSurfaces([cur.files]); }
-      const built = yield* make(b);
+      const built = yield* make(b, bake ? 512 : 0); // small tiles: this runs beside a battle
       if (gone || b === curBiome) built.dispose(); else next = { biome: b, built };
     },
     setBiome(b: BiomeId) {
       if (b === curBiome) return; // main.ts calls this right after building with the same biome
-      const built = next?.biome === b ? next.built : runNow(make(b));
+      const built = next?.biome === b ? next.built : runNow(make(b, 0));
       const old = [cur, ...(next && next.biome !== b ? [next.built] : [])];
       next = null; handle.landReady = false;
       curBiome = b;

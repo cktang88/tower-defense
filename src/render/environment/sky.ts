@@ -133,7 +133,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), mat);
   skyMesh.name = 'sky';
   skyMesh.frustumCulled = false;
-  skyMesh.renderOrder = -10;
+  skyMesh.renderOrder = 100; // last of the solid things: only the pixels nothing covers
   group.add(skyMesh);
 
   // ---------- lights and fog: one set per scene, shared by every world. The renderer rebuilds the shader of everything

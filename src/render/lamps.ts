@@ -70,7 +70,7 @@ export class LampField extends THREE.Light {
     for (let z = B[1]; z <= B[3]; z++) { const a = (z * SIZE + B[0]) * 4, b = (z * SIZE + B[2] + 1) * 4; S.fill(0, a, b); D.fill(0, a, b); }
     let x0 = SIZE, z0 = SIZE, x1 = -1, z1 = -1;
     for (const l of this.on) {
-      const e = l.matrixWorld.elements, X = e[12], Z = e[14], R = l.distance || 30, h = Math.max(2.4, e[13] - this.ground(X, Z)), h2 = h * h, R4 = R * R * R * R, c = l.color;
+      const e = l.matrixWorld.elements, X = e[12], Z = e[14], R = l.distance || 30, h = Math.max(3.2, e[13] - this.ground(X, Z)), h2 = h * h, R4 = R * R * R * R, c = l.color;
       // the outermost texels stay dark: beyond the board the edge is repeated
       const ax = Math.max(1, Math.ceil((X - R + MAP_HALF) / TEXEL - 0.5)), bx = Math.min(SIZE - 2, Math.floor((X + R + MAP_HALF) / TEXEL - 0.5));
       const az = Math.max(1, Math.ceil((Z - R + MAP_HALF) / TEXEL - 0.5)), bz = Math.min(SIZE - 2, Math.floor((Z + R + MAP_HALF) / TEXEL - 0.5));

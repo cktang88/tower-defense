@@ -16,7 +16,6 @@ const { buildChasm } = await import('../../src/render/environment/chasm');
 const { buildBridgesGeometry } = await import('../../src/render/environment/bridges');
 const { buildPortals } = await import('../../src/render/environment/portals');
 const { buildProps } = await import('../../src/render/environment/props');
-const { buildRoadTexture } = await import('../../src/render/post/road');
 const { useNodeAssets } = await import('../structures-scenes/node-assets.mts');
 void World; void THREE;
 for (const pass of ['cold', 'warm']) {
@@ -31,7 +30,6 @@ for (const pass of ['cold', 'warm']) {
   const b = await time(`${pass} bridges`, () => buildBridgesGeometry(L, S, map.seed));
   await time(`${pass} portals`, () => buildPortals(L, map, S));
   await time(`${pass} props`, () => buildProps(L, map, S, b.lanterns, true, 5));
-  try { await time(`${pass} post road texture`, () => buildRoadTexture(map)); } catch (e) { console.log('road', String(e)); }
 }
 const { getModel, MODEL_COUNT } = await import('../../src/render/horde/models');
 for (let t = 0; t < MODEL_COUNT; t++) await time(`stand-in monster ${t}`, () => getModel(t));

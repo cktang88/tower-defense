@@ -12,6 +12,7 @@ import type { BiomeId } from '../sim/map';
 import { ENEMY_INDEX } from '../sim/enemies';
 import { WAVES_PER_ACT, planWave } from '../sim/waves';
 import { LAYOUTS, FORTRESS } from '../sim/map';
+import { flags } from '../flags';
 import { jobs, PRI, type Task } from '../perf/scheduler';
 import { environmentJob, type EnvironmentHandle } from '../render/environment';
 import { noiseJob } from '../render/environment/noiseTex';
@@ -70,12 +71,12 @@ function landSteps(app: App): Step[] {
     { id: 'land', cost: 2100, label: 'Shaping the land', *run() {
       const g = app.game;
       let n = 0, part = 'Hills and roads', send: unknown;
-      const job = environmentJob(app.engine, { ...g.map, biome: g.biome });
+      const job = environmentJob(app.engine, { ...g.map, biome: g.biome }, flags.terrain !== 'full');
       for (;;) {
         const r = job.next(send);
         if (r.done) { next = r.value; break; }
         if (typeof r.value === 'string') part = r.value;
-        send = yield about(++n, 285, part);
+        send = yield r.value instanceof Promise ? r.value : about(++n, 310, part);
       }
     } },
     { id: 'ground', cost: 250, label: 'Shaping the land', *run() {

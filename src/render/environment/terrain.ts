@@ -4,7 +4,7 @@ import { health } from '../health';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
-  clamp, length, select, fwidth, cameraPosition, atan, cameraViewMatrix, vec4,
+  clamp, length, select, fwidth, cameraPosition, atan, cameraViewMatrix, vec4, dot, uniform, output, texture, If,
 } from 'three/tsl';
 import { GRID, CELL, MAP_HALF, FORTRESS, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
@@ -12,6 +12,7 @@ import { runNow } from '../../perf/scheduler';
 import type { Layout, Hub } from './layout';
 import type { BiomeStyle } from './biomes';
 import { nz, col, bumpNormal, envTime, ss, type N } from './tsl';
+import { GRADES } from '../post/grade';
 import { surf, planar, planar1, triplanar, hblend, MEAN, type SetId, type Surf } from './surfaces';
 
 export function buildTerrainGeometry(L: Layout): THREE.BufferGeometry {
@@ -174,11 +175,25 @@ function plainTerrainMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
   return m;
 }
 
-/** The ground material. Everything is world-space so there are no UV seams anywhere. */
-export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = []): THREE.MeshStandardNodeMaterial {
-  if (health.plainGround) return plainTerrainMaterial(style);
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = 'terrain';
+/** 0..1: how much of the scans' own grain the baked ground shows (set from the camera's distance) */
+export const groundDetail = uniform(0);
+
+export interface GroundNodes {
+  color: N; rough: N; emissive: N;
+  /** world space */
+  normal: N;
+  /** 0..1: how much this pixel is road or plaza */
+  road: N;
+  /** 0..1: how hot a lava crack is */
+  heat: N;
+}
+
+/**
+ * What the ground is made of, worked out from scratch: some sixty texture reads. `camDist` stands in for the distance to the
+ * camera when the ground is baked (terrainBake.ts). Everything is world-space so there are no UV seams anywhere.
+ */
+export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDist: N): GroundNodes {
+  const m = {} as Record<'colorNode' | 'roughnessNode', N>;
   const S = style;
   const P: N = positionWorld;
   const xz: N = P.xz;
@@ -224,7 +239,6 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const SS = SETS[S.id] ?? SETS.barrows;
   const sGround: Surf = surf(...SS.ground), sDirt: Surf = surf(...SS.dirt), sRoad: Surf = surf(...SS.road);
   const sRock: Surf = surf(...SS.rock);
-  const camDistE: N = length(cameraPosition.sub(P));
   const ratio = (sf: Surf, c: N, contrast: number | N): N => {
     const m = MEAN[sf.id];
     return mix(vec3(1), c.div(vec3(m[0], m[1], m[2])), contrast);
@@ -242,7 +256,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   // (rock is triplanar and takes over on cliffs anyway)
   const flatK: N = ss(0.5, 0.78, nrm.y);
   const flatOnly = (d: N): N => mix(vec3(1), d, flatK);
-  const DG: N = flatOnly(ratio(sGround, tG.c, 0.55)), DD: N = flatOnly(ratio(sDirt, tD.c, 0.6)), DR: N = ratio(sRoad, tR.c, mix(float(0.9), float(0.3), ss(25, 85, camDistE)));
+  const DG: N = flatOnly(ratio(sGround, tG.c, 0.55)), DD: N = flatOnly(ratio(sDirt, tD.c, 0.6)), DR: N = ratio(sRoad, tR.c, mix(float(0.9), float(0.3), ss(25, 85, camDist)));
   // road spec: at gameplay distance the road reads as a low-frequency band (texture contrast ~0.08 of mean)
   const DK: N = ratio(sRock, tK.c, 0.8), DS: N = flatOnly(ratio(sSnow, tS.c, 0.7));
 
@@ -272,7 +286,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   // fade strata detail out where it would alias (far mountains)
   const strataAA: N = float(1).sub(ss(0.12, 0.45, fwidth(P.y.div(1.7))));
   // strata contrast also fades with camera distance: far gorge walls read as soft rock, not stair-steps
-  const strataNear: N = ss(150, 55, length(cameraPosition.sub(P))).mul(0.65).add(0.35);
+  const strataNear: N = ss(150, 55, camDist).mul(0.65).add(0.35);
   const cliff: N = ss(0.4, 0.7, slope).mul(strataAA).mul(strataNear);
   const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(6)).add(rt2.x.mul(0.6)).div(1.7);
   const layerId: N = strataPhase.floor();
@@ -391,7 +405,6 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
 
   m.colorNode = albedo;
   m.roughnessNode = mix(mix(float(0.92), float(0.86), rockAmt), float(0.6), wetAmt.mul(0.7).mul(float(1).sub(rockAmt))).sub(snowAmt.mul(0.04)).sub(rEdge.mul(0.05));
-  m.metalnessNode = float(0);
 
   // ---- height for bump
   const hRock: N = crevice.mul(0.12).mul(cliff).add(rt2.x.mul(0.3)).add(rt.x.mul(0.25));
@@ -402,7 +415,6 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   h = mix(h, hRoad, rEdge);
   h = mix(h, hFlag, court.max(plaza));
   h = mix(h, grain.mul(0.015), snowAmt);
-  const camDist: N = length(cameraPosition.sub(P));
   // scan normals (world space, UDN): planar layers on the ground, triplanar on rock; strength fades with
   // the pixel footprint so the relief never turns into stipple at gameplay range
   const tn = (t: N): N => vec3(t.x, 0, t.y.negate()).mul(flatK);
@@ -417,6 +429,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   // ---- emissive: abyss glow on gorge walls, lava cracks
   const depthGlow: N = pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2));
   let emi: N = col(S.wallGlow).mul(depthGlow).mul(S.abyssIntensity * 0.55).mul(band.mul(0.5).add(0.6));
+  let heatOut: N = float(0);
   if (S.lavaCracks > 0) {
     const warp: N = vec2(det.sub(0.5), det2.sub(0.5)).mul(1.6);
     const cr: N = nz(xz.add(warp.mul(2.5)), 24, 0.8);
@@ -435,6 +448,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
     const seam: N = float(1).sub(crevice).pow(3).mul(cliff).mul(ss(0.5, 0.72, tint2)).mul(ss(0.38, 0.62, det))
       .mul(ss(8, -14, P.y).mul(0.75).add(0.25));
     emi = emi.add(col(0xff4a10).mul(seam).mul(pulse).mul(0.55 * S.lavaCracks));
+    heatOut = crack.add(halo).mul(away).add(seam.mul(0.18)).clamp(0, 1);
     // lift the black floor: a faint warm ambient so shadowed basalt reads ~#1a1412, never pure black
     emi = emi.add(col(0x1a1412).mul(0.9));
     // the cracks themselves are black-hot crust around the glow
@@ -442,10 +456,69 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
     // warm fill deep in the gorge so the floor and the units on it never crush to black
     emi = emi.add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
   }
+  void seed; void select; void min; void max; void smoothstep;
+  return { color: frameRoad(m.colorNode, roadMask, roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut };
+}
+
+const LUMA = vec3(0.2126, 0.7152, 0.0722);
+/** The road stands out: lifted, in full colour, with a darker shoulder (the kerb line is drawn live: roadLine). */
+function frameRoad(c: N, mask: N, dist: N, biome: BiomeStyle['id']): N {
+  const G = GRADES[biome], shoulder: N = ss(6.2, 4.0, dist).mul(ss(0.5, 0.15, mask));
+  // post takes some colour out of everything that is not an actor: the road gets it back ahead of time
+  const full: N = mix(vec3(dot(c, LUMA)), c, mix(float(1), float(1 / G.bgSat), mask.mul(0.75))).max(vec3(0));
+  return full.mul(mask.mul(G.roadLift).add(1)).mul(float(1).sub(shoulder.mul(G.roadShoulder)));
+}
+/** a crisp line along the road's edge, about as wide at any zoom; goes over the finished picture */
+function roadLine(mask: N, biome: BiomeStyle['id']): N {
+  const G = GRADES[biome], w: N = fwidth(mask).mul(1.3).add(0.004);
+  const line: N = float(1).sub(smoothstep(float(0), w, abs(mask.sub(0.5))));
+  return vec4(mix((output as N).rgb, col(G.roadLineColor), line.mul(G.roadLine)), (output as N).a);
+}
+
+/** The ground worked out anew for every pixel of every frame: what is shown when it cannot be baked, and ?terrain=full. */
+export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = []): THREE.MeshStandardNodeMaterial {
+  if (health.plainGround) return plainTerrainMaterial(style);
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'terrain';
+  const g = groundNodes(style, seed, hubs, length((cameraPosition as N).sub(positionWorld)));
   // element surfaces (fire, ice, water, plague) lie over everything above
-  const E = applyGroundLayers({ color: m.colorNode, rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza) });
-  m.colorNode = E.color; m.roughnessNode = E.rough; m.emissiveNode = E.emissive;
-  m.normalNode = cameraViewMatrix.mul(vec4(E.normal, 0)).xyz.normalize();
-  void seed; void select; void min; void max; void Fn; void smoothstep;
+  const E = applyGroundLayers({ color: g.color, rough: g.rough, emissive: g.emissive, normal: g.normal, road: g.road });
+  m.colorNode = E.color; m.roughnessNode = E.rough; m.emissiveNode = E.emissive; m.metalnessNode = float(0);
+  m.normalNode = (cameraViewMatrix as N).mul(vec4(E.normal, 0)).xyz.normalize();
+  m.outputNode = roadLine((attribute('aMisc', 'vec4') as N).x, style.id);
+  return m;
+}
+
+/** The baked ground (terrainBake.ts): two pictures of the whole map, light, and whatever the elements have put on it. */
+export function buildBakedMaterial(style: BiomeStyle, look: THREE.Texture, form: THREE.Texture, half: number): THREE.MeshLambertNodeMaterial {
+  const m = new THREE.MeshLambertNodeMaterial();
+  m.name = 'terrain-baked';
+  const S = style, P: N = positionWorld, xz: N = P.xz, at: N = xz.div(half * 2).add(0.5);
+  const A: N = texture(look, at), B: N = texture(form, at);
+  const slope: N = B.xy.mul(2).sub(1);
+  const n: N = vec3(slope.x, float(1).sub(dot(slope, slope)).max(0.0025).sqrt(), slope.y);
+  // close up, the scans' own grain comes back over the picture, a texel of which is about 5 cm. The branch is on a uniform,
+  // so from further away the reads are really skipped
+  const SS = SETS[S.id] ?? SETS.barrows;
+  const read = ([id, size]: [SetId, number], p: N): N => dot((texture(surf(id, size).c, p.div(size)) as N).rgb, LUMA).div(MEAN[id][0] * 0.2126 + MEAN[id][1] * 0.7152 + MEAN[id][2] * 0.0722);
+  const c: N = (Fn as N)(() => {
+    const c: N = A.rgb.mul(A.rgb).toVar();
+    If((groundDetail as N).greaterThan(0.01), () => {
+      const flat: N = mix(read(SS.ground, xz), read(SS.road, xz), A.a), side: N = abs(n.x).div(abs(n.x).add(abs(n.z)).add(1e-3));
+      const wall: N = mix(read(SS.rock, P.xy), read(SS.rock, P.zy), ss(0.35, 0.65, side));
+      c.mulAssign(mix(float(1), mix(wall, flat, ss(0.5, 0.78, n.y)), (groundDetail as N).mul(0.55)));
+    });
+    return c;
+  })();
+  let emi: N = col(S.wallGlow).mul(pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2))).mul(S.abyssIntensity * 0.55 * 0.85);
+  if (S.lavaCracks > 0) {
+    const heat: N = B.z.mul(B.z), pulse: N = sin(envTime.mul(1.3).add(P.x.mul(0.21)).add(P.z.mul(0.17))).mul(0.25).add(0.85);
+    emi = emi.add(mix(col(0xff3a08), col(0xffb040), ss(0.55, 1, heat)).mul(heat).mul(pulse).mul(3 * S.lavaCracks))
+      .add(col(0x1a1412).mul(0.9)).add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
+  }
+  const E = applyGroundLayers({ color: c, rough: float(0.9), emissive: emi, normal: n, road: A.a });
+  m.colorNode = E.color; (m as N).emissiveNode = E.emissive;
+  m.normalNode = (cameraViewMatrix as N).mul(vec4(E.normal, 0)).xyz.normalize();
+  m.outputNode = roadLine(B.w, S.id);
   return m;
 }

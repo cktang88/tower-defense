@@ -23,6 +23,8 @@ export const flags = {
   /** ?strata=1: the Corpse Strata prototype, in grey boxes (docs/design/new-dimension.md) */
   strata: b('strata'),
   cam: q.get('cam') || '',
+  /** ?terrain=full: work the ground out anew for every pixel instead of painting it once per map */
+  terrain: q.get('terrain') || '',
   skipMenu: b('play') || b('bench') || !!q.get('demo') || b('fast'),
   speed: Number(q.get('speed') || 1) || 1,
   /** ?procedural=1: keep the procedural horde meshes instead of the sculpted, mocap-driven models */

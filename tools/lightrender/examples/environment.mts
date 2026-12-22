@@ -55,7 +55,10 @@ export default async (THREE: typeof T, given?: any) => { // `given`: a real engi
   camera.updateMatrixWorld();
   const engine = given?.renderer ? given : { scene, camera, quality: 'low', renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } } as any;
   const map = generateMap(seed, biome, process.env.LR_LAYOUT !== undefined ? Number(process.env.LR_LAYOUT) : undefined);
-  const env = buildEnvironment(engine, map);
+  // LR_TERRAIN=full: the ground worked out live, as tools that hand over no renderer always get it
+  const bake = !!given?.renderer && process.env.LR_TERRAIN !== 'full';
+  const env = bake ? await (await import('../../../src/perf/scheduler.ts')).runAsync((await import('../../../src/render/environment/index.ts')).environmentJob(engine, map, true)) : buildEnvironment(engine, map);
+  if (bake) env.enter();
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);
