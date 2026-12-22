@@ -97,3 +97,12 @@ test('the Warlord raises a ward that soaks up at most 80%; one meteor breaks it,
   for (let k = 0; k < 400 && g.warded(); k++) g.runSteps(1, STEP);
   assert.ok(!g.warded(), 'broken'); assert.ok(!ward()); g.run.mana = 0; for (let k = 0; k < 10; k++) g.runSteps(1, STEP); assert.ok(g.run.mana < 100, 'given once');
 });
+
+test('advice to try both towers is for whoever has only one of them', () => {
+  const g = newcomer(); unlockEverything(g.meta); g.newRun(1, { level: 'hand' });
+  const r = g.run, w = g.world, both = /Try <b>both<\/b>/, sites = g.level!.sites!;
+  w.gold = 5000; assert.ok(g.placeTower(r.blueprints[0], ...sites[0])); r.wave = 1; r.phase = 'build';
+  assert.match(coach(g, hand())!.text, both);
+  assert.ok(g.placeTower(r.blueprints[1], ...sites[1]));
+  assert.doesNotMatch(coach(g, hand())?.text ?? '', both);
+});

@@ -500,7 +500,7 @@ export class App {
       const o = handKey(g, st, k);
       if (o) this.ui.tell(o);
       else if (k === 'f' && open(g, 'forge')) { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
-      else if (k === 'i' && open(g, 'forge')) { drop(st); runeAct(g, 'satchel', '', null); if (runeState.satchel) { st.selected = null; this.inspector.close(); } } // they would lie over each other
+      else if (k === 'i' && open(g, 'forge') && (!g.level || open(g, 'modifier'))) { drop(st); runeAct(g, 'satchel', '', null); if (runeState.satchel) { st.selected = null; this.inspector.close(); } } // they would lie over each other
       else if (k === 'tab' && (g.fresh || runeState.satchel || st.selected !== null)) { if (this.ui.focusPanel()) e.preventDefault(); return; } // walk the open panel's buttons
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }

@@ -330,7 +330,7 @@ export class UI {
     }).join('');
     this.setLive('blueprints', `<div class="purse" data-tip="bar:purse">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
       ${!open(g, 'forge') ? '' : `<button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>
-      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`}${inForceHTML(g)}`, bpVals);
+      ${g.level && !open(g, 'modifier') ? '' : `<button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`}`}${inForceHTML(g)}`, bpVals);
 
     // ---------------- runes: where a won one goes, and the satchel
     const free = this.state.forge === null && !holding(this.state);

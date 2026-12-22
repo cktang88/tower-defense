@@ -77,7 +77,8 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
       case 'again': return open(g, 'modifier') && idle && w.towers.some((t) => t.recipe.mods.length) && w.towers.some((t) => !t.recipe.mods.length);
       case 'spec': return idle && w.towers.some((t) => specTier(g, t) >= 0);
       case 'seen': return g.met[pair] === r.wave && w.time - g.metAt < 12 && !g.knew.includes(pair); // told once, right after it was done
-      case 'missing': return build && r.wave > 0 && g.met[pair] === undefined && idle && w.gold >= cheapest;
+      case 'missing': return build && r.wave > 0 && g.met[pair] === undefined && idle && w.gold >= cheapest
+        && !r.blueprints.every((b) => w.towers.some((t) => t.recipe.delivery === b.delivery && t.recipe.element === b.element)); // nobody is told to build what stands there already
       case 'crystal': return build && powerOpen(g, 'post') && open(g, 'prism') && !!l.crystal && idle && w.gold >= cheapest && g.canPlace(l.crystal[0], l.crystal[1]);
       case 'ward': return !build && powerOpen(g, 'meteorstorm') && h.arming !== 'meteorstorm' && g.warded();
       case 'build': return build && h.placing === null && !h.arming;
