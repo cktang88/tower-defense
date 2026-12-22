@@ -24,6 +24,7 @@ export const learning = (m: Meta): boolean => m.runs <= RUNS || (prog(m).sieges 
 
 export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe } | null }): Hint | null {
   const r = g.run, w = g.world;
+  if (onlyHarpoon(g, h)) return { text: 'The <b>Harpoon Gun</b> is for one tough enemy. A crowd needs another tower.', at: '[data-act="bp"]' };
   if (g.level) return levelCoach(g, h, g.level);
   const lone = lonely(g, h); if (lone) return lone;
   if (h.routing !== null || !learning(g.meta) || r.wave > 6) return null;
@@ -45,6 +46,8 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
 
 /** said once a run: it stays for the rest of this wave or break, then never again */
 function once(g: Game, id: string): boolean { const now = `${g.run.wave} ${g.run.phase}`; return (g.lines[id] ??= now) === now; }
+/** nothing but Harpoon Guns stands: a crowd walks past them. Whoever plays, and in a level too */
+const onlyHarpoon = (g: Game, h: Hand): boolean => g.world.towers.length > 0 && g.run.wave < 7 && h.placing === null && !h.arming && h.routing === null && g.world.towers.every((t) => t.recipe.delivery === 'harpoon') && once(g, 'harpoon');
 /** everything in one tower loses the first waves: said while there is gold for a second one, to anyone who has not yet got past the first act */
 function lonely(g: Game, h: Hand): Hint | null {
   const r = g.run, w = g.world;

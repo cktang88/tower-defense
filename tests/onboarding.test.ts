@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 const mem: Record<string, string> = {};
 (globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } };
 const { Game } = await import('../src/game/game');
-const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, news, named, PLAIN_RELICS } = await import('../src/game/stages');
+const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, news, named, startRack, PLAIN_RELICS } = await import('../src/game/stages');
 const { LEVELS, SIEGE_AFTER, winLevel } = await import('../src/game/levels');
-const { prog } = await import('../src/game/meta');
+const { MASTERS, prog } = await import('../src/game/meta');
 const { evolutionOf } = await import('../src/game/run');
 const { coach } = await import('../src/game/coach');
 const { handKey, takePower } = await import('../src/game/hand');
@@ -102,6 +102,21 @@ test('one tower and gold for a second: said once, in the first two waves only', 
   g.newRun(4); g.world.gold = 500; build(g); assert.ok(says()); build(g); assert.ok(!says(), 'two stand');
   g.newRun(5); g.world.gold = 500; build(g); g.run.wave = 2; assert.ok(!says(), 'from the third wave on it is too late to say');
   g.newRun(6); g.meta.runs = 9; g.meta.bestWave = 12; prog(g.meta).steps = ['all']; g.world.gold = 500; build(g); assert.ok(!says(), 'an old hand knows');
+});
+
+test('a Harpoon Gun alone: one line says what it is for, and no starting set leaves it alone', () => {
+  const gun = { delivery: 'harpoon', element: 'fire', mods: [], when: 'none', what: 'nova' } as const;
+  for (const old of [false, true]) {
+    const g = fresh(); if (old) { unlockEverything(g.meta); g.meta.runs = 20; g.meta.bestWave = 21; g.newRun(3); }
+    g.world.gold = 5000; g.run.blueprints[0] = { ...gun, mods: [] }; build(g); const says = () => /one tough enemy/.test(coach(g, hand())?.text ?? '');
+    assert.ok(says()); g.startWave(); assert.ok(!says(), 'once');
+    g.newRun(4); g.world.gold = 5000; build(g); assert.ok(!says(), 'any other first tower');
+  }
+  const crowd = (rack: { delivery: string }[], who: string) => { assert.ok(!['harpoon', 'prism'].includes(rack[0].delivery), `${who} starts with ${rack[0].delivery}`); assert.ok(rack.some((b) => ['bolt', 'cannon', 'arc', 'nova'].includes(b.delivery)), who); };
+  for (const l of LEVELS) crowd(l.rack, l.id);
+  for (let n = 0; n <= ALL_STEPS.length; n++) crowd(startRack(ALL_STEPS.slice(0, n)), `a siege after ${n} steps`);
+  crowd(startRack(['harpoon']), 'only the Harpoon Gun learnt');
+  wipe(); const g = new Game(); for (const m of MASTERS) { g.newRun(3, { loadout: { master: m.id, pacts: [], keepsakes: [] } }); crowd(g.run.blueprints, m.id); }
 });
 
 test('the first barricade is free, once', () => {

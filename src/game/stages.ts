@@ -185,6 +185,7 @@ function used(g: Game, id: StepId): boolean {
 /** the card to show: never for a tool already in use, and first the one that has a new button */
 export function news(g: Game): StepId | null {
   const r = g.run, rank = (id: StepId) => (id === 'spec' ? 0 : STEPS[id].use || g.abilities.some((a) => a.id === id) ? 1 : 2);
+  if (r.opened[0] === 'harpoon' && !g.world.towers.length) return null; // never the first tower: alone it stops no crowd
   if (r.opened.length) r.opened = r.opened.filter((id) => !used(g, id)).sort((a, b) => rank(a) - rank(b));
   return r.opened[0] ?? null;
 }
