@@ -256,7 +256,7 @@ export class Game {
   planFor(n: number, seed: number, greed = 0) {
     if (this.level) return levelPlan(this.level, n);
     const first = gentle(this), roads = first ? Math.min(this.map.rifts, firstRoads(n)) : this.map.rifts;
-    const plan = planWave(n, seed, greed, roads, this.map.sharedRoad);
+    const plan = planWave(n, seed, greed, roads, this.map.sharedRoad, undefined, first);
     if (first && n < 4) { for (const gr of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[gr.kind]].flying) gr.kind = 'goblin'; refreshLanes(plan); }
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
     if (bounty > 0) {

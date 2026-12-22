@@ -139,6 +139,25 @@ function hpGrowth(n: number) {
 }
 
 /**
+ * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
+ * cover each other, so that no single answer clears a road.
+ */
+export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1] };
+type Squad = { kind: EnemyKind; count: number; /** seconds after the company's own moment */ after: number; affix?: number; equip?: number };
+const COMPANIES: ((size: number, n: number) => Squad[])[] = [
+  // shamans walk behind ogres and shield them: kill the small one behind the big one
+  (c, n) => [{ kind: 'ogre', count: Math.round(1 + (n - 8) * 0.3), after: 0 }, { kind: 'orc', count: c * 0.6, after: 0 }, { kind: 'shaman', count: n >= 15 ? 4 : 2, after: 3 }],
+  // a slow wall of shields, and quick ones who come through it once the guns are busy
+  (c) => [{ kind: 'skeleton', count: c * 0.8, after: 0, equip: TRAIT_BULWARK }, { kind: 'goblin', count: c * 1.6, after: 9, affix: AFFIX.hasted }],
+  // ogres on the road; when they reach the guns, wraiths come over the cliffs
+  (c, n) => [{ kind: 'ogre', count: Math.round(2 + (n - 8) * 0.4), after: 0 }, { kind: 'wraith', count: c * 0.8, after: 26 }],
+  // brutes who heal from every death beside them, in a crowd of goblins
+  (c) => [{ kind: 'goblin', count: c * 2, after: 0 }, { kind: 'orc', count: c * 0.4, after: 2, affix: AFFIX.vampiric }],
+  // burrowers under the feet of brutes whom cold hardly slows
+  (c) => [{ kind: 'orc', count: c * 0.6, after: 0, affix: AFFIX.frozenSoul }, { kind: 'burrower', count: c * 0.6, after: 1 }],
+];
+
+/**
  * Recount the lanes from the plan's groups. Call it after changing `plan.groups` (Ascension counts,
  * bounties), so the preview never disagrees with what marches.
  */
@@ -162,7 +181,7 @@ export function refreshLanes(plan: WavePlan) {
  * `roads`: how many roads the map has (Coil and Descent have two). `byWave`: the hosts share one road for
  * most of the march (The Ring), so a wave takes one theme everywhere instead of one per road.
  */
-export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false, held = HELD_THEMES): WavePlan {
+export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave = false, held = HELD_THEMES, /** a player's first siege */ first = false): WavePlan {
   const rnd = mulberry32(seed * 131 + n * 977);
   const act = Math.min(4, Math.ceil(n / WAVES_PER_ACT));
   const inAct = ((n - 1) % WAVES_PER_ACT) + 1;
@@ -249,7 +268,14 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   // - war bands: a shaman (or two) wrapped in heavies, so the ward keeps landing on them
   // - delve packs: burrowers surfacing together
   // - wraith flocks: fast fliers that ignore the road
-  if (n >= 4) {
+  const push = PUSH.on && !first && n >= PUSH.from && n <= TOTAL_WAVES;
+  if (push) {
+    const size = Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)) * PUSH.size, turn = Math.floor(rnd() * COMPANIES.length);
+    for (let k = 0; k < 2; k++) for (const p of allRoads) for (const q of COMPANIES[(turn + k * roads + p) % COMPANIES.length](size, n)) {
+      const count = Math.max(1, Math.round(q.count));
+      groups.push({ kind: q.kind, count, affix: q.affix ?? 0, path: p, start: duration * (k ? 0.75 : 0.25) + q.after, interval: Math.min(0.3, 5 / count), equip: q.equip });
+    }
+  } else if (n >= 4) {
     const squads = Math.min(9, Math.floor((n - 2) / 2));
     for (let k = 0; k < squads; k++) {
       const type = (k + n) % 3;
@@ -317,11 +343,11 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   for (const p of allRoads) if (laneTheme[p] === 'smoke') shield(p, ['goblin'], 1 / 10, TRAIT_CENSER);
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
   // the slow ones set out early, so that a wave ends with a fight and not with a long wait for them
-  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2) { g.start *= 0.15; g.interval *= 0.4; }
+  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2 && !(push && g.kind === 'ogre' && !g.siege && !g.affix)) { g.start *= 0.15; g.interval *= 0.4; }
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
   const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
-  const hpMul = (hpGrowth(n) / crowd) * thin * lean(n);
+  const hpMul = (hpGrowth(n) / crowd) * thin * lean(n) * (first ? 1 : PUSH.hp[Math.min(3, act) - 1]);
   // a champion is no crowd: with the full discount (÷8.8 by wave 21) splash meant for goblins killed it too
   // and they are as many as ever, so thinning the crowd does not thicken them
   const heavyMul = Math.pow(crowd, HEAVY_KEEP) / thin;

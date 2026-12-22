@@ -1,7 +1,7 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId } from '../src/sim/waves';
+import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId, PUSH } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -227,4 +227,19 @@ test('the last three in ten of a wave run, faster the fewer they are, and cold h
   const whole = pace(400), few = pace(100), last = pace(1);
   assert.ok(few > whole * 1.4 && last > few * 1.2 && last < whole * 2.6, `whole ${whole.toFixed(1)}, 100 left ${few.toFixed(1)}, last ${last.toFixed(1)} m/s`);
   assert.ok(pace(1, 9) / last > 0.6 && pace(400, 9) / whole < 0.4, `chilled: ${(pace(1, 9) / last).toFixed(2)} of its pace at the end, ${(pace(400, 9) / whole).toFixed(2)} before`);
+});
+
+test('companies: twice a wave every road sends one at the same moment, never on a first siege or before wave 9', () => {
+  PUSH.on = false; const calm = [8, 9, 13].map((n) => planWave(n, 5).total);
+  PUSH.on = true;
+  try {
+    assert.equal(planWave(8, 5).total, calm[0]);
+    assert.equal(planWave(9, 5, 0, 3, false, undefined, true).total, calm[1]); // a first siege
+    for (const seed of [2, 5, 11]) for (const roads of [2, 3]) for (const n of [9, 13, 16, 20]) {
+      const p = planWave(n, seed, 0, roads), starts = new Map<number, Set<number>>();
+      for (const g of p.groups) { const s = starts.get(g.start) ?? new Set(); s.add(g.path); starts.set(g.start, s); }
+      assert.ok([...starts.values()].filter((s) => s.size === roads).length >= 2, `wave ${n}: two moments on all ${roads} roads`);
+      assert.equal(p.lanes.reduce((s, l) => s + l.bodies, 0), p.total);
+    }
+  } finally { PUSH.on = false; }
 });

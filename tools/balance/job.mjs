@@ -1,5 +1,6 @@
 // Balance runs on GitHub (.github/workflows/balance.yml), asked for in tools/balance/job.json:
 //   modes (bot.mts), seeds, ascension, layouts (empty: each seed's own map), env (BAN, GOLEM, HP, WAVES, ...).
+//   variants { name: env }: the whole batch once per name, to compare a change with what is; _shift n moves each seed n maps on (pair)
 //   node tools/balance/job.mjs list          the runs, as a job matrix
 //   node tools/balance/job.mjs run           plays the run in $MODE $SEED $LAYOUT and writes result.json
 //   node tools/balance/job.mjs table <dir>   one table of every result.json below <dir>
@@ -7,17 +8,19 @@ import { readFileSync, writeFileSync, readdirSync, statSync, appendFileSync } fr
 import { spawnSync } from 'node:child_process';
 const job = JSON.parse(readFileSync(new URL('./job.json', import.meta.url), 'utf8')), [what, dir] = process.argv.slice(2);
 
+const variants = job.variants ?? { '': {} };
+
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
-  const include = job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[k % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout) }))));
+  const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
   if (include.length > 256) throw new Error(`${include.length} runs: GitHub takes 256 at most`);
   console.log(`matrix=${JSON.stringify({ include })}`);
 }
 
 if (what === 'run') {
-  const { MODE, SEED, LAYOUT } = process.env;
+  const { MODE, SEED, LAYOUT, VARIANT = '' } = process.env;
   const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
-  const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries(job.env ?? {}).map(([k, v]) => [k, String(v)])) };
+  const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
   const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: 35 * 60e3, maxBuffer: 1e8 });
   console.log(out.stdout); console.error(out.stderr);
   const row = out.stdout.split('\n').find((l) => l.startsWith('ROW ')) ?? '', get = (k) => new RegExp(`${k}=(\\S+)`).exec(row)?.[1] ?? '';
@@ -26,7 +29,7 @@ if (what === 'run') {
   const lost = [...out.stdout.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
   // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
   const bosses = [...out.stdout.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
-  const r = { mode: MODE, seed: +SEED, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds };
+  const r = { variant: VARIANT, mode: MODE, seed: +SEED, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds };
   writeFileSync('result.json', JSON.stringify(r));
   console.log('RESULT LINE', line(r));
   if (r.result === 'no result') process.exit(1);
@@ -34,13 +37,17 @@ if (what === 'run') {
 
 function line(r) {
   const at = (n) => { const w = r.waves.find((x) => x.wave === n); return w ? String(w.lives) : '-'; };
-  return [r.mode.replace('synergy-', ''), r.seed, r.layout, r.result === 'won' ? 'won' : `lost ${r.result}`, r.lives, `${at(7)}/${at(14)}`, r.spent, r.idle, r.top, r.lost, r.bosses ?? ''].join(' | ');
+  return [...(r.variant ? [r.variant] : []), r.mode.replace('synergy-', ''), r.seed, r.layout, r.result === 'won' ? 'won' : `lost ${r.result}`, r.lives, `${at(7)}/${at(14)}`, r.spent, r.idle, r.top, r.lost, r.bosses ?? ''].join(' | ');
 }
 
 if (what === 'table') {
   const files = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : f === 'result.json' ? [p] : []; });
-  const all = files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8'))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
-  const out = [`${job.note ?? ''} (commit ${(process.env.GITHUB_SHA ?? '').slice(0, 7)}, Ascension ${job.ascension ?? 0}, env ${JSON.stringify(job.env ?? {})})`, '',
+  const every = files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8'))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
+  for (const name of Object.keys(variants)) table(name, every.filter((r) => (r.variant ?? '') === name));
+}
+
+function table(name, all) {
+  const out = [...(name ? [`\n## ${name} ${JSON.stringify(variants[name])}`] : []), `${job.note ?? ''} (commit ${(process.env.GITHUB_SHA ?? '').slice(0, 7)}, Ascension ${job.ascension ?? 0}, env ${JSON.stringify(job.env ?? {})})`, '',
     'plan | seed | map | result | lives | lives after 7/14 | gold spent | gold left | top three towers | lives lost to | bosses', '--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---', ...all.map(line), '',
     'plan | won | waves lost at | towers, mean level and gold after 6 | after 13 | longest wave', '--- | --- | --- | --- | --- | ---'];
   for (const mode of job.modes) {
@@ -65,6 +72,8 @@ if (what === 'table') {
     const towers = wins.reduce((s, r) => s + r.builds.length, 0), pc = (x) => `${Math.round(100 * x)}%`;
     out.push('', `${what} | in winning runs | on their towers | towers with it did`, '--- | --- | --- | ---', ...[...n].sort((a, b) => dmg.get(b[0]) - dmg.get(a[0])).map(([k, c]) => [k, pc(c / wins.length), pc(tw.get(k) / towers), pc(dmg.get(k) / wins.length)].join(' | ')));
   }
+  const maps = [...new Set(all.map((r) => r.layout))].sort();
+  out.push('', `won by map: ${maps.map((m) => { const rs = good.filter((r) => r.layout === m); return `map ${m} ${rs.filter((r) => r.result === 'won').length} of ${rs.length}`; }).join(', ')}`);
   const missing = job.modes.length * job.seeds.length * (job.pair ? 1 : job.layouts?.length || 1) - all.length;
   if (missing) out.push('', `${missing} runs gave no result (see their jobs)`);
   console.log(out.join('\n'));

@@ -30,6 +30,9 @@ const store: Record<string,string> = {};
 (globalThis as any).performance ??= { now: () => Date.now() };
 const { Game } = await import('../../src/game/game');
 const { LANE_THEMES } = await import('../../src/sim/waves');
+const { PUSH } = await import('../../src/sim/waves'); // trial runs of wave changes: PUSHES=<size> companies, ACTHP=1.2,1.3,1.2 health by act
+if (process.env.PUSHES) { PUSH.on = process.env.PUSHES !== '0'; PUSH.size = Number(process.env.PUSHES); }
+if (process.env.ACTHP) PUSH.hp = process.env.ACTHP.split(',').map(Number);
 const { STEP } = await import('../../src/game/clock'); // the game's own step: at 1/20 s runs came out easier than real play
 const price = (r: any): number => g.towerPrice(r);
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';

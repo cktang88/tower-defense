@@ -1,19 +1,11 @@
 {
-  "note": "Second table: weapon jobs of 236d0aa, runes chosen by trial, all eight maps. With the good shopper and four that ought to fail.",
+  "note": "Third table: the companies of wave 9 on, and which matters more, map or seed (same: seeds as in the second table, moved: every seed three maps on).",
   "modes": [
     "synergy-livewire",
     "synergy-shatter",
     "synergy-hunters",
-    "synergy-wildfire",
-    "synergy-lenses",
     "synergy-plague",
-    "synergy-rift",
-    "synergy-chainreaction",
-    "smart",
-    "synergy-allcrowd",
-    "synergy-clash",
-    "synergy-hoard",
-    "spam-bolt-arcane"
+    "synergy-rift"
   ],
   "seeds": [
     2,
@@ -37,5 +29,17 @@
   ],
   "pair": true,
   "ascension": 0,
-  "env": {}
+  "env": {},
+  "variants": {
+    "moved": {
+      "_shift": 3
+    },
+    "companies": {
+      "PUSHES": "1"
+    },
+    "companies+act3": {
+      "PUSHES": "1",
+      "ACTHP": "1,1,1.25"
+    }
+  }
 }
