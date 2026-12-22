@@ -82,6 +82,7 @@ function table(name, all) {
     const mean = (n) => { const ws = rs.map((r) => r.waves.find((w) => w.wave === n)).filter(Boolean), avg = (k) => (ws.reduce((s, w) => s + w[k], 0) / ws.length).toFixed(1); return ws.length ? `${avg('towers')}, ${avg('level')}, ${Math.round(avg('gold'))}` : '-'; };
     out.push([mode.replace('synergy-', ''), `${rs.filter((r) => r.result === 'won').length} of ${rs.length}`, rs.filter((r) => r.result !== 'won').map((r) => r.result).join(' ') || '-', mean(6), mean(13), `${Math.max(...rs.flatMap((r) => r.waves.map((w) => w.sec)))} s`].join(' | '));
   }
+  const good = all.filter((r) => r.mode.startsWith('synergy-') && !['allcrowd', 'clash', 'hoard'].includes(r.mode.slice(8))); // the plans that set the difficulty
   // how a run goes and what ends it: lives of the runs still alive after each of these waves, what took the lives in the runs that were lost
   out.push('', 'plan | won | median last wave | lives left after 3 / 5 / 7 / 9 / 11 / 13 / 15 / 17 / 19 (runs still alive) | gold left at the end, won / lost | in lost runs the lives went to', '--- | --- | --- | --- | --- | ---');
   for (const mode of [...job.modes, '']) {
@@ -93,8 +94,16 @@ function table(name, all) {
     out.push([mode.replace('synergy-', '') || 'ALL', `${won.length} of ${n}`, (last[(n - 1) >> 1] + last[n >> 1]) / 2, [3, 5, 7, 9, 11, 13, 15, 17, 19].map((w) => { const v = rs.flatMap((r) => r.waves.filter((q) => q.wave === w && q.lives > 0).map((q) => q.lives)); return `${avg(v)} (${v.length})`; }).join(' / '),
       `${avg(won.map((r) => +r.idle))} / ${avg(gone.map((r) => +r.idle))}`, Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, v]) => `${k} ${Math.round((100 * v) / sum)}%`).join(', ') || '-'].join(' | '));
   }
+  { // who takes the lives, won or lost, and who deals the damage
+    const by = new Map(), gun = new Map(), sum = (m) => [...m.values()].reduce((x, y) => x + y[0], 0) || 1, add = (m, k, v) => { const o = m.get(k) ?? [0, 0]; o[0] += v; o[1]++; m.set(k, o); };
+    for (const r of good) {
+      for (const x of r.lost.split(' ')) { const [k, v] = x.split(':'); if (+v) add(by, k, +v); }
+      const total = (r.builds ?? []).reduce((n, t) => n + t.dmg, 0) || 1, d = {}; for (const t of r.builds ?? []) d[t.d] = (d[t.d] ?? 0) + t.dmg / total; for (const [k, v] of Object.entries(d)) add(gun, k, v);
+    }
+    for (const [what, m] of [['lives taken by (all competent games)', by], ['damage dealt by', gun]]) out.push('', `${what} | share | in how many of ${good.length} games`, '--- | --- | ---', ...[...m].sort((x, y) => y[1][0] - x[1][0]).map(([k, [v, n]]) => `${k} | ${Math.round((100 * v) / sum(m))}% | ${n}`));
+  }
   // tension: lives lost by act, how far the front of a wave got (walkers, 1 = the gate), close waves (5 lives lost, or the front in the last 5% of the road)
-  const close = (w) => w.lost >= 5 || w.reach >= 0.95, act = (w) => Math.min(2, Math.floor((w.wave - 1) / 7)), good = all.filter((r) => r.mode.startsWith('synergy-') && !['allcrowd', 'clash', 'hoard'].includes(r.mode.slice(8)));
+  const close = (w) => w.lost >= 5 || w.reach >= 0.95, act = (w) => Math.min(2, Math.floor((w.wave - 1) / 7));
   out.push('', 'plan | lives lost act 1 / 2 / 3 | close waves act 1 / 2 / 3 | mean front act 1 / 2 / 3 | lost in act 1 / 2 / 3', '--- | --- | --- | --- | ---');
   for (const [name, rs] of [...job.modes.map((m) => [m.replace('synergy-', ''), all.filter((r) => r.mode === m)]), ['ALL COMPETENT', good]]) {
     if (!rs.length) continue;
