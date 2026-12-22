@@ -31,7 +31,7 @@ export interface PostQuality {
 }
 
 export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
-  high: { aoScale: 0.5, aoSamples: 0, bloomScale: 0.25, fxaa: true },
+  high: { aoScale: 0.25, aoSamples: 16, bloomScale: 0.25, fxaa: true },
   ultra: { aoScale: 0.5, aoSamples: 16, bloomScale: 0.5, fxaa: true },
 };
 
@@ -114,10 +114,10 @@ export class PostStack {
       const actor: N = smoothstep(0.02, 0.25, m.r).toVar(), land: N = step(d, 0.99999).toVar();
 
       // contact shading, left off things that glow by themselves (brighter than lit ground gets) and unlit draws
-      if (near) {
+      if (near) If(D.ao.greaterThan(0), () => {
         const bright: N = smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b)));
         c.mulAssign(mix(float(1), near.at(st, perspectiveDepthToViewZ(d, u.near, u.far).negate()), u.ao.mul(m.g).mul(D.ao).mul(land).mul(bright.oneMinus())));
-      }
+      });
 
       // ---- readability grade: world recedes, actors pop
       c.assign(mix(c, mix(vec3(luma(c)), c, mix(u.bgSat, u.actorSat, actor)).mul(mix(u.bgGain, u.actorGain, actor)).max(vec3(0)), D.grade.mul(land)));
