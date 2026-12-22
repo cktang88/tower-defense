@@ -163,3 +163,14 @@ test('shrugged-off blows: a few cues spread over the pack, whatever the sim repo
   rs.update(w, 1, [say(0)], cam); assert.equal(rs.live, 0);
   rs.update(w, 1, [say(210)], cam); assert.equal(rs.live, 1);
 });
+
+test('fire on the outermost cells never reaches the picture\'s border, which is repeated over the land beyond the board', async () => {
+  const { GroundLayers } = await import('../src/render/elements/ground'), { Surface, SURF_N, SURF } = await import('../src/sim/surface'), { generateMap } = await import('../src/sim/map');
+  const g = new GroundLayers(), S = new Surface(generateMap(3, 'barrows'));
+  for (const k of [0, SURF_N * 40, SURF_N * 40 + 1, SURF_N * 41 - 1]) { S.kind[k] = SURF.FIRE; S.life[k] = 5; if (!S.active.includes(k)) S.active.push(k); }
+  g.update(S, 1, 1);
+  const { texA } = await import('../src/render/elements/ground') as any, A = texA.image.data as Uint8Array;
+  assert.ok(A[(SURF_N * 40 + 1) * 4] > 100, 'one cell in, it burns');
+  for (let i = 0; i < SURF_N; i++) for (const k of [i, i * SURF_N, i * SURF_N + SURF_N - 1, (SURF_N - 1) * SURF_N + i]) for (let c = 0; c < 4; c++) assert.equal(A[k * 4 + c], 0);
+  g.clear();
+});

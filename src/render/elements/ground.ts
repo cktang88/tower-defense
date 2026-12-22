@@ -38,7 +38,7 @@ const mkTex = (): THREE.DataTexture => {
   t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
   return t;
 };
-const texA = mkTex(), texB = mkTex();
+export const texA = mkTex(), texB = mkTex();
 
 export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6, SMOKE = 7;
 const LAYERS = 8;
@@ -96,6 +96,8 @@ export class GroundLayers {
         const step = dt / (g > v ? UP[l] : DOWN[l]);
         const n = V[l][k] = g > v ? Math.min(g, v + step) : Math.max(g, v - step);
         any += n + g; changed = true;
+        // the outermost cells stay empty in the picture: the land beyond the board repeats them, as strips to the horizon
+        const cx = k % SURF_N, cz = (k / SURF_N) | 0; if (cx < 1 || cz < 1 || cx >= SURF_N - 1 || cz >= SURF_N - 1) continue;
         (l < 4 ? A : B)[k * 4 + (l & 3)] = n * 255;
       }
       if (any > 0) L[w++] = k; else this.on[k] = 0;
@@ -248,7 +250,9 @@ export function plainElements(color: N, up: N): { color: N; emissive: N } {
   const m = (v: N): N => ss(0.15, 0.45, v).mul(on);
   let c = mix(color, c3(0x2a2420), m(B.x).mul(0.8));
   c = mix(c, c3(0x5d6a12), m(A.w).mul(0.75)); c = mix(c, c3(0x1c3a4c), m(A.z).mul(0.8)); c = mix(c, c3(0x7cc7e2), m(A.y).mul(0.75)); c = mix(c, c3(0x4a4460), m(B.w).mul(0.5));
-  return { color: c, emissive: vec3(0.9, 0.22, 0.03).mul(m(A.x).mul(0.8)) };
+  // embers between dark clods, not one flat orange
+  const glow: N = ss(0.42, 0.68, (texture(getNoiseTexture(), positionWorld.xz.div(9)) as N).x);
+  return { color: mix(c, c3(0x1a120e), m(A.x).mul(0.8)), emissive: vec3(0.9, 0.2, 0.025).mul(m(A.x).mul(glow.mul(0.6).add(0.05))) };
 }
 
 /** Bridge decks: the same layers over a finished stone material, keeping its own bump. */
