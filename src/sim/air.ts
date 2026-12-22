@@ -51,6 +51,7 @@ function deliveryAir(d: DeliveryId): Air {
     case 'cannon': case 'meteor': return yes('It lands on the ground below, and the blast reaches flyers.');
     case 'summon': return yes('Familiars leap at flyers too.');
     case 'boulder': return no('It rolls on the road, under every flyer.');
+    case 'spring': return no('It throws whoever stands on it. Flyers never do.');
     case 'nova': return yes('The pulse reaches flyers overhead.');
     default: return yes('Aims at flyers like any other enemy.');
   }
@@ -110,16 +111,17 @@ export function recipeAir(r: Recipe, s: TowerStats = compileRecipe(r)): RecipeAi
   if (s.shatter && r.delivery !== 'prism') under.push('the Brittle Hex shards');
   if (r.delivery === 'prism') return { level: 'yes', why: 'It never fires, but the shots it bends can aim at flyers.', under: [], through: [] };
   const drop = els.includes('gravity') ? ' Gravity drags them down.' : under.length ? ` They pass over ${listed(under)}.` : '';
-  const rolls = r.delivery === 'boulder';
+  const plate = r.delivery === 'spring', rolls = r.delivery === 'boulder' || plate;
   if (!rolls && !rings(r, s)) return { level: 'yes', why: `${DELIVERIES[r.delivery].name} reaches them.${drop}`, under, through: [] };
   // Halo and boulders: only what ignores height gets through
   const through: string[] = [];
   if (rolls ? s.blasts > 0 : s.aoe + (pl?.aoe ?? 0) > 0) through.push(r.mods.includes('explosive') ? MODS.explosive.name : 'its blast');
   if (rolls && s.lingering + (pl?.lingering ?? 0) > 0 && els.some((e) => FIELD_AIR.includes(e))) through.push('the ground it leaves');
   if (s.chain + (pl?.chain ?? 0) > 0) through.push(r.mods.includes('chain') ? MODS.chain.name : els.includes('lightning') ? ELEMENTS.lightning.name : 'its chains');
+  if (plate && s.split > 0) through.push(MODS.split.name);
   if (s.vortexEvery > 0) through.push(MODS.vortex.name);
   if (r.when !== 'none' && r.what !== 'recast' && r.what !== 'shards') through.push(TRIGGER_WHAT[r.what].name);
-  if (rolls) return { level: through.length ? 'part' : 'no', why: `It rolls on the road, under every flyer.${through.length ? ` Only ${listed(through)} can reach them, when it meets enemies on the ground.` : ''}`, under, through };
+  if (rolls) return { level: through.length ? 'part' : 'no', why: `${deliveryAir(r.delivery).why}${through.length ? ` Only ${listed(through)} can reach them, when it ${plate ? 'throws' : 'meets'} enemies on the ground.` : ''}`, under, through };
   const why = `${MODS.orbit.name} keeps its shots at knee height, under flyers. ${through.length ? `Only ${listed(through)} can reach them.` : 'It hits them only on slopes.'} Take ${MODS.orbit.name} off to hit them.`;
   return { level: 'part', why, under, through };
 }
@@ -138,9 +140,9 @@ export const THING_AIR = {
 
 /** the short table shown in the Codex and How to Play */
 export const AIR_TABLE: Record<AirLevel, string> = {
-  yes: 'Every way of attacking but the Boulder Cradle, and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
+  yes: 'Every way of attacking but the Boulder Cradle and the Spring Plate, and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
   part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Fire, frost, poison and gold hit flyers, but what they leave on the road does not.`,
-  no: `Boulder Cradle, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
+  no: `Boulder Cradle, Spring Plate, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
 };
 
 // ------------------------------------------------------------------------------------- a wave's flyers against the defence

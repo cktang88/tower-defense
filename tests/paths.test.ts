@@ -14,8 +14,8 @@ function range(delivery: DeliveryId, specs: string[], prism: boolean, seconds: n
   const t = w.placeTower({ delivery, element: 'fire', mods: [], when: 'none', what: 'nova' }, px + 4, pz + 3);
   t.level = 9; t.specs = specs; w.recompile(t);
   if (prism) { const L = w.placeTower({ delivery: 'prism', element: 'fire', mods: [], when: 'none', what: 'nova' }, px + 8, pz + 4); assert.ok(w.route(t.id, L.id)); }
-  const i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1e6);
-  for (let s = 0; s < seconds * 30; s++) { w.eS[i] = K; w.eX[i] = px; w.eZ[i] = pz; w.tick(1 / 30); watch(w); w.drain(); }
+  const i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1e6), [on] = delivery === 'spring' ? w.plates.platesOf(t) : [{ x: px, z: pz }]; // a plate wants it on top
+  for (let s = 0; s < seconds * 30; s++) { t.hp = t.maxHp; w.eS[i] = K; w.eX[i] = on.x; w.eZ[i] = on.z; w.tick(1 / 30); watch(w); w.drain(); }
   return t;
 }
 
@@ -23,7 +23,7 @@ test('Cataclysm Engine calls its meteor, at the same strength, from every weapon
   for (const d of ALL_DELIVERIES) for (const prism of [false, true]) {
     if (d === 'prism' || (prism && !['bolt', 'cannon', 'beam', 'arc'].includes(d))) continue;
     const seen = new Set<object>(); let best = 0;
-    const t = range(d, ['sharpshooter', 'tempest', 'cataclysm'], prism, d === 'meteor' || d === 'summon' ? 45 : d === 'harpoon' ? 60 : d === 'cannon' ? 45 : 20, (w) => { for (const m of (w as any).pending) if (m.gen === 1 && !seen.has(m)) { seen.add(m); best = Math.max(best, m.damage); } });
+    const t = range(d, ['sharpshooter', 'tempest', 'cataclysm'], prism, d === 'meteor' || d === 'summon' ? 45 : d === 'spring' ? 100 : d === 'harpoon' ? 60 : d === 'cannon' ? 45 : 20, (w) => { for (const m of (w as any).pending) if (m.gen === 1 && !seen.has(m)) { seen.add(m); best = Math.max(best, m.damage); } });
     const name = d + (prism ? ' through a Prism' : '');
     assert.ok(seen.size > 0, `${name} never calls one`);
     if (d !== 'beam') assert.ok(Math.abs(best / t.stats.damage - CATACLYSM_HIT) < 1e-6, `${name}: ×${best / t.stats.damage}`); // a beam's hit grows as it burns

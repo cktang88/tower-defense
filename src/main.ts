@@ -1011,8 +1011,8 @@ export class App {
       const G = this.ground, at = st.placing !== null && over ? g.siteAt(G.x, G.z) : null, x = at?.[0] ?? G.x, z = at?.[1] ?? G.z, y = at ? heightAt(g.map, x, z) : G.y;
       const held = (st.placing !== null && over && g.canPlace(x, z)) || (st.moving != null && this.groundValid && g.canPlace(x, z, st.moving)) ? handThrow(g, st, x, y, z) : null, t = held || st.placing !== null || st.moving != null || st.selected === null ? undefined : w.towerById(st.selected);
       const own = t?.recipe.delivery === 'spring' ? t : undefined, el = st.placing !== null ? g.run.blueprints[st.placing]?.element : own?.recipe.element ?? (st.moving != null ? w.towerById(st.moving)?.recipe.element : undefined);
-      this.arc.show(g.map, (a, b) => heightAt(g.map, a, b), held?.on ?? (own ? w.plates.throwOf(own) : null), held?.reach ?? (own ? reachOf(own.stats) : 0));
-      this.plateGhost = held?.plate ? { plates: [held.plate], x, y, z, element: el ?? 'fire' } : null;
+      this.arc.show(g.map, (a, b) => heightAt(g.map, a, b), held?.throws ?? (own ? w.plates.throwsOf(own) : []), held?.reach ?? (own ? reachOf(own.stats) : 0));
+      this.plateGhost = held?.plates.length ? { plates: held.plates, x, y, z, element: el ?? 'fire' } : null;
     }
     this.updateAim(over);
     this.updateDecks(real);

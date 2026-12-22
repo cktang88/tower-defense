@@ -147,6 +147,20 @@ export function waysFrom(map: MapData, at: Spot, reach: number): Throw[] {
 /** the way that was asked for; the best one if none was, or if it is not to be had there */
 export const pickThrow = (l: readonly Throw[], way = -1): Throw | null => (way >= 0 ? l.find((c) => c.turn === way % 8) : undefined) ?? l[0] ?? null;
 
+/** the plates of a tower: the one that was turned, and with Volley its neighbours up and down the road, each as near to that way as is no help to anybody where it lies */
+export function layPlates(map: MapData, on: Throw, s: TowerStats, taken: (x: number, y: number, z: number) => boolean = () => false): { plates: Plate[]; throws: Throw[] } {
+  const p = map.paths[on.path], half = halfOf(s), reach = reachOf(s), plates: Plate[] = [], throws: Throw[] = [], off = (c: Throw) => Math.min((c.turn - on.turn + 8) % 8, (on.turn - c.turn + 8) % 8);
+  for (let k = 0; k < Math.min(7, s.projectiles); k++) {
+    const q = Math.round((on.s + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (half * 2 + 0.5)) * 2) / 2;
+    if (k && (q < PLATE.rift || q > p.length - PLATE.gate)) continue;
+    const at = k ? spotAt(p, on.path, q) : on;
+    if (k && (floorAt(map, at.x, at.z, at.y + 1) < at.y - 2 || roofed(map, at.x, at.z, at.y) || taken(at.x, at.y, at.z))) continue;
+    const c = k ? waysFrom(map, at, reach).sort((a, b) => off(a) - off(b) || b.score - a.score)[0] : on;
+    if (!c) continue;
+    throws.push(c); plates.push({ x: at.x, y: at.y, z: at.z, tx: at.tx, tz: at.tz, dx: c.dx, dz: c.dz, half, rise: (roadY(p, q + half) - roadY(p, q - half)) / (2 * half) });
+  }
+  return { plates, throws };
+}
 /** one plate on the road, for the renderer too */
 export interface Plate { x: number; y: number; z: number; tx: number; tz: number; dx: number; dz: number; half: number; /** the slope of the road along its tangent */ rise: number }
 
@@ -173,7 +187,7 @@ export class Plates {
   /** per enemy: the tower whose throw it is in, the damage its fall deals, bounces left, how often a bonus cast has been passed on */
   private from: Int32Array; private blow: Float32Array; private hops: Uint8Array; private gen: Uint8Array;
   private marked = new Map<number, { t: number; hole: boolean }>();
-  private seen = new Map<number, { key: string; ways: Throw[]; plates: Plate[] }>();
+  private seen = new Map<number, { key: string; ways: Throw[]; plates: Plate[]; throws: Throw[] }>();
   private h: Host;
   constructor(private w: World, max: number) {
     this.from = new Int32Array(max); this.blow = new Float32Array(max); this.hops = new Uint8Array(max); this.gen = new Uint8Array(max);
@@ -192,6 +206,7 @@ export class Plates {
   private taken(id: number, x: number, y: number, z: number): boolean {
     for (const o of this.w.towers) {
       if (o.recipe.delivery !== 'spring' || o.id === id || o.way === undefined || o.way < 0) continue;
+      if (this.seen.get(o.id)?.plates.some((q) => hypot2(q.x - x, q.z - z) < PLATE.apart - 0.4 && Math.abs(q.y - y) < LEVEL_GAP)) return true;
       const q = spotOf(o.way), p = this.w.map.paths[q.path];
       if (!p) continue;
       pathPoint(p, q.s, P);
@@ -213,24 +228,15 @@ export class Plates {
     at ??= plateSpot(map, t.x, t.y, t.z, range, (x, y, z) => this.taken(t.id, x, y, z));
     const ways = at ? waysFrom(map, at, reachOf(s)) : [], on = pickThrow(ways, turn);
     t.way = on ? on.key : -1;
-    e = { key: `${t.x},${t.z},${t.way},${reachOf(s).toFixed(1)},${s.projectiles},${s.size.toFixed(2)}`, ways, plates: on ? this.lay(on, s) : [] };
+    e = { key: `${t.x},${t.z},${t.way},${reachOf(s).toFixed(1)},${s.projectiles},${s.size.toFixed(2)}`, ways, ...(on ? layPlates(map, on, s, (x, y, z) => this.taken(t.id, x, y, z)) : { plates: [], throws: [] }) };
     this.seen.set(t.id, e);
     if (on) t.aimYaw = Math.atan2(on.x - t.x, on.z - t.z);
     return e;
   }
-  private lay(on: Throw, s: TowerStats): Plate[] {
-    const p = this.w.map.paths[on.path], half = halfOf(s), out: Plate[] = [];
-    for (let k = 0; k < Math.min(7, s.projectiles); k++) {
-      const q = on.s + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (half * 2 + 0.5);
-      if (q < PLATE.rift || q > p.length - PLATE.gate) continue;
-      pathPoint(p, q, P);
-      const [dx, dz] = bent(P.tx, P.tz, on.turn);
-      out.push({ x: P.x, y: roadY(p, q), z: P.z, tx: P.tx, tz: P.tz, dx, dz, half, rise: (roadY(p, q + half) - roadY(p, q - half)) / (2 * half) });
-    }
-    return out;
-  }
   waysOf(t: Tower): Throw[] { return this.look(t).ways; }
   platesOf(t: Tower): Plate[] { return this.look(t).plates; }
+  /** how each of them throws */
+  throwsOf(t: Tower): Throw[] { return this.look(t).throws; }
   throwOf(t: Tower): Throw | null { return pickThrow(this.look(t).ways, t.way); }
   /** turns it to the next way round; false when there is only one */
   turnTo(t: Tower): boolean { const n = nextTurn(this.waysOf(t), this.throwOf(t)); if (!n) return false; t.way = n.key; this.look(t); return true; }

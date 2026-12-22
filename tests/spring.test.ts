@@ -141,6 +141,18 @@ test('plates never lie on each other, and one that cannot lie anywhere throws no
   at.forEach((a, k) => at.slice(k + 1).forEach((b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > PLATE.apart - 0.4, `${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(1)} m between two`)));
 });
 
+test('Volley on a bend: every plate of the row keeps the same rule, and the hand shows them all', () => {
+  let rows = 0;
+  for (const m of maps) for (const s of spots(m, 21)) {
+    const w = new World(m, 2), t = w.placeTower(R({ mods: ['multishot', 'multishot'] }), s.x, s.z)!, ps = w.plates.platesOf(t), ts = w.plates.throwsOf(t);
+    assert.equal(ps.length, ts.length); if (ps.length > 1) rows++;
+    for (const c of ts) assert.ok((c.far.gone || c.far.back > -PLATE.gain) && (c.near.gone || c.near.back > -PLATE.gain));
+    const g = { world: new World(m, 2), run: { blueprints: [t.recipe] }, compile: () => t.stats } as unknown as Game;
+    assert.equal(handThrow(g, { placing: 0 } as Hand, t.x, t.y, t.z)!.throws.length, ts.length);
+  }
+  assert.ok(rows > 10, `${rows} rows`);
+});
+
 test('it is turned: in the hand, standing, and it keeps its place when a rune changes how far it throws', () => {
   const { w, t, c } = plate(), all = w.plates.waysOf(t);
   const seen = new Set([c.turn]);
@@ -151,7 +163,7 @@ test('it is turned: in the hand, standing, and it keeps its place when a rune ch
   const now = w.plates.throwOf(t)!; assert.ok(Math.abs(now.s - c.s) < 0.6 && Math.abs(now.dx - c.dx) < 0.01);
   assert.equal(nextTurn([c], c), null);
   const g = { world: w, run: { blueprints: [R()] }, compile: () => t.stats } as unknown as Game, h = { placing: 0 } as Hand;
-  w.towers.length = 0; const a = handThrow(g, h, t.x, t.y, t.z)!; assert.ok(a.on && a.plate, 'the hand shows plate and throw');
+  w.towers.length = 0; const a = handThrow(g, h, t.x, t.y, t.z)!; assert.ok(a.on && a.plates.length === 1, 'the hand shows plate and throw');
   assert.equal(turnWay(g, h, t.x, t.y, t.z), true); assert.notEqual(handThrow(g, h, t.x, t.y, t.z)!.on!.key, a.on!.key);
 });
 

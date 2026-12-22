@@ -41,7 +41,7 @@ export default async (THREE: typeof T) => {
   setLand(m);
   const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(m, x, z); fx.numbers.frame = () => {}; fx.numbers.spawn = () => {};
   fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE)); // the recorded smoke and fire
-  if (E.AIM) { const { ArcRenderer } = await import('../../src/render/routes/arc.ts'), { reachOf } = await import('../../src/sim/spring.ts'); new ArcRenderer(s.scene).show(m, (x, z) => heightAt(m, x, z), w.plates.throwOf(t), reachOf(t.stats)); }
+  if (E.AIM) { const { ArcRenderer } = await import('../../src/render/routes/arc.ts'), { reachOf } = await import('../../src/sim/spring.ts'); new ArcRenderer(s.scene).show(m, (x, z) => heightAt(m, x, z), w.plates.throwsOf(t), reachOf(t.stats)); }
   let time = 100;
   const play = (sec: number) => {
     for (let q = 0; q < sec - 1e-6; q += 1 / 60) {

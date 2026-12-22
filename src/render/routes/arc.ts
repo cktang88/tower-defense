@@ -20,16 +20,16 @@ export class ArcRenderer {
   private material: THREE.MeshBasicNodeMaterial | null = null;
   constructor(private scene: THREE.Object3D) {}
 
-  show(map: MapData, ground: (x: number, z: number) => number, t: Throw | null, reach = 0): void {
-    if (!t) { if (this.mesh) this.mesh.visible = false; return; }
-    const key = `${t.key},${reach.toFixed(1)}`;
-    if (key !== this.was || !this.mesh) { this.was = key; this.build(map, ground, t, reach); }
+  show(map: MapData, ground: (x: number, z: number) => number, ts: readonly Throw[], reach = 0): void {
+    if (!ts.length) { if (this.mesh) this.mesh.visible = false; return; }
+    const key = `${ts.map((t) => t.key).join()},${reach.toFixed(1)}`;
+    if (key !== this.was || !this.mesh) { this.was = key; this.build(map, ground, ts, reach); }
     this.mesh!.visible = true;
   }
 
-  private build(map: MapData, ground: (x: number, z: number) => number, t: Throw, reach: number) {
+  private build(map: MapData, ground: (x: number, z: number) => number, ts: readonly Throw[], reach: number) {
     const pos: number[] = [], run: number[] = [], look: number[] = [], index: number[] = [], up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nor = new THREE.Vector3(), dir = new THREE.Vector3();
-    for (const [mass, r, bright] of [[1, 0.2, 1], [3, 0.12, 0.6]] as const) {
+    for (const t of ts) for (const [mass, r, bright] of [[1, 0.2, 1], [3, 0.12, 0.6]] as const) {
       const l = arcOf(map, t, reach, mass), land = mass === 1 ? t.far : t.near, gone = land.gone ? 1 : 0, first = pos.length / 3;
       let d = 0;
       l.forEach((p, i) => {
