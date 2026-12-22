@@ -33,7 +33,7 @@ test('no smoothstep with its edges the wrong way round: browsers may draw anythi
 
 test('nothing of any effect reaches the border of its piece, at any age, seed or strength', () => {
   const out = path.join(os.tmpdir(), `edges-${process.pid}.json`);
-  execFileSync(process.execPath, ['--import', 'tsx', 'tools/lightrender/edges.mts', '--json', out], { stdio: 'ignore', timeout: 300000 });
+  execFileSync(process.execPath, ['--import', 'tsx', 'tools/lightrender/edges.mts', '--json', out], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 300000 });
   const all = JSON.parse(fs.readFileSync(out, 'utf8')) as Verdict[]; fs.unlinkSync(out);
   assert.deepEqual(all.filter(bad).map((v) => `${v.sheet}: ${v.cell} still shows ${v.edge.toExponential(1)} at its border`), []);
   // each kind was really drawn

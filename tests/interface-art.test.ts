@@ -17,15 +17,17 @@ const FILLS: [RegExp, string][] = [
 const SHEETS: Record<string, [number, number, string]> = { towers: [11, 7, 'A'], callouts: [1, 5, 'G'] };
 const PY = `
 import glob, json, os, sys
-import numpy as np
 from PIL import Image
 sheets = json.loads(sys.argv[1]); out = {}
 for f in glob.glob('public/assets/ui/**/*', recursive=True):
     if not f.endswith(('.webp', '.png')): continue
     n = os.path.relpath(f, 'public/assets/ui').rsplit('.', 1)[0]; c, r, ch = sheets.get(n.replace('@2x', ''), (1, 1, 'A'))
-    a = np.asarray(Image.open(f).convert('RGBA'))[..., 'RGBA'.index(ch)]; h, w = a.shape[0] // r, a.shape[1] // c
-    q = a[:h * r, :w * c].reshape(r, h, c, w)
-    out[n] = int(max(q[:, 0].max(), q[:, -1].max(), q[:, :, :, 0].max(), q[:, :, :, -1].max()))
+    a = Image.open(f).convert('RGBA').getchannel(ch); h, w = a.height // r, a.width // c; m = 0
+    for y in range(r):
+        for x in range(c):
+            l, t, R, B = x * w, y * h, x * w + w, y * h + h
+            for box in ((l, t, R, t + 1), (l, B - 1, R, B), (l, t, l + 1, B), (R - 1, t, R, B)): m = max(m, a.crop(box).getextrema()[1])
+    out[n] = m
 print(json.dumps(out))`;
 
 test('interface pictures are empty at their border', () => {

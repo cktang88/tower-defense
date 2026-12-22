@@ -101,8 +101,9 @@ export class DecalPool {
         });
         If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {
           const n = noise(vec3(c.mul(3), t.mul(0.5).add(seed.mul(9))));
-          const g = exp(r.mul(r).mul(-3.2)).mul(float(0.8).add(n.mul(0.4)));
-          out.assign(vec4(col.mul(g).mul(ss(1.0, 0.8, r)), 1));
+          const w = float(1).sub(r.mul(r)).max(0); // a pool of light has no rim
+          const g = exp(r.mul(r).mul(-1.6)).mul(w.mul(w)).mul(float(0.8).add(n.mul(0.4)));
+          out.assign(vec4(col.mul(g), 1));
         });
         If(k.greaterThanEqual(3.5).and(k.lessThan(4.5)), () => {
           // frost: ridged crystalline veins radiating from the centre + hex cell glints
@@ -162,8 +163,8 @@ export class DecalPool {
           const h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7)).add(seed)).mul(43758.5));
           const tw = pow(max(sin(t.mul(4).add(h.mul(40))), 0), 18);
           const dot = ss(0.12, 0.0, length(fract(cellP).sub(0.5)));
-          const g = exp(r.mul(r).mul(-3)).mul(0.3);
-          out.assign(vec4(col.mul(g).add(white.mul(dot.mul(tw).mul(2.5))).mul(ss(1.0, 0.8, r)), 1));
+          const w = float(1).sub(r.mul(r)).max(0), g = exp(r.mul(r).mul(-1.4)).mul(w.mul(w)).mul(0.3);
+          out.assign(vec4(col.mul(g).add(white.mul(dot.mul(tw).mul(2.5)).mul(ss(1.0, 0.8, r))), 1));
         });
         // persistent ground patterns stay under the bloom threshold; only brief impacts (shock, meteor warning) may bloom
         const lim = k.lessThan(1.5).select(float(1.8), float(0.5));

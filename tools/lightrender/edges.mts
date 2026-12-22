@@ -20,6 +20,7 @@ const NOTHING = 8e-5;
 
 /** see-through or cut-out materials per file, and what they are: a sheet's name, or why its edge may be seen */
 export const SEE_THROUGH: Record<string, string[]> = {
+  'aim.ts': ['solid: a disc of triangles, its ring fades out at the rim'],
   'barricades.ts': [],
   'elements/callouts.ts': ['picture: public/assets/ui/callouts.png, its border is checked by the interface art test'],
   'elements/ghosts.ts': ['solid: the body of a monster'],
@@ -43,6 +44,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'horde/overlays.ts': ['solid: the ward bubble', 'solid: a health bar is a rectangle', 'blobs', 'dust'],
   'horde/statusfx.ts': ['status'],
   'inspect-view.ts': ['inspect-ring', 'solid: the chevron is cut from triangles'],
+  'markers.ts': ['tower-markers'],
   'militia.ts': ['solid: a health bar is a rectangle'],
   'routes/mesh.ts': ['route-signs'],
   'structures/materials.ts': ['cut out: broken masonry', 'solid: the tower about to be placed', 'range-rings'],
@@ -170,6 +172,12 @@ export async function sheets(): Promise<Sheet[]> {
     const p = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iSz'], spriteMaterial(), 64), pc: string[] = [];
     for (const [n, k] of kinds(G)) for (let i = 0; i < 12; i++) { p.data.set([0, 0, 0, (i * 0.173 + 0.03) % 1, 1, 1, k, 1], p.count++ * 8); pc.push(n); }
     p.commit(); out.push({ name: 'ground-sprites', obj: name(p.mesh), cells: pc });
+  }
+  { // ---- marks of the towers
+    const { MarkerRenderer } = await import('../../src/render/markers.ts'), M: N = new MarkerRenderer(new THREE.Scene()), cells: string[] = []; M.frame(T);
+    for (const [k, n] of ['spec', 'fit', 'level'].entries()) for (const badge of [0, 1]) for (const phase of [0.4, 2.2]) { const i = cells.length * 4; M.a.set([0, 0, 0, badge], i); M.b.set([k, phase, 1, 0], i); cells.push(`${n} ${badge ? 'badge' : 'ring'}`); }
+    M.geo.instanceCount = cells.length; for (const a of M.attrs) a.needsUpdate = true;
+    out.push({ name: 'tower-markers', obj: name(M.mesh), cells, corner: positionGeometry.xy.mul(0.5).add(0.5) });
   }
   { // ---- signs on the roads
     const { RouteMesh } = await import('../../src/render/routes/mesh.ts'), { glyphJob } = await import('../../src/render/routes/glyphs.ts'), { KIND } = await import('../../src/render/routes/plan.ts');

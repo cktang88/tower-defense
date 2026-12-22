@@ -48,7 +48,7 @@ export class MarkerRenderer {
       const plate = on(coin), rim = on(abs(coin.add(0.07)).sub(0.055)), dark = mix(plate, on(one.sub(0.11)), quiet).mul(0.88), light = max(on(glyph), rim.mul(float(1).sub(quiet)));
       // --- ring: spec has four teeth that point in, fit is dashed; both fade to nothing before the border
       const teeth = max(abs(x.sub(abs(vQ.y))).sub(r.sub(0.55).mul(0.55)), max(r.sub(0.8), float(0.55).sub(r))), dash = mix(float(1), step(0.4, fract(atan(vQ.y, vQ.x).div(6.28318).mul(12))), fit);
-      const line = max(on(abs(r.sub(0.82)).sub(0.035)).mul(dash), on(teeth).mul(spec)), glow = float(1).sub(smoothstep(0, 0.17, abs(r.sub(0.82)))).mul(0.3).mul(vB.z), under = on(abs(r.sub(0.82)).sub(0.065)).mul(0.5);
+      const line = max(on(abs(r.sub(0.82)).sub(0.035)).mul(dash), on(teeth).mul(spec)), glow = float(1).sub(smoothstep(0, 0.115, abs(r.sub(0.82)))).mul(0.3).mul(vB.z), under = on(abs(r.sub(0.82)).sub(0.065)).mul(0.5);
       const isBadge = step(0.5, vB.x), power = mix(mix(float(0.62), float(1), vB.z), mix(float(1), float(0.85), quiet), isBadge);
       const lit = mix(max(line, glow), light, isBadge).mul(power) as any, cover = mix(max(max(line.mul(0.9), under), glow.mul(0.4)), max(dark, light), isBadge).mul(mix(power, float(1), isBadge));
       const c = MEANING, col = mix(vec3(...rgb(c.spec.colour)), vec3(...rgb(c.fit.colour)), fit);

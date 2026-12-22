@@ -42,7 +42,8 @@ function groundRing() {
   const d = length(positionLocal.xz), w = d.mul(uR), rim = smoothstep(uR.sub(0.42), uR.sub(0.3), w), dark = smoothstep(uR.sub(0.62), uR.sub(0.5), w).sub(rim).max(0);
   const dash = step(0.5, fract(atan(positionLocal.z, positionLocal.x).div(6.28318).mul(uR.mul(2).floor()).add(uTime.mul(0.4)))), inner = smoothstep(uR.sub(1.1), uR.sub(1), w).sub(smoothstep(uR.sub(0.85), uR.sub(0.75), w)).mul(dash);
   m.colorNode = uCol.mul(float(1).sub(dark)).add(vec3(inner.mul(0.25)));
-  m.opacityNode = rim.mul(0.95).add(dark.mul(0.6)).add(inner.mul(0.8)).add(float(0.1).mul(float(1).sub(rim)));
+  // the last 8 cm fade out, so neither the end of the disc nor its 72 corners show
+  m.opacityNode = rim.mul(0.95).add(dark.mul(0.6)).add(inner.mul(0.8)).add(float(0.1).mul(float(1).sub(rim))).mul(uR.sub(w).div(0.08).clamp(0, 1));
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = 'aim-ring'; mesh.renderOrder = 6; mesh.frustumCulled = false; mesh.visible = false;
   return { mesh, pos, uCol, uR };

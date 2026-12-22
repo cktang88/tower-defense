@@ -25,9 +25,9 @@ export function ss(e0: In, e1: In, x: In): In {
 // shows: exp(-4 r) still has 2% at the border, and noise can push a soft edge past it. tests/quad-edges.test.ts checks every kind.
 // r runs from 0 in the middle to 1 at the border.
 
-/** for glows, smoke and flames: hardly touches the middle, then rounds off to nothing */
+/** for glows, smoke and flames: hardly touches the middle, then rounds off to nothing, slowly enough that no disc shows */
 export function rim(r: In): F {
-  const q = float(r).div(0.94), q2 = q.mul(q), w = float(1).sub(q2.mul(q2).mul(q2)).max(0);
+  const q = float(r).div(0.94), q2 = q.mul(q), w = float(1).sub(q2.mul(q2)).max(0);
   return w.mul(w);
 }
 /** for drawn shapes that need their full strength up to 0.86 */
