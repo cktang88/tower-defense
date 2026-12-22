@@ -4,6 +4,8 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, fract, mix, time, varying, vec3 } from 'three/tsl';
 import type { MapData } from '../../sim/map';
 import { PLATE, flies, flight, type Throw } from '../../sim/spring';
+import { WRECK, ballAt, ballOf, chainOf, sideOf, type Line } from '../../sim/wrecker';
+import type { TowerStats } from '../../sim/recipe';
 import { ss } from '../fx/tslutil';
 
 const SIDES = 6, ROUND = 40;
@@ -27,17 +29,48 @@ export class ArcRenderer {
     this.mesh!.visible = true;
   }
 
+  /** the line of a Wrecking Ball: the arc of each ball's middle, and on the ground the strip in which it strikes; red where bodies can fall over an edge */
+  swing(ground: (x: number, z: number) => number, o: Line, s: TowerStats): void {
+    const key = `${o.key},${o.wide.toFixed(2)},${s.projectiles},${s.size.toFixed(2)},${s.orbit},${o.x.toFixed(1)}`;
+    if (key !== this.was || !this.mesh) {
+      this.was = key;
+      const p = this.fresh(), L = chainOf(s), r = ballOf(s), n = Math.min(7, s.projectiles), at = { x: 0, y: 0, z: 0 }, low = Math.min(o.wide, Math.acos(1 - WRECK.tall / L)), red = o.edge ? 1 : 0;
+      for (let k = 0; k < (s.orbit ? 1 : n); k++) {
+        const side = sideOf(k, n), l: THREE.Vector3[] = [];
+        for (let i = 0; i <= 36; i++) {
+          if (s.orbit) { const a = (i / 36) * Math.PI * 2; l.push(new THREE.Vector3(o.x + Math.cos(a) * WRECK.ring, o.y + WRECK.clear + r, o.z + Math.sin(a) * WRECK.ring)); } else { ballAt(o, L, r, -o.wide + (2 * o.wide * i) / 36, side, at); l.push(new THREE.Vector3(at.x, at.y, at.z)); }
+        }
+        this.tube(p, l, 0.13, 1, 0);
+        // a low wall of light round the strip
+        const reach = s.orbit ? 0 : Math.sin(low) * L, R = s.orbit ? WRECK.ring + r : r + 0.35, first = p.pos.length / 3;
+        for (let q = 0; q <= ROUND; q++) for (const h of [0, 1]) {
+          const a = (q / ROUND) * Math.PI * 2, c = Math.cos(a), u = c * R + (Math.abs(c) < 1e-6 ? 0 : Math.sign(c) * reach), v = Math.sin(a) * R + (s.orbit ? 0 : side), x = o.x + o.dx * u - o.dz * v, z = o.z + o.dz * u + o.dx * v, g = ground(x, z);
+          p.pos.push(x, (Math.abs(g - o.y) < 1.5 ? g : o.y) + 0.08 + h * 0.8, z); p.run.push(0); p.look.push(1, red, h + 1);
+          if (q && h) { const j = first + q * 2; p.index.push(j - 2, j, j - 1, j - 1, j, j + 1); }
+        }
+      }
+      this.mould(p);
+    }
+    this.mesh!.visible = true;
+  }
+
+  private fresh() { return { pos: [] as number[], run: [] as number[], look: [] as number[], index: [] as number[] }; }
+  private tube({ pos, run, look, index }: ReturnType<ArcRenderer['fresh']>, l: THREE.Vector3[], r: number, bright: number, gone: number) {
+    const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nor = new THREE.Vector3(), dir = new THREE.Vector3(), first = pos.length / 3;
+    let d = 0;
+    l.forEach((p, i) => {
+      dir.copy(l[Math.min(l.length - 1, i + 1)]).sub(l[Math.max(0, i - 1)]).normalize(); side.crossVectors(dir, up).normalize(); nor.crossVectors(side, dir);
+      if (i) d += p.distanceTo(l[i - 1]);
+      for (let k = 0; k < SIDES; k++) { const a = (k / SIDES) * Math.PI * 2; pos.push(p.x + (side.x * Math.cos(a) + nor.x * Math.sin(a)) * r, p.y + (side.y * Math.cos(a) + nor.y * Math.sin(a)) * r, p.z + (side.z * Math.cos(a) + nor.z * Math.sin(a)) * r); run.push(d); look.push(bright, gone, 0); }
+      if (i) for (let k = 0; k < SIDES; k++) { const a = first + (i - 1) * SIDES + k, b = first + (i - 1) * SIDES + ((k + 1) % SIDES); index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES); }
+    });
+  }
+
   private build(map: MapData, ground: (x: number, z: number) => number, ts: readonly Throw[], reach: number) {
-    const pos: number[] = [], run: number[] = [], look: number[] = [], index: number[] = [], up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nor = new THREE.Vector3(), dir = new THREE.Vector3();
+    const p = this.fresh(), { pos, run, look, index } = p;
     for (const t of ts) for (const [mass, r, bright] of [[1, 0.2, 1], [3, 0.12, 0.6]] as const) {
-      const l = arcOf(map, t, reach, mass), land = mass === 1 ? t.far : t.near, gone = land.gone ? 1 : 0, first = pos.length / 3;
-      let d = 0;
-      l.forEach((p, i) => {
-        dir.copy(l[Math.min(l.length - 1, i + 1)]).sub(l[Math.max(0, i - 1)]).normalize(); side.crossVectors(dir, up).normalize(); nor.crossVectors(side, dir);
-        if (i) d += p.distanceTo(l[i - 1]);
-        for (let k = 0; k < SIDES; k++) { const a = (k / SIDES) * Math.PI * 2; pos.push(p.x + (side.x * Math.cos(a) + nor.x * Math.sin(a)) * r, p.y + (side.y * Math.cos(a) + nor.y * Math.sin(a)) * r, p.z + (side.z * Math.cos(a) + nor.z * Math.sin(a)) * r); run.push(d); look.push(bright, gone, 0); }
-        if (i) for (let k = 0; k < SIDES; k++) { const a = first + (i - 1) * SIDES + k, b = first + (i - 1) * SIDES + ((k + 1) % SIDES); index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES); }
-      });
+      const l = arcOf(map, t, reach, mass), land = mass === 1 ? t.far : t.near, gone = land.gone ? 1 : 0;
+      this.tube(p, l, r, bright, gone);
       if (gone) continue;
       // where they come down: a low wall of light that follows the ground and is nothing at its top
       const R = mass === 1 ? 2.4 : 1.3, at = pos.length / 3;
@@ -47,6 +80,9 @@ export class ArcRenderer {
         if (k && h) { const q = at + k * 2; index.push(q - 2, q, q - 1, q - 1, q, q + 1); }
       }
     }
+    this.mould(p);
+  }
+  private mould({ pos, run, look, index }: ReturnType<ArcRenderer['fresh']>) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 1)); g.setAttribute('aLook', new THREE.Float32BufferAttribute(look, 3)); g.setIndex(index);
     if (!this.material) {

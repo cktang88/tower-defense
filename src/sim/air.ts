@@ -52,6 +52,7 @@ function deliveryAir(d: DeliveryId): Air {
     case 'summon': return yes('Familiars leap at flyers too.');
     case 'boulder': return no('It rolls on the road, under every flyer.');
     case 'spring': return no('It throws whoever stands on it. Flyers never do.');
+    case 'wrecker': return no('The ball swings low over the road, under every flyer.');
     case 'nova': return yes('The pulse reaches flyers overhead.');
     default: return yes('Aims at flyers like any other enemy.');
   }
@@ -111,7 +112,7 @@ export function recipeAir(r: Recipe, s: TowerStats = compileRecipe(r)): RecipeAi
   if (s.shatter && r.delivery !== 'prism') under.push('the Brittle Hex shards');
   if (r.delivery === 'prism') return { level: 'yes', why: 'It never fires, but the shots it bends can aim at flyers.', under: [], through: [] };
   const drop = els.includes('gravity') ? ' Gravity drags them down.' : under.length ? ` They pass over ${listed(under)}.` : '';
-  const plate = r.delivery === 'spring', rolls = r.delivery === 'boulder' || plate;
+  const plate = r.delivery === 'spring' || r.delivery === 'wrecker', rolls = r.delivery === 'boulder' || plate;
   if (!rolls && !rings(r, s)) return { level: 'yes', why: `${DELIVERIES[r.delivery].name} reaches them.${drop}`, under, through: [] };
   // Halo and boulders: only what ignores height gets through
   const through: string[] = [];
@@ -121,7 +122,7 @@ export function recipeAir(r: Recipe, s: TowerStats = compileRecipe(r)): RecipeAi
   if (plate && s.split > 0) through.push(MODS.split.name);
   if (s.vortexEvery > 0) through.push(MODS.vortex.name);
   if (r.when !== 'none' && r.what !== 'recast' && r.what !== 'shards') through.push(TRIGGER_WHAT[r.what].name);
-  if (rolls) return { level: through.length ? 'part' : 'no', why: `${deliveryAir(r.delivery).why}${through.length ? ` Only ${listed(through)} can reach them, when it ${plate ? 'throws' : 'meets'} enemies on the ground.` : ''}`, under, through };
+  if (rolls) return { level: through.length ? 'part' : 'no', why: `${deliveryAir(r.delivery).why}${through.length ? ` Only ${listed(through)} can reach them, when it ${r.delivery === 'spring' ? 'throws' : 'meets'} enemies on the ground.` : ''}`, under, through };
   const why = `${MODS.orbit.name} keeps its shots at knee height, under flyers. ${through.length ? `Only ${listed(through)} can reach them.` : 'It hits them only on slopes.'} Take ${MODS.orbit.name} off to hit them.`;
   return { level: 'part', why, under, through };
 }

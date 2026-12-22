@@ -281,7 +281,7 @@ const ASK: Record<string, string> = {
   split: 'break fragments copies', multishot: 'more shots spread shotgun several', pierce: 'through line', bounce: 'jump between', chain: 'arc jump', return: 'come back', orbit: 'circle around', accelerate: 'faster shots', homing: 'follow aim never miss', explosive: 'blast splash aoe', growing: 'bigger', overcharge: 'more damage slower', rapid: 'faster fire rate attack speed', giant: 'big large', lingering: 'ground puddle', duplicate: 'double twice', shatter: 'burst shards', resonator: 'aura support buff', vortex: 'black hole suck', longshot: 'sniper long range far', rail: 'laser line', spinup: 'minigun machine gun', serrated: 'bleed', hex: 'curse weaken', catalyst: 'burst status',
 };
 const EL_ACT: Record<ElementId, string> = { fire: 'cannon', frost: 'arc', lightning: 'arc', gravity: 'cannon', poison: 'mine', arcane: 'bolt', gold: 'bolt' };
-const CROWDED = new Set(['cannon', 'arc', 'nova', 'mine', 'meteor', 'boulder', 'spring']);
+const CROWDED = new Set(['cannon', 'arc', 'nova', 'mine', 'meteor', 'boulder', 'spring', 'wrecker']);
 
 // ------------------------------------------------------------------------------------------------ pages made from the tables
 const RARITY = ['Common', 'Rare', 'Epic', 'Legendary'], RAR_FIELD = ['stone', 'frost', 'arcane', 'gold'];
@@ -363,7 +363,7 @@ function build(): Page[] {
   const firsts: Record<string, string> = {
     'part:delivery:bolt': 'gatling|minigun|machine gun|rapid fire|gun', 'part:delivery:cannon': 'mortar|cannon|artillery|bomb|bombs|splash tower', 'part:delivery:beam': 'lens|laser|beam|ray', 'part:delivery:arc': 'tesla|coil|zap|chain tower',
     'part:delivery:nova': 'pulse|obelisk|pillar|ring tower', 'part:delivery:mine': 'mines|mine|trap|traps|land mine', 'part:delivery:summon': 'kiln|pet|pets|golem|summoner', 'part:delivery:meteor': 'anchor|meteor tower|sky|meteors',
-    'part:delivery:harpoon': 'harpoon|boss tower|spear|crossbow|ballista', 'part:delivery:boulder': 'cradle|boulder|boulders|rock|rocks|rolling stone', 'part:delivery:spring': 'spring|springs|springboard|catapult|trap door|flip|plate|trampoline|launch pad',
+    'part:delivery:harpoon': 'harpoon|boss tower|spear|crossbow|ballista', 'part:delivery:boulder': 'cradle|boulder|boulders|rock|rocks|rolling stone', 'part:delivery:spring': 'spring|springs|springboard|catapult|trap door|flip|plate|trampoline|launch pad', 'part:delivery:wrecker': 'wrecking ball|ball|crane|pendulum|swing|flail',
     prism: 'mirror|crystal|glass', smelter: 'gold mine|bank|farm', militia: 'soldiers|army|troops|men', palisade: 'wall|walls|block|fence|barricades',
     'el:frost': 'frost|ice|cold', 'el:fire': 'fire', 'el:lightning': 'electric|electricity', 'el:gravity': 'pull', 'el:poison': 'poison', 'el:gold': 'midas',
     'part:mod:multishot': 'multishot|more shots', 'part:mod:pierce': 'lance', 'part:mod:orbit': 'orbit', 'part:mod:explosive': 'explosive|explode', 'part:mod:giant': 'giant shot',

@@ -16,6 +16,8 @@ import { setFxView } from './view';
 import { addGain } from './tslutil';
 import { BoulderFx } from './boulder';
 import { PlateFx } from './spring';
+import { WreckerFx, type CraneGhost } from './wrecker';
+import type { World } from '../../sim/world';
 import type { Plate } from '../../sim/spring';
 import type { Stone } from '../../sim/boulder';
 import { HarpoonFx, type FoeAt, type HarpoonEvent } from './harpoon';
@@ -43,6 +45,8 @@ export interface FxFrameInput {
   stones?: readonly Stone[];
   /** the plates of a Spring Plate on the road, and those of the one in the hand */
   platesOf?: (t: Tower) => readonly Plate[]; ghost?: { plates: readonly Plate[]; x: number; y: number; z: number; element: ElementId } | null;
+  /** the cranes of Wrecking Balls: the world they hang in, seconds the drawn moment lies before its last step, and the one in the hand */
+  cranes?: { world: World; back: number; ghost?: CraneGhost | null };
   events: FxEvent[]; numbers: DamageNumber[];
   dt: number; time: number;
   /** optional: living boss-class enemies (max 2 used) — fields/bursts over them fade so the boss stays readable */
@@ -132,6 +136,7 @@ export class FxRenderer {
   private spears = new HarpoonFx();
   private boulders = new BoulderFx();
   private plates = new PlateFx();
+  private wreckers = new WreckerFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
@@ -239,7 +244,7 @@ export class FxRenderer {
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
-    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group);
+    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group, this.wreckers.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh, this.flip.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -341,6 +346,7 @@ export class FxRenderer {
     this.drawTracers(dt);
     this.stones(input.stones ?? [], dt);
     if (input.platesOf) this.plates.frame(input.towers ?? [], input.platesOf, this.gy ?? FLAT, this.time, input.ghost);
+    if (input.cranes) this.wreckers.frame(input.cranes.world, input.towers ?? [], this.gy ?? FLAT, input.cranes.back, (t) => 1 + 0.03 * (t.level - 1), input.cranes.ghost);
     this.spears.frame(dt, this.gy, this.speared, this.spearTrail, this.spearChain);
     this.updateMeteors(dt);
     // meteors in flight ride along with the projectile list
@@ -388,7 +394,7 @@ export class FxRenderer {
   dispose() {
     this.engine.scene.remove(this.group);
     this.add.dispose(); this.alpha.dispose(); this.flip.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
-    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.numbers.dispose();
+    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.wreckers.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
 
@@ -736,6 +742,20 @@ export class FxRenderer {
     } else this.cone(this.alpha, x, y, z, fx, 0.35, fz, 2, 0.15, 14, 19, 0.45, 0.3, 0.12, 14, 0.2, SPLINTER, 1, ALPHA.CHUNK);
   }
 
+  // ------------------------------------------------------------------ balls that swing
+  private ballAct(e: Extract<FxEvent, { t: 'wrecker' }>) {
+    const { x, y, z, r, force } = e, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), L = LOOK[e.element];
+    if (e.at === 'pass') { // it only just clears the road: a little dust goes after it
+      if (force > 0.45) this.smoke(x + fx * 1.2, y + 0.25, z + fz * 1.2, 2, 0.8, DUST, 0.16 * force, 0.7, 0.9);
+      return;
+    }
+    const hx = x + fx * r * 0.8, hz = z + fz * r * 0.8;
+    this.flash(hx, y, hz, 0.5 + 0.3 * r, 1.7 + r * force, L.body, 1.0, 0.12, SPR.STAR, 5);
+    this.cone(this.alpha, hx, y - r * 0.4, hz, fx, 0.55, fz, 5 + Math.min(9, 2 * e.n), 0.6, 4, 7 + 6 * force, 0.9, 0.18, 0.12, 18, 0.35, DIRT, 1, ALPHA.CHUNK);
+    this.cone(this.add, hx, y, hz, fx, 0.4, fz, 4 + Math.min(5, e.n), 0.55, 5, 11, 0.4, 0.13, 0.03, 9, 1.2, L.accent, 1.2, ADD.STREAK, 0.05);
+    if (force > 0.9) { this.dust(hx, y - r, hz, 1.1 + force * 0.4, DUST, 0.7); this.light(hx, y, hz, L.body, 26 * force, 7, 7); }
+  }
+
   // ------------------------------------------------------------------ events
   private event(e: FxEvent) {
     switch (e.t) {
@@ -792,6 +812,7 @@ export class FxRenderer {
       case 'harpoon': return this.spears.add(e, LOOK[e.element].body);
       case 'boulder': return this.stoneAct(e);
       case 'spring': return this.plateAct(e);
+      case 'wrecker': return this.ballAct(e);
       case 'cast': return this.cast(e);
       case 'leak': {
         this.shaker.jolt(0.25 + Math.min(0.35, e.lives * 0.04));

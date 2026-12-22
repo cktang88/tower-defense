@@ -1,5 +1,6 @@
 // Contract between the simulation (src/sim/world.ts) and the renderer (src/render/*).
 // The renderer only READS these; it never mutates simulation state.
+import type { Ball } from './wrecker';
 import type { ElementId, Recipe, DeliveryId, TargetMode } from './components';
 import type { TowerStats } from './recipe';
 
@@ -94,10 +95,12 @@ export interface Tower {
   joltAt?: number;
   bank?: number;
   targetMode: TargetMode;
-  /** Boulder Cradle: the way its stones take (Course.key); Spring Plate: where its plate lies and how it is turned (Throw.key); -1 the best there is */
+  /** Boulder Cradle: the way its stones take (Course.key); Spring Plate: where its plate lies and how it is turned (Throw.key); Wrecking Ball: where it hangs and the line it swings along (Line.key); -1 the best there is */
   way?: number;
   /** Boulder Cradle: seconds a loaded stone has waited for more of them to come along */
   held?: number;
+  /** Wrecking Ball: its balls as they hang now (src/sim/wrecker.ts); Seeker: metres its boom is turned along the road, and is turning to */
+  balls?: Ball[]; lead?: number; leadTo?: number;
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
@@ -197,6 +200,8 @@ export type FxEvent =
   | { t: 'boulder'; at: 'thud' | 'bump' | 'crunch' | 'break' | 'spent'; id: number; x: number; y: number; z: number; r: number; v: number; yaw: number; n: number; element: ElementId }
   /** a Spring Plate slams up under `n` bodies, one of them comes down on `n` others, or a splinter flies (src/sim/spring.ts); r half the plate, or the body's radius */
   | { t: 'spring'; at: 'snap' | 'crash' | 'chip'; id: number; plate: number; x: number; y: number; z: number; r: number; yaw: number; n: number; element: ElementId }
+  /** a Wrecking Ball goes through its lowest point after `n` blows, or strikes `n` at once (src/sim/wrecker.ts); r its radius, force its share of full speed */
+  | { t: 'wrecker'; at: 'pass' | 'hit'; id: number; x: number; y: number; z: number; r: number; yaw: number; n: number; force: number; /** one of them was as heavy as an ogre */ heavy?: boolean; element: ElementId }
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */

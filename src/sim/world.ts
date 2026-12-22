@@ -18,6 +18,7 @@ import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
 import { Boulders } from './boulder';
 import { Plates } from './spring';
+import { Wreckers } from './wrecker';
 import { Crowd } from './crowd';
 import { INERT } from './inert';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
@@ -359,6 +360,8 @@ export class World implements HordeView {
   boulders!: Boulders;
   /** plates that throw whoever stands on them (src/sim/spring.ts) */
   plates!: Plates;
+  /** iron balls that swing over the road (src/sim/wrecker.ts) */
+  wreckers!: Wreckers;
   /** foes as solid bodies (src/sim/crowd.ts); crowd.on = false lets them overlap */
   crowd!: Crowd;
   /** infected foes alive now */
@@ -433,7 +436,7 @@ export class World implements HordeView {
     this.surface = new Surface(map);
     this.led = new Ledger(map.paths.length);
     this.strata = new Strata(this, MAX_ENEMIES);
-    this.boulders = new Boulders(this, MAX_ENEMIES); this.plates = new Plates(this, MAX_ENEMIES);
+    this.boulders = new Boulders(this, MAX_ENEMIES); this.plates = new Plates(this, MAX_ENEMIES); this.wreckers = new Wreckers(this);
     this.crowd = new Crowd(this);
     this.shut = new Uint8Array(map.paths.length);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
@@ -2320,7 +2323,7 @@ export class World implements HordeView {
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
-      way: recipe.delivery === 'boulder' || recipe.delivery === 'spring' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
+      way: recipe.delivery === 'boulder' || recipe.delivery === 'spring' || recipe.delivery === 'wrecker' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
       force: undefined, aimTarget: undefined, stream: 0, dealt: 0, castReady: undefined,
     };
     asFractions(t, 'damageDealt', 'cooldown', 'heat', 'disabled', 'aimYaw', 'aimPitch', 'firing', 'orbitAngle', 'timer', 'beamRamp', 'spin', 'spinHeat', 'vent', 'lastShot', 'joltAt', 'bank', 'stream', 'dealt');
@@ -2483,7 +2486,7 @@ export class World implements HordeView {
         t.force = q.damage * Math.max(1, q.rate * span) * fast * (beam ? 0.1 * (1 + t.beamRamp) : 1) * (1 + q.crit * (critOf(q) - 1)) * (beam || t.recipe.delivery === 'nova' ? 1 : (q.projectiles + (RUNES.mitosis && !INERT.duplicate?.[t.recipe.delivery] ? twin() * q.duplicate : 0)) * (t.recipe.delivery === 'summon' ? (FAMILIAR.bites / 10) * (RUNES.twins && this.relics.twinSouls ? 2 : 1) : 1));
         if (t.dealt) t.dealt *= 1 - dt / span;
       }
-      if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; continue; }
+      if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; if (t.recipe.delivery === 'wrecker') this.wreckers.swing(t, dt, t.stats.rate, false); continue; }
       if (!t.overclock) t.heat = Math.max(0, t.heat - dt * 20);
       const s = t.stats;
       const range = this.effectiveRange(t);
@@ -2523,6 +2526,7 @@ export class World implements HordeView {
         t.cooldown = this.plates.ready(t, dt, 1 / rate) || t.cooldown;
         continue;
       }
+      if (t.recipe.delivery === 'wrecker') { this.wreckers.swing(t, tick, rate); continue; }
       let fireRate = rate;
       if (s.spinup) {
         // Spin-Up Barrels: wind up while firing, 4s at full spin overheats, 1s to vent (SPIN in recipe.ts)
@@ -4311,6 +4315,7 @@ export class World implements HordeView {
           this.directHit(t, j, s.damage * 0.6 * Math.pow(0.8, gen), ng, x, y, z);
         } else if (d === 'boulder') this.boulders.recast(t, x, y, z, dmg * 0.6, ng);
         else if (d === 'spring') this.plates.recast(t, x, y, z, dmg * 0.6, ng);
+        else if (d === 'wrecker') this.wreckers.recast(t, x, y, z, dmg * 0.6, ng);
         else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
         else if (d === 'nova') this.nova(t, x, y, z, s.aoe * 0.6, dmg * 0.6, ng);
         else if (d === 'mine') {
@@ -4435,7 +4440,7 @@ export class World implements HordeView {
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
-      this.crowd.reset(); this.boulders.reset(); this.plates.reset();
+      this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
@@ -4469,7 +4474,7 @@ export class World implements HordeView {
       time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
+        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota

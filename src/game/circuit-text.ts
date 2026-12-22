@@ -5,7 +5,7 @@ import type { Recipe, ElementId, DeliveryId } from '../sim/components';
 import { MAX_LENSES, type RouteBlock } from '../sim/refraction';
 
 export const ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
-const SHORT: Record<DeliveryId, string> = { bolt: 'Gatling', cannon: 'Siege Orb', beam: 'Focus Lens', arc: 'Tesla Coil', nova: 'Pulse Obelisk', mine: 'Mine Layer', summon: 'Familiar Kiln', meteor: 'Sky Anchor', harpoon: 'Harpoon Gun', boulder: 'Boulder Cradle', spring: 'Spring Plate', prism: 'Prism' };
+const SHORT: Record<DeliveryId, string> = { bolt: 'Gatling', cannon: 'Siege Orb', beam: 'Focus Lens', arc: 'Tesla Coil', nova: 'Pulse Obelisk', mine: 'Mine Layer', summon: 'Familiar Kiln', meteor: 'Sky Anchor', harpoon: 'Harpoon Gun', boulder: 'Boulder Cradle', spring: 'Spring Plate', wrecker: 'Wrecking Ball', prism: 'Prism' };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const towerName = (t: { recipe: Recipe }) => `${cap(ADJ[t.recipe.element])} ${SHORT[t.recipe.delivery]}`;
 

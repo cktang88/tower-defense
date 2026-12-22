@@ -2,7 +2,7 @@
 // (Bloons-style crosspaths): two generic paths that combine with any recipe, plus one signature
 // path per delivery type.
 import { VOLLEY, type TowerStats } from './recipe';
-import { RUNES, SPRING_ON, type DeliveryId } from './components';
+import { RUNES, SPRING_ON, WRECKER_ON, type DeliveryId } from './components';
 
 export interface Spec {
   id: string;
@@ -78,6 +78,9 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('spring', 0, 'longlever', 'Long Lever', '◿', 'Throws a third further and higher. Hits deal 15% more damage.', (s) => { s.speed *= 1.33; s.damage *= 1.15; }),
   SIG('spring', 1, 'counterweight', 'Double Counterweight', '⚖', 'Lifts twice the weight before the throws get shorter, and everybody it throws falls on 2 more enemies.', (s) => { s.weight *= 2; s.pierce += 2; }),
   SIG('spring', 2, 'twinplates', 'Twin Plates', '◫', 'Lays a second plate beside the first. Both deal 15% more damage for every second between two throws.', (s) => { s.projectiles += 1; s.slow += 0.15; }),
+  SIG('wrecker', 0, 'flywheel', 'Flywheel', '◍', 'Swings 25% faster. Hits deal 10% more damage.', (s) => { s.rate *= 1.25; s.damage *= 1.1; }),
+  SIG('wrecker', 1, 'deadweight', 'Dead Weight', '⬤', 'The ball is twice as heavy: enemies slow it half as much, and it knocks them further.', (s) => { s.weight *= 2; }),
+  SIG('wrecker', 2, 'twinballs', 'Second Chain', '⚭', 'Hangs a second ball beside the first. It swings the other way, so one of them is always coming.', (s) => { s.projectiles += 1; }),
   // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
   SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength copy for a second enemy.', () => {}),
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),
@@ -85,7 +88,7 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('prism', 1, 'afterimage', 'Afterimage', '◌', 'Charges while it has no target: up to 20 of the next shots leave with a copy.', () => {}),
   SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for modifiers earlier Prisms gave the shot (+30% each).', () => {}),
   SIG('prism', 2, 'whitelight', 'White Light', '☀', 'Every shot through it deals +50% damage.', () => {}),
-].filter((s) => SPRING_ON || s.delivery !== 'spring');
+].filter((s) => (SPRING_ON || s.delivery !== 'spring') && (WRECKER_ON || s.delivery !== 'wrecker'));
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
 /** the generic paths plus this delivery's signature path */
 export const specsForTier = (tier: number, delivery?: DeliveryId) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];

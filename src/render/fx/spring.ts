@@ -76,6 +76,15 @@ export function openAt(since: number, load: number, twice: boolean, again = 1.1)
   return Math.max(0, 1 - (tooth + f * f * (3 - 2 * f)) / 14);
 }
 
+/** timber and iron of GeoBuilder parts drawn many at a time; `tint`: the instanced attribute (colour, strength) their glowing parts shine in */
+export function partMaterial(tint: string | null): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial(), k = attribute('mat', 'vec4'), at = positionGeometry;
+  const dirt = float(0.9).add(sin(at.x.mul(5.1).add(at.z.mul(2.3))).mul(sin(at.z.mul(7.7))).mul(0.1));
+  m.colorNode = mix(attribute('color', 'vec3'), vec3(0.2, 0.16, 0.12), 0.12).mul(dirt); m.roughnessNode = k.x; m.metalnessNode = k.y;
+  if (tint) { const t = attribute(tint, 'vec4'); m.emissiveNode = t.xyz.mul(k.z).mul(t.w); }
+  return m;
+}
+
 export class PlateFx {
   readonly group = new THREE.Group();
   readonly panel: THREE.InstancedMesh; readonly bed: THREE.InstancedMesh; readonly coil: THREE.InstancedMesh; readonly rail: THREE.InstancedMesh;
@@ -88,15 +97,8 @@ export class PlateFx {
     const geo = panelGeo();
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
     geo.setAttribute('pTint', this.tint);
-    const mat = (tinted: boolean) => {
-      const m = new THREE.MeshStandardNodeMaterial(), k = attribute('mat', 'vec4');
-      const at = positionGeometry, dirt = float(0.9).add(sin(at.x.mul(5.1).add(at.z.mul(2.3))).mul(sin(at.z.mul(7.7))).mul(0.1));
-      m.colorNode = mix(attribute('color', 'vec3'), vec3(0.2, 0.16, 0.12), 0.12).mul(dirt); m.roughnessNode = k.x; m.metalnessNode = k.y;
-      if (tinted) { const t = attribute('pTint', 'vec4'); m.emissiveNode = t.xyz.mul(k.z).mul(t.w); }
-      return m;
-    };
-    const plain = mat(false), mk = (n: string, g: THREE.BufferGeometry, mt: THREE.Material, most: number, shade = true) => { const o = new THREE.InstancedMesh(g, mt, most); o.name = n; o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shade; o.receiveShadow = true; this.group.add(o); return o; };
-    this.panel = mk('fx-plates', geo, mat(true), MOST); this.bed = mk('fx-plate-beds', bedGeo(), plain, MOST, false); this.coil = mk('fx-plate-coils', coilGeo(), plain, COILS); this.rail = mk('fx-plate-rails', railGeo(), plain, RAILS, false);
+    const plain = partMaterial(null), mk = (n: string, g: THREE.BufferGeometry, mt: THREE.Material, most: number, shade = true) => { const o = new THREE.InstancedMesh(g, mt, most); o.name = n; o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shade; o.receiveShadow = true; this.group.add(o); return o; };
+    this.panel = mk('fx-plates', geo, partMaterial('pTint'), MOST); this.bed = mk('fx-plate-beds', bedGeo(), plain, MOST, false); this.coil = mk('fx-plate-coils', coilGeo(), plain, COILS); this.rail = mk('fx-plate-rails', railGeo(), plain, RAILS, false);
   }
   /** a plate has gone off */
   snap(id: number, plate: number, time: number) {

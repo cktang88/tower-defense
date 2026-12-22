@@ -119,6 +119,15 @@ monster models, the kit pieces and surfaces listed on this page, and geometry bu
 and lighting of the clouds (`tools/keyart/clouds.py`) follow the solid clouds of [VFX Forge](https://github.com/kevintngo/vfx-forge),
 MIT License, Copyright (c) 2026 Kevin Ngo; the licence text stands in that file.
 
+## Sound effects (`public/assets/sounds/`)
+
+Three short mono MP3s, built by `tools/sounds/wrecker.py` (which names every take, its pitch and level). Licences read on the source pages on 22 December 2026.
+
+| Source | Author | Licence | What was done to it |
+| --- | --- | --- | --- |
+| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | CC0 | slams and blows, slowed, filtered and laid over each other: `ball-hit`, `ball-stop`; one creak in `ball-swing` |
+| [Chain Winch Sounds](https://opengameart.org/content/chain-winch-sounds) | bart | CC0 | one take, slowed and filtered: `ball-swing` |
+
 ## War calls (`public/assets/warcalls/`)
 
 23 short mono MP3s, about 0.53 MB, built by `tools/warcalls/bank.py` (which names the exact file, start, length, pitch and level of every take). Licences read

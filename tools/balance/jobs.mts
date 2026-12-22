@@ -34,6 +34,7 @@ export function measure(b: Build | Build[], job: 'boss' | 'swarm', secs = 40, wa
   for (const t of ts) if (t.recipe.delivery === 'boulder') { const l = w.boulders.waysOf(t), to = l.find((c: any) => c.path === 0 && (mid - c.s) * c.dir > 0); if (to) t.way = to.key; }
   // a plate throws whoever stands on it: the tough one stands there
   for (const t of ts) if (t.recipe.delivery === 'spring') { const o = w.plates.throwOf(t); if (o && job === 'boss') mid = o.s; }
+  for (const t of ts) if (t.recipe.delivery === 'wrecker') { const o = w.wreckers.lineOf(t); if (o) mid = o.s; } // and under the ball
   const n = job === 'swarm' ? SWARM : 1, slot: number[] = [], hp: number[] = [], home: number[][] = [];
   const put = (k: number, first = false) => {
     const s = job === 'swarm' ? mid - HALF + (first ? (2 * HALF * k) / n : 0) : mid, i = w.spawn(job === 'swarm' ? ENEMY_INDEX.goblin : ENEMY_INDEX.juggernaut, 0, 0, 1, s);

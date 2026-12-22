@@ -86,7 +86,7 @@ export function flight(map: MapData, x: number, y: number, z: number, dx: number
 }
 
 /** metres of road left from where somebody of route `own` at arc length s goes on when he comes down at (x, y, z): as World finds the road again */
-function leftFrom(map: MapData, own: number, s0: number, x: number, y: number, z: number): number {
+export function leftFrom(map: MapData, own: number, s0: number, x: number, y: number, z: number): number {
   let best = 1e9, left = 0;
   for (const p of map.paths) {
     if (map.over === null && p.id !== map.paths[own].id) continue;
@@ -101,7 +101,7 @@ function leftFrom(map: MapData, own: number, s0: number, x: number, y: number, z
 
 const bent = (tx: number, tz: number, turn: number) => { const a = (turn * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a); return [-tx * c + tz * s, -tz * c - tx * s] as const; };
 
-const spotAt = (p: Path, path: number, s: number): Spot => { pathPoint(p, s, P); return { path, s, x: P.x, y: roadY(p, s), z: P.z, tx: P.tx, tz: P.tz }; };
+export const spotAt = (p: Path, path: number, s: number): Spot => { pathPoint(p, s, P); return { path, s, x: P.x, y: roadY(p, s), z: P.z, tx: P.tx, tz: P.tz }; };
 /** the road beside a tower at (x, y, z) where a plate can lie, the nearest first */
 export function plateSpot(map: MapData, x: number, y: number, z: number, range: number, taken: (x: number, y: number, z: number) => boolean): Spot | null {
   let best: Spot | null = null, bd = range;
@@ -423,7 +423,7 @@ export function nextTurn(l: readonly Throw[], on: Throw | null): Throw | null {
   for (let k = 1; k < 8; k++) { const n = l.find((c) => c.turn === (on.turn + k) % 8); if (n) return n; }
   return null;
 }
-const FIELD: Record<ElementId, string> = { fire: 'burn', frost: 'ice', poison: 'venom', lightning: 'static', gravity: 'singularity', gold: 'gold', arcane: 'arcane' };
+export const FIELD: Record<ElementId, string> = { fire: 'burn', frost: 'ice', poison: 'venom', lightning: 'static', gravity: 'singularity', gold: 'gold', arcane: 'arcane' };
 /** height of the road at arc length s */
 function roadY(p: Path, s: number): number {
   const k = pathSeg(p, s), j = Math.min(p.y.length - 1, k + 1), d = p.cum[j] - p.cum[k] || 1;

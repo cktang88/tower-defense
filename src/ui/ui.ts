@@ -152,6 +152,12 @@ export class UI {
     const what = (l: typeof on.far) => (l.gone ? '<b>into the chasm</b>' : l.back > 1 ? `<b>${Math.round(l.back)} m</b> back` : 'off the road');
     return `<div class="circuit"><div class="ct-words">Throws small enemies ${what(on.far)}, Tusk Brutes ${what(on.near)}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Turn the way it throws (T). The arc shows where they come down.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
   }
+  private lineHTML(t: Tower): string {
+    const W = this.game.world.wreckers, all = W.linesOf(t), on = W.lineOf(t);
+    if (!on) return `<div class="tp-warn">${icon('warning')} No free road here for its ball</div>`;
+    const way = t.stats.orbit ? 'round in a circle' : on.turn === 0 ? 'across the road' : on.turn === 2 ? 'along the road' : 'slanting over the road';
+    return `<div class="circuit"><div class="ct-words">Swings <b>${way}</b>${on.edge ? ', small enemies can fall <b>into the chasm</b>' : ''}</div>${all.length < 2 || t.stats.orbit ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Turn the line it swings along (T). The arc shows where it strikes.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
+  }
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = specTier(this.game, t);
@@ -367,10 +373,10 @@ export class UI {
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
           ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>Free. It stays with this weapon.</small></div>${this.specHTML(t)}` : ''}
           ${choose ? '' : open(g, 'report') ? doingHTML(g, t) : ''}
-          ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : t.recipe.delivery === 'spring' ? this.throwHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
+          ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : t.recipe.delivery === 'spring' ? this.throwHTML(t) : t.recipe.delivery === 'wrecker' ? this.lineHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
-            ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring' || t.recipe.delivery === 'wrecker' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
             ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
@@ -863,7 +869,7 @@ export class UI {
   /** T: the next aim, and the panel opens far enough to say which (a Boulder Cradle shows its way there anyway) */
   turnAim(): void {
     const t = this.state.selected === null ? undefined : this.game.world.towerById(this.state.selected); if (!t || t.recipe.delivery === 'prism' || t.recipe.delivery === 'nova') return;
-    if (t.recipe.delivery !== 'boulder' && t.recipe.delivery !== 'spring') this.more = true;
+    if (t.recipe.delivery !== 'boulder' && t.recipe.delivery !== 'spring' && t.recipe.delivery !== 'wrecker') this.more = true;
     this.game.cycleTarget(t.id);
   }
   private tipWait = 0;

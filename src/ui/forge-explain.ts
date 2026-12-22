@@ -10,6 +10,7 @@ import {
 } from '../sim/components';
 import { ROLL } from '../sim/boulder';
 import { PLATE, reachOf } from '../sim/spring';
+import { WRECK, wideOf } from '../sim/wrecker';
 import { INERT } from '../sim/inert';
 import { CROWD, HOMEWARD, PIECES, railKeep, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
 import { RUNES } from '../sim/components';
@@ -127,6 +128,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
   harpoon:{ line: 'Strikes the toughest enemy with one huge blow, stops it and opens its armour', kws: ['armor', 'harpoon'] },
   boulder:{ line: 'Sends a huge boulder down the road that hits every enemy in its way and breaks on a heavy enemy', kws: ['area', 'knockback'] },
+  wrecker: { line: 'Swings an iron ball over the road without rest, along the line you choose; every body it strikes makes it slower', kws: ['area', 'knockback'] },
   spring: { line: 'Lays a plate on the road that throws whoever stands on it high and far, the way you turn it; ogres only hop', kws: ['area', 'knockback'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
@@ -192,7 +194,13 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     pierce: `Everybody it throws falls on ${b.pierce - a.pierce} more enemies; ignores ${CROWD.lancePierce * 100}% of armour`, explosive: `Every fall explodes (${n1(b.aoe)}m area)`, lingering: `Where they fall it leaves ${b.lingering}s of elemental ground`,
     giant: `A bigger plate that lifts twice the weight: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, multishot: `Lays ${b.projectiles} plates in a row; each lifts ${pct0(1 - PLATE.small)} less and deals ${pct(b.damage / a.damage - 1)} damage`, growing: `Winds tighter with every second between two throws: up to ×${b.growing} damage, and it lifts more`,
     vortex: `Every ${b.vortexEvery}th throw leaves a black hole where they fall`, duplicate: '25% chance that it is loaded again at once', longshot: `Throws ${pct(reachOf(b) / reachOf(a) - 1)} further: ×${n1(b.damage / a.damage)} damage, ${pct(b.rate / a.rate - 1)} rate; ignores armour and finishes the wounded` }[m as string] : undefined;
-  if (roll ?? toss) return { line: (roll ?? toss)!, kws: [] };
+  const ball = d === 'wrecker' ? { split: `The first ${WRECK.chipped} enemies struck in a pass send ${b.split} splinters each into others within ${WRECK.chips}m (${pct0(WRECK.chip)} damage)`, homing: `The boom turns up to ${n1(WRECK.seek)}m along the road, to where most enemies are`,
+    return: `Every second pass hits for ${pct(2 * HOMEWARD)} damage`, bounce: `Springs back from an ogre or heavier with ${pct0(WRECK.spring)} of its speed, and hits it for ${pct(WRECK.kick)} damage`, accelerate: `Swings ${pct(wideOf(b) / wideOf(a) - 1)} wider and faster at the bottom; a faster ball hits harder`,
+    pierce: `Enemies slow it ${pct0(1 - 1 / (1 + WRECK.lance * (b.pierce - a.pierce)))} less; ignores ${CROWD.lancePierce * 100}% of armour`, explosive: `The first ${WRECK.blasts} blows of a pass explode for ${pct0(WRECK.blast)} (${n1(b.aoe)}m area)`, lingering: `Leaves ${b.lingering}s of elemental ground where it strikes first`,
+    orbit: 'Goes round in a circle instead of to and fro, and strikes everybody in it once a second', giant: `A bigger ball, twice as heavy: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} swinging speed`, multishot: `Hangs ${b.projectiles} balls side by side, each ${pct0(1 - WRECK.small)} lighter; each deals ${pct(b.damage / a.damage - 1)} damage`,
+    growing: `Grows with every pass: up to ×${b.growing} damage; a blow against an ogre or heavier takes half of that away`, vortex: `Every ${b.vortexEvery}th pass that strikes somebody leaves a black hole`, duplicate: `${pct0(WRECK.twice)} of blows count twice`, longshot: `A longer chain and boom: ×${n1(b.damage / a.damage)} damage, ${pct(b.rate / a.rate - 1)} swinging speed; ignores armour and finishes the wounded` }[m as string] : undefined;
+  const own = roll ?? toss ?? ball;
+  if (own) return { line: own, kws: [] };
   if (open) return { line: `Also opens the armour of ${open}; they take little damage`, kws: ['harpoon'] };
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)${RUNES.again && PIECES.has(d) ? `; a heavy enemy alone takes +${Math.round(TRIAL.again * 100)}%` : ''}`, kws: ['split', 'payload'], num: `×${b.split}` };
@@ -325,7 +333,7 @@ export interface FlowStep { icon: string; label: string; kw?: string; kind: 'fir
 
 const FIRE_VERB: Record<DeliveryId, [string, string]> = {
   bolt: ['Fires', 'bolt'], cannon: ['Lobs', 'orb'], beam: ['Beams', 'beam'], arc: ['Zaps', 'zap'],
-  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], harpoon: ['Shoots', 'harpoon'], boulder: ['Rolls', 'boulder'], spring: ['Throws', 'throw'], prism: ['Bends', 'shot'],
+  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], harpoon: ['Shoots', 'harpoon'], boulder: ['Rolls', 'boulder'], spring: ['Throws', 'throw'], wrecker: ['Swings', 'ball'], prism: ['Bends', 'shot'],
 };
 const ELEMENT_ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
 const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : w.endsWith('s') ? `${w}es` : `${w}s`}`;
@@ -370,6 +378,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on an enemy, ramping up`;
   else if (d === 'harpoon') head = `Shoots ${n > 1 ? `${n} huge ${what} harpoons, each at another tough enemy` : `one huge ${what} harpoon at its target`}`;
   else if (d === 'boulder') head = `Rolls ${n > 1 ? `${n} ${what} boulders, one after another,` : a1(`${what} boulder`)} down the road`;
+  else if (d === 'wrecker') head = `Swings ${n > 1 ? `${n} ${what} balls` : a1(`${what} ball`)} ${orbit ? 'round and round over' : 'to and fro over'} the road`;
   else if (d === 'spring') head = `Throws whoever stands on its ${n > 1 ? `${n} plates` : 'plate'} ${Math.round(reachOf(s))}m, and ${what} strikes where they fall`;
   else head = `${verb} ${n > 1 ? `${n} ${what} ${noun}s` : a1(`${what} ${noun}`)}${orbit ? ' that circle the tower' : ''}`;
   flow.unshift({ icon: 'd-' + d, label: d === 'nova' ? `Pulse ${n1(s.aoe)}m` : `${verb.replace(/s$/, '')}${n > 1 ? ` ×${n}` : ''}`, kind: 'fire' });
@@ -536,7 +545,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
 export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string {
   if (cat === 'delivery') {
     const x = DELIVERIES[id as DeliveryId];
-    return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', boulder: 'Rolls over crowds', spring: 'Throws crowds far', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
+    return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', boulder: 'Rolls over crowds', spring: 'Throws crowds far', wrecker: 'Strikes all in its line', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
   if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds guns', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];
@@ -544,7 +553,8 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
   const m = id as ModId;
   const r0: Recipe = { ...BASE, delivery: d }, a = plain(r0), b = plain({ ...r0, mods: [m] });
   const plate = d === 'spring' ? { split: `${b.split} splinters`, multishot: `${b.projectiles} plates`, pierce: `Falls on +${b.pierce - a.pierce}`, bounce: 'Bounces on', return: 'Second blow', accelerate: 'Throws further', homing: 'Falls on crowds', explosive: `Falls burst ${n1(b.aoe)}m`, growing: 'Winds tighter', giant: 'Lifts ×2', lingering: `Ground ${b.lingering}s`, duplicate: 'Loads at once 25%', vortex: `${b.vortexEvery}th throw: hole`, longshot: `Far · ×${n1(b.damage / a.damage)} damage` }[m as string] : undefined;
-  if (plate) return plate;
+  const ball = d === 'wrecker' ? { split: `${b.split} splinters`, multishot: `${b.projectiles} balls`, pierce: 'Slowed less', bounce: 'Springs back', return: 'Every 2nd pass harder', accelerate: 'Wider, faster', homing: 'Turns to crowds', explosive: `Blasts ${n1(b.aoe)}m`, growing: 'Grows every pass', giant: 'Weight ×2', orbit: 'Goes in a circle', lingering: `Ground ${b.lingering}s`, duplicate: `${pct0(WRECK.twice)} hit twice`, vortex: `${b.vortexEvery}th pass: hole`, longshot: `Far · ×${n1(b.damage / a.damage)} damage` }[m as string] : undefined;
+  if (plate ?? ball) return (plate ?? ball)!;
   switch (m) {
     case 'split': return `Split ×${b.split}`;
     case 'multishot': return `+${b.projectiles - a.projectiles} shots`;

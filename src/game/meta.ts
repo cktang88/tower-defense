@@ -10,7 +10,7 @@ import type { Meta } from './run';
 import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS, filled } from './run';
 import { clampDanger, hardRules } from './danger';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
-import { SPRING_ON, type Recipe } from '../sim/components';
+import { SPRING_ON, WRECKER_ON, type Recipe } from '../sim/components';
 import {
   catchUp,
   adoptOldSave, carryDanger, blankDeeds, blankTally, giftChoices, goalFor, goalText, GOALS, nearest, settle, standing, withTally, TITLES, BANNERS, FINISHES, PAGES,
@@ -88,7 +88,7 @@ const READY = new WeakSet<MetaProg>();
 
 // ------------------------------------------------------------------------------------------------ sealed pool
 /** runes that do not appear in drafts (or the Foundry shop) until a Goal unseals them */
-export const SEALED_PARTS = ['delivery:boulder', ...(SPRING_ON ? ['delivery:spring'] : []), 'delivery:summon', 'delivery:meteor', 'element:gold', 'mod:duplicate', 'mod:vortex', 'mod:resonator', 'when:shatter', 'what:singularity'];
+export const SEALED_PARTS = ['delivery:boulder', ...(SPRING_ON ? ['delivery:spring'] : []), ...(WRECKER_ON ? ['delivery:wrecker'] : []), 'delivery:summon', 'delivery:meteor', 'element:gold', 'mod:duplicate', 'mod:vortex', 'mod:resonator', 'when:shatter', 'what:singularity'];
 
 export function partKnown(m: Meta, key: string) {
   return !SEALED_PARTS.includes(key) || prog(m).parts.includes(key) || m.unlocked.includes(key);
