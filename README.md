@@ -104,6 +104,9 @@ adult-proportioned rig.
 Monster and militia animation is retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for
 use; BVH conversion by B. Hahne), KayKit Character Pack: Skeletons (CC0) and the Quaternius Universal Animation
 Library 1 and 2 (CC0); only baked clips are shipped (src/render/horde/anim/README.md).
+The hosts' war calls (`src/warcall`, docs/design/war-calls.md) are mostly synthesised; the recordings in them are CC0, from Versilian
+Studios' VCSL and VSCO 2 CE and from OpenGameArt (artisticdude, Ogrebane, rubberduck, darsycho, trazzz123, congusbongus,
+blukotek, polymorpheva, OwlishMedia; list in docs/research/assets.md).
 UI icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0) by Lorc, Delapouite, Skoll, Guard13007,
 Willdabeast, Sbed, Carl Olsen and Caro Asercion, plus Zeromancer (CC0), recoloured and embossed by
 `tools/ui/bake.py`. The UI skin bitmaps are baked by the same script from ambientCG scans (CC0). Display fonts

@@ -110,3 +110,21 @@ Pack RPG Expansion was the first choice but kenney.nl was unreachable from the b
 | game-icons.net | Zeromancer | CC0 | heart-plus (repair) |
 | [Pirata One](https://fonts.google.com/specimen/Pirata+One) | Rodrigo Fuenzalida, Nicolas Massi | SIL OFL 1.1 | banners, logo |
 | [IM Fell English italic](https://fonts.google.com/specimen/IM+Fell+English) | Igino Marini | SIL OFL 1.1 | flavour and lore text |
+
+## War calls (`public/assets/warcalls/`)
+
+Short mono MP3s cut by `tools/warcalls/bank.sh` (which names the exact file, start and length of each). All CC0 1.0, read on the source
+page on 22 December 2026. Tried and left out: see docs/design/war-calls.md.
+
+| Source | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios | CC0 1.0 | bass and frame drums, slit drum, gong, anvil, brake drum, cymbal, didgeridoo, shaker, vibraslap, ratchet |
+| [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios | CC0 1.0 | trombone, French horn and tuba notes under the horns |
+| [Goblins Sound Pack](https://opengameart.org/content/goblins-sound-pack) | artisticdude | CC0 1.0 | goblin laughter |
+| [Monster Sound Pack, Volume 1](https://opengameart.org/content/monster-sound-pack-volume-1) | Ogrebane | CC0 1.0 | brute grunts |
+| [80 CC0 creture SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | CC0 1.0 | a brute grunt |
+| [Big scary troll sounds](https://opengameart.org/content/big-scary-troll-sounds) | darsycho | CC0 1.0 | ogres |
+| [CC0 deep monster roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 | CC0 1.0 | ogres, delve maws |
+| [Bones rattle](https://opengameart.org/content/bones-rattle) | congusbongus, from a recording by blukotek | CC0 1.0 | bone legionaries, goblins |
+| [Bat screeches](https://opengameart.org/content/bat-screeches) | AntumDeluge, from a recording by polymorpheva | CC0 1.0 | imps |
+| [Creepy incoherent chanting](https://opengameart.org/content/creepy-incoherent-chanting) | OwlishMedia | CC0 1.0 | the shamans' whispers ("chanting gibberish", so no real language) |

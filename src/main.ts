@@ -66,6 +66,7 @@ import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
+import { WarCalls } from './warcall/player';
 import { ENEMY_INDEX } from './sim/enemies';
 import { jobs, PRI, budgetFor, type Mode } from './perf/scheduler';
 import { perf } from './perf/monitor';
@@ -107,6 +108,11 @@ export class App {
   private looks = new Looks();
   rig!: CameraRig;
   sfx = new Sfx();
+  /** each host's own call when a wave begins */
+  private calls = new WarCalls(this.sfx, {
+    side: (road) => { const p = this.game.map.paths[road % this.game.map.paths.length].spawn, right = this.tmpV.setFromMatrixColumn(this.engine.camera.matrixWorld, 0); return Math.max(-1, Math.min(1, ((p.x - this.rig.target.x) * right.x + (p.z - this.rig.target.z) * right.z) / 60)); },
+    beat: (road, k) => { const p = this.game.map.paths[road % this.game.map.paths.length].spawn; this.fx.hillDust(p.x, heightAt(this.game.map, p.x, p.z), p.z, 30 + 90 * k); },
+  });
   mouse = new THREE.Vector2();
   ground = new THREE.Vector3();
   groundValid = false;
@@ -957,7 +963,6 @@ export class App {
     // biome change between acts
     this.turnLand();
     if (g.run && g.run.phase !== this.lastPhase) {
-      if (g.run.phase === 'wave') this.sfx.play('horn');
       if (g.run.phase === 'victory' && !g.level) this.ui.banner('Victory', 'The Foundry endures');
       if (g.run.phase === 'defeat' && !g.level) this.ui.banner('The Heart Has Fallen');
       this.lastPhase = g.run.phase;
@@ -1017,6 +1022,7 @@ export class App {
     }
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
+    this.calls.frame(g, st.screen === 'game', real);
     this.music(st.screen === 'menu');
     const bosses: { x: number; y: number; z: number; r: number }[] = [];
     if (g.run.phase === 'wave') {

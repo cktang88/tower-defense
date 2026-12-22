@@ -21,6 +21,11 @@ Some monster and militia motion is retargeted from the CMU Graphics Lab Motion C
 funding from NSF EIA-0196217; BVH conversion by B. Hahne). Other clips: KayKit Skeletons (CC0) and the Quaternius
 Universal Animation Library 1 and 2 (CC0).
 
+SOUND (CC0 1.0)
+The music and most sounds are synthesised by the game. The recordings in the hosts' war calls: Versilian Community Sample
+Library and VSCO 2 Community Edition (Versilian Studios), and from OpenGameArt artisticdude, Ogrebane, rubberduck, darsycho,
+trazzz123, congusbongus (from blukotek), polymorpheva and OwlishMedia.
+
 CODE (MIT)
 three.js, (c) 2010-2026 three.js authors
 rollshade, (c) 2026 tsuyatt
