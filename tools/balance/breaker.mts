@@ -1,4 +1,5 @@
 // node --import tsx tools/balance/breaker.mts <weapons,> <jobs,> [element] [level] [slots] [out.json]
+// DIST=<metres, or a share of the bare weapon's range when 1 or less> between tower and fight; without it 7 m.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
 import { World } from '../../src/sim/world';
@@ -10,9 +11,13 @@ import { specsForTier, SPEC_LEVELS, SPEC_BY_ID } from '../../src/sim/specs';
 import { INERT } from '../../src/sim/inert';
 import { writeFileSync } from 'fs';
 const map = generateMap(3), path = map.paths[0], STEP = 1 / 30;
-const at = (() => { const p = { x: 0, z: 0, tx: 0, tz: 0 };
-  for (let s = 40; s < path.length - 40; s += 2) { pathPoint(path, s, p); for (const k of [1, -1]) { const x = p.x - p.tz * 7 * k, z = p.z + p.tx * 7 * k; if (canBuild(map, x, z) && Math.abs(heightAt(map, x, z) - heightAt(map, p.x, p.z)) < 2) return { x, z, s }; } }
-  throw 0; })();
+const DIST = Number(process.env.DIST || 7), spotsAt = new Map<number, { x: number; z: number; s: number }>();
+function place(d: DeliveryId, level: number) {
+  const far = DIST <= 1 ? DIST * compileRecipe(mk(d, 'fire', []), level).range : DIST, had = spotsAt.get(far); if (had) return had;
+  const p = { x: 0, z: 0, tx: 0, tz: 0 };
+  for (let s = 40; s < path.length - 40; s += 2) { pathPoint(path, s, p); for (const k of [1, -1]) { const x = p.x - p.tz * far * k, z = p.z + p.tx * far * k; if (canBuild(map, x, z) && Math.abs(heightAt(map, x, z) - heightAt(map, p.x, p.z)) < 2) { const at = { x, z, s }; spotsAt.set(far, at); return at; } } }
+  throw new Error(`no place ${far} m from the road`);
+}
 export type Job = 'boss' | 'swarm' | 'mixed';
 export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
 const HP = Number(process.env.HP || 15); // health against wave 1
@@ -26,13 +31,16 @@ export function paths(r: Recipe, level: number, job: Job) {
   return best;
 }
 const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
-function fight(r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
+function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
   const w = new World(map, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
   let t: any = null;
   if (r) { t = w.placeTower(r, at.x, at.z); t.level = level; t.specs = specs; t.hp = t.maxHp = 1e12; w.recompile(t); }
   if (job === 'mixed') { // three plain neighbours: runes that help others count
     let n = 0; const kin: [DeliveryId, string][] = [['bolt', 'frost'], ['cannon', 'fire'], ['arc', 'lightning']];
-    for (let a = 0; a < 24 && n < 3; a++) for (const q of [6, 8]) { const x = at.x + Math.cos(a * 0.26) * q, z = at.z + Math.sin(a * 0.26) * q; if (n < 3 && canBuild(map, x, z)) { const u = w.placeTower({ delivery: kin[n][0], element: kin[n][1], mods: [], when: 'none', what: 'nova' }, x, z); if (u) { u.level = level; u.hp = u.maxHp = 1e12; w.recompile(u); n++; } } }
+    const near: [number, number][] = [];
+    for (let a = 0; a < 24; a++) for (const q of [6, 8]) near.push([at.x + Math.cos(a * 0.26) * q, at.z + Math.sin(a * 0.26) * q]);
+    if (process.env.DIST) { pathPoint(path, at.s, p); const far = (q: [number, number]) => Math.hypot(q[0] - p.x, q[1] - p.z); near.sort((a, b) => far(a) - far(b)); } // from far away only the near ones reach the fight
+    for (const [x, z] of near) if (n < 3 && canBuild(map, x, z)) { const u = w.placeTower({ delivery: kin[n][0], element: kin[n][1], mods: [], when: 'none', what: 'nova' }, x, z); if (u) { u.level = level; u.hp = u.maxHp = 1e12; w.recompile(u); n++; } }
     if (t) w.recompile(t);
   }
   const mid = at.s, spots: { type: number; s: number; off: number; i: number; back: number; x: number; z: number; y: number; ser: number }[] = [];
@@ -52,37 +60,50 @@ function fight(r: Recipe | null, level: number, job: Job, specs: string[], secs:
   return (w.stats.damage - d0) / secs;
 }
 const alone: Record<string, number> = {};
-export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3) {
-  const specs = paths(r, level, job); let v = 0;
-  const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3];
-  for (const s of seeds) { const k = `${level}${job}${s}${secs}`; if (job === 'mixed' && alone[k] === undefined) alone[k] = fight(null, level, job, [], secs, warm, s); v += fight(r, level, job, specs, secs, warm, s) - (alone[k] ?? 0); }
+export function value(r: Recipe, level: number, job: Job, secs = job === 'boss' ? 30 : job === 'swarm' && ['cannon', 'meteor', 'harpoon', 'summon'].includes(r.delivery) ? 12 : 6, warm = 3, seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : job === 'mixed' ? [3, 4] : [3]) {
+  const specs = paths(r, level, job), at = place(r.delivery, level); let v = 0;
+  for (const s of seeds) { const k = `${at.x},${at.z},${level}${job}${s}${secs}`; if (job === 'mixed' && alone[k] === undefined) alone[k] = fight(at, null, level, job, [], secs, warm, s); v += fight(at, r, level, job, specs, secs, warm, s) - (alone[k] ?? 0); }
   return { v: v / seeds.length, specs, gold: recipeCost(r) + levelsCost(level) };
 }
 export const mk = (d: DeliveryId, e: any, mods: ModId[]): Recipe => ({ delivery: d, element: e, mods: [...mods].sort((a, b) => ALL_MODS.indexOf(a) - ALL_MODS.indexOf(b)).sort((a, b) => Number(a === 'split') - Number(b === 'split')), when: 'none', what: 'nova' });
 export interface Row { mods: string; per: number; v: number; gold: number; specs: string }
+/** runes two sets share; a set is clearly different from another when at least half of it is */
+export const shared = (a: string, b: string) => { const q = b.split('+'); let n = 0; for (const m of a.split('+')) { const i = q.indexOf(m); if (i >= 0) { q.splice(i, 1); n++; } } return n; };
+export const different = (a: string, b: string, slots: number) => slots - shared(a, b) >= slots / 2;
+const FRESH = [11, 12, 13]; // the leaders fight again on seeds the search never saw, so luck does not pick the winner
 export function search(d: DeliveryId, e: any, job: Job, level: number, slots: number) {
   const seen = new Map<string, Row>(), pool = ALL_MODS.filter((m) => !INERT[m]?.[d]);
   const go = (mods: ModId[]) => { const r = mk(d, e, mods), k = [...mods].sort().join('+') || '-'; let x = seen.get(k); if (!x) { const q = value(r, level, job); x = { mods: k, v: q.v, gold: q.gold, per: (1000 * q.v) / q.gold, specs: q.specs.join(',') }; seen.set(k, x); } return x; };
   const base = go([]); const singles = pool.map((m) => ({ m: [m], x: go([m]) })).sort((a, b) => b.x.per - a.x.per);
-  let front: ModId[][] = singles.slice(0, 4).map((s) => s.m);
+  const climb = (ok: (s: ModId[]) => boolean) => {
+  let front: ModId[][] = singles.map((s) => s.m).filter(ok).slice(0, 4);
   const W = [0, 0, 5, 3, 3, 3];
-  if (pool.includes('serrated')) front.push(['catalyst', 'serrated'] as ModId[]);
+  if (pool.includes('serrated') && ok(['catalyst', 'serrated'])) front.push(['catalyst', 'serrated'] as ModId[]);
   for (let n = 2; n <= slots; n++) {
     const got: { m: ModId[]; x: Row }[] = [], had = new Set<string>();
-    for (const f of front) for (const m of pool) { const s = f.length >= n ? f : [...f, m], k = [...s].sort().join('+'); if (had.has(k)) continue; had.add(k); got.push({ m: s, x: go(s) }); }
+    for (const f of front) for (const m of pool) { const s = f.length >= n ? f : [...f, m], k = [...s].sort().join('+'); if (had.has(k) || !ok(s)) continue; had.add(k); got.push({ m: s, x: go(s) }); }
     got.sort((a, b) => b.x.per - a.x.per); front = got.slice(0, W[n]).map((g) => g.m);
   }
   // swap each rune of the best sets for every other
   let best = front[0];
-  for (let k = 0; k < 2; k++) for (let i = 0; i < slots; i++) for (const m of pool) { const s = [...best]; s[i] = m; const x = go(s); if (x.per > go(best).per) best = s; }
-  return { base, singles: singles.map((s) => ({ m: s.m[0], x: s.x.v / base.v })), rows: [...seen.values()].filter((x) => x.mods.split('+').length === slots).sort((a, b) => b.per - a.per), n: seen.size };
+  for (let k = 0; k < 2; k++) for (let i = 0; i < slots; i++) for (const m of pool) { const s = [...best]; s[i] = m; if (!ok(s)) continue; const x = go(s); if (x.per > go(best).per) best = s; }
+  };
+  const full = () => [...seen.values()].filter((x) => x.mods.split('+').length === slots).sort((a, b) => b.per - a.per);
+  const again = new Map<string, Row>();
+  const recheck = (rows: Row[]) => { for (const x of rows.slice(0, 8)) if (!again.has(x.mods)) { const q = value(mk(d, e, x.mods.split('+') as ModId[]), level, job, undefined, undefined, FRESH); again.set(x.mods, { ...x, v: q.v, per: (1000 * q.v) / q.gold }); } };
+  const sorted = () => [...again.values()].sort((a, b) => b.per - a.per);
+  climb(() => true); recheck(full());
+  // a second search for the best clearly different set, twice: the re-check of its leaders may bring a new best
+  for (let k = 0; k < 2; k++) { const b = sorted()[0].mods; climb((s) => shared(s.join('+'), b) <= slots - Math.ceil(slots / 2)); recheck(full().filter((x) => different(x.mods, b, slots))); }
+  const top = sorted(), other = top.find((x) => different(x.mods, top[0].mods, slots)), bare = value(mk(d, e, []), level, job, undefined, undefined, FRESH);
+  return { base, singles: singles.map((s) => ({ m: s.m[0], x: s.x.v / base.v })), rows: full(), n: seen.size, bare: { v: bare.v, per: (1000 * bare.v) / bare.gold }, top, other };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [, , ds, js, e = 'fire', lv = '6', sl = '3', out] = process.argv, all: any = {};
   for (const d of ds.split(',') as DeliveryId[]) for (const j of js.split(',') as Job[]) {
     const t0 = Date.now(), q = search(d, e, j, +lv, +sl); all[`${d}/${j}`] = q;
-    const tenth = q.rows[9], b = q.rows[0];
-    console.log(`${d}/${j}`.padEnd(13), `x${(b.v / q.base.v).toFixed(1)}`.padStart(6), `10th ${(100 * (tenth?.per ?? 0) / b.per).toFixed(0)}%`, q.rows.slice(0, 3).map((r) => `${r.mods}[${r.specs}]`).join('  |  '), `${q.n} sets ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+    const b = q.top[0];
+    console.log(`${d}/${j}`.padEnd(13), `x${(b.v / q.bare.v).toFixed(1)}`.padStart(6), `${b.mods}[${b.specs}]`, `other ${(100 * (q.other?.per ?? 0) / b.per).toFixed(0)}% ${q.other?.mods}[${q.other?.specs}]`, `${q.n} sets ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     console.log('   alone:', q.singles.map((s) => `${s.m} ${s.x.toFixed(2)}`).join(', '));
   }
   if (out) writeFileSync(out, JSON.stringify(all));
