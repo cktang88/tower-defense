@@ -59,7 +59,7 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // the first kind listed is the theme's signature (the preview's headline)
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Hordes of weak bodies: chain and splash.' },
   bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead laugh at venom and frost: burn, shock or crush them.' },
-  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Fliers over the cliffs, fire-proof, mines useless: shock them, or drag them down with gravity.' },
+  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Flyers over the cliffs, nearly fire-proof, out of reach of golem and militia: shock them, or drag them down with gravity.' },
   iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
   // a phalanx: one legionary in four carries a tower shield (TRAIT_BULWARK), so blast towers need a partner here.
   // Bearers must be the kind they cover: a horde of goblins outruns brutes with shields
@@ -67,7 +67,7 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // one goblin in ten swings a censer (TRAIT_CENSER): the wall's twin, it punishes range as the wall punishes blasts
   smoke: { name: 'Smoke Host',      act: 2, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Towers further than 8 m cannot see into the smoke: use pulses, mines or familiars. Kill a bearer and its smoke is gone.' },
   delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
-  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead fliers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
+  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead flyers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
 /** themes built but kept out of real waves until they are drawn: a rule nobody can see reads as a bug */

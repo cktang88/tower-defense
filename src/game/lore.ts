@@ -46,7 +46,7 @@ export const LORE: Record<EnemyKind, Lore> = {
     line: '“Imps are what the Hellgate sends when it cannot be bothered to walk.”',
     entry: 'Small, quick and wholly unburdened by roads, Cinder Imps flit over cliffs and ditches with a mouthful of embers and no plan at all. '
       + 'They were born in fire and find it merely relaxing.',
-    counsel: 'Anything that tracks the air: arcs, homing bolts, beams. Mines and road traps never touch them.',
+    counsel: 'Anything but fire: even a mine goes off as they pass over it. Watch the straight line to the gate, not the road.',
     home: 'hellgate',
   },
   ogre: {

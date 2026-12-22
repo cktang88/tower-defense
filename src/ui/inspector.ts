@@ -341,7 +341,7 @@ export class Inspector {
     const notes: string[] = [];
     notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: shaved off every direct hit; damage over time ignores it, and at least a fifth of any hit lands.`);
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
-    if (d.flying) notes.push(`${icon('m-homing')} <b>Flying</b>: ignores the road, cliffs and mines.`);
+    if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: untargetable while underground.`);
     if (d.mass >= 6) notes.push(`${icon('e-gravity')} <b>Massive</b>: too heavy to be lifted or thrown.`);
     if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: cannot be chilled or frozen.`);
