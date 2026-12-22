@@ -37,7 +37,7 @@ const SHAPE: Record<number, [number, number, number]> = {
 interface Look { dark: number[]; low: number[]; high: number[]; glow: number[]; cover: [number, number]; thin: [number, number]; flow: number }
 const LOOKS: Look[] = [
   { dark: [0.006, 0.004, 0.004], low: [0.12, 0.06, 0.03], high: [0.1, 0.092, 0.088], glow: [2.2, 0.5, 0.05], cover: [0.3, 0.62], thin: [0.3, 0.72], flow: 0.7 }, // smoke over the flames, embers under it
-  { dark: [0.16, 0.3, 0.44], low: [0.5, 0.66, 0.8], high: [0.85, 0.93, 1], glow: [0.03, 0.1, 0.16], cover: [0.56, 0.4], thin: [0.3, 0.66], flow: 1.5 }, // cold fog that runs off
+  { dark: [0.03, 0.08, 0.13], low: [0.16, 0.26, 0.36], high: [0.5, 0.63, 0.74], glow: [0.03, 0.1, 0.16], cover: [0.56, 0.4], thin: [0.3, 0.66], flow: 1.5 }, // cold fog that runs off
   { dark: [0.008, 0.012, 0.04], low: [0.05, 0.07, 0.2], high: [0.1, 0.13, 0.3], glow: [0.3, 0.5, 2], cover: [0.42, 0.34], thin: [0.3, 0.66], flow: 0.4 }, // a small storm cloud, lit from inside
   { dark: [0.002, 0, 0.006], low: [0.05, 0.02, 0.11], high: [0.1, 0.05, 0.2], glow: [0.5, 0.16, 1.5], cover: [0.72, 0.4], thin: [0.2, 0.66], flow: -1.7 }, // drawn round and in
   { dark: [0.006, 0.014, 0.004], low: [0.045, 0.075, 0.022], high: [0.17, 0.22, 0.085], glow: [0.62, 1.25, 0.03], cover: [0.6, 0.5], thin: [0.34, 0.62], flow: 1.8 }, // murky, torn, runs off low: the pool under it is what shines
@@ -46,6 +46,8 @@ const LOOKS: Look[] = [
   { dark: [0.3, 0.36, 0.42], low: [0.7, 0.76, 0.8], high: [0.95, 0.98, 1], glow: [0.03, 0.05, 0.06], cover: [0.55, 0.66], thin: [0.12, 0.45], flow: 1 },
   { dark: [0.05, 0.04, 0.06], low: [0.3, 0.27, 0.32], high: [0.55, 0.5, 0.55], glow: [0.1, 0.04, 0.12], cover: [0.6, 0.6], thin: [0.15, 0.5], flow: 0.6 },
 ];
+/** how much air and light is left in the middle of a field, by kind: 1 as much as at its edge */
+const MIDDLE = [0.7, 0.3, 0.45, 0.8, 0.25, 0.6, 0.6, 1, 1];
 /** per metre of the board: the place it looks at in the 2 m grid; per cell: the metres that look at it */
 export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; list: Uint32Array }
 /** the element ground adds its cells here, once it is there (elements/groundfx.ts) */
@@ -149,6 +151,7 @@ export class Air {
     const shapes: N = uniformArray(Array.from({ length: KINDS }, (_, k) => new THREE.Vector3(...(SHAPE[k] ?? [0, 1, 0]))), 'vec3');
     const col3 = (k: 'dark' | 'low' | 'high' | 'glow'): N => uniformArray(LOOKS.map((l) => new THREE.Vector3(...(l[k] as [number, number, number]))), 'vec3');
     const DARK = col3('dark'), LOW = col3('low'), HIGH = col3('high'), GLOW = col3('glow'), HOW: N = uniformArray(LOOKS.map((l) => new THREE.Vector4(l.cover[0], l.cover[1], l.thin[0], l.thin[1])), 'vec4'), FLOW: N = uniformArray(LOOKS.map((l) => l.flow), 'float');
+    const MID: N = uniformArray(MIDDLE, 'float');
     const nz = (p: N): N => texture(fxNoiseTexture(), p.div(16)).level(float(0)).mul(2).sub(1);
     /** x: metres inside, y: strength */
     const read = (w: N, kind: N): N => texture(this.pic, vec2(w.x.add(HALF).div(SIDE), clamp(w.y.add(HALF), 0.5, SIDE - 0.5).add(kind.mul(SIDE)).div(SIDE * KINDS))).level(float(0)).xy.mul(vec2(SPAN, 2)).sub(vec2(OUT, 0));
@@ -186,11 +189,12 @@ export class Air {
         // lit billows, dark in the folds, with light from the ground where they are thin
         const th = mix(how.z, how.w, lay), dens = ss(th, th.add(0.22), h.mul(0.6).add(big.w.mul(0.4))).toVar();
         const hem = mix(ss(-0.75, 0.35, d.add(h.mul(0.7)).sub(0.3)), ss(0, 1, d.add(h.mul(0.8)).sub(0.45)), ss(0.2, 0.6, lay)).mul(ss(-0.45, -0.2, d)).toVar();
+        const core = mix(float(1), MID.element(K), ss(0.45, 1.5, d)).toVar(); // the middle stays dark and clear, so whoever stands in it can be seen
         const slant = ss(0.02, 0.4, dot(nn, V)); // no hard outline where the sheet turns away
-        const a = dens.mul(hem).mul(mix(how.x, how.y, lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).min(0.94).toVar();
+        const a = dens.mul(hem).mul(mix(how.x, how.y, lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).mul(core).min(0.94).toVar();
         const light = crowdSun.sun.mul(day.mul(1.15)).add(mix(crowdSun.earth, crowdSun.sky, nb.y.mul(0.5).add(0.5)).mul(fold.mul(0.7).add(0.3))).div(Math.PI);
-        const col = mix(DARK.element(K), mix(LOW.element(K), HIGH.element(K), lay), fold).mul(light).add(GLOW.element(K).mul(fold.oneMinus()).mul(0.28));
-        const glow = GLOW.element(K).mul(ss(0.55, 0.2, h)).mul(ss(0.5, 0.15, lay)).mul(ss(0, 1, d)).mul(0.5);
+        const col = mix(DARK.element(K), mix(LOW.element(K), HIGH.element(K), lay), fold).mul(light).add(GLOW.element(K).mul(fold.oneMinus()).mul(0.28)).mul(core);
+        const glow = GLOW.element(K).mul(ss(0.55, 0.2, h)).mul(ss(0.5, 0.15, lay)).mul(ss(0, 1, d)).mul(0.5).mul(core);
         out.assign(vec4(col.mul(a).add(glow.mul(addGain).mul(hem).mul(wild)), a));
       });
       return out;

@@ -173,15 +173,15 @@ export class PatchRenderer {
           const ca = (cos as N)(an), sa = (sin as N)(an), q = (vec2 as N)(q0.x.mul(ca).sub(q0.y.mul(sa)), q0.x.mul(sa).add(q0.y.mul(ca))), y = q.y.add(0.42) as N, side = abs(q.x) as N;
           const reach = float(0.3).mul(float(1).sub(y.div(0.8))).max(0), inside = ss(0, 0.05, y).mul(ss(reach.add(0.012), reach.sub(0.02), side));
           const barb = abs(fract(y.sub(side.mul(0.8)).mul(11)).sub(0.5)), fern = max(ss(0.02, 0.006, side), ss(0.2, 0.05, barb).mul(0.75)).mul(inside);
-          const rime = max(wideBand.mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.35));
-          const white = max(rime, fern.mul(0.75)).clamp(0, 1);
+          const rime = max(wideBand.mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.1));
+          const white = max(rime, fern.mul(wideBand.mul(0.55).add(0.2))).clamp(0, 1); // dark in the middle: the foes on it are what one must see
           col.assign(mix(vec3(0.006, 0.02, 0.04), vec3(0.2, 0.29, 0.36), white).mul(relief.mul(0.7).add(1).clamp(0.5, 1.5)));
-          a.assign(mix(float(0.55), float(0.85), white));
-          g.assign(vec3(0.5, 0.75, 0.9).mul(ss(0.35, 0.6, relief)).mul(0.3));
+          a.assign(mix(float(0.9), float(0.85), white));
+          g.assign(vec3(0.5, 0.75, 0.9).mul(ss(0.35, 0.6, relief)).mul(wideBand.mul(0.26).add(0.04)));
         }).ElseIf(k.equal(2), () => { // scorched where bolts ran, and the current still crawls along those tracks
           const f = floor(t.mul(12)), run = ss(0.05, 0.4, noise(vec3(w.mul(0.45), f.mul(0.71)))), track = pow(ridge, 34), twig = pow(float(1).sub(abs(fine)), 26).mul(ss(0.55, 0.9, ridge));
           col.assign(vec3(0.012, 0.012, 0.022).mul(relief.add(1)));
-          a.assign(ss(0.35, 0.95, ridge).mul(0.4).add(0.36).add(band.mul(0.1)));
+          a.assign(ss(0.35, 0.95, ridge).mul(0.12).add(0.78));
           g.assign(mix(C, vec3(1), 0.3).mul(track.add(twig.mul(0.7))).mul(run.mul(0.85).add(0.12)));
           g.addAssign(C.mul(pow(float(1).sub(abs(fine)), 18)).mul(band).mul(run.mul(0.6).add(0.25)));
         }).ElseIf(k.equal(3), () => { // the land is dragged round and inward, darkest in the middle
@@ -199,7 +199,7 @@ export class PatchRenderer {
           col.assign(mix(vec3(0.022, 0.05, 0.005), vec3(0.003, 0.01, 0.002), deep.mul(swell.mul(0.35).add(0.8))));
           col.assign(mix(col, vec3(0.34, 0.46, 0.07).mul(foam.mul(0.8).add(0.3)), froth.mul(0.75)));
           a.assign(mix(float(0.86), float(0.96), deep));
-          g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(1.9).add(lip.mul(0.4))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
+          g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(mix(float(1.7), float(0.4), ss(0.3, 1, he))).add(lip.mul(0.55))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
           g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));

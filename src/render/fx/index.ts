@@ -1058,7 +1058,7 @@ export class FxRenderer {
             const a = rnd() * 6.283, wait = rnd() * 0.16, t = T - wait * 0.4, C = i % 3 ? L.body : [0.35, 0.85, 1], q = R * (0.8 + rnd() * 0.25), v = q / t;
             this.add.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, (-Math.cos(a) - Math.sin(a) * 0.5 * turn) * v, (top - y) / t, (-Math.sin(a) + Math.cos(a) * 0.5 * turn) * v, t, 0.45, 0.2, 0, 0.01, C[0], C[1], C[2], 1.5 * this.iMul, i % 2 ? ADD.STREAK : ADD.STAR, i % 2 ? 0.12 : 0, -1e4, wait);
           }
-          if (!onBoss) { const ray = rnd() * 6.283; this.flash(x, top, z, R * 1.1, R * 3, L.body, 1.2, 0.3, SPR.STAR, 6, T); this.flash(x, top, z, R * 0.9, R * 0.4, L.core, 0.9, 0.25, SPR.GLOW, ray, T); }
+          if (!onBoss) { const ray = rnd() * 6.283; this.flash(x, top, z, R * 1.1, R * 2.4, L.body, 0.6, 0.3, SPR.STAR, 6, T); this.flash(x, top, z, R * 0.9, R * 0.4, L.core, 0.45, 0.25, SPR.GLOW, ray, T); }
           for (let i = 0; i < Math.round(nS * 0.7 * this.m); i++) { const a = rnd() * 6.283, v = R * (2 + rnd() * 4); this.add.emit(x, top, z, Math.cos(a) * v, (rnd() - 0.2) * R * 2.5, Math.sin(a) * v, 0.5 + rnd() * 0.4, 0.42, 0.06, 4, 2.2, i % 3 ? L.accent[0] : 0.35, i % 3 ? L.accent[1] : 0.85, i % 3 ? L.accent[2] : 1, 1.2 * this.iMul, ADD.STAR, 0, -1e4, T); }
         }
         this.burst(this.add, x, y + 0.5, z, nS * (rec ? 0.3 : 1), R * 2, R * 6, 0.6, 0.4, 0.9, 0.35, 0.05, 3, 2.5, L.body, 1.1, ADD.STAR);

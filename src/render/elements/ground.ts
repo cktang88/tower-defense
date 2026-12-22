@@ -236,18 +236,18 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         const v = A.y.add(plate.z.sub(0.5).mul(0.24).mul(ss(0.02, 0.2, A.y))).toVar();
         const m = ss(0.19, 0.225, v).mul(up).toVar();
         const crack = max(ss(0.09, 0.015, cr.y), ss(0.07, 0.01, cr2.y).mul(ss(0.45, 0.65, big.x)).mul(0.6));
-        const deep = mix(c3(0x1f6f96), c3(0x7cc7e2), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
+        const deep = mix(c3(0x0b2a3e), c3(0x215671), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
         const rim = ss(0.31, 0.225, v).mul(m).toVar(); // a hand's breadth of rime on the lip
         // beyond it, hoarfrost creeps over the ground in thin needles that die out
         const needles = ss(0.5, 0.68, nz(xz.add(warp.mul(0.4)), 2.7, 0.6).w).mul(0.75).add(ss(0.56, 0.7, mid.w).mul(0.35));
         const creep = needles.mul(ss(0.03, 0.2, v)).mul(up).mul(float(1).sub(m));
-        col.assign(mix(col, deep, m.mul(mix(float(0.86), float(0.56), rd))));
-        col.assign(mix(col, c3(0xe4f6ff), max(crack.mul(0.8).mul(m), max(rim.mul(0.55), saturate(creep).mul(0.5)))));
+        col.assign(mix(col, deep, m.mul(mix(float(0.92), float(0.82), rd))));
+        col.assign(mix(col, c3(0xe4f6ff), max(crack.mul(0.5).mul(m), max(rim.mul(0.55), saturate(creep).mul(0.5)))));
         nrm.assign(mix(nrm, vec3(cr.z.sub(0.5).mul(0.22).add(mid.x.sub(0.5).mul(0.1)), 1, fract(cr.z.mul(7.3)).sub(0.5).mul(0.22)).normalize(), m.mul(0.85)));
         const fres = pow(float(1).sub(saturate(dot(nrm, V))), 2.5);
         // broad sky sheen that slides with the camera, one plate at a time
         const sheen = exp(abs(fract(cr.z.mul(3.1).add(dot(V.xz, vec2(1.6, 1.1)))).sub(0.5)).mul(-9));
-        emi.addAssign(vec3(0.4, 0.62, 0.78).mul(fres.mul(0.45).add(sheen.mul(0.2))).mul(m).mul(float(1).sub(rim)));
+        emi.addAssign(vec3(0.4, 0.62, 0.78).mul(fres.mul(0.45).add(sheen.mul(0.07))).mul(m).mul(float(1).sub(rim)));
         rough.assign(mix(rough, float(0.1), m.mul(float(1).sub(rim.mul(0.7)))));
       });
 
@@ -278,7 +278,7 @@ export function plainElements(color: N, up: N): { color: N; emissive: N } {
   const on = groundLive.mul(ss(0.35, 0.65, up)).mul(positionWorld.y.greaterThan(CHASM_FLOOR + 8).select(1, 0));
   const m = (v: N): N => ss(0.15, 0.45, v).mul(on);
   let c = mix(color, c3(0x2a2420), m(B.x).mul(0.8));
-  c = mix(c, c3(0x5d6a12), m(A.w).mul(0.75)); c = mix(c, c3(0x1c3a4c), m(A.z).mul(0.8)); c = mix(c, c3(0x7cc7e2), m(A.y).mul(0.75)); c = mix(c, c3(0x4a4460), m(B.w).mul(0.5));
+  c = mix(c, c3(0x5d6a12), m(A.w).mul(0.75)); c = mix(c, c3(0x1c3a4c), m(A.z).mul(0.8)); c = mix(c, c3(0x215671), m(A.y).mul(0.75)); c = mix(c, c3(0x4a4460), m(B.w).mul(0.5));
   // embers between dark clods, not one flat orange
   const glow: N = ss(0.42, 0.68, (texture(getNoiseTexture(), positionWorld.xz.div(9)) as N).x);
   return { color: mix(c, c3(0x1a120e), m(A.x).mul(0.8)), emissive: vec3(0.9, 0.2, 0.025).mul(m(A.x).mul(glow.mul(0.6).add(0.05))) };

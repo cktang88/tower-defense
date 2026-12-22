@@ -1,6 +1,7 @@
 // What a pixel costs: the real engine (createEngine: scene pass, post, shadows) drawing the real battlefield in plain Node.
 //   node --import tsx tools/perf/pixelbench.mts [zooms=62,120,200] [out.png]     W=320 H=180  LR_BIOME=barrows|frost|inferno  LR_SEED=3
 //   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     FULL=1  also without the simpler shapes (out-full.png)     SHADOWS=1  is the picture the same with every shadow drawn?
+//   SICK=60 with WAVE: ground effects in the thick of it, the view goes there
 //   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
@@ -46,9 +47,20 @@ if (WAVE) {
   const horde = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any);
   const towers = new TowerRenderer(engine), fx = new FxRenderer(engine), elements = new ElementFx(engine);
   elements.attach(horde); elements.setWorld(map); fx.groundAt = (x, z) => heightAt(map, x, z);
+  // SICK=60: that many fields of every kind where the crowd is thickest, and every foe in them burning, frozen, poisoned ...
+  const SICK = Number(process.env.SICK ?? 0), KIND = [['burn', 'fire', 'eBurn', 2.4], ['venom', 'poison', 'ePoison', 4], ['static', 'lightning', 'eShock', 2], ['ice', 'frost', 'eChill', 4], ['singularity', 'gravity', 'eGrav', 2]] as const;
+  const W2 = w as any, spots: { x: number; z: number; k: number }[] = [];
+  if (SICK) {
+    await (await import('../fxbake/pictures.mts')).lightFires(THREE); if ((fx as any).flip) (fx as any).flip.ready = true;
+    const live = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i]), near = (i: number) => live.reduce((n, o) => n + +(Math.hypot(W2.eX[o] - W2.eX[i], W2.eZ[o] - W2.eZ[i]) < 18), 0);
+    const mid = live.filter((_, i) => i % 23 === 0).sort((a, b) => near(b) - near(a))[0], x0 = W2.eX[mid], z0 = W2.eZ[mid]; process.env.LR_TARGET ??= `${x0},${z0}`;
+    for (const i of live.sort((a, b) => Math.hypot(W2.eX[a] - x0, W2.eZ[a] - z0) - Math.hypot(W2.eX[b] - x0, W2.eZ[b] - z0))) { if (spots.length >= SICK) break; if (spots.every((s) => Math.hypot(s.x - W2.eX[i], s.z - W2.eZ[i]) > 3.2)) { W2.addField(KIND[spots.length % 5][0], KIND[spots.length % 5][1], W2.eX[i], W2.eY[i], W2.eZ[i], 2.8, 30, -1); spots.push({ x: W2.eX[i], z: W2.eZ[i], k: spots.length % 5 }); } }
+    say(`${spots.length} fields round ${x0.toFixed(0)},${z0.toFixed(0)}, ${near(mid)} foes within 18 m`);
+  }
+  const sicken = () => { if (SICK) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) for (const s of spots) if (Math.hypot(W2.eX[i] - s.x, W2.eZ[i] - s.z) < 3) { W2[KIND[s.k][2]][i] = KIND[s.k][3]; if (s.k === 1) W2.ePoisonT[i] = 3; break; } };
   let t = 10;
   for (let i = 0; i < 40; i++) {
-    const dt = 1 / 40; t += dt; w.tick(dt); const { events, numbers } = w.drain();
+    const dt = 1 / 40; t += dt; w.tick(dt); sicken(); const { events, numbers } = w.drain();
     elements.beginFrame(dt, t); horde.update(w, dt, t); towers.sync(w.towers, dt, t);
     fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any);
     elements.update(w, WAVE, dt, events);

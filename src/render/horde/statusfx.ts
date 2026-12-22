@@ -182,7 +182,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const lamp = crowdSun.sun.mul(day.mul(1.1)).add(mix(crowdSun.earth, crowdSun.sky, n.y.mul(0.5).add(0.5))).mul(fold.mul(0.6).add(0.4)).div(Math.PI);
       a.assign(dens.mul(0.72).mul(k));
       const smoke = ss(1.5, 1.6, prm), cold = ss(0.5, 0.6, prm).mul(smoke.oneMinus()); // prm 0 poison, 1 cold, 2 smoke
-      rgb.assign(mix(mix(mix(vec3(0.008, 0.02, 0.004), vec3(0.3, 0.42, 0.52), cold), vec3(0.008, 0.006, 0.005), smoke), mix(mix(vec3(0.2, 0.26, 0.08), vec3(0.85, 0.93, 1), cold), vec3(0.1, 0.09, 0.085), smoke), fold).mul(lamp).mul(a));
+      rgb.assign(mix(mix(mix(vec3(0.008, 0.02, 0.004), vec3(0.05, 0.1, 0.15), cold), vec3(0.008, 0.006, 0.005), smoke), mix(mix(vec3(0.2, 0.26, 0.08), vec3(0.42, 0.55, 0.66), cold), vec3(0.1, 0.09, 0.085), smoke), fold).mul(lamp).mul(a));
     });
     If(isK(SFX.SMOKE, SFX.BREATH), () => {
       const isB = isK(SFX.BREATH);
@@ -244,7 +244,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const slow = noise(vec3(c.x.mul(3.2), c.y.mul(3.2), seed.mul(23))); // slime runs in round lobes
       const m = ss(0.8, 0.62, r.add(mix(n.mul(0.55), slow.mul(0.5), ve)).add(n2.mul(0.25).mul(fr)));
       a.assign(m.mul(0.85).mul(k));
-      const frost = mix(vec3(0.3, 0.55, 0.75), vec3(0.85, 0.95, 1.0), ss(-0.2, 0.3, n2.add(r.sub(0.5))));
+      const frost = mix(vec3(0.012, 0.04, 0.07), vec3(0.6, 0.72, 0.8), ss(0.4, 0.85, r.add(n2.mul(0.5)))); // dark ice, white where it ends
       const goo = mix(vec3(0.004, 0.012, 0.003), vec3(0.3, 0.55, 0.02), ss(0.58, 0.8, r.add(slow.mul(0.5))).mul(0.8));
       rgb.assign(mix(mix(vec3(0.24, 0.005, 0.008), frost, fr), goo, ve).mul(a));
     });
