@@ -175,7 +175,7 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
 /** the scans each biome's ground is made of */
 interface GroundSet { ground: [SetId, number]; dirt: [SetId, number]; road: [SetId, number]; rock: [SetId, number]; snow: [SetId, number]; stones?: [SetId, number]; litter?: [SetId, number] }
 export const SETS: Record<string, GroundSet> = {
-  barrows: { ground: ['Grass004', 2.4], stones: ['Gravel040s', 3.6], litter: ['Ground037', 2.6], dirt: ['Ground067', 2.6], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
+  barrows: { ground: ['Grass004', 2.4], stones: ['Gravel040s', 3.6], litter: ['Ground037', 2.6], dirt: ['Ground067', 2.6], road: ['Rock023', 2.6], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
   frost: { ground: ['Gravel040', 2.4], dirt: ['Gravel040', 2.4], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
   inferno: { ground: ['Gravel040', 2.6], dirt: ['Ground103', 2.6], road: ['PavingStones115B', 2.6], rock: ['Rock023', 5], snow: ['Snow006', 3.2] },
 };
@@ -235,6 +235,29 @@ function paving(p: N, R: N, tone: N, gapCol: N, wobble: N, pix: N): { c: N; ston
   const shade: N = id.mul(0.42).add(0.66).sub(course).add(kerb.mul(0.24)).mul(ss(0.05, 0.32, edge).mul(0.22).add(0.78)); // worn round at the edges
   const hue: N = mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 0.99, 1.07), id2);
   return { c: mix(gapCol, tone.mul(shade).mul(hue), stone), stone };
+}
+
+/**
+ * An old paved road: slabs of odd shapes about a metre across, worn hollow by wheels. Everything has a height, and earth lies
+ * where it is lower than the stones: first in the gaps, then in the ruts and over sunken slabs, and over all of them toward the
+ * sides, where grass comes in. t: slope (world space)
+ */
+function oldRoad(S: BiomeStyle, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean): { c: N; h: N; t: N } {
+  const q: N = nz(xz, 11.5, 0.25).toVar(), edge: N = q.y, id: N = q.z, id2: N = fract(id.mul(7.31).add(0.17)), id3: N = fract(id.mul(23.7).add(0.61));
+  const rut: N = exp(abs(roadD.sub(1.15)).div(0.36).pow(2).negate()).toVar(), side: N = ss(1.75, 3.15, roadD.add(id.sub(0.5).mul(1.0))).toVar();
+  const muddy: N = nz(xz, 47, 1.3).x.mul(0.6).add(nz(xz, 12, 0.4).x.mul(0.4)).sub(0.5);
+  const round: N = ss(0, 0.45, edge), top: N = id2.sub(0.5).mul(0.26).add(0.5).add(round.mul(0.25)).sub(rut.mul(0.3)).mul(ss(0.03, 0.2, edge)).toVar();
+  const level: N = muddy.mul(1.9).add(0.18).add(side.mul(0.6)).add(rut.mul(0.17)).add(earth.h.sub(0.5).mul(0.3)).toVar();
+  const mud: N = ss(-0.07, 0.07, level.sub(top)).toVar();
+  let stone: N = col(S.cobble).mul(id3.mul(0.55).add(0.75)).mul(mix(vec3(1.07, 1.0, 0.9), vec3(0.94, 1.0, 1.06), id2)).mul(grain).mul(round.mul(0.35).add(0.68)).mul(float(1).sub(rut.mul(0.26)));
+  stone = mix(stone, col(S.roadEdge ?? S.cobble).mul(grain).mul(round.mul(0.3).add(0.6)), side.mul(0.55)); // drier and dusty at the sides, where no wheel goes
+  const soil: N = mix(col(S.roadDark), col(S.road), ss(0.15, 0.7, earth.h).mul(0.8).add(0.2)).mul(earthTone).mul(float(1).sub(rut.mul(0.18)));
+  let c: N = mix(stone, soil, mud);
+  const wants: N = ss(2.5, 3.5, roadD.add(muddy.mul(1.2))).mul(0.85).max(ss(0.75, 0.2, roadD).mul(ss(-0.08, 0.12, muddy)).mul(0.5)); // between the ruts too, where the road is little used
+  c = mix(c, turf.turf.mul(0.85), hblend(wants, earth.h, turf.turfH, 0.14).mul(mud));
+  const h: N = max(top, level).toVar();
+  const t: N = paint ? vec3(dFdx(h).div(dFdx(xz.x)), 0, dFdy(h).div(dFdy(xz.y))).mul(-0.16).clamp(-0.6, 0.6).mul(mud.mul(-0.5).add(1)) : vec3(0);
+  return { c, h, t };
 }
 const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
 
@@ -313,7 +336,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const DK: N = paint ? ratio(sRock, tK.c, flatK.mul(0.3).add(0.5)) : ratio(sRock, tK.c, 0.8), DS: N = flatOnly(ratio(sSnow, tS.c, 0.7));
 
   // ---- grass / earth
-  let ground: N, dirtMask: N, meadowN: { t: N; h: N } | null = null;
+  let ground: N, dirtMask: N, meadowN: { t: N; h: N; turf: N; turfH: N } | null = null;
   if (S.id === 'barrows') {
     const M = meadowGround(S, SS, xz, cav, macro, macro2, cover, paint, flatK);
     ground = M.color; dirtMask = M.bare; meadowN = M;
@@ -398,7 +421,9 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
     ? mix(roadCol, col(S.roadEdge).mul(DR).mul(nz(xz, 9.5, 0.25).z.mul(0.7).add(0.5)), // set stones, some sunk or gone, so it is a worn edge and not a painted line
       ss(2.6, 2.95, roadD.add(edgeNoise.mul(0.6))).mul(ss(3.6, 3.2, roadD)).mul(ss(0.34, 0.52, nz(xz, 17, 1.9).x)).mul(0.8))
     : mix(roadCol, col(S.roadDark).mul(0.55).mul(DR), border.mul(0.8));
-  const roadW: N = hblend(rEdge, tG.h, tR.h.max(tD.h), 0.08).mul(float(1).sub(rockAmt.mul(0.85)));
+  const old = meadowN ? oldRoad(S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, meadowN, paint) : null;
+  if (old) roadCol = old.c;
+  const roadW: N = old ? hblend(rEdge, meadowN!.h, old.h, 0.12).mul(float(1).sub(rockAmt.mul(0.85))) : hblend(rEdge, tG.h, tR.h.max(tD.h), 0.08).mul(float(1).sub(rockAmt.mul(0.85)));
   albedo = mix(albedo, roadCol, roadW);
   // verge (spec §4.3): a narrow band of darker, more saturated ground right outside the edge, no pale
   // shoulder (post darkens the shoulder and draws the kerb; a pale band here made roads read wide and blurry)
@@ -479,7 +504,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // the pixel footprint so the relief never turns into stipple at gameplay range
   const tn = (t: N): N => vec3(t.x, 0, t.y.negate()).mul(flatK);
   let dn: N = meadowN ? tn(meadowN.t) : mix(tn(tG.t), tn(tD.t), dirtMask.clamp(0, 1));
-  dn = mix(dn, tn(tR.t).mul(1.4), roadW);
+  dn = mix(dn, old ? old.t.mul(flatK) : tn(tR.t).mul(1.4), roadW);
   dn = mix(dn, tn(tK.dn.xz.mul(vec2(1, -1))).mul(0.7), court.max(plaza)); // flagstones: rock, not the road's setts
   dn = mix(dn, tK.dn, rockAmt);
   dn = mix(dn, tn(tS.t).mul(0.6), snowAmt);
@@ -528,7 +553,7 @@ const overlay = (m: N, by: N): N => select(m.lessThan(0.5), m.mul(by).mul(2), fl
  * Grassland. Where each ground lies comes from `cover` (cover.ts); the scans' own height decides, blade by blade and stone by
  * stone, which one shows in between.
  */
-function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, macro2: N, cover: THREE.Texture | undefined, paint: boolean, flat: N): { color: N; bare: N; t: N; h: N } {
+function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, macro2: N, cover: THREE.Texture | undefined, paint: boolean, flat: N): { color: N; bare: N; t: N; h: N; turf: N; turfH: N } {
   // a scan's pattern over the palette's colour: mostly its light and dark, a third of its own hues
   const rel = (sf: Surf, c: N, k: number): N => { const m = MEAN[sf.id], l: N = dot(c, LUMA).div(m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722); return mix(vec3(1), mix(vec3(l), c.div(vec3(m[0], m[1], m[2])), 0.35), flat.mul(k)); };
   const sG = surf(...SS.ground), sD = surf(...SS.dirt), full = !!cover && paint; // drawn live, stones and litter are made of the earth's scan (see above)
@@ -543,6 +568,7 @@ function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, mac
   c = mix(c, col(S.grassDry), ss(0.15, 1.5, cav.negate()).mul(0.5).add(ss(0.52, 0.78, macro2).mul(0.22)));
   c = mix(c, col(S.moss), cv.z.mul(0.75));
   c = c.mul(rel(sG, g.c, 0.6)).mul(rel(sG, tuft.c, 0.55));
+  const turf: N = c = c.toVar();
   let h: N = gh, t: N = g.t.add(tuft.t.mul(0.9)), bare: N = float(0);
   const lay = (mask: N, colour: N, height: N, slope: N, crisp: number): void => {
     const w: N = hblend(mask, h, height, crisp).toVar();
@@ -552,7 +578,7 @@ function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, mac
   lay(overlay(cv.w, rough), mix(col(S.dirtDark), col(S.moss), ss(0.3, 0.7, rough).mul(0.6)).mul(1.5).mul(rel(sL, l.c, 0.65)), l.h, l.t, 0.16);
   lay(overlay(cv.x, rough), mix(col(S.dirt), col(S.dirtDark), ss(0.7, 0.2, d.h).mul(0.6)).mul(rel(sD, d.c, 0.6)), d.h, d.t, 0.12);
   lay(overlay(cv.y, rough), mix(col(S.rockDark), col(S.rock), ss(0.2, 0.8, st.h)).mul(rel(sS, st.c, 0.6)), st.h, st.t, 0.1);
-  return { color: c, bare, t, h };
+  return { color: c, bare, t, h, turf, turfH: gh };
 }
 
 /** The road stands out: lifted, in full colour, with a darker shoulder (the kerb line is drawn live: roadLine). */

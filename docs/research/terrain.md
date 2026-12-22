@@ -32,3 +32,9 @@ and live only. We found no TSL terrain that paints ahead.
 
 A trap: in TSL a `toVar()` made outside a branch is written into the branch that uses it first, and is zero in all the others. Make such
 variables inside the `Fn`, or `property()` and assign.
+
+## The road
+Slabs of odd shapes, about a metre across (cells of the noise picture), so they still read as stones at zoom 62. Every slab has a height, and
+earth has a level: where the level is higher, earth covers stone. It is low in the middle, higher in the ruts and at the sides, and wanders
+along the road, so one rule gives filled gaps, muddy ruts, sunken slabs and ragged sides with grass coming in (`oldRoad`).
+Torchlight goes toward pale yellow, not white: orange and white light on grey rock look pink beside blue shade.

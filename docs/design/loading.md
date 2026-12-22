@@ -91,7 +91,7 @@ Keeping what three generates between visits was looked at and dropped: what it c
 
 ## Limits
 - Code and styles: at most 935 kB compressed (about 923 kB now). The build fails above that (`CODE_LIMIT_KB` in `vite.config.ts`).
-- Title models and ground 2700 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
+- Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
 
 ## Tools
 - `?perf=1` shows the worst frame and what caused it, and has a button that copies a report.

@@ -15,7 +15,7 @@ const asked = (f: () => void): Set<string> => { const n = surfaceLog.length; f()
 test('a run on one biome never asks for another biome\'s ground, and leaving a world frees everything', () => {
   const e = engine() as unknown as { scene: THREE.Scene };
   const own = asked(() => buildEnvironment(e as never, generateMap(3, 'barrows')).leave());
-  assert.deepEqual([...own].sort(), ['Grass004', 'Ground067', 'PavingStones070', 'Rock023']); // drawn live here; painting it also asks for stones, litter and the snow of its mountain tops
+  assert.deepEqual([...own].sort(), ['Grass004', 'Ground067', 'Rock023']); // drawn live here; painting it also asks for stones, litter and the snow of its mountain tops
   const hell = asked(() => buildEnvironment(e as never, generateMap(3, 'inferno')).leave());
   for (const f of ['Grass004', 'Ground037', 'Ground067', 'Snow006']) assert.ok(!hell.has(f), f);
   assert.equal(e.scene.children.filter((c) => c.name === 'environment').length, 0);
@@ -63,9 +63,9 @@ test('every kit piece the game names is in a loading set, and no set has a piece
 
 // ---- download limits. Raise one only on purpose, and say why in docs/design/loading.md.
 const KB = (f: string): number => fs.statSync(`public/assets/${f}`).size / 1024;
-const LIMIT = { title: 2700, firstWave: 1800, pieces: 1400 };
+const LIMIT = { title: 2300, firstWave: 1800, pieces: 1400 };
 test(`the title screen fetches at most ${LIMIT.title} kB of models and ground (code has its own limit in vite.config.ts)`, () => {
-  const ground = ['Grass004', 'Gravel040s', 'Ground037', 'Ground067', 'PavingStones070', 'Rock023', 'Snow006'].flatMap((s) => [`textures/env/${s}_c.webp`, `textures/env/${s}_n.webp`]);
+  const ground = ['Grass004', 'Gravel040s', 'Ground037', 'Ground067', 'Rock023', 'Snow006'].flatMap((s) => [`textures/env/${s}_c.webp`, `textures/env/${s}_n.webp`]);
   const kb = [...KIT_WORLD.map((id) => `models/structures/${id}.glb`), 'models/env/rocks.glb', 'textures/structures/detail.webp', ...ground].reduce((a, f) => a + KB(f), 0);
   assert.ok(kb < LIMIT.title, `${kb.toFixed(0)} kB`);
 });

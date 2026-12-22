@@ -68,8 +68,8 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
   m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
   return m;
 }
-/** firelight on the land: the torch's hue, a third of the way to white, so grass stays green in it */
-const glowOf = (S: BiomeStyle): THREE.Color => new THREE.Color(S.torch).lerp(new THREE.Color(0xffffff), 0.3);
+/** firelight on the land: the torch's hue, part of the way to pale yellow, so grass stays green in it. Toward white, it turned grey rock pink */
+const glowOf = (S: BiomeStyle): THREE.Color => new THREE.Color(S.torch).lerp(new THREE.Color(0xfff0a0), 0.42);
 /** warm light on the ground under a fire: it multiplies what is there, as light does, so grass and stones stay visible in it. lit: x how much of it this corner gets, y which fire */
 export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
   const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });

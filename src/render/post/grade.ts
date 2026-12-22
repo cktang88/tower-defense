@@ -44,7 +44,7 @@ const base: GradeStyle = {
 
 export const GRADES: Record<BiomeId, GradeStyle> = {
   // a dark road between pale worn stones: no lift (it would eat the foes' contrast), and a light kerb line
-  barrows: { ...base, roadLift: 0, roadLine: 0.25, roadLineColor: 0x8d8470 },
+  barrows: { ...base, bgGain: 0.89, actorGain: 1.2, roadLift: 0, roadLine: 0.25, roadLineColor: 0x8d8470 },
   frost: {
     ...base, shadow: 0x22304a, gain: [0.98, 1.0, 1.03], bgSat: 0.78, bgGain: 0.88,
     // pale snow: the kerb is the main cue, the interior lift is smaller (snow is already bright)
