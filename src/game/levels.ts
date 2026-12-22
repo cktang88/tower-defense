@@ -261,7 +261,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 7 },
-      { foes: [['boss', 1, 0, 0, 1, 0, 1.15], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 11, gives: ['meteorstorm'], mana: 300 },
+      { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 10, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },
