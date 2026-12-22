@@ -21,13 +21,13 @@ test('sentence and flow carry the compiled numbers', () => {
   assert.match(e.sentence, /^Fires a lightning bolt that pierces 2 enemies, chains to 1 more enemy and splits into 3/);
   assert.match(e.sentence, /copies carry Conductor/);
   assert.match(e.sentence, /on every kill, fires a lightning nova\.$/);
-  assert.deepEqual(e.flow.map((f) => f.label), ['Fire', 'Hit', 'Chain 1', 'Split ×3', 'Copies: Conductor', 'On Kill', 'Nova']);
+  assert.deepEqual(e.flow.map((f) => f.label), ['Fire', 'Hit', 'Pierce 2', 'Chain 1', 'Split ×3', 'Copies: Conductor', 'On Kill', 'Nova']);
 
   const v = R({ mods: ['multishot', 'multishot', 'pierce'] });
   const sv = compileRecipe(v);
   assert.equal(sv.projectiles, 5);
-  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 8 enemies; ignores 50% of armour\.$/);
-  assert.equal(targetsPerShot(v), 5 * (1 + 8));
+  assert.match(explain(v).sentence, /^Fires 5 fire bolts; each bolt pierces 10 enemies; ignores 50% of armour\.$/);
+  assert.equal(targetsPerShot(v), 5 * (1 + 10));
 
   const c = R({ delivery: 'cannon', mods: ['split', 'split'] });
   assert.match(explain(c).sentence, /bursts in a 3\.4m blast and splits into 3, and those split again \(12 copies\)/);
@@ -127,7 +127,7 @@ function arena(r: Recipe, seconds = 12) {
     if (canBuild(map, P.x + P.tz * off, P.z - P.tx * off)) { spot = { x: P.x + P.tz * off, z: P.z - P.tx * off }; break; }
   }
   const t = w.placeTower(r, spot.x, spot.z);
-  t.hp = t.maxHp = 1e9;
+  t.hp = t.maxHp = 1e9; if (t.stats.lone) t.targetMode = 'first'; // the toughest first would never kill, and some modifiers only work on a kill
   for (let k = 0; k < 40; k++) {
     const e = w.spawn(ENEMY_INDEX[k % 2 ? 'orc' : 'goblin'], 0, 0, 1, s0 - 16 + k * 0.6);
     w.eHp[e] = w.eMaxHp[e] = k < 26 && k % 4 ? 4000 : 60; w.eSpeed[e] = 0.4;

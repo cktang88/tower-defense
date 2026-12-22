@@ -216,6 +216,7 @@ test('Longshot + Lance Tip: the round takes 8% of the full health of every foe o
 test('a beam starts cold on every new target, and a gun faster than the clock loses no shots', () => {
   const { w, P } = lane();
   const a = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 62)), b = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 59));
+  w.eHp[a] *= 2; w.eMaxHp[a] *= 2; // it takes the toughest first
   const t = w.placeTower(R({ delivery: 'beam', element: 'arcane' }), P.x + P.tz * 8, P.z - P.tx * 8);
   for (let k = 0; k < 90; k++) w.tick(1 / 30);
   assert.equal(t.beamTarget, a);

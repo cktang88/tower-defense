@@ -17,7 +17,7 @@ test('Last Stand shield is granted once and can be worn down', () => {
   for (let k = 0; k < 6; k++) {
     pathPoint(p, p.length * 0.5 + (k - 3) * 6, P);
     const off = 7 * (k % 2 ? 1 : -1);
-    w.placeTower({ delivery: k % 2 ? 'arc' : 'bolt', element: k % 3 ? 'lightning' : 'frost', mods: ['rapid', 'rapid'], when: 'none', what: 'nova' }, P.x - P.tz * off, P.z + P.tx * off);
+    w.placeTower({ delivery: k % 2 ? 'arc' : 'beam', element: k % 3 ? 'lightning' : 'frost', mods: ['rapid', 'rapid'], when: 'none', what: 'nova' }, P.x - P.tz * off, P.z + P.tx * off);
   }
   for (let k = 0; k < 60 * 30 && w.eAlive[b]; k++) w.tick(1 / 30);
   assert.equal(w.ePhase[b], 2, 'boss reached Last Stand');
