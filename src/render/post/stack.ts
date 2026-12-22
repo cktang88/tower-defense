@@ -165,7 +165,7 @@ export class PostStack {
       // ---- glow, very bright things held back so they keep their colour, flashes, darker corners
       const top: N = max(max(c.r, c.g), c.b), over: N = max(top.sub(1.6), 0);
       c.mulAssign(select(top.greaterThan(1.6), float(1.6).add(over.div(over.div(1.6).add(1))).div(max(top, 1e-4)), float(1)));
-      c.addAssign(glow.rgb.add(X.flashColor.mul(X.flashAmount)));
+      c.addAssign(glow.rgb.add(X.flashColor.mul(min(X.flashAmount, 0.04)))); // a breath of light: overlapping spells may not wash the battle out
       If(X.frameMode.greaterThan(0), () => { // two frames of negative on the heaviest blow
         const neg: N = vec3(1).sub(clamp(c, 0, 1)).mul(1.4), mono: N = vec3(smoothstep(0.25, 0.4, dot(c, vec3(0.299, 0.587, 0.114)))).mul(2.2);
         c.assign(mix(neg, mono, step(1.5, float(X.frameMode))));
