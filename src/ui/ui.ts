@@ -31,7 +31,7 @@ import { endHTML } from './end';
 import './end.css';
 import './goals.css';
 import { WordTips } from './gloss-tip';
-import { gloss, glossed } from './glossary';
+import { forgeTip, gloss, glossed } from './glossary';
 import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { partLine, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
@@ -492,7 +492,7 @@ export class UI {
         const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return g.meta.evolutions.includes(e.id) && (src.includes(`'${pid}'`) || src.includes(`"${pid}"`)); }).slice(0, 2);
         const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${esc(e.name)}</b>`).join(' / ')}</div>` : '';
         return { ...base, tier: p.rarity as Tier, type: cat === 'element' ? `Rune · ${ELEMENT_WORD[id as ElementId]} element` : `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: cat === 'delivery' ? towerPic({ delivery: id, element: r.blueprints[0]?.element ?? 'fire' }) : partIcon(c.id), fly: '#blueprints',
-          accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: cardPrice(g, c.id),
+          accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.card ?? pl.line, price: cardPrice(g, c.id),
           chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + (cat === 'element' ? '' : airTag(partAir(cat, id, r.blueprints[0]))) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#blueprints' }; }
@@ -849,9 +849,7 @@ export class UI {
     const out = f?.open ? this.root.querySelector('.fg-out') : null;
     if (out && !el.closest('.fg-out')) {
       // forge: anchor under (or over) the hovered rune and keep clear of "What this tower does", so the live deltas stay visible
-      const b = el.getBoundingClientRect(), o = out.getBoundingClientRect();
-      x = Math.min(b.left, o.left - tw - 6);
-      y = b.bottom + 6 + th > innerHeight ? b.top - th - 6 : b.bottom + 6;
+      const p = forgeTip(el.getBoundingClientRect(), out.getBoundingClientRect(), tw, th, innerHeight); x = p.x; y = p.y;
     }
     tip.style.left = Math.max(4, x) / z + 'px';
     tip.style.top = y / z + 'px';

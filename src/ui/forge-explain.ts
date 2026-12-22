@@ -81,7 +81,7 @@ export function whenInertReason(r: Recipe): string | null {
 }
 
 // ------------------------------------------------------------------------------------- per-part one-liners
-export interface PartLine { line: string; kws: string[]; num?: string }
+export interface PartLine { line: string; /** shorter, for a reward card, when the line would fill it */ card?: string; kws: string[]; num?: string }
 const BASE: Recipe = { delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' };
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
@@ -188,7 +188,8 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of full health)', kws: ['shatter'] };
     case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% fire rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
-    case 'longshot':   return { line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'longshot':   return { card: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour and finishes the wounded`,
+      line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
     case 'rail':       return { line: `Bolts become instant rails through every enemy in line, keeping ${Math.round(b.keep * 100)}% of their damage after each; ${pct(b.damage / a.damage - 1)} damage, ignores armour`, kws: ['rail'] };
     case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };

@@ -341,6 +341,14 @@ export function termHTML(id: string, live: Live | null, deep = true): string {
   return `<div class="wt-h"><i class="gi gi-${x.icon}"></i><span>${esc(x.name)}</span><small>${esc(x.kind)}</small></div><p>${deep ? gloss(esc(x.text), { self: id }) : esc(x.text)}</p>${now ? `<p class="now">${esc(now)}</p>` : ''}`;
 }
 
+/** in the Forge: under the rune, else over it, left of what the tower does (`out`). Too tall for both: beside the rune, all of it on screen */
+export function forgeTip(b: Box, out: Box, w: number, h: number, H: number): { x: number; y: number } {
+  const m = 6, x = Math.max(m, Math.min(b.left, out.left - w - m));
+  if (b.bottom + m + h <= H - m) return { x, y: b.bottom + m };
+  if (b.top - m - h >= m) return { x, y: b.top - m - h };
+  return { x: b.right + m + w <= out.left - m || b.left - m - w < m ? b.right + m : b.left - m - w, y: Math.max(m, Math.min(b.top, H - h - m)) };
+}
+
 export interface Box { left: number; top: number; right: number; bottom: number }
 /** where a w × h tooltip goes: beside what is being read (right, left), else under or over it, always on screen. Screen pixels. */
 export function placeTip(word: Box, reading: Box, w: number, h: number, W: number, H: number): { x: number; y: number } {

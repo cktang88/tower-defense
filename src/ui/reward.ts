@@ -107,7 +107,7 @@ export class RewardFX {
   // ------------------------------------------------------------------ scan after every ui render
   scan() {
     const box = this.root.querySelector<HTMLElement>('.rw-cards[data-reveal]');
-    if (box) this.fit(box);
+    if (box) { this.fit(box); for (const b of box.querySelectorAll<HTMLElement>('.rw-body:not([data-fit])')) this.fitWords(b); }
     if (this.evoQueue.length && this.root.querySelector('.rw-panel, .mt-end')) { this.evoQueue.length = 0; this.layer.querySelector('.rw-evo')?.remove(); } // never over another choice
     if (box && !box.dataset.done) this.reveal(box);
     if (!box && this.revealing) this.stopReveal();
@@ -127,6 +127,18 @@ export class RewardFX {
     const w = n * 264 + (n - 1) * 34 + 70, h = p.offsetHeight, W = innerWidth / z, H = innerHeight / z;
     const k = Math.min((H - 16) / h, W / w); // under 1 it must shrink; on a big screen it grows into three quarters of the room
     p.style.setProperty('--fit', (k < 1 ? k : Math.max(1, Math.min(1.5, k * 0.78))).toFixed(3));
+  }
+
+  /** a card with a lot to say uses smaller letters: its words never run over its name or its foot */
+  private fitWords(b: HTMLElement) {
+    if (!b.offsetHeight) return;
+    b.dataset.fit = '1';
+    const kids = [...b.children] as HTMLElement[];
+    for (let f = 1; f > 0.7; f -= 0.06) {
+      b.style.setProperty('--words', f.toFixed(2));
+      const B = b.getBoundingClientRect(), k = B.height / b.offsetHeight, rs = kids.map((q) => q.getBoundingClientRect()).filter((r) => r.height); // the card may be small, or turned
+      if (Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.top)) <= B.height + 6 * k) return;
+    }
   }
 
   private reveal(box: HTMLElement) {

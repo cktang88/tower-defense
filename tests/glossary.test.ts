@@ -1,7 +1,7 @@
 // The glossary (src/ui/glossary.ts): what gets marked, that marking never breaks the HTML, and that its numbers are the game's own.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLASHES, TERM, TERMS, gloss, liveOf, placeTip, termHTML, termsIn, type Live } from '../src/ui/glossary';
+import { CLASHES, TERM, TERMS, forgeTip, gloss, liveOf, placeTip, termHTML, termsIn, type Live } from '../src/ui/glossary';
 import { ICON_NAMES } from '../src/ui/icon-names';
 import { ABILITIES, RELICS } from '../src/game/run';
 import { MODS, ELEMENTS } from '../src/sim/components';
@@ -104,6 +104,16 @@ describe('where the tooltip goes', () => {
     const word = { left: 600, right: 660, top: 680, bottom: 700 };
     const p = placeTip(word, { left: 0, top: 0, right: W, bottom: H }, 300, 190, W, H);
     assert.ok(p.y + 190 <= word.top);
+  });
+});
+
+describe('Forge tooltips', () => {
+  it('are whole on the screen, and never on the rune', () => {
+    for (const [W, H] of [[960, 540], [1280, 720]]) for (const h of [120, 370, 457]) for (let left = 20; left < W * 0.5; left += 60) for (let top = 10; top < H - 50; top += 40) {
+      const b = { left, top, right: left + 56, bottom: top + 44 }, p = forgeTip(b, { left: W * 0.62, top: 60, right: W - 10, bottom: H - 60 }, 320, h, H), at = `${W}x${H}, ${h} high, rune at ${left}, ${top}`;
+      assert.ok(p.x >= 0 && p.x + 320 <= W && p.y >= 0 && p.y + h <= H, `cut off: ${at}`);
+      assert.ok(p.x >= b.right || p.x + 320 <= b.left || p.y >= b.bottom || p.y + h <= b.top, `on the rune: ${at}`);
+    }
   });
 });
 
