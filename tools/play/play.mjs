@@ -253,7 +253,16 @@ await part('try again', async () => { await press('[data-act="retry"]'); await r
 // ================================================================================== the opening levels
 /** a click on a place of the battlefield */
 let clicked = '';
-const ground = async (x, z) => { await run(() => new Promise((r) => { let was = '', n = 0; const i = setInterval(() => { const now = JSON.stringify(window.app.engine.camera.position); if (now === was || ++n > 100) { clearInterval(i); r(); } was = now; }, 100); })); const at = await run(([x, z]) => { const a = window.app, v = a.tmpV.set(x, a.rig.ground(x, z), z).project(a.engine.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, z]); await page.mouse.move(...at); await frames(3); clicked = JSON.stringify(await run((at) => { const a = window.app, e = document.elementFromPoint(...at), s = a.ui.state; return { at, on: `${e?.tagName}#${e?.id}.${e?.className}`, ground: a.groundValid && [a.ground.x, a.ground.z], armed: s.arming, aim: a.aimed }; }, at)); await click(at); };
+const still = async () => { await run(() => new Promise((r) => { let was = '', n = 0; const i = setInterval(() => { const now = JSON.stringify(window.app.engine.camera.position); if (now === was || ++n > 100) { clearInterval(i); r(); } was = now; }, 100); })); };
+const ground = async (x, z) => {
+  const where = () => run(([x, z]) => { const a = window.app, v = a.tmpV.set(x, a.rig.ground(x, z), z).project(a.engine.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, z]);
+  await still(); let at = await where();
+  for (let i = 0; i < 4 && await run((at) => document.elementFromPoint(...at) !== window.app.engine.renderer.domElement, at); i++) { // under a panel: drag the field until the place is free, as a player does
+    const dx = Math.max(-280, Math.min(280, 480 - at[0])), dy = Math.max(-150, Math.min(110, 270 - at[1]));
+    await page.mouse.move(480, 320); await page.mouse.down(); await page.mouse.move(480 + dx / 2, 320 + dy / 2, { steps: 3 }); await page.mouse.move(480 + dx, 320 + dy, { steps: 3 }); await page.mouse.up();
+    await frames(3); await still(); at = await where();
+  }
+  await page.mouse.move(...at); await frames(3); clicked = JSON.stringify(await run((at) => { const a = window.app, e = document.elementFromPoint(...at), s = a.ui.state; return { at, on: `${e?.tagName}#${e?.id}.${e?.className}`, ground: a.groundValid && [a.ground.x, a.ground.z], armed: s.arming, aim: a.aimed }; }, at)); await click(at); };
 const rest = async () => { let was = ''; for (let i = 0; i < 40; i++) { await frames(2); const now = await run(() => JSON.stringify(window.app.engine.camera.position)); if (now === was) return; was = now; } };
 const level = () => run(() => window.app.game.run.level);
 const toEnd = async (sec) => { for (let i = 0; i < sec / 10 && (await state()).phase === 'wave'; i++) { await run(() => window.app.advance(10)); await frames(1); } };
