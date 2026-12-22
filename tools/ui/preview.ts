@@ -64,7 +64,7 @@ else {
   build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;
   if (s === 'wave' || s === 'tower' || s === 'boss' || s === 'defeat') { game.startWave(); run(s === 'defeat' ? 1 : 12); }
-  if (s === 'tower') { const t = w.towers[0]; t.level = 3; t.xp = 20; t.heat = 40; w.recompile(t); ui.state.selected = t.id; r.cores = { splinter: 1, overdrive: 2 }; }
+  if (s === 'tower') { const t = w.towers[0]; t.level = q.get('calm') ? 2 : 3; t.xp = 20; t.heat = q.get('calm') ? 0 : 40; w.recompile(t); ui.state.selected = t.id; if (q.get('more')) setTimeout(() => (document.querySelector('[data-act=more]') as HTMLElement).click(), 300); r.cores = { splinter: 1, overdrive: 2 }; }
   if (s === 'forge') {
     // ?unlock=1 shows every rune; ?recipe=<json> and ?tab= set up a specific forge state
     if (q.get('unlock')) r.unlocked = new Set((await import('../../src/game/run')).ALL_PART_IDS);
