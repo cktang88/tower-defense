@@ -90,7 +90,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 20, 1, 0, 8]], pay: 100, hp: 1 },
       { foes: [['imp', 14, 0, 0, 8], ['goblin', 10, 1, 0, 8]], pay: 140, hp: 0.7 },
-      { foes: [['imp', 54, 0, 0, 14], ['goblin', 14, 1, 0, 8]], pay: 90, hp: 0.9 },
+      { foes: [['imp', 70, 0, 0, 14], ['goblin', 14, 1, 0, 8]], pay: 90, hp: 1.6 },
     ],
     hints: [
       { when: 'forge', text: 'Click <b>Lightning</b>. It hits what fire cannot burn.', at: '#modal [data-arg="element:lightning"]' },
@@ -108,10 +108,10 @@ export const LEVELS: LevelDef[] = [
     layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB, BOLT],
     look: [0, -45, 62],
     waves: [
-      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6 },
-      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8 },
-      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 8.5, gives: ['barricade'] },
-      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 9 },
+      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6.3 },
+      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8.4 },
+      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 8.925, gives: ['barricade'] },
+      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 9.45 },
     ],
     hints: [
       { when: 'aim:barricade', text: 'Click the road where your towers can see it: the <b>glowing spot</b>.', spot: [-4, -43] },
@@ -149,10 +149,10 @@ export const LEVELS: LevelDef[] = [
     layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-8, -30], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
     look: [0, -43, 64],
     waves: [
-      { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 1.4 },
-      { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 3.5, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 5.8 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 7.2 },
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 2 },
+      { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 5, gives: ['modifier'] },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 14 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 17 },
     ],
     hints: [
       { when: 'empty', text: 'Build on the <b>glowing spots</b>. The goblins come up this road.', at: '[data-act="bp"]' },
@@ -242,9 +242,9 @@ export const LEVELS: LevelDef[] = [
     layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'golem', 'slam'], parts: P('delivery:cannon', 'element:lightning'), rack: [ORB, STORM],
     look: [6, -40, 66],
     waves: [
-      { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 4 },
-      { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 7 },
-      { foes: [['boss', 1, 0, 0, 1, 0, 4.7], ['goblin', 40, 1, 0, 14], ['orc', 10, 0, 8, 8]], pay: 260, hp: 7, gives: ['meteorstorm'], mana: 300 },
+      { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 7.6 },
+      { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 13.3 },
+      { foes: [['boss', 1, 0, 0, 1, 0, 4.7], ['goblin', 40, 1, 0, 14], ['orc', 10, 0, 8, 8]], pay: 260, hp: 13.3, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },
