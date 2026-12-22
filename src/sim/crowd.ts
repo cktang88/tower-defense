@@ -70,10 +70,13 @@ class Tier {
   }
   /** the inner cells are 1..n-2, so a neighbour lookup never needs a bounds check */
   axis(v: number): number { const c = 1 + (((v + MAP_HALF) * this.inv) | 0); return c < 1 ? 1 : c > this.n - 2 ? this.n - 2 : c; }
-  clear() { this.count = 0; this.start.fill(0); }
+  /** the first and last cell with a body in it: outside of them there is nothing to add up */
+  lo = 0; hi = 0;
+  clear() { this.count = 0; this.start.fill(0); this.lo = this.start.length - 2; this.hi = 0; }
   add(i: number, x: number, z: number, air: boolean) {
     const c = (this.axis(z) + (air ? this.n : 0)) * this.n + this.axis(x), m = this.count++;
     this.raw[m] = i; this.rawCell[m] = c; this.start[c + 1]++;
+    if (c < this.lo) this.lo = c; if (c > this.hi) this.hi = c;
   }
 }
 
@@ -142,9 +145,9 @@ export class Crowd {
 
   private fill(T: Tier) {
     const w = this.w, { eType, eScale, eX, eZ, eVx, eVz, eFrozen, eStun, eStatue, eHeld, eGrav } = w, wait = this.wait;
-    const { start, raw, rawCell, id, cell, x, z, r, vx, vz, give, held } = T, m = T.count, cells = start.length;
+    const { start, raw, rawCell, id, cell, x, z, r, vx, vz, give, held } = T, m = T.count, { lo, hi } = T;
     if (!m) return;
-    for (let c = 1; c < cells; c++) start[c] += start[c - 1];
+    for (let c = lo + 2; c <= hi + 1; c++) start[c] += start[c - 1];
     // start[c] is the end of cell c-1; filling backwards leaves start[c] at the start of cell c
     for (let q = m - 1; q >= 0; q--) {
       const i = raw[q], c = rawCell[q], k = --start[c + 1], t = eType[i];
@@ -160,8 +163,8 @@ export class Crowd {
       }
       give[k] = g; T.wait[k] = wait[i];
     }
-    for (let c = 0; c < cells - 1; c++) start[c] = start[c + 1];
-    start[cells - 1] = m;
+    for (let c = lo; c <= hi; c++) start[c] = start[c + 1];
+    start.fill(m, hi + 1);
   }
 
   /**
