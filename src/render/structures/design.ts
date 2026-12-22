@@ -102,6 +102,18 @@ export function designKey(r: Recipe, level: number, specs: readonly string[] = [
   return `${recipeKey(r)}#${Math.max(1, Math.min(10, Math.round(level)))}#${specs.join(',')}#k${kitVersion()}`;
 }
 
+export const designCount = () => cache.size;
+/** forgets the models not used for longest until `most` are left; `keep`: the ones that stand now. About half a megabyte
+ *  each, on the graphics card too, and a run goes through hundreds: every tower has one for every level and set of runes */
+export function trimDesigns(keep: ReadonlySet<string>, most: number): void {
+  for (const [key, d] of cache) {
+    if (cache.size <= most) return;
+    if (keep.has(key)) continue;
+    cache.delete(key);
+    for (const g of [d.base, d.head, d.pitch, d.recoil, ...d.parts.map((p) => p.geo)]) g?.dispose();
+  }
+}
+
 export function designTower(r: Recipe, level = 1, specs: readonly string[] = []): TowerDesign {
   const g = designJob(r, level, specs);
   for (;;) { const s = g.next(); if (s.done) return s.value; }
@@ -111,7 +123,7 @@ export function* designJob(r: Recipe, level = 1, specs: readonly string[] = []):
   const lv = Math.max(1, Math.min(10, Math.round(level)));
   const key = designKey(r, lv, specs);
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) { cache.delete(key); cache.set(key, hit); return hit; } // the one used last stands last
   const seed = hashStr(recipeKey(r));
   const d: TowerDesign = {
     key, base: null as unknown as THREE.BufferGeometry, head: null, headPos: v3(0, 3, 0), headScale: 1,

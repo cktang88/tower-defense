@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { designJob, designTower } from '../src/render/structures/design';
+import { designCached, designCount, designJob, designTower, trimDesigns } from '../src/render/structures/design';
 import type { Recipe } from '../src/sim/components';
 
 const recipe = { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'hit', what: 'nova' } as unknown as Recipe;
@@ -16,4 +16,14 @@ test('a tower built in slices, with others built in between, is the tower built 
   // the same recipe under another order of mods is a separate build only if its key differs: build a twin by hand
   const twin = designJob({ ...recipe, mods: ['split'] } as Recipe, 5); let t = twin.next(); while (!t.done) t = twin.next();
   assert.ok(n > 1000 && t.value.base.attributes.position.count >= n * 0.8 && sliced.every(Number.isFinite));
+});
+
+test('models nobody uses any more are forgotten and freed, the ones in use stay', () => {
+  const all = [1, 2, 3, 4, 5, 6].map((lv) => designTower({ ...recipe, element: 'poison' } as Recipe, lv)), freed: string[] = [];
+  for (const d of all) d.base.addEventListener('dispose', () => freed.push(d.key));
+  designTower({ ...recipe, element: 'poison' } as Recipe, 2); // asked for again just now
+  trimDesigns(new Set([all[0].key]), 3);
+  assert.equal(designCount(), 3);
+  assert.ok(designCached(all[0].key) && designCached(all[1].key) && designCached(all[5].key), 'in use, used last, built last');
+  assert.deepEqual(freed, [all[2], all[3], all[4]].map((d) => d.key));
 });

@@ -4,7 +4,7 @@ import type { Engine } from '../engine';
 import type { Tower } from '../../sim/types';
 import type { Recipe } from '../../sim/components';
 import { ELEMENTS } from '../../sim/components';
-import { designTower, designKey, designCached, designJob, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
+import { designTower, designKey, designCached, designCount, designJob, trimDesigns, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
 import { loadKit } from './kit';
@@ -105,6 +105,13 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
     design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0,
     emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0, wind: 0, steamAcc: 0,
   };
+}
+
+/** The renderer holds on to what it made for a mesh until the mesh says it is done. The last few dozen say nothing yet:
+ *  with nothing left to draw, their shader would be thrown away too and built again for the next tower */
+function retire(old: THREE.Mesh[], inst: TowerInst): void {
+  old.push(...inst.meshes);
+  while (old.length > 64) (old.shift() as unknown as THREE.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' });
 }
 
 function angLerp(a: number, b: number, t: number) {
@@ -287,6 +294,7 @@ export class TowerRenderer {
       if (venting && !inst.wrecked) this.steam(inst, dt);
     }
     for (const id of [...this.insts.keys()]) if (!this.seen.has(id)) this.remove(id);
+    this.trim(towers);
     // crown halos: one soft additive glow per tower in its element colour (reads at max zoom-out)
     let hi = 0;
     for (const t of towers) {
@@ -331,6 +339,16 @@ export class TowerRenderer {
     if (!inst) return;
     inst.root.removeFromParent();
     this.insts.delete(id);
+    retire(this.retired, inst);
+  }
+  private retired: THREE.Mesh[] = []; private oldGhosts: THREE.Mesh[] = [];
+  /** models nobody has needed for a while; every tower may ask for its next level too (prewarm), so those stay */
+  private trim(towers: Tower[]) {
+    if (designCount() <= towers.length * 2 + 60) return;
+    const keep = new Set<string>([...this.insts.values()].map((i) => i.design.key));
+    if (this.ghost) keep.add(this.ghost.design.key);
+    for (const t of towers) for (const up of [0, 1]) keep.add(designKey(t.recipe, t.level + up, t.specs));
+    trimDesigns(keep, towers.length * 2 + 40);
   }
 
   /** Siege: hit jolt + dust, cracks/scorch + smoke wisp below half hp, slumped smouldering stump when wrecked. */
@@ -518,7 +536,7 @@ export class TowerRenderer {
     }
     const key = recipeKey(recipe);
     if (!this.ghost || this.ghostKey !== key) {
-      if (this.ghost) this.ghost.root.removeFromParent();
+      if (this.ghost) { this.ghost.root.removeFromParent(); retire(this.oldGhosts, this.ghost); }
       this.ghost = instantiate(designTower(recipe, 1), ghostMaterial(), false);
       this.ghost.root.traverse((o) => { (o as THREE.Mesh).renderOrder = 8; });
       this.ghostKey = key;
