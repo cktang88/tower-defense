@@ -162,7 +162,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 90, 0, 0, 3]], pay: 450, hp: 8 },
       { foes: [['goblin', 120, 0, 0, 5]], pay: 120, hp: 10, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 28 },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 32 },
       { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 37 },
     ],
     hints: [
@@ -182,7 +182,7 @@ export const LEVELS: LevelDef[] = [
     id: 'lean', name: 'Lean Years', line: 'The dead carry no gold, and the last waves are heavy.',
     layout: 4, seed: 7, roads: [1], biome: 'barrows', hearts: 20, gold: 420, depth: 9, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning', 'delivery:cannon'), rack: [ORB, STORM],
     look: [48, -32, 64],
-    waves: [[20, 3], [26, 4.5], [34, 6.5], [44, 9], [56, 11.5], [80, 16]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
+    waves: [[20, 3], [26, 4.5], [34, 6.5], [44, 9], [56, 11.5], [80, 19]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
     hints: [
       { when: 'aim:smelter', text: 'Click open ground, away from the road. It needs no view.' },
       { when: 'use:smelter', wave: 1, text: 'A <b>Smelter</b> costs 180 gold now and pays about 130 after every wave. Build it first: press <kbd>K</kbd>.', at: '[data-act="power"][data-arg="smelter"]' },
@@ -221,7 +221,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['skeleton', 10, 0, 0, 8], ['goblin', 14, 2, 0, 8]], pay: 150, hp: 2 },
       { foes: [['skeleton', 18, 0, 0, 8], ['goblin', 20, 2, 0, 8], ['skeleton', 14, 1, 0, 10]], pay: 170, hp: 1.8, gives: ['militia'] },
-      { foes: [['skeleton', 26, 0, 0, 8], ['goblin', 30, 2, 0, 8], ['skeleton', 20, 1, 0, 14]], pay: 170, hp: 1.5, gives: ['prism'] },
+      { foes: [['skeleton', 26, 0, 0, 8], ['goblin', 30, 2, 0, 8], ['skeleton', 20, 1, 0, 14]], pay: 170, hp: 1.8, gives: ['prism'] },
       { foes: [['orc', 12, 0, 0, 8], ['skeleton', 34, 2, 0, 8], ['skeleton', 28, 1, 0, 16]], pay: 170, hp: 7 },
     ],
     hints: [
