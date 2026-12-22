@@ -22,7 +22,7 @@ import { KIT_WORLD, KIT_BUILD, kitPieceJob, kitArrived } from '../render/structu
 import { designTower } from '../render/structures/design';
 import { markInk, INK } from '../render/post/ink';
 import { preloadArt } from './art';
-import { say, about, type Step } from './loader';
+import { say, about, part, type Step } from './loader';
 
 const ACTS: BiomeId[] = ['barrows', 'frost', 'inferno'];
 /** waves before an act ends when its successor's land is started */
@@ -33,20 +33,26 @@ const KINDS_AHEAD = 4;
 export const worldKey = (seed: number, layout: number, biome: string): string => `${seed}/${layout}/${biome}`;
 
 // ------------------------------------------------------------------ behind the loading screen
+// Several steps share a title: what the player reads changes five times, the bar's shares stay exact.
+const QUARRY = 'Quarrying stone and timber';
+/** shaders the graphics driver may be building at once while more are written */
+const IN_FLIGHT = 24;
+/** whether shaders were built here before: browsers keep them, so a later visit is quicker */
+const visited = { get yes() { try { return !!localStorage.getItem('foundry-visited'); } catch { return false; } }, set() { try { localStorage.setItem('foundry-visited', '1'); } catch { /* told again next time */ } } };
 export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boolean): Step[] {
   return [
-    { id: 'noise', cost: 480, label: 'Mixing the mortar', *run() { let n = 0; for (const g = noiseJob(); !g.next().done;) yield say(++n, 64, 'Stone patterns'); } },
-    { id: 'kit', cost: 500, label: 'Hauling stone and timber', *run() {
+    { id: 'noise', cost: 480, label: QUARRY, *run() { let n = 0; for (const g = noiseJob(); !g.next().done;) yield part(++n, 64, 'Stone patterns'); } },
+    { id: 'kit', cost: 500, label: QUARRY, *run() {
       void rockShapes(); requestGround(app.game.biome);
       const all = KIT_WORLD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
       for (let i = 0; i < all.length; i++) { yield all[i].done; yield say(i + 1, all.length, 'Building pieces'); }
       kitArrived('world');
     } },
-    { id: 'make', cost: 470, label: 'Calling the smiths', *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield say(i + 1, makeRenderers.length, 'Towers, hero and spells'); } } },
+    { id: 'make', cost: 470, label: QUARRY, *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield part(i + 1, makeRenderers.length, 'Towers, hero and spells'); } } },
     ...landSteps(app),
     { id: 'fortress', cost: 2100, label: 'Raising the fortress', *run() {
       let n = 0; const g = fortressJob(app.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
-      let r = g.next(); while (!r.done) { yield say(++n, 92, 'Walls and towers'); r = g.next(); }
+      let r = g.next(); while (!r.done) { yield part(++n, 92, 'Walls and towers'); r = g.next(); }
       app.fortress = r.value;
       markInk(app.fortress.group, INK.structure);
     } },
@@ -72,7 +78,7 @@ function landSteps(app: App): Step[] {
         send = yield about(++n, 285, part);
       }
     } },
-    { id: 'ground', cost: 250, label: 'Laying the ground', *run() {
+    { id: 'ground', cost: 250, label: 'Shaping the land', *run() {
       const t = next.warmables().textures;
       for (let i = 0; i < t.length; i++) { yield next.textureReady(t[i]); app.warmer.upload(t[i]); yield say(i + 1, t.length, 'Ground pictures'); }
       app.showWorld(next);
@@ -91,13 +97,18 @@ function monsterStep(app: App): Step {
 
 function lastSteps(app: App, shaders = 4500): Step[] {
   return [
-    { id: 'shaders', cost: shaders, label: 'Lighting the torches', *run() {
+    { id: 'shaders', cost: shaders, label: 'Painting the world', *run() {
       if (app.quick) return;
+      app.sleeper.frame(false); // before the veil, which works through the same layers
       const restore = veil(app);
       try { app.prime(); app.engine.render(); } finally { restore(); } // an empty frame: the lens itself, and the state the scene is drawn with
       yield;
       const list = app.warmer.pending(app.engine.scene, false);
-      for (let i = 0; i < list.length; i++) { yield app.warmer.warm(list[i]); yield say(i + 1, list.length, 'Materials'); }
+      const text = visited.yes ? 'Preparing materials for your graphics card' : 'Preparing materials for your graphics card. The first visit takes longest';
+      yield part(0, 1, text);
+      yield* writeAll(app, list, IN_FLIGHT, (n) => part(0.8 * n, list.length, text));
+      for (let left = app.warmer.inFlight, most = Math.max(1, left); left; left = app.warmer.inFlight) { yield app.warmer.room(left - 1); yield part(1 - 0.2 * app.warmer.inFlight / most, 1, text); }
+      visited.set();
     } },
     { id: 'gates', cost: 900, label: 'Opening the gates', *run() {
       if (app.quick) return;
@@ -125,7 +136,7 @@ function* unveil(app: App): Generator<unknown, void> {
       app.engine.render();
       const ms = performance.now() - t;
       if (ms > 400) step = was.length; else if (ms < 12) step = Math.min(24, step * 2); else if (ms > 60) step = Math.max(1, step >> 1); // software rendering: stop splitting
-      yield say(i, was.length, 'First light');
+      yield part(i, was.length, 'First light');
     }
   } finally { for (const [o, m] of was) o.layers.mask = m; }
 }
@@ -170,10 +181,14 @@ export function afterTitle(app: App): void {
   preloadArt();
 }
 
-/** shaders of everything that exists but has not been seen: effects, rings, marks. One at a time, never during a fight */
+/** shaders of everything that exists but has not been seen: effects, rings, marks. A few at a time, never during a fight */
 export function warmHidden(app: App): void {
   if (app.quick) return;
-  for (const o of app.warmer.pending()) jobs.add(`shader: ${o.name || o.parent?.name || o.type}`, () => app.warmer.warm(o), { priority: PRI.normal, when: 'calm', lane: 'gpu' });
+  jobs.add('shaders of effects', () => writeAll(app, app.warmer.pending(), 4), { priority: PRI.normal, when: 'calm', lane: 'gpu' });
+}
+/** Write these shaders one after another while the graphics driver builds the last few; `each` is told how many are written. */
+function* writeAll(app: App, list: THREE.Object3D[], ahead: number, each?: (n: number) => unknown): Generator<unknown, void, any> {
+  for (let i = 0; i < list.length; i++) { yield app.warmer.write(list[i]); yield app.warmer.inFlight > ahead ? app.warmer.room(ahead) : undefined; if (each) yield each(i + 1); }
 }
 
 /**

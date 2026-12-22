@@ -11,6 +11,8 @@ export interface Step extends StepDef {
 }
 export interface Report { frac: number; detail?: string }
 export const say = (done: number, of: number, what: string): Report => ({ frac: of > 0 ? done / of : 1, detail: `${what}, ${Math.min(of, Math.round(done))} of ${of}` });
+/** the same for things a player would not count: only what it is */
+export const part = (done: number, of: number, what: string): Report => ({ frac: of > 0 ? Math.min(1, done / of) : 1, detail: what });
 /** progress of work whose length is only known roughly: `n` slices of about `expect`, held below the end until it is over */
 export const about = (n: number, expect: number, detail: string): Report => ({ frac: 0.97 * (1 - Math.exp(-1.6 * n / expect)) / (1 - Math.exp(-1.6)), detail });
 const isReport = (v: unknown): v is Report => !!v && typeof (v as Report).frac === 'number';
@@ -32,14 +34,14 @@ export async function runSteps(steps: readonly Step[], screen: LoadingScreen, ba
   const show = (v: number, detail?: string): void => screen.progress(base + (1 - base) * v, detail);
   const kind = `foundry-load-${steps[0].id}`, last = remembered(kind), took: Record<string, number> = {};
   const p = new Progress(paced(steps, last));
-  let running = true;
+  let running = true, said = '';
   // keep the shared queue moving: no frames are being drawn, and downloads arrive as jobs too
   const pump = (async () => { while (running) { jobs.frame('loading'); await breathe(); } })();
   try {
     for (const s of steps) {
       const t0 = performance.now();
       let slices = 0;
-      screen.say(s.label, '');
+      if (s.label !== said) screen.say((said = s.label), '');
       const job = jobs.add(s.label, function* () {
         const g = s.run();
         let send: unknown;

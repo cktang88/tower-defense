@@ -1,8 +1,10 @@
 // Builds shaders and uploads textures before something is first drawn, one object at a time (perf/scheduler.ts, lane 'gpu').
 // Without it the first frame that shows a new material stalls while its shader is written and compiled.
+// Writing a shader is JavaScript and takes turns; the graphics driver compiles many at once (`write`, `room`).
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import { perf } from '../perf/monitor';
+import { empty } from './sleep';
 
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[]; geometry?: THREE.BufferGeometry; isInstancedMesh?: boolean; isLight?: boolean };
 type R = any; // renderer internals (three 0.186): see passContext
@@ -10,7 +12,9 @@ type R = any; // renderer internals (three 0.186): see passContext
 export class Warmer {
   /** material -> the kinds of geometry it is ready for */
   private ready = new WeakMap<THREE.Material, Set<string>>();
-  constructor(private engine: Engine) {}
+  /** the same, once the shader text exists: drawing it no longer holds up a frame */
+  private written = new WeakMap<THREE.Material, Set<string>>();
+  constructor(private engine: Engine) { this.listen(); }
 
   /** what three keys a shader on: instanced meshes have one each, others share by vertex layout */
   private key(o: Drawn): string {
@@ -19,15 +23,16 @@ export class Warmer {
   }
   private mats(o: Drawn): THREE.Material[] { return !o.material ? [] : Array.isArray(o.material) ? o.material : [o.material]; }
   isReady(o: THREE.Object3D): boolean { return this.mats(o as Drawn).every((m) => this.ready.get(m)?.has(this.key(o as Drawn))); }
-  private mark(o: Drawn): void { for (const m of this.mats(o)) { let s = this.ready.get(m); if (!s) this.ready.set(m, (s = new Set())); s.add(this.key(o)); } }
+  isWritten(o: THREE.Object3D): boolean { return this.mats(o as Drawn).every((m) => this.written.get(m)?.has(this.key(o as Drawn))); }
+  private mark(o: Drawn, on = this.ready): void { for (const m of this.mats(o)) { let s = on.get(m); if (!s) on.set(m, (s = new Set())); s.add(this.key(o)); } }
 
-  /** drawable objects under `root` whose shaders have not been built, one per shader; `hidden` includes invisible ones */
+  /** drawable objects under `root` whose shaders have not been built, one per shader; `hidden` includes invisible ones and empty pools */
   pending(root: THREE.Object3D = this.engine.scene, hidden = true): THREE.Object3D[] {
     const out: THREE.Object3D[] = [], seen = new Set<string>();
     const visit = (q: THREE.Object3D): void => {
       const o = q as Drawn;
       if (!hidden && !o.visible) return;
-      if (o.material && !this.isReady(o)) {
+      if (o.material && !this.isReady(o) && (hidden || !empty(o))) {
         const k = this.mats(o).map((m) => m.uuid).join() + this.key(o);
         if (!seen.has(k)) { seen.add(k); out.push(o); }
       }
@@ -37,37 +42,76 @@ export class Warmer {
     return out;
   }
 
+  /** the state each render target was last really drawn with */
+  private contexts = new WeakMap<object, unknown>();
+  /** where the driver's promises go while one of our shaders is being written */
+  private sink: Promise<unknown>[] | null = null;
+  /** the state `write` wants handed out, or undefined */
+  private forced: unknown = undefined;
+  /** one shader is written at a time: it is all JavaScript, and three's builder is not made for two at once */
+  private turn: Promise<unknown> = Promise.resolve();
+  /** shaders the graphics driver is still working on */
+  private compiling = new Set<Promise<unknown>>();
+
   /**
-   * The post stack draws the scene from inside its own full-screen draw, and three keeps shaders per nesting depth;
-   * compileAsync only knows the top level. So the state the scene is really drawn with is looked up from the first real frame.
+   * Two things three keeps to itself (0.186), looked at from outside:
+   * - The post stack draws the scene from inside its own full-screen draw, and three keeps shaders per nesting depth, but
+   *   compileAsync only knows the top level. So the state a target is really drawn with is remembered from the first real frame.
+   * - compileAsync waits for the driver after every shader. We take those promises, so the next one is written meanwhile.
    */
-  private passContext(): unknown {
-    const pass = this.engine.post?.scenePass, all = (this.engine.renderer as R)._renderContexts?._renderContexts as Record<string, { mrt: unknown }> | undefined;
-    const mrt = pass?.getMRT?.();
-    return mrt && all ? Object.values(all).find((c) => c.mrt === mrt) ?? null : null;
+  private listen(): void {
+    const r = this.engine.renderer as R, ctxs = r._renderContexts, pipes = r._pipelines;
+    if (ctxs?.get) {
+      const get = ctxs.get;
+      ctxs.get = (target: object | null, ...rest: unknown[]) => {
+        if (this.forced) return this.forced;
+        const c = get.call(ctxs, target, ...rest);
+        if (target) this.contexts.set(target, c);
+        return c;
+      };
+    }
+    if (pipes?.getForRender) {
+      const get = pipes.getForRender;
+      pipes.getForRender = (ro: unknown, promises: Promise<unknown>[] | null = null) => get.call(pipes, ro, promises && this.sink ? this.sink : promises);
+    }
   }
 
-  /** Build one object's shaders for the main view. Resolves when they are ready; the page keeps running meanwhile. */
-  async warm(obj: THREE.Object3D): Promise<void> {
-    const o = obj as Drawn, { renderer, scene, camera, post } = this.engine, r = renderer as R;
-    if (this.isReady(o)) return;
+  /** Write one object's shaders for the main view and hand them to the graphics driver, without waiting for it: that is the array's promises. */
+  write(obj: THREE.Object3D): Promise<Promise<unknown>[]> {
+    const o = obj as Drawn;
+    if (this.isReady(o)) return Promise.resolve([]);
     this.mark(o);
-    const vis = o.visible, cull = o.frustumCulled, rt = r.getRenderTarget(), mrt = r.getMRT(), kids = o.children;
-    const ctxs = r._renderContexts, get = ctxs?.get, ctx = this.passContext();
-    let p: Promise<unknown> | undefined;
+    const job = this.turn.then(async () => {
+      const sink: Promise<unknown>[] = [];
+      this.sink = sink;
+      try { await this.compile(o); } finally { this.sink = null; this.mark(o, this.written); }
+      for (const p of sink) { this.compiling.add(p); void p.finally(() => this.compiling.delete(p)); }
+      return sink;
+    });
+    this.turn = job.catch(() => {});
+    return job;
+  }
+  /** Build one object's shaders for the main view. Resolves when they can be drawn; the page keeps running meanwhile. */
+  async warm(obj: THREE.Object3D): Promise<void> { await Promise.all(await this.write(obj)); }
+
+  /** how many the driver is still working on */
+  get inFlight(): number { return this.compiling.size; }
+  /** resolves when at most `n` are left with the driver */
+  async room(n: number): Promise<void> { while (this.compiling.size > n) await Promise.race(this.compiling); }
+
+  private compile(o: Drawn): Promise<unknown> {
+    const { renderer, scene, camera, post } = this.engine, r = renderer as R, pass = post?.scenePass;
+    const vis = o.visible, cull = o.frustumCulled, mask = o.layers.mask, rt = r.getRenderTarget(), mrt = r.getMRT(), kids = o.children;
     try {
       // compileAsync gathers its draw list before it first waits: this state only has to hold until then
-      o.visible = true; o.frustumCulled = false; o.children = [];
-      const pass = post?.scenePass;
-      if (pass) { r.setRenderTarget(pass.renderTarget); r.setMRT(pass.getMRT?.() ?? null); }
-      if (ctx) ctxs.get = () => ctx;
-      p = r.compileAsync(o, camera, scene);
+      o.visible = true; o.frustumCulled = false; o.layers.mask = camera.layers.mask; o.children = [];
+      if (pass) { r.setRenderTarget(pass.renderTarget); r.setMRT(pass.getMRT?.() ?? null); this.forced = this.contexts.get(pass.renderTarget); }
+      return r.compileAsync(o, camera, scene);
     } finally {
-      if (ctx) ctxs.get = get;
+      this.forced = undefined;
       r.setRenderTarget(rt); r.setMRT(mrt);
-      o.visible = vis; o.frustumCulled = cull; o.children = kids;
+      o.visible = vis; o.frustumCulled = cull; o.layers.mask = mask; o.children = kids;
     }
-    await p;
   }
 
   /** send a texture to the graphics card now rather than in the frame that first uses it */

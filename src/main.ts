@@ -14,6 +14,7 @@ import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
 import { Warmer, traceShaders } from './render/warm';
 import { health } from './render/health';
+import { Sleeper } from './render/sleep';
 import { manageKit } from './render/structures/kit';
 import { runSteps as load, stepTimes } from './load/loader';
 import { LoadingScreen } from './load/screen';
@@ -49,7 +50,7 @@ import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
 import { ENEMY_INDEX } from './sim/enemies';
-import { jobs, budgetFor, type Mode } from './perf/scheduler';
+import { jobs, PRI, budgetFor, type Mode } from './perf/scheduler';
 import { perf } from './perf/monitor';
 import { mountPerf } from './perf/readout';
 import { mountRows } from './perf/rows';
@@ -97,6 +98,7 @@ export class App {
   /** the loading screen; it is on the page before any script (index.html, src/boot.ts) */
   screen = window.__screen ?? new LoadingScreen();
   warmer!: Warmer;
+  sleeper!: Sleeper;
   /** the loading screen is up and the world behind it is not ready: nothing is simulated or drawn */
   busy = true;
   /** ?fast=1 (tests, software rendering): shaders are built when first drawn, and a new run loads on the spot */
@@ -116,6 +118,7 @@ export class App {
     this.warmer = new Warmer(this.engine);
     health.usePlainGround = () => this.env?.plainGround();
     health.save = () => { if (this.ui?.state.screen === 'game') this.game.autosave(); };
+    this.sleeper = new Sleeper(this.engine.scene, this.warmer, (o) => jobs.add(`shader: ${o.name || o.parent?.name || o.type}`, () => this.warmer.warm(o), { priority: PRI.now }));
     if (flags.perf) traceShaders(this.engine);
     this.rig = new CameraRig(this.engine.camera);
     // a background world for the main menu: the saved run's, or the next one's
@@ -876,6 +879,7 @@ export class App {
     this.updateInspector(dt);
     // the shadow camera only moves with a redraw of its map: between the two, shadows would slide over the ground
     if (this.quality.frame(this.stepped)) this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
+    this.sleeper.frame(this.settled && !this.quick);
     perf.time('render', () => this.engine.render());
     if (!this.quick) health.frame(this.engine);
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
