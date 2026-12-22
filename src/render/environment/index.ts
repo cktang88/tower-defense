@@ -4,7 +4,7 @@
 // played exists; env.prepareJob() builds the next act's beside it, and setBiome() then swaps them in one frame.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
-import type { BiomeId, MapData } from '../../sim/map';
+import { heightAt, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type Layout } from './layout';
 import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, fillRoadMask } from './terrain';
@@ -151,13 +151,14 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared): Generator
     slot.position.copy(l.position); slot.color.copy(l.color); slot.distance = l.distance; slot.decay = l.decay; slot.intensity = l.intensity;
   });
   updaters.push(() => sky.lights.forEach((slot, i) => { slot.intensity = lamps[i]?.intensity ?? 0; }));
+  updaters.push(() => sky.field.update(engine.scene));
 
   const spawnPortals = portals.positions;
 
   return {
     objects, terrain, spawnPortals,
     setShadowFocus: sky.setShadowFocus,
-    activate() { sky.activate(); place(); },
+    activate() { sky.activate(); place(); sky.field.ground = (x, z) => heightAt(map, x, z); },
     regrow() { props.regrow(); },
     update(dt, t) { for (const u of updaters) u(dt, t); },
     clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },

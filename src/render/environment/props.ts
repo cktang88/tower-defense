@@ -1,5 +1,6 @@
 // Deterministic prop scattering (InstancedMesh per family), road dressing, braziers with a hard
 // point-light budget, additive light pools, flame sprites and wind-swept grass tufts.
+import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
@@ -21,7 +22,7 @@ import { col, envTime, ss, nz, type N } from './tsl';
 
 export interface PropsResult {
   objects: THREE.Object3D[];
-  lights: THREE.PointLight[];
+  lights: Lamp[];
   clearArea(x: number, z: number, r: number): void;
   /** undo every clearArea */
   regrow(): void;
@@ -468,7 +469,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   }
 
   // ---------- real point lights: farthest-point sample the fire spots + lanterns, max 8
-  const lights: THREE.PointLight[] = [];
+  const lights: Lamp[] = [];
   {
     const cand = [...fireSpots.map((p) => ({ p, w: 1 })), ...lanterns.map((p) => ({ p, w: 0.7 }))];
     const chosen: typeof cand = [];
@@ -488,7 +489,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       }
     }
     for (const c of chosen) {
-      const l = new THREE.PointLight(S.torch, 26 * c.w, 16, 1.6);
+      const l = new Lamp(S.torch, 26 * c.w, 16, 1.6);
       l.position.copy(c.p).add(new THREE.Vector3(0, 0.5, 0));
       l.castShadow = false;
       lights.push(l); // a description: the scene's lamp slots (sky.ts) take its place, colour and flicker
@@ -508,7 +509,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     mats.push(mWall);
   }
 
-  const drawCalls = objects.filter((o) => !(o instanceof THREE.PointLight)).length;
+  const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
   const cull = new SceneryCull();
   for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass' }); yield; }

@@ -4,6 +4,7 @@
 // Static masonry is merged into one mesh (shared structure material; banners sway in the vertex shader).
 // Damage is shown with geometry swaps (intact ↔ broken variants per stage: crumbled merlons, a wall
 // breach, a collapsed tower top, a snapped spire), licking fire billboards and noise-textured smoke.
+import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   uniform, float, vec3, mix, sin, positionLocal, mx_noise_float, abs, smoothstep, normalView, positionViewDirection,
@@ -1038,7 +1039,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     heart.add(m);
     rings.push(m);
   }
-  const light = new THREE.PointLight(HEART, 120, 48, 1.6);
+  const light = new Lamp(HEART, 120, 48, 1.6);
   light.position.set(0, PY + 4, 0);
   group.add(light);
 

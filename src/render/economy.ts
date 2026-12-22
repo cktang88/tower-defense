@@ -1,4 +1,5 @@
 // Smelters: squat stone forge-houses with a roaring chimney and a crucible of molten gold.
+import { Lamp } from './lamps';
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import type { World } from '../sim/world';
@@ -59,7 +60,7 @@ function smelterMesh(seed: number): THREE.Group {
   cr.name = 'crucible';
   const pool = add(new THREE.CircleGeometry(0.52, 14), molten, 1.6, 1.21, 2.4); pool.rotation.x = -Math.PI / 2; pool.name = 'pool';
   for (let k = 0; k < 3 + (seed % 3); k++) add(new THREE.BoxGeometry(0.5, 0.18, 0.24), goldBar, -1.8 + (k % 2) * 0.55, 0.6 + Math.floor(k / 2) * 0.19, 2.5, 0.1 * k);
-  const light = new THREE.PointLight(0xff8a2a, 18, 9, 2); light.position.set(-0.6, 1.4, 2.6); g.add(light); light.name = 'glow';
+  const light = new Lamp(0xff8a2a, 18, 9, 2); light.position.set(-0.6, 1.4, 2.6); g.add(light); light.name = 'glow';
   return g;
 }
 
@@ -84,7 +85,7 @@ export class EconomyRenderer {
         this.engine.scene.add(v);
         this.views.set(m.id, v);
       }
-      const glow = v.getObjectByName('glow') as THREE.PointLight;
+      const glow = v.getObjectByName('glow') as Lamp;
       glow.intensity = 14 + Math.sin(time * 7 + m.id) * 3 + Math.sin(time * 13.1) * 2;
     }
     for (const [id, v] of this.views) if (!live.has(id)) { this.engine.scene.remove(v); this.views.delete(id); }

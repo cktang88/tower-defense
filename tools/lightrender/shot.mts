@@ -18,6 +18,7 @@ const TSL = await import('three/tsl');
 const mod = await import(pathToFileURL(path.resolve(modPath)).href);
 const { scene, camera, frames } = await mod.default(THREE, TSL);
 const renderer = new THREE.WebGPURenderer({ canvas: fakeCanvas(W, H), antialias: false });
+(await import('../../src/render/lamps.ts')).useLampField(renderer);
 await renderer.init();
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 // LR_ACES=1: the game's ACES curve, applied at readback. Judge brightness of lit things with it: without it anything

@@ -1,4 +1,5 @@
 // Spawn gates: a ruined gothic arch straddling each road's spawn, with a swirling TSL vortex.
+import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import { float, vec2, vec4, uv, mix, atan, length, sin, pow } from 'three/tsl';
 import type { MapData } from '../../sim/map';
@@ -11,7 +12,7 @@ import { nz, col, envTime, ss, type N } from './tsl';
 export interface PortalParts {
   objects: THREE.Object3D[];
   positions: THREE.Vector3[];
-  lights: THREE.PointLight[];
+  lights: Lamp[];
   stoneGeo: THREE.BufferGeometry;
   dispose(): void;
 }
@@ -23,7 +24,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const stoneHi = hex(S.id === 'inferno' ? 0x54443e : S.id === 'frost' ? 0x8e94a0 : 0x7e786c);
   const rune = scaleRGB(hex(S.portalA), 3.5);
   const positions: THREE.Vector3[] = [];
-  const lights: THREE.PointLight[] = [];
+  const lights: Lamp[] = [];
   // vortex discs, merged
   const vpos: number[] = [], vuv: number[] = [], vidx: number[] = [];
   const R = 3.4, CY = 4.1, HALF = 4.9;
@@ -124,7 +125,7 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
     }
     for (let i = 0; i < SEG; i++) vidx.push(base, base + 1 + i, base + 2 + i);
 
-    const l = new THREE.PointLight(S.portalA, 9, 11, 2);
+    const l = new Lamp(S.portalA, 9, 11, 2);
     l.position.copy(centre).addScaledVector(new THREE.Vector3(dx, 0, dz), 2.5);
     lights.push(l);
   }

@@ -1,5 +1,6 @@
-// Sky dome (gradient + sun + TSL clouds), key/fill/back lights with a map-fitted shadow camera,
+// Sky dome (gradient + sun + TSL clouds), a sun with a map-fitted shadow camera, fill light, the lamp field (../lamps.ts),
 // and a distance + height fog node (low mist pools in valleys and takes the abyss colour in the gorge).
+import { Lamp, LampField, useLampField } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, fog, abs,
@@ -18,8 +19,10 @@ export interface SkyRig {
   setShadowFocus(x: number, z: number, radius: number): void;
   /** light the scene with this sky (several can be built, one is active) */
   activate(): void;
+  /** all lamps of the scene; update it once a frame */
+  field: LampField;
   /** the scene's lamp slots */
-  lights: THREE.PointLight[];
+  lights: Lamp[];
   dispose(): void;
 }
 
@@ -31,7 +34,7 @@ export function sunDirection(S: BiomeStyle): THREE.Vector3 {
 /** Lamp slots in every world: gates and braziers share them, and a slot without a lamp stays dark. */
 export const LAMPS = 8;
 
-interface LightRig { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; back: THREE.DirectionalLight; points: THREE.PointLight[]; fog: Record<'fog' | 'mist' | 'abyssA' | 'abyssB' | 'far' | 'density' | 'gorge' | 'band' | 'abyssK', N> }
+interface LightRig { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; lamps: LampField; points: Lamp[]; fog: Record<'fog' | 'mist' | 'abyssA' | 'abyssB' | 'far' | 'density' | 'gorge' | 'band' | 'abyssK', N> }
 const rigs = new WeakMap<THREE.Scene, LightRig>();
 
 /** The scene's lights and fog, made once. */
@@ -47,9 +50,10 @@ function rigFor(engine: Engine): LightRig {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.18;
   sun.shadow.radius = 4;
-  const hemi = new THREE.HemisphereLight(), back = new THREE.DirectionalLight();
-  const points = Array.from({ length: LAMPS }, () => new THREE.PointLight(0xffffff, 0, 16, 1.6));
-  group.add(sun, sun.target, hemi, back, ...points);
+  const hemi = new THREE.HemisphereLight(), lamps = new LampField();
+  useLampField(engine.renderer);
+  const points = Array.from({ length: LAMPS }, () => new Lamp(0xffffff, 0, 16, 1.6));
+  group.add(sun, sun.target, hemi, lamps, ...points);
   scene.add(group);
   const c = (): N => uniform(new THREE.Color()), f = (): N => uniform(0);
   const U: LightRig['fog'] = { fog: c(), mist: c(), abyssA: c(), abyssB: c(), far: c(), density: f(), gorge: f(), band: f(), abyssK: f() };
@@ -85,7 +89,7 @@ function rigFor(engine: Engine): LightRig {
   }
   const fcol2: N = mix(fcol, U.far, ss(-5, 70, edgeOut).mul(0.75).mul(float(1).sub(ss(-2, -10, py))));
   (scene as any).fogNode = fog(fcol2, total);
-  const rig = { sun, hemi, back, points, fog: U };
+  const rig = { sun, hemi, lamps, points, fog: U };
   rigs.set(scene, rig);
   return rig;
 }
@@ -173,8 +177,8 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const activate = () => {
     sun.color.setHex(S.sunColor); sun.intensity = S.sunIntensity;
     rig.hemi.color.setHex(S.hemiSky); rig.hemi.groundColor.setHex(S.hemiGround); rig.hemi.intensity = S.hemiIntensity;
-    rig.back.color.setHex(S.backColor); rig.back.intensity = S.backIntensity;
-    rig.back.position.set(-sunDir.x * 100, 60, -sunDir.z * 100);
+    rig.lamps.back.value.setHex(S.backColor).multiplyScalar(S.backIntensity);
+    rig.lamps.backDir.value.set(-sunDir.x * 100, 60, -sunDir.z * 100).normalize();
     const U = rig.fog;
     U.fog.value.setHex(S.fogColor); U.mist.value.setHex(S.mistColor); U.abyssA.value.setHex(S.abyssA); U.abyssB.value.setHex(S.abyssB); U.far.value.setHex(S.farShadow);
     U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : 0.62; U.band.value = S.lava ? 0 : 0.42;
@@ -188,7 +192,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
 
   return {
     group, sky: skyMesh, sun, sunDir,
-    setShadowFocus, activate, lights: rig.points,
+    setShadowFocus, activate, lights: rig.points, field: rig.lamps,
     update(camera) {
       skyMesh.position.copy(camera.position);
     },

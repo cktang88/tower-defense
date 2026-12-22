@@ -1,6 +1,7 @@
 // Spell VFX renderer for Cataclysm Foundry. Reads the sim's projectiles / fields / beams / FX events each frame
 // and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
+import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import { effect, type EffectDef, type ElementName } from 'rollshade';
 import { RouteFx } from './routes';
@@ -51,7 +52,7 @@ interface TFlash { active: boolean; x: number; y: number; z: number; s0: number;
 interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean }
 interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
 interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number }
-interface TLight { light: THREE.PointLight; int: number; decay: number }
+interface TLight { light: Lamp; int: number; decay: number }
 
 const WHITE: RGB = [1, 1, 1];
 const BLOOD = hex(0x6a0c0c);
@@ -226,7 +227,7 @@ export class FxRenderer {
     if (engine.fx) engine.fx.feel = false;
     if (!low) {
       for (let i = 0; i < 3; i++) {
-        const l = new THREE.PointLight(0xffffff, 0, 30, 2);
+        const l = new Lamp(0xffffff, 0, 30, 2);
         l.position.set(0, -50, 0);
         this.group.add(l);
         this.lights.push({ light: l, int: 0, decay: 4 });

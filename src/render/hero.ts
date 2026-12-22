@@ -1,5 +1,6 @@
 // The Foundry Golem: a hulking rune-bound stone construct with a molten core.
 // Built procedurally from displaced rock primitives; animated on the CPU (one rig, so it's cheap).
+import { Lamp } from './lamps';
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import type { Hero } from '../sim/hero';
@@ -53,7 +54,7 @@ export class HeroRenderer {
   private runeMat: THREE.MeshStandardMaterial;
   private ring: THREE.Mesh;
   private flag: THREE.Group;
-  private light: THREE.PointLight | null = null;
+  private light: Lamp | null = null;
   private walkPhase = 0;
   private alpha = 1;
   private kitted = false;
@@ -140,7 +141,7 @@ export class HeroRenderer {
     add(this.flag, new THREE.OctahedronGeometry(0.16), this.coreMat, 0, 3.3, 0);
     engine.scene.add(this.flag);
     if (engine.quality !== 'low') {
-      this.light = new THREE.PointLight(0xff7a2a, 6, 9, 2);
+      this.light = new Lamp(0xff7a2a, 6, 9, 2);
       this.light.position.set(0, 3.4, 1.4);
       this.body.add(this.light);
     }
