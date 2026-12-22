@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { FXSystem } from 'rollshade';
 import { flags } from '../flags';
+import { health } from './health';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
 import type { BiomeId, MapData } from '../sim/map';
 
@@ -39,10 +40,10 @@ const MIN_RATIO = 0.7;
 
 export async function createEngine(container: HTMLElement, wanted: string = 'high'): Promise<Engine> {
   // three builds of the picture; the settings menu's finer steps move within them (perf/quality.ts)
-  const quality: Quality = flags.fast ? 'low' : flags.quality === 'low' ? 'low' : wanted === 'ultra' ? 'ultra' : 'high';
+  const quality: Quality = flags.fast || health.lowest ? 'low' : flags.quality === 'low' ? 'low' : wanted === 'ultra' ? 'ultra' : 'high';
   // no multisampling: four samples in every target cost more memory traffic than anything else in the frame, and contact
   // shading cannot read a multisampled depth. Edges are smoothed by the last post pass; Ultra also draws up to 2x2 pixels.
-  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: flags.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: flags.webgl || health.webgl, trackTimestamp: flags.perf, powerPreference: 'high-performance' });
   let scale = 1;
   /** the sharpest picture this build draws: at least one pixel per CSS pixel, unless the window is larger than about 1440p */
   const full = () => {
@@ -58,7 +59,9 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   renderer.shadowMap.enabled = quality !== 'low' && !flags.noshadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
+  health.attach(renderer);
   await renderer.init();
+  health.ready(renderer);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.5, 900);
@@ -79,6 +82,8 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
       post = null;
     }
   }
+
+  if (post) health.usePlainShading = () => { post!.setAO(false); post!.setAO = () => {}; }; // no contact shading, and the settings can't bring it back
 
   const engine: Engine = {
     renderer, scene, camera, fx, post, quality, gpuTimer: flags.perf && renderer.hasFeature('timestamp-query'),

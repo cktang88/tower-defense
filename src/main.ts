@@ -13,6 +13,7 @@ import { createEngine, type Engine } from './render/engine';
 import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
 import { Warmer, traceShaders } from './render/warm';
+import { health } from './render/health';
 import { manageKit } from './render/structures/kit';
 import { runSteps as load, stepTimes } from './load/loader';
 import { LoadingScreen } from './load/screen';
@@ -113,6 +114,8 @@ export class App {
     manageKit();
     this.engine = await createEngine(document.getElementById('app')!, this.wanted);
     this.warmer = new Warmer(this.engine);
+    health.usePlainGround = () => this.env?.plainGround();
+    health.save = () => { if (this.ui?.state.screen === 'game') this.game.autosave(); };
     if (flags.perf) traceShaders(this.engine);
     this.rig = new CameraRig(this.engine.camera);
     // a background world for the main menu: the saved run's, or the next one's
@@ -254,6 +257,7 @@ export class App {
   showWorld(env: EnvironmentHandle) {
     const old = this.env;
     this.env = env;
+    health.again();
     if (!env.group.parent) env.enter();
     old?.leave(env);
     const g = this.game;
@@ -873,6 +877,7 @@ export class App {
     // the shadow camera only moves with a redraw of its map: between the two, shadows would slide over the ground
     if (this.quality.frame(this.stepped)) this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     perf.time('render', () => this.engine.render());
+    if (!this.quick) health.frame(this.engine);
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
     g.blend.end();
     if (++this.frames === 3) {

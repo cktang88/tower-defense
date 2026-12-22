@@ -47,6 +47,8 @@ export interface EnvironmentHandle {
   clearArea(x: number, z: number, r: number): void;
   /** bridge damage, indexed like map.bridges: broken > 0 = collapsed centre span, crack 0..1 = 1 - hp/max */
   setBridgeState(index: number, broken: number, crack: number): void;
+  /** swap the ground for the plain one (render/health.ts) */
+  plainGround(): void;
   /** fit the sun's shadow map to a square of half-size `radius` m around (x, z); call each frame with the
    *  camera rig target (~90 m). Cheap when unchanged; snapped to shadow texels so edges don't crawl. */
   setShadowFocus(x: number, z: number, radius: number): void;
@@ -220,6 +222,12 @@ export function* environmentJob(engine: Engine, map: MapData): Generator<unknown
     update(dt: number, time: number) {
       envTime.value = time;
       cur.update(dt, time);
+    },
+    plainGround() {
+      for (const [b, biome] of [[cur, curBiome], ...(next ? [[next.built, next.biome]] : [])] as [Built, BiomeId][]) {
+        const m = buildTerrainMaterial(BIOMES[biome] || BIOMES.barrows, map.seed);
+        for (const o of b.objects) if (o.name.startsWith('terrain')) (o as THREE.Mesh).material = m;
+      }
     },
     clearArea(x: number, z: number, r: number) {
       cleared.push([x, z, r]);

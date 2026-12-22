@@ -1,0 +1,222 @@
+// Nothing on screen may fail in silence. Browsers report a shader they refuse only on the console, and the object it
+// belonged to is simply not drawn. This listens to all of that, looks once at the picture itself, and steps down:
+//
+//   full ground  ->  plain ground  ->  WebGL2 instead of WebGPU  ->  WebGL2 on the lowest setting  ->  a plain message
+//
+// The two WebGL2 steps need a fresh page. The step that worked is remembered for this browser until the next version of
+// the game. ?safe=0 forgets it, ?safe=1 and ?safe=2 ask for those steps, ?plainground=1 for the plain ground.
+// Everything noticed is in the ?perf=1 report (perf/readout.ts) and in window.health.
+import * as THREE from 'three/webgpu';
+import type { Engine } from './engine';
+
+type R = any; // renderer internals (three 0.186)
+interface Memory { step: number; plain: boolean; build: string; ua: string; why: string }
+const KEY = 'foundry-graphics', LOST = 'foundry-lost';
+/** false: what is seen in the picture is only reported, until it has been checked on real machines */
+const ACT_ON_LOOKS: boolean = false;
+const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+/** a new version of the game has other file names: everything gets another try */
+const build = (): string => (typeof window === 'undefined' ? [] : window.__code ?? []).map((f) => f[0]).join();
+const ua = (): string => (typeof navigator === 'undefined' ? '' : navigator.userAgent);
+
+function recall(): Memory {
+  const fresh = { step: 0, plain: false, build: build(), ua: ua(), why: '' };
+  let m: Memory = fresh;
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Memory | null; if (v && v.build === fresh.build && v.ua === fresh.ua) m = { ...fresh, ...v }; } catch { /* private window */ }
+  if (q.get('safe') !== null) m = { ...fresh, step: Math.max(0, Math.min(2, Number(q.get('safe')) || 0)) };
+  if (q.get('plainground') === '1') m.plain = true;
+  return m;
+}
+const mem = recall();
+const keep = (): void => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* private window: found again next time */ } };
+
+export type Verdict = 'ground' | 'shading' | 'step' | 'message' | 'note';
+/** What to do about a shader the browser refused. `label` is the material's name, `failed` how many different ones did so far. */
+export function verdict(label: string, s: { webgpu: boolean; step: number; plain: boolean; failed: number }): Verdict {
+  const worse: Verdict = s.step < 2 ? 'step' : 'message';
+  if (/terrain/.test(label)) return s.plain ? worse : 'ground';
+  // contact shading: refused, its target stays black and everything lit would be drawn almost black
+  if (/GTAO/i.test(label)) return 'shading';
+  // the full-screen passes: without one of them there is no picture at all
+  if (/RenderPipeline|PostProcessing|RTT|Bloom|FXAA|Output|Scene_?Pass/i.test(label)) return worse;
+  return s.failed >= 4 ? worse : 'note';
+}
+
+class Health {
+  /** everything that went wrong, oldest first */
+  readonly problems: string[] = [];
+  /** what was found when looking at the picture */
+  seen = 'not looked yet';
+  /** plain facts about the browser and graphics card */
+  facts: string[] = [];
+  /** the game's part: put the plain ground in place, save the run before the page is loaded again */
+  usePlainGround: () => void = () => {};
+  save: () => void = () => {};
+  usePlainShading: () => void = () => {};
+  private engine: Engine | null = null;
+  private failed = new Set<string>();
+  /** the material being compiled (WebGL2 names none in its errors) */
+  private current = '';
+  private leaving = false;
+  private looks = 0; private at = 0;
+
+  get webgl(): boolean { return mem.step >= 1; }
+  get lowest(): boolean { return mem.step >= 2; }
+  get plainGround(): boolean { return mem.plain; }
+
+  note(text: string): void {
+    const t = text.replace(/\s+\n/g, '\n').slice(0, 900);
+    if (this.problems.includes(t) || this.problems.length >= 40) return;
+    this.problems.push(t);
+  }
+
+  /** before renderer.init() */
+  attach(renderer: THREE.WebGPURenderer): void {
+    const r = renderer as R;
+    THREE.setConsoleFunction((type: string, message: string, ...rest: unknown[]) => {
+      (console as unknown as Record<string, (...a: unknown[]) => void>)[type]?.(message.startsWith("THREE.") ? message : `THREE.${message}`, ...rest);
+      if (type === 'error') this.heard(String(message), rest);
+    });
+    const fallback = r._getFallback as ((e: unknown) => unknown) | null;
+    if (fallback) r._getFallback = (e: unknown) => { this.note(`WebGPU did not start: ${(e as Error)?.message ?? e}`); return fallback(e); };
+    renderer.onDeviceLost = (info) => {
+      (renderer as R)._isDeviceLost = true;
+      this.note(`The graphics card connection was lost: ${info.message} ${info.reason ?? ''}`);
+      // once is an accident (driver restart, laptop asleep): same again. Twice in ten minutes is not
+      let last = 0; try { last = Number(sessionStorage.getItem(LOST)) || 0; sessionStorage.setItem(LOST, String(Date.now())); } catch { /* ignore */ }
+      if (Date.now() - last < 6e5) this.stepDown('the graphics card connection was lost twice'); else this.reload();
+    };
+    addEventListener('error', (e) => this.note(`Script error: ${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
+    addEventListener('unhandledrejection', (e) => this.note(`Unhandled: ${(e.reason as Error)?.message ?? e.reason}`));
+  }
+
+  /** after renderer.init() */
+  ready(renderer: THREE.WebGPURenderer): void {
+    const b = renderer.backend as R;
+    if (b.isWebGLBackend) {
+      const done = b._completeCompile;
+      if (typeof done === 'function') b._completeCompile = (o: R, p: R) => { this.current = o?.material?.name || o?.material?.type || 'material'; try { return done.call(b, o, p); } finally { this.current = ''; } };
+      const gl = b.gl as WebGL2RenderingContext, dbg = gl.getExtension('WEBGL_debug_renderer_info'), P = (k: number) => gl.getParameter(k);
+      this.facts = [
+        `WebGL2 on ${dbg ? P(dbg.UNMASKED_RENDERER_WEBGL) : P(gl.RENDERER)}`,
+        `Limits: ${P(gl.MAX_TEXTURE_IMAGE_UNITS)} textures per shader, ${P(gl.MAX_FRAGMENT_UNIFORM_VECTORS)} fragment uniforms, ${P(gl.MAX_FRAGMENT_UNIFORM_BLOCKS)} blocks, ${P(gl.MAX_VARYING_VECTORS)} varyings, ${P(gl.MAX_DRAW_BUFFERS)} targets`,
+        `Extensions: ${['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile', 'OES_draw_buffers_indexed'].map((e) => `${e.replace(/^[A-Z]+_/, '')} ${gl.getSupportedExtensions()?.includes(e) ? 'yes' : 'NO'}`).join(', ')}`,
+      ];
+    } else {
+      const d = b.device as R, i = (d as R).adapterInfo ?? {}, L = d.limits as R;
+      this.facts = [
+        `WebGPU on ${[i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'an unnamed card'}${b.compatibilityMode ? ' (compatibility mode)' : ''}, canvas ${(navigator as R).gpu?.getPreferredCanvasFormat?.()}`,
+        `Limits: ${L.maxSampledTexturesPerShaderStage} textures, ${L.maxSamplersPerShaderStage} samplers, ${L.maxUniformBuffersPerShaderStage} uniform buffers, ${L.maxStorageBuffersPerShaderStage} storage, ${L.maxInterStageShaderVariables} varyings, ${L.maxVertexBuffers} vertex buffers, ${L.maxVertexAttributes} attributes, ${L.maxColorAttachmentBytesPerSample} bytes per sample`,
+        `Features: ${[...d.features].join(' ')}`,
+      ];
+    }
+    if (mem.step || mem.plain) this.facts.push(`Stepped down to ${[mem.plain ? 'plain ground' : '', mem.step === 1 ? 'WebGL2' : mem.step === 2 ? 'WebGL2, lowest setting' : ''].filter(Boolean).join(' and ')}${mem.why ? `, because: ${mem.why}` : ' (asked for in the address)'}`);
+  }
+
+  private heard(message: string, rest: unknown[]): void {
+    const text = [message, ...rest.filter((x) => typeof x === 'string')].join(' ');
+    const m = /pipeline creation failed \((?:renderPipeline_|computePipeline_)?(.+?)\):/.exec(text);
+    const label = m ? m[1] : /WebGLProgram: Shader Error/.test(text) ? this.current || 'material' : '';
+    this.note(label && !m ? `${label}: ${text}` : text);
+    if (!label) return;
+    this.failed.add(label.replace(/_\d+$/, ''));
+    this.act(label, `${label}: ${text}`);
+  }
+
+  private act(label: string, why: string): void {
+    switch (verdict(label, { webgpu: !this.webgl, step: mem.step, plain: mem.plain, failed: this.failed.size })) {
+      case 'ground': mem.plain = true; mem.why = why.slice(0, 300); keep(); this.usePlainGround(); break;
+      case 'shading': this.usePlainShading(); break;
+      case 'step': this.stepDown(why); break;
+      case 'message': this.tell('Your browser could not draw this world'); break;
+      case 'note': break;
+    }
+  }
+
+  private stepDown(why: string): void {
+    if (this.leaving) return;
+    if (mem.step >= 2) { this.tell('Your browser could not draw this world'); return; }
+    const webgl = !!(this.engine?.renderer.backend as R)?.isWebGLBackend;
+    mem.step = Math.max(mem.step, webgl ? 1 : 0) + 1; mem.why = why.slice(0, 300);
+    keep(); this.reload();
+  }
+  private reload(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    try { this.save(); } catch { /* the last autosave stands */ }
+    const at = new URL(location.href); at.searchParams.delete('safe'); // the memory decides from here
+    try { if (!localStorage.getItem(KEY)) at.searchParams.set('safe', String(mem.step)); } catch { at.searchParams.set('safe', String(mem.step)); }
+    location.replace(at);
+  }
+
+  /** once a frame, straight after drawing: a few looks at the picture in the first seconds of a world */
+  frame(engine: Engine): void {
+    this.engine = engine;
+    if (this.looks >= 3 || ++this.at < [8, 90, 400][this.looks]) return;
+    this.looks++;
+    void this.look(engine).catch((e) => { this.seen = `could not look: ${(e as Error)?.message ?? e}`; });
+  }
+  /** a new world: look again */
+  again(): void { this.looks = 0; this.at = 0; }
+
+  private bad = 0;
+  private async look(engine: Engine): Promise<void> {
+    const r = engine.renderer as R, canvas = r.domElement as HTMLCanvasElement;
+    // the finished picture. Only valid in the same task as the draw
+    const c = document.createElement('canvas'); c.width = 32; c.height = 18;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(canvas, 0, 0, 32, 18);
+    const px = g.getImageData(0, 0, 32, 18).data;
+    let lo = 255, hi = 0;
+    for (let i = 0; i < px.length; i += 4) { const v = Math.max(px[i], px[i + 1], px[i + 2]); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const blank = hi - lo < 4;
+    // the scene before the lens effects: `mask` holds (actor, lit), so lit and no actor is land, bridges and props
+    let land = -1, broken = 0;
+    const rt = engine.post?.scenePass?.renderTarget as THREE.RenderTarget | undefined, k = rt ? rt.textures.findIndex((t) => t.name === 'mask') : -1;
+    if (rt && k >= 0 && rt.width > 8) {
+      const W = rt.width, H = rt.height, out = Math.max(0, rt.textures.findIndex((t) => t.name === 'output'));
+      let lit = 0, n = 0;
+      const half = (v: number, a: ArrayLike<number>): number => (a instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(v) : a instanceof Uint8Array ? v / 255 : v);
+      for (const y of [0.35, 0.5, 0.65]) { // three rows across the middle of the view
+        const row = Math.floor(H * y), m = await r.readRenderTargetPixelsAsync(rt, 0, row, W, 1, k), o = await r.readRenderTargetPixelsAsync(rt, 0, row, W, 1, out);
+        for (let x = 0; x < W; x += 4) {
+          n++;
+          if (half(m[x * 4 + 1], m) > 0.5 && half(m[x * 4], m) < 0.1) lit++;
+          const v = half(o[x * 4], o) + half(o[x * 4 + 1], o) + half(o[x * 4 + 2], o);
+          if (!Number.isFinite(v)) broken++;
+        }
+      }
+      land = lit / n; broken /= n;
+    }
+    this.seen = `${blank ? 'BLANK picture' : 'picture drawn'}${land >= 0 ? `, land on ${(land * 100).toFixed(0)}% of the middle of the view${land < 0.08 ? ' (MISSING)' : ''}` : ''}${broken > 0.02 ? `, ${(broken * 100).toFixed(0)}% BROKEN colours` : ''}`;
+    const wrong = blank ? 'the picture came out blank' : land >= 0 && land < 0.08 ? 'the ground was not drawn, and the browser gave no error' : broken > 0.3 ? 'most of the picture came out as broken colours' : '';
+    this.bad = wrong ? this.bad + 1 : 0;
+    if (this.bad < 2) return; // one odd frame proves nothing
+    this.bad = 0; this.note(`${wrong} (${this.seen})`);
+    if (!ACT_ON_LOOKS) return;
+    if (!blank && land < 0.08 && !mem.plain) { this.act('terrain', wrong); this.again(); } else if (mem.step >= 2 || engine.quality === 'low') this.tell('Your browser could not draw this world'); else this.stepDown(wrong);
+  }
+
+  report(): string[] {
+    return [...this.facts, `Looked at the picture: ${this.seen}`, this.problems.length ? `Graphics problems (${this.problems.length}):` : 'No graphics problems reported', ...this.problems.map((p) => `  ${p}`)];
+  }
+
+  /** nothing left to try: say so, and hand over what is needed to fix it */
+  tell(title: string): void {
+    if (document.getElementById('nodraw')) return;
+    const el = document.createElement('div'); el.id = 'nodraw';
+    el.style.cssText = 'position:fixed;inset:0;z-index:300;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;background:#070506ee;color:#d8c7a0;font:18px/1.5 Georgia,serif;text-align:center';
+    const h = document.createElement('div'), p = document.createElement('div'), row = document.createElement('div');
+    h.textContent = title; h.style.cssText = 'font-size:26px;color:#f2d27a';
+    p.textContent = 'The game tried every simpler way of drawing it. An up-to-date Chrome, Edge or Safari on a computer with a graphics card should work.'; p.style.maxWidth = '34em';
+    const button = (text: string, f: (b: HTMLButtonElement) => void): void => { const b = document.createElement('button'); b.textContent = text; b.style.cssText = 'margin:0 6px;padding:10px 22px;font:inherit;color:#f2d27a;background:#2a1a10;border:2px solid #8a5a2b;cursor:pointer'; b.onclick = () => f(b); row.append(b); };
+    button('Try again', () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } location.reload(); });
+    button('Copy details', (b) => { void navigator.clipboard?.writeText([navigator.userAgent, ...this.report()].join('\n')).then(() => { b.textContent = 'Copied'; }); });
+    button('Play anyway', () => el.remove());
+    el.append(h, p, row); document.body.appendChild(el);
+  }
+}
+
+export const health = new Health();
+declare global { interface Window { health?: Health } }
+if (typeof window !== 'undefined') window.health = health;

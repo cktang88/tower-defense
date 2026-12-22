@@ -1,5 +1,6 @@
 // Terrain mesh (heightfield + distant mountain skirt) and its procedural TSL ground material.
-import { applyGroundLayers } from '../elements/ground';
+import { applyGroundLayers, plainElements } from '../elements/ground';
+import { health } from '../health';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, hash, vec3, positionWorld, normalLocal, attribute, mix, smoothstep, max, min, exp, abs, pow, sin,
@@ -155,9 +156,29 @@ const SETS: Record<string, { ground: [SetId, number]; dirt: [SetId, number]; roa
 /** start fetching a biome's ground pictures before its material is built */
 export function requestGround(biome: string): void { const { snow, ...rest } = SETS[biome] ?? SETS.barrows; for (const [id, size] of Object.values(rest)) surf(id, size); if (biome !== 'inferno') surf(...snow); }
 
+/** The ground for browsers that refuse the full one (render/health.ts): vertex data, one picture of noise and the element tint. */
+function plainTerrainMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'terrain-plain';
+  const P: N = positionWorld, nrm: N = normalLocal.normalize(), misc: N = attribute('aMisc', 'vec4'), n: N = nz(P.xz, 23, 0.4);
+  const slope: N = float(1).sub(nrm.y), rockAmt: N = ss(0.3, 0.5, slope.add(n.x.sub(0.5).mul(0.3)));
+  let c: N = mix(col(S.grassA), col(S.grassB), ss(0.3, 0.7, n.x)).mul(0.8);
+  c = mix(c, mix(col(S.dirt), col(S.dirtDark), n.w), ss(0.55, 0.8, n.w).mul(0.5));
+  c = mix(c, col(S.snowColor).mul(0.9), ss(0.55, 0.9, nrm.y).mul(S.snow));
+  c = mix(c, mix(col(S.roadDark), S.snow > 0 ? col(0x444b56) : col(S.cobble), n.y.mul(0.5).add(0.25)), ss(3.4, 2.9, misc.y).max(misc.x));
+  c = mix(c, mix(col(S.rockDark), col(S.rock), n.x), rockAmt);
+  c = c.mul(clamp(float(1).sub(misc.z.mul(0.16)), 0.42, 1.12)).mul(mix(float(1), float(0.45), ss(-3, CHASM_FLOOR + 4, P.y)));
+  const E = plainElements(c, nrm.y);
+  m.colorNode = E.color; m.roughnessNode = float(0.9); m.metalnessNode = float(0);
+  m.emissiveNode = E.emissive.add(col(S.wallGlow).mul(ss(-3, CHASM_FLOOR + 1, P.y).pow(2.2)).mul(S.abyssIntensity * 0.45));
+  return m;
+}
+
 /** The ground material. Everything is world-space so there are no UV seams anywhere. */
 export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = []): THREE.MeshStandardNodeMaterial {
+  if (health.plainGround) return plainTerrainMaterial(style);
   const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'terrain';
   const S = style;
   const P: N = positionWorld;
   const xz: N = P.xz;

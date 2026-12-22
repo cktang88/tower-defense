@@ -241,6 +241,16 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
   return { color: R.element(0).xyz, rough: R.element(0).w, emissive: R.element(1).xyz, normal: R.element(2).xyz };
 }
 
+/** the plain ground's version (render/health.ts): each element as a flat tint, so what lies where can still be read */
+export function plainElements(color: N, up: N): { color: N; emissive: N } {
+  const st = positionWorld.xz.add(MAP_HALF).div(MAP_HALF * 2), A: N = texture(texA, st), B: N = texture(texB, st);
+  const on = groundLive.mul(ss(0.35, 0.65, up)).mul(positionWorld.y.greaterThan(CHASM_FLOOR + 8).select(1, 0));
+  const m = (v: N): N => ss(0.15, 0.45, v).mul(on);
+  let c = mix(color, c3(0x2a2420), m(B.x).mul(0.8));
+  c = mix(c, c3(0x5d6a12), m(A.w).mul(0.75)); c = mix(c, c3(0x1c3a4c), m(A.z).mul(0.8)); c = mix(c, c3(0x7cc7e2), m(A.y).mul(0.75)); c = mix(c, c3(0x4a4460), m(B.w).mul(0.5));
+  return { color: c, emissive: vec3(0.9, 0.22, 0.03).mul(m(A.x).mul(0.8)) };
+}
+
 /** Bridge decks: the same layers over a finished stone material, keeping its own bump. */
 export function layElementsOnDeck(m: THREE.MeshStandardNodeMaterial): void {
   const bump: N = m.normalNode ?? normalViewGeometry;
