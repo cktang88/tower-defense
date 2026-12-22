@@ -71,7 +71,7 @@ export function aimLabel(g: Game, a: Aim): string {
     }
     case 'barricade': {
       const r = roadNews(g, a.road);
-      return `Blocks the ${esc(r.name)} road, ${r.foes.toLocaleString('en')} enemies on foot this wave<br>Holds ${g.barricadeHp().toLocaleString('en')} damage`;
+      return `Blocks the ${esc(r.name)} road, ${r.foes.toLocaleString('en')} enemies on foot this wave<br>${{ none: '', turns: 'Sends the horde the other way<br>', last: 'Bars the last open way: they will break through<br>' }[g.world.barsWay(a.x, a.z, a.y)]}Holds ${g.barricadeHp().toLocaleString('en')} damage`;
     }
     case 'post': return `3 spearmen fight inside the ring<br>${g.postHp().toLocaleString('en')} health and ${g.postDmg()} a stab each`;
     case 'hero': return a.note ? `${icon('warning')} ${a.note}` : 'The ring is the reach of its Slam';

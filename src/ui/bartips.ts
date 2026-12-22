@@ -42,7 +42,7 @@ function power(g: Game, id: PowerId): BarTip {
     hero: ['Stands in the road, stops big enemies, and chases whoever slips past.', `${h.element === 'arcane' ? 'Beside a tower, his fists take its element.' : `His fists carry ${ELEMENTS[h.element].name}, from the tower beside him.`}${h.round.saved ? ` Lives saved this round: ${h.round.saved.toLocaleString('en')}.` : ''}`],
     hshatter: ['Throws every enemy around the Golem back up the road, big ones too.', 'Stand him beside a drop and they go over the edge. Cannot hit flyers.'],
     hhold: [`Closes the whole road for ${HOLD_TIME} seconds: nobody on foot gets past the Golem.`, 'Use it to pile enemies up under your towers. Flyers ignore it.'],
-    barricade: ['A wall across a road that enemies must break down.', `Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
+    barricade: ['A wall across a road that enemies must break down.', `${g.map.forks.length ? 'Where the road forks, one way shut sends the horde down the other. ' : ''}Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
     absorb: ['One tower takes another into itself, with its element and its runes.', 'You see what you gain and lose before you pay.'],

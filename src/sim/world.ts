@@ -11,7 +11,7 @@ import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type 
 import { BOULDER_ON } from './components';
 import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
-import { type MapData, type Path, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
+import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type MuzzleSpec } from './muzzles';
@@ -1416,7 +1416,7 @@ export class World implements HordeView {
   /** where a foe on foot stands: its own storey, or nothing (the abyss) where it was pushed over the edge of a deck */
   private footing(i: number, p: Path): number {
     const x = this.eX[i], z = this.eZ[i];
-    if (this.eLvl[i] === 0) return this.groundH(x, z);
+    if (this.eLvl[i] === 0) return this.anyBridgeDown ? this.groundH(x, z) : heightAt(this.map, x, z);
     const o = overAt(this.map, x, z), g = heightAt(this.map, x, z);
     if (o === o) return o;
     const y = p.y[Math.min(this.eSegB[i], p.y.length - 1)];
@@ -1459,12 +1459,14 @@ export class World implements HordeView {
     let bp = -1, bs = 0, bd = 1e9;
     for (let k = 0; k < paths.length; k++) {
       const p = paths[k], cost = k === own ? 0 : 8;
-      for (let s = 0; s < p.length; s += 1.5) {
-        const g = pathSeg(p, s);
-        if (Math.abs(p.y[g] - y) > LEVEL_GAP && (p.lvl[g] !== this.eLvl[i] || p.lvl[g] === 1)) continue;
-        pathPoint(p, s, P);
-        const d = hypot2(P.x - this.eX[i], P.z - this.eZ[i]) + cost + (Math.abs(s - this.eS[i]) > 30 ? 3 : 0);
-        if (d < bd) { bd = d; bp = k; bs = s; }
+      for (let s = 0, g = 0; s < p.length;) {
+        g = pathPointHint(p, s, P, g);
+        const near = hypot2(P.x - this.eX[i], P.z - this.eZ[i]) + cost;
+        if (Math.abs(p.y[g] - y) <= LEVEL_GAP || (p.lvl[g] === this.eLvl[i] && p.lvl[g] !== 1)) {
+          const d = near + (Math.abs(s - this.eS[i]) > 30 ? 3 : 0);
+          if (d < bd) { bd = d; bp = k; bs = s; }
+        }
+        s += 1.5 * Math.max(1, Math.floor((near - bd) / 1.5)); // nothing closer can come sooner than that
       }
     }
     if (bp < 0) return;
@@ -1476,16 +1478,22 @@ export class World implements HordeView {
   // ---- forks ----
   /** per route: 1 while its way round the fork is closed by a barricade, the golem's wall or a fallen bridge */
   shut: Uint8Array;
+  /** does something of radius r at (x, z) stand across this way round the fork? y NaN: whatever the storey */
+  private onWay(f: Fork, k: number, x: number, z: number, y: number, r: number): boolean {
+    const m = this.map, p = m.paths[k], end = k === f.routes[0] ? f.s + f.join : p.length - (m.paths[f.routes[0]].length - f.s - f.join);
+    for (let s = f.s + 6; s < end - 6; s += 1.5) { pathPoint(p, s, this.tmpP); if ((this.tmpP.x - x) ** 2 + (this.tmpP.z - z) ** 2 < r * r && (y !== y || Math.abs(p.y[pathSeg(p, s)] - y) < LEVEL_GAP)) return true; }
+    return false;
+  }
+  /** what a barricade here does to the fork: nothing (it stands on neither way), turn the horde, or close the last way open */
+  barsWay(x: number, z: number, y: number): 'none' | 'turns' | 'last' {
+    for (const f of this.map.forks) for (const k of f.routes) if (this.onWay(f, k, x, z, y, 3)) return f.routes.every((o) => o === k || this.shut[o] === 1) ? 'last' : 'turns';
+    return 'none';
+  }
   private closeRoutes() {
     const m = this.map;
     this.shut.fill(0);
     for (const f of m.forks) for (const k of f.routes) {
-      const p = m.paths[k], end = k === f.routes[0] ? f.s + f.join : p.length - (m.paths[f.routes[0]].length - f.s - f.join);
-      const crosses = (x: number, z: number, y: number, r: number) => {
-        let best = r * r, at = -1;
-        for (let s = f.s + 6; s < end - 6; s += 1.5) { pathPoint(p, s, this.tmpP); const d = (this.tmpP.x - x) ** 2 + (this.tmpP.z - z) ** 2; if (d < best && (y !== y || Math.abs(p.y[pathSeg(p, s)] - y) < LEVEL_GAP)) { best = d; at = s; } }
-        return at >= 0;
-      };
+      const crosses = (x: number, z: number, y: number, r: number) => this.onWay(f, k, x, z, y, r);
       if (this.barricades.some((b) => crosses(b.x, b.z, b.y, 3)) || (this.hero.hold > 0 && this.hero.respawn <= 0 && crosses(this.hero.x, this.hero.z, this.hero.y, HOLD_RADIUS))
         || m.bridges.some((b, n) => this.bridgeDown[n] > 0 && crosses(b.x, b.z, NaN, 3))) this.shut[k] = 1;
     }

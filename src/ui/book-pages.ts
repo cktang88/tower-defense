@@ -254,7 +254,7 @@ export const DEFS: Record<string, Def> = {
     hold: { step: 'slam', says: 'For a moment nobody on foot gets past the Golem.', scene: 'f:orc*2 > i:hero-hold', facts: [['hero-hold', 'H', 'holds'], ['shield', `${HOLD_TIME}s`, 'it lasts'], ['begin', `${HOLD_CD}s`, 'to recover']], see: 'golem' },
   }),
   ...def('powers', 'What you build', {
-    palisade: { first: 'wall|walls|block|fence|barricades', step: 'barricade', says: 'A wall across a road. Enemies must break it down while your towers fire.', scene: 'f:goblin*2 > i:palisade', facts: [['palisade', 'B', 'then click a road'], per(PRICE.barricade), ['palisade', `${MAX_WALLS}`, 'at most']], see: 'militia golem' },
+    palisade: { also: 'Where a road forks, a barricade sends the horde the other way.', first: 'wall|walls|block|fence|barricades', step: 'barricade', says: 'A wall across a road. Enemies must break it down while your towers fire.', scene: 'f:goblin*2 > i:palisade', facts: [['palisade', 'B', 'then click a road'], per(PRICE.barricade), ['palisade', `${MAX_WALLS}`, 'at most']], see: 'fork militia golem' },
     militia: { first: 'soldiers|army|troops', step: 'militia', says: 'Three spearmen hold a spot on the road, and come back after they fall.', scene: 'f:goblin*2 > i:militia', facts: [['militia', 'M', 'then click a road'], per(PRICE.post), ['militia', `${MAX_POSTS}`, 'posts at most']], see: 'palisade golem' },
     smelter: { step: 'smelter', says: 'It costs gold now and pays gold after every wave. Build it early.', scene: 'i:smelter > i:gold', facts: [['smelter', 'K', 'then click open ground'], per(PRICE.smelter), ['smelter', `${MAX_SMELTERS}`, 'at most']], see: 'goldcoin interest' },
   }),

@@ -98,7 +98,7 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
       for (let s = -W + rnd() * 0.5 - (row % 2) * 0.35; s < W - 0.2;) {
         const s0 = Math.max(-W, s), wd = Math.min(W - s0, 0.65 + rnd() * 1.3), odd = rnd();
         const tone = odd < 0.08 ? mixRGB(stoneDark, stone, 0.3) : odd > 0.93 ? mixRGB(trim, stone, 0.3) : mixRGB(stone, trim, rnd() * 0.6);
-        gb.color = sc(scaleRGB(tone, 0.42), 0.42); // trodden dark like the road, between pale parapets: foes stand out on it
+        gb.color = sc(scaleRGB(tone, 0.35), 0.42); // trodden dark like the road, between pale parapets: foes stand out on it
         put(gb, o, s0 + wd / 2, o.y - 0.03 + (rnd() - 0.5) * 0.05, pitch + (rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.04);
         gb.box(wd / 2 - 0.04, 0.07, rl / 2 - 0.04, 0.04, 0.015, rnd);
         s = s0 + wd;
