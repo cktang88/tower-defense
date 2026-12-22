@@ -255,6 +255,8 @@ export class HordeRenderer {
     this.skinned = true;
   }
 
+  /** full meshes whose shadow shader still has to be built, and frames left to show them for */
+  private primed = new Map<InstPool, number>();
   /** has the sculpted model of a type arrived? */
   hasKind(t: number): boolean { return this.skin[t].length > 0; }
   /** a foe is on the field whose model nobody has loaded */
@@ -289,6 +291,8 @@ export class HordeRenderer {
       this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
       if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
       // the zoomed-out picture of it, never during a wave: until then its far mesh is drawn
+      // the first one seen close casts a shadow, and that shader is built in the frame that needs it: do that now
+      if (this.shadows && warm) jobs.add(`shadow shader: ${kind}`, () => { this.primed.set(this.skin[t][0], 6); }, { when: 'calm', priority: PRI.soon });
       jobs.add(`far picture: ${kind}`, () => this.far.bake(this.engine.renderer), { when: 'calm', priority: PRI.soon });
     } catch (e) {
       this.kindJobs.delete(t); this.manifest = null; this.failures.set(t, (this.failures.get(t) ?? 0) + 1); // asked again before the next wave that needs it
@@ -462,7 +466,7 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
+        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (0.82 + 0.36 * this.seed[i]) * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
           // written out here instead of a call with nine numbers: each would be boxed, for every foe, every frame
           const F = this.far.pool.data, f = this.far.pool.count++ * 8;
           F[f] = x; F[f + 1] = y + m.spec.hover; F[f + 2] = z; F[f + 3] = yaw; F[f + 4] = Hh; F[f + 5] = this.far.slot[t] + Math.min(0.98, dissolve); F[f + 6] = an.phase[i]; F[f + 7] = this.seed[i];
@@ -573,6 +577,11 @@ export class HordeRenderer {
     if (an) this.footfalls(an, time);
     this.drawDust(time);
     for (const p of this.bodies) p.commit();
+    for (const [p, left] of this.primed) { // one instance far under the ground, for as many frames as a shadow redraw may take to come round
+      if (p.count === 0 && p.ensure(0)) { p.data.fill(0, 0, p.stride); p.data[1] = -400; p.count = 1; }
+      if (left <= 1) this.primed.delete(p); else this.primed.set(p, left - 1);
+      break; // one kind at a time
+    }
     for (const l of this.skin) for (const p of l) p.commit();
     for (const c of this.closeUps.values()) c?.pool.commit();
     this.far.pool.commit();

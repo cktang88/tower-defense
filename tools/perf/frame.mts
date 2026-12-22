@@ -6,6 +6,7 @@
 //   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
 //   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
 //   WRITES=1     what the last frame sent to the graphics card
+//   STORY=1      what play does to it: 600 foes at once, a boss, 2,000 deaths at once, a zoom from 30 to 200 (use 330 frames)
 //   PIPES=1      names every shader as it is built (after frame 0 each one is a hitch)
 //   DRAWS=1|2    what is drawn at zoom 62, 120 and 200: draw calls and triangles (SHADOWS=1 adds the shadow pass)
 //   ZOOM=200     holds the camera there instead of flying about
@@ -46,6 +47,7 @@ const up = { bytes: 0, calls: 0, tag: '', by: null as Map<string, [number, numbe
 
 const THREE = await import('three/webgpu');
 const { heightAt, FORTRESS } = await import('../../src/sim/map.ts');
+const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
 const { lateGame } = await import('./stage.mts');
 const { HordeRenderer } = await import('../../src/render/horde/index.ts');
 const { TowerRenderer, buildFortress } = await import('../../src/render/structures/index.ts');
@@ -84,6 +86,7 @@ for (const wave of waves) {
   const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType });
   renderer.setRenderTarget(rt);
   const parts = new Map<string, number[]>(), totals: number[] = [], calls: number[] = [], tris: number[] = [], cal: number[] = [];
+  const story: number[][] = [];
   let rec = false, sum = 0;
   const cpu = new Map<string, number>(), clock = () => { const c = (process as any).threadCpuUsage(); return (c.user + c.system) / 1000; };
   const time = (k: string, f: () => void) => {
@@ -92,7 +95,7 @@ for (const wave of waves) {
   };
   const s = new Session(); s.connect();
   let t = 0, cam = 0, acc = 0;
-  const camAt = [0, 0];
+  const camAt = [0, 0]; let camLast = [0, 0];
   /** hold the camera over the thickest part of the crowd */
   const aim = (z: number) => {
     const c = new Map<number, [number, number, number]>(); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { const k = Math.floor(w.eX[i] / 12) * 1000 + Math.floor(w.eZ[i] / 12), q = c.get(k) ?? [0, 0, 0]; q[0]++; q[1] += w.eX[i]; q[2] += w.eZ[i]; c.set(k, q); }
@@ -100,8 +103,9 @@ for (const wave of waves) {
     const x = b[1] / b[0], z0 = b[2] / b[0]; camAt[0] = x; camAt[1] = z0;
     camera.position.set(x, 1 + Math.sin(0.98) * z, z0 + Math.cos(0.98) * z); camera.lookAt(x, 1, z0); camera.updateMatrixWorld();
   };
+  if (process.env.STORY) for (const l of (horde as any).skin) if (l[0]) (horde as any).primed.set(l[0], 6); // as the game does when a kind arrives
   const TGT = map.paths[1].pts, dt = 1 / 60;
-  const WARM = 60;
+  const WARM = process.env.STORY ? 90 : 60;
   for (let f = -WARM; f < FRAMES; f++) {
     if (f === 0) {
       (globalThis as any).gc?.(); await new Promise((r) => setTimeout(r, 20));
@@ -121,6 +125,14 @@ for (const wave of waves) {
     camera.position.set(tx + Math.sin(yaw) * Math.cos(0.98) * dist, 1 + Math.sin(0.98) * dist, tz + Math.cos(yaw) * Math.cos(0.98) * dist);
     camera.lookAt(tx, 1, tz); camera.updateMatrixWorld();
     if (process.env.ZOOM) aim(Number(process.env.ZOOM));
+    if (process.env.STORY) {
+      if (f === 60) for (let i = 0; i < 600; i++) w.spawn(i % 9, i % map.paths.length, 0, w.diff.hp, 2 + (i % 40));
+      if (f === 120) { const b = ENEMY_TYPES.findIndex((d) => d.kind === 'boss'); w.spawn(b, 1, 0, w.diff.hp, map.paths[1].length * 0.5); }
+      if (f === 180) for (let i = 0, n = 0; i < w.eCount && n < 2000; i++) if (w.eAlive[i]) { w.eHp[i] = 1e-3; w.hurt(i, 1e6, 'arcane' as any, 0, false, 0); n++; }
+      if (f < 210) aim(62);
+      else { const u = Math.min(1, (f - 210) / 110), z = 30 + 170 * (u < 0.5 ? 2 * u : 2 - 2 * u); aim(z); }
+    }
+    const levels = process.env.STORY ? (horde as any).level.slice() as Uint8Array : null, seen0 = levels ? (horde as any).animator.lod.slice() : null, camWas = camLast.join(); camLast = [camAt[0], camAt[1]]; const built = pipes.n, c0 = clock();
     time('horde (all foes)', () => { elements.beginFrame(dt, t); horde.update(w, dt, t); });
     time('towers', () => towers.sync(w.towers, dt, t));
     time('hero, walls, militia', () => { hero.update(w.hero, dt, t, false); pal.update(w, t); mil.update(w, t, camera); eco.update(w, t); });
@@ -130,10 +142,20 @@ for (const wave of waves) {
     time('environment', () => { env.update(dt, t); env.setShadowFocus(tx, tz, 80); });
     if (process.env.WRITES && f === FRAMES - 1) { up.by = new Map(); const b = renderer.backend as any, ub = b.updateBinding, ua = b.updateAttribute; b.updateBinding = function (q: any) { up.tag = `uniform ${q.name} ${q.groupNode?.name ?? ''}`; ub.call(this, q); up.tag = ''; }; b.updateAttribute = function (a: any) { up.tag = `vertex data ${a.name || a.data?.name || ''} ${a.count ?? 0}x${a.itemSize ?? a.data?.stride}`; ua.call(this, a); up.tag = ''; }; }
     time('render submission', () => renderer.render(scene, camera));
+    if (rec && levels) {
+      const now = (horde as any).level as Uint8Array; let ch = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && seen0[i] !== 3 && (horde as any).animator.lod[i] !== 3 && now[i] !== levels[i]) ch++;
+      if (ch > 300) console.log(`  frame ${f}: ${ch} change, camera ${camWas === camLast.join() ? 'stayed' : 'moved to another crowd'}`);
+      story.push([f, clock() - c0, pipes.n - built, ch]);
+    }
     if (rec) { totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
     await new Promise((r) => setTimeout(r, 0));
   }
   if (process.env.PROF) fs.writeFileSync(`${process.env.PROF}-${wave}.cpuprofile`, JSON.stringify((await s.post('Profiler.stop')).profile));
+  if (story.length) for (const [name, a, b] of [['zoom jump', 210, 211], ['quiet', 0, 60], ['600 spawned', 60, 75], ['after', 75, 120], ['boss', 120, 135], ['after', 135, 180], ['2,000 die', 180, 195], ['after', 195, 210], ['zoom 30-200-30', 211, 320]] as const) {
+    const q = story.filter((x) => x[0] >= a && x[0] < b); if (!q.length) continue;
+    const ms = q.map((x) => x[1]);
+    console.log(`  ${name.padEnd(16)} cpu p50 ${quant(ms, 0.5).toFixed(1)}  p95 ${quant(ms, 0.95).toFixed(1)}  worst ${Math.max(...ms).toFixed(1)} ms  shaders built ${q.reduce((k, x) => k + x[2], 0)}  foes changing detail in one frame: at most ${Math.max(...q.map((x) => x[3]))}`);
+  }
   const n = FRAMES;
   console.log(`\nWAVE ${wave}: ${w.aliveCount} foes, ${placed} towers, ${w.projectiles.length} projectiles, ${w.fields.length} fields, ${FRAMES} frames, calibration ${quant(cal, 0.5).toFixed(2)} ms`);
   console.log(`  draw calls ${quant(calls, 0.5)} (max ${Math.max(...calls)})  triangles ${(quant(tris, 0.5) / 1e6).toFixed(2)}M  uploads ${(up.bytes / n / 1024).toFixed(0)} KiB/frame in ${(up.calls / n).toFixed(0)} writes  pipelines built mid-run ${pipes.n}  textures ${((renderer.info.memory as any).texturesSize / 1048576 || 0).toFixed(0)} MB (${renderer.info.memory.textures})`);
