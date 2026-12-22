@@ -6,7 +6,7 @@ import { generateMap, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe, SPIN_AVG } from '../src/sim/recipe';
-import { autoAim, toAim, type Recipe, type TargetMode } from '../src/sim/components';
+import { RUNES, autoAim, toAim, type Recipe, type TargetMode } from '../src/sim/components';
 import { explain, partLine } from '../src/ui/forge-explain';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
@@ -141,7 +141,7 @@ test('Bleed runs faster while the foe walks', () => {
 });
 
 test('Catalyst cashes the afflictions in for a burst', () => {
-  const { w, e, t } = dotRun(R({ element: 'arcane', mods: ['serrated', 'catalyst'] }), false, 4);
+  const { w, e, t } = dotRun(R({ element: RUNES.catalyst ? 'fire' : 'arcane', mods: ['serrated', 'catalyst'] }), false, 4);
   assert.ok((t.catalystN ?? 0) >= 4, 'hits were counted');
   assert.ok(w.eBleedN[e] < 10, 'detonation keeps consuming the bleed stacks');
   assert.ok(w.stats.damage > 0);

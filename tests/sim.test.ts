@@ -5,7 +5,7 @@ import { generateMap, canBuild, heightAt, FORTRESS, pathPoint as require_pathPoi
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { planWave, launchWave, adaptResistances, waveCount } from '../src/sim/waves';
-import { ALL_DELIVERIES, type Recipe } from '../src/sim/components';
+import { ALL_DELIVERIES, RUNES, type Recipe } from '../src/sim/components';
 
 function findSpots(world: World, n: number) {
   const spots: { x: number; z: number }[] = [];
@@ -268,7 +268,7 @@ test('resonance crystals amplify neighbouring towers', () => {
   const d0 = a.stats.damage, r0 = a.stats.rate;
   w.placeTower({ ...base, mods: ['resonator'] } as Recipe, 6, 0);
   assert.equal(a.resonance, 1);
-  assert.ok(Math.abs(a.stats.damage - d0 * 1.2) < 1e-6 && Math.abs(a.stats.rate - r0 * 1.1) < 1e-6);
+  assert.ok(Math.abs(a.stats.damage - d0 * (RUNES.resonance ? 1.35 : 1.2)) < 1e-6 && Math.abs(a.stats.rate - r0 * 1.1) < 1e-6);
   const far = w.placeTower(base, 40, 0);
   assert.equal(far.resonance ?? 0, 0);
   w.removeTower(w.towers[1].id);

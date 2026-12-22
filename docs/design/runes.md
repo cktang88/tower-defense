@@ -103,6 +103,20 @@ Only the hottest burn counts, so more shots add nothing to a fire tower. Three i
 - a burn starts at 40% and builds up over five hits: 1.18 to 1.18, 1.10 to 1.12, 1.40 to 1.43
 In a crowd everybody burns all the time already, and new hits come long before a burn ends. So this is unsolved.
 
+## The package: `RUNES2=1`
+One switch for exactly what would go live; in the browser `?runes2=1`. It turns on slots, Volley, Longshot, every rune and element switch of the second round, and six rules that came out of [the search](rune-search.md). The relics (`CENSER`, `PYRE`, `TWINS`, `ECHO`) and `SECOND` stay apart. Each rule also has its own switch.
+
+| Switch | Rule | Why |
+|---|---|---|
+| `RUIN` | Ruin counts burn, poison, chill and freeze. Bleed and Hex Mark no longer count. | the same two runes fed it on every weapon |
+| `JOLT` | A Tesla Coil's first jump stays weak with a Longshot. | the exemption made it 7.8 times a bare one on a boss, now 2.7 |
+| `LINE` | A Rail Slug keeps 92% after each enemy, not 75%. | Gatling in a swarm 1.19 to 2.15 |
+| `AGAIN` | With no other enemy within 6 m, Fracture's pieces hit a heavy one again: +50%. | it did nothing on a boss |
+| `SEEK` | Seeker +35%, not +10%. | swarm: Orb 1.14 to 1.43, Gatling 1.23 to 1.60 |
+| `LONE` | Volley with Seeker: each shot needs its own enemy, so a lone boss takes one. | together they put all three shots on him |
+
+The best sets take about 43% less from a boss than those of today. Swarms are not more varied yet.
+
 ## Builds each weapon should have
 Goals to test against. A star marks sets that a search before the final numbers found to be best or close to it.
 

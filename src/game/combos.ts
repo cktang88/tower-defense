@@ -1,7 +1,7 @@
 // Combinations: the names, the riddles and what a found one says. Which exist and when they happen is not decided here:
 // COMBO_IDS (sim/combos.ts) are counted by the battle itself, EVOLUTIONS (run.ts) are matched against a tower's runes.
 // tests/combos.test.ts makes every one of them happen. A riddle hints at an effect and never names a rune or a tower.
-import type { ElementId, Recipe } from '../sim/components';
+import { RUNES, type ElementId, type Recipe } from '../sim/components';
 import { COMBO_IDS, type ComboCount, type ComboId } from '../sim/combos';
 import { AFFLICT } from '../sim/recipe';
 import { VERB } from '../sim/surface';
@@ -53,8 +53,8 @@ export const COMBO_TEXT: Record<ComboId, ComboText> = {
     facts: [['target', '+25%', 'damage in the air']], halves: ['gravity', 'swords/stone'], see: ['gauss'], words: 'throw air juggle' },
   marked: { name: 'Open Season', brief: 'One tower curses them, and every other tower hits harder.', says: 'An enemy cursed by one tower takes more damage from every other tower and spell.', riddle: 'One points a finger, and everybody hits harder.',
     facts: [['m-hex', `+${pct(AFFLICT.curseAmp)}`, 'damage for each stack'], ['swords', `${AFFLICT.curseMax}`, 'stacks at most']], halves: ['m-hex/arcane', 'swords/stone'], words: 'curse hex mark' },
-  ailing: { name: 'Salt in the Wound', brief: 'The more others have made them suffer, the harder it hits.', says: 'A tower on the path of Ruin hits harder for every ailment other towers have left on its enemy.', riddle: 'Let the others hurt it first, in as many ways as they can.',
-    facts: [['spec', '+35%', 'for each different ailment']], halves: ['poison', 'spec/gold'], see: ['cashin'], words: 'ruin burn poison chill bleed' },
+  ailing: { name: 'Salt in the Wound', brief: 'The more others have made them suffer, the harder it hits.', get says() { return RUNES.ruin ? 'A tower on the path of Ruin hits harder for each burn, poison, chill and freeze other towers have left on its enemy.' : 'A tower on the path of Ruin hits harder for every ailment other towers have left on its enemy.'; }, riddle: 'Let the others hurt it first, in as many ways as they can.',
+    facts: [['spec', '+35%', 'for each different ailment']], halves: ['poison', 'spec/gold'], see: ['cashin'], words: `ruin burn poison chill${RUNES.ruin ? ' freeze' : ' bleed'}` },
   cashin: { name: 'All at Once', brief: 'All the suffering others had in store for it lands at once.', says: 'One tower sets off all the burning, poison and bleeding that other towers have left on an enemy.', riddle: 'Why wait for what it would suffer anyway?',
     facts: [['m-catalyst', `×${AFFLICT.catalystMul}`, 'what was still to come']], halves: ['poison', 'm-catalyst/arcane'], see: ['ailing'], words: 'detonate burn poison bleed' },
   glass: { name: 'Through the Glass', brief: 'A shot bends through the crystal and comes out stronger.', says: 'A tower shoots into a Prism, and the shot leaves it stronger, for where the Prism is looking.', riddle: 'It never fires, and yet it hits.',

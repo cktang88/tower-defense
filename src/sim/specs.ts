@@ -31,7 +31,7 @@ export const SPECS: Spec[] = [
     apply: (s) => { s.range *= 1.35; s.far += 0.03; } },
   { id: 'barrage', tier: 0, name: 'Barrage', icon: '⁂', get blurb() { return `+10% fire rate. Every extra shot at once makes all of them deal ${RUNES.volley ? Math.round(100 * VOLLEY.barrage) : 30}% more damage.`; },
     apply: (s) => { s.rate *= 1.1; s.salvo += RUNES.volley ? VOLLEY.barrage : 0.3; } },
-  { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', blurb: '+10% damage and 20% wider explosions. Hits deal 35% more damage for each burn, poison, chill, freeze, bleed and curse on the enemy.',
+  { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', get blurb() { return RUNES.ruin ? '+10% damage and 20% wider explosions. Hits deal 35% more damage for each burn, poison, chill and freeze on the enemy. Bleed and Curse do not count.' : '+10% damage and 20% wider explosions. Hits deal 35% more damage for each burn, poison, chill, freeze, bleed and curse on the enemy.'; },
     apply: (s) => { s.damage *= 1.1; s.aoe *= 1.2; s.ail += 0.35; } },
   { id: 'tempest', tier: 1, name: 'Squall', icon: '≋', blurb: `+20% fire rate. ${stream(0.8)}`,
     apply: (s) => { s.rate *= 1.2; s.streak += 0.008; } },

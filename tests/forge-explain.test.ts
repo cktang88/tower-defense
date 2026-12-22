@@ -35,7 +35,7 @@ test('sentence and flow carry the compiled numbers', () => {
 });
 
 test('part one-liners measure their numbers from compileRecipe', () => {
-  assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (40% damage)`);
+  assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (40% damage)${RUNES.again ? '; a heavy enemy alone takes +50%' : ''}`);
   assert.equal(partLine('mod', 'overcharge').line, '+80% damage, −29% fire rate');
   assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 4.2→5.9m');
   assert.equal(partTag('mod', 'multishot'), '+2 shots');

@@ -4,9 +4,12 @@
 
 /**
  * Rune changes on trial (docs/design/runes.md). All off in the game; SLOTS=1, VOLLEY=1 and LONGSHOT=1 turn them on, each
- * alone, for tests and balance runs. The texts follow.
+ * alone, for tests and balance runs. The texts follow. RUNES2=1 (in the browser ?runes2=1) turns on the whole package that would go live:
+ * every switch here but those of the relics.
  */
-const trial = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] === '1';
+const only = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] === '1';
+const PACKAGE = only('RUNES2') || (typeof location !== 'undefined' && /[?&]runes2=1/.test(location.search ?? ''));
+const trial = (k: string) => PACKAGE || only(k);
 export const RUNES = { /** five modifier slots at most, not seven */ slots: trial('SLOTS'), /** every shot of a Volley needs its own enemy */ volley: trial('VOLLEY'), /** one enemy takes the full Longshot */ longshot: trial('LONGSHOT'),
   /** the enemies a Conductor's arcs reach take more for a while */ conductor: trial('CONDUCTOR'), /** a Detonator is stronger the more its blast catches */ detonator: trial('DETONATOR'),
   /** a Fracture's pieces make enemies limp */ fracture: trial('FRACTURE'), /** a Ricochet hits harder with every bounce */ ricochet: trial('RICOCHET'),
@@ -16,8 +19,11 @@ export const RUNES = { /** five modifier slots at most, not seven */ slots: tria
   /** a Ramjet's hits gain with the distance from the tower, nothing else */ ramjet: trial('RAMJET'), /** a Catalyst wants several afflictions at once */ catalyst: trial('CATALYST'),
   /** gravity crushes a heavy enemy with the crowd around it */ crush: trial('CRUSH'), /** a Seeker's orb goes for the thick of the crowd */ seeker: trial('SEEKER'),
   /** a Halo on a Focus Lens is a ring of light beside its beam */ halo: trial('HALO'),
-  /** relics and a Keystone. Plague Censer: whoever dies poisoned bursts */ censer: trial('CENSER'), /** Eternal Pyre: fires never go out */ pyre: trial('PYRE'),
-  /** Twin Souls: familiars come in pairs */ twins: trial('TWINS'), /** Echo Chamber: bonus effects hit twice as hard as well */ echo: trial('ECHO') };
+  /** the path of Ruin counts what elements do, not bleeding and Hex Mark */ ruin: trial('RUIN'), /** a Tesla's weak first jump stays weak with a Longshot */ jolt: trial('JOLT'),
+  /** a Rail Slug keeps more of its damage on the way through */ line: trial('LINE'), /** Fracture's pieces hit a lone heavy enemy again */ again: trial('AGAIN'),
+  /** a Seeker hits harder */ seek: trial('SEEK'), /** a Volley with a Seeker: every shot needs its own enemy as well */ lone: trial('LONE'),
+  /** relics and a Keystone. Plague Censer: whoever dies poisoned bursts */ censer: only('CENSER'), /** Eternal Pyre: fires never go out */ pyre: only('PYRE'),
+  /** Twin Souls: familiars come in pairs */ twins: only('TWINS'), /** Echo Chamber: bonus effects hit twice as hard as well */ echo: only('ECHO') };
 
 export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'boulder' | 'spring' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
@@ -99,7 +105,7 @@ export const ELEMENTS: Record<ElementId, Part & { /** what the Field Guide says 
 };
 
 export const MODS: Record<ModId, Part & { slots?: number }> = {
-  split:      { id: 'split',      name: 'Fracture',     icon: '✣', cost: 45, rarity: 0, get blurb() { return RUNES.fracture ? 'On impact the shot splits into 3 smaller copies (40% damage each) that each hit one enemy. An enemy they hit is half as fast for 2s. A second Fracture makes the copies split again.' : 'On impact the shot splits into 3 smaller copies (40% damage each) that each hit one enemy. A second Fracture makes the copies split again.'; } },
+  split:      { id: 'split',      name: 'Fracture',     icon: '✣', cost: 45, rarity: 0, get blurb() { return `On impact the shot splits into 3 smaller copies (40% damage each) that each hit one enemy. ${RUNES.fracture ? 'An enemy they hit is half as fast for 2s. ' : ''}${RUNES.again ? 'With no other enemy near, they hit a heavy one again: +50% damage. ' : ''}A second Fracture makes the copies split again.`; } },
   multishot:  { id: 'multishot',  name: 'Volley',       icon: '⋔', cost: 50, rarity: 0, get blurb() { return RUNES.volley ? '3 shots at once, each at a different enemy, but every shot deals 40% less damage. Beams fork, and the forks never build up.' : '+2 shots at once, in a fan, but every shot deals 30% less damage. Beams fork, and the forks never build up; zaps start on more enemies.'; } },
   pierce:     { id: 'pierce',     name: 'Lance Tip',    icon: '➶', cost: 30, rarity: 0, blurb: 'Runs through +8 enemies, keeping 75% of its damage after each, and ignores half of armour. A kill costs it nothing. Shots that explode pierce only 3. The line behind a beam\'s target takes no build-up.' },
   bounce:     { id: 'bounce',     name: 'Ricochet',     icon: '↯', cost: 35, rarity: 0, get blurb() { return RUNES.ricochet ? 'Bounces to +8 enemies it has not hit yet, up to 14m away, keeping 80% of its damage after each. Shots that explode bounce only 3 times.' : 'Bounces to +8 enemies it has not hit yet, up to 14m away, keeping 75% of its damage after each. Shots that explode bounce only 3 times.'; } },
@@ -107,7 +113,7 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   return:     { id: 'return',     name: 'Boomerang',    icon: '⟲', cost: 35, rarity: 1, blurb: 'Shots fly back to the tower, hitting everything again for 60% damage on the way home.' },
   orbit:      { id: 'orbit',      name: 'Halo',         icon: '◌', cost: 55, rarity: 1, get blurb() { return `Shots circle the tower for 6s, as far out as the target is, and hit every enemy on the ground there again each time round. ${RUNES.halo ? 'A Focus Lens keeps its beam and burns the three nearest enemies within 8m as well.' : 'Beams sweep round and round.'}`; } },
   accelerate: { id: 'accelerate', name: 'Ramjet',       icon: '⇶', cost: 35, rarity: 0, get blurb() { return RUNES.ramjet ? 'The further from the tower a hit lands, the harder it is: nothing extra next to it, +130% damage at the end of its range (Focus Lens: +260%). Shots speed up as they fly.' : 'Shots speed up over time and gain damage with speed. Beams ramp ×4.6 faster, and on to ×7 instead of ×4.'; } },
-  homing:     { id: 'homing',     name: 'Seeker',       icon: '⌁', cost: 30, rarity: 0, get blurb() { return RUNES.seeker ? 'Shots hunt the enemy the tower picked (see Target), then the nearest one left. +10% damage. Orbs land where most enemies are.' : 'Shots hunt the enemy the tower picked (see Target), then the nearest one left. +10% damage.'; } },
+  homing:     { id: 'homing',     name: 'Seeker',       icon: '⌁', cost: 30, rarity: 0, get blurb() { return `Shots hunt the enemy the tower picked (see Target), then the nearest one left. +${RUNES.seek ? 35 : 10}% damage.${RUNES.seeker ? ' Orbs land where most enemies are.' : ''}`; } },
   explosive:  { id: 'explosive',  name: 'Detonator',    icon: '✹', cost: 50, rarity: 0, get blurb() { return RUNES.detonator ? 'Every hit explodes: 35% of it lands on everything within 3m. −15% damage. Does nothing on a Tesla Coil or a Familiar Kiln. Things that already explode explode 40% wider instead, and deal +6% damage for every other enemy the blast catches, up to +50%.' : 'Every hit explodes: 35% of it lands on everything within 3m. Things that already explode explode 40% wider. −15% damage.'; } },
   growing:    { id: 'growing',    name: 'Swell',        icon: '⬤', cost: 45, rarity: 1, blurb: 'Shots, pulses and burning or icy ground grow up to ×2 in size and damage while they last.' },
   overcharge: { id: 'overcharge', name: 'Overcharge',   icon: '⚡', cost: 40, rarity: 0, blurb: '+80% damage, −29% fire rate.' },
@@ -118,8 +124,8 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of full health each).' },
   resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, get blurb() { return RUNES.resonance ? 'Amplifier: every other tower within 14m deals +35% damage and fires +10% faster (a second one adds half as much).' : 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (a second one adds half as much). This tower deals 25% less.'; } },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a small black hole that drags enemies in, then throws them.' },
-  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, get blurb() { return `Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. ${RUNES.longshot ? 'Only one enemy takes the full shot: blasts and jumps deal a fifth of it to the others. ' : ''}The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.`; } },
-  rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, blurb: 'Gatling shots become instant rails that hit every enemy on the line out to full range, keeping 75% of their damage after each. +10% damage, ignores half of armour.' },
+  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, get blurb() { return `Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. ${RUNES.longshot ? 'Only one enemy takes the full shot: blasts and jumps deal 20% of it to the others. ' : ''}The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.`; } },
+  rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, get blurb() { return `Gatling shots become instant rails that hit every enemy on the line out to full range, keeping ${RUNES.line ? 92 : 75}% of their damage after each. +10% damage, ignores half of armour.`; } },
   spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×2 fire rate over 2s (×1.6 on average), −10% damage. Every hit chips armour off for good, down to half of it. Sprays the crowd around the target. 4s at full spin overheats, and it stops for 1s to cool.' },
   serrated:   { id: 'serrated',   name: 'Serrated Edge', icon: '⟆', cost: 40, rarity: 0, blurb: 'Hits cause Bleed: up to 10 stacks, each 8% of its hit per second for 4s. Bleeds 1.5× faster while the enemy walks.' },
   hex:        { id: 'hex',        name: 'Hex Mark',     icon: '⛤', cost: 45, rarity: 1, blurb: 'Hits add Curse stacks (max 10): each makes the enemy take +4% damage from everything for 6s.' },

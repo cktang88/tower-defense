@@ -19,7 +19,7 @@ import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
 import { AIR_TABLE, AIR_WORD, partAir } from '../sim/air';
-import { AFFLICT, CROWD, HARPOON, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
+import { AFFLICT, CROWD, HARPOON, railKeep, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
 import { FAN_SHARE, FOCUS, ATTUNED, MAX_LENSES } from '../sim/refraction';
 import { SIGNATURE_SPECS, SPECS, SPEC_LEVELS } from '../sim/specs';
 import { ELEMENT_WORD, VERB } from '../sim/surface';
@@ -210,7 +210,7 @@ export const DEFS: Record<string, Def> = {
     meteor: { see: 'part:delivery:meteor ab:meteorstorm' },
     shards: { see: 'part:what:shards part:mod:shatter' },
     spin: { says: 'The barrels wind up while it fires, and must cool after a while at full speed.', scene: 'i:m-spinup > f:goblin*2', facts: [['speed', `×${SPIN.max}`, 'fire rate at full spin'], ['warning', s(SPIN.vent), 'to cool']], see: 'part:mod:spinup silent' },
-    rail: { says: 'An instant line that hits every enemy on it, nearest first.', scene: 'i:m-rail > f:goblin*3', facts: [['m-rail', pct(CROWD.keep), 'of the damage goes on to the next']], see: 'part:mod:rail pierce' },
+    rail: { says: 'An instant line that hits every enemy on it, nearest first.', scene: 'i:m-rail > f:goblin*3', facts: [['m-rail', pct(railKeep()), 'of the damage goes on to the next']], see: 'part:mod:rail pierce' },
   }),
   ...def('runes', 'How runes work', {
     rune: { also: 'Click a slot in a tower to change or take out its rune. Undo, beside the slots, takes the last change back.', first: 'rune|undo|where did my rune go|take rune out|fit rune|use rune', says: 'A rune is a part you win and fit into towers. It is never used up: fit it in every tower.', scene: 'i:m-pierce > t:bolt:fire', facts: [['greed', 'I', 'shows your runes']], see: 'satchel modifier forge draft' },

@@ -58,7 +58,7 @@ test('the Boulder Cradle: a crowd weapon like the Siege Orb, and next to nothing
   assert.ok(stone > 0.6 * orb && stone < 1.6 * orb, `${stone.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
   for (const mods of [['longshot', 'accelerate', 'overcharge'], ['longshot', 'hex', 'giant'], ['multishot', 'multishot', 'serrated'], ['longshot', 'longshot', 'return']] as ModId[][]) for (const spec of ['longchute', 'sharpshooter']) {
     const v = perGold(B('boulder', 'arcane', mods, [spec]), 'boss', 27);
-    assert.ok(v < 0.2 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+    assert.ok(v < (RUNES.ramjet ? 0.25 : 0.2) * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`); // Ramjet on trial pays from afar, for a stone as well
   }
 });
 
@@ -106,8 +106,9 @@ test('a crowd that will not die (1500 health): poison grows on it, but is not th
 test('no pair of runes, and no whole set, makes a crowd weapon of the Harpoon Gun', () => {
   const MIX = ['goblin', 'imp', 'orc', 'goblin'] as const, crowd = (b: Build) => (1000 * walk(b, 250, 5, MIX, [3], 20)) / goldOf(b);
   const coil = crowd(B('arc', 'gravity', ['multishot', 'lingering'], ['sharpshooter'])), gatling = crowd(B('bolt', 'gravity', ['multishot', 'chain'], ['sharpshooter'])), best = Math.max(coil, gatling);
+  // the gun does the same with Volley on trial (1532); the Coil it is held against loses a tenth
   const mods = ALL_MODS.filter((m) => !INERT[m]?.harpoon), over: string[] = [];
-  const check = (b: Build) => { const v = crowd(b); if (v > best / 4) over.push(`${b.r.mods.join('+')} ${v.toFixed(0)}`); };
+  const check = (b: Build) => { const v = crowd(b); if (v > best / (RUNES.volley ? 3.6 : 4)) over.push(`${b.r.mods.join('+')} ${v.toFixed(0)}`); };
   for (let a = 0; a < mods.length; a++) for (let c = a; c < mods.length; c++) check(B('harpoon', 'arcane', [mods[a], mods[c]], ['sharpshooter']));
   check({ ...B('harpoon', 'arcane', ['rapid', 'chain', 'multishot', 'pierce', 'split', 'multishot', 'explosive'], ['sharpshooter', 'winch', 'whaler']), level: 10, cores: ['overdrive', 'splinter'] }); // the gun that won a run by itself
   assert.deepEqual(over, [], `more than a quarter of ${best.toFixed(0)}`);

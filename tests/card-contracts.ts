@@ -1,6 +1,6 @@
 // The same as rune-contracts.ts for everything else that is chosen: paths, Keystones, Laws and relics. Each is tried where its text says it helps:
 // on a tower that has what it feeds on, against the enemies it names.
-import type { DeliveryId, ElementId, ModId, TriggerWhat, TriggerWhen } from '../src/sim/components';
+import { RUNES, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../src/sim/components';
 import type { Foe, Gain } from './rune-contracts';
 
 export interface CardContract {
@@ -19,7 +19,7 @@ const CROWD: Foe[] = ['swarm', 'undead'], TOUGH: Foe[] = ['juggernaut', 'boss'],
 export const PATH_CONTRACTS: Record<string, CardContract> = {
   sharpshooter: { promise: 'Reaches further and hits harder from afar.', against: BOTH, d: 'cannon' },
   barrage: { promise: 'Every extra shot at once makes all hit harder.', against: BOTH, mods: ['multishot'] },
-  ruin: { promise: 'Hits harder for every ailment on the enemy.', against: BOTH, mods: ['serrated'] },
+  ruin: { promise: 'Hits harder for every ailment on the enemy.', against: BOTH, ...(RUNES.ruin ? { e: 'poison' as const } : { mods: ['serrated' as const] }) },
   tempest: { promise: 'A quick weapon builds up damage while it fires.', against: BOTH, mods: ['rapid'] },
   apotheosis: { promise: 'Triggers twice as often, harder critical hits.', against: BOTH, e: 'arcane', when: 'hit', what: 'nova' },
   cataclysm: { promise: 'Every 12th shot calls down a meteor.', against: CROWD },

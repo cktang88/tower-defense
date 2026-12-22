@@ -11,7 +11,7 @@ import {
 import { ROLL } from '../sim/boulder';
 import { PLATE, reachOf } from '../sim/spring';
 import { INERT } from '../sim/inert';
-import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
+import { CROWD, HOMEWARD, PIECES, railKeep, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
 import { RUNES } from '../sim/components';
 
 /** what a Resonance Crystal adds to its neighbours' damage, in percent */
@@ -68,7 +68,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   armor:     { name: 'Armour pierce', text: 'Ignores an enemy\'s armour, or half of it.' },
   elite:     { name: 'Elite',     text: 'Champions, juggernauts and bosses.' },
   spin:      { name: 'Spin-up',   text: `Fire rate winds from ×${SPIN.min} to ×${SPIN.max} over ${1 / SPIN.up}s of firing (×${SPIN_AVG.toFixed(1)} on average, which is the number shown). Every hit chips armour off for good, down to half. ${SPIN.heatTime}s at full spin overheats, and it stops for ${SPIN.vent}s to cool.` },
-  rail:      { name: 'Rail',      text: `An instant line to full range: every enemy on it is hit, nearest first, and each one keeps ${Math.round(CROWD.keep * 100)}% of the damage for the next.` },
+  rail:      { name: 'Rail',      text: `An instant line to full range: every enemy on it is hit, nearest first, and each one keeps ${Math.round(railKeep() * 100)}% of the damage for the next.` },
   target:    { name: 'Targeting', text: 'Whom the tower shoots first. Click the tower and press T, or choose Aim under More.' },
 };
 
@@ -195,7 +195,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   if (roll ?? toss) return { line: (roll ?? toss)!, kws: [] };
   if (open) return { line: `Also opens the armour of ${open}; they take little damage`, kws: ['harpoon'] };
   switch (m) {
-    case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
+    case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)${RUNES.again && PIECES.has(d) ? `; a heavy enemy alone takes +${Math.round(TRIAL.again * 100)}%` : ''}`, kws: ['split', 'payload'], num: `×${b.split}` };
     case 'multishot':  return { line: d === 'beam' ? `Forks the beam to +${b.projectiles - a.projectiles} more enemies` : d === 'arc' ? `Zaps +${b.projectiles - a.projectiles} extra enemies at once${b.own > a.own ? `; each zap hits ${pct(b.damage / a.damage - 1)}` : ''}`  : `Fires +${b.projectiles - a.projectiles} extra shots${b.own > a.own ? ', each at a different enemy' : ' in a fan'}; each shot hits ${pct(b.damage / a.damage - 1)}`, kws: [], num: `+${b.projectiles - a.projectiles}` };
     case 'pierce':     if (d === 'summon') return { line: `Familiars bite ${b.pierce - a.pierce} more enemies before they fade, and ignore ${CROWD.lancePierce * 100}% of armour`, kws: [], num: `+${b.pierce - a.pierce}` };
       return { line: `Passes through ${b.pierce - a.pierce} more enemies, keeping ${Math.round(b.keep * 100)}% of its damage after each; ignores ${CROWD.lancePierce * 100}% of armour`, kws: ['pierce'], num: `+${b.pierce - a.pierce}` };
@@ -205,7 +205,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'return':     return { line: `Shots fly back and hit everything again for ${Math.round(HOMEWARD * 100)}% damage`, kws: [] };
     case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : 'Shots circle the tower for 6s, out where its target is', kws: [] };
     case 'accelerate': return { line: RUNES.ramjet && d !== 'boulder' ? 'Hits land harder the further from the tower' : d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' && !RUNES.ramjet ? ['ramp'] : [] };
-    case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +10% damage', kws: ['homing'] };
+    case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +' + (RUNES.seek ? 35 : 10) + '% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
     case 'overcharge': return { line: `${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate`, kws: [], num: pct(b.damage / a.damage - 1) };
@@ -217,7 +217,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'resonator':  return { line: `Towers within 14m: +${tuned()}% damage, +10% fire rate${RUNES.resonance ? '' : '. This one −25%'}`, kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
     case 'longshot':   return { card: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour and finishes the wounded${b.beside < 1 ? '. Only one enemy takes the full shot' : ''}`,
-      line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses; at most ${Math.round(CROWD.giantCap * 100)}% of its own damage again), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health${b.beside < 1 ? `; its blasts and jumps deal ${Math.round(b.beside * 100)}% to everyone but one enemy` : ''}`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+      line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses; at most ${Math.round(CROWD.giantCap * 100)}% of its own damage again), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health${b.beside < 1 ? `; its blasts and jumps deal ${Math.round(b.beside * 100)}% to all enemies but one` : ''}`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
     case 'rail':       return { line: `Bolts become instant rails through every enemy in line, keeping ${Math.round(b.keep * 100)}% of their damage after each; ${pct(b.damage / a.damage - 1)} damage, ignores ${Math.round(b.armorPierce * 100)}% of armour`, kws: ['rail'] };
     case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips away up to half of armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };

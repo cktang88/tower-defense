@@ -17,7 +17,7 @@ const { compileRecipe } = await import('../src/sim/recipe');
 const { pathPoint } = await import('../src/sim/map');
 const { speak, FOUND_MS } = await import('../src/ui/voice');
 import type { ComboId } from '../src/sim/combos';
-import type { Recipe } from '../src/sim/components';
+import { RUNES, type Recipe } from '../src/sim/components';
 type G = InstanceType<typeof Game>;
 
 const R = (delivery: string, element: string, mods: string[] = []) => ({ delivery, element, mods, when: 'none', what: 'nova' }) as Recipe;
@@ -37,7 +37,7 @@ const SET: Record<ComboId, { t: Recipe[]; foe?: 'goblin' | 'imp' | 'orc'; wall?:
   midair: { t: [R('cannon', 'gravity'), R('bolt', 'arcane')] },
   marked: { t: [R('bolt', 'arcane', ['hex']), R('bolt', 'fire')], foe: 'orc' },
   ailing: { t: [R('bolt', 'poison'), R('cannon', 'arcane')], ruin: true, foe: 'orc' },
-  cashin: { t: [R('bolt', 'poison'), R('bolt', 'arcane', ['catalyst'])], foe: 'orc' },
+  cashin: { t: [R('bolt', 'poison'), R('bolt', RUNES.catalyst ? 'fire' : 'arcane', ['catalyst'])], foe: 'orc' },
   glass: { t: [R('bolt', 'fire'), R('prism', 'frost')] },
   tune: { t: [R('bolt', 'fire', ['resonator']), R('bolt', 'arcane')] },
 };

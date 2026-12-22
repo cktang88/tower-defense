@@ -8,7 +8,7 @@ import { MODS, ELEMENTS } from '../src/sim/components';
 import { CORES } from '../src/sim/cores';
 import { planWave } from '../src/sim/waves';
 import { Game } from '../src/game/game';
-import { AFFLICT, CROWD, SPIN } from '../src/sim/recipe';
+import { AFFLICT, CROWD, SPIN, railKeep } from '../src/sim/recipe';
 import './css-stub.mjs';
 
 const { rewardCardHTML } = await import('../src/ui/reward');
@@ -125,7 +125,7 @@ describe('hover texts say what the sim does', () => {
     has('curse', p(AFFLICT.curseAmp), AFFLICT.curseMax, AFFLICT.curseTime);
     has('detonate', AFFLICT.catalystMul, p(AFFLICT.catalystCurse), AFFLICT.catalystR);
     has('spin', SPIN.min, SPIN.max, SPIN.vent, SPIN.heatTime);
-    has('rail', p(CROWD.keep)); has('split', p(CROWD.fragment));
+    has('rail', p(railKeep())); has('split', p(CROWD.fragment));
   });
   it('a card and its hover text never give two numbers for one thing', () => {
     for (const [mod, term] of [['serrated', 'bleed'], ['hex', 'curse'], ['rail', 'rail'], ['split', 'split'], ['spinup', 'spin']] as const) {

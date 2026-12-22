@@ -1411,7 +1411,7 @@ export class World implements HordeView {
     const t = this.towerById(id);
     if (!t || t.stats.ram <= 0 || (dot && t.recipe.delivery !== 'beam')) return 1;
     const q = Math.min(1, hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / this.effectiveRange(t));
-    return 1 + t.stats.ram * q * q;
+    return 1 + t.stats.ram * (this.relics.kineticBattery ? 2 : 1) * q * q;
   }
   /** Seeker on trial: whoever within reach of `i` has the most others around it */
   private thick(i: number, r: number): number {
@@ -1599,7 +1599,7 @@ export class World implements HordeView {
     const L = this.led;
     if (this.eBurn[i] > 0 && L.burnBy[i] !== by) return L.burnBy[i];
     if (this.ePoisonT[i] > 0 && L.venomBy[i] !== by) return L.venomBy[i];
-    if (this.eBleedT[i] > 0 && L.bleedBy[i] !== by) return L.bleedBy[i];
+    if (!RUNES.ruin && this.eBleedT[i] > 0 && L.bleedBy[i] !== by) return L.bleedBy[i];
     if (this.eChill[i] > 0.5 && L.chillBy[i] !== by) return L.chillBy[i];
     return -1;
   }
@@ -1641,7 +1641,7 @@ export class World implements HordeView {
   /** how many afflictions a foe carries */
   afflictions(i: number) {
     return (this.eBurn[i] > 0 ? 1 : 0) + (this.ePoisonT[i] > 0 ? 1 : 0) + (this.eChill[i] > 0.5 ? 1 : 0) + (this.eFrozen[i] > 0 ? 1 : 0)
-      + (this.eBleedT[i] > 0 ? 1 : 0) + (this.eCurseT[i] > 0 ? 1 : 0) + (this.eVuln[i] > 0 ? 1 : 0);
+      + (RUNES.ruin ? 0 : (this.eBleedT[i] > 0 ? 1 : 0) + (this.eCurseT[i] > 0 ? 1 : 0) + (this.eVuln[i] > 0 ? 1 : 0));
   }
 
   /** inspector bookkeeping for one landed hit (no gameplay effect) */
@@ -3044,6 +3044,8 @@ export class World implements HordeView {
    */
   /** Plague Censer on trial: a dead enemy's own burst is not the tower's output, so the crowd limit does not count it; for the next hurt() only */
   private bursting = false;
+  /** the only one the last blast caught, or -1 */
+  private sole = -1;
   private spread(t: Tower, amount: number): number {
     const own = t.force ?? 0;
     if (own <= 0) return 1;
@@ -3139,7 +3141,7 @@ export class World implements HordeView {
   }
 
   private volley(t: Tower, x: number, y: number, z: number, target: number, gen: number, dmgMul: number, mates: readonly number[] = NO_HITS, alone = false) {
-    if (RUNES.seeker && t.stats.homing > 0 && t.stats.lobbed && gen === 0 && target >= 0 && !t.stats.orbit) target = this.thick(target, t.stats.aoe);
+    if (RUNES.seeker && t.stats.homing > 0 && t.stats.lobbed && gen === 0 && target >= 0 && !t.stats.orbit && !alone) target = this.thick(target, t.stats.aoe);
     const s = t.stats;
     for (const j of mates) this.volley(t, x, y, z, j, gen, dmgMul * s.beside, NO_HITS, true); // Longshot: the full shot is for one enemy, not one each
     const ty = this.hitY(target);
@@ -3512,6 +3514,7 @@ export class World implements HordeView {
     // Detonator on a bolt or a familiar: the foe it strikes takes the hit, everything round it a share of it
     const sting = idx >= 0 && (t.recipe.delivery === 'bolt' || t.recipe.delivery === 'summon' || t.recipe.delivery === 'harpoon');
     const splash = t.stats.stick ? HARPOON.splash : CROWD.splash;
+    let lone = idx; // who the pieces of a Fracture may come back to
     if (p.aoe > 0) {
       const e2 = p.element2;
       const both = e2 !== undefined && el !== e2;
@@ -3519,6 +3522,7 @@ export class World implements HordeView {
       if (p.kind === 'orb') this.siege = (p.gen === 0 ? 1 : SIEGE.fragment) * (1 + 0.1 * Math.max(0, p.knock - 2));
       const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), sting ? d * splash : d, el, t.id, p.gen, p.knock, crit, both);
       this.struck = -1;
+      if (!sting) lone = this.sole;
       if (sting && this.eAlive[idx]) { this.share = this.pack * this.lift; this.hurt(idx, d * (1 - splash), el, t.id, crit, p.gen); }
       if (both) for (const j of hits) this.applyStatus(j, e2, d * 0.5, this.led.row(t.id));
       // Conductor / Storm on a blast: the arc leaps on from the foe at the heart of the burst
@@ -3535,6 +3539,7 @@ export class World implements HordeView {
     if (p.lingering > 0) this.addField(fieldKindFor(el), el, x, Math.max(floorAt(this.map, x, z, y), y - 1), z, 2.8 + p.aoe * 0.3, p.lingering, t.id);
     // FRACTURE: split into smaller copies of itself (recursive)
     if (p.split > 0 && p.splitDepth > 0 && p.gen < 7) {
+      if (p.gen === 0) this.again(t, lone, p.aoe > 0 && !sting ? d * packed(1) : d, el);
       const n = p.split;
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2 + this.rnd() * 0.8;
@@ -3583,6 +3588,12 @@ export class World implements HordeView {
     c.pierce = t.stats.beside < 1 ? p.pierce - 1 : 6; c.prey = p.prey; c.preyHp = p.preyHp; c.dupe = -1;
   }
 
+  /** Fracture on trial: with nobody else near, its pieces hit the heavy enemy they broke on again */
+  private again(t: Tower, i: number, dmg: number, el: ElementId) {
+    if (!RUNES.again || i < 0 || !this.eAlive[i] || ENEMY_TYPES[this.eType[i]].mass < 8 || this.nearestExcept(this.eX[i], this.hitY(i), this.eZ[i], 6, null, 0, i) >= 0) return;
+    this.hurt(i, dmg * TRIAL.again, el, t.id, false, 1);
+  }
+
   private directHit(t: Tower, idx: number, dmg: number, gen: number, fx: number, fy: number, fz: number, crit = this.rnd() < t.stats.crit, element: ElementId = t.recipe.element, chain = t.stats.chain) {
     if (!this.eAlive[idx]) return;
     const d = crit && dmg === t.stats.damage ? dmg * critOf(t.stats) : dmg;
@@ -3604,7 +3615,7 @@ export class World implements HordeView {
   /** a Tesla's zap: the first enemy feels a third of it, and the force builds as it jumps on (chainFrom) */
   private zapHit(t: Tower, idx: number, dmg: number, fx: number, fy: number, fz: number, crit: boolean, element: ElementId, chain: number) {
     const x = this.eX[idx], y = this.hitY(idx), z = this.eZ[idx], stood = this.eAlive[idx];
-    this.directHit(t, idx, dmg * (t.stats.beside < 1 ? 1 : TESLA.first), 0, fx, fy, fz, crit, element, 0);
+    this.directHit(t, idx, dmg * (t.stats.beside < 1 && !RUNES.jolt ? 1 : TESLA.first), 0, fx, fy, fz, crit, element, 0);
     if (stood && chain > 0) this.chainFrom(t, x, y, z, idx, chain, dmg * t.stats.chainFalloff, element, 0);
   }
 
@@ -3714,6 +3725,7 @@ export class World implements HordeView {
       const a = this.rnd() * Math.PI * 2;
       this.pending.push({ x: x + Math.cos(a) * radius * 0.8, z: z + Math.sin(a) * radius * 0.8, t: 0.25, damage: dmg * 0.6, radius: radius * 0.8, element, towerId, gen: gen + 1 });
     }
+    this.sole = hits.length === 1 ? hits[0] : -1;
     if (!keepHits) { this.dropQuery(); return NO_HITS; }
     return hits;
   }
@@ -3930,6 +3942,7 @@ export class World implements HordeView {
       }
       if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, gen, -1);
     }
+    if (t.stats.split > 0 && gen === 0 && hits.length === 1) this.again(t, hits[0], dmg, t.recipe.element);
     if (t.stats.split > 0 && gen < 3) this.ringShards(x, y, z, t.stats.split * 2 * t.stats.splitDepth, dmg * CROWD.fragment, t.recipe.element, t.id, gen + 1, true);
     this.dropQuery();
   }
@@ -4091,6 +4104,7 @@ export class World implements HordeView {
       }
       this.spareBoss = !!m.share;
       this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
+      if (t && t.stats.split > 0 && m.gen === 0 && !m.share) this.again(t, this.sole, dmg * packed(1), m.element);
       this.spareBoss = false;
       if (t && t.stats.chain > 0 && m.gen < 4) {
         const from = this.nearestExcept(m.x, y, m.z, Math.max(1.5, m.radius), null, 0);

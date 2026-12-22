@@ -1,6 +1,7 @@
 // Rune changes on trial (docs/design/runes.md): what each switch does, and that nothing changes while it is off.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { World } from '../src/sim/world';
 import { generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
@@ -62,6 +63,10 @@ test('Detonator, Mitosis and Ricochet do more to a crowd with their switch on', 
     assert.ok(now > 1.05 * off, `${m} on ${d}: ${off.toFixed(0)} -> ${now.toFixed(0)}`);
   }
 });
+
+const on3 = <T>(k: keyof typeof RUNES, f: () => T): T => { let v: T; on(k, () => { v = f(); }); return v!; };
+/** with Longshot on trial, for what only shows there */
+const on2 = <T>(f: () => T) => on3('longshot', f);
 
 /** one enemy a tower has hit until it is marked, and the world it stands in */
 function marked(r: Recipe, armour = 0, n = 5) {
@@ -151,7 +156,7 @@ test('Conductor: two towers mark no more than one', () => {
   on('conductor', () => { const w = marked(R('cannon', ['chain']), 0, 1); w.charge(0, 0.25); w.charge(0, 0.25); assert.equal(w.eChargeBy[0], 0.25); });
 });
 
-const TRIED = ['halo', 'ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
+const TRIED = ['ruin', 'jolt', 'line', 'again', 'seek', 'lone', 'halo', 'ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
 test('Switches off: no weapon carries a trace of them', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) for (const m of ['multishot', 'longshot'] as ModId[]) if (!INERT[m]?.[d]) {
     const s = compileRecipe(R(d, [m]), 5);
@@ -188,4 +193,46 @@ test('Echo Chamber: a bonus effect hits twice as hard as without it, the main sh
   const r: Recipe = { ...R('bolt', []), when: 'hit' }, make = () => { const w = marked(r, 0, 1), t = w.towers[0]; t.cores = ['echo']; w.recompile(t); w.triggerBudget = 9; let got = 0; w.explode = (...a: any[]) => { got = a[4]; }; w.fireTrigger(t, 0, 0, 0, 0, -1); return got; };
   const [off, now] = both('echo', make);
   assert.ok(Math.abs(now / off - 2 / 0.8) < 0.01, `${off} ${now}`);
+});
+
+test('RUNES2 turns on the whole package and nothing of the relics', () => {
+  const env: NodeJS.ProcessEnv = { ...process.env, RUNES2: '1' }; for (const k of ['CENSER', 'PYRE', 'TWINS', 'ECHO']) delete env[k];
+  const on = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/sim/components.ts').then((m) => console.log(JSON.stringify((m.RUNES ?? m.default.RUNES))))"], { env, encoding: 'utf8' }));
+  assert.deepEqual(Object.keys(on).filter((k) => !on[k]), ['censer', 'pyre', 'twins', 'echo']);
+});
+
+test('Ruin counts burn, poison, chill and freeze; bleed and Hex Mark no longer', () => {
+  const w = marked(R('bolt', []), 0, 1); w.eBleedT[0] = w.eCurseT[0] = w.eBurn[0] = w.ePoisonT[0] = w.eFrozen[0] = 1; w.eChill[0] = 2;
+  assert.deepEqual(both('ruin', () => w.afflictions(0)), [6, 4]);
+});
+
+test('A Longshot no longer makes the first jump of a Tesla Coil a full one', () => {
+  const r = R('arc', ['longshot']), [off, now] = on2(() => both('jolt', () => sum(losses(r, 1, 30)))), [p0, p1] = on2(() => both('jolt', () => compileRecipe(r, 5).dpsSingle));
+  assert.ok(now < 0.45 * off, `${off} ${now}`); assert.ok(Math.abs(p1 / p0 - 0.35) < 0.01, `${p0} ${p1}`);
+});
+
+test('Rail Slug keeps 92% after each enemy', () => {
+  assert.deepEqual(both('line', () => compileRecipe(R('bolt', ['rail']), 5).keep), [0.75, 0.92]);
+  assert.equal(on3('line', () => compileRecipe(R('bolt', ['pierce']), 5).keep), 0.75);
+});
+
+test('Seeker: +35% damage', () => {
+  const [off, now] = both('seek', () => compileRecipe(R('bolt', ['homing']), 5).damage); assert.ok(Math.abs(now / off - 1.35 / 1.1) < 1e-6);
+});
+
+test('Volley with Seeker: a lone boss takes one shot of the three, and in a crowd each shot has its own enemy', () => {
+  on('volley', () => { for (const d of ['bolt', 'cannon'] as DeliveryId[]) {
+    const [off, now] = both('lone', () => sum(losses(R(d, ['homing', 'multishot']), 1, 30)));
+    assert.ok(now < 0.45 * off, `${d}: ${off.toFixed(0)} ${now.toFixed(0)}`);
+    on('lone', () => { const w = marked(R(d, ['homing', 'multishot']), 0, 5); for (let j = 0; j < 200 && !w.projectiles.length; j++) { w.tick(1 / 30); w.drain(); }
+      const aimed = w.projectiles.map((p: any) => p.target); assert.equal(aimed.length, 3, d); assert.equal(new Set(aimed).size, 3, `${d}: ${aimed}`); });
+  } });
+});
+
+test('Fracture: its pieces hit a lone heavy enemy again, not a small one and not in company', () => {
+  for (const d of ['bolt', 'cannon', 'nova', 'mine', 'summon', 'meteor'] as DeliveryId[]) {
+    const [off, now] = both('again', () => sum(losses(R(d, ['split']), 1, 30))); assert.ok(now > 1.3 * off && now < 1.65 * off, `${d}: ${off.toFixed(0)} ${now.toFixed(0)}`);
+  }
+  on('again', () => { const w = marked(R('bolt', ['split']), 0, 2), hp = w.eHp[0]; w.rebuildGrid(); w.again(w.towers[0], 0, 100, 'fire'); assert.equal(w.eHp[0], hp, 'company');
+    const v = marked(R('bolt', ['split']), 0, 0), i = v.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 90); v.rebuildGrid(); const g = v.eHp[i]; v.again(v.towers[0], i, 1, 'fire'); assert.equal(v.eHp[i], g, 'small'); });
 });
