@@ -13,6 +13,7 @@
 .cp-pin.locked .coin { background: radial-gradient(circle at 38% 30%, #8b8a86, #55534f 50%, #2b2a28); box-shadow: 0 0 0 3px #191816, 0 0 0 5px #7a7770, 0 0 0 7px #191816, 0 6px 10px #0008; }
 .cp-pin.locked .coin b { color: #f1ece0; text-shadow: 0 1px 2px #000; }
 .cp-pin .coin u { position: absolute; right: -11px; bottom: -7px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #191816; box-shadow: 0 0 0 1px #a39e92; } .cp-pin .coin u .gi { width: 18px; height: 18px; }
+.cp-pin > span { position: relative; z-index: 1; } /* the name lies on the light round a chosen pin, not under it */
 .cp-pin.locked > span { color: #e6e1d6; box-shadow: 0 0 0 1px #8a857a; }
 .cp > h1 small { display: block; margin-top: 2px; font: 700 18px 'Alegreya Sans', sans-serif; letter-spacing: 0; text-align: center; color: #fff3d6; }
 .cp-teach { margin: 5px 0 2px; font-size: 19px; font-weight: 800; line-height: 1.2; color: #2f5210; }

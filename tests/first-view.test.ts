@@ -39,6 +39,16 @@ test('in every opening battle the first wave falls where the player looks', () =
   for (const l of LEVELS) { const r = fallsInView(l.id); assert.ok(r.n > 0 && r.share >= 0.8, `${l.id}: ${Math.round(r.share * 100)}% of ${r.n} fall in view`); }
 });
 
+test('no glowing spot of an opening battle hides under the wave ribbon, the hint below it or the towers on the left', () => {
+  for (const l of LEVELS) {
+    const g = new Game(); enrol(g.meta, false); g.newRun(1, { level: l.id }); const cam = view(g.map, l.look!), v = new THREE.Vector3();
+    for (const [x, z] of [...(l.sites ?? []), ...l.hints.flatMap((h) => (h.spot ? [h.spot] : []))]) {
+      v.set(x, heightAt(g.map, x, z), z).project(cam); const px = (v.x + 1) * 640, py = (1 - v.y) * 360;
+      assert.ok(py > 178 || py > 0 && Math.abs(px - 640) > 180 && px > 200, `${l.id}: ${x},${z} at ${px.toFixed()},${py.toFixed()}`);
+    }
+  }
+});
+
 test('the first siege starts out over the road its first wave takes: from the last bend to where the towers beside it reach', () => {
   for (let layout = 0; layout < 8; layout++) {
     const g = new Game(); enrol(g.meta, false); g.newRun(3, { layout }); const at = firstView(g); if (!at) continue;

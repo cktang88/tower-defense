@@ -83,12 +83,13 @@ export function previewRecipe(g: Game, r: Recipe, key: string | null): Recipe | 
  *  have can hit them. What goes well together, or hits hardest, is for the player to find out, so it is never told */
 export function suggest(g: Game, r: Recipe, tab: ForgeTab): Map<string, string> {
   const cats: [PartCat, readonly string[]][] = tab === 'target' ? [] : tab === 'trigger' ? [['when', ALL_WHEN], ['what', ALL_WHAT]] : [[tab, tab === 'delivery' ? ALL_DELIVERIES : tab === 'element' ? ALL_ELEMENTS : ALL_MODS]];
-  const flyers = tab === 'delivery' && !!g.run.plan?.lanes?.some((l) => l.fliers > 0) && !g.world.towers.some((t) => recipeAir(t.recipe).level === 'yes');
+  const flyers = tab === 'delivery' && !!g.run.plan?.lanes?.some((l) => l.fliers > 0) && !g.world.towers.some((t) => recipeAir(t.recipe).level === 'yes')
+    && ALL_DELIVERIES.some((d) => g.run.unlocked.has(partKey('delivery', d)) && partAir('delivery', d, r)?.level !== 'yes'); // a mark on every card says nothing
   const out = new Map<string, string>();
   for (const [cat, ids] of cats) for (const id of ids) {
     const key = partKey(cat, id); if (!g.run.unlocked.has(key)) continue;
     if (g.unseen.has(key) || g.fresh === key) out.set(key, 'New');
-    else if (flyers && r.delivery !== id && partAir('delivery', id, r)?.level === 'yes') out.set(key, 'Hits flyers');
+    else if (flyers && partAir('delivery', id, r)?.level === 'yes') out.set(key, 'Hits flyers');
   }
   return out;
 }

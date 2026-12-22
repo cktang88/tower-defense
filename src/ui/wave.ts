@@ -31,7 +31,7 @@ export function waveSentence(g: Game, plan: WavePlan): string {
 const answers = (g: Game, plan: WavePlan, l: WavePlan['lanes'][number]) => answersTo(plan, l, (e) => g.run.unlocked.has(partKey('element', e)) && !g.run.banned.includes(partKey('element', e)));
 function gearLine(g: Game, plan: WavePlan, l: WavePlan['lanes'][number], tag: 'small' | 'div' = 'small'): string {
   const { element: el, count } = l.equipped!, use = answers(g, plan, l);
-  return `<${tag} class="gearwarn" data-tip="kw:trait:${el}">${icon(`e-${el}`)}<span>${count.toLocaleString('en')} in ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Find another element.'}</span></${tag}>`;
+  return `<${tag} class="gearwarn" data-tip="kw:trait:${el}">${icon(`e-${el}`)}<span>${count.toLocaleString('en')} × ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Find another element.'}</span></${tag}>`;
 }
 /** a kind that comes in force within two waves, and how its last ones fared: facts only, the answer is the player's to find */
 export function gatherLine(g: Game, plan: WavePlan): string {

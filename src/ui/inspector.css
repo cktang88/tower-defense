@@ -26,9 +26,7 @@
 .insp-title.boss h2 { color: #ffb09a; text-shadow: 0 0 12px #ff3a1a88, 0 1px 2px #000; }
 .insp-epithet { font-family: 'IM Fell English', serif; font-style: italic; font-size: 15px; color: #c9b896; margin: 1px 0 4px; line-height: 1.15; }
 .insp-epithet .aff { font-family: 'Cinzel'; font-style: normal; font-size: 13px; letter-spacing: 0.06em; color: #f2c14e; }
-.insp-x { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; padding: 0; background: none; border: none; z-index: 3; }
-.insp-x .gi { width: 22px; height: 22px; }
-.insp-x:hover { filter: brightness(1.4); }
+.insp-x { position: absolute !important; top: 6px; right: 6px; z-index: 3; } /* the same iron button as on the tower's panel */
 .insp-hp { position: relative; height: 22px; margin: 2px 0 3px; }
 .insp-hp > div { background-image: var(--bar-blood); }
 .insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 14px/14px 'Alegreya Sans'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
@@ -42,7 +40,7 @@
 
 /* ---- body ---- */
 .insp-body { margin-top: -8px; padding: 0 2px; border-width: 18px; border-image-width: 18px; max-height: calc(100cqh - 500px); min-height: 200px; display: flex; flex-direction: column; }
-.insp-vitals { position: absolute; right: 20px; top: 38px; display: flex; flex-direction: column; gap: 3px; z-index: 2; font-family: 'Cinzel'; font-size: 15px; }
+.insp-vitals { position: absolute; right: 14px; top: 48px; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 4px 9px; background: #0d0b0ad9; border-radius: 5px; /* bright trees and snow stand behind these numbers */ z-index: 2; font-family: 'Cinzel'; font-size: 15px; }
 .insp-vitals span { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
 .insp-vitals .gi { width: 22px; height: 22px; flex: none; order: 2; filter: drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000); }
 .insp-vitals b { font-weight: 700; color: #ffe9b8; text-shadow: 0 1px 0 #000, 0 0 4px #000, 0 0 8px #000; }
@@ -128,7 +126,7 @@
 @container ui (max-height: 760px) {
   .insp-wrap { top: 50px; }
   .insp-portrait { height: 164px; }
-  .insp-vitals { top: 32px; gap: 0; }
+  .insp-vitals { top: 46px; gap: 0; padding-block: 2px; }
   .insp-body { max-height: 278px; }
 }
 

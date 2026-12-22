@@ -141,3 +141,10 @@ test('a new weapon keeps no path and no Keystone of the old one, and Undo brings
   assert.deepEqual([b.cores, g.run.cores[fire.id]], [[], 1]); assert.ok(Math.abs(b.stats.damage - f.next!.damage) < 1e-9, 'the card already said so');
   assert.ok(F.undoFit(g, u)); assert.deepEqual([b.cores, g.run.cores[fire.id]], [[fire.id], 0]);
 });
+
+test('a rune that trades one strong shot for several weak ones says so: the number of shots stands beside the damage', async () => {
+  await import('./css-stub.mjs'); const { changes } = await import('../src/ui/runes');
+  const { g, t } = withTower(); g.run.unlocked.add('mod:multishot');
+  const say = changes(g, t, F.fitRune(g, t, 'mod:multishot')); assert.match(say[0], /^Damage \d+(\.\d)? → \d+(\.\d)? ×3$/, say.join());
+  assert.ok(!changes(g, t, F.fitRune(g, t, 'mod:rapid')).join().includes('×'), 'one shot needs no count');
+});

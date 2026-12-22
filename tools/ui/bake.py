@@ -633,7 +633,8 @@ def bake_orbs():
     inside = np.clip((1 - q) * r / 1.5, 0, 1)
     spec = np.clip(n @ HALF, 0, 1) ** 60 * 1.2
     y, x = np.mgrid[0:S, 0:S].astype(np.float32)
-    arc = np.exp(-((np.sqrt((x - S * 0.42) ** 2 + (y - S * 0.46) ** 2) - S * 0.36) / (S * 0.025)) ** 2) * (y < S * 0.42) * (x < S * 0.62) * 0.55
+    turn = np.cos(np.arctan2(S * 0.46 - y, x - S * 0.42) - math.radians(118))  # 1 in the middle of the streak: it fades out both ways, no cut ends
+    arc = np.exp(-((np.sqrt((x - S * 0.42) ** 2 + (y - S * 0.46) ** 2) - S * 0.36) / (S * 0.025)) ** 2) * np.clip((turn - 0.5) / 0.4, 0, 1) ** 2 * 0.55
     fres = np.clip(q, 0, 1) ** 3 * 0.35
     bounce = np.exp(-(((x - S * 0.62) / (S * 0.18)) ** 2 + ((y - S * 0.84) / (S * 0.06)) ** 2)) * 0.25
     ga = np.clip(spec + arc + fres + bounce, 0, 1) * inside

@@ -240,7 +240,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'drop', name: 'The Drop', line: 'Too tough to shoot. But they all cross one bridge.', teaches: 'Let the ground do the work',
     layout: 7, seed: 7, roads: [1], biome: 'barrows', sites: [[-8, 0], [8, 34], [-10, -4]], hearts: 20, gold: 420, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
-    look: [0, 20, 78],
+    look: [0, 12, 94],
     waves: [
       { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
       { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 31, gives: ['singularity'], mana: 140 },
@@ -259,7 +259,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'warlord', name: 'The Warlord', line: 'He walks slowly, and one step through the gate is the end. Everything you have, at once.', teaches: 'Beat a Warlord with all you have learnt',
     layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'frost', 'harpoon', 'prism'], parts: P('delivery:cannon', 'delivery:prism', 'delivery:harpoon', 'element:lightning', 'element:frost'), rack: [ORB, STORM, RIME, T('harpoon', 'fire'), PRISM, BOLT],
-    look: [4, -30, 77],
+    look: [3, -37, 90],
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 6 },

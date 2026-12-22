@@ -29,7 +29,9 @@ export interface RewardCard {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 /** the numbers are what a player compares, so they are set larger than the words round them */
-const numbers = (html: string) => html.replace(/(^|\s|\()([+−×-]?\d[\d.,]*(?:%|m\b|s\b|×)?)/g, '$1<em>$2</em>');
+const numbers = (html: string) => html.replace(/(^|\s|\(|>)([+−×-]?\d[\d.,]*(?:%|m\b|s\b|×)?)/g, '$1<em>$2</em>');
+/** what a gift takes away stands in the colour of a price */
+const losses = (html: string) => html.replace(/−\d+(?:\.\d+)?% (?:fire rate|damage|range)/g, '<span class="rw-loss">$&</span>');
 const gi = (n: string) => `<i class="gi gi-${n}"></i>`;
 
 export function rewardCardHTML(c: RewardCard, i: number): string {
@@ -45,7 +47,7 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
       <h3 class="rw-name ${c.name.length > 17 ? 'long' : ''}">${esc(c.name)}</h3>
       <div class="rw-body ${short ? 'short' : ''}">
         <div class="rw-type">${gloss(esc(c.type), { seen })}</div>
-        <div class="rw-gain">${gi('level')}<span>${gloss(numbers(esc(c.gain)), { seen })}</span></div>
+        <div class="rw-gain">${gi('level')}<span>${gloss(numbers(losses(esc(c.gain))), { seen })}</span></div>
         ${c.price ? `<div class="rw-price">${gi('warning')}<span>${gloss(numbers(esc(c.price)), { seen })}</span></div>` : ''}
         ${gloss(c.extra ?? '', { seen })}${chips}
         ${c.also ? `<div class="rw-also" data-tip="${esc(c.also.tip)}">And also: ${c.also.ico}<b>${esc(c.also.name)}</b></div>` : ''}

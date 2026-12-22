@@ -34,7 +34,7 @@ import { WordTips } from './gloss-tip';
 import { forgeTip, gloss, glossed } from './glossary';
 import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
-import { partLine, rateText, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
+import { partLine, rateText, inertReason, whenInertReason, KEYWORDS, together } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { roadName } from '../sim/map';
@@ -156,7 +156,7 @@ export class UI {
       return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
     }
     const reach = this.game.world.effectiveRange(t) / t.stats.range || 1;
-    const tries = (sp: { id: string }) => { const c = this.game.world.withPath(t, sp.id); return ` data-try="${c.damage},${c.rate},${c.range * reach}"`; };
+    const tries = (sp: { id: string }) => { const c = this.game.world.withPath(t, sp.id); return ` data-try="${c.damage * together(t.recipe.delivery, c)},${c.rate},${c.range * reach}"`; };
     return `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery).map((sp) =>
       `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(sp.blurb)}</small></button>`).join('')}</div>`;
   }
@@ -349,7 +349,7 @@ export class UI {
           ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
           <div class="tp-head"><span class="art f-${t.recipe.element}" title="${t.level >= 10 ? 'Level 10, the top' : `Level ${t.level}. ${Math.floor(t.xp)} of ${need} experience to the next one. Kills earn it.`}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span>${xp}</span>
             ${prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
-            ${bar('Damage', '#ff8a4a', (x) => x.damage, BAR[0], fmt(s.damage))}
+            ${bar('Damage', '#ff8a4a', (x) => x.damage * together(t.recipe.delivery, x), BAR[0], fmt(s.damage) + (together(t.recipe.delivery, s) > 1 ? ` <small title="Shots at once">×${together(t.recipe.delivery, s)}</small>` : ''))}
             ${bar('Fire rate', '#6fd6ff', (x) => x.rate, BAR[1], rateText(s.rate))}
             ${bar('Range', '#9bea72', (x) => (x.range * reach) / s.range, BAR[2], `${reach.toFixed(0)} m`)}
             ${heat >= 1 ? `<span>Heat</span><i class="${heat > 80 ? 'hot' : ''}" style="--v:${(heat / 100).toFixed(2)};--bc:#ff6a3a" title="At 100% it overheats and stops"></i><b>${Math.round(heat)}%</b>` : ''}</div>`}</div>
@@ -485,7 +485,7 @@ export class UI {
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
           <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
         ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Ten short battles that show one tool each, all open">${icon('road-ember')} The road <small>${roadSoFar(m)}</small></button>`}
-        ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
+        ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${new Date(daily.key).toLocaleDateString('en', { day: 'numeric', month: 'long', timeZone: 'UTC' })}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
         <button class="btn" data-act="book">${icon('codex')} Field Guide</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
@@ -851,6 +851,12 @@ export class UI {
     if (!el || this.els.tip.classList.contains('hidden') || (el.isConnected && el.getClientRects().length)) return;
     const n = document.elementFromPoint(this.mx, this.my)?.closest<HTMLElement>('[data-tip]') ?? null;
     this.tipFor(n, this.mx, this.my);
+  }
+  /** T: the next aim, and the panel opens far enough to say which (a Boulder Cradle shows its way there anyway) */
+  turnAim(): void {
+    const t = this.state.selected === null ? undefined : this.game.world.towerById(this.state.selected); if (!t || t.recipe.delivery === 'prism' || t.recipe.delivery === 'nova') return;
+    if (t.recipe.delivery !== 'boulder') this.more = true;
+    this.game.cycleTarget(t.id);
   }
   private tipWait = 0;
   /** an explanation is on screen: what is in hand does not lie under it as well */

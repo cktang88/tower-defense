@@ -22,7 +22,7 @@ export interface Fit {
   /** damage a second after / before, and the same counting every foe a shot reaches */
   dps: number; reach: number;
   /** damage a hit, attacks a second and range with it in, for the panel's bars */
-  next?: { damage: number; rate: number; range: number };
+  next?: { damage: number; rate: number; range: number; projectiles: number };
   /** why it cannot go in; empty when it can */
   why: string;
   /** a full tower gives up this modifier for it */
@@ -48,7 +48,7 @@ export const price = (g: Game, t: Tower, to: Recipe) => ({ cost: g.reforgePrice(
 
 function weigh(g: Game, t: Tower, key: string, r: Recipe, out: ModId | null = null): Fit {
   const s = tryOn(g, t, r), a = power(t.recipe, t.stats), b = power(r, s), evo = evolutionOf(r);
-  return { key, recipe: r, ...price(g, t, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, next: { damage: s.damage, rate: s.rate, range: s.range * (g.world.effectiveRange(t) / t.stats.range || 1) }, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
+  return { key, recipe: r, ...price(g, t, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, next: { damage: s.damage, projectiles: s.projectiles, rate: s.rate, range: s.range * (g.world.effectiveRange(t) / t.stats.range || 1) }, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
 }
 const no = (key: string, why: string): Fit => ({ key, recipe: null, cost: 0, back: 0, dps: 1, reach: 1, why, out: null, evolution: null });
 /** more damage first; between equals, more foes hit; what does nothing or cannot go in, last */

@@ -8,7 +8,7 @@ import { MODS, ELEMENTS } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { partInfo } from '../game/run';
 import { applyFit, canUndo, fitPrices, fitRune, surchargeLine, optionsFor, slotsOf, takeOut, towersFor, undoFit, usersOf, type Fit, type Slot, type Undo } from '../game/fitting';
-import { partTag } from './forge-explain';
+import { partTag, together } from './forge-explain';
 import { partTile } from './art';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -32,11 +32,13 @@ const num = (v: number) => (v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 10 ? St
 /** what changes, as numbers and never as a verdict: "Damage 13 → 18" */
 export function changes(g: Game, t: Tower, f: Fit): string[] {
   if (!f.next || t.recipe.delivery === 'prism') return [];
-  return ([['Damage', t.stats.damage, f.next.damage, ''], ['Fire rate', t.stats.rate, f.next.rate, '/s'], ['Range', g.world.effectiveRange(t), f.next.range, ' m']] as const)
-    .filter(([, a, b, u]) => num(a) + u !== num(b) + u).map(([n, a, b, u]) => `${n} ${num(a)} → ${num(b)}${u}`);
+  const d = t.recipe.delivery, n0 = together(d, t.stats), n1 = together(d, f.next), hit = (v: number, n: number) => num(v) + (n > 1 ? ` ×${n}` : ''); // weaker shots, but more of them: both numbers or it looks like a loss
+  const was = hit(t.stats.damage, n0), will = hit(f.next.damage, n1), first = was === will ? [] : [`Damage ${was} → ${will}`];
+  return first.concat(([['Fire rate', t.stats.rate, f.next.rate, '/s'], ['Range', g.world.effectiveRange(t), f.next.range, ' m']] as const)
+    .filter(([, a, b, u]) => num(a) + u !== num(b) + u).map(([n, a, b, u]) => `${n} ${num(a)} → ${num(b)}${u}`));
 }
 /** for ui.ts: the bars show this while the pointer rests on it */
-const tryAttr = (f: Fit) => (f.next ? ` data-try="${f.next.damage},${f.next.rate},${f.next.range}"` : '');
+const tryAttr = (f: Fit, t: Tower) => (f.next ? ` data-try="${f.next.damage * together(t.recipe.delivery, f.next)},${f.next.rate},${f.next.range}"` : '');
 /** one number: what you pay, or in green what comes back */
 const priceHTML = (g: Game, f: Fit) => { const n = f.cost - f.back, no = g.world.gold < n;
   return f.key.startsWith('core:') || !n ? '<span class="pr">free</span>' : `<span class="pr ${no ? 'no' : n < 0 ? 'gain' : ''}" ${no ? 'title="Not enough gold"' : ''}>${no ? icon('lock') : ''}${coin(n < 0 ? `+${-n}` : n)}</span>`; };
@@ -63,9 +65,9 @@ export function pickerHTML(g: Game, t: Tower): string | null {
   const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a modifier';
   const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
   const say = (f: Fit) => { const k = coreOf(f.key); if (k) return `${k.blurb} ${k.price}`; const [c, id] = f.key.split(':'); return `${partTag(c, id, t.recipe.delivery)}${c === 'what' && t.recipe.when === 'none' && f.recipe ? `, ${partInfo(`when:${f.recipe.when}`)!.name.toLowerCase()}` : ''}`; };
-  const row = (f: Fit) => `<button class="pk" data-act="fitin" data-arg="${slot}|${f.key}"${tryAttr(f)} data-tip="${coreOf(f.key) ? `ks:${f.key.slice(5)}` : `part:${f.key}`}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
+  const row = (f: Fit) => `<button class="pk" data-act="fitin" data-arg="${slot}|${f.key}"${tryAttr(f, t)} data-tip="${coreOf(f.key) ? `ks:${f.key.slice(5)}` : `part:${f.key}`}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
   return `<div class="pk-head"><b>Choose ${what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Back</button></div>
-    ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none"${tryAttr(out)}><span class="art f-stone">${icon('close')}</span><span><b>Take it out</b><small>You keep it for other towers.</small></span>${priceHTML(g, out)}</button>` : ''}
+    ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none"${tryAttr(out, t)}><span class="art f-stone">${icon('close')}</span><span><b>Take it out</b><small>You keep it for other towers.</small></span>${priceHTML(g, out)}</button>` : ''}
     ${line ? `<p class="pk-note">${line}</p>` : ''}${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
     ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to place. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}`;
 }

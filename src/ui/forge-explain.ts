@@ -538,7 +538,7 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     const x = DELIVERIES[id as DeliveryId];
     return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', boulder: 'Rolls over crowds', spring: 'Throws crowds far', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
-  if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
+  if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds guns', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];
   if (cat === 'what') return ({ recast: 'Shoot again', nova: '4m blast', singularity: 'Black hole', meteor: 'Meteor ×2', chain: 'Arc 5 enemies', shards: '8 shards' } as Record<TriggerWhat, string>)[id as TriggerWhat];
   const m = id as ModId;
@@ -573,3 +573,6 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'catalyst': return `${b.catalystEvery}th hit: burst`;
   }
 }
+
+/** shots that leave together, as the panels count them: a pulse is always one */
+export const together = (d: DeliveryId, s: { projectiles: number }): number => (d === 'nova' || d === 'prism' ? 1 : Math.max(1, s.projectiles));

@@ -26,7 +26,7 @@ type Tip = (ico: string, name: string, rar: number, type: string, body: string, 
 /** against the wave before: up, down or about the same */
 function change(now: number, was: number | undefined): string {
   if (was === undefined) return '<span class="ts-ch">new</span>';
-  if (was <= 0) return `<span class="ts-ch">${now > 0 ? '▲' : '–'}</span>`;
+  if (was <= 0) return now > 0 ? '<span class="ts-ch up">▲ from 0</span>' : '<span class="ts-ch">–</span>';
   const d = now / was - 1;
   return Math.abs(d) < 0.05 ? '<span class="ts-ch">same</span>' : `<span class="ts-ch ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${d > 9.99 ? '×' + Math.round(now / was) : Math.round(Math.abs(d) * 100) + '%'}</span>`;
 }
@@ -148,7 +148,7 @@ export class Summary {
   private towers(rep: Report, run: boolean): string {
     const value = this.view === 'value', rows = value ? [...rep.rows].sort((a, b) => b.perGold - a.perGold || a.rank - b.rank) : rep.rows;
     const max = rows.reduce((m, t) => Math.max(m, value ? t.perGold : t.dealt), 0);
-    return this.head(['Tower', '', value ? 'Per gold' : 'Damage', value ? 'Spent' : 'Share', run ? '' : 'Last wave']) + `<div class="ts-list">${rows.map((t, k) => this.row(t, rep, k + 1, max, run)).join('')}</div>`;
+    return this.head(['Tower', '', value ? 'Per gold' : 'Damage', value ? 'Spent' : 'Share', run ? '' : 'Since last']) + `<div class="ts-list">${rows.map((t, k) => this.row(t, rep, k + 1, max, run)).join('')}</div>`;
   }
   private groups(rep: Report): string {
     const gs = groupsOf(rep, this.g.run.blueprints), max = gs.reduce((m, q) => Math.max(m, q.dealt), 0);

@@ -281,7 +281,7 @@ export class Inspector {
         </div>
         <div class="insp-status" data-n="status"></div>
         ${this.fallen ? `<div class="insp-slain">${this.w.watch.leaked ? 'Breached' : 'Slain'}</div>` : ''}
-        <button class="insp-x" data-ia="close" title="Close (Esc)">${icon('close')}</button>
+        <button class="btn small insp-x" data-ia="close" title="Close (Esc)">${icon('close')}</button>
       </div>
       <div class="insp-title panel ${boss ? 'boss' : elite ? 'elite' : ''}">
         <h2>${esc(name)}</h2>
@@ -340,7 +340,7 @@ export class Inspector {
     if (els.length) {
       const top = els[0].v;
       out += `<div class="insp-els">${els.map((e) => `<div class="iel">${icon('e-' + e.el)}<span>${EL_NAME[e.el]}</span><div class="bar"><div style="width:${pct(e.v / top)};background:var(--el-${e.el})"></div></div><b>${fmt(e.v)}</b><small>${pct(e.v / Math.max(1, total))}</small></div>`).join('')}</div>`;
-    } else if (alive) out += `<p class="insp-note">Untouched so far. It walks like it knows it.</p>`;
+    } else if (alive) out += `<p class="insp-note">Nothing has hit it yet.</p>`;
     const rows: string[] = [];
     if (dm && dm.biggest >= 0.5) rows.push(`<span>Biggest hit</span><b>${fmt(dm.biggest)}</b>`);
     if (dm && dm.top >= 0 && total > 0) rows.push(`<span>Hurt most by</span><b>${this.towerName(dm.top)}</b>`);

@@ -895,7 +895,7 @@ export class World implements HordeView {
       this.events.push({ t: 'explode', x: ex, y, z: ez, element: k % 2 ? 'fire' : 'gravity', radius: 5 });
       this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
     }
-    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} ${n === 1 ? 'enemy falls' : 'enemies fall'} into the chasm` : ''}. The horde must wait for repairs`);
+    this.announcements.push(`⚠ A bridge collapses! ${n ? `${n} ${n === 1 ? 'enemy falls' : 'enemies fall'} into the chasm. ` : ''}The horde must wait for repairs`);
   }
 
   /** `y`: which storey is meant, where two roads cross above each other (the upper one without it) */

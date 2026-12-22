@@ -78,7 +78,7 @@ export function aimLabel(g: Game, a: Aim): string {
 const num = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 100 || Number.isInteger(v) ? Math.round(v).toLocaleString('en') : v.toFixed(1));
 /** what absorbing would give and take: only what changes, before and after, up or down in sign and colour */
 export function absorbCard(p: Absorption, stays: string, goes: string): string {
-  const row = (label: string, was: number, is: number) => { if (Math.abs(is - was) < was * 0.005) return ''; const up = is > was; return `<dt>${label}</dt><dd>${num(was)}</dd><dd class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${num(is)}</dd>`; };
+  const row = (label: string, was: number, is: number) => { if (Math.abs(is - was) < was * 0.005) return ''; const up = is > was; return `<dt>${label}</dt><dd>${num(was)}</dd><dd class="${up ? 'up' : 'down'}">→ ${num(is)} ${up ? '▲' : '▼'}</dd>`; };
   const b = p.before, a = p.after, m = p.merge, el = (l: ElementId[]) => l.map((e) => icon('e-' + e)).join('');
   const rows = (b.dps || a.dps ? row('Damage per second', b.dps, a.dps) + row('Both towers now', b.dps + p.other, a.dps) + row('Shots a second', b.rate, a.rate) : '') + row('Range', b.range, a.range) + row('Level', b.level, a.level)
     + (p.elements.before.join() === p.elements.after.join() ? '' : `<dt>Element</dt><dd>${el(p.elements.before)}</dd><dd>${el(p.elements.after)}</dd>`);

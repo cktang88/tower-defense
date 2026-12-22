@@ -56,7 +56,7 @@
 .rw-type { font-size: 15px; font-weight: 700; color: color-mix(in srgb, var(--tc) 45%, #fff); line-height: 1.1; white-space: nowrap; }
 .rw-gain, .rw-price { font-size: 17px; line-height: 1.2; text-shadow: 0 1px 2px #000; text-wrap: balance; }
 .rw-gain em, .rw-price em { font-style: normal; font-weight: 800; font-size: 1.3em; line-height: 0.9; } .rw-body.short .rw-gain em { font-size: 1.75em; }
-.rw-gain { color: #c2f7a4; } .rw-price { color: #ffd9cf; }
+.rw-gain { color: #c2f7a4; } .rw-price, .rw-loss { color: #ffd9cf; }
 .rw-body.short .rw-gain { font-size: 20px; line-height: 1.2; }
 .rw-gain .gi, .rw-price .gi { display: inline-block; width: 18px; height: 18px; margin-right: 5px; vertical-align: -3px; }
 .rw-also { font-size: 16px; line-height: 1.2; color: var(--gold-hi); } .rw-also .gi { display: inline-block; width: 20px; height: 20px; margin: 0 4px 0 2px; vertical-align: -5px; }

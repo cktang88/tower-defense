@@ -260,8 +260,8 @@ export class App {
     this.enterWorld();
     if (this.quick) this.towers.prewarmBlueprints(g.run.blueprints); else blueprints(this);
     this.rig.giveBack();
-    this.rig.target.set(0, 0, -2);
-    this.rig.wantDist = 62;
+    this.rig.target.set(0, 0, -16); // the roads on their way to the gate: where the first towers go
+    this.rig.wantDist = 92;
     const look = g.level?.look ?? firstView(g); if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
     if (flags.demo) {
       this.demo(flags.demo);
@@ -491,7 +491,7 @@ export class App {
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && turnWay(g, st, this.ground.x, this.ground.y, this.ground.z)) { /* the lit road turns */ }
-      else if (k === 't' && st.selected !== null && (open(g, 'aim') || ['boulder', 'spring'].includes(g.world.towerById(st.selected)?.recipe.delivery ?? ''))) g.cycleTarget(st.selected);
+      else if (k === 't' && st.selected !== null && (open(g, 'aim') || ['boulder', 'spring'].includes(g.world.towerById(st.selected)?.recipe.delivery ?? ''))) this.ui.turnAim();
       else if (k === 'u' && open(g, 'upgrade') && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
       else if (k === 'y') this.ui.report.toggleHeat();
