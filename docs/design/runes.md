@@ -45,12 +45,15 @@ Each number is the damage with the rune over the damage without it: alone / besi
 
 | Switch | What the rune does now | Best when | before | after |
 |---|---|---|---|---|
-| `DETONATOR` | +6% damage for every further enemy in the blast, up to +50%; no penalty | enemies stand close together | Orb 0.98/0.97, Obelisk 0.96/0.95, Mine 1.01/0.96, Kiln 0.87/1.00, Tesla 0.99/0.97, Gatling 0.81/0.96, Lens 1.15/0.95 | 1.32/1.39, 1.43/1.40, 1.30/1.37, 1.23/1.33, 1.19/1.21, 1.13/1.32, 1.35/1.14 |
+| `DETONATOR` | on weapons that already explode: +6% damage for every further enemy in the blast, up to +50%, and no penalty | enemies stand close together | Orb 0.98/0.97, Obelisk 0.96/0.95, Mine 1.01/0.96 | 1.32/1.39, 1.43/1.40, 1.30/1.37 |
 | `CONDUCTOR` | who it hits by an arc or a blast takes 25% more from every tower for 4 s | many towers fire at one crowd | Orb 1.03/1.03, Obelisk 1.00/1.02, Mine 1.05/1.04, Kiln 1.08/1.07, Tesla 1.18/1.15, Gatling 1.36/1.50, Lens 1.35/1.12 | 1.09/1.19, 1.19/1.19, 1.16/1.22, 1.27/1.27, 1.37/1.40, 1.57/1.70, 1.45/1.20 |
 | `FRACTURE` | who a piece hits walks half as fast for 2 s | the crowd must stay in range longer | way 1 to 6 | way 7 to 33 (see below) |
 | `RICOCHET` | keeps 80% a bounce, and that is not thinned out | loose groups | Gatling 1.15/1.22, Kiln 1.10/1.10 | 1.24/1.33, 1.26/1.27 |
-| `MITOSIS` | half the shots come twice and count as shots; familiars split after two hits | the enemies are too tough for a familiar to kill | Orb 1.15/1.06, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.36/1.19, 1.35/1.13, 1.27/1.29, 1.41/1.40 |
+| `MITOSIS` | half the shots come twice and count as shots; a familiar splits once, after two hits | the enemies are too tough for a familiar to kill | Orb 1.15/1.06, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.36/1.19, 1.35/1.13, 1.27/1.29, 1.32/1.18 |
 | `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.15/1.02, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.31/1.21, 1.20/1.20, 1.21/1.17 |
+| `RAMJET` | a hit gains with the square of its distance from the tower, +130% at the end of the range; nothing else | the tower stands far from the road | Lens 1.69/1.65, Kiln 1.32/1.48, Orb 1.27/1.33, Gatling 1.17/1.22 | 1.26/1.21, 1.14/1.12, 1.09/1.12, 1.19/1.24 (at +100%) |
+| `CATALYST` | bursts only an enemy with two of burn, poison and bleed; x1.5 for two, x2.25 for three | several afflictions meet on one enemy | alone, fire and arcane: Gatling 1.51/1.64, Orb 1.21/1.32 | alone: 1.00 on purpose; with fire and Serrated as before |
+| `SEEKER` | an orb lands where most enemies are, within 8 m of the one picked | enemies come in clumps | Orb 1.00/1.15 | 1.11/1.27 |
 
 Fracture keeps its damage (Orb 0.97/1.02, Mine 1.22/1.18, Obelisk 1.02/1.00, Kiln 1.12/1.13, Gatling 1.38/1.55, Lens 1.60/1.23). "Way" is how much less far the crowd gets, as `contracts.mts` counts it. On the Obelisk, where it is weakest, it is still close to nothing. These were measured before arcs stopped making enemies limp, which only matters together with Conductor.
 
@@ -62,9 +65,11 @@ Conductor has a mark that helps every tower, so its own figure is the lower boun
 | Switch | Change |
 |---|---|
 | `SEAR` | armour counts at half its weight against burns, poison and bleeding |
-| `BRITTLE` | armour stops 40% less on a chilled enemy, for every tower |
-| `GAP` | arcane critical hits ignore armour |
+| `BRITTLE` | armour stops 25% less on a chilled enemy, for every tower |
+| `GAP` | arcane critical hits ignore half of armour |
 | `RANSOM` | a heavy enemy that gold has touched drops 5% of its bounty for every tenth of its health it loses |
+
+The table below was measured with stronger values (armour 40% less on a chilled enemy, arcane critical hits past all of it), so frost and arcane now gain less than it says.
 
 Damage to one juggernaut by a tower without runes, before and after, three seeds:
 
@@ -74,7 +79,11 @@ Damage to one juggernaut by a tower without runes, before and after, three seeds
 | Gatling | 1178 to 978 | 5278 to 3749 | 666 to 1287 | 1807 | 955 | 1294 to 2493 | 445 |
 | Tesla Coil | 583 to 420 | 1341 to 908 | 122 to 236 | 465 | 188 | 281 to 707 | 88 |
 
-Gravity against heavy enemies is still open. Ransom is small: with the Gatling 12 to 14 coins on a juggernaut it does not kill.
+`CRUSH`: every other enemy caught in the same gravity blast adds 10% to the damage a heavy one takes, up to +150%. A heavy enemy alone takes nothing more. Ransom is small: with the Gatling 12 to 14 coins on a juggernaut it does not kill.
+
+### Two limits, checked with every switch of this round on
+- **No crowd weapon passes 60% of the Focus Lens per gold on one tough enemy**, level 5, with the best pair of runes a greedy search found for each element. An arcane Gatling comes closest to it on the Juggernaut (59%; 39% of the Harpoon Gun), a fire Orb on the Warlord (50%).
+- **Mitosis, Volley and Ricochet together stay below the weapon's best three runes of today** in a crowd (times the bare weapon): Gatling 4.6 against 7.3, Orb 3.1 against 3.2 without Ricochet, Kiln 3.3 against 26.9.
 
 ### Tried and dropped: a reason for more hits with fire
 Only the hottest burn counts, so more shots add nothing to a fire tower. Three ideas, each with Hasten, Conductor and Volley on a fire Gatling:

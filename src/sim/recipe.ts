@@ -61,6 +61,8 @@ export interface TowerStats {
   charge: number; bulk: number;
   /** share by which a piece of a Fracture slows, and what a Ricochet gains with a bounce */
   limp: number; skip: number;
+  /** Ramjet on trial: what a hit gains at the end of the range (with the square of the distance) */
+  ram: number;
   /** how many of `projectiles` fly only if there is one more enemy for each (Volley) */
   own: number;
   /** share of a shot that everyone but one enemy takes from its blasts, jumps and ground (Longshot) */
@@ -163,7 +165,7 @@ export const HOMEWARD = 0.6;
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
 /** Runes on trial (RUNES in components.ts): what they do beyond the crowd limit of World.spread */
-export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.4, ransom: 0.1, ransomPay: 0.05 };
+export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.25, gap: 0.5, far: 1.3, kind: 0.75, crush: 0.1, crushMax: 1.5, thick: 8, ransom: 0.1, ransomPay: 0.05 };
 /** chance of a Mitosis twin */
 export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 /** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */
@@ -299,8 +301,10 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const gf = fade(gi);
   size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; speed *= Math.pow(0.7, gf); knockback += 2 * gi;
   const ex = count('explosive');
-  if (ex) { aoe = aoe > 0 ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator ? 1 : 0.85; }
-  const accel = count('accelerate') * 1.2;
+  const blows = aoe > 0; // it explodes without a Detonator
+  if (ex) { aoe = blows ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator && blows ? 1 : 0.85; }
+  const ram = RUNES.ramjet && r.delivery !== 'boulder', ramFar = ram && ['bolt', 'cannon', 'beam', 'summon'].includes(r.delivery) ? TRIAL.far * fade(count('accelerate')) : 0;
+  const accel = ram && (r.delivery === 'beam' || r.delivery === 'cannon') ? 0 : count('accelerate') * 1.2;
   const homing = count('homing') * 5;
   const growing = 1 + fade(count('growing'));
   const lingering = count('lingering') * 3;
@@ -355,7 +359,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
     stack, armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
-    charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? TRIAL.skip : 0,
+    charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex && blows ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? TRIAL.skip : 0, ram: ramFar,
     own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
     beside: RUNES.longshot && ls ? BESIDE : 1, heat: RUNES.longshot && !gun ? 1 / (1 + 3.5 * ls) : 1, stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
     weight: 1 + gf, through: Math.round(gi) + (r.element === 'arcane' || r.element2 === 'arcane' ? 1 : 0), blasts: ex,
@@ -409,7 +413,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perHit = beam ? (hit * s.rate) / 40 : s.damage * fed;
   const curseF = s.curse > 0 ? 1 + AFFLICT.curseAmp * Math.min(AFFLICT.curseMax, s.curse * landed * AFFLICT.curseTime) : 1;
   const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * perHit : 0;
-  single = (single + bleedDps) * curseF;
+  single = (single + bleedDps) * curseF * (1 + s.ram * 0.4); // Ramjet on trial: enemies cross the middle of the range more than its edge
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
   const flies = d === 'bolt' || d === 'summon' || d === 'harpoon' || d === 'boulder';
   const along = (n: number) => (n > 0 && d !== 'summon' ? (s.keep * (1 - Math.pow(s.keep, n))) / (1 - s.keep) : n); // foes down the line, each struck softer

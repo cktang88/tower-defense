@@ -97,7 +97,35 @@ test('Ransom: a heavy enemy that gold has touched keeps dropping coins', () => {
   assert.ok(now > off, `${off} ${now}`);
 });
 
-const TRIED = ['volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
+test('Ramjet: the same hit lands harder at the end of the range than up close', () => {
+  const at = (d: number) => both('ramjet', () => { const w = marked(R('bolt', ['accelerate']), 0, 1), t = w.towers[0]; w.eX[0] = t.x + d * w.effectiveRange(t); w.eZ[0] = t.z; return w.hurt(0, 10, 'gold', t.id, false, 0); })[1];
+  const near = at(0), mid = at(0.5) / near, end = at(1) / near; // ratios: gold in the purse adds to every hit
+  assert.ok(Math.abs(end - 2.3) < 0.01 && mid < 1.4, `${mid} ${end}`);
+});
+
+test('Catalyst waits for two afflictions', () => {
+  const burst = (mods: ModId[]) => both('catalyst', () => { const w = marked({ ...R('bolt', mods), element: 'fire' }, 0, 1); let n = 0; const old = w.detonate.bind(w); w.detonate = (i: number, t: any) => { const b = old(i, t); n += b ? 1 : 0; return b; }; for (let j = 0; j < 300; j++) { w.tick(1 / 30); w.drain(); w.towers[0].hp = w.towers[0].maxHp; } return n; });
+  const [a0, a1] = burst(['catalyst']), [b0, b1] = burst(['catalyst', 'serrated']);
+  assert.ok(a0 > 0 && a1 === 0 && b0 > 0 && b1 > 0, `${a0} ${a1} ${b0} ${b1}`);
+});
+
+test('Gravity crushes a heavy enemy with the crowd around it, and does nothing more to one alone', () => {
+  const crushed = (others: number) => both('crush', () => { const w = marked(R('nova', []), 0, 1); for (let k = 0; k < others; k++) { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 90); w.eMaxHp[i] = w.eHp[i] = 1e6; } w.towers[0].cooldown = 99; w.tick(1 / 30); w.drain(); w.eHp[0] = 1e6; w.explode(w.eX[0], w.eY[0], w.eZ[0], 6, 10, 'gravity', w.towers[0].id, 0, 0, false); return 1e6 - w.eHp[0]; });
+  const [l0, l1] = crushed(0), [c0, c1] = crushed(8);
+  assert.ok(Math.abs(l1 - l0) < 0.01 && c1 > 1.6 * c0, `${l0} ${l1} ${c0} ${c1}`);
+});
+
+test('Seeker: an orb goes for the thick of the crowd', () => {
+  const w = marked(R('cannon', ['homing']), 0, 1), far = [4.5, 5, 5.5].map((d) => w.spawn(ENEMY_INDEX.juggernaut, 0, 0, 1, 90 + d));
+  w.tick(1 / 30);
+  assert.ok(far.includes(w.thick(0, 2)), `${w.thick(0, 2)}`);
+});
+
+test('Conductor: two towers mark no more than one', () => {
+  on('conductor', () => { const w = marked(R('cannon', ['chain']), 0, 1); w.charge(0, 0.25); w.charge(0, 0.25); assert.equal(w.eChargeBy[0], 0.25); });
+});
+
+const TRIED = ['ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
 test('Switches off: no weapon carries a trace of them', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) for (const m of ['multishot', 'longshot'] as ModId[]) if (!INERT[m]?.[d]) {
     const s = compileRecipe(R(d, [m]), 5);

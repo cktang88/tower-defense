@@ -1351,7 +1351,35 @@ export class World implements HordeView {
   private lift = 1;
   /** Detonator: what the crowd in the last blast adds to it */
   private pack = 1;
-  private packs(t: Tower | undefined, n: number) { return t && t.stats.bulk > 0 ? 1 + Math.min(TRIAL.bulkMax, t.stats.bulk * Math.max(0, n - 1)) : 1; }
+  private packs(t: Tower | undefined, n: number) { return t && t.stats.bulk > 0 ? 1 + Math.min(TRIAL.bulkMax, t.stats.bulk * Math.max(0, n - 1)) / t.stats.stack : 1; }
+  /** Ramjet on trial: the further from its tower, the harder */
+  private ram(id: number, i: number, dot: boolean): number {
+    const t = this.towerById(id);
+    if (!t || t.stats.ram <= 0 || (dot && t.recipe.delivery !== 'beam')) return 1;
+    const q = Math.min(1, hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / this.effectiveRange(t));
+    return 1 + t.stats.ram * q * q;
+  }
+  /** Seeker on trial: whoever within reach of `i` has the most others around it */
+  private thick(i: number, r: number): number {
+    this.nearAt(this.eX[i], this.eY[i], this.eZ[i], TRIAL.thick);
+    const near = this.takeQuery();
+    let best = i, most = -1;
+    for (const a of near) {
+      if (this.aloft(a) !== this.aloft(i)) continue;
+      let n = a === i ? 0.5 : 0; // the one it picked, unless another is better
+      for (const b of near) if (hypot2(this.eX[a] - this.eX[b], this.eZ[a] - this.eZ[b]) < r) n++;
+      if (n > most) { most = n; best = a; }
+    }
+    this.dropQuery();
+    return best;
+  }
+  /** Gravity on trial: what the crowd in the same blast adds to the damage a heavy enemy takes */
+  private press(hits: readonly number[], element: ElementId): number {
+    if (!RUNES.crush || element !== 'gravity') return 1;
+    let n = 0;
+    for (const i of hits) if (ENEMY_TYPES[this.eType[i]].mass < 6) n++;
+    return 1 + Math.min(TRIAL.crushMax, TRIAL.crush * n);
+  }
   /** TowerStats.heat for the next element applied, from a pulse: it strikes before the enemy knows whose it is */
   private flame = -1;
   /** share of `element` that skin and gear stop on foe i, before armour */
@@ -1368,6 +1396,7 @@ export class World implements HordeView {
   hurt(i: number, amount: number, element: ElementId, towerId: number, crit: boolean, gen: number, dot = false, by = this.led.row(towerId)): number {
     const beside = this.share, cover = this.cover;
     this.cover = this.share = 1;
+    if (RUNES.ramjet && towerId > 0) amount *= this.ram(towerId, i, dot);
     const whole = (amount *= beside);
     if (!this.eAlive[i] || amount <= 0) return 0;
     amount *= this.coverFor(i, element, cover);
@@ -1397,8 +1426,8 @@ export class World implements HordeView {
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
     else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
     const bare = dmg;
-    if (tower && !dot && element !== 'lightning' && this.eArmor[i] > 0 && !(RUNES.gap && crit && element === 'arcane')) { // Longshot ignores armour, a beam burns through it
-      const stops = this.armorAgainst(i, tower.stats);
+    if (tower && !dot && element !== 'lightning' && this.eArmor[i] > 0) { // Longshot ignores armour, a beam burns through it
+      const stops = this.armorAgainst(i, tower.stats) * (RUNES.gap && crit && element === 'arcane' ? 1 - TRIAL.gap : 1); // a critical hit of Arcane finds the gap
       dmg *= 1 - stops;
       this.eDmgStop[i] += bare - dmg;
       // a dull clank where armour takes most of the blow, a clear crack where something got it out of the way
@@ -1495,7 +1524,7 @@ export class World implements HordeView {
       this.eCurse[i] = Math.min(AFFLICT.curseMax, (this.eCurseT[i] > 0 ? this.eCurse[i] : 0) + curse);
       this.eCurseT[i] = AFFLICT.curseTime;
     }
-    if (every > 0 && (t.catalystN = (t.catalystN ?? 0) + 1) % every === 0) this.detonate(i, t);
+    if (every > 0 && (t.catalystN = (t.catalystN ?? 0) + 1) % every === 0 && !this.detonate(i, t) && RUNES.catalyst) t.catalystN--; // on trial it waits for an enemy with two afflictions
   }
 
   /** the armour it marched in with */
@@ -1526,18 +1555,19 @@ export class World implements HordeView {
    * the damage that has just landed is not dealt again, and until then there is nothing of it to detonate.
    */
   private lump = 0; // how much of the next blow counts towards its tower's limit; 0: as usual
-  private detonate(i: number, t: Tower) {
+  private detonate(i: number, t: Tower): boolean {
     const venom = this.ePoisonT[i] > 0 && this.ePaidT[i] <= 0;
     const left = (this.eBurn[i] > 0 ? this.eBurnDps[i] * this.eBurn[i] : 0) + (venom ? this.ePoison[i] * this.ePoisonT[i] : 0)
       + (this.eBleedT[i] > 0 ? this.eBleedN[i] * this.eBleedPer[i] * this.eBleedT[i] : 0);
-    if (left <= 0) return;
+    const kinds = +(this.eBurn[i] > 0) + +venom + +(this.eBleedT[i] > 0);
+    if (left <= 0 || (RUNES.catalyst && kinds < 2)) return false;
     const from = this.ailedBy(i, this.led.row(t.id));
-    const burst = left * AFFLICT.catalystMul * (1 + AFFLICT.catalystCurse * this.eCurse[i]);
+    const burst = left * (RUNES.catalyst ? TRIAL.kind * kinds : AFFLICT.catalystMul) * (1 + AFFLICT.catalystCurse * this.eCurse[i]);
     if (venom) { this.ePaid[i] = this.ePoison[i]; this.ePaidT[i] = this.ePoisonT[i]; }
     this.eBurn[i] = 0; this.eBleedN[i] = 0; this.eBleedT[i] = 0; this.eBleedPer[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0;
     // seconds of venom in one blow count towards the tower's limit (spread) as the seconds would have, or the blow would be worth less than they
     const rot = venom ? this.ePaid[i] * this.ePaidT[i] : 0;
-    const weight = t.stats.lone ? 0 : (left - rot + (rot * PLAGUE_COUNTS) / (Math.max(1, this.ePaidT[i]) * AFFLICT.catalystMul)) / left;
+    const weight = t.stats.lone ? 0 : (left - rot + (rot * PLAGUE_COUNTS) / (Math.max(1, this.ePaidT[i]) * (RUNES.catalyst ? TRIAL.kind * kinds : AFFLICT.catalystMul))) / left;
     const x = this.eX[i], y = this.hitY(i), z = this.eZ[i], el = t.recipe.element;
     this.events.push({ t: 'explode', x, y, z, element: el, radius: AFFLICT.catalystR });
     this.nearAt(x, y, z, AFFLICT.catalystR);
@@ -1548,6 +1578,7 @@ export class World implements HordeView {
     const dealt = this.hurt(i, burst, el, t.id, true, 6, true);
     this.lump = 0;
     if (from >= 0) this.led.combo('cashin', from, this.led.row(t.id), dealt);
+    return true;
   }
 
   /** elites, juggernauts and bosses (Longshot crits them more) */
@@ -3035,6 +3066,7 @@ export class World implements HordeView {
   }
 
   private volley(t: Tower, x: number, y: number, z: number, target: number, gen: number, dmgMul: number, mates: readonly number[] = NO_HITS, alone = false) {
+    if (RUNES.seeker && t.stats.homing > 0 && t.stats.lobbed && gen === 0 && target >= 0 && !t.stats.orbit) target = this.thick(target, t.stats.aoe);
     const s = t.stats;
     for (const j of mates) this.volley(t, x, y, z, j, gen, dmgMul * s.beside, NO_HITS, true); // Longshot: the full shot is for one enemy, not one each
     const ty = this.hitY(target);
@@ -3333,7 +3365,7 @@ export class World implements HordeView {
       if (hitIdx < 0) break;
       p.hit[p.hitN % p.hit.length] = hitIdx;
       p.hitN++;
-      const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, hypot3(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
+      const speedMul = p.accel > 0 && p.speed0 > 0 && t.stats.ram <= 0 ? Math.min(6, hypot3(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
       const runs = p.kind === 'familiar' ? 1 + Math.min(FAMILIAR.frenzyMax, p.passed) * FAMILIAR.frenzy : Math.pow(t.stats.keep, p.passed);
       this.lift = t.stats.skip > 0 ? Math.pow(t.stats.skip / CROWD.keep, Math.min(8, p.passed)) : 1; // on top of the crowd limit: more enemies in reach of one shot would only run into it
       let dmg = p.damage * grow * clamp(speedMul, 1, 3) * runs;
@@ -3458,7 +3490,7 @@ export class World implements HordeView {
     if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, p.gen, idx);
     if (t.stats.trigger.when === 'hit' && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, p.gen, idx);
     if (p.dupe && p.kind === 'familiar' && idx >= 0 && (RUNES.mitosis ? p.gen === 0 && p.hitN === 2 : !this.eAlive[idx]) && this.familiarCount < MAX_FAMILIARS) {
-      const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, p.gen);
+      const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, RUNES.mitosis ? p.gen + 1 : p.gen); // on trial its twin does not split again
       c.kind = 'familiar'; c.life = 10; c.pierce = 6; c.homing = 8;
       this.familiarCount++;
     }
@@ -3558,13 +3590,13 @@ export class World implements HordeView {
     this.nearAt(x, y, z, radius);
     const hits = keepHits ? this.query.slice() : this.takeQuery();
     let walled = 0, wallD = 0, pulled = 0, pullD = 0, puller = 0;
-    const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z), one = this.taker(t, hits), pack = this.pack = this.packs(t, hits.length);
+    const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z), one = this.taker(t, hits), pack = this.pack = this.packs(t, hits.length), press = this.press(hits, element);
     const siege = this.siege; this.siege = 0; // blasts this one sets off are not orbs
     if (t) dmg *= packed(hits.length);
     for (const i of hits) {
       if (this.spareBoss && ENEMY_TYPES[this.eType[i]].kind === 'boss') continue;
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
-      const cover = wall ? this.behindWall(i) : 1, share = (one < 0 || i === one ? 1 : t!.stats.beside) * pack; // under 1: a shield is in the way, and braced feet do not leave the ground
+      const cover = wall ? this.behindWall(i) : 1, share = (one < 0 || i === one ? 1 : t!.stats.beside) * pack * (press > 1 && ENEMY_TYPES[this.eType[i]].mass >= 6 ? press : 1); // under 1: a shield is in the way, and braced feet do not leave the ground
       const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
       if (towerId > 0) this.eLastTower[i] = towerId;
       this.applyStatus(i, element, dmg * fall * share * this.coverFor(i, element, cover) * rest, by);
@@ -3775,9 +3807,9 @@ export class World implements HordeView {
     const crit = this.rnd() < t.stats.crit, by = this.led.row(t.id);
     let walled = 0, wallD = 0, pulled = 0, pullD = 0, puller = 0;
     dmg *= packed(hits.length);
-    const one = this.taker(t, hits), pack = this.packs(t, hits.length);
+    const one = this.taker(t, hits), pack = this.packs(t, hits.length), press = this.press(hits, t.recipe.element);
     for (const i of hits) {
-      const share = (one < 0 || i === one ? 1 : t.stats.beside) * pack, whole = crit ? dmg * t.stats.critMult : dmg, d = whole * share;
+      const share = (one < 0 || i === one ? 1 : t.stats.beside) * pack * (press > 1 && ENEMY_TYPES[this.eType[i]].mass >= 6 ? press : 1), whole = crit ? dmg * t.stats.critMult : dmg, d = whole * share;
       this.flame = t.stats.heat;
       this.eLastTower[i] = t.id; // before the element: ground lit for nobody burned past the limit on what one tower does to a crowd (spread)
       this.applyStatus(i, t.recipe.element, d, by);

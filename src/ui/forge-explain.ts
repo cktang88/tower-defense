@@ -188,7 +188,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more enemies`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: `Shots fly back and hit everything again for ${Math.round(HOMEWARD * 100)}% damage`, kws: [] };
     case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
-    case 'accelerate': return { line: d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' ? ['ramp'] : [] };
+    case 'accelerate': return { line: RUNES.ramjet && d !== 'boulder' ? 'Hits land harder the further from the tower' : d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' && !RUNES.ramjet ? ['ramp'] : [] };
     case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +10% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
     case 'growing':    return { line: `Shots grow up to ×${b.growing} size and damage`, kws: [], num: `×${b.growing}` };
@@ -206,7 +206,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips away up to half of armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };
     case 'hex':        return { line: `Hits Curse: +${Math.round(100 * AFFLICT.curseAmp)}% damage taken per stack, up to +${Math.round(100 * AFFLICT.curseAmp * AFFLICT.curseMax)}%`, kws: ['curse'] };
-    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the enemy's burn, poison and bleed at once`, kws: ['detonate'] };
+    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates ${RUNES.catalyst ? 'an enemy with two of burn, poison and bleed' : "the enemy's burn, poison and bleed at once"}`, kws: ['detonate'] };
   }
 }
 
@@ -342,7 +342,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   const n = d === 'nova' ? 1 : s.projectiles;
   const adj: string[] = [];
   if (s.homing > 0 && !INERT.homing?.[d]) { adj.push('homing'); flow.push({ icon: 'm-homing', label: 'Homing', kw: 'homing', kind: 'move' }); }
-  if (works('accelerate')) { adj.push(d === 'beam' ? 'fast-ramping' : 'accelerating'); flow.push({ icon: 'm-accelerate', label: d === 'beam' ? 'Fast ramp' : 'Speed up', kw: d === 'beam' ? 'ramp' : undefined, kind: 'move' }); }
+  if (works('accelerate')) { adj.push(d === 'beam' && RUNES.ramjet ? 'far-reaching' : d === 'beam' ? 'fast-ramping' : 'accelerating'); flow.push({ icon: 'm-accelerate', label: d === 'beam' && RUNES.ramjet ? 'Harder far away' : d === 'beam' ? 'Fast ramp' : 'Speed up', kw: d === 'beam' && !RUNES.ramjet ? 'ramp' : undefined, kind: 'move' }); }
   if (works('growing')) { adj.push('swelling'); flow.push({ icon: 'm-growing', label: `Grow ×${s.growing}`, kind: 'move' }); }
   const orbit = works('orbit');
   if (orbit) flow.push({ icon: 'm-orbit', label: d === 'beam' ? 'Sweep' : 'Orbit 6s', kind: 'move' });
@@ -529,7 +529,7 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'chain': return `Chain +${b.chain - a.chain}`;
     case 'return': return 'Flies back';
     case 'orbit': return d === 'beam' ? 'Sweeping beam' : 'Circles tower';
-    case 'accelerate': return d === 'beam' ? 'Ramp ×4.6 faster' : 'Speeds up';
+    case 'accelerate': return RUNES.ramjet && d !== 'boulder' ? 'Harder far away' : d === 'beam' ? 'Ramp ×4.6 faster' : 'Speeds up';
     case 'homing': return 'Seeks enemies';
     case 'explosive': return a.aoe ? `Blast ×${n1(b.aoe / a.aoe)}` : `Blast ${n1(b.aoe)}m`;
     case 'growing': return `Grows ×${b.growing}`;

@@ -144,6 +144,7 @@ test('no silent duds: on every weapon each modifier either changes the fight or 
     assert.ok(base > 0, `${d} fights`);
     for (const m of ALL_MODS) {
       if (m === 'resonator' && RUNES.resonance) continue; // it helps the neighbours and costs its own tower nothing: tests/runes.test.ts
+      if (m === 'catalyst' && RUNES.catalyst) continue; // it waits for a second affliction: tests/runes.test.ts
       const r = R({ delivery: d, mods: [m] }), same = arena(r) === base, flagged = !!inertReason(r, m);
       if (same !== flagged) wrong.push(`${d}+${m}: ${same ? 'does nothing but is not flagged' : 'flagged as inert but works'}`);
     }
