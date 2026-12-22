@@ -48,8 +48,10 @@ import { InspectView } from './render/inspect-view';
 import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { ghostAir } from './ui/air';
-import { aimLabel, handTag, placeLabel } from './ui/powerbar';
-import { drop, handKey, holding, takePower, useAt } from './game/hand';
+import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
+import { previewAbsorb } from './game/absorb';
+import { towerName } from './game/circuit-text';
+import { drop, handKey, holding, stepBack, takePower, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { AimRenderer } from './render/aim';
 import { MarkerRenderer } from './render/markers';
@@ -195,7 +197,7 @@ export class App {
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
     this.ui.onGlide = (x, z) => { this.rig.glide = { x, z }; };
-    this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
+    this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'absorbed') this.sfx.play('levelup'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
     this.ui.report.onTower = (id) => {
       const t = this.game.world.towerById(id); if (!t) return;
       drop(this.ui.state); this.ui.state.selected = id;
@@ -395,11 +397,11 @@ export class App {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => this.sfx.unlock(), { capture: true }); // menus too
     dom.addEventListener('pointerdown', (e) => {
-      this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); // a tap has no move before it
+      this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); this.cx = e.clientX; this.cy = e.clientY; // a tap has no move before it
       this.drag = { button: e.button, x: e.clientX, y: e.clientY, yaw: this.rig.yaw, pitch: this.rig.pitch, tx: this.rig.target.x, tz: this.rig.target.z, moved: false, route: e.button === 0 ? this.routeSource() : null };
       this.sfx.unlock();
     });
-    addEventListener('pointermove', (e) => { this.onField = e.target === dom; });
+    addEventListener('pointermove', (e) => { this.onField = e.target === dom; this.cx = e.clientX; this.cy = e.clientY; });
     this.ui.root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (holding(this.ui.state)) this.cancel(); });
     addEventListener('pointerup', (e) => {
       const d = this.drag;
@@ -501,7 +503,7 @@ export class App {
 
   cancel() {
     const st = this.ui.state;
-    if (holding(st)) drop(st); // one step at a time: first what is in hand, then the open slot, the runes, the tower
+    if (holding(st)) stepBack(st); // one step at a time: first what is in hand, then the open slot, the runes, the tower
     else if (runeState.slot) runeState.slot = null;
     else if (runeState.satchel) runeState.satchel = false;
     else if (this.game.fresh) this.game.fresh = null; // keep it for later
@@ -572,6 +574,9 @@ export class App {
     }, this.engine.camera, innerHeight, dt);
   }
   private routeTip = document.createElement('div');
+  private tipH = 0; private tipW = 0;
+  /** the cursor in pixels, also over the panels (this.mouse only follows it over the battlefield) */
+  private cx = 0; private cy = 0;
   private markAge = 1; private markTime = 0;
   /** marks over towers: looked at five times a second, moved on every frame (they pulse in real time, also while paused) */
   private updateMarkers(real: number) {
@@ -580,8 +585,30 @@ export class App {
     if ((this.markAge += real) < 0.2) return;
     this.markAge = 0;
     const w = this.game.world;
-    this.markers.set(st.screen !== 'game' || this.ui.report.heatOn ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
+    this.markers.set(st.screen !== 'game' || (this.ui.report.heatOn && !this.absorb) ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge, absorb: this.absorb }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
   }
+
+  /** Absorb in hand: the two towers it is about, for the marks, and what would come of it (worked out when that changes, then twice a second) */
+  private absorb: { keep: number | null; eat: number | null } | null = null;
+  private absorbKey = ''; private absorbHtml = ''; private absorbAt = 0;
+  private updateAbsorb(): string {
+    const st = this.ui.state, g = this.game, first = st.arming === 'absorb';
+    if (st.screen !== 'game' || (!first && st.grafting === null)) { this.absorb = null; this.absorbKey = ''; return ''; }
+    const at = this.onField ? this.towerUnder()?.id ?? null : null, was = this.absorb;
+    this.absorb = first ? { keep: at, eat: null } : { keep: st.grafting, eat: at === st.grafting ? null : at };
+    if (was?.keep !== this.absorb.keep || was?.eat !== this.absorb.eat) this.markAge = 1; // the marks follow at once
+    const { keep, eat } = this.absorb;
+    if (keep === null || eat === null) { this.absorbKey = ''; return ''; }
+    const key = `${keep}/${eat}`, now = performance.now();
+    if (key !== this.absorbKey || now - this.absorbAt > 500) {
+      if (key !== this.absorbKey) { this.absorbKey = key; st.seen = null; this.absorbSince = now; }
+      const p = previewAbsorb(g, keep, eat), a = g.world.towerById(keep), b = g.world.towerById(eat);
+      this.absorbAt = now; this.absorbHtml = p && a && b ? absorbCard(p, towerName(a), towerName(b)) : '';
+    }
+    if (this.absorbHtml && now - this.absorbSince > 300) st.seen = eat; // long enough on screen to have been noticed
+    return this.absorbHtml;
+  }
+  private absorbSince = 0;
 
   /** what the power in hand, or the Golem order under the cursor on the bar, would do; null: nothing to show */
   aimed: Aim | null = null;
@@ -608,6 +635,7 @@ export class App {
     R.selected = st.selected;
     R.preview = null;
     let html = '', ok = true, aim = false;
+    const merge = this.updateAbsorb();
     const from = st.screen === 'game' && st.routing !== null ? w.towerById(st.routing) : null;
     if (st.routing !== null && !from) st.routing = null;
     if (from) { const d = drawRoute(w, from, this.towerUnder(), this.groundValid ? this.ground : null); R.preview = d.preview; html = d.html; ok = d.ok; }
@@ -617,18 +645,26 @@ export class App {
       if (d) { R.preview = d.preview; html = d.html; }
       if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
       else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
-    } else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
+    } else if (merge) html = merge;
+    else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
     if (!html && !holding(st) && this.onField && this.hover !== null && st.screen === 'game' && this.ui.fits) { const t = w.towerById(this.hover); if (t) html = hoverFit(this.game, t); }
     // what is in hand follows the cursor everywhere, so it is never a surprise that a click places something
-    const full = this.groundValid && this.onField, tag = st.screen === 'game' ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
+    const full = this.groundValid && this.onField, tag = st.screen === 'game' && !merge ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
+    if (merge) aim = true;
     if (tag) { html = full && html ? `${tag}<div class="more">${html}</div>` : tag; aim = true; }
     tip.classList.toggle('mini', !!tag && !full);
+    this.ui.root.classList.toggle('tagged', !!merge || (!!tag && full)); // the line above the bar need not say it twice
     tip.classList.toggle('hidden', !html);
     if (!html) return;
-    if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
+    if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; this.tipH = tip.offsetHeight; this.tipW = tip.offsetWidth; }
     tip.classList.toggle('bad', !ok); tip.classList.toggle('aim', aim);
-    const z = this.game.meta.settings.uiScale ?? 1, mx = (this.mouse.x + 1) / 2 * innerWidth, my = (1 - this.mouse.y) / 2 * innerHeight;
-    const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, tag && !full ? my - 58 * z : Math.min(my + 18, innerHeight - 150 * z)) / z) + 'px';
+    const z = this.game.meta.settings.uiScale ?? 1, at = merge ? w.towerById(this.absorb!.eat!) : undefined;
+    let mx = this.cx, my = this.cy;
+    if (at) { // the card stands beside the tower it is about, on the side with room, clear of the bar
+      const v = this.tmpV.set(at.x, at.y + 3, at.z).project(this.engine.camera), x = (v.x + 1) / 2 * innerWidth;
+      mx = x + 44 + this.tipW * z < innerWidth - (st.selected === null ? 0 : 350 * z) ? x + 24 : x - 64 - this.tipW * z; my = (1 - v.y) / 2 * innerHeight - this.tipH * z / 2 - 18;
+    }
+    const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, tag && !full ? my - 58 * z : Math.min(my + 18, innerHeight - Math.max(150, this.tipH + (merge ? 130 : 12)) * z)) / z) + 'px';
     if (this.tipLeft !== left) tip.style.left = this.tipLeft = left;
     if (this.tipTop !== top) tip.style.top = this.tipTop = top;
   }
@@ -689,6 +725,7 @@ export class App {
     if (st.screen !== 'game') return;
     this.pick();
     if (st.routing !== null) { const t = this.towerUnder(); if (!t || this.endRoute()) st.routing = null; this.ui.render(); return; } // a refused pick stays armed
+    if (st.arming === 'absorb' || st.grafting !== null) { this.ui.tell(useOn(g, st, this.towerUnder()?.id ?? null)); this.ui.render(); return; }
     // a free hand on a hill of the dead blows it, whoever stands on it
     if (!holding(st) && this.groundValid && g.blowHill(this.ground.x, this.ground.z)) { this.sfx.play('cataclysm'); this.extraShake = Math.max(this.extraShake, 1); this.ui.render(); return; }
     // a free hand on a foe inspects it; placing, arming and grafting always come first
@@ -701,7 +738,7 @@ export class App {
     const { x, z } = this.ground;
     if (foe >= 0 && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) > 1.6 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
     // a building still in hand never hides what is on the board: a click on a tower or an enemy puts it away and selects that
-    if (st.arming === 'smelter' || st.arming === 'post' || st.arming === 'barricade') {
+    if (st.arming === 'smelter' || st.arming === 'post' || st.arming === 'barricade' || (st.placing !== null && !g.canPlace(x, z))) {
       const on = this.towerAt(x, z, 2.4), seen = on === null ? this.pickFoe() : -1;
       if (on !== null || seen >= 0) {
         drop(st);
@@ -717,7 +754,7 @@ export class App {
       return;
     }
     // clicking the golem arms a move order
-    if (st.grafting === null && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
+    if (Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
       this.ui.tell(takePower(g, st, 'hero'));
       this.ui.render();
       return;
@@ -728,14 +765,7 @@ export class App {
       else { runeAct(g, 'fitto', String(hit), null); this.sfx.play('build'); }
       this.ui.render(); return;
     }
-    if (st.grafting !== null && hit !== null && hit !== st.grafting) {
-      g.graft(st.grafting, hit);
-      st.selected = st.grafting; st.grafting = null;
-      this.ui.render();
-      return;
-    }
     st.selected = hit;
-    st.grafting = null;
     this.inspector.close();
     this.ui.render();
   }

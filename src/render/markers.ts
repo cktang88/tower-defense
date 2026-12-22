@@ -5,7 +5,7 @@ import { Fn, abs, attribute, cameraPosition, cameraWorldMatrix, float, fract, fw
 import { MEANING, type Marker, type Meaning } from '../game/markers';
 
 const CAP = 256;
-const ORDER: Meaning[] = ['spec', 'fit', 'level'];
+const ORDER: Meaning[] = ['spec', 'fit', 'level', 'keep', 'eat'];
 export const RING_R = 3.1;
 export interface Spot { x: number; y: number; z: number; /** height of the tower */ top: number }
 
@@ -22,7 +22,7 @@ export class MarkerRenderer {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0;
     const mk = (n: string, arr: Float32Array) => { const at = new THREE.InstancedBufferAttribute(arr, 4); g.setAttribute(n, at); return at; };
     this.attrs = [mk('mA', this.a), mk('mB', this.b)];
-    /** A: place, and 0 ring or 1 badge. B: which meaning, phase of the pulse, size */
+    /** A: place, and 0 ring or 1 badge. B: which meaning, phase of the pulse, size, and 1 for the two marks of Absorb (keep, eat): spec and fit with another sign */
     const A = attribute('mA', 'vec4') as any, B = attribute('mB', 'vec4') as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     const m = new THREE.NodeMaterial();
     m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true; m.fog = false;
@@ -36,7 +36,7 @@ export class MarkerRenderer {
     const p = mix(flat, sign, badge) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     // drawn nearer than it is, on the same spot of the screen: no tower hides a badge, no bump in the ground cuts a ring
     m.positionNode = mix(p, cameraPosition, mix(min(float(1.6).div(dist), 0.2), float(0.8), badge));
-    const vQ = varying(q) as any, vB = varying(vec4(badge, B.x, pulse, 0)) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const vQ = varying(q) as any, vB = varying(vec4(badge, B.x, pulse, B.w)) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     m.fragmentNode = Fn(() => {
       const w = max(fwidth(vQ.x), fwidth(vQ.y)).toVar(), kind = vB.y, spec = float(1).sub(step(0.5, kind)), quiet = step(1.5, kind), fit = float(1).sub(spec).sub(quiet);
       const on = (d: any) => float(1).sub(smoothstep(w.negate(), w, d)); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -44,7 +44,7 @@ export class MarkerRenderer {
       // --- badge
       const diamond = x.add(abs(vQ.y)).sub(0.9), coin = mix(r.sub(0.84), diamond, fit);
       const two = min(chev(0.42, 0.46, 0.1), chev(0.04, 0.46, 0.1)), plus = min(max(x.sub(0.09), abs(vQ.y).sub(0.36)), max(abs(vQ.y).sub(0.09), x.sub(0.36))), one = chev(0.3, 0.52, 0.12);
-      const glyph = mix(mix(two, plus, fit), one, quiet);
+      const glyph = mix(mix(mix(two, r.sub(0.36), vB.w), mix(plus, max(abs(vQ.y).sub(0.1), x.sub(0.4)), vB.w), fit), one, quiet);
       const plate = on(coin), rim = on(abs(coin.add(0.07)).sub(0.055)), dark = mix(plate, on(one.sub(0.11)), quiet).mul(0.88), light = max(on(glyph), rim.mul(float(1).sub(quiet)));
       // --- ring: spec has four teeth that point in, fit is dashed; both fade to nothing before the border
       const teeth = max(abs(x.sub(abs(vQ.y))).sub(r.sub(0.55).mul(0.55)), max(r.sub(0.8), float(0.55).sub(r))), dash = mix(float(1), step(0.4, fract(atan(vQ.y, vQ.x).div(6.28318).mul(12))), fit);
@@ -64,7 +64,7 @@ export class MarkerRenderer {
     let n = 0, key = '';
     const put = (x: number, y: number, z: number, badge: number, kind: number, phase: number, size: number) => {
       if (n >= CAP) return;
-      this.a.set([x, y, z, badge], n * 4); this.b.set([kind, phase, size, 0], n * 4); n++;
+      this.a.set([x, y, z, badge], n * 4); this.b.set([kind % 3, phase, size, kind > 2 ? 1 : 0], n * 4); n++;
     };
     for (const m of list) {
       const s = at(m.id);

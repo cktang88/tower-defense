@@ -1173,7 +1173,7 @@ STYLE = {  # name or prefix -> ramp (icons.json lists what each one is)
     's-beamsplitter': 'ice', 's-choir': 'arcane', 's-afterimage': 'void', 's-spectrumcrown': 'arcane', 's-whitelight': 'bone', 's-tempest': 'bolt', 's-cataclysm': 'ember', 's-ruin': 'ember', 's-barrage': 'steel',
     'road-ember': 'ember', 'road-bones': 'bone', 'road-forge': 'goldc', 'road-hollow': 'bolt', 'road-blood': 'blood', 'ev-altar': 'blood', 'ev-bounty': 'goldc', 'ev-tithe': 'ember',
     'gold': 'goldc', 'skull': 'bone', 'heart': 'blood', 'mana': 'ice', 'essence': 'ice', 'smelter': 'ember', 'palisade': 'wood', 'militia': 'steel', 'forge': 'ember', 'golem': 'ember',
-    'hero-shatter': 'goldc', 'hero-hold': 'steel', 'close': 'bone', 'check': 'venom', 'lock': 'steel', 'overclock': 'ember', 'target': 'blood', 'reforge': 'ember', 'graft': 'venom', 'mutate': 'venom',
+    'hero-shatter': 'goldc', 'hero-hold': 'steel', 'close': 'bone', 'check': 'venom', 'lock': 'steel', 'overclock': 'ember', 'target': 'blood', 'reforge': 'ember', 'graft': 'venom', 'absorb': 'arcane', 'mutate': 'venom',
     'sell': 'goldc', 'level': 'venom', 'daily': 'goldc', 'codex': 'arcane', 'help': 'bone', 'foundry': 'ember', 'settings': 'steel', 'newrun': 'bone', 'star': 'goldc', 'evolution': 'goldc', 'spec': 'goldc', 'core': 'goldc',
     'shield': 'steel', 'treasure': 'goldc', 'power': 'ice', 'repair': 'blood', 'crown': 'goldc', 'warning': 'blood', 'greed': 'goldc', 'resonance': 'arcane', 'mutation': 'venom', 'wrecked': 'blood', 'achievement': 'goldc',
     'ascension': 'ember', 'rift': 'arcane', 'armour': 'steel', 'swords': 'steel', 'h-barrow': 'bone', 'h-anvilwrack': 'steel', 'h-tuskhold': 'blood', 'h-warrens': 'venom',
@@ -1197,7 +1197,8 @@ def bake_icons(names=None):
     jobs = []
     for k, v in m.items():
         v, _, cut = v.partition('+')
-        svg = open(os.path.join(src, v + '.svg')).read().replace('<path d="M0 0h512v512H0z"/>', '')
+        svg = open(os.path.join(ROOT, 'tools', 'ui', v[4:] + '.svg') if v.startswith('own/') else os.path.join(src, v + '.svg')).read()  # own/: drawn for this game, beside this file
+        svg = svg.replace('<path d="M0 0h512v512H0z"/>', '')
         if cut:
             hole, extra = CUT[cut]
             svg = re.sub(r'(<svg[^>]*>)(.*)</svg>', lambda q: f'{q[1]}<mask id="c" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><path d="M0 0H512V512H0z" fill="#fff"/>{hole}</mask><g mask="url(#c)">{q[2]}</g>{extra}</svg>', svg, flags=re.S)

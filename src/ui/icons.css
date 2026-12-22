@@ -136,6 +136,7 @@
 .gi-target { background-image: image-set(url("/assets/ui/icons/target.webp") 1x, url("/assets/ui/icons/target@2x.webp") 2x); }
 .gi-reforge { background-image: image-set(url("/assets/ui/icons/reforge.webp") 1x, url("/assets/ui/icons/reforge@2x.webp") 2x); }
 .gi-graft { background-image: image-set(url("/assets/ui/icons/graft.webp") 1x, url("/assets/ui/icons/graft@2x.webp") 2x); }
+.gi-absorb { background-image: image-set(url("/assets/ui/icons/absorb.webp") 1x, url("/assets/ui/icons/absorb@2x.webp") 2x); }
 .gi-mutate { background-image: image-set(url("/assets/ui/icons/mutate.webp") 1x, url("/assets/ui/icons/mutate@2x.webp") 2x); }
 .gi-sell { background-image: image-set(url("/assets/ui/icons/sell.webp") 1x, url("/assets/ui/icons/sell@2x.webp") 2x); }
 .gi-early { background-image: image-set(url("/assets/ui/icons/early.webp") 1x, url("/assets/ui/icons/early@2x.webp") 2x); }

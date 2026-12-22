@@ -137,6 +137,7 @@
 "target": "lorc/targeting",
 "reforge": "lorc/gear-hammer",
 "graft": "lorc/dna1",
+"absorb": "own/absorb",
 "mutate": "lorc/radioactive",
 "sell": "delapouite/sell-card",
 "early": "delapouite/fast-forward-button",

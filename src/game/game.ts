@@ -1,5 +1,6 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
+import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe, KEYSTONE_DRY_WAVES } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
@@ -726,18 +727,17 @@ export class Game {
     if (this.run.banned.includes('act:graft')) { this.toast('Purist’s Creed: towers cannot absorb others', 'bad'); return false; }
     if (this.world.gold < this.graftCost()) { this.toast(`Absorbing needs ${this.graftCost()} gold`, 'bad'); return false; }
     this.world.gold -= this.graftCost();
-    const mods = [...a.recipe.mods, ...b.recipe.mods].slice(0, a.stats.slots + 2) as ModId[];
-    a.recipe = { ...a.recipe, element2: b.recipe.element !== a.recipe.element ? b.recipe.element : b.recipe.element2, mods };
-    if (a.recipe.when === 'none' && b.recipe.when !== 'none') { a.recipe.when = b.recipe.when; a.recipe.what = b.recipe.what; }
-    a.level = Math.max(a.level, b.level);
+    const m = mergeTowers(a, b); // the same figures as the preview (game/absorb.ts)
+    a.recipe = m.recipe; a.level = m.level;
+    if (m.cores.length) a.cores = m.cores;
+    this.returnCores(m.back);
     (a as Tower & { invested?: number }).invested = this.invested(a) + this.invested(b);
-    const own = a.cores ?? [], free = Math.max(0, CORE_SLOTS - own.length); // the absorbed tower's Keystones move over while there is room
-    if (b.cores?.length) { a.cores = [...own, ...b.cores.slice(0, free)]; this.returnCores(b.cores.slice(free)); }
     this.world.removeTower(bId);
     this.world.led.fuse(aId, bId, this.graftCost());
     this.world.recompileAll();
     this.discover(a);
-    this.toast(`Absorbed! The tower now has ${a.recipe.element}${a.recipe.element2 ? ` and ${a.recipe.element2}` : ''}`, 'epic', 0);
+    this.world.events.push({ t: 'absorb', x: b.x, y: b.y, z: b.z, x1: a.x, y1: a.y + a.muzzleY, z1: a.z, element: b.recipe.element }, { t: 'levelup', towerId: a.id });
+    this.toast(`${towerName(a)} absorbed ${towerName(b)}`, 'epic', 0);
     this.emit();
     return true;
   }

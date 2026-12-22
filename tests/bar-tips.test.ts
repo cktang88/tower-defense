@@ -60,6 +60,6 @@ test('tooltips are short, plain and in the same form', () => {
   }
   const s = barTip(g, 'smelter')!;
   assert.equal(s.what, 'A building that pays you gold after every wave.'); assert.equal(s.when, 'Build early. It pays for itself in 4 waves.');
-  assert.match(barTipHTML(s), /180 gold\. <b>120 more gold needed/); assert.equal(s.how, 'Click open ground.');
+  assert.match(barTipHTML(s), /180 gold\. <b>120 more gold needed/); assert.equal(s.how, 'Click open ground. Hold Shift for several.');
   assert.equal(barTip(g, 'zero')!.no, 'Only during a wave');
 });

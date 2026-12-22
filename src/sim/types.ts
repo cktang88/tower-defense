@@ -151,6 +151,8 @@ export type FxEvent =
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
   | { t: 'levelup'; towerId: number }
+  /** one tower streams into another (Absorb) */
+  | { t: 'absorb'; x: number; y: number; z: number; x1: number; y1: number; z1: number; element: ElementId }
   /** an element reaction happened here (docs/design/elements.md): drawn as a callout */
   | { t: 'reaction'; name: 'steam' | 'flashfire' | 'shatter' | 'livewire' | 'grounding'; x: number; y: number; z: number }
   /** lightning arced into a tower and charged it */

@@ -616,12 +616,26 @@ export class FxRenderer {
       }
       case 'quake': return this.quake(e.x, e.y, e.z, e.radius);
       case 'gold': return this.gold(e.x, e.y, e.z, e.amount);
+      case 'absorb': return this.absorbed(e.x, e.y, e.z, e.x1, e.y1, e.z1, e.element);
       case 'levelup': {
         const t = this.towerLookup?.(e.towerId);
         if (t) this.levelupAt(t.x, t.y, t.z, t.muzzleY);
         return;
       }
     }
+  }
+
+  /** the absorbed tower comes apart from the foot up and its pieces fly into the crown of the other */
+  private absorbed(x: number, y: number, z: number, x1: number, y1: number, z1: number, el: ElementId) {
+    const L = LOOK[el], n = Math.round(110 * this.m), fly = 0.75;
+    this.decal(false, x, y + 0.08, z, 5, L.body, 1.4, 1.1, DGLOW.RUNE, false);
+    this.flash(x, y + 3, z, 2, 7, L.body, 2, 0.5, SPR.STAR, 6);
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * 6.283, r = 0.5 + rnd() * 1.4, h = rnd() * 6, life = fly + rnd() * 0.25, px = x + Math.cos(a) * r, py = y + 0.3 + h, pz = z + Math.sin(a) * r, g = 9;
+      // thrown so that gravity brings it to the crown exactly at the end of its life
+      this.add.emit(px, py, pz, (x1 - px) / life, (y1 - py) / life + 0.5 * g * life, (z1 - pz) / life, life, 0.55, 0.22, g, 0, L.body[0], L.body[1], L.body[2], 1.5, ADD.STAR, 0.05, -1e4, (h / 6) * 0.45);
+    }
+    this.flash(x1, y1, z1, 1.5, 7, LOOK.gold.body, 2.4, 1.3, SPR.STAR, 7);
   }
 
   /** Level-up burst at a tower base (the levelup event has no position: the game calls this with the tower's). */

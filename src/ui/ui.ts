@@ -1,5 +1,5 @@
 import { reloadTo } from '../build';
-import { drop, takeGraft, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
+import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
@@ -46,7 +46,7 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, slam, hold'], ['B M K', 'Barricade, militia, smelter'], ['Z X C V', 'Cast a spell'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
+const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, slam, hold'], ['B M K', 'Barricade, militia, smelter'], ['J', 'Absorb: one tower takes another'], ['Z X C V', 'Cast a spell'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Enemies march 20% faster'],
@@ -306,7 +306,6 @@ export class UI {
             ${prism ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
             ${prism ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
-            ${act('graft', 'graft', 'Absorb', pay(g.graftCost()), 'Take another tower into this one', this.state.grafting === t.id)}
             ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
@@ -314,7 +313,7 @@ export class UI {
           ${t.mutation ? `<div class="recipe-line"><b>${icon('mutation')} ${esc(t.mutation)}</b></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}`}
 `}</div>
-          <div class="tp-acts">${this.state.grafting === t.id ? '<div class="recipe-line"><b>Click another tower to fuse it into this one…</b></div>' : ''}
+          <div class="tp-acts">
             <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
             <div class="row three"><button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>
             <button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>
@@ -495,7 +494,7 @@ export class UI {
         <li><b>Runes</b> you win are yours for the whole run: put each in as many towers as you like. Right after a win, click a marked tower. Later, click a slot on any tower, or open your satchel (<b>I</b>).</li>
         <li>Some combinations are <b>Evolutions</b>, such as Stormgun or Cluster Sun: they get a name, +25% damage and a page in the Codex.</li>
         <li><b>Prism</b>: it never fires. Guns shoot through it, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
-        <li>Towers <b>level up</b> from kills. <b>Overclock</b> doubles fire rate, but heat builds until the tower overheats and stops. <b>Absorb</b> takes a second tower and its element into this one. <b>Mutate</b> adds a random modifier, 50% damage and a strange habit.</li>
+        <li>Towers <b>level up</b> from kills. <b>Overclock</b> doubles fire rate, but heat builds until the tower overheats and stops. <b>Absorb (J)</b> lets one tower take in another, with its element and runes. <b>Mutate</b> adds a random modifier, 50% damage and a strange habit.</li>
         <li>After each wave you choose one <b>reward card</b>: a rune, a relic, gold, lives or mana. The horde <b>adapts</b>: rely on one element and part of one road arrives wearing gear against it. The wave preview names the gear; set a tower to shoot <b>Gear wearers</b> first, or use another element there.</li>
         <li><b>Elements</b> change the battlefield, not just the damage: ${ALL_ELEMENTS.map((e) => `<b>${esc(ELEMENT_WORD[e].charAt(0).toUpperCase() + ELEMENT_WORD[e].slice(1))}</b> (${esc(ELEMENTS[e].name)}) ${esc(ELEMENT_GUIDE[e].does.charAt(0).toLowerCase() + ELEMENT_GUIDE[e].does.slice(1))}`).join('; ')}. See the Codex for where to build each.</li>
         <li><b>Destruction:</b> big blasts crack the stone bridges. A collapsed span drops everything on it into the chasm (double gold) and the horde piles up at the edge until the golems rebuild it.</li>
@@ -670,7 +669,6 @@ export class UI {
       case 'overclock': if (st.selected !== null) g.toggleOverclock(st.selected); break;
       case 'target': if (st.selected !== null) g.cycleTarget(st.selected); break;
       case 'reforge': if (st.selected !== null) this.openForge({ kind: 'tower', id: st.selected }); break;
-      case 'graft': takeGraft(st); break;
       case 'move': this.tell(takeMove(g, st)); break;
       case 'route': this.tell(takeRoute(g, st)); break;
       case 'unroute': if (st.selected !== null) g.routeTower(st.selected, -1); st.routing = null; break;

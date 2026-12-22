@@ -9,7 +9,7 @@ import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
 
 export type SpellId = 'meteorstorm' | 'singularity' | 'tempest' | 'zero';
-export type PowerId = 'hero' | 'hshatter' | 'hhold' | 'barricade' | 'post' | 'smelter' | SpellId;
+export type PowerId = 'hero' | 'hshatter' | 'hhold' | 'barricade' | 'post' | 'smelter' | 'absorb' | SpellId;
 export interface Power { id: PowerId; key: string; name: string; /** needs a click on the battlefield */ aim: boolean; /** what to click */ does: string; /** Shift keeps it in hand */ many?: boolean }
 
 export const POWERS: Power[] = [
@@ -19,6 +19,7 @@ export const POWERS: Power[] = [
   { id: 'barricade', key: 'B', name: 'Barricade', aim: true, does: 'click a road', many: true },
   { id: 'post', key: 'M', name: 'Militia', aim: true, does: 'click a road', many: true },
   { id: 'smelter', key: 'K', name: 'Smelter', aim: true, does: 'click open ground', many: true },
+  { id: 'absorb', key: 'J', name: 'Absorb', aim: true, does: 'click the tower that stays and grows' },
   { id: 'meteorstorm', key: 'Z', name: 'Meteor Storm', aim: true, does: 'click the horde' },
   { id: 'singularity', key: 'X', name: 'Collapse', aim: true, does: 'click the horde' },
   { id: 'tempest', key: 'C', name: 'Tempest', aim: true, does: 'click the horde' },
@@ -71,6 +72,9 @@ export function powerState(g: Game, id: PowerId): PowerState {
     case 'smelter':
       if (pactEffects(r.pacts).noSmelter) return block('Forbidden by the Cold Furnace pact', 'banned');
       return w.smelters.length >= MAX_SMELTERS ? block(`All ${MAX_SMELTERS} smelters are built`, 'max') : pay(g.smelterCost(), 'gold', w.gold);
+    case 'absorb':
+      if (r.banned.includes('act:graft')) return block('Forbidden by the Purist’s Creed', 'banned');
+      return w.towers.length < 2 ? block('You need two towers', 'needs 2') : pay(g.graftCost(), 'gold', w.gold);
     default: {
       const a = g.abilities.find((q) => q.id === id)!, c = g.casts[id];
       if (c && c.end > w.time) { s.secs = c.end - w.time; s.run = s.secs / c.time; }
@@ -162,6 +166,7 @@ export function aimAt(g: Game, id: PowerId, x: number, z: number): Aim {
   const w = g.world;
   const a: Aim = { id, ok: true, why: '', x, z, yaw: 0, radius: 0, foes: -1, note: '', road: -1 };
   switch (id) {
+    case 'absorb': break; // works on towers, not on ground: hand.ts useOn
     case 'smelter': a.why = buildWhy(g, x, z); a.radius = SMELTER_R; break;
     case 'barricade': {
       const near = nearestRoad(g, x, z);

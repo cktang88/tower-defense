@@ -40,6 +40,7 @@ function power(g: Game, id: PowerId): BarTip {
     barricade: ['A wall across a road that enemies must break down.', `Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
+    absorb: ['One tower takes another into itself, with its element and its runes.', 'You see what you gain and lose before you pay.'],
     meteorstorm: [`${METEORS} meteors fall on the area you pick, within ${Math.round(METEOR_LAST)} seconds.`, 'Best on a crowd that is slow or held. Hits flyers.'],
     singularity: [`A black hole pulls enemies in for ${COLLAPSE_TIME} seconds, then throws them away.`, 'Best on a crowd near your towers. Hits flyers.'],
     tempest: [`Lightning strikes up to ${TEMPEST_MAX} enemies at once.`, 'Best on the biggest crowd. Hits flyers.'],
@@ -47,10 +48,10 @@ function power(g: Game, id: PowerId): BarTip {
   };
   const [what, when] = by[id];
   const cost = s.price ? (s.coin === 'gold' ? coin(s.price) : `${s.price} mana`) : id === 'hshatter' ? `Free, every ${SHATTER_CD} seconds` : id === 'hhold' ? `Free, every ${HOLD_CD} seconds` : id === 'hero' ? 'Free' : undefined;
-  const how = s.run > 0 ? `Working now: ${Math.ceil(s.secs)} seconds left.` : p.aim ? `${p.does[0].toUpperCase()}${p.does.slice(1)}.` : 'Works at once, around the Golem.';
+  const how = s.run > 0 ? `Working now: ${Math.ceil(s.secs)} seconds left.` : p.aim ? `${p.does[0].toUpperCase()}${p.does.slice(1)}.${p.many ? ' Hold Shift for several.' : ''}` : 'Works at once, around the Golem.';
   return { ico: ICON[id], name: p.name, key: p.key, what, when, cost, no: s.why || undefined, how };
 }
-export const ICON: Record<PowerId, string> = { hero: 'golem', hshatter: 'hero-shatter', hhold: 'hero-hold', barricade: 'palisade', post: 'militia', smelter: 'smelter', meteorstorm: 'a-meteorstorm', singularity: 'a-singularity', tempest: 'a-tempest', zero: 'a-zero' };
+export const ICON: Record<PowerId, string> = { hero: 'golem', hshatter: 'hero-shatter', hhold: 'hero-hold', barricade: 'palisade', post: 'militia', smelter: 'smelter', absorb: 'absorb', meteorstorm: 'a-meteorstorm', singularity: 'a-singularity', tempest: 'a-tempest', zero: 'a-zero' };
 
 /** the explanation for a key, or null when nobody wrote one (tests/powers.test.ts looks for that) */
 export function barTip(g: Game, key: string): BarTip | null {
@@ -68,7 +69,7 @@ export function barTip(g: Game, key: string): BarTip | null {
   return TOP[key] ?? null;
 }
 export function barTipHTML(t: BarTip): string {
-  const cost = t.no ? `<div class="bt-cost no">✕ ${t.cost ? `${t.cost}. ` : ''}<b>${t.no}</b></div>` : t.cost ? `<div class="bt-cost">${t.cost}</div>` : '';
+  const cost = t.no ? `<div class="bt-cost no"><i class="gi gi-lock"></i> ${t.cost ? `${t.cost}. ` : ''}<b>${t.no}</b></div>` : t.cost ? `<div class="bt-cost">${t.cost}</div>` : '';
   return `<div class="bt"><div class="bt-head"><i class="gi gi-${t.ico}"></i><b>${t.name}</b>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div><div class="bt-what">${t.what}</div>${t.when ? `<div class="bt-when">${t.when}</div>` : ''}${cost}${t.how && !t.no ? `<div class="bt-how">${t.how}</div>` : ''}</div>`;
 }
 export const TIP_KEYS = [...POWERS.map((p) => p.id as string), 'heart', 'mana', ...Object.keys(TOP)];

@@ -9,7 +9,10 @@ export interface Hand {
   placing: number | null; // blueprint index
   selected: number | null; // tower id
   arming: PowerId | null;
-  grafting: number | null; // source tower id
+  /** Absorb, second click: the tower that stays and grows (its first click is `arming` 'absorb') */
+  grafting: number | null;
+  /** Absorb: the tower whose preview the player has had time to see. Nothing is merged unseen. */
+  seen?: number | null;
   routing: number | null; // tower a route is being drawn from
   moving?: number | null; // tower being carried to a new spot
   /** the tower slot touched last: the Forge opens on it, also when it is too dear to place */
@@ -19,7 +22,7 @@ export interface Hand {
 }
 /** What came of a key, a press or a click. `refused`: nothing happened and nothing was paid; say why beside the bar. */
 export interface Outcome {
-  did: 'took' | 'dropped' | 'built' | 'ordered' | 'cast' | 'used' | 'refused';
+  did: 'took' | 'dropped' | 'built' | 'ordered' | 'cast' | 'used' | 'absorbed' | 'refused';
   power?: PowerId; slot?: number; why?: string;
   /** what was built, to clear trees and rocks from under it */
   at?: { x: number; z: number; r: number };
@@ -28,7 +31,7 @@ export interface Outcome {
 const w0 = (g: Game, id: number): Tower | undefined => g.world.towerById(id);
 export const holding = (h: Hand): boolean => h.placing !== null || h.arming !== null || h.grafting !== null || h.routing !== null || (h.moving ?? null) !== null;
 /** put down what is held; a selected tower stays selected */
-export function drop(h: Hand): void { h.placing = h.arming = h.grafting = h.routing = h.moving = null; }
+export function drop(h: Hand): void { h.seen = null; h.placing = h.arming = h.grafting = h.routing = h.moving = null; }
 
 export function takeTower(g: Game, h: Hand, i: number): Outcome {
   if (!g.run.blueprints[i]) return { did: 'refused', slot: i, why: '' };
@@ -43,14 +46,16 @@ export function takeTower(g: Game, h: Hand, i: number): Outcome {
 
 export function takePower(g: Game, h: Hand, id: PowerId): Outcome {
   const p = POWER[id];
-  if (p.aim && h.arming === id) { drop(h); return { did: 'dropped', power: id }; }
+  if (p.aim && (h.arming === id || (id === 'absorb' && h.grafting !== null))) { drop(h); return { did: 'dropped', power: id }; }
   const s = powerState(g, id);
   if (s.kind !== 'ready') return { did: 'refused', power: id, why: s.why };
   if (!p.aim) { // at once, whatever is in hand stays there
     const ok = id === 'hhold' ? g.world.heroHold() : g.world.heroShatter();
     return ok ? { did: 'used', power: id } : { did: 'refused', power: id, why: 'Not ready' };
   }
-  drop(h); h.selected = null; h.arming = id;
+  drop(h);
+  if (id === 'absorb' && h.selected !== null) { h.grafting = h.selected; return { did: 'took', power: id }; } // the selected tower is the one that stays
+  h.selected = null; h.arming = id;
   return { did: 'took', power: id };
 }
 
@@ -64,11 +69,27 @@ export function takeRoute(g: Game, h: Hand): Outcome {
   h.routing = t.id;
   return { did: 'took' };
 }
-export function takeGraft(h: Hand): Outcome {
-  const had = h.grafting === h.selected;
+/** a click with Absorb in hand on `hit`, the tower under the cursor or null: first the one that stays, then the one it takes */
+export function useOn(g: Game, h: Hand, hit: number | null): Outcome | null {
+  if (h.arming !== 'absorb' && h.grafting === null) return null;
+  const no = (why: string): Outcome => ({ did: 'refused', power: 'absorb', why });
+  if (hit === null) return no('Click a tower');
+  if (h.grafting === null) { drop(h); h.grafting = h.selected = hit; return { did: 'took', power: 'absorb' }; }
+  if (hit === h.grafting) return no('That is the one that stays');
+  const s = powerState(g, 'absorb');
+  if (s.kind !== 'ready') { drop(h); return no(s.why); }
+  if (h.seen !== hit) return no('Look at the preview, then click again');
+  const a = h.grafting, b = g.world.towerById(hit);
+  drop(h); // paying redraws the panels: an empty hand has nothing to complain about
+  if (!b || !g.graft(a, hit)) return no('Not these two');
+  h.selected = a;
+  return { did: 'absorbed', power: 'absorb', at: { x: b.x, z: b.z, r: 0 } };
+}
+/** Esc and right-click: Absorb goes back one step, everything else is put down */
+export function stepBack(h: Hand): void {
+  const back = h.grafting !== null;
   drop(h);
-  if (!had) h.grafting = h.selected;
-  return { did: had ? 'dropped' : 'took' };
+  if (back) { h.arming = 'absorb'; h.selected = null; }
 }
 
 /** pick the selected tower up, to set it down somewhere else */
@@ -109,8 +130,8 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
   // the battle needs a free hand: a click on a foe or a tower must look at it
   if (began || covered || (r.phase !== 'build' && r.phase !== 'wave') || r.keystoneOffer) { drop(h); return null; }
   if (h.placing !== null) { const slot = h.placing, why = towerWhy(g, slot); if (why) { drop(h); return { did: 'refused', slot, why }; } }
-  if (h.arming) {
-    const power = h.arming, s = powerState(g, power);
+  if (h.arming || h.grafting !== null) {
+    const power = h.arming ?? 'absorb', s = powerState(g, power);
     if (s.kind !== 'ready') { drop(h); return { did: 'refused', power, why: r.phase !== 'wave' && s.coin === 'mana' ? 'The wave is over' : s.why }; }
   }
   return null;
@@ -134,7 +155,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
     return { did: 'built', at: { x: t.x, z: t.z, r: 3.2 } };
   }
   const id = h.arming;
-  if (!id) return null;
+  if (!id || id === 'absorb') return null;
   const s = powerState(g, id);
   if (s.kind !== 'ready') { drop(h); return { did: 'refused', power: id, why: s.why }; }
   const a = aimAt(g, id, x, z);

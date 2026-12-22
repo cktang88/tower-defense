@@ -12,7 +12,7 @@ const store: Record<string, string> = {};
 
 const { Game } = await import('../src/game/game');
 const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await import('../src/game/powers');
-const { handKey, holding, takePower, takeTower, takeRoute, takeGraft, tidy, useAt } = await import('../src/game/hand');
+const { handKey, holding, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
 const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
 const { handLine, handTag, powerVals, aimLabel } = await import('../src/ui/powerbar');
@@ -36,13 +36,13 @@ test('one thing in hand, whatever is pressed after whatever', () => {
   const g = fight(make());
   const t = g.placeTower(g.run.blueprints[0], ...spot(g, (x, z) => g.canPlace(x, z)))!;
   const press: ((h: Hand) => unknown)[] = [...'123456kbmgzxcv'].map((k) => (h: Hand) => handKey(g, h, k));
-  press.push((h) => { h.selected = t.id; takeRoute(g, h); }, (h) => { h.selected = t.id; takeGraft(h); });
+  press.push((h) => { h.selected = t.id; takeRoute(g, h); }, (h) => { h.selected = t.id; takePower(g, h, 'absorb'); });
   for (const a of press) for (const b of press) { const h = hand(); a(h); b(h); assert.ok(held(h) <= 1, JSON.stringify(h)); }
 });
 
 test('the same key puts it down again; R and H leave the hand alone', () => {
   const g = fight(make());
-  for (const p of POWERS.filter((q) => q.aim)) {
+  for (const p of POWERS.filter((q) => q.aim && q.id !== 'absorb')) {
     const h = hand();
     assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'took'); assert.equal(h.arming, p.id);
     assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'dropped'); assert.equal(holding(h), false);
@@ -55,7 +55,7 @@ test('the same key puts it down again; R and H leave the hand alone', () => {
 
 test('what cannot be paid cannot be picked, and says what is missing', () => {
   const g = fight(make(20)); g.run.mana = 10;
-  for (const p of POWERS.filter((q) => q.aim && q.id !== 'hero')) {
+  for (const p of POWERS.filter((q) => q.aim && q.id !== 'hero' && q.id !== 'absorb')) {
     const h = hand(), o = takePower(g, h, p.id);
     assert.equal(o.did, 'refused', p.id); assert.match(o.why!, /^\d+ more (gold|mana) needed$/); assert.equal(holding(h), false);
     assert.equal(powerState(g, p.id).kind, 'poor');
@@ -120,13 +120,13 @@ test('the world moving on empties the hand, with a reason when the player was ai
 test('what is in hand is named at the cursor, over the field with what to do, and one tower is placed a time', () => {
   const g = make(), h = hand(), name = () => 'Ember Bolt';
   assert.equal(handTag(g, h, name, true), '');
-  for (const p of POWERS.filter((q) => q.aim)) {
+  for (const p of POWERS.filter((q) => q.aim && q.id !== 'absorb')) {
     const full = handTag(fight(g), { ...hand(), arming: p.id }, name, true);
-    assert.ok(full.includes(p.name) && full.includes('gi-') && full.includes(`${p.does}, right-click to cancel`), p.id);
+    assert.ok(full.includes(p.name) && full.includes('gi-') && full.toLowerCase().includes(`${p.does}, right-click to cancel`), p.id);
     assert.ok(!handTag(g, { ...hand(), arming: p.id }, name, false).includes('right-click'), 'over the interface only what it is');
   }
   g.world.gold = 5000; takeTower(g, h, 0);
-  assert.match(handTag(g, h, name, true), /Ember Bolt.*click open ground, right-click to cancel/);
+  assert.match(handTag(g, h, name, true), /Ember Bolt.*Click open ground, right-click to cancel/);
   assert.equal(useAt(g, h, ...spot(g, (x, z) => g.canPlace(x, z)), true)!.did, 'built'); assert.equal(h.placing, 0, 'Shift keeps it');
   assert.equal(useAt(g, h, ...spot(g, (x, z) => g.canPlace(x, z)), false)!.did, 'built'); assert.equal(holding(h), false);
 });
@@ -232,7 +232,7 @@ test('the bar tells the states apart by more than colour', () => {
   const name = () => 'Fire Cannon';
   assert.match(handLine(g, h, null, name), /Barricade:<\/b> click a road\. Right-click to cancel/);
   assert.match(handLine(g, h, takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
-  for (const p of POWERS) if (p.aim) assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
+  for (const p of POWERS) if (p.aim && p.id !== 'absorb') assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
 });
 
 const { towerMarkers, nextSpec, MEANING } = await import('../src/game/markers');
@@ -247,5 +247,6 @@ test('marks: the strongest meaning, one a tower, the quiet one only between wave
   v.hover = ids[3]; assert.deepEqual(seen(), ['spec', 'fit', 'level']);
   g.world.gold = 0; assert.deepEqual(seen(), ['spec', 'fit']);
   assert.equal(nextSpec(g, null), ids[0]); assert.equal(nextSpec(g, ids[0]), ids[1]); assert.equal(nextSpec(g, ids[1]), ids[0]);
-  assert.equal(new Set(Object.values(MEANING).map((m) => m.shape)).size, 3);
+  assert.equal(new Set(Object.values(MEANING).map((m) => m.shape)).size, 5);
+  assert.deepEqual(towerMarkers(g, { ...v, absorb: { keep: ids[0], eat: ids[2] } }).map((m) => m.meaning), ['keep', 'eat'], 'Absorb in hand: only its two towers');
 });

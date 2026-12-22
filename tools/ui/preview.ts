@@ -118,6 +118,15 @@ else {
   }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
   // ?s=powers&hand=smelter|b0  every state of the bar at once; ?poor=1 an empty purse; ?press=<power> a press that is refused
+  if (s === 'absorb') { // the card at the cursor while Absorb is aimed at a second tower, and how the bar looks then
+    const { previewAbsorb } = await import('../../src/game/absorb'), { absorbCard } = await import('../../src/ui/powerbar'), { towerName } = await import('../../src/game/circuit-text');
+    const [a, b] = [w.towers[0], w.towers[1]];
+    a.recipe = { delivery: 'bolt', element: 'fire', element2: 'gold', mods: ['split', 'rapid'], when: 'hit', what: 'nova' } as never; b.recipe = { delivery: 'arc', element: 'lightning', mods: ['chain', 'multishot', 'giant'], when: 'kill', what: 'nova' } as never;
+    a.level = 3; b.level = 5; b.cores = ['splinter']; b.specs = ['x']; w.recompileAll(); w.gold = 1234; ui.state.selected = a.id; ui.state.grafting = a.id;
+    const el = document.createElement('div'); el.id = 'routetip'; el.className = 'aim'; el.style.left = '520px'; el.style.top = '150px';
+    el.innerHTML = absorbCard(previewAbsorb(game, a.id, b.id)!, towerName(a), towerName(b)); ui.root.classList.add('tagged');
+    document.getElementById('ui')!.appendChild(el);
+  }
   if (s === 'powers') {
     const { takePower, takeTower } = await import('../../src/game/hand');
     game.startWave(); run(6);
