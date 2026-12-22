@@ -13,6 +13,7 @@ import { coverJob } from './cover';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
 import { bridgesJob } from './bridges';
+import { nightMaterial } from './inside';
 import { applyDeckFade, footMaterial, decksJob, type DeckSpan, type Mouth } from './decks';
 import { propMaterial } from './propMat';
 import { layElementsOnDeck } from '../elements/ground';
@@ -141,7 +142,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     const mesh = new THREE.Mesh(decks.geo, mat);
     mesh.name = 'decks'; mesh.castShadow = mesh.receiveShadow = true;
     objects.push(mesh);
-    if (decks.dark) { const night = new THREE.MeshBasicNodeMaterial({ color: 0x000000, fog: false }), back = new THREE.Mesh(decks.dark, night); back.name = 'tunnel-dark'; objects.push(back); disposers.push(() => { decks.dark!.dispose(); night.dispose(); }); }
+    if (decks.dark) { const night = nightMaterial(), back = new THREE.Mesh(decks.dark, night); back.name = 'tunnel-dark'; objects.push(back); disposers.push(() => { decks.dark!.dispose(); night.dispose(); }); }
     if (decks.foot) { const m = footMaterial(), foot = new THREE.Mesh(decks.foot, m); foot.name = 'deck-feet'; foot.renderOrder = 1; objects.push(foot); disposers.push(() => { decks.foot!.dispose(); m.dispose(); }); }
     disposers.push(() => { decks.geo!.dispose(); mat.dispose(); });
   }

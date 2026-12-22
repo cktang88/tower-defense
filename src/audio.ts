@@ -615,6 +615,22 @@ export class Sfx {
     s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.02);
   }
 
+  private deep: GainNode | null = null; private deepAt = 0;
+  /** feet inside the hill: a low roll that never stops while they are in there, 0..1 */
+  rumble(level: number) {
+    if (level === this.deepAt || !this.ctx || !this.master) return;
+    const c = this.ctx;
+    if (!this.deep) {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), slow = c.createOscillator(), sway = c.createGain(), a = c.createGain();
+      s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 95; f.Q.value = 2;
+      slow.frequency.value = 2.3; sway.gain.value = 0.3; a.gain.value = 0.8; slow.connect(sway).connect(a.gain); // it comes in heaves, like marching
+      this.deep = c.createGain(); this.deep.gain.value = 0;
+      s.connect(f).connect(a).connect(this.deep).connect(this.master); s.start(); slow.start();
+    }
+    this.deepAt = level;
+    this.deep.gain.setTargetAtTime(level * 0.55, c.currentTime, 0.4);
+  }
+
   private duckMusic(depth: number, hold: number) {
     if (!this.duck || !this.ctx) return;
     const t = this.ctx.currentTime;

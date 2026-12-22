@@ -9,7 +9,7 @@ const SPOTS: Record<string, [string, number, number][]> = {
   'The Crossing': [['A', -23, 64], ['B', 1, -41], ['C', -20, -26]],
   'The Coil': [['A', -38, 60], ['B', 25, -24], ['C', 31, -41]],
   'The Descent': [['A', 0, -20], ['B', -9, -40], ['C', -54, 79]],
-  'The Braid': [['A', 0, 51], ['B', 5, -31], ['C', -8, 65]],
+  'The Braid': [['A', 0, 48], ['B', 3, -27], ['C', -8, 66]],
 };
 const [out, which, seed] = [process.argv[2] ?? '.', (process.argv[3] ?? '3,4,6,7').split(',').map(Number), +(process.argv[4] ?? 3)];
 const S = 3, X = (x: number) => ((x + 100) * S).toFixed(0), Z = (z: number) => ((100 - z) * S).toFixed(0);

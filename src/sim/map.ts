@@ -155,7 +155,7 @@ const GATE: Pt[] = [[0, -50], [0, -58], [0, -66]];
 
 export interface ChasmShape { z0: number; a1: number; f1: number; phase: number; a2: number; f2: number; w0: number; wVar: number }
 
-/** flat up to `top` metres from its middle, gone at `foot`; `squeeze` below 1 makes it longer from east to west */
+/** `h` below 0: an arm of the gorge. Flat up to `top` metres from its middle, gone at `foot`; `squeeze` below 1 makes it longer from east to west */
 export interface Hill { x: number; z: number; h: number; top: number; foot: number; squeeze?: number }
 export interface LayoutDef {
   name: string;
@@ -192,6 +192,12 @@ export interface LayoutDef {
 // one switchback road down the western mountainside: three legs, two hairpins, then a straight run at the bridge
 const DESCENT: Pt[] = [[-99, 86], [-84, 86], [-44, 86], ...arc(-36, 78, 8, 90, -90, 45), [-50, 70], [-68, 70],
   ...arc(-76, 62, 8, 90, 270, 45), [-58, 54], [-42, 54], ...arc(-40, 46, 8, 90, 0, 45), [-32, 38], [-30, 16], [-30, -8], [-32, -24], [-20, -40], ...GATE];
+
+// The Braid: three rifts, one road, two ways round the ravine
+const STRANDS: Pt[][] = [[[-92, 90], [-70, 80], [-46, 82], [-24, 80], [-8, 74]], [[0, 98], [8, 88], [2, 80]], [[92, 90], [70, 80], [46, 82], [24, 80], [8, 74]]];
+const WEST_WAY: Pt[] = [[0, 66], [0, 59], [-13, 54], [-28, 50], [-35, 38], [-32, 16], [-34, -3], [-28, -18], [-15, -29], [-5, -39]];
+const EAST_WAY: Pt[] = [[0, 66], [0, 59], [11, 54, 0], [21, 48, 2.5], [30, 38, 6, 1], [31, 22, 7, 1], [26, 6, 7, 1], [22, -4, 6, 1], [18, -15, 2.5], [14, -28, 0], [5, -39]];
+const KNOT: Pt[] = [[0, -46], [0, -52], [0, -58], [0, -66]];
 
 export const LAYOUTS: LayoutDef[] = [
   {
@@ -278,13 +284,19 @@ export const LAYOUTS: LayoutDef[] = [
   },
   {
     name: 'The Braid',
-    blurb: 'All three hosts knot at a single bridge, then unravel around two islands: break the bridge or garrison the isles.',
-    jitter: 0.5, hpMul: 1.05,
-    roads: [
-      [[-92, 90], [-70, 78], [-40, 74], [-22, 60], [-6, 50], [0, 40], [0, 16], [0, -8], [-14, -16], [-30, -26], [-30, -40], [-12, -46], ...GATE],
-      [[0, 98], [10, 84], [-4, 68], [2, 54], [0, 40], [0, 16], [0, -8], [2, -22], [-2, -36], ...GATE],
-      [[92, 90], [70, 78], [40, 74], [22, 60], [6, 50], [0, 40], [0, 16], [0, -8], [14, -16], [30, -26], [30, -40], [12, -46], ...GATE],
-    ],
+    blurb: 'One road parts round a ravine and closes again. Bar one way and all of them take the other.',
+    rev: 1, jitter: 0.4, hpMul: 1.1, sharedRoad: true, deckHalf: 2.75,
+    hills: [{ x: -14, z: 41, h: 2, top: 7, foot: 12 }, { x: -52, z: 34, h: 2.5, top: 6, foot: 13 }, { x: -14, z: -7, h: 2, top: 5, foot: 10 }, { x: -48, z: -10, h: 2.5, top: 6, foot: 13 }, { x: 32, z: 17, h: -1, top: 13, foot: 17, squeeze: 0.8 }],
+    roads: STRANDS.map((s) => [...s, ...WEST_WAY, ...KNOT]),
+    forks: STRANDS.map((s, road) => ({ road, way: [...s, ...EAST_WAY, ...KNOT] })),
+    classic: {
+      jitter: 0.5, hpMul: 1.05,
+      roads: [
+        [[-92, 90], [-70, 78], [-40, 74], [-22, 60], [-6, 50], [0, 40], [0, 16], [0, -8], [-14, -16], [-30, -26], [-30, -40], [-12, -46], ...GATE],
+        [[0, 98], [10, 84], [-4, 68], [2, 54], [0, 40], [0, 16], [0, -8], [2, -22], [-2, -36], ...GATE],
+        [[92, 90], [70, 78], [40, 74], [22, 60], [6, 50], [0, 40], [0, 16], [0, -8], [14, -16], [30, -26], [30, -40], [12, -46], ...GATE],
+      ],
+    },
   },
 ];
 /** where a road's rift opens, as seen by the default camera (looking north at the gate) */
@@ -376,7 +388,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     const base = 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + up;
     const terr = Math.floor(h / 3.2) * 3.2;
     h = lerp(h, terr + smoothstep(0.6, 1, (h - terr) / 3.2) * 3.2, 0.75);
-    for (const q of def.hills ?? []) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
+    for (const q of def.hills ?? []) if (q.h > 0) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
     // edges rise into mountains that frame the board
     const edge = Math.max(Math.abs(x), Math.abs(z));
     h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
@@ -407,6 +419,8 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
       if (!onBridge) h = lerp(h, CHASM_FLOOR + fbm(x * 0.2, z * 0.2, seed) * 4, depth);
       else roadMask[k] = 1;
     }
+    // an arm of the gorge: only roads on the ground keep it away, a deck stands in it
+    for (const q of def.hills ?? []) if (q.h < 0) h = lerp(h, Math.min(h, CHASM_FLOOR + fbm(x * 0.2, z * 0.2, seed) * 4), (1 - smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z))) * smoothstep(5, 9, d));
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;

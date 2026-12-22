@@ -530,6 +530,9 @@ export class FxRenderer {
     }
   }
 
+  /** earth shaken off the back of a hill by those who walk inside it (environment/inside.ts) */
+  hillDust(x: number, y: number, z: number, n: number): void { this.smoke(x, y, z, 1 + n / 60, 0.9 + Math.min(1, n / 120), DIRT, 0.5, 1.1, 1.5); }
+
   /** tracers: a thin hot core inside a wider element-tinted glow, both shrinking toward the target as they fade */
   private drawTracers(dt: number) {
     let w = 0;

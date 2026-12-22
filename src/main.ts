@@ -33,6 +33,7 @@ import { saveMeta } from './game/run';
 import { Heatmap, heatMarkers } from './render/heat';
 import { reportFor, lastWave } from './game/towerstats';
 import { ReachRenderer } from './render/routes/reach';
+import { HillFeel } from './render/environment/inside';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
@@ -189,6 +190,7 @@ export class App {
     () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
+    this.hill = new HillFeel(this.engine.scene, this.ui.root, (x, y, z, n) => this.fx.hillDust(x, y, z, n), (l) => this.sfx.rumble(l));
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.reach = new ReachRenderer(this.engine.scene);
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
@@ -574,6 +576,7 @@ export class App {
   private reach!: ReachRenderer;
   /** a deck goes see-through while foes are under it and nobody is on it, so the horde is never lost from sight */
   private decks: number[] = []; private deckGoal: number[] = []; private deckHold: number[] = []; private deckLook = 0;
+  private hill!: HillFeel;
   private updateDecks(dt: number) {
     const spans = this.env?.deckSpans, w = this.game.world;
     if (!spans?.length) return;
@@ -602,7 +605,7 @@ export class App {
   private updateGuide(dt: number) {
     if (!this.settled || !this.env) return; // its shader is made after the title screen
     const st = this.ui.state, g = this.game, f = this.guideFrame, s = g.meta.settings;
-    f.map = g.map; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = s.uiScale ?? 1;
+    f.map = g.map; f.shut = g.world.shut; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = s.uiScale ?? 1;
     f.setting = (s.routes ?? 'build') as RouteSetting;
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
@@ -976,6 +979,7 @@ export class App {
     } else { this.towers.showGhost(null, 0, 0, 0, false, 0); this.reach.show(g.map, [], null); }
     this.updateAim(over);
     this.updateDecks(real);
+    this.hill.frame({ dt: real, w, camera: this.engine.camera, zoom: g.meta.settings.uiScale ?? 1, on: st.screen === 'game' && !homelandOpen(), paused: g.paused }, this.env?.mouths ?? []);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();

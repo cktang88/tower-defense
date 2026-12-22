@@ -6,6 +6,7 @@ import { World } from '../src/sim/world';
 import { ENEMY_TYPES, ENEMY_INDEX } from '../src/sim/enemies';
 import { planWave, launchWave } from '../src/sim/waves';
 
+const L = Object.fromEntries(LAYOUTS.map((l, i) => [l.name, i]));
 const NEW = LAYOUTS.flatMap((l, i) => (l.rev ? [i] : [])), SEEDS = [3, 11, 42];
 const made = new Map<string, MapData>();
 const map = (l: number, seed = 3) => { const k = `${l}/${seed}`; if (!made.has(k)) made.set(k, generateMap(seed, 'barrows', l)); return made.get(k)!; };
@@ -105,3 +106,33 @@ test('good ground to build on beside every crossing', () => each((m, name) => {
   for (const c of crossings(m)) { let n = 0; for (let x = -16; x <= 16; x += 2) for (let z = -16; z <= 16; z += 2) if (Math.hypot(x, z) < 16 && canBuild(m, c.x + x, c.z + z)) n++; assert.ok(n >= 10, `${name}: ${n} places near ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`); }
   for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (canBuild(m, x, z)) { const o = overAt(m, x, z); assert.ok(!(o > heightAt(m, x, z) + 1) && roadAt(m, x, z) < 0.5); }
 }));
+
+const BRAID = L['The Braid'], fork = () => map(BRAID).forks[0];
+/** a good place for a wall on route k, some metres past the fork */
+const wallAt = (w: World, k: number, past = 30) => { const p = w.map.paths[k]; for (let s = fork().s + past; s < p.length - 40; s += 2) { pathPoint(p, s, xz); const y = p.y[pathSeg(p, s)]; if (w.canBarricade(xz.x, xz.z, y + 1)) return { x: xz.x, z: xz.z, y: y + 1 }; } throw new Error('no place for a wall'); };
+const wave = (w: World, f: () => void, sec = 90) => { w.heroEnabled = false; w.waveNo = 5; launchWave(w, planWave(5, 7, 0, w.map.rifts, w.map.sharedRoad)); run(w, sec, f); };
+
+test('a fork: both ways about as long, and the horde goes half and half', () => {
+  each((m, name) => { for (const f of m.forks) { const [a, b] = f.routes.map((k) => m.paths[k].length); assert.ok(Math.abs(a - b) / f.join < 0.16, `${name}: ${a.toFixed(0)} m and ${b.toFixed(0)} m`); } });
+  const w = new World(map(BRAID), 7), n = [0, 0], seen = new Set<number>();
+  wave(w, () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0 && !seen.has(i)) { seen.add(i); n[w.ePath[i] >= w.map.rifts ? 1 : 0]++; } });
+  assert.ok(n[0] + n[1] > 60 && n[0] / (n[0] + n[1]) > 0.4 && n[0] / (n[0] + n[1]) < 0.6, n.join(' and '));
+});
+
+test('a wall across one way sends everybody down the other; across both, they break through', () => {
+  for (const shut of [0, 1]) {
+    const w = new World(map(BRAID), 7), at = wallAt(w, shut ? w.map.rifts : 0), b = w.placeBarricade(at.x, at.z, 1e6, at.y);
+    let wrong = 0, right = 0;
+    wave(w, () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0 && w.eS[i] > fork().s + 12 && w.eS[i] < fork().s + 60) { if ((w.ePath[i] >= w.map.rifts ? 1 : 0) === shut) wrong++; else right++; } });
+    assert.ok(right > 100 && wrong === 0, `way ${shut} shut: ${right} right, ${wrong} wrong`); assert.equal(b.hp, 1e6);
+  }
+  const w = new World(map(BRAID), 7); for (const k of [0, w.map.rifts]) { const at = wallAt(w, k); w.placeBarricade(at.x, at.z, 60, at.y); }
+  wave(w, () => {}, 200); assert.equal(w.barricades.length, 0, 'both walls fall'); assert.ok(w.stats.leaked > 0);
+});
+
+test('off the high ledge of The Braid it goes into the gorge', () => {
+  const m = map(BRAID), p = m.paths[m.rifts]; const deep = Array.from(p.lvl.keys()).filter((q) => p.lvl[q] && heightAt(m, p.pts[q * 2], p.pts[q * 2 + 1]) < CHASM_FLOOR + 5), k = deep[deep.length >> 1];
+  const w = new World(m, 3); w.heroEnabled = false; const i = put(w, 'orc', [p.id, p.cum[k]]); pathPoint(p, p.cum[k], xz);
+  w.eAir[i] = 1; w.eVy[i] = 4; w.eVx[i] = -xz.tz * 13; w.eVz[i] = xz.tx * 13; run(w, 6);
+  assert.equal(w.eAlive[i], 0); assert.equal(w.stats.fellToDeath, 1);
+});

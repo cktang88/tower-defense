@@ -81,7 +81,7 @@ function walk(p: Path, s: number): { x: number; z: number; tx: number; tz: numbe
  * Lay out the arrows for these roads. `roads` comes most dangerous first: the first one is never interrupted.
  * A generator, so the scheduler can spread it over frames.
  */
-export function* planJob(map: MapData, roads: readonly number[], bridges: readonly BridgeSpan[] = []): Generator<void, RoutePlan> {
+export function* planJob(map: MapData, roads: readonly number[], bridges: readonly BridgeSpan[] = [], shut?: ArrayLike<number>): Generator<void, RoutePlan> {
   const laid: Sample[] = [], grid = new Map<number, Sample[]>(), C = 5;
   const key = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
   const near = (x: number, y: number, z: number, f: (o: Sample, d: number) => void): void => {
@@ -93,8 +93,9 @@ export function* planJob(map: MapData, roads: readonly number[], bridges: readon
   const passes: Sample[][] = [], badges: { s: Sample; n: number; road: number }[] = [];
   const rifts: Sample[] = [];
 
-  // the other ways round a fork are laid after the road they belong to, in its colour
-  for (const id of roads.flatMap((r) => map.paths.filter((q) => q.id === r || (q.id >= map.rifts && q.road === r)).map((q) => q.id))) {
+  // the other ways round a fork are laid after the road they belong to, in its colour. No arrows lead into a way that is closed
+  const closed = (k: number) => !!shut?.[k] && map.forks.some((f) => f.routes.includes(k) && f.routes.some((r) => !shut[r]));
+  for (const id of roads.flatMap((r) => map.paths.filter((q) => (q.id === r || (q.id >= map.rifts && q.road === r)) && !closed(q.id)).map((q) => q.id))) {
     const p = map.paths[id], road = p.road, bit = 1 << road;
     let run: Sample[] = [];
     const end = () => { if (run.length) passes.push(run); run = []; };

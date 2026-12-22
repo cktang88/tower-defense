@@ -66,7 +66,7 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
       let ok = 0, all = 0;
       for (let s = 10; s < p.length - 20; s += 8) {
         pathPoint(p, s, P);
-        if (nearBridge(map, P.x, P.z, 12) || Math.max(Math.abs(P.x), Math.abs(P.z)) > 84) continue;
+        if (nearBridge(map, P.x, P.z, 12) || (map.over && heightAt(map, P.x, P.z) < -10) || Math.max(Math.abs(P.x), Math.abs(P.z)) > 84) continue;
         all++;
         let found = false;
         for (let r = 5; r <= 13 && !found; r += 2) for (let a = 0; a < 16 && !found; a++) {

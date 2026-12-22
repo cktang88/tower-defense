@@ -3,7 +3,7 @@
 Four of the eight battlefields get roads that cross above each other, go through a hill, or part and meet again. The Three Roads,
 The Serpent, The Funnel and The Ring stay as they are, and the opening levels keep the old versions of the four (`LayoutDef.classic`).
 
-In the game: The Coil. Still to come, in this order: The Braid, The Crossing, The Descent.
+In the game: The Coil and The Braid. Still to come: The Crossing, The Descent.
 
 ## What other games teach
 
@@ -52,12 +52,14 @@ south of the gorge. The east road walks straight in, short and undefended.
 
 ![The Braid](maps/braid.svg)
 
-**Which way do you want them?** Three hosts become one road, which parts round a ravine. The west way is about 13% longer with good
-ground beside it, the east way is short and narrow. A barricade on one sends everybody down the other.
+**Which way do you want them?** Three hosts become one road, which parts at the gorge and meets again just before the gate. Half go each way.
 
-- **C** and **A**, at the fork: they catch the whole horde before it parts.
-- **B**, where the ways meet again: the killing ground for blasts, if anything is left standing that near the gate.
-- The islands between the ways reach both, at long range only.
+- **The west way** is wide and low, with the best building ground on the map beside it. Send them all there and your towers work the whole way.
+- **The east way** is a narrow ledge high over the gorge. There is little room to build, but whoever is thrown off it is gone. It is the way for gravity.
+- A barricade, the golem on Hold or a broken bridge shuts a way, and the arrows and the words at the fork say so at once.
+- **C** and **A**, at the fork, catch the whole horde before it parts. **B**, between the two ways where they meet, sees everybody, but late.
+
+Measured with nine plain area towers against wave 15: all nine at B stop 51% with the east way shut, five and four along the west way 53%.
 
 ## The Descent
 

@@ -6,7 +6,7 @@
 //   the link   the wave panel marks its road rows with data-road="<path>". Hovering such a row (or clicking it, which pins
 //              it) brings out that road, and hovering a road on the map gives its row the class `road-lit`
 import * as THREE from 'three/webgpu';
-import { floorAt, roadName, type MapData } from '../../sim/map';
+import { floorAt, pathSeg, roadName, type MapData } from '../../sim/map';
 import type { WavePlan } from '../../sim/waves';
 import type { BridgeSpan } from '../environment/layout';
 import { jobs, PRI, type Task } from '../../perf/scheduler';
@@ -24,6 +24,7 @@ export interface GuideFrame {
   map: MapData; bridges: readonly BridgeSpan[]; plan: WavePlan; phase: string;
   setting: RouteSetting; /** the board is what the player looks at (no menu, Forge or draft over it) */ open: boolean;
   /** ground point under a free cursor, or null */ at: { x: number; y: number; z: number } | null;
+  /** ways round a fork that are closed (World.shut) */ shut: Uint8Array;
   camera: THREE.PerspectiveCamera; dt: number; /** interface size */ zoom: number;
 }
 /** `at`: the places it may stand (x, y, z each); it takes the first that is well in view and stays while that one is */
@@ -52,7 +53,7 @@ export class RouteGuide {
   private task: Task | null = null;
   private shownFor: WavePlan | null = null; private map: MapData | null = null;
   private laid: { key: string; map: MapData; plan: RoutePlan } | null = null;
-  private main = -1; private used = 0;
+  private main = -1; private used = 0; private shut = '';
   private labels: Label[] = [];
   private box = document.createElement('div');
   private flow = 0;
@@ -84,8 +85,8 @@ export class RouteGuide {
       yield this.warm(this.art.mesh) ?? undefined;
       this.scene.add(this.art.mesh);
     }
-    const order = roadOrder(o.plan), key = order.join();
-    if (this.laid?.map !== o.map || this.laid.key !== key) this.laid = { key, map: o.map, plan: yield* planJob(o.map, order, o.bridges) };
+    const order = roadOrder(o.plan), key = `${order.join()}/${this.shut}`;
+    if (this.laid?.map !== o.map || this.laid.key !== key) this.laid = { key, map: o.map, plan: yield* planJob(o.map, order, o.bridges, o.shut) };
     yield;
     const signs = this.laid.plan.slots, disc = (s: Slot) => s.kind === KIND.BADGE;
     this.art.set([...signs.filter((s) => !disc(s)), ...flightSlots(o.map, o.plan), ...signs.filter(disc)]); // numbers on top
@@ -100,6 +101,16 @@ export class RouteGuide {
     this.ready = true;
   }
 
+  /** how the horde divides at a fork, said on each way out of it: every strand of The Braid splits at the same place, so once is enough */
+  private shares(o: GuideFrame, add: (cls: string, text: string, colour: number, at: number[], road: number) => void): void {
+    const f = o.map.forks[0]; if (!f) return;
+    const open = f.routes.filter((k) => !o.shut[k]).length;
+    for (const k of f.routes) {
+      const p = o.map.paths[k], s = f.s + 26, seg = pathSeg(p, s);
+      add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? 'Blocked: nobody comes' : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road);
+    }
+  }
+
   /** a name at each rift, and how many fly on each arc */
   private label(o: GuideFrame): void {
     this.box.replaceChildren(); this.labels = [];
@@ -109,6 +120,7 @@ export class RouteGuide {
       this.box.appendChild(el); this.labels.push({ el, at, k: 0, road });
     };
     for (const s of this.laid!.plan.slots) if (s.kind === KIND.RIFT) { const r = Math.log2(s.ma), n = roadName(o.map.paths[r]); add('rl-road', `${n} road`, ROAD_COLOUR[n], [s.ax, s.ay + 2.6, s.az], r); }
+    this.shares(o, add);
     const segs = flightLines(o.map, o.plan);
     for (const l of o.plan.lanes) {
       const mine = segs.filter((s) => s.road === l.path); if (!mine.length) continue;
@@ -120,8 +132,9 @@ export class RouteGuide {
     if (o.phase !== this.phase) { this.phase = o.phase; this.flipped = false; this.pinned = -1; }
     const base = o.setting === 'always' || (o.setting === 'build' && o.phase === 'build');
     const on = this.on = o.open && (o.phase === 'build' || o.phase === 'wave') && base !== this.flipped;
-    if (on && (this.shownFor !== o.plan || this.map !== o.map)) {
-      this.shownFor = o.plan;
+    const shut = o.map.forks.length ? o.shut.join('') : '';
+    if (on && (this.shownFor !== o.plan || this.map !== o.map || this.shut !== shut)) {
+      this.shownFor = o.plan; this.shut = shut;
       if (this.map !== o.map) { this.map = o.map; this.ready = false; if (this.art) this.art.show.value = 0; }
       this.task?.cancel();
       this.task = jobs.add('enemy routes', () => this.build(o), { priority: PRI.soon });
