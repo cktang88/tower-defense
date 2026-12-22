@@ -49,3 +49,34 @@ What it says:
 - **A quarter of the pixels halves the frame at zoom 200** (216 to 118 ms): roughly 130 ms scales with pixels, 85 ms does not.
 - **The baseline drifted** at zoom 200, from 118 to 216-288 ms after the crowd was hidden and shown again, so the "saves" there
   cannot be compared with the first line. Either the test does not restore the crowd's cheap state or the computer heated up.
+
+## Run 2: the same computer, still an old build, but a clean "before"
+
+Reported as 6d2501f, but the page came from the browser's cache (GitHub Pages allows 10 minutes): the last line only prints when
+the scene is multisampled, which 5b8b621 removed. So this is a build between 20c92df and 5b8b621. 9,054 foes, 89 s. The repeated
+baselines agree within 5% at zoom 62 and 11% at zoom 200, so unlike run 1 the lines can be compared.
+
+| Without... | zoom 62, whole (saves) | zoom 200, whole (saves) |
+|---|---|---|
+| nothing: everything on | 280.7 | 119.9 |
+| crowd | 83.8 (196.9) | 118.1 (1.8) |
+| spell effects | 223.3 (57.4) | 103.6 (16.3) |
+| element effects | 296.6 (none) | 122.9 (none) |
+| towers | 289.7 (none) | 119.6 (0.3) |
+| scenery | 282.1 (none) | 116.5 (3.4) |
+| ground | 240.5 (40.2) | 64.2 (55.7) |
+| shadow redraw | 279.6 (1.1) | 131.0 (none) |
+| contact shading | 279.7 (1.0) | 127.3 (none) |
+| all post effects | 246.4 (34.3) | 114.5 (5.4) |
+| battle (paused) | 292.6 (none) | 124.4 (none) |
+| pixel ratio 0.5 | 166.2 (114.5) | 58.8 (61.1) |
+| multisampling | not run | 90.2 (29.7) |
+| nothing, again | 293.7 | 133.3 |
+
+Zoom 120, everything on: 186.3 (processor 8.8, card 177.7).
+
+What it says:
+- **Zoom 62: crowd 197 ms, spell effects 57, ground 40, post 34.** Towers, scenery, shadows and the interface are not worth touching.
+- **Zoom 200: ground 56 ms and multisampling 30 of 120.** Together they are most of the frame.
+- Only about 40% of the zoom 62 frame scales with pixels: the rest of the crowd's cost is its geometry.
+- The processor needs 9 to 15 ms and is fine for now.
