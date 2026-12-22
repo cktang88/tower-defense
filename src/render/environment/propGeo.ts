@@ -1,6 +1,7 @@
 // Procedural prop geometries (one BufferGeometry per prop family, instanced by props.ts).
 import * as THREE from 'three/webgpu';
 import { mulberry32 } from '../../sim/rng';
+import { LEAF, LeafBuilder } from './foliage';
 import { GeoBuilder, hex, mixRGB, scaleRGB, trs, type RGB } from './geo';
 import type { BiomeStyle } from './biomes';
 
@@ -23,32 +24,22 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.Buffer
     }
     return gb.identity().build();
   }
-  const tiers = 7;
+  // whorls of drooping boughs round a dark cone, each a folded card with a painted fir bough
+  const lb = new LeafBuilder(); lb.swayPerY = 1 / 8.5;
+  lb.color = bark; lb.lathe([[0.28, -0.4], [0.2, 1.2], [0.1, 5]], 6); lb.bark(9);
+  lb.color = scaleRGB(needleA, 0.6); lb.lathe([[0.5, 1.3], [0.3, 3.6], [0.02, 7.2]], 6); lb.solid();
+  const tiers = 10, up = V(0, 1, 0);
   for (let i = 0; i < tiers; i++) {
-    const f = i / (tiers - 1);
-    const y = 1.5 + f * 5.9;
-    const len = 2.0 * (1 - f * 0.75) + 0.3;
-    const n = Math.max(4, Math.round(8 - f * 4));
-    const a0 = rnd() * 6.28;
+    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** 0.85 + 0.42, n = Math.round(8 - f * 4), a0 = rnd() * 6.28;
     for (let k = 0; k < n; k++) {
-      const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
-      const l = len * (0.8 + rnd() * 0.35);
-      const droop = 0.25 + rnd() * 0.2;
-      gb.color = mixRGB(needleA, needleB, 0.25 + f * 0.35 + rnd() * 0.3);
-      // clump centred half-way out, pitched down, flattened like a fir bough
-      const m = trs(Math.cos(a) * l * 0.5, y - l * droop * 0.5, Math.sin(a) * l * 0.5, 0, -a, -droop, [l * 0.55, 0.32 + (1 - f) * 0.12, 0.36 + (1 - f) * 0.1]);
-      gb.setMatrix(m);
-      gb.blob(1, 0, 0.18, rnd, 1, false);
+      const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.4, l = len * (0.82 + rnd() * 0.36), droop = 0.34 - f * 0.55 + rnd() * 0.18;
+      const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar(l * 0.62 + 0.25), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
+      const from = V(0, y, 0), lit = (p: THREE.Vector3): THREE.Vector3 => V(p.x, 0.75 + f * 0.3, p.z).normalize();
+      lb.card(LEAF.BOUGH, from, u, v, up, l * 0.13, lit, (s0) => scaleRGB(c, 0.6 + 0.72 * s0));
     }
-    // inner fill so the tier reads solid
-    gb.color = scaleRGB(needleA, 0.85);
-    gb.setMatrix(trs(0, y - 0.1, 0, 0, rnd() * 6, 0, [len * 0.45, 0.55, len * 0.45]));
-    gb.blob(1, 0, 0.15, rnd, 1, false);
   }
-  gb.color = needleB;
-  gb.setMatrix(trs(0, 8.0, 0, 0, 0, 0, [0.22, 0.7, 0.22]));
-  gb.blob(1, 0, 0.1, rnd, 1, false);
-  return gb.identity().build();
+  for (let k = 0; k < 3; k++) { const a = k * 2.1; lb.card(LEAF.BOUGH, V(0, 7.2, 0), V(0, 1.25, 0), V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.5), up, 0, (p) => V(p.x, 0.8, p.z).normalize(), () => needleB); }
+  return lb.build();
 }
 
 /** Gnarled dead tree (oak-like silhouette) with recursive bent branches. ~7 m. */
@@ -93,116 +84,31 @@ export function deadTreeGeo(S: BiomeStyle, seed: number, charred = false): THREE
   return gb.identity().build();
 }
 
-/** Broadleaf tree with clumped foliage (autumnal for barrows). ~8 m. */
-export function leafyTreeGeo(S: BiomeStyle, seed: number, birch = false): THREE.BufferGeometry {
-  const rnd = mulberry32(seed);
-  const gb = new GeoBuilder();
-  const bark = birch ? hex(0xd8d4c8) : hex(S.bark);
-  const trunkH = birch ? 7 : 4.2;
-  gb.swayPerY = 1 / 12;
-  const pts = [V(0, -0.3, 0), V(0.15, trunkH * 0.4, 0.05), V(-0.1, trunkH * 0.75, 0.1), V(0.1, trunkH, -0.05)];
-  gb.tube(pts, birch ? [0.2, 0.17, 0.13, 0.08] : [0.42, 0.34, 0.28, 0.2], 7,
-    birch ? (i) => (i % 2 ? hex(0x2a2622) : bark) : undefined);
-  if (birch) {
-    // dark lenticel bands
-    for (let i = 0; i < 6; i++) {
-      gb.color = hex(0x2a2622);
-      gb.setMatrix(trs(0, 0.8 + i * 1.1 + rnd() * 0.3, 0, 0, rnd() * 6, 0));
-      gb.box(0.2, 0.04, 0.2, 0, 0, rnd);
-    }
-    gb.identity();
-  }
-  // limbs
+/** Broadleaf tree: a forked trunk with bark under a crown of leaf clumps. ~8 m. */
+export function leafyTreeGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new LeafBuilder(), bark = hex(S.bark), trunkH = 4.2;
+  gb.swayPerY = 1 / 12; gb.color = scaleRGB(bark, 1.25);
+  gb.tube([V(0, -0.3, 0), V(0.15, trunkH * 0.4, 0.05), V(-0.1, trunkH * 0.75, 0.1), V(0.1, trunkH, -0.05)], [0.46, 0.33, 0.27, 0.18], 7);
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + rnd() * 0.7; gb.tube([V(0, 0.8, 0), V(Math.cos(a) * 0.45, 0.2, Math.sin(a) * 0.45), V(Math.cos(a) * 0.95, -0.25, Math.sin(a) * 0.95)], [0.24, 0.16, 0.05], 4); }
   const tips: THREE.Vector3[] = [];
-  const limbs = birch ? 5 : 6;
-  for (let i = 0; i < limbs; i++) {
-    const a = (i / limbs) * Math.PI * 2 + rnd() * 0.6;
-    const y = trunkH * (0.55 + rnd() * 0.4);
-    const l = birch ? 1.4 + rnd() : 2.2 + rnd() * 1.2;
-    const tip = V(Math.cos(a) * l, y + 1.2 + rnd() * 0.8, Math.sin(a) * l);
-    gb.color = birch ? bark : scaleRGB(hex(S.bark), 0.9);
-    gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.5, y + 0.7, Math.sin(a) * l * 0.5), tip], [birch ? 0.08 : 0.16, 0.08, 0.03], 4);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rnd() * 0.6, y = trunkH * (0.55 + rnd() * 0.4), l = 1.9 + rnd() * 1.2, tip = V(Math.cos(a) * l, y + 1.1 + rnd() * 1.1, Math.sin(a) * l);
+    gb.color = bark; gb.tube([V(0, y, 0), V(Math.cos(a) * l * 0.5, y + 0.6, Math.sin(a) * l * 0.5), tip], [0.17, 0.1, 0.04], 4);
     tips.push(tip);
   }
-  tips.push(V(0, trunkH + 1.4, 0));
-  gb.identity();
-  canopy(gb, tips, hex(S.leafA), hex(S.leafB), rnd, birch);
-  return gb.identity().build();
+  tips.push(V(0.2, trunkH + 2.3, -0.1), V((rnd() - 0.5) * 2, trunkH + 1.6, (rnd() - 0.5) * 2)); gb.bark(5);
+  const mid = tips.reduce((a, t) => a.add(t), V(0, 0, 0)).divideScalar(tips.length), R = Math.max(...tips.map((t) => t.distanceTo(mid))) + 1.1;
+  for (const t of tips) gb.puff(t, 1.15 + rnd() * 0.5, 17, mixRGB(hex(S.leafA), hex(S.leafB), 0.3 + rnd() * 0.45), rnd, mid, R, hex(S.leafB));
+  return gb.build();
 }
 
-/**
- * Clustered foliage canopy: many small jittered icosahedron lobes per limb tip. Per-vertex AO darkens
- * lobes towards the canopy core and underside; normals bend outward from the canopy centre so the
- * mass shades as one crown while each lobe still breaks the silhouette.
- */
-function canopy(gb: GeoBuilder, tips: THREE.Vector3[], la: RGB, lb: RGB, rnd: () => number, birch: boolean) {
-  const ctr = new THREE.Vector3();
-  for (const t of tips) ctr.add(t);
-  ctr.divideScalar(tips.length);
-  let crownR = 0;
-  for (const t of tips) crownR = Math.max(crownR, t.distanceTo(ctr));
-  crownR += birch ? 0.8 : 1.2;
-  const ico = new THREE.IcosahedronGeometry(1, 1);
-  const ip = ico.attributes.position;
-  const lobe = (c: THREE.Vector3, r: number, base: RGB) => {
-    const ph = [rnd() * 10, rnd() * 10, rnd() * 10];
-    const cache = new Map<string, THREE.Vector3>();
-    const vs: THREE.Vector3[] = [];
-    for (let i = 0; i < ip.count; i++) {
-      const k = `${ip.getX(i).toFixed(3)},${ip.getY(i).toFixed(3)},${ip.getZ(i).toFixed(3)}`;
-      let v = cache.get(k);
-      if (!v) {
-        v = new THREE.Vector3(ip.getX(i), ip.getY(i), ip.getZ(i));
-        const d = 1 + 0.28 * Math.sin(v.x * 4.1 + ph[0]) * Math.sin(v.y * 3.7 + ph[1]) * Math.sin(v.z * 4.3 + ph[2]) + (rnd() - 0.5) * 0.3;
-        v.multiplyScalar(r * d);
-        v.y *= 0.82;
-        v.add(c);
-        cache.set(k, v);
-      }
-      vs.push(v);
-    }
-    const nrm = (v: THREE.Vector3) => {
-      const lob = v.clone().sub(c).normalize();
-      const out = v.clone().sub(ctr).normalize();
-      return lob.multiplyScalar(0.45).add(out.multiplyScalar(0.55)).normalize();
-    };
-    const shade = (v: THREE.Vector3): RGB => {
-      const rel = v.clone().sub(ctr);
-      const radial = Math.min(1, rel.length() / crownR); // 0 core .. 1 outer shell
-      const under = Math.max(0, -rel.y / crownR); // underside
-      const ao = (0.45 + 0.55 * radial) * (1 - 0.45 * Math.min(1, under * 1.6));
-      const lobeTop = (v.y - c.y) / r; // highlight upper side of each lobe
-      return scaleRGB(base, ao * (0.92 + 0.12 * lobeTop));
-    };
-    for (let i = 0; i < vs.length; i += 3) {
-      const a = vs[i], b = vs[i + 1], cc = vs[i + 2];
-      gb.tri(a, b, cc, nrm(a), nrm(b), nrm(cc), [shade(a), shade(b), shade(cc)]);
-    }
-  };
-  for (const t of tips) {
-    const n = birch ? 4 : 6;
-    for (let k = 0; k < n; k++) {
-      const base = mixRGB(la, lb, rnd() * (birch ? 1 : 0.8));
-      const r = (birch ? 0.42 : 0.62) * (0.7 + rnd() * 0.6);
-      const sp = birch ? 1.0 : 1.5;
-      lobe(new THREE.Vector3(t.x + (rnd() - 0.5) * sp, t.y + (rnd() - 0.35) * sp * 0.7, t.z + (rnd() - 0.5) * sp), r, base);
-    }
-  }
-  ico.dispose();
-}
-
-/** Low shrub / bush clump. */
+/** Low shrub: three leaf clumps on the ground. */
 export function bushGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
-  const rnd = mulberry32(seed);
-  const gb = new GeoBuilder();
+  const rnd = mulberry32(seed), gb = new LeafBuilder(), mid = V(0, 0.1, 0);
   gb.swayPerY = 0.25;
   const la = hex(S.id === 'barrows' ? 0x3a5222 : S.leafA), lb = hex(S.id === 'barrows' ? 0x6a6a2a : S.leafB);
-  for (let k = 0; k < 4; k++) {
-    gb.color = mixRGB(la, lb, rnd());
-    gb.setMatrix(trs((rnd() - 0.5) * 1.4, 0.3 + rnd() * 0.3, (rnd() - 0.5) * 1.4, rnd(), rnd() * 6, 0));
-    gb.blob(0.7 + rnd() * 0.3, 2, 0.25, rnd, 0.75, false);
-  }
-  return gb.identity().build();
+  for (let k = 0; k < 3; k++) { const a = k * 2.1 + rnd(); gb.puff(V(Math.cos(a) * 0.6, 0.3 + rnd() * 0.3, Math.sin(a) * 0.6), 0.65 + rnd() * 0.25, 11, mixRGB(la, lb, rnd()), rnd, mid, 1.5); }
+  return gb.build();
 }
 
 /** Boulder: displaced icosahedron, half-buried. */

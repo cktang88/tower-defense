@@ -10,6 +10,7 @@ import { kitAdd, type KitId } from '../../src/render/structures/kit';
 import { structureMaterial } from '../../src/render/structures/materials';
 import { provideSurface, surf, planar, triplanar, toPalette, type SetId } from '../../src/render/environment/surfaces';
 import { provideRockShapes, rockShapes } from '../../src/render/environment/models';
+import { foliageMaterial } from '../../src/render/environment/foliage';
 import { propMaterial } from '../../src/render/environment/propMat';
 import { BIOMES } from '../../src/render/environment/biomes';
 import { deadTreeGeo, pineGeo, spikeGeo, standingStoneGeo, gravesGeo } from '../../src/render/environment/propGeo';
@@ -234,7 +235,7 @@ const tuskhold: Make = (aspect, rocks) => {
   B.kit('weaponrack', -8.5, -14, 0.5, 2); B.kit('weaponrack', 2.6, -13.5, -0.5, 2); B.kit('target', 9, -14, -0.7, 2.4);
   for (const [x, z, k] of [[-12.5, -6, 0], [-13.3, -5, 1], [10.6, -4, 0], [11.4, -4.6, 0], [10.9, -3.1, 1], [-19, -13, 0]] as const) B.kit(k ? 'crate' : 'barrel', x, z, B.r() * 6, 1.3);
   for (const [x, z] of [[-8, 3.4], [8.6, 1.8], [-16.5, 1], [17.5, 2]] as const) B.kit('h_post_skull', x, z, B.rr(-0.4, 0.4), 2.8);
-  const pine = propMaterial(S, { grain: 0.3, coverage: 0.4, rough: 0.95 }), pines = [30, 31, 32, 33].map((s) => pineGeo(S, s));
+  const pine = foliageMaterial(S, 0.35, false), pines = [30, 31, 32, 33].map((s) => pineGeo(S, s));
   for (let i = 0; i < 60; i++) { const x = (i % 2 ? 1 : -1) * B.rr(24, 62) - 4, z = B.rr(-75, -16); if (h(x, z) > 32) continue; B.mesh(pines[i % 4], pine, x, h(x, z) - 0.3, z, B.r() * 6, B.rr(1.1, 2)); }
   B.mesh(pines[0], pine, -15.5, h(-15.5, 7), 7, 1, 1.3); B.mesh(pines[1], pine, 17.5, h(17.5, 7), 7, 2, 1.5);
   for (let i = 0; i < 15; i++) { const a = -2.7 + i / 15 * 5.2 + B.rr(-0.1, 0.1), x = 1.6 + Math.sin(a) * B.rr(5.4, 6.6), z = -3.6 - Math.cos(a) * B.rr(4.4, 5.4); if (Math.hypot(x + 4.2, z + 8.5) > 2.6) B.units.push({ kind: 'orc', x, z, yaw: Math.atan2(1.6 - x, -3.6 - z) }); }
@@ -485,7 +486,7 @@ const campaign: Make = (aspect, rocks) => {
   { // the river from the snow to the west coast, stopped by the road
     const m = new THREE.MeshStandardNodeMaterial({ color: 0x2c6a86, roughness: 0.12, metalness: 0.1 }); const w = B.mesh(new THREE.PlaneGeometry(200, 130), m, 0, -0.55, -10); w.rotation.x = -Math.PI / 2; void river;
   }
-  const pine = propMaterial(S, { grain: 0.3, coverage: 0.35, rough: 0.95 }), pines = [30, 31, 32, 33].map((s) => pineGeo(S, s)), cold = propMaterial(BIOMES.frost, { grain: 0.3, coverage: 0.9, rough: 0.95 }), dead = propMaterial(BIOMES.inferno, { grain: 0.3, coverage: 0.2, rough: 0.95 }), stick = [5, 6, 7].map((s) => deadTreeGeo(BIOMES.inferno, s));
+  const pine = foliageMaterial(S, 0.35, false), pines = [30, 31, 32, 33].map((s) => pineGeo(S, s)), cold = foliageMaterial(BIOMES.frost, 0.35, false), dead = propMaterial(BIOMES.inferno, { grain: 0.3, coverage: 0.2, rough: 0.95 }), stick = [5, 6, 7].map((s) => deadTreeGeo(BIOMES.inferno, s));
   const clear = (x: number, z: number) => off(x, z) < 2.6 || stops.some(([a, b]) => Math.hypot(a - x, b - z) < 5.4) || Math.abs(x - rift(z)) < 4.5;
   for (let i = 0; i < 1500; i++) {
     const x = B.rr(-68, 64), z = B.rr(-46, 28); if (clear(x, z) || fbm(x * 0.11 + 5, z * 0.11) < 0.5) continue; const y = h(x, z); if (y < 0.1 || y > 13) continue;

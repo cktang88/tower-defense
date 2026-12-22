@@ -14,6 +14,7 @@ import { fortressDist } from './layout';
 import type { BiomeStyle } from './biomes';
 import { SceneryCull, setShape, shapeOf, type Scattered } from './cull';
 import { ScatterMesh, roomFor, roomy } from '../instances';
+import { foliageMaterial } from './foliage';
 import { propMaterial } from './propMat';
 import { rockShapes, rockShapesNow, type RockShapes } from './models';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -85,7 +86,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const matStone = propMaterial(S, { grain: 1, instanced: true });
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
-  const matFoliage = propMaterial(S, { grain: 0.3, sway: 0.35, coverage: S.id === 'frost' ? 0.5 : 0.7, instanced: true, rough: 0.95 });
+  const matFoliage = foliageMaterial(S);
   mats.push(matStone, matWood, matFoliage);
   // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
   const matObsidian = propMaterial(S, { instanced: true, rough: 0.55, coverage: 0.5, emberCracks: true, scan: { id: 'Rock023', size: 3.4, contrast: 0.95 } }); // smooth and shiny they looked like plastic cones
