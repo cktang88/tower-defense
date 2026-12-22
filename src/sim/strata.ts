@@ -31,8 +31,8 @@ export const STRATA = {
   blast: { r0: T('R0', 8), r1: T('R1', 16), dmg0: T('BLOW0', 0.8), dmg1: T('BLOW1', 2), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
   /** fire eats this much mass a second from a cell */
   burn: T('BURN', 10),
-  /** bodies shoulder to shoulder in each 0.9 m of a packed column */
-  pack: 14,
+  /** solid bodies in each 0.9 m of a packed column (goblins and orcs, src/sim/crowd.ts) */
+  pack: 7,
   /** the break travels back through the crowd at this speed (m/s); within `toss` metres it throws, beyond that they flood through at `flood` times their pace */
   breakV: 18, toss: 11, flood: T('FLOOD', 1.5), floodTime: 3.5,
   /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it: nothing in act 1, half in act 2 */
