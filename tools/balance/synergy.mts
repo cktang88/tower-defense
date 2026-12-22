@@ -9,7 +9,7 @@ import { heightAt, sightFrom } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { DELIVERIES, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
-import { SPECS, pendingSpecTier } from '../../src/sim/specs';
+import { pendingSpecTier, specsForTier } from '../../src/sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
 import { recipeCost } from '../../src/sim/recipe';
 import { INERT } from '../../src/sim/inert';
@@ -134,6 +134,7 @@ export class Planner {
       // runes once paid for stay in; only the open slots, and those the next levels open, are for choosing
       const lean = (m: ModId) => { const k = r.mods.indexOf(m); return k < 0 ? 0 : 0.015; };
       let v = new Map(can.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)]));
+      if (process.env.WHY) { const b = value(have); console.log(`TRIAL rune ${t.recipe.delivery} - ${can.map((m) => `${m}:${(v.get(m)! - lean(m) + (q.includes(m) ? 0.02 : 0) - b).toFixed(3)}`).join(' ')}`); }
       const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2));
       while (out.length < slots && v.size) {
         const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m]) => m), best = out.length === have.length ? top[0] : top.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
@@ -288,9 +289,10 @@ export class Planner {
   private path(t: Tower, r: Role, tier: number): string {
     if (this.plan.fixed) return r.specs[tier];
     const now = this.asNow(), at = this.g.world.towers.indexOf(t); this.tune();
-    const open = SPECS.filter((s) => s.tier === tier && (!s.delivery || s.delivery === t.recipe.delivery));
-    let best = r.specs[tier], top = -1;
-    for (const s of open) { const v = this.sure(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); if (v > top) { top = v; best = s.id; } }
+    const open = specsForTier(tier, t.recipe.delivery);
+    let best = r.specs[tier], top = -1; const base = process.env.WHY ? this.sure(now) : 0, said: string[] = [];
+    for (const s of open) { const v = this.sure(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); said.push(`${s.id}:${(v - base - (s.id === r.specs[tier] ? 0.03 : 0)).toFixed(3)}`); if (v > top) { top = v; best = s.id; } }
+    if (process.env.WHY) console.log(`TRIAL path ${t.recipe.delivery} ${tier} ${said.join(' ')}`); // what every choice added to the group, for the tables of job.mjs
     if (process.env.WHY) console.log(`  ${this.g.run.wave + 1} path ${r.id}: ${best}${best === r.specs[tier] ? '' : ` rather than ${r.specs[tier]}`}`);
     return best;
   }

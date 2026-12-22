@@ -1,5 +1,5 @@
 {
-  "note": "Third table: the companies of wave 9 on, and which matters more, map or seed (same: seeds as in the second table, moved: every seed three maps on).",
+  "note": "Fourth table: each change alone against the game as it is (base). Player fixed: it now compares the weapon paths too. Every seed on another map than in the second table.",
   "modes": [
     "synergy-livewire",
     "synergy-shatter",
@@ -18,28 +18,31 @@
     19
   ],
   "layouts": [
-    0,
-    1,
-    2,
     3,
     4,
     5,
     6,
-    7
+    7,
+    0,
+    1,
+    2
   ],
   "pair": true,
   "ascension": 0,
   "env": {},
   "variants": {
-    "moved": {
-      "_shift": 3
-    },
+    "base": {},
     "companies": {
       "PUSHES": "1"
     },
-    "companies+act3": {
-      "PUSHES": "1",
-      "ACTHP": "1,1,1.25"
+    "scouts": {
+      "SCOUTS": "1"
+    },
+    "spread": {
+      "SPREAD": "1"
+    },
+    "early": {
+      "EARLY": "turn"
     }
   }
 }

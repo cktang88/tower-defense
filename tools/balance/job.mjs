@@ -29,7 +29,7 @@ if (what === 'run') {
   const lost = [...out.stdout.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
   // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
   const bosses = [...out.stdout.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
-  const r = { variant: VARIANT, mode: MODE, seed: +SEED, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds };
+  const r = { variant: VARIANT, mode: MODE, seed: +SEED, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, owned: (out.stdout.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...out.stdout.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]) };
   writeFileSync('result.json', JSON.stringify(r));
   console.log('RESULT LINE', line(r));
   if (r.result === 'no result') process.exit(1);
@@ -66,11 +66,25 @@ function table(name, all) {
   out.push('', `front of each wave, all competent runs (mean / share of runs in which it was close): ${Array.from({ length: 21 }, (_, k) => { const ws = good.map((r) => r.waves.find((w) => w.wave === k + 1)).filter(Boolean); return ws.length ? `${k + 1}: ${(ws.reduce((n, w) => n + w.reach, 0) / ws.length).toFixed(2)}/${Math.round((100 * ws.filter(close).length) / ws.length)}%` : ''; }).join('  ')}`);
   // what winning runs are made of
   const wins = good.filter((r) => r.result === 'won' && r.builds?.length);
+  if (wins.length) { // runes by who had them: a rune nobody drew says nothing about the rune
+    const ids = [...new Set(wins.flatMap((r) => r.owned ?? []))].map((m) => { const own = wins.filter((r) => r.owned.includes(m)), tw = own.flatMap((r) => r.builds); return [m, own.length / wins.length, tw.filter((t) => t.m.includes(m)).length / Math.max(1, tw.length)]; });
+    out.push('', 'rune | owned in winning runs | on towers of the runs that owned it', '--- | --- | ---', ...ids.sort((a, b) => b[2] - a[2]).map(([m, a, b]) => `${m} | ${Math.round(100 * a)}% | ${Math.round(100 * b)}%`));
+  }
   if (wins.length) for (const [what, pick] of [['rune', (t) => [...new Set(t.m)]], ['weapon', (t) => [t.d]], ['element', (t) => [t.e]], ['path', (t) => t.s], ['trigger', (t) => (t.t ? [t.t] : [])], ['Keystone', (t) => t.c]]) {
     const n = new Map(), dmg = new Map(), tw = new Map();
     for (const r of wins) { const sum = r.builds.reduce((s, t) => s + t.dmg, 0) || 1, seen = new Set(); for (const t of r.builds) for (const k of pick(t)) { seen.add(k); tw.set(k, (tw.get(k) ?? 0) + 1); dmg.set(k, (dmg.get(k) ?? 0) + t.dmg / sum); } for (const k of seen) n.set(k, (n.get(k) ?? 0) + 1); }
     const towers = wins.reduce((s, r) => s + r.builds.length, 0), pc = (x) => `${Math.round(100 * x)}%`;
     out.push('', `${what} | in winning runs | on their towers | towers with it did`, '--- | --- | --- | ---', ...[...n].sort((a, b) => dmg.get(b[0]) - dmg.get(a[0])).map(([k, c]) => [k, pc(c / wins.length), pc(tw.get(k) / towers), pc(dmg.get(k) / wins.length)].join(' | ')));
+  }
+  // what the player saw when it tried: how often each choice was on the table, how often it was the best one, what it added on average (points of 100)
+  for (const kind of ['path', 'rune']) {
+    const seen = new Map();
+    for (const r of good) for (const [k, weapon, tier, list] of r.trials ?? []) {
+      if (k !== kind) continue;
+      const vs = list.split(' ').map((x) => { const j = x.lastIndexOf(':'); return [x.slice(0, j), +x.slice(j + 1)]; }), top = Math.max(...vs.map((x) => x[1]));
+      for (const [id, v] of vs) { const key = kind === 'path' ? `${weapon} ${+tier + 1} ${id}` : `${weapon} ${id}`, o = seen.get(key) ?? { n: 0, best: 0, sum: 0 }; o.n++; o.sum += v; if (v === top) o.best++; seen.set(key, o); }
+    }
+    if (seen.size) out.push('', `${kind} tried | times | the best | added on average`, '--- | --- | --- | ---', ...[...seen].filter(([, o]) => o.n >= 4).sort((a, b) => (a[0].split(' ').slice(0, kind === 'path' ? 2 : 1).join() < b[0].split(' ').slice(0, kind === 'path' ? 2 : 1).join() ? -1 : a[0].split(' ').slice(0, kind === 'path' ? 2 : 1).join() > b[0].split(' ').slice(0, kind === 'path' ? 2 : 1).join() ? 1 : b[1].sum / b[1].n - a[1].sum / a[1].n)).map(([k, o]) => `${k} | ${o.n} | ${Math.round((100 * o.best) / o.n)}% | ${((100 * o.sum) / o.n).toFixed(1)}`));
   }
   const maps = [...new Set(all.map((r) => r.layout))].sort();
   out.push('', `won by map: ${maps.map((m) => { const rs = good.filter((r) => r.layout === m); return `map ${m} ${rs.filter((r) => r.result === 'won').length} of ${rs.length}`; }).join(', ')}`);

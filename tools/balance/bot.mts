@@ -100,17 +100,17 @@ if (process.env.PLACE === 'bridge' && g.map.bridges.length) {
 }
 /** beside a road the arrows run along: even a novice sees those (a first siege opens its roads one after another) */
 const onRoute = (s: { x: number; z: number }) => g.run.plan.lanes.some((l) => { const q = g.map.paths[l.path].pts; if (l.bodies > l.fliers) for (let k = 0; k < q.length; k += 4) if ((q[k] - s.x) ** 2 + (q[k + 1] - s.z) ** 2 < 81) return true; return false; });
-const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1), BOSS = Number(process.env.BOSS || 1);
-if (COUNT !== 1 || HEAVIES !== 1 || BOSS !== 1) {
+const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1), BOSS = Number(process.env.BOSS || 1), LORD = Number(process.env.LORD || 1); // LORD: only the boss of wave 14
+if (COUNT !== 1 || HEAVIES !== 1 || BOSS !== 1 || LORD !== 1) {
   const planFor = g.planFor.bind(g);
   g.planFor = (...a: Parameters<typeof planFor>) => {
     const p = planFor(...a);
-    for (const q of p.groups) if (q.hpMul) q.hpMul *= BOSS; else if (q.kind !== 'boss') { const big = q.kind === 'ogre' || q.kind === 'juggernaut' || (q.affix & 1) !== 0, k = big ? HEAVIES : COUNT, n = Math.round(q.count * k); q.interval *= q.count / Math.max(1, n); q.count = n; }
+    for (const q of p.groups) if (q.hpMul) q.hpMul *= BOSS * (p.number === 14 ? LORD : 1); else if (q.kind !== 'boss') { const big = q.kind === 'ogre' || q.kind === 'juggernaut' || (q.affix & 1) !== 0, k = big ? HEAVIES : COUNT, n = Math.round(q.count * k); q.interval *= q.count / Math.max(1, n); q.count = n; }
     p.total = p.groups.reduce((x, q) => x + q.count, 0);
     return p;
   };
 }
-const log: string[] = [];
+const log: string[] = []; let called = 0;
 // lives lost per enemy kind, this wave and over the run
 const { ELEMENT_INDEX } = await import('../../src/sim/components');
 const { ENEMY_TYPES } = await import('../../src/sim/enemies');
@@ -166,7 +166,7 @@ while (steps++ < 5e6) {
       } else if (lowest && g.world.gold >= g.levelCost(lowest) && lowest.level < 10) g.buyLevel(lowest.id);
       else break;
     }
-    const livesBefore = g.world.lives; lost = {};
+    let livesBefore = g.world.lives; lost = {};
     if (process.env.PILES === 'manage') { // the torch goes to the undead road whose hill would raise the most
       const S = g.world.strata, n = (h: { path: number }) => { const l = g.run.plan.lanes[h.path]; return l && l.theme && LANE_THEMES[l.theme].cls === 'undead' ? S.willRaise(h.path, g.nextWaveNumber, l.bodies - l.fliers) * 100 : 0; };
       const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h.path);
@@ -180,11 +180,19 @@ while (steps++ < 5e6) {
     let sulk = !!process.env.SANDBAG && g.run.wave > 7 && g.run.wave % Number(process.env.SANDBAG) === 0 && !g.run.plan.boss;
     // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
     let bossAt = -1, bossHp = 0, bossMax = 0; // how far the boss of a boss wave got before it fell
+    let peak = 0;
     let reach = 0, tick = 0, arrived = 0, last = 0, who = ''; // when the last enemy had come, when the last ones began to run, and who was in it
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
       if (tools && tick % 40 === 0) cast();
+      // EARLY=always calls the next wave as soon as the last enemy has arrived, EARLY=turn once a tenth of them is left and no cards are owed, so every
+      // second wave ends in a break; what it owns is spent first
+      if (plan && process.env.EARLY && tick % 40 === 0 && g.canCallEarly()) { peak = Math.max(peak, g.world.aliveCount); if (process.env.EARLY === 'always' || (!g.run.owed.length && g.world.aliveCount <= peak * 0.1)) {
+        const w = g.world, L = Object.entries(lost);
+        log.push(` w${g.run.wave} towers=${w.towers.length} lvl=${(w.towers.reduce((a, q) => a + q.level, 0) / Math.max(1, w.towers.length)).toFixed(1)} gold=${Math.round(w.gold)} lives ${livesBefore}->${w.lives} max=${w.maxLives} menace=${g.run.menace} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s called${L.length ? ' LOST ' + L.map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
+        plan.build(); g.callEarly(); called++; peak = 0; t = 0; reach = 0; arrived = 0; last = 0; livesBefore = w.lives; lost = {};
+      } }
       if (plan || process.env.GOLEM === 'active') drive(g.world, STEP);
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
@@ -219,6 +227,8 @@ if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} s
   const w = g.world; let gold = 0; for (const t of w.towers) gold += g.invested(t); const all = w.towers.reduce((n, t) => n + t.damageDealt, 0) || 1;
   console.log('ROW', mode, `seed=${seed} layout=${g.run.layout} asc=${asc} ${g.run.phase === 'victory' ? 'won' : `lost ${g.run.wave}`} lives=${Math.max(0, w.lives)}/${w.maxLives} spent=${gold} idle=${Math.round(w.gold)} towers=${w.towers.length}`, [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 3).map((t) => `${t.recipe.delivery}/${t.recipe.element}${t.level}[${t.recipe.mods.join(',')}] ${((100 * t.damageDealt) / all).toFixed(0)}%`).join(' + '));
 }
+if (called) console.log('EARLY', called);
+console.log('OWNED', [...g.run.unlocked].filter((k) => k.startsWith('mod:') && !g.run.banned.includes(k)).map((k) => k.slice(4)).join(' '));
 console.log('BUILDS', JSON.stringify(g.world.towers.map((t) => ({ d: t.recipe.delivery, e: t.recipe.element, m: t.recipe.mods, t: t.recipe.when === 'none' ? '' : `${t.recipe.when}>${t.recipe.what}`, s: t.specs ?? [], c: t.cores ?? [], l: t.level, dmg: Math.round(t.damageDealt) }))));
 console.log('GOLEM', JSON.stringify((g.world.hero as any).run ?? {}));
 { // what the Goals count, and the Essence of the run
