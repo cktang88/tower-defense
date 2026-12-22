@@ -325,12 +325,12 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
     // a road swept to wet slate between snowbanks: crisp edge (small noise, tight ramp), dark blue-grey base so foes
     // clear 3:1 on it in their own colours (tools/lightrender/road-tone.mts), slightly lighter ice in the ruts, a ridge of ploughed snow along each edge
     const fEdge: N = ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35)));
-    const packedSnow: N = col(0x3a3f48).mul(det2.mul(0.18).add(grain.mul(0.1)).add(0.86));
-    let fr: N = mix(packedSnow, col(0x4f5764).mul(grain.mul(0.08).add(0.92)), rut.mul(0.75));
+    const packedSnow: N = col(0x32363e).mul(det2.mul(0.18).add(grain.mul(0.1)).add(0.86));
+    let fr: N = mix(packedSnow, col(0x444b56).mul(grain.mul(0.08).add(0.92)), rut.mul(0.75));
     fr = mix(fr, packedSnow.mul(0.72), ss(0.2, 0.0, rut).mul(ss(1.6, 0.4, roadD)).mul(0.25)); // darker crown
     // a few cobbles show through where the snow is worn away
     fr = fr.mul(ratio(sRoad, tR.c, 0.35));
-    fr = mix(fr, stoneCol.mul(0.85), cobbleHere.mul(ss(0.6, 0.72, tR.h.add(det2.mul(0.3)))).mul(0.6));
+    fr = mix(fr, stoneCol.mul(0.6), cobbleHere.mul(ss(0.6, 0.72, tR.h.add(det2.mul(0.3)))).mul(0.6));
     const bank: N = ss(2.7, 3.1, roadD).mul(ss(3.75, 3.2, roadD));
     fr = mix(fr, snowCol.mul(1.02), bank.mul(0.85));
     albedo = mix(albedo, fr, fEdge.mul(float(1).sub(rockAmt.mul(0.85))));
