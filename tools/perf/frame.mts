@@ -5,6 +5,8 @@
 // GPU time under SwiftShader means nothing and is not reported.
 //   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
 //   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
+//   PIPES=1      names every shader as it is built (after frame 0 each one is a hitch)
+//   DRAWS=1      lists what is drawn
 //   ALLOC=1      lists the top allocation sites          HP=40     foe health multiplier (keeps the crowd up)
 // "cpu" is this thread's own time (the mean to trust on a busy machine); the other columns are wall-clock and include
 // whatever else the machine was doing.
@@ -28,7 +30,7 @@ installGlobals();
 const waves = (process.argv[2] ?? '9,15,19').split(',').map(Number), FRAMES = Number(process.argv[3] ?? 120);
 const TARGET = Number(process.env.ALIVE ?? 10000), HPK = Number(process.env.HP ?? 40), W = 640, H = 360;
 
-const up = { bytes: 0, calls: 0 }, pipes = { n: 0 };
+const up = { bytes: 0, calls: 0 }, pipes = { n: 0, at: '' };
 {
   const q = (globalThis as any).GPUQueue.prototype, wb = q.writeBuffer;
   q.writeBuffer = function (b: unknown, bo: number, d: any, off?: number, n?: number) {
@@ -36,7 +38,7 @@ const up = { bytes: 0, calls: 0 }, pipes = { n: 0 };
     return wb.apply(this, arguments);
   };
   const D = (globalThis as any).GPUDevice.prototype;
-  for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const f = D[k]; D[k] = function () { pipes.n++; return f.apply(this, arguments); }; }
+  for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const f = D[k]; D[k] = function (d: any) { pipes.n++; if (process.env.PIPES) console.log(`  shader built ${pipes.at}: ${d.label}`); return f.apply(this, arguments); }; }
 }
 
 const THREE = await import('three/webgpu');
@@ -52,6 +54,7 @@ const { MilitiaRenderer } = await import('../../src/render/militia.ts');
 const { EconomyRenderer } = await import('../../src/render/economy.ts');
 const { buildEnvironment } = await import('../../src/render/environment/index.ts');
 const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
+await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE); // towers and golem in their real models
 
 const quant = (a: number[], q: number) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))];
 const gcs: number[] = [];
@@ -95,7 +98,7 @@ for (const wave of waves) {
       if (process.env.PROF) { await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval', { interval: 500 }); await s.post('Profiler.start'); }
       if (process.env.ALLOC) await s.post('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } as any);
     }
-    t += dt; sum = 0;
+    t += dt; sum = 0; pipes.at = `frame ${f}`;
     cal.push(calibrate());
     // the game's fixed step: a sim tick on two frames of three
     acc += dt;
@@ -125,6 +128,12 @@ for (const wave of waves) {
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
+  if (process.env.DRAWS) { // what the draw calls are
+    const by = new Map<string, number>(); const f = renderer.backend as any, d = f.draw;
+    f.draw = function (ro: any, info: any) { let o = ro.object, path = o.name || o.type; for (let q = o.parent; q && q.parent; q = q.parent) if (q.name) path = `${q.name}/${path}`; by.set(path, (by.get(path) ?? 0) + 1); return d.call(this, ro, info); };
+    renderer.render(scene, camera); f.draw = d;
+    for (const [k, v] of [...by].sort((x, y) => y[1] - x[1]).slice(0, 60)) console.log(`    ${String(v).padStart(4)} draws  ${k}`);
+  }
   if (process.env.ALLOC) {
     const { profile } = await s.post('HeapProfiler.stopSampling'); const by = new Map<string, number>(); let all = 0;
     const walk = (x: any) => { if (x.selfSize) { const c = x.callFrame, id = `${c.functionName || '(anon)'} ${c.url.split('/').slice(-2).join('/')}:${c.lineNumber + 1}`; by.set(id, (by.get(id) ?? 0) + x.selfSize); all += x.selfSize; } x.children.forEach(walk); };
