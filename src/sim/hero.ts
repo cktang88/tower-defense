@@ -71,5 +71,5 @@ export function newHero(): Hero {
 export function golemLine(d: GolemDeeds): string {
   if (!d.held) return '';
   const n = (v: number, one: string, many: string) => `${v.toLocaleString('en')} ${v === 1 ? one : many}`;
-  return `The Golem held ${n(d.held, 'enemy', 'enemies')}${d.fell ? `, threw ${d.fell.toLocaleString('en')} off a ledge` : ''}${d.saved ? ` and saved ${n(d.saved, 'life', 'lives')}` : ''}.`;
+  return `The Golem held ${n(d.held, 'enemy', 'enemies')}${d.fell ? `, threw ${d.fell.toLocaleString('en')} into the chasm` : ''}${d.saved ? ` and saved ${n(d.saved, 'life', 'lives')}` : ''}.`;
 }
