@@ -47,12 +47,12 @@ test('one level opens the next, the fourth opens the Long Siege, and what they g
   assert.ok(levelOpen(m, 0) && !levelOpen(m, 1) && !met(m, 'siege'));
   LEVELS.forEach((l, k) => { assert.equal(nextLevel(m)!.id, l.id); assert.ok(levelOpen(m, k)); assert.ok(!met(m, 'siege') || k >= SIEGE_AFTER); winLevel(m, l, 12); });
   assert.ok(met(m, 'siege'));
-  g.newRun(3); assert.ok(open(g, 'golem') && open(g, 'barricade') && !open(g, 'goals')); assert.ok(g.world.heroEnabled);
+  g.newRun(3); assert.ok(open(g, 'frost') && open(g, 'barricade') && !open(g, 'goals'));
   assert.ok(g.run.blueprints.some((b) => b.element === 'lightning'));
 });
 test('in a level only its own tools exist, whatever the player has', () => {
   const g = newcomer(); unlockEverything(g.meta); g.newRun(1, { level: 'hand' });
-  assert.ok(!open(g, 'golem') && !open(g, 'barricade') && !g.world.heroEnabled);
+  assert.ok(!open(g, 'barricade') && !open(g, 'smelter'));
 });
 test('the tool decides the level', () => {
   for (const l of LEVELS) assert.ok(playLevel(l, 1, { tool: true }).win, `${l.id} with its tool`);
@@ -60,8 +60,10 @@ test('the tool decides the level', () => {
 });
 /** a level played with only these towers, or without these tools */
 const told = (id: string, o: { rack?: string[]; no?: string[] }, dice = 1) => playLevel(LEVELS.find((l) => l.id === id)!, dice, { tool: true, ...o });
-test('the three lessons: seen on the first wave, a wrong partner does less, and neither half is enough alone', () => {
-  for (const id of ['tide', 'winter']) assert.ok(LEVELS.find((l) => l.id === id)!.show, id);
+test('the lessons: seen where they are taught, a wrong partner does less, and neither half is enough alone', () => {
+  for (const id of ['shelf', 'hand', 'tide', 'winter']) assert.ok(LEVELS.find((l) => l.id === id)!.show, id);
+  assert.ok(LEVELS.slice(0, SIEGE_AFTER).filter((l) => l.show).length >= 2, 'combinations are met before the siege');
+  for (const r of ['arc:lightning', 'bolt:frost']) assert.ok(!told('hand', { rack: [r] }).win, `The Old Mine with ${r} alone`);
   assert.ok(told('winter', { rack: ['cannon:lightning'] }).win); assert.ok(!told('winter', { rack: ['bolt:fire'] }).win); assert.ok(!told('winter', { rack: ['bolt:frost'] }).win);
   assert.ok(!told('fronts', { no: ['prism'] }).win, 'spearmen alone'); assert.ok(!told('fronts', { no: ['militia'] }).win, 'a Prism alone');
 });
@@ -74,11 +76,10 @@ test('once done, a lesson is not told again: not later in the wave, and not on t
 test('the Warlord falls to more than one combination, and lightning or frost alone does not bring him down', () => {
   // best of three battles: one shot more or less must not decide what the level teaches
   const beats = (rack: string[], no: string[]) => { let won = 0, lost = 0; for (let d = 1; won < 2 && lost < 2; d++) if (told('warlord', { rack, no }, d).win) won++; else lost++; return won > lost; };
-  const alone = ['barricade', 'golem', 'slam'], fire = 'bolt:fire', orb = 'cannon:fire';
-  assert.ok(beats([fire], ['golem', 'slam']), 'a wall and fire'); assert.ok(beats([orb], ['golem', 'slam']), 'a wall and blasts');
-  // without a wall it is closer, but several ways work: a third of these battles at least
-  let won = 0; for (let d = 1; d < 4 && won < 3; d++) for (const [rack, no] of [[[orb, 'bolt:frost'], alone], [[orb], ['barricade']], [[orb, 'prism:frost'], alone]]) if (told('warlord', { rack, no }, d).win) won++;
-  assert.ok(won >= 3, `${won} of 9`);
-  // fire Gatlings alone win about every second battle, so they prove nothing here
+  const alone = ['barricade'], fire = 'bolt:fire', orb = 'cannon:fire';
+  assert.ok(beats([fire], []), 'a wall and fire'); assert.ok(beats([orb], []), 'a wall and blasts');
+  // without a wall: the weapon for one tough enemy beside any weapon for crowds, and never by itself
+  for (const crowd of [orb, fire]) assert.ok(beats([crowd, 'harpoon:fire'], alone), `Harpoon Gun and ${crowd}`);
+  assert.ok(!beats(['harpoon:fire'], alone), 'Harpoon Guns alone');
   for (const el of ['lightning', 'frost']) assert.ok(!beats([`bolt:${el}`], alone), el);
 });

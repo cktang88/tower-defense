@@ -4,6 +4,7 @@ import type { Game } from './game';
 import type { World } from '../sim/world';
 import { ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { VERB } from '../sim/surface';
+import { open } from './stages';
 import { prog } from './meta';
 
 export interface First { id: string; /** its page in the Field Guide */ page: string; /** at most 14 words */ text: string; when: (g: Game) => boolean }
@@ -21,6 +22,7 @@ export const FIRSTS: First[] = [
   { id: 'armour', page: 'armour', text: '<b>Armour</b> takes a bite out of every hit. Small hits lose most.', when: (g) => fights(g) && seen('ogre')(g) },
   { id: 'wraith', page: 'foe:wraith', text: 'Some shots pass right through a <b>Rime Wraith</b>. Burning never misses it.', when: (g) => fights(g) && seen('wraith')(g) },
   { id: 'furious', page: 'furious', text: `Held too long, an enemy turns <b>Furious</b>: nothing stops it for ${VERB.furyTime} seconds.`, when: (g) => fights(g) && some(g.world, (w, i) => w.eFury[i] > 0) },
+  { id: 'fork', page: 'palisade', text: 'The road <b>splits</b>. A barricade on one way sends them down the other.', when: (g) => g.run.phase === 'build' && g.map.forks.length > 0 && open(g, 'barricade') },
   { id: 'menace', page: 'menace', text: 'No leaks! The horde sends more <b>champions</b>, and you earn Essence.', when: (g) => g.run.phase === 'build' && g.run.menace > 0 },
   { id: 'relic', page: 'relic', text: 'A <b>relic</b> works at once, for the whole run. There is nothing to place.', when: (g) => g.run.phase === 'build' && g.run.relics.length > 0 },
 ];
@@ -28,7 +30,7 @@ export const FIRSTS: First[] = [
 /** the next line that fits, marked as told; null when there is none. Levels teach by themselves, and someone who skipped them all needs no lessons */
 export function firstMeeting(g: Game): First | null {
   const p = prog(g.meta), told = (p.firsts ??= []);
-  if (g.level || !p.steps || p.steps.includes('all')) return null;
+  if (g.level || !g.world.towers.length || !p.steps || p.steps.includes('all')) return null;
   const f = FIRSTS.find((q) => !told.includes(q.id) && q.when(g));
   if (f) told.push(f.id);
   return f ?? null;

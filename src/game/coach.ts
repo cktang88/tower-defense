@@ -9,7 +9,6 @@ import type { Meta } from './run';
 import { prog } from './meta';
 import type { LevelDef, LevelHint } from './levels';
 import { powerState, type PowerId } from './powers';
-import { HERO_SPAWN } from '../sim/hero';
 
 export interface Hint {
   /** short sentences; <b> and <kbd> only */
@@ -32,9 +31,9 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
     const a = g.abilities.find((q) => powerOpen(g, q.id) && r.mana >= q.cost);
     if (a) return h.arming === a.id ? { text: `<b>${a.name}:</b> click where the crowd is thickest.` } : { text: `You have the mana for <b>${a.name}</b>. Press <kbd>${a.key}</kbd>, then click the crowd.`, at: `[data-arg="${a.id}"]` };
   }
-  if (h.placing !== null) return w.towers.length < 2 ? { text: 'Click open ground beside a road. From <b>high ground</b> a tower reaches further.' } : null;
   if (!w.towers.length) return { text: 'Choose a <b>tower</b>, then click open ground beside the road with the <b>arrows</b>.', at: '[data-act="bp"]' };
-  if (build && r.wave === 0) return { text: r.plan.lanes.length > 1 ? 'Build beside another road too, then press <b>Begin wave</b>.' : 'They all come by one road. Build there, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
+  if (h.placing !== null) return null;
+  if (build && r.wave === 0 && !(won('light') && r.plan.lanes.length < 2)) return { text: r.plan.lanes.length > 1 ? 'Build beside another road too, then press <b>Begin wave</b>.' : 'They all come by one road. Build there, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
   if (build && gentle(g) && firstRoads(r.wave + 1) > firstRoads(r.wave)) return { text: `The horde has found <b>another road</b>. Follow the new arrows and build there too.` };
   if (r.wave > 3) return null;
   if (wave && r.wave === 1 && open(g, 'upgrade') && !won('light')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
@@ -47,7 +46,7 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
   const r = g.run, w = g.world, build = r.phase === 'build', wave = build ? r.wave + 1 : r.wave;
   if (!build && r.phase !== 'wave') return null;
   const cheapest = Math.min(...r.blueprints.map((b) => g.towerPrice(b)), Infinity);
-  const unused = (id: PowerId) => powerOpen(g, id) && (id === 'barricade' ? !w.barricades.length : id === 'post' ? !w.posts.length : id === 'smelter' ? !w.smelters.length : id === 'hero' ? Math.hypot(w.hero.px - HERO_SPAWN.x, w.hero.pz - HERO_SPAWN.z) < 4 : !r.cast);
+  const unused = (id: PowerId) => powerOpen(g, id) && (id === 'barricade' ? !w.barricades.length : id === 'post' ? !w.posts.length : id === 'smelter' ? !w.smelters.length : !r.cast);
   const fits = (q: LevelHint): boolean => {
     if (q.wave !== undefined && q.wave !== wave) return false;
     const [what, id] = q.when.split(':') as [string, PowerId], pair = id as unknown as ComboId, idle = h.selected === null && h.placing === null && !h.forge?.open;
@@ -61,15 +60,14 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
       case 'plain': return open(g, 'modifier') && !h.forge?.open && h.selected === null && h.placing === null && w.towers.some((t) => !t.recipe.mods.length);
       case 'again': return open(g, 'modifier') && idle && w.towers.some((t) => t.recipe.mods.length) && w.towers.some((t) => !t.recipe.mods.length);
       case 'spec': return idle && w.towers.some((t) => specTier(g, t) >= 0);
-      case 'hold': return !build && powerOpen(g, 'hhold') && w.hero.cdShatter > 0 && w.hero.engaged >= 4 && powerState(g, 'hhold').kind === 'ready';
       case 'seen': return g.met[pair] === r.wave && w.time - g.metAt < 12 && !g.knew.includes(pair); // told once, right after it was done
       case 'missing': return build && r.wave > 0 && g.met[pair] === undefined && idle && w.gold >= cheapest;
       case 'crystal': return build && powerOpen(g, 'post') && open(g, 'prism') && !!l.crystal && idle && w.gold >= cheapest && g.canPlace(l.crystal[0], l.crystal[1]);
       case 'build': return build && h.placing === null && !h.arming;
-      case 'fight': return !build && !(l.show && (g.met[l.show] !== undefined || g.knew.includes(l.show))); // nothing to look out for any more
-      case 'use': return h.arming !== id && unused(id) && powerState(g, id).kind === 'ready';
+      case 'gone': return idle && unused(id) && !r.free.includes(id) && powerState(g, id).kind === 'ready';
+      case 'fight': return !build && w.towers.length > 0 && !(l.show && (g.met[l.show] !== undefined || g.knew.includes(l.show))); // nothing to look out for any more
+      case 'use': return h.arming !== id && unused(id) && (id !== 'barricade' || r.free.includes(id)) && powerState(g, id).kind === 'ready';
       case 'aim': return h.arming === id;
-      case 'crowd': return powerOpen(g, 'hshatter') && w.hero.engaged >= 6 && powerState(g, 'hshatter').kind === 'ready';
       default: return false;
     }
   };

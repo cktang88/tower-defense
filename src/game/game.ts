@@ -317,6 +317,7 @@ export class Game {
     if (r.phase !== 'build' && r.phase !== 'wave') return;
     // the pre-wave state is the save point: quitting mid-wave replays this wave rather than skipping it
     if (r.phase === 'build') this.autosave();
+    r.opened = []; // the card had its whole break
     const n = this.nextWaveNumber;
     const plan = this.planFor(n, r.seed, r.greed);
     this.world.relics.greed = r.greed;
@@ -383,7 +384,7 @@ export class Game {
     this.run.deed.early++;
     this.finishWave(true);
     this.run.phase = 'build'; // so that this moment is saved, with whoever is still on the road
-    this.startWave();
+    const cards = this.run.opened; this.startWave(); this.run.opened = cards; // there was no break to read them in
   }
 
   setGreed(n: number) {

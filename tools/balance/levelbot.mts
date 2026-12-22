@@ -10,7 +10,7 @@ import { FORTRESS } from '../../src/sim/map';
 import { pendingSpecTier } from '../../src/sim/specs';
 
 /** what the level teaches: without it the bot leaves these alone */
-export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'golem', tide: 'modifier', lean: 'smelter', winter: 'frost', fronts: 'militia', drop: 'gravity', warlord: 'meteorstorm' };
+export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'frost', tide: 'modifier', lean: 'smelter', winter: 'frost', fronts: 'militia', drop: 'gravity', warlord: 'meteorstorm' };
 const RUNE = (process.env.RUNE ?? 'multishot') as 'multishot';
 const BOSS = ENEMY_INDEX.boss;
 export interface Result { win: boolean; lives: number; share: number; seconds: number; after: number[]; note: string }
@@ -18,7 +18,7 @@ export interface Result { win: boolean; lives: number; share: number; seconds: n
 export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: number; help?: number; /** only these towers, as 'cannon:fire' */ rack?: string[]; /** steps it never uses */ no?: string[] } = { tool: true }): Result {
   const g = new Game(); g.newRun(1, { level: l.id, help: o.help ?? 0 });
   const r = g.run, w = g.world, dice = mulberry32(dice0 * 7717 + 5), not = o.tool ? '' : TOOL[l.id], no = o.no ?? [];
-  if (not === 'frost') w.removeTower(w.towers[0].id);
+  if (not === 'frost' && l.stands) w.removeTower(w.towers[0].id);
   const can = (id: string) => r.steps.includes(id as never) && not !== id && !no.includes(id) && !(not === 'frost' && id === 'zero') && !(not === 'gravity' && id === 'singularity');
   const pts = g.map.paths.map((p) => p.pts);
   if (o.hp) { const plan = g.planFor.bind(g); g.planFor = (n: number, s: number, x = 0) => { const p = plan(n, s, x); p.hpMul *= o.hp!; return p; }; r.plan = g.planFor(1, 1); }

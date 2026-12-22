@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 const mem: Record<string, string> = {};
 (globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } };
 const { Game } = await import('../src/game/game');
-const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, PLAIN_RELICS } = await import('../src/game/stages');
+const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, news, named, PLAIN_RELICS } = await import('../src/game/stages');
+const { LEVELS, SIEGE_AFTER, winLevel } = await import('../src/game/levels');
 const { prog } = await import('../src/game/meta');
 const { evolutionOf } = await import('../src/game/run');
 const { coach } = await import('../src/game/coach');
@@ -57,12 +58,27 @@ test('an evolution the game handed out is not a discovery', () => {
 
 test('the schedule opens every tool once, and a tool stays open', () => {
   const g = fresh();
-  for (let n = 2; n <= 14; n++) { const had = ALL_STEPS.filter((s) => open(g, s)); siegeSteps(g, n); for (const s of had) assert.ok(open(g, s)); }
+  for (let n = 2; n <= 30; n++) { // what has a card comes alone, so its card is the one shown in that break
+    const had = ALL_STEPS.filter((s) => open(g, s)); g.run.opened = []; siegeSteps(g, n); assert.ok(g.run.opened.length <= 1, `wave ${n}: ${g.run.opened}`); for (const s of had) assert.ok(open(g, s)); }
   const inSiege = SIEGE.flatMap(([, s]) => s);
   assert.equal(new Set(inSiege).size, inSiege.length);
   for (const s of inSiege) assert.ok(open(g, s), s);
   assert.equal(slotCap(g, 4), 4);
   assert.ok(g.run.blueprints.length <= 6);
+});
+
+test('someone who won the four battles before the siege has met every tool when the last wave comes, and the Harpoon Gun before the first Warlord', () => {
+  const g = fresh(); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12);
+  for (let n = 2; n <= 21; n++) { g.run.opened = []; siegeSteps(g, n); if (n === 7) assert.ok(open(g, 'harpoon')); }
+  for (const s of SIEGE.flatMap(([, q]) => q)) assert.ok(open(g, s), s);
+});
+test('a card goes once its tool is used or named, and one with a button comes first', () => {
+  const g = fresh(); give(g, ['aim', 'smelter', 'zero', 'spec']);
+  assert.equal(news(g), 'spec'); assert.equal(g.run.opened.at(-1), 'aim');
+  named(g, 'You have the mana for <b>Freeze</b>.'); assert.ok(!g.run.opened.includes('zero'));
+  g.world.gold = 9999; for (let x = -40; x < 40 && !g.world.smelters.length; x += 4) g.placeSmelter(x, 20);
+  assert.ok(g.world.smelters.length); news(g); assert.ok(!g.run.opened.includes('smelter'));
+  g.startWave(); assert.deepEqual(g.run.opened, []);
 });
 
 test('the first barricade is free, once', () => {

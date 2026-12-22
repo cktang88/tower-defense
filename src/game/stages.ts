@@ -8,6 +8,8 @@ import type { Tower } from '../sim/types';
 import { ALL_PART_IDS, STARTER_PARTS, saveMeta, type Meta } from './run';
 import { prog } from './meta';
 import { pendingSpecTier } from '../sim/specs';
+import { pathPoint } from '../sim/map';
+import { defaultTarget } from '../sim/components';
 
 export type StepId =
   | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'harpoon' | 'frost' | 'gravity' | 'prism'
@@ -67,11 +69,11 @@ export const STEPS: Record<StepId, Step> = {
 };
 export const ALL_STEPS = Object.keys(STEPS) as StepId[];
 
-/** a first long siege opens what the levels did not, before wave n: for one who played them, at most one speaks a wave */
+/** a first long siege opens what the levels did not, before wave n at the earliest. What has a card opens one at a time (siegeSteps), so it is explained the moment it is there */
 export const SIEGE: [before: number, steps: StepId[]][] = [
-  [1, ['upgrade', 'move', 'siege']], [2, ['cannon', 'tesla']], [3, ['lightning', 'forge', 'drafts', 'smelter']], [4, ['modifier', 'barricade']], [5, ['frost', 'zero']],
-  [6, ['harpoon', 'militia', 'golem', 'keystones', 'gear']], [7, ['meteorstorm', 'slam']], [8, ['slots']], [9, ['tempest']], [10, ['bonus']],
-  [11, ['singularity']], [12, ['prism', 'aim']], [13, ['overclock']], [14, ['experiments']],
+  [1, ['upgrade', 'move', 'siege']], [2, ['tesla', 'cannon']], [3, ['smelter', 'lightning', 'forge', 'drafts']], [4, ['modifier', 'barricade']], [5, ['harpoon']],
+  [6, ['keystones', 'gear']], [7, ['zero']], [8, ['slots']], [9, ['frost']], [10, ['militia']], [11, ['meteorstorm']], [12, ['bonus']],
+  [13, ['tempest']], [14, ['singularity']], [15, ['prism']], [16, ['aim']], [17, ['overclock']], [18, ['experiments']],
 ];
 /** and once it is over, won or lost, everything around the battle */
 const AFTER: StepId[] = ['goals', 'foundry', 'maps', 'greed', 'crossroads'];
@@ -147,11 +149,51 @@ export function give(g: Game, ids: readonly StepId[]): StepId[] {
 }
 /** a siege of one who has not opened everything begins on one road and without flyers, and the horde finds the others in the first waves */
 export const gentle = (g: Game): boolean => !!g.run && !g.run.level && !g.run.daily && !everything(g.meta);
+/** where such a siege opens its eyes: the gate and the last bend of the one road in use, where the first towers belong (x, z, distance) */
+export function firstView(g: Game): [number, number, number] | null {
+  const lane = gentle(g) && g.run.wave === 0 ? g.run.plan.lanes.find((l) => l.bodies > 0) : undefined, road = lane && g.map.paths[lane.path];
+  if (!road) return null;
+  const q = pathPoint(road, road.length - 38, { x: 0, z: 0, tx: 0, tz: 0 });
+  return [q.x * 0.5, -43, 66];
+}
 export const firstRoads = (wave: number): number => (wave <= 2 ? 1 : wave <= 4 ? 2 : 3);
-/** the tools a first siege hands over before wave n. Late steps catch up, so nothing is ever skipped */
+/** the tools a first siege hands over before wave n: everything that needs no words, and one that does. Late steps catch up, so nothing is ever skipped */
 export function siegeSteps(g: Game, n: number): void {
   if (g.run.level || g.run.daily || everything(g.meta)) return;
-  give(g, SIEGE.filter(([w]) => w <= n).flatMap(([, ids]) => ids));
+  const due = SIEGE.filter(([w]) => w <= n).flatMap(([, ids]) => ids).filter((id) => !open(g, id)), speaks = (id: StepId) => !!STEPS[id].line && n > 1;
+  const next = g.run.opened.some((id) => id !== 'spec') ? undefined : due.find(speaks);
+  give(g, due.filter((id) => !speaks(id) || id === next));
+}
+
+/** the player has put this to use: nothing is left to announce */
+function used(g: Game, id: StepId): boolean {
+  const w = g.world, u = STEPS[id].use, T = w.towers;
+  if (u && 'card' in u) { const [cat, part] = STEPS[id].parts![0].split(':'); return T.some((t) => (cat === 'element' ? t.recipe.element : t.recipe.delivery) === part); }
+  switch (id) {
+    case 'barricade': return w.barricades.length > 0;
+    case 'militia': return w.posts.length > 0;
+    case 'smelter': return w.smelters.length > 0;
+    case 'upgrade': return g.run.bought;
+    case 'modifier': return T.some((t) => t.recipe.mods.length > 0);
+    case 'slots': return T.some((t) => t.recipe.mods.length > 1);
+    case 'bonus': return T.some((t) => t.recipe.when !== 'none');
+    case 'spec': return T.some((t) => !!t.specs?.length);
+    case 'keystones': return T.some((t) => !!t.cores?.length);
+    case 'aim': return T.some((t) => t.targetMode !== (t.recipe.target ?? defaultTarget(t.recipe.delivery)));
+    case 'overclock': return T.some((t) => t.overclock);
+    case 'experiments': return T.some((t) => !!t.mutation);
+    default: return false;
+  }
+}
+/** the card to show: never for a tool already in use, and first the one that has a new button */
+export function news(g: Game): StepId | null {
+  const r = g.run, rank = (id: StepId) => (id === 'spec' ? 0 : STEPS[id].use || g.abilities.some((a) => a.id === id) ? 1 : 2);
+  if (r.opened.length) r.opened = r.opened.filter((id) => !used(g, id)).sort((a, b) => rank(a) - rank(b));
+  return r.opened[0] ?? null;
+}
+/** a line on the screen has just named this tool, so its card would only say it again */
+export function named(g: Game, line: string): void {
+  if (g.run.opened.length) g.run.opened = g.run.opened.filter((id) => !line.includes(`<b>${STEPS[id].name}</b>`));
 }
 /** what a siege opens because of how it goes: the first tower that may specialise, the first wave worth a report (never on top of the first cards) */
 export function noticeSteps(g: Game, waveDone = false): void {

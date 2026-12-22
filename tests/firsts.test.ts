@@ -13,7 +13,7 @@ const { speak, FOUND_MS } = await import('../src/ui/voice');
 import type { ElementId } from '../src/sim/components';
 import type { TowerRow } from '../src/game/towerstats';
 const plain = (h: string) => h.replace(/<[^>]+>/g, '');
-const siege = () => { for (const k in store) delete store[k]; const g = new Game(); enrol(g.meta, false); g.newRun(3, { layout: 0 }); g.startWave(); return g; };
+const siege = () => { for (const k in store) delete store[k]; const g = new Game(); enrol(g.meta, false); g.newRun(3, { layout: 0 }); g.placeTower(g.run.blueprints[0], -14, -36) ?? g.placeTower(g.run.blueprints[0], 8, -36); g.world.towers.length || assert.fail('no tower'); g.startWave(); return g; };
 
 test('every line is short', () => { for (const f of FIRSTS) assert.ok(plain(f.text).split(/\s+/).length <= 14, f.id); for (const f of FIRSTS) assert.ok(pageOf(f.page), f.page); assert.equal(new Set(FIRSTS.map((f) => f.id)).size, FIRSTS.length); });
 test('a shaman on the road is met once in a lifetime, one line a wave, and only by someone who is learning', () => {
