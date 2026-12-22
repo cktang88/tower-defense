@@ -74,10 +74,9 @@ export class RouteGuide {
   toggle(): void { this.flipped = !this.flipped; }
 
   private *build(o: GuideFrame): Generator<unknown, void, any> {
-    if (!this.art) {
-      const glyphs = yield* glyphJob();
-      this.art = new RouteMesh(glyphs);
-      yield this.warm(this.art.mesh) ?? undefined; // not in the scene before its shader is there
+    if (!this.art) this.art = new RouteMesh(yield* glyphJob());
+    if (!this.art.mesh.parent) { // not in the scene before its shader is there; a new wave plan may cut this short, so each build looks again
+      yield this.warm(this.art.mesh) ?? undefined;
       this.scene.add(this.art.mesh);
     }
     const order = roadOrder(o.plan), key = order.join();
