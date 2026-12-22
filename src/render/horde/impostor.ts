@@ -6,7 +6,6 @@
 // and 8 numbers, and mipmaps keep it solid where thin triangles would flicker.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES } from '../../sim/enemies';
 import { InstPool } from './pool';
 import { animSkin } from './anim/skin';
@@ -26,12 +25,14 @@ const FAR_KINDS = ['goblin', 'orc', 'skeleton', 'imp', 'burrower', 'shaman', 'wr
 /** body heights each one's cell is wide: room for weapons, wings and legs, and no more */
 const SPAN = [1.25, 1.3, 1.25, 1.6, 2.7, 1.6, 1.5, 1.45];
 
+interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number }
+
 export class Impostors {
-  /** iPos = x, y, z, yaw; iFar = size (metres, body height), kind slot + dissolve, walk phase 0..1, seed */
+  /** filled by HordeRenderer. iPos = x, y, z, yaw; iFar = size (metres, body height), kind slot + dissolve, walk phase 0..1, seed */
   readonly pool: InstPool;
   /** atlas slot of each enemy type (-1: not baked yet, or never) */
   readonly slot = new Int8Array(ENEMY_TYPES.length).fill(-1);
-  private waiting: { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number }[] = [];
+  private waiting: Waiting[] = [];
   private colour = target(); private normal = target();
   private cam = new THREE.OrthographicCamera(0, W, H, 0, 0, 200);
   private scene = new THREE.Scene();
@@ -40,7 +41,7 @@ export class Impostors {
 
   constructor() {
     this.cam.position.z = 100;
-    this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iFar'], this.material(), 2048);
+    this.pool = new InstPool(new THREE.PlaneGeometry(1, 1), ['iPos', 'iFar'], this.material(), 10240);
     this.pool.mesh.name = 'horde-far';
   }
 
@@ -52,10 +53,9 @@ export class Impostors {
     (this.rim.array[s] as THREE.Color).setHex(m.spec.rim);
   }
 
-  /** bake at most one kind (a single instanced draw per texture) */
-  bake(r: THREE.WebGPURenderer): void {
-    const b = this.waiting.shift();
-    if (!b) return;
+  /** bake at most one kind now. It builds two small shaders, so the game does it behind the loading screen or between waves */
+  bake(r: THREE.WebGPURenderer): void { const b = this.waiting.shift(); if (b) this.draw(r, this.setup(b)); }
+  private setup(b: Waiting): { t: number; s: number; meshes: THREE.Mesh[] } {
     const s = FAR_KINDS.indexOf(ENEMY_TYPES[b.t].kind), n = YAWS * PHASES * PITCH.length, g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(b.geom.attributes)) g.setAttribute(k, b.geom.attributes[k]);
     g.setIndex(b.geom.index); g.instanceCount = n;
@@ -67,19 +67,21 @@ export class Impostors {
     }
     g.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 4)); g.setAttribute('iAnim', new THREE.InstancedBufferAttribute(anim, 4));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const meshes = [false, true].map((normals) => { const m = new THREE.Mesh(g, this.bakeMaterial(b, s, normals)); m.frustumCulled = false; return m; });
+    return { t: b.t, s, meshes };
+  }
+  private draw(r: THREE.WebGPURenderer, o: { t: number; s: number; meshes: THREE.Mesh[] }): void {
     const was = r.getRenderTarget(), mrtWas = r.getMRT(), auto = r.autoClear, bg = r.getClearColor(new THREE.Color()), ba = r.getClearAlpha();
     r.setMRT(null); r.autoClear = false;
-    const mats = [this.bakeMaterial(b, s, false), this.bakeMaterial(b, s, true)];
     [this.colour, this.normal].forEach((rt, k) => {
       r.setRenderTarget(rt);
       if (!this.clean) { r.setClearColor(0x000000, 0); r.clear(); }
-      const mesh = new THREE.Mesh(g, mats[k]); mesh.frustumCulled = false;
-      this.scene.add(mesh); r.render(this.scene, this.cam); this.scene.remove(mesh);
+      this.scene.add(o.meshes[k]); r.render(this.scene, this.cam); this.scene.remove(o.meshes[k]);
     });
     this.clean = true;
     r.setMRT(mrtWas); r.setRenderTarget(was); r.autoClear = auto; r.setClearColor(bg, ba);
-    this.slot[b.t] = s;
-    setTimeout(() => { for (const m of mats) m.dispose(); }, 2000);
+    this.slot[o.t] = o.s;
+    setTimeout(() => { for (const m of o.meshes) (m.material as THREE.Material).dispose(); }, 2000);
   }
   get pending(): number { return this.waiting.length; }
 
@@ -128,15 +130,6 @@ export class Impostors {
   }
 
   begin(): void { this.pool.count = 0; }
-  /** false when there is no room */
-  put(t: number, x: number, y: number, z: number, yaw: number, size: number, phase: number, seed: number, dissolve: number): boolean {
-    const k = this.pool.count;
-    if (k >= MAX_ENEMIES || !this.pool.ensure(k)) return false;
-    this.pool.count++;
-    const A = this.pool.data, o = k * 8;
-    A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw; A[o + 4] = size; A[o + 5] = this.slot[t] + Math.min(0.98, dissolve); A[o + 6] = phase; A[o + 7] = seed;
-    return true;
-  }
   dispose(): void { this.colour.dispose(); this.normal.dispose(); (this.pool.mesh.material as THREE.Material).dispose(); this.pool.mesh.geometry.dispose(); }
 }
 

@@ -17,6 +17,7 @@ import { crowd } from './crowd';
 import { ViewCull } from './cull';
 import { WardRings } from './wards';
 import { Impostors } from './impostor';
+import { jobs, PRI } from '../../perf/scheduler';
 import { updateCrowdLight } from './crowdlight';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
@@ -114,6 +115,8 @@ export class HordeRenderer {
   /** last frame: foes skipped because no camera could see them */
   culled = 0;
   private readonly cull = new ViewCull();
+  /** room to leave around a foe of each type: its shadow, health bar and marks */
+  private readonly cullR = Float32Array.from(ENEMY_TYPES, (d, t) => 3.5 + d.height * (RENDER_SCALE[t] ?? 1) * 1.5);
   private readonly ward = new WardRings();
   /** last frame: ms spent in the animation state machine */
   animMs = 0;
@@ -154,7 +157,9 @@ export class HordeRenderer {
   /** types drawn with their sculpted, mocap-skinned model; the rest keep the procedural mesh in the same horde */
   sculptKinds: Set<string>;
 
+  private readonly lazy: boolean;
   constructor(private engine: Engine, opts: { assets?: boolean; sculpt?: Iterable<string>; /** build and load nothing until kindJob() or the first foe of a type asks */ lazy?: boolean } = {}) {
+    this.lazy = !!opts.lazy;
     this.sculptKinds = new Set(opts.sculpt ?? SCULPT_DEFAULT);
     this.group.name = 'horde';
     const shadows = (this.shadows = engine.quality !== 'low');
@@ -283,6 +288,8 @@ export class HordeRenderer {
       yield;
       this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
       if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
+      // the zoomed-out picture of it, never during a wave: until then its far mesh is drawn
+      jobs.add(`far picture: ${kind}`, () => this.far.bake(this.engine.renderer), { when: 'calm', priority: PRI.soon });
     } catch (e) {
       this.kindJobs.delete(t); this.manifest = null; this.failures.set(t, (this.failures.get(t) ?? 0) + 1); // asked again before the next wave that needs it
       console.warn(`[horde] ${kind}: model unavailable, keeping the stand-in:`, e);
@@ -384,7 +391,7 @@ export class HordeRenderer {
     }
     const nearSize = LOD0_SIZE_PER_100M * this.strict[0], midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
-    if (typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
+    if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     // gate assault weight (also drives the animator's attack state)
@@ -427,7 +434,7 @@ export class HordeRenderer {
       if (alive) st.step(v, i, dt);
       // nobody can see it: no instance, no shadow, no signs, and the animator lets it coast
       const wx = v.eX[i], wz = v.eZ[i];
-      if (this.cull.hidden(wx, v.eY[i] + 1, wz, 3.5 + m.height * 1.5) && (wx - qx) * (wx - qx) + (wz - qz) * (wz - qz) > PORTRAIT_VIEW2) {
+      if (this.cull.foe(v.eX, v.eY, v.eZ, i, this.cullR, t) && (wx - qx) * (wx - qx) + (wz - qz) * (wz - qz) > PORTRAIT_VIEW2) {
         this.culled++;
         if (an) an.lod[i] = 3;
         this.prevFlash[i] = v.eFlash[i];
@@ -455,7 +462,10 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.put(t, x, y + m.spec.hover, z, yaw, Hh, an.phase[i], this.seed[i], dissolve)) {
+        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
+          // written out here instead of a call with nine numbers: each would be boxed, for every foe, every frame
+          const F = this.far.pool.data, f = this.far.pool.count++ * 8;
+          F[f] = x; F[f + 1] = y + m.spec.hover; F[f + 2] = z; F[f + 3] = yaw; F[f + 4] = Hh; F[f + 5] = this.far.slot[t] + Math.min(0.98, dissolve); F[f + 6] = an.phase[i]; F[f + 7] = this.seed[i];
           this.lodCount[3]++; this.level[i] = 3;
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
           if (!alive) continue;
