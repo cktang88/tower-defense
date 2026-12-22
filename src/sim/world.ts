@@ -15,6 +15,7 @@ import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, type 
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
+import { Crowd } from './crowd';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
 const GRID_CELL = 4;
@@ -243,6 +244,11 @@ export class World implements HordeView {
   /** path-segment hints for pathPointHint (look-ahead point, current point); results are identical to pathPoint */
   private eSegA = new Int32Array(MAX_ENEMIES);
   private eSegB = new Int32Array(MAX_ENEMIES);
+  /** road segment a foe is on (index into its path's points) */
+  roadSeg(i: number) {
+    const c = this.map.paths[this.ePath[i]].cum, k = this.eSegB[i], s = this.eS[i];
+    return k < c.length - 1 && c[k] <= s && s <= c[k + 1] ? k : (this.eSegB[i] = pathPointHint(this.map.paths[this.ePath[i]], s, this.tmpP, k));
+  }
   aliveCount = 0;
   /** destructible bridges: hp, max hp, seconds until rebuilt (0 = standing) */
   bridgeHp: number[] = [];
@@ -289,6 +295,8 @@ export class World implements HordeView {
   surface: Surface;
   /** Corpse Strata prototype (src/sim/strata.ts): off unless switched on */
   strata!: Strata;
+  /** foes as solid bodies (src/sim/crowd.ts); crowd.on = false lets them overlap */
+  crowd!: Crowd;
   /** infected foes alive now */
   infected = 0;
   /** coins lying on the field (value 0 = empty slot) and gold the horde has carried off this run */
@@ -345,6 +353,7 @@ export class World implements HordeView {
     this.rnd = mulberry32(seed * 7919 + 13);
     this.surface = new Surface(map);
     this.strata = new Strata(this, MAX_ENEMIES);
+    this.crowd = new Crowd(this);
     for (let b = 0; b < map.bridges.length; b++) { this.bridgeMax.push(70); this.bridgeHp.push(70); this.bridgeDown.push(0); this.bridgeGrace.push(0); }
     for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);
     // road sample points for mine layers
@@ -3588,6 +3597,7 @@ export class World implements HordeView {
     for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
     this.updateEnemies(dt);
+    this.crowd.step(dt);
     this.rebuildGrid();
     this.frenzyT = Math.max(0, this.frenzyT - dt);
     if (!this.lastStandUsed && this.lives > 0 && this.lives <= this.maxLives * 0.35) this.lastStand();
@@ -3633,6 +3643,7 @@ export class World implements HordeView {
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
+      this.crowd.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
       for (let i = MAX_ENEMIES - 1; i >= 0; i--) this.free.push(i);

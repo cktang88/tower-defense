@@ -145,8 +145,8 @@ export class HordeRenderer {
     }
     for (let i = 0; i < MAX_ENEMIES; i++) {
       const hs = (this.seed[i] = hash(i)), h2 = (hs * 7919.13) % 1, h3 = (hs * 3571.7) % 1;
-      // render-only jitter: ±8% scale, ±0.15 rad yaw, lateral offset (× type radius) so overlapping sim positions don't stack
-      this.jx[i] = (h2 - 0.5) * 0.35; this.jz[i] = (h3 - 0.5) * 0.35; this.jyaw[i] = (h2 - h3) * 0.3; this.jsc[i] = 0.92 + ((hs * 977.3) % 1) * 0.16;
+      // render-only jitter: ±8% scale, ±0.15 rad yaw, a hair of offset (× type radius; the sim keeps bodies apart: src/sim/crowd.ts)
+      this.jx[i] = (h2 - 0.5) * 0.1; this.jz[i] = (h3 - 0.5) * 0.1; this.jyaw[i] = (h2 - h3) * 0.3; this.jsc[i] = 0.92 + ((hs * 977.3) % 1) * 0.16;
     }
     const blobGeo = new THREE.PlaneGeometry(1, 1);
     const bm = blobMaterial(); bm.side = THREE.DoubleSide;
