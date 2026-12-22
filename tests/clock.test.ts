@@ -32,7 +32,7 @@ test('drawing between steps never changes the battle', () => {
 
 test('walkers glide, jumps snap, and a beam leaves the turret as it is drawn', () => {
   const w = battle(), B = new Blend();
-  for (let k = 0; k < 900; k++) { w.tick(STEP); w.drain(); }
+  for (let k = 0; k < 380; k++) { w.tick(STEP); w.drain(); } // the horde is in the beam's range and has not yet wrecked its tower
   let glided = 0, beams = 0;
   for (let k = 0; k < 300; k++) {
     const x0 = w.eX.slice(), z0 = w.eZ.slice(), s0 = w.eSerial.slice(), rew = w.eRewound.slice(), bur = w.eBuried.slice(), n0 = w.eCount;
