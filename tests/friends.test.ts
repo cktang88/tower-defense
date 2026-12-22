@@ -1,0 +1,30 @@
+// The barricade and the militia: right size beside the foes, no dearer than the foes, damage that can be read.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { palisadeGeometry, stageAt, STAGES, VARIANTS } from '../src/render/structures/palisade';
+import { ENEMY_TYPES, ENEMY_INDEX } from '../src/sim/enemies';
+import { RENDER_SCALE } from '../src/render/horde/scale';
+
+const seen = (k: 'goblin' | 'ogre' | 'orc') => ENEMY_TYPES[ENEMY_INDEX[k]].height * RENDER_SCALE[ENEMY_INDEX[k]];
+const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+
+test('barricade: taller than a goblin, shorter than two, as wide as the road it blocks', () => {
+  for (let v = 0; v < VARIANTS; v++) {
+    const g = palisadeGeometry(v, 0), b = g.boundingBox!;
+    assert.ok(b.max.y > seen('goblin') * 1.3 && b.max.y < seen('goblin') * 2, `${b.max.y} m`);
+    assert.ok(Math.abs(b.max.x - b.min.x - 11) < 0.8, 'width');
+    assert.ok(b.min.y < -0.2, 'its foot is in the ground');
+    assert.ok(tris(g) < 7200, `${tris(g)} triangles`); // an orc's full mesh
+    assert.ok(tris(palisadeGeometry(v, 0, true)) < 1800);
+  }
+});
+
+test('barricade: every stage of damage has less wall above a goblin\'s head than the one before', () => {
+  assert.deepEqual([1, 0.8, 0.5, 0.3, 0.05].map(stageAt), [0, 1, 2, 3, 4]);
+  for (let v = 0; v < VARIANTS; v++) {
+    const high = Array.from({ length: STAGES }, (_, s) => { const p = palisadeGeometry(v, s).getAttribute('position'); let n = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > 2.7) n++; return n; });
+    for (let s = 1; s < STAGES; s++) assert.ok(high[s] < high[s - 1], `variant ${v}: ${high}`);
+    assert.ok(high[STAGES - 1] < high[0] * 0.35, `variant ${v}: ${high}`);
+  }
+});
