@@ -47,7 +47,7 @@ const LOOKS: Look[] = [
   { dark: [0.05, 0.04, 0.06], low: [0.3, 0.27, 0.32], high: [0.55, 0.5, 0.55], glow: [0.1, 0.04, 0.12], cover: [0.6, 0.6], thin: [0.15, 0.5], flow: 0.6 },
 ];
 /** how much air and light is left in the middle of a field, by kind: 1 as much as at its edge */
-const MIDDLE = [0.7, 0.3, 0.45, 0.8, 0.25, 0.6, 0.6, 1, 1];
+const MIDDLE = [0.7, 0.12, 0.45, 0.8, 0.25, 0.6, 0.6, 1, 1];
 /** per metre of the board: the place it looks at in the 2 m grid; per cell: the metres that look at it */
 export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; list: Uint32Array }
 /** the element ground adds its cells here, once it is there (elements/groundfx.ts) */

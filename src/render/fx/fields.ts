@@ -443,8 +443,9 @@ export class FieldRenderer {
 
     for (const q of sites(kept, GROUND.VENOM, 0.95, 0.95, 0.62, Math.round(MAX_BUBBLES * 0.7 * Math.max(0.35, B)), this.spots)) {
       stand(q);
-      const m = mightOf(q.pile), h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * wildly(m);
-if (tall(q.x, q.y, q.z, r * 2) < 22) this.put(SFX.BUBBLE, q.x, q.y + r * 0.35, q.z, q.h, r, huge ? 0.36 : 0.5 + h2 * 0.45, q.env, 0, r * 0.3, 0); // a small one is a round picture
+      const m = mightOf(q.pile), h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8 && q.d < 1.1, // the big ones along the shore: the middle is where the foes must show
+        r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * (q.d < 1.1 ? wildly(m) : 0.7);
+      if (tall(q.x, q.y, q.z, r * 2) < 22) this.put(SFX.BUBBLE, q.x, q.y + r * 0.35, q.z, q.h, r, huge ? 0.36 : 0.5 + h2 * 0.45, q.env, 0, r * 0.3, 0); // a small one is a round picture
       else this.boil.add(BOIL.GROUND, q.x, q.y - 0.06, q.z, r, q.h, huge ? 0.36 : 0.5 + h2 * 0.45, q.env);
       if (h3 < 0.3 * m) this.put(SFX.BUBBLE, q.x + h2 - 0.5, q.y + 0.4, q.z + h3 - 0.5, h2, 0.09 + 0.12 * h2, 0.3 + h2 * 0.2, q.env, 0, 2.6 + 1.6 * h3, 0);
     }
@@ -522,8 +523,8 @@ if (tall(q.x, q.y, q.z, r * 2) < 22) this.put(SFX.BUBBLE, q.x, q.y + r * 0.35, q
           break;
         case 'venom':
           // acid light stands over it in shafts that wander
-          for (let i = 0, n = this.many ? 0 : Math.round(3 + R * 0.6); i < n && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 2.4 + seed * 6 + Math.sin(time * 0.5 + i) * 0.5, r = R * (0.25 + 0.6 * h); this.put(SFX.BEAM, f.x + Math.cos(a) * r, gy, f.z + Math.sin(a) * r, h, R * 0.75, (2 + 1.8 * h) * wild, 0.9 * env, 0.3, 0.72, 0.015); }
-          rise(R * (this.many ? 0.12 : 0.5) * m, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35, m)); // now and then the pool throws up a gout
+          for (let i = 0, n = this.many ? 0 : Math.round(3 + R * 0.6); i < n && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 2.4 + seed * 6 + Math.sin(time * 0.5 + i) * 0.5, r = R * (0.25 + 0.6 * h); this.put(SFX.BEAM, f.x + Math.cos(a) * r, gy, f.z + Math.sin(a) * r, h, R * 0.75, (2 + 1.8 * h) * wild, 0.55 * env, 0.3, 0.72, 0.015); }
+          rise(R * (this.many || own.under ? 0.12 : 0.5) * m, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35, m)); // now and then the pool throws up a gout
           break;
         case 'static': // bolts leap over it from edge to edge
           if (own.under) break;

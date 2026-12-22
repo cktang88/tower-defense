@@ -164,7 +164,7 @@ export class PatchRenderer {
         const ridge = float(1).sub(abs(n)).toVar(), col = vec3(0).toVar(), a = float(0.6).toVar();
         If(k.equal(0), () => { // charred clods with grey ash on top; embers eat outward along the border and die down behind it
           col.assign(mix(vec3(0.008, 0.005, 0.004), vec3(0.075, 0.066, 0.06), ss(0.05, 0.6, fine.add(low.mul(0.5)))).mul(relief.mul(1.6).add(1).clamp(0.3, 1.8)));
-          a.assign(mix(float(0.62), float(0.8), ss(0.3, -0.4, low)));
+          a.assign(mix(float(0.86), float(0.95), ss(0.3, -0.4, low)));
           const beat = sin(t.mul(1.9).add(low.mul(11)).add(n.mul(5))).mul(0.25).add(0.75);
           g.assign(mix(vec3(0.75, 0.07, 0.008), C.mul(1.1), ss(0, 0.45, fine.add(0.1))).mul(ss(-0.12, 0.3, fine.add(n.mul(0.5)))).mul(band).mul(beat));
           g.addAssign(C.mul(pow(ridge, 40)).mul(wideBand.mul(0.75).add(ss(0.1, 0.5, low).mul(0.25))).mul(beat));
@@ -173,22 +173,22 @@ export class PatchRenderer {
           const ca = (cos as N)(an), sa = (sin as N)(an), q = (vec2 as N)(q0.x.mul(ca).sub(q0.y.mul(sa)), q0.x.mul(sa).add(q0.y.mul(ca))), y = q.y.add(0.42) as N, side = abs(q.x) as N;
           const reach = float(0.3).mul(float(1).sub(y.div(0.8))).max(0), inside = ss(0, 0.05, y).mul(ss(reach.add(0.012), reach.sub(0.02), side));
           const barb = abs(fract(y.sub(side.mul(0.8)).mul(11)).sub(0.5)), fern = max(ss(0.02, 0.006, side), ss(0.2, 0.05, barb).mul(0.75)).mul(inside);
-          const rime = max(wideBand.mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.1));
+          const rime = max(ss(0, 0.1, he).mul(ss(0.8, 0.12, he)).mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.1));
           const white = max(rime, fern.mul(wideBand.mul(0.55).add(0.2))).clamp(0, 1); // dark in the middle: the foes on it are what one must see
-          col.assign(mix(vec3(0.006, 0.02, 0.04), vec3(0.2, 0.29, 0.36), white).mul(relief.mul(0.7).add(1).clamp(0.5, 1.5)));
-          a.assign(mix(float(0.9), float(0.85), white));
+          col.assign(mix(vec3(0.006, 0.02, 0.04), vec3(0.15, 0.225, 0.29), white).mul(relief.mul(0.7).add(1).clamp(0.5, 1.5)));
+          a.assign(mix(float(0.97), float(0.88), white));
           g.assign(vec3(0.5, 0.75, 0.9).mul(ss(0.35, 0.6, relief)).mul(wideBand.mul(0.26).add(0.04)));
         }).ElseIf(k.equal(2), () => { // scorched where bolts ran, and the current still crawls along those tracks
           const f = floor(t.mul(12)), run = ss(0.05, 0.4, noise(vec3(w.mul(0.45), f.mul(0.71)))), track = pow(ridge, 34), twig = pow(float(1).sub(abs(fine)), 26).mul(ss(0.55, 0.9, ridge));
           col.assign(vec3(0.012, 0.012, 0.022).mul(relief.add(1)));
-          a.assign(ss(0.35, 0.95, ridge).mul(0.12).add(0.78));
+          a.assign(ss(0.35, 0.95, ridge).mul(0.05).add(0.93));
           g.assign(mix(C, vec3(1), 0.3).mul(track.add(twig.mul(0.7))).mul(run.mul(0.85).add(0.12)));
           g.addAssign(C.mul(pow(float(1).sub(abs(fine)), 18)).mul(band).mul(run.mul(0.6).add(0.25)));
         }).ElseIf(k.equal(3), () => { // the land is dragged round and inward, darkest in the middle
           const o = (w as N).sub((hub as N).xy.div((hub as N).w)) as N, r = length(o).div(hub.z.div(hub.w)), an = (atan as N)(o.y, o.x), lr = (log as N)(r.add(0.05)), turn = an.add(lr.mul(2.3)).add(t.mul(0.5));
           const streak = fnoise(vec3((cos as N)(turn).mul(2.1), (sin as N)(turn).mul(2.1).add(lr.mul(0.7)), 4.2)), arm = ss(0.05, 0.75, streak);
           col.assign(mix(vec3(0.003, 0.0005, 0.009), vec3(0.06, 0.03, 0.12), arm));
-          a.assign(ss(1.05, 0.25, r).mul(0.5).add(0.28).add(arm.mul(0.15)));
+          a.assign(ss(1.05, 0.45, r).mul(0.45).add(0.5).add(arm.mul(0.05)));
           g.assign(C.mul(pow(arm, 3)).mul(ss(0.15, 0.95, r).mul(0.32).add(0.05)));
         }).ElseIf(k.equal(4), () => { // a deep, boiling pool: moving light on its bed, a wet shine, foam of small bubbles along the shore
           const deep = ss(0, 1.5, he) as N, r1 = float(1).sub(abs(noise(vec3(w.mul(0.95).add(n.mul(0.35)), t.mul(0.21))))) as N, r2 = float(1).sub(abs(noise(vec3(w.mul(1.45).sub(n.mul(0.3)), t.mul(-0.17).add(4))))) as N;
@@ -198,8 +198,8 @@ export class PatchRenderer {
           const lip = ss(-0.02, 0.06, he).mul(ss(0.34, 0.1, he)) as N, sky = pow(ss(0.03, 0.34, slope), 2) as N;
           col.assign(mix(vec3(0.022, 0.05, 0.005), vec3(0.003, 0.01, 0.002), deep.mul(swell.mul(0.35).add(0.8))));
           col.assign(mix(col, vec3(0.34, 0.46, 0.07).mul(foam.mul(0.8).add(0.3)), froth.mul(0.75)));
-          a.assign(mix(float(0.86), float(0.96), deep));
-          g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(mix(float(1.7), float(0.4), ss(0.3, 1, he))).add(lip.mul(0.55))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
+          a.assign(mix(float(0.93), float(0.98), deep));
+          g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(mix(float(1.3), float(0.25), ss(0.2, 0.9, he))).add(lip.mul(0.55))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.18))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
           g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));
@@ -209,7 +209,7 @@ export class PatchRenderer {
           g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
         // a mark that does no harm thins out softly instead
-        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.92);
+        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.98); // dense: sunlit snow must not shine through
         out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;

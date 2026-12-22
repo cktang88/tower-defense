@@ -527,10 +527,10 @@ export class StatusFx {
 
     // ---- gravity: debris orbiting the waist, a dark swirl under it
     if ((v.eGrav?.[i] ?? 0) > 0) {
-      const n = full ? Math.round(6 + big * 1.1) : rich ? 5 : 2;
+      const n = pk > 0.3 ? 1 : full ? Math.round(6 + big * 1.1) : rich ? 5 : 2, less = pk > 0.3 ? 0.65 : 1; // in a thick pack a stone each is plenty, more would bury them
       for (let d = 0; d < n; d++) { // clods in three rings from the feet to over the head, turning against each other
         const h = hash2(i, 500 + d), ring = d % 3;
-        this.put(SFX.DEBRIS, x, y + Hh * (0.08 + 0.42 * ring) + h * 0.4, z, sd(500 + d), Math.max(mn * 0.5, 0.2 + Hh * 0.04) * (0.6 + 0.8 * h) * boom, 0, 1, R * (1.35 - 0.2 * ring) + 0.3 + h * 0.3, Hh * 0.08, 0, (1.4 + h * 0.8) * (ring === 1 ? -1 : 1));
+        this.put(SFX.DEBRIS, x, y + Hh * (0.08 + 0.42 * ring) + h * 0.4, z, sd(500 + d), Math.max(mn * 0.5, 0.2 + Hh * 0.04) * (0.6 + 0.8 * h) * boom * less, 0, 1, R * (1.35 - 0.2 * ring) + 0.3 + h * 0.3, Hh * 0.08, 0, (1.4 + h * 0.8) * (ring === 1 ? -1 : 1));
       }
       if (rich) this.put(SFX.SWIRL, x, v.eY[i] + 0.08, z, sd(520), R * 3.4 + 0.6, 0, 1);
     }

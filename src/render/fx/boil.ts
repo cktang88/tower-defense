@@ -74,7 +74,7 @@ export function boilMaterial(time: N): THREE.NodeMaterial {
     const day = clamp(dot(n, sun).mul(0.6).add(0.4), 0, 1), light = crowdSun.sun.mul(day).add(mix(crowdSun.earth, crowdSun.sky, n.y.mul(0.5).add(0.5))).div(Math.PI);
     // a clear skin: one looks through its middle, its rim catches the light, and light from the pool gathers in its foot
     const rim = pow(float(1).sub(nv), 2.6).toVar(), foot = ss(0.1, -0.75, info.w), crown = ball.oneMinus();
-    const col = mix(vec3(0.05, 0.14, 0.004), vec3(0.62, 0.95, 0.05), rim.mul(0.9).add(crown.mul(0.6)).min(1)).mul(light).toVar();
+    const col = mix(vec3(0.03, 0.09, 0.003), vec3(0.42, 0.68, 0.03), rim.mul(0.9).add(crown.mul(0.6)).min(1)).mul(light).toVar();
     col.addAssign(vec3(0.5, 0.95, 0.04).mul(rim.mul(1.05).add(foot.mul(0.6)).mul(ball).add(crown.mul(0.14))));
     const shine = pow(clamp(dot(reflect(V.negate(), n), sun), 0, 1), 50).mul(2.2).add(pow(clamp(dot(reflect(V.negate(), n), normalize(vec3(0.5, 0.75, 0.6))), 0, 1), 110).mul(0.4)).mul(ball.mul(0.8).add(0.2));
     const a = mix(float(0.95), mix(float(0.24), float(0.95), rim.mul(1.3).add(foot.mul(0.35)).min(1)).mul(info.y.oneMinus()), ball).mul(info.z.min(1)).toVar();
