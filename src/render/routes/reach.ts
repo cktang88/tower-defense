@@ -51,7 +51,7 @@ export class ReachRenderer {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
-    g.setAttribute('aLit', this.lit = new THREE.BufferAttribute(new Float32Array(n), 1)); this.lit.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aLit', this.lit = new THREE.BufferAttribute(new Float32Array(n), 1));
     g.setIndex(index);
     if (!this.material) {
       const m = this.material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true });
