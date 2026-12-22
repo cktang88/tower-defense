@@ -1,5 +1,5 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1] [zooms=62] [ages=0.25]
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1] [zooms=62] [ages=0.25, or 'peak' by itself: when the screen rushes hardest]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
 // A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -32,8 +32,10 @@ let d = 62;
 /** place i of `cols` a row, spread over what this zoom shows */
 const at = (i: number, cols = 7) => { const s = d / 62, x = tx + ((i % cols) - (cols - 1) / 2) * 8.4 * s, z = tz + (Math.floor(i / cols) - 1.3) * 10 * s; return { x, z, y: Math.max(0, heightAt(map, x, z)) }; };
 let ev: any[] = [], still: any = {}, later = (_dt: number, _t: number, _on: boolean) => {}, foes: any = null;
+const SPELLS = ['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const;
+let only = -1; // the one spell to cast, or all six
 async function spells(n: number): Promise<void> {
-  (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).slice(0, n).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
+  SPELLS.forEach((spell, i) => { if (n === 1 ? i !== Math.max(0, only) : i >= n) return; const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
 }
 async function set(show: string): Promise<void> {
   if (show.startsWith('battle')) { await set('foes'); const was = later; later = (dt, t) => was(dt, t, false); await spells(show === 'battle1' ? 1 : 6); return; } // spells over foes that suffer nothing
@@ -73,15 +75,29 @@ const shot = async (n: number) => {
   for (let y = 0; y < H; y++) o.set(px.subarray(y * row, y * row + W * 4), y * W * 4);
   return o;
 };
+/** when the screen rushes hardest after these events, found by playing them once unseen */
+const peak = () => {
+  const X = (engine.fx as any)?.post; let best = 0, when = 0;
+  for (let k = 1; k <= 180; k++) { step(1 / 60, k === 1 ? ev : [], true); if (X.zoomAmount.value > best) { best = X.zoomAmount.value; when = k / 60; } }
+  for (let k = 0; k < 400; k++) step(1 / 30, [], false);
+  return { best, when };
+};
 for (const zoom of zooms.split(',')) for (const show of what.split(',')) {
   d = Number(zoom); camera.position.set(tx, ty + Math.sin(p) * d, tz + Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld();
   await set(show);
   for (let k = 0; k < 400; k++) step(1 / 30, [], false); // what the last ones left behind is gone
   say(`${show} at ${zoom}`);
+  let hardest = ages.includes('peak') ? peak() : { best: 0, when: 0 };
+  if (ages.includes('peak') && show === 'battle1') { // the heaviest of the six by itself
+    let w = 0; for (let i = 0; i < 6; i++) { only = i; ev = []; await spells(1); const q = peak(); say(`${SPELLS[i]} rushes ${q.best.toFixed(4)} at ${q.when.toFixed(2)} s`); if (i === 0 || q.best > hardest.best) { hardest = q; w = i; } }
+    only = w; ev = []; await spells(1);
+  }
   const empty = await shot(3); let gone = 0;
   step(1 / 60, show === 'foes' ? [] : ev, true);
   for (const age of ages.split(',')) {
-    for (; gone < Number(age) - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
+    const upTo = age === 'peak' ? hardest.when - 1 / 60 : Number(age);
+    for (; gone < upTo - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
+    { const X = (engine.fx as any)?.post; if (X) say(`rush ${X.zoomAmount.value.toFixed(4)} colour split ${X.chroma.value.toFixed(4)} flash ${X.flashAmount.value.toFixed(3)} before the caps`); }
     const full = await shot(/^spell|battle/.test(show) ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
     for (let i = 0; i < n; i++) { q.data[i] = i % 4 === 3 ? 255 : full[i]; q.data[n + i] = i % 4 === 3 ? 255 : Math.min(255, Math.abs(full[i] - empty[i]) * 20); }
     fs.writeFileSync(`${out}-${show}-${zoom}-${age}.png`, PNG.sync.write(q)); say(`${out}-${show}-${zoom}-${age}.png`);
