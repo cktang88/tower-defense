@@ -249,7 +249,7 @@ export class FxRenderer {
   /** levelup events only carry a tower id: give the renderer a way to find the tower */
   towerLookup: ((id: number) => { x: number; y: number; z: number; muzzleY: number } | undefined) | null = null;
   /** ground height (familiar hounds walk on it); falls back to the projectile height */
-  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.glowDecals.ground = this.darkDecals.ground = this.fields.patches.ground = fn; }
+  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.fields.patches.ground = fn; }
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }

@@ -3,11 +3,12 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, positionGeometry, normalGeometry, normalLocal, Fn, vec2, vec3, vec4, float, sin, mix, smoothstep, clamp, max, length, uv,
-  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, step, abs, fract,
+  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, round, step, abs, fract,
 } from 'three/tsl';
 import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
 import { hordeTime, rotY } from './material';
 import { PAD } from '../fx/tslutil';
+import { LEAN, LEAN_ROW } from './lean';
 
 type N = any;
 const P = Math.PI;
@@ -104,7 +105,7 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
 // ---------------------------------------------------------------- contact blob shadows
 export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   /**
-   * iPos = x, y, z ; iSz = plane size, shadow alpha, ring kind, shadow radius fraction.
+   * iPos = x, y, z, slope of the land (packLean) ; iSz = plane size, shadow alpha, ring kind, shadow radius fraction.
    * Ring kinds: 0 none, 1 gold champion, 2 red warlord, 3 violet shaman ward (thin, faint), 4 molten orange,
    * 5 frozen-soul cyan, 6 vampiric crimson, 7 hasted pale-green (rotating dashes = speed streaks).
    */
@@ -114,7 +115,11 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   // the rings run at the full radius: a little more room around them, so they never touch the border of the quad
   const wide = iSz.x.mul(PAD);
-  m.positionNode = vec3((positionGeometry as N).x.mul(wide), 0.05, (positionGeometry as N).y.mul(wide)).add(iPos.xyz);
+  // it leans with the land (lean.ts), and is drawn a hand's breadth nearer than it is, so small bumps do not cut it
+  const px = (positionGeometry as N).x.mul(wide), pz = (positionGeometry as N).y.mul(wide), row = round(iPos.w.div(LEAN_ROW)) as N;
+  const at = vec3(px, px.mul(row).add(pz.mul(iPos.w.sub(row.mul(LEAN_ROW)))).div(LEAN).add(0.05), pz).add(iPos.xyz) as N;
+  m.positionNode = at.add(normalize((cameraPosition as N).sub(at)).mul(0.12));
+  m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
   const q = (uv() as N).mul(2).sub(1).mul(PAD);
   const d = length(q);
   const br = iSz.w;

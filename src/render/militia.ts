@@ -7,6 +7,7 @@ import type { Engine } from './engine';
 import { markInk, INK } from './post/ink';
 import type { World, Post, Soldier } from '../sim/world';
 import { heightAt } from '../sim/map';
+import { packLean } from './horde/lean';
 import { InstPool } from './horde/pool';
 import { parseHordeGlb, makeSkinnedMaterial, type HordeModel } from './horde/skinned';
 import { makeAnimTexture } from './horde/anim/skin';
@@ -146,7 +147,7 @@ export class MilitiaRenderer {
         pool.data.set([so.x, y, so.z, so.yaw, 0.97 + ((p.id * 5 + k * 7) % 6) / 100, 0, 0, 0, so.hitT > 0 && m.dead < 0 ? 0.22 : 0, seedOf(p.id, k), 0, gone, 0, 0, 0, 0,
           0, 0, 0, Math.max(0, Math.min(1, (3.5 - y) / 3)), m.fade < 1 ? m.from : row, row, m.fade, 0], pool.count++ * pool.stride);
       }
-      if (P.blobs.ensure(P.blobs.count)) P.blobs.data.set([so.x, y, so.z, 0, 1.9, 0.75 * (1 - gone), 0, 1], P.blobs.count++ * 8);
+      if (P.blobs.ensure(P.blobs.count)) P.blobs.data.set([so.x, y, so.z, packLean(w.map, so.x, y, so.z), 1.9, 0.75 * (1 - gone), 0, 1], P.blobs.count++ * 8);
       const f = Math.max(0, so.hp / so.maxHp);
       if (m.dead < 0 && so.hp < so.maxHp - 1 && P.bars.ensure(P.bars.count)) P.bars.data.set([so.x, y + MILITIA_HEIGHT + 0.45, so.z, f, 1.1, 3, f, 0], P.bars.count++ * 8);
     });

@@ -1,6 +1,7 @@
 // Everything the seven element verbs draw (docs/design/elements.md): the ground they write on (ground.ts, groundfx.ts),
 // the signs on single foes (units.ts, statues.ts), coins (gold.ts), worn gear (props.ts), short scenes (moments.ts, ghosts.ts, callouts.ts), thrown pieces (flyers.ts) and flat or billboard marks (marks.ts).
 // main.ts owns one ElementFx: beginFrame() before the horde renderer (it reports each foe to `units`), update() after.
+import { setLand } from '../fx/land';
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { HordeRenderer } from '../horde';
@@ -55,7 +56,7 @@ export class ElementFx {
   }
 
   setWorld(map: MapData) {
-    this.map = map;
+    this.map = map; setLand(map);
     ground.clear(); this.callouts.gate.reset(); this.resists.reset();
     if (this.groundFx) this.groundFx.setMap(map); else this.groundFx = new GroundFx(this.engine.scene, map);
   }

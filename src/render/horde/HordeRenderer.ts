@@ -5,6 +5,8 @@ import type { HordeView } from '../../sim/types';
 import { MAX_ENEMIES } from '../../sim/types';
 import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
+import { packLean } from './lean';
+import { land } from '../fx/land';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
@@ -477,11 +479,11 @@ export class HordeRenderer {
           // near enough to see its feet: it stands on a shadow
           if (Hh * 100 > 1.7 * dist && this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8, hv = m.spec.hover > 0;
-            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0; B[q + 4] = jr * sc * (hv ? 1.5 : 2.2); B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = jr * sc * (hv ? 1.5 : 2.2); B[q + 5] = hv ? 0.4 : 0.7; B[q + 6] = 0; B[q + 7] = 1;
           }
           if (t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
             const B = this.blobs.data, q = this.blobs.count++ * 8;
-            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0; B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
+            B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z); B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
           }
           if (st.active(v, i)) st.consider(i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist);
           if (this.elements) { if (frozen || this.elements.marked?.(v, i)) this.elements.unit(v, i, x, y + m.spec.hover, z, yaw, Hh, jr * sc, dist); else this.elements.hidden?.(v, i); }
@@ -532,7 +534,7 @@ export class HordeRenderer {
       // contact blob
       if (dissolve < 0.9 && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8;
-        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z);
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
         const ring = !alive ? 0 : t === 7 ? 2 : hov > 0 ? 0 : (aff & AFFIX.champion) ? 1 : (aff & AFFIX.molten) ? 4 : (aff & AFFIX.vampiric) ? 6
           : (aff & AFFIX.frozenSoul) ? 5 : (aff & AFFIX.hasted) ? 7 : 0;
@@ -542,7 +544,7 @@ export class HordeRenderer {
       // shaman: a faint aura ring at its ward radius (6 m, see World shaman ward); shamans walking together share one
       if (alive && t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {
         const B = this.blobs.data, q = this.blobs.count++ * 8;
-        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = 0;
+        B[q] = x; B[q + 1] = y; B[q + 2] = z; B[q + 3] = packLean(land.map, x, y, z);
         B[q + 4] = (6 / 0.86) * 2; B[q + 5] = 0; B[q + 6] = 3; B[q + 7] = 1;
       }
       // warlord telegraph: red ring on the ground where its blows land. Only while it swings; shown all march

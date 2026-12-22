@@ -10,6 +10,7 @@ import {
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { ss, capHDR, addGain, hem, PAD } from './tslutil';
+import { drape, follows } from './land';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, VORTEX: 4, SPARKLE: 5 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
@@ -17,9 +18,7 @@ export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as cons
 export class DecalPool {
   readonly mesh: THREE.Mesh;
   readonly capacity: number;
-  private A: Float32Array; private B: Float32Array; private Cc: Float32Array; private tilt: Float32Array;
-  /** height of the land. A flat piece on a slope would lose its lower or upper half in a hard line, so pieces lean with it */
-  ground: ((x: number, z: number) => number) | null = null;
+  private A: Float32Array; private B: Float32Array; private Cc: Float32Array; private lie: Float32Array;
   private attrs: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry;
   private n = 0;
@@ -28,8 +27,8 @@ export class DecalPool {
   constructor(capacity: number, kind: 'glow' | 'dark') {
     this.capacity = capacity;
     this.cover = new Cover(kind === 'glow' ? 0.45 : 0.35);
-    this.A = new Float32Array(capacity * 4); this.B = new Float32Array(capacity * 4); this.Cc = new Float32Array(capacity * 4); this.tilt = new Float32Array(capacity * 2);
-    const plane = new THREE.PlaneGeometry(2, 2);
+    this.A = new Float32Array(capacity * 4); this.B = new Float32Array(capacity * 4); this.Cc = new Float32Array(capacity * 4); this.lie = new Float32Array(capacity * 2);
+    const plane = new THREE.PlaneGeometry(2, 2, 9, 9); // enough corners to lie on the land (land.ts)
     plane.rotateX(-Math.PI / 2);
     const geo = new THREE.InstancedBufferGeometry();
     geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
@@ -37,7 +36,7 @@ export class DecalPool {
     const mk = (name: string, arr: Float32Array, size = 4) => {
       const a = new THREE.InstancedBufferAttribute(arr, size); geo.setAttribute(name, a); return a;
     };
-    this.attrs = [mk('dA', this.A), mk('dB', this.B), mk('dC', this.Cc), mk('dT', this.tilt, 2)];
+    this.attrs = [mk('dA', this.A), mk('dB', this.B), mk('dC', this.Cc), mk('dT', this.lie, 2)];
     this.geo = geo;
     const dA = attribute('dA', 'vec4'), dB = attribute('dB', 'vec4'), dC = attribute('dC', 'vec4'), dT = attribute('dT', 'vec2');
     const mat = new THREE.NodeMaterial();
@@ -46,7 +45,7 @@ export class DecalPool {
     mat.blending = kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending;
     // shock rings, warnings and rune circles have their rim at the full radius: they get a little more room around it
     const room = kind === 'glow' ? dC.x.lessThan(2.5).select(float(PAD), float(1)) : float(1), size = dA.w.mul(room);
-    const px = positionLocal.x.mul(size), pz = positionLocal.z.mul(size), at = vec3(dA.x.add(px), dA.y.add(px.mul(dT.x)).add(pz.mul(dT.y)), dA.z.add(pz));
+    const px = positionLocal.x.mul(size), pz = positionLocal.z.mul(size), wx = dA.x.add(px), wz = dA.z.add(pz), at = vec3(wx, dA.y.add(drape(dT, wx, wz)), wz);
     // brief rings and warnings are drawn a metre nearer than they are, on the same spot of the screen: small bumps do not cut them
     const near = kind === 'glow' ? dC.x.lessThan(1.5).select(float(1), float(0.5)) : float(0.35);
     mat.positionNode = at.add(normalize(cameraPosition.sub(at)).mul(near));
@@ -206,7 +205,7 @@ export class DecalPool {
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = radius;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
     this.Cc[i] = kind; this.Cc[i + 1] = progress; this.Cc[i + 2] = rot; this.Cc[i + 3] = seed;
-    landTilt(this.ground, x, y, z, radius, this.tilt, this.n * 2);
+    follows(x, y, z, radius, this.lie, this.n * 2);
     this.n++;
   }
 
@@ -217,15 +216,4 @@ export class DecalPool {
   }
 
   dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
-}
-
-const flatter = (a: number, b: number): number => (a * b <= 0 ? 0 : Math.max(-1.2, Math.min(1.2, Math.abs(a) < Math.abs(b) ? a : b)));
-
-/** slope of the land under a piece. Where it bends (a road's shoulder, the side of a bridge) the flatter side counts */
-export function landTilt(g: ((x: number, z: number) => number) | null, x: number, y: number, z: number, radius: number, T: Float32Array, o: number): void {
-  T[o] = T[o + 1] = 0;
-  if (!g) return;
-  const h = g(x, z), e = Math.min(4, Math.max(0.8, radius * 0.7));
-  if (Math.abs(y - h) > 1.2) return; // in the air, over a chasm or on a roof
-  T[o] = flatter(g(x + e, z) - h, h - g(x - e, z)) / e; T[o + 1] = flatter(g(x, z + e) - h, h - g(x, z - e)) / e;
 }
