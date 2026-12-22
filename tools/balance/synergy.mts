@@ -1,0 +1,324 @@
+// The competent player: the one difficulty, enemy health, prices and pacing are set against (bot.mts, mode `synergy-<plan>`).
+// Someone who knows the game: a plan from the first wave, towers with different jobs around one killing ground, cards and
+// Keystones picked for that plan, the next wave read before it comes, walls, powers and the golem used, spare gold put to work.
+// It sees only what a player sees: its own towers, the cards on the table, and the preview of the next wave.
+//   What the group does together is measured, not added up from paper: arena() marches a slice of the next wave past the
+//   towers as they stand (cold, curses, walls and all) and counts what is left of it.
+import type { Game } from '../../src/game/game';
+import { World } from '../../src/sim/world';
+import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
+import { DELIVERIES, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
+import { SPECS, pendingSpecTier } from '../../src/sim/specs';
+import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
+import { recipeCost } from '../../src/sim/recipe';
+import { INERT } from '../../src/sim/inert';
+import { RELIC_BY_ID } from '../../src/game/run';
+import { mergeTowers } from '../../src/game/absorb';
+import type { Tower } from '../../src/sim/types';
+
+/** where a job is done: guns see most of the killing ground, holders stand on its road, `far` is up the road, `feed` beside the guns */
+type Where = 'gun' | 'hold' | 'far' | 'feed';
+export interface Role {
+  id: string; d: DeliveryId; e: ElementId[]; /** wanted modifiers, the dearest wish first; what is not owned is skipped */ mods: ModId[];
+  specs: string[]; where: Where; /** part of the gold this job gets, against the others */ share: number; /** towers of it at most */ max: number;
+  target?: TargetMode; when?: TriggerWhen; what?: TriggerWhat;
+}
+export interface Plan { id: string; what: string; roles: Role[]; keystones?: string[]; relics?: string[]; /** Smelters it builds */ smelters?: number; /** Master it plays, if that one is open */ master?: string }
+
+export const PLANS: Plan[] = [
+  { id: 'livewire', what: 'Cold ground holds and chills the road; lightning runs through the chilled without losing strength.',
+    roles: [
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'multishot', 'overcharge', 'hex'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 5, max: 6 },
+      { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex', 'explosive', 'growing'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 2, max: 3 },
+      { id: 'lance', d: 'bolt', e: ['lightning'], mods: ['longshot', 'overcharge', 'pierce', 'rail', 'homing'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 2, max: 3, target: 'elite' },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['conduit', 'gambler', 'glacier'], relics: ['conductor', 'eye', 'leyline'] },
+  { id: 'shatter', what: 'Frost turns the horde into statues that store every blow; heavy blasts break them, and each one bursts.',
+    roles: [
+      { id: 'breaker', d: 'cannon', e: ['lightning', 'arcane', 'gravity'], mods: ['explosive', 'giant', 'overcharge', 'split', 'explosive', 'growing'], specs: ['heavyshot', 'ruin', 'siegebreaker'], where: 'gun', share: 5, max: 6 },
+      { id: 'cold', d: 'arc', e: ['frost'], mods: ['multishot', 'chain', 'rapid', 'multishot', 'chain', 'hex'], specs: ['overvolt', 'conductor', 'thunderhead'], where: 'hold', share: 3, max: 3 },
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 1.5, max: 2 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['glacier', 'gambler', 'farsight'], relics: ['shatterglass', 'chainreaction'] },
+  { id: 'hunters', what: 'Coils curse everything they touch; snipers shoot the cursed, the strongest first; orbs clear the crowd.',
+    roles: [
+      { id: 'mark', d: 'arc', e: ['lightning', 'frost'], mods: ['hex', 'multishot', 'chain', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
+      { id: 'sniper', d: 'bolt', e: ['arcane', 'lightning'], mods: ['longshot', 'overcharge', 'rail', 'pierce', 'overcharge', 'homing'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 3, max: 5, target: 'elite' },
+      { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
+  { id: 'wildfire', what: 'Walls and the golem stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
+    roles: [
+      { id: 'fire', d: 'cannon', e: ['fire'], mods: ['lingering', 'explosive', 'split', 'growing', 'explosive', 'catalyst'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 5, max: 5 },
+      { id: 'stream', d: 'bolt', e: ['fire'], mods: ['rapid', 'spinup', 'serrated', 'pierce', 'catalyst', 'multishot'], specs: ['beltfed', 'ruin', 'steelstorm'], where: 'gun', share: 2, max: 3 },
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['pyreheart', 'gambler', 'overdrive'], relics: ['pyre', 'chainreaction'] },
+  { id: 'lenses', what: 'Guns fire through Prisms: a first one full of modifiers, a second of the other element.',
+    roles: [
+      { id: 'gun', d: 'bolt', e: ['lightning'], mods: ['rapid', 'pierce', 'overcharge', 'rapid', 'multishot', 'homing'], specs: ['beltfed', 'tempest', 'steelstorm'], where: 'gun', share: 5, max: 6 },
+      { id: 'glass', d: 'prism', e: ['lightning'], mods: ['explosive', 'chain', 'multishot', 'overcharge', 'split', 'hex'], specs: ['longfocus', 'choir', 'whitelight'], where: 'feed', share: 2.5, max: 2 },
+      { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 1.5, max: 2 },
+      { id: 'coil', d: 'arc', e: ['frost'], mods: ['multishot', 'chain', 'rapid', 'hex'], specs: ['overvolt', 'conductor', 'thunderhead'], where: 'hold', share: 1, max: 1 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['lenslaw', 'overdrive', 'gambler'], relics: ['clockwork', 'eye'] },
+  { id: 'plague', what: 'Poison set early on a long road grows as it walks; fire waits further down and burns what is infected; lightning for the undead.',
+    roles: [
+      { id: 'infect', d: 'arc', e: ['poison'], mods: ['multishot', 'chain', 'serrated', 'hex', 'rapid', 'multishot'], specs: ['overvolt', 'ruin', 'thunderhead'], where: 'far', share: 3, max: 3 },
+      { id: 'fire', d: 'cannon', e: ['fire'], mods: ['explosive', 'catalyst', 'split', 'lingering', 'explosive'], specs: ['heavyshot', 'ruin', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 4 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['conduit', 'gambler', 'pyreheart'], relics: ['plague', 'conductor'] },
+  { id: 'rift', what: 'Gravity throws the horde back into the crowd and over the edge; mines and orbs wait where it lands.',
+    roles: [
+      { id: 'throw', d: 'cannon', e: ['gravity', 'frost'], mods: ['explosive', 'giant', 'rapid', 'split', 'vortex'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 4, max: 4 },
+      { id: 'mines', d: 'mine', e: ['fire', 'lightning'], mods: ['explosive', 'split', 'rapid', 'overcharge', 'explosive'], specs: ['shapedcharge', 'clustermine', 'minefield'], where: 'hold', share: 2, max: 3 },
+      { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'rapid', 'explosive', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['gambler', 'horizon', 'conduit'], relics: ['horizon', 'chainreaction'] },
+  { id: 'chainreaction', what: 'Every kill sets off a blast that kills again: crowds go up like powder, a sniper takes what does not.',
+    roles: [
+      { id: 'spark', d: 'arc', e: ['lightning', 'fire'], mods: ['multishot', 'chain', 'explosive', 'rapid', 'overcharge'], specs: ['barrage', 'conductor', 'apotheosis'], where: 'gun', share: 4, max: 5, when: 'kill', what: 'nova' },
+      { id: 'powder', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4, when: 'kill', what: 'nova' },
+      { id: 'lance', d: 'bolt', e: ['frost', 'lightning'], mods: ['longshot', 'overcharge', 'pierce', 'rail'], specs: ['sharpshooter', 'ruin', 'apotheosis'], where: 'gun', share: 2, max: 3, target: 'elite' },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'gravity', 'frost'], mods: ['accelerate', 'overcharge', 'rapid', 'homing', 'hex', 'overcharge'], specs: ['lens', 'ruin', 'solarlance'], where: 'gun', share: 2.5, max: 2, target: 'elite' }, // the answer to a Warlord
+    ], keystones: ['echo', 'gambler', 'regress'], relics: ['recursion', 'chainreaction'] },
+];
+
+/** plans that ought to fail, and where: played only to show that they do */
+export const BAD: Plan[] = [
+  { id: 'allcrowd', what: 'Livewire, shatter and gravity at their best and nothing that hurts one big enemy: should end at a boss.',
+    roles: PLANS.filter((p) => p.id === 'livewire' || p.id === 'shatter').flatMap((p) => p.roles).filter((r, k, all) => r.d !== 'beam' && r.d !== 'bolt' && all.findIndex((q) => q.d === r.d && q.e[0] === r.e[0]) === k), keystones: ['conduit', 'glacier'], relics: ['conductor', 'shatterglass'] },
+  { id: 'clash', what: 'Fire melts the ice the frost needs, the paths feed on what the runes never make.',
+    roles: [
+      { id: 'cold', d: 'cannon', e: ['frost'], mods: ['rapid', 'rapid', 'rapid'], specs: ['barrage', 'tempest', 'siegebreaker'], where: 'gun', share: 1, max: 6 },
+      { id: 'fire', d: 'bolt', e: ['fire'], mods: ['explosive', 'chain', 'split'], specs: ['sharpshooter', 'ricochet', 'apotheosis'], where: 'gun', share: 1, max: 6 },
+    ] },
+  { id: 'hoard', what: 'Good towers, but half of the gold is never spent.', roles: PLANS[0].roles, keystones: PLANS[0].keystones, relics: ['midas', 'capitalism'], smelters: 4 },
+];
+
+type Spot = { x: number; z: number };
+type Step = { r: Role; what: string; cost: number; go: () => void; then: (now: Copy[]) => Copy[] };
+type Copy = { recipe: Recipe; x: number; z: number; level: number; specs?: string[]; cores?: string[]; targetMode?: TargetMode; link?: number };
+const RELIC: Record<string, number> = { glasscannon: 1.5, whetstone: 1.3, clockwork: 1.25, overgrowth: 1.4, bloodmoon: 1.1, eye: 1.2, leyline: 1.15, midas: 1.2, conductor: 1.2, heartstone: 1.1, capitalism: 1.15, chainreaction: 1.2 };
+
+export class Planner {
+  spots = new Map<string, Spot[]>();
+  private centre: Spot | null = null;
+  private hard = 1;
+  constructor(private g: Game, readonly plan: Plan) {}
+  private has = (k: string) => this.g.run.unlocked.has(k) && !this.g.run.banned.includes(k);
+  private el(r: Role): ElementId | undefined { return r.e.find((e) => this.has(`element:${e}`)) ?? (['lightning', 'frost', 'fire', 'arcane'] as ElementId[]).find((e) => this.has(`element:${e}`)); }
+  /** the job's tower as far as the parts at hand allow; a weapon not owned yet is stood in for by the nearest one */
+  recipe(r: Role, slots: number): Recipe | null {
+    const d = this.has(`delivery:${r.d}`) ? r.d : ({ nova: 'arc', mine: 'cannon', beam: 'bolt', prism: undefined } as Partial<Record<DeliveryId, DeliveryId>>)[r.d], e = this.el(r);
+    if (!d || !e || !this.has(`delivery:${d}`)) return null;
+    const own = (m: ModId) => this.has(`mod:${m}`) && !INERT[m]?.[d], mods = r.mods.filter(own).slice(0, slots);
+    for (const m of ['overcharge', 'rapid', 'multishot', 'chain', 'explosive'] as ModId[]) if (mods.length < slots && own(m) && !mods.includes(m) && d !== 'prism') mods.push(m);
+    if (d === 'cannon' || d === 'bolt') mods.sort((a, b) => Number(a === 'split') - Number(b === 'split')); // what comes before Fracture rides on in the pieces
+    const t = r.when && this.has(`when:${r.when}`) && this.has(`what:${r.what}`) && slots >= 3;
+    return { delivery: d, element: e, mods, when: t ? r.when! : 'none', what: t ? r.what! : 'nova', ...(r.target ? { target: r.target } : {}) };
+  }
+  private roleOf = new Map<number, Role>();
+  private towers(r: Role) { return this.g.world.towers.filter((t) => this.roleOf.get(t.id) === r); }
+
+  // ------------------------------------------------------------------ the killing ground
+  /** the place all jobs are done around: where most road, of the most roads, lies within a gun's reach, past the middle of the way */
+  private ground(): Spot {
+    if (this.centre) return this.centre;
+    const g = this.g; let best = -1, at: Spot = { x: 0, z: 0 };
+    for (let x = -80; x <= 80; x += 4) for (let z = -80; z <= 80; z += 4) {
+      let s = 0;
+      for (const p of g.map.paths) { let n = 0; const m = p.pts.length / 2; for (let k = Math.floor(m * 0.35); k < m * 0.95; k += 3) if ((p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 < 196) n++; s += Math.sqrt(n) + 0.8 * Math.sqrt(this.flight(p, x, z, 14)); }
+      if (s > best) { best = s; at = { x, z }; }
+    }
+    return (this.centre = at);
+  }
+  /** how much of the flyers' straight way from this road's mouth to the gate lies within reach (as the arrows show it) */
+  private flight(p: { pts: ArrayLike<number> }, x: number, z: number, reach: number) {
+    const n = p.pts.length, x0 = p.pts[0], z0 = p.pts[1], x1 = p.pts[n - 2], z1 = p.pts[n - 1]; let c = 0;
+    for (let k = 0.3; k <= 1; k += 0.02) if ((x0 + (x1 - x0) * k - x) ** 2 + (z0 + (z1 - z0) * k - z) ** 2 < reach * reach) c++;
+    return c;
+  }
+  private spotFor(r: Role, d: DeliveryId): Spot | undefined {
+    const g = this.g, key = r.where + d;
+    if (!this.spots.has(key)) {
+      const c = this.ground(), reach = Math.min(r.where === 'gun' ? 16 : 13, DELIVERIES[d].range * 0.85), out: (Spot & { s: number })[] = [];
+      for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
+        const away = Math.hypot(x - c.x, z - c.z);
+        if ((r.where !== 'far' && away > 26) || !g.canPlace(x, z)) continue;
+        let s = 0;
+        for (const p of g.map.paths) { const m = p.pts.length / 2; for (let k = r.where === 'far' ? Math.floor(m * 0.15) : 0; k < (r.where === 'far' ? m * 0.55 : m); k += 3) if ((p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 < reach * reach) s++; if (r.where === 'gun') s += this.flight(p, x, z, reach); }
+        if (r.where === 'feed') s = 30 - away; else if (r.where !== 'far') s *= 1 - away / 60;
+        if (s > 0) out.push({ x, z, s });
+      }
+      this.spots.set(key, out.sort((a, b) => b.s - a.s));
+    }
+    return this.spots.get(key)!.find((s) => g.canPlace(s.x, s.z));
+  }
+
+  // ------------------------------------------------------------------ what the group does together
+  private asNow(): Copy[] { const at = new Map(this.g.world.towers.map((t, k) => [t.id, k])); return this.g.world.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, specs: t.specs, cores: t.cores, targetMode: t.targetMode, link: at.get(t.link ?? -1) ?? -1 })); }
+  /** the share of a slice of the next wave that these towers stop, 0..1: kinds count by what they would cost at the gate and by their health */
+  arena(set: Copy[], hard = this.hard, change?: (w: World) => void, seed = 7): number {
+    const g = this.g, plan = g.run.plan, w = new World(g.map, seed + g.run.wave) as any;
+    w.heroEnabled = false; w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
+    Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1;
+    change?.(w);
+    const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; return t; });
+    set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
+    w.recompileAll();
+    for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
+    const total = plan.groups.reduce((n, q) => n + q.count, 0), M = 70, c = this.ground();
+    const kinds = new Map<string, { kind: number; path: number; equip: number; affix: number; n: number; hp: number }>();
+    for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: q.hpMul ?? plan.hpMul }; o.n += q.count; kinds.set(k, o); }
+    const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
+    const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
+    const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
+    for (const o of everyone) {
+      const def = ENEMY_TYPES[o.kind], n = Math.max(1, Math.round((M * o.n) / total)), heavy = def.kind === 'juggernaut' || def.kind === 'boss';
+      for (let k = 0; k < n; k++) {
+        const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1);
+        const i = w.spawn(o.kind, o.path, 0, o.hp * hard * (heavy ? 1 + (plan.act - 1) * 1.5 : 1), Math.max(2, start[o.path] - at * 0.3), o.equip); if (i < 0) continue;
+        out.push({ i, full: w.eHp[i], v: ((o.n / n) * (def.lives + Math.sqrt(def.hp) / 4)), s: w.eSerial[i] });
+      }
+    }
+    for (let k = 0; k < 40 * 22; k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
+    let got = 0, all = 0;
+    for (const o of out) { all += o.v; const lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
+    return got / all;
+  }
+  /** two slices, for a choice that stays */
+  private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
+  /** make the slice hard enough that the towers stop about half of it: only then do better ones show */
+  private tune() { for (let k = 0; k < 6; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } }
+
+  // ------------------------------------------------------------------ cards
+  private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
+    const [cat, x] = id.split(':'); let v = 0; const all = this.plan.roles.reduce((n, r) => n + r.share, 0);
+    for (const r of this.plan.roles) {
+      const p = r.share / all;
+      if (cat === 'mod') { const k = r.mods.indexOf(x as ModId); if (k >= 0 && !INERT[x as ModId]?.[r.d]) v += p * (1.6 - 0.2 * k); }
+      if (cat === 'delivery' && r.d === x) v += 1.2 * p + 0.6;
+      if (cat === 'element' && r.e[0] === x) v += 1.2 * p + 0.6;
+      if (cat === 'when' && r.when === x) v += 0.5; if (cat === 'what' && r.what === x) v += 0.4;
+    }
+    if (!v && cat === 'mod' && ['overcharge', 'rapid', 'multishot'].includes(x)) v = 0.4;
+    return v;
+  }
+  private score(c: any): number {
+    const r = this.g.run, w = this.g.world;
+    if (c.kind === 'part') return this.has(c.id) ? 0 : this.wish(c.id);
+    if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
+    if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
+    if (c.kind === 'ability') return 0.2;
+    if (c.kind === 'road') return c.id === 'forge' ? 2 : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
+    if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > 75 ? 0.5 : 0) : 0.1;
+    return 0;
+  }
+  draft() {
+    const g = this.g, r = g.run, top = () => Math.max(...r.draft!.map((c) => this.score(c)));
+    while (top() < 0.45 && g.canReroll() && g.rerollCost() <= 50 && g.world.gold > g.rerollCost() * 4) { g.reroll(); }
+    let best = 0; r.draft!.forEach((c, i) => { if (this.score(c) > this.score(r.draft![best])) best = i; });
+    g.chooseDraft(best);
+  }
+  keystone() {
+    const g = this.g, offer = g.run.keystoneOffer!, now = this.asNow();
+    if (now.length) this.tune();
+    const base = now.length ? this.arena(now) : 0, score = (id: string) => {
+      const c = CORE_BY_ID[id], like = this.plan.keystones?.includes(id) ? 0.04 : 0;
+      if (c.kind === 'law') { // it must not take a part the plan stands on
+        if (this.plan.roles.some((r) => { const q = this.recipe(r, 3); return q && turnRecipe(c, q) !== q; })) return -1;
+        return now.length ? this.arena(now, this.hard, (w) => { w.laws = [...w.laws, id]; c.swear?.(w); }) - base + like : like;
+      }
+      const fit = now.map((t, k) => ({ t, k })).filter(({ t }) => (t.cores?.length ?? 0) < CORE_SLOTS && (!c.fits || c.fits(t.recipe))).sort((a, b) => b.t.level - a.t.level)[0];
+      return fit ? this.arena(now.map((t, k) => (k === fit.k ? { ...t, cores: [...(t.cores ?? []), id] } : t))) - base + like : -0.5;
+    };
+    const v = offer.map(score); g.chooseKeystone(v.indexOf(Math.max(...v)));
+  }
+
+  // ------------------------------------------------------------------ the shop
+  private care() { // what costs nothing: paths, Keystones, targets
+    const g = this.g, w = g.world;
+    for (const t of w.towers) {
+      const r = this.roleOf.get(t.id); if (!r) continue;
+      for (let tier; (tier = pendingSpecTier(t.level, t.specs)) >= 0;) { const had = t.specs?.length ?? 0; g.chooseSpec(t.id, this.path(t, r, tier)); if ((t.specs?.length ?? 0) === had) g.chooseSpec(t.id, ['barrage', 'ruin', 'apotheosis'][tier]); if ((t.specs?.length ?? 0) === had) break; }
+    }
+    for (const [id, n] of Object.entries(g.run.cores)) for (let c = 0; c < (n as number); c++) {
+      const fit = w.towers.filter((t) => (t.cores?.length ?? 0) < CORE_SLOTS && !t.cores?.includes(id) && (!CORE_BY_ID[id].fits || CORE_BY_ID[id].fits!(t.recipe))).sort((a, b) => b.level - a.level || b.damageDealt - a.damageDealt)[0];
+      if (fit) g.socketCore(fit.id, id);
+    }
+  }
+  /** the path that does most here for this tower; the plan's own unless another is clearly better */
+  private path(t: Tower, r: Role, tier: number): string {
+    const now = this.asNow(), at = this.g.world.towers.indexOf(t); this.tune();
+    const open = SPECS.filter((s) => s.tier === tier && (!s.delivery || s.delivery === t.recipe.delivery));
+    let best = r.specs[tier], top = -1;
+    for (const s of open) { const v = this.sure(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); if (v > top) { top = v; best = s.id; } }
+    if (process.env.WHY) console.log(`  ${this.g.run.wave + 1} path ${r.id}: ${best}${best === r.specs[tier] ? '' : ` rather than ${r.specs[tier]}`}`);
+    return best;
+  }
+  /** what could be done next for one job: the modifiers an open slot waits for, another tower of it, or levels up to the next path */
+  private options(r: Role): Step[] {
+    const g = this.g, w = g.world, mine = this.towers(r), at = (t: Tower) => w.towers.indexOf(t), out: Step[] = [];
+    let fresh = this.recipe(r, 3); if (!fresh) return out;
+    // plain to begin with: two towers that stand beat one that is perfect, and the modifiers follow
+    for (let n = 2, most = w.gold * (w.towers.length < 1 ? 0.55 : 1); n >= 0 && w.towers.length < 5 && g.towerPrice(fresh) > most; n--) fresh = this.recipe(r, n)!;
+    const first = fresh, spot = mine.length < r.max ? this.spotFor(r, first.delivery) : undefined;
+    if (spot) out.push({ r, what: `new[${first.mods}]`, cost: g.towerPrice(first), then: (now) => [...now, { recipe: first, x: spot.x, z: spot.z, level: 1, targetMode: r.target }],
+      go: () => { g.run.blueprints[0] = first; const t = g.placeTower(first, spot.x, spot.z); if (t) this.roleOf.set(t.id, r); else this.spots.delete(r.where + first.delivery); } });
+    for (const t of mine) {
+      const want = this.recipe(r, Math.max(t.stats.slots, t.recipe.mods.length)); if (!want) continue;
+      const count = (q: Recipe, m: ModId) => q.mods.filter((x) => x === m).length;
+      const some = { ...want, mods: [...t.recipe.mods] }; for (const m of want.mods) if (some.mods.length < t.recipe.mods.length + 1 && count(want, m) > count(some, m)) some.mods.push(m);
+      for (const to of want.mods.length > t.recipe.mods.length + 1 && some.mods.length <= want.mods.length ? [want, some] : [want]) if (want.delivery !== t.recipe.delivery || want.element !== t.recipe.element || want.when !== t.recipe.when || want.mods.some((m) => count(want, m) > count(t.recipe, m)))
+        out.push({ r, what: `rework${t.level}[${t.recipe.mods}]>[${to.mods}]`, cost: g.reforgePrice(t, to), go: () => { g.reforge(t.id, to); if (want.target) t.targetMode = want.target; }, then: (now) => now.map((c, k) => (k === at(t) ? { ...c, recipe: { ...to, element2: t.recipe.element2 } } : c)) });
+    }
+    // levels go to one tower at a time: the one nearest its next path, the strongest of those
+    const ups = mine.filter((t) => t.level < 10).sort((a, b) => ((3 - (a.level % 3)) % 3) - ((3 - (b.level % 3)) % 3) || b.level - a.level).slice(0, 2);
+    for (const t of ups) {
+      let to = t.level + 1, cost = g.levelCost(t); while (to < 9 && to % 3 && cost + Math.round(36 * to ** 1.3) <= w.gold) { cost += Math.round(36 * to ** 1.3); to++; }
+      const tier = to % 3 === 0 ? to / 3 - 1 : -1, specs = tier >= 0 && (t.specs?.length ?? 0) === tier ? [...(t.specs ?? []), r.specs[tier]] : t.specs;
+      out.push({ r, what: `level ${t.level}>${to}`, cost, go: () => { while (t.level < to && w.gold >= g.levelCost(t)) g.buyLevel(t.id); }, then: (now) => now.map((c, k) => (k === at(t) ? { ...c, level: to, specs } : c)) });
+    }
+    return out;
+  }
+  build() {
+    const g = this.g, w = g.world, r = g.run;
+    for (const t of w.towers) if (!this.roleOf.has(t.id)) { const role = this.plan.roles.find((q) => q.d === t.recipe.delivery); if (role) this.roleOf.set(t.id, role); }
+    this.care();
+    // a Smelter pays for itself in about four waves: early, once the first towers stand
+    const smelt = () => { if (r.wave >= 1 && r.wave <= 8 && w.smelters.length < Math.min(this.plan.smelters ?? 2, r.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60) { for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (Math.hypot(x - this.ground().x, z - this.ground().z) > 30 && g.canPlace(x, z) && g.placeSmelter(x, z)) return; } };
+    smelt();
+    // every purchase by trial against the next wave: what the group gains for its price, with a thumb on the scale for the plan's shares
+    const all = this.plan.roles.reduce((n, q) => n + q.share, 0);
+    for (let guard = 0; guard < 30; guard++) {
+      this.care();
+      const steps = this.plan.roles.flatMap((q) => this.options(q)); if (!steps.length) break;
+      const total = Math.max(1, w.towers.reduce((n, t) => n + g.invested(t), 0));
+      if (w.towers.length) this.tune();
+      const now = this.asNow(), base = now.length ? this.sure(now) : 0;
+      const thumb = steps.map((s) => { const has = this.towers(s.r).reduce((n, t) => n + g.invested(t), 0) / total; return Math.min(2.5, s.r.share / all / Math.max(0.05, has)); });
+      const rate = steps.map((s, k) => (s.cost > w.gold * 1.7 ? 0 : (Math.max(0.004, this.sure(s.then(now)) - base) * (0.5 + 0.5 * thumb[k]) + 0.02 * thumb[k]) / Math.max(60, s.cost)));
+      const order = steps.map((s, k) => ({ s, v: rate[k] })).sort((a, b) => b.v - a.v);
+      if (process.env.WHY === '2') console.log(`   [${r.wave + 1}] gold ${w.gold} base ${base.toFixed(3)} x${this.hard.toFixed(1)}`, steps.map((s, k) => `${s.r.id} ${s.cost} ${'' } ${(rate[k] * 1e4).toFixed(2)} ${s.what}`).join(' | '));
+      let pick = order[0];
+      const purse = this.plan.id === 'hoard' ? w.gold - total * 0.7 : w.gold; if (purse < pick.s.cost && purse < w.gold) break;
+      if (pick.s.cost > w.gold) { const other = order.find((x) => x.s.cost <= w.gold); if (!other || (other.v < pick.v * 0.35 && pick.s.cost < w.gold * 1.6)) break; pick = other; }
+      const before = w.gold; pick.s.go(); if (w.gold >= before) { if (process.env.WHY) console.log('refused', r.wave, pick.s.r.id, pick.s.cost, w.gold); break; }
+      if (process.env.WHY) console.log(`  ${r.wave + 1} ${pick.s.r.id} for ${pick.s.cost}, stops ${base.toFixed(2)} at x${this.hard.toFixed(1)}`);
+    }
+    this.absorb();
+  }
+  /** late, with every tower grown: a small one goes into a big one when the field shows it is worth it */
+  private absorb() {
+    const g = this.g, w = g.world;
+    if (w.gold < 500 || g.run.banned.includes('act:graft') || w.towers.some((t) => t.level < 9)) return;
+    this.tune(); const now = this.asNow(), base = this.arena(now), ts = w.towers;
+    let best = 0.02, go: [number, number] | null = null;
+    const a = [...ts].sort((x, y) => y.damageDealt - x.damageDealt)[0], small = [...ts].sort((x, y) => x.damageDealt - y.damageDealt).slice(0, 2);
+    for (const b of small) if (b !== a && a.recipe.delivery !== 'prism' && !a.recipe.element2) { const m = mergeTowers(a, b), v = this.arena(now.map((c, k) => (ts[k] === a ? { ...c, recipe: m.recipe, level: m.level, cores: m.cores } : c)).filter((_, k) => ts[k] !== b).map((c) => ({ ...c, link: undefined }))) - base; if (v > best) { best = v; go = [a.id, b.id]; } }
+    if (go) { g.graft(go[0], go[1]); }
+  }
+}
+export { RELIC_BY_ID };

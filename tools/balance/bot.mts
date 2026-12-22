@@ -1,7 +1,14 @@
 // Bot players for balance runs:  node --import tsx tools/balance/bot.mts <seed> <mode> [ascension] [layout]
-//   smart   a careful player: the three best different pairings it owns, every part, path and Keystone well chosen (spammer.mts)
+// THE RULE. Two kinds of runs, never mixed:
+//   Competent: `synergy-<plan>`, all plans of PLANS in synergy.mts. The only runs that set difficulty, enemy health, prices and
+//     pacing. At least six seeds before any claim about who wins. Aim at Ascension 0: a good plan wins about 60 to 75%, no plan
+//     over 85%, at least four win often, and good combinations go clearly further than good shopping without them (`smart`).
+//   Meant to be bad: `synergy-<plan>` of BAD, `spam-...`, `duo-...`, `max`, BAN and GOLEM=off. They only have to show that they do
+//     not last, and why. No number in the game is set by them.
+// Whole batches are played by GitHub: change tools/balance/job.json on main (.github/workflows/balance.yml, job.mjs).
+//   smart   a good shopper without a plan: the three best different pairings it owns, by paper damage. For comparison only.
 //   naive   the best spots, but only the six starter blueprints, no paths and no Keystones worth the name
-//   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
+//   novice  only to see that a first run is friendly: towers beside whichever road, starter blueprints, random draft cards and upgrades
 //   mix     a varied player: one tower of each shape it owns, bought and placed with smart's care
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
@@ -42,11 +49,13 @@ if (mode.startsWith('mono-')) {
   for (const b of g.run.blueprints) b.element = el;
 }
 const { Spammer } = await import('./spammer.mts');
-const spam = /^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g, mode) : null;
+const { Planner, PLANS, BAD } = await import('./synergy.mts');
+const plan = mode.startsWith('synergy-') ? new Planner(g, [...PLANS, ...BAD].find((p) => p.id === mode.slice(8))!) : null;
+const spam = plan ?? (/^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g, mode) : null);
 // DUMP=<name> keeps the save of every wave (<name>-15.json); FROM=<file> goes on from one, so a late act can be tried alone
 const { readFileSync, writeFileSync } = await import('node:fs');
-if (process.env.FROM) { const s = JSON.parse(readFileSync(process.env.FROM, 'utf8')); Object.assign(store, s.store); if (!g.loadSave()) throw new Error('that save does not load'); if (spam && s.kinds) spam.kinds = s.kinds; }
-if (spam) console.log('KINDS', spam.kinds.map((k) => `${k.d}/${k.e}`).join(' '));
+if (process.env.FROM) { const s = JSON.parse(readFileSync(process.env.FROM, 'utf8')); Object.assign(store, s.store); if (!g.loadSave()) throw new Error('that save does not load'); if (spam && s.kinds) (spam as any).kinds = s.kinds; }
+if (spam instanceof Spammer) console.log('KINDS', spam.kinds.map((k) => `${k.d}/${k.e}`).join(' '));
 // candidate spots scored by path coverage
 const { DELIVERIES } = await import('../../src/sim/components');
 type Spot = { x: number; z: number; s: number };
@@ -154,10 +163,10 @@ while (steps++ < 5e6) {
       const S = g.world.strata, n = (h: { path: number }) => { const l = g.run.plan.lanes[h.path]; return l && l.theme && LANE_THEMES[l.theme].cls === 'undead' ? S.willRaise(h.path, g.nextWaveNumber, l.bodies - l.fliers) * 100 : 0; };
       const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h.path);
     }
-    const tools = mode === 'smart' || !!process.env.TOOLS; // a careful player uses the walls and powers too
+    const tools = !!plan || mode === 'smart' || !!process.env.TOOLS; // a careful player uses the walls and powers too
     if (tools) walls();
     g.startWave();
-    if (process.env.DUMP) writeFileSync(`${process.env.DUMP}-${r.wave}.json`, JSON.stringify({ store, kinds: spam?.kinds }));
+    if (process.env.DUMP) writeFileSync(`${process.env.DUMP}-${r.wave}.json`, JSON.stringify({ store, kinds: (spam as any)?.kinds }));
     g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;
     let t = 0;
     let sulk = !!process.env.SANDBAG && g.run.wave > 7 && g.run.wave % Number(process.env.SANDBAG) === 0 && !g.run.plan.boss;
@@ -167,7 +176,7 @@ while (steps++ < 5e6) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
       if (tools && tick % 40 === 0) cast();
-      if (process.env.GOLEM === 'active') drive(g.world, STEP);
+      if (plan || process.env.GOLEM === 'active') drive(g.world, STEP);
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }
       g.world.drain(); // nobody draws here: undrained events of a whole run were ~700 MB
@@ -181,6 +190,7 @@ while (steps++ < 5e6) {
       if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
     }
     const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s arrived=${arrived.toFixed(0)} last=${last.toFixed(0)}(${who}) kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
+    if (process.env.WHY && log.length) console.log(log.splice(0).join('\n'));
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
       for (let i=0;i<w.eCount;i++) if (w.eAlive[i]) log.push(`  #${i} type=${w.eType[i]} x=${w.eX[i].toFixed(1)} y=${w.eY[i].toFixed(1)} z=${w.eZ[i].toFixed(1)} hp=${w.eHp[i].toFixed(0)}/${w.eMaxHp[i].toFixed(0)} air=${w.eAir[i]} buried=${w.eBuried[i]} path=${w.ePath[i]} s=${w.eS[i].toFixed(1)} stun=${w.eStun[i].toFixed(1)} held=${w.eHeld[i].toFixed(1)} dying=${w.eDying[i]} speed=${w.eSpeed[i].toFixed(2)} vy=${w.eVy[i].toFixed(2)}`);
       break; }
@@ -196,6 +206,10 @@ console.log(log.join('\n'));
   for (const [k, [n, d]] of [...by].sort((x, y) => y[1][1] - x[1][1])) console.log('TOWERS', n, k, ((100 * d) / tot).toFixed(0) + '%');
 }
 if (process.env.STRATA) console.log('STRATA', `bursts=${g.world.strata.bursts} surged=${g.world.strata.surged} biggest=${g.world.strata.biggest} raised=${g.world.strata.raisedN} torched=${g.world.strata.torched} blown=${g.world.strata.blown} (${g.world.strata.blownHits} hit)`);
+{ // what a table wants: gold spent, and the three towers that did most
+  const w = g.world; let gold = 0; for (const t of w.towers) gold += g.invested(t); const all = w.towers.reduce((n, t) => n + t.damageDealt, 0) || 1;
+  console.log('ROW', mode, `seed=${seed} layout=${g.run.layout} asc=${asc} ${g.run.phase === 'victory' ? 'won' : `lost ${g.run.wave}`} lives=${Math.max(0, w.lives)}/${w.maxLives} spent=${gold} idle=${Math.round(w.gold)} towers=${w.towers.length}`, [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 3).map((t) => `${t.recipe.delivery}/${t.recipe.element}${t.level}[${t.recipe.mods.join(',')}] ${((100 * t.damageDealt) / all).toFixed(0)}%`).join(' + '));
+}
 console.log('GOLEM', JSON.stringify((g.world.hero as any).run ?? {}));
 { // what the Goals count, and the Essence of the run
   const d = (g as any).tally(g.run.phase === 'victory'); console.log('GOALS', `gold=${Math.round(d.gold)} damage=${(d.damage / 1e6).toFixed(1)}M keystones=${d.keystones} kills=${d.kills} champions=${d.champions} essence=${g.run.essence}`);

@@ -1,0 +1,8 @@
+{
+  "note": "The first table: eight plans, six seeds, Ascension 0. Before the Harpoon and the new weapon jobs.",
+  "modes": ["synergy-livewire", "synergy-shatter", "synergy-hunters", "synergy-wildfire", "synergy-lenses", "synergy-plague", "synergy-rift", "synergy-chainreaction"],
+  "seeds": [2, 3, 7, 11, 13, 17],
+  "ascension": 0,
+  "layouts": [],
+  "env": {}
+}
