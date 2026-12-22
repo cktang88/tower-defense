@@ -298,7 +298,8 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   if (push) {
     const size = Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)) * PUSH.size, turn = Math.floor(rnd() * COMPANIES.length);
     for (let k = 0; k < PUSH.times; k++) for (const p of allRoads) for (const q of COMPANIES[(turn + k * roads + p) % COMPANIES.length](size, n)) {
-      const count = Math.max(1, Math.round(q.count));
+      // more companies do not mean more ogres: each one who gets in costs eight lives
+      const count = Math.max(1, Math.round(q.kind === 'ogre' ? q.count * Math.min(1, 2 / PUSH.times) : q.count));
       groups.push({ kind: q.kind, count, affix: q.affix ?? 0, path: p, start: duration * ((k + 0.5) / PUSH.times) + q.after, interval: Math.min(0.3, 5 / count), equip: q.equip });
     }
   } else if (n >= 4) {

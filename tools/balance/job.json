@@ -1,5 +1,5 @@
 {
-  "note": "How much harder the game has to be for a competent player to win 50 to 60%: today against three steps of companies (kinds that cover each other, on every road at once), faster walkers and more health in acts 2 and 3. The player no longer leaves a road's flyers out of reach.",
+  "note": "The middle step of the harder horde was won in 2 of 20 games, today's game in five of six. Two steps between them, with about the same enemy health in a wave: harder1 gets it from tougher enemies, companies from twice as many companies on the roads.",
   "modes": [
     "synergy-plague",
     "synergy-shatter",
@@ -34,20 +34,15 @@
     "TELL": "1"
   },
   "variants": {
-    "today": {},
+    "companies": {
+      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1,\"hp\":[1,1.1,1.25],\"march\":[1,1.05,1.12],\"boss\":[1,1.15,1.5]}"
+    },
     "harder1": {
       "PUSHSET": "{\"on\":true,\"size\":1,\"hp\":[1,1.25,1.5],\"march\":[1,1.05,1.12],\"boss\":[1,1,1.2]}"
-    },
-    "harder2": {
-      "PUSHSET": "{\"on\":true,\"size\":1.4,\"hp\":[1,1.7,2.5],\"march\":[1,1.05,1.12],\"boss\":[1.2,1.3,1.6]}"
-    },
-    "harder3": {
-      "PUSHSET": "{\"on\":true,\"size\":1.8,\"hp\":[1.15,2.4,4],\"march\":[1,1.08,1.18],\"boss\":[1.4,1.7,2.4]}"
     }
   },
   "github": [
-    "harder2",
-    "harder1",
-    "today"
+    "companies",
+    "harder1"
   ]
 }
