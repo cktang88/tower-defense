@@ -74,6 +74,8 @@ test('damage ledger: totals, per-element split, biggest hit and top tower match 
   assert.ok(Math.abs(d.biggest - big) < 1e-3 && big > 800, 'arcane meets no resistance, only armour');
   assert.ok(d.watch && Math.abs(d.watch.dealt - dealt) < 1e-3);
   assert.ok(d.watch!.raw >= dealt, 'raw damage includes what armour ate');
+  const W = d.watch!; assert.ok(W.armour > 0 && W.skin === 0 && W.gear === 0); assert.ok(Math.abs(W.raw - W.armour - dealt) < 1e-3, 'what is missing was stopped by its armour');
+  w.eTrait[i] = 1; w.hurt(i, 1000, 'fire', 0, false, 0); assert.ok(W.gear > 0 && W.skin === 0, 'gear against fire is named as gear');
   // the flat-armour ogre shaved the frost hit: mitigation is visible
   assert.ok(d.byEl.find((e) => e.el === 'frost')!.v < 40);
 });

@@ -167,6 +167,8 @@ export class Game {
   meta: Meta = loadMeta();
   speed = 1;
   paused = false;
+  /** loaded into the middle of a battle, which waits until the player lets it go on */
+  resumed = false;
   listeners = new Set<() => void>();
   /** on-screen toast budget (rate limit, merging, tiers); everything also lands in run.log */
   notifier = new Notifier();
@@ -185,7 +187,7 @@ export class Game {
   }
 
   newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
-    this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear();
+    this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear(); this.resumed = false;
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
     if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', pacts: [], keepsakes: [] } }; }
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
@@ -528,6 +530,8 @@ export class Game {
     this.autosave();
   }
 
+  /** the waves whose cards or oath follow the one on the table */
+  stillOwed(): number[] { return this.run.owed.filter((n) => { const s = spoilOf(n); return s === 'road' || this.run.road !== 'hollow' && open(this, 'drafts') && (s !== 'keystone' || !open(this, 'keystones')); }); }
   /** lay out the oldest spoils still owed, or go on building when there are none */
   private nextSpoil() {
     const r = this.run;
@@ -764,7 +768,7 @@ export class Game {
     if (!k.back.length && !k.gone.length) return;
     t.specs = k.specs; t.cores = k.cores;
     this.returnCores(k.back);
-    if (k.back.length) this.toast(`${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} no longer fits and is back in your satchel`, 'info', 1);
+    if (k.back.length) this.toast(`${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} no longer fits and is back with your runes`, 'info', 1);
     if (k.gone.length) this.toast(`${k.gone.map((id) => SPEC_BY_ID[id]?.name ?? id).join(' and ')} belonged to the old weapon. Choose a new path`, 'info', 1);
   }
 
@@ -1072,6 +1076,7 @@ export class Game {
   /** `steps` sim ticks of `step` seconds, then what the run makes of them */
   private runSteps(steps: number, step: number) {
     const r = this.run, dt = steps * step;
+    this.resumed = false;
     const killsBefore = this.world.stats.kills;
     for (let s = 0; s < steps; s++) this.world.tick(step);
     const kills = this.world.stats.kills - killsBefore;
@@ -1216,8 +1221,8 @@ export class Game {
   }
 
   /** where the saved run is being fought, without loading it: the title screen shows that place */
-  savedWorld(): { seed: number; layout?: number; biome: BiomeId } | null {
-    try { const s = JSON.parse(store.get(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows' } : null; } catch { return null; }
+  savedWorld(): { seed: number; layout?: number; biome: BiomeId; /** the wave it goes on with */ wave: number } | null {
+    try { const s = JSON.parse(store.get(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows', wave: (s.wave ?? 0) + 1 } : null; } catch { return null; }
   }
 
   hasSave() { try { return !!store.get(SAVE_KEY); } catch { return false; } }
@@ -1296,7 +1301,7 @@ export class Game {
       this.hitStop = s.hitStop ?? 0;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
       r.opened = []; r.free = s.free ?? [];
-      if (s.horde?.length) { w.loadHorde(s.horde); this.startWave(); } // left after calling a wave early: straight back into it
+      if (s.horde?.length) { w.loadHorde(s.horde); this.startWave(); this.resumed = true; } // left after calling a wave early: straight back into it
       this.emit();
       return true;
     } catch (e) {

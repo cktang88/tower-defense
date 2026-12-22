@@ -131,17 +131,20 @@ const { spoilOf } = await import('../src/game/run');
 test('a wave called away from still pays its road, its cards and its Hollow gold at the next break; only the interest is gone', () => {
   const g = fresh(3), w = g.world, toasts: string[] = []; g.toast = (t: string) => { toasts.push(t); };
   at(g, 6); w.gold = 1000; allIn(g);
-  const seen: string[] = [], gold = w.gold, bonus = g.earlyGold;
+  const said: number[][] = [], seen: string[] = [], gold = w.gold, bonus = g.earlyGold;
   g.callEarly(); assert.equal(g.run.wave, 7); assert.equal(w.gold, gold + bonus, 'no interest');
   allIn(g); g.callEarly(); assert.equal(g.run.wave, 8);
   clear(g);
   while (g.run.phase === 'draft') {
     seen.push(`${g.run.spoilWave}:${g.run.draft![0].kind === 'road' ? 'road' : 'cards'}`);
+    // the screen says which rewards follow: exactly those that will
+    said.push(g.stillOwed());
     // a reload at any of them goes on with the rest
     const h = new Game(); assert.ok(h.loadSave()); assert.deepEqual([h.run.draft, h.run.owed, h.run.spoilWave], [g.run.draft, g.run.owed, g.run.spoilWave]);
     if (g.run.draft![0].kind === 'road') g.chooseDraft(0); else g.skipDraft();
   }
   assert.deepEqual(seen, [6, 7, 8].filter((n) => spoilOf(n) !== 'keystone').map((n) => `${n}:${spoilOf(n) === 'road' ? 'road' : 'cards'}`));
+  assert.deepEqual(said, seen.map((_, k) => seen.slice(k + 1).map(parseFloat)));
   assert.ok(g.run.road, 'the oath of the act was offered'); assert.deepEqual([g.run.phase, g.run.owed], ['build', []]);
 });
 
@@ -155,6 +158,8 @@ test('closing the page after calling early loses neither the waves won nor the e
   const who = (q: G) => { const n = [0, 0, 0, 0]; for (let i = 0; i < q.world.eCount; i++) if (q.world.eAlive[i]) [q.world.eType[i], q.world.eAffix[i], q.world.eHp[i], q.world.eS[i]].forEach((v, k) => { n[k] += v; }); return n; };
   const same = (q: G) => who(q).forEach((v, k) => assert.ok(Math.abs(v - who(g)[k]) <= 0.01 * w.aliveCount, `${who(q)} is not ${who(g)}`));
   same(h);
+  assert.ok(h.resumed, 'the battle waits for the player'); h.update(0.05); assert.ok(!h.resumed); h.newRun(3); assert.ok(!h.resumed);
+  h.loadSave();
   const k = new Game(); assert.ok(k.loadSave(), 'and closing it again'); same(k);
   clear(h); assert.notEqual(h.run.phase, 'wave');
 });

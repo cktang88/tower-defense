@@ -144,6 +144,8 @@ export interface Watch {
   serial: number;
   /** pre-mitigation damage aimed at it, hp damage dealt, damage soaked by wards, hits landed, projectiles phased through */
   raw: number; dealt: number; shield: number; hits: number; dodged: number;
+  /** what armour, its own resistance and its gear stopped */
+  armour: number; skin: number; gear: number;
   biggest: number; biggestEl: ElementId | ''; biggestTower: number;
   byTower: Map<number, number>;
   /** set on death: killer tower id (0 = spell/hero/none), element, fell into the chasm, world time */
@@ -152,7 +154,7 @@ export interface Watch {
   leaked: number;
 }
 export const newWatch = (serial: number): Watch => ({
-  serial, raw: 0, dealt: 0, shield: 0, hits: 0, dodged: 0, biggest: 0, biggestEl: '', biggestTower: -1,
+  serial, raw: 0, dealt: 0, shield: 0, hits: 0, dodged: 0, armour: 0, skin: 0, gear: 0, biggest: 0, biggestEl: '', biggestTower: -1,
   byTower: new Map(), killedBy: -1, killEl: '', fell: false, diedAt: -1, leaked: 0,
 });
 
@@ -1262,13 +1264,13 @@ export class World implements HordeView {
       this.events.push({ t: 'cast', spell: 'pillar', element: 'fire', x0: x, y0: y, z0: z, x1: x, y1: y + 20, z1: z, power: 2 });
       this.announcements.push(`☠ ${def.name} roars a War Cry${silenced ? ` — ${silenced} towers silenced!` : '!'}`);
     } else {
-      // Last Stand: a bone shield and a flock of wraiths
+      // Bone Shield: a ward of his own and a flock of wraiths
       this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.2);
       this.eAffix[i] |= AFFIX.shielded;
       for (let k = 0; k < 6; k++) this.spawn(ENEMY_INDEX.wraith, path, 0, 1 + this.time / 400, Math.max(0, this.eS[i] - 2));
       this.events.push({ t: 'nova', x, y, z, radius: 16, element: 'arcane' });
       this.events.push({ t: 'cast', spell: 'storm', element: 'arcane', x0: x, y0: y, z0: z, x1: x, y1: y + 12, z1: z, power: 2 });
-      this.announcements.push(`☠ ${def.name} makes a Last Stand — bone shield and wraiths!`);
+      this.announcements.push(`☠ ${def.name} raises a Bone Shield and calls wraiths!`);
     }
     this.spawnGroupCur = 0;
   }
@@ -1567,9 +1569,11 @@ export class World implements HordeView {
       if (soak > 0) L.resisted(by, k, aimed, soak, geared ? GEAR : this.eType[i]);
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
     else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
+    const bare = dmg;
     if (!dot && element !== 'lightning') dmg -= this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1); // Longshot ignores armour, a beam burns through it
     const least = whole * reach * (1 - MAX_RESIST);
     dmg = Math.max(dmg, least);
+    const plain = dmg;
     const phase = Math.min(0.3, 1 - least / dmg); // a wraith dodges less of what it already resists
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
@@ -1580,7 +1584,7 @@ export class World implements HordeView {
     if (this.relics.capitalism) dmg *= 1 + Math.min(0.5, this.gold / 4000);
     const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
     if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < phase) { if (W) W.dodged++; return 0; } // phased
-    if (W) { W.raw += amount; W.hits++; }
+    if (W) { W.raw += amount; W.hits++; W[geared ? 'gear' : 'skin'] += amount * reach - bare; W.armour += Math.max(0, bare - plain); }
     if (this.eShield[i] > 0) {
       const strip = element === 'arcane' ? VERB.wardShred : 1;
       const ab = Math.min(this.eShield[i], dmg * strip);

@@ -208,5 +208,5 @@ export function bossPhases(w: World, i: number): { phase: number; next: number |
   const k = ENEMY_TYPES[w.eType[i]].kind;
   if (k !== 'boss' && k !== 'juggernaut') return null;
   const p = w.ePhase[i];
-  return { phase: p, next: p === 0 ? 0.66 : p === 1 ? 0.33 : null, names: ['The March', 'War Cry', 'Last Stand'] };
+  return { phase: p, next: p === 0 ? 0.66 : p === 1 ? 0.33 : null, names: ['The March', 'War Cry', 'Bone Shield'] };
 }

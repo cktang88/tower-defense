@@ -91,3 +91,4 @@
 .tp-acts .three .btn:has(small) { flex-direction: column; gap: 0; line-height: 1; }
 .tp-acts .three .btn small { display: block; font: 700 14px/1 "Alegreya Sans"; letter-spacing: 0; text-transform: none; }
 button.chip { font-family: inherit; }
+.wp-back { margin: 4px 0 8px; font-size: 17px; line-height: 1.25; } .wp-back + .btn { width: 100%; }

@@ -398,7 +398,7 @@ export class UI {
     const shown = bosses.slice(0, bosses.length > 1 && bosses[1].rank >= 1e9 ? 2 : 1);
     this.show('bossbar', shown.length > 0);
     this.els.bossbar.classList.toggle('twin', shown.length > 1);
-    if (shown.length) this.setLive('bossbar', shown.map(({ i }, k) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? icon('shield') : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[i]]}</small></div><div class="bar"><div data-v="b${k}" style="width:calc(var(--hp) * 100%)"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
+    if (shown.length) this.setLive('bossbar', shown.map(({ i }, k) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? icon('shield') : ''} <small class="phase">${['', '· War Cry', '· Bone Shield'][w.ePhase[i]]}</small></div><div class="bar"><div data-v="b${k}" style="width:calc(var(--hp) * 100%)"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
       + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''),
       Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
@@ -460,7 +460,7 @@ export class UI {
       <div class="panel ornate menu-plate"><div class="col">
         ${this.newBuild ? `<button class="btn" data-act="reload">New version, reload</button>` : ''}
         ${!everything(m) ? `<button class="btn primary" data-act="play">${icon('continue')} ${wonWith(m, LEVELS[0].id) === undefined ? 'Play' : 'The road'}</button>` : ''}
-        ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
+        ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue <small>Wave ${g.savedWorld()?.wave ?? 1}</small></button>` : ''}
         ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>`}
         ${met(m, 'foundry') ? menuLoadoutHTML(g) : ''}
         ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
@@ -512,11 +512,12 @@ export class UI {
       return { ...base, tier: 2, type: 'Oath for the whole act', scene: r.spoilWave > 7 ? 'inferno' : 'frost', name: e.name, ico: icon('road-' + c.id), accent: e.color, gain: sp?.[0] ?? e.blurb, price: sp?.[1], rarity: 'Oath', fly: '#wavebox' };
     });
     const html = rewardCardsHTML(cards, `d${r.spoilWave}:${r.draft!.map((c) => JSON.stringify(c)).join(',')}`);
+    const owed = g.stillOwed(), more = !owed.length ? '' : owed.length === 1 ? `The reward for Wave ${owed[0]} comes next. ` : `The rewards for Waves ${owed.slice(0, -1).join(', ')} and ${owed[owed.length - 1]} come next. `; // waves called early pay at the break, oldest first
     if (r.draft?.[0]?.kind === 'road') return `<div class="panel rw-panel" data-screen><h1>The Road to Act ${r.spoilWave / 7 + 1}</h1>
-      <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act.</p>
+      <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act. ${more}</p>
       ${html}</div>`;
     return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.spoilWave}</h1>
-      <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
+      <p class="lore" style="text-align:center">Choose one. ${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button></div></div>`;
   }

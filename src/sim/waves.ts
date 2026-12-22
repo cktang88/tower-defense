@@ -395,7 +395,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     count: 0, bodies: 0, fliers: 0, bulwarks: 0, censers: 0, headline: '',
   }));
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
-  const label = boss ? (act === 2 ? 'Siege of the Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
+  const label = boss ? (act === 2 ? 'The Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
   const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, ...(gathers.length ? { gathers } : {}) };
   refreshLanes(plan);

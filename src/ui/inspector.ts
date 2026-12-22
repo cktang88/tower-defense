@@ -342,10 +342,8 @@ export class Inspector {
     if (dm && dm.biggest >= 0.5) rows.push(`<span>Biggest hit</span><b>${fmt(dm.biggest)}</b>`);
     if (dm && dm.top >= 0 && total > 0) rows.push(`<span>Hurt most by</span><b>${this.towerName(dm.top)}</b>`);
     if (W && W.hits) {
-      const mitig = Math.max(0, W.raw - W.dealt - W.shield);
       rows.push(`<span>Since you looked</span><b>${W.hits} hits · ${fmt(W.dealt)}</b>`);
-      if (mitig > 0.5) rows.push(`<span>Shrugged off</span><b>${fmt(mitig)} <small>(armour, resistance)</small></b>`);
-      if (W.shield > 0.5) rows.push(`<span>Ward soaked</span><b>${fmt(W.shield)}</b>`);
+      for (const [n, v] of [['armour', W.armour], ['resistance', W.skin], ['gear', W.gear], ['ward', W.shield]] as const) if (v > 0.5) rows.push(`<span>Stopped by its ${n}</span><b>${fmt(v)}</b>`);
       if (W.dodged) rows.push(`<span>Phased through</span><b>${W.dodged} shots</b>`);
     }
     if (rows.length) out += `<div class="insp-rows">${rows.map((r) => `<div>${r}</div>`).join('')}</div>`;

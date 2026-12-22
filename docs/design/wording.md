@@ -9,7 +9,7 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | What the Heart loses | lives: "costs 2 lives", "+15 lives" | integrity |
 | What towers, enemies, the golem and barricades lose | health | HP, hit points, structure |
 | What pays for spells | mana | Cataclysm charge, charge |
-| Meteor Storm, Collapse, Tempest, Absolute Zero | the four spells | Cataclysms, abilities |
+| Meteor Storm, Collapse, Tempest, Freeze | the four spells | Cataclysms, abilities, Absolute Zero |
 | What marches on you | enemy, enemies; "the horde" for all of them | foe (lore only) |
 | Damage over time spent | damage per second | DPS, dmg/sec |
 | Lucky strong hit | critical hit | crit |
@@ -25,6 +25,10 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | What stays on the road | burning, icy or poisoned ground | field |
 | Light through a Prism | a Prism bends shots | refract, lens, attuned |
 | Choice after a wave | reward cards | draft, spoils |
+| Choice after an act | oath. "Road" is only what enemies walk on, or part of an oath's name (Road of Embers) | road, path |
+| The Heart's rescue at 35% | Last Stand. A Warlord below a third raises a Bone Shield | last stand for enemies |
+| What a hit loses | stopped by its armour, its resistance, its gear, its ward | shrugged off, soaked |
+| Runes not in a tower | your runes | satchel |
 | What enemies wear against an element | gear | counter-trait, equipped |
 | One tower taking in another | Absorb | Graft |
 | Strong single enemies | champions, with traits; "elites" for champions, juggernauts and bosses | affixes |

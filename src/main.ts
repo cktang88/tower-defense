@@ -242,7 +242,7 @@ export class App {
     const g = this.game;
     this.inspector.close(false);
     if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
-    g.paused = flags.paused;
+    g.paused = flags.paused || g.resumed;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';
     drop(this.ui.state); this.ui.state.selected = null; this.ui.state.slot = 0;

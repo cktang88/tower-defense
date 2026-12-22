@@ -316,7 +316,7 @@ function enemy(k: EnemyKind): Partial<Page> {
   const { says, more } = told(d.blurb, 22);
   return {
     kind: L.title, sect: 'Who they are', tile: foePic(k), scene: `f:${k}`, home: h.id, tags: new Set([...(d.flying ? ['flies'] : [])]), says: boss ? BOSS_SAYS : says, more: [...(boss ? [dot(d.blurb)] : more), ...(less ? [less] : []), L.entry, `Advice: ${L.counsel}`],
-    facts: boss ? [['crown', '66%', 'War Cry: near towers fall silent'], ['crown', '33%', 'Last Stand: a shield, and wraiths'], ['heart', `${d.lives}`, 'lives if he gets through']]
+    facts: boss ? [['crown', '66%', 'War Cry: near towers fall silent'], ['crown', '33%', 'Bone Shield: a ward, and wraiths'], ['heart', `${d.lives}`, 'lives if he gets through']]
       : [['heart', d.hp.toLocaleString('en'), 'health'], ['speed', `${d.speed}`, 'metres a second'], ...(d.armor ? [['armour', `${d.armor}`, 'armour'] as Fact] : []), ['warning', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'} if it gets through`]],
     known: boss ? undefined : (g) => bestiaryRank(k, ever(g)) > 0 || ever(g) > 0 || prog(g.meta).inspected.includes(t) || here(g) > 0 || !!g.run?.plan?.groups.some((x) => x.kind === k), riddle: `Someone from ${h.name} whom you have not met yet.`,
     tally: (g) => (ever(g) + here(g) ? `You have slain ${(ever(g) + here(g)).toLocaleString('en')}.` : ''),

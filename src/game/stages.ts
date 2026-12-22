@@ -56,7 +56,7 @@ export const STEPS: Record<StepId, Step> = {
   smelter: { name: 'Smelter', ico: 'smelter', field: 'build', line: 'It costs gold now and pays you gold after every wave.', use: { power: 'smelter' }, button: 'Build one' },
   golem: { name: 'The Golem', ico: 'golem', field: 'golem', line: 'He holds a road alone. Choose him, then click the road.', use: { power: 'hero' }, button: 'Send him' },
   slam: { name: 'Slam and Hold', ico: 'hero-shatter', field: 'golem', line: 'R: he hits the ground and the crowd flies. H: for a while nobody gets past him.' },
-  zero: { name: 'Absolute Zero', ico: 'a-zero', field: 'frost', line: 'It stops a whole crowd for 4 seconds. Kills fill your mana, and spells use it.' },
+  zero: { name: 'Freeze', ico: 'a-zero', field: 'frost', line: 'It stops a whole crowd for 4 seconds. Kills fill your mana, and spells use it.' },
   tempest: { name: 'Tempest', ico: 'a-tempest', field: 'lightning', line: 'Lightning through 120 enemies at once.' },
   singularity: { name: 'Collapse', ico: 'a-singularity', field: 'gravity', line: 'It drags a crowd together and throws it away. Use it beside a bridge.' },
   meteorstorm: { name: 'Meteor Storm', ico: 'a-meteorstorm', field: 'fire', line: 'Twelve meteors on one spot. Together they take 10 to 20% of a Warlord\'s health.' },

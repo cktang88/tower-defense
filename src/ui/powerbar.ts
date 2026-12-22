@@ -15,7 +15,7 @@ import { ICON } from './bartips';
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const LOOK: Record<PowerId, [field: ElementId | 'golem' | 'build', short: string]> = {
   hero: ['golem', 'Golem'], hshatter: ['golem', 'Slam'], hhold: ['golem', 'Hold'], barricade: ['build', 'Barricade'], post: ['build', 'Militia'], smelter: ['build', 'Smelter'], absorb: ['build', 'Absorb'],
-  meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Zero'],
+  meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'],
 };
 
 const slot = (id: PowerId) => { const p = POWER[id], [field, short] = LOOK[id]; return `<div class="slotbox"><div class="sock hb f-${field}" data-v="${id}" data-act="power" data-arg="${id}" data-tip="bar:${id}" aria-label="${p.name}">

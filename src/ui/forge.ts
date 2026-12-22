@@ -173,13 +173,13 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const back = f.walk ? at > 0 : tab !== 'all';
   // a standing tower: what the new recipe has no use for
   const stands = f.target.kind === 'tower' ? g.world.towerById(f.target.id) : undefined, k = stands && g.keeps(stands, r);
-  const lost = !k ? '' : [k.back.length ? `${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} will go back to your satchel.` : '', k.gone.length ? `It loses ${k.gone.map((id) => SPEC_BY_ID[id].name).join(' and ')} and chooses a new path.` : ''].filter(Boolean).join(' ');
+  const lost = !k ? '' : [k.back.length ? `${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} ${k.back.length > 1 ? 'go' : 'goes'} back to your runes.` : '', k.gone.length ? `The tower loses ${k.gone.map((id) => SPEC_BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. Then choose ${k.gone.length > 1 ? 'new paths' : 'a new path'}.` : ''].filter(Boolean).join(' ');
   return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button>
     <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tower ? 'Changing a tower' : `Tower ${(f.target as { index: number }).index + 1}`}</span></div>
     ${pipe}
     <div class="fg-body"><div class="fg-pick">${ask}${cards}</div><div class="fg-out">${outHTML(g, f)}</div></div>
     <div class="btnrow forge-actions">${back ? `<button class="btn" data-act="forge-back">${f.walk ? 'Back' : 'All parts'}</button>` : ''}
-      <span class="fg-help">${esc(lost) || (tab === 'mod' && r.mods.length ? 'Click a modifier above to take it out.' : '')}</span>${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
+      <span class="fg-help">${!lost && tab === 'mod' && r.mods.length ? 'Click a modifier above to take it out.' : ''}</span>${lost ? `<span class="fg-loss" role="status">${icon('warning')} ${esc(lost)}</span>` : ''}${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
   </div>`;
 }
 

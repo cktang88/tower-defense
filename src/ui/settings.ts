@@ -30,7 +30,7 @@ export function settingsHTML(meta: Meta, text: Record<QualityId, string>, sure =
     <h3>Play</h3>
     ${row('Forge step by step', flip('forgeFree', !flag.forgeFree, 'Forge step by step'), 'One question at a time')}
     ${row('Pause while inspecting', flip(PAUSE_KEY, !!flag[PAUSE_KEY], 'Pause while inspecting'), 'The battle waits while you look at an enemy')}
-    ${row('Enemy routes', pick('routes', s.routes ?? 'build', [['build', 'While building'], ['always', 'Always'], ['off', 'Off']]), 'P shows or hides them')}
+    ${row('Road marks', pick('routes', s.routes ?? 'build', [['build', 'While building'], ['always', 'Always'], ['off', 'Off']]), 'P shows or hides them')}
     ${everything(meta) ? '' : row('Tools', sure ? '<button class="btn small" data-act="open-ask">Not now</button><button class="btn primary small" data-act="open-all">Open all</button>' : '<button class="btn small" data-act="open-ask">Unlock everything</button>', sure ? 'Open every tool and the Long Siege?' : 'They open one at a time as you play')}
     <div class="su-erase">${settingsState.erase
     ? `<span>Every goal, unlock and record will be gone for good.</span><button class="btn small" data-act="wipe" data-arg="no">Keep it</button><button class="btn danger small" data-act="wipe" data-arg="yes">Erase it all</button>`

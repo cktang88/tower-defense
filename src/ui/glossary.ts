@@ -175,7 +175,7 @@ const HAND: Term[] = [
   // ---- things to do, which no card names: pages of the Field Guide (ui/book-pages.ts), never marked in a text
   t('build', 'Build a tower', '', 'Basics', 'd-bolt', C.tower, 'Pick a tower on the left, or press its number. Then click open ground beside a road. High ground sees further.'),
   t('win', 'The way to win', '', 'The run', 'crown', C.prize, `Survive ${TOTAL_WAVES} waves in three acts, and beat both Abyssal Warlords in the last. After that you may go on without end.`),
-  t('early', 'Call the next wave', '', 'The run', 'early', C.money, 'Once a whole wave has arrived, you may start the next one on top of it. It pays gold at once. The reward cards wait for the next break, but this wave pays no interest.'),
+  t('early', 'Call the next wave', '', 'The run', 'early', C.money, 'Once a whole wave has arrived, you may start the next one on top of it. It pays gold at once. The reward cards wait for the next break. Only this wave’s interest is lost.'),
   t('mend', 'Heal the Heart', '', 'The run', 'repair', C.heart, `The Heart wins back ${MEND} lives after every wave, never more than it can hold. A Heart Mortar reward card gives more lives, and room for 10 more.`),
   t('sell', 'Sell a tower', '', 'Towers', 'sell', C.money, `Click the tower, then Sell. You get back ${pct(SELL_SHARE)} of everything you spent on it. Its Keystones come back to you, and its runes were always yours.`),
   t('move', 'Move a tower', '', 'Towers', 'follow', C.tower, `Between waves, click the tower, then Move. It costs ${pct(MOVE_SHARE)} of everything you spent on it. It keeps its level and its runes.`),
@@ -184,10 +184,10 @@ const HAND: Term[] = [
   t('camera', 'Move the view', '', 'Controls', 'inspect', C.plain, 'Drag the ground to move, turn the wheel to zoom, and drag with the right button to turn and tilt. The view never moves by itself.'),
   t('keys', 'Keys', '', 'Controls', 'help', C.plain, 'Every key and mouse control of the game.'),
   t('speed', 'Pause and speed', '', 'Controls', 'pause', C.plain, 'Space pauses the battle. You can still build and give orders. The button beside it runs the battle two or three times as fast.'),
-  t('save', 'Save and leave', '', 'Controls', 'continue', C.plain, 'A siege saves by itself between waves. Leave when you like: Continue Run on the title screen takes you back. A wave you leave halfway starts again. The first battles are not saved: a level you leave starts from its first wave.'),
+  t('save', 'Save and leave', '', 'Controls', 'continue', C.plain, 'A siege saves by itself between waves. Leave when you like: Continue on the title screen takes you back. A wave you leave halfway starts again. The first battles are not saved: a level you leave starts from its first wave.'),
   t('inspect', 'Look at an enemy', '', 'Controls', 'inspect', C.plain, 'Click an enemy to see its health, what protects it and what hurts it. Tab goes from one strong enemy to the next.'),
   t('report', 'Tower report', '', 'Controls', 'swords', C.plain, 'After each wave it shows what every tower did, best first: damage, and damage for the gold it cost. Y colours the map by it.'),
-  t('routes', 'Enemy routes', '', 'Controls', 'route', C.plain, 'Marks on the ground show where the next wave walks, and arcs show where it flies. P shows or hides them.'),
+  t('routes', 'Road marks', '', 'Controls', 'route', C.plain, 'Marks on the ground show where the next wave walks, and arcs show where it flies. P shows or hides them.'),
   t('reach', 'What a tower can hit', '', 'The field', 'target', C.build, 'What lights up is what it hits: hold a tower over open ground and that part of the road glows. Bridges and tunnels are stone, so shots stop there. Hills never block.'),
   t('bridge', 'Bridges', '', 'The field', 'warning', C.build, 'Big blasts break a bridge, and everyone on it falls. The horde waits at the edge until it is rebuilt, 18 seconds later. Each time it comes back stronger.'),
   t('unlock', 'New tools and runes', '', 'Between runs', 'lock', C.meta, 'The first battles open the tools one by one. After that, Goals open new runes, Keystones and Masters. They count even when you lose.'),
@@ -196,7 +196,7 @@ const HAND: Term[] = [
   t('foe', 'Enemy', 'horde', 'The horde', 'skull', C.foe, 'Everything that marches on the Foundry Heart: from goblins by the thousand to the Abyssal Warlords. Click one to see what hurts it.'),
   t('wave', 'Wave', 'wave|waves', 'The run', 'begin', C.plain, `One attack by the horde. A run is ${TOTAL_WAVES} waves; after that you may go on for as long as you last.`, (l) => l.wave ? `This is wave ${l.wave}.` : ''),
   t('act', 'Act', 'act|acts', 'The run', 'codex', C.plain, `${WAVES_PER_ACT} waves in one land. Each act ends with a boss: a Warlord, then a great Juggernaut, then two Warlords.`, (l) => `You are in act ${l.act}.`),
-  t('road', 'Road', 'oath|Oath', 'The run', 'road-hollow', C.meta, `Chosen at the end of an act. It gives one thing and costs another for the next ${WAVES_PER_ACT} waves.`),
+  t('road', 'Oath', 'oath|Oath', 'The run', 'road-hollow', C.meta, `Chosen at the end of an act. It gives one thing and costs another for the next ${WAVES_PER_ACT} waves.`),
   t('gate', 'Gate', 'gate|gates', 'The field', 'shield', C.build, 'Where the roads end. Enemies that reach it hurt the Foundry Heart.'),
   t('chasm', 'Chasm', 'chasm|chasm edge|chasm edges', 'The field', 'warning', C.build, 'A drop beside the roads and under the bridges. Enemies pushed over it die at once and pay double gold.'),
   t('flyer', 'Flyers', 'flyer|flyers|flying enemies|fliers', 'The horde', 'air-yes', C.foe, 'Imps and wraiths. They ignore the roads and fly straight at the gate. The golem, militia and burning ground cannot touch them.'),
@@ -213,7 +213,7 @@ const HAND: Term[] = [
   t('trait:wall', TRAIT_BY_ID[TRAIT_BULWARK]!.name, 'Shield-wall|shield-bearer|shield-bearers|tower shield|tower shields|phalanx', 'Gear against blasts', 'shield', C.foe, `Some enemies carry tower shields: ${TRAIT_BY_ID[TRAIT_BULWARK]!.text}. Hit them from behind, or with rails, beams or single strong shots.`),
   t('trait:smoke', CENSER_TRAIT.name, 'Censer-bearer|Censer-bearers|censer|censers|smoke|Smoke', 'Gear against far guns', 'warning', C.foe, `An enemy that ${CENSER_TRAIT.text}.`),
   t('torch', 'Torch', 'torch|hill of the dead', 'The field', 'e-fire', C.build, 'The dead pile up on the road and slow the living, but legions of undead rise from them. One torch a wave: burn a road clean before the wave, or blow up one hill during it.'),
-  t('laststand', 'Last Stand', 'Last Stand', 'The run', 'heart', C.heart, 'Once a run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15 seconds. Warlords have a last stand of their own, below a third of their health.'),
+  t('laststand', 'Last Stand', 'Last Stand', 'The run', 'heart', C.heart, 'Once a run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15 seconds.'),
   ...ENEMY_TYPES.map((d): Term => {
     const w: Record<EnemyKind, string> = { goblin: 'goblin|goblins', orc: 'brute|brutes', skeleton: 'skeleton|skeletons|legionary|legionaries|legion', imp: 'imp|imps', ogre: 'ogre|ogres', burrower: 'burrower|burrowers', shaman: 'shaman|shamans', boss: 'boss|bosses|Warlord|Warlords|Abyssal Warlords', wraith: 'wraith|wraiths', juggernaut: 'juggernaut|juggernauts' };
     return t(`foe:${d.kind}`, d.name, `${w[d.kind]}|${d.name}`, d.undead ? 'The horde · undead' : 'The horde', d.flying ? 'air-yes' : 'skull', C.foe, d.blurb);

@@ -208,7 +208,7 @@ export const LEVELS: LevelDef[] = [
       { when: 'rich', wave: 1, text: 'This tower only <b>freezes</b> them. Which of the three breaks what is frozen?', spot: [8, -36] },
       { when: 'fight', wave: 1, text: 'Watch the <b>frozen</b> ones. Do they break, or thaw and walk on?' },
       { when: 'missing:shatter', text: 'They thawed and walked on. Try a <b>different</b> tower beside it.', spot: [0, -38] },
-      { when: 'use:zero', text: 'You have mana for two casts of <b>Absolute Zero</b>. Press <kbd>V</kbd>, then click the crowd.', at: '[data-act="power"][data-arg="zero"]' },
+      { when: 'use:zero', text: 'You have mana for two casts of <b>Freeze</b>. Press <kbd>V</kbd>, then click the crowd.', at: '[data-act="power"][data-arg="zero"]' },
       { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
     ],
     lost: '<b>Frost</b> only stops them. Something <b>heavy</b> has to hit them while they stand still.',
