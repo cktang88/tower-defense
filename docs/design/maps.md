@@ -70,12 +70,24 @@ Measured with nine plain area towers against wave 15: all nine at B stop 51% wit
 **How high up do you stand?** Both hosts come over viaducts to a mountain top, meet there, and wind down round it as one, once round
 and under both viaducts. Then one bridge, one bend, and the gate. A tower sees one storey well or two storeys in part, never all of it.
 
-- **A**, round the crag on top: a handful of seats that see much of the upper turn, and one on its very tip for a tower that shoots far. Whoever
+- **A**, round the rocky crag on top: a handful of seats that see much of the upper turn, and one on its very tip, beside the fallen watchtower, for a tower that shoots far. Whoever
   comes by the west viaduct passes them longest.
 - **B**, the ledge between the turns on the east side: both storeys and both hosts, the best place on the map, with room for one or two towers.
 - **C**, at the head of the west viaduct: level with those on the bridge, above those who pass under it, and blind to the upper turn's far side.
 - **D**, in the last bend: about half as much road, on flat ground with room for many towers. What gets past it is at the gate.
 - Throw them off the top: it is a fall of up to 16 m. Whoever lives runs back up the mountain first, so it is never a short cut.
+
+Measured beside The Coil, on the Barrows, wave 9 to 10:
+
+| | The Descent | The Coil |
+| --- | --- | --- |
+| Draws and triangles, zoom 62 | 145, 0.60M | 141, 0.60M |
+| the same, zoom 120 | 155, 0.72M | 148, 0.67M |
+| Enemy pixels seen at 45 s, zoom 62 and 120 | 94 %, 93 % | 99 %, 91 % |
+| the same at 80 s, in the thick of the crossings | 77 %, 86 % | 72 %, not measured |
+
+The Coil's triangles are from just before the viaducts got a far shape, which takes a little off both. The seen share
+counts bridges as shut (`tools/maps/seen.mts`); in the game the paving opens over foes below while nobody is on top.
 
 The first plan was a tunnel: both roads into one hill, a meeting in the dark, one way out. It is gone. In there the player
 would have watched a number over a hill, and no tower could have hit anybody there.

@@ -142,8 +142,11 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     const mesh = new THREE.Mesh(decks.geo, mat);
     mesh.name = 'decks'; mesh.castShadow = mesh.receiveShadow = true;
     objects.push(mesh);
+    const far = new FarShapes(0.3);
+    yield* far.addJob(mesh);
+    updaters.push(() => far.look(engine.camera, engine.renderer.domElement?.height || 1080));
     if (decks.foot) { const m = footMaterial(), foot = new THREE.Mesh(decks.foot, m); foot.name = 'deck-feet'; foot.renderOrder = 1; objects.push(foot); disposers.push(() => { decks.foot!.dispose(); m.dispose(); }); }
-    disposers.push(() => { decks.geo!.dispose(); mat.dispose(); });
+    disposers.push(() => { far.dispose(); decks.geo!.dispose(); mat.dispose(); });
   }
 
   // spawn gates (3 real lights) + props (remaining light budget)
