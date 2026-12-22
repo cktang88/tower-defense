@@ -32,7 +32,7 @@ body { cursor: var(--cursor); }
 #app { position: fixed; inset: 0; }
 #app canvas { display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; container: ui / size; } /* zoomed by the UI-scale setting: layout queries use @container ui */
-#ui > * { pointer-events: auto; }
+:where(#ui > *) { pointer-events: auto; } /* without weight: what floats over the battlefield (tooltips, messages, the cursor tag) says none for itself and must win, or it swallows clicks */
 .hidden { display: none !important; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px #05080d; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }

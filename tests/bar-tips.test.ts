@@ -63,3 +63,10 @@ test('tooltips are short, plain and in the same form', () => {
   assert.match(barTipHTML(s), /180 gold\. <b>120 more gold needed/); assert.equal(s.how, 'Click open ground. Hold Shift for several.');
   assert.equal(barTip(g, 'zero')!.no, 'Only during a wave');
 });
+
+test('nothing that floats over the battlefield swallows a click: panels take the mouse by a rule without weight', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const css = readdirSync('src/ui').filter((f) => f.endsWith('.css')).map((f) => readFileSync(`src/ui/${f}`, 'utf8')).join('\n');
+  assert.doesNotMatch(css, /^#ui > \* \{[^}]*pointer-events/m); assert.match(css, /:where\(#ui > \*\) \{ pointer-events: auto/);
+  for (const q of ['#stack', '#routetip', '#handline', '#banner', '\\.tip']) assert.match(css, new RegExp(`^${q} \\{[^}]*pointer-events: none`, 'm'), q);
+});
