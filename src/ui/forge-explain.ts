@@ -247,7 +247,7 @@ export function netStats(r: Recipe, compile: Compile = plain): NetStats {
     rampMax: s.rampMax,
     hit: (beam ? s.damage * s.rate / 10 : s.damage) * mul,
     rate: beam ? 0 : s.rate,
-    range: d === 'nova' ? s.aoe : s.range,
+    range: s.range,
     area,
     targets: Math.round(targetsPerShot(r, s)),
     cost: recipeCost(r),
@@ -519,7 +519,7 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'chain': return `Chain +${b.chain - a.chain}`;
     case 'return': return 'Flies back';
     case 'orbit': return d === 'beam' ? 'Sweeping beam' : 'Circles tower';
-    case 'accelerate': return d === 'beam' ? 'Ramp ×3 faster' : 'Speeds up';
+    case 'accelerate': return d === 'beam' ? 'Ramp ×4.6 faster' : 'Speeds up';
     case 'homing': return 'Seeks enemies';
     case 'explosive': return a.aoe ? `Blast ×${n1(b.aoe / a.aoe)}` : `Blast ${n1(b.aoe)}m`;
     case 'growing': return `Grows ×${b.growing}`;

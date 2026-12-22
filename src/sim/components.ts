@@ -85,7 +85,7 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   chain:      { id: 'chain',      name: 'Conductor',    icon: '⛓', cost: 45, rarity: 0, blurb: 'Every hit arcs to +2 enemies for 60% damage.' },
   return:     { id: 'return',     name: 'Boomerang',    icon: '⟲', cost: 35, rarity: 1, blurb: 'Shots fly back to the tower, hitting everything again for 60% damage on the way home.' },
   orbit:      { id: 'orbit',      name: 'Halo',         icon: '◌', cost: 55, rarity: 1, blurb: 'Shots circle the tower for 6s. Beams sweep round and round.' },
-  accelerate: { id: 'accelerate', name: 'Ramjet',       icon: '⇶', cost: 35, rarity: 0, blurb: 'Shots speed up over time and gain damage with speed. Beams ramp ×3 faster, and on to ×7 instead of ×4.' },
+  accelerate: { id: 'accelerate', name: 'Ramjet',       icon: '⇶', cost: 35, rarity: 0, blurb: 'Shots speed up over time and gain damage with speed. Beams ramp ×4.6 faster, and on to ×7 instead of ×4.' },
   homing:     { id: 'homing',     name: 'Seeker',       icon: '⌁', cost: 30, rarity: 0, blurb: 'Shots hunt the enemy the tower picked (see Target), then the nearest one left. +10% damage.' },
   explosive:  { id: 'explosive',  name: 'Detonator',    icon: '✹', cost: 50, rarity: 0, blurb: 'Every hit explodes: 35% of it lands on everything within 3m. Things that already explode explode 40% wider. −15% damage.' },
   growing:    { id: 'growing',    name: 'Swell',        icon: '⬤', cost: 45, rarity: 1, blurb: 'Shots, pulses and burning or icy ground grow up to ×2 in size and damage while they last.' },
