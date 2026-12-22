@@ -1,47 +1,21 @@
 {
-  "note": "Before and after the four rune changes (docs/design/runes.md) on the same seeds and maps: the second rune on a card, five slots, Volley for crowds, Longshot for one enemy.",
+  "note": "One run each in plain words (lines that begin with TELL), to read and find odd decisions.",
   "modes": [
     "synergy-livewire",
     "synergy-shatter",
-    "synergy-hunters",
-    "synergy-wildfire",
-    "synergy-lenses",
-    "synergy-plague",
-    "synergy-rift",
-    "synergy-chainreaction"
+    "synergy-rift"
   ],
   "seeds": [
-    2,
-    3,
     5,
-    7,
-    11,
-    13,
-    17,
-    19
+    7
   ],
   "layouts": [
-    4,
     5,
-    6,
-    7,
-    0,
-    1,
-    2,
-    3
+    2
   ],
   "pair": true,
   "ascension": 0,
   "env": {
-    "SETS": "13"
-  },
-  "variants": {
-    "before": {},
-    "after": {
-      "SECOND": "1",
-      "SLOTS": "1",
-      "VOLLEY": "1",
-      "LONGSHOT": "1"
-    }
+    "TELL": "1"
   }
 }

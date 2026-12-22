@@ -8,12 +8,12 @@ import type { Game } from '../../src/game/game';
 import { heightAt, sightFrom } from '../../src/sim/map';
 import { World } from '../../src/sim/world';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
-import { DELIVERIES, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
-import { pendingSpecTier, specsForTier } from '../../src/sim/specs';
+import { DELIVERIES, ELEMENTS, MODS, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
+import { SPEC_BY_ID, pendingSpecTier, specsForTier } from '../../src/sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
 import { recipeCost } from '../../src/sim/recipe';
 import { INERT } from '../../src/sim/inert';
-import { RELIC_BY_ID } from '../../src/game/run';
+import { EVENTS, RELIC_BY_ID, ROADS, partInfo } from '../../src/game/run';
 import { mergeTowers } from '../../src/game/absorb';
 import type { Tower } from '../../src/sim/types';
 
@@ -98,6 +98,12 @@ export const BAD: Plan[] = [
   { id: 'hoard', what: 'Good towers, but half of the gold is never spent.', roles: PLANS[0].roles, keystones: PLANS[0].keystones, relics: ['midas', 'capitalism'], smelters: 4 },
 ];
 
+/** TELL=1: every decision in plain words, for a person to read and find odd */
+export const tell = (s: () => string) => { if (process.env.TELL) console.log(`TELL ${s()}`); };
+const runeName = (m: string) => MODS[m as ModId]?.name ?? m, runes = (ms: string[]) => ms.map(runeName).join(', ') || 'no runes', pts = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(100 * v).toFixed(1)}`;
+const gun = (r: { delivery: DeliveryId; element: ElementId }) => `${ELEMENTS[r.element].name} ${DELIVERIES[r.delivery].name}`;
+const cardName = (c: any): string => (c.kind === 'part' ? (partInfo(c.id)?.name ?? c.id) + (c.also ? ` and ${partInfo(c.also)?.name}` : '') : c.kind === 'relic' ? RELIC_BY_ID[c.id].name : c.kind === 'road' ? ROADS[c.id].name : c.kind === 'event' ? EVENTS[c.id].name : `${c.amount} ${c.kind === 'gold' ? 'gold' : c.kind === 'integrity' ? 'lives' : 'mana'}`);
+
 type Spot = { x: number; z: number };
 type Step = { r: Role; what: string; cost: number; go: () => void; then: (now: Copy[]) => Copy[] };
 type Copy = { recipe: Recipe; x: number; z: number; level: number; specs?: string[]; cores?: string[]; targetMode?: TargetMode; link?: number };
@@ -139,7 +145,8 @@ export class Planner {
       const lean = (m: ModId) => { const k = r.mods.indexOf(m); return k < 0 ? 0 : 0.015; };
       let v = new Map(can.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)]));
       if (process.env.WHY) { const b = value(have); console.log(`TRIAL rune ${t.recipe.delivery} - ${can.map((m) => `${m}:${(v.get(m)! - lean(m) + (q.includes(m) ? 0.02 : 0) - b).toFixed(3)}`).join(' ')}`); }
-      const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2));
+      const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2)), bare = process.env.TELL ? value(have) : 0;
+      tell(() => `Runes tried on the level ${t.level} ${gun(t.recipe)} (${r.id}), which has ${runes(have)}: ${[...v].sort((a, b) => b[1] - a[1]).map(([m, x]) => `${runeName(m)} ${pts(x - bare)}`).join(', ')}.`);
       while (out.length < slots && v.size) {
         const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m]) => m), best = out.length === have.length ? top[0] : top.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
         out.push(best); q = put(q, best); if (q.filter((x) => x === best).length >= 2) v.delete(best);
@@ -288,6 +295,7 @@ export class Planner {
     const g = this.g, r = g.run, top = () => Math.max(...r.draft!.map((c) => this.score(c)));
     while (top() < 0.45 && g.canReroll() && g.rerollCost() <= 50 && g.world.gold > g.rerollCost() * 4) { g.reroll(); }
     let best = 0; r.draft!.forEach((c, i) => { if (this.score(c) > this.score(r.draft![best])) best = i; });
+    tell(() => `Reward for wave ${r.spoilWave}: takes ${cardName(r.draft![best])}, out of ${r.draft!.map((c) => `${cardName(c)} (${this.score(c).toFixed(1)})`).join(', ')}. The number is what it is worth to the plan.`);
     g.chooseDraft(best);
   }
   keystone() {
@@ -302,7 +310,9 @@ export class Planner {
       const fit = now.map((t, k) => ({ t, k })).filter(({ t }) => (t.cores?.length ?? 0) < CORE_SLOTS && (!c.fits || c.fits(t.recipe))).sort((a, b) => b.t.level - a.t.level)[0];
       return fit ? this.judge(now.map((t, k) => (k === fit.k ? { ...t, cores: [...(t.cores ?? []), id] } : t))) - base + like : -0.5;
     };
-    const v = offer.map(score); g.chooseKeystone(v.indexOf(Math.max(...v)));
+    const v = offer.map(score);
+    tell(() => `Keystone: takes ${CORE_BY_ID[offer[v.indexOf(Math.max(...v))]].name}, out of ${offer.map((id, k) => `${CORE_BY_ID[id].name} (${pts(v[k])})`).join(', ')}. The number is how much more of the trial it stops, in points of 100, with 4 for one the plan likes.`);
+    g.chooseKeystone(v.indexOf(Math.max(...v)));
   }
 
   // ------------------------------------------------------------------ the shop
@@ -322,8 +332,9 @@ export class Planner {
     if (this.plan.fixed) return r.specs[tier];
     const now = this.asNow(), at = this.g.world.towers.indexOf(t); this.tune();
     const open = specsForTier(tier, t.recipe.delivery);
-    let best = r.specs[tier], top = -1; const base = process.env.WHY ? this.judge(now) : 0, said: string[] = [];
+    let best = r.specs[tier], top = -1; const base = process.env.WHY || process.env.TELL ? this.judge(now) : 0, said: string[] = [];
     for (const s of open) { const v = this.judge(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); said.push(`${s.id}:${(v - base - (s.id === r.specs[tier] ? 0.03 : 0)).toFixed(3)}`); if (v > top) { top = v; best = s.id; } }
+    tell(() => `Path for the level ${t.level} ${gun(t.recipe)}: ${SPEC_BY_ID[best]?.name}. Tried ${open.map((s, k) => `${s.name} ${said[k].split(':')[1]}`).join(', ')}.`);
     if (process.env.WHY) console.log(`TRIAL path ${t.recipe.delivery} ${tier} ${said.join(' ')}`); // what every choice added to the group, for the tables of job.mjs
     if (process.env.WHY) console.log(`  ${this.g.run.wave + 1} path ${r.id}: ${best}${best === r.specs[tier] ? '' : ` rather than ${r.specs[tier]}`}`);
     return best;
@@ -376,7 +387,9 @@ export class Planner {
       let pick = order[0];
       const purse = this.plan.id === 'hoard' ? w.gold - total * 0.7 : w.gold; if (purse < pick.s.cost && purse < w.gold) break;
       if (pick.s.cost > w.gold) { const other = order.find((x) => x.s.cost <= w.gold); if (!other || (other.v < pick.v * 0.35 && pick.s.cost < w.gold * 1.6)) break; pick = other; }
+      const gain = process.env.TELL ? this.sure(pick.s.then(now)) - base : 0, second = order.find((x) => x !== pick);
       const before = w.gold; pick.s.go(); if (w.gold >= before) { if (process.env.WHY) console.log('refused', r.wave, pick.s.r.id, pick.s.cost, w.gold); break; }
+      tell(() => `Buys for ${pick.s.r.id}: ${pick.s.what.replace(/\[([^\]]*)\]/g, (_, m) => ` [${runes(m.split(',').filter(Boolean))}]`)}, ${Math.round(before - w.gold)} gold, ${pts(gain)} points${second ? `; next best was ${second.s.r.id} ${second.s.what.split('[')[0].trim()} for ${second.s.cost}` : ''}. ${Math.round(w.gold)} gold left.`);
       if (process.env.WHY) console.log(`  ${r.wave + 1} ${pick.s.r.id} for ${pick.s.cost}, stops ${base.toFixed(2)} at x${this.hard.toFixed(1)}`);
     }
     this.absorb();
