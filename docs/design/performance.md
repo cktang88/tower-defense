@@ -13,13 +13,23 @@ visible hitches. That leaves 16.7 ms per frame; the main thread should use 8 ms 
    use the view that is about to be drawn.
 4. **Nobody pays for what nobody sees.** Foes out of view get no instance, shadow, signs or animation
    (`src/render/horde/cull.ts`). A margin keeps shadows, tall marks and fast turns from popping.
-5. **Detail follows size on screen**: full mesh, crowd mesh, then the far mesh under about 24 px (`LOD2_SIZE_PER_100M`).
-   `tools/monsters/build.mjs` writes all three.
+5. **Detail follows size on screen**: full mesh, crowd mesh, far mesh, then a flat picture baked from the crowd mesh
+   (`src/render/horde/impostor.ts`). Each richer level also has a cap (`LEVEL_CAP`: 16, 160, 400 foes); the nearest keep it.
+   Levels after the first are lit per vertex or from a few shared colours (`crowdlight.ts`), not by the full light list.
 6. **Never cause a shader rebuild in play**: no adding or removing lights, no switching shadows, multisampling or render
    targets. Change sizes, rates, counts and uniforms instead.
 7. **No garbage in per-frame or per-tick code.** Reuse arrays; garbage collection is a hitch.
 8. **Effects may hide at most a third of the foes in a packed lane** (`tools/lightrender/coverage.mts` for signs on foes,
    `shot-coverage.mts` for towers' shots). `crowd.packedNear()` shrinks them over a dense lane.
+
+9. **Effects have a budget of screen area** (`src/render/fx/view.ts`): nothing off screen or under a pixel or two, and each
+   layer may cover only its share. Over it, the same pieces stay out every frame, so nothing flickers. Noise in effect shaders
+   comes from one small texture (`fx/noise.ts`), never from computed octaves.
+10. **Send only what changed.** Never mark an attribute `DynamicDrawUsage`: three then sends all of it in every pass. Give shared
+   uniforms (time, sun) `.setGroup(renderGroup)`, or three writes them once per object. A mesh with nothing in it gets
+   `visible = false`. An `InstancedMesh` of up to 1,024 is sent whole each frame: size it with `src/render/instances.ts`.
+11. **Slow work is a job** (`src/perf/scheduler.ts`), in slices, or `when: 'calm'` if it cannot be sliced. That includes shaders:
+   `kindJob` also builds each monster's shadow shader and its picture before it is needed.
 
 ## Quality
 Settings: Auto (default), Low, Medium, High, Ultra. `src/perf/governor.ts` holds two ladders, *picture* (shadow rate, contact
@@ -33,4 +43,24 @@ Ultra draws up to 4K, the others up to about 1440p.
   with 27 to 30 towers and a moving camera. Read the *cpu* column on a busy machine. `PIPES=1` names shaders built mid-run,
   `DRAWS=1` lists draw calls, `ALLOC=1` lists garbage, `PROF=file` writes a profile for `tools/perf/top.mjs`.
 - `node --import tsx tools/perf/latesim.mts 19 200`: one sim step in the same battle, with a hash of the outcome.
+- `STORY=1 ... frame.mts 19 325`: 600 foes at once, a boss, 2,000 deaths at once and a fast zoom, with the worst frame of each.
+- `?bench=1` in the game: the speed test for a real computer. It prints its build, reloads once if a newer one is out, freezes
+  the battle while it switches parts off, compares each part with the frames just before and after, and lists what the slowest
+  tenth of frames spend extra time on. Results are kept in [performance-runs.md](performance-runs.md).
 - In the game: `?perf=1`, then "Copy report".
+
+## Next big step for the processor: the sim in a worker, not WebAssembly
+Not built; this is the recommendation. One 1/40 s step with about 9,200 foes costs 10 to 12 ms of processor time on the build
+machine, and it lands whole in two frames of three at 60 fps. At 3x speed there are two steps in every frame.
+
+- **WebAssembly with SIMD** means rewriting about 7,300 lines of sim. A step is mostly branches, neighbour searches and damage
+  in strict order, which SIMD does not help, so a rewrite buys perhaps 1.5 to 2x (an estimate, not measured). Sine, cosine and
+  powers would have to match JavaScript bit for bit, or saved runs and daily seeds change. The step would still block drawing.
+- **A worker** runs the same code unchanged, so results stay identical, and takes the whole step off the drawing thread. Per
+  step it sends the foe arrays that drawing reads (around 0.5 MB), plus shots, fields, towers and events. GitHub Pages cannot
+  set the headers shared memory needs, so buffers are passed back and forth, which is enough. The cost is in the game code:
+  10 files outside the sim read or change `world` directly (about 320 places). Those need a read-only copy for drawing and a
+  list of commands for building, selling and hero actions. Drawing already blends the last two steps, so it adds at most one
+  step (25 ms) of delay.
+
+Do it only if a speed test shows `sim tick` among the slowest frames' extra time.
