@@ -38,6 +38,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'fx/routes.ts': ['prism-lines'],
   'fx/sprites.ts': ['sprites'],
   'fx/walls.ts': ['walls'],
+  'heat.ts': ['tower-heat'],
   'hero.ts': ['solid: a thin ring of triangles'],
   'horde/impostor.ts': ['cut out: the far crowd, cells of its atlas are 2% apart'],
   'horde/material.ts': ['solid: the ghost monster'],
@@ -178,6 +179,12 @@ export async function sheets(): Promise<Sheet[]> {
     for (const [k, n] of ['spec', 'fit', 'level'].entries()) for (const badge of [0, 1]) for (const phase of [0.4, 2.2]) { const i = cells.length * 4; M.a.set([0, 0, 0, badge], i); M.b.set([k, phase, 1, 0], i); cells.push(`${n} ${badge ? 'badge' : 'ring'}`); }
     M.geo.instanceCount = cells.length; for (const a of M.attrs) a.needsUpdate = true;
     out.push({ name: 'tower-markers', obj: name(M.mesh), cells, corner: positionGeometry.xy.mul(0.5).add(0.5) });
+  }
+  { // ---- the towers' heatmap
+    const { MarkerBoard } = await import('../../src/render/heat.ts'), M = new MarkerBoard(), list: N[] = [];
+    const at = { x: 0, y: 0, z: 0, size: 1, colour: [1, 0.5, 0.2] }; M.show.value = 1;
+    list.push({ ...at, look: 'disc' }, { ...at, look: 'spot' }, ...['7', '#1', '68%', '100%', '9999', '#345', '20%', '#6'].map((text) => ({ ...at, look: 'badge', text })));
+    M.set(list); out.push({ name: 'tower-heat', obj: name(M.mesh), cells: list.map((m) => `${m.look} ${m.text ?? ''}`), corner: positionGeometry.xy.mul(0.5).add(0.5) });
   }
   { // ---- signs on the roads
     const { RouteMesh } = await import('../../src/render/routes/mesh.ts'), { glyphJob } = await import('../../src/render/routes/glyphs.ts'), { KIND } = await import('../../src/render/routes/plan.ts');

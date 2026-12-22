@@ -1,0 +1,45 @@
+/* Tower report after a wave, "How it's doing" on the tower panel, the heatmap's legend (ui/summary.ts) */
+#ui > #report { pointer-events: none; }
+#report > * { pointer-events: auto; }
+#report { position: absolute; inset: 0; z-index: 55; display: grid; place-items: center; }
+.ts-shade { position: absolute; inset: 0; background: var(--vignette) center / 100% 100% no-repeat; }
+.ts-panel { width: 860px; zoom: var(--mz, 1); padding: 0 8px; }
+.ts-title { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ts-title h1 { font-size: 26px; color: var(--gold-hi); min-width: 200px; text-align: center; }
+.ts-top { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; margin: 8px 0; }
+.ts-pick { display: flex; gap: 8px; align-items: center; font-size: 15px; line-height: 1.25; }
+.ts-pick small { display: block; color: var(--gold-hi); font-size: 14px; }
+.ts-pick .tw { width: 44px; height: 44px; flex: none; }
+.ts-tabs { display: flex; gap: 4px; margin: 6px 0; }
+.ts-row { display: grid; grid-template-columns: 26px 38px 230px 1fr 78px 74px 78px; gap: 8px; align-items: center; height: 40px; padding: 0 8px; border-radius: 5px; font-variant-numeric: lining-nums tabular-nums; }
+.ts-by .ts-row { grid-template-columns: 26px 38px 230px 1fr 74px 68px 68px 74px; }
+.ts-list { max-height: 328px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; background: #0b0d1099; border-radius: 6px; }
+.ts-list .ts-row:nth-child(odd) { background: #ffffff0a; }
+.ts-list .ts-row[data-act]:hover, .ts-list .ts-row.on { background: #ffffff24; }
+.ts-cols { height: 24px; font-size: 14px; color: var(--txt2); margin-right: 8px; }
+.ts-cols span:nth-child(n+5), .ts-num, .ts-share, .ts-ch { text-align: right; }
+.ts-row .tw { width: 38px; height: 38px; }
+.ts-rank { text-align: center; font-size: 17px; color: var(--gold-hi); }
+.ts-name { min-width: 0; line-height: 1.1; } .ts-name b, .ts-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ts-name b { font-size: 16px; } .ts-name small { font-size: 14px; color: var(--txt2); } .ts-name em { font-style: normal; color: var(--fel); }
+.ts-bar { height: 12px; background: #0008; border-radius: 3px; overflow: hidden; } .ts-bar i { display: block; height: 100%; border-radius: 3px; }
+.ts-num { font-size: 17px; } .ts-share, .ts-ch { font-size: 15px; color: var(--txt2); }
+.ts-ch.up { color: var(--fel); } .ts-ch.down { color: var(--bad); }
+.ts-sub { height: 28px; } .ts-sub .ts-rank { font-size: 14px; color: var(--txt2); }
+.ts-rest { min-height: 20px; margin-top: 4px; font-size: 14px; color: var(--txt2); text-align: center; }
+.ts-none { text-align: center; padding: 60px 0; }
+.ts-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.ts-check { margin-right: auto; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--txt); font: 500 15px 'Alegreya Sans', sans-serif; padding: 6px; }
+.ts-check i { width: 20px; height: 20px; display: grid; place-items: center; font-style: normal; background: var(--ink); border-radius: 3px; box-shadow: inset 0 0 0 2px var(--edge); }
+.ts-line { display: flex; justify-content: space-between; gap: 24px; }
+.ts-back { position: absolute; left: calc(50% - 70px); bottom: 200px; transform: translateX(-50%); font-size: 17px; }
+.ts-legend { position: absolute; left: calc(50% - 70px); bottom: 112px; transform: translateX(-50%); font-size: 15px; white-space: nowrap; }
+.ts-legend > div { display: flex; align-items: center; justify-content: center; gap: 8px; } .ts-legend span b { color: var(--gold-hi); }
+.ts-legend i:not(.gi) { width: 130px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px #000; } .ts-legend .gi { width: 16px; height: 16px; }
+.ts-dead { display: flex; align-items: center; gap: 5px; margin-left: 8px; } .ts-dead u { width: 14px; height: 14px; border-radius: 50%; background: #f2f2f2; box-shadow: inset 0 0 0 3px #fff, 0 0 0 1px #000; background: #0009; }
+.ts-doing { width: 100%; display: flex; gap: 8px; align-items: center; margin: 4px 0; padding: 5px 8px; background: var(--ink); border: 0; border-radius: 4px; color: var(--txt2); font: 500 15px 'Alegreya Sans', sans-serif; }
+.ts-doing:hover, .ts-doing.on { background: #252a30; } .ts-doing b { color: var(--txt); margin-right: auto; } .ts-doing i { font-style: normal; font-size: 12px; }
+.ts-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 1px 16px; font-size: 15px; color: var(--txt2); } .ts-grid b, .ts-grid small { text-align: right; } .ts-grid b { color: var(--txt); } .ts-grid small { font-size: 14px; }
+.ts-els { display: flex; height: 18px; margin: 6px 0; border-radius: 3px; overflow: hidden; font-size: 13px; font-weight: 800; color: #111; text-align: center; line-height: 18px; gap: 2px; }
+.ts-card p { margin: 6px 0; font-size: 15px; line-height: 1.3; color: var(--fel); } .ts-card p.bad { color: var(--warn); }
+.ts-go { display: flex; gap: 4px; margin-top: 7px; } #wavepanel .ts-go .btn.primary { flex: 1; width: auto; margin: 0; white-space: nowrap; font-size: 17px; }

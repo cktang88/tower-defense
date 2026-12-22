@@ -35,6 +35,7 @@ import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
 import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
+import { Summary, doingHTML, toggleDoing } from './summary';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
@@ -45,7 +46,7 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
+const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Foes march 20% faster'],
@@ -112,9 +113,10 @@ export class UI {
   fx: RewardFX;
   /** words that explain themselves: ui/glossary.ts marks them, ui/gloss-tip.ts shows them */
   private words: WordTips;
+  /** what every tower did: the popup after a wave and the heatmap (ui/summary.ts) */
+  report: Summary;
   private evoSeen = -1;
   private els: Record<string, HTMLElement> = {};
-  private champions: { key: string; towers: Tower[] } = { key: '', towers: [] };
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
@@ -140,6 +142,7 @@ export class UI {
       (STACKED.includes(id) ? stack : root).appendChild(el);
       this.els[id] = el;
     }
+    this.report = new Summary(game, root);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
@@ -210,6 +213,7 @@ export class UI {
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
     for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
+    this.report.render(inGame);
     if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
     const fell = tidy(g, this.state, !!this.state.forge);
@@ -290,6 +294,7 @@ export class UI {
           ${socketRowHTML(g, t)}
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
           ${choose ? this.specHTML(t) : ''}
+          ${doingHTML(g, t)}
           ${routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
@@ -299,7 +304,7 @@ export class UI {
             ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : coin(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
-          ${prism ? '' : `<div class="tp-facts"><span>Damage per second <b>${dpsText(s)}</b></span><span>Kills <b>${fmt(t.kills)}</b></span><span>Damage dealt <b>${fmt(t.damageDealt)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
+          ${prism ? '' : `<div class="tp-facts"><span>Damage per second <b>${dpsText(s)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
           ${t.mutation ? `<div class="recipe-line"><b>${icon('mutation')} ${esc(t.mutation)}</b></div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}`}
 `}</div>
@@ -335,7 +340,7 @@ export class UI {
         ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
     }).join('')}${flyerLines(g, plan)}</div>`;
     const inWave = r.phase === 'wave';
-    this.show('wavepanel', this.state.selected === null && !over);
+    this.show('wavepanel', this.state.selected === null && !over && !this.report.holds);
     const waveName = (n: number) => `Wave ${n}${plan.label.startsWith('Wave') ? '' : `: ${esc(plan.label)}`}`;
     this.setLive('wavepanel', inWave ? `
       <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${this.waveOpen ? '▼' : '▲'}</i></button>
@@ -347,7 +352,7 @@ export class UI {
       ${lanes}
       ${r.menace > 0 ? `<div class="menace" title="Clearing a wave without a leak raises Menace; it falls only when a wave costs a fifth of the Heart. The extra heavies wear gear against the element the horde fears most.">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th draft card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : ''}
       <div class="greed">Greed<span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% foes<br>+${r.greed * 50}% gold` : 'More foes, more gold'}</small></div>
-      <button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button>`, { queue: fmt(w.spawnQueue.length) });
+      <div class="ts-go">${g.world.led.waves.length ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button></div>`, { queue: fmt(w.spawnQueue.length) });
 
     // ---------------- abilities
     {
@@ -419,6 +424,7 @@ export class UI {
     else if (st.screen === 'settings') html = this.settingsHTML();
     else if (st.screen === 'help') html = this.helpHTML();
     else if (st.screen === 'maps') html = this.mapsHTML();
+    else if (this.report.holds) html = ''; // the reward cards wait until the report is read
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
     else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = this.endHTML();
     else if (g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
@@ -597,16 +603,10 @@ export class UI {
   }
 
   private analyticsHTML() {
-    const g = this.game, w = g.world, s = w.stats, r = g.run;
-    const key = `${r.seed}|${r.wave}|${w.towers.length}|${s.damage}`;
-    if (this.champions.key !== key) this.champions = { key, towers: [...w.towers].sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 5) };
-    const towers = this.champions.towers;
-    const top = towers[0]?.damageDealt || 1;
-    const tRows = towers.map((t, i) => `<div class="an-row"><span>${i === 0 ? icon('crown') : ''}${esc(t.evolution ?? describeRecipe(t.recipe).split('·')[0])} <small>L${t.level}${t.specs?.length ? ' · ' + t.specs.map((x) => specIcon(x)).join('') : ''}</small></span>
-      <div class="an-bar"><div style="width:${(t.damageDealt / top) * 100}%;background:${ELC[t.recipe.element]}"></div></div><b>${fmt(t.damageDealt)}</b></div>`).join('');
+    const g = this.game, s = g.world.stats, r = g.run, tRows = this.report.champions();
     const total = ALL_ELEMENTS.reduce((a, e) => a + s.damageByElement[e], 0) || 1;
     const els = ALL_ELEMENTS.filter((e) => s.damageByElement[e] > 0).map((e) => `<div title="${e} ${Math.round((s.damageByElement[e] / total) * 100)}%" style="flex:${s.damageByElement[e]};background:${ELC[e]}"></div>`).join('');
-    return `<div class="analytics"><h3>Champions of the Foundry</h3>${tRows || '<i>No towers stood.</i>'}
+    return `<div class="analytics"><h3>Champions of the Foundry</h3>${tRows}
       <h3>Damage by element</h3><div class="el-strip">${els}</div>
       <div class="an-meta">Seed ${r.seed} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.daily ? ` · Daily Rite ${r.daily}` : ''} · Gold earned ${fmt(s.goldEarned)}</div></div>`;
   }
@@ -623,7 +623,9 @@ export class UI {
     const act = el.dataset.act!, arg = el.dataset.arg ?? '';
     const g = this.game, st = this.state, r0 = g.run?.blueprints ?? [];
     e.stopPropagation();
+    if (this.report.act(act, arg)) { this.render(); return; }
     switch (act) {
+      case 'doing': toggleDoing(); break;
       case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
       case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined, layout: g.run.daily ? undefined : g.run.layout }); break;
@@ -802,6 +804,7 @@ export class UI {
     if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (!html) html = metaTipHTML(this.game, kind, id, tt);
+    if (kind === 'ts') html = this.report.tip(Number(id), tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'bar') { const t = barTip(this.game, id); if (t) html = barTipHTML(t); }
     if (!html) { tip.classList.add('hidden'); return; }

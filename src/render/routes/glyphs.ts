@@ -7,12 +7,12 @@ export const CELL_PX = 48, CELLS = 4;
 export const RANGE = 0.5;
 export const GLYPH = { ARROW: 0, WINGS: 1, BLOB: 2, RIFT: 3, GATE: 4, DIGIT: 4 } as const;
 
-type P = [number, number];
+export type P = [number, number];
 const seg = (x: number, y: number, a: P, b: P): number => {
   const vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)));
   return Math.hypot(x - a[0] - vx * t, y - a[1] - vy * t);
 };
-const line = (x: number, y: number, pts: P[], w: number): number => {
+export const line = (x: number, y: number, pts: P[], w: number): number => {
   let d = 9;
   for (let i = 1; i < pts.length; i++) d = Math.min(d, seg(x, y, pts[i - 1], pts[i]));
   return w - d;
@@ -27,7 +27,7 @@ const poly = (x: number, y: number, pts: P[]): number => {
   }
   return inside ? d : -d;
 };
-const curve = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n = 10): P[] =>
+export const curve = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n = 10): P[] =>
   Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry] as P; });
 
 // x to the right, y forward (up on a disc); everything stays inside +-0.8 so outlines have room
@@ -36,7 +36,8 @@ const WING: P[] = [[0, 0.62], [0.13, 0.26], [0.46, 0.4], [0.84, 0.02], [0.62, 0.
 const WINGS: P[] = [...WING, ...WING.slice(1, -1).reverse().map(([x, y]): P => [-x, y])];
 const KEEP: P[] = [[-0.5, -0.5], [-0.5, 0.5], [-0.28, 0.5], [-0.28, 0.3], [-0.12, 0.3], [-0.12, 0.5], [0.12, 0.5], [0.12, 0.3], [0.28, 0.3], [0.28, 0.5], [0.5, 0.5], [0.5, -0.5], [0.16, -0.5], [0.16, -0.12], [-0.16, -0.12], [-0.16, -0.5]];
 const D = 0.36, W = 0.23;
-const DIGITS: P[][] = [
+/** strokes of 1 to 9, about 0.5 wide and 0.75 tall */
+export const DIGITS: P[][] = [
   [[-0.14, 0.22], [0.05, D], [0.05, -D]],
   [...curve(0, 0.15, W, 0.21, 165, -30), [-W, -D], [W, -D]],
   [...curve(0, 0.18, W, 0.18, 150, -80), ...curve(0, -0.17, W + 0.02, 0.19, 80, -150)],

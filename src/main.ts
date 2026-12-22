@@ -31,6 +31,8 @@ import { ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
 import { BarricadeRenderer } from './render/barricades';
 import { saveMeta } from './game/run';
+import { Heatmap, heatMarkers } from './render/heat';
+import { reportFor, lastWave } from './game/towerstats';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
@@ -181,6 +183,7 @@ export class App {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
+    this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspectView = new InspectView(this.engine);
     if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
@@ -193,6 +196,11 @@ export class App {
     };
     this.ui.onGlide = (x, z) => { this.rig.glide = { x, z }; };
     this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
+    this.ui.report.onTower = (id) => {
+      const t = this.game.world.towerById(id); if (!t) return;
+      drop(this.ui.state); this.ui.state.selected = id;
+      this.rig.glide = { x: t.x, z: t.z }; this.rig.wantDist = Math.min(this.rig.wantDist, 60);
+    };
     this.ui.onStart = (o) => this.openRun(o);
     this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
     this.ui.onQuality = (q) => this.quality.set(q);
@@ -435,7 +443,8 @@ export class App {
       if (e.repeat) { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // a held key moves the view; it does not flick a power on and off
       const g = this.game, st = this.ui.state;
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
-      if (g.run.phase === 'draft' && g.run.draft && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
+      if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }
+      if (g.run.phase === 'draft' && g.run.draft && !this.ui.report.holds && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
       if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
@@ -455,6 +464,7 @@ export class App {
       else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
       else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
+      else if (k === 'y') this.ui.report.toggleHeat();
       this.ui.render();
     });
     addEventListener('keyup', (e) => this.rig.keys.delete(e.key.toLowerCase()));
@@ -551,6 +561,16 @@ export class App {
     if (this.guide.visible && !s.routesTold) { s.routesTold = true; saveMeta(g.meta); g.toast('Arrows show the roads the next wave takes. P shows or hides them', 'info', 1, 'routes'); }
   }
   private tipLeft = ''; private tipTop = '';
+  /** the towers coloured by how much they did in the last wave (ui/summary.ts switches it) */
+  private heatmap!: Heatmap;
+  private updateHeat(dt: number) {
+    if (!this.settled || !this.env) return;
+    const g = this.game, w = g.world, R = this.ui.report, on = R.heatOn && this.ui.state.screen === 'game' && !homelandOpen(), wave = on ? lastWave(g) : 0;
+    this.heatmap.frame(on, on ? `${g.run.seed}|${wave}|${R.heatBy}|${w.towers.map((t) => `${t.id}@${t.x},${t.z}`).join()}` : '', () => {
+      const rep = reportFor(g, wave), rec = w.led.waves.find((q) => q.wave === wave);
+      return rep ? heatMarkers(rep, rec, R.heatBy, g.map, this.env!.bridges, (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; }) : [];
+    }, this.engine.camera, innerHeight, dt);
+  }
   private routeTip = document.createElement('div');
   private markAge = 1; private markTime = 0;
   /** marks over towers: looked at five times a second, moved on every frame (they pulse in real time, also while paused) */
@@ -560,7 +580,7 @@ export class App {
     if ((this.markAge += real) < 0.2) return;
     this.markAge = 0;
     const w = this.game.world;
-    this.markers.set(st.screen !== 'game' ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
+    this.markers.set(st.screen !== 'game' || this.ui.report.heatOn ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
   }
 
   /** what the power in hand, or the Golem order under the cursor on the bar, would do; null: nothing to show */
@@ -885,6 +905,7 @@ export class App {
     this.updateRouting();
     this.updateMarkers(real);
     this.updateGuide(real);
+    this.updateHeat(real);
     this.towers.setSelected(st.selected);
     this.towers.showRange(st.selected);
 

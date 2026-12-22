@@ -77,7 +77,7 @@ export const touchedBy = (t: TowerRow) => t.slowed + t.frozen + t.shoved + t.lur
 /** it earns its place through others: a Prism, a Resonance Crystal, or something that mostly holds enemies up */
 export function isSupport(t: TowerRow, rep: Report): boolean {
   const kills = rep.rows.reduce((s, q) => s + q.kills, 0);
-  return t.info.recipe.delivery === 'prism' || t.info.recipe.mods.includes('resonator') || t.help > t.dealt * 0.5 || (kills > 0 && touchedBy(t) > kills * 0.25);
+  return t.info.recipe.delivery === 'prism' || t.info.recipe.mods.includes('resonator') || t.help > t.dealt * 0.5 || (kills > 0 && touchedBy(t) > kills * 0.25 && t.dealt * rep.rows.length < rep.total * 0.7);
 }
 /** help, in words: what it did for the others, biggest first */
 export function helpWords(t: TowerRow): string {

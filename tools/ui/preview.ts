@@ -3,6 +3,7 @@
 // ?s= menu | maps | hud | wave | tower | forge | draft | road | keystone | evo | boss | codex | foundry | settings | help | defeat | victory
 //      | inspect (?kind=boss&itab=wounds|defences|kin|lore) | homeland (?home=warrens|tuskhold|barrow|hellgate|anvilwrack) | codex (?ctab=enemies)
 //      | powers (?hand=smelter|b0  ?poor=1  ?press=tempest)
+//      | report (the tower report after a wave: ?view= ?which= ?fold=1 ?heat=1 ?phase=build&sel=0&doing=1)
 //   draft: ?cards=relic:hydra,part:element:frost,relic:whetstone   keystone: ?ks=splinter,echo,hydralaw   ?at=<sec> poses the reveal at that time
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/700.css';
@@ -32,10 +33,11 @@ function build(n: number) {
   let k = 0;
   for (let z = -40; z < 40 && k < n; z += 3) for (let x = -40; x < 40 && k < n; x += 3) {
     if (!game.canPlace(x, z)) continue;
-    w.gold += 500;
+    game.world.gold += 500;
     if (game.placeTower(DEFAULT_RECIPES[k % DEFAULT_RECIPES.length] ?? r.blueprints[k % r.blueprints.length], x, z)) k++;
   }
 }
+const w0 = () => game.world;
 function run(sec: number) { for (let t = 0; t < sec; t += 0.05) game.update(0.05); }
 
 /** a player's record: 'old' is a save from before the ladders (one full win), 'veteran' has many runs behind it */
@@ -102,6 +104,17 @@ else {
     const { recordRun } = await import('../../src/game/meta');
     const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);
     r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', heat: 2, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
+  }
+  if (s === 'report') { // a real wave, fought to its end: ?view=damage|value|blueprint  ?which=-1 the whole run  ?heat=1 the legend  ?phase=build
+    game.newRun(3, { startWave: 4 }); ui.render(); build(14); w0().towers.forEach((t, i) => { t.level = 3 + (i % 4); game.world.recompile(t); });
+    for (let n = 0; n < 2; n++) { game.startWave(); game.speed = 3; for (let t = 0; t < 400 && game.run.phase === 'wave'; t += 0.05) { game.update(0.05); } if (n === 0) { ui.render(); ui.report.close(); if (game.run.phase === 'draft') game.skipDraft(); } }
+    ui.render();
+    if (q.get('phase')) { ui.report.close(); if (game.run.phase === 'draft') game.skipDraft(); game.run.keystoneOffer = null; ui.state.selected = q.get('sel') ? game.world.towers[Number(q.get('sel'))].id : null; if (q.get('sel')) ui.report.act('none', ''); }
+    if (q.get('view')) ui.report.act('rp-view', q.get('view')!);
+    if (q.get('fold')) { ui.report.act('rp-view', 'blueprint'); ui.render(); (document.querySelector('[data-act=rp-fold]') as HTMLElement).click(); }
+    if (q.get('which')) ui.report.which = Number(q.get('which'));
+    if (q.get('heat')) ui.report.act('rp-map', '');
+    if (q.get('doing')) { ui.render(); (document.querySelector('[data-act=doing]') as HTMLElement).click(); }
   }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
   // ?s=powers&hand=smelter|b0  every state of the bar at once; ?poor=1 an empty purse; ?press=<power> a press that is refused
