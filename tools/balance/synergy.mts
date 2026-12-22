@@ -133,7 +133,7 @@ export class Planner {
     for (const r of this.plan.roles) {
       const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t) continue;
       const at = g.world.towers.indexOf(t), can = all.filter((m) => !INERT[m]?.[t.recipe.delivery]), put = (q: ModId[], m: ModId) => (m === 'split' ? [...q, m] : [...q.filter((x) => x !== 'split'), m, ...q.filter((x) => x === 'split')]);
-      const value = (mods: ModId[]) => this.arena(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods } } : c)));
+      const value = (mods: ModId[]) => this.judge(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods } } : c)));
       const have = [...t.recipe.mods] as ModId[], out: ModId[] = [...have]; let q = have;
       // runes once paid for stay in; only the open slots, and those the next levels open, are for choosing
       const lean = (m: ModId) => { const k = r.mods.indexOf(m); return k < 0 ? 0 : 0.015; };
@@ -253,7 +253,9 @@ export class Planner {
     if (!Number.isFinite(got / all) && !process.env.OLDTRIAL) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);
     return got / all;
   }
-  /** two slices, for a choice that stays */
+  /** four slices, for a choice that stays: a rune, a path, a Keystone. Agrees with whole real waves about as well as those agree with each other (agree.mts) */
+  private judge(set: Copy[], change?: (w: World) => void) { return [7, 107, 207, 307].reduce((n, seed) => n + this.arena(set, this.hard, change, seed) / 4, 0); }
+  /** two slices, for a purchase */
   private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
   /** make the slice hard enough that the towers stop about half of it: only then do better ones show.
    *  Bounded: throws into the gorge and hits that take a share of the full health do not care how much health there is */
@@ -291,14 +293,14 @@ export class Planner {
   keystone() {
     const g = this.g, offer = g.run.keystoneOffer!, now = this.asNow();
     if (now.length) this.tune();
-    const base = now.length ? this.arena(now) : 0, score = (id: string) => {
+    const base = now.length ? this.judge(now) : 0, score = (id: string) => {
       const c = CORE_BY_ID[id], like = this.plan.keystones?.includes(id) ? 0.04 : 0;
       if (c.kind === 'law') { // it must not take a part the plan stands on
         if (this.plan.roles.some((r) => { const q = this.recipe(r, 3); return q && turnRecipe(c, q) !== q; })) return -1;
-        return now.length ? this.arena(now, this.hard, (w) => { w.laws = [...w.laws, id]; c.swear?.(w); }) - base + like : like;
+        return now.length ? this.judge(now, (w) => { w.laws = [...w.laws, id]; c.swear?.(w); }) - base + like : like;
       }
       const fit = now.map((t, k) => ({ t, k })).filter(({ t }) => (t.cores?.length ?? 0) < CORE_SLOTS && (!c.fits || c.fits(t.recipe))).sort((a, b) => b.t.level - a.t.level)[0];
-      return fit ? this.arena(now.map((t, k) => (k === fit.k ? { ...t, cores: [...(t.cores ?? []), id] } : t))) - base + like : -0.5;
+      return fit ? this.judge(now.map((t, k) => (k === fit.k ? { ...t, cores: [...(t.cores ?? []), id] } : t))) - base + like : -0.5;
     };
     const v = offer.map(score); g.chooseKeystone(v.indexOf(Math.max(...v)));
   }
@@ -320,8 +322,8 @@ export class Planner {
     if (this.plan.fixed) return r.specs[tier];
     const now = this.asNow(), at = this.g.world.towers.indexOf(t); this.tune();
     const open = specsForTier(tier, t.recipe.delivery);
-    let best = r.specs[tier], top = -1; const base = process.env.WHY ? this.sure(now) : 0, said: string[] = [];
-    for (const s of open) { const v = this.sure(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); said.push(`${s.id}:${(v - base - (s.id === r.specs[tier] ? 0.03 : 0)).toFixed(3)}`); if (v > top) { top = v; best = s.id; } }
+    let best = r.specs[tier], top = -1; const base = process.env.WHY ? this.judge(now) : 0, said: string[] = [];
+    for (const s of open) { const v = this.judge(now.map((c, k) => (k === at ? { ...c, specs: [...(c.specs ?? []), s.id] } : c))) + (s.id === r.specs[tier] ? 0.03 : 0); said.push(`${s.id}:${(v - base - (s.id === r.specs[tier] ? 0.03 : 0)).toFixed(3)}`); if (v > top) { top = v; best = s.id; } }
     if (process.env.WHY) console.log(`TRIAL path ${t.recipe.delivery} ${tier} ${said.join(' ')}`); // what every choice added to the group, for the tables of job.mjs
     if (process.env.WHY) console.log(`  ${this.g.run.wave + 1} path ${r.id}: ${best}${best === r.specs[tier] ? '' : ` rather than ${r.specs[tier]}`}`);
     return best;
