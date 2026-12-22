@@ -6,7 +6,7 @@ import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
-import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
+import { DELIVERIES, RUNES, WANE, FUSE, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
@@ -79,6 +79,8 @@ export interface Proj extends Projectile {
   passed: number; // foes a shot has gone through or bounced off (familiars: bites taken)
   skim: boolean; // hugs the ground at chest height (Fracture shards of a pulse)
   orbit: boolean;
+  /** Halo on trial: how often this shot has hit whom (by eSerial) */
+  rung?: Map<number, number>;
   orbitR: number;
   orbitA: number;
   lobbed: boolean;
@@ -1626,12 +1628,21 @@ export class World implements HordeView {
    * the damage that has just landed is not dealt again, and until then there is nothing of it to detonate.
    */
   private lump = 0; // how much of the next blow counts towards its tower's limit; 0: as usual
+  /** Catalyst on trial: may this tower set this enemy off again? If so, its next time starts to count */
+  private fused(i: number, t: Tower) {
+    const lit = (t.lit ??= new Map()), key = this.eSerial[i];
+    if ((lit.get(key) ?? 0) > this.time) return false;
+    if (lit.size > 100) for (const [k, until] of lit) if (until <= this.time) lit.delete(k);
+    lit.set(key, this.time + FUSE);
+    return true;
+  }
+
   private detonate(i: number, t: Tower): boolean {
     const venom = this.ePoisonT[i] > 0 && this.ePaidT[i] <= 0;
     const left = (this.eBurn[i] > 0 ? this.eBurnDps[i] * this.eBurn[i] : 0) + (venom ? this.ePoison[i] * this.ePoisonT[i] : 0)
       + (this.eBleedT[i] > 0 ? this.eBleedN[i] * this.eBleedPer[i] * this.eBleedT[i] : 0);
     const kinds = +(this.eBurn[i] > 0) + +venom + +(this.eBleedT[i] > 0);
-    if (left <= 0 || (RUNES.catalyst && kinds < 2)) return false;
+    if (left <= 0 || (RUNES.catalyst && (kinds < 2 || !this.fused(i, t)))) return false;
     const from = this.ailedBy(i, this.led.row(t.id));
     const burst = left * (RUNES.catalyst ? TRIAL.kind * kinds : AFFLICT.catalystMul) * (1 + AFFLICT.catalystCurse * this.eCurse[i]);
     if (venom) { this.ePaid[i] = this.ePoison[i]; this.ePaidT[i] = this.ePoisonT[i]; }
@@ -3327,7 +3338,7 @@ export class World implements HordeView {
     p.aoe = s.aoe; p.pierce = s.pierce; p.bounce = s.bounce; p.chain = s.chain;
     p.split = s.split; p.splitDepth = s.splitDepth; p.accel = s.accel; p.homing = s.homing;
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false; p.skim = false; p.passed = 0;
-    p.orbit = false; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = critOf(s);
+    p.orbit = false; p.rung?.clear(); p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = critOf(s);
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0; p.mate = false; p.prey = p.preyHp = 0;
     p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.lensBy = 0; p.lensMul = 1; p.bleed = p.curse = p.catalyst = p.seen = p.worn = 0;
     p.style = (s.pierce > GATLING.pierce ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
@@ -3465,6 +3476,7 @@ export class World implements HordeView {
       this.lift = t.stats.skip > 0 ? Math.pow(t.stats.skip / CROWD.keep, Math.min(8, p.passed)) : 1; // on top of the crowd limit: more enemies in reach of one shot would only run into it
       let dmg = p.damage * grow * clamp(speedMul, 1, 3) * runs;
       if (p.kind === 'familiar' && t.stats.beside < 1) { if (this.eSerial[hitIdx] === p.prey || this.eMaxHp[hitIdx] > p.preyHp) { p.prey = this.eSerial[hitIdx]; p.preyHp = this.eMaxHp[hitIdx]; } else dmg *= t.stats.beside; } // Longshot: the toughest it has met
+      if (p.orbit && RUNES.wane) dmg *= this.wane(p, hitIdx);
       this.impact(p, t, hitIdx, dmg); this.lift = 1;
       if (!p.active) break;
       if (p.orbit || p.returning) { p.passed++; break; } // orbiters and boomerangs keep going
@@ -3604,6 +3616,13 @@ export class World implements HordeView {
   private pup(c: Proj, p: Proj, t: Tower) {
     c.kind = 'familiar'; c.life = 10; c.homing = 8;
     c.pierce = t.stats.beside < 1 ? p.pierce - 1 : 6; c.prey = p.prey; c.preyHp = p.preyHp; c.dupe = -1;
+  }
+
+  /** Halo on trial: what the next lap of a shot still does to an enemy it has hit before */
+  private wane(p: Proj, i: number) {
+    const rung = (p.rung ??= new Map()), key = this.eSerial[i], n = rung.get(key) ?? 0;
+    rung.set(key, n + 1);
+    return Math.max(WANE.least, Math.pow(WANE.keep, n));
   }
 
   /** Fracture on trial: with nobody else near, its pieces hit the heavy enemy they broke on again */

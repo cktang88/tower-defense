@@ -13,7 +13,7 @@ import { PLATE, reachOf } from '../sim/spring';
 import { WRECK, wideOf } from '../sim/wrecker';
 import { INERT } from '../sim/inert';
 import { CROWD, HOMEWARD, PIECES, railKeep, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
-import { RUNES } from '../sim/components';
+import { RUNES, WANE, FUSE } from '../sim/components';
 
 /** what a Resonance Crystal adds to its neighbours' damage, in percent */
 const tuned = () => Math.round((RUNES.resonance ? TRIAL.tuned : 0.2) * 100);
@@ -211,7 +211,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
       return { line: `Ricochets to ${b.bounce - a.bounce} more enemies, keeping ${Math.round(b.keep * 100)}% of its damage after each`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more enemies`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: `Shots fly back and hit everything again for ${Math.round(HOMEWARD * 100)}% damage`, kws: [] };
-    case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : 'Shots circle the tower for 6s, out where its target is', kws: [] };
+    case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : `Shots circle the tower for 6s, out where its target is${RUNES.wane ? `; hitting the same enemy again, a shot does ${Math.round(100 - WANE.keep * 100)}% less, down to ${Math.round(WANE.least * 100)}%` : ''}`, kws: [] };
     case 'accelerate': return { line: RUNES.ramjet && d !== 'boulder' ? 'Hits land harder the further from the tower' : d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' && !RUNES.ramjet ? ['ramp'] : [] };
     case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +' + (RUNES.seek ? 35 : 10) + '% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
@@ -230,7 +230,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips away up to half of armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };
     case 'hex':        return { line: `Hits Curse: +${Math.round(100 * AFFLICT.curseAmp)}% damage taken per stack, up to +${Math.round(100 * AFFLICT.curseAmp * AFFLICT.curseMax)}%`, kws: ['curse'] };
-    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates ${RUNES.catalyst ? 'an enemy with two of burn, poison and bleed' : "the enemy's burn, poison and bleed at once"}`, kws: ['detonate'] };
+    case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates ${RUNES.catalyst ? `an enemy with two of burn, poison and bleed, once every ${FUSE}s at most` : "the enemy's burn, poison and bleed at once"}`, kws: ['detonate'] };
   }
 }
 

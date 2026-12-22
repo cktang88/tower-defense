@@ -15,7 +15,7 @@ Each has a switch, off in the game until full games have been played with it. Th
 | `SECOND=1` | A part card brings a second rune, shown on the card. | the second rune stays unused in most runs, or cards run dry before wave 16 |
 | `SLOTS=1` | Slots at levels 4 and 7: five at most, not seven. A merged tower gets one more, not two. | competent wins fall by more than 10 points with `SECOND` on. First remedy: more damage a level, not a slot |
 | `VOLLEY=1` | Three shots at 60% (five at 44%), each at a different enemy; a lone enemy takes one. Barrage adds 15% for every extra shot, not 30%. | Volley is chosen in fewer than 20% or more than 50% of the builds that could have it |
-| `LONGSHOT=1` | One enemy takes the full shot. Blasts, jumps, ground and further shots deal a fifth to the others. A line keeps its full force. The burn counts the slower fire rate, and a familiar loses a bite even when it kills. | it leaves the best boss sets of all but one weapon |
+| `LONGSHOT=1` | One enemy takes the full shot. Blasts, jumps, ground and further shots deal 40% to the others. A line keeps its full force. The burn counts the slower fire rate, and a familiar loses a bite even when it kills. | it leaves the best boss sets of all but one weapon |
 
 Runes in saved towers stay where they are, also when there are more of them than slots.
 
@@ -104,7 +104,7 @@ Only the hottest burn counts, so more shots add nothing to a fire tower. Three i
 In a crowd everybody burns all the time already, and new hits come long before a burn ends. So this is unsolved.
 
 ## The package: `RUNES2=1`
-One switch for exactly what would go live; in the browser `?runes2=1`. It turns on slots, Volley, Longshot, every rune and element switch of the second round, and six rules that came out of [the search](rune-search.md). The relics (`CENSER`, `PYRE`, `TWINS`, `ECHO`) and `SECOND` stay apart. Each rule also has its own switch.
+One switch for exactly what would go live; in the browser `?runes2=1`. It turns on slots, Volley, Longshot, every rune and element switch of the second round, and seven rules that came out of [the search](rune-search.md). The relics (`CENSER`, `PYRE`, `TWINS`, `ECHO`) and `SECOND` stay apart. Each rule also has its own switch.
 
 | Switch | Rule | Why |
 |---|---|---|
@@ -114,6 +114,10 @@ One switch for exactly what would go live; in the browser `?runes2=1`. It turns 
 | `AGAIN` | With no other enemy within 6 m, Fracture's pieces hit a heavy one again: +50%. | it did nothing on a boss |
 | `SEEK` | Seeker +35%, not +10%. | swarm: Orb 1.14 to 1.43, Gatling 1.23 to 1.60 |
 | `LONE` | Volley with Seeker: each shot needs its own enemy, so a lone boss takes one. | together they put all three shots on him |
+| `WANE` | Each further lap of the same Halo shot does half as much to an enemy as its last, never under 10%. | with the ring where the enemy stands, an arcane Gatling came to 80% of the Focus Lens on a boss. Counted for the whole ring instead of each shot, Halo was worse than an empty slot (0.41) |
+| `CATALYST` | (as before, and) a tower sets off the same enemy at most once every half second; the count of hits waits. | a fire Gatling with Serrated and Spin-Up came to 81% of the Focus Lens on a boss, now 51% |
+
+`BESIDE` (Longshot's share for the others) and `WANE` in `src/sim/components.ts` are the numbers that may still change; the cards follow them.
 
 The best sets take about 43% less from a boss than those of today. Swarms are not more varied yet.
 

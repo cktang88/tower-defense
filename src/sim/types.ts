@@ -113,6 +113,8 @@ export interface Tower {
   spin?: number; spinHeat?: number; vent?: number; lastShot?: number;
   /** Catalyst: hits landed (every 4th detonates) */
   catalystN?: number;
+  /** Catalyst on trial: whom it set off (eSerial), and until when not again */
+  lit?: Map<number, number>;
 }
 
 export interface Projectile {

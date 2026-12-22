@@ -2,6 +2,7 @@
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, BASE_MOD_SLOTS, RUNES, slotsGained,
   type Recipe, type ModId, type ElementId, type DeliveryId,
+  BESIDE,
 } from './components';
 
 export interface TowerStats {
@@ -176,8 +177,6 @@ export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 export const PIECES: ReadonlySet<string> = new Set(['bolt', 'cannon', 'nova', 'mine', 'summon', 'meteor', 'harpoon']);
 /** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */
 export const VOLLEY = { share: 0.6, barrage: 0.15 };
-/** Longshot on trial: what the others take */
-const BESIDE = 0.2;
 /** Gatling: enemies a round runs through by itself (a Longshot's round stops in the first it does not kill) */
 export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */

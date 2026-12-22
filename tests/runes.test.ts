@@ -6,7 +6,7 @@ import { World } from '../src/sim/world';
 import { generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe } from '../src/sim/recipe';
-import { RUNES, MODS, slotsGained, ALL_DELIVERIES, ALL_ELEMENTS, type DeliveryId, type ModId, type Recipe } from '../src/sim/components';
+import { RUNES, WANE, FUSE, BESIDE, MODS, slotsGained, ALL_DELIVERIES, ALL_ELEMENTS, type DeliveryId, type ModId, type Recipe } from '../src/sim/components';
 import { INERT } from '../src/sim/inert';
 import { cometAngle, ringCentre, ringPoint, RING_COMETS } from '../src/sim/muzzles';
 
@@ -41,10 +41,10 @@ test('Volley: a lone enemy takes one of the three shots, whatever the weapon', (
   } });
 });
 
-test('Longshot: one enemy takes the full blast and the others a fifth', () => {
+test('Longshot: one enemy takes the full blast and the others BESIDE of it', () => {
   on('longshot', () => { for (const d of ['cannon', 'nova', 'meteor'] as DeliveryId[]) {
     const g = losses(R(d, ['longshot']), 5, 20).sort((a, b) => b - a);
-    assert.ok(g[0] > 0 && g[1] < 0.35 * g[0], `${d}: ${g.map((x) => x.toFixed(0)).join(' ')}`);
+    assert.ok(g[0] > 0 && g[1] < (BESIDE + 0.15) * g[0], `${d}: ${g.map((x) => x.toFixed(0)).join(' ')}`);
   } });
 });
 
@@ -156,7 +156,7 @@ test('Conductor: two towers mark no more than one', () => {
   on('conductor', () => { const w = marked(R('cannon', ['chain']), 0, 1); w.charge(0, 0.25); w.charge(0, 0.25); assert.equal(w.eChargeBy[0], 0.25); });
 });
 
-const TRIED = ['ruin', 'jolt', 'line', 'again', 'seek', 'lone', 'halo', 'ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
+const TRIED = ['wane', 'ruin', 'jolt', 'line', 'again', 'seek', 'lone', 'halo', 'ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
 test('Switches off: no weapon carries a trace of them', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) for (const m of ['multishot', 'longshot'] as ModId[]) if (!INERT[m]?.[d]) {
     const s = compileRecipe(R(d, [m]), 5);
@@ -235,4 +235,18 @@ test('Fracture: its pieces hit a lone heavy enemy again, not a small one and not
   }
   on('again', () => { const w = marked(R('bolt', ['split']), 0, 2), hp = w.eHp[0]; w.rebuildGrid(); w.again(w.towers[0], 0, 100, 'fire'); assert.equal(w.eHp[0], hp, 'company');
     const v = marked(R('bolt', ['split']), 0, 0), i = v.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 90); v.rebuildGrid(); const g = v.eHp[i]; v.again(v.towers[0], i, 1, 'fire'); assert.equal(v.eHp[i], g, 'small'); });
+});
+
+test('Halo: each further lap of the same shot does less to an enemy, down to the floor; another shot and another enemy start whole', () => {
+  const w = marked(R('bolt', ['orbit']), 0, 2), p: any = {}, next = () => +w.wane(p, 0).toFixed(3);
+  assert.deepEqual([next(), next(), next(), next(), next()], [0, 1, 2, 3, 4].map((n) => +Math.max(WANE.least, WANE.keep ** n).toFixed(3)));
+  assert.equal(w.wane(p, 1), 1, 'another enemy'); assert.equal(w.wane({}, 0), 1, 'another shot');
+  const [off, now] = both('wane', () => sum(losses(R('bolt', ['orbit']), 1, 30))); assert.ok(now < 0.98 * off && now > 0.35 * off, `${off.toFixed(0)} ${now.toFixed(0)}`);
+});
+
+test('Catalyst: the same enemy goes off at most once every half second', () => {
+  on('catalyst', () => {
+    const w = marked(R('bolt', ['catalyst']), 0, 2), t = w.towers[0], set = (i: number, by = t) => { w.eBurn[i] = 3; w.eBurnDps[i] = 10; w.eBleedN[i] = 2; w.eBleedPer[i] = 5; w.eBleedT[i] = 3; return w.detonate(i, by); };
+    w.rebuildGrid(); assert.deepEqual([set(0), set(0), set(1)], [true, false, true]); const u = w.placeTower(t.recipe, t.x + 6, t.z); assert.ok(u); assert.equal(set(0, u), true, 'another tower'); w.time += FUSE + 0.01; assert.equal(set(0), true);
+  });
 });
