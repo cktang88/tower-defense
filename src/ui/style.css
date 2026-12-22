@@ -163,6 +163,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #menu .col .btn.primary { width: 100%; min-height: 72px; margin-bottom: 8px; justify-content: center; font-size: 28px; color: #fff; border: 18px solid transparent; border-image: var(--btn-primary) var(--btn-slice) fill / 18px stretch; padding: 0; }
 #menu .col .btn.primary:hover, #menu .col .btn.primary:focus-visible { border-image-source: var(--btn-primary-hover); background: none; } #menu .col .btn.primary .gi { width: 36px; height: 36px; }
 #menu .col .btn small { font: 600 16px 'Alegreya Sans'; color: var(--txt2); margin-left: 10px; }
+#menu .mt-loadout { padding: 0 0 0 18px; }
 #menu .foot { color: var(--txt2); font-size: 15px; margin-top: 16px; text-shadow: 0 1px 3px #000; max-width: 440px; }
 @container ui (max-height: 620px) { #menu .logo { font-size: 70px; } #menu .sub { font-size: 17px; margin: 8px 0 6px; } #menu .col .btn { min-height: 36px; font-size: 19px; } #menu .col .btn.primary { min-height: 58px; font-size: 24px; } #menu .foot { margin-top: 8px; } }
 #menu .foot a { color: inherit; pointer-events: auto; }

@@ -4,7 +4,7 @@ import { type PowerId } from '../game/powers';
 import { nextSpec } from '../game/markers';
 import { CONSOLE, handLine, powerVals } from './powerbar';
 import { barTip, barTipHTML } from './bartips';
-import { QUALITIES, type QualityId } from '../perf/governor';
+import { type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).

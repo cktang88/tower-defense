@@ -21,7 +21,6 @@ import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
 const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
-const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic: 'evolution' };
 const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
 
 export type FoundryTab = 'masters' | 'keepsakes' | 'pacts' | 'runes' | 'goals';

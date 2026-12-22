@@ -20,7 +20,7 @@ export function settingsHTML(meta: Meta, text: Record<QualityId, string>, sure =
   return `<div class="panel su" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
     <h1>Settings</h1>
     <h3>Picture</h3>
-    ${row('Graphics', pick('quality', s.quality, QUALITIES.map((q) => [q, q[0].toUpperCase() + q.slice(1)] as const)), text[s.quality as QualityId] ?? '')}
+    ${row('Graphics', pick('quality', s.quality, QUALITIES.map((q) => [q, q[0].toUpperCase() + q.slice(1)] as const)), (text[s.quality as QualityId] ?? '').split(/[:.]/)[0])}
     ${row('Interface size', pick('uiscale', s.uiScale, [[0.85, '85%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']]))}
     ${row('Screen shake', flip('shake', s.shake, 'Screen shake'))}
     ${row('Damage numbers', flip('numbers', s.numbers, 'Damage numbers'))}
