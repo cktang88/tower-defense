@@ -11,7 +11,7 @@ import { readGlb, writeGlb } from '../horde/glb.mjs';
 
 const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 /** share of the crowd mesh's triangles that are kept, and the fewest a kind is cut to */
-export const FAR = { share: 0.34, least: 150 };
+export const FAR = { share: 0.34, least: 150, kinds: { burrower: 0.68 } }; // kinds: at a third the burrower loses all six legs
 
 const extent = (pos, ix) => [0, 1, 2].map((c) => { let a = Infinity, b = -Infinity; for (const i of ix) { const v = pos[i * 3 + c]; if (v < a) a = v; if (v > b) b = v; } return b - a; });
 
@@ -23,7 +23,7 @@ export function farMesh(name, attributes, indices) {
   for (let v = 0; v < nv; v++) for (let c = 0; c < 3; c++) { attr[v * 6 + c] = nrm[v * 3 + c]; attr[v * 6 + 3 + c] = col[v * cn + c] / 255; }
   const groups = new Map();
   for (let t = 0; t < indices.length; t += 3) { const k = kit[indices[t] * kn]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(indices[t], indices[t + 1], indices[t + 2]); }
-  const total = indices.length / 3, target = Math.max(FAR.least, total * FAR.share), out = [];
+  const total = indices.length / 3, target = Math.max(FAR.least, total * (FAR.kinds[name.split('_')[0]] ?? FAR.share)), out = [];
   for (const ix of groups.values()) {
     const src = Uint32Array.from(ix), size = extent(pos, src), fits = (r) => extent(pos, r).every((e, c) => e > size[c] * 0.92 || size[c] < 0.1);
     // the sloppy pass picks any vertex near by, so it only gets to see this kit's own
