@@ -45,7 +45,7 @@ export function campaignHTML(g: Game): string {
   const all = everything(m) ? '' : campaign.sure
     ? `<div class="cp-all ask"><span>Open every tool and the Long Siege at once?</span><button class="btn small primary" data-act="open-all">Yes, open everything</button><button class="btn small" data-act="open-ask">No</button></div>`
     : `<div class="cp-all"><span>Played this before?</span><button class="btn small" data-act="open-ask">Unlock everything</button></div>`;
-  return `<div class="cp" data-screen style="--land:image-set(url('${ASSET_ROOT}assets/ui/campaign.webp') 1x, url('${ASSET_ROOT}assets/ui/campaign@2x.webp') 2x)"><i class="cp-land"></i>
+  return `<div class="cp" data-screen style="--land:url('${ASSET_ROOT}assets/ui/campaign@2x.webp')"><i class="cp-land"></i>
     <h1>The Road to the Foundry</h1>${STOPS.map((id) => pin(id)).join('')}
     <div class="cp-card panel parch">${card}</div>${all}
     <button class="btn small close" data-act="screen" data-arg="menu" title="Back to the title (Esc)" aria-label="Back to the title">${icon('close')}</button></div>`;
