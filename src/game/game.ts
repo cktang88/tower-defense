@@ -352,8 +352,10 @@ export class Game {
 
   /** call the next wave while this one is still marching: bonus gold, mana */
   get earlyGold() { return Math.round(30 + this.run.wave * 8); }
+  /** never on the last wave: the siege is won when both Warlords are dead, not when they have all arrived. Nor in a level, whose waves are lessons */
+  canCallEarly() { const r = this.run; return r.phase === 'wave' && !r.level && !this.world.spawnQueue.length && (r.endless || r.wave < TOTAL_WAVES); }
   callEarly() {
-    if (this.run.phase !== 'wave' || this.world.spawnQueue.length > 0) return;
+    if (!this.canCallEarly()) return;
     const bonus = this.earlyGold;
     this.world.gold += bonus;
     this.run.mana = Math.min(300, this.run.mana + 15);
