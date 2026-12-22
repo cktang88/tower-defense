@@ -23,6 +23,8 @@
 //      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
 //      PLACE=bridge builds batteries at the bridges instead of on the best-covered ground.
 //      KINDS=arc/lightning,cannon/gravity,beam/arcane with smart: these towers and no others (all crowd weapons against a mix).
+//      HARD=cold,dim plays with just these hardships of the Danger ladder (src/game/danger.ts), whatever the step. LIVES=1000 adds lives, so that a bad run goes on and
+//      LIVES LOST can be compared (tools/balance/hardships.mts does both).
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
@@ -44,8 +46,9 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game();
 if (process.env.FRESH) { (await import('../../src/game/stages')).enrol(g.meta, false); const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12); } // FRESH=1: a first siege after the four battles before it, tools opening one at a time (use with novice)
-g.newRun(seed, { danger: asc, ascension: asc, layout } as object); // ascension: for the older versions of the game this bot also plays
+g.newRun(seed, { danger: asc, ascension: asc, layout, ...(process.env.HARD !== undefined && { hard: process.env.HARD.split(',').filter(Boolean) }) } as object); // ascension: for the older versions of the game this bot also plays
 g.toast = () => {};
+if (process.env.LIVES) { g.world.maxLives += Number(process.env.LIVES); g.world.lives += Number(process.env.LIVES); }
 if (process.env.STRATA) g.world.strata.on = true;
 for (const part of (process.env.GIVE || '').split(',').filter(Boolean)) g.run.unlocked.add(part);
 for (const part of (process.env.BAN || '').split(',').filter(Boolean)) { g.run.unlocked.delete(part); g.run.banned.push(part); }
