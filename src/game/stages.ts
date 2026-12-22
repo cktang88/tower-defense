@@ -30,10 +30,10 @@ export interface Step {
   free?: boolean;
 }
 const tower = (delivery: Recipe['delivery'], element: Recipe['element'], mods: Recipe['mods'] = []): Recipe => ({ delivery, element, mods, when: 'none', what: 'nova' });
-const quiet = (name: string, ico = '', field = 'golem'): Step => ({ name, ico, field, line: '' });
+const quiet = (name: string, ico = '', field = 'stone'): Step => ({ name, ico, field, line: '' });
 
 export const STEPS: Record<StepId, Step> = {
-  upgrade: { name: 'Upgrades', ico: 'speed', field: 'golem', line: 'Click a tower, then Upgrade. It hits harder and shoots faster.' },
+  upgrade: { name: 'Upgrades', ico: 'speed', field: 'stone', line: 'Click a tower, then Upgrade. It hits harder and shoots faster.' },
   move: quiet('Move'),
   report: quiet('Report'),
   forge: { name: 'The Forge', ico: 'forge', field: 'fire', line: 'Here you choose what a tower shoots.', use: { forge: 'element' }, button: 'Open the Forge' },
@@ -47,7 +47,7 @@ export const STEPS: Record<StepId, Step> = {
   modifier: { name: 'Modifiers', ico: 'm-split', field: 'arcane', line: 'A rune in a tower changes how it shoots. For now one fits in each tower.', use: { forge: 'mod' }, button: 'Fit one', parts: ['mod:multishot', 'mod:split', 'mod:rapid', 'mod:pierce'] },
   slots: { name: 'More rune slots', ico: 'reforge', field: 'arcane', line: 'Every slot of a tower is open now. Runes work together.', use: { forge: 'mod' }, button: 'Open the Forge', parts: ['mod:multishot', 'mod:chain', 'mod:explosive'] },
   bonus: { name: 'Bonus effects', ico: 'w-kill', field: 'arcane', line: 'A tower can cast a small spell for free, for example each time it kills.', use: { forge: 'trigger' }, button: 'Add one', parts: ['when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain'] },
-  aim: { name: 'Aim', ico: 'target', field: 'golem', line: 'Click a tower and press T, or open More and click Aim: choose whom it shoots first.' },
+  aim: { name: 'Aim', ico: 'target', field: 'stone', line: 'Click a tower and press T, or open More and click Aim: choose whom it shoots first.' },
   overclock: { name: 'Overclock', ico: 'overclock', field: 'fire', line: 'Click a tower and press O, or open More: it shoots twice as fast, until it overheats.' },
   experiments: { name: 'Absorb and Mutate', ico: 'absorb', field: 'poison', line: 'One tower takes another in and grows. Or give one a strange power. Neither can be undone.', use: { power: 'absorb' }, button: 'Absorb one' },
   spec: { name: 'Specialise', ico: 'spec', field: 'gold', line: 'A tower at level 3 chooses what it becomes, for free. Click the one with the gold ring.' },
@@ -55,8 +55,8 @@ export const STEPS: Record<StepId, Step> = {
   barricade: { name: 'Barricade', ico: 'palisade', field: 'build', line: 'Enemies stop to break it down while your towers shoot.', use: { power: 'barricade' }, button: 'Place one, free', free: true },
   militia: { name: 'Militia', ico: 'militia', field: 'build', line: 'Three spearmen hold a road. When they fall, they come back.', use: { power: 'post' }, button: 'Post them, free', free: true },
   smelter: { name: 'Smelter', ico: 'smelter', field: 'build', line: 'It costs gold now and pays you gold after every wave.', use: { power: 'smelter' }, button: 'Build one' },
-  golem: { name: 'The Golem', ico: 'golem', field: 'golem', line: 'He holds a road alone. Choose him, then click the road.', use: { power: 'hero' }, button: 'Send him' },
-  slam: { name: 'Slam and Hold', ico: 'hero-shatter', field: 'golem', line: 'R: he hits the ground and the crowd flies. H: for a while nobody gets past him.' },
+  golem: { name: 'The Golem', ico: 'golem', field: 'stone', line: 'He holds a road alone. Choose him, then click the road.', use: { power: 'hero' }, button: 'Send him' },
+  slam: { name: 'Slam and Hold', ico: 'hero-shatter', field: 'stone', line: 'R: he hits the ground and the crowd flies. H: for a while nobody gets past him.' },
   zero: { name: 'Freeze', ico: 'a-zero', field: 'frost', line: 'It stops a whole crowd for 4 seconds. Kills fill your mana, and spells use it.' },
   tempest: { name: 'Tempest', ico: 'a-tempest', field: 'lightning', line: 'Lightning through 120 enemies at once.' },
   singularity: { name: 'Collapse', ico: 'a-singularity', field: 'gravity', line: 'It drags a crowd together and throws it away. Use it beside a bridge.' },

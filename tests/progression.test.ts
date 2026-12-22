@@ -73,7 +73,7 @@ test('toasts: a key that already showed stays quiet for its cooldown; feedback r
   n.push('Not enough gold', 'bad', 'feedback', 8000);
   n.push('Cannot build there', 'bad', 'feedback', 8100);
   assert.equal(n.pump(8100).filter((v) => v.tier === 'feedback').length, 1);
-  assert.equal(classifyAnnouncement('The Foundry golems have rebuilt a bridge').tier, 0);
+  assert.equal(classifyAnnouncement('The Foundry has rebuilt a bridge').tier, 0);
 });
 
 test('a whole wave of game events stays within the toast budget', () => {
@@ -82,7 +82,7 @@ test('a whole wave of game events stays within the toast budget', () => {
   (globalThis as any).performance.now = () => now;
   g.newRun(3);
   g.startWave();
-  for (let k = 0; k < 400; k++) { now += 50; g.world.announcements.push(k % 2 ? '⚠ A bridge collapses! 3 foes plunge into the abyss' : 'The Foundry golems have rebuilt a bridge'); g.update(0.05); }
+  for (let k = 0; k < 400; k++) { now += 50; g.world.announcements.push(k % 2 ? '⚠ A bridge collapses! 3 foes plunge into the abyss' : 'The Foundry has rebuilt a bridge'); g.update(0.05); }
   assert.ok(g.notifier.shown <= 2, `shown ${g.notifier.shown} for 400 bridge events in 20 s`);
   assert.ok(g.run.log.length >= 150, 'everything still reaches the Chronicle');
 });

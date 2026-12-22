@@ -886,7 +886,7 @@ export class World implements HordeView {
     this.events.push({ t: 'land', x: t.x, y: t.y, z: t.z, heavy: true });
     this.announcements.push('⚠ A tower has been wrecked! It will be rebuilt after the wave');
   }
-  /** golems rebuild wrecked towers between waves */
+  /** wrecked towers are rebuilt between waves */
   repairTowers() {
     for (const t of this.towers) { t.maxHp = this.towerMaxHp(t); if (t.wrecked) t.disabled = 0; t.wrecked = false; t.hp = t.maxHp; }
   }
@@ -4235,7 +4235,7 @@ export class World implements HordeView {
       if (this.bridgeGrace[b] > 0) this.bridgeGrace[b] = Math.max(0, this.bridgeGrace[b] - dt);
       if (this.bridgeDown[b] <= 0) continue;
       this.bridgeDown[b] -= dt;
-      if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.bridgeGrace[b] = BRIDGE_GRACE; this.announcements.push('The Foundry golems have rebuilt a bridge'); }
+      if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.bridgeGrace[b] = BRIDGE_GRACE; this.announcements.push('The Foundry has rebuilt a bridge'); }
       else this.bridgeDownCount++;
     }
     this.triggerBudget = 260;

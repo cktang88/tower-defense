@@ -40,11 +40,11 @@ export function rewardPic(r: Reward, cls = ''): string {
     case 'master': { const k = MASTER_BY_ID[r.id]; art = `<span class="art gm-master" style="--f:${k?.color};--f2:#20140c">${icon(k?.ico ?? 'forge')}</span>`; break; }
     case 'keepsake': art = `<span class="art f-gold">${icon(KEEPSAKE_BY_ID[r.id]?.ico ?? 'treasure')}</span>`; break;
     case 'rule': art = `<span class="art f-build">${icon(r.id === 'pacts' ? 'ev-pact' : r.id === 'keepsakes' ? 'core' : 'ascension')}</span>`; break;
-    case 'title': art = `<span class="art f-golem">${icon('achievement')}</span>`; break;
+    case 'title': art = `<span class="art f-stone">${icon('achievement')}</span>`; break;
     case 'banner': art = `<span class="art gm-dark"><i class="gm-flag" style="--cloth:${BANNERS[r.id]?.cloth}"></i></span>`; break;
     case 'finish': art = `<span class="art gm-dark gm-finish" style="--metal:${FINISHES[r.id]?.metal || '#8a7a5c'}">${towerPic({ delivery: 'cannon', element: 'fire' })}</span>`; break;
     case 'page': art = `<span class="art f-when">${icon('codex')}</span>`; break;
-    case 'essence': art = `<span class="art f-golem">${icon('essence')}</span>`; break;
+    case 'essence': art = `<span class="art f-stone">${icon('essence')}</span>`; break;
   }
   return `<span class="gm-rw k-r-${r.kind} ${cls}" data-tip="reward:${esc(rewardKey(r))}">${art}</span>`;
 }

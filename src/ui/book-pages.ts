@@ -285,7 +285,7 @@ const EL_ACT: Record<ElementId, string> = { fire: 'cannon', frost: 'arc', lightn
 const CROWDED = new Set(['cannon', 'arc', 'nova', 'mine', 'meteor']);
 
 // ------------------------------------------------------------------------------------------------ pages made from the tables
-const RARITY = ['Common', 'Rare', 'Epic', 'Legendary'], RAR_FIELD = ['golem', 'frost', 'arcane', 'gold'];
+const RARITY = ['Common', 'Rare', 'Epic', 'Legendary'], RAR_FIELD = ['stone', 'frost', 'arcane', 'gold'];
 const HOW: Record<ElementId, string> = { fire: 'burn', frost: 'chill', lightning: 'chain', gravity: 'pull', poison: 'venom', arcane: 'rewind', gold: 'gold' };
 const page = (x: Partial<Page> & Pick<Page, 'id' | 'name' | 'kind' | 'ch' | 'sect' | 'tile' | 'says'>): Page => ({ scene: '', facts: [], more: [], see: [], ask: '', first: '', tags: new Set(), ...x });
 /** a table's text: what fits in `room` words answers, the rest folds */
@@ -331,7 +331,7 @@ function build(): Page[] {
   const out: Page[] = [];
   for (const x of TERMS) {
     const D = DEFS[x.id], [cat, a, b] = x.id.split(':'), first = told(x.text);
-    const p = page({ id: x.id, name: x.name, kind: x.kind, ch: D?.ch ?? 'basics', sect: D?.sect ?? '', tile: tileOf(x.icon, 'golem'), ...first });
+    const p = page({ id: x.id, name: x.name, kind: x.kind, ch: D?.ch ?? 'basics', sect: D?.sect ?? '', tile: tileOf(x.icon, 'stone'), ...first });
     if (cat === 'el') {
       const e = a as ElementId, G = ELEMENT_GUIDE[e];
       Object.assign(p, { ch: 'towers', sect: 'Elements', kind: `Element, from ${ELEMENTS[e].lore}`, tile: tileOf(`e-${e}`, e), says: dot(G.does), scene: `t:${EL_ACT[e]}:${e} > f:goblin*2!e-${e}`, more: [`Where to build it: ${low(G.spot)}`, `Weak spot: ${low(G.weak)}`], ask: ASK[e],
@@ -353,7 +353,7 @@ function build(): Page[] {
       if (D.also) p.more.push(D.also);
       const r = REACTIONS.find((q) => q.kw === x.id), el = /^e-(\w+)$/.exec(x.icon)?.[1];
       if (r && D.sect === 'Combinations') p.tile = `<span class="art two f-${r.els[0]}">${gi(`e-${r.els[0]}`)}${gi(`e-${r.els[1]}`)}</span>`;
-      else p.tile = tileOf(x.icon, el ?? (D.sect === 'Spells' ? 'lightning' : D.sect === 'What you build' ? 'build' : 'golem'));
+      else p.tile = tileOf(x.icon, el ?? (D.sect === 'Spells' ? 'lightning' : D.sect === 'What you build' ? 'build' : 'stone'));
     }
     if (x.id === 'prism') { p.sect = 'Weapons'; p.tile = `<span class="art f-frost">${towerPic({ delivery: 'prism', element: 'frost' })}</span>`; p.tags.add('air'); }
     if (!p.scene) p.scene = `i:${x.icon}`;
@@ -375,7 +375,7 @@ function build(): Page[] {
     facts: [['level', `${SPEC_LEVELS[sp.tier]}`, 'the level that offers it'], ['d-bolt', sp.delivery ? DELIVERIES[sp.delivery].name : 'Any', sp.delivery ? 'only' : 'weapon']], see: ['spec', ...(sp.delivery ? [sp.delivery === 'prism' ? 'prism' : `part:delivery:${sp.delivery}`] : [])] }));
   for (const x of PACTS) out.push(page({ id: `pact:${x.id}`, name: x.name, kind: 'Pact', ch: 'between', sect: 'Pacts', ...told(x.blurb), tile: tileOf(x.ico, 'fire'), scene: `i:${x.ico}`, facts: [['ascension', `${x.heat}`, 'Danger'], ['essence', `+${pct(HEAT_ESSENCE * x.heat)}`, 'Essence']], see: ['pact'] }));
   for (const x of KEEPSAKES) out.push(page({ id: `keep:${x.id}`, name: x.name, kind: 'Keepsake', ch: 'between', sect: 'Keepsakes', ...told(x.blurb), tile: tileOf(x.ico, 'gold'), scene: `i:${x.ico}`, facts: x.goal ? [] : [['essence', `${x.cost}`, 'Essence, once']], see: ['keepsake'] }));
-  for (const [id, x] of Object.entries(ROADS)) out.push(page({ id: `oath:${id}`, name: x.name, kind: 'Oath for an act', ch: 'basics', sect: 'Oaths and bargains', ...told(x.blurb), tile: tileOf(`road-${id}`, 'golem'), scene: `i:road-${id}`, facts: [['begin', `${WAVES_PER_ACT}`, 'waves it binds you']], see: ['road'] }));
+  for (const [id, x] of Object.entries(ROADS)) out.push(page({ id: `oath:${id}`, name: x.name, kind: 'Oath for an act', ch: 'basics', sect: 'Oaths and bargains', ...told(x.blurb), tile: tileOf(`road-${id}`, 'stone'), scene: `i:road-${id}`, facts: [['begin', `${WAVES_PER_ACT}`, 'waves it binds you']], see: ['road'] }));
   for (const [id, x] of Object.entries(EVENTS)) out.push(page({ id: `event:${id}`, name: x.name, kind: 'Bargain on a card', ch: 'basics', sect: 'Oaths and bargains', ...told(x.blurb), tile: tileOf(`ev-${id}`, 'arcane'), scene: `i:ev-${id}`, see: ['draft'] }));
   ASCENSIONS.forEach((x, i) => out.push(page({ id: `asc:${i + 1}`, name: x.name, kind: `Ascension ${i + 1}`, ch: 'between', sect: 'Ascension', ...told(x.blurb), tile: tileOf('ascension', 'fire'), scene: 'i:ascension', see: ['ascension'] })));
   TALES.forEach((x, i) => out.push(page({ id: `tale:${i}`, name: x.title, kind: 'The story', ch: 'between', sect: 'Story', ...told(x.text), tile: tileOf('codex', 'gold'), scene: 'i:codex', known: (g) => i < prog(g.meta).lore, riddle: i === TALES.length - 1 ? 'Win a run to read the last page.' : 'One page opens each time a run ends.' })));

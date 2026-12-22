@@ -23,6 +23,6 @@ const SPELL_FIELD: Record<TriggerWhat, ElementId> = { recast: 'frost', nova: 'fi
 const PRE: Record<string, string> = { element: 'e', mod: 'm', when: 'w', what: 'x' };
 /** a part as a tile: its picture or icon on the field that says what kind of thing it is */
 export function partTile(cat: string, id: string, element: ElementId = 'fire'): string {
-  const field = cat === 'delivery' ? element : cat === 'element' ? id : cat === 'mod' ? `job-${MOD_JOB[id as ModId]}` : cat === 'what' ? SPELL_FIELD[id as TriggerWhat] : id === 'none' ? 'golem' : 'when';
+  const field = cat === 'delivery' ? element : cat === 'element' ? id : cat === 'mod' ? `job-${MOD_JOB[id as ModId]}` : cat === 'what' ? SPELL_FIELD[id as TriggerWhat] : id === 'none' ? 'stone' : 'when';
   return `<span class="art f-${field}">${cat === 'delivery' ? towerPic({ delivery: id, element }) : `<i class="gi gi-${PRE[cat]}-${id}"></i>`}</span>`;
 }

@@ -26,7 +26,7 @@ export function sceneHTML(scene: string): string {
     if (x === '>') return '<span class="sc-go"><i></i><i></i><i></i></span>';
     if (x.length === 1) return `<b class="sc-op">${x}</b>`;
     const [, kind, id, el, n, mark] = /^([tfi]):([\w-]+)(?::(\w+))?(?:\*(\d))?(?:!([\w-]+))?$/.exec(x) ?? [];
-    const one = kind === 't' ? `<span class="art f-${el}">${towerPic({ delivery: id, element: el })}</span>` : kind === 'f' ? foePic(id as EnemyKind) : `<span class="art f-${/^e-(\w+)$/.exec(id)?.[1] ?? 'golem'}">${gi(id)}</span>`;
+    const one = kind === 't' ? `<span class="art f-${el}">${towerPic({ delivery: id, element: el })}</span>` : kind === 'f' ? foePic(id as EnemyKind) : `<span class="art f-${/^e-(\w+)$/.exec(id)?.[1] ?? 'stone'}">${gi(id)}</span>`;
     return `<span class="sc ${kind === 'f' ? 'walks' : ''} ${Number(n) > 1 ? 'crowd' : ''}" style="--k:${k++}">${one.repeat(Number(n) || 1)}${mark ? `<em>${gi(mark)}</em>` : ''}</span>`;
   }).join('');
 }
@@ -174,7 +174,7 @@ export class Book {
   }
   private foundHTML(list: Page[], cur?: Page) {
     const q = this.at.q;
-    if (!list.length) return `<div class="bk-none"><p>No page for <b>${esc(q)}</b>. Try one word, or one of these.</p><div class="bk-chips">${['flyers', 'gold', 'slow', 'sell', 'armour', 'camera', 'spells', 'golem'].map((w) => `<button class="bk-chip" data-bk="try" data-arg="${w}">${w}</button>`).join('')}</div></div>`;
+    if (!list.length) return `<div class="bk-none"><p>No page for <b>${esc(q)}</b>. Try one word, or one of these.</p><div class="bk-chips">${['flyers', 'gold', 'slow', 'sell', 'armour', 'camera', 'spells', 'militia'].map((w) => `<button class="bk-chip" data-bk="try" data-arg="${w}">${w}</button>`).join('')}</div></div>`;
     return `<p class="bk-count" role="status">${list.length === 1 ? 'One page' : `${list.length} pages`}, best first</p>${list.map((p) => { const k = this.knows(p); return `<button class="bk-row ${k ? '' : 'unknown'}" data-bk="pick" data-arg="${esc(p.id)}" ${p === cur ? 'aria-current="true"' : ''}>${pic(p, k)}<span><b>${k ? marked(p.name, q, esc) : 'Not found yet'}</b> <small>${esc(CHAPTERS[p.ch][0])}: ${esc(p.sect)}</small><span>${k ? marked(p.says, q, esc) : esc(p.riddle ?? '')}</span></span></button>`; }).join('')}`;
   }
   private pageHTML(p: Page) {

@@ -12,7 +12,7 @@ import { saveMeta } from '../game/run';
 const icon = (name: string) => `<i class="gi gi-${name}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const KIND_ICON: Record<EnemyKind, string> = {
-  goblin: 'skull', orc: 'armour', skeleton: 'skull', imp: 'e-fire', ogre: 'golem', burrower: 'h-warrens', shaman: 'c-shielded', boss: 'crown', wraith: 'e-frost', juggernaut: 'h-anvilwrack',
+  goblin: 'skull', orc: 'armour', skeleton: 'skull', imp: 'e-fire', ogre: 'm-giant', burrower: 'h-warrens', shaman: 'c-shielded', boss: 'crown', wraith: 'e-frost', juggernaut: 'h-anvilwrack',
 };
 const art = (id: string, layer: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}-${layer}.webp')`;
 

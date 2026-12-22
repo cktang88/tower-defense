@@ -108,7 +108,7 @@ export function resistances(w: World, i: number): { el: ElementId; base: number;
 
 /** why a tower does not fire, in one sentence; '' when it does. The time stands there only when it ends by itself */
 export function silence(t: Tower): string {
-  if (t.wrecked) return 'Wrecked: silent until the golems rebuild it after this wave';
+  if (t.wrecked) return 'Wrecked: silent until the Foundry rebuilds it after this wave';
   if (t.disabled > 0) return `${t.hush === 'heat' ? 'Overheated' : 'Silenced by a War Cry'}: silent for ${Math.ceil(t.disabled)}s`;
   return t.stats.spinup && (t.vent ?? 0) > 0 ? 'Overheated: its barrels are cooling' : '';
 }

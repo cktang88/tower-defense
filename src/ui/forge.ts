@@ -120,7 +120,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     element: () => [ring(`element:${r.element}`) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">${icon('e-' + r.element2)}</div>` : ''), ELEMENT_WORD[r.element]],
     mod: () => [modSlots(), `${r.mods.length} of ${slots}`],
     trigger: () => [r.when === 'none' ? '<div class="ring"><span class="hole">+</span></div>' : ring(`when:${r.when}`, 's') + ring(`what:${r.what}`, 's'), r.when === 'none' ? 'None' : `${TRIGGER_WHAT[r.what].name} ${TRIGGER_WHEN[r.when].name.toLowerCase()}`],
-    target: () => [`<div class="ring"><span class="art f-golem tm">${TARGET_MODES[aim].icon}</span></div>`, TARGET_MODES[aim].name],
+    target: () => [`<div class="ring"><span class="art f-stone tm">${TARGET_MODES[aim].icon}</span></div>`, TARGET_MODES[aim].name],
   };
   const stage = (t: ForgeTab, i: number) => { const [b, name] = body[t](), later = i > reach;
     return `<div class="fg-stage ${tab === t ? 'on' : ''} ${later ? 'later' : ''}" data-act="forge-tab" data-arg="${t}" aria-label="Step ${i + 1}, ${STEP[t].label}: ${esc(name)}"><div class="fg-lbl"><i>${i + 1}</i>${STEP[t].label}</div><div class="fg-sockets">${b}</div><div class="fg-name">${later ? '&nbsp;' : esc(name)}</div></div>`; };
@@ -155,9 +155,9 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     const wide = whens.length > 3 || r.when !== 'none' ? 'c4' : '';
     cards = `<div class="fg-scroll"><div class="fg-cards ${wide}">${whens.join('')}</div>${r.when === 'none' ? '' : `<div class="fg-sub">What should happen?</div><div class="fg-cards ${wide}">${whats.join('')}</div>`}</div>${r.when === 'none' ? find('when', ALL_WHEN) : find('what', ALL_WHAT)}`;
   }
-  if (tab === 'target') cards = grid(ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"${num()}<span class="art f-golem tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${AIM_WORDS[m]}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</small></span></div>`; }).join(''), 'aim');
+  if (tab === 'target') cards = grid(ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"${num()}<span class="art f-stone tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${AIM_WORDS[m]}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</small></span></div>`; }).join(''), 'aim');
   if (tab === 'all') cards = grid(steps.map((t) => { const name = body[t]()[1], [c, id] = t === 'delivery' ? ['delivery', r.delivery] : t === 'element' ? ['element', r.element] : t === 'mod' ? ['mod', r.mods[0] ?? ''] : t === 'trigger' ? ['what', r.when === 'none' ? '' : r.what] : ['', ''];
-    const pic = t === 'target' ? `<span class="art f-golem tm">${TARGET_MODES[aim].icon}</span>` : id ? partTile(c, id, el) : '<span class="art tm">+</span>';
+    const pic = t === 'target' ? `<span class="art f-stone tm">${TARGET_MODES[aim].icon}</span>` : id ? partTile(c, id, el) : '<span class="art tm">+</span>';
     return `<div class="fg-card" data-act="forge-tab" data-arg="${t}"${num()}${pic}<span class="t"><small>${STEP[t].label}</small><b>${esc(t === 'mod' ? r.mods.map((m) => MODS[m].name).join(', ') || 'None yet' : name)}</b></span></div>`; }).join(''), 'all');
 
   // ---- the question, and what it means the first time
