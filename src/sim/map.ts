@@ -285,7 +285,7 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Braid',
     blurb: 'One road parts round a ravine and closes again. Bar one way and all of them take the other.',
-    rev: 1, jitter: 0.4, hpMul: 1.1, sharedRoad: true, deckHalf: 2.75,
+    rev: 1, jitter: 0.4, hpMul: 0.85, sharedRoad: true, deckHalf: 2.75,
     hills: [{ x: -14, z: 41, h: 2, top: 7, foot: 12 }, { x: -52, z: 34, h: 2.5, top: 6, foot: 13 }, { x: -14, z: -7, h: 2, top: 5, foot: 10 }, { x: -48, z: -10, h: 2.5, top: 6, foot: 13 }, { x: 32, z: 17, h: -1, top: 13, foot: 17, squeeze: 0.8 }],
     roads: STRANDS.map((s) => [...s, ...WEST_WAY, ...KNOT]),
     forks: STRANDS.map((s, road) => ({ road, way: [...s, ...EAST_WAY, ...KNOT] })),
