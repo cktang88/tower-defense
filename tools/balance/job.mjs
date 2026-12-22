@@ -15,17 +15,18 @@ const variants = job.variants ?? { '': {} };
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
   const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
-  const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if (include[k].mode.startsWith('agree-') && include[k].variant !== first) include.splice(k, 1); // does the trial agree with the real wave: no variants
+  const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if ((include[k].mode.startsWith('agree-') || include[k].mode === 'check') && (include[k].variant !== first || (include[k].mode === 'check' && include[k].seed !== job.seeds[0]))) include.splice(k, 1); // does the trial agree with the real wave: no variants
   if (include.length > 256) throw new Error(`${include.length} runs: GitHub takes 256 at most`);
   console.log(`matrix=${JSON.stringify({ include })}`);
 }
 
 if (what === 'run') {
   const { MODE, SEED, LAYOUT, VARIANT = '' } = process.env;
+  if (MODE === 'check') { const out = spawnSync('node', ['--import', 'tsx', '--test', 'tests/planner.test.ts'], { env: { ...process.env, FULL: '1' }, encoding: 'utf8' }); console.log(out.stdout); process.exit(out.status ?? 1); }
   if (MODE.startsWith('agree-')) {
-    const out = spawnSync('node', ['--import', 'tsx', 'tools/balance/agree.mts', String(Number(LAYOUT)), MODE.slice(6), String(Number(SEED))], { encoding: 'utf8', timeout: 35 * 60e3 });
-    console.log(out.stdout); console.error(out.stderr); const agree = /^AGREE (.*)$/m.exec(out.stdout)?.[1];
-    writeFileSync('result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree ? 0 : 1);
+    const out = spawnSync('node', ['--import', 'tsx', 'tools/balance/agree.mts', String(Number(LAYOUT)), MODE.slice(6), String(Number(SEED))], { env: { ...process.env, SETTINGS: JSON.stringify(job.settings ?? [{}]) }, encoding: 'utf8', timeout: 35 * 60e3 });
+    console.log(out.stdout); console.error(out.stderr); const agree = [...out.stdout.matchAll(/^AGREE (.*)$/gm)].map((m) => m[1].split(' | '));
+    writeFileSync('result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree.length ? 0 : 1);
   }
   const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
@@ -56,8 +57,17 @@ function line(r) {
 if (what === 'table' || what === 'logs') {
   const files = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : f === 'result.json' ? [p] : []; });
   const every = (what === 'logs' ? readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const [mode, seed, , ...variant] = f.slice(0, -4).split('_'); return read(readFileSync(`${dir}/${f}`, 'utf8'), { mode, seed: +seed, variant: variant.join('_') }); }).filter((r) => r.result !== 'no result') : files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8')))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
-  const agree = every.filter((r) => r.agree); if (agree.length) { const t = ['', 'map | wave | trial against real wave, rank correlation over 22 choices | with 4 slices | with twice the enemies | with both | one real wave against two others | health of trial | of real', '--- | --- | --- | --- | --- | --- | --- | --- | ---', ...agree.map((r) => r.agree).sort()].join('\n'); console.log(t); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${t}\n`); }
+  const agree = every.filter((r) => r.agree); if (agree.length) agreement(agree.flatMap((r) => r.agree));
   for (const name of Object.keys(variants)) table(name, every.filter((r) => !r.agree && (r.variant ?? '') === name));
+}
+
+/** how well each setting of the trial agrees with whole real waves (agree.mts): settings are chosen on maps 0 to 3 and checked on 4 to 7 */
+function agreement(rows) {
+  const mid = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? ((s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2).toFixed(2) : '-'; };
+  const t = ['', 'trial | maps 0-3 | maps 4-7, kept back | wave 5 / 10 / 15 | real against real | ms a slice | every map and wave', '--- | --- | --- | --- | --- | --- | ---', ...[...new Set(rows.map((r) => r[0]))].map((q) => {
+    const rs = rows.filter((r) => r[0] === q).sort((a, b) => a[1] - b[1] || a[2] - b[2]), c = (f, k = 3) => mid(rs.filter(f).map((r) => +r[k]));
+    return [q, c((r) => r[1] < 4), c((r) => r[1] > 3), [5, 10, 15].map((w) => c((r) => +r[2] === w)).join(' / '), c(() => true, 4), c(() => true, 7), rs.map((r) => `${r[1]}/${r[2]} ${r[3]}`).join(', ')].join(' | '); })].join('\n');
+  console.log(t); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${t}\n`);
 }
 
 function table(name, all) {

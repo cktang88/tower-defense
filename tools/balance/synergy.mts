@@ -109,6 +109,8 @@ export class Planner {
   private hard = 1;
   /** how many enemies a trial holds, against the usual (agree.mts) */
   size = 1;
+  /** seconds over which they arrive (0: all at once, one behind the other), and how long the trial lasts after the last one has come */
+  stream = 0; after = 22;
   constructor(private g: Game, readonly plan: Plan) {}
   private has = (k: string) => this.g.run.unlocked.has(k) && !this.g.run.banned.includes(k);
   private el(r: Role): ElementId | undefined { return r.e.find((e) => this.has(`element:${e}`)) ?? (['lightning', 'frost', 'fire', 'arcane'] as ElementId[]).find((e) => this.has(`element:${e}`)); }
@@ -229,17 +231,23 @@ export class Planner {
     const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
     const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
     const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
+    const later: { t: number; o: (typeof everyone)[number]; hp: number; v: number }[] = [];
     for (const o of everyone) {
       const def = ENEMY_TYPES[o.kind], n = Math.max(1, Math.round((M * o.n) / total)), heavy = def.kind === 'juggernaut' || def.kind === 'boss';
       for (let k = 0; k < n; k++) {
         const at = lane.get(o.path) ?? 0; lane.set(o.path, at + 1);
-        const i = w.spawn(o.kind, o.path, 0, o.hp * hard * (heavy ? 1 + (plan.act - 1) * 1.5 : 1), Math.max(2, start[o.path] - at * 0.3), o.equip); if (i < 0) continue;
-        out.push({ i, full: w.eHp[i], v: ((o.n / n) * (def.lives + Math.sqrt(def.hp) / 4)), s: w.eSerial[i] });
+        const hp = o.hp * hard * (heavy ? 1 + (plan.act - 1) * 1.5 : 1), v = (o.n / n) * (def.lives + Math.sqrt(def.hp) / 4);
+        if (this.stream) { later.push({ t: ((k + 0.5) / n) * this.stream, o, hp, v }); continue; } // every kind comes evenly over the whole time
+        const i = w.spawn(o.kind, o.path, 0, hp, Math.max(2, start[o.path] - at * 0.3), o.equip); if (i < 0) continue;
+        out.push({ i, full: w.eHp[i], v, s: w.eSerial[i] });
       }
     }
     const gone = new Map<number, number>(), leak = w.leak.bind(w); // through the gate, with this share of their health: not stopped, though no longer there
     w.leak = (i: number) => { gone.set(w.eSerial[i], w.eHp[i]); leak(i); };
-    for (let k = 0; k < 40 * (slow ? 16 : 22); k++) { w.tick(1 / 40); w.drain(); if (!w.aliveCount) break; }
+    later.sort((a, b) => a.t - b.t); let next = 0;
+    for (let k = 0; k < 40 * (this.stream + (slow ? Math.min(16, this.after) : this.after)); k++) {
+      for (; next < later.length && later[next].t <= k / 40; next++) { const q = later[next], i = w.spawn(q.o.kind, q.o.path, 0, q.hp, start[q.o.path], q.o.equip); if (i >= 0) out.push({ i, full: w.eHp[i], v: q.v, s: w.eSerial[i] }); }
+      w.tick(1 / 40); w.drain(); if (!w.aliveCount && next >= later.length) break; }
     let got = 0, all = 0;
     for (const o of out) { all += o.v; const out = gone.get(o.s), lives = w.eAlive[o.i] && w.eSerial[o.i] === o.s; got += o.v * (out !== undefined && !process.env.OLDTRIAL /* as it was until 22 December: through the gate counted as stopped */ ? 0.5 * (1 - Math.max(0, Math.min(1, out / o.full))) : lives ? 0.8 * (1 - Math.max(0, Math.min(1, w.eHp[o.i] / o.full))) : 1); }
     if (!Number.isFinite(got / all) && !process.env.OLDTRIAL) throw new Error(`arena: ${got} of ${all}, ${out.length} enemies, hardness ${hard}`);

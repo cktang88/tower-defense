@@ -21,8 +21,8 @@ const setup = (layout: number, wave: number, seed = 11) => {
   const fit = (like: any[]) => { p.asNow = () => like; p.hard = 1; p.tune(); return p.hard as number; };
   return { g, p, group, fit };
 };
-// every map with one of the three waves; FULL=1 plays all three on each (about two minutes)
-const CASES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((map) => [5, 10, 15].filter((_, k) => process.env.FULL || k === (map + 2) % 3).map((wave) => ({ map, wave })));
+// four maps with one of the three waves; FULL=1 plays all three on every map (over a minute; a balance batch with the mode `check` does it on GitHub)
+const CASES = (process.env.FULL ? [0, 1, 2, 3, 4, 5, 6, 7] : [1, 3, 5, 6]).flatMap((map) => [5, 10, 15].filter((_, k) => process.env.FULL || k === (map + 2) % 3).map((wave) => ({ map, wave })));
 const GOOD = ['overcharge', 'giant', 'multishot'], POOL = ['split', 'chain', 'explosive', 'rapid', 'homing', 'hex', 'orbit', 'lingering', 'serrated', 'accelerate', 'return', 'bounce']; // GOOD: the crowd set a search over all runes found for the Siege Orb
 
 test('what cannot be killed is not stopped, what dies at a touch is, and more tower stops more', () => {
@@ -38,7 +38,7 @@ test('what cannot be killed is not stopped, what dies at a touch is, and more to
     ordered += Number(five > one); filled += Number(good > five); fitting += Number(good > odd);
     said.push(`${at}: x${hard.toFixed(1)} level 1/5/9 ${one.toFixed(2)}/${five.toFixed(2)}/${nine.toFixed(2)}, good set ${good.toFixed(2)}, random sets ${odd.toFixed(2)}`);
   }
-  const most = Math.floor(CASES.length * 0.85); // a trial is a small slice, so one map may be a near tie
+  const most = Math.floor(CASES.length * (process.env.FULL ? 0.85 : 0.75)); // a trial is a small slice, so one map may be a near tie
   assert.ok(ordered >= most && filled >= most && fitting >= most, `level 5 over 1: ${ordered}, a good set over none: ${filled}, over random ones: ${fitting}, of ${CASES.length}\n${said.join('\n')}`);
   if (process.env.FULL) console.log(`level 5 over 1: ${ordered}, a good set over none: ${filled}, over random ones: ${fitting}, of ${CASES.length}\n${said.join('\n')}`);
 });

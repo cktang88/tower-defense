@@ -1,14 +1,9 @@
 {
-  "note": "Fifth table, checks of the player itself: does its trial agree with real waves, and does the repaired player beat the old one on the same seeds. No golem.",
+  "note": "Which kind of trial agrees best with whole real waves? Chosen on maps 0 to 3, checked on 4 to 7.",
   "modes": [
     "agree-5",
     "agree-10",
-    "agree-15",
-    "synergy-livewire",
-    "synergy-shatter",
-    "synergy-hunters",
-    "synergy-plague",
-    "synergy-rift"
+    "agree-15"
   ],
   "seeds": [
     2,
@@ -34,9 +29,36 @@
   "ascension": 0,
   "env": {},
   "variants": {
-    "repaired": {},
-    "old": {
-      "OLDTRIAL": "1"
+    "": {}
+  },
+  "settings": [
+    {},
+    {
+      "slices": 4
+    },
+    {
+      "stream": 12
+    },
+    {
+      "stream": 12,
+      "slices": 4
+    },
+    {
+      "stream": 12,
+      "size": 1.5
+    },
+    {
+      "stream": 20,
+      "size": 2
+    },
+    {
+      "stream": 20,
+      "size": 2,
+      "after": 15
+    },
+    {
+      "stream": 30,
+      "size": 3
     }
-  }
+  ]
 }
