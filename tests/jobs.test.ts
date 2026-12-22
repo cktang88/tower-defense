@@ -1,7 +1,7 @@
 // One weapon, one job (docs/design/archetypes.md): the best builds `tools/balance/jobs.mts` found for each weapon, measured again in short.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { measure, goldOf, type Build } from '../tools/balance/jobs.mts';
+import { measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
 import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
 
 const B = (delivery: DeliveryId, element: ElementId, mods: ModId[], specs: string[]): Build => ({ r: { delivery, element, mods, when: 'none', what: 'nova' }, level: 5, specs });
@@ -43,5 +43,17 @@ test('fire is a good element for a crowd, on every weapon that burns many at onc
     const fire = bare(d, 'fire'), rest = (['frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as const).map((e) => bare(d, e)), best = Math.max(...rest), usual = rest.sort((a, b) => a - b)[3];
     assert.ok(fire > usual, `${d}: fire ${fire.toFixed(0)}, others ${usual.toFixed(0)}`);
     assert.ok(fire < 2.5 * best, `${d}: fire ${fire.toFixed(0)}, best of the others ${best.toFixed(0)}`);
+  }
+});
+
+test('a crowd that will not die (1500 health): poison grows on it, but is not the one answer', () => {
+  const on = (delivery: DeliveryId, element: ElementId, mods: ModId[]) => walk({ r: { delivery, element, mods, when: 'none', what: 'nova' }, level: 3 });
+  for (const d of ['bolt', 'cannon', 'arc'] as const) {
+    const poison = on(d, 'poison', []), next = Math.max(...(['fire', 'gravity', 'arcane'] as const).map((e) => on(d, e, [])));
+    assert.ok(poison < 1.35 * next, `${d}, no runes: ${poison.toFixed(0)} against ${next.toFixed(0)}`);
+  }
+  for (const d of ['bolt', 'summon'] as const) { // with runes that suit it: no worse than the middle of the others
+    const mods: ModId[] = ['lingering', 'multishot'], rest = (['fire', 'frost', 'lightning', 'gravity', 'arcane', 'gold'] as const).map((e) => on(d, e, mods)).sort((a, b) => a - b), poison = on(d, 'poison', mods), middle = (rest[2] + rest[3]) / 2;
+    assert.ok(poison > 0.95 * middle, `${d} with runes: ${poison.toFixed(0)} against ${middle.toFixed(0)}`);
   }
 });

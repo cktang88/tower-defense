@@ -41,7 +41,7 @@ const MAX_FAMILIARS = 500;
  */
 const REACH = 3, REACH_ONE = 1.5, SPREAD = 0.5, SPREAD_ONE = 0.2;
 /** how much of poison at work counts towards that: it is meant to grow and pass from one to the next, but not without end */
-const PLAGUE_COUNTS = 0.2;
+const PLAGUE_COUNTS = 0.5;
 /** when three in ten are left, the rest begin to run: faster the fewer they are, up to this much faster, and slows hold them only half as well. A Warlord speeds up less */
 const HURRY = 1.4, HURRY_AT = 0.3, HURRY_BOSS = 0.2;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
