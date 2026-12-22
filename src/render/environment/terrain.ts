@@ -261,6 +261,7 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
   const soil: N = mix(col(S.roadDark), col(S.road), ss(0.15, 0.7, earth.h).mul(0.8).add(0.2)).mul(earthTone).mul(float(1).sub(rut.mul(0.18)));
   let c: N = mix(stone, soil, mud);
   const wants: N = ss(2.5, 3.5, roadD.add(muddy.mul(1.2))).mul(0.85).max(ss(0.75, 0.2, roadD).mul(ss(-0.08, 0.12, muddy)).mul(0.5)); // between the ruts too, where the road is little used
+  c = c.mul(mix(float(0.7), float(1), side)); // dark where foes walk, so that they stand out; the dusty sides keep the road's course
   c = mix(c, turf.turf.mul(0.85), hblend(wants, earth.h, turf.turfH, 0.14).mul(mud));
   const h: N = max(top, level).toVar();
   // rain stands in the lowest mud, dark at its rim and with some sky in it
