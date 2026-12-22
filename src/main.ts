@@ -37,6 +37,9 @@ import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
 import { ENEMY_INDEX } from './sim/enemies';
+import { jobs, type Mode } from './perf/scheduler';
+import { perf } from './perf/monitor';
+import { mountPerf } from './perf/readout';
 
 declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
 
@@ -206,6 +209,8 @@ class App {
     this.ui.onStart = (o) => this.beginRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
+    perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
+    if (flags.perf) mountPerf();
     window.game = this.game;
     window.app = this;
     // a background world for the main menu
@@ -744,13 +749,22 @@ class App {
     setTimeout(() => hint.classList.add('fade'), 120000);
   }
 
+  /** what the player is doing: sets how much of a frame deferred work may take (perf/scheduler.ts) */
+  mode(): Mode { return this.ui.state.screen !== 'game' ? 'menu' : this.game.run.phase === 'wave' && !this.game.paused ? 'combat' : 'build'; }
+
   frame(ms: number) {
+    perf.frameStart();
+    jobs.frame(this.mode());
+    try { this.drawFrame(ms); } finally { perf.frameEnd(); }
+  }
+
+  private drawFrame(ms: number) {
     this.clock.update(ms);
     const dt = Math.min(0.05, this.clock.getDelta());
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
     this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
-    if (running) g.update(dt);
+    if (running) perf.time('sim', () => g.update(dt));
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
     if (st.screen === 'menu') {
@@ -785,9 +799,9 @@ class App {
     // renderers
     const simDt = g.paused ? 0 : dt * g.speed;
     this.elements.beginFrame(simDt, time);
-    this.horde.update(w, simDt, time);
+    perf.time('horde', () => this.horde.update(w, simDt, time));
     this.fx.shake = Math.max(this.fx.shake, this.horde.takeShake()); // heavy footfalls rumble the camera
-    this.towers.sync(w.towers, simDt, time);
+    perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
     this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero');
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
@@ -830,10 +844,12 @@ class App {
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
+    perf.begin('effects');
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.elements.update(w, g.run.wave, simDt, out.events);
+    perf.end();
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
-    this.env?.update(simDt, time);
+    perf.time('world', () => this.env?.update(simDt, time));
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;
     if (setBridge) for (let b = 0; b < w.bridgeDown.length; b++) setBridge.call(this.env, b, w.bridgeDown[b], 1 - w.bridgeHp[b] / w.bridgeMax[b]);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
@@ -842,9 +858,9 @@ class App {
     this.updateInspector(dt);
     this.rig.update(dt);
     this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
-    this.engine.render();
-    this.inspector.setLive(this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type)));
-    if (++this.frames === 3) { window.__ready = true; this.loading.remove(); if (!flags.fast) this.warmCloseUps(); }
+    perf.time('render', () => this.engine.render());
+    this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
+    if (++this.frames === 3) { window.__ready = true; this.loading.remove(); perf.reset(); if (!flags.fast) this.warmCloseUps(); }
   }
 }
 

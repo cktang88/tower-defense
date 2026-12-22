@@ -6,6 +6,8 @@ const b = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
 
 export const flags = {
   fast: b('fast'),
+  /** ?perf=1: on-screen readout of the worst frame and what caused it (perf/readout.ts) */
+  perf: b('perf'),
   quality: q.get('quality') || '',
   seed: Number(q.get('seed') || 0) || 0,
   layout: q.get('layout') !== null && Number.isFinite(Number(q.get('layout'))) ? Number(q.get('layout')) : undefined,
