@@ -321,7 +321,7 @@ and arms another.
 1. **Heap.** Bodies tumble onto the tallest heap within 10 m, so a kill zone builds one hill with a crest, about 16 m long and
    5 m high when full. What a full hill cannot take is trampled. A road builds about the same hill whether 60 or 6,000
    marched. Mass lives in `Surface.corpse`, one byte per 2 m cell; a quarter rots between waves; hills do not move.
-2. **Hold, then burst.** A hill of 2.6 m or more stops the column for 6 to 8 s, by height. It bulges and cracks glow through it;
+2. **Hold, then burst.** A hill of 2.2 m or more stops the column for 6 to 8 s, by height. It bulges and cracks glow through it;
    in the last 0.6 s the crowd falls still. Then two fifths of the hill slides 10 m down the road in 0.7 s, the front rows are
    thrown with it, and everyone behind runs through the gap. A bigger crowd breaks through harder. Heavies wade through.
 3. **An undead road raises its hill.** Only roads whose host is undead (Bone Legion, Shield-wall, Hex Coven), never a mixed
@@ -360,7 +360,24 @@ reinforcements (burn them first). Which road, and which of the three, depends on
 
 ### The gate, fixed before the run
 
-To be fixed before the run.
+Written and committed before any run on these seeds. Tuning used seeds 101-105, 201-205, 211-218 and 221-226 and is frozen.
+
+- **Bench:** `HP=1.2 ROLLS=3 node --import tsx tools/balance/strata.mts 301 16 10`, at the game's 1/40 s step, with collision on. Real
+  wave plans on every road, mixed roads included. Six guns per road; horde hp set per road so that about a quarter leaks
+  with no hills, then 20% more. The two waves before build the hills and nobody tidies them.
+- **Score:** share of the wave's lives that leaks, summed over roads. A road the guns cannot reach (over 70% leaks without hills)
+  counts for nobody.
+- **Options per road:** leave it, burn it, blow a hill as soon as five foes are at it, or blow it just before it bursts. One torch for
+  all roads.
+- **Fixed policies:** never use the torch, or always use it the same way on the same road: burn, blow early or blow late, on the main
+  road, the road with the tallest hill, or the road whose hill is nearest the gate.
+- **Managing rule:** if an undead road would raise 20 or more, burn the one that would raise most. Otherwise blow late on the living
+  road with the tallest hill (the main road counts double), skipping fliers and hills within 30 m of the gate.
+- **e (first; decides everything):** hindsight, choosing on two spawn seeds and scored on the third, beats the best fixed policy by 10%.
+  Hindsight scored on rolls it has seen is the ceiling: if even that misses 10%, e has clearly failed.
+- **b:** the managing rule beats never using the torch by 15%, and beats the best fixed policy.
+- **d:** never using the torch leaks at most 10% more than the game without hills.
+- If e passes: wave 20 on seeds 301-304.
 
 ## Sources
 - Starship Troopers: Extermination: https://www.pcgamer.com/games/fps/starship-troopers-extermination-review/ · https://www.xboxtavern.com/starship-troopers-extermination-review/ · World War Z: https://wccftech.com/world-war-z-interview-e3-2018 · Diplomacy Is Not an Option: https://store.steampowered.com/app/1272320/ · They Pile Up: https://itch.io/post/5922821/view-in-topic

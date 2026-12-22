@@ -14,13 +14,13 @@ const T = (k: string, d: number) => { const v = (globalThis as { process?: { env
 export const STRATA = {
   /** metres of road per station, and mass across one station that makes a full Barrow, about twice an orc's height */
   step: 2, full: 640, maxH: 5,
-  mound: 1.2, barrow: T('BARROW', 2.6),
+  mound: 1.2, barrow: T('BARROW', 2.2),
   /** seconds a low and a full Barrow hold the horde */
   holdLow: T('HOLD', 6), holdFull: 8,
   /** no dam within this many metres of the gate or of a palisade: there a hill holds nobody */
   clear: 30,
   /** after a burst: share that stays, share that slides `creep` stations down the road over `slide` seconds; the rest is trampled away */
-  keep: T('KEEP', 0.35), carry: 0.4, creep: 5, slide: 0.7,
+  keep: T('KEEP', 0.45), carry: 0.4, creep: 5, slide: 0.7,
   /** between waves a quarter rots */
   decay: 0.25,
   /** torches a wave, shared by every road: burn one road's hills before the wave, or keep the torch and blow one during it. Free blowing
@@ -28,15 +28,15 @@ export const STRATA = {
   torches: T('TORCHES', 1),
   /** blowing a hill: reach (m) at no and full height, share of its own max hp a foe at the crest loses at no and full height,
    *  what is left of that at the rim, for a foe standing alone rather than in a crush of `crush`, and for heavies and bosses */
-  blast: { r0: T('R0', 8), r1: T('R1', 16), dmg0: T('BLOW0', 0.8), dmg1: T('BLOW1', 2), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
+  blast: { r0: T('R0', 10), r1: T('R1', 16), dmg0: T('BLOW0', 1), dmg1: T('BLOW1', 2), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
   /** fire eats this much mass a second from a cell */
   burn: T('BURN', 10),
   /** solid bodies in each 0.9 m of a packed column (goblins and orcs, src/sim/crowd.ts) */
   pack: 7,
   /** the break travels back through the crowd at this speed (m/s); within `toss` metres it throws, beyond that they flood through at `flood` times their pace */
-  breakV: 18, toss: 11, flood: T('FLOOD', 1.5), floodTime: 3.5,
+  breakV: 18, toss: 11, flood: T('FLOOD', 1.35), floodTime: 3.5,
   /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it: nothing in act 1, half in act 2 */
-  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? T('RAISE', 0.3) : 2 * T('RAISE', 0.3)), raiseEvery: 0.25,
+  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? T('RAISE', 0.24) : 2 * T('RAISE', 0.24)), raiseEvery: 0.25,
   /** mass a whole road's dead leave behind in one wave, however many marched: later waves are longer, so they build more */
   roadMass: (wave: number) => (900 + 300 * wave) * T('MASS', 3),
   /** bodies tumble onto the tallest heap within this many stations, so a kill zone builds one hill and not a carpet */

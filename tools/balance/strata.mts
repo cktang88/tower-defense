@@ -4,7 +4,8 @@
 // them, then the wave under test marches once per option. Every road runs the same option in one sim, so one sim fills a
 // column of the table [road][option]; policies are then put together from the table, under the one-torch limit.
 // Env: BIAS=fire arms the guns with fire; ZONES=0.35,0.6,0.85 where along each road they stand (dealt out per seed and road);
-//      LEVEL, COLS=1 prints the table, FREE=1 lifts the limit on blowing.
+//      ROLLS spawn seeds per case, LEVEL of the guns, FREE=1 lifts the limit on blowing, BUDGET torches a wave,
+//      BY=road weighs roads equally instead of by the lives marching on them; OUT= saves the table, READ= scores saved ones.
 import { generateMap, canBuild, pathPoint } from '../../src/sim/map';
 import { STEP } from '../../src/game/clock';
 import { World } from '../../src/sim/world';
@@ -25,9 +26,9 @@ const alt = E.BIAS === 'fire' ? 'fire' : 'lightning';
 const KIT: Recipe[] = [R({ element: 'lightning', mods: ['chain'] }), R({ delivery: 'nova', element: 'arcane' }), R({ mods: ['split'], element: alt }), R({ delivery: 'arc', element: 'lightning', mods: ['multishot'] }), R({ mods: ['pierce'], element: 'arcane' }), R({ delivery: 'nova', element: alt })];
 
 /** what is done on a road: burn its dead first (t), then blow: never (n), as soon as five foes are at a hill (f),
- *  or just before it would burst (p), or likewise but only once a big crowd is caught: 6% of the road's host (b); digits: how many times at most */
-type Opt = 'n' | 't' | 'f1' | 'p1' | 'b1' | 'f9' | 'p9' | 'tf9' | 'tp9';
-const OPTS: Opt[] = E.FREE ? ['n', 't', 'f9', 'p9', 'tf9', 'tp9'] : ['n', 't', 'f1', 'p1', 'b1'];
+ *  or just before it would burst (p); digits: how many times at most */
+type Opt = 'n' | 't' | 'f1' | 'p1' | 'f9' | 'p9' | 'tf9' | 'tp9';
+const OPTS: Opt[] = E.FREE ? ['n', 't', 'f9', 'p9', 'tf9', 'tp9'] : ['n', 't', 'f1', 'p1'];
 
 interface State { corpses: number[]; hues: number[] }
 function world(seed: number, wave: number, on: boolean): World {
@@ -60,7 +61,6 @@ function march(w: World, seed: number, spawn: number, wave: number, hp: number[]
   const W = w as unknown as { leak(i: number): void }, leak = Object.getPrototypeOf(w).leak as (i: number) => void;
   W.leak = (i) => { lost[w.eRift[i]] += cost(w.eType[i], w.eAffix[i]); leak.call(w, i); };
   const left = hp.map(() => Number(opt.at(-1)) || 0), first = opt.includes('f');
-  const host = hp.map(() => 0); for (const q of w.spawnQueue) host[q.path % n]++;
   let t = 0;
   for (let k = 0; w.waveActive() && t < 400; k++) {
     w.tick(STEP); w.drain(); t += STEP;
@@ -70,7 +70,7 @@ function march(w: World, seed: number, spawn: number, wave: number, hp: number[]
     for (const h of hills) {
       if (left[h.path] <= 0) continue;
       const d = w.strata.dams.find((q) => q.path === h.path && q.k >= h.k0 && q.k <= h.k1);
-      if (first ? near.get(h)! >= 5 : d !== undefined && d.held >= (opt[0] === 'b' ? Math.max(8, host[h.path] * 0.06) : 5) && d.t >= d.hold * 0.85) { if (w.strata.blow(h)) left[h.path]--; }
+      if (first ? near.get(h)! >= 5 : d !== undefined && d.held >= 5 && d.t >= d.hold * 0.85) { if (w.strata.blow(h)) left[h.path]--; }
     }
   }
   if (w.waveActive()) { stuck++; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) lost[w.eRift[i]] += cost(w.eType[i], w.eAffix[i]); }
@@ -88,8 +88,8 @@ const bank = { raised: 0, blown: 0, hits: 0, bursts: 0 };
 for (const wave of waves) for (let seed = seed0; seed < seed0 + seeds; seed++) {
   const t0 = performance.now(), n = generateMap(seed).paths.length;
   // each road's bare strength: the horde hp at which about a quarter leaks without any hills
-  const lo = new Array(n).fill(0.2), hi = new Array(n).fill(60);
-  for (let k = 0; k < 6; k++) { const m = lo.map((l, r) => Math.sqrt(l * hi[r])), l = march(world(seed, wave, false), seed, seed, wave, m, 'n'); l.forEach((x, r) => { if (x > 0.25) hi[r] = m[r]; else lo[r] = m[r]; }); }
+  const lo = new Array(n).fill(0.005), hi = new Array(n).fill(60);
+  for (let k = 0; k < 8; k++) { const m = lo.map((l, r) => Math.sqrt(l * hi[r])), l = march(world(seed, wave, false), seed, seed, wave, m, 'n'); l.forEach((x, r) => { if (x > 0.25) hi[r] = m[r]; else lo[r] = m[r]; }); }
   const base = lo.map((l, r) => Math.sqrt(l * hi[r]));
   const past = world(seed, wave, true);
   for (const k of [2, 1]) march(past, seed, seed + 7000 + k, wave - k, base.map((b) => b * 0.7), 'n');
@@ -117,19 +117,21 @@ const pickers: Record<string, (c: Case) => number> = { main: (c) => c.main, tall
 const fixed: Record<string, Policy> = {};
 for (const base of (E.FREE ? ['n', 'f9', 'p9'] : ['n']) as Opt[]) {
   fixed[`never ${base}`] = (c) => c.theme.map(() => base);
-  for (const [k, f] of Object.entries(pickers)) for (const o of (E.FREE ? ['t'] : ['t', 'f1', 'p1', 'b1']) as Opt[]) fixed[`${o}@${k} ${base}`] = (c) => { const r = f(c); return c.theme.map((_, q) => (q === r ? (E.FREE ? (base === 'n' ? 't' : `t${base}`) : o) as Opt : base)); };
+  for (const [k, f] of Object.entries(pickers)) for (const o of (E.FREE ? ['t'] : ['t', 'f1', 'p1']) as Opt[]) fixed[`${o}@${k} ${base}`] = (c) => { const r = f(c); return c.theme.map((_, q) => (q === r ? (E.FREE ? (base === 'n' ? 't' : `t${base}`) : o) as Opt : base)); };
 }
-if (!E.FREE && Number(E.BUDGET ?? 1) > 1) for (const [k, f] of Object.entries(pickers)) for (const [k2, f2] of Object.entries(pickers)) for (const a of ['t', 'f1', 'p1', 'b1'] as Opt[]) for (const b of ['t', 'f1', 'p1', 'b1'] as Opt[]) fixed[`${a}@${k}+${b}@${k2}`] = (c) => {
+if (!E.FREE && Number(E.BUDGET ?? 1) > 1) for (const [k, f] of Object.entries(pickers)) for (const [k2, f2] of Object.entries(pickers)) for (const a of ['t', 'f1', 'p1'] as Opt[]) for (const b of ['t', 'f1', 'p1'] as Opt[]) fixed[`${a}@${k}+${b}@${k2}`] = (c) => {
   const r = f(c), masked = { ...c, hill: c.hill.map((h, q) => (q === r ? -1 : h)), gate: c.gate.map((g, q) => (q === r ? 2e9 : g)), main: r === c.main ? top(c.hill.map((h, q) => (q === r ? -1 : h))) : c.main }, r2 = f2(masked);
   return c.theme.map((_, q) => (q === r ? a : q === r2 ? b : 'n') as Opt);
 };
 /** the managing rule, written down before any gate run: see the design doc */
 const manage: Policy = (c) => {
   const out = c.theme.map(() => (E.FREE ? 'p9' : 'n') as Opt), r = top(c.raise), m = c.theme.map((t, q) => (/wings|rime|bone|wall|hex/.test(t) || c.gate[q] < 30 ? -1 : c.hill[q] * (q === c.main ? 2 : 1)));
-  if (c.raise[r] > 0) out[r] = E.FREE ? 'tp9' : 't'; else if (!E.FREE && Math.max(...m) > 0) out[top(m)] = 'p1';
+  if (c.raise[r] >= 20) out[r] = E.FREE ? 'tp9' : 't'; else if (!E.FREE && Math.max(...m) > 0) out[top(m)] = 'p1';
   return out;
 };
-const W = E.BY === 'lives' ? (c: Case, r: number) => c.lives[r] * c.theme.length : () => 1;
+// a road the bench's guns do not reach (fliers that miss the road) leaks nearly everything whatever is done: it says nothing about hills
+const missed = (c: Case, r: number) => c.off.reduce((a, o) => a + o[r], 0) / c.off.length > 0.7;
+const W = (c: Case, r: number) => (missed(c, r) ? 0 : E.BY === 'road' ? 1 : c.lives[r] * c.theme.length);
 const score = (c: Case, o: Opt[], j: number) => o.reduce((a, x, r) => a + c.v[j][x][r] * W(c, r), 0);
 /** every way to spend the torch (and, when blowing is free, to blow) */
 const BUDGET = Number(E.BUDGET ?? 1);
