@@ -4,6 +4,19 @@ Whole games played by the planning player (`tools/balance/synergy.mts`): it pick
 
 **Target:** this player wins 50 to 60% over all maps, and between 35 and 75% on each. Nine of ten games survive act I, and most losses come in waves 12 to 21. The median win has 25 to 45 lives left. No wave in acts II and III is free. Boss fights last 25 to 45 s in mid-game and 60 to 90 s in wave 21.
 
+## 20 games on commit 6769922: harder2, too hard
+
+GitHub run 51173543274, stopped after 20 of 48 games. Two companies a wave on each road from wave 9 at size 1.4, health ×1 / 1.7 / 2.5 by act, bosses ×1.2 / 1.3 / 1.6, walkers 5% and 12% faster in acts II and III.
+
+**Won: 2 of 20, 10% (3-30).** Plague 2 of 7, shatter 0 of 7, rift 0 of 5, livewire 0 of 1; focus and hunters had not been played. The wins had 18 and 35 lives left.
+
+| lost in wave | 12 | 14 | 15 | 16 | 17 | 19 | 20 | 21 |
+|--|--|--|--|--|--|--|--|--|
+| games | 1 | 1 | 6 | 1 | 4 | 1 | 2 | 2 |
+
+- **Waves 15 to 17 are a wall**, and ogres are most of it. Act III's extra health and the ogres of the companies start together.
+- **Bosses still fall too fast.** The median fight was 20 s in wave 7, 19 s in wave 14 and 40 s in wave 21 (8 bosses).
+
 ## 128 games on commit 48cd6b7: today's game, and the four rune changes
 
 GitHub run 51148376980. Eight plans, eight seeds, each game once as it was ("before") and once with `SECOND`, `SLOTS`, `VOLLEY` and `LONGSHOT` ("after").
