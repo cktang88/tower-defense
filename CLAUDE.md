@@ -11,6 +11,8 @@ Never import plain `three`. The sim (`src/sim`) is pure, deterministic TS. Rende
   `tools/commit.sh -F msg.txt file...` for whole files, or `-p my.patch` when a file also holds someone else's hunks.
   Do not hand-roll `git read-tree` + `git commit`: a commit landing in between gets silently undone.
 - Before committing from an old worktree, update it to origin/main first; pass `-b <the commit you started from>` and the script refuses files that changed on main since.
+- While working, run only the tests near your change: `tools/test.sh tests/x.test.ts`. The full `npm test` waits its turn, so run it once, right before pushing.
+- Never use `git stash`: worktrees share one stash list, so `pop` can hand you another agent's work. Save a patch file instead.
 - Before you push, read the printed file list. A file you did not touch means you are about to undo someone's work.
 
 ## Effects never show their quad
