@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
 import { ALL_MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
 import { World } from '../src/sim/world';
-import { generateMap, pathPoint } from '../src/sim/map';
+import { canBuild, generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { HARPOON } from '../src/sim/recipe';
 import { INERT } from '../src/sim/inert';
@@ -34,9 +34,27 @@ test('a crowd: a Focus Lens does less than a third of what a Tesla Coil does', (
   assert.ok(lens < coil / 3, `${lens.toFixed(0)} against ${coil.toFixed(0)}`);
 });
 
+/** damage a second to rows of three goblins, 1.2 m apart, that march the whole road past a level 1 tower for a minute */
+function march(d: DeliveryId, hp: number): number {
+  let sum = 0;
+  for (const seed of [3, 7, 12]) {
+    const m = generateMap(seed), w = new World(m, seed), P = m.paths[0], p = { x: 0, z: 0, tx: 0, tz: 0 }; let placed = false;
+    for (let s = 90; !placed && s < P.length; s += 2) for (const o of [7, -7, 8, -8]) { pathPoint(P, s, p); const x = p.x + p.tz * o, z = p.z - p.tx * o; if (canBuild(m, x, z)) { w.placeTower({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z); placed = true; break; } }
+    for (let k = 0; k < 1800; k++) {
+      if (k % 12 === 0) for (let j = 0; j < 3; j++) { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 20 + (j + (k % 7) / 7) / 3); if (i >= 0) w.eMaxHp[i] = w.eHp[i] = hp; }
+      w.lives = 100; w.tick(1 / 30); w.drain();
+    }
+    sum += w.stats.damage / 60;
+  }
+  return sum / 3;
+}
+
 test('the Boulder Cradle: a crowd weapon like the Siege Orb, and next to nothing on one tough enemy whatever runes it carries', () => {
   const bare = (d: DeliveryId, job: 'boss' | 'swarm', secs: number) => perGold({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 }, job, secs);
   const orb = bare('cannon', 'swarm', 18), stone = bare('boulder', 'swarm', 27), lens = perGold(LENS, 'boss', 15); // three boulders
+  // its own place: rows of three marching down a whole road
+  const rows = (d: DeliveryId, hp: number) => (1000 * march(d, hp)) / goldOf({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 });
+  for (const hp of [250, 1000]) { const o = rows('cannon', hp), s = rows('boulder', hp); assert.ok(s > 1.1 * o && s < 2.2 * o, `${s.toFixed(0)} against ${o.toFixed(0)} in rows of ${hp} health`); }
   assert.ok(stone > 0.6 * orb && stone < 1.6 * orb, `${stone.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
   for (const mods of [['longshot', 'accelerate', 'overcharge'], ['longshot', 'hex', 'giant'], ['multishot', 'multishot', 'serrated'], ['longshot', 'longshot', 'return']] as ModId[][]) for (const spec of ['longchute', 'sharpshooter']) {
     const v = perGold(B('boulder', 'arcane', mods, [spec]), 'boss', 27);

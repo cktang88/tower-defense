@@ -18,7 +18,7 @@ export const ROLL = {
   worn: 130,
   /** Ramjet: m/s² for every point */ push: 2.2,
   /** its weight against a goblin's 1: every body takes its share of the speed */
-  weight: 130,
+  weight: 160,
   /** how high and how far off the road it throws a goblin: at least so much, and so much more for every m/s it has; heavier ones less (World.fling) */
   up: 7, upBy: 0.42, out: 4, outBy: 0.7,
   /** down the chute, m/s; metres above the tower's foot it starts from; seconds between two stones of one release */

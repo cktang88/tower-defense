@@ -14,7 +14,7 @@ const FILLS: [RegExp, string][] = [
   [/^foes/, 'shown through a round window (.fp in panels.css)'],
 ];
 /** pictures of many cells: columns, rows, which channel is seen */
-const SHEETS: Record<string, [number, number, string]> = { towers: [12, 7, 'A'], callouts: [1, 5, 'G'] };
+const SHEETS: Record<string, [number, number, string]> = { towers: [13, 7, 'A'], callouts: [1, 5, 'G'] };
 const PY = `
 import glob, json, os, sys
 from PIL import Image

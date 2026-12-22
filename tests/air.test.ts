@@ -70,7 +70,7 @@ test('every delivery, element, target and modifier: the recipe answer matches th
     for (const target of ALL_TARGETS) assert.equal(partAir('target', target)!.level, 'yes');
   }
   for (const target of ALL_TARGETS) check(R({ target }));
-  assert.deepEqual([...seen].sort(), ['part', 'yes']);
+  assert.deepEqual([...seen].filter((l) => l !== 'no').sort(), ['part', 'yes']); // 'no': the Boulder Cradle
 });
 
 test('Halo takes flyers away, and only what its text names gives some back', () => {

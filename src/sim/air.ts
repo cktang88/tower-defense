@@ -50,6 +50,7 @@ function deliveryAir(d: DeliveryId): Air {
     case 'prism': return yes('It never fires, but the shots it bends can aim at flyers.');
     case 'cannon': case 'meteor': return yes('It lands on the ground below, and the blast reaches flyers.');
     case 'summon': return yes('Familiars leap at flyers too.');
+    case 'boulder': return no('It rolls on the road, under every flyer.');
     case 'nova': return yes('The pulse reaches flyers overhead.');
     default: return yes('Aims at flyers like any other enemy.');
   }
@@ -109,13 +110,16 @@ export function recipeAir(r: Recipe, s: TowerStats = compileRecipe(r)): RecipeAi
   if (s.shatter && r.delivery !== 'prism') under.push('the Brittle Hex shards');
   if (r.delivery === 'prism') return { level: 'yes', why: 'It never fires, but the shots it bends can aim at flyers.', under: [], through: [] };
   const drop = els.includes('gravity') ? ' Gravity drags them down.' : under.length ? ` They pass over ${listed(under)}.` : '';
-  if (!rings(r, s)) return { level: 'yes', why: `${DELIVERIES[r.delivery].name} reaches them.${drop}`, under, through: [] };
-  // Halo: only what ignores height gets through
+  const rolls = r.delivery === 'boulder';
+  if (!rolls && !rings(r, s)) return { level: 'yes', why: `${DELIVERIES[r.delivery].name} reaches them.${drop}`, under, through: [] };
+  // Halo and boulders: only what ignores height gets through
   const through: string[] = [];
-  if (s.aoe + (pl?.aoe ?? 0) > 0) through.push(r.mods.includes('explosive') ? MODS.explosive.name : 'its blast');
+  if (rolls ? s.blasts > 0 : s.aoe + (pl?.aoe ?? 0) > 0) through.push(r.mods.includes('explosive') ? MODS.explosive.name : 'its blast');
+  if (rolls && s.lingering + (pl?.lingering ?? 0) > 0 && els.some((e) => FIELD_AIR.includes(e))) through.push('the ground it leaves');
   if (s.chain + (pl?.chain ?? 0) > 0) through.push(r.mods.includes('chain') ? MODS.chain.name : els.includes('lightning') ? ELEMENTS.lightning.name : 'its chains');
   if (s.vortexEvery > 0) through.push(MODS.vortex.name);
   if (r.when !== 'none' && r.what !== 'recast' && r.what !== 'shards') through.push(TRIGGER_WHAT[r.what].name);
+  if (rolls) return { level: through.length ? 'part' : 'no', why: `It rolls on the road, under every flyer.${through.length ? ` Only ${listed(through)} can reach them, when it meets enemies on the ground.` : ''}`, under, through };
   const why = `${MODS.orbit.name} keeps its shots at knee height, under flyers. ${through.length ? `Only ${listed(through)} can reach them.` : 'It hits them only on slopes.'} Take ${MODS.orbit.name} off to hit them.`;
   return { level: 'part', why, under, through };
 }
@@ -134,9 +138,9 @@ export const THING_AIR = {
 
 /** the short table shown in the Codex and How to Play */
 export const AIR_TABLE: Record<AirLevel, string> = {
-  yes: 'Every way of attacking and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
+  yes: 'Every way of attacking but the Boulder Cradle, and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
   part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Fire, frost, poison and gold hit flyers, but what they leave on the road does not.`,
-  no: `Militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
+  no: `Boulder Cradle, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
 };
 
 // ------------------------------------------------------------------------------------- a wave's flyers against the defence
@@ -162,7 +166,7 @@ export const airReach = (r: Recipe, s: TowerStats, range: number) => (r.delivery
 export function flyerRoads(map: MapData, plan: WavePlan, towers: readonly FieldTower[], range: (t: Tower) => number): FlyerRoad[] {
   const lanes = plan.lanes.filter((l) => l.fliers > 0);
   if (!lanes.length) return [];
-  const guns = towers.filter((t) => t.recipe.delivery !== 'prism' && !t.wrecked).map((t) => {
+  const guns = towers.filter((t) => t.recipe.delivery !== 'prism' && !t.wrecked && recipeAir(t.recipe, t.stats).level !== 'no').map((t) => {
     let at = t; // a routed gun strikes from the last Prism of its circuit
     for (let n = 0; n < 8 && at.link !== undefined && at.link >= 0; n++) { const L = towers.find((o) => (o as Tower).id === at.link); if (!L) break; at = L; }
     return { x: at.x, z: at.z, reach: airReach(at.recipe, at.stats, range(at as Tower)), level: recipeAir(t.recipe, t.stats).level };
