@@ -57,12 +57,11 @@
 .ist small { color: var(--txt2); }
 .ist.bad b { color: #9fd8ff; }
 .insp-tabs { display: flex; gap: 2px; margin: 4px 0 4px; }
-.insp-tabs .tog { flex: 1; font-size: 13px; height: 32px; letter-spacing: 0.02em; }
-.insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; padding: 2px 4px 4px; min-height: 60px; font-size: 14px; line-height: 1.3; }
+.insp-tabs .tog { flex: 1; font: 700 15px 'Alegreya Sans'; height: 32px; letter-spacing: 0.02em; }
+.insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; padding: 2px 4px 4px; min-height: 60px; font-size: 15px; line-height: 1.3; }
 .insp-foot { display: flex; align-items: center; gap: 2px; padding-top: 6px; background: var(--divider) center top / 100% 6px no-repeat; }
-.insp-foot .tog { min-width: 34px; height: 34px; display: inline-grid; place-items: center; }
-.insp-visit { flex: 1; font-size: 14px !important; margin-left: 4px; white-space: nowrap; }
-.insp-visit .gi { width: 22px; height: 22px; filter: drop-shadow(0 0 4px #0008); }
+.insp-foot .tog { flex: 1; min-width: 44px; height: 46px; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; } .insp-foot .tog .gi { width: 20px; height: 20px; } .insp-foot .tog small { font: 600 13px/1 'Alegreya Sans'; letter-spacing: 0; text-transform: none; }
+.insp-visit .gi { filter: drop-shadow(0 0 4px #0008); }
 .insp-foot .tog[disabled] { filter: grayscale(1) brightness(0.6); pointer-events: none; }
 
 /* wounds */
@@ -70,13 +69,13 @@
 .insp-total b { font: 900 26px 'Cinzel', serif; color: #ffd9a0; text-shadow: 0 2px 0 #1a0402, 0 0 10px #000; }
 .insp-total small { color: var(--txt2); font-size: 13px; }
 .insp-els { margin: 4px 0; }
-.iel { display: grid; grid-template-columns: 18px 58px 1fr 52px 34px; align-items: center; gap: 4px; height: 20px; font-size: 13px; }
+.iel { display: grid; grid-template-columns: 18px 58px 1fr 52px 34px; align-items: center; gap: 4px; height: 22px; font-size: 14px; }
 .iel .gi { width: 18px; height: 18px; }
 .iel .bar { height: 10px; margin: 0; }
 .iel .bar > div { transition: width 0.3s; box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 2px #0006; }
 .iel b { text-align: right; font-family: 'Cinzel'; color: #f2e6c8; font-variant-numeric: tabular-nums; }
 .iel small { color: var(--txt2); text-align: right; }
-.insp-rows > div { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; padding: 2px 0; border-bottom: 1px solid #ffffff10; }
+.insp-rows > div { display: flex; justify-content: space-between; gap: 6px; font-size: 14px; padding: 2px 0; border-bottom: 1px solid #ffffff10; }
 .insp-rows span { color: var(--txt2); white-space: nowrap; }
 .insp-rows b { color: #f2e6c8; text-align: right; font-weight: 700; }
 .insp-rows small { color: var(--txt2); font-weight: 400; }
@@ -86,13 +85,12 @@
 
 /* defences */
 .insp-res { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 2px 0 6px; }
-.ires { display: flex; flex-direction: column; align-items: center; padding: 3px 0 2px; border: 6px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 6px stretch; position: relative; }
-.ires .gi { width: 24px; height: 24px; }
-.ires b { font: 700 13px 'Cinzel'; color: #d8ccb0; }
-.ires.hi b { color: #ff8a6a; } .ires.mid b { color: #ffd07a; } .ires.none b { color: #9be36a; } .ires.pierce b { color: #c46bff; }
-.ires.none, .ires.pierce { filter: brightness(0.92); }
+.insp-lead { font-size: 15px; font-weight: 700; margin: 2px 0 4px; }
+.ires { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 3px; background: radial-gradient(circle at 50% 30%, var(--f), var(--f2)); border-radius: 5px; box-shadow: inset 0 0 0 1px #ffffff40; position: relative; }
+.ires .gi { width: 28px; height: 28px; } .ires b { font: 700 14px 'Alegreya Sans'; color: #fff; }
+.ires.none, .ires.pierce { background: #1b2026; } .ires.none b, .ires.pierce b { color: var(--txt2); } .ires.hi { box-shadow: 0 0 0 2px #ff8a6a; } .ires.hi b { font-size: 16px; }
 .ires em { position: absolute; top: -8px; right: -6px; font: 700 13px 'Alegreya Sans'; font-style: normal; color: #1a0a04; background: #ffb04a; padding: 0 2px; border-radius: 2px; box-shadow: 0 1px 2px #000; }
-.insp-notes > div { font-size: 13px; padding: 2px 0; color: var(--txt2); }
+.insp-notes > div { font-size: 15px; line-height: 1.25; padding: 3px 0; color: var(--txt); }
 .insp-notes b { color: #f2e6c8; }
 .insp-notes .gi { width: 16px; height: 16px; vertical-align: -3px; }
 
@@ -128,10 +126,10 @@
 .insp-home b { font-family: 'Cinzel'; font-size: 15px; color: #fff1d6; }
 
 @container ui (max-height: 760px) {
-  .insp-wrap { top: 102px; }
+  .insp-wrap { top: 50px; }
   .insp-portrait { height: 164px; }
   .insp-vitals { top: 32px; gap: 0; }
-  .insp-body { max-height: 262px; }
+  .insp-body { max-height: 278px; }
 }
 
 /* ---- codex bestiary ---- */

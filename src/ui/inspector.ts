@@ -38,7 +38,7 @@ export class Inspector {
   idx = -1;
   serial = 0;
   type = 0;
-  tab: InspectTab = 'wounds';
+  tab: InspectTab = 'defences';
   follow = false;
   /** friend cycling cursor into the kin list */
   private friendAt = -1;
@@ -244,7 +244,7 @@ export class Inspector {
     const elite = affix !== 0, boss = kind === 'boss' || kind === 'juggernaut';
     const name = `${titles.includes('Champion') ? 'Champion ' : ''}${d.name}`;
     const sub = titles.filter((t) => t !== 'Champion');
-    const tabs: [InspectTab, string][] = [['wounds', 'Wounds'], ['defences', 'Defences'], ['kin', 'Kin'], ['lore', 'Lore']];
+    const tabs: [InspectTab, string][] = [['defences', 'Defences'], ['wounds', 'Damage'], ['kin', 'Friends'], ['lore', 'Lore']];
     const ph = boss ? `<div class="insp-phase" data-n="phase"></div>` : '';
     const ticks = boss ? '<i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i>' : '';
     return `
@@ -271,12 +271,12 @@ export class Inspector {
         <div class="insp-tabs">${tabs.map(([t, label]) => `<button class="tog ${this.tab === t ? 'on' : ''}" data-ia="tab" data-arg="${t}">${label}</button>`).join('')}</div>
         <div class="insp-tab" data-n="body"></div>
         <div class="insp-foot">
-          <button class="tog ${this.follow ? 'on' : ''}" data-ia="follow" title="Camera follows it" ${this.fallen ? 'disabled' : ''}>${icon('follow')}</button>
-          <button class="tog" data-ia="prev" title="Previous friend">${icon('prev')}</button>
-          <button class="tog" data-ia="next" title="${this.fallen ? 'Next of kin' : 'Next friend'}">${icon('next')}</button>
-          <button class="tog" data-ia="rift" title="Fly to the rift it came through">${icon('rift')}</button>
-          <button class="tog ${pauseSetting(this.game) ? 'on' : ''}" data-ia="pause" title="Pause the battle while inspecting">${icon('pause')}</button>
-          <button class="btn primary small insp-visit" data-ia="homeland" title="Visit ${esc(homelandOf(kind).name)}">${icon('h-' + homelandOf(kind).id)} Homeland</button>
+          <button class="tog ${this.follow ? 'on' : ''}" data-ia="follow" title="The camera follows it" ${this.fallen ? 'disabled' : ''}>${icon('follow')}<small>Follow</small></button>
+          <button class="tog" data-ia="prev" title="Previous friend">${icon('prev')}<small>Back</small></button>
+          <button class="tog" data-ia="next" title="${this.fallen ? 'The nearest of its kind' : 'Next friend'}">${icon('next')}<small>Next</small></button>
+          <button class="tog" data-ia="rift" title="Fly to the rift it came through">${icon('rift')}<small>Rift</small></button>
+          <button class="tog ${pauseSetting(this.game) ? 'on' : ''}" data-ia="pause" title="Pause the battle while inspecting">${icon('pause')}<small>Pause</small></button>
+          <button class="tog insp-visit" data-ia="homeland" title="Visit ${esc(homelandOf(kind).name)}">${icon('h-' + homelandOf(kind).id)}<small>Home</small></button>
         </div>
       </div>`;
   }
@@ -285,7 +285,7 @@ export class Inspector {
     const w = this.w, i = this.idx, kind = ENEMY_TYPES[this.type].kind;
     if (this.tab === 'lore') return loreHTML(kind, prog(this.game.meta).bestiary[this.type] ?? 0, w.killsByType[this.type]);
     if (this.tab === 'wounds') return this.woundsHTML(alive);
-    if (!alive) return `<p class="insp-note">It is beyond help now. ${this.friends().length ? 'Its kin still march: <b>next</b> finds the nearest.' : 'None of its kind remain on the field.'}</p>`;
+    if (!alive) return `<p class="insp-note">It is beyond help now. ${this.friends().length ? 'Its kin still march: <b>Next</b> finds the nearest.' : 'None of its kind remain on the field.'}</p>`;
     if (this.tab === 'defences') return this.defencesHTML();
     return this.kinHTML();
   }
@@ -337,10 +337,10 @@ export class Inspector {
     const grid = res.map((r) => {
       const cls = r.el === 'arcane' ? 'pierce' : r.total >= 0.5 ? 'hi' : r.total > 0 ? 'mid' : r.total < 0 ? 'weak' : 'none';
       const ad = r.adapt > 0.001 ? `<em title="Adaptive: the horde learned from your last waves">+${pct(r.adapt)}</em>` : '';
-      return `<div class="ires ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.el === 'arcane' ? '—' : pct(r.total)}</b>${ad}</div>`;
+      return `<div class="ires f-${r.el} ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.total > 0 && r.el !== 'arcane' ? pct(r.total) : r.total < 0 ? `+${pct(-r.total)}` : 'none'}</b>${ad}</div>`;
     }).join('');
     const notes: string[] = [];
-    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: taken off every direct hit. Burn, poison and bleed ignore it, and at least a fifth of any hit always lands.`);
+    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Burn, poison and bleed ignore it.`);
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);
@@ -348,7 +348,7 @@ export class Inspector {
     if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: chills and freezes work only a fifth as well.`);
     for (const bit of Object.values(AFFIX)) if (w.eAffix[i] & bit && bit !== AFFIX.frozenSoul) notes.push(`${icon(AFFIX_ICON[bit])} <b>${esc(affixTitles(bit)[0])}</b>: ${esc(AFFIX_TEXT[bit])}`);
     const adapt = res.some((r) => r.adapt > 0.001) ? '<p class="insp-note">Highlighted bonuses are <b>adaptive</b>: the horde grows resistant to the elements you used most last wave.</p>' : '';
-    return `<div class="insp-res">${grid}</div>${adapt}<div class="insp-notes">${notes.map((n) => `<div>${gloss(n)}</div>`).join('')}</div>`;
+    return `<div class="insp-lead">How much less damage it takes from:</div><div class="insp-res">${grid}</div>${adapt}<div class="insp-notes">${notes.map((n) => `<div>${gloss(n)}</div>`).join('')}</div>`;
   }
 
   private kinHTML(): string {
