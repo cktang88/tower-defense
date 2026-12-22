@@ -9,10 +9,11 @@ const SPOTS: Record<string, [string, number, number][]> = {
   'The Crossing': [['A', -23, 64], ['B', 1, -41], ['C', -20, -26]],
   'The Coil': [['A', -38, 60], ['B', 25, -24], ['C', 31, -41]],
   'The Descent': [['A', -17, 50], ['B', 31, 48], ['C', -46, 76], ['D', -5, -33]],
+  'The Two Gates': [['A', -3, 45], ['B', 3, -9], ['C', 0, -36], ['D', 30, 30]],
   'The Quarry': [['A', -14, 38], ['B', 16, 21], ['C', 9, 57], ['D', 6, -40]],
   'The Braid': [['A', 0, 48], ['B', 3, -27], ['C', -8, 66]],
 };
-const [out, which, seed] = [process.argv[2] ?? '.', (process.argv[3] ?? '3,4,6,7').split(',').map(Number), +(process.argv[4] ?? 3)];
+const [out, which, seed] = [process.argv[2] ?? '.', (process.argv[3] ?? '1,2,3,4,6,7').split(',').map(Number), +(process.argv[4] ?? 3)];
 const S = 3, X = (x: number) => ((x + 100) * S).toFixed(0), Z = (z: number) => ((100 - z) * S).toFixed(0);
 const COL = ['#d9622b', '#2f7fd1', '#3f9a4c'];
 

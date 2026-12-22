@@ -28,6 +28,7 @@ import { ElementFx } from './render/elements';
 import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
+import { nearGate } from './render/environment/gates';
 import { BarricadeRenderer } from './render/barricades';
 import { saveMeta } from './game/run';
 import { Heatmap, heatMarkers } from './render/heat';
@@ -856,6 +857,7 @@ export class App {
       else { runeAct(g, 'fitto', String(hit), null); this.sfx.play('build'); }
       this.ui.render(); return;
     }
+    if (hit === null && !holding(st) && g.world.gate >= 0 && nearGate(g.map, x, z)) g.swingGates(); // says why when it does not
     st.selected = hit;
     this.inspector.close();
     this.ui.render();

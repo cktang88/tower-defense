@@ -108,8 +108,8 @@ export class RouteGuide {
     const open = f.routes.filter((k) => !o.shut[k]).length;
     for (const k of f.routes) {
       const p = o.map.paths[k], s = f.s + 26, seg = pathSeg(p, s);
-      if (o.map.gates && o.gate && o.shut[k] && open > 0) { add('rl-fork rl-gate', o.gate.swung ? 'Shut. Swing back' : `Shut. Send them this way: ${o.gate.cost} gold`, 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road); this.labels[this.labels.length - 1].el.onclick = o.gate.swing; continue; }
-      add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? 'Blocked: nobody comes' : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road);
+      if (o.map.gates && o.gate && o.shut[k] && open > 0) { add('rl-fork rl-gate', o.gate.swung ? 'Shut. Swing back' : `Shut. Open for ${o.gate.cost} gold`, 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road); this.labels[this.labels.length - 1].el.onclick = o.gate.swing; continue; }
+      add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? (o.map.gates ? 'Shut: nobody comes' : 'Blocked: nobody comes') : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road);
     }
   }
 

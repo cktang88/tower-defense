@@ -1,9 +1,9 @@
 # Maps with two storeys
 
-Five of the eight battlefields have roads that cross above each other, wind round a mountain or into a pit, or part and meet again. The Three Roads,
-The Serpent and The Ring are flat, and the opening levels keep the old versions of The Crossing, The Coil, The Descent and The Braid (`LayoutDef.classic`).
+Six of the eight battlefields have roads that cross above each other, wind round a mountain or into a pit, or part and meet again. The Three Roads
+and The Ring are flat, and the opening levels keep the old versions of The Crossing, The Coil, The Descent and The Braid (`LayoutDef.classic`).
 
-All five are in the game.
+All six are in the game.
 
 ## What other games teach
 
@@ -36,8 +36,29 @@ The Three Roads stays plain on purpose: it is the first siege of every new playe
 
 - **The Funnel became [The Quarry](#the-quarry).** Both hosts start at the rim and wind down two ramps into the pit, one crossing over the way out. You build
   on rims and terraces and look down; the pit floor sees everybody, but only for a moment.
-- **The Serpent becomes a road with a gate that swings.** One way through a deep street, one over the ramparts. After every wave the gate opens the other way;
-  for gold you swing it back. Every wave you know which way they come, and a tower that sees both is worth two.
+- **The Serpent became [The Two Gates](#the-two-gates).** One way through a street, one over a rampart, one of them shut. After every wave they change over;
+  for gold you swing them once more.
+
+## The Two Gates
+
+![The Two Gates](maps/two-gates.svg)
+
+![The gorge with rampart and bridge, zoom 120](../screenshots/map-two-gates.jpg)
+
+**Towers that work every wave, or half of them that work twice as hard?** Three hosts meet at one paved place. Behind it stand two gates, one open, one shut.
+The street runs west, dips under the rampart, crosses the gorge on the bridge and dips under it again. The rampart runs east and swings over the gorge on stone.
+They meet again before the Heart. After every wave the gates change over.
+
+- **A**, the hill between the gates: 39 m of the street and 40 m of the rampart within reach. The first place to build.
+- **B**, the hill in the middle of the southern loop, beside the gorge: 36 and 37 m, and the long throws end in the gorge.
+- **C**, the last hill: 44 and 47 m, the best seat for both ways, and the last.
+- **D**, outside the eastern bend: 30 and 30 m, away from the crowd.
+
+About three in ten useful places see both ways; everywhere else a tower rests every other wave. Swinging the gates back costs 40 gold and 8 more per wave, and
+is free to undo before the wave starts. So a player who builds on one way only can do it, but pays for it every other wave.
+
+Rules: the gates move only between waves. A barricade in the open way does not open the shut gate, they break through it. A broken bridge does not either.
+Whoever is still on the road when the next wave is called early and has passed the gates goes on as before.
 
 ## The Coil
 

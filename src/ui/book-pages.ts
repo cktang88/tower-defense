@@ -129,7 +129,7 @@ export const DEFS: Record<string, Def> = {
     bridge: { also: 'Where one road crosses above another, an enemy thrown off the upper one lands on the lower one and walks on.', says: 'Aim Meteors at a bridge and it breaks: everyone on it falls. Your towers only scratch it.', facts: [['warning', '18s', 'until it stands again']], scene: 'i:x-nova > f:goblin*2', see: 'chasm reach area' },
     ...(flags.strata ? { torch: { says: 'The dead pile up into hills that slow the living. One torch a wave clears them.', see: 'undead' } } : {}),
     fork: { first: 'fork|road splits|forked road|the braid', says: 'Close one way with a barricade, and enemies who have not reached the fork take the other. Close both, and they break through.', scene: 'f:goblin*3 > i:route', also: 'A fallen bridge closes a way too, until it is rebuilt.', see: 'palisade bridge twogates' },
-    twogates: { first: 'two gates|swing the gates|shut gate', says: 'On The Two Gates one way is open and one is shut. After every wave they change over. Before a wave you can pay gold to swing them once more: click the sign at the shut gate.', scene: 'f:goblin*3 > i:route', also: 'A barricade in the open way does not open the shut gate.', see: 'fork' },
+    twogates: { first: 'two gates|swing the gates|shut gate', says: 'On The Two Gates one way is open and one is shut. After every wave they change over. Before a wave you can pay gold to swing them once more: click a gate.', scene: 'f:goblin*3 > i:route', also: 'A barricade in the open way does not open the shut gate.', see: 'fork' },
     routes: { says: 'Marks on the ground show where the next wave walks. Arcs show where it flies.', see: 'wave flyer', facts: [['route', 'P', 'shows or hides them']] },
   }),
   ...def('basics', 'Controls', {

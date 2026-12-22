@@ -16,6 +16,9 @@ export function gateSpot(map: MapData, k: number): { x: number; y: number; z: nu
   return { ...q, y: p.y[pathSeg(p, s)] };
 }
 
+/** a click here means the gates */
+export const nearGate = (map: MapData, x: number, z: number): boolean => !!map.forks[0]?.routes.some((k) => { const g = gateSpot(map, k)!; return Math.hypot(g.x - x, g.z - z) < HALF + 1.4; });
+
 export interface GateParts { objects: THREE.Object3D[]; /** which way is shut: 0, 1, or -1 for neither; `now`: without the swing */ set(shut: number, now?: boolean): void; update(dt: number): void; dispose(): void }
 
 export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts {

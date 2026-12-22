@@ -968,7 +968,7 @@ export class Game {
   gateCost() { return Math.round((40 + 8 * this.nextWaveNumber) / 5) * 5; }
   swingGates(): boolean {
     const w = this.world, r = this.run, c = this.gateCost();
-    if (w.gate < 0 || r.phase !== 'build') return false;
+    if (w.gate < 0 || r.phase !== 'build') { if (w.gate >= 0 && r.phase === 'wave') this.toast('The gates move only between waves', 'info', 0); return false; }
     if (!r.swung && w.gold < c) { this.toast('Not enough gold', 'bad'); return false; }
     if (r.swung) w.gold += c; else w.gold -= c;
     r.swung = !r.swung; w.setGate(1 - w.gate);
