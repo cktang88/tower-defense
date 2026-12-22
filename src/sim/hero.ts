@@ -13,7 +13,7 @@ export interface GolemDeeds {
   held: number; // enemies he stopped or threw, each counted once
   thrown: number; // by Slam
   fell: number; // thrown off a ledge
-  /** lives of the enemies that died with less road left than he had cost them: without him they were through the gate */
+  /** lives of the enemies that died with less road left than he had cost them: without him they were through the gate; and of those he struck down on the last stretch */
   saved: number;
   kills: number;
 }

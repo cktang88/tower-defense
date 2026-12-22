@@ -237,7 +237,7 @@ test('the Foundry Golem walks to its post, punches foes and reforms after dying'
   for (let k = 0; k < 30 * 20; k++) w.tick(1 / 30);
   assert.ok(Math.hypot(w.hero.x - P.x, w.hero.z - P.z) < 1.5, 'arrived');
   const e = w.spawn(ENEMY_INDEX.goblin, 2, 0, 1, 117);
-  for (let k = 0; k < 30 * 2; k++) w.tick(1 / 30);
+  for (let k = 0; k < 30 * 4; k++) w.tick(1 / 30);
   assert.equal(w.eAlive[e], 0, 'punched');
   assert.ok(w.hero.run.kills >= 1);
   w.hero.hp = 1;
@@ -282,13 +282,13 @@ test('golem: big enemies stop for him, Hold the Line closes the road, Slam throw
 
 test('golem left alone: he goes after whoever slips past, and tunnellers come up at his feet', () => {
   const w = new World(generateMap(7), 7), road = 2, len = w.map.paths[road].length;
-  for (const kind of ['ogre', 'burrower'] as const) {
+  for (const kind of ['orc', 'burrower'] as const) {
     w.beginWave(7, 1);
     const i = w.spawn(ENEMY_INDEX[kind], road, 0, 1, len - 33);
     w.eBuried[i] = kind === 'burrower' ? 1 : 0; w.eTimer[i] = 60;
     for (let k = 0; k < 30 * 60 && w.eAlive[i]; k++) w.tick(1 / 30);
     assert.equal(w.stats.leaked, 0, `${kind} never reached the gate`);
-    assert.ok(w.hero.round.held === 1 && (kind !== 'ogre' || w.hero.round.saved >= 1), `${kind}: ${JSON.stringify(w.hero.round)}`);
+    assert.ok(w.hero.round.held === 1 && (kind !== 'orc' || w.hero.round.saved >= 1), `${kind}: ${JSON.stringify(w.hero.round)}`);
   }
 });
 

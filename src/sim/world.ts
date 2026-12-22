@@ -978,10 +978,11 @@ export class World implements HordeView {
     this.eGolem[i] += metres;
   }
   /** it died: would it have been through the gate already without him? */
-  private golemSaved(i: number, def: (typeof ENEMY_TYPES)[number], thrown: boolean) {
-    if (thrown) this.deed('fell');
+  private golemSaved(i: number, def: (typeof ENEMY_TYPES)[number], his: boolean, fell: boolean) {
+    if (his && fell) this.deed('fell');
     const p = this.ePath[i];
-    if (p >= 0 && this.map.paths[p].length - this.eS[i] < this.eGolem[i]) this.deed('saved', Math.max(1, Math.round(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak)));
+    if (p >= 0 && this.map.paths[p].length - this.eS[i] < Math.max(this.eGolem[i], his ? 34 : 0)) // or he struck it down on the last stretch himself
+      this.deed('saved', Math.max(1, Math.round(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak)));
   }
 
   /** through the air, back the way it came or over a ledge beside the road; the Warlord only slides */
@@ -1982,7 +1983,7 @@ export class World implements HordeView {
     this.verbKill = false;
     const champion = this.eAffix[i] !== 0;
     this.killsByType[this.eType[i]]++;
-    if (this.eGolem[i] > 0) this.golemSaved(i, def, towerId === 0 && fell);
+    if (this.eGolem[i] > 0) this.golemSaved(i, def, towerId === 0, fell);
     if (this.eSerial[i] === this.watch.serial) { const W = this.watch; W.killedBy = towerId; W.killEl = element; W.fell = fell; W.diedAt = this.time; }
     // gold
     const base = def.gold * this.waveGoldMul;

@@ -5,6 +5,7 @@ import type { Game } from '../game/game';
 import type { Tower } from '../sim/types';
 import { ALL_ELEMENTS, ELEMENTS, type ElementId } from '../sim/components';
 import { adviceFor, groupsOf, headline, helpWords, isSupport, lastWave, reportFor, type Report, type TowerRow } from '../game/towerstats';
+import { golemLine } from '../sim/hero';
 import { towerPic } from './art';
 import { HEAT_CSS } from '../game/heatscale';
 
@@ -124,7 +125,8 @@ export class Summary {
       top = `<div class="ts-top">${h.best ? said('Best tower', h.best, `${pct(h.best.share)} of all damage`) : ''}${h.value ? said('Best value', h.value, `${num(h.value.perGold)} damage per gold`) : ''}${h.tip ? said('Tip', h.tip.tower, esc(h.tip.text[0].toLowerCase() + h.tip.text.slice(1))) : ''}</div>`;
       body = this.view === 'blueprint' ? this.groups(rep) : this.towers(rep, run);
       const rest = [rep.other > 0 ? `golem, militia, spells and relics ${pct(rep.other / rep.total)}` : '', rep.gone > 0 ? `towers no longer standing ${pct(rep.gone / rep.total)}` : ''].filter(Boolean);
-      body += `<div class="ts-rest">${rest.length ? `The rest: ${rest.join(', ')}.` : ''}</div>`;
+      const hero = g.world.hero, golem = run ? golemLine(hero.run) : this.which === lastWave(g) ? golemLine(hero.round) : '';
+      body += `<div class="ts-rest">${golem ? `${icon('golem')} <b>${golem}</b> ` : ''}${rest.length ? `The rest: ${rest.join(', ')}.` : ''}</div>`;
     }
     return `<div class="ts-shade" data-act="rp-close"></div><div class="panel ornate ts-panel" role="dialog" aria-label="Tower report">
       <button class="btn small close" data-act="rp-close" aria-label="Close">${icon('close')}</button>
