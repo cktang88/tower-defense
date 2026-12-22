@@ -85,7 +85,7 @@ export interface Proj extends Projectile {
   seen: number; worn: number;
 }
 
-interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number; /** and this share of the health of everything it hits */ share?: number }
+interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number; /** at least this share of the full health of everything it hits */ share?: number }
 interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number; /** counter-trait worn (World.eTrait) */ equip?: number }
 
 export interface RelicFlags {
@@ -333,6 +333,8 @@ export class World implements HordeView {
   private hist = new Float32Array(MAX_ENEMIES * HIST * 3);
   private histAt = 0; private histClock = 0;
   private pending: PendingMeteor[] = [];
+  /** while a Meteor Storm's blast goes off: a boss has already lost his share to it */
+  private spareBoss = false;
   private familiarCount = 0;
   private triggerBudget = 0;
   /** Tesla Coil On Hit / On Crit internal cooldown: world time each arc tower may next fire its bonus cast */
@@ -3325,6 +3327,7 @@ export class World implements HordeView {
     const hits = keepHits ? this.query.slice() : this.takeQuery();
     const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z);
     for (const i of hits) {
+      if (this.spareBoss && ENEMY_TYPES[this.eType[i]].kind === 'boss') continue;
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
       const cover = wall ? this.behindWall(i) : 1; // under 1: a shield is in the way, and braced feet do not leave the ground
       const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
@@ -3633,8 +3636,14 @@ export class World implements HordeView {
       // a tower's own meteor (gen 0) can crit like any other shot, and its crits feed On Crit
       const crit = !!t && m.gen === 0 && this.rnd() < t.stats.crit;
       const dmg = crit ? m.damage * t!.stats.critMult : m.damage;
-      if (m.share) for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && Math.hypot(this.eX[i] - m.x, this.eZ[i] - m.z) < m.radius + ENEMY_TYPES[this.eType[i]].radius) this.hurt(i, this.eMaxHp[i] * m.share, m.element, m.towerId, false, m.gen);
+      if (m.share) for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && hypot2(this.eX[i] - m.x, this.eZ[i] - m.z) < m.radius + ENEMY_TYPES[this.eType[i]].radius) {
+        // a boss loses exactly the share, whatever ice or curse is on him, and the blast below passes him by
+        const boss = ENEMY_TYPES[this.eType[i]].kind === 'boss', amp = (this.eFrozen[i] > 0 ? 1.5 : 1) * (this.eAir[i] ? 1.25 : 1) * (this.eVuln[i] > 0 ? 1.3 : 1) * (1 + AFFLICT.curseAmp * this.eCurse[i]);
+        this.hurt(i, boss ? this.eMaxHp[i] * m.share / amp : Math.max(0, this.eMaxHp[i] * m.share - dmg), m.element, m.towerId, false, m.gen);
+      }
+      this.spareBoss = !!m.share;
       this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
+      this.spareBoss = false;
       if (t && t.stats.chain > 0 && m.gen < 4) {
         const from = this.nearestExcept(m.x, m.z, Math.max(1.5, m.radius), null, 0);
         if (from >= 0) this.chainFrom(t, m.x, y, m.z, from, t.stats.chain, dmg * t.stats.chainFalloff, m.element, m.gen);

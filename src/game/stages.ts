@@ -59,7 +59,7 @@ export const STEPS: Record<StepId, Step> = {
   zero: { name: 'Freeze', ico: 'a-zero', field: 'frost', line: 'It stops a whole crowd for 4 seconds. Kills fill your mana, and spells use it.' },
   tempest: { name: 'Tempest', ico: 'a-tempest', field: 'lightning', line: 'Lightning through 120 enemies at once.' },
   singularity: { name: 'Collapse', ico: 'a-singularity', field: 'gravity', line: 'It drags a crowd together and throws it away. Use it beside a bridge.' },
-  meteorstorm: { name: 'Meteor Storm', ico: 'a-meteorstorm', field: 'fire', line: 'Twelve meteors on one spot. Keep it for the biggest enemies.' },
+  meteorstorm: { name: 'Meteor Storm', ico: 'a-meteorstorm', field: 'fire', line: 'Twelve meteors on one spot. Together they take 10 to 20% of a Warlord\'s health.' },
   siege: quiet('The Long Siege', 'swords', 'gold'),
   drafts: quiet('Reward cards', 'treasure'), gear: quiet('Gear'), greed: quiet('Greed', 'greed'), crossroads: quiet('Crossroads'), goals: quiet('Goals', 'achievement'),
   foundry: quiet('The Foundry', 'foundry'), codex: quiet('Codex', 'codex'), daily: quiet('Daily Rite', 'daily'), maps: quiet('Battlefields'),

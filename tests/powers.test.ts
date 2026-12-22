@@ -14,6 +14,7 @@ const { Game } = await import('../src/game/game');
 const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await import('../src/game/powers');
 const { handKey, holding, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
+const { ABILITIES } = await import('../src/game/run');
 const { SHATTER_CD } = await import('../src/sim/hero');
 const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
 const { handLine, handTag, powerVals, aimLabel } = await import('../src/ui/powerbar');
@@ -250,4 +251,23 @@ test('marks: the strongest meaning, one a tower, the quiet one only between wave
   assert.equal(nextSpec(g, null), ids[0]); assert.equal(nextSpec(g, ids[0]), ids[1]); assert.equal(nextSpec(g, ids[1]), ids[0]);
   assert.equal(new Set(Object.values(MEANING).map((m) => m.shape)).size, 5);
   assert.deepEqual(towerMarkers(g, { ...v, absorb: { keep: ids[0], eat: ids[2] } }).map((m) => m.meaning), ['keep', 'eat'], 'Absorb in hand: only its two towers');
+});
+
+test('one Meteor Storm takes about 10 to 20% of a Warlord who stands in the middle, never more', () => {
+  const a = ABILITIES.find((q) => q.id === 'meteorstorm')!;
+  const first = new Game(); first.newRun(7);
+  const waves = Array.from({ length: 21 }, (_, k) => k + 1).filter((n) => first.planFor(n, 0).groups.some((q) => q.kind === 'boss')); assert.ok(waves.length > 1);
+  for (const wave of waves) {
+    const took = Array.from({ length: 30 }, (_, n) => {
+      const g = new Game(); g.newRun(7); g.run.wave = wave; g.run.phase = 'wave'; g.run.mana = 300; // new ground each time: the last storm's still burns
+      const w = g.world, plan = g.planFor(wave, 0), hpMul = plan.groups.find((q) => q.kind === 'boss')!.hpMul ?? plan.hpMul; w.heroEnabled = false;
+      for (let k = 0; k < n; k++) w.rnd();
+      const i = w.spawn(ENEMY_INDEX.boss, 0, 0, hpMul), x = w.eX[i], z = w.eZ[i];
+      assert.ok(g.castAbility(a, x, z));
+      for (let k = 0; k < 120; k++) { w.eX[i] = x; w.eZ[i] = z; w.tick(1 / 30); w.drain(); }
+      return 1 - w.eHp[i] / w.eMaxHp[i];
+    }).sort((p, q) => p - q), mean = took.reduce((p, q) => p + q, 0) / 30, all = `wave ${wave}: ${took[0].toFixed(3)} to ${took[29].toFixed(3)}, ${mean.toFixed(3)} as a rule`;
+    if (process.env.T) console.log(all);
+    assert.ok(took[29] <= 0.2 && mean > 0.1 && took[3] > 0.07, all);
+  }
 });
