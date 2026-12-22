@@ -1,6 +1,6 @@
 # Weapons that push, roll and throw
 
-Eight ideas. The first two, the Boulder Cradle and the Spring Plate, are built; the rest are for the user to choose from.
+Eight ideas. The Boulder Cradle, the Spring Plate and the Wrecking Ball (wrecking-ball.md) are built; the rest are for the user to choose from.
 
 ![The boulder and the best three of the others](physics-weapons.svg)
 

@@ -37,7 +37,7 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | **Perfect Storm**: Slay n enemies while three effects hold them | all runs | 750: Burning, Frozen, Struck by Lightning | 2,500: Infinite Regress **(tool)** | 5,000: Homeward Seal **(tool)** | 10,000: Stormcaller | 20,000: Silvered Towers |
 | **Shield Wall**: Slay n enemies with the militia | all runs | 100: Standing Orders for the Militia | 300: Sergeant | 800: 40 Essence | 2,000: Gravemoss Banner | 4,000: Captain of the Gate |
 | **Not One Step**: Clear n waves in a row without losing a life | best run | 5: 20 Essence | 9: The Quiet Week | 13: 40 Essence | 17: Untouched | 21: Dawnwatch Banner |
-| **Stonebearer**: Take n Keystones | all runs | 5: On the Setting of Keystones | 12: 30 Essence | 25: 40 Essence | 50: Keeper of Keystones | 100: Runesteel Towers |
+| **Stonebearer**: Take n Keystones | all runs | 5: On the Setting of Keystones | 12: Wrecking Ball **(tool)** | 25: 40 Essence | 50: Keeper of Keystones | 100: Runesteel Towers |
 | **Many Hands**: Hold the first act as n different Masters | all runs | 2: Purist’s Creed **(tool)** | 3: Keystone Crucible **(tool)** | 4: The Seven Coats | 5: 50 Essence | 7: Many-Faced |
 | **Glutton for Ruin**: Hold the first act at Danger n or more | best run | 1: Spring Plate **(tool)** | 2: Second Keepsake **(tool)** | 4: Glutton for Ruin | 8: Ashen Banner | 16: Gladly Doomed |
 | **The Last Wave**: Win n runs | all runs | 1: The Morning After | 2: 40 Essence | 4: Cataclysm’s End | 8: 80 Essence | 16: Gilded Towers |

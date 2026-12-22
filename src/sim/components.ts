@@ -162,8 +162,8 @@ export const TRIGGER_WHAT: Record<TriggerWhat, Part> = {
 
 /** the Spring Plate can be left out: ?spring=0, in tools and tests SPRING=0 */
 export const SPRING_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SPRING !== '0' && !(typeof location !== 'undefined' && /[?&]spring=0/.test(location.search ?? ''));
-/** Wrecking Ball on trial: in the game only with ?wrecker=1, in tools and tests with WRECKER=1 */
-export const WRECKER_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.WRECKER === '1' || (typeof location !== 'undefined' && /[?&]wrecker=1/.test(location.search ?? ''));
+/** the Wrecking Ball can be left out: ?wrecker=0, in tools and tests WRECKER=0 */
+export const WRECKER_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.WRECKER !== '0' && !(typeof location !== 'undefined' && /[?&]wrecker=0/.test(location.search ?? ''));
 export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => (SPRING_ON || d !== 'spring') && (WRECKER_ON || d !== 'wrecker'));
 export const ALL_ELEMENTS = Object.keys(ELEMENTS) as ElementId[];
 export const ALL_MODS = Object.keys(MODS) as ModId[];
