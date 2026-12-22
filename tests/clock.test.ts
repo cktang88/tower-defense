@@ -12,7 +12,6 @@ const battle = () => {
   const p = map.paths[1].pts;
   for (const [k, element] of [[60, 'arcane'], [90, 'lightning'], [120, 'frost'], [150, 'gravity']] as const)
     w.placeTower({ delivery: k === 60 ? 'beam' : k === 120 ? 'nova' : 'bolt', element, mods: [], when: 'none', what: 'nova' } as any, p[k * 2] + 6, p[k * 2 + 1] + 4);
-  for (const t of w.towers) t.hp = t.maxHp = 1e9; // the beam must outlive the horde it is watched on
   launchWave(w, planWave(9, 5));
   return w;
 };
@@ -33,7 +32,7 @@ test('drawing between steps never changes the battle', () => {
 
 test('walkers glide, jumps snap, and a beam leaves the turret as it is drawn', () => {
   const w = battle(), B = new Blend();
-  for (let k = 0; k < 380; k++) { w.tick(STEP); w.drain(); } // the horde is in the beam's range
+  for (let k = 0; k < 800; k++) { w.tick(STEP); w.drain(); } // the horde is in the beam's range
   let glided = 0, beams = 0;
   for (let k = 0; k < 300; k++) {
     const x0 = w.eX.slice(), z0 = w.eZ.slice(), s0 = w.eSerial.slice(), rew = w.eRewound.slice(), bur = w.eBuried.slice(), n0 = w.eCount;
