@@ -10,7 +10,7 @@ import { ENEMY_TYPES } from '../../sim/enemies';
 import { InstPool } from './pool';
 import { animSkin } from './anim/skin';
 import { clipRow, type ClipMeta } from './anim/format';
-import { crowdEdge, hordeRimK, rotX, rotY } from './material';
+import { crowdEdge, goblinSkin, hordeRimK, rotX, rotY } from './material';
 import { crowdLit } from './crowdlight';
 import type { ModelDef } from './models';
 import { inkU } from '../post/ink';
@@ -126,7 +126,7 @@ export class Impostors {
     const cover = A.a, inv = float(1).div(max(cover, 0.05)), seed = varying(iFar.w) as N;
     const nv = B.xyz.mul(inv).mul(2).sub(1), R = varying(right) as N, U = varying(up) as N, F = varying(f) as N;
     const nw = normalize(R.mul(nv.x).add(U.mul(nv.y)).add(F.mul(nv.z)).add(vec3(0, 1e-4, 0)));
-    const root = A.rgb.mul(inv), base = root.mul(root).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
+    const root = A.rgb.mul(inv), paint = root.mul(root), base = mix(goblinSkin(paint, seed), paint, step(0.5, varying(slot))).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
     const edge = pow(float(1).sub(saturate(nv.z)), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
     const hue = (base as N).div(max(max(base.x, base.y), max(base.z, 0.02))); // the extra light from behind wears the foe's own colour: white would bleach it
     m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y).mul(hue.mul(varying(afar)).mul(BACK).add(1))), 1);

@@ -121,7 +121,7 @@ function goblin(): ModelDef {
     b.add(xf(cone(0.03, 0.12, 4), [BP[0], 2.26, BP[2] - 0.14]), M.iron);
   });
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ skins: true, hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)
@@ -767,7 +767,7 @@ function juggernaut(): ModelDef {
   b.add(xf(box(0.9, 0.06, 0.06, 0.02), [-0.7, 5.35, -1.6]), M.wood);
   b.add(xf(cloth(0.85, 1.4, 0.06, 3, 4, 0.3, 61), [-0.7, 5.33, -1.62], [0, P, 0]), M.red, { bone: BONE.tail, pivot: [-0.7, 5.33, -1.62] });
   b.add(xf(ellip(0.15, 0.17, 0.05, 6, 5), [-0.7, 4.9, -1.66]), M.gold);
-  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ mode: 'quad', hip: [2.05, 0], shoulder: [5.0, -0.2], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, nod: 0.06, look: 0.18, jaw: 0.3, headK: 1.1, atk: 0.15, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, atkHz: 0.55, rimK: 0.6, tone: 1.32 }) };
+  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ dim: true, mode: 'quad', hip: [2.05, 0], shoulder: [5.0, -0.2], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, nod: 0.06, look: 0.18, jaw: 0.3, headK: 1.1, atk: 0.15, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, atkHz: 0.55, rimK: 0.6, tone: 1.32 }) };
 }
 
 const BUILDERS = [goblin, orc, skeleton, imp, ogre, burrower, shaman, boss, wraith, juggernaut];

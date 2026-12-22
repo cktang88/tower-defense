@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
 import { animSkin, animSkinFar } from './anim/skin';
-import { crowdEdge, hordeFragment, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
+import { crowdEdge, goblinSkin, hordeFragment, ragDye, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
 import { crowdLit } from './crowdlight';
 import type { AnimSpec } from './spec';
 
@@ -183,7 +183,8 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
     const at = vec3(iPos.x, iPos.y.add(S.hover).sub(sink), iPos.z).add(p).toVar() as N;
     if (lit) {
       const y = (positionGeometry as N).y, foot = mix(float(0.62), float(1), smoothstep(0, Hm * 0.45, y));
-      const base = vcol.mul(S.tone ?? 1).mul(foot).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
+      const own = ragDye(S.skins ? goblinSkin(vcol, seed) : vcol, vcol, vmat, seed);
+      const base = own.mul(S.tone ?? 1).mul(foot).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
       const v = normalize((cameraPosition as N).sub(at)), edge = float(1).sub(saturate(abs(dot(n, v)))).toVar() as N;
       // edge light in the kind's colour, the affix colour on elites; its own glow stays on
       const rim = (color(S.rim) as N).mul(pow(edge, 4).mul(S.rimK * 0.16)).mul(hordeRimK as N).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));

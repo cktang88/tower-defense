@@ -242,6 +242,21 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
 /** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
 export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
 
+/** Goblins are born in four skins (painted olive, moss, clay, ash): a factor per individual, only where the paint is olive, so
+ *  blades, bone, leather and rags keep theirs. Paint, not a state: it never changes in a foe's life. */
+export function goblinSkin(col: N, seed: N): N {
+  const olive = smoothstep(1.8, 2.8, col.g.div(max(col.b, 0.002))).mul(smoothstep(0.6, 0.8, col.g.div(max(col.r, 0.002))));
+  const i = floor(fract(seed.mul(41.3)).mul(4));
+  const f = mix(mix(vec3(1, 1, 1), vec3(0.42, 0.68, 0.62), step(0.5, i)), mix(vec3(0.85, 0.5, 0.62), vec3(0.62, 0.66, 1.9), step(2.5, i)), step(1.5, i));
+  return col.mul(mix(vec3(1, 1, 1), f, olive));
+}
+/** Red rags in four dyes, one per individual. */
+export function ragDye(col: N, vcol: N, vmat: N, seed: N): N {
+  const rag = step(0.84, vmat.x).mul(step(vcol.g.mul(3.0), vcol.r)).mul(float(1).sub(step(0.5, vmat.z))), i = floor(fract(seed.mul(3.17)).mul(4));
+  const f = mix(mix(vec3(1, 1, 1), vec3(1.35, 6.5, 2.0), step(0.5, i)), mix(vec3(0.55, 0.6, 1.6), vec3(0.75, 2.6, 3.2), step(2.5, i)), step(1.5, i));
+  return col.mul(mix(vec3(1, 1, 1), f, rag));
+}
+
 /** Shared horde surface: value/hue jitter, cloth palette, status tints, faction rim, fill, glow (MRT split), dissolve. */
 export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragCtx): void {
   const { S, H, T, iSt, iElite, iX, vcol, vmat, seed, alt, molten } = c;
@@ -254,13 +269,11 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   // per-instance hue drift (skin, leather) and a cloth palette swap for the red team rags
   const hj = fract(seed.mul(5.7)).sub(0.5).mul(0.2);
   col = mix(col, mix(col.zxy, col.yzx, step(0, hj)), abs(hj));
-  const rag = step(0.84, vmat.x).mul(step(vcol.g.mul(3.0), vcol.r)).mul(float(1).sub(step(0.5, vmat.z)));
-  const ci = floor(fract(seed.mul(3.17)).mul(4));
-  const clothT = mix(mix(vec3(1, 1, 1), vec3(1.35, 6.5, 2.0), step(0.5, ci)), mix(vec3(0.55, 0.6, 1.6), vec3(0.75, 2.6, 3.2), step(2.5, ci)), step(1.5, ci));
-  col = mix(col, col.mul(clothT), rag);
+  col = ragDye(col, vcol, vmat, seed);
+  if (S.skins) col = goblinSkin(col, seed);
   const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
   if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
-  mat.roughnessNode = vmat.x;
+  mat.roughnessNode = S.dim && !c.closeUp ? max(vmat.x, 0.68) : vmat.x;
   mat.metalnessNode = vmat.y.mul(0.65);
 
   const V = normalize(positionView.negate());
@@ -288,6 +301,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   col = col.mul(mix(float(1), mix(mix(float(1), hordeValue as N, dark), float(1), keepTop), far.mul(float(1).sub(step(0.5, vmat.z)))));
   if (S.ghost) col = col.mul(mix(float(1), float(0.3), saturate(float(1).sub(hordeValue as N)).mul(far))); // icy-pale on white: go darker still
   mat.colorNode = vec4(col.mul(float(1).sub(band.mul(0.45).mul(hordeBand as N))).mul(float(1).sub(crack.mul(0.6))), 1);
+  if (S.ghost) mat.colorNode = vec4(col.mul(mix(float(0.35), float(1), smoothstep(0.45, 0.9, float(1).sub(ndv)))), 1); // cold and dark within, only its edge catches light
   const rim = pow(float(1).sub(ndv), float(3).add((hordeRimSharp as N).mul(far))).mul(mix(float(0.35), float(1.0), far));
 
   const off = (bit: number): N => float(1).sub(floor((hordeDbg as N).div(bit)).mod(2));
@@ -303,9 +317,12 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
   if (!c.closeUp) light = light.add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
+  if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
+  // its big tilted plates all count as "edge", so the edge light turned dark iron to chalk: it keeps a hairline of it
+  if (S.dim && !c.closeUp) light = light.mul(smoothstep(0.35, 0.85, float(1).sub(ndv)));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
-  light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
+  if (!S.ghost && !S.dim) light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome
@@ -331,7 +348,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
     mat.transparent = true;
     mat.depthWrite = !!c.closeUp; // one ghost alone in the portrait: its own cloth and bone must hide each other
     // on snow the see-through hem shows white ground: thicken the shroud there so the dark read holds
-    const lo = mix(float(0.25), float(0.97), saturate(float(1).sub(hordeValue as N)).mul(far));
-    mat.opacityNode = mix(lo, mix(float(0.92), float(1), saturate(float(1).sub(hordeValue as N)).mul(far)), smoothstep(0.0, H * 0.55, lp.y)).mul(float(1).sub(dissolve));
+    const solid = saturate(float(1).sub(hordeValue as N)).mul(far), hem = smoothstep(0.0, H * 0.55, lp.y), within = c.closeUp ? float(1) : smoothstep(0.3, 0.85, float(1).sub(ndv));
+    mat.opacityNode = mix(mix(float(0.3), float(0.97), solid), mix(mix(float(0.7), float(1), within), float(1), solid), hem).mul(float(1).sub(dissolve));
   }
 }

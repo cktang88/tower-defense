@@ -35,6 +35,10 @@ export interface AnimSpec {
   /** crowd meshes: albedo scale that brings a dark-painted type to 3:1 on the roads (close-ups keep their painted maps) */
   tone?: number;
   ghost?: boolean; // translucent body
+  /** dark and heavy: next to no edge light and no lift, or its iron turns pale at game zoom */
+  dim?: boolean;
+  /** its individuals are born in different skins (material.ts, goblinSkin) */
+  skins?: boolean;
   /** readability exaggeration: head (+jaw) scaled about the neck, weapon scaled about its grip */
   headK: number;
   weaponK: number;

@@ -18,22 +18,22 @@ export default function juggernaut(opt = {}) {
   };
   const rig = humanoid(L);
   // hide: burnt umber like a wet rhino (the sky's blue light turns any grey hide pale), near black down the spine, lighter where the yoke and chest catch the sun
-  const hide = mat(0x6c5034, { id: 'hide',
+  const hide = mat(opt.hero ? 0x54402c : 0x46341f, { id: 'hide',
     r: 0.75, name: 'skin', mottle: 0.2, paint: (x, y, z, c) => {
       const back = smooth(0.1, -0.35, z - 0.35 * (y - 2.04)), n = fbm(x * 3 + 2, y * 3, z * 3, 3);
       const bands = smooth(0.55, 0.85, 0.5 + 0.5 * Math.sin(y * 9 + Math.abs(x) * 5 + 2 * fbm(x * 2, y * 2, z * 2, 2)));
       let o = tint(c, 0x141212, back * (0.45 + 0.3 * bands));
-      o = tint(o, 0xa27a42, smooth(2.2, 2.6, y) * smooth(-0.1, 0.2, z) * 0.6); // sunlit yoke and nape
+      o = tint(o, 0x6a4e2c, smooth(2.2, 2.6, y) * smooth(-0.1, 0.2, z) * 0.45); // sunlit yoke and nape
       o = tint(o, 0x584430, smooth(0.25, 0.65, z - 0.2 * (2.34 - y)) * smooth(2.44, 1.64, y) * 0.45); // belly / chest
       o = tint(o, 0x3a342e, smooth(0.0, 0.45, n) * 0.6); // broad dark blotches
       o = tint(o, 0x7a4636, smooth(0.2, 0.5, fbm(x * 2.4 + 9, y * 2.4, z * 2.4, 2)) * 0.35); // chafed raw round the plates
       return tint(o, 0x2a2018, smooth(1.1, 0.1, y) * 0.75); // mud to the knees
     },
   });
-  const bone = mat(0xc4b48e, { id: 'bone', r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.6) });
-  const horn = mat(0x3a3028, { id: 'horn', r: 0.5, wear: 1.2, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a60, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) });
-  const iron = mat(0x34363c, { id: 'iron', r: 0.45, m: 0.7, wear: 1.8, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
-  const ironDk = mat(0x3a3c42, { id: 'ironDk', r: 0.45, m: 0.75, wear: 1.2 });
+  const bone = mat(0xe6d8b2, { id: 'bone', r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.4) });
+  const horn = mat(0x221d1a, { id: 'horn', r: 0.5, wear: opt.hero ? 1.2 : 0.6, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x6a5a44, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
+  const iron = mat(opt.hero ? 0x2a2b30 : 0x1a1b1f, { id: 'iron', r: 0.45, m: 0.7, wear: opt.hero ? 1.5 : 0.9, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
+  const ironDk = mat(opt.hero ? 0x303238 : 0x202126, { id: 'ironDk', r: 0.45, m: 0.75, wear: 1 });
   const brass = mat(0x9a7030, { id: 'brass', r: 0.35, m: 0.9, wear: 0.6 });
   const eyeM = mat(0xff5a18, { id: 'eyeM', e: 2.8, r: 0.3 });
   const ember = mat(0xff6a1c, { id: 'ember', e: 2.4, r: 0.4 });
@@ -140,7 +140,7 @@ export default function juggernaut(opt = {}) {
     const up = norm(sub(n, mul(tg, n[1] * tg[1] + n[2] * tg[2])));
     const bn = i < 2 ? 'pelvis' : i < 4 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03';
     const mid = 1 - Math.abs(i - 5) / 5; // biggest plates on the hump
-    const w = 0.26 + 0.14 * mid, ln = 0.19 + 0.05 * mid;
+    const w = 0.32 + 0.2 * mid, ln = 0.19 + 0.05 * mid;
     // shingled like a pangolin: each plate's tail-ward edge lifts over the next (a carve would bite the neighbours,
     // since a part's carves act on everything added before them)
     const R = frameY(norm(sub(tg, mul(up, 0.3))), [1, 0, 0]);
@@ -182,7 +182,7 @@ export default function juggernaut(opt = {}) {
   // riveted plates on the shoulders and flanks: domed iron plates pressed onto the hide, a dark forged rim and a
   // rivet ring, all in their own part (a conforming |dist| shell shredded under decimation)
   const bolted = new Part('bolted', { smooth: 8, share: 1.0, share1: 0.5 });
-  const padM = mat(0x3a3c44, { id: 'iron', r: 0.42, m: 0.7, wear: 1.8, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.45) }); // a shade above the ridge plates, with a brass rim
+  const padM = mat(opt.hero ? 0x2e3036 : 0x1e1f24, { id: 'iron', r: 0.42, m: 0.7, wear: opt.hero ? 1.5 : 0.9, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.45) }); // a shade above the ridge plates, with a brass rim
   const boltPlate = (c0, dir, a, b, roll, bone) => {
     const d = norm(dir), c = add(onSkin(c0, d), mul(d, -0.03));
     const R = frameY(d, [Math.cos(roll), 0, Math.sin(roll)]);
@@ -195,7 +195,8 @@ export default function juggernaut(opt = {}) {
     }
     return out;
   };
-  bolted.pair((s, sd) => boltPlate(mx([0.45, 2.45, 0.2], s), mx([0.45, 1, 0.1], s), 0.4, 0.31, 0.3 * s, `clavicle_${sd}`)); // shoulder
+  bolted.pair((s, sd) => boltPlate(mx([0.45, 2.45, 0.2], s), mx([0.45, 1, 0.1], s), 0.46, 0.4, 0.3 * s, `clavicle_${sd}`)); // shoulder
+  bolted.pair((s, sd) => boltPlate(mx([0.92, 2.34, 0.3], s), mx([0.25, 1, 0], s), 0.34, 0.33, 0, `upperarm_${sd}`)); // upper arm: the mantle runs on down the arm
   bolted.pair((s) => boltPlate(mx([0.3, 2.05, 0.0], s), mx([1, 0.15, 0.05], s), 0.32, 0.25, 0, 'spine_02')); // flank
   // bracers: faceted iron cuffs with banding, on the lower forearm
   plates.pair((s, sd) => {
