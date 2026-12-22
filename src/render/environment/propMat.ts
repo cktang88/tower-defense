@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
+import { placed } from '../instances';
 import { surf, triplanar, MEAN, type SetId } from './surfaces';
 
 export interface PropMatOpts {
@@ -14,7 +15,7 @@ export interface PropMatOpts {
   grain?: number; // stone grain/bump strength
   rough?: number;
   side?: THREE.Side;
-  instanced?: boolean; // per-instance brightness jitter
+  instanced?: boolean; // drawn as a ScatterMesh
   emberCracks?: boolean; // aEmissive shows only inside thin world-space fissures (obsidian, charred wood)
   metal?: number;
   /** photoscanned surface (triplanar, world space) instead of procedural grain; vertex colour = baked AO */
@@ -82,5 +83,5 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     m.positionNode = p.add(vec3(wx, 0, wz).mul(sw.mul(sw)).mul(o.sway));
   }
   void max;
-  return m;
+  return o.instanced ? placed(m) : m;
 }

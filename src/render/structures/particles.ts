@@ -82,7 +82,8 @@ export class SpritePool {
       m.opacityNode = ca.w.mul(soft);
     }
     this.sprite = new THREE.Sprite(m);
-    this.sprite.count = n;
+    this.sprite.count = n; // never under 2: three gives those another shader
+    this.sprite.visible = false; // nothing yet
     this.sprite.frustumCulled = false;
     this.sprite.renderOrder = additive ? 10 : 9;
   }
@@ -95,7 +96,7 @@ export class SpritePool {
     this.vel[i4] = vx; this.vel[i4 + 1] = vy; this.vel[i4 + 2] = vz; this.vel[i4 + 3] = grow;
     this.base[i4] = color.r; this.base[i4 + 1] = color.g; this.base[i4 + 2] = color.b; this.base[i4 + 3] = size;
     this.life[i * 2] = 0; this.life[i * 2 + 1] = life;
-    this.live = Math.max(this.live, this.n);
+    this.live = this.n; this.sprite.visible = true;
   }
 
   /** Persistent mode: write sprite i directly (no simulation). Call `commit(n)` after writing 0..n-1. */
@@ -105,13 +106,15 @@ export class SpritePool {
     this.col[i4] = c.r; this.col[i4 + 1] = c.g; this.col[i4 + 2] = c.b; this.col[i4 + 3] = a;
   }
   commit(n: number) {
-    for (let i = n; i < this.n; i++) { this.pos[i * 4 + 3] = 0; this.col[i * 4 + 3] = 0; }
+    for (let i = n; i < 2; i++) this.pos[i * 4 + 3] = this.col[i * 4 + 3] = 0;
+    this.sprite.count = Math.max(2, n); this.sprite.visible = n > 0;
     this.posAttr.needsUpdate = true;
     this.colAttr.needsUpdate = true;
   }
 
   update(dt: number) {
     if (!this.live) return;
+    let alive = 0;
     const drag = Math.pow(this.drag, dt * 10);
     for (let i = 0; i < this.n; i++) {
       const i4 = i * 4;
@@ -124,7 +127,7 @@ export class SpritePool {
         this.col[i4 + 3] = 0;
         continue;
       }
-      this.life[i * 2] = age;
+      this.life[i * 2] = age; alive++;
       const t = age / ml;
       this.vel[i4] *= drag; this.vel[i4 + 2] *= drag;
       this.vel[i4 + 1] = this.vel[i4 + 1] * drag - this.gravity * dt;
@@ -136,6 +139,7 @@ export class SpritePool {
       this.col[i4] = this.base[i4]; this.col[i4 + 1] = this.base[i4 + 1]; this.col[i4 + 2] = this.base[i4 + 2];
       this.col[i4 + 3] = a;
     }
+    if (!alive) { this.live = 0; this.sprite.visible = false; return; }
     this.posAttr.needsUpdate = true;
     this.colAttr.needsUpdate = true;
   }

@@ -6,6 +6,8 @@ import * as THREE from 'three/webgpu';
 import { generateMap, type BiomeId } from '../src/sim/map';
 import { computeLayout } from '../src/render/environment/layout';
 import { BIOMES } from '../src/render/environment/biomes';
+import { shownOf, type Scattered } from '../src/render/environment/cull';
+import type { ScatterMesh } from '../src/render/instances';
 import { buildProps } from '../src/render/environment/props';
 
 const PITCH = 0.98; // gameplay camera pitch (src/main.ts)
@@ -20,10 +22,10 @@ export function roadIntrusions(seed: number, biome: BiomeId) {
   const bad: { family: string; x: number; z: number; h: number; d: number }[] = [];
   const m4 = new THREE.Matrix4(), box = new THREE.Box3(), cot = 1 / Math.tan(PITCH);
   for (const o of props.objects) {
-    const mesh = o as THREE.InstancedMesh;
-    if (!mesh.isInstancedMesh || EXEMPT.test(mesh.name)) continue;
+    const mesh = o as Scattered;
+    if (!((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as ScatterMesh).isScatter) || EXEMPT.test(mesh.name)) continue;
     mesh.geometry.computeBoundingBox();
-    for (let i = 0; i < mesh.count; i++) {
+    for (let i = 0; i < shownOf(mesh); i++) {
       mesh.getMatrixAt(i, m4);
       if (m4.elements[0] === 0 && m4.elements[5] === 0) continue; // cleared instance
       box.copy(mesh.geometry.boundingBox!).applyMatrix4(m4);

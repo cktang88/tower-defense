@@ -12,8 +12,8 @@ import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
 import type { BiomeStyle } from './biomes';
-import { SceneryCull } from './cull';
-import { roomFor, roomy } from '../instances';
+import { SceneryCull, setShape, shapeOf, type Scattered } from './cull';
+import { ScatterMesh, roomFor, roomy } from '../instances';
 import { propMaterial } from './propMat';
 import { rockShapes, rockShapesNow, type RockShapes } from './models';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -45,7 +45,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const objects: THREE.Object3D[] = [];
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
-  const registry: { mesh: THREE.InstancedMesh; list: Inst[] }[] = [];
+  const cull = new SceneryCull();
+  const registry: { mesh: Scattered; list: Inst[] }[] = [];
 
   const matStone = propMaterial(S, { grain: 1, instanced: true });
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
@@ -99,10 +100,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const addFamily = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], cast = true) => {
     list = clearOfRoad(name, geo, list);
     if (!list.length) { geo.dispose(); return; }
-    const mesh = roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length);
+    const mesh: Scattered = name === 'grass' ? roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length) : new ScatterMesh(geo, mat, list.length);
     mesh.name = name;
     // every one a little lighter or darker (by its own number, so it keeps its shade when others are culled)
-    if (name !== 'grass') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3).map((_, i) => { const h = Math.sin((Math.floor(i / 3) + 13.7) * 12.9898) * 43758.5453; return 0.87 + 0.25 * (h - Math.floor(h)); }), 3);
+    if (mesh instanceof ScatterMesh) (mesh.tints.array as Float32Array).set(new Float32Array(list.length * 3).map((_, i) => { const h = Math.sin((Math.floor(i / 3) + 13.7) * 12.9898) * 43758.5453; return 0.87 + 0.25 * (h - Math.floor(h)); }));
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     list.forEach((p, i) => {
       e.set(p.tilt ?? 0, p.ry, (p.tilt ?? 0) * 0.6, 'YXZ');
@@ -111,7 +112,6 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       mesh.setMatrixAt(i, m4);
     });
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
     mesh.castShadow = cast && shadows;
     mesh.receiveShadow = true;
     objects.push(mesh);
@@ -306,11 +306,12 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       if (disposed || !sh.size) return;
       const g = build(sh);
       if (!g) return;
-      const old = mesh.geometry;
-      mesh.geometry = g;
+      const old = shapeOf(mesh);
+      setShape(mesh, g);
+      cull.reshape(mesh, g);
+      if (mesh instanceof ScatterMesh) mesh.forget(old);
       geos.push(g);
       old.dispose();
-      mesh.computeBoundingSphere();
     };
     const now = rockShapesNow();
     if (now) use(now); else void rockShapes().then(use);
@@ -401,7 +402,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     yield;
     const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);
     if (mesh) {
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
+      (mesh as THREE.InstancedMesh).instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
       mesh.receiveShadow = true;
     }
   }
@@ -511,9 +512,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  const cull = new SceneryCull();
   for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass' }); yield; }
-  const whole = new Map<THREE.InstancedMesh, Float32Array>();
+  const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
     clearArea(x, z, r) {
@@ -535,6 +535,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     dispose() {
       disposed = true;
       cull.dispose();
+      for (const { mesh } of registry) if (mesh instanceof ScatterMesh) mesh.free();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const l of lights) l.dispose();

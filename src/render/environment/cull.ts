@@ -2,12 +2,21 @@
 // view are in it. Zoomed out, families switch to a coarse shape and grass thins out, so the land costs about the same at any
 // zoom. The set is only rebuilt when the camera has moved a couple of metres; a margin covers the way there and long shadows.
 import * as THREE from 'three/webgpu';
+import { ScatterMesh } from '../instances';
+
+/** what can be culled: three's own, or ours that share a shader */
+export type Scattered = THREE.InstancedMesh | ScatterMesh;
+const own = (m: Scattered): m is ScatterMesh => (m as ScatterMesh).isScatter === true;
+export const shapeOf = (m: Scattered): THREE.BufferGeometry => own(m) ? m.shape : m.geometry;
+export const shownOf = (m: Scattered): number => own(m) ? m.shown : m.count;
+export const tintsOf = (m: Scattered): THREE.InstancedBufferAttribute | null => own(m) ? m.tints : m.instanceColor;
+export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (own(m)) m.show(g); else m.geometry = g; };
 
 /** beyond this distance to the ground the coarse shapes are used (metres) */
 const FAR = 88;
 const MARGIN = 9;
 
-interface Family { mesh: THREE.InstancedMesh; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean }
+interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
@@ -50,17 +59,26 @@ export class SceneryCull {
   /** instances drawn / known (stats) */
   readonly count = { drawn: 0, all: 0 };
 
-  add(mesh: THREE.InstancedMesh, o: { thin?: boolean } = {}): void {
-    mesh.geometry.computeBoundingSphere();
-    const s = mesh.geometry.boundingSphere!, tris = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+  add(mesh: Scattered, o: { thin?: boolean } = {}): void {
+    const n = shownOf(mesh);
     this.fam.push({
-      mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, mesh.count * 16), colour: mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice(0, mesh.count * 3) : null,
-      r: s.center.length() + s.radius, near: mesh.geometry, far: tris > 150 && tris * mesh.count > 12000 ? coarse(mesh.geometry) : null, thin: !!o.thin,
+      mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
+      ...this.shapes(shapeOf(mesh), n), thin: !!o.thin,
     });
     mesh.frustumCulled = false; // its instances are
   }
+  private shapes(g: THREE.BufferGeometry, n: number): Pick<Family, 'r' | 'near' | 'far'> {
+    g.computeBoundingSphere();
+    const s = g.boundingSphere!, tris = (g.index?.count ?? g.attributes.position.count) / 3;
+    return { r: s.center.length() + s.radius, near: g, far: tris > 150 && tris * n > 12000 ? coarse(g) : null };
+  }
+  /** a family got its real shape after it was added (rocks that were still downloading) */
+  reshape(mesh: Scattered, g: THREE.BufferGeometry): void {
+    const f = this.fam.find((q) => q.mesh === mesh);
+    if (f) { f.far?.dispose(); Object.assign(f, this.shapes(g, f.matrix.length / 16)); this.dirty = true; }
+  }
   /** a family's matrices, to edit (clearArea, regrow); call touch() after */
-  matrices(mesh: THREE.InstancedMesh): Float32Array | null { return this.fam.find((f) => f.mesh === mesh)?.matrix ?? null; }
+  matrices(mesh: Scattered): Float32Array | null { return this.fam.find((f) => f.mesh === mesh)?.matrix ?? null; }
   touch(): void { this.dirty = true; }
 
   update(cam: THREE.Camera): void {
@@ -78,8 +96,8 @@ export class SceneryCull {
     this.count.drawn = this.count.all = 0;
     for (const f of this.fam) {
       const g = far && f.far ? f.far : f.near;
-      if (f.mesh.geometry !== g) f.mesh.geometry = g;
-      const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? f.mesh.instanceColor!.array as Float32Array : null, n = M.length / 16;
+      if (shapeOf(f.mesh) !== g) setShape(f.mesh, g);
+      const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? tintsOf(f.mesh)!.array as Float32Array : null, n = M.length / 16;
       let k = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 16, s = Math.max(Math.abs(M[o]) + Math.abs(M[o + 1]) + Math.abs(M[o + 2]), Math.abs(M[o + 5]));
@@ -91,9 +109,10 @@ export class SceneryCull {
         k++;
       }
       this.count.drawn += k; this.count.all += n;
-      f.mesh.count = k; f.mesh.visible = k > 0;
-      for (const [a, w] of [[f.mesh.instanceMatrix, 16], [f.mesh.instanceColor, 3]] as const) if (a && k) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
+      if (own(f.mesh)) f.mesh.shown = k; else f.mesh.count = k;
+      f.mesh.visible = k > 0;
+      for (const [a, w] of [[f.mesh.instanceMatrix, 16], [tintsOf(f.mesh), 3]] as const) if (a && k) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
     }
   }
-  dispose(): void { for (const f of this.fam) { f.mesh.geometry = f.near; f.far?.dispose(); } }
+  dispose(): void { for (const f of this.fam) { setShape(f.mesh, f.near); f.far?.dispose(); } }
 }
