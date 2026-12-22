@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verdict, usable, nextAddress } from '../src/render/health';
+import { afterLoss, verdict, usable, nextAddress } from '../src/render/health';
 
 const at = (o: object = {}) => ({ step: 0, plain: false, failed: 1, ...o });
 test('a refused ground shader brings in the plain ground first, then the older graphics path, then a message', () => {
@@ -29,4 +29,12 @@ test('without storage the address carries the step, so every reload goes further
   assert.equal(one, 'https://x.y/g/?seed=3&safe=1&plainground=1');
   assert.equal(two, 'https://x.y/g/?seed=3&safe=2&plainground=1');
   assert.equal(nextAddress(two, 2, true, true), 'https://x.y/g/?seed=3');
+});
+
+test('a lost graphics card: WebGPU steps down at once, WebGL2 only the second time', () => {
+  assert.equal(afterLoss({ webgl: false, drawn: false, again: false }), 'step');
+  assert.equal(afterLoss({ webgl: false, drawn: true, again: false }), 'today');
+  assert.equal(afterLoss({ webgl: false, drawn: true, again: true }), 'step');
+  assert.equal(afterLoss({ webgl: true, drawn: true, again: false }), 'reload');
+  assert.equal(afterLoss({ webgl: true, drawn: false, again: true }), 'step');
 });

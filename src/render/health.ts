@@ -12,7 +12,7 @@ import { flags } from '../flags';
 
 type R = any; // renderer internals (three 0.186)
 export interface Memory { step: number; plain: boolean; build: string; ua: string; why: string; since: number }
-const KEY = 'foundry-graphics', LOST = 'foundry-lost', WEEK = 7 * 864e5;
+const KEY = 'foundry-graphics', LOST = 'foundry-lost', TOLD = 'foundry-switched', DAY = 864e5, WEEK = 7 * DAY;
 /** false: what is seen in the picture is only reported, until it has been checked on real machines */
 const ACT_ON_LOOKS: boolean = false;
 const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -58,6 +58,13 @@ export function verdict(label: string, s: { step: number; plain: boolean; failed
   return s.failed >= 4 ? worse : 'note';
 }
 
+/** What to do when the graphics card is gone. WebGPU goes straight to WebGL2: for a week if it never drew a picture, for a day if
+ *  it did (a driver restart, a laptop asleep). WebGL2 gets one more try before its lowest setting. */
+export function afterLoss(s: { webgl: boolean; drawn: boolean; again: boolean }): 'reload' | 'step' | 'today' {
+  if (s.webgl) return s.again ? 'step' : 'reload';
+  return s.drawn && !s.again ? 'today' : 'step';
+}
+
 class Health {
   /** everything that went wrong, oldest first */
   readonly problems: string[] = [];
@@ -74,6 +81,7 @@ class Health {
   /** the material being compiled (WebGL2 names none in its errors) */
   private current = '';
   private leaving = false;
+  private lost = false; private away = false; private drawn = false;
   private looks = 0; private at = 0;
 
   get webgl(): boolean { return mem.step >= 1; }
@@ -96,15 +104,20 @@ class Health {
     const fallback = r._getFallback as ((e: unknown) => unknown) | null;
     if (fallback) r._getFallback = (e: unknown) => { this.note(`WebGPU did not start: ${(e as Error)?.message ?? e}`); return fallback(e); };
     renderer.onDeviceLost = (info) => {
-      (renderer as R)._isDeviceLost = true;
+      if (this.lost) return;
+      this.lost = true; (renderer as R)._isDeviceLost = true;
       this.note(`The graphics card connection was lost: ${info.message} ${info.reason ?? ''}`);
       // a browser may take the card away from a tab nobody looks at: that is no failure, start again when it is looked at
-      if (document.hidden) { document.addEventListener('visibilitychange', () => this.reload(), { once: true }); return; }
-      // once is an accident (driver restart, laptop asleep): same again. Twice in ten minutes is not
-      let last = Date.now();
-      try { last = Number(sessionStorage.getItem(LOST)) || 0; sessionStorage.setItem(LOST, String(Date.now())); } catch { /* can't count: treat it as the second time */ }
-      if (Date.now() - last < 6e5) this.stepDown('the graphics card connection was lost twice'); else this.reload();
+      if (document.hidden || this.away) { const back = (): void => { if (!document.hidden) this.reload(); }; document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); return; }
+      let last = 0, now = Date.now();
+      try { last = Number(sessionStorage.getItem(LOST)) || 0; sessionStorage.setItem(LOST, String(now)); } catch { last = now; /* can't count: treat it as the second time */ }
+      switch (afterLoss({ webgl: this.onWebgl, drawn: this.drawn, again: now - last < 6e5 })) {
+        case 'reload': this.reload(); break;
+        case 'step': this.stepDown('the graphics card connection was lost'); break;
+        case 'today': this.stepDown('the graphics card connection was lost in play', DAY); break;
+      }
     };
+    addEventListener('pagehide', () => { this.away = true; }); addEventListener('pageshow', () => { this.away = false; });
     addEventListener('error', (e) => this.note(`Script error: ${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
     addEventListener('unhandledrejection', (e) => this.note(`Unhandled: ${(e.reason as Error)?.message ?? e.reason}`));
   }
@@ -123,6 +136,9 @@ class Health {
         `Extensions: ${['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile', 'OES_draw_buffers_indexed'].map((e) => `${e.replace(/^[A-Z]+_/, '')} ${gl.getSupportedExtensions()?.includes(e) ? 'yes' : 'NO'}`).join(', ')}`,
       ];
     } else {
+      // when the browser's graphics process dies it says "destroyed", as if we had asked for it, and three takes that for a goodbye.
+      // We never destroy the device ourselves, so every loss counts
+      (b.device.lost as Promise<{ reason: string; message: string }>).then((i) => { if (i.reason === 'destroyed') renderer.onDeviceLost({ api: 'WebGPU', message: i.message, reason: i.reason, originalEvent: i } as R); });
       const d = b.device as R, i = (d as R).adapterInfo ?? {}, L = d.limits as R;
       this.facts = [
         `WebGPU on ${[i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'an unnamed card'}${b.compatibilityMode ? ' (compatibility mode)' : ''}, canvas ${(navigator as R).gpu?.getPreferredCanvasFormat?.()}`,
@@ -153,11 +169,13 @@ class Health {
     }
   }
 
-  private stepDown(why: string): void {
+  /** `for how long` a step is remembered: a week, or a day after an accident in play */
+  private stepDown(why: string, keepFor = WEEK): void {
     if (this.leaving) return;
     if (mem.step >= 2) { this.tell('Your browser could not draw this world'); return; }
     if (flags.bench) return; // the speed test is never interrupted: it reports what went wrong instead
-    mem.step = Math.max(mem.step, this.onWebgl ? 1 : 0) + 1; mem.why = why.slice(0, 300); mem.since = Date.now(); mem.plain = false; // the other path may well draw the full ground
+    mem.step = Math.max(mem.step, this.onWebgl ? 1 : 0) + 1; mem.why = why.slice(0, 300); mem.since = Date.now() - (WEEK - keepFor); mem.plain = false; // the other path may well draw the full ground
+    try { sessionStorage.setItem(TOLD, '1'); } catch { /* it will go without a word */ }
     this.reload();
   }
   private reload(): void {
@@ -170,9 +188,18 @@ class Health {
 
   /** once a frame, straight after drawing: a few looks at the picture in the first seconds of a world */
   frame(engine: Engine): void {
+    if (!this.drawn) { this.drawn = true; this.explain(); }
     if (this.looks >= 3 || ++this.at < [8, 90, 400][this.looks]) return;
     this.looks++;
     void this.look(engine).catch((e) => { this.seen = `could not look: ${(e as Error)?.message ?? e}`; });
+  }
+  /** after a step down, once the game is on screen again: one line about what happened, gone after ten seconds */
+  private explain(): void {
+    try { if (!sessionStorage.getItem(TOLD)) return; sessionStorage.removeItem(TOLD); } catch { return; }
+    const el = document.createElement('div'); el.id = 'redrawn'; el.setAttribute('role', 'status');
+    el.textContent = 'The graphics stopped working, so the game now draws in a simpler way. Your last save is safe.';
+    el.style.cssText = 'position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:290;max-width:min(34em,90vw);padding:12px 20px;background:#14100df2;color:#f2e3c0;border:2px solid #a8916a;border-radius:8px;font:18px/1.4 Georgia,serif;text-align:center;pointer-events:none';
+    document.body.appendChild(el); setTimeout(() => el.remove(), 10000);
   }
   /** a new world: look again */
   again(): void { this.looks = 0; this.at = 0; }
