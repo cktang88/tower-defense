@@ -6,6 +6,8 @@ Checked on 22 December 2026. Nothing in the game has changed yet.
 
 **These choices were made without ears.** I cannot hear. Everything about sound below is measured, seen in a picture of the sound, or read in the composer's own description. Section 7 says how far the measuring can be trusted.
 
+**A second opinion** is in [section 9, The judge](#9-the-judge): A wins, Safe Haven is out, several loop points and keys below are corrected, and five passages are named that a person must hear.
+
 ## 1. What makes game music stay in the head
 
 **[src]** means read in a source during this research (links at the end of the section). **[mem]** means general knowledge of the game or of music, not checked again.
@@ -517,3 +519,176 @@ What no number here can tell: whether a tune is good, whether it moves anyone, w
 2. Write to Lennart Hassels and Josie Brechner: is the music registered in Content ID, may the files sit in a public repository, are there loops or separate tracks?
 3. Optional: ask Steven O'Brien which licence holds, and Kevin MacLeod to clear the game.
 4. Only then build it in, with the credit lines in the README and in the game.
+
+## 9. The judge
+
+Second opinion of 22 December 2026, asked to knock tracks out. **I cannot hear either.** Everything here is notes taken down by a program, pictures of the sound, loudness curves, and the authors' pages. Scores are judgements from that, not reports of listening.
+
+**Verdict in four lines**
+
+- **A wins (Hassels), but not as proposed.** Its tunes are narrower and easier to sing, its tracks lie closer together in sound, and its loops last longer. B has the better boss fight, the better late wave and the clearer licence.
+- **Out of A: Safe Haven** as victory music. Its last 45 seconds are in G minor, not in G major. Out of two of its three jobs: Ancestries & Origins.
+- **The title's tune starts at 0:15.5, not at once.** Before that there are only drums. Our own five notes belong there.
+- **Weakest moments of A:** victory (no triumphant track in the set) and the heavy wave (The Broken has no tune that returns clearly and would be played about six times a run).
+
+### 9.1 The method, and how far to trust it
+
+Basic Pitch lists the notes, then a search takes the strongest smooth line above A2. A second search looks for figures of 5 and 7 notes that return with the same steps (one may be off) and the same rhythm. I first ran both on nine recordings of tunes whose notes are known.
+
+| Test | Result |
+|---|---|
+| Are the known notes in the line? Grieg (Morning, Mountain King twice), Mozart 40 and Figaro, Smetana's Moldau, Mendelssohn's Hebrides, Bach's Toccata, Beethoven's Eroica | On average **82% of the theme's steps in the right order; shuffled notes give 53%**. All of it for Morning, the Moldau and the Hebrides; only 56% for Figaro |
+| Does the most repeated figure turn out to be the theme? | **Clearly in 2 of 9** (Morning, Moldau), partly in the Mountain King, not in the others. So "no tune found" proves little |
+| Does chance make returning figures? | Hardly: the same notes shuffled gave 1, rarely 2 repeats. A 7-note figure that returns 4 times is real |
+| Major or minor third over a given root | Right in **7 of 7** pieces |
+| Picture check | I laid the line over the spectrum for 16 passages: good for Musica Immortalium, Betrayal, Ancestries, Monolith, False Overseer, Inside the Tower. Poor for The Broken and the end of Safe Haven, where the sound is a dense wall |
+
+The settings were tuned on those same nine recordings, so 82% is a little flattering. Octaves are often wrong, note names mostly right. For MacLeod I read only the first 130 seconds.
+
+### 9.2 What the notes say
+
+"Returns" counts the best figure. "Range" is the span of the middle 90% of the line, in semitones; people sing about 18 to 20 comfortably.
+
+| Track | Main figure | Returns | Range | Judgement from the notes |
+|---|---|---|---|---|
+| **A** Musica Immortalium | A G A C A, longer: E C D A G A C | 11 (long form 5) | 19 | The best tune in either set for a title: five notes within a fourth, answered lower down, varied after 3:10 |
+| Ancestries & Origins | Bb A D, Bb A D, G | 3 (5 notes: 4) | 19 | Slow, held notes. The Bb to A sigh is the same as in our coded music |
+| Ancient Monolith | F# A C# Eb E | 3 to 4 | 21 | A line that climbs one step a second over soft plucking, until drums enter at 0:52 |
+| Betrayal | A Bb C# E, one note every 1.8 s | 4 in the first 36 s, then rarely | 19 | Not a tune but a threat that climbs. **Our coded `RISE` is A Bb C# D** |
+| Caravan | Bb A Bb G E | 4 | 13 | A small ornament and a lot of rhythm. G minor or B flat rather than D minor |
+| False Overseer | D C B G A B C | 4 | 23 | The most singable of all fight tracks: half its steps are neighbours |
+| New Beginnings | F E D A C Bb A | 4 | 18 | A real tune, in D minor. Only 1:00 to 1:15 and from 1:40 on is it D major |
+| The Iron Vow | C F F C C# Bb F# (octaves unsure) | 4 | 27 | The bass figure G D F C Eb comes 10 times: a slow procession |
+| The Broken | D C G A Bb | 4, unsure | 22 | Mostly a wall of sound swaying between two notes |
+| These Forlorn Lands | C G D F# F | 3 | 19 | Accompaniment rather than tune |
+| The Ragged Coast | none that convinces | 3 | 29 | Wanders |
+| Safe Haven | none | 2 | 24 | Long chords, then a wall |
+| **B** Inside the Tower | Ab Bb B C# Eb, running up | 10, in the bass 26 | 32 | The strongest hook of B, stepwise and fast. After ten rounds also the most tiring |
+| Dark Sanctum | bass Bb C# Eb F# | 14 | 26 | From 0:54 to 1:19 the riff stands alone, then a gap, then everything returns at 1:21. The best built boss track of all |
+| Ice Cave | Eb Ab B F# Eb Ab B | 4 to 6 | 33 | Clear, cold, regular |
+| The Final Road | A E B C A E B | 4 | 20 | A broken chord that runs on and on |
+| Village Dreaming | B C B D C# C B | 3 | 17 | Tune in a music-box register: 86% of its energy above 900 Hz |
+| Battle! | none in the melody; bass Ab Eb rocks 8 times | 1 to 2 | 31 | Many ideas, none comes back |
+| Castle Theme | D C B B G | 2 | 30 | "Clear tune" is not borne out. Five seconds of near silence, then chords, drums at 0:31 |
+| The Great Forest, Windy Bluffs, Shrine | none convincing | 1 to 3 | 16 to 22 | Colour, not tune |
+| Miniboss Fight, Pyramid Level, Factory Time, We Can Do It!, Plateau at Night, Winter Village, Witch's Hut | short figures | 2 to 6 | 19 to 34 | Wide leaps, busy. Part of that may be the program jumping between voices |
+
+Middle value of the set: range 20 semitones in A and 26 in B; leaps of more than a fifth 28% in A and 41% in B. **A is easier to hum.** How much of the line returns exactly is the same in both, about a quarter to a third.
+
+Strongest outsider: MacLeod's **Angevin** (B C D A G, 6 times, range 13, 70% of the line returns) beats every tune in A and B on paper. It stays out because of Content ID. The Escalation, Drums of the Deep, Clash Defiant and Mountain Emperor gave almost no tune at all, so they are no loss.
+
+**One score or a pile of tracks?** Tracks within A share no more five-note figures than A shares with B: there is **no common theme in either set**. In sound, the tracks of A lie closer together (mean distance 23 against 30). Village Dreaming and Witch's Hut are the farthest apart of all.
+
+### 9.3 Corrections to the sections above
+
+- **Musica Immortalium** does not name the game in five seconds. 0:00 to 0:15 is drums.
+- **Safe Haven** ends in minor (share of the minor third 0.8 in the last 45 seconds). **New Beginnings** is mostly D minor.
+- **Loop points.** I searched again for places where six seconds of sound match, not only the harmony:
+
+| Track | Loop from and to | Match (1 = same) | Section 4 said |
+|---|---|---|---|
+| Ancestries & Origins | 0:40.0 to 1:23.1 | 0.99 | 0:35 to 1:19 |
+| The Iron Vow | 0:05.7 to 2:12.8 | 1.00 | 0:13 to 2:10, where the sound does not match (0.03) |
+| Ancient Monolith | 0:13.6 to 2:16.7 | 0.95 | "no good seam" |
+| Musica Immortalium | 0:41.5 to 1:39.8 | 0.95 | "no good seam" |
+| Caravan | 0:59.3 to 3:10.2, or 2:18.7 to 4:40.6 | 0.94 | 0:33 to 3:06, where the match is only 0.26 |
+| The Broken | 0:53.8 to 2:16.1 | 0.77 | 0:52 to 2:14 (0.72 if moved by 0.3 s) |
+| Ragged Coast, Betrayal, New Beginnings | 0:47.1 to 1:39.5; 0:55.2 to 1:53.4; 0:36.9 to 1:27.0 | 0.65 to 0.72 | crossfade these |
+| These Forlorn Lands, False Overseer | none | 0.4 to 0.5 | play to the end, then change track |
+
+- **B's own loop files** are gapless, but in 12 of 15 the jump in sound at the seam is larger than nearly every ordinary change inside the track, because a full ending meets a soft opening. That is heard as a restart. Loop back to a later bar, or crossfade.
+- **We Can Do It!** and **Title Theme** are faulty files: the whole wave sits off centre (by 0.18 and 0.35 of full scale). That costs loudness and clicks at every start and stop. A 20 Hz high-pass repairs it.
+- **The Warlord is not only the last boss.** He comes in wave 7, the Juggernaut in wave 14, two Warlords in wave 21. If wave 7 gets everything, wave 21 has nothing left.
+
+### 9.4 A run on paper
+
+Assumed: 75 minutes; 18 ordinary waves of about 2 minutes (a wave arrives over 29 to 104 seconds, goblins need about 55 seconds for the road, ogres over two minutes); three boss waves of about 3 minutes; the rest building, about 10 minutes per land (5 to 15 in runs of 60 to 90 minutes). Rule of thumb from section 1: twice is fine, 3 to 5 times is tiring, more than 5 repels.
+
+| Moment | A as proposed: rounds per run | B as proposed | Where it tires |
+|---|---|---|---|
+| Building, Barrows | 1.6 | 2.7 | not in one run |
+| Building, Frost | **4.8** (Ancestries alone) | 4.1 | A: second half of act 2, and it is also the card and Codex music. With The Iron Vow added: 2.0 |
+| Building, canyon | 2.0 | **5.3** | B: middle of act 3 |
+| Waves, light | 4.5 | **9.6** | B: act 2. A: act 3 |
+| Waves, heavy | **5.6** | 3.8 | A: about wave 15, after some 45 minutes |
+| Boss | 2.7 | 2.2 | no |
+
+The larger danger is not in the table. **If the track starts afresh with each wave, the player hears its first two minutes eighteen times and never the rest.** Each track must go on where it stopped. That costs one stored number per track and does more against fatigue than any other pick.
+
+The second remedy is free as well: **let our own coded wave music carry the first six waves** and bring in the recordings from wave 8. Then light and heavy wave tracks are down to about four rounds each, and the first recorded fight music is the Warlord's in wave 7. The calm part of Ancient Monolith lasts only 50 seconds, so in the Barrows it must take turns with the two others and never loop alone.
+
+### 9.5 Attacks
+
+- **Under the guns.** Cannon and meteor live at 40 to 120 Hz. Caravan, Monolith, Musica Immortalium, Betrayal and False Overseer have 36 to 45% of their energy below 120 Hz, and that gets muddy with the cannon. Lower that band by about 6 dB during waves. Above 900 Hz A has only 2 to 10% and leaves room for bolts and sparks; Inside the Tower (21%), Miniboss (23%) and The Final Road (31%) do not.
+- **Too sad.** Nearly every track of A is mostly in minor. For the Barrows and the Frost that is right. It is the reason why victory has no music.
+- **Too loud.** The Broken, Betrayal and Safe Haven stay within a few dB from start to end. What is always loud is not felt as loud. The Iron Vow (16 dB between quiet and loud) and Ancient Monolith (12 dB) show how it can be done.
+- **In the wrong key.** Ancient Monolith is in C sharp minor, one semitone below our coded D: the ugliest distance for a stinger. Play it at 1.0595 times its speed and it sits in D minor, 6% faster.
+- **Too generic.** The Broken and The Ragged Coast could belong to any fantasy game. So could Safe Haven.
+- **Too bright (B).** The Great Forest, Windy Bluffs, Winter Village and Village Dreaming are clear major. Together with the dark models they would read as another, friendlier game.
+
+### 9.6 Against the games people remember
+
+| Game | What is published | Where our best set falls short | Cheap answer |
+|---|---|---|---|
+| Hades | Drums, bass and "everything else" are separate; the drums stop when the fight ends; bosses move on to the rocking section; an ending tag closes the fight; four tracks for the first land, three for each of the next two; a handful of notes returns through the whole score ([Korb](https://gameplay.co/hades-game-music-sound-design-darren-korb-supergiant-games/)) | We have finished mixes, no separate parts, 1 to 2 tracks per land and no shared notes | Drums from our own code over the calm parts; resume, never restart; shared notes from our own code |
+| Warcraft II | Four pieces per side of 2:05 to 3:02, victory and defeat of 17 to 28 seconds; the same tunes were still being used in later Blizzard games ([wiki](https://warcraft.wiki.gg/wiki/Warcraft_II_MIDI_files)) | Same lengths as ours: two minutes are enough if the tune is strong. Ours are less strong, and we lack the short endings | Endings of about 20 seconds |
+| Diablo | "It only took three notes from a guitar before the audience at Blizzcon 2008 knew" ([RPGFan](https://www.rpgfan.com/music-review/the-music-of-diablo-1996-2011-diablo-15-year-anniversary/)) | No three notes are ours yet | See below |
+| Darkest Dungeon | The composer's stems are mixed again so that they sit under the play (seen only as a search extract of his interview; the page did not open) | Our tracks are mastered to the ceiling | Turn them down, cut the bass during waves |
+| Kingdom Rush | I found no published account of how its music follows the waves | Nothing proven here | None |
+
+**What would close most of the gap, in this order:**
+
+1. **A Foundry motif: A Bb C# D.** It is already in `src/audio.ts` as the first four notes of `RISE`, and Betrayal climbs over A Bb C# as well. Play it on the coded horn or bell (a) over the drum opening of the title, 0:04 to 0:15, so that the game says its name in the first seconds and the tune then answers; (b) when a boss arrives, one voice more with each phase; (c) at victory bent into major (A B C# D) before `TRIUMPH`. It costs no file.
+2. **Resume instead of restarting**, per track.
+3. **Two seconds of silence before a boss**, then the horn. No file, no fee.
+4. **Coded drums by intensity** over the calm part of Ancient Monolith: one tune for building and for the light wave.
+5. **Stingers in the key of what is playing**, from a small table: key and tempo per file, checked by a person.
+
+### 9.7 Licences, checked on the authors' pages
+
+- **A:** all 12 track pages at the Free Music Archive carry CC BY 4.0, and the album text says it in the author's words ("released under the Creative Commons license (CC BY 4.0)"). His own site (hassels-audio.com) did not answer, so this rests on one place.
+- **B:** all 25 track pages carry CC BY 4.0, and so do both albums on her own Bandcamp page. The second album is called there "an open-source video game music album designed for independent developers and game designers to use in their projects". It could not be clearer.
+- Keep away from her *Songs from an Unmade Forest World*: a search result shows a track of it on Bandcamp as "all rights reserved".
+- Every one of the 37 pages answers "AI generated?" with "No".
+- **A public repository is allowed.** CC BY 4.0 permits copying and changing, also commercially, with name, link to the licence and a note of the changes. The credit lines in section 4 need the licence link: `https://creativecommons.org/licenses/by/4.0/`.
+- **Content ID:** no sign of it on any page of either composer. YouTube itself excludes Creative Commons music from reference files ([rule](https://support.google.com/youtube/answer/2605065)). That is a rule and not a proof: Visager is also on Spotify, and distributors sometimes register music on their own. The two e-mails of section 8 remain necessary.
+
+### 9.8 Scores
+
+| Moment | A | Score and why | B | Score and why |
+|---|---|---|---|---|
+| Title | Musica Immortalium | **7, in.** The best tune, 15 seconds late | Castle Theme | **5, out.** Slow to start, tune hardly returns |
+| Building, Barrows | Ancient Monolith 0:00 to 0:50 | **7, in** (new here). Climbing line, quiet, no drums | The Great Forest | **4, out.** Bright major, no figure that stays |
+| Building, Barrows | These Forlorn Lands | **5, in** as a change. Right colour, no tune, short | | |
+| Building, Barrows | The Ragged Coast | **4, in** only for length. Wanders and gets loud | | |
+| Building, Frost | Ancestries & Origins | **8, in.** Slow, thin, perfect loop, the sigh of our own score | Winter Village; Ice Cave | **4, out; 7, out.** 54 seconds in major; the cave is cold and clear |
+| Building, Frost | The Iron Vow, turned up | **6, in** as a partner. Swells by 16 dB, cut the middle | | |
+| Building, canyon | Caravan | **6, in.** Rhythm and heat, little tune; nobody has checked whether it is comic | Windy Bluffs | **4, out.** Friendly and five rounds a run |
+| Wave, light | Ancient Monolith from 0:52, up a semitone | **7, in.** The same tune as in building, now with drums | Pyramid Level | **5, out.** Even, ten rounds a run |
+| Wave, heavy | The Broken | **5, in for want of better.** Force without a tune | Battle!; Inside the Tower | **4, out; 7, out.** The Tower's riff is what A lacks |
+| Last enemies | the light wave without drums | **6, in** | Witch's Hut | **5, out.** 40 seconds |
+| Juggernaut | False Overseer | **7, in.** The most singable fight | Miniboss Fight | **5, out.** Busy |
+| Warlord | Betrayal with our horn | **6, in; 8 if the motif and the phases work.** Alone it does not grow | Dark Sanctum | **8, out only because B is out.** Riff alone, gap, return |
+| Cards and runes | current track, muffled | **7, in.** No restart, no repeat | Shrine | **4, out.** One minute, no figure |
+| Forge | New Beginnings | **6, in.** Folk tune, D minor, not bright | Factory Time | **5, out.** Machines, not runes |
+| Victory | Safe Haven | **3, out.** Ends in minor | We Can Do It! | **4, out.** Half minor, faulty file |
+| Victory | coded `TRIUMPH`, then New Beginnings from 1:40 | **7, in** (new here). Both in D major | | |
+| Defeat | The Iron Vow from 2:08 | **7, in.** Slow procession in G minor | The Final Road | **4, out.** Runs on, no farewell |
+| Map and lessons | New Beginnings | **5, in.** Shares its tune with the Forge | The Plateau at Night | **5, out.** Restless |
+| Codex | the map track, quietly | **6, in** instead of a third job for Ancestries | Village Dreaming | **3, out.** All treble, sweet |
+
+**Average of the moments, best pick in each: A 6.5 after these changes, B 5.0.** The lead comes from fit and fatigue, not from better boss music.
+
+**Final list: 11 files, all Hassels.** Musica Immortalium, Ancient Monolith (building and light wave), These Forlorn Lands, The Ragged Coast, Ancestries & Origins, The Iron Vow (Frost and defeat), Caravan, The Broken, False Overseer, Betrayal, New Beginnings (Forge, map, victory). If the size matters, drop The Ragged Coast first.
+
+**Still missing:** a heavy wave with a tune; a real triumph; something held back for the twin Warlords in wave 21 (all voices of the motif, coded choir, and only there); separate drum tracks, which is worth asking Hassels for. If a person finds Betrayal and The Broken dull, B is the honest fallback **as a whole set**, not track by track.
+
+### 9.9 Five things a person must listen to
+
+1. **Musica Immortalium, 0:15 to 0:45.** Stop, wait a minute: can you hum it? If not, there is no title.
+2. **Betrayal, 0:07 to 0:45.** Does the slow climb make you afraid of what is coming, or do you wait for something to happen?
+3. **Dark Sanctum (B), 0:54 to 1:40.** Is the return at 1:21 so much stronger than Betrayal that the console sound no longer bothers you? A yes reopens A against B.
+4. **The Broken, 0:52 to 1:28, twice in a row, with the noise of a wave in the game.** Do you still want to fight, or do you want to turn it down?
+5. **New Beginnings, 1:38 to 2:08, straight after winning a run.** Does it feel earned, or merely pleasant?
+
+**How much rests on measurement I trust.** Firm: licences, drums before the title's tune, major or minor, the faulty files, loudness curves, loop matches of 0.94 and more, the repeats (given the assumed lengths). Fairly firm: the figures of Musica Immortalium, Ancestries, False Overseer, New Beginnings, Betrayal, Dark Sanctum, Inside the Tower and Ice Cave. Weak: every "no tune found", all of The Broken and Safe Haven, leaps in B. Not measured at all: whether any of it is moving, comic, cheap or annoying. Those words in the scores are guesses until someone has answered the five questions.
