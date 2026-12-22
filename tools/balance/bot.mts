@@ -18,10 +18,12 @@
 // Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage torches the hill the undead would raise most from,
 // and blows any hill just before it bursts
 // Env: HP=1.3 multiplies the horde's hp, SPEED its pace, COUNT its bodies, HEAVIES its ogres, juggernauts and champions (how close to the edge was that run?).
+//      BOSS=2 doubles the health of the bosses; a boss wave's line says how far along its road the toughest enemy fell.
 //      SANDBAG=3 throws every third wave (a fifth of the lives) to keep Menace down; it should never do better.
 //      GIVE=mod:longshot unlocks parts from the start (Longshot + Lance Tip is smart's first choice once it has it).
 //      PLACE=bridge builds batteries at the bridges instead of on the best-covered ground.
 //      GOLEM=off|alone|active: without the golem, never touched, or played by hand (golem-hands.ts); default: alone.
+//      KINDS=arc/lightning,cannon/gravity,beam/arcane with smart: these towers and no others (all crowd weapons against a mix).
 //      BAN=mod:explosive takes parts away for the whole run (what does this build lean on?).
 const store: Record<string,string> = {};
 (globalThis as any).localStorage = { getItem:(k:string)=>store[k]??null, setItem:(k:string,v:string)=>{store[k]=v}, removeItem:(k:string)=>{delete store[k]} };
@@ -55,6 +57,7 @@ const spam = plan ?? (/^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g
 // DUMP=<name> keeps the save of every wave (<name>-15.json); FROM=<file> goes on from one, so a late act can be tried alone
 const { readFileSync, writeFileSync } = await import('node:fs');
 if (process.env.FROM) { const s = JSON.parse(readFileSync(process.env.FROM, 'utf8')); Object.assign(store, s.store); if (!g.loadSave()) throw new Error('that save does not load'); if (spam && s.kinds) (spam as any).kinds = s.kinds; }
+if (spam instanceof Spammer && process.env.KINDS) { spam.kinds = process.env.KINDS.split(',').map((k) => ({ d: k.split('/')[0], e: k.split('/')[1] })) as typeof spam.kinds; for (const k of spam.kinds) { g.run.unlocked.add(`delivery:${k.d}`); g.run.unlocked.add(`element:${k.e}`); } }
 if (spam instanceof Spammer) console.log('KINDS', spam.kinds.map((k) => `${k.d}/${k.e}`).join(' '));
 // candidate spots scored by path coverage
 const { DELIVERIES } = await import('../../src/sim/components');
@@ -92,12 +95,12 @@ if (process.env.PLACE === 'bridge' && g.map.bridges.length) {
 }
 /** beside a road the arrows run along: even a novice sees those (a first siege opens its roads one after another) */
 const onRoute = (s: { x: number; z: number }) => g.run.plan.lanes.some((l) => { const q = g.map.paths[l.path].pts; if (l.bodies > l.fliers) for (let k = 0; k < q.length; k += 4) if ((q[k] - s.x) ** 2 + (q[k + 1] - s.z) ** 2 < 81) return true; return false; });
-const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1);
-if (COUNT !== 1 || HEAVIES !== 1) {
+const HP = Number(process.env.HP || 1), SPEED = Number(process.env.SPEED || 1), COUNT = Number(process.env.COUNT || 1), HEAVIES = Number(process.env.HEAVIES || 1), BOSS = Number(process.env.BOSS || 1);
+if (COUNT !== 1 || HEAVIES !== 1 || BOSS !== 1) {
   const planFor = g.planFor.bind(g);
   g.planFor = (...a: Parameters<typeof planFor>) => {
     const p = planFor(...a);
-    for (const q of p.groups) if (q.kind !== 'boss') { const big = q.kind === 'ogre' || q.kind === 'juggernaut' || (q.affix & 1) !== 0, k = big ? HEAVIES : COUNT, n = Math.round(q.count * k); q.interval *= q.count / Math.max(1, n); q.count = n; }
+    for (const q of p.groups) if (q.hpMul) q.hpMul *= BOSS; else if (q.kind !== 'boss') { const big = q.kind === 'ogre' || q.kind === 'juggernaut' || (q.affix & 1) !== 0, k = big ? HEAVIES : COUNT, n = Math.round(q.count * k); q.interval *= q.count / Math.max(1, n); q.count = n; }
     p.total = p.groups.reduce((x, q) => x + q.count, 0);
     return p;
   };
@@ -171,6 +174,7 @@ while (steps++ < 5e6) {
     let t = 0;
     let sulk = !!process.env.SANDBAG && g.run.wave > 7 && g.run.wave % Number(process.env.SANDBAG) === 0 && !g.run.plan.boss;
     // tension gauge: the furthest any walker got along its road (1 = at the gate), sampled every 0.5 s
+    let bossAt = -1, bossHp = 0, bossMax = 0; // how far the boss of a boss wave got before it fell
     let reach = 0, tick = 0, arrived = 0, last = 0, who = ''; // when the last enemy had come, when the last ones began to run, and who was in it
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
@@ -187,9 +191,9 @@ while (steps++ < 5e6) {
         for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { n++; const id = ENEMY_TYPES[w.eType[i]].kind; k[id] = (k[id] ?? 0) + 1; if (w.ePath[i] >= 0) far += w.eS[i] / g.map.paths[w.ePath[i]].length; ice += Number(w.eFrozen[i] > 0); stun += Number(w.eStun[i] > 0); air += Number(w.eAir[i] > 0); chill += w.eChill[i]; still += Number(Math.hypot(w.eVx[i], w.eVz[i]) < 0.8); wall += Number(w.barricades.some((b: any) => (b.x - w.eX[i]) ** 2 + (b.z - w.eZ[i]) ** 2 < 25)); }
         if (n) console.log(`  w${g.run.wave} ${t.toFixed(0)}s n=${n} run=${w.run.toFixed(2)} along=${(far / n).toFixed(2)} still=${still} frozen=${ice} stunned=${stun} flying=${air} chill=${(chill / n).toFixed(1)} atwall=${wall} walls=${w.barricades.length} ${JSON.stringify(k)}`);
       }
-      if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); }
+      if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) { reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); if (g.run.plan.boss && w.eMaxHp[i] >= bossMax) { bossMax = w.eMaxHp[i]; bossAt = w.eS[i] / g.map.paths[w.ePath[i]].length; bossHp = w.eHp[i]; } } }
     }
-    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} reach=${reach.toFixed(2)} t=${t.toFixed(0)}s arrived=${arrived.toFixed(0)} last=${last.toFixed(0)}(${who}) kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
+    const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} ${bossMax ? `BOSS ${Math.round(bossMax)} fell at ${bossAt.toFixed(2)} (${Math.round(bossHp)} left) ` : ''}reach=${reach.toFixed(2)} t=${t.toFixed(0)}s arrived=${arrived.toFixed(0)} last=${last.toFixed(0)}(${who}) kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
     if (process.env.WHY && log.length) console.log(log.splice(0).join('\n'));
     if (t >= 900) { const w=g.world as any; log.push('TIMEOUT queue='+w.spawnQueue.length+' alive='+w.aliveCount); 
       for (let i=0;i<w.eCount;i++) if (w.eAlive[i]) log.push(`  #${i} type=${w.eType[i]} x=${w.eX[i].toFixed(1)} y=${w.eY[i].toFixed(1)} z=${w.eZ[i].toFixed(1)} hp=${w.eHp[i].toFixed(0)}/${w.eMaxHp[i].toFixed(0)} air=${w.eAir[i]} buried=${w.eBuried[i]} path=${w.ePath[i]} s=${w.eS[i].toFixed(1)} stun=${w.eStun[i].toFixed(1)} held=${w.eHeld[i].toFixed(1)} dying=${w.eDying[i]} speed=${w.eSpeed[i].toFixed(2)} vy=${w.eVy[i].toFixed(2)}`);

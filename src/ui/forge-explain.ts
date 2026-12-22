@@ -107,14 +107,14 @@ export const REACTIONS: { kw: string; els: [ElementId, ElementId]; how: string }
 ];
 const ELEMENT_LINE = Object.fromEntries(Object.entries(ELEMENT_GUIDE).map(([e, x]) => [e, { line: x.does, kws: x.kws }])) as Record<ElementId, PartLine>;
 const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
-  bolt:   { line: 'Sprays a fast stream of small bolts', kws: [] },
-  cannon: { line: 'Lobs a heavy orb that bursts on landing', kws: ['area', 'knockback'] },
-  beam:   { line: 'Holds a beam on one enemy; damage ramps up', kws: ['ramp'] },
-  arc:    { line: 'Instantly zaps an enemy and chains to 4 more', kws: ['chain'] },
-  nova:   { line: 'Pulses damage in a ring around itself', kws: ['area'] },
-  mine:   { line: 'Drops mines on the road that blow up', kws: ['area'] },
+  bolt:   { line: 'Sprays small rounds that each run through 3 enemies; armour stops most of it', kws: [] },
+  cannon: { line: 'Lobs a heavy orb that bursts in a crowd; half as strong on an enemy alone', kws: ['area', 'knockback'] },
+  beam:   { line: 'Holds a beam on one enemy; damage ramps up and starts again with the next', kws: ['ramp'] },
+  arc:    { line: 'Zaps an enemy and chains to 4 more, harder with every jump', kws: ['chain'] },
+  nova:   { line: 'Pulses damage in a ring around itself; half as strong on an enemy alone', kws: ['area'] },
+  mine:   { line: 'Drops mines on the road that blow up; half as strong on an enemy alone', kws: ['area'] },
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
-  meteor: { line: 'Drops a meteor on the biggest crowd', kws: ['area'] },
+  meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
@@ -189,9 +189,9 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% fire rate. This one −25%', kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
     case 'longshot':   return { card: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour and finishes the wounded`,
-      line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
-    case 'rail':       return { line: `Bolts become instant rails through every enemy in line, keeping ${Math.round(b.keep * 100)}% of their damage after each; ${pct(b.damage / a.damage - 1)} damage, ignores armour`, kws: ['rail'] };
-    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
+      line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses; at most ${Math.round(CROWD.giantCap * 100)}% of its own damage again), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
+    case 'rail':       return { line: `Bolts become instant rails through every enemy in line, keeping ${Math.round(b.keep * 100)}% of their damage after each; ${pct(b.damage / a.damage - 1)} damage, ignores ${Math.round(b.armorPierce * 100)}% of armour`, kws: ['rail'] };
+    case 'spinup':     return { line: `Machine gun: winds up to ×${n1(b.rate / a.rate)} fire rate on average, ${pct(b.damage / a.damage - 1)} damage, chips away up to half of armour, sprays the crowd`, kws: ['spin'], num: `×${n1(b.rate / a.rate)}` };
     case 'serrated':   return { line: 'Hits make enemies Bleed, faster while they walk', kws: ['bleed'] };
     case 'hex':        return { line: `Hits Curse: +${Math.round(100 * AFFLICT.curseAmp)}% damage taken per stack, up to +${Math.round(100 * AFFLICT.curseAmp * AFFLICT.curseMax)}%`, kws: ['curse'] };
     case 'catalyst':   return { line: `Every ${b.catalystEvery}th hit detonates the enemy's burn, poison and bleed at once`, kws: ['detonate'] };
@@ -462,7 +462,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });
   if (s.rail > 0 && s.armorPierce > 0) out.push({ kind: 'combo', title: 'Gauss rifle', text: 'An armour-piercing rail through the whole line.', icon: 'm-rail', kw: 'rail' });
   if (s.bleed > 0 && s.bounce > 0 && r.delivery === 'bolt') out.push({ kind: 'combo', title: 'Red rain', text: 'Every bounce opens a fresh wound: one shot sets a whole crowd bleeding, and they bleed faster the more they run.', icon: 'm-serrated' });
-  if (s.giantslayer > 0 && s.pierce > 0 && s.hitscan) out.push({ kind: 'combo', title: 'Skewer', text: `One round takes ${Math.round(s.giantslayer * 100)}% of the full health of every enemy on its line.`, icon: 'm-longshot' });
+  if (s.giantslayer > 0 && s.pierce > 0 && s.hitscan) out.push({ kind: 'combo', title: 'Skewer', text: `One round takes up to ${Math.round(s.giantslayer * 100)}% of the full health of every enemy on its line.`, icon: 'm-longshot' });
   if (s.spinup && r.mods.includes('longshot')) out.push({ kind: 'hint', title: 'Mixed signals', text: 'Longshot slows the barrels that Spin-Up speeds up; both still work.', icon: 'm-spinup' });
   if (E.has('arcane') && r.when === 'crit' && !whenInertReason(r)) out.push({ kind: 'combo', title: 'Critical hits feed the trigger', text: `${Math.round(s.crit * 100)}% critical hit chance feeds On Critical Hit.`, icon: 'e-arcane', kw: 'crit' });
 

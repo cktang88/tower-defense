@@ -55,6 +55,8 @@ export interface TowerStats {
   hitscan: boolean;
   /** Spin-Up Barrels: `rate` is the sustained average (SPIN_AVG); World scales it by the wind-up */
   spinup: boolean;
+  /** share of a hit that heats the ground: parts that trade fire rate for bigger hits do not light a hotter road */
+  embers: number;
   /** armour each hit chips off the foe for good (Spin-Up) */
   shred: number;
   /** share of shots that spray onto a foe beside the target (Spin-Up) */
@@ -113,7 +115,7 @@ export const SPIN_AVG = (() => {
 export const AFFLICT = {
   bleed: 0.08, bleedMax: 10, bleedTime: 4, bleedMoving: 1.5,
   curseMax: 10, curseTime: 6, curseAmp: 0.04,
-  catalystMul: 1.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3.5,
+  catalystMul: 1.5, shredKeep: 0.5, catalystCurse: 0.1, catalystSplash: 0.5, catalystR: 3.5,
 } as const;
 
 /**
@@ -130,7 +132,7 @@ export const CROWD = {
   lancePierce: 0.5, // share of armour each Lance Tip ignores
   railDamage: 1.1, railHits: 48,
   seeker: 1.1, // a shot that never strays lands on the weak spot
-  giantShare: 0.08, bossShare: 0.02,
+  giantShare: 0.08, bossShare: 0.02, giantCap: 0.3, // at most this much of the round's own damage again
   /** a Detonator's blast beside the hit itself, as a share of it (weapons that do not already explode) */
   splash: 0.35,
   /** Fracture: a fragment's damage, as a share of what the shot still had */
@@ -142,8 +144,13 @@ export const HOMEWARD = 0.6;
  * and the share of a bite that rakes every other foe within rakeR metres */
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
-/** Tesla Coil: built-in jumps, each as strong as the first */
-export const TESLA = { jumps: 4 } as const;
+/** Gatling: enemies a round runs through by itself (a round that explodes, flies home or came from a Longshot stops in the first) */
+export const GATLING = { pierce: 2 } as const;
+/** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
+export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
+/** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
+export const PACK = { alone: 0.5, full: 6 } as const;
+export const packed = (n: number) => (n >= PACK.full ? 1 : PACK.alone + ((1 - PACK.alone) * Math.max(0, n - 1)) / (PACK.full - 1));
 /** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
 export const ZAP_BLAST = 0.35;
 /** Ramjet on a lobbed orb: extra landing damage per second of flight, per point of accel (it keeps its arc) */
@@ -241,6 +248,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   // a clean shot runs through (or bounces off) far more foes than one that spends itself in a blast
   const clean = !count('explosive') && !d.lobbed;
   pierce += count('pierce') * (clean ? CROWD.clean : CROWD.blunt);
+  if (r.delivery === 'bolt' && clean && !count('longshot') && !count('return')) pierce += GATLING.pierce;
   bounce += count('bounce') * (clean ? CROWD.clean : CROWD.blunt);
   chain += count('chain') * 2;
   const oc = fade(count('overcharge')), ra = fade(count('rapid'));
@@ -261,10 +269,11 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let armorPierce = 0, eliteCrit = 0;
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
-  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + 4 * ls; rate /= 1 + 3.5 * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.3 * ls; }
+  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + 4 * ls; rate /= 1 + 3.5 * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
+  const embers = 1 / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
-  if (rail) { armorPierce = 1; damage *= CROWD.railDamage; }
-  if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce')));
+  if (rail) damage *= CROWD.railDamage;
+  if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
   if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= CROWD.seeker;
   const giantslayer = ls * CROWD.giantShare;
   const hitscan = count('longshot') > 0 && r.delivery === 'bolt';
@@ -301,7 +310,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
-    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, shred, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, shred, bleed, curse, catalystEvery,
   };
   if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
   refreshDps(s, r.delivery);
@@ -329,17 +338,19 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     case 'beam': {
       const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
       // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
-      single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + (s.pierce > 0 ? BEAM_LINE : 0) + (s.aoe > 0 ? CROWD.splash : 0));
-      rampMax = s.orbit ? 1 : 1 + beamRampCap(s.accel) * (s.growing > 1 ? 1.5 : 1);
+      // only the hold itself builds up: the line and the blast stay as strong as a cold beam
+      const extra = (s.pierce > 0 ? BEAM_LINE : 0) + (s.aoe > 0 ? CROWD.splash * PACK.alone : 0);
+      single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + extra);
+      rampMax = s.orbit ? 1 : (1 + beamRampCap(s.accel) * (s.growing > 1 ? 1.5 : 1) + extra) / (1 + extra);
       break;
     }
-    case 'nova': single = hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
-    case 'arc': single = hit * s.rate * (s.projectiles + 0.25 * s.duplicate) * (s.aoe > 0 ? 1 + ZAP_BLAST : 1); break;
+    case 'nova': single = PACK.alone * hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
+    case 'arc': single = hit * s.rate * (s.projectiles + 0.25 * s.duplicate) * (TESLA.first + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
     case 'summon': single = hit * s.rate * s.projectiles; break; // extra zaps / familiars all reach a lone foe
-    case 'meteor': single = hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
-    case 'mine': single = hit * s.rate; break;
+    case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (s.projectiles - 1)); break; // extra meteors land scattered
+    case 'mine': single = PACK.alone * hit * s.rate; break;
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
-      single = hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
+      single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - CROWD.splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
   }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
   // everything; Bleed holds 10 stacks of 25% of a hit while hits land inside its 4s timer (rooted foe)

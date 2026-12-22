@@ -342,7 +342,7 @@ export class Inspector {
       return `<div class="ires f-${r.el} ${cls}" title="${EL_NAME[r.el]}: takes ${pct(1 - r.total)} damage">${icon('e-' + r.el)}<b>${r.total > 0 ? pct(r.total) : r.total < 0 ? `+${pct(-r.total)}` : 'none'}</b>${ad}</div>`;
     }).join('');
     const notes: string[] = [];
-    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Lightning, arcane, Longshot, Rail, burn, poison and bleed ignore it.`);
+    notes.push(`${icon('armour')} <b>${Math.round(w.eArmor[i])} armour</b>: comes off every direct hit, though a fifth always lands. Lightning, Longshot, the Focus Lens, burn, poison and bleed ignore it.`);
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);

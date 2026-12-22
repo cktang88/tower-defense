@@ -1,5 +1,5 @@
 // Paper DPS (refreshDps in src/sim/recipe.ts) must match what the sim deals. A lone, rooted, unkillable
-// Mountain Ogre stands in range; arcane damage skips resistances and armour, and crits are switched off
+// Mountain Ogre stands in range; arcane damage skips resistances, its armour is taken off, and crits are switched off
 // so short runs are not noisy. Measured tower damage per second must be within 10% of `dpsSingle`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,6 +33,7 @@ function dummyWorld(dist = 7) {
 
 function measure(r: Recipe, warm = 3, secs = 30, dist = 7) {
   const { w, e, x, z } = dummyWorld(dist);
+  w.eArmor[e] = 0;
   w.eMaxHp[e] = 1; // Longshot's share of the target's health is not in paper DPS
   const t = w.placeTower(r, x, z);
   t.hp = 1e12; // nothing may wreck the test tower

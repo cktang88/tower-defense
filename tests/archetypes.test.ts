@@ -162,7 +162,7 @@ test('Longshot finishes the wounded: double damage below a third of health', () 
 test('machine-gun rounds chip armour off for good', () => {
   const armourLeft = (r: Recipe) => { const x = dotRun(r, false, 4); return x.w.eArmor[x.e]; };
   assert.equal(armourLeft(R({})), 4, 'a plain gatling leaves an orc its 4 armour');
-  assert.equal(armourLeft(MACHINE_GUN), 0, 'a machine gun strips it');
+  assert.equal(armourLeft(MACHINE_GUN), 2, 'a machine gun strips half of it, and no more');
 });
 
 test('Halo rings follow the ground and Seeker shots stay on the tower\'s chosen foe', () => {
@@ -197,19 +197,23 @@ test('Carriers first, and no tower wastes shots on a statue whose ice already ho
   assert.equal(t.beamTarget, geared, 'and lets go once the ice holds enough to kill it');
 });
 
-test('Longshot + Lance Tip: the round takes 8% of the full health of every foe on its line (kept on purpose)', () => {
+test('Longshot + Lance Tip: the round takes 8% of the full health of every foe on its line, at most 30% of its own damage again', () => {
+  for (const hp of [40, 1e6]) {
   const { w, P } = lane();
   const tx = P.x + P.tz * 6, tz = P.z - P.tx * 6, dx = (P.x - tx) / 6, dz = (P.z - tz) / 6;
   const ids: number[] = [];
-  for (let k = 0; k < 5; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + dx * k * 1.5; w.eZ[i] = P.z + dz * k * 1.5; ids.push(i); }
+  for (let k = 0; k < 5; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + dx * k * 1.5; w.eZ[i] = P.z + dz * k * 1.5; w.eMaxHp[i] = hp; ids.push(i); }
   w.tick(1 / 30);
   const t = w.placeTower(R({ element: 'arcane', mods: ['longshot', 'pierce'] }), tx, tz);
   t.cooldown = 0;
   for (let k = 0; k < 30 && !w.drain().events.some((e) => e.t === 'tracer'); k++) w.tick(1 / 30);
-  assert.equal(ids.filter((i) => w.eMaxHp[i] - w.eHp[i] >= 0.08 * 1e6).length, 5);
+  const took = ids.map((i) => 1e6 - w.eHp[i]), plain = took[0] - Math.min(0.08 * hp, took[0] / 3);
+  assert.ok(took.every((x) => x > 0), `all five are hit (${took.map((x) => x.toFixed(0))})`);
+  if (hp === 1e6) assert.ok(took.every((x) => x < 1000), `a huge enemy loses a rifle round, not a share of its life (${plain.toFixed(0)})`);
+  }
 });
 
-test('a beam keeps its heat when its target dies in it, and a gun faster than the clock loses no shots', () => {
+test('a beam starts cold on every new target, and a gun faster than the clock loses no shots', () => {
   const { w, P } = lane();
   const a = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 62)), b = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 59));
   const t = w.placeTower(R({ delivery: 'beam', element: 'arcane' }), P.x + P.tz * 8, P.z - P.tx * 8);
@@ -218,10 +222,10 @@ test('a beam keeps its heat when its target dies in it, and a gun faster than th
   const heat = t.beamRamp; w.eHp[a] = 0.001;
   w.tick(1 / 30); w.tick(1 / 30);
   assert.equal(t.beamTarget, b);
-  assert.ok(heat > 1 && t.beamRamp >= heat, `heat ${heat.toFixed(2)} -> ${t.beamRamp.toFixed(2)}`);
+  assert.ok(heat > 1 && t.beamRamp < 0.2, `heat ${heat.toFixed(2)} -> ${t.beamRamp.toFixed(2)}`);
 });
 
-test('Tesla: the four built-in jumps lose nothing in any element; every jump after them falls off', () => {
+test('Tesla: the four built-in jumps grow in any element; every jump after them falls off', () => {
   const hops = (element: 'arcane' | 'lightning', mods: Recipe['mods'] = []) => {
     const { w, P } = lane();
     for (let k = 0; k < 24; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + (k % 6) * 0.8; w.eZ[i] = P.z + ((k / 6) | 0) * 0.8; }
@@ -233,12 +237,15 @@ test('Tesla: the four built-in jumps lose nothing in any element; every jump aft
     return got;
   };
   const same = (a: number[], b: number[]) => a.forEach((x, k) => assert.ok(Math.abs(x - b[k]) < 1e-6, `${a.map((n) => n.toFixed(0))}`));
-  same(hops('arcane'), [100, 100, 100, 100]);
+  const J = [100, 115, 132.25, 152.0875];
+  same(hops('arcane'), J);
   const long = hops('arcane', ['chain']);
-  same(long, [100, 100, 100, 100, 100, 92]);
+  assert.equal(long.length, 6);
+  same(long.slice(0, 4), J);
+  assert.ok(long[5] < long[4], 'the jumps of a Conductor fall off');
   const volt = hops('lightning');
   assert.ok(volt.length > 5, 'crowds add jumps to lightning');
-  same(volt.slice(0, 5), [100, 100, 100, 100, 100]);
+  same(volt.slice(0, 4), J);
   for (let k = 5; k < volt.length; k++) assert.ok(volt[k] <= volt[k - 1] + 1e-9, 'crowd jumps never grow');
 });
 

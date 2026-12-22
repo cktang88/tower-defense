@@ -1,0 +1,29 @@
+// One weapon, one job (docs/design/archetypes.md): the best builds `tools/balance/jobs.mts` found for each weapon, measured again in short.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { measure, goldOf, type Build } from '../tools/balance/jobs.mts';
+import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
+
+const B = (delivery: DeliveryId, element: ElementId, mods: ModId[], specs: string[]): Build => ({ r: { delivery, element, mods, when: 'none', what: 'nova' }, level: 5, specs });
+const perGold = (b: Build, job: 'boss' | 'swarm', secs: number) => (1000 * measure(b, job, secs, 5)) / goldOf(b);
+const LENS = B('beam', 'arcane', ['accelerate', 'accelerate', 'growing'], ['lens']);
+
+test('one enemy: the best crowd weapons, built for it, stay under half of a Focus Lens', () => {
+  const lens = perGold(LENS, 'boss', 15);
+  for (const [name, b] of [
+    ['Gatling', B('bolt', 'arcane', ['longshot', 'spinup', 'hex'], ['sharpshooter'])],
+    ['Siege Orb', B('cannon', 'fire', ['longshot', 'accelerate', 'accelerate'], ['heavyshot'])],
+    ['Tesla Coil', B('arc', 'poison', ['longshot', 'multishot', 'multishot'], ['sharpshooter'])],
+    ['Pulse Obelisk', B('nova', 'fire', ['longshot', 'growing', 'giant'], ['widepulse'])],
+    ['Sky Anchor', B('meteor', 'poison', ['lingering', 'multishot', 'overcharge'], ['sharpshooter'])],
+  ] as const) {
+    const v = perGold(b, 'boss', 25);
+    assert.ok(v < 0.5 * lens, `${name} ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+  }
+});
+
+test('a crowd: a Focus Lens does less than a third of what a Tesla Coil does', () => {
+  const coil = perGold(B('arc', 'gravity', ['multishot', 'lingering', 'multishot'], ['barrage']), 'swarm', 6);
+  const lens = perGold(LENS, 'swarm', 6);
+  assert.ok(lens < coil / 3, `${lens.toFixed(0)} against ${coil.toFixed(0)}`);
+});

@@ -18,7 +18,7 @@ test('sentence and flow carry the compiled numbers', () => {
   const e = explain(r);
   // lightning +1 chain; Conductor sits after Fracture so it rides in the payload
   assert.equal(s.chain, 1);
-  assert.match(e.sentence, /^Fires a lightning bolt that chains to 1 more enemy and splits into 3/);
+  assert.match(e.sentence, /^Fires a lightning bolt that pierces 2 enemies, chains to 1 more enemy and splits into 3/);
   assert.match(e.sentence, /copies carry Conductor/);
   assert.match(e.sentence, /on every kill, fires a lightning nova\.$/);
   assert.deepEqual(e.flow.map((f) => f.label), ['Fire', 'Hit', 'Chain 1', 'Split ×3', 'Copies: Conductor', 'On Kill', 'Nova']);

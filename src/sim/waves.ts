@@ -117,7 +117,7 @@ const ROSTER: Record<number, [EnemyKind, number][]> = {
 const AFFIX_POOL = [AFFIX.shielded, AFFIX.vampiric, AFFIX.splitter, AFFIX.hasted, AFFIX.frozenSoul, AFFIX.teleporter, AFFIX.molten];
 
 const HEAVY_KEEP = 0.25; // share of the crowd discount (as an exponent) that ogres and champions do not take
-const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
+const BOSS_HP = 1.1; // bosses keep their own hp curve: a weapon made for one enemy fells them in time, crowd weapons alone do so at the gate, if at all
 /**
  * Per-enemy hp growth before the crowd discount: 1.11x/wave through act 1's opening, a steep
  * 1.24x/wave across waves 7-12 (act 2 is where a build has to come together), then 1.13x/wave in
@@ -294,7 +294,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const at = duration * 0.1;
     // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
     // 30 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
-    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [0.8, 1.4, 2.8][act - 1] });
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [1.3, 4.5, 2.8][act - 1] });
     // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
     // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
     groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });

@@ -7,6 +7,26 @@ socketed Cores. This file audits which classic tower-defence roles that grammar 
 Verdicts: **Strong** (a clear, distinct build exists), **Weak** (buildable but it doesn't feel like the role,
 or it's numerically indistinct), **Missing** (no parts express it).
 
+## One weapon, one job
+
+A weapon is for a crowd or for one enemy, never both, and that comes from how it works; no enemy resists a weapon.
+
+| Weapon | Job | What makes it weak at the other job |
+|---|---|---|
+| Gatling | many | small rounds that each run through 3 enemies; armour stops most of one |
+| Siege Orb, Mine Layer, Sky Anchor, Pulse Obelisk | many | a blast is at full strength from 6 enemies on; an enemy alone takes half (`PACK`). The same goes for burning, icy and poisoned ground |
+| Tesla Coil | many | the first enemy takes 35%; the force grows by 15% with each of the four built-in jumps |
+| Familiar Kiln | many | small bites, which armour stops |
+| Focus Lens | one enemy | builds up to ×4 on the enemy it holds and starts cold on the next one; lines, forks, chains and blasts never build up; short reach |
+
+Paths and modifiers may bend a crowd weapon towards bosses (a Longshot Gatling is the best of them), at the price of most of its
+work against a crowd and never up to a weapon made for it. The measure is damage a second for 1000 gold, best build of each at
+level 5 with three modifiers, found and measured in the sim:
+
+    node --import tsx tools/balance/jobs.mts 5 3
+
+`tests/jobs.test.ts` holds a cheap version of it: a crowd weapon does less than half of a Focus Lens on one enemy.
+
 ## Audit (before this pass)
 
 | Archetype | How you build it today | Verdict | Why |
@@ -40,13 +60,13 @@ or it's numerically indistinct), **Missing** (no parts express it).
 
 | Archetype | How you build it now | Before → after | What makes it its own thing |
 |---|---|---|---|
-| Sniper | Gatling + Longshot, targeting Elite hunter | Weak → **Strong** | One instant round every couple of seconds that ignores armour, takes 8% of its target's full health (2% on bosses), crits elites, finishes the wounded, and carries overkill to the next foe in line. |
-| Machine gun | Gatling + Spin-Up (+ Hasten), targeting Crowd | Weak → **Strong** | Winds up, sprays, chips armour off for every tower, overheats and vents. Poor in short bursts. |
+| Sniper | Gatling + Longshot, targeting Elite hunter | Weak → **Strong** | One instant round every couple of seconds that ignores armour, takes 8% of its target's full health (2% on bosses, at most 30% of its own damage again), crits elites, finishes the wounded, and carries overkill to the next foe in line. |
+| Machine gun | Gatling + Spin-Up (+ Hasten), targeting Crowd | Weak → **Strong** | Winds up, sprays, chips up to half of the armour off for every tower, overheats and vents. Poor in short bursts. |
 | Artillery / AoE | Siege Orb + Detonator / Fracture; Tesla + Detonator | **Strong** | Whole crowds per shot. Poor on lone bosses. |
 | DoT | Any weapon + Serrated, Hex or Catalyst, on Ember or Blight | Weak → **Strong** | Ignores armour, runs on after the target leaves range, and can be cashed in. |
 | Seeker / hunter | Any weapon + a target priority; Seeker shots | Weak → **Strong** | Eleven priorities, chosen in the forge. Seeker shots chase the foe the priority chose. |
 | Execute | Target: Execute | Missing → **Strong** | Finishes the wounded, so nothing limps through. |
-| Rail | Gatling + Rail Slug (+ Longshot) | Weak → **Strong** | Everything on one line, out to full range, through armour, harder with every foe passed. |
+| Rail | Gatling + Rail Slug (+ Longshot) | Weak → **Strong** | Everything on one line, out to full range, through half of armour, harder with every foe passed. |
 | Support | Hex, Spin-Up's armour chipping, Resonance Crystal | Weak → **Better** | Curse and lost armour help every other tower. |
 | Control, chain, summoner, economy, trap, beam | as before | **Strong** | Unchanged. |
 
@@ -58,11 +78,11 @@ or it's numerically indistinct), **Missing** (no parts express it).
 | Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
 | Bleed | Serrated | 10 per foe | 8% of the hit that opened it per second per stack, ×1.5 while the foe walks | 4 s | any Serrated hit |
 | Curse | Hex | 10 per foe | +4% damage taken from everything per stack | 6 s | any Hex hit |
-| Armour chip | Spin-Up | until no armour is left | 1 per hit | for good | - |
+| Armour chip | Spin-Up | until half of its armour is left | 1 per hit | for good | - |
 | Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, all of it again within 3.5 m | instant | clears all four |
 
 - Two towers with Serrated share one pile of 10 stacks; a new wound replaces an old one.
-- A tower's reach (`World.spread`): 3 times its own hit counts in full (1.5 for a gun or a beam); what it spreads over a crowd beyond that still adds, but only by its logarithm. Paths lift the hit itself and are never thinned.
+- A tower's reach (`World.spread`): 3 times its own hit counts in full (1.5 for a beam); what it spreads over a crowd beyond that still adds, but only by its logarithm. Paths lift the hit itself and are never thinned.
 - A second copy of a modifier gives half, a third a quarter (`fade`).
 - A beam counts as four hits a second, each a quarter-second of its damage.
 - Afflictions tick through armour. Curse multiplies them too.
@@ -124,10 +144,10 @@ crowd too, each in a way a blast can't:
 |---|---|
 | Lance Tip | A **clean** shot runs through 8 foes, +40% damage for each and +5% per metre flown. Kills cost it nothing. |
 | Ricochet | A clean shot finds 8 foes it has not hit, up to 14 m apart, +25% each. Reaches flyers and stragglers. |
-| Rail Slug | +80% damage, ignores armour, +15% per foe down the whole line. |
-| Longshot | 8% of the target's full health, and overkill carries on. With a Lance Tip it takes that from every foe on the line (kept on purpose). |
-| Tesla Coil | Four built-in jumps, each 25% stronger than the last, in any element. |
-| Focus Lens | Keeps its heat when a target dies in the beam; Ramjet climbs to ×7. |
+| Rail Slug | +10% damage, ignores half of armour, +15% per foe down the whole line. |
+| Longshot | 8% of the target's full health, at most 30% of its own damage again, and overkill carries on. With a Lance Tip it takes that from every foe on the line. |
+| Tesla Coil | Four built-in jumps, each 15% stronger than the last, in any element. The first enemy takes only 35%. |
+| Focus Lens | Builds up on one enemy and starts cold on the next; Ramjet climbs to ×7. |
 | Seeker | +35% damage, and never leaves the foe the tower chose. |
 | Familiars | Each bite rakes the pack around it and makes the next bite harder. A kill gives a bite and time back. |
 

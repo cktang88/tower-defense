@@ -103,7 +103,7 @@ Nothing in the game stops more than 80% of a hit: skin, gear, armour, shield-wal
 | Lightning | Insulated | ends the chain |
 | Venom | Plague doctor | cures the sickest foe within 4 m every 3 s |
 | Gravity | Chained | cannot be shoved, but thrown off a ledge it drags everyone within 3 m along |
-| Arcane | Anchored | time closes Arcane wounds on it, and 60% of those on foes within 4 m; none of them can be rewound. Arcane ignores resistance and armour, so without this it was the one element that won alone |
+| Arcane | Anchored | time closes Arcane wounds on it, and 60% of those on foes within 4 m; none of them can be rewound. Arcane ignores resistance, so without this it was the one element that won alone. It no longer ignores armour: that belongs to lightning and to the weapons made for big enemies |
 | Gold | Tithe-taker | pockets a whole pile without breaking step |
 
 ## Shared rules
