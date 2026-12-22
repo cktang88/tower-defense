@@ -19,6 +19,8 @@ export const CROWD = {
   soft: 5, hard: 60, steep: 5, firm: 1.6,
   /** ceiling on the share of its overlap a foe undoes per second, all neighbours together: lower is calmer, higher stiffer */
   calm: 20,
+  /** how fast a new push takes hold, per second */
+  ease: 36,
   /** sideways slide, as a share of the closing speed */
   slide: 0.6,
   /** fastest a foe can be pushed: this many m/s on top of its own speed */
@@ -168,7 +170,7 @@ export class Crowd {
     const T = this.small, { id, start, cell, x, z, r, vx, vz, give, wait, held, ax, az, stiff } = T, m = T.count, N = T.n, cap = CROWD.cap;
     // a big horde takes turns: each foe looks around every 2nd, 3rd... tick and pushes that much harder
     const turns = Math.ceil(m / CROWD.perTick) || 1, turn = this.tick++ % turns, dt = this.dt * turns;
-    this.ease = 0.7 / turns;
+    this.ease = (1 - Math.exp(-CROWD.ease * this.dt)) / turns;
     const kSoft = 1 - Math.exp(-CROWD.soft * dt), kHard = 1 - Math.exp(-CROWD.hard * dt), slide = CROWD.slide * dt;
     for (let k = 0; k < m; k++) {
       if (turns > 1 && id[k] % turns !== turn) continue;
@@ -185,7 +187,7 @@ export class Crowd {
           if (d2 >= rr * rr) continue;
           const gj = give[j], sum = gk + gj;
           if (sum <= 0) continue;
-          if (d2 < 1e-6) { this.part(T, k, T, j, dx, dz, rr, d2); continue; }
+          if (d2 < 1e-6) { this.part(T, k, T, j); continue; }
           const wj = wait[j];
           if (wk > wj + 0.03) wait[j] = wk - 0.03; else if (wj > wk + 0.03) wk = wj - 0.03;
           const d = Math.sqrt(d2), inv = 1 / d, nx = dx * inv, nz = dz * inv, packed = held[k] !== 0 && held[j] !== 0;
@@ -212,7 +214,7 @@ export class Crowd {
       const c = cell[k], b = row ? start[c + N + 2] : start[c + 2];
       for (let j = row ? start[c + N - 1] : k + 1; j < b; j++) {
         const dx = x[k] - x[j], dz = z[k] - z[j], rr = r[k] + r[j], d2 = dx * dx + dz * dz;
-        if (d2 < rr * rr) this.part(T, k, T, j, dx, dz, rr, d2);
+        if (d2 < rr * rr) this.part(T, k, T, j);
       }
     }
   }
@@ -227,20 +229,21 @@ export class Crowd {
         const o = (cz + air) * N, b = start[o + x1 + 1];
         for (let j = start[o + x0]; j < b; j++) {
           const dx = B.x[k] - x[j], dz = B.z[k] - z[j], rr = B.r[k] + r[j], d2 = dx * dx + dz * dz;
-          if (d2 < rr * rr) this.part(B, k, S, j, dx, dz, rr, d2);
+          if (d2 < rr * rr) this.part(B, k, S, j);
         }
       }
     }
   }
 
-  /** two bodies overlap: k in A, j in B; (dx, dz) runs from j to k */
-  private part(A: Tier, k: number, B: Tier, j: number, dx: number, dz: number, rr: number, d2: number) {
+  /** two bodies overlap: k in A, j in B (indices only: fractions passed as arguments would each be boxed on the heap) */
+  private part(A: Tier, k: number, B: Tier, j: number) {
     const gk = A.give[k], gj = B.give[j], sum = gk + gj;
     if (sum <= 0) return;
     // whoever touches a queue is in the queue
     const wk = A.wait[k], wj = B.wait[j];
     if (wk > wj + 0.03) B.wait[j] = wk - 0.03; else if (wj > wk + 0.03) A.wait[k] = wj - 0.03;
-    let d = Math.sqrt(d2), nx: number, nz: number;
+    const dx = A.x[k] - B.x[j], dz = A.z[k] - B.z[j], rr = A.r[k] + B.r[j];
+    let d = Math.sqrt(dx * dx + dz * dz), nx: number, nz: number;
     if (d > 1e-3) { nx = dx / d; nz = dz / d; }
     else { const q = ((A.id[k] * 7 + B.id[j] * 3) & 15) * 2; nx = DIRS[q]; nz = DIRS[q + 1]; d = 0; }
     const packed = A.held[k] !== 0 && B.held[j] !== 0, heavy = A === this.big && gk < 0.02; // ogres and up, not every wide body: a crowd wedged between walls knots up
@@ -296,13 +299,14 @@ export class Crowd {
       const deck = Math.min(CROWD.deck, Math.max(1.2, CROWD.road - T.r[k]));
       let edge = deck + this.verge[pi][s];
       // nobody is jostled out round the end of a militia line
-      for (const q of w.posts) if ((q.x - x0) ** 2 + (q.z - z0) ** 2 < 81) edge = Math.min(edge, 1.7);
+      for (let n = 0; n < w.posts.length; n++) { const q = w.posts[n]; if ((q.x - x0) ** 2 + (q.z - z0) ** 2 < 81) edge = Math.min(edge, 1.7); }
       const out = Math.max(edge, Math.abs(lat0));
       if (lat0 + side > out) side = out - lat0; else if (lat0 + side < -out) side = -out - lat0;
       if (along < 0 && eS[i] < 4) along = 0; // a rift keeps pouring: nobody is held back in its mouth
       if (along > 0 && T.halt[k] !== 0) along = 0; // nor shoved through what it has stopped for
       mx = tx * along - tz * side; mz = tz * along + tx * side;
-      if (w.barricades.length) for (const b of w.barricades) {
+      for (let n = 0; n < w.barricades.length; n++) {
+        const b = w.barricades[n];
         const bx = x0 - b.x, bz = z0 - b.z, v = bx * b.fx + bz * b.fz, f = mx * b.fx + mz * b.fz;
         if (f <= 0 || v > 0.4 || v + f < -0.6 || Math.abs(bx * b.fz - bz * b.fx) > 5.2) continue;
         const back = f - Math.max(0, -0.6 - v);
