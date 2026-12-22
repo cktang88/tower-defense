@@ -52,6 +52,9 @@ const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
 const { lateGame } = await import('./stage.mts');
 const { HordeRenderer } = await import('../../src/render/horde/index.ts');
 const { TowerRenderer, buildFortress } = await import('../../src/render/structures/index.ts');
+const { Blend } = await import('../../src/game/clock.ts'), { STEP_PARTS } = await import('../../src/sim/world.ts');
+/** spread a step over the frames up to it, as the game does; SPREAD=0 for whole steps */
+const SPREAD = process.env.SPREAD !== '0';
 const { FxRenderer } = await import('../../src/render/fx/index.ts');
 const { ElementFx } = await import('../../src/render/elements/index.ts');
 const { BarricadeRenderer } = await import('../../src/render/barricades.ts');
@@ -94,7 +97,8 @@ for (const wave of waves) {
     if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); const u = clock() - c; cpu.set(k, (cpu.get(k) ?? 0) + u); if (k !== 'render submission') mine += u; }
   };
   const s = new Session(); s.connect();
-  let t = 0, cam = 0, acc = 0;
+  let t = 0, cam = 0, acc = 0, part = 0;
+  const blend = new Blend();
   const camAt = [0, 0]; let camLast = [0, 0];
   /** hold the camera over the thickest part of the crowd */
   const aim = (z: number) => {
@@ -117,7 +121,13 @@ for (const wave of waves) {
     cal.push(calibrate());
     // the game's fixed step: a sim tick on two frames of three
     acc += dt;
-    if (acc >= 0.025) { acc -= 0.025; time('sim tick', () => w.tick(1 / 40)); }
+    time('sim tick', () => {
+      if (acc >= 0.025) { acc -= 0.025; if (!part) blend.foes(w); for (; part < STEP_PARTS; part++) { if (part === STEP_PARTS - 1) blend.rest(w); w.part(part, 1 / 40); } part = 0; blend.done(); }
+      const to = SPREAD ? Math.floor((acc / 0.025) * STEP_PARTS + 1e-6) : 0; // Game.frame
+      if (!part && to) blend.foes(w);
+      for (; part < to; part++) w.part(part, 1 / 40);
+    });
+    time('blend of steps', () => blend.begin(w, acc / 0.025));
     const { events, numbers } = w.drain();
     // pan along the middle road, zoom 45..110, slow turn
     cam += dt;
@@ -142,6 +152,7 @@ for (const wave of waves) {
     time('environment', () => { env.update(dt, t); env.setShadowFocus(tx, tz, 80); });
     if (process.env.WRITES && f === FRAMES - 1) { up.by = new Map(); const b = renderer.backend as any, ub = b.updateBinding, ua = b.updateAttribute; b.updateBinding = function (q: any) { up.tag = `uniform ${q.name} ${q.groupNode?.name ?? ''}`; ub.call(this, q); up.tag = ''; }; b.updateAttribute = function (a: any) { up.tag = `vertex data ${a.name || a.data?.name || ''} ${a.count ?? 0}x${a.itemSize ?? a.data?.stride}`; ua.call(this, a); up.tag = ''; }; }
     time('render submission', () => renderer.render(scene, camera));
+    time('blend of steps', () => blend.end());
     if (rec && levels) {
       const now = (horde as any).level as Uint8Array; let ch = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && seen0[i] !== 3 && (horde as any).animator.lod[i] !== 3 && now[i] !== levels[i]) ch++;
       if (ch > 300) console.log(`  frame ${f}: ${ch} change, camera ${camWas === camLast.join() ? 'stayed' : 'moved to another crowd'}`);

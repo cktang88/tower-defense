@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap } from '../src/sim/map';
-import { World } from '../src/sim/world';
+import { World, STEP_PARTS } from '../src/sim/world';
 import { planWave, launchWave } from '../src/sim/waves';
 import { Blend, StepClock, STEP } from '../src/game/clock';
 import { Game } from '../src/game/game';
@@ -78,4 +78,44 @@ test('the same run played at 30, 60 and 144 fps ends the same', () => {
   const a = play(60, 1);
   assert.equal(play(30, 1), a);
   assert.equal(play(144, 3), a);
+});
+
+test('a step done in parts, with drawing in between, ends as the whole step does, and nothing half done is drawn', () => {
+  const a = battle(), b = battle(), B = new Blend();
+  let middle = 0;
+  for (let k = 0; k < 1600; k++) {
+    a.tick(STEP); a.drain();
+    const x0 = b.eX.slice(), s0 = b.eSerial.slice(), r0 = b.eRewound.slice(), u0 = b.eBuried.slice(), n0 = b.eCount;
+    B.foes(b);
+    for (let j = 0; j < STEP_PARTS; j++) {
+      if (j === STEP_PARTS - 1) B.rest(b);
+      b.part(j, STEP);
+      if (j === STEP_PARTS - 1) break;
+      B.begin(b, 1); // the end of the last finished step
+      for (let i = 0; i < Math.min(n0, b.eCount); i++) if (b.eAlive[i] && b.eSerial[i] === s0[i] && b.eRewound[i] === r0[i] && b.eBuried[i] === u0[i]) { assert.equal(b.eX[i], x0[i]); middle++; }
+      B.end();
+    }
+    B.done(); b.drain();
+    if (k % 3) { B.begin(b, 0.4); B.end(); }
+  }
+  assert.ok(a.stats.kills > 0 && middle > 10000);
+  assert.equal(state(a), state(b));
+});
+
+test('a battle big enough to be spread over frames ends the same at every frame rate', () => {
+  const play = (fps: number, speed: number) => {
+    const g = new Game();
+    g.newRun(4); g.speed = speed; g.world.lives = g.world.maxLives = 1e6;
+    g.startWave();
+    for (let k = 0; k < 1400; k++) g.world.spawn(0, k % g.map.paths.length, 0, 1, (k * 7) % 90);
+    g.clock.took = () => {};
+    let between = 0;
+    for (let t = 0; t < 400; ) { const t0 = g.world.time; g.frame(1 / fps); g.blend.begin(g.world, g.clock.alpha); g.world.drain(); g.blend.end(); if (g.world.time !== t0) t = Math.round(g.world.time / STEP); if ((g as any).partsDone) between++; }
+    while ((g as any).partsDone) g.frame(1 / fps / 7);
+    return { end: state(g.world), at: g.world.time, between };
+  };
+  const a = play(60, 1), b = play(144, 1), c = play(40, 1);
+  assert.ok(a.between > 100 && b.between > 100, `${a.between} ${b.between} ${c.between}`);
+  for (const o of [b, c]) if (o.at === a.at) assert.equal(o.end, a.end);
+  assert.equal(b.at, a.at);
 });

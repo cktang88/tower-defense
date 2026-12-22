@@ -49,13 +49,26 @@ const turn = (a: number, b: number, k: number): number => { let d = b - a; d -= 
 interface TowerPose { yaw: number; pitch: number; orbit: number; realYaw: number; realPitch: number; realOrbit: number; seen: number }
 interface WalkerPose { x: number; z: number; yaw: number; rx: number; rz: number; ryaw: number; seen: number }
 
+/** where every foe stood at the end of a step */
+class Stand {
+  pos = FIELDS.map(() => new Float32Array(0)); yaw = new Float32Array(0);
+  serial = new Uint32Array(0); flags = new Uint8Array(0); n = 0;
+  take(w: World): void {
+    const cap = w.eX.length;
+    if (this.serial.length !== cap) { this.pos = FIELDS.map(() => new Float32Array(cap)); this.yaw = new Float32Array(cap); this.serial = new Uint32Array(cap); this.flags = new Uint8Array(cap); }
+    const n = (this.n = w.eCount), { serial, flags, yaw } = this, S = w.eSerial, Y = w.eYaw, R = w.eRewound, B = w.eBuried;
+    for (let f = 0; f < FIELDS.length; f++) { const a = w[FIELDS[f]], p = this.pos[f]; for (let i = 0; i < n; i++) p[i] = a[i]; }
+    for (let i = 0; i < n; i++) { yaw[i] = Y[i]; serial[i] = S[i]; flags[i] = (R[i] ? 1 : 0) | (B[i] ? 2 : 0); }
+  }
+}
+
 export class Blend {
-  private prev = FIELDS.map(() => new Float32Array(0));
+  /** the step before the last finished one; while a step is half done also the last finished one */
+  private prev = new Stand(); private last = new Stand();
+  private open = false;
   private draw = FIELDS.map(() => new Float32Array(0));
   private real = FIELDS.map(() => new Float32Array(0));
-  private prevYaw = new Float32Array(0); private drawYaw = new Float32Array(0); private realYaw = new Float32Array(0);
-  private serial = new Uint32Array(0); private flags = new Uint8Array(0);
-  private n = 0;
+  private drawYaw = new Float32Array(0); private realYaw = new Float32Array(0);
   private world: World | null = null;
   private tick = 0;
   private towers = new Map<number, TowerPose>();
@@ -69,17 +82,20 @@ export class Blend {
   private on = false;
 
   /** call before the last step of a frame: remembers where everything stood */
-  before(w: World): void {
-    if (w !== this.world) { this.world = w; this.towers.clear(); this.walkers.clear(); this.stones.clear(); }
+  before(w: World): void { this.foes(w); this.rest(w); this.done(); }
+
+  /** The same for a step done in parts (World.part): foes() before the first part, rest() before the last, done() after it. In between the
+   * foes are drawn between the last two finished steps, whatever the half-done one has made of them. */
+  foes(w: World): void {
+    if (w !== this.world) { this.world = w; this.towers.clear(); this.walkers.clear(); this.stones.clear(); this.prev.n = 0; }
     const cap = w.eX.length;
-    if (this.serial.length !== cap) {
-      for (let f = 0; f < FIELDS.length; f++) { this.prev[f] = new Float32Array(cap); this.draw[f] = new Float32Array(cap); }
-      this.prevYaw = new Float32Array(cap); this.drawYaw = new Float32Array(cap); this.serial = new Uint32Array(cap); this.flags = new Uint8Array(cap);
-    }
-    const n = (this.n = w.eCount);
+    if (this.drawYaw.length !== cap) { for (let f = 0; f < FIELDS.length; f++) this.draw[f] = new Float32Array(cap); this.drawYaw = new Float32Array(cap); }
+    this.last.take(w); this.open = true;
+  }
+  done(): void { const p = this.prev; this.prev = this.last; this.last = p; this.open = false; }
+  /** towers, militia, stones and beams: only the last part of a step moves them */
+  rest(w: World): void {
     this.tick++;
-    for (let f = 0; f < FIELDS.length; f++) { const a = w[FIELDS[f]], p = this.prev[f]; for (let i = 0; i < n; i++) p[i] = a[i]; }
-    for (let i = 0; i < n; i++) { this.prevYaw[i] = w.eYaw[i]; this.serial[i] = w.eSerial[i]; this.flags[i] = marks(w, i); }
     for (const t of w.towers) {
       let p = this.towers.get(t.id);
       if (!p) this.towers.set(t.id, (p = { yaw: 0, pitch: 0, orbit: 0, realYaw: 0, realPitch: 0, realOrbit: 0, seen: 0 }));
@@ -105,21 +121,27 @@ export class Blend {
   begin(w: World, k: number): void {
     if (this.on || w !== this.world) return;
     this.on = true;
-    const n = w.eCount, m = Math.min(n, this.n), inv = 1 - k;
+    const P0 = this.prev, L = this.open ? this.last : null, n = w.eCount, m = Math.min(n, P0.n), inv = 1 - k;
+    // who came, was rewound or went under since the last finished step: only the World itself knows its place
+    if (L) for (let i = 0; i < n; i++) if (i >= L.n || L.serial[i] !== w.eSerial[i] || L.flags[i] !== marks(w, i)) {
+      for (let f = 0; f < FIELDS.length; f++) L.pos[f][i] = w[FIELDS[f]][i];
+      L.yaw[i] = w.eYaw[i];
+    }
     // a slot that is new, reused, blinked, was rewound or went under (or came up) is drawn where it is: serial 0 marks it
-    const X = w.eX, Z = w.eZ, pX = this.prev[0], pZ = this.prev[2], S = this.serial;
+    const X = L ? L.pos[0] : w.eX, Z = L ? L.pos[2] : w.eZ, pX = P0.pos[0], pZ = P0.pos[2], S = P0.serial, F = P0.flags, Se = w.eSerial, Re = w.eRewound, Bu = w.eBuried;
     for (let i = 0; i < m; i++) {
       const dx = X[i] - pX[i], dz = Z[i] - pZ[i];
-      if (S[i] !== w.eSerial[i] || dx * dx + dz * dz > JUMP2 || this.flags[i] !== marks(w, i)) S[i] = 0;
+      if (S[i] !== Se[i] || dx * dx + dz * dz > JUMP2 || F[i] !== ((Re[i] ? 1 : 0) | (Bu[i] ? 2 : 0))) S[i] = 0;
     }
     for (let f = 0; f < FIELDS.length; f++) {
-      const a = w[FIELDS[f]], p = this.prev[f], d = this.draw[f];
+      const a = L ? L.pos[f] : w[FIELDS[f]], p = P0.pos[f], d = this.draw[f];
       for (let i = 0; i < m; i++) d[i] = S[i] === 0 ? a[i] : p[i] * inv + a[i] * k;
       for (let i = m; i < n; i++) d[i] = a[i];
-      this.real[f] = a;
+      this.real[f] = w[FIELDS[f]];
       w[FIELDS[f]] = d;
     }
-    const Y = (this.realYaw = w.eYaw), pY = this.prevYaw, dY = this.drawYaw;
+    this.realYaw = w.eYaw;
+    const Y = L ? L.yaw : w.eYaw, pY = P0.yaw, dY = this.drawYaw;
     for (let i = 0; i < n; i++) dY[i] = i >= m || S[i] === 0 || Y[i] === pY[i] ? Y[i] : turn(pY[i], Y[i], k);
     w.eYaw = dY;
     for (const t of w.towers) {

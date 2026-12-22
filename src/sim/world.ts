@@ -186,6 +186,8 @@ const ASIDE = 0.3;
 /** bites of a Longshot's familiar: it bakes 4.5 times as slowly and bites 5 times as hard */
 const LONG_BITES = 3;
 const aside = (t: Tower | undefined) => (t?.stats.stick ? HARPOON.status : t?.stats.lone ? ASIDE : 1);
+/** pieces World.part() cuts a step into */
+export const STEP_PARTS = 3;
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -517,11 +519,13 @@ export class World implements HordeView {
     }
   }
 
-  private updateEnemies(dt: number) {
+  /** the foes from where the last call left off up to slot `to` */
+  private updateEnemies(dt: number, to: number) {
     // Each part of a foe's step is a method of its own: the first time anything rare happens the engine throws away the compiled code of
     // the method it happens in, and one loop with everything in it ran half its life uncompiled
     const { eAffix, eAir, eAlive, eDown, eFrozen, eGround, eLastTower, eStatue, eStuck, eStun, eTrait, eType, eVx, eVz } = this;
-    for (let i = 0; i < this.eCount; i++) {
+    let i = this.foeAt;
+    for (; i < to && i < this.eCount; i++) {
       if (!eAlive[i]) { if (this.eDying[i] > 0) this.fade(i, dt); continue; }
       const def = ENEMY_TYPES[eType[i]];
       if (!this.wear(i, def, dt)) continue;
@@ -550,7 +554,9 @@ export class World implements HordeView {
 
       this.stride(i, def, dt);
     }
+    this.foeAt = i;
   }
+  private foeAt = 0;
 
   /** a body on the ground: it sinks away */
   private fade(i: number, dt: number) {
@@ -4354,7 +4360,21 @@ export class World implements HordeView {
   get anyBridgeDown() { return this.bridgeDownCount > 0; }
   private bridgeDownCount = 0;
 
-  tick(dt: number) {
+  /** one step of the battle */
+  tick(dt: number) { for (let k = 0; k < STEP_PARTS; k++) this.part(k, dt); }
+
+  /**
+   * A step in STEP_PARTS pieces of about the same size, for a game that spreads it over the frames between two steps (Game.frame).
+   * Always all of them and in order; the outcome is that of tick(), bit for bit. What is drawn in between must not look at places
+   * half a crowd has left already: Blend keeps the last finished ones.
+   */
+  part(k: number, dt: number) {
+    if (k === 0) { this.stepOpens(dt); this.foeAt = 0; this.updateEnemies(dt, this.eCount >> 1); }
+    else if (k === 1) this.updateEnemies(dt, 1e9);
+    else this.stepCloses(dt);
+  }
+
+  private stepOpens(dt: number) {
     this.time += dt;
     for (let k = this.barricades.length - 1; k >= 0; k--) {
       const b = this.barricades[k];
@@ -4376,7 +4396,6 @@ export class World implements HordeView {
       else this.bridgeDownCount++;
     }
     this.triggerBudget = 260;
-    this.beams.length = 0;
     // spawner
     this.spawnClock += dt;
     // spawnQueue is sorted by time DESCENDING so the next order is popped from the end in O(1)
@@ -4400,7 +4419,9 @@ export class World implements HordeView {
     this.countCrowd(dt);
     for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
-    this.updateEnemies(dt);
+  }
+  private stepCloses(dt: number) {
+    this.beams.length = 0; // only towers draw them, further down
     this.crowd.step(dt);
     this.rebuildGrid();
     this.frenzyT = Math.max(0, this.frenzyT - dt);

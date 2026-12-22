@@ -7,7 +7,7 @@ import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind 
 import { LADDER, clampDanger, dangerEssence, hardshipsAt, oldHardships, pactPoints, stepOfBoth } from './danger';
 import { prog, MASTER_BY_ID, runRules, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
 import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
-import { World } from '../sim/world';
+import { World, STEP_PARTS } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, floorAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
@@ -163,6 +163,8 @@ export const REFORGE_FEE = 15;
 
 /** combinations that hit a whole crowd at once: the first one is worth a name */
 const ONCE: ComboId[] = ['shatter', 'flashfire', 'grounding', 'anvil', 'packed'];
+/** foes from which a step is spread over the frames up to it (Game.frame) */
+const SPREAD_FROM = 1000;
 export class Game {
   map!: MapData;
   world!: World;
@@ -1109,24 +1111,42 @@ export class Game {
     const slow = this.hitStop > 0 ? 0.12 : this.slowFor > 0 ? 0.3 : 1;
     if (this.hitStop > 0) this.hitStop -= realDt; else if (this.slowFor > 0) this.slowFor -= realDt;
     const steps = this.clock.owe(realDt + lateBy, this.speed * slow);
-    for (let s = 0; s < steps && this.live(); s++) {
-      if (s === steps - 1) this.blend.before(this.world);
-      const t0 = performance.now();
-      this.runSteps(1, STEP);
-      this.clock.took(performance.now() - t0);
-    }
+    if (this.partOf !== this.world) { this.partOf = this.world; this.partsDone = this.partMs = this.partKills = 0; }
+    for (let s = 0; s < steps && this.live(); s++) this.stepTo(STEP_PARTS);
+    // a big battle's step is too much for one frame: the next one is under way as far as the time towards it has gone by
+    if (this.live() && this.run.phase === 'wave' && this.world.aliveCount > SPREAD_FROM) this.stepTo(Math.min(STEP_PARTS - 1, Math.floor(this.clock.alpha * STEP_PARTS + 1e-6)));
     this.uiTick(realDt);
+  }
+
+  /** parts of the step under way that are done, in which world, what they cost and whom they killed */
+  private partsDone = 0; private partOf: World | null = null; private partMs = 0; private partKills = 0;
+  /** go on with the step under way until `to` parts of it are done; with all of them it counts */
+  private stepTo(to: number) {
+    if (this.partsDone >= to) return;
+    const w = this.world, t0 = performance.now(), kills = w.stats.kills;
+    if (this.partsDone === 0) this.blend.foes(w);
+    while (this.partsDone < to) { if (this.partsDone === STEP_PARTS - 1) this.blend.rest(w); w.part(this.partsDone++, STEP); }
+    this.partMs += performance.now() - t0; this.partKills += w.stats.kills - kills;
+    if (to < STEP_PARTS) return;
+    this.blend.done();
+    this.clock.took(this.partMs);
+    const killed = this.partKills;
+    this.partsDone = this.partMs = this.partKills = 0;
+    this.stepped(STEP, killed);
   }
 
   private live(): boolean { return !!this.run && !this.paused && (this.run.phase === 'wave' || this.run.phase === 'build'); }
 
   /** `steps` sim ticks of `step` seconds, then what the run makes of them */
   private runSteps(steps: number, step: number) {
-    const r = this.run, dt = steps * step;
-    this.resumed = false;
     const killsBefore = this.world.stats.kills;
+    if (this.partsDone && this.partOf === this.world) this.stepTo(STEP_PARTS); // never one step inside another
     for (let s = 0; s < steps; s++) this.world.tick(step);
-    const kills = this.world.stats.kills - killsBefore;
+    this.stepped(steps * step, this.world.stats.kills - killsBefore);
+  }
+  private stepped(dt: number, kills: number) {
+    const r = this.run;
+    this.resumed = false;
     while (this.world.announcements.length) { const text = this.world.announcements.shift()!; const c = classifyAnnouncement(text); this.toast(text, c.kind, c.tier, c.key); }
     while (this.world.coreDrops.length) {
       this.world.coreDrops.shift();
