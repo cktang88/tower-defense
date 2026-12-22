@@ -66,14 +66,20 @@ def pack():
             weight = cov + 1e-3; low = lambda p: p.reshape(q, SHRINK, q, SHRINK, -1).mean((1, 3)); mv = blur(low(mv * weight) / low(weight), 1)
             M[y // SHRINK:y // SHRINK + q, x // SHRINK:x // SHRINK + q, :2] = np.clip(mv / MOVE * 0.5 + 128 / 255, 0, 1); far = np.abs(mv).max()
             if far > MOVE: print(f'{n} {i}: moves {far:.3f}, more than {MOVE}')
-        rows.append(f"  {n}: {{ x: {b['at'][0] / PAGE}, y: {b['at'][1] / PAGE}, cell: {W / PAGE}, cols: {b['cols']}, frames: {F}, life: {m['life']:.3g}, power: {m['power']:.3g}, loop: {str(m['loop']).lower()} as boolean, view: {m['view']:.4g}, look: {m['look']:.4g}, ground: {0.5 - m['look'] * np.cos(m['pitch']) / m['view']:.4f} }},")
+        # how far the picture is filled at 8 ages (half its width from the middle, lowest and highest line), with room for the soft rim
+        seen = [np.nonzero((a[i, ..., 6] * w[..., 0] > 0.03) | (a[i, ..., 7] * w[..., 0] > 0.03)) for i in range(F)]; fit = []
+        for k in range(8):
+            ys, xs = [np.concatenate([q[j] for q in seen[max(0, k * F // 8 - 1):(k + 1) * F // 8 + 1]]) for j in (0, 1)]
+            hw = max(abs(xs.max() + 1 - W / 2), abs(xs.min() - W / 2)) / W; lo, hi = 1 - (ys.max() + 1) / W, 1 - ys.min() / W; m1 = 0.07 * max(2 * hw, hi - lo) + 0.01
+            fit.append([round(float(v), 3) for v in (min(0.5, hw + m1), max(0, lo - m1), min(1, hi + m1))])
+        rows.append(f"  {n}: {{ x: {b['at'][0] / PAGE}, y: {b['at'][1] / PAGE}, cell: {W / PAGE}, cols: {b['cols']}, frames: {F}, life: {m['life']:.3g}, power: {m['power']:.3g}, loop: {str(m['loop']).lower()} as boolean, view: {m['view']:.4g}, look: {m['look']:.4g}, ground: {0.5 - m['look'] * np.cos(m['pitch']) / m['view']:.4f}, fit: {fit} }},")
     out = os.path.join(ROOT, 'public/assets/textures/fx'); os.makedirs(out, exist_ok=True); total = 0
     for name, p, q in (('a', A, 70), ('b', B, 70), ('m', M, 80)):
         f = os.path.join(out, f'flip-{name}.avif'); Image.fromarray((p * 255 + 0.5).astype('u1')).save(f, quality=q, subsampling='4:4:4', speed=7); total += os.path.getsize(f); print(f, os.path.getsize(f))
     print('download', total, 'bytes; on the card', round((PAGE ** 2 * 8 + (PAGE // SHRINK) ** 2 * 4) * 4 / 3 / 1e6, 1), 'MB')
     with open(os.path.join(ROOT, 'src/render/fx/flips.ts'), 'w') as f:
-        f.write('// Written by tools/fxbake/bake.py: where each flipbook lies in the pictures, and how it is played. `view`, `look`: width of the\n// picture and height of its middle, in units of the simulation; `ground`: the line of the ground in it, from below.\n')
-        f.write('export const FLIPS = {\n' + '\n'.join(rows) + '\n} as const;\nexport type FlipName = keyof typeof FLIPS;\n')
+        f.write('// Written by tools/fxbake/bake.py: where each flipbook lies in the pictures, and how it is played. `view`, `look`: width of the\n// picture and height of its middle, in units of the simulation; `ground`: the line of the ground in it, from below;\n// `fit`: at 8 ages, how much of the picture is filled (half its width, lowest and highest line).\n')
+        f.write('export const FLIPS = {\n' + '\n'.join(rows) + '\n} satisfies Record<string, { fit: number[][]; [k: string]: unknown }>;\nexport type FlipName = keyof typeof FLIPS;\n')
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''

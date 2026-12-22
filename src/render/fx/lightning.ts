@@ -138,7 +138,7 @@ export class LightningSystem {
         this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
         this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
       }
-      this.sprites.add(a.x1, a.y1, a.z1, a.width * this.widthMul * 4.5, c[0], c[1], c[2], I * 1.2, SPR.STAR, 6, 1, a.gain);
+      this.sprites.add(a.x1, a.y1, a.z1, a.width * this.widthMul * 3.4, c[0], c[1], c[2], I * 1.1, SPR.GLOW, 0, 1, a.gain);
       this.sprites.add(a.x0, a.y0, a.z0, a.width * this.widthMul * 2.5, c[0], c[1], c[2], I * 0.7, SPR.GLOW);
     }
   }

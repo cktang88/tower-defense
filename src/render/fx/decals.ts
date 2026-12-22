@@ -171,10 +171,10 @@ export class DecalPool {
           const ring = ss(0.035, 0.008, abs(r.sub(ringR))).mul(ss(0.3, 0.6, hh.add(n)));
           const crater = ss(0.34, 0.0, r.add(n.mul(0.1))).mul(0.45);
           const crack = max(fis, ring.mul(ss(0.02, 0.1, p)));
-          const core = ss(w.mul(0.45), 0.0, dist).mul(ss(reach.add(0.02), reach.sub(0.08), r));
-          const heat = float(1).sub(ss(0.0, 0.4, p)).mul(core);
+          const core = ss(w.mul(0.9), 0.0, dist).mul(ss(reach.add(0.02), reach.sub(0.08), r));
+          const heat = float(1).sub(ss(0.1, 0.6, p)).mul(core);
           const fade = float(1).sub(ss(0.65, 1.0, p));
-          const colr = mix(col, vec3(0.42, 0.11, 0.02), heat.mul(0.8));
+          const colr = mix(col, vec3(0.95, 0.26, 0.04), heat.mul(0.9));
           out.assign(vec4(colr, max(crack.mul(0.95), crater).mul(fade)));
         });
         If(k.greaterThanEqual(2.5).and(k.lessThan(3.5)), () => {

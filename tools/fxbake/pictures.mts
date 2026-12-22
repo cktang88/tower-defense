@@ -11,3 +11,5 @@ export async function flipPictures(THREE: any): Promise<any[]> {
     const d = new Uint8Array(fs.readFileSync(raw)), w = Math.sqrt(d.length / 4); return new THREE.DataTexture(d, w, w);
   });
 }
+/** for a drawing tool: every fire on the way burns with the recorded pictures */
+export async function lightFires(THREE: any): Promise<void> { const { FlipPool } = await import('../../src/render/fx/flip.ts'); new FlipPool().use(await flipPictures(THREE)); }

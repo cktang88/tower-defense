@@ -7,6 +7,7 @@ import {
   cross, sin, cos, length, abs, pow, atan, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
+import { flameColour, flameHeat, flipOn } from './flame';
 import { ss, capHDR, addGain, rim, hem, pane, PAD } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
@@ -71,7 +72,9 @@ export class SpritePool {
         const halo = exp(r.mul(-5)).mul(0.5);
         out.assign(col.mul(halo.add(rays)).add(whiteCore.mul(core)));
       });
-      If(shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)), () => {
+      const burn = flameHeat(c.x, c.y.add(0.5), seed, t).toVar();
+      If(shape.equal(SPR.FLAME).and(flipOn.greaterThan(0.5)), () => { out.assign(flameColour(burn).rgb.mul(0.8)); });
+      If(shape.equal(SPR.FLAME).and(flipOn.lessThan(0.5)), () => {
         // flame tongue: scrolling fbm eroding a teardrop, white-yellow root -> body -> dark-red tips
         const y = c.y.add(0.5);
         const n = fnoise(vec3(c.x.mul(3.0), y.mul(2.2).sub(t.mul(2.8)), seed.mul(9)), 3, 2.0, 0.5);

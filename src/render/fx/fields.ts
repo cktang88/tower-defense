@@ -8,10 +8,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
-  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup } from 'three/tsl';
+  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup, refract, reflect } from 'three/tsl';
 import { crowd } from '../horde/crowd';
+import { crowdSun } from '../horde/crowdlight';
 import { fnoise, noise } from './noise';
 import { seen } from './view';
+import { flipOn } from './flame';
 import { ss, rim, hem } from './tslutil';
 import type { Field } from '../../sim/types';
 import { LOOK } from './palette';
@@ -42,6 +44,7 @@ export class FieldRenderer {
   private crystalGeo: THREE.InstancedBufferGeometry;
   private crA: Float32Array; private crB: Float32Array; private crAttrs: THREE.InstancedBufferAttribute[];
   private crN = 0;
+  private spikes: { x: number; y: number; z: number; s: number; lean: number; yaw: number; born: number; life: number; k: number }[] = [];
   private state = new WeakMap<Field, FieldState>();
   private frameNo = 0;
   budget = 1;
@@ -230,9 +233,14 @@ export class FieldRenderer {
 
     // ---- ice field crystals (immediate instanced) ----
     {
-      const cr = new THREE.ConeGeometry(0.35, 1, 5, 1);
-      cr.translate(0, 0.5, 0);
-      const cni = (cr.index ? cr.toNonIndexed() : cr); cni.computeVertexNormals();
+      // six-sided, a little thicker at the shoulder, with a tip that sits off the middle: 24 triangles
+      const at = (k: number, r: number, y: number): number[] => { const w = (k % 6) * 1.0472, q = r * (1 + 0.16 * Math.sin(w * 2.3 + 1)); return [Math.cos(w) * q, y, Math.sin(w) * q]; };
+      const pts: number[] = [], tip = [0.05, 1, 0.03];
+      for (let k = 0; k < 6; k++) {
+        const y0 = 0.66 + 0.09 * Math.sin(k * 2.1), y1 = 0.66 + 0.09 * Math.sin(((k + 1) % 6) * 2.1), a0 = at(k, 0.15, -0.1), a1 = at(k + 1, 0.15, -0.1), b0 = at(k, 0.19, y0), b1 = at(k + 1, 0.19, y1);
+        pts.push(...a0, ...b0, ...a1, ...a1, ...b0, ...b1, ...b0, ...tip, ...b1);
+      }
+      const cni = new THREE.BufferGeometry(); cni.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); cni.computeVertexNormals();
       const cap = 400;
       const geo = new THREE.InstancedBufferGeometry();
       geo.setAttribute('position', cni.attributes.position); geo.setAttribute('normal', cni.attributes.normal);
@@ -251,23 +259,51 @@ export class FieldRenderer {
       const y1 = lp.y.mul(cos(lean)).sub(lp.x.mul(sin(lean))), x1 = lp.y.mul(sin(lean)).add(lp.x.mul(cos(lean)));
       const x2 = x1.mul(cos(yaw)).sub(lp.z.mul(sin(yaw))), z2 = x1.mul(sin(yaw)).add(lp.z.mul(cos(yaw)));
       mat.positionNode = cA.xyz.add(vec3(x2, y1, z2).mul(cA.w));
-      const nl = attribute('normal', 'vec3');
-      const fr = LOOK.frost;
+      // the facet turns with its crystal
+      const nl = attribute('normal', 'vec3'), ny = nl.y.mul(cos(lean)).sub(nl.x.mul(sin(lean))), nx = nl.y.mul(sin(lean)).add(nl.x.mul(cos(lean)));
+      const facet = varying(vec3(nx.mul(cos(yaw)).sub(nl.z.mul(sin(yaw))), ny, nx.mul(sin(yaw)).add(nl.z.mul(cos(yaw)))));
+      const fr = LOOK.frost, seedV = varying(cB.w), envV = varying(cB.z);
       mat.fragmentNode = Fn(() => {
-        const n = normalize(nl);
-        const v = normalize(cameraPosition.sub(positionWorld));
-        const fres = pow(float(1).sub(abs(dot(n, v))), 2.0);
-        const key = max(dot(n, normalize(vec3(0.3, 1, 0.5))), 0);
-        const base = mix(vec3(...fr.edge), vec3(...fr.body), key);
-        const gl = sin(t.mul(2).add(cB.w.mul(20))).mul(0.5).add(0.5);
-        // deep and dark at the foot, clear at the tip, with a cloudy vein inside: a flat colour looks like folded paper
-        const g = positionGeometry, vein = pow(sin(g.x.mul(17).add(g.z.mul(23)).add(g.y.mul(9)).add(cB.w.mul(40))).mul(0.5).add(0.5), 4);
-        const c = base.mul(0.55).add(vec3(...fr.body).mul(fres.mul(0.5))).add(vec3(...fr.core).mul(pow(fres, 3).mul(0.4).add(gl.mul(0.08))));
-        return vec4(c.mul(mix(float(0.18), float(1.25), g.y.clamp(0, 1))).mul(vein.mul(0.5).add(0.85)).mul(cB.z), 1);
+        const n = normalize(facet).toVar(), v = normalize(cameraPosition.sub(positionWorld)).toVar(), g = positionGeometry;
+        const fres = pow(float(1).sub(clamp(dot(n, v), 0, 1)), 3), sun = crowdSun.dir as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+        // The way light takes through it: bent at the facet, then caught by the planes inside. Where it lands jumps from facet to
+        // facet and slides as the camera turns, which is what tells ice from blue paper
+        const d = refract(v.negate(), n, 0.76), q = g.add(d.mul(0.35)).add(seedV.mul(3)).toVar();
+        const p1 = abs(fract(dot(q, vec3(2.1, 1.3, 1.7))).sub(0.5)).mul(2), p2 = abs(fract(dot(q, vec3(-1.6, 2.4, 1.1))).sub(0.5)).mul(2);
+        const inside = p1.mul(0.55).add(p2.mul(0.45)), day = clamp(dot(n, sun), 0, 1), through = pow(clamp(dot(d, sun), 0, 1), 2);
+        const deep = vec3(0.015, 0.1, 0.22), clear = vec3(...fr.body).mul(0.62);
+        const c = mix(deep, clear, clamp(inside.mul(inside).mul(0.75).add(day.mul(0.4)).add(through.mul(0.5)), 0, 1)).toVar();
+        c.addAssign(vec3(0.75, 0.92, 1).mul(fres.mul(0.55).add(pow(clamp(dot(reflect(v.negate(), n), sun), 0, 1), 24).mul(1.1)))); // sky on its edges, a glint of the sun
+        const rime = ss(0.34, 0.0, g.y.add(p2.mul(0.16))); // white where it broke through the ground
+        return vec4(mix(c, vec3(0.55, 0.68, 0.78).mul(day.mul(0.7).add(0.45)), rime.mul(0.7)).mul(envV), 1);
       })();
       const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7;
       this.group.add(m);
     }
+  }
+
+  /** crystals that burst out of the ground, lean away from the middle and break after a moment */
+  erupt(x: number, y: number, z: number, R: number, n: number, now: number, ground?: ((x: number, z: number) => number) | null): void {
+    for (let i = 0; i < n && this.spikes.length < 140; i++) {
+      const u = Math.sqrt((i + 0.4) / n), a = i * 2.39996 + Math.random() * 0.5, r = R * u * 0.8, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = ground ? ground(px, pz) : y;
+      this.spikes.push({ x: px, y: Math.abs(h - y) < 2.5 ? h : y, z: pz, s: R * (0.62 - 0.36 * u) * (0.75 + Math.random() * 0.5), lean: 0.12 + u * 0.75, yaw: a, born: now + u * 0.09, life: 0.75 + Math.random() * 0.45, k: Math.random() });
+    }
+  }
+  private drawSpikes(now: number): void {
+    let w = 0;
+    for (const c of this.spikes) {
+      const t = now - c.born, left = c.life - t;
+      if (left <= 0) { // it breaks: splinters where it stood
+        if (Math.random() < 0.6 * this.budget) for (let i = 0; i < 2; i++) this.pools.alpha.emit(c.x + Math.sin(c.lean) * c.s * 0.3, c.y + c.s * 0.4, c.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 4, 0.6, c.s * 0.16, c.s * 0.1, 20, 0.6, 0.45, 0.68, 0.85, 1, ALPHA.CHUNK, 0, c.y);
+        continue;
+      }
+      this.spikes[w++] = c;
+      if (t <= 0 || this.crN >= 400) continue;
+      const u = Math.min(1, t / 0.13), up = (1 - (1 - u) ** 3) * (1 + 0.14 * Math.sin(u * Math.PI)), k = this.crN++ * 4, s = c.s * up * Math.min(1, 0.55 + left * 5);
+      this.crA[k] = c.x; this.crA[k + 1] = c.y - 0.06 - (left < 0.1 ? (0.1 - left) * 3 * c.s : 0); this.crA[k + 2] = c.z; this.crA[k + 3] = s;
+      this.crB[k] = c.lean; this.crB[k + 1] = c.yaw; this.crB[k + 2] = 1; this.crB[k + 3] = c.k;
+    }
+    this.spikes.length = w;
   }
 
   private wrap(src: THREE.BufferGeometry) {
@@ -314,10 +350,11 @@ export class FieldRenderer {
 
     // flames and crystals stand on fixed spots, mostly along the edge
     const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
-    for (const q of sites(kept, GROUND.BURN, 1.5, 0.6, 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
+    const real = flipOn.value > 0.5; // recorded fire moves by itself and has a shape worth its size
+    for (const q of sites(kept, GROUND.BURN, 1.5, 0.6, real ? 0.2 : 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
       stand(q);
       if (fract1(q.h * 71.3) < crowd.thin(q.x, q.z) * 0.8) continue; // the ground itself says it burns
-      const h2 = fract1(q.h * 37.7), hgt = (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20)) * q.env;
+      const h2 = fract1(q.h * 37.7), hgt = (real ? 1.7 + h2 * 1.2 : (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20))) * q.env;
       sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
     }
     for (const q of sites(kept, GROUND.ICE, 1.3, 0.6, 0.12, MAX_CRYSTALS, this.spots)) {
@@ -417,6 +454,7 @@ export class FieldRenderer {
     this.discGeo.instanceCount = nh * 2;
     this.streakGeo.instanceCount = nh * Math.round(STREAKS);
     this.rockGeo.instanceCount = nh * ROCKS;
+    this.drawSpikes(time);
     this.crystalGeo.instanceCount = this.crN;
     if (this.crN) for (const a of this.crAttrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.crN * 4); a.needsUpdate = true; }
   }

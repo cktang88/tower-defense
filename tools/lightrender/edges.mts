@@ -103,9 +103,9 @@ export async function sheets(): Promise<Sheet[]> {
     const { FlipPool } = await import('../../src/render/fx/flip.ts'), { FLIPS } = await import('../../src/render/fx/flips.ts');
     const p = new FlipPool(), cells: string[] = []; p.begin(0);
     p.use([[200, 200, 200, 255], [200, 200, 200, 255], [255, 0, 128, 255]].map((c) => new THREE.DataTexture(new Uint8Array(c), 1, 1)));
-    for (const n of Object.keys(FLIPS) as (keyof typeof FLIPS)[]) for (const f of [0.02, ...AGES]) for (const turn of [0, 0.2, -0.2]) { p.add(n, 0, 0, 0, 1, [0.3, 0.3, 0.3], 1, warm, 1, 1, 1 - f * FLIPS[n].life, turn); cells.push(`${n} age ${f}`); }
-    p.begin(1); p.end(); const uv5 = positionGeometry.xy.add(0.5);
-    out.push({ name: 'flipbooks', obj: name(p.mesh), cells, corner: uv5 });
+    for (const n of Object.keys(FLIPS) as (keyof typeof FLIPS)[]) for (const f of [0.02, ...AGES]) for (const turn of [0, 0.2, -0.2]) { p.add(n, 0, 0, 0, 1, [0.3, 0.3, 0.3], 1, warm, 1, 1, 1 - f * FLIPS[n].life, turn, FLIPS[n].life); cells.push(`${n} age ${f}`); }
+    p.begin(1); p.end();
+    out.push({ name: 'flipbooks', obj: name(p.mesh), cells });
   }
   { // ---- decals
     const { DecalPool, DGLOW, DDARK } = await import('../../src/render/fx/decals.ts');

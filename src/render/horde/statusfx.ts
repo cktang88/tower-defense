@@ -16,6 +16,7 @@ import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import { InstPool } from './pool';
 import { crowd } from './crowd';
 import { hordeTime } from './material';
+import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
 
 type N = any;
@@ -121,7 +122,9 @@ export function statusFxMaterial(): THREE.NodeMaterial {
     const rgb = vec3(0).toVar();
     const a = float(0).toVar();
     const k = iSz.w.toVar();
-    If(isK(SFX.FLAME), () => {
+    const burn = flameHeat(c.x, c.y.add(0.5), seed, T).toVar();
+    If(isK(SFX.FLAME).and(flipOn.greaterThan(0.5)), () => { const f = flameColour(burn); rgb.assign(f.rgb.mul(k).mul(addGain)); a.assign(f.a.mul(k)); });
+    If(isK(SFX.FLAME).and(flipOn.lessThan(0.5)), () => {
       const y = c.y.add(0.5);
       const n = noise(vec3(c.x.mul(2.6), y.mul(1.8).sub(T.mul(3.0)), seed.mul(17)));
       const n2 = noise(vec3(c.x.mul(6), y.mul(4.5).sub(T.mul(5.5)), seed.mul(5)));

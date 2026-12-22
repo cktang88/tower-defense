@@ -6,6 +6,7 @@
 import type * as T from 'three/webgpu';
 
 export default async (THREE: typeof T) => {
+  if (!process.env.OLD) await (await import('../../fxbake/pictures.mts')).lightFires(THREE);
   const { HordeRenderer } = await import('../../../src/render/horde/index.ts');
   const { ENEMY_TYPES } = await import('../../../src/sim/enemies.ts');
   const { MAX_ENEMIES } = await import('../../../src/sim/types.ts');

@@ -9,16 +9,15 @@ import { jobs, PRI } from '../../perf/scheduler';
 import { fetchBytes } from '../../load/net';
 import { crowdSun } from '../horde/crowdlight';
 import { addGain, capHDR, pane } from './tslutil';
+import { flipPics, flipOn, HEAT, MOVE } from './flame';
 import { landHeight, land } from './land';
 import { seen } from './view';
 import { FLIPS, type FlipName } from './flips';
 
 type N = any;
-const { Fn, attribute, cameraPosition, clamp, cross, dot, float, floor, fract, length, max, min, mix, mod, normalize, pow, renderGroup, step, sin, cos, texture, uniform, uv, varying, vec2, vec3, vec4 } = TSL as N;
-const STRIDE = 4, CAPACITY = 192;
+const { Fn, abs, attribute, cameraPosition, clamp, cross, dot, float, floor, fract, length, max, min, mix, mod, normalize, pow, uniformArray, renderGroup, step, sin, cos, uniform, uv, varying, vec2, vec3, vec4 } = TSL as N;
+const NAMES = Object.keys(FLIPS) as FlipName[], STRIDE = 4, CAPACITY = 192;
 const ART = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/fx/`;
-
-const blank = (r: number, g: number, b: number, a: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
 
 export class FlipPool {
   readonly mesh: THREE.Mesh;
@@ -26,7 +25,6 @@ export class FlipPool {
   private arrays: Float32Array[]; private attrs: THREE.InstancedBufferAttribute[];
   private cursor = 0; private high = 0; private now = 0; private dirty = false;
   private uTime = uniform(0).setGroup(renderGroup);
-  private pics: N[] = [texture(blank(128, 128, 128, 0)), texture(blank(128, 128, 128, 0)), texture(blank(128, 128, 128, 255))];
   /** the pictures are in; until then the caller draws its effect the old way */
   ready = false;
 
@@ -42,6 +40,7 @@ export class FlipPool {
   }
 
   private material(): THREE.NodeMaterial {
+    const fits = uniformArray(NAMES.flatMap((n) => FLIPS[n].fit.map((f) => new THREE.Vector4(f[0], f[1], f[2], 0))), 'vec4');
     const mat = new THREE.NodeMaterial();
     mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
@@ -49,9 +48,11 @@ export class FlipPool {
     const P = attribute('fP', 'vec4'), S = attribute('fS', 'vec4'), C = attribute('fC', 'vec4'), G = attribute('fG', 'vec4'), F = attribute('fF', 'vec4'), T = attribute('fT', 'vec4');
     const age = this.uTime.sub(P.w), k = clamp(age.div(S.y), 0, 1), alive = step(0, age).mul(step(age, S.y));
     const toCam = normalize(cameraPosition.sub(P.xyz)), right = normalize(cross(vec3(0, 1, 0), toCam)), up = cross(toCam, right);
-    // three rows of corners; the middle one lies on the line of the ground (T.w: its height in the picture)
+    // three rows of corners; the middle one lies on the line of the ground (the fraction of T.w: its height in the picture); the lowest and the
+    // highest, and the sides, lie where the picture is filled at this age: empty corners would cost as much as full ones
     // (no select() here: three would work out shared values inside one of its branches, and leave them empty in the other)
-    const row = uv().y, v = step(0.75, row).add(step(0.25, row).mul(step(row, 0.75)).mul(T.w)), cx = uv().x.sub(0.5), cy = v.sub(T.w);
+    const row = uv().y, soil = fract(T.w), fit = fits.element(floor(T.w).mul(8).add(min(floor(mix(mix(k, k.oneMinus(), step(T.y, 0)).pow(float(1).div(max(T.z, 0.01))), fract(age.div(max(T.z.negate(), 0.01))), step(T.z, 0)).mul(8)), 7)).toInt());
+    const v = step(0.75, row).mul(fit.z).add(step(0.25, row).mul(step(row, 0.75)).mul(soil)).add(step(row, 0.25).mul(min(fit.y, soil))), cx = uv().x.sub(0.5).mul(2).mul(fit.x), cy = v.sub(soil);
     const ca = cos(S.z), sa = sin(S.z), qx = cx.mul(ca).sub(cy.mul(sa)), qy = cx.mul(sa).add(cy.mul(ca));
     const flat = P.xyz.add(right.mul(qx.mul(S.x))).add(up.mul(qy.mul(S.x)));
     // The picture keeps its place on screen but leans into the scene: what is below the middle lies on the ground, what is above
@@ -64,10 +65,13 @@ export class FlipPool {
     const over = clamp(landHeight(put.x, put.z).add(lift.mul(0.5)).sub(put.y), 0, S.x.mul(0.25)), near = lean.sub(over.mul(1.2).div(max(length(ray), 1)));
     mat.positionNode = mix(vec3(0, -9999, 0), cameraPosition.add(ray.mul(near)), alive);
 
+    const quad = varying(vec3(uv(), 1).mul(near));
     const flatV = (n: N): N => varying(n);
     // T.z: how the pictures are spaced in time; negative: a fire that burns on, one round takes that many seconds
-    const on = step(T.z, 0), round = fract(age.div(max(T.z.negate(), 0.01))).mul(T.y), once = clamp(pow(k, float(1).div(max(T.z, 0.01))).mul(T.y).sub(0.5), 0, T.y.sub(1));
-    const at = mix(once, round, on), f0 = min(floor(at), T.y.sub(1)), f1 = mix(min(f0.add(1), T.y.sub(1)), mod(f0.add(1), T.y), on);
+    // T.y: how many; negative: played backwards, so that what flew apart is drawn together
+    const count = abs(T.y), run = mix(k, k.oneMinus(), step(T.y, 0));
+    const on = step(T.z, 0), round = fract(age.div(max(T.z.negate(), 0.01))).mul(count), once = clamp(pow(run, float(1).div(max(T.z, 0.01))).mul(count).sub(0.5), 0, count.sub(1));
+    const at = mix(once, round, on), f0 = min(floor(at), count.sub(1)), f1 = mix(min(f0.add(1), count.sub(1)), mod(f0.add(1), count), on);
     const burn = mix(1, clamp(min(age, S.y.sub(age)).mul(4), 0, 1), on);
     const cell = (f: N): N => { const r = floor(f.add(0.5).div(T.x)); return vec2(f.sub(r.mul(T.x)), r); };
     const cells = flatV(vec4(cell(f0), cell(f1))), frame = flatV(vec4(F.xy, F.z, at.sub(f0)));
@@ -77,7 +81,7 @@ export class FlipPool {
     const sun: N = crowdSun.dir, d0 = vec3(dot(sun, right), dot(sun, up), dot(sun, toCam)), d = vec3(d0.x.mul(ca).add(d0.y.mul(sa)).mul(F.w), d0.y.mul(ca).sub(d0.x.mul(sa)), d0.z);
     const pos = flatV(pow(max(d, 0), vec3(2))), neg = flatV(pow(max(d.negate(), 0), vec3(2)));
     const smoke = flatV(vec4(C.xyz, C.w.mul(burn))), glow = flatV(vec4(G.xyz, G.w.mul(burn)));
-    const [A, B, M] = this.pics;
+    const [A, B, M] = flipPics;
     mat.fragmentNode = Fn(() => {
       const q = c.xy.div(c.z).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
       const spot = (r: N, w: N): N => frame.xy.add(r.add(clamp(w, 0.004, 0.996)).mul(cs));
@@ -86,7 +90,7 @@ export class FlipPool {
       const a0 = A.sample(u0).toVar(), a1 = A.sample(u1).toVar(), b0 = B.sample(u0).toVar(), b1 = B.sample(u1).toVar();
       const w0 = a0.w.mul(t.oneMinus()), w1 = a1.w.mul(t), cover = w0.add(w1).toVar(), s = float(1).div(max(cover, 0.001));
       const lp = a0.xyz.mul(w0).add(a1.xyz.mul(w1)).mul(s).toVar(), ln = b0.xyz.mul(w0).add(b1.xyz.mul(w1)).mul(s).toVar();
-      const h0 = mix(b0.w, b1.w, t), heat = h0.mul(h0).mul(HEAT).mul(glow.w).toVar(), edge = pane(q.sub(0.5));
+      const h0 = mix(b0.w, b1.w, t), heat = h0.mul(h0).mul(HEAT).mul(glow.w).toVar(), edge = pane(quad.xy.div(quad.z).sub(0.5));
       const lit = crowdSun.sun.mul(dot(lp, pos).add(dot(ln, neg))), air = mix(crowdSun.earth, crowdSun.sky, clamp(lp.y.mul(1.15), 0, 1)).mul(dot(lp.add(ln), vec3(0.166)).mul(0.75).add(0.25));
       const body = smoke.xyz.mul(lit.mul(1.25).add(air)).mul(1 / Math.PI);
       // from a deep glow in the folds over the element's own colour to a pale heart
@@ -116,13 +120,13 @@ export class FlipPool {
     t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.name = 'fx-flipbook'; t.needsUpdate = true;
   }
   /** the three pictures, ready to draw (tools hand them in directly) */
-  use(tex: THREE.Texture[]): void { tex.forEach((t, i) => { if (!t.version) this.dress(t); this.pics[i].value = t; }); this.ready = true; }
+  use(tex: THREE.Texture[]): void { tex.forEach((t, i) => { if (!t.version) this.dress(t); flipPics[i].value = t; }); this.ready = true; flipOn.value = 1; }
 
   begin(time: number): void { this.now = time; this.uTime.value = time; }
 
   /**
    * One flipbook. `size`: metres one unit of the simulation is worth (a blast's radius). `smoke` and `thick`: colour of the smoke and how much
-   * it covers; `glow` and `hot`: colour of the fire and how bright. A fire that burns on (`fire`) is told by `life` for how many seconds.
+   * it covers; `glow` and `hot`: colour of the fire and how bright. A fire that burns on (`fire`) is told by `life` for how many seconds. A negative `speed` plays it backwards.
    */
   add(name: FlipName, x: number, y: number, z: number, size: number, smoke: readonly number[], thick: number, glow: readonly number[], hot: number, speed = 1, delay = 0, turn = 0, life = 0): boolean {
     const f = FLIPS[name], w = f.view * size;
@@ -132,14 +136,16 @@ export class FlipPool {
     this.cursor = (i + 1) % CAPACITY; if (i >= this.high) this.high = i + 1;
     const o = i * 4, [P, S, C, G, F, T] = this.arrays;
     P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = this.now + delay;
-    S[o] = w; S[o + 1] = f.loop ? life : f.life / speed; S[o + 2] = turn; S[o + 3] = land.map ? Math.min(1.2, 0.12 * size + 0.15) : 0.15;
+    S[o] = w; S[o + 1] = f.loop ? life : f.life / Math.abs(speed); S[o + 2] = turn; S[o + 3] = land.map ? Math.min(1.2, 0.12 * size + 0.15) : 0.15;
     C[o] = smoke[0]; C[o + 1] = smoke[1]; C[o + 2] = smoke[2]; C[o + 3] = thick;
     G[o] = glow[0]; G[o + 1] = glow[1]; G[o + 2] = glow[2]; G[o + 3] = hot;
     F[o] = f.x; F[o + 1] = f.y; F[o + 2] = f.cell; F[o + 3] = Math.random() < 0.5 ? -1 : 1;
-    T[o] = f.cols; T[o + 1] = f.frames; T[o + 2] = f.loop ? -f.life / speed : f.power; T[o + 3] = f.ground;
+    T[o] = f.cols; T[o + 1] = speed < 0 ? -f.frames : f.frames; T[o + 2] = f.loop ? -f.life / speed : f.power; T[o + 3] = NAMES.indexOf(name) + f.ground;
     this.dirty = true;
     return true;
   }
+  /** places in use */
+  get count(): number { return this.high; }
   private free(i: number): boolean { return this.arrays[0][i * 4 + 3] + this.arrays[1][i * 4 + 1] < this.now; }
 
   end(): void {
@@ -148,10 +154,8 @@ export class FlipPool {
     if (this.dirty) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.high) * STRIDE); a.needsUpdate = true; }
     this.dirty = false;
   }
-  dispose(): void { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); for (const p of this.pics) p.value.dispose(); }
+  dispose(): void { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }
 
-/** the brightest heat and the furthest movement the pictures can hold (tools/fxbake/bake.py) */
-const HEAT = 1.6, MOVE = 0.125;
 /** half a pixel of the picture of movement */
 const MOVE_TEXEL = 0.5 / 512;

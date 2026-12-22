@@ -10,6 +10,7 @@ import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
 import { ModelBuilder, shard, xf } from '../horde/geo';
 import { crowd } from '../horde/crowd';
+import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, rim, pane } from '../fx/tslutil';
 import { elementTime, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
 
@@ -65,7 +66,8 @@ export function spriteMaterial(): THREE.NodeMaterial {
     const c: N = uv().sub(0.5).toVar();
     const nz = (p: N): N => texture(getNoiseTexture(), p).level(1);
     const rgb: N = vec3(0).toVar(), a: N = float(0).toVar();
-    If(kind.lessThan(0.5), () => {
+    const burn: N = flameHeat(c.x, c.y.add(0.5), seed, T).toVar();
+    If(kind.lessThan(0.5).and(flipOn.greaterThan(0.5)), () => { const f = flameColour(burn); rgb.assign(f.rgb.mul(k).mul(addGain)); a.assign(f.a.mul(k)); }).ElseIf(kind.lessThan(0.5), () => {
       const y = c.y.add(0.5).toVar();
       // two scrolling sheets of noise tear the body into separate licks that thin and break off at the top
       const n1 = nz(vec2(c.x.mul(0.16).add(seed.mul(3.7)), y.mul(0.15).sub(T.mul(0.17)))).x.sub(0.5).toVar();

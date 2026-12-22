@@ -1,5 +1,7 @@
 // Deterministic prop scattering (InstancedMesh per family), road dressing, braziers with a hard
 // point-light budget, additive light pools, flame sprites and wind-swept grass tufts.
+import { flameHeat, flipOn } from '../fx/flame';
+import { pane } from '../fx/tslutil';
 import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
@@ -65,7 +67,9 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
   const flick: N = nz(vec2(q.x.mul(0.4).add(h.mul(7)), q.y.mul(0.4).sub(envTime.mul(0.7))), 1.0, 0.0).x; // every fire burns its own way
   const shape: N = body.mul(ss(0.03, 0.2, yy)).mul(ss(0.95, 0.7, yy)).mul(ss(0.25, 0.75, flick.add(float(1).sub(yy).mul(0.6))));
   const fcol: N = mix(col(S.torch).mul(0.55), col(0xffa040).mul(0.88), ss(0.45, 1.0, shape));
-  m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
+  // the recorded fire once it is in; both are cheap enough to go without a branch
+  const heat: N = flameHeat(dx.mul(0.45), yy.mul(1.05), h, envTime), lit: N = mix(col(S.torch).mul(0.6), col(0xffc060), ss(0.2, 0.9, heat));
+  m.colorNode = (mix as N)(vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95)), vec4(lit.min(vec3(0.95)), ss(0.02, 0.35, heat).mul(0.95).mul(pane(q.sub(0.5)))), flipOn);
   return m;
 }
 /** firelight on the land: the torch's hue, part of the way to pale yellow, so grass stays green in it. Toward white, it turned grey rock pink */

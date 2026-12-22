@@ -242,7 +242,7 @@ static void dustSource(V p, f t, f dt, V vel, f *s, V *push, f *grow) {
 static void puffSource(V p, f t, f dt, V vel, f *s, V *push, f *grow) {
   if (t > 0.08f) return;
   V q = sub(p, v3(0, 0.55f, 0)); f L = len(q), m = sst(0.42f, 0.2f, L + 0.3f * gn(add(mul(p, 4), v3(SEED * 5.3f, 0, 0)))); if (m <= 0) return;
-  s[SMOKE] = fmaxf(s[SMOKE], m); s[TEMP] = fmaxf(s[TEMP], 0.3f * m); *push = add(*push, mul(q, 20 * m * dt / 0.05f / (L + 0.1f) * (0.75f + 0.7f * gn(mul(p, 3.4f))))); *grow += 11 * m;
+  s[SMOKE] = fmaxf(s[SMOKE], m); s[TEMP] = fmaxf(s[TEMP], 0.3f * m); *push = add(*push, mul(q, 9 * m * dt / 0.05f / (L + 0.1f))); *grow += 17 * m;
 }
 static void dustTune(f t) { G.vorticity = mixf(12, 4, sst(0.1f, 0.7f, t)); S.density = 13 * (1 - 0.95f * sst(0.4f, 1.4f, t)); G.smokeFade = mixf(0.05f, 0.8f, sst(0.4f, 1.1f, t)); }
 
