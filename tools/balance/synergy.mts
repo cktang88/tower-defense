@@ -381,15 +381,17 @@ export class Planner {
       if (w.towers.length) this.tune();
       const now = this.asNow(), base = now.length ? this.sure(now) : 0;
       const thumb = steps.map((s) => { const has = this.towers(s.r).reduce((n, t) => n + g.invested(t), 0) / total; return Math.min(2.5, s.r.share / all / Math.max(0.05, has)); });
-      const rate = steps.map((s, k) => (s.cost > w.gold * 1.7 ? 0 : (Math.max(0.004, this.sure(s.then(now)) - base) * (0.5 + 0.5 * thumb[k]) + 0.02 * thumb[k]) / Math.max(60, s.cost)));
-      const order = steps.map((s, k) => ({ s, v: rate[k] })).sort((a, b) => b.v - a.v);
+      // what clearly makes the group worse in the trial (more than the dice do) is not bought, however much the plan wants it
+      const gain = steps.map((s) => (s.cost > w.gold * 1.7 ? -1 : this.sure(s.then(now)) - base));
+      const rate = steps.map((s, k) => (gain[k] < -0.03 ? 0 : (Math.max(0.004, gain[k]) * (0.5 + 0.5 * thumb[k]) + 0.02 * thumb[k]) / Math.max(60, s.cost)));
+      const order = steps.map((s, k) => ({ s, v: rate[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       if (process.env.WHY === '2') console.log(`   [${r.wave + 1}] gold ${w.gold} base ${base.toFixed(3)} x${this.hard.toFixed(1)}`, steps.map((s, k) => `${s.r.id} ${s.cost} ${'' } ${(rate[k] * 1e4).toFixed(2)} ${s.what}`).join(' | '));
-      let pick = order[0];
+      let pick = order[0]; if (!pick) break;
       const purse = this.plan.id === 'hoard' ? w.gold - total * 0.7 : w.gold; if (purse < pick.s.cost && purse < w.gold) break;
       if (pick.s.cost > w.gold) { const other = order.find((x) => x.s.cost <= w.gold); if (!other || (other.v < pick.v * 0.35 && pick.s.cost < w.gold * 1.6)) break; pick = other; }
-      const gain = process.env.TELL ? this.sure(pick.s.then(now)) - base : 0, second = order.find((x) => x !== pick);
+      const added = gain[steps.indexOf(pick.s)], second = order.find((x) => x !== pick);
       const before = w.gold; pick.s.go(); if (w.gold >= before) { if (process.env.WHY) console.log('refused', r.wave, pick.s.r.id, pick.s.cost, w.gold); break; }
-      tell(() => `Buys for ${pick.s.r.id}: ${pick.s.what.replace(/\[([^\]]*)\]/g, (_, m) => ` [${runes(m.split(',').filter(Boolean))}]`)}, ${Math.round(before - w.gold)} gold, ${pts(gain)} points${second ? `; next best was ${second.s.r.id} ${second.s.what.split('[')[0].trim()} for ${second.s.cost}` : ''}. ${Math.round(w.gold)} gold left.`);
+      tell(() => `Buys for ${pick.s.r.id}: ${pick.s.what.replace(/\[([^\]]*)\]/g, (_, m) => ` [${runes(m.split(',').filter(Boolean))}]`)}, ${Math.round(before - w.gold)} gold, ${pts(added)} points${second ? `; next best was ${second.s.r.id} ${second.s.what.split('[')[0].trim()} for ${second.s.cost}` : ''}. ${Math.round(w.gold)} gold left.`);
       if (process.env.WHY) console.log(`  ${r.wave + 1} ${pick.s.r.id} for ${pick.s.cost}, stops ${base.toFixed(2)} at x${this.hard.toFixed(1)}`);
     }
     this.absorb();
