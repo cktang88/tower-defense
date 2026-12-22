@@ -171,7 +171,7 @@ export class ProjectileRenderer {
         const facet = dot(nw, normalize(vec3(0.4, 1, 0.3))).mul(0.5).add(0.5);
         const col = Cc.xyz;
         // element-tinted glint, capped: crystals must not bloom into white blades
-        const c = mix(col.mul(0.35), col, facet).add(mix(col, vec3(1), 0.25).mul(fres.mul(1.1)));
+        const c = mix(col.mul(0.35), col, facet).add(mix(col, vec3(1), 0.25).mul(fres.mul(1.1))).mul(ss(-1.2, 0.8, positionGeometry.y).mul(1.1).add(0.12)); // dark tail, bright point
         return vec4(capHDR(c.mul(Cc.w), 1.4), 1);
       })();
       const m = new THREE.Mesh(this.sh.geo, mat); m.frustumCulled = false; m.renderOrder = 10;

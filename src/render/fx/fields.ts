@@ -250,7 +250,10 @@ export class FieldRenderer {
         const key = max(dot(n, normalize(vec3(0.3, 1, 0.5))), 0);
         const base = mix(vec3(...fr.edge), vec3(...fr.body), key);
         const gl = sin(t.mul(2).add(cB.w.mul(20))).mul(0.5).add(0.5);
-        return vec4(base.mul(0.55).add(vec3(...fr.body).mul(fres.mul(0.9))).add(vec3(...fr.core).mul(pow(fres, 3).mul(0.6).add(gl.mul(0.08)))).mul(cB.z), 1);
+        // deep and dark at the foot, clear at the tip, with a cloudy vein inside: a flat colour looks like folded paper
+        const g = positionGeometry, vein = pow(sin(g.x.mul(17).add(g.z.mul(23)).add(g.y.mul(9)).add(cB.w.mul(40))).mul(0.5).add(0.5), 4);
+        const c = base.mul(0.55).add(vec3(...fr.body).mul(fres.mul(0.5))).add(vec3(...fr.core).mul(pow(fres, 3).mul(0.4).add(gl.mul(0.08))));
+        return vec4(c.mul(mix(float(0.18), float(1.25), g.y.clamp(0, 1))).mul(vein.mul(0.5).add(0.85)).mul(cB.z), 1);
       })();
       const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7;
       this.group.add(m);
