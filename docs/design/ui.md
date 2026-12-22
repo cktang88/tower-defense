@@ -30,8 +30,11 @@ A thing never lies on its own colour. A brown icon gets a coloured field (`.art.
 - A screen asks one question. Everything that does not help to answer it waits behind More or Details.
 - Never rank the player's choices for them. Lists keep a fixed order, and resting on a choice shows what changes on the tower's own bars.
 - Text at the cursor is not repeated elsewhere.
+- The battlefield has one voice: `#say` under the ribbon (`src/ui/voice.ts`). A thing to do comes before a warning, then a tip, then news; the rest waits. Nothing new may put its own note over the battlefield. It is quiet while a report, a card or the Forge is open.
+- Collections (Codex, Foundry) have one shape: chapters on the left, pictures in the middle, one entry large on the right with its one button.
 
 ## Checks
 - `tests/readable.test.ts`: the palette, the smallest letters, and rules that set both letter and ground. No browser.
-- `tools/ui/contrast.cjs`: every text on every screen against the pixels behind it. Needs `npx vite`.
+- `tools/ui/contrast.cjs`: every text, icon and plate edge on every screen against the pixels behind it. Needs `npx vite`.
+- `tools/ui/layout.cjs`: every screen from 85% to 130% and at four window sizes. Nothing to press is covered, off the window or too small. Needs `npx vite`.
 - `tools/ui/preview.html?s=<screen>`: any screen in a known state, without the 3D game.
