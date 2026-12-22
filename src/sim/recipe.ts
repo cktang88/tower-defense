@@ -299,7 +299,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   bigger(0.8 * oc); damage *= 1 - 0.1 * ra; rate *= (1 + 0.4 * ra) / (1 + 0.4 * oc * slow);
   const gi = count('giant');
   const gf = fade(gi);
-  size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; speed *= Math.pow(0.7, gf); knockback += 2 * gi;
+  size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; if (r.delivery !== 'boulder') speed *= Math.pow(0.7, gf); knockback += 2 * gi;
   const ex = count('explosive');
   const blows = aoe > 0; // it explodes without a Detonator
   if (ex) { aoe = blows ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator && blows ? 1 : 0.85; }

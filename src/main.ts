@@ -347,7 +347,7 @@ export class App {
     w.gold = 1e6;
     for (const k of ['delivery', 'element', 'mod', 'when', 'what']) void k;
     const all = new Set<string>();
-    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'prism']) all.add('delivery:' + id);
+    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'boulder', 'prism']) all.add('delivery:' + id);
     for (const id of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']) all.add('element:' + id);
     for (const id of ['split', 'multishot', 'pierce', 'bounce', 'chain', 'return', 'orbit', 'accelerate', 'homing', 'explosive', 'growing', 'overcharge', 'rapid', 'giant', 'lingering', 'duplicate', 'shatter', 'vortex']) all.add('mod:' + id);
     for (const id of ['none', 'hit', 'kill', 'crit', 'timer', 'shatter']) all.add('when:' + id);
@@ -1014,6 +1014,7 @@ export class App {
     }
     const out = w.drain();
     this.sfx.consume(out.events, g.meta.settings.volume);
+    { let v = 0; if (!g.paused) for (const b of w.boulders.stones) if (b.state === 1 && b.lift < 0.3 && b.v > v) v = b.v; this.sfx.rolling(v); }
     this.calls.frame(g, st.screen === 'game', real);
     this.music(st.screen === 'menu');
     const bosses: { x: number; y: number; z: number; r: number }[] = [];

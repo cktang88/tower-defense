@@ -18,7 +18,7 @@ export default async (THREE: typeof T) => {
   const w = s.w, m = w.map, P = { x: 0, z: 0, tx: 0, tz: 0 };
   // the spot whose stone meets the most of them
   let best: any = null;
-  for (let x = -80; x <= 80; x += 4) for (let z = -60; z <= 80; z += 4) if (canBuild(m, x, z)) for (const c of courses(m, x, heightAt(m, x, z), z, 13, 9)) {
+  for (let x = -80; x <= 80; x += 4) for (let z = -60; z <= 80; z += 4) if (canBuild(m, x, z)) for (const c of courses(m, x, heightAt(m, x, z), z, 13, 11)) {
     if (c.dir !== Number(E.DIR ?? -1) || c.length < 40) continue;
     let n = 0; for (let d = 6; d < 40; d += 3) { pathPoint(m.paths[c.path], c.s + c.dir * d, P); n += w.nearAt(P.x, heightAt(m, P.x, P.z) + 1, P.z, 3).length; }
     if (!best || n > best.n) best = { n, c, x, z };

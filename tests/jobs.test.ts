@@ -33,6 +33,16 @@ test('a crowd: a Focus Lens does less than a third of what a Tesla Coil does', (
   assert.ok(lens < coil / 3, `${lens.toFixed(0)} against ${coil.toFixed(0)}`);
 });
 
+test('the Boulder Cradle: a crowd weapon like the Siege Orb, and next to nothing on one tough enemy whatever runes it carries', () => {
+  const bare = (d: DeliveryId, job: 'boss' | 'swarm', secs: number) => perGold({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 }, job, secs);
+  const orb = bare('cannon', 'swarm', 18), stone = bare('boulder', 'swarm', 27), lens = perGold(LENS, 'boss', 15); // three boulders
+  assert.ok(stone > 0.6 * orb && stone < 1.6 * orb, `${stone.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
+  for (const mods of [['longshot', 'accelerate', 'overcharge'], ['longshot', 'hex', 'giant'], ['multishot', 'multishot', 'serrated'], ['longshot', 'longshot', 'return']] as ModId[][]) for (const spec of ['longchute', 'sharpshooter']) {
+    const v = perGold(B('boulder', 'arcane', mods, [spec]), 'boss', 27);
+    assert.ok(v < 0.2 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+  }
+});
+
 test('the Harpoon Gun: near a Focus Lens on one enemy (it hits from twice as far), next to nothing in a crowd', () => {
   const gun = B('harpoon', 'arcane', ['longshot', 'longshot'], ['sharpshooter']);
   const boss = perGold(gun, 'boss', 25), lens = perGold(LENS, 'boss', 15), swarm = perGold(gun, 'swarm', 12);

@@ -9,8 +9,9 @@
 import type { Meta } from './run';
 import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS, filled } from './run';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
-import type { Recipe } from '../sim/components';
+import { BOULDER_ON, type Recipe } from '../sim/components';
 import {
+  catchUp,
   adoptOldSave, blankDeeds, blankTally, giftChoices, goalFor, goalText, GOALS, nearest, settle, standing, withTally, TITLES, BANNERS, FINISHES, PAGES,
   type Deeds, type Gain, type Reward, type Standing, type Tally,
 } from './goals';
@@ -76,6 +77,7 @@ export function prog(m: Meta): MetaProg {
   const old = !mm.prog?.deeds;
   mm.prog = mm.prog ? { ...base, ...filled(mm.prog), best: { ...base.best, ...filled(mm.prog.best) }, deeds: { ...base.deeds, ...filled(mm.prog.deeds) }, worn: { ...base.worn, ...filled(mm.prog.worn) } } : base; // fill fields added since the save
   READY.add(mm.prog);
+  if (catchUp(m, mm.prog) && !old) mm.prog.openings = Math.max(1, mm.prog.openings);
   if (old) { adoptOldSave(m, mm.prog); mm.prog.openings = mm.prog.waiting.length ? 1 : 0; }
   return mm.prog;
 }
@@ -83,7 +85,7 @@ const READY = new WeakSet<MetaProg>();
 
 // ------------------------------------------------------------------------------------------------ sealed pool
 /** runes that do not appear in drafts (or the Foundry shop) until a Goal unseals them */
-export const SEALED_PARTS = ['delivery:summon', 'delivery:meteor', 'element:gold', 'mod:duplicate', 'mod:vortex', 'mod:resonator', 'when:shatter', 'what:singularity'];
+export const SEALED_PARTS = [...(BOULDER_ON ? ['delivery:boulder'] : []), 'delivery:summon', 'delivery:meteor', 'element:gold', 'mod:duplicate', 'mod:vortex', 'mod:resonator', 'when:shatter', 'what:singularity'];
 
 export function partKnown(m: Meta, key: string) {
   return !SEALED_PARTS.includes(key) || prog(m).parts.includes(key) || m.unlocked.includes(key);

@@ -5,12 +5,14 @@ import { ENEMY_TYPES } from './enemies';
 import { CHASM_FLOOR, LEVEL_GAP, heightAt, overAt, pathPoint, pathSeg, type MapData, type Path } from './map';
 import { hypot2 } from './fmath';
 import { HOMEWARD, critOf } from './recipe';
-import type { ElementId } from './components';
+import { DELIVERIES, type ElementId } from './components';
 import type { FxEvent, Tower } from './types';
 import type { World } from './world';
 
 export const ROLL = {
   /** pull of a slope, what a level road takes off a second, and drag by the square of the speed; the fastest it can go, and where it gives up */
+  /** radius of an ordinary one, metres: most of the road's width; and in its cradle, where it still looks smaller */
+  size: 2.1, bed: 1.36,
   pull: 20, flat: 0.35, drag: 0.003, max: 26, spent: 2.6,
   /** metres after which it has worn itself down */
   worn: 130,
@@ -30,7 +32,7 @@ export const ROLL = {
   /** the least and the most its speed can make of a blow */
   soft: 0.35, hard: 2.6,
   /** wounds one blow leaves on who lives through it (Serrated Edge, Hex) */
-  wounds: 3,
+  wounds: 4,
   /** the break-up: share of the blow */
   burst: 0.6,
   /** fire or ice the stone leaves, as a share of its blow; metres between two marks */
@@ -40,13 +42,13 @@ export const ROLL = {
   /** a burn lasts three seconds however long the wait for the next stone was: so much of the usual one */
   burn: 0.3,
   /** metres between two blasts, or two fields, of a stone that leaves them; a blast's share of the blow, and a field's (it comes once in nine seconds, so it must be worth standing beside) */
-  every: 4, blast: 1.7, ground: 1.1,
+  every: 4, blast: 2.6, ground: 2,
   /** Seeker: metres ahead it sees who is too heavy to throw, and goes round; how far off the middle it may go for that */
   see: 8, wide: 3.1,
   /** gravity: metres to each side it drags light enemies in from */
   drag2: 3.5,
   /** across the road: how far off the middle its banks throw it back, how much of the knock it keeps, and how strongly the hollow of the road pulls it in */
-  bank: 1.9, spring: 0.62, hollow: 5,
+  bank: 1.3, spring: 0.62, hollow: 5,
   /** its fall, and what a hard landing gives back; higher than `hop` above the road it passes over them */
   fall: 28, bounce: 0.34, hop: 1.4,
   /** speed it keeps when a palisade throws it back (once; the second time it breaks) */
@@ -67,18 +69,25 @@ export function roadY(p: Path, s: number): number {
   return p.y[k] + (p.y[j] - p.y[k]) * Math.min(1, Math.max(0, (s - p.cum[k]) / d));
 }
 /** the slope a stone feels there: metres up for every metre on, over its own length */
-const rise = (p: Path, s: number, dir: number) => (roadY(p, s + dir * 2.5) - roadY(p, s - dir * 2.5)) / 5;
+function rise(p: Path, s: number, dir: number): number {
+  let l = slopes.get(p); // every half metre, once a map: a spot under the cursor asks thousands of times
+  if (!l) { l = new Float32Array(Math.ceil(p.length * 2) + 2); for (let k = 0; k < l.length; k++) l[k] = (roadY(p, k / 2 + 2.5) - roadY(p, k / 2 - 2.5)) / 5; slopes.set(p, l); }
+  const at = Math.min(l.length - 2, Math.max(0, s * 2)), k = Math.floor(at);
+  return (l[k] + (l[k + 1] - l[k]) * (at - k)) * dir;
+}
+const slopes = new WeakMap<Path, Float32Array>();
 /** speed after dt on an empty road: the one place this is decided, for the stone and for the lit road alike */
 export function rolled(p: Path, s: number, dir: number, v: number, dt: number, accel = 0): number {
   return Math.min(ROLL.max, v + (-ROLL.pull * rise(p, s, dir) - ROLL.flat - ROLL.drag * v * v + ROLL.push * accel) * dt);
 }
 /** how fast an ordinary stone leaves the chute: what order the ways come in must not change when a tower grows */
-const USUAL = 9;
+const USUAL = 11;
 const over = (p: Path, s: number, dir: number) => (dir > 0 ? s >= p.length - ROLL.gate : s <= ROLL.rift);
 /** how far a stone gets on an empty road */
 export function runOut(p: Path, s0: number, dir: 1 | -1, v0: number, accel = 0, stop?: (s: number) => boolean): { end: number; pace: number } {
-  let s = s0, v = v0, t = 0;
-  while (v > ROLL.spent && !over(p, s, dir) && Math.abs(s - s0) < ROLL.worn && t < 60 && !stop?.(s)) { v = rolled(p, s, dir, v, 1 / 20, accel); s += dir * v * (1 / 20); t += 1 / 20; }
+  let s = s0, v = v0, t = 0, looked = -1;
+  const shut = () => { const k = Math.floor(s * 2); return k !== looked && stop!((looked = k, s)); };
+  while (v > ROLL.spent && !over(p, s, dir) && Math.abs(s - s0) < ROLL.worn && t < 60 && !(stop && shut())) { v = rolled(p, s, dir, v, 1 / 60, accel); s += dir * v * (1 / 60); t += 1 / 60; }
   return { end: Math.min(p.length, Math.max(0, s)), pace: t > 0 ? Math.abs(s - s0) / t : 0 };
 }
 
@@ -92,7 +101,7 @@ export function courses(map: MapData, x: number, y: number, z: number, range: nu
     let best = -1, bd = 1e9;
     const close = () => { if (best < 0) return; const s = p.cum[best]; best = -1; bd = 1e9; for (const dir of [-1, 1] as const) add(p, s, dir); };
     for (let k = 0; k < p.y.length; k++) {
-      const px = p.pts[k * 2], pz = p.pts[k * 2 + 1], d = hypot2(px - x, pz - z), g = heightAt(map, px, pz);
+      const px = p.pts[k * 2], pz = p.pts[k * 2 + 1], d = hypot2(px - x, pz - z), g = d <= range ? heightAt(map, px, pz) : 0;
       const ok = d <= range && p.y[k] <= y + ROLL.climb && g > CHASM_FLOOR + 8 && !(p.lvl[k] && p.y[k] < g - 1) && !roofed(map, px, pz, p.y[k], y);
       if (!ok) close(); else if (d < bd) { bd = d; best = k; }
     }
@@ -236,7 +245,7 @@ export class Boulders {
     }
   }
   private make(t: Tower, path: number, s0: number, dir: 1 | -1, dmg: number, gen: number): Stone {
-    const s = t.stats, r = 1.5 * Math.sqrt(s.size / 1.5), id = this.next++;
+    const s = t.stats, r = ROLL.size * Math.sqrt(s.size / DELIVERIES.boulder.size), id = this.next++;
     const st: Stone = {
       id, mark: id, towerId: t.id, path, s: s0, dir, u: 0, uv: 0, lift: 0, walls: 0, r, r0: r, v: s.speed, x: t.x, y: t.y + ROLL.lip, z: t.z, yaw: 0, state: 0, wait: 0, t: 0,
       sx: t.x, sy: t.y + ROLL.lip, sz: t.z, s0, vy: 0, age: 0, gen, went: 0, dmg, weight: ROLL.weight * s.weight * (1 + 0.25 * s.pierce),
@@ -286,8 +295,9 @@ export class Boulders {
     const p = this.w.map.paths[st.path];
     st.t += dt;
     pathPoint(p, st.s0, P);
-    const dx = P.x - st.sx, dz = P.z - st.sz, y1 = roadY(p, st.s0) + st.r, all = Math.max(0.35, hypot2(dx, dz) / ROLL.chute), f = Math.min(1, st.t / all), g = f * f * (0.5 + 0.5 * f);
+    const dx = P.x - st.sx, dz = P.z - st.sz, y1 = roadY(p, st.s0) + st.r0, all = Math.max(0.35, hypot2(dx, dz) / ROLL.chute), f = Math.min(1, st.t / all), g = f * f * (0.5 + 0.5 * f);
     st.x = st.sx + dx * g; st.z = st.sz + dz * g; st.y = st.sy + (y1 - st.sy) * f * f;
+    st.r = ROLL.bed + (st.r0 - ROLL.bed) * Math.min(1, f * 1.4);
     st.yaw = Math.atan2(dx, dz);
     if (f >= 1) { st.state = 1; st.vy = 3; this.place(st, p); this.say('thud', st); }
   }
@@ -332,12 +342,12 @@ export class Boulders {
     st.uv += push * dt; st.u += st.uv * dt;
     if (Math.abs(st.u) > bank) {
       const hit = Math.abs(st.uv); st.u = Math.sign(st.u) * bank;
-      if (st.uv * st.u > 0) { st.uv *= -ROLL.spring; st.v *= 1 - Math.min(0.08, hit * 0.012); if (hit > 2) this.say('bump', st); }
+      if (st.uv * st.u > 0) { st.uv *= -ROLL.spring; st.v *= 1 - Math.min(0.04, hit * 0.005); if (hit > 2) this.say('bump', st); }
     }
     this.place(st, p);
     // it grows: snow on an ice stone, Swell on any
     const snow = st.element === 'frost' || st.element2 === 'frost' ? Math.min(ROLL.snowMax, 1 + ROLL.snow * st.went) : 1, swell = s.growing > 1 ? Math.min(s.growing, 1 + st.age * 0.3) : 1, big = snow * swell;
-    st.r = Math.min(2.6, st.r0 * Math.sqrt(big));
+    st.r = Math.min(3.2, st.r0 * Math.sqrt(big));
     st.y = g1 + st.lift + st.r;
     if (!p.lvl[pathSeg(p, st.s)] && w.groundH(st.x, st.z) < CHASM_FLOOR + 8) { st.state = 2; st.vy = 0; this.say('spent', st); return; } // the bridge is gone
     // what it leaves on the road
@@ -409,7 +419,7 @@ export class Boulders {
   /** Boomerang: instead of ending it comes home, once */
   private turn(st: Stone, off = -1): boolean {
     if (!st.back || st.gen > 0) return false;
-    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, 7); st.dmg *= HOMEWARD;
+    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, ROLL.kick); st.dmg *= HOMEWARD;
     return true;
   }
   /** came to a stop, or to the end of its road */
@@ -419,13 +429,13 @@ export class Boulders {
     const w = this.w, s = t.stats, pace = Math.max(0.6, Math.min(1.6, st.v / 9));
     if (st.id < 0) return;
     this.shed(st, 'break');
-    w.explode(st.x, st.y - st.r + 0.6, st.z, s.aoe * (st.r / 1.5), st.dmg * ROLL.burst * pace, st.element, t.id, st.gen + 1, 2 + s.knockback, false);
+    w.explode(st.x, st.y - st.r + 0.6, st.z, s.aoe * (st.r / ROLL.size), st.dmg * ROLL.burst * pace, st.element, t.id, st.gen + 1, 2 + s.knockback, false);
     if (s.lingering > 0) this.residue(st, t);
     if (st.hole) w.singularity(st.x, st.y + 1, st.z, 5.5, 3, st.dmg * 0.35, t.id);
     const many = this.next; // one of them is enough for anybody
     if (st.split > 0 && st.gen < 4) for (let k = -1; k <= 1; k++) {
       const c = this.make(t, st.path, st.s, st.dir, st.dmg * ROLL.piece, st.gen + 1);
-      c.state = 1; c.s0 = st.s0; c.r = c.r0 = st.r0 * ROLL.chip; c.weight = st.weight * ROLL.light; c.u = Math.max(-1.9, Math.min(1.9, st.u + k)); c.uv = k * 4; c.lift = 0.6; c.vy = ROLL.leap - Math.abs(k); c.v = Math.max(ROLL.spring3, st.v) + k * 1.2;
+      c.state = 1; c.s0 = st.s0; c.r = c.r0 = st.r0 * ROLL.chip; c.weight = st.weight * ROLL.light; c.u = Math.max(-1.7, Math.min(1.7, st.u + k)); c.uv = k * 4; c.lift = 0.6; c.vy = ROLL.leap - Math.abs(k); c.v = Math.max(ROLL.spring3, st.v) + k * 1.2;
       c.mark = many; c.split = st.split - 1; c.back = false; c.through = 1;
       this.place(c, w.map.paths[st.path]);
     }

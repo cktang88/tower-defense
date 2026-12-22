@@ -8,6 +8,7 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, toAim, autoAim,
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
+import { ROLL } from '../sim/boulder';
 import { INERT } from '../sim/inert';
 import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
 import { RUNES } from '../sim/components';
@@ -88,6 +89,7 @@ export function whenInertReason(r: Recipe): string | null {
 // ------------------------------------------------------------------------------------- per-part one-liners
 export interface PartLine { line: string; /** shorter, for a reward card, when the line would fill it */ card?: string; kws: string[]; num?: string }
 const BASE: Recipe = { delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' };
+const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
 /** a fire rate in words: a slow gun is easier to grasp by the wait between its shots */
@@ -177,6 +179,12 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
   const a = plain(r0), b = plain(r1);
   // a Harpoon Gun is for one tough enemy: a rune that spreads its harpoon spreads the opening in the armour, hardly any damage
   const open = d === 'harpoon' ? { split: `the ${b.split} nearest enemies`, multishot: `${b.projectiles - a.projectiles} more tough enemies`, pierce: `${b.pierce - a.pierce} more enemies behind it`, chain: `${b.chain - a.chain} more enemies`, explosive: `everyone within ${n1(b.aoe)}m` }[m as string] : undefined;
+  // a boulder is one heavy thing on a road: most runes mean something else to it than to a shot
+  const roll = d === 'boulder' ? { split: `Breaks into ${b.split} smaller boulders that leap over whoever broke it (${pct0(ROLL.piece)} damage each)`, homing: 'Rolls at enemies from side to side, and round those too heavy to throw; +10% damage',
+    return: `Where it stops or breaks it turns round and rolls home, for ${pct0(HOMEWARD)} damage`, bounce: 'Bounces off an enemy too heavy to throw, back through the crowd', accelerate: 'Gathers speed all the way; a faster boulder hits harder',
+    pierce: `Heavier: enemies slow it ${pct0(1 - 1 / 1.75)} less; ignores ${CROWD.lancePierce * 100}% of armour`, explosive: `Explodes every ${ROLL.every}m on its way (${n1(b.aoe)}m area)`, lingering: `Leaves ${b.lingering}s of elemental ground every ${ROLL.every}m`,
+    giant: `A bigger boulder: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate, and it rolls on over one enemy too heavy to throw`, multishot: `Lets ${b.projectiles} boulders go, one after another`, growing: `Grows up to ×${b.growing} size and damage as it rolls`, vortex: `Every ${b.vortexEvery}th boulder ends in a black hole` }[m as string] : undefined;
+  if (roll) return { line: roll, kws: [] };
   if (open) return { line: `Also opens the armour of ${open}; they take little damage`, kws: ['harpoon'] };
   switch (m) {
     case 'split':      return { line: `Breaks into ${b.split} copies on impact (${CROWD.fragment * 100}% damage)`, kws: ['split', 'payload'], num: `×${b.split}` };
@@ -353,6 +361,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   else if (d === 'arc') head = `Zaps ${n > 1 ? `${n} enemies` : 'an enemy'} with ${what}`;
   else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on an enemy, ramping up`;
   else if (d === 'harpoon') head = `Shoots ${n > 1 ? `${n} huge ${what} harpoons, each at another tough enemy` : `one huge ${what} harpoon at its target`}`;
+  else if (d === 'boulder') head = `Rolls ${n > 1 ? `${n} ${what} boulders, one after another,` : a1(`${what} boulder`)} down the road`;
   else head = `${verb} ${n > 1 ? `${n} ${what} ${noun}s` : a1(`${what} ${noun}`)}${orbit ? ' that circle the tower' : ''}`;
   flow.unshift({ icon: 'd-' + d, label: d === 'nova' ? `Pulse ${n1(s.aoe)}m` : `${verb.replace(/s$/, '')}${n > 1 ? ` ×${n}` : ''}`, kind: 'fire' });
   clauses.push(head);
@@ -376,7 +385,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
       flow.push({ icon: 'm-' + s.payload.mods[0], label: `Copies: ${names.join(', ')}`, kw: 'payload', kind: 'spread' });
     }
   }
-  if (works('return')) { hitParts.push('flies back for a second pass'); flow.push({ icon: 'm-return', label: 'Return', kind: 'spread' }); }
+  if (works('return')) { hitParts.push(d === 'boulder' ? 'rolls home for a second pass' : 'flies back for a second pass'); flow.push({ icon: 'm-return', label: 'Return', kind: 'spread' }); }
   if (s.lingering > 0 && !inertReason(r, 'lingering', s)) { hitParts.push(`leaves ${s.lingering}s of ${ELEMENT_ADJ[r.element]} ground`); flow.push({ icon: 'm-lingering', label: `Ground ${s.lingering}s`, kw: 'field', kind: 'spread' }); }
   if (hitParts.length) {
     if (n > 1 || d === 'nova' || d === 'arc' || (d === 'beam' && orbit)) clauses.push(`each ${d === 'arc' ? 'zap' : noun} ${joinAnd(hitParts)}`);
@@ -514,7 +523,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
 export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string {
   if (cat === 'delivery') {
     const x = DELIVERIES[id as DeliveryId];
-    return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
+    return ({ bolt: 'Rapid fire', cannon: `Throws crowds`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', boulder: 'Rolls over crowds', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
   if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];

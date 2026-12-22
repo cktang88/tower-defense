@@ -12,7 +12,8 @@ import type { FxEvent } from './sim/types';
 
 type Kind =
   | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'horn' | 'build' | 'leak' | 'levelup'
-  | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist' | 'clank' | 'harpoon';
+  | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist' | 'clank' | 'harpoon'
+  | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
@@ -21,10 +22,10 @@ export type MusicState = 'menu' | 'build' | 'wave' | 'boss' | 'victory' | 'defea
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, horn: 2, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25,
 };
 /** sounds that bypass the global voice budget (rare, important) */
-const PRIORITY: Partial<Record<Kind, true>> = { horn: true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
+const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, horn: true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -645,6 +646,25 @@ export class Sfx {
     this.deep.gain.setTargetAtTime(level * 0.55, c.currentTime, 0.4);
   }
 
+  private stone: { gain: GainNode; low: BiquadFilterNode; grind: GainNode; heave: OscillatorNode } | null = null; private stoneAt = 0;
+  /** a boulder on the road, by its speed in m/s (0: none): rock grinding on rock, deeper and quieter as it tires, with a heave for every turn it makes */
+  rolling(speed: number) {
+    if (Math.abs(speed - this.stoneAt) < 0.4 && (speed > 0 || this.stoneAt === 0) || !this.ctx || !this.master) return;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.stone) {
+      const s = c.createBufferSource(), low = c.createBiquadFilter(), mid = c.createBiquadFilter(), grind = c.createGain(), heave = c.createOscillator(), sway = c.createGain(), a = c.createGain(), gain = c.createGain();
+      s.buffer = this.noise; s.loop = true; low.type = 'lowpass'; low.Q.value = 3; low.frequency.value = 80; mid.type = 'bandpass'; mid.frequency.value = 420; mid.Q.value = 0.8;
+      grind.gain.value = 0; gain.gain.value = 0; a.gain.value = 0.75; sway.gain.value = 0.32; heave.frequency.value = 1.5;
+      heave.connect(sway).connect(a.gain); s.connect(low).connect(a); s.connect(mid).connect(grind).connect(a); a.connect(gain).connect(this.master);
+      s.start(0, 0.2); heave.start(); this.stone = { gain, low, grind, heave };
+    }
+    this.stoneAt = speed;
+    const k = Math.min(1, speed / 18), S = this.stone;
+    S.gain.gain.setTargetAtTime(speed > 0 ? 0.3 + 0.55 * k : 0, t, speed > 0 ? 0.12 : 0.25);
+    S.low.frequency.setTargetAtTime(65 + 130 * k, t, 0.15); S.grind.gain.setTargetAtTime(0.05 + 0.22 * k * k, t, 0.15);
+    S.heave.frequency.setTargetAtTime(Math.max(0.6, speed / (2 * Math.PI * 1.5)) * 2, t, 0.15); // twice a turn: no boulder is round
+  }
+
   private duckMusic(depth: number, hold: number) {
     if (!this.duck || !this.ctx) return;
     const t = this.ctx.currentTime;
@@ -678,6 +698,19 @@ export class Sfx {
         this.burst(0.16, 0.34, 1300); this.tone('sine', 105, 38, 0.32, 0.34);
         this.tone('triangle', 1240 + r * 120, 1130, 0.5, 0.05, 0.05); this.tone('triangle', 2090 + r * 160, 1980, 0.34, 0.03, 0.05);
         for (let i = 0; i < 7; i++) this.burst(0.02, 0.05 - i * 0.005, 3800 + Math.random() * 1800, 7, 'bandpass', 0.1 + i * 0.045);
+        break;
+      case 'roll-land': // onto the road: a blow felt more than heard, gravel after it
+        this.tone('sine', 82, 27, 0.6, 0.5); this.burst(0.22, 0.4, 520); this.burst(0.7, 0.16, 1500, 0.8, 'lowpass', 0.06, 240);
+        for (let i = 0; i < 4; i++) this.burst(0.03, 0.05, 1600 + Math.random() * 1600, 4, 'bandpass', 0.12 + Math.random() * 0.4);
+        break;
+      case 'roll-knock': this.tone('sine', 110, 44, 0.3, 0.32); this.burst(0.1, 0.24, 1100); this.burst(0.35, 0.08, 1900, 1, 'lowpass', 0.05, 300); break;
+      case 'roll-crunch': // bones and shields under it
+        this.tone('sine', 95 + r * 20, 45, 0.16, 0.2); this.burst(0.09, 0.2, 900 + r * 500);
+        for (let i = 0; i < 4; i++) this.burst(0.02 + Math.random() * 0.02, 0.09, 1300 + Math.random() * 2200, 5, 'bandpass', Math.random() * 0.11);
+        break;
+      case 'roll-break': // it cracks, bursts, and the pieces come down one after another
+        this.burst(0.05, 0.5, 5200, 1, 'highpass'); this.burst(0.9, 0.55, 2000, 0.8, 'lowpass', 0.01, 90); this.tone('sine', 74, 26, 1, 0.55); this.tone('triangle', 160, 48, 0.35, 0.22);
+        for (let i = 0; i < 9; i++) { const d = 0.18 + Math.random() * 0.9; this.burst(0.06, 0.17 * (1.1 - d), 500 + Math.random() * 1200, 2, 'bandpass', d); }
         break;
       case 'zap': this.burst(0.12, 0.16, 6000, 4, 'bandpass'); this.tone('sawtooth', 1400 + r * 400, 300, 0.1, 0.03); break;
       case 'crackle': // chain lightning: a fistful of random high clicks + a buzzy zap
@@ -786,6 +819,7 @@ export class Sfx {
           if (e.radius > 9) this.play('bigboom');
           if (e.element === 'gravity' && e.radius > 4) this.play('void');
           break;
+        case 'boulder': this.play(e.at === 'thud' ? 'roll-land' : e.at === 'bump' ? 'roll-knock' : e.at === 'crunch' ? 'roll-crunch' : 'roll-break'); break;
         case 'meteorWarn': this.play('whistle', e.delay); break;
         case 'nova': this.play('nova'); break;
         case 'cast':

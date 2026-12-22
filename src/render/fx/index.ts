@@ -640,7 +640,11 @@ export class FxRenderer {
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), foot = s.y - s.r, big = s.r / 1.5, fast = Math.min(1.5, s.v / 11), x = s.x - fx * s.r * 0.9, z = s.z - fz * s.r * 0.9, L = LOOK[s.element], el = s.element, off = (rnd() - 0.5) * s.r;
     if (!this.flip.ready) return;
     const px = x + fz * off, pz = z - fx * off, turn = (rnd() - 0.5) * 0.5, u = (1.15 + 0.75 * fast) * big;
-    this.flip.add('puff', px, foot + 0.1, pz, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : el === 'gravity' ? VOID : DUST, el === 'fire' ? 0.5 : 0.78, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
+    // the ground gives way under it: clods torn out and thrown back over its own track, and now and then the road cracks
+    this.cone(this.alpha, x, foot + 0.3, z, -fx * 0.75, 0.9, -fz * 0.75, 7, 0.75, 3, 5 + 6 * fast, 1.1, 0.34 * big, 0.26 * big, 18, 0.4, DIRT, 1, ALPHA.CHUNK);
+    if (rnd() < 0.35) this.decal(true, s.x, foot + 0.05, s.z, 2.4 * big, C9, 0.75, 7, DDARK.CRACK, true);
+    if (el !== 'fire') this.flip.add('puff', px - fx * 1.6, foot + 0.2, pz - fz * 1.6, u * 1.25, DUST, 0.5, NONE, 0, 0.75, 0.08, -turn);
+    this.flip.add('puff', px, foot + 0.1, pz, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : el === 'gravity' ? VOID : DUST, el === 'fire' ? 0.6 : 0.85, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
     if (el === 'fire' || s.element2 === 'fire') {
       this.flip.add('fire', px, foot, pz, (1.5 + 0.7 * fast) * big, REEK, 0.5, LOOK.fire.body, 0.95, 1, 0, turn * 0.4, 0.75 + rnd() * 0.5);
       this.light(px, foot + 1.2, pz, LOOK.fire.body, 60, 11, 3);
@@ -656,10 +660,16 @@ export class FxRenderer {
   }
   private stoneElement(el: ElementId, x: number, y: number, z: number, r: number, foot: number) {
     const L = LOOK[el], a = rnd() * 6.283, h = rnd() * 1.6 - 0.6, c = Math.sqrt(Math.max(0, 1 - h * h)), px = x + Math.cos(a) * c * r, py = y + h * r, pz = z + Math.sin(a) * c * r;
-    if (el === 'fire') this.add.emit(px, py, pz, 0, 2.4 + rnd() * 1.6, 0, 0.3 + rnd() * 0.2, 0.7 * r, 0.2, -4, 2.5, L.body[0], L.body[1], L.body[2], 0.55, ADD.FLAME);
-    else if (el === 'frost') this.alpha.emit(px, foot + 0.3, pz, (rnd() - 0.5) * 2, 0.4, (rnd() - 0.5) * 2, 0.9, 0.5, 1.3, 0, 2, RIME[0], RIME[1], RIME[2], 0.28, ALPHA.MIST);
-    else if (el === 'poison') this.alpha.emit(px, py, pz, 0, 0.8, 0, 0.9, 0.4, 1.2, -0.3, 1.5, L.smoke[0], L.smoke[1], L.smoke[2], 0.4, ALPHA.SMOKE);
-    else if (el === 'lightning') { if (rnd() < 0.3) this.lightning.spawn(px, py, pz, x + (rnd() - 0.5) * 4 * r, foot + 0.1, z + (rnd() - 0.5) * 4 * r, L.body, L.edge, 0.14, 0.12); }
+    if (el === 'fire') { // flames lick off it, and pieces of what glows in the cracks drop and die on the road
+      this.add.emit(px, py, pz, Math.cos(a) * 2, 1 + rnd() * 2, Math.sin(a) * 2, 0.7 + rnd() * 0.5, 0.3, 0.1, 14, 0.5, L.accent[0], L.accent[1], L.accent[2], 1.6, ADD.EMBER, 0, foot);
+      this.add.emit(px, py, pz, 0, 2.4 + rnd() * 1.6, 0, 0.3 + rnd() * 0.2, 0.7 * r, 0.2, -4, 2.5, L.body[0], L.body[1], L.body[2], 0.4, ADD.FLAME);
+    } else if (el === 'frost') this.alpha.emit(px, foot + 0.3, pz, (rnd() - 0.5) * 2, 0.4, (rnd() - 0.5) * 2, 0.9, 0.5, 1.3, 0, 2, RIME[0], RIME[1], RIME[2], 0.28, ALPHA.MIST);
+    else if (el === 'poison') { // slime runs off it in threads
+      this.burst(this.alpha, px, py, pz, 2, 0.5, 2.5, 0.2, 0.6, 1, 0.3, 0.2, 16, 0.6, L.body, 1, ALPHA.DROP, 0.05, foot);
+      this.alpha.emit(px, py, pz, 0, 0.8, 0, 0.9, 0.4, 1.2, -0.3, 1.5, L.smoke[0], L.smoke[1], L.smoke[2], 0.4, ALPHA.SMOKE);
+    } else if (el === 'lightning') {
+      const b = a + 0.7 + rnd(), g = 0.6 - rnd() * 1.2, e = Math.sqrt(1 - g * g); this.lightning.spawn(px, py, pz, x + Math.cos(b) * e * r * 1.1, y + g * r * 1.1, z + Math.sin(b) * e * r * 1.1, L.core, L.edge, 0.2, 0.09); // from crack to crack
+      if (rnd() < 0.3) this.lightning.spawn(px, py, pz, x + (rnd() - 0.5) * 4 * r, foot + 0.1, z + (rnd() - 0.5) * 4 * r, L.body, L.edge, 0.14, 0.12); }
     else this.add.emit(px, py, pz, (rnd() - 0.5) * 2, 1 + rnd() * 1.5, (rnd() - 0.5) * 2, 0.5, 0.22, 0.04, el === 'gold' ? 8 : -1, 1, L.accent[0], L.accent[1], L.accent[2], 0.9, ADD.STAR);
   }
   private stoneAct(e: Extract<FxEvent, { t: 'boulder' }>) {
@@ -672,7 +682,7 @@ export class FxRenderer {
       if (e.n > 1) this.flash(ax, foot + 0.9, az, 1.1 * big, 3.4 * big, L.body, 1.1, 0.14, SPR.STAR, 6);
     } else if (e.at === 'thud' || e.at === 'bump') { // it lands, or a bank or a palisade throws it back
       const hard = e.at === 'thud' ? 1 : 0.8;
-      if (!this.dust(x, foot, z, 1.9 * hard * big, DUST, 0.75)) this.smoke(x, foot + 0.2, z, 7, 1.1 * big, DUST, 0.45, 0.7, 1.3);
+      if (!this.dust(x, foot, z, 2.3 * hard * big, DUST, 0.9)) this.smoke(x, foot + 0.2, z, 7, 1.1 * big, DUST, 0.45, 0.7, 1.3);
       this.burst(this.alpha, x, foot + 0.2, z, 14 * hard, 2, 5 + 4 * fast, 0.9, 0.5, 1.1, 0.2, 0.12, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, foot);
       this.burst(this.alpha, x, y, z, 5 * hard, 2, 6, 0.8, 0.6, 1, 0.22, 0.16, 18, 0.4, rock, 1, ALPHA.CHUNK, 0, foot);
       this.decal(false, x, foot + 0.07, z, 3.2 * big, L.body, 0.55, 0.4, DGLOW.SHOCK, true);

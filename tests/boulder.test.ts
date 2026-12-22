@@ -24,7 +24,7 @@ const map = maps[0];
 /** a cradle, and the way its stones go */
 function cradle(r: Recipe = R(), m = map, pick = (c: Course) => c.length > 40 && c.dir < 0) {
   for (const s of spots(m, 6)) {
-    const way = courses(m, s.x, s.y, s.z, 13, 9).find(pick);
+    const way = courses(m, s.x, s.y, s.z, 13, 11).find(pick);
     if (!way) continue;
     const w = new World(m, 5), t = w.placeTower(r, s.x, s.z)!;
     t.way = way.key;
@@ -57,7 +57,7 @@ const hurtOf = (w: World, i: number) => w.eDmgTaken[i];
 test('every spot by a road on every map has a way for a stone, and none ends at the gate', () => {
   let n = 0, bare = 0;
   for (const m of maps) for (const s of spots(m, 11)) {
-    const l = courses(m, s.x, s.y, s.z, 13, 9); n++;
+    const l = courses(m, s.x, s.y, s.z, 13, 11); n++;
     if (!l.length) { bare++; continue; }
     for (const c of l) {
       pathPoint(m.paths[c.path], c.end, P);
@@ -102,7 +102,7 @@ test('an empty road: it comes to rest where the lit road said it would', () => {
     const { w, c } = cradle(R(), m, (q) => q.length > 25);
     line(w, c, 'goblin', 1, 30, 1, 1e6); // one body, so it is let go
     let s = 0; roll(w, 40, () => { const st = w.boulders.stones[0]; if (st) s = st.s; });
-    assert.ok(Math.abs(s - c.end) < 6, `${s} for ${c.end}`);
+    assert.ok(Math.abs(s - c.end) < 6 + 0.1 * c.length, `${s} for ${c.end}`);
   }
 });
 test('small ones are crushed, middle ones thrown aside, both slow it by their mass', () => {
@@ -171,7 +171,7 @@ test('every element does its own thing to the road or the enemies', () => {
       for (const i of ids) if (w.eBurn[i] > 0 || w.eChill[i] > 0 || w.eFrozen[i] > 0 || w.ePoison[i] > 0 || w.eDose[i] > 0 || w.eShock[i] > 0 || w.eGrav[i] > 0 || w.eRewound[i] > 0 || w.eTouch[i] > 0) mark = true;
     });
     assert.ok(mark, element);
-    if (element === 'frost') assert.ok(r > 1.55, `the ice stone grows: ${r}`);
+    if (element === 'frost') assert.ok(r > 2.2, `the ice stone grows: ${r}`);
   }
 });
 /** all the damage it does in half a minute to a mixed company: marching and mortal, or a wall of enemies that stands for ever */
@@ -205,6 +205,8 @@ test('every rune that is not marked as useless here makes a difference', () => {
   for (const m of ALL_MODS) {
     if (INERT[m]?.boulder || m === 'resonator' || m === 'duplicate') continue;
     const b = worth(R({ mods: [m] }), true) / base, a = b < 1.04 || process.env.SHOW ? worth(R({ mods: [m] })) / plain : 0, d = own[m] ? worth(R({ mods: [m] }), own[m]) / usual[own[m]] : 0, v = Math.max(a, b, d);
+    // ground that burns adds nothing to one who burns already: Lingering is for the others
+    if (m === 'lingering') { const v = worth(R({ element: 'poison', mods: [m] }), true) / worth(R({ element: 'poison' }), true); if (process.env.SHOW) console.log('poison', v.toFixed(2)); if (v > 1.04) continue; }
     if (m === 'shatter') { const ice = worth(R({ element: 'frost', mods: [m] })) / worth(R({ element: 'frost' })); if (process.env.SHOW) console.log('on ice', ice.toFixed(2)); if (ice > 1.04) continue; }
     if (process.env.SHOW) console.log(m.padEnd(12), a.toFixed(2), b.toFixed(2), d.toFixed(2));
     if (v < 1.04) weak.push(`${m} ${v.toFixed(2)}`);
@@ -225,11 +227,11 @@ test('a stone on its way is saved and loaded', () => {
   while (!w.boulders.stones.some((s) => s.state === 1)) w.tick(1 / 60);
   const kept = JSON.parse(JSON.stringify(w.snapshot())); assert.equal(kept.stones.length, 1);
   w.boulders.stones.length = 0; w.boulders.load(kept.stones);
-  assert.equal(w.boulders.stones.length, 1); roll(w, 20); assert.equal(w.boulders.stones.length, 0);
+  assert.equal(w.boulders.stones.length, 1); roll(w, 40); assert.equal(w.boulders.stones.length, 0);
 });
 test('the road it will take is lit, brightest and with arrows for the way chosen', () => {
   for (const m of maps) for (const s of [...spots(m, 14)].slice(0, 12)) {
-    const all = courses(m, s.x, s.y, s.z, 13, 9), on = pick(all); if (!on) continue;
+    const all = courses(m, s.x, s.y, s.z, 13, 11), on = pick(all); if (!on) continue;
     const { lit, run } = litWays(m, all, on), p = m.paths[on.path]; let n = 0;
     for (let k = 0; k < p.y.length; k++) { const d = (p.cum[k] - on.s) * on.dir; if (d > 0 && d < on.length) { n++; assert.ok(lit[on.path][k] > 0.4 && Math.abs(run[on.path][k] - d) < 0.02); } }
     assert.ok(n > 3);

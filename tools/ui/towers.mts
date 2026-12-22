@@ -25,7 +25,7 @@ const light = (c: number, i: number, x: number, y: number, z: number) => { const
 light(0xfff0d8, 3, -5, 7, 8); light(0x9fd0ff, 4, 6, 4, -7); // warm key from the upper left, cool rim from behind
 const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 200);
 // what to frame, as a share of the tower's height: the weapon, with enough of the body to stand on
-const FROM: Record<string, number> = { beam: 0.56, arc: 0.36, nova: 0.6, mine: 0.12, summon: 0.06, meteor: 0.5, prism: 0.42 };
+const FROM: Record<string, number> = { beam: 0.56, boulder: 0.1, arc: 0.36, nova: 0.6, mine: 0.12, summon: 0.06, meteor: 0.5, prism: 0.42 };
 const YAW: Record<string, number> = { harpoon: 1.1, bolt: 1.2, 'bolt-long': 1.2, 'bolt-spin': 1.1, cannon: 0.95, beam: 0.9 };
 const CAP: Record<string, number> = { nova: 8.8, meteor: 7.95 }; // some elements float a crown up there
 const half = THREE.DataUtils.fromHalfFloat, c = [0, 0, 0];
