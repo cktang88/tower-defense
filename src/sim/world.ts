@@ -3997,10 +3997,11 @@ export class World implements HordeView {
     return {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
-      time: this.time, spawnClock: this.spawnClock, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
+      time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       hero: { ...this.hero, route: [...this.hero.route], round: { ...this.hero.round }, run: { ...this.hero.run } },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
-      towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt })),
+      towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
+        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, stream: t.stream, dealt: t.dealt, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
@@ -4013,11 +4014,11 @@ export class World implements HordeView {
   /** apply a snapshot() after the game layer has re-placed towers, barricades and posts in saved order */
   restore(s: ReturnType<World['snapshot']>) {
     this.surface.loadCorpses(s.corpses ?? []); this.strata.hueLoad(s.corpseHues ?? []); this.strata.torches = s.torches ?? this.strata.torches;
-    this.time = s.time; this.spawnClock = s.spawnClock; this.frenzyT = s.frenzyT;
+    this.time = s.time; this.spawnClock = s.spawnClock; this.goldLooted = s.goldLooted ?? 0; this.frenzyT = s.frenzyT;
     Object.assign(this.hero, s.hero); this.hero.route = [...(s.hero.route ?? [])]; this.hero.round = { ...noDeeds(), ...s.hero.round }; this.hero.run = { ...noDeeds(), ...s.hero.run };
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
     this.stats2.bridgesBroken = s.bridgesBroken;
-    s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) Object.assign(t, st); });
+    s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) for (const [q, v] of Object.entries(st)) if (v !== undefined) (t as unknown as Record<string, unknown>)[q] = v; });
     this.towers = [...this.towers]; // ids changed: invalidate the id lookup
     this.nextTowerId = s.nextTowerId;
     s.posts.forEach((sp, k) => { const p = this.posts[k]; if (p) { p.id = sp.id; p.soldiers = sp.soldiers.map((so) => ({ ...so })); } });

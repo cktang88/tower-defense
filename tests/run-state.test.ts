@@ -50,3 +50,30 @@ test('a Warlord counts as slain when it dies: not when it walks through the gate
   bossOnly(21); clear(g);
   assert.equal(g.tally().warlords, 3);
 });
+
+/** the same run, as it comes back after closing the tab */
+const reload = (): G => { const g = new Game(); assert.ok(g.loadSave()); return g; };
+
+test('a run that is closed and continued keeps its champions, kills by kind, stored echoes and reroll price', () => {
+  const g = fresh(3), w = g.world;
+  at(g, 9); while (w.spawnQueue.length) g.update(0.05);
+  clear(g);
+  const champions = g.tally().champions, byKind = [...w.killsByType];
+  assert.ok(champions > 0 && byKind.reduce((a, b) => a + b, 0) === w.stats.kills);
+  g.run.phase = 'draft'; g.run.draft = [{ kind: 'gold', amount: 5 }];
+  const spot = (() => { for (let x = -60; x < 60; x += 3) for (let z = -60; z < 60; z += 3) if (g.canPlace(x, z)) return [x, z]; throw new Error('no room'); })();
+  w.gold = 1000;
+  const prism = g.placeTower({ delivery: 'prism', element: 'fire', mods: [], when: 'none', what: 'nova' }, spot[0], spot[1])!;
+  prism.charge = 7;
+  const cards = (g.run.draft = [{ kind: 'gold', amount: 5 }]) && JSON.stringify(g.run.draft);
+  g.reroll();
+  const gold = w.gold, next = g.rerollCost(), b = reload();
+  assert.equal(b.world.gold, gold, 'the reroll stays paid');
+  assert.equal(b.rerollCost(), next);
+  assert.equal(JSON.stringify(b.run.draft), JSON.stringify(g.run.draft)); assert.notEqual(JSON.stringify(b.run.draft), cards);
+  assert.equal(b.tally().champions, champions);
+  assert.deepEqual([...b.world.killsByType], byKind);
+  assert.equal(b.world.towers[0].charge, 7);
+  b.skipDraft();
+  assert.equal(reload().run.phase, 'build', 'gold taken instead of a card stays taken');
+});

@@ -599,6 +599,7 @@ export class Game {
     this.world.gold -= cost;
     r.rerolls++;
     r.draft = this.rollSpoils(r.rerolls);
+    this.autosave(); // or reloading gives the gold back and shows the first cards again
     this.emit();
   }
   /** a draft that never offers Law-banned runes or runes still sealed in the Foundry */
@@ -632,6 +633,7 @@ export class Game {
     this.run.draft = null;
     this.run.phase = 'build';
     this.toast(`Scrapped the offer for ${g} gold`, 'info', 0);
+    this.autosave();
     this.emit();
   }
 
@@ -1104,6 +1106,7 @@ export class Game {
         bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
+        champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed,
       }));
     } catch { /* ignore */ }
   }
@@ -1138,6 +1141,8 @@ export class Game {
       this.biome = s.biome;
       w.surface.setBiome(this.map, this.biome);
       Object.assign(w.stats, s.stats);
+      r.elitesKilled = s.champions ?? 0; r.rerolls = s.rerolls ?? 0; r.handed = s.handed ?? r.handed;
+      w.killsByType.set(s.killsByType ?? r.deed.bookedTypes); // an older save: at least what was booked when the run was won
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
         t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
