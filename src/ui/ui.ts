@@ -17,7 +17,7 @@ import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_ELEMENTS, TARGET_MODES, type TargetMode,
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
-import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
+import { describeRecipe, payloadIndices } from '../sim/recipe';
 import { forgeAct, forgeHTML, forgeKey, openForge, previewRecipe, unchanged, type ForgeState } from './forge';
 import './air.css';
 import { WordTips } from './gloss-tip';
@@ -240,7 +240,7 @@ export class UI {
     // ---------------- blueprints
     const bpVals: Record<string, string> = { gold: fmt(w.gold) }; // classes are live: a purse going up and down must not redraw a slot under a click
     const bps = r.blueprints.map((b, i) => {
-      const cost = recipeCost(b);
+      const cost = g.towerPrice(b);
       const sel = this.state.placing === i;
       const air = recipeAir(b);
       bpVals[`bp${i}|class`] = `bp sock f-${b.element} ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}`;

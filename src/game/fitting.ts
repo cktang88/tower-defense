@@ -39,14 +39,11 @@ function tryOn(g: Game, t: Tower, r: Recipe) {
 }
 const power = (r: Recipe, s: Tower['stats']) => { const n = netStats(r, () => s), hit = Number.isFinite(n.targets) ? Math.max(1, n.targets) : 12; return { dps: s.dps * (1 + (s.rampMax - 1) / 2), reach: s.dps * (1 + (s.rampMax - 1) / 2) * hit }; };
 
-export function price(from: Recipe, to: Recipe): { cost: number; back: number } {
-  const diff = recipeCost(to) - recipeCost(from);
-  return { cost: Math.max(0, diff) + 15, back: diff < 0 ? Math.round(-diff * 0.5) : 0 };
-}
+export const price = (g: Game, t: Tower, to: Recipe) => ({ cost: g.reforgePrice(t, to), back: g.reforgeBack(t, to) });
 
 function weigh(g: Game, t: Tower, key: string, r: Recipe, out: ModId | null = null): Fit {
   const a = power(t.recipe, t.stats), b = power(r, tryOn(g, t, r)), evo = evolutionOf(r);
-  return { key, recipe: r, ...price(t.recipe, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
+  return { key, recipe: r, ...price(g, t, r), dps: a.dps > 0 ? b.dps / a.dps : 1, reach: a.reach > 0 ? b.reach / a.reach : 1, why: '', out, evolution: evo && evo.name !== t.evolution ? evo.name : null };
 }
 const no = (key: string, why: string): Fit => ({ key, recipe: null, cost: 0, back: 0, dps: 1, reach: 1, why, out: null, evolution: null });
 /** more damage first; between equals, more foes hit; what does nothing or cannot go in, last */

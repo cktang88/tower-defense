@@ -117,6 +117,10 @@ const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
 
 /** selling gives back this share of what was spent, at any time; moving costs this share */
 export const SELL_SHARE = 0.5, MOVE_SHARE = 0.25;
+/** every tower of the same weapon and element you own makes the next one this much dearer */
+export const COPY_STEP = 0.1;
+/** the smith's fee for any rework */
+export const REFORGE_FEE = 15;
 
 export class Game {
   map!: MapData;
@@ -581,8 +585,21 @@ export class Game {
     return true;
   }
 
+  /** towers of the recipe's kind (same weapon, same element) on the map, `except` one: a changed modifier is no new kind */
+  copies(r: Recipe, except = -1) { return this.world.towers.reduce((n, t) => n + Number(t.id !== except && t.recipe.delivery === r.delivery && t.recipe.element === r.element), 0); }
+  /** what a tower costs to build now: its parts, and COPY_STEP more for every one of its kind you own. The only price of a tower. */
+  towerPrice(r: Recipe, except = -1) { return Math.round((recipeCost(r) * (1 + COPY_STEP * this.copies(r, except))) / 5) * 5; }
+  /** the copy price in one sentence, for the build bar and the forge */
+  copyLine(r: Recipe) {
+    const name = towerName({ recipe: r }), n = this.copies(r);
+    return `Each ${name} you own makes the next one cost ${Math.round(COPY_STEP * 100)}% more${n ? ` (you own ${n}: +${Math.round(n * COPY_STEP * 100)}%)` : ''}.`;
+  }
+  /** gold to rework a standing tower: what the new one costs over the old one, both priced among the towers you own, so a copy is no cheaper this way */
+  reforgePrice(t: Tower, r: Recipe) { return Math.max(0, this.towerPrice(r, t.id) - this.towerPrice(t.recipe, t.id)) + REFORGE_FEE; }
+  /** half the price of the parts a rework takes off, when it makes the tower no dearer */
+  reforgeBack(t: Tower, r: Recipe) { return this.reforgePrice(t, r) > REFORGE_FEE ? 0 : Math.round(Math.max(0, recipeCost(t.recipe) - recipeCost(r)) * 0.5); }
   placeTower(recipe: Recipe, x: number, z: number): Tower | null {
-    const cost = recipeCost(recipe);
+    const cost = this.towerPrice(recipe);
     if (this.world.gold < cost) { this.toast('Not enough gold', 'bad'); return null; }
     if (!this.canPlace(x, z)) { this.toast('Cannot build there', 'bad'); return null; }
     this.world.gold -= cost;
@@ -666,16 +683,15 @@ export class Game {
   reforge(id: number, recipe: Recipe): boolean {
     const t = this.world.towerById(id);
     if (!t) return false;
-    const diff = recipeCost(recipe) - recipeCost(t.recipe);
-    const cost = Math.max(0, diff) + 15;
+    const cost = this.reforgePrice(t, recipe), back = this.reforgeBack(t, recipe);
     if (this.world.gold < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
-    this.world.gold -= cost;
-    if (diff < 0) this.world.gold += Math.round(-diff * 0.5);
-    this.world.led.spend(id, cost - (diff < 0 ? Math.round(-diff * 0.5) : 0));
+    // half the parts taken off come back, and come off what a sale pays: buying, reworking and selling never earns
+    this.world.gold += back - cost;
+    this.world.led.spend(id, cost - back);
     const keep2 = t.recipe.element2, redelivered = recipe.delivery !== t.recipe.delivery;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
     if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
-    (t as Tower & { invested?: number }).invested = this.invested(t) + Math.max(0, diff);
+    (t as Tower & { invested?: number }).invested = Math.max(0, this.invested(t) + cost - REFORGE_FEE - back);
     if (redelivered) { t.link = -1; this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
     this.world.recompileAll();
     this.discover(t);

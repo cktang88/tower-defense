@@ -1,12 +1,12 @@
 // The Arcane Forge: a tower made step by step. Weapon, element, modifiers, bonus, aim: one plain question at a time, and a
 // pick moves on by itself. A tower that stands, or a click on a later step, skips the walk. The rules and prices are the
-// sim's (recipeCost, reforge); this file draws the page and answers its clicks and keys. No DOM here: ui.ts puts it up.
+// sim's (towerPrice, reforgePrice); this file draws the page and answers its clicks and keys. No DOM here: ui.ts puts it up.
 import type { Game } from '../game/game';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget,
   type TargetMode, type Recipe, type ElementId, type ModId,
 } from '../sim/components';
-import { recipeCost, payloadIndices } from '../sim/recipe';
+import { payloadIndices } from '../sim/recipe';
 import { partAir, recipeAir } from '../sim/air';
 import { mulberry32 } from '../sim/rng';
 import { surchargeLine } from '../game/fitting';
@@ -87,8 +87,8 @@ export function suggest(g: Game, r: Recipe, tab: ForgeTab): Map<string, string> 
 }
 
 const priceOf = (g: Game, f: ForgeState) => {
-  const cost = recipeCost(f.recipe); if (f.target.kind === 'blueprint') return cost;
-  const t = g.world.towerById(f.target.id); return t ? Math.max(0, cost - recipeCost(t.recipe)) + 15 : 0;
+  if (f.target.kind === 'blueprint') return g.towerPrice(f.recipe);
+  const t = g.world.towerById(f.target.id); return t ? g.reforgePrice(t, f.recipe) : 0;
 };
 /** only the aim differs, or nothing: that is free */
 export const unchanged = (g: Game, f: ForgeState): boolean => { const t = f.target.kind === 'tower' ? g.world.towerById(f.target.id) : undefined; return !!t && JSON.stringify({ ...t.recipe, target: 0 }) === JSON.stringify({ ...f.recipe, target: 0 }); };
@@ -97,7 +97,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x), stats = compile(r), slots = stats.slots, tower = f.target.kind === 'tower';
   const steps = forgeSteps(g, r), tab: ForgeTab | 'all' = f.tab && (f.tab === 'all' || steps.includes(f.tab)) ? f.tab : steps[steps.length - 1];
   const at = tab === 'all' ? -1 : steps.indexOf(tab), reach = Math.max(at, f.walk ? f.reach ?? 0 : 9);
-  const cost = recipeCost(r), price = priceOf(g, f), el = r.element, aim = r.target ?? defaultTarget(r.delivery), payIdx = payloadIndices(r);
+  const self = f.target.kind === 'tower' ? f.target.id : -1, cost = g.towerPrice(r, self), price = priceOf(g, f), el = r.element, aim = r.target ?? defaultTarget(r.delivery), payIdx = payloadIndices(r);
   const has = (cat: PartCat, id: string) => g.run.unlocked.has(partKey(cat, id));
 
   // ---- the bench: the steps are rings on one molten channel, the tower stands over the fire
@@ -120,9 +120,9 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const cols = steps.map((t) => ({ delivery: '118px', element: '118px', mod: 'minmax(292px, 1fr)', trigger: '172px', target: '118px' }[t]));
   const pipe = `<div class="fg-bench" style="grid-template-columns:${[...cols.slice(0, 2), '176px', ...cols.slice(2)].join(' ')}">${steps.slice(0, 2).map(stage).join('')}<div class="fg-tower">${towerPic(r)}</div>${steps.slice(2).map((t, i) => stage(t, i + 2)).join('')}</div>`;
 
-  // ---- the parts for the open step. Prices are what the part adds now; recipeCost alone knows the rules
+  // ---- the parts for the open step. Prices are what the part adds now; towerPrice alone knows the rules
   const tips = tab === 'all' ? new Map<string, string>() : suggest(g, r, tab);
-  const plus = (key: string) => { const n = previewRecipe(g, r, key); if (!n) return ''; const d = recipeCost(n) - cost; return d ? coin(`${d > 0 ? '+' : '−'}${Math.abs(d)}`) : ''; };
+  const plus = (key: string) => { const n = previewRecipe(g, r, key); if (!n) return ''; const d = g.towerPrice(n, self) - cost; return d ? coin(`${d > 0 ? '+' : '−'}${Math.abs(d)}`) : ''; };
   let no = 0; const num = () => (++no <= 9 ? ` data-no="${no}"><kbd>${no}</kbd>` : '>');
   const card = (cat: PartCat, id: string, sel: boolean, extra = '') => {
     const key = `${cat}:${id}`, p = partInfo(partKey(cat, id))!, air = partAir(cat, id, r), tip = tips.get(partKey(cat, id));
@@ -161,7 +161,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const next = f.walk && at >= 0 && at < steps.length - 1 ? steps[at + 1] : null, same = unchanged(g, f), poor = g.world.gold < price;
   const empty = (tab === 'mod' && !r.mods.length) || (tab === 'trigger' && r.when === 'none');
   const verb = tower ? 'Rebuild it' : poor ? 'Save it' : 'Build it';
-  const save = (cls: string) => `<button class="btn ${cls}" data-act="forge-save" ${tower && poor ? 'disabled' : ''}>${same ? 'Done' : `${verb} ${coin(price)}`}</button>`;
+  const save = (cls: string) => `<button class="btn ${cls}" data-act="forge-save" ${tower && poor ? 'disabled' : ''} title="${esc(g.copyLine(r))}">${same ? 'Done' : `${verb} ${coin(price)}`}</button>`;
   const go = next ? `${at >= 1 ? save('') : ''}<button class="btn primary" data-act="forge-next">${empty ? `Skip to ${STEP[next].label}` : `Next: ${STEP[next].label}`}</button>` : save('primary');
   const back = f.walk ? at > 0 : tab !== 'all';
   return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button>

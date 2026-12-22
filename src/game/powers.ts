@@ -3,7 +3,6 @@
 import type { Game } from './game';
 import type { Ability } from './run';
 import { pactEffects } from './meta';
-import { recipeCost } from '../sim/recipe';
 import { HOLD_CD, HOLD_RADIUS, HOLD_TIME, SHATTER_CD, shatterRadius } from '../sim/hero';
 import { CHASM_FLOOR, FORTRESS, MAP_HALF, canBuild, heightAt, pathPoint, roadAt, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
@@ -83,7 +82,7 @@ export function powerState(g: Game, id: PowerId): PowerState {
 /** the same for a tower slot: '' or what is missing */
 export function towerWhy(g: Game, i: number): string {
   const b = g.run.blueprints[i];
-  return b && g.world.gold < recipeCost(b) ? need(recipeCost(b) - g.world.gold, 'gold') : '';
+  return b && g.world.gold < g.towerPrice(b) ? need(g.towerPrice(b) - g.world.gold, 'gold') : '';
 }
 
 // ------------------------------------------------------------------ what a smelter earns

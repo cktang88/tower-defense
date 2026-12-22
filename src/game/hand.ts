@@ -2,7 +2,6 @@
 // and clicks on the ground all come through here (main.ts, ui.ts), so they follow the same rules; no DOM and no renderer.
 import type { Game } from './game';
 import type { Tower } from '../sim/types';
-import { recipeCost } from '../sim/recipe';
 import { isRoutable } from '../sim/refraction';
 import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
 
@@ -124,7 +123,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean): Ou
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
-    if (t && more && g.world.gold >= recipeCost(b)) h.placing = slot;
+    if (t && more && g.world.gold >= g.towerPrice(b)) h.placing = slot;
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
   if (h.moving != null) {

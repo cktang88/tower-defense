@@ -6,7 +6,6 @@ import type { Game } from '../game/game';
 import type { ElementId } from '../sim/components';
 import { POWER, POWERS, powerState, smelterPlan, roadNews, buildWhy, type Aim, type PowerId } from '../game/powers';
 import { type Hand, type Outcome } from '../game/hand';
-import { recipeCost } from '../sim/recipe';
 import { ICON } from './bartips';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
@@ -54,7 +53,7 @@ const no = (why: string) => `${icon('close')} <b>${esc(why)}</b>`;
 export function handTag(g: Game, h: Hand, towerName: (i: number) => string, full: boolean): string {
   const tag = (ico: string, name: string, does: string, price = 0) => `<div class="inhand">${icon(ico)}<span><b>${esc(name)}</b>${price ? ` <i class="coin"></i>${price}` : ''}${full ? `<br>${does}, right-click to cancel` : ''}</span></div>`;
   if (h.arming) { const p = POWER[h.arming], s = powerState(g, h.arming); return tag(ICON[h.arming], p.name, p.does, s.coin === 'gold' ? s.price : 0); }
-  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), 'click open ground', recipeCost(b)) : ''; }
+  if (h.placing !== null) { const b = g.run.blueprints[h.placing]; return b ? tag('d-' + b.delivery, towerName(h.placing), 'click open ground', g.towerPrice(b)) : ''; }
   const m = h.moving != null ? g.world.towerById(h.moving) : undefined;
   if (m) return tag('d-' + m.recipe.delivery, 'Move tower', 'click open ground', g.moveCost(m));
   return '';

@@ -5,6 +5,8 @@
 //   mix     naive's play, but each new tower takes the element the horde is least geared against: a sensible player
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
+//   spam-<delivery>-<element>  one recipe, the best damage it can own, again and again (tools/balance/spammer.mts)
+//   max, max-2, ...  the same with the pairing that has the best (second best, ...) paper damage per gold
 // Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage torches the hill the undead would raise most from,
 // and blows any hill just before it bursts
 // Env: HP=1.3 multiplies the horde's hp, SPEED its pace, COUNT its bodies, HEAVIES its ogres, juggernauts and champions (how close to the edge was that run?).
@@ -18,7 +20,7 @@ const store: Record<string,string> = {};
 const { Game } = await import('../../src/game/game');
 const { LANE_THEMES } = await import('../../src/sim/waves');
 const { STEP } = await import('../../src/game/clock'); // the game's own step: at 1/20 s runs came out easier than real play
-const { recipeCost } = await import('../../src/sim/recipe');
+const price = (r: any): number => g.towerPrice(r);
 const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
 // optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
@@ -33,12 +35,17 @@ if (mode.startsWith('mono-')) {
   g.run.unlocked.add(`element:${el}`);
   for (const b of g.run.blueprints) b.element = el;
 }
+const { Spammer } = await import('./spammer.mts');
+const spam = mode.startsWith('spam-') || mode.startsWith('max') ? new Spammer(g, mode) : null;
+if (spam) console.log('SPAM', spam.d, spam.e);
 // candidate spots scored by path coverage
+const { DELIVERIES } = await import('../../src/sim/components');
+const reach2 = (spam ? Math.min(15, DELIVERIES[spam.d].range * 0.9) : 15) ** 2;
 const spots: { x: number; z: number; s: number }[] = [];
 for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
   if (!g.canPlace(x, z)) continue;
   let s = 0;
-  for (const p of g.map.paths) for (let k = 0; k < p.pts.length; k += 6) { const d = (p.pts[k]-x)**2 + (p.pts[k+1]-z)**2; if (d < 15*15 && d > 16) s++; }
+  for (const p of g.map.paths) for (let k = 0; k < p.pts.length; k += 6) { const d = (p.pts[k]-x)**2 + (p.pts[k+1]-z)**2; if (d < reach2 && d > 16) s++; }
   if (s > 0) spots.push({ x, z, s });
 }
 spots.sort((a, b) => b.s - a.s);
@@ -82,6 +89,8 @@ let steps = 0;
 while (steps++ < 5e6) {
   const r = g.run;
   if (r.phase === 'victory' || r.phase === 'defeat') break;
+  if (spam && r.phase === 'build' && r.keystoneOffer) { spam.keystone(); continue; }
+  if (spam && r.phase === 'draft') { spam.draft(); continue; }
   if (r.phase === 'build' && (r as any).keystoneOffer) { (g as any).chooseKeystone(0); continue; }
   if (r.phase === 'draft' && mode === 'smart') {
     const d = r.draft!;
@@ -115,10 +124,11 @@ while (steps++ < 5e6) {
   }
   if (r.phase === 'build') {
     // spend
-    for (let guard = 0; guard < 50; guard++) {
+    if (spam) spam.build(spots);
+    for (let guard = 0; guard < 50 && !spam; guard++) {
       // a Prism only bends other towers' shots, and no bot draws routes: as a first buy it is a run with no guns
       const bps = r.blueprints.filter(b => g.recipeUnlocked(b) && b.delivery !== 'prism');
-      const affordable = bps.filter((b) => recipeCost(b) <= g.world.gold).sort((a, b) => recipeCost(b) - recipeCost(a));
+      const affordable = bps.filter((b) => price(b) <= g.world.gold).sort((a, b) => price(b) - price(a));
       // mix: the starter shapes, but each new tower takes the element the horde is least geared against
       if (mode === 'mix') {
         const els = (['fire', 'frost', 'lightning', 'poison', 'arcane', 'gravity'] as const).filter((e) => g.run.unlocked.has(`element:${e}`));
@@ -127,7 +137,7 @@ while (steps++ < 5e6) {
         for (const b of r.blueprints) if (b.delivery !== 'prism') b.element = el;
       }
       const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
-      const cost = recipeCost(bp);
+      const cost = price(bp);
       const lowest = mode === 'novice' ? g.world.towers[Math.floor(dice() * g.world.towers.length)] : [...g.world.towers].sort((a, b) => a.level - b.level)[0];
       const wantTower = g.world.towers.length < 4 + r.wave * 0.6 || !lowest || g.levelCost(lowest) > cost * 1.5;
       if (wantTower && g.world.gold >= cost) {
