@@ -82,6 +82,17 @@ function table(name, all) {
     const mean = (n) => { const ws = rs.map((r) => r.waves.find((w) => w.wave === n)).filter(Boolean), avg = (k) => (ws.reduce((s, w) => s + w[k], 0) / ws.length).toFixed(1); return ws.length ? `${avg('towers')}, ${avg('level')}, ${Math.round(avg('gold'))}` : '-'; };
     out.push([mode.replace('synergy-', ''), `${rs.filter((r) => r.result === 'won').length} of ${rs.length}`, rs.filter((r) => r.result !== 'won').map((r) => r.result).join(' ') || '-', mean(6), mean(13), `${Math.max(...rs.flatMap((r) => r.waves.map((w) => w.sec)))} s`].join(' | '));
   }
+  // how a run goes and what ends it: lives of the runs still alive after each of these waves, what took the lives in the runs that were lost
+  out.push('', 'plan | won | median last wave | lives left after 3 / 5 / 7 / 9 / 11 / 13 / 15 / 17 / 19 (runs still alive) | gold left at the end, won / lost | in lost runs the lives went to', '--- | --- | --- | --- | --- | ---');
+  for (const mode of [...job.modes, '']) {
+    const rs = all.filter((r) => !mode || r.mode === mode); if (!rs.length) continue;
+    const avg = (v) => (v.length ? String(Math.round(v.reduce((x, y) => x + y, 0) / v.length)) : '-'), won = rs.filter((r) => r.result === 'won'), gone = rs.filter((r) => r.result !== 'won');
+    const last = rs.map((r) => (r.result === 'won' ? 21 : +r.result)).sort((x, y) => x - y), n = last.length, by = {};
+    for (const r of gone) for (const x of r.lost.split(' ')) { const [k, v] = x.split(':'); if (v) by[k] = (by[k] ?? 0) + +v; }
+    const sum = Object.values(by).reduce((x, y) => x + y, 0);
+    out.push([mode.replace('synergy-', '') || 'ALL', `${won.length} of ${n}`, (last[(n - 1) >> 1] + last[n >> 1]) / 2, [3, 5, 7, 9, 11, 13, 15, 17, 19].map((w) => { const v = rs.flatMap((r) => r.waves.filter((q) => q.wave === w && q.lives > 0).map((q) => q.lives)); return `${avg(v)} (${v.length})`; }).join(' / '),
+      `${avg(won.map((r) => +r.idle))} / ${avg(gone.map((r) => +r.idle))}`, Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, v]) => `${k} ${Math.round((100 * v) / sum)}%`).join(', ') || '-'].join(' | '));
+  }
   // tension: lives lost by act, how far the front of a wave got (walkers, 1 = the gate), close waves (5 lives lost, or the front in the last 5% of the road)
   const close = (w) => w.lost >= 5 || w.reach >= 0.95, act = (w) => Math.min(2, Math.floor((w.wave - 1) / 7)), good = all.filter((r) => r.mode.startsWith('synergy-') && !['allcrowd', 'clash', 'hoard'].includes(r.mode.slice(8)));
   out.push('', 'plan | lives lost act 1 / 2 / 3 | close waves act 1 / 2 / 3 | mean front act 1 / 2 / 3 | lost in act 1 / 2 / 3', '--- | --- | --- | --- | ---');
