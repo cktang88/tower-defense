@@ -187,7 +187,8 @@ const { GOALS, LADDERS, FEATS, blankDeeds, FEAT } = await import('../src/game/go
 test('every total counts each run once, through reloads, an abandoned run, a win, endless play and a defeat', () => {
   let g = fresh(9); g.meta.evolutions = []; const sums = { ...blankDeeds() } as any, KEYS = ['gold', 'kills', 'fell', 'combos', 'champions', 'warlords', 'waves', 'melee'] as const, best = { damage: 0, shatters: 0 };
   const reload = () => { g.autosave(); const h = new Game(); assert.ok(h.loadSave()); g = h; };
-  const wave = (n: number) => { while (g.run.phase === 'draft') { if (g.run.draft![0].kind === 'road') g.chooseDraft(0); else g.skipDraft(); } if (g.run.keystoneOffer) g.chooseKeystone(-1); at(g, n); for (let k = 0; k < 40; k++) g.update(0.05); g.world.hero.run.kills += 3; clear(g); };
+  const stand = (q: typeof g) => { for (let x = -60; x < 60; x += 2) for (let z = -60; z < 60; z += 2) if (q.world.canPost(x, z)) { q.world.placePost(x, z, 1e6, 1); return; } };
+  const wave = (n: number) => { while (g.run.phase === 'draft') { if (g.run.draft![0].kind === 'road') g.chooseDraft(0); else g.skipDraft(); } if (g.run.keystoneOffer) g.chooseKeystone(-1); at(g, n); for (let k = 0; k < 40; k++) g.update(0.05); if (!g.world.posts.length) stand(g); g.world.posts[0].soldiers[0].kills += 3; clear(g); };
   const end = () => { const t = g.tally(); for (const k of KEYS) sums[k] += t[k]; best.damage = Math.max(best.damage, t.damage); best.shatters = Math.max(best.shatters, t.shatters); };
   wave(1); reload(); wave(2); reload(); reload(); end(); // then abandoned for another run
   g.newRun(10); wave(1); reload();
@@ -206,4 +207,19 @@ test('One Trade and The Few also see the towers built while a wave runs', () => 
   for (const t of [...w.towers]) g.sellTower(t.id);
   clear(g);
   assert.deepEqual([...g.run.deed.weapons].sort(), ['arc', 'bolt']); assert.ok(!g.run.deed.feats.includes('few'));
+});
+
+test('a save from when there was a golem loads and plays on, and what he slew stays counted', () => {
+  const RUN = 'cataclysm-foundry-run-v1', META = 'cataclysm-foundry-meta-v1', deeds = { held: 40, thrown: 9, fell: 2, saved: 5, kills: 30 };
+  const g = fresh(9), p = prog(g.meta); p.steps = ['upgrade', 'move', 'siege', 'barricade', 'militia', 'golem', 'slam'] as never; p.deeds.melee = 1700; saveMeta(g.meta);
+  at(g, 3); clear(g); while (g.run.phase === 'draft') g.skipDraft();
+  g.autosave();
+  const s = JSON.parse(store[RUN]);
+  s.world.hero = { x: 4, y: 1, z: 50, tx: 4, tz: 50, route: [4, 50], px: 4, pz: 50, chase: 7, think: 0.2, yaw: 1, hp: 300, maxHp: 420, slamCd: 0, slamAnim: 0, respawn: 3, walking: true, engaged: 2, cdShatter: 5, cdHold: 9, hold: 3, wallYaw: 0, element: 'fire', round: deeds, run: deeds };
+  s.free = ['hero', 'barricade']; store[RUN] = JSON.stringify(s);
+  for (const layout of [s.layoutRev, -1]) { // as it was, and on a battlefield that was rebuilt since
+    store[RUN] = JSON.stringify({ ...s, layoutRev: layout });
+    const h = new Game(); assert.ok(h.loadSave()); assert.equal(prog(h.meta).deeds.melee, 1700); assert.ok(store[META].includes('golem'), 'an unknown step does no harm');
+    assert.ok(!('hero' in h.world.snapshot())); h.startWave(); for (let k = 0; k < 200; k++) h.update(0.05); h.autosave(); assert.ok(new Game().loadSave());
+  }
 });

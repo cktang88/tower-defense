@@ -224,7 +224,6 @@ export class Game {
       this.world.surface.setBiome(this.map, this.biome);
     }
     this.run.handed = this.run.blueprints.map(recipeWord);
-    this.world.heroEnabled = open(this, 'golem');
     if (!opts.idle && !level) { this.meta.runs++; saveMeta(this.meta); }
     this.emit();
   }
@@ -420,7 +419,7 @@ export class Game {
     return {
       gold: Math.floor(s.goldEarned), kills: s.kills, damage: Math.floor(s.damage), shatters: s.shatters, refractions: s.refractions, fell: s.fellToDeath, combos: s.combos,
       champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords + s.warlords, waves, keystones: r.keystonesTaken,
-      melee: w.hero.run.kills + w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
+      melee: w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
       win, ascension: win ? r.ascension : 0, danger: heatOf(r.pacts), master: r.master, layout: String(r.layout), feats: d.feats,
     };
   }
@@ -1255,7 +1254,6 @@ export class Game {
     if (s.world) {
       const now = w.snapshot();
       Object.assign(s.world, { projectiles: [], fields: [], pending: [], corpses: [], corpseHues: [], bridgeHp: now.bridgeHp, bridgeMax: now.bridgeMax, bridgeDown: now.bridgeDown, bridgeGrace: now.bridgeGrace });
-      Object.assign(s.world.hero, { x: now.hero.x, y: now.hero.y, z: now.hero.z, px: now.hero.px, pz: now.hero.pz, tx: now.hero.tx, tz: now.hero.tz, route: [] });
     }
     if (moved) this.toast('This battlefield was rebuilt: your towers moved to the nearest free ground', 'info', 0);
   }
@@ -1301,7 +1299,7 @@ export class Game {
       for (const b of s.barricades ?? []) w.placeBarricade(b.x, b.z, b.hp, b.y);
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg, p.y);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
-      if (s.world) w.restore(s.world); // hero, clocks, bridges, tower runtime and ids, soldiers, shots in flight
+      if (s.world) w.restore(s.world); // clocks, bridges, tower runtime and ids, soldiers, shots in flight
       w.led.load(s.world?.ledger, w.towers, s.wave);
       if (!s.world?.ledger) for (const t of w.towers) w.led.spend(t.id, this.invested(t));
       this.hitStop = s.hitStop ?? 0;

@@ -29,7 +29,6 @@ type Six = (k: number) => Parameters<World['placeTower']>[0];
 function march(six: Six | null, secs = 20) {
   const map = generateMap(3), w = new World(map, 3), p = map.paths[0], from = 22; // clear of the bridges: shelling breaks them, and then he falls
   const P = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as Parameters<typeof pathPoint>[2];
-  w.heroEnabled = false;
   const b = w.spawn(ENEMY_INDEX.boss, 0, 0, 1e6, from), hp = w.eMaxHp[b] * 0.29;
   w.ePhase[b] = 2; // the Last Stand, where it happened
   if (six) for (let k = 0; k < 6; k++) {

@@ -19,7 +19,6 @@ import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
 import { AIR_TABLE, AIR_WORD, partAir } from '../sim/air';
-import { GRIP, HOLD_CD, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
 import { AFFLICT, CROWD, HARPOON, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
 import { FAN_SHARE, FOCUS, ATTUNED, MAX_LENSES } from '../sim/refraction';
 import { SIGNATURE_SPECS, SPECS, SPEC_LEVELS } from '../sim/specs';
@@ -32,7 +31,7 @@ import { JOBS, MOD_JOB, foePic, partTile, towerPic } from './art';
 
 /** words a page may show before anything is folded: the answer and the facts */
 export const WORDS = 40;
-export const CHAPTERS = { basics: ['Basics', 'heart'], towers: ['Towers', 'd-bolt'], runes: ['Runes', 'm-split'], enemies: ['Enemies', 'skull'], powers: ['Powers', 'golem'], between: ['Between runs', 'foundry'] } as const;
+export const CHAPTERS = { basics: ['Basics', 'heart'], towers: ['Towers', 'd-bolt'], runes: ['Runes', 'm-split'], enemies: ['Enemies', 'skull'], powers: ['Powers', 'palisade'], between: ['Between runs', 'foundry'] } as const;
 export type ChapterId = keyof typeof CHAPTERS;
 export type Fact = [icon: string, value: string, label: string];
 export interface Page {
@@ -100,13 +99,13 @@ const foeType = (k: EnemyKind) => ENEMY_TYPES.find((d) => d.kind === k)!;
 export const DEFS: Record<string, Def> = {
   ...def('basics', 'The battle', {
     build: { first: 'build|tower|place|new tower|how to start|start', says: 'Pick a tower on the left, then click open ground beside a road.', scene: 'i:gold > t:bolt:fire', facts: [['d-bolt', '1 to 6', 'pick a tower'], ['level', '3%', 'more range for each metre of height']], see: 'price height weapon level' },
-    integrity: { first: 'heart|lives|health|die|game over', says: 'Enemies that get through the gate cost the Heart lives. At zero the run is over.', scene: 'f:goblin > i:heart', facts: [['repair', `+${MEND}`, 'lives after each wave'], ['heart', '35%', 'left: it erupts, once a run']], see: 'mend laststand leak palisade golem' },
+    integrity: { first: 'heart|lives|health|die|game over', says: 'Enemies that get through the gate cost the Heart lives. At zero the run is over.', scene: 'f:goblin > i:heart', facts: [['repair', `+${MEND}`, 'lives after each wave'], ['heart', '35%', 'left: it erupts, once a run']], see: 'mend laststand leak palisade' },
     win: { first: 'win|how long is the game|how many waves|goal of the game|end', says: `Survive ${TOTAL_WAVES} waves and beat both Abyssal Warlords in the last one.`, scene: 't:cannon:fire > f:boss', facts: [['begin', `${TOTAL_WAVES}`, 'waves'], ['codex', `${TOTAL_WAVES / WAVES_PER_ACT}`, 'acts']], see: 'foe:boss act wave' },
     wave: { first: 'next wave|round', facts: [['begin', `${TOTAL_WAVES}`, 'waves in a run'], ['codex', `${WAVES_PER_ACT}`, 'waves in an act']], scene: 'f:goblin*3 > i:heart', see: 'early act win' },
     act: { says: 'A run has three acts, each in its own land. A boss ends each one: a Warlord, a great Juggernaut, and at last two Warlords.', scene: 'f:boss', facts: [['begin', `${WAVES_PER_ACT}`, 'waves each']], see: 'road wave foe:boss' },
     road: { first: 'oath|choose a road|crossroads', says: `At the end of an act you choose an oath: one gift and one price for the next ${WAVES_PER_ACT} waves.`, see: 'act', scene: 'i:road-forge i:road-blood i:road-ember' },
     early: { first: 'early|skip|call early', says: 'Once a whole wave has arrived, you may start the next on top of it, and get gold at once.', facts: [['gold', '30', 'gold, and 8 more for each wave so far'], ['mana', '+15', 'mana']], scene: 'i:early > i:gold', see: 'goldcoin greed wave' },
-    leak: { first: 'they leak through|they get through|stop them|getting through', says: 'Each enemy that gets through costs lives. Hold them under your towers with a barricade, militia or the Golem.', scene: 'f:ogre > i:heart', facts: (['goblin', 'ogre', 'boss'] as const).map(foeType).map((d): Fact => ['heart', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'}: ${d.name}`]), see: 'palisade militia golem ab:zero mend' },
+    leak: { first: 'they leak through|they get through|stop them|getting through', says: 'Each enemy that gets through costs lives. Hold them under your towers with a barricade or militia.', scene: 'f:ogre > i:heart', facts: (['goblin', 'ogre', 'boss'] as const).map(foeType).map((d): Fact => ['heart', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'}: ${d.name}`]), see: 'palisade militia ab:zero mend' },
     mend: { first: 'heal|repair heart|more lives|get lives back', says: 'The Heart wins back a few lives after every wave. Some reward cards give more.', facts: [['repair', `+${MEND}`, 'lives after each wave']], scene: 'i:repair > i:heart', see: 'integrity draft' },
     laststand: { says: 'Once a run, when few lives are left, the Heart erupts and throws everyone back.', scene: 'i:heart > f:goblin*2', facts: [['heart', '35%', 'of its lives sets it off'], ['speed', '+60%', 'fire rate for 15s']], see: 'integrity' },
     menace: { first: 'why harder', says: 'Win a wave without a leak and Menace rises: more ogres and champions come. It pays Essence.', facts: [['skull', '+20%', 'ogres and champions a point'], ['heart', '1/5', 'of the Heart lost: it falls']], see: 'greed champion essence', also: `It can rise from wave ${MENACE.from} on. At ${MENACE.card} it brings a fourth reward card, at ${MENACE.reroll} a free reroll.` },
@@ -124,11 +123,11 @@ export const DEFS: Record<string, Def> = {
   ...def('basics', 'The field', {
     height: { facts: [['level', '3%', 'more range a metre']], scene: 'i:level > t:beam:frost', see: 'build' },
     gate: { scene: 'f:goblin > i:shield', see: 'integrity leak' },
-    chasm: { first: 'cliff|pit|fall|purple stuff', says: 'Enemies thrown over the edge die at once and pay double gold.', scene: 't:cannon:gravity > f:goblin', facts: [['gold', '×2', 'gold']], see: 'el:gravity earthshatter bridge knockback' },
+    chasm: { first: 'cliff|pit|fall|purple stuff', says: 'Enemies thrown over the edge die at once and pay double gold.', scene: 't:cannon:gravity > f:goblin', facts: [['gold', '×2', 'gold']], see: 'el:gravity bridge knockback' },
     reach: { first: 'range|reach|why cant it hit|out of range|what can my tower hit', says: 'What lights up is what it hits. Hold a tower over open ground: that part of the road glows.', scene: 't:bolt:fire > i:route', facts: [['warning', 'Stops', 'at bridges and tunnels'], ['level', 'Never', 'stopped by hills']], see: 'height build move bridge target' },
     bridge: { also: 'Where one road crosses above another, an enemy thrown off the upper one lands on the lower one and walks on.', says: 'Big blasts break a bridge, and everyone on it falls. Later it is rebuilt, stronger.', facts: [['warning', '18s', 'until it stands again']], scene: 'i:x-nova > f:goblin*2', see: 'chasm reach area' },
     ...(flags.strata ? { torch: { says: 'The dead pile up into hills that slow the living. One torch a wave clears them.', see: 'undead' } } : {}),
-    fork: { first: 'fork|road splits|forked road|the braid', says: 'Close one way with a barricade, and enemies who have not reached the fork take the other. Close both, and they break through.', scene: 'f:goblin*3 > i:route', also: 'The Golem on Hold and a fallen bridge close a way too, while they last.', see: 'palisade hold bridge' },
+    fork: { first: 'fork|road splits|forked road|the braid', says: 'Close one way with a barricade, and enemies who have not reached the fork take the other. Close both, and they break through.', scene: 'f:goblin*3 > i:route', also: 'A fallen bridge closes a way too, until it is rebuilt.', see: 'palisade bridge' },
     routes: { says: 'Marks on the ground show where the next wave walks. Arcs show where it flies.', see: 'wave flyer', facts: [['route', 'P', 'shows or hides them']] },
   }),
   ...def('basics', 'Controls', {
@@ -238,24 +237,19 @@ export const DEFS: Record<string, Def> = {
   }),
   ...def('enemies', 'How they behave', {
     foe: { says: 'They march on the Heart. Click one to see what hurts it.', scene: 'f:goblin f:orc f:ogre > i:heart', see: 'inspect wave flyer heavy' },
-    flyer: { first: 'fly|flying|hit flyers|air|anti air|they fly past|flyers', says: 'Imps and wraiths fly straight at the gate. Most towers hit them, if they stand near that line.', scene: 't:bolt:fire > f:imp f:wraith', facts: [['air-no', 'Never', 'barricades, militia, the Golem'], ['air-no', 'Never', 'fire and ice on the ground'], ['target', 'T', 'Aim can put flyers first']], see: 'target grounding part:delivery:bolt foe:imp foe:wraith', also: (['yes', 'part', 'no'] as const).map((l) => `${AIR_WORD[l]}: ${AIR_TABLE[l]}`).join(' ') },
-    heavy: { scene: 'f:ogre f:juggernaut', see: 'foe:ogre foe:juggernaut golem armour' },
+    flyer: { first: 'fly|flying|hit flyers|air|anti air|they fly past|flyers', says: 'Imps and wraiths fly straight at the gate. Most towers hit them, if they stand near that line.', scene: 't:bolt:fire > f:imp f:wraith', facts: [['air-no', 'Never', 'barricades, militia'], ['air-no', 'Never', 'fire and ice on the ground'], ['target', 'T', 'Aim can put flyers first']], see: 'target grounding part:delivery:bolt foe:imp foe:wraith', also: (['yes', 'part', 'no'] as const).map((l) => `${AIR_WORD[l]}: ${AIR_TABLE[l]}`).join(' ') },
+    heavy: { scene: 'f:ogre f:juggernaut', see: 'foe:ogre foe:juggernaut palisade armour' },
     undead: { first: 'corpse|corpses', scene: 'i:e-poison > f:skeleton!shield', facts: [['e-poison', '80%', 'less from poison']], see: 'foe:skeleton foe:wraith' },
-    furious: { first: 'why cant i freeze it|cannot freeze|wont freeze|red enemy', says: 'An enemy held up for too long turns Furious: nothing stops it for a moment.', scene: 'f:goblin!warning', facts: [['warning', s(VERB.delayMax), 'held up makes one furious'], ['speed', s(VERB.furyTime), 'it lasts']], see: 'freeze burn golem' },
+    furious: { first: 'why cant i freeze it|cannot freeze|wont freeze|red enemy', says: 'An enemy held up for too long turns Furious: nothing stops it for a moment.', scene: 'f:goblin!warning', facts: [['warning', s(VERB.delayMax), 'held up makes one furious'], ['speed', s(VERB.furyTime), 'it lasts']], see: 'freeze burn palisade' },
     elite: { scene: 'f:juggernaut f:boss', see: 'champion foe:boss inspect' },
   }),
   ...def('enemies', 'Champions', {
     champion: { scene: 'f:orc!c-champion', see: 'affix keystone leak' },
     affix: { says: 'Some champions carry a second trait, such as Hasted or Shielded.', facts: [['c-champion', `${Object.keys(AFFIX).length - 1}`, 'traits']], see: 'champion' },
   }),
-  ...def('powers', 'The Golem', {
-    golem: { first: 'golem|hero', step: 'golem', says: 'He holds a road alone. Press G, then click where he should stand.', scene: 'f:goblin*3 > i:golem', facts: [['golem', 'G', 'moves him'], ['kin', `${GRIP}`, 'small enemies held at a time'], ['air-no', 'No', 'flyers']], see: 'earthshatter hold heavy chasm' },
-    earthshatter: { step: 'slam', says: 'The Golem throws everything around him back up the road, or over an edge.', scene: 'i:hero-shatter > f:goblin*2', facts: [['hero-shatter', 'R', 'slams'], ['begin', `${SHATTER_CD}s`, 'to recover'], ['e-gravity', m(SLAM_REACH), 'reach']], see: 'golem chasm' },
-    hold: { step: 'slam', says: 'For a moment nobody on foot gets past the Golem.', scene: 'f:orc*2 > i:hero-hold', facts: [['hero-hold', 'H', 'holds'], ['shield', `${HOLD_TIME}s`, 'it lasts'], ['begin', `${HOLD_CD}s`, 'to recover']], see: 'golem' },
-  }),
   ...def('powers', 'What you build', {
-    palisade: { also: 'Where a road forks, a barricade sends the horde the other way.', first: 'wall|walls|block|fence|barricades', step: 'barricade', says: 'A wall across a road. Enemies must break it down while your towers fire.', scene: 'f:goblin*2 > i:palisade', facts: [['palisade', 'B', 'then click a road'], per(PRICE.barricade), ['palisade', `${MAX_WALLS}`, 'at most']], see: 'fork militia golem' },
-    militia: { first: 'soldiers|army|troops', step: 'militia', says: 'Three spearmen hold a spot on the road, and come back after they fall.', scene: 'f:goblin*2 > i:militia', facts: [['militia', 'M', 'then click a road'], per(PRICE.post), ['militia', `${MAX_POSTS}`, 'posts at most']], see: 'palisade golem' },
+    palisade: { also: 'Where a road forks, a barricade sends the horde the other way.', first: 'wall|walls|block|fence|barricades', step: 'barricade', says: 'A wall across a road. Enemies must break it down while your towers fire.', scene: 'f:goblin*2 > i:palisade', facts: [['palisade', 'B', 'then click a road'], per(PRICE.barricade), ['palisade', `${MAX_WALLS}`, 'at most']], see: 'fork militia' },
+    militia: { first: 'soldiers|army|troops', step: 'militia', says: 'Three spearmen hold a spot on the road, and come back after they fall.', scene: 'f:goblin*2 > i:militia', facts: [['militia', 'M', 'then click a road'], per(PRICE.post), ['militia', `${MAX_POSTS}`, 'posts at most']], see: 'palisade' },
     smelter: { step: 'smelter', says: 'It costs gold now and pays gold after every wave. Build it early.', scene: 'i:smelter > i:gold', facts: [['smelter', 'K', 'then click open ground'], per(PRICE.smelter), ['smelter', `${MAX_SMELTERS}`, 'at most']], see: 'goldcoin interest' },
   }),
   ...def('powers', 'Spells', {
@@ -406,12 +400,12 @@ export const SECTS: Record<ChapterId, string[]> = {
   towers: ['Weapons', 'Elements', 'Make them stronger', 'Combinations', ...KINDS, 'Paths', 'What hits do', 'Prisms'],
   runes: ['How runes work', 'Modifiers', 'Triggers', 'Bonus effects', 'Relics', 'Keystones'],
   enemies: ['Who they are', 'How they behave', 'What protects them', 'Champions'],
-  powers: ['The Golem', 'What you build', 'Spells'],
+  powers: ['What you build', 'Spells'],
   between: ['Between runs', 'Masters', 'Keepsakes', 'Pacts', 'Ascension', 'Story'],
 };
 const BAR: Record<string, string> = { foes: 'foe', edge: 'routes', purse: 'goldcoin', pause: 'speed', slow: 'speed', speed: 'speed', keys: 'keys', guide: '', chronicle: 'chronicle', menu: 'keys', roads: 'wave', wavetab: 'wave', stone: 'keystone', forge: 'forge', runes: 'satchel', start: 'wave', report: 'report', early: 'early', spec: 'spec', less: 'greed', more: 'greed', cam: 'camera',
-  hero: 'golem', hshatter: 'earthshatter', hhold: 'hold', barricade: 'palisade', militia: 'militia', smelter: 'smelter', absorb: 'graft', graft: 'graft', heart: 'integrity', lives: 'integrity', orb: 'mana', mana: 'mana' };
-/** the page that explains what an element's data-tip names ('kw:burn', 'part:mod:split', 'bar:hero'), if there is one */
+  barricade: 'palisade', militia: 'militia', smelter: 'smelter', absorb: 'graft', graft: 'graft', heart: 'integrity', lives: 'integrity', orb: 'mana', mana: 'mana' };
+/** the page that explains what an element's data-tip names ('kw:burn', 'part:mod:split', 'bar:barricade'), if there is one */
 export function tipPage(tip: string): string | undefined {
   const k = tip.indexOf(':'), kind = tip.slice(0, k), id = tip.slice(k + 1);
   const at = kind === 'kw' ? id : kind === 'part' ? (id === 'delivery:prism' ? 'prism' : id.startsWith('element:') ? `el:${id.slice(8)}` : id === 'when:none' ? 'trigger' : `part:${id}`) : kind === 'relic' || kind === 'ks' || kind === 'evo' ? tip

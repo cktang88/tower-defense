@@ -14,7 +14,7 @@ import { defaultTarget } from '../sim/components';
 export type StepId =
   | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'harpoon' | 'frost' | 'gravity' | 'prism'
   | 'modifier' | 'slots' | 'bonus' | 'aim' | 'overclock' | 'experiments' | 'spec' | 'keystones'
-  | 'barricade' | 'militia' | 'smelter' | 'golem' | 'slam' | SpellId
+  | 'barricade' | 'militia' | 'smelter' | SpellId
   | 'siege' | 'drafts' | 'gear' | 'greed' | 'crossroads' | 'goals' | 'foundry' | 'daily' | 'maps';
 
 /** what the button on the unlock card does */
@@ -57,8 +57,6 @@ export const STEPS: Record<StepId, Step> = {
   barricade: { name: 'Barricade', ico: 'palisade', field: 'build', line: 'Enemies stop to break it down while your towers shoot.', use: { power: 'barricade' }, button: 'Place one, free', free: true },
   militia: { name: 'Militia', ico: 'militia', field: 'build', line: 'Three spearmen hold a road. When they fall, they come back.', use: { power: 'post' }, button: 'Post them, free', free: true },
   smelter: { name: 'Smelter', ico: 'smelter', field: 'build', line: 'It costs gold now and pays you gold after every wave.', use: { power: 'smelter' }, button: 'Build one' },
-  golem: { name: 'The Golem', ico: 'golem', field: 'stone', line: 'He holds a road alone. Choose him, then click the road.', use: { power: 'hero' }, button: 'Send him' },
-  slam: { name: 'Slam and Hold', ico: 'hero-shatter', field: 'stone', line: 'R: he hits the ground and the crowd flies. H: for a while nobody gets past him.' },
   zero: { name: 'Freeze', ico: 'a-zero', field: 'frost', line: 'It stops a whole crowd for 4 seconds. Kills fill your mana, and spells use it.' },
   tempest: { name: 'Tempest', ico: 'a-tempest', field: 'lightning', line: 'Lightning through 120 enemies at once.' },
   singularity: { name: 'Collapse', ico: 'a-singularity', field: 'gravity', line: 'It drags a crowd together and throws it away. Use it beside a bridge.' },
@@ -101,7 +99,7 @@ export function enrol(m: Meta, saved: boolean): void {
 }
 export function unlockEverything(m: Meta): void { const p = prog(m); p.steps = [...new Set([...(p.steps ?? []), 'all'])]; saveMeta(m); }
 
-const POWER_STEP: Partial<Record<PowerId, StepId>> = { hero: 'golem', hshatter: 'slam', hhold: 'slam', post: 'militia', absorb: 'experiments' };
+const POWER_STEP: Partial<Record<PowerId, StepId>> = { post: 'militia', absorb: 'experiments' };
 export const powerOpen = (g: Game, id: PowerId): boolean => open(g, POWER_STEP[id] ?? (id as StepId));
 export const spellsOpen = (g: Game): boolean => (['zero', 'tempest', 'singularity', 'meteorstorm'] as const).some((s) => open(g, s));
 /** the specialisation a tower may choose now, -1: none */
@@ -139,7 +137,6 @@ export function give(g: Game, ids: readonly StepId[]): StepId[] {
     const s = STEPS[id];
     for (const k of s.parts ?? []) if (!r.banned.includes(k)) r.unlocked.add(k);
     if (s.card && r.blueprints.length < 6 && !r.blueprints.some((b) => b.delivery === s.card!.delivery && b.element === s.card!.element)) { r.blueprints.push({ ...s.card, mods: [...s.card.mods] }); }
-    if (id === 'golem') g.world.heroEnabled = true;
     if (s.free) r.free.push((s.use as { power: PowerId }).power);
     const spell = g.abilities.find((a) => a.id === id);
     if (spell) r.mana = Math.max(r.mana, spell.cost);

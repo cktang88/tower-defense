@@ -7,7 +7,6 @@ import { flags } from '../flags';
 import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, RUNES, SLOT_WHEN, type ElementId } from '../sim/components';
 import { CORES, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
-import { HOLD_TIME, GRIP, SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { FOCUS, ATTUNED } from '../sim/refraction';
 import { SPEC_LEVELS, pendingSpecTier } from '../sim/specs';
 import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
@@ -26,7 +25,7 @@ export interface Live {
   greed: number; menace: number; wave: number; act: number; ascension: number; heat: number;
   smelters: number; smelterIncome: number; smelterCost: number; militia: number; militiaCost: number; palisades: number; palisadeCost: number;
   graftCost: number; mutateCost: number; rerollCost: number;
-  relics: number; laws: number; keystones: number; evolutions: number; golem: string; canSpecialise: number;
+  relics: number; laws: number; keystones: number; evolutions: number; canSpecialise: number;
   adapted: ElementId | null;
 }
 export interface Term {
@@ -166,9 +165,6 @@ const HAND: Term[] = [
   t('rarity', 'Rarity', 'Common|Rare|Epic|Legendary', 'Prize', 'star', C.prize, 'How rare a card is: Common, Rare, Epic or Legendary. Rarer cards change more, and turn up more often in later waves.'),
 
   // ---- things you build on the field
-  t('golem', 'Foundry Golem', 'golem|golems|Foundry Golem', 'Your forces', 'golem', C.build, `Towers cannot move; he can. Press G, then click a road: he stops every big enemy there, and ${GRIP} small ones at a time. When an enemy slips past, he goes after it, then walks back. His fists take the element of the nearest tower. Flyers pass him by. If he falls, he comes back at the gate.`, (l) => l.golem),
-  t('earthshatter', 'Slam', 'Slam', 'Golem · key R', 'hero-shatter', C.build, `The golem throws everything around him back up the road, or into the chasm where there is one beside it, with his element on it. Ready again after ${SHATTER_CD}s.`),
-  t('hold', 'Hold', 'Hold the Line', 'Golem · key H', 'hero-hold', C.build, `The golem closes the whole road where he stands: for ${HOLD_TIME}s nobody on foot gets past, and he takes 70% less damage. Ready again after ${HOLD_CD}s.`),
   t('militia', 'Militia', 'militia|militia post|militia posts|spearmen', 'Your forces · key M', 'militia', C.build, `Three spearmen who hold a spot on the road. They come back 10 seconds after falling and heal between waves. At most ${MAX_POSTS} posts. They cannot reach flyers.`, (l) => `${l.militia} of ${MAX_POSTS} posted.${l.militia < MAX_POSTS ? ` The next costs ${l.militiaCost} gold.` : ''}`),
   t('palisade', 'Barricade', 'barricade|barricades', 'Your forces · key B', 'palisade', C.build, `A spiked wall across a road. Enemies have to break it down while your towers fire. It is mended after each wave. At most ${MAX_WALLS}. Flyers pass over it.`, (l) => `${l.palisades} of ${MAX_WALLS} built.${l.palisades < MAX_WALLS ? ` The next costs ${l.palisadeCost} gold.` : ''}`),
   t('smelter', 'Smelter', 'smelter|smelters', 'Your forces · key K', 'smelter', C.build, `A furnace on open ground that pays gold after every wave you clear, a little more each wave. At most ${MAX_SMELTERS}.`, (l) => `${l.smelters} of ${MAX_SMELTERS} built, ${l.smelterIncome} gold each.${l.smelters < MAX_SMELTERS ? ` The next costs ${l.smelterCost} gold.` : ''}`),
@@ -204,7 +200,7 @@ const HAND: Term[] = [
   t('road', 'Oath', 'oath|Oath', 'The run', 'road-hollow', C.meta, `Chosen at the end of an act. It gives one thing and costs another for the next ${WAVES_PER_ACT} waves.`),
   t('gate', 'Gate', 'gate|gates', 'The field', 'shield', C.build, 'Where the roads end. Enemies that reach it hurt the Foundry Heart.'),
   t('chasm', 'Chasm', 'chasm|chasm edge|chasm edges', 'The field', 'warning', C.build, 'A drop beside the roads and under the bridges. Enemies pushed over it die at once and pay double gold.'),
-  t('flyer', 'Flyers', 'flyer|flyers|flying enemies|fliers', 'The horde', 'air-yes', C.foe, 'Imps and wraiths. They ignore the roads and fly straight at the gate. The golem, militia and burning ground cannot touch them.'),
+  t('flyer', 'Flyers', 'flyer|flyers|flying enemies|fliers', 'The horde', 'air-yes', C.foe, 'Imps and wraiths. They ignore the roads and fly straight at the gate. Militia, barricades and burning ground cannot touch them.'),
   t('heavy', 'Heavy enemies', 'heavies|heavy enemies|heavy ones|heavy', 'The horde', 'armour', C.foe, 'Ogres, juggernauts and Warlords: too heavy to be thrown, and hard to stop.'),
   t('undead', 'Undead', 'undead', 'The horde', 'h-barrow', C.foe, 'Skeletons and wraiths. Poison barely hurts them, fire does not scare them and coins do not tempt them.'),
   t('champion', 'Champion', 'champion|champions', 'Elite', 'c-champion', C.foe, `${AFFIX_TEXT[AFFIX.champion]} Often has a second trait, such as Hasted or Shielded, and can drop a Keystone.`),
@@ -335,7 +331,7 @@ export function liveOf(g: Game): Live | null {
     greed: r.greed, menace: r.menace, wave: r.wave, act: g.act, ascension: r.ascension, heat: heatOf(r.pacts),
     smelters: w.smelters.length, smelterIncome: g.smelterIncome(), smelterCost: g.smelterCost(), militia: w.posts.length, militiaCost: g.postCost(), palisades: w.barricades.length, palisadeCost: g.barricadeCost(),
     graftCost: g.graftCost(), mutateCost: g.mutateCost(), rerollCost: g.rerollCost(),
-    relics: r.relics.length, laws: r.laws.length, keystones: Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), evolutions: g.meta.evolutions.length, golem: `${w.hero.element === 'arcane' ? 'No tower near him: bare stone fists.' : `Now: ${w.hero.element}, from the tower beside him.`} This run he held ${w.hero.run.held.toLocaleString('en')} enemies and saved ${w.hero.run.saved.toLocaleString('en')} lives.`,
+    relics: r.relics.length, laws: r.laws.length, keystones: Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), evolutions: g.meta.evolutions.length,
     canSpecialise: w.towers.filter((t) => pendingSpecTier(t.level, t.specs) >= 0).length, adapted: r.adapted,
   };
 }

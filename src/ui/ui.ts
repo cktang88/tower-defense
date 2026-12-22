@@ -725,8 +725,6 @@ export class UI {
   fits: ReadonlySet<number> | null = null;
   /** move the view to a spot (main.ts) */
   onGlide: (x: number, z: number) => void = () => {};
-  /** the Golem order under the cursor: main.ts shows its reach around him */
-  peek: PowerId | null = null;
   /** why the last press did nothing, shown above the bar for a moment */
   private refusal: Outcome | null = null;
   private refusalTimer = 0;
@@ -844,7 +842,6 @@ export class UI {
   /** show the explanation of `el`: after a short rest on it, at once when one is open already; null puts it away */
   private tipFor(el: HTMLElement | null, mx: number, my: number, now = false) {
     const f = this.state.forge;
-    this.peek = el?.dataset.tip === 'bar:hshatter' ? 'hshatter' : el?.dataset.tip === 'bar:hhold' ? 'hhold' : null;
     const tip = this.els.tip;
     if (!el || el.dataset.tip!.startsWith('kw:')) { // words: ui/gloss-tip.ts
       clearTimeout(this.tipWait); this.tipEl = null; tip.classList.add('hidden'); return; }

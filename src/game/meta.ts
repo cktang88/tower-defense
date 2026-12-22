@@ -214,7 +214,7 @@ export const LORE: { title: string; text: string }[] = [
   { title: 'III · Runes', text: 'Every rune you set in a tower was cut from the Heart’s own crust. The horde can smell them. That is why it comes to you and not the villages.' },
   { title: 'IV · The Warlords', text: 'The Warlords were engineers once. Their towers fell, their Hearts went cold, and the horde wore what was left of them like armour.' },
   { title: 'V · Keystones', text: 'A Keystone is not loot. It is a vow pressed into stone by a champion as it dies: the shape its master’s Foundry took before the end.' },
-  { title: 'VI · The Golem', text: 'The Foundry Golem was poured from the slag of the first fall. It does not remember it. You do, now, every time it reforms at the gate.' },
+  { title: 'VI · The Militia', text: 'Three spearmen come back to the road every time it is lost. They do not remember falling. You do, now, every time they take up the same three spears.' },
   { title: 'VII · The Wastes', text: 'Past the Barrows the snow is grey with ash. Frozen in it are the roads of other Foundries, all of them leading here.' },
   { title: 'VIII · Repetition', text: 'You have held this gate before. The scorch marks on the parapet are in your handwriting. The Heart rewinds the day each time it falls, and keeps what you learned.' },
   { title: 'IX · The Rift', text: 'The Infernal Rift is not a place the horde comes from. It is where the Heart sends everything it cannot use.' },

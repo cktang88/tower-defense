@@ -55,7 +55,7 @@ test('building a world does not touch the scene until it is entered', () => {
 });
 
 test('every kit piece the game names is in a loading set, and no set has a piece nothing draws', () => {
-  const src = ['src/render/structures/design.ts', 'src/render/structures/fortress.ts', 'src/render/hero.ts', 'src/render/economy.ts', 'src/render/barricades.ts'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  const src = ['src/render/structures/design.ts', 'src/render/structures/fortress.ts', 'src/render/economy.ts', 'src/render/barricades.ts'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   const named = KIT_IDS.filter((id) => id !== 'wall' && id !== 'castle' && src.includes(`'${id}'`)), sets = [...KIT_WORLD, ...KIT_BUILD];
   assert.deepEqual(named.filter((id) => !sets.includes(id)), []);
   assert.deepEqual(sets.filter((id) => !named.includes(id)), []);

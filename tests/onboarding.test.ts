@@ -43,7 +43,7 @@ test('looking at the world behind the title is not a run', () => {
 test('a first siege starts plain: one tower, nothing to celebrate, no closed key answers', () => {
   const g = fresh();
   assert.equal(g.run.blueprints.length, 1); assert.equal(g.run.blueprints[0].mods.length, 0); assert.equal(evolutionOf(g.run.blueprints[0]), null);
-  for (const id of ['forge', 'smelter', 'barricade', 'militia', 'golem', 'zero', 'keystones', 'greed', 'aim', 'overclock'] as const) assert.ok(!open(g, id), id);
+  for (const id of ['forge', 'smelter', 'barricade', 'militia', 'zero', 'keystones', 'greed', 'aim', 'overclock'] as const) assert.ok(!open(g, id), id);
   assert.ok(open(g, 'upgrade')); assert.ok(open(g, 'move'));
   for (const k of ['b', 'm', 'k', 'g', 'z', 'x', 'c', 'v', 'r', 'h', 'l']) { const h = hand() as { arming: unknown; routing: unknown }; handKey(g, h as never, k); assert.equal(h.arming, null, k); assert.equal(h.routing, null, k); }
 });

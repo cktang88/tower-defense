@@ -106,7 +106,6 @@ button.chip { background: none; cursor: var(--cursor-act); }
 .sock.charge::before { filter: grayscale(0.55) brightness(0.45); }
 .sock.charge .cost { color: #bfeaff; }
 .sock.hb.ready { filter: drop-shadow(0 0 7px #5fe9ffaa); }
-.sock.hero .bar { position: absolute; left: -7px; right: -7px; bottom: -7px; margin: 0; height: 13px; }
 .orb { position: relative; width: 110px; height: 110px; flex: none; z-index: 2; display: grid; place-items: center; align-content: center; margin: 0 19px 17px; }
 .orb .well { position: absolute; inset: 0; background: var(--orb-empty) center / 100% 100%; }
 .orb .liq { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--f) * 100%); transition: height 0.4s ease-out; background: center bottom / 110px 110px no-repeat; }

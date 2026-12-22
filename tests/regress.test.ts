@@ -10,7 +10,6 @@ const familiars = (w: World) => w.projectiles.filter((p) => p.active && p.kind =
 
 test('recycling the oldest projectile at the pool cap keeps the familiar count honest', () => {
   const w = new World(generateMap(3), 3);
-  w.heroEnabled = false;
   const t = w.placeTower({ delivery: 'summon', element: 'fire', mods: [], when: 'none', what: 'nova' } as Recipe, 0, 0);
   const W = w as any;
   for (let k = 0; k < 6000; k++) {
@@ -26,7 +25,6 @@ test('recycling the oldest projectile at the pool cap keeps the familiar count h
 
 test('a kill inside a black hole does not redirect the fling to the corpse\'s neighbours', () => {
   const w = new World(generateMap(3), 3);
-  w.heroEnabled = false;
   const ids: number[] = [];
   // a ring of sturdy goblins 6 m out, and one burning, fragile goblin at the core
   const cx = 20, cz = -20;
@@ -46,7 +44,6 @@ test('a kill inside a black hole does not redirect the fling to the corpse\'s ne
 
 test('champion warlords keep their summon rhythm (affix timer is separate from the summon timer)', () => {
   const w = new World(generateMap(3), 3);
-  w.heroEnabled = false;
   const b = w.spawn(ENEMY_INDEX.boss, 0, AFFIX.champion | AFFIX.shielded, 100, 20);
   const s = w.spawn(ENEMY_INDEX.shaman, 1, AFFIX.champion | AFFIX.hasted, 100, 20);
   w.eStun[b] = w.eStun[s] = 1e9;
@@ -63,7 +60,6 @@ test('champion warlords keep their summon rhythm (affix timer is separate from t
 
 test('a silenced or wrecked tower casts no bonus spells from kills its shots land', () => {
   const w = new World(generateMap(3), 3);
-  w.heroEnabled = false;
   const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'kill', what: 'nova' } as Recipe, 0, 0);
   (w as any).triggerBudget = 100;
   const kill = () => { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 30); w.hurt(i, 1e6, 'fire', t.id, false, 0); };
@@ -79,7 +75,6 @@ test('a silenced or wrecked tower casts no bonus spells from kills its shots lan
 test('a rebuilt bridge holds long enough to cross: constant blasts cannot stall a wave forever', () => {
   const map = generateMap(7);
   const w = new World(map, 7);
-  w.heroEnabled = false;
   const br = map.bridges[0], p = map.paths[0];
   const P = { x: 0, z: 0, tx: 0, tz: 0 };
   let sOn = 0;
@@ -92,7 +87,6 @@ test('a rebuilt bridge holds long enough to cross: constant blasts cannot stall 
 
 test('back-to-back black holes cannot pin a heavy forever (hold has a break-free window like freeze)', () => {
   const w = new World(generateMap(3), 3);
-  w.heroEnabled = false;
   const j = w.spawn(ENEMY_INDEX.juggernaut, 2, AFFIX.shielded, 1, 40);
   const s0 = w.eS[j];
   for (let k = 0; k < 30 * 30; k++) {

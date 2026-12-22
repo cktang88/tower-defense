@@ -46,7 +46,7 @@ function fight(id: ComboId, g: G = new Game(), stop = true): G {
   const s = SET[id];
   g.newRun(3, { layout: 0 });
   const w = g.world, P = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(g.map.paths[0], 60, P);
-  w.heroEnabled = false; w.lives = w.maxLives = 1e9;
+  w.lives = w.maxLives = 1e9;
   s.t.forEach((r, k) => { const t = w.placeTower(r, P.x + P.tz * 5.5 - P.tx * k * 4, P.z - P.tx * 5.5 - P.tz * k * 4); t.level = 3; if (s.ruin && k === 1) t.specs = ['barrage', 'ruin'] as never; w.recompile(t); });
   if (s.wall) w.placeBarricade(P.x, P.z, 1e6);
   g.startWave();
@@ -102,7 +102,7 @@ test('the guide gets one entry each: short when found, a riddle without names wh
   for (const k in store) delete store[k];
   const g = new Game(), list = combos(), names = [...new Set([...COMBO_IDS.map((id) => COMBO_TEXT[id].name)])];
   assert.equal(list.length, COMBO_COUNT); assert.equal(new Set(list.map((c) => c.id)).size, COMBO_COUNT); assert.ok(list.every((c) => !c.found(g.meta)));
-  const words = /\b(fire|frost|lightning|poison|gravity|arcane|gold|gatling|siege|orb|tesla|coil|prism|obelisk|kiln|anchor|lens|mine|volley|fracture|conductor|catalyst|resonance|barricade|militia|golem|curse)\b/i;
+  const words = /\b(fire|frost|lightning|poison|gravity|arcane|gold|gatling|siege|orb|tesla|coil|prism|obelisk|kiln|anchor|lens|mine|volley|fracture|conductor|catalyst|resonance|barricade|militia|curse)\b/i;
   for (const c of list) {
     assert.ok(!words.test(c.riddle), `${c.id}: ${c.riddle}`); assert.ok(!c.riddle.toLowerCase().includes(c.name.toLowerCase()), c.id);
     const n = [c.says, ...(c.facts ?? []).map((f) => `${f[1]} ${f[2]}`)].join(' ').split(/\s+/).length; assert.ok(n <= 40, `${c.id}: ${n} words`);

@@ -10,7 +10,7 @@ import { overlap } from '../tools/horde/crowdstats.mts';
 const DT = 1 / 40;
 function field(on = true, seed = 3, layout?: number): any {
   const w = new World(generateMap(seed, 'barrows', layout), seed) as any;
-  w.crowd.on = on; w.heroEnabled = false; w.lastStandUsed = true; w.lives = w.maxLives = 1e9; w.falls = 0; w.snaps = 0;
+  w.crowd.on = on; w.lastStandUsed = true; w.lives = w.maxLives = 1e9; w.falls = 0; w.snaps = 0;
   const kill = w.kill.bind(w), snap = w.enemyUnstick.bind(w);
   w.kill = (...a: any[]) => { if (a[4]) w.falls++; kill(...a); };
   w.enemyUnstick = (...a: any[]) => { w.snaps++; snap(...a); };

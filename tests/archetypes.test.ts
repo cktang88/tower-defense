@@ -26,7 +26,6 @@ test('sniper vs machine gun vs artillery: per hit, fire rate and foes per shot a
 
 function lane(seed = 3) {
   const w = new World(generateMap(seed), seed);
-  w.heroEnabled = false;
   const P = { x: 0, z: 0, tx: 0, tz: 0 };
   pathPoint(w.map.paths[0], 60, P);
   return { w, P };

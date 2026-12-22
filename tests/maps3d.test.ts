@@ -72,7 +72,7 @@ test('what lights up is what it hits: open road yes, through a deck no, inside a
 
 test('thrown off a deck they land on the road below, and still find the gate', () => {
   for (const l of NEW) { const m = map(l), c = crossings(m)[0]; if (!c) continue;
-    const w = new World(m, 3); w.heroEnabled = false; const i = put(w, 'orc', c.up), p = m.paths[c.up[0]]; pathPoint(p, c.up[1], xz);
+    const w = new World(m, 3); const i = put(w, 'orc', c.up), p = m.paths[c.up[0]]; pathPoint(p, c.up[1], xz);
     w.eAir[i] = 1; w.eVy[i] = 6; w.eVx[i] = -xz.tz * 9; w.eVz[i] = xz.tx * 9;
     const hp = w.eHp[i]; run(w, 4);
     assert.ok(w.eAlive[i], 'the fall alone does not kill a strong one'); assert.ok(w.eHp[i] < hp, 'it hurts'); assert.equal(w.eAir[i], 0);
@@ -82,7 +82,7 @@ test('thrown off a deck they land on the road below, and still find the gate', (
 });
 
 test('foes keep to the storey they are on all the way, and nobody is lost', () => {
-  for (const l of NEW) { const w = new World(map(l), 5); w.heroEnabled = false; w.waveNo = 5; launchWave(w, planWave(5, 5, 0, w.map.rifts, w.map.sharedRoad));
+  for (const l of NEW) { const w = new World(map(l), 5); w.waveNo = 5; launchWave(w, planWave(5, 5, 0, w.map.rifts, w.map.sharedRoad));
     let worst = 0;
     run(w, 320, () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && !w.eAir[i] && w.ePath[i] >= 0) { const p = w.map.paths[w.ePath[i]]; if (p.pts[w.eSegB[i] * 2 + 1] > -50 && !w.map.bridges.some((b) => Math.hypot(b.x - w.eX[i], b.z - w.eZ[i]) < 26)) worst = Math.max(worst, Math.abs(w.eY[i] - p.y[w.eSegB[i]])); } });
     assert.ok(worst < 4.5, `${LAYOUTS[l].name}: ${worst.toFixed(1)} m off its road`); assert.equal(w.stats.fellToDeath, 0, `${LAYOUTS[l].name}: nobody walks off an edge`); assert.equal(w.aliveCount, 0, `${LAYOUTS[l].name}: everybody arrives`);
@@ -93,15 +93,6 @@ test('the same seed plays the same game on every rebuilt map', () => {
   for (const l of NEW) { const [a, b] = [0, 1].map(() => { const w = new World(map(l), 9); w.waveNo = 4; launchWave(w, planWave(4, 9, 0, w.map.rifts, w.map.sharedRoad)); run(w, 40); let h = 0; for (let i = 0; i < w.eCount; i++) h += w.eX[i] * 3 + w.eZ[i] + w.eY[i] + w.ePath[i]; return h; }); assert.equal(a, b); }
 });
 
-test('the golem walks up a ramp onto a deck, and past below it', () => {
-  for (const l of NEW) { const m = map(l), c = crossings(m).at(-1); if (!c) continue;
-    for (const [y, at] of [[c.top, c.up], [c.low, c.down]] as const) {
-      const w = new World(m, 3); pathPoint(m.paths[at[0]], at[1], xz); assert.ok(w.golemRoute(c.x, c.z, y), `${LAYOUTS[l].name}: a way to ${y.toFixed(1)} m`);
-      w.commandHero(c.x, c.z, y); run(w, 70); assert.ok(Math.hypot(w.hero.x - c.x, w.hero.z - c.z) < 3, `${LAYOUTS[l].name}: he is there`); assert.ok(Math.abs(w.hero.y - y) < 1.5, `${LAYOUTS[l].name}: at ${w.hero.y.toFixed(1)}, wanted ${y.toFixed(1)}`);
-    }
-  }
-});
-
 test('good ground to build on beside every crossing', () => each((m, name) => {
   for (const c of crossings(m)) { let n = 0; for (let x = -16; x <= 16; x += 2) for (let z = -16; z <= 16; z += 2) if (Math.hypot(x, z) < 16 && canBuild(m, c.x + x, c.z + z)) n++; assert.ok(n >= 10, `${name}: ${n} places near ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`); }
   for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (canBuild(m, x, z)) { const o = overAt(m, x, z); assert.ok(!(o > heightAt(m, x, z) + 1) && roadAt(m, x, z) < 0.5); }
@@ -110,7 +101,7 @@ test('good ground to build on beside every crossing', () => each((m, name) => {
 const BRAID = L['The Braid'], fork = () => map(BRAID).forks[0];
 /** a good place for a wall on route k, some metres past the fork */
 const wallAt = (w: World, k: number, past = 30) => { const p = w.map.paths[k]; for (let s = fork().s + past; s < p.length - 40; s += 2) { pathPoint(p, s, xz); const y = p.y[pathSeg(p, s)]; if (w.canBarricade(xz.x, xz.z, y + 1)) return { x: xz.x, z: xz.z, y: y + 1 }; } throw new Error('no place for a wall'); };
-const wave = (w: World, f: () => void, sec = 90) => { w.heroEnabled = false; w.waveNo = 5; launchWave(w, planWave(5, 7, 0, w.map.rifts, w.map.sharedRoad)); run(w, sec, f); };
+const wave = (w: World, f: () => void, sec = 90) => { w.waveNo = 5; launchWave(w, planWave(5, 7, 0, w.map.rifts, w.map.sharedRoad)); run(w, sec, f); };
 
 test('a fork: both ways about as long, and the horde goes half and half', () => {
   each((m, name) => { for (const f of m.forks) { const [a, b] = f.routes.map((k) => m.paths[k].length); assert.ok(Math.abs(a - b) / f.join < 0.16, `${name}: ${a.toFixed(0)} m and ${b.toFixed(0)} m`); } });
@@ -136,7 +127,7 @@ test('a wall across one way sends everybody down the other; across both, they br
 
 test('off the high ledge of The Braid it goes into the gorge', () => {
   const m = map(BRAID), p = m.paths[m.rifts]; const deep = Array.from(p.lvl.keys()).filter((q) => p.lvl[q] && heightAt(m, p.pts[q * 2], p.pts[q * 2 + 1]) < CHASM_FLOOR + 5), k = deep[deep.length >> 1];
-  const w = new World(m, 3); w.heroEnabled = false; const i = put(w, 'orc', [p.id, p.cum[k]]); pathPoint(p, p.cum[k], xz);
+  const w = new World(m, 3); const i = put(w, 'orc', [p.id, p.cum[k]]); pathPoint(p, p.cum[k], xz);
   w.eAir[i] = 1; w.eVy[i] = 4; w.eVx[i] = -xz.tz * 13; w.eVz[i] = xz.tx * 13; run(w, 6);
   assert.equal(w.eAlive[i], 0); assert.equal(w.stats.fellToDeath, 1);
 });

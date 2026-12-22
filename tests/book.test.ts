@@ -45,11 +45,11 @@ describe('pages', () => {
     for (const x of g.run.plan.groups) assert.ok(knownTo(pageOf(`foe:${x.kind}`)!, g), x.kind);
   });
   it('everything with a tooltip has a page', () => {
-    for (const t of ['kw:burn', 'part:mod:split', 'part:element:fire', 'part:delivery:prism', 'part:when:hit', 'bar:hero', 'bar:zero', 'bar:smelter', 'bar:mana', 'bar:tower0', 'relic:whetstone']) assert.ok(tipPage(t) !== undefined, t);
+    for (const t of ['kw:burn', 'part:mod:split', 'part:element:fire', 'part:delivery:prism', 'part:when:hit', 'bar:barricade', 'bar:zero', 'bar:smelter', 'bar:mana', 'bar:tower0', 'relic:whetstone']) assert.ok(tipPage(t) !== undefined, t);
   });
   it('a path never says which rune suits it, and no key is missing from the list', () => {
     const keys = KEY_HELP.map(([k]) => k).join(' ');
-    for (const k of ['?', 'F', 'I', 'U', 'O', 'T', 'N', 'Delete', 'Esc', 'Page Up', 'Space', 'Enter', 'Tab', 'G', 'R', 'H', 'B', 'M', 'K', 'J', 'Z', 'L', 'P', 'Y']) assert.ok(keys.includes(k), k);
+    for (const k of ['?', 'F', 'I', 'U', 'O', 'T', 'N', 'Delete', 'Esc', 'Page Up', 'Space', 'Enter', 'Tab', 'B', 'M', 'K', 'J', 'Z', 'L', 'P', 'Y']) assert.ok(keys.includes(k), k);
   });
 });
 
@@ -58,7 +58,7 @@ const QUESTIONS: [string, string][] = [
   // the teaching judge's twenty
   ['why did my tower stop hurting that thing', 'resist'], ['how do i hit flyers', 'flyer'], ['what is menace', 'menace'], ['where did my rune go', 'rune|satchel'], ['how do i turn the camera', 'camera'],
   ['how do i get more gold', 'goldcoin'], ['what is the blue orb for', 'mana'], ['why does the same tower cost more now', 'price'], ['do i get my gold back if i sell', 'sell'], ['why did my tower stop firing', 'silent'],
-  ['why do they have a glowing shield, how do i break it', 'ward'], ['what does the golem do', 'golem'], ['what are evolutions and how do i get one', 'evolution'], ['which elements work together', 'combos'], ['where does this keystone go', 'keystone|socket'],
+  ['why do they have a glowing shield, how do i break it', 'ward'], ['what are evolutions and how do i get one', 'evolution'], ['which elements work together', 'combos'], ['where does this keystone go', 'keystone|socket'],
   ['how many waves until i win', 'win'], ['what does levelling give me, when do i choose a path', 'level'], ['what do ascension and pacts do', 'ascension|pact'], ['is my game saved if i quit', 'save'], ['how do i beat the warlord', 'foe:boss'], ['marks on his bar', 'foe:boss'],
   // one or two words, slips and old names
   ['slow', 'chill|el:frost'], ['sell', 'sell'], ['flying', 'flyer'], ['health', 'integrity|mend'], ['money', 'goldcoin'], ['camera', 'camera'], ['rotate', 'camera'], ['armor', 'armour'], ['immune', 'resist|gear'], ['poison', 'el:poison|venom'],

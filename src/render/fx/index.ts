@@ -1128,7 +1128,7 @@ export class FxRenderer {
     }
   }
 
-  /** earth slam (golem slam / Earthshatter): crack decal, dust ring, rock chunks. No additive light at all. */
+  /** earth slam: crack decal, dust ring, rock chunks. No additive light at all. */
   private quake(x: number, y: number, z: number, radius: number) {
     const R = Math.max(2, radius);
     this.decal(true, x, y + 0.05, z, R * 1.05, [0.035, 0.028, 0.022], 1, 2.2, DDARK.CRACK, true);

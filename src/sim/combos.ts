@@ -14,5 +14,5 @@ export type ComboId = (typeof COMBO_IDS)[number];
 export const COMBO_INDEX = Object.fromEntries(COMBO_IDS.map((id, k) => [id, k])) as Record<ComboId, number>;
 /** how many held enemies one blast has to catch before it counts as a crowd */
 export const CROWD_HELD = 4;
-/** one combination in one wave: how often, the damage of the tower that profits, and the ledger rows of who mostly set it up and who struck (0: golem, militia, wall or spell) */
+/** one combination in one wave: how often, the damage of the tower that profits, and the ledger rows of who mostly set it up and who struck (0: militia, wall or spell) */
 export type ComboCount = [id: ComboId, times: number, damage: number, setBy: number, hitBy: number];

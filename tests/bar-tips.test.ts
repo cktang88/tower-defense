@@ -54,7 +54,7 @@ test('every button in the battle view has a tooltip with a sentence', () => {
     if (tip) { const t = barTip(g, tip); assert.ok(t, `no words for ${tip}`); assert.ok(words(t.what) >= 5 && /[.!]$/.test(t.what), `${tip}: ${t.what}`); }
     else assert.ok(title && words(title) >= 5, `no tooltip: ${tag}`);
   }
-  for (const k of ['smelter', 'hero', 'zero', 'tower0', 'tower5', 'pause', 'speed', 'start', 'early', 'forge', 'menu', 'guide', 'roads', 'more', 'chronicle', 'cam']) assert.ok(seen.has(k), `${k} was looked at`);
+  for (const k of ['smelter', 'barricade', 'zero', 'tower0', 'tower5', 'pause', 'speed', 'start', 'early', 'forge', 'menu', 'guide', 'roads', 'more', 'chronicle', 'cam']) assert.ok(seen.has(k), `${k} was looked at`);
   for (const k of ['heart', 'mana', 'purse', 'foes']) assert.ok(build.includes(`data-tip="bar:${k}"`), k);
 });
 

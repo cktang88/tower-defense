@@ -24,7 +24,6 @@ import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
 import { ElementFx } from './render/elements';
-import { HeroRenderer } from './render/hero';
 import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
@@ -93,8 +92,6 @@ export class App {
   /** did the sim advance in this frame? */
   private stepped = false;
   elements!: ElementFx;
-  hero!: HeroRenderer;
-  private landY = (x: number, z: number) => this.game.world.groundH(x, z);
   palisades!: BarricadeRenderer;
   militia!: MilitiaRenderer;
   /** boss spawn serial -> time first noticed (or -1 once its intro card has played) */
@@ -182,14 +179,13 @@ export class App {
     this.horde.onMissing = (t) => wantKind(this, t, 0);
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
-    () => { this.hero = new HeroRenderer(this.engine); },
-    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine, this.hero); this.markers = new MarkerRenderer(this.engine.scene); },
+    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
     this.elements.attach(this.horde);
     if (!this.quick) { this.elements.warm = 0; this.elements.ghosts.auto = false; } // load/steps.ts builds these shaders one by one
-    markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
+    markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     this.fx.foeAt = (i, serial, o) => {
       const w = this.game.world;
@@ -219,7 +215,7 @@ export class App {
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
     this.ui.onGlide = (x, z) => { this.rig.glide = { x, z }; };
-    this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'absorbed') this.sfx.play('levelup'); else if (o.did === 'built' || o.did === 'ordered') this.sfx.play('build'); };
+    this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'absorbed') this.sfx.play('levelup'); else if (o.did === 'built') this.sfx.play('build'); };
     this.ui.report.onTower = (id) => {
       const t = this.game.world.towerById(id); if (!t) return;
       drop(this.ui.state); this.ui.state.selected = id;
@@ -679,14 +675,14 @@ export class App {
   }
   private absorbSince = 0;
 
-  /** what the power in hand, or the Golem order under the cursor on the bar, would do; null: nothing to show */
+  /** what the power in hand would do; null: nothing to show */
   aimed: Aim | null = null;
   private aimAge = 0;
   /** is the cursor over the battlefield, not over a panel? */
   private onField = true;
   /** once a frame. Looks again only when the cursor moved, and a few times a second because foes do */
   private updateAim(over: boolean) {
-    const st = this.ui.state, id = st.screen !== 'game' ? null : st.arming && over ? st.arming : !this.onField ? this.ui.peek : null;
+    const st = this.ui.state, id = st.screen === 'game' && over ? st.arming : null;
     if (!id) { if (this.aimed) this.aim.show(this.game.world, this.aimed = null); return; }
     const { x, y, z } = this.ground, a = this.aimed;
     if (!a || a.id !== id || ++this.aimAge > 12 || !st.arming || x !== this.aimX || z !== this.aimZ || Math.abs(y - this.aimY) > 1) {
@@ -811,7 +807,7 @@ export class App {
       return;
     }
     const { x, z } = this.ground;
-    if (foe >= 0 && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) > 1.6 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
+    if (foe >= 0 && this.towerAt(x, z, 1.8) === null) { this.inspectFoe(foe); return; }
     // a building still in hand never hides what is on the board: a click on a tower or an enemy puts it away and selects that
     if (st.arming === 'smelter' || st.arming === 'post' || st.arming === 'barricade' || (st.placing !== null && !g.canPlace(x, z))) {
       const on = this.towerAt(x, z, 2.4), seen = on === null ? this.pickFoe() : -1;
@@ -825,12 +821,6 @@ export class App {
     if (o) {
       if (o.at) this.env?.clearArea?.(o.at.x, o.at.z, o.at.r);
       this.ui.tell(o);
-      this.ui.render();
-      return;
-    }
-    // clicking the golem arms a move order
-    if (g.world.heroEnabled && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
-      this.ui.tell(takePower(g, st, 'hero'));
       this.ui.render();
       return;
     }
@@ -1008,13 +998,9 @@ export class App {
     perf.time('horde', () => this.horde.update(w, simDt, time));
     this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
     perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
-    this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero', this.landY);
-    if (!w.heroEnabled) this.hero.hide();
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);
-    if (this.aimed?.id === 'hero') this.hero.pointAt(this.aimed.x, this.aimed.y, this.aimed.z);
-    else this.hero.setFlagGround(w.foot(w.hero.tx, w.hero.tz, w.hero.py ?? w.hero.y));
     // projectiles leave from the modelled barrel, not a fixed height
     for (const t of w.towers) {
       if (MUZZLE[t.recipe.delivery]) continue; // rigged turrets: the sim computes the tip itself (src/sim/muzzles.ts)

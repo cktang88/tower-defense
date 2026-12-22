@@ -8,7 +8,7 @@ import { Game } from '../src/game/game';
 
 const battle = () => {
   const map = generateMap(5), w = new World(map, 5);
-  w.heroEnabled = true; w.lives = w.maxLives = 1e9; w.lastStandUsed = true;
+  w.lives = w.maxLives = 1e9; w.lastStandUsed = true;
   const p = map.paths[1].pts;
   for (const [k, element] of [[60, 'arcane'], [90, 'lightning'], [120, 'frost'], [150, 'gravity']] as const)
     w.placeTower({ delivery: k === 60 ? 'beam' : k === 120 ? 'nova' : 'bolt', element, mods: [], when: 'none', what: 'nova' } as any, p[k * 2] + 6, p[k * 2 + 1] + 4);
@@ -16,7 +16,7 @@ const battle = () => {
   return w;
 };
 const bits = (a: Float32Array, n: number) => Buffer.from(a.buffer.slice(0, n * 4)).toString('hex');
-const state = (w: World) => JSON.stringify([w.aliveCount, w.gold, w.stats.kills, w.stats.damage, w.hero, w.beams, w.towers.map((t) => [t.aimYaw, t.aimPitch, t.orbitAngle]), w.projectiles.map((p) => [p.x, p.y, p.z, p.px, p.py, p.pz])])
+const state = (w: World) => JSON.stringify([w.aliveCount, w.gold, w.stats.kills, w.stats.damage, w.beams, w.towers.map((t) => [t.aimYaw, t.aimPitch, t.orbitAngle]), w.projectiles.map((p) => [p.x, p.y, p.z, p.px, p.py, p.pz])])
   + [w.eX, w.eY, w.eZ, w.eYaw, w.eAnim, w.eSpin, w.eHp].map((a) => bits(a, w.eCount)).join();
 
 test('drawing between steps never changes the battle', () => {

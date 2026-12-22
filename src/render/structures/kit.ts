@@ -28,7 +28,7 @@ export const KIT_IDS = [
 ] as const;
 export type KitId = (typeof KIT_IDS)[number];
 
-/** Pieces the fortress and the hero are made of: needed before the title screen shows. */
+/** Pieces the fortress is made of: needed before the title screen shows. */
 export const KIT_WORLD: readonly KitId[] = ['barrel', 'crate', 'weaponrack', 'stone_pile', 'rock_a', 'rock_b', 'rock_c', 'd_wall', 'd_wall_half', 'd_rubble', 'd_rubble_half', 'd_keg'];
 /** Pieces towers and forges use: needed before the player can build. */
 export const KIT_BUILD: readonly KitId[] = [

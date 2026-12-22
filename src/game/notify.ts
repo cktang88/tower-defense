@@ -106,9 +106,8 @@ const WORLD_RULES: { re: RegExp; tier: Tier; key: string; kind: ToastKind }[] = 
   { re: /raises a Bone Shield/i, tier: 2, key: 'boss-stand', kind: 'bad' },
   { re: /bridge collapses/i, tier: 1, key: 'bridge', kind: 'bad' },
   { re: /tower has been wrecked/i, tier: 2, key: 'wrecked', kind: 'bad' },
-  { re: /Golem has crumbled/i, tier: 2, key: 'golem-down', kind: 'bad' },
   { re: /barricade has been smashed/i, tier: 1, key: 'barricade', kind: 'bad' },
-  { re: /rebuilt a bridge|reforms at the gate|reaches level/i, tier: 0, key: 'routine', kind: 'info' },
+  { re: /rebuilt a bridge|reaches level/i, tier: 0, key: 'routine', kind: 'info' },
 ];
 
 export function classifyAnnouncement(text: string): { tier: Tier; key: string; kind: ToastKind } {

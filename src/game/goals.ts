@@ -146,7 +146,7 @@ export const LADDERS: Goal[] = [
     [500, 1500, 3000, 6000, 12000], 'part:mod:vortex master:voidwright keystone:horizon title:ledge banner:void'),
   ladder('combos', 'Perfect Storm', (n) => `Slay ${n} enemies while three effects hold them`, 'all', 'icon:evolution', 'rift', (d) => d.combos,
     [750, 2500, 5000, 10e3, 20e3], 'page:elements keystone:regress keystone:homeward title:storm finish:silver'),
-  ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the Golem and the militia`, 'all', 'icon:golem', 'forge', (d) => d.melee,
+  ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the militia`, 'all', 'icon:militia', 'forge', (d) => d.melee,
     [500, 1500, 3000, 6000, 12000], 'page:spear title:sergeant essence:40 banner:moss title:captain'),
   ladder('streak', 'Not One Step', (n) => `Clear ${n} waves in a row without losing a life`, 'run', 'icon:heart', 'frost', (d) => d.streak,
     [5, 9, 13, 17, 21], 'essence:20 page:unbroken essence:40 title:untouched banner:dawn'),

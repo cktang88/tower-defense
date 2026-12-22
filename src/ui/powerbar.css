@@ -9,8 +9,7 @@
 
 .sock.hb .cost b { font-weight: 800; } .sock.hb .cost > i { display: none; }
 .sock.hb.pay-gold:not(.poor) .cost > .coin, .sock.hb.pay-mana:not(.poor) .cost > .gi { display: inline-block; }
-.sock.hb.nofoot .cost { display: none; } .sock.hb.nofoot:not(.hero) .ico { inset: -6px; }
-.sock.hero:not(.off) .cost, .sock.hero.off .bar { display: none; }
+.sock.hb.nofoot .cost { display: none; } .sock.hb.nofoot .ico { inset: -6px; }
 .sock.off { cursor: not-allowed; } .sock.poor { cursor: not-allowed; }
 .sock.hb.off .cost { color: #d5dee7; font-size: 14px; }
 .slotbox:has(.off, .poor) > small { color: #a9b8c6; }

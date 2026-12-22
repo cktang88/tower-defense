@@ -44,7 +44,7 @@ test('the rows add up to all the health the horde lost, whatever took it', () =>
     assert.ok(lost > 1e4, `the towers did something (${lost})`);
     assert.ok(Math.abs(got - lost) <= lost * 1e-3, `ledger ${got.toFixed(1)}, horde lost ${lost.toFixed(1)}`);
     assert.equal(rows.reduce((s, a) => s + a[COL.kills], 0), w.stats.kills);
-    // most of it belongs to towers: only the golem, bridges and the like may stay on row 0
+    // most of it belongs to towers: only the militia, bridges and the like may stay on row 0
     assert.ok(dealtBy(rows[0]) < got * 0.2, `row 0 has ${dealtBy(rows[0])}`);
   }
 });
@@ -53,7 +53,6 @@ const pair = (a: Recipe, b: Recipe) => {
   const w = new World(generateMap(3), 3) as Any, [p, q] = spots(w, 2, 3);
   const A = w.placeTower(a, p.x, p.z), B = w.placeTower(b, q.x, q.z);
   w.towers.forEach((t: Any) => { t.disabled = 1e9; }); // they only do what the test makes them do
-  w.heroEnabled = false;
   return { w, A, B, a: w.led.row(A.id), b: w.led.row(B.id), of: (r: number, c: number) => w.led.cur[(r << 5) + c], dealt: (r: number) => dealtBy(Array.from(w.led.cur.subarray(r << 5, (r << 5) + 7)) as number[]) };
 };
 
@@ -106,7 +105,6 @@ test('a statue: the blows it held go back to who struck them, breaking it to who
 
 test('a shot bent through a Prism is the gun\'s damage and the Prism\'s help', () => {
   const w = new World(generateMap(3), 3) as Any, [p] = spots(w, 1, 3);
-  w.heroEnabled = false;
   const gun = w.placeTower(R('bolt', 'fire'), p.x, p.z), lens = w.placeTower(R('prism', 'frost'), p.x + 5, p.z);
   gun.link = lens.id;
   const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1e6, 0);

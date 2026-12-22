@@ -119,7 +119,6 @@ test('modifiers the forge calls inert change nothing in the sim; working ones do
 /** a tower beside a packed road: weak foes that die (kill effects) among sturdy ones that show everything else */
 function arena(r: Recipe, seconds = 12) {
   const map = generateMap(3), w = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
-  w.heroEnabled = false;
   w.verbsOff = 127; // this measures modifiers: fire scattering the crowd would hide what they do
   let spot: { x: number; z: number } | null = null, s0 = 60;
   for (; !spot; s0 += 4) for (const off of [5, -5, 6, -6]) {

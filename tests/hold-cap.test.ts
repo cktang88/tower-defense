@@ -10,7 +10,6 @@ type Any = any;
 const MAP = generateMap(3), S0 = 22, LEAST = 1 - MAX_RESIST, WALKERS = ENEMY_TYPES.filter((d) => !d.flying && !d.burrows).map((d) => d.kind);
 const scene = (kind: EnemyKind, affix = 0, gear = 0) => {
   const w = new World(MAP, 3) as Any, p = pathPoint(MAP.paths[0], S0, { x: 0, z: 0, tx: 0, tz: 0 });
-  w.heroEnabled = false;
   const i = w.spawn(ENEMY_INDEX[kind], 0, affix, 1e6, S0, gear); w.eX[i] = p.x; w.eZ[i] = p.z; w.eLane[i] = 0; w.rebuildGrid(); w.countCrowd(0);
   return { w, i };
 };

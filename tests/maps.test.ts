@@ -81,7 +81,6 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
   test(`${name}: a full wave marches along its roads to the gate with nobody stuck`, () => {
     const map = generateMap(seed, 'barrows', L);
     const w = new World(map, seed);
-    w.heroEnabled = false;
     // nobody defends, so the Heart falls to 35% mid-wave; its Last Stand shockwave throws foes ~14 m
     // back up the road, which is not a marching fault. Keep it out so the 6 m limit binds everyone.
     w.lastStandUsed = true;

@@ -67,7 +67,7 @@ test('in a real Smoke Host wave a far gun says when it is blind, and smoke never
   const clear = { ...plan!, groups: plan!.groups.map((g) => ({ ...g, equip: undefined })) };
   const spot = (off: number, p: typeof clear, f: number) => {
     const w = new World(map, 3) as any, P = { x: 0, z: 0, tx: 0, tz: 0 };
-    w.heroEnabled = false; w.lastStandUsed = true; w.lives = 1e9;
+    w.lastStandUsed = true; w.lives = 1e9;
     pathPoint(map.paths[road], map.paths[road].length * f, P);
     const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, P.x - P.tz * off, P.z + P.tx * off);
     launchWave(w, p);

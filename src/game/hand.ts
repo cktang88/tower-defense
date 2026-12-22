@@ -23,7 +23,7 @@ export interface Hand {
 }
 /** What came of a key, a press or a click. `refused`: nothing happened and nothing was paid; say why beside the bar. */
 export interface Outcome {
-  did: 'took' | 'dropped' | 'built' | 'ordered' | 'cast' | 'used' | 'absorbed' | 'refused';
+  did: 'took' | 'dropped' | 'built' | 'cast' | 'absorbed' | 'refused';
   power?: PowerId; slot?: number; why?: string;
   /** what was built, to clear trees and rocks from under it */
   at?: { x: number; z: number; r: number };
@@ -46,14 +46,9 @@ export function takeTower(g: Game, h: Hand, i: number): Outcome {
 }
 
 export function takePower(g: Game, h: Hand, id: PowerId): Outcome {
-  const p = POWER[id];
-  if (p.aim && (h.arming === id || (id === 'absorb' && h.grafting !== null))) { drop(h); return { did: 'dropped', power: id }; }
+  if (h.arming === id || (id === 'absorb' && h.grafting !== null)) { drop(h); return { did: 'dropped', power: id }; }
   const s = powerState(g, id);
   if (s.kind !== 'ready') return { did: 'refused', power: id, why: s.why };
-  if (!p.aim) { // at once, whatever is in hand stays there
-    const ok = id === 'hhold' ? g.world.heroHold() : g.world.heroShatter();
-    return ok ? { did: 'used', power: id } : { did: 'refused', power: id, why: 'Not ready' };
-  }
   drop(h);
   if (id === 'absorb' && h.selected !== null) { h.grafting = h.selected; return { did: 'took', power: id }; } // the selected tower is the one that stays
   h.selected = null; h.arming = id;
@@ -171,7 +166,6 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
     case 'smelter': return done('built', g.placeSmelter(a.x, a.z), { x: a.x, z: a.z, r: 4.5 });
     case 'post': return done('built', g.placePost(a.x, a.z, a.y));
     case 'barricade': return done('built', g.placeBarricade(a.x, a.z, a.y));
-    case 'hero': g.world.commandHero(a.x, a.z, a.y); return done('ordered', true);
     default: return done('cast', g.castAbility(g.abilities.find((q) => q.id === id)!, a.x, a.z, a.y));
   }
 }

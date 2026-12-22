@@ -315,7 +315,7 @@ export class Inspector {
   /** the tower the player has selected: the armour line says what it gets through */
   picked?: () => Tower | null;
   private towerName(id: number): string {
-    if (id <= 0) return id === 0 ? 'Your spells and the golem' : 'Nothing yet';
+    if (id <= 0) return id === 0 ? 'Your spells and the militia' : 'Nothing yet';
     const t = this.w.towerById(id);
     if (!t) return 'A tower since sold';
     return `${EL_NAME[t.recipe.element]} ${DELIVERIES[t.recipe.delivery]?.name ?? t.recipe.delivery} <small>#${t.id}</small>`;
@@ -367,7 +367,7 @@ export class Inspector {
       notes.push(`${icon('armour')} <b>Armour stops ${pct(w.eArmor[i])} of each hit.</b> Lightning, Longshot, the Focus Lens, burn, poison and bleed ignore it.${t ? ` The tower you picked (${esc(DELIVERIES[t.recipe.delivery].name)}) gets <b>${pct(w.getsThrough(t, i))}</b> through.` : ''}`);
     }
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
-    if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
+    if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, barricades and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);
     if (d.mass >= 6) notes.push(`${icon('e-gravity')} <b>Massive</b>: too heavy to be thrown; a knock-back only moves it a step.`);
     if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: chills and freezes work only a fifth as well.`);

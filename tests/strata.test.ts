@@ -9,7 +9,7 @@ import { STRATA } from '../src/sim/strata';
 const PATH = 0;
 function world(on = true, wave = 5, host: 'orc' | 'skeleton' | 'mixed' = 'orc') {
   const w = new World(generateMap(1), 1);
-  w.strata.on = on; w.heroEnabled = false; w.lives = w.maxLives = 1e6;
+  w.strata.on = on; w.lives = w.maxLives = 1e6;
   w.beginWave(1, wave); w.strata.beginWave(wave, Array.from({ length: 100 }, (_, i) => ({ type: ENEMY_INDEX[host === 'mixed' ? (i % 3 ? 'orc' : 'skeleton') : host], path: PATH })));
   return w;
 }

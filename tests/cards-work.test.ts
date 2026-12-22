@@ -27,7 +27,7 @@ const MAP = generateMap(3), CLEAN = new World(MAP, 3);
 /** ten seconds of one fight, as a line of numbers: the same line twice means the change did nothing */
 function fight(change: (w: World) => void = () => {}, recipes = ALL, after: (w: World) => void = () => {}) {
   const w = new World(MAP, 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
-  w.heroEnabled = false; w.gold = 1000; w.lives = 60; // hurt, so that mending shows
+  w.gold = 1000; w.lives = 60; // hurt, so that mending shows
   change(w);
   recipes.forEach((r, k) => { pathPoint(w.map.paths[0], 52 + k * 5, P); const side = k % 2 ? -7 : 7; w.placeTower(r, P.x + P.tz * side, P.z - P.tx * side); });
   after(w); w.recompileAll();

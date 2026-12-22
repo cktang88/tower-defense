@@ -51,7 +51,7 @@ export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boo
       for (let i = 0; i < all.length; i++) { yield all[i].done; yield say(i + 1, all.length, 'Building pieces'); }
       kitArrived('world');
     } },
-    { id: 'make', cost: 470, label: QUARRY, *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield part(i + 1, makeRenderers.length, 'Towers, hero and spells'); } } },
+    { id: 'make', cost: 470, label: QUARRY, *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield part(i + 1, makeRenderers.length, 'Towers, walls and spells'); } } },
     ...landSteps(app),
     { id: 'fortress', cost: 2100, label: 'Raising the fortress', *run() {
       let n = 0; const g = fortressJob(app.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);

@@ -3,27 +3,23 @@
 import type { Game } from './game';
 import type { Ability } from './run';
 import { pactEffects } from './meta';
-import { HOLD_CD, HOLD_RADIUS, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
-import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, MAP_HALF, canBuild, floorAt, heightAt, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
+import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, canBuild, floorAt, heightAt, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
 
 export type SpellId = 'meteorstorm' | 'singularity' | 'tempest' | 'zero';
-export type PowerId = 'hero' | 'hshatter' | 'hhold' | 'barricade' | 'post' | 'smelter' | 'absorb' | SpellId;
-export interface Power { id: PowerId; key: string; name: string; /** needs a click on the battlefield */ aim: boolean; /** what to click */ does: string; /** Shift keeps it in hand */ many?: boolean }
+export type PowerId = 'barricade' | 'post' | 'smelter' | 'absorb' | SpellId;
+export interface Power { id: PowerId; key: string; name: string; /** where to click */ does: string; /** Shift keeps it in hand */ many?: boolean }
 
 export const POWERS: Power[] = [
-  { id: 'hero', key: 'G', name: 'Golem', aim: true, does: 'click where it should stand' },
-  { id: 'hshatter', key: 'R', name: 'Slam', aim: false, does: '' },
-  { id: 'hhold', key: 'H', name: 'Hold', aim: false, does: '' },
-  { id: 'barricade', key: 'B', name: 'Barricade', aim: true, does: 'click a road', many: true },
-  { id: 'post', key: 'M', name: 'Militia', aim: true, does: 'click a road', many: true },
-  { id: 'smelter', key: 'K', name: 'Smelter', aim: true, does: 'click open ground', many: true },
-  { id: 'absorb', key: 'J', name: 'Absorb', aim: true, does: 'click the tower that stays and grows' },
-  { id: 'meteorstorm', key: 'Z', name: 'Meteor Storm', aim: true, does: 'click the horde' },
-  { id: 'singularity', key: 'X', name: 'Collapse', aim: true, does: 'click the horde' },
-  { id: 'tempest', key: 'C', name: 'Tempest', aim: true, does: 'click the horde' },
-  { id: 'zero', key: 'V', name: 'Freeze', aim: true, does: 'click the horde' },
+  { id: 'barricade', key: 'B', name: 'Barricade', does: 'click a road', many: true },
+  { id: 'post', key: 'M', name: 'Militia', does: 'click a road', many: true },
+  { id: 'smelter', key: 'K', name: 'Smelter', does: 'click open ground', many: true },
+  { id: 'absorb', key: 'J', name: 'Absorb', does: 'click the tower that stays and grows' },
+  { id: 'meteorstorm', key: 'Z', name: 'Meteor Storm', does: 'click the horde' },
+  { id: 'singularity', key: 'X', name: 'Collapse', does: 'click the horde' },
+  { id: 'tempest', key: 'C', name: 'Tempest', does: 'click the horde' },
+  { id: 'zero', key: 'V', name: 'Freeze', does: 'click the horde' },
 ];
 export const POWER = Object.fromEntries(POWERS.map((p) => [p.id, p])) as Record<PowerId, Power>;
 
@@ -53,7 +49,7 @@ export interface PowerState {
 const need = (n: number, what: string) => `${Math.ceil(n).toLocaleString('en')} more ${what} needed`;
 
 export function powerState(g: Game, id: PowerId): PowerState {
-  const w = g.world, r = g.run, h = w.hero;
+  const w = g.world, r = g.run;
   const s: PowerState = { kind: 'ready', why: '', foot: '', cd: 0, run: 0, secs: 0, price: 0, coin: '' };
   const block = (why: string, foot: string) => { s.kind = 'blocked'; s.why = why; s.foot = foot; return s; };
   const pay = (price: number, coin: 'gold' | 'mana', have: number) => {
@@ -62,13 +58,6 @@ export function powerState(g: Game, id: PowerId): PowerState {
     return s;
   };
   switch (id) {
-    case 'hero': case 'hshatter': case 'hhold': {
-      if (h.respawn > 0) return block(`The Golem reforms in ${Math.ceil(h.respawn)} s`, `${Math.ceil(h.respawn)}s`);
-      if (id === 'hhold' && h.hold > 0) { s.run = h.hold / HOLD_TIME; s.secs = h.hold; }
-      const left = id === 'hshatter' ? h.cdShatter : id === 'hhold' ? h.cdHold : 0;
-      if (left > 0) { s.kind = 'cooling'; s.cd = left / (id === 'hshatter' ? SHATTER_CD : HOLD_CD); s.foot = `${Math.ceil(left)}s`; s.why = `Ready again in ${Math.ceil(left)} s`; }
-      return s;
-    }
     case 'barricade': return w.barricades.length >= MAX_WALLS ? block(`All ${MAX_WALLS} barricades are standing`, 'max') : pay(g.barricadeCost(), 'gold', w.gold);
     case 'post': return w.posts.length >= MAX_POSTS ? block(`All ${MAX_POSTS} militia posts are manned`, 'max') : pay(g.postCost(), 'gold', w.gold);
     case 'smelter':
@@ -183,13 +172,6 @@ export function aimAt(g: Game, id: PowerId, x: number, z: number, at?: number): 
       break;
     }
     case 'post': if (!w.canPost(x, z, y)) a.why = roadWhy(g, x, z, y, false); a.radius = POST_LEASH; a.road = nearestRoad(g, x, z, y).road; break;
-    case 'hero': {
-      const [tx, tz, whole] = heroPath(g, x, z, y);
-      a.x = tx; a.z = tz; a.y = floorAt(g.map, tx, tz, whole ? y + 1 : w.hero.y + 1); a.radius = SLAM_REACH;
-      if (!whole) a.note = 'No way across the chasm: he stops here';
-      break;
-    }
-    case 'hshatter': case 'hhold': a.x = w.hero.x; a.y = w.hero.y; a.z = w.hero.z; a.radius = id === 'hhold' ? HOLD_RADIUS : SLAM_REACH; a.foes = groundFoes(g, a.x, a.y, a.z, a.radius); break;
     default: {
       a.radius = spellReach(g, g.abilities.find((q) => q.id === id)!);
       a.foes = w.near(x, z, a.radius).length;
@@ -200,21 +182,6 @@ export function aimAt(g: Game, id: PowerId, x: number, z: number, at?: number): 
   a.ok = !a.why;
   return a;
 }
-function groundFoes(g: Game, x: number, y: number, z: number, r: number): number {
-  let n = 0;
-  for (const i of g.world.nearAt(x, y, z, r)) if (!g.world.eAir[i] && !g.world.aloft(i)) n++;
-  return n;
-}
-/** the golem walks straight, or by road and bridge round a chasm; where there is no way at all he stops at the edge */
-function heroPath(g: Game, x: number, z: number, y: number): [number, number, boolean] {
-  const h = g.world.hero, lim = MAP_HALF - 4;
-  const tx = Math.max(-lim, Math.min(lim, x)), tz = Math.max(-lim, Math.min(lim, z)), dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
-  if (g.world.golemRoute(tx, tz, y)) return [tx, tz, true];
-  if (g.map.over !== null) return [h.x, h.z, false]; // no way up there or down there from where he stands
-  for (let s = 0.5; s < d; s += 0.5) if (g.world.groundH(h.x + (dx / d) * s, h.z + (dz / d) * s) <= CHASM_FLOOR + 10) { const b = Math.max(0, s - 0.75); return [h.x + (dx / d) * b, h.z + (dz / d) * b, false]; }
-  return d > 0 && g.world.groundH(tx, tz) <= CHASM_FLOOR + 10 ? [h.x, h.z, false] : [tx, tz, true];
-}
-
 /** the road's name and how many of the coming wave walk it */
 export function roadNews(g: Game, road: number): { name: string; foes: number } {
   const p = g.map.paths[road], l = g.run.plan.lanes.find((q) => q.path === road);

@@ -2,8 +2,7 @@
 // lines in the same order for all, numbers from the rules. An element asks for one with data-tip="bar:<key>".
 import type { Game } from '../game/game';
 import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_MAX, MAX_WALLS, MAX_POSTS, MAX_SMELTERS, type PowerId } from '../game/powers';
-import { HOLD_CD, HOLD_TIME, SHATTER_CD } from '../sim/hero';
-import { DELIVERIES, ELEMENTS } from '../sim/components';
+import { DELIVERIES } from '../sim/components';
 import { recipeAir, type AirLevel } from '../sim/air';
 import { evolutionOf } from '../game/run';
 import { explain } from './forge-explain';
@@ -37,11 +36,8 @@ const TOP: Record<string, BarTip> = {
 };
 
 function power(g: Game, id: PowerId): BarTip {
-  const s = powerState(g, id), p = POWER[id], h = g.world.hero, w = g.world, sp = smelterPlan(g);
+  const s = powerState(g, id), p = POWER[id], w = g.world, sp = smelterPlan(g);
   const by: Record<PowerId, [what: string, when: string]> = {
-    hero: ['Stands in the road, stops big enemies, and chases whoever slips past.', `${h.element === 'arcane' ? 'Beside a tower, his fists take its element.' : `His fists carry ${ELEMENTS[h.element].name}, from the tower beside him.`}${h.round.saved ? ` Lives saved this round: ${h.round.saved.toLocaleString('en')}.` : ''}`],
-    hshatter: ['Throws every enemy around the Golem back up the road, big ones too.', 'Stand him beside a drop and they go over the edge. Cannot hit flyers.'],
-    hhold: [`Closes the whole road for ${HOLD_TIME} seconds: nobody on foot gets past the Golem.`, 'Use it to pile enemies up under your towers. Flyers ignore it.'],
     barricade: ['A wall across a road that enemies must break down.', `${g.map.forks.length ? 'Where the road forks, one way shut sends the horde down the other. ' : ''}Build it where your towers reach. ${w.barricades.length} of ${MAX_WALLS} built, repaired after each wave.`],
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
@@ -52,11 +48,11 @@ function power(g: Game, id: PowerId): BarTip {
     zero: [`Freezes every enemy in the area for ${FREEZE_TIME} seconds.`, 'Best when enemies are about to break through. Bosses do not freeze.'],
   };
   const [what, when] = by[id];
-  const cost = s.price ? (s.coin === 'gold' ? coin(s.price) : `${s.price} mana`) : id === 'hshatter' ? `Free, every ${SHATTER_CD} seconds` : id === 'hhold' ? `Free, every ${HOLD_CD} seconds` : id === 'hero' ? 'Free' : undefined;
-  const how = s.run > 0 ? `Working now: ${Math.ceil(s.secs)} seconds left.` : p.aim ? `${p.does[0].toUpperCase()}${p.does.slice(1)}.${p.many ? ' Hold Shift for several.' : ''}` : 'Works at once, around the Golem.';
+  const cost = s.price ? (s.coin === 'gold' ? coin(s.price) : `${s.price} mana`) : undefined;
+  const how = s.run > 0 ? `Working now: ${Math.ceil(s.secs)} seconds left.` : `${p.does[0].toUpperCase()}${p.does.slice(1)}.${p.many ? ' Hold Shift for several.' : ''}`;
   return { ico: ICON[id], name: p.name, key: p.key, what, when, cost, no: s.why || undefined, how };
 }
-export const ICON: Record<PowerId, string> = { hero: 'golem', hshatter: 'hero-shatter', hhold: 'hero-hold', barricade: 'palisade', post: 'militia', smelter: 'smelter', absorb: 'absorb', meteorstorm: 'a-meteorstorm', singularity: 'a-singularity', tempest: 'a-tempest', zero: 'a-zero' };
+export const ICON: Record<PowerId, string> = { barricade: 'palisade', post: 'militia', smelter: 'smelter', absorb: 'absorb', meteorstorm: 'a-meteorstorm', singularity: 'a-singularity', tempest: 'a-tempest', zero: 'a-zero' };
 
 /** the explanation for a key, or null when nobody wrote one (tests/powers.test.ts looks for that) */
 export function barTip(g: Game, key: string): BarTip | null {

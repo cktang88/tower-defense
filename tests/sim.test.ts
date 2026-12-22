@@ -221,74 +221,8 @@ test('modifier order matters: mods after Split arm the fragments, not the shell'
   assert.ok(t.stats.payload);
 });
 
-test('the Foundry Golem walks to its post, punches foes and reforms after dying', () => {
-  const map = generateMap(7);
-  const w = new World(map, 7);
-  const p = map.paths[2];
-  const P = { x: 0, z: 0, tx: 0, tz: 0 };
-  require_pathPoint(p, 120, P);
-  w.commandHero(P.x, P.z);
-  for (let k = 0; k < 30 * 20; k++) w.tick(1 / 30);
-  assert.ok(Math.hypot(w.hero.x - P.x, w.hero.z - P.z) < 1.5, 'arrived');
-  const e = w.spawn(ENEMY_INDEX.goblin, 2, 0, 1, 117);
-  for (let k = 0; k < 30 * 4; k++) w.tick(1 / 30);
-  assert.equal(w.eAlive[e], 0, 'punched');
-  assert.ok(w.hero.run.kills >= 1);
-  w.hero.hp = 1;
-  for (let k = 0; k < 6; k++) w.spawn(ENEMY_INDEX.orc, 2, 0, 50, 118);
-  for (let k = 0; k < 30 * 3; k++) w.tick(1 / 30);
-  assert.ok(w.hero.respawn > 0, 'crumbled');
-  for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eHp[i] = 0.1;
-  for (let k = 0; k < 30 * 60; k++) w.tick(1 / 30);
-  assert.ok(Math.hypot(w.hero.x - P.x, w.hero.z - P.z) < 1.5, 'walked back to his post by himself');
-});
-
-test('golem: big enemies stop for him, Hold the Line closes the road, Slam throws them back, and it is counted', () => {
-  const map = generateMap(7);
-  const w = new World(map, 7);
-  const P = { x: 0, z: 0, tx: 0, tz: 0 };
-  require_pathPoint(map.paths[2], 110, P);
-  const stand = () => { w.hero.x = w.hero.tx = w.hero.px = P.x; w.hero.z = w.hero.tz = w.hero.pz = P.z; w.hero.slamCd = 99; };
-  stand(); w.tick(1 / 30);
-  const ogre = w.spawn(ENEMY_INDEX.ogre, 2, 0, 200, 100);
-  for (let k = 0; k < 30 * 12; k++) w.tick(1 / 30);
-  assert.ok(w.eS[ogre] < 112, 'the ogre fights him');
-  assert.equal(w.hero.round.held, 1);
-  const before = w.eS[ogre];
-  assert.ok(w.heroShatter());
-  assert.equal(w.eAir[ogre], 1, 'thrown');
-  assert.equal(w.heroShatter(), false, 'on cooldown');
-  for (let k = 0; k < 30; k++) w.tick(1 / 30);
-  assert.ok(w.eAlive[ogre] === 0 || w.eS[ogre] < before - 4, `back up the road: ${before} to ${w.eS[ogre]}`);
-  // a crowd larger than his grip gets round him, unless he holds the line
-  const past = (hold: boolean) => {
-    const v = new World(map, 7); Object.assign(v.hero, { x: P.x, z: P.z, tx: P.x, tz: P.z, px: P.x, pz: P.z, slamCd: 99, maxHp: 1e9, hp: 1e9 });
-    v.tick(1 / 30); v.hero.hp = v.hero.maxHp;
-    for (let k = 0; k < 60; k++) v.spawn(ENEMY_INDEX.skeleton, 2, 0, 1e4, 100 + (k % 6));
-    if (hold) v.heroHold();
-    for (let k = 0; k < 30 * 5; k++) v.tick(1 / 30);
-    let n = 0; for (let i = 0; i < v.eCount; i++) if (v.eAlive[i] && v.eS[i] > 113) n++;
-    return n;
-  };
-  assert.ok(past(false) > 20, `squeeze past: ${past(false)}`);
-  assert.equal(past(true), 0, 'nobody gets past');
-});
-
-test('golem left alone: he goes after whoever slips past, and tunnellers come up at his feet', () => {
-  const w = new World(generateMap(7), 7), road = 2, len = w.map.paths[road].length;
-  for (const kind of ['orc', 'burrower'] as const) {
-    w.beginWave(7, 1);
-    const i = w.spawn(ENEMY_INDEX[kind], road, 0, 1, len - 33);
-    w.eBuried[i] = kind === 'burrower' ? 1 : 0; w.eTimer[i] = 60;
-    for (let k = 0; k < 30 * 60 && w.eAlive[i]; k++) w.tick(1 / 30);
-    assert.equal(w.stats.leaked, 0, `${kind} never reached the gate`);
-    assert.ok(w.hero.round.held === 1 && (kind !== 'orc' || w.hero.round.saved >= 1), `${kind}: ${JSON.stringify(w.hero.round)}`);
-  }
-});
-
 test('palisades block the march, take damage, and break', () => {
   const w = new World(generateMap(5), 5);
-  w.heroEnabled = false;
   const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
   require_pathPoint(w.map.paths[0], 40, p);
   assert.ok(w.canBarricade(p.x, p.z), 'can place on road');
@@ -344,7 +278,6 @@ test('resonance crystals amplify neighbouring towers', () => {
 
 test('militia hold the road, kill foes, fall and respawn', () => {
   const w = new World(generateMap(5), 5);
-  w.heroEnabled = false;
   const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
   require_pathPoint(w.map.paths[0], 40, p);
   assert.ok(w.canPost(p.x, p.z));
@@ -401,7 +334,6 @@ test('smelters pay gold after each wave and block building', async () => {
 
 test('heavy foes besiege roadside towers; wrecks are rebuilt', () => {
   const w = new World(generateMap(5), 5);
-  w.heroEnabled = false;
   const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
   require_pathPoint(w.map.paths[0], 45, p);
   const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, p.x + p.tz * 2, p.z - p.tx * 2);
@@ -416,7 +348,6 @@ test('heavy foes besiege roadside towers; wrecks are rebuilt', () => {
 
 test('elite and air targeting prefer their prey', () => {
   const w = new World(generateMap(5), 5);
-  w.heroEnabled = false;
   const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
   require_pathPoint(w.map.paths[0], 40, p);
   const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, p.x + p.tz * 5, p.z - p.tx * 5);
@@ -431,7 +362,6 @@ test('elite and air targeting prefer their prey', () => {
 
 test("the Heart's Last Stand fires once when lives fall to 35%", () => {
   const w = new World(generateMap(4), 4);
-  w.heroEnabled = false;
   const ids: number[] = [];
   for (let k = 0; k < 12; k++) {
     const i = w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 0);

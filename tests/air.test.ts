@@ -19,7 +19,7 @@ const HP = 2e5;
 const FLY: EnemyKind[] = ENEMY_TYPES.filter((d) => d.flying).map((d) => d.kind);
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'arcane', mods: [], when: 'none', what: 'nova', ...o });
 
-const field = (seed = 1) => { const w = new World(map, seed); w.heroEnabled = false; return w; };
+const field = (seed = 1) => { const w = new World(map, seed); return w; };
 function put(w: World, kind: EnemyKind, dx: number, dz: number) {
   const i = w.spawn(ENEMY_INDEX[kind], 0);
   w.eX[i] = AT.x + dx; w.eZ[i] = AT.z + dz; w.eY[i] = Math.max(0.5, heightAt(map, w.eX[i], w.eZ[i]));
@@ -147,20 +147,13 @@ test('parts whose own effect misses flyers', () => {
 });
 
 test('defenders reach flyers only once gravity has dragged them down', () => {
-  for (const aloft of [true, false]) for (const who of ['golem', 'shatter', 'militia'] as const) {
-    const w = field(); w.heroEnabled = who !== 'militia';
-    const f = put(w, 'imp', 0, 2);
-    if (who === 'militia') w.placePost(AT.x, AT.z, 400, 20);
-    else Object.assign(w.hero, { x: AT.x, z: AT.z, tx: AT.x, tz: AT.z });
+  for (const aloft of [true, false]) {
+    const w = field(), f = put(w, 'imp', 0, 2); w.placePost(AT.x, AT.z, 400, 20);
     let got = 0;
-    for (let k = 0; k < 120; k++) {
-      got += hold(w, f, 0, 2, aloft); if (!aloft) w.eGround[f] = 2;
-      if (who === 'shatter' && k === 5) { w.hero.slamCd = 99; got = 0; w.heroShatter(); }
-      w.tick(1 / 30); w.drain();
-    }
-    assert.equal(got > 0, !aloft, `${who} against a flyer ${aloft ? 'in the air' : 'on the ground'}: ${got}`);
+    for (let k = 0; k < 120; k++) { got += hold(w, f, 0, 2, aloft); if (!aloft) w.eGround[f] = 2; w.tick(1 / 30); w.drain(); }
+    assert.equal(got > 0, !aloft, `militia against a flyer ${aloft ? 'in the air' : 'on the ground'}: ${got}`);
   }
-  for (const k of ['golem', 'militia', 'palisade', 'laststand'] as const) assert.equal(THING_AIR[k].level, 'no');
+  for (const k of ['militia', 'palisade', 'laststand'] as const) assert.equal(THING_AIR[k].level, 'no');
   // the Last Stand spares them
   const w = field(), f = put(w, 'imp', 0, 0), g = put(w, 'goblin', 0, 0);
   for (const i of [f, g]) { w.eX[i] = FORTRESS.x; w.eZ[i] = FORTRESS.z - 20; }
@@ -179,7 +172,7 @@ test('every Cataclysm spell hits flyers', async () => {
     assert.equal(THING_AIR[a.id].level, 'yes');
     const g = new Game(); g.newRun(7); g.run.phase = 'wave'; g.run.mana = 300;
     const w = g.world, i = w.spawn(ENEMY_INDEX.imp, 0);
-    const x = w.eX[i], z = w.eZ[i]; w.eMaxHp[i] = w.eHp[i] = HP; w.heroEnabled = false;
+    const x = w.eX[i], z = w.eZ[i]; w.eMaxHp[i] = w.eHp[i] = HP;
     w.tick(1 / 30); assert.ok(g.castAbility(a, x, z));
     for (let k = 0; k < 120; k++) { w.eX[i] = x; w.eZ[i] = z; w.tick(1 / 30); w.drain(); }
     assert.ok(w.eHp[i] < HP, `${a.name} hits a flyer`);

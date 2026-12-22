@@ -4,7 +4,7 @@
 //
 // How the sim decides: blasts, pulses, zaps, chains, beams, rails, black holes and mines measure distance on the map
 // and ignore height. Only shots in flight are height-checked. What lies on the ground (fields, burning or icy road,
-// plague, coins) and whoever stands on it (golem, militia) skips a flyer until gravity drags it down (World.aloft).
+// plague, coins) and whoever stands on it (militia) skips a flyer until gravity drags it down (World.aloft).
 import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, type DeliveryId, type ElementId, type ModId, type Recipe, type TriggerWhat, type TriggerWhen, type TargetMode } from './components';
 import { INERT } from './inert';
 import { compileRecipe, type TowerStats } from './recipe';
@@ -127,7 +127,6 @@ export const THING_AIR = {
   singularity: yes('Pulls flyers in as well.'),
   tempest: yes('Its lightning hits flyers.'),
   zero: yes('Freezes flyers in the air.'),
-  golem: no('It slams enemies on the ground, and flyers only once gravity has dragged them down.'),
   militia: no('Spearmen fight enemies on the ground, and flyers only once gravity has dragged them down.'),
   palisade: no('Flyers pass over it.'),
   laststand: no('It throws back enemies on the road. Flyers at the gate are spared.'),
@@ -137,7 +136,7 @@ export const THING_AIR = {
 export const AIR_TABLE: Record<AirLevel, string> = {
   yes: 'Every way of attacking and every spell. Set a tower\'s Aim to Flyers to shoot them first. Gravity also drags them down.',
   part: `${MODS.orbit.name} on a Gatling or Siege Orb: the shots circle under flyers, so only blasts and chains reach them. Fire, frost, poison and gold hit flyers, but what they leave on the road does not.`,
-  no: `The golem, militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
+  no: `Militia, barricades, ${MODS.lingering.name} ground (static and gravity wells do reach up), ${MODS.shatter.name} shards and the Last Stand.`,
 };
 
 // ------------------------------------------------------------------------------------- a wave's flyers against the defence

@@ -10,7 +10,7 @@ import { ALL_DELIVERIES, type DeliveryId } from '../src/sim/components';
 const map = generateMap(5, 'barrows', 0), K = 60, px = map.paths[0].pts[K * 2], pz = map.paths[0].pts[K * 2 + 1];
 /** a level 9 tower beside the road and one ogre that never dies nor moves; `watch` sees every tick */
 function range(delivery: DeliveryId, specs: string[], prism: boolean, seconds: number, watch: (w: World) => void) {
-  const w = new World(map, 5); w.heroEnabled = false;
+  const w = new World(map, 5);
   const t = w.placeTower({ delivery, element: 'fire', mods: [], when: 'none', what: 'nova' }, px + 4, pz + 3);
   t.level = 9; t.specs = specs; w.recompile(t);
   if (prism) { const L = w.placeTower({ delivery: 'prism', element: 'fire', mods: [], when: 'none', what: 'nova' }, px + 8, pz + 4); assert.ok(w.route(t.id, L.id)); }
@@ -32,7 +32,7 @@ test('Cataclysm Engine calls its meteor, at the same strength, from every weapon
 
 test('a Pulse Obelisk reaches as far as its ring says, and more range is a wider pulse', () => {
   const nova = (mods: string[], specs: string[], dy = 0) => {
-    const w = new World(map, 5); w.heroEnabled = false;
+    const w = new World(map, 5);
     const t = w.placeTower({ delivery: 'nova', element: 'fire', mods: mods as [], when: 'none', what: 'nova' }, px + 4, pz + 3);
     t.level = 9; t.specs = specs; t.y += dy; w.recompile(t);
     const hit = (d: number) => { // does a pulse touch a foe d metres away?

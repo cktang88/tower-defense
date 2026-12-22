@@ -11,7 +11,7 @@ export interface TowerRow {
   /** tower id, ledger row, and the tower as it is now (or as it was when it was sold) */
   id: number; row: number; info: RowInfo; name: string; parts: string;
   dealt: number; help: number; kills: number; elite: number; boss: number; el: number[];
-  /** 0..1 of all damage, also what spells and the golem did */
+  /** 0..1 of all damage, also what spells and the militia did */
   share: number;
   /** gold really paid for it, never list prices */
   spent: number; perGold: number;
@@ -25,7 +25,7 @@ export interface TowerRow {
   /** the same tower one wave earlier; undefined when it is new */
   was?: { dealt: number; perGold: number };
 }
-export interface Report { wave: number; rows: TowerRow[]; total: number; /** golem, militia, spells, relics; and towers that are gone */ other: number; gone: number }
+export interface Report { wave: number; rows: TowerRow[]; total: number; /** militia, spells, relics; and towers that are gone */ other: number; gone: number }
 export interface Group { key: string; name: string; parts: string; recipe: Recipe; rows: TowerRow[]; dealt: number; help: number; share: number; perGold: number; average: number; /** blueprint slot it comes from, -1 when none looks like this any more */ slot: number }
 
 const partsOf = (r: Recipe) => {

@@ -86,7 +86,6 @@ export class Blend {
       p.yaw = t.aimYaw; p.pitch = t.aimPitch; p.orbit = t.orbitAngle; p.seen = this.tick;
     }
     if (this.towers.size > w.towers.length) for (const [id, p] of this.towers) if (p.seen !== this.tick) this.towers.delete(id);
-    this.walker(w.hero);
     for (const p of w.posts) for (const so of p.soldiers) this.walker(so);
     if (this.walkers.size > 1) for (const [k, p] of this.walkers) if (p.seen !== this.tick) this.walkers.delete(k);
     for (const s of w.boulders.stones) { const p = this.stones.get(s); if (p) { p.was = [s.x, s.y, s.z]; p.seen = this.tick; } else this.stones.set(s, { was: [s.x, s.y, s.z], real: [s.x, s.y, s.z], seen: this.tick }); }
@@ -129,7 +128,6 @@ export class Blend {
       p.realYaw = t.aimYaw; p.realPitch = t.aimPitch; p.realOrbit = t.orbitAngle;
       t.aimYaw = turn(p.yaw, t.aimYaw, k); t.aimPitch = p.pitch * inv + t.aimPitch * k; t.orbitAngle = turn(p.orbit, t.orbitAngle, k);
     }
-    this.show(w.hero, k);
     for (const p of w.posts) for (const so of p.soldiers) this.show(so, k);
     for (const s of w.boulders.stones) { const p = this.stones.get(s); if (!p) continue; p.real = [s.x, s.y, s.z]; s.x = p.was[0] * inv + s.x * k; s.y = p.was[1] * inv + s.y * k; s.z = p.was[2] * inv + s.z * k; }
     // shots remember where the step started (px..pz): slide along that, keeping px..pz the same distance behind for the trail
@@ -182,7 +180,6 @@ export class Blend {
     for (let f = 0; f < FIELDS.length; f++) w[FIELDS[f]] = this.real[f];
     w.eYaw = this.realYaw;
     for (const t of w.towers) { const p = this.towers.get(t.id); if (p) { t.aimYaw = p.realYaw; t.aimPitch = p.realPitch; t.orbitAngle = p.realOrbit; } }
-    this.hide(w.hero);
     for (const p of w.posts) for (const so of p.soldiers) this.hide(so);
     for (const s of w.boulders.stones) { const p = this.stones.get(s); if (p) { s.x = p.real[0]; s.y = p.real[1]; s.z = p.real[2]; } }
     const P = w.projectiles, R = this.shotReal;

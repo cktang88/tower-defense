@@ -116,7 +116,6 @@ test('save at the start of a wave and load: the next wave plays out identically'
     pathPoint(path, s, P);
     for (const off of [7, -7, 9, -9]) { const x = P.x - P.tz * off, z = P.z + P.tx * off; if (g.canPlace(x, z) && g.placeTower(recipes[placed % 3], x, z)) { placed++; break; } }
   }
-  g.world.commandHero(10, 0);
   for (let wave = 0; wave < 3; wave++) {
     g.startWave();
     while (g.run.phase === 'wave') g.update(0.05);
@@ -134,7 +133,7 @@ test('save at the start of a wave and load: the next wave plays out identically'
     const w = q.world;
     let h = 0;
     for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) h = (h * 31 + Math.round(w.eX[i] * 10) + Math.round(w.eHp[i])) % 1e9;
-    return `${w.stats.kills} ${Math.round(w.gold)} ${w.lives} ${w.aliveCount} ${h} ${w.hero.x.toFixed(2)} ${w.towers.map((t) => `${t.id}:${t.level}:${t.xp}`).join(',')}`;
+    return `${w.stats.kills} ${Math.round(w.gold)} ${w.lives} ${w.aliveCount} ${h} ${w.towers.map((t) => `${t.id}:${t.level}:${t.xp}`).join(',')}`;
   };
   for (let k = 0; k < 1200 && g.run.phase === 'wave'; k++) {
     g.update(0.05); b.update(0.05);

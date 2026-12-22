@@ -1,7 +1,7 @@
 // Who did what: the damage every tower really dealt, wave by wave. It only counts and never changes an outcome.
 //
 // Damage is health actually removed from an enemy: after armour, resistance and shields, and without overkill.
-// So the rows always add up to all the health the horde lost. Row 0 is everything that is not a tower (golem, militia,
+// So the rows always add up to all the health the horde lost. Row 0 is everything that is not a tower (militia,
 // spells, relics). A tower keeps its row for the whole run, also after it is sold, because its burns outlive it.
 //
 // Help is counted beside damage, never inside it: the extra damage OTHER towers dealt because this one froze, cursed,

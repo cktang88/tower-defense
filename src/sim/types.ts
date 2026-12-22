@@ -157,7 +157,7 @@ export type FxEvent =
   | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number }
   /** towerId: a tower's own pulse (drawn from its crystal, ring from its foot at ground y `gy`) */
   | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId; towerId?: number; gy?: number }
-  /** earth-shaking ground slam (golem): radial cracks, dust wall, chunks; no runes */
+  /** earth-shaking ground slam: radial cracks, dust wall, chunks; no runes */
   | { t: 'quake'; x: number; y: number; z: number; radius: number }
   | { t: 'land'; x: number; y: number; z: number; heavy: boolean }
   | { t: 'overheat'; towerId: number; x: number; y: number; z: number }

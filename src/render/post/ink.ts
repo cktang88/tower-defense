@@ -1,4 +1,4 @@
-// Per-object "ink" mask for the post stack. Gameplay actors (enemies, towers, hero, militia,
+// Per-object "ink" mask for the post stack. Gameplay actors (enemies, towers, militia,
 // fortress) are tagged with `markInk(object, weight)`; every opaque draw writes that weight into
 // the `mask` MRT attachment, so post can outline actors and grade them apart from the terrain.
 // Transparent draws (particles, decals, rings, bars) write nothing (see OpaqueMaskNode).

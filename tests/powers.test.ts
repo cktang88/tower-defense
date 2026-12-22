@@ -15,8 +15,7 @@ const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await impo
 const { handKey, holding, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
 const { ABILITIES } = await import('../src/game/run');
-const { SHATTER_CD } = await import('../src/sim/hero');
-const { pathPoint, CHASM_FLOOR } = await import('../src/sim/map');
+const { pathPoint, FORTRESS } = await import('../src/sim/map');
 const { handLine, handTag, powerVals, aimLabel } = await import('../src/ui/powerbar');
 type Hand = import('../src/game/hand').Hand;
 type PowerId = import('../src/game/powers').PowerId;
@@ -43,22 +42,21 @@ test('one thing in hand, whatever is pressed after whatever', () => {
   for (const a of press) for (const b of press) { const h = hand(); a(h); b(h); assert.ok(held(h) <= 1, JSON.stringify(h)); }
 });
 
-test('the same key puts it down again; R and H leave the hand alone', () => {
+test('the same key puts it down again; the keys G, R and H are free', () => {
   const g = fight(make());
-  for (const p of POWERS.filter((q) => q.aim && q.id !== 'absorb')) {
+  for (const p of POWERS.filter((q) => q.id !== 'absorb')) {
     const h = hand();
     assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'took'); assert.equal(h.arming, p.id);
     assert.equal(handKey(g, h, p.key.toLowerCase())!.did, 'dropped'); assert.equal(holding(h), false);
   }
   const h = hand(); handKey(g, h, 'k');
-  assert.equal(handKey(g, h, 'r')!.did, 'used'); assert.equal(handKey(g, h, 'h')!.did, 'used'); assert.equal(h.arming, 'smelter');
-  assert.equal(handKey(g, h, 'r')!.why, `Ready again in ${SHATTER_CD} s`);
-  assert.ok(powerState(g, 'hhold').run > 0.9, 'Hold runs, and that is not the same as being in hand');
+  for (const k of ['g', 'r', 'h']) assert.equal(handKey(g, h, k), null, k);
+  assert.equal(h.arming, 'smelter');
 });
 
 test('what cannot be paid cannot be picked, and says what is missing', () => {
   const g = fight(make(20)); g.run.mana = 10;
-  for (const p of POWERS.filter((q) => q.aim && q.id !== 'hero' && q.id !== 'absorb')) {
+  for (const p of POWERS.filter((q) => q.id !== 'absorb')) {
     const h = hand(), o = takePower(g, h, p.id);
     assert.equal(o.did, 'refused', p.id); assert.match(o.why!, /^\d+ more (gold|mana) needed$/); assert.equal(holding(h), false);
     assert.equal(powerState(g, p.id).kind, 'poor');
@@ -67,15 +65,13 @@ test('what cannot be paid cannot be picked, and says what is missing', () => {
   assert.equal(takeTower(g, hand(), 0).did, 'refused');
 });
 
-test('limits, pacts, a fallen golem and the time between waves each give their reason', () => {
+test('limits, pacts and the time between waves each give their reason', () => {
   const g = make(1e6), h = hand();
   assert.equal(takePower(g, h, 'zero').why, 'Only during a wave');
   while (g.world.smelters.length < 4) assert.ok(g.placeSmelter(...good(g, 'smelter')));
   while (g.world.posts.length < 4) assert.ok(g.placePost(...good(g, 'post')));
   while (g.world.barricades.length < 6) { const a = aimAt(g, 'barricade', ...good(g, 'barricade')); assert.ok(g.placeBarricade(a.x, a.z)); }
   for (const id of ['smelter', 'post', 'barricade'] as const) { assert.match(takePower(g, h, id).why!, /^All \d/); assert.equal(powerState(g, id).foot, 'max'); }
-  g.world.hero.respawn = 7.5;
-  for (const id of ['hero', 'hshatter', 'hhold'] as const) assert.equal(takePower(g, h, id).why, 'The Golem reforms in 8 s');
   const p = make(); p.run.pacts = ['cold'];
   assert.match(takePower(p, h, 'smelter').why!, /Cold Furnace/);
   assert.equal(holding(h), false);
@@ -114,16 +110,15 @@ test('the world moving on empties the hand, with a reason when the player was ai
   let h = take('zero'); tidy(g, h, false); g.run.phase = 'build'; assert.equal(tidy(g, h, false)!.why, 'The wave is over'); assert.equal(holding(h), false);
   h = take('smelter'); tidy(g, h, false); g.startWave(); assert.equal(tidy(g, h, false), null); assert.equal(holding(h), false, 'a wave begins: the hand is free to look at foes and towers'); h = take('smelter'); assert.equal(tidy(g, h, false), null); assert.equal(h.arming, 'smelter', 'taken during the wave it stays');
   g.world.gold = 0; assert.match(tidy(g, h, false)!.why!, /more gold needed/); assert.equal(holding(h), false);
-  h = take('hero'); g.world.hero.respawn = 5; assert.match(tidy(g, h, false)!.why!, /reforms/); g.world.hero.respawn = 0;
-  h = take('hero'); assert.equal(tidy(g, h, true), null); assert.equal(holding(h), false, 'the Forge or a menu covers the field');
-  h = take('hero'); g.run.phase = 'draft'; tidy(g, h, false); assert.equal(holding(h), false);
-  g.run.phase = 'defeat'; h = hand(); h.arming = 'hero'; tidy(g, h, false); assert.equal(holding(h), false);
+  h = take('smelter'); assert.equal(tidy(g, h, true), null); assert.equal(holding(h), false, 'the Forge or a menu covers the field');
+  h = take('smelter'); g.run.phase = 'draft'; tidy(g, h, false); assert.equal(holding(h), false);
+  g.run.phase = 'defeat'; h = hand(); h.arming = 'smelter'; tidy(g, h, false); assert.equal(holding(h), false);
 });
 
 test('what is in hand is named at the cursor, over the field with what to do, and one tower is placed a time', () => {
   const g = make(), h = hand(), name = () => 'Ember Bolt';
   assert.equal(handTag(g, h, name, true), '');
-  for (const p of POWERS.filter((q) => q.aim && q.id !== 'absorb')) {
+  for (const p of POWERS.filter((q) => q.id !== 'absorb')) {
     const full = handTag(fight(g), { ...hand(), arming: p.id }, name, true);
     assert.ok(full.includes(p.name) && full.includes('gi-') && full.toLowerCase().includes(`${p.does}, right-click to cancel`), p.id);
     assert.ok(!handTag(g, { ...hand(), arming: p.id }, name, false).includes('right-click'), 'over the interface only what it is');
@@ -151,15 +146,16 @@ function crowd(g: InstanceType<typeof Game>, x: number, z: number, half: number,
   (w as unknown as { rebuildGrid(): void }).rebuildGrid();
   return out;
 }
+const HERE = { x: FORTRESS.x, z: FORTRESS.z + FORTRESS.r + 6 };
 test('spells strike exactly the foes inside the ring', () => {
-  for (const id of ['tempest', 'zero', 'singularity', 'hshatter'] as const) {
-    const g = fight(make()), w = g.world, x = w.hero.x, z = w.hero.z, all = crowd(g, x, z, 24, 4.1);
+  for (const id of ['tempest', 'zero', 'singularity'] as const) {
+    const g = fight(make()), w = g.world, x = HERE.x, z = HERE.z, all = crowd(g, x, z, 24, 4.1);
     const a = aimAt(g, id, x, z), hp = all.map((i) => w.eHp[i]);
     const inside = all.filter((i) => Math.hypot(w.eX[i] - a.x, w.eZ[i] - a.z) <= a.radius + ENEMY_TYPES[w.eType[i]].radius);
     assert.ok(inside.length > 10 && inside.length < all.length, `${id}: ${inside.length}`);
     const h = hand();
     takePower(g, h, id);
-    if (id !== 'hshatter') assert.equal(useAt(g, h, x, z, false)!.did, 'cast');
+    assert.equal(useAt(g, h, x, z, false)!.did, 'cast');
     if (id === 'singularity') (w as unknown as { updateFields(dt: number): void }).updateFields(1 / 30);
     assert.deepEqual(all.filter((i, k) => w.eHp[i] < hp[k]), inside, id);
     assert.equal(a.foes, inside.length, id);
@@ -197,20 +193,6 @@ test('a palisade stands where its ghost stood', () => {
   const p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(g.map.paths[a.road], 0, p);
   assert.ok(g.map.paths.some((q) => { for (let s = 0; s < q.length; s++) { pathPoint(q, s, p); if (Math.hypot(p.x - b.x, p.z - b.z) < 0.01) return true; } return false; }), 'on the middle of the road');
 });
-test('the golem ends where the preview says, also when a chasm is in the way', () => {
-  let stopped = 0;
-  for (const seed of [3, 8, 21, 40]) for (const [x, z] of [[-60, -40], [60, 30], [0, -60], [-70, 60], [30, 0]]) {
-    const g = fight(make(5000, seed)), h = hand(), a = aimAt(g, 'hero', x, z), w = g.world;
-    takePower(g, h, 'hero'); assert.equal(useAt(g, h, x, z, false)!.did, 'ordered');
-    w.spawnQueue.length = 0; // nobody to fight on the way
-    for (let k = 0; k < 30 * 40; k++) w.tick(1 / 30);
-    assert.ok(Math.hypot(w.hero.x - a.x, w.hero.z - a.z) < 1.6, `seed ${seed} to ${x},${z}: stands ${Math.hypot(w.hero.x - a.x, w.hero.z - a.z).toFixed(1)} m off`);
-    assert.ok(w.groundH(a.x, a.z) > CHASM_FLOOR + 10);
-    if (a.note) stopped++;
-  }
-  assert.ok(stopped > 0, 'at least one order met a chasm');
-});
-
 test('a smelter pays what its label promised, wave by wave', () => {
   const g = make(), plan = smelterPlan(g), cost = g.smelterCost();
   g.placeSmelter(...good(g, 'smelter'));
@@ -227,16 +209,16 @@ test('a smelter pays what its label promised, wave by wave', () => {
 
 test('the bar tells the states apart by more than colour', () => {
   const g = fight(make(100)); g.run.mana = 85;
-  const h = hand(); takePower(g, h, 'barricade'); g.world.heroHold(); g.world.heroShatter();
+  const h = hand(); takePower(g, h, 'barricade'); g.casts.tempest = { end: g.world.time + 3, time: 4 };
   const v: Record<string, string> = {}; powerVals(g, h, v);
   assert.match(v['barricade|class'], / aim/); assert.match(v['smelter|class'], /is-poor.* poor/); assert.equal(v['smelter-ft'], '180');
-  assert.match(v['hhold|class'], /running/); assert.doesNotMatch(v['hhold|class'], / aim/); assert.equal(v['hhold-ft'], '6s'); assert.match(v['hshatter|class'], /is-cooling/);
+  assert.match(v['tempest|class'], /running/); assert.doesNotMatch(v['tempest|class'], / aim/); assert.equal(v['tempest-ft'], '3s');
   assert.match(v['meteorstorm|class'], /poor/); assert.match(v['tempest|class'], /is-ready/);
   assert.equal(Object.keys(v).filter((k) => k.endsWith('|class') && / aim/.test(v[k])).length, 1);
   const name = () => 'Fire Cannon';
   assert.equal(handLine(null, name), '', 'what is in hand is said once, at the cursor');
   assert.match(handLine(takePower(g, h, 'smelter'), name), /✕ <b>Smelter:<\/b> 80 more gold needed/);
-  for (const p of POWERS) if (p.aim && p.id !== 'absorb') assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
+  for (const p of POWERS) if (p.id !== 'absorb') assert.ok(aimLabel(g, aimAt(g, p.id, 0, 0)).length > 10 && POWER[p.id].does);
 });
 
 const { towerMarkers, nextSpec, MEANING } = await import('../src/game/markers');
@@ -264,7 +246,7 @@ test('one Meteor Storm takes about 10 to 20% of a Warlord who stands in the midd
   for (const wave of waves) {
     const took = Array.from({ length: 30 }, (_, n) => {
       const g = new Game(); g.newRun(7); g.run.wave = wave; g.run.phase = 'wave'; g.run.mana = 300; // new ground each time: the last storm's still burns
-      const w = g.world, plan = g.planFor(wave, 0), hpMul = plan.groups.find((q) => q.kind === 'boss')!.hpMul ?? plan.hpMul; w.heroEnabled = false;
+      const w = g.world, plan = g.planFor(wave, 0), hpMul = plan.groups.find((q) => q.kind === 'boss')!.hpMul ?? plan.hpMul;
       for (let k = 0; k < n; k++) w.rnd();
       const i = w.spawn(ENEMY_INDEX.boss, 0, 0, hpMul), x = w.eX[i], z = w.eZ[i];
       assert.ok(g.castAbility(a, x, z));

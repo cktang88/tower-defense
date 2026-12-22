@@ -78,7 +78,6 @@ test('the preview knows which elements a road shrugs off', () => {
 test('the flight lines are the way fliers really go', () => {
   for (const layout of [0, 7]) {
     const map = generateMap(5, 'barrows', layout), w = new World(map, 5);
-    w.heroEnabled = false;
     // the first wave with a flier host
     const p = Array.from({ length: 300 }, (_, k) => planWave(8 + (k % 13), 2 + Math.floor(k / 13), 0, map.paths.length)).find((q) => q.lanes.some((l) => l.fliers > l.bodies / 2))!;
     const lines = flightLines(map, p);
@@ -216,7 +215,7 @@ test('gear is learnt on a handful before it can end a run, and there is always s
 
 test('the last three in ten of a wave run, faster the fewer they are, and cold holds them half as well', () => {
   const pace = (left: number, chill = 0) => {
-    const w = new World(generateMap(3), 3); w.heroEnabled = false;
+    const w = new World(generateMap(3), 3);
     const ids = Array.from({ length: 400 }, (_, k) => w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 20 + k * 0.15));
     (w as any).host = 1000; // of a thousand
     for (const i of ids.slice(left)) w.hurt(i, 1e9, 'arcane', 0, false, 0);

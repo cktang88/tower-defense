@@ -4,7 +4,6 @@
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
-import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, heroDamage, heroMaxHp, PUNCH, SLAM_REACH, ARMS, GRIP, KIN, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
@@ -150,7 +149,7 @@ export interface Watch {
   armour: number; skin: number; gear: number;
   biggest: number; biggestEl: ElementId | ''; biggestTower: number;
   byTower: Map<number, number>;
-  /** set on death: killer tower id (0 = spell/hero/none), element, fell into the chasm, world time */
+  /** set on death: killer tower id (0 = spell/militia/none), element, fell into the chasm, world time */
   killedBy: number; killEl: ElementId | ''; fell: boolean; diedAt: number;
   /** lives it cost if it reached the Heart */
   leaked: number;
@@ -254,8 +253,6 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
-  /** metres of road the golem has cost it, by standing in its way or throwing it */
-  eGolem = new Float32Array(MAX_ENEMIES);
   ePanic = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
@@ -307,7 +304,6 @@ export class World implements HordeView {
   stats2 = { bridgesBroken: 0 };
   /** who reached the gate in this wave: kind, road, how many, lives lost. Only read by the end screen, never by the sim */
   through: { type: number; path: number; n: number; lives: number }[] = [];
-  hero: Hero = newHero();
   /** Thronefall-style barricades across the road: ground foes must break through */
   barricades: { id: number; x: number; y: number; z: number; yaw: number; hp: number; maxHp: number; hitT: number; atk: number; /** sin/cos(yaw), refreshed each tick */ fx: number; fz: number }[] = [];
   barricadeId = 1;
@@ -317,7 +313,6 @@ export class World implements HordeView {
   smelters: { id: number; x: number; z: number; paid: number }[] = [];
   smelterId = 1;
   private postId = 1;
-  heroEnabled = true;
   /** messages for the game layer to show (boss phases etc.) */
   announcements: string[] = [];
   /** Ascension difficulty multipliers (set by the game layer) */
@@ -581,7 +576,6 @@ export class World implements HordeView {
         if (ahead < 3) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         if (this.strata.on && this.strata.hold(i, def, dt)) continue;
-        if (this.heroEnabled && this.golemStops(i, def, dt)) { this.eWallT[i] = this.time; continue; }
         if (this.eLure[i] >= 0) {
           const at = this.chaseCoins(i, dt);
           if (at === 2) continue; // looting
@@ -970,16 +964,6 @@ export class World implements HordeView {
     }
   }
 
-  /** send the golem to guard a spot */
-  commandHero(x: number, z: number, y?: number) {
-    const h = this.hero;
-    if (h.respawn > 0) return;
-    h.px = clamp(x, -MAP_HALF + 4, MAP_HALF - 4); h.pz = clamp(z, -MAP_HALF + 4, MAP_HALF - 4);
-    h.py = this.map.over !== null ? floorAt(this.map, h.px, h.pz, y) : undefined;
-    h.tx = h.px; h.tz = h.pz; h.route = this.golemRoute(h.px, h.pz, h.py) ?? []; // no way there: he walks up to the edge
-    h.chase = -1; // on the player's word: nothing turns him aside before he is there
-  }
-
   /** Last Stand: the wounded Heart erupts once per run, hurling back every foe at the gate
    *  and driving all towers into a 15 s frenzy (+60% fire rate) */
   lastStand() {
@@ -999,276 +983,6 @@ export class World implements HordeView {
     }
     this.dropQuery(); this.led.mute = false;
     this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts!' + (this.towers.length ? ' Towers fire much faster for 15s' : ''));
-  }
-
-  // ---- the golem ----
-  private gripN = 0; private gripBig = 0; private gripPain = 0; // who fights him this tick, and how hard
-  /** per road: does it run past where he stands, and which way (refreshed when he comes to a stop) */
-  private stand: { on: boolean; s: number; tx: number; tz: number }[] = [];
-  private standX = NaN; private standZ = NaN;
-  private deed(k: keyof GolemDeeds, n = 1) { this.hero.round[k] += n; this.hero.run[k] += n; }
-
-  private takeStand() {
-    const h = this.hero, P = this.tmpP;
-    this.standX = h.x; this.standZ = h.z; this.stand.length = 0;
-    for (const p of this.map.paths) {
-      const r = { on: false, s: 0, tx: 0, tz: 0 };
-      let bd = WALL_HALF * WALL_HALF;
-      for (let s = 0; s < p.length; s += 1) {
-        pathPoint(p, s, P);
-        const d = (P.x - h.x) ** 2 + (P.z - h.z) ** 2;
-        if (d < bd && (this.map.over === null || Math.abs(p.y[pathSeg(p, s)] - h.y) <= LEVEL_GAP)) { bd = d; r.on = true; r.s = s; r.tx = P.tx; r.tz = P.tz; }
-      }
-      this.stand.push(r);
-    }
-  }
-
-  /** he stands in this enemy's way: true when it stops to fight him this tick */
-  private golemStops(i: number, def: (typeof ENEMY_TYPES)[number], dt: number): boolean {
-    const h = this.hero;
-    if (h.respawn > 0 || h.walking) return false;
-    if (h.x !== this.standX || h.z !== this.standZ) this.takeStand();
-    const r = this.stand[this.ePath[i]];
-    if (!r || !r.on) return false;
-    const dx = this.eX[i] - h.x, dz = this.eZ[i] - h.z, v = dx * r.tx + dz * r.tz, u = Math.abs(dx * r.tz - dz * r.tx);
-    if (v < -1.8 - def.radius || v > 0.6 || u > HOLD_RADIUS || (this.map.over !== null && Math.abs(this.eY[i] - h.y) > LEVEL_GAP)) return false;
-    const big = def.mass >= 8;
-    if (big) { this.gripBig++; this.gripPain += Math.min(20, def.mass) * (4 + this.waveNo * 0.8); }
-    else {
-      if (h.hold <= 0 && (u > ARMS || this.gripN >= GRIP)) return false;
-      if (this.gripN++ < 10) this.gripPain += Math.min(4, def.mass) * (3 + this.waveNo * 0.5); // only ~10 can swing at once
-    }
-    if (this.eBuried[i]) { this.eBuried[i] = 0; this.eTimer[i] = 4; } // he stamps tunnellers out of the ground
-    if (v > -0.9) { this.eX[i] -= r.tx * 2.4 * dt; this.eZ[i] -= r.tz * 2.4 * dt; }
-    this.golemCost(i, this.eSpeed[i] * dt);
-    this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2;
-    return true;
-  }
-  private golemCost(i: number, metres: number) {
-    if (this.eGolem[i] === 0) this.deed('held');
-    this.eGolem[i] += metres;
-  }
-  /** it died: would it have been through the gate already without him? */
-  private golemSaved(i: number, def: (typeof ENEMY_TYPES)[number], his: boolean, fell: boolean) {
-    if (his && fell) this.deed('fell');
-    const p = this.ePath[i];
-    if (p >= 0 && this.map.paths[p].length - this.eS[i] < Math.max(this.eGolem[i], his ? 34 : 0)) // or he struck it down on the last stretch himself
-      this.deed('saved', Math.max(1, Math.round(def.lives * (this.eAffix[i] & AFFIX.champion ? 2 : 1) * this.diff.leak)));
-  }
-
-  /** through the air, back the way it came or over a ledge beside the road; the Warlord only slides */
-  private golemThrow(i: number, def: (typeof ENEMY_TYPES)[number], back: number) {
-    const p = this.map.paths[this.ePath[i]], P = this.tmpP, x = this.eX[i], z = this.eZ[i];
-    pathPoint(p, this.eS[i], P);
-    const tx = P.tx, tz = P.tz;
-    this.eLastTower[i] = 0; this.led.shoveBy[i] = 0; this.eStuck[i] = 0; this.ePanic[i] = 0; this.eShoved[i] = 2; this.touched(i, 3);
-    const boss = def.kind === 'boss';
-    if (!boss) for (const side of [1, -1]) {
-      const ox = -tz * side, oz = tx * side;
-      if (!this.dropAt(i, x + ox * 4.5, z + oz * 4.5)) continue;
-      this.golemCost(i, 1);
-      this.eAir[i] = 1; this.eVy[i] = 7; this.eVx[i] = ox * 10; this.eVz[i] = oz * 10;
-      return;
-    }
-    if (boss) { this.eVx[i] = -tx * 11; this.eVz[i] = -tz * 11; this.eShoved[i] = 1; this.golemCost(i, 6); return; }
-    const vy = def.mass >= 8 ? 8 : 10 + this.rnd() * 3, air = (2 * vy) / GRAVITY, far = Math.min(this.eS[i], (def.mass >= 8 ? 0.7 : 1) * back + this.rnd() * 3);
-    pathPoint(p, this.eS[i] - far, P);
-    this.golemCost(i, far);
-    this.eAir[i] = 1; this.eVy[i] = vy;
-    this.eVx[i] = (P.x - P.tz * this.eLane[i] - x) / air; this.eVz[i] = (P.z + P.tx * this.eLane[i] - z) / air;
-    this.eBestS[i] = this.eS[i] - far;
-  }
-
-  /** Slam: everything on the ground around him flies back up its road, or off a ledge, with his element on it */
-  heroShatter(): boolean {
-    const h = this.hero;
-    if (h.respawn > 0 || h.cdShatter > 0) return false;
-    h.cdShatter = SHATTER_CD; h.slamAnim = 1; h.slamCd = 1.3;
-    const el = h.element, dmg = heroDamage(this.waveNo) * 8;
-    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: SLAM_REACH });
-    this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
-    if (el !== 'arcane') this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: SLAM_REACH, element: el });
-    this.paintGround(h.x, h.y, h.z, SLAM_REACH * 0.6, el, dmg, 0);
-    this.nearAt(h.x, h.y, h.z, SLAM_REACH);
-    const hits = this.takeQuery();
-    for (const i of hits) {
-      if (this.eAir[i] || this.aloft(i) || !this.eAlive[i]) continue;
-      const def = ENEMY_TYPES[this.eType[i]];
-      this.hurt(i, dmg, el, 0, false, 1);
-      if (this.eAlive[i]) this.applyStatus(i, el, dmg, 0, 5);
-      if (!this.eAlive[i]) { this.deed('kills'); continue; }
-      if (this.eStatue[i]) continue; // frozen solid: it stands in the way of the rest
-      if (el === 'lightning') this.eStun[i] = Math.max(this.eStun[i], def.kind === 'boss' ? 2 * (1 - MAX_RESIST) : 2);
-      if (this.eAir[i] || this.ePath[i] < 0) continue;
-      this.deed('thrown');
-      this.golemThrow(i, def, el === 'gravity' ? 20 : 12);
-    }
-    this.dropQuery();
-    return true;
-  }
-
-  /** Hold the Line: a wall of stone from edge to edge; nobody on foot gets past him, and he takes 70% less damage */
-  heroHold(): boolean {
-    const h = this.hero;
-    if (h.respawn > 0 || h.cdHold > 0) return false;
-    h.cdHold = HOLD_CD; h.hold = HOLD_TIME;
-    h.tx = h.x; h.tz = h.z; h.route = []; h.walking = false; // he digs in where he is
-    this.takeStand();
-    const road = this.stand.find((r) => r.on);
-    if (road) h.yaw = Math.atan2(-road.tx, -road.tz);
-    h.wallYaw = h.yaw;
-    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: HOLD_RADIUS });
-    return true;
-  }
-
-  /** a straight walk that does not end in the chasm */
-  private canWalk(x0: number, z0: number, x: number, z: number, y0 = 0, y1?: number): boolean {
-    const dx = x - x0, dz = z - z0, n = Math.ceil(hypot2(dx, dz));
-    if (this.map.over !== null) {
-      // on the storey he starts from: never over the edge of a deck, and he must arrive on the storey that was meant
-      let y = y0, up = this.onDeck(x0, z0, y0);
-      for (let k = 1; k <= n; k++) {
-        const px = x0 + (dx * k) / n, pz = z0 + (dz * k) / n, g = this.foot(px, pz, y);
-        if (g <= CHASM_FLOOR + 10 || (up && g < y - 2)) return false;
-        y = g; up = this.onDeck(px, pz, y);
-      }
-      return y1 === undefined || Math.abs(y - y1) < LEVEL_GAP;
-    }
-    for (let k = 1; k <= n; k++) if (this.groundH(x0 + (dx * k) / n, z0 + (dz * k) / n) <= CHASM_FLOOR + 10) return false;
-    return true;
-  }
-  /** his way to a spot as [x, z, x, z...]: straight when he can, else along the roads and over their bridges; null when there is none */
-  golemRoute(x: number, z: number, y?: number): number[] | null {
-    const h = this.hero, P = this.tmpP, storeys = this.map.over !== null;
-    if (this.canWalk(h.x, h.z, x, z, h.y, y)) return [x, z];
-    const paths = this.map.paths;
-    /** where on a road one can step on or off it from here */
-    const join = (px: number, pz: number, py = 0) => paths.map((p) => {
-      let best = -1, bd = 25 * 25;
-      for (let s = 0; s < p.length; s += 2) { pathPoint(p, s, P); const d = (P.x - px) ** 2 + (P.z - pz) ** 2; if (d < bd && (!storeys || this.canWalk(px, pz, P.x, P.z, py, p.y[pathSeg(p, s)]))) { bd = d; best = s; } }
-      if (best >= 0 && !storeys) { pathPoint(p, best, P); if (!this.canWalk(px, pz, P.x, P.z)) best = -1; }
-      return best;
-    });
-    const from = join(h.x, h.z, h.y), to = join(x, z, storeys ? floorAt(this.map, x, z, y) : 0);
-    let cost = 1e9, a = -1, b = -1;
-    for (let i = 0; i < paths.length; i++) for (let j = 0; j < paths.length; j++) {
-      if (from[i] < 0 || to[j] < 0) continue;
-      const c = i === j ? Math.abs(from[i] - to[j]) : this.meet(i, j, 0) - from[i] + this.meet(i, j, 1) - to[j]; // all roads meet at the gate, the ways round a fork before that
-      if (c < cost) { cost = c; a = i; b = j; }
-    }
-    if (a < 0) return null;
-    const out: number[] = [];
-    let cx = h.x, cz = h.z, cy = h.y;
-    const leg = (p: (typeof paths)[number], s0: number, s1: number) => {
-      const n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / 3));
-      for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; pathPoint(p, s, P); const y = p.y[pathSeg(p, s)]; if (!this.canWalk(cx, cz, P.x, P.z, cy, storeys ? y : undefined)) return false; cx = P.x; cz = P.z; cy = y; out.push(cx, cz); }
-      return true;
-    };
-    if (a === b ? !leg(paths[a], from[a], to[a]) : !leg(paths[a], from[a], this.meet(a, b, 0)) || !leg(paths[b], this.meet(a, b, 1), to[b])) return null; // a bridge is down
-    out.push(x, z);
-    return out;
-  }
-  /** where routes a and b become one road for good: metres along a (0) or b (1). The gate, but for the two ways round one fork */
-  private meet(a: number, b: number, which: 0 | 1): number {
-    const A = this.map.paths[a], B = this.map.paths[b], f = A.road === B.road ? this.map.forks.find((q) => q.routes.includes(a) && q.routes.includes(b)) : undefined;
-    const left = f ? this.map.paths[f.routes[0]].length - f.s - f.join : 2;
-    return (which ? B : A).length - left;
-  }
-  /** set off for a spot, or stay when there is no way to it (a bridge is down) */
-  private golemGo(x: number, z: number, y?: number) {
-    const h = this.hero;
-    if (h.tx === x && h.tz === z && h.route.length) return;
-    if (hypot2(x - h.x, z - h.z) < 0.4) { h.route.length = 0; return; }
-    const r = this.golemRoute(x, z, y);
-    if (r) { h.route = r; h.tx = x; h.tz = z; } else { h.route = []; h.tx = h.x; h.tz = h.z; }
-  }
-
-  /** left alone: whoever is closest to the gate with nobody in its way gets the golem; then back to his post */
-  private golemThink() {
-    const h = this.hero, P = this.tmpP;
-    let el: ElementId = 'arcane', kd = KIN * KIN;
-    for (const t of this.towers) { const d = (t.x - h.x) ** 2 + (t.z - h.z) ** 2; if (d < kd && !t.wrecked) { kd = d; el = t.recipe.element; } }
-    h.element = el;
-    if (h.chase < 0 || h.hold > 0 || this.gripBig) return; // he leaves small fry for someone at the gate, never a big one
-    const free = h.px === HERO_SPAWN.x && h.pz === HERO_SPAWN.z; // never sent anywhere: he walks out to meet them
-    let who = -1, left = h.engaged ? 34 : 90;
-    for (let i = 0; i < this.eCount; i++) {
-      if (!this.eAlive[i] || this.ePath[i] < 0 || this.eAir[i]) continue;
-      const l = this.map.paths[this.ePath[i]].length - this.eS[i];
-      if (l < left) { left = l; who = i; }
-    }
-    if (who < 0) { if (h.engaged) return; h.chase = 0; this.golemGo(h.px, h.pz, h.py); return; }
-    const k = this.ePath[who], p = this.map.paths[k], s0 = this.eS[who];
-    if (!h.walking && !(free && h.z === h.pz) && this.standX === h.x && this.standZ === h.z && this.stand[k]?.on && this.stand[k].s > s0) return; // it is coming to him
-    const v = Math.max(0.5, this.eSpeed[who]);
-    for (let s = s0 + 3; s < p.length - 2; s += 2) {
-      pathPoint(p, s, P);
-      if (hypot2(P.x - h.x, P.z - h.z) / HERO_SPEED > (s - s0) / v - 0.2) continue;
-      const x = P.x, z = P.z;
-      if (!this.canWalk(h.x, h.z, x, z, h.y, this.map.over !== null ? p.y[pathSeg(p, s)] : undefined)) continue;
-      h.chase = this.eSerial[who]; h.tx = x; h.tz = z; h.route = [x, z];
-      return;
-    }
-  }
-
-  private updateHero(dt: number) {
-    const h = this.hero, P = this.tmpP;
-    h.cdShatter = Math.max(0, h.cdShatter - dt);
-    h.cdHold = Math.max(0, h.cdHold - dt);
-    h.hold = Math.max(0, h.hold - dt);
-    h.engaged = 0;
-    const mx = heroMaxHp(this.waveNo);
-    if (h.maxHp !== mx) { h.hp = (h.hp / h.maxHp) * mx; h.maxHp = mx; }
-    if (h.respawn > 0) {
-      h.respawn -= dt;
-      if (h.respawn <= 0) {
-        h.respawn = 0; h.y = 1; h.x = HERO_SPAWN.x; h.z = HERO_SPAWN.z; h.tx = h.x; h.tz = h.z; h.route = []; h.chase = 0; h.think = 0; h.hp = h.maxHp;
-        this.announcements.push('The Foundry Golem reforms at the gate');
-      }
-      return;
-    }
-    if ((h.think -= dt) <= 0) { h.think = 0.4; h.engaged = this.gripN + this.gripBig; this.golemThink(); }
-    // walk (terrain-aware, avoids the abyss)
-    const R = h.route;
-    while (R.length && hypot2(R[0] - h.x, R[1] - h.z) <= 0.4) R.splice(0, 2);
-    h.walking = R.length > 0;
-    if (h.walking) {
-      const dx = R[0] - h.x, dz = R[1] - h.z, d = hypot2(dx, dz), sp = Math.min(d, HERO_SPEED * dt);
-      const nx = h.x + (dx / d) * sp, nz = h.z + (dz / d) * sp;
-      if (this.foot(nx, nz, h.y) > CHASM_FLOOR + 10) { h.x = nx; h.z = nz; } else { R.length = 0; h.tx = h.x; h.tz = h.z; if (h.chase < 0) { h.px = h.x; h.pz = h.z; } }
-      h.yaw = Math.atan2(dx, dz);
-    } else if (h.chase < 0) h.chase = 0;
-    h.y = this.foot(h.x, h.z, h.y);
-    if (h.y <= CHASM_FLOOR + 10) h.hp = -1e9; // the bridge under him fell
-    h.engaged = this.gripN + this.gripBig;
-    if (this.gripPain > 0) h.hp -= this.gripPain * dt * (h.hold > 0 ? 0.3 : 1);
-    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.025 * dt);
-    if (h.hp <= 0) {
-      h.hp = 0; h.respawn = 16; h.hold = 0; h.walking = false;
-      this.events.push({ t: 'explode', x: h.x, y: h.y + 1, z: h.z, element: 'fire', radius: 4 });
-      this.announcements.push('☠ The Foundry Golem has crumbled! Reforming in 16s');
-      return;
-    }
-    // his fists: a blow every 1.3 s at whoever is in reach, light ones are knocked back up the road
-    h.slamAnim = Math.max(0, h.slamAnim - dt * 2.5);
-    h.slamCd -= dt;
-    if (h.slamCd > 0) return;
-    this.nearAt(h.x, h.y, h.z, PUNCH);
-    const hits = this.query.filter((i) => !this.eAir[i] && !this.aloft(i) && !this.eStatue[i]);
-    if (!hits.length) return;
-    h.slamCd = 1.3; h.slamAnim = 1;
-    if (!h.walking) h.yaw = Math.atan2(this.eX[hits[0]] - h.x, this.eZ[hits[0]] - h.z);
-    const dmg = heroDamage(this.waveNo);
-    this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: PUNCH });
-    this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
-    for (const i of hits) {
-      if (!this.eAlive[i]) continue;
-      this.hurt(i, dmg, h.element, 0, false, 1);
-      if (this.eAlive[i]) this.applyStatus(i, h.element, dmg, 0);
-      if (!this.eAlive[i]) { this.deed('kills'); continue; }
-      if (this.ePath[i] >= 0) { pathPoint(this.map.paths[this.ePath[i]], this.eS[i], P); this.knock(i, -P.tx, -P.tz, 3.2, 0); }
-      this.eStun[i] = Math.max(this.eStun[i], 0.4);
-    }
   }
 
   /** Boss phase transitions at 66% and 33% health: war cry, reinforcements, last stand. */
@@ -1434,7 +1148,6 @@ export class World implements HordeView {
     const o = overAt(this.map, x, z);
     return o === o && (Math.abs(o - y) < 1.2 || Math.abs(o - y) < Math.abs(g - y)) ? o : g; // where a bank falls away beside a deck, one stays on the deck
   }
-  private onDeck(x: number, z: number, y: number): boolean { const o = overAt(this.map, x, z); return o === o && Math.abs(o - y) < 1.5 && o - heightAt(this.map, x, z) > 2; }
   /** is there a drop beside foe i at (x, z): the chasm, or the ground far below its deck? */
   private dropAt(i: number, x: number, z: number): boolean {
     if (this.map.over === null) return this.groundH(x, z) < CHASM_FLOOR + 8;
@@ -1481,7 +1194,7 @@ export class World implements HordeView {
   }
 
   // ---- forks ----
-  /** per route: 1 while its way round the fork is closed by a barricade, the golem's wall or a fallen bridge */
+  /** per route: 1 while its way round the fork is closed by a barricade or a fallen bridge */
   shut: Uint8Array;
   /** does something of radius r at (x, z) stand across this way round the fork? y NaN: whatever the storey */
   private onWay(f: Fork, k: number, x: number, z: number, y: number, r: number): boolean {
@@ -1499,7 +1212,7 @@ export class World implements HordeView {
     this.shut.fill(0);
     for (const f of m.forks) for (const k of f.routes) {
       const crosses = (x: number, z: number, y: number, r: number) => this.onWay(f, k, x, z, y, r);
-      if (this.barricades.some((b) => crosses(b.x, b.z, b.y, 3)) || (this.hero.hold > 0 && this.hero.respawn <= 0 && crosses(this.hero.x, this.hero.z, this.hero.y, HOLD_RADIUS))
+      if (this.barricades.some((b) => crosses(b.x, b.z, b.y, 3))
         || m.bridges.some((b, n) => this.bridgeDown[n] > 0 && crosses(b.x, b.z, NaN, 3))) this.shut[k] = 1;
     }
   }
@@ -1724,7 +1437,7 @@ export class World implements HordeView {
 
   /** the armour it marched in with */
   private armorOf(i: number) { return armorShare(ENEMY_TYPES[this.eType[i]], (this.eAffix[i] & AFFIX.champion) !== 0); }
-  /** share of this tower's direct hits that armour stops on foe i, after everything that ignores or opens armour. Spells, the Golem and militia strike past it */
+  /** share of this tower's direct hits that armour stops on foe i, after everything that ignores or opens armour. Spells and militia strike past it */
   armorAgainst(i: number, s: { armorPierce: number }): number { return this.eArmor[i] * (this.eHook[i] > 0 ? 1 - this.eOpen[i] : 1) * (1 - s.armorPierce); }
   /** the share of this tower's hit that armour lets through */
   getsThrough(t: Tower, i: number) { return t.recipe.element === 'lightning' || t.recipe.delivery === 'beam' ? 1 : 1 - this.armorAgainst(i, t.stats); }
@@ -1825,7 +1538,7 @@ export class World implements HordeView {
   /** any surface, plague, fog or statue on the field this tick */
   private groundLive = false;
   private steer = 5;
-  /** when a wall, a spearman or the golem last stopped this foe */
+  /** when a wall or a spearman last stopped this foe */
   private eWallT = new Float32Array(MAX_ENEMIES).fill(-9);
   private calloutAt: Partial<Record<ReactionId, number>> = {};
   /** at most one callout per reaction every 0.7 s: it teaches, it must not carpet the field */
@@ -1846,7 +1559,7 @@ export class World implements HordeView {
   private spawnVerbs(i: number, equip: number) {
     this.waveBodies++;
     this.eTrait[i] = equip;
-    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.eGolem[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
+    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eNerve[i] = 0;
     this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
@@ -2316,7 +2029,6 @@ export class World implements HordeView {
     const champion = this.eAffix[i] !== 0;
     this.killsByType[this.eType[i]]++;
     if (ENEMY_TYPES[this.eType[i]].kind === 'boss' || this.lords.delete(this.eSerial[i])) this.stats.warlords++;
-    if (this.eGolem[i] > 0) this.golemSaved(i, def, towerId === 0, fell);
     if (this.eSerial[i] === this.watch.serial) { const W = this.watch; W.killedBy = towerId; W.killEl = element; W.fell = fell; W.diedAt = this.time; }
     // gold
     const base = def.gold * this.waveGoldMul;
@@ -3722,7 +3434,7 @@ export class World implements HordeView {
     }
   }
 
-  /** who holds this foe for the blast of row `by`: 0 a wall, a spearman or the golem; the row of the tower whose black hole has it; -1 nobody else */
+  /** who holds this foe for the blast of row `by`: 0 a wall or a spearman; the row of the tower whose black hole has it; -1 nobody else */
   private heldBy(i: number, by: number): number {
     if (by > 0 && this.time - this.eWallT[i] < 0.12) return 0;
     if (this.eGrav[i] > 0 && this.eHeld[i] > 0 && this.eAir[i]) { const s = this.led.thrower(i, by); if (s !== by && s > 0) return s; }
@@ -4354,13 +4066,11 @@ export class World implements HordeView {
     this.countCrowd(dt);
     for (const b of this.barricades) { b.atk = 0; b.fx = Math.sin(b.yaw); b.fz = Math.cos(b.yaw); }
     for (const p of this.posts) for (const so of p.soldiers) so.atk = 0;
-    this.gripN = this.gripBig = this.gripPain = 0;
     this.updateEnemies(dt);
     this.crowd.step(dt);
     this.rebuildGrid();
     this.frenzyT = Math.max(0, this.frenzyT - dt);
     if (!this.lastStandUsed && this.lives > 0 && this.lives <= this.maxLives * 0.35) this.lastStand();
-    if (this.heroEnabled) this.updateHero(dt);
     if (this.posts.length) this.updatePosts(dt);
     this.updateTowers(dt);
     this.led.clock(this.towers, this.aliveCount, dt);
@@ -4400,7 +4110,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = []; this.hero.round = noDeeds();
+    this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = [];
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
@@ -4436,7 +4146,6 @@ export class World implements HordeView {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
       time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
-      hero: { ...this.hero, route: [...this.hero.route], round: { ...this.hero.round }, run: { ...this.hero.run } },
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
         charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, stream: t.stream, dealt: t.dealt, lensTarget: t.lensTarget })),
@@ -4453,7 +4162,6 @@ export class World implements HordeView {
   restore(s: ReturnType<World['snapshot']>) {
     this.surface.loadCorpses(s.corpses ?? []); this.strata.hueLoad(s.corpseHues ?? []); this.strata.torches = s.torches ?? this.strata.torches;
     this.time = s.time; this.spawnClock = s.spawnClock; this.goldLooted = s.goldLooted ?? 0; this.frenzyT = s.frenzyT;
-    Object.assign(this.hero, s.hero); this.hero.route = [...(s.hero.route ?? [])]; this.hero.round = { ...noDeeds(), ...s.hero.round }; this.hero.run = { ...noDeeds(), ...s.hero.run };
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
     this.stats2.bridgesBroken = s.bridgesBroken;
     s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) for (const [q, v] of Object.entries(st)) if (v !== undefined) (t as unknown as Record<string, unknown>)[q] = v; });

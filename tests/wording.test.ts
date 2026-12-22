@@ -31,7 +31,7 @@ const BANNED: [RegExp, string][] = [
   [/\bsockets?\b|\bsocketed\b|\blaws? (sworn|binds?)\b|\bsworn laws\b/i, '"goes into one tower", "rules the whole run"'],
   [/\bStones\b|\bKeystone Runes?\b|\b(Gatling|Overgrowth) Rune\b|\bRune Layer\b|\bRunes \{\} of\b/, 'Keystones; rune only for a part you win; Modifiers for the modifier slots'],
   [/\bentomb(ed|s)?\b/i, 'freeze, frozen, statue'],
-  [/\bearthshatter\b/i, 'Slam'],
+  [/\bgolems?\b/i, 'nothing: he is out of the game'],
   [/\brefract(s|ed|ion)?\b/i, 'bend, bent'],
   [/\bdelivery\b/i, 'weapon'],
   [/\b(hurl|fling|flung|shove)(s|ed)?\b/i, 'knock back, throw'],
