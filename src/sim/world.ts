@@ -2344,7 +2344,7 @@ export class World implements HordeView {
         t.cooldown -= tick;
         if (t.cooldown <= 0) {
           this.near(t.x, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1));
-          if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
+          if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); t.shotCounter++; this.cataclysm(t, -1, s.damage); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
         }
         continue;
       }
@@ -2393,10 +2393,7 @@ export class World implements HordeView {
       t.lastShot = this.time;
       t.shotCounter++;
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
-      if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) {
-        const ti = target >= 0 ? target : this.pickTarget(t, range);
-        if (ti >= 0) this.meteor(t, this.eX[ti], this.eZ[ti], Math.max(4, s.aoe * 1.5), s.damage * CATACLYSM_HIT, 1);
-      }
+      this.cataclysm(t, target, s.damage);
       switch (t.recipe.delivery) {
         case 'bolt': case 'cannon':
           if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.35, t.id); break; }
@@ -2657,7 +2654,7 @@ export class World implements HordeView {
     // shot-count parts land on the circuit's target
     const tg = R.target;
     if (s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0) this.singularity(this.eX[tg], this.hitY(tg), this.eZ[tg], 5.5, 3, s.damage * 0.35, t.id);
-    if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) this.meteor(t, this.eX[tg], this.eZ[tg], Math.max(4, s.aoe * 1.5), s.damage * 6, 1);
+    this.cataclysm(t, tg, s.damage);
     return true;
   }
 
@@ -2845,6 +2842,7 @@ export class World implements HordeView {
       if (c.lingering > 0 && this.rnd() < 0.3) this.addField(fieldKindFor(c.element), c.element, tx, ty - 1, tz, 2.5, c.lingering, t.id);
       if (s.trigger.when === 'hit' && this.rnd() < s.trigger.chance) this.fireTrigger(t, tx, ty, tz, 0, target);
       if (s.trigger.when === 'crit' && this.rnd() < s.crit) this.fireTrigger(t, tx, ty, tz, 0, target);
+      this.beamShot(t, target, d * 0.25);
     }
     this.led.lens = 0;
   }
@@ -3719,6 +3717,20 @@ export class World implements HordeView {
   // =====================================================================
   // Beams
   // =====================================================================
+  /** Cataclysm: every so many shots a meteor of the tower's element, worth CATACLYSM_HIT of its hits. `i`: where, or -1 for whoever it would aim at */
+  private cataclysm(t: Tower, i: number, hit: number) {
+    const s = t.stats;
+    if (!s.cataclysmEvery || t.shotCounter % s.cataclysmEvery) return;
+    if (i < 0) i = this.pickTarget(t, this.effectiveRange(t));
+    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], Math.max(4, s.aoe * 1.5), hit * CATACLYSM_HIT, 1);
+  }
+  /** what a beam counts as a shot: each quarter second it burns */
+  private beamShot(t: Tower, i: number, hit: number) {
+    const s = t.stats;
+    t.shotCounter++;
+    if (s.vortexEvery && i >= 0 && t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(this.eX[i], this.hitY(i), this.eZ[i], 5, 3, s.damage * 0.4, t.id);
+    this.cataclysm(t, i, hit);
+  }
   private updateBeam(t: Tower, dt: number, range: number, rate: number) {
     const s = t.stats;
     const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
@@ -3743,6 +3755,7 @@ export class World implements HordeView {
         this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: s.size * (s.growing > 1 ? 2 : 1) * (1 + 0.2 * oc), element: t.recipe.element, intensity: glow, src: b === 0 ? 0 : 1 });
         this.lineDamage(t, mx, mz, ex, ez, 1.2 * (s.growing > 1 ? 1.8 : 1), dps * dt * HALO_BEAM, tick, dt);
       }
+      if (tick) this.beamShot(t, -1, dps * 0.25 * HALO_BEAM);
       t.aimYaw = t.orbitAngle; t.aimPitch = clampPitch(rig, -0.12);
       t.firing = 0.6;
       return;
@@ -3788,7 +3801,7 @@ export class World implements HordeView {
       if (t.stats.trigger.when === 'hit' && this.rnd() < s.trigger.chance) this.fireTrigger(t, tx, ty, tz, 0, target);
       if (t.stats.trigger.when === 'crit' && this.rnd() < s.crit) this.fireTrigger(t, tx, ty, tz, 0, target);
       if (s.lingering > 0 && this.rnd() < 0.3) this.addField(fieldKindFor(t.recipe.element), t.recipe.element, tx, ty - 1, tz, 2.5, s.lingering, t.id);
-      if (s.vortexEvery && ++t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(tx, ty, tz, 5, 3, s.damage * 0.4, t.id);
+      this.beamShot(t, target, dps * 0.25 * ramp);
     }
     // FRACTURE / VOLLEY on beams: the beam forks from the target to neighbours
     const volley = s.projectiles - 1; // Volley forks get their own emitter crystals beside the lens
@@ -3878,7 +3891,7 @@ export class World implements HordeView {
         break;
       }
       case 'chain': this.chainFrom(t, x, y, z, exclude, 5 + s.chain, dmg, t.recipe.element === 'fire' || t.recipe.element === 'frost' ? t.recipe.element : 'lightning', ng); break;
-      case 'shards': this.ringShards(x, y, z, 8 + s.projectiles, dmg * 0.2, t.recipe.element, t.id, ng); break;
+      case 'shards': this.ringShards(x, y, z, 7 + s.projectiles, dmg * 0.2, t.recipe.element, t.id, ng); break;
     }
   }
 
