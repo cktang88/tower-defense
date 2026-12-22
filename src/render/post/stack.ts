@@ -126,13 +126,13 @@ export class PostStack {
       });
       const c: N = read(color, st).rgb.toVar(), d: N = readDepth(st).toVar(), m: N = read(mask, st).toVar();
       If(X.zoomAmount.greaterThan(0.002), () => { // a rush towards the blow
-        // several spells at once must not smear the battle; each pixel starts its steps elsewhere, so they blend instead of showing as copies
-        const dir: N = st.sub(X.zoomCenter).mul(min(X.zoomAmount, 0.04)).toVar(), start: N = interleavedGradientNoise(screenCoordinate.xy);
+        // at most about 6 pixels far from the blow, a quarter of a goblin; each pixel starts its steps elsewhere, so they blend instead of showing as copies
+        const dir: N = st.sub(X.zoomCenter).mul(min(X.zoomAmount, 0.01)).toVar(), start: N = interleavedGradientNoise(screenCoordinate.xy);
         for (let i = 1; i < 8; i++) c.addAssign(read(color, st.sub(dir.mul(start.add(i - 1).div(7)))).rgb);
         c.divAssign(8);
       });
       If(X.chroma.greaterThan(0.003), () => { // 0.002 is its resting value
-        const ca: N = st.sub(0.5).mul(min(X.chroma, 0.006)); // at most about 4 pixels, at the very side
+        const ca: N = st.sub(0.5).mul(min(X.chroma, 0.003)); // at most about 2 pixels, at the very side
         c.assign(vec3(read(color, st.add(ca)).r, c.g, read(color, st.sub(ca)).b));
       });
       const actor: N = smoothstep(0.02, 0.25, m.r).toVar(), land: N = step(d, 0.99999).toVar();
