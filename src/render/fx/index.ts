@@ -917,14 +917,16 @@ export class FxRenderer {
   }
 
   /** what a Siege Orb adds to its burst: earth thrown up in a crown, a ring of dust rolling outward, and a hole of scorched ground that stays a while */
+  private orbs = 0; private orbAt = -9; // how many siege orbs landed within about a second
   private siegeBlast(x: number, y: number, z: number, R: number, force: number) {
     const lvl = this.level > 1 ? 0.6 : this.level > 0 ? 0.8 : 1; // explode() has asked for the room already; a siege orb comes every few seconds
     const m0 = this.m, big = Math.min(1.4, force), k = Math.max(0.5, lvl) * big; this.m = m0 * lvl;
     try {
       this.flash(x, y + R * 0.25, z, R * 1.5, R * 2.8, C20, 2.4, 0.13, SPR.GLOW, 0, 0, true); // the heart of light: gone before one can look at it
       // the dust wall rolls outward over the ground, earth stands up in the middle; soft balls of dust only add to it, or replace it until its pictures are in
-      const rec = this.flip.ready, many = this.flip.count > 10; // a battery at work: each cloud smaller, and the middle left to the fire
-      if (rec) { this.flip.add('dust', x, y, z, R * (many ? 1.05 : 1.3), PALE, 1, NONE, 0, 0.85 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3); if (!many) this.flip.add('puff', x, y - R * 0.2, z, R * 0.95, DUST, 0.7, NONE, 0, 0.8 + rnd() * 0.15, 0, (rnd() - 0.5) * 0.6); }
+      const rec = this.flip.ready, late = this.time - this.orbAt; this.orbs = this.orbs * Math.max(0, 1 - late) + 1; this.orbAt = this.time;
+      const many = this.orbs > 5 || this.flip.count > 10; // a battery at work: each cloud smaller and sooner gone, and the middle left to the fire
+      if (rec) { this.flip.add('dust', x, y, z, R * (many ? 0.95 : 1.3), PALE, 1, NONE, 0, (many ? 1.35 : 0.85) + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3); if (!many) this.flip.add('puff', x, y - R * 0.2, z, R * 0.95, DUST, 0.7, NONE, 0, 0.8 + rnd() * 0.15, 0, (rnd() - 0.5) * 0.6); }
       for (let ring = 0; ring < 2; ring++) {
         const n = rec ? (ring ? 0 : many ? 0 : 8) : Math.round((ring ? 16 : 30) * k);
         for (let i = 0; i < n; i++) {
@@ -932,7 +934,7 @@ export class FxRenderer {
           this.alpha.emit(x + ca * R * 0.4, y + 0.4, z + sa * R * 0.4, ca * sp, (ring ? 2.2 : 0.7) + rnd() * 1.2, sa * sp, 1.1 + rnd() * 0.7, R * 0.22, R * (0.55 + rnd() * 0.3), -0.25, 2.8, DUST[0] * c, DUST[1] * c, DUST[2] * c, ring ? 0.55 : 0.8, ALPHA.SMOKE);
         }
       }
-      this.decal(false, x, y + 0.07, z, R * 1.6, DUST, 0.9, 0.45, DGLOW.SHOCK, true); // the ring on the ground hides nobody
+      if (!many) this.decal(false, x, y + 0.07, z, R * 1.6, DUST, 0.9, 0.45, DGLOW.SHOCK, true); // the ring on the ground hides nobody
       // the wave of earth: a fan of streaks straight up, then a leaning crown of clods and stones that come down again
       for (let i = 0; i < Math.round((many ? 5 : 12) * k); i++) {
         const a = rnd() * 6.283, sp = R * (0.3 + rnd() * 0.9), c = 0.8 + rnd() * 0.5;
