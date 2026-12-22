@@ -409,8 +409,8 @@ export class FxRenderer {
   private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0) {
     if (this.bossN && this.bossNear(x, z)) { s0 *= 0.5; s1 *= 0.5; int = Math.min(int, 1.2); }
     // over a packed lane a flash stays the size of a couple of foes: it marks the hit without wiping out the crowd
-    const pk = crowd.packedNear(x, z);
-    if (pk > 0) { const cap = 9 - 6 * pk; if (s0 > cap) s0 = cap; if (s1 > cap) s1 = cap; int *= 1 - 0.35 * pk; }
+    const pk = crowd.thin(x, z);
+    if (pk > 0) { const cap = 9 - 6.5 * pk; if (s0 > cap) s0 = cap; if (s1 > cap) s1 = cap; int *= 1 - 0.4 * pk; life *= 1 - 0.35 * pk; }
     const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
     f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = 0; f.shape = shape; f.param = param;
   }
@@ -423,7 +423,7 @@ export class FxRenderer {
   }
 
   private wall(x: number, y: number, z: number, r0: number, r1: number, h: number, col: RGB, int: number, life: number, kind: number) {
-    int *= 1 - 0.5 * crowd.packedNear(x, z);
+    { const pk = crowd.thin(x, z); int *= 1 - 0.5 * pk; life *= 1 - 0.35 * pk; }
     const w = this.wallsT[this.wCur]; this.wCur = (this.wCur + 1) % this.wallsT.length;
     w.active = true; w.x = x; w.y = y; w.z = z; w.r0 = r0; w.r1 = r1; w.h = h; w.col = col; w.int = int * this.iMul; w.life = life; w.age = 0; w.kind = kind; w.seed = rnd() * 10;
   }
@@ -522,7 +522,6 @@ export class FxRenderer {
   }
 
   private smoke(x: number, y: number, z: number, n: number, size: number, col: RGB, a = 0.6, rise = 1.5, life = 2.2) {
-    { const pk = crowd.packedNear(x, z); a *= 1 - 0.45 * pk; size *= 1 - 0.3 * pk; } // thin over a packed lane
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
       const ang = rnd() * 6.283, r = rnd() * size * 0.6;

@@ -2,6 +2,7 @@
 // re-rolled every ~50 ms with a random flicker gain, drawn as camera-facing ribbons with a razor core.
 // Branching approach inspired by VFXPlayground2Gen2ThreeJS "Tempest Crown" Lichtenberg growth (MIT,
 // (c) 2026 mohamedachrefelouafi).
+import { crowd } from '../horde/crowd';
 import type { RibbonPool } from './ribbons';
 import { RIB } from './ribbons';
 import type { SpritePool } from './sprites';
@@ -49,6 +50,8 @@ export class LightningSystem {
   widthMul = 1;
 
   spawn(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: RGB, edge: RGB, width = 1, life = 0.22) {
+    // in a pack every second bolt is left out, and the rest are thinner and shorter: ten at once were one white blot
+    const pk = crowd.thin(x1, z1); if (Math.random() < pk * 0.5) return; width *= 1 - 0.4 * pk; life *= 1 - 0.3 * pk;
     const a = this.arcs[this.cursor];
     this.cursor = (this.cursor + 1) % this.arcs.length;
     a.active = true;
@@ -56,7 +59,7 @@ export class LightningSystem {
     a.col = col; a.edge = edge; a.width = width; a.age = 0; a.life = life; a.regen = 0;
     this.build(a);
     // impact spark burst at the far end
-    const n = Math.ceil(5 * this.budget);
+    const n = Math.ceil(5 * this.budget * (1 - 0.6 * pk));
     for (let i = 0; i < n; i++) {
       this.add.emit(x1, y1, z1, (Math.random() - 0.5) * 10, Math.random() * 7, (Math.random() - 0.5) * 10, 0.25 + Math.random() * 0.2,
         0.12, 0.04, 14, 2.5, col[0], col[1], col[2], 1.8, ADD.STREAK, 0.035);

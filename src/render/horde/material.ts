@@ -45,6 +45,9 @@ export function applyHordeBiome(biome: string): void {
   hordeRimCool.value = v.rimCool; hordeFill.value = v.fill; hordeValue.value = v.value; hordeRimK.value = v.rimK;
   hordeRimSharp.value = v.rimSharp ?? 0; hordeRimWarm.value = v.rimWarm ?? 0; hordeBand.value = v.band ?? 1; hordeTopLift.value = v.topLift ?? 0;
 }
+/** The light edge that lifts a foe off the ground: plain daylight on its outline, most on the side turned to the sky. It adds
+ *  light and no hue, so skins keep their colours. ndv: 1 facing the camera .. 0 on the outline; ny: the normal's height */
+export const crowdEdge = (ndv: N, ny: N): N => vec3(0.94, 0.97, 1).mul(pow(saturate(float(1).sub(ndv)), 2.5)).mul(saturate(ny.mul(0.6).add(0.5))).mul(0.42);
 /** close-up models: strength of their neutral edge light (the crowd's coloured faction rim reads as fringes up close) */
 export const hordeCloseRim = uniform(0.09);
 /** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */
@@ -299,6 +302,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
   else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
+  if (!c.closeUp) light = light.add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
   light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));

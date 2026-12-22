@@ -5,7 +5,7 @@ import { ENEMY_TYPES } from '../../src/sim/enemies.ts';
 import { World } from '../../src/sim/world.ts';
 import { planWave, launchWave } from '../../src/sim/waves.ts';
 
-const RECIPES = [
+export const RECIPES = [
   { delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'bounce'], when: 'kill', what: 'chain' },
   { delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'explosive'], when: 'hit', what: 'recast' },
   { delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' },

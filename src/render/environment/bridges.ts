@@ -78,12 +78,12 @@ export function* bridgesJob(L: Layout, S: BiomeStyle, seed: number): Generator<v
         const wdt = Math.min(W - s0, 0.65 + rnd() * 1.3);
         if (rnd() > 0.04) { // a few missing / broken flagstones
           const odd = rnd();
-          const tone = odd < 0.08 ? mixRGB(stoneDark, stone, 0.3) : odd > 0.93 ? mixRGB(trim, stone, 0.3) : mixRGB(stone, trim, rnd() * 0.6);
-          gb.color = sc(tone, 0.42);
+          const tone = odd < 0.08 ? mixRGB(stoneDark, stone, 0.3) : odd > 0.93 ? mixRGB(trim, stone, 0.3) : mixRGB(stone, trim, rnd() * 0.6), worn = scaleRGB(tone, 0.42); // trodden dark like the road, between pale parapets: foes stand out on it
+          gb.color = sc(worn, 0.42);
           const sub = rnd() < 0.3 ? 2 : 1; // some rows split lengthwise into two shorter stones
           for (let k = 0; k < sub; k++) {
             const sl = rl / sub, sc0 = t + sl * (k + 0.5);
-            if (k) gb.color = sc(tone, 0.42);
+            if (k) gb.color = sc(worn, 0.42);
             place(sc0 + (rnd() - 0.5) * 0.05, s0 + wdt / 2, br.deckY(sc0) - 0.03 + (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.07, (rnd() - 0.5) * 0.04);
             gb.box(wdt / 2 - 0.04, 0.07, sl / 2 - 0.04, 0.04, 0.015, rnd);
           }

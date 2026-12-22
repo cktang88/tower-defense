@@ -10,7 +10,7 @@ import { ENEMY_TYPES } from '../../sim/enemies';
 import { InstPool } from './pool';
 import { animSkin } from './anim/skin';
 import { clipRow, type ClipMeta } from './anim/format';
-import { hordeRimK, rotX, rotY } from './material';
+import { crowdEdge, hordeRimK, rotX, rotY } from './material';
 import { crowdLit } from './crowdlight';
 import type { ModelDef } from './models';
 
@@ -120,7 +120,7 @@ export class Impostors {
     const nw = normalize(R.mul(nv.x).add(U.mul(nv.y)).add(F.mul(nv.z)).add(vec3(0, 1e-4, 0)));
     const root = A.rgb.mul(inv), base = root.mul(root).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
     const edge = pow(float(1).sub(saturate(nv.z)), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
-    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim), 1);
+    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y)), 1);
     m.opacityNode = cover.mul(float(1).sub(varying(gone)));
     m.alphaTest = 0.42;
     // real glow goes to the bloom target only from the meshes: at this size it would only shimmer

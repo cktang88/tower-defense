@@ -2,6 +2,7 @@
 // gravity + floor clamp), so the CPU only writes a particle once, when it is born, into a ring buffer, and
 // uploads just the slots written this frame. One draw call per pool.
 // Technique adapted from spell-vfx-pack/src/fx/bursts.js (MIT, (c) 2026 Techartist).
+import { crowd } from '../horde/crowd';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
@@ -240,6 +241,11 @@ export class ParticlePool {
    */
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number,
     grav: number, drag: number, r: number, g: number, b: number, a: number, mode: number, stretch = 0, floorY = -1e4, delay = 0) {
+    // where foes stand the big soft pieces are fewer, smaller and gone sooner: what is left out cannot hide anybody
+    if ((s0 > 0.5 || s1 > 0.5) && life > 0) {
+      const pk = crowd.thin(x, z);
+      if (pk > 0) { if (Math.random() < pk * 0.7) return; const k = 1 - 0.35 * pk; s0 *= k; s1 *= k; life *= 1 - 0.5 * pk; }
+    }
     const share = seen(x, y, z, Math.max(s0, s1) * 0.5 + Math.min(4, (Math.abs(vx) + Math.abs(vy) + Math.abs(vz)) * 0.12));
     if (!share) return;
     const big = Math.max(s0, s1), body = share * Math.min(1, (big * big) / 4);

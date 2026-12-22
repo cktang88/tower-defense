@@ -379,14 +379,17 @@ export class StatusFx {
 
     // ---- burn
     const burn = v.eBurn[i];
-    if (burn > 0) {
+    // in a pack one in three small foes carries the fire for those round it, more where they stand looser
+    const thin = Hh < 4.5 ? crowd.thin(x, z) : 0;
+    if (burn > 0 && hash2(i, 11) >= thin * 0.66) {
       const k = Math.min(1, 0.55 + burn * 0.2);
-      const fw = Math.max(mn, Math.min(1.7, 0.45 + Hh * 0.15)), fh = fw * (2.3 - 0.9 * pk);
+      const fw = Math.max(mn * (1 - 0.35 * thin), Math.min(1.7, 0.45 + Hh * 0.15)), fh = fw * (2.3 - 0.9 * pk);
       const n = full ? Math.max(4, Math.min(18, Math.round(2 + big * 1.8))) : 1;
       for (let f = 0; f < n; f++) {
         // from the feet to the shoulders, the crown last; flames shrink a little as they climb
         const hf = full ? 0.02 + 0.84 * ((f + hash2(i, 50 + f) * 0.8) / n) : 0.45, ks = full ? 1.15 - 0.4 * hf : 1.25;
-        at(10 + f, hf, 1.25);
+        // the small ones burn behind their backs: the fire frames them, their own body hides its root. Big ones all round
+        if (Hh < 4.5) { const a = camA + Math.PI + (hash2(i, 10 + f) - 0.5) * 2.4, rr = body * 1.15; pt[0] = x + Math.sin(a) * rr; pt[1] = y + hf * 0.6 * Hh; pt[2] = z + Math.cos(a) * rr; } else at(10 + f, hf, 1.25);
         this.put(SFX.FLAME, pt[0], pt[1] - fh * 0.15, pt[2], sd(10 + f), fw * ks, fh * ks, k);
         if (full && (f & 1) === 0) this.put(SFX.EMBER, pt[0], pt[1] + fh * 0.4, pt[2], sd(30 + f), 0.1 + Hh * 0.008, Hh * 0.5, k);
       }

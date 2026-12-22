@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
   cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup } from 'three/tsl';
+import { crowd } from '../horde/crowd';
 import { fnoise, noise } from './noise';
 import { seen } from './view';
 import { ss, rim, hem } from './tslutil';
@@ -315,6 +316,7 @@ export class FieldRenderer {
     const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
     for (const q of sites(kept, GROUND.BURN, 1.5, 0.6, 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
       stand(q);
+      if (fract1(q.h * 71.3) < crowd.thin(q.x, q.z) * 0.8) continue; // the ground itself says it burns
       const h2 = fract1(q.h * 37.7), hgt = (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20)) * q.env;
       sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
     }

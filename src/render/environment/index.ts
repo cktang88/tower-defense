@@ -143,7 +143,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   const stoneScan = { id: 'Rock023' as const, size: 1.8, contrast: 0.75 };
   const stoneMat = propMaterial(S, { grain: 1, coverage: 0.35, scan: stoneScan }); // light dusting: full snow caps read as white boxes from above
   const bridges = yield* bridgesJob(L, S, map.seed);
-  const bridgeMat = propMaterial(S, { grain: 1, coverage: 0.8, scan: stoneScan });
+  const bridgeMat = propMaterial(S, { grain: 1, coverage: S.snow > 0 ? 0.12 : 0.8, scan: stoneScan }); // swept of snow like the road
   const damage = applyBridgeDamage(bridgeMat, S);
   layElementsOnDeck(bridgeMat);
   const bridgeMesh = new THREE.Mesh(bridges.geo, bridgeMat);

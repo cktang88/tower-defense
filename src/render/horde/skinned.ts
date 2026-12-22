@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
 import { animSkin, animSkinFar } from './anim/skin';
-import { hordeFragment, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
+import { crowdEdge, hordeFragment, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
 import { crowdLit } from './crowdlight';
 import type { AnimSpec } from './spec';
 
@@ -187,7 +187,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
       const v = normalize((cameraPosition as N).sub(at)), edge = float(1).sub(saturate(abs(dot(n, v)))).toVar() as N;
       // edge light in the kind's colour, a flash when hit, the affix colour on elites; its own glow stays on
       const rim = (color(S.rim) as N).mul(pow(edge, 4).mul(S.rimK * 0.16)).mul(hordeRimK as N).add(vec3(1, 0.86, 0.68).mul(pow(edge, 2).mul(1.3)).mul(iSt.x)).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));
-      lit.assign(mix(crowdLit(base, n).add(rim), vcol, step(0.5, vmat.z)));
+      lit.assign(mix(crowdLit(base, n).add(rim).add(crowdEdge(float(1).sub(edge), n.y)), vcol, step(0.5, vmat.z)));
     } else normalLocal.assign(n);
     return at;
   })();

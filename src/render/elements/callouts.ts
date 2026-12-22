@@ -1,6 +1,7 @@
 // Reaction callouts: every reaction the sim reports plays its own effect where it happened, and now and then carries
 // its name. The names teach, so they come freely the first times and then thin out: LabelGate allows one label on
 // screen at a time, and each reaction waits longer after every showing (3 s, 6 s, 12 s ... up to 45 s).
+import { crowd } from '../horde/crowd';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { FxEvent } from '../../sim/types';
@@ -76,7 +77,8 @@ export class Callouts {
     const M = this.moments, r = () => Math.random() - 0.5;
     switch (name) {
       case 'steam': // a white column rolls up and out
-        for (let i = 0; i < 7; i++) M.add(MARK.PUFF, x + r() * 3.6, g + 0.5 + i * 0.55, z + r() * 3.6, 3.4 + i * 0.35, 3.4 + i * 0.35, 1.2 + i * 0.08, { dx: 0.78, dy: 0.86, dz: 0.95, grow: 1.8, delay: i * 0.05 });
+        // over foes it is three small puffs that are soon gone
+        for (let i = 0, pk = crowd.thin(x, z), n = Math.round(7 - 4 * pk), s = 1 - 0.4 * pk; i < n; i++) M.add(MARK.PUFF, x + r() * 3.6, g + 0.5 + i * 0.55, z + r() * 3.6, (3.4 + i * 0.35) * s, (3.4 + i * 0.35) * s, (1.2 + i * 0.08) * (1 - 0.4 * pk), { dx: 0.78, dy: 0.86, dz: 0.95, grow: 1.8, delay: i * 0.05 });
         return;
       case 'flashfire': // a green rim runs out with fire on its heels
         M.add(MARK.FLARE, x, g, z, 11, 0, 0.6); M.add(MARK.FLARE, x, g + 0.02, z, 6, 0, 0.45, { delay: 0.08 });
