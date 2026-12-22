@@ -15,6 +15,9 @@ const BAR_BAND = 150;
 
 const FONT = "'Alegreya Sans', 'Alegreya Sans', 'Trebuchet MS', system-ui, sans-serif";
 
+/** the element's colour, two thirds of the way to white: orange on flames cannot be read */
+const pale = (hex: string) => `#${[1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16); return Math.round(v + (255 - v) * 0.65).toString(16).padStart(2, '0'); }).join('')}`;
+
 function fmt(n: number): string {
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M';
   if (n >= 1e4) return Math.round(n / 1e3) + 'k';
@@ -55,7 +58,7 @@ export class DamageNumbers {
   private q90 = 10; // running 90th-percentile estimate of hit size
 
   spawn(x: number, y: number, z: number, amount: number, crit: boolean, element: ElementId | null, gold = false) {
-    const css = gold ? '#FFC93C' : element ? LOOK[element].css : '#E8E0D0';
+    const css = gold ? '#FFC93C' : element ? pale(LOOK[element].css) : '#E8E0D0';
     // running p90 of hit sizes (stochastic quantile estimate, multiplicative so it tracks any scale)
     if (!gold) this.q90 *= amount > this.q90 ? 1 + 0.9 * 0.04 : 1 - 0.1 * 0.04;
     if (this.crowded && !gold) return this.add(x, y, z, amount, css);
@@ -127,12 +130,14 @@ export class DamageNumbers {
     // scale text with camera distance a little so zoomed-out battles do not drown in numbers
     const camY = camera.position.y;
     const zoomK = Math.max(0.75, Math.min(1.25, 70 / Math.max(20, camY)));
+    // what is small beside the biggest sum is not worth reading
+    let least = 0; for (const n of this.pool) if (n.active && n.sum) least = Math.max(least, n.amount * 0.08);
     // draw normal first, crits on top
     for (let pass = 0; pass < 2; pass++) {
       for (const n of this.pool) {
         if (!n.active) continue;
         if (pass === 0) { if (n.sum && n.counting > 0) { n.counting -= dt; n.age = 0; } else n.age += dt; n.pop = Math.max(0, n.pop - dt * 6); if (n.age >= n.life) { n.active = false; continue; } }
-        if ((pass === 1) !== (n.crit || n.gold)) continue;
+        if ((pass === 1) !== (n.crit || n.gold) || (n.sum && n.amount < least)) continue;
         const f = n.age / n.life;
         // pop-up arc: fast rise, ease, slight sideways drift
         const rise = (1 - Math.pow(1 - Math.min(1, f * 1.6), 3)) * (n.crit ? 2.4 : 1.6);
