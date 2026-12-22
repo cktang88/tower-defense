@@ -1,6 +1,7 @@
 // Marks over towers that ask for the player's attention: one list, one mark a tower, one colour and shape per meaning.
 // Drawn by render/markers.ts; the interface uses the same meanings and colours.
 import type { Game } from './game';
+import type { Tower } from '../sim/types';
 import { open, specTier } from './stages';
 
 export type Meaning = 'fit' | 'spec' | 'level' | 'keep' | 'eat';
@@ -14,7 +15,8 @@ export const MEANING: Record<Meaning, { colour: number; shape: string }> = {
 };
 export interface Marker { id: number; meaning: Meaning }
 
-export interface MarkerView { /** towers a rune just won would help (the "Fit it now?" offer) */ fits: ReadonlySet<number> | null; hover: number | null; /** something is in hand or covers the field: leave out the quiet marks */ busy: boolean; /** Absorb in hand: only the two towers it is about are marked */ absorb?: { keep: number | null; eat: number | null } | null }
+export interface MarkerView { /** towers a rune just won would help (the "Fit it now?" offer) */ fits: ReadonlySet<number> | null; hover: number | null; /** something is in hand or covers the field: leave out the quiet marks */ busy: boolean; /** Absorb in hand: only the two towers it is about are marked */ absorb?: { keep: number | null; eat: number | null } | null; /** how far a tower stands from the middle of the screen: only the nearest few that can specialise are marked, the wave panel's button has them all */ away?: (t: Tower) => number }
+const SPEC_MARKS = 3;
 /** what is marked now. The strongest meaning wins; the quiet one shows only between waves, or on the tower under the cursor */
 export function towerMarkers(g: Game, v: MarkerView): Marker[] {
   const out: Marker[] = [], calm = g.run.phase === 'build' && !v.busy;
@@ -29,7 +31,10 @@ export function towerMarkers(g: Game, v: MarkerView): Marker[] {
     else if (specTier(g, t) >= 0) out.push({ id: t.id, meaning: 'spec' });
     else if ((calm || v.hover === t.id) && t.level < 10 && open(g, 'upgrade') && g.world.gold >= g.levelCost(t)) out.push({ id: t.id, meaning: 'level' });
   }
-  return out;
+  const ready = v.away ? out.filter((m) => m.meaning === 'spec') : [];
+  if (ready.length <= SPEC_MARKS) return out;
+  const far = new Map(ready.map((m) => [m.id, v.away!(g.world.towerById(m.id)!)])), keep = new Set(ready.sort((a, b) => far.get(a.id)! - far.get(b.id)!).slice(0, SPEC_MARKS));
+  return out.filter((m) => m.meaning !== 'spec' || keep.has(m));
 }
 /** the next tower waiting for a specialisation, after the selected one, round and round */
 export function nextSpec(g: Game, after: number | null): number | null {

@@ -250,6 +250,8 @@ test('marks: the strongest meaning, one a tower, the quiet one only between wave
   v.hover = ids[3]; assert.deepEqual(seen(), ['spec', 'fit', 'level']);
   g.world.gold = 0; assert.deepEqual(seen(), ['spec', 'fit']);
   assert.equal(nextSpec(g, null), ids[0]); assert.equal(nextSpec(g, ids[0]), ids[1]); assert.equal(nextSpec(g, ids[1]), ids[0]);
+  for (const id of ids) { g.world.towerById(id)!.level = 3; g.world.towerById(id)!.specs = []; } g.world.gold = 0;
+  assert.deepEqual(towerMarkers(g, { ...v, fits: null, away: (q) => -q.id }).map((m) => m.id), ids.slice(1), 'only the three nearest the middle of the screen');
   assert.equal(new Set(Object.values(MEANING).map((m) => m.shape)).size, 5);
   assert.deepEqual(towerMarkers(g, { ...v, absorb: { keep: ids[0], eat: ids[2] } }).map((m) => m.meaning), ['keep', 'eat'], 'Absorb in hand: only its two towers');
 });
