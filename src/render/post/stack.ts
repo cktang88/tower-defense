@@ -3,7 +3,7 @@
 //   scene pass (MRT: output, mask{ink, lit}; one sample)
 //     -> Ultra only: GTAO (half res, depth-reconstructed normals) -> denoise (half res)
 //     -> bloom (from a quarter of the resolution down)
-//     -> one pass: shockwaves, zoom and chroma while they last, AO, background recession / actor boost, distance haze, ink
+//     -> one pass: shockwaves and chroma while they last, AO, background recession / actor boost, distance haze, ink
 //        edges, bloom, flash, vignette, ACES, display grade (lift / gamma / gain / S-curve) -> 8 bits
 //     -> FXAA
 //
@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, select,
-  pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ, interleavedGradientNoise, screenCoordinate
+  pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
@@ -125,12 +125,7 @@ export class PostStack {
         st.subAssign(off);
       });
       const c: N = read(color, st).rgb.toVar(), d: N = readDepth(st).toVar(), m: N = read(mask, st).toVar();
-      If(X.zoomAmount.greaterThan(0.002), () => { // a rush towards the blow
-        // at most about 6 pixels far from the blow, a quarter of a goblin; each pixel starts its steps elsewhere, so they blend instead of showing as copies
-        const dir: N = st.sub(X.zoomCenter).mul(min(X.zoomAmount, 0.01)).toVar(), start: N = interleavedGradientNoise(screenCoordinate.xy);
-        for (let i = 1; i < 8; i++) c.addAssign(read(color, st.sub(dir.mul(start.add(i - 1).div(7)))).rgb);
-        c.divAssign(8);
-      });
+      // X.zoomAmount (the library's blur towards a blow) is left out on purpose: it made the whole battle soft on every heavy hit
       If(X.chroma.greaterThan(0.003), () => { // 0.002 is its resting value
         const ca: N = st.sub(0.5).mul(min(X.chroma, 0.003)); // at most about 2 pixels, at the very side
         c.assign(vec3(read(color, st.add(ca)).r, c.g, read(color, st.sub(ca)).b));
