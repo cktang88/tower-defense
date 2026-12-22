@@ -91,8 +91,8 @@ else {
     const F = ui.state.forge!; if (q.get('tab')) { F.tab = q.get('tab') as 'mod'; if (q.get('free')) { F.walk = false; F.reach = 9; } } if (q.get('nums')) F.nums = true;
   }
   if (s === 'draft') { r.wave = 4; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollDraft(3, 4, r.unlocked, r.relics, 0); }
-  if (s === 'draft' && q.has('second')) { const { addSeconds } = await import('../../src/game/run'); r.draft = r.draft!.filter((c) => c.kind === 'part'); addSeconds(r.draft!, 3, 4, 0, r.unlocked, r.unlocked); }
   if (s === 'draft' && q.get('cards')) r.draft = q.get('cards')!.split(',').map((c) => { const [kind, ...id] = c.split(':'); return { kind, id: id.join(':'), amount: 300 } as never; });
+  if (s === 'draft' && q.has('second')) { r.unlocked = new Set(['delivery:bolt', 'delivery:cannon', 'delivery:arc']); (await import('../../src/game/run')).addSeconds(r.draft!, 3, 4, 0, r.unlocked, r.unlocked); } // each card's second rune
   if (s === 'keystone') { r.wave = 5; r.phase = 'build'; r.keystoneFinds = 1; r.keystoneOffer = (q.get('ks') ?? 'splinter,echo,hydralaw').split(','); }
   if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
   if (s === 'inspect' || s === 'homeland') {

@@ -47,8 +47,8 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
         <div class="rw-type">${gloss(esc(c.type), { seen })}</div>
         <div class="rw-gain">${gi('level')}<span>${gloss(numbers(esc(c.gain)), { seen })}</span></div>
         ${c.price ? `<div class="rw-price">${gi('warning')}<span>${gloss(numbers(esc(c.price)), { seen })}</span></div>` : ''}
-        ${c.also ? `<div class="rw-also" data-tip="${esc(c.also.tip)}">And also: ${c.also.ico}<b>${esc(c.also.name)}</b></div>` : ''}
         ${gloss(c.extra ?? '', { seen })}${chips}
+        ${c.also ? `<div class="rw-also" data-tip="${esc(c.also.tip)}">And also: ${c.also.ico}<b>${esc(c.also.name)}</b></div>` : ''}
       </div>
       <div class="rw-rar">${esc(c.rarity ?? TIER_NAME[c.tier])}</div>
       <i class="rw-glare"></i>
