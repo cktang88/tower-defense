@@ -26,14 +26,16 @@ export const PLATE = {
   min: 0.2,
   /** share of its damage the slam deals, and the fall; and what each enemy a body falls on takes, more from a heavier body */
   slam: 0.3, fall: 0.7, crash: 0.5, /** how many it falls on */ under: 2,
+  /** a fall deals more the further the throw goes: all of its damage at so many metres, at least and at most this share */
+  whole: 11, soft: 0.6, hard: 1.8,
   /** wounds a fall leaves (Serrated Edge, Hex) */
   wounds: 3,
   /** Volley and Boomerang: seconds between two plates, and until the second blow */
-  gap: 0.14, again: 1.1, /** Volley: what each of several plates lifts */ small: 0.6,
-  /** Swell: gain a second while it lies ready */
-  swell: 0.12,
+  gap: 0.14, again: 1.6, /** Volley: what each of several plates lifts */ small: 0.6,
+  /** Swell: gain for every second since the last throw */
+  swell: 0.07,
   /** Ramjet: gain in metres and in damage for every point */
-  ram: 0.2, ramHit: 0.22,
+  ram: 0.2, ramHit: 0.15,
   /** Seeker: metres a throw may be turned to where most of them are */
   seek: 4,
   /** Fracture: metres its splinters reach, and share of the blow */
@@ -240,13 +242,12 @@ export class Plates {
     if (Math.floor(w.time * LOOKS) === Math.floor((w.time - dt) * LOOKS)) return 0;
     const plates = this.platesOf(t);
     if (!plates.length || t.cooldown > 0) return 0;
-    t.charge = (t.charge ?? 0) + 1 / LOOKS;
     let on = 0, first = -1;
     for (const p of plates) for (const i of this.on(p)) { on += ENEMY_TYPES[w.eType[i]].mass; if (first < 0) first = i; }
     if (on < PLATE.trip) { t.held = 0; return 0; }
     if (on < PLATE.full && (t.held = (t.held ?? 0) + 1 / LOOKS) < PLATE.wait - 1e-6) return 0;
-    const s = t.stats, h = this.h, swell = s.growing > 1 ? Math.min(s.growing, 1 + PLATE.swell * t.charge) : 1;
-    t.held = 0; t.charge = 0; t.firing = 1; t.lastShot = w.time; t.shotCounter++;
+    const s = t.stats, h = this.h, swell = s.growing > 1 ? Math.min(s.growing, 1 + PLATE.swell * (w.time - (t.lastShot ?? -9))) : 1;
+    t.held = 0; t.firing = 1; t.lastShot = w.time; t.shotCounter++;
     h.shotFired(t, 0); h.cataclysm(t, first, s.damage);
     const hole = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0, dmg = s.damage * (1 + PLATE.ramHit * s.accel) * swell;
     plates.forEach((_, k) => this.snaps.push({ towerId: t.id, plate: k, wait: k * PLATE.gap, dmg, force: swell, hole: hole && k === 0 }));
@@ -294,6 +295,7 @@ export class Plates {
     for (const i of on) { all += Math.min(PLATE.lift, ENEMY_TYPES[w.eType[i]].mass); if (prey < 0 || w.eMaxHp[i] > w.eMaxHp[prey]) prey = i; }
     const pull = Math.max(PLATE.least, Math.min(1, lift / all)) * Math.min(1, force), reach = reachOf(s) * pull;
     let dx = p.dx * reach, dz = p.dz * reach;
+    const fell = Math.max(PLATE.soft, Math.min(PLATE.hard, Math.sqrt(reach / PLATE.whole)));
     const ahead = p.dx * p.tx + p.dz * p.tz;
     if (s.homing > 0 && !flight(w.map, p.x, p.y, p.z, p.dx, p.dz, reach, reach * PLATE.high).gone) { // to where most of them are
       let n = 0, mx = 0, mz = 0;
@@ -327,9 +329,9 @@ export class Plates {
       if (!w.eAlive[i]) continue;
       w.eTossS[i] = was;
       const share = s.beside < 1 && i !== prey ? s.beside : 1, blow = dmg * share;
-      this.from[i] = flew ? t.id : 0; this.blow[i] = blow; this.hops[i] = s.bounce > 0 ? Math.min(2, Math.ceil(s.bounce / 8)) : 0; this.gen[i] = gen;
+      this.from[i] = flew ? t.id : 0; this.blow[i] = blow * fell; this.hops[i] = s.bounce > 0 ? Math.min(2, Math.ceil(s.bounce / 8)) : 0; this.gen[i] = gen;
       w.hurt(i, blow * PLATE.slam, t.recipe.element, t.id, false, gen);
-      if (!flew && w.eAlive[i]) this.fallen(i, t, blow, gen); // it kept its feet: the blow is all it gets
+      if (!flew && w.eAlive[i]) this.fallen(i, t, blow * fell, gen); // it kept its feet: the blow is all it gets
     }
   }
   private drops(p: Plate, x: number, y: number, z: number): boolean { return floorAt(this.w.map, x, z, y + 1) < Math.min(p.y, y) - 3; }

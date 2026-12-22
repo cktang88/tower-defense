@@ -62,6 +62,16 @@ test('the Boulder Cradle: a crowd weapon like the Siege Orb, and next to nothing
   }
 });
 
+test('the Spring Plate: a helper for a crowd, weaker by itself than a Siege Orb, and next to nothing on one tough enemy whatever runes it carries', () => {
+  const bare = (d: DeliveryId, secs: number) => perGold({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 }, 'swarm', secs);
+  const orb = bare('cannon', 18), plate = bare('spring', 28), lens = perGold(LENS, 'boss', 15);
+  assert.ok(plate > 0.1 * orb && plate < 0.8 * orb, `${plate.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
+  for (const mods of [['return', 'longshot', 'serrated'], ['giant', 'growing', 'return'], ['multishot', 'serrated', 'hex']] as ModId[][]) for (const spec of ['longlever', 'sharpshooter']) {
+    const v = perGold(B('spring', 'arcane', mods, [spec]), 'boss', 28);
+    assert.ok(v > 0 && v < 0.12 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+  }
+});
+
 test('the Harpoon Gun: near a Focus Lens on one enemy (it hits from twice as far), next to nothing in a crowd', () => {
   const gun = B('harpoon', 'arcane', ['longshot', 'longshot'], ['sharpshooter']);
   const boss = perGold(gun, 'boss', 25), lens = perGold(LENS, 'boss', 15), swarm = perGold(gun, 'swarm', 12);
