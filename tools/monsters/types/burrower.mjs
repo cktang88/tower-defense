@@ -14,6 +14,13 @@ export default function burrower() {
     clav: [0.08, 0.62, 0.36], shoulder: [0.2, 0.66, 0.38], elbow: [0.42, 0.7, 0.42], wrist: [0.44, 0.74, 0.72],
     hip: [0.16, 0.5, 0.05], knee: [0.44, 0.78, 0.06], ankle: [0.66, 0.03, 0.08], ball: [0.69, 0.0, 0.1],
   };
+  // six real legs (hip and knee each), driven by the bake as an alternating tripod (config key `hexapod`)
+  const LEG = {
+    f: { hip: [0.17, 0.55, 0.32], knee: [0.42, 0.8, 0.5], ankle: [0.58, 0.18, 0.68], tip: [0.6, 0.0, 0.72], on: 'pelvis' },
+    m: { hip: L.hip, knee: L.knee, ankle: lerp3(L.knee, L.ankle, 0.82), tip: L.ball, on: 'pelvis' },
+    r: { hip: [0.16, 0.5, -0.2], knee: [0.42, 0.76, -0.36], ankle: [0.58, 0.16, -0.55], tip: [0.6, 0.0, -0.6], on: 'pelvis' },
+  };
+  L.extra = ['f', 'm', 'r'].flatMap((k) => [['l', 1], ['r', -1]].flatMap(([sd, s]) => [{ name: `leg_${k}_${sd}`, parent: LEG[k].on, pos: mx(LEG[k].hip, s) }, { name: `shin_${k}_${sd}`, parent: `leg_${k}_${sd}`, pos: mx(LEG[k].knee, s) }]));
   const rig = humanoid(L);
   // sand-ochre chitin like an antlion or desert scorpion: dark underside, dark band at each plate edge, pale crowns
   const chitin = mat(0x8fa4bc, { id: 'chitin',
@@ -51,7 +58,7 @@ export default function burrower() {
   body.add(P.box([0, 0.62, -0.05], [0.12, 0.1, 0.01], eul(0.3, 0, 0), 0.006, { bone: 'pelvis', mat: rag, disp: DISP.folds(0.004, 40), dispAmp: 0.004 })); // team rag tied on
 
   // ---- six legs (three segments each: femur up to a high knee, tibia down, tarsus claw)
-  const legs = new Part('legs', { smooth: 20, share1: 1.7, fat1: 0.014 });
+  const legs = new Part('legs', { smooth: 6, share1: 1.7, fat1: 0.014 });
   const legGeo = (root, knee, ankle, tip, bones) => {
     const mid = lerp3(knee, ankle, 0.5);
     return [
@@ -68,13 +75,7 @@ export default function burrower() {
       P.cap(ankle, tip, 0.014, 0.003, { bone: bones[2], mat: bladeM, k: 0.004 }), // tarsal claw
     ];
   };
-  legs.pair((s, sd) => {
-    const o = s > 0 ? 'r' : 'l'; // the opposite side's bones drive the front and rear legs
-    const mid = legGeo(mx(L.hip, s), mx(L.knee, s), mx(lerp3(L.knee, L.ankle, 0.82), s), mx(L.ball, s), [`thigh_${sd}`, `calf_${sd}`, `foot_${sd}`]);
-    const front = legGeo(mx([0.17, 0.55, 0.32], s), mx([0.42, 0.8, 0.5], s), mx([0.58, 0.18, 0.68], s), mx([0.6, 0.0, 0.72], s), [`thigh_${o}`, `calf_${o}`, `foot_${o}`]);
-    const rear = legGeo(mx([0.16, 0.5, -0.2], s), mx([0.42, 0.76, -0.36], s), mx([0.58, 0.16, -0.55], s), mx([0.6, 0.0, -0.6], s), [`thigh_${o}`, `calf_${o}`, `foot_${o}`]);
-    return [...mid, ...front, ...rear];
-  });
+  legs.pair((s, sd) => ['f', 'm', 'r'].flatMap((k) => legGeo(mx(LEG[k].hip, s), mx(LEG[k].knee, s), mx(LEG[k].ankle, s), mx(LEG[k].tip, s), [`leg_${k}_${sd}`, `shin_${k}_${sd}`, `shin_${k}_${sd}`])));
   // ---- scythes on the arms: coxa + femur out to the elbow, forearm forward, long curved blade
   const scythes = new Part('scythes', { smooth: 10, share: 0.8 });
   scythes.pair((s, sd) => {
@@ -109,6 +110,6 @@ export default function burrower() {
     hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
     refHeight: 0.9118, // the body's scale: the raised blades must not shrink it
     lod0: 5000, lod1: 860, gradLo: 0.55, gradTop: 0.9,
-    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0, skitter: 0.55 } },
+    anim: { walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', kMax: 1.2, crouch: 0, hexapod: true } },
   };
 }

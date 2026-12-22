@@ -228,6 +228,15 @@ function bakeLoco(kind, role, cfg, T) {
         const dz = Math.max(-1, Math.min(1, (goals[sd][i].z - hp.z) / (stride * 0.5)));
         addWorldRot(T, L, sd === 'L' ? T.idx.thighL : T.idx.thighR, new Quaternion().setFromAxisAngle(Y, (sd === 'L' ? -1 : 1) * cfg.skitter * dz));
       }
+      // cfg.hexapod: six-legged bodies walk on their own leg_{f,m,r}_{l,r} / shin_* joints in an alternating tripod: each tip
+      // sweeps back at ground speed while planted (60 % of the cycle), then lifts, folds at the knee and reaches forward
+      if (cfg.hexapod) for (const [k, ph] of [['f', 0], ['m', 0.5], ['r', 0]]) for (const [sd, sg] of [['l', 1], ['r', -1]]) {
+        const hip = T.names.indexOf(`leg_${k}_${sd}`), shin = T.names.indexOf(`shin_${k}_${sd}`), u = (i / N + ph + (sg < 0 ? 0.5 : 0)) % 1, duty = 0.6;
+        const amp = Math.min(0.7, Math.asin(Math.min(0.9, (stride * duty) / 2 / (0.5 * H)))); // tips stand about half a body height out from the hip
+        const v = (u - duty) / (1 - duty), sweep = u < duty ? 1 - (2 * u) / duty : -Math.cos(Math.PI * v), up = u < duty ? 0 : Math.sin(Math.PI * v);
+        addWorldRot(T, L, hip, new Quaternion().setFromAxisAngle(Y, -sg * amp * sweep).multiply(new Quaternion().setFromAxisAngle(Zv, sg * 0.3 * up)));
+        addWorldRot(T, L, shin, new Quaternion().setFromAxisAngle(Zv, sg * 0.28 * up));
+      }
       ankles.push([wf.p[iFL].x / H, wf.p[iFL].y / H, wf.p[iFL].z / H, wf.p[iFR].x / H, wf.p[iFR].y / H, wf.p[iFR].z / H]);
     }
     W = frames.map((L) => T.fk(L));
