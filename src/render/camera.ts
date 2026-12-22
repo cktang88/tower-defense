@@ -1,11 +1,18 @@
 // The game camera: a look-at point on the ground, a turn, a tilt and a distance. Everything eases over real time with
-// exact exponentials, so 30, 60 and 144 fps show the same move, and nothing here jumps: walls and ridges push the camera
-// through eased, continuous amounts.
+// exact exponentials, so 30, 60 and 144 fps show the same move, and nothing here jumps.
+// The turn and the tilt belong to the player: nothing in this file changes them. When the camera itself would be inside a
+// hill or the fortress it slides in along its own line of sight, and slides back out when there is room. A ridge that only
+// blocks the view is left alone.
 import * as THREE from 'three/webgpu';
 import { FORTRESS, MAP_HALF } from '../sim/map';
 
 /** share of the way covered in dt seconds at `rate` per second */
 const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
+/** tilt the player may choose: level with the monsters up to straight down */
+export const TILT = { min: 0.06, max: 1.5 } as const;
+export const ZOOM = { min: 10, max: 200 } as const;
+/** closest the camera is pushed towards what it looks at */
+const NEAREST = 8;
 /** how fast a held key gets up to speed and stops again (per second) */
 const KEY_RATE = 14;
 
@@ -41,47 +48,36 @@ export class CameraRig {
   yOff = 0;
   /** ground point that stays put on screen while zooming in (the one under the cursor when the wheel turned) */
   private anchor: { x: number; z: number } | null = null;
+  private look = new THREE.Vector3();
   private vx = 0; private vz = 0; private vyaw = 0;
-  private rise = new Follow(); private lift = new Follow(); private push = new Follow(); private t = 0;
+  private vtilt = 0; private rise = new Follow(); private pull = new Follow(); private t = 0;
   constructor(public cam: THREE.PerspectiveCamera) {}
 
   /** one wheel notch or button press: factor < 1 zooms in, towards `at` when given */
   zoom(factor: number, at: { x: number; z: number } | null = null): void {
-    this.wantDist = THREE.MathUtils.clamp(this.wantDist * factor, 24, 200);
+    this.wantDist = THREE.MathUtils.clamp(this.wantDist * factor, ZOOM.min, ZOOM.max);
     this.anchor = factor < 1 && at ? { x: at.x, z: at.z } : null;
   }
 
-  /** no ridge or tower of the fortress between target and camera at this pitch */
-  private clearance(p: number): boolean {
-    const g = this.ground!, sp = Math.sin(p) * this.dist, ch = Math.cos(p) * this.dist, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-    for (let k = 1; k <= 16; k++) {
-      const f = k / 16, x = this.target.x + sy * ch * f, z = this.target.z + cy * ch * f, y = this.target.y + sp * f;
-      if (g(x, z) + 4 > y) return false;
-      // the fortress keep and spires rise ~30 m: never look through them
-      if (y < FORTRESS.h + 32 && (x - FORTRESS.x) ** 2 + (z - FORTRESS.z) ** 2 < (FORTRESS.r + 6) ** 2) return false;
-    }
-    return true;
-  }
-  /** extra pitch needed for a clear view, to a thousandth: a coarse step here showed as a shiver */
-  private needLift(): number {
-    const top = Math.max(0, 1.45 - this.pitch);
-    if (this.clearance(Math.min(1.45, this.pitch))) return 0;
-    let a = 0, b = 0;
-    while (b < top && !this.clearance(Math.min(1.45, this.pitch + b))) { a = b; b += 0.1; }
-    for (let k = 0; k < 7; k++) { const m = (a + b) / 2; if (this.clearance(Math.min(1.45, this.pitch + m))) b = m; else a = m; }
-    return Math.min(b, top);
-  }
-  /**
-   * Lowest the camera may be at this spot: above the ground here, and on the way up to whatever stands within 24 m (cliffs
-   * are vertical, so looking only straight down would throw the camera up in one frame).
-   */
+  /** the lowest the camera may be here: above the ground, and a little above whatever stands close by, so a cliff is met gently */
   private floorAt(x: number, z: number): number {
     const g = this.ground!;
     let y = g(x, z);
-    for (let r = 6; r <= 24; r += 6) for (let k = 0; k < 8; k++) { const h = g(x + COS8[k] * r, z + SIN8[k] * r) - (r - 3) * 0.7; if (h > y) y = h; }
-    y += 7;
-    const fd = Math.sqrt((x - FORTRESS.x) ** 2 + (z - FORTRESS.z) ** 2), k = THREE.MathUtils.smoothstep(FORTRESS.r + 48 - fd, 0, 40);
-    return k > 0 ? Math.max(y, y + (FORTRESS.h + 36 - y) * k) : y;
+    for (let r = 3; r <= 12; r += 3) for (let k = 0; k < 8; k++) { const h = g(x + COS8[k] * r, z + SIN8[k] * r) - r * 1.3; if (h > y) y = h; }
+    y += 3;
+    // the fortress is a cone here: 36 m at the walls, down to nothing 20 m further out
+    const fd = Math.sqrt((x - FORTRESS.x) ** 2 + (z - FORTRESS.z) ** 2);
+    return Math.max(y, g(FORTRESS.x, FORTRESS.z) + (FORTRESS.h + 30) * Math.min(1, (FORTRESS.r + 21 - fd) / 20));
+  }
+  /** how far back the camera can stand on this line of sight, up to the distance the player chose */
+  private room(sp: number, ch: number, sy: number, cy: number): number {
+    const T = this.target, open = (d: number): boolean => T.y + sp * d >= this.floorAt(T.x + sy * ch * d, T.z + cy * ch * d);
+    if (open(this.dist)) return this.dist;
+    let b = this.dist, a = b;
+    while (a > NEAREST && !open(a)) { b = a; a -= 3; }
+    if (a <= NEAREST) return this.dist; // no room at all on this line (hard against a wall): rise instead
+    for (let k = 0; k < 7; k++) { const m = (a + b) / 2; if (open(m)) a = m; else b = m; }
+    return a;
   }
 
   update(dt: number): void {
@@ -102,6 +98,8 @@ export class CameraRig {
     const turn = ((K.has('q') ? 1 : 0) - (K.has('e') ? 1 : 0)) * 1.6;
     if (turn) this.yawGoal = null;
     this.yaw += turn * dt + (this.vyaw - turn) * s; this.vyaw += (turn - this.vyaw) * e;
+    const tilt = ((K.has('pageup') ? 1 : 0) - (K.has('pagedown') ? 1 : 0)) * 0.9;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + tilt * dt + (this.vtilt - tilt) * s, TILT.min, TILT.max); this.vtilt += (tilt - this.vtilt) * e;
     if (this.yawGoal !== null) {
       const d = this.yawGoal - this.yaw;
       this.yaw += d * ease(7, dt);
@@ -127,17 +125,19 @@ export class CameraRig {
     if (this.ground) {
       this.rise.x = T.y;
       T.y = this.rise.to(Math.max(-4, this.ground(T.x, T.z)) + this.yOff, 6, dt);
-      const need = this.needLift();
-      this.lift.to(need, need > this.lift.x ? 8 : 2.5, dt);
     }
-    const p = Math.min(1.45, this.pitch + Math.max(0, this.lift.x)), ch = Math.cos(p) * this.dist, C = this.cam.position;
-    C.set(T.x + Math.sin(this.yaw) * ch, T.y + Math.sin(p) * this.dist, T.z + Math.cos(this.yaw) * ch);
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp1 = Math.sin(this.pitch), ch1 = Math.cos(this.pitch), C = this.cam.position;
+    let d = this.dist;
     if (this.ground) {
-      // never slice into a ridge or the fortress: floorAt() sees them coming, so there is time to rise
-      const want = Math.max(0, this.floorAt(C.x, C.z) - C.y);
-      C.y += Math.max(0, this.push.to(want, want > this.push.x ? 14 : 4, dt));
+      const pull = this.dist - this.room(sp1, ch1, sy, cy);
+      d -= THREE.MathUtils.clamp(this.pull.to(pull, pull > this.pull.x ? 16 : 5, dt), 0, this.dist - Math.min(this.dist, NEAREST));
     }
-    this.cam.lookAt(T);
+    // near the ground, look at a monster's chest and not at its feet
+    const eye = 1.6 * (1 - THREE.MathUtils.smoothstep(this.pitch, 0.15, 0.6));
+    C.set(T.x + sy * ch1 * d, T.y + eye + sp1 * d, T.z + cy * ch1 * d);
+    if (this.ground) { const low = this.floorAt(C.x, C.z) - 0.4; if (C.y < low) C.y = low; } // only while the slide above catches up, or against a wall
+    this.look.set(T.x, T.y + eye, T.z);
+    this.cam.lookAt(this.look);
     if (this.shake > 0.001) {
       // a rumble, not noise: the same at any frame rate
       const a = this.shake * 0.3, t = this.t;

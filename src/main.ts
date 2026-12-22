@@ -33,7 +33,7 @@ import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
-import { CameraRig } from './render/camera';
+import { CameraRig, TILT } from './render/camera';
 import { newerBuild, reloadTo } from './build';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
@@ -396,7 +396,7 @@ export class App {
       }
       if (d.moved && d.route !== null) return; // drawing a route: the ground stays put
       // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
-      if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, 0.55, 1.4); }
+      if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, TILT.min, TILT.max); }
       if (d.moved && (d.button === 1 || d.button === 0)) {
         this.rig.glide = null; this.rig.panned = true;
         const s = this.rig.dist * 1.25 / innerHeight;
@@ -747,9 +747,11 @@ export class App {
   buildCamControls() {
     const el = document.createElement('div');
     el.id = 'camctl';
-    el.innerHTML = `<span class="hint">Right-drag or Q/E: rotate · Wheel: zoom · Drag: pan</span>`
+    el.innerHTML = `<span class="hint">Right-drag: turn and tilt · Wheel: zoom · Drag: move</span>`
       + `<button class="tog" data-cam="left" title="Rotate left (Q)">⟲</button>`
       + `<button class="tog" data-cam="right" title="Rotate right (E)">⟳</button>`
+      + `<button class="tog" data-cam="level" title="Look along the ground (Page Down)">◣</button>`
+      + `<button class="tog" data-cam="above" title="Look from above (Page Up)">▣</button>`
       + `<button class="tog" data-cam="in" title="Zoom in (wheel)">+</button>`
       + `<button class="tog" data-cam="out" title="Zoom out (wheel)">−</button>`
       + `<button class="tog" data-cam="reset" title="Reset view">⌂</button>`;
@@ -766,6 +768,8 @@ export class App {
       switch (b.dataset.cam) {
         case 'left': r.yawGoal = base + step; break;
         case 'right': r.yawGoal = base - step; break;
+        case 'level': r.pitch = Math.max(TILT.min, r.pitch - 0.3); break;
+        case 'above': r.pitch = Math.min(TILT.max, r.pitch + 0.3); break;
         case 'in': r.zoom(0.8); break;
         case 'out': r.zoom(1.25); break;
         case 'reset': r.yawGoal = Math.round(r.yaw / (2 * Math.PI)) * 2 * Math.PI; r.pitch = 0.98; r.wantDist = 85; break;

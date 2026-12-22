@@ -44,3 +44,24 @@ test('zooming in keeps the point under the cursor in place', () => {
   for (let k = 0; k < 90; k++) { r.update(1 / 60); const b = s(); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.02); }
   assert.ok(Math.abs(r.dist - 46.5) < 0.1);
 });
+
+test('the camera keeps the angle the player chose, at every zoom, and never moves by itself', () => {
+  for (const seed of [3, 5, 9]) for (const dist of [10, 24, 62, 120]) for (const pitch of [0.06, 0.3, 0.7, 1.2]) {
+    const r = rig(seed); r.dist = r.wantDist = dist; r.pitch = pitch; r.yaw = 0.7;
+    for (let k = 0; k < 240; k++) r.update(1 / 60);
+    assert.ok(r.pitch === pitch && r.yaw === 0.7, 'turn and tilt belong to the player');
+    const was = r.cam.position.clone(), dir = new THREE.Vector3(); r.cam.getWorldDirection(dir);
+    for (let k = 0; k < 60; k++) r.update(1 / 60);
+    assert.ok(was.distanceTo(r.cam.position) < 0.02, `drifts ${was.distanceTo(r.cam.position).toFixed(3)} m at zoom ${dist}, tilt ${pitch}`);
+  }
+});
+
+test('on open ground the picture has exactly the tilt that was asked for, down to level', () => {
+  const r = rig(); r.ground = () => 0;
+  for (const dist of [10, 24, 62]) for (const pitch of [0.35, 0.6, 1]) {
+    r.target.set(40, 0, 40); r.dist = r.wantDist = dist; r.pitch = pitch;
+    for (let k = 0; k < 200; k++) r.update(1 / 60);
+    const dir = new THREE.Vector3(); r.cam.getWorldDirection(dir);
+    assert.ok(Math.abs(Math.asin(-dir.y) - pitch) < 0.01, `asked ${pitch}, got ${Math.asin(-dir.y).toFixed(2)} at zoom ${dist}`);
+  }
+});
