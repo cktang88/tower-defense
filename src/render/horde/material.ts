@@ -326,7 +326,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
 
   if (S.ghost) {
     mat.transparent = true;
-    mat.depthWrite = false;
+    mat.depthWrite = !!c.closeUp; // one ghost alone in the portrait: its own cloth and bone must hide each other
     // on snow the see-through hem shows white ground: thicken the shroud there so the dark read holds
     const lo = mix(float(0.25), float(0.97), saturate(float(1).sub(hordeValue as N)).mul(far));
     mat.opacityNode = mix(lo, mix(float(0.92), float(1), saturate(float(1).sub(hordeValue as N)).mul(far)), smoothstep(0.0, H * 0.55, lp.y)).mul(float(1).sub(dissolve));
