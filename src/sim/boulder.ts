@@ -31,6 +31,8 @@ export const ROLL = {
   crew: 6, patience: 2.4,
   /** the least and the most its speed can make of a blow */
   soft: 0.35, hard: 2.6,
+  /** share of the blow that juggernauts and bosses take: it is a weapon for crowds */
+  giants: 0.85,
   /** wounds one blow leaves on who lives through it (Serrated Edge, Hex) */
   wounds: 4,
   /** the break-up: share of the blow */
@@ -51,10 +53,12 @@ export const ROLL = {
   bank: 1.3, spring: 0.62, hollow: 5,
   /** its fall, and what a hard landing gives back; higher than `hop` above the road it passes over them */
   fall: 28, bounce: 0.34, hop: 1.4,
-  /** speed it keeps when a palisade throws it back (once; the second time it breaks) */
-  rebound: 0.6, /** Ricochet: the least it leaves a big one with */ kick: 12,
+  /** share of its health a barricade of yours loses when a boulder goes through it, and the speed the boulder keeps */
+  ram: 0.1, rammed: 0.85, /** Ricochet: the least it leaves a big one with */ kick: 12,
+  /** Ricochet: metres between two leaps, how hard it takes off (still low enough to run enemies over), and the share of its blow each landing deals round it, within so many metres */
+  skip: 7, hopUp: 6.5, land: 0.4, shake: 4,
   /** Fracture: share of the blow, of the weight and of the size each piece has, how fast it leaves at least, and the leap over whoever broke the stone */
-  piece: 0.5, light: 0.5, chip: 0.62, spring3: 11, leap: 8.5,
+  piece: 0.7, /** bodies after which it falls apart by itself, and after which a hole opens in the thick of them (Singularity) */ crack: 12, thick: 7, light: 0.5, chip: 0.62, spring3: 11, leap: 8.5,
 } as const;
 
 /** one way a stone can take from a spot: along route `path` from arc length s in direction dir (1 to the gate, -1 up against the horde) */
@@ -136,7 +140,7 @@ export interface Stone {
   /** metres off the middle of the road, and its radius */
   u: number; r: number; r0: number;
   /** its speed across the road, and metres it is off the ground (over a crest, off a hard landing) */
-  uv: number; lift: number; /** palisades that threw it back */ walls: number;
+  uv: number; lift: number; /** the barricade it went through last */ rammed?: number;
   v: number; x: number; y: number; z: number;
   /** the way it moves (how it turns while it rolls is the renderer's business: fx/boulder.ts) */
   yaw: number;
@@ -151,7 +155,7 @@ export interface Stone {
   through: number; bounce: number; back: boolean; homing: boolean;
   /** which of a release it is; Longshot: the toughest enemy so far, by its health when met */
   nth: number; prey: number;
-  marked: number; crunchT: number; bodies: number; hole: boolean; split: number;
+  marked: number; crunchT: number; bodies: number; /** Ricochet: where it leapt last, and whether it is in such a leap */ leapt?: number; high?: boolean; hole: boolean; split: number;
 }
 
 /** what the stones need of the World that is nobody else's business */
@@ -159,9 +163,9 @@ interface Host {
   /** Longshot (RUNES.longshot): the share of the next hit that lands */ share: number;
   cover: number;
   rnd: () => number;
-  eArcN: Uint8Array;
+  eArcN: Uint8Array; eTimer: Float32Array;
   afflict(i: number, t: Tower, hit: number): void;
-  takeQuery(): number[]; dropQuery(): void; nearAt(x: number, y: number, z: number, r: number): number[];
+  takeQuery(): number[]; dropQuery(): void; nearAt(x: number, y: number, z: number, r: number, buried?: boolean): number[];
   applyStatus(i: number, el: ElementId, dmg: number, by: number, power?: number): void;
   isElite(i: number): boolean;
   paintGround(x: number, y: number, z: number, r: number, el: ElementId, dmg: number, owner: number): void;
@@ -199,15 +203,14 @@ export class Boulders {
     t.way = l[(l.indexOf(c) + 1) % l.length].key;
     return true;
   }
-  /** a wall across the road there, or no road at all */
+  /** no road there: its bridge is down */
   private ends(p: Path, s: number): boolean {
     pathPoint(p, s, P);
-    if (!p.lvl[pathSeg(p, s)] && this.w.groundH(P.x, P.z) < CHASM_FLOOR + 8) return true;
-    return this.walled(P.x, roadY(p, s), P.z, 1);
+    return !p.lvl[pathSeg(p, s)] && this.w.groundH(P.x, P.z) < CHASM_FLOOR + 8;
   }
-  private walled(x: number, y: number, z: number, r: number): boolean {
-    for (const b of this.w.barricades) if (Math.abs(b.y - y) < LEVEL_GAP && Math.abs((x - b.x) * Math.sin(b.yaw) + (z - b.z) * Math.cos(b.yaw)) < r && hypot2(x - b.x, z - b.z) < 5.5) return true;
-    return false;
+  /** the barricade it touches there */
+  private wall(x: number, y: number, z: number, r: number) {
+    return this.w.barricades.find((b) => Math.abs(b.y - y) < LEVEL_GAP && Math.abs((x - b.x) * Math.sin(b.yaw) + (z - b.z) * Math.cos(b.yaw)) < r && hypot2(x - b.x, z - b.z) < 5.5);
   }
 
   /** a cradle at work: once its next stone is ready it lets it go when enough of them are on its way, or somebody has been there long enough */
@@ -222,7 +225,7 @@ export class Boulders {
     let n = 0, first = -1;
     for (let d = 3; d <= far; d += 5) {
       pathPoint(p, c.s + c.dir * d, P);
-      for (const i of w.nearAt(P.x, roadY(p, c.s + c.dir * d) + 1, P.z, 3)) if (!w.aloft(i) && !w.eBuried[i]) { n++; if (first < 0) first = i; }
+      for (const i of w.nearAt(P.x, roadY(p, c.s + c.dir * d) + 1, P.z, 3, true)) if (!w.aloft(i)) { n++; if (first < 0) first = i; }
       if (n >= ROLL.crew) break;
     }
     if (!n) { t.held = 0; return false; }
@@ -241,13 +244,13 @@ export class Boulders {
     for (let k = 0; k < n; k++) {
       const st = this.make(t, c.path, c.s, c.dir, s.damage, 0);
       st.nth = Math.min(k, s.projectiles - 1); st.wait = k * ROLL.gap; if (n > 1) st.r = st.r0 *= 0.85;
-      st.hole = k === 0 && s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
+      st.hole = k === 0 && s.vortexEvery > 0 && t.shotCounter % Math.max(1, Math.round(s.vortexEvery / 2)) === 0;
     }
   }
   private make(t: Tower, path: number, s0: number, dir: 1 | -1, dmg: number, gen: number): Stone {
     const s = t.stats, r = ROLL.size * Math.sqrt(s.size / DELIVERIES.boulder.size), id = this.next++;
     const st: Stone = {
-      id, mark: id, towerId: t.id, path, s: s0, dir, u: 0, uv: 0, lift: 0, walls: 0, r, r0: r, v: s.speed, x: t.x, y: t.y + ROLL.lip, z: t.z, yaw: 0, state: 0, wait: 0, t: 0,
+      id, mark: id, towerId: t.id, path, s: s0, dir, u: 0, uv: 0, lift: 0, r, r0: r, v: s.speed, x: t.x, y: t.y + ROLL.lip, z: t.z, yaw: 0, state: 0, wait: 0, t: 0,
       sx: t.x, sy: t.y + ROLL.lip, sz: t.z, s0, vy: 0, age: 0, gen, went: 0, dmg, weight: ROLL.weight * s.weight * (1 + 0.25 * s.pierce),
       element: t.recipe.element, element2: t.recipe.element2, through: s.through, bounce: Math.ceil(s.bounce / 3), back: s.returns, homing: s.homing > 0,
       nth: 0, prey: 0, marked: 0, crunchT: 0, bodies: 0, hole: false, split: s.split > 0 ? s.splitDepth : 0,
@@ -318,6 +321,8 @@ export class Boulders {
     if (foot <= g1) {
       const slam = along - st.vy; foot = g1; st.vy = along;
       if (slam > 2.5) { st.vy += slam * ROLL.bounce; if (slam > 4) this.say('thud', st); }
+      if (st.high) { st.high = false; w.explode(st.x, st.y, st.z, ROLL.shake, st.dmg * ROLL.land * Math.ceil(s.bounce / 3), st.element, t.id, st.gen + 1, 0, false); }
+      if (s.bounce > 0 && st.went - (st.leapt ?? 0) >= ROLL.skip) { st.leapt = st.went; st.high = true; st.vy = along + ROLL.hopUp; }
     }
     st.lift = foot - g1;
     // across: a bend throws it outwards, the hollow road draws it in, the banks throw it back; a Seeker rolls at them from side to side
@@ -362,30 +367,31 @@ export class Boulders {
     if (st.lift < ROLL.hop && this.strike(st, t, big)) return;
     if (st.id < 0) return;
     const home = st.back && st.gen > 0 && (st.dir > 0 ? st.s >= st.s0 : st.s <= st.s0);
-    if (this.walled(st.x, st.y, st.z, st.r) && (st.walls === 0 || st.went > 3)) {
-      if (st.walls++ || st.v < 4 || st.gen > 1) this.shatter(st, t); else { this.say('bump', st); this.reverse(st, ROLL.rebound); st.uv += st.u > 0 ? -2 : 2; st.vy += 3; }
-    }
-    else if (home) this.shed(st, 'spent');
+    // through your own barricade: it costs the wall some health and the boulder some speed, and planks and dust fly
+    const b = this.wall(st.x, st.y, st.z, st.r);
+    if (b && b.id !== st.rammed) { st.rammed = b.id; b.hp -= b.maxHp * ROLL.ram; b.hitT = 0.4; st.v *= ROLL.rammed; st.vy += 3; this.say('bump', st); }
+    if (home) this.shed(st, 'spent');
     else if (st.v < ROLL.spent || st.went > ROLL.worn || over(p, st.s, st.dir)) { if (!this.turn(st)) this.over(st, t); }
   }
 
   /** everything it touches this tick; true when it broke */
   private strike(st: Stone, t: Tower, big: number): boolean {
     const w = this.w, h = this.h, s = t.stats, by = w.led.row(t.id);
-    w.nearAt(st.x, st.y, st.z, st.r);
+    w.nearAt(st.x, st.y, st.z, st.r, true);
     const hits = h.takeQuery(), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
     const rest = (s as { beside?: number }).beside ?? 1;
     let crushed = 0, arcs = 0, broke = false;
     for (const i of hits) {
-      if (this.mark[i] === st.mark || !w.eAlive[i] || w.aloft(i) || w.eBuried[i] || (w.eAir[i] && w.eY[i] > st.y)) continue;
+      if (this.mark[i] === st.mark || !w.eAlive[i] || w.aloft(i) || (w.eAir[i] && w.eY[i] > st.y)) continue;
       this.mark[i] = st.mark;
+      if (w.eBuried[i]) { w.eBuried[i] = 0; h.eTimer[i] = 2.2; } // so much weight reaches down to a burrower and squeezes it out
       const def = ENEMY_TYPES[w.eType[i]], heavy = def.mass >= 6, dx = w.eX[i] - st.x, dz = w.eZ[i] - st.z, side = dx * fz - dz * fx;
       const crit = h.rnd() < s.crit + (s.eliteCrit > 0 && h.isElite(i) ? s.eliteCrit : 0);
       const pace = Math.max(ROLL.soft, Math.min(ROLL.hard, st.v / 9)) * big;
       // Longshot: the toughest one it has met takes the blow, the others a share
       let share = 1;
       if (rest < 1) { if (st.nth === 0 && w.eMaxHp[i] > st.prey) st.prey = w.eMaxHp[i]; else share = rest; }
-      const blow = st.dmg * pace * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i];
+      const blow = st.dmg * pace * (def.mass >= 8 ? ROLL.giants : 1) * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i];
       w.eLastTower[i] = t.id;
       if (st.element === 'arcane') h.eArcN[i] = 99; // one blow of a stone is all it takes
       const back = w.eRewound[i];
@@ -411,11 +417,13 @@ export class Boulders {
       if (st.id < 0) break;
     }
     h.dropQuery();
+    if (st.hole && st.bodies >= ROLL.thick && st.id > 0) { st.hole = false; w.singularity(st.x, st.y + 1, st.z, 5.5, 3, st.dmg * 0.35, t.id); }
+    if (!broke && st.split > 0 && st.bodies >= ROLL.crack && st.id > 0) { this.shatter(st, t); broke = true; }
     if (crushed && w.time >= st.crunchT) { st.crunchT = w.time + 0.09; this.say('crunch', st, crushed); }
     return broke;
   }
   /** rolls back the way it came, and meets everybody anew */
-  private reverse(st: Stone, keep: number, off = -1) { st.went = 0; st.marked = 0; st.dir = st.dir > 0 ? -1 : 1; st.v *= keep; st.mark = this.next++; if (off >= 0) this.mark[off] = st.mark; }
+  private reverse(st: Stone, keep: number, off = -1) { st.went = 0; st.marked = 0; st.leapt = 0; st.rammed = undefined; st.dir = st.dir > 0 ? -1 : 1; st.v *= keep; st.mark = this.next++; if (off >= 0) this.mark[off] = st.mark; }
   /** Boomerang: instead of ending it comes home, once */
   private turn(st: Stone, off = -1): boolean {
     if (!st.back || st.gen > 0) return false;

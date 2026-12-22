@@ -23,10 +23,10 @@ const ALL: Foe[] = ['swarm', 'brutes', 'juggernaut', 'boss'];
 
 export const CONTRACTS: Record<ModId, Contract> = {
   // a boulder breaks and bounces only on somebody heavy
-  split:      { promise: 'The shot breaks into 3 pieces that hit others near the one it struck.', against: CROWDS, gain: 'own', on: { boulder: ['ogres'] } },
+  split:      { promise: 'The shot breaks into 3 pieces that hit others near the one it struck.', against: CROWDS, gain: 'own' },
   multishot:  { promise: 'More shots at once: more enemies hit in a crowd.', against: CROWDS, gain: 'own' },
   pierce:     { promise: 'Runs through a line of enemies and ignores half of armour.', against: ['wall', ...ARMOURED], gain: 'own', on: { harpoon: ['swarm', 'undead', 'flyers'] } }, // a harpoon ignores all armour already
-  bounce:     { promise: 'Jumps on to more enemies nearby, also when they stand apart.', against: CROWDS, gain: 'own', on: { boulder: ['ogres'] } },
+  bounce:     { promise: 'Jumps on to more enemies nearby, also when they stand apart.', against: CROWDS, gain: 'own' },
   chain:      { promise: 'Every hit arcs to 2 more enemies.', against: CROWDS, gain: 'own' },
   return:     { promise: 'The shot hits again on its way home.', against: ['juggernaut', 'boss', 'swarm'], gain: 'own' },
   orbit:      { promise: 'Shots circle the tower and hit whatever stands around it.', against: CROWDS, gain: 'own' },
@@ -40,7 +40,7 @@ export const CONTRACTS: Record<ModId, Contract> = {
   lingering:  { promise: 'Leaves ground of its element: hurts whoever walks or stands in it.', against: ['wall', 'swarm', 'undead'], gain: 'own', elements: ['poison', 'arcane'] },
   duplicate:  { promise: 'A quarter of the shots come twice; familiars split when they kill.', against: ALL, gain: 'own', on: { summon: ['swarm', 'undead'] } },
   shatter:    { promise: 'Whatever this tower kills bursts into shards that hurt the rest.', against: CROWDS, gain: 'own' },
-  vortex:     { promise: 'Every 4th shot drags enemies together and holds them.', against: CROWDS, gain: 'hold', on: { boulder: ['ogres'] } },
+  vortex:     { promise: 'Every 4th shot drags enemies together and holds them.', against: CROWDS, gain: 'hold' },
   resonator:  { promise: 'Every other tower near it hits harder and faster.', against: ALL, gain: 'group' },
   longshot:   { promise: 'One huge shot that ignores armour, for a tough or wounded enemy.', against: TOUGH, gain: 'own' },
   rail:       { promise: 'Hits everything on the line, at once, and ignores half of armour.', against: ['swarm', 'wall', ...ARMOURED], gain: 'own' },

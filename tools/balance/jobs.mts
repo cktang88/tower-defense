@@ -15,7 +15,9 @@ import { INERT } from '../../src/sim/inert';
 
 export interface Build { r: Recipe; level: number; specs?: string[]; cores?: string[] }
 export const LONERS: readonly string[] = ['beam', 'harpoon'];
-const map = generateMap(3), path = map.paths[0], STEP = 1 / 30, SWARM_HP = 250, SWARM = 200, HALF = 20, FLOW = 30;
+// The Three Roads: the one map whose roads stay as they are, so that a rebuilt map changes no numbers here
+export const field = (seed = 3) => generateMap(seed, 'barrows', 0);
+const map = field(), path = map.paths[0], STEP = 1 / 30, SWARM_HP = 250, SWARM = 200, HALF = 20, FLOW = 30;
 const at = (() => { // open ground 7 m from the road
   const p = { x: 0, z: 0, tx: 0, tz: 0 };
   for (let s = 40; s < path.length - 40; s += 2) { pathPoint(path, s, p); for (const k of [1, -1]) { const x = p.x - p.tz * 7 * k, z = p.z + p.tx * 7 * k; if (canBuild(map, x, z) && Math.abs(heightAt(map, x, z) - heightAt(map, p.x, p.z)) < 2) return { x, z, s }; } }
@@ -65,7 +67,7 @@ export function measure(b: Build | Build[], job: 'boss' | 'swarm', secs = 40, wa
 export function walk(b: Build, hp = 1500, secs = 20, kinds: readonly EnemyKind[] = ['goblin'], seeds: readonly number[] = [3, 7], flow = 12): number {
   let sum = 0;
   for (const seed of seeds) {
-    const m = generateMap(seed), w = new World(m, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; let t: any, s0 = 0;
+    const m = field(seed), w = new World(m, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; let t: any, s0 = 0;
     for (let s = 50; !t && s < 140; s += 2) for (const o of [7, -7, 8, -8]) { pathPoint(m.paths[0], s, p); const x = p.x + p.tz * o, z = p.z - p.tx * o; if (canBuild(m, x, z)) { t = w.placeTower(b.r, x, z); s0 = s; break; } }
     t.level = b.level; t.specs = b.specs; t.cores = b.cores; t.hp = t.maxHp = 1e12; w.recompile(t);
     for (let k = 0, due = 0, n = 0; k < secs / STEP; k++) {

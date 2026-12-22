@@ -1206,8 +1206,8 @@ export class World implements HordeView {
   }
 
   /** near() for whatever bursts, strikes or spreads at a height: foes on another storey have stone between them and it */
-  nearAt(x: number, y: number, z: number, r: number): number[] {
-    const q = this.near(x, z, r);
+  nearAt(x: number, y: number, z: number, r: number, buried = false): number[] {
+    const q = this.near(x, z, r, buried);
     if (this.map.over === null) return q;
     const f = floorAt(this.map, x, z, y), lv = levelAt(this.map, x, z, y);
     let n = 0;

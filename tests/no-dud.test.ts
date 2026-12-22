@@ -41,7 +41,7 @@ test('no pair of runes leaves a weapon doing nothing to an enemy in range', () =
     mods.forEach((a, i) => mods.slice(i).forEach((b) => {
       for (const kind of all ? kinds : [n % kinds.length]) {
         const e = ALL_ELEMENTS[(n + (n / kinds.length | 0)) % ALL_ELEMENTS.length]; n++;
-        if ((d === 'boulder' || d === 'wrecker') && ENEMY_TYPES[kind].kind === 'burrower') continue; // it rolls over whoever is buried, and this one never comes up
+        if (d === 'wrecker' && ENEMY_TYPES[kind].kind === 'burrower') continue; // it rolls over whoever is buried, and this one never comes up
         if (ENEMY_TYPES[kind].flying && recipeAir({ delivery: d, element: e, mods: [a, b], when: 'none', what: 'nova' }).level !== 'yes') continue; // the Forge says so (air.test.ts)
         if (wait(d, e, [a, b], kind, 5) === Infinity) duds.push(`${d} ${e} ${a}+${b} against ${ENEMY_TYPES[kind].kind}`);
       }

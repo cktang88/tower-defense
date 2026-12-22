@@ -1,10 +1,10 @@
 // One weapon, one job (docs/design/archetypes.md): the best builds `tools/balance/jobs.mts` found for each weapon, measured again in short.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
+import { field, measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
 import { ALL_MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
 import { World } from '../src/sim/world';
-import { canBuild, generateMap, pathPoint } from '../src/sim/map';
+import { canBuild, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { HARPOON } from '../src/sim/recipe';
 import { INERT } from '../src/sim/inert';
@@ -38,7 +38,7 @@ test('a crowd: a Focus Lens does less than a third of what a Tesla Coil does', (
 function march(d: DeliveryId, hp: number): number {
   let sum = 0;
   for (const seed of [3, 7, 12]) {
-    const m = generateMap(seed), w = new World(m, seed), P = m.paths[0], p = { x: 0, z: 0, tx: 0, tz: 0 }; let placed = false;
+    const m = field(seed), w = new World(m, seed), P = m.paths[0], p = { x: 0, z: 0, tx: 0, tz: 0 }; let placed = false;
     for (let s = 90; !placed && s < P.length; s += 2) for (const o of [7, -7, 8, -8]) { pathPoint(P, s, p); const x = p.x + p.tz * o, z = p.z - p.tx * o; if (canBuild(m, x, z)) { w.placeTower({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z); placed = true; break; } }
     for (let k = 0; k < 1800; k++) {
       if (k % 12 === 0) for (let j = 0; j < 3; j++) { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 20 + (j + (k % 7) / 7) / 3); if (i >= 0) w.eMaxHp[i] = w.eHp[i] = hp; }
@@ -125,7 +125,7 @@ test('no pair of runes, and no whole set, makes a crowd weapon of the Harpoon Gu
 });
 
 test('what a harpoon was not aimed at takes little, but every tower gets through its armour more easily', () => {
-  const w = new World(generateMap(3), 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(w.map.paths[0], 60, p);
+  const w = new World(field(3), 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(w.map.paths[0], 60, p);
   const t = w.placeTower({ delivery: 'harpoon', element: 'arcane', mods: ['chain', 'explosive'], when: 'none', what: 'nova' }, p.x + p.tz * 7, p.z - p.tx * 7);
   const foes = [0, 1, 2].map((k) => { const i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, 60 + k * 1.5); w.eMaxHp[i] = w.eHp[i] = k ? 1e5 : 2e5; w.eSpeed[i] = 0; return i; });
   const shut = w.armorAgainst(foes[1], { armorPierce: 0 });
@@ -152,7 +152,7 @@ test('a boss takes many harpoons: what makes the blow bigger adds up and never m
     ['juggernaut', 9, 7, ['longshot', 'rapid', 'hex'], ['sharpshooter', 'winch']],
     ['juggernaut', 10, 8, ['rapid', 'giant', 'hex', 'multishot', 'hex', 'overcharge'], ['sharpshooter', 'winch']],
   ] as const) {
-    const m = generateMap(3), w = new World(m, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(m.paths[0], 60, p);
+    const m = field(3), w = new World(m, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(m.paths[0], 60, p);
     const t = w.placeTower({ delivery: 'harpoon', element: 'arcane', mods: [...mods], when: 'none', what: 'nova' }, p.x + p.tz * 16, p.z - p.tx * 16); t.level = level; t.specs = [...specs]; t.hp = t.maxHp = 1e12; w.recompile(t);
     const need: number[] = [];
     for (let n = 0; n < 9; n++) {

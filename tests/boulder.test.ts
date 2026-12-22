@@ -128,20 +128,27 @@ test('it breaks on an ogre, a juggernaut and a boss, and does not go on behind t
     assert.ok(after.every((i) => hurtOf(w, i) === 0), `${kind} shields who is behind`);
   }
 });
-test('flyers and the buried are out of reach', () => {
+test('flyers are out of reach; a burrower under the road is squeezed out and hurt', () => {
   const { w, c } = cradle(), f = line(w, c, 'imp', 5, 8, 1, 1e6), b = line(w, c, 'burrower', 3, 14, 1, 1e6);
   line(w, c, 'orc', 6, 20, 1, 1e6);
-  roll(w, 25, () => { for (const i of b) { w.eBuried[i] = 1; w.eTimer[i] = 99; } });
-  for (const i of [...f, ...b]) assert.equal(hurtOf(w, i), 0);
+  let up = 0;
+  roll(w, 25, () => { for (const i of b) { if (hurtOf(w, i) === 0) { w.eBuried[i] = 1; w.eTimer[i] = 99; } else if (!w.eBuried[i]) up++; } });
+  for (const i of f) assert.equal(hurtOf(w, i), 0);
+  assert.ok(b.some((i) => hurtOf(w, i) > 0) && up > 0);
 });
-test('a palisade throws it back, a fallen bridge swallows it', () => {
-  const { w, c } = cradle(), p = map.paths[c.path], far = c.length;
-  pathPoint(p, c.s + c.dir * 20, P);
-  w.barricades.push({ id: 1, x: P.x, y: roadY(p, c.s + c.dir * 20), z: P.z, yaw: Math.atan2(P.tx, P.tz), hp: 100, maxHp: 100, hitT: 0, atk: 0, fx: P.tx, fz: P.tz });
-  const now = w.boulders.courseOf(w.towers[0])!;
-  assert.ok(now.length < 21 && far > 30, `${now.length} of ${far}`);
-  line(w, c, 'goblin', 8, 6, 0.6);
-  let back = false; assert.ok(roll(w, 25, () => { if (w.boulders.stones[0]?.dir === -c.dir) back = true; }).some((e) => e.at === 'bump')); assert.ok(back, 'and it rolls home through them');
+test('it goes through your own barricades, right where it lands and further on: they lose some health, it goes on', () => {
+  for (const d of [0, 20]) {
+    const { w, t, c } = cradle(), p = map.paths[c.path], far = c.length;
+    pathPoint(p, c.s + c.dir * d, P);
+    const b = w.placeBarricade(P.x, P.z, 1000); t.hp = t.maxHp = 1e12;
+    assert.equal(w.boulders.courseOf(t)!.length, far, 'the lit road goes on behind it');
+    const g = line(w, c, 'goblin', 8, d + 6, 0.6, 1e6); let went = 0;
+    const bumps = roll(w, 9, () => { b.hp = Math.max(b.hp, 1); const st = w.boulders.stones[0]; if (st) went = Math.max(went, st.went); }).filter((e) => e.at === 'bump');
+    assert.ok(bumps.length > 0 && b.hp < 1000 && went > d + 8, `${d}: ${went} m, the wall has ${b.hp}`);
+    assert.ok(g.some((i) => hurtOf(w, i) > 0), 'and hits whoever is behind it');
+  }
+});
+test('a fallen bridge swallows it', () => {
   for (const m of maps) if (m.bridges.length) {
     const near = (q: Course) => { for (let d = 8; d < q.length - 6; d++) { pathPoint(m.paths[q.path], q.s + q.dir * d, P); if (m.bridges.some((g) => Math.hypot(P.x - g.x, P.z - g.z) < 1.5)) return true; } return false; };
     let b; try { b = cradle(R(), m, near); } catch { continue; }
