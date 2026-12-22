@@ -8,15 +8,15 @@ const CAP = 256;
 const ORDER: Meaning[] = ['spec', 'fit', 'level', 'keep', 'eat'];
 export const RING_R = 3.1;
 export interface Spot { x: number; y: number; z: number; /** height of the tower */ top: number; /** how the ground under the ring lies (lieOn) */ lie?: Lie }
-/** a ring's plane: metres up per metre along x and z, and how far it is raised so that no bump stands through it */
+/** a ring's plane: metres up per metre along x and z, and how far it is raised (or lowered, on a crest) so that it rests on the highest bump under its line */
 export interface Lie { gx: number; gz: number; up: number }
 const LEVEL: Lie = { gx: 0, gz: 0, up: 0 };
-/** the plane through the ground under a ring's own line: a ring on a slope lies on it, not in it */
+/** the plane through the ground under a ring's own line: a ring on a slope lies on it, not in it. Beside the chasm it stands out over the edge */
 export function lieOn(ground: (x: number, z: number) => number, x: number, z: number, r = RING_R): Lie {
   const N = 16, y0 = ground(x, z), h: number[] = []; let gx = 0, gz = 0;
-  for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2, d = ground(x + Math.cos(a) * r, z + Math.sin(a) * r) - y0; h.push(d); gx += d * Math.cos(a); gz += d * Math.sin(a); }
+  for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2, d = Math.max(-r, ground(x + Math.cos(a) * r, z + Math.sin(a) * r) - y0); h.push(d); gx += d * Math.cos(a); gz += d * Math.sin(a); }
   gx *= 2 / N / r; gz *= 2 / N / r;
-  let up = 0; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; up = Math.max(up, h[k] - (gx * Math.cos(a) + gz * Math.sin(a)) * r); }
+  let up = -3; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; up = Math.max(up, h[k] - (gx * Math.cos(a) + gz * Math.sin(a)) * r); }
   return { gx, gz, up: Math.min(up, 1.5) };
 }
 
