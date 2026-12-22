@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
-  cross, sin, cos, length, abs, pow, atan, renderGroup } from 'three/tsl';
+  cross, sin, cos, length, abs, pow, atan, renderGroup, floor } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { flameColour, flameHeat, flipOn } from './flame';
@@ -55,7 +55,7 @@ export class SpritePool {
       const c = uv().sub(0.5).toVar();
       const full = length(c).mul(2), r = full.mul(sC.x.greaterThan(6.5).select(float(PAD), float(1))).toVar();
       const out = vec3(0).toVar();
-      const shape = sC.x.toVar();
+      const shape = floor(sC.x.add(0.5)).toVar(); // passed on per pixel it is 2.9999 in some rows, and equal(3) would stripe the piece
       const col = sB.xyz.toVar();
       const seed = sC.w.toVar();
       const whiteCore = mix(col, vec3(1), 0.25).toVar();
