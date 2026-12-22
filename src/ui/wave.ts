@@ -60,12 +60,10 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
       ? `<small data-tip="kw:trait:wall">${icon('shield')} ${l.bulwarks.toLocaleString('en')} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
       ? `<small data-tip="kw:trait:smoke">${icon('warning')} ${l.censers.toLocaleString('en')} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
   }).join('')}${flyerLines(g, plan)}</div>`;
-  const live = { queue: num(w.spawnQueue.length) };
-  // once all of them are on the road there is nothing left to say, only to call the next wave or to do
-  if (inWave && !w.spawnQueue.length) return { live, html: `${todoHTML(g)}${r.level ? '' : `<button class="btn primary" data-act="early" data-tip="bar:early">${icon('early')} Call next wave</button>`}` };
+  const live = { left: num(w.aliveCount + w.spawnQueue.length) };
   if (inWave) return { live, html: `
-    <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${s.tab ? '▼' : '▲'}</i></button>
-    ${todoHTML(g)}${s.tab ? `<div class="foes-list">${foes}</div>${lanes}` : ''}` };
+    <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="left"></span> left</span><i class="v">${s.tab ? '▼' : '▲'}</i></button>
+    ${todoHTML(g)}${s.tab ? `<div class="foes-list">${foes}</div>${lanes}` : ''}${r.level || w.spawnQueue.length ? '' : `<button class="btn wp-early" data-act="early" data-tip="bar:early">${icon('early')} Call next wave <b><i class="coin"></i>+${g.earlyGold}</b></button>`}` };
   const menace = r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : '';
   const greed = !open(g, 'greed') ? '' : `<div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>`;
   const stone = r.keystoneOffer ? `<button class="wp-stone" data-act="stone" data-tip="bar:stone">${icon('core')} <span>Keystone: <b>choose one</b></span></button>` : '';

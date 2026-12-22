@@ -346,9 +346,10 @@ export class Game {
   }
 
   /** call the next wave while this one is still marching: bonus gold, mana */
+  get earlyGold() { return Math.round(30 + this.run.wave * 8); }
   callEarly() {
     if (this.run.phase !== 'wave' || this.world.spawnQueue.length > 0) return;
-    const bonus = Math.round(30 + this.run.wave * 8);
+    const bonus = this.earlyGold;
     this.world.gold += bonus;
     this.run.mana = Math.min(300, this.run.mana + 15);
     this.toast(`Called early: +${bonus} gold`, 'good', 1, 'early');
