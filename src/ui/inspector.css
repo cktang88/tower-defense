@@ -31,12 +31,11 @@
 .insp-x:hover { filter: brightness(1.4); }
 .insp-hp { position: relative; height: 22px; margin: 2px 0 3px; }
 .insp-hp > div { background-image: var(--bar-blood); }
-.insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 12px/12px 'Cinzel'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
-.insp-hp span { inset: 0 auto 0 50%; transform: translateX(-50%); padding: 0 9px; font: 700 14px/16px 'Alegreya Sans'; color: #fff; background: #120505e6; border-radius: 3px; }
+.insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 14px/14px 'Alegreya Sans'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
+.insp-hp span { inset: 0 auto 0 50%; transform: translateX(-50%); padding: 0 9px; line-height: 16px; color: #fff; background: #120505e6; border-radius: 3px; }
 .insp-hp .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #000a; border-left: 1px solid #ffd9a088; }
-.insp-ward { position: relative; height: 12px; margin: 0 0 3px; }
+.insp-ward { position: relative; height: 20px; margin: 0 0 3px; }
 .insp-ward > div { background-image: var(--bar-mana); }
-.insp-ward span { font-size: 11px; line-height: 7px; }
 .insp-ward.none { display: none; }
 .insp-phase { font-size: 13px; color: #ffb36a; letter-spacing: 0.04em; line-height: 1.2; }
 .insp-phase b { color: #ffd0a0; }
@@ -92,7 +91,7 @@
 .ires b { font: 700 13px 'Cinzel'; color: #d8ccb0; }
 .ires.hi b { color: #ff8a6a; } .ires.mid b { color: #ffd07a; } .ires.none b { color: #9be36a; } .ires.pierce b { color: #c46bff; }
 .ires.none, .ires.pierce { filter: brightness(0.92); }
-.ires em { position: absolute; top: -8px; right: -6px; font: 700 10px 'Cinzel'; font-style: normal; color: #1a0a04; background: #ffb04a; padding: 0 2px; border-radius: 2px; box-shadow: 0 1px 2px #000; }
+.ires em { position: absolute; top: -8px; right: -6px; font: 700 13px 'Alegreya Sans'; font-style: normal; color: #1a0a04; background: #ffb04a; padding: 0 2px; border-radius: 2px; box-shadow: 0 1px 2px #000; }
 .insp-notes > div { font-size: 13px; padding: 2px 0; color: var(--txt2); }
 .insp-notes b { color: #f2e6c8; }
 .insp-notes .gi { width: 16px; height: 16px; vertical-align: -3px; }
@@ -125,7 +124,7 @@
 .insp-home:hover, .best-head:hover { filter: brightness(1.25) drop-shadow(0 0 6px var(--hc)); }
 .insp-home > .gi:first-child, .best-head > .gi { width: 34px; height: 34px; filter: drop-shadow(0 0 6px var(--hc)) drop-shadow(0 1px 3px #000); }
 .insp-home span { flex: 1; display: flex; flex-direction: column; line-height: 1.1; text-shadow: 0 1px 2px #000, 0 0 8px #000; }
-.insp-home small { font-size: 12px; color: #e0d2b0; letter-spacing: 0.12em; }
+.insp-home small { font-size: 13px; color: #e0d2b0; letter-spacing: 0.12em; }
 .insp-home b { font-family: 'Cinzel'; font-size: 15px; color: #fff1d6; }
 
 @container ui (max-height: 760px) {
