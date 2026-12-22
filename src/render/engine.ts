@@ -104,6 +104,16 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
       renderer.setSize(innerWidth, innerHeight);
     },
   };
+  // ---- parts of the picture ?bench=1 can leave out
+  const swap = (f: () => void) => (): (() => void) => { const was = engine.render; engine.render = f; return () => { engine.render = was; }; };
+  const nothing = new THREE.Scene();
+  const hide = (names: RegExp) => (): (() => void) => { const was: [THREE.Object3D, number][] = []; scene.traverse((o) => { if (names.test(o.name)) o.traverse((x) => { was.push([x, x.layers.mask]); x.layers.mask = 0; }); }); return () => { for (const [o, m] of was) o.layers.mask = m; }; };
+  engine.benchSwitches = [
+    ['everything (empty frame: the floor)', swap(() => renderer.render(nothing, camera))],
+    ['the whole scene (post only)', () => { const p = post?.scenePass; if (!p) return () => {}; p.scene = nothing; return () => { p.scene = scene; }; }],
+    ['sky', hide(/^sky$/)], ['far mountains', hide(/^terrain-skirt$/)], ['gorge mist and lava', hide(/^(lava|abyss-mist|mist-sheets|gorge-mist|embers)$/)],
+    ['fortress', hide(/^fortress$/)], ['bridges', hide(/^bridges$/)], ['grass', hide(/^(grass|tufts)/)],
+  ];
   addEventListener('resize', () => engine.resize());
   return engine;
 }

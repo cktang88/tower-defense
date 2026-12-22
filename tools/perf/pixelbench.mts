@@ -1,6 +1,6 @@
 // What a pixel costs: the real engine (createEngine: scene pass, post, shadows) drawing the real battlefield in plain Node.
 //   node --import tsx tools/perf/pixelbench.mts [zooms=62,120,200] [out.png]     W=320 H=180  LR_BIOME=barrows|frost|inferno  LR_SEED=3
-//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts
+//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
@@ -86,6 +86,17 @@ for (let z = 0; z < zooms.length; z++) {
     engine.render(); const px = await finish(), stride = px.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * stride + x * 4, q = (y * W * zooms.length + z * W + x) * 4; for (let k = 0; k < 3; k++) png.data[q + k] = px[o + k]; png.data[q + 3] = 255; }
   }
+}
+if (process.env.MASK) { // what the scene pass left behind, averaged over the middle row
+  const t = (engine as any).post.scenePass.renderTarget;
+  for (let k = 0; k < t.textures.length; k++) { const a: any = await renderer.readRenderTargetPixelsAsync(t, 0, H >> 1, W, 1, k); const m = [0, 0, 0, 0]; for (let i = 0; i < W * 4; i++) m[i & 3] += a[i] / W; console.log('attachment', k, t.textures[k].name, a.constructor.name, a.length, m.map((v) => v.toFixed(3)).join(' ')); }
+}
+if (process.env.DRAWS) { // every draw of one frame
+  const by = new Map<string, [number, number]>(), f = renderer.backend, d = f.draw;
+  f.draw = function (ro: any, info: any) { const o = ro.object, g = o.geometry, n = (g?.index?.count ?? g?.attributes.position?.count ?? 0) / 3 * (o.count ?? (g?.isInstancedBufferGeometry ? g.instanceCount : 1)), k = `${ro.camera?.isOrthographicCamera ? 'shadow' : 'scene '} ${o.name || o.parent?.name || o.material?.name || o.type}`, b = by.get(k) ?? [0, 0]; b[0]++; b[1] += Number.isFinite(n) ? n : 0; by.set(k, b); return d.call(this, ro, info); };
+  engine.render(); f.draw = d; let all = 0; for (const v of by.values()) all += v[1];
+  console.log(`${[...by.values()].reduce((a, v) => a + v[0], 0)} draws, ${(all / 1e6).toFixed(2)}M triangles`);
+  for (const [k, v] of [...by].sort((x, y) => y[1][1] - x[1][1]).slice(0, 40)) console.log(`  ${String(v[0]).padStart(4)} ${(v[1] / 1000).toFixed(0).padStart(6)}k ${k}`);
 }
 if (process.env.LIGHTS) { const l: string[] = []; scene.traverse((o: any) => { if (o.isLight) l.push(o.type); }); console.log('lights', l.join(' ')); }
 if (png) fs.writeFileSync(out!, PNG.sync.write(png));

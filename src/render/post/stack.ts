@@ -75,7 +75,7 @@ export class PostStack {
     // (the internal format only: with an RGB texture three writes three channels, and blending wants the fourth)
     const slim = (t: THREE.Texture): void => { if (renderer.hasFeature('rg11b10ufloat-renderable')) (t as N).internalFormat = 'rg11b10ufloat'; };
     slim(P.renderTarget.texture);
-    P.getTexture('mask').type = THREE.UnsignedByteType;
+    const mk: N = P.getTexture('mask'); mk.type = THREE.UnsignedByteType; mk.internalFormat = null; // it starts as a copy of the picture's
     this.scenePass = P;
     const color: N = P.getTextureNode('output');
     const mask: N = P.getTextureNode('mask');
