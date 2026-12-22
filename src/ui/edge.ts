@@ -10,6 +10,8 @@ export interface Group { /** -1: flyers, who follow no road */ road: number; n: 
 export interface Box { l: number; t: number; r: number; b: number }
 
 const CELL = 12;
+/** below this the bar at the bottom covers them */
+const LOW = -0.75;
 /** the hosts nobody can see. `m`: view-projection matrix, column by column. x, y, z: the middle of the thickest knot */
 export function unseen(w: World, m: ArrayLike<number>, roads: number): Group[] {
   const out: Group[] = [];
@@ -19,7 +21,8 @@ export function unseen(w: World, m: ArrayLike<number>, roads: number): Group[] {
     for (let i = 0; i < w.eCount && !seen; i++) {
       if (!w.eAlive[i] || w.ePath[i] !== road) continue;
       const x = w.eX[i], y = w.eY[i], z = w.eZ[i], q = m[3] * x + m[7] * y + m[11] * z + m[15];
-      if (q > 0 && Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) < q && Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) < q) { seen = true; break; }
+      const v = (m[1] * x + m[5] * y + m[9] * z + m[13]) / q;
+      if (q > 0 && Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) < q * 0.97 && v < 0.95 && v > LOW) { seen = true; break; }
       n++; kinds.set(w.eType[i], (kinds.get(w.eType[i]) ?? 0) + 1);
       const k = Math.floor(x / CELL) * 1000 + Math.floor(z / CELL), c = knots.get(k) ?? { n: 0, x: 0, y: 0, z: 0 };
       c.n++; c.x += x; c.y += y; c.z += z; knots.set(k, c);
