@@ -8,7 +8,7 @@
 //   node tools/balance/job.mjs logs <dir>    the same from saved job logs named <mode>_<seed>_<map>_<variant>.txt, while a batch still runs
 import { readFileSync, writeFileSync, readdirSync, statSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-const { INERT } = ['table', 'logs'].includes(process.argv[2]) ? await import('../../src/sim/inert.ts') : { INERT: {} };
+const { INERT } = ['table', 'logs'].includes(process.argv[2]) ? await (async () => { (await import('tsx/esm/api')).register(); return import('../../src/sim/inert.ts'); })().catch((e) => { console.error(`which runes do nothing is not known here: ${e.message}`); return { INERT: {} }; }) : { INERT: {} };
 const job = JSON.parse(readFileSync(new URL('./job.json', import.meta.url), 'utf8')), [what, dir] = process.argv.slice(2);
 
 const variants = job.variants ?? { '': {} };
