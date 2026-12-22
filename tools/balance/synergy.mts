@@ -48,6 +48,13 @@ export const PLANS: Plan[] = [
       { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 3, max: 4 },
       { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' }, // the answer to a Warlord
     ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
+  { id: 'focus', what: 'Coils curse the crowd and cold holds the road; orbs clear it, and one long beam burns down whoever is toughest.', // the answer to a Warlord is a Focus Lens, no Harpoon Gun
+    roles: [
+      { id: 'mark', d: 'arc', e: ['lightning'], mods: ['hex', 'multishot', 'chain', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 3 },
+      { id: 'lens', d: 'beam', e: ['arcane', 'lightning', 'fire'], mods: ['accelerate', 'overcharge', 'rapid', 'growing', 'pierce', 'giant'], specs: ['lens', 'ruin', 'apotheosis'], where: 'gun', share: 3.5, max: 3, target: 'strong' },
+      { id: 'orbs', d: 'cannon', e: ['fire'], mods: ['explosive', 'split', 'overcharge', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 2.5, max: 3 },
+      { id: 'cold', d: 'nova', e: ['frost'], mods: ['rapid', 'lingering', 'hex'], specs: ['widepulse', 'ruin', 'heartquake'], where: 'hold', share: 1.5, max: 2 },
+    ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['eye', 'whetstone'] },
   { id: 'wildfire', what: 'Walls stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
     roles: [
       { id: 'fire', d: 'cannon', e: ['fire'], mods: ['lingering', 'explosive', 'split', 'growing', 'explosive', 'catalyst'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 5, max: 5 },
