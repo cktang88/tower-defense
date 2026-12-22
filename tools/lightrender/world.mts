@@ -1,5 +1,5 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes] [zooms=62] [ages=0.25]
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle] [zooms=62] [ages=0.25]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
 // A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -32,7 +32,11 @@ let d = 62;
 /** place i of `cols` a row, spread over what this zoom shows */
 const at = (i: number, cols = 7) => { const s = d / 62, x = tx + ((i % cols) - (cols - 1) / 2) * 8.4 * s, z = tz + (Math.floor(i / cols) - 1.3) * 10 * s; return { x, z, y: Math.max(0, heightAt(map, x, z)) }; };
 let ev: any[] = [], still: any = {}, later = (_dt: number, _t: number, _on: boolean) => {}, foes: any = null;
+async function spells(n: number): Promise<void> {
+  (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).slice(0, n).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
+}
 async function set(show: string): Promise<void> {
+  if (show === 'battle') { await set('foes'); const was = later; later = (dt, t) => was(dt, t, false); await spells(6); return; } // six spells over foes that suffer nothing
 ev = []; still = { projectiles: [], fields: [], beams: [] };
 if (show === 'bursts') {
   EL.forEach((element, i) => ev.push({ t: 'explode', ...at(i), element, radius: 2.4 }, { t: 'nova', ...at(i + 7), element, radius: 3.2 }, { t: 'hit', ...at(i + 14), element, size: 1.4, crit: i % 2 === 0 }, { t: 'meteorWarn', ...at(i + 21), element, radius: 2.4, delay: 1.2 }));
@@ -45,9 +49,8 @@ if (show === 'bursts') {
     still.beams.push({ x0: c.x - 3, y0: c.y + 3, z0: c.z, x1: c.x + 3, y1: c.y + 1, z1: c.z + 1, width: 0.4, element, intensity: 1, src: 0 });
     ev.push({ t: 'arc', x0: e.x - 3, y0: e.y + 3, z0: e.z, x1: e.x + 3, y1: e.y + 1, z1: e.z, element }, { t: 'muzzle', towerId: 1, x: e.x, y: e.y + 2, z: e.z + 2, element, delivery: 'cannon', dx: 1, dy: 0, dz: 0, size: 1.4 });
   });
-} else if (show.startsWith('spell')) { // spells: all six at once; spell: one
-  (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).slice(0, show === 'spell' ? 1 : 6).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
-} else { // the same foes with and without what afflicts them
+} else if (show.startsWith('spell')) await spells(show === 'spell' ? 1 : 6);
+else { // the same foes with and without what afflicts them
   const { HordeRenderer } = await import('../../src/render/horde/index.ts'), { ElementFx } = await import('../../src/render/elements/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
   if (foes) { foes(); return; }
   const w: any = new World(map, 3), horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any);
@@ -79,7 +82,7 @@ for (const zoom of zooms.split(',')) for (const show of what.split(',')) {
   step(1 / 60, show === 'foes' ? [] : ev, true);
   for (const age of ages.split(',')) {
     for (; gone < Number(age) - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
-    const full = await shot(show.startsWith('spell') ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
+    const full = await shot(/^spell|battle/.test(show) ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
     for (let i = 0; i < n; i++) { q.data[i] = i % 4 === 3 ? 255 : full[i]; q.data[n + i] = i % 4 === 3 ? 255 : Math.min(255, Math.abs(full[i] - empty[i]) * 20); }
     fs.writeFileSync(`${out}-${show}-${zoom}-${age}.png`, PNG.sync.write(q)); say(`${out}-${show}-${zoom}-${age}.png`);
   }

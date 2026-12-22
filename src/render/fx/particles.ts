@@ -179,7 +179,7 @@ export class ParticlePool {
         const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(rim(r));
         const lit = clamp(c.y.mul(0.9).add(0.85).add(n2.mul(0.2)), 0.45, 1.3);
         col.assign(C.xyz.mul(lit));
-        a.assign(dens.mul(pow(float(1).sub(f), 1.3)).mul(fadeIn));
+        a.assign(dens.mul(C.w).mul(pow(float(1).sub(f), 1.3)).mul(fadeIn));
       });
       If(mode.greaterThanEqual(0.5).and(mode.lessThan(1.5)), () => {
         // chunk: angular rock / bone / ice fragment with fake key light
@@ -217,8 +217,9 @@ export class ParticlePool {
       If(mode.greaterThanEqual(3.5), () => {
         // mist / coloured cloud: soft noisy, self-lit
         const n = noise(vec3(c.x.mul(2.4), c.y.mul(2.4), seed.mul(11).add(age.mul(0.5))));
-        const dens = ss(1.0, 0.0, r.add(n.mul(0.5))).mul(rim(r));
-        col.assign(C.xyz.mul(float(1.0).add(n.mul(0.4))));
+        const n2 = noise(vec3(c.x.mul(6.0), c.y.mul(6.0), seed.mul(7).sub(age.mul(0.8))));
+        const dens = ss(1.0, 0.0, r.add(n.mul(0.7)).add(n2.mul(0.35))).mul(rim(r));
+        col.assign(C.xyz.mul(float(0.95).add(n.mul(0.4)).add(n2.mul(0.25)).add(c.y.mul(0.35))));
         a.assign(dens.mul(C.w).mul(ss(0.0, 0.2, f)).mul(float(1).sub(ss(0.5, 1.0, f))));
       });
       return vec4(col, a);

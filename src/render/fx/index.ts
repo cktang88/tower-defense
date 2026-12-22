@@ -960,14 +960,14 @@ export class FxRenderer {
           this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.3, 6, 12, 0.22, 0.45 * big, 0.1, -1, 4, L.accent, 1.3, ADD.FLAME);
           let px = -dz, pz = dx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
           const qx = dy * pz, qy = dz * px - dx * pz, qz = -dy * px; // second ring axis (dir x p)
-          const n = Math.round(12 * Math.max(0.5, this.m));
+          const n = Math.round(10 * Math.max(0.5, this.m));
           const smokeC = el === 'fire' ? L.smoke : C10;
           for (let i = 0; i < n; i++) {
-            const a = (i / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a);
+            const a = ((i + rnd() * 0.8) / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a);
             const rx = px * ca + qx * sa, ry = qy * sa, rz = pz * ca + qz * sa;
-            const r0 = 0.35 * big, sp = 2.6 * big;
+            const r0 = 0.35 * big, sp = (1.9 + rnd() * 0.9) * big; // uneven, or it is a string of beads
             this.alpha.emit(x + rx * r0 + dx * 0.2, y + ry * r0 + dy * 0.2, z + rz * r0 + dz * 0.2, rx * sp + dx * 2.2, ry * sp + dy * 2.2 + 0.3, rz * sp + dz * 2.2,
-              1.1 + rnd() * 0.4, 0.45 * big, 1.1 * big, -0.25, 2.2, smokeC[0], smokeC[1], smokeC[2], 0.55, ALPHA.SMOKE);
+              1.1 + rnd() * 0.4, 0.55 * big, (1.5 + rnd() * 0.5) * big, -0.25, 2.2, smokeC[0], smokeC[1], smokeC[2], 0.55, ALPHA.SMOKE);
           }
           this.muzzleElement(x, y, z, dx, dy, dz, el, 1.4 * big);
         } else this.smoke(x, y, z, 3, 0.7, el === 'fire' ? L.smoke : C10, 0.5, 1.2, 1.2);
