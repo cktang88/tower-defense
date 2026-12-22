@@ -1,5 +1,6 @@
 // The wave panel: one sentence, the faces, and Begin wave. How many walk each road, their gear, menace and greed sit
 // behind the sentence: hover it or click it. At most one warning is said out loud, and only one the player can act on.
+import { todoHTML } from './voice';
 import './wave.css';
 import type { Game } from '../game/game';
 import { open } from '../game/stages';
@@ -62,7 +63,7 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
   const live = { queue: num(w.spawnQueue.length) };
   if (inWave) return { live, html: `
     <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${s.tab ? '▼' : '▲'}</i></button>
-    ${s.tab ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
+    ${todoHTML(g)}${s.tab ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
     ${w.spawnQueue.length || r.level ? '' : `<button class="btn primary" data-act="early" data-tip="bar:early">${icon('early')} Call next wave</button>`}` };
   const menace = r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : '';
   const greed = !open(g, 'greed') ? '' : `<div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>`;
@@ -73,6 +74,6 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="foes-list">${foes}</div>
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
-    ${waveWarning(g, plan)}${stone}
+    ${waveWarning(g, plan)}${stone}${todoHTML(g)}
     <div class="ts-go">${w.led.waves.length && open(g, 'report') ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button></div></div>` };
 }

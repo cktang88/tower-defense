@@ -454,7 +454,7 @@ export class Game {
     if (adapted && !silent) {
       // the first gear of a run is the lesson: say it once in full, then leave it to the wave panel
       const first = !r.gearSeen; r.gearSeen = true;
-      this.toast(first ? `The horde has learnt to fear your ${ELEMENT_WORD[adapted]}. Some now march in ${TRAITS[adapted].name}: ${ELEMENT_WORD[adapted]} barely hurts them. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} enemies march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
+      this.toast(first ? `The horde adapts: ${ELEMENT_WORD[adapted].toLowerCase()} barely hurts some of the next enemies. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} enemies march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
     }
     r.menacePay = faced;
     r.essence += faced;

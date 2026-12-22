@@ -25,11 +25,6 @@
 .sock.hb.running:not(.poor) .cost { color: #04211d; background: #5ff2d6; }
 .sock.hb.running:not(.poor) .cost > i { display: none !important; }
 
-#handline { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; font-size: 18px; line-height: 1; }
-#handline:empty { display: none; }
-#handline > span { display: block; padding: 9px 16px; border-radius: 6px; color: #fff; background: #0b141deb; box-shadow: 0 0 0 2px #ffe682, 0 3px 10px #000a; }
-#handline b { font-weight: 800; color: #ffe682; margin-right: 4px; }
-#handline > .no { box-shadow: 0 0 0 2px #ff8d78, 0 3px 10px #000a; } #handline > .no b { color: #ffb3a4; }
 
 #routetip.aim { max-width: 330px; padding: 8px 12px; font-size: 16px; background: #0b141df2; border: 2px solid #8dffb0; color: #fff; }
 #routetip.aim.bad { border-color: #ff8d78; color: #ffd9d0; }
@@ -52,4 +47,4 @@
 .abs dl { display: grid; grid-template-columns: 1fr auto auto; gap: 0 10px; margin: 0; } .abs dt { color: #d5e0ea; } .abs dd { margin: 0; text-align: right; font-weight: 700; }
 .abs .up { color: #8dffb0; } .abs .down { color: #ff9c8c; } .abs .gi { width: 18px !important; height: 18px !important; } .abs .abs-do { margin-top: 4px; color: #ffe682; font-weight: 700; }
 .bt-cost .gi-lock { width: 16px; height: 16px; vertical-align: -3px; }
-.tagged #handline > .yes { display: none; }
+.tagged 

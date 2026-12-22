@@ -75,7 +75,7 @@ test('nothing that floats over the battlefield swallows a click: panels take the
   const { readFileSync, readdirSync } = await import('node:fs');
   const css = readdirSync('src/ui').filter((f) => f.endsWith('.css')).map((f) => readFileSync(`src/ui/${f}`, 'utf8')).join('\n');
   assert.doesNotMatch(css, /^#ui > \* \{[^}]*pointer-events/m); assert.match(css, /:where\(#ui > \*\) \{ pointer-events: auto/);
-  for (const q of ['#stack', '#routetip', '#handline', '#banner', '\\.tip']) assert.match(css, new RegExp(`^${q} \\{[^}]*pointer-events: none`, 'm'), q);
+  for (const q of ['#stack', '#routetip', '#say', '#banner', '\\.tip']) assert.match(css, new RegExp(`^${q} \\{[^}]*pointer-events: none`, 'm'), q);
 });
 
 test('resting the mouse on a tower works when no won rune is waiting', async () => {

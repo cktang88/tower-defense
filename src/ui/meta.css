@@ -1,6 +1,5 @@
 /* Meta-layer UI (src/ui/meta.ts). Reuses the skin's frames, buttons, bars and icons; layout only. */
 
-.toast .mt-x { color: var(--gold-hi); font-family: 'Cinzel'; font-weight: 700; margin-left: 4px; }
 
 .core-btn.disabled { filter: grayscale(1) brightness(0.6); }
 

@@ -26,26 +26,9 @@ const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
 export type FoundryTab = 'masters' | 'keepsakes' | 'pacts' | 'runes' | 'goals';
 export const metaState = { foundryTab: 'masters' as FoundryTab };
 
-// ================================================================================== toasts and HUD notices
-export function toastsHTML(g: Game, now: number): string {
-  return g.notifier.pump(now).map((t) =>
-    `<div class="toast ${t.kind}">${TOAST_ICON[t.kind] ? icon(TOAST_ICON[t.kind]) : ''}${glossed(stripGlyph(t.text))}${t.count > 1 ? ` <b class="mt-x">×${t.count}</b>` : ''}</div>`).join('');
-}
-
-/** one chip per kind of notice instead of one per relic: relics and laws fold into counters with tooltips */
-export function noticeChipsHTML(g: Game): string {
-  const r = g.run;
-  const ksN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-  const offer = r.keystoneFinds > 0 && !r.keystoneOffer ? `<span class="chip remind" style="color:#ffcf5a" title="You will choose after the wave">${icon('core')} ${r.keystoneFinds} Keystone${r.keystoneFinds > 1 ? 's' : ''} found</span>` : '';
-  const sock = ksN ? `<button class="chip remind" style="color:#ffcf5a" data-act="satchel" title="Open your runes and pick a tower for them">${icon('core')} ${ksN} Keystone${ksN > 1 ? 's' : ''} to place</button>` : '';
-  const laws = r.laws.length ? `<span class="chip" style="color:#ffb3f7" data-tip="laws:">${icon('r-recursion')} ${r.laws.length} rule${r.laws.length > 1 ? 's' : ''}</span>` : '';
-  const rel = r.relics.length ? `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relics:">${icon('r-' + r.relics[r.relics.length - 1])} ${r.relics.length} relic${r.relics.length > 1 ? 's' : ''}</span>` : '';
-  return offer + sock + laws + rel;
-}
-
 // ================================================================================== Keystones
 const ksCard = (k: Core, i: number): RewardCard => ({
-  tier: k.rarity as Tier, act: 'keystone', arg: i, name: k.name, ico: icon(k.ico), accent: k.color, fly: '#adapt',
+  tier: k.rarity as Tier, act: 'keystone', arg: i, name: k.name, ico: icon(k.ico), accent: k.color, fly: '#wavepanel',
   type: k.kind === 'law' ? 'Rules the whole run' : 'Goes into one tower', scene: 'rift',
   gain: k.blurb, price: k.price, extra: k.fitsText ? `<div class="mt-fits">${esc(k.fitsText)}</div>` : '',
 });

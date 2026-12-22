@@ -29,8 +29,7 @@
 .gm h4 { margin: 4px 4px 0; font: 700 15px 'Alegreya Sans', sans-serif; color: var(--txt2); }
 
 /* something new: what it is, one sentence, one thing to do with it */
-#news { order: -1; }
-.unlock { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 14px; align-items: center; width: 500px; padding: 4px 6px; animation: newin 0.45s cubic-bezier(.3, 1.5, .5, 1); }
+.unlock { position: relative; pointer-events: auto; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 14px; align-items: center; width: 500px; padding: 4px 6px; animation: newin 0.45s cubic-bezier(.3, 1.5, .5, 1); }
 .unlock .art { grid-row: 1 / 3; width: 84px; height: 84px; display: grid; place-items: center; background: radial-gradient(circle at 50% 36%, var(--f), var(--f2) 78%); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--e), 0 0 18px color-mix(in srgb, var(--f) 70%, transparent); }
 .unlock .art .gi { width: 62px; height: 62px; } .unlock .art .tw { width: 82px; height: 82px; }
 .unlock h3 { font-size: 21px; color: var(--gold-hi); letter-spacing: 0.02em; } .unlock h3 small { display: block; font: 700 15px 'Alegreya Sans', sans-serif; letter-spacing: 0; color: #8df0ff; }

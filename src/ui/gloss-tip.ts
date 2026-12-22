@@ -8,7 +8,7 @@ import { TERM, liveOf, placeTip, termHTML, type Box } from './glossary';
 const OPEN = 150, SWITCH = 170, CLOSE = 260;
 const WORD = '.gl, [data-tip^="kw:"]';
 /** what a tooltip must not cover: the thing being read */
-const READING = '.rw-card, .spec-card, .codex-item, .mt-item, .gm-side, .mapcard, .fg-card, .fg-out, .slab, .toast, .wt, li, p';
+const READING = '.rw-card, .spec-card, .codex-item, .mt-item, .gm-side, .mapcard, .fg-card, .fg-out, .slab, .wt, li, p';
 
 const dist = (b: Box, x: number, y: number) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
 

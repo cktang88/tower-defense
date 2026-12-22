@@ -35,7 +35,7 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
   const seen = new Set((c.chips ?? []).map((k) => k.tip.replace('kw:', ''))); // a word is marked once a card, and not when a chip explains it
   const chips = c.chips?.length ? `<div class="rw-chips">${c.chips.map((k) => `<span class="rw-kw" data-tip="${esc(k.tip)}">${esc(k.label)}</span>`).join('')}</div>` : '';
   const short = !c.price && !c.chips?.length && c.gain.length < 60;
-  return `<div class="rw-card r${c.tier} sc-${c.scene ?? 'forge'}" data-act="${c.act}" data-arg="${c.arg}" data-fly="${esc(c.fly ?? '#adapt')}" style="--n:${i};${c.accent && c.tier < 3 ? `--acc:${c.accent}` : ''}">
+  return `<div class="rw-card r${c.tier} sc-${c.scene ?? 'forge'}" data-act="${c.act}" data-arg="${c.arg}" data-fly="${esc(c.fly ?? '#blueprints')}" style="--n:${i};${c.accent && c.tier < 3 ? `--acc:${c.accent}` : ''}">
   ${c.tier === 3 ? '<i class="rw-rays"></i>' : ''}<i class="rw-aura"></i>
   <div class="rw-tilt"><div class="rw-flip">
     <div class="rw-face">
@@ -268,7 +268,7 @@ export class RewardFX {
     box.dataset.picked = '1';
     this.sting('pick');
     const tier = this.tierOf(card);
-    const target = document.querySelector<HTMLElement>(card.dataset.fly || '#adapt') ?? document.querySelector<HTMLElement>('#topbar');
+    const target = document.querySelector<HTMLElement>(card.dataset.fly || '#blueprints') ?? document.querySelector<HTMLElement>('#topbar');
     const clone = (el: HTMLElement, pad = false) => {
       const r = el.getBoundingClientRect(), z = r.width / el.offsetWidth; // UI scale and stage fit together
       const c = el.cloneNode(true) as HTMLElement;

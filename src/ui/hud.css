@@ -61,10 +61,7 @@
 /* ---------------------------------------------------------------- top-centre column under the ribbon */
 #stack { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 4; }
 #stack > * { pointer-events: auto; }
-#stack > #toasts, #stack > #tutorial { pointer-events: none; }
-#tutorial { order: 0; } #bossbar { order: 1; } #adapt { order: 2; } #toasts { order: 3; }
-#adapt { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 780px; }
-#adapt.below-boss .remind { display: none; }
+#bossbar { order: 1; }
 button.chip { background: none; cursor: var(--cursor-act); }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; padding: 0 6px 0 8px; height: 30px; text-shadow: 0 1px 2px #000;
   border-style: solid; border-width: 0 10px 0 12px; border-image: var(--notice) 0 10% 0 10% fill / 0 10px 0 12px stretch; }
@@ -133,5 +130,4 @@ button.chip { background: none; cursor: var(--cursor-act); }
   .rack { grid-template-columns: repeat(2, 64px); gap: 4px; }
   .sock.bp { width: 64px; height: 68px; } .sock.bp .tw { width: 54px; height: 54px; margin-left: -27px; }
   #blueprints { gap: 4px; } #stack { top: 80px; }
-  .toast { max-width: 440px; }
 }

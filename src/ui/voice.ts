@@ -2,6 +2,7 @@
 // important one through: something to do or an answer to a click > a warning > a tip for learners > news. The rest wait,
 // and what lasts (a tower to specialise, a Keystone to place) is a row above Begin wave instead (todoHTML).
 import type { Game } from '../game/game';
+import { specTier } from '../game/stages';
 import { urgent, type Toast } from '../game/notify';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
@@ -25,7 +26,7 @@ export interface Sources {
 
 const line = (t: Toast): Said => {
   const by: Voice = t.tier === 'feedback' ? 'act' : urgent(t) ? 'warn' : 'news';
-  return { by, html: `<div class="say ${by} ${t.kind}">${t.kind === 'bad' ? icon('warning') : t.kind === 'epic' ? icon('evo') : ''}<span>${esc(t.text.replace(/^[^\p{L}\p{N}“"]+/u, ''))}${t.count > 1 ? ` <b>×${t.count}</b>` : ''}</span></div>` };
+  return { by, html: `<div class="say ${by} ${t.kind}">${t.kind === 'bad' ? icon('warning') : t.kind === 'epic' ? icon('evolution') : ''}<span>${esc(t.text.replace(/^[^\p{L}\p{N}“"]+/u, ''))}${t.count > 1 ? ` <b>×${t.count}</b>` : ''}</span></div>` };
 };
 
 export function speak(g: Game, now: number, s: Sources): Said | null {
@@ -46,8 +47,8 @@ export function speak(g: Game, now: number, s: Sources): Said | null {
 }
 
 /** what waits for you and lasts: a row in the wave panel, not a message */
-export function todoHTML(g: Game, ready: number): string {
-  const r = g.run, ks = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), s = (n: number) => (n > 1 ? 's' : '');
+export function todoHTML(g: Game): string {
+  const r = g.run, ready = g.world.towers.filter((t) => specTier(g, t) >= 0).length, ks = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0), s = (n: number) => (n > 1 ? 's' : '');
   const spec = ready ? `<button class="btn" data-act="nextspec" data-tip="bar:spec">${icon('spec')} ${ready} tower${s(ready)} can specialise</button>` : '';
   const place = ks ? `<button class="btn" data-act="satchel" title="Open your runes and pick a tower for ${ks > 1 ? 'them' : 'it'}">${icon('core')} ${ks} Keystone${s(ks)} to place</button>` : '';
   return spec || place ? `<div class="todo">${spec}${place}</div>` : '';

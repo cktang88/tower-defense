@@ -10,7 +10,7 @@ import type { Tower } from '../sim/types';
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
+import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
 import { wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
@@ -46,6 +46,8 @@ import { howToHTML } from './howto';
 import { codexHTML, codexAt, type Chapter } from './codex';
 import './codex.css';
 import './howto.css';
+import { speak, inForceHTML, type Voice } from './voice';
+import './voice.css';
 import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
 import { Summary, doingHTML, toggleDoing } from './summary';
@@ -159,9 +161,9 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'news', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'goalnews', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['say', 'topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
-    const STACKED = ['news', 'tutorial', 'bossbar', 'adapt', 'toasts', 'goalnews'];
+    const STACKED = ['bossbar', 'say'];
     const stack = document.createElement('div');
     stack.id = 'stack';
     root.appendChild(stack);
@@ -229,6 +231,9 @@ export class UI {
     }
   }
 
+  /** who has the message slot now; a big title keeps it silent until this moment */
+  saying: Voice | null = null;
+  private bannerEnds = 0;
   banner(text: string, sub = '', kind = '') {
     const b = this.els.banner;
     b.classList.toggle('boss', kind === 'boss');
@@ -236,6 +241,7 @@ export class UI {
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
+    this.bannerEnds = performance.now() + (kind === 'boss' ? 3600 : 2600);
     clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => b.classList.remove('show'), kind === 'boss' ? 3600 : 2600);
   }
@@ -245,7 +251,7 @@ export class UI {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
-    for (const id of ['topbar', 'news', 'tutorial', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
+    for (const id of ['topbar', 'say', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     this.report.render(inGame);
     if (!inGame) { this.point(null); this.show('bossbar', false); this.renderModal(); return; }
@@ -265,12 +271,6 @@ export class UI {
         <div class="wl2">${g.level ? esc(g.level.name) + '</div></div></div>' : `Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>`}`, { foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
-    const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} enemies</span>` : '').join('');
-    const coreChip = noticeChipsHTML(g), rel = ''; // Keystones, Laws and relics fold into counters (ui/meta.ts)
-    const specN = w.towers.reduce((a, t) => a + (specTier(g, t) >= 0 ? 1 : 0), 0);
-    const specChip = specN ? `<span class="chip pulse remind" data-act="nextspec" data-tip="bar:spec" style="color:var(--gold-hi)">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
-    this.set('adapt', specChip + coreChip + adapt + rel);
-
     // ---------------- blueprints
     const bpVals: Record<string, string> = { gold: fmt(w.gold) }; // classes are live: a purse going up and down must not redraw a slot under a click
     const bps = r.blueprints.map((b, i) => {
@@ -283,7 +283,7 @@ export class UI {
     }).join('');
     this.setLive('blueprints', `<div class="purse" data-tip="bar:purse">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
       ${!open(g, 'forge') ? '' : `<button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>
-      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`}`, bpVals);
+      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`}${inForceHTML(g)}`, bpVals);
 
     // ---------------- runes: where a won one goes, and the satchel
     const free = this.state.forge === null && !holding(this.state);
@@ -360,13 +360,10 @@ export class UI {
       const lives = Math.max(0, Math.ceil(w.lives)), lf = Math.max(0, w.lives) / w.maxLives;
       vals['heartorb|--f'] = lf.toFixed(3); vals['heartorb|class'] = `orb heart ${lf < 0.35 ? 'low' : ''}`; vals['lives|class'] = lives >= 1000 ? 'long' : ''; vals.lives = lives >= 1e4 ? `${(lives / 1e3).toFixed(lives >= 1e5 ? 0 : 1)}k` : String(lives);
       vals['manaorb|--f'] = Math.min(1, mana / manaMax).toFixed(3); vals.mana = String(mana);
-      this.setLive('abilities', `<div id="handline" data-v="handline" role="status"></div>
+      this.setLive('abilities', `
         <div class="orb heart" data-v="heartorb" data-tip="bar:heart" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
         ${CONSOLE}
         <div class="${spellsOpen(g) ? '' : 'gone '}orb mana" data-v="manaorb" data-tip="bar:mana" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
-      const line = handLine(this.refusal, (i) => this.towerName(i));
-      const at = this.liveNodes.abilities.nodes.handline;
-      if (at.dataset.h !== line) { at.dataset.h = line; at.innerHTML = line; }
     }
 
     // ---------------- boss bar
@@ -381,25 +378,23 @@ export class UI {
     bosses.sort((a, b) => b.rank - a.rank);
     const shown = bosses.slice(0, bosses.length > 1 && bosses[1].rank >= 1e9 ? 2 : 1);
     this.show('bossbar', shown.length > 0);
-    this.els.adapt.classList.toggle('below-boss', shown.length > 0);
     this.els.bossbar.classList.toggle('twin', shown.length > 1);
-    this.els.adapt.classList.toggle('below-twin', shown.length > 1);
     if (shown.length) this.setLive('bossbar', shown.map(({ i }, k) => `<div class="nm">${esc(ENEMY_TYPES[w.eType[i]].name)}${w.eShield[i] > 0 ? icon('shield') : ''} <small class="phase">${['', '· ENRAGED', '· LAST STAND'][w.ePhase[i]]}</small></div><div class="bar"><div data-v="b${k}" style="width:calc(var(--hp) * 100%)"></div><i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i></div>`).join('')
       + (bosses.length > shown.length ? `<div class="more">+${bosses.length - shown.length} more</div>` : ''),
       Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
-    // ---------------- toasts: tiered, merged and rate-limited by game/notify.ts
-    this.set('goalnews', open(g, 'goals') ? goalPlaqueHTML(g, performance.now()) : '');
-    this.set('toasts', toastsHTML(g, performance.now()));
-
-    // ---------------- contextual tutorial (first runs only)
+    // ---------------- one message at a time (ui/voice.ts); whatever is open to be read or answered silences it
     let tip = coach(g, this.state);
     if (this.state.routing === null && open(g, 'prism') && !g.taughtRoutes()) { const c = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null); if (c) tip = { text: c }; }
-    const news = over ? '' : this.newsHTML(), busy = !!news || r.phase === 'draft' || !!this.state.forge || this.stone || this.menuOpen || this.refusal !== null;
-    if (busy && !(g.level && this.state.forge && !news && !this.menuOpen)) tip = null; // one voice at a time
-    this.set('news', news); this.show('news', !!news);
-    this.show('tutorial', !!tip);
-    this.set('tutorial', tip ? `<div class="say">${tip.text}</div>` : '');
+    const now = performance.now(), said = speak(g, now, {
+      reading: over || r.phase === 'draft' || this.report.open || !!this.state.forge || this.stone || this.menuOpen,
+      busy: this.report.heatOn || !!this.last.fit || now < this.bannerEnds,
+      refusal: handLine(this.refusal, (i) => this.towerName(i)), card: this.newsHTML(), tip: tip?.text ?? '',
+      plaque: () => (open(g, 'goals') ? goalPlaqueHTML(g, now) : ''),
+    });
+    this.saying = said?.by ?? null;
+    this.set('say', said?.html ?? ''); this.show('say', !!said);
+    if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
     if (over || r.phase === 'draft') this.menu = null;
     this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
@@ -509,7 +504,7 @@ export class UI {
           accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: cardPrice(g, c.id),
           chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
-      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
+      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#blueprints' }; }
       if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#blueprints .purse' };
       if (c.kind === 'integrity') return { ...base, tier: 0, type: 'Repair', name: 'Heart Mortar', ico: icon('repair'), accent: '#ff6a5a', gain: `+${c.amount} lives now, and the Heart can hold 10 more`, rarity: 'Boon', fly: '.orb.heart' };
       if (c.kind === 'ability') return { ...base, tier: 0, type: 'Power', name: 'Mana', ico: icon('power'), accent: '#5fe1ff', gain: `+${c.amount} mana for your spells`, rarity: 'Boon', fly: '.orb.mana' };
@@ -824,7 +819,7 @@ export class UI {
     let y = Math.max(4, Math.min(innerHeight - th - 4, my + 14));
     if (kind === 'bar') { // beside what it explains, never on it: above the bar, under the top row, right of the towers
       const b = el.getBoundingClientRect(), mid = Math.max(6, Math.min(innerWidth - tw - 6, (b.left + b.right - tw) / 2));
-      if (b.bottom > innerHeight - 160 * z) { const line = this.root.querySelector('#handline')?.getBoundingClientRect(); x = mid; y = (line?.height ? Math.min(line.top, b.top) : b.top - 14) - th - 4; }
+      if (b.bottom > innerHeight - 160 * z) { x = mid; y = b.top - 18 - th; }
       else if (b.top < 70 * z && b.left > 200 * z) { x = mid; y = b.bottom + 8; }
       else { x = b.right + 12 + tw > innerWidth ? b.left - 12 - tw : b.right + 12; y = Math.min(b.top, innerHeight - th - 6); }
       y = Math.max(4, y);
