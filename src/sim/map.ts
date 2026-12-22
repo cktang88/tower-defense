@@ -193,9 +193,16 @@ export interface LayoutDef {
 const DESCENT: Pt[] = [[-99, 86], [-84, 86], [-44, 86], ...arc(-36, 78, 8, 90, -90, 45), [-50, 70], [-68, 70],
   ...arc(-76, 62, 8, 90, 270, 45), [-58, 54], [-42, 54], ...arc(-40, 46, 8, 90, 0, 45), [-32, 38], [-30, 16], [-30, -8], [-32, -24], [-20, -40], ...GATE];
 
-// the same mountainside, but the two roads go into one hill south of the gorge and meet in the dark
-const BORED: Pt[] = [...DESCENT.slice(0, DESCENT.findIndex((p) => p[1] === -8)).map(([x, z]): Pt => [x, z, 0]), [-30, -6, 0], [-25, -14, -0.5, 1], [-14, -18, -1, 1], [-5, -21, -1, 1],
-  [0, -26, -1, 1], [0, -35, -0.5, 1], [6, -41, 0], [4, -47], ...GATE.slice(1)];
+// The Descent: a mountain with one road wound round it. Both hosts come over viaducts to its top and go down together, under both viaducts.
+/** its summit, how much wider than deep it is, and the height the hosts arrive at */
+const PEAK = { x: 0, z: 48, wide: 1.22, top: 17 };
+/** a point of the winding road: `f` 0 where the east viaduct comes in .. 1 where it leaves for the gorge. Clockwise from above, ever wider and lower */
+const wound = (f: number): Pt => {
+  const a = ((30 - 390 * f) * Math.PI) / 180, r = 13 + 17 * smoothstep(0.12, 0.8, f);
+  return [PEAK.x + Math.cos(a) * r * PEAK.wide, PEAK.z + Math.sin(a) * r, PEAK.top * (1 - Math.min(1, f / 0.93))];
+};
+const WOUND: Pt[] = [...Array.from({ length: 14 }, (_, i) => wound(i / 13)), [37, 36, 0], [36, 14], [33, -10, 0], [20, -20], [-2, -20], [-18, -27], [-20, -39], [-9, -46], ...GATE];
+const TOP = PEAK.top;
 
 // The Braid: three rifts, one road, two ways round the ravine
 const STRANDS: Pt[][] = [[[-92, 90], [-70, 80], [-46, 82], [-24, 80], [-8, 74]], [[0, 98], [8, 88], [2, 80]], [[92, 90], [70, 80], [46, 82], [24, 80], [8, 74]]];
@@ -287,13 +294,20 @@ export const LAYOUTS: LayoutDef[] = [
   },
   {
     name: 'The Descent',
-    blurb: 'Two roads zig-zag down a terraced mountainside: the high terraces outrange everything, the hairpins are killing floors.',
-    jitter: 0.4, hpMul: 1,
-    lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
+    blurb: 'Both hosts cross to a mountain top on viaducts, then wind down round it together, under their own bridges.',
+    rev: 1, jitter: 0.25, hpMul: 1, sharedRoad: true, deckHalf: 3.2,
+    // the mountain and the two shoulders the viaducts spring from; a knoll in the last bend
+    // low ground first between the camera and the lowest turn
+    hills: [{ x: 0, z: 88, h: 2, top: 15, foot: 28, squeeze: 0.45 }, { x: PEAK.x, z: PEAK.z, h: TOP + 2, top: 6, foot: 34, squeeze: 1 / PEAK.wide }, { x: -67, z: 78, h: TOP, top: 14, foot: 27 }, { x: 67, z: 80, h: TOP, top: 14, foot: 27 }, { x: 53, z: 57, h: 6, top: 6, foot: 13 }, { x: -6, z: -33, h: 3, top: 5, foot: 10 }],
+    chasm: { z0: 6, a1: 4 },
     roads: [
-      DESCENT,
-      DESCENT.map(([x, z]): Pt => [-x, z]),
+      [[-97, 84, TOP], [-84, 83, TOP], [-68, 78, TOP], [-50, 69, TOP, 1], [-40, 64, TOP, 1], [-25, 59, TOP, 1], [-19.5, 59, TOP, 1], [-13, 60, TOP], [-6, 61, TOP], [4, 60.5, TOP], ...WOUND],
+      [[97, 84, TOP], [84, 83, TOP], [68, 80, TOP], [50, 72.5, TOP, 1], [40, 68, TOP, 1], [25, 61, TOP, 1], ...WOUND],
     ],
+    classic: {
+      jitter: 0.4, hpMul: 1, lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
+      roads: [DESCENT, DESCENT.map(([x, z]): Pt => [-x, z])],
+    },
   },
   {
     name: 'The Braid',
@@ -313,25 +327,6 @@ export const LAYOUTS: LayoutDef[] = [
   },
 ];
 
-/** The Descent with its tunnel. Switched off: put it in place of the one in LAYOUTS once the hill has been looked at in the game */
-export const DESCENT_BORED: LayoutDef = {
-  name: 'The Descent',
-  blurb: 'Two roads zig-zag down a mountainside into one hill. They meet inside it, in the dark, and come out together.',
-  rev: 1, jitter: 0.4, hpMul: 1,
-  lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
-  hills: [{ x: 0, z: -20, h: 10.5, top: 8.5, foot: 16, squeeze: 0.75 }],
-  roads: [
-    BORED,
-    BORED.map(([x, z, ...up], i): Pt => [i < BORED.length - 5 ? -x : x, z, ...up]),
-  ],
-  classic: {
-    jitter: 0.4, hpMul: 1, lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
-    roads: [
-      DESCENT,
-      DESCENT.map(([x, z]): Pt => [-x, z]),
-    ],
-  },
-};
 /** where a road's rift opens, as seen by the default camera (looking north at the gate) */
 export const roadName = (p: Path): string => (p.spawn.x < -40 ? 'West' : p.spawn.x > 40 ? 'East' : 'South');
 export const LAYOUT_NAMES = LAYOUTS.map((l) => l.name);
@@ -342,7 +337,7 @@ const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.le
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
-  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
+  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
   // a smooth per-seed domain warp: shared control points warp identically, so merged trunks stay merged;
   // spawns and the gate approach stay put

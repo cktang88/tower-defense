@@ -109,7 +109,7 @@ export interface UIState extends Hand {
 }
 
 /** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
-const MAP_LINES = ['Three roads meet at the gate', 'One long road, two short', 'All roads join halfway', 'Roads cross twice', 'One road loops three times', 'A ring around a hill', 'Zigzags down the mountain', 'Everyone crosses one bridge'];
+const MAP_LINES = ['Three roads meet at the gate', 'One long road, two short', 'All roads join halfway', 'Roads cross twice', 'One road loops three times', 'A ring around a hill', 'Winds down round a mountain', 'Everyone crosses one bridge'];
 
 /** how far the damage, speed and range bars fill */
 const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];

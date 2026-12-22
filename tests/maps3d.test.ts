@@ -145,7 +145,7 @@ test('towers only scratch a bridge; a cast of Meteors on it brings it down', () 
 test('no fall is a short cut: thrown onto a stretch nearer to the gate, they run back up the road and are no earlier', () => {
   let short = 0, seen = 0;
   for (const l of NEW) for (const p of map(l).paths) for (let k = 4; k < p.lvl.length - 4; k += 5) {
-    if (!p.lvl[k]) continue;
+    if (!p.lvl[k] && !(l === L['The Descent'] && k % 2 && p.y[k] > 6)) continue; // and off the road round the mountain
     for (const side of [-1, 1]) {
       const w = new World(map(l), 3), i = put(w, 'orc', [p.id, p.cum[k]]), left = (): number => w.map.paths[w.ePath[i]].length - w.eS[i], from = left(), P = pathPoint(p, p.cum[k], { x: 0, z: 0, tx: 0, tz: 0 });
       w.eHp[i] = w.eMaxHp[i] = 1e6; w.eAir[i] = 1; w.eVy[i] = 7; w.eVx[i] = -P.tz * side * 9; w.eVz[i] = P.tx * side * 9;
@@ -159,4 +159,16 @@ test('no fall is a short cut: thrown onto a stretch nearer to the gate, they run
     }
   }
   assert.ok(seen > 20 && short > 0, `${seen} falls, ${short} of them ahead`);
+});
+
+test('The Descent: from the usual camera no more than a twentieth of the road lies behind the mountain or under its viaducts', () => {
+  const rise = Math.sin(0.98), back = Math.cos(0.98);
+  for (const seed of SEEDS) { const m = map(L['The Descent'], seed); let n = 0, hill = 0, deck = 0;
+    for (const p of m.paths) for (let k = 0; k < p.y.length; k++) {
+      const x = p.pts[k * 2], z = p.pts[k * 2 + 1]; if (Math.max(Math.abs(x), Math.abs(z)) > 86 || z < -60) continue;
+      n++;
+      for (let t = 1; z + back * t < 100; t += 0.5) { const zz = z + back * t, y = p.y[k] + 1.1 + rise * t, o = overAt(m, x, zz); if (heightAt(m, x, zz) > y) { hill++; break; } if (t > 3 && o > y && o - DECK_THICK < y) { deck++; break; } }
+    }
+    assert.ok(hill / n < 0.05 && deck / n < 0.05, `seed ${seed}: ${((100 * hill) / n).toFixed(1)}% behind ground, ${((100 * deck) / n).toFixed(1)}% under a deck`);
+  }
 });

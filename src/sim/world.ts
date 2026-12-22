@@ -595,6 +595,8 @@ export class World implements HordeView {
         // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
         const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
         if (ahead < 3 && !(this.ePanic[i] > 0 && this.eBack[i])) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
+        // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
+        else if (map.over !== null && ahead > 5 && ahead < 9 && this.eShoved[i] <= 0 && this.ePanic[i] <= 0) this.eS[i] = Math.max(0, this.eS[i] - Math.min(ahead - 5, 0.5) * spd * dt);
         if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
         if (this.strata.on && this.strata.hold(i, def, dt)) continue;
         if (this.eLure[i] >= 0) {
@@ -753,7 +755,7 @@ export class World implements HordeView {
         }
         // a fall onto a stretch nearer to the gate is no short cut either: it runs back up the road first, and is as late as if it had walked
         const won = left - this.toGate(i);
-        if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], (won / 2 + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
+        if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
       }
     }
   }

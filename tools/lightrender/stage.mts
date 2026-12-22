@@ -27,7 +27,7 @@ export async function stage(THREE: typeof T, o: StageOpts) {
   const { ELEMENT_INDEX } = await import('../../src/render/fx/palette.ts');
   const { pathPoint, heightAt } = await import('../../src/sim/map.ts');
   const g = new Game(); g.toast = () => {};
-  g.newRun(o.seed ?? 3, { startWave: o.wave });
+  g.newRun(o.seed ?? 3, { startWave: o.wave, layout: process.env.LAYOUT ? Number(process.env.LAYOUT) : undefined }); // LAYOUT=6: this battlefield, not the seed's own
   const w = g.world as any;
   for (const [e, v] of Object.entries(o.adapted ?? {})) { w.adaptive[ELEMENT_INDEX[e as 'fire']] = v; }
   process.env.LR_BIOME = g.biome; process.env.LR_SEED = String(o.seed ?? 3); process.env.LR_LAYOUT = String(g.map.layout);
@@ -61,7 +61,8 @@ export async function stage(THREE: typeof T, o: StageOpts) {
     c.n += worth; c.x += w.eX[i] * worth; c.z += w.eZ[i] * worth; cell.set(k, c);
   }
   let best = { n: 0, x: 0, z: 0 }; for (const c of cell.values()) if (c.n > best.n) best = c;
-  const tx = best.x / (best.n || 1), tz = best.z / (best.n || 1), ty = Math.max(0, heightAt(g.map, tx, tz)), d = o.dist ?? 62;
+  const [ax, az] = (process.env.AT ?? '').split(',').map(Number); // AT=x,z: look there, not at the thickest crowd
+  const tx = process.env.AT ? ax : best.x / (best.n || 1), tz = process.env.AT ? az : best.z / (best.n || 1), ty = Math.max(0, heightAt(g.map, tx, tz)), d = o.dist ?? 62;
   // the game's camera tips up until no ridge stands in the way (CameraRig.clearance in src/main.ts)
   let pitch = 0.98;
   const clear = (p: number) => { for (let k = 1; k <= 16; k++) if (heightAt(g.map, tx, tz + (Math.cos(p) * d * k) / 16) + 4 > ty + (Math.sin(p) * d * k) / 16 + (k < 2 ? 4 : 0)) return false; return true; };

@@ -1,9 +1,9 @@
 # Maps with two storeys
 
-Four of the eight battlefields get roads that cross above each other, go through a hill, or part and meet again. The Three Roads,
+Four of the eight battlefields have roads that cross above each other, wind round a mountain, or part and meet again. The Three Roads,
 The Serpent, The Funnel and The Ring stay as they are, and the opening levels keep the old versions of the four (`LayoutDef.classic`).
 
-In the game: The Coil, The Braid and The Crossing. Still to come: The Descent.
+All four are in the game.
 
 ## What other games teach
 
@@ -18,14 +18,14 @@ Nothing useful turned up in print for Sanctum, Dungeon Defenders, Orcs Must Die,
 
 ## Rules
 
-- **What lights up is what it hits.** Bridges and tunnels are stone. While you hold a tower, the stretches of road it can hit light up. Hills never block.
+- **What lights up is what it hits.** Bridges are stone. While you hold a tower, the stretches of road it can hit light up. Hills never block.
 - A blast, an ice field or a chain stays on its storey. Stone lies between.
 - What is thrown off a deck falls on the road below, gets hurt and walks on from there. Between the rims of the gorge it is gone.
 - At a fork every foe picks a way at birth, half each. Bar one way (barricade, broken bridge) and whoever has not passed the fork takes the other. Bar both and they break through.
 - A deck stands at least 8 m clear of the road below, enough for the Abyssal Warlord, and no ramp up to one is steeper than about 17 degrees.
 - Flyers go over everything.
 
-In the sketches the rifts are at the top and the gate is at the bottom. A black outline is a deck, dashes are a tunnel, the red ring is a fork.
+In the sketches the rifts are at the top and the gate is at the bottom. A black outline is a deck, the red ring is a fork.
 
 ## The Coil
 
@@ -65,16 +65,21 @@ Measured with nine plain area towers against wave 15: all nine at B stop 51% wit
 
 ![The Descent](maps/descent.svg)
 
-**Where will you wait for them?** The switchbacks stay. South of the gorge both roads go into one hill, meet inside it and come out
-together. Nobody can be hit in the dark, so slows and poison have to be laid before it, and the mouth is worth a trap.
+**How high up do you stand?** Both hosts come over viaducts to a mountain top, meet there, and wind down round it as one, once round
+and under both viaducts. Then one bridge, one bend, and the gate. A tower sees one storey well or two storeys in part, never all of it.
 
-- **A**, on the hill: both entrances and the exit are in reach, the inside is not.
-- **B**, beside the mouth: everything comes out of one hole. Mines, novas and cannons.
-- **C**, the high terrace: as before, it outranges everything, but it sees nothing after the gorge.
+- **A**, the summit: the whole upper turn lies round it, and nothing else is in reach.
+- **B**, the ledge between the turns on the east side: the upper turn above, the lower one below, but only one side of the mountain.
+- **C**, at the head of the west viaduct: level with those on the bridge, above those who pass under it.
+- **D**, in the last bend: as much road as the summit, on flat ground, but what gets past it is at the gate.
+- Throw them off the top: it is a fall of up to 16 m. Whoever lives runs back up the mountain first, so it is never a short cut.
+
+The first plan was a tunnel: both roads into one hill, a meeting in the dark, one way out. It is gone. In there the player
+would have watched a number over a hill, and no tower could have hit anybody there.
 
 ## How it is built
 
-`src/sim/map.ts`: a control point is `[x, z, rise, storey]`. Points with `storey` 1 leave the ground alone: a deck when they are high,
-a tunnel when they are low. `MapData.over` holds that second surface; it is null on flat maps, and every check is skipped there.
+`src/sim/map.ts`: a control point is `[x, z, rise, storey]`. Points with `storey` 1 leave the ground alone
+and are carried by a deck. `MapData.over` holds that second surface; it is null on flat maps, and every check is skipped there.
 `floorAt(map, x, z, y)` is the one answer to "what is under this", `World.nearAt` finds foes without stone in between, and
 `World.canHit(tower, foe)` is the sight rule. `tools/maps/sketch.mts` draws the sketches.

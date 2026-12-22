@@ -113,7 +113,7 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
         const g = low(t, side * (BW - 1.2), side * (BW + 0.1), 0.65), foot = Math.max(v, g - 0.9);
         let y = foot, course = 0;
         while (y < top - 0.05) {
-          const h = Math.min(top - y, 0.6 + rnd() * 0.3);
+          const h = Math.min(top - y, (0.6 + rnd() * 0.3) * (top - y > 4.5 ? 2.3 : 1)); // great blocks at the foot of a high wall
           gb.color = sc(scaleRGB(mixRGB(stone, stoneDark, 0.15 + rnd() * 0.5 + (y < foot + 1 ? 0.2 : 0)), damp(y + h / 2, ground(o, side * BW))), 0.32);
           put(gb, { ...o, x: o.x + o.dx * ((course % 2) * 0.3 - 0.15), z: o.z + o.dz * ((course % 2) * 0.3 - 0.15) }, side * (BW - 0.55), y + h / 2);
           gb.box(0.55, h / 2 - 0.02, 0.5 + rnd() * 0.1, 0.06, 0.03, rnd);

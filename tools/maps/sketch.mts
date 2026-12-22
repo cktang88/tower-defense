@@ -1,6 +1,6 @@
 // Top views of the battlefields for docs/design/maps.md, drawn from the real roads:
 //   node --import tsx tools/maps/sketch.mts <out-dir> [layout,layout...] [seed]
-// North (the rifts) is up, the gate is at the bottom. Dark outline: a deck. Dashed: a tunnel. Red ring: a fork.
+// North (the rifts) is up, the gate is at the bottom. Dark outline: a deck. Red ring: a fork.
 import { writeFileSync } from 'node:fs';
 import { generateMap, heightAt, LAYOUTS, FORTRESS, CHASM_FLOOR, type MapData } from '../../src/sim/map';
 
@@ -8,7 +8,7 @@ import { generateMap, heightAt, LAYOUTS, FORTRESS, CHASM_FLOOR, type MapData } f
 const SPOTS: Record<string, [string, number, number][]> = {
   'The Crossing': [['A', -23, 64], ['B', 1, -41], ['C', -20, -26]],
   'The Coil': [['A', -38, 60], ['B', 25, -24], ['C', 31, -41]],
-  'The Descent': [['A', 0, -20], ['B', -9, -40], ['C', -54, 79]],
+  'The Descent': [['A', 1, 46], ['B', 24, 49], ['C', -36, 71], ['D', -5, -33]],
   'The Braid': [['A', 0, 48], ['B', 3, -27], ['C', -8, 66]],
 };
 const [out, which, seed] = [process.argv[2] ?? '.', (process.argv[3] ?? '3,4,6,7').split(',').map(Number), +(process.argv[4] ?? 3)];
