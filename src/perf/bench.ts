@@ -9,6 +9,7 @@ import { ENEMY_TYPES } from '../sim/enemies';
 import type { Recipe } from '../sim/components';
 import { wantKind } from '../load/steps';
 import { perf } from './monitor';
+import { health } from '../render/health';
 
 type N = any;
 const FOES = Number(new URLSearchParams(location.search).get('foes') ?? 10000), STEP = 1000 / 60;
@@ -151,7 +152,7 @@ export async function runBench(app: App): Promise<void> {
     r.setPixelRatio(ratio);
     r.setAnimationLoop((t: number) => app.frame(t));
   } catch (e) {
-    const text = `Speed test failed: ${String((e as Error)?.stack ?? e)}\n${navigator.userAgent}`;
+    const text = `Speed test failed: ${String((e as Error)?.stack ?? e)}\n${navigator.userAgent}\n${health.report().join('\n')}`;
     (window as N).__bench = { text, failed: true };
     show(box, text, []);
   }
@@ -179,6 +180,7 @@ async function report(app: App, cells: Cell[], ratio: number, took: number): Pro
     `${app.game.world.aliveCount} foes, ${app.game.world.towers.length} towers, test took ${(took / 1000).toFixed(0)} s`,
     'times in ms per frame (middle of all frames): whole / slow frames (95%) | processor / 95% | waiting for the card | card timer | draw calls | million triangles',
   ];
+  lines.push('', ...health.report());
   for (const z of [62, 120, 200]) {
     const mine = cells.filter((x) => x.zoom === z), base = mine.find((x) => x.off === '');
     lines.push('', `ZOOM ${z}`);

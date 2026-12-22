@@ -8,10 +8,11 @@
 // Everything noticed is in the ?perf=1 report (perf/readout.ts) and in window.health.
 import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
+import { flags } from '../flags';
 
 type R = any; // renderer internals (three 0.186)
-interface Memory { step: number; plain: boolean; build: string; ua: string; why: string }
-const KEY = 'foundry-graphics', LOST = 'foundry-lost';
+export interface Memory { step: number; plain: boolean; build: string; ua: string; why: string; since: number }
+const KEY = 'foundry-graphics', LOST = 'foundry-lost', WEEK = 7 * 864e5;
 /** false: what is seen in the picture is only reported, until it has been checked on real machines */
 const ACT_ON_LOOKS: boolean = false;
 const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -19,20 +20,35 @@ const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.se
 const build = (): string => (typeof window === 'undefined' ? [] : window.__code ?? []).map((f) => f[0]).join();
 const ua = (): string => (typeof navigator === 'undefined' ? '' : navigator.userAgent);
 
+/** What is remembered counts for this browser version and this version of the game, for a week: then the better mode gets another try. */
+export function usable(saved: string | null, build: string, ua: string, now: number): Memory | null {
+  try {
+    const v = JSON.parse(saved ?? 'null') as Memory | null;
+    return v && v.build === build && v.ua === ua && now - v.since < WEEK && now >= v.since ? { ...v, step: Math.max(0, Math.min(2, v.step | 0)) } : null;
+  } catch { return null; }
+}
+/** the address after a step down. Without storage (a private window) the address has to carry the step, or the page would go round in circles */
+export function nextAddress(href: string, step: number, plain: boolean, stored: boolean): string {
+  const at = new URL(href);
+  for (const k of ['safe', 'plainground']) at.searchParams.delete(k);
+  if (!stored) { at.searchParams.set('safe', String(step)); if (plain) at.searchParams.set('plainground', '1'); }
+  return at.href;
+}
 function recall(): Memory {
-  const fresh = { step: 0, plain: false, build: build(), ua: ua(), why: '' };
-  let m: Memory = fresh;
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Memory | null; if (v && v.build === fresh.build && v.ua === fresh.ua) m = { ...fresh, ...v }; } catch { /* private window */ }
+  const fresh: Memory = { step: 0, plain: false, build: build(), ua: ua(), why: '', since: Date.now() };
+  let m = fresh;
+  try { m = usable(localStorage.getItem(KEY), fresh.build, fresh.ua, Date.now()) ?? fresh; } catch { /* private window */ }
   if (q.get('safe') !== null) m = { ...fresh, step: Math.max(0, Math.min(2, Number(q.get('safe')) || 0)) };
-  if (q.get('plainground') === '1') m.plain = true;
+  if (q.get('plainground') === '1') m = { ...m, plain: true };
   return m;
 }
 const mem = recall();
-const keep = (): void => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* private window: found again next time */ } };
+/** false: this browser does not let us remember */
+const keep = (): boolean => { const t = JSON.stringify(mem); try { localStorage.setItem(KEY, t); return localStorage.getItem(KEY) === t; } catch { return false; } };
 
 export type Verdict = 'ground' | 'shading' | 'step' | 'message' | 'note';
 /** What to do about a shader the browser refused. `label` is the material's name, `failed` how many different ones did so far. */
-export function verdict(label: string, s: { webgpu: boolean; step: number; plain: boolean; failed: number }): Verdict {
+export function verdict(label: string, s: { step: number; plain: boolean; failed: number }): Verdict {
   const worse: Verdict = s.step < 2 ? 'step' : 'message';
   if (/terrain/.test(label)) return s.plain ? worse : 'ground';
   // contact shading: refused, its target stays black and everything lit would be drawn almost black
@@ -53,7 +69,7 @@ class Health {
   usePlainGround: () => void = () => {};
   save: () => void = () => {};
   usePlainShading: () => void = () => {};
-  private engine: Engine | null = null;
+  private onWebgl = false;
   private failed = new Set<string>();
   /** the material being compiled (WebGL2 names none in its errors) */
   private current = '';
@@ -65,7 +81,7 @@ class Health {
   get plainGround(): boolean { return mem.plain; }
 
   note(text: string): void {
-    const t = text.replace(/\s+\n/g, '\n').slice(0, 900);
+    const t = text.replace(/\n+\d+ candidate functions:[\s\S]*?(?=\n\n\s{2,}|$)/, '').replace(/\s*\n\s*/g, ' / ').slice(0, 500);
     if (this.problems.includes(t) || this.problems.length >= 40) return;
     this.problems.push(t);
   }
@@ -82,8 +98,11 @@ class Health {
     renderer.onDeviceLost = (info) => {
       (renderer as R)._isDeviceLost = true;
       this.note(`The graphics card connection was lost: ${info.message} ${info.reason ?? ''}`);
+      // a browser may take the card away from a tab nobody looks at: that is no failure, start again when it is looked at
+      if (document.hidden) { document.addEventListener('visibilitychange', () => this.reload(), { once: true }); return; }
       // once is an accident (driver restart, laptop asleep): same again. Twice in ten minutes is not
-      let last = 0; try { last = Number(sessionStorage.getItem(LOST)) || 0; sessionStorage.setItem(LOST, String(Date.now())); } catch { /* ignore */ }
+      let last = Date.now();
+      try { last = Number(sessionStorage.getItem(LOST)) || 0; sessionStorage.setItem(LOST, String(Date.now())); } catch { /* can't count: treat it as the second time */ }
       if (Date.now() - last < 6e5) this.stepDown('the graphics card connection was lost twice'); else this.reload();
     };
     addEventListener('error', (e) => this.note(`Script error: ${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
@@ -93,6 +112,7 @@ class Health {
   /** after renderer.init() */
   ready(renderer: THREE.WebGPURenderer): void {
     const b = renderer.backend as R;
+    this.onWebgl = !!b.isWebGLBackend;
     if (b.isWebGLBackend) {
       const done = b._completeCompile;
       if (typeof done === 'function') b._completeCompile = (o: R, p: R) => { this.current = o?.material?.name || o?.material?.type || 'material'; try { return done.call(b, o, p); } finally { this.current = ''; } };
@@ -110,7 +130,7 @@ class Health {
         `Features: ${[...d.features].join(' ')}`,
       ];
     }
-    if (mem.step || mem.plain) this.facts.push(`Stepped down to ${[mem.plain ? 'plain ground' : '', mem.step === 1 ? 'WebGL2' : mem.step === 2 ? 'WebGL2, lowest setting' : ''].filter(Boolean).join(' and ')}${mem.why ? `, because: ${mem.why}` : ' (asked for in the address)'}`);
+    if (mem.step || mem.plain) this.facts.push(`Stepped down to ${[mem.plain ? 'plain ground' : '', mem.step === 1 ? 'WebGL2' : mem.step === 2 ? 'WebGL2, lowest setting' : ''].filter(Boolean).join(' and ')}${mem.why ? `, because: ${mem.why}` : ' (from the address: asked for, or this browser keeps no notes)'}`);
   }
 
   private heard(message: string, rest: unknown[]): void {
@@ -124,8 +144,8 @@ class Health {
   }
 
   private act(label: string, why: string): void {
-    switch (verdict(label, { webgpu: !this.webgl, step: mem.step, plain: mem.plain, failed: this.failed.size })) {
-      case 'ground': mem.plain = true; mem.why = why.slice(0, 300); keep(); this.usePlainGround(); break;
+    switch (verdict(label, { step: mem.step, plain: mem.plain, failed: this.failed.size })) {
+      case 'ground': mem.plain = true; mem.why = why.slice(0, 300); mem.since = Date.now(); keep(); this.usePlainGround(); break;
       case 'shading': this.usePlainShading(); break;
       case 'step': this.stepDown(why); break;
       case 'message': this.tell('Your browser could not draw this world'); break;
@@ -136,22 +156,20 @@ class Health {
   private stepDown(why: string): void {
     if (this.leaving) return;
     if (mem.step >= 2) { this.tell('Your browser could not draw this world'); return; }
-    const webgl = !!(this.engine?.renderer.backend as R)?.isWebGLBackend;
-    mem.step = Math.max(mem.step, webgl ? 1 : 0) + 1; mem.why = why.slice(0, 300);
-    keep(); this.reload();
+    if (flags.bench) return; // the speed test is never interrupted: it reports what went wrong instead
+    mem.step = Math.max(mem.step, this.onWebgl ? 1 : 0) + 1; mem.why = why.slice(0, 300); mem.since = Date.now();
+    this.reload();
   }
   private reload(): void {
-    if (this.leaving) return;
+    if (this.leaving || flags.bench) return;
     this.leaving = true;
     try { this.save(); } catch { /* the last autosave stands */ }
-    const at = new URL(location.href); at.searchParams.delete('safe'); // the memory decides from here
-    try { if (!localStorage.getItem(KEY)) at.searchParams.set('safe', String(mem.step)); } catch { at.searchParams.set('safe', String(mem.step)); }
-    location.replace(at);
+    const stored = keep();
+    location.replace(nextAddress(location.href, mem.step, mem.plain, stored));
   }
 
   /** once a frame, straight after drawing: a few looks at the picture in the first seconds of a world */
   frame(engine: Engine): void {
-    this.engine = engine;
     if (this.looks >= 3 || ++this.at < [8, 90, 400][this.looks]) return;
     this.looks++;
     void this.look(engine).catch((e) => { this.seen = `could not look: ${(e as Error)?.message ?? e}`; });
@@ -203,6 +221,7 @@ class Health {
 
   /** nothing left to try: say so, and hand over what is needed to fix it */
   tell(title: string): void {
+    if (flags.bench) return;
     if (document.getElementById('nodraw')) return;
     const el = document.createElement('div'); el.id = 'nodraw';
     el.style.cssText = 'position:fixed;inset:0;z-index:300;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;background:#070506ee;color:#d8c7a0;font:18px/1.5 Georgia,serif;text-align:center';
