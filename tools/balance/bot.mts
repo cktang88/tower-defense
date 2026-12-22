@@ -204,6 +204,10 @@ while (steps++ < 5e6) {
       }
       if (++tick % 20 === 0) { const w = g.world as any; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) { reach = Math.max(reach, w.eS[i] / g.map.paths[w.ePath[i]].length); if (g.run.plan.boss && w.eMaxHp[i] >= bossMax) { bossMax = w.eMaxHp[i]; bossAt = w.eS[i] / g.map.paths[w.ePath[i]].length; bossHp = w.eHp[i]; } } }
     }
+    if (heavies) { // how far each kind got, in % of its way: kind:how many:mean:through the gate
+      const L = g.world.led as any, k = L.waves.at(-1)?.wave === g.run.wave ? L.waves.at(-1).kinds : L.fates();
+      console.log(`KINDS ${g.run.wave} ${(k ?? []).map((q: number[]) => `${ENEMY_TYPES[q[0]].kind}:${q[1]}:${q[2]}:${q[3]}`).join(' ')}`);
+    }
     const rl=(g.run.relics||[]).join('/');log.push(`${rl} w${g.run.wave} towers=${g.world.towers.length} lvl=${(g.world.towers.reduce((a,t)=>a+t.level,0)/Math.max(1,g.world.towers.length)).toFixed(1)} gold=${Math.round(g.world.gold)} lives ${livesBefore}->${g.world.lives} max=${g.world.maxLives} menace=${g.run.menace} leaked=${g.world.stats.leaked} ${bossMax ? `BOSS ${Math.round(bossMax)} fell at ${bossAt.toFixed(2)} (${Math.round(bossHp)} left) ` : ''}reach=${reach.toFixed(2)} t=${t.toFixed(0)}s arrived=${arrived.toFixed(0)} last=${last.toFixed(0)}(${who}) kills=${g.world.stats.kills}${Object.keys(lost).length ? ' LOST ' + Object.entries(lost).map(([k, v]) => `${k}:${v}`).join(' ') : ''}`);
     if (process.env.TELL) {
       const w = g.world, L = Object.entries(lost).sort((a, b) => b[1] - a[1]);
