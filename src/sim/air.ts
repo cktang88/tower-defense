@@ -19,7 +19,7 @@ export type AirLevel = 'yes' | 'part' | 'no';
 export interface Air { level: AirLevel; why: string }
 /** the words that go with the icons: long for lines of text, short for badges */
 export const AIR_WORD: Record<AirLevel, string> = { yes: 'Hits flyers', part: 'Partly hits flyers', no: 'Ground only' };
-export const AIR_SHORT: Record<AirLevel, string> = { yes: 'Flyers', part: 'Partly', no: 'Ground' };
+export const AIR_SHORT: Record<AirLevel, string> = { yes: 'Air', part: 'Part', no: 'Ground' };
 
 const yes = (why: string): Air => ({ level: 'yes', why }), part = (why: string): Air => ({ level: 'part', why }), no = (why: string): Air => ({ level: 'no', why });
 const FLYERS = ENEMY_TYPES.filter((d) => d.flying);
@@ -104,15 +104,16 @@ const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -
 export function recipeAir(r: Recipe, s: TowerStats = compileRecipe(r)): RecipeAir {
   const els: ElementId[] = r.element2 && r.element2 !== r.element ? [r.element, r.element2] : [r.element];
   const under = els.flatMap((e) => ELEMENT_AIR[e].ground ?? []);
-  if (s.lingering > 0 && els.some((e) => !FIELD_AIR.includes(e)) && !INERT.lingering?.[r.delivery]) under.push('the ground it leaves');
+  const pl = s.payload; // modifiers after a Fracture ride in its copies
+  if (s.lingering + (pl?.lingering ?? 0) > 0 && els.some((e) => !FIELD_AIR.includes(e)) && !INERT.lingering?.[r.delivery]) under.push('the ground it leaves');
   if (s.shatter && r.delivery !== 'prism') under.push('the Brittle Hex shards');
   if (r.delivery === 'prism') return { level: 'yes', why: 'It never fires, but the shots it bends can aim at flyers.', under: [], through: [] };
   const drop = els.includes('gravity') ? ' Gravity drags them down.' : under.length ? ` They pass over ${listed(under)}.` : '';
   if (!rings(r, s)) return { level: 'yes', why: `${DELIVERIES[r.delivery].name} reaches them.${drop}`, under, through: [] };
   // Halo: only what ignores height gets through
   const through: string[] = [];
-  if (s.aoe > 0) through.push(r.mods.includes('explosive') ? MODS.explosive.name : 'its blast');
-  if (s.chain > 0) through.push(r.mods.includes('chain') ? MODS.chain.name : els.includes('lightning') ? ELEMENTS.lightning.name : 'its chains');
+  if (s.aoe + (pl?.aoe ?? 0) > 0) through.push(r.mods.includes('explosive') ? MODS.explosive.name : 'its blast');
+  if (s.chain + (pl?.chain ?? 0) > 0) through.push(r.mods.includes('chain') ? MODS.chain.name : els.includes('lightning') ? ELEMENTS.lightning.name : 'its chains');
   if (s.vortexEvery > 0) through.push(MODS.vortex.name);
   if (r.when !== 'none' && r.what !== 'recast' && r.what !== 'shards') through.push(TRIGGER_WHAT[r.what].name);
   const why = `${MODS.orbit.name} keeps its shots at knee height, under flyers. ${through.length ? `Only ${listed(through)} can reach them.` : 'It hits them only on slopes.'} Take ${MODS.orbit.name} off to hit them.`;
@@ -173,10 +174,12 @@ export function flyerRoads(map: MapData, plan: WavePlan, towers: readonly FieldT
   });
 }
 
+/** the same answer for several covered roads at once: the weakest road speaks for them */
+export const coverAll = (qs: readonly FlyerRoad[]): FlyerRoad | null => (qs.every((q) => q.near > q.partly) ? [...qs].sort((a, b) => a.near - a.partly - b.near + b.partly)[0] : null);
 /** one road's flyers in plain words, without the count: "3 of your 8 towers can hit them." */
 export function coverText(q: FlyerRoad, towers: number): { level: AirLevel; text: string } {
   if (!towers) return { level: 'no', text: 'No tower to hit them yet.' };
-  if (!q.near) return { level: 'no', text: 'None of your towers can hit them: none reaches their path.' };
+  if (!q.near) return { level: 'no', text: 'None of your towers can hit them.' };
   const full = q.near - q.partly, n = (k: number) => (towers === 1 ? 'Your tower' : k === towers ? `All ${towers} of your towers` : `${k} of your ${towers} towers`);
   if (!full) return { level: 'part', text: `${n(q.near)} can reach them, but only partly.` };
   return { level: 'yes', text: `${n(full)} can hit them.` };

@@ -23,6 +23,8 @@ import { mulberry32 } from '../sim/rng';
 import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
+import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines, recipeAirLine, thingAir } from './air';
+import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
 /** A baked game-icons.net glyph (public/assets/ui/icons, styles in icons.css). */
@@ -215,7 +217,7 @@ export class UI {
       const sel = this.state.placing === i;
       return `<div class="bp sock ${sel ? 'sel' : ''} ${w.gold < cost ? 'poor' : ''} ${evolutionOf(b) ? 'evo' : ''}" data-act="bp" data-arg="${i}" data-tip="bp:${i}" style="--el:${ELC[b.element]}">
         <span class="key">${i + 1}</span><span class="ico">${icon('d-' + b.delivery)}</span>
-        <span class="mods">${[...new Set(b.mods)].slice(0, 3).map((m) => icon('m-' + m)).join('')}</span><span class="cost"><i class="coin"></i>${cost}</span></div>`;
+        <span class="mods">${[...new Set(b.mods)].slice(0, 3).map((m) => icon('m-' + m)).join('')}</span>${airBadge(recipeAir(b))}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
     const smOk = w.gold >= this.game.smelterCost() && w.smelters.length < 4;
     this.set('blueprints', `<div class="rack-title">The Forge</div><div class="rack">${bps}</div>
@@ -228,7 +230,7 @@ export class UI {
     if (this.state.selected !== null) {
       const t = w.towerById(this.state.selected);
       if (t) {
-        const s = t.stats;
+        const s = t.stats, air = recipeAir(t.recipe, s);
         const evo = t.evolution;
         const need = w.xpNeeded(t.level);
         this.set('towerpanel', `
@@ -241,8 +243,8 @@ export class UI {
           ${routeHTML(g, t, this.state.routing === t.id)}
           <div class="statgrid">
             <span>Level</span><span>${t.level}${t.level >= 10 ? ' (max)' : ''}</span>
-            ${t.recipe.delivery === 'prism' ? lensStatsHTML(g, t) : `<span>Damage</span><span>${fmt(s.damage)}</span>
-            <span>Rate</span><span>${s.rate.toFixed(2)}/s</span>`}
+            ${t.recipe.delivery === 'prism' ? lensStatsHTML(g, t) : `<span>Damage</span><span>${fmt(s.damage)} <small>× ${s.rate.toFixed(2)}/s</small></span>`}
+            <span>Flyers</span><span title="${esc(air.why)}">${airIcon(air.level)} ${AIR_WORD[air.level]}</span>
             <span>Range</span><span>${w.effectiveRange(t).toFixed(1)}m${t.y > 1.5 ? ` <small style="color:var(--fel)">(+${Math.round((w.effectiveRange(t) / s.range - 1) * 100)}% height)</small>` : ''}</span>
             ${t.recipe.delivery === 'prism' ? '' : `<span>Paper DPS</span><span>${dpsText(s)}</span>
             <span>Kills</span><span>${fmt(t.kills)}</span>
@@ -291,7 +293,7 @@ export class UI {
       return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
         ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
         ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
-    }).join('')}</div>`;
+    }).join('')}${flyerLines(g, plan)}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);
     this.setLive('wavepanel', inWave ? `
@@ -313,7 +315,7 @@ export class UI {
     {
       const h = w.hero;
       const dead = h.respawn > 0;
-      this.setLive('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes, knocking light ones flying.">
+      this.setLive('heropanel', `<div class="hero-row ${this.state.arming === 'hero' ? 'on' : ''}" data-act="hero" title="Foundry Golem — press G (or click it), then click the ground to move it. It slams nearby foes on the ground; it cannot reach flyers.">
         <div class="hero-ico">${icon('golem')}</div>
         <div class="hero-info"><div class="hero-nm">Foundry Golem <small>${h.level}</small></div>
         ${dead ? `<div class="hero-dead">Reforming… <span data-v="respawn"></span>s</div>` : `<div class="bar hpbar"><div data-v="hp" style="width:calc(var(--hp) * 100%)"></div></div>`}
@@ -330,10 +332,10 @@ export class UI {
       };
       const mana = Math.floor(r.mana), manaMax = Math.max(...g.abilities.map((a) => a.cost));
       const heroSocks = [
-        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones' }),
-        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s' }),
-        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6.' }),
-        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4.' }),
+        sock('hshatter', 'R', icon('hero-shatter'), 'Shatter', '', { liveFoot: h.cdShatter > 0 ? `${Math.ceil(h.cdShatter)}s` : '', cd: h.cdShatter > 0 ? h.cdShatter / SHATTER_CD : 0, off: dead, tip: 'Earthshatter (R): a huge slam that launches light foes into the air and stuns heavy ones. Cannot reach flyers.' }),
+        sock('hhold', 'H', icon('hero-hold'), 'Hold', '', { liveFoot: h.cdHold > 0 ? `${Math.ceil(h.cdHold)}s` : '', cd: h.cdHold > 0 ? h.cdHold / HOLD_CD : 0, off: dead, on: h.hold > 0, tip: 'Hold the Line (H): taunt nearby foes to fight the golem; it takes 70% less damage for 6s. Flyers ignore it.' }),
+        sock('barricade', 'B', icon('palisade'), 'Palisade', w.barricades.length >= 6 ? 'max' : `<i class="coin"></i>${this.game.barricadeCost()}`, { off: w.gold < this.game.barricadeCost() || w.barricades.length >= 6, on: this.state.arming === 'barricade', tip: 'Palisade (B): click a road to block it. Foes must batter it down. Repaired after each wave. Max 6. Flyers pass over it.' }),
+        sock('post', 'M', icon('militia'), 'Militia', w.posts.length >= 4 ? 'max' : `<i class="coin"></i>${this.game.postCost()}`, { off: w.gold < this.game.postCost() || w.posts.length >= 4, on: this.state.arming === 'post', tip: 'Militia Post (M): click a road. Three spearmen hold it, fight, and return 10s after falling. Healed after each wave. Max 4. They cannot reach flyers.' }),
       ].join('');
       const abSocks = g.abilities.map((a) => {
         const frac = Math.min(1, r.mana / a.cost);
@@ -467,6 +469,7 @@ export class UI {
         <li>Elites and bosses sometimes drop a <b>Keystone</b> (about one a wave): choose one of three. <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run, and each has a price. At levels 3/6/9 towers <b>specialise</b>.</li>
         <li><b>Greed</b> summons extra enemies for more gold. <b>Call early</b> for bonus gold. Kills charge <b>Cataclysms</b> (Z X C V): Meteor Storm, Collapse, Tempest, Absolute Zero.</li>
         <li><b>Click a monster</b> to look it in the eye: what hurts it, what it shrugs off, who marches with it, and the way to its homeland. <b>Tab</b> walks through the elites.</li>
+        <li><b>Flyers</b> (imps and wraiths) ignore the road and fly straight at the gate, along the dashed line shown between waves.${airTableHTML()}</li>
         <li>Throw foes into the <b>chasm</b> for double gold. A foe held up for too long turns <b>Furious</b> and cannot be stopped for ${VERB.furyTime}s.</li>
         <li>Survive 21 waves over three acts (Barrows → Frostbitten Wastes → Infernal Rift) and the Abyssal Warlords. Then go endless.</li>
       </ul></div>`;
@@ -496,7 +499,7 @@ export class UI {
     if (tab === 'enemies') body = bestiaryHTML(g)
       + `<div class="codex-item"><b>Elite affixes</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
     if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${icon('r-' + r.id)} ${esc(r.name)}</b><br>${esc(r.blurb)}</div>`).join('');
-    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small><br>${esc(p.blurb)}</div>`; }).join('');
+    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]} · <i class="coin"></i>${p.cost}</small> ${airBadge(partAir(k.split(':')[0], k.split(':')[1]))}<br>${esc(p.blurb)}</div>`; }).join('');
     if (tab === 'achievements') {
       const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
       body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${icon('achievement')} ${a}</b></div>`).join('');
@@ -519,8 +522,8 @@ export class UI {
         const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return src.includes(`'${pid}'`) || src.includes(`"${pid}"`); }).slice(0, 2);
         const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>` : '';
         return { ...base, tier: p.rarity as Tier, type: `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: partIcon(c.id), fly: '#blueprints',
-          accent: cat === 'element' ? ELC[id as ElementId] : undefined, gain: pl.line, price: p.cost ? `Costs ${p.cost} gold per tower using it` : undefined,
-          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra };
+          accent: cat === 'element' ? ELC[id as ElementId] : undefined, gain: pl.line, price: p.cost ? `${p.cost} gold per tower` : undefined,
+          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
       if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#topbar .plaque.gold' };
@@ -631,19 +634,19 @@ export class UI {
       const locked = !un.has(key);
       const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
       return `<div class="fg-card r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''} ${dead ? 'dead' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${locked ? '' : `${cat}:${id}`}">
-        <span class="g">${partIcon(key)}</span><span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small></span><span class="c">${locked ? icon('lock') : p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
+        <span class="g">${partIcon(key)}</span><span class="t"><b>${esc(p.name)}</b><small class="two">${dead ? `${icon('warning')} No effect here` : `<span>${esc(partTag(cat, id, r.delivery))}</span>${airBadge(partAir(cat, id, r))}`}</small></span><span class="c">${locked ? icon('lock') : p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
     };
     const tabs = (['delivery', 'element', 'mod', 'trigger', 'target'] as ForgeTab[]).map((t) =>
       `<button class="fg-tab ${t === tab ? 'on' : ''}" data-act="forge-tab" data-arg="${t}">${{ delivery: 'Delivery', element: 'Element', mod: 'Modifiers', trigger: 'Trigger', target: 'Target' }[t]}</button>`).join('');
     let cards = '';
     if (tab === 'delivery') cards = `<div class="fg-cards c2">${ALL_DELIVERIES.map((d) => card('delivery', d, r.delivery === d)).join('')}</div>`;
     if (tab === 'element') cards = `<div class="fg-cards c2">${ALL_ELEMENTS.map((e) => card('element', e, r.element === e)).join('')}</div>`;
-    if (tab === 'mod') cards = `<div class="fg-cards c3">${ALL_MODS.map((m) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '')).join('')}</div>`;
+    if (tab === 'mod') cards = `<div class="fg-cards c3 all">${ALL_MODS.map((m) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '')).join('')}</div>`;
     if (tab === 'trigger') cards = `<div class="fg-sub">When…</div><div class="fg-cards c3">${ALL_WHEN.map((w) => card('when', w, r.when === w)).join('')}</div>
       <div class="fg-sub">…cast this for free</div><div class="fg-cards c3">${ALL_WHAT.map((w) => card('what', w, r.what === w && r.when !== 'none')).join('')}</div>`;
     if (tab === 'target') {
       const cur = r.target ?? defaultTarget(r.delivery);
-      cards = `<div class="fg-cards c2">${ALL_TARGETS.map((m) => `<div class="fg-card r0 ${cur === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"><span class="g tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${esc(TARGET_MODES[m].blurb)}</small></span></div>`).join('')}</div>`;
+      cards = `<div class="fg-cards c2 all">${ALL_TARGETS.map((m) => `<div class="fg-card r0 ${cur === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"><span class="g tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)} ${airBadge(partAir('target', m))}</b><small>${esc(TARGET_MODES[m].blurb)}</small></span></div>`).join('')}</div>`;
     }
     const out = this.forgeOutHTML(r, f.preview ?? null, compile); // sets forgeBadge
     const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: `Up to ${slots}. Order matters after Fracture.`, trigger: 'A free bonus spell.', target: 'Who it shoots first. Free; change it later on the tower panel.' }[tab];
@@ -702,7 +705,7 @@ export class UI {
     const calls = callouts(show, compile).filter((c) => c.kind !== 'evo'); // the title names the evolution
     const order: Record<string, number> = { warn: 0, evo: 1, combo: 2, mult: 3, hint: 4 };
     calls.sort((a, b) => order[a.kind] - order[b.kind]);
-    const MAXC = 3;
+    const MAXC = ex.sentence.length > 110 || ex.flow.length > 6 ? 2 : 3; // a long sentence or a second row of flow takes a callout's place
     const shown = calls.length > MAXC ? MAXC - 1 : MAXC;
     const callHTML = calls.slice(0, shown).map((c) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${esc(c.text)}</span></div>`).join('')
       + (calls.length > shown ? `<div class="fg-more" data-tip="calls:${calls.slice(shown).map((c) => `${c.title}: ${c.text}`).join('|')}">+${calls.length - shown} more: ${esc(calls.slice(shown).map((c) => c.title).join(', '))}</div>` : '');
@@ -712,6 +715,7 @@ export class UI {
     return `<div class="fg-title">${evo ? `<span class="fg-evo" data-tip="evo:${evo.id}">${icon('evolution')}<b class="evo">${esc(evo.name)}</b><small>+25%</small></span>` : `${icon('d-' + show.delivery)}<b>${esc(DELIVERIES[show.delivery].name)}</b>`}<span class="fg-el" style="color:${ELC[show.element]}">${icon('e-' + show.element)}${esc(show.element)}${show.element2 ? ` + ${esc(show.element2)}` : ''}</span>
         <span class="fg-status">${(next ?? now).statuses.map(kw).join('')}</span></div>
       <div class="fg-sentence">${esc(ex.sentence)}</div>
+      ${recipeAirLine(show, compile, (k) => this.game.run.unlocked.has(k))}
       <div class="fg-flow">${flow}</div>
       <div class="fg-stats">
         ${stat('DPS', 'dps', (v) => (beam ? `${num(v)}→${num(v * (next ?? now).rampMax)}` : num(v)), 1, beam ? 'ramp' : '')}
@@ -848,6 +852,7 @@ export class UI {
       <div class="tt-type">${CAT_LABEL[partCategory(key)]} · ${RAR_NAME[p.rarity]}${p.cost ? ` · <i class="coin"></i>${p.cost}` : ''}</div><i class="rule"></i>
       <div class="tt-line">${esc(pl.line)}.</div>
       ${dead ? `<div class="tt-warn">${icon('warning')} Does nothing on ${esc(DELIVERIES[r.delivery].name)}: ${esc(dead)}.</div>` : ''}
+      ${airLine(partAir(cat, id, r))}
       ${pay ? `<div class="tt-pay">Payload: powers the Fracture copies at +25%, not the main shot.</div>` : ''}
       ${kws}<div class="tt-foot">${esc(p.blurb)}${slot >= 0 ? '<br>Click to remove.' : ''}</div>`;
   }
@@ -879,9 +884,9 @@ export class UI {
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
     if (!html) html = metaTipHTML(this.game, kind, id, tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
-    if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb), 'Click, then click the battlefield.'); }
+    if (kind === 'ab') { const a = this.game.abilities.find((x) => x.id === id)!; html = tt(icon('a-' + a.id), `${a.name} (${a.key})`, 1, `Cataclysm · costs ${a.cost} charge`, esc(a.blurb) + airLine(thingAir(a.id)), 'Click, then click the battlefield.'); }
     if (kind === 'bp') { const b = this.game.run.blueprints[Number(id)]; const s = this.game.compile(b); const evo = evolutionOf(b);
-      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
+      html = tt(icon('d-' + b.delivery), evo ? evo.name : DELIVERIES[b.delivery].name, evo ? 3 : 0, esc(describeRecipe(b)), `Paper DPS <b>${dpsText(s)}</b> · range <b>${s.range.toFixed(0)}m</b>${airLine(recipeAir(b, s))}`, 'Click to place. Press F to rework it in the Arcane Forge.'); }
     if (!html) { tip.classList.add('hidden'); return; }
     if (this.last.tip !== html) { this.last.tip = html; tip.innerHTML = html; }
     tip.classList.remove('hidden');
@@ -905,7 +910,8 @@ export class UI {
 function elementsCodexHTML(): string {
   const sentence = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const item = (ico: string, name: string, small: string, body: string) => `<div class="codex-item"><b>${ico} ${esc(name)}</b> <small>${esc(small)}</small><br>${body}</div>`;
-  return ALL_ELEMENTS.map((e) => { const x = ELEMENT_GUIDE[e]; return item(icon('e-' + e), ELEMENTS[e].name, x.verb, `${esc(x.does)}.<br><b>Where:</b> ${esc(x.spot)}<br><b>Weak spot:</b> ${esc(x.weak)}`); }).join('')
+  return `<div class="codex-item wide"><b>${icon('air-yes')} What hits flyers</b> <small>Imps and wraiths fly straight at the gate and ignore the road.</small>${airTableHTML()}</div>`
+    + ALL_ELEMENTS.map((e) => { const x = ELEMENT_GUIDE[e]; return item(icon('e-' + e), ELEMENTS[e].name, x.verb, `${esc(x.does)}.<br><b>Where:</b> ${esc(x.spot)}<br><b>Weak spot:</b> ${esc(x.weak)}`); }).join('')
     + REACTIONS.map((q) => item(icon('e-' + q.els[0]) + icon('e-' + q.els[1]), KEYWORDS[q.kw].name, q.how, esc(KEYWORDS[q.kw].text))).join('')
     + ALL_ELEMENTS.map((e) => item(icon('e-' + e), TRAITS[e].name, `Counters ${ELEMENTS[e].name}`, `Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. ${esc(sentence(TRAITS[e].text))}.`)).join('')
     + item(icon('warning'), KEYWORDS.furious.name, 'Every foe', esc(KEYWORDS.furious.text));

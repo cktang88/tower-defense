@@ -522,12 +522,12 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'homing': return 'Seeks foes';
     case 'explosive': return a.aoe ? `Blast ×${n1(b.aoe / a.aoe)}` : `Blast ${n1(b.aoe)}m`;
     case 'growing': return `Grows ×${b.growing}`;
-    case 'overcharge': return `${pct(b.damage / a.damage - 1)} dmg, ${pct(b.rate / a.rate - 1)} rate`;
-    case 'rapid': return `${pct(b.rate / a.rate - 1)} rate, ${pct(b.damage / a.damage - 1)} dmg`;
+    case 'overcharge': return `${pct(b.damage / a.damage - 1)} dmg, slower`;
+    case 'rapid': return `${pct(b.rate / a.rate - 1)} rate, weaker`;
     case 'giant': return `${pct(b.damage / a.damage - 1)} dmg · knock`;
     case 'lingering': return `Field ${b.lingering}s`;
     case 'duplicate': return d === 'summon' ? 'Pets multiply' : 'Twin 25%';
-    case 'shatter': return 'Kills → 6 shards';
+    case 'shatter': return 'Kill: 6 shards';
     case 'resonator': return 'Aura +20% dmg';
     case 'vortex': return `${b.vortexEvery}th shot: hole`;
     case 'longshot': return `Sniper ×${n1(b.damage / a.damage)} dmg`;
@@ -535,6 +535,6 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'spinup': return `Spin-up ×${n1(b.rate / a.rate)} rate`;
     case 'serrated': return 'Bleed';
     case 'hex': return 'Curse +6%/stack';
-    case 'catalyst': return `${b.catalystEvery}th hit: detonate`;
+    case 'catalyst': return `${b.catalystEvery}th hit: burst`;
   }
 }

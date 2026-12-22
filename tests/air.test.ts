@@ -35,15 +35,15 @@ function hold(w: World, i: number, dx: number, dz: number, aloft = true) {
   return lost;
 }
 /** damage a tower does to a flyer 7 m away in `sec` seconds, alone or beside a walker (stops at the first hit) */
-function shoot(r: Recipe, kind: EnemyKind, walker = false, sec = 14) {
+function shoot(r: Recipe, kind: EnemyKind, walker = false, sec = 14, crowd: [number, number][] = [[1.2, 7]]) {
   for (const seed of [1, 2]) {
     const w = field(seed);
     w.placeTower(r, AT.x, AT.z);
-    const f = put(w, kind, 0, 7), g = walker ? put(w, 'goblin', 1.2, 7) : -1;
+    const f = put(w, kind, 0, 7), gs = walker ? crowd.map(([x, z]) => put(w, 'goblin', x, z)) : [];
     for (let k = 0; k < sec * 30; k++) {
       const hit = hold(w, f, 0, 7);
       if (hit > 0) return hit;
-      if (g >= 0) hold(w, g, 1.2, 7);
+      gs.forEach((g, j) => hold(w, g, ...crowd[j]));
       w.lives = 100; w.tick(1 / 30); w.drain();
     }
   }
@@ -83,6 +83,9 @@ test('Halo takes flyers away, and only what its text names gives some back', () 
   assert.equal(recipeAir(R({ mods: ['orbit', 'rail'] })).level, 'yes'); // rails are lines, not shots
   assert.match(recipeAir(R({ element: 'lightning', mods: ['orbit'] })).why, /Only Storm Filament can reach them/);
   assert.match(recipeAir(R({ mods: ['orbit'] })).why, /^Halo keeps .* Take Halo off to hit them\.$/);
+  const riding = R({ mods: ['orbit', 'split', 'explosive'] }); // the blast rides in the copies
+  assert.equal(recipeAir(riding).through.length, 1); assert.ok(shoot(riding, 'imp', true, 14, [[1.2, 7], [-3, 7], [3.5, 9], [0, 10], [-2, 4]]) > 0);
+  assert.match(recipeAir(R({ mods: ['split', 'lingering'] })).why, /They pass over the ground it leaves\./);
   // a socket that adds a blast counts: the answer reads the tower's own stats
   const s = compileRecipe(R({ mods: ['orbit'] })); s.aoe = 2;
   assert.equal(recipeAir(R({ mods: ['orbit'] }), s).through.length, 1);

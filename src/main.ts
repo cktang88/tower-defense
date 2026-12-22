@@ -39,6 +39,7 @@ import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
 import { InspectView } from './render/inspect-view';
 import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
+import { ghostAir } from './ui/air';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
@@ -522,10 +523,11 @@ export class App {
       const b = this.game.run.blueprints[st.placing], G = this.ground;
       const d = b && this.game.canPlace(G.x, G.z) ? ghostRoutes(this.game, b, G.x, G.y, G.z) : null;
       if (d) { R.preview = d.preview; html = d.html; }
+      if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
     }
     tip.classList.toggle('hidden', !html);
     if (!html) return;
-    if (tip.innerHTML !== html && tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
+    if (tip.dataset.h !== html) { tip.dataset.h = html; tip.innerHTML = html; }
     tip.classList.toggle('bad', !ok);
     const z = this.game.meta.settings.uiScale ?? 1, mx = (this.mouse.x + 1) / 2 * innerWidth, my = (1 - this.mouse.y) / 2 * innerHeight;
     tip.style.left = Math.min(mx + 20, innerWidth - 300 * z) / z + 'px';
