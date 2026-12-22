@@ -4,7 +4,7 @@ import { Lamp } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
-  vertexColor, positionWorld, instanceColor, cameraViewMatrix,
+  vertexColor, cameraPosition, varying, positionWorld, instanceColor, cameraViewMatrix,
 } from 'three/tsl';
 import { FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
@@ -58,16 +58,16 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
   m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
   return m;
 }
-/** warm light on the ground under a fire: a flat additive disc */
+/** warm light on the ground under a fire. lit: x how much of it this corner gets, y which fire */
 export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
   const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   pm.fog = false;
   const r: N = length(uv().sub(0.5)).mul(2);
-  const pi: N = hash(instanceIndex.toFloat().add(3));
-  const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
-  pm.colorNode = vec4(col(S.torch).mul(ss(0.94, 0.0, r).pow(2.0)).mul(0.53).mul(pfl), 1);
-  pm.polygonOffset = true;
-  pm.polygonOffsetFactor = -4;
+  const lit: N = varying(attribute('lit', 'vec2') as N);
+  const pfl: N = sin(envTime.mul(9).add(lit.y.mul(40))).mul(0.1).add(0.9);
+  pm.colorNode = vec4(col(S.torch).mul(ss(0.94, 0.0, r).pow(2.0)).mul(0.53).mul(pfl).mul(lit.x), 1);
+  // drawn a metre nearer than it is, on the same spot of the screen: no bump in the ground cuts it
+  pm.positionNode = (mix as N)(positionLocal, cameraPosition, float(1).div(length((cameraPosition as N).sub(positionLocal))).min(0.1));
   return pm;
 }
 
@@ -460,20 +460,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       objects.push(spr);
       mats.push(m);
     }
-    // light pools: flat additive discs on the ground
-    const pg = poolGeo();
-    const pm = lightPoolMaterial(S);
-    const pools = roomy(new THREE.InstancedMesh(pg, pm, roomFor(all.length)), all.length);
-    const m4 = new THREE.Matrix4();
-    all.forEach((v, i) => {
-      const s = i < fireSpots.length ? 13 : 8;
-      const gy = L.hAt(v.x, v.z);
-      const y = i < fireSpots.length ? gy + 0.15 : v.y - 2.0;
-      m4.makeScale(s, 1, s).setPosition(v.x, y, v.z);
-      pools.setMatrixAt(i, m4);
-    });
-    pools.instanceMatrix.needsUpdate = true;
-    pools.computeBoundingSphere();
+    // light pools, laid over the ground: a flat disc is cut off in a hard line wherever the land rises or falls
+    const pm = lightPoolMaterial(S), pools = new THREE.Mesh(poolGeo(L, all.map((v, i) => i < fireSpots.length ? { x: v.x, y: L.hAt(v.x, v.z), z: v.z, size: 13 } : { x: v.x, y: v.y - 2.1, z: v.z, size: 8 })), pm);
+    geos.push(pools.geometry);
     pools.name = 'light-pools';
     pools.renderOrder = 4;
     objects.push(pools);
@@ -554,9 +543,23 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   };
 }
 
-let _poolGeo: THREE.BufferGeometry | null = null;
-function poolGeo() {
-  return (_poolGeo ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+/** one patch of ground per fire, its corners on the land or on the deck of a bridge; a step up or down gets no light */
+export function poolGeo(L: Layout, fires: { x: number; y: number; z: number; size: number }[]): THREE.BufferGeometry {
+  const M = 12, V = (M + 1) ** 2, n = Math.max(1, fires.length), pos = new Float32Array(n * V * 3), at = new Float32Array(n * V * 2), lit = new Float32Array(n * V * 2), index: number[] = [];
+  const ground = (x: number, z: number) => {
+    for (const b of L.bridges) { const rx = x - b.x, rz = z - b.z, t = rx * b.dx + rz * b.dz; if (t > b.t0 && t < b.t1 && Math.abs(rx * b.dz - rz * b.dx) <= b.halfWidth + 0.3) return Math.max(b.deckY(t), L.hAt(x, z)); }
+    return L.hAt(x, z);
+  };
+  fires.forEach((f, i) => {
+    for (let j = 0; j < V; j++) {
+      const u = (j % (M + 1)) / M, v = Math.floor(j / (M + 1)) / M, x = f.x + (u - 0.5) * f.size, z = f.z + (v - 0.5) * f.size, y = ground(x, z), o = i * V + j, k = Math.min(1, Math.max(0, (3.2 - Math.abs(y - f.y)) / 2.4));
+      pos.set([x, y + 0.1, z], o * 3); at.set([u, v], o * 2); lit.set([k * k * (3 - 2 * k), (i * 0.618) % 1], o * 2);
+      if (u < 1 && v < 1) index.push(o, o + M + 1, o + 1, o + 1, o + M + 1, o + M + 2);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(at, 2)); g.setAttribute('lit', new THREE.BufferAttribute(lit, 2)); g.setIndex(index);
+  return g;
 }
 
 function ss01(a: number, b: number, v: number) {

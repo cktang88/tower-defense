@@ -57,3 +57,10 @@ for (const biome of ['barrows', 'frost', 'inferno'] as BiomeId[]) {
     }
   });
 }
+
+test('the light of a brazier lies on the land: a flat pool is cut off in a hard line by every slope', () => {
+  const map = generateMap(3, 'barrows'), L = computeLayout(map), pools = buildProps(L, map, BIOMES.barrows, [], false).objects.find((o) => o.name === 'light-pools') as THREE.Mesh;
+  const p = pools.geometry.attributes.position, lit = pools.geometry.attributes.lit; let seen = 0;
+  for (let i = 0; i < p.count; i++) if (lit.getX(i) > 0) { seen++; assert.ok(p.getY(i) > L.hAt(p.getX(i), p.getZ(i)), `corner ${i} is under the ground`); }
+  assert.ok(seen > 500);
+});

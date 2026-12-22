@@ -1,11 +1,11 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   SHOW=bursts|shots|foes|spells node --import tsx tools/lightrender/world.mts <out-prefix> [zoom=62] [age=0.25]
-// Writes <out>.png (the picture) and <out>-diff.png (difference from the same view without the effects, x20: a quad that
-// shows its border is a rectangle here). LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=960 H=540  Q=high
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,foes] [zooms=62] [ages=0.25]
+// Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
+// A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
-const W = Number(process.env.W ?? 960), H = Number(process.env.H ?? 540), [out = 'world', zoom = '62', age = '0.25'] = process.argv.slice(2);
+const W = Number(process.env.W ?? 640), H = Number(process.env.H ?? 360), [out = 'world', what = 'bursts,shots,spells,foes', zooms = '62', ages = '0.25'] = process.argv.slice(2);
 installGlobals();
 const say = (s: string) => { if (process.env.SAY) console.error(`[${(performance.now() / 1000).toFixed(0)} s] ${s}`); };
 const g = globalThis as any;
@@ -27,12 +27,13 @@ const { env, map } = await ((await import('./examples/environment.mts')).default
 engine.setWorld(map, biome);
 const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
 const EL = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as const;
-const [tx, tz] = (process.env.LR_TARGET ?? '0,5').split(',').map(Number), d = Number(zoom), p = 0.98, ty = Math.max(0, heightAt(map, tx, tz));
-camera.position.set(tx, ty + Math.sin(p) * d, tz + Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld();
+const [tx, tz] = (process.env.LR_TARGET ?? '0,5').split(',').map(Number), p = 0.98, ty = Math.max(0, heightAt(map, tx, tz));
+let d = 62;
 /** place i of `cols` a row, spread over what this zoom shows */
 const at = (i: number, cols = 7) => { const s = d / 62, x = tx + ((i % cols) - (cols - 1) / 2) * 8.4 * s, z = tz + (Math.floor(i / cols) - 1.3) * 10 * s; return { x, z, y: Math.max(0, heightAt(map, x, z)) }; };
-const show = process.env.SHOW ?? 'bursts', ev: any[] = [], still: any = { projectiles: [], fields: [], beams: [] };
-let later = (_dt: number, _t: number, _on: boolean) => {};
+let ev: any[] = [], still: any = {}, later = (_dt: number, _t: number, _on: boolean) => {}, foes: any = null;
+async function set(show: string): Promise<void> {
+ev = []; still = { projectiles: [], fields: [], beams: [] };
 if (show === 'bursts') {
   EL.forEach((element, i) => ev.push({ t: 'explode', ...at(i), element, radius: 2.4 }, { t: 'nova', ...at(i + 7), element, radius: 3.2 }, { t: 'hit', ...at(i + 14), element, size: 1.4, crit: i % 2 === 0 }, { t: 'meteorWarn', ...at(i + 21), element, radius: 2.4, delay: 1.2 }));
   ev.push({ t: 'quake', ...at(17), radius: 5 }, { t: 'gold', ...at(15), amount: 9 }, { t: 'shatter', ...at(19), scale: 1.5 });
@@ -48,11 +49,15 @@ if (show === 'bursts') {
   (['meteor', 'nova', 'tornado', 'storm', 'explosion', 'pillar'] as const).forEach((spell, i) => { const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
 } else { // the same foes with and without what afflicts them
   const { HordeRenderer } = await import('../../src/render/horde/index.ts'), { ElementFx } = await import('../../src/render/elements/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
+  if (foes) { foes(); return; }
   const w: any = new World(map, 3), horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any);
   const el: any = new ElementFx(engine); el.attach(horde); el.setWorld(map);
   const SIGNS = [['eBurn', 3], ['eChill', 3], ['eFrozen', 3], ['ePoison', 4], ['eShield', 60], ['eShock', 2], ['eGrav', 2]] as const, kinds = ['goblin', 'orc', 'skeleton', 'ogre'];
-  for (let i = 0; i < 28; i++) { const q = at(i), k = w.spawn(ENEMY_TYPES.findIndex((e) => e.kind === kinds[Math.floor(i / 7)]), 0, 0, 1e3, 40); w.eX[k] = q.x; w.eY[k] = q.y; w.eZ[k] = q.z; }
+  for (let i = 0; i < 28; i++) w.spawn(ENEMY_TYPES.findIndex((e) => e.kind === kinds[Math.floor(i / 7)]), 0, 0, 1e3, 40);
+  foes = () => { for (let k = 0; k < 28; k++) { const q = at(k); w.eX[k] = q.x; w.eY[k] = q.y; w.eZ[k] = q.z; } };
+  foes();
   later = (dt, t, on) => { for (let i = 0; i < 28; i++) { const [k, v] = SIGNS[i % 7]; w[k][i] = on ? v : 0; if (k === 'ePoison') w.ePoisonT[i] = on ? 3 : 0; } el.beginFrame(dt, t); horde.update(w, dt, t); el.update(w, 5, dt, on ? ev.splice(0) : []); };
+}
 }
 for (const v of engine.fx?.post?.waveData ?? []) v.w = 0;
 let t = 10;
@@ -65,11 +70,18 @@ const shot = async (n: number) => {
   for (let y = 0; y < H; y++) o.set(px.subarray(y * row, y * row + W * 4), y * W * 4);
   return o;
 };
-const save = (name: string, a: Uint8Array) => { const q = new PNG({ width: W, height: H }); for (let i = 0; i < a.length; i++) q.data[i] = i % 4 === 3 ? 255 : a[i]; fs.writeFileSync(name, PNG.sync.write(q)); };
-say('everything is built'); step(1 / 60, [], false); const empty = await shot(3);
-say('the empty view'); step(1 / 60, show === 'foes' ? [] : ev, true);
-for (let s = 0; s < Number(age) - 1e-6; s += 1 / 60) step(1 / 60, [], true);
-const full = await shot(show === 'spells' ? 5 : 2);
-save(`${out}.png`, full); save(`${out}-diff.png`, full.map((v, i) => Math.min(255, Math.abs(v - empty[i]) * 20)));
-console.log(`[world] ${out}.png, ${out}-diff.png (${show}, ${biome}, zoom ${d}) in ${(performance.now() / 1000).toFixed(0)} s`);
+for (const zoom of zooms.split(',')) for (const show of what.split(',')) {
+  d = Number(zoom); camera.position.set(tx, ty + Math.sin(p) * d, tz + Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld();
+  await set(show);
+  for (let k = 0; k < 400; k++) step(1 / 30, [], false); // what the last ones left behind is gone
+  say(`${show} at ${zoom}`);
+  const empty = await shot(3); let gone = 0;
+  step(1 / 60, show === 'foes' ? [] : ev, true);
+  for (const age of ages.split(',')) {
+    for (; gone < Number(age) - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
+    const full = await shot(show === 'spells' ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
+    for (let i = 0; i < n; i++) { q.data[i] = i % 4 === 3 ? 255 : full[i]; q.data[n + i] = i % 4 === 3 ? 255 : Math.min(255, Math.abs(full[i] - empty[i]) * 20); }
+    fs.writeFileSync(`${out}-${show}-${zoom}-${age}.png`, PNG.sync.write(q)); say(`${out}-${show}-${zoom}-${age}.png`);
+  }
+}
 process.exit(0);

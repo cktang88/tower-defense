@@ -221,7 +221,8 @@ export async function sheets(): Promise<Sheet[]> {
       out.push({ name: `portal ${b}`, obj: name(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), v.material)), cells: ['portal'], sides: 'round' });
       const n = 12, at = new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(1), 4), f = new THREE.Sprite(P.brazierFlameMaterial(S, at)); (f as N).count = n;
       out.push({ name: `brazier-flames ${b}`, obj: name(f), cells: Array(n).fill('flame') });
-      out.push({ name: `light-pools ${b}`, obj: name(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), P.lightPoolMaterial(S))), cells: ['pool'] });
+      const pool = new THREE.PlaneGeometry(1, 1); pool.setAttribute('lit', new THREE.BufferAttribute(new Float32Array(8).fill(1), 2));
+      out.push({ name: `light-pools ${b}`, obj: name(new THREE.Mesh(pool, P.lightPoolMaterial(S))), cells: ['pool'] });
     }
   }
   Math.random = real; void uniform;
