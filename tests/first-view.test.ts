@@ -56,3 +56,13 @@ test('the first siege starts out over the road its first wave takes: from the la
     for (let d = 30; d <= 58; d += 4) { pathPoint(road, road.length - d, q); v.set(q.x, heightAt(g.map, q.x, q.z), q.z).project(cam); assert.ok(Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95, `layout ${layout}, ${d} m before the gate: ${v.x.toFixed(2)}, ${v.y.toFixed(2)}`); }
   }
 });
+
+test('the first enemy of an opening battle comes into view 3 to 7 seconds after Begin wave, never in the middle of the picture', () => {
+  for (const l of LEVELS) {
+    const g = new Game(); enrol(g.meta, false); g.newRun(1, { level: l.id }); const w = g.world, cam = view(g.map, l.look!), v = new THREE.Vector3(); let at = -1;
+    assert.equal(l.from.length, l.roads.length, l.id);
+    g.startWave();
+    for (let t = 0; t < 12 && at < 0; t += STEP) { g.runSteps(1, STEP); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) { v.set(w.eX[i], w.eY[i] + 1, w.eZ[i]).project(cam); if (Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.93) { at = t; break; } } }
+    assert.ok(at >= 3 && at <= 7, `${l.id}: seen after ${at.toFixed(1)} s`);
+  }
+});

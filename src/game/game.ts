@@ -339,7 +339,18 @@ export class Game {
     r.waveTime = 0;
     r.wave = n;
     this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info', plan.boss ? 3 : 0);
+    if (this.level) this.marchOn(this.level);
     this.emit();
+  }
+  /**
+   * An opening battle does not show an empty road: the walk from the mouth of the road to just below the opening view passes at once, up to a
+   * minute of it. The same steps run as if one had waited, so the company arrives as it always did.
+   */
+  private marchOn(l: LevelDef) {
+    const w = this.world, near = () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && (w.eS[i] >= (l.from[w.ePath[i]] ?? l.from[0]) || w.eHp[i] < w.eMaxHp[i])) return true; return false; };
+    const said = w.events.length, shown = w.numbers.length;
+    for (let k = 0; k < 60 / STEP && this.run.phase === 'wave' && !near(); k++) this.runSteps(1, STEP);
+    w.events.length = Math.min(said, w.events.length); w.numbers.length = Math.min(shown, w.numbers.length); // nobody hears or sees what passed
   }
 
   // ---- Corpse Strata (off unless ?strata=1): one torch a wave ----
