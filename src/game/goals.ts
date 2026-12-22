@@ -71,7 +71,7 @@ export const TITLES: Record<string, string> = {
   gatekeeper: 'Gatekeeper', wall: 'The Wall', gravedigger: 'Gravedigger', hoarder: 'Hoarder', dragon: 'Dragon of the Foundry',
   headhunter: 'Headhunter', kingslayer: 'Kingslayer', averter: 'Cataclysm’s End', climber: 'Climber', summit: 'Above the Clouds', madengineer: 'Mad Engineer',
   collector: 'Keeper of Keystones', manyfaced: 'Many-Faced', glutton: 'Glutton for Ruin', doomed: 'Gladly Doomed', winter: 'Winter Itself', opticist: 'Bender of Light', ledge: 'The Ledge',
-  storm: 'Eye of the Storm', sergeant: 'Sergeant', captain: 'Captain of the Gate', untouched: 'Untouched', spotless: 'Spotless', host: 'Generous Host', ruin: 'Engine of Ruin',
+  storm: 'Stormcaller', sergeant: 'Sergeant', captain: 'Captain of the Gate', untouched: 'Untouched', spotless: 'Spotless', host: 'Generous Host', ruin: 'Engine of Ruin',
   barehands: 'Bare Hands', onetrade: 'Master of One Trade', sevenfold: 'Sevenfold', few: 'The Few', overkill: 'Excessive Force', thread: 'By a Thread', wanderer: 'Wanderer of Roads', impatient: 'The Impatient',
 };
 /** cloth on the fortress and the militia's posts (src/render/looks.ts) */

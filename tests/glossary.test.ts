@@ -60,7 +60,7 @@ describe('the terms', () => {
   it('have an icon that exists, a text, and no word claimed twice', () => {
     const icons = new Set<string>(ICON_NAMES);
     for (const x of TERMS) { assert.equal(icons.has(x.icon), true, `${x.id}: ${x.icon}`); assert.ok(x.text.length > 15, x.id); assert.doesNotMatch(x.text, /undefined|NaN|\.\./, x.id); }
-    assert.deepEqual(CLASHES, ['Event Horizon: part:mod:vortex, evo:eventhorizon']); // the rune, and the evolution it makes
+    assert.deepEqual(CLASHES, []);
     assert.equal(new Set(TERMS.map((x) => x.id)).size, TERMS.length);
   });
   it('cover every spell, element, relic and Keystone', () => {

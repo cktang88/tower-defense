@@ -24,7 +24,7 @@ export const SPECS: Spec[] = [
     apply: (s) => { s.projectiles += 2; s.spread = Math.max(s.spread, 0.35) + 0.15; s.damage *= 0.85; } },
   { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', blurb: 'Shots split once more, into one more copy, and blasts are 40% wider.',
     apply: (s) => { s.splitDepth += 1; s.split = Math.max(2, s.split + 1); s.aoe = Math.max(s.aoe, 1.5) * 1.4; } },
-  { id: 'tempest', tier: 1, name: 'Tempest', icon: '≋', blurb: '+60% fire rate, chains to 1 more enemy and pierces 1 more.',
+  { id: 'tempest', tier: 1, name: 'Squall', icon: '≋', blurb: '+60% fire rate, chains to 1 more enemy and pierces 1 more.',
     apply: (s) => { s.rate *= 1.6; s.chain += 1; s.pierce += 1; } },
   { id: 'apotheosis', tier: 2, name: 'Apotheosis', icon: '☀', blurb: 'Triggers fire twice as often and are ready again in half the time; +30% damage.',
     apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 2); s.trigger.cd *= 0.5; s.damage *= 1.3; } },

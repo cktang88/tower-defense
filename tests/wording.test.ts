@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import { TERMS, gloss } from '../src/ui/glossary';
-import { ABILITIES, ASCENSIONS, EVENTS, RELICS, ROADS } from '../src/game/run';
+import { ABILITIES, ASCENSIONS, EVENTS, EVOLUTIONS, RELICS, ROADS } from '../src/game/run';
 import { KEEPSAKES, MASTERS, PACTS } from '../src/game/meta';
 import { ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENTS, MODS, TARGET_MODES, TRIGGER_WHAT, TRIGGER_WHEN } from '../src/sim/components';
-import { GOALS } from '../src/game/goals';
+import { GOALS, TITLES } from '../src/game/goals';
+import { POWERS } from '../src/game/powers';
+import { ENEMY_TYPES } from '../src/sim/enemies';
 import { CORES } from '../src/sim/cores';
 import { SPECS, SIGNATURE_SPECS } from '../src/sim/specs';
 import { describeRecipe } from '../src/sim/recipe';
@@ -75,6 +77,22 @@ describe('wording', () => {
     for (const s of [...SPECS, ...SIGNATURE_SPECS]) { assert.doesNotMatch(s.blurb, /works? (well|best)|pairs? with|best with/i, s.id); for (const n of names) assert.ok(!s.blurb.includes(n), `${s.id} names ${n}`); }
   });
 
+  it('never gives two things the same name', () => {
+    const spells = new Set(ABILITIES.map((a) => a.id as string)), seen = new Map<string, string>(), twice: string[] = [];
+    const named: Record<string, { name: string }[]> = {
+      weapon: Object.values(DELIVERIES), element: Object.values(ELEMENTS), modifier: Object.values(MODS), trigger: Object.values(TRIGGER_WHEN), 'bonus effect': Object.values(TRIGGER_WHAT),
+      evolution: EVOLUTIONS, specialisation: [...SPECS, ...SIGNATURE_SPECS], spell: ABILITIES, 'battlefield power': POWERS.filter((p) => !spells.has(p.id)),
+      Keystone: CORES, relic: RELICS, enemy: ENEMY_TYPES,
+    };
+    const add = (kind: string, name: string) => {
+      const k = name.toLowerCase().replace(/^the /, '').replace(/s$/, ''), had = seen.get(k); // "The Pack", "Packs" and "Pack" read as one name
+      if (had) twice.push(`${name}: ${had} and ${kind}`); else seen.set(k, kind);
+    };
+    for (const [kind, list] of Object.entries(named)) for (const x of list) add(kind, x.name);
+    const goals = new Set(GOALS.map((g) => g.name)); // a title may carry the name of the goal it is won with
+    for (const t of Object.values(TITLES)) if (!goals.has(t)) add('title', t);
+    assert.deepEqual(twice, [], 'rename one of each pair (the shown name only, never the id)');
+  });
   it('never calls a tower a rune', () => {
     for (const d of Object.values(DELIVERIES)) assert.doesNotMatch(d.name, /rune/i);
   });

@@ -45,6 +45,8 @@ A rune keeps its fancy name (Ember Core, Blight Ichor), but the plain element st
 
 ## A new word
 
+No two things share a name: a rune, weapon, evolution, specialisation, spell, power, Keystone, relic, enemy or title needs a name nothing else has (the test checks). A title may carry the name of the goal it is won with.
+
 Prefer a word that is already here. If the game really needs a new one, add it to `src/ui/glossary.ts` with one or two sentences and, where it helps, the player's own number.
 
 Ids in code and in saves keep their old names (`integrity`, `heat`, `delivery`, `palisade`, `law`): changing them would break saved games.

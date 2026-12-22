@@ -46,7 +46,7 @@ const el = (r: Recipe, e: ElementId) => r.element === e || r.element2 === e;
 export const EVOLUTIONS: Evolution[] = [
   { id: 'stormgun', name: 'Stormgun', blurb: 'A gatling that fires lightning: the army becomes one circuit.', match: (r) => r.delivery === 'bolt' && el(r, 'lightning') && (has(r, 'chain') || has(r, 'bounce')) },
   { id: 'clustersun', name: 'Cluster Sun', blurb: 'Flaming orbs that burst into smaller flaming orbs that burst again.', match: (r) => r.delivery === 'cannon' && el(r, 'fire') && r.mods.filter((m) => m === 'split').length >= 2 },
-  { id: 'eventhorizon', name: 'Event Horizon', blurb: 'Black holes that stun, lift and throw the horde.', match: (r) => el(r, 'gravity') && (has(r, 'vortex') || (r.when !== 'none' && r.what === 'singularity')) },
+  { id: 'eventhorizon', name: 'Point of No Return', blurb: 'Black holes that stun, lift and throw the horde.', match: (r) => el(r, 'gravity') && (has(r, 'vortex') || (r.when !== 'none' && r.what === 'singularity')) },
   { id: 'shatterstorm', name: 'Shatterstorm', blurb: 'Frozen enemies become cascading fragmentation bombs.', match: (r) => el(r, 'frost') && has(r, 'shatter') && (has(r, 'explosive') || r.delivery === 'cannon' || r.delivery === 'nova') },
   { id: 'plagueengine', name: 'Plague Engine', blurb: 'Poison that spreads itself across the horde.', match: (r) => el(r, 'poison') && has(r, 'lingering') && (r.delivery === 'nova' || r.delivery === 'mine' || has(r, 'split')) },
   { id: 'lighthouse', name: 'Lighthouse of Ruin', blurb: 'A rotating death laser sweeping the battlefield.', match: (r) => r.delivery === 'beam' && has(r, 'orbit') },
