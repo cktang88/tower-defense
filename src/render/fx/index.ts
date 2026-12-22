@@ -75,6 +75,7 @@ const BONE = hex(0xd8ccb0);
 const FLAT = () => 0;
 const DIRT = hex(0x4a3e32), SPLINTER = hex(0x7a5a3a);
 const WHITEHOT: RGB = [1, 0.72, 0.36];
+const PALE = hex(0xc4b190); // dry dust and powder smoke in the light
 const DUST = hex(0x8a7a66), NONE: RGB = [0, 0, 0];
 const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
@@ -438,10 +439,10 @@ export class FxRenderer {
   }
 
   // ------------------------------------------------------------------ timed primitives
-  private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0, wait = 0) {
+  private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0, wait = 0, whole = false) { // whole: the crowd does not make it smaller
     if (this.bossN && this.bossNear(x, z)) { s0 *= 0.5; s1 *= 0.5; int = Math.min(int, 1.2); }
     // over a packed lane a flash stays the size of a couple of foes: it marks the hit without wiping out the crowd
-    const pk = crowd.thin(x, z);
+    const pk = whole ? 0 : crowd.thin(x, z);
     if (pk > 0) { const cap = 9 - 6.5 * pk; if (s0 > cap) s0 = cap; if (s1 > cap) s1 = cap; int *= 1 - 0.4 * pk; life *= 1 - 0.35 * pk; }
     const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
     f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = -wait; f.shape = shape; f.param = param;
@@ -739,7 +740,8 @@ export class FxRenderer {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
-      case 'explode': return this.explode(e.x, e.y, e.z, e.element, e.radius);
+      case 'explode': if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
+      case 'lob': return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
       case 'arc': {
         const L = LOOK[e.element];
         const hop = e.hop ?? 0;
@@ -912,6 +914,40 @@ export class FxRenderer {
     const m0 = this.m, i0 = this.iMul;
     this.m = m0 * g * (bk < 0.99 ? 0.4 : 1); this.iMul = g * bk;
     try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g), g, bk < 0.99); } finally { this.m = m0; this.iMul = i0; }
+  }
+
+  /** what a Siege Orb adds to its burst: earth thrown up in a crown, a ring of dust rolling outward, and a hole of scorched ground that stays a while */
+  private siegeBlast(x: number, y: number, z: number, R: number, force: number) {
+    const lvl = this.level > 1 ? 0.6 : this.level > 0 ? 0.8 : 1; // explode() has asked for the room already; a siege orb comes every few seconds
+    const m0 = this.m, big = Math.min(1.4, force), k = Math.max(0.5, lvl) * big; this.m = m0 * lvl;
+    try {
+      this.flash(x, y + R * 0.25, z, R * 1.5, R * 2.8, C20, 2.4, 0.13, SPR.GLOW, 0, 0, true); // the heart of light: gone before one can look at it
+      // the dust wall rolls outward over the ground, earth stands up in the middle; soft balls of dust only add to it, or replace it until its pictures are in
+      const rec = this.flip.ready, many = this.flip.count > 10; // a battery at work: each cloud smaller, and the middle left to the fire
+      if (rec) { this.flip.add('dust', x, y, z, R * (many ? 1.05 : 1.3), PALE, 1, NONE, 0, 0.85 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3); if (!many) this.flip.add('puff', x, y - R * 0.2, z, R * 0.95, DUST, 0.7, NONE, 0, 0.8 + rnd() * 0.15, 0, (rnd() - 0.5) * 0.6); }
+      for (let ring = 0; ring < 2; ring++) {
+        const n = rec ? (ring ? 0 : many ? 0 : 8) : Math.round((ring ? 16 : 30) * k);
+        for (let i = 0; i < n; i++) {
+          const a = ((i + rnd() * 0.9) / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a), sp = R * (ring ? 1.8 : 4) * (0.85 + rnd() * 0.4), c = 0.7 + rnd() * 0.45;
+          this.alpha.emit(x + ca * R * 0.4, y + 0.4, z + sa * R * 0.4, ca * sp, (ring ? 2.2 : 0.7) + rnd() * 1.2, sa * sp, 1.1 + rnd() * 0.7, R * 0.22, R * (0.55 + rnd() * 0.3), -0.25, 2.8, DUST[0] * c, DUST[1] * c, DUST[2] * c, ring ? 0.55 : 0.8, ALPHA.SMOKE);
+        }
+      }
+      this.decal(false, x, y + 0.07, z, R * 1.6, DUST, 0.9, 0.45, DGLOW.SHOCK, true); // the ring on the ground hides nobody
+      // the wave of earth: a fan of streaks straight up, then a leaning crown of clods and stones that come down again
+      for (let i = 0; i < Math.round((many ? 5 : 12) * k); i++) {
+        const a = rnd() * 6.283, sp = R * (0.3 + rnd() * 0.9), c = 0.8 + rnd() * 0.5;
+        this.alpha.emit(x + Math.cos(a) * 0.6, y + 0.3, z + Math.sin(a) * 0.6, Math.cos(a) * sp, 11 + rnd() * 9, Math.sin(a) * sp, 0.7 + rnd() * 0.35, 0.5, R * (0.28 + rnd() * 0.16), 16, 1, DIRT[0] * c, DIRT[1] * c, DIRT[2] * c, 0.85, ALPHA.SMOKE);
+      }
+      for (let i = 0; i < Math.round(40 * k); i++) {
+        const a = rnd() * 6.283, ca = Math.cos(a), sa = Math.sin(a), far = i % 6 === 0, sp = R * (far ? 2.4 + rnd() * 1.2 : 0.8 + rnd() * 1.7), s = far ? 0.7 + rnd() * 0.5 : 0.4 + rnd() * rnd() * 1.1, c = 0.35 + rnd() * 0.5, up = far ? 11 + rnd() * 4 : 8 + rnd() * 9;
+        const x0 = x + ca * R * 0.3, z0 = z + sa * R * 0.3, air = up / 13; // the time until it is down again
+        this.alpha.emit(x0, y + 0.3, z0, ca * sp, up, sa * sp, far ? air : air + 0.35, s, far ? s : s * 0.85, 26, 0, DIRT[0] * c, DIRT[1] * c, DIRT[2] * c, 1, ALPHA.CHUNK, 0, y);
+        // the ones that fly far leap twice more, each time lower
+        if (far) for (let b = 1, T = air, q = sp, X = x0 + ca * sp * air, Z = z0 + sa * sp * air; b < 3; b++) { const u = up * 0.42 ** b, t = u / 13; q *= 0.6; this.alpha.emit(X, y + 0.05, Z, ca * q, u, sa * q, b < 2 ? t : t + 0.4, s, b < 2 ? s : s * 0.6, 26, 0, DIRT[0] * c, DIRT[1] * c, DIRT[2] * c, 1, ALPHA.CHUNK, 0, y, T); T += t; X += ca * q * t; Z += sa * q * t; }
+      }
+      this.burst(this.add, x, y + 0.4, z, 26 * big, R * 2, R * 4.5, 0.9, 0.5, 1.1, 0.16, 0.04, 18, 1.1, C20, 1.3, ADD.EMBER, 0, y); // glowing splinters
+      this.decal(true, x, y + 0.05, z, R * 0.95, C0, 0.95, 6, DDARK.SCORCH);
+    } finally { this.m = m0; }
   }
 
   private explodeBody(x: number, y: number, z: number, el: ElementId, R: number, g: number, onBoss = false) {
@@ -1282,9 +1318,12 @@ export class FxRenderer {
         } else if (rnd() < 0.3 * this.m) this.burst(this.add, x, y, z, 2, 4, 9, 0.2, 0.08, 0.15, 0.08, 0.02, 4, 3, L.body, 1.2, ADD.STREAK, 0.03);
         break;
       case 'cannon': {
-        const big = Math.min(2, Math.max(1, size / 0.55));
-        this.flash(x, y, z, 1.2 * big, 4 * big, L.body, 2.4, 0.14, SPR.STAR, 6);
+        const big = Math.min(2, Math.max(1, size / 0.75));
+        this.flash(x, y, z, 2 * big, 7 * big, L.body, 2.4, 0.18, SPR.STAR, 6); this.flash(x + dx, y + dy, z + dz, 1.6 * big, 3.4 * big, L.core, 1.8, 0.12, SPR.GLOW);
         if (aimed) {
+          { const gy = this.gy?.(x, z) ?? y - 3; if (!this.dust(x - dx * 1.4, gy, z - dz * 1.4, 1.7 * big, PALE, 0.75, 1.2)) this.smoke(x - dx * 1.4, gy + 0.3, z - dz * 1.4, 7, 1.2 * big, DUST, 0.5, 0.5, 1.2); } // the shot shakes the dust out from under the gun
+          // powder smoke that hangs over the gun until the next orb is nearly ready
+          this.smoke(x + dx * 1.2, y + dy * 1.2, z + dz * 1.2, 8, 1.5 * big, PALE, 0.6, 1.2, 2.1); this.smoke(x + dx * 3, y + dy * 3, z + dz * 3, 5, 1.1 * big, PALE, 0.45, 1, 1.7);
           // mortar blast: forward cone of fire, then a smoke ring rolling off the muzzle
           this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.3, 6, 12, 0.22, 0.45 * big, 0.1, -1, 4, L.accent, 1.3, ADD.FLAME);
           let px = -dz, pz = dx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;

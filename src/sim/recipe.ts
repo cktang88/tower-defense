@@ -185,10 +185,10 @@ export const HARPOON = { stick: 6, open: 0.5, stop: 0.5, bossStop: 0.35, status:
 /**
  * Siege Orb: one shot is an event. `fastest` shots a second at most (what goes beyond it goes into the damage of the shot). The throw: metres a goblin at the
  * centre flies up (others by weight), how much of that is gone at the edge, metres outward, how much stronger than that it can get, a fragment's share;
- * turns a second in the air, seconds they lie there, seconds after that before they can be thrown again; how far from the middle of the road they may land; the shove for what is too
+ * how much of the way outward has to reach over an edge for a fall; how far out (in radii) they lose their footing and for how long; seconds the thrown lie there, seconds after that before they can be thrown again; how far from the middle of the road they may land; turns a second for one a Spring Plate throws; the shove for what is too
  * heavy to throw.
  */
-export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out: 2.4, most: 1.35, fragment: 0.4, turns: 1.3, lie: 0.75, steady: 1.1, verge: 3.6, stagger: 26 } as const;
+export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out: 3, most: 1.35, fragment: 0.4, brim: 0.55, brink: 1.35, fall: 0.5, lie: 0.75, steady: 1.1, turns: 1.3, verge: 3.6, stagger: 26 } as const;
 /** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
 export const critOf = (s: { stick: number; critMult: number; stack: number }) => (s.stick > 0 ? 1 + ((s.critMult - 1) * HARPOON.crit) / s.stack : s.critMult);
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */

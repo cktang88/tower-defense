@@ -42,6 +42,8 @@ export interface TowerDesign {
   pitchPos: THREE.Vector3;
   recoil: THREE.BufferGeometry | null;
   recoilDist: number;
+  /** the barrel comes forward slowly, over the wait for the next shot */
+  creep?: boolean;
   pitchBias: number; // added to aimPitch
   pitchMin: number; pitchMax: number;
   aims: boolean; // head follows aimYaw
@@ -601,10 +603,12 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     R.add(lathe([[0, -0.55], [0.32, -0.55], [0.46, -0.42], [0.5, -0.15], [0.46, 0.25], [0.4, 0.6], [0.44, 0.7], [0.5, 0.82], [0.5, 0.9], [0.36, 0.92], [0.33, 0.5], [0.0, 0.45]], 16), T(0, 0, 0, Math.PI / 2), { ...brassP, h: 0.8 });
     for (const z of [-0.2, 0.25, 0.68]) R.add(torus(z > 0.5 ? 0.46 : 0.49, 0.045, 5, 18), T(0, 0, z), gunTrimP(s));
     R.add(cyl(0.08, 0.08, 1.1, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
-    R.add(sphere(0.31, 2), T(0, 0, 0.62), { ...cryP(s, 1.2), smooth: true });
+    const orb = new GeoBuilder(c.seed + 97); orb.aoBase = -100;
+    orb.add(sphere(0.33, 2), T(0, 0, 0), { ...cryP(s, 1.2), smooth: true });
+    d.parts.push({ geo: orb.build(), parent: 'recoil', pos: v3(0, 0, 0.66), anim: { kind: 'load', amp: 0.7 }, shadow: false });
     glyph(R, T(0, 0.48, 0.1, -Math.PI / 2 + 0.25), 0.3, c.seed, runeP(s));
     d.muzzle.set(0, 0, 0.95);
-    d.recoilDist = 0.3;
+    d.recoilDist = 0.95; d.creep = true;
     d.vents.push(v3(0, c.bodyTop + 1.5, 0));
     d.height = c.bodyTop + 2.2;
   },

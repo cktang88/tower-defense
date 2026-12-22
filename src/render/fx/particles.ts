@@ -294,7 +294,7 @@ export class ParticlePool {
     // ranges accumulate until the renderer uploads them (it clears them), so several sim frames between two
     // renders (fast-forward, hidden tab) still upload everything; too many -> one full upload
     for (const at of this.attrs) {
-      if (at.updateRanges.length > 12) at.clearUpdateRanges();
+      if (at.updateRanges.length > 12) { at.clearUpdateRanges(); at.addUpdateRange(0, at.array.length); }
       else for (const [a, b] of this.runs) at.addUpdateRange(a * STRIDE, (b - a) * STRIDE);
       at.needsUpdate = true;
     }

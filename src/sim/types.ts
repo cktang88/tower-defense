@@ -31,6 +31,7 @@ export interface HordeView {
   ePhase?: Uint8Array; // boss phase 0..2 (1+ enraged: ground aura)
   eShoved?: Float32Array; // seconds it is still sliding back from a shove (a heavy staggers)
   eDown?: Float32Array; // seconds it still lies where an orb threw it; over the last RISE of them it gets up
+  eTurn?: Float32Array; // how fast a thrown body turns head over heels, radians a second; 0 = it was not thrown
   eShock?: Float32Array; // seconds of shock crackle left (lightning hits)
   eGrav?: Float32Array; // seconds of gravity swirl left (gravity hits / vortex pull)
   eBleedN?: Uint8Array; // Bleed stacks 0..10 (blood drips)

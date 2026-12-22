@@ -516,7 +516,7 @@ export class World implements HordeView {
       if (!this.eAlive[i]) {
         if (this.eDying[i] > 0) {
           this.eDying[i] -= dt;
-          if ((BOULDER_ON || this.eTurn[i] > 0) && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
+          if ((BOULDER_ON || this.eTurn[i] !== 0) && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
           if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
           if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
         }
@@ -3645,6 +3645,14 @@ export class World implements HordeView {
         }
       } else if (knock > 0 && cover === 1) this.knock(i, this.eX[i] - x, this.eZ[i] - z, knock * fall, by);
     }
+    if (siege > 0) { // who stands just outside is thrown off its feet for a moment
+      this.nearAt(x, y, z, radius * SIEGE.brink);
+      for (const i of this.query) {
+        if (!this.eAlive[i] || this.eAir[i] || this.eDown[i] > 0 || this.ePath[i] < 0 || this.time < this.eSteady[i] || this.eBuried[i] || ENEMY_TYPES[this.eType[i]].mass >= 2 || this.eTrait[i] === TRAIT_CHAINED) continue;
+        if (hypot2(this.eX[i] - x, this.eZ[i] - z) <= radius || !this.delay(i, SIEGE.fall)) continue;
+        this.eDown[i] = SIEGE.fall; this.eSteady[i] = this.time + SIEGE.fall + SIEGE.steady; this.led.shove(i, by);
+      }
+    }
     if (walled >= CROWD_HELD) this.led.combo('anvil', 0, by, wallD);
     if (pulled >= CROWD_HELD) this.led.combo('packed', puller, by, pullD);
     if (t && t.stats.trigger.when === 'hit' && hits.length && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, gen, -1);
@@ -3790,7 +3798,7 @@ export class World implements HordeView {
     if (def.mass >= 6) { if (alive) this.nudge(i, def, (def.kind === 'boss' ? 0.25 : 1) * SIEGE.stagger * force, by); return; }
     if (alive ? this.eAir[i] || this.time < this.eSteady[i] : !(this.eDying[i] > 0) || this.eFrozen[i] > 0) return;
     const chance = ((i * 7919) % 97) / 97 - 0.5, P = this.tmpP, m = Math.sqrt(Math.max(1, def.mass)); // the same for the same foe, so that nothing random moves
-    const up = Math.sqrt(2 * GRAVITY * SIEGE.high * Math.min(SIEGE.most, force) * (1 - SIEGE.edge * clamp(far, 0, 1)) * (1 + 0.16 * chance)), air = (2 * up) / m / GRAVITY;
+    const up = Math.sqrt(2 * GRAVITY * SIEGE.high * Math.min(SIEGE.most, force) * (1 - SIEGE.edge * clamp(far, 0, 1)) * (1 + 0.4 * chance)), air = (2 * up) / m / GRAVITY;
     let dx = this.eX[i] - x, dz = this.eZ[i] - z;
     const d = hypot2(dx, dz);
     if (d > 0.3) { dx /= d; dz /= d; } else { dx = Math.sin(i * 2.4); dz = Math.cos(i * 2.4); }
@@ -3800,17 +3808,22 @@ export class World implements HordeView {
     if (inward && alive && !this.off(3)) for (const v of [1, -1]) if (this.dropAt(i, this.eX[i] - P.tz * v * 4, this.eZ[i] + P.tx * v * 4) && this.rnd() < VERB.edgeP) { this.hurl(i, -P.tz * v, P.tx * v, by); return; }
     const k = this.surface.cell(this.eX[i], this.eZ[i], this.eLvl[i]), ice = alive && k >= 0 && this.surface.kind[k] === SURF.ICE && this.eTrait[i] !== TRAIT_GRIT;
     if (ice) this.led.combo('blackice', this.surface.by[k], by);
-    let reach = ((inward ? Math.min(d, SIEGE.out) : SIEGE.out) * Math.min(SIEGE.most, force) * (1 + 0.5 * chance)) / m;
+    let reach = ((inward ? Math.min(d, SIEGE.out) : SIEGE.out) * Math.min(SIEGE.most, force) * (1 + 0.6 * chance)) / m;
     let on = (dx * P.tx + dz * P.tz) * reach, side = (dz * P.tx - dx * P.tz) * reach;
-    if (on > 0) on *= -0.3; // ahead of the blast: up, and a little back
+    if (on > 0) on *= -0.2; // ahead of the blast: up, and a little back
+    else on *= 1; // behind it: far back up the road, so that a hole opens
     if (ice) on *= VERB.iceKnock;
-    const lane = (this.eZ[i] - P.z) * P.tx - (this.eX[i] - P.x) * P.tz, drop = side !== 0 && this.dropAt(i, this.eX[i] - P.tz * side, this.eZ[i] + P.tx * side);
+    const lane = (this.eZ[i] - P.z) * P.tx - (this.eX[i] - P.x) * P.tz, drop = side !== 0 && this.dropAt(i, this.eX[i] - P.tz * side * SIEGE.brim, this.eZ[i] + P.tx * side * SIEGE.brim); // only who stood at the brim goes over it
     if (!drop) side = clamp(lane + side, Math.min(lane, -SIEGE.verge), Math.max(lane, SIEGE.verge)) - lane;
-    dx = P.tx * on - P.tz * side; dz = P.tz * on + P.tx * side;
+    if (drop) { dx = P.tx * on - P.tz * side; dz = P.tz * on + P.tx * side; }
+    else { // so far back the road may bend: land on it, not beside it
+      const q = pathPoint(this.map.paths[this.ePath[i]], Math.max(1, this.eS[i] + on), { x: 0, z: 0, tx: 0, tz: 0 });
+      dx = q.x - q.tz * (lane + side) - this.eX[i]; dz = q.z + q.tx * (lane + side) - this.eZ[i];
+    }
     const to = drop ? 0 : (this.map.over !== null ? floorAt(this.map, this.eX[i] + dx, this.eZ[i] + dz, this.eY[i] + 1) : this.groundH(this.eX[i] + dx, this.eZ[i] + dz)) - this.eY[i];
-    if (!drop && Math.abs(to) > 1.5) dx = dz = 0; // no wall, no lower road
+    if (!drop && (Math.abs(to) > 1.5 || (this.map.over !== null && Math.abs(floorAt(this.map, this.eX[i] + dx * 1.4, this.eZ[i] + dz * 1.4, this.eY[i] + 1) - this.eY[i]) > 2))) dx = dz = 0; // no wall, no lower road, and not its very edge
     reach = hypot2(dx, dz);
-    const vy = up / m, turns = Math.max(1, Math.round(air * SIEGE.turns));
+    const vy = up / m, turns = (1 + ((i * 31) % 5 > 2 ? 1 : 0)) * (i % 3 ? 1 : -1); // some head over heels twice, some backwards
     if (alive) {
       const kind = this.eTrait[i] === TRAIT_CHAINED ? 1 - MAX_RESIST : 1;
       // fling's speeds are a goblin's; the way to go is already in metres here

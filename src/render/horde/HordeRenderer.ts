@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { HordeView } from '../../sim/types';
 import { MAX_ENEMIES } from '../../sim/types';
-import { ENEMY_TYPES, AFFIX } from '../../sim/enemies';
+import { ENEMY_TYPES, AFFIX, DEATH_WINDOW } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { packLean } from './lean';
 import { land } from '../fx/land';
@@ -428,7 +428,7 @@ export class HordeRenderer {
         this.prevAlive[i] = 0;
         if (!(dying > 0)) { this.dyMax[i] = 0; continue; }
         if (this.elements?.gone(i)) continue; // burst with its ice: no body left to fall
-        if (dying > this.dyMax[i]) this.dyMax[i] = dying;
+        { const lies = DEATH_WINDOW[ENEMY_TYPES[v.eType[i]].kind], w = dying < lies ? dying : lies; if (w > this.dyMax[i]) this.dyMax[i] = w; } // one a blast threw flies whole: it fades once it lies there
       } else {
         if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
       }
@@ -512,7 +512,7 @@ export class HordeRenderer {
       if (!body.ensure(k)) continue;
       body.count++;
       const A = body.data, o = k * body.stride;
-      A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw;
+      A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = v.eAir[i] && an ? yaw + an.roll[i] * 1.6 : yaw;
       A[o + 4] = sc; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
       if (sk && an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
       // hit: a short rim-kick pulse with a cooldown (sustained fire can't keep a unit lit); big bodies barely flicker

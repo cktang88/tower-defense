@@ -18,7 +18,7 @@ export interface TowerInst {
   design: TowerDesign;
   root: THREE.Group;
   meshes: THREE.Mesh[];
-  head: THREE.Group | null;
+  head: THREE.Group | null; headY?: number;
   pitch: THREE.Group | null;
   recoil: THREE.Group | null;
   /** 0 just fired .. 1 ready again (Harpoon Gun) */
@@ -140,8 +140,15 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
     inst.pitch.rotation.x = -inst.pitchA;
   }
   if (inst.recoil) {
-    const f = firing * firing;
+    // a siege gun is thrown back hard and creeps forward again while the next orb comes up
+    const wait = d.creep && inst.load < 1 ? 1 - inst.load : 0, f = d.creep ? Math.max(firing * firing, 0.8 * wait) : firing * firing;
     inst.recoil.position.z = -f * d.recoilDist;
+    if (d.creep && inst.head) {
+      // the whole carriage hops off its bed with the shot, comes down, and the barrel sinks to be loaded and lifts again to its mark
+      const jump = Math.max(0, Math.sin(Math.min(1, (1 - firing) * 1.35) * Math.PI)) * (firing > 0 ? 1 : 0);
+      inst.head.position.y = (inst.headY ??= inst.head.position.y) + 0.5 * jump;
+      if (inst.pitch) inst.pitch.rotation.x += 0.55 * Math.sin(Math.PI * Math.min(1, wait * 1.15)) ** 2;
+    }
   }
   const spd = active ? 1 : 0.08;
   for (const p of inst.parts) {
@@ -197,6 +204,7 @@ export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly str
   g.userData.update = (dt: number, time: number) => {
     uTime.value = time;
     { const c = time % 7; inst.wind = c < 2 ? c / 2 : c < 6 ? 1 : 7 - c; inst.st.heat = d0.steam.length ? 0.7 * Math.max(0, c < 6 ? (c - 2) / 4 : 7 - c) : 0; } // Spin-Up: wind up, hold, vent
+    if (recipe.delivery === 'cannon') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); }
     if (recipe.delivery === 'harpoon' || recipe.delivery === 'boulder' || recipe.delivery === 'spring') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
     animateInst(inst, dt, time, Math.sin(time * 0.6) * 0.9, 0.15 + Math.sin(time * 0.9) * 0.15, Math.max(0, Math.sin(time * 3)) ** 8, true);
   };
@@ -302,6 +310,8 @@ export class TowerRenderer {
       if (t.recipe.delivery === 'harpoon' || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring') { // the winch turns until the next one lies ready
         inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
         inst.wind += ((inst.load < 1 && !t.disabled ? 1 : 0) - inst.wind) * Math.min(1, dt * 6);
+      } else if (t.recipe.delivery === 'cannon') { // the next orb rises in the barrel: when it glows at the mouth, the gun is ready
+        inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
       }
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;

@@ -1,0 +1,49 @@
+// One shot of a Siege Orb into a crowd on the real road: gun, orb, mark, blast, bodies in the air, landing, getting up.
+//   LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/fx-scenes/siege.mts out.png 640 360
+// T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  HP=0.5: health of every other goblin, as a share of a hit  LR_BIOME=barrows
+import type * as T from 'three/webgpu';
+export default async (THREE: typeof T) => {
+  await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE);
+  const g: any = globalThis, noop: any = new Proxy(() => noop, { get: () => noop, set: () => true, apply: () => noop });
+  const el2d = () => ({ style: {}, clientWidth: 640, clientHeight: 480, width: 0, height: 0, appendChild() {}, getContext: () => noop });
+  const base = await ((await import('../lightrender/examples/environment.mts')).default as any)(THREE), { map, env } = base, engine: any = base.engine;
+  g.document ??= {}; const ce = g.document.createElement?.bind(g.document);
+  g.document.createElement = (tag: string) => (tag === 'canvas' || !ce ? el2d() : ce(tag)); g.document.body ??= el2d(); g.getComputedStyle ??= () => ({ position: 'relative' });
+  engine.renderer = { ...engine.renderer, domElement: { parentElement: el2d() } };
+  const { World } = await import('../../src/sim/world.ts'), { canBuild, pathPoint, heightAt } = await import('../../src/sim/map.ts'), { ENEMY_INDEX } = await import('../../src/sim/enemies.ts');
+  const { TowerRenderer } = await import('../../src/render/structures/towers.ts'), { HordeRenderer } = await import('../../src/render/horde/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts'), { FxRenderer } = await import('../../src/render/fx/index.ts');
+  const w: any = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 }, path = map.paths[0], N = Number(process.env.CROWD ?? 60), D = Number(process.env.DIST ?? 62);
+  let S = 0, gun: any = null; // a straight piece of road with room for the gun beside it
+  for (let s = 45; s < path.length - 40 && !gun; s += 2) {
+    pathPoint(path, s - 14, P); const was = P.tx; pathPoint(path, s, P);
+    if (Math.abs(P.tx - was) > 0.25 || heightAt(map, P.x, P.z) < 0) continue;
+    let hill = false; for (let q = 3; q < 20; q += 2) for (const o of [-6, 0, 6]) hill ||= heightAt(map, P.x + o, P.z + q) > heightAt(map, P.x, P.z) + 0.6; if (hill) continue; // nothing between it and the camera
+    for (const k of [1, -1]) for (const r of [11, 13, 9]) { const x = P.x - P.tz * r * k, z = P.z + P.tx * r * k; if (!gun && canBuild(map, x, z)) { gun = w.placeTower({ delivery: 'cannon', element: process.env.EL ?? 'fire', mods: (process.env.MODS ?? '').split(',').filter(Boolean), when: 'none', what: 'nova' }, x, z); S = s; } }
+  }
+  if (!gun) throw new Error('no open spot on this map: try another LR_SEED');
+  const kinds = ['goblin', 'goblin', 'skeleton', 'goblin', 'orc'];
+  for (let k = 0; k < N; k++) {
+    const kind = k === 7 ? 'ogre' : kinds[k % 5], i = w.spawn(ENEMY_INDEX[kind as 'goblin'], 0, 0, 1, Math.max(1, S - 24 + (k / N) * 24)), off = (((k * 7) % 11) / 11) * 5 - 2.5;
+    pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : 5000;
+  }
+  pathPoint(path, S - 2, P);
+  const tx = (P.x * 3 + gun.x) / 4, tz = (P.z * 3 + gun.z) / 4, ty = Math.max(0, heightAt(map, tx, tz)), camera = base.camera as T.PerspectiveCamera;
+  camera.fov = 38; camera.aspect = 16 / 9; camera.near = 0.5; camera.far = 900; camera.position.set(tx, ty + Math.sin(0.98) * D, tz + Math.cos(0.98) * D); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  engine.camera = camera; env.clearArea(tx, tz + 5, 17); // no tree may stand in front of the shot
+  const a = await loadHordeAssetsNode(), horde: any = new HordeRenderer(engine, { assets: false }); horde.useAssets(a.models, a.anim); horde.setBiome(process.env.LR_BIOME ?? 'barrows');
+  const guns = new TowerRenderer(engine), fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
+  (await import('../../src/render/fx/land.ts')).setLand(map); fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE));
+  if (!base.scene.children.includes(fx.group)) base.scene.add(fx.group);
+  let t = 10, age = 0, high = 0;
+  const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers }); return e; };
+  gun.cooldown = 1.2;
+  for (let k = 0; k < 400 && !step().some((e: any) => e.t === 'muzzle'); k++);
+  env.setShadowFocus?.(tx, tz, 80);
+  if (process.env.SHOW) for (let i = 0; i < 3; i++) console.log('foe', w.eX[i], w.eY[i], w.eZ[i], 'gun', gun.x, gun.z, 'look', tx, ty, tz);
+  return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {
+    for (; age < at - 1e-6; age += 1 / 40) { if (step().some((e: any) => e.t === 'explode' && e.siege)) console.log(`burst at ${age.toFixed(2)} s`); for (let i = 0; i < w.eCount; i++) if (w.eAir[i]) high = Math.max(high, w.eY[i] - heightAt(map, w.eX[i], w.eZ[i])); }
+    env.update(0.016, t);
+    let air = 0, dead = 0, down = 0; for (let i = 0; i < w.eCount; i++) { if (w.eAir[i]) w.eAlive[i] ? air++ : dead++; if (w.eAlive[i] && w.eDown[i] > 0) down++; }
+    console.log(`${at} s: ${air} alive and ${dead} dead in the air, ${down} lying, highest so far ${high.toFixed(1)} m`);
+  } })) };
+};

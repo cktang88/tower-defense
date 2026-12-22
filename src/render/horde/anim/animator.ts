@@ -69,6 +69,7 @@ export class HordeAnimator {
   private stall = new Float32Array(MAX_ENEMIES);
   private prevFlash = new Float32Array(MAX_ENEMIES);
   private dieT = new Float32Array(MAX_ENEMIES);
+  private downT = new Float32Array(MAX_ENEMIES);
   private dyMax = new Float32Array(MAX_ENEMIES);
   private yawRate = new Float32Array(MAX_ENEMIES);
   private frame = 0;
@@ -145,7 +146,7 @@ export class HordeAnimator {
         continue;
       }
       if (l && alive && this.tHeavy[eType[i]] === 0 && live[i] && state[i] === ROLE.walk && fade[i] === 0 && ((i + frame) & (l === 1 ? 1 : l === 2 ? 3 : 15)) !== 0
-        && eAir[i] === 0 && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0)
+        && eAir[i] === 0 && !(v.eDown !== undefined && v.eDown[i] > 0) && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0)
         && !(eStun && eStun[i] > 0) && !(eHeld && eHeld[i] > 0)) {
         acc[i] += dt;
         let p = phase[i] + rate[i] * dt; p -= Math.floor(p); phase[i] = p;
@@ -199,6 +200,8 @@ export class HordeAnimator {
     let role: number;
     if (!alive) role = ROLE.death;
     else if (eAir[i]) role = ROLE.air;
+    else if (v.eDown !== undefined && v.eDown[i] > 0) { role = ROLE.down; this.downT[i] = v.eDown[i]; }
+    else if (heavy && v.eShoved !== undefined && v.eShoved[i] > 0) role = ROLE.hit;
     else if ((eStun !== undefined && eStun[i] > 0) || (eHeld !== undefined && eHeld[i] > 0)) role = ROLE.stun;
     else {
       const stalled = spd < ENEMY_TYPES[t].speed * 0.2;
@@ -251,7 +254,11 @@ export class HordeAnimator {
     // body lean: forward into speed (accelerating), sideways into turns (centripetal: v·ω)
     this.pitch[i] = role === ROLE.walk ? Math.min(0.12, spd * 0.01) * (heavy ? 0.5 : 1) : 0;
     const rl = -spd * this.yawRate[i] * 0.03;
-    this.roll[i] = rl > 0.2 ? 0.2 : rl < -0.2 ? -0.2 : rl;
+    if (eAir[i] && v.eTurn !== undefined && v.eTurn[i] !== 0) { // thrown: every body about its own axis
+      const want = (((this.seed[i] * 7) % 1) - 0.5) * 2.6;
+      this.roll[i] += (want - this.roll[i]) * Math.min(1, tdt * 7);
+    } else if (role >= ROLE.air && Math.abs(this.roll[i]) > 0.2) this.roll[i] *= Math.max(0, 1 - tdt * 9);
+    else this.roll[i] = rl > 0.2 ? 0.2 : rl < -0.2 ? -0.2 : rl;
 
     // ---- rows for the shader
     if (!ta) { this.rowA[i] = 0; this.rowB[i] = 0; this.blend[i] = 0; return; }
@@ -260,8 +267,9 @@ export class HordeAnimator {
       const w = C.walk!, rc = C.run ?? w;
       this.rowA[i] = clipRow(w, ph); this.rowB[i] = clipRow(rc, ph); this.blend[i] = this.run[i];
     } else {
-      const cm = C[ROLE_NAME[role]] ?? C.walk!;
-      const u = this.curU(i, t, role);
+      let cm = C[ROLE_NAME[role]] ?? C.walk!, u = this.curU(i, t, role);
+      // thrown: some spread-eagled, some doubled up, some limp
+      if (role === ROLE.air && v.eTurn !== undefined && v.eTurn[i] !== 0 && this.seed[i] > 0.4) { if (this.seed[i] > 0.7 && C.hit) { cm = C.hit; u = 0.45; } else if (C.death) { cm = C.death; u = 0.3 + this.seed[i] * 0.4; } }
       this.rowA[i] = clipRow(cm, u); this.rowB[i] = this.rowA[i]; this.blend[i] = 0;
     }
     if (this.fade[i] > 0) {
@@ -270,7 +278,7 @@ export class HordeAnimator {
       const pm = C[ROLE_NAME[this.prevRole[i]]] ?? C.walk!;
       const pu = isLoco(this.prevRole[i]) ? ph : this.prevU[i];
       this.rowB[i] = clipRow(pm, pu); this.blend[i] = smooth(this.fade[i]);
-    } else if (this.flinch[i] > 0.05 && !heavy && role !== ROLE.death && C.hit) {
+    } else if (this.flinch[i] > 0.05 && !heavy && role < ROLE.death && C.hit) {
       // light units: a quick partial hit-react over whatever they are doing
       if (role === ROLE.walk) { const dom = this.run[i] > 0.5 ? C.run ?? C.walk! : C.walk!; this.rowA[i] = clipRow(dom, ph); }
       this.rowB[i] = clipRow(C.hit, 0.15 + (1 - this.flinch[i]) * 0.6); this.blend[i] = 0.55 * this.flinch[i];
@@ -283,6 +291,7 @@ export class HordeAnimator {
     const c = this.clip(t, ROLE_NAME[role]);
     const g = GAIT[t];
     const dur = Math.max(0.05, c?.duration ?? 1);
+    if (role === ROLE.down) return LYING * Math.min(1, this.downT[i] / RISE);
     if (role === ROLE.death) return Math.min(1, this.dieT[i] / Math.min(dur, this.dyMax[i] * 0.85));
     const rate = 1 + (this.seed[i] - 0.5) * 2 * g.rateVar;
     const u = (this.stTime[i] * rate) / dur + (c?.loop ? this.seed[i] : 0);
@@ -290,10 +299,11 @@ export class HordeAnimator {
   }
 }
 
-const ROLE = { walk: 0, run: 1, idle: 2, attack: 3, hit: 4, stun: 5, air: 6, death: 7 } as const;
-const ROLE_NAME: ClipRole[] = ['walk', 'run', 'idle', 'attack', 'hit', 'stun', 'air', 'death'];
-export const CLIP_IDS = ROLE_NAME;
+const ROLE = { walk: 0, run: 1, idle: 2, attack: 3, hit: 4, stun: 5, air: 6, death: 7, down: 8 } as const;
+const ROLE_NAME: ClipRole[] = ['walk', 'run', 'idle', 'attack', 'hit', 'stun', 'air', 'death', 'death']; // down: the end of the death clip, and back again
+export const CLIP_IDS = ROLE_NAME.slice(0, 8);
 const isLoco = (r: number): boolean => r === ROLE.walk || r === ROLE.run;
 const smooth = (x: number): number => x * x * (3 - 2 * x);
+const RISE = 0.42, LYING = 0.97;
 const crossed = (a: number, b: number, f: number): boolean => (a <= b ? f > a && f <= b : f > a || f <= b);
 function hash01(i: number): number { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; }

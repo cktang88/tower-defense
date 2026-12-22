@@ -246,8 +246,8 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
       { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 31, gives: ['singularity'], mana: 140 },
-      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 50, mana: 280 },
-      { foes: [['goblin', 80, 0, 0, 12]], pay: 160, hp: 69, mana: 280 },
+      { foes: [['goblin', 46, 0, 0, 10]], pay: 160, hp: 48, mana: 280 },
+      { foes: [['goblin', 64, 0, 0, 12]], pay: 160, hp: 60, mana: 280 },
     ],
     hints: [
       { when: 'aim:singularity', text: 'Click the middle of the <b>bridge</b> while they cross.', spot: [1, 18] },
