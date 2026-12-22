@@ -128,10 +128,11 @@ export class Scheduler {
 
   cancelAll(match: (t: Task) => boolean = () => true): void { for (const t of [...this.tasks]) if (match(t)) t.cancel(); }
 
-  private pick(calm: boolean, left: number, first: boolean): TaskImpl<any> | null {
+  private pick(mode: Mode, left: number, first: boolean): TaskImpl<any> | null {
     let best: TaskImpl<any> | null = null;
     for (const t of this.tasks) {
-      if (t.state !== 'queued' || (!calm && t.when === 'calm')) continue;
+      if (t.state !== 'queued' || (mode === 'combat' && t.when === 'calm')) continue;
+      if (mode === 'loading' && t.priority >= PRI.idle) continue; // the player is waiting: only what they wait for
       if (!first && t.est > left) continue;
       if (t.lane && this.tasks.some((o) => o !== t && o.lane === t.lane && (o.started && !t.started))) continue;
       if (!best || t.priority < best.priority || (t.priority === best.priority && t.seq < best.seq)) best = t;
@@ -145,10 +146,10 @@ export class Scheduler {
    */
   frame(mode: Mode, budget = BUDGET[mode]): number {
     if (budget <= 0 || !this.tasks.length) return 0;
-    const t0 = this.now(), calm = mode !== 'combat';
+    const t0 = this.now();
     let t = t0, first = true;
     while (t - t0 < budget) {
-      const task = this.pick(calm, budget - (t - t0), first);
+      const task = this.pick(mode, budget - (t - t0), first);
       if (!task) break;
       first = false;
       task.seq = this.seq++; // equal priorities take turns

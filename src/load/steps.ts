@@ -184,8 +184,11 @@ function spellShaders(app: App): void {
   const rs = app.engine.fx as unknown as { compile?: (roots: THREE.Object3D[]) => Promise<void> } | null;
   if (!rs) return;
   if (app.engine.post) rs.compile = async (roots) => {
-    const list = roots.flatMap((q) => app.warmer.pending(q));
+    // out of sight until they are ready, or the next frame would build all 276 of them at once
+    const shown: THREE.Object3D[] = [], list = roots.flatMap((q) => app.warmer.pending(q, false));
+    for (const q of roots) q.traverse((o) => { if ((o as Drawn).material && o.visible) { shown.push(o); o.visible = false; } });
     await Promise.all(list.map((o) => jobs.add('shader: spells', () => app.warmer.warm(o), { priority: PRI.idle, when: 'calm' }).done));
+    for (const o of shown) o.visible = true; // rollshade puts them away itself, before the next frame
   };
   jobs.add('spell shaders', () => app.fx.prewarm(), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
 }

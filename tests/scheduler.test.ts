@@ -110,3 +110,10 @@ test('the budget grows with slow frames but never past a tenth of one', () => {
   assert.equal(budgetFor('build', -1e9), 6);
   assert.equal(budgetFor('combat', 90000), 200);
 });
+
+test('idle work waits while a loading screen is up', () => {
+  const { s, log } = rig();
+  s.add('idle', () => 1, { priority: PRI.idle }); s.add('needed', () => 1);
+  s.frame('loading', 5); assert.deepEqual(log, ['needed']);
+  s.frame('menu', 5); assert.deepEqual(log, ['needed', 'idle']);
+});
