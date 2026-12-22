@@ -1,4 +1,4 @@
-// Viaducts and tunnel mouths on plain ground, without textures or trees: seconds instead of minutes.
+// Viaducts on plain ground, without textures or trees: seconds instead of minutes.
 //   LR_OPEN=0..1 opens the paving over the road below; LR_LAYOUT=4 LR_SEED=3 LR_TARGET=x,z LR_DIST=60 LR_ANGLE=degrees round the target, or LR_CAM=x,y,z,tx,ty,tz
 import type * as T from 'three/webgpu';
 import { generateMap, heightAt, roadAt, pathPoint, pathSeg, MAP_HALF, CHASM_FLOOR } from '../../../src/sim/map.ts';
@@ -27,8 +27,7 @@ export default async (THREE: typeof T, TSL: typeof import('three/tsl')) => {
   const fade = applyDeckFade(open, decks.spans); decks.spans.forEach((_, i) => fade(i, Number(E.LR_OPEN ?? 0)));
   if (decks.foot) scene.add(new THREE.Mesh(decks.foot, footMaterial()));
   for (const geo of [decks.geo, buildBridgesGeometry(L, S, map.seed).geo]) if (geo) { const m = new THREE.Mesh(geo, geo === decks.geo ? open : mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
-  if (decks.dark) scene.add(new THREE.Mesh(decks.dark, new THREE.MeshBasicNodeMaterial({ color: 0 })));
-  console.log('deck vertices', decks.geo?.getAttribute('position').count, 'mouths', decks.mouths.length);
+  console.log('deck vertices', decks.geo?.getAttribute('position').count);
   // a file of foes as posts, tall ones among them, to judge size and what the stone hides
   const q = { x: 0, z: 0, tx: 0, tz: 0 };
   map.paths.forEach((p, k) => { for (let s = 8, i = 0; s < p.length - 6; s += 3.2, i++) {

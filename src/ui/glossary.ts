@@ -189,7 +189,7 @@ const HAND: Term[] = [
   t('inspect', 'Look at an enemy', '', 'Controls', 'inspect', C.plain, 'Click an enemy to see its health, what protects it and what hurts it. Tab goes from one strong enemy to the next.'),
   t('report', 'Tower report', '', 'Controls', 'swords', C.plain, 'After each wave it shows what every tower did, best first: damage, and damage for the gold it cost. Y colours the map by it.'),
   t('routes', 'Road marks', '', 'Controls', 'route', C.plain, 'Marks on the ground show where the next wave walks, and arcs show where it flies. P shows or hides them.'),
-  t('reach', 'What a tower can hit', '', 'The field', 'target', C.build, 'What lights up is what it hits: hold a tower over open ground and that part of the road glows. Bridges and tunnels are stone, so shots stop there. Hills never block.'),
+  t('reach', 'What a tower can hit', '', 'The field', 'target', C.build, 'What lights up is what it hits: hold a tower over open ground and that part of the road glows. Bridges are stone, so shots stop there. Hills never block.'),
   t('bridge', 'Bridges', '', 'The field', 'warning', C.build, 'Your Meteors break a bridge, and everyone on it falls. Towers only scratch it. The horde waits at the edge until it is rebuilt, 18 seconds later. Each time it comes back stronger.'),
   t('unlock', 'New tools and runes', '', 'Between runs', 'lock', C.meta, 'The first battles open the tools one by one. After that, Goals open new runes, Keystones and Masters. They count even when you lose.'),
 

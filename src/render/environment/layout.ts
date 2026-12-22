@@ -53,7 +53,7 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
     const n = p.pts.length / 2;
     for (let i = 0; i < n; i++) {
       if (i % 24 === 23) yield;
-      if (p.lvl[i]) continue; // on a deck or in a tunnel: the ground knows nothing of it
+      if (p.lvl[i]) continue; // on a deck: the ground knows nothing of it
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
       const R = 30;
       const gx0 = Math.max(0, Math.floor((px - R + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.ceil((px + R + MAP_HALF) / CELL));

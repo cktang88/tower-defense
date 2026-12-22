@@ -16,23 +16,23 @@ export interface Path {
   road: number;
   pts: Float32Array; // x,z pairs sampled every ~1m
   y: Float32Array; // height of the road surface at each point
-  /** 1 where the road runs on the second storey: on a deck over the ground, or in a tunnel under it (MapData.over); else 0 */
+  /** 1 where the road runs on the second storey: on a deck over the ground (MapData.over); else 0 */
   lvl: Uint8Array;
   cum: Float32Array; // cumulative length at each point
   length: number;
   spawn: { x: number; z: number };
 }
 
-/** The second storey: road decks standing over the ground and tunnels running under it, on the same grid as the heights. */
+/** The second storey: road decks standing over the ground, on the same grid as the heights. */
 export interface Over {
-  /** surface height of the nearest deck or tunnel floor; meaningless where d > 4 */
+  /** surface height of the nearest deck; meaningless where d > 4 */
   y: Float32Array;
   /** metres to its edge, negative inside, 99 where there is none near */
   d: Float32Array;
   decks: Deck[];
 }
 /** one unbroken stretch of second storey, for whoever builds it in stone: x, z, y triplets about a metre apart, a little of the ordinary road at both ends included */
-export interface Deck { tunnel: boolean; /** half its width, metres */ half: number; pts: number[] }
+export interface Deck { /** half its width, metres */ half: number; pts: number[] }
 /** where a road splits: at arc length s of route routes[0] foes may still change to the other; `join` metres on, both are one road again */
 export interface Fork { road: number; routes: number[]; s: number; join: number; x: number; z: number }
 
@@ -109,7 +109,7 @@ function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; length:
   return { pts, cum, length: cum[n - 1], rise, lvl };
 }
 
-/** x, z, then for roads that leave the ground: metres above the ordinary road bed, and 1 where it is on a deck or in a tunnel (both ends of the stretch) */
+/** x, z, then for roads that leave the ground: metres above the ordinary road bed, and 1 where it is on a deck (both ends of the stretch) */
 type Pt = [x: number, z: number, rise?: number, storey?: 0 | 1];
 
 /** points on a circle around (cx, cz): angles in degrees, x = cx + r cos a, z = cz + r sin a (decreasing a = clockwise seen from above, +z up) */
@@ -167,7 +167,7 @@ export interface LayoutDef {
   forks?: { road: number; way: Pt[] }[];
   /** half width of this map's decks; missing: DECK_HALF */
   deckHalf?: number;
-  /** flat-topped knolls to build on, metres above the road bed; a road is cut or bored through them */
+  /** flat-topped knolls to build on, metres above the road bed; a road is cut through them */
   hills?: Hill[];
   /** counts up when the layout is rebuilt, so that a run saved before can be helped onto the new ground (Game.loadSave) */
   rev?: number;
@@ -367,15 +367,13 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
 
   // distance-to-road field (brute force over path samples, coarse grid then exact near)
   const roadDist = new Float32Array(N * N).fill(1e9);
-  // on maps with a second storey: how far the bed is raised here and how wide its banks are, from the road points around, the nearest first
-  const wSum = new Float64Array(storeys ? N * N : 0), wRise = new Float64Array(wSum.length), wBank = new Float64Array(wSum.length);
+  // on maps with a second storey: how far the bed is raised here, from the road points around, the nearest first
+  const wSum = new Float64Array(storeys ? N * N : 0), wRise = new Float64Array(wSum.length);
   for (const p of paths) {
     const n = p.pts.length / 2, rise = risen[p.id];
-    // a road runs straight up to the rock face of its tunnel
-    const mouth = (i: number) => { for (let k = Math.max(0, i - 9); k <= Math.min(n - 1, i + 9); k++) if (p.lvl[k] && rise![k] < 3) return true; return false; };
     for (let i = 0; i < n; i++) {
       if (p.lvl[i]) continue; // leaves the ground alone
-      const up = rise ? rise[i] : 0, wide = rise && mouth(i) ? 6 : 13;
+      const up = rise ? rise[i] : 0;
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
       const gx0 = Math.max(0, Math.floor((px - 18 + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.ceil((px + 18 + MAP_HALF) / CELL));
       const gz0 = Math.max(0, Math.floor((pz - 18 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.ceil((pz + 18 + MAP_HALF) / CELL));
@@ -384,7 +382,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
         const d = hypot2(wx - px, wz - pz);
         const k = gz * N + gx;
         if (d < roadDist[k]) roadDist[k] = d;
-        if (storeys) { const w = Math.exp(-1.5 * d); wSum[k] += w; wRise[k] += w * up; wBank[k] += w * wide; }
+        if (storeys) { const w = Math.exp(-1.5 * d); wSum[k] += w; wRise[k] += w * up; }
       }
     }
   }
@@ -430,7 +428,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
       const rise = wRise[k] / wSum[k];
       roadH = lerp(roadH, base + rise, smoothstep(0.1, 0.8, Math.abs(rise)));
       // cut into the hill, or an embankment falling away at about 45 degrees
-      const bank = h > roadH ? smoothstep(3.4, wBank[k] / wSum[k], d) : smoothstep(4.2, 4.2 + Math.max(4, 1.6 * (roadH - h)), d);
+      const bank = h > roadH ? smoothstep(3.4, 13, d) : smoothstep(4.2, 4.2 + Math.max(4, 1.6 * (roadH - h)), d);
       if (fd > FORTRESS.r - 3) h = lerp(roadH, h, bank);
     } else {
       const bank = smoothstep(3.2, 13, d);
@@ -460,7 +458,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
   return map;
 }
 
-/** lays the decks and tunnel floors on the grid; fills in Path.y where the road is on them */
+/** lays the decks on the grid; fills in Path.y where the road is on them */
 function raiseStorey(paths: Path[], risen: (Float32Array | null)[], base: (x: number, z: number) => number, heights: Float32Array, half: number): Over | null {
   const N = GRID + 1, y = new Float32Array(N * N), d = new Float32Array(N * N).fill(99), w = new Float64Array(N * N), wy = new Float64Array(N * N), decks: Deck[] = [], bare = new Uint8Array(N * N);
   for (const p of paths) {
@@ -471,7 +469,7 @@ function raiseStorey(paths: Path[], risen: (Float32Array | null)[], base: (x: nu
       if (!p.lvl[a]) continue;
       let b = a;
       while (b + 1 < n && p.lvl[b + 1]) b++;
-      const pts: number[] = [], tunnel = rise[(a + b) >> 1] < 3, wide = tunnel ? DECK_HALF : half;
+      const pts: number[] = [];
       for (let i = Math.max(0, a - 4); i <= Math.min(n - 1, b + 4); i++) {
         const px = p.pts[i * 2], pz = p.pts[i * 2 + 1], py = base(px, pz) + rise[i];
         pts.push(px, pz, py);
@@ -479,12 +477,12 @@ function raiseStorey(paths: Path[], risen: (Float32Array | null)[], base: (x: nu
         const gz0 = Math.max(0, Math.ceil((pz - 9 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.floor((pz + 9 + MAP_HALF) / CELL));
         for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
           const q = hypot2(gx * CELL - MAP_HALF - px, gz * CELL - MAP_HALF - pz), k = gz * N + gx, v = Math.exp(-1.5 * q);
-          if (q - wide < d[k]) { d[k] = q - wide; bare[k] = !tunnel && p.lvl[i] ? 1 : 0; }
+          if (q - half < d[k]) { d[k] = q - half; bare[k] = p.lvl[i] ? 1 : 0; }
           w[k] += v; wy[k] += v * py;
         }
       }
       // routes that share a stretch share its stone
-      if (!decks.some((o) => hypot2(o.pts[0] - pts[0], o.pts[1] - pts[1]) < 1 && Math.abs(o.pts.length - pts.length) < 9)) decks.push({ tunnel, half: wide, pts });
+      if (!decks.some((o) => hypot2(o.pts[0] - pts[0], o.pts[1] - pts[1]) < 1 && Math.abs(o.pts.length - pts.length) < 9)) decks.push({ half, pts });
       a = b;
     }
   }
@@ -516,17 +514,17 @@ const bilinear = (H: Float32Array, x: number, z: number): number => {
   return lerp(lerp(H[k], H[k + 1], tx), lerp(H[k + GRID + 1], H[k + GRID + 2], tx), tz);
 };
 
-/** metres to the edge of the deck or tunnel at (x, z): negative inside it, up to 99 with none near */
+/** metres to the edge of the deck at (x, z): negative inside it, up to 99 with none near */
 export function overEdge(map: MapData, x: number, z: number): number { return map.over ? bilinear(map.over.d, x, z) : 99; }
 
-/** surface of the second storey at (x, z): the deck standing here or the tunnel floor under here; NaN where there is neither */
+/** surface of the second storey at (x, z): the deck standing here; NaN where there is none */
 export function overAt(map: MapData, x: number, z: number): number {
   return map.over && bilinear(map.over.d, x, z) <= 0 ? bilinear(map.over.y, x, z) : NaN;
 }
 
 /**
- * The surface under a point: the one helper for everything that stands, lies, falls or bursts. Of the ground and the deck (or
- * tunnel floor) at the same place it is the highest that is not above y; without y, the one the sky sees.
+ * The surface under a point: the one helper for everything that stands, lies, falls or bursts. Of the ground and the deck
+ * at the same place it is the highest that is not above y; without y, the one the sky sees.
  */
 export function floorAt(map: MapData, x: number, z: number, y = 1e9): number {
   const g = heightAt(map, x, z);
@@ -536,7 +534,7 @@ export function floorAt(map: MapData, x: number, z: number, y = 1e9): number {
   return y > Math.max(g, o) - 1.5 ? Math.max(g, o) : Math.min(g, o);
 }
 
-/** 1 when the surface under this point belongs to the second storey (a deck, or a tunnel floor), as Path.lvl */
+/** 1 when the surface under this point belongs to the second storey (a deck), as Path.lvl */
 export function levelAt(map: MapData, x: number, z: number, y = 1e9): 0 | 1 {
   if (map.over === null) return 0;
   const o = overAt(map, x, z);
@@ -558,7 +556,7 @@ export function roadAt(map: MapData, x: number, z: number): number {
   return map.roadMask[fz * (GRID + 1) + fx];
 }
 
-/** Is there road to put a wall or a post on, on the storey this height belongs to? Not in a tunnel */
+/** Is there road to put a wall or a post on, on the storey this height belongs to? */
 export function roadHere(map: MapData, x: number, z: number, y = 1e9): boolean {
   const o = overAt(map, x, z);
   if (Math.abs(o - heightAt(map, x, z)) < 1.6) return roadAt(map, x, z) >= 0.5 || overEdge(map, x, z) < -0.6; // the end of a deck
@@ -578,7 +576,7 @@ export function pathSeg(p: Path, s: number): number {
 }
 
 /**
- * What a tower at (x, y, z) can hit, per route and road point: 1 where no stone of a deck lies between, 0 in tunnels. The build
+ * What a tower at (x, y, z) can hit, per route and road point: 1 where no stone of a deck lies between. The build
  * preview lights up the same points, so the rule for the player is short: what lights up is what it hits. Hills never block.
  */
 export function sightFrom(map: MapData, x: number, y: number, z: number, reach = 1e9): Uint8Array[] {
@@ -587,7 +585,6 @@ export function sightFrom(map: MapData, x: number, y: number, z: number, reach =
     const on = new Uint8Array(p.y.length);
     for (let k = 0; k < on.length; k++) {
       const x1 = p.pts[k * 2], z1 = p.pts[k * 2 + 1], y1 = p.y[k] + 1.2;
-      if (p.lvl[k] && y1 < heightAt(map, x1, z1) - 1) continue;
       const len = hypot2(x1 - x, z1 - z), n = Math.min(90, Math.ceil(len / 0.8));
       if (len > reach) continue;
       let side = 0, clear = 1;
@@ -661,7 +658,7 @@ export function canBuild(map: MapData, x: number, z: number): boolean {
   if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
   const h = heightAt(map, x, z);
   if (h < CHASM_FLOOR + 10) return false;
-  // not under a deck, hard against it or in a tunnel's mouth; on the hill above a tunnel, yes
+  // not under a deck or hard against it
   if (map.over !== null && overEdge(map, x, z) < 2 && bilinear(map.over.y, x, z) > h - 3) return false;
   for (let a = 0; a < 6; a++) {
     const ox = Math.cos(a) * 1.6, oz = Math.sin(a) * 1.6;

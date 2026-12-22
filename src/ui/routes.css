@@ -3,8 +3,6 @@
 #routelabels.on { display: block; }
 #routelabels > div { position: absolute; left: 0; top: 0; padding: 1px 8px 2px; border-radius: 4px; white-space: nowrap; font-size: 15px; font-weight: 700; color: #fff; background: rgba(8, 13, 20, 0.86); border-bottom: 3px solid var(--road); }
 #routelabels > .rl-air { color: #cfe7ff; border-bottom-style: dotted; }
-/* how many are inside the hill (src/render/environment/inside.ts), and how the horde divides at a fork */
-#hillcount { position: absolute; left: 0; top: 0; display: none; pointer-events: none; padding: 2px 10px 3px; border-radius: 4px; white-space: nowrap; font-size: 16px; font-weight: 700; color: #ffd9a0; background: rgba(8, 13, 20, 0.86); border-bottom: 3px solid #c8662a; }
-#hillcount.on { display: block; }
+/* how the horde divides at a fork */
 #routelabels > .rl-fork { border-bottom-width: 0; }
 [data-road] { cursor: var(--cursor-act); }

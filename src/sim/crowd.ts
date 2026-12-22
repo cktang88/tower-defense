@@ -126,7 +126,7 @@ export class Crowd {
         const a = Math.max(0, k - 4), b = Math.min(n - 1, k + 4), t = (i: number) => Math.atan2(p.pts[i * 2 + 2] - p.pts[i * 2], p.pts[i * 2 + 3] - p.pts[i * 2 + 1]);
         const turn = b - 1 > a ? Math.abs(Math.atan2(Math.sin(t(b - 1) - t(a)), Math.cos(t(b - 1) - t(a)))) : 0;
         // the column narrows on its way to a bridge and in tight bends
-        if (map.over) for (let q = Math.max(0, k - 6); q <= Math.min(n - 1, k + 6); q++) if (p.lvl[q]) near = 0; // no verge on a deck or in a tunnel
+        if (map.over) for (let q = Math.max(0, k - 6); q <= Math.min(n - 1, k + 6); q++) if (p.lvl[q]) near = 0; // no verge on a deck
         out[k] = CROWD.verge * Math.max(0, Math.min(1, near / 6, (0.8 - turn) / 0.4));
       }
       return out;

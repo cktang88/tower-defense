@@ -1,5 +1,4 @@
-// The second storey in stone: viaducts where one road crosses above another, and the vaulted gatehouses a tunnel begins and
-// ends with. The sim's decks (MapData.over) are flat strips; this gives them flags, parapets, arches, buttresses and footings.
+// The second storey in stone: viaducts where one road crosses above another. The sim's decks (MapData.over) are flat strips; this gives them flags, parapets, arches, buttresses and footings.
 // A deck opens (you see through it) while foes are under it and none on it: `clear` per deck, 0 solid to 1 gone.
 import * as THREE from 'three/webgpu';
 import { Fn, Discard, If, abs, attribute, max, min, smoothstep, uniformArray, vec2 } from 'three/tsl';
@@ -12,12 +11,9 @@ import { GeoBuilder, hex, mixRGB, scaleRGB, type RGB } from './geo';
 import type { N } from './tsl';
 
 const MAX_DECKS = 8;
-/** a vaulted gatehouse: inside half width, height of the vault's crown, metres it stands out from the hill */
-export const MOUTH = { half: 4.1, crown: 9.4, out: 5.5 };
 
-export interface Mouth { x: number; y: number; z: number; /** out of the hill */ dx: number; dz: number; deck: number }
 export interface DeckSpan { x: number; z: number; r: number; /** metres along the deck where the road below passes */ a: number; b: number; /** half length and half width of the opening in the paving */ hl: number; hw: number }
-export interface Decks { geo: THREE.BufferGeometry | null; dark: THREE.BufferGeometry | null; /** dark ground where stone stands on it: a strip with its own opacity */ foot: THREE.BufferGeometry | null; lanterns: THREE.Vector3[]; mouths: Mouth[]; spans: DeckSpan[] }
+export interface Decks { geo: THREE.BufferGeometry | null; /** dark ground where stone stands on it: a strip with its own opacity */ foot: THREE.BufferGeometry | null; lanterns: THREE.Vector3[]; spans: DeckSpan[] }
 
 /** a deck's middle line by metres along it */
 function lineOf(d: Deck) {
@@ -33,9 +29,9 @@ function lineOf(d: Deck) {
 }
 
 export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<void, Decks> {
-  const out: Decks = { geo: null, dark: null, foot: null, lanterns: [], mouths: [], spans: [] };
+  const out: Decks = { geo: null, foot: null, lanterns: [], spans: [] };
   if (!map.over) return out;
-  const gb = new GeoBuilder(), dark = new GeoBuilder(), rnd = mulberry32(map.seed * 13 + 5), { stone, stoneDark, trim, iron, glow } = bridgeStone(S);
+  const gb = new GeoBuilder(), rnd = mulberry32(map.seed * 13 + 5), { stone, stoneDark, trim, iron, glow } = bridgeStone(S);
   const sc = (c: RGB, v = 0.22) => scaleRGB(c, 1 - v / 2 + rnd() * v), ranges: [number, number, number][] = [];
   /** paving that may open: vertices from, to, and the deck they belong to; and the strips of the contact shadow */
   const paving: [number, number, number][] = [], footPos: number[] = [], footA: number[] = [];
@@ -58,7 +54,6 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
 
   for (let di = 0; di < map.over.decks.length; di++) {
     const d = map.over.decks[di], { at, len } = lineOf(d), v0 = gb.vertexCount;
-    if (d.tunnel) { for (const m of mouths(map, d, di)) { gatehouse(m); out.mouths.push(m); yield; } ranges.push([v0, gb.vertexCount, MAX_DECKS - 1]); continue; }
     const W = d.half - 0.35, BW = d.half + 0.25;
     const ground = (o: At, s: number) => L.hAt(o.x + o.dz * s, o.z - o.dx * s);
     // where the lower road (its whole width) runs under the deck: the great arch stands there
@@ -191,44 +186,6 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
     ranges.push([v0, gb.vertexCount, id]);
   }
 
-  /** the hill's front door: a vault standing out of the slope, its inside going dark towards the back */
-  function gatehouse(m: Mouth) {
-    const o = (k: number): At => ({ x: m.x + m.dx * k, z: m.z + m.dz * k, y: m.y, dx: m.dx, dz: m.dz }), w = MOUTH.half, spring = MOUTH.crown - w;
-    const ring = (f: number, r: number) => ({ s: -Math.cos(f * Math.PI) * r, y: spring + Math.sin(f * Math.PI) * r, a: (0.5 - f) * Math.PI });
-    for (let k = -3; k < MOUTH.out; k += 1.1) {
-      const q = o(k + 0.55), shade = 0.25 + 0.75 * Math.max(0, Math.min(1, (k + 2) / MOUTH.out));
-      for (const side of [-1, 1]) for (let y = -0.8, c = 0; y < spring; c++) { const h = Math.min(spring - y, 0.75 + rnd() * 0.25); gb.color = scaleRGB(sc(mixRGB(stone, stoneDark, 0.2 + rnd() * 0.5), 0.3), shade); put(gb, q, side * (w + 0.75), m.y + y + h / 2); gb.box(0.75, h / 2 - 0.02, 0.56 + (c % 2) * 0.04, 0.06, 0.03, rnd); y += h; }
-      for (let i = 0; i < 11; i++) { const r = ring((i + 0.5) / 11, w + 0.6); gb.color = scaleRGB(sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.4)), shade); put(gb, q, r.s, m.y + r.y, 0, 0, r.a); gb.box(0.72, 0.6, 0.56, 0.05, 0.02, rnd); }
-    }
-    // the face: cut stones round the arch, a wall above with battlements, two lanterns
-    // seen from above it is a squat tower set into the slope, not a pipe: a paved roof and two side walls round the vault
-    for (let k = -4.4; k < MOUTH.out - 0.6; k += 1.15) for (let s = -w - 1.5, n = 0; s < w + 1.5; n++) {
-      const wd = Math.min(w + 1.5 - s, 0.9 + rnd() * 0.8), q = o(k + 0.57);
-      gb.color = sc(scaleRGB(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.4), 0.62), 0.45); put(gb, q, s + wd / 2, m.y + MOUTH.crown + 1.1 + (rnd() - 0.5) * 0.08); gb.box(wd / 2 - 0.03, 0.22, 0.55, 0.05, 0.02, rnd); s += wd;
-    }
-    for (const side of [-1, 1]) for (let y = -0.8, c = 0; y < MOUTH.crown + 0.9; y += 0.95, c++) for (let k = -4.4 + (c % 2) * 0.5; k < MOUTH.out - 0.6; k += 1.5) {
-      gb.color = sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.5), 0.3); put(gb, o(k + 0.75), side * (w + 1.45), m.y + y + 0.47); gb.box(0.3, 0.45, 0.73, 0.06, 0.02, rnd);
-    }
-    // and a back wall down into the slope, so that no light falls out where the hill is lower than the roof
-    for (let y = 4.2, c = 0; y < MOUTH.crown + 0.9; y += 0.95, c++) for (let s = -w - 1.6 + (c % 2) * 0.5; s < w + 1.5; s += 1.4) {
-      gb.color = sc(mixRGB(stone, stoneDark, 0.3 + rnd() * 0.5), 0.3); put(gb, o(-4.5), s + 0.7, m.y + y + 0.47); gb.box(0.68, 0.45, 0.3, 0.06, 0.02, rnd);
-    }
-    const f = o(MOUTH.out);
-    for (let i = 0; i < 13; i++) { const r = ring((i + 0.5) / 13, w + 0.75), key = i === 6; gb.color = sc(i % 2 ? trim : mixRGB(trim, stone, 0.5), 0.15); put(gb, f, r.s, m.y + r.y, 0, 0, r.a); gb.box(0.62, key ? 1.15 : 0.85, key ? 0.75 : 0.55, 0.08, 0.02, rnd); }
-    for (const side of [-1, 1]) {
-      for (let y = -0.8; y < MOUTH.crown + 1.2; ) { const h = 0.8 + rnd() * 0.3, t = 1.25 - 0.35 * (y / MOUTH.crown); gb.color = sc(mixRGB(trim, stoneDark, 0.2 + rnd() * 0.4)); put(gb, f, side * (w + 1.75), m.y + y + h / 2); gb.box(t, h / 2 - 0.02, t, 0.09, 0.03, rnd); y += h; }
-      lantern(o(MOUTH.out + 1.15), side * (w + 1.5), m.y + 4.6);
-    }
-    for (let s = -w - 1; s <= w + 1; s += 1.02) for (let y = MOUTH.crown - 2.2; y < MOUTH.crown + 1.5; y += 0.74) {
-      if (Math.hypot(s, y - spring) < w + 1.1) continue;
-      gb.color = sc(mixRGB(stone, stoneDark, 0.2 + rnd() * 0.5), 0.3); put(gb, o(MOUTH.out - 0.5), s, m.y + y + 0.37); gb.box(0.5, 0.35, 0.6, 0.06, 0.03, rnd);
-    }
-    for (let s = -w - 1.4, k = 0; s <= w + 1.4; s += 1.25, k++) { gb.color = sc(trim, 0.2); put(gb, o(MOUTH.out - 0.5), s, m.y + MOUTH.crown + (k % 2 ? 1.65 : 2.05)); gb.box(0.62, k % 2 ? 0.16 : 0.55, 0.72, 0.06, 0.02, rnd); }
-    // darkness: nothing inside is ever lit
-    dark.color = [0, 0, 0];
-    for (let s = -w - 0.3; s < w + 0.3; s += 0.5) { const h = spring + Math.sqrt(Math.max(0, (w + 0.6) ** 2 - (s + 0.25) ** 2)); put(dark, o(-1.2), s + 0.25, m.y + h / 2 - 0.5); dark.box(0.26, h / 2 + 0.5, 0.1, 0, 0, rnd); }
-  }
-
   if (!gb.vertexCount) return out;
   gb.identity(); yield;
   const geo = gb.build(), id = new Float32Array(geo.getAttribute('position').count);
@@ -238,24 +195,13 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
   const P = geo.getAttribute('position'), cut = new Float32Array(P.count * 2).fill(99);
   for (const [p, q, i] of paving) {
     const sp = out.spans[i]; if (!sp) continue;
-    const d = map.over.decks.filter((o) => !o.tunnel).map(lineOf).find((o) => { const c = o.at((sp.a + sp.b) / 2); return Math.hypot(c.x - sp.x, c.z - sp.z) < 0.01; })!;
+    const d = map.over.decks.map(lineOf).find((o) => { const c = o.at((sp.a + sp.b) / 2); return Math.hypot(c.x - sp.x, c.z - sp.z) < 0.01; })!;
     const c = d.at((sp.a + sp.b) / 2);
     for (let v = p; v < q; v++) { const x = P.getX(v) - c.x, z = P.getZ(v) - c.z; cut[v * 2] = x * c.dx + z * c.dz; cut[v * 2 + 1] = x * c.dz - z * c.dx; }
   }
   geo.setAttribute('aCut', new THREE.BufferAttribute(cut, 2));
   if (footA.length) { out.foot = new THREE.BufferGeometry(); out.foot.setAttribute('position', new THREE.Float32BufferAttribute(footPos, 3)); out.foot.setAttribute('aShade', new THREE.Float32BufferAttribute(footA, 1)); }
   out.geo = geo;
-  if (dark.vertexCount) { dark.identity(); out.dark = dark.build(); }
-  return out;
-}
-
-/** both ends of a tunnel that lie in the open */
-function mouths(map: MapData, d: Deck, deck: number): Mouth[] {
-  const { at, len } = lineOf(d), out: Mouth[] = [];
-  for (const [t, dir] of [[4, -1], [len - 4, 1]]) {
-    const o = at(t), m = { x: o.x, y: o.y, z: o.z, dx: o.dx * dir, dz: o.dz * dir, deck };
-    if (heightAt(map, o.x + m.dx * 7, o.z + m.dz * 7) < o.y + 2) out.push(m);
-  }
   return out;
 }
 

@@ -54,7 +54,7 @@ Cost: *sim* and *drawing* with 2,000 enemies on the road. "Contacts" are found t
 - **Job:** holds a line; on an ogre it does honest damage and turns it round for a moment. **Weak against:** quick ones between two swings, a long queue (each body takes swing out of it), flyers.
 - **New:** strikes across the road, not along it, and slows with work. The Pulse Obelisk hits all round and never tires.
 - **Runes:** Swell: the swing grows while nobody is hit. Halo: it goes round in a circle instead of to and fro. Conductor: a struck body knocks two more over.
-- **Maps:** tunnel mouths on The Descent, before the gate, both sides of The Coil's small mound.
+- **Maps:** the ledge between the turns of The Descent, before the gate, both sides of The Coil's small mound.
 - **Cost:** sim low, drawing low (ball, chain, mast). **Risk:** sweeping them into your own towers' blind spot; clipping at buildings, so it needs 5 m of free space.
 
 ### 4. Gibbet Crane
@@ -81,7 +81,7 @@ Cost: *sim* and *drawing* with 2,000 enemies on the road. "Contacts" are found t
 - **Job:** holds; one heavy blow to whoever is under it. It cuts a wave in two. **Weak against:** ogres lift it in seconds, flyers.
 - **New:** *when* it shuts is the choice; a barricade stands there all the time.
 - **Runes:** Colossus: twice as wide. Serrated: the teeth cause Bleed. Hasten: opens and falls more often.
-- **Maps:** tunnel mouths, bridges, in front of The Braid's fork (the rest take the other way).
+- **Maps:** bridges, in front of The Braid's fork (the rest take the other way).
 - **Cost:** low, low. **Risk:** jams; needs the barricade's rules for being beaten down.
 
 ### 7. Drag Chain

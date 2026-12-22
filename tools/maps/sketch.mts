@@ -31,9 +31,8 @@ function sketch(m: MapData): string {
     const n = p.lvl.length, c = COL[p.road % 3];
     for (let a = 0; a < n;) {
       let b = a; while (b + 1 < n && p.lvl[b + 1] === p.lvl[a]) b++;
-      const d = line(p, Math.max(0, a - 1), Math.min(n - 1, b + 1)), tunnel = p.lvl[a] && p.y[(a + b) >> 1] < heightAt(m, p.pts[(a + b) & ~1], p.pts[(a + b) | 1]) - 1;
+      const d = line(p, Math.max(0, a - 1), Math.min(n - 1, b + 1));
       if (!p.lvl[a]) g.push(`<path d="${d}" stroke="${c}" stroke-width="${p.id < m.rifts ? 14 : 10}" fill="none"/>`);
-      else if (tunnel) upper.push(`<path d="${d}" stroke="${c}" stroke-width="10" stroke-dasharray="6 6" fill="none"/>`);
       else upper.push(`<path d="${d}" stroke="#222" stroke-width="24" fill="none"/><path d="${d}" stroke="${c}" stroke-width="16" fill="none"/>`);
       a = b + 1;
     }

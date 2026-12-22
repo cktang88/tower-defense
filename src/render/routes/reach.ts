@@ -1,5 +1,5 @@
 // What a tower would hit from here, shown while it is in the hand: the stretches of road inside its reach light up, and only
-// those it has a clear line to (sightFrom in sim/map.ts: bridges and tunnels are stone). For a Boulder Cradle it is the way its boulder will take
+// those it has a clear line to (sightFrom in sim/map.ts: bridges are stone). For a Boulder Cradle it is the way its boulder will take
 // instead, arrows and all, with the other ways it could take faint beside it. One draw; nothing while no tower is held.
 import * as THREE from 'three/webgpu';
 import { attribute, float, fract, time, varying, vec3 } from 'three/tsl';

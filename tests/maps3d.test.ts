@@ -1,4 +1,4 @@
-// Maps whose roads run above each other, through a hill, or part and meet again (docs/design/maps.md).
+// Maps whose roads run above each other, or part and meet again (docs/design/maps.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, canBuild, floorAt, heightAt, levelAt, overAt, pathPoint, pathSeg, roadAt, sightFrom, LAYOUTS, CHASM_FLOOR, DECK_THICK, type MapData } from '../src/sim/map';
@@ -61,9 +61,8 @@ test('stone stands between the storeys: a blast, a freeze and a chain stay on th
   }
 });
 
-test('what lights up is what it hits: open road yes, through a deck no, inside a hill never', () => {
+test('what lights up is what it hits: open road yes, through a deck no', () => {
   for (const l of NEW) { const m = map(l);
-    for (const p of m.paths) for (let k = 0; k < p.y.length; k += 5) if (p.lvl[k] && p.y[k] < heightAt(m, p.pts[k * 2], p.pts[k * 2 + 1]) - 2) assert.equal(sightFrom(m, p.pts[k * 2], heightAt(m, p.pts[k * 2], p.pts[k * 2 + 1]), p.pts[k * 2 + 1])[p.id][k], 0, 'in the dark');
     for (const c of crossings(m)) {
       const on = sightFrom(m, c.x + 1, c.top + 3, c.z + 1), k = pathSeg(m.paths[c.down[0]], c.down[1]);
       assert.equal(on[c.down[0]][k], 0, `${LAYOUTS[l].name}: from above the deck nobody sees through it`);

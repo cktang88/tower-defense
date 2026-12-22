@@ -13,8 +13,7 @@ import { coverJob } from './cover';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
 import { bridgesJob } from './bridges';
-import { nightMaterial } from './inside';
-import { applyDeckFade, footMaterial, decksJob, type DeckSpan, type Mouth } from './decks';
+import { applyDeckFade, footMaterial, decksJob, type DeckSpan } from './decks';
 import { propMaterial } from './propMat';
 import { layElementsOnDeck } from '../elements/ground';
 import { applyBridgeDamage } from './bridgeDamage';
@@ -58,8 +57,8 @@ export interface EnvironmentHandle {
   setBridgeState(index: number, broken: number, crack: number): void;
   /** a deck goes see-through (1) where the road below passes, or solid (0) */
   setDeckClear(deck: number, clear: number): void;
-  /** where a road passes under each deck, in the order of setDeckClear, and the mouths of the tunnels */
-  readonly deckSpans: readonly DeckSpan[]; readonly mouths: readonly Mouth[];
+  /** where a road passes under each deck, in the order of setDeckClear */
+  readonly deckSpans: readonly DeckSpan[];
   /** swap the ground for the plain one (render/health.ts) */
   plainGround(): void;
   /** fit the sun's shadow map to a square of half-size `radius` m around (x, z); call each frame with the
@@ -71,7 +70,7 @@ interface Built {
   objects: THREE.Object3D[];
   terrain: THREE.Mesh;
   spawnPortals: THREE.Vector3[];
-  deckSpans: DeckSpan[]; mouths: Mouth[];
+  deckSpans: DeckSpan[];
   update: (dt: number, time: number) => void;
   clearArea: (x: number, z: number, r: number) => void;
   setBridgeState: (i: number, broken: number, crack: number) => void;
@@ -133,7 +132,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   updaters.push(() => bridgeFar.look(engine.camera, engine.renderer.domElement?.height || 1080));
   disposers.push(() => { bridgeFar.dispose(); bridges.geo.dispose(); stoneMat.dispose(); bridgeMat.dispose(); });
 
-  // viaducts and tunnel mouths, on maps with a second storey
+  // viaducts, on maps with a second storey
   const decks = yield* decksJob(map, L, S);
   let fade: ((deck: number, clear: number) => void) | null = null;
   if (decks.geo) {
@@ -143,7 +142,6 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     const mesh = new THREE.Mesh(decks.geo, mat);
     mesh.name = 'decks'; mesh.castShadow = mesh.receiveShadow = true;
     objects.push(mesh);
-    if (decks.dark) { const night = nightMaterial(), back = new THREE.Mesh(decks.dark, night); back.name = 'tunnel-dark'; objects.push(back); disposers.push(() => { decks.dark!.dispose(); night.dispose(); }); }
     if (decks.foot) { const m = footMaterial(), foot = new THREE.Mesh(decks.foot, m); foot.name = 'deck-feet'; foot.renderOrder = 1; objects.push(foot); disposers.push(() => { decks.foot!.dispose(); m.dispose(); }); }
     disposers.push(() => { decks.geo!.dispose(); mat.dispose(); });
   }
@@ -227,7 +225,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   const spawnPortals = portals.positions;
 
   return {
-    objects, terrain, spawnPortals, deckSpans: decks.spans, mouths: decks.mouths,
+    objects, terrain, spawnPortals, deckSpans: decks.spans,
     setShadowFocus: sky.setShadowFocus,
     activate() { sky.activate(); place(); sky.field.ground = (x, z) => heightAt(map, x, z); },
     regrow() { props.regrow(); },
@@ -276,7 +274,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
   const handle = {
     group,
     terrain: cur.terrain,
-    spawnPortals: cur.spawnPortals, bridges: shared.L.bridges, deckSpans: cur.deckSpans, mouths: cur.mouths,
+    spawnPortals: cur.spawnPortals, bridges: shared.L.bridges, deckSpans: cur.deckSpans,
     textureReady, landReady: false,
     regrow() { cleared.length = 0; cur.regrow(); },
     get biome() { return curBiome; },
