@@ -46,6 +46,8 @@ export interface RunState {
   draft: DraftCard[] | null;
   rerolls: number;
   greed: number;
+  /** the part of it the Pact of the Horde put there: its mana is paid for, so it cannot be taken off again */
+  sworn: number;
   /** how hard the horde is answering your dominance (sim/waves.ts MENACE): flawless waves raise it, leaks lower it */
   menace: number;
   /** the menace of the wave last won: it widens this draft */
@@ -183,7 +185,7 @@ export class Game {
     this.run = {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: startParts(this.meta), relics: [],
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
-      mana: 40, draft: null, rerolls: 0, greed: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
+      mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
@@ -366,7 +368,8 @@ export class Game {
   }
 
   setGreed(n: number) {
-    this.run.greed = Math.max(0, Math.min(5, n));
+    if (this.run.phase === 'wave') return;
+    this.run.greed = Math.max(this.run.sworn, Math.min(5 + this.run.sworn, n));
     this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed, this.run.greed);
     this.emit();
   }
@@ -470,7 +473,7 @@ export class Game {
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
     this.world.strata.endWave();
-    r.greed = 0;
+    r.greed = r.sworn = 0;
     this.world.relics.greed = 0;
     this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // golems repair the palisades
@@ -586,7 +589,7 @@ export class Game {
         this.toast('The Forge accepts the tithe: every tower +1 level', 'epic', 0);
         break;
       }
-      case 'pact': r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: more enemies next wave', 'bad', 0); break;
+      case 'pact': r.sworn = 3; r.greed = Math.min(8, r.greed + 3); r.mana = Math.min(300, r.mana + 100); this.toast('The pact is sealed: more enemies next wave', 'bad', 0); break;
     }
     r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
   }
@@ -1104,7 +1107,7 @@ export class Game {
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
-        bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
+        bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
         champions: r.elitesKilled, killsByType: Array.from(w.killsByType), rerolls: r.rerolls, handed: r.handed,
@@ -1128,7 +1131,7 @@ export class Game {
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
-      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
+      r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.sworn = s.sworn ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;

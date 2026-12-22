@@ -96,3 +96,15 @@ test('the world behind the title and a run coming back use up nothing', () => {
   g.newRun(9);
   assert.ok(g.run.keystoneOffer!.includes('usury')); assert.deepEqual(p.fresh, []);
 });
+
+test('the Pact of the Horde is kept: its Greed cannot be taken off after the mana is paid', () => {
+  const g = fresh(); g.run.mana = 0;
+  g.setGreed(2);
+  g.run.phase = 'draft'; g.run.draft = [{ kind: 'event', id: 'pact' }]; g.chooseDraft(0);
+  assert.equal(g.run.mana, 100); assert.equal(g.run.greed, 5);
+  g.setGreed(0); assert.equal(g.run.greed, 3);
+  g.autosave(); const b = reload(); b.setGreed(0); assert.equal(b.run.greed, 3);
+  g.setGreed(6); assert.equal(g.run.greed, 6, 'and more on top is still a choice');
+  g.startWave(); g.world.lives = 1e6; clear(g);
+  g.run.phase = 'build'; g.setGreed(0); assert.equal(g.run.greed, 0);
+});
