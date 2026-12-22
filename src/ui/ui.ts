@@ -38,7 +38,7 @@ import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { partLine, rateText, inertReason, whenInertReason, KEYWORDS, together } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
-import { chooseDanger } from '../game/meta';
+import { chooseDanger, mapRecord } from '../game/meta';
 import { dangerHTML } from './danger';
 import { dailySeed, EVENTS, ROADS, saveMeta } from '../game/run';
 import { roadName } from '../sim/map';
@@ -506,10 +506,10 @@ export class UI {
 
   /** run start: choose the battlefield (daily rites keep the seed's own layout). The picture does the talking; the full text is the tooltip */
   private mapsHTML() {
-    const card = (arg: string, img: string, name: string, line: string, tip: string, roads: string) =>
-      `<button class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(tip)}">${img}<b>${esc(name)}</b><span>${esc(line)}</span>${roads ? `<em>${roads}</em>` : ''}</button>`;
+    const card = (arg: string, img: string, name: string, line: string, tip: string, roads: string, record = '') =>
+      `<button class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(tip)}">${img}<b>${esc(name)}</b><span>${esc(line)}</span>${roads ? `<em>${roads}</em>` : ''}${record ? `<i class="mapbest ${record.startsWith('Won') ? 'won' : ''}">${record}</i>` : ''}</button>`;
     const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${ASSET_ROOT}assets/ui/maps/map-${m.id}.webp') 1x, url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
-      m.name, MAP_LINES[m.id] ?? '', m.blurb, `${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
+      m.name, MAP_LINES[m.id] ?? '', m.blurb, `${m.roads} road${m.roads > 1 ? 's' : ''}`, mapRecord(this.game.meta, m.id))).join('');
     return `<div class="panel mapscreen" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Choose the Battlefield</h1>${dangerHTML(this.game.meta)}
       <div class="mapgrid">${maps}${card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'Let the dice decide', 'The seed picks the battlefield.', '')}</div></div>`;

@@ -224,5 +224,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .mapimg.random .gi { width: 96px; height: 96px; }
 .mapcard b { margin: 6px 10px 0; font: 700 17px/1.15 'Cinzel'; color: var(--gold-hi); }
 .mapcard span { margin: 1px 10px 0; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mapcard .mapbest { position: absolute; top: 6px; left: 6px; padding: 1px 8px 2px; font: 700 14px 'Alegreya Sans'; color: #fff; background: #0b0d10e0; border-radius: 4px; } .mapcard .mapbest.won { color: #ffdc86; }
 .mapcard em { position: absolute; top: 168px; right: 6px; padding: 1px 8px 2px; font: 700 14px 'Alegreya Sans'; color: #fff; background: #0b0d10e0; border-radius: 4px; }
 
