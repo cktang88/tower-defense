@@ -1,6 +1,6 @@
 // One projectile tower firing at a few stand-in enemies: sim + tower model + FX, no browser.
 //   D=bolt EL=fire MODS=pierce,split node --import tsx tools/lightrender/shot.mts tools/fx-scenes/firing.mts out.png 640 480
-// Frames are a strip in time (T, seconds of sim, comma list). Enemies are plain capsules (the horde is not loaded).
+// FOE=juggernaut picks the enemy. Frames are a strip in time (T, seconds of sim, comma list). Enemies are plain capsules (the horde is not loaded).
 import type * as T from 'three/webgpu';
 import { useNodeAssets, stage } from '../structures-scenes/node-assets.mts';
 export default async (THREE: typeof T) => {
@@ -32,7 +32,7 @@ export default async (THREE: typeof T) => {
   }
   const t = w.placeTower({ delivery: d, element: el, mods, when: 'none', what: 'recast' }, spot.x, spot.z);
   t.level = LV; (w as any).recompileAll?.();
-  for (let k = 0; k < N; k++) w.spawn(ENEMY_INDEX.goblin, 0, 0, 400, S0 - 14 + k * 3.5);
+  for (let k = 0; k < N; k++) w.spawn((ENEMY_INDEX as any)[process.env.FOE || 'goblin'], 0, 0, 400, S0 - 14 + k * 3.5);
 
   const scene = stage(THREE, 400);
   const ground = scene.children.find((o: any) => o.isMesh) as T.Mesh; ground.position.set(t.x, t.y - 0.02, t.z);
@@ -50,6 +50,8 @@ export default async (THREE: typeof T) => {
   engine.camera = camera;
   const fx = new FxRenderer(engine);
   if (!scene.children.includes(fx.group)) scene.add(fx.group);
+  fx.groundAt = (x: number, z: number) => heightAt(w.map, x, z);
+  fx.foeAt = (i, serial, o) => { if (!w.eAlive[i] || (serial >= 0 && w.eSerial[i] !== serial)) return false; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = ENEMY_TYPES[w.eType[i]].radius * w.eScale[i] * 0.7; return true; };
   const foes: T.Mesh[] = [];
   const foeMat = new THREE.MeshStandardNodeMaterial({ color: 0x6a3a2a, roughness: 0.8 });
   for (let k = 0; k < N; k++) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.9, 4, 8), foeMat); scene.add(m); foes.push(m); }
@@ -60,6 +62,7 @@ export default async (THREE: typeof T) => {
       w.tick(dt);
       const out = w.drain();
       uTime.value = simT;
+      if (d === 'harpoon') { inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * t.stats.rate); inst.wind = inst.load < 1 ? 1 : 0; }
       animateInst(inst, dt, simT, t.aimYaw, t.aimPitch, Math.min(1, t.firing), true);
       fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: [], dt, time: simT, alive: w.aliveCount, towers: w.towers });
     }

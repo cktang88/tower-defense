@@ -1241,7 +1241,7 @@ def cell_edge(cell, foot=0):
 def bake_portraits(cell=128):
     """Tower pictures rendered by tools/ui/towers.mts (TOWERS=<its folder>), outlined and packed: one column a weapon, one row an element."""
     src = os.environ.get('TOWERS', '/tmp/towers')
-    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
+    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin', 'harpoon']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
     W, H = cell * len(D), cell * len(E)
     rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32); pad = 6
     for i, d in enumerate(D):
@@ -1250,13 +1250,13 @@ def bake_portraits(cell=128):
             a = np.asarray(im)[..., 3] > 60; a[:, :4] = a[:, -4:] = False
             ys, xs = np.where(a); keep = np.where(a.sum(0) > 5)[0]
             x0, x1, y0, y1 = keep[0], keep[-1] + 1, ys.min(), ys.max() + 1
-            foot = 5 if d.startswith(('bolt', 'cannon')) else 0  # guns stand on a whole mount, the others fade out below the weapon
+            foot = 5 if d.startswith(('bolt', 'cannon', 'harpoon')) else 0  # guns stand on a whole mount, the others fade out below the weapon
             k = min((cell - 2 * pad) / (x1 - x0), (cell - pad - foot) / (y1 - y0))  # fills the cell
             g = im.crop((x0, y0, x1, y1)).convert('RGBa').resize((max(1, round((x1 - x0) * k)), max(1, round((y1 - y0) * k))), Image.LANCZOS).convert('RGBA')
             t = np.zeros((cell, cell, 4), np.float32); gx = (cell - g.width) // 2; gy = cell - foot - g.height
             t[gy:gy + g.height, gx:gx + g.width] = np.asarray(g, np.float32) / 255
             c, A = t[..., :3], t[..., 3]
-            c = np.clip(c, 0, 1) ** (0.68 if d.startswith(('bolt-', 'cannon')) else 0.78 if d == 'bolt' else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * (1.15 if d == 'bolt' else 1.4), 0, 1)  # lift the shadows, keep the colour
+            c = np.clip(c, 0, 1) ** (0.68 if d.startswith(('bolt', 'cannon', 'harpoon')) else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.4, 0, 1)  # lift the shadows, keep the colour
             rim = np.clip(A - np.roll(np.roll(A, 2, 0), 2, 1), 0, 1); c = lerp(c, np.ones_like(c), (rim * 0.5)[..., None])
             P = np.pad(A, ((0, 8), (0, 0)), mode='constant' if foot else 'edge')
             line = np.clip(blur(P, 2)[:cell] * 7, 0, 1)

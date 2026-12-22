@@ -59,6 +59,8 @@ export interface TowerStats {
   embers: number;
   /** made for one enemy: what it sets off when something dies stays small */
   lone: boolean;
+  /** Harpoon Gun: seconds a harpoon sticks in an enemy, the share of its armour that is open meanwhile, seconds it stops the enemy */
+  stick: number; open: number; stop: number;
   /** armour each hit chips off the foe for good (Spin-Up) */
   shred: number;
   /** share of shots that spray onto a foe beside the target (Spin-Up) */
@@ -151,6 +153,8 @@ export const GATLING = { pierce: 2 } as const;
 /** Tesla Coil: built-in jumps. The first enemy takes only a share of the zap; the force builds with every built-in jump */
 export const TESLA = { jumps: 4, first: 0.35, grow: 1.15 } as const;
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
+/** Harpoon Gun: one blow. What the harpoon does while it sticks, what its element does (as a share of the blow), and how much a Longshot adds */
+export const HARPOON = { stick: 6, open: 0.5, stop: 0.9, bossStop: 0.35, status: 0.05, cast: 0.2, chain: 0.3, scope: 2 };
 export const PACK = { alone: 0.5, full: 6 } as const;
 export const packed = (n: number) => (n >= PACK.full ? 1 : PACK.alone + ((1 - PACK.alone) * Math.max(0, n - 1)) / (PACK.full - 1));
 /** Detonator on a Tesla: the blast at each zapped foe deals this share of the zap */
@@ -271,14 +275,16 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   let armorPierce = 0, eliteCrit = 0;
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
-  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + 4 * ls; rate /= 1 + 3.5 * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
-  const embers = (r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
+  const gun = r.delivery === 'harpoon'; // it is a sniper already: a scope makes it half again as slow, not five times
+  if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + (gun ? HARPOON.scope - 1 : 4) * ls; rate /= 1 + (gun ? 0.7 : 3.5) * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
+  if (gun) armorPierce = 1;
+  const embers = (gun ? HARPOON.status : r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
   if (rail) damage *= CROWD.railDamage;
   if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
   if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= CROWD.seeker;
   const giantslayer = ls * CROWD.giantShare;
-  const hitscan = count('longshot') > 0 && r.delivery === 'bolt';
+  const hitscan = gun || (count('longshot') > 0 && r.delivery === 'bolt');
   const spinup = count('spinup') > 0;
   let spray = 0, shred = 0;
   if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG * (1 + 0.3 * (fade(count('spinup')) - 1)); damage *= 0.9; spray = 0.2 + 0.15 * count('spinup'); shred = count('spinup'); }
@@ -304,7 +310,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const s: TowerStats = {
     damage, rate, range, speed, size, aoe, projectiles,
     spread: projectiles > 1 ? Math.min(1.2, 0.18 * projectiles) : 0,
-    pierce, bounce, chain, chainFalloff: 0.6, split, splitDepth,
+    pierce, bounce, chain, chainFalloff: gun ? HARPOON.chain : 0.6, split, splitDepth,
     returns: count('return') > 0, orbit: count('orbit') > 0, accel, homing, growing, lingering, duplicate,
     shatter: count('shatter') > 0, vortexEvery, crit: Math.max(0, Math.min(crit, 0.95)), critMult, knockback,
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
@@ -312,7 +318,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
-    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: r.delivery === 'beam', shred, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam', stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
   };
   if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
   refreshDps(s, r.delivery);
@@ -363,7 +369,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * perHit : 0;
   single = (single + bleedDps) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
-  const flies = d === 'bolt' || d === 'summon';
+  const flies = d === 'bolt' || d === 'summon' || d === 'harpoon';
   const along = (n: number) => (n > 0 && d !== 'summon' ? (s.keep * (1 - Math.pow(s.keep, n))) / (1 - s.keep) : n); // foes down the line, each struck softer
   const pierce = along((flies || d === 'beam' ? s.pierce : 0) + (s.rail > 0 ? 8 : 0)); // a rail line meets ~8 more foes in a crowd
   const bounce = along(flies ? s.bounce : 0);
@@ -374,7 +380,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const payloadHits = pl ? (1 + pl.pierce * 0.4 + pl.bounce * 0.3 + pl.chain * 0.3 + pl.aoe * 0.3) * pl.damageMul : 1;
   const spread = (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * s.splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
-  const twins = d === 'bolt' || d === 'cannon' || d === 'arc' ? 1 + 0.25 * s.duplicate : 1;
+  const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + 0.25 * s.duplicate : 1;
   s.dpsSingle = single;
   s.dps = Math.max(single, (perSec * shots * spread * twins + bleedDps) * curseF);
   s.rampMax = rampMax;

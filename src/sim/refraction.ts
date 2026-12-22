@@ -1,6 +1,6 @@
 // Refraction Circuits (docs/design/new-dimension.md): the battlefield is the wand.
 //
-// A Prism Lens never fires. A Gatling, Siege Orb, Tesla Coil or Focus Lens *routed* into a Prism shoots at the
+// A Prism Lens never fires. A Gatling, Siege Orb, Tesla Coil, Focus Lens or Harpoon Gun *routed* into a Prism shoots at the
 // lens instead of the horde, and every shot that passes through it is refracted:
 //   1. Element: the shot takes the lens element and keeps its old one as the second element
 //      (a shot carries the last two elements it touched; mixed elements set off the usual reactions).
@@ -16,7 +16,7 @@ export const PRISM_LENS_Y = 5.6;
 /** lenses one shot may pass through */
 export const MAX_LENSES = 4;
 /** deliveries that fire directed shots and may be routed into a Prism */
-export const ROUTABLE: readonly DeliveryId[] = ['bolt', 'cannon', 'arc', 'beam'];
+export const ROUTABLE: readonly DeliveryId[] = ['bolt', 'cannon', 'arc', 'beam', 'harpoon'];
 export const isRoutable = (d: DeliveryId) => ROUTABLE.includes(d) || d === 'prism';
 /** damage bonus per lens, and per lens of the shot's own element */
 export const FOCUS = 0.2;

@@ -39,6 +39,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   field:     { name: 'Ground',     text: 'Impacts leave burning, icy, poisoned or charged ground for a few seconds.' },
   knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist.' },
   homing:    { name: 'Homing',    text: 'Shots curve onto the enemy the tower picked, then onto the nearest one left.' },
+  harpoon:   { name: 'Harpooned', text: 'A harpoon sticks in it: half of its armour is open to every tower, and the blow stops it for a moment.' },
   ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same enemy, up to ×4. Damage per second is shown as start → full.' },
   twin:      { name: 'Twin',      text: 'Sometimes fires a second, identical shot.' },
   blackhole: { name: 'Black hole', text: 'Pulls enemies together, then throws them.' },
@@ -115,6 +116,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   mine:   { line: 'Drops mines on the road that blow up; half as strong on an enemy alone', kws: ['area'] },
   summon: { line: 'Sends out familiars that hunt the horde', kws: ['pierce'] },
   meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
+  harpoon:{ line: 'Strikes the toughest enemy with one huge blow, stops it and opens its armour', kws: ['armor', 'harpoon'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
 const WHEN_LINE: Record<TriggerWhen, PartLine> = {
@@ -297,7 +299,7 @@ export interface FlowStep { icon: string; label: string; kw?: string; kind: 'fir
 
 const FIRE_VERB: Record<DeliveryId, [string, string]> = {
   bolt: ['Fires', 'bolt'], cannon: ['Lobs', 'orb'], beam: ['Beams', 'beam'], arc: ['Zaps', 'zap'],
-  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], prism: ['Bends', 'shot'],
+  nova: ['Pulses', 'pulse'], mine: ['Lays', 'mine'], summon: ['Summons', 'familiar'], meteor: ['Calls', 'meteor'], harpoon: ['Shoots', 'harpoon'], prism: ['Bends', 'shot'],
 };
 const ELEMENT_ADJ: Record<ElementId, string> = { fire: 'fire', frost: 'frost', lightning: 'lightning', gravity: 'gravity', poison: 'venom', arcane: 'arcane', gold: 'gold' };
 const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : w.endsWith('s') ? `${w}es` : `${w}s`}`;
@@ -340,6 +342,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   if (d === 'nova') head = `Pulses ${what} damage in a ${n1(s.aoe)}m ring`;
   else if (d === 'arc') head = `Zaps ${n > 1 ? `${n} enemies` : 'an enemy'} with ${what}`;
   else if (d === 'beam') head = orbit ? `Sweeps ${n > 1 ? `${n} ${what} beams` : a1(`${what} beam`)} round the tower` : `Holds ${a1(`${what} beam`)} on an enemy, ramping up`;
+  else if (d === 'harpoon') head = `Shoots ${n > 1 ? `${n} huge ${what} harpoons, each at another tough enemy,` : `one huge ${what} harpoon at its target`}`;
   else head = `${verb} ${n > 1 ? `${n} ${what} ${noun}s` : a1(`${what} ${noun}`)}${orbit ? ' that circle the tower' : ''}`;
   flow.unshift({ icon: 'd-' + d, label: d === 'nova' ? `Pulse ${n1(s.aoe)}m` : `${verb.replace(/s$/, '')}${n > 1 ? ` ×${n}` : ''}`, kind: 'fire' });
   clauses.push(head);
@@ -414,7 +417,7 @@ function elementsInPlay(r: Recipe): Set<ElementId> {
 
 function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
   const L = lensOf(r);
-  out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla or Focus Lens within reach: it feeds the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
+  out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla, Focus Lens or Harpoon Gun within reach: it feeds the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
   if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every bent shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
   out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different modifier earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most modifiers first.`, icon: 'route', kw: 'route' });
   out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost Prism to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
@@ -504,7 +507,7 @@ export function nearEvolution(r: Recipe): { name: string; step: string } | null 
 export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string {
   if (cat === 'delivery') {
     const x = DELIVERIES[id as DeliveryId];
-    return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
+    return ({ bolt: 'Rapid fire', cannon: `Lobbed blast`, beam: 'Ramping beam', arc: 'Instant chain', nova: 'Ring pulse', mine: 'Road mines', summon: 'Hunting pets', meteor: 'Crowd strike', harpoon: 'One huge blow', prism: 'Bends shots' } as Record<DeliveryId, string>)[id as DeliveryId] + ` · ${x.range}m`;
   }
   if (cat === 'element') return ({ fire: 'Stops enemies', frost: 'Freezes · blocks', lightning: 'Chains · speeds towers', gravity: 'Throws enemies', poison: 'Spreads · grows', arcane: 'Sends back · critical hits', gold: 'Lures with coins' } as Record<ElementId, string>)[id as ElementId];
   if (cat === 'when') return ({ none: 'Off', hit: `${Math.round(TRIGGER_WHEN.hit.chance * 100)}% of hits`, kill: 'Every kill', crit: 'Every critical hit', timer: `Every ${TRIGGER_WHEN.timer.cd}s`, shatter: 'Frozen kill' } as Record<TriggerWhen, string>)[id as TriggerWhen];

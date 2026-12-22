@@ -10,7 +10,7 @@ import { prog } from './meta';
 import { pendingSpecTier } from '../sim/specs';
 
 export type StepId =
-  | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'frost' | 'gravity' | 'prism'
+  | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'harpoon' | 'frost' | 'gravity' | 'prism'
   | 'modifier' | 'slots' | 'bonus' | 'aim' | 'overclock' | 'experiments' | 'spec' | 'keystones'
   | 'barricade' | 'militia' | 'smelter' | 'golem' | 'slam' | SpellId
   | 'siege' | 'drafts' | 'gear' | 'greed' | 'crossroads' | 'goals' | 'foundry' | 'daily' | 'maps';
@@ -40,6 +40,7 @@ export const STEPS: Record<StepId, Step> = {
   lightning: { name: 'Lightning', ico: 'e-lightning', field: 'lightning', line: 'It jumps to the next enemy and ignores armour.', use: { card: true }, button: 'Build one', parts: ['element:lightning'], card: tower('bolt', 'lightning') },
   cannon: { name: 'Siege Orb', ico: 'd-cannon', field: 'fire', line: 'A slow, heavy shot that blasts a whole crowd.', use: { card: true }, button: 'Build one', parts: ['delivery:cannon'], card: tower('cannon', 'fire') },
   tesla: { name: 'Tesla Coil', ico: 'd-arc', field: 'lightning', line: 'Short reach, but every bolt leaps through a crowd.', use: { card: true }, button: 'Build one', parts: ['delivery:arc'], card: tower('arc', 'lightning') },
+  harpoon: { name: 'Harpoon Gun', ico: 'd-harpoon', field: 'fire', line: 'One huge blow every 4 seconds for the toughest enemy. Build it before a Warlord comes.', use: { card: true }, button: 'Build one', parts: ['delivery:harpoon'], card: tower('harpoon', 'fire') },
   frost: { name: 'Frost', ico: 'e-frost', field: 'frost', line: 'It slows enemies, then freezes them. A frozen enemy shatters under a heavy blow.', use: { card: true }, button: 'Build one', parts: ['element:frost'], card: tower('cannon', 'frost') },
   gravity: { name: 'Gravity', ico: 'e-gravity', field: 'gravity', line: 'It throws enemies about. Beside a bridge it throws them into the chasm.', use: { card: true }, button: 'Build one', parts: ['element:gravity'], card: tower('cannon', 'gravity') },
   prism: { name: 'Prism', ico: 'd-prism', field: 'frost', line: 'It never shoots. Other towers shoot through it, and their shots come out stronger.', use: { card: true }, button: 'Build one', parts: ['delivery:prism'], card: tower('prism', 'frost') },
@@ -69,7 +70,7 @@ export const ALL_STEPS = Object.keys(STEPS) as StepId[];
 /** a first long siege opens what the levels did not, before wave n: for one who played them, at most one speaks a wave */
 export const SIEGE: [before: number, steps: StepId[]][] = [
   [1, ['upgrade', 'move', 'siege']], [2, ['cannon', 'tesla']], [3, ['lightning', 'forge', 'drafts', 'smelter']], [4, ['modifier', 'barricade']], [5, ['frost', 'zero']],
-  [6, ['militia', 'golem', 'keystones', 'gear']], [7, ['meteorstorm', 'slam']], [8, ['slots']], [9, ['tempest']], [10, ['bonus']],
+  [6, ['harpoon', 'militia', 'golem', 'keystones', 'gear']], [7, ['meteorstorm', 'slam']], [8, ['slots']], [9, ['tempest']], [10, ['bonus']],
   [11, ['singularity']], [12, ['prism', 'aim']], [13, ['overclock']], [14, ['experiments']],
 ];
 /** and once it is over, won or lost, everything around the battle */
@@ -120,7 +121,7 @@ export const startRack = (steps: readonly string[]): Recipe[] => [tower('bolt', 
 /** runes the draft may not offer yet */
 export function closedParts(g: Game): string[] {
   if (everything(g.meta) || g.run.level) return [];
-  const late: [string, StepId][] = [['mod:', 'modifier'], ['when:', 'bonus'], ['what:', 'bonus'], ['element:frost', 'frost'], ['delivery:arc', 'tesla'], ['delivery:prism', 'prism'], ['element:', 'modifier'], ['delivery:', 'modifier']];
+  const late: [string, StepId][] = [['mod:', 'modifier'], ['when:', 'bonus'], ['what:', 'bonus'], ['element:frost', 'frost'], ['delivery:arc', 'tesla'], ['delivery:prism', 'prism'], ['delivery:harpoon', 'harpoon'], ['element:', 'modifier'], ['delivery:', 'modifier']];
   return ALL_PART_IDS.filter((k) => late.some(([pre, id]) => k.startsWith(pre) && !open(g, id)));
 }
 /** relics that need no explanation: all a first draft holds */

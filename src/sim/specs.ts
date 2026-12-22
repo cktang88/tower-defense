@@ -69,6 +69,9 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('meteor', 0, 'starfall', 'Starfall', '✦', '+1 meteor each time.', (s) => { s.projectiles += 1; }),
   SIG('meteor', 1, 'crater', 'Impact Crater', '◍', 'Impacts 20% wider that leave ground of its element for 4s, and 6% more damage for every metre of radius.', (s) => { s.aoe *= 1.2; s.lingering += 4; s.mass += 0.06; }),
   SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', `Every 6th shot calls one more meteor for ×${CATACLYSM_HIT} damage, and hits deal 15% more for every second between its shots.`, (s) => { s.cataclysmEvery = 6; s.slow += 0.15; }),
+  SIG('harpoon', 0, 'barbs', 'Barbs', '⋔', 'The harpoon sticks for 10s and opens three quarters of the armour. +10% damage.', (s) => { s.stick = 10; s.open = 0.75; s.damage *= 1.1; }),
+  SIG('harpoon', 1, 'winch', 'Winch', '⚙', 'Loads 25% faster and stops tough enemies twice as long.', (s) => { s.rate *= 1.25; s.stop *= 2; }),
+  SIG('harpoon', 2, 'whaler', 'Whaler', '♆', '+25% damage, and double damage to enemies below a third of their health.', (s) => { s.damage *= 1.25; s.execute += 1; }),
   // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
   SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength copy for a second enemy.', () => {}),
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),

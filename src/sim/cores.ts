@@ -85,7 +85,7 @@ export const CORES: Core[] = [
     apply: (s) => { s.lingering += 4; s.aoe = Math.max(s.aoe, 1.5) * 1.5; s.rate *= 0.9; } },
   { id: 'horizon', kind: 'socket', name: 'Horizon Shard', ico: 'm-vortex', icon: '◍', color: '#8a5cff', rarity: 3, sealed: true,
     blurb: 'Every 3rd shot becomes a black hole that drags the horde in.', price: 'Fires 40% slower.',
-    fits: (r) => ['bolt', 'cannon', 'arc', 'beam', 'meteor'].includes(r.delivery), fitsText: 'Gatling, Siege Orb, Tesla, Focus Lens or Sky Anchor',
+    fits: (r) => ['bolt', 'cannon', 'arc', 'beam', 'meteor', 'harpoon'].includes(r.delivery), fitsText: 'Gatling, Siege Orb, Tesla, Focus Lens, Sky Anchor or Harpoon Gun',
     apply: (s) => { s.vortexEvery = s.vortexEvery ? Math.min(s.vortexEvery, 3) : 3; s.rate *= 0.6; } },
   { id: 'gambler', kind: 'socket', name: 'Gambler’s Eye', ico: 'e-arcane', icon: '✧', color: '#ff4df0', rarity: 2, sealed: true,
     blurb: '+25% critical hit chance and critical hits deal 1.6 times as much.', price: 'Hits that are not critical deal a quarter less.',

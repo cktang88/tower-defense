@@ -185,6 +185,12 @@ export class App {
     if (!this.quick) { this.elements.warm = 0; this.elements.ghosts.auto = false; } // load/steps.ts builds these shaders one by one
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
+    this.fx.foeAt = (i, serial, o) => {
+      const w = this.game.world;
+      if (!w.eAlive[i] || (serial >= 0 && w.eSerial[i] !== serial)) return false;
+      const d = ENEMY_TYPES[w.eType[i]]; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = d.radius * w.eScale[i] * 0.7;
+      return true;
+    };
     this.fx.groundAt = (x, z) => floorAt(this.game.map, x, z); // familiar hounds walk on the ground
     },
     () => {
@@ -338,7 +344,7 @@ export class App {
     w.gold = 1e6;
     for (const k of ['delivery', 'element', 'mod', 'when', 'what']) void k;
     const all = new Set<string>();
-    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism']) all.add('delivery:' + id);
+    for (const id of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'prism']) all.add('delivery:' + id);
     for (const id of ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']) all.add('element:' + id);
     for (const id of ['split', 'multishot', 'pierce', 'bounce', 'chain', 'return', 'orbit', 'accelerate', 'homing', 'explosive', 'growing', 'overcharge', 'rapid', 'giant', 'lingering', 'duplicate', 'shatter', 'vortex']) all.add('mod:' + id);
     for (const id of ['none', 'hit', 'kill', 'crit', 'timer', 'shatter']) all.add('when:' + id);

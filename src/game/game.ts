@@ -135,7 +135,7 @@ export function defaultBlueprints(): Recipe[] {
     { delivery: 'bolt', element: 'lightning', mods: ['chain'], when: 'none', what: 'nova' },
     { delivery: 'cannon', element: 'fire', mods: ['split'], when: 'none', what: 'nova' },
     { delivery: 'arc', element: 'frost', mods: [], when: 'kill', what: 'nova' },
-    { delivery: 'bolt', element: 'fire', mods: ['rapid', 'pierce'], when: 'none', what: 'nova' },
+    { delivery: 'harpoon', element: 'fire', mods: [], when: 'none', what: 'nova' },
     { delivery: 'prism', element: 'frost', mods: ['split'], when: 'none', what: 'nova' },
     { delivery: 'arc', element: 'lightning', mods: ['multishot'], when: 'hit', what: 'chain' },
   ];

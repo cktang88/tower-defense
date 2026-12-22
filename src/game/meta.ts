@@ -104,7 +104,7 @@ const bp = (delivery: Recipe['delivery'], element: Recipe['element'], mods: Reci
 
 export const MASTERS: Master[] = [
   { id: 'engineer', name: 'The Engineer', ico: 'forge', color: '#e8dcc0', title: 'Last keeper of the Foundry',
-    rule: 'Starts with three guns and a Prism, fire, frost and lightning, and six blueprints. Nothing is forbidden.' },
+    rule: 'Starts with four guns and a Prism, fire, frost and lightning, and six blueprints. Nothing is forbidden.' },
   { id: 'pyre', name: 'The Pyrewright', ico: 'e-fire', color: '#ff7a2a', title: 'She who keeps the kilns lit',
     rule: 'Starts with Eternal Pyre (burning enemies set others alight as they die), Pulse Obelisk, Residue and Detonator. Frost is forbidden.',
     parts: ['element:fire', 'delivery:nova', 'mod:lingering', 'mod:explosive'], bans: ['element:frost'], relics: ['pyre'],
@@ -126,7 +126,7 @@ export const MASTERS: Master[] = [
     parts: ['delivery:prism', 'delivery:beam', 'element:poison'], bans: ['delivery:nova'],
     blueprints: [bp('bolt', 'fire', ['rapid']), bp('prism', 'frost', ['split']), bp('prism', 'poison', ['explosive']), bp('cannon', 'fire', ['explosive']), bp('beam', 'lightning', []), bp('arc', 'lightning', ['chain'])] },
   { id: 'tinker', name: 'The Tinkerer', ico: 'reforge', color: '#ffb04a', title: 'Who never finished a single tower',
-    rule: 'Every tower has one more modifier slot. Only the Gatling and Tesla Coil can ever be forged.',
+    rule: 'Every tower has one more modifier slot. Only the Gatling, Tesla Coil and Harpoon Gun can ever be forged.',
     bans: ['delivery:cannon', 'delivery:beam', 'delivery:nova', 'delivery:mine', 'delivery:summon', 'delivery:meteor', 'delivery:prism'], slots: 1,
     blueprints: [bp('bolt', 'lightning', ['chain', 'rapid', 'pierce']), bp('arc', 'frost', ['multishot', 'chain']), bp('bolt', 'fire', ['split', 'explosive', 'rapid']), bp('arc', 'lightning', ['multishot', 'chain'], 'hit', 'chain'), bp('bolt', 'frost', ['pierce', 'rapid', 'multishot']), bp('arc', 'fire', ['chain', 'explosive'])] },
 ];

@@ -12,7 +12,7 @@ import { World } from '../src/sim/world';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 
-const MINE: DeliveryId[] = ['bolt', 'cannon', 'beam', 'arc'];
+const MINE: DeliveryId[] = ['bolt', 'cannon', 'beam', 'arc', 'harpoon'];
 // the archetype parts rebuild the weapon (barrelLength): the contract must follow every mix of them
 const MOD_SETS: ModId[][] = [[], ['giant'], ['giant', 'giant', 'multishot'], ['longshot'], ['rail'], ['spinup'], ['longshot', 'longshot', 'giant'],
   ['longshot', 'rail'], ['spinup', 'rail', 'longshot'], ['pierce', 'spinup', 'serrated']];
@@ -54,7 +54,7 @@ function setup(d: DeliveryId, mods: ModId[] = []) {
 }
 
 test('turret aim turns at the rig rate and converges on its target', () => {
-  for (const d of ['bolt', 'cannon', 'arc'] as DeliveryId[]) {
+  for (const d of ['bolt', 'cannon', 'arc', 'harpoon'] as DeliveryId[]) {
     const { w, t, e } = setup(d);
     t.cooldown = 99; t.aimTarget = e; // traverse only, no shots
     t.aimYaw = Math.atan2(w.eX[e] - t.x, w.eZ[e] - t.z) + 2.5;
@@ -86,6 +86,12 @@ test('shots, beams and arcs leave the barrel tip along the barrel (aimError ~ 0)
       }
       const arc = ev.find((x) => x.t === 'arc' && x.hop === 0);
       if (arc && arc.t === 'arc') { at(arc.x0, arc.y0, arc.z0, 'arc'); const yawErr = Math.abs(Math.atan2(arc.x1 - t.x, arc.z1 - t.z) - t.aimYaw); assert.ok(Math.min(yawErr, Math.PI * 2 - yawErr) < 1e-3, 'prong yawed at its target'); done = true; }
+      const hp = ev.find((x) => x.t === 'harpoon');
+      if (hp && hp.t === 'harpoon') {
+        at(hp.x0, hp.y0, hp.z0, 'harpoon');
+        const err = aimError(new THREE.Vector3(tip.x, tip.y, tip.z), new THREE.Vector3(tip.dx, tip.dy, tip.dz), new THREE.Vector3(hp.x1, hp.y1, hp.z1));
+        assert.ok(err < 0.03, `the harpoon flies along the barrel (${err.toFixed(3)} rad)`); done = true; continue;
+      }
       const mz = ev.find((x) => x.t === 'muzzle');
       const ps = w.projectiles.filter((p) => p.active);
       if (mz && mz.t === 'muzzle' && ps.length > before) {
@@ -106,7 +112,7 @@ test('shots, beams and arcs leave the barrel tip along the barrel (aimError ~ 0)
 
 test('archetype guns: longer barrels, and every instant round leaves the tip straight along the barrel', () => {
   const len = (mods: ModId[]) => barrelLength(MUZZLE.bolt!, mods);
-  assert.ok(len(['longshot']) > 2.3 * len([]), 'a sniper barrel is over twice as long');
+  assert.ok(len(['longshot']) > 1.8 * len([]), 'a sniper barrel is nearly twice as long');
   assert.ok(len(['longshot']) > len(['rail']) && len(['rail']) > len(['spinup']) && len(['spinup']) > len([]));
   for (const mods of [['longshot'], ['rail'], ['longshot', 'rail'], ['longshot', 'spinup'], ['spinup', 'rail']] as ModId[][]) {
     const { w, t } = setup('bolt', mods);
@@ -151,7 +157,7 @@ test('the archetype silhouettes read at the gameplay camera, and Spin-Up turns, 
     return Math.hypot((a.x - b.x) * 640, (a.y - b.y) * 360);
   };
   assert.ok(reach(['longshot']) > 25, `sniper barrel ${reach(['longshot']).toFixed(1)} px`);
-  assert.ok(reach(['longshot']) > reach([]) + 14, 'and it is plainly longer than the ballista');
+  assert.ok(reach(['longshot']) > reach([]) + 14, 'and it is plainly longer than the short barrels');
   const gun = build(['spinup']);
   const p = gun.parts.find((q) => (q.anim.wind ?? 0) > 0)!;
   assert.ok(p && gun.design.steam.length >= 2, 'a wound-up barrel part and steam jackets');

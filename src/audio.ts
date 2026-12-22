@@ -12,7 +12,7 @@ import type { FxEvent } from './sim/types';
 
 type Kind =
   | 'bolt' | 'cannon' | 'zap' | 'boom' | 'bigboom' | 'shatter' | 'gold' | 'horn' | 'build' | 'leak' | 'levelup'
-  | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist';
+  | 'cataclysm' | 'void' | 'death' | 'land' | 'meteor' | 'whistle' | 'crackle' | 'nova' | 'thunder' | 'resist' | 'harpoon';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
@@ -21,7 +21,7 @@ export type MusicState = 'menu' | 'build' | 'wave' | 'boss' | 'victory' | 'defea
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, horn: 2, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, harpoon: 0.12,
 };
 /** sounds that bypass the global voice budget (rare, important) */
 const PRIORITY: Partial<Record<Kind, true>> = { horn: true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
@@ -660,6 +660,11 @@ export class Sfx {
     switch (k) {
       case 'bolt': this.tone('square', 900 + r * 300, 240, 0.06, 0.04); break;
       case 'cannon': this.burst(0.35, 0.3, 900); this.tone('sine', 120, 40, 0.3, 0.3); break;
+      case 'harpoon': // a heavy thud of gas, steel ringing, then the chain running out
+        this.burst(0.16, 0.34, 1300); this.tone('sine', 105, 38, 0.32, 0.34);
+        this.tone('triangle', 1240 + r * 120, 1130, 0.5, 0.05, 0.05); this.tone('triangle', 2090 + r * 160, 1980, 0.34, 0.03, 0.05);
+        for (let i = 0; i < 7; i++) this.burst(0.02, 0.05 - i * 0.005, 3800 + Math.random() * 1800, 7, 'bandpass', 0.1 + i * 0.045);
+        break;
       case 'zap': this.burst(0.12, 0.16, 6000, 4, 'bandpass'); this.tone('sawtooth', 1400 + r * 400, 300, 0.1, 0.03); break;
       case 'crackle': // chain lightning: a fistful of random high clicks + a buzzy zap
         for (let i = 0; i < 6; i++) this.burst(0.02 + Math.random() * 0.03, 0.12 + Math.random() * 0.1, 3000 + Math.random() * 6000, 6, 'bandpass', Math.random() * 0.14);
@@ -759,7 +764,7 @@ export class Sfx {
     if (volume !== this.volume) { this.volume = volume; this.out!.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.05); }
     for (const e of events) {
       switch (e.t) {
-        case 'muzzle': this.play(e.delivery === 'cannon' ? 'cannon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
+        case 'muzzle': this.play(e.delivery === 'cannon' ? 'cannon' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
         case 'arc': this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
         case 'explode':
           this.play(e.radius >= 5.2 ? 'meteor' : 'boom');

@@ -33,7 +33,7 @@ export const KIT_WORLD: readonly KitId[] = ['barrel', 'crate', 'weaponrack', 'st
 /** Pieces towers and forges use: needed before the player can build. */
 export const KIT_BUILD: readonly KitId[] = [
   'tower_b', 'tower_base', 'blacksmith', 'mine', 'scaffolding', 'boulder', 'flag', 'd_torch', 'd_chest', 'h_shrine', 'h_crypt', 'h_arch_gate', 'h_pillar', 'h_lantern', 'h_post_skull',
-  'k_ballista', 'k_sq_base', 'k_sq_mid', 'k_sq_mid_win', 'k_sq_mid_door', 'k_sq_top',
+  'k_sq_base', 'k_sq_mid', 'k_sq_mid_win', 'k_sq_mid_door', 'k_sq_top',
 ];
 /* The rest of KIT_IDS is drawn by nothing in the game (tests/loading.test.ts checks), so it is never downloaded. */
 

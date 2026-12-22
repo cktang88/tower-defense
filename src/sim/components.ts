@@ -2,7 +2,7 @@
 // grafted second element) + Modifiers + a Trigger that fires a bonus cast.
 // Every number here feeds `compileRecipe` in recipe.ts; nothing is balanced to be fair.
 
-export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'prism';
+export type DeliveryId = 'bolt' | 'cannon' | 'beam' | 'arc' | 'nova' | 'mine' | 'summon' | 'meteor' | 'harpoon' | 'prism';
 export type ElementId = 'fire' | 'frost' | 'lightning' | 'gravity' | 'poison' | 'arcane' | 'gold';
 export type ModId =
   | 'split' | 'multishot' | 'pierce' | 'bounce' | 'chain' | 'return' | 'orbit' | 'accelerate'
@@ -41,7 +41,7 @@ export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blur
   close:     { name: 'Closest',    icon: '◎', blurb: 'The enemy nearest this tower.' },
 };
 export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
-export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : d === 'beam' ? 'strong' : 'first');
+export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : d === 'beam' || d === 'harpoon' ? 'strong' : 'first');
 
 export interface Part {
   id: string;
@@ -63,8 +63,9 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   mine:   { id: 'mine',   name: 'Mine Layer',     icon: '⌖', cost: 80,  rarity: 1, damage: 90,  rate: 0.8,  range: 12, speed: 0,  size: 0.5,  aoe: 3.2, blurb: 'Lays mines on the road that explode when enemies step on them. An enemy caught alone takes half the blast.' },
   summon: { id: 'summon', name: 'Familiar Kiln',  icon: '♞', cost: 130, rarity: 2, damage: 22,  rate: 0.45, range: 18, speed: 8,  size: 0.5,  aoe: 0,   blurb: 'Makes familiars: small creatures of its element that hunt enemies.' },
   meteor: { id: 'meteor', name: 'Sky Anchor',     icon: '☄', cost: 160, rarity: 2, damage: 190, rate: 0.28, range: 30, speed: 0,  size: 1.2,  aoe: 5.5, blurb: 'Calls a meteor down on the thickest crowd in range. An enemy caught alone takes half the blast.' },
+  harpoon:{ id: 'harpoon',name: 'Harpoon Gun',    icon: '➳', cost: 120, rarity: 0, damage: 1000, rate: 0.25, range: 32, speed: 90, size: 0.5,  aoe: 0,   blurb: 'Takes aim at the toughest enemy it can reach and hits it with one huge harpoon every 4s, straight through armour. A tough enemy is stopped for a moment, and its armour counts only half for every tower while the harpoon sticks in it (6s). Wasted on small enemies.' },
   // Refraction Circuits (src/sim/refraction.ts): never fires; bends the shots of towers routed into it
-  prism:  { id: 'prism',  name: 'Prism',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Send the shots of a Gatling, Siege Orb, Tesla or Focus Lens through it: they take its element and modifiers, gain +20% damage and fly on to the Prism\'s target or the next Prism.' },
+  prism:  { id: 'prism',  name: 'Prism',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Send the shots of a Gatling, Siege Orb, Tesla, Focus Lens or Harpoon Gun through it: they take its element and modifiers, gain +20% damage and fly on to the Prism\'s target or the next Prism.' },
 };
 
 export const ELEMENTS: Record<ElementId, Part & { /** what the Field Guide says the rune is made of; everywhere else it is just the element */ lore: string; color: number; glow: number; dmgMul: number }> = {

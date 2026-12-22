@@ -17,7 +17,8 @@ import { STYLE, IRON, IRON_HI, WOOD, WOOD_DK, BRONZE, GOLD, MORTAR, type Element
 
 export type ParentId = 'root' | 'head' | 'pitch' | 'recoil';
 export interface AnimSpec {
-  kind: 'spin' | 'bob' | 'stamp' | 'pulse';
+  /** load: gone after a shot, then slides forward by `amp` until the next one is ready */
+  kind: 'spin' | 'bob' | 'stamp' | 'pulse' | 'load';
   axis?: THREE.Vector3;
   speed?: number; // rad/s (spin) or Hz (bob)
   fire?: number; // extra speed while firing
@@ -336,57 +337,79 @@ const BUILDERS: Record<Recipe['delivery'], (c: Ctx) => void> = {
     for (let i = -3; i <= 3; i++) b.add(box(0.36, 0.06, 2.4 * Math.sqrt(Math.max(0.1, 1 - (i / 3.6) ** 2))), T(i * 0.38, top + 0.33, 0), woodP);
     c.bodyR = 1.32; c.bodyTop = top + 0.3;
     d.headPos.set(0, top + 0.36, 0);
-    if (c.count('longshot') || c.count('rail') || c.count('spinup')) { gunHead(c); return; }
-    if (kit('k_ballista')) { ballistaHead(c); return; }
-    // ---- head: turret drum
-    const H = c.head!;
-    H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
-    bands(H, 0.98, 0.15, trimP(s), 16);
-    H.add(chamferBox(1.25, 0.72, 1.15, 0.1), T(0, 0.55, -0.12), ironHiP);
-    H.add(chamferBox(1.32, 0.12, 1.22, 0.04), T(0, 0.93, -0.12), trimP(s));
-    // armoured side cheeks
-    for (const sx of [-1, 1]) {
-      H.add(chamferBox(0.16, 0.8, 1.0, 0.05), T(sx * 0.7, 0.55, 0.0, 0, 0, sx * -0.08), ironP);
-      for (let k = 0; k < 3; k++) H.add(sphere(0.035, 0), T(sx * 0.79, 0.3 + k * 0.22, 0.35), trimP(s));
+    gunHead(c);
+  },
+
+  // Harpoon Gun: a round keep under one long steel launcher with the barbed harpoon lying ready in it. Two recoil
+  // cylinders, a chain winch behind, a sight on the shoulder: a single heavy barrel where the Gatling has six short ones.
+  harpoon(c) {
+    const b = c.base, s = c.el, d = c.d;
+    const y0 = foundation(c, 1.6);
+    const h = 1.7 + lift(c), top = y0 + h;
+    if (!kitBody(c, 'tower_base', y0, h + 0.4, 3.3, 0.12)) {
+      stoneRing(b, { r: 1.42, rTop: 1.3, y0, h, courses: Math.round(h * 2.6), blocks: 11, stone: s.stone, stone2: s.stone2, rough: s.stoneRough });
+      crenelRing(b, { r: 1.55, y: top + 0.1, count: 8, mh: 0.3, thick: 0.28, stone: s.stone, stone2: s.stone2 });
     }
-    // ammo drum (crystal magazine) on the back
-    H.add(cyl(0.34, 0.34, 0.9, 12), T(0, 0.75, -0.8, 0, 0, Math.PI / 2), trimP(s));
-    H.add(cyl(0.28, 0.28, 0.92, 12), T(0, 0.75, -0.8, 0, 0, Math.PI / 2), { c: s.crystal, r: 0.2, e: s.glowI * 0.7, ec: s.glow });
-    for (const sx of [-0.3, 0, 0.3]) H.add(torus(0.35, 0.03, 4, 14), T(sx, 0.75, -0.8, 0, Math.PI / 2), ironP);
-    // crown crystal in a cage
-    H.add(cyl(0.22, 0.3, 0.12, 8), T(0, 1.02, -0.15), trimP(s));
-    H.add(crystal(0.2, 0.95), T(0, 1.06, -0.15), cryP(s));
+    bands(b, 1.36, y0 + h * 0.42, trimP(s), 14);
+    // buttresses of riveted iron carry the kick into the ground
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
-      H.add(box(0.03, 0.8, 0.03), T(Math.sin(a) * 0.25, 1.45, -0.15 + Math.cos(a) * 0.22, Math.cos(a) * 0.12, 0, -Math.sin(a) * 0.12), trimP(s));
+      b.add(chamferBox(0.24, h + 0.2, 0.3, 0.05), T(Math.sin(a) * 1.4, y0 + h * 0.5, Math.cos(a) * 1.4, 0, a), ironP);
+      b.add(chamferBox(0.34, 0.16, 0.5, 0.04), T(Math.sin(a) * 1.42, top + 0.05, Math.cos(a) * 1.42, 0, a), trimP(s));
     }
-    H.add(cone(0.14, 0.2, 8), T(0, 1.92, -0.15), trimP(s));
-    c.headR = 0.75; c.headTop = 1.0; c.headFront = 0.5;
-    // ---- pitch: gun cradle; recoil: barrel housing + spinning barrel cluster (part)
-    d.pitchPos.set(0, 0.6, 0.35);
-    const P = c.pitch!;
-    P.add(cyl(0.12, 0.12, 1.5, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
-    const R = c.recoil!;
-    R.add(chamferBox(0.56, 0.5, 0.55, 0.06), T(0, 0, 0.05), ironHiP);
-    R.add(cyl(0.3, 0.3, 0.18, 12), T(0, 0, 0.4, Math.PI / 2), trimP(s));
-    R.add(box(0.08, 0.14, 0.4), T(0, 0.3, 0.1), ironP);
-    const nb = 6;
-    const bar = new GeoBuilder(c.seed + 9); bar.aoBase = -100;
-    for (let i = 0; i < nb; i++) {
-      const a = (i / nb) * Math.PI * 2;
-      const x = Math.cos(a) * 0.17, y = Math.sin(a) * 0.17;
-      bar.add(cyl(0.055, 0.065, 1.25, 8), T(x, y, 0.62, Math.PI / 2), { c: IRON_HI, r: 0.4, m: 0.9, h: 1 });
-      bar.add(cyl(0.07, 0.07, 0.08, 8), T(x, y, 1.24, Math.PI / 2), { c: s.trim, r: s.trimRough, m: 1 });
-      bar.add(cyl(0.035, 0.035, 0.02, 8), T(x, y, 1.285, Math.PI / 2), { c: s.crystal, e: s.glowI, ec: s.glow, r: 0.2 });
+    b.add(cyl(1.35, 1.35, 0.1, 20), T(0, top + 0.33, 0), ironHiP);
+    c.bodyR = 1.4; c.bodyTop = top + 0.3;
+    d.headPos.set(0, top + 0.4, 0);
+    const H = c.head!, P = c.pitch!, R = c.recoil!, L = barrelLength(MUZZLE.harpoon!, c.r.mods), Y = MUZZLE.harpoon!.tipY;
+    // turntable and two tall trunnion plates
+    H.add(cyl(1.02, 1.1, 0.18, 20), T(0, 0.09, 0), ironP);
+    bands(H, 1.06, 0.17, trimP(s), 16);
+    for (const sx of [-1, 1]) {
+      H.add(chamferBox(0.16, 0.95, 0.85, 0.06), T(sx * 0.56, 0.6, 0), ironHiP);
+      H.add(chamferBox(0.12, 0.7, 0.3, 0.04), T(sx * 0.58, 0.45, -0.52, 0.5), ironP);
+      H.add(cyl(0.2, 0.2, 0.14, 12), T(sx * 0.68, 0.8, 0, 0, 0, Math.PI / 2), trimP(s));
     }
-    for (const z of [0.15, 0.6, 1.05]) bar.add(cyl(0.27, 0.27, 0.07, 12), T(0, 0, z, Math.PI / 2), z === 0.6 ? trimP(s) : ironP);
-    bar.add(cyl(0.06, 0.06, 1.3, 6), T(0, 0, 0.62, Math.PI / 2), ironP);
-    d.parts.push({ geo: bar.build(), parent: 'recoil', pos: v3(0, 0, 0.45), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 1.5, fire: 28 }, shadow: true });
-    d.muzzle.set(0, 0, 1.8);
-    d.crown = v3(0, 1.4, -0.15); d.crownParent = 'head';
-    d.recoilDist = 0.12;
-    d.vents.push(v3(0.9, c.bodyTop + 0.8, 0), v3(-0.9, c.bodyTop + 0.8, 0));
-    d.headScale = 1.2;
+    c.headR = 0.85; c.headTop = 1.0; c.headFront = 0.6;
+    d.pitchPos.set(0, 0.8, 0);
+    P.add(cyl(0.11, 0.11, 1.2, 8), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+    // cradle the launcher slides in, with the two recoil cylinders
+    P.add(chamferBox(0.62, 0.16, 1.7, 0.05), T(0, Y - 0.38, 0.15), ironP);
+    for (const sx of [-1, 1]) {
+      tube(P, 0.13, 0.13, -0.55, 0.75, Y - 0.12, ironHiP, 10, sx * 0.4);
+      tube(P, 0.15, 0.15, 0.7, 0.8, Y - 0.12, trimP(s), 10, sx * 0.4);
+      tube(R, 0.06, 0.06, 0.6, 1.35, Y - 0.12, steelP, 8, sx * 0.4); // the rods run out with the barrel
+    }
+    // launcher: breech, heavy sleeve, an open jaw whose four fingers hold the harpoon
+    const jaw = L - 1.45;
+    R.add(chamferBox(0.62, 0.6, 0.8, 0.1), T(0, Y, -0.45), ironHiP);
+    R.add(chamferBox(0.68, 0.14, 0.5, 0.04), T(0, Y + 0.27, -0.45), trimP(s));
+    tube(R, 0.31, 0.27, -0.1, jaw - 0.35, Y, { ...steelP, h: 0.5 }, 12);
+    for (let z = 0.25; z < jaw - 0.5; z += 0.5) tube(R, 0.34, 0.34, z, z + 0.1, Y, trimP(s), 12);
+    tube(R, 0.3, 0.4, jaw - 0.4, jaw - 0.05, Y, ironP, 12);
+    tube(R, 0.41, 0.41, jaw - 0.08, jaw + 0.02, Y, trimP(s), 12);
+    tube(R, 0.24, 0.24, jaw, jaw + 0.03, Y, cryP(s, 0.9), 12);
+    for (const [fx, fy] of [[0, 0.33], [0, -0.33], [0.33, 0], [-0.33, 0]]) R.add(chamferBox(0.09, 0.09, 0.42, 0.02), T(fx, Y + fy, jaw + 0.16), ironHiP);
+    // charge vessel on the breech, and the sight on the left shoulder
+    P.add(crystal(0.17, 0.5), T(0, Y + 0.38, -0.55), cryP(s));
+    R.add(chamferBox(0.1, 0.34, 0.14, 0.02), T(-0.3, Y + 0.4, 0.05), ironP);
+    scope(R, s, -0.32, Y + 0.62, 0.05, 1.0, 0.13);
+    // the harpoon: shaft, two rows of swept barbs, a four-edged head whose point is the muzzle of the contract
+    const g = new GeoBuilder(c.seed + 95); g.aoBase = -100;
+    harpoonShape(g, s, 0, L, L - 0.4);
+    d.parts.push({ geo: g.build(), parent: 'recoil', pos: v3(0, Y, 0), anim: { kind: 'load', amp: 1.3 }, shadow: true });
+    // winch: a drum of chain between two cogs, turning while the next harpoon is drawn back
+    const w = new GeoBuilder(c.seed + 96); w.aoBase = -100;
+    w.add(cyl(0.3, 0.3, 0.8, 12), T(0, 0, 0, 0, 0, Math.PI / 2), ironP);
+    for (let k = -3; k <= 3; k++) w.add(torus(0.33, 0.05, 5, 14), T(k * 0.1, 0, 0, 0, Math.PI / 2, 0), k % 2 ? steelP : ironHiP);
+    for (const sx of [-1, 1]) w.add(cog(0.5, 12, 0.1), T(sx * 0.46, 0, 0, 0, Math.PI / 2), trimP(s));
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; w.add(cyl(0.035, 0.035, 0.34, 6), T(0.62, Math.sin(a) * 0.3, Math.cos(a) * 0.3, 0, 0, Math.PI / 2), { c: GOLD, r: 0.4, m: 0.45 }); }
+    d.parts.push({ geo: w.build(), parent: 'pitch', pos: v3(0, Y - 0.12, -1.25), anim: { kind: 'spin', axis: v3(1, 0, 0), speed: 0, fire: 0, wind: 7 }, shadow: true });
+    for (const sx of [-1, 1]) P.add(chamferBox(0.08, 0.3, 0.95, 0.03), T(sx * 0.36, Y - 0.16, -0.95), ironP);
+    d.muzzle.set(0, Y, L);
+    d.crown = v3(0, Y + 0.6, -0.55); d.crownParent = 'pitch';
+    d.recoilDist = 0.6;
+    d.vents.push(v3(1, c.bodyTop + 0.7, 0), v3(-1, c.bodyTop + 0.7, 0));
+    d.headScale = 1.1;
     d.height = c.bodyTop + 2.2;
   },
 
@@ -1400,33 +1423,6 @@ function kitBody(c: Ctx, id: KitId, y0: number, h: number, w: number, sink = 0):
   return true;
 }
 
-/** Bolt head: a Kenney siege ballista on an iron turntable; the bolt leaves the bow's slider tip. */
-function ballistaHead(c: Ctx) {
-  const s = c.el, d = c.d;
-  const H = c.head!;
-  H.add(cyl(0.95, 1.0, 0.16, 20), T(0, 0.08, 0), ironP);
-  bands(H, 0.98, 0.15, trimP(s), 16);
-  // trestle the ballista pivots on
-  for (const sx of [-1, 1]) H.add(chamferBox(0.16, 0.55, 0.7, 0.04), T(sx * 0.42, 0.42, 0), woodP);
-  H.add(cyl(0.07, 0.07, 1.0, 8), T(0, 0.62, 0, 0, 0, Math.PI / 2), ironP);
-  c.headR = 0.75; c.headTop = 0.8; c.headFront = 0.5;
-  d.pitchPos.set(0, 0.62, 0);
-  const P = c.pitch!;
-  // the kit ballista faces -x; turn it to +z and centre its stock on the pivot
-  kitAdd(P, 'k_ballista', 0, -0.42, 0.15, Math.PI / 2, { w: 2.2, rough: 0.8 });
-  // element-charged bolt head + a crystal lodestone in the stock
-  const R = c.recoil!;
-  R.add(cone(0.09, 0.32, 6), T(0, 0.2, 1.15, Math.PI / 2), { c: s.crystal, e: s.glowI, ec: s.glow, r: 0.2 });
-  R.add(cyl(0.035, 0.035, 1.3, 6), T(0, 0.2, 0.45, Math.PI / 2), woodDkP);
-  P.add(crystal(0.16, 0.5), T(0, 0.28, -0.75), cryP(s));
-  d.muzzle.set(0, 0.2, 1.3);
-  d.crown = v3(0, 0.45, -0.75); d.crownParent = 'pitch';
-  d.recoilDist = 0.25;
-  d.vents.push(v3(0.9, c.bodyTop + 0.6, 0), v3(-0.9, c.bodyTop + 0.6, 0));
-  d.headScale = 1.2;
-  d.height = c.bodyTop + 1.8;
-}
-
 // ============================================================ archetype weapons (docs/design/archetypes.md)
 // Longshot, Rail Slug and Spin-Up rebuild the weapon itself, so the role reads from its silhouette at the
 // gameplay camera (about 6 px per metre). Lengths come from barrelLength (src/sim/muzzles.ts): the sim fires
@@ -1449,7 +1445,7 @@ function scope(b: GeoBuilder, s: ElementStyle, x: number, y: number, z: number, 
 }
 
 /** Rotating barrel cluster along +z, wound up by Tower.spin. Alternate barrels are brass, so the turning shows. */
-function barrelCluster(c: Ctx, parent: ParentId, y: number, z0: number, len: number, R: number, r: number, nb: number, glowSlots: boolean) {
+function barrelCluster(c: Ctx, parent: ParentId, y: number, z0: number, len: number, R: number, r: number, nb: number, glowSlots: boolean, fire = 0) {
   const s = c.el, g = new GeoBuilder(c.seed + 90); g.aoBase = -100;
   for (let i = 0; i < nb; i++) {
     const a = (i / nb) * Math.PI * 2, x = Math.cos(a) * R, yy = Math.sin(a) * R;
@@ -1459,10 +1455,10 @@ function barrelCluster(c: Ctx, parent: ParentId, y: number, z0: number, len: num
   }
   for (const f of [0.04, 0.42, 0.86]) tube(g, R + r * 1.25, R + r * 1.25, len * f, len * f + 0.09, 0, f === 0.42 ? trimP(s) : ironP, 14);
   tube(g, 0.08, 0.08, 0, len - 0.05, 0, ironP, 6);
-  c.d.parts.push({ geo: g.build(), parent, pos: v3(0, y, z0), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 0.5, fire: 0, wind: 26 }, shadow: true });
+  c.d.parts.push({ geo: g.build(), parent, pos: v3(0, y, z0), anim: { kind: 'spin', axis: v3(0, 0, 1), speed: 0.5, fire, wind: 26 }, shadow: true });
 }
 
-/** Gatling with a Longshot, Rail Slug or Spin-Up: a long rifle, a pair of charged rails, a rotary cannon, or any mix. */
+/** Gatling: six short barrels that turn as it fires. Longshot, Rail Slug and Spin-Up make it a long rifle, a pair of charged rails, a rotary cannon, or any mix. */
 function gunHead(c: Ctx) {
   const s = c.el, d = c.d, H = c.head!, P = c.pitch!, R = c.recoil!;
   const sniper = c.count('longshot'), rail = c.count('rail'), spin = c.count('spinup');
@@ -1505,6 +1501,14 @@ function gunHead(c: Ctx) {
       for (const sy of [-1, 1]) R.add(chamferBox(0.66, 0.1, 0.16, 0.03), T(0, Y + sy * 0.25, z), ironP);
       for (const sx of [-1, 1]) R.add(cyl(0.07, 0.07, 0.42, 8), T(sx * 0.34, Y, z), { c: 0xc0703a, r: 0.3, m: 1, e: 0.8, ec: s.glow });
     }
+  } else if (!sniper) {
+    // hand-cranked look: a drum of barrels in an open jacket, a round magazine on top
+    tube(R, 0.4, 0.4, 0.32, 0.5, Y, ironP, 14);
+    tube(R, 0.42, 0.42, 0.38, 0.45, Y, trimP(s), 14);
+    barrelCluster(c, 'recoil', Y, 0.5, L - 0.5, 0.24, 0.095, 6, false, 26);
+    R.add(cyl(0.34, 0.34, 0.2, 14), T(0, Y + 0.42, -0.2), trimP(s));
+    R.add(cyl(0.24, 0.24, 0.24, 12), T(0, Y + 0.42, -0.2), cryP(s, 0.8));
+    for (const sx of [-1, 1]) R.add(cyl(0.035, 0.035, 0.42, 6), T(sx * 0.2, Y, -0.86, 0.5), ironP); // spade grips
   } else {
     // rifle barrel: tapered, banded, with a slotted muzzle brake
     tube(R, 0.2, 0.2, 0.4, 0.95, Y, ironHiP);
@@ -1525,10 +1529,23 @@ function gunHead(c: Ctx) {
   }
   d.muzzle.set(0, Y, L);
   d.crown = v3(0, Y + 0.35, -0.62); d.crownParent = 'pitch';
-  d.recoilDist = spin ? 0.08 : sniper ? 0.5 : 0.2; // a rifle kicks, a rotary gun shudders
+  d.recoilDist = spin ? 0.08 : sniper ? 0.5 : rail ? 0.2 : 0.1; // a rifle kicks, a rotary gun shudders
   d.vents.push(v3(0.9, c.bodyTop + 0.6, 0), v3(-0.9, c.bodyTop + 0.6, 0));
   d.headScale = 1.2;
   d.height = c.bodyTop + 1.8;
+}
+
+/** a barbed harpoon along +z, its point at `tip` */
+export function harpoonShape(g: GeoBuilder, s: ElementStyle, y: number, tip: number, len: number) {
+  const z0 = tip - len, hi: Paint = { ...steelP, c: 0xd3d8e0, h: 0.3 };
+  tube(g, 0.075, 0.075, z0, tip - 0.5, y, steelP, 8);
+  for (const z of [z0 + 0.1, tip - 0.95]) tube(g, 0.12, 0.12, z, z + 0.14, y, trimP(s), 8);
+  g.add(cone(0.2, 0.62, 4), T(0, y, tip - 0.31, Math.PI / 2), hi);
+  tube(g, 0.13, 0.13, tip - 0.68, tip - 0.6, y, cryP(s, 1.5), 8);
+  for (const [bx, by] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    // swept back: they let it in and not out
+    g.add(cone(0.06, 0.46, 4), T(bx * 0.2, y + by * 0.2, tip - 0.72, -Math.PI / 2 + by * 0.6, 0, 0).multiply(T(0, 0, 0, 0, 0, bx * 0.6)), hi);
+  }
 }
 
 /** Longshot / Spin-Up on the other weapons: a longer barrel or a turning mechanism. Runs before modDress, which reads the muzzle. */
@@ -1632,6 +1649,10 @@ function kitDress(c: Ctx) {
       prop('weaponrack', Math.PI * 0.62, { h: 0.85 });
       prop('crate', -Math.PI * 0.6, { h: 0.5 });
       prop('barrel', Math.PI * 0.95, { h: 0.6 });
+      break;
+    case 'harpoon':
+      prop('weaponrack', Math.PI * 0.62, { h: 1.0 });
+      prop('crate', -Math.PI * 0.62, { h: 0.6 });
       break;
     case 'cannon':
       for (let i = 0; i < 3; i++) prop('boulder', -Math.PI * 0.55 + i * 0.22, { w: 0.42, rr: fr + 0.35 + (i % 2) * 0.3 });
@@ -1816,6 +1837,17 @@ function specDress(c: Ctx, id: string) {
       if (id === 'barrage') for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) H.add(cyl(0.05, 0.05, 0.45, 6), T(sx * (hs.r + 0.12), hs.top * 0.7 + k * 0.11, 0.1, Math.PI / 2 - 0.2), copper);
       break;
     }
+    // ---- harpoon
+    case 'barbs':
+      if (R) for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) R.add(cone(0.08, 0.42, 4), T(sx * 0.42, 0.1, 0.5 + k * 0.45, -Math.PI / 2, 0, 0).multiply(T(0, 0, 0, 0, 0, sx * 0.7)), gold);
+      break;
+    case 'winch':
+      for (const sx of [-1, 1]) { H.add(cog(0.55, 14, 0.14), T(sx * (hs.r + 0.05), 0.55, -0.55, 0, Math.PI / 2), gold); H.add(cyl(0.12, 0.12, 0.24, 8), T(sx * (hs.r + 0.05), 0.55, -0.55, 0, 0, Math.PI / 2), cryP(s, 1.2)); }
+      break;
+    case 'whaler':
+      // spare harpoons standing round the platform, points up
+      around(6, (a) => { const x = Math.sin(a) * (c.bodyR + 0.02), z = Math.cos(a) * (c.bodyR + 0.02); B.add(cyl(0.05, 0.05, 1.3, 6), T(x, c.bodyTop + 0.35, z), steelP); B.add(cone(0.13, 0.42, 4), T(x, c.bodyTop + 1.2, z), { ...steelP, c: 0xd3d8e0 }); B.add(cyl(0.09, 0.09, 0.08, 6), T(x, c.bodyTop + 0.95, z), cryP(s, 1.4)); }, 0.5);
+      break;
     // ---- bolt
     case 'beltfed': {
       // ammo drum on the flank with a belt of brass cartridges feeding the gun

@@ -26,17 +26,17 @@ light(0xfff0d8, 3, -5, 7, 8); light(0x9fd0ff, 4, 6, 4, -7); // warm key from the
 const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 200);
 // what to frame, as a share of the tower's height: the weapon, with enough of the body to stand on
 const FROM: Record<string, number> = { beam: 0.56, arc: 0.36, nova: 0.6, mine: 0.12, summon: 0.06, meteor: 0.5, prism: 0.42 };
-const YAW: Record<string, number> = { bolt: 1.2, 'bolt-long': 1.2, 'bolt-spin': 1.1, cannon: 0.95, beam: 0.9 };
+const YAW: Record<string, number> = { harpoon: 1.1, bolt: 1.2, 'bolt-long': 1.2, 'bolt-spin': 1.1, cannon: 0.95, beam: 0.9 };
 const CAP: Record<string, number> = { nova: 8.8, meteor: 7.95 }; // some elements float a crown up there
 const half = THREE.DataUtils.fromHalfFloat, c = [0, 0, 0];
 // guns are framed by the gun alone (the stone base would fill the slot); the gatling's two long shapes get their own picture
-const GUN = new Set(['bolt', 'bolt-long', 'bolt-spin', 'cannon']);
+const GUN = new Set(['harpoon', 'bolt', 'bolt-long', 'bolt-spin', 'cannon']);
 const EXTRA: Record<string, string[]> = { 'bolt-long': ['longshot', 'rail'], 'bolt-spin': ['spinup'] };
 for (const d of [...ALL_DELIVERIES, ...Object.keys(EXTRA)] as string[]) for (const e of ALL_ELEMENTS) {
   if ((ds && !ds.split(',').includes(d)) || (es && !es.split(',').includes(e))) continue;
   const inst = instantiate(designTower({ delivery: d.split('-')[0], element: e, mods: EXTRA[d] ?? [], when: 'none', what: 'nova' } as never, 4), undefined, false), t = inst.root, gun = GUN.has(d);
   inst.st.lv = 0.05; scene.add(t); t.rotation.y = YAW[d] ?? 0.6; animateInst(inst, 1 / 30, 0.6, 0, d === 'cannon' ? 0.5 : d === 'bolt-long' ? 0.42 : 0.14, 0, true);
-  sky.intensity = d === 'bolt' ? 1.1 : gun ? 4.5 : 1.5; // gun metal is dark, and has no pale stone beside it
+  sky.intensity = gun ? 4.5 : 1.5; // gun metal is dark, and has no pale stone beside it
   if (gun) for (const c of t.children) if (c !== inst.head) c.visible = false;
   t.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(gun ? inst.head! : t), h = Math.min(CAP[d] ?? 1e9, b.max.y - b.min.y), top = b.min.y + h, y0 = b.min.y + h * (gun ? 0 : FROM[d] ?? 0.3), sz = Math.max(top - y0, gun ? (b.max.x - b.min.x) * 1.2 : 0.62 * Math.min(b.max.x - b.min.x, b.max.z - b.min.z));

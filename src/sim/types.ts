@@ -175,6 +175,8 @@ export type FxEvent =
   /** a shot bent through a Prism: towerId is the lens, element the colour it leaves with, i* / o* the way in and out (any length) */
   | { t: 'refract'; towerId: number; x: number; y: number; z: number; element: ElementId; from: ElementId; ix: number; iy: number; iz: number; ox: number; oy: number; oz: number }
   /** an instant line shot (Rail Slug): a bright streak from the barrel tip; heavy = a sniper round */
+  /** a harpoon leaves the barrel and sticks in enemy `i` (while its serial is still `serial`) for `stick` seconds */
+  | { t: 'harpoon'; towerId: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; size: number; i: number; serial: number; stick: number }
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */

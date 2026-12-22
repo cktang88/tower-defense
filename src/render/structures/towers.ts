@@ -21,6 +21,8 @@ export interface TowerInst {
   head: THREE.Group | null;
   pitch: THREE.Group | null;
   recoil: THREE.Group | null;
+  /** 0 just fired .. 1 ready again (Harpoon Gun) */
+  load: number;
   muzzle: THREE.Object3D;
   crown: THREE.Object3D;
   parts: PartInst[];
@@ -103,7 +105,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
     parentOf(design.crownParent).add(crown);
   }
   return {
-    design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0,
+    design, root, meshes, head, pitch, recoil, muzzle, crown, parts, st, yaw: 0, pitchA: 0, load: 1,
     emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0, wind: 0, steamAcc: 0,
   };
 }
@@ -159,6 +161,12 @@ export function animateInst(inst: TowerInst, dt: number, time: number, aimYaw: n
         p.obj.position.y = p.p0.y + Math.sin(time * 1.3 + p.angle) * 0.06;
         break;
       }
+      case 'load': {
+        const f = Math.max(0, (inst.load - 0.3) / 0.7);
+        p.obj.visible = f > 0;
+        p.obj.position.z = p.p0.z - (a.amp ?? 1) * (1 - f) * (1 - f);
+        break;
+      }
       case 'stamp': {
         // ram slams down on fire, then winds back up
         const f = firing;
@@ -181,6 +189,7 @@ export function buildTowerPreview(recipe: Recipe, level = 1, specs: readonly str
   g.userData.update = (dt: number, time: number) => {
     uTime.value = time;
     { const c = time % 7; inst.wind = c < 2 ? c / 2 : c < 6 ? 1 : 7 - c; inst.st.heat = d0.steam.length ? 0.7 * Math.max(0, c < 6 ? (c - 2) / 4 : 7 - c) : 0; } // Spin-Up: wind up, hold, vent
+    if (recipe.delivery === 'harpoon') { const q = (time * 3 - Math.PI / 2) / (2 * Math.PI); inst.load = Math.min(1, (q - Math.floor(q)) * 1.3); inst.wind = inst.load < 1 ? 1 : 0; }
     animateInst(inst, dt, time, Math.sin(time * 0.6) * 0.9, 0.15 + Math.sin(time * 0.9) * 0.15, Math.max(0, Math.sin(time * 3)) ** 8, true);
   };
   return g;
@@ -282,6 +291,10 @@ export class TowerRenderer {
       // Spin-Up: the barrels glow with spin heat, stay red while they vent, and coast to a crawl
       st.heat = Math.min(1, Math.max(0, t.heat / 100, (t.spinHeat ?? 0) / 145, venting ? 0.7 * Math.min(1, t.vent!) : 0));
       if (t.stats.spinup) inst.wind += ((venting ? 0 : t.spin ?? 0) - inst.wind) * Math.min(1, dt * (venting ? 5 : 8));
+      if (t.recipe.delivery === 'harpoon') { // the winch turns until the next harpoon lies ready
+        inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
+        inst.wind += ((inst.load < 1 && !t.disabled ? 1 : 0) - inst.wind) * Math.min(1, dt * 6);
+      }
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));

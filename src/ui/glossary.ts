@@ -67,6 +67,7 @@ const KW: Record<string, [string, string, string]> = {
   field: ['burning ground|ground of its element|poisoned ground|icy ground|static|gravity well|gravity wells', 'm-lingering', C.shot],
   knockback: ['knockback|knock back|knocks back|knock enemies back|knocks enemies back|knock', 'm-giant', C.shot],
   homing: ['homing', 'm-homing', C.shot],
+  harpoon: ['harpooned|sticks in it', 'd-harpoon', C.hurt],
   ramp: ['ramp|ramps|ramping|ramps up', 'd-beam', C.shot],
   twin: ['twin|twin shot', 'm-duplicate', C.shot],
   blackhole: ['black hole|black holes', 'm-vortex', EL.gravity],
@@ -92,7 +93,7 @@ const KW: Record<string, [string, string, string]> = {
   rail: ['rail|rails', 'm-rail', C.shot],
   target: ['Aim|Targeting', 'target', C.tower],
 };
-const STATUS = new Set(['burn', 'chill', 'freeze', 'stun', 'venom', 'bleed', 'curse', 'furious']);
+const STATUS = new Set(['harpoon', 'burn', 'chill', 'freeze', 'stun', 'venom', 'bleed', 'curse', 'furious']);
 const REACTION = new Set(['shatter', 'steam', 'gauss', 'flashfire', 'livewire', 'grounding', 'jolt', 'rewind', 'pull', 'gold']);
 const kwKind = (k: string) => STATUS.has(k) ? 'Status' : REACTION.has(k) ? 'What elements do' : k === 'elite' ? 'The horde' : 'How shots behave';
 
@@ -236,7 +237,7 @@ const HAND: Term[] = [
 // ------------------------------------------------------------------------------------------------ everything with a proper name
 const dot = (x: string) => (/[.!?…]$/.test(x) ? x : `${x}.`);
 const named: Term[] = [
-  ...ALL_DELIVERIES.filter((d) => d !== 'prism').map((d) => t(`part:delivery:${d}`, DELIVERIES[d].name, { bolt: 'Gatlings', cannon: 'Siege Orbs', beam: 'Focus Lenses', arc: 'Tesla|Tesla Coils', nova: 'Pulse Obelisks', mine: 'mine|mines', summon: 'Kiln|Familiar Kilns', meteor: 'Sky Anchors', prism: '' }[d] + `|${DELIVERIES[d].name}`, 'Weapon', `d-${d}`, C.tower, dot(DELIVERIES[d].blurb))),
+  ...ALL_DELIVERIES.filter((d) => d !== 'prism').map((d) => t(`part:delivery:${d}`, DELIVERIES[d].name, { bolt: 'Gatlings', cannon: 'Siege Orbs', beam: 'Focus Lenses', arc: 'Tesla|Tesla Coils', nova: 'Pulse Obelisks', mine: 'mine|mines', summon: 'Kiln|Familiar Kilns', meteor: 'Sky Anchors', harpoon: 'Harpoon Guns', prism: '' }[d] + `|${DELIVERIES[d].name}`, 'Weapon', `d-${d}`, C.tower, dot(DELIVERIES[d].blurb))),
   ...ALL_MODS.map((m) => t(`part:mod:${m}`, MODS[m].name, m === 'serrated' ? `${MODS[m].name}|Serrated` : m === 'longshot' ? `${MODS[m].name}|Longshot` : MODS[m].name, 'Modifier', `m-${m}`, C.shot, dot(partLine('mod', m).line))),
   ...ALL_WHEN.filter((w) => w !== 'none').map((w) => t(`part:when:${w}`, TRIGGER_WHEN[w].name, TRIGGER_WHEN[w].name, 'Trigger', `w-${w}`, C.tower, dot(partLine('when', w).line))),
   ...ALL_WHAT.map((x) => t(`part:what:${x}`, TRIGGER_WHAT[x].name, x === 'nova' ? 'Nova|novas' : TRIGGER_WHAT[x].name, 'Bonus effect', `x-${x}`, C.meta, dot(partLine('what', x).line))),

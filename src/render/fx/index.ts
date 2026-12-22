@@ -13,6 +13,7 @@ import { ENEMY_TYPES } from '../../sim/enemies';
 import { crowd } from '../horde/crowd';
 import { setFxView } from './view';
 import { addGain } from './tslutil';
+import { HarpoonFx, type FoeAt, type HarpoonEvent } from './harpoon';
 import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
 import { SpritePool, SPR } from './sprites';
@@ -106,6 +107,7 @@ export class FxRenderer {
   private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
+  private spears = new HarpoonFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
@@ -212,7 +214,8 @@ export class FxRenderer {
     this.walls.mesh.name = 'fx-walls'; this.proj.group.name = 'fx-proj'; this.fields.group.name = 'fx-fields';
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
-    this.group.add(this.area.group, this.routes.mesh);
+    this.spears.group.name = 'fx-harpoons';
+    this.group.add(this.area.group, this.routes.mesh, this.spears.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -248,8 +251,11 @@ export class FxRenderer {
 
   /** levelup events only carry a tower id: give the renderer a way to find the tower */
   towerLookup: ((id: number) => { x: number; y: number; z: number; muzzleY: number } | undefined) | null = null;
+  /** harpoons ride along in their mark, and a gun taking aim shows where */
+  set foeAt(fn: FoeAt | null) { this.spears.foeAt = fn; }
   /** ground height (familiar hounds walk on it); falls back to the projectile height */
-  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.fields.patches.ground = fn; }
+  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.fields.patches.ground = this.gy = fn; }
+  private gy: ((x: number, z: number) => number) | null = null;
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
@@ -308,6 +314,7 @@ export class FxRenderer {
     }
 
     this.drawTracers(dt);
+    this.spears.frame(dt, this.gy, this.speared, this.spearTrail, this.spearChain);
     this.updateMeteors(dt);
     // meteors in flight ride along with the projectile list
     let projs = input.projectiles;
@@ -551,6 +558,34 @@ export class FxRenderer {
     this.tracers.length = w;
   }
 
+  /** the blow of a harpoon: a hard white spark, splinters thrown back along the line, dust off the ground */
+  private speared = (e: HarpoonEvent, dx: number, dy: number, dz: number) => {
+    const { x1: x, y1: y, z1: z } = e, L = LOOK[e.element], g = this.admit(x, y, z, 5, 0.5);
+    this.shaker.jolt(0.05);
+    if (g <= 0.15) return;
+    const i0 = this.iMul; this.iMul = g;
+    this.flash(x, y, z, 1.2, 5.5, L.core, 2.2, 0.14, SPR.STAR, 4);
+    this.flash(x, y, z, 0.8, 3.4, L.body, 1.4, 0.24, SPR.RING);
+    this.cone(this.add, x, y, z, -dx, -dy + 0.35, -dz, 12, 0.7, 7, 17, 0.4, 0.16, 0.03, 12, 2, L.accent, 1.4, ADD.STREAK, 0.045);
+    this.cone(this.alpha, x, y, z, -dx, 0.5, -dz, 5, 0.9, 3, 7, 0.7, 0.2, 0.12, 18, 1, METAL, 1, ALPHA.CHUNK);
+    if (this.gy) { const gy = this.gy(x, z); this.decal(false, x, gy + 0.08, z, 3.2, L.body, 0.8, 0.45, DGLOW.SHOCK, true); this.smoke(x, gy + 0.4, z, 3, 1.1, DIRT, 0.4, 1.2, 0.9); }
+    this.muzzleElement(x, y, z, -dx, -dy, -dz, e.element, 1.8);
+    this.iMul = i0;
+    this.light(x, y, z, L.body, 70, 10, 8);
+  };
+  private spearTrail = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: RGB, k: number) => {
+    const P = this.beamPts; P[0] = x0; P[1] = y0; P[2] = z0; P[3] = x1; P[4] = y1; P[5] = z1;
+    this.ribbons.strip(P, 2, 0.55 * this.thin, col[0], col[1], col[2], 0.9 * k, RIB.BEAM);
+    this.ribbons.strip(P, 2, 0.16, 1, 0.97, 0.9, 1.2 * k, RIB.BEAM);
+  };
+  /** the chain runs back to the gun for a moment and sags as it goes slack */
+  private chainPts = new Float32Array(3 * 9);
+  private spearChain = (e: HarpoonEvent, x: number, y: number, z: number, k: number) => {
+    const P = this.chainPts, sag = (1 - k) * 1.8;
+    for (let i = 0; i < 9; i++) { const u = i / 8; P[i * 3] = e.x0 + (x - e.x0) * u; P[i * 3 + 1] = e.y0 + (y - e.y0) * u - sag * 4 * u * (1 - u); P[i * 3 + 2] = e.z0 + (z - e.z0) * u; }
+    this.ribbons.strip(P, 9, 0.13, 0.62, 0.66, 0.72, 0.5 * k, RIB.TRAIL);
+  };
+
   // ------------------------------------------------------------------ events
   private event(e: FxEvent) {
     switch (e.t) {
@@ -602,6 +637,7 @@ export class FxRenderer {
         this.flash(e.x1, e.y1, e.z1, 0.3, e.heavy ? 1.6 : 1.1, L.core, 1.6, 0.12, SPR.STAR, 4);
         return;
       }
+      case 'harpoon': return this.spears.add(e, LOOK[e.element].body);
       case 'cast': return this.cast(e);
       case 'leak': {
         this.shaker.jolt(0.25 + Math.min(0.35, e.lives * 0.04));
@@ -886,6 +922,7 @@ export class FxRenderer {
   }
 
   private cuePose = newPose();
+  private foe = { x: 0, y: 0, z: 0, r: 0 };
   /** tower-side cues: the tesla prong crackles as it charges, a mortar barrel smokes after a shot */
   private towerCues(towers: readonly Tower[], dt: number) {
     if (this.level >= 2) return;
@@ -893,6 +930,16 @@ export class FxRenderer {
     for (const t of towers) {
       if (t.disabled > 0 || t.wrecked) continue;
       const d = t.recipe.delivery;
+      if (d === 'harpoon') { // the last second before the shot: a hair-thin line and a glint in the sight
+        const left = t.cooldown / (t.overclock ? 2 : 1), on = t.aimTarget ?? -1, F = this.foe;
+        if (on < 0 || left > 1 || left < -0.2 || !this.spears.foeAt?.(on, -1, F)) continue;
+        muzzlePose(MUZZLE[d]!, t.level, t.recipe.mods, t.x, t.y, t.z, t.aimYaw, t.aimPitch, P);
+        const k = 1 - Math.max(0, left), L = LOOK[t.recipe.element], B = this.beamPts;
+        B[0] = P.x; B[1] = P.y; B[2] = P.z; B[3] = F.x; B[4] = F.y; B[5] = F.z;
+        this.ribbons.strip(B, 2, 0.09, L.body[0], L.body[1], L.body[2], 0.32 * k, RIB.BEAM);
+        this.sprites.add(P.x, P.y + 0.6, P.z, 0.5 + 0.8 * k * k, L.core[0], L.core[1], L.core[2], 0.5 * k * k, SPR.STAR);
+        continue;
+      }
       if (d !== 'arc' && d !== 'cannon') continue;
       const rig = MUZZLE[d]!;
       const L = LOOK[t.recipe.element];
@@ -980,6 +1027,15 @@ export class FxRenderer {
         this.shaker.jolt(0.01 * big);
         break;
       }
+      case 'harpoon':
+        // steam from the cylinders and a short hard flash: gas drives it, not powder
+        this.flash(x, y, z, 0.8, 3, L.body, 1.8, 0.1, SPR.STAR, 4);
+        if (aimed) {
+          this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.16, 10, 22, 0.16, 0.12, 0.03, 0, 3, L.accent, 1.3, ADD.STREAK, 0.04);
+          for (const sg of [-1, 1]) this.cone(this.alpha, x - dx * 1.6, y - dy * 1.6, z - dz * 1.6, -dz * sg - dx * 0.4, 0.25, dx * sg - dz * 0.4, 4, 0.35, 3, 6, 0.8, 0.3, 1.1, -0.4, 3, C20, 0.3, ALPHA.SMOKE);
+        }
+        this.shaker.jolt(0.02);
+        break;
       case 'beam':
         this.flash(x, y, z, 1.5, 2.5, L.body, 1.5, 0.12, SPR.GLOW);
         break;

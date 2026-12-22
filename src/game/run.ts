@@ -108,7 +108,7 @@ export interface Meta {
 export type PartCat = 'delivery' | 'element' | 'mod' | 'when' | 'what';
 export const partKey = (cat: PartCat, id: string) => `${cat}:${id}`;
 export const STARTER_PARTS = [
-  'delivery:bolt', 'delivery:cannon', 'delivery:arc', 'delivery:prism',
+  'delivery:bolt', 'delivery:cannon', 'delivery:arc', 'delivery:harpoon', 'delivery:prism',
   'element:fire', 'element:frost', 'element:lightning',
   'mod:split', 'mod:multishot', 'mod:pierce', 'mod:rapid', 'mod:chain', 'mod:explosive',
   'when:none', 'when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain',

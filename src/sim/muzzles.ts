@@ -36,12 +36,14 @@ export interface MuzzleSpec {
 }
 
 export const MUZZLE: Partial<Record<DeliveryId, MuzzleSpec>> = {
-  // kit ballista (k_ballista, as the game loads it): trunnion on the head, bolt groove 0.2 above the arm line
-  bolt:   { headY: 2.26, pivotY: 0.62, pivotZ: 0,    tipY: 0.2,  length: 1.3,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42, grow: { longshot: 1.9, rail: 1.3, spinup: 0.9 } },
+  // six short barrels turning on the trunnion; the line of fire runs 0.2 above the arm line (design.ts gunHead)
+  bolt:   { headY: 2.26, pivotY: 0.62, pivotZ: 0,    tipY: 0.2,  length: 1.7,  pitches: true,  headScale: 1.2, yawRate: 7,   pitchRate: 5,   pitchMin: -1.0, pitchMax: 0.8,  twinX: 0.42, grow: { longshot: 1.5, rail: 0.9, spinup: 0.5 } },
   // mortar: trunnions high in the cradle, short fat barrel, always elevated
   cannon: { headY: 1.6,  pivotY: 1.05, pivotZ: 0,    tipY: 0,    length: 0.95, pitches: true,  headScale: 1,   yawRate: 2.6, pitchRate: 2.2, pitchMin: 0.25, pitchMax: 1.25, twinX: 0.55, grow: { longshot: 1.0, spinup: 0.25 } },
   // lens in a fork on top of the lantern spire
   beam:   { headY: 4.5,  pivotY: 0.85, pivotZ: 0,    tipY: 0,    length: 0.35, pitches: true,  headScale: 1,   yawRate: 6,   pitchRate: 4,   pitchMin: -1.0, pitchMax: 0.5,  twinX: 0.6, grow: { longshot: 1.0 } },
+  // harpoon gun: one heavy barrel on tall trunnions; the tip is the point of the loaded harpoon
+  harpoon:{ headY: 2.1,  pivotY: 0.8,  pivotZ: 0,    tipY: 0.1,  length: 3.0,  pitches: true,  headScale: 1.1, yawRate: 1.7, pitchRate: 1.3, pitchMin: -1.0, pitchMax: 0.7,  twinX: 0.4, grow: { longshot: 0.7 } },
   // tesla crown: the forward discharge prong yaws round the coil top
   arc:    { headY: 4.45, pivotY: 0,    pivotZ: 0,    tipY: 0.15, length: 1.3,  pitches: false, headScale: 1,   yawRate: 9,   pitchRate: 0,   pitchMin: 0,    pitchMax: 0,    twinX: 0.4, grow: { longshot: 0.9 } },
 };

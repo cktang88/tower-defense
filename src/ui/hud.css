@@ -8,8 +8,8 @@
 .f-poison { --f: #4b9a24; --f2: #1a5216; --e: #b6f07c; } .f-arcane { --f: #c33cb4; --f2: #67136d; --e: #ffa8f4; }
 .f-gold { --f: #c48a0c; --f2: #6d4600; --e: #ffdf7a; }
 .f-golem { --f: #5b7893; --f2: #22364a; --e: #c9dcec; } .f-build { --f: #37866f; --f2: #12453d; --e: #9be6cf; }
-.tw { display: block; background: var(--towers) calc(var(--tx) * 10%) calc(var(--ty) * 16.6667%) / 1100% 700% no-repeat; }
-.d-bolt { --tx: 0; } .d-cannon { --tx: 1; } .d-beam { --tx: 2; } .d-arc { --tx: 3; } .d-nova { --tx: 4; } .d-mine { --tx: 5; } .d-summon { --tx: 6; } .d-meteor { --tx: 7; } .d-prism { --tx: 8; } .d-bolt-long { --tx: 9; } .d-bolt-spin { --tx: 10; }
+.tw { display: block; background: var(--towers) calc(var(--tx) * 9.0909%) calc(var(--ty) * 16.6667%) / 1200% 700% no-repeat; }
+.d-bolt { --tx: 0; } .d-cannon { --tx: 1; } .d-beam { --tx: 2; } .d-arc { --tx: 3; } .d-nova { --tx: 4; } .d-mine { --tx: 5; } .d-summon { --tx: 6; } .d-meteor { --tx: 7; } .d-prism { --tx: 8; } .d-bolt-long { --tx: 9; } .d-bolt-spin { --tx: 10; } .d-harpoon { --tx: 11; }
 .te-fire { --ty: 0; } .te-frost { --ty: 1; } .te-lightning { --ty: 2; } .te-gravity { --ty: 3; } .te-poison { --ty: 4; } .te-arcane { --ty: 5; } .te-gold { --ty: 6; }
 
 .sock { position: relative; isolation: isolate; width: 64px; height: 64px; padding: 0; font: inherit; color: var(--bone); background: none; border: 10px solid transparent; border-image: var(--tile) var(--tile-slice) fill / 10px stretch; }
