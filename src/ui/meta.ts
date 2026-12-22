@@ -35,7 +35,7 @@ export function noticeChipsHTML(g: Game): string {
   const ksN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
   const offer = r.keystoneOffer ? `<span class="chip pulse remind" style="color:#ffcf5a" title="A Keystone choice is waiting">${icon('core')} Keystone: choose one</span>`
     : r.keystoneFinds > 0 ? `<span class="chip remind" style="color:#ffcf5a" title="You will choose after the wave">${icon('core')} ${r.keystoneFinds} Keystone${r.keystoneFinds > 1 ? 's' : ''} found</span>` : '';
-  const sock = ksN ? `<button class="chip remind" style="color:#ffcf5a" data-act="satchel" title="Open your satchel to socket them">${icon('core')} ${ksN} to socket</button>` : '';
+  const sock = ksN ? `<button class="chip remind" style="color:#ffcf5a" data-act="satchel" title="Open your runes and pick a tower for them">${icon('core')} ${ksN} Keystone${ksN > 1 ? 's' : ''} to place</button>` : '';
   const laws = r.laws.length ? `<span class="chip" style="color:#ffb3f7" data-tip="laws:">${icon('r-recursion')} ${r.laws.length} Law${r.laws.length > 1 ? 's' : ''}</span>` : '';
   const rel = r.relics.length ? `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relics:">${icon('r-' + r.relics[r.relics.length - 1])} ${r.relics.length} relic${r.relics.length > 1 ? 's' : ''}</span>` : '';
   return offer + sock + laws + rel;
@@ -44,7 +44,7 @@ export function noticeChipsHTML(g: Game): string {
 // ================================================================================== Keystones
 const ksCard = (k: Core, i: number): RewardCard => ({
   tier: k.rarity as Tier, act: 'keystone', arg: i, name: k.name, ico: icon(k.ico), accent: k.color, fly: '#adapt',
-  type: k.kind === 'law' ? 'Law · binds the run' : 'Socket · one tower', scene: 'rift',
+  type: k.kind === 'law' ? 'Rules the whole run' : 'Goes into one tower', scene: 'rift',
   gain: k.blurb, price: k.price, extra: k.fitsText ? `<div class="mt-fits">${esc(k.fitsText)}</div>` : '',
 });
 
@@ -54,7 +54,7 @@ export function keystoneModalHTML(g: Game): string {
   const cards = r.keystoneOffer.map((id, i) => CORE_BY_ID[id] ? ksCard(CORE_BY_ID[id], i) : null).filter((c): c is RewardCard => !!c);
   const more = r.keystoneFinds > 1 ? ` ${r.keystoneFinds - 1} more waiting.` : '';
   return `<div class="panel rw-panel" data-screen><h1>${icon('core')} A Keystone Rune</h1>
-    <p class="lore" style="text-align:center">Torn from a champion as it fell. Choose one: <b>Sockets</b> reshape one tower (two per tower), <b>Laws</b> bind the whole run.${more}</p>
+    <p class="lore" style="text-align:center">Torn from a champion as it fell. Choose one. Some go into one tower (it holds two), some rule the whole run.${more}</p>
     ${rewardCardsHTML(cards, `k${r.wave}:${r.keystoneFinds}:${r.keystoneOffer.join(',')}`)}
     <div class="btnrow" style="justify-content:center"><button class="btn" data-act="keystone" data-arg="-1">${icon('essence')} Melt it for 6 Essence</button></div></div>`;
 }

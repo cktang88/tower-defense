@@ -251,7 +251,7 @@ export class UI {
 
     // ---------------- runes: where a won one goes, and the satchel
     const free = this.state.forge === null && !holding(this.state);
-    this.set('fit', free && !runeState.satchel ? trayHTML(g) : '');
+    this.set('fit', free && !runeState.satchel && this.state.selected === null ? trayHTML(g) : '');
     this.set('satchel', free && runeState.satchel ? satchelHTML(g) : '');
     this.fits = free && this.state.screen === 'game' ? markedTowers(g) : null;
 
@@ -472,7 +472,7 @@ export class UI {
       <ul style="line-height:1.6">
         <li><b>Blueprints</b> (left) are tower recipes. Pick one and click open ground to build. Higher ground = more range (+3%/m).</li>
         <li><b>Arcane Forge (F)</b>: combine a <b>Delivery</b> (gatling, siege orb, beam, tesla, pulse, mines, familiars, meteor), an <b>Element</b>, <b>Modifiers</b> (split, chain, orbit, return, vortex…) and a <b>Trigger</b> that fires a <b>Bonus Cast</b>. Nothing is balanced. Break the game.</li>
-        <li><b>Runes</b> you win are yours for the whole run: put each in as many towers as you like. Right after a win, click a glowing tower. Later, click a socket on any tower, or open your satchel (<b>I</b>).</li>
+        <li><b>Runes</b> you win are yours for the whole run: put each in as many towers as you like. Right after a win, click a marked tower. Later, click a slot on any tower, or open your satchel (<b>I</b>).</li>
         <li>Certain combinations are <b>Evolutions</b> (e.g. Stormgun, Cluster Sun, Event Horizon, Lighthouse of Ruin) that gain +25% damage and a codex entry.</li>
         <li><b>Prism Lens</b>: it never fires. Guns routed into it shoot at the crystal, and every shot leaves with the Prism's element, its modifiers and at least +20% damage, aimed by the Prism. <b>Drag from a gun to a Prism</b> (or select it and press <b>Route</b>). Prisms can feed other Prisms, up to four in a row.</li>
         <li>Towers are <b>alive</b>: they level up from kills. <b>Overclock</b> doubles fire rate but heat builds until they explode. <b>Graft</b> fuses two towers into a dual-element hybrid. <b>Mutate</b> for chaos.</li>
