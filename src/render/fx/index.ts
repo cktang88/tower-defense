@@ -834,7 +834,7 @@ export class FxRenderer {
     // universal: hot flash, shockwave ring, sparks
     // bright core is brief (<0.15 s); smoke + dark debris carry the rest so the ground stays readable
     const ball = el === 'fire' && this.flip.ready; // a simulated fireball brings its own heart and smoke
-    const rec = this.flip.ready, room = this.flip.count < 60; // recorded pieces to spare: the second and third act of a blast
+    const rec = this.flip.ready, room = this.flip.count < 28; // recorded pieces to spare: the second and third act of a blast
     if (ball) { this.flash(x, y + R * 0.3, z, R * 0.8, R * 1.7, L.body, 0.8, 0.09, SPR.GLOW); if (!onBoss && rnd() < 0.15) this.flash(x, y + R * 0.35, z, R * 0.9, R * 1.3, L.core, 1.6, 0.08, SPR.GLOW); }
     else if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
       this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
@@ -872,9 +872,9 @@ export class FxRenderer {
       case 'frost': {
         this.fields.erupt(x, y, z, R, Math.round((7 + R * 2.2) * Math.max(0.5, this.m) * (1 - 0.35 * crowd.thin(x, z))), this.time, this.gy);
         // tall spears among them, a white burst, and cold smoke too heavy to rise
-        this.fields.erupt(x, y, z, R * 1.3, 3, this.time, this.gy);
-        const mist = this.dust(x, y, z, R * 0.95, FROSTFOG, 0.95, 0.95);
-        if (mist && !onBoss) this.flip.add('blast', x, y, z, R * 0.8, FROSTFOG, 0.4, L.body, 0.85, 1.7, 0, (rnd() - 0.5) * 0.3);
+        this.fields.erupt(x, y, z, R * 1.75, Math.round(3 + g * 2), this.time, this.gy, 0.75);
+        const mist = this.dust(x, y, z, R * 0.9, FROSTFOG, 0.95, 1.15);
+        if (mist && !onBoss) this.flip.add('blast', x, y, z, R * 0.72, FROSTFOG, 0.4, L.body, 1, 2, 0, (rnd() - 0.5) * 0.3);
         this.burst(this.alpha, x, y + 0.3, z, nS * (mist ? 0.7 : 1), R * 2, R * 6, 1.2, 0.7, 1.4, 0.42, 0.26, 20, 0.8, ICE, 1.15, ALPHA.CHUNK, 0, y);
         this.burst(this.add, x, y + 0.3, z, nS, R * 3, R * 7, 0.4, 0.3, 0.6, 0.3, 0.03, 4, 3, L.core, 1.0, ADD.STAR);
         if (!mist) for (let i = 0; i < Math.round(6 * this.m); i++) {
@@ -922,8 +922,8 @@ export class FxRenderer {
             const a = rnd() * 6.283, q = R * (0.7 + rnd() * 0.6), wait = rnd() * 0.12, v = q / (T - wait), h = (R * 0.55) / (T - wait);
             this.alpha.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, -Math.cos(a) * v, h * 0.4, -Math.sin(a) * v, T - wait, 0.28 + rnd() * 0.25, 0.12, -h * 2.4, 0.01, C6[0], C6[1], C6[2], 1, ALPHA.CHUNK, 0, y, wait);
           }
-          if (!onBoss) this.flip.add('blast', x, y + R * 0.12, z, R * 0.8, VOID, 0.75, L.edge, 1.25, 1.5, T - 0.02, (rnd() - 0.5) * 0.3);
-          if (room) this.flip.add('dust', x, y, z, R * 0.9, VOID, 0.8, NONE, 0, 1.4, T);
+          if (!onBoss) this.flip.add('blast', x, y + R * 0.12, z, R * 0.76, VOID, 0.75, L.edge, 1.3, 1.8, T - 0.02, (rnd() - 0.5) * 0.3);
+          if (room && g > 0.7) this.flip.add('dust', x, y, z, R * 0.8, VOID, 0.8, NONE, 0, 1.9, T);
           for (let i = 0; i < Math.round(nS * 0.8 * this.m); i++) {
             const a = rnd() * 6.283, v = R * (2 + rnd() * 5), w = R * (0.6 + rnd() * 2);
             if (i % 2) this.alpha.emit(x, y + R * 0.5, z, Math.cos(a) * v, w, Math.sin(a) * v, 0.8 + rnd() * 0.5, 0.26, 0.16, 20, 0.7, C6[0], C6[1], C6[2], 1, ALPHA.CHUNK, 0, y, T);

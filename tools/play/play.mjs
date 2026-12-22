@@ -1,6 +1,6 @@
 // Plays a short piece of the real game in headless Chromium with a real mouse and keyboard, and fails on the first page
 // or console error. Unit tests cannot see a frame that throws, or something invisible lying over the battlefield.
-//   npm run build && node tools/play/play.mjs [--dist dist] [--out play-out] [--port 4173] [--url http://...]
+//   npm run build && node tools/play/play.mjs [--blasts] [--dist dist] [--out play-out] [--port 4173] [--url http://...]
 // Needs Playwright with Chromium: `npm i --no-save playwright && npx playwright install chromium`, or a global install.
 // On failure: exit code 1, the step, the first error with its stack, and <out>/failed.png. .github/workflows/play.yml runs it on every push.
 //
@@ -164,6 +164,7 @@ await part('start a wave', async () => {
 });
 await look('wave');
 await part('ten blasts at once', async () => {
+  const all = process.argv.includes('--blasts'); // from three heights and with their cost: minutes, so only when asked for
   // the recorded fire and smoke have to arrive, unpack and play in a real browser; what they cost is only printed: this machine has no graphics card
   for (let i = 0; i < 120 && !(await run(() => window.app.fx.flip.ready)); i++) await frames(3);
   must(await run(() => window.app.fx.flip.ready), 'The pictures of fire and smoke never arrived');
@@ -179,9 +180,9 @@ await part('ten blasts at once', async () => {
     const on = await ms(); a.fx.group.visible = false; const off = await ms(); a.fx.group.visible = true; return `${on} ms, without effects ${off} ms`;
   });
   await run(() => { const a = window.app, w = a.game.world; let i = 0; while (i < w.eCount && !w.eAlive[i]) i++; if (i < w.eCount) { a.rig.target.x = w.eX[i]; a.rig.target.z = w.eZ[i]; } });
-  for (const [ready, dist] of [[false, 62], [true, 62], [true, 120], [true, 200]]) {
+  for (const [ready, dist] of all ? [[false, 62], [true, 62], [true, 120], [true, 200]] : [[true, 62]]) {
     await blast(ready, dist); if (ready) await look(`blasts-${dist}`);
-    say(`  ten blasts at ${dist} m, ${ready ? 'recorded' : 'drawn the old way'}: ${await cost()}`);
+    if (all) say(`  ten blasts at ${dist} m, ${ready ? 'recorded' : 'drawn the old way'}: ${await cost()}`);
     await run(() => { window.app.game.paused = false; }); await run(() => new Promise((r) => { const a = window.app, f = a.fx.time, i = setInterval(() => { if (a.fx.time > f + 2.5) { clearInterval(i); r(); } }, 5); }));
   }
   await run(() => { window.app.game.paused = true; });
