@@ -9,7 +9,7 @@ import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './ene
 import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
-import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathAt, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
+import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, type MuzzleSpec } from './muzzles';
@@ -23,6 +23,8 @@ import { Crowd } from './crowd';
 import { INERT } from './inert';
 import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_FAN, SUMMON_EXIT_TIME, type Vec3 } from './muzzles-area';
 
+/** kinds with something of their own to do every step (World.enemySpecial) */
+const SPECIAL = Uint8Array.from(ENEMY_TYPES, (d) => (d.kind === 'shaman' || d.kind === 'boss' || d.kind === 'juggernaut' || d.burrows ? 1 : 0));
 const GRID_CELL = 4;
 /** snapshots kept per foe, one a second, for Arcane's rewind */
 const HIST = 5;
@@ -336,7 +338,7 @@ export class World implements HordeView {
 
   // ---- spatial grid ----
   private cellStart = new Int32Array(GRID_N * GRID_N + 1);
-  private cellItems = new Int32Array(MAX_ENEMIES);
+  private cellItems = new Int32Array(MAX_ENEMIES); private cellOf = new Int32Array(MAX_ENEMIES);
   private cellCount = new Int32Array(GRID_N * GRID_N);
   private query: number[] = [];
   /** barrel-tip scratch for the projectile-tower rigs (src/sim/muzzles.ts) */
@@ -528,7 +530,7 @@ export class World implements HordeView {
       // feedback (one huge body kept deoptimising, and unoptimised code boxes every float)
       const aff = eAffix[i];
       if (aff) this.enemyAffixes(i, aff, dt);
-      if (def.kind === 'shaman' || def.kind === 'boss' || def.kind === 'juggernaut' || def.burrows) this.enemySpecial(i, def, dt);
+      if (SPECIAL[eType[i]]) this.enemySpecial(i, def, dt);
       // ---- airborne physics (thrown by gravity, knockback, explosions) ----
       if (eAir[i]) {
         if (eStatue[i]) this.shatterStatue(i, eLastTower[i], 1, this.led.thrower(i, this.led.row(eLastTower[i]))); // a thrown statue breaks
@@ -618,15 +620,20 @@ export class World implements HordeView {
       tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
     } else {
       const p = map.paths[ePath[i]];
-      T[4] = eS[i] + 3.5; eSegA[i] = pathAt(p, T, eSegA[i]);
-      tx = T[0] - T[3] * eLane[i];
-      tz = T[1] + T[2] * eLane[i];
+      // pathPointHint, written out: 3.5 m further along the road
+      const { cum, pts, dir } = p;
+      const s = clamp(eS[i] + 3.5, 0, p.length);
+      const g = segHint(cum, s, eSegA[i]), t = (s - cum[g]) / (cum[g + 1] - cum[g] || 1), rx = dir[g * 2], rz = dir[g * 2 + 1];
+      eSegA[i] = g;
+      const ax = pts[g * 2], az = pts[g * 2 + 1];
+      tx = ax + (pts[g * 2 + 2] - ax) * t - rz * eLane[i];
+      tz = az + (pts[g * 2 + 3] - az) * t + rx * eLane[i];
       // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
       const ahead = hypot2(tx - eX[i], tz - eZ[i]);
       if (ahead < 3 && !(ePanic[i] > 0 && eBack[i])) eS[i] = Math.min(p.length, eS[i] + 3.5 - ahead);
       // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
       else if (map.over !== null && ahead > 5 && ahead < 9 && eShoved[i] <= 0 && ePanic[i] <= 0) {
-        const lag = (tx - eX[i]) * T[2] + (tz - eZ[i]) * T[3] - 5; // along the road only: one who stands beside it is not behind
+        const lag = (tx - eX[i]) * rx + (tz - eZ[i]) * rz - 5; // along the road only: one who stands beside it is not behind
         if (lag > 0) eS[i] = Math.max(0, eS[i] - Math.min(lag, 0.5) * spd * dt);
       }
       if (this.barricades.length > 0 || this.posts.length > 0 || this.anyBridgeDown || this.strata.on || (def.mass >= 8 && this.towers.length > 0) || eLure[i] >= 0 || ePanic[i] > 0) {
@@ -706,8 +713,9 @@ export class World implements HordeView {
     const map = this.map, T = this.lane, moved = T[7];
     const { eAir, eBack, eBestS, eLane, eLvl, ePanic, ePath, eS, eSegB, eShoved, eStuck, eVy, eX, eY, eZ } = this;
     const p = map.paths[ePath[i]];
-    T[4] = eS[i]; eSegB[i] = pathAt(p, T, eSegB[i]);
-    const on = Math.max(eShoved[i] > 0 || ePanic[i] > 0 ? -moved : -0.5 * moved, T[5] * T[2] + T[6] * T[3]);
+    const g0 = segHint(p.cum, clamp(eS[i], 0, p.length), eSegB[i]), rx = p.dir[g0 * 2], rz = p.dir[g0 * 2 + 1];
+    eSegB[i] = g0;
+    const on = Math.max(eShoved[i] > 0 || ePanic[i] > 0 ? -moved : -0.5 * moved, T[5] * rx + T[6] * rz);
     eS[i] = Math.max(0, eS[i] + (ePanic[i] > 0 && eBack[i] ? Math.min(0, on) : on));
     if (eShoved[i] > 0) { eShoved[i] -= dt; eStuck[i] = 0; }
     if ((eShoved[i] > 0 || ePanic[i] > 0) && eS[i] < eBestS[i]) eBestS[i] = eS[i];
@@ -1152,25 +1160,17 @@ export class World implements HordeView {
   // Spatial queries
   // =====================================================================
   private rebuildGrid() {
-    const cc = this.cellCount;
+    const { cellCount: cc, cellStart, cellItems, cellOf, eAlive, eX, eZ } = this, n = this.eCount, N = GRID_N;
     cc.fill(0);
-    const N = GRID_N;
-    for (let i = 0; i < this.eCount; i++) {
-      if (!this.eAlive[i]) continue;
-      const cx = clamp(((this.eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
-      const cz = clamp(((this.eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
-      cc[cz * N + cx]++;
+    for (let i = 0; i < n; i++) {
+      if (!eAlive[i]) continue;
+      const cx = clamp(((eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), cz = clamp(((eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+      cc[(cellOf[i] = cz * N + cx)]++;
     }
     let acc = 0;
-    for (let c = 0; c < N * N; c++) { this.cellStart[c] = acc; acc += cc[c]; cc[c] = 0; }
-    this.cellStart[N * N] = acc;
-    for (let i = 0; i < this.eCount; i++) {
-      if (!this.eAlive[i]) continue;
-      const cx = clamp(((this.eX[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
-      const cz = clamp(((this.eZ[i] + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
-      const c = cz * N + cx;
-      this.cellItems[this.cellStart[c] + cc[c]++] = i;
-    }
+    for (let c = 0; c < N * N; c++) { const k = cc[c]; cellStart[c] = cc[c] = acc; acc += k; }
+    cellStart[N * N] = acc;
+    for (let i = 0; i < n; i++) if (eAlive[i]) cellItems[cc[cellOf[i]]++] = i;
   }
 
   /** fills this.query with alive, targetable enemies within r of (x,z) (2D) */

@@ -19,6 +19,8 @@ export interface Path {
   /** 1 where the road runs on the second storey: on a deck over the ground (MapData.over); else 0 */
   lvl: Uint8Array;
   cum: Float32Array; // cumulative length at each point
+  /** which way each stretch runs: tx, tz, exactly as pathPoint() works them out */
+  dir: Float64Array;
   length: number;
   spawn: { x: number; z: number };
 }
@@ -69,7 +71,7 @@ export interface MapData {
 }
 
 // Catmull-Rom through control points, resampled at ~1m spacing
-function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; length: number; rise: Float32Array | null; lvl: Uint8Array } {
+function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; dir: Float64Array; length: number; rise: Float32Array | null; lvl: Uint8Array } {
   const raw: number[] = [];
   const P = (i: number) => ctrl[clamp(i, 0, ctrl.length - 1)];
   for (let i = 0; i < ctrl.length - 1; i++) {
@@ -97,6 +99,11 @@ function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; length:
   const n = pts.length / 2;
   const cum = new Float32Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + hypot2(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+  const dir = new Float64Array(n * 2);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = pts[i * 2 + 2] - pts[i * 2], dz = pts[i * 2 + 3] - pts[i * 2 + 1], l = hypot2(dx, dz) || 1;
+    dir[i * 2] = dx / l; dir[i * 2 + 1] = dz / l;
+  }
   // heights: straight between the control points that name one, with the kinks rounded off
   const lvl = new Uint8Array(n);
   let rise: Float32Array | null = null;
@@ -108,7 +115,7 @@ function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; length:
     for (let i = 0; i < n; i++) { let q = 0; for (let k = -6; k <= 6; k++) q += at(cum[i] + k); rise[i] = q / 13; }
     for (let i = 0; i < n; i++) { const a = Math.min(ctrl.length - 2, Math.floor(from[i])); lvl[i] = ctrl[a][3] && ctrl[a + 1][3] ? 1 : 0; }
   }
-  return { pts, cum, length: cum[n - 1], rise, lvl };
+  return { pts, cum, dir, length: cum[n - 1], rise, lvl };
 }
 
 /** x, z, then for roads that leave the ground: metres above the ordinary road bed, and 1 where it is on a deck (both ends of the stretch) */
@@ -647,36 +654,25 @@ export function pathPoint(p: Path, s: number, out: { x: number; z: number; tx: n
  * Gives bit-identical results to pathPoint; skips the binary search when the walker is
  * still on (or just past) its previous segment. Returns the segment index to pass next time.
  */
-/** pathPointHint for the loop over all foes: reads the distance from T[4] and writes x, z, tx, tz to T[0..3], so that no number is boxed on the way */
-export function pathAt(p: Path, T: Float64Array, hint: number): number {
-  const cum = p.cum, n = cum.length, pts = p.pts, s = clamp(T[4], 0, p.length);
-  let lo = -1;
-  if (hint >= 0 && hint <= n - 2 && cum[hint] <= s) {
-    if (hint === n - 2 || cum[hint + 1] > s) lo = hint;
-    else if (hint + 1 === n - 2 || (hint + 2 <= n - 2 && cum[hint + 2] > s)) lo = hint + 1;
-  }
-  if (lo < 0) { lo = 0; let hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= s) lo = mid; else hi = mid; } }
-  const at = lo * 2, ax = pts[at], az = pts[at + 1], dx = pts[at + 2] - ax, dz = pts[at + 3] - az, t = (s - cum[lo]) / (cum[lo + 1] - cum[lo] || 1), tl = hypot2(dx, dz) || 1;
-  T[0] = ax + dx * t; T[1] = az + dz * t; T[2] = dx / tl; T[3] = dz / tl;
+export function pathPointHint(p: Path, s: number, out: { x: number; z: number; tx: number; tz: number }, hint: number): number {
+  s = clamp(s, 0, p.length);
+  const lo = segHint(p.cum, s, hint);
+  pathSegPoint(p, s, lo, lo + 1, out);
   return lo;
 }
-export function pathPointHint(p: Path, s: number, out: { x: number; z: number; tx: number; tz: number }, hint: number): number {
-  const cum = p.cum, n = cum.length;
-  s = clamp(s, 0, p.length);
+/** the stretch of road that holds arc length s (already within the road), looked for from `hint` on */
+export function segHint(cum: Float32Array, s: number, hint: number): number {
+  const n = cum.length;
   // the binary search above yields the last lo <= n-2 with cum[lo] <= s
-  let lo = -1;
   if (hint >= 0 && hint <= n - 2 && cum[hint] <= s) {
-    if (hint === n - 2 || cum[hint + 1] > s) lo = hint;
-    else if (hint + 1 === n - 2 || (hint + 2 <= n - 2 && cum[hint + 2] > s)) lo = hint + 1;
+    if (hint === n - 2 || cum[hint + 1] > s) return hint;
+    if (hint + 1 === n - 2 || (hint + 2 <= n - 2 && cum[hint + 2] > s)) return hint + 1;
   }
-  if (lo < 0) {
-    lo = 0; let hi = n - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (cum[mid] <= s) lo = mid; else hi = mid;
-    }
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid] <= s) lo = mid; else hi = mid;
   }
-  pathSegPoint(p, s, lo, lo + 1, out);
   return lo;
 }
 

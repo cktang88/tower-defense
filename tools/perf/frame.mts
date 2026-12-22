@@ -87,11 +87,11 @@ for (const wave of waves) {
   renderer.setRenderTarget(rt);
   const parts = new Map<string, number[]>(), totals: number[] = [], calls: number[] = [], tris: number[] = [], cal: number[] = [];
   const story: number[][] = [];
-  let rec = false, sum = 0;
+  let rec = false, sum = 0, mine = 0; const own: number[] = [];
   const cpu = new Map<string, number>(), clock = () => { const c = (process as any).threadCpuUsage(); return (c.user + c.system) / 1000; };
   const time = (k: string, f: () => void) => {
     const c = clock(), t = performance.now(); f(); const d = performance.now() - t; sum += d;
-    if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); cpu.set(k, (cpu.get(k) ?? 0) + clock() - c); }
+    if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); const u = clock() - c; cpu.set(k, (cpu.get(k) ?? 0) + u); if (k !== 'render submission') mine += u; }
   };
   const s = new Session(); s.connect();
   let t = 0, cam = 0, acc = 0;
@@ -113,7 +113,7 @@ for (const wave of waves) {
       if (process.env.PROF) { await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval', { interval: 500 }); await s.post('Profiler.start'); }
       if (process.env.ALLOC) await s.post('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } as any);
     }
-    t += dt; sum = 0; pipes.at = `frame ${f}`;
+    t += dt; sum = mine = 0; pipes.at = `frame ${f}`;
     cal.push(calibrate());
     // the game's fixed step: a sim tick on two frames of three
     acc += dt;
@@ -147,7 +147,7 @@ for (const wave of waves) {
       if (ch > 300) console.log(`  frame ${f}: ${ch} change, camera ${camWas === camLast.join() ? 'stayed' : 'moved to another crowd'}`);
       story.push([f, clock() - c0, pipes.n - built, ch]);
     }
-    if (rec) { totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
+    if (rec) { own.push(mine); totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
     await new Promise((r) => setTimeout(r, 0));
   }
   if (process.env.PROF) fs.writeFileSync(`${process.env.PROF}-${wave}.cpuprofile`, JSON.stringify((await s.post('Profiler.stop')).profile));
@@ -163,6 +163,7 @@ for (const wave of waves) {
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
+  console.log(`  OUR OWN CODE (all but the submission), cpu: mean ${(own.reduce((x, y) => x + y, 0) / n).toFixed(2)}  p50 ${quant(own, 0.5).toFixed(2)}  p95 ${quant(own, 0.95).toFixed(2)} ms${n >= 480 ? `; p50 of each quarter: ${[0, 1, 2, 3].map((q) => quant(own.slice(q * n >> 2, (q + 1) * n >> 2), 0.5).toFixed(1)).join(' ')}` : ''}`);
   if (up.by) for (const [k, c] of [...up.by].sort((x, y) => y[1][1] - x[1][1]).slice(0, 26)) console.log(`    ${String(c[0]).padStart(5)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
   up.by = null;
   if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom

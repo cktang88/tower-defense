@@ -3,6 +3,13 @@
 // Math.hypot to the last bit in Node/Chrome; this keeps seeded runs reproducible.
 
 export function hypot2(a: number, b: number): number {
+  if (a < 0) a = -a; if (b < 0) b = -b;
+  const t = a + b;
+  // the larger one over itself is exactly 1, so one division does; zeroes, NaN and Infinity go the long way round
+  if (t > 0 && t < Infinity) { if (a > b) { const q = b / a; return Math.sqrt(1 + q * q) * a; } const q = a / b; return Math.sqrt(q * q + 1) * b; }
+  return oddHypot2(a, b);
+}
+function oddHypot2(a: number, b: number): number {
   a = Math.abs(a); b = Math.abs(b);
   if (a === Infinity || b === Infinity) return Infinity;
   const m = a > b ? a : b;
