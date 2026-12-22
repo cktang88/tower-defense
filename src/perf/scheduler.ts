@@ -13,6 +13,8 @@ import { perf } from './monitor';
 export type Mode = 'combat' | 'build' | 'menu' | 'loading';
 /** Milliseconds of deferred work per frame. */
 export const BUDGET: Record<Mode, number> = { combat: 2.5, build: 6, menu: 8, loading: 14 };
+/** The budget after a frame that took `gap` ms: a tenth of it when that is more. On a slow graphics card the processor mostly waits, and loading would otherwise take minutes. */
+export const budgetFor = (mode: Mode, gap: number): number => Math.max(BUDGET[mode], Math.min(200, gap * 0.1));
 
 /** Lower runs first. Jobs of equal priority take turns in the order they were added. */
 export const PRI = { now: 0, soon: 10, normal: 20, idle: 30 } as const;

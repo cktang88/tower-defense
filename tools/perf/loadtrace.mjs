@@ -23,7 +23,7 @@ if (arg('kbps')) await cdp.send('Network.emulateNetworkConditions', { offline: f
 await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
 await cdp.send('Profiler.start');
 t0 = Date.now();
-const mark = async (name) => { phases.push({ name, at: Date.now() - t0, heap: await page.evaluate(() => { const a = window.app, m = a?.engine?.renderer?.info?.memory; return m ? { geometries: m.geometries, textures: m.textures, heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6) } : null; }) }); };
+const mark = async (name) => { console.error(`${Math.round((Date.now() - t0) / 1000)} s  ${name}`); phases.push({ name, at: Date.now() - t0, heap: await page.evaluate(() => { const a = window.app, m = a?.engine?.renderer?.info?.memory; return m ? { geometries: m.geometries, textures: m.textures, heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6) } : null; }) }); };
 await page.addInitScript(() => { window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); });
 await cdp.send('Performance.enable');
 const shots = arg('shots'); let shooting = !!shots, n = 0;

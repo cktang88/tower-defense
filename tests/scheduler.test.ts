@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scheduler, PRI, runNow } from '../src/perf/scheduler';
+import { Scheduler, PRI, runNow, budgetFor } from '../src/perf/scheduler';
 import { PerfMonitor } from '../src/perf/monitor';
 
 const rig = () => { const c = { t: 0 }; const log: string[] = []; return { c, log, s: new Scheduler(() => c.t, (n) => log.push(n)) }; };
@@ -102,4 +102,11 @@ test('the monitor blames a stutter on its biggest own cost', () => {
   assert.deepEqual(m.worst!.parts, [['shader: orc', 40], ['outside the game code (browser, graphics card)', 15], ['render', 5]]);
   m.skip(); c.t += 5000; m.frameStart(); m.frameEnd();
   assert.equal(m.hitches.length, 1);
+});
+
+test('the budget grows with slow frames but never past a tenth of one', () => {
+  assert.equal(budgetFor('combat', 16), 2.5);
+  assert.equal(budgetFor('combat', 60), 6);
+  assert.equal(budgetFor('build', -1e9), 6);
+  assert.equal(budgetFor('combat', 90000), 200);
 });

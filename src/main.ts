@@ -47,7 +47,7 @@ import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
 import { ENEMY_INDEX } from './sim/enemies';
-import { jobs, type Mode } from './perf/scheduler';
+import { jobs, budgetFor, type Mode } from './perf/scheduler';
 import { perf } from './perf/monitor';
 import { mountPerf } from './perf/readout';
 import { mountRows } from './perf/rows';
@@ -553,6 +553,7 @@ export class App {
 
   /** per frame: live panel, marker, follow camera and portrait aim */
   private settled = false;
+  private lastFrame = 1e9;
   private inspectSerial = 0;
   updateInspector(dt: number) {
     const I = this.inspector, st = this.ui.state, ph = this.game.run?.phase;
@@ -743,10 +744,11 @@ export class App {
   mode(): Mode { return this.ui.state.screen !== 'game' ? 'menu' : this.game.run.phase === 'wave' && !this.game.paused ? 'combat' : 'build'; }
 
   frame(ms: number) {
-    if (this.busy) { perf.skip(); return; } // the loading screen is up (load/loader.ts runs the jobs)
+    if (this.busy) { perf.skip(); this.lastFrame = ms; return; } // the loading screen is up (load/loader.ts runs the jobs)
     perf.frameStart();
     planAhead(this);
-    jobs.frame(this.mode());
+    jobs.frame(this.mode(), budgetFor(this.mode(), ms - this.lastFrame));
+    this.lastFrame = ms;
     try { this.drawFrame(ms); } finally { perf.frameEnd(); }
   }
 
