@@ -764,7 +764,8 @@ class App {
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
     this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
-    if (running) perf.time('sim', () => g.update(dt));
+    if (running) perf.time('sim', () => g.frame(dt));
+    g.blend.begin(w, g.clock.alpha); // from here to blend.end() everything reads the battlefield as it is drawn, between two sim steps
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
     if (st.screen === 'menu') {
@@ -860,6 +861,7 @@ class App {
     this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     perf.time('render', () => this.engine.render());
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
+    g.blend.end();
     if (++this.frames === 3) { window.__ready = true; this.loading.remove(); perf.reset(); if (!flags.fast) this.warmCloseUps(); }
   }
 }

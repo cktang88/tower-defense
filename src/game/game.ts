@@ -1,6 +1,7 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe, KEYSTONE_DRY_WAVES } from '../sim/cores';
+import { Blend, StepClock, STEP } from './clock';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
 import { World } from '../sim/world';
@@ -678,16 +679,43 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ tick
+  /** run `realDt` seconds of battle at once (tools, tests, fast-forward); the game itself draws with frame() */
   update(realDt: number) {
-    if (!this.run || this.paused) return;
-    const r = this.run;
-    if (r.phase !== 'wave' && r.phase !== 'build') return;
+    if (!this.live()) return;
     let dt = Math.min(realDt, 0.05) * this.speed;
     if (this.hitStop > 0) { this.hitStop -= realDt; dt *= 0.12; } // a heavy beat when a boss falls
     // sub-step at high speed for stable physics
     const steps = Math.ceil(dt / (1 / 30));
+    this.runSteps(steps, dt / steps);
+    this.uiTick(realDt);
+  }
+
+  /** fixed steps and what is drawn between them (clock.ts) */
+  readonly clock = new StepClock();
+  readonly blend = new Blend();
+  /** one drawn frame: as many fixed sim steps as it owes, so results never depend on the frame rate or the game speed */
+  frame(realDt: number) {
+    this.blend.end(); // only if the last frame failed half way
+    if (!this.live()) return;
+    const slow = this.hitStop > 0 ? 0.12 : 1;
+    if (this.hitStop > 0) this.hitStop -= realDt;
+    const steps = this.clock.owe(realDt, this.speed * slow);
+    for (let s = 0; s < steps && this.live(); s++) {
+      if (s === steps - 1) this.blend.before(this.world);
+      const t0 = performance.now();
+      this.runSteps(1, STEP);
+      this.clock.took(performance.now() - t0);
+    }
+    this.uiTick(realDt);
+  }
+
+  private live(): boolean { return !!this.run && !this.paused && (this.run.phase === 'wave' || this.run.phase === 'build'); }
+
+  /** `steps` sim ticks of `step` seconds, then what the run makes of them */
+  private runSteps(steps: number, step: number) {
+    const r = this.run, dt = steps * step;
     const killsBefore = this.world.stats.kills;
-    for (let s = 0; s < steps; s++) this.world.tick(dt / steps);
+    for (let s = 0; s < steps; s++) this.world.tick(step);
     const kills = this.world.stats.kills - killsBefore;
     while (this.world.announcements.length) { const text = this.world.announcements.shift()!; const c = classifyAnnouncement(text); this.toast(text, c.kind, c.tier, c.key); }
     while (this.world.coreDrops.length) {
@@ -705,6 +733,10 @@ export class Game {
         this.emit();
       }
     }
+  }
+
+  /** the panels refresh five times a second */
+  private uiTick(realDt: number) {
     this.uiClock += realDt;
     if (this.uiClock > 0.2) { this.uiClock = 0; this.emit(); }
   }
