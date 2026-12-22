@@ -45,7 +45,7 @@ export const SHATTER_CD = 22, HOLD_CD = 30, HOLD_TIME = 6;
 export const HOLD_RADIUS = 5.5;
 export const HERO_SPEED = 8.5;
 /** small enemies that stop for him at once; the rest squeeze past */
-export const GRIP = 12;
+export const GRIP = 8;
 /** how far his arms block a road (big enemies stop for him anywhere on it) */
 export const ARMS = 3.4;
 export const PUNCH = 4.5;
@@ -55,8 +55,8 @@ export const SLAM_REACH = 12;
 export const KIN = 16;
 
 export const HERO_SPAWN = { x: FORTRESS.x, z: FORTRESS.z + FORTRESS.r + 6 };
-export const heroDamage = (wave: number) => 70 * Math.pow(1.12, Math.max(0, wave - 1));
-export const heroMaxHp = (wave: number) => Math.round(900 * Math.pow(1.09, Math.max(0, wave - 1)));
+export const heroDamage = (wave: number) => 26 * Math.pow(1.12, Math.max(0, wave - 1));
+export const heroMaxHp = (wave: number) => Math.round(420 * Math.pow(1.09, Math.max(0, wave - 1)));
 
 export function newHero(): Hero {
   const { x, z } = HERO_SPAWN;

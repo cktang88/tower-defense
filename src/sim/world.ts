@@ -1012,7 +1012,7 @@ export class World implements HordeView {
     const h = this.hero;
     if (h.respawn > 0 || h.cdShatter > 0) return false;
     h.cdShatter = SHATTER_CD; h.slamAnim = 1; h.slamCd = 1.3;
-    const el = h.element, dmg = heroDamage(this.waveNo) * 3;
+    const el = h.element, dmg = heroDamage(this.waveNo) * 8;
     this.events.push({ t: 'quake', x: h.x, y: h.y, z: h.z, radius: SLAM_REACH });
     this.events.push({ t: 'land', x: h.x, y: h.y, z: h.z, heavy: true });
     if (el !== 'arcane') this.events.push({ t: 'nova', x: h.x, y: h.y + 0.3, z: h.z, radius: SLAM_REACH, element: el });
@@ -1102,7 +1102,8 @@ export class World implements HordeView {
     for (const t of this.towers) { const d = (t.x - h.x) ** 2 + (t.z - h.z) ** 2; if (d < kd && !t.wrecked) { kd = d; el = t.recipe.element; } }
     h.element = el;
     if (h.chase < 0 || h.engaged || h.hold > 0) return;
-    let who = -1, left = 34;
+    const free = h.px === HERO_SPAWN.x && h.pz === HERO_SPAWN.z; // never sent anywhere: he walks out to meet them
+    let who = -1, left = free ? 90 : 34;
     for (let i = 0; i < this.eCount; i++) {
       if (!this.eAlive[i] || this.ePath[i] < 0 || this.eAir[i]) continue;
       const l = this.map.paths[this.ePath[i]].length - this.eS[i];
@@ -1110,7 +1111,7 @@ export class World implements HordeView {
     }
     if (who < 0) { h.chase = 0; this.golemGo(h.px, h.pz); return; }
     const k = this.ePath[who], p = this.map.paths[k], s0 = this.eS[who];
-    if (!h.walking && this.standX === h.x && this.standZ === h.z && this.stand[k]?.on && this.stand[k].s > s0) return; // it is coming to him
+    if (!h.walking && !(free && h.z === h.pz) && this.standX === h.x && this.standZ === h.z && this.stand[k]?.on && this.stand[k].s > s0) return; // it is coming to him
     const v = Math.max(0.5, this.eSpeed[who]);
     for (let s = s0 + 3; s < p.length - 2; s += 2) {
       pathPoint(p, s, P);
@@ -1153,7 +1154,7 @@ export class World implements HordeView {
     if (h.y <= CHASM_FLOOR + 10) h.hp = -1e9; // the bridge under him fell
     h.engaged = this.gripN + this.gripBig;
     if (this.gripPain > 0) h.hp -= this.gripPain * dt * (h.hold > 0 ? 0.3 : 1);
-    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.04 * dt);
+    else h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.025 * dt);
     if (h.hp <= 0) {
       h.hp = 0; h.respawn = 16; h.hold = 0; h.walking = false;
       this.events.push({ t: 'explode', x: h.x, y: h.y + 1, z: h.z, element: 'fire', radius: 4 });
