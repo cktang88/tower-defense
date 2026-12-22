@@ -6,7 +6,8 @@
 // surroundings (0.4 = the same), a: height, or for `earth` the brightness of the road's stones
 // Tiles go through a small scratch target, so one shader writes both and nothing holds up a frame for long.
 import * as THREE from 'three/webgpu';
-import { attribute, dot, float, outputStruct, select, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import type { Cover } from './cover';
+import { attribute, dot, float, fract, outputStruct, select, sin, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import type { Hub } from './layout';
@@ -22,7 +23,7 @@ export const paintOnly: { at: { x: number; z: number; half: number; size: number
 export interface BakeJob {
   geo: THREE.BufferGeometry; style: BiomeStyle; seed: number; hubs: Hub[];
   /** where each ground belongs (cover.ts); none for the far mountains */
-  cover?: THREE.Texture;
+  cover?: Cover;
   grain: Grain;
   /** the middle of the square that is painted */
   x?: number; z?: number;
@@ -154,7 +155,10 @@ export function bakeGrain(engine: Engine, biome: string): Grain {
     return t.texture;
   };
   const top = SS.top ?? SS.ground, g = form(top[0]), e = form(SS.dirt[0]), k = form(SS.rock[0]);
-  const turf = draw(vec4(g.xy, fine(top[0]), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
+  // a snow crust glitters: single grains, each on its own square of 2 cm (the tile is 3.2 m)
+  const sq: N = at.mul(160), id: N = fract(sin(dot(sq.floor(), vec2(127.1, 311.7))).mul(43758.5453)), off: N = sq.fract().sub(0.5);
+  const spark: N = SS.top ? smoothstep(0.975, 0.985, id).mul(smoothstep(0.08, 0.2, dot(off, off)).oneMinus()).mul(0.6) : float(0);
+  const turf = draw(vec4(g.xy, fine(top[0]).add(spark), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
   const rock = draw(vec4(k.xy, light(SS.rock[0], 0).div(mean(SS.rock[0])).mul(0.4), k.z));
   quad.geometry.dispose();
   return { turf, earth, rock, dispose() { for (const t of made) t.dispose(); } };

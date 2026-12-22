@@ -162,7 +162,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   const props = yield* propsJob(L, map, S, [...bridges.lanterns, ...decks.lanterns], shadows, Math.max(0, LAMPS - portals.lights.length), cover);
   cover.done();
   objects.push(...props.objects);
-  disposers.push(() => { props.dispose(); cover.tex.dispose(); });
+  disposers.push(() => { props.dispose(); cover.dispose(); });
   updaters.push((dt, t) => { props.update(dt, t); props.see(engine.camera); });
   clearers.push((x, z, r) => props.clearArea(x, z, r));
 
@@ -177,7 +177,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
       const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, burst: bake };
       const grain = bakeGrain(engine, S.id), only = paintOnly.at;
       disposers.push(() => { for (const b of baked) b.dispose(); grain.dispose(); });
-      baked.push(yield* bakeGround(engine, { ...common, grain, cover: cover.tex, geo: tGeo, half: MAP_HALF, size: 4096 * k, ...only }));
+      baked.push(yield* bakeGround(engine, { ...common, grain, cover, geo: tGeo, half: MAP_HALF, size: 4096 * k, ...only }));
       baked.push(yield* bakeGround(engine, { ...common, grain, geo: skirtGeo, half: SKIRT_HALF, size: only ? 512 : 2048 * k }));
       tMat = buildBakedMaterial(S, baked[0], only?.half ?? MAP_HALF, only?.x, only?.z); sMat = buildBakedMaterial(S, baked[1], SKIRT_HALF);
       props.growOn(baked[0], only?.half ?? MAP_HALF, only?.x, only?.z);
@@ -186,7 +186,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
       tMat = sMat = null;
     }
   }
-  tMat ??= buildTerrainMaterial(S, map.seed, L.hubs, cover.tex); sMat ??= tMat;
+  tMat ??= buildTerrainMaterial(S, map.seed, L.hubs, cover); sMat ??= tMat;
   const terrain = new THREE.Mesh(tGeo, tMat);
   terrain.renderOrder = 50; // after everything that stands on it, so the ground they hide costs nothing
   terrain.name = 'terrain';

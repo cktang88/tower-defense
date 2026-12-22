@@ -7,15 +7,22 @@ import { GRID, CELL, MAP_HALF, FORTRESS, type MapData } from '../../sim/map';
 import { clamp, fbm, smoothstep } from '../../sim/rng';
 import type { Layout } from './layout';
 
-export const COVER_N = 512;
+export const COVER_N = 512, SHADE_N = 1024;
+/** how much sun the land beyond the map gets */
+export const CLOUDED = 0.4;
 export const WORN = 0, STONES = 1, LUSH = 2, LITTER = 3;
 
 export class Cover {
   readonly data = new Uint8Array(COVER_N * COVER_N * 4);
   readonly tex: THREE.DataTexture;
+  /** 20 cm a dot, painted into the ground so that it costs the frame nothing. r: how much what stands there keeps the sky off it. g: sun between the clouds (sunAt) */
+  readonly shadeData = new Uint8Array(SHADE_N * SHADE_N * 2);
+  readonly shade: THREE.DataTexture;
   constructor() {
     const t = this.tex = new THREE.DataTexture(this.data, COVER_N, COVER_N, THREE.RGBAFormat);
     t.magFilter = t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+    const s = this.shade = new THREE.DataTexture(this.shadeData, SHADE_N, SHADE_N, THREE.RGFormat);
+    s.magFilter = s.minFilter = THREE.LinearFilter; s.colorSpace = THREE.NoColorSpace; s.needsUpdate = true;
   }
   /** 0..1 at a place in the world */
   at(x: number, z: number, kind: number): number {
@@ -39,7 +46,22 @@ export class Cover {
       this.stamp(ax + (bx - ax) * t + ux * off, az + (bz - az) * t + uz * off, 1.05, WORN, 0.95 - 0.25 * t, 0.2);
     }
   }
-  done(): void { this.tex.needsUpdate = true; }
+  /** the ground is dark where something stands on it, and less so up to `r` metres away */
+  dim(x: number, z: number, r: number, amount: number): void {
+    const S = SHADE_N / (MAP_HALF * 2), cx = (x + MAP_HALF) * S - 0.5, cz = (z + MAP_HALF) * S - 0.5, R = r * S, D = this.shadeData;
+    for (let j = Math.max(0, Math.ceil(cz - R)); j <= Math.min(SHADE_N - 1, cz + R); j++) for (let i = Math.max(0, Math.ceil(cx - R)); i <= Math.min(SHADE_N - 1, cx + R); i++) {
+      const d = ((i - cx) ** 2 + (j - cz) ** 2) / (R * R); if (d >= 1) continue;
+      const v = 255 * amount * (1 - d) * (1 - d), o = (j * SHADE_N + i) * 2;
+      if (v > D[o]) D[o] = v;
+    }
+  }
+  /** 0 in the shadow of a cloud, 1 in the sun */
+  sunAt(x: number, z: number): number {
+    const S = SHADE_N / (MAP_HALF * 2), i = clamp(Math.floor((x + MAP_HALF) * S), 0, SHADE_N - 1), j = clamp(Math.floor((z + MAP_HALF) * S), 0, SHADE_N - 1);
+    return this.shadeData[(j * SHADE_N + i) * 2 + 1] / 255;
+  }
+  done(): void { this.tex.needsUpdate = this.shade.needsUpdate = true; }
+  dispose(): void { this.tex.dispose(); this.shade.dispose(); }
 }
 
 /** what follows from the land alone; propsJob adds what stands on it */
@@ -81,6 +103,19 @@ export function* coverJob(L: Layout, map: MapData): Generator<void, Cover> {
       D[o + STONES] = 255 * clamp(grid(foot, x, z) * 1.25, 0, 1);
       D[o + LUSH] = 255 * smoothstep(0.1, 1.3, cav);
     }
+  }
+  // The sun breaks through the clouds in broad clearings, mostly over the roads and the fort, where the play is; the land beyond
+  // the map lies at CLOUDED throughout, so nothing shows where the two meet. Worked out on the coarse grid: it is soft anyway
+  const sun = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const x = i * CELL - MAP_HALF, z = j * CELL - MAP_HALF, home = Math.hypot(x - FORTRESS.x, z - FORTRESS.z) - FORTRESS.r;
+    const open = fbm(x * 0.021, z * 0.021, map.seed + 97, 3) + 0.17 * Math.exp(-((L.roadDist[j * G + i] / 13) ** 2)) + 0.2 * Math.exp(-((Math.max(0, home) / 16) ** 2));
+    const rim = smoothstep(MAP_HALF - 2, MAP_HALF - 16, Math.max(Math.abs(x), Math.abs(z)));
+    sun[j * G + i] = CLOUDED + (smoothstep(0.44, 0.62, open) - CLOUDED) * rim;
+  }
+  for (let j = 0; j < SHADE_N; j++) {
+    if (j % 64 === 63) yield;
+    for (let i = 0; i < SHADE_N; i++) c.shadeData[(j * SHADE_N + i) * 2 + 1] = 255 * grid(sun, (i + 0.5) * MAP_HALF * 2 / SHADE_N - MAP_HALF, (j + 0.5) * MAP_HALF * 2 / SHADE_N - MAP_HALF);
   }
   return c;
 }

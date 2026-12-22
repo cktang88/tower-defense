@@ -11,6 +11,7 @@ import { fbm, smoothstep as sstep, clamp as cl } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout, Hub } from './layout';
 import type { BiomeStyle } from './biomes';
+import { CLOUDED, type Cover } from './cover';
 import { nz, col, envTime, ss, type N } from './tsl';
 import type { BakedGround } from './terrainBake';
 import { GRADES } from '../post/grade';
@@ -175,7 +176,7 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
 /** roads whose stones are darker than what else is built there, so foes clear 3:1 on them: slate with grey trodden snow between, and basalt */
 const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; roadDark: number; roadEdge: number }>> = {
   frost: { cobble: 0x3c414a, road: 0x68717d, roadDark: 0x414852, roadEdge: 0x6d7580 },
-  inferno: { cobble: 0x383432, road: 0x3d342d, roadDark: 0x2a2522, roadEdge: 0x8a7050 },
+  inferno: { cobble: 0x453f3b, road: 0x493e36, roadDark: 0x352e2a, roadEdge: 0x8a7050 },
 };
 
 /** the scans each biome's ground is made of */
@@ -248,7 +249,7 @@ function paving(p: N, R: N, tone: N, gapCol: N, wobble: N, pix: N): { c: N; ston
  * where it is lower than the stones: first in the gaps, then in the ruts and over sunken slabs, and over all of them toward the
  * sides, where grass comes in. t: slope (world space)
  */
-function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean): { c: N; h: N; t: N } {
+function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean, rain: boolean): { c: N; h: N; t: N } {
   const q: N = nz(xz, 11.5, 0.25).toVar(), edge: N = q.y, id: N = q.z, id2: N = fract(id.mul(7.31).add(0.17)), id3: N = fract(id.mul(23.7).add(0.61));
   const rut: N = exp(abs(roadD.sub(1.15)).div(0.36).pow(2).negate()).toVar(), side: N = ss(1.75, 3.15, roadD.add(id.sub(0.5).mul(1.0))).toVar();
   const muddy: N = nz(xz, 47, 1.3).x.mul(0.6).add(nz(xz, 12, 0.4).x.mul(0.4)).sub(0.5);
@@ -262,6 +263,8 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
   const wants: N = ss(2.5, 3.5, roadD.add(muddy.mul(1.2))).mul(0.85).max(ss(0.75, 0.2, roadD).mul(ss(-0.08, 0.12, muddy)).mul(0.5)); // between the ruts too, where the road is little used
   c = mix(c, turf.turf.mul(0.85), hblend(wants, earth.h, turf.turfH, 0.14).mul(mud));
   const h: N = max(top, level).toVar();
+  // rain stands in the lowest mud, dark at its rim and with some sky in it
+  if (rain) { const pool: N = ss(0.0, 0.16, level.sub(top)).mul(ss(0.5, 0.36, earth.h)).mul(ss(0.5, 0.6, nz(xz, 15, 2.2).x)).toVar(); c = mix(c.mul(pool.mul(-0.45).add(1)), col(0x566068), ss(0.45, 0.8, pool).mul(0.75)); }
   const t: N = paint ? vec3(dFdx(h).div(dFdx(xz.x)), 0, dFdy(h).div(dFdy(xz.y))).mul(-0.16).clamp(-0.6, 0.6).mul(mud.mul(-0.5).add(1)) : vec3(0);
   return { c, h, t };
 }
@@ -271,7 +274,7 @@ const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
  * What the ground is made of, worked out from scratch: some sixty texture reads. `camDist` stands in for the distance to the
  * camera when the ground is baked (terrainBake.ts). Everything is world-space so there are no UV seams anywhere.
  */
-export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDist: N, cover?: THREE.Texture, paint = false): GroundNodes {
+export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDist: N, cover?: Cover, paint = false): GroundNodes {
   const m = {} as Record<'colorNode' | 'roughnessNode', N>;
   const S = style;
   const P: N = positionWorld;
@@ -365,9 +368,11 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   rock = rock.mul(ss(0.0, 0.35, cracks).mul(0.15).add(0.85)).mul(DK);
   // lighter top lip of each ledge
   rock = rock.mul(ss(0.5, 0.75, lf).mul(ss(1.0, 0.8, lf)).mul(cliff).mul(0.1).add(1));
+  // moss in the hollows of the stone, wherever it is not too steep to hold water
+  if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(tK.h.mul(0.7).add(0.75)), ss(0.1, 0.3, nz(xz, 9, 1.4).x.sub(0.4).add(ss(0.62, 0.9, nrm.y).mul(0.3)).sub(tK.h.mul(0.45))).mul(0.8));
   const band: N = tint;
   // depth darkening into the gorge
-  rock = rock.mul(mix(float(1), float(S.lava ? 0.62 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
+  rock = rock.mul(mix(float(1), float(S.lava ? 0.85 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
 
   let albedo: N = mix(ground, rock, rockAmt);
   // non-lava gorges: everything darkens with depth so the walls recede into the abyss
@@ -379,7 +384,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // crisp edge (~0.5 m ramp, small wobble) that lines up with post's kerb line at roadMask 0.5 (3.4 m)
   const rEdge: N = ss(3.4, 2.9, roadD.add(edgeNoise.mul(0.3))).max(roadMask.mul(ss(2.0, 3.2, roadD).oneMinus()));
   const pix: N = length(fwidth(xz)); // metres per pixel
-  const road = oldRoad(PAVED[S.id] ?? S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint);
+  const road = oldRoad(PAVED[S.id] ?? S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows');
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.4)).mul(DD);
   const roadW: N = hblend(rEdge, meadowN.h, road.h, 0.12).mul(float(1).sub(rockAmt.mul(0.85)));
   if (!(S.snow > 0)) albedo = mix(albedo, road.c, roadW);
@@ -405,15 +410,18 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // than it (tussocks, stones, ledges) looks out. Drifts run across the wind
   const wind: N = vec2(xz.x.mul(0.8).add(xz.y.mul(0.6)), xz.y.mul(0.8).sub(xz.x.mul(0.6)).mul(0.34)), drift: N = S.snow > 0 ? nz(wind, 13).x.mul(0.7).add(nz(wind, 4.1, 0.3).x.mul(0.3)) : float(0);
   const depth: N = nz(xz, 41, 0.8).x.sub(0.5).mul(1.4).add(0.6).add(drift.sub(0.5).mul(0.5)).add(cav.clamp(-1.5, 1.5).mul(0.2)).add(dot(nrm.xz, vec2(0.8, 0.6)).mul(0.7)).sub(slope.mul(1.5)).add(snowLine.mul(0.55));
-  const lies: N = S.snow > 0 ? ss(-0.05, 0.08, depth.sub(mix(meadowN.h, tK.h, rockAmt).mul(0.55))).mul(ss(0.42, 0.7, nrm.y)) : float(0);
+  // where it thins out it still lies between the tussocks and stones, so a bare place has no hard border
+  const under: N = mix(meadowN.h, tK.h, rockAmt), over: N = depth.sub(under.mul(0.55));
+  const lies: N = S.snow > 0 ? ss(-0.05, 0.12, over).max(ss(-0.75, 0.0, over).mul(ss(0.72, 0.3, under)).mul(0.8)).mul(ss(0.42, 0.7, nrm.y)) : float(0);
   const snowAmt: N = (S.snow > 0 ? lies.mul(float(1).sub(rEdge.mul(0.8))) : peakFlat.mul(snowLine).mul(S.peakSnow))
     .mul(ss(-6, 0, P.y)).mul(float(1).sub(court.mul(0.5))).clamp(0, 1);
   let snowCol: N = col(S.snowColor).mul(DS).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
   if (S.snow > 0) {
     snowCol = snowCol.mul(mix(vec3(0.87, 0.93, 1.0), vec3(1.03, 1.02, 1), ss(0.3, 0.7, drift.sub(ss(0.2, 1.2, cav).mul(0.25)))));
+    snowCol = snowCol.mul(mix(vec3(0.74, 0.85, 1.0), vec3(1), ss(0.0, 0.4, over))); // thin snow is bluer: its edge is a small slope away from the sun
     // meltwater frozen in the hollows: dark blue, with white cracks, swept bare here and there
-    const crack: N = nz(xz, 31, 0.6).y, ice: N = ss(0.2, 0.6, cav).mul(ss(0.9, 0.97, nrm.y)).mul(ss(0.42, 0.56, nz(xz, 23, 2.1).x)).mul(ss(4.2, 5.4, roadD));
-    snowCol = mix(snowCol, mix(col(0x5d86a3), col(0xb4cbdc), ss(0.06, 0.0, crack).mul(0.8).add(det.mul(0.25))), ice);
+    const ice: N = ss(0.2, 0.6, cav).mul(ss(0.9, 0.97, nrm.y)).mul(ss(0.42, 0.56, nz(xz, 23, 2.1).x)).mul(ss(4.2, 5.4, roadD));
+    snowCol = mix(snowCol, frozen(xz, det), ice);
   }
   albedo = mix(albedo, snowCol, snowAmt);
   const swept: N = S.snow > 0 ? ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35))).mul(float(1).sub(rockAmt.mul(0.85))) : float(0);
@@ -446,6 +454,9 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   albedo = albedo.mul(mix(float(1), float(0.55), wetAmt));
   const ao: N = clamp(float(1).sub(cav.mul(0.16)), 0.42, 1.12);
   albedo = albedo.mul(ao);
+  // contact shading by what stands here, and the light between the clouds
+  const sky: N = cover ? texture(cover.shade, xz.div(MAP_HALF * 2).add(0.5)) : vec4(0, CLOUDED, 0, 0);
+  albedo = albedo.mul(mix(vec3(1), vec3(0.4, 0.42, 0.48), sky.x)).mul(mix(vec3(...S.clouded), vec3(...S.sunny), sky.y));
 
   m.colorNode = albedo;
   m.roughnessNode = mix(mix(float(0.92), float(0.86), rockAmt), float(0.6), wetAmt.mul(0.7).mul(float(1).sub(rockAmt))).sub(snowAmt.mul(0.04)).sub(rEdge.mul(0.05));
@@ -495,6 +506,17 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   return { color: frameRoad(m.colorNode, roadMask.max(plaza), roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut, bare: S.snow > 0 ? float(1).sub(snowAmt) : dirtMask.clamp(0, 1) };
 }
 
+/**
+ * Frozen water: dark and clear, with cracks that are sharp in the middle and milky round it, the same cracks once more, fainter and
+ * to the side, as if deeper down, and rafts of trapped bubbles. (What makes ice look deep: gokayfem/glsl-studies, "Spruce ice lake", MIT)
+ */
+function frozen(xz: N, drift: N): N {
+  const far = (d: N, w: number): N => exp(d.div(-w)), a: N = nz(xz, 31, 0.6).y, b: N = nz(xz, 12.5, 1.9).y, deep: N = nz(xz.add(vec2(0.42, 0.3)), 31, 0.6).y;
+  const cracks: N = far(a, 0.018).mul(0.75).add(far(a, 0.12).mul(0.22)).add(far(b, 0.03).mul(0.3)).add(far(deep, 0.06).mul(0.2)).min(1);
+  const bubbles: N = ss(0.5, 0.75, nz(xz, 3.4, 0.9).y).mul(ss(0.52, 0.66, nz(xz, 19, 2.6).x)).mul(0.22);
+  return mix(mix(col(0x2c5468), col(0x5b93ab), drift.mul(0.7).add(0.1)), col(0xc6dbe6), cracks.add(bubbles).min(1));
+}
+
 /** Photoshop's overlay: a fine pattern breaks up the edge of a mask and leaves its 0 and its 1 alone (Andersson, Frostbite 2007) */
 const overlay = (m: N, by: N): N => select(m.lessThan(0.5), m.mul(by).mul(2), float(1).sub(float(1).sub(m).mul(float(1).sub(by)).mul(2))).clamp(0, 1);
 
@@ -502,14 +524,14 @@ const overlay = (m: N, by: N): N => select(m.lessThan(0.5), m.mul(by).mul(2), fl
  * Grassland. Where each ground lies comes from `cover` (cover.ts); the scans' own height decides, blade by blade and stone by
  * stone, which one shows in between.
  */
-function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, macro2: N, cover: THREE.Texture | undefined, paint: boolean, flat: N): { color: N; bare: N; t: N; h: N; turf: N; turfH: N } {
+function meadowGround(S: BiomeStyle, SS: GroundSet, xz: N, cav: N, macro: N, macro2: N, cover: Cover | undefined, paint: boolean, flat: N): { color: N; bare: N; t: N; h: N; turf: N; turfH: N } {
   // a scan's pattern over the palette's colour: mostly its light and dark, a third of its own hues
   const rel = (sf: Surf, c: N, k: number): N => { const m = MEAN[sf.id], l: N = dot(c, LUMA).div(m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722); return mix(vec3(1), mix(vec3(l), c.div(vec3(m[0], m[1], m[2])), 0.35), flat.mul(k)); };
   const sG = surf(...SS.ground), sD = surf(...SS.dirt), full = !!cover && paint; // drawn live, stones and litter are made of the earth's scan (see above)
   const sS = full ? surf(...SS.stones!) : sD, sL = full ? surf(...SS.litter!) : sD;
   const g = hexTile(sG, xz, 1), tuft = hexTile({ ...sG, size: sG.size * 4.5 }, xz, 2), d = hexTile(sD, xz, 3), st = full ? hexTile(sS, xz, 4) : d, l = full ? hexTile(sL, xz, 5) : d;
   const inside: N = ss(100, 97, max(abs(xz.x), abs(xz.y)));
-  const cv: N = (cover ? texture(cover, xz.add(vec2(nz(xz, 9.3, 2.2).x, nz(xz, 9.3, 0.6).x).sub(0.5).mul(5)).add(vec2(nz(xz, 2.9, 1.2).x, nz(xz, 2.9, 2.9).x).sub(0.5).mul(1.6)).div(MAP_HALF * 2).add(0.5)) as N : vec4(0, 0, 0, 0)).mul(inside);
+  const cv: N = (cover ? texture(cover.tex, xz.add(vec2(nz(xz, 9.3, 2.2).x, nz(xz, 9.3, 0.6).x).sub(0.5).mul(5)).add(vec2(nz(xz, 2.9, 1.2).x, nz(xz, 2.9, 2.9).x).sub(0.5).mul(1.6)).div(MAP_HALF * 2).add(0.5)) as N : vec4(0, 0, 0, 0)).mul(inside);
   const rough: N = nz(xz, 6.1, 0.9).x.mul(0.6).add(nz(xz, 2.2, 1.7).x.mul(0.4)).sub(0.5).mul(1.9).add(0.5).clamp(0.08, 0.92);
   // what grows: greener and darker where water gathers, straw-coloured on the crests, one slow drift over the whole land
   const gh: N = g.h.mul(0.45).add(tuft.h.mul(0.55));
@@ -545,7 +567,7 @@ function roadLine(mask: N, biome: BiomeStyle['id']): N {
 }
 
 /** The ground worked out anew for every pixel of every frame: what is shown when it cannot be baked, and ?terrain=full. */
-export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = [], cover?: THREE.Texture): THREE.MeshStandardNodeMaterial {
+export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = [], cover?: Cover): THREE.MeshStandardNodeMaterial {
   if (health.plainGround) return plainTerrainMaterial(style);
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = 'terrain';

@@ -39,21 +39,21 @@ const base: GradeStyle = {
   shadow: 0x1c2a24, lift: 0.018, gamma: 1.0, gain: [1.02, 1.0, 0.97], contrast: 0.18,
   bgSat: 0.8, bgGain: 0.93, actorSat: 1.1, actorGain: 1.08,
   roadLift: 0.14, roadShoulder: 0.3, roadLine: 0.55, roadLineColor: 0x15110c,
-  hazeNear: 85, hazeFar: 320, haze: 0.4, ao: 0.85,
+  hazeNear: 150, hazeFar: 420, haze: 0.35, ao: 0.85,
 };
 
 export const GRADES: Record<BiomeId, GradeStyle> = {
   // a dark road between pale worn stones: no lift (it would eat the foes' contrast), and a light kerb line
-  barrows: { ...base, bgGain: 0.89, actorGain: 1.2, roadLift: 0, roadLine: 0.25, roadLineColor: 0x8d8470 },
+  barrows: { ...base, bgSat: 1, bgGain: 0.9, lift: 0.028, actorGain: 1.15, roadLift: 0, roadLine: 0.08, roadLineColor: 0x8d8470 },
   frost: {
-    ...base, shadow: 0x22304a, gain: [0.98, 1.0, 1.03], bgSat: 0.78, bgGain: 0.88,
-    // pale snow: the kerb is the main cue, the interior lift is smaller (snow is already bright)
-    roadLift: 0, roadShoulder: 0.22, roadLine: 0.5, roadLineColor: 0x1a2030,
+    ...base, shadow: 0x22304a, gain: [0.99, 1.0, 1.02], bgSat: 0.95, bgGain: 0.95,
+    // dark slate between banks of snow needs no drawn line
+    roadLift: 0, roadShoulder: 0.22, roadLine: 0, roadLineColor: 0x1a2030,
   },
   inferno: {
-    ...base, gain: [1.0, 1.0, 1.0], bgSat: 0.9, bgGain: 0.95,
+    ...base, gain: [1.0, 1.0, 1.0], bgSat: 0.96, bgGain: 1,
     // as in the Barrows: a dark road between pale worn stones
-    roadLift: 0, roadLine: 0.3, roadLineColor: 0xb09470,
+    roadLift: 0, roadLine: 0.08, roadLineColor: 0xb09470,
   },
 };
 

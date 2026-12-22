@@ -22,6 +22,9 @@ export interface BiomeStyle {
   backColor: number; // weak counter light (no shadow)
   backIntensity: number;
   exposure: number;
+  /** what the ground's and the trees' colours are multiplied by under a cloud, and in the sun between them (linear) */
+  clouded: [number, number, number];
+  sunny: [number, number, number];
   // fog
   fogColor: number;
   fogDensity: number;
@@ -77,18 +80,19 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     id: 'barrows',
     skyZenith: 0x3d5a7a, skyHorizon: 0xf0b779, skyGround: 0x40382c,
     cloudColor: 0xffd9a8, cloudShadow: 0x6b5d68, cloudCover: 0.55,
-    sunAzimuth: -2.75, sunElevation: 0.88, sunDisk: 0xfff0c8,
-    sunColor: 0xffcf8a, sunIntensity: 3.35,
-    hemiSky: 0x9cb2d6, hemiGround: 0x64563e, hemiIntensity: 1.8, // the sky fills the shade: cliffs and foes there keep their shape
+    sunAzimuth: -2.75, sunElevation: 0.66, sunDisk: 0xfff0c8, // low enough for long shadows
+    sunColor: 0xffd598, sunIntensity: 6.6,
+    hemiSky: 0x90b8ff, hemiGround: 0x84704a, hemiIntensity: 2.8, // the sky fills the shade: cliffs and foes there keep their shape
     backColor: 0x6a88c0, backIntensity: 0.35,
-    exposure: 1.0,
-    fogColor: 0x9a9488, fogDensity: 0.0024,
+    exposure: 1.1,
+    clouded: [0.64, 0.74, 0.92], sunny: [1.22, 1.12, 0.94],
+    fogColor: 0x8ea2c0, fogDensity: 0.0016,
     mistColor: 0xa6aeb0, mistDensity: 0.05,
     grassA: 0x47582c, grassB: 0x5c6535, grassDry: 0x6a643f, moss: 0x374c28,
     dirt: 0x625646, dirtDark: 0x3d352b,
-    rock: 0x7c766a, rockDark: 0x57524b, rockWarm: 0x806f57,
+    rock: 0x70695c, rockDark: 0x4e4942, rockWarm: 0x73634c,
     // dark, damp slate: foes clear 3:1 on it in their own colours (tools/lightrender/road-tone.mts)
-    road: 0x463f37, roadDark: 0x2a2724, cobble: 0x53524e, roadEdge: 0x857b69,
+    road: 0x463f37, roadDark: 0x2a2724, cobble: 0x4d4b47, roadEdge: 0x857b69,
     snow: 0, snowColor: 0xc8d0da, peakSnow: 0.9, ash: 0, ashColor: 0x3a3634, lavaCracks: 0,
     abyssA: 0x140c2c, abyssB: 0x4a3a80, abyssIntensity: 0.6, farShadow: 0x2c2e38, lava: false, wallGlow: 0x3a3070,
     particle: 0xb49cff,
@@ -100,12 +104,13 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     id: 'frost',
     skyZenith: 0x5a6f8c, skyHorizon: 0xd6dde6, skyGround: 0x7a8494,
     cloudColor: 0xe8ecf2, cloudShadow: 0x8090a8, cloudCover: 0.85,
-    sunAzimuth: -2.6, sunElevation: 0.66, sunDisk: 0xfff4e0,
-    sunColor: 0xfff0dc, sunIntensity: 2.5,
-    hemiSky: 0x9ab4e0, hemiGround: 0x3a4250, hemiIntensity: 0.77,
+    sunAzimuth: -2.6, sunElevation: 0.58, sunDisk: 0xfff4e0,
+    sunColor: 0xffe2b8, sunIntensity: 4.4,
+    hemiSky: 0x9cc0ff, hemiGround: 0x6a7488, hemiIntensity: 1.7,
     backColor: 0x8aa0d0, backIntensity: 0.3,
-    exposure: 0.92,
-    fogColor: 0xa4b2c4, fogDensity: 0.0030,
+    exposure: 1.25,
+    clouded: [0.7, 0.81, 0.97], sunny: [1.06, 1.02, 0.97],
+    fogColor: 0xa8bcd8, fogDensity: 0.0020,
     mistColor: 0xc8d6e6, mistDensity: 0.05,
     grassA: 0x5a584b, grassB: 0x6b6758, grassDry: 0x7a7464, moss: 0x4b4f40,
     dirt: 0x5a5048, dirtDark: 0x38343a,
@@ -123,12 +128,13 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     // a sunlit volcanic canyon: clear warm sky, pale sandstone, a dark road, golden lava. Never night, never blood red.
     skyZenith: 0x4f86b8, skyHorizon: 0xffd9a0, skyGround: 0x8a6a4c,
     cloudColor: 0xfff0d8, cloudShadow: 0xb89a90, cloudCover: 0.4,
-    sunAzimuth: -2.7, sunElevation: 0.9, sunDisk: 0xfff2d0,
-    sunColor: 0xffe2b4, sunIntensity: 4.5,
-    hemiSky: 0x9cbce0, hemiGround: 0x6a5240, hemiIntensity: 1.25,
+    sunAzimuth: -2.7, sunElevation: 0.7, sunDisk: 0xfff2d0,
+    sunColor: 0xffdda8, sunIntensity: 5.2,
+    hemiSky: 0xa4c8ff, hemiGround: 0x8a6e50, hemiIntensity: 1.8,
     backColor: 0x7aa0d8, backIntensity: 0.35,
-    exposure: 1.0,
-    fogColor: 0xd8b894, fogDensity: 0.0022,
+    exposure: 1.2,
+    clouded: [0.78, 0.82, 0.92], sunny: [1.08, 1.04, 0.98],
+    fogColor: 0xd2c0ac, fogDensity: 0.0016,
     mistColor: 0xe0c4a0, mistDensity: 0.03,
     grassA: 0xa08562, grassB: 0xb0966f, grassDry: 0xc0a780, moss: 0x8c8048,
     dirt: 0xb08c62, dirtDark: 0x806248,

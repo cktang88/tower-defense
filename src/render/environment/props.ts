@@ -42,7 +42,7 @@ export interface PropsResult {
 
 /** the ground under what stands on it: how far (metres, at size 1), which kind, how much of it */
 const GROUND_UNDER: [RegExp, number, number, number][] = [
-  [/^(pines|oaks|dead-pines|dead-trees|charred-trees)/, 4.2, LITTER, 0.72], [/^bushes/, 1.8, LITTER, 0.55], [/^(boulders|rock-clusters)/, 2.2, STONES, 0.6],
+  [/^(pines|oaks|dead-pines|dead-trees|bleached-trees)/, 4.2, LITTER, 0.72], [/^bushes/, 1.8, LITTER, 0.55], [/^(boulders|rock-clusters)/, 2.2, STONES, 0.6],
   [/^braziers/, 2.2, WORN, 0.95], [/^ruin-walls/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
 ];
 
@@ -106,8 +106,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   mats.push(matStone, matWood, matFoliage);
   // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
   const matObsidian = propMaterial(S, { instanced: true, rough: 0.55, coverage: 0.5, emberCracks: true, scan: { id: 'Rock023', size: 3.4, contrast: 0.95 } }); // smooth and shiny they looked like plastic cones
-  const matCharred = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.6, instanced: true, rough: 0.9, emberCracks: true });
-  mats.push(matObsidian, matCharred);
+  mats.push(matObsidian);
 
   const occupied: { x: number; z: number; r: number }[] = [];
   const free = (x: number, z: number, r: number) => {
@@ -155,7 +154,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const mesh: Scattered = name === 'grass' ? roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length) : new ScatterMesh(geo, mat, list.length);
     mesh.name = name;
     // every one a little lighter or darker (by its own number, so it keeps its shade when others are culled)
-    if (mesh instanceof ScatterMesh) (mesh.tints.array as Float32Array).set(new Float32Array(list.length * 3).map((_, i) => { const h = Math.sin((Math.floor(i / 3) + 13.7) * 12.9898) * 43758.5453; return 0.87 + 0.25 * (h - Math.floor(h)); }));
+    if (mesh instanceof ScatterMesh) list.forEach((p, i) => {
+      const h = Math.sin((i + 13.7) * 12.9898) * 43758.5453, k = 0.87 + 0.25 * (h - Math.floor(h)), sun = cover.sunAt(p.x, p.z);
+      for (let c = 0; c < 3; c++) mesh.tints.array[i * 3 + c] = k * (S.clouded[c] + (S.sunny[c] - S.clouded[c]) * sun); // and as sunny as the ground it stands on
+    });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     list.forEach((p, i) => {
       e.set(p.tilt ?? 0, p.ry, (p.tilt ?? 0) * 0.6, 'YXZ');
@@ -172,6 +174,17 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // what stands here changes the ground round it
     const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
     if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
+    if (name !== 'grass') {
+      // where its lowest metre touches the ground, on a grid of 40 cm: small round things and long walls alike
+      const P = geo.getAttribute('position'), foot = new Map<string, [number, number]>();
+      for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.9) foot.set(`${Math.round(P.getX(i) / 0.4)},${Math.round(P.getZ(i) / 0.4)}`, [P.getX(i), P.getZ(i)]);
+      const feet = [...foot.values()], crown = /^(pines|oaks)/.test(name) ? 3.4 : /^bushes/.test(name) ? 1.9 : 0;
+      for (const p of list) {
+        const c = Math.cos(p.ry) * p.s, d = Math.sin(p.ry) * p.s;
+        for (const [x, z] of feet) cover.dim(p.x + x * c + z * d, p.z - x * d + z * c, 0.75 + 0.35 * p.s, 0.75);
+        if (crown) cover.dim(p.x, p.z, crown * p.s, 0.4); // the crown keeps some sky off as well
+      }
+    }
     return mesh;
   };
 
@@ -340,7 +353,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, yield* pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
     yield;
-    addFamily('charred-trees', G.deadTreeGeo(S, seed + 12, true), matCharred, yield* pickN(140, 14000, treeAccept(8), 2.2));
+    addFamily('bleached-trees', G.deadTreeGeo(S, seed + 12, true), matWood, yield* pickN(140, 14000, treeAccept(8), 2.2));
     yield;
     addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, yield* pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
     yield;

@@ -3,7 +3,7 @@
 import { Lamp, LampField, useLampField } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
+  sin,  float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
 } from 'three/tsl';
 import { haze } from '../haze';
 import { SHADOW_ONLY } from '../far';
@@ -70,7 +70,7 @@ function rigFor(engine: Engine): LightRig {
   // height fog anchored at terrain level: thick below the board (valleys, gorge), thinning upward,
   // ramped in with distance so the near play area stays clear while far ground gains aerial depth
   const hgt: N = clamp(exp(py.add(0.5).mul(-0.16)), 0, 1);
-  // readability: no low mist over the playfield itself (post adds aerial perspective from 85 m); valley mist
+  // readability: no low mist over the playfield itself (post adds aerial perspective further off, grade.ts); valley mist
   // only pools beyond the board edge, in the skirt valleys
   const edgeOut: N = max(abs(positionWorld.x), abs(positionWorld.z)).sub(MAP_HALF);
   const ground: N = hgt.mul(ss(40, 170, dist)).mul(0.6).mul(ss(-8, 18, edgeOut));
@@ -85,7 +85,9 @@ function rigFor(engine: Engine): LightRig {
   // a pale mist band hanging at about half the gorge depth (non-lava biomes: the band is 0 over lava): gives the chasm a
   // readable middle layer instead of a flat void
   {
-    const bandAmt: N = exp(py.add(11).div(3.2).pow(2).negate()).mul(U.band);
+    // it rises and falls along the walls and fades slowly both ways, or it would draw a line round the gorge at one height
+    const lift: N = sin(positionWorld.x.mul(0.13)).mul(1.6).add(sin(positionWorld.x.mul(0.047).add(positionWorld.z.mul(0.08))).mul(2.2));
+    const bandAmt: N = exp(py.add(13).add(lift).div(7).pow(2).negate()).mul(U.band);
     const bandCol: N = mix(U.mist.mul(0.55), U.abyssA.mul(2.5), 0.35);
     fcol = mix(fcol, bandCol, bandAmt.div(total.add(bandAmt).add(1e-4)));
     total = float(1).sub(float(1).sub(total).mul(float(1).sub(bandAmt)));
@@ -232,7 +234,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     rig.lamps.backDir.value.set(-sunDir.x * 100, 60, -sunDir.z * 100).normalize();
     const U = rig.fog;
     U.fog.value.setHex(S.fogColor); U.mist.value.setHex(S.mistColor); U.abyssA.value.setHex(S.abyssA); U.abyssB.value.setHex(S.abyssB); U.far.value.setHex(S.farShadow);
-    U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : 0.62; U.band.value = S.lava ? 0 : 0.42;
+    U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : 0.62; U.band.value = S.lava ? 0 : 0.27;
     U.abyssK.value = S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2;
     const f = engine.scene.fog as THREE.FogExp2; f.color.setHex(S.fogColor); f.density = S.fogDensity;
     engine.renderer.toneMappingExposure = S.exposure;

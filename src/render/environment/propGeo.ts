@@ -43,10 +43,10 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.Buffer
 }
 
 /** Gnarled dead tree (oak-like silhouette) with recursive bent branches. ~7 m. */
-export function deadTreeGeo(S: BiomeStyle, seed: number, charred = false): THREE.BufferGeometry {
+export function deadTreeGeo(S: BiomeStyle, seed: number, bleached = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const bark = charred ? hex(0x161210) : hex(S.id === 'frost' ? 0x5a524a : 0x4a3e34);
+  const bark = bleached ? hex(0xa08c74) : hex(S.id === 'frost' ? 0x5a524a : 0x4a3e34);
   gb.swayPerY = 1 / 16;
   const branch = (p: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
     const pts: THREE.Vector3[] = [p.clone()];
@@ -61,8 +61,7 @@ export function deadTreeGeo(S: BiomeStyle, seed: number, charred = false): THREE
       pts.push(cur);
       radii.push(rad * (1 - (i / n) * 0.7));
     }
-    gb.color = charred ? scaleRGB(bark, 0.8 + rnd() * 0.4) : scaleRGB(bark, 0.85 + rnd() * 0.3);
-    if (charred && depth === 0) gb.emissive = scaleRGB(hex(0xff3a08), 0.35);
+    gb.color = bleached ? scaleRGB(bark, 0.8 + rnd() * 0.4) : scaleRGB(bark, 0.85 + rnd() * 0.3);
     gb.tube(pts, radii, depth === 0 ? 7 : 5);
     gb.emissive = [0, 0, 0];
     if (depth < 3) {

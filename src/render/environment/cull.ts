@@ -15,7 +15,7 @@ export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (o
 
 /** beyond this distance to the ground the coarse shapes are used (metres) */
 const FAR = 88;
-const MARGIN = 9;
+const MARGIN = 11;
 
 interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean }
 
