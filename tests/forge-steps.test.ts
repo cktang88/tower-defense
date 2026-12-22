@@ -18,9 +18,20 @@ test('a new tower starts at the weapon, a pick moves on by itself, and there is 
   assert.match(F.forgeHTML(g, f), /data-act="forge-save"/, 'a weapon and an element are enough to build');
   F.forgeAct(g, f, 'pick', 'element:fire'); assert.equal(f.tab, 'mod');
   assert.deepEqual(primary(F.forgeHTML(g, f)), ['Skip to Bonus']);
-  F.forgeAct(g, f, 'forge-next', ''); F.forgeAct(g, f, 'forge-next', ''); assert.equal(f.tab, 'target');
+  F.forgeAct(g, f, 'forge-next', ''); assert.equal(f.tab, 'trigger', 'aim is not part of the walk'); assert.doesNotMatch(F.forgeHTML(g, f), /data-arg="target"/);
   assert.match(primary(F.forgeHTML(g, f))[0], /^Build it/);
-  F.forgeAct(g, f, 'forge-back', ''); assert.equal(f.tab, 'trigger');
+  F.forgeAct(g, f, 'forge-back', ''); assert.equal(f.tab, 'mod');
+});
+test('nothing names or praises the tower before it has an element', () => {
+  const g = game(), f = F.openForge(g, { kind: 'blueprint', index: 0 });
+  assert.doesNotMatch(F.forgeHTML(g, f), /fg-title|fg-calls|forge-random/); F.forgeAct(g, f, 'pick', 'delivery:bolt');
+  assert.doesNotMatch(F.forgeHTML(g, f), /fg-title/); F.forgeAct(g, f, 'pick', 'element:fire'); assert.match(F.forgeHTML(g, f), /fg-title/);
+});
+test('a bonus asks when first, and what only then; nothing that costs gold is called free', () => {
+  const g = game(), f = F.openForge(g, { kind: 'tower', id: g.placeTower({ ...g.run.blueprints[0], mods: [], when: 'none' }, ...spot(g))!.id });
+  g.run.unlocked.add('when:kill'); g.run.unlocked.add('what:nova'); f.tab = 'trigger';
+  assert.doesNotMatch(F.forgeHTML(g, f), /data-arg="what:/); assert.doesNotMatch(F.forgeHTML(g, f), /\bfree\b/);
+  F.forgeAct(g, f, 'pick', 'when:kill'); assert.match(F.forgeHTML(g, f), /data-arg="what:nova"/);
 });
 test('each step explains itself once', () => {
   const g = game(); g.meta.settings = { ...g.meta.settings, forgeSeen: '' } as any; let f = F.openForge(g, { kind: 'blueprint', index: 0 });

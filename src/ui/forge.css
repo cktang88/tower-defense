@@ -126,3 +126,6 @@
 .fg-pick .fg-cards:not(.c4, .aim, .all) .fg-card { min-height: 92px; } .fg-pick .fg-cards:not(.c4, .aim, .all) .art { width: 64px; height: 64px; } .fg-pick .fg-cards:not(.c4, .aim, .all) .art .tw { width: 64px; height: 64px; }
 .fg-find { margin-top: 5px; padding: 3px 9px; } .fg-find > span { width: 34px; height: 34px; } .fg-find > span .gi { width: 28px; height: 28px; } .fg-find > span .tw { width: 32px; height: 32px; }
 .fg-cards.all .fg-card { min-height: 68px; border-width: 10px; } .fg-cards.all .art { width: 58px; height: 58px; } .fg-cards.all .art .tw { width: 58px; height: 58px; } .fg-cards.aim .fg-card { min-height: 55px; }
+
+/* a new tower before its element: the picture, large, and the bars */
+.fg-plain { display: grid; place-items: center; height: 176px; margin-bottom: 10px; background: radial-gradient(60% 70% at 50% 60%, #6b3413, transparent); } .fg-plain .tw { width: 172px; height: 172px; background-image: url("/assets/ui/towers@2x.webp"); }

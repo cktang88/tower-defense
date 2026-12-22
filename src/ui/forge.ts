@@ -1,4 +1,4 @@
-// The Arcane Forge: a tower made step by step. Weapon, element, modifiers, bonus, aim: one plain question at a time, and a
+// The Arcane Forge: a tower made step by step. Weapon, element, modifiers, bonus: one plain question at a time, and a
 // pick moves on by itself. A tower that stands, or a click on a later step, skips the walk. The rules and prices are the
 // sim's (towerPrice, reforgePrice); this file draws the page and answers its clicks and keys. No DOM here: ui.ts puts it up.
 import type { Game } from '../game/game';
@@ -39,15 +39,16 @@ const STEP: Record<ForgeTab, { label: string; ask: string; first: string }> = {
   delivery: { label: 'Weapon', ask: 'How should it attack?', first: 'The weapon sets its range, its speed and how many enemies it hits.' },
   element: { label: 'Element', ask: 'What should it do to enemies?', first: 'Every hit burns, freezes, poisons or throws. Two elements on one road work together.' },
   mod: { label: 'Modifiers', ask: 'What makes it special?', first: 'Modifiers change the shot itself. You can leave slots empty and fill them later.' },
-  trigger: { label: 'Bonus', ask: 'What bonus happens?', first: 'Pick when it happens, then what happens. It is free each time.' },
+  trigger: { label: 'Bonus', ask: 'When should a bonus happen?', first: 'Costs gold once. After that it happens by itself and takes no mana.' },
   target: { label: 'Aim', ask: 'Who should it shoot first?', first: 'You can change this at any time from the tower itself.' },
 };
 const TABS = Object.keys(STEP) as ForgeTab[];
 
-/** the steps this tower has. A Prism bends other towers' shots and never fires, so it has no bonus and no aim */
-export function forgeSteps(g: Game, r: Recipe): ForgeTab[] {
+/** the steps this tower has. A Prism bends other towers' shots and never fires, so it has no bonus and no aim. The walk
+ *  leaves aim out: a new tower uses its weapon's own, and the tower panel changes it */
+export function forgeSteps(g: Game, r: Recipe, walk = false): ForgeTab[] {
   void g;
-  return r.delivery === 'prism' ? TABS.slice(0, 3) : TABS;
+  return r.delivery === 'prism' ? TABS.slice(0, 3) : walk ? TABS.slice(0, 4) : TABS;
 }
 const settings = (g: Game) => g.meta.settings as Game['meta']['settings'] & { /** the Forge opens on the overview, without the walk */ forgeFree?: boolean; /** steps already explained */ forgeSeen?: string };
 
@@ -97,7 +98,7 @@ export const unchanged = (g: Game, f: ForgeState): boolean => { const t = f.targ
 
 export function forgeHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x), stats = compile(r), slots = stats.slots, tower = f.target.kind === 'tower';
-  const steps = forgeSteps(g, r), tab: ForgeTab | 'all' = f.tab && (f.tab === 'all' || steps.includes(f.tab)) ? f.tab : steps[steps.length - 1];
+  const steps = forgeSteps(g, r, f.walk), tab: ForgeTab | 'all' = f.tab && (f.tab === 'all' || steps.includes(f.tab)) ? f.tab : steps[steps.length - 1];
   const at = tab === 'all' ? -1 : steps.indexOf(tab), reach = Math.max(at, f.walk ? f.reach ?? 0 : 9);
   const self = f.target.kind === 'tower' ? f.target.id : -1, cost = g.towerPrice(r, self), price = priceOf(g, f), el = r.element, aim = r.target ?? defaultTarget(r.delivery), payIdx = payloadIndices(r);
   const has = (cat: PartCat, id: string) => g.run.unlocked.has(partKey(cat, id));
@@ -147,7 +148,8 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   }
   if (tab === 'trigger') { // first when, then what
     const whens = own('when', ALL_WHEN).map((w) => card('when', w, r.when === w)), whats = own('what', ALL_WHAT).map((w) => card('what', w, r.what === w && r.when !== 'none'));
-    cards = `<div class="fg-scroll"><div class="fg-sub">When</div><div class="fg-cards c4">${whens.join('')}</div><div class="fg-sub">This happens, for free</div><div class="fg-cards c4 ${r.when === 'none' ? 'wait' : ''}">${whats.join('')}</div></div>${find('what', ALL_WHAT) || find('when', ALL_WHEN)}`;
+    const wide = whens.length > 3 || r.when !== 'none' ? 'c4' : '';
+    cards = `<div class="fg-scroll"><div class="fg-cards ${wide}">${whens.join('')}</div>${r.when === 'none' ? '' : `<div class="fg-sub">What should happen?</div><div class="fg-cards ${wide}">${whats.join('')}</div>`}</div>${r.when === 'none' ? find('when', ALL_WHEN) : find('what', ALL_WHAT)}`;
   }
   if (tab === 'target') cards = grid(ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"${num()}<span class="art f-golem tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${AIM_WORDS[m]}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</small></span></div>`; }).join(''), 'aim');
   if (tab === 'all') cards = grid(steps.map((t) => { const name = body[t]()[1], [c, id] = t === 'delivery' ? ['delivery', r.delivery] : t === 'element' ? ['element', r.element] : t === 'mod' ? ['mod', r.mods[0] ?? ''] : t === 'trigger' ? ['what', r.when === 'none' ? '' : r.what] : ['', ''];
@@ -163,7 +165,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const next = f.walk && at >= 0 && at < steps.length - 1 ? steps[at + 1] : null, same = unchanged(g, f), poor = g.world.gold < price;
   const empty = (tab === 'mod' && !r.mods.length) || (tab === 'trigger' && r.when === 'none');
   const verb = tower ? 'Rebuild it' : poor ? 'Save it' : 'Build it';
-  const save = (cls: string) => `<button class="btn ${cls}" data-act="forge-save" ${tower && poor ? 'disabled' : ''} title="${esc(g.copyLine(r))}">${same ? 'Done' : `${verb} ${coin(price)}`}</button>`;
+  const save = (cls: string) => `<button class="btn ${cls}" data-act="forge-save" ${tower && poor ? 'disabled' : ''} title="${esc(g.copyLine(r))}">${same ? 'Done' : `${verb} ${poor ? `<span class="cant">${icon('lock')}${coin(price)}</span>` : coin(price)}`}</button>`;
   const go = next ? `${at >= 1 ? save('') : ''}<button class="btn primary" data-act="forge-next">${empty ? `Skip to ${STEP[next].label}` : `Next: ${STEP[next].label}`}</button>` : save('primary');
   const back = f.walk ? at > 0 : tab !== 'all';
   return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button>
@@ -175,7 +177,8 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   </div>`;
 }
 
-/** the right side: what the tower does, three bars, and every number for those who want them */
+/** the right side: what the tower does, three bars, and every number for those who want them. Until a new tower has its
+ *  element there is only the picture and the bars: no name, tag or advice answers the question before it is asked */
 function outHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x);
   let key = f.preview ?? null, pr = previewRecipe(g, r, key);
@@ -206,6 +209,7 @@ function outHTML(g: Game, f: ForgeState): string {
       ${stat(beam ? 'Per second' : 'Per hit', 'hit', num)}${stat('Area', 'area', (v) => (v ? `${Math.round(v * 10) / 10} m` : 'Single'), 1, 'area')}${stat('Hit per shot', 'targets', num)}${stat('Critical', 'crit', (v) => `${Math.round(v * 100)}%`, 1, 'crit')}</div>
     <div class="fg-flow">${ex.flow.map((s, i) => `${i ? '<b class="fg-to">›</b>' : ''}<span class="fg-step ${s.kind}" ${s.kw ? `data-tip="kw:${s.kw}"` : ''}>${icon(s.icon)}${esc(s.label)}</span>`).join('')}</div>`;
   const most = f.nums ? 1 : calls[0]?.kind === 'hint' ? 1 : 2, more = calls.slice(most);
+  if (f.walk && (f.reach ?? 0) < 2) return `<div class="fg-plain">${towerPic(show)}</div>${bars}`;
   return `<div class="fg-title">${evo ? `<span data-tip="evo:${evo.id}"><b class="evo">${esc(evo.name)}</b> <small>+25% damage</small></span>` : esc(DELIVERIES[show.delivery].name)}${badge}</div>
     <div class="fg-tags"><span style="color:${ELC[show.element]}">${icon('e-' + show.element)} ${ELEMENT_WORD[show.element]}${show.element2 ? ` + ${ELEMENT_WORD[show.element2]}` : ''}</span>${S.statuses.map((k) => (KEYWORDS[k] ? `<span class="kw" data-tip="kw:${k}">${esc(KEYWORDS[k].name)}</span>` : '')).join('')}</div>
     <div class="fg-sentence">${glossed(ex.sentence)}</div>${recipeAirLine(show, compile, (k) => g.run.unlocked.has(k))}${bars}${all}
@@ -215,7 +219,7 @@ function outHTML(g: Game, f: ForgeState): string {
 
 /** what a click or key does inside the Forge; false when it is not the Forge's. Saving and closing stay with ui.ts */
 export function forgeAct(g: Game, f: ForgeState, act: string, arg: string): boolean {
-  const steps = () => forgeSteps(g, f.recipe), goTo = (t: ForgeTab | 'all') => { f.tab = t; f.preview = null; if (t !== 'all') f.reach = Math.max(f.reach ?? 0, steps().indexOf(t)); };
+  const steps = () => forgeSteps(g, f.recipe, f.walk), goTo = (t: ForgeTab | 'all') => { f.tab = t; f.preview = null; if (t !== 'all') f.reach = Math.max(f.reach ?? 0, steps().indexOf(t)); };
   const told = () => { const s = settings(g), t = f.tab; if (!f.walk || !t || t === 'all' || (s.forgeSeen ?? '').split(',').includes(t)) return; s.forgeSeen = [s.forgeSeen, t].filter(Boolean).join(','); saveMeta(g.meta); };
   const onward = () => { told(); if (!f.walk) { goTo('all'); return; } const s = steps(), i = s.indexOf(f.tab as ForgeTab); if (i < s.length - 1) goTo(s[i + 1]); };
   f.just = '';
