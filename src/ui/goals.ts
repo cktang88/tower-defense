@@ -126,9 +126,14 @@ export function goalsEarnedHTML(m: Meta, rc: Recap): string {
   const won = show.map((w, i) => { const g = GOAL_BY_ID[w.id], x = rewardInfo(w.reward);
     return `<div class="gm-won ${i ? '' : 'first'}" style="--i:${i}">${medal(g, w.level)}<b>${esc(g.name)}${isLadder(g) ? ` ${NUMERAL[w.level - 1]}` : ''}</b><small>${esc(goalText(g, w.level - 1))}</small><span class="gm-pay">${rewardPic(w.reward)}${esc(x.name)}</span></div>`; }).join('');
   const more = rest.length ? `<div class="gm-more">${rest.slice(0, 9).map((w) => `<span data-tip="goal:${w.id}">${medal(GOAL_BY_ID[w.id], w.level, 'sm')}</span>`).join('')}<small>${rest.length} more went up</small></div>` : '';
+  return `<div class="gm-end">${won ? `<h3>Goals reached</h3><div class="gm-podium">${won}</div>${more}` : ''}${p.waiting.length ? giftHTML(m) : ''}</div>`;
+}
+/** The other half for the end screen: the two goals nearest to their next level, bars filling from where they stood before the run. */
+export function goalsNextHTML(rc: Recap | null | undefined): string {
+  if (!rc?.next.length) return '';
   const next = rc.next.slice(0, 2).map((s) => { const g = s.goal, was = Math.min(s.f, (rc.before[g.id] ?? 0) / s.max);
     return `<div class="gm-next" data-tip="goal:${g.id}">${medal(g, s.level, 'sm')}<div><b>${esc(g.name)}${isLadder(g) ? ` ${NUMERAL[s.level]}` : ''}</b>${bar(s, was)}</div>${s.done ? '' : rewardPic(g.rewards[s.level])}</div>`; }).join('');
-  return `<div class="gm-end">${won ? `<h3>Goals reached</h3><div class="gm-podium">${won}</div>${more}` : ''}${p.waiting.length ? giftHTML(m) : ''}${next ? `<h3>Nearly there</h3><div class="gm-nexts">${next}</div>` : ''}</div>`;
+  return `<div class="gm-end"><h3>Nearly there</h3><div class="gm-nexts">${next}</div></div>`;
 }
 
 // ------------------------------------------------------------------------------------------------ during a run

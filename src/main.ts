@@ -34,6 +34,8 @@ import { saveMeta } from './game/run';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
+import { Looks } from './render/looks';
+import { prog } from './game/meta';
 import { EconomyRenderer } from './render/economy';
 import { CameraRig, TILT } from './render/camera';
 import { newerBuild, reloadTo } from './build';
@@ -93,6 +95,7 @@ export class App {
   aim!: AimRenderer;
   markers!: MarkerRenderer;
   fortress: ReturnType<typeof buildFortress> | null = null;
+  private looks = new Looks();
   rig!: CameraRig;
   sfx = new Sfx();
   mouse = new THREE.Vector2();
@@ -943,6 +946,7 @@ export class App {
     perf.time('world', () => this.env?.update(simDt, time));
     const setBridge = (this.env as unknown as { setBridgeState?: (i: number, broken: number, crack: number) => void } | null)?.setBridgeState;
     if (setBridge) for (let b = 0; b < w.bridgeDown.length; b++) setBridge.call(this.env, b, w.bridgeDown[b], 1 - w.bridgeHp[b] / w.bridgeMax[b]);
+    if (g.run.phase !== 'wave') this.looks.apply(prog(g.meta).worn, this.fortress?.group ?? null);
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
     this.updateInspector(dt);

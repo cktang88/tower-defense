@@ -83,7 +83,7 @@ export const BANNERS: Record<string, { name: string; cloth: string }> = {
 };
 /** the metal on every tower */
 export const FINISHES: Record<string, { name: string; metal: string }> = {
-  forged: { name: 'Forged Metal', metal: '' }, gilded: { name: 'Gilded Towers', metal: '#e8b23c' }, obsidian: { name: 'Obsidian Towers', metal: '#2a2438' },
+  forged: { name: 'Forged Metal', metal: '' }, gilded: { name: 'Gilded Towers', metal: '#e8b23c' }, obsidian: { name: 'Obsidian Towers', metal: '#4b3a86' },
   silver: { name: 'Silvered Towers', metal: '#c9d6e4' }, verdigris: { name: 'Verdigris Towers', metal: '#3f9a80' }, bloodsteel: { name: 'Bloodsteel Towers', metal: '#a8322a' },
   runesteel: { name: 'Runesteel Towers', metal: '#5b78d8' }, starmetal: { name: 'Starmetal Towers', metal: '#8fd0e8' },
 };

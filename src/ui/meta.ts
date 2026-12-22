@@ -146,7 +146,7 @@ export function recapHTML(g: Game): string {
   const ks = r.keystonesTaken ? ` · ${r.keystonesTaken} Keystone${r.keystonesTaken > 1 ? 's' : ''}` : '';
   return `<div class="mt-recap">
     <h3>The Foundry remembers</h3>
-    <div class="mt-sum">${icon('essence')} <b>+${rc.essence}</b> Essence${rc.heat ? ` (Heat ${rc.heat}: ×${(1 + HEAT_ESSENCE * rc.heat).toFixed(2)})` : ''} · ${esc(m?.name ?? '')}${ks} · Total ${icon('essence')} ${g.meta.essence}</div>
+    <div class="mt-sum">${icon('essence')} <b>+${rc.essence}</b> Essence${rc.heat ? ` (Danger ${rc.heat}: ×${(1 + HEAT_ESSENCE * rc.heat).toFixed(2)})` : ''} · ${esc(m?.name ?? '')}${ks} · Total ${icon('essence')} ${g.meta.essence}</div>
     ${goalsEarnedHTML(g.meta, rc)}${lore}</div>`;
 }
 

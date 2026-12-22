@@ -58,6 +58,7 @@ ui.state.screen = 'game';
 if (q.get('tab') && s === 'foundry') (await import('../../src/ui/meta')).metaState.foundryTab = q.get('tab') as 'goals';
 if (q.get('look')) (await import('../../src/ui/goals')).goalState.wardrobe = true;
 if (q.get('sel')) (await import('../../src/ui/goals')).goalState.sel = q.get('sel')!;
+if (q.get('done')) (await import('../../src/ui/goals')).goalState.finished = true;
 if (s === 'menu') ui.state.screen = 'menu';
 else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
 else {

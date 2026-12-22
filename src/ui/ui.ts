@@ -8,7 +8,7 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { goalPlaqueHTML } from './goals';
+import { goalPlaqueHTML, goalsNextHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
@@ -584,14 +584,14 @@ export class UI {
       <div class="endstats">
         <span>Biggest hit</span><span>${fmt(s.biggestHit)}</span>
         <span>Most alive at once</span><span>${s.maxOnScreen.toLocaleString()}</span>
-        <span>Flung into the abyss</span><span>${s.fellToDeath.toLocaleString()}</span>
+        <span>Thrown into the chasm</span><span>${s.fellToDeath.toLocaleString()}</span>
         <span>Shatters</span><span>${s.shatters.toLocaleString()}</span>
         <span>Trigger casts</span><span>${s.triggers.toLocaleString()}</span>
         <span>Combo kills</span><span>${s.combos.toLocaleString()}</span>
         <span>Bridges collapsed</span><span>${g.world.stats2.bridgesBroken}</span>
         <span>Relics</span><span>${r.relics.length}</span>
       </div>
-      ${this.analyticsHTML()}</div>
+      ${this.analyticsHTML()}${goalsNextHTML(r.recap)}</div>
       ${recapHTML(g)}</div>
       <div class="btnrow" style="justify-content:center">${win ? '<button class="btn primary" data-act="endless">Continue: Endless</button>' : ''}<button class="btn primary" data-act="newrun">New Run</button><button class="btn" data-act="retry">${icon('reroll')} Retry Seed</button><button class="btn" data-act="tomenu">Main Menu</button></div></div>`;
   }

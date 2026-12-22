@@ -31,6 +31,9 @@ export const uFill = uniform(1);
 /** Global structure time (seconds). Advanced by TowerRenderer.sync / fortress.update. */
 export const uTime = uniform(0).setGroup(renderGroup);
 
+/** The metal finish won with Goals (render/looks.ts): its colour, and 1 when one is worn. Towers only. */
+export const uFinish = uniform(new THREE.Vector4(0, 0, 0, 0));
+
 /** Per-object state read by the shared materials. Assign the same object to every mesh of a tower. */
 export interface StructState {
   heat: number; // 0..1
@@ -121,10 +124,14 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const tX = sX.yz.mul(2).sub(1), tY = sY.yz.mul(2).sub(1), tZ = sZ.yz.mul(2).sub(1);
   const pert = vec3(0, tX.y, tX.x).mul(wT.x).add(vec3(tY.x, 0, tY.y).mul(wT.y)).add(vec3(tZ.x, tZ.y, 0).mul(wT.z));
   m.normalNode = transformNormalToView(nl.add(pert.mul(dK.mul(0.85))).normalize());
-  const albedo = desat.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
+  // worn finish: the metal parts keep their light and dark, in the colour of the new metal
+  const vLum = desat.x.mul(0.3).add(desat.y.mul(0.55)).add(desat.z.mul(0.15));
+  const finK = uFinish.w.mul(smoothstep(0.3, 0.6, aMat.y)).mul(step(0.001, sOutline));
+  const metalled = mix(desat, uFinish.xyz.mul(vLum.mul(2).add(0.75).min(1.4)), finK.mul(0.9));
+  const albedo = metalled.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
   m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).sub(dLum.mul(0.25)).clamp(0.2, 1);
-  m.metalnessNode = aMat.y;
+  m.metalnessNode = aMat.y.mul(float(1).sub(finK.mul(0.45))); // a worn finish shows its own colour, not only the sky's
   // emissive: runes/crystals pulse softly; firing flashes; disabled sputters
   const pulse = float(0.82).add(sin(uTime.mul(2.4).add(p.y.mul(1.6)).add(sPhase)).mul(0.18));
   const sputter = max(0, sin(uTime.mul(23)).mul(sin(uTime.mul(7.3)))).mul(0.5).add(0.06);

@@ -63,7 +63,7 @@ const tabard = new THREE.MeshStandardMaterial({ color: 0x4a7ad0, roughness: 0.8 
 const leather = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.9 });
 const wood = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 0.9 });
 const gold = new THREE.MeshStandardMaterial({ color: 0xd8a84a, roughness: 0.35, metalness: 0.9, emissive: 0x3a2400 });
-const flagMat = new THREE.MeshStandardMaterial({ color: 0x4a7ad0, roughness: 0.75, side: THREE.DoubleSide });
+export const flagMat = new THREE.MeshStandardMaterial({ color: 0x4a7ad0, roughness: 0.75, side: THREE.DoubleSide });
 const hpBack = new THREE.MeshBasicMaterial({ color: 0x1a1010, depthTest: false, transparent: true, opacity: 0.8 });
 const hpFill = new THREE.MeshBasicMaterial({ color: 0x6ad05a, depthTest: false });
 
