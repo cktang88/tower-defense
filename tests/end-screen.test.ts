@@ -5,7 +5,9 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
 const { endHTML, unlockWords, whoGotThrough } = await import('../src/ui/end');
-const { prog } = await import('../src/game/meta');
+const { prog, recordRun, mapRecord, keepsakeInReach } = await import('../src/game/meta');
+const { goalState, handleGoalAct } = await import('../src/ui/goals');
+const { giftChoices, rewardKey } = await import('../src/game/goals');
 const { ENEMY_INDEX } = await import('../src/sim/enemies');
 const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -30,4 +32,33 @@ test('victory leads on: the next Danger when one is open, else a new run', () =>
 });
 test('what was won is counted in words', () => {
   assert.equal(unlockWords([{ kind: 'part', id: 'a' }, { kind: 'part', id: 'b' }, { kind: 'master', id: 'c' }] as any), '1 Master and 2 runes');
+});
+
+/** a lost run that reached `wave`, added to the lifetime of `g` */
+const lose = (g: any, wave: number, won = false, danger = 0) => recordRun(g.meta, { wave, win: won, danger, master: 'engineer', keystones: 0, laws: 0, tally: { ...g.tally(won, wave - 1), waves: wave - 1, kills: wave * 400, danger, layout: '2' } } as any, 10);
+test('the end says how the run compares with the best before it, and nothing after the first run', () => {
+  const g = new Game(); g.newRun(3); g.run.phase = 'defeat'; g.run.wave = 5; g.run.recap = lose(g, 5);
+  assert.doesNotMatch(text(endHTML(g, false)), /Your best(?! tower)/);
+  g.run.wave = 7; g.run.recap = lose(g, 7); assert.match(text(endHTML(g, false)), /wave reached Your best yet, was 5/);
+  g.run.wave = 6; g.run.recap = lose(g, 6); assert.match(text(endHTML(g, false)), /wave reached Your best: 7/);
+});
+test('a gift is chosen on the first page; a new Master can be taken into the next run from there', () => {
+  const g = new Game(); g.newRun(3); g.run.phase = 'defeat'; g.run.wave = 7; const p = prog(g.meta);
+  p.waiting = ['master:pyre', 'part:mod:vortex']; p.openings = 1; goalState.got = '';
+  assert.equal([...endHTML(g, false).matchAll(/data-act="gift"/g)].length, giftChoices(p).length);
+  assert.ok(handleGoalAct(g.meta, 'gift', rewardKey({ kind: 'master', id: 'pyre' })));
+  assert.match(endHTML(g, false), /data-act="master" data-arg="pyre"/); assert.doesNotMatch(endHTML(g, false), /data-act="gift"/);
+  p.master = 'pyre'; assert.match(text(endHTML(g, false)), /Plays your next run.*Try again .*Pyrewright/); goalState.got = '';
+});
+test('Essence that pays for a Keepsake says so', () => {
+  const g = new Game(); g.newRun(3); g.meta.essence = 49; assert.equal(keepsakeInReach(g.meta), undefined);
+  g.meta.essence = 55; assert.equal(keepsakeInReach(g.meta)?.id, 'scale');
+  prog(g.meta).keepsakes.push('scale'); assert.equal(keepsakeInReach(g.meta), undefined);
+});
+test('each battlefield keeps its own record; an older save knows only where the first act was held', () => {
+  const g = new Game(); g.newRun(3); assert.equal(mapRecord(g.meta, 2), '');
+  prog(g.meta).deeds.layouts = ['2', '4']; assert.equal(mapRecord(g.meta, 4), 'First act held');
+  lose(g, 9); lose(g, 6); assert.equal(mapRecord(g.meta, 2), 'Best: wave 9'); assert.equal(mapRecord(g.meta, 1), '');
+  lose(g, 21, true); assert.equal(mapRecord(g.meta, 2), 'Won'); lose(g, 21, true, 3); lose(g, 21, true, 1); assert.equal(mapRecord(g.meta, 2), 'Won at Danger 3');
+  const old = JSON.parse(JSON.stringify(g.meta)); delete old.prog.maps; assert.equal(mapRecord(old, 2), 'First act held');
 });

@@ -53,6 +53,9 @@ async function goalSave(kind: string) {
     prog(m);
   } else if (kind === 'danger') { const p = prog(m); m.wins = 1; p.rules.push('pacts'); // ?open=<step> ?pick=<step>
     p.deeds.danger = Number(q.get('open') ?? 1) - 1; p.danger = Number(q.get('pick') ?? 0);
+  } else if (kind === 'third') { // two short lost runs lie behind; with ?s=defeat this is the end of the third
+    const { recordRun } = await import('../../src/game/meta');
+    for (const wave of [5, 7]) { m.runs++; recordRun(m, { wave, win: false, danger: 0, master: 'engineer', keystones: 0, laws: 0, tally: { shatters: 0, refractions: 0, fell: 0, warlords: 0, keystones: 0, melee: 0, win: false, danger: 0, master: 'engineer', layout: '0', feats: [], waves: wave - 1, kills: wave * 420, gold: wave * 330, damage: wave * 6e4, champions: wave - 3, combos: wave * 9, streak: wave - 2 } } as never, wave * 5); m.essence += wave * 5; }
   } else if (kind === 'veteran') {
     const p = prog(m);
     m.evolutions = Array.from({ length: 10 }, (_, k) => `e${k}`); m.wins = 9; m.essence = 640; p.rules.push('pacts'); p.danger = 5;
@@ -113,7 +116,7 @@ else {
     Object.assign(window, { insp });
   }
   if (s === 'boss') { game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40); }
-  if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; r.wave = s === 'defeat' ? 13 : 21; r.essence = 214;
+  if (s === 'defeat' || s === 'victory') { w.lives = s === 'defeat' ? 0 : w.lives; r.phase = s; r.wave = s === 'defeat' ? 13 : 21; r.essence = 214; const third = q.get('save') === 'third';
     Object.assign(w.stats, { kills: 24821, damage: 8.4e6, biggestHit: 91240, maxOnScreen: 1180, fellToDeath: 742, shatters: 390, triggers: 5120, combos: 260, goldEarned: 18400 });
     ['fire', 'frost', 'lightning', 'arcane', 'poison'].forEach((e, i) => { w.stats.damageByElement[e as 'fire'] = [4, 1.9, 1.3, 0.8, 0.4][i] * 1e6; });
     w.towers.forEach((t, i) => { t.damageDealt = 3.1e6 / (i + 1); t.level = 9 - i; });
@@ -125,7 +128,10 @@ else {
     const { recordRun } = await import('../../src/game/meta');
     if (q.get('danger')) r.danger = Number(q.get('danger')); // the run's step
     const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);
-    r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', danger: r.danger, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
+    if (!third) r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', danger: r.danger, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
+    if (third) { r.wave = 8; r.essence = 41; Object.assign(w.stats, { kills: 3920, damage: 7.1e5, goldEarned: 3100 }); game.meta.runs++; game.meta.essence += 41;
+      if (q.get('got')) (await import('../../src/ui/goals')).goalState.got = q.get('got')!;
+      r.recap = recordRun(game.meta, { wave: 8, win: false, danger: 0, master: r.master, keystones: 1, laws: 0, tally: { ...t, waves: 7, kills: 3920, gold: 3100, damage: 7.1e5, champions: 6, keystones: 1, streak: 5, combos: 90 } } as never, 41); }
     if (q.get('most')) { const { GOALS } = await import('../../src/game/goals'); r.recap.gains = GOALS.map((x) => ({ id: x.id, level: 1, reward: x.rewards[0], tool: false })); } // every goal rises at once: no run can win more
   }
   if (s === 'report') { // a real wave, fought to its end: ?view=damage|value|blueprint  ?which=-1 the whole run  ?heat=1 the legend  ?phase=build

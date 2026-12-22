@@ -35,6 +35,8 @@ export interface MetaProg {
   lawsSworn: number;
   mastersPlayed: string[];
   best: { wave: number; shatters: number; gold: number; heatWave: number; kills: number; refractions: number };
+  /** each battlefield's own record: the last wave reached, and the highest Danger it was won at (-1: not won) */
+  maps: Record<string, { wave: number; won: number }>;
   /** Bestiary: lifetime kills per enemy type (ENEMY_TYPES index), kinds inspected, homelands visited (src/game/lore.ts) */
   bestiary: number[];
   inspected: number[];
@@ -71,7 +73,7 @@ export function prog(m: Meta): MetaProg {
   const base: MetaProg = {
     v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], parts: [], keystones: [], goals: [], lore: 0,
     seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0, refractions: 0 },
-    bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
+    maps: {}, bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
     deeds: blankDeeds(), levels: {}, waiting: [], openings: 0, fresh: [], rules: [], looks: [], worn: { title: '', banner: 'oxblood', finish: 'forged' }, unseen: [], open: null, found: [],
   };
   const mm = m as Meta & { prog?: MetaProg };
@@ -233,6 +235,8 @@ export interface Recap {
   danger: number;
   /** the step of Danger this run opened, or 0 */
   opened: number;
+  /** the best before this run, 0 when it was the first */
+  was: { wave: number; kills: number };
   /** goals that rose, best first */
   gains: Gain[];
   /** where every goal stood before the run, for bars that fill */
@@ -258,6 +262,8 @@ export function bankAbandoned(m: Meta, now: string) { const o = prog(m).open; if
 export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   const p = prog(m), t = s.tally;
   const open = dangerOpen(m), before = Object.fromEntries(GOALS.map((g) => [g.id, g.value(p.deeds, m)]));
+  const was = { wave: p.best.wave, kills: p.best.kills }, map = p.maps[t.layout];
+  p.maps[t.layout] = { wave: Math.max(map?.wave ?? 0, s.wave), won: Math.max(map?.won ?? -1, s.win ? s.danger : -1) };
   p.best.wave = Math.max(p.best.wave, s.wave);
   p.best.shatters = Math.max(p.best.shatters, t.shatters);
   p.best.gold = Math.max(p.best.gold, t.gold);
@@ -270,12 +276,21 @@ export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   let lore: Recap['lore'] = null;
   const cap = s.win ? LORE.length : LORE.length - 1;
   if (p.lore < cap) { lore = LORE[p.lore]; p.lore++; }
-  return { essence, danger: s.danger, opened: open && dangerOpen(m) > open ? dangerOpen(m) : 0, gains, before, lore, next: nextGoals(m, 3) };
+  return { essence, danger: s.danger, opened: open && dangerOpen(m) > open ? dangerOpen(m) : 0, was, gains, before, lore, next: nextGoals(m, 3) };
 }
 
 /** every goal and where it stands, nearest to its next level first */
 export function standings(m: Meta): Standing[] { const p = prog(m); return GOALS.map((g) => standing(g, m, p)).sort(nearest); }
 export const nextGoals = (m: Meta, n: number) => standings(m).filter((s) => !s.done).slice(0, n);
+
+/** what the player did on a battlefield so far, in a few words; empty for one not played yet */
+export function mapRecord(m: Meta, layout: number): string {
+  const p = prog(m), r = p.maps[layout];
+  if (!r) return p.deeds.layouts.includes(String(layout)) ? 'First act held' : ''; // saves from before the records know only that
+  return r.won > 0 ? `Won at Danger ${r.won}` : r.won === 0 ? 'Won' : `Best: wave ${r.wave}`;
+}
+/** the cheapest Keepsake the player does not own and can pay */
+export function keepsakeInReach(m: Meta): Keepsake | undefined { return KEEPSAKES.filter((k) => !prog(m).keepsakes.includes(k.id) && keepsakeAvailable(m, k.id) && k.cost <= m.essence).sort((a, b) => a.cost - b.cost)[0]; }
 
 // ------------------------------------------------------------------------------------------------ Foundry actions
 export function chooseMaster(m: Meta, id: string) { const p = prog(m); if (p.masters.includes(id)) p.master = id; }

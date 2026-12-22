@@ -23,10 +23,24 @@
 .rc-play .en-best { animation: en-stamp 0.5s 1s cubic-bezier(.2, 1.5, .4, 1) backwards; } .rc-play .en-rest .gm-rw { animation: en-stamp 0.35s calc(1.4s + var(--i) * 0.12s) cubic-bezier(.2, 1.5, .4, 1) backwards; } @keyframes en-stamp { from { opacity: 0; transform: scale(1.5); } }
 .en-bar { display: block; height: 10px; margin: 5px 0; background: #3a3128; border-radius: 3px; overflow: hidden; } .en-bar > i { display: block; height: 100%; background: linear-gradient(#ffd98a, #d98a24); }
 .en-go { margin-top: 16px; display: grid; justify-items: center; gap: 8px; } .en-go .btn.primary { min-width: 300px; min-height: 50px; font-size: 21px; } .en-go .btnrow { margin: 0; justify-content: center; gap: 8px; }
-.en-details { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; height: 516px; margin-top: 12px; text-align: left; } .en-details > div { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b99a62 #17120d; padding-right: 6px; }
+.en-details { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; height: 484px; margin-top: 12px; text-align: left; } .en-details > div { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b99a62 #17120d; padding-right: 6px; }
 .en-details h3 { margin: 10px 0 5px; font: 700 18px 'Cinzel'; color: #ffdc86; background: none; } .en-details > div > h3:first-child { margin-top: 0; } .en-details > div > .gm-end > h3:first-child { margin-top: 0; } .en-details p { margin: 5px 0; font-size: 16px; color: #efe5d3; }
 .en-row { display: grid; grid-template-columns: 46px 1fr 70px; gap: 10px; align-items: center; margin-bottom: 4px; font-size: 17px; } .en-row > b { text-align: right; color: #ffdc86; } .en-row small { font-size: 15px; color: #e0d2b8; } .en-row .art { width: 46px; height: 46px; } .en-row .en-bar { margin: 2px 0 0; }
 .en-strip { display: flex; gap: 2px; height: 16px; border-radius: 3px; overflow: hidden; } .en-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; margin-top: 6px; font-size: 16px; } .en-legend .gi { width: 22px; height: 22px; margin-right: 4px; vertical-align: -5px; }
 .en-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 26px; margin: 10px 0; font-size: 16px; } .en-facts span { display: flex; justify-content: space-between; } .en-facts b { color: #ffdc86; } .en-seed { font-size: 15px; color: #d9ccb4; }
 .en-details .gm-end { color: var(--txt); } .en-lore { margin-top: 12px; } .en-lore b { font: 700 16px 'Cinzel'; color: #ffdc86; }
 @media (prefers-reduced-motion: reduce) { .mt-end, .rc-play .en-best, .rc-play .en-rest .gm-rw { animation: none; } }
+/* a gift to open, the records, and what to do next */
+.en-cards:has(.en-gift) .en-tower { flex: 0 0 300px; } .en-gift { flex: 0 1 850px; padding: 8px 12px 10px; background: radial-gradient(90% 130% at 50% 0, #8a4a10, #33190a); box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffca62, 0 0 18px #ff9a2a66; }
+.en-gift > b { text-align: center; } .en-gift > div { display: flex; gap: 8px; margin-top: 6px; } .en-gift button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; text-align: left; font: 500 16px/1.15 'Alegreya Sans'; color: #fff3da; background: #0008; border: 0; box-shadow: inset 0 0 0 1px #c99a4a; cursor: inherit; }
+.en-gift button:hover, .en-gift button:focus-visible { background: #ffb84a3a; outline: 2px solid #ffe09a; } .en-gift button b { font-size: 18px; } .en-gift button > span:last-child { min-width: 0; } .en-gift button span > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.en-gift .gm-rw, .en-gift .gm-rw > .art { flex: none; width: 58px; height: 58px; } .en-gift .gm-rw .gi { width: 46px; height: 46px; } .en-gift .gm-rw .tw { width: 56px; height: 56px; }
+.en-got .btn { margin-top: 6px; } .en-card > div > .en-soon { color: #a8e08a; }
+.en-nums .en-rec, .en-nums .en-was { display: block; font-size: 16px; color: #d9ccb4; } .en-nums .en-rec { color: #a8e08a; font-weight: 700; }
+.en-buy { display: block; margin: 0 auto; padding: 4px 6px; font: 700 16px 'Alegreya Sans'; color: #8fd6ff; background: none; border: 0; text-decoration: underline; cursor: inherit; } .en-buy:hover, .en-buy:focus-visible { color: #fff; }
+.en-in > .gm-end { width: 816px; margin: 8px auto 0; text-align: left; } .en-in > .gm-end h3 { display: none; } .en-with { font-size: 16px; color: #e6d8bd; }
+.gm-next b > small { margin-left: 8px; font: 500 15px 'Alegreya Sans'; color: #ecdcb8; }
+.mt-end.lost:not(.more)::before { background: linear-gradient(#05050555, #050505b8 22%, #050505 58%); } /* the page stands higher than the painting's dark half when much was won */
+.mt-end.won:not(.more)::before { background: linear-gradient(transparent 12%, #0b0502cc 34%, #0b0502 60%); }
+.en-details .gm-next b > small { display: none; }
+.mt-end .btn.small { min-height: 38px; } .en-buy { min-height: 38px; margin-bottom: -10px; } .en-in { padding-bottom: 12px; } .en-go { gap: 6px; margin-top: 12px; }

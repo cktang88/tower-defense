@@ -18,7 +18,7 @@ const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 type Fold = '' | 'more' | 'feats' | 'done' | 'looks';
-export const goalState = { sel: '', fold: '' as Fold };
+export const goalState = { sel: '', fold: '' as Fold, /** the gift opened on this end screen */ got: '' };
 
 // ------------------------------------------------------------------------------------------------ pictures
 function goalPic(g: Goal): string {
@@ -132,7 +132,7 @@ export function goalsEarnedHTML(m: Meta, rc: Recap): string {
 export function goalsNextHTML(rc: Recap | null | undefined): string {
   if (!rc?.next.length) return '';
   const next = rc.next.slice(0, 2).map((s) => { const g = s.goal, was = Math.min(s.f, (rc.before[g.id] ?? 0) / s.max);
-    return `<div class="gm-next" data-tip="goal:${g.id}">${medal(g, s.level, 'sm')}<div><b>${esc(g.name)}${isLadder(g) ? ` ${NUMERAL[s.level]}` : ''}</b>${bar(s, was)}</div>${s.done ? '' : rewardPic(g.rewards[s.level])}</div>`; }).join('');
+    return `<div class="gm-next" data-tip="goal:${g.id}">${medal(g, s.level, 'sm')}<div><b>${esc(g.name)}${isLadder(g) ? ` ${NUMERAL[s.level]}` : ''}<small>${esc(goalText(g, s.level))}</small></b>${bar(s, was)}</div>${s.done ? '' : rewardPic(g.rewards[s.level])}</div>`; }).join('');
   return `<div class="gm-end"><h3>Nearly there</h3><div class="gm-nexts">${next}</div></div>`;
 }
 
@@ -168,7 +168,7 @@ export function handleGoalAct(m: Meta, act: string, arg: string): boolean {
     case 'goal': goalState.sel = arg; return true;
     case 'goalfold': goalState.fold = goalState.fold === arg ? '' : arg as Fold; return true;
     case 'wear': wear(m, arg); return true;
-    case 'gift': openGift(m, arg); return true;
+    case 'gift': if (openGift(m, arg)) goalState.got = arg; return true;
   }
   return false;
 }

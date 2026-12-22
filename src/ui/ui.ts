@@ -9,9 +9,9 @@ import { type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { goalPlaqueHTML } from './goals';
+import { goalPlaqueHTML, goalState } from './goals';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
+import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState } from './meta';
 import { BEGIN, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
@@ -568,7 +568,8 @@ export class UI {
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
       case 'enddetails': this.endDetails = !this.endDetails; break;
       case 'nextdanger': chooseDanger(g.meta, g.run.danger + 1); saveMeta(g.meta); st.screen = 'maps'; break;
-      case 'retry': st.screen = 'game'; this.onStart?.({ seed: g.run.seed, daily: g.run.daily ?? undefined, layout: g.run.daily ? undefined : g.run.layout }); break;
+      case 'retry': st.screen = 'game'; this.onStart?.(g.run.daily ? { seed: g.run.seed, daily: g.run.daily } : { layout: g.run.layout }); break; // the same battlefield, but a new horde and new cards
+      case 'keepsakes': metaState.foundryTab = 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'danger': chooseDanger(g.meta, Number(arg)); saveMeta(g.meta); break;
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;
@@ -665,7 +666,7 @@ export class UI {
   levelBegun() {
     // nothing of the last battle stays on the screen, and its undo must not pay out in this one
     Object.assign(runeState, { slot: null, satchel: false, undo: null });
-    this.more = this.endDetails = this.stone = false; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
+    this.more = this.endDetails = this.stone = false; goalState.got = ''; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
     const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); }
   }
   toggleMenu(open = !this.menu) {
