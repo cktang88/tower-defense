@@ -1,0 +1,222 @@
+// Ground that burns, freezes, poisons, crackles or pulls. However many patches lie on top of each other, the ground looks as if
+// there were one: each spot is drawn by exactly one of them, as strongly as the strongest there, with a pattern that belongs to
+// the world and an edge that runs round all of them together. The land shows through; what stands on it stays brighter than it.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, If, Loop, abs, attribute, cameraPosition, exp, float, floor, fract, int, length, log, max, mix, normalize, positionLocal, pow, sin, textureLoad, ivec2, vertexIndex, instanceIndex,
+  uniform, uniformArray, varying, vec3, vec4, atan, renderGroup } from 'three/tsl';
+import { fnoise, noise } from './noise';
+import { LOOK } from './palette';
+import { seen } from './view';
+import { ss, capHDR, addGain } from './tslutil';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export const GROUND = { BURN: 0, ICE: 1, STATIC: 2, GRAVITY: 3, VENOM: 4, ARCANE: 5, GOLD: 6 } as const;
+const KINDS = 7;
+/** patches drawn at once, and overlaps told to the shader */
+const GRID = 7; // corners along a side: a patch lies on the land like a cloth
+export const MAX_PATCHES = 128, MAX_NEAR = 640, NEAR_EACH = 24;
+
+export interface Patch {
+  kind: number; x: number; y: number; z: number; r: number;
+  /** how strong, 0..1 */
+  env: number;
+  /** it does harm: its edge is drawn. A mark left by a blast has none */
+  hurts: boolean;
+  /** wholly under others, so not drawn */
+  under: boolean;
+  /** place in the draw order: of two that share a spot the lower one draws it */
+  slot: number;
+  near: Patch[];
+  /** the land under it: heights above y on a grid, taken for this radius */
+  land?: Float32Array; landR?: number;
+}
+
+/** where a patch is probed: the rim first, that is where most stick out */
+const RING: [number, number][] = [];
+for (const [n, r] of [[18, 0.99], [12, 0.72], [6, 0.36], [1, 0]]) for (let i = 0; i < n; i++) RING.push([Math.cos((i * 6.2832) / n) * r, Math.sin((i * 6.2832) / n) * r]);
+
+const holds = (p: Patch, x: number, z: number): boolean => (x - p.x) ** 2 + (z - p.z) ** 2 <= p.r * p.r;
+
+/** Leaves out what lies wholly under others, and tells the rest whom they overlap. Pure; tests/patches.test.ts */
+export function mergePatches(all: Patch[]): Patch[] {
+  const kept: Patch[] = [];
+  for (let kind = 0; kind < KINDS; kind++) {
+    const mine = all.filter((p) => p.kind === kind).sort((a, b) => a.r - b.r);
+    for (const p of mine) { p.under = false; p.near = []; }
+    for (const p of mine) {
+      const over = mine.filter((q) => q !== p && !q.under && q.env >= p.env - 0.02 && (q.hurts || !p.hurts) && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (q.r + p.r) ** 2);
+      p.under = over.length > 0 && RING.every(([a, b]) => over.some((q) => holds(q, p.x + a * p.r, p.z + b * p.r)));
+    }
+    for (let i = mine.length - 1; i >= 0; i--) if (!mine[i].under) kept.push(mine[i]); // the large ones first
+  }
+  if (kept.length > MAX_PATCHES) { kept.sort((a, b) => Number(b.hurts) - Number(a.hurts) || b.r * b.env - a.r * a.env); kept.length = MAX_PATCHES; }
+  kept.forEach((p, i) => { p.slot = i; });
+  const depth = (p: Patch, q: Patch): number => p.r + q.r - Math.hypot(p.x - q.x, p.z - q.z);
+  for (const p of kept) {
+    p.near = kept.filter((q) => q !== p && q.kind === p.kind && depth(p, q) > 0);
+    if (p.near.length > NEAR_EACH) p.near = p.near.sort((a, b) => depth(p, b) - depth(p, a)).slice(0, NEAR_EACH);
+  }
+  return kept;
+}
+
+/** this patch, and no other, draws the spot */
+export function owns(p: Patch, x: number, z: number): boolean { return !p.under && holds(p, x, z) && !p.near.some((q) => q.slot < p.slot && holds(q, x, z)); }
+/** metres to the edge of the merged ground, from inside */
+export function depthIn(p: Patch, x: number, z: number): number {
+  let d = p.r - Math.hypot(x - p.x, z - p.z);
+  for (const q of p.near) d = Math.max(d, q.r - Math.hypot(x - q.x, z - q.z));
+  return d;
+}
+
+export interface Site { x: number; y: number; z: number; h: number; d: number; env: number }
+const frac = (v: number): number => v - Math.floor(v);
+/**
+ * Places for flames or crystals: fixed spots of the world, one per `cell` metres, mostly along the edge. Ten patches on one
+ * place therefore have the flames of one. Never more than `cap`; the same ones stay when there are too many.
+ */
+export function sites(kept: Patch[], kind: number, cell: number, edge: number, inner: number, cap: number, out: Site[] = []): Site[] {
+  out.length = 0;
+  for (const p of kept) if (p.kind === kind && p.hurts) {
+    for (let i = Math.floor((p.x - p.r) / cell); i <= Math.floor((p.x + p.r) / cell); i++) for (let j = Math.floor((p.z - p.r) / cell); j <= Math.floor((p.z + p.r) / cell); j++) {
+      const h = frac(Math.sin(i * 127.1 + j * 311.7) * 43758.5453), x = (i + 0.15 + 0.7 * frac(h * 57.31)) * cell, z = (j + 0.15 + 0.7 * frac(h * 91.17)) * cell;
+      if (h > edge || !owns(p, x, z)) continue;
+      const d = depthIn(p, x, z);
+      if (d < 0.2 || (d > 1.3 && h > inner)) continue;
+      out.push({ x, y: p.y, z, h: h / edge, d, env: p.env });
+    }
+  }
+  if (out.length > cap) { out.sort((a, b) => a.h - b.h); out.length = cap; }
+  return out;
+}
+
+interface Stamp { patch: Patch; life: number; age: number; int: number }
+
+/** how the land under a patch is stained: linear colour, and how much of the land it hides */
+const STAIN: [number, number, number, number][] = [
+  [0.008, 0.005, 0.004, 0.72], [0.006, 0.016, 0.036, 0.7], [0.005, 0.006, 0.018, 0.7], [0.004, 0, 0.012, 0.7], [0.004, 0.012, 0.002, 0.7], [0.008, 0.003, 0.016, 0.62], [0.03, 0.018, 0.004, 0.5],
+];
+const LINE: readonly (readonly number[])[] = [LOOK.fire.body, LOOK.frost.body, LOOK.lightning.accent, LOOK.gravity.edge, LOOK.poison.body, LOOK.arcane.body, LOOK.gold.body];
+
+export class PatchRenderer {
+  readonly mesh: THREE.Mesh;
+  ground: ((x: number, z: number) => number) | null = null;
+  kept: Patch[] = [];
+  private list: Patch[] = [];
+  private stamps: Stamp[] = [];
+  private near = Array.from({ length: MAX_NEAR }, () => new THREE.Vector4());
+  private A = new Float32Array(MAX_PATCHES * 4); private B = new Float32Array(MAX_PATCHES * 4); private lands = new THREE.DataTexture(new Float32Array(GRID * GRID * MAX_PATCHES), GRID * GRID, MAX_PATCHES, THREE.RedFormat, THREE.FloatType);
+  private laid: (Float32Array | undefined)[] = [];
+  private attrs: THREE.InstancedBufferAttribute[];
+  private geo = new THREE.InstancedBufferGeometry();
+  private uTime = uniform(0).setGroup(renderGroup);
+
+  constructor() {
+    const plane = new THREE.PlaneGeometry(2, 2, GRID - 1, GRID - 1); plane.rotateX(-Math.PI / 2);
+    this.geo.setIndex(plane.index); this.geo.setAttribute('position', plane.attributes.position); this.geo.setAttribute('uv', plane.attributes.uv); this.geo.instanceCount = 0;
+    const mk = (name: string, a: Float32Array, n: number) => { const b = new THREE.InstancedBufferAttribute(a, n); this.geo.setAttribute(name, b); return b; };
+    this.attrs = [mk('pA', this.A, 4), mk('pB', this.B, 4)]; this.lands.needsUpdate = true;
+    const A = attribute('pA', 'vec4') as N, B = attribute('pB', 'vec4') as N, near = uniformArray(this.near, 'vec4') as N, t = this.uTime as N;
+    const mat = new THREE.NodeMaterial();
+    mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -4;
+    // the stain hides, the glow adds: colour comes multiplied already
+    mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    const l = (positionLocal as N).xz.mul(A.w).mul(1.08), at = vec3(A.x.add(l.x), A.y.add((textureLoad as N)(this.lands, (ivec2 as N)(vertexIndex, instanceIndex)).x), A.z.add(l.y));
+    mat.positionNode = at.add(normalize((cameraPosition as N).sub(at)).mul(0.4)); // small bumps do not cut it
+    const w = varying(at.xz) as N, me = varying(A) as N, b = varying(B) as N;
+    const stain = uniformArray(STAIN.map((s) => new THREE.Vector4(...s)), 'vec4') as N, line = uniformArray(LINE.map((c) => new THREE.Vector3(c[0], c[1], c[2])), 'vec3') as N;
+    mat.fragmentNode = Fn(() => {
+      const c = w.sub(me.xz), own = me.w.sub(length(c)).toVar(), out = vec4(0).toVar(), env = abs(b.y);
+      // metres inside the merged ground; the same for the part that does harm; how strong here
+      const d = own.toVar(), harm = b.y.greaterThan(0).select(own, float(-1)).toVar(), M = env.mul(ss(0, 0.3, own)).toVar(), mine = own.greaterThan(0).toVar();
+      const start = b.z.add(0.5).toInt(), count = b.w.add(0.5).toInt();
+      Loop({ start: int(0), end: count, type: 'int', condition: '<' } as N, ({ i }: N) => {
+        const q = near.element(start.add(i)).toVar(), e = abs(q.z).sub(length(w.sub(q.xy))).toVar(); // radius below zero: that one comes first
+        If(e.greaterThan(0), () => {
+          If(q.z.lessThan(0), () => { mine.assign(false); });
+          d.assign(max(d, e)); M.assign(max(M, abs(q.w).mul(ss(0, 0.3, e))));
+          If(q.w.greaterThan(0), () => { harm.assign(max(harm, e)); });
+        });
+      });
+      If(mine.and(M.greaterThan(0.01)), () => {
+        const k = b.x.add(0.5).toInt().toVar(), S = stain.element(k), C = line.element(k).toVar(), g = vec3(0).toVar(), n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.21), 7.7)).toVar();
+        const cracks = (sharp: number, share: N) => pow(float(1).sub(abs(n)), sharp).mul(share);
+        If(k.equal(0), () => { // charred earth, a few glowing fissures that breathe
+          g.assign(C.mul(cracks(34, ss(-0.15, 0.35, low))).mul(sin(t.mul(1.7).add(low.mul(9))).mul(0.2).add(0.6)));
+        }).ElseIf(k.equal(1), () => { // dark ice with pale flaws
+          g.assign(mix(C, vec3(1), 0.4).mul(cracks(26, ss(-0.3, 0.4, low).mul(0.32))));
+        }).ElseIf(k.equal(2), () => { // sparks jump over it
+          const f = floor(t.mul(14)), v = abs(fnoise(vec3(w.mul(0.7), f.mul(0.37))));
+          g.assign(C.mul(pow(float(1).sub(v), 30)).mul(ss(0.0, 0.5, noise(vec3(w.mul(0.3), f.mul(0.71))))).mul(0.9));
+        }).ElseIf(k.equal(3), () => { // arms dragged inward
+          const r = length(c).div(me.w).add(0.03), arms = pow(sin((atan(c.y, c.x) as N).mul(3).add(log(r).mul(5)).add(t.mul(3))).mul(0.5).add(0.5), 7);
+          g.assign(C.mul(arms).mul(ss(1, 0.4, r)).mul(ss(0.1, 0.35, r)).mul(0.28));
+        }).ElseIf(k.equal(4), () => { // a film with slow bubbles
+          const v = noise(vec3(w.mul(1.1), t.mul(0.25)));
+          g.assign(C.mul(ss(0.07, 0, abs(v.sub(0.42)))).mul(0.3));
+        }).ElseIf(k.equal(5), () => { g.assign(C.mul(cracks(30, float(0.22)))); }).Else(() => { // glints
+          const p = w.mul(1.6), id = (floor as N)(p), h = fract(sin(id.x.mul(127.1).add(id.y.mul(311.7))).mul(43758.5));
+          g.assign(C.mul(ss(0.16, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 14)).mul(0.9));
+        });
+        // where it hurts: a thin line on the very edge, and a breath of its colour just inside
+        const torn = noise(vec3(w.mul(1.3), t.mul(0.35))), wide = torn.mul(0.12).add(0.3); // uneven, or it is a circle of a selection
+        const rimLine = ss(0, 0.07, harm).mul(ss(wide, wide.mul(0.35), harm)).mul(ss(-0.55, 0.5, torn).mul(0.75).add(0.25));
+        g.addAssign(C.mul(rimLine.mul(0.7).add(harm.greaterThan(0).select(exp(harm.mul(-1.7)).mul(0.1), float(0)))));
+        const a = S.w.mul(n.mul(0.18).add(0.95)).mul(ss(0, 0.55, d)).mul(M).min(0.8);
+        out.assign(vec4(S.xyz.mul(a).add(capHDR(g, 0.7).mul(max(addGain as N, 0.5)).mul(M)), a));
+      });
+      return out;
+    })();
+    this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.name = 'fx-patches'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 5.5; this.mesh.visible = false;
+  }
+
+  begin(time: number, dt: number): void {
+    this.uTime.value = time; this.list.length = 0;
+    for (let i = this.stamps.length - 1; i >= 0; i--) {
+      const s = this.stamps[i]; s.age += dt;
+      if (s.age >= s.life) { this.stamps.splice(i, 1); continue; }
+      s.patch.env = s.int * Math.min(1, s.age / 0.1) * Math.min(1, (s.life - s.age) / (s.life * 0.4));
+      if (seen(s.patch.x, s.patch.y, s.patch.z, s.patch.r)) this.list.push(s.patch);
+    }
+  }
+  /** ground that does harm, for this frame */
+  add(kind: number, x: number, y: number, z: number, r: number, env: number, was: Patch | null = null): Patch {
+    const p: Patch = was ?? { kind, x, y, z, r, env, hurts: true, under: false, slot: 0, near: [] };
+    p.kind = kind; if (p.x !== x || p.z !== z || p.y !== y) p.land = undefined; p.x = x; p.y = y; p.z = z; p.r = r; p.env = env; p.under = false; p.near = [];
+    if (env > 0.02 && r > 0.05 && seen(x, y, z, r)) this.list.push(p); else p.under = true;
+    return p;
+  }
+  /** a mark that a blast leaves for a while */
+  stamp(kind: number, x: number, y: number, z: number, r: number, int: number, life: number): void {
+    for (const s of this.stamps) { // the next blast on the same place refreshes it
+      const p = s.patch; if (p.kind !== kind || Math.hypot(p.x - x, p.z - z) > p.r * 0.35 || p.r < r * 0.8) continue;
+      s.age = Math.min(s.age, 0.1); s.life = Math.max(s.life, life); s.int = Math.max(s.int, int); return;
+    }
+    if (this.stamps.length >= 48) this.stamps.shift();
+    this.stamps.push({ patch: { kind, x, y, z, r, env: 0, hurts: false, under: false, slot: 0, near: [] }, life, age: 0, int });
+  }
+  /** follows the land up and gently down; over a chasm or beside a bridge it stays level */
+  private lay(p: Patch): void {
+    const h = new Float32Array(GRID * GRID), g = this.ground, e = (p.r * 1.08 * 2) / (GRID - 1);
+    if (g) for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) { const d = g(p.x - p.r * 1.08 + i * e, p.z - p.r * 1.08 + j * e) + 0.05 - p.y; h[j * GRID + i] = d < -1.5 - p.r * 0.35 ? 0 : Math.min(d, 3); }
+    p.land = h; p.landR = p.r;
+  }
+  merge(): Patch[] { return (this.kept = mergePatches(this.list)); }
+
+  end(): void {
+    let n = 0, m = 0;
+    for (const p of this.kept) {
+      const c = Math.min(p.near.length, MAX_NEAR - m);
+      this.A.set([p.x, p.y, p.z, p.r], n * 4); this.B.set([p.kind, p.hurts ? p.env : -p.env, m, c], n * 4);
+      if (!p.land || Math.abs(p.landR! - p.r) > p.r * 0.02) this.lay(p);
+      if (this.laid[n] !== p.land) { this.laid[n] = p.land; (this.lands.image.data as Float32Array).set(p.land!, n * GRID * GRID); this.lands.needsUpdate = true; }
+      for (let i = 0; i < c; i++) { const q = p.near[i]; this.near[m++].set(q.x, q.z, q.slot < p.slot ? -q.r : q.r, q.hurts ? q.env : -q.env); }
+      n++;
+    }
+    this.geo.instanceCount = n; this.mesh.visible = n > 0;
+    if (n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+  }
+  dispose(): void { this.geo.dispose(); this.lands.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+}

@@ -1,9 +1,10 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
-//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1] [zooms=62] [ages=0.25, or 'peak' by itself: when the screen rushes hardest]
+//   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1,patches] [zooms=62] [ages=0.25, or 'peak' by itself: when the screen rushes hardest]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
 // A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
+import { luminance } from './metrics.mts';
 import fs from 'node:fs';
 const W = Number(process.env.W ?? 640), H = Number(process.env.H ?? 360), [out = 'world', what = 'bursts,shots,spells,foes', zooms = '62', ages = '0.25'] = process.argv.slice(2);
 installGlobals();
@@ -38,6 +39,7 @@ async function spells(n: number): Promise<void> {
   SPELLS.forEach((spell, i) => { if (n === 1 ? i !== Math.max(0, only) : i >= n) return; const a = at(i * 2 + (i > 2 ? 2 : 0), 6); ev.push({ t: 'cast', spell, element: EL[i], x0: a.x - 4, y0: a.y + 8, z0: a.z, x1: a.x, y1: a.y, z1: a.z, power: 1 }); });
 }
 async function set(show: string): Promise<void> {
+  if (show === 'patches') return patches();
   if (show.startsWith('battle')) { await set('foes'); const was = later; later = (dt, t) => was(dt, t, false); await spells(show === 'battle1' ? 1 : 6); return; } // spells over foes that suffer nothing
 ev = []; still = { projectiles: [], fields: [], beams: [] };
 if (show === 'bursts') {
@@ -65,6 +67,46 @@ else { // the same foes with and without what afflicts them
 }
 }
 for (const v of engine.fx?.post?.waveData ?? []) v.w = 0;
+/** ground patches of five elements under the same foes: one patch behind, ten on top of each other in front */
+const PATCH = [['burn', 'fire'], ['ice', 'frost'], ['static', 'lightning'], ['singularity', 'gravity'], ['venom', 'poison']] as const, CROWD = ['goblin', 'skeleton', 'ogre'] as const, PR = 3.6;
+const heap = Array.from({ length: 10 }, (_, k) => ({ x: tx + ((k % 5) - 2) * 12.5, z: tz + (k < 5 ? -10 : 6), kind: k % 5, n: k < 5 ? 1 : 10 }));
+let herd: any = null; const stands: { x: number; y: number; z: number; kind: number; heap: number; tall: number }[] = [];
+async function patches(): Promise<void> {
+  ev = []; still = { projectiles: [], fields: [], beams: [] };
+  for (const h of heap) for (let i = 0; i < h.n; i++) {
+    const a = i * 2.4, q = h.n > 1 ? 0.55 * Math.sqrt(i) : 0, x = h.x + Math.cos(a) * q, z = h.z + Math.sin(a) * q, [kind, element] = PATCH[h.kind];
+    still.fields.push({ active: true, kind, element, x, z, y: Math.max(0, heightAt(map, x, z)) + (kind === 'singularity' ? 2.2 : 0), radius: PR, life: 4, maxLife: 5, towerId: 1 });
+  }
+  const { HordeRenderer } = await import('../../src/render/horde/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
+  if (!process.env.PROPS) engine.scene.traverse((o: any) => { if (o.isMesh && o.parent?.name === 'environment' && !/terrain|bridge|skirt/.test(o.name)) o.layers.set(9); }); // nothing stands in front of the foes (PROPS=1: trees and all)
+  if (herd) { herd.group.visible = true; return; }
+  const w: any = new World(map, 3), a = await loadHordeAssetsNode(); herd = new HordeRenderer(engine, { assets: false }); herd.useAssets(a.models, a.anim); herd.setBiome(biome as any);
+  heap.forEach((h, k) => [0, 1, 0, 1, 2, 0, 1].forEach((kind, i) => {
+    const b = i * 1.05 + 0.4, q = kind === 2 ? 0.9 : 2.3, x = h.x + Math.cos(b) * q, z = h.z + Math.sin(b) * q, n = stands.length;
+    w.spawn(ENEMY_TYPES.findIndex((e) => e.kind === CROWD[kind]), 0, 0, 1e3, 40); w.eX[n] = x; w.eZ[n] = z; w.eY[n] = Math.max(0, heightAt(map, x, z));
+    stands.push({ x, y: w.eY[n], z, kind, heap: k, tall: kind === 2 ? 3 : 1.6 });
+  }));
+  later = (dt, t) => { herd.update(w, dt, t); };
+}
+/** how far each kind of foe stands out from the ground it stands on (contrast() of the mean colours): with = the picture, bare = without foes */
+function measure(withFoes: Uint8Array, bare: Uint8Array): void {
+  const v = new THREE.Vector3(), px = (x: number, y: number, z: number) => { v.set(x, y, z).project(camera); return [(v.x * 0.5 + 0.5) * W, (0.5 - v.y * 0.5) * H]; };
+  const lum = (o: Uint8Array, i: number) => luminance(new THREE.Color(o[i] / 255, o[i + 1] / 255, o[i + 2] / 255)), body = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) body[i] = Math.abs(withFoes[i * 4] - bare[i * 4]) + Math.abs(withFoes[i * 4 + 1] - bare[i * 4 + 1]) + Math.abs(withFoes[i * 4 + 2] - bare[i * 4 + 2]) > 30 ? 1 : 0;
+  const rows: string[] = [];
+  heap.forEach((h, k) => {
+    const y = Math.max(0, heightAt(map, h.x, h.z)), [cx, cy] = px(h.x, y, h.z), [ex] = px(h.x + PR * 0.85, y, h.z), [, ey] = px(h.x, y, h.z + PR * 0.85), rx = ex - cx, ry = ey - cy;
+    let g = 0, gn = 0; const f = [0, 0, 0], fn = [0, 0, 0], all: number[][] = [[], [], []];
+    for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(H - 1, cy + ry); y++) for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(W - 1, cx + rx); x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1) { const i = y * W + x; if (!body[i]) { g += lum(withFoes, i * 4); gn++; } }
+    for (const s of stands) if (s.heap === k) { // the upper two thirds of the body: the foot is in its own shadow
+      const [x0, y0] = px(s.x, s.y + s.tall * 0.35, s.z), [, y1] = px(s.x, s.y + s.tall, s.z), hw = Math.max(2, (y0 - y1) * 0.35);
+      for (let y = Math.max(0, Math.round(y1)); y <= Math.min(H - 1, y0); y++) for (let x = Math.max(0, Math.round(x0 - hw)); x <= Math.min(W - 1, x0 + hw); x++) { const i = y * W + x; if (body[i]) { const L = lum(withFoes, i * 4); all[s.kind].push(L); f[s.kind] += L; fn[s.kind]++; } }
+    }
+    const G = g / Math.max(1, gn);
+    rows.push(`${PATCH[h.kind][0]} x${h.n}: ground ${G.toFixed(3)}  ` + CROWD.map((c, i) => { const F = f[i] / Math.max(1, fn[i]); const lit = all[i].sort((a, b) => b - a).slice(0, Math.ceil(all[i].length / 2)), T = lit.reduce((a, b) => a + b, 0) / Math.max(1, lit.length), K = (v: number) => ((Math.max(v, G) + 0.05) / (Math.min(v, G) + 0.05)).toFixed(1); return `${c} ${K(F)}, lit side ${K(T)} (${fn[i]} px)`; }).join('  '));
+  });
+  console.log(rows.join('\n'));
+}
 let t = 10;
 const step = (dt: number, events: any[], on: boolean) => { t += dt; fx.frame({ projectiles: on ? still.projectiles : [], fields: on ? still.fields : [], beams: on ? still.beams : [], events, numbers: [], dt, time: t, alive: 50, bosses: [], towers: [] }); later(dt, t, on); };
 const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType }); renderer.setRenderTarget(rt);
@@ -92,13 +134,17 @@ for (const zoom of zooms.split(',')) for (const show of what.split(',')) {
     let w = 0; for (let i = 0; i < 6; i++) { only = i; ev = []; await spells(1); const q = peak(); say(`${SPELLS[i]} rushes ${q.best.toFixed(4)} at ${q.when.toFixed(2)} s`); if (i === 0 || q.best > hardest.best) { hardest = q; w = i; } }
     only = w; ev = []; await spells(1);
   }
-  const empty = await shot(3); let gone = 0;
+  if (herd) herd.group.visible = false;
+  const empty = await shot(3); if (herd) herd.group.visible = true; let gone = 0;
   step(1 / 60, show === 'foes' ? [] : ev, true);
   for (const age of ages.split(',')) {
     const upTo = age === 'peak' ? hardest.when - 1 / 60 : Number(age);
     for (; gone < upTo - 1e-6; gone += 1 / 60) step(1 / 60, [], true);
     { const X = (engine.fx as any)?.post; if (X) say(`rush ${X.zoomAmount.value.toFixed(4)} colour split ${X.chroma.value.toFixed(4)} flash ${X.flashAmount.value.toFixed(3)} before the caps`); }
+    if (show === 'patches') herd.group.visible = false;
+    const bare = show === 'patches' ? await shot(2) : null; if (bare) herd.group.visible = true;
     const full = await shot(/^spell|battle/.test(show) ? 5 : 2), q = new PNG({ width: W, height: H * 2 }), n = full.length;
+    if (bare) { say(`foes against the ground, ${show} at ${zoom}`); measure(full, bare); fx.group.visible = false; const plain = await shot(2); fx.group.visible = true; say('the same without any patch'); measure(plain, empty); }
     for (let i = 0; i < n; i++) { q.data[i] = i % 4 === 3 ? 255 : full[i]; q.data[n + i] = i % 4 === 3 ? 255 : Math.min(255, Math.abs(full[i] - empty[i]) * 20); }
     fs.writeFileSync(`${out}-${show}-${zoom}-${age}.png`, PNG.sync.write(q)); say(`${out}-${show}-${zoom}-${age}.png`);
   }

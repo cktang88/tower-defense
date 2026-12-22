@@ -17,14 +17,18 @@ import { LOOK } from './palette';
 import type { FxPools } from './projectiles';
 import { ADD, ALPHA } from './particles';
 import { SPR } from './sprites';
-import { DGLOW, DDARK, type DecalPool } from './decals';
+import { DGLOW } from './decals';
+import { GROUND, PatchRenderer, owns, sites, type Patch, type Site } from './patches';
 import type { LightningSystem } from './lightning';
 
 const MAX_HOLES = 16;
 const STREAKS = 140; // per hole
 const ROCKS = 22; // per hole
 
-interface FieldState { seed: number; lastLife: number; acc: number; arcT: number; seen: number }
+interface FieldState { seed: number; lastLife: number; acc: number; arcT: number; seen: number; patch: Patch | null; env: number; show: number }
+const KIND: Record<Field['kind'], number> = { burn: GROUND.BURN, ice: GROUND.ICE, static: GROUND.STATIC, singularity: GROUND.GRAVITY, venom: GROUND.VENOM, arcane: GROUND.ARCANE, gold: GROUND.GOLD };
+/** flames and crystals on the whole battlefield, however much of it burns or freezes */
+export const MAX_FLAMES = 48, MAX_CRYSTALS = 120;
 
 export class FieldRenderer {
   readonly group = new THREE.Group();
@@ -43,7 +47,12 @@ export class FieldRenderer {
   /** boss clearance: returns 1 (no boss) .. ~0.35 (field overlaps a boss footprint); set by FxRenderer */
   bossDim: ((x: number, z: number, r: number) => number) | null = null;
 
-  constructor(private pools: FxPools, private dark: DecalPool, private lightning: LightningSystem) {
+  readonly patches = new PatchRenderer();
+  private spots: Site[] = [];
+  private shown: Field[] = [];
+
+  constructor(private pools: FxPools, private lightning: LightningSystem) {
+    this.group.add(this.patches.mesh);
     for (let i = 0; i < MAX_HOLES; i++) { this.holes.push(new THREE.Vector4(0, -999, 0, 0)); this.holeB.push(new THREE.Vector4()); }
     this.uHoles = uniformArray(this.holes, 'vec4');
     this.uHoleB = uniformArray(this.holeB, 'vec4');
@@ -129,7 +138,7 @@ export class FieldRenderer {
         const floorC = vec3(0.025, 0.006, 0.06);
         const glowC = mix(body.mul(1.5), edge.mul(1.1), ss(0.35, 1.0, rN));
         const c = mix(floorC, glowC, clamp(fil.mul(stream).mul(1.4).add(exp(rN.mul(-6)).mul(0.8)), 0, 1));
-        const a = clamp(dens.mul(mix(float(1.6), float(0.9), layer)).add(innerFade.mul(outer).mul(0.25)), 0, 0.92).mul(B.z).mul(slant).mul(hem(rN));
+        const a = clamp(dens.mul(mix(float(1.1), float(0.6), layer)).add(innerFade.mul(outer).mul(0.08)), 0, 0.6).mul(B.z).mul(slant).mul(hem(rN));
         return vec4(c, a);
       })();
       const m = new THREE.Mesh(this.discGeo, mat); m.frustumCulled = false; m.renderOrder = 31;
@@ -276,40 +285,72 @@ export class FieldRenderer {
     const { add, alpha, sprites, glowDecals } = this.pools;
     let nh = 0;
     this.crN = 0;
-    const B = this.budget;
-    for (let fi = 0; fi < fields.length; fi++) {
-      const f = fields[fi];
+    const B = this.budget, P = this.patches;
+    P.begin(time, dt);
+    this.shown.length = 0;
+    for (const f of fields) {
       if (!f.active) continue;
       let st = this.state.get(f);
       if (!st || f.life > st.lastLife + 0.05) {
-        st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo };
+        st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo, patch: null, env: 0, show: -1 };
         this.state.set(f, st);
       }
       st.lastLife = f.life; st.seen = this.frameNo;
-      const L = LOOK[f.element];
-      const age = f.maxLife - f.life;
-      const grow = Math.min(1, age / 0.35);
-      const fade = Math.min(1, f.life / 0.5);
-      const R = f.radius;
-      const bd = this.bossDim ? this.bossDim(f.x, f.z, f.kind === 'singularity' ? Math.max(0.5, R * 0.2) * 2 : R) : 1;
-      const env = grow * fade * bd;
-      const seed = st.seed;
-      const gy = f.y + 0.05;
+      const R = f.radius, grow = Math.min(1, (f.maxLife - f.life) / 0.35), hole = f.kind === 'singularity';
+      const bd = this.bossDim ? this.bossDim(f.x, f.z, hole ? Math.max(0.5, R * 0.2) * 2 : R) : 1;
+      st.env = Math.min(1, f.life / 0.5) * bd;
+      // it spreads from the middle; a hole hangs in the air, its patch lies on the ground
+      const y = hole && P.ground ? P.ground(f.x, f.z) : f.y;
+      st.patch = P.add(KIND[f.kind], f.x, y + 0.05, f.z, R * (1 - (1 - grow) ** 3), st.env, st.patch);
+      st.env *= grow;
+      if (hole || f.kind === 'arcane') { // black holes and rune circles: of several on one place, one is shown
+        const twin = this.shown.some((o) => o.kind === f.kind && o.radius >= R * 0.8 && Math.hypot(o.x - f.x, o.z - f.z) < R * 0.6);
+        if (!twin) this.shown.push(f);
+        st.show = st.show < 0 ? (twin ? 0 : 1) : Math.max(0, Math.min(1, st.show + (twin ? -4 : 4) * dt));
+      }
+    }
+    const kept = P.merge();
+
+    // flames and crystals stand on fixed spots, mostly along the edge
+    const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
+    for (const q of sites(kept, GROUND.BURN, 1.5, 0.6, 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
+      stand(q);
+      const h2 = fract1(q.h * 37.7), hgt = (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20)) * q.env;
+      sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
+    }
+    for (const q of sites(kept, GROUND.ICE, 1.3, 0.6, 0.12, MAX_CRYSTALS, this.spots)) {
+      stand(q);
+      const h2 = fract1(q.h * 37.7), k = this.crN * 4;
+      this.crA[k] = q.x; this.crA[k + 1] = q.y - 0.15; this.crA[k + 2] = q.z; this.crA[k + 3] = (0.35 + h2 * 0.5) * q.env;
+      this.crB[k] = (h2 - 0.5) * 0.9; this.crB[k + 1] = q.h * 6.283; this.crB[k + 2] = 0.8; this.crB[k + 3] = q.h;
+      this.crN++;
+    }
+
+    for (let fi = 0; fi < fields.length; fi++) {
+      const f = fields[fi];
+      if (!f.active) continue;
+      const st = this.state.get(f)!, own = st.patch!, L = LOOK[f.element], R = f.radius, env = st.env, seed = st.seed, gy = own.y;
+      /** things that rise from the ground do so where this patch is the one that draws it, so overlaps do not add up */
+      const rise = (perSecond: number, reach: number, make: (x: number, z: number) => void) => {
+        st.acc += dt * perSecond * B * env;
+        while (st.acc >= 1) {
+          st.acc -= 1;
+          const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * reach, x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
+          if (owns(own, x, z)) make(x, z);
+        }
+      };
       switch (f.kind) {
         case 'singularity': {
-          if (nh >= MAX_HOLES || !seen(f.x, f.y + 2, f.z, R * 1.2)) break;
+          if (nh >= MAX_HOLES || st.show <= 0.01 || !seen(f.x, f.y + 2, f.z, R * 1.2)) break;
           // horizon radius: a fraction of the pull radius
-          const hr = Math.max(0.5, R * 0.2);
-          const ease = grow < 1 ? 1 - Math.pow(1 - grow, 3) : 1;
-          const collapse = f.life < 0.25 ? f.life / 0.25 : 1;
-          this.holes[nh].set(f.x, f.y + Math.max(1.6, hr * 2.2), f.z, hr);
-          const cy = f.y + Math.max(1.6, hr * 2.2);
-          this.holeB[nh].set(ease * (0.4 + 0.6 * collapse), seed, env, bd < 0.99 ? -(cy - gy - 0.15) : 0);
-          sprites.add(f.x, cy, f.z, hr * 4.2 * ease, L.edge[0], L.edge[1], L.edge[2], 1.0 * env, SPR.LENS, 0, 1, seed);
-          glowDecals.add(f.x, gy + 0.02, f.z, R * 1.05, L.body[0], L.body[1], L.body[2], 0.75 * env, DGLOW.VORTEX, 0, time * 0.3, seed);
-          this.dark.add(f.x, gy, f.z, R * 0.9, 0.02, 0.0, 0.04, 0.9 * env, DDARK.VOID);
+          const grow = Math.min(1, (f.maxLife - f.life) / 0.35), hr = Math.max(0.5, R * 0.2), sh = st.show;
+          const ease = (1 - Math.pow(1 - grow, 3)) * sh, collapse = f.life < 0.25 ? f.life / 0.25 : 1;
+          const cy = f.y + Math.max(1.6, hr * 2.2), onBoss = !!this.bossDim && this.bossDim(f.x, f.z, hr * 2) < 0.99;
+          this.holes[nh].set(f.x, cy, f.z, hr);
+          this.holeB[nh].set(ease * (0.4 + 0.6 * collapse), seed, env * sh, onBoss ? -(cy - f.y - 0.2) : 0);
+          sprites.add(f.x, cy, f.z, hr * 4.2 * ease, L.edge[0], L.edge[1], L.edge[2], 1.0 * env * sh, SPR.LENS, 0, 1, seed);
           // dust sucked off the ground toward the centre
-          st.acc += dt * 30 * B * env;
+          st.acc += dt * 30 * B * env * sh;
           while (st.acc >= 1) {
             st.acc -= 1;
             const a = Math.random() * 6.283, rr = R * (0.6 + Math.random() * 0.5);
@@ -318,116 +359,56 @@ export class FieldRenderer {
             // aim: velocity so that drag carries it to the centre (k = 1.5)
             const k = 1.5, d = rr * 0.9 * k / (1 - Math.exp(-k * life));
             alpha.emit(x, gy + 0.2, z, (f.x - x) / rr * d + Math.sin(a) * 3, 2 + Math.random() * 2, (f.z - z) / rr * d - Math.cos(a) * 3, life,
-              0.6 + R * 0.08, 0.2, -1.5, k, 0.02, 0.012, 0.03, 0.45, ALPHA.SMOKE, 0, f.y);
+              0.6 + R * 0.08, 0.2, -1.5, k, 0.02, 0.012, 0.03, 0.3, ALPHA.SMOKE, 0, f.y);
             add.emit(x, gy + 0.5, z, (f.x - x) / rr * d, 4 + Math.random() * 3, (f.z - z) / rr * d, life * 0.8, 0.14, 0.05, -2, k, L.edge[0], L.edge[1], L.edge[2], 1.6, ADD.STREAK, 0.05);
           }
-          if (f.life < dt * 1.5) flash(f.x, cy, f.z, hr * 10, L.edge, 3, 0.35);
+          if (f.life < dt * 1.5 && sh > 0.5) flash(f.x, cy, f.z, hr * 10, L.edge, 3, 0.35);
           nh++;
           break;
         }
-        case 'burn': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 1.3 * env, DGLOW.LAVA, 0, seed * 6, seed);
-          this.dark.add(f.x, gy - 0.01, f.z, R * 1.15, 0.03, 0.02, 0.02, 0.85 * env, DDARK.SCORCH, 0, 0, seed);
-          const nf = Math.min(16, Math.max(3, Math.round(R * 2.2 * B + 1)));
-          for (let i = 0; i < nf; i++) {
-            const h = fract1(seed * 31.7 + i * 0.6180339);
-            const h2 = fract1(seed * 17.3 + i * 0.7548776);
-            const a = h * 6.283, rr = Math.sqrt(h2) * R * 0.78;
-            const flick = 0.75 + 0.25 * Math.sin(time * (7 + h * 6) + i * 3.1);
-            const hgt = (0.9 + h2 * 1.4) * Math.min(1.6, 0.5 + R * 0.25) * flick * env;
-            sprites.add(f.x + Math.cos(a) * rr, gy - 0.1, f.z + Math.sin(a) * rr, hgt * 1.0, L.body[0], L.body[1], L.body[2], 1.0 * env, SPR.FLAME, 0, 1.5, h + i);
-          }
-          st.acc += dt * R * 3 * B * env;
-          while (st.acc >= 1) {
-            st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.8;
-            add.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 1.5, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.8,
-              0.14, 0.04, -1, 1.2, L.accent[0], L.accent[1], L.accent[2], 1.1, ADD.EMBER);
-            if (Math.random() < 0.3) alpha.emit(f.x + Math.cos(a) * rr, gy + 1.2, f.z + Math.sin(a) * rr, 0.3, 1.4, 0.2, 2.2, 0.8, 2.6, -0.4, 0.8, 0.01, 0.008, 0.007, 0.5, ALPHA.SMOKE);
-          }
+        case 'burn':
+          rise(R * 1.6, 0.9, (x, z) => {
+            add.emit(x, gy + 0.3, z, (Math.random() - 0.5) * 1.5, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.8, 0.12, 0.04, -1, 1.2, L.accent[0], L.accent[1], L.accent[2], 0.9, ADD.EMBER);
+            if (Math.random() < 0.25) alpha.emit(x, gy + 1, z, 0.3, 1.4, 0.2, 2.2, 0.6, 2, -0.4, 0.8, 0.01, 0.008, 0.007, 0.22, ALPHA.SMOKE);
+          });
           break;
-        }
-        case 'ice': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.6 * env, DGLOW.FROST, 0, seed * 6, seed);
-          this.dark.add(f.x, gy - 0.01, f.z, R * 1.05, 0.45, 0.62, 0.75, 0.8 * env, DDARK.RIME, 0, 0, seed);
-          const nc = Math.min(18, Math.max(4, Math.round(R * 2.4)));
-          for (let i = 0; i < nc && this.crN < 400; i++) {
-            const h = fract1(seed * 13.1 + i * 0.6180339), h2 = fract1(seed * 7.7 + i * 0.7548776), h3 = fract1(seed * 3.3 + i * 0.5698403);
-            const a = h * 6.283, rr = Math.sqrt(h2) * R * 0.85;
-            const k = this.crN * 4;
-            const sz = (0.5 + h3 * 1.1) * Math.min(1.5, 0.5 + R * 0.2) * (grow < 1 ? grow : 1) * (f.life < 0.6 ? f.life / 0.6 : 1);
-            this.crA[k] = f.x + Math.cos(a) * rr; this.crA[k + 1] = f.y - 0.1; this.crA[k + 2] = f.z + Math.sin(a) * rr; this.crA[k + 3] = sz;
-            this.crB[k] = (h3 - 0.5) * 0.9 + (rr / R) * 0.5; this.crB[k + 1] = a; this.crB[k + 2] = 1.0; this.crB[k + 3] = h;
-            this.crN++;
-          }
-          st.acc += dt * R * 3 * B * env;
-          while (st.acc >= 1) {
-            st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R;
-            alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, 0.2, 0.25, 0.1, 2.4, R * 0.35, R * 0.7, 0, 0.5, 0.1, 0.2, 0.32, 0.09, ALPHA.MIST);
-            if (Math.random() < 0.5) add.emit(f.x + Math.cos(a) * rr, gy + 0.4 + Math.random(), f.z + Math.sin(a) * rr, 0, 0.3, 0, 0.6, 0.35, 0.05, 0, 1, 0.9, 0.97, 1, 1.4, ADD.STAR);
-          }
+        case 'ice':
+          rise(R * 1.4, 1, (x, z) => {
+            if (Math.random() < 0.4) alpha.emit(x, gy + 0.3, z, 0.2, 0.25, 0.1, 2.4, 0.8, 1.7, 0, 0.5, 0.1, 0.2, 0.32, 0.06, ALPHA.MIST);
+            else add.emit(x, gy + 0.4 + Math.random(), z, 0, 0.3, 0, 0.6, 0.3, 0.05, 0, 1, 0.9, 0.97, 1, 1.1, ADD.STAR);
+          });
           break;
-        }
-        case 'venom': {
-          // ground-hugging and translucent (<= ~0.35): units, bosses especially, must read through it
-          const onBoss = bd < 0.99;
-          const Rv = onBoss ? R * 0.55 : R;
-          glowDecals.add(f.x, gy, f.z, Rv, L.body[0], L.body[1], L.body[2], 0.35 * env, DGLOW.VENOM, 0, seed * 6, seed);
-          const nc = onBoss ? 0 : Math.min(5, Math.max(2, Math.round(R * 0.6)));
-          for (let i = 0; i < nc; i++) {
-            const h = fract1(seed * 9.1 + i * 0.6180339), h2 = fract1(seed * 5.3 + i * 0.7548776);
-            const a = h * 6.283 + time * 0.15 * (h2 - 0.5), rr = Math.sqrt(h2) * R * 0.6;
-            sprites.add(f.x + Math.cos(a) * rr, gy + 0.35, f.z + Math.sin(a) * rr, R * (0.5 + h2 * 0.3), L.edge[0] * 2, L.body[1], L.body[2], 0.07 * env, SPR.CLOUD, 0, 0.5, h * 10);
-          }
-          st.acc += dt * Rv * 3 * B * env;
-          while (st.acc >= 1) {
-            st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * Rv * 0.85;
-            const x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
-            alpha.emit(x, gy + 0.2, z, (Math.random() - 0.5) * 0.6, 0.15, (Math.random() - 0.5) * 0.6, 2.2, Math.min(1.4, R * 0.25), Math.min(2.6, R * 0.5), 0, 0.6, 0.09, 0.22, 0.02, 0.14, ALPHA.MIST);
-            if (Math.random() < 0.6) add.emit(x, gy + 0.1, z, 0, 0.8 + Math.random(), 0, 0.7, 0.22, 0.32, 0, 1, L.core[0], L.core[1], L.core[2], 1.1, ADD.GLOW);
-          }
+        case 'venom':
+          rise(R * 1.8, 0.95, (x, z) => {
+            if (Math.random() < 0.4) alpha.emit(x, gy + 0.2, z, (Math.random() - 0.5) * 0.6, 0.15, (Math.random() - 0.5) * 0.6, 2.2, 0.7, 1.5, 0, 0.6, 0.09, 0.22, 0.02, 0.08, ALPHA.MIST);
+            else add.emit(x, gy + 0.1, z, 0, 0.8 + Math.random(), 0, 0.7, 0.16, 0.26, 0, 1, L.core[0], L.core[1], L.core[2], 0.8, ADD.GLOW);
+          });
           break;
-        }
         case 'static': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 1.2 * env, DGLOW.STATIC, 0, 0, seed);
-          glowDecals.add(f.x, gy, f.z, R, L.edge[0], L.edge[1], L.edge[2], 0.5 * env, DGLOW.GLOW, 0, 0, seed);
           st.arcT -= dt;
           if (st.arcT <= 0) {
-            st.arcT = (0.06 + Math.random() * 0.1) / Math.max(0.3, B);
-            const a = Math.random() * 6.283, rr = Math.random() * R * 0.8;
-            const a2 = a + (Math.random() - 0.5) * 2.5, rr2 = Math.random() * R * 0.9;
-            this.lightning.spawn(f.x + Math.cos(a) * rr, gy + 0.2, f.z + Math.sin(a) * rr, f.x + Math.cos(a2) * rr2, gy + 0.2 + Math.random() * 1.5, f.z + Math.sin(a2) * rr2,
-              L.body, L.edge, 0.35, 0.12);
+            st.arcT = (0.12 + Math.random() * 0.16) / Math.max(0.3, B);
+            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.9, x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr, b = Math.random() * 6.283, l = 1 + Math.random() * 1.5;
+            if (owns(own, x, z)) this.lightning.spawn(x, gy + 0.2, z, x + Math.cos(b) * l, gy + 0.2 + Math.random() * 1.2, z + Math.sin(b) * l, L.body, L.edge, 0.28, 0.12);
           }
           break;
         }
-        case 'arcane': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 1.2 * env, DGLOW.RUNE, 0, time * 0.5, seed);
-          glowDecals.add(f.x, gy, f.z, R * 0.6, L.accent[0], L.accent[1], L.accent[2], 0.8 * env, DGLOW.RUNE, 0, -time * 0.8, seed + 1);
-          st.acc += dt * R * 6 * B * env;
-          while (st.acc >= 1) {
-            st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.9;
+        case 'arcane':
+          if (st.show > 0.01) glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.6 * env * st.show, DGLOW.RUNE, 0, time * 0.5, seed);
+          rise(R * 3, 0.9, (x, z) => {
             const C = Math.random() < 0.5 ? L.body : L.accent;
-            add.emit(f.x + Math.cos(a) * rr, gy + 0.2, f.z + Math.sin(a) * rr, 0, 2 + Math.random() * 2, 0, 1.0, 0.3, 0.05, -1, 1, C[0], C[1], C[2], 1.5, ADD.STAR);
-          }
+            add.emit(x, gy + 0.2, z, 0, 2 + Math.random() * 2, 0, 1.0, 0.25, 0.05, -1, 1, C[0], C[1], C[2], 1.2, ADD.STAR);
+          });
           break;
-        }
-        case 'gold': {
-          glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 1.0 * env, DGLOW.SPARKLE, 0, 0, seed);
-          st.acc += dt * R * 3 * B * env;
-          while (st.acc >= 1) {
-            st.acc -= 1;
-            const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * 0.8;
-            if (Math.random() < 0.4) alpha.emit(f.x + Math.cos(a) * rr, gy + 0.3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 2, 5 + Math.random() * 3, (Math.random() - 0.5) * 2, 1.4, 0.35, 0.35, 16, 0.3, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, f.y + 0.1);
-            add.emit(f.x + Math.cos(a) * rr, gy + 0.5 + Math.random(), f.z + Math.sin(a) * rr, 0, 0.6, 0, 0.6, 0.5, 0.05, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.6, ADD.STAR);
-          }
+        case 'gold':
+          rise(R * 2, 0.8, (x, z) => {
+            if (Math.random() < 0.4) alpha.emit(x, gy + 0.3, z, (Math.random() - 0.5) * 2, 5 + Math.random() * 3, (Math.random() - 0.5) * 2, 1.4, 0.35, 0.35, 16, 0.3, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, f.y + 0.1);
+            add.emit(x, gy + 0.5 + Math.random(), z, 0, 0.6, 0, 0.6, 0.4, 0.05, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.3, ADD.STAR);
+          });
           break;
-        }
       }
     }
+    P.end();
     for (let i = nh; i < MAX_HOLES; i++) this.holeB[i].x = 0;
     this.coreGeo.instanceCount = nh;
     this.shadowGeo.instanceCount = nh;

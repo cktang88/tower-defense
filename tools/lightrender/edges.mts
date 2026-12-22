@@ -33,6 +33,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'fx/decals.ts': ['decals-glow, decals-dark'],
   'fx/fields.ts': ['solid: a ball that fades out towards its limb', 'singularity-disc', 'singularity-streaks'],
   'fx/particles.ts': ['particles-add', 'particles-alpha'],
+  'fx/patches.ts': ['ground-patches'],
   'fx/projectiles.ts': ['tracers', 'solid: a ball of flame that fades out towards its limb'],
   'fx/ribbons.ts': ['ribbons'],
   'fx/routes.ts': ['prism-lines'],
@@ -103,6 +104,13 @@ export async function sheets(): Promise<Sheet[]> {
       p.end(); out.push({ name: `decals-${k}`, obj: name(p.mesh), cells });
     }
   }
+  { // ---- burning, frozen, venomous ground: alone, and three that overlap
+    const { PatchRenderer, GROUND } = await import('../../src/render/fx/patches.ts');
+    const P: N = new PatchRenderer(), cells: string[] = []; P.begin(T, 0);
+    let i = 0; for (const [, k] of kinds(GROUND)) for (const env of [0.4, 1]) for (const o of [[0], [0, 0.5, 0.9]]) { for (const x of o) P.add(k, i * 40 + x, 0, 0, 3, env); i++; }
+    for (const q of P.merge()) cells.push(`${kinds(GROUND).find(([, v]) => v === q.kind)![0]} at ${q.env}`);
+    P.end(); out.push({ name: 'ground-patches', obj: name(P.mesh), cells });
+  }
   { // ---- shots
     const { ProjectileRenderer } = await import('../../src/render/fx/projectiles.ts');
     const P: N = new ProjectileRenderer({} as N, 64), t = P.tr, cells: string[] = [];
@@ -129,7 +137,7 @@ export async function sheets(): Promise<Sheet[]> {
   }
   { // ---- the singularity
     const { FieldRenderer } = await import('../../src/render/fx/fields.ts') as N;
-    const F: N = new FieldRenderer({} as N, {} as N, {} as N); F.uTime.value = T;
+    const F: N = new FieldRenderer({} as N, {} as N); F.uTime.value = T;
     F.holes.forEach((h: N) => h.set(0, 2, 0, 2)); F.holeB.forEach((b: N, i: number) => b.set(1, i * 0.21, 1, 0));
     const at = (o: number) => F.group.children.find((m: N) => m.renderOrder === o);
     const st = at(32); st.geometry.instanceCount = 48;

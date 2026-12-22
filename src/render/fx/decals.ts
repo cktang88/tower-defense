@@ -1,6 +1,6 @@
 // Ground decals, immediate mode (begin/add/end every frame): shockwave rings, meteor warning circles, rune
-// stamps, frost/lava/static/venom ground patterns, singularity floor vortex (additive pass) and scorch / blood /
-// void / rime stains (alpha pass). Patterns are pure math in TSL; per-instance branches keep the cost to the
+// stamps, floor vortex (additive pass) and scorch / blood /
+// void / rime stains (alpha pass). Burning, frozen, venomous ground is in patches.ts. Patterns are pure math in TSL; per-instance branches keep the cost to the
 // one pattern a decal uses. Ring/fissure ideas adapted from VFXPlayground2Gen2ThreeJS GroundDecals + Horizon
 // floor vortex (MIT, (c) 2026 mohamedachrefelouafi) and spell-vfx-pack rings.js (MIT, (c) 2026 Techartist).
 import * as THREE from 'three/webgpu';
@@ -11,7 +11,7 @@ import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { ss, capHDR, addGain, hem, PAD } from './tslutil';
 
-export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, FROST: 4, STATIC: 5, LAVA: 6, VENOM: 7, VORTEX: 8, SPARKLE: 9 } as const;
+export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, VORTEX: 4, SPARKLE: 5 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
 
 export class DecalPool {
@@ -111,48 +111,6 @@ export class DecalPool {
           out.assign(vec4(col.mul(g), 1));
         });
         If(k.greaterThanEqual(3.5).and(k.lessThan(4.5)), () => {
-          // frost: ridged crystalline veins radiating from the centre + hex cell glints
-          const n = fnoise(vec3(c.mul(3.5), seed.mul(5)), 3, 2.1, 0.5);
-          const ridge = pow(float(1).sub(abs(n)), 8);
-          const spokes = pow(abs(cos(a.mul(3).add(n.mul(0.8)))), 30).mul(ss(0.9, 0.2, r)).mul(0.8);
-          const cellP = c.mul(6);
-          const cell = fract(vec2(cellP.x.add(cellP.y.mul(0.5)), cellP.y.mul(0.866)));
-          const glint = pow(max(sin(t.mul(3).add(floor(cellP.x).mul(7.1)).add(floor(cellP.y).mul(3.7))), 0), 24).mul(ss(0.15, 0.0, length(cell.sub(0.5))));
-          const mask = ss(1.0, 0.55, r.add(n.mul(0.25)));
-          const tint = mix(col, white, ridge.mul(0.45));
-          out.assign(vec4(tint.mul(ridge.mul(0.9).add(spokes).add(0.12)).add(white.mul(glint.mul(1.5))).mul(mask), 1));
-        });
-        If(k.greaterThanEqual(4.5).and(k.lessThan(5.5)), () => {
-          // static: flickering electric veins
-          const flick = floor(t.mul(18).add(seed.mul(3)));
-          const n = noise(vec3(c.mul(4.0), flick.mul(0.37)));
-          const vein = pow(float(1).sub(abs(n)), 22).mul(2.0);
-          const n2 = noise(vec3(c.mul(9.0), flick.mul(0.61).add(4)));
-          const vein2 = pow(float(1).sub(abs(n2)), 30).mul(1.0);
-          const mask = ss(1.0, 0.6, r);
-          const glow = exp(r.mul(r).mul(-2.5)).mul(0.12);
-          out.assign(vec4(white.mul(vein.add(vein2)).add(col.mul(glow)).mul(mask), 1));
-        });
-        If(k.greaterThanEqual(5.5).and(k.lessThan(6.5)), () => {
-          // lava cracks: glowing fissures in charred ground, breathing
-          const n = fnoise(vec3(c.mul(2.8), seed.mul(3)), 3, 2.0, 0.5);
-          const crack = pow(float(1).sub(abs(n)), 22);
-          const breathe = sin(t.mul(2.2).add(r.mul(6)).add(seed.mul(9))).mul(0.25).add(0.85);
-          const mask = ss(1.0, 0.45, r.add(n.mul(0.2)));
-          const hot = mix(col, white, crack.mul(0.25));
-          const under = exp(r.mul(r).mul(-2.2)).mul(0.22);
-          out.assign(vec4(hot.mul(crack.mul(2.0).add(under)).mul(mask).mul(breathe), 1));
-        });
-        If(k.greaterThanEqual(6.5).and(k.lessThan(7.5)), () => {
-          // venom pool: bubbling cells with bright rims
-          const n = noise(vec3(c.mul(5), t.mul(0.7).add(seed.mul(4))));
-          const n2 = noise(vec3(c.mul(11), t.mul(1.3)));
-          const rim = ss(0.05, 0.0, abs(n.sub(0.15))).mul(0.8);
-          const body = ss(-0.2, 0.4, n).mul(0.35);
-          const mask = ss(1.0, 0.55, r.add(n2.mul(0.15)));
-          out.assign(vec4(col.mul(body).add(mix(col, white, 0.4).mul(rim)).mul(mask), 1));
-        });
-        If(k.greaterThanEqual(7.5).and(k.lessThan(8.5)), () => {
           // singularity floor vortex: log-spiral arms dragged inward
           const lr = log(r.add(0.02));
           const arms = pow(sin(a.mul(3).add(lr.mul(5)).add(t.mul(5))).mul(0.5).add(0.5), 5);
@@ -161,7 +119,7 @@ export class DecalPool {
           const lip = exp(abs(r.sub(0.3)).mul(-25)).mul(0.6);
           out.assign(vec4(col.mul(arms.mul(0.7).add(n.mul(0.25)).add(lip)).mul(mask), 1));
         });
-        If(k.greaterThanEqual(8.5), () => {
+        If(k.greaterThanEqual(4.5), () => {
           // gold sparkle pool
           const cellP = c.mul(9);
           const id = floor(cellP);
@@ -248,17 +206,8 @@ export class DecalPool {
     this.A[i] = x; this.A[i + 1] = y; this.A[i + 2] = z; this.A[i + 3] = radius;
     this.B[i] = r; this.B[i + 1] = g; this.B[i + 2] = b; this.B[i + 3] = intensity;
     this.Cc[i] = kind; this.Cc[i + 1] = progress; this.Cc[i + 2] = rot; this.Cc[i + 3] = seed;
-    this.lean(x, y, z, radius, this.n * 2);
+    landTilt(this.ground, x, y, z, radius, this.tilt, this.n * 2);
     this.n++;
-  }
-
-  /** slope of the land under a piece. Where it bends (a road's shoulder, the side of a bridge) the flatter side counts */
-  private lean(x: number, y: number, z: number, radius: number, o: number) {
-    const T = this.tilt, g = this.ground; T[o] = T[o + 1] = 0;
-    if (!g) return;
-    const h = g(x, z), e = Math.min(4, Math.max(0.8, radius * 0.7));
-    if (Math.abs(y - h) > 1.2) return; // in the air, over a chasm or on a roof
-    T[o] = flatter(g(x + e, z) - h, h - g(x - e, z)) / e; T[o + 1] = flatter(g(x, z + e) - h, h - g(x, z - e)) / e;
   }
 
   end() {
@@ -271,3 +220,12 @@ export class DecalPool {
 }
 
 const flatter = (a: number, b: number): number => (a * b <= 0 ? 0 : Math.max(-1.2, Math.min(1.2, Math.abs(a) < Math.abs(b) ? a : b)));
+
+/** slope of the land under a piece. Where it bends (a road's shoulder, the side of a bridge) the flatter side counts */
+export function landTilt(g: ((x: number, z: number) => number) | null, x: number, y: number, z: number, radius: number, T: Float32Array, o: number): void {
+  T[o] = T[o + 1] = 0;
+  if (!g) return;
+  const h = g(x, z), e = Math.min(4, Math.max(0.8, radius * 0.7));
+  if (Math.abs(y - h) > 1.2) return; // in the air, over a chasm or on a roof
+  T[o] = flatter(g(x + e, z) - h, h - g(x - e, z)) / e; T[o + 1] = flatter(g(x, z + e) - h, h - g(x, z - e)) / e;
+}

@@ -22,6 +22,7 @@ import { WallPool, WALL } from './walls';
 import { LightningSystem } from './lightning';
 import { ProjectileRenderer } from './projectiles';
 import { FieldRenderer } from './fields';
+import { GROUND } from './patches';
 import { DamageNumbers } from './numbers';
 import { AreaTowerFx } from './areafx';
 import { emitterWorld, meteorSkyOrigin } from '../../sim/muzzles-area';
@@ -204,7 +205,7 @@ export class FxRenderer {
     this.lightning = new LightningSystem(this.ribbons, this.sprites, this.add, 200);
     const pools = { add: this.add, alpha: this.alpha, sprites: this.sprites, glowDecals: this.glowDecals, ribbons: this.ribbons };
     this.proj = new ProjectileRenderer(pools, 5000);
-    this.fields = new FieldRenderer(pools, this.darkDecals, this.lightning);
+    this.fields = new FieldRenderer(pools, this.lightning);
     this.group.name = 'FxRenderer';
     this.add.mesh.name = 'fx-add'; this.alpha.mesh.name = 'fx-alpha'; this.sprites.mesh.name = 'fx-sprites';
     this.glowDecals.mesh.name = 'fx-glowdecals'; this.darkDecals.mesh.name = 'fx-darkdecals'; this.ribbons.mesh.name = 'fx-ribbons';
@@ -248,7 +249,7 @@ export class FxRenderer {
   /** levelup events only carry a tower id: give the renderer a way to find the tower */
   towerLookup: ((id: number) => { x: number; y: number; z: number; muzzleY: number } | undefined) | null = null;
   /** ground height (familiar hounds walk on it); falls back to the projectile height */
-  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.glowDecals.ground = this.darkDecals.ground = fn; }
+  set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.glowDecals.ground = this.darkDecals.ground = this.fields.patches.ground = fn; }
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
@@ -415,6 +416,8 @@ export class FxRenderer {
   }
 
   private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28) {
+    // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
+    if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && o.r >= r * 0.8 && Math.hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
     d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.seed = rnd();
   }
@@ -738,8 +741,8 @@ export class FxRenderer {
         this.burst(this.add, x, y + 0.3, z, nS * 0.12, R * 4, R * 8, 0.5, 0.2, 0.4, 0.12, 0.04, 12, 2.5, L.accent, 0.8, ADD.STREAK, 0.04);
         this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, gy, z, R * 1.1, C1, 0.85, 3, DDARK.SCORCH);
-        this.decal(false, x, gy + 0.01, z, R * 0.8, L.body, 0.6, 1.6, DGLOW.LAVA);
+        this.decal(true, x, gy, z, R * 1.1, C1, 0.5, 3, DDARK.SCORCH);
+        this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * 0.9, 0.7, 1.6);
         break;
       }
       case 'frost': {
@@ -749,8 +752,7 @@ export class FxRenderer {
           const a = rnd() * 6.283, r = R * (0.3 + rnd() * 0.6);
           this.alpha.emit(x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r, Math.cos(a) * R * 0.5, 0.3, Math.sin(a) * R * 0.5, 2.0, R * 0.6, R * 1.2, 0, 1, 0.18, 0.32, 0.48, 0.25, ALPHA.MIST);
         }
-        this.decal(false, x, gy, z, R * 1.1, L.body, 1.1, 3.5, DGLOW.FROST);
-        this.decal(true, x, gy - 0.01, z, R * 1.2, RIME, 0.8, 4, DDARK.RIME);
+        this.fields.patches.stamp(GROUND.ICE, x, gy, z, R * 1.1, 0.8, 3.5);
         break;
       }
       case 'lightning': {
@@ -761,8 +763,8 @@ export class FxRenderer {
         }
         this.burst(this.add, x, y + 0.5, z, nS * 1.2, R * 4, R * 10, 0.4, 0.15, 0.35, 0.14, 0.03, 10, 3, L.core, 1.3, ADD.STREAK, 0.035);
         this.flash(x, y + R * 0.4, z, R * 2, R * 3, L.edge, 0.7, 0.07, SPR.GLOW);
-        this.decal(false, x, gy, z, R * 1.1, L.edge, 1.2, 0.9, DGLOW.STATIC);
-        this.decal(true, x, gy - 0.01, z, R * 0.8, C2, 0.8, 3, DDARK.SCORCH);
+        this.fields.patches.stamp(GROUND.STATIC, x, gy, z, R * 1.1, 0.8, 0.9);
+        this.decal(true, x, gy - 0.01, z, R * 0.8, C2, 0.5, 3, DDARK.SCORCH);
         break;
       }
       case 'gravity': {
@@ -775,7 +777,7 @@ export class FxRenderer {
         }
         this.flash(x, y + R * 0.4, z, R * 2.2, R * 0.6, L.edge, 1.4, 0.3, SPR.LENS);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 1.5, R * 4, 1.4, 0.8, 1.4, 0.2, 0.12, 18, 0.6, C6, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, gy, z, R * 1.1, [0.02, 0, 0.04], 0.9, 3, DDARK.VOID);
+        this.fields.patches.stamp(GROUND.GRAVITY, x, gy, z, R * 1.1, 0.8, 2.5);
         this.decal(false, x, gy, z, R * 1.0, L.body, 1.2, 1.4, DGLOW.VORTEX);
         break;
       }
@@ -787,7 +789,7 @@ export class FxRenderer {
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 0.7, ADD.GLOW);
         const rb = this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1;
-        this.decal(false, x, gy, z, R * 1.0 * rb, L.body, 0.35, 3.5, DGLOW.VENOM);
+        this.fields.patches.stamp(GROUND.VENOM, x, gy, z, R * rb, 0.7, 3.5);
         this.decal(true, x, gy - 0.01, z, R * 0.9 * rb, C7, 0.35, 4, DDARK.SPLAT);
         break;
       }
@@ -929,7 +931,7 @@ export class FxRenderer {
     const L = LOOK[el];
     switch (el) {
       case 'fire': this.cone(this.add, x, y, z, dx, dy, dz, 3 * k, 0.25, 2, 5, 0.25, 0.5 * k, 0.15, -2, 3, L.body, 1, ADD.FLAME); break;
-      case 'frost': this.cone(this.alpha, x, y, z, dx, dy, dz, 2 * k, 0.4, 1, 2.5, 0.8, 0.4 * k, 1.2 * k, -0.2, 2, [0.75, 0.88, 0.95], 0.4, ALPHA.MIST); break;
+      case 'frost': this.cone(this.alpha, x, y, z, dx, dy, dz, 2 * k, 0.6, 1.2, 4, 0.8, 0.35 * k, 1.3 * k, -0.2, 2, [0.42, 0.56, 0.66], 0.2, ALPHA.MIST); break;
       case 'lightning': if (rnd() < 0.6) this.lightning.spawn(x, y, z, x + dx * 1.6 * k + (rnd() - 0.5), y + dy * 1.6 * k + (rnd() - 0.5), z + dz * 1.6 * k + (rnd() - 0.5), L.core, L.edge, 0.2, 0.08); break;
       case 'gravity': this.flash(x, y, z, 0.3, 1.6 * k, L.edge, 1.2, 0.18, SPR.LENS); break;
       case 'poison': this.cone(this.alpha, x, y, z, dx, dy, dz, 2 * k, 0.5, 1, 3, 0.6, 0.12, 0.08, 14, 0.5, [0.25, 0.6, 0.03], 0.95, ALPHA.DROP); break;
@@ -1070,7 +1072,7 @@ export class FxRenderer {
     }
     if (el === 'frost') this.burst(this.alpha, x, y + 0.5, z, 10 + R, R, R * 2.5, 0.5, 0.4, 0.7, 0.25, 0.15, 18, 1.5, ICE, 1.1, ALPHA.CHUNK, 0, y);
     if (el === 'fire') this.smoke(x, y + 0.4, z, 4, R * 0.35, L.smoke, 0.45, 0.8, 1.4);
-    if (el === 'poison') this.decal(false, x, y + 0.06, z, R * 0.9 * (this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1), L.body, 0.3, 2, DGLOW.VENOM);
+    if (el === 'poison') this.fields.patches.stamp(GROUND.VENOM, x, y + 0.06, z, R * 0.9 * (this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1), 0.6, 2);
     this.shaker.jolt(0.03 * R);
   }
 
