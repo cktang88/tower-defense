@@ -2,7 +2,7 @@
 //
 // One picture of the whole board, a texel per metre and a slice per kind, says how deep inside such ground a place lies and how
 // strong it is there. Fields of the towers and the cells the elements write (sim/surface.ts) are both drawn into it, so what
-// touches flows together, and the drawn area is the area that works. Over it lie up to three sheets of 4 m tiles, one above the
+// touches flows together, and the drawn area is the area that works. Over it lie up to three sheets of 2 m tiles, one above the
 // other: each corner reads the picture and rises to a dome, each pixel reads the noise a few times. A monster stands between
 // the sheets, so its legs are deep in it and its head looks out, without any depth test of our own.
 // Three thin layers whatever the number of fields, one draw call, and nothing is drawn where nothing lies.
@@ -22,7 +22,7 @@ const { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, fract, fwidth
 
 /** the first seven are GROUND of patches.ts */
 export const AIR = { BURN: 0, ICE: 1, STATIC: 2, GRAVITY: 3, VENOM: 4, ARCANE: 5, GOLD: 6, STEAM: 7, CENSER: 8 } as const;
-const KINDS = 9, SIDE = 200, HALF = SIDE / 2, TILE = 4, TILES = SIDE / TILE;
+const KINDS = 9, SIDE = 200, HALF = SIDE / 2, TILE = 2, TILES = SIDE / TILE;
 /** metres the picture can tell apart: from 1 m outside to 5 m inside */
 const OUT = 1, SPAN = 6, UNIT = 255 / SPAN;
 /** height of the dome over a wide field in metres, how far from the border it is full, how much it heaves; what is not here has no weather */
@@ -52,6 +52,8 @@ export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; lis
 export const groundAir: { add: ((a: Air) => void) | null } = { add: null };
 /** how high the sheets lie in the dome */
 const SHEET = [0.24, 0.6, 1];
+/** metres (from 1 m outside) at which something begins to show */
+const SHOW = 0.5;
 
 export class Air {
   readonly pool: InstPool;
@@ -61,8 +63,12 @@ export class Air {
   private touched: number[] = []; private wasEmpty = true;
   private tileOn = new Uint8Array(TILES * TILES * KINDS); private tiles: number[] = []; private tileY = new Float32Array(TILES * TILES * KINDS);
   private F = new Float32Array(2); private shown: number[] = [];
-  /** sheets drawn: 3, or 2 when the card is slow or the board is full */
+  /** sheets drawn: 3; 2 when the card is slow, 1 when the board is full */
   sheets = 3;
+  /** a full board: only what is known by its air keeps it (cold fog, the pull, steam, smoke), one sheet over the inner part of a field, the smaller the more there are. 0 off .. 1 */
+  set thrifty(v: number) { const on = v > 0; this.inset = on ? 0.6 + v : 0; this.uInset.value = this.inset; if (on) this.sheets = 1; }
+  private inset = 0; private uInset = uniform(0).setGroup(renderGroup);
+  private skip(kind: number): boolean { return !SHAPE[kind] || (this.inset > 0 && kind !== AIR.ICE && kind !== AIR.GRAVITY && kind !== AIR.STEAM && kind !== AIR.CENSER); }
 
   constructor() {
     this.pic.magFilter = this.pic.minFilter = THREE.LinearFilter; this.pic.generateMipmaps = false; this.pic.needsUpdate = true; this.pic.name = 'fx-air';
@@ -85,7 +91,7 @@ export class Air {
     const both = Math.min(was, v) - UNIT * OUT;
     B[o] = Math.min(255, Math.max(was, v) + (both > 0 ? both * 0.25 : 0));
     B[o + 1] = Math.min(255, Math.max(B[o + 1], p) + (both > 0 ? 14 : 0));
-    if (v < UNIT * 0.2) return;
+    if (v < UNIT * (SHOW + this.inset)) return;
     const x = Math.floor(i / TILE), z = Math.floor(j / TILE), l = i % TILE === 0 && x > 0 ? 1 : 0, r = i % TILE === TILE - 1 && x < TILES - 1 ? 1 : 0, u = j % TILE === 0 && z > 0 ? 1 : 0, d = j % TILE === TILE - 1 && z < TILES - 1 ? 1 : 0;
     for (let b = -u; b <= d; b++) for (let a = -l; a <= r; a++) {
       const k = (kind * TILES + z + b) * TILES + x + a;
@@ -95,7 +101,7 @@ export class Air {
 
   /** a round field. env: 0..1, it shrinks away from the border as it dies; power: 1 as usual, up to 2 */
   disc(kind: number, x: number, y: number, z: number, r: number, env: number, power = 1): void {
-    if (!SHAPE[kind] || env <= 0.02) return;
+    if (env <= 0.02 || this.skip(kind)) return;
     follows(x, y, z, r, this.F, 0);
     const level = this.F[0] === 0, p = Math.min(255, power * 127), i1 = Math.min(SIDE - 2, Math.floor(x + r + OUT + HALF)), j1 = Math.min(SIDE - 2, Math.floor(z + r + OUT + HALF));
     for (let j = Math.max(1, Math.floor(z - r - OUT + HALF)); j <= j1; j++) for (let i = Math.max(1, Math.floor(x - r - OUT + HALF)); i <= i1; i++) {
@@ -109,7 +115,7 @@ export class Air {
    * The ground shader bends its cells with noise so that no square shows; `bend` says where each metre really looks.
    */
   cells(kind: number, v: Float32Array, n: number, live: readonly number[], y: (k: number) => number, bend: Bend, power = 1): void {
-    if (!SHAPE[kind]) return;
+    if (this.skip(kind)) return;
     for (const k of live) {
       if (v[k] < 0.02) continue;
       const h = y(k), cx = k % n, cz = (k / n) | 0; follows(cx * 2 + 1 - HALF, h, cz * 2 + 1 - HALF, 2, this.F, 0);
@@ -127,13 +133,13 @@ export class Air {
     if (this.touched.length || !this.wasEmpty) this.pic.needsUpdate = true;
     this.wasEmpty = !this.touched.length;
     const S = this.tiles, shown = this.shown; shown.length = 0;
-    for (const k of S) { const x = (k % TILES) * TILE - HALF, z = (Math.floor(k / TILES) % TILES) * TILE - HALF; if (seen(x + 2, this.tileY[k], z + 2, 4)) shown.push(k); }
-    const n = shown.length > 330 ? 2 : this.sheets; // half the board under it: a sheet less
+    for (const k of S) { const x = (k % TILES) * TILE - HALF, z = (Math.floor(k / TILES) % TILES) * TILE - HALF; if (seen(x + TILE / 2, this.tileY[k], z + TILE / 2, TILE)) shown.push(k); }
+    const n = shown.length > 900 ? 1 : this.sheets; // half the picture under it: one sheet
     for (let s = 3 - n; s < 3; s++) for (const k of shown) { // all of the lowest sheet first
       if (!p.ensure(p.count)) break;
       const D = p.data, o = p.count++ * 8;
       D[o] = (k % TILES) * TILE - HALF; D[o + 1] = this.tileY[k]; D[o + 2] = (Math.floor(k / TILES) % TILES) * TILE - HALF; D[o + 3] = Math.floor(k / (TILES * TILES));
-      D[o + 4] = n === 3 ? SHEET[s] : s === 2 ? 0.9 : 0.36; D[o + 5] = this.tileOn[k] === 1 ? 1 : 0; D[o + 6] = might; D[o + 7] = n === 3 ? 1 : 1.35;
+      D[o + 4] = n === 3 ? SHEET[s] : n === 1 ? 0.55 : s === 2 ? 0.9 : 0.36; D[o + 5] = this.tileOn[k] === 1 ? 1 : 0; D[o + 6] = might; D[o + 7] = n === 3 ? 1 : n === 1 ? 1.5 : 1.35;
     }
     p.commit();
   }
@@ -165,8 +171,8 @@ export class Air {
       return p.add(normalize(cameraPosition.sub(p)).mul(0.25));
     })();
     m.fragmentNode = Fn(() => {
-      const w: N = at.xz, pix: N = length(fwidth(w)).toVar(), q: N = read(w, kindF).toVar(), d: N = q.x, out: N = vec4(0).toVar();
-      If(d.greaterThan(-0.9), () => {
+      const w: N = at.xz, pix: N = length(fwidth(w)).toVar(), q: N = read(w, kindF).toVar(), d: N = q.x.sub(this.uInset), out: N = vec4(0).toVar();
+      If(d.greaterThan(-0.46), () => {
         const V: N = normalize(cameraPosition.sub(at)), nn: N = normalize(vN).toVar(), sun: N = crowdSun.dir;
         // two copies that take turns, each carried outwards from the middle: the stuff pours over the border for ever
         const a0 = fract(t.mul(0.24)), b0 = fract(a0.add(0.5)), turn = abs(a0.mul(2).sub(1)), wind = vec2(t.mul(0.045), t.mul(-0.03)), foot = pix;
@@ -179,9 +185,9 @@ export class Air {
         const fold = ss(0.1, 0.7, h).toVar(), day = clamp(dot(nb, sun).mul(0.75).add(0.25), 0, 1).mul(fold.mul(0.75).add(0.25)).toVar();
         // lit billows, dark in the folds, with light from the ground where they are thin
         const th = mix(how.z, how.w, lay), dens = ss(th, th.add(0.22), h.mul(0.6).add(big.w.mul(0.4))).toVar();
-        const hem = mix(ss(-0.75, 0.35, d.add(h.mul(0.7)).sub(0.3)), ss(0, 1, d.add(h.mul(0.8)).sub(0.45)), ss(0.2, 0.6, lay)).mul(ss(-0.85, -0.6, d)).toVar();
+        const hem = mix(ss(-0.75, 0.35, d.add(h.mul(0.7)).sub(0.3)), ss(0, 1, d.add(h.mul(0.8)).sub(0.45)), ss(0.2, 0.6, lay)).mul(ss(-0.45, -0.2, d)).toVar();
         const slant = ss(0.02, 0.4, dot(nn, V)); // no hard outline where the sheet turns away
-        const a = dens.mul(hem).mul(mix(how.x, how.y, lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).min(0.92).toVar();
+        const a = dens.mul(hem).mul(mix(how.x, how.y, lay)).mul(few).mul(slant).mul(q.y.mul(0.35).add(0.65)).mul(wild.mul(0.3).add(0.7)).min(0.94).toVar();
         const light = crowdSun.sun.mul(day.mul(1.15)).add(mix(crowdSun.earth, crowdSun.sky, nb.y.mul(0.5).add(0.5)).mul(fold.mul(0.7).add(0.3))).div(Math.PI);
         const col = mix(DARK.element(K), mix(LOW.element(K), HIGH.element(K), lay), fold).mul(light).add(GLOW.element(K).mul(fold.oneMinus()).mul(0.28));
         const glow = GLOW.element(K).mul(ss(0.55, 0.2, h)).mul(ss(0.5, 0.15, lay)).mul(ss(0, 1, d)).mul(0.5);

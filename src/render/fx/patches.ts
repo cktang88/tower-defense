@@ -31,6 +31,8 @@ export interface Patch {
   /** place in the draw order: of two that share a spot the lower one draws it */
   slot: number;
   near: Patch[];
+  /** 0 alone .. 1 when four or more of its kind lie on one place */
+  pile?: number;
   /** the land under it: heights above y on a grid, taken for this radius */
   land?: Float32Array; landR?: number;
 }
@@ -46,7 +48,7 @@ export function mergePatches(all: Patch[]): Patch[] {
   const kept: Patch[] = [];
   for (let kind = 0; kind < KINDS; kind++) {
     const mine = all.filter((p) => p.kind === kind).sort((a, b) => a.r - b.r);
-    for (const p of mine) { p.under = false; p.near = []; }
+    for (const p of mine) { p.under = false; p.near = []; p.pile = Math.min(1, mine.filter((q) => q !== p && q.hurts && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (0.6 * p.r) ** 2).length / 3); }
     for (const p of mine) {
       const over = mine.filter((q) => q !== p && !q.under && q.env >= p.env - 0.02 && (q.hurts || !p.hurts) && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (q.r + p.r) ** 2);
       p.under = over.length > 0 && RING.every(([a, b]) => over.some((q) => holds(q, p.x + a * p.r, p.z + b * p.r)));
@@ -72,7 +74,7 @@ export function depthIn(p: Patch, x: number, z: number): number {
   return d;
 }
 
-export interface Site { x: number; y: number; z: number; h: number; d: number; env: number }
+export interface Site { x: number; y: number; z: number; h: number; d: number; env: number; pile: number }
 const frac = (v: number): number => v - Math.floor(v);
 /**
  * Places for flames or crystals: fixed spots of the world, one per `cell` metres, mostly along the edge. Ten patches on one
@@ -86,11 +88,24 @@ export function sites(kept: Patch[], kind: number, cell: number, edge: number, i
       if (h > edge || !owns(p, x, z)) continue;
       const d = depthIn(p, x, z);
       if (d < 0.2 || (d > 1.3 && h > inner)) continue;
-      out.push({ x, y: p.y, z, h: h / edge, d, env: p.env });
+      out.push({ x, y: p.y, z, h: h / edge, d, env: p.env, pile: p.pile ?? 0 });
     }
   }
   if (out.length > cap) { out.sort((a, b) => a.h - b.h); out.length = cap; }
   return out;
+}
+
+/** leaves out the triangles that lie wholly outside the circle: a fifth of the square, drawn for nothing */
+function trim(g: THREE.BufferGeometry): void {
+  const p = g.attributes.position, idx: number[] = [], far = (a: number, b: number): number => { // nearest point of an edge to the middle
+    const ax = p.getX(a), az = p.getZ(a), dx = p.getX(b) - ax, dz = p.getZ(b) - az, u = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * u, az + dz * u);
+  };
+  const tri = (a: number, b: number, c: number): void => { const cx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, cz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3; if (Math.min(far(a, b), far(b, c), far(c, a)) * 1.08 < 1 || Math.hypot(cx, cz) < 0.5) idx.push(a, b, c); };
+  for (let j = 0; j < GRID - 1; j++) for (let i = 0; i < GRID - 1; i++) {
+    const a = j * GRID + i, b = a + 1, c = a + GRID, d = c + 1, m = (GRID - 2) / 2;
+    if ((i - m) * (j - m) > 0) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); } // the diagonal lies across the way out
+  }
+  g.setIndex(idx);
 }
 
 interface Stamp { patch: Patch; life: number; age: number; int: number }
@@ -111,7 +126,7 @@ export class PatchRenderer {
   private uTime = uniform(0).setGroup(renderGroup);
 
   constructor() {
-    const plane = new THREE.PlaneGeometry(2, 2, GRID - 1, GRID - 1); plane.rotateX(-Math.PI / 2);
+    const plane = new THREE.PlaneGeometry(2, 2, GRID - 1, GRID - 1); plane.rotateX(-Math.PI / 2); trim(plane);
     this.geo.setIndex(plane.index); this.geo.setAttribute('position', plane.attributes.position); this.geo.setAttribute('uv', plane.attributes.uv); this.geo.instanceCount = 0;
     const mk = (name: string, a: Float32Array, n: number) => { const b = new THREE.InstancedBufferAttribute(a, n); this.geo.setAttribute(name, b); return b; };
     this.attrs = [mk('pA', this.A, 4), mk('pB', this.B, 4)]; this.lands.needsUpdate = true;

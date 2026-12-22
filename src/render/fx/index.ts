@@ -322,6 +322,7 @@ export class FxRenderer {
     this.hitRate = this.hitRate * Math.exp(-dt * 2) + input.numbers.length * (1 - Math.exp(-dt * 2)) / Math.max(dt, 1e-3);
     this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 25;
     this.towersNow = input.towers;
+    this.fields.power ??= (id) => { const t = this.towerById(id); return t ? Math.min(1, (t.level - 1) * 0.05 + (t.recipe.mods?.length ?? 0) * 0.14) : 0; };
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];

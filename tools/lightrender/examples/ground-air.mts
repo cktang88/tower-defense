@@ -1,6 +1,7 @@
 // Ground effects with monsters in them, on the real battlefield: two fields that touch, one alone, and element ground of the same kind.
 //   KIND=venom [KIND2=burn] LR_ACES=1 LR_BIOME=barrows LR_TARGET=-12,-28 DIST=40,62 node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/ground-air.mts out.png 640 420
 // KIND=burn|ice|static|singularity|venom|arcane|gold  DIST: camera distances, one after another  AT: seconds after the fields start (they last 5)
+// LATE=60: that many fields of every kind along two roads, with five foes each
 // PLAIN=1: a level board of grass, snow and sand instead of the battlefield (fast)
 // MIGHT=2: the wild version  STACK=1..8: stacks on the monsters  FOES=0: none  BARE=1: no effects at all
 import type * as T from 'three/webgpu';
@@ -24,9 +25,15 @@ export default async (THREE: typeof T) => {
   horde.useAssets(a.models, a.anim); horde.setBiome(process.env.LR_BIOME ?? 'barrows');
   const el: any = new ElementFx(engine); el.attach(horde); el.setWorld(map);
   const fx: any = new FxRenderer(engine); fx.groundAt = y; if (fx.flip) fx.flip.ready = true;
-  const spots: [number, number, number][] = [[-7, 0, 3.4], [-3, 2, 3], [5.5, -4, 2.8]], fields: any[] = [];
+  const spots: [number, number, number][] = [[-7, 0, 3.4], [-3, 2, 3], [5.5, -4, 2.8]], fields: any[] = [], late: string[] = [];
   const each = Number(process.env.EACH ?? 6);
-  if (process.env.FOES !== '0') {
+  if (process.env.LATE) { // a late wave: 60 fields of every kind along two roads, 300 foes in them
+    let q0 = 77; const n = Number(process.env.LATE), rnd = () => (q0 = (q0 * 16807) % 2147483647) / 2147483647, // its own dice: the same battle whatever the code draws
+      K = ['burn', 'venom', 'static', 'ice', 'burn', 'venom', 'gold', 'arcane']; spots.length = 0;
+    for (let i = 0; i < n; i++) spots.push([rnd() * 64 - 32, (i % 2 ? 9 : -11) + rnd() * 7 - 3.5, 2.5 + rnd()]);
+    late.push(...spots.map((_, i) => K[i % 8]));
+    for (let i = 0; i < n * 5; i++) { const [sx, sz, r] = spots[i % n], b = i * 2.4, q = r * Math.sqrt(rnd()), m = w.eCount; w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === ['goblin', 'orc', 'skeleton', 'goblin', 'orc', 'imp', 'ogre'][i % 7]), 0, 0, 1e3, 40); w.eX[m] = tx + sx + Math.cos(b) * q; w.eZ[m] = tz + sz + Math.sin(b) * q; w.eY[m] = 0; w.eYaw[m] = b; }
+  } else if (process.env.FOES !== '0') {
     const put = (k: string, x: number, z: number, yaw: number) => { const n = w.eCount; w.spawn(ENEMY_TYPES.findIndex((e: any) => e.kind === k), 0, 0, 1e3, 40); w.eX[n] = tx + x; w.eZ[n] = tz + z; w.eY[n] = y(tx + x, tz + z); w.eYaw[n] = yaw; };
     for (const [sx, sz, r] of spots) for (let i = 0; i < each; i++) { const b = i * 2.4 + sx, q = r * 0.85 * Math.sqrt((i + 0.5) / each); put(i === 0 ? 'ogre' : i % 3 === 1 ? 'orc' : i % 3 === 2 ? 'skeleton' : 'goblin', sx + Math.cos(b) * q, sz + Math.sin(b) * q, 0.4 + i * 0.3); }
     for (let i = 0; i < 9; i++) put(i % 2 ? 'goblin' : 'orc', 5 + (i % 3) * 1.7, 5 + Math.floor(i / 3) * 1.6, 0.6); // a pack on sick ground
@@ -35,10 +42,10 @@ export default async (THREE: typeof T) => {
   let t = START - 1;
   const step = (dt: number) => {
     t += dt; const age = t - START;
-    if (age >= 0 && !fields.length) for (const [i, [x, z, r]] of spots.entries()) fields.push({ active: true, kind: i === 1 ? second : kind, element: EL[i === 1 ? second : kind], x: tx + x, z: tz + z, y: y(tx + x, tz + z) + (kind === 'singularity' ? 2.2 : 0), radius: r, life: 5, maxLife: 5, towerId: 1 });
+    if (age >= 0 && !fields.length) for (const [i, [x, z, r]] of spots.entries()) fields.push({ active: true, kind: late[i] ?? (i === 1 ? second : kind), element: EL[late[i] ?? (i === 1 ? second : kind)], x: tx + x, z: tz + z, y: y(tx + x, tz + z) + (kind === 'singularity' ? 2.2 : 0), radius: r, life: 5, maxLife: 5, towerId: 1 });
     for (const f of fields) { f.life = 5 - age; f.active = f.life > 0; }
     if (age >= 0) {
-      for (let i = 0; i < w.eCount; i++) for (const [k, v] of STATUS[kind]) w[k][i] = v;
+      for (let i = 0; i < w.eCount; i++) for (const [k, v] of STATUS[late.length ? late[i % late.length] : kind]) w[k][i] = v;
       const S = w.surface; for (let i = 0; i < 9; i++) { const k = S.cell(tx + 4.5 + (i % 3) * 2, tz + 4.5 + Math.floor(i / 3) * 2); if (age < 4) { if (kind === 'venom') S.shed(k, 5, 0.6, 1); if (kind === 'burn' && S.kind[k] !== 1) S.ignite(k, 9, 1); if (kind === 'ice') S.glaze(k, 1); } }
       S.update(dt, () => 0.99);
     }

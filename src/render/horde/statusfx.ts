@@ -20,7 +20,8 @@ import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
 import { puffTexture } from '../fx/puffs';
 import { BOIL, BoilPool } from '../fx/boil';
-import { CALM, might } from '../fx/might';
+import { Cover, seen } from '../fx/view';
+import { CALM, might, mightOf, wildly } from '../fx/might';
 import { crowdSun } from './crowdlight';
 
 type N = any;
@@ -30,7 +31,7 @@ const {
   length, atan, normalize, cross, mix, step, min, texture, dot, clamp,
 } = TSL as N;
 
-export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16, SHEET: 17, TONGUE: 18, BEAM: 19 } as const;
+export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16, SHEET: 17, TONGUE: 18, BEAM: 19, BUBBLE: 20 } as const;
 
 /** units that get the full effect set (biggest on screen first) */
 export const FULL_UNITS = 40;
@@ -38,6 +39,7 @@ export const FULL_UNITS = 40;
 export const CUE_UNITS = 640;
 /** hard cap on status sprites per frame */
 export const SPRITE_CAP = 3072;
+const WIDE = new Set<number>([SFX.FLAME, SFX.SHEET, SFX.VAPOUR, SFX.BREATH, SFX.SPLAT, SFX.SWIRL, SFX.ARC]);
 /** bubbles swelling out of poisoned bodies */
 export const BUBBLE_CAP = 320;
 
@@ -76,6 +78,11 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const flick = float(0.85).add(sin(T.mul(9).add(seed.mul(40))).mul(0.2)).add(sin(T.mul(23).add(seed.mul(13))).mul(0.08));
       const sway = sin(T.mul(4).add(seed.mul(9))).mul(0.14).mul(y.mul(y));
       out.assign(P.add(R.mul(c.x.add(sway).mul(w))).add(UP.mul(y.mul(h).mul(flick))));
+    });
+    // a bubble that swells, bursts and comes back: w its radius, h bursts a second, D the way it goes meanwhile (fx/boil.ts, but flat)
+    If(isK(SFX.BUBBLE), () => {
+      const ph = fract(T.mul(h).add(seed.mul(7.31))), grow = pow(ss(0, 0.7, ph), 0.75), burst = ss(0.7, 0.86, ph);
+      out.assign(bb(P.add(D.mul(ph)), w.mul(2.1).mul(grow).mul(burst.mul(0.8).add(1)).mul(step(ph, 0.86))));
     });
     // rooted on the ground, leaning towards screen-up: from above they keep their height
     If(isK(SFX.SHEET, SFX.TONGUE, SFX.BEAM), () => {
@@ -134,7 +141,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
     const a = float(0).toVar();
     const k = iSz.w.toVar();
     const burn = flameHeat(c.x, c.y.add(0.5), seed, T).toVar();
-    const wall = flameHeat(c.x, c.y.add(0.5), seed, T, 'sheet').toVar();
+    const wall = flameHeat(c.x, c.y.add(0.5), seed, T, 'sheet').mul(ss(0, 0.2, c.y.add(0.5).sub(c.x.mul(c.x).mul(1.1)))).toVar(); // its foot is a bow, not a line
     If(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET).and(flipOn.greaterThan(0.5)), () => { const f = flameColour(mix(burn, wall, isKf(SFX.SHEET))); rgb.assign(f.rgb.mul(k).mul(addGain)); a.assign(f.a.mul(k)); });
     If(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET).and(flipOn.lessThan(0.5)), () => {
       const y = c.y.add(0.5);
@@ -149,6 +156,12 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const col = mix(mix(vec3(0.7, 0.1, 0.02), vec3(1.7, 0.5, 0.06), ss(0.08, 0.45, heat)), vec3(2.0, 1.45, 0.55), ss(0.5, 0.9, heat));
       rgb.assign(col.mul(shape).mul(k).mul(addGain));
       a.assign(ss(0.15, 0.6, shape).mul(0.6).mul(k)); // covers a little, so fire keeps its colour on snow
+    });
+    If(isK(SFX.BUBBLE), () => {
+      const ph = fract(T.mul(h).add(seed.mul(7.31))), burst = ss(0.7, 0.86, ph), n = vec3(c.x.mul(2), c.y.mul(2), 0), z = float(1).sub(r.mul(r)).max(0).sqrt();
+      const skin = ss(1, 0.9, r).mul(mix(float(1), ss(0.55, 0.85, r).mul(burst.oneMinus()), step(0.001, burst))), edge = pow(float(1).sub(z), 1.8), foot = ss(0.1, -0.8, n.y), spot = ss(0.34, 0.1, length(c.sub(vec2(-0.13, 0.19))).mul(2)).mul(burst.oneMinus());
+      a.assign(skin.mul(mix(float(0.24), float(0.92), edge.add(foot.mul(0.3)).min(1))).mul(k));
+      rgb.assign(mix(vec3(0.02, 0.07, 0.003), vec3(0.62, 1.05, 0.05), edge.add(foot.mul(0.35)).min(1)).mul(a).add(vec3(0.75, 0.95, 0.6).mul(spot).mul(skin).mul(k).mul(0.8)));
     });
     If(isK(SFX.BEAM), () => { // a curtain of light, brightest at its foot, with threads that climb. Its colour is iDir
       const y = c.y.add(0.5), thread = sin(c.x.mul(31).add(seed.mul(40)).add(sin(y.mul(5).sub(T.mul(2)).add(seed.mul(9))).mul(1.1))).mul(0.5).add(0.5), wave = noise(vec3(c.x.mul(3), y.mul(2.2).sub(T.mul(0.9)), seed.mul(17))).mul(0.6).add(0.6);
@@ -290,6 +303,7 @@ export class StatusFx {
   /** 1 at the moment something takes hold of a foe, gone in a third of a second */
   readonly flare = new Float32Array(MAX_ENEMIES); private had = new Uint8Array(MAX_ENEMIES);
   /** shocked foes drawn so far this frame: arcs jump between them */
+  private cover = new Cover(0.05); private first = true;
   private lit = new Int32Array(FULL_UNITS + CUE_UNITS); private litN = 0;
   /** rime height (0..1) per slot: follows the chill stacks with a little lag */
   readonly rime = new Float32Array(MAX_ENEMIES);
@@ -329,7 +343,7 @@ export class StatusFx {
   }
 
   begin(camX: number, camZ: number): void {
-    this.candN = 0; this.heapN = 0; this.litN = 0; this.frame++; this.pool.count = 0; this.boil.begin();
+    this.cover.cap = 0.35 - 0.3 * Math.min(1, Math.max(0, (this.candN - 60) / 190)); this.candN = 0; this.heapN = 0; this.litN = 0; this.cover.begin(); this.frame++; this.pool.count = 0; this.boil.begin();
     this.cx = camX; this.cz = camZ;
     this.stats.full = this.stats.cue = 0;
   }
@@ -374,6 +388,8 @@ export class StatusFx {
   }
 
   private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
+    // together they may cover a third of the picture, a twentieth when hundreds are sick; past that the large pieces thin out, but every foe that stands loose keeps one
+    if (WIDE.has(kind)) { const s = seen(x, y, z, Math.sqrt((w * (kind === SFX.ARC ? Math.hypot(dx - x, dy - y, dz - z) : h || w)) / Math.PI)); if (s === 0) return; if (this.first) this.first = false; else if (!this.cover.take(s, seed)) return; }
     const n = this.pool.count;
     if (n >= SPRITE_CAP || !this.pool.ensure(n)) return;
     this.pool.count++;
@@ -384,6 +400,7 @@ export class StatusFx {
   }
 
   private emit(v: HordeView, i: number, time: number, full: boolean): void {
+    this.first = this.ph[i] > 4.5 || hash2(i, 12) < crowd.share(this.px[i], this.pz[i], 3); // in a crowd one in a few is sure to carry the sign
     const mn = (this.ph[i] / Math.max(1e-4, this.score[i])) * 0.0145; // about 13 px at 720p, whatever the zoom
     const x = this.px[i], y = this.py[i], z = this.pz[i], Hh = this.ph[i], R = this.pr[i], yaw = this.yawA[i];
     // effects sit on the camera-facing side of the body (the far side would be hidden by the body anyway)
@@ -398,7 +415,7 @@ export class StatusFx {
     };
     const sd = (salt: number): number => hash2(i * 7 + 3, salt);
     const big = Hh; // effect counts scale with the rendered height
-    const pk = Hh < 4.5 ? crowd.packed(x, z) : 0, flare = this.flare[i], boom = (0.45 + 0.55 * might) * (1 + 0.8 * flare * flare); // it bursts out when it takes hold
+    const pk = Hh < 4.5 ? crowd.packed(x, z) : 0, flare = this.flare[i], sum = v.eBurn[i] * 0.8 + v.eChill[i] * 0.4 + v.ePoison[i] * 0.3 + (v.eShock?.[i] ?? 0), kinds = +(v.eBurn[i] > 0) + +(v.eChill[i] > 0.4) + +(v.ePoison[i] > 0) + +((v.eShock?.[i] ?? 0) > 0) + +((v.eGrav?.[i] ?? 0) > 0), boom = wildly(mightOf(Math.max(0, sum - 1.5) / 5 + 0.25 * Math.max(0, kinds - 1))) * (1 + 0.8 * flare * flare); // it bursts out when it takes hold
     const rich = full || (this.candN < 260 && this.score[i] > 0.02);
 
     // ---- vulnerable / enraged: ground sigils (one sprite: always, at any LOD)
@@ -480,7 +497,8 @@ export class StatusFx {
       for (let d = 0; d < n; d++) {
         const h = hash2(i, 430 + d), hf = 0.18 + 0.78 * ((d + hash2(i, 440 + d)) / n); at(430 + d, hf, 1.0);
         const dx = pt[0] - x, dz = pt[2] - z, q = 1 / (Math.hypot(dx, dz) || 1), r = Math.max(mn * 0.3, (0.15 + Hh * 0.045) * (0.6 + 0.8 * h)) * (0.7 + 0.3 * wild) * (1 + 0.6 * flare) * (h > 0.85 ? 1.5 : 1);
-        this.boil.add(BOIL.SKIN, pt[0], pt[1], pt[2], r, sd(430 + d), 0.55 + 0.6 * h, 1, dx * q * 0.8, 0.6, dz * q * 0.8);
+        if (r * 2 < mn * 1.7) this.put(SFX.BUBBLE, pt[0] + dx * q * r * 0.5, pt[1] + r * 0.4, pt[2] + dz * q * r * 0.5, sd(430 + d), r, 0.55 + 0.6 * h, 1, dx * q * r * 0.4, r * 0.4, dz * q * r * 0.4);
+        else this.boil.add(BOIL.SKIN, pt[0], pt[1], pt[2], r, sd(430 + d), 0.55 + 0.6 * h, 1, dx * q * 0.8, 0.6, dz * q * 0.8);
       }
       for (let d = 0, m = full ? 3 : 1; d < m; d++) { at(400 + d, 0.3 + 0.35 * hash2(i, 410 + d), 1.1); this.put(SFX.DRIP, pt[0], pt[1], pt[2], sd(400 + d), Math.max(mn * 0.5, 0.2 + Hh * 0.03), pt[1] - v.eY[i], k); }
       // in a crowd every third one carries the cloud of its neighbours, and a wider one

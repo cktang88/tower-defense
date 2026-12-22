@@ -12,7 +12,7 @@ import {
 import { crowd } from '../horde/crowd';
 import { crowdSun } from '../horde/crowdlight';
 import { fnoise, noise } from './noise';
-import { seen } from './view';
+import { seen, tall } from './view';
 import { flipOn } from './flame';
 import { ss, rim, hem } from './tslutil';
 import type { Field } from '../../sim/types';
@@ -28,13 +28,13 @@ import { BOIL, BoilPool } from './boil';
 import type { FlipPool } from './flip';
 import { InstPool } from '../horde/pool';
 import { SFX, statusFxMaterial } from '../horde/statusfx';
-import { CALM, might } from './might';
+import { CALM, FEW, MANY, might, mightOf, wildly } from './might';
 
 const MAX_HOLES = 16;
 const STREAKS = 140; // per hole
 const ROCKS = 22; // per hole
 
-interface FieldState { seed: number; lastLife: number; acc: number; arcT: number; seen: number; patch: Patch | null; env: number; show: number }
+interface FieldState { seed: number; lastLife: number; acc: number; arcT: number; seen: number; patch: Patch | null; env: number; show: number; pile: number }
 const KIND: Record<Field['kind'], number> = { burn: GROUND.BURN, ice: GROUND.ICE, static: GROUND.STATIC, singularity: GROUND.GRAVITY, venom: GROUND.VENOM, arcane: GROUND.ARCANE, gold: GROUND.GOLD };
 /** flames and crystals on the whole battlefield, however much of it burns or freezes */
 export const MAX_FLAMES = 48, MAX_CRYSTALS = 120, MAX_BUBBLES = 180, MAX_STUFF = 900;
@@ -56,6 +56,10 @@ export class FieldRenderer {
   private state = new WeakMap<Field, FieldState>();
   private frameNo = 0;
   budget = 1;
+  /** how much was put into the tower that made a field, 0 (bare) .. 1; set by FxRenderer */
+  power: ((towerId: number) => number) | null = null;
+  /** a full board: every field gets the small set */
+  private many = false; private live = 0;
   /** boss clearance: returns 1 (no boss) .. ~0.35 (field overlaps a boss footprint); set by FxRenderer */
   bossDim: ((x: number, z: number, r: number) => number) | null = null;
 
@@ -289,6 +293,8 @@ export class FieldRenderer {
         const deep = vec3(0.05, 0.22, 0.4), clear = vec3(...fr.body).mul(0.62);
         const c = mix(deep, clear, clamp(inside.mul(inside).mul(0.75).add(day.mul(0.4)).add(through.mul(0.5)), 0, 1)).toVar();
         c.addAssign(vec3(0.75, 0.92, 1).mul(fres.mul(0.55).add(pow(clamp(dot(reflect(v.negate(), n), sun), 0, 1), 24).mul(1.1)))); // sky on its edges, a glint of the sun
+        c.mulAssign(day.mul(0.75).add(clamp(n.y, 0, 1).mul(0.35)).add(0.38)); // one side in the light, one in the shade
+        c.assign(mix(c, vec3(0.86, 0.96, 1.05), ss(0.6, 0.98, g.y.add(p1.mul(0.1))).mul(0.8))); // white at the tip
         const rime = ss(0.34, 0.0, g.y.add(p2.mul(0.16))); // white where it broke through the ground
         return vec4(mix(c, vec3(0.55, 0.68, 0.78).mul(day.mul(0.7).add(0.45)), rime.mul(0.7)), 1);
       })();
@@ -326,7 +332,7 @@ export class FieldRenderer {
   }
 
   /** the pool breaks open: slime flies, sour vapour rolls up */
-  private gush(x: number, y: number, z: number, R: number, k: number): void {
+  private gush(x: number, y: number, z: number, R: number, k: number, might = mightOf(0)): void {
     const n = Math.round((4 + 14 * k) * might * Math.max(0.4, this.budget)), rnd = Math.random;
     for (let i = 0; i < n; i++) {
       const a = rnd() * 6.283, q = R * 0.7 * Math.sqrt(rnd()), v = 0.6 + rnd() * R * 0.8;
@@ -341,7 +347,7 @@ export class FieldRenderer {
     D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = seed; D[o + 4] = w; D[o + 5] = h; D[o + 6] = kind; D[o + 7] = k; D[o + 8] = dx; D[o + 9] = dy; D[o + 10] = dz; D[o + 11] = prm;
   }
   /** a bolt that leaps from the ground over the dome and back: five jagged pieces. It stands a quarter of a second and jumps elsewhere */
-  private leap(x: number, y: number, z: number, R: number, seed: number, time: number, k: number): void {
+  private leap(x: number, y: number, z: number, R: number, seed: number, time: number, k: number, might: number): void {
     const run = time * (2.6 + seed * 1.6) * (CALM ? 0.35 : 1) + seed * 40, id = Math.floor(run), f = run - id, h = (n: number): number => fract1(Math.sin(id * 12.9898 + seed * 311.7 + n * 78.233) * 43758.5453);
     const a = h(1) * 6.283, b = a + 1.6 + h(2) * 3, r0 = R * (0.35 + 0.6 * h(3)), r1 = R * (0.35 + 0.6 * h(4)), top = Math.min(3.4, 1.1 + R * 0.55) * (0.55 + 0.6 * h(5)), on = Math.min(1, f * 12, (1 - f) * 3) * k;
     let px = x + Math.cos(a) * r0, pz = z + Math.sin(a) * r0, py = y; const qx = x + Math.cos(b) * r1, qz = z + Math.sin(b) * r1;
@@ -370,14 +376,16 @@ export class FieldRenderer {
     this.crN = 0;
     const B = this.budget, P = this.patches;
     P.begin(time, dt); this.air.begin(time); this.boil.begin(); this.stuff.count = 0;
-    this.shown.length = 0;
+    this.shown.length = 0; this.live = 0;
+    for (const f of fields) if (f.active) this.live++;
+    this.many = this.live > (this.many ? FEW : MANY);
     for (const f of fields) {
       if (!f.active) continue;
       let st = this.state.get(f);
       if (!st || f.life > st.lastLife + 0.05) {
-        st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo, patch: null, env: 0, show: -1 };
+        st = { seed: Math.random(), lastLife: f.life, acc: 0, arcT: 0, seen: this.frameNo, patch: null, env: 0, show: -1, pile: 0 };
         this.state.set(f, st);
-        if (f.kind === 'venom') this.gush(f.x, f.y, f.z, f.radius, 1);
+        if (this.many) { /* the blow that made it is sign enough */ } else if (f.kind === 'venom') this.gush(f.x, f.y, f.z, f.radius, 1);
         else if (f.kind === 'burn' && this.flip?.ready) this.flip.add('fire', f.x, f.y - 0.2, f.z, f.radius * 0.95 * (0.45 + 0.55 * might), LOOK.fire.smoke, 0.6, LOOK.fire.body, 1, 1, 0, 0);
         else if (f.kind === 'ice') this.erupt(f.x, f.y, f.z, f.radius * 0.8, Math.round(8 * might), time, P.ground);
       }
@@ -390,7 +398,7 @@ export class FieldRenderer {
       st.patch = P.add(KIND[f.kind], f.x, y + 0.05, f.z, R * (1 - (1 - grow) ** 3), st.env, st.patch);
       st.env *= grow;
       // it swells up as it breaks out, then settles
-      this.air.disc(KIND[f.kind], f.x, y, f.z, st.patch.r, Math.min(1, f.life / 0.7), 1 + 0.95 * Math.max(0, 1 - (f.maxLife - f.life) / 0.7));
+      this.air.disc(KIND[f.kind], f.x, y, f.z, st.patch.r, Math.min(1, f.life / 0.7), 1 + 0.95 * Math.max(0, 1 - (f.maxLife - f.life) / 0.7) + 0.5 * st.pile);
       if (hole || f.kind === 'arcane') { // black holes and rune circles: of several on one place, one is shown
         const twin = this.shown.some((o) => o.kind === f.kind && o.radius >= R * 0.8 && Math.hypot(o.x - f.x, o.z - f.z) < R * 0.6);
         if (!twin) this.shown.push(f);
@@ -398,22 +406,27 @@ export class FieldRenderer {
       }
     }
     const kept = P.merge();
-    groundAir.add?.(this.air); this.air.sheets = B < 0.5 ? 2 : 3; this.air.end();
+    for (const f of fields) { // more of a kind on one place, a well-fed tower, another kind mixed in: all of it makes the ground wilder
+      const st = f.active ? this.state.get(f) : undefined; if (!st?.patch) continue;
+      const mixed = fields.some((o) => o.active && o.kind !== f.kind && (o.x - f.x) ** 2 + (o.z - f.z) ** 2 < (0.5 * (o.radius + f.radius)) ** 2);
+      const goal = Math.min(1, (st.patch.pile ?? 0) + (this.power?.(f.towerId) ?? 0) + (mixed ? 0.3 : 0)); st.pile += (goal - st.pile) * Math.min(1, dt * 6); st.patch.pile = st.pile;
+    }
+    groundAir.add?.(this.air); this.air.sheets = B < 0.5 ? 2 : 3; this.air.thrifty = this.many ? Math.max(0.05, Math.min(1, (this.live - FEW) / 40)) : 0; this.air.end();
 
     // flames and crystals stand on fixed spots, mostly along the edge
-    const wild = 0.45 + 0.55 * might, F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
+    const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
     const real = flipOn.value > 0.5; // recorded fire moves by itself and has a shape worth its size
-    for (const q of sites(kept, GROUND.BURN, 1.5, 0.7, real ? 0.36 : 0.07, Math.round(MAX_FLAMES * Math.max(0.4, B)), this.spots)) {
-      stand(q);
+    for (const q of sites(kept, GROUND.BURN, 1.5, 0.7, real ? 0.36 : 0.07, Math.round((this.many ? 24 : MAX_FLAMES) * Math.max(0.4, B)), this.spots)) {
+      stand(q); const wild = wildly(mightOf(q.pile));
       if (!real && fract1(q.h * 71.3) < crowd.thin(q.x, q.z) * 0.8) continue;
       const h2 = fract1(q.h * 37.7), hgt = (real ? 1.7 + h2 * 1.2 : (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20))) * q.env;
       if (real && q.h < 0.55) this.put(SFX.SHEET, q.x, q.y - 0.2, q.z, h2 * 5 + q.h, (2.7 + 1.5 * h2) * wild * Math.min(1, 0.45 + q.d * 0.5), hgt * 0.95 * wild, q.env);
       else if (real) this.put(SFX.TONGUE, q.x, q.y - 0.12, q.z, q.h * 9, hgt * 0.8 * wild, hgt * 1.5 * wild, q.env);
       else sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
     }
-    for (const q of sites(kept, GROUND.ICE, 1.15, 0.62, 0.26, MAX_CRYSTALS, this.spots)) {
+    for (const q of sites(kept, GROUND.ICE, 1.15, 0.62, 0.26, this.many ? 80 : MAX_CRYSTALS, this.spots)) {
       stand(q);
-      const h2 = fract1(q.h * 37.7), k = this.crN * 4;
+      const wild = wildly(mightOf(q.pile)), h2 = fract1(q.h * 37.7), k = this.crN * 4;
       this.crA[k] = q.x; this.crA[k + 1] = q.y - 0.15; this.crA[k + 2] = q.z; this.crA[k + 3] = (1 + h2 * h2 * 2.2) * wild * (q.d < 1.3 ? 1.15 : 0.8) * q.env;
       this.crB[k] = (h2 - 0.5) * 0.9; this.crB[k + 1] = q.h * 6.283; this.crB[k + 2] = 0.38 + 0.25 * fract1(q.h * 91.3); this.crB[k + 3] = q.h;
       this.crN++;
@@ -421,15 +434,16 @@ export class FieldRenderer {
 
     for (const q of sites(kept, GROUND.VENOM, 0.95, 0.95, 0.62, Math.round(MAX_BUBBLES * 0.7 * Math.max(0.35, B)), this.spots)) {
       stand(q);
-      const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * (0.45 + 0.55 * might);
-      this.boil.add(BOIL.GROUND, q.x, q.y - 0.06, q.z, r, q.h, huge ? 0.36 : 0.5 + h2 * 0.45, q.env);
-      if (h3 < 0.3 * might) this.boil.add(BOIL.RISE, q.x + h2 - 0.5, q.y + 0.4, q.z + h3 - 0.5, 0.09 + 0.12 * h2, h2, 0.3 + h2 * 0.2, q.env, 0, 1, 0, 2.6 + 1.6 * h3);
+      const m = mightOf(q.pile), h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), huge = h3 > 0.8, r = (0.26 + 0.3 * h2) * Math.min(1, 0.45 + q.d * 0.4) * Math.sqrt(q.env) * (huge ? 2.1 : 1) * wildly(m);
+if (tall(q.x, q.y, q.z, r * 2) < 22) this.put(SFX.BUBBLE, q.x, q.y + r * 0.35, q.z, q.h, r, huge ? 0.36 : 0.5 + h2 * 0.45, q.env, 0, r * 0.3, 0); // a small one is a round picture
+      else this.boil.add(BOIL.GROUND, q.x, q.y - 0.06, q.z, r, q.h, huge ? 0.36 : 0.5 + h2 * 0.45, q.env);
+      if (h3 < 0.3 * m) this.put(SFX.BUBBLE, q.x + h2 - 0.5, q.y + 0.4, q.z + h3 - 0.5, h2, 0.09 + 0.12 * h2, 0.3 + h2 * 0.2, q.env, 0, 2.6 + 1.6 * h3, 0);
     }
     this.boil.end();
 
     // ---- static: stones float up out of the crackling ground, and small arcs jump up between them
     for (const q of sites(kept, GROUND.STATIC, 1.35, 0.7, 0.5, Math.round(70 * Math.max(0.4, B)), this.spots)) {
-      stand(q); const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), up = 0.5 + 1.5 * h3;
+      stand(q); const wild = wildly(mightOf(q.pile)), h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), up = 0.5 + 1.5 * h3;
       this.put(SFX.DEBRIS, q.x, q.y + up * q.env, q.z, h2, 0.22 + 0.3 * h2, 1, q.env, 0.25, 0.35, 0, h2 < 0.5 ? 1.4 : -1.1);
       if (h3 > 0.45) { const run = time * (CALM ? 1 : 5) + q.h * 30, id = Math.floor(run), b = fract1(id * 0.618 + q.h * 7) * 6.283, l = 0.5 + h2; this.put(SFX.ARC, q.x + Math.cos(b) * l, q.y, q.z + Math.sin(b) * l, fract1(id * 0.37 + h2), 0.6 * wild, 0, 0.8 * q.env, q.x, q.y + up, q.z); }
     }
@@ -437,7 +451,7 @@ export class FieldRenderer {
     for (let fi = 0; fi < fields.length; fi++) {
       const f = fields[fi];
       if (!f.active) continue;
-      const st = this.state.get(f)!, own = st.patch!, L = LOOK[f.element], R = f.radius, env = st.env, seed = st.seed, gy = own.y;
+      const st = this.state.get(f)!, own = st.patch!, L = LOOK[f.element], R = f.radius, env = st.env, seed = st.seed, gy = own.y, m = mightOf(own.pile ?? 0), wild = wildly(m);
       /** things that rise from the ground do so where this patch is the one that draws it, so overlaps do not add up */
       const rise = (perSecond: number, reach: number, make: (x: number, z: number) => void) => {
         st.acc += dt * perSecond * B * env;
@@ -448,7 +462,7 @@ export class FieldRenderer {
         }
       };
       // where two kinds of ground meet, something happens between them
-      if (f.kind === 'burn' && this.flip?.ready && Math.random() < dt * 2.2 * B) for (const o of fields) {
+      if (f.kind === 'burn' && this.flip?.ready && Math.random() < dt * (this.many ? 0.4 : 2.2) * B) for (const o of fields) {
         const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? Math.hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
         const u = R / (R + o.radius) + (Math.random() - 0.5) * 0.3, x = f.x + (o.x - f.x) * u, z = f.z + (o.z - f.z) * u, s = Math.min(R, o.radius);
         if (o.kind === 'venom') { this.flip.add('fire', x, gy - 0.2, z, s * 0.9 * wild, BILE, 0.5, [0.5, 1, 0.08], 1, 1.1, 0, (Math.random() - 0.5) * 0.4); this.gush(x, gy, z, s * 0.6, 0.3); } // the vapour catches fire, green
@@ -499,24 +513,24 @@ export class FieldRenderer {
           break;
         case 'venom':
           // acid light stands over it in shafts that wander
-          for (let i = 0, n = Math.round(3 + R * 0.6); i < n && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 2.4 + seed * 6 + Math.sin(time * 0.5 + i) * 0.5, r = R * (0.25 + 0.6 * h); this.put(SFX.BEAM, f.x + Math.cos(a) * r, gy, f.z + Math.sin(a) * r, h, R * 0.75, (2 + 1.8 * h) * wild, 0.9 * env, 0.3, 0.72, 0.015); }
-          rise(R * 0.5 * might, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35)); // now and then the pool throws up a gout
+          for (let i = 0, n = this.many ? 0 : Math.round(3 + R * 0.6); i < n && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 2.4 + seed * 6 + Math.sin(time * 0.5 + i) * 0.5, r = R * (0.25 + 0.6 * h); this.put(SFX.BEAM, f.x + Math.cos(a) * r, gy, f.z + Math.sin(a) * r, h, R * 0.75, (2 + 1.8 * h) * wild, 0.9 * env, 0.3, 0.72, 0.015); }
+          rise(R * (this.many ? 0.12 : 0.5) * m, 0.75, (x, z) => this.gush(x, gy, z, 0.8 + Math.random() * 0.5, 0.35, m)); // now and then the pool throws up a gout
           break;
         case 'static': // bolts leap over it from edge to edge
           if (own.under) break;
-          for (let i = 0, n = Math.max(2, Math.round((1.2 + R * 0.9) * Math.max(0.5, B) * wild)); i < n; i++) this.leap(f.x, gy, f.z, R, fract1(seed + i * 0.618), time, env);
+          for (let i = 0, n = this.many ? 1 : Math.max(2, Math.round((1.2 + R * 0.9) * Math.max(0.5, B) * wild)); i < n; i++) this.leap(f.x, gy, f.z, R, fract1(seed + i * 0.618), time, env, m);
           break;
         case 'arcane':
           if (st.show > 0.01) glowDecals.add(f.x, gy, f.z, R, L.body[0], L.body[1], L.body[2], 0.6 * env * st.show, DGLOW.RUNE, 0, time * 0.5, seed);
           // curtains of light stand on the circle and turn with it
-          if (st.show > 0.01) for (let i = 0; i < 9; i++) { const a = i * 0.698 + time * 0.5, h = fract1(seed + i * 0.618); this.put(SFX.BEAM, f.x + Math.cos(a) * R * 0.86, gy, f.z + Math.sin(a) * R * 0.86, h, R * 0.62, (2 + 1.4 * h) * wild, 0.75 * env * st.show, L.body[0], L.body[1], L.body[2]); }
+          if (st.show > 0.01) for (let i = 0; i < 9; i += this.many ? 3 : 1) { const a = i * 0.698 + time * 0.5, h = fract1(seed + i * 0.618); this.put(SFX.BEAM, f.x + Math.cos(a) * R * 0.86, gy, f.z + Math.sin(a) * R * 0.86, h, R * 0.62, (2 + 1.4 * h) * wild, 0.75 * env * st.show, L.body[0], L.body[1], L.body[2]); }
           rise(R * 3, 0.9, (x, z) => {
             const C = Math.random() < 0.5 ? L.body : L.accent;
             add.emit(x, gy + 0.2, z, 0, 2 + Math.random() * 2, 0, 1.0, 0.25, 0.05, -1, 1, C[0], C[1], C[2], 1.2, ADD.STAR);
           });
           break;
         case 'gold':
-          for (let i = 0; i < 5; i++) { const h = fract1(seed + i * 0.618), a = i * 1.2566 + seed * 6; this.put(SFX.BEAM, f.x + Math.cos(a) * R * 0.5, gy, f.z + Math.sin(a) * R * 0.5, h, R * 0.7, (2 + 1.6 * h) * wild, 0.4 * env, L.body[0], L.body[1], L.body[2]); }
+          for (let i = 0; i < (this.many ? 0 : 5) && !own.under; i++) { const h = fract1(seed + i * 0.618), a = i * 1.2566 + seed * 6; this.put(SFX.BEAM, f.x + Math.cos(a) * R * 0.5, gy, f.z + Math.sin(a) * R * 0.5, h, R * 0.7, (2 + 1.6 * h) * wild, 0.4 * env, L.body[0], L.body[1], L.body[2]); }
           rise(R * 2, 0.8, (x, z) => {
             if (Math.random() < 0.4) alpha.emit(x, gy + 0.3, z, (Math.random() - 0.5) * 2, 5 + Math.random() * 3, (Math.random() - 0.5) * 2, 1.4, 0.35, 0.35, 16, 0.3, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, f.y + 0.1);
             add.emit(x, gy + 0.5 + Math.random(), z, 0, 0.6, 0, 0.6, 0.4, 0.05, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.3, ADD.STAR);

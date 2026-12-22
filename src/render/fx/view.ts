@@ -27,13 +27,16 @@ export function seen(x: number, y: number, z: number, r: number): number {
   return Math.min(1, Math.PI * a * scr);
 }
 
+/** height on screen of something s metres tall, in pixels of a 720 line picture */
+export function tall(x: number, y: number, z: number, s: number): number { return on ? (s * k * 360) / Math.max(1, Math.hypot(x - cx, y - cy, z - cz)) : 999; }
+
 /**
  * A layer's share of the screen. When last frame asked for more than `cap` screens, pieces are left out by their own seed,
  * so the same ones stay out and nothing flickers.
  */
 export class Cover {
   private want = 0; private keep = 1;
-  constructor(private cap: number) {}
+  constructor(public cap: number) {}
   begin(): void { const k0 = this.want > this.cap ? this.cap / this.want : 1; this.keep += (k0 - this.keep) * (k0 < this.keep ? 0.5 : 0.05); this.want = 0; }
   /** false: over budget */
   take(share: number, seed: number): boolean {

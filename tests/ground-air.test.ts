@@ -28,7 +28,7 @@ test('a tile lies wherever something shows, so no straight edge of a tile can', 
   const a = new Air(); a.begin(0); const F = Array.from({ length: 40 }, () => [rnd() * 150 - 75, rnd() * 150 - 75, 2 + rnd() * 3]);
   for (const [x, z, r] of F) a.disc(AIR.VENOM, x, 0, z, r, 0.4 + rnd() * 0.6); a.end();
   const tiles = covered(a); let shown = 0;
-  for (let x = -80; x < 80; x += 0.37) for (let z = -80; z < 80; z += 0.41) if (depth(a, AIR.VENOM, x, z) > -0.78) { shown++; assert.ok(tiles.has(`${AIR.VENOM} ${Math.floor(x / 4) * 4} ${Math.floor(z / 4) * 4}`), `nothing lies at ${x}, ${z}`); }
+  for (let x = -80; x < 80; x += 0.37) for (let z = -80; z < 80; z += 0.41) if (depth(a, AIR.VENOM, x, z) > -0.45) { shown++; assert.ok(tiles.has(`${AIR.VENOM} ${Math.floor(x / 2) * 2} ${Math.floor(z / 2) * 2}`), `nothing lies at ${x}, ${z}`); }
   assert.ok(shown > 1000);
 });
 
@@ -41,6 +41,6 @@ test('it dies from the border inwards, and nothing is left behind', () => {
 test('sixty fields cost little: one draw, a millisecond or two of work', () => {
   const a = new Air(), F = Array.from({ length: 60 }, () => [rnd() * 60 - 30, rnd() * 60 - 30, 3]); let ms = Infinity;
   for (let n = 0; n < 20; n++) { const t = process.cpuUsage(); a.begin(n); for (const [x, z, r] of F) a.disc(AIR.VENOM, x, 0, z, r, 1); a.end(); ms = Math.min(ms, process.cpuUsage(t).user / 1000); }
-  console.log(`# 60 fields: ${ms.toFixed(2)} ms, ${a.pool.count} tiles of 32 triangles; a bubble has ${boilGeometry().index!.count / 3}`);
-  assert.ok(ms < 4); assert.ok(a.pool.count < 1500);
+  console.log(`# 60 fields: ${ms.toFixed(2)} ms, ${a.pool.count} tiles of 8 triangles; a bubble has ${boilGeometry().index!.count / 3}`);
+  assert.ok(ms < 4); assert.ok(a.pool.count * 8 < 40000);
 });

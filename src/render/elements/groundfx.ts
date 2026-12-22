@@ -13,6 +13,7 @@ import { crowd } from '../horde/crowd';
 import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, rim, pane } from '../fx/tslutil';
 import { AIR, groundAir } from '../fx/air';
+import { tall } from '../fx/view';
 import { BOIL, BoilPool } from '../fx/boil';
 import { elementTime, ground, groundBend, FIRE, ICE, PLAGUE, FOG, SMOKE, type GroundLayers } from './ground';
 
@@ -125,7 +126,7 @@ export class GroundFx {
   /** ground height per cell, looked up once */
   private y = new Float32Array(SURF_N * SURF_N).fill(NaN);
   /** bubbles on sick ground */
-  readonly boil = new BoilPool(elementTime, 'element-boil', 140);
+  readonly boil = new BoilPool(elementTime, 'element-boil', 90, true);
   private vp = new THREE.Matrix4();
   private n = [0, 0, 0, 0];
   ms = 0;
@@ -138,6 +139,9 @@ export class GroundFx {
     scene.add(this.group);
   }
   setMap(map: MapData) { this.map = map; this.y.fill(NaN); }
+
+  /** its shape far away is a round picture: too small ones are left out, there is enough else that boils */
+  private bubble(x: number, y: number, z: number, r: number, seed: number, rate: number, k: number): void { if (tall(x, y, z, r * 2) > 9) this.boil.add(BOIL.GROUND, x, y - 0.06, z, r, seed, rate, k); }
 
   /** height of the floor in a cell */
   private floor(k: number): number { const y = this.y[k]; return y === y ? y : (this.y[k] = floorAt(this.map, cellX(k % SURF_N), cellX((k / SURF_N) | 0))); }
@@ -183,9 +187,9 @@ export class GroundFx {
         this.n[2]++;
         if (pick < keep[2]) {
           const r = (0.2 + 0.28 * h2) * Math.sqrt(q);
-          this.boil.add(BOIL.GROUND, jx, y - 0.06, jz, h3 > 0.85 ? r * 1.8 : r, h, h3 > 0.85 ? 0.36 : 0.5 + h2 * 0.4, q);
-          if (h3 < 0.55) this.boil.add(BOIL.GROUND, cx - (h - 0.5) * 1.8, y - 0.06, cz - (h2 - 0.5) * 1.8, r * 0.7, h2, 0.6 + h * 0.4, q);
-          if (h3 < 0.25) this.boil.add(BOIL.RISE, jx, y + 0.4, jz, 0.09 + 0.1 * h2, h, 0.3 + h2 * 0.2, q, 0, 1, 0, 2.8);
+          const big = h3 > 0.85 ? r * 1.8 : r;
+          this.bubble(jx, y, jz, big, h, h3 > 0.85 ? 0.36 : 0.5 + h2 * 0.4, q);
+          if (h3 < 0.55) this.bubble(cx - (h - 0.5) * 1.8, y, cz - (h2 - 0.5) * 1.8, r * 0.7, h2, 0.6 + h * 0.4, q);
         }
       }
       if (ic > 0.02 && h3 > 0.55) { this.n[3]++; if (pick < keep[3]) { const s = (0.55 + h2 * 0.75) * ic; this.put(C, jx, y - 0.05, jz, h * 6.28, s * 1.15, s, 0, h); } }
