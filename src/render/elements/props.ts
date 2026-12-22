@@ -4,6 +4,7 @@
 // Props ride the skeleton: the near ones follow their joint every frame, the rest sit where their kind's walk holds it.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { TRAIT_BULWARK } from '../../sim/surface';
 import { MAX_ENEMIES } from '../../sim/types';
 import { crowd } from '../horde/crowd';
 import { InstPool } from '../horde/pool';
@@ -179,8 +180,11 @@ export function poseAnchor(r: Rig, a: { joint: number; p: V3 }, row: number, out
 
 /** props that follow their joint every frame; the rest use their kind's resting place */
 const RIDE = 160;
-/** in a pack, this share of the carriers keeps the full prop; the others wear it at PACK_SIZE, so the crowd still shows */
-const PACK_FULL = 0.34, PACK_SIZE: Record<Anchor, number> = { back: 0.55, head: 0.8, feet: 1, ground: 0.6, front: 1, swing: 1 };
+/** in a pack, this share of the carriers keeps the full prop and the others wear it at PACK_SIZE, so the crowd still shows.
+ *  Shoulder to shoulder (more than PACK_ROOM foes on 4 x 4 m) only a stable sample draws one at all,
+ *  except shields and censers: the player has to pick those bearers out */
+const PACK_ROOM = 11;
+const PACK_FULL = 0.34, PACK_SIZE: Record<Anchor, number> = { back: 0.55, head: 0.7, feet: 1, ground: 0.6, front: 1, swing: 1 };
 
 export class TraitProps {
   readonly pools: { def: PropDef; pool: InstPool }[][];
@@ -188,7 +192,7 @@ export class TraitProps {
   poseRow: ((slot: number) => number) | null = null;
   private rigs: (Rig | null)[] = [];
   private ridden = 0;
-  /** eased 0..1 per slot: 0 full size, 1 pack size */
+  /** eased 0..2 per slot: 0 full size, 1 pack size, 2 not drawn */
   private slim = new Float32Array(MAX_ENEMIES);
 
   constructor(private scene: THREE.Object3D) {
@@ -219,11 +223,12 @@ export class TraitProps {
     let rig = this.rigs[type];
     if (!rig) { const src = this.source?.(type); if (src) rig = this.rigs[type] = buildRig(src); }
     const near = dist < 75 && this.ridden < RIDE ? (this.ridden++, true) : false;
-    const goal = (slot * 0.618034) % 1 < PACK_FULL ? 0 : crowd.packed(x, z), slim = (this.slim[slot] += (goal - this.slim[slot]) * 0.08);
+    const h = (slot * 0.618034) % 1, room = trait >= TRAIT_BULWARK ? 1 : crowd.share(x, z, PACK_ROOM), goal = h > room ? 2 : h < PACK_FULL * room ? 0 : crowd.packed(x, z), slim = (this.slim[slot] += (goal - this.slim[slot]) * 0.08);
+    if (slim > 1.95) return;
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     _y.setFromAxisAngle(UP, yaw);
     for (const { def, pool } of L) {
-      const s = H * def.size * (1 - slim * (1 - PACK_SIZE[def.at]));
+      const s = H * def.size * (slim < 1 ? 1 - slim * (1 - PACK_SIZE[def.at]) : PACK_SIZE[def.at] * (2 - slim));
       if (def.at === 'ground') { this.put(pool, x, y, z, s, _y); continue; }
       if (def.at === 'swing') { // sways across the body with the step
         _q.setFromAxisAngle(_t.set(0, 0, 1), Math.sin(phase * 0.5) * 0.28).premultiply(_y);

@@ -11,6 +11,8 @@ export class CrowdGrid {
   at(x: number, z: number) { return this.last[this.k(x, z)]; }
   /** the same, reaching over cell borders: the most crowded of the four corners 2 m away */
   packedNear(x: number, z: number) { return Math.max(this.packed(x - 2, z - 2), this.packed(x + 2, z - 2), this.packed(x - 2, z + 2), this.packed(x + 2, z + 2)); }
+  /** 1 up to `n` foes in the cell, then n / foes: the share that may carry a sign when the horde stands shoulder to shoulder */
+  share(x: number, z: number, n: number) { return Math.min(1, n / Math.max(1, this.at(x, z))); }
   /** 0 in the open (up to 3 foes in the cell) .. 1 packed (10 and more) */
   packed(x: number, z: number) { return Math.min(1, Math.max(0, (this.at(x, z) - 3) / 7)); }
 }

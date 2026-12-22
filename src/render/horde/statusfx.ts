@@ -468,7 +468,7 @@ export class StatusFx {
 
     // ---- curse: one small hex mark over the head, its ring filling as the stacks rise
     const curse = v.eCurse?.[i] ?? 0;
-    if (curse > 0) {
+    if (curse > 0 && (pk === 0 || hash2(i, 9) < crowd.share(x, z, 12))) {
       const w = 0.62 + Hh * 0.07;
       this.put(SFX.HEX, x, y + Hh * 1.04 + 0.7 + w * 0.5, z, sd(620), w, 0, 1, 0, 0, 0, Math.min(1, curse / 10));
     }
