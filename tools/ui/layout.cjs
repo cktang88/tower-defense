@@ -24,7 +24,7 @@ const SCREENS = { hud: 's=hud', wave: 's=wave', tower: 's=tower', boss: 's=boss'
             if (clip && clip.height < innerHeight - 4 && (cy < clip.top || cy > clip.bottom)) continue; // scrolled away
             if (x.left < -1 || x.top < -1 || x.right > innerWidth + 1 || x.bottom > innerHeight + 1) { r.push(`off the window  ${id}`); continue; }
             if (Math.min(x.width, x.height) < (window.ui.game.meta.settings.uiScale < 1 ? 23.5 : 27.5) && c.display !== 'inline') r.push(`small ${x.width | 0}x${x.height | 0}  ${id}`);
-            const t = document.elementFromPoint(cx, cy); if (t && !n.contains(t) && !t.contains(n) && !t.closest('[data-screen], .modal, #forge')) r.push(`covered by ${(t.id || t.className || t.tagName).toString().slice(0, 24)}  ${id}`);
+            const t = document.elementFromPoint(cx, cy); if (t && !n.contains(t) && !t.contains(n) && !(((o) => o && !o.contains(n))(t.closest('[data-screen], .modal, #forge')))) r.push(`covered by ${(t.id || t.className || t.tagName).toString().slice(0, 24)}  ${id}`);
           }
           return r;
         });
