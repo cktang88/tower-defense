@@ -89,7 +89,10 @@ test('the flight lines are the way fliers really go', () => {
     for (let t = 0; t < 20 && w.eAlive[i]; t += 0.05) {
       w.tick(0.05); w.drain();
       let d = 1e9;
-      for (const s of lines) d = Math.min(d, Math.hypot((s.x0 + s.x1) / 2 - w.eX[i], (s.z0 + s.z1) / 2 - w.eZ[i]));
+      for (const s of lines) { // to the nearest point of the piece, however long the pieces are
+        const dx = s.x1 - s.x0, dz = s.z1 - s.z0, k = Math.max(0, Math.min(1, ((w.eX[i] - s.x0) * dx + (w.eZ[i] - s.z0) * dz) / (dx * dx + dz * dz)));
+        d = Math.min(d, Math.hypot(s.x0 + dx * k - w.eX[i], s.z0 + dz * k - w.eZ[i]));
+      }
       off = Math.max(off, d);
     }
     assert.ok(off < 7, `an imp strays ${off.toFixed(1)} m from its line`);
