@@ -1348,10 +1348,62 @@ def bake_keyart(W=1600, H=900):
     save('art-victory', np.clip(c, 0, 1), q=74)
     CSS.append(' '.join(f'--art-{k}: {css_url(f"art-{k}")};' for k in ('title', 'defeat', 'victory')))
 
+def bake_medals(S=360, R0=90):
+    """Goal medallions (src/ui/goals.css): the ring round a picture in the metal of its level, with more to it each time:
+    0 iron, 1 bronze, 2 silver with laurels, 3 gold with laurels and a stone, 4 amethyst steel with wings, 5 the legendary one. Art hole: radius R0 of S."""
+    sh = (S, S); c = S / 2
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32); ang = np.arctan2(y - c, x - c)
+    circ = lambda r, cy=c: svgmask(f'<circle cx="{c}" cy="{cy}" r="{r}" fill="#fff"/>', S, S)
+    hole = circ(R0)
+    def lay(rgb, a, mask, h, tier, seed, strength=1.6, sh_r=6):
+        if tier >= 1: return metal_layer(rgb, a, mask, h, tier, seed, strength, sh_r=sh_r)
+        alb = mat_bronze(sh, seed) * hexc('#d99a78') * 1.05 if tier == 0 else mat_iron(S, seed)[0] * 1.5  # tier 0 = bronze, -1 = iron
+        col = shade(alb, normals(h, strength), metal=0.9, rough=0.36 if tier == 0 else 0.55, ao=ao_of(h, 5, 0.35), env=0.65 if tier == 0 else 0.4)
+        rgb, a = over(rgb, a, np.zeros(sh + (3,), np.float32) + hexc('#050304'), np.clip(blur(np.roll(mask, 6, 0), sh_r) * 1.1, 0, 1) * 0.75)
+        return over(rgb, a, col, np.clip(mask, 0, 1))
+    for lv in range(6):
+        t = lv - 1 if lv < 5 else 3  # card tiers: bronze (own), silver 1, gold 3, amethyst 2, legendary gold 3
+        t = [-1, 0, 1, 3, 2, 3][lv]
+        rgb, a = np.zeros(sh + (3,), np.float32), np.zeros(sh, np.float32)
+        back = np.zeros(sh, np.float32)
+        if lv in (2, 3): stamp(back, glyph('lorc/laurels.svg', 318), c, c + 14)
+        if lv == 4:
+            for sx in (-1, 1): stamp(back, glyph('lorc/bat-wing.svg', 176, sx > 0), c + sx * 98, c - 38)
+        if lv == 5:
+            sun = svgmask(''.join(f'<path d="M{c-15} {c} L{c} {c-(172 if i % 2 else 146)} L{c+15} {c}Z" fill="#fff" transform="rotate({i * 360 / 24} {c} {c})"/>' for i in range(24)), S, S)
+            rgb, a = lay(rgb, a, sun, bevel(sun, 6) * 6, 3, 951)
+            for sx in (-1, 1): stamp(back, glyph('lorc/feathered-wing.svg', 184, sx > 0), c + sx * 88, c - 34)
+        if back.any(): rgb, a = lay(rgb, a, back, bevel(back, 5) * 6, t, 960 + lv)
+        ring = np.clip(circ(R0 + 24) - hole, 0, 1)
+        lip = np.clip(circ(R0 + 7) - hole, 0, 1)
+        h = bevel(ring, 9) * 7 + bevel(lip, 3) * 3
+        beads = np.zeros(sh, np.float32); n = [0, 24, 36, 36, 24, 40][lv]
+        for i in range(n):
+            q = 2 * math.pi * i / n; beads = np.maximum(beads, dome(sh, c + math.cos(q) * (R0 + 15), c + math.sin(q) * (R0 + 15), 6))
+        if lv == 0:
+            for i in range(8):
+                q = 2 * math.pi * (i + 0.5) / 8; beads = np.maximum(beads, dome(sh, c + math.cos(q) * (R0 + 14), c + math.sin(q) * (R0 + 14), 7))
+        rgb, a = lay(rgb, a, ring, h + beads * 5, t, 970 + lv)
+        if lv == 5:
+            head = np.zeros(sh, np.float32)
+            for sx in (-1, 1): stamp(head, glyph('lorc/dragon-head.svg', 92, sx < 0), c + sx * 44, c - 112)
+            rgb, a = lay(rgb, a, head, bevel(head, 5) * 7, 3, 981)
+        if lv >= 3:
+            cy = c - R0 - 12; k = {3: 17, 4: 20, 5: 25}[lv]
+            seat = svgmask(f'<circle cx="{c}" cy="{cy}" r="{k + 8}" fill="#fff"/>', S, S)
+            rgb, a = lay(rgb, a, seat, bevel(seat, 7) * 7, t, 990 + lv)
+            gc, gm = faceted(sh, c, cy, k, k * 1.08, {3: '#d8261a', 4: '#c04cff', 5: '#ff7a12'}[lv])
+            rgb, a = over(rgb, a, gc, gm)
+        keep = 1 - hole
+        inner = np.clip(1 - np.abs(np.hypot(x - c, y - c) - R0 + 5) / 9, 0, 1) * hole * 0.75  # the picture sits below the ring
+        a2 = a * keep; rgb, a2 = over(rgb, a2, np.zeros_like(rgb), inner)
+        save(f'medal-{lv}', rgb, a2, q=88)
+    CSS.append(' '.join(f'--medal-{i}: {css_url(f"medal-{i}")};' for i in range(6)))
+
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'stones': bake_stones, 'forge': bake_forge, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'tileframes': bake_tileframes, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
-         'gems': bake_gems, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
+         'gems': bake_gems, 'medals': bake_medals, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
          'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'keyart': bake_keyart}
 
 if __name__ == '__main__':

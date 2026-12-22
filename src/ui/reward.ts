@@ -332,7 +332,7 @@ export class RewardFX {
       const step = () => { const k = Math.min(1, (performance.now() - t0) / dur); n.textContent = Math.round(to * (1 - (1 - k) ** 3)).toLocaleString(); if (k < 1 && n.isConnected) requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
-    end.querySelectorAll<HTMLElement>('.mt-unl:not(.none)').forEach((u, i) => this.at(1.1 + i * 0.35, () => { if (u.isConnected) { this.burstAt(u, 3, 0.5); this.sting('flip2'); } }));
+    end.querySelectorAll<HTMLElement>('.gm-won').forEach((u, i) => this.at(1.15 + i * 0.35, () => { if (u.isConnected) { this.burstAt(u, 3, 0.5); this.sting('flip2'); } }));
     if (win) this.at(0.3, () => { const h = end.querySelector<HTMLElement>('.end-title'); if (h) { this.burstAt(h, 3); } });
   }
 

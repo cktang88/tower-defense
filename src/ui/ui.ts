@@ -8,6 +8,7 @@ import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
+import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, surchargeLine, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, recapHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
@@ -122,9 +123,9 @@ export class UI {
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'goalnews', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
-    const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts'];
+    const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts', 'goalnews'];
     const stack = document.createElement('div');
     stack.id = 'stack';
     root.appendChild(stack);
@@ -381,6 +382,7 @@ export class UI {
       Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
     // ---------------- toasts: tiered, merged and rate-limited by game/notify.ts
+    this.set('goalnews', goalPlaqueHTML(g, performance.now()));
     this.set('toasts', toastsHTML(g, performance.now()));
 
     // ---------------- contextual tutorial (first runs only)

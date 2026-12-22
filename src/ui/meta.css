@@ -36,48 +36,20 @@
 .mt-foot { display: inline-flex; gap: 4px; align-items: center; margin-top: 4px; color: var(--rune); font-family: 'Cinzel'; font-size: 13px; }
 .mt-heat { color: #ff7a4a !important; letter-spacing: 2px; }
 
-/* goals: name, progress bar, rewards */
-.mt-goals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 14px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
-.mt-goal { padding: 4px 2px; }
-.mt-gh { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.mt-gh b { font-family: 'Cinzel'; color: var(--gold-hi); display: inline-flex; gap: 4px; align-items: center; }
-.mt-gh b .gi { width: 18px; height: 18px; }
-.mt-gh small { color: var(--txt2); font-size: 14px; }
-.mt-gh .mt-n { margin-left: auto; font-family: 'Cinzel'; font-size: 13px; color: var(--bone); }
-.mt-goal .bar { margin: 2px 0 3px; height: 10px; }
-.mt-goal .bar > div { background-image: var(--bar-mana); }
-.mt-goal.done { filter: brightness(0.8); }
-.mt-goal.done .bar > div { background-image: var(--bar-heat); }
-.mt-rw { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--rune); }
-.mt-rw span { display: inline-flex; gap: 3px; align-items: center; }
-.mt-rw .gi { width: 14px; height: 14px; }
 
 /* recap on the parchment end screen */
 .mt-recap { margin: 8px 0 10px; }
 .mt-recap h3 { font-size: 16px; margin: 10px 0 4px; }
 .mt-sum { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; color: #4a3420; }
 .mt-sum .gi { width: 20px; height: 20px; }
-.mt-unl { display: flex; gap: 0 8px; align-items: center; flex-wrap: wrap; font-size: 15px; color: #ffe9a8; margin: 4px 0; padding: 0 4px;
-  border: 10px solid transparent; border-image: var(--card-r3) var(--card-slice) / 14px stretch; background: radial-gradient(90% 160% at 20% 50%, #8a2a0a, #3a0f0a) padding-box; box-shadow: 0 2px 8px #0006; }
-.mt-unl .gi { width: 28px; height: 28px; filter: brightness(1.4) drop-shadow(0 0 6px #ffb02a); }
-.parch .mt-unl b, .mt-unl b { color: #ffe9a8; font-family: 'Cinzel'; text-shadow: 0 1px 2px #000; }
-.mt-unl span { color: #f4dcb0; }
-.mt-unl.none { display: block; color: #5a3b24; font-style: italic; border: 0; background: none; box-shadow: none; }
 .mt-lore { margin: 8px 0; padding: 4px 0 0; background: var(--divider) center top / 80% 7px no-repeat; }
 .mt-lore b { font-family: 'Cinzel'; color: #5a1408; }
 .mt-lore p { margin: 2px 0 0; }
-.parch .mt-goals, .parch .mt-recap .mt-goal { color: #3a1006; }
-.parch .mt-gh b { color: #5a1408; }
-.parch .mt-gh small, .parch .mt-gh .mt-n { color: #5a3b24; }
-.parch .mt-rw { color: #1d4a5a; }
 /* the end screen grows sideways so the recap fits a 720p screen */
 .mt-end .endstats { grid-template-columns: 1fr auto 1fr auto; gap: 1px 20px; font-size: 15px; margin: 6px 0; }
 .mt-end .end-title { margin-bottom: 0; }
 .mt-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
 .mt-end .mt-recap { margin: 4px 0; } .mt-end .mt-recap h3:first-child { margin-top: 2px; }
-.mt-end .mt-goal { padding: 1px 0; } .mt-end .mt-goal .bar { margin: 1px 0 2px; }
-.mt-end .mt-gh { flex-wrap: nowrap; white-space: nowrap; } .mt-end .mt-gh small { overflow: hidden; text-overflow: ellipsis; }
-.mt-end .mt-rw { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
 .mt-end .analytics { margin: 4px 0; }
 .modal .panel.mt-end { max-height: calc(100 * var(--vh, 1vh) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 

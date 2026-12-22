@@ -6,10 +6,11 @@ import type { Game } from '../game/game';
 import { CORES, CORE_BY_ID, type Core } from '../sim/cores';
 import { RELIC_BY_ID, partInfo, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
 import {
-  prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, GOALS, LORE, heatOf, HEAT_ESSENCE, keepsakeSlots,
-  pactsOpen, partKnown, sealedBy, rewardText, keystonePool, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
+  prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, LORE, heatOf, HEAT_ESSENCE, keepsakeSlots,
+  pactsOpen, partKnown, sealedBy, keystonePool, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
 } from '../game/meta';
 import { saveMeta } from '../game/run';
+import { goalsTabHTML, goalsEarnedHTML, goalTip, handleGoalAct, goalsSeen, pagesHTML, titleHTML } from './goals';
 import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
 
 const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
@@ -62,6 +63,8 @@ export function keystoneModalHTML(g: Game): string {
 // ================================================================================== tooltips
 export function metaTipHTML(g: Game, kind: string, id: string, tt: (ico: string, name: string, rar: number, type: string, body: string, foot?: string) => string): string {
   if (kind === 'ks') { const k = CORE_BY_ID[id]; if (!k) return ''; return tt(icon(k.ico), k.name, k.rarity, `Keystone ${k.kind === 'law' ? 'Law' : 'Socket'} · ${RAR[k.rarity]}`, `${esc(k.blurb)}<br><span style="color:#ff9a8a">${esc(k.price)}</span>`, k.fitsText ?? ''); }
+  const gt = goalTip(g.meta, kind, id);
+  if (gt) return tt(gt.ico, gt.name, 1, gt.type, gt.body);
   if (kind === 'laws') return tt(icon('r-recursion'), 'Sworn Laws', 2, 'Bind the whole run', g.run.laws.map((l) => `<b>${esc(CORE_BY_ID[l].name)}</b>: ${esc(CORE_BY_ID[l].blurb)} <span style="color:#ff9a8a">${esc(CORE_BY_ID[l].price)}</span>`).join('<br>'));
   if (kind === 'relics') return tt(icon('r-whetstone'), 'Relics', 1, `${g.run.relics.length} carried`, g.run.relics.map((x) => `<b>${esc(RELIC_BY_ID[x]?.name ?? x)}</b>: ${esc(RELIC_BY_ID[x]?.blurb ?? '')}`).join('<br>'));
   return '';
@@ -81,7 +84,7 @@ export function menuLoadoutHTML(g: Game): string {
   const p = prog(g.meta), m = MASTER_BY_ID[p.master] ?? MASTERS[0];
   const heat = heatOf(p.pacts);
   const ks = p.equipped.map((k) => KEEPSAKE_BY_ID[k]?.name).filter(Boolean).join(', ');
-  return `<div class="mt-loadout" data-act="screen" data-arg="foundry" title="Change in The Foundry">${icon(m.ico)} <span><b style="color:${m.color}">${esc(m.name)}</b>${heat ? ` · Heat ${heat}` : ''}${ks ? ` · ${esc(ks)}` : ''}</span></div>`;
+  return `<div class="mt-loadout" data-act="screen" data-arg="foundry" title="Change in The Foundry">${icon(m.ico)} <span><b style="color:${m.color}">${esc(m.name)}</b>${titleHTML(g.meta)}${heat ? ` · Heat ${heat}` : ''}${ks ? ` · ${esc(ks)}` : ''}</span></div>`;
 }
 
 // ================================================================================== the Foundry
@@ -89,7 +92,7 @@ export function foundryHTML(g: Game): string {
   const m = g.meta, p = prog(m), tab = metaState.foundryTab;
   const tabs = (['masters', 'keepsakes', 'pacts', 'runes', 'goals'] as FoundryTab[]).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="ftab" data-arg="${t}">${{ masters: 'Masters', keepsakes: 'Keepsakes', pacts: 'Pacts of Ruin', runes: 'Starting runes', goals: 'Goals' }[t]}</button>`).join('');
   let body = '', intro = '';
-  const goalFor = (key: string) => { const gl = sealedBy(key); return gl ? `${esc(gl.name)}: ${esc(gl.desc)}` : 'Locked'; };
+  const goalFor = (key: string) => { return esc(sealedBy(key) ?? 'Locked'); };
   if (tab === 'masters') {
     intro = 'A Master is a different way to start: its own runes, blueprints, a rule and a ban. Unlocked by Goals, never bought.';
     body = `<div class="mt-grid">${MASTERS.map((ms) => {
@@ -114,7 +117,7 @@ export function foundryHTML(g: Game): string {
   if (tab === 'pacts') {
     const heat = heatOf(p.pacts);
     intro = pactsOpen(m) ? `Choose any Pacts for your next run. Each point of Heat adds ${Math.round(HEAT_ESSENCE * 100)}% Essence, and some Goals need Heat. Current Heat <b>${heat}</b> (×${(1 + HEAT_ESSENCE * heat).toFixed(2)} Essence).`
-      : `${icon('lock')} The Pact board opens once you reach wave 8 (Goal: Warlord’s Bane).`;
+      : `${icon('lock')} The Pact board opens once you slay a Warlord (Goal: Warlord’s Bane I).`;
     body = `<div class="mt-grid">${PACTS.map((pc) => { const on = p.pacts.includes(pc.id); return `<div class="mt-item ${pactsOpen(m) ? '' : 'locked'} ${on ? 'sel' : ''}" data-act="${pactsOpen(m) ? 'pact' : ''}" data-arg="${pc.id}">
       <div class="mt-ico">${icon(pc.ico)}</div><div><b>${esc(pc.name)}</b> <em class="mt-heat">${'◆'.repeat(pc.heat)}</em><p>${esc(pc.blurb)}</p>${on ? `<small class="mt-foot">${icon('check')} sworn</small>` : ''}</div></div>`; }).join('')}</div>`;
   }
@@ -123,24 +126,15 @@ export function foundryHTML(g: Game): string {
     body = `<div class="meta-grid">${ALL_PART_IDS.map((k) => {
       const pi = partInfo(k)!, owned = m.unlocked.includes(k), known = partKnown(m, k), cost = metaCost(k);
       return `<div class="rune r${pi.rarity} ${owned ? 'sel' : ''} ${known ? '' : 'locked'}" data-act="${owned || !known ? '' : 'meta'}" data-arg="${k}" data-tip="part:${k}">
-        <span class="g">${partIcon(k)}</span><span>${esc(pi.name)}<br><small style="color:var(--txt2)">${known ? CAT_LABEL[partCategory(k)] : esc(sealedBy(k)?.name ?? 'Sealed')}</small></span>
+        <span class="g">${partIcon(k)}</span><span>${esc(pi.name)}<br><small style="color:var(--txt2)">${known ? CAT_LABEL[partCategory(k)] : esc(sealedBy(k)?.split(':')[0] ?? 'Sealed')}</small></span>
         <span class="c">${owned ? icon('check') : known ? `${cost} ${icon('essence')}` : icon('lock')}</span></div>`;
     }).join('')}</div>`;
   }
-  if (tab === 'goals') {
-    intro = 'Goals are how the Foundry grows: each one unseals new runes, Keystones, Masters or rules. Losing still counts.';
-    body = `<div class="mt-goals">${GOALS.map((gl) => { const done = p.goals.includes(gl.id); const [c, mx] = gl.progress(m, p); return goalRow(gl.name, gl.desc, done ? mx : Math.min(c, mx), mx, gl.rewards.map(rewardText), done); }).join('')}</div>`;
-  }
-  return `<div class="panel" data-screen style="width:940px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
+  if (tab === 'goals') { body = goalsTabHTML(g); }
+  return `<div class="panel" data-screen style="width:${tab === 'goals' ? 1250 : 940}px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
     <h1>${icon('foundry')} The Foundry <small class="mt-ess">${icon('essence')} ${m.essence}</small></h1>
     <div class="tabs">${tabs}</div>
-    <p class="lore" style="text-align:center">${intro}</p>${body}</div>`;
-}
-
-function goalRow(name: string, desc: string, cur: number, max: number, rewards: string[], done = false) {
-  return `<div class="mt-goal ${done ? 'done' : ''}"><div class="mt-gh"><b>${icon(done ? 'check' : 'achievement')} ${esc(name)}</b><small>${esc(desc)}</small><span class="mt-n">${done ? 'done' : `${Math.floor(cur).toLocaleString()} / ${max.toLocaleString()}`}</span></div>
-    <div class="bar"><div style="width:${Math.min(100, (cur / max) * 100).toFixed(1)}%"></div></div>
-    <div class="mt-rw">${rewards.map((x) => `<span>${icon('star')} ${esc(x)}</span>`).join('')}</div></div>`;
+    ${intro ? `<p class="lore" style="text-align:center">${intro}</p>` : ''}${body}</div>`;
 }
 
 // ================================================================================== run recap (defeat / victory)
@@ -148,31 +142,28 @@ export function recapHTML(g: Game): string {
   const r = g.run, rc = r.recap;
   if (!rc) return '';
   const m = MASTER_BY_ID[r.master];
-  const unl = rc.unlocked.length ? rc.unlocked.map((u) => `<div class="mt-unl">${icon('achievement')} <b>${esc(u.goal)}</b> <span>${u.rewards.map(esc).join(' · ')}</span></div>`).join('')
-    : '<div class="mt-unl none">No Goal completed this run. The closest are below.</div>';
-  const next = rc.next.slice(0, rc.unlocked.length > 1 ? 2 : 3).map((n) => goalRow(n.name, n.desc, n.cur, n.max, n.rewards)).join('');
   const lore = rc.lore ? `<div class="mt-lore"><b>${esc(rc.lore.title)}</b><p class="lore">${esc(rc.lore.text)}</p></div>` : '';
   const ks = r.keystonesTaken ? ` · ${r.keystonesTaken} Keystone${r.keystonesTaken > 1 ? 's' : ''}` : '';
   return `<div class="mt-recap">
     <h3>The Foundry remembers</h3>
     <div class="mt-sum">${icon('essence')} <b>+${rc.essence}</b> Essence${rc.heat ? ` (Heat ${rc.heat}: ×${(1 + HEAT_ESSENCE * rc.heat).toFixed(2)})` : ''} · ${esc(m?.name ?? '')}${ks} · Total ${icon('essence')} ${g.meta.essence}</div>
-    ${unl}${lore}
-    <h3>Next</h3>${next || '<i>Every Goal is complete. Climb the Ascensions.</i>'}</div>`;
+    ${goalsEarnedHTML(g.meta, rc)}${lore}</div>`;
 }
 
 // ================================================================================== codex tabs
-export const META_CODEX_TABS = ['keystones', 'masters', 'chronicle'] as const;
+export const META_CODEX_TABS = ['keystones', 'masters', 'chronicle', 'tales'] as const;
 export function codexBodyHTML(g: Game, tab: string): string {
   const m = g.meta, p = prog(m);
   if (tab === 'keystones') {
     const pool = keystonePool(m);
     return CORES.map((k) => {
       const seen = p.seenKeystones.includes(k.id), inPool = pool.includes(k.id);
-      if (!seen) return `<div class="codex-item unknown"><b>${icon('lock')} ??? ${k.kind === 'law' ? 'Law' : 'Socket'}</b><br><span class="lore">${inPool ? 'In the pool. Not yet found.' : `Sealed: ${esc(sealedBy(k.id)?.name ?? '')}`}</span></div>`;
+      if (!seen) return `<div class="codex-item unknown"><b>${icon('lock')} ??? ${k.kind === 'law' ? 'Law' : 'Socket'}</b><br><span class="lore">${inPool ? 'In the pool. Not yet found.' : `Sealed: ${esc(sealedBy(k.id)?.split(':')[0] ?? '')}`}</span></div>`;
       return `<div class="codex-item"><b>${icon(k.ico)} ${esc(k.name)}</b> <small>${k.kind === 'law' ? 'Law' : 'Socket'} · ${RAR[k.rarity]}</small><br>${esc(k.blurb)}<br><small style="color:#ff9a8a">${esc(k.price)}</small></div>`;
     }).join('');
   }
-  if (tab === 'masters') return MASTERS.map((ms) => { const own = p.masters.includes(ms.id); return `<div class="codex-item ${own ? '' : 'unknown'}"><b>${icon(own ? ms.ico : 'lock')} ${esc(ms.name)}</b> <small>${esc(ms.title)}</small><br>${own ? esc(ms.rule) : `<span class="lore">${esc(sealedBy(ms.id)?.desc ?? '')}</span>`}</div>`; }).join('');
+  if (tab === 'masters') return MASTERS.map((ms) => { const own = p.masters.includes(ms.id); return `<div class="codex-item ${own ? '' : 'unknown'}"><b>${icon(own ? ms.ico : 'lock')} ${esc(ms.name)}</b> <small>${esc(ms.title)}</small><br>${own ? esc(ms.rule) : `<span class="lore">${esc(sealedBy(ms.id) ?? '')}</span>`}</div>`; }).join('');
+  if (tab === 'tales') return pagesHTML(m);
   if (tab === 'chronicle') return LORE.map((l, i) => i < p.lore ? `<div class="codex-item"><b>${icon('codex')} ${esc(l.title)}</b><br><span class="lore">${esc(l.text)}</span></div>` : `<div class="codex-item unknown"><b>${icon('lock')} ${esc(l.title.split('·')[0])}· ???</b><br><span class="lore">${i === LORE.length - 1 ? 'Win a run to read the last page.' : 'One page is revealed each time a run ends.'}</span></div>`).join('');
   return '';
 }
@@ -181,10 +172,11 @@ export function codexBodyHTML(g: Game, tab: string): string {
 /** handles meta-layer data-act values; returns false if the act is not ours */
 export function handleMetaAct(g: Game, act: string, arg: string): boolean {
   const m = g.meta;
+  if (handleGoalAct(m, act, arg)) { saveMeta(m); return true; }
   switch (act) {
     case 'keystone': g.chooseKeystone(Number(arg)); return true;
     case 'chronicle': metaState.chronicle = !metaState.chronicle; return true;
-    case 'ftab': metaState.foundryTab = arg as FoundryTab; return true;
+    case 'ftab': if (metaState.foundryTab === 'goals' && arg !== 'goals' && goalsSeen(m)) saveMeta(m); metaState.foundryTab = arg as FoundryTab; return true;
     case 'master': chooseMaster(m, arg); break;
     case 'pact': togglePact(m, arg); break;
     case 'buykeepsake': buyKeepsake(m, arg); break;

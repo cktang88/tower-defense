@@ -10,6 +10,7 @@ const { rollKeystoneDrop, rollKeystoneOffer, KEYSTONE_MAX_PER_WAVE, KEYSTONE_STA
 const { mulberry32 } = await import('../src/sim/rng');
 const { Notifier, TOAST_GAP_MS, MAX_VISIBLE, classifyAnnouncement } = await import('../src/game/notify');
 const { loadMeta, saveMeta } = await import('../src/game/run');
+const { openGift } = await import('../src/game/goals');
 const meta = await import('../src/game/meta');
 const { Game } = await import('../src/game/game');
 
@@ -108,13 +109,12 @@ test('meta: goals unseal runes, Keystones and Masters, and survive save/load', (
   assert.equal(p.master, 'engineer');
   assert.ok(!meta.partKnown(m, 'delivery:meteor'), 'Sky Anchor starts sealed');
   m.bestWave = 8; m.evolutions = ['stormgun', 'clustersun'];
-  const recap = meta.recordRun(m, { wave: 8, win: false, shatters: 10, gold: 900, kills: 2000, heat: 0, master: 'engineer', keystones: 2, laws: 0 }, 40);
-  assert.ok(recap.unlocked.some((u) => u.goal === 'Warlord’s Bane'));
-  assert.ok(recap.unlocked.some((u) => u.goal === 'Hold the Line'));
+  const recap = meta.recordRun(m, { wave: 8, win: false, heat: 0, master: 'engineer', keystones: 2, laws: 0, tally: { ...meta.blankTally(), waves: 7, warlords: 1, gold: 900, kills: 2000 } }, 40);
+  assert.deepEqual(recap.gains.map((u) => u.id).sort(), ['evolutions', 'warlords', 'waves']);
   assert.ok(recap.lore, 'a Chronicle page is revealed');
   assert.equal(recap.next.length, 3);
-  assert.ok(meta.partKnown(m, 'delivery:meteor'));
-  assert.ok(meta.keystonePool(m).includes('siegelaw'));
+  for (const k of ['master:pyre', 'rule:pacts', 'part:mod:resonator']) { p.openings = 1; assert.ok(openGift(m, k), k); } // three runs' worth of gifts
+  assert.ok(meta.partKnown(m, 'mod:resonator'));
   assert.ok(meta.pactsOpen(m));
   meta.chooseMaster(m, 'pyre');
   meta.togglePact(m, 'hide');
@@ -127,7 +127,7 @@ test('meta: goals unseal runes, Keystones and Masters, and survive save/load', (
   assert.deepEqual(bp.pacts, ['hide']);
   assert.deepEqual(bp.equipped, ['die']);
   assert.equal(back.essence, 40);
-  assert.ok(bp.goals.includes('reach8') && bp.parts.includes('delivery:meteor'));
+  assert.ok(bp.levels.warlords === 1 && bp.parts.includes('mod:resonator'));
   assert.equal(bp.lore, 1);
 });
 
@@ -136,7 +136,7 @@ test('meta: a Master changes the run (rule, ban, blueprints), Pacts add heat, a 
   const g = new Game();
   g.toast = () => {};
   const p = meta.prog(g.meta);
-  p.masters.push('pyre'); p.master = 'pyre'; p.goals.push('reach8'); p.pacts = ['hide', 'tithe'];
+  p.masters.push('pyre'); p.master = 'pyre'; p.rules.push('pacts'); p.pacts = ['hide', 'tithe'];
   g.newRun(5);
   assert.equal(g.run.master, 'pyre');
   assert.ok(g.run.relics.includes('pyre') && g.world.relics.pyre);

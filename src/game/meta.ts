@@ -10,6 +10,10 @@ import type { Meta } from './run';
 import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS } from './run';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
 import type { Recipe } from '../sim/components';
+import {
+  adoptOldSave, blankDeeds, blankTally, giftChoices, goalFor, goalText, GOALS, nearest, settle, standing, withTally, TITLES, BANNERS, FINISHES, PAGES,
+  type Deeds, type Gain, type Reward, type Standing, type Tally,
+} from './goals';
 
 // ------------------------------------------------------------------------------------------------ state
 export interface MetaProg {
@@ -21,7 +25,7 @@ export interface MetaProg {
   pacts: string[]; // chosen for the next run
   parts: string[]; // sealed runes unsealed into the draft pool
   keystones: string[]; // Keystones unsealed into the pool (beyond the starter set)
-  goals: string[]; // completed goal ids
+  goals: string[]; // goals done before the ladders came (read once by adoptOldSave)
   lore: number; // Chronicle pages revealed
   seenKeystones: string[];
   takenKeystones: number;
@@ -32,6 +36,18 @@ export interface MetaProg {
   bestiary: number[];
   inspected: number[];
   homelands: string[];
+  // ---- goals (src/game/goals.ts)
+  deeds: Deeds; // lifetime totals and best runs
+  levels: Record<string, number>; // goal id -> levels won
+  waiting: string[]; // new tools won and not opened yet ('part:mod:vortex')
+  openings: number; // how many of them the player may open now
+  fresh: string[]; // opened, and to be offered first in the next run
+  rules: string[]; // 'pacts', 'keepsakes' (a second slot), 'keepsake:<id>'
+  looks: string[]; // 'title:<id>', 'banner:<id>', 'finish:<id>', 'page:<id>'
+  worn: { title: string; banner: string; finish: string };
+  unseen: string[]; // goals that rose since the player last looked at them
+  /** the run under way, as far as its last finished wave: counted even if it is abandoned */
+  open: { run: string; tally: Tally; booked: Tally | null; paid: string[] } | null;
   /** drew a Refraction route by hand once: the first-use hint is done */
   taughtRoutes: boolean;
 }
@@ -41,11 +57,14 @@ export function prog(m: Meta): MetaProg {
     v: 1, master: 'engineer', masters: ['engineer'], keepsakes: [], equipped: [], pacts: [], parts: [], keystones: [], goals: [], lore: 0,
     seenKeystones: [], takenKeystones: 0, lawsSworn: 0, mastersPlayed: [], best: { wave: 0, shatters: 0, gold: 0, heatWave: 0, kills: 0, refractions: 0 },
     bestiary: [], inspected: [], homelands: [], taughtRoutes: false,
+    deeds: blankDeeds(), levels: {}, waiting: [], openings: 0, fresh: [], rules: [], looks: [], worn: { title: '', banner: 'oxblood', finish: 'forged' }, unseen: [], open: null,
   };
   const mm = m as Meta & { prog?: MetaProg };
   if (mm.prog && READY.has(mm.prog)) return mm.prog;
-  mm.prog = mm.prog ? { ...base, ...mm.prog, best: { ...base.best, ...(mm.prog.best ?? {}) } } : base; // fill fields added since the save
+  const old = !mm.prog?.deeds;
+  mm.prog = mm.prog ? { ...base, ...mm.prog, best: { ...base.best, ...(mm.prog.best ?? {}) }, deeds: { ...base.deeds, ...(mm.prog.deeds ?? {}) }, worn: { ...base.worn, ...(mm.prog.worn ?? {}) } } : base; // fill fields added since the save
   READY.add(mm.prog);
+  if (old) { adoptOldSave(m, mm.prog); mm.prog.openings = mm.prog.waiting.length ? 1 : 0; }
   return mm.prog;
 }
 const READY = new WeakSet<MetaProg>();
@@ -146,41 +165,35 @@ export const KEEPSAKES: Keepsake[] = [
   { id: 'crucible', name: 'Keystone Crucible', ico: 'graft', cost: 140, blurb: 'Keystone finds offer one more choice.', goal: 'masters3' },
 ];
 export const KEEPSAKE_BY_ID: Record<string, Keepsake> = Object.fromEntries(KEEPSAKES.map((k) => [k.id, k]));
-export const keepsakeSlots = (m: Meta) => (prog(m).goals.includes('heat3') ? 2 : 1);
+export const keepsakeSlots = (m: Meta) => (prog(m).rules.includes('keepsakes') ? 2 : 1);
 
-// ------------------------------------------------------------------------------------------------ goals
-export type Reward = { kind: 'part' | 'keystone' | 'master' | 'pacts' | 'slot' | 'keepsake'; id: string };
-export interface Goal { id: string; name: string; desc: string; rewards: Reward[]; progress: (m: Meta, p: MetaProg) => [number, number] }
-export const GOALS: Goal[] = [
-  { id: 'reach4', name: 'Hold the Line', desc: 'Reach wave 4.', rewards: [{ kind: 'master', id: 'pyre' }], progress: (m) => [m.bestWave, 4] },
-  { id: 'evo2', name: 'Spark of Madness', desc: 'Discover 2 Evolutions.', rewards: [{ kind: 'part', id: 'mod:resonator' }, { kind: 'keystone', id: 'homeward' }], progress: (m) => [m.evolutions.length, 2] },
-  { id: 'reach8', name: 'Warlord’s Bane', desc: 'Reach wave 8: survive the first Warlord.', rewards: [{ kind: 'pacts', id: 'pacts' }, { kind: 'part', id: 'delivery:meteor' }, { kind: 'keystone', id: 'siegelaw' }], progress: (m) => [m.bestWave, 8] },
-  { id: 'keystone4', name: 'Keystone Collector', desc: 'Take 4 Keystones (across runs).', rewards: [{ kind: 'keystone', id: 'horizon' }, { kind: 'keystone', id: 'gambler' }], progress: (_m, p) => [p.takenKeystones, 4] },
-  { id: 'law1', name: 'Oathbound', desc: 'Swear a Keystone Law.', rewards: [{ kind: 'keystone', id: 'regress' }, { kind: 'keystone', id: 'purist' }], progress: (_m, p) => [p.lawsSworn, 1] },
-  { id: 'shatter', name: 'Brittle Season', desc: 'Shatter 250 frozen foes in one run.', rewards: [{ kind: 'part', id: 'when:shatter' }, { kind: 'master', id: 'rime' }], progress: (_m, p) => [p.best.shatters, 250] },
-  { id: 'hoard', name: 'The Hoard', desc: 'Earn 6,000 gold in one run.', rewards: [{ kind: 'part', id: 'element:gold' }, { kind: 'keystone', id: 'usury' }, { kind: 'master', id: 'usurer' }], progress: (_m, p) => [p.best.gold, 6000] },
-  { id: 'bentlight', name: 'Bent Light', desc: 'Bend 2,000 shots through Prisms in one run.', rewards: [{ kind: 'master', id: 'lenswright' }, { kind: 'keystone', id: 'lenslaw' }], progress: (_m, p) => [p.best.refractions ?? 0, 2000] },
-  { id: 'graves', name: 'Gravedigger', desc: 'Slay 20,000 foes (across runs).', rewards: [{ kind: 'part', id: 'delivery:summon' }, { kind: 'keystone', id: 'broodlaw' }], progress: (m) => [m.totalKills, 20000] },
-  { id: 'reach12', name: 'Into the Wastes', desc: 'Reach wave 12.', rewards: [{ kind: 'part', id: 'mod:vortex' }, { kind: 'part', id: 'what:singularity' }, { kind: 'master', id: 'voidwright' }], progress: (m) => [m.bestWave, 12] },
-  { id: 'evo5', name: 'Mad Engineer', desc: 'Discover 5 Evolutions.', rewards: [{ kind: 'part', id: 'mod:duplicate' }, { kind: 'keystone', id: 'stormlaw' }], progress: (m) => [m.evolutions.length, 5] },
-  { id: 'masters3', name: 'Many Hands', desc: 'Play runs as 3 different Masters.', rewards: [{ kind: 'keepsake', id: 'crucible' }], progress: (_m, p) => [p.mastersPlayed.length, 3] },
-  { id: 'reach15', name: 'Rift Walker', desc: 'Reach wave 15.', rewards: [{ kind: 'master', id: 'tinker' }], progress: (m) => [m.bestWave, 15] },
-  { id: 'heat3', name: 'Glutton for Ruin', desc: 'Reach wave 8 under 3 or more Heat.', rewards: [{ kind: 'slot', id: 'keepsake' }], progress: (_m, p) => [p.best.heatWave, 8] },
-  { id: 'victory', name: 'Cataclysm Averted', desc: 'Win a run.', rewards: [{ kind: 'slot', id: 'ascension' }], progress: (m) => [m.wins, 1] },
-];
-export const GOAL_BY_ID: Record<string, Goal> = Object.fromEntries(GOALS.map((g) => [g.id, g]));
-
-export function rewardText(r: Reward): string {
+// ------------------------------------------------------------------------------------------------ rewards of goals (the goals: goals.ts)
+/** a reward's name and what it does, for its picture's tooltip */
+export function rewardInfo(r: Reward): { name: string; type: string; text: string } {
   switch (r.kind) {
-    case 'part': return `${partInfo(r.id)?.name ?? r.id} rune joins the draft pool`;
-    case 'keystone': return `${CORE_BY_ID[r.id]?.name ?? r.id} Keystone joins the pool`;
-    case 'master': return `Master: ${MASTER_BY_ID[r.id]?.name ?? r.id}`;
-    case 'pacts': return 'The Pact board (choose Heat for more Essence)';
-    case 'keepsake': return `Keepsake for sale: ${KEEPSAKE_BY_ID[r.id]?.name ?? r.id}`;
-    case 'slot': return r.id === 'keepsake' ? 'A second Keepsake slot' : 'Ascension tiers (win again to climb)';
+    case 'part': { const p = partInfo(r.id); return { name: p?.name ?? r.id, type: 'New rune', text: `${p?.blurb ?? ''} It can now appear in rewards.` }; }
+    case 'keystone': { const k = CORE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keystone', text: `${k?.blurb ?? ''} It can now appear in Keystone finds.` }; }
+    case 'master': { const k = MASTER_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Master', text: k?.rule ?? '' }; }
+    case 'keepsake': { const k = KEEPSAKE_BY_ID[r.id]; return { name: k?.name ?? r.id, type: 'New Keepsake for sale', text: k?.blurb ?? '' }; }
+    case 'rule': return r.id === 'pacts' ? { name: 'Pacts of Ruin', type: 'New rule', text: 'Choose harder rules for a run and earn more Essence.' }
+      : r.id === 'keepsakes' ? { name: 'Second Keepsake', type: 'New rule', text: 'Take two Keepsakes into a run instead of one.' }
+        : { name: 'Ascension', type: 'New rule', text: 'Win at each Ascension to open a harder one.' };
+    case 'title': return { name: TITLES[r.id] ?? r.id, type: 'Title', text: 'Worn under your Master’s name.' };
+    case 'banner': return { name: BANNERS[r.id]?.name ?? r.id, type: 'Banner', text: 'Flies from the Foundry’s walls and the militia’s posts.' };
+    case 'finish': return { name: FINISHES[r.id]?.name ?? r.id, type: 'Tower finish', text: 'New metal on every tower you build. Looks only.' };
+    case 'page': return { name: PAGES[r.id]?.title ?? r.id, type: 'Codex page', text: 'A short tale for the Codex.' };
+    case 'essence': return { name: `${r.id} Essence`, type: 'Essence', text: 'Spend it in the Foundry.' };
   }
 }
-export const pactsOpen = (m: Meta) => prog(m).goals.includes('reach8');
+export const pactsOpen = (m: Meta) => prog(m).rules.includes('pacts');
+/** put on a look you own; the plain ones are everybody's */
+export function wear(m: Meta, key: string) {
+  const p = prog(m), [kind, id] = key.split(':') as ['title' | 'banner' | 'finish', string];
+  if (!(kind in p.worn)) return;
+  const plain = kind === 'title' ? '' : kind === 'banner' ? 'oxblood' : 'forged';
+  if (id === plain || p.looks.includes(key)) p.worn[kind] = id;
+}
+export const titleOf = (m: Meta) => TITLES[prog(m).worn.title] ?? '';
 
 // ------------------------------------------------------------------------------------------------ the Chronicle
 export const LORE: { title: string; text: string }[] = [
@@ -220,57 +233,54 @@ export function noteHomeland(m: Meta, id: string): boolean {
 }
 
 // ------------------------------------------------------------------------------------------------ run summary
-export interface RunSummary { wave: number; win: boolean; shatters: number; gold: number; kills: number; heat: number; master: string; keystones: number; laws: number; refractions?: number }
+export interface RunSummary { wave: number; win: boolean; heat: number; master: string; keystones: number; laws: number; tally: Tally; booked?: Tally | null; paid?: string[] }
 export interface Recap {
   essence: number;
   heat: number;
-  unlocked: { goal: string; rewards: string[] }[];
+  /** goals that rose, best first */
+  gains: Gain[];
+  /** where every goal stood before the run, for bars that fill */
+  before: Record<string, number>;
   lore: { title: string; text: string } | null;
-  next: { name: string; desc: string; cur: number; max: number; rewards: string[] }[];
+  next: Standing[];
 }
 
-function grant(m: Meta, p: MetaProg, r: Reward) {
-  if (r.kind === 'part' && !p.parts.includes(r.id)) p.parts.push(r.id);
-  if (r.kind === 'keystone' && !p.keystones.includes(r.id)) p.keystones.push(r.id);
-  if (r.kind === 'master' && !p.masters.includes(r.id)) p.masters.push(r.id);
-  void m;
-}
-
-/** fold a finished run into the meta layer: goals, unseals, lore. Returns the defeat/victory screen recap. */
-export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
+/** fold a run's deeds into the lifetime and raise the goals it reached */
+function bank(m: Meta, tally: Tally, booked?: Tally | null, paid: string[] = []): Gain[] {
   const p = prog(m);
+  p.deeds = withTally(p.deeds, tally, booked);
+  p.open = null;
+  const gains = settle(m, p, false, paid);
+  paid.push(...gains.map((g) => g.id));
+  if (p.waiting.length) p.openings = 1;
+  return gains;
+}
+/** a run left without an end still counts, as far as its last finished wave: folded in once another run (`now`) gets anywhere */
+export function bankAbandoned(m: Meta, now: string) { const o = prog(m).open; if (o && o.run !== now) bank(m, o.tally, o.booked, o.paid); }
+
+/** fold a finished run into the meta layer: goals, new tools, lore. Returns the defeat/victory screen recap. */
+export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
+  const p = prog(m), t = s.tally;
+  const before = Object.fromEntries(GOALS.map((g) => [g.id, g.value(p.deeds, m)]));
   p.best.wave = Math.max(p.best.wave, s.wave);
-  p.best.shatters = Math.max(p.best.shatters, s.shatters);
-  p.best.gold = Math.max(p.best.gold, s.gold);
-  p.best.kills = Math.max(p.best.kills, s.kills);
-  p.best.refractions = Math.max(p.best.refractions ?? 0, s.refractions ?? 0);
+  p.best.shatters = Math.max(p.best.shatters, t.shatters);
+  p.best.gold = Math.max(p.best.gold, t.gold);
+  p.best.kills = Math.max(p.best.kills, t.kills);
+  p.best.refractions = Math.max(p.best.refractions ?? 0, t.refractions);
   if (s.heat >= 3) p.best.heatWave = Math.max(p.best.heatWave, s.wave);
   if (!p.mastersPlayed.includes(s.master)) p.mastersPlayed.push(s.master);
-  p.takenKeystones += s.keystones;
-  p.lawsSworn += s.laws;
-  const unlocked: Recap['unlocked'] = [];
-  for (const g of GOALS) {
-    if (p.goals.includes(g.id)) continue;
-    const [cur, max] = g.progress(m, p);
-    if (cur < max) continue;
-    p.goals.push(g.id);
-    for (const r of g.rewards) grant(m, p, r);
-    unlocked.push({ goal: g.name, rewards: g.rewards.map(rewardText) });
-  }
+  if (!s.booked) { p.takenKeystones += s.keystones; p.lawsSworn += s.laws; }
+  const gains = bank(m, t, s.booked, s.paid);
   // one Chronicle page per finished run; the last page only after a victory
   let lore: Recap['lore'] = null;
   const cap = s.win ? LORE.length : LORE.length - 1;
   if (p.lore < cap) { lore = LORE[p.lore]; p.lore++; }
-  return { essence, heat: s.heat, unlocked, lore, next: nextGoals(m, 3) };
+  return { essence, heat: s.heat, gains, before, lore, next: nextGoals(m, 3) };
 }
 
-/** the closest unfinished goals, by fraction done */
-export function nextGoals(m: Meta, n: number): Recap['next'] {
-  const p = prog(m);
-  return GOALS.filter((g) => !p.goals.includes(g.id))
-    .map((g) => { const [cur, max] = g.progress(m, p); return { name: g.name, desc: g.desc, cur: Math.min(cur, max), max, rewards: g.rewards.map(rewardText), f: Math.min(1, cur / max) }; })
-    .sort((a, b) => b.f - a.f).slice(0, n).map(({ f: _f, ...rest }) => rest);
-}
+/** every goal and where it stands, nearest to its next level first */
+export function standings(m: Meta): Standing[] { const p = prog(m); return GOALS.map((g) => standing(g, m, p)).sort(nearest); }
+export const nextGoals = (m: Meta, n: number) => standings(m).filter((s) => !s.done).slice(0, n);
 
 // ------------------------------------------------------------------------------------------------ Foundry actions
 export function chooseMaster(m: Meta, id: string) { const p = prog(m); if (p.masters.includes(id)) p.master = id; }
@@ -279,7 +289,7 @@ export function togglePact(m: Meta, id: string) {
   if (!pactsOpen(m) || !PACT_BY_ID[id]) return;
   p.pacts = p.pacts.includes(id) ? p.pacts.filter((x) => x !== id) : [...p.pacts, id];
 }
-export function keepsakeAvailable(m: Meta, id: string) { const k = KEEPSAKE_BY_ID[id]; return !!k && (!k.goal || prog(m).goals.includes(k.goal)); }
+export function keepsakeAvailable(m: Meta, id: string) { const k = KEEPSAKE_BY_ID[id]; return !!k && (!k.goal || prog(m).rules.includes(`keepsake:${id}`)); }
 export function buyKeepsake(m: Meta, id: string): boolean {
   const p = prog(m), k = KEEPSAKE_BY_ID[id];
   if (!k || p.keepsakes.includes(id) || !keepsakeAvailable(m, id) || m.essence < k.cost) return false;
@@ -297,6 +307,8 @@ export function toggleKeepsake(m: Meta, id: string) {
 
 /** every rune that can show up in a run for this meta (for the codex and the shop) */
 export const knownParts = (m: Meta) => ALL_PART_IDS.filter((k) => partKnown(m, k));
-export const sealedBy = (key: string) => GOALS.find((g) => g.rewards.some((r) => (r.kind === 'part' || r.kind === 'keystone' || r.kind === 'master' || r.kind === 'keepsake') && r.id === key));
+/** the goal that opens this rune, Keystone, Master or Keepsake, in one line */
+export const sealedBy = (key: string) => goalFor(key)?.text;
 export const ALL_KEYSTONES = CORES.map((c) => c.id);
-export { EVOLUTIONS, RELIC_BY_ID };
+export { EVOLUTIONS, RELIC_BY_ID, GOALS, goalText, giftChoices, blankTally };
+export type { Tally, Gain, Reward, Standing };

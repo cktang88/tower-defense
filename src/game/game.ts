@@ -3,7 +3,8 @@ import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe, KEYSTONE_DRY_WAVES } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
-import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, type Recap } from './meta';
+import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
+import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
@@ -69,7 +70,26 @@ export interface RunState {
   pacts: string[];
   keepsakes: string[];
   recap: Recap | null; // filled when the run ends
+  deed: RunDeeds;
+  /** things to say in the goal plaque, one at a time (ui/goals.ts) */
+  news: GoalNews[];
 }
+export type GoalNews = { kind: 'goal'; id: string; level: number } | { kind: 'gift'; key: string };
+
+/** what this run has done that the World does not count; read by tally() */
+export interface RunDeeds {
+  id: string; // tells this run from one that was left without an end
+  spells: number; early: number; warlords: number;
+  streak: number; bestStreak: number; // waves in a row without a life lost
+  actLost: number; // lives lost since the act began
+  weapons: string[]; mostTowers: number;
+  feats: string[];
+  said: string[]; // goals already announced in this run
+  paid: string[]; // goals this run has raised already (endless play after a win)
+  booked: Tally | null; // what was counted when the run was won
+  bookedTypes: number[];
+}
+const newDeeds = (): RunDeeds => ({ id: Math.random().toString(36).slice(2, 10), spells: 0, early: 0, warlords: 0, streak: 0, bestStreak: 0, actLost: 0, weapons: [], mostTowers: 0, feats: [], said: [], paid: [], booked: null, bookedTypes: [] });
 
 const MUTATIONS = [
   'Wild Magic: element shifts every shot',
@@ -111,6 +131,7 @@ export class Game {
   get toasts() { return this.notifier.visible; }
   biome: BiomeId = 'barrows';
   private uiClock = 0;
+  private goalClock = 0;
 
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const f of this.listeners) f(); }
@@ -137,7 +158,7 @@ export class Game {
       plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
-      master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null,
+      master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
     };
     this.applyLoadout();
     const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
@@ -221,6 +242,7 @@ export class Game {
       this.world.diff = { hp: lerp1(ad.hp) * LAYOUTS[this.map.layout].hpMul * (r.road === 'blood' ? 1.25 : 1) * pe.hp, speed: lerp1(ad.speed) * (r.road === 'ember' ? 1.2 : 1) * pe.speed, leak: lerp1(ad.leak), adapt: ad.adapt };
     }
     this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
+    this.noteTowers();
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
     launchWave(this.world, plan);
     this.world.strata.beginWave(n, this.world.spawnQueue);
@@ -269,6 +291,7 @@ export class Game {
     this.world.gold += bonus;
     this.run.mana = Math.min(300, this.run.mana + 15);
     this.toast(`Called early: +${bonus} gold`, 'good', 1, 'early');
+    this.run.deed.early++;
     this.finishWave(true);
     this.startWave();
   }
@@ -295,10 +318,73 @@ export class Game {
   /** lives and leaks when this wave began, to judge how it went */
   private waveFrom = { lives: 0, leaked: 0 };
 
+  // ------------------------------------------------------------------ goals (goals.ts)
+  /** only real runs count: the opening levels are lessons */
+  private counts() { return !(this.run as RunState & { level?: unknown }).level; }
+
+  /** everything this run has done so far */
+  tally(win = false, waves = this.run.phase === 'wave' || this.run.phase === 'defeat' ? Math.max(0, this.run.wave - 1) : this.run.wave): Tally {
+    const r = this.run, w = this.world, s = w.stats, d = r.deed;
+    return {
+      gold: Math.floor(s.goldEarned), kills: s.kills, damage: Math.floor(s.damage), shatters: s.shatters, refractions: s.refractions, fell: s.fellToDeath, combos: s.combos,
+      champions: r.elitesKilled + w.essenceDrops, warlords: d.warlords, waves, keystones: r.keystonesTaken,
+      melee: w.hero.kills + w.posts.reduce((a, p) => a + p.soldiers.reduce((b, so) => b + so.kills, 0), 0), streak: d.bestStreak,
+      win, ascension: win ? r.ascension : 0, danger: heatOf(r.pacts), master: r.master, layout: String(r.layout), feats: d.feats,
+    };
+  }
+
+  private feat(id: string, on: boolean) { const f = this.run.deed.feats; if (on && !f.includes(id)) f.push(id); }
+
+  /** the towers a wave begins with */
+  private noteTowers() {
+    const d = this.run.deed, ts = this.world.towers;
+    for (const t of ts) if (t.recipe.delivery !== 'prism' && !d.weapons.includes(t.recipe.delivery)) d.weapons.push(t.recipe.delivery);
+    d.mostTowers = Math.max(d.mostTowers, ts.length);
+    this.feat('sevenfold', new Set(ts.flatMap((t) => [t.recipe.element, t.recipe.element2])).size - Number(ts.some((t) => !t.recipe.element2)) >= ALL_ELEMENTS.length);
+  }
+
+  /** a wave is won: before lives are mended and Greed is reset */
+  private noteWave() {
+    const r = this.run, d = r.deed, w = this.world, s = w.stats;
+    if (!this.counts()) return;
+    bankAbandoned(this.meta, d.id);
+    const lost = Math.max(0, this.waveFrom.lives - w.lives), win = r.wave >= TOTAL_WAVES && !r.endless && !!r.plan.boss;
+    d.streak = lost ? 0 : d.streak + 1;
+    d.bestStreak = Math.max(d.bestStreak, d.streak);
+    d.actLost += lost;
+    if (r.plan.boss) d.warlords += Math.max(1, r.plan.groups.reduce((a, q) => a + (q.kind === 'boss' ? q.count : 0), 0));
+    this.feat('barehands', win && d.spells === 0);
+    this.feat('onetrade', win && d.weapons.length === 1);
+    this.feat('thread', win && w.lives <= FEAT.thread);
+    if (r.wave % WAVES_PER_ACT === 0) { this.feat('cleanact', d.actLost === 0); d.actLost = 0; }
+    this.feat('few', r.wave >= ACT_ONE * 2 && d.mostTowers <= FEAT.few);
+    this.feat('overkill', s.biggestHit >= FEAT.overkill);
+    this.feat('crowd', s.maxOnScreen >= FEAT.crowd);
+    this.feat('oaths', r.laws.length >= FEAT.oaths);
+    this.feat('greed', r.greed >= FEAT.greed);
+    this.feat('early', d.early >= FEAT.early);
+    this.announceGoals(win, r.wave);
+    if (!win) prog(this.meta).open = { run: d.id, tally: { ...this.tally(false, r.wave), feats: [...d.feats] }, booked: d.booked, paid: [...d.paid] };
+    saveMeta(this.meta);
+  }
+
+  /** the marks passed since the last look, each once a run */
+  private announceGoals(win = false, waves?: number) {
+    if (!this.counts()) return;
+    const r = this.run, d = r.deed, p = prog(this.meta), now = withTally(p.deeds, this.tally(win, waves), d.booked);
+    for (const g of GOALS) {
+      const lv = p.levels[g.id] ?? 0;
+      if (lv >= g.marks.length || d.said.includes(g.id) || d.paid.includes(g.id) || g.value(now, this.meta) < g.marks[lv]) continue;
+      d.said.push(g.id);
+      if (!win) r.news.push({ kind: 'goal', id: g.id, level: lv + 1 }); // the end screen says it better
+    }
+  }
+
   private finishWave(silent = false) {
     const r = this.run;
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
+    this.noteWave();
     const adapted = adaptResistances(this.world);
     r.adapted = adapted;
     if (adapted && !silent) {
@@ -330,6 +416,10 @@ export class Game {
       r.phase = 'victory';
       this.endRun(true);
       return;
+    }
+    if (r.wave === 3 && this.counts()) { // the second gift of a run (goals.ts): something this run can still use
+      const gift = midRunGift(this.meta, prog(this.meta));
+      if (gift) { r.news.push({ kind: 'gift', key: `${gift.kind}:${gift.id}` }); this.toast(`A gift from the Foundry: ${rewardInfo(gift).name}`, 'epic', 0); }
     }
     if (r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES) {
       const biomes: BiomeId[] = ['barrows', 'frost', 'inferno'];
@@ -448,6 +538,9 @@ export class Game {
       const next = ALL_ELEMENTS.map((e) => partKey('element', e)).filter((k) => !hidden.has(k));
       if (next.length) cards[cards.length - 1] = { kind: 'part', id: next[(r.seed + r.wave) % next.length] };
     }
+    // a rune just opened by a goal is in the first draft that can hold it
+    const pm = prog(this.meta), k = rerolls || r.daily ? undefined : pm.fresh.find((x) => x.includes(':') && !hidden.has(x));
+    if (k) { pm.fresh = pm.fresh.filter((x) => x !== k); if (!cards.some((c) => c.kind === 'part' && c.id === k)) cards[0] = { kind: 'part', id: k }; }
     return cards;
   }
   skipDraft() {
@@ -719,6 +812,7 @@ export class Game {
     const r = this.run;
     if (r.mana < a.cost || r.phase !== 'wave') return false;
     r.mana -= a.cost;
+    r.deed.spells++;
     const w = this.world;
     const y = heightAt(this.map, x, z);
     const power = 60 + r.wave * 28;
@@ -825,6 +919,8 @@ export class Game {
   /** the panels refresh five times a second */
   private uiTick(realDt: number) {
     this.uiClock += realDt;
+    this.goalClock += realDt;
+    if (this.goalClock > 2) { this.goalClock = 0; if (this.run.phase === 'wave') this.announceGoals(); }
     if (this.uiClock > 0.2) { this.uiClock = 0; this.emit(); }
   }
 
@@ -842,12 +938,15 @@ export class Game {
     this.meta.essence += earned;
     r.essence = earned;
     this.meta.bestWave = Math.max(this.meta.bestWave, r.wave);
-    this.meta.totalKills += this.world.stats.kills;
+    const d = r.deed, t = this.tally(win);
+    bankAbandoned(this.meta, d.id);
+    this.meta.totalKills += t.kills - (d.booked?.kills ?? 0); // endless play goes on from a run that was counted when it was won
     if (win) this.meta.wins++;
     this.unlockAchievements();
-    const s = this.world.stats;
-    recordBestiary(this.meta, this.world.killsByType);
-    r.recap = recordRun(this.meta, { wave: r.wave, win, shatters: s.shatters, gold: s.goldEarned, kills: s.kills, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, refractions: s.refractions }, earned);
+    recordBestiary(this.meta, Array.from(this.world.killsByType, (n, k) => n - (d.bookedTypes[k] ?? 0)));
+    r.recap = recordRun(this.meta, { wave: r.wave, win, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, tally: t, booked: d.booked, paid: d.paid }, earned);
+    r.news = [];
+    if (win) { d.booked = t; d.bookedTypes = Array.from(this.world.killsByType); }
     saveMeta(this.meta);
     try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   }
@@ -885,7 +984,7 @@ export class Game {
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken, ksDry: r.ksDry, ksPity: w.keystonePity,
-        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes,
+        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed,
       }));
     } catch { /* ignore */ }
   }
@@ -907,6 +1006,7 @@ export class Game {
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
       r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
+      r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
       r.keystonesTaken = s.keystonesTaken ?? 0; r.ksDry = s.ksDry ?? 0; w.keystonePity = s.ksPity ?? 0;
@@ -951,6 +1051,8 @@ export class Game {
     const rnd = mulberry32(r.seed * 31 + r.wave * 7717 + r.keystonesTaken * 131 + r.keystoneFinds);
     r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices, this.world.towers.map((t) => t.recipe));
     const pm = prog(this.meta);
+    const fresh = r.daily ? undefined : pm.fresh.find((x) => CORE_BY_ID[x] && !r.laws.includes(x));
+    if (fresh) { pm.fresh = pm.fresh.filter((x) => x !== fresh); if (!r.keystoneOffer.includes(fresh)) r.keystoneOffer[0] = fresh; }
     for (const id of r.keystoneOffer) if (!pm.seenKeystones.includes(id)) pm.seenKeystones.push(id);
     saveMeta(this.meta);
   }

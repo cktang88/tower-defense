@@ -19,6 +19,7 @@ localStorage.clear();
 const game = new Game();
 game.meta.settings.uiScale = Number(q.get('scale') ?? 1);
 game.meta.runs = Number(q.get('runs') ?? 5);
+if (q.get('save')) await goalSave(q.get('save')!);
 game.newRun(3);
 const ui = new UI(game, document.getElementById('ui')!);
 if (q.get('ctab')) ui.state.codexTab = q.get('ctab') as 'enemies';
@@ -37,7 +38,26 @@ function build(n: number) {
 }
 function run(sec: number) { for (let t = 0; t < sec; t += 0.05) game.update(0.05); }
 
+/** a player's record: 'old' is a save from before the ladders (one full win), 'veteran' has many runs behind it */
+async function goalSave(kind: string) {
+  const { prog } = await import('../../src/game/meta'), { settle } = await import('../../src/game/goals'), m = game.meta;
+  if (kind === 'old') {
+    Object.assign(m, { bestWave: 21, wins: 1, totalKills: 44992, ascension: 1, essence: 7001, evolutions: ['stormgun'], achievements: ['Thousand Cuts'] });
+    m.prog = { goals: ['reach4', 'reach8', 'law1', 'hoard', 'graves', 'reach12', 'reach15', 'victory', 'keystone4', 'shatter'], best: { wave: 21, shatters: 478, gold: 35900, heatWave: 0, kills: 44992, refractions: 0 }, takenKeystones: 17, lawsSworn: 2, mastersPlayed: ['engineer'],
+      parts: ['delivery:meteor', 'element:gold', 'delivery:summon', 'mod:vortex', 'what:singularity', 'when:shatter'], keystones: ['siegelaw', 'horizon', 'gambler', 'regress', 'purist', 'usury', 'broodlaw'], masters: ['engineer', 'pyre', 'rime', 'usurer', 'voidwright', 'tinker'] } as never;
+    prog(m);
+  } else if (kind === 'veteran') {
+    const p = prog(m);
+    m.evolutions = Array.from({ length: 10 }, (_, k) => `e${k}`); m.wins = 9; m.ascension = 5; m.essence = 640;
+    p.deeds = { ...p.deeds, waves: 260, gold: 210e3, kills: 410e3, fell: 2100, combos: 9000, champions: 1300, warlords: 24, keystones: 61, melee: 1400, damage: 61e6, shatters: 5200, refractions: 1700, streak: 14, wins: 9, ascension: 4, danger: 5, masters: ['a', 'b', 'c'], layouts: ['1', '2', '3', '4', '5'], feats: ['greed', 'crowd', 'cleanact', 'sevenfold'] };
+    settle(m, p, true); p.openings = 1; p.unseen = ['gold', 'wins'];
+  }
+}
+
 ui.state.screen = 'game';
+if (q.get('tab') && s === 'foundry') (await import('../../src/ui/meta')).metaState.foundryTab = q.get('tab') as 'goals';
+if (q.get('look')) (await import('../../src/ui/goals')).goalState.wardrobe = true;
+if (q.get('sel')) (await import('../../src/ui/goals')).goalState.sel = q.get('sel')!;
 if (s === 'menu') ui.state.screen = 'menu';
 else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
 else {
@@ -77,8 +97,10 @@ else {
     ['fire', 'frost', 'lightning', 'arcane', 'poison'].forEach((e, i) => { w.stats.damageByElement[e as 'fire'] = [4, 1.9, 1.3, 0.8, 0.4][i] * 1e6; });
     w.towers.forEach((t, i) => { t.damageDealt = 3.1e6 / (i + 1); t.level = 9 - i; });
     r.relics.push('whetstone', 'hydra');
-    const goals = (await import('../../src/game/meta')).nextGoals(game.meta);
-    r.recap = { essence: 214, heat: 2, unlocked: [{ goal: 'Mad Engineer', rewards: ['Rune: Duplicate', 'Keystone: Stormlaw'] }, { goal: 'Thousand Cuts', rewards: ['Master: The Reaper'] }], next: goals, lore: { title: 'III · The Second Bell', text: 'They rang it once for the living, and once for what came after.' } } as never;
+    // ?save= first | old | veteran: whose goals the run is added to
+    const { recordRun } = await import('../../src/game/meta');
+    const t = game.tally(s === 'victory', s === 'defeat' ? 12 : 21);
+    r.recap = recordRun(game.meta, { wave: r.wave, win: s === 'victory', heat: 2, master: r.master, keystones: 4, laws: 0, tally: { ...t, warlords: s === 'victory' ? 4 : 1, champions: 180, keystones: 6, streak: 9, damage: 27e6 } }, 214);
   }
   if (s === 'hud') { r.relics.push('whetstone', 'hydra'); game.toast('Relic: Runic Whetstone', 'epic'); game.toast('Called early: +40 gold', 'good'); }
   // ?s=powers&hand=smelter|b0  every state of the bar at once; ?poor=1 an empty purse; ?press=<power> a press that is refused
@@ -105,6 +127,7 @@ else {
   }, 300);
 }
 if (s === 'evo') setTimeout(() => ui.fx.evolution('Hydra Engine', 'Fracture shots split into hydras that split again.'), 200);
+if (q.get('news')) r.news.push({ kind: 'goal', id: q.get('news')!, level: Number(q.get('lv') ?? 1) }); // the goal plaque of a run
 if (q.get('banner')) ui.banner(q.get('banner')!, 'Ogres and shamans', 'boss');
 ui.render();
 if (q.get('at')) { await new Promise((r) => setTimeout(r, 300)); ui.fx.seek(Number(q.get('at'))); }
