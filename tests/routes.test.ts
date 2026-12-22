@@ -90,3 +90,30 @@ test('it fits its buffers, and stands on the arched bridge decks', () => {
   const p = planWave(8, 3, 0, 3);
   assert.ok(roadOrder(p).length > 0);
 });
+
+test('shown while building, not drawn at all in a fight, P turns it over until the next phase', async () => {
+  const { RouteGuide } = await import('../src/render/routes/guide');
+  const { jobs } = await import('../src/perf/scheduler');
+  const THREE = await import('three/webgpu');
+  const el = (): any => ({ style: { setProperty() {} }, classList: { toggle() {} }, appendChild() {}, prepend() {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => [] });
+  const G = globalThis as any, had = [G.document, G.innerWidth, G.innerHeight];
+  G.document = { createElement: el }; G.innerWidth = 1280; G.innerHeight = 720;
+  try {
+    const scene = new THREE.Scene(), g = new RouteGuide(scene, el(), () => null), map = generateMap(3, 'barrows', 5);
+    const f: any = { map, bridges: [], plan: planWave(1, 3, 0, 3), phase: 'build', setting: 'build', open: true, at: null, camera: new THREE.PerspectiveCamera(), dt: 0.1, zoom: 1 };
+    const run = () => { for (let i = 0; i < 40; i++) g.frame(f); return g.visible; };
+    g.frame(f);
+    while (jobs.pending.length) { jobs.frame('menu', 50); await new Promise((r) => setTimeout(r, 0)); }
+    assert.equal(run(), true);
+    const mesh = scene.children[0] as InstanceType<typeof THREE.Mesh>, a = mesh.geometry.getAttribute('rA') as InstanceType<typeof THREE.InstancedBufferAttribute>, v = a.version;
+    run();
+    assert.equal(a.version, v, 'nothing is uploaded from frame to frame');
+    assert.equal(scene.children.length, 1);
+    f.phase = 'wave'; assert.equal(run(), false);
+    g.toggle(); assert.equal(run(), true);
+    f.phase = 'build'; assert.equal(run(), true);
+    g.toggle(); assert.equal(run(), false);
+    f.phase = 'wave'; f.setting = 'always'; assert.equal(run(), true);
+    f.setting = 'off'; assert.equal(run(), false);
+  } finally { [G.document, G.innerWidth, G.innerHeight] = had; }
+});

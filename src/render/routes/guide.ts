@@ -63,7 +63,7 @@ export class RouteGuide {
   private on = false;
 
   constructor(private scene: THREE.Object3D, private ui: HTMLElement, private warm: (m: THREE.Mesh) => Promise<void> | null) {
-    this.box.id = 'routelabels'; ui.appendChild(this.box);
+    this.box.id = 'routelabels'; ui.prepend(this.box); // under every panel
     const row = (e: Event): number => { const r = (e.target as HTMLElement).closest?.<HTMLElement>('[data-road]'); return r ? Number(r.dataset.road) : -1; };
     ui.addEventListener('mousemove', (e) => { this.hoverRow = row(e); });
     ui.addEventListener('mouseleave', () => { this.hoverRow = -1; });

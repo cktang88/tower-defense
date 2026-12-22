@@ -5,7 +5,7 @@ export default async (THREE: typeof T) => {
   const { scene, camera, env, map } = await ((await import('./environment.mts')).default as any)(THREE);
   const { RouteGuide } = await import('../../../src/render/routes/guide.ts');
   const { jobs } = await import('../../../src/perf/scheduler.ts');
-  const el = (): any => ({ style: { setProperty() {} }, classList: { toggle() {} }, appendChild() {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => [] });
+  const el = (): any => ({ style: { setProperty() {} }, classList: { toggle() {} }, appendChild() {}, prepend() {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => [] });
   (globalThis as any).document.createElement = el;
   (globalThis as any).innerWidth = 1280; (globalThis as any).innerHeight = 720;
   const g = new RouteGuide(scene, el(), () => null), fly = (process.env.LR_FLYERS ?? '').split(',').map(Number);
