@@ -9,7 +9,7 @@ cam.position.set(0, 60, 40); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
 const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
 /** [road, kind, x, z] */
 const world = (foes: [number, number, number, number][]) => ({
-  eCount: foes.length, eAlive: foes.map(() => 1), ePath: foes.map((f) => f[0]), eType: foes.map((f) => f[1]), eX: foes.map((f) => f[2]), eY: foes.map(() => 0), eZ: foes.map((f) => f[3]),
+  eCount: foes.length, eAlive: foes.map(() => 1), ePath: foes.map((f) => f[0]), eRift: foes.map((f) => f[0]), eType: foes.map((f) => f[1]), eX: foes.map((f) => f[2]), eY: foes.map(() => 0), eZ: foes.map((f) => f[3]),
 }) as unknown as World;
 const half = { w: 48, h: 34 }, clear = (p: { x: number; y: number }, b: Box) => p.x + half.w <= b.l || p.x - half.w >= b.r || p.y + half.h <= b.t || p.y - half.h >= b.b;
 

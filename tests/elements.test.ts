@@ -1,7 +1,7 @@
 // Element mechanics: one test per rule (docs/design/elements.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap, pathPoint } from '../src/sim/map';
+import { heightAt, generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { Surface, SURF, SURF_N, VERB, CORPSE_UNIT } from '../src/sim/surface';
@@ -246,7 +246,7 @@ test('gold: coins land toward the tower, lure each living foe once, and a looter
   const w = mk() as Any, i = foe(w, 'orc', 30), g0 = w.gold;
   const sk = foe(w, 'skeleton', 30);
   const p = P0(w, 30);
-  w.dropCoins(p.x, p.z, 40, { x: p.x - p.tz * 10, z: p.z + p.tx * 10 });
+  w.dropCoins(p.x, heightAt(w.map, p.x, p.z), p.z, 40, { x: p.x - p.tz * 10, z: p.z + p.tx * 10 });
   assert.ok(Math.abs(Math.hypot(w.piles[0].x - p.x, w.piles[0].z - p.z) - VERB.pileThrow) < 0.01);
   run(w, 0.3); assert.equal(w.eLure[i], 0); assert.equal(w.eLure[sk], -1);
   run(w, 4); assert.ok(w.eCarry[i] > 0, 'looted'); assert.equal(w.eLured[i], 1);
@@ -326,7 +326,7 @@ test('gold: the first hit shakes a purse loose as bait, paid out of the foe\'s o
   };
   assert.ok(Math.abs(pay(true) - pay(false)) < 1e-6, 'bait is not extra income');
   const w = mk() as Any, i = foe(w, 'orc', flat), p = P0(w, flat);
-  w.dropCoins(p.x, p.z, 40); let exposed = 0; run(w, 4, () => { if (w.eVuln[i] > 0) exposed += 0.05; });
+  w.dropCoins(p.x, heightAt(w.map, p.x, p.z), p.z, 40); let exposed = 0; run(w, 4, () => { if (w.eVuln[i] > 0) exposed += 0.05; });
   assert.ok(exposed > VERB.lootTime * 0.8 && exposed < VERB.lootTime + 0.5, `${exposed}`);
 });
 

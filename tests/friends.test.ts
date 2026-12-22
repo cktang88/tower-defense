@@ -43,7 +43,7 @@ test('militia: a man stands as tall as an orc, costs no more than one, and all m
   await men.load();
   const man = (x: number) => ({ x, z: 0, ox: 0, oz: 0, yaw: 0, hp: 60, maxHp: 100, respawn: 0, swing: 0, hitT: 0 });
   const posts = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, x: i * 20, z: 0, dmg: 1, soldiers: [man(i * 20), man(i * 20 + 2), man(i * 20 + 4)] }));
-  const w = { posts, map: { heights: new Float32Array(1 << 20) } } as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const w = { posts, foot: () => 0, map: { heights: new Float32Array(1 << 20) } } as any; // eslint-disable-line @typescript-eslint/no-explicit-any
   men.update(w, 0, camera);
   const group = scene.getObjectByName('militia')!, count = (n: string) => ((group.getObjectByName(n) as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount;
   assert.equal(count('militia-lod0') + count('militia-lod1'), 12); assert.equal(count('militia-health'), 12);
