@@ -1,0 +1,92 @@
+// Tools open one at a time for a new player, and never close for one who has played (game/stages.ts).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem: Record<string, string> = {};
+(globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } };
+const { Game } = await import('../src/game/game');
+const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, PLAIN_RELICS } = await import('../src/game/stages');
+const { prog } = await import('../src/game/meta');
+const { evolutionOf } = await import('../src/game/run');
+const { coach } = await import('../src/game/coach');
+const { handKey, takePower } = await import('../src/game/hand');
+type G = InstanceType<typeof Game>;
+
+const wipe = () => { for (const k of Object.keys(mem)) delete mem[k]; };
+const fresh = (): G => { wipe(); const g = new Game(); enrol(g.meta, false); g.newRun(3); return g; };
+const hand = () => ({ placing: null, arming: null, routing: null, grafting: null, selected: null, slot: null }) as never;
+/** walk through a siege without fighting it */
+const clear = (g: G) => { g.startWave(); g.world.spawnQueue.length = 0; for (let i = 0; i < g.world.eCount; i++) g.world.eAlive[i] = 0; g.world.aliveCount = 0; for (let k = 0; k < 400 && g.run.phase === 'wave'; k++) g.update(0.05); };
+
+test('without a first visit on record nothing is held back', () => {
+  wipe(); const g = new Game(); g.newRun(3);
+  for (const id of ALL_STEPS) assert.ok(open(g, id), id);
+  assert.equal(g.run.blueprints.length, 6);
+});
+
+test('real progress keeps everything; page loads alone are not progress', () => {
+  const m = () => { wipe(); return new Game().meta; };
+  const opened = m(); opened.runs = 7; enrol(opened, false); assert.deepEqual(prog(opened).steps, []); assert.equal(opened.runs, 0);
+  const played = m(); played.bestWave = 2; enrol(played, false); assert.deepEqual(prog(played).steps, ['all']);
+  const saved = m(); enrol(saved, true); assert.deepEqual(prog(saved).steps, ['all']);
+  const learnt = m(); enrol(learnt, false); learnt.bestWave = 5; enrol(learnt, false); assert.deepEqual(prog(learnt).steps, [], 'asked once only');
+});
+
+test('looking at the world behind the title is not a run', () => {
+  wipe(); const g = new Game(); g.newRun(3, { idle: true }); g.newRun(4, { idle: true });
+  assert.equal(new Game().meta.runs, 0);
+  g.newRun(3); assert.equal(new Game().meta.runs, 1);
+  g.autosave(); const h = new Game(); assert.ok(h.loadSave()); assert.equal(h.meta.runs, 1); assert.equal(new Game().meta.runs, 1);
+});
+
+test('a first siege starts plain: one tower, nothing to celebrate, no closed key answers', () => {
+  const g = fresh();
+  assert.equal(g.run.blueprints.length, 1); assert.equal(g.run.blueprints[0].mods.length, 0); assert.equal(evolutionOf(g.run.blueprints[0]), null);
+  for (const id of ['forge', 'smelter', 'barricade', 'militia', 'golem', 'zero', 'keystones', 'greed', 'aim', 'overclock'] as const) assert.ok(!open(g, id), id);
+  assert.ok(open(g, 'upgrade')); assert.ok(open(g, 'move'));
+  for (const k of ['b', 'm', 'k', 'g', 'z', 'x', 'c', 'v', 'r', 'h', 'l']) { const h = hand() as { arming: unknown; routing: unknown }; handKey(g, h as never, k); assert.equal(h.arming, null, k); assert.equal(h.routing, null, k); }
+});
+
+test('an evolution the game handed out is not a discovery', () => {
+  wipe(); const g = new Game(); g.newRun(3); g.world.gold = 9999;
+  const i = g.run.blueprints.findIndex((b) => evolutionOf(b)); assert.ok(i >= 0);
+  let done = false;
+  for (let x = -30; x < 30 && !done; x += 3) for (let z = -30; z < 30 && !done; z += 3) if (g.canPlace(x, z)) done = !!g.placeTower(g.run.blueprints[i], x, z);
+  assert.ok(done); assert.equal(g.meta.evolutions.length, 0);
+});
+
+test('the schedule opens every tool once, and a tool stays open', () => {
+  const g = fresh();
+  for (let n = 2; n <= 14; n++) { const had = ALL_STEPS.filter((s) => open(g, s)); siegeSteps(g, n); for (const s of had) assert.ok(open(g, s)); }
+  const inSiege = SIEGE.flatMap(([, s]) => s);
+  assert.equal(new Set(inSiege).size, inSiege.length);
+  for (const s of inSiege) assert.ok(open(g, s), s);
+  assert.equal(slotCap(g, 4), 4);
+  assert.ok(g.run.blueprints.length <= 6);
+});
+
+test('the first barricade is free, once', () => {
+  const g = fresh(); give(g, ['barricade']);
+  assert.ok(powerOpen(g, 'barricade')); assert.equal(g.barricadeCost(), 0);
+  const h = hand(); g.world.gold = 0; takePower(g, h, 'barricade'); assert.equal((h as { arming: unknown }).arming, 'barricade');
+  const p = g.map.paths[0].pts, i = Math.floor(p.length / 2 * 0.7) * 2, road = { x: p[i], z: p[i + 1] };
+  assert.ok(g.placeBarricade(road.x, road.z), 'stands on the road'); assert.ok(g.barricadeCost() > 0);
+});
+
+test('early drafts hold only what has been met', () => {
+  const g = fresh(); siegeSteps(g, 3); g.run.wave = 2;
+  for (let k = 0; k < 12; k++) { g.run.seed = k + 1; for (const c of g.rollSpoils(0)) { assert.ok(!['event', 'ability'].includes(c.kind), c.kind); if (c.kind === 'relic') assert.ok(PLAIN_RELICS.includes(c.id), c.id); if (c.kind === 'part') assert.ok(!/^(mod|when|what):/.test(c.id), c.id); } }
+});
+
+test('the wave after which nothing is new still ends, and the game around the siege opens after it', () => {
+  const g = fresh(); g.placeTower(g.run.blueprints[0], 0, 0); clear(g);
+  assert.equal(g.run.phase, 'build', 'no draft after the first wave'); assert.ok(open(g, 'tesla'));
+  const m = g.meta; siegeOver(m, false); assert.ok(prog(m).steps!.includes('foundry')); assert.ok(!prog(m).steps!.includes('all'));
+  siegeOver(m, false); assert.ok(prog(m).steps!.includes('all'));
+  const u = fresh(); unlockEverything(u.meta); for (const id of ALL_STEPS) assert.ok(open(u, id));
+});
+
+test('a spell that can be cast comes before every other hint', () => {
+  const g = fresh(); give(g, ['zero']); g.startWave(); g.run.mana = 100;
+  assert.match(coach(g, hand())!.text, /Freeze|Zero|mana/); g.run.cast = true; assert.doesNotMatch(coach(g, hand())?.text ?? '', /mana/);
+});

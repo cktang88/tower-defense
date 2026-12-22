@@ -26,7 +26,9 @@ const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
 // optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
-const g = new Game(); g.newRun(seed, { ascension: asc, layout });
+const g = new Game();
+if (process.env.FRESH) (await import('../../src/game/stages')).enrol(g.meta, false); // FRESH=1: a first visit, tools opening one at a time (use with novice)
+g.newRun(seed, { ascension: asc, layout });
 if (process.env.GOLEM === 'off') g.world.heroEnabled = false;
 const { drive } = await import('./golem-hands');
 g.toast = () => {};

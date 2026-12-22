@@ -2,6 +2,7 @@
 // pick moves on by itself. A tower that stands, or a click on a later step, skips the walk. The rules and prices are the
 // sim's (towerPrice, reforgePrice); this file draws the page and answers its clicks and keys. No DOM here: ui.ts puts it up.
 import type { Game } from '../game/game';
+import { open, slotCap } from '../game/stages';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget,
   type TargetMode, type Recipe, type ElementId, type ModId,
@@ -47,17 +48,17 @@ const TABS = Object.keys(STEP) as ForgeTab[];
 /** the steps this tower has. A Prism bends other towers' shots and never fires, so it has no bonus and no aim. The walk
  *  leaves aim out: a new tower uses its weapon's own, and the tower panel changes it */
 export function forgeSteps(g: Game, r: Recipe, walk = false): ForgeTab[] {
-  void g;
-  return r.delivery === 'prism' ? TABS.slice(0, 3) : walk ? TABS.slice(0, 4) : TABS;
+  const met: Record<ForgeTab, boolean> = { delivery: true, element: true, mod: open(g, 'modifier'), trigger: open(g, 'bonus'), target: open(g, 'aim') }; // stages.ts
+  return (r.delivery === 'prism' ? TABS.slice(0, 3) : walk ? TABS.slice(0, 4) : TABS).filter((t) => met[t]);
 }
 const settings = (g: Game) => g.meta.settings as Game['meta']['settings'] & { /** the Forge opens on the overview, without the walk */ forgeFree?: boolean; /** steps already explained */ forgeSeen?: string };
 
 export function openForge(g: Game, target: ForgeState['target']): ForgeState {
-  const base = target.kind === 'blueprint' ? g.run.blueprints[target.index] : g.world.towerById(target.id)!.recipe;
+  const base = target.kind === 'blueprint' ? g.run.blueprints[target.index] ?? g.run.blueprints[0] : g.world.towerById(target.id)!.recipe;
   const recipe = { ...base, mods: [...base.mods] };
   if (target.kind === 'blueprint' && !settings(g).forgeFree) return { open: true, recipe, target, tab: 'delivery', walk: true, reach: 0, preview: null };
   // a tower that stands opens where there is something to do: a rune just won, or an empty slot
-  const news = [...g.unseen].some((k) => k.startsWith('mod:')), room = recipe.mods.length < g.compile(recipe).slots && ALL_MODS.some((m) => g.run.unlocked.has(partKey('mod', m)) && !recipe.mods.includes(m));
+  const news = [...g.unseen].some((k) => k.startsWith('mod:')), room = recipe.mods.length < slotCap(g, g.compile(recipe).slots) && ALL_MODS.some((m) => g.run.unlocked.has(partKey('mod', m)) && !recipe.mods.includes(m));
   return { open: true, recipe, target, tab: news || (room && target.kind === 'tower') ? 'mod' : 'all', walk: false, reach: 9, preview: null };
 }
 
@@ -71,7 +72,7 @@ export function previewRecipe(g: Game, r: Recipe, key: string | null): Recipe | 
   if (cat === 'element') n.element = id as ElementId;
   if (cat === 'when') n.when = id as Recipe['when'];
   if (cat === 'what') { n.what = id as Recipe['what']; if (n.when === 'none') n.when = 'kill'; }
-  if (cat === 'mod') { if (n.mods.length >= g.compile(r).slots) return null; n.mods.push(id as ModId); }
+  if (cat === 'mod') { if (n.mods.length >= slotCap(g, g.compile(r).slots)) return null; n.mods.push(id as ModId); }
   return n;
 }
 
@@ -97,7 +98,7 @@ const priceOf = (g: Game, f: ForgeState) => {
 export const unchanged = (g: Game, f: ForgeState): boolean => { const t = f.target.kind === 'tower' ? g.world.towerById(f.target.id) : undefined; return !!t && JSON.stringify({ ...t.recipe, target: 0 }) === JSON.stringify({ ...f.recipe, target: 0 }); };
 
 export function forgeHTML(g: Game, f: ForgeState): string {
-  const r = f.recipe, compile = (x: Recipe) => g.compile(x), stats = compile(r), slots = stats.slots, tower = f.target.kind === 'tower';
+  const r = f.recipe, compile = (x: Recipe) => g.compile(x), stats = compile(r), slots = slotCap(g, stats.slots), tower = f.target.kind === 'tower';
   const steps = forgeSteps(g, r, f.walk), tab: ForgeTab | 'all' = f.tab && (f.tab === 'all' || steps.includes(f.tab)) ? f.tab : steps[steps.length - 1];
   const at = tab === 'all' ? -1 : steps.indexOf(tab), reach = Math.max(at, f.walk ? f.reach ?? 0 : 9);
   const self = f.target.kind === 'tower' ? f.target.id : -1, cost = g.towerPrice(r, self), price = priceOf(g, f), el = r.element, aim = r.target ?? defaultTarget(r.delivery), payIdx = payloadIndices(r);
@@ -120,8 +121,8 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   };
   const stage = (t: ForgeTab, i: number) => { const [b, name] = body[t](), later = i > reach;
     return `<div class="fg-stage ${tab === t ? 'on' : ''} ${later ? 'later' : ''}" data-act="forge-tab" data-arg="${t}" aria-label="Step ${i + 1}, ${STEP[t].label}: ${esc(name)}"><div class="fg-lbl"><i>${i + 1}</i>${STEP[t].label}</div><div class="fg-sockets">${b}</div><div class="fg-name">${later ? '&nbsp;' : esc(name)}</div></div>`; };
-  const cols = steps.map((t) => ({ delivery: '118px', element: '118px', mod: 'minmax(292px, 1fr)', trigger: '172px', target: '118px' }[t]));
-  const pipe = `<div class="fg-bench" style="grid-template-columns:${[...cols.slice(0, 2), '176px', ...cols.slice(2)].join(' ')}">${steps.slice(0, 2).map(stage).join('')}<div class="fg-tower">${towerPic(r)}</div>${steps.slice(2).map((t, i) => stage(t, i + 2)).join('')}</div>`;
+  const cols = steps.map((t) => ({ delivery: '118px', element: '118px', mod: slots > 1 ? 'minmax(292px, 1fr)' : '150px', trigger: '172px', target: '118px' }[t]));
+  const pipe = `<div class="fg-bench ${steps.length < 4 ? 'few' : ''}" style="grid-template-columns:${[...cols.slice(0, 2), '176px', ...cols.slice(2)].join(' ')}">${steps.slice(0, 2).map(stage).join('')}<div class="fg-tower">${towerPic(r)}</div>${steps.slice(2).map((t, i) => stage(t, i + 2)).join('')}</div>`;
 
   // ---- the parts for the open step. Prices are what the part adds now; towerPrice alone knows the rules
   const tips = tab === 'all' ? new Map<string, string>() : suggest(g, r, tab);
@@ -134,7 +135,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
       ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small>${dead ? '' : `<span class="c">${plus(key)}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}${tip ? `<em class="fg-tip">${esc(tip)}</em>` : ''}</div>`;
   };
   const find = (cat: PartCat, ids: readonly string[]) => {
-    const out = ids.filter((id) => !has(cat, id));
+    const out = open(g, 'slots') ? ids.filter((id) => !has(cat, id)) : [];
     return out.length ? `<div class="fg-find">${icon('lock')} ${out.length} to find ${out.slice(0, 8).map((id) => `<span data-tip="part:${cat}:${id}">${icon(`${PREFIX[cat]}-${id}`)}</span>`).join('')}${out.length > 8 ? `and ${out.length - 8} more` : ''}</div>` : '';
   };
   const own = <T extends string>(cat: PartCat, ids: readonly T[]) => ids.filter((id) => has(cat, id));
@@ -182,7 +183,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
 function outHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x);
   let key = f.preview ?? null, pr = previewRecipe(g, r, key);
-  const full = !pr && !!key && key.startsWith('mod:') && r.mods.length >= compile(r).slots;
+  const full = !pr && !!key && key.startsWith('mod:') && r.mods.length >= slotCap(g, compile(r).slots);
   if (pr && JSON.stringify(pr) === JSON.stringify(r)) { pr = null; key = null; }
   const show = pr ?? r, ex = explain(show, compile), now = netStats(r, compile), next = pr ? netStats(pr, compile) : null, evo = evolutionOf(show), beam = show.delivery === 'beam';
   const num = (v: number) => (!isFinite(v) ? 'All' : v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 10 ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10).toString());
@@ -233,14 +234,14 @@ export function forgeAct(g: Game, f: ForgeState, act: string, arg: string): bool
       if (!n) { f.preview = arg; return true; } // the right side says the slots are full
       f.recipe = n; f.just = arg; f.preview = null;
       if (cat === 'delivery' || cat === 'element' || cat === 'what' || (cat === 'when' && id === 'none')) onward();
-      else if (cat === 'mod' && f.walk && n.mods.length >= g.compile(n).slots) onward();
+      else if (cat === 'mod' && f.walk && n.mods.length >= slotCap(g, g.compile(n).slots)) onward();
       return true;
     }
     case 'unmod': f.recipe.mods.splice(Number(arg), 1); f.preview = null; return true;
     case 'modleft': { const ms = f.recipe.mods, k = Number(arg); if (k > 0) [ms[k - 1], ms[k]] = [ms[k], ms[k - 1]]; return true; }
     case 'forge-clear': f.recipe.mods = []; return true;
     case 'forge-nums': f.nums = !f.nums; return true;
-    case 'forge-random': { const n = randomRecipe(mulberry32((Math.random() * 1e9) | 0), g.run.unlocked, g.compile(f.recipe).slots); f.recipe = { ...n, element2: f.recipe.element2 }; return true; }
+    case 'forge-random': { const n = randomRecipe(mulberry32((Math.random() * 1e9) | 0), g.run.unlocked, slotCap(g, g.compile(f.recipe).slots)); f.recipe = { ...n, element2: f.recipe.element2 }; return true; }
   }
   return false;
 }

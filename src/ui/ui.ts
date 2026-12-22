@@ -10,8 +10,14 @@ import type { Tower } from '../sim/types';
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState } from './meta';
-import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct } from './meta';
+import { wavePanelHTML } from './wave';
+import './coach.css';
+import { coach, type Hint } from '../game/coach';
+import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type StepId, unlockEverything} from '../game/stages';
+import { LEVELS, wonWith } from '../game/levels';
+import { campaign, campaignHTML, levelEndHTML, stepStop } from './campaign';
+import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_ELEMENTS, TARGET_MODES, type TargetMode,
@@ -53,7 +59,7 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, slam, hold'], ['B M K', 'Barricade, militia, smelter'], ['J', 'Absorb: one tower takes another'], ['Z X C V', 'Cast a spell'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
+const KEY_HELP: [string, string, StepId?][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge', 'forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage', 'report'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G', 'Move the Golem', 'golem'], ['R H', 'Golem: slam, hold', 'slam'], ['B', 'Barricade', 'barricade'], ['M', 'Militia', 'militia'], ['K', 'Smelter', 'smelter'], ['J', 'Absorb: one tower takes another', 'experiments'], ['Z X C V', 'Cast a spell', 'zero'], ['L', 'Route a gun to a Prism', 'prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Enemies march 20% faster'],
@@ -90,7 +96,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 
 export interface UIState extends Hand {
   forge: ForgeState | null;
-  screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
+  screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps' | 'campaign';
   codexTab: Chapter;
 }
 
@@ -103,18 +109,25 @@ const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v 
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'rules' };
   root: HTMLElement;
-  private keysOpen = false;
   private slotOf: number | null = null;
   /** the tower panel shows everything, not just the short view */
   private more = false;
   /** the end screen's second page */
   private endDetails = false;
+  /** the menu in the corner, with one of its pages open; the battle waits behind it */
+  private menu: null | 'main' | 'keys' | 'chronicle' = null;
+  private wasPaused = false;
+  /** the reader has opened the Keystone offer that waits in the wave panel */
+  stone = false;
+  /** the sentence of the wave panel is open */
+  private waveMore = false;
   /** during a battle the war council folds to one line */
   private waveOpen = false;
 
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
-    const tier = pendingSpecTier(t.level, t.specs);
+    const tier = specTier(this.game, t);
+    if (!open(this.game, 'spec')) return '';
     const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(c.blurb)}">${specIcon(c.id)} ${esc(c.name)}</span>`).join('')}</div>` : '';
     if (tier < 0) {
       const next = SPEC_LEVELS[chosen.length];
@@ -132,20 +145,23 @@ export class UI {
   private words: WordTips;
   /** what every tower did: the popup after a wave and the heatmap (ui/summary.ts) */
   report: Summary;
+  /** the hint on screen: main.ts marks its spot or tower on the ground */
+  hint: Hint | null = null;
+  private ring = document.createElement('div');
   private evoSeen = -1;
   private els: Record<string, HTMLElement> = {};
   private last: Record<string, string> = {};
   private game: Game;
   private bannerTimer = 0;
-  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string; layout?: number }) => void;
+  onStart?: (opts: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) => void;
   onMenu?: () => void;
 
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
     this.root = root;
-    const ids = ['tutorial', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'goalnews', 'banner', 'bossbar', 'help', 'modal', 'tip'];
+    const ids = ['tutorial', 'news', 'topbar', 'adapt', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'toasts', 'goalnews', 'banner', 'bossbar', 'help', 'modal', 'tip'];
     // top-centre column: tutorial note, boss rail(s), notices and toasts stack in flow and never overlap
-    const STACKED = ['tutorial', 'bossbar', 'adapt', 'toasts', 'goalnews'];
+    const STACKED = ['news', 'tutorial', 'bossbar', 'adapt', 'toasts', 'goalnews'];
     const stack = document.createElement('div');
     stack.id = 'stack';
     root.appendChild(stack);
@@ -160,6 +176,7 @@ export class UI {
       this.els[id] = el;
     }
     this.report = new Summary(game, root);
+    this.ring.id = 'coachring'; this.ring.className = 'hidden'; root.appendChild(this.ring);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
@@ -228,12 +245,13 @@ export class UI {
     const g = this.game;
     const inGame = this.state.screen === 'game' && !!g.run;
     const over = !!g.run && (g.run.phase === 'defeat' || g.run.phase === 'victory');
-    for (const id of ['topbar', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
+    for (const id of ['topbar', 'news', 'tutorial', 'adapt', 'blueprints', 'wavepanel', 'abilities', 'help', 'fit', 'satchel']) this.show(id, inGame && !(over && id !== 'topbar'));
     this.show('towerpanel', inGame && this.state.selected !== null && !!g.world.towerById(this.state.selected));
     this.report.render(inGame);
-    if (!inGame) { this.show('bossbar', false); this.renderModal(); return; }
+    if (!inGame) { this.point(null); this.show('bossbar', false); this.renderModal(); return; }
     const w = g.world, r = g.run;
-    const fell = tidy(g, this.state, !!this.state.forge);
+    if (!r.keystoneOffer || r.phase !== 'build') this.stone = false;
+    const fell = tidy(g, this.state, !!this.state.forge || this.stone);
     this.tell(fell);
     if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; runeState.slot = null; this.more = false; } // an open slot belongs to its tower
 
@@ -243,18 +261,13 @@ export class UI {
     this.setLive('topbar', `
       <div class="plaque foes" data-tip="bar:foes">${icon('skull')}<b data-v="foes"></b></div>
       <div id="wavebox"><div class="rod"></div><div class="cloth">
-        <div class="wn">Wave ${r.phase === 'build' ? g.nextWaveNumber : r.wave}${r.endless ? '' : `<small> of ${TOTAL_WAVES}</small>`}</div>
-        <div class="wl2">Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>
-      <div id="speed">
-        <button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button>
-        ${[0.5, 1, 2, 3].map((s) => `<button class="tog ${!g.paused && g.speed === s ? 'on' : ''}" data-act="speed" data-arg="${s}" data-tip="bar:speed${s}" aria-label="Speed ${s}×">${s === 0.5 ? '½' : s}×</button>`).join('')}
-        <span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>
-      </div>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '', foes: fmt(w.aliveCount + w.spawnQueue.length) });
+        <div class="wn">Wave ${Math.min(r.phase === 'build' ? g.nextWaveNumber : r.wave, g.level?.waves.length ?? 1e9)}${r.endless ? '' : `<small> of ${g.level?.waves.length ?? TOTAL_WAVES}</small>`}</div>
+        <div class="wl2">${g.level ? esc(g.level.name) + '</div></div></div>' : `Act ${g.act > 3 ? '∞' : ['', 'I', 'II', 'III'][g.act]} · ${label}${r.road ? ` <span title="${esc(ROADS[r.road].name + ': ' + ROADS[r.road].blurb)}" style="color:${ROADS[r.road].color}">${icon('road-' + r.road)}</span>` : ''}</div></div></div>`}`, { foes: fmt(w.aliveCount + w.spawnQueue.length) });
     void lifeFrac;
 
     const adapt = ALL_ELEMENTS.map((e, i) => w.adaptive[i] > 0.001 ? `<span class="chip" style="color:${ELC[e]}" title="${esc(TRAITS[e].name)}: ${esc(TRAITS[e].text)}">${icon('e-' + e)} ${esc(TRAITS[e].name)} enemies</span>` : '').join('');
     const coreChip = noticeChipsHTML(g), rel = ''; // Keystones, Laws and relics fold into counters (ui/meta.ts)
-    const specN = w.towers.reduce((a, t) => a + (pendingSpecTier(t.level, t.specs) >= 0 ? 1 : 0), 0);
+    const specN = w.towers.reduce((a, t) => a + (specTier(g, t) >= 0 ? 1 : 0), 0);
     const specChip = specN ? `<span class="chip pulse remind" data-act="nextspec" data-tip="bar:spec" style="color:var(--gold-hi)">${icon('spec')} ${specN} tower${specN > 1 ? 's' : ''} can specialise</span>` : '';
     this.set('adapt', specChip + coreChip + adapt + rel);
 
@@ -269,8 +282,8 @@ export class UI {
         ${towerPic(b)}<span class="key">${i + 1}</span><span class="el">${icon('e-' + b.element)}</span>${air.level === 'yes' ? '' : `<span class="noair">${airIcon(air.level)}</span>`}<span class="cost"><i class="coin"></i>${cost}</span></div>`;
     }).join('');
     this.setLive('blueprints', `<div class="purse" data-tip="bar:purse">${icon('gold')}<b data-v="gold"></b></div><div class="rack">${bps}</div>
-      <button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>
-      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`, bpVals);
+      ${!open(g, 'forge') ? '' : `<button class="btn forge-go" data-act="forge-bp" data-arg="${this.state.placing ?? this.state.slot ?? 0}" data-tip="bar:forge">${icon('forge')} Forge <kbd>F</kbd></button>
+      <button class="btn small bag ${runeState.satchel ? 'on' : ''}" data-act="satchel" data-tip="bar:runes">${icon('greed')} Runes ${satchelCount(g)} <kbd>I</kbd>${g.unseen.size ? `<em>${g.unseen.size} new</em>` : ''}</button>`}`, bpVals);
 
     // ---------------- runes: where a won one goes, and the satchel
     const free = this.state.forge === null && !holding(this.state);
@@ -287,7 +300,7 @@ export class UI {
         const need = w.xpNeeded(t.level);
         const prism = t.recipe.delivery === 'prism', reach = w.effectiveRange(t), short = (e: ElementId) => ELEMENTS[e].name.split(' ')[0];
         // where each waiting path would take a bar: a tick in the path's own colour
-        const tier = pendingSpecTier(t.level, t.specs), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => { const c = structuredClone(s); sp.apply(c); return c; });
+        const tier = specTier(g, t), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => { const c = structuredClone(s); sp.apply(c); return c; });
         const bar = (label: string, colour: string, of: (x: typeof s) => number, frac: (v: number) => number, value: string) => {
           const at = (v: number) => Math.max(0.02, Math.min(1, frac(v))).toFixed(3), v0 = of(s);
           return `<span>${label}</span><i data-now="${v0}" style="--v:${at(v0)};--bc:${colour}">${paths.map((c, k) => Math.abs(of(c) / v0 - 1) > 0.005 ? `<u class="p${k}" style="--v:${at(of(c))}"></u>` : '').join('')}</i><b>${value}</b>`;
@@ -312,13 +325,13 @@ export class UI {
           ${socketRowHTML(g, t)}
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
           ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>It is free, and for good.</small></div>${this.specHTML(t)}` : ''}
-          ${choose ? '' : doingHTML(g, t)}
+          ${choose ? '' : open(g, 'report') ? doingHTML(g, t) : ''}
           ${routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
-            ${prism ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
-            ${prism ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
-            ${act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
-            ${act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
+            ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
+            ${prism || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
+            ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
           ${prism ? '' : `<div class="tp-facts"><span>Damage per second <b>${dpsText(s)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
@@ -327,50 +340,17 @@ export class UI {
 `}</div>
           <div class="tp-acts">
             <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
-            <div class="row three"><button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>
+            <div class="row three">${!open(g, 'move') ? '' : `<button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>`}
             <button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>
-            <button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button></div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
+            ${!open(g, 'forge') && !open(g, 'aim') && !open(g, 'overclock') ? '' : `<button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button>`}</div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
         if (this.tried && drawn !== this.last.towerpanel) this.showTry(this.tried);
       }
     }
 
     // ---------------- wave panel
-    const plan = r.plan;
-    const counts = new Map<string, number>();
-    for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
-    const foes = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp) // worst first
-      .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString()} ${esc(d.name)}">${foePic(k)}<b>${n >= 1e4 ? fmt(n) : n.toLocaleString()}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('');
-    const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
-      const q = g.hillNews(path);
-      return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;
-    };
-    // what marches down which road: themed roads make the element of the towers beside them a decision
-    const gearWarning = (l: (typeof plan.lanes)[number]) => {
-      const { element: el, count } = l.equipped!, use = answersTo(plan, l, (e) => r.unlocked.has(partKey('element', e)) && !r.banned.includes(partKey('element', e)));
-      return `<small class="gearwarn" data-tip="kw:trait:${el}">${icon(`e-${el}`)}<span>${count.toLocaleString()} in ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Take another element.'}</span></small>`;
-    };
-    const most = Math.max(1, ...plan.lanes.map((l) => l.bodies)), FROM: Record<string, string> = { West: '◀', East: '▶', South: '▼' };
-    const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
-      const resists = laneResists(l), road = g.map.paths[l.path];
-      const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} enemies on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the winged arc.` : ''}`;
-      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" data-road="${l.path}" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString()}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
-        ? `<small data-tip="kw:trait:wall">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
-        ? `<small data-tip="kw:trait:smoke">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
-    }).join('')}${flyerLines(g, plan)}</div>`;
-    const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over && !this.report.holds);
-    const waveName = (n: number) => `Wave ${n}${plan.label.startsWith('Wave') ? '' : `: ${esc(plan.label)}`}`;
-    this.setLive('wavepanel', inWave ? `
-      <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${this.waveOpen ? '▼' : '▲'}</i></button>
-      ${this.waveOpen ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
-      ${w.spawnQueue.length ? '' : `<button class="btn primary" data-act="early" data-tip="bar:early">${icon('early')} Call next wave</button>`}`
-      : `
-      <div class="wp-head"><h3>Next: ${waveName(g.nextWaveNumber)}</h3><span>${plan.total.toLocaleString()} enemies${plan.elites ? ` · ${plan.elites} elite` : ''}</span></div>
-      <div class="foes-list">${foes}</div>
-      ${lanes}
-      ${r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : ''}
-      <div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>
-      <div class="ts-go">${g.world.led.waves.length ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button></div>`, { queue: fmt(w.spawnQueue.length) });
+    const wp = wavePanelHTML(g, { more: this.waveMore, tab: this.waveOpen });
+    this.setLive('wavepanel', wp.html, wp.live);
 
     // ---------------- abilities
     {
@@ -383,7 +363,7 @@ export class UI {
       this.setLive('abilities', `<div id="handline" data-v="handline" role="status"></div>
         <div class="orb heart" data-v="heartorb" data-tip="bar:heart" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i><b data-v="lives"></b><small>Heart</small></div>
         ${CONSOLE}
-        <div class="orb mana" data-v="manaorb" data-tip="bar:mana" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
+        <div class="${spellsOpen(g) ? '' : 'gone '}orb mana" data-v="manaorb" data-tip="bar:mana" tabindex="0"><i class="well"></i><i class="liq"></i><i class="glass"></i><i class="housing"></i>${g.abilities.map((a) => `<i class="notch" style="--n:${(a.cost / manaMax).toFixed(3)}"></i>`).join('')}<b data-v="mana"></b><small>Mana</small></div>`, vals);
       const line = handLine(this.refusal, (i) => this.towerName(i));
       const at = this.liveNodes.abilities.nodes.handline;
       if (at.dataset.h !== line) { at.dataset.h = line; at.innerHTML = line; }
@@ -409,25 +389,22 @@ export class UI {
       Object.fromEntries(shown.map(({ i }, k) => [`b${k}|--hp`, (w.eHp[i] / w.eMaxHp[i]).toFixed(4)])));
 
     // ---------------- toasts: tiered, merged and rate-limited by game/notify.ts
-    this.set('goalnews', goalPlaqueHTML(g, performance.now()));
+    this.set('goalnews', open(g, 'goals') ? goalPlaqueHTML(g, performance.now()) : '');
     this.set('toasts', toastsHTML(g, performance.now()));
 
     // ---------------- contextual tutorial (first runs only)
-    let tut = '';
-    if (g.meta.runs <= 2 && r.wave <= 3) {
-      if (!w.towers.length) tut = 'I. Pick a <b>tower</b> on the left (or press <kbd>1</kbd>) and click open ground beside a road. High ground gives more range.';
-      else if (r.phase === 'build' && r.wave === 0) tut = 'II. Build a couple more, then press <b>Begin Wave</b> (<kbd>Enter</kbd>). The arrows show the way they will come: <kbd>P</kbd> hides them.';
-      else if (r.phase === 'wave' && r.wave === 1) tut = 'III. Click a tower to inspect it. Towers level up from kills. <b>Overclock</b> doubles fire rate until it explodes.';
-      else if (r.phase === 'build' && r.wave >= 1) tut = 'IV. Open the <b>Arcane Forge</b> (<kbd>F</kbd>) to design your own towers: weapon + element + modifiers + trigger. Try Siege Orb + Fire + Fracture ×2.';
-      else if (r.phase === 'wave' && r.mana >= Math.min(...g.abilities.map((a) => a.cost))) tut = 'V. Kills give <b>mana</b> for your four <b>spells</b> (bottom). Press <kbd>Z</kbd> and click the horde to rain meteors.';
-    }
-    if (this.state.routing !== null) tut = ''; // the label at the cursor does the talking
-    else if (!g.taughtRoutes()) tut = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null) || tut;
-    this.show('tutorial', !!tut);
-    this.set('tutorial', tut ? `<div class="parch">${gloss(tut)}</div>` : '');
+    let tip = coach(g, this.state);
+    if (this.state.routing === null && open(g, 'prism') && !g.taughtRoutes()) { const c = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null); if (c) tip = { text: c }; }
+    const news = over ? '' : this.newsHTML(), busy = !!news || r.phase === 'draft' || !!this.state.forge || this.stone || this.menuOpen || this.refusal !== null;
+    if (busy && !(g.level && this.state.forge && !news && !this.menuOpen)) tip = null; // one voice at a time
+    this.set('news', news); this.show('news', !!news);
+    this.show('tutorial', !!tip);
+    this.set('tutorial', tip ? `<div class="say">${tip.text}</div>` : '');
 
-    this.set('help', `<button class="tog ${this.keysOpen ? 'on' : ''}" data-act="keys" data-tip="bar:keys" aria-label="Keys">${icon('help')}</button>${chronicleHTML(g)}<button class="tog" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.keysOpen ? `<div class="pop slab"><dl class="keys">${KEY_HELP.map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>` : ''}`);
+    if (over || r.phase === 'draft') this.menu = null;
+    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && g.clock.pace < 0.92 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
+    this.point(tip); // after the modal: it may point at something in the Forge
     const at = this.tipEl; // a price or a cooldown moves on while its explanation is open
     if (at?.dataset.tip?.startsWith('bar:') && !this.els.tip.classList.contains('hidden')) { const t = at.isConnected ? barTip(g, at.dataset.tip.slice(4)) : null, h = t ? barTipHTML(t) : ''; if (!h) this.tipFor(null, 0, 0); else if (h !== this.last.tip) this.els.tip.innerHTML = this.last.tip = h; }
   }
@@ -442,10 +419,11 @@ export class UI {
     else if (st.screen === 'settings') html = this.settingsHTML();
     else if (st.screen === 'help') html = this.helpHTML();
     else if (st.screen === 'maps') html = this.mapsHTML();
+    else if (st.screen === 'campaign') html = campaignHTML(g);
     else if (this.report.holds) html = ''; // the reward cards wait until the report is read
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
-    else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = endHTML(g, this.endDetails);
-    else if (g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
+    else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = g.level ? levelEndHTML(g) : endHTML(g, this.endDetails);
+    else if (this.stone && g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = forgeHTML(g, st.forge);
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
     // an evolution found for the first time gets its own moment over the battlefield
@@ -466,20 +444,22 @@ export class UI {
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
       <div class="panel ornate menu-plate"><div class="col">
         ${this.newBuild ? `<button class="btn" data-act="reload">New version, reload</button>` : ''}
-        ${g.hasSave() ? `<button class="btn primary" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
-        <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
-        ${menuLoadoutHTML(g)}
+        ${!everything(m) ? `<button class="btn primary" data-act="play">${icon('continue')} ${wonWith(m, LEVELS[0].id) === undefined ? 'Play' : 'The road'}</button>` : ''}
+        ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
+        ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
+        <button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
+        ${met(m, 'foundry') ? menuLoadoutHTML(g) : ''}
         ${m.ascension > 0 ? `<div class="asc-row" title="${esc(ASCENSIONS.slice(0, m.asc).map((a, i) => `A${i + 1} ${a.name}: ${a.blurb}`).join('\n') || 'No Ascension modifiers')}">
           <button class="btn small" data-act="asc" data-arg="-1">−</button>
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
           <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
-        <button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>
-        <button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>
-        <button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>
+        ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
+        ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
+        ${!met(m, 'codex') ? '' : `<button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>`}
         <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
-      <div class="foot">Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length} · <a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
+      <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · Lifetime kills ${m.totalKills.toLocaleString()} · Evolutions ${m.evolutions.length}/${EVOLUTIONS.length} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
     </div></div>`;
   }
 
@@ -502,6 +482,7 @@ export class UI {
       <h1>Settings</h1>
       <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${QUALITIES.map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}" title="${QUALITY_TEXT[q]}">${q}</button>`).join('')}</div></div>
       <div class="set-note">${QUALITY_TEXT[s.quality as QualityId] ?? ''}</div>
+      ${everything(this.game.meta) ? '' : `<div class="set-row">Tools<div class="btnrow">${campaign.sure ? '<span>Open every tool and the Long Siege?</span><button class="btn small primary" data-act="open-all">Yes</button><button class="btn small" data-act="open-ask">No</button>' : '<button class="btn small" data-act="open-ask">Unlock everything</button>'}</div></div>`}
       <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
       <div class="set-row"><span title="The Forge asks one question at a time. Off: it opens on all five parts">Forge step by step</span><div class="btnrow"><button class="btn small ${(s as { forgeFree?: boolean }).forgeFree ? '' : 'on'}" data-act="toggle" data-arg="forgeFree">${(s as { forgeFree?: boolean }).forgeFree ? 'Off' : 'On'}</button></div></div>
@@ -569,8 +550,16 @@ export class UI {
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'asc': g.meta.asc = Math.max(0, Math.min(g.meta.ascension, MAX_ASCENSION, g.meta.asc + Number(arg))); break;
       case 'continue': st.screen = 'game'; this.onStart?.({ continue: true }); break;
-      case 'tomenu': case 'menu': st.screen = 'menu'; this.onMenu?.(); break;
-      case 'screen': st.screen = arg as UIState['screen']; break;
+      case 'tomenu': this.leave(); break;
+      case 'play': if (wonWith(g.meta, LEVELS[0].id) === undefined) { st.screen = 'game'; this.onStart?.({ level: LEVELS[0].id }); } else { campaign.at = ''; this.from = 'menu'; st.screen = 'campaign'; } break;
+      case 'to-map': campaign.at = ''; this.from = 'menu'; st.screen = 'campaign'; this.onMenu?.(); break;
+      case 'stop': campaign.at = arg; break;
+      case 'stop-no': break;
+      case 'level-go': st.screen = 'game'; this.onStart?.({ level: arg, help: el.dataset.help ? 0.3 : 0 }); break;
+      case 'siege-go': if (met(g.meta, 'maps')) { this.from = 'menu'; st.screen = 'maps'; } else { st.screen = 'game'; this.onStart?.({ layout: 0 }); } break;
+      case 'open-ask': campaign.sure = !campaign.sure; break;
+      case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
+      case 'screen': if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
       case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
       case 'codextab': st.codexTab = arg as Chapter; break;
       case 'codexpick': codexAt[st.codexTab] = arg; break;
@@ -585,7 +574,15 @@ export class UI {
       case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
       case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
       case 'wavetab': this.waveOpen = !this.waveOpen; break;
-      case 'keys': this.keysOpen = !this.keysOpen; metaState.chronicle = false; break;
+      case 'keys': case 'chronicle': this.menu = act; break;
+      case 'menuback': this.menu = 'main'; break;
+      case 'menu': this.toggleMenu(); break;
+      case 'cam': this.onCam(arg); break;
+      case 'stone': this.stone = !this.stone; drop(st); break;
+      case 'wavemore': this.waveMore = !this.waveMore; break;
+      case 'nextspeed': g.speed = g.speed >= 3 || g.speed < 1 ? 1 : g.speed + 1; g.paused = false; break;
+      case 'news-ok': g.run.opened.shift(); break;
+      case 'news-use': this.useNews(); break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': this.tell(takeTower(g, st, Number(arg))); break;
@@ -614,7 +611,6 @@ export class UI {
       case 'skipdraft': g.skipDraft(); break;
       case 'endless': g.continueEndless(); break;
       case 'forge-close': st.forge = null; break;
-      case 'chronicle': this.keysOpen = false; // falls through: one of the two pages is open at a time
       case 'fitbp': { // the rune goes into a new-tower recipe: open the Forge with it already seated
         const key = g.fresh; g.fresh = null; if (!key) break;
         const i = Math.max(0, r0.findIndex((b) => g.compile(b).slots > b.mods.length)), [c, id] = key.split(':');
@@ -623,7 +619,7 @@ export class UI {
         st.forge!.walk = false; st.forge!.tab = c === 'when' || c === 'what' ? 'trigger' : c as 'mod';
         break;
       }
-      default: if (st.forge && forgeAct(g, st.forge, act, arg)) break; if (!runeAct(g, act, arg, st.selected)) handleMetaAct(g, act, arg); else if (act === 'take' || act === 'satchel') { st.placing = null; if (act === 'take' || runeState.satchel) st.selected = null; } break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
+      default: if (st.forge && forgeAct(g, st.forge, act, arg)) break; if (!runeAct(g, act, arg, st.selected)) handleMetaAct(g, act, arg); else if (act === 'take' || act === 'satchel') { st.placing = null; if (act === 'take' || runeState.satchel) st.selected = null; } if (act === 'keystone') this.stone = false; break; // Keystones, the Foundry, the Chronicle (ui/meta.ts)
       case 'forge-save': {
         const f = st.forge!;
         if (f.target.kind === 'blueprint') { g.run.blueprints[f.target.index] = { ...f.recipe, mods: [...f.recipe.mods], element2: undefined }; st.forge = null; g.autosave(); drop(st); this.tell(takeTower(g, st, f.target.index)); }
@@ -633,6 +629,65 @@ export class UI {
       }
     }
     this.render();
+  }
+
+  /** the screen a page was opened from: its close button and Esc go back there */
+  private from: 'menu' | 'game' = 'menu';
+  back() { this.state.screen = this.from; this.from = 'menu'; }
+  leave() { if (this.menu) { this.menu = null; this.game.paused = this.wasPaused; } this.state.forge = null; this.state.screen = this.game.level ? 'campaign' : 'menu'; campaign.at = ''; this.onMenu?.(); }
+  /** arrow keys on the campaign map; false: not there */
+  campaignKey(k: string): boolean { if (this.state.screen !== 'campaign' || !k.startsWith('arrow')) return false; stepStop(this.game.meta, k === 'arrowright' || k === 'arrowup' ? 1 : -1); this.render(); return true; }
+  /** a level has just begun: one of them begins in the Forge */
+  levelBegun() { const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); } }
+  toggleMenu(open = !this.menu) {
+    if (open === !!this.menu) return;
+    this.menu = open ? 'main' : null;
+    if (open) { this.wasPaused = this.game.paused; this.game.paused = true; drop(this.state); } else this.game.paused = this.wasPaused;
+  }
+  get menuOpen() { return !!this.menu; }
+  /** camera buttons of the menu (main.ts) */
+  onCam: (what: string) => void = () => {};
+  private menuPopHTML(): string {
+    const g = this.game;
+    if (!this.menu) return '';
+    if (this.menu === 'chronicle') return chronicleHTML(g);
+    if (this.menu === 'keys') return `<div class="pop slab"><dl class="keys">${KEY_HELP.filter(([, , id]) => !id || open(g, id)).map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>`;
+    const row = (act: string, arg: string, ico: string, name: string, tip: string, k = '') => `<button class="btn" data-act="${act}" data-arg="${arg}" title="${tip}">${icon(ico)} ${name}${k ? `<span class="k">${k}</span>` : ''}</button>`;
+    const cam = ([['left', '⟲', 'Turn the view to the left (Q)'], ['right', '⟳', 'Turn the view to the right (E)'], ['level', '◣', 'Look along the ground from low down (Page Down)'], ['above', '▣', 'Look down on it from above (Page Up)'], ['in', '+', 'Move the view closer (mouse wheel)'], ['out', '−', 'Move the view further away (mouse wheel)'], ['reset', '⌂', 'Put the view back where it started']] as const).map(([a, t, tip]) => `<button class="tog" data-act="cam" data-arg="${a}" title="${tip}" aria-label="${tip}">${t}</button>`).join('');
+    return `<div class="pop slab gm">${row('menu', '', 'continue', 'Continue', 'Close the menu and go on fighting', 'Esc')}
+      ${row('speed', '0.5', 'early', 'Half speed', 'Run the battle at half speed until you change it', g.speed < 1 ? 'on' : '')}
+      ${row('keys', '', 'help', 'Keys', 'Every key and mouse control of the game')}
+      ${row('chronicle', '', 'codex', 'What happened', 'The last things that happened in this battle')}
+      ${row('screen', 'settings', 'settings', 'Settings', 'Picture, sound and the size of the interface')}
+      ${row('tomenu', '', 'menu', 'Leave', g.run.level ? 'Back to the map. This level starts again next time' : 'Save and go to the title screen')}
+      <h4>View</h4><div class="view">${cam}</div></div>`;
+  }
+
+  /** the card for something that has just opened */
+  private newsHTML(): string {
+    const g = this.game, id = g.run.opened[0], s = id && STEPS[id];
+    if (!s || g.run.phase === 'draft' || this.report.open) return '';
+    const pic = s.card ? towerPic(s.card) : icon(s.ico), can = s.use && !('power' in s.use && g.run.phase === 'wave' && s.use.power === 'smelter');
+    return `<div class="unlock slab f-${s.field}"><span class="art">${pic}</span><h3><small>New</small>${esc(s.name)}</h3><p>${esc(s.line)}</p>
+      <div class="btnrow">${can ? `<button class="btn small" data-act="news-ok" title="Close this. You can use it whenever you like">Later</button><button class="btn primary small" data-act="news-use" title="Take it in hand and use it now">${esc(s.button ?? 'Use it')}</button>` : '<button class="btn primary small" data-act="news-ok" title="Close this and go on with the battle">Good</button>'}</div></div>`;
+  }
+  private useNews() {
+    const g = this.game, st = this.state, id = g.run.opened.shift(), s = id && STEPS[id];
+    if (!s?.use) return;
+    if ('power' in s.use) this.tell(takePower(g, st, s.use.power));
+    else if ('card' in s.use) { const i = g.run.blueprints.findIndex((b) => b.delivery === s.card!.delivery && b.element === s.card!.element); if (i >= 0) this.tell(takeTower(g, st, i)); }
+    else { this.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: 0 }); Object.assign(this.state.forge!, { tab: s.use.forge, walk: true, reach: 9 }); }
+  }
+
+  /** the gold frame round what the hint talks about */
+  private point(h: Hint | null) {
+    this.hint = h;
+    const n = h?.at ? [...this.root.querySelectorAll<HTMLElement>(h.at)].find((e) => e.getBoundingClientRect().width > 0) : null;
+    this.ring.classList.toggle('hidden', !n);
+    if (!n) return;
+    const b = n.getBoundingClientRect(), z = this.game.meta.settings.uiScale ?? 1, s = this.ring.style;
+    s.left = `${(b.left - 7) / z}px`; s.top = `${(b.top - 7) / z}px`; s.width = `${(b.width + 14) / z}px`; s.height = `${(b.height + 14) / z}px`;
+    this.ring.classList.toggle('over', !!n.closest('.modal'));
   }
 
   /** towers a rune just won would help: marked on the battlefield while set (game/markers.ts) */

@@ -12,6 +12,7 @@ import type { BiomeId } from '../sim/map';
 import { ENEMY_INDEX } from '../sim/enemies';
 import { WAVES_PER_ACT, planWave } from '../sim/waves';
 import { LAYOUTS, FORTRESS } from '../sim/map';
+import { levelPlan } from '../game/levels';
 import { flags } from '../flags';
 import { jobs, PRI, type Task } from '../perf/scheduler';
 import { environmentJob, type EnvironmentHandle } from '../render/environment';
@@ -32,7 +33,7 @@ const LAND_AHEAD = 3;
 /** waves ahead that monster kinds are fetched */
 const KINDS_AHEAD = 4;
 
-export const worldKey = (seed: number, layout: number, biome: string): string => `${seed}/${layout}/${biome}`;
+export const worldKey = (seed: number, layout: number, biome: string, roads?: number[]): string => `${seed}/${layout}/${biome}${roads ? `/${roads.join('')}` : ''}`;
 
 // ------------------------------------------------------------------ behind the loading screen
 // Several steps share a title: what the player reads changes five times, the bar's shares stay exact.
@@ -153,7 +154,7 @@ function* unveil(app: App): Generator<unknown, void> {
 /** the kinds in the wave `ahead` waves from now (0: the one being fought or prepared), most numerous first */
 export function kindsOf(app: App, ahead: number): number[] {
   const g = app.game, r = g.run, count = new Map<number, number>();
-  const plan = ahead === 0 ? r.plan : planWave((r.phase === 'wave' ? r.wave : r.wave + 1) + ahead, r.seed, 0, g.map.paths.length, LAYOUTS[g.map.layout].sharedRoad);
+  const plan = ahead === 0 ? r.plan : g.level ? levelPlan(g.level, (r.phase === 'wave' ? r.wave : r.wave + 1) + ahead) : planWave((r.phase === 'wave' ? r.wave : r.wave + 1) + ahead, r.seed, 0, g.map.paths.length, LAYOUTS[g.map.layout].sharedRoad);
   for (const q of plan.groups) { const t = ENEMY_INDEX[q.kind]; count.set(t, (count.get(t) ?? 0) + q.count); }
   return [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t);
 }

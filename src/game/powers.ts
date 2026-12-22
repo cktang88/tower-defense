@@ -126,6 +126,7 @@ export interface Aim {
 /** what stops a tower or a smelter from standing here; '' when nothing does (the same answer as Game.canPlace) */
 export function buildWhy(g: Game, x: number, z: number): string {
   if (g.canPlace(x, z)) return '';
+  if (g.level?.sites && canBuild(g.map, x, z)) return g.siteAt(x, z) ? 'Taken' : 'Not a glowing spot';
   if (!canBuild(g.map, x, z)) {
     if (Math.abs(x) > 88 || Math.abs(z) > 88) return 'Map edge';
     if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return 'Near fortress';

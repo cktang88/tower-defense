@@ -1,0 +1,78 @@
+// The wave panel: one sentence, the faces, and Begin wave. How many walk each road, their gear, menace and greed sit
+// behind the sentence: hover it or click it. At most one warning is said out loud, and only one the player can act on.
+import './wave.css';
+import type { Game } from '../game/game';
+import { open } from '../game/stages';
+import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
+import { roadName } from '../sim/map';
+import { partKey } from '../game/run';
+import { recipeAir } from '../sim/air';
+import { LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo, type WavePlan } from '../sim/waves';
+import { TRAITS, ELEMENT_WORD } from '../sim/surface';
+import { flyerLines } from './air';
+import { foePic } from './art';
+
+const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const num = (n: number) => (n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : n.toLocaleString('en'));
+
+/** "71 enemies, most from the west." */
+export function waveSentence(g: Game, plan: WavePlan): string {
+  const lanes = plan.lanes.filter((l) => l.bodies > 0).sort((a, b) => b.bodies - a.bodies), all = lanes.reduce((s, l) => s + l.bodies, 0);
+  const from = (p: number) => { const r = g.map.paths[p]; return r ? roadName(r).toLowerCase() : ''; };
+  const n = `${plan.total.toLocaleString('en')} ${plan.total === 1 ? 'enemy' : 'enemies'}`;
+  const where = !lanes.length ? '' : lanes.length === 1 ? ` from the ${from(lanes[0].path)}` : lanes[0].bodies > all * 0.45 ? `, most from the ${from(lanes[0].path)}` : ` on ${lanes.length === 2 ? 'both' : `all ${lanes.length}`} roads`;
+  return `${n}${where}.${plan.elites ? ` ${plan.elites} ${plan.elites === 1 ? 'is a champion' : 'are champions'}.` : ''}`;
+}
+
+const answers = (g: Game, plan: WavePlan, l: WavePlan['lanes'][number]) => answersTo(plan, l, (e) => g.run.unlocked.has(partKey('element', e)) && !g.run.banned.includes(partKey('element', e)));
+function gearLine(g: Game, plan: WavePlan, l: WavePlan['lanes'][number], tag: 'small' | 'div' = 'small'): string {
+  const { element: el, count } = l.equipped!, use = answers(g, plan, l);
+  return `<${tag} class="gearwarn" data-tip="kw:trait:${el}">${icon(`e-${el}`)}<span>${count.toLocaleString('en')} in ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Find another element.'}</span></${tag}>`;
+}
+/** the one thing worth saying aloud before this wave */
+export function waveWarning(g: Game, plan: WavePlan): string {
+  const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
+  if (geared) return gearLine(g, plan, geared, 'div');
+  const fly = plan.lanes.reduce((s, l) => s + l.fliers, 0), guns = g.world.towers.filter((t) => t.recipe.delivery !== 'prism');
+  if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>`;
+  return '';
+}
+
+/** `live`: numbers that change without a redraw */
+export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { html: string; live: Record<string, string> } {
+  const r = g.run, w = g.world, plan = r.plan, inWave = r.phase === 'wave';
+  const counts = new Map<string, number>();
+  for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
+  const foes = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp) // worst first
+    .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString('en')} ${esc(d.name)}">${foePic(k)}<b>${num(n)}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('');
+  const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
+    const q = g.hillNews(path);
+    return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;
+  };
+  // what marches down which road: themed roads make the element of the towers beside them a decision
+  const most = Math.max(1, ...plan.lanes.map((l) => l.bodies)), FROM: Record<string, string> = { West: '◀', East: '▶', South: '▼' };
+  const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
+    const resists = laneResists(l), road = g.map.paths[l.path];
+    const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString('en')} enemies on this road.${l.fliers ? ` ${l.fliers.toLocaleString('en')} of them fly straight for the gate, along the winged arc.` : ''}`;
+    return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" data-road="${l.path}" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString('en')}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearLine(g, plan, l) : ''}${l.bulwarks
+      ? `<small data-tip="kw:trait:wall">${icon('shield')} ${l.bulwarks.toLocaleString('en')} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
+      ? `<small data-tip="kw:trait:smoke">${icon('warning')} ${l.censers.toLocaleString('en')} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
+  }).join('')}${flyerLines(g, plan)}</div>`;
+  const live = { queue: num(w.spawnQueue.length) };
+  if (inWave) return { live, html: `
+    <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${s.tab ? '▼' : '▲'}</i></button>
+    ${s.tab ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
+    ${w.spawnQueue.length || r.level ? '' : `<button class="btn primary" data-act="early" data-tip="bar:early">${icon('early')} Call next wave</button>`}` };
+  const menace = r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : '';
+  const greed = !open(g, 'greed') ? '' : `<div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>`;
+  const stone = r.keystoneOffer ? `<button class="wp-stone" data-act="stone" data-tip="bar:stone">${icon('core')} <span>Keystone: <b>choose one</b></span></button>` : '';
+  return { live, html: `
+    <div class="wp ${s.more ? 'open' : ''}">
+    <div class="wp-head"><h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') || r.level ? '' : `: ${esc(plan.label)}`}</h3></div>
+    <div class="foes-list">${foes}</div>
+    <div class="wp-more">${lanes}${menace}${greed}</div>
+    <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
+    ${waveWarning(g, plan)}${stone}
+    <div class="ts-go">${w.led.waves.length && open(g, 'report') ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}<button class="btn primary" data-act="start" data-tip="bar:start">${icon('begin')} Begin wave</button></div></div>` };
+}

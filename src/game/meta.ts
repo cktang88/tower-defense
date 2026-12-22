@@ -50,6 +50,12 @@ export interface MetaProg {
   open: { run: string; tally: Tally; booked: Tally | null; paid: string[] } | null;
   /** drew a Refraction route by hand once: the first-use hint is done */
   taughtRoutes: boolean;
+  /** what has been opened so far ('all': everything), set on the first visit: game/stages.ts. Missing: nothing is held back */
+  steps?: string[];
+  /** long sieges finished while tools were still opening */
+  sieges?: number;
+  /** levels won, and the most lives left in one (game/levels.ts) */
+  campaign?: Record<string, number>;
 }
 
 export function prog(m: Meta): MetaProg {

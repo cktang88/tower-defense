@@ -19,7 +19,11 @@ const TOP: Record<string, BarTip> = {
   pause: { ico: 'pause', name: 'Pause', key: 'Space', what: 'Stops the battle while you think.', when: 'You can still build and give orders.' },
   keys: { ico: 'help', name: 'Keys', what: 'Lists every key and mouse control.' },
   chronicle: { ico: 'codex', name: 'Chronicle', what: 'Shows what has happened in this run.' },
-  menu: { ico: 'menu', name: 'Menu', key: 'Esc', what: 'Pauses, saves and returns to the title screen.' },
+  menu: { ico: 'menu', name: 'Menu', key: 'Esc', what: 'Pauses the battle and opens the menu.', when: 'Camera, keys, settings and the way out are in there.' },
+  speed: { ico: 'early', name: 'Speed', what: 'How fast the battle runs: normal, twice or three times.', how: 'Click for the next one.' },
+  slow: { ico: 'begin', name: 'Half speed', what: 'The battle runs at half speed until you change it.' },
+  roads: { ico: 'skull', name: 'Who is coming', what: 'Shows how many enemies take each road, and what protects them.', how: 'Click to keep it open.' },
+  stone: { ico: 'core', name: 'Keystone', what: 'A stone from a fallen champion. Choose one of three.', when: 'It waits for you: there is no hurry.' },
   forge: { ico: 'forge', name: 'Forge', key: 'F', what: 'Change how the towers in these slots work.', when: 'Best between waves, after you win a new rune.' },
   runes: { ico: 'greed', name: 'Runes', key: 'I', what: 'Every rune you own, and which towers use it.', when: 'Pick one, then click a tower to put it in. A rune is never used up.' },
   start: { ico: 'begin', name: 'Begin wave', key: 'Enter', what: 'Lets the next wave of enemies march.', when: 'Build first: there is no hurry.' },
@@ -59,7 +63,7 @@ export function barTip(g: Game, key: string): BarTip | null {
   if (key in POWER) return power(g, key as PowerId);
   if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every enemy that gets through the gate costs lives. At 0 the run is lost.', when: 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
   if (key === 'mana') return { ico: 'mana', name: 'Mana', what: 'Mana pays for the four spells beside it.', when: 'It fills slowly by itself, faster with every kill.', cost: `${Math.floor(g.run.mana)} of 300 mana` };
-  if (key.startsWith('speed')) { const v = Number(key.slice(5)); return { ico: v > 1 ? 'early' : 'begin', name: `Speed ${v === 0.5 ? '½' : v}×`, what: v < 1 ? 'The battle runs at half speed.' : v === 1 ? 'The battle runs at normal speed.' : `The battle runs ${v} times as fast.` }; }
+  if (/^speed[\d.]/.test(key)) { const v = Number(key.slice(5)); return { ico: v > 1 ? 'early' : 'begin', name: `Speed ${v === 0.5 ? '½' : v}×`, what: v < 1 ? 'The battle runs at half speed.' : v === 1 ? 'The battle runs at normal speed.' : `The battle runs ${v} times as fast.` }; }
   if (key.startsWith('tower')) {
     const i = Number(key.slice(5)), b = g.run.blueprints[i];
     if (!b) return null;

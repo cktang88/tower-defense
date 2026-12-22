@@ -31,23 +31,30 @@ const words = (s: string) => s.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).leng
 function markup(g: InstanceType<typeof Game>) {
   const root = new El(), ui = new UI(g, root as unknown as HTMLElement);
   ui.state.screen = 'game'; ui.render();
+  return { ui, html: markupOf(ui, root) };
+}
+const roots = new WeakMap<object, El>();
+function markupOf(ui: object, r?: El) {
+  if (r) roots.set(ui, r);
+  const root = roots.get(ui)!;
   const all: El[] = [], walk = (e: El) => { all.push(e); e.kids.forEach(walk); }; walk(root);
-  return { ui, html: all.filter((e) => !['modal', 'tip', 'towerpanel'].includes(e.id)).map((e) => e.innerHTML).join('\n') };
+  return all.filter((e) => !['modal', 'tip', 'towerpanel'].includes(e.id)).map((e) => e.innerHTML).join('\n');
 }
 
 test('every button in the battle view has a tooltip with a sentence', () => {
   const g = new Game(); g.newRun(3); g.meta.runs = 5; g.world.gold = 5000;
   const build = markup(g).html;
   g.startWave(); g.world.spawnQueue.length = 0;
-  const wave = markup(g).html;
+  const wave = markup(g).html, u = markup(g).ui; u.toggleMenu(true); u.render();
+  const menu = markupOf(u);
   const seen = new Set<string>();
-  for (const m of (build + wave).matchAll(/<(button|div|span)[^>]*\sdata-act="([^"]*)"[^>]*>/g)) {
+  for (const m of (build + wave + menu).matchAll(/<(button|div|span)[^>]*\sdata-act="([^"]*)"[^>]*>/g)) {
     const tag = m[0], tip = tag.match(/data-tip="bar:([^"]+)"/)?.[1], title = tag.match(/title="([^"]+)"/)?.[1];
     seen.add(tip ?? m[2]);
     if (tip) { const t = barTip(g, tip); assert.ok(t, `no words for ${tip}`); assert.ok(words(t.what) >= 5 && /[.!]$/.test(t.what), `${tip}: ${t.what}`); }
     else assert.ok(title && words(title) >= 5, `no tooltip: ${tag}`);
   }
-  for (const k of ['smelter', 'hero', 'zero', 'tower0', 'tower5', 'pause', 'speed2', 'start', 'early', 'forge', 'menu', 'keys', 'more']) assert.ok(seen.has(k), `${k} was looked at`);
+  for (const k of ['smelter', 'hero', 'zero', 'tower0', 'tower5', 'pause', 'speed', 'start', 'early', 'forge', 'menu', 'keys', 'roads', 'more', 'chronicle', 'cam']) assert.ok(seen.has(k), `${k} was looked at`);
   for (const k of ['heart', 'mana', 'purse', 'foes']) assert.ok(build.includes(`data-tip="bar:${k}"`), k);
 });
 

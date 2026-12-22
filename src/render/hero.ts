@@ -228,6 +228,9 @@ export class HeroRenderer {
   }
 
   /** `ground`: height of the land, for the wall and the way he is taking */
+  /** a level without him, or a siege he has not joined yet */
+  hide() { this.group.visible = this.flag.visible = false; if (this.light) this.light.intensity = 0; }
+
   update(h: Hero, dt: number, time: number, selected: boolean, ground: (x: number, z: number) => number = () => h.y) {
     if (!this.kitted && kitReady()) this.applyKit();
     if (h.element !== this.element) this.wear(h.element);

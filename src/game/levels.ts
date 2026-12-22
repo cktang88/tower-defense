@@ -1,0 +1,202 @@
+// The opening levels: short battles that hand over one tool each. Plain data: the map and which of its roads exist, the
+// waves written out, what is open, and the lines of advice. The game plays them with the sim of a long siege, but a
+// level never touches the saved run, Essence, the run count or Goals.
+import type { EnemyKind } from '../sim/enemies';
+import type { BiomeId } from '../sim/map';
+import type { Recipe } from '../sim/components';
+import type { StepId } from './stages';
+import type { PowerId } from './powers';
+import { ENEMY_INDEX, ENEMY_TYPES } from '../sim/enemies';
+import { ALL_PART_IDS, saveMeta, type Meta } from './run';
+import { prog } from './meta';
+import { refreshLanes, type WavePlan } from '../sim/waves';
+
+/** kind, how many, on which of the level's roads, first after s seconds, all out within s seconds, affix (sim/enemies.ts) */
+export type Foes = [kind: EnemyKind, count: number, road: number, start: number, over: number, affix?: number];
+export interface LevelWave {
+  foes: Foes[];
+  /** gold the whole wave is worth */
+  pay: number;
+  /** multiplies their health */
+  hp: number;
+  /** opened just before this wave, with its card */
+  gives?: StepId[];
+}
+/** one line of advice; the first whose condition holds is said */
+export interface LevelHint {
+  /** said before and during this wave only (1 = the first); missing: always */
+  wave?: number;
+  when: 'empty' | 'placing' | 'rich' | 'build' | 'fight' | 'upgrade' | 'forge' | 'forged' | /** a rune is at hand and a tower without one */ 'plain' | `use:${PowerId}` | `aim:${PowerId}` | 'crowd';
+  text: string;
+  at?: string; spot?: [number, number];
+}
+export interface LevelDef {
+  id: string; name: string;
+  /** what the battle is about, in one sentence */
+  line: string;
+  layout: number; seed: number; roads: number[]; biome: BiomeId;
+  /** the only places a tower can stand; missing: anywhere the ground allows */
+  sites?: [number, number][];
+  hearts: number; gold: number; mana?: number;
+  /** a smelter pays as if this many waves had been fought before */
+  depth?: number;
+  open: StepId[]; parts: string[]; rack: Recipe[];
+  /** begins in the Forge, on this step, with a new tower */
+  forge?: 'element';
+  waves: LevelWave[];
+  hints: LevelHint[];
+  /** said when it is lost: what to do differently */
+  lost: string; // <b> and <kbd> only
+  /** what the end card says about a gift that has no line of its own */
+  giftLine?: string;
+  /** opened for good once won; the first is what the end card shows */
+  gives: StepId[];
+  /** where the camera looks first */
+  look?: [x: number, z: number, dist: number];
+}
+
+const T = (delivery: Recipe['delivery'], element: Recipe['element'], mods: Recipe['mods'] = []): Recipe => ({ delivery, element, mods, when: 'none', what: 'nova' });
+const BOLT = T('bolt', 'fire'), STORM = T('bolt', 'lightning'), ORB = T('cannon', 'fire');
+const P = (...k: string[]) => ['delivery:bolt', 'element:fire', ...k];
+const RUNS = 16; // hasted
+
+export const LEVELS: LevelDef[] = [
+  {
+    id: 'light', name: 'First Light', line: 'Goblins come up the south road. Stop them.',
+    layout: 0, seed: 7, roads: [2], biome: 'barrows', hearts: 20, gold: 200, open: [], parts: P(), rack: [BOLT],
+    look: [-2, -31, 78],
+    waves: [
+      { foes: [['goblin', 14, 0, 0, 8]], pay: 60, hp: 1 },
+      { foes: [['goblin', 26, 0, 0, 8]], pay: 100, hp: 1 },
+      { foes: [['goblin', 30, 0, 0, 8], ['orc', 4, 0, 2, 6]], pay: 60, hp: 1, gives: ['upgrade'] },
+    ],
+    hints: [
+      { when: 'placing', wave: 1, text: 'Now click the <b>glowing spot</b> beside the road.', spot: [-4, -26] },
+      { when: 'empty', text: 'Click the <b>Gatling</b>. It is your first tower.', at: '[data-act="bp"]' },
+      { when: 'upgrade', wave: 3, text: 'Click a <b>tower</b>, then <b>Upgrade</b>.' },
+      { when: 'rich', text: 'You have gold for another tower. Build it beside the road.', at: '[data-act="bp"]' },
+      { when: 'build', wave: 1, text: 'Press <b>Begin wave</b>. Towers shoot by themselves.', at: '[data-act="start"]' },
+      { when: 'fight', wave: 1, text: 'Every goblin that gets in costs you a life. The red orb counts them.' },
+    ],
+    lost: 'More towers stop more goblins: spend all your gold before each wave.',
+    gives: ['lightning', 'upgrade', 'forge'],
+  },
+  {
+    id: 'wings', name: 'Black Wings', line: 'Imps fly over your walls, and fire hardly burns them.',
+    layout: 0, seed: 7, roads: [0, 2], biome: 'barrows', hearts: 20, gold: 190, open: ['upgrade', 'forge', 'lightning'], parts: P('element:lightning'), rack: [BOLT], forge: 'element',
+    look: [-6, -34, 88],
+    waves: [
+      { foes: [['goblin', 20, 1, 0, 8]], pay: 100, hp: 1 },
+      { foes: [['imp', 14, 0, 0, 8], ['goblin', 10, 1, 0, 8]], pay: 140, hp: 0.7 },
+      { foes: [['imp', 54, 0, 0, 14], ['goblin', 14, 1, 0, 8]], pay: 90, hp: 0.8 },
+    ],
+    hints: [
+      { when: 'forge', text: 'Click <b>Lightning</b>. It hits what fire cannot burn.', at: '#modal [data-arg="element:lightning"]' },
+      { when: 'forged', text: 'Now take the new tower.', at: '#modal .btn.primary' },
+      { when: 'empty', text: 'Choose a tower. <b>Lightning</b> jumps from enemy to enemy.', at: '[data-act="bp"]' },
+      { when: 'rich', wave: 2, text: 'Imps come next. Build a <b>lightning</b> tower near the gate.', at: '[data-act="bp"][data-arg="1"]' },
+      { when: 'fight', wave: 2, text: 'Imps shrug off <b>fire</b>. Lightning kills them.' },
+      { when: 'rich', text: 'You have gold. Build, or upgrade a tower.' },
+    ],
+    lost: 'Imps hardly burn. Build <b>lightning</b> towers close to the gate.',
+    gives: ['barricade', 'cannon'],
+  },
+  {
+    id: 'shelf', name: 'The Last Shelf', line: 'You can build only near the gate, and the dead run fast.',
+    layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB, BOLT],
+    look: [1, -42, 70],
+    waves: [
+      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 9 },
+      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 12 },
+      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 15, gives: ['barricade'] },
+      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 16 },
+    ],
+    hints: [
+      { when: 'aim:barricade', text: 'Click the road where your towers can see it: the <b>glowing spot</b>.', spot: [-4, -43] },
+      { when: 'use:barricade', text: 'Block the road. The first <b>Barricade</b> is free: press <kbd>B</kbd>.', at: '[data-act="power"][data-arg="barricade"]' },
+      { when: 'empty', text: 'Towers can stand only on the <b>glowing spots</b> here.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'One more spot is free. Build on it.', at: '[data-act="bp"]' },
+      { when: 'fight', wave: 2, text: 'They run past before your towers can stop them all.' },
+      { when: 'build', wave: 4, text: 'Barricades cost 50 gold. One behind another holds longer.' },
+    ],
+    lost: '<b>Barricades</b> hold them where your towers can shoot them: press <kbd>B</kbd>, then click the road.',
+    gives: ['golem'],
+  },
+  {
+    id: 'hand', name: 'The Stone Hand', line: 'Two roads, and your towers can reach only one.',
+    layout: 6, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-42, 44], [-26, -24], [-36, -12]], hearts: 20, gold: 300, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [BOLT, ORB],
+    look: [-2, 6, 120],
+    waves: [
+      { foes: [['skeleton', 14, 0, 0, 10]], pay: 90, hp: 2 },
+      { foes: [['skeleton', 26, 0, 0, 10], ['skeleton', 16, 1, 0, 10]], pay: 90, hp: 5, gives: ['golem'] },
+      { foes: [['skeleton', 34, 0, 0, 12], ['skeleton', 18, 1, 2, 10], ['orc', 5, 1, 0, 8]], pay: 90, hp: 12, gives: ['slam'] },
+    ],
+    hints: [
+      { when: 'aim:hero', text: 'Click the <b>east road</b>, where no tower reaches.', spot: [32, -19] },
+      { when: 'use:hero', text: 'No tower reaches the east road. Send the <b>Golem</b>: press <kbd>G</kbd>.', at: '[data-act="power"][data-arg="hero"]' },
+      { when: 'crowd', text: 'They crowd around the Golem. Press <kbd>R</kbd>: <b>Slam!</b>', at: '[data-act="power"][data-arg="hshatter"]' },
+      { when: 'empty', text: 'All your towers stand on the west side. Build on the <b>glowing spots</b>.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
+    ],
+    lost: 'Send the <b>Golem</b> to the east road before the wave begins: press <kbd>G</kbd>, then click the road.',
+    giftLine: 'The whole horde: 21 waves. New tools join you on the way.',
+    gives: ['siege', 'slam', 'move'],
+  },
+  {
+    id: 'tide', name: 'Goblin Tide', line: 'More goblins than your towers can shoot. Change how they shoot.',
+    layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-6, 0], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
+    look: [-2, -30, 92],
+    waves: [
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 2 },
+      { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 5, gives: ['modifier'] },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 8 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 10 },
+    ],
+    hints: [
+      { when: 'empty', text: 'Build on the <b>glowing spots</b>. The goblins come up this road.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
+      { when: 'plain', text: 'Click a <b>tower</b> and fit a <b>rune</b>: Fracture splits every shot in three.' },
+      { when: 'upgrade', wave: 1, text: 'Spend what is left: click a <b>tower</b>, then <b>Upgrade</b>.' },
+    ],
+    lost: 'A <b>rune</b> changes how a tower shoots: fit <b>Fracture</b> to every tower. Click a tower, then its empty slot.',
+    gives: ['modifier'],
+  },
+];
+export const LEVEL_BY_ID: Record<string, LevelDef> = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
+/** the long siege opens after this many levels */
+export const SIEGE_AFTER = 4;
+export const NEXT = (id: string): LevelDef | undefined => LEVELS[LEVELS.findIndex((l) => l.id === id) + 1];
+
+/** hearts left when a level was won best; undefined: not won */
+export const wonWith = (m: Meta, id: string): number | undefined => prog(m).campaign?.[id];
+/** a level is open once the one before it is won */
+export const levelOpen = (m: Meta, k: number): boolean => k === 0 || !!prog(m).steps?.includes('all') || !prog(m).steps || wonWith(m, LEVELS[k - 1].id) !== undefined;
+/** the level to play next, undefined when all are won */
+export const nextLevel = (m: Meta): LevelDef | undefined => LEVELS.find((l) => wonWith(m, l.id) === undefined);
+/** the bell: won with three quarters of the lives */
+export const bell = (m: Meta, l: LevelDef): boolean => (wonWith(m, l.id) ?? 0) >= l.hearts * 0.75;
+
+/** wave n (from 1) of a level in the form the sim takes */
+export function levelPlan(l: LevelDef, n: number): WavePlan {
+  const w = l.waves[Math.min(n, l.waves.length) - 1];
+  const groups = w.foes.map(([kind, count, path, start, over, affix]) => ({ kind, count, path, start, interval: over / count, affix: affix ?? 0 }));
+  const worth = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
+  const plan: WavePlan = {
+    number: n, act: 1, boss: false, groups, total: groups.reduce((s, g) => s + g.count, 0), hpMul: w.hp, heavyMul: 1, thin: 1, goldMul: w.pay / Math.max(1, worth), label: `Wave ${n}`, elites: 0,
+    lanes: l.roads.map((_, path) => ({ path, theme: null, name: 'Mixed host', kind: null, count: 0, bodies: 0, fliers: 0, main: false, headline: '', bulwarks: 0, censers: 0 })),
+  };
+  refreshLanes(plan);
+  plan.lanes.reduce((a, b) => (b.bodies > a.bodies ? b : a)).main = true;
+  return plan;
+}
+
+/** a level is won: its best result, and what it opens. For one who has everything open only the result is kept */
+export function winLevel(m: Meta, l: LevelDef, lives: number): void {
+  const p = prog(m);
+  p.campaign = { ...(p.campaign ?? {}), [l.id]: Math.max(lives, wonWith(m, l.id) ?? 0) };
+  if (p.steps && !p.steps.includes('all')) p.steps = [...new Set([...p.steps, ...l.gives])];
+  saveMeta(m);
+}
+/** a level's own runes, for tests: every one must exist */
+export const levelPartsOk = (l: LevelDef): boolean => l.parts.every((k) => ALL_PART_IDS.includes(k));
+export { STORM };

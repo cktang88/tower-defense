@@ -2,6 +2,7 @@
 // defeat/victory screen, the quiet Chronicle log, rate-limited toasts and compact HUD notices.
 // String rendering with data-act clicks, like ui.ts; ui.ts only hooks these in.
 import './meta.css';
+import { met } from '../game/stages';
 import type { Game } from '../game/game';
 import { CORE_BY_ID, type Core } from '../sim/cores';
 import { RELIC_BY_ID, partInfo, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
@@ -23,7 +24,7 @@ const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic
 const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
 
 export type FoundryTab = 'masters' | 'keepsakes' | 'pacts' | 'runes' | 'goals';
-export const metaState = { foundryTab: 'masters' as FoundryTab, chronicle: false };
+export const metaState = { foundryTab: 'masters' as FoundryTab };
 
 // ================================================================================== toasts and HUD notices
 export function toastsHTML(g: Game, now: number): string {
@@ -35,8 +36,7 @@ export function toastsHTML(g: Game, now: number): string {
 export function noticeChipsHTML(g: Game): string {
   const r = g.run;
   const ksN = Object.values(r.cores ?? {}).reduce((a, b) => a + b, 0);
-  const offer = r.keystoneOffer ? `<span class="chip pulse remind" style="color:#ffcf5a" title="A Keystone choice is waiting">${icon('core')} Keystone: choose one</span>`
-    : r.keystoneFinds > 0 ? `<span class="chip remind" style="color:#ffcf5a" title="You will choose after the wave">${icon('core')} ${r.keystoneFinds} Keystone${r.keystoneFinds > 1 ? 's' : ''} found</span>` : '';
+  const offer = r.keystoneFinds > 0 && !r.keystoneOffer ? `<span class="chip remind" style="color:#ffcf5a" title="You will choose after the wave">${icon('core')} ${r.keystoneFinds} Keystone${r.keystoneFinds > 1 ? 's' : ''} found</span>` : '';
   const sock = ksN ? `<button class="chip remind" style="color:#ffcf5a" data-act="satchel" title="Open your runes and pick a tower for them">${icon('core')} ${ksN} Keystone${ksN > 1 ? 's' : ''} to place</button>` : '';
   const laws = r.laws.length ? `<span class="chip" style="color:#ffb3f7" data-tip="laws:">${icon('r-recursion')} ${r.laws.length} rule${r.laws.length > 1 ? 's' : ''}</span>` : '';
   const rel = r.relics.length ? `<span class="chip relic" style="color:var(--gold-hi)" data-tip="relics:">${icon('r-' + r.relics[r.relics.length - 1])} ${r.relics.length} relic${r.relics.length > 1 ? 's' : ''}</span>` : '';
@@ -58,7 +58,7 @@ export function keystoneModalHTML(g: Game): string {
   return `<div class="panel rw-panel" data-screen><h1>${icon('core')} A Keystone</h1>
     <p class="lore" style="text-align:center">Torn from a champion as it fell. Choose one. Some <b>go into one tower</b> (two per tower), others <b>rule the whole run</b>.${more}</p>
     ${rewardCardsHTML(cards, `k${r.wave}:${r.keystoneFinds}:${r.keystoneOffer.join(',')}`)}
-    <div class="btnrow" style="justify-content:center"><button class="btn" data-act="keystone" data-arg="-1">${icon('essence')} Melt it for 6 Essence</button></div></div>`;
+    <div class="btnrow" style="justify-content:center"><button class="btn" data-act="stone">Decide later</button><button class="btn" data-act="keystone" data-arg="-1">${icon('essence')} Melt it for 6 Essence</button></div></div>`;
 }
 
 // ================================================================================== tooltips
@@ -75,9 +75,8 @@ export function metaTipHTML(g: Game, kind: string, id: string, tt: (ico: string,
 export function chronicleHTML(g: Game): string {
   const r = g.run;
   if (!r) return '';
-  const open = metaState.chronicle;
-  const rows = open ? r.log.slice(-14).reverse().map((e) => `<div class="mt-log ${e.kind}"><small>W${e.t}</small> ${esc(stripGlyph(e.text))}</div>`).join('') : '';
-  return `<button class="tog ${open ? 'on' : ''}" data-act="chronicle" data-tip="bar:chronicle" aria-label="Chronicle">${icon('codex')}</button>${open ? `<div class="pop slab">${rows || '<i class="lore">Nothing yet.</i>'}</div>` : ''}`;
+  const rows = r.log.slice(-14).reverse().map((e) => `<div class="mt-log ${e.kind}"><small>W${e.t}</small> ${esc(stripGlyph(e.text))}</div>`).join('');
+  return `<div class="pop slab">${rows || '<i class="lore">Nothing yet.</i>'}</div>`;
 }
 
 // ================================================================================== menu
@@ -91,7 +90,7 @@ export function menuLoadoutHTML(g: Game): string {
 // ================================================================================== the Foundry
 export function foundryHTML(g: Game): string {
   const m = g.meta, p = prog(m), tab = metaState.foundryTab;
-  const tabs = (['masters', 'keepsakes', 'pacts', 'runes', 'goals'] as FoundryTab[]).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="ftab" data-arg="${t}">${{ masters: 'Masters', keepsakes: 'Keepsakes', pacts: 'Pacts of Ruin', runes: 'Starting runes', goals: 'Goals' }[t]}</button>`).join('');
+  const tabs = (['masters', 'keepsakes', 'pacts', 'runes', 'goals'] as FoundryTab[]).filter((t) => t !== 'goals' || met(g.meta, 'goals')).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="ftab" data-arg="${t}">${{ masters: 'Masters', keepsakes: 'Keepsakes', pacts: 'Pacts of Ruin', runes: 'Starting runes', goals: 'Goals' }[t]}</button>`).join('');
   let body = '', intro = '';
   const goalFor = (key: string) => { return esc(sealedBy(key) ?? 'Locked'); };
   if (tab === 'masters') {
@@ -145,7 +144,6 @@ export function handleMetaAct(g: Game, act: string, arg: string): boolean {
   if (handleGoalAct(m, act, arg)) { saveMeta(m); return true; }
   switch (act) {
     case 'keystone': g.chooseKeystone(Number(arg)); return true;
-    case 'chronicle': metaState.chronicle = !metaState.chronicle; return true;
     case 'ftab': if (metaState.foundryTab === 'goals' && arg !== 'goals' && goalsSeen(m)) saveMeta(m); metaState.foundryTab = arg as FoundryTab; return true;
     case 'master': chooseMaster(m, arg); break;
     case 'pact': togglePact(m, arg); break;

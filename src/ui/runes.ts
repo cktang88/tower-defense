@@ -2,6 +2,7 @@
 // tray after a win, and the satchel. The rules and prices are src/game/fitting.ts; clicks come back through runeAct().
 import './runes.css';
 import type { Game } from '../game/game';
+import { open as met } from '../game/stages';
 import type { Tower } from '../sim/types';
 import { MODS, ELEMENTS } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
@@ -39,13 +40,14 @@ const priceHTML = (g: Game, f: Fit) => { const n = f.cost - f.back, no = g.world
 
 // ================================================================================== sockets on the tower panel
 export function socketRowHTML(g: Game, t: Tower): string {
-  const r = t.recipe, n = slotsOf(t), prism = r.delivery === 'prism', open = runeState.slot;
+  const r = t.recipe, n = slotsOf(t, g), prism = r.delivery === 'prism', open = runeState.slot;
+  if (!met(g, 'forge') && !n) return '';
   const so = (slot: Slot, inner: string, title: string, full: boolean, act = 'slot') => `<button class="so ${full ? 'full' : ''} ${open === slot ? 'on' : ''}" data-act="${act}" data-arg="${slot}" title="${esc(title)}" aria-label="${esc(title)}">${inner}</button>`;
   const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a modifier', false)).join('');
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
   return `<div class="tp-socks ${n > 4 ? 'two' : n > 3 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
-    <div><small>Modifiers ${r.mods.length} of ${n}</small><span>${mods}</span></div>${prism ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}<div><small>Keystones</small><span>${cores}</span></div></div>`;
+    ${n ? `<div><small>Modifiers ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
 }
 
 const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && g.run.phase === 'build' && g.run.wave === u.wave && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was, at no cost">Undo, ${coin(u.paid)} back</button>` : ''; };
@@ -53,7 +55,7 @@ const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u &&
 /** what you own for the open socket, in a fixed order; null when no socket is open */
 export function pickerHTML(g: Game, t: Tower): string | null {
   const slot = runeState.slot; if (!slot) return null;
-  if (slot.startsWith('mod') && Number(slot.slice(4)) >= slotsOf(t)) { runeState.slot = null; return null; }
+  if (slot.startsWith('mod') && Number(slot.slice(4)) >= slotsOf(t, g)) { runeState.slot = null; return null; }
   const out = takeOut(g, t, slot), all = optionsFor(g, t, slot), ok = all.filter((f) => !f.why), rest = all.filter((f) => f.why);
   const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a modifier';
   const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
@@ -68,7 +70,7 @@ export function pickerHTML(g: Game, t: Tower): string | null {
 // ================================================================================== "Fit it now?"
 /** one line while a won rune waits for its tower. Every tower with room is marked on the ground; none is called best */
 export function trayHTML(g: Game): string {
-  const key = g.fresh; if (!key || g.run.phase === 'draft' || g.run.keystoneOffer) return '';
+  const key = g.fresh; if (!key || g.run.phase === 'draft') return '';
   const core = coreOf(key), weapon = key.startsWith('delivery:'), used = runeState.undo?.label === key;
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
   const room = weapon ? 0 : markedTowers(g).size, name = esc(runeName(key));

@@ -21,7 +21,11 @@ const game = new Game();
 game.meta.settings.uiScale = Number(q.get('scale') ?? 1);
 game.meta.runs = Number(q.get('runs') ?? 5);
 if (q.get('save')) await goalSave(q.get('save')!);
+// ?steps=upgrade,tesla  a new player who has met just these (game/stages.ts); ?wave=2 the plan of wave 3; ?news=tesla an unlock card; ?pop=main the corner menu
+if (q.has('steps')) { const { prog } = await import('../../src/game/meta'); prog(game.meta).steps = q.get('steps')!.split(',').filter(Boolean); }
 game.newRun(3);
+if (q.get('wave')) { game.newRun(3, { startWave: Number(q.get('wave')) + 1 }); }
+if (q.get('news')) { const { give } = await import('../../src/game/stages'); give(game, q.get('news')!.split(',') as never); }
 const ui = new UI(game, document.getElementById('ui')!);
 if (q.get('ctab')) ui.state.codexTab = q.get('ctab') as 'enemies';
 Object.assign(window, { game, ui });
@@ -62,6 +66,17 @@ if (q.get('look')) (await import('../../src/ui/goals')).goalState.wardrobe = tru
 if (q.get('sel')) (await import('../../src/ui/goals')).goalState.sel = q.get('sel')!;
 if (q.get('done')) (await import('../../src/ui/goals')).goalState.finished = true;
 if (s === 'menu') ui.state.screen = 'menu';
+else if (s === 'plain') {}
+// ?s=campaign&won=light,wings   ?s=level&level=shelf&at=2 (waves behind it) &end=win|lost|lost2 &do=<js with game, ui>
+else if (s === 'campaign') { const { prog } = await import('../../src/game/meta'), { LEVEL_BY_ID, winLevel } = await import('../../src/game/levels'); prog(game.meta).steps ??= []; for (const id of (q.get('won') ?? '').split(',').filter(Boolean)) winLevel(game.meta, LEVEL_BY_ID[id], 17); ui.state.screen = 'campaign'; }
+else if (s === 'level') {
+  const { give } = await import('../../src/game/stages'), { prog } = await import('../../src/game/meta'); prog(game.meta).steps ??= [];
+  game.newRun(3, { level: q.get('level')! }); const l = game.level!, n = Number(q.get('at') ?? 0), R = game.run;
+  for (let k = 1; k <= n; k++) if (l.waves[k]?.gives) { R.opened = []; give(game, l.waves[k].gives!); }
+  R.wave = n; R.plan = game.planFor(n + 1, 0); if (n) for (const [x, z] of l.sites ?? [[-4, -26], [0, -38]]) game.placeTower(R.blueprints[0], x, z);
+  const e = q.get('end'); if (e) { R.wave = l.waves.length; game.world.lives = e === 'win' ? 17 : 0; R.phase = e === 'win' ? 'victory' : 'defeat'; if (e === 'lost2') game.losses[l.id] = 2; }
+  if (!n && !e) ui.levelBegun();
+}
 else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
 else {
   build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);

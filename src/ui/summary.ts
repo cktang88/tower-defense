@@ -2,6 +2,7 @@
 // The figures come from game/towerstats.ts. ui.ts only calls in here: render, act, tip, and `holds` for the reward cards.
 import './summary.css';
 import type { Game } from '../game/game';
+import { open } from '../game/stages';
 import type { Tower } from '../sim/types';
 import { ALL_ELEMENTS, ELEMENTS, type ElementId } from '../sim/components';
 import { adviceFor, groupsOf, headline, helpWords, isSupport, lastWave, reportFor, type Report, type TowerRow } from '../game/towerstats';
@@ -55,6 +56,7 @@ export class Summary {
   /** the heatmap is for building, not for fighting */
   get heatOn(): boolean { const p = this.g.run?.phase; return this.heat && !this.open && (p === 'build' || (p === 'draft' && this.peek)) && lastWave(this.g) > 0; }
   toggleHeat(): void {
+    if (!open(this.g, 'report')) return;
     if (!lastWave(this.g)) { this.g.toast('The heatmap opens after your first wave', 'info'); return; }
     this.heat = !this.heat;
   }
@@ -67,7 +69,7 @@ export class Summary {
     if (p === 'wave') { this.open = false; return; } // a wave called early goes on into the next: no report between
     if (wave === this.seen.wave) return;
     this.seen.wave = wave;
-    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length) this.show(wave);
+    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length && open(this.g, 'report')) this.show(wave);
   }
   show(which = lastWave(this.g)): void { this.open = true; this.which = which; this.view = 'damage'; this.unfolded = ''; }
   close(): void { this.open = false; }

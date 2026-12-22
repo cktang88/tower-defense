@@ -24,6 +24,8 @@ export interface MapData {
   seed: number;
   biome: BiomeId;
   layout: number; // index into LAYOUTS
+  /** which of the layout's roads exist, for a level that needs fewer (game/levels.ts); missing: all */
+  roads?: number[];
   heights: Float32Array; // (GRID+1)^2
   paths: Path[];
   roadMask: Float32Array; // (GRID+1)^2, 1 on the road
@@ -221,7 +223,7 @@ export const LAYOUT_BLURBS = LAYOUTS.map((l) => l.blurb);
 export const layoutIndex = (seed: number) => (seed === 7 || seed <= 1 ? 0 : ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 7919) % LAYOUTS.length);
 const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.length) % LAYOUTS.length;
 
-export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed)): MapData {
+export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
   const def = LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
@@ -232,7 +234,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     const k = def.jitter * smoothstep(-50, -38, z) * (1 - smoothstep(90, 97, Math.max(Math.abs(x), Math.abs(z))));
     return [x + (fbm(x * 0.05, z * 0.05, seed) - 0.5) * 10 * k, z + (fbm(z * 0.05, x * 0.05, seed + 9) - 0.5) * 6 * k];
   };
-  const paths: Path[] = def.roads.map((ctrl, id) => {
+  const paths: Path[] = (roads ? roads.map((k) => def.roads[k]) : def.roads).map((ctrl, id) => {
     const warped = ctrl.map((p, i) => warp(p, i, ctrl.length));
     const s = samplePath(warped);
     return { id, ...s, spawn: { x: warped[0][0], z: warped[0][1] } };
@@ -312,7 +314,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     }
     heights[k] = h;
   }
-  return { seed, biome, layout, heights, paths, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
+  return { seed, biome, layout, roads, heights, paths, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
 }
 
 export function heightAt(map: MapData, x: number, z: number): number {

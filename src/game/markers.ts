@@ -1,7 +1,7 @@
 // Marks over towers that ask for the player's attention: one list, one mark a tower, one colour and shape per meaning.
 // Drawn by render/markers.ts; the interface uses the same meanings and colours.
 import type { Game } from './game';
-import { pendingSpecTier } from '../sim/specs';
+import { open, specTier } from './stages';
 
 export type Meaning = 'fit' | 'spec' | 'level' | 'keep' | 'eat';
 /** colour, and the shape in words: never told apart by colour alone. `spec` is the interface's --gold-hi */
@@ -26,13 +26,13 @@ export function towerMarkers(g: Game, v: MarkerView): Marker[] {
   for (const t of g.world.towers) {
     if (t.wrecked) continue;
     if (v.fits?.has(t.id)) out.push({ id: t.id, meaning: 'fit' });
-    else if (pendingSpecTier(t.level, t.specs) >= 0) out.push({ id: t.id, meaning: 'spec' });
-    else if ((calm || v.hover === t.id) && t.level < 10 && g.world.gold >= g.levelCost(t)) out.push({ id: t.id, meaning: 'level' });
+    else if (specTier(g, t) >= 0) out.push({ id: t.id, meaning: 'spec' });
+    else if ((calm || v.hover === t.id) && t.level < 10 && open(g, 'upgrade') && g.world.gold >= g.levelCost(t)) out.push({ id: t.id, meaning: 'level' });
   }
   return out;
 }
 /** the next tower waiting for a specialisation, after the selected one, round and round */
 export function nextSpec(g: Game, after: number | null): number | null {
-  const ids = g.world.towers.filter((t) => pendingSpecTier(t.level, t.specs) >= 0).map((t) => t.id);
+  const ids = g.world.towers.filter((t) => specTier(g, t) >= 0).map((t) => t.id);
   return ids.length ? ids[(ids.indexOf(after ?? -1) + 1) % ids.length] : null;
 }

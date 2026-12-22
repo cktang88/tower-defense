@@ -1,4 +1,5 @@
 // Roguelike run layer: unlocks, drafts, relics, named evolutions, Cataclysm abilities, meta progression.
+import { flags } from '../flags';
 import {
   ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT,
   type Recipe, type ModId, type ElementId,
@@ -110,12 +111,19 @@ export const STARTER_PARTS = [
   'when:none', 'when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain',
 ];
 
+/** ?fresh=1 plays a first visit in memory only: the real save is neither read nor written */
+const mem = new Map<string, string>();
+export const store = {
+  get: (k: string): string | null => (flags.fresh ? mem.get(k) ?? null : typeof localStorage !== 'undefined' ? localStorage.getItem(k) : null),
+  set: (k: string, v: string) => { if (flags.fresh) mem.set(k, v); else localStorage.setItem(k, v); },
+  drop: (k: string) => { if (flags.fresh) mem.delete(k); else localStorage.removeItem(k); },
+};
 const META_KEY = 'cataclysm-foundry-meta-v1';
 
 export function loadMeta(): Meta {
   const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'auto', uiScale: 1, gfx: 2 }, ascension: 0, asc: 0, daily: {} };
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
+    const raw = store.get(META_KEY);
     if (!raw) return base;
     const m = JSON.parse(raw);
     // starter parts added since the save join it
@@ -124,7 +132,7 @@ export function loadMeta(): Meta {
 }
 
 export function saveMeta(m: Meta) {
-  try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* private mode */ }
+  try { store.set(META_KEY, JSON.stringify(m)); } catch { /* private mode */ }
 }
 
 /** cost in essence to unlock a part permanently */

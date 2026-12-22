@@ -1,0 +1,70 @@
+// The one line of advice under the wave ribbon, and the one thing it points at. At most one at a time: the most useful
+// first. A level brings its own lines (game/levels.ts); a first long siege has these.
+import type { Game } from './game';
+import type { Hand } from './hand';
+import type { Recipe } from '../sim/components';
+import { open, powerOpen } from './stages';
+import type { Meta } from './run';
+import { prog } from './meta';
+import type { LevelDef, LevelHint } from './levels';
+import { powerState, type PowerId } from './powers';
+import { HERO_SPAWN } from '../sim/hero';
+
+export interface Hint {
+  /** short sentences; <b> and <kbd> only */
+  text: string;
+  /** what pulses: a selector inside the interface, a spot on the ground, or a tower */
+  at?: string; spot?: { x: number; z: number }; tower?: number;
+}
+
+/** runs in which the lines appear */
+const RUNS = 2;
+export const learning = (m: Meta): boolean => m.runs <= RUNS || (prog(m).sieges ?? 0) === 0 && !!prog(m).steps && !prog(m).steps!.includes('all');
+
+export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe } | null }): Hint | null {
+  const r = g.run, w = g.world;
+  if (g.level) return levelCoach(g, h, g.level);
+  if (h.routing !== null || !learning(g.meta) || r.wave > 6) return null;
+  const build = r.phase === 'build', wave = r.phase === 'wave';
+  // a spell that is ready in a fight is gone in seconds: it comes before everything else
+  if (wave && !r.cast) {
+    const a = g.abilities.find((q) => powerOpen(g, q.id) && r.mana >= q.cost);
+    if (a) return h.arming === a.id ? { text: `<b>${a.name}:</b> click where the crowd is thickest.` } : { text: `You have the mana for <b>${a.name}</b>. Press <kbd>${a.key}</kbd>, then click the crowd.`, at: `[data-arg="${a.id}"]` };
+  }
+  if (h.placing !== null) return w.towers.length < 2 ? { text: 'Click open ground beside a road. From <b>high ground</b> a tower reaches further.' } : null;
+  if (!w.towers.length) return { text: 'Choose a <b>tower</b>, then click open ground beside a road.', at: '[data-act="bp"]' };
+  if (build && r.wave === 0) return { text: 'Build beside another road too, then press <b>Begin wave</b>.', at: '[data-act="start"]' };
+  if (r.wave > 3) return null;
+  if (wave && r.wave === 1 && open(g, 'upgrade')) return h.selected === null ? { text: 'Click a <b>tower</b> to upgrade it. Towers also grow stronger from kills.' } : null;
+  if (build && r.wave >= 1 && open(g, 'forge')) return { text: 'In the <b>Forge</b> (<kbd>F</kbd>) you choose what a tower shoots.', at: '[data-act="forge-bp"]' };
+  return null;
+}
+
+/** a level says the first of its own lines that fits what is happening */
+function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe } | null }, l: LevelDef): Hint | null {
+  const r = g.run, w = g.world, build = r.phase === 'build', wave = build ? r.wave + 1 : r.wave;
+  if (!build && r.phase !== 'wave') return null;
+  const cheapest = Math.min(...r.blueprints.map((b) => g.towerPrice(b)), Infinity);
+  const unused = (id: PowerId) => powerOpen(g, id) && (id === 'barricade' ? !w.barricades.length : id === 'post' ? !w.posts.length : id === 'smelter' ? !w.smelters.length : id === 'hero' ? Math.hypot(w.hero.px - HERO_SPAWN.x, w.hero.pz - HERO_SPAWN.z) < 4 : !r.cast);
+  const fits = (q: LevelHint): boolean => {
+    if (q.wave !== undefined && q.wave !== wave) return false;
+    const [what, id] = q.when.split(':') as [string, PowerId];
+    switch (what) {
+      case 'forge': return !!h.forge?.open && !w.towers.length && h.forge.recipe.element === 'fire';
+      case 'forged': return !!h.forge?.open && !w.towers.length && h.forge.recipe.element !== 'fire';
+      case 'placing': return h.placing !== null;
+      case 'empty': return !w.towers.length;
+      case 'rich': return build && h.placing === null && !h.arming && w.gold >= cheapest && w.towers.length < (l.sites?.length ?? 4);
+      case 'upgrade': return !r.bought && open(g, 'upgrade') && h.selected === null && h.placing === null && w.towers.some((t) => w.gold >= g.levelCost(t));
+      case 'plain': return open(g, 'modifier') && !h.forge?.open && h.selected === null && h.placing === null && w.towers.some((t) => !t.recipe.mods.length);
+      case 'build': return build && h.placing === null && !h.arming;
+      case 'fight': return !build;
+      case 'use': return h.arming !== id && unused(id) && powerState(g, id).kind === 'ready';
+      case 'aim': return h.arming === id;
+      case 'crowd': return powerOpen(g, 'hshatter') && w.hero.engaged >= 6 && powerState(g, 'hshatter').kind === 'ready';
+      default: return false;
+    }
+  };
+  const q = l.hints.find(fits);
+  return q ? { text: q.text, at: q.at, spot: q.spot && { x: q.spot[0], z: q.spot[1] } } : null;
+}

@@ -3,7 +3,6 @@ import "./ui/style.css";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cinzel/900.css";
-import "./ui/camera.css";
 import "./ui/routes.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
@@ -53,9 +52,11 @@ import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
 import { drop, handKey, holding, stepBack, takePower, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
+import { enrol, open } from './game/stages';
 import { AimRenderer } from './render/aim';
 import { MarkerRenderer } from './render/markers';
-import { towerMarkers } from './game/markers';
+import { towerMarkers, type Marker } from './game/markers';
+import { LEVEL_BY_ID } from './game/levels';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
@@ -144,9 +145,10 @@ export class App {
     this.rig = new CameraRig(this.engine.camera);
     // a background world for the main menu: the saved run's, or the next one's
     const saved = flags.skipMenu ? null : this.game.savedWorld();
+    // the title screen's players meet the tools one at a time; ?fast, ?play and tests have everything
+    if (flags.fresh || !flags.skipMenu) enrol(this.game.meta, !!saved);
     this.nextSeed = flags.seed || rollSeed();
-    this.game.newRun(saved?.seed ?? this.nextSeed, { layout: saved?.layout ?? flags.layout, startWave: flags.wave || undefined });
-    this.game.meta.runs--;
+    this.game.newRun(saved?.seed ?? this.nextSeed, { layout: saved?.layout ?? flags.layout, startWave: flags.wave || undefined, idle: true });
     if (saved) this.game.biome = saved.biome;
     await load(bootSteps(this, this.renderers(), flags.skipMenu), this.screen, CODE_SHARE);
     this.bindInput();
@@ -208,7 +210,7 @@ export class App {
     this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
     this.ui.onQuality = (q) => this.quality.set(q);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
-    this.buildCamControls();
+    this.ui.onCam = (what) => this.camButton(what);
     perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} enemies, ${this.game.world.towers.length} towers`; };
     if (flags.perf && !flags.bench) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde, quality: this.quality }); }
     window.game = this.game;
@@ -217,11 +219,12 @@ export class App {
   }
 
   /** a run asked for from the menus: behind the loading screen, unless its map is the one standing there already */
-  private async openRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
+  private async openRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) {
     if (this.busy) return;
     if (!o.continue && o.seed === undefined && !o.daily) o = { ...o, seed: this.nextSeed };
-    const at = o.continue ? this.game.savedWorld() : { seed: o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' as const };
-    if (!this.quick && at && !this.standing.startsWith(worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome))) {
+    const lv = o.level ? LEVEL_BY_ID[o.level] : undefined;
+    const at: { seed: number; layout?: number; biome: string; roads?: number[] } | null = lv ?? (o.continue ? this.game.savedWorld() : { seed: o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' });
+    if (!this.quick && at && this.standing !== worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome, at.roads)) {
       this.busy = true;
       await this.screen.open(); // covered first: making the run's map takes a moment too
       this.busy = false;
@@ -229,10 +232,10 @@ export class App {
     this.beginRun(o);
   }
 
-  beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
+  beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; level?: string; help?: number }) {
     const g = this.game;
     this.inspector.close(false);
-    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
+    if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, ascension: o.daily ? 0 : g.meta.asc, daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout });
     g.paused = flags.paused;
     g.speed = flags.speed;
     this.ui.state.screen = 'game';
@@ -243,6 +246,7 @@ export class App {
     this.rig.target.set(0, 0, -10);
     this.rig.wantDist = 62;
     this.rig.target.set(0, 0, -2);
+    const look = g.level?.look; if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
     if (flags.demo) {
       this.demo(flags.demo);
       const ts = this.game.world.towers;
@@ -262,6 +266,7 @@ export class App {
       this.rig.yaw = Math.atan2(off.x, off.z);
       this.rig.pitch = Math.asin(off.y / off.length());
     }
+    this.ui.levelBegun();
     this.ui.render();
   }
 
@@ -274,7 +279,7 @@ export class App {
 
   /** the land for the run that has just begun: there already, or loaded behind the loading screen */
   private enterWorld() {
-    const g = this.game, key = worldKey(g.map.seed, g.map.layout, g.biome);
+    const g = this.game, key = worldKey(g.map.seed, g.map.layout, g.biome, g.map.roads);
     newWorldPlans();
     if (this.standing === key && this.env) { this.env.regrow(); this.dress(); this.frames = 0; return; }
     if (this.quick) { this.showWorld(buildEnvironment(this.engine, { ...g.map, biome: g.biome })); return; }
@@ -297,7 +302,7 @@ export class App {
     if (!env.group.parent) env.enter();
     old?.leave(env);
     const g = this.game;
-    this.standing = worldKey(g.map.seed, g.map.layout, g.biome);
+    this.standing = worldKey(g.map.seed, g.map.layout, g.biome, g.map.roads);
     this.dress();
   }
   /** tell everything that stands on the land about it */
@@ -316,7 +321,7 @@ export class App {
     const g = this.game, env = this.env;
     if (!env || g.biome === this.lastBiome || !(this.quick || (env.prepared === g.biome && env.landReady))) return;
     env.setBiome(g.biome); this.horde.setBiome(g.biome); this.engine.setWorld(g.map, g.biome); this.lastBiome = g.biome;
-    this.standing = worldKey(g.map.seed, g.map.layout, g.biome);
+    this.standing = worldKey(g.map.seed, g.map.layout, g.biome, g.map.roads);
   }
   /** aim the camera and set the per-frame state once, so a first frame can be drawn before the loop runs */
   prime() { this.rig.update(0); this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, 90); }
@@ -445,27 +450,29 @@ export class App {
       this.rig.keys.add(k);
       if (e.repeat) { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // a held key moves the view; it does not flick a power on and off
       const g = this.game, st = this.ui.state;
-      if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { st.screen = 'menu'; this.ui.render(); } return; }
+      if (this.ui.campaignKey(k)) { this.rig.keys.delete(k); return; }
+      if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { this.ui.back(); this.ui.render(); } return; }
       if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }
       if (g.run.phase === 'draft' && g.run.draft && !this.ui.report.holds && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
       if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { st.forge = null; st.screen = 'menu'; g.paused = true; g.autosave(); this.ui.render(); } return; }
-      if (g.run.keystoneOffer && ph === 'build' && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
+      if (this.ui.menuOpen && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
+      if (this.ui.stone && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       if (st.forge && k !== 'f' && k !== 'escape') { if (this.ui.forgeKey(k)) e.preventDefault(); return; }
       const o = handKey(g, st, k);
       if (o) this.ui.tell(o);
-      else if (k === 'f') { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
-      else if (k === 'i') { drop(st); runeAct(g, 'satchel', '', null); }
+      else if (k === 'f' && open(g, 'forge')) { if (st.forge) st.forge = null; else this.ui.openForge(st.selected !== null ? { kind: 'tower', id: st.selected } : { kind: 'blueprint', index: st.placing ?? st.slot ?? 0 }); }
+      else if (k === 'i' && open(g, 'forge')) { drop(st); runeAct(g, 'satchel', '', null); }
       else if (k === 'tab' && (g.fresh || runeState.satchel || st.selected !== null)) { if (this.ui.focusPanel()) e.preventDefault(); return; } // walk the open panel's buttons
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
-      else if (k === 'escape') { if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else { st.screen = 'menu'; g.paused = true; g.autosave(); } }
+      else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
-      else if (k === 'o' && st.selected !== null) g.toggleOverclock(st.selected);
-      else if (k === 't' && st.selected !== null) g.cycleTarget(st.selected);
-      else if (k === 'u' && st.selected !== null) g.buyLevel(st.selected);
+      else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
+      else if (k === 't' && open(g, 'aim') && st.selected !== null) g.cycleTarget(st.selected);
+      else if (k === 'u' && open(g, 'upgrade') && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
       else if (k === 'y') this.ui.report.toggleHeat();
       this.ui.render();
@@ -586,7 +593,12 @@ export class App {
     if ((this.markAge += real) < 0.2) return;
     this.markAge = 0;
     const w = this.game.world;
-    this.markers.set(st.screen !== 'game' || (this.ui.report.heatOn && !this.absorb) ? [] : towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge, absorb: this.absorb }), (id) => { const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
+    // a level's free building spots, and the place or the tower the advice talks about
+    const g = this.game, spots = new Map<number, { x: number; z: number }>(), extra: Marker[] = [], hint = st.screen === 'game' ? this.ui.hint : null, over = g.run.phase === 'victory' || g.run.phase === 'defeat';
+    if (st.screen === 'game' && !over && !st.arming) for (const [k, [x, z]] of (g.level?.sites ?? []).entries()) if (g.canPlace(x, z) && (g.run.phase === 'build' || st.placing !== null)) { spots.set(-10 - k, { x, z }); extra.push({ id: -10 - k, meaning: 'fit' }); }
+    if (hint?.spot) { spots.set(-1, hint.spot); extra.push({ id: -1, meaning: 'spec' }); }
+    const at = (id: number) => { const s = spots.get(id); return s ? { x: s.x, y: heightAt(g.map, s.x, s.z), z: s.z, top: 0 } : null; };
+    this.markers.set(st.screen !== 'game' || (this.ui.report.heatOn && !this.absorb) ? extra : [...extra, ...towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge, absorb: this.absorb })], (id) => { if (id < 0) return at(id); const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
   }
 
   /** Absorb in hand: the two towers it is about, for the marks, and what would come of it (worked out when that changes, then twice a second) */
@@ -755,7 +767,7 @@ export class App {
       return;
     }
     // clicking the golem arms a move order
-    if (Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
+    if (g.world.heroEnabled && Math.hypot(x - g.world.hero.x, z - g.world.hero.z) < 2.6 && g.world.hero.respawn <= 0) {
       this.ui.tell(takePower(g, st, 'hero'));
       this.ui.render();
       return;
@@ -836,43 +848,18 @@ export class App {
   }
 
   // ------------------------------------------------------------------ frame
-  private camCtl: HTMLElement | null = null;
-  /** On-screen camera buttons (rotate 45°, zoom, reset) with a hint that fades after the first use. */
-  buildCamControls() {
-    const el = document.createElement('div');
-    el.id = 'camctl';
-    el.innerHTML = `<span class="hint">Right-drag: turn and tilt · Wheel: zoom · Drag: move</span>`
-      + `<button class="tog" data-cam="left" title="Rotate left (Q)">⟲</button>`
-      + `<button class="tog" data-cam="right" title="Rotate right (E)">⟳</button>`
-      + `<button class="tog" data-cam="level" title="Look along the ground (Page Down)">◣</button>`
-      + `<button class="tog" data-cam="above" title="Look from above (Page Up)">▣</button>`
-      + `<button class="tog" data-cam="in" title="Zoom in (wheel)">+</button>`
-      + `<button class="tog" data-cam="out" title="Zoom out (wheel)">−</button>`
-      + `<button class="tog" data-cam="reset" title="Reset view">⌂</button>`;
-    const hint = el.querySelector('.hint')!;
-    let used = 0;
-    const fadeHint = () => { if (++used >= 3) hint.classList.add('fade'); };
-    el.addEventListener('pointerdown', (e) => e.stopPropagation());
-    el.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('[data-cam]') as HTMLElement | null;
-      if (!b) return;
-      e.stopPropagation();
-      const r = this.rig, step = Math.PI / 4;
-      const base = r.yawGoal ?? r.yaw;
-      switch (b.dataset.cam) {
-        case 'left': r.yawGoal = base + step; break;
-        case 'right': r.yawGoal = base - step; break;
-        case 'level': r.pitch = Math.max(TILT.min, r.pitch - 0.3); break;
-        case 'above': r.pitch = Math.min(TILT.max, r.pitch + 0.3); break;
-        case 'in': r.zoom(0.8); break;
-        case 'out': r.zoom(1.25); break;
-        case 'reset': r.yawGoal = Math.round(r.yaw / (2 * Math.PI)) * 2 * Math.PI; r.pitch = 0.98; r.wantDist = 85; break;
-      }
-      fadeHint();
-    });
-    document.body.appendChild(el);
-    this.camCtl = el;
-    setTimeout(() => hint.classList.add('fade'), 120000);
+  /** the camera buttons of the menu, for hands without a wheel or a right button */
+  private camButton(what: string) {
+    const r = this.rig, base = r.yawGoal ?? r.yaw;
+    switch (what) {
+      case 'left': r.yawGoal = base + Math.PI / 4; break;
+      case 'right': r.yawGoal = base - Math.PI / 4; break;
+      case 'level': r.pitch = Math.max(TILT.min, r.pitch - 0.3); break;
+      case 'above': r.pitch = Math.min(TILT.max, r.pitch + 0.3); break;
+      case 'in': r.zoom(0.8); break;
+      case 'out': r.zoom(1.25); break;
+      case 'reset': r.yawGoal = Math.round(r.yaw / (2 * Math.PI)) * 2 * Math.PI; r.pitch = 0.98; r.wantDist = 85; break;
+    }
   }
 
   /** what the player is doing: sets how much of a frame deferred work may take (perf/scheduler.ts) */
@@ -892,7 +879,6 @@ export class App {
     const real = this.clock.getDelta(), dt = Math.min(0.05, real);
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
-    this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
     const t0 = w.time;
     if (running) perf.time('sim', () => g.frame(dt, Math.min(1, real - dt)));
     this.stepped = w.time !== t0;
@@ -911,8 +897,8 @@ export class App {
     this.turnLand();
     if (g.run && g.run.phase !== this.lastPhase) {
       if (g.run.phase === 'wave') this.sfx.play('horn');
-      if (g.run.phase === 'victory') this.ui.banner('Victory', 'The Foundry endures');
-      if (g.run.phase === 'defeat') this.ui.banner('The Heart Has Fallen');
+      if (g.run.phase === 'victory' && !g.level) this.ui.banner('Victory', 'The Foundry endures');
+      if (g.run.phase === 'defeat' && !g.level) this.ui.banner('The Heart Has Fallen');
       this.lastPhase = g.run.phase;
     }
     // the camera moves first, so everything below (picking, culling, detail, what faces the camera) uses this frame's view
@@ -926,7 +912,8 @@ export class App {
     if (st.placing !== null && over) {
       const r = g.run.blueprints[st.placing];
       const range = g.compile(r).range * (1 + Math.max(0, Math.min(15, this.ground.y - 0.8)) * 0.03);
-      this.towers.showGhost(r, this.ground.x, this.ground.y, this.ground.z, g.canPlace(this.ground.x, this.ground.z), range);
+      const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
+      this.towers.showGhost(r, gx, at ? heightAt(g.map, gx, gz) : this.ground.y, gz, g.canPlace(gx, gz), range);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
       this.towers.showGhost(t.recipe, G.x, G.y, G.z, g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), t.stats.range * (1 + Math.max(0, Math.min(15, G.y - 0.8)) * 0.03));
@@ -948,6 +935,7 @@ export class App {
     this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
     perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
     this.hero.update(w.hero, simDt, time, this.ui.state.arming === 'hero', this.landY);
+    if (!w.heroEnabled) this.hero.hide();
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);

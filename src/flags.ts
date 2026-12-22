@@ -25,6 +25,8 @@ export const flags = {
   cam: q.get('cam') || '',
   /** ?terrain=full: work the ground out anew for every pixel instead of painting it once per map */
   terrain: q.get('terrain') || '',
+  /** ?fresh=1: play as if this were the first visit, without touching what is saved (nothing is saved while it is on) */
+  fresh: b('fresh'),
   skipMenu: b('play') || b('bench') || !!q.get('demo') || b('fast'),
   speed: Number(q.get('speed') || 1) || 1,
   /** ?procedural=1: keep the procedural horde meshes instead of the sculpted, mocap-driven models */

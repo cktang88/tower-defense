@@ -1,0 +1,52 @@
+// The opening levels (src/game/levels.ts): each needs the tool it teaches, and none of them touches the long game.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const store: Record<string, string> = {};
+(globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const { Game } = await import('../src/game/game');
+const { LEVELS, SIEGE_AFTER, levelOpen, levelPartsOk, levelPlan, nextLevel, winLevel } = await import('../src/game/levels');
+const { STEPS, enrol, met, open, unlockEverything } = await import('../src/game/stages');
+const { prog } = await import('../src/game/meta');
+const { coach } = await import('../src/game/coach');
+const { playLevel } = await import('../tools/balance/levelbot.mts');
+const { canBuild } = await import('../src/sim/map');
+const { STEP } = await import('../src/game/clock');
+const newcomer = () => { for (const k in store) delete store[k]; const g = new Game(); enrol(g.meta, false); return g; };
+const hand = () => ({ placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null }) as never;
+
+test('a level is sound: its runes exist, its spots can be built on, it says something at the start and when lost', () => {
+  for (const l of LEVELS) {
+    const g = newcomer(); g.newRun(1, { level: l.id });
+    assert.ok(levelPartsOk(l), l.id); assert.equal(g.map.paths.length, l.roads.length);
+    for (const [x, z] of l.sites ?? []) { assert.ok(canBuild(g.map, x, z), `${l.id} ${x},${z}`); assert.ok(g.canPlace(x + 1.5, z), 'a click near a spot means the spot'); }
+    if (l.sites) assert.ok(!g.canPlace(l.sites[0][0] + 12, l.sites[0][1] + 30));
+    assert.ok(coach(g, hand()), l.id); assert.ok(l.lost.length > 20);
+    assert.ok(l.gives.every((id) => STEPS[id])); assert.ok(STEPS[l.gives[0]].line || l.giftLine);
+    l.waves.forEach((w, k) => { const p = levelPlan(l, k + 1); assert.equal(p.total, w.foes.reduce((s, f) => s + f[1], 0)); assert.equal(p.lanes.filter((q) => q.main).length, 1); });
+  }
+});
+test('a level never touches the saved run, the run count, Essence or Goals', () => {
+  const g = newcomer(); unlockEverything(g.meta); g.newRun(3, { layout: 0 }); g.autosave();
+  const saved = JSON.stringify(g.savedWorld()), before = JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0 } });
+  g.newRun(1, { level: 'light' });
+  for (const [x, z] of [[-4, -26], [0, -38]]) g.placeTower(g.run.blueprints[0], x, z);
+  while (g.run.phase === 'build') { g.startWave(); for (let t = 0; t < 200 && (g.run.phase as string) === 'wave'; t += STEP) g.runSteps(1, STEP); g.autosave(); }
+  assert.equal(g.run.phase, 'victory'); assert.ok(prog(g.meta).campaign!.light >= 15);
+  assert.equal(JSON.stringify({ ...g.meta, prog: { ...prog(g.meta), campaign: 0 } }), before); assert.equal(JSON.stringify(g.savedWorld()), saved);
+});
+test('one level opens the next, the fourth opens the Long Siege, and what they gave is there', () => {
+  const g = newcomer(), m = g.meta;
+  assert.ok(levelOpen(m, 0) && !levelOpen(m, 1) && !met(m, 'siege'));
+  LEVELS.forEach((l, k) => { assert.equal(nextLevel(m)!.id, l.id); assert.ok(levelOpen(m, k)); assert.ok(!met(m, 'siege') || k >= SIEGE_AFTER); winLevel(m, l, 12); });
+  assert.ok(met(m, 'siege'));
+  g.newRun(3); assert.ok(open(g, 'golem') && open(g, 'barricade') && !open(g, 'goals')); assert.ok(g.world.heroEnabled);
+  assert.ok(g.run.blueprints.some((b) => b.element === 'lightning'));
+});
+test('in a level only its own tools exist, whatever the player has', () => {
+  const g = newcomer(); unlockEverything(g.meta); g.newRun(1, { level: 'hand' });
+  assert.ok(!open(g, 'golem') && !open(g, 'barricade') && !g.world.heroEnabled);
+});
+test('the tool decides the level', () => {
+  for (const l of LEVELS) assert.ok(playLevel(l, 1, { tool: true }).win, `${l.id} with its tool`);
+  for (const l of LEVELS.slice(1)) assert.ok(!playLevel(l, 1, { tool: false }).win, `${l.id} without`);
+});

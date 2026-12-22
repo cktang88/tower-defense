@@ -18,15 +18,20 @@ import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { flags } from '../flags';
+import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
+import { PLAIN_RELICS, closedParts, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
+import type { PowerId } from './powers';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
-  RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
+  RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
   ascensionDiff, ASCENSIONS, MAX_ASCENSION, partInfo } from './run';
 
 export type Phase = 'menu' | 'build' | 'wave' | 'draft' | 'victory' | 'defeat';
 
 /** the battlefields a run can be fought on: index = RunState.layout, for menus and `newRun(seed, { layout })` */
+/** how near a level's building spot a click must be */
+export const SITE_R = 4.2;
 export const MAP_LAYOUTS = LAYOUTS.map((l, id) => ({ id, name: l.name, blurb: l.blurb, roads: l.roads.length }));
 
 export interface RunState {
@@ -74,6 +79,21 @@ export interface RunState {
   deed: RunDeeds;
   /** things to say in the goal plaque, one at a time (ui/goals.ts) */
   news: GoalNews[];
+  // ---- tools opening one at a time (stages.ts)
+  /** the level being played; null: a long siege */
+  level: string | null;
+  /** what is open in a level */
+  steps: StepId[];
+  /** opened just now and not yet looked at: the unlock card shows the first */
+  opened: StepId[];
+  /** the next one of these costs nothing */
+  free: PowerId[];
+  /** a spell has been cast in this run: the hint about them stops */
+  cast: boolean;
+  /** an upgrade has been bought in this run */
+  bought: boolean;
+  /** recipes the game put in the rack itself: an Evolution among them is no discovery */
+  handed: string[];
 }
 export type GoalNews = { kind: 'goal'; id: string; level: number } | { kind: 'gift'; key: string };
 
@@ -113,6 +133,9 @@ export function defaultBlueprints(): Recipe[] {
   ];
 }
 
+/** a recipe as one word, to compare two */
+export const recipeWord = (b: Recipe): string => [b.delivery, b.element, [...b.mods].sort().join('+'), b.when, b.when === 'none' ? '' : b.what].join('/');
+
 /** Ascension pressure is absent on wave 1 and full from wave 9: it should test the build, not the first two towers */
 const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
 
@@ -147,31 +170,35 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; ascension?: number; daily?: string; layout?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; pacts: string[]; keepsakes: string[] } } = {}) {
     this.notifier.clear(); this.fresh = null; this.unseen.clear();
-    const pm = prog(this.meta);
+    const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
+    if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', pacts: [], keepsakes: [] } }; }
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', pacts: [], keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', pacts: [...pm.pacts], keepsakes: [...pm.equipped] });
-    this.biome = 'barrows';
-    this.map = generateMap(seed, this.biome, opts.layout ?? undefined);
+    this.biome = level?.biome ?? 'barrows';
+    this.map = generateMap(seed, this.biome, opts.layout ?? undefined, level?.roads);
     this.world = new World(this.map, seed);
     this.world.strata.on = flags.strata;
     this.casts = {};
+    const slow = !everything(this.meta) && !opts.daily; // tools still opening one at a time
     this.run = {
-      seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
-      blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
+      seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: startParts(this.meta), relics: [],
+      blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
+      level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
-    this.applyLoadout();
+    if (level) this.setLevel(level, opts.help ?? 0);
+    else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
     const ad = ascensionDiff(this.run.ascension), pe = pactEffects(this.run.pacts);
     this.world.diff = { hp: ad.hp * LAYOUTS[this.map.layout].hpMul * pe.hp, speed: ad.speed * pe.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
     if (this.run.keystoneFinds > 0) this.offerKeystone();
-    while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
+    if (!slow && !level) while (this.run.blueprints.length < 6) this.run.blueprints.push({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' });
     if (opts.startWave && opts.startWave > 1) {
       this.run.wave = opts.startWave - 1;
       this.world.gold += 250 * opts.startWave;
@@ -179,13 +206,41 @@ export class Game {
       this.biome = (['barrows', 'frost', 'inferno'] as BiomeId[])[Math.min(2, Math.floor((opts.startWave - 1) / WAVES_PER_ACT))];
       this.world.surface.setBiome(this.map, this.biome);
     }
-    this.meta.runs++;
-    saveMeta(this.meta);
+    this.run.handed = this.run.blueprints.map(recipeWord);
+    this.world.heroEnabled = open(this, 'golem');
+    if (!opts.idle && !level) { this.meta.runs++; saveMeta(this.meta); }
     this.emit();
+  }
+
+  /** the level being played, undefined in a long siege */
+  get level(): LevelDef | undefined { return this.run?.level ? LEVEL_BY_ID[this.run.level] : undefined; }
+  /** how often each level was lost since the page was opened */
+  losses: Record<string, number> = {};
+  private setLevel(l: LevelDef, help: number) {
+    const r = this.run, w = this.world;
+    r.level = l.id; r.steps = [...l.open]; r.unlocked = new Set(l.parts); r.mana = l.mana ?? 0;
+    r.blueprints = l.rack.map((b) => ({ ...b, mods: [...b.mods] }));
+    w.gold = Math.round(l.gold * (1 + help)); w.lives = w.maxLives = l.hearts;
+    if (l.waves[0].gives) give(this, l.waves[0].gives);
+  }
+  /** a wave of a level is beaten: no spoils, no healing, and what the next one hands over */
+  private levelWave(l: LevelDef) {
+    const r = this.run, w = this.world;
+    r.opened = []; r.greed = 0; r.elitesKilled += w.essenceDrops; w.essenceDrops = 0; w.adaptive.fill(0);
+    for (const b of w.barricades) b.hp = b.maxHp;
+    w.repairTowers();
+    for (const p of w.posts) for (const so of p.soldiers) { so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; }
+    if (w.smelters.length) { const inc = this.smelterIncome((l.depth ?? 0) + r.wave); for (const m of w.smelters) { m.paid += inc; w.events.push({ t: 'gold', x: m.x, y: heightAt(this.map, m.x, m.z) + 4, z: m.z, amount: inc }); } w.gold += inc * w.smelters.length; }
+    if (r.wave >= l.waves.length) { r.phase = 'victory'; this.losses[l.id] = 0; winLevel(this.meta, l, Math.round(w.lives)); return; }
+    r.phase = 'build';
+    r.plan = this.planFor(this.nextWaveNumber, r.seed);
+    const gives = l.waves[r.wave].gives;
+    if (gives) give(this, gives);
   }
 
   /** wave plan with Ascension scaling applied */
   planFor(n: number, seed: number, greed = 0) {
+    if (this.level) return levelPlan(this.level, n);
     const roads = this.map.paths.length;
     const plan = planWave(n, seed, greed, roads, LAYOUTS[this.map.layout].sharedRoad);
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + (this.run ? pactEffects(this.run.pacts).bounty : 0);
@@ -388,10 +443,13 @@ export class Game {
   private finishWave(silent = false) {
     const r = this.run;
     this.world.led.close(r.wave, this.world.towers);
+    if (this.level) { this.levelWave(this.level); return; }
     const faced = r.menace;
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     this.noteWave();
-    const adapted = adaptResistances(this.world);
+    r.opened = []; siegeSteps(this, r.wave + 1); noticeSteps(this, true);
+    let adapted = adaptResistances(this.world);
+    if (!open(this, 'gear')) { this.world.adaptive.fill(0); adapted = null; }
     r.adapted = adapted;
     if (adapted && !silent) {
       // the first gear of a run is the lesson: say it once in full, then leave it to the wave panel
@@ -438,9 +496,11 @@ export class Game {
       r.rerolls = 0;
       if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
       else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); }
+      else if (!open(this, 'drafts')) r.phase = 'build';
       else { r.phase = 'draft'; r.draft = this.rollSpoils(0); }
       // Keystone pity: a run never goes more than KEYSTONE_DRY_WAVES waves without a find
-      if (this.world.keystonesThisWave > 0) r.ksDry = 0;
+      if (!open(this, 'keystones')) r.ksDry = KEYSTONE_DRY_WAVES;
+      else if (this.world.keystonesThisWave > 0) r.ksDry = 0;
       else if (++r.ksDry >= KEYSTONE_DRY_WAVES && r.wave >= 2) { r.ksDry = 0; r.keystoneFinds++; this.toast('The Foundry distils a Keystone from the fallen', 'epic', 3, 'keystone'); }
       if (r.keystoneFinds > 0 && !r.keystoneOffer) this.offerKeystone();
     }
@@ -538,7 +598,15 @@ export class Game {
     const hidden = new Set(r.unlocked);
     for (const k of r.banned) hidden.add(k);
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
-    const cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay));
+    for (const k of closedParts(this)) hidden.add(k);
+    const extra = ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay);
+    let cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, extra);
+    if (!open(this, 'crossroads')) { // a first siege: no bargains, and before runes only relics that explain themselves
+      const fits = (c: DraftCard) => c.kind !== 'event' && c.kind !== 'ability' && (c.kind !== 'relic' || open(this, 'modifier') || PLAIN_RELICS.includes(c.id));
+      const key = (c: DraftCard) => c.kind + ('id' in c ? c.id : ''), want = cards.length, out: DraftCard[] = [];
+      for (let k = 0; k < 40 && out.length < want; k++) for (const c of k ? rollDraft(r.seed + k * 1009, r.wave, hidden, r.relics, rerolls, extra) : cards) if (out.length < want && fits(c) && !out.some((o) => key(o) === key(c))) out.push(c);
+      cards = out;
+    }
     // down to one element (Laws and Masters can forbid the rest): every draft offers a second until one is taken
     if (this.usableElements().length < 2 && !cards.some((c) => c.kind === 'part' && c.id.startsWith('element:'))) {
       const next = ALL_ELEMENTS.map((e) => partKey('element', e)).filter((k) => !hidden.has(k));
@@ -560,7 +628,11 @@ export class Game {
 
   // ------------------------------------------------------------------ towers
   /** `moving`: a tower on its way elsewhere does not stand in its own way */
+  /** the building spot of a level a click here means */
+  siteAt(x: number, z: number): [number, number] | undefined { return this.level?.sites?.filter((s) => Math.hypot(s[0] - x, s[1] - z) < SITE_R).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0]; }
   canPlace(x: number, z: number, moving = -1): boolean {
+    const sites = this.level?.sites;
+    if (sites) { const s = this.siteAt(x, z); return !!s && !this.world.towers.some((t) => t.id !== moving && Math.hypot(t.x - s[0], t.z - s[1]) < 2); }
     if (!canBuild(this.map, x, z)) return false;
     for (const t of this.world.towers) if (t.id !== moving && (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) return false;
     for (const m of this.world.smelters) if ((m.x - x) ** 2 + (m.z - z) ** 2 < 4.5 * 4.5) return false;
@@ -602,7 +674,8 @@ export class Game {
   placeTower(recipe: Recipe, x: number, z: number): Tower | null {
     const cost = this.towerPrice(recipe);
     if (this.world.gold < cost) { this.toast('Not enough gold', 'bad'); return null; }
-    if (!this.canPlace(x, z)) { this.toast('Cannot build there', 'bad'); return null; }
+    if (!this.canPlace(x, z)) { this.toast(this.level?.sites ? 'Build on a glowing spot' : 'Cannot build there', 'bad'); return null; }
+    [x, z] = this.siteAt(x, z) ?? [x, z];
     this.world.gold -= cost;
     const t = this.world.placeTower(recipe, x, z);
     (t as Tower & { invested?: number }).invested = cost;
@@ -618,7 +691,7 @@ export class Game {
     t.evolution = evo?.name;
     if (had !== t.evolution) this.world.recompile(t);
     if (evo) {
-      if (!this.meta.evolutions.includes(evo.id)) {
+      if (!this.run.level && !this.meta.evolutions.includes(evo.id) && !this.run.handed.includes(recipeWord(t.recipe))) {
         this.meta.evolutions.push(evo.id);
         saveMeta(this.meta);
         this.toast(`✦ Evolution discovered: ${evo.name}! ${evo.blurb}`, 'epic', 0); // Chronicle only: the UI gives it a full-screen moment
@@ -646,6 +719,7 @@ export class Game {
     if (no) { this.toast(no, 'bad'); return false; }
     this.world.gold -= this.moveCost(t);
     this.world.led.spend(id, this.moveCost(t));
+    [x, z] = this.siteAt(x, z) ?? [x, z];
     this.world.moveTower(t, x, z);
     this.emit();
     return true;
@@ -672,12 +746,14 @@ export class Game {
     const c = this.levelCost(t);
     if (this.world.gold < c) return;
     this.world.gold -= c;
+    this.run.bought = true;
     (t as Tower & { invested?: number }).invested = this.invested(t) + c;
     this.world.led.spend(t.id, c);
     t.level++;
     this.world.recompile(t);
     this.discover(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
+    noticeSteps(this);
     this.emit();
   }
 
@@ -760,7 +836,11 @@ export class Game {
     this.emit();
   }
 
-  postCost() { return 160 + 80 * this.world.posts.length; }
+  /** a tool just handed over: the first one is on the house */
+  private gift(id: PowerId) { return this.run.free.includes(id); }
+  private spend(id: PowerId, gold: number) { const k = this.run.free.indexOf(id); if (k >= 0) this.run.free.splice(k, 1); else this.world.gold -= gold; }
+
+  postCost() { return this.gift('post') ? 0 : 160 + 80 * this.world.posts.length; }
   postHp() { return Math.round(220 * (1 + this.nextWaveNumber * 0.22)); }
   postDmg() { return Math.round(26 * (1 + this.nextWaveNumber * 0.18)); }
   placePost(x: number, z: number): boolean {
@@ -768,20 +848,20 @@ export class Game {
     if (!w.canPost(x, z)) { this.toast(w.posts.length >= 4 ? 'At most 4 militia posts' : 'Militia hold a road, away from bridges, the gate and other posts', 'bad'); return false; }
     const cost = this.postCost();
     if (w.gold < cost) { this.toast(`A militia post costs ${cost} gold`, 'bad'); return false; }
-    w.gold -= cost;
+    this.spend('post', cost);
     w.placePost(x, z, this.postHp(), this.postDmg());
     this.toast('Militia muster on the road', 'good', 0);
     this.emit();
     return true;
   }
-  barricadeCost() { return 50 + 25 * this.world.barricades.length; }
+  barricadeCost() { return this.gift('barricade') ? 0 : 50 + 25 * this.world.barricades.length; }
   barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
   placeBarricade(x: number, z: number): boolean {
     const w = this.world;
     if (!w.canBarricade(x, z)) { this.toast(w.barricades.length >= 6 ? 'At most 6 barricades' : 'Barricades go on a road, away from bridges, the gate and each other', 'bad'); return false; }
     const c = this.barricadeCost();
     if (w.gold < c) { this.toast('Not enough gold', 'bad'); return false; }
-    w.gold -= c;
+    this.spend('barricade', c);
     w.placeBarricade(x, z, this.barricadeHp());
     this.emit();
     return true;
@@ -836,6 +916,7 @@ export class Game {
     if (r.mana < a.cost || r.phase !== 'wave') return false;
     r.mana -= a.cost;
     r.deed.spells++;
+    r.cast = true;
     const w = this.world;
     const y = heightAt(this.map, x, z);
     const power = 60 + r.wave * 28;
@@ -924,13 +1005,14 @@ export class Game {
     while (this.world.announcements.length) { const text = this.world.announcements.shift()!; const c = classifyAnnouncement(text); this.toast(text, c.kind, c.tier, c.key); }
     while (this.world.coreDrops.length) {
       this.world.coreDrops.shift();
+      if (!open(this, 'keystones')) continue;
       r.keystoneFinds++;
       this.toast(r.keystoneFinds > 1 ? `${r.keystoneFinds} Keystones found — choose after the wave` : 'Keystone found — choose one after the wave', 'epic', 3, 'keystone');
     }
     r.mana = Math.min(300, r.mana + (kills * 0.12 * (r.plan.thin ?? 1) + dt * 0.4) * (r.road === 'blood' ? 2 : 1));
     if (r.phase === 'wave') {
       r.waveTime += dt;
-      if (this.world.lives <= 0) { r.phase = 'defeat'; this.world.led.close(r.wave, this.world.towers); this.endRun(false); this.emit(); return; }
+      if (this.world.lives <= 0) { r.phase = 'defeat'; this.world.led.close(r.wave, this.world.towers); if (r.level) this.losses[r.level] = (this.losses[r.level] ?? 0) + 1; else this.endRun(false); this.emit(); return; }
       if (!this.world.waveActive()) {
         this.toast(`Wave ${r.wave} cleared`, 'good', 0);
         this.finishWave();
@@ -970,8 +1052,9 @@ export class Game {
     r.recap = recordRun(this.meta, { wave: r.wave, win, heat: heatOf(r.pacts), master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, tally: t, booked: d.booked, paid: d.paid }, earned);
     r.news = [];
     if (win) { d.booked = t; d.bookedTypes = Array.from(this.world.killsByType); }
+    siegeOver(this.meta, win);
     saveMeta(this.meta);
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    try { store.drop(SAVE_KEY); } catch { /* ignore */ }
   }
 
   private unlockAchievements() {
@@ -993,10 +1076,10 @@ export class Game {
   autosave() {
     const ph = this.run?.phase;
     // a finished run is never resumable; mid-wave the last save (taken as the wave began) stands
-    if (!ph || ph === 'victory' || ph === 'defeat' || ph === 'wave' || ph === 'menu') return;
+    if (this.run?.level || !ph || ph === 'victory' || ph === 'defeat' || ph === 'wave' || ph === 'menu') return;
     try {
       const r = this.run, w = this.world;
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
+      store.set(SAVE_KEY, JSON.stringify({
         v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         gearSeen: r.gearSeen, adaptive: [...w.adaptive], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
@@ -1007,24 +1090,24 @@ export class Game {
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken, ksDry: r.ksDry, ksPity: w.keystonePity,
-        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed,
+        master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
       }));
     } catch { /* ignore */ }
   }
 
   /** where the saved run is being fought, without loading it: the title screen shows that place */
   savedWorld(): { seed: number; layout?: number; biome: BiomeId } | null {
-    try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows' } : null; } catch { return null; }
+    try { const s = JSON.parse(store.get(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows' } : null; } catch { return null; }
   }
 
-  hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } }
+  hasSave() { try { return !!store.get(SAVE_KEY); } catch { return false; } }
 
   loadSave(): boolean {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = store.get(SAVE_KEY);
       if (!raw) return false;
       const s = JSON.parse(raw);
-      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined, loadout: { master: s.master ?? 'engineer', pacts: s.pacts ?? [], keepsakes: s.keepsakes ?? [] } });
+      this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined, idle: true, loadout: { master: s.master ?? 'engineer', pacts: s.pacts ?? [], keepsakes: s.keepsakes ?? [] } });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
       r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
@@ -1058,12 +1141,12 @@ export class Game {
       if (!s.world?.ledger) for (const t of w.towers) w.led.spend(t.id, this.invested(t));
       this.hitStop = s.hitStop ?? 0;
       r.plan = this.planFor(this.nextWaveNumber, r.seed, r.greed);
-      this.meta.runs--; // newRun counted it
+      r.opened = []; r.free = s.free ?? [];
       this.emit();
       return true;
     } catch (e) {
       console.warn('save corrupt', e);
-      try { localStorage.removeItem(SAVE_KEY); } catch { /* */ }
+      try { store.drop(SAVE_KEY); } catch { /* */ }
       return false;
     }
   }

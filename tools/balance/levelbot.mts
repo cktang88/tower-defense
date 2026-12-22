@@ -1,0 +1,70 @@
+// Plays an opening level the way a sloppy beginner would: towers go on a random spot of the better third of the ground,
+// the new tool is used plainly. `tool: false`: the same gold and waves, and the tool never touched.
+import { Game } from '../../src/game/game';
+import { STEP } from '../../src/game/clock';
+import { LEVELS, type LevelDef } from '../../src/game/levels';
+import { powerOpen } from '../../src/game/stages';
+import { mulberry32 } from '../../src/sim/rng';
+import { FORTRESS } from '../../src/sim/map';
+import { pendingSpecTier } from '../../src/sim/specs';
+
+/** what the level teaches: without it the bot leaves these alone */
+export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'golem', tide: 'modifier' };
+const RUNE = (process.env.RUNE ?? 'split') as 'split';
+export interface Result { win: boolean; lives: number; share: number; seconds: number; after: number[]; note: string }
+
+export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: number; help?: number } = { tool: true }): Result {
+  const g = new Game(); g.newRun(1, { level: l.id, help: o.help ?? 0 });
+  const r = g.run, w = g.world, dice = mulberry32(dice0 * 7717 + 5), not = o.tool ? '' : TOOL[l.id];
+  const can = (id: string) => r.steps.includes(id as never) && not !== id;
+  const pts = g.map.paths.map((p) => p.pts);
+  if (o.hp) { const plan = g.planFor.bind(g); g.planFor = (n: number, s: number, x = 0) => { const p = plan(n, s, x); p.hpMul *= o.hp!; return p; }; r.plan = g.planFor(1, 1); }
+  // building ground for the wave that comes, best first by metres of its roads in reach; a flyer's road is the straight line to the gate
+  const all: { x: number; z: number }[] = l.sites ? l.sites.map(([x, z]) => ({ x, z })) : [];
+  if (!l.sites) for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (g.canPlace(x, z)) all.push({ x, z });
+  const spot = (flyers: boolean) => {
+    const lines = r.plan.lanes.filter((q) => (flyers ? q.fliers : q.bodies - q.fliers) > 0).map((q) => { const road = pts[q.path]; if (!flyers) return road; const out: number[] = []; for (let k = 0; k <= 200; k++) out.push(road[0] * (1 - k / 200), road[1] + (FORTRESS.z - road[1]) * (k / 200)); return out; });
+    const free = all.filter((q) => g.canPlace(q.x, q.z)).map((q) => ({ ...q, s: lines.reduce((n, road) => { for (let k = 0; k < road.length; k += 4) if ((q.x - road[k]) ** 2 + (q.z - road[k + 1]) ** 2 < 196) n++; return n; }, 0) })).sort((q, u) => u.s - q.s);
+    const n = l.sites ? free.length : Math.ceil(free.filter((q) => q.s > 0).length * 0.35);
+    return n ? free[Math.floor(dice() * n)] : undefined;
+  };
+  /** the stretch of road p most towers see */
+  const seen = (p: number, share = 0.85) => { const q = pts[p], m = q.length / 2; let best = -1, at = 0; for (let k = Math.floor(m * 0.15); k < m * 0.9; k += 2) { let s = (0.001 * k) / m; for (const t of w.towers) if ((t.x - q[k * 2]) ** 2 + (t.z - q[k * 2 + 1]) ** 2 < (t.stats.range * share) ** 2) s++; if (s > best) { best = s; at = k; } } return { n: best, x: q[at * 2], z: q[at * 2 + 1] }; };
+  const weakest = () => pts.map((_, p) => ({ p, n: seen(p).n })).sort((a, b) => a.n - b.n)[0].p;
+  let built = 0, casts = 0;
+  const rack = () => r.blueprints.filter((b) => !(not === 'lightning' && b.element === 'lightning'));
+  if (l.forge && can('lightning')) r.blueprints.push({ delivery: 'bolt', element: 'lightning', mods: [], when: 'none', what: 'nova' });
+  const spend = () => {
+    if (can('modifier') && l.id === 'tide') { for (const b of r.blueprints) if (!b.mods.length) b.mods = [RUNE]; for (const t of w.towers) if (!t.recipe.mods.length) g.reforge(t.id, { ...t.recipe, mods: [RUNE] }); }
+    if (can('golem') && powerOpen(g, 'hero')) { const q = pts[weakest()], k = Math.floor((q.length / 2) * 0.8); if (Math.hypot(w.hero.px - q[k * 2], w.hero.pz - q[k * 2 + 1]) > 6) w.commandHero(q[k * 2], q[k * 2 + 1]); }
+    if (can('barricade') && w.towers.length >= 2) for (let c = 0; c < 4 && w.barricades.length < 4 && w.gold >= g.barricadeCost(); c++) {
+      let best: { x: number; z: number; s: number } | null = null;
+      for (const q of pts) for (let k = Math.floor((q.length / 2) * 0.15); k < (q.length / 2) * 0.92; k += 2) { const x = q[k * 2], z = q[k * 2 + 1]; let s = 0; for (const t of w.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.stats.range * 0.8) ** 2) s++; if (s > 0 && w.canBarricade(x, z) && (!best || s > best.s)) best = { x, z, s }; }
+      if (!best || !g.placeBarricade(best.x, best.z)) break;
+    }
+    for (let n = 0; n < 40; n++) {
+      for (const t of w.towers) { const k = pendingSpecTier(t.level, t.specs); if (k >= 0 && can('spec')) g.chooseSpec(t.id, (['barrage', 'tempest', 'cataclysm'] as const)[k]); }
+      const list = rack(), wet = can('lightning') && r.plan.lanes.some((q) => q.fliers > 0) ? list.find((q) => q.element === 'lightning') : undefined, b = wet ?? list[built % list.length], cap = l.sites?.length ?? 2 + r.wave;
+      if (w.towers.length < cap && w.gold >= g.towerPrice(b)) { const s = spot(b.element === 'lightning' && r.plan.lanes.some((q) => q.fliers > 0)); if (s && g.placeTower(b, s.x, s.z)) { built++; continue; } }
+      const up = [...w.towers].sort((a, c) => a.level - c.level)[0];
+      if (can('upgrade') && up && w.towers.length >= Math.min(cap, 2) && up.level < 10 && w.gold >= g.levelCost(up)) { g.buyLevel(up.id); continue; }
+      break;
+    }
+  };
+  const after: number[] = []; let t = 0;
+  while (r.phase === 'build') {
+    if (not === 'golem' && !process.env.IDLE) w.heroEnabled = false; // IDLE=1: he is there, but nobody sends him
+    spend(); g.startWave(); let tick = 0;
+    while ((r.phase as string) === 'wave' && t < 900) {
+      g.runSteps(1, STEP); t += STEP; tick += STEP;
+      if (tick < 1) continue; tick = 0;
+      if (can('golem') && can('slam') && w.hero.engaged > 4) { w.heroShatter(); casts++; }
+      if (Math.floor(t) % 4 === 0) spend();
+      for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (best.m >= 10) { g.castAbility(a, best.x, best.z); casts++; } }
+    }
+    after.push(Math.max(0, Math.round(w.lives)));
+    if (t >= 900) break;
+  }
+  return { win: r.phase === 'victory', lives: Math.max(0, w.lives), share: Math.max(0, w.lives) / l.hearts, seconds: Math.round(t), after, note: `${w.towers.map((q) => q.recipe.delivery[0] + q.recipe.element[0] + q.level).join(' ')} walls ${w.barricades.length} casts ${casts} gold ${Math.round(w.gold)}` };
+}
+export { LEVELS };

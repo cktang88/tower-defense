@@ -1,6 +1,6 @@
 // The five homelands as little 3D sets, dressed with the game's own kit pieces, rock scans and horde. See bake.mts.
 import * as THREE from 'three/webgpu';
-import { positionWorld, normalWorld, vec2, vec3, vec4, mix, cameraViewMatrix, float } from 'three/tsl';
+import { positionWorld, normalWorld, vec2, vec3, vec4, mix, cameraViewMatrix, float, texture } from 'three/tsl';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -457,7 +457,58 @@ const warrens: Make = (aspect, rocks) => {
     look: { sky: ['#e8f6ff', '#d8f0ff', '#d8f0ff'], clouds: ['#d8f0ff', '#ffffff', 0], fog: '#4a7058', fogNear: 14, fogFar: 88, fogMax: 0.8, low: 0.3, exposure: 1.35, tint: ['#06140c', '#fff0c8'], sat: 1.12, stars: 0, shaft: [[-7, 34, -40], [-6, 3, -35], 7, '#cfeaff'] } };
 };
 
-const MAKERS: Record<string, Make> = { warrens, tuskhold, barrow, hellgate, anvilwrack };
+/** The campaign map (src/ui/campaign.ts): the whole land seen from the sky, a place for every level along one road. */
+export const CAMPAIGN_STOPS: Record<string, [number, number]> = { light: [-45, 15], wings: [-37, -7], shelf: [-20, 9], hand: [-9, -13], siege: [6, 6], p5: [17, -9], p6: [30, 7], p7: [21, -27], p8: [37, -13], p9: [47, 6], p10: [57, -17] };
+const campaign: Make = (aspect, rocks) => {
+  const stops = Object.values(CAMPAIGN_STOPS), road = new THREE.CatmullRomCurve3([[-62, 24], ...stops].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'catmullrom', 0.6).getSpacedPoints(420);
+  const off = (x: number, z: number) => { let d = 1e9; for (let i = 0; i < road.length; i += 3) d = Math.min(d, Math.hypot(road[i].x - x, road[i].z - z)); return d; };
+  const rift = (z: number) => 46.5 + Math.sin(z * 0.09 + 1) * 5 + Math.sin(z * 0.31) * 1.2, river = (x: number) => -1.5 + Math.sin(x * 0.12) * 8 + Math.sin(x * 0.31) * 1.5;
+  const snow = (x: number, z: number) => st(-14, -26, z + fbm(x * 0.09, z * 0.09) * 9 - 4) * st(40, 27, x) * st(-34, -8, x), ash = (x: number, z: number) => st(42, 50, x + fbm(x * 0.1, z * 0.1) * 8 - 4);
+  const h = (x: number, z: number) => {
+    const d = off(x, z), flat = st(2, 9, d), edge = Math.max(st(-22, -48, z), st(50, 74, Math.abs(x)), st(24, 40, z) * 0.5);
+    const mount = edge * (5 + 17 * ridge(x * 0.05 + 3, z * 0.05, 5)) + st(3, 14, d) * 9 * Math.max(0, ridge(x * 0.045 + 9, z * 0.045 + 4, 4) - 0.42) + (fbm(x * 0.16, z * 0.16) - 0.5) * 2.2;
+    const cut = st(3.2, 1.4, Math.abs(x - rift(z)) * (0.8 + 0.4 * vnoise(x, z * 0.6))) * 9;
+    return mount * flat + 0.25 * fbm(x * 0.3, z * 0.3) - cut;
+  };
+  const B = new Builder(h, 77, rocks), S = BIOMES.barrows;
+  const ground = B.ground({ a: 'Ground103', b: 'Ground067', ta: 0x6f8a3c, tb: 0x8d8a48, rock: 0x857a6c, size: 5 }, 260, 520, -30), gm = ground.material as THREE.MeshStandardNodeMaterial;
+  { // snow in the north, ash and embers in the east, a dirt road through it all
+    const bake = (f: (x: number, z: number) => number) => { const n = 256, a = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4; a[k] = a[k + 1] = a[k + 2] = Math.max(0, Math.min(1, f((i / (n - 1) - 0.5) * 160, (j / (n - 1) - 0.5) * 160))) * 255; a[k + 3] = 255; } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    const uv: N = (positionWorld as N).xz.div(160).add(0.5), sn: N = texture(bake(snow), uv).x, as: N = texture(bake(ash), uv).x, rd: N = texture(bake((x, z) => st(1.9, 1.2, off(x, z))), uv).x, up: N = (normalWorld as N).y, ws: N = nz((positionWorld as N).xz, 2.2, 0.8).x;
+    let c: N = gm.colorNode;
+    c = mix(c, mix(col(0x4a3a36), col(0x6a4e42), ws), as.mul(0.9)); c = mix(c, col(0xeaf2ff).mul(ws.mul(0.14).add(0.88)), sn.mul(ss(0.5, 0.8, up)));
+    c = mix(c, col(0xd8b070).mul(ws.mul(0.3).add(0.8)), rd.mul(0.92)); c = mix(c, col(0x1c1426), ss(-1.2, -4.5, (positionWorld as N).y));
+    gm.colorNode = c;
+    const crack: N = ss(0.07, 0, nz((positionWorld as N).xz, 7, 0.4).y.min(nz((positionWorld as N).xz, 11, 1.9).y)).mul(ss(0.75, 0.95, as)).mul(float(1).sub(rd));
+    gm.emissiveNode = col(0xff5a14).mul(crack.mul(3.2)).add(col(0x7a3cff).mul(ss(-3, -7, (positionWorld as N).y)).mul(2.6));
+  }
+  { // the river from the snow to the west coast, stopped by the road
+    const m = new THREE.MeshStandardNodeMaterial({ color: 0x2c6a86, roughness: 0.12, metalness: 0.1 }); const w = B.mesh(new THREE.PlaneGeometry(200, 130), m, 0, -0.55, -10); w.rotation.x = -Math.PI / 2; void river;
+  }
+  const pine = propMaterial(S, { grain: 0.3, coverage: 0.35, rough: 0.95 }), pines = [30, 31, 32, 33].map((s) => pineGeo(S, s)), cold = propMaterial(BIOMES.frost, { grain: 0.3, coverage: 0.9, rough: 0.95 }), dead = propMaterial(BIOMES.inferno, { grain: 0.3, coverage: 0.2, rough: 0.95 }), stick = [5, 6, 7].map((s) => deadTreeGeo(BIOMES.inferno, s));
+  const clear = (x: number, z: number) => off(x, z) < 2.6 || stops.some(([a, b]) => Math.hypot(a - x, b - z) < 5.4) || Math.abs(x - rift(z)) < 4.5;
+  for (let i = 0; i < 1500; i++) {
+    const x = B.rr(-68, 64), z = B.rr(-46, 28); if (clear(x, z) || fbm(x * 0.11 + 5, z * 0.11) < 0.5) continue; const y = h(x, z); if (y < 0.1 || y > 13) continue;
+    const a = ash(x, z), s = B.rr(0.3, 0.52); if (a > 0.5) { if (i % 3 === 0) B.mesh(stick[i % 3], dead, x, y - 0.1, z, B.r() * 6, s * 1.1); } else B.mesh(pines[i % 4], snow(x, z) > 0.45 ? cold : pine, x, y - 0.1, z, B.r() * 6, s);
+  }
+  const rockM = propMaterial(S, { scan: { id: 'Rock023', size: 4, tint: 0x8a8072 }, coverage: 0.3 }), rockA = propMaterial(BIOMES.inferno, { scan: { id: 'Rock023', size: 4, tint: 0x54443e }, coverage: 0.1 });
+  for (let i = 0; i < 90; i++) { const x = B.rr(-64, 62), z = B.rr(-40, 24); if (clear(x, z)) continue; B.rock(['stone', 'rock07', 'boulder'][i % 3], ash(x, z) > 0.5 ? rockA : rockM, x, z, B.rr(0.5, 1.7)); }
+  const at = (k: string, dx = 0, dz = 0): [number, number] => [CAMPAIGN_STOPS[k][0] + dx, CAMPAIGN_STOPS[k][1] + dz];
+  const put = (id: string, k: string, dx: number, dz: number, H: number, ry = 0) => { const [x, z] = at(k, dx, dz); B.kit(id, x, z, ry, H); };
+  put('windmill', 'light', -3.5, -3, 5.2, 0.5); put('well', 'light', 3.2, -2, 1.5); put('blacksmith', 'light', 3.4, -4.4, 2.6, -0.4); put('fence_wood', 'light', -4, 1.6, 0.8);
+  put('h_crypt', 'wings', -3.2, -3, 3.4, 0.5); put('h_post_skull', 'wings', 3, -2, 2.6); put('h_post_skull', 'wings', -1, -4.6, 2.6); put('tower_a', 'wings', 3.8, -4.4, 5);
+  put('wall_gate', 'shelf', -0.5, -4, 3.6); put('tower_b', 'shelf', -4.8, -3.6, 5); put('tower_b', 'shelf', 4, -3.6, 5);
+  put('mine', 'hand', -3.6, -2.8, 3.4, 0.6); put('scaffolding', 'hand', 3.4, -3, 3); put('barracks', 'hand', 0.4, -5.2, 3, 0);
+  put('castle', 'siege', 0, -4.6, 11.5, 0); put('tower_a', 'siege', -6.4, -3.4, 6.4); put('tower_a', 'siege', 6.4, -3.4, 6.4); put('church', 'siege', 6, 2.4, 4.4, -0.7); put('flag', 'siege', -3.8, 0.6, 3); put('flag', 'siege', 3.8, 0.6, 3);
+  put('archery', 'p5', -3.4, -2.6, 2.8, 0.4); put('windmill', 'p6', -3.2, -3, 4.6, -0.3); put('blacksmith', 'p6', 3, -3, 2.6); put('h_shrine', 'p7', 0.5, -4, 3.8); put('tower_a', 'p7', -4, -2.8, 5); put('barracks', 'p8', 0, -4, 3); put('destroyed', 'p10', -3.4, -3, 3.6); put('castle', 'p10', 1.4, -5, 8.4, -0.3);
+  { const x = rift(3) - 0.5; for (let i = -6; i <= 6; i++) B.part(chamferBox(1.05, 0.4, 2.6, 0.08), x + i, 0.55, 3.2 + i * -0.02, { c: darken(0xb8a890, B.rr(0.8, 1.1)), j: 0.1 }); }
+  for (const [k, c] of [['light', 0xffb060], ['siege', 0xffb060], ['p6', 0xffb060], ['p10', 0xff5a20], ['wings', 0xffa050]] as const) { const [x, z] = at(k, 0, -1.5); B.light([x, 3, z], c, 26, 14); }
+  sun(B, [-0.6, 0.72, 0.42], 0xffe2b0, 3.3, 78, [0, 0, -8]); B.scene.add(new THREE.HemisphereLight(0xc8dcf4, 0x6a5c40, 1.7));
+  return { B, camera: camera(aspect, 42, [0, 74, 62], [0, -1, -5]), cuts: [30, 60],
+    look: { sky: ['#c8d8e8', '#d8e2ec', '#e8e8e4'], clouds: ['#c8d8e8', '#ffffff', 0], fog: '#d8d4c4', fogNear: 108, fogFar: 210, fogMax: 0.5, low: 0, exposure: 0.98, tint: ['#1a1420', '#fff0d0'], sat: 1.12, stars: 0 } };
+};
+
+const MAKERS: Record<string, Make> = { campaign, warrens, tuskhold, barrow, hellgate, anvilwrack };
 
 export async function buildHomeland(id: string, aspect: number): Promise<Set3> {
   const make = MAKERS[id]; if (!make) throw new Error('unknown homeland ' + id);
@@ -469,6 +520,6 @@ export async function buildHomeland(id: string, aspect: number): Promise<Set3> {
   await useNodeAssets(THREE);
   const { B, ...rest } = make(aspect, rocks);
   B.mesh(B.b.build(), structureMaterial());
-  await placeHorde(B);
+  if (B.units.length) await placeHorde(B);
   return { scene: B.scene, smoke: B.smoke, glows: B.glows, ...rest };
 }

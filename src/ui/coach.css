@@ -1,0 +1,7 @@
+/* The one hint on screen and the gold frame round what it points at (game/coach.ts) */
+#tutorial { pointer-events: none; }
+#tutorial .say { padding: 9px 18px; max-width: min(620px, calc(100cqw - 480px)); font-size: 18px; line-height: 1.3; font-weight: 600; text-align: center; color: #fff; background: #0b141df0; border-radius: 8px; box-shadow: 0 0 0 2px #ffd66a, 0 3px 12px #000a; }
+#tutorial .say b { color: #ffe08a; font-weight: 800; }
+#coachring { position: absolute; z-index: 6; pointer-events: none; border: 4px solid #ffd84a; border-radius: 10px; box-shadow: 0 0 0 2px #201400, inset 0 0 0 2px #201400, 0 0 22px 6px #ffc83a99; animation: coach 1.1s ease-in-out infinite; }
+#coachring.over { z-index: 60; }
+@keyframes coach { 50% { transform: scale(1.05); opacity: 0.75; } }

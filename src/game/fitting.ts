@@ -9,6 +9,7 @@ import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { inertReason, netStats, whenInertReason } from '../ui/forge-explain';
 import type { Tower } from '../sim/types';
 import type { Game } from './game';
+import { slotCap } from './stages';
 
 /** a place on a tower: modifier number i, the element, the bonus spell's two halves, or a Keystone socket */
 export type Slot = `mod:${number}` | 'element' | 'when' | 'what' | 'core';
@@ -29,7 +30,8 @@ export interface Fit {
   evolution: string | null;
 }
 
-export const slotsOf = (t: Tower) => Math.max(t.stats.slots, t.recipe.mods.length);
+/** `g`: count only the slots this player has met (stages.ts) */
+export const slotsOf = (t: Tower, g?: Game) => Math.max(g ? slotCap(g, t.stats.slots) : t.stats.slots, t.recipe.mods.length);
 const usable = (g: Game, key: string) => g.run.unlocked.has(key) && !g.run.banned.includes(key);
 
 /** what a tower would do with another recipe, through its own level, paths, Keystones and neighbours */
@@ -115,8 +117,8 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
   if (cat === 'delivery') return no(key, 'A weapon is for new towers: put it in a blueprint');
   if (cat === 'element') return fitInSlot(g, t, 'element', key);
   if (cat === 'when' || cat === 'what') return fitInSlot(g, t, cat, key);
-  if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t)) return no(key, 'Already in, and its slots are full');
-  if (r.mods.length < slotsOf(t)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
+  if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t, g)) return no(key, 'Already in, and its slots are full');
+  if (r.mods.length < slotsOf(t, g)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
   return no(key, 'Its modifier slots are full. Choose one to swap');
 }
 

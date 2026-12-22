@@ -3,6 +3,7 @@
 import type { Game } from './game';
 import type { Tower } from '../sim/types';
 import { isRoutable } from '../sim/refraction';
+import { open, powerOpen } from './stages';
 import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
 
 export interface Hand {
@@ -108,9 +109,9 @@ export function takeMove(g: Game, h: Hand): Outcome {
 export function handKey(g: Game, h: Hand, k: string): Outcome | null {
   if (k.length !== 1) return null;
   if (k >= '1' && k <= String(Math.min(6, g.run.blueprints.length))) return takeTower(g, h, Number(k) - 1);
-  if (k === 'l') return takeRoute(g, h);
-  if (k === 'n') return takeMove(g, h);
-  const p = POWERS.find((q) => q.key.toLowerCase() === k);
+  if (k === 'l' && open(g, 'prism')) return takeRoute(g, h);
+  if (k === 'n' && open(g, 'move')) return takeMove(g, h);
+  const p = POWERS.find((q) => q.key.toLowerCase() === k && powerOpen(g, q.id));
   return p ? takePower(g, h, p.id) : null;
 }
 
@@ -128,7 +129,7 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
   h.phase = r.phase;
   if (!holding(h)) return null;
   // the battle needs a free hand: a click on a foe or a tower must look at it
-  if (began || covered || (r.phase !== 'build' && r.phase !== 'wave') || r.keystoneOffer) { drop(h); return null; }
+  if (began || covered || (r.phase !== 'build' && r.phase !== 'wave')) { drop(h); return null; }
   if (h.placing !== null) { const slot = h.placing, why = towerWhy(g, slot); if (why) { drop(h); return { did: 'refused', slot, why }; } }
   if (h.arming || h.grafting !== null) {
     const power = h.arming ?? 'absorb', s = powerState(g, power);

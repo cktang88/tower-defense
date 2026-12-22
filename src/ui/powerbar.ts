@@ -9,6 +9,7 @@ import { type Hand, type Outcome } from '../game/hand';
 import type { Absorption } from '../game/absorb';
 import { MODS, type ModId } from '../sim/components';
 import { CORE_BY_ID } from '../sim/cores';
+import { powerOpen } from '../game/stages';
 import { ICON } from './bartips';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
@@ -31,7 +32,7 @@ export function powerVals(g: Game, h: Hand, vals: Record<string, string>): void 
   for (const p of POWERS) {
     const s = powerState(g, p.id), aim = h.arming === p.id || (p.id === 'absorb' && h.grafting !== null), running = s.run > 0;
     const foot = running && s.kind !== 'poor' ? `${Math.ceil(s.secs)}s` : s.foot || (s.price ? String(s.price) : '');
-    vals[`${p.id}|class`] = `sock hb f-${LOOK[p.id][0]} is-${s.kind}${aim ? ' aim' : ''}${running ? ' running' : ''}${s.kind === 'poor' ? ' poor' : s.kind === 'blocked' ? ' off' : ''}${foot === String(s.price) ? ` pay-${s.coin}` : ''}${foot ? '' : ' nofoot'}${p.id === 'hero' ? ' hero' : ''}`;
+    vals[`${p.id}|class`] = `sock hb f-${LOOK[p.id][0]} is-${s.kind}${aim ? ' aim' : ''}${running ? ' running' : ''}${s.kind === 'poor' ? ' poor' : s.kind === 'blocked' ? ' off' : ''}${foot === String(s.price) ? ` pay-${s.coin}` : ''}${foot ? '' : ' nofoot'}${p.id === 'hero' ? ' hero' : ''}${powerOpen(g, p.id) ? '' : ' gone'}`;
     vals[`${p.id}|--cd`] = s.cd.toFixed(3); vals[`${p.id}|--run`] = s.run.toFixed(3);
     vals[`${p.id}|--fill`] = s.coin === 'mana' && s.kind === 'poor' ? Math.min(1, g.run.mana / s.price).toFixed(3) : '0';
     vals[`${p.id}|aria-disabled`] = String(s.kind !== 'ready'); vals[`${p.id}|aria-pressed`] = String(aim);
