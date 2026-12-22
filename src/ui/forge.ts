@@ -15,6 +15,7 @@ import { partAir, recipeAir } from '../sim/air';
 import { mulberry32 } from '../sim/rng';
 import { surchargeLine } from '../game/fitting';
 import { evolutionOf, partInfo, partKey, randomRecipe, saveMeta, type PartCat } from '../game/run';
+import { jobBadge } from './jobs';
 import { explain, callouts, netStats, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
 import { glossed } from './glossary';
 import { airBadge, recipeAirLine } from './air';
@@ -134,7 +135,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     const key = `${cat}:${id}`, p = partInfo(partKey(cat, id))!, air = partAir(cat, id, r), tip = tips.get(partKey(cat, id));
     const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
     return `<div class="fg-card ${sel ? 'sel' : ''} ${dead ? 'dead' : ''} ${tip ? 'tipped' : ''}" data-act="pick" data-arg="${key}" data-tip="part:${key}" data-prev="${key}"${num()}
-      ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small>${dead ? '' : `<span class="c">${plus(key)}${air && air.level !== 'yes' && cat !== 'element' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}${tip ? `<em class="fg-tip">${esc(tip)}</em>` : ''}</div>`;
+      ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small>${dead ? '' : `<span class="c">${plus(key)}${jobBadge(cat, id)}${air && air.level !== 'yes' && cat !== 'element' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}${tip ? `<em class="fg-tip">${esc(tip)}</em>` : ''}</div>`;
   };
   const find = (cat: PartCat, ids: readonly string[]) => {
     const out = open(g, 'slots') ? ids.filter((id) => !has(cat, id)) : [];

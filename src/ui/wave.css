@@ -11,7 +11,7 @@
 .wp-say span { flex: 1; } .wp-say:hover { color: #7a1410; }
 .wp-say i.v { width: 24px; font-style: normal; text-align: center; font-size: 15px; color: #6a1010; }
 .wp > .gearwarn { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; padding: 6px 9px; font-size: 16px; line-height: 1.18; color: #fff; background: #7a1616; border-radius: 5px; }
-.wp > .gearwarn b { color: #fff; } .wp > .gearwarn .gi { flex: none; width: 26px; height: 26px; }
+.wp > .gearwarn.met { background: #2f4a24; } .wp > .gearwarn b { color: #fff; } .wp > .gearwarn .gi { flex: none; width: 26px; height: 26px; }
 .wp-stone { display: flex; align-items: center; gap: 8px; margin-top: 7px; padding: 6px 10px; font: 700 17px/1.1 'Alegreya Sans', sans-serif; text-align: left; color: #ffe9b0; background: linear-gradient(#5a3c08, #2f1d02); border: 0; border-radius: 5px; box-shadow: 0 0 0 2px #ffc93c, 0 2px 6px #0008; }
 .wp-stone b { color: #fff; } .wp-stone .gi { width: 28px; height: 28px; } .wp-stone:hover { filter: brightness(1.25); }
 

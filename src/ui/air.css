@@ -7,3 +7,5 @@
 .air-line b { color: #a8ecff; } .air-line.part b { color: #ffc85a; } .air-line.no b { color: #ff8a6a; }
 .air-tag { justify-content: center; font-size: 15px; }
 /* the table */
+/* what a weapon is for (src/ui/jobs.ts) */
+.air.job { color: #ffd08a; } .air.job.many { color: #c9e88f; } .air.job.hold { color: #cfc4ff; }

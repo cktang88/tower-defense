@@ -59,6 +59,7 @@ import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
 import { Summary, doingHTML, toggleDoing } from './summary';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
+import { jobTag } from './jobs';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
 /** A baked game-icons.net glyph (public/assets/ui/icons). */
@@ -501,7 +502,7 @@ export class UI {
         const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${esc(e.name)}</b>`).join(' / ')}</div>` : '';
         return { ...base, tier: p.rarity as Tier, type: cat === 'element' ? `Rune · ${ELEMENT_WORD[id as ElementId]} element` : `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: cat === 'delivery' ? towerPic({ delivery: id, element: r.blueprints[0]?.element ?? 'fire' }) : partIcon(c.id), fly: '#blueprints',
           accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.card ?? pl.line, price: cardPrice(g, c.id),
-          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + (cat === 'element' ? '' : airTag(partAir(cat, id, r.blueprints[0]))) + extra };
+          chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: cardFitHTML(g, c.id) + jobTag(cat, id) + (cat === 'element' ? '' : airTag(partAir(cat, id, r.blueprints[0]))) + extra };
       }
       if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: RELIC_COLOUR[c.id], name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#blueprints' }; }
       if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#blueprints .purse' };

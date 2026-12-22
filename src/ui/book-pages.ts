@@ -15,6 +15,7 @@ import { AFFIX } from '../sim/enemies';
 import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
+import { jobOf } from './jobs';
 import { AIR_TABLE, AIR_WORD, partAir } from '../sim/air';
 import { GRIP, HOLD_CD, HOLD_TIME, SHATTER_CD, SLAM_REACH } from '../sim/hero';
 import { AFFLICT, CROWD, HARPOON, LEVEL_DAMAGE, MOD_STEP, SPIN, compileRecipe } from '../sim/recipe';
@@ -297,9 +298,9 @@ export const told = (text: string, room = 28): { says: string; more: string[] } 
 };
 
 function weapon(d: DeliveryId): Partial<Page> {
-  const st = compileRecipe({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }), x = DELIVERIES[d], air = partAir('delivery', d);
-  return { scene: `t:${d}:fire > f:goblin${CROWDED.has(d) ? '*3' : ''}`, tags: new Set(air?.level === 'yes' ? ['air'] : []), more: air ? [`${AIR_WORD[air.level]}. ${air.why}`] : [], tile: partTile('delivery', d),
-    facts: [['swords', `${Math.round(x.damage)}`, 'damage'], ['speed', x.rate >= 1 ? `${x.rate}` : s(1 / x.rate), x.rate >= 1 ? 'shots a second' : 'between shots'], ['target', m(d === 'nova' ? x.aoe : st.range), 'range'], ['gold', `${st.cost}`, 'gold, with fire']] };
+  const st = compileRecipe({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }), x = DELIVERIES[d], air = partAir('delivery', d), job = jobOf('delivery', d);
+  return { scene: `t:${d}:fire > f:${d === 'harpoon' ? 'juggernaut' : `goblin${CROWDED.has(d) ? '*3' : ''}`}`, tags: new Set(air?.level === 'yes' ? ['air'] : []), more: air ? [`${AIR_WORD[air.level]}. ${air.why}`] : [], tile: partTile('delivery', d),
+    facts: [...(job ? [[`j-${job}`, job === 'one' ? 'One' : 'Many', job === 'one' ? 'tough enemy' : 'enemies'] as Fact] : []), ['swords', `${Math.round(x.damage)}`, 'damage'], ['speed', x.rate >= 1 ? `${x.rate}` : s(1 / x.rate), x.rate >= 1 ? 'shots a second' : 'between shots'], ['target', m(d === 'nova' ? x.aoe : st.range), 'range'], ['gold', `${st.cost}`, 'gold, with fire']] };
 }
 function part(cat: string, id: string): Partial<Page> {
   const p = cat === 'mod' ? MODS[id as ModId] : cat === 'when' ? TRIGGER_WHEN[id as TriggerWhen] : TRIGGER_WHAT[id as TriggerWhat], air = partAir(cat, id);

@@ -12,6 +12,8 @@ import { LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answers
 import { TRAITS, ELEMENT_WORD } from '../sim/surface';
 import { flyerLines } from './air';
 import { foePic } from './art';
+import { FOR_ONE } from './jobs';
+import { DELIVERIES } from '../sim/components';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -47,7 +49,12 @@ export function gatherLine(g: Game, plan: WavePlan): string {
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
   const big = plan.groups.reduce((n, q) => n + (q.kind === 'juggernaut' ? q.count : 0), 0); // what ends most late runs
-  const heavy = big < 4 ? '' : `<div class="gearwarn">${icon('shield')}<span>${big} juggernauts. <b>Small hits do not get through their armour.</b> Have a tower that hits one enemy hard.</span></div>`;
+  const lords = plan.groups.reduce((n, q) => n + (q.kind === 'boss' ? q.count : 0), 0);
+  // one very tough enemy: the weapons for a crowd hardly scratch it, so say which of the player's weapons do
+  const mine = FOR_ONE.filter((d) => g.run.unlocked.has(partKey('delivery', d))), built = g.world.towers.some((t) => FOR_ONE.includes(t.recipe.delivery));
+  const who = lords ? (lords > 1 ? `${lords} Warlords come.` : 'A Warlord comes.') : big > 1 ? `${big} juggernauts come.` : 'A juggernaut comes.';
+  const quiet = built && g.nextWaveNumber % 7 > 0; // in the late waves juggernauts are nothing new to who has the weapon
+  const heavy = (!lords && !big) || quiet ? '' : `<div class="gearwarn${built ? ' met' : ''}">${icon('j-one')}<span>${who} <b>${lords + big > 1 ? 'They take' : 'It takes'} a weapon for one tough enemy${built ? '.</b> You have one.' : mine.length ? `:</b> ${mine.map((d) => DELIVERIES[d].name).join(' or ')}.` : '.</b>'}</span></div>`;
   const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
   const soon = gatherLine(g, plan);
   if (geared) return heavy + gearLine(g, plan, geared, 'div') + soon;
