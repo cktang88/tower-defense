@@ -44,7 +44,8 @@
 .lv-end .lv-help { display: flex; justify-content: center; align-items: center; gap: 8px; font-weight: 700; color: #2f5210; }
 .lv-end .btnrow { justify-content: center; } .lv-end .btn.primary { font-size: 20px; min-height: 50px; padding-inline: 26px; }
 @media (prefers-reduced-motion: reduce) { .cp-pin.here .coin::before { animation: none; } }
-@media (max-width: 1100px) { /* the card must not cover the Long Siege */
+@media (max-width: 1100px) { /* the card must not cover a pin */
   .modal .panel.cp-card { width: 400px; right: 12px; bottom: 12px; padding: 12px 20px; } .cp-card h2 + .cp-teach + p { display: none; }
-  .cp-card h2 { font-size: 22px; } .cp-card p { font-size: 16px; }
+  .modal .panel.cp-card { width: 352px; } .cp-pin { transform: scale(0.76); transform-origin: 50% 29px; } .cp-pin.big { transform-origin: 50% 39px; }
+  .cp-card h2 { font-size: 21px; } .cp-card p, .cp-card .cp-teach { font-size: 16px; } .cp-card .cp-gift small { font-size: 13px; white-space: nowrap; } .cp-card .cp-gift b { font-size: 17px; } .cp-card .btn.primary { min-height: 42px; }
 }
