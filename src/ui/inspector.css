@@ -30,6 +30,7 @@
 .insp-hp { position: relative; height: 22px; margin: 2px 0 3px; }
 .insp-hp > div { background-image: var(--bar-blood); }
 .insp-hp span, .insp-ward span { position: absolute; inset: 0; text-align: center; font: 700 14px/14px 'Alegreya Sans'; color: #fff4dc; text-shadow: 0 1px 1px #000, 0 0 3px #000; white-space: nowrap; }
+.insp-ward span { inset: 0 auto 0 50%; transform: translateX(-50%); padding: 0 8px; background: #0a141ee0; }
 .insp-hp span { inset: 0 auto 0 50%; transform: translateX(-50%); padding: 0 9px; line-height: 16px; color: #fff; background: #120505e6; border-radius: 3px; }
 .insp-hp .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #000a; border-left: 1px solid #ffd9a088; }
 .insp-ward { position: relative; height: 20px; margin: 0 0 3px; }

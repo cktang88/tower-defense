@@ -14,7 +14,7 @@
 .sock.hb.off .cost { color: #d5dee7; font-size: 14px; }
 .slotbox:has(.off, .poor) > small { color: #a9b8c6; }
 .sock.hb .mfill { opacity: 0.55; } .sock.hb.poor .sweep, .sock.hb.off .sweep { display: none; }
-.sock.is-cooling .ico { filter: grayscale(0.6) brightness(0.8); }
+.sock.is-cooling .ico { filter: grayscale(0.6) brightness(0.95); }
 .sock.hb.is-cooling .cost { z-index: 2; }
 
 /* at work: a teal ring that runs down, never the gold rim of a slot in hand */
