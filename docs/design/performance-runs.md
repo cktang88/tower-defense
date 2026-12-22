@@ -80,3 +80,28 @@ What it says:
 - **Zoom 200: ground 56 ms and multisampling 30 of 120.** Together they are most of the frame.
 - Only about 40% of the zoom 62 frame scales with pixels: the rest of the crowd's cost is its geometry.
 - The processor needs 9 to 15 ms and is fine for now.
+
+## Run 3: the same computer, 72411d8 (private window, so no stale page), 42 s, 8,636 foes
+
+| Everything on | run 2 | run 3 | faster | frames a second |
+|---|---|---|---|---|
+| zoom 62 | 280.7 | 32.2 (processor 6.9, card 25.0) | 8.7x | 31 |
+| zoom 120 | 186.3 | 39.1 (7.6, 31.1) | 4.8x | 26 |
+| zoom 200 | 119.9 | 43.0 (7.6, 35.1) | 2.8x | 23 |
+
+| Without... | zoom 62, card (whole) | zoom 200, card (whole) |
+|---|---|---|
+| nothing | 25.0 (32.2) | 35.1 (43.0) |
+| crowd | 23.2 (28.9) | 35.9 (47.4) |
+| spell effects | 25.8 (31.6) | 36.1 (48.8) |
+| ground | 13.7 (21.2) | 12.5 (21.3) |
+| all post effects | 24.7 (31.8) | 35.6 (44.6) |
+| pixel ratio 0.5 | 13.0 (19.3) | 19.1 (27.8) |
+| nothing, again | 27.6 (34.4) | 39.1 (48.6) |
+
+What it says:
+- **The crowd went from 197 ms to 3, spell effects from 57 to about 0.** Both are done.
+- **The ground is the biggest cost left:** 11 of 25 ms on the card at zoom 62, 23 of 35 at zoom 200, which is why far out is now the slowest view.
+- **About 13 ms on the card remains without the ground,** at any zoom, and is not explained by crowd, effects, towers, scenery, shadows or post.
+- The processor takes 7 to 9 ms. For 60 frames a second, card and processor together must fit 16.7 ms as measured here.
+- The land check reports the ground missing although it is drawn. Draw calls, triangles and the card timer still read wrongly.
