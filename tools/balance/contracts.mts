@@ -57,7 +57,7 @@ function stretch(r: number): [number, number] {
 }
 export function fight(b: Build, foe: Foe, hpMul: number, seed: number, near = false, prep?: (w: World) => void): Result {
   const w = new World(map, seed) as any, F = FOES[foe], at = SPOTS[0];
-  w.heroEnabled = false; w.gold = 0; w.lives = 1e6; w.strata.on = false; prep?.(w);
+  w.gold = 0; w.lives = 1e6; w.strata.on = false; prep?.(w);
   const put = (r: Recipe, x: number, z: number, lv: number) => { const t = w.placeTower(r, x, z); t.level = lv; t.hp = t.maxHp = 1e12; return t; };
   const t = put({ delivery: b.d, element: b.e, mods: b.mods, when: b.when ?? 'none', what: b.what ?? 'nova' }, at.x, at.z, b.level);
   t.specs = b.specs; t.cores = b.cores;

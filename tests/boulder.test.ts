@@ -24,7 +24,7 @@ function cradle(r: Recipe = R(), m = map, pick = (c: Course) => c.length > 40 &&
     const way = courses(m, s.x, s.y, s.z, 13, 9).find(pick);
     if (!way) continue;
     const w = new World(m, 5), t = w.placeTower(r, s.x, s.z)!;
-    t.way = way.key; w.heroEnabled = false;
+    t.way = way.key;
     return { w, t, c: w.boulders.courseOf(t)! };
   }
   throw new Error('no such spot');

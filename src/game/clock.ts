@@ -87,7 +87,7 @@ export class Blend {
     }
     if (this.towers.size > w.towers.length) for (const [id, p] of this.towers) if (p.seen !== this.tick) this.towers.delete(id);
     for (const p of w.posts) for (const so of p.soldiers) this.walker(so);
-    if (this.walkers.size > 1) for (const [k, p] of this.walkers) if (p.seen !== this.tick) this.walkers.delete(k);
+    for (const [k, p] of this.walkers) if (p.seen !== this.tick) this.walkers.delete(k);
     for (const s of w.boulders.stones) { const p = this.stones.get(s); if (p) { p.was = [s.x, s.y, s.z]; p.seen = this.tick; } else this.stones.set(s, { was: [s.x, s.y, s.z], real: [s.x, s.y, s.z], seen: this.tick }); }
     if (this.stones.size > w.boulders.stones.length) for (const [k, p] of this.stones) if (p.seen !== this.tick) this.stones.delete(k);
     const B = w.beams;

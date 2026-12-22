@@ -118,7 +118,7 @@ test('a wall across one way sends everybody down the other; across both, they br
     assert.ok(right > 100 && wrong === 0, `way ${shut} shut: ${right} right, ${wrong} wrong`); assert.equal(b.hp, 1e6);
   }
   // what the barricade says before it is placed
-  const q = new World(map(BRAID), 7), west = wallAt(q, 0), east = wallAt(q, q.map.rifts), trunk = pathPoint(q.map.paths[0], fork().s - 20, xz); q.heroEnabled = false;
+  const q = new World(map(BRAID), 7), west = wallAt(q, 0), east = wallAt(q, q.map.rifts), trunk = pathPoint(q.map.paths[0], fork().s - 20, xz);
   assert.equal(q.barsWay(trunk.x, trunk.z, NaN), 'none'); assert.equal(q.barsWay(west.x, west.z, west.y), 'turns'); assert.equal(q.barsWay(east.x, east.z, east.y), 'turns');
   q.placeBarricade(west.x, west.z, 1e6, west.y); q.tick(1 / 30); q.drain(); assert.equal(q.barsWay(east.x, east.z, east.y), 'last');
   const w = new World(map(BRAID), 7); for (const k of [0, w.map.rifts]) { const at = wallAt(w, k); w.placeBarricade(at.x, at.z, 60, at.y); }
