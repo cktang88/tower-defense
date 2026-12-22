@@ -978,7 +978,7 @@ export class World implements HordeView {
       if (!this.eAir[i] && def.mass < 6) { this.eAir[i] = 1; this.eVy[i] = 9 + this.rnd() * 5; this.led.shoveBy[i] = 0; this.eVx[i] = (this.eX[i] - fx) * 0.5; this.eVz[i] = (this.eZ[i] - fz) * 0.5; }
     }
     this.dropQuery(); this.led.mute = false;
-    this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts! Towers fire much faster for 15s');
+    this.announcements.push('✦ THE HEART\'S LAST STAND — the Foundry erupts!' + (this.towers.length ? ' Towers fire much faster for 15s' : ''));
   }
 
   // ---- the golem ----

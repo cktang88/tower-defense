@@ -15,9 +15,9 @@ import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundry
 import { wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
-import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything} from '../game/stages';
+import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything, named, news } from '../game/stages';
 import { LEVELS, wonWith } from '../game/levels';
-import { campaign, campaignHTML, levelEndHTML, stepStop } from './campaign';
+import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './campaign';
 import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -413,7 +413,7 @@ export class UI {
       plaque: () => (open(g, 'goals') ? goalPlaqueHTML(g, now) : ''),
     });
     if (said?.by === 'found' && this.saying !== 'found') this.fx.onSting?.('flip2');
-    this.saying = said?.by ?? null;
+    this.saying = said?.by ?? null; if (this.saying === 'tip') named(g, said!.html);
     this.set('say', said?.html ?? ''); this.show('say', !!said);
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
@@ -460,7 +460,7 @@ export class UI {
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
       <div class="panel ornate menu-plate"><div class="col">
         ${this.newBuild ? `<button class="btn" data-act="reload">New version, reload</button>` : ''}
-        ${!everything(m) ? `<button class="btn primary" data-act="play">${icon('continue')} ${wonWith(m, LEVELS[0].id) === undefined ? 'Play' : 'The road'}</button>` : ''}
+        ${!everything(m) ? `<button class="btn primary" data-act="play">${icon('continue')} ${wonWith(m, LEVELS[0].id) === undefined ? 'Play' : `The road <small>${roadSoFar(m)}</small>`}</button>` : ''}
         ${g.hasSave() ? `<button class="btn ${everything(m) ? 'primary' : ''}" data-act="continue">${icon('continue')} Continue <small>Wave ${g.savedWorld()?.wave ?? 1}</small></button>` : ''}
         ${!everything(m) ? '' : `<button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>`}
         ${met(m, 'foundry') ? menuLoadoutHTML(g) : ''}
@@ -468,7 +468,7 @@ export class UI {
           <button class="btn small" data-act="asc" data-arg="-1">−</button>
           <span>Ascension <b>${m.asc}</b>${m.asc ? ` · ${esc(ASCENSIONS[m.asc - 1].name)}` : ''} <small>(×${(1 + 0.2 * m.asc).toFixed(1)} essence)</small></span>
           <button class="btn small" data-act="asc" data-arg="1">+</button></div>` : ''}
-        ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
+        ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Ten short battles that show one tool each, all open">${icon('road-ember')} The road <small>${roadSoFar(m)}</small></button>`}
         ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
         <button class="btn" data-act="book">${icon('codex')} Field Guide</button>
@@ -550,7 +550,6 @@ export class UI {
       case 'play': if (wonWith(g.meta, LEVELS[0].id) === undefined) { st.screen = 'game'; this.onStart?.({ level: LEVELS[0].id }); } else { campaign.at = ''; this.from = 'menu'; st.screen = 'campaign'; } break;
       case 'to-map': campaign.at = ''; this.from = 'menu'; st.screen = 'campaign'; this.onMenu?.(); break;
       case 'stop': campaign.at = arg; break;
-      case 'stop-no': break;
       case 'level-go': st.screen = 'game'; this.onStart?.({ level: arg, help: el.dataset.help ? 0.3 : 0 }); break;
       case 'siege-go': if (met(g.meta, 'maps')) { this.from = 'menu'; st.screen = 'maps'; } else { st.screen = 'game'; this.onStart?.({ layout: 0 }); } break;
       case 'open-ask': campaign.sure = !campaign.sure; break;
@@ -583,7 +582,7 @@ export class UI {
       case 'forge-bp': this.openForge({ kind: 'blueprint', index: Number(arg) || 0 }); break;
       case 'core': if (this.state.selected != null) g.socketCore(this.state.selected, arg!); break;
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
-      case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
+      case 'start': this.begin(); break;
       case 'early': g.callEarly(); break;
       case 'edge': { const q = this.edge.at(Number(arg)); if (q) this.onGlide(q.x, q.z); break; }
       case 'torch': g.burnRoad(Number(arg)); break;
@@ -634,7 +633,7 @@ export class UI {
   back() { this.state.screen = this.from; this.from = 'menu'; }
   leave() { if (this.menu) { this.menu = null; this.game.paused = this.wasPaused; } this.state.forge = null; this.state.screen = this.game.level ? 'campaign' : 'menu'; campaign.at = ''; this.onMenu?.(); }
   /** arrow keys on the campaign map; false: not there */
-  campaignKey(k: string): boolean { if (this.state.screen !== 'campaign' || !k.startsWith('arrow')) return false; stepStop(this.game.meta, k === 'arrowright' || k === 'arrowup' ? 1 : -1); this.render(); return true; }
+  campaignKey(k: string): boolean { if (this.state.screen !== 'campaign' || !k.startsWith('arrow')) return false; stepStop(k === 'arrowright' || k === 'arrowup' ? 1 : -1); this.render(); return true; }
   /** a level has just begun: one of them begins in the Forge */
   levelBegun() {
     // nothing of the last battle stays on the screen, and its undo must not pay out in this one
@@ -680,7 +679,7 @@ export class UI {
   /** the card for something that has just opened */
   /** the break in which a "New" card was last read */
   private newsRead: { run: object; wave: number } | null = null;
-  private readNews() { const r = this.game.run; this.newsRead = { run: r, wave: r.wave }; return r.opened.shift(); }
+  private readNews() { const r = this.game.run; if (r.opened[0] !== 'spec') this.newsRead = { run: r, wave: r.wave }; return r.opened.shift(); }
   /** what the card's button would cost now, if that is more gold than there is */
   private newsShort(s: Step): number {
     const g = this.game, u = s.use; if (!u || 'forge' in u) return 0;
@@ -688,9 +687,9 @@ export class UI {
     return cost > g.world.gold ? cost : 0;
   }
   private newsHTML(): string {
-    const g = this.game, id = g.run.opened[0], s = id && STEPS[id];
-    // never over a fight, and one a break: the next waits for the next one
-    if (!s || g.run.phase !== 'build' || this.report.open || this.newsRead?.run === g.run && this.newsRead.wave === g.run.wave) return '';
+    const g = this.game, id = news(g), s = id && STEPS[id];
+    // never over a fight, and one a break: the next waits for the next one. A path to choose is the player's own doing, and comes at once
+    if (!s || g.run.phase !== 'build' || this.report.open || id !== 'spec' && this.newsRead?.run === g.run && this.newsRead.wave === g.run.wave) return '';
     if (holding(this.state)) { // the card never lies over the spot to click, and is done once its tool is in hand
       const st = this.state, held = st.placing === null ? null : g.run.blueprints[st.placing];
       if (s.use && 'power' in s.use ? st.arming === s.use.power : held && s.card && held.delivery === s.card.delivery && held.element === s.card.element) this.readNews();
@@ -732,7 +731,7 @@ export class UI {
   onOutcome: (o: Outcome) => void = () => {};
   towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? towerName({ recipe: b }) : 'Tower'; }
   /** show what came of a key, a press on the bar or a click on the ground (game/hand.ts) */
-  tell(o: Outcome | null): void {
+  tell(o: Outcome | null, ms = 2600): void {
     if (!o) return;
     this.onOutcome(o);
     clearTimeout(this.refusalTimer);
@@ -740,8 +739,19 @@ export class UI {
     if (this.refusal) {
       const n = this.root.querySelector<HTMLElement>(o.power ? `[data-arg="${o.power}"]` : `[data-act="bp"][data-arg="${o.slot}"]`);
       n?.animate?.([0, -5, 5, -3, 3, 0].map((x) => ({ translate: `${x}px 0` })), 260);
-      this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, 2600);
+      this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, ms);
     }
+  }
+
+  private bare: object | null = null;
+  /** Begin wave, by button or Enter. With no tower and the gold for one it asks, once a run */
+  begin(): void {
+    const g = this.game, r = g.run; if (r.phase !== 'build') return;
+    if (this.bare !== r && !g.world.towers.length && r.blueprints.some((b) => g.towerPrice(b) <= g.world.gold)) {
+      this.bare = r; this.tell({ did: 'refused', why: 'No tower stands yet. Press again to begin without one.' }, 5000); return;
+    }
+    this.refusal = null; g.startWave();
+    this.banner(r.plan.boss ? r.plan.label : `Wave ${r.wave}`, r.plan.boss ? 'BOSS' : `${r.plan.total.toLocaleString()} enemies`);
   }
 
   /** Tab, from the battlefield into whatever panel is open; false when the focus is already in the interface */

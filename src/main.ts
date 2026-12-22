@@ -54,7 +54,7 @@ import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
 import { drop, handKey, holding, stepBack, takePower, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
-import { enrol, open } from './game/stages';
+import { enrol, open, firstView } from './game/stages';
 import { AimRenderer } from './render/aim';
 import { MarkerRenderer } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
@@ -258,7 +258,7 @@ export class App {
     this.rig.giveBack();
     this.rig.target.set(0, 0, -2);
     this.rig.wantDist = 62;
-    const look = g.level?.look; if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
+    const look = g.level?.look ?? firstView(g); if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
     if (flags.demo) {
       this.demo(flags.demo);
       const ts = this.game.world.towers;
@@ -482,7 +482,7 @@ export class App {
       else if (k === 'tab') { e.preventDefault(); this.cycleElites(e.shiftKey ? -1 : 1); return; }
       else if (k === ' ') { g.paused = !g.paused; e.preventDefault(); }
       else if (k === 'enter' && this.inspector.open && this.inspector.enter()) { e.preventDefault(); return; } // into the enemy's window; Tab and Enter go on from there
-      else if (k === 'enter') { if (g.run.phase === 'build') { g.startWave(); this.ui.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, `${g.run.plan.total.toLocaleString()} enemies`); } }
+      else if (k === 'enter') this.ui.begin();
       else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
@@ -1042,7 +1042,7 @@ export class App {
       }
     }
     // rising edge (was frenzyT > 14.9: at 3x speed a slow frame eats more than 0.1 s and the banner/hit-stop never fired)
-    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", 'The Foundry erupts — every tower fires much faster for 15 seconds', 'boss'); }
+    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", w.towers.length ? 'The Foundry erupts — every tower fires much faster for 15 seconds' : 'The Foundry erupts and throws them back', 'boss'); }
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') this.bossSeen.clear();
