@@ -109,7 +109,7 @@ export class RibbonPool {
       totalLen += Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
     if (totalLen < 1e-4) return;
-    const base = this.nv;
+    const base = this.nv; let ox = 0, oy = 0, oz = 0;
     for (let i = 0; i < n; i++) {
       const px = pts[i * 3], py = pts[i * 3 + 1], pz = pts[i * 3 + 2];
       const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
@@ -125,7 +125,9 @@ export class RibbonPool {
       let sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx;
       const sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
       const hw = 0.5 * width * (widths ? widths[i] : 1);
-      sx = sx / sl * hw; sy = sy / sl * hw; sz = sz / sl * hw;
+      // where a bolt doubles back its side would flip over, and the strip fold into a blade
+      const over = sx * ox + sy * oy + sz * oz < 0 ? -1 : 1; ox = sx = over * sx / sl; oy = sy = over * sy / sl; oz = sz = over * sz / sl;
+      sx *= hw; sy *= hw; sz *= hw;
       const v = this.nv;
       P[v * 3] = px - sx; P[v * 3 + 1] = py - sy; P[v * 3 + 2] = pz - sz;
       P[v * 3 + 3] = px + sx; P[v * 3 + 4] = py + sy; P[v * 3 + 5] = pz + sz;

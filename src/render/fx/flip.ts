@@ -15,7 +15,7 @@ import { seen } from './view';
 import { FLIPS, type FlipName } from './flips';
 
 type N = any;
-const { Fn, abs, attribute, cameraPosition, clamp, cross, dot, float, floor, fract, length, max, min, mix, mod, normalize, pow, uniformArray, renderGroup, step, sin, cos, uniform, uv, varying, vec2, vec3, vec4 } = TSL as N;
+const { Fn, abs, exp, attribute, cameraPosition, clamp, cross, dot, float, floor, fract, length, max, min, mix, mod, normalize, pow, uniformArray, renderGroup, step, sin, cos, uniform, uv, varying, vec2, vec3, vec4 } = TSL as N;
 const NAMES = Object.keys(FLIPS) as FlipName[], STRIDE = 4, CAPACITY = 192;
 const ART = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/fx/`;
 
@@ -80,7 +80,7 @@ export class FlipPool {
     // the sun as the picture sees it; a mirrored picture swaps left and right
     const sun: N = crowdSun.dir, d0 = vec3(dot(sun, right), dot(sun, up), dot(sun, toCam)), d = vec3(d0.x.mul(ca).add(d0.y.mul(sa)).mul(F.w), d0.y.mul(ca).sub(d0.x.mul(sa)), d0.z);
     const pos = flatV(pow(max(d, 0), vec3(2))), neg = flatV(pow(max(d.negate(), 0), vec3(2)));
-    const smoke = flatV(vec4(C.xyz, C.w.mul(burn))), glow = flatV(vec4(G.xyz, G.w.mul(burn)));
+    const smoke = flatV(vec4(C.xyz, C.w.mul(burn))), glow = flatV(vec4(G.xyz, G.w.mul(burn).mul(mix(exp(age.max(0).mul(-7)).mul(1.6).add(1), 1, on)))); // a blast begins white-hot
     const [A, B, M] = flipPics;
     mat.fragmentNode = Fn(() => {
       const q = c.xy.div(c.z).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
@@ -96,7 +96,7 @@ export class FlipPool {
       // from a deep glow in the folds over the element's own colour to a pale heart
       const h2 = heat.mul(heat), heart = pow(glow.xyz, vec3(0.56)), fire = mix(glow.xyz.mul(glow.xyz.add(0.12)), glow.xyz, clamp(heat.mul(2), 0, 1)).mul(heat).mul(1.5).add(heart.mul(h2.mul(1.9)));
       const o = min(cover.mul(smoke.w), 1).mul(edge);
-      return vec4(body.mul(o).add(capHDR(fire.mul(edge), 2.4).mul(addGain)), o);
+      return vec4(body.mul(o).add(capHDR(fire.mul(edge), 4).mul(max(addGain, 0.8))), o);
     })();
     return mat;
   }
@@ -143,6 +143,15 @@ export class FlipPool {
     T[o] = f.cols; T[o + 1] = speed < 0 ? -f.frames : f.frames; T[o + 2] = f.loop ? -f.life / speed : f.power; T[o + 3] = NAMES.indexOf(name) + f.ground;
     this.dirty = true;
     return true;
+  }
+  /** many blasts on one spot become fewer, larger ones: true when a piece of this kind, just begun nearby, has grown instead */
+  swell(name: FlipName, x: number, z: number, near: number): boolean {
+    const [P, S, , , , T] = this.arrays;
+    for (let i = 0; i < this.high; i++) { const o = i * 4;
+      if (Math.floor(T[o + 3]) !== NAMES.indexOf(name) || this.now - P[o + 3] > 0.25 || this.free(i) || Math.hypot(P[o] - x, P[o + 2] - z) > S[o] * near) continue;
+      if (S[o] < FLIPS[name].view * 6.5) { S[o] *= 1.12; this.dirty = true; } return true;
+    }
+    return false;
   }
   /** places in use */
   get count(): number { return this.high; }

@@ -28,6 +28,7 @@ interface Arc {
 export class LightningSystem {
   private arcs: Arc[] = [];
   private cursor = 0;
+  private soft = new Float32Array(MAXP * 3);
   private off = new Float32Array(MAXP * 2);
   budget = 1;
 
@@ -132,7 +133,10 @@ export class LightningSystem {
       const I = a.gain * fade * 1.3;
       const c = a.col, e = a.edge;
       // glow halo in edge colour, then body
-      this.ribbons.strip(a.main, a.nMain, a.width * this.widthMul * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT, a.wMain);
+      // (the wide halo follows a rounded path: round every kink it would lie over itself in bright blades)
+      const S = this.soft, m = a.main, q = a.nMain > 16 ? 4 : 2, w = q >> 1; let k = 0;
+      for (let i = 0; i < a.nMain; i += q) { for (let c = 0; c < 3; c++) { let v = 0, d = 0; for (let j = Math.max(0, i - w); j <= Math.min(a.nMain - 1, i + w); j++) { v += m[j * 3 + c]; d++; } S[k * 3 + c] = i === 0 || i >= a.nMain - 1 ? m[i * 3 + c] : v / d; } k++; }
+      this.ribbons.strip(S, k, a.width * this.widthMul * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT);
       this.ribbons.strip(a.main, a.nMain, a.width * this.widthMul * 0.9, c[0], c[1], c[2], I, RIB.BOLT, a.wMain);
       for (let b = 0; b < a.brCount; b++) {
         this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
@@ -140,8 +144,8 @@ export class LightningSystem {
       }
       // thin arcs end in a point, only a thick one in a glare; it sits a little up, or the ground would cut it straight across
       const g = a.width * this.widthMul, s1 = g * (a.width > 0.8 ? 3 : 1.5), s0 = g * (a.width > 0.8 ? 2.5 : 1.2);
-      this.sprites.add(a.x1, a.y1 + s1 * 0.3, a.z1, s1, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * 1.1, SPR.GLOW, 0, 1, a.gain);
-      this.sprites.add(a.x0, a.y0 + s0 * 0.3, a.z0, s0, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * 0.7, SPR.GLOW);
+      this.sprites.add(a.x1, a.y1 + s1 * 0.3, a.z1, s1, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * 0.8, SPR.GLOW, 0, 1, a.gain);
+      if (a.y0 - a.y1 < 25) this.sprites.add(a.x0, a.y0 + s0 * 0.3, a.z0, s0, (c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2, I * (a.width > 0.8 ? 0.4 : 0.2), SPR.GLOW); // many arcs leave from one spot: their glows add up
     }
   }
 }

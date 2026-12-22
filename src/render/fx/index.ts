@@ -69,6 +69,7 @@ const WHITE: RGB = [1, 1, 1];
 const BLOOD = hex(0x6a0c0c);
 const BONE = hex(0xd8ccb0);
 const DIRT = hex(0x4a3e32);
+const WHITEHOT: RGB = [1, 0.72, 0.36];
 const DUST = hex(0x8a7a66), NONE: RGB = [0, 0, 0];
 const ICE: RGB = [0.3, 0.55, 0.8];
 const SOOT = hex(0x2a2524);
@@ -428,13 +429,13 @@ export class FxRenderer {
   }
 
   // ------------------------------------------------------------------ timed primitives
-  private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0) {
+  private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0, wait = 0) {
     if (this.bossN && this.bossNear(x, z)) { s0 *= 0.5; s1 *= 0.5; int = Math.min(int, 1.2); }
     // over a packed lane a flash stays the size of a couple of foes: it marks the hit without wiping out the crowd
     const pk = crowd.thin(x, z);
     if (pk > 0) { const cap = 9 - 6.5 * pk; if (s0 > cap) s0 = cap; if (s1 > cap) s1 = cap; int *= 1 - 0.4 * pk; life *= 1 - 0.35 * pk; }
     const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
-    f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = 0; f.shape = shape; f.param = param;
+    f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = -wait; f.shape = shape; f.param = param;
   }
 
   private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28) {
@@ -472,6 +473,7 @@ export class FxRenderer {
       if (!f.active) continue;
       f.age += dt;
       if (f.age >= f.life) { f.active = false; continue; }
+      if (f.age < 0) continue; // it waits for its moment
       const k = f.age / f.life;
       const e = 1 - Math.pow(1 - k, 3);
       const s = f.s0 + (f.s1 - f.s0) * e;
@@ -863,11 +865,15 @@ export class FxRenderer {
   /** Explosion; `force` skips the on-screen load governor (Cataclysm casts, meteors, overheat). */
   explode(x: number, y: number, z: number, el: ElementId, radius: number, force = false) {
     const R0 = Math.max(0.8, radius);
-    const g = force ? 1 : this.admit(x, y, z, R0 * 1.6, 0.45 + Math.min(0.4, R0 * 0.04));
+    let g = force ? 1 : this.admit(x, y, z, R0 * 1.6, 0.45 + Math.min(0.4, R0 * 0.04));
+    // a recorded blast brings its own dark smoke and cannot wash the picture out: it keeps most of its strength in a crowd of them,
+    // until there are many; then those that go off side by side at once join into fewer, larger ones
+    const kind = el === 'fire' ? 'blast' : el === 'frost' || el === 'poison' || el === 'gravity' ? 'dust' : null;
+    if (kind && this.flip.ready && R0 > 1.6 && this.level === 0) { if (!force && this.flip.count > 5 && this.flip.swell(kind, x, z, this.flip.count > 9 ? 0.75 : 0.42)) { this.burst(this.add, x, y + 0.3, z, 6, 6, 14, 0.8, 0.3, 0.6, 0.14, 0.04, 9, 1.5, LOOK[el].body, 1, ADD.STREAK, 0.04); return; } else if (this.flip.count < 8) g = Math.max(g, el === 'fire' ? 0.7 : 0.5); }
     if (g <= 0.15) {
       // token: no additive light at all, just the ground mark and a puff so the hit still registers
       this.decal(true, x, y + 0.06, z, R0 * 0.9, el === 'frost' ? RIME : C1, 0.7, 3, el === 'frost' ? DDARK.RIME : DDARK.SCORCH);
-      if (el === 'fire' && this.flip.ready && this.flip.count < 36) this.flip.add('blast', x, y, z, R0 * 0.5, REEK, 0.55, LOOK.fire.body, 0.55, 2, 0, (rnd() - 0.5) * 0.4); // small and gone in a second
+      if (el === 'fire' && this.flip.ready && this.flip.count < 12) this.flip.add('blast', x, y, z, R0 * 0.5, REEK, 0.55, LOOK.fire.body, 0.55, 2, 0, (rnd() - 0.5) * 0.4); // small and gone in a second
       else if (rnd() < 0.5) this.smoke(x, y + 0.4, z, 1, R0 * 0.5, SOOT, 0.35, 0.8, 1.0);
       return;
     }
@@ -884,13 +890,14 @@ export class FxRenderer {
     // universal: hot flash, shockwave ring, sparks
     // bright core is brief (<0.15 s); smoke + dark debris carry the rest so the ground stays readable
     const ball = el === 'fire' && this.flip.ready; // a simulated fireball brings its own heart and smoke
-    const rec = this.flip.ready, room = this.flip.count < 28; // recorded pieces to spare: the second and third act of a blast
-    if (ball) { this.flash(x, y + R * 0.3, z, R * 0.8, R * 1.7, L.body, 0.8, 0.09, SPR.GLOW); if (!onBoss && rnd() < 0.15) this.flash(x, y + R * 0.35, z, R * 0.9, R * 1.3, L.core, 1.6, 0.08, SPR.GLOW); }
+    const rec = this.flip.ready, room = this.flip.count < 6; // recorded pieces to spare: the second and third act of a blast
+    if (ball) this.flash(x, y + R * 0.35, z, R * 1.4, R * 2.1, WHITEHOT, onBoss ? 0.7 : rnd() < 0.15 ? 3 : 2, 0.17, SPR.GLOW); // nothing else on the screen is as bright, for a moment
+    else if (rec) { if (!onBoss) this.flash(x, y + R * 0.3, z, R, R * 1.6, L.core, 1, 0.1, SPR.GLOW); }
     else if (!onBoss) { // centred on a boss: no bright core, smoke + debris only
       this.flash(x, y + R * 0.3, z, R * 0.5, R * 1.7, L.body, 1.0, 0.13, SPR.STAR, 8);
       this.flash(x, y + R * 0.3, z, R * 0.6, R * 1.1, L.body, 0.9, 0.07, SPR.GLOW);
     }
-    this.decal(false, x, gy + 0.02, z, R * (rec ? 1.1 : 1.4), el === 'lightning' ? L.edge : L.body, this.flip.ready ? 0.4 : 0.75, 0.32 + big * 0.05, DGLOW.SHOCK, true);
+    if (!rec) this.decal(false, x, gy + 0.02, z, R * 1.4, L.body, 0.75, 0.32 + big * 0.05, DGLOW.SHOCK, true);
     if (!rec && R > 2.5 && g > 0.6) this.wall(x, y, z, R * 0.3, R * 1.2, R * 0.5, L.body, 0.45, 0.3, WALL.SHOCK);
     if (el !== 'gravity' && g > 0.7 && this.screenLoad < LOAD_SOFT) this.light(x, y + R * 0.6 + 1, z, L.body, 70 * R * R, R * 3.5, 9);
     if (el !== 'fire' && el !== 'frost') this.burst(this.alpha, x, y + 0.3, z, 3 + R, R * 1.5, R * 4, 1.0, 0.6, 1.1, 0.18, 0.12, 20, 0.6, SOOT, 1, ALPHA.CHUNK, 0, y);
@@ -901,8 +908,8 @@ export class FxRenderer {
         // the fireball folds into dark smoke and drifts off (fx/flip.ts); until its pictures are in: licks of flame and puffs
         const pk = crowd.thin(x, z), ig = Math.min(1, this.iMul);
         if (ball) {
-          if (R > 3 && room && !onBoss) this.flip.add('blast', x + (rnd() - 0.5) * R * 0.3, y + R * 0.7, z, R * Math.min(0.85, 0.25 + R * 0.08), REEK, 0.85, L.body, 1.1 + 0.3 * ig, 0.85 + rnd() * 0.15, 0.07, (rnd() - 0.5) * 0.3); // a strong one climbs: a second ball rolls up out of the first
-          this.flip.add('blast', x, y, z, R * (0.94 + rnd() * 0.16), REEK, (0.95 - 0.15 * pk) * (onBoss ? 0.5 : 1), L.body, (0.75 + 0.5 * ig) * (onBoss ? 0.6 : 1), 0.95 + 0.25 * pk + rnd() * 0.25, 0, (rnd() - 0.5) * 0.3);
+          if (R > 3 && room && !onBoss) this.flip.add('blast', x + (rnd() - 0.5) * R * 0.3, y + R * 0.7, z, R * Math.min(0.6, 0.2 + R * 0.06), REEK, 0.85, L.body, 1.5 + 0.3 * ig, 1.35 + rnd() * 0.15, 0.07, (rnd() - 0.5) * 0.3); // a strong one climbs: a second ball rolls up out of the first
+          this.flip.add('blast', x, y, z, R * (0.86 + rnd() * 0.12), REEK, (0.95 - 0.15 * pk) * (onBoss ? 0.5 : 1), L.body, (1.05 + 0.45 * ig) * (onBoss ? 0.5 : 1), 1.3 + 0.2 * pk + rnd() * 0.25, 0, (rnd() - 0.5) * 0.3);
         }
         else for (let i = 0; i < Math.round((5 + R * 2.5) * this.m); i++) {
           // licking tongues: mostly upward, spread over the blast footprint
@@ -915,36 +922,43 @@ export class FxRenderer {
         this.burst(this.add, x, y + 0.3, z, nS * 0.12, R * 4, R * 8, 0.5, 0.2, 0.4, 0.12, 0.04, 12, 2.5, L.accent, 0.8, ADD.STREAK, 0.04);
         if (!ball) this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
-        this.decal(true, x, gy, z, R * 1.1, C1, 0.5, 3, DDARK.SCORCH);
-        this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * 0.9, 0.7, 1.6);
+        this.decal(true, x, gy, z, R * (rec ? 0.9 : 1.1), C1, 0.5, 3, DDARK.SCORCH);
+        this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * (rec ? 0.75 : 0.9), 0.7, 1.6);
         break;
       }
       case 'frost': {
-        this.fields.erupt(x, y, z, R, Math.round((7 + R * 2.2) * Math.max(0.5, this.m) * (1 - 0.35 * crowd.thin(x, z))), this.time, this.gy);
-        // tall spears among them, a white burst, and cold smoke too heavy to rise
-        this.fields.erupt(x, y, z, R * 1.75, Math.round(3 + g * 2), this.time, this.gy, 0.75);
-        const mist = this.dust(x, y, z, R * 0.9, FROSTFOG, 0.95, 1.15);
-        if (mist && !onBoss) this.flip.add('blast', x, y, z, R * 0.72, FROSTFOG, 0.4, L.body, 1, 2, 0, (rnd() - 0.5) * 0.3);
+        // a star of long spears that shoots out of the ground: every second one long, all leaning away, one upright in the middle
+        if (rec) {
+          const n = Math.round((7 + Math.min(6, R)) * Math.max(0.6, this.m)), a0 = rnd() * 6.283;
+          for (let i = 0; i <= n; i++) {
+            const mid = i === n, a = a0 + (i + (rnd() - 0.5) * 0.5) / n * 6.283, q = mid ? 0 : R * 0.14, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, h = this.gy ? this.gy(px, pz) : y;
+            this.fields.spear(px, Math.abs(h - y) < 2.5 ? h : y, pz, R * (mid ? 1.05 : i % 2 ? 0.72 : 1.15) * (0.85 + rnd() * 0.3), mid ? 0.5 : 0.36, mid ? 0.1 : 0.85 + rnd() * 0.35, a, this.time + rnd() * 0.05, 0.75 + rnd() * 0.4);
+          }
+          this.fields.erupt(x, y, z, R * 0.8, Math.round(4 + R), this.time, this.gy);
+        } else this.fields.erupt(x, y, z, R, Math.round((7 + R * 2.2) * Math.max(0.5, this.m)), this.time, this.gy);
+        const mist = this.dust(x, y, z, R * 0.76, FROSTFOG, 0.8, 1.35);
+        if (mist && !onBoss) this.flash(x, y + R * 0.3, z, R * 2.2, R * 1.2, L.core, 1.6, 0.22, SPR.STAR, 6);
         this.burst(this.alpha, x, y + 0.3, z, nS * (mist ? 0.7 : 1), R * 2, R * 6, 1.2, 0.7, 1.4, 0.42, 0.26, 20, 0.8, ICE, 1.15, ALPHA.CHUNK, 0, y);
         this.burst(this.add, x, y + 0.3, z, nS, R * 3, R * 7, 0.4, 0.3, 0.6, 0.3, 0.03, 4, 3, L.core, 1.0, ADD.STAR);
         if (!mist) for (let i = 0; i < Math.round(6 * this.m); i++) {
           const a = rnd() * 6.283, r = R * (0.3 + rnd() * 0.6);
           this.alpha.emit(x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r, Math.cos(a) * R * 0.5, 0.3, Math.sin(a) * R * 0.5, 2.0, R * 0.6, R * 1.2, 0, 1, 0.18, 0.32, 0.48, 0.25, ALPHA.MIST);
         }
-        this.fields.patches.stamp(GROUND.ICE, x, gy, z, R * 1.1, 0.8, 3.5);
+        this.fields.patches.stamp(GROUND.ICE, x, gy, z, R * (rec ? 0.95 : 1.1), 0.8, 3.5);
         break;
       }
       case 'lightning': {
         if (rec) { // it strikes from the sky, then runs out over the ground and forks
-          const lean = (rnd() - 0.5) * 9, hi = 13 + R * 1.5;
-          for (let i = 0; i < 3; i++) this.lightning.spawn(x + lean + i * 0.3, y + hi, z - 3 + rnd() * 2, x, y + 0.2, z, L.body, L.edge, i > 1 ? 0.6 : 1.15, 0.22 + rnd() * 0.12);
+          const lean = (rnd() - 0.5) * 12, hi = 34; // from beyond the upper edge of the picture
+          for (let i = 0; i < 3; i++) this.lightning.spawn(x + lean + i * 0.3, y + hi, z - 3 + rnd() * 2, x, y + 0.2, z, L.body, L.edge, i > 1 ? 0.6 : 1.1, 0.24 + rnd() * 0.12);
           const arms = Math.round((4 + R * 0.8) * Math.max(0.6, this.m)), a0 = rnd() * 6.283;
           for (let i = 0; i < arms; i++) {
             const a = a0 + (i + rnd() * 0.6) * 6.283 / arms, r = R * (0.5 + rnd() * 0.25), mx = x + Math.cos(a) * r, mz = z + Math.sin(a) * r;
-            this.lightning.spawn(x, y + 0.3, z, mx, y + 0.25, mz, L.body, L.edge, 0.75, 0.3 + rnd() * 0.15);
-            for (let k = -1; k < 2; k += 2) { const b = a + k * (0.35 + rnd() * 0.4), q = R * (0.4 + rnd() * 0.35); this.lightning.spawn(mx, y + 0.25, mz, mx + Math.cos(b) * q, y + 0.15, mz + Math.sin(b) * q, L.body, L.edge, 0.4, 0.35 + rnd() * 0.2); }
+            this.lightning.spawn(x, y + 0.3, z, mx, y + 0.25, mz, L.body, L.edge, 0.85, 0.32 + rnd() * 0.15);
+            for (let k = -1; k < 2; k += 2) { const b = a + k * (0.35 + rnd() * 0.4), q = R * (0.4 + rnd() * 0.35); this.lightning.spawn(mx, y + 0.25, mz, mx + Math.cos(b) * q, y + 0.15, mz + Math.sin(b) * q, L.body, L.edge, 0.55, 0.36 + rnd() * 0.2); }
           }
-          if (!onBoss) this.flip.add('blast', x, y, z, R * 0.5, REEK, 0.7, L.edge, 1.1, 1.35, 0, (rnd() - 0.5) * 0.3); // the air it burst, violet for a moment, then smoke
+          if (!onBoss) { this.flash(x, y + 0.4, z, R * 0.8, R * 1.5, L.edge, 0.9, 0.22, SPR.GLOW); this.flash(x, y + 0.6, z, R * 1.2, R * 0.7, L.edge, 1.1, 0.16, SPR.STAR, 7); }
+          this.smoke(x, y + 0.2, z, 3, R * 0.22, SOOT, 0.5, 0.8, 1.2); // it leaves a wisp, no cloud
         }
         const arcs = rec ? 0 : Math.round((3 + R * 1.2) * this.m);
         for (let i = 0; i < arcs; i++) {
@@ -953,8 +967,8 @@ export class FxRenderer {
         }
         this.burst(this.add, x, y + 0.5, z, nS * 1.4, R * 4, R * 10, 0.6, 0.2, 0.5, 0.16, 0.03, 14, 2.6, L.core, 1.3, ADD.STREAK, 0.035);
         this.flash(x, y + R * 0.4, z, R * 2, R * 3, L.edge, 0.7, 0.07, SPR.GLOW);
-        this.fields.patches.stamp(GROUND.STATIC, x, gy, z, R * 1.1, 0.8, 0.9);
-        this.decal(true, x, gy - 0.01, z, R * 0.8, C2, 0.5, 3, DDARK.SCORCH);
+        this.fields.patches.stamp(GROUND.STATIC, x, gy, z, R * (rec ? 0.9 : 1.1), 0.8, 0.9);
+        this.decal(true, x, gy - 0.01, z, R * (rec ? 0.62 : 0.8), C2, 0.5, rec ? 1.8 : 3, DDARK.SCORCH);
         break;
       }
       case 'gravity': {
@@ -967,31 +981,35 @@ export class FxRenderer {
         }
         if (rec) { // the dust of a blast run backwards: drawn in from all sides; stones follow it in and up; then all of it flies apart
           const T = 0.45;
-          this.flip.add('dust', x, y, z, R * 1.05, VOID, 1, NONE, 0, -FLIPS.dust.life / T, 0, (rnd() - 0.5) * 0.3);
+          this.flip.add('dust', x, y, z, R * 0.78, VOID, 1, NONE, 0, -FLIPS.dust.life / T, 0, (rnd() - 0.5) * 0.3);
           for (let i = 0; i < Math.round((8 + R * 3) * this.m); i++) {
             const a = rnd() * 6.283, q = R * (0.7 + rnd() * 0.6), wait = rnd() * 0.12, v = q / (T - wait), h = (R * 0.55) / (T - wait);
             this.alpha.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, -Math.cos(a) * v, h * 0.4, -Math.sin(a) * v, T - wait, 0.28 + rnd() * 0.25, 0.12, -h * 2.4, 0.01, C6[0], C6[1], C6[2], 1, ALPHA.CHUNK, 0, y, wait);
           }
-          if (!onBoss) this.flip.add('blast', x, y + R * 0.12, z, R * 0.76, VOID, 0.75, L.edge, 1.3, 1.8, T - 0.02, (rnd() - 0.5) * 0.3);
-          if (room && g > 0.7) this.flip.add('dust', x, y, z, R * 0.8, VOID, 0.8, NONE, 0, 1.9, T);
+          // the hole: nothing comes out of it but its ring, until it shuts and lets go
+          for (let i = 0; i < 2; i++) this.alpha.emit(x, y + R * 0.4, z, 0, 0, 0, T + 0.03, R * 0.9, R * 0.6, 0, 0.01, 0.004, 0.001, 0.008, 1, ALPHA.SMOKE);
+          if (!onBoss) this.flash(x, y + R * 0.4, z, R * 0.5, R * 1.8, L.edge, 1.8, 0.18, SPR.GLOW, 0, T);
+          this.flash(x, y + R * 0.4, z, R * 0.8, R * 2.4, L.edge, 1.8, 0.2, SPR.RING, 0, T);
           for (let i = 0; i < Math.round(nS * 0.8 * this.m); i++) {
             const a = rnd() * 6.283, v = R * (2 + rnd() * 5), w = R * (0.6 + rnd() * 2);
             if (i % 2) this.alpha.emit(x, y + R * 0.5, z, Math.cos(a) * v, w, Math.sin(a) * v, 0.8 + rnd() * 0.5, 0.26, 0.16, 20, 0.7, C6[0], C6[1], C6[2], 1, ALPHA.CHUNK, 0, y, T);
             else this.add.emit(x, y + R * 0.5, z, Math.cos(a) * v * 1.6, w, Math.sin(a) * v * 1.6, 0.35 + rnd() * 0.2, 0.16, 0.04, 6, 2.5, L.edge[0], L.edge[1], L.edge[2], 1.4 * this.iMul, ADD.STREAK, 0.04, -1e4, T);
           }
         }
-        this.flash(x, y + R * 0.4, z, R * (rec ? 2.6 : 2.2), R * (rec ? 0.35 : 0.6), L.edge, 1.4, rec ? 0.45 : 0.3, SPR.LENS);
+        this.flash(x, y + R * 0.4, z, R * 2.2, R * (rec ? 1.05 : 0.6), L.edge, rec ? 2.4 : 1.4, rec ? 0.47 : 0.3, SPR.LENS);
         if (!rec) this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 1.5, R * 4, 1.4, 0.8, 1.4, 0.2, 0.12, 18, 0.6, C6, 1, ALPHA.CHUNK, 0, y);
-        this.fields.patches.stamp(GROUND.GRAVITY, x, gy, z, R * 1.1, 0.8, 2.5);
-        this.decal(false, x, gy, z, R * 1.0, L.body, rec ? 0.7 : 1.2, rec ? 0.7 : 1.4, DGLOW.VORTEX);
+        this.fields.patches.stamp(GROUND.GRAVITY, x, gy, z, R * (rec ? 0.72 : 1.1), 0.8, 2.5);
+        this.decal(false, x, gy, z, R * (rec ? 0.7 : 1), L.body, rec ? 0.5 : 1.2, rec ? 0.6 : 1.4, DGLOW.VORTEX);
         break;
       }
       case 'poison': {
         this.burst(this.alpha, x, y + 0.5, z, nS * 1.3, R * 1.5, R * 4.5, 1.6, 0.7, 1.3, 0.38, 0.24, 14, 0.8, C17, 0.95, ALPHA.DROP, 0.05, y);
         // a cloud that swells slowly and hangs, where fire bursts
         if (rec) {
-          this.flip.add('blast', x, y - R * 0.12, z, R * 0.8, BILE, (onBoss ? 0.4 : 0.66) - 0.15 * crowd.thin(x, z), L.body, 0.32, 0.95 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3);
-          if (room && g > 0.5) for (let i = 1; i < 3; i++) { const a = rnd() * 6.283; this.flip.add('blast', x + Math.cos(a) * R * 0.55, y, z + Math.sin(a) * R * 0.55, R * (0.3 + rnd() * 0.12), BILE, 0.7, L.body, 0.6, 1.5, i * 0.22, (rnd() - 0.5) * 0.3); } // it goes on boiling: smaller bubbles burst round it
+          // a splash, not a cloud: a low wave runs out and a crown of heavy drops stands up over it
+          this.flip.add('dust', x, y, z, R * 0.92, BILE, onBoss ? 0.5 : 0.95, L.body, 0.5, 1.4 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3);
+          const n = Math.round((10 + R * 2.5) * Math.max(0.5, this.m));
+          for (let i = 0; i < n; i++) { const a = (i + rnd() * 0.5) / n * 6.283, v = R * (0.9 + rnd() * 0.7), late = i % 3 === 0 ? 0.18 + rnd() * 0.2 : 0; this.alpha.emit(x + Math.cos(a) * R * 0.2, y + 0.2, z + Math.sin(a) * R * 0.2, Math.cos(a) * v, 6 + rnd() * 5 + R * 0.4, Math.sin(a) * v, 0.9 + rnd() * 0.3, 0.45 + rnd() * 0.5, 0.4, 18, 0.2, 0.1, 0.38, 0.02, 1, ALPHA.DROP, 0.02, y, late); }
         }
         else for (let i = 0; i < Math.round((4 + R) * this.m); i++) {
           const a = rnd() * 6.283, r = R * rnd() * 0.7;
@@ -999,38 +1017,39 @@ export class FxRenderer {
         }
         this.burst(this.add, x, y + 0.3, z, nS * 0.5, R, R * 3, 1, 0.5, 1, 0.3, 0.4, 3, 1, L.core, 0.7, ADD.GLOW);
         const rb = this.bossN && this.bossDim(x, z, R) < 0.99 ? 0.55 : 1;
-        this.fields.patches.stamp(GROUND.VENOM, x, gy, z, R * rb, 0.7, 3.5);
-        this.decal(true, x, gy - 0.01, z, R * 0.9 * rb, C7, 0.35, 4, DDARK.SPLAT);
+        this.fields.patches.stamp(GROUND.VENOM, x, gy, z, R * rb * (rec ? 0.9 : 1), 0.7, 3.5);
+        if (!rec) this.decal(true, x, gy - 0.01, z, R * 0.9 * rb, C7, 0.35, 4, DDARK.SPLAT);
         break;
       }
       case 'arcane': {
-        this.dust(x, y, z, R * 0.75, HUM, 0.5, 1.5);
         if (rec) { // the circle lets go of its light: it winds up from the rim to a point above, and bursts there
           const T = 0.4, turn = rnd() < 0.5 ? 1 : -1, top = y + R * 0.9;
           for (let i = 0; i < Math.round((18 + R * 7) * Math.max(0.5, this.m)); i++) {
             const a = rnd() * 6.283, wait = rnd() * 0.16, t = T - wait * 0.4, C = i % 3 ? L.body : [0.35, 0.85, 1], q = R * (0.8 + rnd() * 0.25), v = q / t;
             this.add.emit(x + Math.cos(a) * q, y + 0.2, z + Math.sin(a) * q, (-Math.cos(a) - Math.sin(a) * 0.5 * turn) * v, (top - y) / t, (-Math.sin(a) + Math.cos(a) * 0.5 * turn) * v, t, 0.45, 0.2, 0, 0.01, C[0], C[1], C[2], 1.5 * this.iMul, i % 2 ? ADD.STREAK : ADD.STAR, i % 2 ? 0.12 : 0, -1e4, wait);
           }
-          if (!onBoss) this.flip.add('blast', x, top - R * 0.35, z, R * 0.62, HUM, 0.35, L.body, 1.3, 1.8, T - 0.05, (rnd() - 0.5) * 0.3);
+          if (!onBoss) { const ray = rnd() * 6.283; this.flash(x, top, z, R * 1.2, R * 3.6, L.body, 2, 0.32, SPR.STAR, 6, T); this.flash(x, top, z, R * 1.4, R * 0.5, L.core, 1.8, 0.25, SPR.GLOW, ray, T); }
           for (let i = 0; i < Math.round(nS * 0.7 * this.m); i++) { const a = rnd() * 6.283, v = R * (2 + rnd() * 4); this.add.emit(x, top, z, Math.cos(a) * v, (rnd() - 0.2) * R * 2.5, Math.sin(a) * v, 0.5 + rnd() * 0.4, 0.42, 0.06, 4, 2.2, i % 3 ? L.accent[0] : 0.35, i % 3 ? L.accent[1] : 0.85, i % 3 ? L.accent[2] : 1, 1.2 * this.iMul, ADD.STAR, 0, -1e4, T); }
         }
         this.burst(this.add, x, y + 0.5, z, nS, R * 2, R * 6, 0.6, 0.4, 0.9, 0.35, 0.05, 3, 2.5, L.body, 1.1, ADD.STAR);
         this.burst(this.add, x, y + 0.5, z, nS * 0.7, R * 3, R * 7, 0.4, 0.3, 0.7, 0.14, 0.03, 4, 2.5, L.accent, 1.1, ADD.STREAK, 0.04);
         this.burst(this.add, x, y + 0.5, z, nS * 0.4, R * 2, R * 5, 0.6, 0.3, 0.7, 0.3, 0.05, 3, 2.5, [0.4, 0.9, 1], 1.0, ADD.STAR);
-        this.decal(false, x, gy, z, R * 1.1, L.body, 1.0, 1.2, DGLOW.RUNE);
+        this.decal(false, x, gy, z, R * 1.15, L.body, rec ? 1.7 : 1.0, rec ? 1 : 1.2, DGLOW.RUNE);
         break;
       }
       case 'gold': {
         if (rec) { // a fountain: coins thrown high, turning over, glinting where the light meets them
           for (let i = 0; i < Math.round((12 + R * 7) * Math.max(0.5, this.m)); i++) {
             const a = rnd() * 6.283, v = R * (0.3 + rnd() * 1.1), w = 9 + rnd() * 7 + R * 0.6, wait = rnd() * 0.2, ox = Math.cos(a) * v, oz = Math.sin(a) * v;
-            this.alpha.emit(x, y + 0.4, z, ox, w, oz, 1.15 + rnd() * 0.35, 0.5 + rnd() * 0.15, 0.5, 22, 0.15, 0.85, 0.43, 0.05, 1, ALPHA.COIN, 0, y + 0.1, wait);
+            this.alpha.emit(x, y + 0.4, z, ox, w, oz, 1.15 + rnd() * 0.35, 0.7 + rnd() * 0.2, 0.7, 22, 0.15, 0.85, 0.43, 0.05, 1, ALPHA.COIN, 0, y + 0.1, wait);
             if (i % 3 === 0) { const t = 0.25 + rnd() * 0.5; this.add.emit(x + ox * t, y + 0.4 + w * t - 11 * t * t, z + oz * t, ox, w - 22 * t, oz, 0.22, 0.2, 1.1, 22, 0.1, 1, 0.85, 0.5, 1.5 * this.iMul, ADD.STAR, 0, -1e4, wait + t); }
           }
-          if (!onBoss) this.flip.add('blast', x, y, z, R * 0.72, GILT, 0.14, L.body, 1.0, 1.7, 0, (rnd() - 0.5) * 0.3);
+          // the jet it rides on: narrow, tall, and falling back in on itself
+          for (let i = 0; i < Math.round((10 + R * 5) * Math.max(0.5, this.m)); i++) { const a = rnd() * 6.283, v = R * rnd() * 0.45; this.add.emit(x, y + 0.3, z, Math.cos(a) * v, 12 + rnd() * 10 + R * 0.6, Math.sin(a) * v, 0.6 + rnd() * 0.5, 0.34, 0.14, 24, 0.2, L.body[0], L.body[1], L.body[2], 1.5 * this.iMul, ADD.STREAK, 0.09, y, rnd() * 0.3); }
+          if (!onBoss) this.flash(x, y + 1, z, R * 1.2, R * 2, L.body, 1.6, 0.3, SPR.GLOW);
         } else this.gold(x, y, z, 6 + R * 3, true);
         this.burst(this.add, x, y + 0.5, z, nS, R * 2, R * 6, 0.8, 0.4, 0.9, 0.3, 0.05, 6, 2, L.accent, 1.1, ADD.STAR);
-        const rays = this.dust(x, y, z, R * 0.8, GILT, 0.2, 1.4);
+        const rays = this.dust(x, y, z, R * 0.6, GILT, 0.25, 1.7);
         this.decal(false, x, gy, z, R * (rays ? 0.7 : 1.1), L.body, rays ? 0.5 : 1.2, 1.6, DGLOW.SPARKLE);
         break;
       }

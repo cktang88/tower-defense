@@ -4,10 +4,11 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
-  cross, sin, cos, length, abs, pow, atan, renderGroup, floor } from 'three/tsl';
+  cross, sin, cos, length, abs, pow, atan, renderGroup, floor, min } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { flameColour, flameHeat, flipOn } from './flame';
+import { landHeight } from './land';
 import { ss, capHDR, addGain, rim, hem, pane, PAD } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
@@ -49,7 +50,10 @@ export class SpritePool {
     const rot = sC.y.mul(isFlame.select(float(0), float(1)));
     const ca = cos(rot), sa = sin(rot);
     const rx = c0.x.mul(ca).sub(yOff.mul(sa)), ry = c0.x.mul(sa).add(yOff.mul(ca));
-    mat.positionNode = centre.add(toCam.mul(0.3)).add(right.mul(rx.mul(sA.w))).add(up.mul(ry.mul(sA.w).mul(sC.z)));
+    // a glow that reaches below the ground would end in a straight line: it comes nearer until it is clear of it, and shrinks by as much, so it looks the same
+    const low = centre.y.sub(sA.w.mul(0.5).mul(sC.z).mul(upS.y)), sunk = isFlame.select(float(0), max(landHeight(centre.x, centre.z).add(0.05).sub(low), 0));
+    const near = min(sunk.div(max(toCam.y, 0.2)), sA.w).add(0.3), size = sA.w.mul(float(1).sub(near.sub(0.3).div(max(length(cameraPosition.sub(centre)), 1))));
+    mat.positionNode = centre.add(toCam.mul(near)).add(right.mul(rx.mul(size))).add(up.mul(ry.mul(size).mul(sC.z)));
     const t = this.uTime;
     mat.fragmentNode = Fn(() => {
       const c = uv().sub(0.5).toVar();

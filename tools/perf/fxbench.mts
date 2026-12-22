@@ -2,6 +2,7 @@
 //   [N=8 EL=fire R=4.2 LIFE=2 OLD=1 W=480 H=270] node --import tsx tools/perf/fxbench.mts [zooms=62,120,200] [events.json]
 // Per zoom, averaged over the life of the effect: layers = how often each pixel of the screen is drawn on by effects; cpu ms = what the
 // pixel shaders cost on the software renderer, over the empty scene (ranks shaders, says nothing about milliseconds on a card).
+// PARTS=1: the layers of each part, without the slow timing.
 // OLD=1: without the flipbooks. An event without x and z is put on N places round the middle.
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
 import { flipPictures } from '../fxbake/pictures.mts';
@@ -25,17 +26,19 @@ for (const D of (process.argv[2] ?? '62,120,200').split(',').map(Number)) {
   let t = 0, sent = false, layers = 0, cost = 0, most = 0, draws = 0, n = 0;
   const run = (dt: number): void => { t += dt; const list = sent ? [] : Array.from({ length: N }, (_, i) => events.map((e: any) => ({ x: Math.cos(i * 2.4) * 5 * Math.sqrt(i), z: Math.sin(i * 2.4) * 4 * Math.sqrt(i), ...e }))).flat(); sent = true; fx.frame({ projectiles: [], fields: [], beams: [], events: list, numbers: [], dt, time: 5 + t }); };
   const draw = async (): Promise<Uint16Array> => { renderer.render(scene, camera); return renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); };
-  const count = new Map<any, any>(), one = (m: any): any => { let c = count.get(m); if (!c) { c = m.clone(); c.positionNode = m.positionNode; c.fragmentNode = TSL.vec4(1 / 64, 1 / 64, 1 / 64, 1); c.blending = THREE.AdditiveBlending; count.set(m, c); } return c; };
+  const parts = process.env.PARTS ? new Map<string, number>() : null, count = new Map<any, any>(), one = (m: any): any => { let c = count.get(m); if (!c) { c = m.clone(); c.positionNode = m.positionNode; c.fragmentNode = TSL.vec4(1 / 64, 1 / 64, 1 / 64, 1); c.blending = THREE.AdditiveBlending; count.set(m, c); } return c; };
   const objs: any[] = []; fx.group.traverse((o: any) => { if (o.material) objs.push(o); });
   for (const at of [0.05, 0.1, 0.2, 0.35, 0.55, 0.8, 1.1, 1.5, 1.9].map((v) => (v * LIFE) / 2)) {
     while (t < at) run(1 / 60);
-    await draw(); let best = Infinity; for (let i = 0; i < 3; i++) { const c = cpu(); await draw(); best = Math.min(best, cpu() - c); }
-    fx.group.visible = false; await draw(); let bare = Infinity; for (let i = 0; i < 3; i++) { const c = cpu(); await draw(); bare = Math.min(bare, cpu() - c); } fx.group.visible = true;
+    const tally = async (): Promise<number> => { const px = await draw(), stride = px.length === W * H * 4 ? W * 4 : Math.ceil((W * 8) / 256) * 128; let sum = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sum += THREE.DataUtils.fromHalfFloat(px[y * stride + x * 4]) * 64; return sum / (W * H); };
+    if (!parts) await draw(); let best = Infinity; if (!parts) for (let i = 0; i < 3; i++) { const c = cpu(); await draw(); best = Math.min(best, cpu() - c); }
+    fx.group.visible = false; if (!parts) await draw(); let bare = Infinity; if (!parts) for (let i = 0; i < 3; i++) { const c = cpu(); await draw(); bare = Math.min(bare, cpu() - c); } fx.group.visible = true;
     const was = objs.map((o) => o.material); objs.forEach((o) => { o.material = one(o.material); });
-    const px = await draw(); objs.forEach((o, i) => { o.material = was[i]; });
-    const stride = px.length === W * H * 4 ? W * 4 : Math.ceil((W * 8) / 256) * 128; let sum = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sum += THREE.DataUtils.fromHalfFloat(px[y * stride + x * 4]) * 64;
-    layers += sum / (W * H); most = Math.max(most, sum / (W * H)); cost += best - bare; n++; draws = Math.max(draws, objs.filter((o) => o.visible && (o.geometry.instanceCount ?? 1) > 0).length);
+    const sum = await tally(); layers += sum; most = Math.max(most, sum); cost += best - bare;
+    if (parts) { const on = objs.filter((o) => o.visible); for (const o of on) { on.forEach((q) => { q.visible = q === o; }); const k = o.name || o.type; parts.set(k, (parts.get(k) ?? 0) + await tally() / 9); } on.forEach((q) => { q.visible = true; }); }
+    objs.forEach((o, i) => { o.material = was[i]; }); n++; draws = Math.max(draws, objs.filter((o) => o.visible && (o.geometry.instanceCount ?? 1) > 0).length);
   }
+  if (parts) console.log([...parts].filter((v) => v[1] > 0.004).sort((x, y) => y[1] - x[1]).map(([k, v]) => `    ${k} ${v.toFixed(3)}`).join('\n'));
   console.log(`zoom ${D}: ${(layers / n).toFixed(2)} layers on average, ${most.toFixed(2)} at most; ${(cost / n).toFixed(1)} cpu ms; ${draws} draw calls`);
 }
 process.exit(0);
