@@ -153,8 +153,8 @@ export function bakeGrain(engine: Engine, biome: string): Grain {
     try { r.render(sheet, flat); } finally { r.setRenderTarget(was[0]); r.setMRT(was[1]); m.dispose(); }
     return t.texture;
   };
-  const g = form(SS.ground[0]), e = form(SS.dirt[0]), k = form(SS.rock[0]);
-  const turf = draw(vec4(g.xy, fine(SS.ground[0]), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
+  const top = SS.top ?? SS.ground, g = form(top[0]), e = form(SS.dirt[0]), k = form(SS.rock[0]);
+  const turf = draw(vec4(g.xy, fine(top[0]), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
   const rock = draw(vec4(k.xy, light(SS.rock[0], 0).div(mean(SS.rock[0])).mul(0.4), k.z));
   quad.geometry.dispose();
   return { turf, earth, rock, dispose() { for (const t of made) t.dispose(); } };

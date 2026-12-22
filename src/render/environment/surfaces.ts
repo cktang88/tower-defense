@@ -10,7 +10,7 @@ import { fetchBytes } from '../../load/net';
 
 export type SetId =
   | 'Ground037' | 'Grass004' | 'Ground067' | 'Rock023' | 'PavingStones070'
-  | 'PavingStones115B' | 'Snow006' | 'Gravel040' | 'Gravel040s' | 'Ground103';
+  | 'Snow006' | 'Gravel040' | 'Gravel040s' | 'Ground080' | 'Ground103';
 
 /** measured linear mean colour of each packed scan (tools/pack-surfaces.py --mean) */
 export const MEAN: Record<SetId, [number, number, number]> = {
@@ -19,9 +19,9 @@ export const MEAN: Record<SetId, [number, number, number]> = {
   Gravel040s: [0.1094, 0.1109, 0.0926],
   Ground037: [0.3105, 0.2873, 0.0937],
   Ground067: [0.1696, 0.1029, 0.0457],
+  Ground080: [0.3829, 0.2862, 0.1363],
   Ground103: [0.1279, 0.0902, 0.0515],
   PavingStones070: [0.2606, 0.2526, 0.2296],
-  PavingStones115B: [0.1912, 0.1934, 0.2109],
   Rock023: [0.2655, 0.2621, 0.2505],
   Snow006: [0.5595, 0.5688, 0.5705],
 };

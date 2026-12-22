@@ -38,3 +38,11 @@ Slabs of odd shapes, about a metre across (cells of the noise picture), so they 
 earth has a level: where the level is higher, earth covers stone. It is low in the middle, higher in the ruts and at the sides, and wanders
 along the road, so one rule gives filled gaps, muddy ruts, sunken slabs and ragged sides with grass coming in (`oldRoad`).
 Torchlight goes toward pale yellow, not white: orange and white light on grey rock look pink beside blue shade.
+
+## Frost and the canyon
+Both use the same ground as the Barrows with their own scans, and one addition each.
+- **Snow has a depth.** Wind, hollows, lee sides and slope set it, and tussocks, stones and ledges that stand higher look out of it. So the edge of
+  the snow follows what lies under it. Drifts run across the wind; hollows hold blue ice with white cracks. The road is swept slate with grey
+  trodden snow in the gaps.
+- **Sandstone lies in beds** of cream, ochre and rust that follow the height, so they run round a hill like contour lines. The flat ground is wind-blown
+  sand, with dry scrub where water gathers. The road is dark basalt, with sand coming in from the sides.
