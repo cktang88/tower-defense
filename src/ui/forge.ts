@@ -6,7 +6,7 @@ import { SPEC_BY_ID } from '../sim/specs';
 import { CORE_BY_ID } from '../sim/cores';
 import { open, slotCap } from '../game/stages';
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, defaultTarget,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, TARGET_MODES, ALL_TARGETS, toAim,
   type TargetMode, type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { ELEMENT_WORD } from '../sim/surface';
@@ -26,7 +26,7 @@ const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const coin = (n: number | string) => `<i class="coin"></i>${n}`;
 const PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
 const ELC: Record<ElementId, string> = { fire: '#ff9a52', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#b394ff', poison: '#8ce03c', arcane: '#d98bff', gold: '#ffc93c' };
-const AIM_WORDS: Record<TargetMode, string> = { first: 'Furthest along', last: 'Furthest back', strong: 'Most health', weak: 'Least health', elite: 'Bosses, champions', air: 'Flying enemies', fast: 'Quickest enemy', cluster: 'Thickest crowd', fortress: 'Nearest the Heart', afflicted: 'Most burns and hexes', carrier: 'Gear against your element', close: 'Nearest the tower' };
+const AIM_WORDS: Record<TargetMode, string> = { auto: 'Best for this weapon', first: 'Furthest along', strong: 'Most health', air: 'Flying enemies' };
 
 export type ForgeTab = 'delivery' | 'element' | 'mod' | 'trigger' | 'target';
 export interface ForgeState {
@@ -104,7 +104,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x), stats = compile(r), slots = slotCap(g, stats.slots), tower = f.target.kind === 'tower';
   const steps = forgeSteps(g, r, f.walk), tab: ForgeTab | 'all' = f.tab && (f.tab === 'all' || steps.includes(f.tab)) ? f.tab : steps[steps.length - 1];
   const at = tab === 'all' ? -1 : steps.indexOf(tab), reach = Math.max(at, f.walk ? f.reach ?? 0 : 9);
-  const self = f.target.kind === 'tower' ? f.target.id : -1, cost = g.towerPrice(r, self), price = priceOf(g, f), el = r.element, aim = r.target ?? defaultTarget(r.delivery), payIdx = payloadIndices(r);
+  const self = f.target.kind === 'tower' ? f.target.id : -1, cost = g.towerPrice(r, self), price = priceOf(g, f), el = r.element, aim = toAim(r.target), payIdx = payloadIndices(r);
   const has = (cat: PartCat, id: string) => g.run.unlocked.has(partKey(cat, id));
 
   // ---- the bench: the steps are rings on one molten channel, the tower stands over the fire

@@ -37,23 +37,24 @@ export interface Recipe {
 }
 
 /** Who a tower shoots first. Part of the recipe (the forge's fifth stage) and cycled on the tower panel. */
-export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'elite' | 'air' | 'fast' | 'cluster' | 'fortress' | 'afflicted' | 'close' | 'carrier';
+export type TargetMode = 'auto' | 'first' | 'strong' | 'air';
 export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blurb: string }> = {
-  first:     { name: 'First',      icon: '➤', blurb: 'The enemy furthest along its road.' },
-  last:      { name: 'Last',       icon: '⇤', blurb: 'The enemy furthest back: thins the tail of the horde.' },
-  strong:    { name: 'Strongest',  icon: '▲', blurb: 'The enemy with the most health left.' },
-  weak:      { name: 'Weakest',    icon: '✝', blurb: 'The enemy with the least health left: finishes the wounded.' },
-  elite:     { name: 'Elite hunter', icon: '♛', blurb: 'Bosses, juggernauts and champions first.' },
-  air:       { name: 'Flyers',     icon: '⌃', blurb: 'Flying enemies first.' },
-  fast:      { name: 'Fastest',    icon: '»', blurb: 'The quickest enemy in range.' },
-  cluster:   { name: 'Crowd',      icon: '⁂', blurb: 'The enemy standing in the thickest crowd.' },
-  fortress:  { name: 'Nearest the Heart', icon: '♥', blurb: 'The enemy closest to the Foundry Heart in a straight line (good against flyers).' },
-  afflicted: { name: 'Most afflicted', icon: '☣', blurb: 'The enemy carrying the most burns, poison, bleeds, curses and chill.' },
-  carrier:   { name: 'Gear wearers', icon: '⛨', blurb: 'Enemies wearing gear against one of your elements first.' },
-  close:     { name: 'Closest',    icon: '◎', blurb: 'The enemy nearest this tower.' },
+  auto:   { name: 'Automatic', icon: '◎', blurb: 'The best target for this weapon: heavy shots take the toughest enemy, others the enemy furthest along.' },
+  first:  { name: 'First',     icon: '➤', blurb: 'The enemy furthest along its road.' },
+  strong: { name: 'Toughest',  icon: '▲', blurb: 'The enemy with the most health left.' },
+  air:    { name: 'Flyers',    icon: '⌃', blurb: 'Flying enemies first, then the one furthest along.' },
 };
 export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
-export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : d === 'beam' || d === 'harpoon' ? 'strong' : 'first');
+/** an aim from a save or a blueprint: there used to be twelve */
+export const toAim = (m: string | undefined): TargetMode => (m && m in TARGET_MODES ? (m as TargetMode) : m === 'elite' ? 'strong' : 'auto');
+/** shots a second below which a shot is too dear for whoever happens to walk in front */
+const SLOW = 2;
+/** in words, for the tower's own panel */
+export const AUTO_AIM = { first: 'the enemy furthest along', strong: 'the toughest enemy' } as const;
+/** whom a weapon left on Automatic takes; `rate` with its runes, so a Gatling turned into a rifle aims like one. Same towers,
+ *  same waves: Siege Orbs that take the toughest lose 12 to 22% fewer lives than on the front; the thickest crowd did no better */
+export const autoAim = (d: DeliveryId, rate: number): 'first' | 'strong' =>
+  d === 'beam' || ((d === 'harpoon' || d === 'cannon' || d === 'meteor' || d === 'bolt') && rate < SLOW) ? 'strong' : 'first';
 
 export interface Part {
   id: string;

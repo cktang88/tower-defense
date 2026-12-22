@@ -346,17 +346,16 @@ test('heavy foes besiege roadside towers; wrecks are rebuilt', () => {
   assert.ok(!t.wrecked && t.disabled === 0 && t.hp === t.maxHp);
 });
 
-test('elite and air targeting prefer their prey', () => {
+test('aiming at flyers prefers its prey', () => {
   const w = new World(generateMap(5), 5);
   const p = { x: 0, y: 0, z: 0, tx: 0, tz: 0 } as any;
   require_pathPoint(w.map.paths[0], 40, p);
   const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, p.x + p.tz * 5, p.z - p.tx * 5);
   w.spawn(ENEMY_INDEX.goblin, 0, 0, 100, 42);
-  const elite = w.spawn(ENEMY_INDEX.orc, 0, 1, 100, 38);
+  w.spawn(ENEMY_INDEX.orc, 0, 1, 100, 38);
   const flyer = w.spawn(ENEMY_INDEX.imp, 0, 0, 100, 37);
   w.tick(1 / 30);
   const pick = (m: typeof t.targetMode) => { t.targetMode = m; return (w as any).pickTarget(t, 40); };
-  assert.equal(pick('elite'), elite);
   assert.equal(pick('air'), flyer);
 });
 

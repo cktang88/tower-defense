@@ -13,7 +13,7 @@ import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,
 import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ELEMENT_WORD, TRAITS } from '../sim/surface';
-import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ELEMENT_INDEX, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
+import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ELEMENT_INDEX, ALL_TARGETS, toAim, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
@@ -851,7 +851,7 @@ export class Game {
     this.world.led.spend(id, cost - back);
     const keep2 = t.recipe.element2, redelivered = recipe.delivery !== t.recipe.delivery;
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
-    if (recipe.target) t.targetMode = recipe.target; // the forge's targeting stage
+    if (recipe.target) t.targetMode = toAim(recipe.target); // the forge's targeting stage
     (t as Tower & { invested?: number }).invested = Math.max(0, this.invested(t) + cost - REFORGE_FEE - back);
     if (redelivered) { t.link = -1; this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
     this.refit(t);
@@ -1297,7 +1297,7 @@ export class Game {
       if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
-        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode ?? t.targetMode; t.way = tt.way; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = toAim(tt.targetMode); t.way = tt.way; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
         (t as Tower & { invested?: number }).invested = tt.invested;
         w.recompile(t);
         if (tt.hp !== undefined) { t.maxHp = w.towerMaxHp(t); t.hp = tt.hp; }

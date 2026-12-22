@@ -21,7 +21,7 @@ import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './cam
 import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_ELEMENTS, TARGET_MODES, type TargetMode,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_ELEMENTS, TARGET_MODES, AUTO_AIM, autoAim, type TargetMode,
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { describeRecipe, payloadIndices } from '../sim/recipe';
@@ -356,7 +356,7 @@ export class UI {
           ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
-            ${t.recipe.delivery === 'boulder' || prism || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
             ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}

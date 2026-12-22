@@ -5,7 +5,7 @@
 // from src/sim/world.ts (updateTowers, updateBeam, impact, nova, updatePending); tests/forge-explain.test.ts
 // checks those claims against the live sim.
 import {
-  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, defaultTarget,
+  DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, toAim, autoAim,
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
 import { INERT } from '../sim/inert';
@@ -404,15 +404,11 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
     flow.push({ icon: 'x-' + r.what, label: x.name, kind: 'bonus' });
   }
   if (r.mods.includes('resonator')) clauses.push('it also powers up nearby towers');
-  if (r.target && r.target !== defaultTarget(d)) clauses.push(`it aims at ${TARGET_AIM[r.target]} first`);
+  { const aim = toAim(r.target); if (aim !== 'auto' && aim !== autoAim(d, s.rate)) clauses.push(`it aims at ${TARGET_AIM[aim]} first`); }
   const sentence = clauses.map((c, i) => (i === 0 ? c : c.charAt(0).toLowerCase() + c.slice(1))).join('; ') + '.';
   return { sentence, flow, stats: s };
 }
-const TARGET_AIM: Record<TargetMode, string> = {
-  first: 'the enemy furthest along', last: 'the tail of the horde', strong: 'the healthiest enemy', weak: 'the most wounded enemy',
-  elite: 'elites and bosses', air: 'flyers', fast: 'the fastest enemy', cluster: 'the thickest crowd',
-  fortress: 'whatever is nearest the Heart', afflicted: 'the enemy with the most burns, poison and curses', close: 'the nearest enemy', carrier: 'enemies wearing gear against your elements',
-};
+const TARGET_AIM: Record<Exclude<TargetMode, 'auto'>, string> = { first: 'the enemy furthest along', strong: 'the toughest enemy', air: 'flyers' };
 const joinAnd = (xs: string[]) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 
 // ------------------------------------------------------------------------------------- combos + warnings

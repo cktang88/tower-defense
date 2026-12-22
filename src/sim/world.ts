@@ -6,7 +6,7 @@ import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
-import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
+import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { BOULDER_ON } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
@@ -1550,9 +1550,9 @@ export class World implements HordeView {
     if (from >= 0) this.led.combo('cashin', from, this.led.row(t.id), dealt);
   }
 
-  /** elites, juggernauts and bosses (Longshot crits them more, Elite hunter targets them) */
+  /** elites, juggernauts and bosses (Longshot crits them more) */
   private isElite(i: number) { const k = ENEMY_TYPES[this.eType[i]].kind; return this.eAffix[i] !== 0 || k === 'boss' || k === 'juggernaut'; }
-  /** how many afflictions a foe carries (Most afflicted targeting) */
+  /** how many afflictions a foe carries */
   afflictions(i: number) {
     return (this.eBurn[i] > 0 ? 1 : 0) + (this.ePoisonT[i] > 0 ? 1 : 0) + (this.eChill[i] > 0.5 ? 1 : 0) + (this.eFrozen[i] > 0 ? 1 : 0)
       + (this.eBleedT[i] > 0 ? 1 : 0) + (this.eCurseT[i] > 0 ? 1 : 0) + (this.eVuln[i] > 0 ? 1 : 0);
@@ -2220,7 +2220,7 @@ export class World implements HordeView {
       id: this.nextTowerId++, recipe: structuredCloneRecipe(recipe), stats: compileRecipe(recipe, 1, this.bonuses),
       x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
       disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0,
-      targetMode: recipe.target ?? defaultTarget(recipe.delivery),
+      targetMode: toAim(recipe.target),
       spin: 0, spinHeat: 0, vent: 0, lastShot: -9, catalystN: 0,
       // optional fields declared up front (as undefined) so every tower shares one hidden class: the
       // siege check in the per-enemy loop otherwise deoptimises on 'wrong map'
@@ -2340,7 +2340,8 @@ export class World implements HordeView {
     return t.stats.range * heightReach(t.y, t.recipe?.delivery);
   }
 
-  private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {
+  private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] | 'crowd' = t.targetMode): number {
+    if (mode === 'auto') mode = autoAim(t.recipe.delivery, t.stats.rate);
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
     let best = -1, bestScore = -1e18, smoked = 0, plain = false;
@@ -2351,17 +2352,8 @@ export class World implements HordeView {
       if (smoky && !plain) plain = (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 < VERB.fogSight * VERB.fogSight;
       switch (mode) {
         case 'strong': score = t.stats.stick ? this.eMaxHp[i] * 2 - this.eHp[i] * 0.5 : this.eHp[i]; break; // of equals a Harpoon Gun finishes the wounded one
-        case 'last': score = -this.eS[i]; break;
-        case 'close': score = -((this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2); break;
-        // elites and bosses first (then the most advanced); flyers first (then the most advanced)
-        case 'elite': { const k = ENEMY_TYPES[this.eType[i]].kind; score = this.eS[i] + (this.eAffix[i] ? 1e5 : 0) + (k === 'boss' || k === 'juggernaut' ? 2e5 : 0); break; }
         case 'air': score = this.eS[i] + (ENEMY_TYPES[this.eType[i]].flying ? 1e5 : 0); break;
-        case 'cluster': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
-        case 'carrier': score = this.eS[i] + (this.eTrait[i] ? 1e5 : 0); break;
-        case 'weak': score = -this.eHp[i]; break;
-        case 'fast': score = (this.eFrozen[i] > 0 || this.eStun[i] > 0 ? 0 : this.eSpeed[i] * (1 - Math.min(0.65, this.eChill[i] * 0.13))) * 1e3 + this.eS[i] * 0.01; break;
-        case 'fortress': score = -((this.eX[i] - FORTRESS.x) ** 2 + (this.eZ[i] - FORTRESS.z) ** 2); break;
-        case 'afflicted': score = this.afflictions(i) * 1e4 + this.eS[i]; break;
+        case 'crowd': score = this.eS[i] * 0.01 + this.countNear(i, 4); break;
         default: score = this.eS[i] + (this.ePath[i] < 0 ? 100 : 0);
       }
       if (score > bestScore) { bestScore = score; best = i; }
@@ -2410,7 +2402,7 @@ export class World implements HordeView {
         t.timer += dt;
         if (t.timer >= s.trigger.cd) {
           t.timer = 0;
-          const target = this.pickTarget(t, range, 'cluster');
+          const target = this.pickTarget(t, range, 'crowd');
           if (target >= 0) this.fireTrigger(t, this.eX[target], this.hitY(target), this.eZ[target], 0, -1);
         }
       }

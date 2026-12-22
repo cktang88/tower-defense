@@ -6,7 +6,7 @@ import { generateMap, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe, SPIN_AVG } from '../src/sim/recipe';
-import type { Recipe, TargetMode } from '../src/sim/components';
+import { autoAim, toAim, type Recipe, type TargetMode } from '../src/sim/components';
 import { explain, partLine } from '../src/ui/forge-explain';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
@@ -77,20 +77,32 @@ test('targeting priorities pick the right foe', () => {
   const sick = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60), 70);
   w.tick(1 / 60);
   assert.equal(pick('first'), lead, 'first');
-  assert.equal(pick('last'), tail, 'last');
   const flyer = pin(w, w.spawn(ENEMY_INDEX.imp, 0, 0, 1, 59), 40);
   w.eSpeed[flyer] = 5.2; // the only foe still moving
   w.ePoisonT[sick] = 3; w.ePoison[sick] = 2; w.eBurn[sick] = 2; w.eCurseT[sick] = 3; w.eCurse[sick] = 2;
   w.tick(1 / 60);
   assert.equal(pick('strong'), tank, 'strongest');
-  assert.equal(pick('weak'), wounded, 'execute');
-  assert.equal(pick('elite'), elite, 'elite hunter');
   assert.equal(pick('air'), flyer, 'flyers');
-  assert.equal(pick('fast'), flyer, 'fastest');
-  assert.equal(pick('afflicted'), sick, 'most afflicted');
   // the forge can set the priority, and placement honours it
-  const t2 = w.placeTower(R({ target: 'weak' }), P.x - P.tz * 6, P.z + P.tx * 6);
-  assert.equal(t2.targetMode, 'weak');
+  const t2 = w.placeTower(R({ target: 'air' }), P.x - P.tz * 6, P.z + P.tx * 6);
+  assert.equal(t2.targetMode, 'air');
+});
+
+test('Automatic: slow shots take the toughest, quick guns the front; old aims still load', () => {
+  assert.equal(autoAim('harpoon', 0.5), 'strong'); assert.equal(autoAim('beam', 10), 'strong');
+  assert.equal(autoAim('bolt', compileRecipe(R({})).rate), 'first');
+  assert.equal(autoAim('bolt', 1), 'strong', 'a Gatling made into a rifle aims like one');
+  assert.equal(autoAim('cannon', 1 / 3), 'strong'); assert.equal(autoAim('arc', 2), 'first');
+  const { w, P } = lane(5);
+  const t = w.placeTower(R({ delivery: 'cannon' }), P.x + P.tz * 5, P.z - P.tx * 5);
+  assert.equal(t.targetMode, 'auto');
+  const pick = () => (w as unknown as { pickTarget(t: unknown, r: number): number }).pickTarget(t, 60);
+  const lead = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 64), 50), tank = pin(w, w.spawn(ENEMY_INDEX.orc, 0, 0, 1, 52), 900);
+  w.tick(1 / 60);
+  assert.equal(pick(), tank, 'the orb takes the toughest');
+  t.targetMode = 'first';
+  assert.equal(pick(), lead);
+  assert.deepEqual(['elite', 'weak', 'first', undefined].map(toAim), ['strong', 'auto', 'first', 'auto']);
 });
 
 function dotRun(r: Recipe, walk = false, secs = 8) {
@@ -143,7 +155,7 @@ test('every new part has a plain-English one-liner', () => {
   assert.match(explain(SNIPER).sentence, /ignores armour/);
   assert.match(explain(R({ mods: ['rail'] })).sentence, /rail/);
   assert.match(explain(MACHINE_GUN).sentence, /spin up/);
-  assert.match(explain(R({ target: 'weak' })).sentence, /most wounded/);
+  assert.match(explain(R({ target: 'air' })).sentence, /flyers/);
 });
 
 test('Longshot finishes the wounded: double damage below a third of health', () => {
@@ -179,15 +191,13 @@ test('Halo rings follow the ground and Seeker shots stay on the tower\'s chosen 
   assert.ok(seek.tank > 0.8 * (seek.near + seek.tank), `the strongest foe takes the seekers (${seek.tank.toFixed(0)} vs ${seek.near.toFixed(0)})`);
 });
 
-test('Carriers first, and no tower wastes shots on a statue whose ice already holds its death', () => {
+test('No tower wastes shots on a statue whose ice already holds its death', () => {
   const { w, P } = lane(3);
   const lead = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 63), 1000), geared = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 58), 1000);
   w.eTrait[geared] = 1;
   w.tick(1 / 60);
-  const t = w.placeTower(R({ delivery: 'beam', element: 'arcane', target: 'carrier' }), P.x + P.tz * 8, P.z - P.tx * 8);
+  const t = w.placeTower(R({ delivery: 'beam', element: 'arcane', target: 'first' }), P.x + P.tz * 8, P.z - P.tx * 8);
   const pick = () => (w as unknown as { pickTarget(t: unknown, r: number): number }).pickTarget(t, 40);
-  assert.equal(pick(), geared, 'the equipped foe goes first');
-  t.targetMode = 'first';
   assert.equal(pick(), lead);
   for (let k = 0; k < 10; k++) w.tick(1 / 30);
   assert.equal(t.beamTarget, lead, 'the beam holds the leader');

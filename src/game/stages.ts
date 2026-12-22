@@ -9,7 +9,7 @@ import { ALL_PART_IDS, STARTER_PARTS, saveMeta, type Meta } from './run';
 import { prog } from './meta';
 import { pendingSpecTier } from '../sim/specs';
 import { pathPoint } from '../sim/map';
-import { defaultTarget } from '../sim/components';
+import { toAim } from '../sim/components';
 
 export type StepId =
   | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'harpoon' | 'frost' | 'gravity' | 'prism'
@@ -176,7 +176,7 @@ function used(g: Game, id: StepId): boolean {
     case 'bonus': return T.some((t) => t.recipe.when !== 'none');
     case 'spec': return T.some((t) => !!t.specs?.length);
     case 'keystones': return T.some((t) => !!t.cores?.length);
-    case 'aim': return T.some((t) => t.targetMode !== (t.recipe.target ?? defaultTarget(t.recipe.delivery)));
+    case 'aim': return T.some((t) => t.targetMode !== toAim(t.recipe.target));
     case 'overclock': return T.some((t) => t.overclock);
     case 'experiments': return T.some((t) => !!t.mutation);
     default: return false;
