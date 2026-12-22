@@ -1,0 +1,45 @@
+"""From finished renders to the files the page asks for: python publish.py title|map|victory|defeat|mist [nx ny]
+Every width as AVIF, 1920 as WebP too for browsers without it, layers cut to the part they fill, and src/ui/paintings.ts."""
+import json
+from paint import *
+from noise import noise
+RAW = os.environ.get('RAW', 's/B') # where the renders lie: <KEYART>/<RAW>-<layer>[-<tile>].exr
+OUT = os.path.join(HERE, '../../public/assets/ui/key'); TS = os.path.join(HERE, '../../src/ui/paintings.ts')
+W = int(os.environ.get('SIZE', 3840)); H = W * 9 // 16; WIDTHS = (1280, 1920, 2560, 3840); Q = {1280: 58, 1920: 62, 2560: 58, 3840: 52}
+
+
+def publish(name, layers, move):
+    boxes = []
+    for i, a in enumerate(layers):
+        top, bottom = 0, H
+        if i and a.shape[2] > 3: rows = np.where((a[..., 3] > .006).mean(1) > .001)[0]; g = H // 10; top, bottom = int(rows[0]) // g * g, H
+        im = to8(a[top:bottom, :, :3] if i == 0 else a[top:bottom], i); boxes.append([round(top / H * 100, 3), round((bottom - top) / H * 100, 3), move[i]]); size = []
+        for w in (w for w in WIDTHS if w <= W):
+            o = im if w == W else im.resize((w, round((bottom - top) * w / W)), Image.LANCZOS); f = f'{OUT}/{name}-{i}-{w}.avif'; o.save(f, quality=Q[w] + 6 * (i == 0), speed=5 if W == 3840 else 8); size.append(os.path.getsize(f) // 1000)
+            if w == 1920: o.save(f[:-4] + 'webp', quality=78, alpha_quality=70, method=4)
+        print(name, i, boxes[-1], dict(zip(WIDTHS, size)), 'kB', flush=True)
+    t = open(TS).read(); line = f"  {name}: {{ widths: [1920, 2560, 3840], layers: {json.dumps(boxes)} }},\n"; t = re.sub(rf"  {name}: .*\n", '', t).replace('} as const;', line + '} as const;'); open(TS, 'w').write(t)
+
+
+def blurred(a):
+    """the loading picture's first moment: 40 pixels wide, inside index.html"""
+    import base64, io; b = io.BytesIO(); to8(a).resize((40, 22), Image.LANCZOS).resize((160, 90), Image.BICUBIC).save(b, 'WEBP', quality=40, method=6); f = os.path.join(HERE, '../../index.html'); t = open(f).read()
+    t = re.sub(r"(ld-art \{ position: absolute; inset: -4%; background: url\(')[^']*", lambda m: m[1] + 'data:image/webp;base64,' + base64.b64encode(b.getvalue()).decode(), t); open(f, 'w').write(t); print('blurred', len(b.getvalue()), 'bytes')
+
+
+def mist():
+    """one sheet of mist that joins itself left to right and is nothing at its top and bottom"""
+    w, h = 768, 256; x, y = np.meshgrid(np.arange(w) / w, np.arange(h) / h); o, a, t = 0, 1, 0
+    for k in range(6): n = 3 * 2 ** k; X = x * n; o = o + a * (noise(X, y * n * 1.3 + k * 9, 0, k) * (1 - x) + noise(X - n, y * n * 1.3 + k * 9, 0, k) * x); t += a; a *= .55
+    A = np.clip(ss(.42, .74, o / t) * ss(0, .35, y) * ss(1, .6, y), 0, 1); Image.fromarray((np.dstack([np.full((h, w), 214), np.full((h, w), 190), np.full((h, w), 168), A * 255 + np.random.default_rng(1).random((h, w))]).clip(0, 255)).astype(np.uint8), 'RGBA').save(f'{OUT}/mist.webp', quality=42, method=6)
+
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True); what, *t = sys.argv[1:]; t = tuple(map(int, t)) or None
+    if what == 'mist': mist()
+    if what == 'title':
+        import paint_title; st, m = paint_title.paint(f'{WORK}/{RAW}', W, H, t); publish('title', split(st, m), (4, 9, 16, 30)); blurred(st[0][..., :3]); to8(st[-1]).save(f'{WORK}/title.png')
+    if what == 'map':
+        import paint_map; f = f'{WORK}/{RAW}-map.exr'; publish('map', [paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True)], (0, 0))
+    if what in ('victory', 'defeat'):
+        import paint_ends; publish(what, [paint_ends.paint(f'{WORK}/{RAW}', what, W, H, t)], (0,))

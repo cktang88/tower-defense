@@ -150,7 +150,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 /* main menu */
 /* the title: a painting, one big button, and the rest as plain lines */
 .modal:has(> #menu) { background: #0b0806; }
-#menu { background: linear-gradient(90deg, #0b0806 8%, #0b0806b0 30%, transparent 52%), var(--art-title) 70% center / cover no-repeat; place-items: center start !important; padding-left: 5vw; }
+#menu { background: #0b0806; place-items: center start !important; padding-left: 5vw; }
+#menu > div:last-child { position: relative; } #menu .pt::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #060a0ccc, #060a0c70 26%, transparent 46%); }
 #menu .logo { font-family: 'Pirata One', 'Cinzel', serif; font-size: 100px; color: #ffd27a; letter-spacing: 0.03em; line-height: 0.86; text-shadow: 0 3px 0 #4a1c04, 0 0 26px #ff7a1e88, 0 5px 16px #000; }
 #menu .sub { font-size: 20px; font-weight: 600; color: #fff; margin: 14px 0 12px; max-width: 420px; line-height: 1.25; }
 #menu .menu-plate { width: 380px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }

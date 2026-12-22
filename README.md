@@ -100,7 +100,8 @@ Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?
 See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel and Alegreya Sans
 (SIL Open Font License, self-hosted via @fontsource). War horns: "Dungchen Festival Horns" by RTB45 and "Alphorns in Metzeral" by kevp888 (Freesound, CC BY 4.0, changed),
 low brass from the University of Iowa Musical Instrument Samples. Big spell casts use rollshade (MIT).
-Fire and smoke are recorded from a gas simulation adapted from VFX Forge by Kevin Ngo (MIT). Tower and fortress
+Fire and smoke are recorded from a gas simulation adapted from VFX Forge by Kevin Ngo (MIT). The title painting (`tools/keyart/`)
+is path-traced in Blender from the game's own models; its clouds follow VFX Forge too. Tower and fortress
 kit meshes are KayKit packs by Kay Lousberg and the Kenney Castle Kit (CC0; list in docs/research/assets.md).
 Enemy and militia models are original procedural SDF sculpts made for this project (`tools/monsters/`, CC0), each on its own
 adult-proportioned rig.

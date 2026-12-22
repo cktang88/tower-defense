@@ -113,6 +113,12 @@ Pack RPG Expansion was the first choice but kenney.nl was unreachable from the b
 | [Pirata One](https://fonts.google.com/specimen/Pirata+One) | Rodrigo Fuenzalida, Nicolas Massi | SIL OFL 1.1 | banners, logo |
 | [IM Fell English italic](https://fonts.google.com/specimen/IM+Fell+English) | Igino Marini | SIL OFL 1.1 | flavour and lore text |
 
+## Paintings (`public/assets/ui/key/`)
+Rendered for this game with `tools/keyart/` (Blender's Cycles as a Python module, GPL, a tool only: nothing of it ships) from our own
+monster models, the kit pieces and surfaces listed on this page, and geometry built in code. No picture from elsewhere is in them. The shaping
+and lighting of the clouds (`tools/keyart/clouds.py`) follow the solid clouds of [VFX Forge](https://github.com/kevintngo/vfx-forge),
+MIT License, Copyright (c) 2026 Kevin Ngo; the licence text stands in that file.
+
 ## War calls (`public/assets/warcalls/`)
 
 23 short mono MP3s, about 0.53 MB, built by `tools/warcalls/bank.py` (which names the exact file, start, length, pitch and level of every take). Licences read

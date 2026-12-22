@@ -17,6 +17,7 @@ import './coach.css';
 import { coach, type Hint } from '../game/coach';
 import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything, named, news } from '../game/stages';
 import { LEVELS, wonWith } from '../game/levels';
+import { livePainting, titlePainting } from './painting';
 import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './campaign';
 import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
@@ -461,6 +462,7 @@ export class UI {
     else if (this.stone && g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = forgeHTML(g, st.forge);
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
+    if (html.includes('class="pt ')) livePainting(this.els.modal);
     // an evolution found for the first time gets its own moment over the battlefield
     const evos = g.meta.evolutions;
     if (this.evoSeen >= 0 && evos.length > this.evoSeen && st.screen === 'game') for (const id of evos.slice(this.evoSeen)) { const v = EVOLUTIONS.find((e) => e.id === id); if (v) this.fx.evolution(v.name, v.blurb); }
@@ -474,7 +476,7 @@ export class UI {
   private menuHTML() {
     const g = this.game, m = g.meta;
     const daily = dailySeed();
-    return `<div data-screen id="menu" style="position:absolute;inset:0;display:grid;place-items:center"><div>
+    return `<div data-screen id="menu" style="position:absolute;inset:0;display:grid;place-items:center">${titlePainting()}<div>
       <div class="logo">Cataclysm<br>Foundry</div>
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
       <div class="panel ornate menu-plate"><div class="col">
