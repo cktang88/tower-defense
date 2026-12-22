@@ -762,7 +762,7 @@ export class FxRenderer {
     if (through) {
       this.burst(this.alpha, x, y, z, 7, 4, 9, 0.9, 0.4, 0.8, 0.26, 0.12, 20, 1, STEEL, 1, ALPHA.CHUNK, 0, y - 2);
       this.burst(this.add, x, y, z, 6, 7, 15, 0.5, 0.12, 0.26, 0.13, 0.03, 12, 3, STEEL, 1.5, ADD.STREAK, 0.04);
-    } else this.burst(this.alpha, x, y, z, 4, 2, 5, 0.5, 0.25, 0.45, 0.16, 0.08, 18, 1, METAL, 1, ALPHA.CHUNK, 0, y - 1.5);
+    } else this.burst(this.alpha, x, y, z, 5, 2, 6, 0.6, 0.3, 0.5, 0.26, 0.12, 18, 1, METAL, 1.7, ALPHA.CHUNK, 0, y - 1.5);
   }
 
   private hitBody(x: number, y: number, z: number, el: ElementId, size: number, crit: boolean) {
