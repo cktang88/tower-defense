@@ -121,9 +121,9 @@ export const LEVELS: LevelDef[] = [
     look: [0, -45, 62], show: 'anvil',
     waves: [
       { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6.7 },
-      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8.9 },
+      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8 },
       { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 9.45, gives: ['barricade'] },
-      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 10 },
+      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 9.4 },
     ],
     hints: [
       { when: 'aim:barricade', text: 'Click the road where your towers can see it: the <b>glowing spot</b>.', spot: [-4, -43] },
