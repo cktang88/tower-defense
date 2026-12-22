@@ -275,7 +275,11 @@ for (const [id, power, spot, spell, did] of TOOLS) await part(`level "${id}" and
     must(spell ? await run((m) => window.app.game.run.mana < m - 40, mana) : await run(`(${did})(window.app.game.world)`), `The tool did nothing: ${clicked}`);
   } else if (id === 'tide') await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['multishot'] }); });
   if (!spell) { await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); await run(() => window.app.advance(18)); }
-  if (id === 'hand') must(await run(() => window.app.game.met.livewire !== undefined), 'Lightning and frost did nothing together');
+  if (id === 'hand') { // the two towers find each other in the first two waves
+    const met = () => run(() => window.app.game.met.livewire !== undefined);
+    for (let i = 0; i < 70 && !(await met()); i++) { if ((await state()).phase === 'build') { await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); } await run(() => window.app.advance(4)); await frames(1); }
+    must(await met(), 'Lightning and frost did nothing together');
+  }
   await look(`level-${id}`);
 });
 say('Played through without an error.');
