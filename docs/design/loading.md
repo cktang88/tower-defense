@@ -90,7 +90,7 @@ On WebGL2 the count and text are the same (32, 1.7 MB) and writing fell from 28 
 Keeping what three generates between visits was looked at and dropped: what it caches holds live buffers and textures, and depends on the browser and card. Browsers may keep compiled shaders themselves.
 
 ## Limits
-- Code and styles: at most 945 kB compressed (about 926 kB now; the war calls' worker, 17 kB, is loaded later and not counted). The build fails above that (`CODE_LIMIT_KB` in `vite.config.ts`).
+- Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later.
 - Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
 
 ## Tools

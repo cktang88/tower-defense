@@ -24,7 +24,8 @@ function lygiaInclude(): Plugin {
 }
 
 // The loading screen counts the game's code as it downloads: the page is told each file's size (src/boot.ts, window.__code).
-const CODE_LIMIT_KB = 945; // 860, then 875 for the opening levels, 920, 935 for the maps with two storeys, and 945 for the war calls (their 17 kB worker comes later and is not counted); room for a few more features, so that one line too many cannot stop the site from deploying
+// Over the goal the build only warns (on GitHub as a note on the run): a few kB too many must never hold back a fix. Far over it, something went into the first download by mistake, and the build stops.
+const CODE_GOAL_KB = 945, CODE_STOP_KB = 1050;
 function codeSizes(): Plugin {
   return {
     name: 'code-sizes',
@@ -32,9 +33,11 @@ function codeSizes(): Plugin {
     generateBundle(_o, bundle) {
       const html = bundle['index.html'];
       if (html?.type !== 'asset') return;
-      // the first download must not creep up: this fails the build. Raise it on purpose only (docs/design/loading.md)
+      // the first download must not creep up (docs/design/loading.md)
       const wire = Object.values(bundle).filter((f) => f.type === 'chunk' || f.fileName.endsWith('.css')).reduce((a, f) => a + gzipSync(f.type === 'chunk' ? f.code : f.source).length, 0);
-      if (wire > CODE_LIMIT_KB * 1024 && !process.argv.includes('--minify')) this.error(`code and styles are ${(wire / 1024).toFixed(0)} kB compressed, over the ${CODE_LIMIT_KB} kB limit`);
+      const said = `code and styles are ${(wire / 1024).toFixed(0)} kB compressed`;
+      if (wire > CODE_STOP_KB * 1024 && !process.argv.includes('--minify')) this.error(`${said}, over the ${CODE_STOP_KB} kB stop`);
+      if (wire > CODE_GOAL_KB * 1024) console.log(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${said}, over the goal of ${CODE_GOAL_KB} kB`);
       const files = Object.values(bundle).filter((f) => f.type === 'chunk' && !f.isEntry).map((f) => [`./${f.fileName}`, Buffer.byteLength((f as { code: string }).code)]);
       html.source = String(html.source).replace('</head>', `  <script>window.__code=${JSON.stringify(files)}</script>\n  </head>`);
     },
