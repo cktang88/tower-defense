@@ -38,7 +38,7 @@ function cardDone(r: THREE.WebGPURenderer): Promise<unknown> {
 /** Yields promises: while the shader is built, and until the card has caught up after every few tiles, so the page never freezes. */
 export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, BakedGround, any> {
   const r = engine.renderer;
-  const scratch = new THREE.RenderTarget(256, 256, { type: THREE.UnsignedByteType, count: 2 });
+  const scratch = new THREE.RenderTarget(64, 64, { type: THREE.UnsignedByteType, count: 2 });
   for (const t of scratch.textures) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }
   const make = (size: number): THREE.RenderTarget => {
     const t = new THREE.RenderTarget(size, size, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -80,17 +80,20 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
   let look: THREE.RenderTarget | null = null, form: THREE.RenderTarget | null = null;
   try {
     yield aside(scratch, true, () => r.compileAsync(scene, cam));
-    // How fast is this card? One tile, one more, then five: the difference leaves out the time it takes to answer at all
-    let size = o.size, tile = 256; const t: number[] = [];
-    for (const many of [1, 1, 5]) {
+    // How fast is this card? The tile grows until painting one takes long enough to measure (a small one only shows how long
+    // the card takes to answer). While it paints one, a slow computer can do nothing else, so a tile is never a long wait
+    let size = o.size, tile = 64, ms = 0;
+    for (let first = true; ; first = false) {
+      aim(0, 0, size / tile);
       const from = performance.now();
-      for (let k = 0; k < many; k++) { aim(k, k, size / tile); aside(scratch, true, () => r.render(scene, cam)); }
-      yield cardDone(r); t.push(performance.now() - from);
-      if (t[t.length - 1] > 400) { t[1] = 0; t[2] = t[0] * 4; break; } // slow enough to know
+      aside(scratch, true, () => r.render(scene, cam));
+      yield cardDone(r);
+      if (first) continue; // building the shader was in that one
+      ms = performance.now() - from;
+      if (ms > 25 || tile === 512) break;
+      tile *= 2; scratch.setSize(tile, tile);
     }
-    const ms = Math.max(0, t[2] - t[1]) / 4;
     while (ms * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
-    if (ms < 40) scratch.setSize(tile = 512, tile); // big tiles only where a small one was quick
     look = make(size); form = make(size / 2);
     const n = size / tile, big = [look, form];
     quad.scale.set(1 / n, 1 / n, 1);

@@ -1,5 +1,6 @@
 // What a pixel costs: the real engine (createEngine: scene pass, post, shadows) drawing the real battlefield in plain Node.
 //   node --import tsx tools/perf/pixelbench.mts [zooms=62,120,200] [out.png]     W=320 H=180  LR_BIOME=barrows|frost|inferno  LR_SEED=3
+//   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     SHADOWS=1  is the picture the same with every shadow drawn?
 //   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
@@ -16,7 +17,7 @@ const g = globalThis as any;
   g.location = { search: `?${process.env.Q_URL ?? ''}`, href: 'http://localhost/' };
   g.innerWidth = W; g.innerHeight = H; g.devicePixelRatio = 1;
 }
-const zooms = (process.argv[2] ?? '62,120,200').split(',').map(Number), out = process.argv[3];
+const views = (process.argv[2] ?? '62,120,200').split(',').map((v) => v.split('/').map(Number)), zooms = views.map((v) => v[0]), out = process.argv[3];
 const biome = process.env.LR_BIOME ?? 'barrows', WAVE = Number(process.env.WAVE ?? 0);
 const THREE = await import('three/webgpu');
 const { createEngine } = await import('../../src/render/engine.ts');
@@ -65,10 +66,11 @@ async function cost(n = 2): Promise<number> { // lowest of n: garbage collection
   return best;
 }
 const png = out ? new PNG({ width: W * zooms.length, height: H }) : null;
-const [tx, tz] = (process.env.LR_TARGET ?? '0,5').split(',').map(Number);
+const at = (process.env.LR_TARGET ?? '0,5').split(',').map(Number);
 for (let z = 0; z < zooms.length; z++) {
-  const d = zooms[z], p = 0.98, ty = Math.max(0, heightAt(map, tx, tz));
-  camera.position.set(tx, ty + Math.sin(p) * d, tz + Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld();
+  const [d, p = 0.98, yaw = 0, tx = at[0], tz = at[1]] = views[z], ty = Math.max(0, heightAt(map, tx, tz));
+  camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + 1.6 + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty + 1.6, tz); camera.updateMatrixWorld();
+  for (let k = 0; k < 130; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); // past the first views, which draw every shadow once
   env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); extra();
   for (let i = 0; i < 2; i++) { engine.render(); await finish(); await new Promise((r) => setTimeout(r, 30)); }
   const all = await cost();
@@ -81,6 +83,13 @@ for (let z = 0; z < zooms.length; z++) {
     const kids = scene.children.filter((o: any) => o.visible && !o.isLight && o.name !== 'light-rig'); kids.forEach((o: any) => { o.visible = false; }); await cost(1);
     const empty = await cost(); line += `\n    everything drawn ${(noMap - empty).toFixed(0)}\n    post and an empty scene ${empty.toFixed(0)}`; kids.forEach((o: any) => { o.visible = true; });
     sun.shadow.autoUpdate = true;
+  }
+  if (process.env.SHADOWS) {
+    const heavy: any[] = []; for (const n of ['fortress', 'bridges']) scene.getObjectByName(n)?.traverse((o: any) => { if (o.userData.casts) heavy.push(o); });
+    const was = heavy.map((o) => o.castShadow), a = (await (engine.render(), finish())).slice(); heavy.forEach((o) => { o.castShadow = true; });
+    const b = await (engine.render(), finish()); heavy.forEach((o, i) => { o.castShadow = was[i]; });
+    let n = 0, most = 0; for (let i = 0; i < a.length; i++) { const e = Math.abs(a[i] - b[i]); if (e > 2) n++; most = Math.max(most, e); }
+    line += `\n    ${was.filter((v) => !v).length} of ${heavy.length} heavy things cast no shadow; with every shadow ${n} colour values differ, at most by ${most}`;
   }
   console.log(line);
   if (png) {

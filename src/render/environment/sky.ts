@@ -95,6 +95,52 @@ function rigFor(engine: Engine): LightRig {
   return rig;
 }
 
+/**
+ * Buildings with many triangles go into the shadow map only when their shadow can fall on something in the picture. The
+ * renderer itself keeps everything between the sun and the lit box, which for the fortress is most camera positions.
+ */
+const HEAVY = ['fortress', 'bridges'];
+/** nothing lit lies lower: the gorge floor */
+const DEEP = -22;
+export class ShadowReach {
+  private planes = new THREE.Frustum(); private m = new THREE.Matrix4(); private p = new THREE.Matrix4();
+  constructor(private dir: THREE.Vector3) {}
+  look(cam: THREE.Camera): void {
+    cam.updateMatrixWorld();
+    // a wider picture than is drawn: the shadow map may be a few frames old while the camera turns
+    const e = this.p.copy(cam.projectionMatrix).elements; e[0] *= 0.75; e[5] *= 0.75;
+    this.planes.setFromProjectionMatrix(this.m.multiplyMatrices(this.p, cam.matrixWorldInverse), cam.coordinateSystem);
+  }
+  /** can the shadow of anything in this box be in view? (never no when it can) */
+  sees(b: THREE.Box3): boolean {
+    const h = Math.max(0, b.max.y - DEEP) / this.dir.y, D = this.dir;
+    // the box and the box slid down its own shadow: out of view if all of it is behind one side of the picture
+    for (const { normal: n, constant: c } of this.planes.planes) {
+      const top = n.x * (n.x > 0 ? b.max.x : b.min.x) + n.y * (n.y > 0 ? b.max.y : b.min.y) + n.z * (n.z > 0 ? b.max.z : b.min.z) + c;
+      if (top + Math.max(0, -h * (n.x * D.x + n.y * D.y + n.z * D.z)) < -2) return false;
+    }
+    return true;
+  }
+}
+class HeavyCasters {
+  private list: { mesh: THREE.Object3D; box: THREE.Box3 }[] = []; private calls = 0; private found = 0; private reach: ShadowReach;
+  constructor(private scene: THREE.Object3D, dir: THREE.Vector3) { this.reach = new ShadowReach(dir); }
+  look(cam: THREE.Camera): void {
+    // the first views draw everything once, so that no shadow shader is left to be built during a wave
+    if (++this.calls < 120) return;
+    if (this.calls - this.found > 600 || !this.found) {
+      this.found = this.calls; this.list = [];
+      for (const n of HEAVY) this.scene.getObjectByName(n)?.traverse((o) => {
+        if (!(o as THREE.Mesh).geometry || !(o.castShadow || o.userData.casts)) return;
+        o.userData.casts = true; // remembered: the next land's sky must find it too
+        this.list.push({ mesh: o, box: new THREE.Box3().setFromObject(o) });
+      });
+    }
+    this.reach.look(cam);
+    for (const { mesh, box } of this.list) mesh.castShadow = this.reach.sees(box);
+  }
+}
+
 export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const group = new THREE.Group();
   group.name = 'sky-rig';
@@ -168,7 +214,9 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
     sc.updateProjectionMatrix();
   };
+  const heavy = new HeavyCasters(engine.scene, sunDir);
   const setShadowFocus = (x: number, z: number, r: number) => {
+    heavy.look(engine.camera);
     r = Math.max(30, Math.min(110, r));
     if (Math.abs(x - focus.x) < 0.5 && Math.abs(z - focus.z) < 0.5 && Math.abs(r - focusR) < 0.5) return;
     focus.set(x, 0, z); focusR = r;
