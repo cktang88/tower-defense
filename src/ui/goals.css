@@ -32,13 +32,13 @@
 /* the list: the nearest few as rows, the rest behind folds */
 .gm-med.md { --d: 104px; }
 .cx-list.gm-list { display: block; padding: 4px 12px 12px; }
-.gm-p { width: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr) 46px; gap: 4px 14px; align-items: center; margin-bottom: 6px; padding: 6px 16px 6px 4px; text-align: left; font: inherit; color: var(--txt); background: #ffffff0f; border: 0; border-radius: 6px; cursor: pointer; }
+.gm-p { width: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr) 46px; gap: 4px 14px; align-items: center; margin-bottom: 6px; padding: 0 6px 0 0; text-align: left; font: inherit; color: var(--txt); text-shadow: 0 1px 2px #000; background: none; border: 12px solid transparent; border-image: var(--stone) var(--stone-slice) fill / 14px stretch; cursor: pointer; }
 .gm-p .gm-med { margin: -6px 0 -6px -4px; } .gm-p .gm-rw { width: 46px; height: 46px; }
 .gm-p b { display: block; font-size: 18px; font-family: 'Alegreya Sans', sans-serif; color: var(--gold-hi); } .gm-p small { display: block; margin: 1px 0 6px; font-size: 16px; line-height: 1.2; } .gm-p .gm-bar b { font-size: 15px; color: #fff4dc; }
-.gm-p:hover { background: #ffffff1f; } .gm-p.sel, .gm-list .cx-tile.on { box-shadow: 0 0 0 2px var(--goldel); border-color: transparent; }
+.gm-p:hover { border-image-source: var(--stone-hover); } .gm-p.sel { border-image-source: var(--stone-sel); } .gm-list .cx-tile.on { box-shadow: 0 0 0 2px var(--goldel); border-color: transparent; }
 .gm-p em, .gm-tiles em { padding: 0 6px; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff; background: #a3271a; border-radius: 3px; } .gm-p em { margin-left: 8px; }
-.gm-fold { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 4px; padding: 0 12px; font: 700 17px 'Alegreya Sans', sans-serif; color: var(--txt); background: #ffffff0f; border: 0; border-radius: 6px; cursor: pointer; }
-.gm-fold:hover { background: #ffffff1f; } .gm-fold i { width: 16px; font-style: normal; font-size: 14px; color: var(--gold-hi); } .gm-fold small { margin-left: auto; font-size: 16px; color: var(--txt2); }
+.gm-fold { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 4px; padding: 0 4px; font: 700 17px 'Alegreya Sans', sans-serif; color: var(--txt); text-shadow: 0 1px 2px #000; background: none; border: 10px solid transparent; border-image: var(--stone) var(--stone-slice) fill / 12px stretch; cursor: pointer; }
+.gm-fold:hover { border-image-source: var(--stone-hover); } .gm-fold i { width: 16px; font-style: normal; font-size: 14px; color: var(--gold-hi); } .gm-fold small { margin-left: auto; font-size: 16px; color: var(--txt2); }
 .gm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px 0; } .gm-tiles small { font-size: 15px; color: var(--txt2); }
 .gm-looks { padding: 6px 12px; } .gm-looks h3 { margin: 8px 0 6px; } .gm-looks h3 small { font: 500 15px 'Alegreya Sans', sans-serif; color: var(--txt2); }
 

@@ -118,6 +118,7 @@ export class RewardFX {
     for (const el of this.root.querySelectorAll<HTMLElement>('.rw-card.r3')) if (!this.emitters.some((m) => m.el === el)) this.emitters.push({ el, tier: 3, acc: 0 });
     const end = this.root.querySelector<HTMLElement>('.mt-end[data-recap]');
     if (end && end.dataset.recap !== this.recapKey) { this.recapKey = end.dataset.recap!; this.recap(end); }
+    else if (end && !end.matches('.rc-play, .rc-done')) end.classList.add('seen');
     else if (end) end.classList.add('rc-done');
     if (this.emitters.length) this.kick();
   }

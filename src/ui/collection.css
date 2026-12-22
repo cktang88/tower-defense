@@ -1,9 +1,10 @@
 /* Collections (Foundry, Goals): chapters on the left, pictures in the middle, one entry on the right */
 .codex { width: 1200px; height: 650px; display: grid; grid-template-columns: 190px minmax(0, 1fr) 380px; gap: 16px; overflow: hidden; }
 .cx-nav { display: flex; flex-direction: column; gap: 2px; } .cx-nav h1 { margin: 0 0 8px; text-align: left; font-size: 30px; background: none; } .cx-nav h1::after { display: none; }
-.cx-nav button { padding: 0 12px; min-height: 42px; text-align: left; font: 700 18px 'Alegreya Sans'; color: var(--txt); background: none; border: 0; border-left: 4px solid transparent; border-radius: 0 6px 6px 0; cursor: inherit; }
-.cx-nav button:hover { background: #ffffff1f; } .cx-nav button.on { color: #221502; background: var(--gold-hi); border-color: #fff; } .cx-nav p { margin: auto 0 4px; font-size: 16px; color: var(--txt2); }
-.cx-list, .cx-one { min-height: 0; overflow-y: auto; background: var(--ink); border-radius: 6px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
+/* brass plates on the iron wall: the lit one is open */
+.cx-nav button { padding: 0 6px; min-height: 46px; text-align: left; font: 700 16px 'Cinzel'; letter-spacing: 0.02em; color: #e3d3b0; text-shadow: 0 1px 2px #000; background: none; border: 9px solid transparent; border-image: var(--btn) var(--btn-slice) fill / 9px stretch; cursor: inherit; }
+.cx-nav button:hover { border-image-source: var(--btn-hover); color: #fff; } .cx-nav button.on { border-image-source: var(--btn-on); color: #fff0c4; text-shadow: 0 0 9px #ff9a3c, 0 1px 2px #000; } .cx-nav p { margin: auto 0 4px; font-size: 16px; color: var(--txt2); }
+.cx-list, .cx-one { min-height: 0; overflow-y: auto; background: linear-gradient(#0d0906b8, #0d0906b8), var(--tex-leather) 0 0 / 256px 256px; border-radius: 3px; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #8a6d4088, inset 0 6px 22px #000c; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
 .cx-list { padding: 4px 10px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; align-content: start; }
 .cx-list h3 { grid-column: 1 / -1; margin: 10px 0 2px 4px; font-size: 16px; color: var(--txt2); }
 .cx-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px 5px; min-width: 0; font: 600 15px/1.1 'Alegreya Sans'; color: var(--txt); background: none; border: 2px solid transparent; border-radius: 6px; cursor: inherit; }

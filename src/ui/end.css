@@ -3,6 +3,7 @@
 .mt-end { position: absolute; inset: 0; display: grid; justify-items: center; align-items: end; color: var(--txt); background: #050505 var(--art-defeat) center -13vh / cover no-repeat; animation: en-in 0.9s ease-out; }
 .mt-end.won { background: #0b0502 var(--art-victory) center -6vh / cover no-repeat; } @keyframes en-in { from { opacity: 0; } }
 .mt-end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 28%, #050505cc 48%, #050505 66%); } .mt-end.won::before { background: linear-gradient(transparent 34%, #0b0502cc 52%, #0b0502 68%); }
+.mt-end.seen { animation: none; } /* Details and back again: the same screen, not a new one */
 .mt-end.more::before { background: #070605e8; }
 .en-in { position: relative; zoom: var(--mz, 1); width: 1180px; padding-bottom: 20px; text-align: center; }
 .mt-end h1.end-title { margin: 0; padding: 0; background: none; font: 900 52px/1 'Cinzel'; letter-spacing: 0.02em; color: #ffe3a3; text-shadow: 0 0 34px #ff8a1e, 0 3px 0 #000, 0 0 8px #000; }

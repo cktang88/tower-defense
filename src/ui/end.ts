@@ -65,7 +65,7 @@ function detailsHTML(g: Game, rows: TowerRow[]): string {
   const m = MASTER_BY_ID[r.master], lore = r.recap?.lore;
   return `<div class="en-details"><div>
       <h3>Towers by damage</h3>${list || '<p>No tower dealt damage.</p>'}${g.world.led.waves.length ? '<button class="btn small" data-act="rp-open" data-arg="-1">See every tower, wave by wave</button>' : ''}
-      <h3>Damage by element</h3><div class="en-strip" aria-hidden="true">${els.map((x) => `<i style="flex:${x.f};background:${ELC[x.e]}"></i>`).join('')}</div>
+      ${els.length ? `<h3>Damage by element</h3>` : ''}<div class="en-strip" aria-hidden="true">${els.map((x) => `<i style="flex:${x.f};background:${ELC[x.e]}"></i>`).join('')}</div>
       <div class="en-legend">${els.slice(0, 5).map((x) => `<span>${icon(`e-${x.e}`)}${ELEMENT_WORD[x.e]} <b>${pc(x.f)}</b></span>`).join('')}</div>${say ? `<p>${say}</p>` : ''}
       <div class="en-facts">${facts.map((f) => `<span>${f[0]} <b>${f[1]}</b></span>`).join('')}</div>
       <small class="en-seed">${esc(m?.name ?? '')} · ${esc(LAYOUT_NAMES[r.layout] ?? '')}${r.ascension ? ` · Ascension ${r.ascension}` : ''}${r.recap?.heat ? ` · Danger ${r.recap.heat}` : ''} · Seed ${r.seed}</small>${lore ? `<div class="en-lore"><b>${esc(lore.title)}</b><p>${esc(lore.text)}</p></div>` : ''}</div>
