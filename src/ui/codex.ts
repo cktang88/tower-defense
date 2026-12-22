@@ -33,7 +33,7 @@ function entries(g: Game, ch: Chapter): Entry[] {
   const m = g.meta, q = prog(m);
   switch (ch) {
     case 'elements': return [
-      ...ALL_ELEMENTS.map((e) => ({ id: e, group: 'Elements', name: ELEMENT_WORD[e], pic: art(`e-${e}`, e), known: true, kind: ELEMENTS[e].name, body: p(`${ELEMENT_GUIDE[e].does}.`) + row('Where to build:', ELEMENT_GUIDE[e].spot) + row('Weak spot:', ELEMENT_GUIDE[e].weak) })),
+      ...ALL_ELEMENTS.map((e) => ({ id: e, group: 'Elements', name: ELEMENT_WORD[e], pic: art(`e-${e}`, e), known: true, kind: `Rune: ${ELEMENTS[e].lore}`, body: p(`${ELEMENT_GUIDE[e].does}.`) + row('Where to build:', ELEMENT_GUIDE[e].spot) + row('Weak spot:', ELEMENT_GUIDE[e].weak) })),
       ...REACTIONS.map((r) => ({ id: r.kw, group: 'Two together', name: KEYWORDS[r.kw].name, pic: `<span class="art two f-${r.els[0]}">${icon(`e-${r.els[0]}`)}${icon(`e-${r.els[1]}`)}</span>`, known: true, kind: r.how, body: p(KEYWORDS[r.kw].text) })),
       ...ALL_ELEMENTS.map((e) => ({ id: `gear-${e}`, group: 'What enemies wear against them', name: TRAITS[e].name, pic: `<span class="art two f-golem">${icon('shield')}${icon(`e-${e}`)}</span>`, known: true, kind: `Gear against ${ELEMENT_WORD[e].toLowerCase()}`, body: p(`Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. ${cap(TRAITS[e].text)}.`) })),
       { id: 'furious', group: 'Every enemy', name: KEYWORDS.furious.name, pic: art('warning', 'fire'), known: true, kind: 'Every enemy', body: p(KEYWORDS.furious.text) },

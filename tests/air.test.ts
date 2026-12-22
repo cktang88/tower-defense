@@ -81,7 +81,7 @@ test('Halo takes flyers away, and only what its text names gives some back', () 
     assert.ok(shoot(r, 'imp', true) > 0, `${name(r)}: ${a.through} should reach a flyer beside a walker`);
   }
   assert.equal(recipeAir(R({ mods: ['orbit', 'rail'] })).level, 'yes'); // rails are lines, not shots
-  assert.match(recipeAir(R({ element: 'lightning', mods: ['orbit'] })).why, /Only Storm Filament can reach them/);
+  assert.match(recipeAir(R({ element: 'lightning', mods: ['orbit'] })).why, /Only Lightning can reach them/);
   assert.match(recipeAir(R({ mods: ['orbit'] })).why, /^Halo keeps .* Take Halo off to hit them\.$/);
   const riding = R({ mods: ['orbit', 'split', 'explosive'] }); // the blast rides in the copies
   assert.equal(recipeAir(riding).through.length, 1); assert.ok(shoot(riding, 'imp', true, 14, [[1.2, 7], [-3, 7], [3.5, 9], [0, 10], [-2, 4]]) > 0);

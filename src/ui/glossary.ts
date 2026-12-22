@@ -149,7 +149,7 @@ const HAND: Term[] = [
     const g = ELEMENT_GUIDE[e], word: Record<ElementId, string> = {
       fire: 'Fire|fire tower|fire towers|fire damage|Ember', frost: 'frost|cold', lightning: 'lightning', gravity: 'gravity', poison: 'poisoned|poison', arcane: 'arcane', gold: 'Midas|gold tower|gold hit|forged of gold',
     };
-    return t(`el:${e}`, cap(e), `${word[e]}|${ELEMENTS[e].name}`, 'Element', `e-${e}`, EL[e], `The ${ELEMENTS[e].name} rune. ${g.does}. ${g.spot} Weak spot: ${g.weak.charAt(0).toLowerCase()}${g.weak.slice(1)}`);
+    return t(`el:${e}`, cap(e), `${word[e]}|${ELEMENTS[e].lore}`, 'Element', `e-${e}`, EL[e], `The ${ELEMENTS[e].name} rune. ${g.does}. ${g.spot} Weak spot: ${g.weak.charAt(0).toLowerCase()}${g.weak.slice(1)}`);
   }),
 
   // ---- prizes

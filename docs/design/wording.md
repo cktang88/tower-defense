@@ -33,7 +33,7 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | The drop beside a road | chasm | abyss, ledge |
 | What Pacts add | Danger | Heat ("heat" is a tower overheating) |
 
-A rune keeps its fancy name (Ember Core, Blight Ichor), but the plain element stands beside it.
+An element rune is called by its element everywhere: Fire, not Ember Core. Tower names too: Fire Gatling. The old names are flavour, kept as `lore` in `src/sim/components.ts` and shown only in the Codex.
 
 ## How to write an effect
 
