@@ -1,64 +1,13 @@
 {
-  "note": "Which kind of trial agrees best with whole real waves? Chosen on maps 0 to 3, checked on 4 to 7.",
-  "modes": [
-    "agree-5",
-    "agree-10",
-    "agree-15"
-  ],
-  "seeds": [
-    2,
-    3,
-    5,
-    7,
-    11,
-    13,
-    17,
-    19
-  ],
-  "layouts": [
-    3,
-    4,
-    5,
-    6,
-    7,
-    0,
-    1,
-    2
-  ],
-  "pair": true,
+  "note": "The smart bot, repaired, on today's game and on the game of commit 7e8259d: is the game harder, or was the bot poor? Each seed on its own map (The Braid and the Crossing have been rebuilt since).",
+  "modes": ["smart"],
+  "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  "layouts": [],
   "ascension": 0,
   "env": {},
   "variants": {
-    "": {}
-  },
-  "settings": [
-    {},
-    {
-      "slices": 4
-    },
-    {
-      "stream": 12
-    },
-    {
-      "stream": 12,
-      "slices": 4
-    },
-    {
-      "stream": 12,
-      "size": 1.5
-    },
-    {
-      "stream": 20,
-      "size": 2
-    },
-    {
-      "stream": 20,
-      "size": 2,
-      "after": 15
-    },
-    {
-      "stream": 30,
-      "size": 3
-    }
-  ]
+    "today": {},
+    "today without the Harpoon Gun": { "BAN": "delivery:harpoon" },
+    "7e8259d": { "_at": "7e8259d3c8c41f81c9e839e924dc2579610285cc" }
+  }
 }
