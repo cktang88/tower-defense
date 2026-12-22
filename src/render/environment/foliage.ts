@@ -1,12 +1,13 @@
 // Trees and bushes: painted leaf cards round dark cores, on trunks with bark. One small picture (made here, no file) holds a
 // spray of broad leaves, a fir bough and bark, so a whole tree is one shape, one material and one texture read a pixel.
 import * as THREE from 'three/webgpu';
-import { attribute, cos, float, mix, normalViewGeometry, normalWorldGeometry, positionLocal, positionWorld, sin, texture, uv, vec3, vertexColor } from 'three/tsl';
+import { attribute, dot, fract, mix, normalViewGeometry, normalWorldGeometry, positionLocal, positionWorld, step, texture, uv, vec3, vertexColor } from 'three/tsl';
 import { mulberry32 } from '../../sim/rng';
 import { GeoBuilder, mixRGB, scaleRGB, type RGB } from './geo';
 import type { BiomeStyle } from './biomes';
-import { nz, col, envTime, ss, type N } from './tsl';
+import { nz, col, ss, type N } from './tsl';
 import { placed } from '../instances';
+import { blown } from './wind';
 
 const CELL = 256;
 /** the picture's four squares: where each begins, 0..1 */
@@ -65,18 +66,21 @@ export function foliageTexture(): THREE.DataTexture {
 }
 
 /** Leaves keep their crown's roundness: they are lit by the way the crown faces, not the card. */
-export function foliageMaterial(S: BiomeStyle, sway = 0.35, instanced = true): THREE.MeshStandardNodeMaterial {
+export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, metalness: 0 });
   const t: N = texture(foliageTexture(), uv()), n: N = normalWorldGeometry, P: N = positionWorld;
   let c: N = vertexColor().mul(t.rgb.mul(2));
-  if (S.snow > 0) c = mix(c, col(S.snowColor).mul(t.g.mul(0.7).add(0.6)), ss(0.35, 0.75, n.y.add(nz(P.xz.add(P.y.mul(0.7)), 4.5, 0.3).x.sub(0.5).mul(0.7))).mul(Math.min(1, S.snow * 1.1) * 0.8));
+  const green: N = c, snow: N = S.snow > 0 ? ss(0.35, 0.75, n.y.add(nz(P.xz.add(P.y.mul(0.7)), 4.5, 0.3).x.sub(0.5).mul(0.7))).mul(Math.min(1, S.snow * 1.1) * 0.8) : null;
+  if (snow) c = mix(c, col(S.snowColor).mul(t.g.mul(0.7).add(0.6)), snow);
   m.colorNode = c;
   m.maskNode = t.a.greaterThan(0.44);
   m.normalNode = normalViewGeometry; // the same from behind
-  const sw: N = attribute('aSway', 'float'), p: N = positionLocal, ph: N = p.x.mul(0.21).add(p.z.mul(0.17));
-  const gust: N = sin(envTime.mul(0.6).add(p.x.mul(0.03))).mul(0.5).add(0.6);
-  const wx: N = sin(envTime.mul(1.9).add(ph)).mul(gust).add(sin(envTime.mul(4.3).add(ph.mul(3))).mul(0.25)), wz: N = cos(envTime.mul(1.5).add(ph.mul(1.3))).mul(gust).mul(0.6);
-  m.positionNode = p.add(vec3(wx, float(0), wz).mul(sw.mul(sw)).mul(sway));
+  // the sun comes through the leaves on the far side of the crown, warm and green, so that side is not dead; not through bark (lower half of the picture) or snow
+  const e = S.sunElevation, sun = vec3(Math.cos(S.sunAzimuth) * Math.cos(e), Math.sin(e), Math.sin(S.sunAzimuth) * Math.cos(e)), leaf: N = step(uv().y, 0.5);
+  m.emissiveNode = (snow ? green.mul(snow.oneMinus()) : green).mul(col(S.sunColor)).mul(vec3(1.15, 1.05, 0.5)).mul(ss(-0.7, 0.3, dot(n, sun)).oneMinus().mul(leaf).mul(S.sunIntensity * 0.055));
+  // boughs are painted from the trunk (left) to the tip
+  const p: N = positionLocal, sw: N = attribute('aSway', 'float');
+  m.positionNode = p.add(blown(p, sw, sway, leaf.mul(fract(uv().x.mul(2)).mul(0.8).add(0.2))));
   return instanced ? placed(m) : m;
 }
 

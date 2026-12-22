@@ -22,6 +22,7 @@ import { propMaterial } from './propMat';
 import { rockShapes, rockShapesNow, type RockShapes } from './models';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as G from './propGeo';
+import { blown, breeze, gustAt } from './wind';
 import { col, envTime, ss, nz, type N } from './tsl';
 
 export interface PropsResult {
@@ -445,12 +446,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
     const sw: N = attribute('aSway', 'float'), p: N = positionLocal, on: N = p.xz.sub(square.xy).div(square.z.mul(2)).add(0.5);
     const under: N = varying(lookAt.sample(on).level(1.5).rgb), lie: N = (varying(formAt.sample(on).level(1).xy) as N).mul(2).sub(1);
-    m.colorNode = mix(under.mul(under), vec3(mean.r, mean.g, mean.b).mul(0.55), 0.3).mul(vertexColor()); // some green of its own, for those that lean out over earth and stone
+    m.colorNode = mix(under.mul(under), vec3(mean.r, mean.g, mean.b).mul(0.55), 0.3).mul(vertexColor()).mul((varying(gustAt(p.xz).mul(sw).mul(breeze)) as N).mul(0.35).add(1)); // some green of its own, for those that lean out over earth and stone; bent blades catch the light, so a gust can be seen passing
     m.normalNode = cameraViewMatrix.mul(vec4(vec3(lie.x, float(1).sub(dot(lie, lie)).max(0.01).sqrt(), lie.y).normalize(), 0)).xyz.normalize(); // lit like the ground
-    const ph: N = p.x.mul(0.35).add(p.z.mul(0.27));
-    const gust: N = sin(envTime.mul(0.8).add(p.x.mul(0.05)).add(p.z.mul(0.03))).mul(0.5).add(0.6);
-    const wv: N = sin(envTime.mul(2.6).add(ph)).mul(gust).add(sin(envTime.mul(5.1).add(ph.mul(2.3))).mul(0.2));
-    m.positionNode = p.add(vec3(wv.mul(0.16), 0, wv.mul(0.08)).mul(sw.mul(sw)));
+    m.positionNode = p.add(blown(p, sw, 0.34, sw.mul(0.5)));
     mats.push(m);
     yield;
     const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);

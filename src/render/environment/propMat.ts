@@ -2,10 +2,11 @@
 // world-space grain, moss / snow / ash on upward faces, flickering emissive attribute, optional wind sway.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, cos, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth,
+  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth,
 } from 'three/tsl';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
+import { blown } from './wind';
 import { placed } from '../instances';
 import { surf, triplanar, MEAN, type SetId } from './surfaces';
 
@@ -16,7 +17,7 @@ export interface PropMatOpts {
   rough?: number;
   side?: THREE.Side;
   instanced?: boolean; // drawn as a ScatterMesh
-  emberCracks?: boolean; // aEmissive shows only inside thin world-space fissures (obsidian, charred wood)
+  emberCracks?: boolean; // aEmissive shows only inside thin world-space fissures (obsidian)
   metal?: number;
   /** photoscanned surface (triplanar, world space) instead of procedural grain; vertex colour = baked AO */
   scan?: { id: SetId; size: number; tint?: number; contrast?: number };
@@ -74,13 +75,8 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     m.emissiveNode = emi.mul(crackM).mul(9).mul(flick);
   } else m.emissiveNode = emi.mul(flick);
   if (o.sway) {
-    const sw: N = attribute('aSway', 'float');
     const p: N = positionLocal;
-    const ph: N = p.x.mul(0.21).add(p.z.mul(0.17));
-    const gust: N = sin(envTime.mul(0.6).add(p.x.mul(0.03))).mul(0.5).add(0.6);
-    const wx: N = sin(envTime.mul(1.9).add(ph)).mul(gust).add(sin(envTime.mul(4.3).add(ph.mul(3))).mul(0.25));
-    const wz: N = cos(envTime.mul(1.5).add(ph.mul(1.3))).mul(gust).mul(0.6);
-    m.positionNode = p.add(vec3(wx, 0, wz).mul(sw.mul(sw)).mul(o.sway));
+    m.positionNode = p.add(blown(p, attribute('aSway', 'float'), o.sway));
   }
   void max;
   return o.instanced ? placed(m) : m;

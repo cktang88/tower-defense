@@ -21,6 +21,7 @@ import { applyBridgeDamage } from './bridgeDamage';
 import { propsJob } from './props';
 import { FarShapes, SHADOW_ONLY } from '../far';
 import { buildPortals } from './portals';
+import { breeze } from './wind';
 import { envTime } from './tsl';
 import { health } from '../health';
 import { trackSurfaces, releaseSurfaces, surfaceTextures, textureReady } from './surfaces';
@@ -208,7 +209,10 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   objects.push(sky.group);
   disposers.push(() => sky.dispose());
   updaters.push(() => sky.update(engine.camera));
-  updaters.push(() => { const c = engine.camera.position; groundDetail.value = Math.max(0, Math.min(1, (75 - (c.y - Math.max(-4, heightAt(map, c.x, c.z)))) / 35)); });
+  updaters.push(() => {
+    const c = engine.camera.position, up = c.y - Math.max(-4, heightAt(map, c.x, c.z));
+    groundDetail.value = Math.max(0, Math.min(1, (75 - up) / 35)); breeze.value = Math.max(0, Math.min(1, (150 - up) / 50));
+  });
 
   // the scene's lamp slots play this world's gates and braziers
   const lamps = [...portals.lights, ...props.lights];
