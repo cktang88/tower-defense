@@ -19,6 +19,8 @@ export const CROWD = {
   soft: 5, hard: 60, steep: 5, firm: 1.6,
   /** ceiling on the share of its overlap a foe undoes per second, all neighbours together: lower is calmer, higher stiffer */
   calm: 20,
+  /** neighbour stiffness at which a heavy's shove is halved */
+  wedge: 6,
   /** how fast a new push takes hold, per second */
   ease: 36,
   /** sideways slide, as a share of the closing speed */
@@ -277,7 +279,9 @@ export class Crowd {
       const x0 = eX[i], z0 = eZ[i];
       // everyone pushes at once; dividing by the total stiffness keeps a foe wedged between many from overshooting
       const f0 = T.stiff[k] > calm ? calm / T.stiff[k] : 1;
-      let mx = T.ax[k] * f0 + T.hx[k], mz = T.az[k] * f0 + T.hz[k];
+      // a heavy shoves less the harder the others press back, or whoever is caught between two would be crushed into a knot
+      const wall = CROWD.wedge / (CROWD.wedge + T.stiff[k]);
+      let mx = T.ax[k] * f0 + T.hx[k] * wall, mz = T.az[k] * f0 + T.hz[k] * wall;
       mx = lastX[i] += (mx - lastX[i]) * ease; mz = lastZ[i] += (mz - lastZ[i]) * ease;
       const m2 = mx * mx + mz * mz, lane = w.eLane[i];
       if (m2 < 1e-8 && lane < CROWD.deck && lane > -CROWD.deck) continue;
@@ -317,7 +321,8 @@ export class Crowd {
       eX[i] = x; eZ[i] = z; eS[i] += mx * tx + mz * tz;
       if (lon < -1.5) eS[i] += (lon + 1.5) * Math.min(1, 3 * dt); // cutting a bend, its progress ran ahead of its feet
       // it keeps the lane it was pushed into, so it isn't fighting the crowd to get back
-      const ln = lane + side; w.eLane[i] = ln > edge ? edge : ln < -edge ? -edge : ln;
+      const ln = lane + side;
+      w.eLane[i] = ln > edge ? edge : ln < -edge ? -edge : ln;
       if (q > 0 && !w.eAir[i]) w.eY[i] = heightAt(w.map, x, z); // walkers take their height next tick; those standing don't
     }
   }
