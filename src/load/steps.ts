@@ -84,7 +84,8 @@ function monsterStep(app: App): Step {
   return { id: 'monsters', cost: 450, label: 'Waking the horde', *run() {
     const kinds = kindsOf(app, 0);
     if (kinds.length) yield { frac: 0, detail: `Monster models, 0 of ${kinds.length}` };
-    for (let i = 0; i < kinds.length; i++) { yield* app.horde.kindJob(kinds[i]); yield say(i + 1, kinds.length, 'Monster models'); }
+    const tasks = kinds.map((t) => wantKind(app, t, PRI.now)); // all downloads at once
+    for (let i = 0; i < kinds.length; i++) { yield tasks[i]?.done; yield say(i + 1, kinds.length, 'Monster models'); }
   } };
 }
 
@@ -140,12 +141,12 @@ export function kindsOf(app: App, ahead: number): number[] {
 
 const kindTasks = new Map<number, Task>();
 /** fetch a kind if nobody has, or hurry the request that is under way */
-export function wantKind(app: App, t: number, priority: number): void {
-  if (app.horde.hasKind(t)) return;
+export function wantKind(app: App, t: number, priority: number): Task | null {
+  if (app.horde.hasKind(t)) return null;
   const had = kindTasks.get(t);
-  if (had && had.state !== 'done' && had.state !== 'failed') { had.priority = Math.min(had.priority, priority); return; }
-  if (had && app.horde.gaveUp(t)) return;
-  const task = jobs.add(`monster: ${app.horde.kindName(t)}`, () => app.horde.kindJob(t, app.quick ? undefined : (m) => app.warmer.warm(m)), { priority });
+  if (had && had.state !== 'done' && had.state !== 'failed') { had.priority = Math.min(had.priority, priority); return had; }
+  if (had && app.horde.gaveUp(t)) return null;
+  const task = jobs.add(`monster: ${app.horde.kindName(t)}`, () => app.horde.kindJob(t, app.quick || !app.settled ? undefined : (m) => app.warmer.warm(m)), { priority });
   kindTasks.set(t, task);
   // its afterimage and its portrait are seen later than the monster itself
   if (!app.quick) void task.done.then(() => {
@@ -153,6 +154,7 @@ export function wantKind(app: App, t: number, priority: number): void {
     if (ghost) jobs.add(`shader: afterimage of a ${app.horde.kindName(t)}`, () => app.warmer.warm(ghost), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
     jobs.add(`portrait: ${app.horde.kindName(t)}`, () => app.warmCloseUp(t), { priority: PRI.idle + 2, when: 'calm', lane: 'gpu' });
   });
+  return task;
 }
 
 export function afterTitle(app: App): void {
@@ -162,7 +164,7 @@ export function afterTitle(app: App): void {
   jobs.add('militia knight', () => app.militia.loadKnight(), { priority: PRI.normal });
   if (!app.quick) {
     warmHidden(app);
-    jobs.add('spell shaders', () => app.fx.prewarm(), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+    spellShaders(app);
     jobs.add('portrait lens', () => app.warmCloseUps(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });
   }
   preloadArt();
@@ -172,6 +174,20 @@ export function afterTitle(app: App): void {
 export function warmHidden(app: App): void {
   if (app.quick) return;
   for (const o of app.warmer.pending()) jobs.add(`shader: ${o.name || o.parent?.name || o.type}`, () => app.warmer.warm(o), { priority: PRI.normal, when: 'calm', lane: 'gpu' });
+}
+
+/**
+ * rollshade makes its spell meshes ahead and would then draw the whole scene once per batch through its own pass, which
+ * wrote every shader in the game a second time (740 of them, in front of the player). Ours builds just the new meshes.
+ */
+function spellShaders(app: App): void {
+  const rs = app.engine.fx as unknown as { compile?: (roots: THREE.Object3D[]) => Promise<void> } | null;
+  if (!rs) return;
+  if (app.engine.post) rs.compile = async (roots) => {
+    const list = roots.flatMap((q) => app.warmer.pending(q));
+    await Promise.all(list.map((o) => jobs.add('shader: spells', () => app.warmer.warm(o), { priority: PRI.idle, when: 'calm' }).done));
+  };
+  jobs.add('spell shaders', () => app.fx.prewarm(), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
 }
 
 /** the level-1 look of the blueprints in hand, so the first ghost under the cursor does not stall */

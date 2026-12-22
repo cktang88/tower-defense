@@ -552,7 +552,8 @@ export class App {
   async warmCloseUp(t: number) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.ensureWarm(m); }
 
   /** per frame: live panel, marker, follow camera and portrait aim */
-  private settled = false;
+  /** the first frame has been shown */
+  settled = false;
   private lastFrame = 1e9;
   private inspectSerial = 0;
   updateInspector(dt: number) {
