@@ -72,7 +72,7 @@ type CastSpell = Extract<FxEvent, { t: 'cast' }>['spell'];
 interface TFlash { active: boolean; x: number; y: number; z: number; s0: number; s1: number; col: RGB; int: number; life: number; age: number; shape: number; param: number }
 interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean; turn: number }
 interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
-interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number }
+interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number; slam: boolean }
 interface TLight { light: Lamp; int: number; decay: number }
 
 const WHITE: RGB = [1, 1, 1];
@@ -257,7 +257,7 @@ export class FxRenderer {
     for (let i = 0; i < 80; i++) this.wallsT.push({ active: false, x: 0, y: 0, z: 0, r0: 0, r1: 1, h: 1, col: WHITE, int: 0, life: 1, age: 0, kind: 0, seed: 0 });
     for (let i = 0; i < 64; i++) {
       this.meteors.push({
-        active: false, x: 0, y: 0, z: 0, radius: 1, element: 'fire', age: 0, delay: 1, seed: 0, fell: false, sx: 0, sy: 0, sz: 0, hop: false, big: 1,
+        active: false, x: 0, y: 0, z: 0, radius: 1, element: 'fire', age: 0, delay: 1, seed: 0, fell: false, sx: 0, sy: 0, sz: 0, hop: false, big: 1, slam: false,
         proj: { active: true, element: 'fire', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 1, life: 1, age: 0, kind: 'orb', gen: 0, towerId: -1, px: 0, py: 0, pz: 0 },
       });
     }
@@ -762,7 +762,7 @@ export class FxRenderer {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
-      case 'explode': if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
+      case 'explode': if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
       case 'lob': return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
       case 'arc': {
         const L = LOOK[e.element];
@@ -781,7 +781,7 @@ export class FxRenderer {
       case 'death': return this.death(e.x, e.y, e.z, e.type, e.element, e.scale, !!e.fell);
       case 'shatter': return this.shatter(e.x, e.y, e.z, e.scale);
       case 'muzzle': return this.muzzle(e.x, e.y, e.z, e.element, e.delivery, e.dx ?? 0, e.dy ?? 0, e.dz ?? 0, e.size ?? 0.2);
-      case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element, e.sx, e.sy, e.sz, e.towerId);
+      case 'meteorWarn': return this.meteorWarn(e.x, e.y, e.z, e.radius, e.delay, e.element, e.sx, e.sy, e.sz, e.towerId, e.slam);
       case 'nova': return e.towerId !== undefined ? this.towerNova(e.towerId, e.x, e.gy ?? e.y, e.z, e.radius, e.element) : this.nova(e.x, e.y, e.z, e.radius, e.element);
       case 'land': {
         const s = e.heavy ? 1.6 : 0.8;
@@ -1505,7 +1505,7 @@ export class FxRenderer {
   }
   private novaE = { x: 0, y: 0, z: 0 };
 
-  private meteorWarn(x: number, y: number, z: number, radius: number, delay: number, el: ElementId, sx?: number, sy?: number, sz?: number, towerId?: number) {
+  private meteorWarn(x: number, y: number, z: number, radius: number, delay: number, el: ElementId, sx?: number, sy?: number, sz?: number, towerId?: number, slam = false) {
     let m = this.meteors.find((q) => !q.active);
     if (!m) { m = this.meteors[0]; for (const q of this.meteors) if (q.age / q.delay > m.age / m.delay) m = q; }
     m.active = true; m.x = x; m.y = y; m.z = z; m.radius = Math.max(1, radius); m.element = el; m.age = 0; m.delay = Math.max(0.15, delay); m.seed = rnd(); m.fell = false;
@@ -1514,6 +1514,7 @@ export class FxRenderer {
     const H = 38 + m.radius * 3;
     if (sx === undefined || sy === undefined || sz === undefined) { sx = x - H * 0.35; sy = y + H; sz = z - H * 0.25; }
     m.sx = sx; m.sy = sy; m.sz = sz; m.hop = sy - y < 10;
+    m.slam = slam;
     // Detonator: a bigger crater and scorch
     const t = towerId !== undefined ? this.towerById(towerId) : undefined;
     m.big = t && t.recipe.mods.includes('explosive') ? 1.5 : 1;
@@ -1525,9 +1526,10 @@ export class FxRenderer {
       m.age += dt;
       const L = LOOK[m.element];
       const k = Math.min(1, m.age / m.delay);
-      this.glowDecals.add(m.x, m.y + 0.09, m.z, m.radius, L.body[0], L.body[1], L.body[2], 1.3, DGLOW.WARN, k, m.seed * 6, m.seed);
+      if (m.slam) this.darkDecals.add(m.x, m.y + 0.06, m.z, m.radius * (0.3 + 0.75 * k), 0.01, 0.01, 0.015, 0.25 + 0.7 * k, DDARK.VOID, 0, 0, m.seed); // its shadow grows
+      this.glowDecals.add(m.x, m.y + 0.09, m.z, m.radius, L.body[0], L.body[1], L.body[2], m.slam ? 0.7 : 1.3, DGLOW.WARN, k, m.seed * 6, m.seed);
       // fall during the last part of the delay
-      const fallT = m.hop ? m.delay : Math.min(0.55, m.delay * 0.8);
+      const fallT = m.hop ? m.delay : Math.min(m.slam ? 0.8 : 0.55, m.delay * 0.8);
       const tf = (m.age - (m.delay - fallT)) / fallT;
       if (tf >= 0 && tf < 1) {
         m.fell = true;
@@ -1547,16 +1549,45 @@ export class FxRenderer {
         this.ribbons.strip(this.beamPts, 2, m.proj.size * 3.2, L.body[0], L.body[1], L.body[2], 1.4, RIB.TRAIL);
         this.sprites.add(p.x, p.y, p.z, m.proj.size * 9, L.body[0], L.body[1], L.body[2], 0.8, SPR.GLOW);
         if (this.flip.ready) { // it sheds rolling fire, or the smoke of its element
-          if (rnd() < dt * 20) { const u = m.proj.size * (1.5 + rnd() * 0.7), hot = m.element === 'fire'; this.flip.add(hot ? 'blast' : 'puff', p.x, p.y - u * 0.4, p.z, u, hot ? REEK : L.smoke, 0.75, hot ? L.body : NONE, hot ? 0.8 : 0, 1.9 + rnd() * 0.4, 0, (rnd() - 0.5) * 2); }
+          if (rnd() < dt * (m.slam ? 12 : 20)) { const u = m.proj.size * (m.slam ? 0.6 : 1.5 + rnd() * 0.7), hot = m.element === 'fire'; this.flip.add(hot ? 'blast' : 'puff', p.x, p.y - u * 0.4, p.z, u, hot ? REEK : L.smoke, 0.75, hot ? L.body : NONE, hot ? 0.8 : 0, (m.slam ? 3.4 : 1.9) + rnd() * 0.4, 0, (rnd() - 0.5) * 2); }
         } else if (rnd() < 0.8) this.alpha.emit(p.x, p.y, p.z, 0, 0, 0, 1.6, m.proj.size * 1.5, m.proj.size * 4, -0.3, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.6, ALPHA.SMOKE);
       }
       if (m.age >= m.delay) {
         m.active = false; m.fell = false;
         // a fragment's blast is the sim's own 'explode' event; only full meteors add the crater set piece
-        if (!m.hop) this.meteorImpact(m.x, m.y, m.z, m.radius * m.big, m.element);
+        if (!m.hop && !m.slam) this.meteorImpact(m.x, m.y, m.z, m.radius * m.big, m.element);
       }
     }
   }
+
+  /** A Sky Anchor's stone strikes: everything goes flat. One white-hot moment, fire and splinters low over the ground, and a crater whose lip glows while it slows */
+  private slamBlast(x: number, y: number, z: number, R: number, el: ElementId, force: number, stay: number) {
+    const L = LOOK[el], gy = this.gy?.(x, z) ?? y - 0.5, whole = force >= 1, late = this.time - this.slamAt;
+    this.slams = this.slams * Math.max(0, 1 - late) + 1; this.slamAt = this.time;
+    const many = this.slams > 4, life = stay * force, h = gy + 0.06;
+    const flat = whole && el === 'fire' && this.flip.ready;
+    if (flat) { // no ball that rises: a low burst, and a ring of fire that shoots out over the ground
+      this.explode(x, gy, z, el, R * 0.62, true);
+      this.flip.add('dust', x, gy - R * 0.1, z, R * 1.15, REEK, 0.7, NONE, 0, 1.3 + rnd() * 0.1, 0, (rnd() - 0.5) * 0.3);
+      for (let i = 0, n = many ? 12 : 24; i < n; i++) {
+        const a = ((i + rnd() * 0.7) / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a), sp = R * (3.6 + rnd() * 1.6), C = rnd() < 0.4 ? L.accent : L.body;
+        this.add.emit(x + ca * R * 0.25, gy + 0.5, z + sa * R * 0.25, ca * sp, 0.6, sa * sp, 0.36 + rnd() * 0.2, R * 0.42, R * 0.16, -2, 3.6, C[0], C[1], C[2], 1.5, ADD.FLAME);
+      }
+    }
+    else this.explode(x, y, z, el, R * 0.72, whole);
+    this.decal(true, x, h, z, R * 0.62, C0, 0.95, life + 1.5, DDARK.SCORCH);
+    this.decal(false, x, h + 0.04, z, R * 0.85, L.body, 1.7, life, DGLOW.CRATER, true);
+    if (!whole) return;
+    this.flash(x, gy + 0.6, z, R * 1.7, R * 0.9, WHITEHOT, 3, 0.13, SPR.GLOW, 0, 0, true); // it does not swell like a fireball, it is there at once
+    this.flash(x, gy + 1, z, R * 0.7, R * 3, WHITE, 1.6, 0.09, SPR.STAR, 4, 0, true);
+    this.decal(true, x, h + 0.01, z, R * 1.25, C0, 1, life + 2, DDARK.CRACK, true);
+    if (!many) { if (!flat) this.dust(x, gy - R * 0.12, z, R * 1.05, DUST, 0.75, 1.5); }
+    this.burst(this.add, x, gy + 0.35, z, 30, R * 4, R * 8, 0.06, 0.18, 0.4, 0.3, 0.06, 6, 2.6, L.accent, 2, ADD.STREAK, 0.05, gy, 0.06); // splinters skim the ground
+    this.burst(this.alpha, x, gy + 0.3, z, 16, R * 1.8, R * 3.6, 0.22, 0.5, 0.9, 0.42, 0.34, 24, 0.6, DIRT, 1, ALPHA.CHUNK, 0, gy, 0.2);
+    this.light(x, gy + 2.5, z, L.body, 450 * R, R * 6, 4);
+    this.shaker.jolt(0.35 + R * 0.06);
+  }
+  private slams = 0; private slamAt = -9;
 
   private meteorImpact(x: number, y: number, z: number, R: number, el: ElementId) {
     const L = LOOK[el];
@@ -1663,6 +1694,7 @@ export class FxRenderer {
   }
 
   private cast(e: Extract<FxEvent, { t: 'cast' }>) {
+    if (e.slam) return; // meteorWarn draws it
     const fx = this.engine.fx;
     if (fx && this.rsActive < 6) {
       const from = this.rsVecs[this.rsCur], to = this.rsVecs[this.rsCur + 1];

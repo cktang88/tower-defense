@@ -7,7 +7,7 @@ import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, RUNES, WANE, FUSE, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
-import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
+import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
@@ -386,6 +386,10 @@ export class World implements HordeView {
   private pending: PendingMeteor[] = [];
   /** the ward a boss raises at a third of his health, as a share of all of it */
   bossWard = 0.2;
+  /** glowing craters of Sky Anchors; the newest comes first */
+  private craters: { x: number; y: number; z: number; radius: number; left: number; tick: number; dps: number; element: ElementId; towerId: number }[] = [];
+  /** until when a crater slows this foe (world time) */
+  private eMire = new Float32Array(MAX_ENEMIES);
   /** while a Meteor Storm's blast goes off: a boss has already lost his share to it */
   private spareBoss = false;
   private familiarCount = 0;
@@ -503,7 +507,7 @@ export class World implements HordeView {
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
     this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0; this.eCharge[i] = 0; this.eLimp[i] = 0; this.eRansom[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
-    this.eKick[i] = this.eTurn[i] = this.eDown[i] = this.eSteady[i] = 0;
+    this.eKick[i] = this.eTurn[i] = this.eDown[i] = this.eSteady[i] = this.eMire[i] = 0;
     this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i); this.plates.fresh(i);
     this.eGroup[i] = this.spawnGroupCur; this.eRift[i] = p.road;
     this.spawnVerbs(i, equip);
@@ -622,6 +626,7 @@ export class World implements HordeView {
     const { eAnim, eBack, eChill, eGround, eLane, eLimp, eLure, ePanic, ePath, eS, eSegA, eShoved, eSpeed, eVx, eVz, eX, eYaw, eZ } = this;
     const aff = this.eAffix[i], slow = Math.min(0.65, eChill[i] * 0.13) * slowFelt(def.kind, aff) * (def.kind === 'boss' ? 1 : 1 - this.big * this.run / 2);
     let spd = eSpeed[i] * (1 - slow) * (eGround[i] > 0 ? 0.5 : 1) * (eLimp[i] > 0 ? 1 - TRIAL.limp * slowFelt(def.kind, aff) : 1) * (1 + this.run * (def.kind === 'boss' ? HURRY_BOSS * this.big : 0.8 + (HURRY - 0.8) * this.big)); // a dragged-down flyer trudges
+    if (this.eMire[i] > this.time) { const whole = eSpeed[i] * (1 - SLAM.most), k = 1 - SLAM.slow * (def.kind === 'boss' ? 1 - MAX_RESIST : slowFelt(def.kind, aff)); if (spd > whole) spd = Math.max(whole, spd * k); }
     if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
     let tx: number, tz: number;
     if (ePath[i] < 0) {
@@ -2691,7 +2696,9 @@ export class World implements HordeView {
           for (let k = 0; k < shots; k++) {
             const own = k > 0 && k <= mates.length, tgt = k === 0 ? target : own ? mates[k - 1] : this.pickTarget(t, range, 'strong');
             if (tgt < 0) continue;
-            const x = this.eX[tgt] + (k && !own ? (this.rnd() - 0.5) * 8 : 0), z = this.eZ[tgt] + (k && !own ? (this.rnd() - 0.5) * 8 : 0);
+            const lead = this.eAir[tgt] ? 0 : SLAM.fall - 0.9; // it falls longer than other meteors, and is aimed ahead by that much
+            const x = this.eX[tgt] + this.eVx[tgt] * lead + (k && !own ? (this.rnd() - 0.5) * 8 : 0), z = this.eZ[tgt] + this.eVz[tgt] * lead + (k && !own ? (this.rnd() - 0.5) * 8 : 0);
+            if (k === 0) t.aimYaw = Math.atan2(x - t.x, z - t.z);
             this.meteor(t, x, z, radius, s.damage * (k ? s.beside : 1), 0, vortex);
           }
           break;
@@ -3718,7 +3725,8 @@ export class World implements HordeView {
   /** returns the enemies caught in the blast */
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
     const rest = aside(this.towerById(towerId));
-    this.events.push(this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
+    const slam = this.slam; this.slam = 0;
+    this.events.push(slam > 0 ? { t: 'explode', x, y, z, element, radius, slam, stay: SLAM.stay } : this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
     const by = this.led.row(towerId);
     this.damageBridges(x, z, radius, gen, by);
     const t = this.towerById(towerId);
@@ -3742,6 +3750,7 @@ export class World implements HordeView {
       if (t && t.stats.charge > 0 && this.eAlive[i]) this.charge(i, t.stats.charge);
       if (siege > 0) { if (cover === 1) this.toss(i, x, z, d / radius, siege, element === 'gravity', by); continue; }
       if (!this.eAlive[i]) continue;
+      if (slam > 0 && element !== 'gravity') { if (cover === 1) this.pressFlat(i, d / radius, by); continue; }
       if (element === 'gravity') {
         // implosion: drag inward and up
         const def = ENEMY_TYPES[this.eType[i]];
@@ -3947,6 +3956,34 @@ export class World implements HordeView {
     }
   }
 
+  /** strength of the stone that is coming down (0: none) */
+  private slam = 0;
+  /** A Sky Anchor's stone: nobody flies. Near the middle they are pressed to the ground, and one in the air is struck out of it. */
+  private pressFlat(i: number, far: number, by: number) {
+    if (this.eStatue[i]) { this.shatterStatue(i, this.eLastTower[i], 1, by); return; }
+    const def = ENEMY_TYPES[this.eType[i]];
+    if (far > SLAM.flat || this.ePath[i] < 0 || this.eBuried[i] || this.eDown[i] > 0 || this.time < this.eSteady[i] || def.mass >= 6 || this.eTrait[i] === TRAIT_CHAINED || !this.delay(i, SLAM.down)) return;
+    this.led.shove(i, by);
+    if (this.eAir[i]) { this.eVy[i] = Math.min(this.eVy[i], -20); this.eVx[i] *= 0.3; this.eVz[i] *= 0.3; this.eKick[i] = 40; this.eTossS[i] = this.eS[i]; return; } // the blow was the harm, not the fall
+    this.eDown[i] = SLAM.down; this.eSteady[i] = this.time + SLAM.down + SLAM.steady;
+  }
+  private updateCraters(dt: number) {
+    for (let k = this.craters.length - 1; k >= 0; k--) if ((this.craters[k].left -= dt) <= 0) this.craters.splice(k, 1);
+    for (const c of this.craters) {
+      if ((c.tick -= dt) > 0) continue;
+      c.tick += 0.25;
+      this.nearAt(c.x, c.y, c.z, c.radius);
+      const hits = this.takeQuery(), by = this.led.row(c.towerId), dmg = c.dps * 0.25 * packed(hits.length), t = this.towerById(c.towerId);
+      for (const i of hits) {
+        if (!this.eAlive[i] || this.eAir[i] || this.aloft(i) || this.eBuried[i] || this.eMire[i] - this.time > 0.03) continue; // one crater at a time
+        if (this.eMire[i] < this.time - 0.1) this.led.count(by, COL.slowed);
+        this.eMire[i] = this.time + 0.27;
+        this.hurt(i, dmg * (t ? this.getsThrough(t, i) : 1 - this.eArmor[i]), c.element, c.towerId, false, 3, true); // armour stops the heat as it stops the stone
+      }
+      this.dropQuery();
+    }
+  }
+
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
     // a tower's own pulse (gen 0 at its base) is drawn from the obelisk crystal down to its foot
     const own = gen === 0 && x === t.x && z === t.z;
@@ -4004,14 +4041,15 @@ export class World implements HordeView {
   private meteor(t: Tower, x: number, z: number, radius: number, dmg: number, gen: number, vortex = false) {
     const y = floorAt(this.map, x, z); // out of the sky: a deck takes it for the road below
     // falls from the sky back along the tower's aim, so the streak runs the way the telescope points
+    const stone = t.recipe.delivery === 'meteor' && gen === 0, delay = stone ? SLAM.fall : 0.9;
     const yaw = t.recipe.delivery === 'meteor' ? t.aimYaw : Math.atan2(x - t.x, z - t.z);
     const sky = meteorSkyOrigin(x, y, z, yaw, radius, this.tmpE);
-    this.events.push({ t: 'meteorWarn', x, y, z, radius, delay: 0.9, element: t.recipe.element, sx: sky.x, sy: sky.y, sz: sky.z, towerId: gen === 0 ? t.id : undefined });
+    this.events.push({ t: 'meteorWarn', x, y, z, radius, delay, element: t.recipe.element, sx: sky.x, sy: sky.y, sz: sky.z, towerId: gen === 0 ? t.id : undefined, ...(stone ? { slam: true } : {}) });
     if (gen === 0) {
       const o = t.recipe.delivery === 'meteor' ? emitterWorld(t, this.tmpE) : { x: t.x, y: t.y + t.muzzleY, z: t.z };
-      this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: o.x, y0: o.y, z0: o.z, x1: x, y1: y + 1, z1: z, power: 1 });
+      this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: o.x, y0: o.y, z0: o.z, x1: x, y1: y + 1, z1: z, power: 1, ...(stone ? { slam: true } : {}) });
     }
-    this.pending.push({ x, z, t: 0.9, damage: dmg, radius, element: t.recipe.element, towerId: t.id, gen });
+    this.pending.push({ x, z, t: delay, damage: dmg, radius, element: t.recipe.element, towerId: t.id, gen });
     if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.2, t.id);
   }
 
@@ -4138,7 +4176,8 @@ export class World implements HordeView {
       const y = floorAt(this.map, m.x, m.z) + 0.5;
       // a tower's own meteor (gen 0) can crit like any other shot, and its crits feed On Crit
       const crit = !!t && m.gen === 0 && this.rnd() < t.stats.crit;
-      const dmg = crit ? m.damage * t!.stats.critMult : m.damage;
+      const stone = t && t.recipe.delivery === 'meteor' && !m.share ? (m.gen === 0 ? 1 : SLAM.piece) : 0; // the pieces of its Fracture too
+      const whole = crit ? m.damage * t!.stats.critMult : m.damage, dmg = stone ? whole * SLAM.blow : whole;
       if (m.share) for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && hypot2(this.eX[i] - m.x, this.eZ[i] - m.z) < m.radius + ENEMY_TYPES[this.eType[i]].radius && !this.apart(i, y, levelAt(this.map, m.x, m.z))) {
         // a boss loses exactly the share, whatever ice or curse is on him, and the blast below passes him by
         const boss = ENEMY_TYPES[this.eType[i]].kind === 'boss', amp = (this.eFrozen[i] > 0 ? 1.5 : 1) * (this.eAir[i] ? 1.25 : 1) * (this.eVuln[i] > 0 ? 1.3 : 1) * (1 + AFFLICT.curseAmp * this.eCurse[i]);
@@ -4146,8 +4185,11 @@ export class World implements HordeView {
         this.hurt(i, boss ? this.eMaxHp[i] * m.share / amp : Math.max(0, this.eMaxHp[i] * m.share - dmg), m.element, m.towerId, false, m.gen);
       }
       this.spareBoss = !!m.share;
+      this.slam = stone;
       this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
+      this.slam = 0;
       if (t && t.stats.split > 0 && m.gen === 0 && !m.share) this.again(t, this.sole, dmg * packed(1), m.element);
+      if (stone && this.craters.length < 40) this.craters.unshift({ x: m.x, y, z: m.z, radius: m.radius * SLAM.crater, left: SLAM.stay * stone, tick: 0.25, dps: (whole * SLAM.burn * (t!.recipe.mods.includes('explosive') ? SLAM.embers : 1)) / SLAM.stay, element: m.element, towerId: m.towerId });
       this.spareBoss = false;
       if (t && t.stats.chain > 0 && m.gen < 4) {
         const from = this.nearestExcept(m.x, y, m.z, Math.max(1.5, m.radius), null, 0);
@@ -4458,6 +4500,7 @@ export class World implements HordeView {
     this.updateProjectiles(dt);
     this.updateFields(dt);
     this.updatePending(dt);
+    if (this.craters.length) this.updateCraters(dt);
     this.surface.update(dt, this.rnd);
     this.strata.update(dt);
     this.updateCoins(dt);

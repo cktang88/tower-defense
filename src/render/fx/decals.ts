@@ -12,7 +12,7 @@ import { Cover, seen } from './view';
 import { ss, capHDR, addGain, hem, PAD } from './tslutil';
 import { drape, follows } from './land';
 
-export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, VORTEX: 4, SPARKLE: 5 } as const;
+export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, VORTEX: 4, SPARKLE: 5, CRATER: 6 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
 
 export class DecalPool {
@@ -119,7 +119,14 @@ export class DecalPool {
           const lip = exp(abs(r.sub(0.3)).mul(-25)).mul(0.6);
           out.assign(vec4(col.mul(arms.mul(0.7).add(n.mul(0.25)).add(lip)).mul(mask), 1));
         });
-        If(k.greaterThanEqual(4.5), () => {
+        If(k.greaterThanEqual(5.5), () => {
+          // the lip of a crater glows: a torn ring of embers that breaks up as it cools; its middle stays dark, or whoever stands there would be lit from below
+          const n = noise(vec3(c.mul(5), seed.mul(9))), cool = float(1).sub(p);
+          const lip = exp(pow(r.sub(0.72).add(n.mul(0.1)).div(0.1), 2).negate());
+          const coal = ss(p.mul(0.9).sub(0.35), p.mul(0.9).add(0.25), n.mul(0.5).add(0.5).add(sin(t.mul(3).add(n.mul(20))).mul(0.08)));
+          out.assign(vec4(mix(col, white, 0.35).mul(lip.mul(coal).mul(cool.mul(0.7).add(0.3)).mul(ss(1.0, 0.9, p))), 1));
+        });
+        If(k.greaterThanEqual(4.5).and(k.lessThan(5.5)), () => {
           // gold sparkle pool
           const cellP = c.mul(9);
           const id = floor(cellP);

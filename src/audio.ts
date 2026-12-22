@@ -12,14 +12,14 @@ type Kind =
   | 'roll-land' | 'roll-knock' | 'roll-crunch' | 'roll-break'
   | 'plate-snap' | 'plate-crash' | 'plate-chip'
   | 'ball-hit' | 'ball-stop' | 'ball-swing'
-  | 'siege' | 'siegehit';
+  | 'siege' | 'siegehit' | 'slam';
 
 export type UiSting = 'deal' | 'charge2' | 'charge3' | 'flip0' | 'flip1' | 'flip2' | 'flip3' | 'pick' | 'burn' | 'land';
 
 const GAP: Record<Kind, number> = {
   bolt: 0.045, cannon: 0.09, zap: 0.06, boom: 0.07, bigboom: 0.22, shatter: 0.07, gold: 0.08, build: 0.1,
   leak: 0.3, levelup: 0.2, cataclysm: 0.5, void: 0.6, death: 0.05, land: 0.1, meteor: 0.35, whistle: 0.4,
-  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2,
+  crackle: 0.07, nova: 0.15, thunder: 0.8, resist: 0.6, clank: 0.2, harpoon: 0.12, 'roll-land': 0.15, 'roll-knock': 0.2, 'roll-crunch': 0.14, 'roll-break': 0.25, 'plate-snap': 0.12, 'plate-crash': 0.07, 'plate-chip': 0.06, 'ball-hit': 0.09, 'ball-stop': 0.3, 'ball-swing': 0.6, siege: 0.22, siegehit: 0.2, slam: 0.25,
 };
 /** sounds that bypass the global voice budget (rare, important) */
 const PRIORITY: Partial<Record<Kind, true>> = { 'roll-break': true, leak: true, levelup: true, cataclysm: true, meteor: true, void: true, thunder: true, build: true };
@@ -333,6 +333,14 @@ export class Sfx {
         const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.burst(0.05, 0.05 * v, 700 + Math.random() * 1300, 3, 'bandpass', 0.45 + Math.random() * 0.75);
         break;
       }
+      case 'slam': { // a Sky Anchor's stone: no boom that rolls away, one dry blow that stops dead, stone ringing under it, then the crater hisses
+        const v = 0.5 + 0.5 * rest, p = 0.9 + r * 0.2;
+        this.burst(0.03, 0.5 * v, 6500 * p, 0.8, 'highpass'); this.burst(0.16, 0.6 * v, 1500 * p, 0.9, 'lowpass', 0, 90);
+        this.tone('sine', 128 * p, 21, 0.42, 0.7 * v); this.tone('triangle', 247 * p, 236 * p, 0.5, 0.06 * v, 0.02); this.tone('triangle', 391 * p, 377 * p, 0.32, 0.035 * v, 0.02);
+        if (rest > 0.4) { this.burst(1.9, 0.05, 5200, 0.7, 'highpass', 0.22, 2600); for (let i = 0; i < 4; i++) this.burst(0.025, 0.05, 2400 + Math.random() * 2600, 5, 'bandpass', 0.4 + Math.random() * 1.4); }
+        this.duck(0.4, 0.4);
+        break;
+      }
       case 'harpoon': // a heavy thud of gas, steel ringing, then the chain running out
         this.burst(0.16, 0.34, 1300); this.tone('sine', 105, 38, 0.32, 0.34);
         this.tone('triangle', 1240 + r * 120, 1130, 0.5, 0.05, 0.05); this.tone('triangle', 2090 + r * 160, 1980, 0.34, 0.03, 0.05);
@@ -471,6 +479,7 @@ export class Sfx {
         case 'muzzle': this.play(e.delivery === 'cannon' ? 'siege' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : 'bolt'); break;
         case 'arc': this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
         case 'explode':
+          if (e.slam) { this.play(e.slam >= 1 ? 'slam' : 'boom'); break; }
           if (e.siege) { this.play(e.siege >= 0.7 ? 'siegehit' : 'boom'); break; }
           this.play(e.radius >= 5.2 ? 'meteor' : 'boom');
           if (e.radius > 9) this.play('bigboom');
@@ -482,6 +491,7 @@ export class Sfx {
         case 'meteorWarn': this.play('whistle', e.delay); break;
         case 'nova': this.play('nova'); break;
         case 'cast':
+          if (e.slam) break; // the whistle, then the blow
           if (e.spell === 'meteor' || e.spell === 'explosion') this.play('meteor');
           else if (e.spell === 'storm' || e.spell === 'pillar') this.play('thunder');
           else this.play('cataclysm');

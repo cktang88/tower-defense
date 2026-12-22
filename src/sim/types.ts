@@ -153,7 +153,7 @@ export interface Field {
 export type FxEvent =
   | { t: 'hit'; x: number; y: number; z: number; element: ElementId; size: number; crit: boolean }
   /** siege: a Siege Orb burst here, this strong (1: a plain one) */
-  | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number; siege?: number }
+  | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number; siege?: number; /** a Sky Anchor's stone came down: 1 the stone itself, less a piece of it. The seconds its crater glows */ slam?: number; stay?: number }
   /** a Siege Orb is on its way: where it will come down, how wide it bursts, and in how many seconds */
   | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
@@ -169,14 +169,14 @@ export type FxEvent =
   /** x/y/z: the barrel tip; dx/dy/dz: unit barrel direction when the delivery has a rig (src/sim/muzzles.ts) */
   | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId; dx?: number; dy?: number; dz?: number; size?: number }
   /** sx/sy/sz: where the meteor falls from (sky point back along the tower's aim, or a parent crater for split fragments) */
-  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number }
+  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number; slam?: boolean }
   /** towerId: a tower's own pulse (drawn from its crystal, ring from its foot at ground y `gy`) */
   | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId; towerId?: number; gy?: number }
   /** earth-shaking ground slam: radial cracks, dust wall, chunks; no runes */
   | { t: 'quake'; x: number; y: number; z: number; radius: number }
   | { t: 'land'; x: number; y: number; z: number; heavy: boolean }
   | { t: 'overheat'; towerId: number; x: number; y: number; z: number }
-  | { t: 'cast'; spell: 'meteor' | 'nova' | 'beam' | 'tornado' | 'storm' | 'explosion' | 'pillar'; element: ElementId; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; power: number }
+  | { t: 'cast'; spell: 'meteor' | 'nova' | 'beam' | 'tornado' | 'storm' | 'explosion' | 'pillar'; element: ElementId; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; power: number; /** a Sky Anchor's own call: its stone is drawn from meteorWarn */ slam?: boolean }
   | { t: 'leak'; x: number; y: number; z: number; lives: number }
   | { t: 'gold'; x: number; y: number; z: number; amount: number }
   | { t: 'levelup'; towerId: number }

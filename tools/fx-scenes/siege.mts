@@ -1,4 +1,5 @@
-// One shot of a Siege Orb into a crowd on the real road: gun, orb, mark, blast, bodies in the air, landing, getting up.
+// One shot into a crowd on the real road: gun, shot, mark, blast, bodies in the air, landing, getting up. A Siege Orb, or GUN=meteor|mine|bolt|beam;
+// the clock starts with the first event of the kind START (muzzle).
 //   LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/fx-scenes/siege.mts out.png 640 360
 // T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  HP=0.5: health of every other goblin, as a share of a hit  LR_BIOME=barrows
 import type * as T from 'three/webgpu';
@@ -18,7 +19,7 @@ export default async (THREE: typeof T) => {
     pathPoint(path, s - 14, P); const was = P.tx; pathPoint(path, s, P);
     if (Math.abs(P.tx - was) > 0.25 || heightAt(map, P.x, P.z) < 0) continue;
     let hill = false; for (let q = 3; q < 20; q += 2) for (const o of [-6, 0, 6]) hill ||= heightAt(map, P.x + o, P.z + q) > heightAt(map, P.x, P.z) + 0.6; if (hill) continue; // nothing between it and the camera
-    for (const k of [1, -1]) for (const r of [11, 13, 9]) { const x = P.x - P.tz * r * k, z = P.z + P.tx * r * k; if (!gun && canBuild(map, x, z)) { gun = w.placeTower({ delivery: 'cannon', element: process.env.EL ?? 'fire', mods: (process.env.MODS ?? '').split(',').filter(Boolean), when: 'none', what: 'nova' }, x, z); S = s; } }
+    for (const k of [1, -1]) for (const r of [11, 13, 9]) { const x = P.x - P.tz * r * k, z = P.z + P.tx * r * k; if (!gun && canBuild(map, x, z)) { gun = w.placeTower({ delivery: process.env.GUN ?? 'cannon', element: process.env.EL ?? 'fire', mods: (process.env.MODS ?? '').split(',').filter(Boolean), when: 'none', what: 'nova' }, x, z); S = s; } }
   }
   if (!gun) throw new Error('no open spot on this map: try another LR_SEED');
   const kinds = ['goblin', 'goblin', 'skeleton', 'goblin', 'orc'];
@@ -37,11 +38,11 @@ export default async (THREE: typeof T) => {
   let t = 10, age = 0, high = 0;
   const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers }); return e; };
   gun.cooldown = 1.2;
-  for (let k = 0; k < 400 && !step().some((e: any) => e.t === 'muzzle'); k++);
+  for (let k = 0; k < 400 && !step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); k++);
   env.setShadowFocus?.(tx, tz, 80);
   if (process.env.SHOW) for (let i = 0; i < 3; i++) console.log('foe', w.eX[i], w.eY[i], w.eZ[i], 'gun', gun.x, gun.z, 'look', tx, ty, tz);
   return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {
-    for (; age < at - 1e-6; age += 1 / 40) { if (step().some((e: any) => e.t === 'explode' && e.siege)) console.log(`burst at ${age.toFixed(2)} s`); for (let i = 0; i < w.eCount; i++) if (w.eAir[i]) high = Math.max(high, w.eY[i] - heightAt(map, w.eX[i], w.eZ[i])); }
+    for (; age < at - 1e-6; age += 1 / 40) { if (step().some((e: any) => e.t === 'explode')) console.log(`burst at ${age.toFixed(2)} s`); for (let i = 0; i < w.eCount; i++) if (w.eAir[i]) high = Math.max(high, w.eY[i] - heightAt(map, w.eX[i], w.eZ[i])); }
     env.update(0.016, t);
     let air = 0, dead = 0, down = 0; for (let i = 0; i < w.eCount; i++) { if (w.eAir[i]) w.eAlive[i] ? air++ : dead++; if (w.eAlive[i] && w.eDown[i] > 0) down++; }
     console.log(`${at} s: ${air} alive and ${dead} dead in the air, ${down} lying, highest so far ${high.toFixed(1)} m`);

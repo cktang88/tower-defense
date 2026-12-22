@@ -192,6 +192,12 @@ export const HARPOON = { stick: 6, open: 0.5, stop: 0.5, bossStop: 0.35, status:
  * heavy to throw.
  */
 export const SIEGE = { embers: 0.5, fastest: 1 / 1.5, high: 4.8, edge: 0.65, out: 3, most: 1.35, fragment: 0.4, brim: 0.55, brink: 1.35, fall: 0.5, lie: 0.75, steady: 1.1, turns: 1.3, verge: 3.6, stagger: 26 } as const;
+/**
+ * Sky Anchor: the stone throws nobody, it presses them flat. `fall` seconds from the call to the blow; within `flat` of its reach they go down for `down` seconds, and
+ * not again for `steady`. The `crater`, in shares of the reach, stays `stay` seconds: who walks through it is `slow` slower (nobody more than `most` in all, a boss
+ * a fifth as much) and is burnt; one who stood in it all the time would take `burn` of the blow, which itself keeps `blow`. A piece of a Fracture has `piece` of all this.
+ */
+export const SLAM = { fall: 1.4, flat: 0.5, down: 0.9, steady: 1.2, crater: 0.6, stay: 3.5, slow: 0.45, most: 0.8, burn: 0.24, blow: 0.95, piece: 0.5, embers: 2 } as const;
 /** what a critical hit multiplies: one lucky blow of a Harpoon Gun must not decide a boss fight */
 export const critOf = (s: { stick: number; critMult: number; stack: number }) => (s.stick > 0 ? 1 + ((s.critMult - 1) * HARPOON.crit) / s.stack : s.critMult);
 /** A blast needs bodies to work on: a lone enemy takes this share of it, and `full` or more take all of it */
