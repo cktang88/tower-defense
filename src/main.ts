@@ -35,6 +35,7 @@ import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
 import { EconomyRenderer } from './render/economy';
 import { CameraRig } from './render/camera';
+import { newerBuild, reloadTo } from './build';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
@@ -112,6 +113,10 @@ export class App {
   tmpV = new THREE.Vector3();
 
   async start() {
+    if (flags.bench) { // a speed test of an old build misleads: fetch the newest once
+      const v = await newerBuild();
+      if (v && !location.search.includes(`build=${v.slice(0, 8)}`)) { reloadTo(v); return; }
+    }
     this.screen.say('Heating the forge', 'Graphics card');
     manageKit();
     this.engine = await createEngine(document.getElementById('app')!, this.wanted);
@@ -131,7 +136,10 @@ export class App {
     this.bindInput();
     this.busy = false;
     if (flags.skipMenu) this.beginRun({ seed: this.nextSeed });
-    else { this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150; }
+    else {
+      this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150;
+      void newerBuild().then((v) => { if (v) { this.ui.newBuild = v; this.ui.render(); } }); // offered on the title screen only
+    }
     this.ui.render();
     this.engine.renderer.setAnimationLoop((t) => this.frame(t));
     if (flags.bench) void import('./perf/bench').then((m) => m.runBench(this));

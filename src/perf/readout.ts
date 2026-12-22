@@ -1,6 +1,7 @@
 // ?perf=1: the worst frame and what caused it, on screen, with a button that copies a report to paste into a message.
 import { perf, describe } from './monitor';
 import { jobs } from './scheduler';
+import { BUILD } from '../build';
 import { health } from '../render/health';
 
 type Row = () => string;
@@ -18,7 +19,7 @@ const stats = (): string => {
 
 export function report(): string {
   return [
-    `Cataclysm Foundry performance report`,
+    `Cataclysm Foundry performance report`, `build ${BUILD.commit.slice(0, 8)}, ${BUILD.time}`,
     navigator.userAgent, `${innerWidth}x${innerHeight} @${devicePixelRatio}`, location.search,
     stats(), ...rows.map((r) => r()),
     ...health.report(),
@@ -40,6 +41,7 @@ export function mountPerf(): void {
   setInterval(() => {
     const q = jobs.pending, recent = perf.hitches.slice(-3).reverse();
     text.textContent = [
+      `build ${BUILD.commit.slice(0, 8)}, ${BUILD.time}`,
       stats(), ...rows.map((r) => r()),
       ...health.facts.slice(0, 1), `Looked: ${health.seen}`, ...(health.problems.length ? [`GRAPHICS PROBLEMS ${health.problems.length}: ${health.problems[0].slice(0, 220)}`] : []),
       `Worst: ${perf.worst ? describe(perf.worst) : 'no stutters over 50 ms yet'}`,

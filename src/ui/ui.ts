@@ -1,3 +1,4 @@
+import { reloadTo } from '../build';
 import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
@@ -412,6 +413,8 @@ export class UI {
     this.fx.scan();
   }
 
+  /** a newer release is out: its commit (build.ts) */
+  newBuild: string | null = null;
   private menuHTML() {
     const g = this.game, m = g.meta;
     const daily = dailySeed();
@@ -419,6 +422,7 @@ export class UI {
       <div class="logo">Cataclysm<br>Foundry</div>
       <div class="sub">Forge unhinged magic. Hold the Foundry Heart against the horde.</div>
       <div class="panel ornate menu-plate"><div class="col">
+        ${this.newBuild ? `<button class="btn" data-act="reload">New version, reload</button>` : ''}
         ${g.hasSave() ? `<button class="btn primary" data-act="continue">${icon('continue')} Continue Run</button>` : ''}
         <button class="btn ${g.hasSave() ? '' : 'primary'}" data-act="newrun">${icon('newrun')} New Run</button>
         ${menuLoadoutHTML(g)}
@@ -755,6 +759,7 @@ export class UI {
       case 'music': g.meta.settings.music = Number(arg); this.saveSettings(); break;
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
       case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
+      case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;
       case 'bp': st.placing = st.placing === Number(arg) ? null : Number(arg); st.selected = null; st.arming = null; break;

@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { execSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 
 // Inline lygia's `#include "…"` directives so GLSL chunks can be imported as strings:
@@ -40,13 +41,19 @@ function codeSizes(): Plugin {
   };
 }
 
-export default defineConfig({
+// the page knows its own build, and version.json tells it whether a newer one is out (src/build.ts)
+const commit = (() => { try { return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })();
+const BUILD = { commit, time: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' };
+const versionFile = (): Plugin => ({ name: 'version-file', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(BUILD) }); } });
+
+export default defineConfig(({ command }) => ({
   base: './',
-  plugins: [lygiaInclude(), codeSizes()],
+  define: command === 'build' ? { __BUILD__: JSON.stringify(BUILD) } : {},
+  plugins: [lygiaInclude(), codeSizes(), versionFile()],
   server: { host: true },
   build: {
     target: 'es2022', chunkSizeWarningLimit: 2000,
     // three on its own: returning players keep it in their cache when only the game has changed
     rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } } },
   },
-});
+}));
