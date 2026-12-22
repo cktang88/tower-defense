@@ -13,3 +13,8 @@ export function fitZoom(chosen: number, w: number, h: number): number {
 export const uiZoom = (s: { uiScale?: number }): number => (typeof innerWidth === 'undefined' ? s.uiScale ?? 1 : fitZoom(s.uiScale ?? 1, innerWidth, innerHeight));
 /** held upright there is no room for a battlefield and its panels, whatever the size */
 export const upright = (w = innerWidth, h = innerHeight): boolean => w < 620 && h > w;
+/**
+ * On a phone the Forge would be drawn at half its size and its words at 8 px. Below this it takes a layout of its own (`.small`, forge.css),
+ * laid out for about 1055 x 487: the zoom of its panel on the screen, 0 where the usual one fits.
+ */
+export const smallForge = (w: number, h: number, shown: number): number => (shown >= 0.66 ? 0 : Math.min(0.8, w / 1000, h / 462));

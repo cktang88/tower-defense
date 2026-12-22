@@ -53,7 +53,7 @@ import { settingsHTML, settingsState, onSlide } from './settings';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
 import './turn.css';
-import { uiZoom, upright } from './scale';
+import { uiZoom, upright, smallForge } from './scale';
 import './combos.css';
 import './edge.css';
 import { EdgeArrows } from './edge';
@@ -793,6 +793,7 @@ export class UI {
     // a modal is laid out for at least 1280 x 720 and shrunk to fit, so a large interface size never cuts one off
     const m = Math.min(1, window.innerWidth / z / 1280, window.innerHeight / z / 720);
     st.setProperty('--mz', String(m)); st.setProperty('--mvh', `${window.innerHeight / 100 / z / m}px`);
+    const f = smallForge(window.innerWidth, window.innerHeight, z * m); this.root.classList.toggle('small', f > 0); st.setProperty('--fz', String(f / z)); st.setProperty('--fh', `${window.innerHeight / (f || 1)}px`);
   }
 
   /** main.ts applies it to the renderer */

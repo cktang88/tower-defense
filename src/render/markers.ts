@@ -7,12 +7,23 @@ import { MEANING, type Marker, type Meaning } from '../game/markers';
 const CAP = 256;
 const ORDER: Meaning[] = ['spec', 'fit', 'level', 'keep', 'eat'];
 export const RING_R = 3.1;
-export interface Spot { x: number; y: number; z: number; /** height of the tower */ top: number }
+export interface Spot { x: number; y: number; z: number; /** height of the tower */ top: number; /** how the ground under the ring lies (lieOn) */ lie?: Lie }
+/** a ring's plane: metres up per metre along x and z, and how far it is raised so that no bump stands through it */
+export interface Lie { gx: number; gz: number; up: number }
+const LEVEL: Lie = { gx: 0, gz: 0, up: 0 };
+/** the plane through the ground under a ring's own line: a ring on a slope lies on it, not in it */
+export function lieOn(ground: (x: number, z: number) => number, x: number, z: number, r = RING_R): Lie {
+  const N = 16, y0 = ground(x, z), h: number[] = []; let gx = 0, gz = 0;
+  for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2, d = ground(x + Math.cos(a) * r, z + Math.sin(a) * r) - y0; h.push(d); gx += d * Math.cos(a); gz += d * Math.sin(a); }
+  gx *= 2 / N / r; gz *= 2 / N / r;
+  let up = 0; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; up = Math.max(up, h[k] - (gx * Math.cos(a) + gz * Math.sin(a)) * r); }
+  return { gx, gz, up: Math.min(up, 1.5) };
+}
 
 export class MarkerRenderer {
   readonly mesh: THREE.Mesh;
   private geo = new THREE.InstancedBufferGeometry();
-  private a = new Float32Array(CAP * 4); private b = new Float32Array(CAP * 4);
+  private a = new Float32Array(CAP * 4); private b = new Float32Array(CAP * 4); private c = new Float32Array(CAP * 4);
   private attrs: THREE.InstancedBufferAttribute[];
   private time = uniform(0);
   private key = '';
@@ -21,9 +32,11 @@ export class MarkerRenderer {
     const g = this.geo;
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0;
     const mk = (n: string, arr: Float32Array) => { const at = new THREE.InstancedBufferAttribute(arr, 4); g.setAttribute(n, at); return at; };
-    this.attrs = [mk('mA', this.a), mk('mB', this.b)];
+    this.attrs = [mk('mA', this.a), mk('mB', this.b), mk('mC', this.c)];
     /** A: place, and 0 ring or 1 badge. B: which meaning, phase of the pulse, size, and 1 for the two marks of Absorb (keep, eat): spec and fit with another sign */
     const A = attribute('mA', 'vec4') as any, B = attribute('mB', 'vec4') as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    /** C: the slope a ring lies on */
+    const C = attribute('mC', 'vec4') as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     const m = new THREE.NodeMaterial();
     m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true; m.fog = false;
     m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
@@ -32,7 +45,7 @@ export class MarkerRenderer {
     // a badge has one size on screen at every zoom. The ring lies on the ground, and steps back where the camera is so near that it would frame the whole tower
     const half = dist.mul(B.z).mul(0.0165), near = mix(float(0.18), float(1), smoothstep(26, 48, dist));
     const up = (cameraWorldMatrix as any).element(1).xyz, right = (cameraWorldMatrix as any).element(0).xyz; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const flat = A.xyz.add(vec3(q.x, 0, q.y.negate()).mul(B.z)), sign = A.xyz.add(right.mul(q.x).add(up.mul(q.y)).mul(half));
+    const flat = A.xyz.add(vec3(q.x, (q.x as any).mul(C.x).sub((q.y as any).mul(C.y)), q.y.negate()).mul(B.z)) as any, sign = A.xyz.add(right.mul(q.x).add(up.mul(q.y)).mul(half)); // eslint-disable-line @typescript-eslint/no-explicit-any
     const p = mix(flat, sign, badge) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     // drawn nearer than it is, on the same spot of the screen: no tower hides a badge, no bump in the ground cuts a ring
     m.positionNode = mix(p, cameraPosition, mix(min(float(1.6).div(dist), 0.2), float(0.8), badge));
@@ -62,16 +75,16 @@ export class MarkerRenderer {
   /** the marks and where their towers stand; uploads only when something changed */
   set(list: readonly Marker[], at: (id: number) => Spot | null): void {
     let n = 0, key = '';
-    const put = (x: number, y: number, z: number, badge: number, kind: number, phase: number, size: number) => {
+    const put = (x: number, y: number, z: number, badge: number, kind: number, phase: number, size: number, lie = LEVEL) => {
       if (n >= CAP) return;
-      this.a.set([x, y, z, badge], n * 4); this.b.set([kind % 3, phase, size, kind > 2 ? 1 : 0], n * 4); n++;
+      this.a.set([x, y, z, badge], n * 4); this.b.set([kind % 3, phase, size, kind > 2 ? 1 : 0], n * 4); this.c.set([lie.gx, lie.gz, 0, 0], n * 4); n++;
     };
     for (const m of list) {
       const s = at(m.id);
       if (!s) continue;
       const kind = ORDER.indexOf(m.meaning), phase = m.id * 0.7;
       key += `${m.id}${kind}${s.x.toFixed(1)}${s.top.toFixed(1)}|`;
-      if (m.meaning !== 'level') put(s.x, s.y + 0.35, s.z, 0, kind, phase, RING_R / 0.82);
+      if (m.meaning !== 'level') { const lie = s.lie ?? LEVEL; put(s.x, s.y + 0.35 + lie.up, s.z, 0, kind, phase, RING_R / 0.82, lie); }
       put(s.x, s.y + s.top + (m.meaning === 'level' ? 1.1 : 1.8), s.z, 1, kind, phase, m.meaning === 'level' ? 0.6 : 1.1);
     }
     this.mesh.visible = n > 0;

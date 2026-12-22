@@ -66,3 +66,16 @@ test('the first enemy of an opening battle comes into view 3 to 7 seconds after 
     assert.ok(at >= 3 && at <= 7, `${l.id}: seen after ${at.toFixed(1)} s`);
   }
 });
+
+test('the ring of a building spot lies on the slope: no part of its line is under the ground, and none hangs high above it', async () => {
+  const { lieOn, RING_R } = await import('../src/render/markers');
+  for (const l of LEVELS) {
+    const g = new Game(); enrol(g.meta, false); g.newRun(1, { level: l.id });
+    for (const [x, z] of l.sites ?? []) {
+      const y = heightAt(g.map, x, z), t = lieOn((a, b) => heightAt(g.map, a, b), x, z);
+      const airs: number[] = []; for (let a = 0; a < 6.28; a += 0.13) { const dx = Math.cos(a) * RING_R, dz = Math.sin(a) * RING_R; airs.push(y + 0.35 + t.up + dx * t.gx + dz * t.gz - heightAt(g.map, x + dx, z + dz)); }
+      airs.sort((a, b) => a - b); // beside the chasm a part of it may stand out over the edge
+      assert.ok(airs[0] > 0.1 && airs[airs.length >> 1] < 2, `${l.id} ${x},${z}: ${airs[0].toFixed(2)} to ${airs[airs.length >> 1].toFixed(2)} m`);
+    }
+  }
+});

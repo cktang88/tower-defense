@@ -58,7 +58,7 @@ import { drop, handKey, handThrow, handWays, holding, stepBack, takePower, turnW
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { AimRenderer } from './render/aim';
-import { MarkerRenderer } from './render/markers';
+import { lieOn, MarkerRenderer } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID } from './game/levels';
 import { isRoutable } from './sim/refraction';
@@ -662,8 +662,8 @@ export class App {
     const g = this.game, spots = new Map<number, { x: number; z: number }>(), extra: Marker[] = [], hint = st.screen === 'game' ? this.ui.hint : null, over = g.run.phase === 'victory' || g.run.phase === 'defeat';
     if (st.screen === 'game' && !over && !st.arming) for (const [k, [x, z]] of (g.sites ?? []).entries()) if (g.canPlace(x, z) && (g.run.phase === 'build' || st.placing !== null)) { spots.set(-10 - k, { x, z }); extra.push({ id: -10 - k, meaning: 'fit' }); }
     if (hint?.spot) { spots.set(-1, hint.spot); extra.push({ id: -1, meaning: 'spec' }); }
-    const at = (id: number) => { const s = spots.get(id); return s ? { x: s.x, y: heightAt(g.map, s.x, s.z), z: s.z, top: 0 } : null; };
-    this.markers.set(st.screen !== 'game' || (this.ui.report.heatOn && !this.absorb) ? extra : [...extra, ...towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge, absorb: this.absorb, away: (t) => { const v = this.tmpV.set(t.x, t.y, t.z).project(this.engine.camera); return v.z > 1 ? 1e3 : Math.hypot(v.x * innerWidth, v.y * innerHeight); } })], (id) => { if (id < 0) return at(id); const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id) } : null; });
+    const at = (id: number) => { const s = spots.get(id); return s ? { x: s.x, y: heightAt(g.map, s.x, s.z), z: s.z, top: 0, lie: lieOn((x, z) => heightAt(g.map, x, z), s.x, s.z) } : null; };
+    this.markers.set(st.screen !== 'game' || (this.ui.report.heatOn && !this.absorb) ? extra : [...extra, ...towerMarkers(this.game, { fits: this.ui.fits, hover: this.onField ? this.hover : null, busy: holding(st) || !!st.forge, absorb: this.absorb, away: (t) => { const v = this.tmpV.set(t.x, t.y, t.z).project(this.engine.camera); return v.z > 1 ? 1e3 : Math.hypot(v.x * innerWidth, v.y * innerHeight); } })], (id) => { if (id < 0) return at(id); const t = w.towerById(id); return t ? { x: t.x, y: t.y, z: t.z, top: this.towers.topOf(id), lie: lieOn((x, z) => heightAt(g.map, x, z), t.x, t.z) } : null; });
   }
 
   /** Absorb in hand: the two towers it is about, for the marks, and what would come of it (worked out when that changes, then twice a second) */

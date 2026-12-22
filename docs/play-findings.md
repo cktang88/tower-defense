@@ -5,15 +5,9 @@ would mind. What was repaired on the way is in the commits, not here.
 
 ## Open
 
-1. **The battlefield pictures stand on their head.** *Choose the Battlefield*: the pictures show the gate at the bottom and the
-   roads coming from the top. In the battle the gate is at the top and the horde comes from below, so "left road" on the picture is not
-   the left road in the game. Where: the map pictures (`tools/ui/bake.py`, step `maps`; `tools/maps`). New Run, then compare with the view after loading.
-2. **The first 16 seconds of every early battle are empty.** Begin wave in any of the ten battles: after 16 seconds not one enemy is in the
-   picture, only the arrow at the lower edge. A new player's first press of the button seems to do nothing. Where: the start of the road in
-   `src/sim` and the levels' waves (`src/game/levels.ts`); a first company that starts nearer would do.
-3. **The Forge is hard to read on a phone.** Held sideways (844x390) everything fits and can be pressed, but the Forge's words are 8 px high. It
-   is drawn as one 1280x720 picture and shrunk; a phone needs its steps one below the other. Where: `src/ui/forge.css`, `--mz` in `applyScale`.
-4. **The rings of the glowing building spots are cut by the ground** on slopes (The Old Mine, Three Fronts). Where: the markers in `src/render`.
-5. **Settings still look a little like a web page**: the switches and the row of sizes. Where: `src/ui/settings.css`; the brass plates of the
-   Foundry (`collection.css`) would fit.
-6. **Searching the Field Guide for "boulder" opens Rarity**, because the boulder is still switched off. Where: `src/ui/book.ts`.
+1. **The long siege, too, begins on an empty road.** The ten opening battles now show their first enemy 4 to 7 s after Begin wave
+   (`Game.marchOn`). In a siege the first one takes 26 to 75 s to come into the opening view, and longer on the Knot. There the time is a player's
+   building time, so it is a choice of the rules, not a repair. Where: `src/game/game.ts` `startWave`.
+2. **A tree can stand in front of a building spot** (The Drop, the lower spot): its sign is seen, half of its ring is not. Where:
+   `src/render/environment`, which could keep crowns away from a level's `sites`.
+3. **On a phone held sideways the smallest words of the battle itself are 10 px** (the key letters on the buttons, which a phone does not need).

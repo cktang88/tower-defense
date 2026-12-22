@@ -133,3 +133,28 @@
 /* stages not met yet are absent: the bench closes up round the tower (game/stages.ts) */
 .fg-bench.few { justify-content: center; } .fg-bench.few::before { left: 200px; right: 200px; }
 .fg-loss { flex: 0 1 620px; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 10px 0 4px; font-size: 17px; font-weight: 700; line-height: 1.2; color: #ffc978; } .fg-loss .gi { flex: none; width: 24px; height: 24px; }
+
+/* ---- on a phone (ui/scale.ts smallForge): words no smaller than 12 px on the screen, so fewer things beside each other. The bench is a row of
+   sockets with the names beside them, two columns of parts, and what the tower does scrolls */
+.small #forge > .panel { zoom: var(--fz); width: 984px; height: calc(var(--fh) - 6px); max-height: none; box-sizing: border-box; border-width: 16px; padding: 0; display: flex; flex-direction: column; }
+.small .fg-head { display: none; } .small #forge .panel > .close { right: -6px; top: -6px; z-index: 5; min-width: 48px; min-height: 44px; }
+.small .fg-bench { flex: none; height: 92px; margin: 0 50px 6px 0; padding: 0 6px; gap: 0 4px; align-items: center; display: flex; justify-content: space-between; } .small .fg-bench.few { justify-content: space-evenly; }
+.small .fg-tower, .small .fg-bench::before, .small .fg-bench.few::before { display: none; }
+.small .fg-stage { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 5px; text-align: left; justify-items: start; } .small .fg-sockets { grid-row: 1 / 3; grid-column: 1; gap: 0; }
+.small .fg-lbl { grid-column: 2; align-self: end; font-size: 15px; } .small .fg-lbl i { display: none; } .small .fg-name { grid-column: 2; align-self: start; max-width: 116px; overflow: hidden; text-overflow: ellipsis; font-size: 15px; padding: 1px 6px; }
+.small .ring, .small .ring.s { width: 62px; height: 62px; margin: 0; } .small .ring > .art, .small .ring > .hole { width: 48px; height: 48px; } .small .ring > .art .gi { width: 36px; height: 36px; } .small .ring > .art .tw { width: 46px; height: 46px; } .small .fg-graft { right: auto; left: 40px; top: 40px; width: 26px; height: 26px; } .small .fg-graft .gi { width: 20px; height: 20px; }
+.small .ring .x { right: -4px; top: -4px; }
+.small .fg-bench:has(.ring.s:nth-child(4)) .ring.s { width: 46px; height: 46px; } .small .fg-bench:has(.ring.s:nth-child(4)) .ring.s > :is(.art, .hole) { width: 36px; height: 36px; } .small .fg-bench:has(.ring.s:nth-child(4)) .ring.s .gi { width: 27px; height: 27px; }
+.small .fg-bench:has(.ring.s:nth-child(5)) .fg-stage:not(.on) .fg-name { display: none; } .small .fg-bench:has(.ring.s:nth-child(5)) .fg-stage:not(.on) .fg-lbl { align-self: center; grid-row: 1 / 3; }
+.small .fg-bench:has(.ring.s:nth-child(7)) .ring.s { width: 40px; height: 40px; } .small .ring .mv { width: 20px; height: 20px; line-height: 17px; left: -4px; bottom: -6px; }
+.small .fg-tags { flex-wrap: wrap; }
+.small .fg-body { flex: 1; height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) 356px; gap: 10px; }
+.small .fg-cards, .small .fg-cards.c4, .small .fg-cards.all { grid-template-columns: 1fr 1fr; gap: 8px; } .small .fg-cards.aim { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.small #forge .fg-cards .fg-card, .small #forge .fg-cards.mid .fg-card { min-height: 66px; flex-direction: row; justify-content: flex-start; text-align: left; border-width: 10px; padding: 0 2px; gap: 8px; }
+.small #forge .fg-cards .art, .small #forge .fg-cards.mid .art { width: 50px; height: 50px; margin: 0; } .small #forge .fg-cards .art .gi { width: 40px; height: 40px; } .small #forge .fg-cards .art .tw { width: 50px; height: 50px; }
+.small #forge .fg-cards .t { flex: 1; } .small #forge .fg-cards .t b { font-size: 17px; line-height: 1.05; } .small #forge .fg-cards .t small, .small #forge .fg-cards .c, .small #forge .fg-cards .n { font-size: 15px; line-height: 1.1; white-space: normal; }
+.small .fg-card kbd { display: none; } .small #forge .fg-cards .fg-tip { font-size: 15px; line-height: 18px; left: auto; right: -4px; top: -12px; bottom: auto; }
+.small .fg-find { display: none; } .small .fg-ask { margin-bottom: 0; } .small .fg-ask > i { display: none; } .small .fg-ask b { font-size: 19px; grid-column: 1 / -1; } .small .fg-ask small { grid-column: 1 / -1; font-size: 15px; }
+.small .fg-out { overflow-y: auto; padding: 7px 10px; } .small .fg-calls { flex: none; overflow: visible; } .small .fg-plain { height: 118px; margin: 0; } .small .fg-plain .tw { width: 118px; height: 118px; background-size: 1400% 700%; }
+.small .fg-stat span, .small .fg-stat em { font-size: 15px; } .small .fg-stats { grid-template-columns: repeat(3, 1fr); } .small .fg-title { font-size: 19px; }
+.small #forge .forge-actions { flex: none; margin-top: 4px; min-height: 44px; } .small #forge .forge-actions .btn { min-height: 44px; font-size: 16px; } .small .fg-links { flex-wrap: wrap; gap: 4px 14px; } .small .fg-links button { min-height: 34px; }
