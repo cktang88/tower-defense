@@ -4,6 +4,7 @@ import type { Game } from './game';
 import type { Tower } from '../sim/types';
 import { isRoutable } from '../sim/refraction';
 import { open, powerOpen } from './stages';
+import { pick, type Course } from '../sim/boulder';
 import { POWER, POWERS, aimAt, buildWhy, powerState, towerWhy, type PowerId } from './powers';
 
 export interface Hand {
@@ -15,6 +16,8 @@ export interface Hand {
   /** Absorb: the tower whose preview the player has had time to see. Nothing is merged unseen. */
   seen?: number | null;
   routing: number | null; // tower a route is being drawn from
+  /** the way a cradle in the hand will send its boulders (Course.key; none: the best one) */
+  way?: number;
   moving?: number | null; // tower being carried to a new spot
   /** the tower slot touched last: the Forge opens on it, also when it is too dear to place */
   slot?: number;
@@ -41,7 +44,7 @@ export function takeTower(g: Game, h: Hand, i: number): Outcome {
   if (had) { drop(h); return { did: 'dropped', slot: i }; }
   const why = towerWhy(g, i);
   if (why) return { did: 'refused', slot: i, why };
-  drop(h); h.selected = null; h.placing = i;
+  drop(h); h.selected = null; h.placing = i; h.way = undefined;
   return { did: 'took', slot: i };
 }
 
@@ -96,8 +99,23 @@ export function takeMove(g: Game, h: Hand): Outcome {
   if (why && !had) return { did: 'refused', why };
   drop(h);
   if (had) return { did: 'dropped' };
-  h.moving = t.id;
+  h.moving = t.id; h.way = t.way;
   return { did: 'took' };
+}
+
+/** the ways a cradle in the hand could send its boulders from (x, y, z), and the one it would take; null: no cradle in the hand */
+export function handWays(g: Game, h: Hand, x: number, y: number, z: number): { all: Course[]; on: Course | null } | null {
+  const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
+  if (r?.delivery !== 'boulder') return null;
+  const s = m ? m.stats : g.compile(r), all = w.boulders.waysAt(-1, x, y, z, s.range, s.speed, s.accel);
+  return { all, on: pick(all, h.way ?? m?.way) };
+}
+/** T with a cradle in the hand: the next way from there. False when it is not one, or there is only one way. */
+export function turnWay(g: Game, h: Hand, x: number, y: number, z: number): boolean {
+  const l = handWays(g, h, x, y, z);
+  if (!l?.on || l.all.length < 2) return false;
+  h.way = l.all[(l.all.indexOf(l.on) + 1) % l.all.length].key;
+  return true;
 }
 
 /** the hotkeys of the hand; null: not one of them */
@@ -140,6 +158,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
+    if (t && b.delivery === 'boulder') t.way = handWays(g, { ...h, placing: slot }, t.x, t.y, t.z)?.on?.key;
     if (t && more && g.world.gold >= g.towerPrice(b)) h.placing = slot;
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
@@ -148,6 +167,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
     if (!t || why) return { did: 'refused', why };
     h.moving = null;
     g.moveTower(t.id, x, z);
+    if (h.way !== undefined) t.way = h.way;
     return { did: 'built', at: { x: t.x, z: t.z, r: 3.2 } };
   }
   const id = h.arming;

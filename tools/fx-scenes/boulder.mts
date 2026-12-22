@@ -35,6 +35,7 @@ export default async (THREE: typeof T) => {
   const engine: any = { scene: s.scene, camera: s.camera, quality: 'high', fx: null, renderer: { domElement: { parentElement: box() } } };
   setLand(m);
   const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(m, x, z); fx.numbers.frame = () => {}; fx.numbers.spawn = () => {};
+  fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE)); // the recorded smoke and fire
   let time = 100;
   const play = (sec: number) => {
     for (let q = 0; q < sec - 1e-6; q += 1 / 60) {

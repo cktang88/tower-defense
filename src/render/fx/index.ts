@@ -612,21 +612,47 @@ export class FxRenderer {
 
   // ------------------------------------------------------------------ rolling stones
   private stoneAcc = 0;
+  /** how far each had rolled when it last threw up a cloud */
+  private wakes = new Map<number, number>();
   /** dust at the foot of every stone, grit thrown up behind it, and what its element does on the way */
   private stones(list: readonly Stone[], dt: number) {
     this.boulders.frame(list, this.time);
-    if (!list.length || dt <= 0) return;
+    if (!list.length) { this.wakes.clear(); return; }
+    if (dt <= 0) return;
+    for (const s of list) if (s.state === 1 && s.wait <= 0 && s.lift < 0.6 && s.v > 3.5) { const was = this.wakes.get(s.id); if (was === undefined || Math.abs(s.went - was) >= 1.7 + list.length * 0.16) { this.wakes.set(s.id, s.went); this.wake(s); } }
     this.stoneAcc += dt * 30 * Math.max(0.35, this.m) / Math.max(1, list.length / 6);
     const n = Math.min(3, Math.floor(this.stoneAcc)); this.stoneAcc -= Math.floor(this.stoneAcc);
     for (let k = 0; k < n; k++) for (const s of list) {
-      if (s.state !== 1 || s.wait > 0) continue;
+      if (s.state !== 1 || s.wait > 0 || s.lift > 0.6) continue;
       const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), y = s.y - s.r, side = rnd() < 0.5 ? -1 : 1, w = s.r * (0.35 + rnd() * 0.4) * side, v = s.v, big = s.r / 1.5;
       const x = s.x - fx * s.r * 0.5 + fz * w, z = s.z - fz * s.r * 0.5 - fx * w;
-      this.alpha.emit(x, y + 0.15, z, fz * side * (1 + rnd() * 2) - fx * v * 0.12, 0.7 + rnd() * 1.1, -fx * side * (1 + rnd() * 2) - fz * v * 0.12, 0.7 + rnd() * 0.7, 0.45 * big, (1.1 + v * 0.05) * big, -0.2, 1.8, DUST[0], DUST[1], DUST[2], 0.34, ALPHA.SMOKE);
+      if (!this.flip.ready) this.alpha.emit(x, y + 0.15, z, fz * side * (1 + rnd() * 2) - fx * v * 0.12, 0.7 + rnd() * 1.1, -fx * side * (1 + rnd() * 2) - fz * v * 0.12, 0.7 + rnd() * 0.7, 0.45 * big, (1.1 + v * 0.05) * big, -0.2, 1.8, DUST[0], DUST[1], DUST[2], 0.34, ALPHA.SMOKE);
       if (rnd() < v / 22) this.alpha.emit(x, y + 0.2, z, fz * side * (1 + rnd() * 3) + fx * v * 0.35, 2.5 + rnd() * 3, -fx * side * (1 + rnd() * 3) + fz * v * 0.35, 0.8, 0.1 + rnd() * 0.12, 0.08, 18, 0.4, DIRT[0], DIRT[1], DIRT[2], 1, ALPHA.CHUNK, 0, y);
       if (rnd() < 0.55) this.stoneElement(s.element, s.x, s.y, s.z, s.r, y);
       if (s.element2 && rnd() < 0.3) this.stoneElement(s.element2, s.x, s.y, s.z, s.r, y);
     }
+  }
+  /**
+   * What stands in the air behind it: a wall of dust as high as the stone itself, higher the faster it goes, and through that its element. Fire leaves
+   * a lane of flames burning, poison boils up, ice throws rime, gravity draws the dust in, lightning walks beside it.
+   */
+  private wake(s: Stone) {
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), foot = s.y - s.r, big = s.r / 1.5, fast = Math.min(1.5, s.v / 11), x = s.x - fx * s.r * 0.9, z = s.z - fz * s.r * 0.9, L = LOOK[s.element], el = s.element, off = (rnd() - 0.5) * s.r;
+    if (!this.flip.ready) return;
+    const px = x + fz * off, pz = z - fx * off, turn = (rnd() - 0.5) * 0.5, u = (1.15 + 0.75 * fast) * big;
+    this.flip.add('puff', px, foot + 0.1, pz, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : el === 'gravity' ? VOID : DUST, el === 'fire' ? 0.5 : 0.78, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
+    if (el === 'fire' || s.element2 === 'fire') {
+      this.flip.add('fire', px, foot, pz, (1.5 + 0.7 * fast) * big, REEK, 0.5, LOOK.fire.body, 0.95, 1, 0, turn * 0.4, 0.75 + rnd() * 0.5);
+      this.light(px, foot + 1.2, pz, LOOK.fire.body, 60, 11, 3);
+    } else if (el === 'poison') {
+      this.flip.add('blast', px, foot - 0.2, pz, 1.15 * big, BILE, 0.55, L.body, 0.14, 1.1, 0.05, turn);
+      for (let k = 0; k < 4; k++) this.add.emit(px + (rnd() - 0.5) * 3, foot + 0.2, pz + (rnd() - 0.5) * 3, 0, 1.4 + rnd() * 1.8, 0, 0.6 + rnd() * 0.5, 0.18, 0.5, -1.5, 1, L.core[0], L.core[1], L.core[2], 0.6, ADD.GLOW);
+    } else if (el === 'frost') this.burst(this.alpha, px, foot + 0.3, pz, 5, 2, 6 + 4 * fast, 0.9, 0.5, 1, 0.26, 0.16, 18, 0.7, ICE, 1.15, ALPHA.CHUNK, 0, foot);
+    else if (el === 'lightning') {
+      for (const v of [-1, 1]) { const a = (2.2 + rnd() * 2.6) * v * big, b = (rnd() - 0.3) * 4; this.lightning.spawn(s.x, s.y + s.r * 0.6, s.z, s.x + fz * a + fx * b, foot + 0.1, s.z - fx * a + fz * b, L.body, L.edge, 0.42, 0.2); this.flash(s.x + fz * a + fx * b, foot + 0.3, s.z - fx * a + fz * b, 0.5, 2, L.accent, 1.4, 0.16, SPR.STAR, 4); }
+      this.light(s.x, s.y + 1, s.z, L.body, 80, 13, 9);
+    } else if (el === 'gravity') this.implode(s.x, s.y, s.z, s.r * 3.4, 10, L.accent);
+    else { this.burst(this.add, px, foot + 0.4, pz, 9, 2, 7, 1, 0.4, 0.9, 0.34, 0.05, el === 'gold' ? 9 : 1, 1.6, L.accent, 1.3, ADD.STAR); this.flash(s.x, s.y, s.z, s.r, s.r * 2.6, L.body, 0.7, 0.22, SPR.RING); }
   }
   private stoneElement(el: ElementId, x: number, y: number, z: number, r: number, foot: number) {
     const L = LOOK[el], a = rnd() * 6.283, h = rnd() * 1.6 - 0.6, c = Math.sqrt(Math.max(0, 1 - h * h)), px = x + Math.cos(a) * c * r, py = y + h * r, pz = z + Math.sin(a) * c * r;
@@ -638,17 +664,31 @@ export class FxRenderer {
   }
   private stoneAct(e: Extract<FxEvent, { t: 'boulder' }>) {
     const { x, y, z, r } = e, foot = y - r, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), rock = hex(STYLE[e.element].stone);
-    if (e.at === 'crunch') { // what flies is dust and grit: the bodies tell the rest
-      this.smoke(x + fx * r * 0.8, foot + 0.3, z + fz * r * 0.8, Math.min(3, e.n), 0.8, DUST, 0.36, 1, 0.8);
-      this.cone(this.alpha, x + fx * r, foot + 0.5, z + fz * r, fx * 0.7, 0.8, fz * 0.7, 2 + Math.min(5, e.n), 0.8, 3, 5 + e.v * 0.5, 0.8, 0.14, 0.1, 18, 0.6, DIRT, 1, ALPHA.CHUNK);
-    } else if (e.at === 'thud') {
-      if (!this.dust(x, foot, z, 1.5 * r / 1.5, DUST, 0.6)) this.smoke(x, foot + 0.2, z, 7, 1.1 * r / 1.5, DUST, 0.45, 0.7, 1.3);
-      this.burst(this.alpha, x, foot + 0.2, z, 9, 2, 6, 0.8, 0.5, 0.9, 0.16, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, foot);
+    const L = LOOK[e.element], big = r / 1.5, fast = Math.min(1.6, e.v / 11);
+    if (e.at === 'crunch') { // a bow wave of dust and grit; the bodies tell the rest
+      const ax = x + fx * r * 0.8, az = z + fz * r * 0.8;
+      this.smoke(ax, foot + 0.3, az, Math.min(6, 2 + e.n), (0.8 + 0.14 * Math.min(5, e.n)) * big, DUST, 0.42, 1, 0.9);
+      this.cone(this.alpha, x + fx * r, foot + 0.5, z + fz * r, fx * 0.7, 0.9, fz * 0.7, 4 + Math.min(8, e.n * 2), 0.8, 3, 6 + e.v * 0.6, 0.9, 0.17, 0.11, 18, 0.6, DIRT, 1, ALPHA.CHUNK);
+      if (e.n > 1) this.flash(ax, foot + 0.9, az, 1.1 * big, 3.4 * big, L.body, 1.1, 0.14, SPR.STAR, 6);
+    } else if (e.at === 'thud' || e.at === 'bump') { // it lands, or a bank or a palisade throws it back
+      const hard = e.at === 'thud' ? 1 : 0.8;
+      if (!this.dust(x, foot, z, 1.9 * hard * big, DUST, 0.75)) this.smoke(x, foot + 0.2, z, 7, 1.1 * big, DUST, 0.45, 0.7, 1.3);
+      this.burst(this.alpha, x, foot + 0.2, z, 14 * hard, 2, 5 + 4 * fast, 0.9, 0.5, 1.1, 0.2, 0.12, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, foot);
+      this.burst(this.alpha, x, y, z, 5 * hard, 2, 6, 0.8, 0.6, 1, 0.22, 0.16, 18, 0.4, rock, 1, ALPHA.CHUNK, 0, foot);
+      this.decal(false, x, foot + 0.07, z, 3.2 * big, L.body, 0.55, 0.4, DGLOW.SHOCK, true);
     } else {
-      const hard = e.at === 'break' ? 1 : 0.45, n = Math.round(26 * hard * r / 1.5);
-      this.smoke(x, foot + 0.6, z, Math.round(9 * hard), 1.5 * r / 1.5, DUST, 0.5, 1.2, 1.5);
-      this.burst(this.alpha, x, y, z, n, 3, (6 + e.v * 0.6) * hard + 2, 0.7, 0.9, 1.7, 0.34 * r / 1.5, 0.26, 17, 0.25, rock, 1, ALPHA.CHUNK, 0, foot);
-      if (e.at === 'break') { this.cone(this.alpha, x, y, z, fx, 0.55, fz, 10, 0.6, 5, 8 + e.v * 0.7, 1.3, 0.42, 0.34, 17, 0.2, rock, 1, ALPHA.CHUNK); this.decal(true, x, foot + 0.05, z, 2.6 * r / 1.5, C9, 0.8, 9, DDARK.CRACK, true); }
+      const hard = e.at === 'break' ? 1 : 0.45, n = Math.round(34 * hard * big);
+      if (!this.flip.ready) this.smoke(x, foot + 0.6, z, Math.round(9 * hard), 1.5 * big, DUST, 0.5, 1.2, 1.5);
+      else if (e.at === 'break') {
+        this.flip.add('dust', x, foot, z, 3.1 * big, DUST, 0.85, NONE, 0, 0.9, 0, (rnd() - 0.5) * 0.3);
+        this.flip.add('blast', x, foot, z, 2.3 * big, DUST, 0.85, L.body, e.element === 'fire' ? 0.7 : 0.25, 0.9, 0, (rnd() - 0.5) * 0.3);
+      } else this.flip.add('puff', x, foot, z, 2 * big, DUST, 0.75, NONE, 0, 0.9, 0, (rnd() - 0.5) * 0.4);
+      this.burst(this.alpha, x, y, z, n, 3, (7 + e.v * 0.7) * hard + 2, 0.9, 0.9, 1.9, 0.4 * big, 0.3, 17, 0.25, rock, 1, ALPHA.CHUNK, 0, foot);
+      if (e.at === 'break') {
+        this.cone(this.alpha, x, y, z, fx, 0.6, fz, 14, 0.6, 6, 10 + e.v * 0.8, 1.4, 0.55, 0.42, 17, 0.2, rock, 1, ALPHA.CHUNK);
+        this.decal(true, x, foot + 0.05, z, 3.1 * big, C9, 0.85, 9, DDARK.CRACK, true); this.decal(false, x, foot + 0.07, z, 5 * big, L.body, 0.9, 0.45, DGLOW.SHOCK, true);
+        this.light(x, y + 1, z, L.body, 110, 15, 5);
+      }
     }
   }
 

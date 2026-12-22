@@ -132,6 +132,13 @@ export class UI {
   /** during a battle the war council folds to one line */
   private waveOpen = false;
 
+  /** a Boulder Cradle: which way its boulders go, and the button that sends them another way */
+  private wayHTML(t: Tower): string {
+    const B = this.game.world.boulders, all = B.waysOf(t), on = B.courseOf(t);
+    if (!on) return `<div class="tp-warn">${icon('warning')} No road here for a boulder to roll down</div>`;
+    const text = `${on.dir < 0 ? 'Up the road, to meet them' : 'Down the road, after them'}: <b>${Math.round(on.length)} m</b>`;
+    return `<div class="circuit"><div class="ct-words">${text}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Send its boulders another way (T). The road they will take is lit.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
+  }
   private specHTML(t: Tower) {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = specTier(this.game, t);
@@ -346,10 +353,10 @@ export class UI {
           <div class="tp-body ${more ? 'open' : ''}">${pickerHTML(g, t) ?? `
           ${choose ? `<div class="tp-ask"><b>Choose a path</b><small>Free. It stays with this weapon.</small></div>${this.specHTML(t)}` : ''}
           ${choose ? '' : open(g, 'report') ? doingHTML(g, t) : ''}
-          ${routeHTML(g, t, this.state.routing === t.id)}
+          ${t.recipe.delivery === 'boulder' ? this.wayHTML(t) : routeHTML(g, t, this.state.routing === t.id)}
           ${!more ? '' : `<div class="tp-tiles">
             ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
-            ${prism || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${t.recipe.delivery === 'boulder' || prism || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', esc(TARGET_MODES[t.targetMode].name.split(' ').pop()!), `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
             ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}

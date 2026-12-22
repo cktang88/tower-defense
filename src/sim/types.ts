@@ -191,7 +191,7 @@ export type FxEvent =
   /** a harpoon leaves the barrel and sticks in enemy `i` (while its serial is still `serial`) for `stick` seconds */
   | { t: 'harpoon'; towerId: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; size: number; i: number; serial: number; stick: number }
   /** a rolling stone: lands on the road, crushes `n` at once, breaks on something, or comes to rest (src/sim/boulder.ts). r its radius, v its speed */
-  | { t: 'boulder'; at: 'thud' | 'crunch' | 'break' | 'spent'; id: number; x: number; y: number; z: number; r: number; v: number; yaw: number; n: number; element: ElementId }
+  | { t: 'boulder'; at: 'thud' | 'bump' | 'crunch' | 'break' | 'spent'; id: number; x: number; y: number; z: number; r: number; v: number; yaw: number; n: number; element: ElementId }
   | { t: 'tracer'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; heavy: boolean };
 
 /** A beam drawn this frame (rebuilt every tick). */

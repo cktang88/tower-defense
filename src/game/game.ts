@@ -991,6 +991,7 @@ export class Game {
   cycleTarget(id: number) {
     const t = this.world.towerById(id);
     if (!t) return;
+    if (t.recipe.delivery === 'boulder') { if (!this.world.boulders.turnTo(t)) this.toast('Its boulders can only go one way from here'); this.emit(); return; }
     t.targetMode = ALL_TARGETS[(ALL_TARGETS.indexOf(t.targetMode) + 1) % ALL_TARGETS.length];
     this.emit();
   }
@@ -1219,7 +1220,7 @@ export class Game {
         v: 1, seed: r.seed, layout: r.layout, rev: this.map.rev, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
         gearSeen: r.gearSeen, adaptive: [...w.adaptive], lean: [...w.lean], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
-        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
+        towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, way: t.way, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
         barricades: w.barricades.map((b) => ({ x: b.x, y: b.y, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
@@ -1295,7 +1296,7 @@ export class Game {
       if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
-        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode ?? t.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode ?? t.targetMode; t.way = tt.way; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
         (t as Tower & { invested?: number }).invested = tt.invested;
         w.recompile(t);
         if (tt.hp !== undefined) { t.maxHp = w.towerMaxHp(t); t.hp = tt.hp; }

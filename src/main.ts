@@ -51,7 +51,7 @@ import { ghostAir } from './ui/air';
 import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
 import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
-import { drop, handKey, holding, stepBack, takePower, useAt, useOn } from './game/hand';
+import { drop, handKey, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { AimRenderer } from './render/aim';
@@ -489,7 +489,8 @@ export class App {
       else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
-      else if (k === 't' && open(g, 'aim') && st.selected !== null) g.cycleTarget(st.selected);
+      else if (k === 't' && turnWay(g, st, this.ground.x, this.ground.y, this.ground.z)) { /* the lit road turns */ }
+      else if (k === 't' && st.selected !== null && (open(g, 'aim') || g.world.towerById(st.selected)?.recipe.delivery === 'boulder')) g.cycleTarget(st.selected);
       else if (k === 'u' && open(g, 'upgrade') && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
       else if (k === 'y') this.ui.report.toggleHeat();
@@ -972,12 +973,16 @@ export class App {
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
       const gy = at ? heightAt(g.map, gx, gz) : this.ground.y;
       this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz), range);
-      this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) ? { x: gx, y: gy, z: gz } : null, range);
+      this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
       const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
       this.towers.showGhost(t.recipe, G.x, G.y, G.z, free, range);
-      this.reach.show(g.map, this.env?.bridges ?? [], free ? G : null, range);
+      this.reach.show(g.map, this.env?.bridges ?? [], free ? G : null, range, handWays(g, st, G.x, G.y, G.z) ?? undefined);
+    } else if (st.selected !== null && w.towerById(st.selected)?.recipe.delivery === 'boulder') { // the road of the cradle that is looked at
+      const t = w.towerById(st.selected)!, B = w.boulders;
+      this.towers.showGhost(null, 0, 0, 0, false, 0);
+      this.reach.show(g.map, this.env?.bridges ?? [], t, t.stats.range, { all: B.waysOf(t), on: B.courseOf(t) });
     } else { this.towers.showGhost(null, 0, 0, 0, false, 0); this.reach.show(g.map, [], null); }
     this.updateAim(over);
     this.updateDecks(real);
