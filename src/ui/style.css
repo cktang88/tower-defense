@@ -221,18 +221,16 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 @container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px); } }
 @container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84); } #wavepanel { bottom: 124px; } }
 
-/* run start: battlefield cards (plate thumbnail in a socketed bronze frame) */
-.mapgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 6px; }
-.mapcard h3 { line-height: 1.1; }
-.mapcard { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 2px 2px 4px;
-  border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; transition: transform 0.12s, filter 0.12s; }
-.mapcard:hover { transform: translateY(-4px); filter: brightness(1.15) drop-shadow(0 0 10px #ff8a2a77); }
-.mapcard .thumb { width: 112px; height: 112px; padding: 6px; border-style: solid; border-width: 10px; border-image: var(--frame-card) var(--frame-card-slice) / 18px stretch; }
-.mapimg { display: grid; place-items: center; width: 100%; height: 100%; background: var(--map) center / cover no-repeat; }
-.mapimg.random { background: var(--tex-leather) center / 256px 256px; }
-.mapimg.random .gi { width: 64px; height: 64px; }
-.mapcard h3 { font-size: 16px; color: var(--gold-hi); }
-.mapcard p { margin: 0; font-size: 14px; color: var(--bone); line-height: 1.25; flex: 1; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.mapcard .roads { font-family: 'Cinzel'; font-size: 14px; color: var(--txt2); display: flex; gap: 4px; align-items: center; }
-.mapcard .roads .gi { width: 18px; height: 18px; }
+/* run start: the picture is the button */
+.mapscreen { width: 1220px; }
+.mapgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 12px; margin-top: 8px; }
+.mapcard { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 6px; text-align: left; font-family: inherit; color: var(--txt); background: var(--ink); border: 2px solid #8a8d90; border-radius: 6px; overflow: hidden; cursor: inherit; transition: transform 0.12s; }
+.mapcard:hover, .mapcard:focus-visible { border-color: var(--goldel); box-shadow: 0 0 0 2px var(--goldel); outline: none; transform: translateY(-3px); }
+.mapimg { display: grid; place-items: center; width: 100%; height: 200px; background: var(--map) center 45% / cover no-repeat; }
+.mapcard:last-child { grid-column: span 2; }
+.mapimg.random { background: radial-gradient(#0b0d10 30%, #0b0d1055 75%), linear-gradient(100deg, #4f7a2a, #96602c, #8aa0b4, #2f7f7a, #6d4a94, #a8862e, #93402f, #5b8a5c); }
+.mapimg.random .gi { width: 96px; height: 96px; }
+.mapcard b { margin: 6px 10px 0; font: 700 17px/1.15 'Cinzel'; color: var(--gold-hi); }
+.mapcard span { margin: 1px 10px 0; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mapcard em { position: absolute; top: 168px; right: 6px; padding: 1px 8px 2px; font: 700 14px 'Alegreya Sans'; color: #fff; background: #0b0d10e0; border-radius: 4px; }
 

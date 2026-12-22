@@ -90,6 +90,9 @@ export interface UIState extends Hand {
   codexTab: 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
 }
 
+/** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
+const MAP_LINES = ['Three roads meet at the gate', 'One long road, two short', 'All roads join halfway', 'Roads cross twice', 'One road loops three times', 'A ring around a hill', 'Zigzags down the mountain', 'Everyone crosses one bridge'];
+
 /** how far the damage, speed and range bars fill */
 const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];
 
@@ -476,17 +479,15 @@ export class UI {
     </div></div>`;
   }
 
-  /** run start: choose the battlefield (daily rites keep the seed's own layout) */
+  /** run start: choose the battlefield (daily rites keep the seed's own layout). The picture does the talking; the full text is the tooltip */
   private mapsHTML() {
-    const card = (arg: string, img: string, name: string, blurb: string, roads: string) =>
-      `<div class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(blurb)}"><div class="thumb">${img}</div><h3>${esc(name)}</h3><p>${glossed(blurb)}</p><div class="roads">${roads}</div></div>`;
+    const card = (arg: string, img: string, name: string, line: string, tip: string, roads: string) =>
+      `<button class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(tip)}">${img}<b>${esc(name)}</b><span>${esc(line)}</span>${roads ? `<em>${roads}</em>` : ''}</button>`;
     const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${ASSET_ROOT}assets/ui/maps/map-${m.id}.webp') 1x, url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
-      m.name, m.blurb, `${icon('militia')} ${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
-    const rnd = card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'The seed picks the battlefield.', `${icon('reroll')} any`);
-    return `<div class="panel" data-screen style="width:1080px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
+      m.name, MAP_LINES[m.id] ?? '', m.blurb, `${m.roads} road${m.roads > 1 ? 's' : ''}`)).join('');
+    return `<div class="panel mapscreen" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Choose the Battlefield</h1>
-      <p class="lore" style="text-align:center">Where will the Foundry make its stand? Curving roads, loops and crossings decide where your towers earn their keep.</p>
-      <div class="mapgrid">${maps}${rnd}</div></div>`;
+      <div class="mapgrid">${maps}${card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'Let the dice decide', 'The seed picks the battlefield.', '')}</div></div>`;
   }
 
   private helpHTML() {
