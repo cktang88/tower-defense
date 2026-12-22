@@ -113,11 +113,34 @@ export class Planner {
   recipe(r: Role, slots: number): Recipe | null {
     const d = this.has(`delivery:${r.d}`) ? r.d : ({ nova: 'arc', mine: 'cannon', beam: 'bolt', prism: undefined } as Partial<Record<DeliveryId, DeliveryId>>)[r.d], e = this.el(r);
     if (!d || !e || !this.has(`delivery:${d}`)) return null;
-    const own = (m: ModId) => this.has(`mod:${m}`) && !INERT[m]?.[d], mods = r.mods.filter(own).slice(0, slots);
-    for (const m of ['overcharge', 'rapid', 'multishot', 'chain', 'explosive'] as ModId[]) if (mods.length < slots && own(m) && !mods.includes(m) && d !== 'prism') mods.push(m);
+    const own = (m: ModId) => this.has(`mod:${m}`) && !INERT[m]?.[d], order = this.runes.get(r) ?? r.mods.filter(own), mods = order.filter((m) => !INERT[m]?.[d]).slice(0, slots);
     if (d === 'cannon' || d === 'bolt') mods.sort((a, b) => Number(a === 'split') - Number(b === 'split')); // what comes before Fracture rides on in the pieces
     const t = r.when && this.has(`when:${r.when}`) && this.has(`what:${r.what}`) && slots >= 3;
     return { delivery: d, element: e, mods, when: t ? r.when! : 'none', what: t ? r.what! : 'nova', ...(r.target ? { target: r.target } : {}) };
+  }
+  /** the order in which a job takes its runes. The plan's list is only what the player starts out with and leans to. From wave 4 on
+   *  every rune at hand (a second copy too) is tried on the job's best tower, one slot after the other, by what it adds to the group */
+  private runes = new Map<Role, ModId[]>(); private tried = '';
+  private tryRunes() {
+    const g = this.g, all = [...g.run.unlocked].filter((k) => k.startsWith('mod:') && this.has(k)).map((k) => k.slice(4) as ModId), key = `${all.length}/${Math.floor((g.run.wave + 1) / 5)}`;
+    if (key === this.tried || g.run.wave < 3) return; this.tried = key;
+    this.tune(); const now = this.asNow();
+    for (const r of this.plan.roles) {
+      const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t) continue;
+      const at = g.world.towers.indexOf(t), can = all.filter((m) => !INERT[m]?.[t.recipe.delivery]), put = (q: ModId[], m: ModId) => (m === 'split' ? [...q, m] : [...q.filter((x) => x !== 'split'), m, ...q.filter((x) => x === 'split')]);
+      const value = (mods: ModId[]) => this.arena(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods } } : c)));
+      const have = [...t.recipe.mods] as ModId[], out: ModId[] = [...have]; let q = have;
+      // runes once paid for stay in; only the open slots, and those the next levels open, are for choosing
+      const lean = (m: ModId) => { const k = r.mods.indexOf(m); return k < 0 ? 0 : 0.015; };
+      let v = new Map(can.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)]));
+      const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2));
+      while (out.length < slots && v.size) {
+        const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m]) => m), best = out.length === have.length ? top[0] : top.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
+        out.push(best); q = put(q, best); if (q.filter((x) => x === best).length >= 2) v.delete(best);
+      }
+      this.runes.set(r, [...out, ...[...v].sort((a, b) => b[1] - a[1]).map(([m]) => m).filter((m) => !out.includes(m))]);
+      if (process.env.WHY) console.log(`  ${g.run.wave + 1} runes of ${r.id}: has ${have.join(',') || 'none'}, then ${this.runes.get(r)!.slice(have.length, have.length + 4).join(',')}`);
+    }
   }
   private roleOf = new Map<number, Role>();
   private towers(r: Role) { return this.g.world.towers.filter((t) => this.roleOf.get(t.id) === r); }
@@ -169,7 +192,7 @@ export class Planner {
     set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
     w.recompileAll();
     for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
-    const total = plan.groups.reduce((n, q) => n + q.count, 0), M = 70, c = this.ground();
+    const total = plan.groups.reduce((n, q) => n + q.count, 0), M = this.plan.roles.some((r) => r.d === 'prism') ? 40 : 70, c = this.ground();
     const kinds = new Map<string, { kind: number; path: number; equip: number; affix: number; n: number; hp: number }>();
     for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: q.hpMul ?? plan.hpMul }; o.n += q.count; kinds.set(k, o); }
     const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
@@ -290,6 +313,7 @@ export class Planner {
     // a Smelter pays for itself in about four waves: early, once the first towers stand
     const smelt = () => { if (r.wave >= 1 && r.wave <= 8 && w.smelters.length < Math.min(this.plan.smelters ?? 2, r.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60) { for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (Math.hypot(x - this.ground().x, z - this.ground().z) > 30 && g.canPlace(x, z) && g.placeSmelter(x, z)) return; } };
     smelt();
+    this.tryRunes();
     // every purchase by trial against the next wave: what the group gains for its price, with a thumb on the scale for the plan's shares
     const all = this.plan.roles.reduce((n, q) => n + q.share, 0);
     for (let guard = 0; guard < 30; guard++) {

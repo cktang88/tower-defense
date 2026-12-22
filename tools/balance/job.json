@@ -1,8 +1,41 @@
 {
-  "note": "Second table, with the weapon jobs of 236d0aa: the eight plans, the good shopper, and four that ought to fail. With bosses.",
-  "modes": ["synergy-livewire", "synergy-shatter", "synergy-hunters", "synergy-wildfire", "synergy-lenses", "synergy-plague", "synergy-rift", "synergy-chainreaction", "smart", "synergy-allcrowd", "synergy-clash", "synergy-hoard", "spam-bolt-arcane"],
-  "seeds": [2, 3, 7, 11, 13, 17],
+  "note": "Second table: weapon jobs of 236d0aa, runes chosen by trial, all eight maps. With the good shopper and four that ought to fail.",
+  "modes": [
+    "synergy-livewire",
+    "synergy-shatter",
+    "synergy-hunters",
+    "synergy-wildfire",
+    "synergy-lenses",
+    "synergy-plague",
+    "synergy-rift",
+    "synergy-chainreaction",
+    "smart",
+    "synergy-allcrowd",
+    "synergy-clash",
+    "synergy-hoard",
+    "spam-bolt-arcane"
+  ],
+  "seeds": [
+    2,
+    3,
+    5,
+    7,
+    11,
+    13,
+    17,
+    19
+  ],
+  "layouts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "pair": true,
   "ascension": 0,
-  "layouts": [],
   "env": {}
 }
