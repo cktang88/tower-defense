@@ -26,6 +26,7 @@ const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
 const engine: any = await createEngine(g.document.body, (process.env.Q ?? 'high') as any), { renderer, camera } = engine, biome = (process.env.LR_BIOME ??= 'barrows');
 const { env, map } = await ((await import('./examples/environment.mts')).default as any)(THREE, engine);
 engine.setWorld(map, biome);
+if (process.env.SHADE) engine.scene.traverse((o: any) => { if (o.isDirectionalLight) o.intensity = 0; }); // the whole land in shade, to measure foes there
 const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
 const EL = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as const;
 const [tx, tz] = (process.env.LR_TARGET ?? '0,5').split(',').map(Number), p = 0.98, ty = Math.max(0, heightAt(map, tx, tz));

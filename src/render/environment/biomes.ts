@@ -78,8 +78,8 @@ export const BIOMES: Record<BiomeId, BiomeStyle> = {
     skyZenith: 0x3d5a7a, skyHorizon: 0xf0b779, skyGround: 0x40382c,
     cloudColor: 0xffd9a8, cloudShadow: 0x6b5d68, cloudCover: 0.55,
     sunAzimuth: -2.75, sunElevation: 0.88, sunDisk: 0xfff0c8,
-    sunColor: 0xffcf8a, sunIntensity: 3.7,
-    hemiSky: 0x7f9ccc, hemiGround: 0x2e2618, hemiIntensity: 0.6,
+    sunColor: 0xffcf8a, sunIntensity: 3.35,
+    hemiSky: 0x9cb2d6, hemiGround: 0x64563e, hemiIntensity: 1.8, // the sky fills the shade: cliffs and foes there keep their shape
     backColor: 0x6a88c0, backIntensity: 0.35,
     exposure: 1.0,
     fogColor: 0x9a9488, fogDensity: 0.0024,
