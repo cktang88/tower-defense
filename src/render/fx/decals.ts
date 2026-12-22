@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
-  pow, atan, fract, floor, log, positionLocal } from 'three/tsl';
+  pow, atan, fract, floor, log, positionLocal, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { ss, capHDR, addGain } from './tslutil';
@@ -21,7 +21,7 @@ export class DecalPool {
   private attrs: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry;
   private n = 0;
-  readonly uTime = uniform(0);
+  readonly uTime = uniform(0).setGroup(renderGroup);
 
   constructor(capacity: number, kind: 'glow' | 'dark') {
     this.capacity = capacity;

@@ -4,8 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, positionGeometry, vec2, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
-  clamp, floor, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output,
-} from 'three/tsl';
+  clamp, floor, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output, renderGroup } from 'three/tsl';
 import type { AnimSpec } from './spec';
 import { ss } from '../fx/tslutil';
 
@@ -16,7 +15,7 @@ export const rotY = (v: N, a: N): N => { const c = cos(a), s = sin(a); return ve
 export const rotZ = (v: N, a: N): N => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)), v.z); };
 
 /** shared horde clock (seconds; set by HordeRenderer.update) */
-export const hordeTime = uniform(0);
+export const hordeTime = uniform(0).setGroup(renderGroup);
 /** 0..1: blend of the faction rim toward a cool cyan-white edge (set per biome by HordeRenderer.setBiome) */
 export const hordeRimCool = uniform(0.15);
 /** distance value-lift (albedo-tinted, no fresnel so no shimmer): strongest on dark biomes */

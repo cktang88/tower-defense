@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize,
-  cross, sin, cos, length, abs, pow, atan } from 'three/tsl';
+  cross, sin, cos, length, abs, pow, atan, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
 import { ss, capHDR, addGain } from './tslutil';
@@ -18,7 +18,7 @@ export class SpritePool {
   private attrs: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry;
   private n = 0;
-  readonly uTime = uniform(0);
+  readonly uTime = uniform(0).setGroup(renderGroup);
 
   constructor(capacity: number) {
     this.capacity = capacity;

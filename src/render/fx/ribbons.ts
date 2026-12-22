@@ -4,7 +4,7 @@
 // (c) 2026 mohamedachrefelouafi); here as a single camera-facing strip with a sharp core + wide glow.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow } from 'three/tsl';
+  Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { ss, capHDR, addGain } from './tslutil';
 
@@ -17,7 +17,7 @@ export class RibbonPool {
   private posA: THREE.BufferAttribute; private ruA: THREE.BufferAttribute; private rcA: THREE.BufferAttribute; private idxA: THREE.BufferAttribute;
   private geo: THREE.BufferGeometry;
   private nv = 0; private ni = 0;
-  readonly uTime = uniform(0);
+  readonly uTime = uniform(0).setGroup(renderGroup);
   private cam = new THREE.Vector3();
 
   constructor(maxVerts: number) {

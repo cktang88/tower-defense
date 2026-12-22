@@ -1,6 +1,6 @@
 // Shared TSL helpers for the environment materials.
 import * as THREE from 'three/webgpu';
-import { smoothstep as _ss, Fn, float, vec2, vec3, texture, positionView, normalView, faceDirection, uniform, mat2, color } from 'three/tsl';
+import { renderGroup, smoothstep as _ss, Fn, float, vec2, vec3, texture, positionView, normalView, faceDirection, uniform, mat2, color } from 'three/tsl';
 import { getNoiseTexture } from './noiseTex';
 import type { BiomeStyle } from './biomes';
 import type { ChasmShape } from '../../sim/map';
@@ -8,7 +8,7 @@ import type { ChasmShape } from '../../sim/map';
 type N = any; // TSL node (the shipped typings are too loose to be worth fighting here)
 
 /** shared time uniform for every environment shader (driven by EnvironmentHandle.update) */
-export const envTime: N = uniform(0);
+export const envTime: N = uniform(0).setGroup(renderGroup);
 
 export function noiseTex(): THREE.DataTexture {
   return getNoiseTexture();

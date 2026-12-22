@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
-  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan } from 'three/tsl';
+  normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, renderGroup } from 'three/tsl';
 import { noise } from './noise';
 import { Cover, seen } from './view';
 import { ss, addGain, capHDR } from './tslutil';
@@ -31,7 +31,7 @@ export class ParticlePool {
   /** share of the screen all live smoke (or sparks) may cover, from their size and life */
   private live = 0; private last = 0;
   private now = 0;
-  readonly uTime = uniform(0);
+  readonly uTime = uniform(0).setGroup(renderGroup);
   /** live particle budget multiplier (0..1), set by FxRenderer.setBudget */
   scale = 1;
 

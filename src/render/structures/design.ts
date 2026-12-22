@@ -103,6 +103,11 @@ export function designKey(r: Recipe, level: number, specs: readonly string[] = [
 }
 
 export function designTower(r: Recipe, level = 1, specs: readonly string[] = []): TowerDesign {
+  const g = designJob(r, level, specs);
+  for (;;) { const s = g.next(); if (s.done) return s.value; }
+}
+/** the same, a few milliseconds at a time: a whole tower is 20-70 ms of work */
+export function* designJob(r: Recipe, level = 1, specs: readonly string[] = []): Generator<undefined, TowerDesign, unknown> {
   const lv = Math.max(1, Math.min(10, Math.round(level)));
   const key = designKey(r, lv, specs);
   const hit = cache.get(key);
@@ -122,24 +127,34 @@ export function designTower(r: Recipe, level = 1, specs: readonly string[] = [])
     bodyR: 1.2, bodyTop: 2.5, footR: 1.55, footTop: 0.5, headR: 0.8, headTop: 1, headFront: 0.6,
   };
   BUILDERS[r.delivery](ctx);
+  yield;
   archetypeWeapon(ctx);
+  yield;
   levelDress(ctx);
+  yield;
   elementDress(ctx, ctx.el, false);
+  yield;
   if (ctx.el2) graft(ctx);
   modDress(ctx);
+  yield;
   kitDress(ctx);
+  yield;
   triggerPlate(ctx);
+  yield;
   auraDress(ctx);
   for (const sp of specs) specDress(ctx, sp);
   tierMarkers(ctx, specs.length, !!evolutionOf(r));
   const evo = evolutionOf(r);
   if (evo) evolutionCrown(ctx, evo);
   wreckRubble(ctx);
+  yield;
   if (ctx.count('giant')) d.headScale *= 1 + 0.25 * Math.min(2, ctx.count('giant'));
   // the delivery's weapon is its silhouette: heads read larger, and keep growing with level
   if (ctx.head && ctx.head.vertexCount) d.headScale *= 1.18 + 0.025 * (lv - 1);
   d.base = ctx.base.build();
+  yield;
   d.head = ctx.head && ctx.head.vertexCount ? ctx.head.build() : null;
+  yield;
   d.pitch = ctx.pitch && ctx.pitch.vertexCount ? ctx.pitch.build() : null;
   d.recoil = ctx.recoil && ctx.recoil.vertexCount ? ctx.recoil.build() : null;
   cache.set(key, d);

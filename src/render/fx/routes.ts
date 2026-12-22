@@ -3,7 +3,7 @@
 // player drags a route. One instanced draw call of camera-facing strips. Premultiplied blending: the core adds
 // light like the other FX, but a dark rim underneath keeps the line readable on snow, where additive light vanishes.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, uniform, vec3, vec4, float, exp, mix, max, cameraPosition, normalize, cross, length, abs, pow, fract, positionGeometry, varying } from 'three/tsl';
+import { renderGroup, Fn, attribute, uniform, vec3, vec4, float, exp, mix, max, cameraPosition, normalize, cross, length, abs, pow, fract, positionGeometry, varying } from 'three/tsl';
 import { ss, addGain } from './tslutil';
 import { LOOK, hex, type RGB } from './palette';
 import { PRISM_LENS_Y, isRoutable } from '../../sim/refraction';
@@ -35,7 +35,7 @@ export class RouteFx {
   private n = 0;
   private rays: Ray[] = [];
   private lastFlash = new Map<number, number>();
-  private uTime = uniform(0);
+  private uTime = uniform(0).setGroup(renderGroup);
   /** selected tower: its whole circuit is lit, the rest dims */
   selected: number | null = null;
   preview: RoutePreview | null = null;

@@ -4,11 +4,12 @@ import type { Engine } from '../engine';
 import type { Tower } from '../../sim/types';
 import type { Recipe } from '../../sim/components';
 import { ELEMENTS } from '../../sim/components';
-import { designTower, designKey, designCached, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
+import { designTower, designKey, designCached, designJob, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
 import { loadKit } from './kit';
 import { hashStr } from './geo';
+import { jobs, PRI } from '../../perf/scheduler';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; selOnly: boolean; wreckOnly: boolean }
@@ -220,14 +221,25 @@ export class TowerRenderer {
   private lastBusy = -1e9;
   private prewarm(towers: Tower[], time: number) {
     for (const inst of this.insts.values()) if (inst.st.fire > 0.01) { this.lastBusy = time; break; }
-    if (time - this.lastBusy < 1.5) return;
+    if (this.later ? this.building.size > 0 : time - this.lastBusy < 1.5) return;
     for (const t of towers) {
       const lv = Math.max(1, Math.min(10, Math.round(t.level)));
       if (lv >= 10) continue;
       if (designCached(designKey(t.recipe, lv + 1, t.specs))) continue;
-      designTower(t.recipe, lv + 1, t.specs);
+      if (this.later) this.design(t.recipe, lv + 1, t.specs, PRI.normal); else designTower(t.recipe, lv + 1, t.specs);
       return;
     }
+  }
+
+  /** the game sets this: designs are built in slices by the scheduler, and a tower keeps its old look until the new one is there */
+  later = false;
+  private building = new Set<string>();
+  private design(r: Tower['recipe'], lv: number, specs: readonly string[] | undefined, priority: number): void {
+    const key = designKey(r, lv, specs);
+    if (this.building.has(key)) return;
+    this.building.add(key);
+    // specs is copied: the sim may add to it while the job runs
+    void jobs.add('tower design', () => designJob({ ...r, mods: [...r.mods] }, lv, [...(specs ?? [])]), { priority }).done.then(() => { if (designCached(key)) this.building.delete(key); }); // one that failed is not tried every frame
   }
 
   /** Warm the level-1 designs of blueprints the player can place (call at run start / on blueprint change). */
@@ -245,7 +257,8 @@ export class TowerRenderer {
       let inst = this.insts.get(t.id);
       const lv = Math.max(1, Math.min(10, Math.round(t.level)));
       const key = designKey(t.recipe, lv, t.specs);
-      if (inst && inst.design.key !== key) {
+      if (inst && inst.design.key !== key && this.later && !designCached(key)) this.design(t.recipe, lv, t.specs, PRI.now);
+      else if (inst && inst.design.key !== key) {
         const keep = { yaw: inst.yaw, pitchA: inst.pitchA, key: inst.design.key };
         this.remove(t.id);
         inst = this.add(t);

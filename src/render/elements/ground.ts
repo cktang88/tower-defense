@@ -27,7 +27,7 @@ const CELLS = SURF_N * SURF_N;
 const c3 = (h: number): N => vec3(...hex(h));
 
 /** clock of every element effect (world seconds, stops when the game is paused) */
-export const elementTime: N = uniform(0);
+export const elementTime: N = uniform(0).setGroup(TSL.renderGroup);
 /** 1 while any cell holds something: the ground shader skips the whole block otherwise */
 const groundLive: N = uniform(0);
 

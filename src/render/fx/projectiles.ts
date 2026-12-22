@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
-  length, positionLocal, positionWorld, clamp, Fn, sin, cos } from 'three/tsl';
+  length, positionLocal, positionWorld, clamp, Fn, sin, cos, renderGroup } from 'three/tsl';
 import { fnoise } from './noise';
 import { ss, addGain, capHDR } from './tslutil';
 import type { Projectile } from '../../sim/types';
@@ -49,7 +49,7 @@ export interface FxPools {
 
 export class ProjectileRenderer {
   readonly group = new THREE.Group();
-  private uTime = uniform(0);
+  private uTime = uniform(0).setGroup(renderGroup);
   // tracers
   private tr: ReturnType<typeof instGeo>; private trN = 0; private trCap: number;
   // orb shells

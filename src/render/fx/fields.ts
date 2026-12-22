@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
-  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionWorld, atan, fract, clamp } from 'three/tsl';
+  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionWorld, atan, fract, clamp, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { seen } from './view';
 import { ss } from './tslutil';
@@ -28,7 +28,7 @@ interface FieldState { seed: number; lastLife: number; acc: number; arcT: number
 
 export class FieldRenderer {
   readonly group = new THREE.Group();
-  private uTime = uniform(0);
+  private uTime = uniform(0).setGroup(renderGroup);
   private holes: THREE.Vector4[] = [];
   private holeB: THREE.Vector4[] = [];
   private uHoles; private uHoleB;

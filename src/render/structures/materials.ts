@@ -5,8 +5,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
   positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
-  texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy,
-} from 'three/tsl';
+  texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy, renderGroup } from 'three/tsl';
 import { assetUrl } from './kit';
 
 // CC0 Poly Haven detail atlas (stone | wood | metal; R = luminance detail, GB = normal xy), packed by
@@ -29,7 +28,7 @@ export const uDetail = uniform(1);
 /** Strength of the shadow fill term (1 = default). */
 export const uFill = uniform(1);
 /** Global structure time (seconds). Advanced by TowerRenderer.sync / fortress.update. */
-export const uTime = uniform(0);
+export const uTime = uniform(0).setGroup(renderGroup);
 
 /** Per-object state read by the shared materials. Assign the same object to every mesh of a tower. */
 export interface StructState {

@@ -1,7 +1,7 @@
 // Open cylinders, immediate mode: expanding nova shock walls, light pillars (level-up, meteor impact column,
 // tornado). Scrolling fbm streaks, bright at the base, fading upward.
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos } from 'three/tsl';
+import { renderGroup, Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos } from 'three/tsl';
 import { fnoise } from './noise';
 import { seen } from './view';
 import { ss, addGain } from './tslutil';
@@ -14,7 +14,7 @@ export class WallPool {
   private attrs: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry;
   private n = 0;
-  readonly uTime = uniform(0);
+  readonly uTime = uniform(0).setGroup(renderGroup);
 
   constructor(private capacity: number) {
     this.A = new Float32Array(capacity * 4); this.B = new Float32Array(capacity * 4); this.Cc = new Float32Array(capacity * 4);

@@ -5,6 +5,7 @@
 // GPU time under SwiftShader means nothing and is not reported.
 //   node --expose-gc --import tsx tools/perf/frame.mts [waves=9,15,19] [frames=120]
 //   ALIVE=10000  foes on the board for the last wave     PROF=out  writes out-<wave>.cpuprofile
+//   WRITES=1     what the last frame sent to the graphics card
 //   PIPES=1      names every shader as it is built (after frame 0 each one is a hitch)
 //   DRAWS=1|2    what is drawn at zoom 62, 120 and 200: draw calls and triangles (SHADOWS=1 adds the shadow pass)
 //   ZOOM=200     holds the camera there instead of flying about
@@ -127,6 +128,7 @@ for (const wave of waves) {
     fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     time('element effects', () => elements.update(w, wave, dt, events));
     time('environment', () => { env.update(dt, t); env.setShadowFocus(tx, tz, 80); });
+    if (process.env.WRITES && f === FRAMES - 1) { up.by = new Map(); const b = renderer.backend as any, ub = b.updateBinding, ua = b.updateAttribute; b.updateBinding = function (q: any) { up.tag = `uniform ${q.name} ${q.groupNode?.name ?? ''}`; ub.call(this, q); up.tag = ''; }; b.updateAttribute = function (a: any) { up.tag = `vertex data ${a.name || a.data?.name || ''} ${a.count ?? 0}x${a.itemSize ?? a.data?.stride}`; ua.call(this, a); up.tag = ''; }; }
     time('render submission', () => renderer.render(scene, camera));
     if (rec) { totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
     await new Promise((r) => setTimeout(r, 0));
@@ -139,6 +141,8 @@ for (const wave of waves) {
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
+  if (up.by) for (const [k, c] of [...up.by].sort((x, y) => y[1][0] - x[1][0]).slice(0, 20)) console.log(`    ${String(c[0]).padStart(5)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
+  up.by = null;
   if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom
     const f = renderer.backend as any, d = f.draw, ua = f.updateAttribute, ub = f.updateBinding;
     let who = ''; const owner = new Map<unknown, string>();

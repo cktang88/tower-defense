@@ -154,7 +154,7 @@ export class App {
     });
     this.horde.onMissing = (t) => wantKind(this, t, 0);
     },
-    () => { this.towers = new TowerRenderer(this.engine); },
+    () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.hero = new HeroRenderer(this.engine); },
     () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); },
     () => { this.fx = new FxRenderer(this.engine); },
