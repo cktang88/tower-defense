@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
 import { AFFIX, ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../../src/sim/enemies';
-import { ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENT_INDEX, MODS, type DeliveryId, type ElementId, type ModId, type Recipe } from '../../src/sim/components';
+import { BOULDER_ON, ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENT_INDEX, MODS, type DeliveryId, type ElementId, type ModId, type Recipe } from '../../src/sim/components';
 import { INERT } from '../../src/sim/inert';
 import { CONTRACTS, type Foe } from '../../tests/rune-contracts';
 import { CORE_CONTRACTS, ELEMENT_CONTRACTS, PATH_CONTRACTS, RELIC_CONTRACTS, type CardContract } from '../../tests/card-contracts';
@@ -60,6 +60,7 @@ export function fight(b: Build, foe: Foe, hpMul: number, seed: number, near = fa
   w.gold = 0; w.lives = 1e6; w.strata.on = false; prep?.(w);
   const put = (r: Recipe, x: number, z: number, lv: number) => { const t = w.placeTower(r, x, z); t.level = lv; t.hp = t.maxHp = 1e12; return t; };
   const t = put({ delivery: b.d, element: b.e, mods: b.mods, when: b.when ?? 'none', what: b.what ?? 'nova' }, at.x, at.z, b.level);
+  if (foe === 'boss') t.targetMode = 'strong'; // his goblins would draw the fire; a player aims at him
   t.specs = b.specs; t.cores = b.cores;
   if (near) for (const [k, d] of (['bolt', 'cannon', 'arc'] as const).entries()) put({ delivery: d, element: 'arcane', mods: [], when: 'none', what: 'nova' }, BESIDE[k].x, BESIDE[k].z, b.level);
   w.recompileAll();
@@ -120,7 +121,7 @@ export type CardKind = 'path' | 'core' | 'relic';
 export const CARDS: Record<CardKind, Record<string, CardContract>> = { path: PATH_CONTRACTS, core: CORE_CONTRACTS, relic: RELIC_CONTRACTS };
 /** a path, Keystone, Law or relic against one enemy: health lost, gold and metres, each against the same fight without it */
 export function cardGain(kind: CardKind, id: string, foe: Foe, level = 6, seeds = 3): { x: number; gold: number; way: number; own: number } {
-  const c = CARDS[kind][id], b: Build = { d: c.d ?? 'bolt', e: c.e ?? 'fire', mods: c.mods ?? [], level, when: c.when, what: c.what }, near = c.gain === 'group';
+  const c = CARDS[kind][id], b: Build = { d: c.d ?? 'bolt', e: c.e ?? 'arcane', mods: c.mods ?? [], level, when: c.when, what: c.what }, near = c.gain === 'group';
   const core = kind === 'core' ? CORE_BY_ID[id] : undefined;
   const prep = kind === 'relic' ? (w: World) => RELIC_BY_ID[id].apply(w) : core?.kind === 'law' ? (w: World) => { w.laws = [id]; core.swear?.(w); } : undefined;
   const wears: Build = { ...b, ...(kind === 'path' ? { specs: [id] } : {}), ...(core?.kind === 'socket' ? { cores: [id] } : {}) };
@@ -164,7 +165,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     console.log('exit 0');
   } else if (mode === 'cards') { // every path, Keystone, Law and relic where its text says it helps
-    for (const kind of ['path', 'core', 'relic'] as const) for (const [id, k] of Object.entries(CARDS[kind])) if (k.gain !== 'none') {
+    for (const kind of ['path', 'core', 'relic'] as const) for (const [id, k] of Object.entries(CARDS[kind])) if (k.gain !== 'none' && (k.d !== 'boulder' || BOULDER_ON)) {
       const v = k.against.map((f) => ({ f, g: cardGain(kind, id, f, 6, Number(a ?? 3)) }));
       console.log(kind.padEnd(6), id.padEnd(14), v.map(({ f, g }) => `${f} x${g.x.toFixed(2)}${k.gain === 'gold' ? ` gold x${g.gold.toFixed(2)}` : k.gain === 'hold' ? ` way ${g.way.toFixed(1)}m` : ''}`).join('  '));
     }

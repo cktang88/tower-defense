@@ -35,7 +35,7 @@ export const CONTRACTS: Record<ModId, Contract> = {
   growing:    { promise: 'Shots grow in size and damage while they last.', against: ALL, gain: 'own', on: { beam: TOUGH } },
   overcharge: { promise: 'Harder and rarer hits: good against armour.', against: ARMOURED, gain: 'own' },
   rapid:      { promise: 'More hits a second.', against: ['swarm', 'flyers', 'undead'], gain: 'own' },
-  giant:      { promise: 'Bigger, harder shots and blasts that push enemies back.', against: CROWDS, gain: 'own' },
+  giant:      { promise: 'Bigger, harder shots and blasts that push enemies back.', against: CROWDS, gain: 'own', on: { harpoon: TOUGH } },
   lingering:  { promise: 'Leaves ground of its element: hurts whoever walks or stands in it.', against: ['wall', 'swarm', 'undead'], gain: 'own', elements: ['poison', 'arcane'] },
   duplicate:  { promise: 'A quarter of the shots come twice; familiars split when they kill.', against: ALL, gain: 'own', on: { summon: ['swarm', 'undead'] } },
   shatter:    { promise: 'Whatever this tower kills bursts into shards that hurt the rest.', against: CROWDS, gain: 'own' },

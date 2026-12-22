@@ -12,7 +12,8 @@ import { CORE_CONTRACTS, ELEMENT_CONTRACTS, PATH_CONTRACTS, RELIC_CONTRACTS } fr
 
 test('nothing can be chosen whose promise is not written down', () => {
   for (const [ids, book] of [[ALL_MODS, CONTRACTS], [Object.keys(SPEC_BY_ID), PATH_CONTRACTS], [CORES.map((c) => c.id), CORE_CONTRACTS], [RELICS.map((r) => r.id), RELIC_CONTRACTS], [ALL_ELEMENTS, ELEMENT_CONTRACTS]] as const) {
-    assert.deepEqual(Object.keys(book).sort(), [...ids].sort());
+    const trial = Object.entries(book).filter(([id, c]) => 'd' in c && c.d === 'boulder' && !(ids as readonly string[]).includes(id)).map(([id]) => id); // the Boulder Cradle is not in every game yet
+    assert.deepEqual(Object.keys(book).filter((id) => !trial.includes(id)).sort(), [...ids].sort());
     for (const [id, c] of Object.entries(book)) assert.ok(c.promise && (c.against.length > 0 || ('why' in c && c.why)), `${id}: against whom?`);
   }
 });

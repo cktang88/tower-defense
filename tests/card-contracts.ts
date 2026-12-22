@@ -9,7 +9,7 @@ export interface CardContract {
   gain?: Gain | 'gold' | 'none';
   /** works through kills: tried on enemies that do die */
   dies?: boolean;
-  /** the tower it goes on (a Gatling with fire and no runes unless said otherwise) */
+  /** the tower it goes on (an Arcane Gatling without runes unless said otherwise: fire's burning would drown the rest) */
   d?: DeliveryId; e?: ElementId; mods?: ModId[]; when?: TriggerWhen; what?: TriggerWhat;
   /** why it cannot be measured in a fight, when gain is none */
   why?: string;
