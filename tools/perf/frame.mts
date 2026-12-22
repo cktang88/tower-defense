@@ -33,7 +33,7 @@ installGlobals();
 const waves = (process.argv[2] ?? '9,15,19').split(',').map(Number), FRAMES = Number(process.argv[3] ?? 120);
 const TARGET = Number(process.env.ALIVE ?? 10000), HPK = Number(process.env.HP ?? 40), W = 640, H = 360;
 
-const up = { bytes: 0, calls: 0, tag: '', by: null as Map<string, [number, number]> | null }, pipes = { n: 0, at: '' };
+const up = { bytes: 0, calls: 0, pix: 0, tag: '', by: null as Map<string, [number, number]> | null }, pipes = { n: 0, at: '' };
 {
   const q = (globalThis as any).GPUQueue.prototype, wb = q.writeBuffer;
   q.writeBuffer = function (b: unknown, bo: number, d: any, off?: number, n?: number) {
@@ -41,6 +41,7 @@ const up = { bytes: 0, calls: 0, tag: '', by: null as Map<string, [number, numbe
     if (up.by) { const l = up.tag || 'buffer', sz = n !== undefined ? n * (d.BYTES_PER_ELEMENT ?? 1) : d.byteLength, c = up.by.get(l) ?? [0, 0]; c[0]++; c[1] += sz; up.by.set(l, c); }
     return wb.apply(this, arguments);
   };
+  const wt = q.writeTexture; q.writeTexture = function (a: unknown, d: any, l: any, size: any) { up.pix += (l.bytesPerRow ?? 0) * (size.height ?? size[1] ?? 1) * (size.depthOrArrayLayers ?? 1); return wt.apply(this, arguments); };
   const D = (globalThis as any).GPUDevice.prototype;
   for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const f = D[k]; D[k] = function (d: any) { pipes.n++; if (process.env.PIPES) console.log(`  shader built ${pipes.at}: ${d.label}`); return f.apply(this, arguments); }; }
 }
@@ -108,7 +109,7 @@ for (const wave of waves) {
   for (let f = -WARM; f < FRAMES; f++) {
     if (f === 0) {
       (globalThis as any).gc?.(); await new Promise((r) => setTimeout(r, 20));
-      rec = true; up.bytes = up.calls = pipes.n = 0; gcs.length = 0;
+      rec = true; up.bytes = up.pix = up.calls = pipes.n = 0; gcs.length = 0;
       if (process.env.PROF) { await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval', { interval: 500 }); await s.post('Profiler.start'); }
       if (process.env.ALLOC) await s.post('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } as any);
     }
@@ -157,12 +158,12 @@ for (const wave of waves) {
   }
   const n = FRAMES;
   console.log(`\nWAVE ${wave}: ${w.aliveCount} foes, ${placed} towers, ${w.projectiles.length} projectiles, ${w.fields.length} fields, ${FRAMES} frames, calibration ${quant(cal, 0.5).toFixed(2)} ms`);
-  console.log(`  draw calls ${quant(calls, 0.5)} (max ${Math.max(...calls)})  triangles ${(quant(tris, 0.5) / 1e6).toFixed(2)}M  uploads ${(up.bytes / n / 1024).toFixed(0)} KiB/frame in ${(up.calls / n).toFixed(0)} writes  pipelines built mid-run ${pipes.n}  textures ${((renderer.info.memory as any).texturesSize / 1048576 || 0).toFixed(0)} MB (${renderer.info.memory.textures})`);
+  console.log(`  draw calls ${quant(calls, 0.5)} (max ${Math.max(...calls)})  triangles ${(quant(tris, 0.5) / 1e6).toFixed(2)}M  uploads ${(up.bytes / n / 1024).toFixed(0)} KiB/frame in ${(up.calls / n).toFixed(0)} writes and ${(up.pix / n / 1024).toFixed(0)} KiB of pictures  pipelines built mid-run ${pipes.n}  textures ${((renderer.info.memory as any).texturesSize / 1048576 || 0).toFixed(0)} MB (${renderer.info.memory.textures})`);
   console.log(`  ${'part'.padEnd(22)}${['cpu', 'mean', 'p50', 'p95', 'p99', 'worst'].map((x) => x.padStart(8)).join('')}`);
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
-  if (up.by) for (const [k, c] of [...up.by].sort((x, y) => y[1][0] - x[1][0]).slice(0, 20)) console.log(`    ${String(c[0]).padStart(5)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
+  if (up.by) for (const [k, c] of [...up.by].sort((x, y) => y[1][1] - x[1][1]).slice(0, 26)) console.log(`    ${String(c[0]).padStart(5)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
   up.by = null;
   if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom
     const f = renderer.backend as any, d = f.draw, ua = f.updateAttribute, ub = f.updateBinding;

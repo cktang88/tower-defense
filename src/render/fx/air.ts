@@ -54,15 +54,19 @@ export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; lis
 export const groundAir: { add: ((a: Air) => void) | null } = { add: null };
 /** how high the sheets lie in the dome */
 const SHEET = [0.24, 0.6, 1];
+/** seconds between two drawings of the picture, a little under two frames */
+const REDRAW = 0.03;
 /** metres (from 1 m outside) at which something begins to show */
 const SHOW = 0.5;
 
 export class Air {
   readonly pool: InstPool;
   readonly bytes = new Uint8Array(SIDE * SIDE * KINDS * 2);
-  readonly pic = new THREE.DataTexture(this.bytes, SIDE, SIDE * KINDS, THREE.RGFormat, THREE.UnsignedByteType);
+  readonly pic = new THREE.DataArrayTexture(this.bytes, SIDE, SIDE, KINDS);
   private uTime = uniform(0).setGroup(renderGroup);
-  private touched: number[] = []; private wasEmpty = true;
+  private touched: number[] = []; private inUse = 0; private told = 0;
+  /** this frame draws the picture anew. Weather creeps: every other frame of sixty a second is plenty, between them only the camera counts */
+  private fresh = true; private drawnAt = -1;
   private tileOn = new Uint8Array(TILES * TILES * KINDS); private tiles: number[] = []; private tileY = new Float32Array(TILES * TILES * KINDS);
   private F = new Float32Array(2); private shown: number[] = [];
   /** sheets drawn: 3; 2 when the card is slow, 1 when the board is full */
@@ -73,7 +77,7 @@ export class Air {
   private skip(kind: number): boolean { return !SHAPE[kind] || (this.inset > 0 && kind !== AIR.ICE && kind !== AIR.GRAVITY && kind !== AIR.STEAM && kind !== AIR.CENSER); }
 
   constructor() {
-    this.pic.magFilter = this.pic.minFilter = THREE.LinearFilter; this.pic.generateMipmaps = false; this.pic.needsUpdate = true; this.pic.name = 'fx-air';
+    this.pic.format = THREE.RGFormat; this.pic.type = THREE.UnsignedByteType; this.pic.magFilter = this.pic.minFilter = THREE.LinearFilter; this.pic.generateMipmaps = false; this.pic.needsUpdate = true; this.pic.name = 'fx-air';
     const g = new THREE.PlaneGeometry(1, 1, TILE, TILE); g.rotateX(-Math.PI / 2); g.translate(0.5, 0, 0.5); g.deleteAttribute('uv'); g.deleteAttribute('normal');
     this.pool = new InstPool(g, ['aA', 'aB'], this.material(), 128);
     this.pool.mesh.name = 'fx-air'; this.pool.mesh.renderOrder = 12; this.pool.mesh.visible = false;
@@ -81,6 +85,9 @@ export class Air {
 
   begin(time: number): void {
     this.uTime.value = time;
+    this.fresh = time <= this.drawnAt || time - this.drawnAt > REDRAW;
+    if (!this.fresh) return;
+    this.drawnAt = time; this.inUse = 0;
     for (const o of this.touched) this.bytes[o] = this.bytes[o + 1] = 0;
     for (const k of this.tiles) this.tileOn[k] = 0;
     this.touched.length = this.tiles.length = 0;
@@ -94,7 +101,7 @@ export class Air {
     B[o] = Math.min(255, Math.max(was, v) + (both > 0 ? both * 0.25 : 0));
     B[o + 1] = Math.min(255, Math.max(B[o + 1], p) + (both > 0 ? 14 : 0));
     if (v < UNIT * (SHOW + this.inset)) return;
-    const x = Math.floor(i / TILE), z = Math.floor(j / TILE), l = i % TILE === 0 && x > 0 ? 1 : 0, r = i % TILE === TILE - 1 && x < TILES - 1 ? 1 : 0, u = j % TILE === 0 && z > 0 ? 1 : 0, d = j % TILE === TILE - 1 && z < TILES - 1 ? 1 : 0;
+    const x = i >> 1, z = j >> 1, l = i % TILE === 0 && x > 0 ? 1 : 0, r = i % TILE === TILE - 1 && x < TILES - 1 ? 1 : 0, u = j % TILE === 0 && z > 0 ? 1 : 0, d = j % TILE === TILE - 1 && z < TILES - 1 ? 1 : 0;
     for (let b = -u; b <= d; b++) for (let a = -l; a <= r; a++) {
       const k = (kind * TILES + z + b) * TILES + x + a;
       if (!this.tileOn[k]) { this.tileOn[k] = level ? 2 : 1; this.tiles.push(k); this.tileY[k] = y; }
@@ -103,12 +110,14 @@ export class Air {
 
   /** a round field. env: 0..1, it shrinks away from the border as it dies; power: 1 as usual, up to 2 */
   disc(kind: number, x: number, y: number, z: number, r: number, env: number, power = 1): void {
-    if (env <= 0.02 || this.skip(kind)) return;
-    follows(x, y, z, r, this.F, 0);
-    const level = this.F[0] === 0, p = Math.min(255, power * 127), i1 = Math.min(SIDE - 2, Math.floor(x + r + OUT + HALF)), j1 = Math.min(SIDE - 2, Math.floor(z + r + OUT + HALF));
-    for (let j = Math.max(1, Math.floor(z - r - OUT + HALF)); j <= j1; j++) for (let i = Math.max(1, Math.floor(x - r - OUT + HALF)); i <= i1; i++) {
-      const d = Math.min(SPAN - OUT, r - Math.hypot(i + 0.5 - HALF - x, j + 0.5 - HALF - z));
-      if (d > -OUT) this.put(kind, i, j, (d + OUT) * env * UNIT, p, y, level);
+    if (!this.fresh || env <= 0.02 || this.skip(kind)) return;
+    this.inUse |= 1 << kind; follows(x, y, z, r, this.F, 0);
+    const level = this.F[0] === 0, p = Math.min(255, power * 127), R = r + OUT, j1 = Math.min(SIDE - 2, Math.floor(z + R + HALF));
+    for (let j = Math.max(1, Math.floor(z - R + HALF)); j <= j1; j++) {
+      const b = j + 0.5 - HALF - z, left = R * R - b * b; if (left <= 0) continue;
+      // only the part of the row that the circle covers
+      const a = Math.sqrt(left), i1 = Math.min(SIDE - 2, Math.ceil(x + a + HALF - 0.5) - 1);
+      for (let i = Math.max(1, Math.floor(x - a + HALF - 0.5) + 1); i <= i1; i++) { const c = i + 0.5 - HALF - x; this.put(kind, i, j, Math.min(SPAN, R - Math.sqrt(b * b + c * c)) * env * UNIT, p, y, level); }
     }
   }
 
@@ -117,7 +126,8 @@ export class Air {
    * The ground shader bends its cells with noise so that no square shows; `bend` says where each metre really looks.
    */
   cells(kind: number, v: Float32Array, n: number, live: readonly number[], y: (k: number) => number, bend: Bend, power = 1): void {
-    if (this.skip(kind)) return;
+    if (!this.fresh || this.skip(kind)) return;
+    this.inUse |= 1 << kind;
     for (const k of live) {
       if (v[k] < 0.02) continue;
       const h = y(k), cx = k % n, cz = (k / n) | 0; follows(cx * 2 + 1 - HALF, h, cz * 2 + 1 - HALF, 2, this.F, 0);
@@ -132,8 +142,8 @@ export class Air {
 
   end(): void {
     const p = this.pool; p.count = 0;
-    if (this.touched.length || !this.wasEmpty) this.pic.needsUpdate = true;
-    this.wasEmpty = !this.touched.length;
+    const send = this.fresh ? this.inUse | this.told : 0; // only the slices that something lies in, or lay in last time
+    if (send) { this.told = this.inUse; for (let k = 0; k < KINDS; k++) if (send >> k & 1) this.pic.addLayerUpdate(k); this.pic.needsUpdate = true; }
     const S = this.tiles, shown = this.shown; shown.length = 0;
     for (const k of S) { const x = (k % TILES) * TILE - HALF, z = (Math.floor(k / TILES) % TILES) * TILE - HALF; if (seen(x + TILE / 2, this.tileY[k], z + TILE / 2, TILE)) shown.push(k); }
     const n = shown.length > 900 ? 1 : this.sheets; // half the picture under it: one sheet
@@ -154,7 +164,7 @@ export class Air {
     const MID: N = uniformArray(MIDDLE, 'float');
     const nz = (p: N): N => texture(fxNoiseTexture(), p.div(16)).level(float(0)).mul(2).sub(1);
     /** x: metres inside, y: strength */
-    const read = (w: N, kind: N): N => texture(this.pic, vec2(w.x.add(HALF).div(SIDE), clamp(w.y.add(HALF), 0.5, SIDE - 0.5).add(kind.mul(SIDE)).div(SIDE * KINDS))).level(float(0)).xy.mul(vec2(SPAN, 2)).sub(vec2(OUT, 0));
+    const read = (w: N, kind: N): N => texture(this.pic, w.add(HALF).div(SIDE)).depth(kind.add(0.5).toInt()).level(float(0)).xy.mul(vec2(SPAN, 2)).sub(vec2(OUT, 0));
     const m = new THREE.NodeMaterial();
     m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true;
     m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;

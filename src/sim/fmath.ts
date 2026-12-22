@@ -24,3 +24,12 @@ export function hypot3(a: number, b: number, c: number): number {
   s2 = z * z - comp; pre = sum + s2; sum = pre;
   return Math.sqrt(sum) * m;
 }
+
+/**
+ * Tells the engine that these fields will hold fractions. A field that has only ever held whole numbers is stored in another way, and
+ * the first fraction in it changes the object's shape: every function that touches the object is then compiled anew, in the middle
+ * of a battle. For the world and its towers, which all the hot code touches. The values stay as they are.
+ */
+export function asFractions<T extends object>(o: T, ...keys: (keyof T)[]): void {
+  for (const k of keys) { const v = o[k]; if (typeof v !== 'number') continue; (o as Record<keyof T, unknown>)[k] = 0.5; o[k] = v; }
+}

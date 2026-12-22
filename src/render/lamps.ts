@@ -9,6 +9,11 @@ import { texture, positionWorld, normalWorld, uniform, saturate, dot, float, abs
 import { MAP_HALF } from '../sim/map';
 
 type N = any;
+const F32 = new Float32Array(1), U32 = new Uint32Array(F32.buffer);
+/** what THREE.DataUtils.toHalfFloat gives, for numbers a half can hold; too small ones are zero */
+export function toHalf(v: number): number { F32[0] = v; const u = U32[0], e = (u >>> 23) & 255; return e < 113 ? 0 : ((u >>> 16) & 0x8000) | (((u & 0x7fffffff) >>> 13) - 0x1c000); }
+/** the reach of one lamp at strength 1, worked out once for as long as it hangs where it is */
+interface Pool { X: number; Y: number; Z: number; R: number; decay: number; ax: number; az: number; bx: number; bz: number; v: Float32Array }
 const SIZE = 128, TEXEL = (MAP_HALF * 2) / SIZE, MOST = 64;
 /** metres above and below a lamp's height where its light has died away (the gorge floor under a bridge lamp stays dark) */
 const REACH_Y = 16;
@@ -27,8 +32,9 @@ export class LampField extends THREE.Light {
   readonly back = uniform(new THREE.Color(0)); readonly backDir = uniform(new THREE.Vector3(0, 1, 0));
   /** height of the ground, to know how far below a lamp the lit surface is */
   ground: (x: number, z: number) => number = () => 0;
-  private lamps: Lamp[] = []; private age = 1e9;
+  private stale = false; private lamps: Lamp[] = []; private age = 1e9;
   private on: Lamp[] = []; private used = -1;
+  private pools = new WeakMap<Lamp, Pool>(); private rested = 0;
   private stamp = new Float32Array(MOST * 7);
   private sum = new Float32Array(SIZE * SIZE * 4);
   /** the texels that are not zero: x0, z0, x1, z1 */
@@ -44,7 +50,7 @@ export class LampField extends THREE.Light {
 
   /** once a frame. Repaints only when a lamp moved or changed */
   update(scene: THREE.Object3D): void {
-    if (++this.age > 40) { this.age = 0; this.lamps.length = 0; scene.traverse((o) => { if ((o as Lamp).isLamp) this.lamps.push(o as Lamp); }); }
+    if (++this.age > 40) { this.age = 0; this.pools = new WeakMap(); this.lamps.length = 0; scene.traverse((o) => { if ((o as Lamp).isLamp) this.lamps.push(o as Lamp); }); }
     const st = this.stamp, on = this.on;
     on.length = 0;
     for (const l of this.lamps) {
@@ -62,31 +68,49 @@ export class LampField extends THREE.Light {
         if (Math.abs(st[k + j] - v) > (j === 3 ? 0.02 * (1 + v) : 0.02)) { same = false; st[k + j] = v; }
       }
     }
-    if (!same) this.paint();
+    this.rested++;
+    if (!same) this.stale = true;
+    // a flicker is as lively at every other frame, and the picture is only sent half as often
+    if (this.stale && this.rested > 1) { this.stale = false; this.rested = 0; this.paint(); }
+  }
+
+  /** three's own falloff, times how squarely the light meets flat ground and upright things between them */
+  private pool(l: Lamp): Pool {
+    const e = l.matrixWorld.elements, X = e[12], Y = e[13], Z = e[14], R = l.distance || 30;
+    let p = this.pools.get(l);
+    if (p && p.X === X && p.Y === Y && p.Z === Z && p.R === R && p.decay === l.decay) return p;
+    const h = Math.max(3.2, Y - this.ground(X, Z)), h2 = h * h, R4 = R * R * R * R;
+    // the outermost texels stay dark: beyond the board the edge is repeated
+    const ax = Math.max(1, Math.ceil((X - R + MAP_HALF) / TEXEL - 0.5)), bx = Math.min(SIZE - 2, Math.floor((X + R + MAP_HALF) / TEXEL - 0.5));
+    const az = Math.max(1, Math.ceil((Z - R + MAP_HALF) / TEXEL - 0.5)), bz = Math.min(SIZE - 2, Math.floor((Z + R + MAP_HALF) / TEXEL - 0.5));
+    const n = Math.max(0, bx - ax + 1) * Math.max(0, bz - az + 1);
+    if (!p) this.pools.set(l, (p = { X, Y, Z, R, decay: l.decay, ax, az, bx, bz, v: new Float32Array(n) }));
+    else { p.X = X; p.Y = Y; p.Z = Z; p.R = R; p.decay = l.decay; p.ax = ax; p.az = az; p.bx = bx; p.bz = bz; if (p.v.length < n) p.v = new Float32Array(n); }
+    const v = p.v; let k = 0;
+    if (n) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) {
+      const dx = (x + 0.5) * TEXEL - MAP_HALF - X, dz = (z + 0.5) * TEXEL - MAP_HALF - Z, d2 = dx * dx + dz * dz + h2, w = 1 - (d2 * d2) / R4, d = Math.sqrt(d2);
+      v[k++] = w <= 0 ? 0 : (l.decay === 2 ? 1 / d2 : Math.pow(d, -l.decay)) * w * w * (0.35 + (0.65 * h) / d);
+    }
+    return p;
   }
 
   private paint(): void {
-    const S = this.sum, D = this.map.image.data as Uint16Array, half = THREE.DataUtils.toHalfFloat, B = this.box;
+    const S = this.sum, D = this.map.image.data as Uint16Array, B = this.box;
     for (let z = B[1]; z <= B[3]; z++) { const a = (z * SIZE + B[0]) * 4, b = (z * SIZE + B[2] + 1) * 4; S.fill(0, a, b); D.fill(0, a, b); }
     let x0 = SIZE, z0 = SIZE, x1 = -1, z1 = -1;
     for (const l of this.on) {
-      const e = l.matrixWorld.elements, X = e[12], Z = e[14], R = l.distance || 30, h = Math.max(3.2, e[13] - this.ground(X, Z)), h2 = h * h, R4 = R * R * R * R, c = l.color;
-      // the outermost texels stay dark: beyond the board the edge is repeated
-      const ax = Math.max(1, Math.ceil((X - R + MAP_HALF) / TEXEL - 0.5)), bx = Math.min(SIZE - 2, Math.floor((X + R + MAP_HALF) / TEXEL - 0.5));
-      const az = Math.max(1, Math.ceil((Z - R + MAP_HALF) / TEXEL - 0.5)), bz = Math.min(SIZE - 2, Math.floor((Z + R + MAP_HALF) / TEXEL - 0.5));
-      if (ax > bx || az > bz) continue;
+      const p = this.pool(l), { ax, az, bx, bz, v, Y } = p; if (ax > bx || az > bz) continue;
+      const r = l.color.r * l.intensity, g = l.color.g * l.intensity, b = l.color.b * l.intensity;
       x0 = Math.min(x0, ax); x1 = Math.max(x1, bx); z0 = Math.min(z0, az); z1 = Math.max(z1, bz);
-      for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) {
-        const dx = (x + 0.5) * TEXEL - MAP_HALF - X, dz = (z + 0.5) * TEXEL - MAP_HALF - Z, d2 = dx * dx + dz * dz + h2, w = 1 - (d2 * d2) / R4;
-        if (w <= 0) continue;
-        // three's own falloff, times how squarely the light meets flat ground and upright things between them
-        const d = Math.sqrt(d2), a = l.intensity * Math.pow(d, -l.decay) * w * w * (0.35 + (0.65 * h) / d), k = (z * SIZE + x) * 4;
-        S[k] += c.r * a; S[k + 1] += c.g * a; S[k + 2] += c.b * a;
-        if (S[k + 3] === 0 || e[13] > S[k + 3]) S[k + 3] = e[13];
+      let i = 0;
+      for (let z = az; z <= bz; z++) for (let k = (z * SIZE + ax) * 4, end = (z * SIZE + bx) * 4; k <= end; k += 4) {
+        const a = v[i++]; if (a === 0) continue;
+        S[k] += r * a; S[k + 1] += g * a; S[k + 2] += b * a;
+        if (S[k + 3] === 0 || Y > S[k + 3]) S[k + 3] = Y;
       }
     }
-    this.box = [x0, z0, x1, z1];
-    for (let z = z0; z <= z1; z++) for (let k = (z * SIZE + x0) * 4, end = (z * SIZE + x1 + 1) * 4; k < end; k++) if (S[k] !== 0) D[k] = half(S[k]);
+    B[0] = x0; B[1] = z0; B[2] = x1; B[3] = z1;
+    for (let z = z0; z <= z1; z++) for (let k = (z * SIZE + x0) * 4, end = (z * SIZE + x1 + 1) * 4; k < end; k++) if (S[k] !== 0) D[k] = toHalf(S[k]);
     this.map.needsUpdate = true;
   }
 }

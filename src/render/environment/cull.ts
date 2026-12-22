@@ -17,13 +17,20 @@ export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (o
 const FAR = 88;
 const MARGIN = 11;
 
-interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean }
+interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; at: Float32Array | null }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
   g.computeBoundingBox();
   const size = g.boundingBox!.getSize(new THREE.Vector3());
   return clustered(g, Math.max(size.x, size.y, size.z) / cells || 1);
+}
+
+/** place and size of each piece, close together in memory */
+function placed(M: Float32Array): Float32Array {
+  const n = M.length / 16, at = new Float32Array(n * 4);
+  for (let i = 0, o = 0; i < n; i++, o += 16) { at[i * 4] = M[o + 12]; at[i * 4 + 1] = M[o + 13]; at[i * 4 + 2] = M[o + 14]; at[i * 4 + 3] = Math.max(Math.abs(M[o]) + Math.abs(M[o + 1]) + Math.abs(M[o + 2]), Math.abs(M[o + 5])); }
+  return at;
 }
 
 export class SceneryCull {
@@ -38,7 +45,7 @@ export class SceneryCull {
     const n = shownOf(mesh);
     this.fam.push({
       mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
-      ...this.shapes(shapeOf(mesh), n), thin: !!o.thin,
+      ...this.shapes(shapeOf(mesh), n), thin: !!o.thin, at: null,
     });
     mesh.frustumCulled = false; // its instances are
   }
@@ -60,6 +67,7 @@ export class SceneryCull {
     cam.updateMatrixWorld();
     const e = cam.matrixWorld.elements, p = this.d.set(e[12], e[13], e[14]);
     if (!this.dirty && p.distanceToSquared(this.at) < 4 && -(e[8] * this.dir.x + e[9] * this.dir.y + e[10] * this.dir.z) > 0.9997) return;
+    if (this.dirty) for (const f of this.fam) f.at = null;
     this.dirty = false; this.at.copy(p); this.dir.set(-e[8], -e[9], -e[10]);
     const v = this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, P = this.planes;
     for (let k = 0; k < 4; k++) {
@@ -73,11 +81,12 @@ export class SceneryCull {
       const g = far && f.far ? f.far : f.near;
       if (shapeOf(f.mesh) !== g) setShape(f.mesh, g);
       const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? tintsOf(f.mesh)!.array as Float32Array : null, n = M.length / 16;
+      const at = f.at ??= placed(M), thinned = f.thin && thinTo < 1, off = MARGIN + 0.04 * look;
       let k = 0;
       for (let i = 0; i < n; i++) {
-        const o = i * 16, s = Math.max(Math.abs(M[o]) + Math.abs(M[o + 1]) + Math.abs(M[o + 2]), Math.abs(M[o + 5]));
-        if (s === 0 || (f.thin && thinTo < 1 && (i * 0.618034) % 1 > thinTo)) continue;
-        const x = M[o + 12], y = M[o + 13], z = M[o + 14], R = -(f.r * s + MARGIN + 0.04 * look);
+        const o = i * 16, s = at[i * 4 + 3];
+        if (s === 0 || (thinned && (i * 0.618034) % 1 > thinTo)) continue;
+        const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], R = -(f.r * s + off);
         if (P[0] * x + P[1] * y + P[2] * z + P[3] < R || P[4] * x + P[5] * y + P[6] * z + P[7] < R || P[8] * x + P[9] * y + P[10] * z + P[11] < R || P[12] * x + P[13] * y + P[14] * z + P[15] < R) continue;
         const q = k * 16; for (let c = 0; c < 16; c++) out[q + c] = M[o + c];
         if (co) { co[k * 3] = C![i * 3]; co[k * 3 + 1] = C![i * 3 + 1]; co[k * 3 + 2] = C![i * 3 + 2]; }

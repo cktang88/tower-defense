@@ -11,7 +11,7 @@ import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, cri
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
-import { hypot2, hypot3 } from './fmath';
+import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
@@ -428,6 +428,8 @@ export class World implements HordeView {
   constructor(map: MapData, seed = 1) {
     this.map = map;
     this.rnd = mulberry32(seed * 7919 + 13);
+    asFractions(this as unknown as Record<string, number>, 'time', 'gold', 'spawnClock', 'histClock', 'coinScan', 'leadX', 'leadZ', 'steer', 'cover', 'share', 'lump', 'siege', 'waveGoldMul', 'goalX', 'goalZ');
+    asFractions(this.stats, 'damage', 'biggestHit', 'goldEarned');
     this.surface = new Surface(map);
     this.led = new Ledger(map.paths.length);
     this.strata = new Strata(this, MAX_ENEMIES);
@@ -511,167 +513,207 @@ export class World implements HordeView {
   }
 
   private updateEnemies(dt: number) {
-    const map = this.map;
-    const P = this.tmpP;
+    // Each part of a foe's step is a method of its own: the first time anything rare happens the engine throws away the compiled code of
+    // the method it happens in, and one loop with everything in it ran half its life uncompiled
+    const { eAffix, eAir, eAlive, eDown, eFrozen, eGround, eLastTower, eStatue, eStuck, eStun, eTrait, eType, eVx, eVz } = this;
     for (let i = 0; i < this.eCount; i++) {
-      if (!this.eAlive[i]) {
-        if (this.eDying[i] > 0) {
-          this.eDying[i] -= dt;
-          if (this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
-          if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
-          if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
-        }
-        continue;
-      }
-      const def = ENEMY_TYPES[this.eType[i]];
-      this.eFlash[i] = Math.max(0, this.eFlash[i] - dt * 5);
-
-      if (this.eFury[i] > 0) this.eFury[i] -= dt;
-      else if (this.eDelay[i] > 0) this.eDelay[i] = Math.max(0, this.eDelay[i] - (VERB.delayMax / VERB.delayWindow) * dt);
-
-      // ---- damage over time ----
-      if (this.eBurn[i] > 0) {
-        if (!(RUNES.pyre && this.relics.pyre)) this.eBurn[i] -= dt; // Eternal Pyre on trial: it never goes out
-        this.hurt(i, this.eBurnDps[i] * dt * this.seep(i, this.led.burnBy[i]), 'fire', this.ownerOf(i, this.led.burnBy[i]), false, 9, true, this.led.burnBy[i]);
-        if (!this.eAlive[i]) continue;
-      }
-      if (this.ePoisonT[i] > 0) {
-        if (def.mass >= 8) this.ePoisonT[i] -= dt; // heavies shake it off in 5 s; anything smaller carries it to the grave
-        else if (!this.off(4)) this.ePoison[i] = Math.min(this.venomCap(i), this.eDose[i] * VERB.incubateMax, this.ePoison[i] * (1 + VERB.incubate * dt));
-        let paid = 0;
-        if (this.ePaidT[i] > 0) { this.ePaidT[i] -= dt; paid = this.ePaid[i]; }
-        this.hurt(i, Math.max(0, this.ePoison[i] - paid) * dt * this.seep(i, this.led.venomBy[i]), 'poison', this.ownerOf(i, this.led.venomBy[i]), false, 9, true, this.led.venomBy[i]);
-        if (!this.eAlive[i]) continue;
-        if (this.ePoisonT[i] <= 0) { this.ePoison[i] = 0; this.eDose[i] = 0; this.ePaidT[i] = 0; }
-      }
-      if (this.eHook[i] > 0) this.eHook[i] -= dt;
-      if (this.eBleedT[i] > 0) {
-        // Bleed runs 2.5x faster while the foe is walking (not frozen, stunned, airborne or rooted)
-        this.eBleedT[i] -= dt;
-        const walking = this.eFrozen[i] <= 0 && this.eStun[i] <= 0 && !this.eAir[i] && this.eVx[i] * this.eVx[i] + this.eVz[i] * this.eVz[i] > 0.09;
-        this.hurt(i, this.eBleedN[i] * this.eBleedPer[i] * (walking ? AFFLICT.bleedMoving : 1) * dt * this.seep(i, this.led.bleedBy[i]), ALL_ELEMENTS[this.eBleedEl[i]], this.ownerOf(i, this.led.bleedBy[i]), false, 9, true, this.led.bleedBy[i]);
-        if (!this.eAlive[i]) continue;
-        if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
-      }
-      if (this.eCharge[i] > 0) this.eCharge[i] -= dt;
-      if (this.eLimp[i] > 0) this.eLimp[i] -= dt;
-      if (this.eCurseT[i] > 0 && (this.eCurseT[i] -= dt) <= 0) this.eCurse[i] = 0;
-      if (this.eChill[i] > 0) this.eChill[i] = Math.max(0, this.eChill[i] - dt * 0.7);
-      if (this.eVuln[i] > 0) this.eVuln[i] -= dt;
-      if (this.eShock[i] > 0) this.eShock[i] -= dt;
-      if (this.eGrav[i] > 0) this.eGrav[i] -= dt;
+      if (!eAlive[i]) { if (this.eDying[i] > 0) this.fade(i, dt); continue; }
+      const def = ENEMY_TYPES[eType[i]];
+      if (!this.wear(i, def, dt)) continue;
 
       // rare per-kind behaviour lives in small helpers so this hot loop keeps stable type
       // feedback (one huge body kept deoptimising, and unoptimised code boxes every float)
-      const aff = this.eAffix[i];
+      const aff = eAffix[i];
       if (aff) this.enemyAffixes(i, aff, dt);
       if (def.kind === 'shaman' || def.kind === 'boss' || def.kind === 'juggernaut' || def.burrows) this.enemySpecial(i, def, dt);
-
       // ---- airborne physics (thrown by gravity, knockback, explosions) ----
-      if (this.eAir[i]) {
-        if (this.eStatue[i]) this.shatterStatue(i, this.eLastTower[i], 1, this.led.thrower(i, this.led.row(this.eLastTower[i]))); // a thrown statue breaks
+      if (eAir[i]) {
+        if (eStatue[i]) this.shatterStatue(i, eLastTower[i], 1, this.led.thrower(i, this.led.row(eLastTower[i]))); // a thrown statue breaks
         else this.enemyAirborne(i, dt);
         continue;
       }
-      if (this.groundLive || this.eTrait[i] === TRAIT_DOCTOR) this.groundTouch(i, def, dt);
-      if (this.eGround[i] > 0) this.eGround[i] -= dt;
+      if (this.groundLive || eTrait[i] === TRAIT_DOCTOR) this.groundTouch(i, def, dt);
+      if (eGround[i] > 0) eGround[i] -= dt;
 
-      if (this.eFrozen[i] > 0) {
-        this.eFrozen[i] -= dt;
-        if (this.eStatue[i]) { this.eStuck[i] = 0; if (this.eFrozen[i] <= 0) this.thaw(i); }
+      if (eFrozen[i] > 0) {
+        eFrozen[i] -= dt;
+        if (eStatue[i]) { eStuck[i] = 0; if (eFrozen[i] <= 0) this.thaw(i); }
         continue;
       }
-      if (this.eDown[i] > 0) { this.eDown[i] -= dt; this.eVx[i] = this.eVz[i] = 0; continue; }
-      if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
+      if (eDown[i] > 0) { eDown[i] -= dt; eVx[i] = eVz[i] = 0; continue; }
+      if (eStun[i] > 0) { eStun[i] -= dt; continue; }
 
-      // ---- marching ----
-      const slow = Math.min(0.65, this.eChill[i] * 0.13) * slowFelt(def.kind, aff) * (def.kind === 'boss' ? 1 : 1 - this.big * this.run / 2);
-      let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1) * (this.eLimp[i] > 0 ? 1 - TRIAL.limp * slowFelt(def.kind, aff) : 1) * (1 + this.run * (def.kind === 'boss' ? HURRY_BOSS * this.big : 0.8 + (HURRY - 0.8) * this.big)); // a dragged-down flyer trudges
-      if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
-      let tx: number, tz: number;
-      if (this.ePath[i] < 0) {
-        tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
-      } else {
-        const p = map.paths[this.ePath[i]];
-        this.eSegA[i] = pathPointHint(p, this.eS[i] + 3.5, P, this.eSegA[i]);
-        tx = P.x - P.tz * this.eLane[i];
-        tz = P.z + P.tx * this.eLane[i];
-        // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
-        const ahead = hypot2(tx - this.eX[i], tz - this.eZ[i]);
-        if (ahead < 3 && !(this.ePanic[i] > 0 && this.eBack[i])) this.eS[i] = Math.min(p.length, this.eS[i] + 3.5 - ahead);
-        // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
-        else if (map.over !== null && ahead > 5 && ahead < 9 && this.eShoved[i] <= 0 && this.ePanic[i] <= 0) {
-          const lag = (tx - this.eX[i]) * P.tx + (tz - this.eZ[i]) * P.tz - 5; // along the road only: one who stands beside it is not behind
-          if (lag > 0) this.eS[i] = Math.max(0, this.eS[i] - Math.min(lag, 0.5) * spd * dt);
-        }
-        if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !this.eBuried[i] && this.enemyBlocked(i, def, dt)) continue;
-        if (this.strata.on && this.strata.hold(i, def, dt)) continue;
-        if (this.eLure[i] >= 0) {
-          const at = this.chaseCoins(i, dt);
-          if (at === 2) continue; // looting
-          if (at === 1) { const pl = this.piles[this.eLure[i]]; tx = pl.x; tz = pl.z; this.eStuck[i] = 0; }
-        } else if (this.ePanic[i] > 0) {
-          // bolt back the way it came, off to one side
-          this.ePanic[i] -= dt; this.eStuck[i] = 0;
-          pathPoint(p, Math.max(0, this.eS[i] - 3), P);
-          const side = i & 1 ? 3 : -3;
-          tx = P.x - P.tz * side; tz = P.z + P.tx * side;
-        }
-        if (this.anyBridgeDown) {
-          const bt = this.bridgeAt(tx, tz);
-          if (bt >= 0 && this.bridgeDown[bt] > 0 && this.bridgeAt(this.eX[i], this.eZ[i]) < 0) {
-            // the span ahead is gone: mill about at the edge (horde compression)
-            this.eVx[i] *= 0.8; this.eVz[i] *= 0.8; this.eStuck[i] = 0;
-            continue;
-          }
-        }
+      this.stride(i, def, dt);
+    }
+  }
+
+  /** a body on the ground: it sinks away */
+  private fade(i: number, dt: number) {
+    const { eAir, eDying, eY } = this;
+    eDying[i] -= dt;
+    if (eAir[i]) { this.corpseFalls(i, dt); if (eAir[i]) { if (eDying[i] <= 0) eDying[i] = 0; return; } }
+    if (eDying[i] < 0.9) eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
+    if (eDying[i] <= 0) { eDying[i] = 0; }
+  }
+
+  /** harm over time and everything that runs out; false: it died of it */
+  private wear(i: number, def: (typeof ENEMY_TYPES)[number], dt: number): boolean {
+    const { eAlive, eBleedT, eBurn, eBurnDps, eCharge, eChill, eCurse, eCurseT, eDelay, eFlash, eFury, eGrav, eHook, eLimp, ePoisonT, eShock, eVuln } = this;
+    eFlash[i] = Math.max(0, eFlash[i] - dt * 5);
+
+    if (eFury[i] > 0) eFury[i] -= dt;
+    else if (eDelay[i] > 0) eDelay[i] = Math.max(0, eDelay[i] - (VERB.delayMax / VERB.delayWindow) * dt);
+
+    // ---- damage over time ----
+    if (eBurn[i] > 0) {
+      if (!(RUNES.pyre && this.relics.pyre)) eBurn[i] -= dt; // Eternal Pyre on trial: it never goes out
+      this.hurt(i, eBurnDps[i] * dt * this.seep(i, this.led.burnBy[i]), 'fire', this.ownerOf(i, this.led.burnBy[i]), false, 9, true, this.led.burnBy[i]);
+      if (!eAlive[i]) return false;
+    }
+    if (ePoisonT[i] > 0 && !this.sicken(i, def.mass, dt)) return false;
+    if (eHook[i] > 0) eHook[i] -= dt;
+    if (eBleedT[i] > 0 && !this.bleed(i, dt)) return false;
+    if (eCharge[i] > 0) eCharge[i] -= dt;
+    if (eLimp[i] > 0) eLimp[i] -= dt;
+    if (eCurseT[i] > 0 && (eCurseT[i] -= dt) <= 0) eCurse[i] = 0;
+    if (eChill[i] > 0) eChill[i] = Math.max(0, eChill[i] - dt * 0.7);
+    if (eVuln[i] > 0) eVuln[i] -= dt;
+    if (eShock[i] > 0) eShock[i] -= dt;
+    if (eGrav[i] > 0) eGrav[i] -= dt;
+    return true;
+  }
+  private sicken(i: number, mass: number, dt: number): boolean {
+    const { eAlive, eDose, ePaid, ePaidT, ePoison, ePoisonT } = this;
+    if (mass >= 8) ePoisonT[i] -= dt; // heavies shake it off in 5 s; anything smaller carries it to the grave
+    else if (!this.off(4)) ePoison[i] = Math.min(this.venomCap(i), eDose[i] * VERB.incubateMax, ePoison[i] * (1 + VERB.incubate * dt));
+    let paid = 0;
+    if (ePaidT[i] > 0) { ePaidT[i] -= dt; paid = ePaid[i]; }
+    this.hurt(i, Math.max(0, ePoison[i] - paid) * dt * this.seep(i, this.led.venomBy[i]), 'poison', this.ownerOf(i, this.led.venomBy[i]), false, 9, true, this.led.venomBy[i]);
+    if (!eAlive[i]) return false;
+    if (ePoisonT[i] <= 0) { ePoison[i] = 0; eDose[i] = 0; ePaidT[i] = 0; }
+    return true;
+  }
+  private bleed(i: number, dt: number): boolean {
+    const { eAir, eAlive, eBleedEl, eBleedN, eBleedPer, eBleedT, eFrozen, eStun, eVx, eVz } = this;
+    // Bleed runs 2.5x faster while the foe is walking (not frozen, stunned, airborne or rooted)
+    eBleedT[i] -= dt;
+    const walking = eFrozen[i] <= 0 && eStun[i] <= 0 && !eAir[i] && eVx[i] * eVx[i] + eVz[i] * eVz[i] > 0.09;
+    this.hurt(i, eBleedN[i] * eBleedPer[i] * (walking ? AFFLICT.bleedMoving : 1) * dt * this.seep(i, this.led.bleedBy[i]), ALL_ELEMENTS[eBleedEl[i]], this.ownerOf(i, this.led.bleedBy[i]), false, 9, true, this.led.bleedBy[i]);
+    if (!eAlive[i]) return false;
+    if (eBleedT[i] <= 0) { eBleedN[i] = 0; eBleedPer[i] = 0; }
+    return true;
+  }
+
+  private stride(i: number, def: (typeof ENEMY_TYPES)[number], dt: number) {
+    const map = this.map, P = this.tmpP;
+    const { eAnim, eBack, eChill, eGround, eLane, eLimp, eLure, ePanic, ePath, eS, eSegA, eShoved, eSpeed, eVx, eVz, eX, eYaw, eZ } = this;
+    const aff = this.eAffix[i], slow = Math.min(0.65, eChill[i] * 0.13) * slowFelt(def.kind, aff) * (def.kind === 'boss' ? 1 : 1 - this.big * this.run / 2);
+    let spd = eSpeed[i] * (1 - slow) * (eGround[i] > 0 ? 0.5 : 1) * (eLimp[i] > 0 ? 1 - TRIAL.limp * slowFelt(def.kind, aff) : 1) * (1 + this.run * (def.kind === 'boss' ? HURRY_BOSS * this.big : 0.8 + (HURRY - 0.8) * this.big)); // a dragged-down flyer trudges
+    if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
+    let tx: number, tz: number;
+    if (ePath[i] < 0) {
+      tx = FORTRESS.x; tz = FORTRESS.z + FORTRESS.r * 0.5;
+    } else {
+      const p = map.paths[ePath[i]];
+      eSegA[i] = pathPointHint(p, eS[i] + 3.5, P, eSegA[i]);
+      tx = P.x - P.tz * eLane[i];
+      tz = P.z + P.tx * eLane[i];
+      // cutting the inside of a bend outruns the arc length; catch eS up so the look-ahead stays ahead
+      const ahead = hypot2(tx - eX[i], tz - eZ[i]);
+      if (ahead < 3 && !(ePanic[i] > 0 && eBack[i])) eS[i] = Math.min(p.length, eS[i] + 3.5 - ahead);
+      // and on the outside of a long winding the arc length outruns the foe: hold it back, or it would cut across the bends
+      else if (map.over !== null && ahead > 5 && ahead < 9 && eShoved[i] <= 0 && ePanic[i] <= 0) {
+        const lag = (tx - eX[i]) * P.tx + (tz - eZ[i]) * P.tz - 5; // along the road only: one who stands beside it is not behind
+        if (lag > 0) eS[i] = Math.max(0, eS[i] - Math.min(lag, 0.5) * spd * dt);
       }
-      let dx = tx - this.eX[i], dz = tz - this.eZ[i];
-      const dl = hypot2(dx, dz) || 1;
-      dx /= dl; dz /= dl;
-      this.steer = 5;
-      if (this.groundLive) spd *= this.groundMarch(i, def, dt, dx, dz);
-      const k = Math.min(1, dt * this.steer);
-      this.eVx[i] += (dx * spd - this.eVx[i]) * k;
-      this.eVz[i] += (dz * spd - this.eVz[i]) * k;
-      const mx = this.eVx[i] * dt, mz = this.eVz[i] * dt;
-      this.eX[i] += mx; this.eZ[i] += mz;
-      const moved = hypot2(mx, mz);
-      this.eAnim[i] += moved * (3.2 / Math.max(0.6, def.height * 0.6));
-      if (moved > 1e-4) {
-        const want = Math.atan2(mx, mz);
-        let d = want - this.eYaw[i];
-        d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.eYaw[i] += d * Math.min(1, dt * 8);
-      }
-      if (this.ePath[i] < 0) {
-        const g = floorAt(map, this.eX[i], this.eZ[i]); // over decks, not under them
-        let cruise = Math.max(g, 0.5); // flight altitude is added via def.alt (hitY / renderer hover)
-        if (this.eGround[i] > 0) {
-          if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = -2; continue; } // dragged down with no ground below: it falls
-          cruise = g - (def.alt ?? 0);
-        }
-        this.eY[i] += (cruise - this.eY[i]) * Math.min(1, dt * 3);
-        this.eS[i] = 400 - hypot2(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z);
-        if (hypot2(this.eX[i] - FORTRESS.x, this.eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); continue; }
-      } else {
-        const p = map.paths[this.ePath[i]];
-        this.eSegB[i] = pathPointHint(p, this.eS[i], P, this.eSegB[i]);
-        const on = Math.max(this.eShoved[i] > 0 || this.ePanic[i] > 0 ? -moved : -0.5 * moved, mx * P.tx + mz * P.tz);
-        this.eS[i] = Math.max(0, this.eS[i] + (this.ePanic[i] > 0 && this.eBack[i] ? Math.min(0, on) : on));
-        if (this.eShoved[i] > 0) { this.eShoved[i] -= dt; this.eStuck[i] = 0; }
-        if ((this.eShoved[i] > 0 || this.ePanic[i] > 0) && this.eS[i] < this.eBestS[i]) this.eBestS[i] = this.eS[i];
-        if (map.over !== null) this.eLvl[i] = p.lvl[this.eSegB[i]];
-        const g = map.over !== null ? this.footing(i, p) : this.anyBridgeDown ? this.groundH(this.eX[i], this.eZ[i]) : heightAt(map, this.eX[i], this.eZ[i]);
-        if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge or a deck (or it fell)
-        this.eY[i] = map.over !== null ? this.eY[i] + (g - this.eY[i]) * Math.min(1, dt * 14) : this.strata.on ? this.eY[i] + (g + this.strata.lift(this.ePath[i], this.eS[i], this.eLane[i]) - this.eY[i]) * Math.min(1, dt * 12) : g;
-        if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
-        if (map.forks.length > 0) this.atFork(i);
-        // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
-        if (this.eS[i] > this.eBestS[i] + 0.5) { this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
-        else if ((this.eStuck[i] += dt) > 6) this.enemyUnstick(i, p);
+      if (this.barricades.length > 0 || this.posts.length > 0 || this.anyBridgeDown || this.strata.on || (def.mass >= 8 && this.towers.length > 0) || eLure[i] >= 0 || ePanic[i] > 0) {
+        this.goalX = tx; this.goalZ = tz;
+        if (this.waylaid(i, def, dt, p)) return;
+        tx = this.goalX; tz = this.goalZ;
       }
     }
+    let dx = tx - eX[i], dz = tz - eZ[i];
+    const dl = hypot2(dx, dz) || 1;
+    dx /= dl; dz /= dl;
+    this.steer = 5;
+    if (this.groundLive) spd *= this.groundMarch(i, def, dt, dx, dz);
+    const k = Math.min(1, dt * this.steer);
+    eVx[i] += (dx * spd - eVx[i]) * k;
+    eVz[i] += (dz * spd - eVz[i]) * k;
+    const mx = eVx[i] * dt, mz = eVz[i] * dt;
+    eX[i] += mx; eZ[i] += mz;
+    const moved = hypot2(mx, mz);
+    eAnim[i] += moved * (3.2 / Math.max(0.6, def.height * 0.6));
+    if (moved > 1e-4) {
+      const want = Math.atan2(mx, mz);
+      let d = want - eYaw[i];
+      while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; // the short way round
+      eYaw[i] += d * Math.min(1, dt * 8);
+    }
+    if (ePath[i] < 0) this.glide(i, def, dt); else this.tread(i, dt, mx, mz, moved);
+  }
+
+  /** where a foe on the road wants to go, changed by what happens to it on the way */
+  private goalX = 0; private goalZ = 0;
+  /** what may hold a foe up or lead it off its road; true: it goes nowhere this step */
+  private waylaid(i: number, def: (typeof ENEMY_TYPES)[number], dt: number, p: MapData['paths'][number]): boolean {
+    const P = this.tmpP;
+    const { eBuried, eLure, ePanic, eS, eStuck, eVx, eVz, eX, eZ } = this;
+    if ((this.barricades.length || this.posts.length || (def.mass >= 8 && this.towers.length)) && !eBuried[i] && this.enemyBlocked(i, def, dt)) return true;
+    if (this.strata.on && this.strata.hold(i, def, dt)) return true;
+    if (eLure[i] >= 0) {
+      const at = this.chaseCoins(i, dt);
+      if (at === 2) return true; // looting
+      if (at === 1) { const pl = this.piles[eLure[i]]; this.goalX = pl.x; this.goalZ = pl.z; eStuck[i] = 0; }
+    } else if (ePanic[i] > 0) {
+      // bolt back the way it came, off to one side
+      ePanic[i] -= dt; eStuck[i] = 0;
+      pathPoint(p, Math.max(0, eS[i] - 3), P);
+      const side = i & 1 ? 3 : -3;
+      this.goalX = P.x - P.tz * side; this.goalZ = P.z + P.tx * side;
+    }
+    if (this.anyBridgeDown) {
+      const bt = this.bridgeAt(this.goalX, this.goalZ);
+      if (bt >= 0 && this.bridgeDown[bt] > 0 && this.bridgeAt(eX[i], eZ[i]) < 0) {
+        // the span ahead is gone: mill about at the edge (horde compression)
+        eVx[i] *= 0.8; eVz[i] *= 0.8; eStuck[i] = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private glide(i: number, def: (typeof ENEMY_TYPES)[number], dt: number) {
+    const { eAir, eGround, eS, eVy, eX, eY, eZ } = this;
+    const g = floorAt(this.map, eX[i], eZ[i]); // over decks, not under them
+    let cruise = Math.max(g, 0.5); // flight altitude is added via def.alt (hitY / renderer hover)
+    if (eGround[i] > 0) {
+      if (g < CHASM_FLOOR + 8) { eAir[i] = 1; eVy[i] = -2; return; } // dragged down with no ground below: it falls
+      cruise = g - (def.alt ?? 0);
+    }
+    eY[i] += (cruise - eY[i]) * Math.min(1, dt * 3);
+    eS[i] = 400 - hypot2(eX[i] - FORTRESS.x, eZ[i] - FORTRESS.z);
+    if (hypot2(eX[i] - FORTRESS.x, eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); }
+  }
+
+  private tread(i: number, dt: number, mx: number, mz: number, moved: number) {
+    const map = this.map, P = this.tmpP;
+    const { eAir, eBack, eBestS, eLane, eLvl, ePanic, ePath, eS, eSegB, eShoved, eStuck, eVy, eX, eY, eZ } = this;
+    const p = map.paths[ePath[i]];
+    eSegB[i] = pathPointHint(p, eS[i], P, eSegB[i]);
+    const on = Math.max(eShoved[i] > 0 || ePanic[i] > 0 ? -moved : -0.5 * moved, mx * P.tx + mz * P.tz);
+    eS[i] = Math.max(0, eS[i] + (ePanic[i] > 0 && eBack[i] ? Math.min(0, on) : on));
+    if (eShoved[i] > 0) { eShoved[i] -= dt; eStuck[i] = 0; }
+    if ((eShoved[i] > 0 || ePanic[i] > 0) && eS[i] < eBestS[i]) eBestS[i] = eS[i];
+    if (map.over !== null) eLvl[i] = p.lvl[eSegB[i]];
+    const g = map.over !== null ? this.footing(i, p) : this.anyBridgeDown ? this.groundH(eX[i], eZ[i]) : heightAt(map, eX[i], eZ[i]);
+    if (g < CHASM_FLOOR + 8) { eAir[i] = 1; eVy[i] = 0; return; } // shoved off the bridge or a deck (or it fell)
+    eY[i] = map.over !== null ? eY[i] + (g - eY[i]) * Math.min(1, dt * 14) : this.strata.on ? eY[i] + (g + this.strata.lift(ePath[i], eS[i], eLane[i]) - eY[i]) * Math.min(1, dt * 12) : g;
+    if (eS[i] >= p.length - 1.5) { this.leak(i); return; }
+    if (map.forks.length > 0) this.atFork(i);
+    // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
+    if (eS[i] > eBestS[i] + 0.5) { eBestS[i] = eS[i]; eStuck[i] = 0; }
+    else if ((eStuck[i] += dt) > 6) this.enemyUnstick(i, p);
   }
 
   private enemyAffixes(i: number, aff: number, dt: number) {
@@ -2279,7 +2321,9 @@ export class World implements HordeView {
       mutation: undefined, evolution: undefined, dmgMul: undefined, specs: undefined, cores: undefined,
       resonance: undefined, hp: undefined, maxHp: undefined, wrecked: undefined, hitT: undefined,
       way: recipe.delivery === 'boulder' || recipe.delivery === 'spring' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
+      force: undefined, aimTarget: undefined, stream: 0, dealt: 0, castReady: undefined,
     };
+    asFractions(t, 'damageDealt', 'cooldown', 'heat', 'disabled', 'aimYaw', 'aimPitch', 'firing', 'orbitAngle', 'timer', 'beamRamp', 'spin', 'spinHeat', 'vent', 'lastShot', 'joltAt', 'bank', 'stream', 'dealt');
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
     if (recipe.delivery === 'prism') t.muzzleY = PRISM_LENS_Y;

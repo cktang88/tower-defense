@@ -70,7 +70,11 @@ export class GroundLayers {
     texA.needsUpdate = texB.needsUpdate = true; groundLive.value = 0;
   }
 
+  private due = 0; private odd = false;
+  /** every other frame, with the time of both: things here fade over a good part of a second */
   update(S: Surface, dt: number, wave: number) {
+    this.due += dt; this.odd = !this.odd; if (this.odd && this.due < 0.03 && wave === this.wave && this.live.length) { this.ms = 0; return; }
+    dt = this.due; this.due = 0;
     const t0 = performance.now();
     const G = this.goal, V = this.v, L = this.live;
     if (wave !== this.wave) { this.wave = wave; G[BURNT].fill(0); } // the grass has grown back
