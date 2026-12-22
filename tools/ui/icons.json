@@ -129,7 +129,7 @@
 "hero-hold": "lorc/checked-shield",
 "close": "lorc/cross-mark",
 "check": "delapouite/check-mark",
-"lock": "lorc/padlock",
+"lock": "delapouite/plain-padlock",
 "dice": "delapouite/rolling-dices",
 "reroll": "lorc/cycle",
 "level": "delapouite/upgrade",

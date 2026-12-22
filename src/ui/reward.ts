@@ -7,7 +7,7 @@ import type { UiSting } from '../audio';
 
 export type Tier = 0 | 1 | 2 | 3;
 export const TIER_NAME = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
-export const TIER_COL = ['#d8c8a0', '#6f9cff', '#c070ff', '#ffc040'] as const;
+export const TIER_COL = ['#b8c6d4', '#6f9cff', '#c070ff', '#ffc040'] as const;
 
 export interface RewardCard {
   tier: Tier;
@@ -26,6 +26,8 @@ export interface RewardCard {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** the numbers are what a player compares, so they are set larger than the words round them */
+const numbers = (html: string) => html.replace(/(^|\s|\()([+−×-]?\d[\d.,]*(?:%|m\b|s\b|×)?)/g, '$1<em>$2</em>');
 const gi = (n: string) => `<i class="gi gi-${n}"></i>`;
 
 export function rewardCardHTML(c: RewardCard, i: number): string {
@@ -40,8 +42,8 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
       <h3 class="rw-name ${c.name.length > 17 ? 'long' : ''}">${esc(c.name)}</h3>
       <div class="rw-body ${short ? 'short' : ''}">
         <div class="rw-type">${esc(c.type)}</div>
-        <div class="rw-gain">${gi('level')}<span>${esc(c.gain)}</span></div>
-        ${c.price ? `<div class="rw-price">${gi('warning')}<span>${esc(c.price)}</span></div>` : ''}
+        <div class="rw-gain">${gi('level')}<span>${numbers(esc(c.gain))}</span></div>
+        ${c.price ? `<div class="rw-price">${gi('warning')}<span>${numbers(esc(c.price))}</span></div>` : ''}
         ${c.extra ?? ''}${chips}
       </div>
       <div class="rw-rar">${esc(c.rarity ?? TIER_NAME[c.tier])}</div>
@@ -49,7 +51,7 @@ export function rewardCardHTML(c: RewardCard, i: number): string {
     </div>
     <div class="rw-back"><i class="rw-leak"></i></div>
   </div></div>
-  ${c.tier >= 2 ? '<i class="rw-flash"></i>' : ''}<b class="keyhint">${i + 1}</b></div>`;
+  ${c.tier >= 2 ? '<i class="rw-flash"></i>' : ''}<b class="keyhint" title="Press ${i + 1}">${i + 1}</b></div>`;
 }
 
 /** a row of reward cards; `key` identifies the offer so a re-render never replays its reveal */

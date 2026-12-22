@@ -64,4 +64,5 @@
   --tile-hover: image-set(url("/assets/ui/tile-hover.webp") 1x, url("/assets/ui/tile-hover@2x.webp") 2x); --tile-slice: 20.833%;
   --tile-sel: image-set(url("/assets/ui/tile-sel.webp") 1x, url("/assets/ui/tile-sel@2x.webp") 2x); --tile-slice: 20.833%;
   --tile-ready: image-set(url("/assets/ui/tile-ready.webp") 1x, url("/assets/ui/tile-ready@2x.webp") 2x); --tile-slice: 20.833%;
+  --foes: image-set(url("/assets/ui/foes.webp") 1x, url("/assets/ui/foes@2x.webp") 2x);
 }

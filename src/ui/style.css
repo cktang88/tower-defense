@@ -5,6 +5,8 @@
 @import './skin.css';
 @import './icons.css';
 @import './hud.css';
+@import './panels.css';
+@import './forge.css';
 
 @font-face { font-family: 'Alegreya Sans'; font-weight: 100 600; src: url('/assets/ui/fonts/AlegreyaSans-Medium.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Alegreya Sans'; font-weight: 700 900; src: url('/assets/ui/fonts/AlegreyaSans-ExtraBold.woff2') format('woff2'); font-display: swap; }
@@ -32,6 +34,8 @@ body { cursor: var(--cursor); }
 #ui { position: fixed; inset: 0; pointer-events: none; container: ui / size; } /* zoomed by the UI-scale setting: layout queries use @container ui */
 #ui > * { pointer-events: auto; }
 .hidden { display: none !important; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px #05080d; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }
 h1, h2, h3 { font-family: 'Cinzel', serif; letter-spacing: 0.08em; margin: 0; font-weight: 700; }
 .lore { font-family: 'IM Fell English', serif; font-style: italic; color: #b8ab90; font-size: 16px; }
 kbd { font-family: 'Cinzel', serif; font-size: 14px; color: var(--bone); padding: 0 2px; border-style: solid; border-width: 4px 6px; border-image: var(--btn) var(--btn-slice) fill / 4px 6px stretch; }
@@ -59,7 +63,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
   color: var(--inkbrown); border: 34px solid transparent; background: none;
   border-image: var(--frame-parch) var(--frame-parch-slice) fill / 34px stretch;
 }
-.parch h1, .parch h2, .parch h3 { color: #5a1408 !important; text-shadow: none !important; }
+.parch h1, .parch h2, .parch h3 { color: #430c04 !important; text-shadow: none !important; }
 .parch .lore { color: #4a3420; }
 .parch b { color: #3a1006; }
 /* Diablo-style slab with bronze rule (tooltips, codex entries, spec choices) */
@@ -99,66 +103,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .hpbar > div { background-image: var(--bar-hp); }
 .hpbar { margin: 3px 0 2px; }
 
-/* ---------------------------------------------------------------- tower inspection plate */
-#towerpanel { position: absolute; right: 10px; top: 100px; width: 320px; padding: 0 2px; max-height: calc(100 * var(--vh, 1vh) - 110px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a5a2b #0e0c0e; }
-#towerpanel h2 { font-size: 17px; color: var(--gold-hi); padding: 0 0 4px; text-shadow: 0 1px 2px #000; display: flex; align-items: center; gap: 6px; }
-#towerpanel h2 .gi { width: 26px; height: 26px; }
-#towerpanel h2::after { content: none; }
-#towerpanel .evo, .forge-summary .evo { font-family: 'Cinzel'; color: #ffb36a; font-size: 15px; text-shadow: 0 0 8px #000; display: flex; align-items: center; gap: 5px; }
-#towerpanel > .btnrow:last-of-type { position: sticky; bottom: 0; z-index: 2; padding: 4px 0 2px; background: var(--tex-iron) 0 0 / 256px 256px; }
-.statgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 15px; margin: 6px 0; padding: 6px 0; background: var(--divider) center top / 100% 8px no-repeat, var(--divider) center bottom / 100% 8px no-repeat; }
-.statgrid span:nth-child(odd) { color: #b0a488; }
-.statgrid span:nth-child(even) { text-align: right; font-family: 'Cinzel'; color: var(--bone); text-shadow: var(--num-shadow); }
-.recipe-line { font-size: 14px; color: var(--txt2); margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-.recipe-line b { color: var(--bone); font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
-.recipe-line .gi { width: 20px; height: 20px; }
-.meta-line { font-size: 14px; color: var(--txt2); }
-.evo-hint { font-size: 14px; color: var(--rune); display: flex; gap: 5px; align-items: center; margin: 4px 0; }
-.evo-hint .gi { width: 20px; height: 20px; }
-/* specialisation */
-.spec-have { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-.spec-have span { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; font-family: 'Cinzel'; color: var(--gold-hi); }
-.spec-have .gi { width: 22px; height: 22px; }
-.spec-pick { margin: 6px 0; padding: 0; animation: noticePulse 1.8s ease-in-out infinite; }
-.spec-title { font-family: 'Cinzel'; color: var(--gold-hi); font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; gap: 5px; }
-/* harvested cores */
-.cores { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 6px 0; font-size: 14px; }
-.cores .lbl { color: var(--txt2); margin-right: 2px; }
-.core-slot { width: 30px; height: 30px; display: inline-grid; place-items: center; background: var(--socket-round) center / 100% 100%; }
-.core-slot .gi { width: 20px; height: 20px; }
-.core-btn { display: inline-flex; align-items: center; gap: 2px; background: none; color: var(--bone); font: inherit; font-size: 14px; padding: 0 2px;
-  border-style: solid; border-width: 8px; border-image: var(--btn) var(--btn-slice) fill / 8px stretch; }
-.core-btn:hover { border-image-source: var(--btn-hover); }
-.core-btn .gi { width: 20px; height: 20px; }
-.core-btn small { font-size: 14px; color: var(--txt2); }
-
-/* ---------------------------------------------------------------- war council: wave panel on parchment */
-#wavepanel { position: absolute; right: 8px; bottom: 6px; width: 320px; padding: 0 4px; }
-#wavepanel h3 { font-size: 15px; padding-bottom: 6px; background: var(--divider) center bottom / 100% 7px no-repeat; }
-/* one row per road: a struck-through element icon is one its host shrugs off */
-.lanes { margin: 6px 0 4px; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; }
-.lane { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; align-items: center; min-height: 22px; padding: 0 4px; border-left: 3px solid transparent; }
-.lane.main { border-left-color: #8e1b1b; }
-.lane > b { font-family: 'Cinzel'; font-size: 14px; color: #5a3b24; }
-.lane.themed > span { color: #7a1f12; font-weight: 600; }
-.lane em { display: inline-flex; gap: 3px; }
-.lane em > i { position: relative; width: 20px; height: 20px; border-radius: 50%; background: #2a1c12; display: inline-grid; place-items: center; }
-.lane em > i::after { content: ''; position: absolute; left: 1px; right: 1px; top: 50%; height: 2px; margin-top: -1px; background: #d8402a; transform: rotate(-45deg); }
-.menace { color: #8e1b1b !important; display: flex; gap: 5px; align-items: center; }
-.menace .gi { width: 18px; height: 18px; flex: none; }
-.lane small { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; font-size: 14px; line-height: 1.1; color: #1d4a5a; padding: 0 0 3px; }
-.lane small.gearwarn { color: #8e1b1b; font-size: 15px; padding: 3px 4px; margin: 2px 0; background: rgba(142, 27, 27, 0.12); border-radius: 3px; }
-.lane small.hill { color: #4c3a2a; } .lane small.hill.rise { color: #8e1b1b; font-weight: 700; } .lane small.hill .btn { margin-left: auto; }
-.lane small .gi { flex: none; width: 16px; height: 16px; }
-.lane em .gi { width: 16px; height: 16px; }
-.foes-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 6px 0; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; }
-.foes-list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.parch .meta-line { color: #5a3b24; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; }
-.greed { display: flex; align-items: center; gap: 6px; font-size: 15px; margin-top: 6px; color: #4a2e14; font-family: 'Alegreya Sans', sans-serif; }
-.greed b { color: #7a3a08 !important; font-family: 'Cinzel'; font-size: 17px; }
-.greed span { font-size: 14px; }
-.parch .btn { color: #eadcbc; }
-
 /* ---------------------------------------------------------------- boss bar on a horned iron rail */
 #bossbar { width: 46cqw; min-width: 420px; text-align: center; padding: 0 4px;
   border-style: solid; border-width: 17px 48px; border-image: var(--rail) var(--rail-slice) fill / 17px 48px stretch; }
@@ -173,11 +117,11 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 
 /* ---------------------------------------------------------------- toasts and the big banner: words in the world */
 #toasts { display: flex; flex-direction: column; gap: 0; align-items: center; pointer-events: none; z-index: 4; }
-.toast { padding: 9px 70px; font-family: 'Cinzel'; font-size: 16px; text-shadow: 0 1px 0 #000, 0 0 8px #000; color: var(--bone); max-width: 600px; text-align: center; justify-content: center;
+.toast { padding: 9px 70px; font-size: 17px; font-weight: 700; text-shadow: 0 1px 0 #000, 0 0 8px #000; color: var(--bone); max-width: 600px; text-align: center; justify-content: center;
   background: var(--smoke) center / 100% 100% no-repeat; animation: tin 0.3s ease-out; display: flex; align-items: center; gap: 8px; }
 .toast { display: block; }
 .toast .gi { width: 22px; height: 22px; margin-right: 6px; }
-.toast.good { color: #b8ff9a; } .toast.bad { color: #ff9a8a; } .toast.epic { color: var(--gold-hi); text-shadow: 0 0 10px #ff6a1a, 0 1px 0 #000; }
+.toast.good { color: #b8ff9a; } .toast.bad { color: #ffbdb0; } .toast.epic { color: var(--gold-hi); text-shadow: 0 0 10px #ff6a1a, 0 1px 0 #000; }
 @keyframes tin { from { opacity: 0; transform: translateY(-10px); } }
 #banner { position: absolute; top: 26%; left: 0; right: 0; text-align: center; pointer-events: none; font-family: 'Pirata One', 'Cinzel', serif; font-size: 72px; line-height: 1.05;
   color: var(--gold-hi); text-shadow: 0 0 30px #ff6a1a, 0 4px 0 #000, 0 0 3px #000; opacity: 0; transition: opacity 0.4s; padding: 24px 0;
@@ -231,14 +175,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .asc-row b { color: #ff6a5a; font-family: 'Cinzel'; }
 .asc-row small { color: var(--txt2); }
 
-/* the Arcane Forge */
-#forge .panel { width: 1180px; }
-#forge h1 { font-size: 26px; padding-bottom: 8px; }
-#forge .forge-summary { margin-top: 4px; }
-#forge .forge-actions { position: sticky; bottom: -6px; z-index: 3; justify-content: flex-end; padding: 6px 0; margin-top: 4px; background: var(--tex-iron) 0 0 / 256px 256px; }
-.forge-intro { text-align: center; color: var(--txt2); font-size: 15px; }
-.forge-grid { display: grid; grid-template-columns: 1fr 1fr 1.55fr 1fr; gap: 12px; margin-top: 6px; }
-.forge-col h3 { font-size: 15px; color: var(--gold-hi); padding-bottom: 8px; margin-bottom: 6px; background: var(--divider) center bottom / 100% 8px no-repeat; }
+/* rune chips (the Foundry's starting runes) */
 .runes { display: flex; flex-wrap: wrap; gap: 9px 3px; padding-top: 6px; }
 .rune { position: relative; display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 14px; min-width: 0; flex: 1 1 112px; color: var(--bone); min-height: 34px; line-height: 1.05; padding-top: 5px;
   border-style: solid; border-width: 9px; border-image: var(--btn) var(--btn-slice) fill / 9px stretch; }
@@ -254,21 +191,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .rune.sel { border-image-source: var(--btn-on); color: #fff3da; }
 .rune.locked { filter: grayscale(1) brightness(0.62); }
 .rune .n { position: absolute; bottom: -8px; right: 10px; font-family: 'Cinzel'; font-weight: 700; color: #ffd08a; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
-.slots { display: flex; gap: 2px; flex-wrap: wrap; margin: 4px 0 8px; align-items: center; }
-.slot { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: var(--socket) center / 100% 100%; opacity: 0.85; }
-.slot.full { opacity: 1; }
-.slot.full:hover { background-image: var(--socket-hover); }
-.slot .gi { width: 26px; height: 26px; }
-.slot.payload { background-image: var(--socket-sel); }
-.slot.over { filter: sepia(1) hue-rotate(-30deg) saturate(3) brightness(0.8); }
-.slot .mv { position: absolute; left: -6px; top: -6px; z-index: 2; font-family: 'Cinzel'; font-size: 14px; line-height: 1; color: var(--gold-hi); padding: 0 2px;
-  border-style: solid; border-width: 5px; border-image: var(--btn) var(--btn-slice) fill / 5px stretch; }
-.slot .mv:hover { border-image-source: var(--btn-hover); }
-.slot-div { display: inline-grid; place-items: center; color: #ffb36a; font-size: 18px; width: 14px; }
-.payload-note { font-size: 14px; color: var(--txt2); margin-top: 6px; line-height: 1.35; }
-.forge-summary { margin-top: 12px; padding-top: 12px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; align-items: start; background: var(--divider) center top / 70% 10px no-repeat; }
-.forge-summary .desc { font-size: 16px; line-height: 1.35; font-family: 'Cinzel'; color: var(--bone); }
-
 
 /* codex, foundry */
 .tabs { display: flex; gap: 4px; margin: 8px 0 12px; justify-content: center; }
@@ -327,115 +249,3 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .mapcard .roads { font-family: 'Cinzel'; font-size: 14px; color: var(--txt2); display: flex; gap: 4px; align-items: center; }
 .mapcard .roads .gi { width: 18px; height: 18px; }
 
-/* ---------------------------------------------------------------- the Arcane Forge, readable edition
-   pipeline (left → right, the order a shot resolves) / palette of the open stage | "what this tower does" */
-#forge .panel { width: 1210px; padding: 2px 8px; overflow: hidden; }
-.fg-head { display: flex; align-items: baseline; justify-content: center; gap: 14px; }
-#forge .fg-head h1 { font-size: 24px; padding: 0; margin: 0; background: none; }
-.fg-target { font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 16px; }
-.fg-pipe { display: flex; align-items: stretch; justify-content: center; gap: 6px; margin: 6px 0 4px; padding: 4px 0 10px; background: var(--divider) center bottom / 80% 10px no-repeat; }
-.fg-stage { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 8px 4px; border: 8px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 8px stretch; opacity: 0.86; }
-.fg-stage.on { opacity: 1; border-image-source: var(--btn-on); border-image-slice: 33.333% 12.5% fill; border-image-width: 8px; }
-.fg-lbl { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--gold-hi); letter-spacing: 0.06em; white-space: nowrap; }
-.fg-lbl em { font-style: normal; color: var(--bone); }
-.fg-sockets { display: flex; align-items: center; gap: 4px; }
-.fg-sock { display: flex; align-items: center; gap: 6px; padding-right: 4px; font-size: 16px; color: var(--bone); white-space: nowrap; }
-.fg-ico { width: 52px; height: 52px; display: grid; place-items: center; background: var(--socket-sel) center / 100% 100% no-repeat; }
-.fg-ico .gi { width: 32px; height: 32px; }
-.fg-sock:hover .fg-ico { background-image: var(--socket-hover); }
-.fg-graft { display: grid; place-items: center; font-family: 'Cinzel'; color: var(--gold-hi); }
-.fg-graft .gi { width: 26px; height: 26px; }
-.fg-arrow { align-self: center; font-family: 'Cinzel'; font-size: 30px; color: var(--gold); text-shadow: 0 0 6px #ff8a2a88, 0 1px 0 #000; }
-.fg-arrow.sm { font-size: 22px; }
-.fg-pipe .slots { margin: 0; flex-wrap: nowrap; }
-.fg-pipe .slot { width: 52px; height: 52px; }
-.fg-pipe .slot .gi { width: 30px; height: 30px; }
-.slot.dead { filter: grayscale(0.8) brightness(0.7); }
-.fg-pipe .slot .mv { top: auto; bottom: -6px; }
-.slot .x { position: absolute; right: -4px; bottom: -4px; }
-.slot .x .gi { width: 18px; height: 18px; }
-
-.fg-body { display: grid; grid-template-columns: minmax(0, 1fr) 476px; gap: 14px; margin-top: 4px; height: 398px; }
-.fg-pick { min-width: 0; }
-.fg-tabs { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
-.fg-tab { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--txt2); background: none; padding: 1px 10px; border-style: solid; border-width: 5px 8px; border-image: var(--btn) var(--btn-slice) fill / 5px 8px stretch; }
-.fg-tab:hover { border-image-source: var(--btn-hover); color: var(--bone); }
-.fg-tab.on { border-image-source: var(--btn-on); color: #fff3da; }
-.fg-hint { margin-left: auto; white-space: nowrap; font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 15px; }
-.fg-sub { font-family: 'Cinzel'; font-weight: 700; font-size: 14px; color: var(--gold-hi); margin: 4px 0 2px; }
-.fg-cards { display: grid; gap: 4px 4px; }
-.fg-cards.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.fg-cards.c2 .fg-card { min-height: 62px; }
-.fg-cards.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.fg-card { position: relative; display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 0 4px 0 2px; color: var(--bone);
-  border-style: solid; border-width: 5px 8px; border-image: var(--btn) var(--btn-slice) fill / 5px 8px stretch; }
-.fg-card:hover { border-image-source: var(--btn-hover); }
-.fg-card.sel { border-image-source: var(--btn-on); color: #fff3da; }
-.fg-card.locked { filter: grayscale(1) brightness(0.6); }
-.fg-card.dead .g, .fg-card.dead b { opacity: 0.55; }
-.fg-card .g .gi { width: 28px; height: 28px; }
-.fg-cards.c2 .g .gi { width: 38px; height: 38px; }
-/* targeting stage: unicode sigils in place of baked icons */
-.fg-card .g.tm, .fg-ico.tm { display: inline-flex; align-items: center; justify-content: center; width: 38px; font-size: 22px; color: var(--gold-hi, #ffd879); text-shadow: 0 1px 2px #000; }
-.fg-ico.tm { width: 26px; font-size: 18px; }
-.fg-card .t { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.08; }
-.fg-card .t b { font-family: 'Alegreya Sans'; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fg-card .t small { font-size: 15px; color: #cfc3a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fg-card.dead .t small { color: #ff9a7a; }
-.fg-card .t small .gi { width: 15px; height: 15px; }
-.fg-card .c { position: absolute; right: 0; top: -2px; color: var(--goldel); font-family: 'Cinzel'; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; text-shadow: 0 1px 1px #000; }
-.fg-card .c .gi { width: 14px; height: 14px; }
-.fg-card .n { position: absolute; right: 2px; bottom: -3px; font-family: 'Cinzel'; font-weight: 700; color: #ffd08a; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
-.fg-card::after { content: ''; position: absolute; top: -7px; left: -9px; width: 11px; height: 11px; background: var(--gem-0) center / contain no-repeat; }
-.fg-card.r1::after { background-image: var(--gem-1); } .fg-card.r2::after { background-image: var(--gem-2); } .fg-card.r3::after { background-image: var(--gem-3); }
-
-/* what this tower does */
-.fg-out { position: relative; min-width: 0; overflow: hidden; padding: 2px 10px 4px; border: 12px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 12px stretch; display: flex; flex-direction: column; gap: 5px; }
-.fg-title { display: flex; align-items: center; gap: 6px; font-family: 'Cinzel'; font-size: 19px; color: var(--gold-hi); white-space: nowrap; }
-.fg-title > .gi { width: 28px; height: 28px; }
-.fg-title .evo { color: #ffb36a; }
-.fg-evo { display: inline-flex; align-items: center; gap: 5px; }
-.fg-evo .gi { width: 26px; height: 26px; }
-.fg-evo small { font-family: 'Alegreya Sans'; font-size: 14px; color: var(--fel); }
-.fg-el { font-family: 'Alegreya Sans'; font-size: 16px; display: inline-flex; gap: 3px; align-items: center; }
-.fg-el .gi { width: 18px; height: 18px; }
-.fg-prev.full { border-image-source: var(--btn-danger); }
-.fg-prev { font-style: normal; font-family: 'Alegreya Sans'; font-size: 14px; color: #fff1d6; padding: 0 6px; border-style: solid; border-width: 3px 6px; border-image: var(--btn-primary) var(--btn-slice) fill / 3px 6px stretch; white-space: nowrap; }
-.fg-sentence { font-size: 17px; line-height: 1.28; color: var(--bone); }
-.fg-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; padding: 6px 0; background: var(--divider) center top / 100% 8px no-repeat, var(--divider) center bottom / 100% 8px no-repeat; }
-.fg-step { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; color: var(--bone); padding: 0 4px; white-space: nowrap;
-  border-style: solid; border-width: 3px 6px; border-image: var(--btn) var(--btn-slice) fill / 3px 6px stretch; }
-.fg-step .gi { width: 20px; height: 20px; }
-.fg-step.bonus { border-image-source: var(--btn-primary); color: #fff1d6; }
-.fg-step.hit { border-image-source: var(--btn-on); }
-.fg-to { font-family: 'Cinzel'; color: var(--gold); font-size: 16px; }
-.fg-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; }
-.fg-stat { display: flex; flex-direction: column; line-height: 1.1; padding: 1px 0; }
-.fg-stat span { font-size: 14px; color: #b0a488; }
-.fg-stat b { font-family: 'Cinzel'; font-size: 19px; color: var(--bone); text-shadow: var(--num-shadow); }
-.fg-stat:first-child b { color: var(--gold-hi); }
-.fg-stat em { font-family: 'Alegreya Sans'; font-style: normal; font-size: 14px; margin-left: 4px; white-space: nowrap; text-shadow: none; }
-.fg-stat.up b, .fg-stat.up em { color: var(--fel); }
-.fg-stat.down b, .fg-stat.down em { color: #ff6a4a; }
-.fg-status { margin-left: auto; display: flex; align-items: center; gap: 3px; }
-.fg-status > span { color: #b0a488; font-size: 14px; margin-right: 2px; }
-.fg-status i { color: var(--txt2); }
-.kw { font-family: 'Alegreya Sans'; font-size: 14px; letter-spacing: 0; color: #fff1d6; padding: 0 5px; border-style: solid; border-width: 3px 6px; border-image: var(--btn-on) var(--btn-slice) fill / 3px 6px stretch; text-decoration: underline dotted #f2d27a88; text-underline-offset: 3px; }
-.fg-calls { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; overflow: hidden; }
-.fg-call > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.fg-call { display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 1.2; color: var(--txt2); }
-.fg-call .gi { width: 20px; height: 20px; margin-top: -1px; }
-.fg-call b { font-family: 'Cinzel'; font-size: 15px; color: var(--bone); }
-.fg-call.evo b { color: #ffb36a; } .fg-call.combo b { color: #8fd3ff; } .fg-call.mult b { color: var(--gold-hi); }
-.fg-call.warn b { color: #ff7a5a; } .fg-call.hint b { color: #c9b98f; }
-.fg-more { font-size: 14px; color: var(--txt2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#forge .forge-actions { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 0 0; margin-top: 6px; background: none; }
-.fg-help { margin-right: auto; font-family: 'IM Fell English', serif; font-style: italic; color: var(--txt2); font-size: 15px; }
-.fg-help b { font-family: 'Cinzel'; font-style: normal; color: var(--gold-hi); }
-/* forge tooltips */
-.tt-line { font-size: 17px; color: #fff1d6; line-height: 1.3; }
-.tt-warn { color: #ff8a6a; margin-top: 4px; }
-.tt-warn .gi { width: 16px; height: 16px; }
-.tt-pay { color: #ffb36a; margin-top: 4px; }
-.tt-kw { font-size: 14px; color: var(--txt2); margin-top: 4px; line-height: 1.25; }
-.tt-kw b { color: var(--gold-hi); font-family: 'Cinzel'; }

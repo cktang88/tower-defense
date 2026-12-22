@@ -738,13 +738,13 @@ def bake_vignette():
 
 
 # ----------------------------------------------------------------------------- reward cards (src/ui/reward.ts)
-TIER_COL = ['#c8b48a', '#4f86ff', '#b45cff', '#ffb02a']   # common bronze, rare blue, epic violet, legendary gold
+TIER_COL = ['#a8b8c8', '#4f86ff', '#b45cff', '#ffb02a']   # common bronze, rare blue, epic violet, legendary gold
 
 def mat_tier(shape, tier, seed):
-    """Frame metal per rarity: dull bronze, brushed steel, blackened gunmetal, polished gold."""
+    """Frame metal per rarity: pewter, brushed steel, blackened gunmetal, polished gold."""
     hh, ww = shape
     if tier == 0:
-        return mat_bronze(shape, seed) * 0.72, dict(metal=0.8, rough=0.55, env=0.45)
+        return mat_steel(shape, seed) * 0.62, dict(metal=0.8, rough=0.5, env=0.5)
     streak = np.repeat(fbm((hh, 1), 2, 2, seed), ww, 1) * 0.5 + fbm(shape, 20, 3, seed + 1) * 0.5
     if tier == 1:
         col = grad(0.55 + streak * 0.35, [(0, '#272c34'), (0.45, '#6b7584'), (0.8, '#b8c2d2'), (1, '#e8eef8')])
@@ -1036,7 +1036,7 @@ def card_full(tier):
     bo = svgmask(f'<path fill="#fff" d="{ban(0)}"/>', SW, SH); bi = svgmask(f'<path fill="#fff" d="{ban(9)}"/>', SW, SH)
     rgb, a = metal_layer(rgb, a, bo, bevel(bo, 8) * 7 - bi * 5, tier, 60 + tier, sh_r=9)
     cloth = fit(acg('Fabric026', size=256), SH, SW).mean(-1, keepdims=True)
-    enc = [hexc('#2b211a'), hexc('#173a8c'), hexc('#4d1a86'), hexc('#8f1407')][tier]
+    enc = [hexc('#26323e'), hexc('#173a8c'), hexc('#4d1a86'), hexc('#8f1407')][tier]
     yy = np.clip((y - by0) / (by1 - by0), 0, 1)[..., None]
     enm = enc * (0.55 + cloth * 0.75) * (1.25 - yy * 0.75)
     rgb, a = over(rgb, a, shade(enm, normals(bevel(bi, 6) * -3, 1), rough=0.5, amb=0.7), bi)
@@ -1051,7 +1051,7 @@ def card_full(tier):
     gr = [22, 30, 36, 46][tier]; gy = Y0 + [10, 2, -4, -10][tier]
     ring = svgmask(f'<ellipse cx="{mid}" cy="{gy}" rx="{gr+11}" ry="{gr*1.12+11}" fill="#fff"/>', SW, SH)
     rgb, a = metal_layer(rgb, a, ring, bevel(ring, 10) * 9, tier, 980 + tier, sh_r=6)
-    gc, gm = faceted(sh, mid, gy, gr, gr * 1.12, ['#b9b2a2', '#3f78ff', '#b04cff', '#ff8a12'][tier])
+    gc, gm = faceted(sh, mid, gy, gr, gr * 1.12, ['#c9d6e2', '#3f78ff', '#b04cff', '#ff8a12'][tier])
     rgb, a = over(rgb, a, gc, gm)
     name = f'card-full-r{tier}'
     save(name, rgb, a, q=90)
@@ -1099,7 +1099,8 @@ def bake_cards():
     card_back(); foil_mask(); burn_sheet()
 
 def bake_faces():
-    for t in range(4): card_full(t)
+    """TIERS=0,2 bakes only those rarities"""
+    for t in map(int, os.environ.get('TIERS', '0,1,2,3').split(',')): card_full(t)
     crest_sprite()
 
 # ----------------------------------------------------------------------------- icons
@@ -1184,7 +1185,7 @@ def bake_icons(names=None):
 def bake_portraits(cell=128):
     """Tower pictures rendered by tools/ui/towers.mts (TOWERS=<its folder>), outlined and packed: one column a weapon, one row an element."""
     src = os.environ.get('TOWERS', '/tmp/towers')
-    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
+    D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
     W, H = cell * len(D), cell * len(E)
     rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32); pad = 6
     for i, d in enumerate(D):
@@ -1192,30 +1193,46 @@ def bake_portraits(cell=128):
             im = Image.open(os.path.join(src, f'{d}-{e}.png')).convert('RGBA')
             a = np.asarray(im)[..., 3] > 60; a[:, :4] = a[:, -4:] = False
             ys, xs = np.where(a); keep = np.where(a.sum(0) > 5)[0]
-            x0, x1, y0, y1 = keep[0], keep[-1] + 1, ys.min(), 320
+            x0, x1, y0, y1 = keep[0], keep[-1] + 1, ys.min(), ys.max() + 1
             k = min((cell - 2 * pad) / (x1 - x0), (cell - pad) / (y1 - y0))  # fills the cell, cut off by its foot
             g = im.crop((x0, y0, x1, y1)).convert('RGBa').resize((max(1, round((x1 - x0) * k)), max(1, round((y1 - y0) * k))), Image.LANCZOS).convert('RGBA')
             t = np.zeros((cell, cell, 4), np.float32); gx = (cell - g.width) // 2; gy = cell - g.height
             t[gy:gy + g.height, gx:gx + g.width] = np.asarray(g, np.float32) / 255
             c, A = t[..., :3], t[..., 3]
-            c = np.clip(c, 0, 1) ** 0.8; m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.4, 0, 1)  # lift the shadows, keep the colour
+            c = np.clip(c, 0, 1) ** (0.68 if d.startswith(('bolt-', 'cannon')) else 0.9 if d == 'bolt' else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * (0.75 if d == 'bolt' else 1.4), 0, 1)  # lift the shadows, keep the colour
             rim = np.clip(A - np.roll(np.roll(A, 2, 0), 2, 1), 0, 1); c = lerp(c, np.ones_like(c), (rim * 0.5)[..., None])
             P = np.pad(A, ((0, 8), (0, 0)), mode='edge')
-            line = np.clip(blur(P, 2)[:cell] * 5, 0, 1)
+            line = np.clip(blur(P, 2)[:cell] * 7, 0, 1)
             cc, aa = over(hexc('#05080d') * np.ones((cell, cell, 3), np.float32), line, c, A)
             rgb[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = cc; al[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = aa
     save('towers', rgb, al, q=74)
     CSS.append(f'--towers: {css_url("towers")};')
 
+def bake_foes(cell=176):
+    """Foe heads rendered by tools/ui/foes.mts (FOES=<its folder>), cropped to the face, outlined and packed 5 x 2."""
+    src = os.environ.get('FOES', '/tmp/foes')
+    CROP = {'goblin': (35, 50, 170), 'orc': (28, 80, 150), 'skeleton': (34, 30, 168), 'imp': (30, 30, 190), 'ogre': (88, 108, 132),  # x, y, size on a 240 grid
+            'burrower': (30, 20, 200), 'shaman': (35, 8, 195), 'boss': (50, 45, 180), 'wraith': (28, 42, 172), 'juggernaut': (55, 25, 180)}
+    W, H = cell * 5, cell * 2; rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32)
+    for i, (k, (x, y, z)) in enumerate(CROP.items()):
+        f = 320 / 240; im = Image.open(os.path.join(src, f'{k}.png')).convert('RGBa').crop(tuple(int(v * f) for v in (x, y, x + z, y + z))).resize((cell - 6, cell - 6), Image.LANCZOS).convert('RGBA')
+        t = np.zeros((cell, cell, 4), np.float32); t[6:, 3:-3] = np.asarray(im, np.float32) / 255
+        c, A = np.clip(t[..., :3], 0, 1) ** 0.85, t[..., 3]; m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.35, 0, 1)
+        line = np.clip(blur(np.pad(A, ((0, 8), (0, 0)), mode='edge'), 2)[:cell] * 7, 0, 1)
+        cc, aa = over(hexc('#05080d') * np.ones((cell, cell, 3), np.float32), line, c, A)
+        r, q = divmod(i, 5); rgb[r * cell:(r + 1) * cell, q * cell:(q + 1) * cell] = cc; al[r * cell:(r + 1) * cell, q * cell:(q + 1) * cell] = aa
+    save('foes', rgb, al, q=78)
+    CSS.append(f'--foes: {css_url("foes")};')
+
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'tileframes': bake_tileframes, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
          'gems': bake_gems, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
-         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits}
+         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():
-        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits'): continue  # the first two are part of 'cards'; portraits need towers.mts first
+        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits', 'foes'): continue  # the first two are part of 'cards'; the last two need towers.mts and foes.mts first
         print('bake', k); f()
     # merge into skin.css: an entry is keyed by its first custom property, so partial bakes keep the rest
     path = os.path.join(ROOT, 'src', 'ui', 'skin.css')

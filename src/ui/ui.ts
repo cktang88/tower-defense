@@ -14,7 +14,7 @@ import { recipeCost, describeRecipe, payloadIndices } from '../sim/recipe';
 import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { explain, callouts, netStats, partLine, partTag, inertReason, whenInertReason, KEYWORDS, ELEMENT_GUIDE, REACTIONS, type NetStats } from './forge-explain';
-import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES } from '../sim/enemies';
+import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, randomRecipe, partCategory, type PartCat } from '../game/run';
@@ -25,6 +25,7 @@ import { SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
 import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines, recipeAirLine, thingAir } from './air';
+import { JOBS, MOD_JOB, foePic, partTile, towerPic } from './art';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 
 const PART_PREFIX: Record<string, string> = { delivery: 'd', element: 'e', mod: 'm', when: 'w', what: 'x' };
@@ -35,8 +36,6 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-/** the game's own model of a weapon in an element (public/assets/ui/towers.webp, tools/ui/towers.mts) */
-const towerPic = (r: { delivery: string; element: string }) => `<i class="tw d-${r.delivery} te-${r.element}"></i>`;
 /** cataclysms: their element's field and a name short enough for the console */
 const SPELL: Record<string, [ElementId, string]> = { meteorstorm: ['fire', 'Meteors'], singularity: ['gravity', 'Collapse'], tempest: ['lightning', 'Tempest'], zero: ['frost', 'Freeze'] };
 const KEY_HELP: [string, string][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G R H', 'Golem: move, shatter, hold'], ['B M K', 'Palisade, militia, smelter'], ['Z X C V', 'Cataclysms'], ['L', 'Route a gun to a Prism'], ['Tab', 'Look at the next elite']];
@@ -54,6 +53,7 @@ const EVENT_SPLIT: Record<string, [string, string]> = {
   tithe: ['Every tower gains +1 level', 'Pay half your gold'],
   pact: ['Gain 100 Cataclysm charge; next wave pays +150% gold', 'Next wave: Greed +3 for free (more foes)'],
 };
+const JOB_COLOUR = { reach: '#5aa8ff', path: '#3fd6c4', area: '#ff8a3a', power: '#ff6a86' };
 /** Toast text from the game carries Unicode glyphs; the skin shows a baked icon instead. */
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
 const QUALITY_TEXT: Record<QualityId, string> = {
@@ -87,6 +87,8 @@ export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, forge: null, screen: 'menu', codexTab: 'elements' };
   root: HTMLElement;
   private keysOpen = false;
+  /** during a battle the war council folds to one line */
+  private waveOpen = false;
   private coreHTML(t: Tower) { return socketsHTML(this.game, t); }
 
   private specHTML(t: Tower) {
@@ -97,7 +99,7 @@ export class UI {
       const next = SPEC_LEVELS[chosen.length];
       return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
     }
-    return have + `<div class="spec-pick slab"><div class="spec-title">${icon('spec')} Choose a path (tier ${tier + 1})</div>${specsForTier(tier, t.recipe.delivery).map((sp) =>
+    return have + `<div class="spec-pick"><div class="spec-title">${icon('spec')} Choose a path</div>${specsForTier(tier, t.recipe.delivery).map((sp) =>
       `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${esc(sp.blurb)}</small></button>`).join('')}</div>`;
   }
 
@@ -134,6 +136,12 @@ export class UI {
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     root.addEventListener('click', (e) => this.onClick(e));
+    root.addEventListener('keydown', (e) => { // Enter and Space press the focused control instead of starting the wave or pausing
+      const n = e.target as HTMLElement;
+      if ((e.key !== 'Enter' && e.key !== ' ') || !n.dataset.act || !n.matches(':focus-visible')) return;
+      e.stopPropagation();
+      if (n.tagName !== 'BUTTON') { e.preventDefault(); n.click(); }
+    });
     root.addEventListener('mousemove', (e) => this.onHover(e));
     root.addEventListener('mouseleave', () => this.els.tip.classList.add('hidden'));
     this.fx = new RewardFX(root);
@@ -144,7 +152,11 @@ export class UI {
   private set(id: string, html: string) {
     if (this.last[id] === html) return;
     this.last[id] = html;
-    this.els[id].innerHTML = html;
+    // keyboard: whatever can be clicked can be reached with Tab, and a redraw keeps the focus where it was
+    const el = this.els[id], was = document.activeElement as HTMLElement | null, at = was && el.contains(was) && was.matches(':focus-visible') ? was.dataset : null;
+    el.innerHTML = html;
+    el.querySelectorAll<HTMLElement>('[data-act]:not(button):not([data-act=""])').forEach((n) => { n.tabIndex = 0; n.setAttribute('role', 'button'); });
+    if (at?.act) el.querySelector<HTMLElement>(`[data-act="${at.act}"]${at.arg ? `[data-arg="${CSS.escape(at.arg)}"]` : ''}`)?.focus();
   }
   private show(id: string, on: boolean) { this.els[id].classList.toggle('hidden', !on); }
 
@@ -230,43 +242,40 @@ export class UI {
         const s = t.stats, air = recipeAir(t.recipe, s);
         const evo = t.evolution;
         const need = w.xpNeeded(t.level);
-        this.set('towerpanel', `
-          <h2>${icon('e-' + t.recipe.element)} ${esc(ELEMENTS[t.recipe.element].name.split(' ')[0])}${t.recipe.element2 ? ` + ${esc(ELEMENTS[t.recipe.element2].name.split(' ')[0])}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
-          ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
-          <div class="recipe-line">${t.recipe.mods.map((m) => `<b title="${esc(MODS[m].blurb)}">${icon('m-' + m)} ${esc(MODS[m].name)}</b>`).join('') || 'No modifiers'}</div>
-          <div class="recipe-line">${t.recipe.when !== 'none' ? `Bonus: <b>${icon('x-' + t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)}</b> ${icon('w-' + t.recipe.when)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}` : 'No trigger'}</div>
-          ${t.mutation ? `<div class="recipe-line" style="color:#ff9a4a">${icon('mutation')} ${esc(t.mutation)}</div>` : ''}
+        const prism = t.recipe.delivery === 'prism', reach = w.effectiveRange(t), short = (e: ElementId) => ELEMENTS[e].name.split(' ')[0];
+        const bar = (label: string, frac: number, value: string, colour: string) => `<span>${label}</span><i style="--v:${Math.max(0.03, Math.min(1, frac)).toFixed(3)};--bc:${colour}"></i><b>${value}</b>`;
+        const act = (id: string, ico: string, name: string, tip: string, on = false, off = false) => `<button class="tp-act ${on ? 'on' : ''} ${off ? 'disabled' : ''}" data-act="${id}" title="${esc(tip)}">${icon(ico)}${esc(name)}</button>`;
+        this.set('towerpanel', `<div class="tp-head"><span class="art f-${t.recipe.element}">${towerPic(t.recipe)}<span class="tp-lv" title="Level ${t.level}">${t.level}</span></span><div>
+            <h2>${esc(short(t.recipe.element))}${t.recipe.element2 ? ` + ${esc(short(t.recipe.element2))}` : ''} ${esc(DELIVERIES[t.recipe.delivery].name)}</h2>
+            ${evo ? `<div class="evo">${icon('evolution')} ${esc(evo)}</div>` : ''}
+            <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(`${MODS[m].name}: ${MODS[m].blurb}`)}">${partTile('mod', m)}</span>`).join('')}</div></div></div>
+          <div class="tp-body">
           ${this.specHTML(t)}
           ${routeHTML(g, t, this.state.routing === t.id)}
-          <div class="statgrid">
-            <span>Level</span><span>${t.level}${t.level >= 10 ? ' (max)' : ''}</span>
-            ${t.recipe.delivery === 'prism' ? lensStatsHTML(g, t) : `<span>Damage</span><span>${fmt(s.damage)} <small>× ${s.rate.toFixed(2)}/s</small></span>`}
-            <span>Flyers</span><span title="${esc(air.why)}">${airIcon(air.level)} ${AIR_WORD[air.level]}</span>
-            <span>Range</span><span>${w.effectiveRange(t).toFixed(1)}m${t.y > 1.5 ? ` <small style="color:var(--fel)">(+${Math.round((w.effectiveRange(t) / s.range - 1) * 100)}% height)</small>` : ''}</span>
-            ${t.recipe.delivery === 'prism' ? '' : `<span>Paper DPS</span><span>${dpsText(s)}</span>
-            <span>Kills</span><span>${fmt(t.kills)}</span>
-            <span>Dealt</span><span>${fmt(t.damageDealt)}</span>`}
-            <span>Target</span><span title="${esc(TARGET_MODES[t.targetMode].blurb)}">${TARGET_MODES[t.targetMode].icon} ${esc(TARGET_MODES[t.targetMode].name)}</span>
-          </div>
-          <div class="meta-line">Living tower XP ${Math.floor(t.xp)} / ${need}</div>
+          ${prism ? `<div class="tp-grid">${lensStatsHTML(g, t)}</div>` : `<div class="tp-bars">
+            ${bar('Damage', Math.log10(1 + s.damage) / 3.5, `${fmt(s.damage)}`, '#ff8a4a')}
+            ${bar('Speed', Math.sqrt(s.rate / 16), `${s.rate.toFixed(s.rate < 10 ? 1 : 0)}/s`, '#6fd6ff')}
+            ${bar('Range', reach / 45, `${reach.toFixed(0)} m${t.y > 1.5 ? ` <small title="High ground">+${Math.round((reach / s.range - 1) * 100)}%</small>` : ''}`, '#9bea72')}</div>
+          <div class="tp-facts"><span>Damage a second <b>${dpsText(s)}</b></span><span>Kills <b>${fmt(t.kills)}</b></span><span>Dealt <b>${fmt(t.damageDealt)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span></div>`}
+          ${t.recipe.when !== 'none' ? `<div class="recipe-line">Bonus: <b>${icon('x-' + t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)}</b> ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</div>` : ''}
+          ${t.mutation ? `<div class="recipe-line"><b>${icon('mutation')} ${esc(t.mutation)}</b></div>` : ''}
+          <div class="meta-line">${t.level >= 10 ? 'Top level' : `Next level <b>${Math.floor(t.xp)} / ${need}</b> XP`}</div>
           <div class="bar xpbar"><div style="width:${Math.min(100, (t.xp / need) * 100)}%"></div></div>
-          ${t.recipe.delivery === 'prism' ? '' : `<div class="meta-line">Heat ${Math.round(t.heat)}%${t.disabled > 0 ? ` — OVERHEATED ${t.disabled.toFixed(0)}s` : ''}</div>
+          ${prism ? '' : `<div class="meta-line">Heat <b>${Math.round(t.heat)}%</b>${t.disabled > 0 ? ` · overheated, ${t.disabled.toFixed(0)}s` : ''}</div>
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>`}
-          ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'VENTING' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
-          ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
-          ${t.blindT !== undefined && w.time - t.blindT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Holding fire: censer smoke hides every foe in range beyond ${VERB.fogSight} m</div>` : t.murkT !== undefined && w.time - t.murkT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Searching through censer smoke: fires much slower</div>` : ''}
-          ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
-          ${this.coreHTML(t)}
-          <div class="btnrow">
-            <button class="btn small ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level">${icon('level')} Level <i class="coin"></i>${g.levelCost(t)}</button>
-            ${t.recipe.delivery === 'prism' ? '' : `<button class="btn small ${t.overclock ? 'on' : ''}" data-act="overclock" title="Double fire rate. Builds heat; at 100% it explodes.">${icon('overclock')} Overclock</button>`}
-            <button class="btn small" data-act="target" title="Targeting (click to cycle): ${esc(TARGET_MODES[t.targetMode].name)}: ${esc(TARGET_MODES[t.targetMode].blurb)}">${icon('target')} ${esc(TARGET_MODES[t.targetMode].name)}</button>
-            <button class="btn small" data-act="reforge">${icon('reforge')} Reforge</button>
-            <button class="btn small ${this.state.grafting === t.id ? 'on' : ''}" data-act="graft" title="Fuse another tower into this one (${g.graftCost()} gold)">${icon('graft')} Graft</button>
-            <button class="btn small ${t.mutation ? 'disabled' : ''}" data-act="mutate" title="Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)">${icon('mutate')} Mutate</button>
-            <button class="btn small danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8))}</button>
-          </div>
-          ${this.state.grafting === t.id ? '<div class="recipe-line" style="color:var(--gold-hi)">Click another tower to fuse it into this one…</div>' : ''}`);
+          ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'venting' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
+          ${t.wrecked ? `<div class="evo-hint" style="color:var(--bad)">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure <b>${Math.ceil(t.hp)} / ${t.maxHp}</b></div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
+          ${t.blindT !== undefined && w.time - t.blindT < 1 ? `<div class="evo-hint" style="color:#e2d6f0">${icon('warning')} Holding fire: censer smoke hides every foe in range beyond ${VERB.fogSight} m</div>` : t.murkT !== undefined && w.time - t.murkT < 1 ? `<div class="evo-hint" style="color:#e2d6f0">${icon('warning')} Searching through censer smoke: fires much slower</div>` : ''}
+          ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}
+          ${this.coreHTML(t)}</div>
+          <div class="tp-acts">${this.state.grafting === t.id ? '<div class="recipe-line"><b>Click another tower to fuse it into this one…</b></div>' : ''}
+            <div class="row"><button class="btn primary ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U)">${t.level >= 10 ? 'Top level' : `Upgrade <i class="coin"></i>${g.levelCost(t)}`}</button>
+            <button class="btn danger" data-act="sell">Sell <i class="coin"></i>${Math.round(g.invested(t) * (t.wrecked ? 0.25 : r.phase === 'wave' ? 0.6 : 0.8))}</button></div>
+            <div class="row">${prism ? act('noop', 'overclock', 'Overclock', 'A Prism never fires, so it cannot overclock', false, true) : act('overclock', 'overclock', 'Overclock', 'Double fire rate (O). Builds heat; at 100% it explodes.', t.overclock)}
+            ${act('target', 'target', TARGET_MODES[t.targetMode].name.split(' ')[0], `Shoots first at: ${TARGET_MODES[t.targetMode].name}. ${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
+            ${act('reforge', 'reforge', 'Reforge', 'Change its parts in the Forge (F)')}
+            ${act('graft', 'graft', 'Graft', `Fuse another tower into this one (${g.graftCost()} gold)`, this.state.grafting === t.id)}
+            ${act('mutate', 'mutate', 'Mutate', `Random extra modifier, +50% damage, and a strange quirk (${g.mutateCost()} gold)`, false, !!t.mutation)}</div></div>`);
       }
     }
 
@@ -274,7 +283,8 @@ export class UI {
     const plan = r.plan;
     const counts = new Map<string, number>();
     for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
-    const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
+    const foes = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp) // worst first
+      .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString()} ${esc(d.name)}">${foePic(k)}<b>${n >= 1e4 ? fmt(n) : n.toLocaleString()}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('');
     const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
       const q = g.hillNews(path);
       return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;
@@ -284,29 +294,28 @@ export class UI {
       const { element: el, count } = l.equipped!, use = answersTo(plan, l, (e) => r.unlocked.has(partKey('element', e)) && !r.banned.includes(partKey('element', e)));
       return `<small class="gearwarn" title="${esc(`${TRAITS[el].name}: ${TRAITS[el].text}`)}">${icon(`e-${el}`)}<span>${count.toLocaleString()} in ${esc(TRAITS[el].name)}: <b>${ELEMENT_WORD[el]} barely hurts them.</b> ${use.length ? `Use ${use.map((e) => ELEMENT_WORD[e]).join(' or ')}.` : 'Draft another element.'}</span></small>`;
     };
+    const most = Math.max(1, ...plan.lanes.map((l) => l.bodies)), FROM: Record<string, string> = { West: '◀', East: '▶', South: '▼' };
     const lanes = `<div class="lanes">${[...plan.lanes].sort((a, b) => (g.map.paths[a.path]?.spawn.x ?? 0) - (g.map.paths[b.path]?.spawn.x ?? 0)).map((l) => {
       const resists = laneResists(l), road = g.map.paths[l.path];
       const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
-      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
+      return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString()}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
         ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
         ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
     }).join('')}${flyerLines(g, plan)}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);
+    const waveName = (n: number) => `Wave ${n}${plan.label.startsWith('Wave') ? '' : `: ${esc(plan.label)}`}`;
     this.setLive('wavepanel', inWave ? `
-      <h3>Wave ${r.wave}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
-      ${lanes}
-      <div class="foes-list">${foes}</div>
-      <div class="meta-line"><span data-v="queue"></span> still coming · ${plan.elites} elites</div>
-      <div class="btnrow"><button class="btn small ${w.spawnQueue.length ? 'disabled' : ''}" data-act="early">${icon('early')} Call next wave early (+gold)</button></div>`
+      <button class="wp-tab" data-act="wavetab" title="${this.waveOpen ? 'Fold' : 'Who is coming, and from where'}"><b>Wave ${r.wave}</b><span><span data-v="queue"></span> to come</span><i class="v">${this.waveOpen ? '▼' : '▲'}</i></button>
+      ${this.waveOpen ? `<div class="foes-list">${foes}</div>${lanes}` : ''}
+      ${w.spawnQueue.length ? '' : `<button class="btn primary" data-act="early" title="Pays extra gold for calling it early">${icon('early')} Call next wave</button>`}`
       : `
-      <h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') ? '' : ` — ${esc(plan.label)}`}</h3>
-      ${lanes}
+      <div class="wp-head"><h3>${waveName(g.nextWaveNumber)}</h3><span>${plan.total.toLocaleString()} foes${plan.elites ? ` · ${plan.elites} elite` : ''}</span></div>
       <div class="foes-list">${foes}</div>
-      <div class="meta-line">${plan.total.toLocaleString()} enemies · ${plan.elites} elites${plan.boss ? ' · <b style="color:#8e1b1b">BOSS</b>' : ''}</div>
-      ${r.menace > 0 ? `<div class="meta-line menace" title="Clearing a wave without a leak raises Menace; it falls only when a wave costs a fifth of the Heart. The extra heavies wear gear against the element the horde fears most.">${icon('skull')}<span>Menace ${r.menace}: ${menaceMul(r.menace).toFixed(1)}× ogres and champions · pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th draft card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}</span></div>` : ''}
-      <div class="greed">Greed: <button class="btn small" data-act="greed" data-arg="-1">−</button><b style="color:var(--goldel)">${r.greed}</b><button class="btn small" data-act="greed" data-arg="1">+</button><span>+${r.greed * 25}% foes, +${r.greed * 50}% gold</span></div>
-      <div class="btnrow"><button class="btn primary" data-act="start" style="width:100%">${icon('begin')} Begin Wave (Enter)</button></div>`, { queue: fmt(w.spawnQueue.length) });
+      ${lanes}
+      ${r.menace > 0 ? `<div class="menace" title="Clearing a wave without a leak raises Menace; it falls only when a wave costs a fifth of the Heart. The extra heavies wear gear against the element the horde fears most.">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th draft card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : ''}
+      <div class="greed">Greed<span class="step"><button class="btn small" data-act="greed" data-arg="-1" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% foes<br>+${r.greed * 50}% gold` : 'More foes, more gold'}</small></div>
+      <button class="btn primary" data-act="start" title="Begin the wave (Enter)">${icon('begin')} Begin wave</button>`, { queue: fmt(w.spawnQueue.length) });
 
     // ---------------- abilities
     {
@@ -519,13 +528,13 @@ export class UI {
         const p = partInfo(c.id)!, [cat, id] = c.id.split(':');
         const pl = partLine(cat, id, r.blueprints[0]?.delivery);
         const pid = c.id.split(':')[1];
-        const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return src.includes(`'${pid}'`) || src.includes(`"${pid}"`); }).slice(0, 2);
-        const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${g.meta.evolutions.includes(e.id) ? esc(e.name) : '???'}</b>`).join(' / ')}</div>` : '';
-        return { ...base, tier: p.rarity as Tier, type: `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: partIcon(c.id), fly: '#blueprints',
-          accent: cat === 'element' ? ELC[id as ElementId] : undefined, gain: pl.line, price: p.cost ? `${p.cost} gold per tower` : undefined,
+        const evos = EVOLUTIONS.filter((e) => { const src = e.match.toString(); return g.meta.evolutions.includes(e.id) && (src.includes(`'${pid}'`) || src.includes(`"${pid}"`)); }).slice(0, 2);
+        const extra = evos.length ? `<div class="evo-hint">${icon('evolution')} Path to ${evos.map((e) => `<b>${esc(e.name)}</b>`).join(' / ')}</div>` : '';
+        return { ...base, tier: p.rarity as Tier, type: `Rune · ${CAT_LABEL[partCategory(c.id)]}`, name: p.name, ico: cat === 'delivery' ? towerPic({ delivery: id, element: r.blueprints[0]?.element ?? 'fire' }) : partIcon(c.id), fly: '#blueprints',
+          accent: cat === 'element' ? ELC[id as ElementId] : cat === 'mod' ? JOB_COLOUR[MOD_JOB[id as ModId]] : ELC[r.blueprints[0]?.element ?? 'fire'], gain: pl.line, price: p.cost ? `${p.cost} gold per tower` : undefined,
           chips: pl.kws.filter((k) => KEYWORDS[k]).slice(0, 3).map((k) => ({ label: KEYWORDS[k].name, tip: `kw:${k}` })), extra: airTag(partAir(cat, id, r.blueprints[0])) + extra };
       }
-      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
+      if (c.kind === 'relic') { const p = RELIC_BY_ID[c.id]; return { ...base, tier: p.rarity as Tier, type: 'Relic', scene: 'peaks', accent: '#5f9be8', name: p.name, ico: icon('r-' + c.id), gain: p.blurb, fly: '#adapt' }; }
       if (c.kind === 'gold') return { ...base, tier: 0, type: 'Treasure', name: `${c.amount} Gold`, ico: icon('treasure'), accent: '#ffc93c', gain: `+${c.amount} gold now, looted from the dead`, rarity: 'Boon', fly: '#blueprints .purse' };
       if (c.kind === 'integrity') return { ...base, tier: 0, type: 'Repair', name: 'Heart Mortar', ico: icon('repair'), accent: '#ff6a5a', gain: `+${c.amount} integrity now and +10 max`, rarity: 'Boon', fly: '.orb.heart' };
       if (c.kind === 'ability') return { ...base, tier: 0, type: 'Power', name: 'Cataclysm Charge', ico: icon('power'), accent: '#5fe1ff', gain: `+${c.amount} charge for your Cataclysm spells`, rarity: 'Boon', fly: '.orb.mana' };
@@ -540,7 +549,7 @@ export class UI {
     return `<div class="panel rw-panel" data-screen><h1>Spoils of Wave ${r.wave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
-      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll (<i class="coin"></i>${g.rerollCost()})</button><button class="btn" data-act="skipdraft">Scrap for gold</button></div></div>`;
+      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button></div></div>`;
   }
 
   private endHTML() {
@@ -606,63 +615,62 @@ export class UI {
     const payIdx = payloadIndices(r);
     const modCount = (m: ModId) => r.mods.filter((x) => x === m).length;
 
-    // ---- pipeline: Delivery › Element › Modifiers › Trigger (left to right, the order a shot resolves)
+    // ---- the five steps a shot goes through; they are also the tabs
+    const el = r.element, aim = r.target ?? defaultTarget(r.delivery);
     const stage = (t: ForgeTab, label: string, body: string) =>
-      `<div class="fg-stage ${tab === t ? 'on' : ''}"><div class="fg-lbl" data-act="forge-tab" data-arg="${t}">${label}</div><div class="fg-sockets">${body}</div></div>`;
-    const sock = (t: ForgeTab, key: string, name: string) =>
-      `<div class="fg-sock" data-act="forge-tab" data-arg="${t}" data-tip="part:${key}"><span class="fg-ico">${partIcon(key)}</span><span>${esc(name)}</span></div>`;
+      `<div class="fg-stage ${tab === t ? 'on' : ''}" data-act="forge-tab" data-arg="${t}"><div class="fg-lbl">${label}</div><div class="fg-sockets">${body}</div></div>`;
+    const sock = (key: string, name: string) => { const [c, id] = key.split(':'); return `<div class="fg-sock" data-tip="part:${key}">${partTile(c, id, el)}<span>${esc(name)}</span></div>`; };
     const modSlots = Array.from({ length: Math.max(slots, r.mods.length) }, (_, i) => {
       const m = r.mods[i];
-      if (!m) return `<div class="slot" data-act="forge-tab" data-arg="mod" title="Empty modifier slot: pick one below"></div>`;
-      const pay = payIdx.includes(i);
-      const dead = inertReason(r, m, stats);
+      if (!m) return '<div class="slot" data-act="forge-tab" data-arg="mod" title="Empty: pick a modifier below"></div>';
+      const pay = payIdx.includes(i), dead = inertReason(r, m, stats);
       const div = i > 0 && r.mods.indexOf('split') === i - 1 ? '<div class="slot-div" data-tip="kw:payload">⇣</div>' : '';
-      return `${div}<div class="slot full ${pay ? 'payload' : ''} ${dead ? 'dead' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" data-prev="unmod:${i}" data-tip="slot:${i}">${icon('m-' + m)}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}${dead ? `<span class="x">${icon('warning')}</span>` : ''}</div>`;
+      return `${div}<div class="slot full ${pay ? 'payload' : ''} ${dead ? 'dead' : ''} ${i >= slots ? 'over' : ''}" data-act="unmod" data-arg="${i}" data-prev="unmod:${i}" data-tip="slot:${i}">${partTile('mod', m)}${i > 0 ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}${dead ? `<span class="x">${icon('warning')}</span>` : ''}</div>`;
     }).join('');
     const pipe = `<div class="fg-pipe">
-      ${stage('delivery', 'I · Delivery', sock('delivery', `delivery:${r.delivery}`, DELIVERIES[r.delivery].name))}<b class="fg-arrow">›</b>
-      ${stage('element', 'II · Element', sock('element', `element:${r.element}`, ELEMENTS[r.element].name) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">+${icon('e-' + r.element2)}</div>` : ''))}<b class="fg-arrow">›</b>
-      ${stage('mod', `III · Modifiers <em>${r.mods.length}/${slots}</em>`, `<div class="slots">${modSlots}</div>`)}<b class="fg-arrow">›</b>
-      ${stage('trigger', 'IV · Trigger', r.when === 'none' ? sock('trigger', 'when:none', 'No trigger') : sock('trigger', `when:${r.when}`, TRIGGER_WHEN[r.when].name) + '<b class="fg-arrow sm">›</b>' + sock('trigger', `what:${r.what}`, TRIGGER_WHAT[r.what].name))}<b class="fg-arrow">›</b>
-      ${stage('target', 'V · Target', `<div class="fg-sock" data-act="forge-tab" data-arg="target" title="${esc(TARGET_MODES[r.target ?? defaultTarget(r.delivery)].blurb)}"><span class="fg-ico tm">${TARGET_MODES[r.target ?? defaultTarget(r.delivery)].icon}</span><span>${esc(TARGET_MODES[r.target ?? defaultTarget(r.delivery)].name)}</span></div>`)}
+      ${stage('delivery', '1. Weapon', sock(`delivery:${r.delivery}`, DELIVERIES[r.delivery].name))}
+      ${stage('element', '2. Element', sock(`element:${r.element}`, ELEMENTS[r.element].name) + (r.element2 ? `<div class="fg-graft" data-tip="part:element:${r.element2}">+${icon('e-' + r.element2)}</div>` : ''))}
+      ${stage('mod', `3. Modifiers, ${r.mods.length} of ${slots}`, `<div class="slots">${modSlots}</div>`)}
+      ${stage('trigger', '4. Bonus spell', r.when === 'none' ? sock('when:none', 'None yet') : sock(`when:${r.when}`, TRIGGER_WHEN[r.when].name) + sock(`what:${r.what}`, TRIGGER_WHAT[r.what].name))}
+      ${stage('target', '5. Aim', `<div class="fg-sock" title="${esc(TARGET_MODES[aim].blurb)}"><span class="art f-golem tm">${TARGET_MODES[aim].icon}</span><span>${esc(TARGET_MODES[aim].name)}</span></div>`)}
     </div>`;
 
-    // ---- palette for the open stage: icon, big name, a 2-3 word tag; the full sentence is in the tooltip
+    // ---- the parts you own for the open step; what is still locked folds into one row of dark shapes
+    const has = (cat: PartCat, id: string) => un.has(partKey(cat, id));
     const card = (cat: PartCat, id: string, sel: boolean, extra = '') => {
-      const key = partKey(cat, id);
-      const p = partInfo(key)!;
-      const locked = !un.has(key);
+      const p = partInfo(partKey(cat, id))!, air = partAir(cat, id, r);
       const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
-      return `<div class="fg-card r${p.rarity} ${sel ? 'sel' : ''} ${locked ? 'locked' : ''} ${dead ? 'dead' : ''}" data-act="${locked ? '' : 'pick'}" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${locked ? '' : `${cat}:${id}`}">
-        <span class="g">${partIcon(key)}</span><span class="t"><b>${esc(p.name)}</b><small class="two">${dead ? `${icon('warning')} No effect here` : `<span>${esc(partTag(cat, id, r.delivery))}</span>${airBadge(partAir(cat, id, r))}`}</small></span><span class="c">${locked ? icon('lock') : p.cost ? '<i class="coin"></i>' + p.cost : ''}</span>${extra}</div>`;
+      return `<div class="fg-card ${sel ? 'sel' : ''} ${dead ? 'dead' : ''}" data-act="pick" data-arg="${cat}:${id}" data-tip="part:${cat}:${id}" data-prev="${cat}:${id}">
+        ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : `${esc(partTag(cat, id, r.delivery))}${air && air.level !== 'yes' ? airBadge(air) : ''}`}</small></span>${p.cost ? `<span class="c"><i class="coin"></i>${p.cost}</span>` : ''}${extra}</div>`;
     };
-    const tabs = (['delivery', 'element', 'mod', 'trigger', 'target'] as ForgeTab[]).map((t) =>
-      `<button class="fg-tab ${t === tab ? 'on' : ''}" data-act="forge-tab" data-arg="${t}">${{ delivery: 'Delivery', element: 'Element', mod: 'Modifiers', trigger: 'Trigger', target: 'Target' }[t]}</button>`).join('');
+    const find = (cat: PartCat, ids: readonly string[]) => {
+      const no = ids.filter((id) => !has(cat, id));
+      return no.length ? `<div class="fg-find"><b>${icon('lock')} ${no.length} to find</b>${no.map((id) => `<span data-tip="part:${cat}:${id}">${cat === 'delivery' ? towerPic({ delivery: id, element: el }) : partIcon(partKey(cat, id))}</span>`).join('')}</div>` : '';
+    };
+    const own = <T extends string>(cat: PartCat, ids: readonly T[]) => ids.filter((id) => has(cat, id));
     let cards = '';
-    if (tab === 'delivery') cards = `<div class="fg-cards c2">${ALL_DELIVERIES.map((d) => card('delivery', d, r.delivery === d)).join('')}</div>`;
-    if (tab === 'element') cards = `<div class="fg-cards c2">${ALL_ELEMENTS.map((e) => card('element', e, r.element === e)).join('')}</div>`;
-    if (tab === 'mod') cards = `<div class="fg-cards c3 all">${ALL_MODS.map((m) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '')).join('')}</div>`;
-    if (tab === 'trigger') cards = `<div class="fg-sub">When…</div><div class="fg-cards c3">${ALL_WHEN.map((w) => card('when', w, r.when === w)).join('')}</div>
-      <div class="fg-sub">…cast this for free</div><div class="fg-cards c3">${ALL_WHAT.map((w) => card('what', w, r.what === w && r.when !== 'none')).join('')}</div>`;
-    if (tab === 'target') {
-      const cur = r.target ?? defaultTarget(r.delivery);
-      cards = `<div class="fg-cards c2 all">${ALL_TARGETS.map((m) => `<div class="fg-card r0 ${cur === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"><span class="g tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)} ${airBadge(partAir('target', m))}</b><small>${esc(TARGET_MODES[m].blurb)}</small></span></div>`).join('')}</div>`;
+    if (tab === 'delivery') cards = `<div class="fg-cards c3 big">${own('delivery', ALL_DELIVERIES).map((d) => card('delivery', d, r.delivery === d)).join('')}</div>${find('delivery', ALL_DELIVERIES)}`;
+    if (tab === 'element') cards = `<div class="fg-cards c2 big">${own('element', ALL_ELEMENTS).map((e) => card('element', e, r.element === e)).join('')}</div>${find('element', ALL_ELEMENTS)}`;
+    if (tab === 'mod') {
+      const mine = own('mod', ALL_MODS), group = (m: ModId) => card('mod', m, modCount(m) > 0, modCount(m) > 1 ? `<span class="n">×${modCount(m)}</span>` : '');
+      cards = (mine.length > 12 ? `<div class="fg-cards c3 dense">${JOBS.map(([j]) => mine.filter((m) => MOD_JOB[m] === j).map(group).join('')).join('')}</div>` // sorted by job, told apart by colour
+        : JOBS.map(([j, name]) => { const ms = mine.filter((m) => MOD_JOB[m] === j); return ms.length ? `<div class="fg-sub">${name}</div><div class="fg-cards c3">${ms.map(group).join('')}</div>` : ''; }).join('')) + find('mod', ALL_MODS);
     }
+    if (tab === 'trigger') cards = `<div class="fg-sub">When this happens…</div><div class="fg-cards c3">${own('when', ALL_WHEN).map((w) => card('when', w, r.when === w)).join('')}</div>
+      <div class="fg-sub">…cast this for free</div><div class="fg-cards c3">${own('what', ALL_WHAT).map((w) => card('what', w, r.what === w && r.when !== 'none')).join('')}</div>${find('what', ALL_WHAT)}${find('when', ALL_WHEN)}`;
+    if (tab === 'target') cards = `<div class="fg-cards c2">${ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}"><span class="art f-golem tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${esc(TARGET_MODES[m].blurb.replace(/^The /, '').replace(/^./, (c) => c.toUpperCase()).split(/[:(]/)[0])}${air && air.level !== 'yes' ? airBadge(air) : ''}</small></span></div>`; }).join('')}</div>`;
     const out = this.forgeOutHTML(r, f.preview ?? null, compile); // sets forgeBadge
-    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: `Up to ${slots}. Order matters after Fracture.`, trigger: 'A free bonus spell.', target: 'Who it shoots first. Free; change it later on the tower panel.' }[tab];
+    const hint = { delivery: 'How the tower attacks.', element: 'What every hit does to a foe.', mod: 'Hover to preview, click to add. After Fracture, the order matters.', trigger: 'A free spell, cast by the shots.', target: 'Who it shoots first. Free, and you can change it later.' }[tab];
 
-    return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)">${icon('close')}</button>
+    return `<div class="panel"><button class="btn small close" data-act="forge-close" title="Close (F)" aria-label="Close">${icon('close')}</button>
       <div class="fg-head"><h1>${icon('forge')} The Arcane Forge</h1><span class="fg-target">${tgt}</span></div>
       ${pipe}
-      <div class="fg-body">
-        <div class="fg-pick"><div class="fg-tabs">${tabs}<span class="fg-hint">${this.forgeBadge || hint}</span></div>${cards}</div>
-        <div class="fg-out">${out}</div>
-      </div>
+      <div class="fg-body"><div class="fg-pick"><div class="fg-hint">${this.forgeBadge || hint}</div>${cards}</div><div class="fg-out">${out}</div></div>
       <div class="btnrow forge-actions">
-        <span class="fg-help">Click a part to add it · click a slot to remove it · <b>‹</b> moves a modifier earlier</span>
+        <span class="fg-help">Click a slot above to take a modifier out.</span>
         <button class="btn" data-act="forge-random">${icon('dice')} Randomize</button>
-        <button class="btn" data-act="forge-clear">Clear mods</button>
-        <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge (<i class="coin"></i>${reforgeCost})` : `Save blueprint (build <i class="coin"></i>${cost})`}</button>
+        <button class="btn" data-act="forge-clear">Clear modifiers</button>
+        <button class="btn primary" data-act="forge-save">${f.target.kind === 'tower' ? `Reforge <i class="coin"></i>${reforgeCost}` : `Save, <i class="coin"></i>${cost} to build`}</button>
       </div>
     </div>`;
   }
@@ -712,9 +720,10 @@ export class UI {
     const flow = ex.flow.map((s, i) => `${i ? `<b class="fg-to">${s.kind === 'bonus' && ex.flow[i - 1].kind !== 'bonus' ? '⟶' : '›'}</b>` : ''}<span class="fg-step ${s.kind}" ${s.kw ? `data-tip="kw:${s.kw}"` : ''}>${icon(s.icon)}${esc(s.label)}</span>`).join('');
     const prevName = previewKey ? (() => { const [c, id] = previewKey.split(':'); return c === 'unmod' ? `Remove ${MODS[r.mods[Number(id)]].name}` : `${c === 'mod' ? 'Add' : 'Swap to'} ${partInfo(previewKey)?.name ?? id}`; })() : '';
     this.forgeBadge = pr ? `<span class="fg-prev">Previewing: ${esc(prevName)} ›</span>` : full ? '<span class="fg-prev full">Slots full: click a slot to free one</span>' : '';
-    return `<div class="fg-title">${evo ? `<span class="fg-evo" data-tip="evo:${evo.id}">${icon('evolution')}<b class="evo">${esc(evo.name)}</b><small>+25%</small></span>` : `${icon('d-' + show.delivery)}<b>${esc(DELIVERIES[show.delivery].name)}</b>`}<span class="fg-el" style="color:${ELC[show.element]}">${icon('e-' + show.element)}${esc(show.element)}${show.element2 ? ` + ${esc(show.element2)}` : ''}</span>
-        <span class="fg-status">${(next ?? now).statuses.map(kw).join('')}</span></div>
-      <div class="fg-sentence">${esc(ex.sentence)}</div>
+    return `<div class="fg-show"><span class="art f-${show.element}">${towerPic(show)}</span><div>
+        <div class="fg-title">${evo ? `<span data-tip="evo:${evo.id}"><b class="evo">${esc(evo.name)}</b> <small>+25%</small></span>` : esc(DELIVERIES[show.delivery].name)}</div>
+        <div class="fg-tags"><span style="color:${ELC[show.element]}">${icon('e-' + show.element)} ${ELEMENTS[show.element].name}${show.element2 ? ` + ${ELEMENTS[show.element2].name}` : ''}</span>${(next ?? now).statuses.map(kw).join('')}</div>
+        <div class="fg-sentence">${esc(ex.sentence)}</div></div></div>
       ${recipeAirLine(show, compile, (k) => this.game.run.unlocked.has(k))}
       <div class="fg-flow">${flow}</div>
       <div class="fg-stats">
@@ -756,6 +765,7 @@ export class UI {
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
       case 'wipe': if (confirm('Erase all Cataclysm Foundry progress?')) { localStorage.clear(); location.reload(); } break;
       case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
+      case 'wavetab': this.waveOpen = !this.waveOpen; break;
       case 'keys': this.keysOpen = !this.keysOpen; metaState.chronicle = false; break;
       case 'pause': g.paused = !g.paused; break;
       case 'speed': g.speed = Number(arg); g.paused = false; break;

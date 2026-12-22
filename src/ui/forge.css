@@ -1,0 +1,93 @@
+/* The Arcane Forge. Top: the five steps a shot goes through, which are also the tabs. Left: the parts you own for the
+   open step, then the ones still to find. Right: the tower itself and what it does. */
+#forge .panel { width: 1210px; padding: 0 6px; overflow: hidden; }
+.fg-head { display: flex; align-items: baseline; justify-content: center; gap: 14px; }
+#forge .fg-head h1 { font-size: 24px; padding: 0; margin: 0; background: none; }
+.fg-target { color: var(--txt2); font-size: 16px; }
+
+.fg-pipe { display: grid; grid-template-columns: 1fr 1fr 1.25fr 1.35fr 0.95fr; gap: 14px; margin: 6px 0 10px; }
+.fg-stage { position: relative; padding: 5px 8px 7px; background: var(--ink); border-radius: 5px; box-shadow: inset 0 0 0 1px #7e95aa99, inset 0 2px 8px #000; cursor: var(--cursor-act); }
+.fg-stage:hover { box-shadow: inset 0 0 0 1px var(--txt), inset 0 2px 8px #000; }
+.fg-stage + .fg-stage::before { content: ''; position: absolute; left: -12px; top: 50%; margin-top: -8px; border: 8px solid transparent; border-left-color: var(--gold); border-right: 0; } /* the order a shot resolves in */
+.fg-stage.on { background: linear-gradient(#54431a, #2b230f); box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 10px #ffd45a55; }
+.fg-stage.on::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -10px; border: 10px solid transparent; border-top-color: var(--gold-hi); border-bottom: 0; }
+.fg-lbl { font-size: 15px; font-weight: 700; color: var(--txt2); white-space: nowrap; margin-bottom: 3px; }
+.fg-stage.on .fg-lbl { color: var(--gold-hi); }
+.fg-sockets { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fg-sock { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.05; color: var(--txt); }
+.fg-graft { display: inline-flex; align-items: center; color: var(--txt); font-weight: 700; } .fg-graft .gi { width: 26px; height: 26px; }
+
+/* a part's picture on its field */
+.art { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; overflow: hidden; border-radius: 5px; background: radial-gradient(circle at 50% 36%, var(--f, #46586b), var(--f2, #1a2632) 80%); box-shadow: inset 0 0 0 1px #ffffff40, 0 0 0 1px #05080d; }
+.art .gi { width: 36px; height: 36px; } .art .tw { width: 44px; height: 44px; align-self: end; }
+.f-job-reach { --f: #2f78c4; --f2: #12335f; } .f-job-path { --f: #1c8f86; --f2: #0a423f; } .f-job-area { --f: #c4611c; --f2: #5a2406; } .f-job-power { --f: #b03a55; --f2: #4f1024; } .f-when { --f: #6b6f2a; --f2: #2d3010; }
+.slots { display: flex; gap: 5px; align-items: center; }
+.slot { position: relative; width: 46px; height: 46px; border-radius: 5px; background: #0e1722; box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 6px #000; display: grid; place-items: center; }
+.slot:empty::before { content: '+'; font-size: 24px; color: var(--edge); }
+.slot.full:hover { box-shadow: 0 0 0 2px var(--bad); }
+.slot.payload .art { box-shadow: inset 0 0 0 2px var(--warn); }
+.slot.dead .art { filter: grayscale(0.8) brightness(0.7); } .slot.over .art { box-shadow: inset 0 0 0 3px var(--bad); }
+.slot .mv { position: absolute; left: -7px; bottom: -7px; z-index: 2; width: 20px; height: 20px; font: 800 17px/17px 'Alegreya Sans'; text-align: center; color: #fff; background: #2c4054; border: 1px solid var(--edge); border-radius: 4px; }
+.slot .mv:hover { background: #46617b; }
+.slot .x { position: absolute; right: -5px; top: -5px; } .slot .x .gi { width: 19px; height: 19px; }
+.slot-div { color: var(--warn); font-size: 18px; width: 12px; text-align: center; }
+
+.fg-body { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 14px; height: 418px; }
+.fg-pick { min-width: 0; overflow-y: auto; padding: 2px 6px 2px 2px; scrollbar-width: thin; scrollbar-color: #7189a0 #0a1119; }
+.fg-hint { font-size: 16px; color: var(--txt2); min-height: 24px; margin-bottom: 4px; }
+.fg-sub { font-size: 15px; font-weight: 700; color: var(--gold-hi); margin: 4px 0 3px; }
+.fg-cards { display: grid; gap: 6px; } .fg-cards.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fg-cards.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fg-card { position: relative; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 2px 6px 2px 4px; color: var(--txt); background: #1a2735; border-radius: 6px; box-shadow: inset 0 0 0 1px #7e95aa99; cursor: var(--cursor-act); }
+.fg-card:hover { background: #2a3d50; box-shadow: inset 0 0 0 1px #fff; }
+.fg-card.sel { background: #4a3c18; box-shadow: inset 0 0 0 2px var(--gold-hi); }
+.fg-card.dead .art { filter: grayscale(0.9) brightness(0.7); }
+.fg-card .t { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.12; }
+.fg-card .t b { font-size: 17px; font-weight: 800; padding-right: 34px; }
+.fg-card .t small { font-size: 15px; color: #d3dbe3; } .fg-card.dead .t small { color: var(--bad); }
+.fg-card .t small .gi { width: 15px; height: 15px; } .fg-card .t small .air { margin-left: 6px; font-size: 14px; }
+.fg-card .c { position: absolute; right: 7px; top: 5px; color: var(--goldel); font-weight: 800; font-size: 15px; }
+.fg-card .n { position: absolute; left: 34px; bottom: 1px; padding: 0 3px; border-radius: 3px; background: var(--ink); font-weight: 800; color: #fff; font-size: 14px; }
+.fg-cards.big .fg-card { min-height: 84px; } .fg-cards.big .art { width: 74px; height: 74px; } .fg-cards.big .art .tw { width: 72px; height: 72px; } .fg-cards.big .art .gi { width: 56px; height: 56px; }
+.fg-cards.dense { gap: 3px 4px; } .fg-cards.dense .fg-card { min-height: 38px; padding: 1px 5px; } .fg-cards.dense .art { width: 36px; height: 36px; } .fg-cards.dense .art .gi { width: 30px; height: 30px; }
+.fg-cards.dense .t b { font-size: 16px; padding-right: 28px; } .fg-cards.dense .t { line-height: 1; } .fg-cards.dense .c { top: 3px; right: 5px; font-size: 14px; }
+.tm { font-size: 26px; color: #fff; text-shadow: 0 1px 2px #000; }
+/* parts still to find: dark shapes, named on hover */
+.fg-find { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; padding: 5px 7px; background: var(--ink); border-radius: 6px; }
+.fg-find b { font-size: 15px; color: var(--txt); margin-right: 4px; display: inline-flex; align-items: center; gap: 5px; } .fg-find b .gi { width: 18px; height: 18px; }
+.fg-find > span { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 4px; background: #223140; }
+.fg-find > span > .gi { width: 25px; height: 25px; filter: grayscale(1) brightness(0.62); } .fg-find > span .tw { width: 28px; height: 28px; filter: grayscale(1) brightness(0.5); }
+.fg-find > span:hover .gi, .fg-find > span:hover .tw { filter: none; }
+
+/* the tower and what it does */
+.fg-out { min-width: 0; overflow: hidden; padding: 10px 12px; background: var(--slab); border-radius: 6px; box-shadow: inset 0 0 0 1px #7e95aa99; display: flex; flex-direction: column; gap: 7px; }
+.fg-show { display: grid; grid-template-columns: 158px minmax(0, 1fr); gap: 12px; }
+.fg-show > .art { width: 158px; height: 158px; border-radius: 7px; } .fg-show > .art .tw, .tp-head .tw { background-image: url("/assets/ui/towers@2x.webp"); }
+.fg-show > .art .tw { width: 150px; height: 150px; }
+.fg-title { font-family: 'Cinzel'; font-weight: 700; font-size: 20px; line-height: 1.1; color: var(--gold-hi); }
+.fg-title .evo { color: #ffc48a; } .fg-title small { font: 800 15px 'Alegreya Sans'; color: var(--fel); white-space: nowrap; }
+.fg-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin: 3px 0; font-size: 16px; font-weight: 700; } .fg-tags .gi { width: 20px; height: 20px; }
+.fg-sentence { font-size: 17px; line-height: 1.22; color: var(--txt); }
+.kw { font-size: 15px; font-weight: 700; color: #fff; padding: 0 6px; border: 1px solid var(--edge); border-radius: 4px; background: #2c4054; cursor: help; }
+.fg-prev { font-weight: 800; color: #06222c; background: var(--rune); padding: 1px 8px; border-radius: 4px; } .fg-prev.full { background: var(--bad); color: #2a0602; }
+.fg-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 3px; }
+.fg-step { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; color: var(--txt); padding: 2px 7px 2px 4px; white-space: nowrap; background: #2c4054; border-radius: 4px; }
+.fg-step .gi { width: 20px; height: 20px; } .fg-step.bonus { background: #6a3410; } .fg-step.hit { background: #46556a; }
+.fg-to { color: var(--gold); font-size: 17px; }
+.fg-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.fg-stat { display: flex; flex-direction: column; line-height: 1.1; padding: 4px 7px; background: var(--ink); border-radius: 4px; }
+.fg-stat span { font-size: 14px; color: var(--txt2); } .fg-stat b { font-size: 20px; font-weight: 800; color: var(--txt); white-space: nowrap; }
+.fg-stat:first-child b { color: var(--gold-hi); }
+.fg-stat em { font-style: normal; font-size: 14px; margin-left: 4px; }
+.fg-stat.up b, .fg-stat.up em { color: var(--fel); } .fg-stat.down b, .fg-stat.down em { color: var(--bad); }
+.fg-calls { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow: hidden; }
+.fg-call { display: flex; align-items: flex-start; gap: 6px; font-size: 16px; line-height: 1.2; color: #d3dbe3; } .fg-call .gi { width: 20px; height: 20px; }
+.fg-call b { color: var(--txt); } .fg-call.combo b { color: var(--rune); } .fg-call.mult b { color: var(--gold-hi); } .fg-call.warn b { color: var(--bad); }
+.fg-more { font-size: 15px; color: var(--txt2); }
+#forge .forge-actions { justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.fg-help { margin-right: auto; color: var(--txt2); font-size: 16px; } .fg-help b { color: var(--txt); }
+
+/* tooltips for parts */
+.tt-line { font-size: 17px; color: var(--txt); line-height: 1.3; }
+.tt-warn { color: var(--bad); margin-top: 4px; } .tt-warn .gi { width: 16px; height: 16px; }
+.tt-pay { color: var(--warn); margin-top: 4px; }
+.tt-kw { font-size: 15px; color: var(--txt2); margin-top: 4px; line-height: 1.25; } .tt-kw b { color: var(--gold-hi); }
