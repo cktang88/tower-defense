@@ -300,7 +300,7 @@ test('militia hold the road, kill foes, fall and respawn', () => {
 test('every delivery has its own signature path at each tier', async () => {
   const { specsForTier, SIGNATURE_SPECS } = await import('../src/sim/specs');
   const { compileRecipe } = await import('../src/sim/recipe');
-  for (const d of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor'] as const) {
+  for (const d of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'boulder'] as const) {
     for (const tier of [0, 1, 2]) {
       const opts = specsForTier(tier, d);
       assert.equal(opts.length, 3, `${d} tier ${tier}`);

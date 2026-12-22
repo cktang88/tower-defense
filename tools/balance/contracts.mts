@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
 import { AFFIX, ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../../src/sim/enemies';
-import { BOULDER_ON, SPRING_ON, ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENT_INDEX, MODS, type DeliveryId, type ElementId, type ModId, type Recipe } from '../../src/sim/components';
+import { SPRING_ON, ALL_DELIVERIES, ALL_MODS, DELIVERIES, ELEMENT_INDEX, MODS, type DeliveryId, type ElementId, type ModId, type Recipe } from '../../src/sim/components';
 import { INERT } from '../../src/sim/inert';
 import { CONTRACTS, type Foe } from '../../tests/rune-contracts';
 import { CORE_CONTRACTS, ELEMENT_CONTRACTS, PATH_CONTRACTS, RELIC_CONTRACTS, type CardContract } from '../../tests/card-contracts';
@@ -173,7 +173,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     console.log('exit 0');
   } else if (mode === 'cards') { // every path, Keystone, Law and relic where its text says it helps
-    for (const kind of ['path', 'core', 'relic'] as const) for (const [id, k] of Object.entries(CARDS[kind])) if (k.gain !== 'none' && (k.d !== 'boulder' || BOULDER_ON) && (k.d !== 'spring' || SPRING_ON)) {
+    for (const kind of ['path', 'core', 'relic'] as const) for (const [id, k] of Object.entries(CARDS[kind])) if (k.gain !== 'none' && (k.d !== 'spring' || SPRING_ON)) {
       const v = k.against.map((f) => ({ f, g: cardGain(kind, id, f, 6, Number(a ?? 3)) }));
       console.log(kind.padEnd(6), id.padEnd(14), v.map(({ f, g }) => `${f} x${g.x.toFixed(2)}${k.gain === 'gold' ? ` gold x${g.gold.toFixed(2)}` : k.gain === 'hold' ? ` way ${g.way.toFixed(1)}m` : ''}`).join('  '));
     }

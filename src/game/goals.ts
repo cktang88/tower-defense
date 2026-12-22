@@ -12,7 +12,7 @@
 //     player opens one after a run, and the next comes after wave 3 of the next one.
 import type { Meta } from './run';
 import { EVOLUTIONS } from './run';
-import { BOULDER_ON, SPRING_ON } from '../sim/components';
+import { SPRING_ON } from '../sim/components';
 import { COMBO_IDS } from '../sim/combos';
 import type { MetaProg } from './meta';
 
@@ -150,7 +150,7 @@ export const LADDERS: Goal[] = [
   ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the militia`, 'all', 'icon:militia', 'forge', (d) => d.melee,
     [100, 300, 800, 2000, 4000], 'page:spear title:sergeant essence:40 banner:moss title:captain'),
   ladder('streak', 'Not One Step', (n) => `Clear ${n} waves in a row without losing a life`, 'run', 'icon:heart', 'frost', (d) => d.streak,
-    [5, 9, 13, 17, 21], `${BOULDER_ON ? 'part:delivery:boulder' : 'essence:20'} page:unbroken essence:40 title:untouched banner:dawn`),
+    [5, 9, 13, 17, 21], `part:delivery:boulder page:unbroken essence:40 title:untouched banner:dawn`),
   ladder('keystones', 'Stonebearer', (n) => `Take ${n} Keystones`, 'all', 'icon:core', 'rift', (d) => d.keystones,
     [5, 12, 25, 50, 100], 'page:sockets essence:30 essence:40 title:collector finish:runesteel'),
   ladder('masters', 'Many Hands', (n) => `Hold the first act as ${n} different Masters`, 'all', 'icon:swords', 'forge', (d) => d.masters.length,

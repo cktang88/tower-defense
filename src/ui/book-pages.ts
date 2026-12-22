@@ -14,7 +14,7 @@ import { GOALS, PAGES as SHORT_TALES } from '../game/goals';
 import { LORE, bestiaryRank, homelandOf } from '../game/lore';
 import type { StepId } from '../game/stages';
 import { AFFIX } from '../sim/enemies';
-import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, BOULDER_ON, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, RUNES, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
+import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, RUNES, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
@@ -363,7 +363,7 @@ function build(): Page[] {
   // the obvious words for a thing, each on one page only: whoever types one of them gets that page first
   const firsts: Record<string, string> = {
     'part:delivery:bolt': 'gatling|minigun|machine gun|rapid fire|gun', 'part:delivery:cannon': 'mortar|cannon|artillery|bomb|bombs|splash tower', 'part:delivery:beam': 'lens|laser|beam|ray', 'part:delivery:arc': 'tesla|coil|zap|chain tower',
-    'part:delivery:nova': 'pulse|obelisk|pillar|ring tower', 'part:delivery:mine': 'mines|mine|trap|traps|land mine', 'part:delivery:summon': 'kiln|pet|pets|golem|summoner', 'part:delivery:meteor': `anchor|meteor tower|sky|meteors${BOULDER_ON ? '' : '|boulder|boulders|rock|rocks|rolling stone'}`,
+    'part:delivery:nova': 'pulse|obelisk|pillar|ring tower', 'part:delivery:mine': 'mines|mine|trap|traps|land mine', 'part:delivery:summon': 'kiln|pet|pets|golem|summoner', 'part:delivery:meteor': 'anchor|meteor tower|sky|meteors',
     'part:delivery:harpoon': 'harpoon|boss tower|spear|crossbow|ballista', 'part:delivery:boulder': 'cradle|boulder|boulders|rock|rocks|rolling stone', 'part:delivery:spring': 'spring|springs|springboard|catapult|trap door|flip|plate|trampoline|launch pad',
     prism: 'mirror|crystal|glass', smelter: 'gold mine|bank|farm', militia: 'soldiers|army|troops|men', palisade: 'wall|walls|block|fence|barricades',
     'el:frost': 'frost|ice|cold', 'el:fire': 'fire', 'el:lightning': 'electric|electricity', 'el:gravity': 'pull', 'el:poison': 'poison', 'el:gold': 'midas',

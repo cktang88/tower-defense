@@ -144,11 +144,9 @@ export const TRIGGER_WHAT: Record<TriggerWhat, Part> = {
   shards:      { id: 'shards',      name: 'Shard Ring',  icon: '✶', cost: 30, rarity: 0, blurb: '8 shards burst outwards in a ring.' },
 };
 
-/** Boulder Cradle on trial: in the game only with ?boulder=1, in tools and tests with BOULDER=1 */
-export const BOULDER_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BOULDER === '1' || (typeof location !== 'undefined' && /[?&]boulder=1/.test(location.search ?? ''));
 /** the Spring Plate can be left out: ?spring=0, in tools and tests SPRING=0 */
 export const SPRING_ON = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SPRING !== '0' && !(typeof location !== 'undefined' && /[?&]spring=0/.test(location.search ?? ''));
-export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => (BOULDER_ON || d !== 'boulder') && (SPRING_ON || d !== 'spring'));
+export const ALL_DELIVERIES = (Object.keys(DELIVERIES) as DeliveryId[]).filter((d) => SPRING_ON || d !== 'spring');
 export const ALL_ELEMENTS = Object.keys(ELEMENTS) as ElementId[];
 export const ALL_MODS = Object.keys(MODS) as ModId[];
 export const ALL_WHEN = Object.keys(TRIGGER_WHEN) as TriggerWhen[];

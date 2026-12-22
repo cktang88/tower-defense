@@ -7,7 +7,6 @@ import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, RUNES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
-import { BOULDER_ON } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
@@ -516,7 +515,7 @@ export class World implements HordeView {
       if (!this.eAlive[i]) {
         if (this.eDying[i] > 0) {
           this.eDying[i] -= dt;
-          if ((BOULDER_ON || this.eTurn[i] !== 0) && this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
+          if (this.eAir[i]) { this.corpseFalls(i, dt); if (this.eAir[i]) { if (this.eDying[i] <= 0) this.eDying[i] = 0; continue; } }
           if (this.eDying[i] < 0.9) this.eY[i] -= dt * 0.6; // sink over the last 0.9 s only, so heavies topple first
           if (this.eDying[i] <= 0) { this.eDying[i] = 0; }
         }

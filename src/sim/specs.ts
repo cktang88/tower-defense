@@ -2,7 +2,7 @@
 // (Bloons-style crosspaths): two generic paths that combine with any recipe, plus one signature
 // path per delivery type.
 import { VOLLEY, type TowerStats } from './recipe';
-import { BOULDER_ON, RUNES, SPRING_ON, type DeliveryId } from './components';
+import { RUNES, SPRING_ON, type DeliveryId } from './components';
 
 export interface Spec {
   id: string;
@@ -85,7 +85,7 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('prism', 1, 'afterimage', 'Afterimage', '◌', 'Charges while it has no target: up to 20 of the next shots leave with a copy.', () => {}),
   SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for modifiers earlier Prisms gave the shot (+30% each).', () => {}),
   SIG('prism', 2, 'whitelight', 'White Light', '☀', 'Every shot through it deals +50% damage.', () => {}),
-].filter((s) => (BOULDER_ON || s.delivery !== 'boulder') && (SPRING_ON || s.delivery !== 'spring'));
+].filter((s) => SPRING_ON || s.delivery !== 'spring');
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
 /** the generic paths plus this delivery's signature path */
 export const specsForTier = (tier: number, delivery?: DeliveryId) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];

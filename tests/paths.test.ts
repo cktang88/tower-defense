@@ -23,7 +23,7 @@ test('Cataclysm Engine calls its meteor, at the same strength, from every weapon
   for (const d of ALL_DELIVERIES) for (const prism of [false, true]) {
     if (d === 'prism' || (prism && !['bolt', 'cannon', 'beam', 'arc'].includes(d))) continue;
     const seen = new Set<object>(); let best = 0;
-    const t = range(d, ['sharpshooter', 'tempest', 'cataclysm'], prism, d === 'meteor' || d === 'summon' ? 45 : d === 'spring' ? 100 : d === 'harpoon' ? 60 : d === 'cannon' ? 45 : 20, (w) => { for (const m of (w as any).pending) if (m.gen === 1 && !seen.has(m)) { seen.add(m); best = Math.max(best, m.damage); } });
+    const t = range(d, ['sharpshooter', 'tempest', 'cataclysm'], prism, d === 'meteor' || d === 'summon' ? 45 : d === 'boulder' ? 160 : d === 'spring' ? 100 : d === 'harpoon' ? 60 : d === 'cannon' ? 45 : 20, (w) => { for (const m of (w as any).pending) if (m.gen === 1 && !seen.has(m)) { seen.add(m); best = Math.max(best, m.damage); } });
     const name = d + (prism ? ' through a Prism' : '');
     assert.ok(seen.size > 0, `${name} never calls one`);
     if (d !== 'beam') assert.ok(Math.abs(best / t.stats.damage - CATACLYSM_HIT) < 1e-6, `${name}: ×${best / t.stats.damage}`); // a beam's hit grows as it burns
