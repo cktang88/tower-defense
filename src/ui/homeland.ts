@@ -1,5 +1,6 @@
 // "Go to his village": a full-screen visit to a monster's homeland. Three painted layers of a baked 3D set
 // (tools/homelands) slide against each other with the pointer, embers or snow drift through, and its people wait below.
+import { foePic } from './art';
 import { ASSET_ROOT } from './assets';
 import './homeland.css';
 import type { Game } from '../game/game';
@@ -89,7 +90,7 @@ function folk(id: HomelandId, game: Game) {
   const p = prog(game.meta);
   el!.querySelector('.hl-folk')!.innerHTML = HOMELANDS[id].kinds.map((k) => {
     const t = ENEMY_TYPES.findIndex((d) => d.kind === k), n = (p.bestiary[t] ?? 0) + (game.world?.killsByType?.[t] ?? 0);
-    return `<button class="hl-kind ${who === k ? 'on' : ''}" data-hl="meet:${k}">${icon(KIND_ICON[k])}<b>${esc(ENEMY_TYPES[t].name)}</b><small>${esc(who === k ? LORE[k].line : LORE[k].title)}</small><em>${n.toLocaleString()} slain</em></button>`;
+    return `<button class="hl-kind ${who === k ? 'on' : ''}" data-hl="meet:${k}">${foePic(k)}<b>${esc(ENEMY_TYPES[t].name)}</b><small>${esc(who === k ? LORE[k].line : LORE[k].title)}</small><em>${n.toLocaleString()} slain</em></button>`;
   }).join('');
 }
 

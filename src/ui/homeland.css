@@ -25,7 +25,7 @@
 .hl-nav .tog { min-width: 48px; height: 44px; display: inline-grid; place-items: center; }
 .hl-nav .tog .gi { width: 28px; height: 28px; }
 .hl-name { position: absolute; left: 24px; bottom: 100px; right: 420px; pointer-events: none; }
-.hl-name small { font: 700 14px 'Cinzel', serif; letter-spacing: 0.14em; color: #efe0ba; text-shadow: 0 1px 2px #000, 0 0 10px #000, 0 0 4px #000; }
+.hl-name small { font: 700 18px 'Alegreya Sans'; color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px #000, 0 0 4px #000; }
 .hl-name h1 { font: 400 60px/1.02 'Pirata One', 'Cinzel', serif; letter-spacing: 0.02em; color: var(--hc); text-shadow: 0 2px 0 #000, 0 3px 6px #000, 0 0 26px #000, 0 0 60px color-mix(in srgb, var(--hc) 45%, transparent); }
 .hl-page { position: absolute; right: 18px; top: 14px; width: 372px; max-height: calc(100cqh - 28px); display: flex; flex-direction: column; gap: 10px; padding: 0 2px; }
 .hl-text { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; font-size: 16px; line-height: 1.38; color: #e2d5b6; }
@@ -34,12 +34,12 @@
 .hl-motto { font-size: 18px !important; line-height: 1.25; color: #f0dca8 !important; padding-top: 10px; background: var(--divider) center top / 100% 7px no-repeat; margin: 0 !important; }
 .hl-page .btn { flex: none; }
 .hl-folk { position: absolute; left: 18px; right: 410px; bottom: 14px; display: flex; gap: 6px; align-items: flex-end; }
-.hl-kind { flex: 0 1 290px; display: grid; grid-template-columns: 38px 1fr auto; column-gap: 8px; align-items: center; padding: 1px 4px; text-align: left; color: var(--bone); background: none;
+.hl-kind { flex: 0 1 290px; display: grid; grid-template-columns: 56px 1fr auto; column-gap: 8px; align-items: center; padding: 1px 4px; text-align: left; color: var(--bone); background: none;
   border: 14px solid transparent; border-image: var(--frame-tip) var(--frame-tip-slice) fill / 14px stretch; }
 .hl-kind:hover, .hl-kind.on { filter: brightness(1.25) drop-shadow(0 0 7px var(--hc)); }
-.hl-kind .gi { width: 36px; height: 36px; grid-row: 1 / 3; }
+.hl-kind .fp { width: 56px; height: 56px; grid-row: 1 / 3; }
 .hl-kind b { font: 700 16px 'Cinzel', serif; color: var(--gold-hi); }
-.hl-kind small { grid-column: 2 / 4; font: italic 400 15px/1.15 'IM Fell English', serif; color: #cdbf9f; }
-.hl-kind em { grid-row: 1; grid-column: 3; font: 700 13px 'Cinzel', serif; color: #e8dcc0; white-space: nowrap; }
+.hl-kind small { grid-column: 2 / 4; font: 500 15px/1.2 'Alegreya Sans'; color: var(--txt); }
+.hl-kind em { grid-row: 1; grid-column: 3; font: 700 14px 'Alegreya Sans'; color: var(--txt2); white-space: nowrap; }
 @container (max-height: 760px) { .hl-text { font-size: 15px; } .hl-name h1 { font-size: 50px; } }
 @media (prefers-reduced-motion: reduce) { #homeland * { animation: none !important; } }
