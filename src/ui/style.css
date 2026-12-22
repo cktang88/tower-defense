@@ -407,10 +407,6 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 .el-strip { display: flex; height: 16px; }
 .an-meta { font-size: 14px; margin-top: 6px; text-align: center; font-family: 'IM Fell English SC', serif; }
 
-/* ---------------------------------------------------------------- loading screen (src/main.ts) */
-#loading { position: absolute; inset: 0; display: grid; place-items: center; background: #050405; font-family: 'Cinzel'; color: var(--gold-hi); font-size: 22px; letter-spacing: 0.2em; z-index: 100; }
-#loading .lbar { width: 320px; height: 14px; margin-top: 14px; border-style: solid; border-width: 3px; border-image: var(--trough) var(--trough-slice) fill / 3px stretch; }
-#loading .lbar div { height: 100%; background: var(--bar-heat) center / 100% 100%; width: 0; transition: width 0.3s; }
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 
 /* ---------------------------------------------------------------- small screens */

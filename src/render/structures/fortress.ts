@@ -355,6 +355,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // molten channels from the forges to the keep
     for (const sx of [-1, 1]) {
+      yield;
       for (let k = 0; k < 6; k++) b.add(box(0.28, 0.06, 0.9), T(sx * 5.3, 0.14, -5.0 + k * 0.95), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
       b.add(box(0.6, 0.06, 0.28), T(sx * 5.0, 0.14, 0.6), { c: 0x2a0a00, e: 2.2, ec: 0xff5a14 });
     }
@@ -420,6 +421,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // buttresses on the outer faces of the curtain
     for (let i = 0; i < 4; i++) {
+      yield;
       const a = i * Math.PI / 2;
       for (const off of [-5.6, -1.0, 4.0]) {
         if (i === 0) continue;
@@ -559,6 +561,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     const GZ = HALF;
     const GS = 3.6, GYS = 3.2; // arch span / springing height
     for (const sx of [-1, 1]) {
+      yield;
       const tx = sx * 3.9, tz = GZ + 0.6, tw = 1.75;
       b.push(T(tx, 0, tz));
       b.add(cyl(tw * 1.55, tw * 1.75, 1.4, 4), T(0, 0.7, 0, 0, Math.PI / 4), sP(2));
@@ -691,6 +694,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     // twin flights down to the road, leaving the centre lane open for the road's end
     const NST = 12, TREAD = 0.72, RISE = DROP / NST, FW = 2.3, FX = 4.15;
     for (const sx of [-1, 1]) {
+      yield;
       // upper landing linking the balcony to the flight
       b.add(chamferBox(FW + 0.4, -BOT, LZ1 - LZ0 + 0.2, 0.06), T(sx * FX, BOT / 2, (LZ0 + LZ1) / 2), sP(2));
       b.add(chamferBox(FW + 0.4, 0.2, LZ1 - LZ0 + 0.2, 0.04), T(sx * FX, 0.0, (LZ0 + LZ1) / 2), sP(1));
@@ -716,6 +720,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     const K = 4.2, KH = 15;
     b.add(chamferBox(K * 2 + 1.4, 1.2, K * 2 + 1.4, 0.12), T(0, 0.6, 0), sP(2, true));
     for (let i = 0; i < 4; i++) {
+      yield;
       const a = i * Math.PI / 2;
       stoneWall(b, T(Math.sin(a) * K, 1.0, Math.cos(a) * K, 0, a), { len: K * 2, h: KH - 1, thick: 1.0, courses: 20, stone: KA, stone2: KB, faces: 1 });
       b.push(T(Math.sin(a) * (K + 0.45), 0, Math.cos(a) * (K + 0.45), 0, a));
@@ -749,6 +754,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // flying buttresses on the flanks: free-standing piers with pinnacles, arched flyers to the keep wall
     for (const sx of [-1, 1]) for (const fz of [-2.4, 2.4]) {
+      yield;
       const px = sx * (K + 3.1);
       b.push(T(px, 0, fz));
       b.add(chamferBox(1.2, 1.0, 1.4, 0.08), T(0, 0.5, 0), sP(2, true));
@@ -771,6 +777,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // keep top: corbels, parapet, merlons
     for (let i = 0; i < 4; i++) {
+      yield;
       const a = i * Math.PI / 2;
       b.push(T(Math.sin(a) * (K + 0.45), KH, Math.cos(a) * (K + 0.45), 0, a));
       for (let k = 0; k < 10; k++) b.add(chamferBox(0.4, 0.75, 0.6, 0.05), T(-K + 0.4 + k * 0.85, -0.3, 0.1, -0.35), sP(2, true));
@@ -781,6 +788,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // corner turrets of the keep: corbelled octagonal bartizans with needle spires
     for (let i = 0; i < 4; i++) {
+      yield;
       const a = i * Math.PI / 2 + Math.PI / 4;
       const cx = Math.sin(a) * (K * 1.414 + 0.1), cz = Math.cos(a) * (K * 1.414 + 0.1);
       const front = cz > 0;
@@ -826,6 +834,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     yield;
     // ---------------- the forges: furnace houses with towering brick chimneys (back of the courtyard)
     for (const sx of [-1, 1]) {
+      yield;
       const fx = sx * 5.4, fz = -6.6;
       b.push(T(fx, 0.1, fz));
       stoneWall(b, T(0, 0, 0.9), { len: 3.6, h: 3.2, thick: 0.8, courses: 5, stone: KA, stone2: KB, faces: 1 });
@@ -884,6 +893,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       } else b.add(chamferBox(0.7, 0.7, 0.7, 0.05), T(px, 0.45, pz, 0, b.r()), woodP);
     }
     for (const sx of [-1, 1]) {
+      yield;
       b.push(T(sx * 6.6, 0.1, -3.2, 0, sx * 0.3));
       b.add(chamferBox(1.0, 0.55, 1.5, 0.05), T(0, 0.6, 0), woodDkP);
       for (const zz of [-0.5, 0.5]) for (const xs of [-1, 1]) b.add(cyl(0.22, 0.22, 0.08, 8), T(xs * 0.55, 0.25, zz, 0, 0, Math.PI / 2), ironP);
@@ -909,8 +919,8 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
   const mat = structureMaterial();
   const st = newState();
   st.phase = 0;
-  const mk = (g: GeoBuilder, visible = true) => {
-    const m = new THREE.Mesh(g.build(), mat);
+  const mk = function* (g: GeoBuilder, visible = true): Generator<void, THREE.Mesh> {
+    const m = new THREE.Mesh(yield* g.buildJob(), mat);
     m.userData.st = st;
     m.castShadow = shadows;
     m.receiveShadow = shadows;
@@ -919,11 +929,9 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     return m;
   };
   yield;
-  const statics = mk(B.s);
-  yield;
-  const intact1 = mk(B.i1), broken1 = mk(B.b1, false);
-  yield;
-  const intact2 = mk(B.i2), broken2 = mk(B.b2, false);
+  const statics = yield* mk(B.s);
+  const intact1 = yield* mk(B.i1), broken1 = yield* mk(B.b1, false);
+  const intact2 = yield* mk(B.i2), broken2 = yield* mk(B.b2, false);
   yield;
   /** Rebuild the masonry from kit tiles and swap the geometry of the five masonry meshes in place. */
   const rebuildWithKit = () => {

@@ -235,6 +235,14 @@ export class HordeRenderer {
 
   /** has the sculpted model of a type arrived? */
   hasKind(t: number): boolean { return this.skin[t].length > 0; }
+  /** a foe is on the field whose model nobody has loaded */
+  onMissing: ((t: number) => void) | null = null;
+  kindName(t: number): string { return ENEMY_TYPES[t].kind; }
+  private failures = new Map<number, number>();
+  /** its files could not be fetched, twice over: the stand-in stays */
+  gaveUp(t: number): boolean { return (this.failures.get(t) ?? 0) > 1; }
+  /** make room for `n` bodies of a type ahead of a wave (each level of detail may have to draw them all) */
+  reserve(t: number, n: number): void { for (const p of this.skin[t]) p.ensure(n - 1); }
   private kindJobs = new Set<number>();
   private manifest: Promise<AnimManifest> | null = null;
 
@@ -259,7 +267,7 @@ export class HordeRenderer {
       this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
       if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
     } catch (e) {
-      this.kindJobs.delete(t); this.manifest = null; // asked again before the next wave that needs it
+      this.kindJobs.delete(t); this.manifest = null; this.failures.set(t, (this.failures.get(t) ?? 0) + 1); // asked again before the next wave that needs it
       console.warn(`[horde] ${kind}: model unavailable, keeping the stand-in:`, e);
     }
   }
@@ -431,7 +439,7 @@ export class HordeRenderer {
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++;
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
-      } else body = this.bodyOf[t] ?? this.standIn(t);
+      } else { body = this.bodyOf[t] ?? this.standIn(t); this.onMissing?.(t); }
       const k = body.count;
       if (!body.ensure(k)) continue;
       body.count++;

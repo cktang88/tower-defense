@@ -846,6 +846,11 @@ export class Game {
     } catch { /* ignore */ }
   }
 
+  /** where the saved run is being fought, without loading it: the title screen shows that place */
+  savedWorld(): { seed: number; layout?: number; biome: BiomeId } | null {
+    try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); return s && Number.isFinite(s.seed) ? { seed: s.seed, layout: s.layout, biome: s.biome ?? 'barrows' } : null; } catch { return null; }
+  }
+
   hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } }
 
   loadSave(): boolean {

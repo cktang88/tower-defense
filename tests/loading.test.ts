@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { generateMap } from '../src/sim/map';
 import { buildEnvironment, environmentJob } from '../src/render/environment';
 import { surfaceLog } from '../src/render/environment/surfaces';
+import { planWave } from '../src/sim/waves';
 import { KIT_IDS, KIT_WORLD, KIT_BUILD } from '../src/render/structures/kit';
 
 const engine = () => ({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), quality: 'low', renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 } }) as never;
@@ -58,4 +59,24 @@ test('every kit piece the game names is in a loading set, and no set has a piece
   const named = KIT_IDS.filter((id) => id !== 'wall' && id !== 'castle' && src.includes(`'${id}'`)), sets = [...KIT_WORLD, ...KIT_BUILD];
   assert.deepEqual(named.filter((id) => !sets.includes(id)), []);
   assert.deepEqual(sets.filter((id) => !named.includes(id)), []);
+});
+
+// ---- download limits. Raise one only on purpose, and say why in docs/design/loading.md.
+const KB = (f: string): number => fs.statSync(`public/assets/${f}`).size / 1024;
+const LIMIT = { title: 2700, firstWave: 1800, pieces: 1400 };
+test(`the title screen fetches at most ${LIMIT.title} kB of models and ground (code has its own limit in vite.config.ts)`, () => {
+  const ground = ['Ground037', 'Ground067', 'PavingStones070', 'Rock023', 'Snow006'].flatMap((s) => [`textures/env/${s}_c.webp`, `textures/env/${s}_n.webp`]);
+  const kb = [...KIT_WORLD.map((id) => `models/structures/${id}.glb`), 'models/env/rocks.glb', 'textures/structures/detail.webp', ...ground].reduce((a, f) => a + KB(f), 0);
+  assert.ok(kb < LIMIT.title, `${kb.toFixed(0)} kB`);
+});
+test(`the pieces towers are built from: at most ${LIMIT.pieces} kB`, () => {
+  const kb = KIT_BUILD.reduce((a, id) => a + KB(`models/structures/${id}.glb`), 0);
+  assert.ok(kb < LIMIT.pieces, `${kb.toFixed(0)} kB`);
+});
+test(`the first wave's monsters: at most ${LIMIT.firstWave} kB on any map`, () => {
+  for (let seed = 2; seed < 12; seed++) {
+    const kinds = new Set(planWave(1, seed, 0, 3).groups.map((g) => g.kind));
+    const kb = [...kinds].reduce((a, k) => a + KB(`models/horde/${k}.glb`) + KB(`anim/${k}.bin`), 0);
+    assert.ok(kb < LIMIT.firstWave, `seed ${seed}: ${[...kinds].join()} ${kb.toFixed(0)} kB`);
+  }
 });

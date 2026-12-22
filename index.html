@@ -5,11 +5,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cataclysm Foundry</title>
     <meta name="claude:search" content="A 3D roguelike horde tower defense played in the browser. Craft magical towers from rune parts (delivery, element, modifiers, triggers), then hold a gothic fortress against hordes of goblins, orcs, wraiths and bosses that grow to thousands. Dark-fantasy look with spell effects, black holes, meteors and collapsing bridges." />
-    <link rel="stylesheet" href="/src/ui/style.css" />
+    <style>
+      /* The loading screen (src/load/screen.ts). Inline, so it is painted before any other file has arrived. Only transform and
+         opacity move: those keep running while the game builds on the main thread. --p is how far loading is, 0..1. */
+      html, body { margin: 0; background: #070506; }
+      #loading { --p: 0; position: fixed; inset: 0; z-index: 150; overflow: hidden; display: grid; place-content: center; justify-items: center; text-align: center;
+        background: #070506; color: #f2d27a; font-family: 'Cinzel', 'Trajan Pro', Georgia, serif; user-select: none; transition: opacity .42s ease; }
+      #loading.gone { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .42s ease, visibility 0s .42s; }
+      #loading .ld-art { position: absolute; inset: -4%; background: url('/assets/ui/homelands/anvilwrack.webp') center / cover; filter: blur(6px) brightness(.46) saturate(.9) hue-rotate(-14deg); animation: ld-drift 26s ease-in-out infinite alternate; }
+      #loading .ld-dark { position: absolute; inset: 0; background: radial-gradient(ellipse 62% 70% at 50% 48%, transparent 20%, #070506e6 92%); }
+      #loading .ld-orb { position: relative; width: 196px; height: 196px; }
+      #loading .ld-orb > * { position: absolute; }
+      #loading .ld-wheel { inset: 0; background: url('/assets/ui/orb-housing@2x.webp') center / 100% 100%; animation: ld-turn 24s linear infinite; }
+      #loading .ld-glass { inset: 13.7%; border-radius: 50%; overflow: hidden; background: #0a0607; }
+      /* molten metal rises in the glass */
+      #loading .ld-melt { position: absolute; inset: 0; transform: translateY(calc((1 - var(--p)) * 100%)); transition: transform .7s cubic-bezier(.25,.6,.35,1); }
+      #loading .ld-melt i { position: absolute; inset: -3% -30% -30%; background: url('/assets/ui/orb-liq-heart@2x.webp') 50% 45% / 215% auto no-repeat #a8300c; border-radius: 42% 45% 0 0 / 9% 7% 0 0; box-shadow: inset 0 3px 5px -1px #ffd27acc, inset 0 14px 22px -10px #ff9a3a; animation: ld-slosh 3.4s ease-in-out infinite alternate; }
+      #loading .ld-shine { inset: 13.7%; background: url('/assets/ui/orb-glass@2x.webp') center / 100% 100%; }
+      #loading .ld-glow { inset: -30%; background: radial-gradient(circle, #ff7a1e55, transparent 62%); animation: ld-breathe 2.6s ease-in-out infinite alternate; }
+      #loading .ld-label { position: relative; margin-top: 26px; font-size: 25px; font-weight: 700; letter-spacing: .06em; min-height: 1.3em; text-shadow: 0 2px 6px #000; }
+      #loading .ld-bar { position: relative; width: min(420px, 74vw); height: 18px; margin-top: 12px; border-style: solid; border-width: 5px; border-image: url('/assets/ui/trough@2x.webp') 31.25% 10.42% fill / 5px stretch; overflow: hidden; }
+      #loading .ld-bar i { display: block; height: 100%; background: url('/assets/ui/bar-heat@2x.webp') center / 100% 100% #d9641c; transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .7s cubic-bezier(.25,.6,.35,1); }
+      #loading.still .ld-bar i, #loading.still .ld-melt { transition: none; }
+      #loading .ld-detail, #loading .ld-note { position: relative; max-width: min(620px, 86vw); margin-top: 10px; min-height: 1.3em; font-size: 16px; letter-spacing: .02em; color: #d8c7a0; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; }
+      #loading .ld-note { margin-top: 4px; font-size: 15px; color: #ffb27a; }
+      #loading .ld-retry { position: relative; display: none; margin-top: 8px; padding: 10px 26px; font: 700 18px 'Cinzel', Georgia, serif; color: #f2d27a; background: #2a1a10; border: 2px solid #8a5a2b; cursor: pointer; }
+      #loading .ld-retry:hover, #loading .ld-retry:focus-visible { background: #4a2a14; border-color: #f2d27a; }
+      #loading.failed .ld-retry { display: block; }
+      #loading.failed .ld-bar { visibility: hidden; }
+      #loading .ld-spark { position: absolute; bottom: -3%; width: 5px; height: 5px; border-radius: 50%; background: #ffb050; box-shadow: 0 0 9px 2px #ff6a1e; opacity: 0; animation: ld-rise 6s linear infinite; }
+      @keyframes ld-turn { to { transform: rotate(1turn); } }
+      @keyframes ld-drift { from { transform: scale(1.02) translateX(-1%); } to { transform: scale(1.08) translateX(1%); } }
+      @keyframes ld-slosh { from { transform: translateX(-9%) rotate(-3deg); } to { transform: translateX(9%) rotate(3deg); } }
+      @keyframes ld-breathe { from { opacity: .45; } to { opacity: 1; } }
+      @keyframes ld-rise { 0% { transform: translate(0, 0) scale(1); opacity: 0; } 12% { opacity: .9; } 70% { opacity: .6; } 100% { transform: translate(34px, -92vh) scale(.3); opacity: 0; } }
+      @media (max-height: 560px) { #loading .ld-orb { width: 132px; height: 132px; } #loading .ld-label { margin-top: 14px; font-size: 21px; } }
+      @media (prefers-reduced-motion: reduce) { #loading .ld-wheel, #loading .ld-art, #loading .ld-spark { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="app"></div>
     <div id="ui"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="ld-art"></div><div class="ld-dark"></div>
+      <i class="ld-spark" style="left:18%"></i><i class="ld-spark" style="left:31%;animation-delay:-2.1s;animation-duration:7.5s"></i><i class="ld-spark" style="left:47%;animation-delay:-4.4s"></i><i class="ld-spark" style="left:63%;animation-delay:-1.2s;animation-duration:8s"></i><i class="ld-spark" style="left:76%;animation-delay:-3.3s;animation-duration:6.8s"></i><i class="ld-spark" style="left:88%;animation-delay:-5.2s"></i>
+      <div class="ld-orb"><div class="ld-glow"></div><div class="ld-glass"><div class="ld-melt"><i></i></div></div><div class="ld-shine"></div><div class="ld-wheel"></div></div>
+      <div class="ld-label">Heating the forge</div>
+      <div class="ld-bar"><i></i></div>
+      <div class="ld-detail"></div>
+      <div class="ld-note" role="status"></div>
+      <button class="ld-retry" type="button">Try again</button>
+    </div>
+    <noscript>Cataclysm Foundry needs JavaScript.</noscript>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

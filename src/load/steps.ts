@@ -1,0 +1,219 @@
+// What the game loads, in which order: the steps behind the loading screen, then everything that can wait.
+//
+//   title   bootSteps()       the world of the next run, the fortress, no monsters
+//   run     runSteps()        only when the run is on another map than the one already standing
+//   later   afterTitle()      pieces to build with, the first wave's monsters, shaders of effects, card art
+//           planAhead()       every frame: monsters a few waves early, the next act's land from three waves before it
+//
+// Only the map and biome being played are ever built. Costs are measured (docs/design/loading.md).
+import * as THREE from 'three/webgpu';
+import type { App } from '../main';
+import type { BiomeId } from '../sim/map';
+import { ENEMY_INDEX } from '../sim/enemies';
+import { WAVES_PER_ACT, planWave } from '../sim/waves';
+import { LAYOUTS, FORTRESS } from '../sim/map';
+import { jobs, PRI, type Task } from '../perf/scheduler';
+import { environmentJob, type EnvironmentHandle } from '../render/environment';
+import { noiseJob } from '../render/environment/noiseTex';
+import { requestGround } from '../render/environment/terrain';
+import { rockShapes } from '../render/environment/models';
+import { fortressJob } from '../render/structures';
+import { KIT_WORLD, KIT_BUILD, kitPieceJob, kitArrived } from '../render/structures/kit';
+import { designTower } from '../render/structures/design';
+import { markInk, INK } from '../render/post/ink';
+import { preloadArt } from './art';
+import { say, about, type Step } from './loader';
+
+const ACTS: BiomeId[] = ['barrows', 'frost', 'inferno'];
+/** waves before an act ends when its successor's land is started */
+const LAND_AHEAD = 3;
+/** waves ahead that monster kinds are fetched */
+const KINDS_AHEAD = 4;
+
+export const worldKey = (seed: number, layout: number, biome: string): string => `${seed}/${layout}/${biome}`;
+
+// ------------------------------------------------------------------ behind the loading screen
+export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boolean): Step[] {
+  return [
+    { id: 'noise', cost: 480, label: 'Mixing the mortar', *run() { let n = 0; for (const g = noiseJob(); !g.next().done;) yield say(++n, 64, 'Stone patterns'); } },
+    { id: 'kit', cost: 500, label: 'Hauling stone and timber', *run() {
+      void rockShapes(); requestGround(app.game.biome);
+      const all = KIT_WORLD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
+      for (let i = 0; i < all.length; i++) { yield all[i].done; yield say(i + 1, all.length, 'Building pieces'); }
+      kitArrived('world');
+    } },
+    { id: 'make', cost: 470, label: 'Calling the smiths', *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield say(i + 1, makeRenderers.length, 'Towers, hero and spells'); } } },
+    ...landSteps(app),
+    { id: 'fortress', cost: 2100, label: 'Raising the fortress', *run() {
+      let n = 0; const g = fortressJob(app.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
+      let r = g.next(); while (!r.done) { yield say(++n, 92, 'Walls and towers'); r = g.next(); }
+      app.fortress = r.value;
+      markInk(app.fortress.group, INK.structure);
+    } },
+    ...(monsters ? [monsterStep(app)] : []), // the title screen has none
+    ...lastSteps(app),
+  ];
+}
+
+/** a new run on another map: the fortress, the pieces and the effects are there already */
+export const runSteps = (app: App): Step[] => [...landSteps(app), monsterStep(app), ...lastSteps(app, 2600)];
+
+function landSteps(app: App): Step[] {
+  let next: EnvironmentHandle;
+  return [
+    { id: 'land', cost: 2100, label: 'Shaping the land', *run() {
+      const g = app.game;
+      let n = 0, part = 'Hills and roads', send: unknown;
+      const job = environmentJob(app.engine, { ...g.map, biome: g.biome });
+      for (;;) {
+        const r = job.next(send);
+        if (r.done) { next = r.value; break; }
+        if (typeof r.value === 'string') part = r.value;
+        send = yield about(++n, 285, part);
+      }
+    } },
+    { id: 'ground', cost: 250, label: 'Laying the ground', *run() {
+      const t = next.warmables().textures;
+      for (let i = 0; i < t.length; i++) { yield next.textureReady(t[i]); app.warmer.upload(t[i]); yield say(i + 1, t.length, 'Ground pictures'); }
+      app.showWorld(next);
+    } },
+  ];
+}
+
+function monsterStep(app: App): Step {
+  return { id: 'monsters', cost: 450, label: 'Waking the horde', *run() {
+    const kinds = kindsOf(app, 0);
+    if (kinds.length) yield { frac: 0, detail: `Monster models, 0 of ${kinds.length}` };
+    for (let i = 0; i < kinds.length; i++) { yield* app.horde.kindJob(kinds[i]); yield say(i + 1, kinds.length, 'Monster models'); }
+  } };
+}
+
+function lastSteps(app: App, shaders = 4500): Step[] {
+  return [
+    { id: 'shaders', cost: shaders, label: 'Lighting the torches', *run() {
+      if (app.quick) return;
+      const restore = veil(app);
+      try { app.prime(); app.engine.render(); } finally { restore(); } // an empty frame: the lens itself, and the state the scene is drawn with
+      yield;
+      const list = app.warmer.pending(app.engine.scene, false);
+      for (let i = 0; i < list.length; i++) { yield app.warmer.warm(list[i]); yield say(i + 1, list.length, 'Materials'); }
+    } },
+    { id: 'gates', cost: 900, label: 'Opening the gates', *run() {
+      if (app.quick) return;
+      yield* unveil(app);
+    } },
+  ];
+}
+
+type Drawn = THREE.Object3D & { material?: THREE.Material };
+/** hide everything that is drawn, but not the lights: a different set of lights would change every shader */
+function veil(app: App): () => void {
+  const was: [THREE.Object3D, number][] = [];
+  app.engine.scene.traverse((o) => { if ((o as Drawn).material) { was.push([o, o.layers.mask]); o.layers.mask = 0; } });
+  return () => { for (const [o, m] of was) o.layers.mask = m; };
+}
+/** draw the scene a few objects more at a time, so shapes, shadows and uploads are not all paid for in one frame */
+function* unveil(app: App): Generator<unknown, void> {
+  const was: [THREE.Object3D, number][] = [];
+  app.engine.scene.traverseVisible((o) => { if ((o as Drawn).material) { was.push([o, o.layers.mask]); o.layers.mask = 0; } });
+  try {
+    let step = 3;
+    for (let i = 0; i < was.length;) {
+      for (const end = Math.min(was.length, i + step); i < end; i++) was[i][0].layers.mask = was[i][1];
+      const t = performance.now();
+      app.engine.render();
+      const ms = performance.now() - t;
+      if (ms > 400) step = was.length; else if (ms < 12) step = Math.min(24, step * 2); else if (ms > 60) step = Math.max(1, step >> 1); // software rendering: stop splitting
+      yield say(i, was.length, 'First light');
+    }
+  } finally { for (const [o, m] of was) o.layers.mask = m; }
+}
+
+// ------------------------------------------------------------------ what can wait
+/** the kinds in the wave `ahead` waves from now (0: the one being fought or prepared), most numerous first */
+export function kindsOf(app: App, ahead: number): number[] {
+  const g = app.game, r = g.run, count = new Map<number, number>();
+  const plan = ahead === 0 ? r.plan : planWave((r.phase === 'wave' ? r.wave : r.wave + 1) + ahead, r.seed, 0, g.map.paths.length, LAYOUTS[g.map.layout].sharedRoad);
+  for (const q of plan.groups) { const t = ENEMY_INDEX[q.kind]; count.set(t, (count.get(t) ?? 0) + q.count); }
+  return [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+}
+
+const kindTasks = new Map<number, Task>();
+/** fetch a kind if nobody has, or hurry the request that is under way */
+export function wantKind(app: App, t: number, priority: number): void {
+  if (app.horde.hasKind(t)) return;
+  const had = kindTasks.get(t);
+  if (had && had.state !== 'done' && had.state !== 'failed') { had.priority = Math.min(had.priority, priority); return; }
+  if (had && app.horde.gaveUp(t)) return;
+  const task = jobs.add(`monster: ${app.horde.kindName(t)}`, () => app.horde.kindJob(t, app.quick ? undefined : (m) => app.warmer.warm(m)), { priority });
+  kindTasks.set(t, task);
+  // its afterimage and its portrait are seen later than the monster itself
+  if (!app.quick) void task.done.then(() => {
+    const ghost = app.elements.ghosts.mesh(t);
+    if (ghost) jobs.add(`shader: afterimage of a ${app.horde.kindName(t)}`, () => app.warmer.warm(ghost), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+    jobs.add(`portrait: ${app.horde.kindName(t)}`, () => app.warmCloseUp(t), { priority: PRI.idle + 2, when: 'calm', lane: 'gpu' });
+  });
+}
+
+export function afterTitle(app: App): void {
+  // the player may start building at once: pieces first
+  const pieces = KIT_BUILD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
+  void Promise.all(pieces.map((p) => p.done)).then(() => { kitArrived('build'); blueprints(app); });
+  jobs.add('militia knight', () => app.militia.loadKnight(), { priority: PRI.normal });
+  if (!app.quick) {
+    warmHidden(app);
+    jobs.add('spell shaders', () => app.fx.prewarm(), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+    jobs.add('portrait lens', () => app.warmCloseUps(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });
+  }
+  preloadArt();
+}
+
+/** shaders of everything that exists but has not been seen: effects, rings, marks. One at a time, never during a fight */
+export function warmHidden(app: App): void {
+  if (app.quick) return;
+  for (const o of app.warmer.pending()) jobs.add(`shader: ${o.name || o.parent?.name || o.type}`, () => app.warmer.warm(o), { priority: PRI.normal, when: 'calm', lane: 'gpu' });
+}
+
+/** the level-1 look of the blueprints in hand, so the first ghost under the cursor does not stall */
+export function blueprints(app: App): void {
+  for (const r of app.game.run.blueprints) jobs.add('tower design', () => { designTower(r, 1); }, { priority: PRI.soon, when: 'calm' });
+}
+
+let planned: unknown = null, landTask: Task | null = null, landFor = '';
+/** once a frame. Cheap: it only looks again when the wave plan changes */
+export function planAhead(app: App): void {
+  const g = app.game, r = g.run;
+  if (!r) return;
+  if (planned !== r.plan) {
+    planned = r.plan;
+    for (const t of kindsOf(app, 0)) wantKind(app, t, PRI.now);
+    // bosses, splitters and shamans call in others that are not in any plan
+    for (const t of [ENEMY_INDEX.goblin, ...(r.plan.boss ? [ENEMY_INDEX.wraith] : [])]) wantKind(app, t, PRI.soon);
+    for (let k = 1; k <= KINDS_AHEAD; k++) jobs.add('look ahead', () => { if (planned === r.plan) for (const t of kindsOf(app, k)) wantKind(app, t, k === 1 ? PRI.soon : PRI.normal + k); }, { priority: PRI.soon });
+    reserve(app);
+  }
+  // the next act's land
+  const env = app.env, left = WAVES_PER_ACT - (r.wave % WAVES_PER_ACT), act = Math.floor(r.wave / WAVES_PER_ACT);
+  const want: BiomeId | null = g.biome !== app.lastBiome ? g.biome : r.wave > 0 && left <= LAND_AHEAD && act + 1 < ACTS.length ? ACTS[act + 1] : null;
+  if (!env || !want || app.quick || env.biome === want || env.prepared === want) return;
+  const id = `${want}@${env.group.uuid}`, urgent = g.biome === want;
+  if (landFor === id && landTask && landTask.state !== 'failed' && landTask.state !== 'cancelled') { if (urgent) landTask.priority = PRI.now; return; }
+  landFor = id;
+  landTask = jobs.add(`next land: ${want}`, function* () { yield* env.prepareJob(want); yield* warmLand(app, env); }, { priority: urgent ? PRI.now : PRI.normal });
+}
+/** pictures and shaders of a land that is built but not shown */
+function* warmLand(app: App, env: EnvironmentHandle): Generator<unknown, void, any> {
+  if (!env.prepared) return;
+  const { objects, textures } = env.warmables();
+  for (const t of textures) { yield env.textureReady(t); app.warmer.upload(t); yield; }
+  for (const root of objects) for (const o of app.warmer.pending(root)) yield jobs.add(`shader: ${o.name}`, () => app.warmer.warm(o), { priority: app.game.biome !== app.lastBiome ? PRI.now : PRI.normal, when: app.game.biome !== app.lastBiome ? 'any' : 'calm', lane: 'gpu' }).done;
+  env.landReady = true;
+}
+/** room for the coming wave's bodies, so no buffer is regrown in the middle of it */
+function reserve(app: App): void {
+  const per = new Map<number, number>();
+  for (const q of app.game.run.plan.groups) { const t = ENEMY_INDEX[q.kind]; per.set(t, (per.get(t) ?? 0) + q.count); }
+  for (const [t, n] of per) jobs.add('room for the wave', () => app.horde.reserve(t, n), { priority: PRI.soon });
+}
+/** forget what was prepared for a run that is over */
+export function newWorldPlans(): void { landTask?.cancel(); landTask = null; landFor = ''; planned = null; }

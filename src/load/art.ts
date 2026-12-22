@@ -1,0 +1,19 @@
+// Card, map and Codex pictures, fetched and decoded one at a time while nothing else needs the connection, so no card is
+// ever turned over before its picture is in.
+import { jobs, PRI } from '../perf/scheduler';
+
+const BASE = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+/** the first offers are drawn from these (skin.css names both resolutions; the browser picks one) */
+const CARDS = ['card-full-r0', 'card-full-r1', 'card-back', 'foil', 'rays', 'crest', 'card-full-r2', 'card-full-r3', 'scene-forge', 'scene-peaks', 'scene-rift', 'scene-frost', 'scene-inferno', 'burn-mask', 'burn-edge'];
+const HOMES = ['warrens', 'tuskhold', 'barrow', 'hellgate', 'anvilwrack'];
+
+const load = async (src: string): Promise<void> => { const i = new Image(); i.src = src; await i.decode().catch(() => {}); held.push(i); };
+/** kept, or the browser may throw the decoded pictures away */
+const held: HTMLImageElement[] = [];
+
+export function preloadArt(maps = 8): void {
+  const x = devicePixelRatio > 1 ? '@2x' : '', one = (name: string, src: string, priority: number): void => { jobs.add(`picture: ${name}`, () => load(src), { priority, lane: 'art' }); };
+  for (let i = 0; i < maps; i++) one(`map ${i}`, `${BASE}assets/ui/maps/map-${i}${x}.webp`, PRI.normal);
+  for (const c of CARDS) one(c, `${BASE}assets/ui/${c}${x}.webp`, PRI.idle);
+  for (const h of HOMES) one(h, `${BASE}assets/ui/homelands/${h}.webp`, PRI.idle + 5);
+}

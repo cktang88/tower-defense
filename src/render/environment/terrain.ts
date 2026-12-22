@@ -146,6 +146,15 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
   return g;
 }
 
+/** the scans each biome's ground is made of */
+const SETS: Record<string, { ground: [SetId, number]; dirt: [SetId, number]; road: [SetId, number]; rock: [SetId, number]; snow: [SetId, number] }> = {
+  barrows: { ground: ['Ground037', 2.6], dirt: ['Ground067', 2.6], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
+  frost: { ground: ['Gravel040', 2.4], dirt: ['Gravel040', 2.4], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
+  inferno: { ground: ['Gravel040', 2.6], dirt: ['Ground103', 2.6], road: ['PavingStones115B', 2.6], rock: ['Rock023', 5], snow: ['Snow006', 3.2] },
+};
+/** start fetching a biome's ground pictures before its material is built */
+export function requestGround(biome: string): void { const { snow, ...rest } = SETS[biome] ?? SETS.barrows; for (const [id, size] of Object.values(rest)) surf(id, size); if (biome !== 'inferno') surf(...snow); }
+
 /** The ground material. Everything is world-space so there are no UV seams anywhere. */
 export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[] = []): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
@@ -191,11 +200,6 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
   const cracks2: N = crk(4.5);
   // ---- CC0 surface scans (world-space, metres per tile); `D*` are detail ratios (scan / scan mean)
   // that multiply the palette colours, so the biome palette and macro variation stay in charge
-  const SETS: Record<string, { ground: [SetId, number]; dirt: [SetId, number]; road: [SetId, number]; rock: [SetId, number]; snow: [SetId, number] }> = {
-    barrows: { ground: ['Ground037', 2.6], dirt: ['Ground067', 2.6], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
-    frost: { ground: ['Gravel040', 2.4], dirt: ['Gravel040', 2.4], road: ['PavingStones070', 2.1], rock: ['Rock023', 6], snow: ['Snow006', 3.2] },
-    inferno: { ground: ['Gravel040', 2.6], dirt: ['Ground103', 2.6], road: ['PavingStones115B', 2.6], rock: ['Rock023', 5], snow: ['Snow006', 3.2] },
-  };
   const SS = SETS[S.id] ?? SETS.barrows;
   const sGround: Surf = surf(...SS.ground), sDirt: Surf = surf(...SS.dirt), sRoad: Surf = surf(...SS.road);
   const sRock: Surf = surf(...SS.rock);

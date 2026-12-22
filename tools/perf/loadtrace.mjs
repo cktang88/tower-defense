@@ -24,6 +24,8 @@ await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval'
 await cdp.send('Profiler.start');
 t0 = Date.now();
 const mark = async (name) => { phases.push({ name, at: Date.now() - t0, heap: await page.evaluate(() => { const a = window.app, m = a?.engine?.renderer?.info?.memory; return m ? { geometries: m.geometries, textures: m.textures, heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6) } : null; }) }); };
+await page.addInitScript(() => { window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); });
+await cdp.send('Performance.enable');
 const shots = arg('shots'); let shooting = !!shots, n = 0;
 if (shots) mkdirSync(shots, { recursive: true });
 const shooter = (async () => { while (shooting) { await page.screenshot({ path: `${shots}/${String(n++).padStart(2, '0')}-${Date.now() - t0}.png`, timeout: 60000 }).catch(() => {}); await new Promise((r) => setTimeout(r, +arg('every', 700))); } })();
@@ -42,34 +44,49 @@ for (let w = 0; w < +arg('waves', 0); w++) {
   await page.evaluate(() => { const g = window.app.game; for (let i = 0; i < 20000 && g.run.phase === 'wave'; i++) { g.update(1 / 30); g.world.drain(); } });
   await page.waitForTimeout(1500);
 }
+// --acts: the next two lands, prepared during quiet waves and then swapped in
+if (has('acts')) for (const [wave, biome] of [[6, 'frost'], [13, 'inferno']]) {
+  await page.evaluate((w) => { const a = window.app, r = a.game.run; r.phase = 'build'; r.wave = w; }, wave);
+  const t = Date.now();
+  await page.waitForFunction(() => window.app.env.landReady, null, { timeout: 400000, polling: 100 });
+  await mark(`${biome} prepared (took ${Date.now() - t} ms)`);
+  const gap = await page.evaluate((b) => new Promise((done) => { const a = window.app; a.game.biome = b; const t = performance.now(); let n = 0, worst = 0, last = t; const f = () => { const q = performance.now(); worst = Math.max(worst, q - last); last = q; if (++n > 4) done({ worst: Math.round(worst), lastBiome: a.lastBiome }); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), biome);
+  await page.waitForTimeout(4000); await mark(`${biome} shown (worst frame of the swap ${gap.worst} ms, now ${gap.lastBiome})`);
+}
 for (let r = 0; r < +arg('runs', 0); r++) {
   await page.evaluate((seed) => { window.__ready = false; const a = window.app; a.frames = 0; a.beginRun({ seed, layout: seed % 5 }); }, 20 + r);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 400000, polling: 50 });
   await page.waitForTimeout(4000); await mark(`new run ${r + 1}`);
 }
 shooting = false; await shooter;
+const tasks = await page.evaluate(() => window.__long);
+const nav = (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'NavigationStart').value * 1000;
 const { profile } = await cdp.send('Profiler.stop');
-const perfLog = await page.evaluate(() => window.app?.perfLog?.() ?? null).catch(() => null);
+const steps = await page.evaluate(() => window.app?.loadTimes?.steps ?? null).catch(() => null);
 await browser.close();
-// --- blocks: runs of samples with no idle gap over 4 ms
+// --- main-thread tasks over 50 ms (the browser's own list) and what the profiler saw inside each
 const nodes = new Map(profile.nodes.map((x) => [x.id, x])), parent = new Map();
 for (const x of profile.nodes) for (const c of x.children ?? []) parent.set(c, x.id);
 const nm = (x) => `${x.callFrame.functionName || 'anon'}`;
-let t = 0; const blocks = []; let cur = null;
+const long = tasks.map(([at, ms]) => ({ at: Math.round(at), ms: Math.round(ms), script: 0, cost: new Map() }));
+let t = profile.startTime / 1000 - nav, k = 0;
 profile.samples.forEach((id, i) => {
-  t += profile.timeDeltas[i] / 1000;
+  const ms = profile.timeDeltas[i] / 1000; t += ms;
+  while (k < long.length && t > long[k].at + long[k].ms) k++;
+  const b = long[k];
+  if (!b || t < b.at) return;
   const name = nm(nodes.get(id));
-  if (name === '(idle)' || name === '(root)') { if (cur && t - cur.end > 4) { blocks.push(cur); cur = null; } return; }
-  if (!cur) cur = { start: t, end: t, script: 0, cost: new Map() };
-  const ms = profile.timeDeltas[i] / 1000; cur.end = t; if (name !== '(program)') cur.script += ms;
+  if (name === '(idle)' || name === '(root)') return;
+  if (name !== '(program)') b.script += ms;
   const seen = new Set();
-  for (let k = id; k !== undefined; k = parent.get(k)) { const f = nm(nodes.get(k)); if (!seen.has(f)) { seen.add(f); cur.cost.set(f, (cur.cost.get(f) ?? 0) + ms); } }
+  for (let q = id; q !== undefined; q = parent.get(q)) { const f = nm(nodes.get(q)); if (!seen.has(f)) { seen.add(f); b.cost.set(f, (b.cost.get(f) ?? 0) + ms); } }
 });
-if (cur) blocks.push(cur);
-const long = blocks.filter((b) => b.end - b.start > 50).map((b) => ({ at: Math.round(b.start), ms: Math.round(b.end - b.start), script: Math.round(b.script), top: [...b.cost].filter(([k]) => !['(root)', '(program)', 'anon'].includes(k)).sort((a, c) => c[1] - a[1]).slice(0, +arg('depth', 9)).map(([k, v]) => `${k} ${Math.round(v)}`) }));
+for (const b of long) { b.script = Math.round(b.script); b.top = [...b.cost].filter(([f]) => !['(root)', '(program)', 'anon'].includes(f)).sort((a, c) => c[1] - a[1]).slice(0, +arg('depth', 9)).map(([f, v]) => `${f} ${Math.round(v)}`); delete b.cost; }
 const R = [...reqs.values()];
 const before = (ms) => R.filter((r) => r.end && r.end <= ms).reduce((a, r) => a + r.bytes, 0);
 console.log('phases:'); for (const p of phases) console.log(`  ${p.name}: ${p.at} ms, ${R.filter((r) => r.start <= p.at).length} requests, ${(before(p.at) / 1e6).toFixed(2)} MB`, JSON.stringify(p.heap));
-console.log(`blocks over 50 ms: ${long.length}, total ${long.reduce((a, b) => a + b.ms, 0)} ms (${long.reduce((a, b) => a + b.script, 0)} ms script, the rest browser and software GPU)`);
-for (const b of long) console.log(`  @${b.at} ${b.ms} ms (script ${b.script}): ${b.top.join(' > ')}`);
-if (arg('json')) writeFileSync(arg('json'), JSON.stringify({ phases, long, reqs: R, perfLog }, null, 1));
+if (steps) { console.log('steps:'); for (const q of steps) console.log(`  ${q.id}: ${Math.round(q.ms)} ms, longest slice ${Math.round(q.worst)} ms, ${q.slices} slices`); }
+const worst = Math.max(0, ...long.map((b) => b.script));
+console.log(`main-thread tasks over 50 ms: ${long.length}, worst script time ${worst} ms, total ${long.reduce((a, b) => a + b.ms, 0)} ms (${long.reduce((a, b) => a + b.script, 0)} ms script, the rest browser and software GPU)`);
+for (const b of long.filter((q) => q.ms >= +arg('min', 50))) console.log(`  @${b.at} ${b.ms} ms (script ${b.script}): ${b.top.join(' > ')}`);
+if (arg('json')) writeFileSync(arg('json'), JSON.stringify({ phases, long, reqs: R, steps }, null, 1));

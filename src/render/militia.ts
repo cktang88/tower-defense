@@ -11,8 +11,8 @@ import { loadUnit } from './structures/kit';
 let knight: { scene: THREE.Group; clips: THREE.AnimationClip[]; scale: number } | null = null;
 let knightV = 0;
 const KNIGHT_SHOW = new Set(['1H_Sword', 'Badge_Shield', 'Knight_Helmet', 'Knight_Cape', 'Knight_ArmLeft', 'Knight_ArmRight', 'Knight_Body', 'Knight_Head', 'Knight_LegLeft', 'Knight_LegRight']);
-function requestKnight() {
-  void loadUnit('knight').then((u) => {
+function requestKnight(): Promise<void> {
+  return loadUnit('knight').then((u) => {
     if (!u || knight) return;
     u.scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
@@ -125,7 +125,9 @@ export class MilitiaRenderer {
   private views = new Map<number, PostView>();
   private knightV = 0;
   private lastT = NaN;
-  constructor(private engine: Engine) { requestKnight(); }
+  constructor(private engine: Engine, load = true) { if (load) void requestKnight(); }
+  /** the armoured model; until it is in, a plain spearman stands in */
+  loadKnight(): Promise<void> { return requestKnight(); }
 
   private build(p: Post): PostView {
     const group = new THREE.Group();

@@ -1,3 +1,4 @@
+import "./ui/style.css";
 // self-hosted OFL fonts (no CDN needed)
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
@@ -11,6 +12,13 @@ import * as THREE from 'three/webgpu';
 import { createEngine, type Engine } from './render/engine';
 import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
+import { Warmer, traceShaders } from './render/warm';
+import { manageKit } from './render/structures/kit';
+import { runSteps as load, stepTimes } from './load/loader';
+import { LoadingScreen } from './load/screen';
+import { net } from './load/net';
+import { CODE_SHARE } from './load/share';
+import { bootSteps, runSteps, afterTitle, planAhead, blueprints, newWorldPlans, wantKind, worldKey, warmHidden } from './load/steps';
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
@@ -33,7 +41,7 @@ import { pickEnemy, notableEnemies, type Ray } from './game/inspect';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
-import { heightAt, FORTRESS, MAP_HALF, pathPoint } from './sim/map';
+import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
 import { recipeCost } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
@@ -46,7 +54,7 @@ import { mountRows } from './perf/rows';
 
 declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
 
-class App {
+export class App {
   engine!: Engine;
   game = new Game();
   ui!: UI;
@@ -77,34 +85,65 @@ class App {
   hover: number | null = null;
   clock = new THREE.Timer();
   frames = 0;
-  loading = document.createElement('div');
+  /** the loading screen; it is on the page before any script (index.html, src/boot.ts) */
+  screen = window.__screen ?? new LoadingScreen();
+  warmer!: Warmer;
+  /** the loading screen is up and the world behind it is not ready: nothing is simulated or drawn */
+  busy = true;
+  /** ?fast=1 (tests, software rendering): shaders are built when first drawn, and a new run loads on the spot */
+  readonly quick = flags.fast;
+  /** the map standing in `env` */
+  private standing = '';
+  /** the seed the next run gets unless it asks for one: the title screen already shows its map, so it starts at once */
+  private nextSeed = 0;
+  /** measurements for docs/design/loading.md and tools/perf/loadtrace.mjs */
+  get loadTimes() { return { steps: stepTimes, bytes: net.bytes, files: net.log }; }
   tmpV = new THREE.Vector3();
 
   async start() {
-    this.loading.id = 'loading';
-    this.loading.innerHTML = '<div><div>FORGING THE WORLD…</div><div class="lbar"><div></div></div></div>';
-    document.getElementById('ui')!.appendChild(this.loading);
-    const setLoad = (f: number) => { (this.loading.querySelector('.lbar div') as HTMLElement).style.width = `${f * 100}%`; };
-    setLoad(0.1);
+    this.screen.say('Heating the forge', 'Graphics card');
+    manageKit();
     this.engine = await createEngine(document.getElementById('app')!);
-    setLoad(0.3);
+    this.warmer = new Warmer(this.engine);
+    if (flags.perf) traceShaders(this.engine);
     this.rig = new CameraRig(this.engine.camera);
+    // a background world for the main menu: the saved run's, or the next one's
+    const saved = flags.skipMenu ? null : this.game.savedWorld();
+    this.nextSeed = flags.seed || rollSeed();
+    this.game.newRun(saved?.seed ?? this.nextSeed, { layout: saved?.layout ?? flags.layout, startWave: flags.wave || undefined });
+    this.game.meta.runs--;
+    if (saved) this.game.biome = saved.biome;
+    await load(bootSteps(this, this.renderers(), flags.skipMenu), this.screen, CODE_SHARE);
+    this.bindInput();
+    this.busy = false;
+    if (flags.skipMenu) this.beginRun({ seed: this.nextSeed });
+    else { this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150; }
+    this.ui.render();
+    this.engine.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  /** everything that draws, one constructor at a time (load/steps.ts) */
+  private renderers(): (() => void)[] { return [
+    () => {
     this.horde = new HordeRenderer(this.engine, {
-      assets: !flags.procedural,
-      sculpt: flags.sculpt === 'all' ? ENEMY_TYPES.map((d) => d.kind) : flags.sculpt ? flags.sculpt.split(',') : undefined,
+      lazy: true,
+      sculpt: flags.procedural ? [] : flags.sculpt === 'all' ? ENEMY_TYPES.map((d) => d.kind) : flags.sculpt ? flags.sculpt.split(',') : undefined,
     });
-    this.towers = new TowerRenderer(this.engine);
-    this.hero = new HeroRenderer(this.engine);
-    this.palisades = new BarricadeRenderer(this.engine);
-    this.militia = new MilitiaRenderer(this.engine);
-    this.economy = new EconomyRenderer(this.engine);
-    this.fx = new FxRenderer(this.engine);
-    this.elements = new ElementFx(this.engine);
+    this.horde.onMissing = (t) => wantKind(this, t, 0);
+    },
+    () => { this.towers = new TowerRenderer(this.engine); },
+    () => { this.hero = new HeroRenderer(this.engine); },
+    () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); },
+    () => { this.fx = new FxRenderer(this.engine); },
+    () => { this.elements = new ElementFx(this.engine); },
+    () => {
     this.elements.attach(this.horde);
+    if (!this.quick) { this.elements.warm = 0; this.elements.ghosts.auto = false; } // load/steps.ts builds these shaders one by one
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure); markInk(this.hero.group, INK.ally);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
     this.fx.groundAt = (x, z) => heightAt(this.game.map, x, z); // familiar hounds walk on the ground
-    try { this.fx.prewarm(); } catch { /* optional */ }
+    },
+    () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
@@ -117,24 +156,27 @@ class App {
       this.rig.glide = { x: p.x, z: p.z };
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
-    this.ui.onStart = (o) => this.beginRun(o);
+    this.ui.onStart = (o) => this.openRun(o);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
     perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
     if (flags.perf) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde }); }
     window.game = this.game;
     window.app = this;
-    // a background world for the main menu
-    this.game.newRun(flags.seed || 7, { layout: flags.layout });
-    this.game.meta.runs--;
-    this.buildWorld();
-    setLoad(0.7);
-    this.bindInput();
-    if (flags.skipMenu) this.beginRun({});
-    else { this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150; }
-    this.ui.render();
-    setLoad(1);
-    this.engine.renderer.setAnimationLoop((t) => this.frame(t));
+    } ];
+  }
+
+  /** a run asked for from the menus: behind the loading screen, unless its map is the one standing there already */
+  private async openRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
+    if (this.busy) return;
+    if (!o.continue && o.seed === undefined && !o.daily) o = { ...o, seed: this.nextSeed };
+    const at = o.continue ? this.game.savedWorld() : { seed: o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' as const };
+    if (!this.quick && at && !this.standing.startsWith(worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome))) {
+      this.busy = true;
+      await this.screen.open(); // covered first: making the run's map takes a moment too
+      this.busy = false;
+    }
+    this.beginRun(o);
   }
 
   beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number }) {
@@ -145,8 +187,9 @@ class App {
     g.speed = flags.speed;
     this.ui.state.screen = 'game';
     this.ui.state.placing = null; this.ui.state.selected = null;
-    this.buildWorld();
-    this.towers.prewarmBlueprints(g.run.blueprints);
+    this.nextSeed = flags.seed || rollSeed();
+    this.enterWorld();
+    if (this.quick) this.towers.prewarmBlueprints(g.run.blueprints); else blueprints(this);
     this.rig.target.set(0, 0, -10);
     this.rig.wantDist = 62;
     this.rig.target.set(0, 0, -2);
@@ -160,8 +203,7 @@ class App {
         this.rig.dist = this.rig.wantDist = ts.length > 4 ? 70 : 48;
       }
     }
-    for (const t of this.game.world.towers) this.env?.clearArea?.(t.x, t.z, 3.2);
-    for (const m of this.game.world.smelters) this.env?.clearArea?.(m.x, m.z, 4.5);
+    if (!this.busy) this.clearBuilt();
     if (flags.cam) {
       const [x, y, z, tx, ty, tz] = flags.cam.split(',').map(Number);
       const off = new THREE.Vector3(x - tx, y - ty, z - tz);
@@ -174,24 +216,59 @@ class App {
   }
 
   private strataBox: StrataGreybox | null = null;
-  buildWorld() {
-    const g = this.game;
-    // built for the biome being played (a saved run may be in a later act), and the old world is freed
+  /** no trees or rocks where things are built */
+  private clearBuilt() {
+    for (const t of this.game.world.towers) this.env?.clearArea?.(t.x, t.z, 3.2);
+    for (const m of this.game.world.smelters) this.env?.clearArea?.(m.x, m.z, 4.5);
+  }
+
+  /** the land for the run that has just begun: there already, or loaded behind the loading screen */
+  private enterWorld() {
+    const g = this.game, key = worldKey(g.map.seed, g.map.layout, g.biome);
+    newWorldPlans();
+    if (this.standing === key && this.env) { this.env.regrow(); this.dress(); this.frames = 0; return; }
+    if (this.quick) { this.showWorld(buildEnvironment(this.engine, { ...g.map, biome: g.biome })); return; }
+    this.busy = true;
+    window.__ready = false;
+    void (async () => {
+      if (!this.screen.up) await this.screen.open();
+      await load(runSteps(this), this.screen);
+      this.clearBuilt();
+      this.frames = 0;
+      this.busy = false;
+    })();
+  }
+
+  /** put a finished land under the game and free the last one */
+  showWorld(env: EnvironmentHandle) {
     const old = this.env;
-    this.env = buildEnvironment(this.engine, { ...g.map, biome: g.biome });
-    old?.leave(this.env);
-    this.elements.setWorld(g.map);
+    this.env = env;
+    if (!env.group.parent) env.enter();
+    old?.leave(env);
+    const g = this.game;
+    this.standing = worldKey(g.map.seed, g.map.layout, g.biome);
+    this.dress();
+  }
+  /** tell everything that stands on the land about it */
+  private dress() {
+    const g = this.game, map = g.map;
+    this.elements.setWorld(map);
+    this.rig.ground = (x, z) => heightAt(map, x, z);
     this.strataBox?.dispose(); this.strataBox = g.world.strata.on ? new StrataGreybox(g.world) : null;
     if (this.strataBox) this.engine.scene.add(this.strataBox.mesh);
-    { const map = g.map; this.rig.ground = (x, z) => heightAt(map, x, z); }
     this.horde.setBiome(g.biome);
     this.lastBiome = g.biome;
-    if (!this.fortress) { // the same one stands in every run
-      this.fortress = buildFortress(this.engine, FORTRESS.x, FORTRESS.h, FORTRESS.z);
-      markInk(this.fortress.group, INK.structure);
-    }
-    this.engine.setWorld(g.map, g.biome);
+    this.engine.setWorld(map, g.biome);
   }
+  /** the next act's land takes over: at once when it was prepared (load/steps.ts), else as soon as it is */
+  private turnLand() {
+    const g = this.game, env = this.env;
+    if (!env || g.biome === this.lastBiome || !(this.quick || (env.prepared === g.biome && env.landReady))) return;
+    env.setBiome(g.biome); this.horde.setBiome(g.biome); this.engine.setWorld(g.map, g.biome); this.lastBiome = g.biome;
+    this.standing = worldKey(g.map.seed, g.map.layout, g.biome);
+  }
+  /** aim the camera and set the per-frame state once, so a first frame can be drawn before the loop runs */
+  prime() { this.rig.update(0); this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, 90); }
 
   /** scripted showcases for screenshots: ?demo=showcase|blackhole|gatling|cluster|frost|lighthouse|mine|summon|meteor|nova */
   demo(name: string) {
@@ -470,13 +547,12 @@ class App {
     this.inspectFoe(list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length], true);
   }
 
-  /** behind the title screen: shaders for every monster's full mesh and for the portrait lens */
-  private async warmCloseUps() {
-    for (let t = 0; t < ENEMY_TYPES.length; t++) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.ensureWarm(m); }
-    await this.inspectView.ensureWarm(this.engine.scene);
-  }
+  /** behind the title screen: the scene's shaders for the portrait lens (each monster's own follow when it is loaded) */
+  async warmCloseUps() { await this.inspectView.ensureWarm(this.engine.scene); }
+  async warmCloseUp(t: number) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.ensureWarm(m); }
 
   /** per frame: live panel, marker, follow camera and portrait aim */
+  private settled = false;
   private inspectSerial = 0;
   updateInspector(dt: number) {
     const I = this.inspector, st = this.ui.state, ph = this.game.run?.phase;
@@ -667,7 +743,9 @@ class App {
   mode(): Mode { return this.ui.state.screen !== 'game' ? 'menu' : this.game.run.phase === 'wave' && !this.game.paused ? 'combat' : 'build'; }
 
   frame(ms: number) {
+    if (this.busy) { perf.skip(); return; } // the loading screen is up (load/loader.ts runs the jobs)
     perf.frameStart();
+    planAhead(this);
     jobs.frame(this.mode());
     try { this.drawFrame(ms); } finally { perf.frameEnd(); }
   }
@@ -691,7 +769,7 @@ class App {
       this.rig.wantDist = 104; this.rig.pitch += (0.4 - this.rig.pitch) * Math.min(1, dt * 2);
     }
     // biome change between acts
-    if (g.biome !== this.lastBiome && this.env) { this.env.setBiome(g.biome); this.horde.setBiome(g.biome); this.engine.setWorld(g.map, g.biome); this.lastBiome = g.biome; }
+    this.turnLand();
     if (g.run && g.run.phase !== this.lastPhase) {
       if (g.run.phase === 'wave') this.sfx.play('horn');
       if (g.run.phase === 'victory') this.ui.banner('Victory', 'The Foundry endures');
@@ -779,11 +857,20 @@ class App {
     perf.time('render', () => this.engine.render());
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
     g.blend.end();
-    if (++this.frames === 3) { window.__ready = true; this.loading.remove(); perf.reset(); if (!flags.fast) this.warmCloseUps(); }
+    if (++this.frames === 3) {
+      window.__ready = true;
+      void this.screen.close();
+      perf.reset();
+      if (!this.settled) { this.settled = true; afterTitle(this); } else warmHidden(this);
+    }
   }
 }
 
-new App().start().catch((e) => {
+/** any seed Game.newRun would roll itself */
+function rollSeed(): number { return ((Math.random() * 1e6) | 0) + 2; }
+
+const app = new App();
+app.start().catch((e) => {
   console.error(e);
-  document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;top:0;left:0;color:#f88;background:#000;padding:20px;z-index:99">${String(e?.stack || e)}</pre>`);
+  app.screen.fail('The Foundry could not be lit', String(e?.message || e));
 });

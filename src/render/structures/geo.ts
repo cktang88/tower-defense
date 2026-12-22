@@ -4,6 +4,7 @@
 //   color (vec3, linear albedo) · mat (vec4: roughness, metalness, emissive strength, heat mask)
 //   ecol (vec4: emissive colour rgb, sway weight for cloth)
 import * as THREE from 'three/webgpu';
+import { runNow } from '../../perf/scheduler';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 export interface Paint {
@@ -137,13 +138,14 @@ export class GeoBuilder {
 
   get vertexCount() { return this.pos.length / 3; }
 
-  build(): THREE.BufferGeometry {
+  build(): THREE.BufferGeometry { return runNow(this.buildJob()); }
+  /** the same, an attribute at a time: the fortress has half a million numbers in each */
+  *buildJob(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('mat', new THREE.Float32BufferAttribute(this.mat, 4));
-    g.setAttribute('ecol', new THREE.Float32BufferAttribute(this.ecol, 4));
+    for (const [name, data, size] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['mat', this.mat, 4], ['ecol', this.ecol, 4]] as const) {
+      g.setAttribute(name, new THREE.Float32BufferAttribute(data as number[], size));
+      yield;
+    }
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;

@@ -51,6 +51,10 @@ export class Ghosts {
     if (this.live.length >= 32) this.live.shift();
     this.live.push({ t: type, x, y, z, yaw, scale, row, age: 0, seed: Math.random() });
   }
+  /** off when somebody else builds the shaders ahead (load/steps.ts, by way of mesh()) */
+  auto = true;
+  /** the afterimage mesh of a kind, made if its model is in */
+  mesh(t: number): THREE.Mesh | null { const had = this.pools.has(t), p = this.pool(t); if (p && !had) p.commit(); return p?.mesh ?? null; }
   private pool(t: number): InstPool | null {
     let p = this.pools.get(t);
     if (!p) {
@@ -74,6 +78,7 @@ export class Ghosts {
 
   update(dt: number) {
     if (!this.live.length) {
+      if (!this.auto) return;
       if (this.warmed < ENEMY_TYPES.length) this.prewarm();
       else if (this.warmed++ === ENEMY_TYPES.length) for (const p of this.pools.values()) { p.count = 0; p.commit(); }
       return;

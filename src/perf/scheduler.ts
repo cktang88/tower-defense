@@ -12,7 +12,7 @@ import { perf } from './monitor';
 /** What the player is doing, which sets how much of a frame deferred work may take. */
 export type Mode = 'combat' | 'build' | 'menu' | 'loading';
 /** Milliseconds of deferred work per frame. */
-export const BUDGET: Record<Mode, number> = { combat: 2.5, build: 6, menu: 8, loading: 24 };
+export const BUDGET: Record<Mode, number> = { combat: 2.5, build: 6, menu: 8, loading: 14 };
 
 /** Lower runs first. Jobs of equal priority take turns in the order they were added. */
 export const PRI = { now: 0, soon: 10, normal: 20, idle: 30 } as const;

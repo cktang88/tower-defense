@@ -21,6 +21,8 @@ export interface PropsResult {
   objects: THREE.Object3D[];
   lights: THREE.PointLight[];
   clearArea(x: number, z: number, r: number): void;
+  /** undo every clearArea */
+  regrow(): void;
   update(dt: number, t: number): void;
   dispose(): void;
   drawCalls: number;
@@ -503,17 +505,19 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const drawCalls = objects.filter((o) => !(o instanceof THREE.PointLight)).length;
   const base = lights.map((l) => l.intensity);
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const whole = new Map<THREE.InstancedMesh, Float32Array>();
   return {
     objects, lights, drawCalls,
     clearArea(x, z, r) {
       for (const { mesh, list } of registry) {
         let changed = false;
         list.forEach((p, i) => {
-          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { mesh.setMatrixAt(i, zero); changed = true; }
+          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { if (!whole.has(mesh)) whole.set(mesh, (mesh.instanceMatrix.array as Float32Array).slice()); mesh.setMatrixAt(i, zero); changed = true; }
         });
         if (changed) mesh.instanceMatrix.needsUpdate = true;
       }
     },
+    regrow() { for (const [m, a] of whole) { (m.instanceMatrix.array as Float32Array).set(a); m.instanceMatrix.needsUpdate = true; } whole.clear(); },
     update(_dt, t) {
       lights.forEach((l, i) => {
         l.intensity = base[i] * (0.82 + 0.12 * Math.sin(t * 9.3 + i * 1.7) + 0.06 * Math.sin(t * 23.1 + i * 3.1));

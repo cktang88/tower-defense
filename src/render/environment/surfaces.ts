@@ -28,6 +28,9 @@ export const MEAN: Record<SetId, [number, number, number]> = {
 const BASE = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/textures/env/`;
 const cache = new Map<string, THREE.Texture>();
 let pending: Promise<unknown>[] = [];
+/** when a texture's picture is in (or has failed, and the flat stand-in stays) */
+const arrival = new WeakMap<THREE.Texture, Promise<unknown>>();
+export const textureReady = (t: THREE.Texture): Promise<unknown> => arrival.get(t) ?? Promise.resolve();
 /** files loaded here (not handed over by a tool), which release() may free */
 const owned = new Set<string>();
 /** every file a biome asked for, in order (tests: a run on one biome must not ask for another's) */
@@ -95,7 +98,7 @@ function load(file: string, srgb: boolean): THREE.Texture {
       tex.needsUpdate = true;
     })
     .catch((e) => console.warn('surface texture failed', file, e));
-  pending.push(p);
+  pending.push(p); arrival.set(tex, p);
   return tex;
 }
 

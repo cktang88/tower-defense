@@ -2,10 +2,6 @@
    foil, burn-*, rays); this file only lays it out and moves it: transforms, masks and blend modes over the bitmaps. */
 :root { --t0: #d8c8a0; --t1: #6f9cff; --t2: #c070ff; --t3: #ffc040; } /* on the root: ghost copies live outside #ui */
 
-/* fetch and decode the art before the first offer, so a reveal never flips onto an empty card */
-.rw-preload { position: absolute; width: 1px; height: 1px; opacity: 0.01; background: var(--card-full-r0), var(--card-full-r1), var(--card-full-r2), var(--card-full-r3), var(--card-back), var(--foil), var(--rays), var(--crest),
-  var(--scene-forge), var(--scene-peaks), var(--scene-rift), var(--scene-frost), var(--scene-inferno), var(--burn-mask), var(--burn-edge); }
-
 /* the stage: no dialog box, the offer floats over a darkened battlefield */
 .modal:has(> .rw-panel) { overflow: clip; background: radial-gradient(80% 90% at 50% 52%, #0a070ad0 0%, #060406f2 70%, #030203fa 100%); }
 .modal .panel.rw-panel { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; overflow: visible; max-width: none; max-height: none; filter: none;
