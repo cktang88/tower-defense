@@ -455,7 +455,8 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const ao: N = clamp(float(1).sub(cav.mul(0.16)), 0.42, 1.12);
   albedo = albedo.mul(ao);
   // contact shading by what stands here, and the light between the clouds
-  const sky: N = cover ? texture(cover.shade, xz.div(MAP_HALF * 2).add(0.5)) : vec4(0, CLOUDED, 0, 0);
+  // (drawn live, the ground has no picture to spare for it: an even light there)
+  const sky: N = cover && paint ? texture(cover.shade, xz.div(MAP_HALF * 2).add(0.5)) : vec4(0, cover ? 0.75 : CLOUDED, 0, 0);
   albedo = albedo.mul(mix(vec3(1), vec3(0.4, 0.42, 0.48), sky.x)).mul(mix(vec3(...S.clouded), vec3(...S.sunny), sky.y));
 
   m.colorNode = albedo;
