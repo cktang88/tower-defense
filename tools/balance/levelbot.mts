@@ -9,14 +9,14 @@ import { FORTRESS } from '../../src/sim/map';
 import { pendingSpecTier } from '../../src/sim/specs';
 
 /** what the level teaches: without it the bot leaves these alone */
-export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'golem', tide: 'modifier', lean: 'smelter', winter: 'frost' };
+export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'golem', tide: 'modifier', lean: 'smelter', winter: 'frost', fronts: 'militia', drop: 'gravity', warlord: 'meteorstorm' };
 const RUNE = (process.env.RUNE ?? 'split') as 'split';
 export interface Result { win: boolean; lives: number; share: number; seconds: number; after: number[]; note: string }
 
 export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: number; help?: number } = { tool: true }): Result {
   const g = new Game(); g.newRun(1, { level: l.id, help: o.help ?? 0 });
   const r = g.run, w = g.world, dice = mulberry32(dice0 * 7717 + 5), not = o.tool ? '' : TOOL[l.id];
-  const can = (id: string) => r.steps.includes(id as never) && not !== id && !(not === 'frost' && id === 'zero');
+  const can = (id: string) => r.steps.includes(id as never) && not !== id && !(not === 'frost' && id === 'zero') && !(not === 'gravity' && id === 'singularity');
   const pts = g.map.paths.map((p) => p.pts);
   if (o.hp) { const plan = g.planFor.bind(g); g.planFor = (n: number, s: number, x = 0) => { const p = plan(n, s, x); p.hpMul *= o.hp!; return p; }; r.plan = g.planFor(1, 1); }
   // building ground for the wave that comes, best first by metres of its roads in reach; a flyer's road is the straight line to the gate
@@ -32,13 +32,14 @@ export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: n
   const seen = (p: number, share = 0.85) => { const q = pts[p], m = q.length / 2; let best = -1, at = 0; for (let k = Math.floor(m * 0.15); k < m * 0.9; k += 2) { let s = (0.001 * k) / m; for (const t of w.towers) if ((t.x - q[k * 2]) ** 2 + (t.z - q[k * 2 + 1]) ** 2 < (t.stats.range * share) ** 2) s++; if (s > best) { best = s; at = k; } } return { n: best, x: q[at * 2], z: q[at * 2 + 1] }; };
   const weakest = () => pts.map((_, p) => ({ p, n: seen(p).n })).sort((a, b) => a.n - b.n)[0].p;
   let built = 0, casts = 0;
-  const rack = () => r.blueprints.filter((b) => b.element !== not);
+  const rack = () => r.blueprints.filter((b) => b.element !== not && !(l.id === 'drop' && not !== 'gravity' && b.element !== 'gravity' && r.wave >= 0 && can('gravity')));
   if (l.forge && can('lightning')) r.blueprints.push({ delivery: 'bolt', element: 'lightning', mods: [], when: 'none', what: 'nova' });
   const spots0 = () => [...all].sort((a, b) => far(b) - far(a)), far = (q: { x: number; z: number }) => Math.min(...pts.map((p) => { let d = 1e9; for (let k = 0; k < p.length; k += 6) d = Math.min(d, Math.hypot(p[k] - q.x, p[k + 1] - q.z)); return d; }));
   const spend = () => {
     if (can('modifier') && l.id === 'tide') { for (const b of r.blueprints) if (!b.mods.length) b.mods = [RUNE]; for (const t of w.towers) if (!t.recipe.mods.length) g.reforge(t.id, { ...t.recipe, mods: [RUNE] }); }
     if (can('golem') && powerOpen(g, 'hero')) { const q = pts[weakest()], k = Math.floor((q.length / 2) * 0.8); if (Math.hypot(w.hero.px - q[k * 2], w.hero.pz - q[k * 2 + 1]) > 6) w.commandHero(q[k * 2], q[k * 2 + 1]); }
     if (can('smelter') && l.id === 'lean' && r.wave < 2 && w.smelters.length < 2 && w.gold >= g.smelterCost()) { const q = spots0().find((s) => g.canPlace(s.x, s.z)); if (q) g.placeSmelter(q.x, q.z); }
+    if (can('militia') && powerOpen(g, 'post')) for (let c = 0; c < 3 && w.posts.length < 3 && w.gold >= g.postCost(); c++) { const q = pts[weakest()], m = q.length / 2; let ok = false; for (let k = Math.floor(m * (0.8 - 0.1 * w.posts.length)); k > m * 0.3 && !ok; k -= 2) ok = w.canPost(q[k * 2], q[k * 2 + 1]) && g.placePost(q[k * 2], q[k * 2 + 1]); if (!ok) break; }
     if (can('barricade') && w.towers.length >= 2) for (let c = 0; c < 4 && w.barricades.length < 4 && w.gold >= g.barricadeCost(); c++) {
       let best: { x: number; z: number; s: number } | null = null;
       for (const q of pts) for (let k = Math.floor((q.length / 2) * 0.15); k < (q.length / 2) * 0.92; k += 2) { const x = q[k * 2], z = q[k * 2 + 1]; let s = 0; for (const t of w.towers) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.stats.range * 0.8) ** 2) s++; if (s > 0 && w.canBarricade(x, z) && (!best || s > best.s)) best = { x, z, s }; }
@@ -62,7 +63,8 @@ export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: n
       if (tick < 1) continue; tick = 0;
       if (can('golem') && can('slam') && w.hero.engaged > 4) { w.heroShatter(); casts++; }
       if (Math.floor(t) % 4 === 0) spend();
-      for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (best.m >= 10) { g.castAbility(a, best.x, best.z); casts++; } }
+      for (const a of g.abilities) { if (!can(a.id) || r.mana < a.cost) continue; let best = { m: 0, x: 0, z: 0 }; for (let i = 0; i < w.eCount; i += 3) { if (!w.eAlive[i]) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length; if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; } if (a.id === 'meteorstorm') { best.m = 0; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eMaxHp[i] > 100000 && Math.hypot(w.eX[i], w.eZ[i] + 78) < 45) best = { m: 99, x: w.eX[i], z: w.eZ[i] }; }
+        if (best.m >= 10) { g.castAbility(a, best.x, best.z); casts++; } }
     }
     after.push(Math.max(0, Math.round(w.lives)));
     if (t >= 900) break;

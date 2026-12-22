@@ -227,15 +227,25 @@ await part('level 2 opens in the Forge', async () => {
   must((await state()).forge, 'The Forge is not open');
 });
 await look('level-2');
-for (const [id, power, spot] of [['shelf', 'b', [-4, -43]], ['hand', 'g', [32, -19]], ['tide', '', null]]) await part(`level "${id}" and its tool`, async () => {
+/** each later level with its tool in hand: [level, key, where, on which wave's battle the spell falls, what must have happened] */
+const TOOLS = [
+  ['shelf', 'b', [-4, -43], false, (w) => w.barricades.length > 0], ['hand', 'g', [28, -30], false, (w) => Math.abs(w.hero.px - 28) < 6], ['tide', '', null, false, null],
+  ['lean', 'k', [30, -38], false, (w) => w.smelters.length > 0], ['winter', 'v', [-2, -46], true, null], ['fronts', 'm', [31, -3], false, (w) => w.posts.length > 0], ['drop', 'x', [1, 18], true, null], ['warlord', 'z', [8, -40], true, null],
+];
+for (const [id, power, spot, spell, did] of TOOLS) await part(`level "${id}" and its tool`, async () => {
   await run((id) => { window.app.ui.state.forge = null; window.app.beginRun({ level: id }); }, id);
   await page.waitForFunction((id) => window.__ready === true && window.app.game.run.level === id, id, { timeout: 5 * 60e3, polling: 250 }); await rest();
-  await run(() => { const g = window.app.game; g.world.gold = 2000; for (const [x, z] of g.level.sites) g.placeTower(g.run.blueprints[0], x, z); g.world.gold = 400; g.world.lives = g.world.maxLives = 1e6; });
-  for (let w = 0; w < 3 && !(await run(() => window.app.game.run.opened.length)); w++) { await press('[data-act="start"]'); await toEnd(200); }
-  await look(`level-${id}-new`);
-  if (power) { await page.keyboard.press(power); await frames(2); await ground(...spot); must(await run(([p, x]) => { const w = window.app.game.world; return p === 'b' ? w.barricades.length > 0 : Math.abs(w.hero.px - x) < 6; }, [power, spot[0]]), `The tool did nothing: ${clicked}`); }
-  else await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['split'] }); });
-  await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); await run(() => window.app.advance(18));
+  await run(() => { const g = window.app.game; g.world.gold = 2000; for (const [x, z] of g.level.sites ?? [[50, -22], [46, -30]]) g.placeTower(g.run.blueprints[0], x, z); g.world.gold = 400; g.world.lives = g.world.maxLives = 1e6; });
+  const uses = (p) => run((k) => { const g = window.app.game, S = { b: 'barricade', g: 'golem', k: 'smelter', v: 'zero', m: 'militia', x: 'singularity', z: 'meteorstorm', '': 'modifier' }; return g.run.steps.includes(S[k]); }, p);
+  for (let w = 0; w < 3 && !(await uses(power)); w++) { await run(() => { window.app.game.run.opened = []; }); await press('[data-act="start"]'); await toEnd(200); }
+  must(await uses(power), 'The level did not hand over its tool'); if (await run(() => window.app.game.run.opened.length)) await look(`level-${id}-new`);
+  if (spell) { await run(() => { window.app.game.run.opened = []; }); await press('[data-act="start"]'); await run(() => window.app.advance(14)); }
+  const mana = await run(() => window.app.game.run.mana);
+  if (power) {
+    await page.keyboard.press(power); await frames(2); await ground(...spot);
+    must(spell ? await run((m) => window.app.game.run.mana < m - 40, mana) : await run(`(${did})(window.app.game.world)`), `The tool did nothing: ${clicked}`);
+  } else await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['split'] }); });
+  if (!spell) { await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); await run(() => window.app.advance(18)); }
   await look(`level-${id}`);
 });
 say('Played through without an error.');

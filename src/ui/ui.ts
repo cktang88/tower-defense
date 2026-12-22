@@ -352,8 +352,8 @@ export class UI {
     }
 
     // ---------------- wave panel
-    this.show('wavepanel', this.state.selected === null && !over && !this.report.holds);
     const wp = wavePanelHTML(g, { more: this.waveMore, tab: this.waveOpen });
+    this.show('wavepanel', !!wp.html && this.state.selected === null && !over && !this.report.holds);
     this.setLive('wavepanel', wp.html, wp.live);
 
     // ---------------- abilities

@@ -11,8 +11,8 @@ import { ALL_PART_IDS, saveMeta, type Meta } from './run';
 import { prog } from './meta';
 import { refreshLanes, type WavePlan } from '../sim/waves';
 
-/** kind, how many, on which of the level's roads, first after s seconds, all out within s seconds, affix (sim/enemies.ts) */
-export type Foes = [kind: EnemyKind, count: number, road: number, start: number, over: number, affix?: number];
+/** kind, how many, on which of the level's roads, first after s seconds, all out within s seconds, affix (sim/enemies.ts), health instead of the wave's */
+export type Foes = [kind: EnemyKind, count: number, road: number, start: number, over: number, affix?: number, hp?: number];
 export interface LevelWave {
   foes: Foes[];
   /** gold the whole wave is worth */
@@ -66,7 +66,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'light', name: 'First Light', line: 'Goblins come up the south road. Stop them.',
     layout: 0, seed: 7, roads: [2], biome: 'barrows', hearts: 20, gold: 200, open: [], parts: P(), rack: [BOLT],
-    look: [-2, -31, 78],
+    look: [-2, -33, 66],
     waves: [
       { foes: [['goblin', 14, 0, 0, 8]], pay: 60, hp: 1 },
       { foes: [['goblin', 26, 0, 0, 8]], pay: 100, hp: 1 },
@@ -86,7 +86,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'wings', name: 'Black Wings', line: 'Imps fly over your walls, and fire hardly burns them.',
     layout: 0, seed: 7, roads: [0, 2], biome: 'barrows', hearts: 20, gold: 190, open: ['upgrade', 'forge', 'lightning'], parts: P('element:lightning'), rack: [BOLT], forge: 'element',
-    look: [-6, -34, 88],
+    look: [-8, -36, 70],
     waves: [
       { foes: [['goblin', 20, 1, 0, 8]], pay: 100, hp: 1 },
       { foes: [['imp', 14, 0, 0, 8], ['goblin', 10, 1, 0, 8]], pay: 140, hp: 0.7 },
@@ -106,7 +106,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'shelf', name: 'The Last Shelf', line: 'You can build only near the gate, and the dead run fast.',
     layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB, BOLT],
-    look: [1, -42, 70],
+    look: [1, -44, 62],
     waves: [
       { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 9 },
       { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 12 },
@@ -126,15 +126,15 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'hand', name: 'The Stone Hand', line: 'Two roads, and your towers can reach only one.',
-    layout: 6, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-42, 44], [-26, -24], [-36, -12]], hearts: 20, gold: 300, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [BOLT, ORB],
-    look: [-2, 6, 120],
+    layout: 6, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-24, -4], [-26, -24], [-36, -12]], hearts: 20, gold: 300, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [BOLT, ORB],
+    look: [8, -24, 72],
     waves: [
       { foes: [['skeleton', 14, 0, 0, 10]], pay: 90, hp: 2 },
       { foes: [['skeleton', 26, 0, 0, 10], ['skeleton', 16, 1, 0, 10]], pay: 90, hp: 5, gives: ['golem'] },
-      { foes: [['skeleton', 34, 0, 0, 12], ['skeleton', 18, 1, 2, 10], ['orc', 5, 1, 0, 8]], pay: 90, hp: 12, gives: ['slam'] },
+      { foes: [['skeleton', 34, 0, 0, 12], ['skeleton', 18, 1, 2, 10], ['orc', 5, 1, 0, 8]], pay: 90, hp: 15, gives: ['slam'] },
     ],
     hints: [
-      { when: 'aim:hero', text: 'Click the <b>east road</b>, where no tower reaches.', spot: [32, -19] },
+      { when: 'aim:hero', text: 'Click the <b>east road</b>, where no tower reaches.', spot: [28, -30] },
       { when: 'use:hero', text: 'No tower reaches the east road. Send the <b>Golem</b>: press <kbd>G</kbd>.', at: '[data-act="power"][data-arg="hero"]' },
       { when: 'crowd', text: 'They crowd around the Golem. Press <kbd>R</kbd>: <b>Slam!</b>', at: '[data-act="power"][data-arg="hshatter"]' },
       { when: 'empty', text: 'All your towers stand on the west side. Build on the <b>glowing spots</b>.', at: '[data-act="bp"]' },
@@ -146,13 +146,13 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'tide', name: 'Goblin Tide', line: 'More goblins than your towers can shoot. Change how they shoot.',
-    layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-6, 0], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
-    look: [-2, -22, 98],
+    layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-8, -30], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
+    look: [0, -36, 68],
     waves: [
       { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 2 },
       { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 5, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 8 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 10 },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 10 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 14 },
     ],
     hints: [
       { when: 'empty', text: 'Build on the <b>glowing spots</b>. The goblins come up this road.', at: '[data-act="bp"]' },
@@ -166,6 +166,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'lean', name: 'Lean Years', line: 'The dead carry no gold, and the last waves are heavy.',
     layout: 4, seed: 7, roads: [1], biome: 'barrows', hearts: 20, gold: 420, depth: 9, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning', 'delivery:cannon'), rack: [ORB, STORM],
+    look: [40, -36, 70],
     waves: [[20, 7], [26, 11], [34, 16], [44, 22], [56, 32], [80, 50]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
     hints: [
       { when: 'aim:smelter', text: 'Click open ground, away from the road. It needs no view.' },
@@ -178,23 +179,82 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'winter', name: 'Dead of Winter', line: 'Brutes that run. Stop them before you break them.',
-    layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54], [-4, -26]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
-    look: [1, -42, 72],
+    layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
+    look: [1, -44, 62],
     waves: [
-      { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 4, gives: ['frost'] },
-      { foes: [['orc', 20, 0, 0, 6, RUNS]], pay: 120, hp: 6, gives: ['zero'], mana: 90 },
-      { foes: [['orc', 30, 0, 0, 6, RUNS]], pay: 120, hp: 9, mana: 90 },
-      { foes: [['orc', 46, 0, 0, 7, RUNS]], pay: 120, hp: 11.5, mana: 90 },
+      { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 3, gives: ['frost'] },
+      { foes: [['orc', 24, 0, 0, 4, RUNS]], pay: 120, hp: 6, gives: ['zero'], mana: 180 },
+      { foes: [['orc', 34, 0, 0, 4, RUNS]], pay: 120, hp: 9, mana: 180 },
+      { foes: [['orc', 50, 0, 0, 5, RUNS]], pay: 120, hp: 11, mana: 180 },
     ],
     hints: [
       { when: 'aim:zero', text: 'Click the middle of the crowd.' },
-      { when: 'use:zero', text: 'The mana is there for one <b>Freeze</b>. Press <kbd>V</kbd>, then click the crowd.', at: '[data-act="power"][data-arg="zero"]' },
+      { when: 'use:zero', text: 'You have mana for two casts of <b>Freeze</b>. Press <kbd>V</kbd>, then click the crowd.', at: '[data-act="power"][data-arg="zero"]' },
       { when: 'empty', text: 'Build on the <b>glowing spots</b>.', at: '[data-act="bp"]' },
       { when: 'rich', wave: 1, text: 'Build the <b>frost</b> tower: what is frozen blocks the road for the rest.', at: '[data-act="bp"][data-arg="1"]' },
       { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
     ],
     lost: '<b>Frost</b> stops them, and a frozen crowd shatters under a Siege Orb. Freeze (<kbd>V</kbd>) holds everyone for 4 seconds.',
     gives: ['frost', 'zero'],
+  },
+  {
+    id: 'fronts', name: 'Three Fronts', line: 'Three roads, and no ground to build on by the eastern one.',
+    layout: 0, seed: 7, roads: [0, 1, 2], biome: 'barrows', sites: [[-8, 0], [-11, -6], [-20, -3], [-26, -12]], hearts: 20, gold: 420, open: ['upgrade', 'cannon', 'lightning'], parts: P('delivery:cannon', 'element:lightning'), rack: [ORB, STORM],
+    look: [9, -22, 72],
+    waves: [
+      { foes: [['skeleton', 10, 0, 0, 8], ['goblin', 14, 2, 0, 8]], pay: 150, hp: 2 },
+      { foes: [['skeleton', 18, 0, 0, 8], ['goblin', 20, 2, 0, 8], ['skeleton', 14, 1, 0, 10]], pay: 170, hp: 1.8, gives: ['militia'] },
+      { foes: [['skeleton', 26, 0, 0, 8], ['goblin', 30, 2, 0, 8], ['skeleton', 20, 1, 0, 14]], pay: 170, hp: 1.5 },
+      { foes: [['orc', 12, 0, 0, 8], ['skeleton', 34, 2, 0, 8], ['skeleton', 28, 1, 0, 16]], pay: 170, hp: 1.4, gives: ['tempest'], mana: 160 },
+    ],
+    hints: [
+      { when: 'aim:post', text: 'Click the <b>east road</b>, where no tower reaches.', spot: [31, -3] },
+      { when: 'use:post', text: 'Nothing can be built by the east road. Post <b>Militia</b> there: press <kbd>M</kbd>.', at: '[data-act="power"][data-arg="post"]' },
+      { when: 'aim:tempest', text: 'Click where the crowd is thickest.' },
+      { when: 'use:tempest', wave: 4, text: 'Where a road gives way, press <kbd>C</kbd>: <b>Tempest</b> strikes the whole crowd.', at: '[data-act="power"][data-arg="tempest"]' },
+      { when: 'empty', text: 'Build on the <b>glowing spots</b>. They see two of the three roads.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
+    ],
+    lost: '<b>Militia</b> hold the road no tower sees: press <kbd>M</kbd>, then click the east road. A second post behind the first holds twice as long.',
+    gives: ['militia', 'tempest'],
+  },
+  {
+    id: 'drop', name: 'The Drop', line: 'Too tough to shoot. But they all cross one bridge.',
+    layout: 7, seed: 7, roads: [1], biome: 'barrows', sites: [[-8, 0], [8, 34], [-10, -4]], hearts: 20, gold: 420, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
+    look: [0, 18, 62],
+    waves: [
+      { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
+      { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 40, gives: ['singularity'], mana: 140 },
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 72, mana: 280 },
+      { foes: [['goblin', 80, 0, 0, 12]], pay: 160, hp: 96, mana: 280 },
+    ],
+    hints: [
+      { when: 'aim:singularity', text: 'Click the middle of the <b>bridge</b> while they cross.', spot: [1, 18] },
+      { when: 'use:singularity', text: 'Wait until they cross the bridge, then press <kbd>X</kbd>.', at: '[data-act="power"][data-arg="singularity"]' },
+      { when: 'empty', text: 'Build a <b>gravity</b> orb beside the bridge: it throws them into the chasm.', at: '[data-act="bp"][data-arg="1"]' },
+      { when: 'rich', text: 'One more <b>gravity</b> orb by the bridge.', at: '[data-act="bp"][data-arg="1"]' },
+    ],
+    lost: 'Do not try to shoot them. <b>Gravity</b> beside the bridge throws them into the chasm.',
+    gives: ['gravity', 'singularity'],
+  },
+  {
+    id: 'warlord', name: 'The Warlord', line: 'He walks slowly, and one step through the gate is the end. Everything you have, at once.',
+    layout: 5, seed: 7, roads: [0, 1], biome: 'barrows', sites: [[-8, -30], [-6, -44], [10, -52], [-6, -56], [-16, -34]], hearts: 20, gold: 450, open: ['upgrade', 'spec', 'cannon', 'lightning', 'barricade', 'golem', 'slam'], parts: P('delivery:cannon', 'element:lightning'), rack: [ORB, STORM],
+    look: [4, -36, 68],
+    waves: [
+      { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 4 },
+      { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 7 },
+      { foes: [['boss', 1, 0, 0, 1, RUNS, 7.8], ['goblin', 40, 1, 0, 14], ['orc', 10, 0, 8, 8]], pay: 260, hp: 7, gives: ['meteorstorm'], mana: 300 },
+    ],
+    hints: [
+      { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },
+      { when: 'use:meteorstorm', text: 'Keep it for the <b>Warlord</b>. When he is under your towers, press <kbd>Z</kbd>.', at: '[data-act="power"][data-arg="meteorstorm"]' },
+      { when: 'empty', text: 'Both roads end at the gate, and the <b>glowing spots</b> see both.', at: '[data-act="bp"]' },
+      { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
+      { when: 'use:hero', wave: 3, text: 'The <b>Golem</b> can stand in his way: press <kbd>G</kbd>.', at: '[data-act="power"][data-arg="hero"]' },
+    ],
+    lost: 'Save the <b>Meteor Storm</b> for the Warlord: press <kbd>Z</kbd> when he stands under your towers, again and again.',
+    gives: ['meteorstorm', 'keystones', 'slots'],
   },
 ];
 export const LEVEL_BY_ID: Record<string, LevelDef> = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
@@ -214,7 +274,7 @@ export const bell = (m: Meta, l: LevelDef): boolean => (wonWith(m, l.id) ?? 0) >
 /** wave n (from 1) of a level in the form the sim takes */
 export function levelPlan(l: LevelDef, n: number): WavePlan {
   const w = l.waves[Math.min(n, l.waves.length) - 1];
-  const groups = w.foes.map(([kind, count, path, start, over, affix]) => ({ kind, count, path, start, interval: over / count, affix: affix ?? 0 }));
+  const groups = w.foes.map(([kind, count, path, start, over, affix, hp]) => ({ kind, count, path, start, interval: over / count, affix: affix ?? 0, ...(hp ? { hpMul: hp } : {}) }));
   const worth = groups.reduce((s, g) => s + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].gold, 0);
   const plan: WavePlan = {
     number: n, act: 1, boss: false, groups, total: groups.reduce((s, g) => s + g.count, 0), hpMul: w.hp, heavyMul: 1, thin: 1, goldMul: w.pay / Math.max(1, worth), label: `Wave ${n}`, elites: 0,

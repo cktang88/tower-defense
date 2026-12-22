@@ -19,7 +19,10 @@ test('a level is sound: its runes exist, its spots can be built on, it says some
     const g = newcomer(); g.newRun(1, { level: l.id });
     assert.ok(levelPartsOk(l), l.id); assert.equal(g.map.paths.length, l.roads.length);
     for (const [x, z] of l.sites ?? []) { assert.ok(canBuild(g.map, x, z), `${l.id} ${x},${z}`); assert.ok(g.canPlace(x + 1.5, z), 'a click near a spot means the spot'); }
-    if (l.sites) assert.ok(!g.canPlace(l.sites[0][0] + 12, l.sites[0][1] + 30));
+    if (l.sites) for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) { // open ground away from every spot is refused
+      if (!canBuild(g.map, x, z) || l.sites.some((q) => Math.hypot(q[0] - x, q[1] - z) < 14)) continue;
+      assert.ok(!g.canPlace(x, z), `${l.id} ${x},${z}`);
+    }
     assert.ok(coach(g, hand()), l.id); assert.ok(l.lost.length > 20);
     assert.ok(l.gives.every((id) => STEPS[id])); assert.ok(STEPS[l.gives[0]].line || l.giftLine);
     l.waves.forEach((w, k) => { const p = levelPlan(l, k + 1); assert.equal(p.total, w.foes.reduce((s, f) => s + f[1], 0)); assert.equal(p.lanes.filter((q) => q.main).length, 1); });

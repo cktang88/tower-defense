@@ -21,7 +21,7 @@ import { flags } from '../flags';
 import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
-import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
+import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
   RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
@@ -934,7 +934,7 @@ export class Game {
           const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * a.radius; // sim rng keeps runs reproducible
           const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
           w.events.push({ t: 'meteorWarn', x: mx, y: heightAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
-          w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, METEOR_BLAST, 'fire');
+          w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, METEOR_BLAST, 'fire', 0, 1, METEOR_SHARE);
         }
         break;
       case 'singularity':

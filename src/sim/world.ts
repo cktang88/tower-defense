@@ -85,7 +85,7 @@ export interface Proj extends Projectile {
   seen: number; worn: number;
 }
 
-interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number }
+interface PendingMeteor { x: number; z: number; t: number; damage: number; radius: number; element: ElementId; towerId: number; gen: number; /** and this share of the health of everything it hits */ share?: number }
 interface SpawnOrder { type: number; affix: number; path: number; at: number; hpMul: number; /** counter-trait worn (World.eTrait) */ equip?: number }
 
 export interface RelicFlags {
@@ -802,7 +802,7 @@ export class World implements HordeView {
       this.events.push({ t: 'explode', x: ex, y, z: ez, element: k % 2 ? 'fire' : 'gravity', radius: 5 });
       this.events.push({ t: 'land', x: ex, y, z: ez, heavy: true });
     }
-    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} enemies fall into the chasm` : ''}. The horde must wait for repairs`);
+    this.announcements.push(`⚠ A bridge collapses!${n ? ` ${n} ${n === 1 ? 'enemy falls' : 'enemies fall'} into the chasm` : ''}. The horde must wait for repairs`);
   }
 
   canBarricade(x: number, z: number): boolean {
@@ -3513,8 +3513,8 @@ export class World implements HordeView {
   }
 
   /** delayed explosion (meteors, player abilities) — respects pause and game speed */
-  schedule(x: number, z: number, delay: number, damage: number, radius: number, element: ElementId, towerId = 0, gen = 1) {
-    this.pending.push({ x, z, t: delay, damage, radius, element, towerId, gen });
+  schedule(x: number, z: number, delay: number, damage: number, radius: number, element: ElementId, towerId = 0, gen = 1, share = 0) {
+    this.pending.push({ x, z, t: delay, damage, radius, element, towerId, gen, ...(share ? { share } : {}) });
   }
 
   singularity(x: number, y: number, z: number, radius: number, life: number, dmg: number, towerId: number) {
@@ -3633,6 +3633,7 @@ export class World implements HordeView {
       // a tower's own meteor (gen 0) can crit like any other shot, and its crits feed On Crit
       const crit = !!t && m.gen === 0 && this.rnd() < t.stats.crit;
       const dmg = crit ? m.damage * t!.stats.critMult : m.damage;
+      if (m.share) for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && Math.hypot(this.eX[i] - m.x, this.eZ[i] - m.z) < m.radius + ENEMY_TYPES[this.eType[i]].radius) this.hurt(i, this.eMaxHp[i] * m.share, m.element, m.towerId, false, m.gen);
       this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
       if (t && t.stats.chain > 0 && m.gen < 4) {
         const from = this.nearestExcept(m.x, m.z, Math.max(1.5, m.radius), null, 0);
