@@ -12,6 +12,7 @@
 //     player opens one after a run, and the next comes after wave 3 of the next one.
 import type { Meta } from './run';
 import { EVOLUTIONS } from './run';
+import { COMBO_IDS } from '../sim/combos';
 import type { MetaProg } from './meta';
 
 // ------------------------------------------------------------------------------------------------ what is counted
@@ -127,8 +128,8 @@ export const LADDERS: Goal[] = [
     [5, 25, 50, 100, 200], 'master:pyre part:delivery:meteor title:gatekeeper banner:night title:wall'),
   ladder('warlords', 'Warlord’s Bane', (n) => `Slay ${n} Warlord${n === '1' ? '' : 's'}`, 'all', 'foe:boss', 'inferno', (d) => d.warlords,
     [1, 5, 10, 20, 40], 'rule:pacts part:what:singularity keystone:siegelaw title:kingslayer finish:bloodsteel'),
-  ladder('evolutions', 'Mad Engineer', (n) => `Discover ${n} Evolutions`, 'all', 'tower:bolt-spin:lightning', 'forge', (_d, m) => m.evolutions.length,
-    [2, 5, 9, 13, EVOLUTIONS.length], 'part:mod:resonator part:mod:duplicate master:tinker title:madengineer finish:verdigris'),
+  ladder('evolutions', 'Mad Engineer', (n) => `Find ${n} combination${n === '1' ? '' : 's'}`, 'all', 'tower:bolt-spin:lightning', 'forge', (_d, m) => m.evolutions.length + ((m as Meta & { prog?: MetaProg }).prog?.found?.length ?? 0),
+    [1, 3, 6, 12, COMBO_IDS.length + EVOLUTIONS.length], 'part:mod:resonator part:mod:duplicate master:tinker title:madengineer finish:verdigris'),
   ladder('gold', 'The Hoard', (n) => `Earn ${n} gold`, 'all', 'icon:treasure', 'rift', (d) => d.gold,
     [12e3, 30e3, 60e3, 125e3, 250e3], 'page:ledger part:element:gold master:usurer title:hoarder title:dragon'),
   ladder('kills', 'Gravedigger', (n) => `Slay ${n} enemies`, 'all', 'foe:skeleton', 'peaks', (d) => d.kills,
