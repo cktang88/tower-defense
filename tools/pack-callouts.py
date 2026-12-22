@@ -16,10 +16,11 @@ buf = io.BytesIO(); f.save(buf)
 W, H, K = 512, 96, 3
 rows = ['STEAM', 'FLASHFIRE', 'SHATTER', 'LIVE WIRE', 'GROUNDING']  # order: LABELS in callouts.ts
 out = Image.new('RGB', (W, H * len(rows)))
-font = ImageFont.truetype(io.BytesIO(buf.getvalue()), 66 * K)
+font = ImageFont.truetype(io.BytesIO(buf.getvalue()), 62 * K)
 for i, t in enumerate(rows):
     m = Image.new('L', (W * K, H * K)); d = ImageDraw.Draw(m)
-    w = d.textlength(t, font=font); sp = 6 * K; w += sp * (len(t) - 1); x = (W * K - w) / 2
+    sp = 6 * K; w = sum(d.textlength(ch, font=font) for ch in t) + sp * (len(t) - 1); x = (W * K - w) / 2
+    assert x > 8 * K, f'{t} is cut off by the side of the picture'
     for ch in t:
         d.text((x, H * K / 2), ch, font=font, fill=255, anchor='lm'); x += d.textlength(ch, font=font) + sp
     o = m.filter(ImageFilter.MaxFilter(6 * K + 1 | 1)).filter(ImageFilter.GaussianBlur(1.5 * K))

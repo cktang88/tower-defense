@@ -738,7 +738,8 @@ def bake_smoke():
     W, H = 512, 96
     y, x = np.mgrid[0:H, 0:W].astype(np.float32)
     e = np.exp(-(((x - W / 2) / (W * 0.36)) ** 4 + ((y - H / 2) / (H * 0.3)) ** 2))
-    a = np.clip(e * (0.8 + fbm((H, W), 10, 3, 141) * 0.35), 0, 0.88)
+    d = np.maximum(abs(x - (W - 1) / 2) / (W / 2 - 3), abs(y - (H - 1) / 2) / (H / 2 - 3))  # nothing left at the border, or a banner shows a box
+    a = np.clip(e * (0.8 + fbm((H, W), 10, 3, 141) * 0.35), 0, 0.88) * np.clip((1 - d) / 0.35, 0, 1) ** 1.5
     rgb = np.dstack([np.full((H, W), v, np.float32) for v in (0.02, 0.035, 0.05)])
     save('smoke', rgb, a, q=85)
     CSS.append(f'--smoke: {css_url("smoke")};')
@@ -1162,8 +1163,9 @@ STYLE = {  # name or prefix -> ramp (icons.json lists what each one is)
 }
 def ramp_of(k): return RAMP[STYLE.get(k) or next((v for p, v in STYLE.items() if p.endswith('-') and k.startswith(p)), 'bone')].split()
 
-CUT = {  # "folder/name+cut" in icons.json: the glyph struck through, or only its upper half over a line of ground
+CUT = {  # "folder/name+cut" in icons.json: the glyph struck through, only its upper half over a line of ground, or cut round
     'strike': ('<path d="M472 40L40 472" stroke="#000" stroke-width="130"/>', '<path d="M456 56L56 456" stroke="#fff" stroke-width="54" stroke-linecap="round"/>'),
+    'round': ('<path d="M0 0H512V512H0zM256 14A242 242 0 1 0 256 498A242 242 0 1 0 256 14z" fill-rule="evenodd" fill="#000"/>', ''),  # for a glyph that runs into the sides of its square
     'ground': ('<path d="M0 300H512V512H0z" fill="#000"/>', '<path d="M40 390H472" stroke="#fff" stroke-width="64" stroke-linecap="round"/>'),
 }
 
@@ -1214,6 +1216,12 @@ def bake_icons(names=None):
 
 SIGN = {'fire': ('carl-olsen/flame.svg', 'ember'), 'frost': ('lorc/crystal-growth.svg', 'ice'), 'lightning': ('lorc/lightning-helix.svg', 'bolt'), 'gravity': ('lorc/vortex.svg', 'void'),
         'poison': ('lorc/poison-gas.svg', 'venom'), 'arcane': ('delapouite/sparkles.svg', 'arcane'), 'gold': ('lorc/crown-coin.svg', 'goldc')}  # element -> glyph and ramp
+def cell_edge(cell, foot=0):
+    """Nothing in the outer 2 px of a picture, or it shows a cut line and its neighbour in the sheet; `foot` px fade out at the bottom."""
+    y, x = np.mgrid[0:cell, 0:cell].astype(np.float32); s = np.minimum(np.minimum(x, cell - 1 - x), y)
+    b = np.clip((cell - 3 - y) / max(3, foot), 0, 1)
+    return np.clip((s - 2) / 3, 0, 1) * b * b * (3 - 2 * b)
+
 def bake_portraits(cell=128):
     """Tower pictures rendered by tools/ui/towers.mts (TOWERS=<its folder>), outlined and packed: one column a weapon, one row an element."""
     src = os.environ.get('TOWERS', '/tmp/towers')
@@ -1226,23 +1234,25 @@ def bake_portraits(cell=128):
             a = np.asarray(im)[..., 3] > 60; a[:, :4] = a[:, -4:] = False
             ys, xs = np.where(a); keep = np.where(a.sum(0) > 5)[0]
             x0, x1, y0, y1 = keep[0], keep[-1] + 1, ys.min(), ys.max() + 1
-            k = min((cell - 2 * pad) / (x1 - x0), (cell - pad) / (y1 - y0))  # fills the cell, cut off by its foot
+            foot = 5 if d.startswith(('bolt', 'cannon')) else 0  # guns stand on a whole mount, the others fade out below the weapon
+            k = min((cell - 2 * pad) / (x1 - x0), (cell - pad - foot) / (y1 - y0))  # fills the cell
             g = im.crop((x0, y0, x1, y1)).convert('RGBa').resize((max(1, round((x1 - x0) * k)), max(1, round((y1 - y0) * k))), Image.LANCZOS).convert('RGBA')
-            t = np.zeros((cell, cell, 4), np.float32); gx = (cell - g.width) // 2; gy = cell - g.height
+            t = np.zeros((cell, cell, 4), np.float32); gx = (cell - g.width) // 2; gy = cell - foot - g.height
             t[gy:gy + g.height, gx:gx + g.width] = np.asarray(g, np.float32) / 255
             c, A = t[..., :3], t[..., 3]
             c = np.clip(c, 0, 1) ** (0.68 if d.startswith(('bolt-', 'cannon')) else 0.78 if d == 'bolt' else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * (1.15 if d == 'bolt' else 1.4), 0, 1)  # lift the shadows, keep the colour
             rim = np.clip(A - np.roll(np.roll(A, 2, 0), 2, 1), 0, 1); c = lerp(c, np.ones_like(c), (rim * 0.5)[..., None])
-            P = np.pad(A, ((0, 8), (0, 0)), mode='edge')
+            P = np.pad(A, ((0, 8), (0, 0)), mode='constant' if foot else 'edge')
             line = np.clip(blur(P, 2)[:cell] * 7, 0, 1)
             cc, aa = over(hexc('#05080d') * np.ones((cell, cell, 3), np.float32), line, c, A)
             gly, ramp_ = SIGN[e]; back, ba = np.zeros((cell, cell, 3), np.float32), np.zeros((cell, cell), np.float32)
-            for sx, sz, gy in ((25, 58, 74), (103, 64, 68)):  # the element shows round the tower itself: flame, ice, sparks
+            for sx, sz, gy in ((29, 50, 74), (98, 54, 68)):  # the element shows round the tower itself: flame, ice, sparks
                 gl = np.zeros((cell, cell), np.float32); stamp(gl, glyph(gly, sz, sx > cell / 2, 0), sx, gy)
+                if e == 'gravity': gl *= np.clip(sz / 2 - np.hypot(*(np.mgrid[0:cell, 0:cell] - np.array([gy, sx])[:, None, None])), 0, 1).astype(np.float32)  # this glyph is cut square
                 rows = np.where(gl.max(1) > 0.3)[0]; yy = np.clip((np.mgrid[0:cell, 0:cell][0] - rows[0]) / max(1, rows[-1] - rows[0]), 0, 1).astype(np.float32); rp = RAMP[ramp_].split()
                 back, ba = over(back, ba, hexc('#05080d') * np.ones_like(back), np.clip(blur(gl, 1.5) * 3, 0, 1) * 0.7)
                 back, ba = over(back, ba, grad(yy, [(0, rp[0]), (0.35, rp[1]), (1, rp[2])]), gl)
-            cc, aa = over(back, ba, cc, aa)
+            cc, aa = over(back, ba, cc, aa); aa = aa * cell_edge(cell, 0 if foot else 16)
             rgb[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = cc; al[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = aa
     save('towers', rgb, al, q=74)
     CSS.append(f'--towers: {css_url("towers")};')
