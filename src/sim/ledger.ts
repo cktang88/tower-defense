@@ -8,6 +8,7 @@
 // lured or lifted their target, bent their shots through a Prism, or amplified them with a Resonance Crystal.
 import { MAX_ENEMIES, type Tower } from './types';
 import type { Recipe } from './components';
+import { COMBO_IDS, COMBO_INDEX, type ComboCount, type ComboId } from './combos';
 
 /** columns of a row; damage by element comes first, in ELEMENT_INDEX order */
 export const COL = {
@@ -26,7 +27,7 @@ const NONE = 65535;
 /** what a row was, for reports: a sold tower is remembered by its last recipe */
 export interface RowInfo { id: number; recipe: Recipe; spent: number; x: number; z: number; level: number; evolution?: string; gone?: 'sold' | 'fused' }
 /** one finished wave: `rows[r]` holds COLS numbers, or nothing when that tower had not been built */
-export interface WaveRecord { wave: number; rows: (number[] | null)[]; spent: number[]; foe: number[]; roads: number[][] }
+export interface WaveRecord { wave: number; rows: (number[] | null)[]; spent: number[]; foe: number[]; roads: number[][]; /** what towers did together, most damage first */ combos?: ComboCount[]; /** those the player had never seen before */ fresh?: ComboId[] }
 export interface LedgerSave { v: 1; from: number; info: (RowInfo | null)[]; past: number[]; waves: WaveRecord[] }
 
 /** metres of road in one bucket of the "where they died" count */
@@ -58,6 +59,10 @@ export class Ledger {
 
   /** the Prisms the shot now landing went through (rows, packed) and how much of its damage is theirs */
   lens = 0; lensShare = 0;
+
+  // combinations of the wave being fought: times, damage, and who mostly set them up and struck (majority vote)
+  readonly comboN = new Float64Array(COMBO_IDS.length); private comboD = new Float64Array(COMBO_IDS.length);
+  private comboSet = new Int32Array(COMBO_IDS.length); private comboHit = new Int32Array(COMBO_IDS.length); private comboW = new Float64Array(COMBO_IDS.length);
 
   constructor(roads: number) { for (let p = 0; p < roads; p++) this.roads.push(new Float64Array(ROAD_BINS + 1)); }
 
@@ -97,6 +102,7 @@ export class Ledger {
     const o = row << SHIFT, c = this.cur;
     c[o + el] += dealt;
     if (rank) c[o + COL.elite + rank - 1] += dealt;
+    if (this.lens !== 0) this.combo('glass', this.lens % 4096, row, dealt);
     if (this.lens !== 0) for (let q = this.lens, n = this.lenses(q); q >= 1; q = Math.floor(q / 4096)) c[((q % 4096) << SHIFT) + COL.help] += dealt * this.lensShare / n;
   }
   private lenses(q: number) { let n = 0; for (; q >= 1; q = Math.floor(q / 4096)) n++; return n; }
@@ -107,9 +113,26 @@ export class Ledger {
     if (this.foe[row] === key) this.foeW[row] += lost;
     else if ((this.foeW[row] -= lost) < 0) { this.foe[row] = key; this.foeW[row] = -this.foeW[row]; }
   }
+  /** `set` made it possible, `hit` profited */
+  combo(id: ComboId, set: number, hit: number, dealt = 0, times = 1) {
+    if (this.mute) return;
+    const k = COMBO_INDEX[id], w = dealt + 1;
+    this.comboN[k] += times; this.comboD[k] += dealt;
+    if (this.comboSet[k] === set && this.comboHit[k] === hit) this.comboW[k] += w;
+    else if ((this.comboW[k] -= w) < 0) { this.comboSet[k] = set; this.comboHit[k] = hit; this.comboW[k] = -this.comboW[k]; }
+  }
+  /** the Heart's Last Stand is nobody's combination */
+  mute = false;
+  combos(): ComboCount[] {
+    return COMBO_IDS.map((id, k): ComboCount => [id, this.comboN[k], round(this.comboD[k]), this.comboSet[k], this.comboHit[k]]).filter((c) => c[1] > 0).sort((a, b) => b[2] - a[2] || b[1] - a[1]);
+  }
   aimed(row: number, dmg: number) { this.cur[(row << SHIFT) + COL.aimed] += dmg; }
   /** a status of `owner` multiplied someone else's `dealt` by `mul` */
-  helped(owner: number, row: number, dealt: number, mul: number) { if (owner !== row) this.cur[(owner << SHIFT) + COL.help] += dealt * (1 - 1 / mul); }
+  helped(owner: number, row: number, dealt: number, mul: number, combo?: ComboId) {
+    if (owner === row) return;
+    this.cur[(owner << SHIFT) + COL.help] += dealt * (1 - 1 / mul);
+    if (combo) this.combo(combo, owner, row, dealt);
+  }
   count(row: number, col: number) { this.cur[(row << SHIFT) + col]++; }
 
   clear(i: number) {
@@ -167,16 +190,17 @@ export class Ledger {
       for (let c = 0; c < COLS; c++) { const v = this.cur[o + c]; this.past[o + c] += v; any += v; row.push(round(v)); }
       rows.push(any > 0 ? row : null);
     }
-    this.waves.push({ wave, rows, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, n)), roads: this.roads.map((r) => trim(r)) });
+    this.waves.push({ wave, rows, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, n)), roads: this.roads.map((r) => trim(r)), combos: this.combos() });
     if (this.waves.length > KEEP) this.waves.shift();
     this.cur.fill(0); this.prev.fill(0); this.foe.fill(0); this.foeW.fill(0);
+    this.comboN.fill(0); this.comboD.fill(0); this.comboSet.fill(0); this.comboHit.fill(0); this.comboW.fill(0);
     for (const r of this.roads) r.fill(0);
   }
   /** the wave being fought, in the shape of a finished one (allocates: for panels, not for ticks) */
   live(wave: number, towers: readonly Tower[]): WaveRecord {
     const help = resonanceHelp(this.cur, towers, (id) => this.row(id));
     return {
-      wave, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, this.info.length)), roads: this.roads.map((r) => trim(r)),
+      wave, spent: this.info.map((q) => q?.spent ?? 0), foe: Array.from(this.foe.subarray(0, this.info.length)), roads: this.roads.map((r) => trim(r)), combos: this.combos(),
       rows: this.info.map((_, r) => { const a = Array.from(this.cur.subarray(r << SHIFT, (r << SHIFT) + COLS)); a[COL.help] += help.get(r) ?? 0; return a; }),
     };
   }

@@ -436,7 +436,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   if (E.has('fire') && E.has('frost')) out.push({ kind: 'combo', title: 'Steam', text: 'Fire on ice makes fog that wets and slows enemies.', icon: 'e-frost', kw: 'steam' });
   if (E.has('fire') && E.has('poison')) out.push({ kind: 'combo', title: 'Flashfire', text: 'Fire races along poisoned ground.', icon: 'e-fire', kw: 'flashfire' });
   if (E.has('frost') && force) out.push({ kind: 'combo', title: 'Shatter', text: 'It freezes enemies and breaks them itself.', icon: 'w-shatter', kw: 'shatter' });
-  else if (E.has('frost')) out.push({ kind: 'hint', title: 'Needs a hammer', text: 'Pair it with a Siege Orb, Colossus or gravity tower to shatter its statues.', icon: 'w-shatter', kw: 'shatter' });
+  else if (E.has('frost')) out.push({ kind: 'hint', title: 'Needs a hammer', text: 'Ice only holds them. Something heavy has to break it.', icon: 'w-shatter', kw: 'shatter' });
   if (E.has('lightning') && E.has('frost')) out.push({ kind: 'combo', title: 'Live Wire', text: 'Chilled enemies carry its lightning twice as far.', icon: 'e-lightning', kw: 'livewire' });
   if (E.has('gravity') && (E.has('fire') || E.has('frost') || E.has('poison'))) out.push({ kind: 'combo', title: 'Grounding', text: 'Gravity drags flyers down onto its burning, icy or poisoned ground.', icon: 'e-gravity', kw: 'grounding' });
   if (E.has('lightning') && E.has('gravity')) out.push({ kind: 'combo', title: 'Gauss', text: 'Gravity lifts enemies, lightning slams them down for +80%.', icon: 'e-lightning', kw: 'gauss' });

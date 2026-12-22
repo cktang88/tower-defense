@@ -52,6 +52,7 @@ import './settings.css';
 import { settingsHTML, settingsState, onSlide } from './settings';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
+import './combos.css';
 import './edge.css';
 import { EdgeArrows } from './edge';
 import { airIcon, airLine, airTag, flyerLines } from './air';
@@ -409,6 +410,7 @@ export class UI {
       refusal: handLine(this.refusal, (i) => this.towerName(i)), card: this.newsHTML(), tip: tip?.text ?? '',
       plaque: () => (open(g, 'goals') ? goalPlaqueHTML(g, now) : ''),
     });
+    if (said?.by === 'found' && this.saying !== 'found') this.fx.onSting?.('flip2');
     this.saying = said?.by ?? null;
     this.set('say', said?.html ?? ''); this.show('say', !!said);
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge

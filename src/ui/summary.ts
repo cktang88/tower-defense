@@ -9,6 +9,8 @@ import { adviceFor, groupsOf, headline, helpWords, isSupport, lastWave, reportFo
 import { golemLine } from '../sim/hero';
 import { towerPic } from './art';
 import { HEAT_CSS } from '../game/heatscale';
+import { comboFound, together } from '../game/combos';
+import { togetherHTML } from './combos';
 
 const icon = (name: string) => `<i class="gi gi-${name}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -129,6 +131,7 @@ export class Summary {
       const said = (label: string, t: TowerRow, text: string) => `<span class="ts-pick" data-tip="ts:${t.id}">${towerPic(t.info.recipe)}<span><small>${label}</small><b>${esc(t.name)}</b>: ${text}</span></span>`;
       top = `<div class="ts-top">${h.best ? said('Best tower', h.best, `${pct(h.best.share)} of all damage`) : ''}${h.value ? said('Best value', h.value, `${num(h.value.perGold)} damage per gold`) : ''}${h.tip ? said('Tip', h.tip.tower, esc(h.tip.text[0].toLowerCase() + h.tip.text.slice(1))) : ''}</div>`;
       body = this.view === 'blueprint' ? this.groups(rep) : this.towers(rep, run);
+      top += togetherHTML(run ? together(waves) : waves[k], num, comboFound(g.meta));
       const rest = [rep.other > 0 ? `golem, militia, spells and relics ${pct(rep.other / rep.total)}` : '', rep.gone > 0 ? `towers no longer standing ${pct(rep.gone / rep.total)}` : ''].filter(Boolean);
       const hero = g.world.hero, golem = run ? golemLine(hero.run) : this.which === lastWave(g) ? golemLine(hero.round) : '';
       body += `<div class="ts-rest">${golem ? `${icon('golem')} <b>${golem}</b> ` : ''}${rest.length ? `The rest: ${rest.join(', ')}.` : ''}</div>`;
