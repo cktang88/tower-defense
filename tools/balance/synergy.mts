@@ -290,6 +290,20 @@ export class Planner {
   }
 
   // ------------------------------------------------------------------ cards
+  private wanted = new Map<string, number>();
+  /** what a card is worth: weapons, elements and triggers by the plan, a modifier by trying it on the towers that stand. No list says which runes are any good, or the others would never be seen */
+  private want(id: string): number {
+    const [cat, x] = id.split(':') as [string, ModId], now = this.asNow();
+    if (cat !== 'mod' || this.plan.fixed || !now.length) return this.wish(id);
+    const key = `${this.g.run.wave}/${id}`, was = this.wanted.get(key); if (was !== undefined) return was;
+    if (![...this.wanted.keys()].some((k) => k.startsWith(`${this.g.run.wave}/`))) this.tune();
+    const base = this.judge(now); let gain = 0;
+    for (const r of this.plan.roles) {
+      const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t || INERT[x]?.[t.recipe.delivery]) continue;
+      const at = this.g.world.towers.indexOf(t); gain = Math.max(gain, this.judge(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: x === 'split' ? [...c.recipe.mods, x] : [x, ...c.recipe.mods] } } : c))) - base);
+    }
+    const v = 0.3 * Math.min(1, this.wish(id)) + Math.min(1.3, 10 * gain); this.wanted.set(key, v); return v;
+  }
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
     const [cat, x] = id.split(':'); let v = 0; const all = this.plan.roles.reduce((n, r) => n + r.share, 0);
     for (const r of this.plan.roles) {
@@ -305,7 +319,7 @@ export class Planner {
   private score(c: any): number {
     const r = this.g.run, w = this.g.world;
     if (this.dread.size && ((c.kind === 'road' && c.id === 'forge') || (c.kind === 'event' && c.id === 'altar') || (c.kind === 'relic' && c.id === 'glasscannon'))) return -1;
-    if (c.kind === 'part') return (this.has(c.id) ? 0 : this.wish(c.id)) + (c.also ? 0.6 * this.wish(c.also) : 0);
+    if (c.kind === 'part') return (this.has(c.id) ? 0 : this.want(c.id)) + (c.also ? 0.6 * this.want(c.also) : 0);
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
     if (c.kind === 'ability') return 0.2;
