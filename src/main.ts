@@ -916,6 +916,7 @@ export class App {
       this.lastPhase = g.run.phase;
     }
     // the camera moves first, so everything below (picking, culling, detail, what faces the camera) uses this frame's view
+    this.fx.calm(dt);
     this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
     this.rig.update(dt);
     this.engine.camera.updateMatrixWorld();

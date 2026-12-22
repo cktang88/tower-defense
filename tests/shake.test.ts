@@ -22,3 +22,8 @@ test('a boss falling is felt even in the thick of it', () => {
   const s = new Shake(); for (let i = 0; i < 600; i++) { s.jolt(0.6); s.update(1 / 60); }
   s.jolt(1, true); assert.ok(s.value > 0.9);
 });
+test('a pause does not keep the camera shaking: the shake dies away in real time', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync('src/main.ts', 'utf8'), /const real = this\.clock\.getDelta\(\), dt = Math\.min\(0\.05, real\);[\s\S]*this\.fx\.calm\(dt\);\s*this\.rig\.shake/);
+  assert.doesNotMatch(readFileSync('src/render/fx/index.ts', 'utf8').replace(/calm\(dt: number\).*/, ''), /shaker\.update/);
+});

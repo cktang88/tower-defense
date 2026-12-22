@@ -97,6 +97,8 @@ export class FxRenderer {
   get shake(): number { return this.shaker.value; }
   /** heavy footfalls and the like, from outside */
   jolt(amount: number): void { this.shaker.jolt(amount); }
+  /** `dt` is real time: in game time a shake would go on for as long as the game is paused */
+  calm(dt: number): void { this.shaker.update(dt); }
   private group = new THREE.Group();
   private add: ParticlePool; private alpha: ParticlePool; private sprites: SpritePool;
   private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
@@ -337,7 +339,6 @@ export class FxRenderer {
       l.int *= Math.exp(-l.decay * dt);
       l.light.intensity = l.int < 1 ? 0 : l.int;
     }
-    this.shaker.update(dt);
     if (this.engine.fx) this.engine.fx.update(Math.min(dt, 0.05));
   }
 
