@@ -142,6 +142,13 @@ await part('panels and tooltips make way', async () => {
   await page.mouse.move(...at); for (let i = 0; i < 40 && !(await said()); i++) await frames(2);
   const was = await said(); must(was, 'A rune in the Forge does not explain itself'); await page.keyboard.press('f'); await frames(2); must(await said() !== was, 'The tooltip of a rune outlives the Forge'); await putAway();
 });
+await part('the Field Guide gives the keys back', async () => {
+  const open = () => run(() => window.app.ui.book.open), held = () => run(() => window.app.game.paused);
+  await press('#help [data-act="book"]'); must(await open() && await held(), 'The Field Guide does not open and hold the battle');
+  await page.keyboard.press('F1'); await frames(2); must(!(await open()) && !(await held()), 'The Field Guide does not close');
+  await page.keyboard.press('Space'); await frames(2); must(!(await open()) && await held(), 'Space presses the button clicked last instead of pausing');
+  await page.keyboard.press('Space'); await frames(2); must(!(await held()), 'Space does not go on');
+});
 await part('hover everything in the bars', async () => {
   const at = await run(() => [...document.querySelectorAll('#ui [data-tip]')].map((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width]; }).filter(([x, y, w]) => w && x > 0 && y > 0 && x < innerWidth && y < innerHeight));
   must(at.length > 8, `Only ${at.length} things explain themselves`); for (const [x, y] of at) { await page.mouse.move(x, y); await frames(1); }

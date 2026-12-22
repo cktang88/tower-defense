@@ -191,7 +191,11 @@ export class UI {
     this.ring.id = 'coachring'; this.ring.className = 'hidden'; root.appendChild(this.ring);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
-    root.addEventListener('click', (e) => this.onClick(e));
+    root.addEventListener('click', (e) => {
+      const b = document.activeElement; // a button clicked with the mouse lets go of the keyboard, or Space would press it again instead of pausing
+      if (e.detail && b instanceof HTMLButtonElement && root.contains(b)) b.blur();
+      this.onClick(e);
+    });
     root.addEventListener('keydown', (e) => { // Enter and Space press the focused control instead of starting the wave or pausing
       const n = e.target as HTMLElement;
       if ((e.key !== 'Enter' && e.key !== ' ') || !n.dataset.act || !n.matches(':focus-visible')) return;
